@@ -608,10 +608,11 @@ export class Terrain {
   readonly sheets: Sheets;
   readonly coarse: Coarse;
   readonly fine: Fine;
-  constructor(sheets: Sheets) {
+  /** `made`: the cells already made from these sheets (r10-wymount: by terrain.worker.ts, the same code off the page's thread). */
+  constructor(sheets: Sheets, made?: { coarse: Coarse; fine: Fine }) {
     this.sheets = sheets;
-    this.coarse = coarse(sheets.range, sheets.slab, sheets.near);
-    this.fine = fine(sheets.range, sheets.slab, sheets.near);
+    this.coarse = made ? made.coarse : coarse(sheets.range, sheets.slab, sheets.near);
+    this.fine = made ? made.fine : fine(sheets.range, sheets.slab, sheets.near);
   }
 
   /** up at (east, north), metres: the one ground, as the mesh draws it at its finest. Outside the sheets: their edge. */

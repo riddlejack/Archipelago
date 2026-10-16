@@ -264,6 +264,16 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   // page or cut at a strip's seam. The island's own switches (touches/switch.ts), so off builds and fetches nothing.
   sp.set('riders', 'off'); sp.set('elk', 'off');
   const search = `?${sp.toString()}`;
+  // (r10-wymount) The river's field (_wyoming-room-river.ts loadRiverField: three sheets and the flow fetched, the
+  // level and flow carried over the banks, the bed's lattice) is started with the loading, beside the island's mount
+  // (its fetches and its steps fill the mount's waits), not after it: it was 0.25 s between the mount and the first
+  // strips. The cut it needs only at its end is given once the island is mounted. ?wymount=old: after the mount.
+  const MOUNT_FAST = q.get('wymount') !== 'old';
+  let cutGiven: (c: { e0: number; n0: number }) => void = () => undefined;
+  const riverBase = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/_islands/wyoming/bend/`;
+  const bendData = Object.values(import.meta.glob('../../islands/wyoming/data/bend.json', { eager: true, import: 'default' }))[0] as any;
+  const fieldEarly = MOUNT_FAST && num('river', 1) !== 0 && gpu ? loadRiverField(riverBase, bendData.water, new Promise((r) => (cutGiven = r))) : null;
+  fieldEarly?.catch(() => undefined); // (awaited, and its failure met, where the river is made)
   let handle: Awaited<ReturnType<typeof mountIsland>>;
   try {
     handle = await mountIsland(host, makeDef(search), { search });
@@ -278,6 +288,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   note('mounted');
   const cam = ctx.camera as PerspectiveCamera;
   const wy = (window as any).__wyoming;
+  cutGiven(wy.info().cut);
   const sage = wy.sage, trees = wy.trees;
   const engineCanvas = ctx.renderer.domElement as HTMLCanvasElement;
   const gov = ctx.governor as any;
@@ -564,8 +575,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   const waterMeshes: any[] = [];
   if (num('river', 1) !== 0 && device) {
     try {
-      const bend = Object.values(import.meta.glob('../../islands/wyoming/data/bend.json', { eager: true, import: 'default' }))[0] as any;
-      const field = await loadRiverField(`${import.meta.env.BASE_URL.replace(/\/$/, '')}/_islands/wyoming/bend/`, bend.water, wy.info().cut);
+      const field = await (fieldEarly ?? loadRiverField(riverBase, bendData.water, wy.info().cut, MOUNT_FAST));
       const sdir = ctx.sunDirection as { x: number; y: number; z: number };
       const lookArg: Partial<RiverLook> = {};
       for (const k of Object.keys(RIVER_LOOK) as (keyof RiverLook)[]) {

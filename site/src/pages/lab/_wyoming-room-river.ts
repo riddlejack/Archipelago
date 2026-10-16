@@ -138,8 +138,12 @@ const half = (v: number): number => {
 };
 
 /** The island's rasters into the river's field (see the head: what is measured and what is modelled). */
-export async function loadRiverField(base: string, water: any, cut: { e0: number; n0: number }): Promise<RiverField> {
+/** (r10-wymount) `cut` may be a promise: the room starts the field with its own loading, before the island's mount has
+ *  given the cut (it is needed only at the end). Its work is let go of the page's thread between its steps (`gap`),
+ *  so none of them is one long task (it was 190 to 250 ms in one; a scroll waited it out). `ms` counts the gaps. */
+export async function loadRiverField(base: string, water: any, cutAsked: { e0: number; n0: number } | Promise<{ e0: number; n0: number }>, split = true): Promise<RiverField> {
   const t0 = performance.now();
+  const gap = (): Promise<void> => (split ? new Promise((r) => setTimeout(r, 0)) : Promise.resolve());
   const sheet = async (name: string): Promise<{ w: number; h: number; west: number; south: number; cell: number; d: Float32Array }> => {
     const [j, b] = await Promise.all([fetch(`${base}${name}.json`).then((r) => r.json()), fetch(`${base}${name}.bin`).then((r) => r.arrayBuffer())]);
     const r = j.rect_en_m ?? j.rect_en, q = new Uint16Array(b), d = new Float32Array(q.length);
@@ -153,6 +157,7 @@ export async function loadRiverField(base: string, water: any, cut: { e0: number
     return { w: bmp.width, h: bmp.height, px: g.getImageData(0, 0, bmp.width, bmp.height).data };
   };
   const [bed, surf, chan, flow] = await Promise.all([sheet('bed'), sheet('surface0'), sheet('channel-bed'), flowPx()]);
+  await gap();
   // ---- on the water's 1 m lattice: the level and the flow carried out from the wet cells over the banks (nearest first)
   const sw = surf.w, sh = surf.h, sn = sw * sh;
   const lvl = new Float32Array(sn), fx = new Float32Array(sn), fz = new Float32Array(sn), dep = new Float32Array(sn);
@@ -182,7 +187,9 @@ export async function loadRiverField(base: string, water: any, cut: { e0: number
     for (let j = 0; j < sh; j++) for (let i = 0; i < sw; i++) { let s = 0, n = 0; for (let d = -r; d <= r; d++) { const ii = i + d; if (ii >= 0 && ii < sw) { s += a[j * sw + ii]; n++; } } t[j * sw + i] = s / n; }
     for (let j = 0; j < sh; j++) for (let i = 0; i < sw; i++) { let s = 0, n = 0; for (let d = -r; d <= r; d++) { const jj = j + d; if (jj >= 0 && jj < sh) { s += t[jj * sw + i]; n++; } } a[j * sw + i] = s / n; }
   };
+  await gap();
   blur(lvl, 2); blur(fx, 2); blur(fz, 2); blur(dep, 2);
+  await gap();
   // ---- on the bed's 0.5 m lattice
   const W = bed.w, H = bed.h, N = W * H, cell = bed.cell;
   const at1 = (a: Float32Array, e: number, n: number): number => {
@@ -202,6 +209,7 @@ export async function loadRiverField(base: string, water: any, cut: { e0: number
     // Manning: v ~ d^(2/3), 1.2 m/s at the 1 m mean depth (the depth smoothed over 2 m so the speed is a smooth field)
     speed[k] = 1.2 * Math.pow(Math.min(2.5, Math.max(0.05, at1(dep, e, n))), 2 / 3);
   }
+  await gap();
   // distance to the shore (chamfer, cells), and the bank: how far the ground stands over the water within 4 m
   const dist = new Float32Array(N);
   for (let k = 0; k < N; k++) dist[k] = depth[k] > 0 ? 1e6 : 0;
@@ -212,12 +220,14 @@ export async function loadRiverField(base: string, water: any, cut: { e0: number
   for (let k = 0; k < N; k++) rise[k] = Math.max(0, -depth[k]);
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { let m = 0; for (let d = -R; d <= R; d += 2) { const ii = i + d; if (ii >= 0 && ii < W) m = Math.max(m, rise[j * W + ii]); } tmp[j * W + i] = m; }
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { let m = 0; for (let d = -R; d <= R; d += 2) { const jj = j + d; if (jj >= 0 && jj < H) m = Math.max(m, tmp[jj * W + i]); } rise[j * W + i] = m; }
+  await gap();
   const a = new Uint16Array(N * 4), b = new Uint16Array(N * 4);
   const bankOf = (k: number): number => Math.min(1, Math.max(0, (rise[k] - 0.5) / 1.5));
   for (let k = 0; k < N; k++) {
     a[k * 4] = half(depth[k]); a[k * 4 + 1] = half(Math.min(dist[k] * cell, 30)); a[k * 4 + 2] = half(bankOf(k)); a[k * 4 + 3] = 0;
     b[k * 4] = half(dx[k]); b[k * 4 + 1] = half(dz[k]); b[k * 4 + 2] = half(speed[k]); b[k * 4 + 3] = half(level[k] - level0);
   }
+  const cut = await cutAsked;
   const x0 = bed.south - cut.n0, z0 = bed.west - cut.e0;
   void water;
   return {

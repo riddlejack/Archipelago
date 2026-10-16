@@ -53,7 +53,7 @@ import { makeUniforms, type GroundUniforms } from './ground';
 import { trueCut, type Rect } from './remap';
 import { createSage, placeFromField, prepareSage, warmSage, type Placement, type PreparedSage, type Raster, type Sage } from './sage';
 import { latticeGround } from './sage/lattice-ground';
-import { Terrain, loadSheets } from './sheets';
+import { Terrain, loadSheets, type Coarse, type Derived, type Fine, type Sheets } from './sheets';
 import { makeHour, type Hour } from './sky';
 import { makeBendSky, makeValley, valleyStops, type Valley } from './valley';
 import { FAR_HAND, FAR_HAND_KEEP, FAR_HAND_PX, createTrees, warmTrees, type Trees } from './trees';
@@ -127,6 +127,46 @@ const MEADOW = [0.38, 0.48, 0.23] as const;
  */
 const GRAZE_BEND = 4;
 
+/** (r10-wymount) The page's thread let go for a moment between the ground's long steps, so a scroll (or a frame)
+ *  waiting on it gets in. */
+const yieldMain = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+
+/** (r10-wymount) The terrain (sheets.ts Terrain: its cells, and derive for the sun) made in three workers side by side
+ *  (terrain.worker.ts, the same code to the bit: the cells, derive's range-h part, its slab-h and near-h part) from
+ *  the moment the sheets are loaded, beside the rest of the ground's loading (the bend's masks closed, the flow and
+ *  the bar's sheet decoded): on the page it was one step of 0.58 to 0.63 s that held the page's thread. Any failure,
+ *  or no Worker: made here, as before. ?wymount=old or ?terrain=main: made here. */
+export function deriveTerrain(sheets: Sheets, sun: [number, number, number], offThread: boolean): Promise<{ terrain: Terrain; derived: Derived }> {
+  const here = (): { terrain: Terrain; derived: Derived } => {
+    const terrain = new Terrain(sheets);
+    return { terrain, derived: terrain.derive(sun) };
+  };
+  if (!offThread || typeof Worker === 'undefined') return Promise.resolve().then(here);
+  const ask = <T,>(msg: unknown): Promise<T> =>
+    new Promise((done, fail) => {
+      const w = new Worker(new URL('./terrain.worker.ts', import.meta.url), { type: 'module' });
+      w.onmessage = (e: MessageEvent<{ error?: string; out: T }>) => {
+        w.terminate();
+        if (e.data.error) fail(new Error(e.data.error));
+        else done(e.data.out);
+      };
+      w.onerror = (e) => {
+        w.terminate();
+        fail(e);
+      };
+      w.postMessage(msg);
+    });
+  const { range, slab, near, snow } = sheets;
+  return Promise.all([
+    ask<{ coarse: Coarse; fine: Fine }>({ job: 'cells', sheets: { range, slab, near } }),
+    ask<Pick<Derived, 'rangeSlope' | 'rangeShadow' | 'rangeOpen' | 'rangeIce' | 'rangeLate'>>({ job: 'range', range, snow, sun }),
+    ask<Pick<Derived, 'nearSlope' | 'nearShadow' | 'nearOpen' | 'slabSlope' | 'slabShadow' | 'slabOpen'>>({ job: 'rest', slab, near, sun }),
+  ]).then(
+    ([cells, r, o]) => ({ terrain: new Terrain(sheets, cells), derived: { ...o, ...r } as Derived }),
+    () => here(),
+  );
+}
+
 /** A grey mask's closing (dilation then erosion, square, radius r cells): gaps narrower than 2r filled. */
 function closeMask(src: Uint8Array, w: number, h: number, r: number): Uint8Array {
   const pass = (a: Uint8Array, take: (x: number, y: number) => number, init: number): Uint8Array => {
@@ -164,6 +204,7 @@ async function loadBendPlace(base: string): Promise<Place & { bank: Uint8Array; 
   // along the bar (his frame's drift logs and tufts) painted as hard olive stripes; the paint is closed over 1.5 m (a
   // dilation then an erosion of the gravel mask), the grass layer that places the tufts keeps them
   m.gravel = closeMask(m.gravel, LAT.width, LAT.height, 3);
+  await yieldMain();
   // the cut banks are bare (no plant is placed on them, and the ground's own bare earth shows): with the tracks
   for (let k = 0; k < n; k++) if (bank[k] > m.tracks[k]) m.tracks[k] = bank[k];
   // rabbitbrush on the terraces among the sage, more by the tracks, none on the floodplain or the bar (the creek's
@@ -448,7 +489,11 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         t0 = t1;
       };
       const barArg = q.get('bar') ?? 'cobble';
-      const [sheets, pl, flow, barHand] = await Promise.all([loadSheets(deps.sheetsBase), loadBendPlace(base), loadFlow(`${base}flow.png`), barArg === 'cobble' ? loadBarSheet(`${base}bar.png`, LAT) : Promise.resolve(null)]);
+      const sheetsP = loadSheets(deps.sheetsBase);
+      const sdT = ctx.sunDirection;
+      const terrainP = sheetsP.then((s) => deriveTerrain(s, [sdT.z, sdT.x, sdT.y], q.get('wymount') !== 'old' && q.get('terrain') !== 'main'));
+      terrainP.catch(() => undefined); // (awaited below)
+      const [sheets, pl, flow, barHand] = await Promise.all([sheetsP, loadBendPlace(base), loadFlow(`${base}flow.png`), barArg === 'cobble' ? loadBarSheet(`${base}bar.png`, LAT) : Promise.resolve(null)]);
       ctx.onDispose(() => flow.tex.dispose());
       if (barHand) ctx.onDispose(() => barHand.dispose());
       place = pl;
@@ -467,9 +512,9 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
           sun: [sd0.z, sd0.x, sd0.y],
         });
       }
-      const terrain = new Terrain(sheets);
+      void sheets;
+      const { terrain, derived } = await terrainP;
       const sd = ctx.sunDirection;
-      const derived = terrain.derive([sd.z, sd.x, sd.y]);
       lap('slopes, shadow, openness ms');
       const bed = pl.bed;
       const H1 = (e: number, n: number): number => {
@@ -529,8 +574,10 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       const cum = cumulus;
       const domeOf = cum ? (d: N): N => cum.clear(vec3(d.z, d.x, d.y)) : core ? (d: N): N => core.at(d) : null;
       const valley = (valleyOf = makeValley(core ? domeOf : null, deckArg === '0' ? null : hour, (d: N): N => air.sky(d), undefined, undefined, q.get('below') === 'valley' ? 'valley' : 'air'));
+      await yieldMain();
       const w = (world = mountWorld(ctx, { terrain, derived, rect, e0: cut.e0, n0: cut.n0, air: farAir(q, AIR_BEND), clouds, instant: WORLD_UTC, behind: core ? valley.behind : null, tetons: q.get('world') !== 'all' }));
       lap('world ms');
+      await yieldMain();
       const tex = (T = placeTextures(pl, LAT));
       // the meadow in the second sheet's free channel (b), for the ground's colour below
       {
@@ -554,6 +601,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       const gmap = nearOn ? groundMap({ trail: R(pl.masks.tracks), grass: R(pl.masks.grass) }, placement, [rect.west, rect.south, rect.east, rect.north]) : null;
       if (gmap) ctx.onDispose(() => gmap.tex.dispose());
       lap('placement and map ms');
+      await yieldMain();
       const group = new Group();
       group.name = 'wyoming bend';
       const gm = groundMaterial(w.textures.noise, tex, light, cut.e0, cut.n0, { near: nearOn, map: gmap, lat: LAT });
