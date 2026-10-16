@@ -1954,7 +1954,7 @@ void main() {
     float body = 1.0 - ${f(MIST.warm)} * smoothstep(0.0, 120.0, mistD);
     // (the detail goes first: the joints and the pits, which are the stone's darks, are lifted to its mean luminance
     // in the haze's own hue (MIST_LIFT: so the bank's top goes from the stone's colour toward the mist's, with no warm
-    // band between; ?mist=old lifts them to the stone's mean tone) before a third of the colour has gone, and begin to
+    // band between; without ?mist=new they are lifted to the stone's mean tone) before a third of the colour has gone, and begin to
     // go a little above the bank; its lights are left as they are)
     float m1 = max(smoothstep(0.0, 0.3, m), 0.6 * (1.0 - smoothstep(hi - 4.0, min(hi + 30.0, mistReach), mistD)));
     vec3 mean = vec3(${MIST_LIFT.map((v) => f(v / 255)).join(', ')});

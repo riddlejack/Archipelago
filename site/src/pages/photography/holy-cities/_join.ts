@@ -24,7 +24,8 @@
 //   compositor carries it; nothing on a clock, nothing placed from scroll. The page is not a pixel longer.
 //   October 16, 2026 (pol-hcmist): the bank's top has no warm fringe (the stone's darks are lifted toward the haze's
 //   own hue, MIST_LIFT, not to a stone tone warmer than this evening's stone), and the mist under the wall is one bank
-//   with a ragged underside, not two smooth blue lobes (mistK). ?mist=old is the bank as it was.
+//   with a ragged underside, not two smooth blue lobes (mistK). Behind ?mist=new: Jack approved the room as it was, so
+//   without the switch the bank is as it is on main (?mist=old, its first switch, is now the same as none).
 // ?join=off: the room as it was (Rome's wall cut by a line, Florence's sky under it).
 // ?join=tiber: NOT BUILT in this round (see the status file): it shows the haze.
 //
@@ -67,11 +68,11 @@ export const MIST = { reach: 100, low: 10, relief: 72, soft: 15, bank: 380, veil
  *  body of the bank lies lower there); `warp`: how far the banks carry its gradient up or down, as a share of that. */
 const FOOT = { thin: [0.3, 1.1], hold: 76, warp: 0.16 } as const;
 
-/** ?mist=old: the bank as it was until October 16, 2026 (a faint warm fringe on its top, where the stone's darks were
- *  lifted to the stone's mean tone measured warmer than the stone in this light; under the wall two smooth blue lobes,
- *  drawn by a sine of its own and the title's opening). Kept for comparison. */
-export const mistOld = (): boolean => typeof location !== 'undefined' && new URLSearchParams(location.search).get('mist') === 'old';
-const OLD = mistOld();
+/** The bank as it is on main, the default (a faint warm fringe on its top, where the stone's darks are lifted to the
+ *  stone's mean tone measured warmer than the stone in this light; under the wall two smooth blue lobes, drawn by a
+ *  sine of its own and the title's opening). ?mist=new: the bank without them (MIST_LIFT, mistK), for Jack's eye. */
+export const mistNew = (): boolean => typeof location !== 'undefined' && new URLSearchParams(location.search).get('mist') === 'new';
+const OLD = !mistNew();
 /** The tone the stone's darks are lifted to at the bank's top (_rome-shaft-glsl.ts, sRGB 0 to 255): the haze's own top
  *  tone at the stone's mean luminance. The stone there goes toward the mist's colour, never warmer than both: on this
  *  evening's wall the painted stone is greyer than MIST.stone, and lifting it to MIST.stone drew a tan band between
@@ -174,7 +175,7 @@ function mistKOld(x: number, y: number, reach: number): number {
   const amp = FOOT.warp * s0 * s0 * (3 - 2 * s0) * s1 * s1 * (3 - 2 * s1);
   return clamp01(k + amp * (n - 0.5) * 2.6);
 }
-/** The mist (October 16, 2026; ?mist=old is the above): the same haze and the same banks, with no shape a program
+/** The mist with ?mist=new (October 16, 2026; the default is the above): the same haze and the same banks, with no shape a program
  *  would draw. The old underside was two smooth blue lobes: a sine of 820 px gave the bank's depth its rhythm, and the
  *  title's opening had smooth sides and a level floor beside a deep bank. Here there is no sine (banks of three sizes
  *  instead); each column's depth is deeper by banks of two sizes, down to some 120 px, drifting slowly down the page
