@@ -333,7 +333,9 @@ fn ground(base: vec3f, G: vec2f, row: i32) -> vec3f {
   // (outside it the dust thins over a third of a metre: scuffed earth among the first plants, not a painted edge)
   let e = dOut + 0.16 * (fbm(m * 1.7) - 0.5) + 0.1 * (fbm(m * 6.3 + vec2f(9.0, 2.0)) - 0.5);
   var t = 1.0 - smoothstep(-0.06, 0.34, e);
-  t = mix(t, smoothstep(0.25, 0.75, t + ((vn(m * 23.0) - 0.5) * 0.9 + (vn(m * 61.0) - 0.5) * 0.4 + (fbm(m * 3.1 + vec2f(2.0, 50.0)) - 0.5) * 0.8) * (1.0 - t) * 2.2), 0.8);
+  // (r10-wypolish) fine: 1 for a strip; 0 for the sketch (u.sun.z = 1), whose 2 cm pixels cannot hold the hand-sized noise
+  let fine = 1.0 - u.sun.z;
+  t = mix(t, smoothstep(0.25, 0.75, t + ((vn(m * 23.0) - 0.5) * 0.9 * fine + (vn(m * 61.0) - 0.5) * 0.4 * fine + (fbm(m * 3.1 + vec2f(2.0, 50.0)) - 0.5) * 0.8) * (1.0 - t) * 2.2), 0.8);
   t *= tr.b;
   if (t <= 0.002) { return base; }
   // the ground's own light: a share of its grain and of any shade on it, never deep (a tree's shadow thins on dust)
@@ -347,7 +349,7 @@ fn ground(base: vec3f, G: vec2f, row: i32) -> vec3f {
   let lb = ax - wide * (0.68 + 0.05 * sin(m.y / 5.1 + 2.6) + 0.025 * sin(m.y / 3.7 + 0.8));
   let lane = max(exp(-la * la / 0.07), exp(-lb * lb / 0.07));
   dust *= 1.0 + 0.045 * lane - 0.03 * near;
-  dust *= 1.0 + 0.09 * (fbm(m * 0.83 + vec2f(40.0, 13.0)) - 0.5) + 0.08 * (fbm(m * 5.1) - 0.5) + 0.06 * (h1(floor(m * 97.0)) - 0.5) + 0.04 * (h1(floor(m * 211.0) + vec2f(3.0, 9.0)) - 0.5);
+  dust *= 1.0 + 0.09 * (fbm(m * 0.83 + vec2f(40.0, 13.0)) - 0.5) + 0.08 * (fbm(m * 5.1) - 0.5) + (0.06 * (h1(floor(m * 97.0)) - 0.5) + 0.04 * (h1(floor(m * 211.0) + vec2f(3.0, 9.0)) - 0.5)) * fine;
   // a little warmer and darker where the dust is thin (damp earth under the powder), in long patches
   let thin = smoothstep(0.55, 0.8, fbm(vec2f(m.x * 2.3, m.y * 0.9) + vec2f(71.0, 5.0)));
   dust = mix(dust, dust * vec3f(0.96, 0.93, 0.89), thin * 0.6);
@@ -381,6 +383,55 @@ struct Out { @location(0) c: vec4f, @location(1) h: vec4f };
   o.c = vec4f(ground(o.c.rgb, pos.xy + u.origin, p.y), 1.0);
   return o;
 }
+// (r10-wypolish) THE SKETCH'S PAINT: one sketch block's picture (the engine's, at the sketch's pixels) made to stand in
+// for the strips it lies under: a small colour offset (the strips' fine grain, stones and litter each carry a little
+// sky-lit shade that the sketch's coarse pixels average away, so its ground came out yellower; measured at 1:1 against
+// the strips at four stops), the trail's dust by the bake's own ground() (the same metres, the same noise, on this
+// GPU; prints, stones and tufts are left out, they are under a sketch pixel), on ground only (the mask's red: a crown,
+// from the sage's own records), and the evening as the night pass has it (_wyoming-room-night.ts LIGHT_FRAG, the
+// sunset hold), its low sun's long shade from the mask's green (the crowns' shades, drawn from the same records).
+struct SK { off: vec4f, offC: vec4f, stops: vec4f, stopE: f32, full: f32, evOn: f32, dbg: f32 };
+@group(0) @binding(5) var<uniform> sk: SK;
+fn skStage(y: f32) -> f32 {
+  let a = sk.stops;
+  if (y <= a.x) { return 0.0; }
+  if (y < a.y) { return (y - a.x) / (a.y - a.x); }
+  if (y < a.z) { return 1.0 + (y - a.y) / (a.z - a.y); }
+  if (sk.full < 0.5) { return 2.0; }
+  if (y < a.w) { return 2.0 + (y - a.z) / (a.w - a.z); }
+  if (y < sk.stopE) { return 3.0 + (y - a.w) / (sk.stopE - a.w); }
+  return 4.0;
+}
+@fragment fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+  let p = vec2i(pos.xy);
+  let mk = textureLoad(hgt, p, 0);
+  if (sk.dbg > 0.5) { return vec4f(mk.r, mk.g, 0.0, 1.0); }
+  // the offset: the ground's (off) and a crown's (offC)
+  var c = clamp(textureLoad(col, p, 0).rgb + mix(sk.off.rgb, sk.offC.rgb, mk.r), vec3f(0.0), vec3f(1.0));
+  if (u.trail > 0.5 && mk.r < 0.999) { c = mix(ground(c, pos.xy + u.origin, p.y), c, mk.r); }
+  if (sk.evOn > 0.5) {
+    let s = skStage(pos.y + u.origin.y);
+    if (s > 0.0) {
+      let c0 = vec3f(1.0); let c1 = vec3f(1.05, 0.9, 0.7); let c2 = vec3f(0.74, 0.57, 0.52); let c3 = vec3f(0.36, 0.42, 0.57); let c4 = vec3f(0.2, 0.265, 0.41);
+      var M = mix(c0, c1, clamp(s, 0.0, 1.0));
+      M = mix(M, c2, clamp(s - 1.0, 0.0, 1.0));
+      M = mix(M, c3, clamp(s - 2.0, 0.0, 1.0));
+      M = mix(M, c4, clamp(s - 3.0, 0.0, 1.0));
+      var sunK = smoothstep(0.1, 1.0, s) * (1.0 - smoothstep(1.35, 2.0, s));
+      var shadeC = vec3f(0.5, 0.56, 0.74);
+      if (sk.full < 0.5) {
+        let k2 = clamp(s - 1.0, 0.0, 1.0);
+        M = mix(mix(c0, c1, clamp(s, 0.0, 1.0)), vec3f(1.04, 0.76, 0.5), k2);
+        sunK = smoothstep(0.1, 1.0, s);
+        shadeC = mix(vec3f(0.7, 0.7, 0.8), vec3f(0.72, 0.66, 0.76), k2);
+      }
+      let b = mk.g;
+      M *= mix(vec3f(1.0), shadeC, b * sunK) * (1.0 + 0.08 * (1.0 - b) * sunK);
+      c = clamp(c * M, vec3f(0.0), vec3f(1.0));
+    }
+  }
+  return vec4f(c, 1.0);
+}
 // the bare ground kept for the wind (what shows where a crown leans away), half the pixels each way
 @fragment fn fh(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let p = vec2i(pos.xy) * 2;
@@ -406,6 +457,11 @@ export interface WindOptions {
 /** the track for one strip: `rows` holds 4 floats a device row (its left and right edges in device px, how much of it is there 0..1, one spare); the dust's colour; the
  *  bench's bare ground's luminance in the sun (the dust keeps the ground's light against it); the sun's way on the ground (north, east) */
 export interface TrailMap { rows: Float32Array; pale: [number, number, number]; lumRef: number; sun: [number, number]; prints: boolean }
+/** (r10-wypolish) one sketch block's paint (BAKE_FRAG fs): the block's top on the page and the device px a metre, both
+ *  at the sketch's pixels; the trail as for a strip (rows: 4 floats a sketch row), or none; the mask (RGBA, w x h: red a
+ *  crown, green the low sun's long shade); the colour offset (0..1 units); the evening's stops (sketch device px down
+ *  the page) and whether the page runs on to the night */
+export interface SketchPaint { originY: number; pxm: number; trail: TrailMap | null; mask: Uint8ClampedArray; off: [number, number, number]; offC: [number, number, number]; ev: { stops: number[]; full: boolean } | null; debug?: boolean }
 interface Layers { k: number; canvas: HTMLCanvasElement; ctx: any | null; col: any | null; bare: any | null; hgt: any | null; ubuf: any; bind: any | null; readyAt: number; stale: boolean }
 
 export function createWind(o: WindOptions) {
@@ -506,6 +562,41 @@ export function createWind(o: WindOptions) {
     L.readyAt = now();
     L.stale = true;
     for (const n of [k - 1, k + 1]) { const q = pieces.get(n); if (q) q.stale = true; }
+  };
+  // ---- (r10-wypolish) the sketch's paint: a block's picture (the engine's canvas at the sketch's size) in, painted on
+  // a scratch WebGPU canvas the room copies from in the same task
+  let skPipe: any = null, skOut: { canvas: HTMLCanvasElement; ctx: any; w: number; h: number } | null = null;
+  const skTex: Record<string, any> = {};
+  const skU = dev.createBuffer({ size: 64, usage: BU.UNIFORM | BU.COPY_DST }), skK = dev.createBuffer({ size: 64, usage: BU.UNIFORM | BU.COPY_DST });
+  const sketchPaint = (src: HTMLCanvasElement, w: number, h: number, sp: SketchPaint): HTMLCanvasElement => {
+    skPipe ??= pipe(bakeMod, 'fs', [format]);
+    if (!skOut || skOut.w !== w || skOut.h !== h) {
+      for (const k of Object.keys(skTex)) { kill(skTex[k]); delete skTex[k]; }
+      skTex.col = tex('rgba8unorm', w, h); skTex.mask = tex('rgba8unorm', w, h);
+      skTex.track = dev.createTexture({ size: [1, h], format: 'rgba32float', usage: TU.TEXTURE_BINDING | TU.COPY_DST });
+      if (skOut) { try { skOut.ctx.unconfigure(); } catch { /* gone */ } }
+      const canvas = document.createElement('canvas');
+      canvas.width = w; canvas.height = h;
+      const ctx = (canvas as any).getContext('webgpu');
+      ctx.configure({ device: dev, format, alphaMode: 'opaque' });
+      skOut = { canvas, ctx, w, h };
+    }
+    dev.queue.copyExternalImageToTexture({ source: src }, { texture: skTex.col }, [w, h]);
+    dev.queue.writeTexture({ texture: skTex.mask }, sp.mask, { bytesPerRow: w * 4 }, [w, h]);
+    const tr = sp.trail;
+    if (tr) dev.queue.writeTexture({ texture: skTex.track }, tr.rows, { bytesPerRow: 16 }, [1, h]);
+    dev.queue.writeBuffer(skK, 0, new Float32Array([0, sp.originY, sp.pxm, o.sinP, o.v0, tr ? 1 : 0, tr?.lumRef ?? 1, 0, ...(tr?.pale ?? [0, 0, 0]), 1, ...(tr?.sun ?? [0, 0]), 1, 0]));
+    const ev = sp.ev, st = ev?.stops ?? [0, 0, 0, 0, 0];
+    dev.queue.writeBuffer(skU, 0, new Float32Array([...sp.off, 0, ...sp.offC, 0, st[0], st[1], st[2], st[3], st[4], ev?.full ? 1 : 0, ev ? 1 : 0, sp.debug ? 1 : 0]));
+    const bind = dev.createBindGroup({ layout: skPipe.getBindGroupLayout(0), entries: [
+      { binding: 0, resource: { buffer: skK } }, { binding: 1, resource: skTex.col.createView() }, { binding: 3, resource: skTex.mask.createView() },
+      { binding: 4, resource: skTex.track.createView() }, { binding: 5, resource: { buffer: skU } },
+    ] });
+    const enc = dev.createCommandEncoder();
+    const pass = enc.beginRenderPass({ colorAttachments: [{ view: skOut.ctx.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] });
+    pass.setPipeline(skPipe); pass.setBindGroup(0, bind); pass.draw(3); pass.end();
+    dev.queue.submit([enc.finish()]);
+    return skOut.canvas;
   };
   const unconfigure = (L: Layers): void => { if (L.ctx) { try { L.ctx.unconfigure(); } catch { /* gone */ } L.ctx = null; L.canvas.width = 0; L.canvas.height = 0; } };
   const drop = (k: number): void => {
@@ -616,7 +707,7 @@ export function createWind(o: WindOptions) {
   window.addEventListener('pointermove', onMove, { passive: true });
 
   return {
-    attach, setColour, setBare, setBareDepth, setHeight, bake, drop, freeScratch, gustAt, live, stat, pieces,
+    attach, setColour, setBare, setBareDepth, setHeight, bake, drop, freeScratch, gustAt, live, stat, pieces, sketchPaint,
     /** bytes of GPU texture this module holds: the strips' kept layers, the scratch, and the strips' canvases (reckoned at two buffers each) */
     mem: (): { layers: number; scratch: number; canvases: number; configured: number } => {
       let sc = 0; for (const k of Object.keys(S)) sc += sizes.get(S[k]) ?? 0;

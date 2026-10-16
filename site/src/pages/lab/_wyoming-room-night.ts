@@ -44,7 +44,8 @@ export const setEvening = (e: Evening | null): void => { evening = e; };
 export const getEvening = (): Evening | null => evening;
 
 const RAD = Math.PI / 180;
-const SUN = { az: 281.5, alt: 10.1 }, MOON = { az: 116.9, alt: 14.9 };
+export const SUN = { az: 281.5, alt: 10.1 };
+const MOON = { az: 116.9, alt: 14.9 };
 
 const VERT = /* wgsl */ `
 @vertex fn v(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {

@@ -31,7 +31,7 @@
 // ?end=1 (the water's east edge NOT pinned to the page's ask: the far bar's edge a tenth down the first screen, as before)
 import { DepthTexture, FloatType, PerspectiveCamera, RenderTarget } from 'three/webgpu';
 import { createWind, type Wind } from './_wyoming-room-wind';
-import { mountNight } from './_wyoming-room-night';
+import { getEvening, mountNight, SUN as LOW_SUN } from './_wyoming-room-night';
 import { mountEnding } from './_wyoming-room-ending';
 import { loadRiverField, mountRiver, RIVER_LOOK, type River, type RiverLook } from './_wyoming-room-river';
 import { mountRiverCamera, type RiverCamera } from './_wyoming-room-river-camera';
@@ -303,6 +303,8 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   // (r10-wyfast) the sketch's size: inside asStrip, while `sketchSize`, the window is a sketch block tall (SKH) at the
   // sketch's pixel ratio (SKETCH device px a CSS px), so the engine's canvas is the block at that resolution
   const LOAD_FAST = q.get('wyfast') !== 'old';
+  // (r10-wypolish) ?wypolish=old: the sketch and the ending's way up as r10-wyfast left them
+  const POLISH = q.get('wypolish') !== 'old';
   const SKETCH = q.get('wyfast') === 'old' || q.get('wrap') === 'old' ? 0 : Math.max(0, Math.min(1, num('sketch', 0.5)));
   const SK_K = Math.max(1, Math.round(num('sketchK', 4))), SKH = SK_K * SH;
   let sketchSize = false;
@@ -519,7 +521,9 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   let ownSage = false;
   if (sage) { const up = sage.update; sage.update = (...a: unknown[]): void => { if (inMove) up(...a); else if (ownSage) asStrip(() => up(...a)); }; }
   const LENS_M = q.get('sage') !== 'island' && q.get('sage') !== '0' ? 16 : 6; // metres of ground past the strip, both ways together, the selection takes in
-  const choose = async (hPx = SH): Promise<void> => {
+  /** `lod`: a factor on every plant's size on screen as the sage and the trees see it (r10-wypolish: the sketch's blocks
+   *  ask for the strips' own levels, dprE / SKETCH, so a block holds the plants a strip holds, not the far level's cards) */
+  const choose = async (hPx = SH, lod = 1): Promise<void> => {
     let t = performance.now();
     if (sage) {
       ownSage = true;
@@ -532,7 +536,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
       lens.matrix.copy(cam.matrixWorld);
       lens.matrixWorld.copy(cam.matrixWorld);
       lens.matrixWorldInverse.copy(cam.matrixWorldInverse);
-      sage.debug.detail = 1 + (LENS_M * ppm) / hPx;
+      sage.debug.detail = (1 + (LENS_M * ppm) / hPx) * lod;
       for (let i = 0; i < 400; i++) {
         sage.update(0, 0, lens);
         if (sage.stats().pending === 0 && i > 0) break;
@@ -916,7 +920,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     b.ctx?.drawImage(c, 0, 0, c.width, c.height, 0, Math.round((k - b.k0) * SH * SKETCH), b.el.width, Math.round(SH * SKETCH));
     exact.add(k);
   };
-  const sketchStat = { blocks: 0, ms: 0, worst: 0 };
+  const sketchStat = { blocks: 0, ms: 0, worst: 0, tris: [] as number[], cards: [] as number[], gpu: [] as number[], paint: [] as number[], crowns: [] as number[] };
   /** The evening's light (_wyoming-room-night.ts, LIGHT_FRAG, the sunset hold: the page's default) on a sketch's rows,
    *  as a multiply by the page's place, so the last screens' sketch is not the day's colour under evening strips. Its
    *  low sun's long shade is not drawn (a sketch has no heights). */
@@ -934,27 +938,164 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     }
     if (on) c.globalCompositeOperation = 'source-over';
   };
+  // (r10-wypolish) THE SKETCH'S PAINT (_wyoming-room-wind.ts, BAKE_FRAG fs). jack-review, r10: at 1:1 the sketch was
+  // blocky and scaly (its plants were the far level's cards: a block is four strips under one draw, so every plant was
+  // a quarter of its strip size to the level of detail; `choose`'s lod now asks for the strips' own levels), about 16%
+  // more saturated than the strips, drew sage under the rail where the strips draw the trail's dust, and had none of
+  // the evening's long shade. The picture now goes through one GPU pass: SK_OFF (sRGB units; the strips' fine shade the
+  // sketch's pixels average away, measured at 1:1 at y 4,600 to 14,200: R and G 4 levels high, B 1), the trail's dust by
+  // the bake's own ground() on ground only, and the evening with its low sun's shade from a mask drawn here from the
+  // sage's shade records (each crown an ellipse on the page; its long shade the crown swept down the page away from the
+  // low sun, as far as the night pass's march would find it). ?skOff=r,g,b (sRGB levels) ?skShade=0
+  const offArg = (k: string, d: string): [number, number, number] => ((q.get(k) ?? d).split(',').map(Number).map((v) => (Number.isFinite(v) ? v / 255 : 0)).concat([0, 0, 0]).slice(0, 3)) as [number, number, number];
+  const SK_OFF = offArg('skOff', '0,-1,6'), SK_OFF_C = offArg('skOffC', '-2.5,-3,-0.5'), SK_DEBUG = q.get('skDebug') === '1';
+  const SK_SHADE = num('skShade', 1) !== 0;
+  // the dust a little darker: the strips' prints, stones and tufts (left out of the sketch: they are under its pixels)
+  // darken their dust by about 5% on the whole (measured at 1:1, y 9,400 and 14,200, under the rail) ?skDust=
+  const SK_DUST = num('skDust', 0.946);
+  const skMaskCv = document.createElement('canvas'), skShadeCv = document.createElement('canvas');
+  let inkScratch: HTMLCanvasElement | null = null;
+  const SK_BLUR = num('skBlur', 1.5);
+  const sunNEp: [number, number] = [Math.cos(LOW_SUN.az * RAD), Math.sin(LOW_SUN.az * RAD)];
+  const tanLow = Math.tan(LOW_SUN.alt * RAD);
+  /** the night pass's ray (_wyoming-room-night.ts, the bake: tanE) at stage s, under the sunset hold */
+  const tanAt = (s: number): number => (0.5 + (tanLow - 0.5) * clamp01(s)) * (1 - 0.1 * clamp01(s - 1));
+  /** block b's mask at the sketch's pixels (bw x bh), RGBA: red a crown, green the low sun's long shade */
+  const sketchMask = (b: Block, bw: number, bh: number, shift: number, evening: boolean): Uint8ClampedArray => {
+    if (skMaskCv.width !== bw || skMaskCv.height !== bh) { skMaskCv.width = bw; skMaskCv.height = bh; }
+    const c = skMaskCv.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D;
+    c.globalCompositeOperation = 'source-over';
+    c.fillStyle = '#000'; c.fillRect(0, 0, bw, bh);
+    const S = ppm * SKETCH, top = b.k0 * SH;
+    const crowns: number[] = []; // x, y (the crown's middle), rx, ry, tall, the foot's page y
+    if (sage) {
+      // each plant's crown from its leaves' record (its foot and its height, a[11]); its half width from its shade's
+      // record (a[5], the foot's half width, keyed by place as offTrail does): a shade record alone is no crown
+      sage.object.updateWorldMatrix(true, false);
+      const e = sage.object.matrixWorld.elements;
+      const key = (lx: number, lz: number): string => `${Math.round(lx * 40)},${Math.round(lz * 40)}`;
+      const halfOf = new Map<string, number>();
+      const recs = (re: RegExp, f: (a: Float32Array, o2: number) => void): void => sage.object.traverse((m: any) => {
+        if (typeof m.name !== 'string' || !re.test(m.name)) return;
+        const at = m.geometry?.getAttribute?.('iPos'), n = m.geometry?.instanceCount ?? 0;
+        if (!at || !n) return;
+        const a = at.data.array as Float32Array, st = at.data.stride as number;
+        for (let i = 0; i < n; i++) if (a[i * st + 1] > -1e4) f(a, i * st);
+      });
+      recs(SHADE_RE, (a, o2) => halfOf.set(key(a[o2], a[o2 + 2]), a[o2 + 5]));
+      recs(/^sage leaves \d+$/, (a, o2) => {
+        const lx = a[o2], ly = a[o2 + 1], lz = a[o2 + 2];
+        const xw = e[0] * lx + e[4] * ly + e[8] * lz + e[12], yw = e[1] * lx + e[5] * ly + e[9] * lz + e[13], zw = e[2] * lx + e[6] * ly + e[10] * lz + e[14];
+        const fx = W / 2 + (xw - xc) * ppm, fy = (zw * sinP - yw * cosP - v0) * ppm + shift;
+        const tall = a[o2 + 11], half = halfOf.get(key(lx, lz)) ?? 0.4 * tall;
+        const X = (fx * S) / ppm, Y = ((fy - top) * S) / ppm;
+        const rx = half * S, ry = (half * sinP + 0.5 * tall * cosP) * S, cy = Y - 0.5 * tall * cosP * S;
+        if (X + rx < -2 || X - rx > bw + 2 || cy - ry > bh + 2 || Y + 7 * S < -2) return;
+        crowns.push(X, cy, rx, ry, tall, fy);
+      });
+    }
+    if (evening && SK_SHADE) {
+      // the night pass's march (_wyoming-room-night.ts, shade(): seven looks toward the low sun, at 0.11 m and each 1.85
+      // times further, a look shaded where the crown there stands over the ray): so a crown's long shade is seven copies
+      // of the part of it that stands over the ray at that distance, each moved down the page by it. Drawn on their
+      // own canvas and laid on the mask through a small blur (the march's smoothstep and the strips' 1:1 crowns give a
+      // soft edge; hard ellipses read as ovals). A tuft under 0.25 m throws none.
+      if (skShadeCv.width !== bw || skShadeCv.height !== bh) { skShadeCv.width = bw; skShadeCv.height = bh; }
+      const g = skShadeCv.getContext('2d') as CanvasRenderingContext2D;
+      g.fillStyle = '#000'; g.fillRect(0, 0, bw, bh);
+      g.fillStyle = 'rgb(0,255,0)';
+      for (let i = 0; i < crowns.length; i += 6) {
+        const h = crowns[i + 4];
+        if (h < 0.25) continue;
+        const s = night.stageAt(crowns[i + 5]);
+        if (s <= 0.05) continue;
+        const tE = tanAt(s), vx = -sunNEp[0] * S, vy = (-sunNEp[1] * sinP + tE * cosP) * S;
+        const R = crowns[i + 2], X = crowns[i], Yf = crowns[i + 1] + 0.5 * h * cosP * S; // the foot
+        for (let d = 0.11; d <= 7; d *= 1.85) {
+          const z = d * tE + 0.08;
+          if (z >= h * 0.98) break;
+          const f = Math.sqrt(1 - (z / h) * (z / h));
+          g.beginPath(); g.ellipse(X + vx * d, Yf - ((h + z) / 2) * cosP * S + vy * d, R * f, R * f * sinP + ((h - z) / 2) * cosP * S, 0, 0, Math.PI * 2); g.fill();
+        }
+      }
+      // each crown is lit but for its rim away from the low sun (its own far side, in the strips' march)
+      g.fillStyle = '#000';
+      for (let i = 0; i < crowns.length; i += 6) {
+        if (crowns[i + 4] < 0.35 || night.stageAt(crowns[i + 5]) <= 0.05) continue;
+        g.beginPath(); g.ellipse(crowns[i] + sunNEp[0] * crowns[i + 2] * 0.15, crowns[i + 1] - crowns[i + 3] * 0.22, crowns[i + 2] * 0.88, crowns[i + 3] * 0.82, 0, 0, Math.PI * 2); g.fill();
+      }
+      c.filter = `blur(${SK_BLUR}px)`;
+      c.drawImage(skShadeCv, 0, 0);
+      c.filter = 'none';
+    }
+    c.globalCompositeOperation = 'lighter';
+    c.fillStyle = 'rgb(255,0,0)';
+    for (let i = 0; i < crowns.length; i += 6) { c.beginPath(); c.ellipse(crowns[i], crowns[i + 1], crowns[i + 2], crowns[i + 3], 0, 0, Math.PI * 2); c.fill(); }
+    c.globalCompositeOperation = 'source-over';
+    sketchStat.crowns.push(crowns.length / 6);
+    return c.getImageData(0, 0, bw, bh).data;
+  };
+  /** the trail's rows for block b at the sketch's pixels (bh rows from the block's top), or none above its start */
+  const sketchTrail = (b: Block, bh: number): Float32Array | null => {
+    if (!trailOn || b.k0 * SH + SKH < yTrail) return null;
+    const rows = new Float32Array(bh * 4);
+    for (let j = 0; j < bh; j++) { const T = trailAt(b.k0 * SH + (j + 0.5) / SKETCH); rows[j * 4] = T.xl * SKETCH; rows[j * 4 + 1] = T.xr * SKETCH; rows[j * 4 + 2] = T.on; }
+    return rows;
+  };
   /** one block: the sage chosen for its lens, the pieces' takings-out, one draw, copied where no strip is yet */
   const drawBlock = async (b: Block): Promise<void> => {
     const a = performance.now();
     const shift = shiftOf(b.k0);
     stripShift = shift;
     placeRide(v0 + (b.k0 * SH + SKH / 2 - shift) / ppm, SKH / ppm / 2);
-    await choose(SKH);
+    // (r10-wypolish) the trees at the strips' level of detail too, for the block's choosing and its draw (the engine's
+    // own frame chooses the trees again from the canvas it draws, so the factor stands until the draw is done)
+    const lod = POLISH ? dprE / SKETCH : 1, tdWas = trees?.debug?.detail;
+    if (trees && POLISH) trees.debug.detail = lod;
+    await choose(SKH, lod);
     bigSage(b.k0);
     offTrail(b.k1 - 1);
     for (let k = b.k0; k < b.k1; k++) night.clear(k, sage, (xw, yw, zw) => [W / 2 + (xw - xc) * ppm, (zw * sinP - yw * cosP - v0) * ppm + stripShift]);
     await raf();
     performance.mark(`sketch ${b.k0}`);
+    { const st = sage?.stats?.(); if (st) { sketchStat.tris.push(st.triangles?.total ?? 0); sketchStat.cards.push(st.far?.cards ?? 0); } }
+    const g0 = performance.now();
     await drawOnce();
+    await gpuDone();
+    sketchStat.gpu.push(Math.round(performance.now() - g0));
     b.ctx ??= b.el.getContext('2d');
     const w = b.el.width, h = Math.round(SH * SKETCH);
+    let src: HTMLCanvasElement = engineCanvas;
+    if (POLISH && (wind as any).sketchPaint) {
+      const a1 = performance.now();
+      const bw = engineCanvas.width, bh = engineCanvas.height;
+      const evAll = getEvening();
+      const eve = !!evAll && night.stageAt(b.k1 * SH) > 0.005;
+      const trail = sketchTrail(b, bh);
+      if (trail && !pale) measurePale();
+      const mask = sketchMask(b, bw, bh, shift, eve);
+      src = wind.sketchPaint(engineCanvas, bw, bh, {
+        originY: b.k0 * SH * SKETCH, pxm: ppm * SKETCH, mask, off: SK_OFF, offC: SK_OFF_C, debug: SK_DEBUG,
+        trail: trail && pale ? { rows: trail, pale: pale.map((v) => v * SK_DUST) as [number, number, number], lumRef, sun: sunNE, prints: false } : null,
+        ev: eve && evAll ? { stops: evAll.stops.map((v) => v * SKETCH), full: !!evAll.full } : null,
+      });
+      sketchStat.paint.push(Math.round(performance.now() - a1));
+    }
     for (let k = b.k0; k < b.k0 + SK_K; k++) {
       if (exact.has(k) || (k >= b.k1 && blockOf(k))) continue;
       const y = Math.round((k - b.k0) * SH * SKETCH);
-      b.ctx?.drawImage(engineCanvas, 0, y, w, h, 0, y, w, h);
-      if (b.ctx) evening(b.ctx, y, h, k * SH);
+      b.ctx?.drawImage(src, 0, y, w, h, 0, y, w, h);
+      if (b.ctx && src === engineCanvas) evening(b.ctx, y, h, k * SH);
+      // (r10-wypolish) the rail's inks read the sketch too, until the strip is made (after a fast scroll the rail kept
+      // the light ink it had over the sketch's rows, then turned dark as the strip came: a flip of every line)
+      if (POLISH && src !== engineCanvas && o.onPicture && k < N) {
+        inkScratch ??= document.createElement('canvas');
+        if (inkScratch.width !== Math.round(W * dprE) || inkScratch.height !== SHd) { inkScratch.width = Math.round(W * dprE); inkScratch.height = SHd; }
+        const ic = inkScratch.getContext('2d');
+        if (ic) { ic.drawImage(src, 0, y, w, h, 0, 0, inkScratch.width, SHd); o.onPicture(k, k * SH, SH, inkScratch); }
+      }
     }
+    if (trees && POLISH && tdWas !== undefined) trees.debug.detail = tdWas;
     b.done = true;
     const ms = performance.now() - a;
     sketchStat.blocks++; sketchStat.ms += ms; sketchStat.worst = Math.max(sketchStat.worst, ms);
