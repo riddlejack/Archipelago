@@ -816,9 +816,14 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
   // the layers: whether the far view's two canvases are kept, whether the sky is owed a painting and when it had its
   // last, the scrollY the far cathedral was painted for, whether the near layer is known to be clear
   let farKept = false, skyDue = true, skyAt = 0, farY = NaN, nearBlank = false;
-  // whether the stage's pixels are let go (park()); ?florencepark=off keeps them, as the room did before
+  // whether the stage's pixels are let go (park()). Off by default (October 16, 2026): the first frame that shows
+  // Florence after its pixels were given back ran 83 to 100 ms in 3 of 11 arrivals down the page, headless 2000x1200
+  // under the timing lock, against none in 13 with them kept (a hitch at the Duomo's reveal); ?florencepark=on lets
+  // them go: the GPU process 360 to 640 MB smaller away from Florence (at the top, the Sepulchre, the foot, back at
+  // the top; footprint, same sitting). Why the first frame costs so much is not found; a guess, not checked: the clear
+  // in unpark() is not presented while the canvas is hidden, so the buffers are made in the frame that first shows it
   let parked = false;
-  const noPark = q.get('florencepark') === 'off';
+  const noPark = q.get('florencepark') !== 'on';
   /** Let the far view's canvases go (their pictures and their pixels): where its stretch of the page cannot show. */
   function dropFar(): void {
     farKept = false;
