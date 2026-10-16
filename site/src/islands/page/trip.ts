@@ -46,7 +46,7 @@
 //
 // Checks: window.__trip.state(); tools/page-checks/trip.mjs.
 import { WAKING } from './words';
-import { warmOpener, type Opener } from './warm-opener';
+import { warmOpener, warmRoomFilm, type Opener } from './warm-opener';
 
 /** One island's pictures, as components/Trip.astro hands them over. */
 interface Film {
@@ -438,6 +438,7 @@ export function startTrips(): void {
 
   const go = async (i: Island, href: string): Promise<void> => {
     warmOpener(i.opener);
+    warmRoomFilm(href); // (wyfilm2) the Wyoming room's first-scroll film
     const m = filmOf(i);
     const w = m ? ask(i) : null;
     if (!m || !w) {

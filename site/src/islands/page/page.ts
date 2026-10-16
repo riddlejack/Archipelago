@@ -50,7 +50,7 @@ import { COPIED, ORDER, type IslandId } from './words';
 import { engine, makeFallback } from './fallback';
 import { withStart } from './starts';
 import { chromeOf, wireKeys } from './chrome';
-import { warmOpener } from './warm-opener';
+import { warmOpener, warmRoomFilm } from './warm-opener';
 
 /** Each way, ms. The stylesheet's transitions read the same number (--fade). */
 const FADE_MS = 400;
@@ -407,6 +407,7 @@ export function startPage(): void {
     // (p-next) a descent onto a colour: the room's opener asked for and decoded on the way down (warm-opener.ts)
     const words = blocks.find((b) => b.dataset.roomWords === NAV[wanted]);
     warmOpener({ srcset: words?.dataset.openerSrcset, sizes: words?.dataset.openerSizes });
+    warmRoomFilm(href); // (wyfilm2) the Wyoming room's first-scroll film
     let colour: string | undefined;
     let shown: ArrivalShown | null = null;
     /** when the window first showed the arrival (Date time), when known */

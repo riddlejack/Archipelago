@@ -3,6 +3,7 @@
 //
 //   node tools/page-checks/wyfilm.mjs match <outDir> [--base http://127.0.0.1:4832] [--live]
 //   node tools/page-checks/wyfilm.mjs pace <outDir> [--base] [--live] [--passes 3] [--tag loaded]
+//   node tools/page-checks/wyfilm.mjs warm <outDir> [--base] [--from islands|holy-cities] [--net 20] [--scroll 1000] [--nowarm]
 //
 // match: the room at the window (WIDTH, HEIGHT, DPR; default 2000 x 1200 at 2) with ?tier=0, its film here, one wheel
 // down: the film plays (or, --live, the live move: ?wyfilm=0). At its end, the page let go on the first piece: a
@@ -34,7 +35,14 @@ const LIVE = flag('live');
 const W = Number(process.env.WIDTH || 2000), H = Number(process.env.HEIGHT || 1200), DPR = Number(process.env.DPR || 2);
 // (match: the river's time held at 0, as it stands at the hand-over, so the page does not change between the two shots)
 const EXTRA = opt('extra', mode === 'match' ? '&riverT=0' : '');
-if (!mode || !outDir) { console.error('usage: wyfilm.mjs match|pace <outDir> [--base] [--live] (see the head)'); process.exit(2); }
+// warm (wyfilm2): the way into Wyoming (Enter's descent from the islands page, or the trip's click from Holy Cities) with
+// the network at --net Mb/s (20 ms; set once the first page is up, before the door: the first page's own load is not
+// throttled, as trip.mjs), and a wheel down
+// --scroll ms after the room's first paint: the film's request in the room (from the HTTP cache or the wire, its
+// bytes), its ready time against the room's first paint (__wyFilm.info().readyAt), and whether the wheel got the film
+// (Film.info().played) or the live move. --nowarm: the door with ?wywarm=0 (the film not asked for at the door: before).
+// Saves warm-<from>-<warm|nowarm>.json.
+if (!mode || !outDir) { console.error('usage: wyfilm.mjs match|pace|warm <outDir> [--base] [--live] (see the head)'); process.exit(2); }
 mkdirSync(outDir, { recursive: true });
 const URL_ = `${base}/photography/wyoming/?tier=0${LIVE ? '&wyfilm=0' : ''}${EXTRA}`;
 
@@ -191,4 +199,62 @@ if (mode === 'frames') {
   await sharp({ create: { width: n * 604, height: 808, channels: 3, background: '#000' } }).composite(comp).jpeg({ quality: 88 }).toFile(join(outDir, `frames-${W}x${H}.jpg`));
   writeFileSync(join(outDir, `frames-${W}x${H}.json`), JSON.stringify(rows, null, 1));
   console.log(JSON.stringify(rows));
+}
+
+if (mode === 'warm') {
+  const from = opt('from', 'islands'), net = Number(opt('net', 20)), scrollMs = Number(opt('scroll', 1000)), noWarm = flag('nowarm');
+  const { page, close } = await launch({ width: W, height: H, dpr: DPR, prefix: 'wyfilm-warm-' });
+  const reqs = new Map();
+  page.on((d) => {
+    const p = d.params || {};
+    if (d.method === 'Network.requestWillBeSent' && /\/_islands\/wyoming\/film\//.test(p.request?.url || '')) reqs.set(p.requestId, { url: p.request.url.split('/').pop(), type: p.type, t: p.timestamp, doc: p.documentURL?.split('/').slice(3, 6).join('/') });
+    const r = reqs.get(p.requestId);
+    if (!r) return;
+    if (d.method === 'Network.requestServedFromCache') r.cache = true;
+    if (d.method === 'Network.responseReceived') { r.status = p.response.status; r.disk = p.response.fromDiskCache; r.prefetchCache = p.response.fromPrefetchCache; }
+    if (d.method === 'Network.loadingFinished') { r.bytes = p.encodedDataLength; r.secs = +(p.timestamp - r.t).toFixed(2); }
+    if (d.method === 'Network.loadingFailed') { r.failed = p.errorText; r.secs = +(p.timestamp - r.t).toFixed(2); }
+  });
+  try {
+    await page.send('Runtime.enable');
+    await page.send('Page.enable');
+    await page.send('Network.enable');
+    await page.send('Network.setCacheDisabled', { cacheDisabled: false });
+    await page.send('Network.clearBrowserCache');
+    await page.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: DPR, mobile: W < 720 });
+    const throttle = () => page.send('Network.emulateNetworkConditions', { offline: false, latency: 20, downloadThroughput: (net * 1e6) / 8, uploadThroughput: (10 * 1e6) / 8 });
+    const tq = noWarm ? 'wywarm=0' : '';
+    const t0 = Date.now();
+    if (from === 'islands') {
+      await page.send('Page.navigate', { url: `${base}/lab/islands/?island=wyoming${tq ? '&' + tq : ''}` });
+      if (!(await until(page, `(() => { try { const s = __islandsPage.state(); return s && s.up && s.mounted && s.descent && s.awake === s.wanted; } catch { return false; } })()`, 120000))) throw new Error('the islands page never came up on Wyoming');
+      await sleep(1500);
+      await throttle();
+      const key = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 };
+      await page.send('Input.dispatchKeyEvent', { type: 'keyDown', ...key, text: '\r', unmodifiedText: '\r' });
+      await page.send('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
+    } else {
+      await page.send('Page.navigate', { url: `${base}/photography/${from}/${tq ? '?' + tq : ''}` });
+      await sleep(2500); // (the stills asked for at idle)
+      await throttle();
+      await ev(page, `(() => { const a = [...document.querySelectorAll('a[href]')].find((x) => /\\/photography\\/wyoming\\/?$/.test(new URL(x.href).pathname)); a.click(); return a.href; })()`);
+    }
+    const tDoor = Date.now();
+    if (!(await until(page, `location.pathname.startsWith('/photography/wyoming') && performance.getEntriesByType('paint').length > 0`, 60000))) throw new Error('the room never painted');
+    const fp = await ev(page, `performance.getEntriesByType('paint')[0].startTime`);
+    const now = await ev(page, 'performance.now()');
+    await sleep(Math.max(0, scrollMs - (now - fp)));
+    const wheelAt = await ev(page, 'performance.now()');
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: W / 2, y: H / 2, deltaX: 0, deltaY: 120 });
+    await until(page, `window.__room?.state === 'end' || (window.__wyFilm?.info?.().played ?? 0) > 0`, 30000);
+    await sleep(1500);
+    const info = await ev(page, `JSON.stringify(window.__wyFilm?.info?.() ?? null)`);
+    const log = await ev(page, `JSON.stringify((window.__room?.log ?? []).filter((l) => /move|film|scroll/.test(l.what)).slice(0, 8))`);
+    const fi = info ? JSON.parse(info) : null;
+    const res = { from, warm: !noWarm, net, window: [W, H, DPR], doorToPaintS: +((Date.now() - tDoor) / 1000).toFixed(1), firstPaint: Math.round(fp), wheelAfterPaint: Math.round(wheelAt - fp),
+      readyAfterPaint: fi?.readyAt ? fi.readyAt - Math.round(fp) : null, played: fi?.played ?? null, film: fi && { film: fi.film, file: fi.file, mb: fi.mb, fetchMs: fi.fetchMs, decodeMs: fi.decodeMs },
+      requests: [...reqs.values()], log: JSON.parse(log), load: load(), chromes: chromes(), secs: Math.round((Date.now() - t0) / 1000) };
+    writeFileSync(join(outDir, `warm-${from}-${noWarm ? 'nowarm' : 'warm'}.json`), JSON.stringify(res, null, 1));
+    console.log(JSON.stringify(res));
+  } finally { await close(); }
 }

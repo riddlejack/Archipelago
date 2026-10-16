@@ -29,3 +29,18 @@ export function warmOpener(o: Partial<Opener> | null | undefined): void {
   held.add(img);
   img.decode?.().catch(() => undefined);
 }
+
+/** (wyfilm2, October 16) The Wyoming room's first-scroll film (pages/lab/_wyoming-room-film.ts warmFilm), asked for at
+ *  the door (Enter into Wyoming, the trip's click into it) so that the room finds it in the HTTP cache: at 20 Mb/s his
+ *  window's film took about 5.5 s from the room's load, and until it is here a first scroll plays the live move. The
+ *  film module is loaded only here (it carries the films' data, about 190 kB), and the room loads the same chunk.
+ *  Any other room: nothing. The room's address (its search) chooses as the room will. ?wywarm=0 (on the page with the
+ *  door): not asked for, as before. */
+export function warmRoomFilm(href: string): void {
+  let u: URL;
+  try { u = new URL(href, location.href); } catch { return; }
+  if (!/\/photography\/wyoming\/?$/.test(u.pathname) || new URLSearchParams(location.search).get('wywarm') === '0') return;
+  void import('../../pages/lab/_wyoming-room-film')
+    .then((m) => { (window as unknown as Record<string, unknown>).__wyFilmWarm = m.warmFilm(u.searchParams); })
+    .catch(() => undefined);
+}

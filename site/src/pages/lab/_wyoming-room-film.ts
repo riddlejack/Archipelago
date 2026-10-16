@@ -146,22 +146,23 @@ export interface Film {
   at: (j: number) => Promise<void>;
 }
 
-/** The film for this window, or null (no film holds its part, or ?wyfilm=0): the live move then. `host`: where the
- *  film's layer goes (beside the engine's window, in the same stacking). */
-export function mountFilm(host: HTMLElement, w: FilmWindow, q: URLSearchParams): Film | null {
+type Pick = { f: FilmData; file: FilmData['files'][number]; crops: number[][]; k: number; path: Path };
+/** The film and the file this window plays, or null (no film holds its part, or ?wyfilm=0, or a switch that changes the
+ *  move): the live move then. Asks nothing of the page but the browser's codecs (canPlayType), so the islands page and
+ *  the trip can ask it before the room exists (wyfilm2: warmFilm). */
+export function chooseFilm(w: FilmWindow, q: URLSearchParams): (Pick & { why: Record<string, unknown>[]; own: Path }) | null {
   const want = q.get('wyfilm');
   if (want === '0') return null;
   // any switch that changes the move's path or its look: the live move
   for (const k of ['top', 'end', 'ppm', 'pitch', 'secs', 'dissolve', 'lead', 'xf', 'kpow', 'D', 'bar', 'dn', 's', 'mtier', 'riverMove', 'river', 'v0', 'filmW']) if (q.has(k)) return null;
   const films = (data as any).films as Record<string, FilmData>;
   const path = pathOf(w);
-  /** (checks) why each film did or did not serve: window.__wyFilmWhy */
+  /** (checks) why each film did or did not serve */
   const why: Record<string, unknown>[] = [];
-  (window as any).__wyFilmWhy = { path, why };
   const test = document.createElement('video');
   const plays = (mime: string): boolean => !!test.canPlayType(mime);
   const codecs: ('hevc' | 'avc')[] = q.get('wyfilmCodec') === 'avc' ? ['avc'] : q.get('wyfilmCodec') === 'hevc' ? ['hevc'] : ['hevc', 'avc'];
-  let pick: { f: FilmData; file: FilmData['files'][number]; crops: number[][]; k: number; path: Path } | null = null;
+  let pick: Pick | null = null;
   for (const f of Object.values(films)) {
     if (want && want !== '1' && f.name !== want) continue;
     const Fw = f.frame.W * f.dpr, Fh = f.frame.H * f.dpr;
@@ -188,9 +189,56 @@ export function mountFilm(host: HTMLElement, w: FilmWindow, q: URLSearchParams):
       break;
     }
   }
+  return pick ? { ...pick, why, own: path } : null;
+}
+
+const filmBase = (): string => `${import.meta.env.BASE_URL.replace(/\/$/, '')}/_islands/wyoming/film/`;
+
+/** (wyfilm2) The room's window as the room will measure it, from the browser window alone, before the room exists:
+ *  the page's ask (FilmWindow.waterEnd: the water's east edge at the column's right less 24 px, arriving 24 px above
+ *  the caterpillar's slot) from the room's layout (photography/wyoming/_page.ts mountGround). Measured headless at
+ *  nine windows 1280 to 2560 wide, 700 to 1440 high (out-wyfilm2/scripts/layout.mjs, October 16): the column runs
+ *  from the rail (Room.astro: clamp(260px, 24vw, 340px)) to the window's right; the slot's top is the site bar (56)
+ *  plus the photograph (the window's height) plus the rows above it, 0.96041 of the column's width less 21.64 px, to
+ *  0.01 px at all nine. A window under 960 wide asks nothing (the room's default top). If the room's rows change, the
+ *  guess goes wrong and the room fetches its own film after the navigation (a wasted warm, nothing worse):
+ *  tools/page-checks/wyfilm.mjs warm checks the guess against the room's own pick. */
+export function windowGuess(W = window.innerWidth, H = window.innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 2)): FilmWindow {
+  if (W < 960) return { W, H, dpr };
+  const rail = Math.min(340, Math.max(260, 0.24 * W));
+  return { W, H, dpr, waterEnd: { x: W - 24, y: 56 + H + 0.960413 * (W - rail) - 21.637 - 24 } };
+}
+
+const warmed = new Set<string>();
+/** (wyfilm2) The film the arriving window will play, asked for now (Enter's descent into Wyoming from the islands page,
+ *  the trip's click into it from another room), as a prefetch: it goes on after the navigation (Chrome keeps a
+ *  prefetch going past the page that asked for it, and keeps it five minutes) and lands in the HTTP cache, where the
+ *  room's fetch (mountFilm) finds it, or joins it while it is still coming. Reduced motion: the still. Returns what it
+ *  asked for (checks), or null. ?wyfilm=0 and the switches that change the move: nothing. */
+export function warmFilm(q = new URLSearchParams(location.search)): string | null {
+  const w = windowGuess();
+  const pick = chooseFilm(w, q);
   if (!pick) return null;
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const url = filmBase() + (still ? pick.f.still.avif : pick.file.file);
+  if (warmed.has(url)) return url;
+  warmed.add(url);
+  const link = document.createElement('link');
+  link.rel = 'prefetch';
+  link.href = url;
+  document.head.appendChild(link);
+  return url;
+}
+
+/** The film for this window, or null (no film holds its part, or ?wyfilm=0): the live move then. `host`: where the
+ *  film's layer goes (beside the engine's window, in the same stacking). */
+export function mountFilm(host: HTMLElement, w: FilmWindow, q: URLSearchParams): Film | null {
+  const chosen = chooseFilm(w, q);
+  (window as any).__wyFilmWhy = chosen ? { path: chosen.own, why: chosen.why } : null;
+  if (!chosen) return null;
+  const pick = chosen, path = chosen.own;
   const { f, file, crops, path: fp } = pick;
-  const base = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/_islands/wyoming/film/`;
+  const base = filmBase();
   const Fw = f.frame.W * f.dpr, sc = file.w / Fw; // encode px a recorded px
 
   // ---- the layer: fixed over the window like the engine's (#island), hidden until the move
@@ -216,8 +264,9 @@ export function mountFilm(host: HTMLElement, w: FilmWindow, q: URLSearchParams):
 
   let ok = false, failed = false, url = '';
   const waiters: (() => void)[] = [];
-  const stat = { fetchMs: 0, bytes: 0, decodeMs: 0, played: 0, startLag: 0, error: '' };
+  const stat = { fetchMs: 0, bytes: 0, decodeMs: 0, played: 0, startLag: 0, error: '', t0: 0, readyAt: 0 };
   const t0 = performance.now();
+  stat.t0 = Math.round(t0);
   // reduced motion: the cut, so the last frame only, as a still (AVIF, else JPEG: the recorded frame's own px)
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let img: HTMLImageElement | null = null;
@@ -256,6 +305,7 @@ export function mountFilm(host: HTMLElement, w: FilmWindow, q: URLSearchParams):
         video.load();
       });
       stat.decodeMs = Math.round(performance.now() - t1);
+      stat.readyAt = Math.round(performance.now());
       ok = true;
       for (const f2 of waiters.splice(0)) f2();
     } catch (e) {
@@ -339,6 +389,6 @@ export function mountFilm(host: HTMLElement, w: FilmWindow, q: URLSearchParams):
       await new Promise<void>((r) => { video.addEventListener('seeked', () => r(), { once: true }); window.setTimeout(r, 2000); });
       layer.style.opacity = '1'; layer.style.visibility = 'visible'; mode = 'end';
     },
-    info: () => ({ film: f.name, file: file.file, codec: file.codec, w: file.w, h: file.h, mb: +(file.bytes / 1e6).toFixed(2), k: +pick!.k.toFixed(3), ready: ok, failed, mode, v0: +fp.v0.toFixed(4), v0own: +path.v0.toFixed(4), ...stat, crop0: crops[0].map((x) => +x.toFixed(1)), crop1: crops[crops.length - 1].map((x) => +x.toFixed(1)) }),
+    info: () => ({ film: f.name, file: file.file, codec: file.codec, w: file.w, h: file.h, mb: +(file.bytes / 1e6).toFixed(2), k: +pick.k.toFixed(3), ready: ok, failed, mode, v0: +fp.v0.toFixed(4), v0own: +path.v0.toFixed(4), ...stat, crop0: crops[0].map((x) => +x.toFixed(1)), crop1: crops[crops.length - 1].map((x) => +x.toFixed(1)) }),
   };
 }
