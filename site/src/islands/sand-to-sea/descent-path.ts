@@ -80,6 +80,18 @@ const OLD_ARRIVAL = (() => {
   }
 })();
 
+/** `?s2sdesc=old` (kept for the visit in sessionStorage; `?s2sdesc=new` undoes it): the lift keeps its margin over the
+ *  ground beneath the eye only, as before round nine (the flight could hang beside a cliff's face). */
+const OLD_PATH = (() => {
+  try {
+    const asked = new URLSearchParams(location.search).get('s2sdesc');
+    if (asked) sessionStorage.setItem('island-s2sdesc-switch', asked);
+    return (asked ?? sessionStorage.getItem('island-s2sdesc-switch')) === 'old';
+  } catch {
+    return false;
+  }
+})();
+
 /** Where the room's arrival puts the lamp, as a share of the window from the left and the top, and the lens
  *  (vertical field of view, degrees) that shows his frame at that scale in this window: his photograph covering the
  *  window, centred (Room.astro's arrival lays the room's opener so under the dark, then moves it into its place).
@@ -270,20 +282,49 @@ export function createDescentPath(o: {
       yaw0: from.heading * RAD, pitch0: Math.max(-89.9, Math.min(89.9, from.pitch)) * RAD, track: new Float64Array(0), wind: 0, turnDeg: 0, peakDegS: 0,
     };
     // never through the ground or the lighthouse: where the flight would come within its margin of either, it is
-    // lifted, and the lift is smoothed along the path so that it is a rise and not a kink
+    // lifted, and the lift is smoothed along the path so that it is a rise and not a kink. The margin is kept from the
+    // ground beside the eye as well as beneath it (a ball of that radius round the eye, cleared by lifting it), so the
+    // flight does not drop off a cliff's lip and slide past its face (round nine, review 9's start view: the flight left
+    // the cape's top for the sea side and hung 3.3 m off the northern face at progress 0.28; `?s2sdesc=old`). From an
+    // eye nearer the ground than the margin (his start view stands 3 m off it), the margin grows from the eye's own
+    // clearance to the full one by S_IN of the travel (about a fifth of the flight), so the flight rises off the ground
+    // as it sets out and does not spring 27 m up in its first half second (77 m/s, before round nine).
     const N = 240, lift = new Float32Array(N + 1);
-    const margin = (s: number) => 1.0 + 30 * Math.pow(1 - s, 0.7);
+    const full = (s: number) => 1.0 + 30 * Math.pow(1 - s, 0.7);
+    const S_IN = 0.15;
+    let own = full(0);
+    if (!OLD_PATH) {
+      for (let dx = -own; dx <= own; dx += 1) {
+        for (let dz = -own; dz <= own; dz += 1) {
+          own = Math.min(own, Math.hypot(dx, dz, Math.max(0, pos.y - groundAt(pos.x + dx, pos.z + dz))));
+        }
+      }
+      own = Math.max(1, own);
+    }
+    const margin = (s: number) => (own >= full(0) ? full(s) : own + (full(s) - own) * glide(s / S_IN));
     for (let i = 1; i < N; i++) {
       const s = i / N, q = raw(s, s * T, v);
-      let need = groundAt(q.x, q.z) + margin(s) - q.y;
+      const m = margin(s);
+      let need = groundAt(q.x, q.z) + m - q.y;
+      if (!OLD_PATH) {
+        const step = Math.max(1, m / 7);
+        for (let dx = -m; dx <= m; dx += step) {
+          for (let dz = -m; dz <= m; dz += step) {
+            const r2 = dx * dx + dz * dz;
+            if (r2 < m * m) need = Math.max(need, groundAt(q.x + dx, q.z + dz) + Math.sqrt(m * m - r2) - q.y);
+          }
+        }
+      }
       for (const bx of o.boxes ?? []) {
         if (q.x > bx[0] - 6 && q.x < bx[3] + 6 && q.z > bx[2] - 6 && q.z < bx[5] + 6) need = Math.max(need, bx[4] + 6 - q.y);
       }
       lift[i] = Math.max(0, need);
     }
     const wide = lift.slice();
-    for (let i = 1; i < N; i++) for (let k = -5; k <= 5; k++) wide[i] = Math.max(wide[i], lift[Math.min(N, Math.max(0, i + k))]);
-    for (let pass = 0; pass < 10; pass++) {
+    // (wider and softer since round nine: the lift off a lip comes and goes over about a second, not a fifth of one)
+    const reach = OLD_PATH ? 5 : 10, passes = OLD_PATH ? 10 : 40;
+    for (let i = 1; i < N; i++) for (let k = -reach; k <= reach; k++) wide[i] = Math.max(wide[i], lift[Math.min(N, Math.max(0, i + k))]);
+    for (let pass = 0; pass < passes; pass++) {
       const src = wide.slice();
       for (let i = 1; i < N; i++) wide[i] = (src[i - 1] + 2 * src[i] + src[i + 1]) / 4;
     }
@@ -335,8 +376,13 @@ export function createDescentPath(o: {
   /** The line of sight for a heading and a pitch (radians). */
   const ahead = (h: number, pt: number, out: THREE.Vector3) => out.set(-Math.sin(h) * Math.cos(pt), Math.sin(pt), -Math.cos(h) * Math.cos(pt));
 
+  let beginMs = 0;
   const pose = (p: number, from?: From): Pose => {
-    if (!start) begin(from ?? cameraFrom(), p > 0.02);
+    if (!start) {
+      const t0 = performance.now();
+      begin(from ?? cameraFrom(), p > 0.02);
+      beginMs = performance.now() - t0;
+    }
     const S = start!;
     const pos = place(p, v);
     // the view turns from the eye's own to the line to the lighthouse in the first 55% (so it leads the travel), the
@@ -384,6 +430,8 @@ export function createDescentPath(o: {
       return out;
     },
     probe: () => ({
+      path: OLD_PATH ? 'old' : 'new',
+      beginMs: Math.round(beginMs * 10) / 10,
       line: { bearingFromBehindDeg: chosen.bearing, glideDeg: chosen.glide / RAD, clearM: Math.round(chosen.clear * 10) / 10 },
       started: !!start,
       leastOverGroundM: start ? Math.round(start.least * 10) / 10 : null,
