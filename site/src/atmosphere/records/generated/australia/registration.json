@@ -171,6 +171,12 @@
        "h": 973,
        "webp": "/derived/australia/notch/Untitled-18/2200.webp",
        "sha256": "665f21bb8ddd6f72d8dc891a889c0c57f0ff4c14fccdc067ee621f0b2d1cfc07"
+      },
+      {
+       "w": 3200,
+       "h": 1416,
+       "webp": "/derived/australia/notch/Untitled-18/3200.webp",
+       "sha256": "d52675a0e140f530f0cedb2178bc35517f190d6d1579c394e53821b28190adb1"
       }
      ]
     },
@@ -215,6 +221,12 @@
        "h": 973,
        "webp": "/derived/australia/notch/Untitled-17/2200.webp",
        "sha256": "02270e1ff7246be3e5c533d71c18b83d3b1f0442fd2a30eed2bfba9cf0fafe82"
+      },
+      {
+       "w": 3200,
+       "h": 1416,
+       "webp": "/derived/australia/notch/Untitled-17/3200.webp",
+       "sha256": "a77265067215a633c2c809bac7fc50d242b69043495619bd28bb1845d5bebd08"
       }
      ]
     },
@@ -259,6 +271,12 @@
        "h": 973,
        "webp": "/derived/australia/notch/Untitled-16/2200.webp",
        "sha256": "948d853f3c4671e09588917494ff545de22e45d3578a5b2da7fe4971dd5f62df"
+      },
+      {
+       "w": 3200,
+       "h": 1416,
+       "webp": "/derived/australia/notch/Untitled-16/3200.webp",
+       "sha256": "85171831193d8eb3f45f3efbefddd872de30ad2acb1e783c23e0db210061cbfd"
       }
      ]
     },
@@ -303,6 +321,12 @@
        "h": 973,
        "webp": "/derived/australia/notch/Untitled-15/2200.webp",
        "sha256": "8459d198d445a2d9532094e1c27b0fab1540d59c23c6ea307ec83cdc61370bb8"
+      },
+      {
+       "w": 3200,
+       "h": 1416,
+       "webp": "/derived/australia/notch/Untitled-15/3200.webp",
+       "sha256": "0e5f71147b16715b5d07d4a24f7ad65c57a32ba827898a6e5904ac1a7df4f701"
       }
      ]
     }
