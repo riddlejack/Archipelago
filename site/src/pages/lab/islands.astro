@@ -22,8 +22,9 @@
 // arrows, and a swipe left or right on those words switches. A drag on the island still orbits.
 // Where the island's still or film stands in for it (islands/page/fallback.ts), the same words stand round the
 // picture; on a phone the picture fills the window above the strip, and one quiet line offers the live island.
-import { ROOMS } from '../photography/_home/_home';
-import { content } from '../../lib/content';
+import { ROOMS, roomConfigOf } from '../photography/_home/_home';
+import { content, srcset } from '../../lib/content';
+import { photoSizes } from '../../components/room/room';
 import { HIDDEN_ROOMS } from '../../lib/live';
 import { CHROMES, DEFAULT as DEFAULT_CHROME, ENTERS, LOADINGS } from '../../islands/page/chrome';
 import MADE from '../../islands/page/fallbacks.json';
@@ -39,7 +40,11 @@ const rooms = ORDER.map((id) => {
   const made = (MADE as { islands: Record<string, Partial<Record<'tall' | 'wide', { descent?: { photo?: string } }>>> }).islands[id];
   const landed = made?.tall?.descent?.photo ?? made?.wide?.descent?.photo;
   const cover = content.photos.find((p) => p.id === (landed ?? r.cover));
-  return { id, name: r.title, dates: r.dates, href: r.href ?? `/photography/${id}/`, glance: GLANCE[id], cover: cover ? { id: cover.id, w: cover.width, h: cover.height } : null };
+  // (p-next, phones report R2) a descent that lands on no photograph ends on a colour, and the room's arrival clears
+  // it off the room's opener (its cover): the door asks for that opener as the room will (islands/page/warm-opener.ts)
+  const config = roomConfigOf(ROOM_OF[id]);
+  const opener = !landed && cover && config ? { srcset: srcset(cover, 'avif'), sizes: photoSizes(config) } : null;
+  return { id, name: r.title, dates: r.dates, href: r.href ?? `/photography/${id}/`, glance: GLANCE[id], cover: cover ? { id: cover.id, w: cover.width, h: cover.height } : null, opener };
 });
 const order = [...ORDER];
 /** Rooms out of the navigation (lib/live.ts): their names are in the row but hidden, unless the address names one. */
@@ -107,7 +112,7 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
         <div class="words" data-words data-clear>
           {
             rooms.map((r) => (
-              <section class="room" data-room-words={r.id} hidden={r.id !== firstShown} data-cover={r.cover ? `${r.cover.id} ${r.cover.w} ${r.cover.h}` : undefined}>
+              <section class="room" data-room-words={r.id} hidden={r.id !== firstShown} data-cover={r.cover ? `${r.cover.id} ${r.cover.w} ${r.cover.h}` : undefined} data-opener-srcset={r.opener?.srcset} data-opener-sizes={r.opener?.sizes}>
                 <p class="room__head">
                   <span class="room__name">{r.name}</span>
                   <a class="room__enter" href={r.href} data-enter>

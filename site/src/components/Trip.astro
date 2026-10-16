@@ -8,8 +8,9 @@
 // ?trip=old); for a phone the phones' still and its recorded descent (tall.avif, tall-descent.mp4); his photograph's
 // rendition widths; each room's address.
 import MADE from '../islands/page/fallbacks.json';
-import { ROOMS } from '../pages/photography/_home/_home';
-import { content } from '../lib/content';
+import { ROOMS, roomConfigOf } from '../pages/photography/_home/_home';
+import { content, srcset } from '../lib/content';
+import { photoSizes } from './room/room';
 import { ORDER, ROOM_OF } from '../islands/page/words';
 
 interface Props {
@@ -25,6 +26,14 @@ const made = (MADE as unknown as { islands: Record<string, { v?: string; poster?
 const widthsOf = (id?: string): [string, number[]][] => {
   const p = id ? content.photos.find((x) => x.id === id) : undefined;
   return p ? [[p.id, p.renditions.sizes.map((s) => s.w)]] : [];
+};
+// (p-next, phones report R2) a descent onto a colour: the room's opener (its cover), as the room's <picture> asks for
+// it, for trip.ts to ask for at the click (islands/page/warm-opener.ts)
+const openerOf = (id: (typeof ORDER)[number], d?: Descent) => {
+  if (!d?.colour) return {};
+  const cover = content.photos.find((p) => p.id === ROOMS[ROOM_OF[id]].cover);
+  const config = roomConfigOf(ROOM_OF[id]);
+  return cover && config ? { opener: { srcset: srcset(cover, 'avif'), sizes: photoSizes(config) } } : {};
 };
 const film = (d: Descent) => ({ s: d.s, ...(d.photo ? { photo: d.photo, size: d.size, at: d.at } : { colour: d.colour }) });
 const islands = ORDER.map((id) => {
@@ -58,6 +67,7 @@ const islands = ORDER.map((id) => {
     old: tripOf('trip'),
     tall,
     widths: Object.fromEntries([...widthsOf(trip?.descent?.photo), ...widthsOf(m.tall?.descent?.photo)]),
+    ...openerOf(id, trip?.descent ?? m.tall?.descent),
   };
 });
 const base = (import.meta.env.BASE_URL ?? '/').replace(/\/$/, '');

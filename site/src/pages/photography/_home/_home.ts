@@ -517,6 +517,9 @@ export const ROOMS = Object.fromEntries(
   }),
 ) as Record<RoomId, HomeRoom>;
 
+/** A room's RoomConfig, where it has one (p-next: the islands page and the trip read a colour arrival's opener's sizes). */
+export const roomConfigOf = (id: RoomId): RoomConfig | undefined => ROOM_CONFIG[id].config?.();
+
 function resolveStage(): StageCover[] {
   return STAGE_ORDER.flatMap((id): StageCover[] => {
     const s = STAGE_CONFIG[id];

@@ -85,6 +85,12 @@ export interface RowUnder {
 /** How much of the row's height a small cell takes. */
 export const SMALL_CELL = 0.58;
 
+/** A full-column photograph's sizes (Room.astro's SIZES): the whole window in a room with no rail (map "none"), else
+ *  the window less the rail (at least 260 px) from 960 px up. The islands page and the trip ask for a colour arrival's
+ *  opener with the same (islands/page/warm-opener.ts), so the browser picks the room's own rendition. */
+export const photoSizes = (room: Pick<RoomConfig, 'map' | 'basemap'>): string =>
+  (room.map ?? (room.basemap ? 'basemap' : 'none')) === 'none' ? '100vw' : '(min-width: 960px) calc(100vw - 260px), 100vw';
+
 /** A stretch of the scroll. A section with a trip is a visit: it gets the visit's dates as its heading and a rail link. */
 export interface RoomSection {
   id: string;

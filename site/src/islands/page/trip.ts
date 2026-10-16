@@ -46,6 +46,7 @@
 //
 // Checks: window.__trip.state(); tools/page-checks/trip.mjs.
 import { WAKING } from './words';
+import { warmOpener, type Opener } from './warm-opener';
 
 /** One island's pictures, as components/Trip.astro hands them over. */
 interface Film {
@@ -102,6 +103,8 @@ interface Island {
   tall: Film | null;
   /** his photograph's rendition widths */
   widths: Record<string, number[]>;
+  /** (p-next) a descent onto a colour: the room's opener, asked for at the click (warm-opener.ts) */
+  opener?: Opener;
 }
 interface Data {
   current: string;
@@ -434,6 +437,7 @@ export function startTrips(): void {
   let cancel: (() => void) | null = null;
 
   const go = async (i: Island, href: string): Promise<void> => {
+    warmOpener(i.opener);
     const m = filmOf(i);
     const w = m ? ask(i) : null;
     if (!m || !w) {
