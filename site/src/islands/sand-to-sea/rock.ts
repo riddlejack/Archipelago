@@ -98,6 +98,15 @@ const FACE_SCRUB = _q.get('facescrub') === '1';
  *  limestone pixel the faces' stone), notone (no tile tone), cliff (the cliff weight, unlit through gdbg=rock) */
 const RDBG_SET = new Set((_q.get('rockdbg') ?? '').split(','));
 const RDBG = { has: (k: string) => RDBG_SET.has(k) };
+const _sk = (_q.get('streakdark') ?? '').split(',').map(Number);
+/** The faces' water streaks at their darkest (a linear multiplier) and the broad streaks' weight (lab: ?streakdark=r,g,b,
+ *  ?streakbroad=). Round nine (r9-cliff): they take a fifth of the light where they took three fifths, warm not blue, and the broad ones (7.5 m across, a soft
+ *  edge over metres) at half their weight: at 0.4 of the stone, blue-grey, they were the tall grey smears down the faces
+ *  that Jack saw as rubbed pencil, and his 008 shows
+ *  his faces without them. (?cliffshade=old: as before) */
+const STREAK_DARK: [number, number, number] = _sk.length === 3 && _sk.every(Number.isFinite) ? (_sk as [number, number, number])
+  : CLIFF_SHADE_OLD ? [0.4, 0.415, 0.44] : [0.82, 0.8, 0.77];
+const STREAK_BROAD = Number(_q.get('streakbroad') ?? (CLIFF_SHADE_OLD ? 0.6 : 0.3));
 const FACE_CREAM: [number, number, number] = [0.415, 0.375, 0.26];
 const FACE_GREY: [number, number, number] = [0.325, 0.312, 0.252];
 const CC0_K = [{ fine: 1.6, cliff: 0.5 }, { fine: 0.55, cliff: 0.5 }, { fine: 0.4, cliff: 0.4 }];
@@ -312,7 +321,7 @@ export function rockSurface(o: RockOptions) {
         const thin = noise.solid(p, 1.7, 24, 0.13, 0.57).mul(thinSeen);
         const broad = noise.solid(p, 7.5, 40, 0.77, 0.31);
         const gully = saturate(inGully);
-        faceStreak = smoothstep(0.32, 0.85, thin.mul(0.55).add(broad.mul(0.6)).add(gully.mul(0.55)).add(0.12)).mul(faceK).mul(_q.get('streaks') === '0' ? 0 : 1);
+        faceStreak = smoothstep(0.32, 0.85, thin.mul(0.55).add(broad.mul(STREAK_BROAD)).add(gully.mul(0.55)).add(0.12)).mul(faceK).mul(_q.get('streaks') === '0' ? 0 : 1);
         // (the joints across a bed are fissures, not ruled lines: each wanders by up to half a metre over a metre or two
         // of height, runs for part of its bed only, and is a few centimetres wide, wider where it opens; at 10 m straight
         // joints 7 cm wide read as bars and at 30 m, with the beds, as brickwork)
@@ -337,7 +346,7 @@ export function rockSurface(o: RockOptions) {
         .mul(float(1).add(bedTone.mul(RDBG.has('nobed') ? 0 : 0.13)))
         .mul(float(1).sub(saturate(joint.mul(cc0 ? (LIME_R5 ? mix(float(0.26), float(0.36), faceK) : 0.26) : 0.5)
           .add(streak.mul(mix(float(0.2), float(0), faceK))).add(hollow).add(faceJoint.mul(0.45)))))
-        .mul(mix(vec3(1), vec3(0.4, 0.415, 0.44), faceStreak))
+        .mul(mix(vec3(1), vec3(...STREAK_DARK), faceStreak))
         .mul(mix(vec3(1), vec3(1.3, 0.93, 0.72), iron.mul(0.75)))
         .mul(float(1).sub(onFace.mul(0.1).mul(float(1).sub(scrubSeen))));
       // (the scrub on the ledges is the maquis' dark olive, not near black: at 0.022 it read as holes and black marks down
