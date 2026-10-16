@@ -134,6 +134,17 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
   // 'cover' (`rearm`), so the next scroll from the top grows the photograph and plays the move. And a scroll that comes
   // when the scene is nearly ready (`nearly`: the last steps of the warming, well under a second) does not go free:
   // the photograph begins to grow at once and the move starts as soon as the scene is ready.
+  // (r10-wyroom; Jack, review 10, saw photographs appear with no transition, the free page above)
+  // `nearly` now begins with the room's loading (`EARLY`, ?nearly=start, the default): from the first moment the page
+  // is held, and a scroll grows the photograph at once (its answer to the scroll) and the move starts as soon as the
+  // scene is ready, the rest HURRIED once a scroll waits (the warming one frame a pose and no rests: 1.6 s to 0.1 s).
+  // Headless, 2000x1200 at 2: the scene is ready 3.0 to 3.4 s after the loading starts (the island's mount 2.4 s, of it
+  // one long task of 1.1 s; the first strips 0.5 to 0.8 s), so the longest wait, a scroll at the very start, is 3.2 to
+  // 3.9 s from the scroll to the move, and a scroll during that long task is answered (the grow begins) only when it
+  // ends; a scroll after the mount waits 0.55 to 0.7 s (the grow is 0.5 s of it). No scroll goes free while loading. ?nearly=mount: held from the island's mount (a scroll during the mount goes free, as before);
+  // ?nearly=late: as the tenth builder left it (held from the warming's last steps, no hurrying).
+  const NEARLY = q.get('nearly') === 'late' ? 'late' : q.get('nearly') === 'mount' ? 'mount' : 'start';
+  const EARLY = NEARLY !== 'late';
   let free = false, nearly = false, looping = false;
   let growing: Promise<void> | null = null, riding: Promise<void> | null = null;
   const CALM = q.get('calm') === '1'; // the dark slick under the rail's words over the river (he objected to it): off unless asked for
@@ -147,7 +158,11 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
 
   // ---- the hold (the tilt spike's, unchanged in what it does) -----------------------------------------------------
   const held = (): boolean => state !== 'end' && state !== 'loading';
-  let begin: () => void = () => void (pending = true);
+  // (before the island is mounted: a scroll while held grows the photograph; the move waits for the scene)
+  let begin: () => void = () => {
+    pending = true;
+    if (nearly && !free && !growing && !reduce.matches) { note('scrolled while loading: the photograph grows now'); growing = o.grow?.(true) ?? null; }
+  };
   let back: () => void = () => {};
   // The wheel and the touch are BLOCKING listeners only while the page is held (they must cancel the scroll). Once
   // the page is free they are taken off and passive ones watch for the way back, so no scroll waits on this thread
@@ -186,13 +201,20 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const down = DOWN_KEYS.has(e.code) || (e.code === 'Space' && !e.shiftKey);
     const up = UP_KEYS.has(e.code) || (e.code === 'Space' && e.shiftKey);
-    if ((!down && !up) || state === 'loading') return;
+    if (!down && !up) return;
+    if (state === 'loading') { if (nearly && !free) { e.preventDefault(); if (down) begin(); } return; }
     if (state === 'end') { if (up && window.scrollY <= 0) { e.preventDefault(); back(); } return; }
     e.preventDefault();
     if (down && state === 'cover') begin();
   });
   window.addEventListener('touchstart', (e) => void (touchY = e.touches[0]?.clientY ?? 0), { passive: true });
   window.addEventListener('touchmove', (e) => { if (state === 'end' && (e.touches[0]?.clientY ?? touchY) - touchY > 8 && window.scrollY <= 0) back(); }, { passive: true });
+
+  // held from the start (EARLY 'start'): the blocking listeners on before the first await, so no scroll gets between
+  // the page's arrival hold (photography/wyoming/_page.ts) and this one
+  const beNearly = (): void => { if (nearly) return; nearly = true; block(true); note('nearly ready'); document.documentElement.dataset.wyNearly = '1'; };
+  const mayHold = (): boolean => EARLY && manual === null && !reduce.matches && !o.skipMove && !free;
+  if (NEARLY === 'start' && mayHold()) beNearly();
 
   // ---- the island, once ---------------------------------------------------------------------------------------------
   const poses = Object.values(import.meta.glob('../../islands/wyoming/data/poses.json', { eager: true, import: 'default' }))[0];
@@ -215,6 +237,9 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
   } catch (e) {
     cover.style.position = 'absolute'; // no island: the photograph is the page's first screen and the page scrolls
     state = 'end';
+    block(false); // (held from the start: let the page go, and the photograph back to its place if a scroll grew it)
+    const g = growing as Promise<void> | null; // (set by a scroll's listener, which the narrowing does not see)
+    if (g) void g.then(() => o.grow?.(false));
     throw e;
   }
   const ctx = handle.ctx;
@@ -1042,12 +1067,16 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
   await setMode(false);
   await findTrees();
   setCovers();
+  if (NEARLY === 'mount' && mayHold() && !scrolled()) beNearly();
   for (let k = 0; k < Math.min(N, Math.max(Math.ceil(H / SH), FIRST)) && !(scrolled() && !o.skipMove); k++) await drawPiece(pieces[k]);
   stopped = true;
   note('first pieces drawn');
   if (!o.skipMove && !scrolled()) await setMode(true);
   if (manual === null && !reduce.matches && !o.skipMove) {
-    warm: for (const v of [1, 0.75, 0.5, 0.25, 0]) for (let i = 0; i < (v === 0 ? 8 : 5); i++) { if (scrolled()) break warm; if (v === 0.25 && i === 0 && !nearly) { nearly = true; block(true); note('nearly ready'); document.documentElement.dataset.wyNearly = '1'; } place(v); await drawOnce(); if (i === 0) await new Promise((r) => setTimeout(r, 200)); }
+    // (a scroll is waiting, the photograph growing: each pose once and no rests, `hurried`)
+    let hurried = false;
+    warm: for (const v of [1, 0.75, 0.5, 0.25, 0]) for (let i = 0; i < (v === 0 ? 8 : 5); i++) { if (scrolled()) break warm; if (EARLY && pending && nearly && i > 0) { hurried = true; break; } if (v === 0.25 && i === 0) beNearly(); place(v); await drawOnce(); if (i === 0 && !(EARLY && pending && nearly)) await new Promise((r) => setTimeout(r, 200)); }
+    if (hurried) note('warming hurried: a scroll is waiting');
     await gpuDone();
     warmed = !scrolled();
     note('warmed');

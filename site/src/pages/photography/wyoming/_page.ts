@@ -244,6 +244,30 @@ function afterArrival(q: URLSearchParams): Promise<void> {
   });
 }
 
+/** (r10-wyroom) While an arrival's overlay is up the page is held at its top: a wheel, a touch or a key that would
+ *  scroll is cancelled. Before, the page scrolled under the overlay (the photograph followed the cover up and the
+ *  rows came in on the plain olive, so to Jack the photographs appeared abruptly), and then the room's
+ *  start (lab/_wyoming-room.ts, scrollTo(0, 0)) threw it back to the top. Released once the room's own hold is on
+ *  (startRoom holds from its start, ?nearly=start). ?arrivalHold=0: not held, as before. */
+function holdArrival(q: URLSearchParams): () => void {
+  const el = document.querySelector<HTMLElement>('[data-arrival]');
+  if (!el || el.hidden || q.get('arrivalHold') === '0') return () => undefined;
+  const KEYS = new Set(['ArrowDown', 'PageDown', 'End', 'ArrowUp', 'PageUp', 'Home', 'Space']);
+  const stop = (e: Event): void => { if (!(e instanceof WheelEvent && e.ctrlKey) && e.cancelable) e.preventDefault(); };
+  const keys = (e: KeyboardEvent): void => { if (!e.metaKey && !e.ctrlKey && !e.altKey && KEYS.has(e.code)) e.preventDefault(); };
+  const top = (): void => { if (window.scrollY !== 0) window.scrollTo(0, 0); };
+  window.addEventListener('wheel', stop, { passive: false });
+  window.addEventListener('touchmove', stop, { passive: false });
+  window.addEventListener('keydown', keys);
+  window.addEventListener('scroll', top, { passive: true });
+  return () => {
+    window.removeEventListener('wheel', stop);
+    window.removeEventListener('touchmove', stop);
+    window.removeEventListener('keydown', keys);
+    window.removeEventListener('scroll', top);
+  };
+}
+
 export function mountWyoming(): void {
   const q = new URLSearchParams(location.search);
   const root = document.querySelector<HTMLElement>('.room[data-room="wyoming"]');
@@ -252,7 +276,10 @@ export function mountWyoming(): void {
   if (cat && q.get('cat') !== '0') createCaterpillar(cat, { title: false });
 
   // (after the caterpillar: its strip has its height, so the page's height is the layout's)
-  if (root && q.get('ground') !== '0') afterArrival(q).then(() => mountGround(root, q));
+  if (root && q.get('ground') !== '0') {
+    const release = holdArrival(q);
+    afterArrival(q).then(() => { mountGround(root, q); release(); });
+  }
   else if (root) root.dataset.wy = 'none';
 
   const host = document.querySelector<HTMLElement>('[data-slot="rail-day"]');
