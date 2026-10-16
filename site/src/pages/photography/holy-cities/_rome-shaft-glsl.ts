@@ -39,7 +39,7 @@
 import { FOCAL_PX, PX_PER_M, WALL_M } from './_elevator';
 import { DEEP, HAZE, SAGE, STRAW, type RGB } from './_palms-fronds';
 import { CORNICE_OUT, DRUM, FAR_ARM, ORDER, RADIUS, RIVER_COURSE, ROWS, TAPER } from './_rome-data';
-import { LIP, MIST } from './_join';
+import { LIP, MIST, MIST_LIFT } from './_join';
 
 export const MAX_PHOTOS = 16;
 export const SAINT_CELLS = 3;
@@ -1952,10 +1952,12 @@ void main() {
     // (the bank is lit by what it lies against: a little of the stone's tone is left in it, less and less down to the
     // wall's end, where it is the haze's top tone exactly; so a deep bank is a slope too, not a flat)
     float body = 1.0 - ${f(MIST.warm)} * smoothstep(0.0, 120.0, mistD);
-    // (the detail goes first: the joints and the pits, which are the stone's darks, are lifted to its mean tone
-    // before a third of the colour has gone, and begin to go a little above the bank; its lights are left as they are)
+    // (the detail goes first: the joints and the pits, which are the stone's darks, are lifted to its mean luminance
+    // in the haze's own hue (MIST_LIFT: so the bank's top goes from the stone's colour toward the mist's, with no warm
+    // band between; ?mist=old lifts them to the stone's mean tone) before a third of the colour has gone, and begin to
+    // go a little above the bank; its lights are left as they are)
     float m1 = max(smoothstep(0.0, 0.3, m), 0.6 * (1.0 - smoothstep(hi - 4.0, min(hi + 30.0, mistReach), mistD)));
-    vec3 mean = vec3(${MIST.stone.map((v) => f(v / 255)).join(', ')});
+    vec3 mean = vec3(${MIST_LIFT.map((v) => f(v / 255)).join(', ')});
     col = mix(col, max(col, mean), m1);
     col = mix(col, vec3(${MIST.haze.map((v) => f(v / 255)).join(', ')}), m * body);
   }
