@@ -91,6 +91,8 @@ export interface RoomOptions {
   grow?: (full: boolean) => Promise<void>;
   /** the page y (CSS px) where the ordinary sage begins past the cleared bank (default: ?bankY= px past the water's edge) */
   sageLine?: number;
+  /** true when a scroll down was made before the room started (the page's arrival hold kept it): the room answers it at once */
+  intent?: () => boolean;
   /** a strip's picture, just drawn, still on the engine's canvas (strip k, its top and height on the page in CSS px) */
   onPicture?: (k: number, top: number, height: number, canvas: HTMLCanvasElement) => void;
 }
@@ -242,6 +244,10 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     note('failed: the page let go');
   };
   if (NEARLY === 'start' && mayHold()) beNearly();
+  // (r10-wyfast) a scroll made while the arrival's overlay was up (photography/wyoming/_page.ts held the page and kept
+  // it): answered now, as a scroll in the loading is (the photograph grows, the move starts once the scene is ready).
+  // Before, it was cancelled and lost: the room came ready some 6 s after the Enter and waited for another scroll.
+  if (o.intent?.() && nearly && !free) { note('scrolled during the arrival'); begin(); }
 
   // ---- the island, once ---------------------------------------------------------------------------------------------
   const poses = Object.values(import.meta.glob('../../islands/wyoming/data/poses.json', { eager: true, import: 'default' }))[0];
@@ -283,7 +289,17 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   // sage's choosing: each one synchronous call); to the page, the shell and every check it is the window's.
   const innerH = Object.getOwnPropertyDescriptor(window, 'innerHeight') ?? Object.getOwnPropertyDescriptor(Window.prototype, 'innerHeight');
   let stripSize = false, faking = false;
-  Object.defineProperty(window, 'innerHeight', { configurable: true, get: () => (faking ? SH : innerH?.get ? innerH.get.call(window) : H) });
+  // (r10-wyfast) the sketch's size: inside asStrip, while `sketchSize`, the window is a sketch block tall (SKH) at the
+  // sketch's pixel ratio (SKETCH device px a CSS px), so the engine's canvas is the block at that resolution
+  const LOAD_FAST = q.get('wyfast') !== 'old';
+  const SKETCH = q.get('wyfast') === 'old' || q.get('wrap') === 'old' ? 0 : Math.max(0, Math.min(1, num('sketch', 0.5)));
+  const SK_K = Math.max(1, Math.round(num('sketchK', 4))), SKH = SK_K * SH;
+  let sketchSize = false;
+  Object.defineProperty(window, 'innerHeight', { configurable: true, get: () => (faking ? (sketchSize ? SKH : SH) : innerH?.get ? innerH.get.call(window) : H) });
+  if (SKETCH > 0) {
+    const dprD = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio') ?? Object.getOwnPropertyDescriptor(Window.prototype, 'devicePixelRatio');
+    Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: () => (faking && sketchSize ? SKETCH : dprD?.get ? dprD.get.call(window) : dprE) });
+  }
   const asStrip = <T>(f: () => T): T => { const was = faking; faking = stripSize; try { return f(); } finally { faking = was; } };
   {
     // the engine's frame (it sizes its canvas from the window's inner size there) runs inside asStrip
@@ -476,7 +492,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     const tier = move ? MOVE_TIER : 0;
     let changed = false;
     if (gov.tier !== tier) { gov.set(tier, gov.lock, 'the room'); changed = true; }
-    if (stripSize === move) { stripSize = !move; asStrip(() => window.dispatchEvent(new Event('resize'))); changed = true; }
+    if (stripSize === move || sketchSize) { stripSize = !move; sketchSize = false; asStrip(() => window.dispatchEvent(new Event('resize'))); changed = true; }
     if (changed) { await drawOnce(); await gpuDone(); }
     if (!move) { skyOut = false; if (world) world.visible = true; rc?.free(); }
   };
@@ -492,7 +508,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   let ownSage = false;
   if (sage) { const up = sage.update; sage.update = (...a: unknown[]): void => { if (inMove) up(...a); else if (ownSage) asStrip(() => up(...a)); }; }
   const LENS_M = q.get('sage') !== 'island' && q.get('sage') !== '0' ? 16 : 6; // metres of ground past the strip, both ways together, the selection takes in
-  const choose = async (): Promise<void> => {
+  const choose = async (hPx = SH): Promise<void> => {
     let t = performance.now();
     if (sage) {
       ownSage = true;
@@ -500,12 +516,12 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
       // outside is drawn; its plant is read for the trail)
       lens.projectionMatrix.copy(cam.projectionMatrix);
       lens.projectionMatrix.elements[0] /= WIDE;
-      lens.projectionMatrix.elements[5] /= 1 + (LENS_M * ppm) / SH;
+      lens.projectionMatrix.elements[5] /= 1 + (LENS_M * ppm) / hPx;
       lens.projectionMatrixInverse.copy(lens.projectionMatrix).invert();
       lens.matrix.copy(cam.matrixWorld);
       lens.matrixWorld.copy(cam.matrixWorld);
       lens.matrixWorldInverse.copy(cam.matrixWorldInverse);
-      sage.debug.detail = 1 + (LENS_M * ppm) / SH;
+      sage.debug.detail = 1 + (LENS_M * ppm) / hPx;
       for (let i = 0; i < 400; i++) {
         sage.update(0, 0, lens);
         if (sage.stats().pending === 0 && i > 0) break;
@@ -854,6 +870,115 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     rideEl.appendChild(el);
     pieces.push({ k, el, state: 'empty', ms: 0 });
   }
+  // ---- (r10-wyfast) THE SKETCH. Jack found in review 10 that a fast scroll got ahead of the drawing, photographs and background alike. A strip costs some 100 to 135 ms (four
+  // engine draws, a frame each; headless 2000x1200 at 2), and a fast scroll crosses one (400 px) in 30 to 50 ms: the
+  // page showed its flat olive for up to 1.8 s of a 10,000 px/s scroll. Under the strips, the same ground drawn
+  // cheaply: blocks of SK_K strips (1,600 px), each ONE engine draw at SKETCH device px a CSS px (0.5: a quarter of
+  // the strips' each way), the trail, the bank and the fire's clearing taken out as for a strip, the island's own
+  // still water where the room's river will be; kept for the visit on page-laid 2D canvases (the whole page some
+  // 40 MB). They are drawn once, while he looks at the photograph (more) or, if he scrolled at once, first thing
+  // after the move (pump), nearest the window first. And every strip, once made, is copied into its block as it
+  // was painted (the river, the dust, the evening: `exact`), so ground once drawn never goes blank again. The live
+  // strips are drawn over the sketch as before. ?sketch=0 (or ?wyfast=old): none; ?sketch=0.25..1 its resolution;
+  // ?sketchK=4 strips a block.
+  interface Block { k0: number; k1: number; el: HTMLCanvasElement; ctx: CanvasRenderingContext2D | null; done: boolean }
+  const blocks: Block[] = [];
+  const exact = new Set<number>();
+  if (SKETCH > 0) {
+    const starts: number[] = [];
+    for (let k = 0; k < Math.min(N, edgeK); k += SK_K) starts.push(k);
+    for (let k = edgeK; k < N; k += SK_K) starts.push(k);
+    for (const k0 of starts) {
+      const el = document.createElement('canvas');
+      el.style.cssText = `top:${k0 * SH}px;width:${W}px;height:${SKH}px`;
+      el.width = Math.round(W * SKETCH); el.height = Math.round(SKH * SKETCH);
+      el.dataset.sketch = String(k0);
+      rideEl.insertBefore(el, pieces[0]?.el ?? null); // under every strip; a later block over an earlier one
+      blocks.push({ k0, k1: Math.min(N, k0 + SK_K, k0 < edgeK ? edgeK : N), el, ctx: null, done: false });
+    }
+  }
+  const blockOf = (k: number): Block | undefined => blocks.find((b) => k >= b.k0 && k < b.k1);
+  /** strip k as painted (its canvas, in the task it was painted in) into its block */
+  const still = (k: number, c: HTMLCanvasElement | null): void => {
+    const b = blockOf(k);
+    if (!b || !c || !c.width) return;
+    b.ctx ??= b.el.getContext('2d');
+    b.ctx?.drawImage(c, 0, 0, c.width, c.height, 0, Math.round((k - b.k0) * SH * SKETCH), b.el.width, Math.round(SH * SKETCH));
+    exact.add(k);
+  };
+  const sketchStat = { blocks: 0, ms: 0, worst: 0 };
+  /** The evening's light (_wyoming-room-night.ts, LIGHT_FRAG, the sunset hold: the page's default) on a sketch's rows,
+   *  as a multiply by the page's place, so the last screens' sketch is not the day's colour under evening strips. Its
+   *  low sun's long shade is not drawn (a sketch has no heights). */
+  const evening = (c: CanvasRenderingContext2D, y0: number, h: number, page0: number): void => {
+    const band = 4;
+    let on = false;
+    for (let y = y0; y < y0 + h; y += band) {
+      const st = night.stageAt(page0 + (y - y0 + band / 2) / SKETCH);
+      if (st <= 0.005) continue;
+      const a = clamp01(st), b2 = clamp01(st - 1);
+      const m = [1 + 0.05 * a, 1 - 0.1 * a, 1 - 0.3 * a].map((v, i) => v + ([1.04, 0.76, 0.5][i] - v) * b2);
+      if (!on) { c.globalCompositeOperation = 'multiply'; on = true; }
+      c.fillStyle = `rgb(${m.map((v) => Math.round(255 * Math.min(1, v))).join(',')})`;
+      c.fillRect(0, y, c.canvas.width, Math.min(band, y0 + h - y));
+    }
+    if (on) c.globalCompositeOperation = 'source-over';
+  };
+  /** one block: the sage chosen for its lens, the pieces' takings-out, one draw, copied where no strip is yet */
+  const drawBlock = async (b: Block): Promise<void> => {
+    const a = performance.now();
+    const shift = shiftOf(b.k0);
+    stripShift = shift;
+    placeRide(v0 + (b.k0 * SH + SKH / 2 - shift) / ppm, SKH / ppm / 2);
+    await choose(SKH);
+    bigSage(b.k0);
+    offTrail(b.k1 - 1);
+    for (let k = b.k0; k < b.k1; k++) night.clear(k, sage, (xw, yw, zw) => [W / 2 + (xw - xc) * ppm, (zw * sinP - yw * cosP - v0) * ppm + stripShift]);
+    await raf();
+    performance.mark(`sketch ${b.k0}`);
+    await drawOnce();
+    b.ctx ??= b.el.getContext('2d');
+    const w = b.el.width, h = Math.round(SH * SKETCH);
+    for (let k = b.k0; k < b.k0 + SK_K; k++) {
+      if (exact.has(k) || (k >= b.k1 && blockOf(k))) continue;
+      const y = Math.round((k - b.k0) * SH * SKETCH);
+      b.ctx?.drawImage(engineCanvas, 0, y, w, h, 0, y, w, h);
+      if (b.ctx) evening(b.ctx, y, h, k * SH);
+    }
+    b.done = true;
+    const ms = performance.now() - a;
+    sketchStat.blocks++; sketchStat.ms += ms; sketchStat.worst = Math.max(sketchStat.worst, ms);
+  };
+  /** the blocks not yet drawn, nearest the window first (ahead of the way the page last moved before behind it) */
+  const sketchNext = (): Block | null => {
+    const y = window.scrollY;
+    let best: Block | null = null, bd = Infinity;
+    for (const b of blocks) {
+      if (b.done) continue;
+      if (b.k0 < b.k1 && [...Array(b.k1 - b.k0).keys()].every((i) => exact.has(b.k0 + i))) { b.done = true; continue; }
+      const top = b.k0 * SH, bot = b.k1 * SH;
+      const d = bot < y ? (y - bot) * (sketchDir > 0 ? 2 : 1) : top > y + H ? (top - y - H) * (sketchDir < 0 ? 2 : 1) : 0;
+      if (d < bd) { bd = d; best = b; }
+    }
+    return best;
+  };
+  let sketchDir = 1, sketchY = 0;
+  window.addEventListener('scroll', () => { const y = window.scrollY; if (y !== sketchY) sketchDir = y > sketchY ? 1 : -1; sketchY = y; }, { passive: true });
+  /** every block left, while `go()`; the engine at the sketch's size meanwhile, and back to the pieces' after */
+  const sketchAll = async (go: () => boolean): Promise<void> => {
+    if (!blocks.length || !sketchNext() || !go()) return;
+    const a = performance.now();
+    await setMode(false);
+    sketchSize = true;
+    asStrip(() => window.dispatchEvent(new Event('resize')));
+    try {
+      await drawOnce(); await gpuDone();
+      for (let b = sketchNext(); b && go(); b = sketchNext()) await drawBlock(b);
+    } finally {
+      if (sketchSize) { sketchSize = false; asStrip(() => window.dispatchEvent(new Event('resize'))); await drawOnce(); await gpuDone(); }
+    }
+    note(`sketch: ${blocks.filter((b) => b.done).length}/${blocks.length} blocks, ${Math.round(performance.now() - a)} ms`);
+  };
   let busy = false, stopped = true, idle = 0;
   const IDLE = num('idle', 160); // ms since the page last moved
   const drawn: Record<string, number>[] = [];
@@ -865,8 +990,10 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     const log: Record<string, number> = { k: p.k, at: performance.now() };
     const step = async (name: string, f: () => void | Promise<void>): Promise<void> => {
       // one step a frame; not on a frame that is already late; and not while the page is moving unless the strip is near the window
+      // (r10-wyfast: while loading, the page held under the photograph, no frame of its own: a step's draw waits for
+      // the engine's frame anyway, so the first screen's strips take half the frames)
       let last = performance.now();
-      for (let i = 0; i < 90; i++) {
+      for (let i = 0; i < 90 && !(state === 'loading' && LOAD_FAST); i++) {
         await raf();
         const now = performance.now(), late = now - last > gov.period * 1.6 + 2; last = now;
         const near = p.k <= Math.floor((window.scrollY + H - 1) / SH) + ahead && p.k >= Math.floor(window.scrollY / SH) - 1;
@@ -896,7 +1023,9 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     if (wk && rows) { const c = wind.stillNow(p.k); if (c) river?.setBed(p.k, null, c); }
     // a strip with water, or with the track: the painted strip itself is what a page reads (the water over the bed;
     // the worn earth), in the task it is painted in
-    if ((wk || rows) && o.onPicture) { const c = wind.paintNow(p.k); if (c) o.onPicture(p.k, p.k * SH, SH, c); }
+    let painted: HTMLCanvasElement | null = null;
+    if ((wk || rows) && o.onPicture) { const c = painted = wind.paintNow(p.k); if (c) o.onPicture(p.k, p.k * SH, SH, c); }
+    if (blocks.length) still(p.k, painted ?? wind.paintNow(p.k));
     p.ms = log.ms = performance.now() - log.at;
     p.state = 'done';
     drawn.push(log);
@@ -917,7 +1046,11 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   };
   const pump = (): void => {
     if (stopped) return;
-    if (!busy && !inMove) {
+    if (!busy && !inMove && blocks.length && sketchNext()) {
+      // (r10-wyfast) the sketch's blocks left (he scrolled at once: none was drawn under the photograph) before any strip
+      busy = true;
+      void sketchAll(() => !stopped && state === 'end').finally(() => { busy = false; });
+    } else if (!busy && !inMove) {
       const p = want(performance.now() - scrollAt >= IDLE);
       if (p) { idle = 0; void drawPiece(p); }
       // at rest the scratch layers and the depth target are let go
@@ -1030,6 +1163,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   let extra: Promise<void> | null = null;
   const more = async (): Promise<void> => {
     await setMode(false);
+    await sketchAll(() => state === 'cover'); // (r10-wyfast) the whole page's sketch first, then the strips
     for (let k = 0; k < Math.min(N, MORE) && state === 'cover'; k++) if (pieces[k].state === 'empty') await drawPiece(pieces[k]);
     if (state === 'end') return;
     await setMode(true);
@@ -1127,7 +1261,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   // ---- checks
   (window as any).__room = {
     get state() { return state; }, get s() { return s; }, get plays() { return plays; },
-    log, pieces, drawn, radii, bigStats, night, ending, edgeK, sageFrom, moveDt, poseAt, handle, settled, wind, river, get rc() { return rc; }, get mv() { return mv; }, wet, setCovers, trailAt, treesAt, profile, total,
+    log, pieces, drawn, radii, sketch: { blocks, exact, stat: sketchStat, scale: SKETCH }, bigStats, night, ending, edgeK, sageFrom, moveDt, poseAt, handle, settled, wind, river, get rc() { return rc; }, get mv() { return mv; }, wet, setCovers, trailAt, treesAt, profile, total,
     /** the page's y (CSS px) of a point dz metres east of his pose at height y (m) */
     pageY: (dz: number, y: number) => ((z0 + dz) * sinP - y * cosP - v0) * ppm,
     eastEdge, rail,
