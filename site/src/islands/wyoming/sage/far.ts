@@ -122,6 +122,10 @@ export function bakeFar(renderer: THREE.WebGPURenderer, lib: Library, U: SageUni
   const small = new THREE.RenderTarget(bw, bh, { samples: 4, depthBuffer: true, type: THREE.UnsignedByteType, colorSpace: THREE.NoColorSpace });
   small.texture.minFilter = small.texture.magFilter = THREE.NearestFilter;
   small.texture.generateMipmaps = false;
+  // only the colour is resolved: on WebGL2 the depth's resolve (its multisampled buffer 32-bit float, renderer.ts
+  // floatMultisampledDepth; the texture three makes for it 24-bit) was refused with the colour in the same blit, so the
+  // pictures stayed empty there and no far sage showed (phones report R7). The depth is used while drawing only.
+  small.resolveDepthBuffer = false;
 
   // the plants of one view: every shrub at its picture's place in the view's plane, scaled to a unit ball
   const leafLit = leafMaterial(lib, U), woodLit = woodMaterial(lib, U);
