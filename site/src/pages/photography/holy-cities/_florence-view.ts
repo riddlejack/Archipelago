@@ -157,6 +157,8 @@ const MARGIN = 0.1;
  * again when its cirrus has moved, FAR_EVERY ms apart at the least.
  */
 const FAR_KEEP = 0.5;
+/** Screens between the window and Florence's track at which the stage's pixels are let go, and given back. */
+const PARK = 2.5;
 const FAR_REACH = 0.25;
 const FAR_STALE = 0.04;
 const FAR_EVERY = 31;
@@ -771,7 +773,8 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
     tierSeen = gov.tier;
     px = Math.min(dpr, Math.sqrt(budget / Math.max(1, W * BH))) * TIER_K[Math.min(4, gov.tier)];
     const cw = Math.max(2, Math.round(W * px)), ch = Math.max(2, Math.round(BH * px));
-    if (stage.width !== cw || stage.height !== ch) {
+    // (while it is parked the stage stays at 2x2: frame() gives it its pixels back before Florence can show)
+    if (!parked && (stage.width !== cw || stage.height !== ch)) {
       stage.width = canvas.width = cw;
       stage.height = canvas.height = ch;
       lastY = NaN;
@@ -813,6 +816,14 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
   // the layers: whether the far view's two canvases are kept, whether the sky is owed a painting and when it had its
   // last, the scrollY the far cathedral was painted for, whether the near layer is known to be clear
   let farKept = false, skyDue = true, skyAt = 0, farY = NaN, nearBlank = false;
+  // whether the stage's pixels are let go (park()). Off by default (October 16, 2026): the first frame that shows
+  // Florence after its pixels were given back ran 83 to 100 ms in 3 of 11 arrivals down the page, headless 2000x1200
+  // under the timing lock, against none in 13 with them kept (a hitch at the Duomo's reveal); ?florencepark=on lets
+  // them go: the GPU process 360 to 640 MB smaller away from Florence (at the top, the Sepulchre, the foot, back at
+  // the top; footprint, same sitting). Why the first frame costs so much is not found; a guess, not checked: the clear
+  // in unpark() is not presented while the canvas is hidden, so the buffers are made in the frame that first shows it
+  let parked = false;
+  const noPark = q.get('florencepark') !== 'on';
   /** Let the far view's canvases go (their pictures and their pixels): where its stretch of the page cannot show. */
   function dropFar(): void {
     farKept = false;
@@ -822,6 +833,32 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
     skyCanvas.width = skyCanvas.height = farCanvas.width = farCanvas.height = 2;
     skyDue = true;
     farY = NaN;
+  }
+  /**
+   * Let the stage's pixels go while Florence is far from the window (PARK screens and more), and the near layer's
+   * picture with them. The stage is 11.5 MP with four samples and a depth buffer: 230 to 300 MB of the GPU's memory
+   * once it has drawn, and the near layer's last picture 42 to 74 MB more, held from the first approach to the end
+   * of the visit (measured October 9, 2026). Its programs, textures and shadow maps stay, so coming back is a
+   * resize; frame() does that while Florence is still PARK screens off, and clears it once so the buffers are made
+   * then and not in the frame that first shows it.
+   */
+  function park(): void {
+    if (parked) return;
+    parked = true;
+    stage.width = stage.height = 2;
+    if (nearOut) {
+      nearOut.transferFromImageBitmap(null);
+      nearBlank = true;
+    }
+    lastY = NaN;
+  }
+  function unpark(): void {
+    if (!parked) return;
+    parked = false;
+    size();
+    lastY = NaN;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   }
   let drawn: Record<string, unknown> = {};
   const proj = new Float32Array(16), gproj = new Float32Array(16);
@@ -850,6 +887,9 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
     }
     const y = warm ? warmY : window.scrollY;
     if (innerHeight !== vh || (document.documentElement.clientWidth || innerWidth) !== W || gov.tier !== tierSeen) size();
+    // (its pixels are kept from PARK screens before the track to PARK screens after its end, and for a warm frame)
+    const held = warm || noPark || (y + (1 + PARK) * vh > geo.trackTop && y < end() + PARK * vh);
+    if (parked && held) unpark();
     const m = Math.round(MARGIN * vh);
     const bandTop = Math.round(y) - m;
     const mine = bandTop + BH > geo.trackTop && bandTop < end();
@@ -867,6 +907,7 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
         canvas.style.visibility = 'hidden';
       }
       if (!warm) lastNow = 0;
+      if (!held) park();
       return;
     }
     const s = y - geo.trackTop;

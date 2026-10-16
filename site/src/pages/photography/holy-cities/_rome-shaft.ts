@@ -128,6 +128,27 @@ const FROND_LUM = 0.26;
  *  has and FAR_REACH of a window more each way (the compositor moves the page before script runs again), and again
  *  when its sky's clock is due and when the page has come to rest: FAR_EVERY ms apart at the least. */
 const FAR_KEEP = 0.5;
+/**
+ * Letting a canvas's pixels go. Setting its size to 2x2 is not enough: the buffers of its last presented frames
+ * (three or four of them: 130 to 180 MB for the world's canvas, measured October 9, 2026) stay with the browser
+ * until the canvas has presented again, and a hidden canvas never does; nor is one frame enough, the old buffers
+ * come back to the canvas after it and are only dropped at the frame after that. So: the caller sets 2x2 and
+ * clears (one frame), this clears again LET_GO_MS later (a second), and hides the canvas LET_GO_MS after that.
+ * `gone` says the canvas is still let go; a canvas that has been taken up again in between is left alone.
+ * `place`, for a canvas laid in the page: put it in the window before the second clear (off the window nothing is presented).
+ */
+const LET_GO_MS = 250;
+function letGoCanvas(g: WebGL2RenderingContext, gone: () => boolean, hide: () => void, place?: () => void): void {
+  window.setTimeout(() => {
+    if (!gone()) return;
+    place?.();
+    g.bindFramebuffer(g.FRAMEBUFFER, null);
+    g.clear(g.COLOR_BUFFER_BIT);
+    window.setTimeout(() => {
+      if (gone()) hide();
+    }, LET_GO_MS);
+  }, LET_GO_MS);
+}
 const FAR_REACH = 0.25;
 const FAR_EVERY = 33;
 
@@ -901,8 +922,17 @@ export function romeShaft(ctx: LightContext): LightHandle {
   const farIdle = () => {
     if (!farOn) return;
     farOn = false;
-    farBox.style.visibility = 'hidden';
+    // (let go as the world's canvas is, in frame(): presented at 2x2 before its box is hidden)
     farCanvas.width = farCanvas.height = 2;
+    if (fgl) {
+      fgl.bindFramebuffer(fgl.FRAMEBUFFER, null);
+      fgl.disable(fgl.SCISSOR_TEST);
+      fgl.clear(fgl.COLOR_BUFFER_BIT);
+    }
+    if (fgl) letGoCanvas(fgl, () => !farOn, () => {
+      farBox.style.visibility = 'hidden';
+    });
+    else farBox.style.visibility = 'hidden';
     farKey = '';
   };
   /**
@@ -1006,8 +1036,21 @@ export function romeShaft(ctx: LightContext): LightHandle {
     const bandTop = Math.round((sy - MARGIN * vh) * px) / px;
     visible = !document.hidden && bandTop + BH > lay.top && bandTop < lay.water && lay.water > lay.top;
     if (!visible) {
-      canvas.style.visibility = 'hidden';
-      if (canvas.width > 2) canvas.width = canvas.height = 2;
+      // (let go: see letGoCanvas())
+      if (canvas.width > 2) {
+        canvas.width = canvas.height = 2;
+        // (it rides the page, and a canvas that has left the window presents nothing: the clear 2x2 one is put
+        // under the window for its two frames. Nothing of it can be seen)
+        const under = () => {
+          canvas.style.transform = `translate3d(0,${Math.round(window.scrollY - scrollDoc.top)}px,0)`;
+        };
+        under();
+        gl!.bindFramebuffer(gl!.FRAMEBUFFER, null);
+        gl!.clear(gl!.COLOR_BUFFER_BIT);
+        letGoCanvas(gl!, () => canvas.width <= 2, () => {
+          canvas.style.visibility = 'hidden';
+        }, under);
+      }
       freeMass(); freeArm();
       farIdle();
       moving = false;
