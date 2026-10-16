@@ -73,10 +73,13 @@ export const WAKING = 'Loading the island';
 export const WHERE = 'Photography';
 
 /** STAND-IN (the words are Jack's; the director's call 51, director-log.md). An island's toy, named in the void while
- *  it is awake, until the first click on the slab in this visit to the page (page.ts). None is filled now (the cape has no click).
+ *  it is awake, until the first click on the slab in this visit to the page (page.ts). Abisko's is his; no other island has one.
  *  Shown where a mouse or a trackpad is the pointer; a touch wording is his to write ("Tap the dunes" is the rooms'
  *  form, e.g. Abisko's "Tap the ice"). */
-export const PROMPT: Partial<Record<IslandId, string>> = {};
+export const PROMPT: Partial<Record<IslandId, string>> = {
+  // Jack asked in review 9 (October 15, 2026) for a prompt atop Abisko's island telling visitors they can crack the ice (islands.astro shows it at the window's top)
+  abisko: 'Click the ice',
+};
 
 /** STAND-IN (round four). What the page says for about a second and a half after C copies the view. */
 export const COPIED = 'View copied';

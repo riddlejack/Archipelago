@@ -9,7 +9,7 @@
 //           corner under the keys), with a lighter glow on the words
 //   bar     the row of names on a frosted band across the top; the room's words under it with the glow
 // `?chrome=halo|shade|bar|ink` chooses (`ink`: the page as it was); a plain address gets DEFAULT, the shade, the
-// page thread's pick until Jack rules (round eight, October 13). The look is all in
+// page thread's pick (round eight, October 13), kept by Jack in review 9 (October 15). The look is all in
 // islands.astro under html[data-chrome]; the inline script there sets the attribute before the first paint.
 //
 // THE KEYS. "a little WASD thing in the bottom left corner, plus maybe even a Shift and Spacebar or something, so
@@ -25,10 +25,11 @@ export const DEFAULT: Chrome = 'shade';
 
 /** The loading state over the poster (Jack, 15:30: so no one takes the coarse first picture for the finished site, perhaps repositioned), `?loading=`: `center` a pill in the window's middle with a
  *  moving rule, `veil` the poster dimmed under a larger line, `corner` the line at the lower left (as it was). The
- *  first is the page thread's pick until he rules. */
+ *  first is the default: Jack kept every default the review picker showed (review 9, October 15, 2026), and the picker is gone; the others stay behind the switch. */
 export const LOADINGS = ['center', 'veil', 'corner'] as const;
 /** Enter (Jack worried visitors would miss the upper-left control and never reach the rooms), `?enter=`: `foot` a filled button at the window's foot, `solid` filled where it
- *  was, `pill` the outline as it was. The first is the pick. A computer's window only; a phone keeps its strip. */
+ *  was, `pill` the outline as it was. The first is the default (kept in review 9). A computer's window only; a phone
+ *  keeps its strip. */
 export const ENTERS = ['foot', 'solid', 'pill'] as const;
 
 export function chromeOf(q: URLSearchParams): Chrome {
