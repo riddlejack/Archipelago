@@ -231,6 +231,14 @@ const hours = Object.fromEntries(
     .room[data-room='wyoming'] .rail__inner {
       min-height: 100vh;
     }
+    /* (r10-wyroom) The rail's inks before _ink.ts has measured anything: the light ink it picks on the plain olive of
+       the first screen (_ink.ts LIGHT). The page's script waits for an arrival to go (_page.ts, afterArrival), so the
+       arrival's clearing showed the room's dark day ink on the rail for about 400 ms, then the light. */
+    .room[data-room='wyoming'] .rail {
+      --ink: #fdfbf3;
+      --ink-muted: #f1ede0;
+      --accent: #fbf3d6;
+    }
   }
 
   /* The column: one 12 px gutter between everything, rows and full-width frames on the column's 24 px edges; the
