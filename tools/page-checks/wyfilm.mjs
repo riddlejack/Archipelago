@@ -43,7 +43,7 @@ const EXTRA = opt('extra', mode === 'match' ? '&riverT=0' : '');
 // step in the hand-over (the strips to the tilt's first frames, the first 0.45 s after the ending starts) and in the
 // tilt; frames per second presented. Then a wheel up of half a window: whether the laid window goes down with the page
 // (the ending's phase 'leaving', its host's top on the page) and is put away a window and a half up ('off'). Saves
-// end-<film|live>.json and a sheet of the frames (end-<tag>-sheet.jpg).
+// end-<film|live>.json and a sheet of the frames (end-<tag>-sheet.jpg). --reduce: prefers-reduced-motion (the still).
 // warm (wyfilm2): the way into Wyoming (Enter's descent from the islands page, or the trip's click from Holy Cities) with
 // the network at --net Mb/s (20 ms; set once the first page is up, before the door: the first page's own load is not
 // throttled, as trip.mjs), and a wheel down
@@ -269,12 +269,13 @@ if (mode === 'warm') {
 }
 
 if (mode === 'end') {
-  const tag = LIVE ? 'live' : 'film';
+  const tag = (LIVE ? 'live' : 'film') + (flag('reduce') ? '-reduce' : '');
   const url = `${base}/photography/wyoming/?tier=0&tilt=0${LIVE ? '&endfilm=0' : ''}${opt('extra', '')}`;
   const { page, close } = await launch({ width: W, height: H, dpr: DPR, prefix: 'wyfilm-end-' });
   try {
     await page.send('Runtime.enable'); await page.send('Page.enable');
     await page.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: DPR, mobile: W < 720 });
+    if (flag('reduce')) await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     await page.send('Page.navigate', { url });
     if (!(await until(page, `window.__room?.state === 'end'`, 90000))) throw new Error('the room never came to its end state');
     await sleep(1500);
@@ -304,7 +305,9 @@ if (mode === 'end') {
     const g = [];
     for (const f of frames) g.push({ t: f.t - tJump, ...(await grey(Buffer.from(f.data, 'base64'), GW, GH)) });
     const steps = g.slice(1).map((x, i) => ({ t: +x.t.toFixed(3), d: +madMid(g[i].data, x.data, GW, GH).toFixed(2) }));
-    const startAt = steps.find((x) => x.t > 0.05 && x.d > 0.3)?.t ?? null; // the first change after the jump settled
+    // the jump to the foot is the largest step in its first 0.15 s; the ending starts at the first change after it
+    const jump = steps.filter((x) => x.t > -0.05 && x.t < 0.15).reduce((b, x) => (!b || x.d > b.d ? x : b), null);
+    const startAt = steps.find((x) => x.t > (jump?.t ?? 0.05) && x.d > 0.3)?.t ?? null;
     const hand = steps.filter((x) => startAt !== null && x.t >= startAt && x.t < startAt + 0.45);
     const tilt = steps.filter((x) => startAt !== null && x.t >= startAt + 0.45 && x.t < startAt + 2.6);
     const dts = g.slice(1).map((x, i) => (x.t - g[i].t) * 1000).filter((_, i) => startAt !== null && g[i + 1].t >= startAt && g[i + 1].t < startAt + 2.4);
