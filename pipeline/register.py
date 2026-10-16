@@ -43,7 +43,7 @@ REG_PX = 2400
 MAX_RMS_PX = 6.0
 MIN_INLIERS = 60
 MIN_KEPT = 0.85  # share of the edit's frame a registered comparison may show
-WIDTHS = (960, 1440, 2200)
+WIDTHS = (960, 1440, 2200, 3200)
 
 
 def load_rgb(rel: str) -> np.ndarray:
