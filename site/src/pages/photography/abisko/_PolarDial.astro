@@ -134,6 +134,11 @@ const tripKpNight = tripKp ? new Date(Date.parse(tripKp.start_utc) - 12 * 360000
 </figure>
 
 <script>
+  // The rail's dates link to #visit-abisko (Room.astro's contract: a room with its own layout gives each visit's first
+  // photograph that id); here, the opener's photograph. Without it a click on the dates only added the hash.
+  const visitFirst = document.querySelector<HTMLElement>('.room[data-room="abisko"] .scroll figure[data-set="abisko"]');
+  if (visitFirst && !document.getElementById('visit-abisko')) visitFirst.id = 'visit-abisko';
+
   // One tooltip for the dial: hover or focus on the oval, the trace, the tick, "ΔX" or "Kp". Delegated
   // from the document, so it holds whatever the room does with the rail's contents.
   const tipOf = (t: EventTarget | null) => (t instanceof Element ? t.closest('[data-dial] [data-tip]') : null);
