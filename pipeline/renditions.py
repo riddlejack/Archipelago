@@ -17,6 +17,12 @@ by URL; build.py puts them in content.json as renditions.sha256, in the same wri
 as the photo's own sha256, and a PUBLISH=1 site build refuses a photo whose files
 no longer hash to them (site/scripts/validate-content.mjs). An entry in the older
 format (key only, no file hashes) is not trusted: the set is encoded again.
+
+Watermark (off unless the run asks: build.py --watermark on). A Watermarker marks the decoded
+source once, at the largest width it will be shown (or whole, if smaller), before the widths are
+made, so every rendition of the photo carries the same mark at its own scale (pipeline/watermark.py, tools/watermark/README.md). Its tag joins
+the cache key, so turning the mark on or off, or changing its version or key, re-encodes the set;
+with no marker the key is exactly what it was.
 """
 
 import hashlib
@@ -123,8 +129,9 @@ class RenditionCache:
         if not isinstance(self.data, dict):
             self.data = {}
 
-    def key(self, sha256: str, widths) -> str:
-        return f"{sha256}:{PARAMS_VERSION}:{','.join(str(w) for w in widths)}"
+    def key(self, sha256: str, widths, tag: str = "") -> str:
+        base = f"{sha256}:{PARAMS_VERSION}:{','.join(str(w) for w in widths)}"
+        return f"{base}:{tag}" if tag else base
 
     def fresh(self, photo_id: str, key: str, files) -> bool:
         """True only when the entry was made from this key and every file still has the bytes written then."""
@@ -152,7 +159,35 @@ class RenditionCache:
         self.path.write_text(json.dumps(self.data, indent=1, sort_keys=True))
 
 
-def write_bound_renditions(img, photo_id, sha256, out_dir: Path, url_prefix: str, widths, cache: RenditionCache):
+class Watermarker:
+    """Marks a photo's decoded source before its renditions are made (see the module docstring)."""
+
+    def __init__(self, key: bytes):
+        from . import watermark  # numpy is needed only when marking
+
+        self._wm = watermark
+        self.key = key
+        self.tag = f"wm{watermark.VERSION}.{watermark.definition_hash()}-{watermark.key_commitment(key)[:12]}"
+        self.reports = []
+
+    @classmethod
+    def from_key_file(cls, path=None):
+        from . import watermark
+
+        return cls(watermark.load_key(path))
+
+    def mark(self, img, photo_id: str, largest: int | None = None):
+        """The photo marked, at the largest rendition width when the source is wider: the mark scales
+        with the picture, and marking a 155-megapixel source whole took 15 GB of memory."""
+        if largest and img.width > largest:
+            img = img.resize((largest, max(1, round(img.height * largest / img.width))), Image.Resampling.LANCZOS)
+        out, rep = self._wm.embed(img, photo_id, self.key)
+        self.reports.append(rep)
+        return out
+
+
+def write_bound_renditions(img, photo_id, sha256, out_dir: Path, url_prefix: str, widths, cache: RenditionCache,
+                           marker: "Watermarker | None" = None):
     """Return (sizes, encoded_count, {url: sha256 of that file's bytes}).
 
     sizes is the schema's renditions.sizes list. The hashes are those of files made
@@ -170,11 +205,13 @@ def write_bound_renditions(img, photo_id, sha256, out_dir: Path, url_prefix: str
         size = {"w": w, "avif": f"{url_prefix}/{photo_id}/{w}.avif", "webp": f"{url_prefix}/{photo_id}/{w}.webp"}
         sizes.append(size)
         urls[avif.name], urls[webp.name] = size["avif"], size["webp"]
-    key = cache.key(sha256, ws)
+    key = cache.key(sha256, ws, marker.tag if marker else "")
     if cache.fresh(photo_id, key, files):
         recorded = cache.hashes(photo_id)
         return sizes, 0, {urls[f.name]: recorded[f.name] for f in files}  # listing order, as when encoded
     photo_dir.mkdir(parents=True, exist_ok=True)
+    if marker is not None:
+        img = marker.mark(img, photo_id, max(ws))
     encoded = 0
     for w in sorted(ws, reverse=True):
         h = max(1, round(img.height * w / img.width))
@@ -187,7 +224,8 @@ def write_bound_renditions(img, photo_id, sha256, out_dir: Path, url_prefix: str
     return sizes, encoded, {urls[f.name]: hashes[f.name] for f in files}
 
 
-def write_renditions(img, photo_id, sha256, out_dir: Path, url_prefix: str, widths, cache: RenditionCache):
+def write_renditions(img, photo_id, sha256, out_dir: Path, url_prefix: str, widths, cache: RenditionCache,
+                     marker: "Watermarker | None" = None):
     """Return (sizes, encoded_count); the same files and cache as write_bound_renditions."""
-    sizes, encoded, _ = write_bound_renditions(img, photo_id, sha256, out_dir, url_prefix, widths, cache)
+    sizes, encoded, _ = write_bound_renditions(img, photo_id, sha256, out_dir, url_prefix, widths, cache, marker=marker)
     return sizes, encoded

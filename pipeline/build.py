@@ -102,6 +102,9 @@ def parse_args(argv):
     ap.add_argument("--widths", default=",".join(str(w) for w in paths.DEFAULT_WIDTHS))
     ap.add_argument("--cache-dir", default=str(paths.DEFAULT_CACHE_DIR))
     ap.add_argument("--renditions-config", default=str(paths.DEFAULT_RENDITIONS_CONFIG), help="per-photo extra widths")
+    ap.add_argument("--watermark", choices=("off", "on"), default=os.environ.get("PHOTO_WATERMARK", "off"),
+                    help="mark every rendition with the invisible watermark (pipeline/watermark.py); off until Jack says. "
+                         "Also PHOTO_WATERMARK=on. Needs the key outside the repo (tools/watermark/wm keygen).")
     return ap.parse_args(argv)
 
 
@@ -353,6 +356,14 @@ def main(argv=None) -> int:
         print(f"error: {e}", file=sys.stderr)
         return 2
     cache = renditions.RenditionCache(cache_dir)
+    marker = None
+    if args.watermark == "on":
+        try:
+            marker = renditions.Watermarker.from_key_file()
+        except Exception as e:  # no key, no numpy: refuse rather than ship unmarked renditions by surprise
+            print(f"error: --watermark on: {e}", file=sys.stderr)
+            return 2
+        print(f"watermark: on ({marker.tag})")
     encoded = 0
     withheld = []
     for a in assets:
@@ -371,7 +382,8 @@ def main(argv=None) -> int:
             withheld.append((a, f"palette: {e}"))
             continue
         sizes, n, hashes = renditions.write_bound_renditions(
-            img, a.id, a.sha256, renditions_dir, args.renditions_url, [*widths, *extra_widths.get(a.id, [])], cache
+            img, a.id, a.sha256, renditions_dir, args.renditions_url, [*widths, *extra_widths.get(a.id, [])], cache,
+            marker=marker,
         )
         encoded += n
         a.renditions = {"lqip_hex": a.palette[0]["hex"], "sizes": sizes, "sha256": hashes}

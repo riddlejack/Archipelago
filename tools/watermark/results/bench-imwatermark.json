@@ -1,0 +1,8614 @@
+{
+ "variant": {},
+ "cap": 4000,
+ "results": [
+  {
+   "id": "wyoming-20250808-001",
+   "size": [
+    4000,
+    2250
+   ],
+   "methods": {
+    "dwtDct": {
+     "embed_s": 1.9,
+     "psnr_full": 41.33,
+     "ssim_full": 0.99848,
+     "psnr_2200_pre_encode": 43.92,
+     "ssim_2200_pre_encode": 0.99864,
+     "psnr_2200_avif": 38.92,
+     "avif_vs_source_psnr": 36.74,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        270
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        270
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        540
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        540
+       ],
+       "ber": 0.4792,
+       "verified": false
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        810
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        810
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "site 2200 avif": {
+       "group": "site",
+       "size": [
+        2200,
+        1238
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "site 2200 webp": {
+       "group": "site",
+       "size": [
+        2200,
+        1238
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "site 3200 avif": {
+       "group": "site",
+       "size": [
+        3200,
+        1800
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "site 3200 webp": {
+       "group": "site",
+       "size": [
+        3200,
+        1800
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        810
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1238
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        810
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1238
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        1146
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        809
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        584
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        737
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        681
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        648
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        608
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1351
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        566
+       ],
+       "ber": 0.3958,
+       "verified": false
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        810
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        810
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        810
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        180
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        762
+       ],
+       "ber": 0.4375,
+       "verified": false
+      }
+     },
+     "total_s": 16.0
+    },
+    "dwtDctSvd": {
+     "embed_s": 3.4,
+     "psnr_full": 40.33,
+     "ssim_full": 0.99863,
+     "psnr_2200_pre_encode": 41.38,
+     "ssim_2200_pre_encode": 0.99856,
+     "psnr_2200_avif": 37.77,
+     "avif_vs_source_psnr": 36.74,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        270
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        270
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        540
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        540
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        810
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        810
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "site 2200 avif": {
+       "group": "site",
+       "size": [
+        2200,
+        1238
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "site 2200 webp": {
+       "group": "site",
+       "size": [
+        2200,
+        1238
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "site 3200 avif": {
+       "group": "site",
+       "size": [
+        3200,
+        1800
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "site 3200 webp": {
+       "group": "site",
+       "size": [
+        3200,
+        1800
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        810
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1238
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        810
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1238
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        1146
+       ],
+       "ber": 0.4583,
+       "verified": false
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        809
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        584
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        737
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        681
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        648
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        608
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1351
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        566
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        810
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        810
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        810
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        180
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        762
+       ],
+       "ber": 0.5625,
+       "verified": false
+      }
+     },
+     "total_s": 17.8
+    }
+   },
+   "s": 34.9
+  },
+  {
+   "id": "wyoming-20250811-003",
+   "size": [
+    2160,
+    1215
+   ],
+   "methods": {
+    "dwtDct": {
+     "embed_s": 0.5,
+     "psnr_full": 39.85,
+     "ssim_full": 0.99891,
+     "psnr_2200_pre_encode": 39.85,
+     "ssim_2200_pre_encode": 0.99891,
+     "psnr_2200_avif": 39.94,
+     "avif_vs_source_psnr": 36.55,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        270
+       ],
+       "ber": 0.375,
+       "verified": false
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        270
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        540
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        540
+       ],
+       "ber": 0.3958,
+       "verified": false
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        810
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        810
+       ],
+       "ber": 0.3958,
+       "verified": false
+      },
+      "site 2160 avif": {
+       "group": "site",
+       "size": [
+        2160,
+        1215
+       ],
+       "ber": 0.3958,
+       "verified": false
+      },
+      "site 2160 webp": {
+       "group": "site",
+       "size": [
+        2160,
+        1215
+       ],
+       "ber": 0.3958,
+       "verified": false
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        810
+       ],
+       "ber": 0.3958,
+       "verified": false
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2160,
+        1215
+       ],
+       "ber": 0.3958,
+       "verified": false
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        810
+       ],
+       "ber": 0.3958,
+       "verified": false
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2160,
+        1215
+       ],
+       "ber": 0.3958,
+       "verified": false
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        1146
+       ],
+       "ber": 0.3958,
+       "verified": false
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        809
+       ],
+       "ber": 0.3958,
+       "verified": false
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        583
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        737
+       ],
+       "ber": 0.3958,
+       "verified": false
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        681
+       ],
+       "ber": 0.3958,
+       "verified": false
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        648
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        608
+       ],
+       "ber": 0.3958,
+       "verified": false
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "ber": 0.3958,
+       "verified": false
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1350
+       ],
+       "ber": 0.3958,
+       "verified": false
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        566
+       ],
+       "ber": 0.3958,
+       "verified": false
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        810
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        810
+       ],
+       "ber": 0.3958,
+       "verified": false
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        810
+       ],
+       "ber": 0.3958,
+       "verified": false
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        180
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        762
+       ],
+       "ber": 0.3958,
+       "verified": false
+      }
+     },
+     "total_s": 9.2
+    },
+    "dwtDctSvd": {
+     "embed_s": 2.1,
+     "psnr_full": 38.96,
+     "ssim_full": 0.99904,
+     "psnr_2200_pre_encode": 38.96,
+     "ssim_2200_pre_encode": 0.99904,
+     "psnr_2200_avif": 38.16,
+     "avif_vs_source_psnr": 36.55,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        270
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        270
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        540
+       ],
+       "ber": 0.375,
+       "verified": false
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        540
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        810
+       ],
+       "ber": 0.3958,
+       "verified": false
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        810
+       ],
+       "ber": 0.3958,
+       "verified": false
+      },
+      "site 2160 avif": {
+       "group": "site",
+       "size": [
+        2160,
+        1215
+       ],
+       "ber": 0.3333,
+       "verified": false
+      },
+      "site 2160 webp": {
+       "group": "site",
+       "size": [
+        2160,
+        1215
+       ],
+       "ber": 0.2292,
+       "verified": false
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        810
+       ],
+       "ber": 0.3958,
+       "verified": false
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2160,
+        1215
+       ],
+       "ber": 0.3125,
+       "verified": false
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        810
+       ],
+       "ber": 0.3958,
+       "verified": false
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2160,
+        1215
+       ],
+       "ber": 0.3958,
+       "verified": false
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        1146
+       ],
+       "ber": 0.3958,
+       "verified": false
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        809
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        583
+       ],
+       "ber": 0.375,
+       "verified": false
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        737
+       ],
+       "ber": 0.3958,
+       "verified": false
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        681
+       ],
+       "ber": 0.375,
+       "verified": false
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        648
+       ],
+       "ber": 0.3958,
+       "verified": false
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        608
+       ],
+       "ber": 0.3958,
+       "verified": false
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "ber": 0.3958,
+       "verified": false
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1350
+       ],
+       "ber": 0.3958,
+       "verified": false
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        566
+       ],
+       "ber": 0.3958,
+       "verified": false
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        810
+       ],
+       "ber": 0.3542,
+       "verified": false
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        810
+       ],
+       "ber": 0.3958,
+       "verified": false
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        810
+       ],
+       "ber": 0.3958,
+       "verified": false
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        180
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        762
+       ],
+       "ber": 0.3958,
+       "verified": false
+      }
+     },
+     "total_s": 14.4
+    }
+   },
+   "s": 23.6
+  },
+  {
+   "id": "abisko-20250324-012",
+   "size": [
+    4000,
+    2661
+   ],
+   "methods": {
+    "dwtDct": {
+     "embed_s": 2.1,
+     "psnr_full": 39.2,
+     "ssim_full": 0.9983,
+     "psnr_2200_pre_encode": 41.64,
+     "ssim_2200_pre_encode": 0.99821,
+     "psnr_2200_avif": 38.44,
+     "avif_vs_source_psnr": 34.61,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        319
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        319
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        639
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        639
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        958
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        958
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 2200 avif": {
+       "group": "site",
+       "size": [
+        2200,
+        1464
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 2200 webp": {
+       "group": "site",
+       "size": [
+        2200,
+        1464
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 3200 avif": {
+       "group": "site",
+       "size": [
+        3200,
+        2129
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 3200 webp": {
+       "group": "site",
+       "size": [
+        3200,
+        2129
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        958
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1464
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        958
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1464
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        1352
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        953
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        686
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        872
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        805
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        766
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        719
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1350
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        566
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        958
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        958
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        958
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        213
+       ],
+       "ber": 0.4583,
+       "verified": false
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        900
+       ],
+       "ber": 0.4167,
+       "verified": false
+      }
+     },
+     "total_s": 17.9
+    },
+    "dwtDctSvd": {
+     "embed_s": 4.4,
+     "psnr_full": 38.99,
+     "ssim_full": 0.99852,
+     "psnr_2200_pre_encode": 40.3,
+     "ssim_2200_pre_encode": 0.9982,
+     "psnr_2200_avif": 37.46,
+     "avif_vs_source_psnr": 34.61,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        319
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        319
+       ],
+       "ber": 0.4583,
+       "verified": false
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        639
+       ],
+       "ber": 0.3958,
+       "verified": false
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        639
+       ],
+       "ber": 0.3958,
+       "verified": false
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        958
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        958
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 2200 avif": {
+       "group": "site",
+       "size": [
+        2200,
+        1464
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 2200 webp": {
+       "group": "site",
+       "size": [
+        2200,
+        1464
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 3200 avif": {
+       "group": "site",
+       "size": [
+        3200,
+        2129
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 3200 webp": {
+       "group": "site",
+       "size": [
+        3200,
+        2129
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        958
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1464
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        958
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1464
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        1352
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        953
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        686
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        872
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        805
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        766
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        719
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1350
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        566
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        958
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        958
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        958
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        213
+       ],
+       "ber": 0.3542,
+       "verified": false
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        900
+       ],
+       "ber": 0.4167,
+       "verified": false
+      }
+     },
+     "total_s": 20.5
+    }
+   },
+   "s": 39.0
+  },
+  {
+   "id": "abisko-20250322-007",
+   "size": [
+    4000,
+    2667
+   ],
+   "methods": {
+    "dwtDct": {
+     "embed_s": 2.1,
+     "psnr_full": 40.34,
+     "ssim_full": 0.99846,
+     "psnr_2200_pre_encode": 43.31,
+     "ssim_2200_pre_encode": 0.99867,
+     "psnr_2200_avif": 38.52,
+     "avif_vs_source_psnr": 33.85,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        320
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        320
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        640
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        640
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        960
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        960
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "site 2200 avif": {
+       "group": "site",
+       "size": [
+        2200,
+        1467
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "site 2200 webp": {
+       "group": "site",
+       "size": [
+        2200,
+        1467
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        960
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1467
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        960
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1467
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        1355
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        955
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        688
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        874
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        807
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        768
+       ],
+       "ber": 0.4583,
+       "verified": false
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        720
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1350
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        566
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        960
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        960
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        960
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        213
+       ],
+       "ber": 0.4583,
+       "verified": false
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        902
+       ],
+       "ber": 0.4375,
+       "verified": false
+      }
+     },
+     "total_s": 15.9
+    },
+    "dwtDctSvd": {
+     "embed_s": 4.0,
+     "psnr_full": 39.31,
+     "ssim_full": 0.99838,
+     "psnr_2200_pre_encode": 40.6,
+     "ssim_2200_pre_encode": 0.99844,
+     "psnr_2200_avif": 37.13,
+     "avif_vs_source_psnr": 33.85,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        320
+       ],
+       "ber": 0.3958,
+       "verified": false
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        320
+       ],
+       "ber": 0.4792,
+       "verified": false
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        640
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        640
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        960
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        960
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "site 2200 avif": {
+       "group": "site",
+       "size": [
+        2200,
+        1467
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "site 2200 webp": {
+       "group": "site",
+       "size": [
+        2200,
+        1467
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        960
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1467
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        960
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1467
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        1355
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        955
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        688
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        874
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        807
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        768
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        720
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1350
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        566
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        960
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        960
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        960
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        213
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        902
+       ],
+       "ber": 0.4375,
+       "verified": false
+      }
+     },
+     "total_s": 17.6
+    }
+   },
+   "s": 34.1
+  },
+  {
+   "id": "abisko-20250324-002",
+   "size": [
+    2666,
+    4000
+   ],
+   "methods": {
+    "dwtDct": {
+     "embed_s": 2.0,
+     "psnr_full": 41.86,
+     "ssim_full": 0.99906,
+     "psnr_2200_pre_encode": 42.39,
+     "ssim_2200_pre_encode": 0.99864,
+     "psnr_2200_avif": 39.22,
+     "avif_vs_source_psnr": 35.82,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        720
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        720
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        1440
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        1440
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        2161
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        2161
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "site 2200 avif": {
+       "group": "site",
+       "size": [
+        2200,
+        3301
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "site 2200 webp": {
+       "group": "site",
+       "size": [
+        2200,
+        3301
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        2161
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2200,
+        3301
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        2161
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2200,
+        3301
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        3022
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        2122
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        1521
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        1967
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        1816
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        1729
+       ],
+       "ber": 0.4583,
+       "verified": false
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1620
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1350
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        566
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        2161
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        2161
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        2161
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        480
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        2031
+       ],
+       "ber": 0.5,
+       "verified": false
+      }
+     },
+     "total_s": 23.2
+    },
+    "dwtDctSvd": {
+     "embed_s": 5.0,
+     "psnr_full": 40.56,
+     "ssim_full": 0.99918,
+     "psnr_2200_pre_encode": 40.8,
+     "ssim_2200_pre_encode": 0.99871,
+     "psnr_2200_avif": 37.76,
+     "avif_vs_source_psnr": 35.82,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        720
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        720
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        1440
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        1440
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        2161
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        2161
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "site 2200 avif": {
+       "group": "site",
+       "size": [
+        2200,
+        3301
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "site 2200 webp": {
+       "group": "site",
+       "size": [
+        2200,
+        3301
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        2161
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2200,
+        3301
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        2161
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2200,
+        3301
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        3022
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        2122
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        1521
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        1967
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        1816
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        1729
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1620
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1350
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        566
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        2161
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        2161
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        2161
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        480
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        2031
+       ],
+       "ber": 0.5,
+       "verified": false
+      }
+     },
+     "total_s": 26.3
+    }
+   },
+   "s": 50.1
+  },
+  {
+   "id": "hallstatt-apr-20250428-001",
+   "size": [
+    4000,
+    2516
+   ],
+   "methods": {
+    "dwtDct": {
+     "embed_s": 1.9,
+     "psnr_full": 34.55,
+     "ssim_full": 0.99697,
+     "psnr_2200_pre_encode": 40.63,
+     "ssim_2200_pre_encode": 0.99825,
+     "psnr_2200_avif": 36.48,
+     "avif_vs_source_psnr": 30.87,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        302
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        302
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        604
+       ],
+       "ber": 0.5833,
+       "verified": false
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        604
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        906
+       ],
+       "ber": 0.4792,
+       "verified": false
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        906
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "site 2200 avif": {
+       "group": "site",
+       "size": [
+        2200,
+        1384
+       ],
+       "ber": 0.4792,
+       "verified": false
+      },
+      "site 2200 webp": {
+       "group": "site",
+       "size": [
+        2200,
+        1384
+       ],
+       "ber": 0.4792,
+       "verified": false
+      },
+      "site 3200 avif": {
+       "group": "site",
+       "size": [
+        3200,
+        2013
+       ],
+       "ber": 0.4792,
+       "verified": false
+      },
+      "site 3200 webp": {
+       "group": "site",
+       "size": [
+        3200,
+        2013
+       ],
+       "ber": 0.4792,
+       "verified": false
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        906
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1384
+       ],
+       "ber": 0.4792,
+       "verified": false
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        906
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1384
+       ],
+       "ber": 0.4792,
+       "verified": false
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        1279
+       ],
+       "ber": 0.4792,
+       "verified": false
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        902
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        650
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        825
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        761
+       ],
+       "ber": 0.4583,
+       "verified": false
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        724
+       ],
+       "ber": 0.4792,
+       "verified": false
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        679
+       ],
+       "ber": 0.4583,
+       "verified": false
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1350
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        566
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        906
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        906
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        906
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        201
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        852
+       ],
+       "ber": 0.5,
+       "verified": false
+      }
+     },
+     "total_s": 17.6
+    },
+    "dwtDctSvd": {
+     "embed_s": 4.0,
+     "psnr_full": 34.5,
+     "ssim_full": 0.99729,
+     "psnr_2200_pre_encode": 39.63,
+     "ssim_2200_pre_encode": 0.99824,
+     "psnr_2200_avif": 35.83,
+     "avif_vs_source_psnr": 30.87,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        302
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        302
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        604
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        604
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        906
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        906
+       ],
+       "ber": 0.6042,
+       "verified": false
+      },
+      "site 2200 avif": {
+       "group": "site",
+       "size": [
+        2200,
+        1384
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "site 2200 webp": {
+       "group": "site",
+       "size": [
+        2200,
+        1384
+       ],
+       "ber": 0.4583,
+       "verified": false
+      },
+      "site 3200 avif": {
+       "group": "site",
+       "size": [
+        3200,
+        2013
+       ],
+       "ber": 0.4792,
+       "verified": false
+      },
+      "site 3200 webp": {
+       "group": "site",
+       "size": [
+        3200,
+        2013
+       ],
+       "ber": 0.4792,
+       "verified": false
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        906
+       ],
+       "ber": 0.4792,
+       "verified": false
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1384
+       ],
+       "ber": 0.4792,
+       "verified": false
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        906
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1384
+       ],
+       "ber": 0.4792,
+       "verified": false
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        1279
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        902
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        650
+       ],
+       "ber": 0.4792,
+       "verified": false
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        825
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        761
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        724
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        679
+       ],
+       "ber": 0.3125,
+       "verified": false
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1350
+       ],
+       "ber": 0.4792,
+       "verified": false
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        566
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        906
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        906
+       ],
+       "ber": 0.5833,
+       "verified": false
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        906
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        201
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        852
+       ],
+       "ber": 0.4792,
+       "verified": false
+      }
+     },
+     "total_s": 20.0
+    }
+   },
+   "s": 38.2
+  },
+  {
+   "id": "hallstatt-feb-20250224-004",
+   "size": [
+    3121,
+    4000
+   ],
+   "methods": {
+    "dwtDct": {
+     "embed_s": 2.2,
+     "psnr_full": 41.52,
+     "ssim_full": 0.99913,
+     "psnr_2200_pre_encode": 42.7,
+     "ssim_2200_pre_encode": 0.99903,
+     "psnr_2200_avif": 43.6,
+     "avif_vs_source_psnr": 40.42,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        615
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        615
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        1230
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        1230
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        1846
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        1846
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "site 2200 avif": {
+       "group": "site",
+       "size": [
+        2200,
+        2820
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "site 2200 webp": {
+       "group": "site",
+       "size": [
+        2200,
+        2820
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        1846
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2200,
+        2820
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        1846
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2200,
+        2820
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        2585
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        1816
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        1303
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        1680
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        1550
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        1476
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1384
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1350
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        566
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        1846
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        1846
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        1846
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        410
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        1736
+       ],
+       "ber": 0.5208,
+       "verified": false
+      }
+     },
+     "total_s": 10.4
+    },
+    "dwtDctSvd": {
+     "embed_s": 3.4,
+     "psnr_full": 39.36,
+     "ssim_full": 0.9993,
+     "psnr_2200_pre_encode": 39.65,
+     "ssim_2200_pre_encode": 0.99908,
+     "psnr_2200_avif": 38.49,
+     "avif_vs_source_psnr": 40.42,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        615
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        615
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        1230
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        1230
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        1846
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        1846
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "site 2200 avif": {
+       "group": "site",
+       "size": [
+        2200,
+        2820
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "site 2200 webp": {
+       "group": "site",
+       "size": [
+        2200,
+        2820
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        1846
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2200,
+        2820
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        1846
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2200,
+        2820
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        2585
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        1816
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        1303
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        1680
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        1550
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        1476
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1384
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1350
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        566
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        1846
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        1846
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        1846
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        410
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        1736
+       ],
+       "ber": 0.5208,
+       "verified": false
+      }
+     },
+     "total_s": 24.0
+    }
+   },
+   "s": 35.4
+  },
+  {
+   "id": "rome-first-20250414-001",
+   "size": [
+    4000,
+    2179
+   ],
+   "methods": {
+    "dwtDct": {
+     "embed_s": 0.6,
+     "psnr_full": 36.66,
+     "ssim_full": 0.99891,
+     "psnr_2200_pre_encode": 41.68,
+     "ssim_2200_pre_encode": 0.99943,
+     "psnr_2200_avif": 35.13,
+     "avif_vs_source_psnr": 31.72,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        261
+       ],
+       "ber": 0.6458,
+       "verified": false
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        261
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        523
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        523
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        784
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        784
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "site 2200 avif": {
+       "group": "site",
+       "size": [
+        2200,
+        1198
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "site 2200 webp": {
+       "group": "site",
+       "size": [
+        2200,
+        1198
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "site 3200 avif": {
+       "group": "site",
+       "size": [
+        3200,
+        1743
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "site 3200 webp": {
+       "group": "site",
+       "size": [
+        3200,
+        1743
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "site 3700 avif": {
+       "group": "site",
+       "size": [
+        3700,
+        2016
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "site 3700 webp": {
+       "group": "site",
+       "size": [
+        3700,
+        2016
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        784
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1198
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        784
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1198
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        1110
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        783
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        566
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        713
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        659
+       ],
+       "ber": 0.6458,
+       "verified": false
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        628
+       ],
+       "ber": 0.6458,
+       "verified": false
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        588
+       ],
+       "ber": 0.5833,
+       "verified": false
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "ber": 0.6042,
+       "verified": false
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1351
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        566
+       ],
+       "ber": 0.6458,
+       "verified": false
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        784
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        784
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        784
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        174
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        736
+       ],
+       "ber": 0.625,
+       "verified": false
+      }
+     },
+     "total_s": 9.4
+    },
+    "dwtDctSvd": {
+     "embed_s": 2.6,
+     "psnr_full": 36.83,
+     "ssim_full": 0.99908,
+     "psnr_2200_pre_encode": 40.8,
+     "ssim_2200_pre_encode": 0.99944,
+     "psnr_2200_avif": 34.74,
+     "avif_vs_source_psnr": 31.72,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        261
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        261
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        523
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        523
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        784
+       ],
+       "ber": 0.6042,
+       "verified": false
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        784
+       ],
+       "ber": 0.6667,
+       "verified": false
+      },
+      "site 2200 avif": {
+       "group": "site",
+       "size": [
+        2200,
+        1198
+       ],
+       "ber": 0.6042,
+       "verified": false
+      },
+      "site 2200 webp": {
+       "group": "site",
+       "size": [
+        2200,
+        1198
+       ],
+       "ber": 0.6458,
+       "verified": false
+      },
+      "site 3200 avif": {
+       "group": "site",
+       "size": [
+        3200,
+        1743
+       ],
+       "ber": 0.6042,
+       "verified": false
+      },
+      "site 3200 webp": {
+       "group": "site",
+       "size": [
+        3200,
+        1743
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "site 3700 avif": {
+       "group": "site",
+       "size": [
+        3700,
+        2016
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "site 3700 webp": {
+       "group": "site",
+       "size": [
+        3700,
+        2016
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        784
+       ],
+       "ber": 0.4792,
+       "verified": false
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1198
+       ],
+       "ber": 0.5833,
+       "verified": false
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        784
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1198
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        1110
+       ],
+       "ber": 0.6875,
+       "verified": false
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        783
+       ],
+       "ber": 0.5833,
+       "verified": false
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        566
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        713
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        659
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        628
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        588
+       ],
+       "ber": 0.5833,
+       "verified": false
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "ber": 0.5833,
+       "verified": false
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1351
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        566
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        784
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        784
+       ],
+       "ber": 0.6875,
+       "verified": false
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        784
+       ],
+       "ber": 0.6667,
+       "verified": false
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        174
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        736
+       ],
+       "ber": 0.6042,
+       "verified": false
+      }
+     },
+     "total_s": 25.2
+    }
+   },
+   "s": 35.2
+  },
+  {
+   "id": "jerusalem-20250207-007",
+   "size": [
+    2667,
+    4000
+   ],
+   "methods": {
+    "dwtDct": {
+     "embed_s": 1.0,
+     "psnr_full": 39.85,
+     "ssim_full": 0.99732,
+     "psnr_2200_pre_encode": 40.43,
+     "ssim_2200_pre_encode": 0.9966,
+     "psnr_2200_avif": 40.41,
+     "avif_vs_source_psnr": 37.34,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        720
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        720
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        1440
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        1440
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        2160
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        2160
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "site 2200 avif": {
+       "group": "site",
+       "size": [
+        2200,
+        3300
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "site 2200 webp": {
+       "group": "site",
+       "size": [
+        2200,
+        3300
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        2160
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2200,
+        3300
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        2160
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2200,
+        3300
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        3021
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        2121
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        1521
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        1966
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        1815
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        1728
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1620
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1350
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        566
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        2160
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        2160
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        2160
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        480
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        2030
+       ],
+       "ber": 0.5417,
+       "verified": false
+      }
+     },
+     "total_s": 11.5
+    },
+    "dwtDctSvd": {
+     "embed_s": 4.2,
+     "psnr_full": 41.58,
+     "ssim_full": 0.99756,
+     "psnr_2200_pre_encode": 42.05,
+     "ssim_2200_pre_encode": 0.99679,
+     "psnr_2200_avif": 39.42,
+     "avif_vs_source_psnr": 37.34,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        720
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        720
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        1440
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        1440
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        2160
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        2160
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "site 2200 avif": {
+       "group": "site",
+       "size": [
+        2200,
+        3300
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "site 2200 webp": {
+       "group": "site",
+       "size": [
+        2200,
+        3300
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        2160
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2200,
+        3300
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        2160
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2200,
+        3300
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        3021
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        2121
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        1521
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        1966
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        1815
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        1728
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1620
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1350
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        566
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        2160
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        2160
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        2160
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        480
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        2030
+       ],
+       "ber": 0.5417,
+       "verified": false
+      }
+     },
+     "total_s": 32.5
+    }
+   },
+   "s": 44.5
+  },
+  {
+   "id": "morocco-20250403-002",
+   "size": [
+    4000,
+    1869
+   ],
+   "methods": {
+    "dwtDct": {
+     "embed_s": 0.9,
+     "psnr_full": 40.61,
+     "ssim_full": 0.99785,
+     "psnr_2200_pre_encode": 42.52,
+     "ssim_2200_pre_encode": 0.99803,
+     "psnr_2200_avif": 44.61,
+     "avif_vs_source_psnr": 42.17,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        224
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        224
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        449
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        449
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        673
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        673
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "site 2200 avif": {
+       "group": "site",
+       "size": [
+        2200,
+        1028
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "site 2200 webp": {
+       "group": "site",
+       "size": [
+        2200,
+        1028
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "site 3200 avif": {
+       "group": "site",
+       "size": [
+        3200,
+        1495
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "site 3200 webp": {
+       "group": "site",
+       "size": [
+        3200,
+        1495
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        673
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1028
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        673
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1028
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        956
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        675
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        488
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        613
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        565
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        539
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        505
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1351
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        566
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        673
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        673
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        673
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        150
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        633
+       ],
+       "ber": 0.5208,
+       "verified": false
+      }
+     },
+     "total_s": 5.3
+    },
+    "dwtDctSvd": {
+     "embed_s": 1.7,
+     "psnr_full": 40.66,
+     "ssim_full": 0.99894,
+     "psnr_2200_pre_encode": 41.05,
+     "ssim_2200_pre_encode": 0.99845,
+     "psnr_2200_avif": 40.78,
+     "avif_vs_source_psnr": 42.17,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        224
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        224
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        449
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        449
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        673
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        673
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "site 2200 avif": {
+       "group": "site",
+       "size": [
+        2200,
+        1028
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "site 2200 webp": {
+       "group": "site",
+       "size": [
+        2200,
+        1028
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "site 3200 avif": {
+       "group": "site",
+       "size": [
+        3200,
+        1495
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "site 3200 webp": {
+       "group": "site",
+       "size": [
+        3200,
+        1495
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        673
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1028
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        673
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1028
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        956
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        675
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        488
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        613
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        565
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        539
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        505
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1351
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        566
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        673
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        673
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        673
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        150
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        633
+       ],
+       "ber": 0.5208,
+       "verified": false
+      }
+     },
+     "total_s": 14.7
+    }
+   },
+   "s": 20.3
+  },
+  {
+   "id": "australia-20260317-009",
+   "size": [
+    4000,
+    1702
+   ],
+   "methods": {
+    "dwtDct": {
+     "embed_s": 0.5,
+     "psnr_full": 38.95,
+     "ssim_full": 0.99806,
+     "psnr_2200_pre_encode": 42.8,
+     "ssim_2200_pre_encode": 0.99842,
+     "psnr_2200_avif": 37.66,
+     "avif_vs_source_psnr": 33.85,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        204
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        204
+       ],
+       "ber": 0.4583,
+       "verified": false
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        408
+       ],
+       "ber": 0.4583,
+       "verified": false
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        408
+       ],
+       "ber": 0.4583,
+       "verified": false
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        613
+       ],
+       "ber": 0.4792,
+       "verified": false
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        613
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "site 2200 avif": {
+       "group": "site",
+       "size": [
+        2200,
+        936
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "site 2200 webp": {
+       "group": "site",
+       "size": [
+        2200,
+        936
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        613
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2200,
+        936
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        613
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2200,
+        936
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        872
+       ],
+       "ber": 0.4792,
+       "verified": false
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        617
+       ],
+       "ber": 0.4792,
+       "verified": false
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        446
+       ],
+       "ber": 0.4583,
+       "verified": false
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        558
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        514
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        491
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        459
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1350
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        565
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        613
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        613
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        613
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        136
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        577
+       ],
+       "ber": 0.5417,
+       "verified": false
+      }
+     },
+     "total_s": 4.1
+    },
+    "dwtDctSvd": {
+     "embed_s": 1.6,
+     "psnr_full": 38.53,
+     "ssim_full": 0.99825,
+     "psnr_2200_pre_encode": 40.91,
+     "ssim_2200_pre_encode": 0.99834,
+     "psnr_2200_avif": 36.83,
+     "avif_vs_source_psnr": 33.85,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        204
+       ],
+       "ber": 0.4583,
+       "verified": false
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        204
+       ],
+       "ber": 0.4792,
+       "verified": false
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        408
+       ],
+       "ber": 0.4792,
+       "verified": false
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        408
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        613
+       ],
+       "ber": 0.4792,
+       "verified": false
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        613
+       ],
+       "ber": 0.4792,
+       "verified": false
+      },
+      "site 2200 avif": {
+       "group": "site",
+       "size": [
+        2200,
+        936
+       ],
+       "ber": 0.4792,
+       "verified": false
+      },
+      "site 2200 webp": {
+       "group": "site",
+       "size": [
+        2200,
+        936
+       ],
+       "ber": 0.4792,
+       "verified": false
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        613
+       ],
+       "ber": 0.4792,
+       "verified": false
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2200,
+        936
+       ],
+       "ber": 0.4792,
+       "verified": false
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        613
+       ],
+       "ber": 0.4792,
+       "verified": false
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2200,
+        936
+       ],
+       "ber": 0.4792,
+       "verified": false
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        872
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        617
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        446
+       ],
+       "ber": 0.4583,
+       "verified": false
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        558
+       ],
+       "ber": 0.4792,
+       "verified": false
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        514
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        491
+       ],
+       "ber": 0.4792,
+       "verified": false
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        459
+       ],
+       "ber": 0.4792,
+       "verified": false
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "ber": 0.4792,
+       "verified": false
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1350
+       ],
+       "ber": 0.4792,
+       "verified": false
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        565
+       ],
+       "ber": 0.4792,
+       "verified": false
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        613
+       ],
+       "ber": 0.4583,
+       "verified": false
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        613
+       ],
+       "ber": 0.4792,
+       "verified": false
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        613
+       ],
+       "ber": 0.4792,
+       "verified": false
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        136
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        577
+       ],
+       "ber": 0.4792,
+       "verified": false
+      }
+     },
+     "total_s": 11.8
+    }
+   },
+   "s": 16.3
+  },
+  {
+   "id": "athens-meteora-20250504-001",
+   "size": [
+    4000,
+    1713
+   ],
+   "methods": {
+    "dwtDct": {
+     "embed_s": 2.0,
+     "psnr_full": 39.11,
+     "ssim_full": 0.9985,
+     "psnr_2200_pre_encode": 42.78,
+     "ssim_2200_pre_encode": 0.99864,
+     "psnr_2200_avif": 38.1,
+     "avif_vs_source_psnr": 34.45,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        206
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        206
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        411
+       ],
+       "ber": 0.4583,
+       "verified": false
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        411
+       ],
+       "ber": 0.4583,
+       "verified": false
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        617
+       ],
+       "ber": 0.4583,
+       "verified": false
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        617
+       ],
+       "ber": 0.4583,
+       "verified": false
+      },
+      "site 2200 avif": {
+       "group": "site",
+       "size": [
+        2200,
+        942
+       ],
+       "ber": 0.4583,
+       "verified": false
+      },
+      "site 2200 webp": {
+       "group": "site",
+       "size": [
+        2200,
+        942
+       ],
+       "ber": 0.4583,
+       "verified": false
+      },
+      "site 3200 avif": {
+       "group": "site",
+       "size": [
+        3200,
+        1370
+       ],
+       "ber": 0.4583,
+       "verified": false
+      },
+      "site 3200 webp": {
+       "group": "site",
+       "size": [
+        3200,
+        1370
+       ],
+       "ber": 0.4583,
+       "verified": false
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        617
+       ],
+       "ber": 0.4583,
+       "verified": false
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2200,
+        942
+       ],
+       "ber": 0.4583,
+       "verified": false
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        617
+       ],
+       "ber": 0.4583,
+       "verified": false
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2200,
+        942
+       ],
+       "ber": 0.4583,
+       "verified": false
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        877
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        620
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        449
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        562
+       ],
+       "ber": 0.4583,
+       "verified": false
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        518
+       ],
+       "ber": 0.4583,
+       "verified": false
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        493
+       ],
+       "ber": 0.4792,
+       "verified": false
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        462
+       ],
+       "ber": 0.4583,
+       "verified": false
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "ber": 0.4583,
+       "verified": false
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1349
+       ],
+       "ber": 0.4583,
+       "verified": false
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        566
+       ],
+       "ber": 0.4583,
+       "verified": false
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        617
+       ],
+       "ber": 0.4583,
+       "verified": false
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        617
+       ],
+       "ber": 0.4583,
+       "verified": false
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        617
+       ],
+       "ber": 0.4583,
+       "verified": false
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        137
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        579
+       ],
+       "ber": 0.4583,
+       "verified": false
+      }
+     },
+     "total_s": 7.5
+    },
+    "dwtDctSvd": {
+     "embed_s": 2.5,
+     "psnr_full": 38.85,
+     "ssim_full": 0.9987,
+     "psnr_2200_pre_encode": 41.1,
+     "ssim_2200_pre_encode": 0.99858,
+     "psnr_2200_avif": 37.31,
+     "avif_vs_source_psnr": 34.45,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        206
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        206
+       ],
+       "ber": 0.6042,
+       "verified": false
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        411
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        411
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        617
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        617
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "site 2200 avif": {
+       "group": "site",
+       "size": [
+        2200,
+        942
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "site 2200 webp": {
+       "group": "site",
+       "size": [
+        2200,
+        942
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "site 3200 avif": {
+       "group": "site",
+       "size": [
+        3200,
+        1370
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "site 3200 webp": {
+       "group": "site",
+       "size": [
+        3200,
+        1370
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        617
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2200,
+        942
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        617
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2200,
+        942
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        877
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        620
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        449
+       ],
+       "ber": 0.5833,
+       "verified": false
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        562
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        518
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        493
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        462
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1349
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        566
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        617
+       ],
+       "ber": 0.4583,
+       "verified": false
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        617
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        617
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        137
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        579
+       ],
+       "ber": 0.5417,
+       "verified": false
+      }
+     },
+     "total_s": 16.1
+    }
+   },
+   "s": 23.9
+  },
+  {
+   "id": "mallorca-20250406-001",
+   "size": [
+    4000,
+    2603
+   ],
+   "methods": {
+    "dwtDct": {
+     "embed_s": 1.2,
+     "psnr_full": 39.8,
+     "ssim_full": 0.99881,
+     "psnr_2200_pre_encode": 43.38,
+     "ssim_2200_pre_encode": 0.99835,
+     "psnr_2200_avif": 38.63,
+     "avif_vs_source_psnr": 34.29,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        312
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        312
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        625
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        625
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        937
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        937
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 2200 avif": {
+       "group": "site",
+       "size": [
+        2200,
+        1432
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 2200 webp": {
+       "group": "site",
+       "size": [
+        2200,
+        1432
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        937
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1432
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        937
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1432
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        1323
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        932
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        672
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        852
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        788
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        749
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        703
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1350
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        566
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        937
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        937
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        937
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        208
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        881
+       ],
+       "ber": 0.4167,
+       "verified": false
+      }
+     },
+     "total_s": 9.3
+    },
+    "dwtDctSvd": {
+     "embed_s": 3.1,
+     "psnr_full": 38.98,
+     "ssim_full": 0.999,
+     "psnr_2200_pre_encode": 40.83,
+     "ssim_2200_pre_encode": 0.99841,
+     "psnr_2200_avif": 37.41,
+     "avif_vs_source_psnr": 34.29,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        312
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        312
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        625
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        625
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        937
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        937
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 2200 avif": {
+       "group": "site",
+       "size": [
+        2200,
+        1432
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 2200 webp": {
+       "group": "site",
+       "size": [
+        2200,
+        1432
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        937
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1432
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        937
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1432
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        1323
+       ],
+       "ber": 0.5833,
+       "verified": false
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        932
+       ],
+       "ber": 0.5833,
+       "verified": false
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        672
+       ],
+       "ber": 0.5833,
+       "verified": false
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        852
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        788
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        749
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        703
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1350
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        566
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        937
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        937
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        937
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        208
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        881
+       ],
+       "ber": 0.4167,
+       "verified": false
+      }
+     },
+     "total_s": 15.9
+    }
+   },
+   "s": 25.8
+  },
+  {
+   "id": "hallstatt-feb-20250225-007",
+   "size": [
+    4000,
+    3000
+   ],
+   "methods": {
+    "dwtDct": {
+     "embed_s": 1.3,
+     "psnr_full": 41.84,
+     "ssim_full": 0.9986,
+     "psnr_2200_pre_encode": 43.75,
+     "ssim_2200_pre_encode": 0.99857,
+     "psnr_2200_avif": 40.2,
+     "avif_vs_source_psnr": 37.8,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        360
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        360
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        720
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        720
+       ],
+       "ber": 0.6042,
+       "verified": false
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        1080
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        1080
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "site 2200 avif": {
+       "group": "site",
+       "size": [
+        2200,
+        1650
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "site 2200 webp": {
+       "group": "site",
+       "size": [
+        2200,
+        1650
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        1080
+       ],
+       "ber": 0.5833,
+       "verified": false
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1650
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        1080
+       ],
+       "ber": 0.5833,
+       "verified": false
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1650
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        1521
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        1071
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        771
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        982
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        907
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        864
+       ],
+       "ber": 0.6042,
+       "verified": false
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        810
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1350
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        566
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        1080
+       ],
+       "ber": 0.375,
+       "verified": false
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        1080
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        1080
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        240
+       ],
+       "ber": 0.5833,
+       "verified": false
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        1016
+       ],
+       "ber": 0.625,
+       "verified": false
+      }
+     },
+     "total_s": 9.7
+    },
+    "dwtDctSvd": {
+     "embed_s": 5.8,
+     "psnr_full": 41.37,
+     "ssim_full": 0.99894,
+     "psnr_2200_pre_encode": 41.79,
+     "ssim_2200_pre_encode": 0.99863,
+     "psnr_2200_avif": 38.81,
+     "avif_vs_source_psnr": 37.8,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        360
+       ],
+       "ber": 0.6667,
+       "verified": false
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        360
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        720
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        720
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        1080
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        1080
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "site 2200 avif": {
+       "group": "site",
+       "size": [
+        2200,
+        1650
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "site 2200 webp": {
+       "group": "site",
+       "size": [
+        2200,
+        1650
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        1080
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1650
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        1080
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1650
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        1521
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        1071
+       ],
+       "ber": 0.4583,
+       "verified": false
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        771
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        982
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        907
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        864
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        810
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1350
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        566
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        1080
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        1080
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        1080
+       ],
+       "ber": 0.625,
+       "verified": false
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        240
+       ],
+       "ber": 0.5833,
+       "verified": false
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        1016
+       ],
+       "ber": 0.625,
+       "verified": false
+      }
+     },
+     "total_s": 16.7
+    }
+   },
+   "s": 27.6
+  },
+  {
+   "id": "australia-20260320-005",
+   "size": [
+    3840,
+    2560
+   ],
+   "methods": {
+    "dwtDct": {
+     "embed_s": 1.5,
+     "psnr_full": 40.64,
+     "ssim_full": 0.99843,
+     "psnr_2200_pre_encode": 42.2,
+     "ssim_2200_pre_encode": 0.99793,
+     "psnr_2200_avif": 45.97,
+     "avif_vs_source_psnr": 43.97,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        320
+       ],
+       "ber": 0.4792,
+       "verified": false
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        320
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        640
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        640
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        960
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        960
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "site 2200 avif": {
+       "group": "site",
+       "size": [
+        2200,
+        1467
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "site 2200 webp": {
+       "group": "site",
+       "size": [
+        2200,
+        1467
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        960
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1467
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        960
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1467
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        1355
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        955
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        688
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        874
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        807
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        768
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        720
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1350
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        566
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        960
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        960
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        960
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        213
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        902
+       ],
+       "ber": 0.4375,
+       "verified": false
+      }
+     },
+     "total_s": 8.6
+    },
+    "dwtDctSvd": {
+     "embed_s": 4.3,
+     "psnr_full": 40.88,
+     "ssim_full": 0.99904,
+     "psnr_2200_pre_encode": 41.07,
+     "ssim_2200_pre_encode": 0.99824,
+     "psnr_2200_avif": 41.29,
+     "avif_vs_source_psnr": 43.97,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        320
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        320
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        640
+       ],
+       "ber": 0.5833,
+       "verified": false
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        640
+       ],
+       "ber": 0.5417,
+       "verified": false
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        960
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        960
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "site 2200 avif": {
+       "group": "site",
+       "size": [
+        2200,
+        1467
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "site 2200 webp": {
+       "group": "site",
+       "size": [
+        2200,
+        1467
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        960
+       ],
+       "ber": 0.5208,
+       "verified": false
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1467
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        960
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1467
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        1355
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        955
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        688
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        874
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        807
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        768
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        720
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1350
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        566
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        960
+       ],
+       "ber": 0.375,
+       "verified": false
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        960
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        960
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        213
+       ],
+       "ber": 0.5625,
+       "verified": false
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        902
+       ],
+       "ber": 0.5625,
+       "verified": false
+      }
+     },
+     "total_s": 14.8
+    }
+   },
+   "s": 23.4
+  },
+  {
+   "id": "morocco-20250403-017",
+   "size": [
+    4000,
+    1242
+   ],
+   "methods": {
+    "dwtDct": {
+     "embed_s": 0.7,
+     "psnr_full": 40.88,
+     "ssim_full": 0.99827,
+     "psnr_2200_pre_encode": 42.79,
+     "ssim_2200_pre_encode": 0.99832,
+     "psnr_2200_avif": 44.11,
+     "avif_vs_source_psnr": 40.4,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        149
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        149
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        298
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        298
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        447
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        447
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 2200 avif": {
+       "group": "site",
+       "size": [
+        2200,
+        683
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 2200 webp": {
+       "group": "site",
+       "size": [
+        2200,
+        683
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 3200 avif": {
+       "group": "site",
+       "size": [
+        3200,
+        994
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 3200 webp": {
+       "group": "site",
+       "size": [
+        3200,
+        994
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        447
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2200,
+        683
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        447
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2200,
+        683
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        642
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        456
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        331
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        407
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        375
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        357
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        335
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1351
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        565
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        447
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        447
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        447
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        99
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        421
+       ],
+       "ber": 0.4167,
+       "verified": false
+      }
+     },
+     "total_s": 6.1
+    },
+    "dwtDctSvd": {
+     "embed_s": 1.5,
+     "psnr_full": 40.37,
+     "ssim_full": 0.99894,
+     "psnr_2200_pre_encode": 40.77,
+     "ssim_2200_pre_encode": 0.9985,
+     "psnr_2200_avif": 40.79,
+     "avif_vs_source_psnr": 40.4,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        149
+       ],
+       "ber": 0.4375,
+       "verified": false
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        149
+       ],
+       "ber": 0.4583,
+       "verified": false
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        298
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        298
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        447
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        447
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 2200 avif": {
+       "group": "site",
+       "size": [
+        2200,
+        683
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 2200 webp": {
+       "group": "site",
+       "size": [
+        2200,
+        683
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 3200 avif": {
+       "group": "site",
+       "size": [
+        3200,
+        994
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "site 3200 webp": {
+       "group": "site",
+       "size": [
+        3200,
+        994
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        447
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2200,
+        683
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        447
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2200,
+        683
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        642
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        456
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        331
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        407
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        375
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        357
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        335
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1351
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        565
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        447
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        447
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        447
+       ],
+       "ber": 0.4167,
+       "verified": false
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        99
+       ],
+       "ber": 0.5,
+       "verified": false
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        421
+       ],
+       "ber": 0.4167,
+       "verified": false
+      }
+     },
+     "total_s": 7.7
+    }
+   },
+   "s": 14.1
+  }
+ ]
+}

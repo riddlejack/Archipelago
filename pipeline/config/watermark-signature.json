@@ -1,0 +1,10 @@
+{
+ "_note": "The bitmap the watermark's public layer draws (TW x TH chips). Made by tools/watermark/make_signature.py; changing it after photographs are published needs a new watermark VERSION.",
+ "version": 1,
+ "source": "signature-jack-riddle.png",
+ "width": 60,
+ "height": 20,
+ "ink_fraction": 0.329,
+ "bits": "00000000000000000000000000000000006001fc000000001e01fff000000007e07f0300000000f61f1c700000001ce1c18e000000038c103bc020000071c0e3f877e000061ffe7e07fc000007ffff06ffc00007fefff07fff0c01ffffcf9fffffc0fcffffdffffff01e1dffd8ff73f00783c00383e0000070f000300fe000067e0000003c00007f8000000000000000000000000000",
+ "sha256": "210973dd58760260bafb5a6e1050d82bc69014fe0adc60d618058afaa5a986b7"
+}
