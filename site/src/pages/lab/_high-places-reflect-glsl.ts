@@ -114,14 +114,15 @@ const WAKE_LAID = { fine: 0.62, centre: 0.34, side: 0.22, apart: 1.9, long: 2.6,
  *  along it, and its stones' rings have not yet grown. Further on in a drag the rings behind the pointer are what is
  *  seen; at its start there is nothing else. So for the first UNTIL seconds of a path the furrow is not laid, and
  *  the stones come every RING px, RING_RADIUS times the size of the wake's own and RING_DEPTH of the wake's depth:
- *  rings from the first frame. Those numbers make it press as much as the furrow and its stones together: the
- *  first third's stretch differs from the water at rest by as much as it did at 0.33, 1 and 3 s (1.9, 4.2, 6.2
- *  levels against 1.9, 3.8, 5.8; 2.4 deep and the wake's size, it was 1.2, 2.3, 2.9, and by three seconds the
- *  water there was calmer than the rest of the wake). The furrow comes back from UNTIL to TO seconds (the stones
+ *  rings from the first frame. Those numbers make it stir about as much as the furrow and its stones together: the
+ *  first third's stretch differs from the water at rest, at 1 and 3 s, by 3.7 and 5.3 levels on the photograph's
+ *  water against 3.8 and 5.8, and by 4.8 and 7.1 on the lake against 4.2 and 5.8 (2.4 deep and the wake's size,
+ *  it was 2.3 and 2.9 on the photograph's: by three seconds calmer than the rest of the wake; twice the size, the
+ *  lake's first stones were fat lenses). The furrow comes back from UNTIL to TO seconds (the stones
  *  going back to the wake's own), and only where the pointer goes faster than V0 CSS px a second (whole from V1):
  *  a slow drag, and the rest of every wake, are laid as above. (Measured headless at 1:1 on both waters, 2000 px
  *  a second at moves 8 and 16 ms apart, on a clock held frame by frame: the session's hpwake-tools.) */
-const WAKE_YOUNG = { until: 0.33, to: 0.5, ring: 60, ringRadius: 2, ringDepth: 4.8, v0: 600, v1: 1200 };
+const WAKE_YOUNG = { until: 0.33, to: 0.5, ring: 60, ringRadius: 1.2, ringDepth: 5.4, v0: 600, v1: 1200 };
 /** The look-up never moves further than this, image px across and rows up or down (a soft limit: the water's own
  *  rings, which move it by a fraction of these, are as they were; the fresh furrow's walls, which moved it by
  *  several times as much, are held to what a steep ripple gives back). */
