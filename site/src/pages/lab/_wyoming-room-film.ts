@@ -10,8 +10,11 @@
 // frame's progress and its half-width and half-height in metres, W / 2 / m and H / 2 / m, through the frame's recorded
 // camera): exact at his pose (one eye, the photograph's field) and at the first piece (a parallel lens: a crop at
 // 1:1), between them the window's eye differs from the film's by under a metre at most. The room is handed this v0
-// (RoomOptions.v0), so the page's strips are laid exactly where the film lands. A window whose part does not fit a
-// film's frame at every frame keeps the live move (mountFilm returns null).
+// (RoomOptions.v0), so the page's strips are laid exactly where the film lands (moved by under half a device pixel so
+// the last frame's part falls on whole pixels: laid unresampled). The landings differ by window WIDTH (the layout pins
+// the first screen's bottom by it), so there are films by width (desk, wide, imac, lap, small, big, phone: the
+// recorder's FILMS); the smallest that holds the window's part at every frame at 1:1 plays. A window none holds keeps
+// the live move (mountFilm returns null).
 //
 // ON THE COMPOSITOR. A video element, its part of each frame set by one transform animation (a keyframe a film frame,
 // linear between) started with it; the photograph's dissolve an opacity animation started with it; the film's last
@@ -24,7 +27,7 @@
 // window the half-height one). Until it is all here and its first frame decoded, ready() is false and the room plays
 // the live move.
 //
-// Switches (on the page's address): ?wyfilm=0 the live move (as before); ?wyfilm=desk|lap|phone that film or none;
+// Switches (on the page's address): ?wyfilm=0 the live move (as before); ?wyfilm=<film name> that film or none;
 // ?wyfilmCodec=avc|hevc; ?wyfilmShow=1 the film's frame edge outlined (checks).
 import data from './_wyoming-film.json';
 
