@@ -19,7 +19,7 @@ import { createInks, DARK, LIGHT, lum, measure } from './_ink';
 /** how long the caption must name a photograph before the sun path goes to its hour, ms */
 const SETTLE_MS = 450;
 
-function mountGround(root: HTMLElement, q: URLSearchParams): void {
+function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boolean): void {
   const cover = document.getElementById('cover') as HTMLImageElement | null;
   const figure = cover?.closest<HTMLElement>('figure') ?? null;
   const rail = root.querySelector<HTMLElement>('.rail');
@@ -161,6 +161,7 @@ function mountGround(root: HTMLElement, q: URLSearchParams): void {
     waterEnd,
     sageLine,
     grow,
+    intent,
     skipMove: skip,
     // the photographs (opaque over the ground): the river's water is not painted under them
     covers: () => [...scroll.querySelectorAll<HTMLElement>('figure.photo img')].map((i) => { const r = i.getBoundingClientRect(); return { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height }; }).filter((r) => r.w > 0 && r.h > 0),
@@ -248,37 +249,111 @@ function afterArrival(q: URLSearchParams): Promise<void> {
  *  scroll is cancelled. Before, the page scrolled under the overlay (the photograph followed the cover up and the
  *  rows came in on the plain olive, so to Jack the photographs appeared abruptly), and then the room's
  *  start (lab/_wyoming-room.ts, scrollTo(0, 0)) threw it back to the top. Released once the room's own hold is on
- *  (startRoom holds from its start, ?nearly=start). ?arrivalHold=0: not held, as before. */
-function holdArrival(q: URLSearchParams): () => void {
+ *  (startRoom holds from its start, ?nearly=start). ?arrivalHold=0: not held, as before.
+ *  (r10-wyfast) A scroll down made while held is KEPT (`intent`) and handed to the room, which answers it as soon as it
+ *  starts (the photograph grows, the move plays once the scene is ready); before, it was lost, and the room sat on
+ *  its photograph until another scroll (headless: a scroll in the arrival's first 1.5 s never got its move).
+ *  ?wyfast=old: not kept. */
+function holdArrival(q: URLSearchParams): { release: () => void; intent: () => boolean } {
   const el = document.querySelector<HTMLElement>('[data-arrival]');
-  if (!el || el.hidden || q.get('arrivalHold') === '0') return () => undefined;
-  const KEYS = new Set(['ArrowDown', 'PageDown', 'End', 'ArrowUp', 'PageUp', 'Home', 'Space']);
-  const stop = (e: Event): void => { if (!(e instanceof WheelEvent && e.ctrlKey) && e.cancelable) e.preventDefault(); };
-  const keys = (e: KeyboardEvent): void => { if (!e.metaKey && !e.ctrlKey && !e.altKey && KEYS.has(e.code)) e.preventDefault(); };
+  let intent = false;
+  if (!el || el.hidden || q.get('arrivalHold') === '0') return { release: () => undefined, intent: () => false };
+  const keep = q.get('wyfast') !== 'old';
+  const KEYS = new Set(['ArrowDown', 'PageDown', 'End', 'ArrowUp', 'PageUp', 'Home', 'Space']), DOWN = new Set(['ArrowDown', 'PageDown', 'End']);
+  let touchY: number | null = null;
+  const stop = (e: Event): void => {
+    if (e instanceof WheelEvent && e.ctrlKey) return;
+    if (e.cancelable) e.preventDefault();
+    if (e instanceof WheelEvent && e.deltaY > 0) intent ||= keep;
+    if (typeof TouchEvent !== 'undefined' && e instanceof TouchEvent) { const y = e.touches[0]?.clientY ?? null; if (touchY !== null && y !== null && y - touchY < -8) intent ||= keep; touchY ??= y; }
+  };
+  const keys = (e: KeyboardEvent): void => {
+    if (e.metaKey || e.ctrlKey || e.altKey || !KEYS.has(e.code)) return;
+    e.preventDefault();
+    if (DOWN.has(e.code) || (e.code === 'Space' && !e.shiftKey)) intent ||= keep;
+  };
   const top = (): void => { if (window.scrollY !== 0) window.scrollTo(0, 0); };
   window.addEventListener('wheel', stop, { passive: false });
   window.addEventListener('touchmove', stop, { passive: false });
   window.addEventListener('keydown', keys);
   window.addEventListener('scroll', top, { passive: true });
-  return () => {
+  const release = (): void => {
     window.removeEventListener('wheel', stop);
     window.removeEventListener('touchmove', stop);
     window.removeEventListener('keydown', keys);
     window.removeEventListener('scroll', top);
   };
+  return { release, intent: () => intent };
+}
+
+/** (r10-wyfast; Jack, review 10: a fast scroll outran the loading, and photographs went undrawn) The photographs ahead of the scroll are asked for and decoded before they
+ *  arrive, by the scroll's speed: within max(1.5 windows, 1.2 s of travel) ahead (and a window behind) each is fetched
+ *  at once (its loading lazy made eager), and within max(1.5 windows, 0.6 s of travel) decoded (img.decode()), so
+ *  Chrome does not meet it undecoded at the window's edge. And a row the staggered arrival (room-client.ts) still
+ *  holds back is let in ahead of a fast scroll (over 2,500 px/s): with its fade if it has 0.75 s or more before it
+ *  reaches the window, at once (no fade, no rise) if less, so a fast scroll never shows a photograph see-through. At
+ *  an ordinary pace the arrival is as it was. ?wyfast=old: none of this. */
+function aheadOfScroll(root: HTMLElement): void {
+  const imgs = [...root.querySelectorAll<HTMLImageElement>('.scroll figure.photo img')];
+  const rows = [...root.querySelectorAll<HTMLElement>('[data-arrive-target]')];
+  const FAST = 2500, FETCH_S = 1.2, DECODE_S = 0.6, FADE_S = 0.75;
+  // page boxes, measured once and again after a resize (the photographs hold their boxes from their aspect ratios)
+  let boxes: Map<HTMLElement, [number, number]> | null = null;
+  const box = (el: HTMLElement): [number, number] => {
+    boxes ??= new Map();
+    let b = boxes.get(el);
+    if (!b) { const r = el.getBoundingClientRect(); b = [r.top + window.scrollY, r.bottom + window.scrollY]; boxes.set(el, b); }
+    return b;
+  };
+  window.addEventListener('resize', () => { boxes = null; });
+  const fetched = new WeakSet<HTMLImageElement>(), decoded = new WeakSet<HTMLImageElement>();
+  let lastY = window.scrollY, lastT = performance.now(), v = 0, queued = false;
+  const tick = (): void => {
+    queued = false;
+    const y = window.scrollY, t = performance.now(), dt = t - lastT;
+    if (dt > 0) { const now = ((y - lastY) / dt) * 1000; const a = Math.min(1, dt / 120); v = v + (now - v) * a; }
+    lastY = y; lastT = t;
+    const H = document.documentElement.clientHeight, sp = Math.abs(v), down = v >= 0;
+    const span = (s: number): [number, number] => { const d = Math.max(1.5 * H, sp * s); return down ? [y - H, y + H + d] : [y - d, y + 2 * H]; };
+    const [f0, f1] = span(FETCH_S), [d0, d1] = span(DECODE_S);
+    for (const img of imgs) {
+      if (decoded.has(img)) continue;
+      const [a, b] = box(img);
+      if (b < f0 || a > f1) continue;
+      if (!fetched.has(img)) { fetched.add(img); if (img.loading === 'lazy') img.loading = 'eager'; }
+      if (b >= d0 && a <= d1) { decoded.add(img); img.decode?.().catch(() => undefined); }
+    }
+    if (sp < FAST) return;
+    for (const el of rows) {
+      if (el.dataset.arrive !== 'pending') continue;
+      const [a, b] = box(el);
+      const dist = down ? a - (y + H) : y - b;
+      if (dist > sp * FETCH_S || (down ? b < y : a > y + H)) continue;
+      if (dist > sp * FADE_S) { el.dataset.arrive = 'in'; continue; }
+      el.style.transition = 'none';
+      el.dataset.arrive = 'in';
+      void el.offsetWidth;
+      requestAnimationFrame(() => el.style.removeProperty('transition'));
+    }
+  };
+  window.addEventListener('scroll', () => { if (!queued) { queued = true; requestAnimationFrame(tick); } }, { passive: true });
+  queued = true;
+  requestAnimationFrame(tick); // the first rows under the first screen, before any scroll
+  Object.assign(window as unknown as Record<string, unknown>, { __wyAhead: { get v() { return v; } } });
 }
 
 export function mountWyoming(): void {
   const q = new URLSearchParams(location.search);
   const root = document.querySelector<HTMLElement>('.room[data-room="wyoming"]');
+  if (root && q.get('wyfast') !== 'old') aheadOfScroll(root);
 
   const cat = document.querySelector<HTMLElement>('[data-slot="caterpillar"]');
   if (cat && q.get('cat') !== '0') createCaterpillar(cat, { title: false });
 
   // (after the caterpillar: its strip has its height, so the page's height is the layout's)
   if (root && q.get('ground') !== '0') {
-    const release = holdArrival(q);
-    afterArrival(q).then(() => { mountGround(root, q); release(); });
+    const hold = holdArrival(q);
+    afterArrival(q).then(() => { mountGround(root, q, hold.intent); hold.release(); });
   }
   else if (root) root.dataset.wy = 'none';
 
