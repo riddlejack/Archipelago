@@ -12,6 +12,12 @@ temporary archive; those associations mean nothing and are thrown away.
 
 Nothing is mocked. The frames and the private archive are only read. The tests
 skip, visibly, when the frames, the archive or exiftool are not on this machine.
+The waterfall frames are absolute paths outside the archive, so the stacking
+tests do not need the archive: when it is absent their archive root is an empty
+stand-in folder (the research guard refuses every entry when the root does not
+exist). The committed content carries real stacks (the Hallstatt lake, since
+1df4fb9a); test records are built on a copy with those taken out, and the
+committed stacks are checked on their own.
 """
 
 import copy
@@ -45,6 +51,12 @@ HAVE_ARCHIVE = HAVE_EXIFTOOL and all((ARCHIVE / p).is_file() for p in (IPHONE_GP
 ARCHIVE_DNGS = sorted(f for f in (ARCHIVE / TRIP_DIR).glob("*/*") if f.suffix.lower() == ".dng") if ARCHIVE.is_dir() else []
 
 CONTENT = json.loads(paths.DEFAULT_CONTENT_OUT.read_text(encoding="utf-8"))
+# The committed content without its stacks: the base the test records are added to. The committed
+# stacks' files live in the (gitignored) renditions folder, not in a test's temporary one.
+UNSTACKED = copy.deepcopy(CONTENT)
+for _p in UNSTACKED["photos"]:
+    _p.pop("stack", None)
+HAVE_RENDITIONS = paths.DEFAULT_RENDITIONS_DIR.is_dir()
 
 
 def link_frames(dest: Path, frames) -> Path:
@@ -55,8 +67,8 @@ def link_frames(dest: Path, frames) -> Path:
 
 
 def make_doc(file_key="test/waterfall-sequence", pid="stacktest-waterfall-20260319-001", widths=(480,)):
-    """The real content set plus one test photo record the stack can attach to."""
-    doc = copy.deepcopy(CONTENT)
+    """The real content set (its own stacks taken out) plus one test photo record the stack can attach to."""
+    doc = copy.deepcopy(UNSTACKED)
     p = copy.deepcopy(doc["photos"][0])
     p.update({"id": pid, "file": file_key, "title": "stack test record"})
     p["renditions"] = {"lqip_hex": p["renditions"]["lqip_hex"],
@@ -68,8 +80,14 @@ def make_doc(file_key="test/waterfall-sequence", pid="stacktest-waterfall-202603
 def ctx_for(tmp: Path, manifest: dict) -> dict:
     mpath = tmp / "stacks.json"
     mpath.write_text(json.dumps(manifest))
+    archive = ARCHIVE
+    if not ARCHIVE.is_dir():
+        # research_reach resolves the archive root strictly (G6, fd6fe16d) and the stage refuses every
+        # entry when it cannot; these frames lie outside any archive, so an empty root stands in.
+        archive = tmp / "archive-stand-in"
+        archive.mkdir(exist_ok=True)
     return {
-        "archive": ARCHIVE,
+        "archive": archive,
         "renditions_dir": tmp / "photos",
         "renditions_url": "/photos",
         "cache_dir": tmp / "cache",
@@ -150,7 +168,16 @@ class Consistency(unittest.TestCase):
         self.assertTrue(any("file missing" in x for x in e), e)
 
     def test_no_stack_is_fine(self):
-        self.assertEqual(stacks.consistency_errors(CONTENT, Path("/nonexistent"), "/photos"), [])
+        self.assertEqual(stacks.consistency_errors(UNSTACKED, Path("/nonexistent"), "/photos"), [])
+
+    def test_committed_stacks_follow_the_rules(self):
+        """Every rule but the files' presence, which needs the renditions (not in the public repo)."""
+        errs = stacks.consistency_errors(CONTENT, Path("/nonexistent"), "/photos")
+        self.assertEqual([e for e in errs if " file missing: " not in e], [])
+
+    @unittest.skipUnless(HAVE_RENDITIONS, "renditions absent: run the pipeline first")
+    def test_committed_stacks_files_are_on_disk(self):
+        self.assertEqual(stacks.consistency_errors(CONTENT, paths.DEFAULT_RENDITIONS_DIR, paths.DEFAULT_RENDITIONS_URL), [])
 
 
 @unittest.skipUnless(HAVE_FRAMES, "the 204-frame waterfall sequence or exiftool is not on this machine")

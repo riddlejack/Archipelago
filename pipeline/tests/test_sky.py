@@ -255,8 +255,7 @@ class Build(unittest.TestCase):
             committed = {p.relative_to(COMMITTED_OUT) for p in COMMITTED_OUT.rglob("*") if p.is_file()}
             self.assertEqual(committed, set(first))
 
-    def test_enrich_adds_nothing_and_says_why_there_is_no_sky(self):
-        doc = content()
+    def enrich_output(self, doc):
         before = json.dumps(doc, sort_keys=True)
         with tempfile.TemporaryDirectory() as tmp:
             os.environ[sky.OUT_ENV] = tmp
@@ -270,8 +269,21 @@ class Build(unittest.TestCase):
                 os.environ.pop(sky.OUT_ENV)
         self.assertEqual(errors, [])
         self.assertEqual(json.dumps(doc, sort_keys=True), before)
-        self.assertIn(f"sky: {PHOTO}: solved", buf.getvalue())
-        self.assertIn("correction_source none: the site renders no sky", buf.getvalue())
+        return buf.getvalue()
+
+    def test_enrich_adds_nothing_and_says_whether_the_site_renders_the_sky(self):
+        # Jack confirmed the night frame's clock on September 30 (clock-offsets.json, 0f19eb31), so the real
+        # frame is `manual` and its sky is rendered.
+        out = self.enrich_output(content())
+        self.assertIn(f"sky: {PHOTO}: solved", out)
+        self.assertIn("(manual): the site renders its sky", out)
+        # Planted: the same frame with its clock uncorrected says why there is no sky.
+        doc = content()
+        p = next(q for q in doc["photos"] if q["id"] == PHOTO)
+        p["time"]["correction_source"] = "none"
+        out = self.enrich_output(doc)
+        self.assertIn(f"sky: {PHOTO}: solved", out)
+        self.assertIn("correction_source none: the site renders no sky", out)
 
 
 class PlantedNegatives(unittest.TestCase):
@@ -323,10 +335,12 @@ class PlantedNegatives(unittest.TestCase):
 
     def test_status_withholds_the_sky_for_an_uncorrected_clock(self):
         _, solves = sky.load_cache(CACHE)
-        p = photo()
-        self.assertEqual(p["time"]["correction_source"], "none")
+        real = photo()
+        self.assertEqual(real["time"]["correction_source"], "manual")  # Jack's confirmation (0f19eb31)
+        self.assertIn("the site renders its sky", sky.sky_status(real, solves[PHOTO]))
+        p = dict(real, time=dict(real["time"], correction_source="none"))  # planted: clock not corrected
         self.assertIn("the site renders no sky until the clock is corrected", sky.sky_status(p, solves[PHOTO]))
-        other = dict(p, sha256="0" * 64, time=dict(p["time"], correction_source="manual"))
+        other = dict(real, sha256="0" * 64)
         self.assertIn("the site will not use it", sky.sky_status(other, solves[PHOTO]))
 
     def test_source_file_with_other_bytes_is_refused(self):

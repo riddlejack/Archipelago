@@ -9,6 +9,7 @@ visibly when node is not on PATH.
 """
 
 import json
+import math
 import random
 import shutil
 import subprocess
@@ -29,6 +30,27 @@ REAL = [
 HAVE_REAL = ARCHIVE.is_dir() and all((ARCHIVE / p).is_file() for p in REAL)
 AMBIENT_TS = paths.REPO_ROOT / "site" / "src" / "lib" / "ambient.ts"
 NODE = shutil.which("node")
+
+
+def srgb_chroma_limit(l, h_deg):
+    """Largest OKLCH chroma at lightness l and hue h that sRGB can show (bisection on the OKLab -> linear sRGB matrices)."""
+    h = math.radians(h_deg)
+
+    def inside(c):
+        a, b = c * math.cos(h), c * math.sin(h)
+        lc = (l + 0.3963377774 * a + 0.2158037573 * b) ** 3
+        mc = (l - 0.1055613458 * a - 0.0638541728 * b) ** 3
+        sc = (l - 0.0894841775 * a - 1.291485548 * b) ** 3
+        rgb = (4.0767416621 * lc - 3.3077115913 * mc + 0.2309699292 * sc,
+               -1.2684380046 * lc + 2.6097574011 * mc - 0.3413193965 * sc,
+               -0.0041960863 * lc - 0.7034186147 * mc + 1.707614701 * sc)
+        return all(-1e-7 <= x <= 1 + 1e-7 for x in rgb)
+
+    lo, hi = 0.0, 0.5
+    for _ in range(60):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if inside(mid) else (lo, mid)
+    return lo
 
 
 def blocks(spec, size=(200, 100)):
@@ -175,23 +197,27 @@ class AmbientEndToEnd(unittest.TestCase):
         pal = palette.extract_palette(im)
         check_shape(self, pal)
         self.assertTrue(all(s["oklch"][0] > 0.97 for s in pal), pal)
+        # The ceiling is L 0.28, C 0.08 since the Hallstatt review of September 30 (a141423c; it was 0.14, 0.05).
         r = run_ambient([pal])
-        self.assertEqual(r["o"]["l"], 0.14)
-        self.assertLessEqual(r["o"]["c"], 0.05)
+        self.assertEqual(r["o"]["l"], 0.28)
+        self.assertLessEqual(r["o"]["c"], 0.08)
         self.assertNotEqual(r["hex"], "#ffffff")
         # And the palette a pure-white file would have if one swatch were allowed.
         r = run_ambient([[{"hex": "#ffffff", "oklch": palette.srgb_to_oklch(255, 255, 255), "weight": 1}]])
-        self.assertEqual((r["o"]["l"], r["o"]["c"], r["hex"]), (0.14, 0, "#090909"))
+        self.assertEqual((r["o"]["l"], r["o"]["c"], r["hex"]), (0.28, 0, "#292929"))
 
     @unittest.skipUnless(HAVE_REAL, "private archive not available on this machine")
     def test_real_palettes_through_ambient(self):
         pals = [palette.extract_palette(renditions.load_srgb(ARCHIVE / rel)) for rel in REAL]
         for pal in pals:
             o = run_ambient([pal])["o"]
-            self.assertLessEqual(o["l"], 0.14)
-            self.assertLessEqual(o["c"], 0.05)
+            self.assertLessEqual(o["l"], 0.28)  # the ceiling since a141423c (was 0.14, 0.05)
+            self.assertLessEqual(o["c"], 0.08)
+        # The aurora keeps its green. Since a141423c its lightness is the frame's dark ground tone, so its
+        # chroma is as much green as sRGB can show at that lightness (the gamut limit, found here independently).
         aurora = run_ambient([pals[1]])["o"]
-        self.assertTrue(120 <= aurora["h"] <= 160 and aurora["c"] > 0.02, aurora)
+        self.assertTrue(120 <= aurora["h"] <= 160 and aurora["c"] > 0, aurora)
+        self.assertAlmostEqual(aurora["c"], min(0.08, srgb_chroma_limit(aurora["l"], aurora["h"])), delta=1e-4)
 
 
 if __name__ == "__main__":

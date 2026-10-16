@@ -38,6 +38,15 @@ HAVE_ARCHIVE = ARCHIVE.is_dir() and shutil.which("exiftool") is not None and pat
 CAMELS = "morocco-20250403-001"  # riders in frame; people is Jack's to set
 FIGURE = "morocco-20250403-004"
 FLOWERS_CROP = "wyoming-20250809-002"  # same frame as -001 in another crop
+# The selection this page was written against (T3, September 29: fourteen photos), less abisko-20250323-001,
+# which has since left the content set (5afe8af5, its file replaced by a re-edit). The selection has grown to
+# about 300; the page tests run the pipeline on these only, as they did then.
+T3_PHOTOS = (
+    "hallstatt-feb-20250224-001", "abisko-20250322-001", "abisko-20250322-002",
+    "morocco-20250403-001", "morocco-20250403-002", "morocco-20250403-003", "morocco-20250403-004",
+    "mallorca-20250406-001", "hallstatt-apr-20250427-001", "athens-meteora-20250504-001",
+    "athens-meteora-20250504-002", "wyoming-20250809-001", "wyoming-20250809-002",
+)
 
 
 def sha(path: Path) -> str:
@@ -129,6 +138,29 @@ def write_t0_sheet(src: Path, dest: Path):
         w.writerows(rows)
 
 
+def t0_sheet_from_content(content: Path, dest: Path, ids=None):
+    """A T0-format sheet (the seven original columns) with one unmarked row per photo in `content` (or per photo
+    whose id is in `ids`).
+
+    Built from content.json rather than copied from the committed review.csv: that sheet holds Jack's own
+    notes, is not part of the public repository, and keeps rows for photos that have since left content.json;
+    the tests that use this are about review.py, not about those rows."""
+    photos = json.loads(Path(content).read_text(encoding="utf-8"))["photos"]
+    if ids is not None:
+        photos = [p for p in photos if p["id"] in ids]
+    rows = [
+        {**review.pipeline_columns(p, paths.REPO_ROOT, paths.DEFAULT_RENDITIONS_DIR),
+         "curation": p.get("curation") or "candidate",
+         "final_confirmed": "true" if p.get("final_confirmed") else "false",
+         "notes": ""}
+        for p in photos
+    ]
+    with open(dest, "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=review.BASE_COLUMNS, extrasaction="ignore", lineterminator="\n")
+        w.writeheader()
+        w.writerows(rows)
+
+
 class SchemaAgreement(unittest.TestCase):
     def test_mark_values_are_the_schema_enums(self):
         schema = json.loads(paths.DEFAULT_SCHEMA.read_text(encoding="utf-8"))
@@ -138,14 +170,14 @@ class SchemaAgreement(unittest.TestCase):
 
 
 class Sheet(unittest.TestCase):
-    """review.py on its own, against copies of the committed content.json and review.csv."""
+    """review.py on its own, against a copy of the committed content.json and a T0 sheet built from it."""
 
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="t3-sheet-"))
         self.content = self.tmp / "content.json"
         shutil.copy2(paths.DEFAULT_CONTENT_OUT, self.content)
         self.sheet = self.tmp / "review.csv"
-        write_t0_sheet(paths.DEFAULT_REVIEW_OUT, self.sheet)
+        t0_sheet_from_content(self.content, self.sheet)
         self.photos = json.loads(self.content.read_text())["photos"]
         self.cfg = server.Config(self.content, self.sheet, self.tmp / "photos")
 
@@ -291,14 +323,27 @@ class Sheet(unittest.TestCase):
 
 @unittest.skipUnless(HAVE_ARCHIVE, "private archive or exiftool not available on this machine")
 class Page(unittest.TestCase):
-    """The page over HTTP, on a real pipeline run of all fourteen photos into a temp dir."""
+    """The page over HTTP, on a real pipeline run of the T3 photos (T3_PHOTOS) into a temp dir."""
 
     @classmethod
     def setUpClass(cls):
         cls.base = Path(tempfile.mkdtemp(prefix="t3-page-"))
         shutil.copy2(paths.DEFAULT_CONTENT_OUT, cls.base / "content.json")  # id registry
-        write_t0_sheet(paths.DEFAULT_REVIEW_OUT, cls.base / "review.csv")
-        cls.proc = run_pipeline(cls.base, widths="480,960")
+        registry = json.loads((cls.base / "content.json").read_text(encoding="utf-8"))["photos"]
+        wanted = {p["file"] for p in registry if p["id"] in T3_PHOTOS}
+        with open(paths.DEFAULT_SELECTION, newline="", encoding="utf-8") as f:
+            reader = csv.DictReader(f)
+            rows = [r for r in reader if r["archive_path"] in wanted]
+            fields = reader.fieldnames
+        if len(rows) != len(wanted):  # 13 files: the two Wyoming flower photos are crops of one frame
+            raise AssertionError(f"selection.csv has {len(rows)} rows for the T3 photos' {len(wanted)} files")
+        selection = cls.base / "selection.csv"
+        with open(selection, "w", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=fields)
+            w.writeheader()
+            w.writerows(rows)
+        t0_sheet_from_content(cls.base / "content.json", cls.base / "review.csv", ids=T3_PHOTOS)
+        cls.proc = run_pipeline(cls.base, selection, widths="480,960")
         if cls.proc.returncode != 0:
             raise AssertionError(cls.proc.stdout + cls.proc.stderr)
 
@@ -330,7 +375,7 @@ class Page(unittest.TestCase):
             self.assertEqual(status, 200)
             state = json.loads(body)
             self.assertEqual([v["id"] for v in state["photos"]], [p["id"] for p in self.doc["photos"]])
-            self.assertEqual(len(state["photos"]), 14)
+            self.assertEqual(len(state["photos"]), len(T3_PHOTOS))
             self.assertEqual(state["withheld"], 0)
             for p, v in zip(self.doc["photos"], state["photos"]):
                 self.assertEqual(v["place"], p["place"])
@@ -348,7 +393,7 @@ class Page(unittest.TestCase):
         empty.mkdir()
         with serve(self.content, self.sheet, empty) as (port, _):
             state = json.loads(request(port, "GET", "/api/state")[2])
-            self.assertEqual(len(state["photos"]), 14)
+            self.assertEqual(len(state["photos"]), len(T3_PHOTOS))
             for v in state["photos"]:
                 self.assertIsNone(v["thumb"])
                 self.assertEqual(v["srcset"], "")
@@ -553,7 +598,7 @@ class Page(unittest.TestCase):
         with serve(planted_content, self.sheet, pdir) as (port, _):
             state = json.loads(request(port, "GET", "/api/state")[2])
             self.assertEqual(state["withheld"], 1)
-            self.assertEqual(len(state["photos"]), 14)
+            self.assertEqual(len(state["photos"]), len(T3_PHOTOS))
             self.assertEqual(request(port, "GET", f"/photos/{planted['id']}/480.webp")[0], 404)
             self.assertEqual(mark(port, planted["id"], curation="keep")[0], 404)
             bodies = b"".join(request(port, "GET", p)[2] for p in ("/", "/curate.js", "/curate.css", "/api/state"))

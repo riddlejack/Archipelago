@@ -247,10 +247,18 @@ class ManualOffsets(unittest.TestCase):
         p.write_text(doc if isinstance(doc, str) else json.dumps(doc), encoding="utf-8")
         return p
 
-    def test_shipped_file_has_no_entries(self):
+    def test_shipped_file_loads_and_every_entry_is_jacks(self):
+        # The file shipped empty (T1); Jack's confirmations since (hallstatt-apr, 0f19eb31; australia, f1ad2dbe)
+        # are its only entries. Each must load, and each must say who confirmed it, when, and how.
         self.assertEqual(pt.DEFAULT_CLOCK_OFFSETS, paths.PIPELINE_DIR / "config" / "clock-offsets.json")
-        self.assertEqual(json.loads(pt.DEFAULT_CLOCK_OFFSETS.read_text())["offsets"], [])
-        self.assertEqual(pt.load_clock_offsets(pt.DEFAULT_CLOCK_OFFSETS, TRIPS), [])
+        shipped = json.loads(pt.DEFAULT_CLOCK_OFFSETS.read_text())["offsets"]
+        loaded = pt.load_clock_offsets(pt.DEFAULT_CLOCK_OFFSETS, TRIPS)
+        self.assertEqual([(m.trip, m.model, m.offset_applied_s) for m in loaded],
+                         [(e["trip"], e["model"], e["offset_applied_s"]) for e in shipped])
+        for e in shipped:
+            self.assertEqual(e["confirmed_by"], "Jack", e["trip"])
+            self.assertRegex(e["confirmed_on"], r"^\d{4}-\d{2}-\d{2}$", e["trip"])
+            self.assertTrue(e["basis"].strip(), e["trip"])
 
     def test_a_valid_entry_loads(self):
         [m] = pt.load_clock_offsets(self.write({"offsets": [dict(ENTRY, make="Nikon Corporation")]}), TRIPS)

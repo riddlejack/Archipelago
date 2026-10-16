@@ -194,13 +194,20 @@ class CachedHallstatt(unittest.TestCase):
 
         schema = json.loads(paths.DEFAULT_SCHEMA.read_text(encoding="utf-8"))
         v = Draft202012Validator({"$defs": schema["$defs"], "$ref": "#/$defs/ledger_entry"})
-        (entry,) = self.doc["ledger"]
-        self.assertEqual(list(v.iter_errors(entry)), [])
+        # The track's length and mean grade joined the climb in 1df4fb9a (Hallstatt room content, September 30).
+        entry, track, grade = self.doc["ledger"]
+        for e in (entry, track, grade):
+            self.assertEqual(list(v.iter_errors(e)), [], e["id"])
         self.assertEqual((entry["id"], entry["label"], entry["unit"], entry["source"]),
                          ("climb-metres", "Metres climbed", "m", "dem"))
         valley, top = (s["ele_dem_m"] for s in self.doc["line"]["stations"])
         self.assertEqual(entry["value"], 5 * round((top - valley) / 5))
         self.assertAlmostEqual(entry["exact_m"], top - valley, delta=0.11)
+        self.assertEqual((track["id"], track["unit"], track["source"]), ("track-metres", "m", "dem"))
+        self.assertEqual(track["value"], 5 * round(track["exact_m"] / 5))
+        self.assertGreater(track["exact_m"], top - valley)  # along the slope, so longer than the rise
+        self.assertEqual((grade["id"], grade["unit"], grade["source"]), ("mean-grade", "%", "dem"))
+        self.assertEqual(grade["value"], round(grade["exact_pct"]))
 
     def test_rebuild_is_byte_identical_and_committed_outputs_are_current(self):
         again = self.tmp / "again"
@@ -509,10 +516,15 @@ class PlantedNegatives(unittest.TestCase):
                  "--widths", "480"],
                 cwd=paths.REPO_ROOT, capture_output=True, text=True, env=env_with(**extra))
 
+        # The committed content.json is the id registry, as in every real run: without it a run over today's
+        # selection numbers the photos afresh, and the stories' conditions then name other photos.
+        registry = self.tmp / "content.json"
+        shutil.copy2(paths.DEFAULT_CONTENT_OUT, registry)
+        before = registry.read_bytes()
         bad = pipeline(self.regions_file(UNCACHED))
         self.assertEqual(bad.returncode, 1, bad.stdout[-2000:] + bad.stderr[-2000:])
         self.assertIn("terrain: tetons: no cached DEM tiles", bad.stderr)
-        self.assertFalse((self.tmp / "content.json").exists(), "a failed run writes no content.json")
+        self.assertEqual(registry.read_bytes(), before, "a failed run writes no content.json")
         self.assert_nothing_written()
 
         good = pipeline()

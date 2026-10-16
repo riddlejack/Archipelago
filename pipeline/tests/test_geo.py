@@ -311,7 +311,14 @@ class ManualOffsetFile(unittest.TestCase):
                 self.assertEqual((t["correction_source"], t["offset_applied_s"], t["anchor_status"]),
                                  ("none", 0, "insufficient"), f"{name} {n}")
                 self.assertEqual((loc["confidence"], loc["source"]), ("area", "trip-centroid"), f"{name} {n}")
-        self.assertIn("clock offsets: 0 manual entries in", self.proc["shipped"].stdout)
+        # The shipped file holds Jack's confirmations for other trips (hallstatt-apr, australia), none for
+        # hallstatt-feb, so it changes nothing here and says that each of its entries matched no selected frame.
+        shipped = json.loads((paths.PIPELINE_DIR / "config" / "clock-offsets.json").read_text())["offsets"]
+        self.assertNotIn("hallstatt-feb", [e["trip"] for e in shipped])
+        n = len(shipped)
+        self.assertIn(f"clock offsets: {n} manual entr{'y' if n == 1 else 'ies'} in", self.proc["shipped"].stdout)
+        for e in shipped:
+            self.assertIn(f"time manual {e['trip']} / {e['model']}: matched no selected frame", self.proc["shipped"].stdout)
         self.assertEqual(self.photos(self.doc["empty"]), self.photos(self.doc["shipped"]))
         self.assertEqual(self.photos(self.doc["other"]), self.photos(self.doc["shipped"]))
         self.assertIn("time manual hallstatt-apr / NIKON D7500: matched no selected frame", self.proc["other"].stdout)

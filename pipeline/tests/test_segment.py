@@ -5,12 +5,20 @@ The committed results (pipeline/segment_model/composition.json) and sample check
 model's raw class fractions. Tamper tests write changed copies into a temporary
 folder and say "planted" in their names.
 
+The committed run segmented the analysed set as it stood when the model last ran;
+photos added to the content set since (or re-exported, so their bytes changed) have
+no result, and the enrich stage names them "not segmented" and leaves them without a
+composition, as segment.py documents. These tests check the photos that have a
+result and that every other analysed photo is named, rather than a fixed count.
+
 ModelReproduces re-runs the real model on one photo through `segment.sh verify`.
-It needs the stage's own venv (torch) and the 2.3 GB weights, which are not in
-git; without them it is skipped with a visible reason. It never writes.
+It needs the stage's own venv (torch) as segment.sh last installed it from the
+requirements, and the 2.3 GB weights, which are not in git; without them, or with a
+venv older than the requirements, it is skipped with a visible reason. It never writes.
 """
 
 import copy
+import hashlib
 import io
 import json
 import os
@@ -28,6 +36,14 @@ CONTENT = paths.DEFAULT_CONTENT_OUT
 WEIGHTS = segment.weights_dir()
 SEG_PY = SEG / ".venv" / "bin" / "python"
 HAVE_MODEL = SEG_PY.is_file() and (WEIGHTS / "model.safetensors").is_file() and paths.DEFAULT_ARCHIVE.is_dir()
+
+
+def seg_venv_current() -> bool:
+    """Whether the stage's venv was installed from today's requirements (segment.sh's own stamp check)."""
+    stamp = SEG / ".venv" / ".requirements.sha256"
+    want = hashlib.sha256((SEG / "requirements.txt").read_bytes()
+                          + (paths.PIPELINE_DIR / "requirements.txt").read_bytes()).hexdigest()
+    return stamp.is_file() and stamp.read_text(encoding="utf-8").strip() == want
 
 
 def committed():
@@ -58,17 +74,32 @@ class CommittedResults(unittest.TestCase):
                 self.assertNotIn(c, seen, c)
                 seen.add(c)
 
-    def test_every_analysed_photo_has_a_result_for_its_file(self):
+    def test_every_result_a_photo_matches_is_that_photo_and_the_rest_are_named_not_segmented(self):
         rec = committed()
-        for p in stats.analysed(real_doc()["photos"]):
-            self.assertIn(p["sha256"], rec["photos"], p["id"])
-            self.assertEqual(rec["photos"][p["sha256"]]["id"], p["id"])
+        doc = real_doc()
+        matched, rest = [], []
+        for p in stats.analysed(doc["photos"]):
+            r = rec["photos"].get(p["sha256"])
+            if r is None:
+                rest.append(p["id"])
+                continue
+            self.assertEqual(r["id"], p["id"])
+            matched.append(p["id"])
+        self.assertTrue(matched)
+        self.assertEqual(doc["analytics"]["composition"]["photos_segmented"], matched)
+        self.assertEqual(doc["analytics"]["composition"]["photos_not_segmented"], rest)
 
 
 class ContentComposition(unittest.TestCase):
     def test_content_composition_is_the_grouped_model_output(self):
         rec = committed()
-        for p in real_doc()["photos"]:
+        photos = stats.analysed(real_doc()["photos"])
+        self.assertTrue(any("composition" in p for p in photos))
+        for p in photos:
+            # A photo carries a composition exactly when the committed run has a result for its file.
+            self.assertEqual("composition" in p, p["sha256"] in rec["photos"], p["id"])
+            if "composition" not in p:
+                continue
             fr = rec["photos"][p["sha256"]]["fractions"]
             comp = p["composition"]
             other = 1.0
@@ -84,15 +115,20 @@ class ContentComposition(unittest.TestCase):
             self.assertEqual(comp["model"], "microsoft/beit-large-finetuned-ade-640-640@a38fe98")
             self.assertIn(comp["check"]["verdict"], stats.CHECK_VERDICTS)
 
-    def test_sample_check_covers_every_analysed_photo(self):
+    def test_sample_check_covers_every_segmented_photo(self):
         chk = json.loads((SEG / segment.CHECK_NAME).read_text(encoding="utf-8"))
-        photos = stats.analysed(real_doc()["photos"])
-        self.assertEqual(len(photos), 14)
-        self.assertEqual({p["sha256"] for p in photos}, set(chk["photos"]))
+        seg = [p for p in stats.analysed(real_doc()["photos"]) if "composition" in p]
+        self.assertTrue(seg)
+        for p in seg:
+            self.assertIn(p["sha256"], chk["photos"], p["id"])
+            c = chk["photos"][p["sha256"]]
+            self.assertEqual(c["id"], p["id"])
+            self.assertEqual((p["composition"]["check"]["verdict"], p["composition"]["check"]["note"]),
+                             (c["verdict"], c["note"]), p["id"])
         self.assertEqual(chk["checker"], "ai")
 
     def test_readings_the_sample_check_found(self):
-        doc = {p["id"]: p["composition"] for p in real_doc()["photos"]}
+        doc = {p["id"]: p["composition"] for p in real_doc()["photos"] if "composition" in p}
         self.assertGreater(doc["hallstatt-apr-20250427-001"]["classes"]["water"], 0.15)  # the Milky Way, misread
         self.assertGreater(doc["wyoming-20250809-002"]["building"], 0.15)  # the bee close-up, misread
         self.assertEqual(doc["wyoming-20250809-002"]["check"]["verdict"], "wrong")
@@ -112,31 +148,54 @@ class EnrichStage(unittest.TestCase):
             p.pop("composition", None)
         return doc
 
-    def test_real_doc_gets_composition_for_every_photo(self):
+    def segmented_at(self, doc, nth):
+        """Index of the nth photo (0 first, -1 last) whose file the committed run has a result for."""
+        rec = committed()
+        return [i for i, p in enumerate(doc["photos"]) if p["sha256"] in rec["photos"]][nth]
+
+    def test_real_doc_gets_its_committed_composition_back(self):
         doc = self.fresh()
         errors, out = self.enrich(doc)
         self.assertEqual(errors, [])
-        self.assertTrue(all("composition" in p for p in doc["photos"]))
         self.assertEqual(doc["photos"], real_doc()["photos"])
-        self.assertIn("14 sample-checked, 0 not", out)
+        rec = committed()
+        photos = stats.analysed(doc["photos"])
+        seg = [p["id"] for p in photos if p["sha256"] in rec["photos"]]
+        rest = [p["id"] for p in photos if p["sha256"] not in rec["photos"]]
+        self.assertTrue(seg)
+        self.assertEqual([p["id"] for p in doc["photos"] if "composition" in p], seg)
+        self.assertIn(f"composition for {len(seg)} photo(s)", out)
+        self.assertIn(f"; {len(rest)} in the analysed set without a result", out)
+        self.assertIn(f"; {len(seg)} sample-checked, 0 not", out)
+        for pid in rest:
+            self.assertIn(f"not segmented: {pid} (", out)
 
     def test_planted_reject_gets_no_composition(self):
         doc = self.fresh()
-        doc["photos"][0]["curation"] = "reject"  # planted
+        i = self.segmented_at(doc, 0)
+        doc["photos"][i]["curation"] = "reject"  # planted: a photo the committed run segmented
         errors, _ = self.enrich(doc)
         self.assertEqual(errors, [])
-        self.assertNotIn("composition", doc["photos"][0])
-        self.assertTrue(all("composition" in p for p in doc["photos"][1:]))
+        self.assertNotIn("composition", doc["photos"][i])
+        real = real_doc()["photos"]
+        for j, p in enumerate(doc["photos"]):
+            if j != i:
+                self.assertEqual(p.get("composition"), real[j].get("composition"), p["id"])
 
     def test_planted_changed_file_is_named_not_segmented(self):
         doc = self.fresh()
-        doc["photos"][3]["sha256"] = "0" * 64  # planted: a file the model has not seen
+        i = self.segmented_at(doc, -1)
+        pid = doc["photos"][i]["id"]
+        doc["photos"][i]["sha256"] = "0" * 64  # planted: a file the model has not seen
         errors, out = self.enrich(doc)
         self.assertEqual(errors, [])
-        self.assertNotIn("composition", doc["photos"][3])
-        self.assertIn(f"not segmented: {doc['photos'][3]['id']}", out)
+        self.assertNotIn("composition", doc["photos"][i])
+        self.assertIn(f"not segmented: {pid} (", out)
         a = stats.compute(doc["photos"])
-        self.assertEqual(a["composition"]["photos_not_segmented"], [doc["photos"][3]["id"]])
+        before = set(real_doc()["analytics"]["composition"]["photos_not_segmented"])
+        self.assertNotIn(pid, before)
+        self.assertEqual(a["composition"]["photos_not_segmented"],
+                         [p["id"] for p in doc["photos"] if p["id"] in before or p["id"] == pid])
 
 
 class PlantedTamper(unittest.TestCase):
@@ -200,6 +259,9 @@ class PlantedTamper(unittest.TestCase):
             self.assertRefused(lambda: segment.load_results(Path(tmp)), "missing")
 
 
+@unittest.skipUnless(not HAVE_MODEL or seg_venv_current(),
+                     "segment stage venv older than its requirements (segment.sh installs them on its next run, "
+                     "e.g. pipeline/segment_model/segment.sh verify morocco-20250403-002)")
 @unittest.skipUnless(HAVE_MODEL, "segment stage venv, weights or archive absent (run pipeline/segment_model/segment.sh fetch)")
 class ModelReproduces(unittest.TestCase):
     def test_verify_reruns_the_model_on_one_photo_and_matches(self):
