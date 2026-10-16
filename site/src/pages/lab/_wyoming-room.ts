@@ -906,6 +906,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   const blocks: Block[] = [];
   const exact = new Set<number>();
   if (SKETCH > 0) {
+    if (POLISH) (wind as any).warmSketch?.();
     const starts: number[] = [];
     for (let k = 0; k < Math.min(N, edgeK); k += SK_K) starts.push(k);
     for (let k = edgeK; k < N; k += SK_K) starts.push(k);
@@ -1053,7 +1054,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     return rows;
   };
   /** one block: the sage chosen for its lens, the pieces' takings-out, one draw, copied where no strip is yet */
-  const drawBlock = async (b: Block): Promise<void> => {
+  const drawBlock = async (b: Block, go?: () => boolean): Promise<void> => {
     const a = performance.now();
     const shift = shiftOf(b.k0);
     stripShift = shift;
@@ -1067,6 +1068,9 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     offTrail(b.k1 - 1);
     for (let k = b.k0; k < b.k1; k++) night.clear(k, sage, (xw, yw, zw) => [W / 2 + (xw - xc) * ppm, (zw * sinP - yw * cosP - v0) * ppm + stripShift]);
     await raf();
+    // (r10-wypolish) a scroll came while the block was chosen: it is left for later before its draw (a block's draw at
+    // the strips' level of detail is 35 to 45 ms of GPU; the move waits on the block in hand)
+    if (POLISH && go && !go()) { if (trees) trees.debug.detail = tdWas; return; }
     performance.mark(`sketch ${b.k0}`);
     { const st = sage?.stats?.(); if (st) { sketchStat.tris.push(st.triangles?.total ?? 0); sketchStat.cards.push(st.far?.cards ?? 0); } }
     const g0 = performance.now();
@@ -1165,7 +1169,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     asStrip(() => window.dispatchEvent(new Event('resize')));
     try {
       await drawOnce(); await gpuDone();
-      for (let b = sketchNext(); b && go(); b = sketchNext()) await drawBlock(b);
+      for (let b = sketchNext(); b && go(); b = sketchNext()) await drawBlock(b, go);
     } finally {
       if (sketchSize) { sketchSize = false; asStrip(() => window.dispatchEvent(new Event('resize'))); await drawOnce(); await gpuDone(); }
     }

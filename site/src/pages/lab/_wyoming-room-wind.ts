@@ -572,6 +572,13 @@ export function createWind(o: WindOptions) {
   };
   // ---- (r10-wypolish) the sketch's paint: a block's picture (the engine's canvas at the sketch's size) in, painted on
   // a scratch WebGPU canvas the room copies from in the same task
+  // (compiled ahead, off the main thread, so the first block does not wait on it: warmSketch())
+  let skWarm: Promise<void> | null = null;
+  const warmSketch = (): void => {
+    if (skPipe || skWarm || !dev.createRenderPipelineAsync) return;
+    skWarm = dev.createRenderPipelineAsync({ layout: 'auto', vertex: { module: vert, entryPoint: 'v' }, fragment: { module: bakeMod, entryPoint: 'fs', targets: [{ format }] }, primitive: { topology: 'triangle-list' } })
+      .then((p: any) => { skPipe ??= p; }).catch(() => { /* made on first use */ });
+  };
   let skPipe: any = null, skOut: { canvas: HTMLCanvasElement; ctx: any; w: number; h: number } | null = null;
   const skTex: Record<string, any> = {};
   const skU = dev.createBuffer({ size: 64, usage: BU.UNIFORM | BU.COPY_DST }), skK = dev.createBuffer({ size: 64, usage: BU.UNIFORM | BU.COPY_DST });
@@ -714,7 +721,7 @@ export function createWind(o: WindOptions) {
   window.addEventListener('pointermove', onMove, { passive: true });
 
   return {
-    attach, setColour, setBare, setBareDepth, setHeight, bake, drop, freeScratch, gustAt, live, stat, pieces, sketchPaint,
+    attach, setColour, setBare, setBareDepth, setHeight, bake, drop, freeScratch, gustAt, live, stat, pieces, sketchPaint, warmSketch,
     /** bytes of GPU texture this module holds: the strips' kept layers, the scratch, and the strips' canvases (reckoned at two buffers each) */
     mem: (): { layers: number; scratch: number; canvases: number; configured: number } => {
       let sc = 0; for (const k of Object.keys(S)) sc += sizes.get(S[k]) ?? 0;
