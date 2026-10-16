@@ -9,8 +9,10 @@
 //   everything marked STAND-IN below        worded by the page's builder, for Jack to rewrite or approve
 // The plan also asks for one line about him. None is written: the place is empty (islands.astro, [data-about]).
 
-/** The islands in the page's order; the first is the one a plain address opens. */
-export const ORDER = ['abisko', 'australia', 'sand-to-sea', 'high-places', 'holy-cities', 'wyoming'] as const;
+/** The islands in the page's order; the first is the one a plain address opens. Jack's order, review 9 (October 15,
+ *  2026, docs/ideation/2026-10-15-islands-review-9.verbatim.md): Abisko, Sand to sea, High places, Australia, Holy
+ *  Cities, Wyoming. The site bar in the rooms (components/SiteBar.astro) reads the same list. */
+export const ORDER = ['abisko', 'sand-to-sea', 'high-places', 'australia', 'holy-cities', 'wyoming'] as const;
 export type IslandId = (typeof ORDER)[number];
 
 /** An island's room in _home.ts (the mountain room is filed there under its first name). */

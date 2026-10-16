@@ -1,5 +1,6 @@
 // The islands' start views on this page, as Jack chose them: pasted from the unified review build with C on October
-// 12, 2026, about 17:50 (docs/ideation/2026-10-12-islands-review-7.verbatim.md). Each line goes to its island's
+// 12, 2026, about 17:50 (docs/ideation/2026-10-12-islands-review-7.verbatim.md); Sand to sea's again on October 15
+// (docs/ideation/2026-10-15-islands-review-9.verbatim.md). Each line goes to its island's
 // `camera.start` before the mount (camera.ts, THE START VIEW), so the eye opens where he put it, the page's framing
 // leaves it there (frame.ts, clearTheWords), and Enter's descent and the fallback's recordings (tools/ship/
 // fallback-capture.mjs) start from it. `?eye=<a line>` still wins (engine.ts); `?start=def` opens on the island's own
@@ -16,7 +17,8 @@ import type { IslandId } from './words';
 export const STARTS: Record<IslandId, string> = {
   abisko: 'abisko -4.27,2.02,63.41 h-10.2 p-0.7 f32',
   australia: 'australia 471.21,74.11,-116.24 h100.3 p-12.1 f32',
-  'sand-to-sea': 'sand-to-sea -414.13,210.81,-531.42 h-121.7 p-13.8 f30',
+  // his new view in review 9 (October 15): away from the cliffs' grey and closer to the plants, which he called provisional
+  'sand-to-sea': 'sand-to-sea -273.86,213.94,-224.03 h-88.1 p-16.5 f30',
   'high-places': 'high-places 1899.98,22.71,509.03 h74.2 p1.4 f30',
   'holy-cities': 'holy-cities -33.15,63.78,305.17 h-4.4 p-9.8 f32',
   wyoming: 'wyoming -100.80,-21.71,160.48 h7.5 p-7.9 f32',
