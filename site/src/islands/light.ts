@@ -78,7 +78,11 @@ import {
   min,
   mix,
   normalWorld,
+  normalView,
+  lightTargetDirection,
   property,
+  reference,
+  renderGroup,
   sqrt,
   textureLoad,
   ivec2,
@@ -191,6 +195,15 @@ const SUN_WIDTH = Math.tan((0.53 * Math.PI) / 180);
 const penumbra = property('float', 'sunPenumbra');
 
 /**
+ * (r9-auperf, with the sun's gate) The screen derivatives the filters and the near maps' hand-over take, worked out
+ * before the gate's branch, per material: a derivative inside a branch that some of a 2x2 block of pixels skip is
+ * undefined, and the receiver's plane came out wrong in specks along every terminator (max 50 code values at the
+ * slab's edge, 343 pixels over 8). Here each map's derivatives are its matrix times the receiver's position's and
+ * normal's (shadowCoord is that matrix times position plus normal x normalBias, y flipped), the same quantity.
+ */
+const hoisted = new WeakMap<object, { dpx: Tsl; dpy: Tsl; dnx: Tsl; dny: Tsl }>();
+
+/**
  * The engine's filter for one map: nine hardware-filtered comparisons under a tent, each against the receiver's own
  * plane. Given the map's texel in metres (`texelM`) and `soft` (the blocker search runs), the taps spread so the
  * edge is as wide as the sun makes it at this fragment (`penumbra`): spacing s texels with s*s/2 + 1/6 (the tent's and
@@ -199,15 +212,28 @@ const penumbra = property('float', 'sunPenumbra');
  * over first, NearOrSlabShadow).
  */
 function softFilter(texel: UniformNode<'vec2', Vector2>, steepest: UniformNode<'float', number>, texelM?: UniformNode<'float', number>, soft?: () => boolean) {
-  return Fn(({ depthTexture, shadowCoord, depthLayer }: { depthTexture: never; shadowCoord: ReturnType<typeof vec3>; depthLayer: number }) => {
+  return Fn(({ depthTexture, shadowCoord, shadow, depthLayer }: { depthTexture: never; shadowCoord: ReturnType<typeof vec3>; shadow: LightShadow; depthLayer: number }, builder?: NodeBuilder) => {
     const layered = (depthTexture as unknown as { isArrayTexture?: boolean }).isArrayTexture === true;
     // The receiver's own plane in the map (receiver-plane depth bias): each tap is compared with the depth the
     // receiver's surface would have there, not with the centre's. Without it the taps that fall beyond a
     // caster's foot read as lit, and a faint light line follows the foot of every stack inside its shadow.
-    const uvx = dFdx(shadowCoord.xy);
-    const uvy = dFdy(shadowCoord.xy);
-    const zx = dFdx(shadowCoord.z);
-    const zy = dFdy(shadowCoord.z);
+    const h = builder?.material ? hoisted.get(builder.material) : undefined;
+    let uvx: Tsl, uvy: Tsl, zx: Tsl, zy: Tsl;
+    if (h) {
+      const m: Tsl = (reference('matrix', 'mat4', shadow) as Tsl).setGroup(renderGroup);
+      const nb: Tsl = (reference('normalBias', 'float', shadow) as Tsl).setGroup(renderGroup);
+      const ex: Tsl = m.mul(vec4(h.dpx.add(h.dnx.mul(nb)), 0)).xyz;
+      const ey: Tsl = m.mul(vec4(h.dpy.add(h.dny.mul(nb)), 0)).xyz;
+      uvx = vec2(ex.x, ex.y.negate());
+      uvy = vec2(ey.x, ey.y.negate());
+      zx = ex.z;
+      zy = ey.z;
+    } else {
+      uvx = dFdx(shadowCoord.xy);
+      uvy = dFdy(shadowCoord.xy);
+      zx = dFdx(shadowCoord.z);
+      zy = dFdy(shadowCoord.z);
+    }
     const det = uvx.x.mul(uvy.y).sub(uvx.y.mul(uvy.x));
     const safe = det.abs().greaterThan(1e-12);
     const slope = vec2(uvy.y.mul(zx).sub(uvx.y.mul(zy)), uvx.x.mul(zy).sub(uvy.x.mul(zx))).div(safe.select(det, float(1)));
@@ -546,6 +572,26 @@ interface SearchSpec {
 const HANDOVER: [number, number] = [VOGEL_REACH * 0.8, VOGEL_REACH];
 
 /**
+ * THE SUN'S GATE (round nine, r9-auperf; ?sungate=old is before). The search and the filters cost a fragment some 25 to
+ * 60 texture reads; on a face turned from the sun (Australia's walls in his frame stand in their own shade at his
+ * minute) none of it can show: three's standard lighting takes the sun as max(N.L, 0) times its colour times the
+ * shadow, so where N.L is not above zero the product is zero whatever the shadow is. So for the materials whose
+ * lighting is three's own (standardLit: MeshStandardNodeMaterial, Lambert, Phong, and no lighting model of their own;
+ * not the water's, not Abisko's TopLight and FaceLight, not a physical material's clearcoat, whose normal is another),
+ * the shadow is worked out only where N.L (the same normalView and light direction the lighting reads) is above zero.
+ */
+const SUN_GATE = typeof location === 'undefined' || new URLSearchParams(location.search).get('sungate') !== 'old';
+/** Lab: ?shadowsearch=off leaves the blocker search out (penumbra 0, the fixed edge): what it costs, measured. */
+const SEARCH_OFF = typeof location !== 'undefined' && new URLSearchParams(location.search).get('shadowsearch') === 'off';
+/** Lab: ?sunhoist=off takes the derivatives inside the gate's branch (the specks along the terminators, measured). */
+const HOIST_OFF = typeof location !== 'undefined' && new URLSearchParams(location.search).get('sunhoist') === 'off';
+function standardLit(m: unknown): boolean {
+  const mat = m as { type?: string } | null;
+  if (!mat || Object.prototype.hasOwnProperty.call(mat, 'setupLightingModel')) return false;
+  return mat.type === 'MeshStandardNodeMaterial' || mat.type === 'MeshLambertNodeMaterial' || mat.type === 'MeshPhongNodeMaterial';
+}
+
+/**
  * The sun's shadow as the receiver takes it: the finest near map whose box holds it, the slab's map outside them
  * all, each mixed into the next across its box's edge band. Only the maps in force are read (the reads sit under
  * branches; the filter's derivatives are only off at a quad that straddles a band's edge, where the weight is 0
@@ -580,9 +626,20 @@ class NearOrSlabShadow extends ShadowBaseNode {
     this.ownUsable(ownYes);
     // the maps below are set up bare (bareShadowSetup); the material's own function takes the result once
     const received = (builder.material as unknown as { receivedShadowNode?: (s: unknown) => unknown }).receivedShadowNode;
+    hoisted.delete(builder.material);
+    // (r9-auperf, with the gate: ?sungate=old) a material whose received shadow takes no argument draws its own shade
+    // and never reads the maps (Australia's heath: its lobes, tussocks and canopy take the canopy's own shade): the
+    // search and the filters are not written into its shader at all
+    if (SUN_GATE && typeof received === 'function' && received.length === 0 && !(received as unknown as { isFn?: boolean }).isFn) {
+      return Fn(() => {
+        normalWorld.toVar('shadowNormalWorld');
+        return (received as () => unknown)() as never;
+      })();
+    }
     if (!yes) return received ? Fn(() => received(this.slab) as never)() : this.slab;
     const reversed = builder.renderer.reversedDepthBuffer === true;
     const { depthTexture: slabDepth } = this.slab.setupRenderTarget(this.search.shadow, builder);
+    const gate = SUN_GATE && standardLit(builder.material);
     return Fn(() => {
       this.setupShadowPosition(builder);
       // Built here, before any branch: three's shadow nodes read normalWorld (their normal bias), and a shared var
@@ -590,92 +647,116 @@ class NearOrSlabShadow extends ShadowBaseNode {
       // irradiance) read garbage wherever that branch was skipped. Abisko's snow, which reads the normal first in its
       // lighting, went black wherever the finest near map was in force (r5: 0 to 3 levels against 14 to 38).
       normalWorld.toVar('shadowNormalWorld');
-      // The blocker search, in the slab's map (it holds every caster big enough to cast a soft edge; what it is too
-      // coarse to hold casts a sharp one, which is right): a 4 x 4 block of its depths round the receiver, a texel
-      // apart, read without filtering. What lies nearer the light than the receiver's own plane allows is a blocker;
-      // the penumbra is the sun's width times the mean distance from the receiver to them, along the light.
-      const sc = lightShadowMatrix(this.light as never).mul(vec4(shadowPositionWorld as never, 1)).xyz;
-      const size = vec2(1, 1).div(this.search.texel);
-      const at = vec2(sc.x, sc.y.oneMinus()).mul(size).sub(0.5);
-      const base = at.floor();
-      const sum = float(0).toVar('blockerSum');
-      const count = float(0).toVar('blockerCount');
-      // depth units: reversed depth stores the nearer surface as the larger value
-      const sign = reversed ? 1 : -1;
-      const slack = this.search.steepest.mul(2.5);
-      if (SHADOW_LOOPS) {
-        // the same 16 reads in the same order (rows y = -1 to 2, each x = -1 to 2), as a loop (loopedFilter)
-        type F = Tsl;
-        const baseV: Tsl = base.toVar('blockerBase');
-        const last: Tsl = size.sub(1).toVar('blockerLast');
-        const zc: Tsl = sc.z.toVar('blockerZ');
-        const slackV: Tsl = slack.toVar('blockerSlack');
-        LoopNamed({ start: -1, end: 3, type: 'int', condition: '<', name: 'by' }, ({ by }: { by: F }) => {
-          LoopNamed({ start: -1, end: 3, type: 'int', condition: '<', name: 'bx' }, ({ bx }: { bx: F }) => {
-            const p = baseV.add(vec2(float(bx), float(by))).clamp(vec2(0, 0), last);
-            const read = textureLoad(slabDepth as never, ivec2(p) as never);
-            // as below: this read and the filter's comparisons share one binding (the sampler's kind)
-            (read as unknown as { _samplerComparison: boolean })._samplerComparison = true;
-            const d = read as F;
-            const ahead = d.sub(zc).mul(sign);
-            const hit = ahead.greaterThan(slackV);
-            sum.addAssign(hit.select(ahead, float(0)));
-            count.addAssign(hit.select(float(1), float(0)));
+      // (r9-auperf) the whole search and filter only where the sun can reach the fragment at all (SUN_GATE); without
+      // the gate the variable is made where it was before (its place in the shader is kept as it was)
+      let litVar: Tsl = gate ? float(1).toVar('sunShadow') : null;
+      if (gate && !HOIST_OFF) {
+        hoisted.set(builder.material, {
+          dpx: dFdx(shadowPositionWorld as never).toVar('sunDpx'),
+          dpy: dFdy(shadowPositionWorld as never).toVar('sunDpy'),
+          dnx: dFdx(normalWorld).toVar('sunDnx'),
+          dny: dFdy(normalWorld).toVar('sunDny'),
+        });
+      }
+      const body = (): void => {
+        // The blocker search, in the slab's map (it holds every caster big enough to cast a soft edge; what it is too
+        // coarse to hold casts a sharp one, which is right): a 4 x 4 block of its depths round the receiver, a texel
+        // apart, read without filtering. What lies nearer the light than the receiver's own plane allows is a blocker;
+        // the penumbra is the sun's width times the mean distance from the receiver to them, along the light.
+        // (lab: ?shadowsearch=off skips it, the fixed edge everywhere: for measuring what it costs, not a look)
+        const search = (): void => {
+          const sc = lightShadowMatrix(this.light as never).mul(vec4(shadowPositionWorld as never, 1)).xyz;
+          const size = vec2(1, 1).div(this.search.texel);
+          const at = vec2(sc.x, sc.y.oneMinus()).mul(size).sub(0.5);
+          const base = at.floor();
+          const sum = float(0).toVar('blockerSum');
+          const count = float(0).toVar('blockerCount');
+          // depth units: reversed depth stores the nearer surface as the larger value
+          const sign = reversed ? 1 : -1;
+          const slack = this.search.steepest.mul(2.5);
+          if (SHADOW_LOOPS) {
+            // the same 16 reads in the same order (rows y = -1 to 2, each x = -1 to 2), as a loop (loopedFilter)
+            type F = Tsl;
+            const baseV: Tsl = base.toVar('blockerBase');
+            const last: Tsl = size.sub(1).toVar('blockerLast');
+            const zc: Tsl = sc.z.toVar('blockerZ');
+            const slackV: Tsl = slack.toVar('blockerSlack');
+            LoopNamed({ start: -1, end: 3, type: 'int', condition: '<', name: 'by' }, ({ by }: { by: F }) => {
+              LoopNamed({ start: -1, end: 3, type: 'int', condition: '<', name: 'bx' }, ({ bx }: { bx: F }) => {
+                const p = baseV.add(vec2(float(bx), float(by))).clamp(vec2(0, 0), last);
+                const read = textureLoad(slabDepth as never, ivec2(p) as never);
+                // as below: this read and the filter's comparisons share one binding (the sampler's kind)
+                (read as unknown as { _samplerComparison: boolean })._samplerComparison = true;
+                const d = read as F;
+                const ahead = d.sub(zc).mul(sign);
+                const hit = ahead.greaterThan(slackV);
+                sum.addAssign(hit.select(ahead, float(0)));
+                count.addAssign(hit.select(float(1), float(0)));
+              });
+            });
+          } else for (const y of [-1, 0, 1, 2]) {
+            for (const x of [-1, 0, 1, 2]) {
+              const p = base.add(vec2(x, y)).clamp(vec2(0, 0), size.sub(1));
+              const read = textureLoad(slabDepth as never, ivec2(p) as never);
+              // this read and the filter's comparisons share one binding, and three takes the sampler's kind from
+              // whichever node it met first: say this one compares too, or the sampler comes out plain
+              (read as unknown as { _samplerComparison: boolean })._samplerComparison = true;
+              const d = read as unknown as ReturnType<typeof float>;
+              const ahead = d.sub(sc.z).mul(sign);
+              const hit = ahead.greaterThan(slack);
+              sum.addAssign(hit.select(ahead, float(0)));
+              count.addAssign(hit.select(float(1), float(0)));
+            }
+          }
+          const between = sum.div(count.max(1)).mul(this.search.range);
+          penumbra.assign(between.mul(SUN_WIDTH).min(2));
+        };
+        if (SEARCH_OFF) penumbra.assign(float(0));
+        else search();
+        // each near map counts inside its box, and hands the edge to the next coarser map where the penumbra is wider
+        // than its taps can spread (HANDOVER, in its texels)
+        // ... but only where that coarser map's stair (about a third of its texel, along the edge) stays under a device
+        // pixel or so: close to the ground a near map keeps the edge, as wide as its taps can spread it
+        const hd = hoisted.get(builder.material);
+        const pixel = hd ? hd.dpx.length().max(hd.dpy.length()) : dFdx(shadowPositionWorld as never).length().max(dFdy(shadowPositionWorld as never).length());
+        const share = this.near.map((n, i) => {
+          const uv = lightShadowMatrix(n.light).mul(vec4(shadowPositionWorld as never, 1)).xy;
+          const edge = min(min(uv.x, uv.y), min(uv.x.oneMinus(), uv.y.oneMinus()));
+          const wide = smoothstep(HANDOVER[0], HANDOVER[1], penumbra.div(n.texelM));
+          // ... but only where that coarser map's stair (about a quarter of its texel, along the edge, whatever the
+          // edge's width: r4-E3c measured 2.2 px RMS on the slab map's 0.6 m edge at 60 m) stays under a pixel or so
+          const coarseOk = smoothstep(2, 3, n.nextTexelM.div(pixel.max(1e-6))).oneMinus();
+          const fits = wide.mul(coarseOk).oneMinus();
+          return smoothstep(0, NEAR_FADE, edge).mul(n.on).mul(fits).toVar(`nearShare${i}`);
+        });
+        if (!litVar) litVar = float(1).toVar('sunShadow');
+        const lit: Tsl = litVar;
+        const from = (i: number): void => {
+          if (i === this.near.length) {
+            lit.assign(this.slab as never);
+            return;
+          }
+          If(share[i].lessThan(1), () => from(i + 1));
+          If(share[i].greaterThan(0), () => {
+            lit.assign(mix(lit, this.near[i].node as never, share[i]));
           });
-        });
-      } else for (const y of [-1, 0, 1, 2]) {
-        for (const x of [-1, 0, 1, 2]) {
-          const p = base.add(vec2(x, y)).clamp(vec2(0, 0), size.sub(1));
-          const read = textureLoad(slabDepth as never, ivec2(p) as never);
-          // this read and the filter's comparisons share one binding, and three takes the sampler's kind from
-          // whichever node it met first: say this one compares too, or the sampler comes out plain
-          (read as unknown as { _samplerComparison: boolean })._samplerComparison = true;
-          const d = read as unknown as ReturnType<typeof float>;
-          const ahead = d.sub(sc.z).mul(sign);
-          const hit = ahead.greaterThan(slack);
-          sum.addAssign(hit.select(ahead, float(0)));
-          count.addAssign(hit.select(float(1), float(0)));
+        };
+        from(0);
+        // the movers' own map (Movers), inside its box: the darker of the two
+        if (ownYes) {
+          const own = this.own;
+          const uv = lightShadowMatrix(own.light).mul(vec4(shadowPositionWorld as never, 1)).xy;
+          const edge = min(min(uv.x, uv.y), min(uv.x.oneMinus(), uv.y.oneMinus()));
+          If(edge.greaterThan(0).and(own.on.greaterThan(0)), () => {
+            lit.assign(min(lit, own.node as never));
+          });
         }
-      }
-      const between = sum.div(count.max(1)).mul(this.search.range);
-      penumbra.assign(between.mul(SUN_WIDTH).min(2));
-      // each near map counts inside its box, and hands the edge to the next coarser map where the penumbra is wider
-      // than its taps can spread (HANDOVER, in its texels)
-      // ... but only where that coarser map's stair (about a third of its texel, along the edge) stays under a device
-      // pixel or so: close to the ground a near map keeps the edge, as wide as its taps can spread it
-      const pixel = dFdx(shadowPositionWorld as never).length().max(dFdy(shadowPositionWorld as never).length());
-      const share = this.near.map((n, i) => {
-        const uv = lightShadowMatrix(n.light).mul(vec4(shadowPositionWorld as never, 1)).xy;
-        const edge = min(min(uv.x, uv.y), min(uv.x.oneMinus(), uv.y.oneMinus()));
-        const wide = smoothstep(HANDOVER[0], HANDOVER[1], penumbra.div(n.texelM));
-        // ... but only where that coarser map's stair (about a quarter of its texel, along the edge, whatever the
-        // edge's width: r4-E3c measured 2.2 px RMS on the slab map's 0.6 m edge at 60 m) stays under a pixel or so
-        const coarseOk = smoothstep(2, 3, n.nextTexelM.div(pixel.max(1e-6))).oneMinus();
-        const fits = wide.mul(coarseOk).oneMinus();
-        return smoothstep(0, NEAR_FADE, edge).mul(n.on).mul(fits).toVar(`nearShare${i}`);
-      });
-      const lit = float(1).toVar('sunShadow');
-      const from = (i: number): void => {
-        if (i === this.near.length) {
-          lit.assign(this.slab as never);
-          return;
-        }
-        If(share[i].lessThan(1), () => from(i + 1));
-        If(share[i].greaterThan(0), () => {
-          lit.assign(mix(lit, this.near[i].node as never, share[i]));
-        });
       };
-      from(0);
-      // the movers' own map (Movers), inside its box: the darker of the two
-      if (ownYes) {
-        const own = this.own;
-        const uv = lightShadowMatrix(own.light).mul(vec4(shadowPositionWorld as never, 1)).xy;
-        const edge = min(min(uv.x, uv.y), min(uv.x.oneMinus(), uv.y.oneMinus()));
-        If(edge.greaterThan(0).and(own.on.greaterThan(0)), () => {
-          lit.assign(min(lit, own.node as never));
-        });
-      }
-      return (received ? received(lit) : lit) as never;
+      // the same quantity the lighting takes (PhysicalLightingModel.direct: normalView . lightTargetDirection, clamped):
+      // where it is not above zero the sun adds nothing whatever its shadow, so the shadow is left at 1 there
+      if (gate) If(normalView.dot(lightTargetDirection(this.light as never)).greaterThan(0), body);
+      else body();
+      return (received ? received(litVar) : litVar) as never;
     })();
   }
 
