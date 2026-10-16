@@ -90,8 +90,12 @@ const RECORDER = `(() => {
     // of its move into the room's photograph, and sets its opacity to 0 when it starts to fade: the designed
     // clearing, not a pop). The style says so in the frame it starts; the computed opacity, sampled here, can lag
     // the compositor's fade by several frames when the room's main thread is busy.
-    try { const el = document.querySelector('[data-arrival]'); if (el) { cover = el.hidden ? 0 : Number(getComputedStyle(el).opacity); moving = !el.hidden && (!!el.style.clipPath || el.style.opacity === '0'); } } catch {}
-    try { window.__enterSink(JSON.stringify({ t: performance.timeOrigin + t, p, cover, moving, doc: location.pathname })); } catch {}
+    // (r10-wymount) A move run on the compositor (Room.astro, COMPOSITED) is Web Animations set going ahead with the
+    // hold as their delay, so no style says when it starts, and the page's thread may be busy then: its scheduled
+    // start (the animation's start time plus its delay, on the page's clock) is recorded from when it is set going.
+    let movesAt = null;
+    try { const el = document.querySelector('[data-arrival]'); if (el) { cover = el.hidden ? 0 : Number(getComputedStyle(el).opacity); moving = !el.hidden && (!!el.style.clipPath || el.style.opacity === '0'); for (const a of el.getAnimations ? el.getAnimations({ subtree: true }) : []) { if (a.startTime === null) continue; const at = performance.timeOrigin + a.startTime + (a.effect && a.effect.getTiming ? Number(a.effect.getTiming().delay) || 0 : 0); movesAt = movesAt === null ? at : Math.min(movesAt, at); } } } catch {}
+    try { window.__enterSink(JSON.stringify({ t: performance.timeOrigin + t, p, cover, moving, movesAt, doc: location.pathname })); } catch {}
     requestAnimationFrame(f);
   };
   requestAnimationFrame(f);
@@ -346,7 +350,9 @@ if (CAST && frames.length) {
   if (shell && navAt && !watchMs) {
     // the covered window: the island page's last frame
     const last = frames.filter((f) => f.ts < navAt).pop();
-    const clearsAt = roomRecs.find((r) => r.cover !== null && (r.cover < 0.98 || r.moving) && r.t > navAt)?.t ?? null;
+    const styled = roomRecs.find((r) => r.cover !== null && (r.cover < 0.98 || r.moving) && r.t > navAt)?.t ?? null;
+    const scheduled = roomRecs.reduce((m, r) => (typeof r.movesAt === 'number' && r.t > navAt ? Math.min(m, r.movesAt) : m), Infinity);
+    const clearsAt = Number.isFinite(scheduled) ? Math.min(scheduled, styled ?? Infinity) : styled;
     const room = frames.filter((f) => f.ts >= navAt && (clearsAt === null || f.ts < clearsAt));
     if (last) {
       const a = rgbOf(last.buf);
