@@ -18,6 +18,7 @@
 // in every browser, the stretches left open).
 import { createCaterpillar } from '../../lab/_wyoming-caterpillar';
 import { NO_WEBGPU, roomGpu, startRoom } from '../../lab/_wyoming-room';
+import { mountFilm } from '../../lab/_wyoming-room-film';
 import { setEvening } from '../../lab/_wyoming-room-night';
 import { createInks, DARK, LIGHT, lum, measure } from './_ink';
 
@@ -172,7 +173,14 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
   }
   root.dataset.wy = 'loading';
   if (inks) window.addEventListener('scroll', inks.update, { passive: true });
+  // (wyfilm) the first scroll's move as a film (lab/_wyoming-room-film.ts), fetched now while the photograph is up, laid
+  // beside the engine's window; null (the live move) where no film holds this window's part, or ?wyfilm=0
+  const islandEl = document.getElementById('island');
+  const film = islandEl?.parentElement && !skip ? mountFilm(islandEl.parentElement, { W: window.innerWidth, H: window.innerHeight, dpr: Math.min(window.devicePixelRatio || 1, 2), waterEnd }, q) : null;
+  Object.assign(window as unknown as Record<string, unknown>, { __wyFilm: film });
   startRoom({
+    film,
+    v0: film?.v0,
     rideEl: document.getElementById('wy-ground') as HTMLElement,
     height,
     boxes: false,

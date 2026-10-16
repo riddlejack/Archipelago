@@ -39,7 +39,7 @@ const WORK = opt('work', join(ROOT, '..', 'wyfilm-work'));
 const OUT = join(ROOT, 'site', 'public', '_islands', 'wyoming', 'film');
 const DATA = join(ROOT, 'site', 'src', 'pages', 'lab', '_wyoming-film.json');
 const HEVC_CRF = Number(opt('hevc-crf', 32));
-const AVC_CRF = Number(opt('avc-crf', 26));
+const AVC_CRF = Number(opt('avc-crf', 28));
 /** The last frames (the camera all but still, the hand-over to the page's own picture) near lossless: QP for them, and how many */
 const END_Q = Number(opt('end-q', 22));
 const END_N = Number(opt('end-n', 17));
@@ -53,7 +53,8 @@ const FILMS = {
   // a laptop's (1280 to 1728 wide): a reference whose first screen is the middle of theirs, the frame 16:9 wide at its start
   lap: { ref: [1600, 1000], v0: 109.5 - 5, frame: [1800, 1340], dpr: 2 },
   // a phone's (under 960 px the column is the whole window): portrait, 3x
-  phone: { ref: [400, 860], v0: 'measure', frame: [440, 960], dpr: 3, mobile: true },
+  // (2x: the engine draws at most 2x, so a 3x phone's live move and strips are 2x pictures too)
+  phone: { ref: [400, 860], v0: 'measure', frame: [440, 960], dpr: 2, mobile: true },
 };
 const names = opt('films', 'desk').split(',');
 
@@ -136,8 +137,14 @@ function encode(name, meta) {
   const lead = Math.round(meta.geo.lead * FPS);
   const { pattern, count } = sequence(dir, meta.n, lead);
   const Wd = meta.frame.W * meta.dpr, Hd = meta.frame.H * meta.dpr;
-  const vf = (w, h) => `scale=${w}:${h}:flags=lanczos,format=rgb24,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p`;
-  const color = ['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'iec61966-2-1', '-color_range', 'tv'];
+  // THE TONE. Chrome on a Mac (and the Mac's own video path, which Safari uses) shows a BT.709 film as gamma 1.961 into
+  // sRGB, whatever transfer the stream names (sRGB, BT.709 or none: one picture, 11 levels lighter in the mid-tones
+  // than the frame it was made from, measured headless). So each frame's sRGB values go to that curve first (at 16
+  // bits): e = (sRGB to linear)^(1 / 1.961), and the film lands on the page's own picture (0.5 levels).
+  const E = 'if(lte(val/65535\\,0.04045)\\,val/65535/12.92\\,pow((val/65535+0.055)/1.055\\,2.4))';
+  const tone = `65535*pow(${E}\\,1/1.961)`;
+  const vf = (w, h) => `scale=${w}:${h}:flags=lanczos,format=rgb48le,lutrgb=r='${tone}':g='${tone}':b='${tone}',scale=out_color_matrix=bt709:out_range=tv,format=yuv420p`;
+  const color = ['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv'];
   const files = [];
   // the H.264 sizes: within 4096 x 2304 (and level 5.1's 36,864 macroblocks), the frame's aspect kept
   const avcFit = Math.min(1, 4096 / Wd, 2304 / Hd, Math.sqrt((36864 * 256) / (Wd * Hd)));
@@ -156,13 +163,15 @@ function encode(name, meta) {
     // without: 20 MB and 0.55 to 0.89); the last END_N frames at QP END_Q (detail 0.97 to 1.0 of the source)
     const zone = `zones=${count - END_N},${count - 1},q=${END_Q}`;
     if (z.codec === 'hevc') args.push('-c:v', 'libx265', '-preset', 'slow', '-crf', String(HEVC_CRF), '-tag:v', 'hvc1', '-x265-params', `log-level=error:keyint=600:min-keyint=600:no-sao=1:psy-rd=2.5:psy-rdoq=4.0:aq-mode=3:${zone}`);
-    else args.push('-c:v', 'libx264', '-preset', 'slower', '-tune', 'grain', '-crf', String(AVC_CRF), '-profile:v', 'high', '-level:v', z.w * z.h > 2228224 ? '5.1' : '4.2', '-g', '600', '-x264-params', zone);
+    else args.push('-c:v', 'libx264', '-preset', 'slower', '-crf', String(AVC_CRF), '-profile:v', 'high', '-level:v', z.w * z.h > 2228224 ? '5.1' : '4.2', '-g', '600', '-x264-params', zone);
     args.push('-pix_fmt', 'yuv420p', ...color, '-an', '-movflags', '+faststart', out);
     const a = Date.now();
     execFileSync('ffmpeg', args, { stdio: 'inherit' });
     const bytes = statSync(out).size;
     console.log(`${file}: ${(bytes / 1e6).toFixed(2)} MB, ${((Date.now() - a) / 1000).toFixed(0)} s`);
-    files.push({ file, codec: z.codec, w: z.w, h: z.h, bytes, mime: z.codec === 'hevc' ? 'video/mp4; codecs="hvc1.1.6.L183.B0"' : `video/mp4; codecs="avc1.6400${z.w * z.h > 2228224 ? '33' : '2a'}"` });
+    // the codec strings the player asks canPlayType about: HEVC Main at level 4.1, 5.1 or 6.1 by the frame's size
+    const px = z.w * z.h, hl = px <= 2228224 ? 123 : px <= 8912896 ? 153 : 183;
+    files.push({ file, codec: z.codec, w: z.w, h: z.h, bytes, mime: z.codec === 'hevc' ? `video/mp4; codecs="hvc1.1.6.L${hl}.B0"` : `video/mp4; codecs="avc1.6400${px > 2228224 ? '33' : '2a'}"` });
   }
   return { files, frames: count };
 }

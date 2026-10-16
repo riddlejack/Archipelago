@@ -36,6 +36,7 @@ import { mountEnding } from './_wyoming-room-ending';
 import { loadRiverField, mountRiver, RIVER_LOOK, type River, type RiverLook } from './_wyoming-room-river';
 import { mountRiverCamera, type RiverCamera } from './_wyoming-room-river-camera';
 import { mountMove, type Move } from './_wyoming-room-move';
+import type { Film } from './_wyoming-room-film';
 import { mountIsland } from '../../islands/index';
 import makeDef, { setPoses, setSheetsBase } from '../../islands/wyoming/def';
 import { BEND_POSE, BEND_RECT } from '../../islands/wyoming/bend';
@@ -95,6 +96,12 @@ export interface RoomOptions {
   intent?: () => boolean;
   /** a strip's picture, just drawn, still on the engine's canvas (strip k, its top and height on the page in CSS px) */
   onPicture?: (k: number, top: number, height: number, canvas: HTMLCanvasElement) => void;
+  /** (wyfilm) the move as a film (_wyoming-room-film.ts mountFilm): played on the first scroll once it is here, whether
+   *  or not the engine is mounted; the live move where it is null, not yet here, or failed */
+  film?: Film | null;
+  /** (wyfilm) the page's top in the ground's frame, as the film's player worked it out for this window (so the strips
+   *  are laid exactly where the film lands); default the room's own */
+  v0?: number;
 }
 
 /** (p-wyoming; phones report B2, October 16) Whether the room's own pieces can run in this browser. They are WebGPU
@@ -211,10 +218,49 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   const held = (): boolean => state !== 'end' && state !== 'loading';
   // (before the island is mounted: a scroll while held grows the photograph; the move waits for the scene)
   let begin: () => void = () => {
+    if (filmFirst()) return;
     pending = true;
     if (nearly && !free && !growing && !reduce.matches) { note('scrolled while loading: the photograph grows now'); growing = o.grow?.(true) ?? null; }
   };
   let back: () => void = () => {};
+  // ---- (wyfilm) THE MOVE FROM THE FILM (_wyoming-room-film.ts). A first scroll (here, while loading, or at 'cover')
+  // plays the film once it is all here: the photograph grows (the page's grow), then the film on the compositor with
+  // the photograph dissolving over it. Its end: if the room is ready (the first window's strips laid under it) the page
+  // is let go on them as after the live move (finish 'end', the film's last XF ms already faded over them); if the
+  // island is still mounting, the film's last frame is laid on the page (it scrolls away with the first screen) and
+  // the page is let go at once, and when the first strips are laid the room finishes under it and it fades. The
+  // state stays 'loading' or 'cover' while it plays (`filming`; the live clock is not run). The way back up is the
+  // live move's, as before; the next first scroll plays the film again.
+  const film = o.film ?? null;
+  let filming = false, filmed = false;
+  /** what the film's end does: set once the room's finish exists; until then (the island mounting) the stand-in */
+  let filmLanded: () => void = () => {};
+  const filmPlay = async (): Promise<void> => {
+    if (!film || filming || filmed) return;
+    filming = true; pending = false;
+    const at = state;
+    note(`the move: the film (${at})`);
+    o.onState?.('down');
+    if (reduce.matches) await film.cut(cover);
+    else {
+      const g = growing ?? o.grow?.(true);
+      growing = null;
+      await g;
+      await film.play(cover, state === 'cover');
+    }
+    filming = false; filmed = true;
+    note('the film: done');
+    filmLanded();
+  };
+  /** a first scroll that the film answers (it is here and nothing else is moving): true when it did */
+  const filmFirst = (): boolean => {
+    if (!film || filming || filmed || free || manual !== null || o.skipMove || !film.ready()) return filming;
+    if (state !== 'cover' && state !== 'loading') return false;
+    void filmPlay();
+    return true;
+  };
+  // a scroll that came before the film was here, while the island still mounts: the film when it comes
+  film?.onReady(() => { if (pending && nearly && !free && state === 'loading' && !filming && !filmed) void filmPlay(); });
   // The wheel and the touch are BLOCKING listeners only while the page is held (they must cancel the scroll). Once
   // the page is free they are taken off and passive ones watch for the way back, so no scroll waits on this thread
   // (a strip being made must never delay the page's own move).
@@ -240,6 +286,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   let scrollAt = -1e9;
   window.addEventListener('scroll', () => {
     const y = window.scrollY;
+    if (state === 'loading' && filmed) { lastY = y; return; } // (wyfilm) the film has landed: the page is free while the room loads
     if (state === 'loading') { if (y > 0) { if (nearly && !free) { window.scrollTo(0, 0); begin(); } else free = true; } lastY = nearly && !free ? 0 : y; return; }
     if (!held() && y !== lastY) scrollAt = performance.now();
     if (held()) {
@@ -253,7 +300,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     const down = DOWN_KEYS.has(e.code) || (e.code === 'Space' && !e.shiftKey);
     const up = UP_KEYS.has(e.code) || (e.code === 'Space' && e.shiftKey);
     if (!down && !up) return;
-    if (state === 'loading') { if (nearly && !free) { e.preventDefault(); if (down) begin(); } return; }
+    if (state === 'loading') { if (nearly && !free && !filmed) { e.preventDefault(); if (down) begin(); } return; }
     if (state === 'end') { if (up && window.scrollY <= 0) { e.preventDefault(); back(); } return; }
     e.preventDefault();
     if (down && state === 'cover') begin();
@@ -404,7 +451,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     return -18;
   };
   const pinned = !!o.waterEnd && !q.has('top') && num('end', 0) === 0;
-  const v0 = q.has('v0') ? num('v0', 0) : q.has('top') ? (z0 + num('top', -62)) * sinP - yRiver * cosP
+  const v0 = o.v0 !== undefined ? o.v0 : q.has('v0') ? num('v0', 0) : q.has('top') ? (z0 + num('top', -62)) * sinP - yRiver * cosP
     : pinned && o.waterEnd ? (z0 + eastEdge((o.waterEnd.x - W / 2) / ppm)) * sinP - yWater * cosP - o.waterEnd.y / ppm
     : (z0 + barDz) * sinP - yWater * cosP - (num('bar', 0.1) * H) / ppm;
   const total = Math.round(o.height ?? screens * H), N = Math.ceil(total / SH);
@@ -1312,7 +1359,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   };
   const settled = async (): Promise<boolean> => { for (let i = 0; i < 900; i++) { if (!busy && (stopped || !want())) return true; await new Promise((r) => setTimeout(r, 30)); } return false; };
 
-  if (rc && river && device && TILT_FINE && q.get('tilt') !== 'fine' && !reduce.matches && !o.skipMove && manual === null) {
+  if (rc && river && device && TILT_FINE && q.get('tilt') !== 'fine' && !reduce.matches && !o.skipMove && manual === null && !film) {
     try { mv = mountMove({ device, river, rc, host, engineCanvas, camera: cam, trees, sage, gov, tier: MOVE_TIER, place: (v) => place(v), drawOnce, gpuDone, ease, secs: SECS, width: Math.round(W * dprE), height: Math.round(H * dprE), note }); }
     catch (e) { mv = null; console.error('the move is not recorded', e); }
   }
@@ -1343,7 +1390,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     lastY = 0;
     note(to === 'end' ? 'down: done, the page free on the first piece' : 'up: done, the photograph back');
     if (to === 'end') { block(false); void toRide(); setCovers(); flowAt ??= performance.now(); if (CALM) slick(true, reduce.matches ? 0 : 900); if (!reduce.matches) ampTo(1, 1500, 250); }
-    else { place(0); ctx.requestFrame(); host.style.visibility = 'hidden'; host.style.opacity = '0'; block(true); void o.grow?.(false); void mv?.record(); } // (the photograph covers the window: the engine's window goes before the photograph returns to its place)
+    else { filmed = false; place(0); ctx.requestFrame(); host.style.visibility = 'hidden'; host.style.opacity = '0'; block(true); void o.grow?.(false); void mv?.record(); } // (the photograph covers the window: the engine's window goes before the photograph returns to its place)
   };
   const loop = (now: number): void => {
     requestAnimationFrame(loop);
@@ -1405,6 +1452,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     watchdog = window.setTimeout(() => { if (state === dir) finish(dir === 'down' ? 'end' : 'cover'); }, TOTAL * 1000 + 600);
   };
   begin = () => {
+    if (filmFirst()) return;
     if (state === 'cover') void play('down');
     else if (state === 'loading') { pending = true; if (nearly && !free && !growing && !reduce.matches) { note('scrolled when nearly ready: the photograph grows now'); growing = o.grow?.(true) ?? null; } }
   };
@@ -1417,7 +1465,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     await setMode(false);
     await sketchAll(() => state === 'cover'); // (r10-wyfast) the whole page's sketch first, then the strips
     for (let k = 0; k < Math.min(N, MORE) && state === 'cover'; k++) if (pieces[k].state === 'empty') await drawPiece(pieces[k]);
-    if (state === 'end') return;
+    if (state === 'end' || filmServes()) return;
     await setMode(true);
     place(0);
     await drawOnce();
@@ -1468,6 +1516,8 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     void mine.then(() => { if (state === 'cover' && extra === mine) { extra = null; void mv?.record(); } });
   };
   const scrolled = (): boolean => free || (!nearly && window.scrollY > 0);
+  /** (wyfilm) the down move is the film's: the live move need not be made ready (the way up makes it ready itself) */
+  function filmServes(): boolean { return !!film && (filming || filmed || film.ready()); }
   const ending = mountEnding({
     host, q, setPath, setMode, place, drawOnce, ready: () => state === 'end' && !prepping,
     pause: async () => { stopped = true; await settled(); },
@@ -1484,8 +1534,8 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   // (r10-wyfast) the sketch now, under the photograph, unless a scroll is waiting (one comes during it: the block in
   // hand is finished and the rest is left for after the move), so a scroll begun the moment the move lands meets it
   if (!o.skipMove && !scrolled() && !(pending && nearly)) await sketchAll(() => !scrolled() && !(pending && nearly));
-  if (!o.skipMove && !scrolled()) await setMode(true);
-  if (manual === null && !reduce.matches && !o.skipMove) {
+  if (!o.skipMove && !scrolled() && !filmServes()) await setMode(true);
+  if (manual === null && !reduce.matches && !o.skipMove && !filmServes()) {
     // (a scroll is waiting, the photograph growing: each pose once and no rests, `hurried`)
     let hurried = false;
     warm: for (const v of [1, 0.75, 0.5, 0.25, 0]) for (let i = 0; i < (v === 0 ? 8 : 5); i++) { if (scrolled()) break warm; if (EARLY && pending && nearly && i > 0) { hurried = true; break; } if (v === 0.25 && i === 0) beNearly(); place(v); await drawOnce(); if (i === 0 && !(EARLY && pending && nearly)) await new Promise((r) => setTimeout(r, 200)); }
@@ -1494,7 +1544,14 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     warmed = !scrolled();
     note('warmed');
   }
+  // (wyfilm) the film's end from here on: the room finishes under it (it has faded over the strips, or fades now)
+  filmLanded = () => {
+    if (state !== 'cover') { film?.stand(); block(false); o.onState?.('end'); note('the film landed before the room: its last frame on the page'); return; }
+    finish('end');
+    film?.done(XF * 1000);
+  };
   if (o.skipMove) { state = 'cover'; finish('end'); }
+  else if (filmed) { state = 'cover'; finish('end'); film?.done(250); note('ready under the film\'s last frame'); }
   else if (scrolled()) goFree();
   else {
     place(manual ?? 0);
@@ -1506,7 +1563,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
       state = 'cover';
       block(true);
       note('ready');
-      o.onState?.(state);
+      if (!filming) o.onState?.(state); // (a film playing has said 'down'; its end finishes)
       if (pending && nearly) { pending = false; void play('down'); } // he scrolled in the last moments of the loading: the photograph is already growing
       else if (manual === null && !reduce.matches) { extra = more(); void Promise.resolve(extra).then(() => mv?.record()); } else void mv?.record();
     }
@@ -1516,6 +1573,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   // ---- checks
   (window as any).__room = {
     get state() { return state; }, get s() { return s; }, get plays() { return plays; },
+    get filming() { return filming; }, get filmed() { return filmed; }, filmInfo: () => film?.info() ?? null,
     log, pieces, drawn, radii, sketch: { blocks, exact, stat: sketchStat, scale: SKETCH }, bigStats, night, ending, edgeK, sageFrom, moveDt, poseAt, handle, settled, wind, river, get rc() { return rc; }, get mv() { return mv; }, wet, setCovers, trailAt, treesAt, profile, total,
     /** the page's y (CSS px) of a point dz metres east of his pose at height y (m) */
     pageY: (dz: number, y: number) => ((z0 + dz) * sinP - y * cosP - v0) * ppm,

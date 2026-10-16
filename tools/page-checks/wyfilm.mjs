@@ -1,0 +1,157 @@
+// The Wyoming room's move from its film (lab/_wyoming-room-film.ts) against the live move, headless at device pixels
+// (wyfilm, October 16, 2026). Built on cdp.mjs.
+//
+//   node tools/page-checks/wyfilm.mjs match <outDir> [--base http://127.0.0.1:4832] [--live]
+//   node tools/page-checks/wyfilm.mjs pace <outDir> [--base] [--live] [--passes 3] [--tag loaded]
+//
+// match: the room at the window (WIDTH, HEIGHT, DPR; default 2000 x 1200 at 2) with ?tier=0, its film here, one wheel
+// down: the film plays (or, --live, the live move: ?wyfilm=0). At its end, the page let go on the first piece: a
+// screenshot (the strips, the rail and the bar), then the film's last frame shown over them as it stood at the end
+// (Film.cut; --live: the live move's last frame, __room.peek(true)), a second. The pop: the mean absolute difference of
+// the two (grey, 320 px wide, the middle 80%: trip-match.mjs's measure) and at device px, and their detail (the mean
+// absolute Laplacian at device px, middle 80%: last frame over the strips). Saves end-page.jpg, end-film.jpg, crops
+// at 1:1 and match.json.
+// pace: the move timed, `passes` times (a warm pass first, the page reloaded each time): the scene's own frames (the
+// film: each frame the video presented, requestVideoFrameCallback's presentation times, and the frames it dropped;
+// live: the room's own draw intervals, __room.moveDt) and the presented frames (ImageTransportSurfaceOverlayMac::Present
+// in a trace of the move, as trace.mjs counts them): median fps and p95 ms of each, the load average and the headless
+// Chromes beside each pass. Saves pace-<tag>.json.
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { execSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { launch, sleep } from './cdp.mjs';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const sharp = createRequire(join(ROOT, 'site', 'package.json'))('sharp');
+const argv = process.argv.slice(2);
+const opt = (name, fallback) => { const i = argv.indexOf(`--${name}`); return i < 0 ? fallback : argv[i + 1]; };
+const flag = (name) => argv.includes(`--${name}`);
+const [mode, outDir] = argv;
+const base = opt('base', 'http://127.0.0.1:4832').replace(/\/$/, '');
+const LIVE = flag('live');
+const W = Number(process.env.WIDTH || 2000), H = Number(process.env.HEIGHT || 1200), DPR = Number(process.env.DPR || 2);
+// (match: the river's time held at 0, as it stands at the hand-over, so the page does not change between the two shots)
+const EXTRA = opt('extra', mode === 'match' ? '&riverT=0' : '');
+if (!mode || !outDir) { console.error('usage: wyfilm.mjs match|pace <outDir> [--base] [--live] (see the head)'); process.exit(2); }
+mkdirSync(outDir, { recursive: true });
+const URL_ = `${base}/photography/wyoming/?tier=0${LIVE ? '&wyfilm=0' : ''}${EXTRA}`;
+
+const ev = async (page, expression) => {
+  const r = await page.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+  if (r.exceptionDetails) throw new Error(`${expression.slice(0, 60)}: ${r.exceptionDetails.exception?.description ?? r.exceptionDetails.text}`);
+  return r.result?.value;
+};
+const until = async (page, expression, ms = 60000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(page, expression)) return true; await sleep(100); } return false; };
+const wheel = (page) => page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: W / 2, y: H / 2, deltaX: 0, deltaY: 120 });
+const load = () => { try { return Number(execSync('sysctl -n vm.loadavg').toString().trim().replace(/[{}]/g, '').split(/\s+/)[0]); } catch { return null; } };
+const chromes = () => { try { return Number(execSync("pgrep -f 'Chrome.*--headless' | wc -l").toString().trim()); } catch { return null; } };
+const shot = async (page) => Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64');
+const READY = LIVE ? `window.__room?.state === 'cover'` : `window.__room?.state === 'cover' && window.__wyFilm?.ready?.()`;
+
+async function open(page) {
+  await page.send('Runtime.enable');
+  await page.send('Page.enable');
+  await page.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: DPR, mobile: W < 720 });
+  await page.send('Page.navigate', { url: URL_ });
+  if (!(await until(page, READY, 90000))) throw new Error(`the room${LIVE ? '' : ' and its film'} never came ready: ${await ev(page, 'JSON.stringify(window.__room?.filmInfo?.() ?? null)')}`);
+  await sleep(1500); // (the strips made under the photograph settle; the room's own more() runs on)
+}
+
+const GW = 320, GH = Math.round((GW * H) / W);
+const grey = async (png, w, h) => (w ? sharp(png).resize(w, h, { fit: 'fill' }) : sharp(png)).greyscale().raw().toBuffer({ resolveWithObject: true });
+function madMid(a, b, w, h) { let s = 0, n = 0; for (let y = Math.round(h * 0.1); y < h * 0.9; y++) for (let x = Math.round(w * 0.1); x < w * 0.9; x++) { s += Math.abs(a[y * w + x] - b[y * w + x]); n++; } return s / n; }
+function detail({ data, info }) { const w = info.width, h = info.height; let s = 0, n = 0; for (let y = Math.round(h * 0.1); y < h * 0.9; y++) for (let x = Math.round(w * 0.1); x < w * 0.9; x++) { const i = y * w + x; s += Math.abs(4 * data[i] - data[i - 1] - data[i + 1] - data[i - w] - data[i + w]); n++; } return s / n; }
+
+if (mode === 'match') {
+  const { page, close } = await launch({ width: W, height: H, dpr: DPR, prefix: 'wyfilm-match-' });
+  try {
+    await open(page);
+    const info = await ev(page, 'JSON.stringify(window.__room.filmInfo())');
+    await wheel(page);
+    if (!(await until(page, `window.__room.state === 'end'`, 15000))) throw new Error('the move never ended');
+    await sleep(LIVE ? 50 : 350); // (the film's own fade, if it was running, is over; the river's flow eases in from 0)
+    const page1 = await shot(page);
+    if (LIVE) await ev(page, '__room.peek(true)');
+    else await ev(page, `(async () => { const f = window.__wyFilm; await f.cut(null); await new Promise((r) => setTimeout(r, 400)); return 1; })()`);
+    await sleep(300);
+    const film1 = await shot(page);
+    const [a, b] = [await grey(page1, GW, GH), await grey(film1, GW, GH)];
+    const [A, B] = [await grey(page1), await grey(film1)];
+    const res = { window: [W, H, DPR], live: LIVE, film: info && JSON.parse(info), pop320: +madMid(a.data, b.data, GW, GH).toFixed(2), popFull: +madMid(A.data, B.data, A.info.width, A.info.height).toFixed(2), detailLastOverStrips: +(detail(B) / detail(A)).toFixed(3), log: await ev(page, 'JSON.stringify(__room.log.slice(-8))') };
+    const tag = LIVE ? 'live' : 'film';
+    await sharp(page1).resize(1000).jpeg({ quality: 85 }).toFile(join(outDir, `end-page-${tag}.jpg`));
+    await sharp(film1).resize(1000).jpeg({ quality: 85 }).toFile(join(outDir, `end-${tag}.jpg`));
+    const m = await sharp(page1).metadata();
+    const cx = Math.round(m.width * 0.55), cy = Math.round(m.height * 0.45);
+    await sharp(page1).extract({ left: cx, top: cy, width: 900, height: 560 }).jpeg({ quality: 92 }).toFile(join(outDir, `crop-page-${tag}.jpg`));
+    await sharp(film1).extract({ left: cx, top: cy, width: 900, height: 560 }).jpeg({ quality: 92 }).toFile(join(outDir, `crop-${tag}.jpg`));
+    writeFileSync(join(outDir, `match-${tag}-${W}x${H}.json`), JSON.stringify(res, null, 1));
+    console.log(JSON.stringify(res));
+  } finally { await close(); }
+}
+
+if (mode === 'pace') {
+  const passes = Number(opt('passes', 3)), tag = opt('tag', 'run');
+  const runs = [];
+  const { page, browser, close } = await launch({ width: W, height: H, dpr: DPR, prefix: 'wyfilm-pace-' });
+  const q = (xs, p) => { const s = [...xs].sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(p * (s.length - 1) + 0.5))] : null; };
+  const sum = (dts) => ({ fps: dts.length ? +(1000 / q(dts, 0.5)).toFixed(1) : null, p95: dts.length ? +q(dts, 0.95).toFixed(1) : null, n: dts.length });
+  try {
+    for (let pass = 0; pass <= passes; pass++) {
+      await open(page);
+      // the film's own presented frames, from the page (requestVideoFrameCallback)
+      if (!LIVE) await ev(page, `(() => { const v = document.querySelector('#wy-film video'); window.__vf = []; const f = (now, md) => { window.__vf.push([md.presentationTime, md.expectedDisplayTime, md.presentedFrames, md.mediaTime]); v.requestVideoFrameCallback(f); }; v.requestVideoFrameCallback(f); return 1; })()`);
+      const events = [];
+      const onData = (d) => { if (d.method === 'Tracing.dataCollected') events.push(...d.params.value); };
+      browser.on(onData);
+      const done = new Promise((r) => browser.on((d) => d.method === 'Tracing.tracingComplete' && r()));
+      await browser.send('Tracing.start', { traceConfig: { includedCategories: ['toplevel', 'gpu', 'viz', 'devtools.timeline'], excludedCategories: ['*'] }, transferMode: 'ReportEvents' });
+      const la = load(), ch = chromes();
+      const mark = await ev(page, `(() => { console.timeStamp('wyfilm-mark'); return performance.now(); })()`);
+      const t0 = await ev(page, 'performance.now()');
+      await wheel(page);
+      await until(page, `window.__room.state === 'end'`, 15000);
+      const t1 = await ev(page, 'performance.now()');
+      await sleep(200);
+      await browser.send('Tracing.end');
+      await done;
+      // the move's span: from its first frame to its end, on the trace's clock (the film: its first and last presented
+      // frames; live: the room's 'begins' and 'done' notes); presents in it
+      let scene = [], span = null, dropped = null;
+      if (LIVE) {
+        const dt = await ev(page, 'JSON.stringify(__room.moveDt)');
+        const all = JSON.parse(dt); const k = all.lastIndexOf(-1); scene = all.slice(k + 2).filter((x) => x > 0);
+        const log = JSON.parse(await ev(page, 'JSON.stringify(__room.log)'));
+        const b = log.filter((x) => /down: begins/.test(x.what)).pop(), e = log.filter((x) => /down: done/.test(x.what)).pop();
+        if (b && e) span = [b.t, e.t];
+      } else {
+        const vf = JSON.parse(await ev(page, 'JSON.stringify(window.__vf)'));
+        const pres = vf.map((x) => x[1]);
+        scene = pres.slice(1).map((x, i) => x - pres[i]).filter((x) => x > 0);
+        const pf = vf.map((x) => x[2]);
+        dropped = vf.length ? (pf[pf.length - 1] - pf[0] + 1) - vf.length : null;
+        const q2 = JSON.parse(await ev(page, `JSON.stringify((() => { const v = document.querySelector('#wy-film video'); const qq = v.getVideoPlaybackQuality(); return [qq.totalVideoFrames, qq.droppedVideoFrames]; })())`));
+        dropped = { callbacksMissed: dropped, total: q2[0], dropped: q2[1] };
+        if (vf.length) span = [vf[0][0], vf[vf.length - 1][1]];
+      }
+      browser.off?.(onData);
+      // presents on the trace clock (microseconds, monotonic): map the page's span (ms since its time origin) by the
+      // trace's own navigationStart-free anchor: the presents within the move's length, ending at its last present
+      // the page's clock on the trace's: the mark's TimeStamp event (ts, microseconds) against performance.now() at it
+      const M = events.find((e) => e.name === 'TimeStamp' && e.args?.data?.message === 'wyfilm-mark');
+      const off = M ? M.ts / 1000 - mark : null;
+      const P = events.filter((e) => e.name === 'ImageTransportSurfaceOverlayMac::Present').map((e) => e.ts / 1000).sort((a, b) => a - b);
+      const pres = span && off !== null ? P.filter((t) => t >= span[0] + off && t <= span[1] + off) : [];
+      const pd = pres.slice(1).map((x, i) => x - pres[i]);
+      const run = { pass, warm: pass === 0, load: la, chromes: ch, wallMs: Math.round(t1 - t0), scene: sum(scene), presented: sum(pd), dropped, spanMs: span ? Math.round(span[1] - span[0]) : null };
+      if (pass > 0) runs.push(run);
+      console.log(JSON.stringify(run));
+    }
+  } finally { await close(); }
+  const med = (k, f) => { const xs = runs.map((r) => r[k][f]).filter((x) => x !== null); return q(xs, 0.5); };
+  const out = { tag, live: LIVE, window: [W, H, DPR], runs, median: { sceneFps: med('scene', 'fps'), sceneP95: med('scene', 'p95'), presentedFps: med('presented', 'fps'), presentedP95: med('presented', 'p95') } };
+  writeFileSync(join(outDir, `pace-${tag}-${LIVE ? 'live' : 'film'}.json`), JSON.stringify(out, null, 1));
+  console.log('MEDIAN', JSON.stringify(out.median));
+}
