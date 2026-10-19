@@ -1,0 +1,34 @@
+{
+ "brush": {
+  "w": 1200,
+  "h": 3600,
+  "px_per_css": 2,
+  "from": "DSC_8047, both sides of the path, quilted"
+ },
+ "flat": {
+  "w": 2170,
+  "h": 1012,
+  "from": "DSC_8454 (camera JPEG), x 1250 to 3420, rows 2700 to 3712, cut along its crest"
+ },
+ "earth": {
+  "w": 920,
+  "h": 752,
+  "rects": [
+   [
+    0,
+    0,
+    460,
+    752
+   ],
+   [
+    460,
+    0,
+    920,
+    752
+   ]
+  ],
+  "from": [
+   "DSC_8047"
+  ]
+ }
+}
