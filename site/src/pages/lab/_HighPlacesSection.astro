@@ -15,8 +15,8 @@
 // "About this section" opens inline under it: plain text in the rail's inks, no box; it pushes what is under it
 // down inside the rail and the page does not move (the script holds the page's scroll, as Australia's rail does).
 //
-// The heading, the labels' words and the About text are drafts for Jack (the `draft` mark shows it; the room
-// decides whether to show the mark).
+// The heading, the labels' words and the About text are Jack's (2026-10-19, the wording page); the room passes
+// draft={false}, and the `draft` mark is the lab's.
 import { geometry, LABEL, PARTS, VIEW, ftText, M_PER_MILE, type PartKey } from './_high-places-section';
 
 interface Props {
@@ -116,7 +116,7 @@ function build(key: PartKey) {
     key === 'hallstatt'
       ? `A section through the ground at Hallstatt, true to scale: the lake at ${ftText(low.ft).toLowerCase()}, the flat of Lahn, and the funicular's track up the wall to the top station at ${ftText(top.ft).toLowerCase()}; ${sec.length_mi} miles across`
       : `A section through the ground at Meteora, heights drawn ${sec.exaggeration} times as tall as distances: the plain at ${ftText(low.ft).toLowerCase()}, a rock, a gap, and the viewpoint at ${ftText(top.ft).toLowerCase()}; ${sec.length_mi} miles across`;
-  return { key, sec, line, land, ground, hatch, water, rail, rungs, marks, barPx: bar.m * g.kx, barLabel: bar.label, note: sec.exaggeration === 1 ? 'TO SCALE' : `HEIGHTS ×${sec.exaggeration}`, what: WHAT[key], aria };
+  return { key, sec, line, land, ground, hatch, water, rail, rungs, marks, barPx: bar.m * g.kx, barLabel: bar.label, note: sec.exaggeration === 1 ? 'TO SCALE' : '' /* the exaggerated section's note went on Jack's ruling (October 19, 2026) */, what: WHAT[key], aria };
 }
 const drawings = PARTS.map(build);
 const BAR_Y = VIEW.h - 6.5;
@@ -149,7 +149,7 @@ const uid = Math.random().toString(36).slice(2, 8);
               {d.marks.filter((m) => m.high).map((m) => <circle class="hps__ring" cx={f(m.x)} cy={f(m.y)} r="2.3" />)}
               <path class="hps__bar" d={`M${VIEW.x0} ${f(BAR_Y - 3)}v3h${f(d.barPx)}v-3`} />
               <text class="hps__t hps__note" x={f(VIEW.x0 + d.barPx + 5)} y={f(BAR_Y + 3.5)}>{d.barLabel}</text>
-              <text class="hps__t hps__note" x={VIEW.w - 3} y={f(BAR_Y + 3.5)} text-anchor="end">{d.note}</text>
+              {d.note && <text class="hps__t hps__note" x={VIEW.w - 3} y={f(BAR_Y + 3.5)} text-anchor="end">{d.note}</text>}
               {d.marks.map((m) => (
                 <text class="hps__t hps__mark" data-hps-mark={m.id} x={f(m.lx)} y={f(m.ly)} text-anchor={m.anchor}>{m.label}</text>
               ))}

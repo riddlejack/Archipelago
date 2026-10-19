@@ -7,7 +7,7 @@
 // /photography/sources/ when the islands page moves at release, with no change here.
 import SiteHead from '../../components/SiteHead.astro';
 import { COLOPHON, type Credit } from '../../islands/page/colophon';
-import { CREDIT, ISLANDS_HREF, OWNER, SOURCES_LEAD, SOURCES_TITLE, STANDING, WHERE } from '../../islands/page/words';
+import { ISLANDS_HREF, OWNER, SOURCES_LEAD, SOURCES_TITLE, STANDING, WHERE } from '../../islands/page/words';
 
 export function getStaticPaths() {
   return [{ params: { islands: ISLANDS_HREF.replace(/^\/|\/$/g, '') } }];
@@ -18,7 +18,7 @@ const ISLAND_GROUPS = new Set(['abisko', 'sand-to-sea', 'high-places', 'australi
 const islands = COLOPHON.filter((g) => ISLAND_GROUPS.has(g.id));
 const shared = COLOPHON.filter((g) => !ISLAND_GROUPS.has(g.id));
 const ends = (s: string) => (/[.!?)]$/.test(s.trim()) ? s.trim() : `${s.trim()}.`);
-// DRAFT FOR JACK: the page's own small words (the shared part's heading, the methods' heading, "Licence:", the way back)
+// Jack's words (2026-10-19, the wording page); first drafts: the page's own small words (the shared part's heading, the methods' heading, "Licence:", the way back)
 const WORDS = { shared: 'Shared by the islands', refs: 'Written from', licence: 'Licence:', back: 'Back to the islands' };
 const groups = [
   { head: null as string | null, list: islands },
@@ -41,7 +41,7 @@ const groups = [
       <p class="ident"><a href="/">{OWNER}</a> · <a href={ISLANDS_HREF}>{WHERE}</a></p>
       <h1>{SOURCES_TITLE}</h1>
       <p class="lead">{SOURCES_LEAD}</p>
-      <p class="standing">{STANDING} {CREDIT}</p>
+      <p class="standing">{STANDING}</p>
       {
         groups.map((g) => (
           <>

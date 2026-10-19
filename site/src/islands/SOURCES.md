@@ -30,7 +30,7 @@ Not measured, and said so in `heights.json` (`stand_ins`): the seabed is drawn (
 
 ## Looked at, nothing taken
 
-- Marco Perego's Three.js island in a void: the look Jack asked to emulate. No code or asset of his is in the engine. He is credited once in the page's colophon, as the plan says (`docs/photography-run/islands/ISLANDS.md`, section 1).
+- Marco Perego's Three.js island in a void: the look Jack asked to emulate. No code or asset of his is in the engine. The page credited him once, as the plan said (`docs/photography-run/islands/ISLANDS.md`, section 1), until Jack had the credit taken off on October 19, 2026 (the wording page).
 
 ## Sand to sea (appended by the island's thread, October 7, 2026)
 

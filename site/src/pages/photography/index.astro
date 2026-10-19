@@ -35,7 +35,7 @@ const origin = PLACES.find((p) => p.base)!;
 const globePlaces = PLACES.map((p) => ({ id: p.id as string, name: p.name, lat: p.lat, lon: p.lon, dot: p.semester && !p.base && p.showOnMap }));
 
 // The page's description: the covers' names as the rail lists them, the atlas's own title, and the semester's
-// months, all from _home.ts. A draft of the homepage thread's (no claim in it that the page does not already make).
+// months, all from _home.ts. Jack's words (2026-10-19, the wording page)
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const names = list.map((s) => s.cover.title);
 const semester = place('vienna').visits[0];

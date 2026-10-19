@@ -129,7 +129,7 @@ export const OPEN: Readonly<Record<string, number>> = {
   [SLOTS.openFire]: 1.2,
   [SLOTS.foot]: 1,
 };
-/** The ride's title, standing in the scene in its opening. A PLACEHOLDER: the words are Jack's to approve. */
+/** The ride's title, standing in the scene in its opening. Jack's words (2026-10-19, the wording page) */
 export const RIDE_TITLE = 'The ride';
 /** The link at the foot, over the range under the moon, for the lab pages; the room takes it from lib/next-room.ts
  *  (Jack's order, review 9: Wyoming is last, so the link goes to the first, Abisko). */

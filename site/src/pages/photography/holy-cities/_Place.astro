@@ -28,7 +28,6 @@ const over = (svg: string, ids: string[]) => ids.reduce((s, id) => s.replaceAll(
           <svg viewBox={p.view.join(' ')} aria-hidden="true" set:html={svg} />
           {p.labels.map((l) => (
             <span class="hc-place__label" aria-hidden="true" style={`left:${(l.x * 100).toFixed(2)}%;top:${(l.y * 100).toFixed(2)}%`}>
-              {local && <span class="hc-place__draft">Draft</span>}
               {l.text}
             </span>
           ))}

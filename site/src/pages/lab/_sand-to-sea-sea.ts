@@ -55,8 +55,9 @@ import { createWaterSim, type WaterSim } from '../../components/room/water-sim';
 import record from './_sand-to-sea-sea-record.json';
 import { governor } from '../../components/room/governor';
 
-// ---------------------------------------------------------------- the words (drafts until Jack approves them)
+// ---------------------------------------------------------------- the words (Jack's words (2026-10-19, the wording page))
 export const WORDS = {
+  /** the lab's only: the room's ending no longer shows the title or the way back (Jack, 2026-10-19) */
   title: 'The last sunset',
   line: 'Monterosso, 11 April 2025.',
   back: 'Back to the lighthouse',

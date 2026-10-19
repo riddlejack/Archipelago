@@ -20,10 +20,9 @@ const local = buildMode(process.env.PUBLISH) === 'local';
 
 <div class="hp-slot hp-eve" data-slot={SLOTS.eveningPassage} data-eve-call>
   <div class="hp-eve__in" data-announce data-eve-in>
-    {local && <p class="hp-eve__draft" data-draft-badge>Draft text, not yet approved by Jack</p>}
     <h2 class="hp-eve__title">Hallstatt, the afternoon before</h2>
     {
-      local && (
+      (
         <>
           <p class="hp-eve__line">
             The water here gives back the sky over the lake on 27 April 2025, drawn in code. Its blues are measured from the skies

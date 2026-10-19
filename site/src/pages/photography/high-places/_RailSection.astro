@@ -9,14 +9,12 @@
 // known (`verified` or `derived`) and lies on one of the two cuts or at Hallstatt's shore is written here; an
 // "area only" frame has no dot, so it is not in the list.
 //
-// The heading, the labels' words and the About text are the lab's drafts for Jack; the draft mark in the About is
-// shown in a local build only.
+// The heading, the labels' words and the About text are Jack's (2026-10-19, the wording page): no draft mark.
 import HighPlacesSection from '../../lab/_HighPlacesSection.astro';
 import { PARTS, resolvePoint } from '../../lab/_high-places-section';
-import { buildMode, displayable } from '../../../lib/content';
+import { displayable } from '../../../lib/content';
 import { highPlacesRoom } from './_room';
 
-const local = buildMode(process.env.PUBLISH) === 'local';
 const trips = new Set(highPlacesRoom().trips);
 const places: Record<string, [number, number, string]> = {};
 for (const p of displayable()) {
@@ -28,7 +26,7 @@ for (const p of displayable()) {
 const json = JSON.stringify(places).replace(/</g, '\\u003c');
 ---
 
-<HighPlacesSection fill draft={local} />
+<HighPlacesSection fill draft={false} />
 <script type="application/json" is:inline data-hp-places set:html={json} />
 
 <style is:global>

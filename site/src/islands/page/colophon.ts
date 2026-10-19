@@ -4,11 +4,12 @@
 //
 // Written from site/src/islands/SOURCES.md on October 16, 2026 by round nine's shell builder. The credit strings
 // (work, by, licence, notice) follow each licence's required form and are copied from SOURCES.md, not the builder's
-// words; each `changes` line is condensed from what SOURCES.md says was done. The four shared groups' titles are the
-// builder's words (DRAFT FOR JACK). A source added to SOURCES.md must be added here too.
+// words; each `changes` line is condensed from what SOURCES.md says was done. The four shared groups' titles were the
+// builder's drafts, Jack's words since 2026-10-19 (the wording page). A source added to SOURCES.md must be added here too.
 //
 // Left out on purpose: Jack's own photographs (his own work); @types/three (development only, not shipped); Marco
-// Perego, whose island the look follows (the page credits him elsewhere); tools that run in the pipeline only and
+// Perego, whose island the look follows (no code of his is used; the page's credit to him went on Jack's ruling of
+// October 19, 2026); tools that run in the pipeline only and
 // ship nothing (OpenCV, MPFB 2, Blender); and the sources SOURCES.md lists as looked at, read, sampled or fetched
 // with nothing of them used.
 

@@ -19,7 +19,7 @@ interface Props {
 const { part } = Astro.props;
 // the brief's draft (docs/photography-run/rooms/sand-to-sea.md, "The two stories"), verbatim
 const DRAFT =
-  'Cap de Formentor, Mallorca, 6 April 2025. I hiked a hill nobody hikes to get this angle on the lighthouse, and stacked four fifteen-second exposures for the headlights on the road. I stayed to try a star trail from the same spot. It failed.';
+  'Cap de Formentor, Mallorca, 6 April 2025. I hiked a hill behind the lighthouse to get a never-before-captured shot, and stacked four fifteen-second exposures for the headlights on the road.';
 const frames = STACK_FRAMES.map((id) => content.photos.find((p) => p.id === id)!);
 const e = frames[0].exposure as Record<string, number>;
 const same = (k: string) => frames.every((p) => (p.exposure as Record<string, number>)[k] === e[k]);
@@ -46,13 +46,13 @@ const ledger = [
     <header class="sts-story-head" id="story-lighthouse" data-sts-ink>
       <p class="sts-kicker">What it took</p>
       <h2 class="sts-title">The lighthouse</h2>
-      <Draft text={DRAFT} />
+      <Draft text={DRAFT} approved />
     </header>
   ) : (
     <Fragment>
       <p class="sts-ledger sts-story-ledger" data-sts-ink>{ledger.join(' · ')}</p>
       {/* the light's character, as published (the beams on the water behind this story turn to it) */}
-      <p class="sts-ledger sts-story-light" data-sts-ink>{SEA_WORDS.light}{local && <span class="sts-draft-tag">draft</span>}</p>
+      <p class="sts-ledger sts-story-light" data-sts-ink>{SEA_WORDS.light}</p>
     </Fragment>
   )
 }

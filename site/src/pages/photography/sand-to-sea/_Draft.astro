@@ -5,15 +5,17 @@ import { buildMode } from '../../../lib/content';
 
 interface Props {
   text: string;
+  /** Jack approved the words (tools/wording): shown in every build, without the badge */
+  approved?: boolean;
 }
-const { text } = Astro.props;
+const { text, approved = false } = Astro.props;
 const local = buildMode(process.env.PUBLISH) === 'local';
 ---
 
 {
-  local && (
+  (local || approved) && (
     <div class="sts-draft">
-      <p class="sts-draft__badge" data-draft-badge>Draft text, not yet approved by Jack. Shown in local builds only.</p>
+      {!approved && <p class="sts-draft__badge" data-draft-badge>Draft text, not yet approved by Jack. Shown in local builds only.</p>}
       <p class="sts-draft__text">{text}</p>
     </div>
   )

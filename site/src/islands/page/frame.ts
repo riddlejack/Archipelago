@@ -220,7 +220,6 @@ const WORDS: [string, 'ink' | 'muted'][] = [
   ['.rooms a:not([aria-current])', 'muted'],
   ['.foot__standing', 'ink'],
   ['.foot__credit:not([hidden])', 'muted'],
-  ['.foot__controls', 'muted'],
   // (the toy's prompt is not here: since review 9 it sits on its own dark pill at the window's top, islands.astro)
 ];
 

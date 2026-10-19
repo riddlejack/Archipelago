@@ -80,7 +80,8 @@ const hours = Object.fromEntries(
         </figure>
       </div>
       <div slot={SLOTS.cast} class="wy-slot wy-cast" data-slot={SLOTS.cast} hidden>
-        <WyomingCast id="cast-scene" />
+        {/* its words are Jack's (2026-10-19: every word on the site approved for now), so no draft mark */}
+        <WyomingCast id="cast-scene" draft={false} />
       </div>
       <div slot={SLOTS.caterpillar} class="wy-slot wy-catstrip" data-slot={SLOTS.caterpillar}></div>
       <div slot={SLOTS.openRide} class="wy-slot wy-open" data-slot={SLOTS.openRide} style={`height:${OPEN[SLOTS.openRide] * 100}vh`}>

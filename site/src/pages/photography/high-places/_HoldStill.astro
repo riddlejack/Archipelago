@@ -20,21 +20,18 @@
 // opener by opacity alone, its title up for a stretch of the scroll (--hp-title-o, _lake.ts). Below 960 px: the
 // scene is a block of its own, one screen high, as its lab.
 //
-// The words are drafts for Jack and are shown in a local build only (the name stays).
+// The words are Jack's (2026-10-19, the wording page), shown in every build; one line in both states (he had the still
+// state's own line taken off).
 import HighPlacesStill from '../../lab/_HighPlacesStill.astro';
 import { STILL } from '../../lab/_high-places-still';
-import { buildMode } from '../../../lib/content';
 import { PHOTO, SLOTS } from './_room';
 
-const local = buildMode(process.env.PUBLISH) === 'local';
-const LINES = ['I took them standing in the lake, a quarter of a second each. Averaged, the way I stacked them, the water goes to glass.'];
-/** where the scene is the still photograph, the second line would promise what does not happen: this one is true */
-const STILL_LINE = 'Here they are averaged, the way I stacked them. The water has gone to glass.';
+const LINES = ['I took them standing in the lake, a quarter of a second each. Averaged, the way I stacked them, the water turns to glass.'];
 ---
 
 <div class="hp-slot hp-hold" data-slot={SLOTS.holdStill} data-hold style={`--hp-ar:${(STILL.w / STILL.h).toFixed(5)}`}>
   <div class="hp-hold__pin" data-hold-pin data-room-photo={PHOTO.stack}>
-    <HighPlacesStill beside name="Sixty-eight frames" lines={local ? LINES : []} stillLine={local ? STILL_LINE : undefined} draft={local} />
+    <HighPlacesStill beside name="Sixty-eight frames" lines={LINES} />
   </div>
   {/* the stage where it rests at the band's foot: the water mirrors the scene from here (lab/_high-places-water.ts,
       from the scene's own record, _still-mirror.json) */}

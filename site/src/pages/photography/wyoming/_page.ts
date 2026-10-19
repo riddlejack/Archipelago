@@ -422,7 +422,7 @@ export function mountWyoming(): void {
   import('../../lab/_wyoming-day')
     .then(({ createDay }) => {
       const first = times[root.dataset.active ?? ''] ?? Object.values(times)[0];
-      const day = createDay(host, { instant: first, draft: true, hideDrafts: host.dataset.drafts === 'hidden' });
+      const day = createDay(host, { instant: first, draft: false });
       let shown = first;
       let timer = 0;
       const sync = () => {

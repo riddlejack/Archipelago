@@ -40,36 +40,25 @@ export const OWNER = 'Jack Riddle';
 /** The standing line, as Jack ruled it on October 5, 2026 (docs/photography-run/rooms/REVIEW-2026-10-05.md: the line every rail and the home page carry). His sentence; not to be reworded. */
 export const STANDING = 'Photographs by Jack Riddle. Everything else is drawn live in code.';
 
-/** STAND-IN (draft, kept as worded by the director's ruling of October 8). The one credit to Perego, in the form the Sand to sea room credits Villeneuve under the worm
- *  ("Inspired by Dune: Part Two (Denis Villeneuve, 2024).", sand-to-sea/_Colophon.astro). His piece has no title;
- *  "a three.js island with water" is the builder's description of it. */
-export const CREDIT = 'Inspired by a three.js island with water (Marco Ludovico Perego, 2026).';
-
-/** An island's own credit, beside the page's (under it), where its room has one: the room's own words, quoted exactly.
+/** An island's own credit, in the page's foot, where its room has one (the page's own credit to Perego went on Jack's
+ *  ruling, October 19, 2026): the room's own words, quoted exactly.
  *  None now. Sand to sea's was the worm's ("Inspired by Dune: Part Two (Denis Villeneuve, 2024).", the room's
  *  _Colophon.astro); since review 5 the island is the Formentor cape alone and the worm lives only in the room, which
  *  keeps its own credit (islands-ship-r6, October 10, 2026). */
 export const ROOM_CREDIT: Partial<Record<IslandId, string>> = {};
 
-/** DRAFT FOR JACK (round four, the free eye: camera.ts): worded by the engine's builder for the new controls, to be
- *  approved or rewritten by him before it stands. One quiet line in the void, shown where a mouse or a trackpad is the
- *  pointer (islands.astro hides it on a touch screen). His approved line for the old orbit (October 8, 20:50;
- *  core.kickoff-3.md) was 'Drag to turn · Shift-drag or W A S D to move · Scroll to zoom'; Shift is "down" now and
- *  the wheel moves the eye, so it no longer described the controls. Not said: C copies the view (for him, not the
- *  visitor), right-drag pans. */
-export const CONTROLS = 'Drag to look · W A S D to fly · Space up, Shift down · Scroll or pinch to fly in';
-/** STAND-IN (islands-page-r8, October 13, 2026). With a treatment (chrome.ts) a touch screen's line, where the key caps
+/** Jack's words (2026-10-19, the wording page); first a stand-in. With a treatment (chrome.ts) a touch screen's line, where the key caps
  *  are on a computer: one finger turns the view, two pinch toward the point between them (camera.ts, touch). */
 export const CONTROLS_TOUCH = 'Drag to look · Pinch to fly in';
 
-/** STAND-IN (islands-page-r8). Beside the key caps (chrome.ts): what the caps do not say. */
+/** Jack's words (2026-10-19, the wording page); first a stand-in. Beside the key caps (chrome.ts): what the caps do not say. */
 export const KEYS_MORE = 'Drag to look · Scroll to fly in · R back to the start · ← → other islands';
 
-/** STAND-IN (islands-page-r8). With a treatment, where the key caps come: while the poster stands and the island loads
+/** Jack's words (2026-10-19, the wording page); first a stand-in. With a treatment, where the key caps come: while the poster stands and the island loads
  *  behind it (fallback.ts, THE POSTER), so a visitor who drags the still knows it will come alive. */
 export const WAKING = 'Loading the island';
 
-/** STAND-IN (islands-page-r8). With a treatment, beside his name: where the visitor is (the bar's first place). */
+/** Jack's words (2026-10-19, the wording page); first a stand-in. With a treatment, beside his name: where the visitor is (the bar's first place). */
 export const WHERE = 'Photography';
 
 /** STAND-IN (the words are Jack's; the director's call 51, director-log.md). An island's toy, named in the void while
@@ -84,25 +73,25 @@ export const PROMPT: Partial<Record<IslandId, string>> = {
 /** STAND-IN (round four). What the page says for about a second and a half after C copies the view. */
 export const COPIED = 'View copied';
 
-/** STAND-IN (islands-ship-r6, October 10, 2026). On a phone the page shows each island's still or film
+/** Jack's words (2026-10-19, the wording page); first a stand-in. On a phone the page shows each island's still or film
  *  (page/fallback.ts); this one quiet line under the standing line loads the live island instead, for the visit. */
 export const LIVE = 'See this island live';
 
-/** STAND-IN. The one quiet line when an island does not come up. */
+/** Jack's words (2026-10-19, the wording page); first a stand-in. The one quiet line when an island does not come up. */
 export const FAULT = 'This island did not load.';
 
-/** STAND-IN. Not shown: what a screen reader is told the arrows and the row of names are. */
+/** Jack's words (2026-10-19, the wording page); first a stand-in. Not shown: what a screen reader is told the arrows and the row of names are. */
 export const LABELS = { previous: 'Previous room', next: 'Next room', rooms: 'Rooms' };
 
 /** The islands page's address: every link to it goes through this one constant (lab/islands.astro now; it becomes
  *  '/photography/' at release). An island at `${ISLANDS_HREF}?island=<id>`. */
 export const ISLANDS_HREF = '/lab/islands/';
 
-/** STAND-IN (r8-roombar, October 13, 2026). The site bar (components/SiteBar.astro) in a room: the pill beside
+/** Jack's words (2026-10-19, the wording page); first a stand-in. The site bar (components/SiteBar.astro) in a room: the pill beside
  *  "Photography", to the islands page at this room's island. */
 export const BACK = 'Back to the island';
 
-/** STAND-IN (r8-roombar). The site bar on a phone (under 720 px): the one control the six names fold into. */
+/** Jack's words (2026-10-19, the wording page); first a stand-in. The site bar on a phone (under 720 px): the one control the six names fold into. */
 export const FOLD = 'Rooms';
 
 /** The islands' colophon (round nine, October 16, 2026): every third-party source with its licence's credit, grouped by
@@ -110,9 +99,9 @@ export const FOLD = 'Rooms';
  *  it at release and the upload's cut keeps it (tools/ship/cut.mjs keeps /lab/islands/ and what is under it). */
 export const SOURCES_HREF = `${ISLANDS_HREF}sources/`;
 
-/** DRAFT FOR JACK (round nine). The quiet line in the islands page's foot that links to the colophon. */
+/** Jack's words (2026-10-19, the wording page); first a draft, round nine. The quiet line in the islands page's foot that links to the colophon. */
 export const SOURCES_LINK = 'Sources and credits';
 
-/** DRAFT FOR JACK (round nine). The colophon page: its heading and the one line under it. */
+/** Jack's words (2026-10-19, the wording page); first a draft, round nine. The colophon page: its heading and the one line under it. */
 export const SOURCES_TITLE = 'Sources and credits';
 export const SOURCES_LEAD = 'The data, code and published methods the six islands are built from, each with the credit its licence asks for.';

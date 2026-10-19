@@ -30,7 +30,7 @@ import { CHROMES, DEFAULT as DEFAULT_CHROME, ENTERS, LOADINGS } from '../../isla
 import MADE from '../../islands/page/fallbacks.json';
 import SiteHead from '../../components/SiteHead.astro';
 import { share } from '../../lib/share';
-import { CONTROLS, CONTROLS_TOUCH, CREDIT, FAULT, GLANCE, KEYS_MORE, LABELS, LIVE, ORDER, OWNER, PROMPT, ROOM_CREDIT, ROOM_OF, SOURCES_HREF, SOURCES_LINK, STANDING, WAKING, WHERE } from '../../islands/page/words';
+import { CONTROLS_TOUCH, FAULT, GLANCE, KEYS_MORE, LABELS, LIVE, ORDER, OWNER, PROMPT, ROOM_CREDIT, ROOM_OF, SOURCES_HREF, SOURCES_LINK, STANDING, WAKING, WHERE } from '../../islands/page/words';
 
 const rooms = ORDER.map((id) => {
   const r = ROOMS[ROOM_OF[id]];
@@ -133,7 +133,6 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
 
       <div class="foot" data-clear>
         <p class="foot__standing">{STANDING}</p>
-        <p class="foot__credit">{CREDIT}</p>
         {
           roomCredits.map((c) => (
             <p class="foot__credit foot__credit--room" data-for-room={c.id} hidden={c.id !== firstShown}>
@@ -143,7 +142,6 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
         }
         {/* the colophon (words.ts SOURCES_HREF): one quiet link, no box over the island */}
         <p class="foot__sources"><a href={SOURCES_HREF}>{SOURCES_LINK}</a></p>
-        <p class="foot__controls">{CONTROLS}</p>
         <p class="foot__touch">{CONTROLS_TOUCH}</p>
         <button class="foot__live" type="button" data-live hidden>{LIVE}</button>
       </div>
@@ -540,11 +538,7 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
       text-decoration-color: color-mix(in srgb, currentColor 45%, #090b0e);
     }
   }
-  /* the controls (Jack's words) a little apart from the credits, and the island's toy under them; both fade with
-     the room's words (page.ts) */
-  .foot__controls {
-    margin-top: 10px;
-  }
+  /* the island's toy fades with the room's words (page.ts) */
   .foot [data-for-room] {
     transition: opacity var(--fade) ease-in-out;
   }
@@ -588,7 +582,6 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
   }
   /* a touch screen: no line about a mouse and keys, no "click" (their touch wording is his to write, words.ts) */
   @media (hover: none) and (pointer: coarse) {
-    .foot__controls,
     .prompts {
       display: none;
     }
@@ -596,7 +589,6 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
 
   /* a picture in the island's place (islands/page/fallback.ts): nothing to drag; the line that offers the island live */
   /* a picture does not fly: no controls line over it (fallback.ts sets data-fallback while one shows) */
-  html[data-fallback] .foot__controls,
   html[data-fallback] .foot__touch {
     display: none;
   }
@@ -779,9 +771,6 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
   html[data-chrome] .void {
     --halo: 0 0 1px rgb(0 0 0 / 0.5), 0 1px 2px rgb(0 0 0 / 0.45), 0 0 12px rgb(0 0 0 / 0.42), 0 0 28px rgb(0 0 0 / 0.3);
     text-shadow: var(--halo);
-  }
-  html[data-chrome] .foot__controls {
-    display: none;
   }
   html[data-chrome] .room__enter {
     border-color: rgb(236 232 225 / 0.75);

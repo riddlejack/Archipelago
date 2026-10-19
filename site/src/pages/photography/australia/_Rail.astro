@@ -36,7 +36,6 @@ const items = HOW.map((h) => ({ ...h, p: content.photos.find((x) => x.id === h.p
           </span>
           <figcaption>
             {it.text}
-            {local && it.photo !== HOW[0].photo && <span class="au-draft">draft</span>}
           </figcaption>
         </figure>
       ))

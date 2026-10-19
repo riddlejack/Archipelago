@@ -97,7 +97,7 @@ export interface DayStats {
   about: [number, number];
 }
 
-/** The words. Drafts by the Wyoming thread: Jack has approved none of them. */
+/** The words. Jack's words (2026-10-19, the wording page) */
 export const STILL_LABEL = 'At the photograph’s hour';
 export const ABOUT_LABEL = 'About this day';
 export const DRAFT_BADGE = 'Draft text, not yet approved by Jack.';
@@ -470,7 +470,7 @@ export function createDay(host: HTMLElement, opts: DayOptions = {}): Day {
     const body = html('div', about, 'wyday__body');
     if (draft) html('div', body, 'wyday__badge', DRAFT_BADGE).setAttribute('data-draft-badge', '');
     const list = html('ul', body);
-    // The About's words: drafts. `keep`: the higher, the later it is left out when a short window cannot hold them all.
+    // The About's words: Jack's (2026-10-19, the wording page). `keep`: the higher, the later it is left out when a short window cannot hold them all.
     const say = (keep: number, text: string) => {
       const li = html('li', list, undefined, text);
       items.push({ el: li, keep });

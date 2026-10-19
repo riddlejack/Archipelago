@@ -7,18 +7,18 @@
 // at /share/<id>.jpg (the renditions are AVIF and WebP only, which not every link preview reads). A cover this build
 // may not show (publishable() in a publish build, displayable() else) gets no picture.
 //
-// Every description below is the builder's wording, DRAFT FOR JACK: his to rewrite or approve before publishing.
+// Every description below is Jack's words (2026-10-19, the wording page).
 import { ROOMS } from '../pages/photography/_home/_home';
 import { ORDER, ROOM_OF, STANDING, type IslandId } from '../islands/page/words';
 import { buildMode, displayable, publishable, type Photo } from './content';
 
 export type ShareId = 'islands' | IslandId;
 
-/** DRAFT FOR JACK: every string in this record. The islands page's reuses his standing line (words.ts STANDING,
+/** Jack's words (2026-10-19, the wording page); first drafts: every string in this record. The islands page's reuses his standing line (words.ts STANDING,
  *  ruled October 5) behind a first sentence of the builder's; a room's names the room and its dates (the rooms' own,
  *  _home.ts) and him. */
 const DESCRIPTION: Record<ShareId, (r: { title: string; dates: string }) => string> = {
-  islands: () => `Six rooms of photographs, each behind an island you can turn and fly over. ${STANDING}`,
+  islands: () => `Six rooms of photographs, each behind an island you can visit. ${STANDING}`,
   abisko: (r) => `${r.title}, ${r.dates}: the aurora over the frozen lake, in photographs by Jack Riddle.`,
   'sand-to-sea': (r) => `${r.title}, ${r.dates}: from the Sahara's dunes to the lighthouse at Cap de Formentor, in photographs by Jack Riddle.`,
   'high-places': (r) => `${r.title}, ${r.dates}: Hallstatt at dawn and the monasteries of Meteora, in photographs by Jack Riddle.`,

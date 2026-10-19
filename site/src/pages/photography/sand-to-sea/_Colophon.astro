@@ -1,8 +1,8 @@
 ---
 // The Sand to sea colophon, in the pattern of the other rooms: where, when, the records with their sources and
 // licences (modelled kept apart from measured), the dunes passage's credit, then a quiet link on. The passages add
-// their own lines (the night sky's twilight and moon, the greening's rain) as they are built. Draft wording: shown
-// under the draft badge in a local build until Jack has read it.
+// their own lines (the night sky's twilight and moon, the greening's rain) as they are built. Its words are
+// Jack's (2026-10-19, the wording page).
 import { buildMode } from '../../../lib/content';
 import starSources from '../../../atmosphere/sky/generated/sources.json';
 import { CAMP, FORMENTOR_HOUR, GREENING } from './_records';
@@ -20,7 +20,6 @@ import NextRoom from '../../../components/room/NextRoom.astro';
 <footer class="sts-colophon" aria-labelledby="sts-colophon-title" data-sts-ink>
   <NextRoom id="sand-to-sea" />
   <h2 id="sts-colophon-title">Colophon</h2>
-  {local && <p class="sts-colophon__draft">Draft text, not yet approved by Jack. Shown in local builds only.</p>}
   <dl>
     <div>
       <dt>Where</dt>

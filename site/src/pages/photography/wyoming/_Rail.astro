@@ -3,15 +3,13 @@
 // (lab/_wyoming-day.ts, mounted by _page.ts at the hour of the photograph the caption names), above the caption
 // (Room's, below this). At the rail's foot an empty slot, `rail-foot`, kept for one standing line a later pass adds.
 import { DATES, SUBLINE } from './_room';
-import { buildMode } from '../../../lib/content';
-// the About's words are drafts Jack has not approved: a publish build leaves them out, as every room's drafts are
-const local = buildMode(process.env.PUBLISH) === 'local';
+// the About's words are Jack's (2026-10-19, the wording page): shown in every build, without a draft badge (_page.ts)
 ---
 
 <div class="wy-rail">
   <p class="wy-rail__sub">{SUBLINE}</p>
   <p class="wy-rail__dates">{DATES}</p>
-  <div class="wy-rail__day" data-slot="rail-day" data-drafts={local ? 'shown' : 'hidden'}></div>
+  <div class="wy-rail__day" data-slot="rail-day"></div>
   <p class="wy-rail__foot" data-slot="rail-foot"></p>
 </div>
 

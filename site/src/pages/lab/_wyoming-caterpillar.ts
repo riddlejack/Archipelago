@@ -87,7 +87,7 @@ export interface CaterpillarHandle {
   setStill(on: boolean): void;
 }
 
-// The words in the scene. Drafts by the Wyoming thread; Jack has approved none of them.
+// The words in the scene. Jack's words (2026-10-19, the wording page)
 const WORDS = {
   name: 'The caterpillar',
   made: 'Drawn in JavaScript from the photograph above.',
