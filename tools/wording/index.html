@@ -1,7 +1,8 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Wording</title><link rel="icon" href="data:,">
-<!-- The site's words, page by page, each shown where it sits (GET /api/lines); every ruling POSTs to /api/rulings at once. See serve.py. -->
+<!-- The site's words, page by page, each shown where it sits (GET /api/lines); every ruling POSTs to /api/rulings at once, and is kept in this
+     browser (localStorage) until the server has it: a ruling the server never got is sent again on the next load. See serve.py. -->
 <style>
   :root{color-scheme:dark;--bg:#0d0d0d;--sf:#1a1a19;--sf2:#242423;--ink:#f2f2ee;--ink2:#b9b8b0;--mut:#7d7c76;--ring:rgba(255,255,255,.12);--ring2:rgba(255,255,255,.24);--ok:#2fbf71;--edit:#e0a52a;--bad:#ff5a52;--mark:#ffcf3f;--on-ink:#0d0d0d;--serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;--mono:ui-monospace,"SF Mono",Menlo,monospace}
   *{box-sizing:border-box}
@@ -13,7 +14,9 @@
   header .wrap{display:flex;flex-wrap:wrap;align-items:center;column-gap:22px;row-gap:8px;padding-top:12px;padding-bottom:11px}
   header h1{font-size:17px;font-weight:600;margin:0}
   #count{font-size:15px;font-variant-numeric:tabular-nums;white-space:nowrap}
-  #unsaved{color:var(--bad);font-weight:600;white-space:nowrap}
+  /* not saved: across the whole window at the top, until the server has every ruling */
+  #unsaved{background:var(--bad);color:#fff;font-weight:650;font-size:15.5px;line-height:1.35;padding:11px 28px;text-align:center}
+  #unsaved[hidden]{display:none}
   #filter{display:flex;align-items:center;gap:7px;color:var(--ink2);cursor:pointer;user-select:none;margin-left:auto}
   #nav{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px}
   #nav a{color:var(--ink2);text-decoration:none;border:1px solid var(--ring);border-radius:999px;padding:4px 11px;font-size:13px;white-space:nowrap}
@@ -103,8 +106,8 @@
   #lb .box.also{border-style:dashed}
   @media (max-width:1100px){.card{grid-template-columns:1fr}}
 </style></head><body>
-<header><div class="wrap">
-  <h1>Wording</h1><span id="count"></span><span id="unsaved" hidden>Not saved; retrying</span>
+<header><div id="unsaved" role="alert" hidden></div><div class="wrap">
+  <h1>Wording</h1><span id="count"></span>
   <label id="filter"><input type="checkbox" id="hide"> Hide lines I have ruled</label>
   <label id="filter2" style="display:flex;align-items:center;gap:7px;color:var(--ink2);cursor:pointer"><input type="checkbox" id="boxes" checked> Mark the line</label>
   <nav id="nav"></nav>
@@ -117,11 +120,34 @@ const esc=(s)=>String(s??'').replace(/[&<>"]/g,(c)=>({'&':'&amp;','<':'&lt;','>'
 let D=null, R={}, Z={};
 const STATUS={'stand-in':'Stand-in','draft':'Draft','placeholder':'Placeholder (empty or stand-in)','unmarked':'Not marked; builder’s words','approved':'Yours, already approved'};
 async function get(u){ const r=await fetch(u,{cache:'no-store'}); if(!r.ok) throw new Error(`${r.status} on ${u}`); return r.json(); }
+// Every ruling is also kept in this browser as it is made (localStorage), marked saved once the server has it. On
+// load, any the server does not have (never saved, or lost on its side) is shown as this browser has it and sent again.
+const LS='wording-rulings-v1';
+function lsAll(){ try{ return JSON.parse(localStorage.getItem(LS)||'{}')||{}; }catch{ return {}; } }
+function lsPut(id,rec){ try{ const a=lsAll(); a[id]=rec; localStorage.setItem(LS,JSON.stringify(a)); }catch{} }
+function lsKeep(id){ const z=Z[id]; if(z) lsPut(id,{ruling:z.ruling,text:z.ruling==='edit'?z.text:undefined,note:z.note,at:Date.now(),saved:false}); }
+const same=(a,b)=>(a.ruling??null)===(b.ruling??null)&&(a.note||'')===(b.note||'')&&(a.ruling!=='edit'||(a.text||'')===(b.text||''));
+function lsSaved(id,sent){ const a=lsAll(), r=a[id]; if(r&&same(r,sent)){ r.saved=true; lsPut(id,r); } }
+let resend=[];
 async function start(){
   try{ [D,R]=await Promise.all([get('/api/lines'),get('/api/rulings').then(r=>r.rulings||{})]); }
-  catch(e){ $('#main').innerHTML=`<p class="msg">Could not load: ${esc(e.message)}</p>`; return; }
+  catch(e){
+    const n=Object.values(lsAll()).filter(r=>!r.saved).length;
+    bar(`The wording server is not answering (${esc(e.message)}). Trying again every few seconds.${n?` ${n} ruling${n===1?' is':'s are'} kept in this browser, not yet saved: they will be sent when it answers.`:''}`);
+    $('#main').innerHTML=`<p class="msg">Waiting for the wording server…</p>`; setTimeout(start,3000); return;
+  }
+  const ids=new Set(D.lines.filter(l=>!his(l)).map(l=>l.id));
+  resend=[];
+  for(const [id,r] of Object.entries(lsAll())){
+    if(!ids.has(id)) continue;
+    // never confirmed by the server, or confirmed and since lost on its side: this browser's is the one to keep
+    if(r.saved&&R[id]) continue;
+    R[id]={...(R[id]||{}),ruling:r.ruling??undefined,text:r.text,note:r.note}; resend.push(id);
+  }
   render();
+  for(const id of resend) if(Z[id]) save(id);
 }
+function bar(html){ const b=$('#unsaved'); if(html){ b.innerHTML=html; b.hidden=false; } else b.hidden=true; document.documentElement.style.setProperty('--head',$('header').offsetHeight+'px'); }
 function his(l){ return l.status==='approved'; }
 function render(){
   const main=$('#main'); main.innerHTML='';
@@ -221,28 +247,35 @@ function paint(id){
   s.textContent=z.err?`Not saved: ${z.err}`:z.busy||z.dirty?'Saving…':z.at?`Saved ${z.at}`:'';
   hideRuled(); counts();
 }
-function later(id){ const z=Z[id]; clearTimeout(z.deb); z.pending=true; z.deb=setTimeout(()=>{ z.pending=false; save(id); },600); }
+function later(id){ const z=Z[id]; lsKeep(id); clearTimeout(z.deb); z.pending=true; z.deb=setTimeout(()=>{ z.pending=false; save(id); },600); }
 function flush(id){ const z=Z[id]; if(z.pending){ clearTimeout(z.deb); z.pending=false; save(id); } }
 function body(id){ const z=Z[id]; const b={id,ruling:z.ruling,note:z.note}; if(z.ruling==='edit') b.text=z.text; return b; }
-function save(id){ const z=Z[id]; z.dirty=true; paint(id); pump(id); }
+function save(id){ const z=Z[id]; z.dirty=true; z.since??=Date.now(); lsKeep(id); paint(id); pump(id); }
 async function pump(id){
   const z=Z[id]; if(z.busy) return; z.busy=true;
   while(z.dirty){
     z.dirty=false;
-    try{ const r=await fetch('/api/rulings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body(id))}); const j=await r.json(); if(!r.ok) throw new Error(j.error||r.status); z.err=null; z.at=new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}); R[id]=j.ruling; }
-    catch(e){ z.err=e.message; z.dirty=true; await new Promise(res=>setTimeout(res,2500)); }
+    const sent=body(id);
+    try{ const r=await fetch('/api/rulings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(sent)}); const j=await r.json(); if(!r.ok) throw new Error(j.error||r.status); z.err=null; z.at=new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}); R[id]=j.ruling; lsSaved(id,sent); if(!z.dirty) z.since=null; }
+    catch(e){ z.err=e.message==='Failed to fetch'?'the wording server is not answering':e.message; z.dirty=true; await new Promise(res=>setTimeout(res,2500)); }
     finally{ paint(id); }
   }
   z.busy=false; paint(id);
 }
-function sendNow(){ for(const id in Z){ const z=Z[id]; if(z.pending){ clearTimeout(z.deb); z.pending=false; navigator.sendBeacon('/api/rulings',new Blob([JSON.stringify(body(id))],{type:'application/json'})); } } }
-addEventListener('pagehide',sendNow); addEventListener('beforeunload',sendNow);
+function sendNow(){ for(const id in Z){ const z=Z[id]; if(z.pending){ clearTimeout(z.deb); z.pending=false; lsKeep(id); navigator.sendBeacon('/api/rulings',new Blob([JSON.stringify(body(id))],{type:'application/json'})); } } }
+addEventListener('pagehide',sendNow);
+// leaving with rulings the server has not confirmed: the browser asks first (they are kept here either way)
+addEventListener('beforeunload',(e)=>{ sendNow(); if(Object.values(Z).some(z=>z.err)){ e.preventDefault(); e.returnValue=''; } });
+// the bar: any ruling that failed to save, or has waited more than a few seconds for the server
+setInterval(()=>{ if(D) counts(); },1000);
 function counts(){
   if(!D) return;
   const open=D.lines.filter(l=>!his(l)); const done=open.filter(l=>Z[l.id]?.ruling).length;
   $('#count').textContent=`Ruled ${done} of ${open.length}`;
   $('#bar').style.width=(open.length?done/open.length*100:0)+'%';
-  $('#unsaved').hidden=!Object.values(Z).some(z=>z.err);
+  const late=Object.values(Z).filter(z=>z.err||(z.since&&Date.now()-z.since>4000));
+  if(late.length){ const why=late.find(z=>z.err)?.err; bar(`Not saved: ${late.length} ruling${late.length===1?' has':'s have'} not reached the server${why?` (${esc(why)})`:''}. ${late.length===1?'It is':'They are'} kept in this browser and sent again every few seconds, and on your next visit if this tab closes. This bar stays until the server has ${late.length===1?'it':'them all'}.`); }
+  else if(!$('#unsaved').hidden) bar('');
   for(const a of document.querySelectorAll('#nav a')){
     const ls=open.filter(l=>l.page===a.dataset.p), d=ls.filter(l=>Z[l.id]?.ruling).length;
     a.querySelector('b').textContent=`${d}/${ls.length}`; a.classList.toggle('done',ls.length>0&&d===ls.length);
