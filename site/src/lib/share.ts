@@ -2,14 +2,15 @@
 // picture (round nine, October 16, 2026, docs/photography-run/TODO-2026-10-15.md 5a). components/SiteHead.astro
 // writes the tags; pages/share/[id].jpg.ts makes the pictures at build time.
 //
-// The pictures: the islands page's is Abisko's poster (the island a plain address opens, the still the page paints
-// first), a room's is its declared cover (_home.ts ROOMS, the photograph Enter lands on), each as a 1200 px wide JPEG
+// The pictures: the islands page's is the poster of the island a plain address opens (the first shown in words.ts
+// ORDER, Sand to sea since October 21, 2026: the still the page paints first), a room's is its declared cover (_home.ts ROOMS, the photograph Enter lands on), each as a 1200 px wide JPEG
 // at /share/<id>.jpg (the renditions are AVIF and WebP only, which not every link preview reads). A cover this build
 // may not show (publishable() in a publish build, displayable() else) gets no picture.
 //
 // Every description below is Jack's words (2026-10-19, the wording page).
 import { ROOMS } from '../pages/photography/_home/_home';
 import { ORDER, ROOM_OF, STANDING, type IslandId } from '../islands/page/words';
+import { HIDDEN_ROOMS } from './live';
 import { buildMode, displayable, publishable, type Photo } from './content';
 
 export type ShareId = 'islands' | IslandId;
@@ -45,12 +46,16 @@ export function shareCover(id: IslandId): Photo | null {
   return shown().find((p) => p.id === cover) ?? null;
 }
 
+/** The island a plain address of the islands page opens (lab/islands.astro, firstShown): its poster is the page's
+ *  share picture (pages/share/[id].jpg.ts). */
+export const firstIsland = (): IslandId => ORDER.find((id) => !HIDDEN_ROOMS.includes(id)) ?? ORDER[0];
+
 /** The share picture's width; its height follows the source's shape. */
 export const SHARE_W = 1200;
 
 export function share(id: ShareId, title: string): Share {
   if (id === 'islands') {
-    return { title, description: DESCRIPTION.islands({ title, dates: '' }), image: '/share/islands.jpg', imageWidth: SHARE_W, imageHeight: SHARE_W / 2, imageAlt: 'The Abisko island' };
+    return { title, description: DESCRIPTION.islands({ title, dates: '' }), image: '/share/islands.jpg', imageWidth: SHARE_W, imageHeight: SHARE_W / 2, imageAlt: `The ${ROOMS[ROOM_OF[firstIsland()]].title} island` };
   }
   const r = ROOMS[ROOM_OF[id]];
   const p = shareCover(id);
