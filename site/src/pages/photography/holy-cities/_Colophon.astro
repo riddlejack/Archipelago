@@ -7,6 +7,9 @@ import RoomAbout from '../../../components/room/RoomAbout.astro';
 import type { Photo } from '../../../lib/content';
 import { formatDate } from '../../../components/room/room';
 import { STAND_INS } from './_room';
+// the way on to the next room and back to the island, under the colophon's body (the old link back to the covers
+// page stays for ?end=old and ?hcnext=scene only)
+import RoomEnd from '../../../components/room/RoomEnd.astro';
 
 interface Props {
   /** the photographs the room shows */
@@ -90,7 +93,8 @@ const standWord = NUMBERS[standIns] ?? String(standIns);
       )
     }
   </dl>
-  <p class="colophon__back"><a href="/photography/">← Photography</a></p>
+  <p class="colophon__back" data-room-end-old><a href="/photography/">← Photography</a></p>
+  <RoomEnd id="holy-cities" />
 </footer>
 
 <style>

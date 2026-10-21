@@ -794,7 +794,7 @@ export function candleGround(ctx: LightContext): LightHandle {
         if (plan2) out.push({ left: plan2.cx - plan2.half - 70, right: plan2.cx + plan2.half + 70, top: plan2.crown - plan2.ring - 40, bottom: plan2.sill + 60 });
         const link = ending.querySelector<HTMLElement>('.hc-next');
         const colophon = ctx.room.querySelector<HTMLElement>('.colophon');
-        if (link) out.push(pad(restingBox(link), 40, 30));
+        if (link && link.getClientRects().length) out.push(pad(restingBox(link), 40, 30)); // (the old link: ?hcnext=scene only)
         if (colophon) out.push(pad(restingBox(colophon), 40, 60));
         return out;
       },

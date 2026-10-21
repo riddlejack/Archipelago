@@ -140,9 +140,11 @@ const dev = import.meta.env.DEV;
         </div>
       </div>
       {/* The ending: the nave once more through the same arch (_candles.ts; its track's height and the link's place are
-          _candles-wall.ts's), and on the wall under its sill the link to the next room. */}
+          _candles-wall.ts's). The link to the next room that stood on the wall under its sill is the old ending, kept
+          only for ?hcnext=scene and ?end=old (components/room/RoomEnd.astro): the room now ends, as every room does,
+          with the way on under the colophon. */}
       <div slot="ending" class="hc-ending" data-hc-ending data-slot="ending" style={`height:${ENDING_HEIGHT}`}>
-        <a class="hc-next" href={NEXT_ROOM_HREF} style={`top:${ENDING_LINK_TOP}`}>
+        <a class="hc-next" data-room-end-old href={NEXT_ROOM_HREF} style={`top:${ENDING_LINK_TOP}`}>
           <span class="hc-next__kicker">Next room</span>
           <span class="hc-next__title">{NEXT_ROOM_TITLE}</span>
         </a>
