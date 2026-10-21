@@ -29,6 +29,7 @@ import { HIDDEN_ROOMS } from '../../lib/live';
 import { CHROMES, DEFAULT as DEFAULT_CHROME, ENTERS, LOADINGS } from '../../islands/page/chrome';
 import MADE from '../../islands/page/fallbacks.json';
 import SiteHead from '../../components/SiteHead.astro';
+import Wordmark from '../../components/Wordmark.astro';
 import { share } from '../../lib/share';
 import { CONTROLS_TOUCH, FAULT, GLANCE, KEYS_MORE, LABELS, LIVE, ORDER, OWNER, PROMPT, ROOM_CREDIT, ROOM_OF, SOURCES_HREF, SOURCES_LINK, STANDING, WAKING, WHERE } from '../../islands/page/words';
 
@@ -85,8 +86,7 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
       <div class="shade" aria-hidden="true"></div>
       <div class="bar" aria-hidden="true"></div>
       <p class="ident">
-        <a class="owner" href="/" data-clear>{OWNER}</a>
-        <span class="where" data-clear>{WHERE}</span>
+        <Wordmark where={{ text: WHERE }} />
       </p>
       {/* The plan's "one line about him" goes here. None is written. */}
       <p class="about" data-about></p>
@@ -339,25 +339,14 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
     border-radius: 2px;
   }
 
-  /* top left: his name (and, with a treatment, where the visitor is: chrome.ts) */
+  /* top left: the wordmark, his name to / (components/Wordmark.astro: its type is set there, from this :root's
+     variables), and with a treatment where the visitor is (chrome.ts) */
   .ident {
     position: absolute;
     top: var(--edge);
     left: var(--edge);
     display: flex;
     align-items: baseline;
-  }
-  .owner,
-  .where {
-    font: 400 12px/1.4 var(--sans);
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--ink-muted);
-    text-decoration: none;
-  }
-  .owner:hover,
-  .owner:focus-visible {
-    color: var(--ink);
   }
   .about {
     position: absolute;
@@ -625,21 +614,16 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
      area round the small ones (phones report R4: "Sources and credits" was 14 px tall, his name 17, the live line 30,
      a name in the row 34, Enter on a phone 37) */
   @media (hover: none) and (pointer: coarse) {
-    .owner,
     .foot__sources a,
     .foot__live,
     .rooms a {
       position: relative;
     }
-    .owner::after,
     .foot__sources a::after,
     .foot__live::after,
     .rooms a::after {
       content: '';
       position: absolute;
-    }
-    .owner::after {
-      inset: -14px -6px;
     }
     /* "Sources and credits" stands 6 px above the live line: its area reaches up over the credit, the live line's down,
        and they meet without overlapping */
@@ -690,7 +674,8 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
       color: var(--ink);
     }
     .foot {
-      top: calc(var(--edge) + 28px);
+      /* under the wordmark (18 px serif, components/Wordmark.astro) with the gap it had under the 12 px capitals */
+      top: calc(var(--edge) + 32px);
       left: var(--edge);
       right: var(--edge);
       max-width: none;
@@ -746,7 +731,7 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
   }
 
   /* ---- the words' treatments and the keys (page/chrome.ts; ?chrome=halo|shade|bar). Off: the page as it was. */
-  .where,
+  .wordmark__where,
   .waking,
   .shade,
   .bar,
@@ -759,14 +744,8 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
     --ink: #ece8e1;
     --ink-muted: #cdc8bf;
   }
-  html[data-chrome] .where {
+  html[data-chrome] .wordmark__where {
     display: inline;
-    color: var(--ink);
-  }
-  html[data-chrome] .where::before {
-    content: '/';
-    margin: 0 0.75em;
-    color: var(--ink-muted);
   }
   html[data-chrome] .void {
     --halo: 0 0 1px rgb(0 0 0 / 0.5), 0 1px 2px rgb(0 0 0 / 0.45), 0 0 12px rgb(0 0 0 / 0.42), 0 0 28px rgb(0 0 0 / 0.3);

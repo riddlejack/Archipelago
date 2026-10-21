@@ -1,0 +1,111 @@
+---
+// The wordmark (October 21, 2026): his name at the top left, the way home (a link to /) from every page of the
+// photography site: the islands page (lab/islands.astro, .ident) and every room's top band (SiteBar.astro). One slot,
+// so the kit's face, size, tracking and ink for the mark go in here and nowhere else.
+//
+// It reads the page's four variables: --serif (the name), --sans (what stands beside it), --ink (both) and --ink-muted
+// (the '/' between them). The islands page sets all four in its :root (and its words' treatments and inks change
+// --ink and --ink-muted there, chrome.ts and frame.ts); a room sets only its inks (Room.astro, its grounds by day and
+// by night), so there the faces fall back to the islands page's, written once below.
+//
+// Live text. data-clear on the mark: the islands page keeps a turning island clear of every [data-clear] box
+// (islands/page/frame.ts), and what stands in its top band must carry it. Beside the name, after a '/', where the
+// visitor is ("Photography", words.ts WHERE): a link where the page gives it an address (a room: the islands page at
+// its island), else plain words (the islands page itself, which shows them only with a words' treatment: its own
+// rule on .wordmark__where).
+//
+// ?mark=old: the name as it was before the wordmark, in the sans's 12 px capitals and the muted ink, for comparing.
+import { OWNER } from '../islands/page/words';
+
+interface Props {
+  /** What stands beside the name: its words, and its address where it is a link. */
+  where?: { text: string; href?: string };
+}
+const { where } = Astro.props;
+---
+
+<script is:inline>
+  if (new URLSearchParams(location.search).get('mark') === 'old') document.documentElement.setAttribute('data-mark', 'old');
+</script>
+<span class="wordmark" data-clear>
+  <a class="wordmark__name" href="/">{OWNER}</a>
+  {
+    where &&
+      (where.href ? (
+        <a class="wordmark__where" href={where.href}>
+          {where.text}
+        </a>
+      ) : (
+        <span class="wordmark__where">{where.text}</span>
+      ))
+  }
+</span>
+
+<style>
+  .wordmark {
+    /* the faces where the page sets none (a room): the islands page's (lab/islands.astro :root) */
+    --wordmark-serif: var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
+    --wordmark-sans: var(--sans, ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif);
+    display: inline-flex;
+    align-items: baseline;
+    white-space: nowrap;
+  }
+  /* the mark: one size and tracking, quieter than the page's serif headings (the room's name, 36 to 52 px): the
+     islands page's glance line at his window (18 px), so the page gains no new size */
+  .wordmark__name {
+    font: 400 18px/1.25 var(--wordmark-serif);
+    letter-spacing: 0;
+    color: var(--ink);
+    text-decoration: none;
+    transition: color 150ms ease;
+  }
+  /* beside it, as before: small capitals in the sans, after a muted '/' */
+  .wordmark__where {
+    font: 400 12px/1.4 var(--wordmark-sans);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ink);
+    text-decoration: none;
+    transition: color 150ms ease;
+  }
+  .wordmark__where::before {
+    content: '/';
+    margin: 0 0.75em;
+    color: var(--ink-muted);
+  }
+  .wordmark__name:focus-visible,
+  .wordmark__where:focus-visible {
+    outline: 1px solid var(--ink);
+    outline-offset: 5px;
+    border-radius: 2px;
+  }
+  @media (hover: hover) {
+    .wordmark__name:hover,
+    a.wordmark__where:hover {
+      color: var(--ink-muted);
+    }
+  }
+  /* ?mark=old: the name as it was */
+  :global(html[data-mark='old']) .wordmark__name {
+    font: 400 12px/1.4 var(--wordmark-sans);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+  }
+  @media (hover: hover) {
+    :global(html[data-mark='old']) .wordmark__name:hover {
+      color: var(--ink);
+    }
+  }
+  /* a touch screen: the name a finger's height (44 px or more) without growing its type */
+  @media (hover: none) and (pointer: coarse) {
+    .wordmark__name {
+      position: relative;
+    }
+    .wordmark__name::after {
+      content: '';
+      position: absolute;
+      inset: -11px -6px;
+    }
+  }
+</style>

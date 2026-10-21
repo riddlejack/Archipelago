@@ -1,7 +1,7 @@
 ---
 // The site bar (round eight, Jack's review 8 asked for one bar across the top, in every room and on every island, to move between them all). The same object as the islands page's top
-// (lab/islands.astro, .ident and nav.rooms): at the left his name (to /) / Photography (to the islands page at this
-// room's island) and a pill, "Back to the island", to the same address; at the right the six names in the islands'
+// (lab/islands.astro, .ident and nav.rooms): at the left the wordmark, his name (to /) / Photography (to the islands
+// page at this room's island; components/Wordmark.astro, the one slot both pages share) and a pill, "Back to the island", to the same address; at the right the six names in the islands'
 // ORDER (islands/page/words.ts), each to its room, the current one in the full ink with a 1.5 px rule under it and
 // aria-current="page". A room hidden from the navigation (lib/live.ts) is left out unless it is the current one.
 // Every word is in words.ts (STAND-IN marks what is not Jack's).
@@ -23,7 +23,8 @@
 // out too (the pill goes to the same place; a 390 px phone has 358 px for the row).
 import { ROOMS } from '../pages/photography/_home/_home';
 import { HIDDEN_ROOMS } from '../lib/live';
-import { BACK, FOLD, ISLANDS_HREF, LABELS, ORDER, OWNER, ROOM_OF, WHERE, type IslandId } from '../islands/page/words';
+import { BACK, FOLD, ISLANDS_HREF, LABELS, ORDER, ROOM_OF, WHERE, type IslandId } from '../islands/page/words';
+import Wordmark from './Wordmark.astro';
 
 interface Props {
   /** The room's id (RoomConfig.id); an island's id marks it current and gives the pill its address. */
@@ -43,8 +44,7 @@ const rooms = ORDER.filter((id) => !HIDDEN_ROOMS.includes(id) || id === island).
 <div class="sitebar-slot" data-sitebar-slot>
   <nav class:list={['sitebar', { 'sitebar--back': !!island }]} data-sitebar data-over={over} data-shade={over === 'scene' ? 'off' : undefined} aria-label="Site">
     <p class="sitebar__ident">
-      <a class="sitebar__owner" href="/">{OWNER}</a>
-      <a class="sitebar__where" href={islandHref}>{WHERE}</a>
+      <Wordmark where={{ text: WHERE, href: islandHref }} />
       {island && <a class="sitebar__back" href={islandHref}>{BACK}</a>}
     </p>
     <ul class="sitebar__rooms" aria-label={LABELS.rooms}>
@@ -196,33 +196,12 @@ const rooms = ORDER.filter((id) => !HIDDEN_ROOMS.includes(id) || id === island).
     border-radius: 2px;
   }
 
-  /* left: his name / Photography, then the pill */
+  /* left: the wordmark, his name / Photography (components/Wordmark.astro sets its type), then the pill */
   .sitebar__ident {
     flex: none;
     display: flex;
     align-items: center;
     white-space: nowrap;
-  }
-  .sitebar__owner,
-  .sitebar__where {
-    font: 400 12px/1.4 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-  }
-  .sitebar__owner {
-    color: var(--ink-muted);
-  }
-  .sitebar__where {
-    color: var(--ink);
-  }
-  .sitebar__where::before {
-    content: '/';
-    margin: 0 0.75em;
-    color: var(--ink-muted);
-  }
-  .sitebar__owner:hover,
-  .sitebar__owner:focus-visible {
-    color: var(--ink);
   }
   /* the islands page's Enter (.room__enter): a line round the words, nothing behind */
   .sitebar__back {
@@ -412,7 +391,7 @@ const rooms = ORDER.filter((id) => !HIDDEN_ROOMS.includes(id) || id === island).
       gap: 12px;
       padding: 0 16px;
     }
-    .sitebar--back .sitebar__where {
+    .sitebar--back :global(.wordmark__where) {
       display: none;
     }
     .sitebar__back {
@@ -420,17 +399,15 @@ const rooms = ORDER.filter((id) => !HIDDEN_ROOMS.includes(id) || id === island).
       padding: 7px 13px 8px;
     }
   }
-  /* the narrowest phones (320 px): everything a little closer */
+  /* the narrowest phones (320 px): everything a little closer (the wordmark keeps its one size) */
   @media (max-width: 359px) {
     .sitebar {
-      gap: 6px;
-    }
-    .sitebar__owner {
-      letter-spacing: 0.05em;
+      gap: 4px;
+      padding: 0 12px;
     }
     .sitebar__back {
-      margin-left: 10px;
-      padding: 7px 10px 8px;
+      margin-left: 8px;
+      padding: 7px 8px 8px;
     }
     .sitebar__fold summary {
       gap: 4px;

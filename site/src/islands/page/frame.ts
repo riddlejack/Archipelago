@@ -211,7 +211,7 @@ const LIGHT = { ink: '#ebe7e0', muted: '#a8a39a' };
 const DARK = { ink: '#15181c', muted: '#3a3e44' };
 /** What each piece of writing is drawn in: the full ink or the muted one. */
 const WORDS: [string, 'ink' | 'muted'][] = [
-  ['.owner', 'muted'],
+  ['.wordmark__name', 'ink'], // his name, the wordmark (components/Wordmark.astro), in the full ink
   ['.room:not([hidden]) .room__name', 'ink'],
   ['.room:not([hidden]) .room__enter', 'ink'],
   ['.room:not([hidden]) .room__dates', 'muted'],
