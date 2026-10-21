@@ -1,0 +1,113 @@
+---
+// A figure on a project page (kit-shell, October 21, 2026): a drawn chart or diagram, an image, a group of loops. It
+// takes one rung of the width ladder and is centred, so a figure wider than the prose column overhangs it; on a phone
+// the ladder collapses and every figure fills the column. The caption is always below, mono and grey, left-aligned,
+// never under 12 px. `paper` lays the drawn-figure ground under it (π0's graph paper: a 16 px grid with a dot at each
+// crossing, faded into the page at the edges), sanctioned for diagrams and charts only.
+interface Props {
+  /** the rung: prose 720, chart 960, video 1040, diagram 1280, page 1440 (tokens.css --w-*) */
+  width?: 'prose' | 'chart' | 'video' | 'diagram' | 'page';
+  /** one or two sentences under the figure; or the `caption` slot, for one that holds a link */
+  caption?: string;
+  /** the graph-paper ground: diagrams and charts only */
+  paper?: boolean;
+  /** a small mono label above the caption, 'Figure 3' */
+  number?: string;
+  /** an id to link to the figure */
+  id?: string;
+  class?: string;
+}
+const { width = 'chart', caption, paper = false, number, id, class: extra } = Astro.props;
+const hasCaption = Boolean(caption || number || Astro.slots.has('caption'));
+---
+
+<figure class:list={['kit-figure', `kit-figure--${width}`, extra]} data-measure={width} id={id}>
+  <div class:list={['kit-figure__body', { 'kit-figure__body--paper': paper }]}><slot /></div>
+  {
+    hasCaption && (
+      <figcaption class="kit-figure__caption">
+        {number && <span class="kit-figure__number">{number}</span>}
+        {caption}
+        <slot name="caption" />
+      </figcaption>
+    )
+  }
+</figure>
+
+<style is:global>
+  /* low specificity, so the article's rhythm (Prose) sets the space above and below */
+  :where(.kit-figure) {
+    box-sizing: border-box;
+    width: 100%;
+    margin: 0 auto;
+  }
+  .kit-figure--prose {
+    max-width: var(--w-prose);
+  }
+  .kit-figure--chart {
+    max-width: var(--w-chart);
+  }
+  .kit-figure--video {
+    max-width: var(--w-video);
+  }
+  .kit-figure--diagram {
+    max-width: var(--w-diagram);
+  }
+  .kit-figure--page {
+    max-width: var(--w-page);
+  }
+  .kit-figure__body > :is(img, video, svg, picture) {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .kit-figure__body > :is(img, picture, video) {
+    border-radius: var(--r-2);
+  }
+
+  /* the drawn-figure ground: graph paper, a dot at each crossing, faded into the page at every edge */
+  .kit-figure__body--paper {
+    position: relative;
+    padding: var(--s-7);
+    color: var(--fig-ink);
+    background-color: var(--fig-bg);
+    background-image:
+      radial-gradient(circle at 0 0, var(--fig-grid-dot) var(--hair), transparent calc(var(--hair) * 1.5)),
+      linear-gradient(to right, var(--fig-grid) var(--hair), transparent var(--hair)),
+      linear-gradient(to bottom, var(--fig-grid) var(--hair), transparent var(--hair));
+    background-size: var(--fig-grid-size) var(--fig-grid-size);
+    background-position: center;
+    box-shadow:
+      inset 0 0 var(--s-7) var(--s-3) var(--bg),
+      inset 0 0 var(--s-8) var(--bg);
+  }
+
+  .kit-figure__caption {
+    max-width: var(--prose-max);
+    margin-top: var(--s-3);
+    font: var(--weight) var(--t-caption) / var(--lh-caption) var(--font-mono);
+    color: var(--ink-2);
+    text-align: left;
+    text-wrap: pretty;
+  }
+  .kit-figure__number {
+    display: block;
+    margin-bottom: var(--s-1);
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+  .kit-figure__caption a {
+    color: var(--link);
+    text-decoration-thickness: var(--hair);
+    text-underline-offset: 0.2em;
+  }
+
+  @media (max-width: 640px) {
+    .kit-figure__body--paper {
+      padding: var(--s-5) var(--s-4);
+      box-shadow:
+        inset 0 0 var(--s-5) var(--s-2) var(--bg),
+        inset 0 0 var(--s-6) var(--bg);
+    }
+  }
+</style>
