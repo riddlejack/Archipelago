@@ -85,6 +85,16 @@ export const SLOTS = {
   rail: ['map', 'plan', 'chart', 'profile'],
 } as const;
 
+/** The chapter card (components/room/ChapterRail.astro): the room's three places, each from the start of its section.
+ *  The mountains' section opens on the valley scene, whose title only comes up once the fog has wholly gone (a tenth
+ *  of a screen in, clearAt in _mountains-fog.ts) and goes at 0.8 (SCENE in _mountains-valley.ts): a click lands a
+ *  quarter of a screen in, with the title up and its replay running. */
+export const CHAPTERS = [
+  { id: 'library', label: 'The library', anchor: '#library' },
+  { id: 'coast', label: 'The coast', anchor: '#coast' },
+  { id: 'mountains', label: 'The mountains', anchor: '#mountains', offset: 0.25 },
+];
+
 /** "How it was taken": a hover on the photograph shows, in the rail, the photograph of it being taken. */
 export const HOW = [
   { photo: PHOTO.twoStacks, process: PHOTO.shouldersShot, text: "Taken from a friend's shoulders, 3:26 pm." },

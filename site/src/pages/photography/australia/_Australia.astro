@@ -5,6 +5,7 @@
 // fog, the valley, the rail's instruments) mount later in the named slots below, through
 // components/room/layers.ts, without changing this page's structure.
 import Room from '../../../components/room/Room.astro';
+import ChapterRail from '../../../components/room/ChapterRail.astro';
 import SiteHead from '../../../components/SiteHead.astro';
 import { share } from '../../../lib/share';
 import { groundPalette } from '../../../components/room/room';
@@ -24,7 +25,7 @@ import WaterTitle from './_WaterTitle.astro';
 import Chart from './_Chart.astro';
 import Ambient from './_Ambient.astro';
 import Ending from './_Ending.astro';
-import { PHOTO, SLOTS, australiaRoom } from './_room';
+import { CHAPTERS, PHOTO, SLOTS, australiaRoom } from './_room';
 import { layerPayload } from './_records';
 
 const room = australiaRoom();
@@ -52,6 +53,7 @@ const payload = layerPayload();
   </head>
   <body style={`background:${ground.dayHex}`}>
     <Room room={room}>
+      <ChapterRail slot="chapters" chapters={CHAPTERS} opener="#opener" foot="#colophon" />
       <LibraryPlan slot={SLOTS.libraryPlan.name} />
       <LibraryEntry slot="library-entry" />
       <SleeperPair slot="sleeper-pair" />
