@@ -1,0 +1,245 @@
+---
+// "How this room was made": the room's About panel (islands/page/about-types.ts AboutPanel) as one inline disclosure
+// at the head of the room's colophon, above the colophon's own heading. In the style of the rooms' "About this"
+// (Australia's _About.astro, Holy Cities' sundial): a small summary with a chevron; opened, plain text straight under
+// it on the colophon's ground and in its inks (no panel, no box, no border, no shadow), pushing only what is below it
+// down. It opens nothing else, closes nothing else, scrolls nothing and starts nothing.
+//
+// Laid out on the colophon's own grid (every room's colophon: a 7rem column of terms in the ink, the text beside them
+// in the muted ink, at most 88ch, one column under 960 px): the three parts are three more rows, the pictures at the
+// text column's width (about 460 px at his window, so a 1600 px file is sharp at 2x).
+//
+// Why not the rail (October 21): opened, the panel is 630 to 740 px tall at the rail's 284 px even with 120 px thumbs
+// (about 150 words of stand-in; the real panels are about 200), and the rails leave 220 to 520 px under their
+// instruments at 1200 px tall and less at 900, so it could only open there by making the rail scroll or by putting the
+// instrument away. The colophon has the width.
+//
+// The words are components/room/about-text.ts (`ABOUT`, keyed by island id). Until that file exists the stand-in
+// (about-text.stub.ts) fills the layout in local builds; a publish build renders nothing from the stand-in.
+import type { AboutPanel, AboutPicture } from '../../islands/page/about-types';
+import type { IslandId } from '../../islands/page/words';
+import { buildMode } from '../../lib/content';
+import { ABOUT as STAND_IN } from './about-text.stub';
+
+interface Props {
+  /** the room's island id (the mountain room is `high-places`) */
+  id: IslandId;
+  class?: string;
+}
+const { id, class: cls } = Astro.props;
+
+// the real words where they exist (another builder's file); else the stand-in, and never in a publish build
+const real = import.meta.glob<{ ABOUT: Record<IslandId, AboutPanel> }>('./about-text.ts', { eager: true })['./about-text.ts'];
+const publish = buildMode(process.env.PUBLISH) === 'publish';
+const panel: AboutPanel | undefined = real ? real.ABOUT[id] : publish ? undefined : STAND_IN[id];
+const lead = panel?.stood.picture;
+const pair = panel?.hard.pictures;
+// (lazy: the pictures are not fetched until the entry is opened and they come near the window)
+const img = (p: AboutPicture) => ({ src: p.src, width: p.width, height: p.height, alt: p.alt, loading: 'lazy' as const, decoding: 'async' as const });
+---
+
+{
+  panel && (
+    <details class:list={['room-about', cls]} data-room-about={id}>
+      <summary>
+        <span>How this room was made</span>
+        <svg class="room-about__chev" viewBox="0 0 10 10" aria-hidden="true">
+          <path d="M3 2 L7 5 L3 8" />
+        </svg>
+      </summary>
+      <dl class="room-about__body">
+        <div>
+          <dt>Where I stood</dt>
+          <dd>
+            <p>{panel.stood.text}</p>
+            <figure class="room-about__fig">
+              {lead && <img {...img(lead)} />}
+              <figcaption>
+                <span class="room-about__number">{panel.stood.number}</span>
+                {lead?.caption && <span class="room-about__cap">{lead.caption}</span>}
+              </figcaption>
+            </figure>
+          </dd>
+        </div>
+        <div>
+          <dt>What it is made of</dt>
+          <dd>
+            <ul class="room-about__credits">
+              {panel.made.map((c) => (
+                <li>
+                  <span class="room-about__what">{c.what}</span>
+                  {' · '}
+                  {c.href ? <a href={c.href}>{c.from}</a> : c.from}
+                  {c.licence && ` · ${c.licence}`}
+                </li>
+              ))}
+            </ul>
+          </dd>
+        </div>
+        <div>
+          <dt>The hard part</dt>
+          <dd>
+            <p>{panel.hard.before}</p>
+            <p>{panel.hard.after}</p>
+            {pair && (
+              <div class="room-about__pair">
+                {pair.map((p) => (
+                  <figure class="room-about__fig" style={`flex-grow:${(p.width / p.height).toFixed(4)}`}>
+                    <img {...img(p)} />
+                    {p.caption && <figcaption class="room-about__cap">{p.caption}</figcaption>}
+                  </figure>
+                ))}
+              </div>
+            )}
+          </dd>
+        </div>
+        {panel.notice && (
+          <div>
+            <dt>You would not notice</dt>
+            <dd>
+              <p>{panel.notice}</p>
+            </dd>
+          </div>
+        )}
+      </dl>
+    </details>
+  )
+}
+
+<style>
+  .room-about {
+    margin: 0 0 28px;
+    color: var(--ink-muted, #a8a39a);
+    font: 400 12px/1.55 ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+  /* the summary: the rooms' own (Australia's .au-about, Holy Cities' .sundial__about) */
+  .room-about > summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 0;
+    cursor: pointer;
+    list-style: none;
+    font-size: 11.5px;
+    color: var(--ink, #ebe7e0);
+    opacity: 0.85;
+    border-radius: 2px;
+  }
+  .room-about > summary:hover,
+  .room-about[open] > summary {
+    opacity: 1;
+  }
+  .room-about > summary::-webkit-details-marker {
+    display: none;
+  }
+  .room-about > summary:focus-visible {
+    outline: 1.5px solid color-mix(in oklab, var(--ink, #ebe7e0) 70%, transparent);
+    outline-offset: 2px;
+  }
+  .room-about__chev {
+    display: block;
+    flex: none;
+    width: 9px;
+    height: 9px;
+  }
+  .room-about__chev path {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.4;
+  }
+  .room-about[open] .room-about__chev {
+    transform: rotate(90deg);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .room-about__chev {
+      transition: transform 200ms ease;
+    }
+  }
+
+  /* Opened: the colophon's grid, on its ground. */
+  .room-about__body {
+    display: grid;
+    gap: 16px;
+    max-width: 88ch;
+    margin: 12px 0 0;
+    padding: 0;
+    background: none;
+    border: 0;
+    box-shadow: none;
+  }
+  .room-about__body > div {
+    display: grid;
+    grid-template-columns: 7rem minmax(0, 1fr);
+    gap: 16px;
+  }
+  .room-about__body dt {
+    color: var(--ink, #ebe7e0);
+  }
+  .room-about__body dd {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+    margin: 0;
+    text-wrap: pretty;
+  }
+  .room-about__body p,
+  .room-about__body ul,
+  .room-about__fig {
+    margin: 0;
+  }
+  .room-about__fig {
+    display: grid;
+    gap: 5px;
+    min-width: 0;
+  }
+  .room-about__fig img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .room-about__fig figcaption {
+    display: grid;
+    gap: 1px;
+  }
+  /* the one number, in the serif of the rail's photograph titles */
+  .room-about__number {
+    font: 400 16px/1.3 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    color: var(--ink, #ebe7e0);
+  }
+  .room-about__cap {
+    font-size: 11px;
+    line-height: 1.45;
+  }
+  /* the hard part's two pictures in one row at one height, sharing its edges, one 12 px gutter (the rooms' rows) */
+  .room-about__pair {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+  }
+  .room-about__pair > .room-about__fig {
+    flex-shrink: 1;
+    flex-basis: 0;
+  }
+  .room-about__credits {
+    list-style: none;
+    padding: 0;
+    display: grid;
+    gap: 2px;
+  }
+  .room-about__what {
+    color: var(--ink, #ebe7e0);
+  }
+  .room-about a {
+    color: inherit;
+    text-underline-offset: 2px;
+  }
+  @media (max-width: 959px) {
+    .room-about__body > div {
+      grid-template-columns: 1fr;
+      gap: 2px;
+    }
+    .room-about__body dd {
+      gap: 6px;
+    }
+  }
+</style>

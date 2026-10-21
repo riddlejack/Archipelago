@@ -3,6 +3,7 @@
 // licences (modelled kept apart from measured), the dunes passage's credit, then a quiet link on. The passages add
 // their own lines (the night sky's twilight and moon, the greening's rain) as they are built. Its words are
 // Jack's (2026-10-19, the wording page).
+import RoomAbout from '../../../components/room/RoomAbout.astro';
 import { buildMode } from '../../../lib/content';
 import starSources from '../../../atmosphere/sky/generated/sources.json';
 import { CAMP, FORMENTOR_HOUR, GREENING } from './_records';
@@ -19,6 +20,7 @@ import NextRoom from '../../../components/room/NextRoom.astro';
 
 <footer class="sts-colophon" aria-labelledby="sts-colophon-title" data-sts-ink>
   <NextRoom id="sand-to-sea" />
+  <RoomAbout id="sand-to-sea" />
   <h2 id="sts-colophon-title">Colophon</h2>
   <dl>
     <div>

@@ -4,6 +4,7 @@
 // figures in them are read from the pieces' own records), and the sources, with the notices their licences ask for,
 // then a quiet link on. It stands on the night the climb leaves behind (_night.ts), in the night's pale inks.
 // The words are Jack's (2026-10-19, the wording page).
+import RoomAbout from '../../../components/room/RoomAbout.astro';
 import { relief } from '../../../atmosphere/relief/regions';
 import sources from '../../../atmosphere/sky/generated/sources.json';
 import { story } from '../../../components/ledger/stories';
@@ -53,6 +54,7 @@ import NextRoom from '../../../components/room/NextRoom.astro';
 
 <footer class="hp-colophon" aria-labelledby="hp-colophon-title">
   <NextRoom id="high-places" />
+  <RoomAbout id="high-places" />
   <h2 id="hp-colophon-title">Colophon</h2>
   <dl>
     <div>

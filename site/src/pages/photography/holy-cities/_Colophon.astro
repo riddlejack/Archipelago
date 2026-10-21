@@ -3,6 +3,7 @@
 // names them), When (the dates, from the photographs' own times; how the camera's clock was read), the frames still
 // shown as the camera recorded them, and a link back to the photography index. Later stages add their entries (the
 // drawn things, their sources and licences) as they build them.
+import RoomAbout from '../../../components/room/RoomAbout.astro';
 import type { Photo } from '../../../lib/content';
 import { formatDate } from '../../../components/room/room';
 import { STAND_INS } from './_room';
@@ -53,6 +54,7 @@ const standWord = NUMBERS[standIns] ?? String(standIns);
 ---
 
 <footer class="colophon" aria-labelledby="hc-colophon-title">
+  <RoomAbout id="holy-cities" />
   <h2 id="hc-colophon-title">Colophon</h2>
   <dl>
     <div>

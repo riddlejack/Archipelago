@@ -2,6 +2,7 @@
 // The Australia room's colophon (skeleton, October 1, 2026; its words Jack's, 2026-10-19, the wording page): what the room shows now, with its sources and
 // licences, measured and modelled kept apart. The later stages add their entries (the water, the plan, the fog,
 // the exposure band, the drawn things, the names) as they build them.
+import RoomAbout from '../../../components/room/RoomAbout.astro';
 import { coast, mountains, sun, registration } from './_records';
 import { evById, evMedians } from './_records';
 import { degF, fahrenheit, feetText, mph } from '../../../components/ledger/units';
@@ -46,6 +47,7 @@ import NextRoom from '../../../components/room/NextRoom.astro';
 
 <footer class="colophon" aria-labelledby="au-colophon-title">
   <NextRoom id="australia" />
+  <RoomAbout id="australia" />
   <h2 id="au-colophon-title">Colophon</h2>
   <dl>
     <div>

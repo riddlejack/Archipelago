@@ -2,6 +2,7 @@
 // The Abisko room's colophon: how locations and times are shown, and every source the room draws on,
 // with the notices their licences ask for. "Records" names the series the generated layers will draw
 // from (written by pipeline/records.py), even before anything draws them.
+import RoomAbout from '../../../components/room/RoomAbout.astro';
 import { relief } from '../../../atmosphere/relief/regions';
 import { story } from '../../../components/ledger/stories';
 import kp from '../../../atmosphere/records/generated/abisko/kp.json';
@@ -56,6 +57,7 @@ import NextRoom from '../../../components/room/NextRoom.astro';
 
 <footer class="colophon" aria-labelledby="colophon-title">
   <NextRoom id="abisko" />
+  <RoomAbout id="abisko" />
   <h2 id="colophon-title">Colophon</h2>
   <dl>
     <div>
