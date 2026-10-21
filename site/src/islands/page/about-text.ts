@@ -24,7 +24,7 @@ const abisko: AboutPanel = {
   stood: {
     // receipt: 3 px = abisko-island.md:61 and :93 (reported; the engine's cut, commit 4913c83d, at 2000x1200)
     text:
-      'My photograph of the pine has no GPS and no time on it, so where I stood is not known. The island was built the other way round: a camera was chosen, and the pine, the trees behind it and the fell were traced through it off my frame, pixel by pixel. Enter ends in that camera and lands on my photograph within 3 px.',
+      'My photograph of the pine has no GPS and no time on it, so where I stood is not known. The island was built to fit the photograph instead: a camera was chosen, and the pine, the trees behind it and the fell were traced through it off my frame, pixel by pixel. Enter ends in that camera and lands on my photograph within 3 px.',
     // receipt: 3 px = abisko-island.md:93 (reported)
     number: 'Enter lands within 3 px',
     picture: {
@@ -89,7 +89,7 @@ const abisko: AboutPanel = {
   },
   // receipt: 03:12 CET, 22 March 2025, Kp 6− = abisko-island.md:95; receipts/abisko-island/09-activity-recompute.txt:2 and 01-magnetometer-kp.txt (verified)
   notice:
-    'The island’s brightest minute, worked out from the observatory’s record, is 03:12 CET on 22 March 2025. It falls inside the four nights’ only Kp 6− interval, an index the island never reads.',
+    'The island’s brightest minute, worked out from the observatory’s record, is 03:12 CET on 22 March 2025. It falls inside the four nights’ only Kp 6− interval, a global storm index the island never reads.',
 };
 
 const sandToSea: AboutPanel = {
@@ -218,7 +218,7 @@ const highPlaces: AboutPanel = {
     },
     {
       what: 'The rock and the faults on the cut faces',
-      from: 'Geologische Einheiten Österreichs 1:50.000, INSPIRE GeologicFault 1:50.000 and Profil 8 of the Geologische Karte der Dachsteinregion; GeoSphere Austria',
+      from: 'Geologische Einheiten Österreichs 1:50.000, INSPIRE GeologicFault 1:50.000 and Profil 8 of the Geologische Karte der Dachsteinregion (G. W. Mandl et al.); GeoSphere Austria',
       licence: CC_BY,
     },
     {
@@ -237,17 +237,17 @@ const highPlaces: AboutPanel = {
     pictures: [
       {
         src: '/about/high-places-island/trees-before.jpg',
-        width: 1000,
-        height: 506,
-        alt: 'The forested slope seen from above at a steep angle, drawn as soft rounded blobs.',
+        width: 520,
+        height: 300,
+        alt: 'A close crop of the forest seen from above at a steep angle, the trees drawn as soft rounded blobs with dark rims.',
         // receipt: 55° = high-places-island.md:275 (the forest-angles sheet, 45 and 55 degrees)
         caption: 'Before, looking down at 55°.',
       },
       {
         src: '/about/high-places-island/trees-after.jpg',
-        width: 1000,
-        height: 506,
-        alt: 'The same view after the change: pointed spruces and round beech crowns.',
+        width: 520,
+        height: 300,
+        alt: 'The same crop after the change: pointed spruces and round crowns standing apart.',
         // receipt: 55° = high-places-island.md:275
         caption: 'After, at the same 55°.',
       },
@@ -255,7 +255,7 @@ const highPlaces: AboutPanel = {
   },
   // receipt: 1 m, 44 m, about 48, 47 = high-places-island.md:99, :210 (reported, log:638)
   notice:
-    'One height comes from my photograph rather than the survey: the spire. A 1 m laser grid misses most of a thin spire; the survey reads 44 m above the lake, my photograph implies about 48, and the model’s stands at 47.',
+    'One height comes from my photograph rather than the survey: the spire. A 1 m laser grid catches little of a thin spire; the survey reads 44 m above the lake, my photograph implies about 48, and the model’s spire stands at 47.',
 };
 
 const australia: AboutPanel = {
@@ -430,12 +430,11 @@ const wyoming: AboutPanel = {
     // receipt: 76 m = wyoming-island.md:176 (verified)
     number: '76 m off a cliff, onto a crest',
     picture: {
-      src: '/about/wyoming-island/skyline-map.jpg',
-      width: 1600,
-      height: 1071,
-      alt: 'A shaded relief map of the valley below the Tetons with five coloured wedges, one for each photograph, showing where each was taken and which way it looked, and the five photographs beside the map.',
-      // receipt: 10 m = wyoming-island.md:40 (the 1/3 arc-second DEM, about 10 m), the map's own title
-      caption: 'Where each photograph was taken, solved from its skyline against the USGS 10 m elevation model: a dot for the best fit, a wedge for the view, tinted squares for every spot that fits nearly as well. The triangle is my phone’s fix at the river bend.',
+      src: '/about/wyoming-island/crest-map.jpg',
+      width: 900,
+      height: 900,
+      alt: 'A slope map of the hill: steep ground in red and yellow, the skyline-only spot on the red cliff, the spot found with the ground on the gentle crest below it, and the gentle spots tried as blue dots.',
+      caption: 'The hill from above, the steepest ground in red. The skyline alone put the camera on the cliff; asked for gentle ground, it moved to the crest.',
     },
   },
   made: [
@@ -511,7 +510,7 @@ const wyoming: AboutPanel = {
     },
     {
       what: 'The riders’ bodies and clothes',
-      from: 'MakeHuman hm08 base mesh and the MakeHuman system assets; Data Collection AB, Joel Palmius and Jonas Hauquier',
+      from: 'MakeHuman hm08 base mesh (MakeHuman community) and the MakeHuman system assets pack (Data Collection AB, Joel Palmius and Jonas Hauquier)',
       licence: 'CC0 1.0',
       href: 'https://makehumancommunity.org',
     },
@@ -534,9 +533,9 @@ const wyoming: AboutPanel = {
       {
         src: '/about/wyoming-island/tree-line.jpg',
         width: 1100,
-        height: 1325,
-        alt: 'Four of my photographs from the ride, each with a red line along the first row of trees and a cyan line where the laser survey predicts it from the solved spot; the two lines run together.',
-        caption: 'After: my first row of trees in red, the survey’s prediction from each solved spot in cyan.',
+        height: 276,
+        alt: 'My photograph of two riders crossing the sage toward the Tetons, with a red line along the first row of trees and a cyan line where the laser survey predicts it from the solved spot; the two run together.',
+        caption: 'After: from the solved spot, the survey’s row of treetops (cyan) on mine (red).',
       },
     ],
   },
