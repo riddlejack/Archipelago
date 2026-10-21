@@ -5,7 +5,8 @@
 //
 // Left out:
 //   - island files (/_islands/**) that no run of fetched.mjs asked for and whose file name appears in no built page,
-//     script, style or JSON (so a file the code can still name ships; a rejected bake nothing names does not);
+//     script, style or JSON (so a file the code can still name ships; a rejected bake nothing names does not); but
+//     every file directly in an island's fallback folder ships (FALLBACK below);
 //   - the lab pages (/lab/**), but on main the islands page and what is under it (/lab/islands/, its sources page
 //     included); at release the islands page is /photography/ and every lab page is left out (ISLANDS_HREF,
 //     islands-href.mjs; --keep-lab keeps all);
@@ -30,6 +31,14 @@ const kind = flag('kind', 'preview');
 const site = flag('site', 'https://jackriddle.com').replace(/\/$/, '');
 const [dist, fetchedDir, out] = argv.filter((a, i) => !a.startsWith('--') && !['--kind', '--site'].includes(argv[i - 1]));
 if (!dist || !fetchedDir || !out || !['preview', 'production'].includes(kind)) { console.error('usage: cut.mjs <dist> <fetchedDir> <outDir> [--kind preview|production] [--site <origin>] [--keep-lab]'); process.exit(2); }
+/** The islands page's pictures, films and trips for every window and for a machine that cannot run an island
+ *  (site/src/islands/page/fallback.ts, trip.ts, components/Trip.astro): /_islands/<id>/fallback/<file>, the file
+ *  chosen at run time from fallbacks.json by the window's shape and size (wide or tall, poster-<h>, trip-a-<h> ...),
+ *  so a visit at one window fetches a few of them and names none. All ship, but the capture's record (fallback.json)
+ *  and anything in a folder below (a capture written one level too deep). Until October 21 the cut kept only what
+ *  fetched.mjs's 2000 x 1200 visits fetched: a phone's film, the wide film and stills, the smaller posters and the
+ *  trips at other heights were left out (about 540 MB). */
+const FALLBACK = /^\/_islands\/[^/]+\/fallback\/(?!fallback\.json$)[^/]+$/;
 /** Pages superseded and linked from nothing: never uploaded (their folder, every file in it). */
 const SUPERSEDED = ['/photography/hallstatt/'];
 if (existsSync(out)) { console.error(`${out} exists: remove it first`); process.exit(2); }
@@ -52,7 +61,7 @@ const left = [];
 const ship = [];
 for (const f of files) {
   let why = null;
-  if (f.path.startsWith('/_islands/') && !fetched.has(f.path) && !named(f.path)) why = 'island file never fetched and named nowhere';
+  if (f.path.startsWith('/_islands/') && !fetched.has(f.path) && !named(f.path) && !FALLBACK.test(f.path)) why = 'island file never fetched and named nowhere';
   else if (!keepLab && f.path.startsWith('/lab/') && !(ISLANDS_IN_LAB && f.path.startsWith(ISLANDS_HREF))) why = 'lab page';
   else if (SUPERSEDED.some((d) => f.path.startsWith(d))) why = 'superseded page, linked from nothing';
   (why ? left : ship).push({ ...f, why });
