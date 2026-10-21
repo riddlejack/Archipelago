@@ -1,0 +1,278 @@
+/* The kit: every value the site decides, in one place (kit-shell, October 21, 2026).
+ *
+ * Every main-site page (the homepage, About, the Projects index, every project page) and the kit's components
+ * import this file and never restate a value: a page says `color: var(--ink)` and `font: var(--weight) var(--t-body) /
+ * var(--lh-body) var(--font-text)`, never a hex or a px of its own. The specimen at /lab/kit/ renders this file.
+ *
+ * Three kits live here as variants of the same names, so a page re-skins by one attribute on <html>:
+ *   (none) or data-kit="paper"   the working kit (section 1)
+ *   data-kit="field"             the cartographic stance (section 3)
+ *   data-kit="ledger"            the printed-report stance (section 4)
+ * Two grounds: light is the default everywhere a visitor reads. `data-ground="dark"` on <html> or on any element
+ * swaps the ramp and the roles under it (the islands page's void, a dark figure frame on the specimen).
+ *
+ * The constants every kit keeps (.claude/skills/site-direction/SKILL.md): a serif for display, one sans at one
+ * weight for everything else, a mono for captions and data; a twelve-step grey ramp with a hue bias from the
+ * accent; one accent, sampled from the lighthouse photograph (mallorca-20250406-013), used only for the mark, the
+ * "you are here" marker, inline links, ::selection, one rule and figure accents; 1 px rules, 1.5 px strokes;
+ * springs for travel, 100 to 200 ms for colour and opacity; a light near-neutral ground.
+ *
+ * Names: --font-*, --weight; --t-* sizes with --lh-* line heights; --w-* widths (the figure ladder); --g1..--g12 the
+ * ramp; roles --bg, --ink, --rule, --fill; --accent; --hair, --stroke; --r-* radii; --s-* space; --dur-*, --ease*,
+ * --spring*; --fig-* the drawn-figure palette; --nav-*, --wordmark-*; --over-* inks over a photograph.
+ */
+
+/* ---------------------------------------------------------------- 1. The working kit: Paper (default) */
+:root {
+  color-scheme: light;
+
+  /* faces (self-hosted, styles/fonts.css; licences in public/fonts/LICENCES.md) */
+  --font-display: 'Newsreader', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+  --font-text: 'Geist', ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+  --font-prose: var(--font-text); /* the article's running text (Ledger sets the serif) */
+  --font-mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  --weight: 400; /* the one weight */
+  --weight-display: 400;
+  --italic-face: var(--font-display); /* a single emphasised word drops into the serif italic */
+
+  /* type: sizes and the line height that goes with each (4 px steps) */
+  --t-caption: 12px;
+  --lh-caption: 16px;
+  --t-label: 13px;
+  --lh-label: 20px;
+  --t-small: 14px;
+  --lh-small: 20px;
+  --t-body: 17px;
+  --lh-body: 28px;
+  --t-lead: 21px;
+  --lh-lead: 32px;
+  --t-h3: 24px;
+  --lh-h3: 32px;
+  --t-h2: 32px;
+  --lh-h2: 40px;
+  --t-h1: 48px;
+  --lh-h1: 56px;
+  --t-display: clamp(44px, 4.6vw, 76px);
+  --lh-display: 1.04;
+  --track-display: -0.018em;
+  --track-h: -0.01em;
+  --track-label: 0.06em; /* uppercase mono labels only */
+  --prose-max: 72ch; /* at most 75 characters a line */
+
+  /* widths: the figure ladder (π0: prose, chart, video, diagram) and the page */
+  --w-prose: 720px;
+  --w-chart: 960px;
+  --w-video: 1040px;
+  --w-diagram: 1280px;
+  --w-page: 1440px;
+  --gutter: clamp(16px, 4vw, 64px);
+
+  /* the grey ramp, light: 1 is the page, 12 the ink; a slight warmth from the lamp */
+  --g1: #fcfbf9;
+  --g2: #f8f7f4;
+  --g3: #f3f1ee;
+  --g4: #edebe7;
+  --g5: #e7e4df;
+  --g6: #e0ddd7;
+  --g7: #d8d4cd;
+  --g8: #c3beb6;
+  --g9: #8e8982;
+  --g10: #827d76;
+  --g11: #6b665f;
+  --g12: #1a1816;
+
+  /* roles */
+  --bg: var(--g1); /* the page */
+  --bg-sheet: #ffffff; /* a card or figure sheet on the page */
+  --ink: var(--g12); /* text */
+  --ink-2: var(--g11); /* de-emphasis: dates, captions, names in sentences, links at rest in a list */
+  --ink-3: var(--g9); /* the quietest labels */
+  --rule: var(--g5); /* hairlines */
+  --rule-soft: var(--g4);
+  --fill: var(--g3); /* a quiet surface */
+  --fill-hover: var(--g4); /* its hover, one step */
+
+  /* the accent: sampled from the lighthouse photograph (the lamp and the road's light trails), P3 where the screen has it */
+  --accent: #d9862a;
+  --accent-p3: color(display-p3 0.86 0.54 0.2);
+  --accent-ink: #ffffff; /* text on the accent */
+  --selection-bg: var(--accent);
+  --selection-ink: var(--accent-ink);
+  --link: var(--accent);
+  --link-hover: var(--ink);
+
+  /* lines */
+  --hair: 1px;
+  --stroke: 1.5px;
+
+  /* radii */
+  --r-1: 4px;
+  --r-2: 8px;
+  --r-3: 12px;
+  --r-4: 24px;
+  --r-round: 999px;
+
+  /* space, on an 8 px grid */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+  --s-8: 64px;
+  --s-9: 96px;
+  --s-10: 128px;
+  --section-gap: var(--s-9); /* between sections: clearly larger than any gap inside one */
+  --block-gap: var(--s-5); /* between blocks of prose */
+  --figure-gap: var(--s-7); /* above and below a figure */
+  --heading-above: var(--s-7); /* more above a heading than below */
+  --heading-below: var(--s-4);
+
+  /* motion: colour and opacity in 100 to 200 ms; anything that travels on a spring */
+  --dur-1: 120ms; /* feedback: hover fills, link colour */
+  --dur-2: 180ms; /* state: controls, tooltips */
+  --dur-3: 320ms; /* layout and overlays */
+  --dur-4: 600ms; /* one authored moment per page */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-out: cubic-bezier(0.23, 0.88, 0.26, 0.92);
+  --spring: linear(0, 0.1168, 0.3288, 0.5299, 0.6879, 0.8007, 0.8766, 0.9255, 0.9561, 0.9747, 0.9857, 0.9921, 0.9957, 0.9978, 0.9989, 0.9994, 0.9997, 0.9999, 1, 1, 1, 1, 1, 1, 1); /* stiffness 240, damping 30, over --spring-dur */
+  --spring-dur: 900ms;
+  --spring-soft: linear(0, 0.1504, 0.4652, 0.7841, 1.0182, 1.1417, 1.1707, 1.14, 1.0849, 1.0314, 0.9935, 0.9745, 0.971, 0.977, 0.9866, 0.9955, 1.0017, 1.0046, 1.0049, 1.0038, 1.0021, 1.0006, 0.9996, 0.9992, 0.9992, 0.9994, 0.9997, 0.9999, 1.0001, 1.0001, 1.0001, 1.0001, 1.0001); /* 150/12: a figure that is meant to be watched */
+  --spring-soft-dur: 1600ms;
+
+  /* drawn figures (sanctioned inside diagrams and charts only): faint graph paper, bordered cards, a hard offset shadow */
+  --fig-bg: var(--g2);
+  --fig-grid: rgb(0 0 0 / 0.07);
+  --fig-grid-dot: rgb(0 0 0 / 0.14);
+  --fig-grid-size: 16px;
+  --fig-card-bg: var(--bg-sheet);
+  --fig-card-border: var(--g8);
+  --fig-shadow: 3px 3px 0 var(--fig-card-border);
+  --fig-ink: var(--ink);
+  --fig-ink-2: var(--ink-2);
+  --fig-accent: var(--accent);
+  --fig-accent-soft: #f6dcbd; /* the accent's tint for fills behind the accent */
+  --fig-stroke: var(--stroke);
+
+  /* chrome: the wordmark and the nav */
+  --nav-h: 64px;
+  --wordmark-font: var(--font-display);
+  --wordmark-size: 22px;
+  --wordmark-track: 0;
+  --nav-size: var(--t-small);
+
+  /* inks for words set over a photograph (the homepage's lighthouse) */
+  --over-ink: #ffffff;
+  --over-ink-2: rgb(255 255 255 / 0.74);
+  --over-rule: rgb(255 255 255 / 0.28);
+
+  /* a quiet filled button (never a thin outlined pill) */
+  --button-bg: var(--ink);
+  --button-ink: var(--bg);
+  --button-bg-hover: var(--g11);
+  --button-radius: var(--r-2);
+}
+
+/* ---------------------------------------------------------------- 2. The dark ground (the islands page's void, a dark figure frame) */
+[data-ground='dark'] {
+  color-scheme: dark;
+  --g1: #0f1013;
+  --g2: #141518;
+  --g3: #1a1b1f;
+  --g4: #212226;
+  --g5: #27282d;
+  --g6: #2f3036;
+  --g7: #393a41;
+  --g8: #4d4e56;
+  --g9: #74757d;
+  --g10: #80818a;
+  --g11: #a5a5ad;
+  --g12: #ebe9e4;
+  --bg: var(--g1);
+  --bg-sheet: var(--g2);
+  --ink: var(--g12);
+  --ink-2: var(--g11);
+  --ink-3: var(--g9);
+  --rule: var(--g5);
+  --rule-soft: var(--g4);
+  --fill: var(--g3);
+  --fill-hover: var(--g4);
+  --fig-bg: var(--g2);
+  --fig-grid: rgb(255 255 255 / 0.07);
+  --fig-grid-dot: rgb(255 255 255 / 0.14);
+  --fig-card-bg: var(--g3);
+  --fig-card-border: var(--g7);
+  --fig-accent-soft: #3d2d1c;
+  --button-bg: var(--g12);
+  --button-ink: var(--g1);
+  --button-bg-hover: #ffffff;
+}
+
+/* ---------------------------------------------------------------- 3. Field: the cartographic stance */
+html[data-kit='field'] {
+  --font-display: 'Crimson Pro', 'Iowan Old Style', Georgia, serif;
+  --font-text: 'Public Sans', ui-sans-serif, system-ui, sans-serif;
+  --font-prose: var(--font-text);
+  --font-mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+  --t-display: clamp(46px, 4.8vw, 80px);
+  --track-display: -0.012em;
+  /* the dusk: the ramp leans blue */
+  --g1: #fafbfc;
+  --g2: #f5f7f9;
+  --g3: #eff2f5;
+  --g4: #e8ecf0;
+  --g5: #e1e6eb;
+  --g6: #d9dfe5;
+  --g7: #cfd6dd;
+  --g8: #b8c1ca;
+  --g9: #838c96;
+  --g10: #78818b;
+  --g11: #616a74;
+  --g12: #141a21;
+  /* the accent: the dusk's blue at the horizon against the road's amber (both sampled); blue leads */
+  --accent: #2f6fb0;
+  --accent-p3: color(display-p3 0.22 0.43 0.68);
+  --accent-ink: #ffffff;
+  --fig-accent-soft: #d6e4f3;
+  --fig-grid: rgb(20 40 70 / 0.1);
+  --fig-grid-dot: rgb(20 40 70 / 0.2);
+  --wordmark-size: 23px;
+}
+
+/* ---------------------------------------------------------------- 4. Ledger: the printed-report stance */
+html[data-kit='ledger'] {
+  --font-display: 'Charis SIL', Charter, 'Iowan Old Style', Georgia, serif;
+  --font-text: 'Source Sans 3', ui-sans-serif, system-ui, sans-serif;
+  --font-prose: var(--font-display); /* prose in the text serif */
+  --font-mono: 'Source Code Pro', ui-monospace, Menlo, monospace;
+  --t-body: 18px;
+  --lh-body: 28px;
+  --t-display: clamp(40px, 4vw, 64px);
+  --track-display: -0.01em;
+  --track-label: 0.08em; /* small capitals for labels */
+  /* near-neutral, an ink bias */
+  --g1: #fcfcfb;
+  --g2: #f7f7f6;
+  --g3: #f2f2f0;
+  --g4: #ebebe9;
+  --g5: #e4e4e2;
+  --g6: #dcdcda;
+  --g7: #d3d3d0;
+  --g8: #bdbdb9;
+  --g9: #878784;
+  --g10: #7c7c79;
+  --g11: #65655f;
+  --g12: #121314;
+  /* the accent: ink-dark, the sea's navy under the lighthouse (the photograph's own average is #0b2134) */
+  --accent: #173a5e;
+  --accent-p3: color(display-p3 0.1 0.23 0.36);
+  --accent-ink: #ffffff;
+  --fig-accent-soft: #d5dde6;
+  --fig-shadow: none; /* a ledger rules; it does not shadow */
+  --fig-card-border: var(--g7);
+  --r-1: 2px;
+  --r-2: 4px;
+  --r-3: 6px;
+  --button-radius: 3px;
+}
