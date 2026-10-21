@@ -279,7 +279,8 @@ if (mode === 'end') {
     await page.send('Page.navigate', { url });
     if (!(await until(page, `window.__room?.state === 'end'`, 90000))) throw new Error('the room never came to its end state');
     await sleep(1500);
-    const foot = await ev(page, 'document.documentElement.scrollHeight - document.documentElement.clientHeight');
+    // (the ground's last window: since October 21 the room's colophon follows it, so it is no longer the page's last)
+    const foot = await ev(page, 'Math.round(window.__room?.ending?.footTop?.() ?? (document.documentElement.scrollHeight - document.documentElement.clientHeight))');
     await ev(page, `window.scrollTo(0, ${foot - 5 * H})`);
     if (!LIVE && !(await until(page, `window.__wyEndFilm?.ready?.()`, 60000))) throw new Error(`the ending's film never came: ${await ev(page, 'JSON.stringify(window.__wyEndFilmWhy ?? null)')}`);
     await sleep(1000);

@@ -113,7 +113,12 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
     for (const a of anims.splice(0)) a.cancel();
     coverBand(false);
   };
-  const height = document.documentElement.scrollHeight;
+  // The ground's height: the page down to the colophon (October 21, 2026: the room ends, as every room does, with its
+  // colophon and the way on, on the page's plain olive under the ground; ?end=old hides it and the ground is the whole
+  // page, as before). The ground's last window, where the ending tilts to the range, is the window above it.
+  const colophon = root.querySelector<HTMLElement>('#colophon');
+  const colTop = colophon && colophon.getClientRects().length ? Math.round(colophon.getBoundingClientRect().top + window.scrollY) : 0;
+  const height = colTop > 0 ? colTop : document.documentElement.scrollHeight;
   const sections = (): Record<string, [number, number]> =>
     Object.fromEntries([...root.querySelectorAll<HTMLElement>('section[data-visit]')].map((s) => { const r = s.getBoundingClientRect(); return [s.id, [Math.round(r.top + scrollY), Math.round(r.bottom + scrollY)]]; }));
   Object.assign(window as unknown as Record<string, unknown>, { __wyRoom: { height, railW, words, column: [col.left, col.width], sections, heightNow: () => document.documentElement.scrollHeight } });
@@ -173,6 +178,8 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
   }
   root.dataset.wy = 'loading';
   if (inks) window.addEventListener('scroll', inks.update, { passive: true });
+  // under the ground's foot the rail stands on the plain olive, as on the first screen: the light ink (a band of its own)
+  if (inks && colTop > 0) inks.add(-1, { ...plain, top: colTop, h: document.documentElement.scrollHeight - colTop });
   // (wyfilm) the first scroll's move as a film (lab/_wyoming-room-film.ts), fetched now while the photograph is up, laid
   // beside the engine's window; null (the live move) where no film holds this window's part, or ?wyfilm=0
   const islandEl = document.getElementById('island');

@@ -1528,6 +1528,8 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   function filmServes(): boolean { return !!film && (filming || filmed || film.ready()); }
   const ending = mountEnding({
     host, q, setPath, setMode, place, drawOnce, ready: () => state === 'end' && !prepping, foot: footOf,
+    // (endings) the ground's foot: the page goes on under it (the room's colophon), so the ending's window is the ground's
+    end: () => total,
     pause: async () => { stopped = true; await settled(); },
     resume: async () => { await setMode(false); if (state === 'end') { stopped = false; pump(); } },
   });

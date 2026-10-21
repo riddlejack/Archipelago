@@ -20,6 +20,13 @@
 // and where none holds the window, the live tilt as before. Reduced motion: its last frame, faded in. The way up as
 // the live one's (the window laid on the page goes down with it); a tilt cut short goes on from where it stood.
 // ?endfilm=0 (or ?wyfilm=0): the live tilt; ?endfilm=<film name>.
+// (endings, October 21, 2026) THE FOOT IS THE GROUND'S, NOT THE PAGE'S. The room's colophon and its way on now follow
+// the ground (photography/wyoming/_Colophon.astro, on the plain olive), so "the page's last window" is the ground's
+// last window (api.end: the ground's height; without it, the page's as before). Coming down, the tilt starts when the
+// page reaches that window (or passes it between two scroll events) and plays on its clock; going on down, the picture
+// laid on the page over that window goes up with it, still playing, and is put away once it is out of the window.
+// Going up from it is as before (the tilt stops where it stands and goes down with the page). ?end=old: the page ends
+// at the ground's foot again (the colophon hidden), so all of this is as it was.
 // Switches: ?ending=0 ?endSecs=2 ?endBack= (the eye, metres east of the foot's middle; default as far as 2 m inside the sage's east end allows, at most 45, which was the default until r9-wyroom) ?endUp=5 (metres over the ground)
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { getEvening } from './_wyoming-room-night';
@@ -37,6 +44,8 @@ export interface EndingApi {
   q: URLSearchParams;
   /** (wyfilm2) the foot's path for this window (the film's crops) */
   foot?: () => FootPath;
+  /** (endings) the ground's foot, document px: its last window is the ending's (default: the page's height) */
+  end?: () => number;
 }
 const ease = (t: number): number => t * t * t * (t * (t * 6 - 15) + 10);
 const NIGHT = 'rgb(51, 68, 105)'; // the night stop's multiplier (0.2, 0.265, 0.41): ?night=full only
@@ -61,23 +70,35 @@ export function mountEnding(api: EndingApi) {
   glow.style.cssText = `position:absolute;inset:0;background:linear-gradient(to bottom, rgba(255, 150, 92, 0.3) 0%, rgba(255, 158, 96, 0.46) 33%, rgba(255, 150, 90, 0.16) 41%, rgba(255, 150, 90, 0) 48%);mix-blend-mode:screen;display:none;pointer-events:none;z-index:2`;
   if (!full) host.appendChild(glow);
   // the link to the next room: the page's own (in its foot slot) is under the engine's window, so a copy stands in it
-  const link = document.querySelector<HTMLElement>('.wy-next');
+  // (the old ending's link, ?end=old only: hidden otherwise, and then no copy)
+  const linkEl = document.querySelector<HTMLElement>('.wy-next');
+  const link = linkEl && linkEl.getClientRects().length ? linkEl : null;
   let copy: HTMLElement | null = null;
   if (link) { copy = link.cloneNode(true) as HTMLElement; copy.style.cssText = `left:${Math.round(link.getBoundingClientRect().left)}px;z-index:3;display:none`; host.appendChild(copy); }
   const root = document.documentElement;
+  /** the ground's foot and its last window's top, document px */
+  const footEnd = (): number => api.end?.() ?? root.scrollHeight;
+  const lastTop = (): number => footEnd() - root.clientHeight;
   // (wyfilm2) the film, asked for as the page nears its foot
   let film: EndFilm | null = null, asked = false;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const askFilm = (): void => {
     if (asked || !api.foot || q.get('endfilm') === '0' || q.get('wyfilm') === '0') return;
-    if (window.scrollY < root.scrollHeight - 6 * root.clientHeight) return;
+    if (window.scrollY < footEnd() - 6 * root.clientHeight) return;
     asked = true;
     void import('./_wyoming-room-film')
       .then((m) => m.mountEndFilm(host, { W: window.innerWidth, H: window.innerHeight, dpr: Math.min(window.devicePixelRatio || 1, 2) }, api.foot!(), q))
       .then((f) => { film = f; (window as any).__wyEndFilm = f; })
       .catch((e) => console.warn('the ending film:', e));
   };
-  const atFoot = (): boolean => window.scrollY >= root.scrollHeight - root.clientHeight - 2;
+  const atFoot = (): boolean => Math.abs(window.scrollY - lastTop()) <= 2;
+  /** below the ground's last window (into the colophon) */
+  const pastFoot = (): boolean => window.scrollY > lastTop() + 2;
+  /** whether any of the ground's last window is in the window */
+  const footSeen = (): boolean => window.scrollY > lastTop() - root.clientHeight + 1 && window.scrollY < footEnd() - 1;
+  /** the page at the ground's last window, or carried across it since the last scroll */
+  let lastY = window.scrollY;
+  const reached = (): boolean => { const y = window.scrollY, t = lastTop(), was = lastY; lastY = y; return atFoot() || (was - t) * (y - t) < 0; };
   const OLD = q.get('wypolish') === 'old';
   let run = 0;
   /** put away: hidden, the grade and the link's copy off, the room's path and the strips' making back */
@@ -114,7 +135,7 @@ export function mountEnding(api: EndingApi) {
     const s = host.style;
     if (!on) { for (const k of ['position', 'inset', 'top', 'left', 'width', 'height', 'transform']) s.removeProperty(k); return; }
     const pr = (host.parentElement ?? root).getBoundingClientRect();
-    const top = root.scrollHeight - root.clientHeight - window.scrollY - pr.top; // the page's last window, in the parent's box
+    const top = lastTop() - window.scrollY - pr.top; // the ground's last window, in the parent's box
     // (the engine's own canvas is fixed in it: a transform makes the window the box it is fixed to, and clipped by)
     s.position = 'absolute'; s.inset = 'auto'; s.transform = 'translateZ(0)';
     s.left = `${-pr.left}px`; s.top = `${top}px`; s.width = `${root.clientWidth}px`; s.height = `${root.clientHeight}px`;
@@ -122,6 +143,8 @@ export function mountEnding(api: EndingApi) {
   window.addEventListener('resize', () => { if (anchored) anchor(true); });
   const leave = async (): Promise<void> => {
     if (OLD || !anchored) return leaveFade();
+    // (endings) on down into the colophon: the picture goes up with the page and plays on; away once out of the window
+    if (pastFoot()) { if (!footSeen()) void away(++run); return; }
     if (st.phase !== 'up' && st.phase !== 'held') return;
     ++run; // (the tilt stops where it stands)
     if (st.film) film?.pause();
@@ -130,10 +153,10 @@ export function mountEnding(api: EndingApi) {
     slide();
   };
   /** on each scroll while it goes with the page */
-  const slide = (): void => {
+  const slide = (hit = atFoot()): void => {
     if (st.phase !== 'leaving' || !anchored) return;
-    if (atFoot()) { if (st.film) { filmOn(); return; } if (st.v > 0.0005) tilt(false); else st.phase = 'held'; return; }
-    if (window.scrollY > root.scrollHeight - 2 * root.clientHeight + 1) return; // some of it still in the window
+    if (hit) { if (st.film) { filmOn(); return; } if (st.v > 0.0005) tilt(false); else st.phase = 'held'; return; }
+    if (footSeen()) return; // some of it still in the window
     void away(++run);
   };
   /** the u (s from the tilt's start) at which the tilt stands at v */
@@ -194,7 +217,8 @@ export function mountEnding(api: EndingApi) {
     await api.setMode(true);
     api.place(1);
     await api.drawOnce();
-    if (!atFoot() || id !== run) { st.phase = 'held'; host.style.opacity = '0'; return void leaveFade(); }
+    // (endings) given up only if the ground's last window has left the window meanwhile (it is laid on the page)
+    if (!(OLD ? atFoot() : footSeen()) || id !== run) { st.phase = 'held'; host.style.opacity = '0'; return void leaveFade(); }
     veil.style.display = 'block'; glow.style.display = 'block';
     if (copy) copy.style.display = '';
     if (!OLD) anchor(true);
@@ -205,11 +229,12 @@ export function mountEnding(api: EndingApi) {
   };
   window.addEventListener('scroll', () => {
     askFilm();
-    if (st.phase === 'off' && atFoot()) void play();
+    const hit = reached();
+    if (st.phase === 'off' && hit && footSeen()) void play();
     else if ((st.phase === 'up' || st.phase === 'held') && !atFoot()) void leave();
-    else if (st.phase === 'leaving') slide();
+    else if (st.phase === 'leaving') slide(hit);
   }, { passive: true });
   askFilm();
-  Object.assign(st, { film: false, filmInfo: () => film?.info() ?? null, play, leave, at: async (v: number) => { st.v = v; api.place(v); await api.drawOnce(); } });
+  Object.assign(st, { film: false, filmInfo: () => film?.info() ?? null, footTop: lastTop, play, leave, at: async (v: number) => { st.v = v; api.place(v); await api.drawOnce(); } });
   return st;
 }

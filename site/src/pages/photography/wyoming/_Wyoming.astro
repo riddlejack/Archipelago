@@ -21,12 +21,14 @@ import { share } from '../../../lib/share';
 import { groundPalette } from '../../../components/room/room';
 import WyomingCast from '../../lab/_WyomingCast.astro';
 import Rail from './_Rail.astro';
+import Colophon from './_Colophon.astro';
 import { DAY_GROUND, OPEN, OPENER, RIDE_TITLE, SLOTS, TITLE, roomPhotos, roomTrips, wyomingRoom } from './_room';
 import { nextRoom } from '../../../lib/next-room';
 import { weatherAt } from './_records';
 
 const room = wyomingRoom();
-/** The link at the foot, to the next room in Jack's order (lib/next-room.ts; Wyoming is last, so the first). */
+/** The old link at the foot, over the ending's range, to the next room in Jack's order (lib/next-room.ts; Wyoming is
+ *  last, so the first): ?end=old only since October 21, 2026 (the room ends under its colophon, RoomEnd.astro). */
 const { title: NEXT_ROOM_TITLE, href: NEXT_ROOM_HREF } = nextRoom('wyoming');
 const photos = roomPhotos();
 const lightIds = new Set(room.layout!.filter((s) => s.ground === 'light').flatMap((s) => s.items.flatMap((it) => (it.kind === 'photo' ? [it.id] : it.kind === 'row' ? it.cells.flatMap((c) => ('id' in c ? [c.id] : [])) : []))));
@@ -91,8 +93,9 @@ const hours = Object.fromEntries(
       <div slot={SLOTS.breathB} class="wy-slot wy-open" data-slot={SLOTS.breathB} style={`height:${OPEN[SLOTS.breathB] * 100}vh`}></div>
       <div slot={SLOTS.openFire} class="wy-slot wy-open" data-slot={SLOTS.openFire} style={`height:${OPEN[SLOTS.openFire] * 100}vh`}></div>
       <div slot={SLOTS.foot} class="wy-slot wy-open wy-foot" data-slot={SLOTS.foot} style={`height:${OPEN[SLOTS.foot] * 100}vh`}>
-        <a class="wy-next" href={NEXT_ROOM_HREF}><span>Next</span>{NEXT_ROOM_TITLE}</a>
+        <a class="wy-next" data-room-end-old href={NEXT_ROOM_HREF}><span>Next</span>{NEXT_ROOM_TITLE}</a>
       </div>
+      <Colophon slot="colophon" />
       <Rail slot="instrument" />
     </Room>
     <script type="application/json" is:inline data-wy-times set:html={JSON.stringify(times)} />
@@ -274,7 +277,15 @@ const hours = Object.fromEntries(
     letter-spacing: -0.01em;
     color: #fdfbf3;
   }
-  /* the foot: the link to the next room, over the night ground and then the range (lab/_wyoming-room-ending.ts) */
+  /* the foot: the ground's last screen, where the camera tilts back up to the range (lab/_wyoming-room-ending.ts); the
+     link to the next room over it is the old ending (?end=old: then the page ends here, without the colophon) */
+  html[data-room-end='old'] .room[data-room='wyoming'] #colophon {
+    display: none;
+  }
+  /* on the plain page the foot held only that link: without it, nothing (the colophon follows the last row) */
+  html:not([data-room-end='old']) .room[data-room='wyoming'][data-wy-plain] .wy-foot {
+    display: none;
+  }
   .room[data-room='wyoming'] .wy-foot {
     z-index: 6;
   }

@@ -1,0 +1,187 @@
+---
+// The Wyoming room's colophon (October 21, 2026), in the shape of the other rooms' (Abisko's the model): where and
+// when the photographs are placed, then what the room's ground and records are drawn from, each source with the
+// credit its licence asks for, then the way on (components/room/RoomEnd.astro). The standing line is the rail's; it is
+// not repeated here. Since October 9 the room stands on the island's ground (lab/_wyoming-room.ts mounts
+// islands/wyoming at the river bend; its living touches, the riders and the elk, are off in the room), so its sources
+// are the island's: site/src/islands/SOURCES.md ("Wyoming") and islands/page/colophon.ts. The figures and names below
+// are read from the records the room is drawn from, and the sentences are checked against them at build time, as the
+// first room's colophon was (_first/Colophon.astro). It stands on the page's plain olive under the ground's foot, in
+// the rail's light inks for that olive (_ink.ts LIGHT: 5.2:1 and 4.6:1).
+import { content } from '../../../lib/content';
+import bend from '../../../islands/wyoming/data/bend.json';
+import record from '../../../islands/wyoming/data/record.json';
+import range from '../../lab/_wyoming-range.json';
+import { WEATHER, WEATHER_SPAN } from './_records';
+import { CAMERA_CLOCK, DATES, roomPhotos } from './_room';
+import RoomEnd from '../../../components/room/RoomEnd.astro';
+
+// ---- the photographs: what Where and When say, checked against the content set
+const photos = roomPhotos();
+const verified = photos.filter((p) => p.location.confidence === 'verified');
+const camera = photos.filter((p) => p.location.confidence !== 'verified');
+if (!camera.every((p) => p.location.confidence === 'area')) throw new Error('wyoming colophon: a camera frame is placed more closely than "area"; reword Where');
+if (verified.length !== 2 || !verified.every((p) => p.location.source === 'exif')) throw new Error('wyoming colophon: the phone photographs placed by GPS are not the two of October 21; reword Where');
+const offsets = new Set(camera.map((p) => (p.time as { camera_offset?: string }).camera_offset));
+if (offsets.size !== 1 || !offsets.has('+01:00')) throw new Error('wyoming colophon: the camera frames do not all carry +01:00; reword When');
+if (!photos.every((p) => p.time.corrected_local.endsWith('-06:00'))) throw new Error('wyoming colophon: a photograph is not on UTC-6; reword When');
+const titled = (p: (typeof photos)[number]): string => {
+  if (!p.title) throw new Error(`wyoming colophon: no title for ${p.id}`);
+  return `“${p.title}”`;
+};
+
+// ---- the ground: the bend's survey, as its sheets record it
+const naip = bend.masks.sources.find((s) => s.dataset.startsWith('USDA NAIP'));
+const dem = bend.masks.sources.find((s) => s.dataset.startsWith('USGS 3D Elevation Program 1 m'));
+const chm = bend.trees.sources.find((s) => s.dataset.startsWith('USGS 3DEP lidar point cloud'));
+if (!naip || !dem || !chm) throw new Error('wyoming colophon: the bend\'s sheets no longer name NAIP, the 1 m DEM and the point cloud; reword Ground');
+if (!/WY_GrandTetonNP_D22/.test(dem.dataset) || !/19 July 2022/.test(naip.dataset) || !/23 September 2022/.test(chm.dataset)) throw new Error('wyoming colophon: the survey\'s project or dates have changed; reword Ground');
+
+// ---- the river: the discharge at his minute, summed over the gauges upstream
+const water = bend.water.record;
+const UPSTREAM = ['13011000', '13011500', '13011900'] as const;
+const gauges = water.gauges as Record<string, { name: string; at_16_08_cfs?: number }>;
+if (!UPSTREAM.every((g) => gauges[g]?.at_16_08_cfs !== undefined)) throw new Error('wyoming colophon: the bend\'s discharge is no longer summed over the three gauges; reword River');
+const cfs = Math.round(water.discharge_cfs).toLocaleString('en-US');
+
+// ---- the range and the sky
+const src = record.sources;
+const worldcover = src.land_cover;
+const NWIS = 'https://waterservices.usgs.gov/nwis/';
+const USGS_CREDITS = range.dataset.dem.licence_url;
+const OSM = 'https://www.openstreetmap.org/copyright';
+const CC_BY = 'https://creativecommons.org/licenses/by/4.0/';
+const wind = bend.wind.at_1608;
+const windMph = Math.round(wind.speed_ms * 2.23694);
+---
+
+<footer class="wy-colophon" aria-labelledby="wy-colophon-title">
+  <h2 id="wy-colophon-title">Colophon</h2>
+  <dl>
+    <div>
+      <dt>Where</dt>
+      <dd>
+        Moosehead Ranch, below the Teton Range in Wyoming. The camera carries no GPS, so its photographs are placed to
+        the area only. {verified.map(titled).join(' and ')} are placed by the phone's own GPS.
+      </dd>
+    </div>
+    <div>
+      <dt>When</dt>
+      <dd>
+        {DATES}. The camera's clock read UTC+1 on this trip and Wyoming was on Mountain Daylight Time (UTC−6), so its
+        times are shown seven hours earlier, marked "{CAMERA_CLOCK}". The phone's photographs show their own time.
+      </dd>
+    </div>
+    <div>
+      <dt>Ground</dt>
+      <dd>
+        <span class="wy-colophon__line">
+          The ground under the photographs is the river bend below the ranch, drawn in code from its survey: the bare
+          earth from the U.S. Geological Survey's 3D Elevation Program 1 m model, project WY_GrandTetonNP_D22 (lidar
+          flown 23 September 2022); where each tree stands, its height and crown, from the same flight's point cloud;
+          each tree's kind and the ground's masks (sage, bare ground, tracks, gravel, wet channel, willows) from USDA
+          NAIP imagery of 19 July 2022. Public domain: <a href={USGS_CREDITS}>U.S. Geological Survey</a>; USDA Farm
+          Service Agency.
+        </span>
+        <span class="wy-colophon__line">
+          The plants are drawn. The trees' bark: <a href="https://polyhaven.com/a/bark_willow_02">Bark Willow 02</a> by
+          Charlotte Baglioni, Poly Haven, CC0.
+        </span>
+      </dd>
+    </div>
+    <div>
+      <dt>River</dt>
+      <dd>
+        The water's surface is the lidar's. The bed under it is modelled, not measured: deep enough to carry the river's
+        flow at 16:08 MDT on 8 August 2025, {cfs} cfs, the sum of the U.S. Geological Survey's gauges upstream (Snake
+        River near Moran, Pacific Creek at Moran, Buffalo Fork above Lava Creek;{' '}
+        <a href={NWIS}>National Water Information System</a>, public domain), and its speed follows from that depth.
+      </dd>
+    </div>
+    <div>
+      <dt>Range and sky</dt>
+      <dd>
+        <span class="wy-colophon__line">
+          Seen in the first scroll and at the foot. The range's heights: the U.S. Geological Survey's 3D Elevation Program
+          1/3 arc-second model (public domain). Its glaciers and snowfields: <a href={OSM}>© OpenStreetMap contributors</a>,
+          Open Database License. The land cover beyond the bend: <a href={worldcover.doi}>ESA WorldCover 10 m 2021</a>,{' '}
+          {worldcover.notice}, <a href={CC_BY}>CC BY 4.0</a>. The peaks' names and heights:{' '}
+          <a href={src.peaks.licence_url}>Wikidata</a>, CC0.
+        </span>
+        <span class="wy-colophon__line">
+          The clouds are modelled; their base is from the Jackson Hole airport's observations that afternoon (KJAC, the{' '}
+          <a href="https://mesonet.agron.iastate.edu">Iowa Environmental Mesonet</a>'s ASOS archive). The sun's place is
+          computed; the sunset's colour over the foot of the page is drawn.
+        </span>
+      </dd>
+    </div>
+    <div>
+      <dt>Conditions</dt>
+      <dd>
+        Modelled, not measured. The wind that moves the sage: {windMph} mph from {Math.round(wind.from_deg)}° at 16:08
+        on 8 August 2025, the ECMWF IFS analysis. The rail's air temperature and wind: hourly at the ranch gate,{' '}
+        {WEATHER_SPAN.from} to {WEATHER_SPAN.to}, ERA5 reanalysis. Both from the{' '}
+        <a href={WEATHER.docs}>Open-Meteo</a> historical weather API: weather data by Open-Meteo.com,{' '}
+        <a href={WEATHER.licenceUrl}>CC BY 4.0</a>; contains modified Copernicus Climate Change Service information.
+      </dd>
+    </div>
+  </dl>
+  <RoomEnd id="wyoming" />
+</footer>
+
+<style>
+  /* On the page's plain olive (html and body, _Wyoming.astro), under the ground's foot: the ground's edge is the
+     break, so no rule; the rail's light inks for that olive. */
+  .wy-colophon {
+    --ink: #fdfbf3;
+    --ink-muted: #f1ede0;
+    position: relative;
+    z-index: 1;
+    padding: 72px 24px 56px;
+    color: var(--ink-muted);
+    font: 400 12px/1.55 ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+  h2 {
+    margin: 0 0 14px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  dl {
+    display: grid;
+    gap: 12px;
+    margin: 0;
+    max-width: 88ch;
+  }
+  dl div {
+    display: grid;
+    grid-template-columns: 7rem 1fr;
+    gap: 16px;
+  }
+  dt {
+    color: var(--ink);
+  }
+  dd {
+    margin: 0;
+  }
+  .wy-colophon__line {
+    display: block;
+  }
+  .wy-colophon__line + .wy-colophon__line {
+    margin-top: 6px;
+  }
+  a {
+    color: inherit;
+    text-underline-offset: 2px;
+  }
+  @media (max-width: 959px) {
+    .wy-colophon {
+      padding: 56px 16px 48px;
+    }
+    dl div {
+      grid-template-columns: 1fr;
+      gap: 2px;
+    }
+  }
+</style>
