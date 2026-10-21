@@ -1,0 +1,53 @@
+---
+// The wordmark: his name, top left on every main-site page, a link home (the kit, October 21, 2026). Live text in
+// the display face at the token size (--wordmark-*), never an image, so it stays sharp and takes every kit and ground
+// (docs/references/2026-10-21-photographer-sites-mechanics.md, "What transfers": Hardman's name top left).
+//
+// Ink: --ink, dimmed one role (--ink-2) under a pointer: emphasis by subtracting. Over a photograph (`over`, or a
+// band that sets the --band-* inks, as Page.astro's photo band does): over="light" (or true) the --over-* inks, for a
+// dark sky; over="dark" the ground's ink, for a light one (the lighthouse's sky is light: white reads about 2.3:1 on it).
+// It carries data-clear: on the islands page the island is kept out from under it (islands/page/frame.ts).
+import { OWNER } from '../../lib/site';
+
+interface Props {
+  /** set over a photograph: true or 'light' the --over-* inks (a dark sky), 'dark' the ground's ink (a light sky) */
+  over?: boolean | 'light' | 'dark';
+}
+const { over = false } = Astro.props;
+const ink = over === true ? 'light' : over || undefined;
+const home = Astro.url.pathname === '/';
+---
+
+<a class="kit-wordmark" href="/" aria-current={home ? 'page' : undefined} data-over={ink} data-clear>{OWNER}</a>
+
+<style>
+  .kit-wordmark {
+    font-family: var(--wordmark-font, var(--font-display));
+    font-size: var(--wordmark-size);
+    font-weight: var(--weight-display, var(--weight));
+    letter-spacing: var(--wordmark-track, 0);
+    /* the line box only frames the focus ring; the band centres the box, and half-leading keeps the type centred in it */
+    line-height: 1.25;
+    color: var(--band-ink, var(--ink));
+    text-decoration: none;
+    white-space: nowrap;
+    /* a little room each side for the focus ring, taken back by the margin so the words stay on the gutter */
+    padding-inline: var(--s-1);
+    margin-inline: calc(-1 * var(--s-1));
+    transition: color var(--dur-1) var(--ease);
+  }
+  .kit-wordmark[data-over='light'] {
+    --band-ink: var(--over-ink);
+    --band-ink-2: var(--over-ink-2);
+  }
+  .kit-wordmark[data-over='dark'] {
+    --band-ink: var(--ink);
+    --band-ink-2: var(--ink);
+    --band-hover: var(--ink-2);
+  }
+  @media (hover: hover) {
+    .kit-wordmark:hover {
+      color: var(--band-hover, var(--band-ink-2, var(--ink-2)));
+    }
+  }
+</style>
