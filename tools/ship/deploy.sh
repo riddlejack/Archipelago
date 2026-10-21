@@ -3,12 +3,17 @@
 # files, uploaded by Wrangler; no build runs at Cloudflare (the islands' data is gitignored and lives only in main's
 # working tree, so a clean checkout there could not build the site).
 #
-#   tools/ship/deploy.sh preview    https://preview.<project>.pages.dev: PUBLISH=1 with every room (MODE=preview)
+#   tools/ship/deploy.sh preview    https://preview.<project>.pages.dev: PUBLISH=1 with every room (MODE=preview),
+#                                   behind a password (tools/ship/functions/_middleware.js)
 #   tools/ship/deploy.sh production https://<project>.pages.dev and the custom domain: PUBLISH=1, every room (Australia public since October 15)
 #   ... --dry-run                   every step but the upload: the cut folder is left in $WORK/<kind>/upload
 #
 # Once, before the first deploy (Jack's account): `npx wrangler login` (a browser window: Allow), then
-# `npx wrangler pages project create jackriddle --production-branch production`.
+# `npx wrangler pages project create jackriddle --production-branch production`, then the preview's user and password
+# as secrets of the project's preview environment (each command asks for the value; a deploy made before they are set
+# answers 503 until the next preview deploy):
+#   npx -y wrangler@4 pages secret put PREVIEW_USER --project-name jackriddle --env preview
+#   npx -y wrangler@4 pages secret put PREVIEW_PASSWORD --project-name jackriddle --env preview
 #
 # Steps:
 #   1. the ship build of REF (default main): tools/ship/review-build.sh with MODE, in its own worktree ($WORK/tree); a
@@ -18,12 +23,18 @@
 #   3. the build served here (PORT_A) and visited headless by tools/ship/fetched.mjs: each island at its start view,
 #      Enter, its room scrolled to the foot; every request recorded;
 #   4. tools/ship/cut.mjs: the upload, without the lab pages, the superseded Hallstatt page and the island files no
-#      visit fetched and no code names; robots.txt by kind, and for production the sitemap;
+#      visit fetched and no code names; robots.txt by kind, and for production the sitemap. For a preview, the
+#      password: tools/ship/functions copied to $WORK/preview/functions, beside the upload (Wrangler compiles
+#      ./functions of the folder it runs in, never one inside the folder it uploads); a production deploy has none;
 #   5. the cut served (PORT_B) and visited again; tools/ship/cut-check.mjs fails the deploy on any failed request, on a
 #      file the first visits fetched that the cut lacks, on an exception only the cut throws, on a dev host in a
 #      shipped file;
-#   6. no file over Pages' 25 MiB, fewer than 20,000 files;
-#   7. `wrangler pages deploy` of the cut folder (not with --dry-run).
+#   6. no file over Pages' 25 MiB, fewer than 20,000 files, no .dev.vars or .env in the upload;
+#   7. preview: tools/ship/gate-check.mjs, the password checked with `wrangler pages dev` here (PORT_B, a throwaway
+#      password); production: no functions folder;
+#   8. `wrangler pages deploy upload`, run in $WORK/<kind> (not with --dry-run).
+# The visits, the cut's keep rule and robots.txt follow the islands page's address in the tree built (words.ts
+# ISLANDS_HREF: /lab/islands/ on main, /photography/ on the release branch).
 # Env: REF (default main), WORK (default ~/.cache/jackriddle-deploy), PROJECT (jackriddle), PORT_A/PORT_B (4891/4892,
 # both must be free), PUBLIC_FROM (the site/public the build clones, default main's: review-build.sh).
 set -euo pipefail
@@ -52,10 +63,15 @@ mkdir -p "$WORK"
 O="$WORK/$KIND"
 D="$O/dist"
 U="$O/upload"
+F="$O/functions"
 
 echo "1. build ($MODE of $REF)"
 MODE=$MODE "$HERE/review-build.sh" "$WORK/tree" "$O" "$REF"
 cp "$HERE/_headers" "$D/_headers"
+ISLANDS_HREF=$(sed -n "s/^export const ISLANDS_HREF = '\([^']*\)'.*/\1/p" "$WORK/tree/site/src/islands/page/words.ts")
+[[ -n $ISLANDS_HREF ]] || { echo "no ISLANDS_HREF in $WORK/tree/site/src/islands/page/words.ts" >&2; exit 1; }
+export ISLANDS_HREF
+echo "   the islands page at $ISLANDS_HREF"
 
 pids=()
 stop() { for p in "${pids[@]}"; do kill "$p" 2>/dev/null || true; done; }
@@ -64,11 +80,12 @@ serve() { python3 -m http.server "$1" --bind 127.0.0.1 --directory "$2" >/dev/nu
 
 echo "2. the build visited (each island, Enter, its room)"
 serve $PORT_A "$D"
-rm -rf "$O/fetched" "$O/fetched-cut" "$U" "$O/upload-CUT.txt"
+rm -rf "$O/fetched" "$O/fetched-cut" "$U" "$O/upload-CUT.txt" "$F"
 timeout 1200 node "$HERE/fetched.mjs" "http://127.0.0.1:$PORT_A" "$O/fetched"
 
 echo "3. the cut"
 node "$HERE/cut.mjs" "$D" "$O/fetched" "$U" --kind "$KIND"
+if [[ $KIND == preview ]]; then cp -R "$HERE/functions" "$F"; fi
 
 echo "4. the cut visited and checked"
 serve $PORT_B "$U"
@@ -81,13 +98,26 @@ big=$(find "$U" -type f -size +25M)
 [[ -z "$big" ]] || { echo "over Pages' 25 MiB limit:"; echo "$big"; exit 1; }
 n=$(find "$U" -type f | wc -l | tr -d ' ')
 (( n < 20000 )) || { echo "$n files: over Pages' 20,000"; exit 1; }
+secret=$(find "$U" \( -name .dev.vars -o -name '.env*' \) -print)
+[[ -z "$secret" ]] || { echo "a secrets file in the upload (it would be public):"; echo "$secret"; exit 1; }
 echo "upload: $n files, $(du -sh "$U" | cut -f1) on disk; what was left out: $O/upload-CUT.txt"
+
+if [[ $KIND == preview ]]; then
+  echo "6. the password (wrangler pages dev, here)"
+  node "$HERE/gate-check.mjs" "$O" "$PORT_B" "$ISLANDS_HREF"
+else
+  [[ ! -e "$F" ]] || { echo "a production deploy carries no function: $F" >&2; exit 1; }
+fi
 
 if (( DRY )); then
   echo "dry run: stopped before the upload ($U)"
   exit 0
 fi
-echo "6. upload"
-cd "$M/site"
-npx -y wrangler@4 pages deploy "$U" --project-name "$PROJECT" --branch "$KIND" --commit-dirty=true \
+echo "7. upload"
+cd "$O"   # ./functions here is the preview's password; production's folder has none
+npx -y wrangler@4 pages deploy upload --project-name "$PROJECT" --branch "$KIND" --commit-dirty=true \
   --commit-hash "$(git -C "$WORK/tree" rev-parse HEAD)" --commit-message "$(git -C "$WORK/tree" log -1 --format=%s | cut -c1-200)"
+film=$(cd "$U" && find _islands -name '*.mp4' | head -1)
+auth=""; [[ $KIND == preview ]] && auth="-u '<user>:<password>' "
+echo "then, on the address Wrangler printed: a film's range must answer 206 (Safari plays a <video> only so):"
+echo "  curl -s -o /dev/null -D - $auth-H 'Range: bytes=0-1' <address>/$film | grep -i 'HTTP/\|content-range'"
