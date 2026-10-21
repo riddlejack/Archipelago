@@ -1,0 +1,195 @@
+---
+// A room's chapter card: a small fixed card at the left of the window listing the room's chapters in ten-pixel
+// capitals (after Ethan Wong's weddings page, docs/references/2026-10-21-photographer-sites-mechanics.md, section 4).
+// The chapter whose start has come up past a line 43% down the window is marked: its tick grows from 12 to 22 px and
+// it takes the room's --accent. A click glides there: an eased scroll through the room, so its passages play on the
+// way and the signature pieces play where the visitor lands (chapter-rail.ts). The card is away over the room's opener,
+// over its passages (wherever a ground gap passes under the card, or the room has taken its own rail away) and while
+// the room's foot is in view; it is never shown under 1024 px wide or 520 px tall.
+//
+// Where it stands: in a room with a rail (Room.astro's left column), at the foot of the rail's column, its left edge
+// on the rail's 28 px margin, so it never covers the rail's caption, instrument or About. In a room without one,
+// vertically centred at the window's left edge, as Wong's. `?chapters=right` puts it at the right edge, centred;
+// `?chapters=left` at the left edge, centred; `?chapters=off` leaves it out.
+//
+// A room passes it in Room.astro's "chapters" slot (inside the room, so it takes the room's inks as they change with
+// the day and night grounds):
+//   <ChapterRail slot="chapters" chapters={[{ id: 'coast', label: 'The coast', anchor: '#coast' }, ...]} />
+export interface Chapter {
+  /** the chapter's name in the page (data-chapter) */
+  id: string;
+  /** what the card says (set in capitals by the card) */
+  label: string;
+  /** where the chapter starts: a CSS selector or an element id (its top crossing the line marks the chapter, and is
+   *  where a click glides to) */
+  anchor: string;
+  /** screens below the anchor's top where a click lands, when the chapter's first thing is a scene that only shows
+   *  itself a little way in (default 0) */
+  offset?: number;
+}
+
+interface Props {
+  chapters: Chapter[];
+  /** the room's opener: the card shows only once it has left the window (default: the room's first section) */
+  opener?: string;
+  /** the room's foot: the card goes while it is in view (default '#colophon') */
+  foot?: string;
+  /** the list's name for a screen reader */
+  label?: string;
+}
+
+const { chapters, opener, foot = '#colophon', label = 'Chapters' } = Astro.props;
+if (chapters.length < 2 || chapters.length > 6) throw new Error(`ChapterRail: ${chapters.length} chapters; a card lists two to six`);
+/** an anchor as a link's address: an element id, or the chapter's id when the anchor is another kind of selector */
+const href = (c: Chapter) => (/^#[\w-]+$/.test(c.anchor) ? c.anchor : /^[\w-]+$/.test(c.anchor) ? `#${c.anchor}` : `#${c.id}`);
+---
+
+<nav class="chapters" data-chapter-rail data-opener={opener} data-foot={foot} aria-label={label}>
+  <ol class="chapters__list">
+    {
+      chapters.map((c) => (
+        <li>
+          <a class="chapters__link" href={href(c)} data-chapter={c.id} data-anchor={c.anchor} data-offset={c.offset ? String(c.offset) : undefined}>
+            <span class="chapters__tick" aria-hidden="true" />
+            <span class="chapters__label">{c.label}</span>
+          </a>
+        </li>
+      ))
+    }
+  </ol>
+</nav>
+
+<script>
+  import { mountChapterRail } from './chapter-rail';
+  for (const nav of document.querySelectorAll<HTMLElement>('[data-chapter-rail]')) mountChapterRail(nav);
+</script>
+
+<style>
+  .chapters {
+    position: fixed;
+    z-index: 10; /* over the rail (2) and the column (1), under the site bar (20) */
+    box-sizing: border-box;
+    margin: 0;
+    padding: 15px 18px;
+    border: 1px solid color-mix(in oklab, var(--ink) 9%, transparent);
+    border-radius: 26px;
+    /* On a day ground, the site bar's material when it comes back over the window (SiteBar.astro, .is-pinned): the
+       room's ground, frosted. On a night ground the room's layers draw the ground (the library's dark, the mountains'
+       backdrop), which --ambient does not follow, so the card is a faint veil of the ink over what is behind it. */
+    background: color-mix(in oklab, var(--ambient) 86%, transparent);
+    -webkit-backdrop-filter: blur(14px) saturate(1.1);
+    backdrop-filter: blur(14px) saturate(1.1);
+    color: var(--ink-muted);
+    font: 400 10px/1 var(--sans, ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 0.55s ease,
+      visibility 0s linear 0.55s,
+      background-color 0.4s ease,
+      border-color 0.4s ease;
+  }
+  :global(.room[data-ink='night']) .chapters {
+    background: color-mix(in oklab, var(--ink) 6%, transparent);
+  }
+  .chapters[data-shown] {
+    opacity: 1;
+    visibility: visible;
+    transition:
+      opacity 0.55s ease,
+      visibility 0s,
+      background-color 0.4s ease,
+      border-color 0.4s ease;
+  }
+  /* at the foot of the rail's column (a room with a rail): the rail's own margins */
+  .chapters[data-place='foot'] {
+    left: 28px;
+    bottom: 28px;
+  }
+  .chapters[data-place='left'],
+  .chapters[data-place='right'] {
+    top: 50%;
+    transform: translateY(-50%);
+  }
+  .chapters[data-place='left'] {
+    left: clamp(6px, 1vw, 22px);
+  }
+  .chapters[data-place='right'] {
+    right: clamp(6px, 1vw, 22px);
+  }
+  .chapters__list {
+    display: grid;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  /* Each row is as wide marked or not (the tick's growth is taken from the space at its end), so the card never
+     changes width when the mark moves. */
+  .chapters__link {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 24px;
+    padding-right: 10px;
+    color: inherit;
+    text-decoration: none;
+    white-space: nowrap;
+    border-radius: 2px;
+    transition:
+      color 0.3s ease,
+      padding-right 0.35s ease;
+  }
+  .chapters__tick {
+    flex: none;
+    width: 12px;
+    height: 1.5px;
+    background: currentColor;
+    opacity: 0.5;
+    transition:
+      width 0.35s ease,
+      opacity 0.3s ease;
+  }
+  .chapters__link[aria-current] {
+    padding-right: 0;
+    color: var(--accent, var(--ink));
+  }
+  .chapters__link[aria-current] .chapters__tick {
+    width: 22px;
+    opacity: 1;
+  }
+  @media (hover: hover) {
+    .chapters__link:hover {
+      color: var(--ink);
+    }
+    .chapters__link[aria-current]:hover {
+      color: var(--accent, var(--ink));
+    }
+    .chapters__link:hover .chapters__tick {
+      opacity: 0.9;
+    }
+  }
+  .chapters__link:focus-visible {
+    outline: 1px solid var(--ink);
+    outline-offset: 3px;
+  }
+  /* a chapter reached from the keyboard takes the focus (chapter-rail.ts), with no ring round the whole section */
+  :global([data-chapter-target]:focus) {
+    outline: none;
+  }
+  @media (max-width: 1023px), (max-height: 519px) {
+    .chapters {
+      display: none;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .chapters,
+    .chapters[data-shown],
+    .chapters__link,
+    .chapters__tick {
+      transition: none;
+    }
+  }
+</style>

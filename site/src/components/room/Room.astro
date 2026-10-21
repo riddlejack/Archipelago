@@ -614,6 +614,8 @@ const variants = local ? (room.variants ?? []) : [];
   <SiteBar current={room.id} over={SCENE_UNDER_BAR.includes(room.id) ? 'scene' : 'ground'} />
   {/* a link to another island's room plays that island's recorded Enter first (../Trip.astro, islands/page/trip.ts) */}
   <Trip current={room.id} />
+  {/* A room's chapter card (ChapterRail.astro), fixed to the window: in here so it takes the room's inks. */}
+  <slot name="chapters" />
   {
     hasGrounds && (
       <>
