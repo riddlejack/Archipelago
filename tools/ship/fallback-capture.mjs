@@ -75,7 +75,7 @@
 // Writes site/public/_islands/<name>/fallback/{wide,tall}.{avif,webp,jpg,mp4} and fallback.json (what was made and
 // how), and merges what the page needs into site/src/islands/page/fallbacks.json (which exist, the words' inks, the
 // arrival colour, a version for the addresses). Needs ffmpeg (libx264) on the PATH and the site's sharp.
-// fallback.json records each capture's address as a path (`/lab/islands/?island=...`), never the capturing server's
+// fallback.json records each capture's address as a path (`/lab/islands/?island=...`: ISLANDS_HREF, islands-href.mjs), never the capturing server's
 // origin: the records ship with the site (round nine).
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -85,6 +85,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launch, sleep } from '../page-checks/cdp.mjs';
+import { ISLANDS_HREF } from './islands-href.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SITE = join(ROOT, 'site');
@@ -452,7 +453,7 @@ async function load(id, f, keep = null) {
       else new MutationObserver((m, o) => { if (document.documentElement) { o.disconnect(); add(); } }).observe(document, { childList: true });
     })();`,
   });
-  const url = `${base}/lab/islands/?island=${id}${ADDRESS[id]}&live=1&tier=0${f.overscan ? `&overscan=${f.overscan.join(',')}` : ''}${EXTRA}`;
+  const url = `${base}${ISLANDS_HREF}?island=${id}${ADDRESS[id]}&live=1&tier=0${f.overscan ? `&overscan=${f.overscan.join(',')}` : ''}${EXTRA}`;
   problems.length = 0;
   await page.send('Page.navigate', { url });
   let s = null;

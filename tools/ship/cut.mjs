@@ -6,20 +6,22 @@
 // Left out:
 //   - island files (/_islands/**) that no run of fetched.mjs asked for and whose file name appears in no built page,
 //     script, style or JSON (so a file the code can still name ships; a rejected bake nothing names does not);
-//   - the lab pages (/lab/**) but the islands page and what is under it (/lab/islands/, its sources page included),
-//     until the release moves it (--keep-lab keeps all);
+//   - the lab pages (/lab/**), but on main the islands page and what is under it (/lab/islands/, its sources page
+//     included); at release the islands page is /photography/ and every lab page is left out (ISLANDS_HREF,
+//     islands-href.mjs; --keep-lab keeps all);
 //   - superseded pages linked from nothing (SUPERSEDED below: /photography/hallstatt/, replaced by High places on
 //     October 3, 2026).
 // Written (round nine, October 16, 2026), by kind (default preview):
 //   preview     robots.txt: no robot reads any of it;
-//   production  robots.txt: everything but /lab/ (the islands page and its sources page allowed), and the sitemap's
-//               line; sitemap.xml: every page of the upload that carries no noindex and is not under /lab/, absolute
+//   production  robots.txt: everything but /lab/ (on main the islands page and its sources page allowed), and the
+//               sitemap's line; sitemap.xml: every page of the upload that carries no noindex and is not under /lab/, absolute
 //               against --site (default astro.config's, https://jackriddle.com).
 // A robots.txt or sitemap.xml the build has of its own is kept. Also written: <outDir>-CUT.txt beside it (what was
 // left out and why, the sizes). Prints the upload's size, its file count and its largest files.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
+import { ISLANDS_HREF, ISLANDS_IN_LAB } from './islands-href.mjs';
 
 const argv = process.argv.slice(2);
 const keepLab = argv.includes('--keep-lab');
@@ -51,7 +53,7 @@ const ship = [];
 for (const f of files) {
   let why = null;
   if (f.path.startsWith('/_islands/') && !fetched.has(f.path) && !named(f.path)) why = 'island file never fetched and named nowhere';
-  else if (!keepLab && f.path.startsWith('/lab/') && !f.path.startsWith('/lab/islands/')) why = 'lab page';
+  else if (!keepLab && f.path.startsWith('/lab/') && !(ISLANDS_IN_LAB && f.path.startsWith(ISLANDS_HREF))) why = 'lab page';
   else if (SUPERSEDED.some((d) => f.path.startsWith(d))) why = 'superseded page, linked from nothing';
   (why ? left : ship).push({ ...f, why });
 }
@@ -68,7 +70,7 @@ const pageUrl = (p) => site + p.replace(/index\.html$/, '');
 if (!existsSync(join(out, 'robots.txt'))) {
   writeFileSync(join(out, 'robots.txt'), kind === 'preview'
     ? 'User-agent: *\nDisallow: /\n'
-    : `User-agent: *\nAllow: /lab/islands/\nDisallow: /lab/\n\nSitemap: ${site}/sitemap.xml\n`);
+    : `User-agent: *\n${ISLANDS_IN_LAB ? `Allow: ${ISLANDS_HREF}\n` : ''}Disallow: /lab/\n\nSitemap: ${site}/sitemap.xml\n`);
 }
 if (kind === 'production' && !existsSync(join(out, 'sitemap.xml'))) {
   const urls = indexable.map((f) => pageUrl(f.path)).sort();

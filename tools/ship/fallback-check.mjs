@@ -32,6 +32,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { launch, sleep } from '../page-checks/cdp.mjs';
+import { ISLANDS_HREF } from './islands-href.mjs';
 
 const ADDRESS = { abisko: '&cut=shore100', australia: '', 'sand-to-sea': '&extent=cb&plants=kit', 'high-places': '', 'holy-cities': '', wyoming: '' };
 const argv = process.argv.slice(2);
@@ -56,6 +57,10 @@ if (!check || !outDir) {
 }
 mkdirSync(outDir, { recursive: true });
 
+// the islands page's own scripts (the <script src> its HTML names: islands.astro's on main, the page's index.astro's
+// at release), counted as the page's, not as island or engine code
+const pageScripts = await fetch(`${base}${ISLANDS_HREF}`).then((r) => r.text())
+  .then((t) => new Set([...t.matchAll(/<script[^>]+src="([^"]+\.js)"/g)].map((m) => new URL(m[1], base).pathname))).catch(() => new Set());
 const chrome = await launch({ width: 1440, height: 900, dpr: 2, prefix: 'fbcheck-' });
 const { page } = chrome;
 let problems = [];
@@ -115,7 +120,7 @@ const byKind = () => {
     const k = /\/_islands\/[^/]+\/fallback\//.test(u.pathname)
       ? 'fallback picture'
       : /\/_astro\/.*\.js$/.test(u.pathname)
-        ? /islands\.astro|preload-helper/.test(u.pathname)
+        ? pageScripts.has(u.pathname) || /islands\.astro|preload-helper/.test(u.pathname)
           ? 'page script'
           : 'island or engine code'
         : /\/_islands\/|\/_astro\/.*\.(bin|webp|png|ktx2|jpg|exr|hdr|json|mp4)$/.test(u.pathname)
@@ -162,7 +167,7 @@ if (check === 'sheet') {
   ]) {
     await view(v);
     for (const id of only) {
-      await open(`${base}/lab/islands/?island=${id}&fallback=${kind}`);
+      await open(`${base}${ISLANDS_HREF}?island=${id}&fallback=${kind}`);
       const up = await until(`(() => { const p = window.__islandsPage && __islandsPage.state(), f = window.__islandsFallback && __islandsFallback.state(); return p && f && p.up && f.shown === '${id}' ${kind === 'film' ? "&& (f.filmShown || !document.querySelector('[data-fallback-picture] video'))" : ''} ? { p, f } : null; })()`, 30000);
       await sleep(kind === 'film' ? 1200 : 600);
       const shot = Buffer.from((await page.send('Page.captureScreenshot', { format: 'jpeg', quality: 80 })).data, 'base64');
@@ -197,7 +202,7 @@ if (check === 'live') {
   report.islands = {};
   await view({ w: 2000, h: 1200, dpr: 2, touch: false, mobile: false });
   for (const id of only) {
-    await open(`${base}/lab/islands/?island=${id}${ADDRESS[id]}`);
+    await open(`${base}${ISLANDS_HREF}?island=${id}${ADDRESS[id]}`);
     const up = await until(`(() => { const p = window.__islandsPage && __islandsPage.state(); return p && p.up && p.mounted && p.awake === '${id}' && !p.running ? p : (p && p.failed ? { failed: true } : null); })()`, 60000);
     await sleep(2500);
     const f = await page.ev('window.__islandsFallback ? __islandsFallback.state() : null');
@@ -221,7 +226,7 @@ if (check === 'poster') {
     frames = [];
     await page.send('Page.startScreencast', { format: 'jpeg', quality: 85, maxWidth: 1440, maxHeight: 900, everyNthFrame: 1 });
     const t0 = Date.now();
-    await open(`${base}/lab/islands/?island=${id}${ADDRESS[id]}&poster=1`);
+    await open(`${base}${ISLANDS_HREF}?island=${id}${ADDRESS[id]}&poster=1`);
     const up = await until(`(() => { const p = window.__islandsPage && __islandsPage.state(); return p && p.up && p.mounted && !document.querySelector('[data-fallback-picture]') ? p : null; })()`, 60000);
     await sleep(500);
     await page.send('Page.stopScreencast');
@@ -267,7 +272,7 @@ if (check === 'enter') {
   const castOpts = { format: 'jpeg', quality: 85, maxWidth: phoneFlag ? 390 : 1000, maxHeight: phoneFlag ? 844 : 600, everyNthFrame: 1 };
   for (const id of only) {
     const extra = process.env.FBDOOR ? `&fbdoor=${process.env.FBDOOR}` : '';
-    await open(phoneFlag ? `${base}/lab/islands/?island=${id}${ADDRESS[id]}${extra}` : `${base}/lab/islands/?island=${id}&fallback=${kind}${extra}`);
+    await open(phoneFlag ? `${base}${ISLANDS_HREF}?island=${id}${ADDRESS[id]}${extra}` : `${base}${ISLANDS_HREF}?island=${id}&fallback=${kind}${extra}`);
     // the picture up, its film playing (if any), and its recorded descent come (if it has one), at most 30 s
     const up = await until(`(() => { const p = window.__islandsPage && __islandsPage.state(), f = window.__islandsFallback && __islandsFallback.state();
       return p && f && p.up && f.shown === '${id}' && (f.filmShown || !document.querySelector('[data-fallback-picture] video')) && f.descent !== 'asked' ? f : null; })()`, 30000);
@@ -340,7 +345,7 @@ if (check === 'enter') {
     if (backFlag && navAt) {
       // the browser's Back: from the page cache (pageshow persisted) the door opens again (fb.back)
       await page.ev('(() => { history.back(); return 1; })()');
-      const back = await until(`(() => { const f = window.__islandsFallback && __islandsFallback.state(); if (!f || location.pathname.indexOf('/lab/islands') < 0) return null;
+      const back = await until(`(() => { const f = window.__islandsFallback && __islandsFallback.state(); if (!f || location.pathname !== ${JSON.stringify(ISLANDS_HREF)}) return null;
         const el = document.querySelector('[data-fallback-picture]'), v = el && el.querySelector('video');
         const w = document.querySelector('[data-void]');
         return { cached: performance.getEntriesByType('navigation')[0]?.type === 'back_forward', shown: f.shown, box: el ? Math.round(el.getBoundingClientRect().height) : null, inner: innerHeight,
@@ -369,7 +374,7 @@ if (check === 'slow') {
     source: `(() => { if (window.top !== window) return; const f = () => { const t = performance.now(); while (performance.now() - t < ${SLOW_MS}) {} requestAnimationFrame(f); }; requestAnimationFrame(f); })();`,
   });
   for (const id of only) {
-    await open(`${base}/lab/islands/?island=${id}${ADDRESS[id]}`);
+    await open(`${base}${ISLANDS_HREF}?island=${id}${ADDRESS[id]}`);
     const up = await until(`(() => { const p = window.__islandsPage && __islandsPage.state(); return p && p.up && p.mounted && p.awake === '${id}' && !p.running ? p : (p && p.failed ? { failed: true } : null); })()`, 120000, 500);
     // the governor's word as it changes, for the record
     const seen = [];
@@ -396,7 +401,7 @@ if (check === 'fail') {
   report.islands = {};
   await view({ w: 2000, h: 1200, dpr: 2, touch: false, mobile: false });
   for (const id of only) {
-    await open(`${base}/lab/islands/?island=${id}${ADDRESS[id]}&fail=${id}`);
+    await open(`${base}${ISLANDS_HREF}?island=${id}${ADDRESS[id]}&fail=${id}`);
     const up = await until(`(() => { const p = window.__islandsPage && __islandsPage.state(), f = window.__islandsFallback && __islandsFallback.state(); return p && f && p.up && f.shown === '${id}' ? f : null; })()`, 30000);
     await sleep(800);
     const shotBuf = Buffer.from((await page.send('Page.captureScreenshot', { format: 'jpeg', quality: 70 })).data, 'base64');
