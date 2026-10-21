@@ -46,14 +46,16 @@ const dataLines = [
   ).values(),
 ];
 const split = (line: string) => line.split(OSM_NOTICE);
-// no convention for "the next room" yet: back to the rooms
+// the old link at the foot, back to the old covers page (?end=old only; RoomEnd.astro ends the room now)
 const NEXT = { href: '/photography/', text: '← Photography' };
-// (p-next, phones report R3) the way on to the next room, at the head of the colophon
+// the way on to the next room and back to the island, under the colophon's body (RoomEnd.astro); the old place, at
+// its head (p-next, phones report R3), for ?end=old only
 import NextRoom from '../../../components/room/NextRoom.astro';
+import RoomEnd from '../../../components/room/RoomEnd.astro';
 ---
 
 <footer class="hp-colophon" aria-labelledby="hp-colophon-title">
-  <NextRoom id="high-places" />
+  <NextRoom id="high-places" at="head" />
   <RoomAbout id="high-places" />
   <h2 id="hp-colophon-title">Colophon</h2>
   <dl>
@@ -191,7 +193,8 @@ import NextRoom from '../../../components/room/NextRoom.astro';
       </dd>
     </div>
   </dl>
-  <p class="hp-colophon__next"><a href={NEXT.href}>{NEXT.text}</a></p>
+  <p class="hp-colophon__next" data-room-end-old><a href={NEXT.href}>{NEXT.text}</a></p>
+  <RoomEnd id="high-places" />
 </footer>
 
 <style>

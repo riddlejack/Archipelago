@@ -13,13 +13,16 @@ import { SUN_FACTS } from '../../lab/_sand-to-sea-sea';
 const MOON = seaRecord.moon;
 
 const local = buildMode(process.env.PUBLISH) === 'local';
+// the old link at the foot (?end=old only; RoomEnd.astro ends the room now)
 const NEXT = { href: '/photography/', text: 'Back to the rooms' };
-// (p-next, phones report R3) the way on to the next room, at the head of the colophon
+// the way on to the next room and back to the island, under the colophon's body (RoomEnd.astro); the old place, at
+// its head (p-next, phones report R3), for ?end=old only
 import NextRoom from '../../../components/room/NextRoom.astro';
+import RoomEnd from '../../../components/room/RoomEnd.astro';
 ---
 
 <footer class="sts-colophon" aria-labelledby="sts-colophon-title" data-sts-ink>
-  <NextRoom id="sand-to-sea" />
+  <NextRoom id="sand-to-sea" at="head" />
   <RoomAbout id="sand-to-sea" />
   <h2 id="sts-colophon-title">Colophon</h2>
   <dl>
@@ -87,7 +90,8 @@ import NextRoom from '../../../components/room/NextRoom.astro';
       </dd>
     </div>
   </dl>
-  <p class="sts-colophon__next"><a href={NEXT.href}>{NEXT.text}</a></p>
+  <p class="sts-colophon__next" data-room-end-old><a href={NEXT.href}>{NEXT.text}</a></p>
+  <RoomEnd id="sand-to-sea" />
 </footer>
 
 <style>

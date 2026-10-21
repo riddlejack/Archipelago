@@ -51,12 +51,14 @@ const loop = loopOf();
 const storm = stormG();
 void msOfG;
 const views = skyline.viewpoints.filter((v) => v.id === SKY.viewpoint).map((v) => `${v.label} (${v.lat.toFixed(4)}° N, ${v.lon.toFixed(4)}° E, from ${v.from.replace(/ \(.*\)$/, '')})`);
-// (p-next, phones report R3) the way on to the next room, at the head of the colophon
+// the way on to the next room and back to the island, under the colophon's body (RoomEnd.astro); the old place, at
+// its head (p-next, phones report R3), for ?end=old only
 import NextRoom from '../../../components/room/NextRoom.astro';
+import RoomEnd from '../../../components/room/RoomEnd.astro';
 ---
 
 <footer class="colophon" aria-labelledby="colophon-title">
-  <NextRoom id="abisko" />
+  <NextRoom id="abisko" at="head" />
   <RoomAbout id="abisko" />
   <h2 id="colophon-title">Colophon</h2>
   <dl>
@@ -239,6 +241,7 @@ import NextRoom from '../../../components/room/NextRoom.astro';
       </dd>
     </div>
   </dl>
+  <RoomEnd id="abisko" />
 </footer>
 
 <style>

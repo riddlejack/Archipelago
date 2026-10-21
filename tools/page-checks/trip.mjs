@@ -49,7 +49,8 @@ const net = Number(opt('net', 0));
 const afterMs = Number(opt('after', 1200));
 const query = opt('query', '');
 // --next: the room's own "Next room" link at its foot (.room-next, .hc-next, .wy-next), brought into the middle of the
-// window first, instead of the site bar's (p-next, October 16, 2026)
+// window first, instead of the site bar's (p-next, October 16, 2026); the first one shown (since October 21 the rooms
+// end with .room-next under the colophon, and the old .hc-next and .wy-next are there hidden, for ?end=old)
 const nextI = argv.indexOf('--next');
 const viaNext = nextI >= 0;
 if (viaNext) argv.splice(nextI, 1);
@@ -143,7 +144,7 @@ const toPath = await page.ev(`(() => { const d = JSON.parse(document.querySelect
 const linkBox = () => page.ev(`(() => {
   const vis = (a) => { const r = a.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight ? r : null; };
   if (${viaNext}) {
-    const n = document.querySelector('a.room-next, a.hc-next, a.wy-next');
+    const n = [...document.querySelectorAll('a.room-next, a.hc-next, a.wy-next')].find((e) => e.getClientRects().length);
     if (!n || n.getAttribute('href') !== '${toPath}' || !vis(n)) return null;
     const r = n.getBoundingClientRect();
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
@@ -163,7 +164,7 @@ const tap = async (b) => {
 // the screencast first (starting it can close an open <details>, the bar's fold on a phone)
 if (viaNext) {
   // the visitor's way there: the room scrolled to its foot, the link in the middle of the window, a moment to settle
-  await page.ev(`(() => { const n = document.querySelector('a.room-next, a.hc-next, a.wy-next'); if (n) n.scrollIntoView({ block: 'center' }); })()`);
+  await page.ev(`(() => { const n = [...document.querySelectorAll('a.room-next, a.hc-next, a.wy-next')].find((e) => e.getClientRects().length); if (n) n.scrollIntoView({ block: 'center' }); })()`);
   await sleep(2500);
 }
 await page.send('Page.startScreencast', { format: 'jpeg', quality: 82, maxWidth: 1000, maxHeight: Math.round((1000 * H) / W), everyNthFrame: 1 });

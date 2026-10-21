@@ -41,12 +41,14 @@ const last = sunRows[sunRows.length - 1];
 // the trip map's sources, as its pipeline recorded them (one source of truth for the licence and the notice)
 const ne = tripmap.sources.find((s) => s.name.startsWith('Natural Earth'))!;
 const dem = tripmap.sources.find((s) => s.name.startsWith('Copernicus'))!;
-// (p-next, phones report R3) the way on to the next room, at the head of the colophon
+// the way on to the next room and back to the island, under the colophon's body (RoomEnd.astro); the old place, at
+// its head (p-next, phones report R3), for ?end=old only
 import NextRoom from '../../../components/room/NextRoom.astro';
+import RoomEnd from '../../../components/room/RoomEnd.astro';
 ---
 
 <footer class="colophon" aria-labelledby="au-colophon-title">
-  <NextRoom id="australia" />
+  <NextRoom id="australia" at="head" />
   <RoomAbout id="australia" />
   <h2 id="au-colophon-title">Colophon</h2>
   <dl>
@@ -186,6 +188,7 @@ The camera's clock was on Central European Time all trip and says so on every fr
     <CoastColophon />
     <MountainsColophon />
   </dl>
+  <RoomEnd id="australia" />
 </footer>
 
 <style>
