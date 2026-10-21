@@ -9,10 +9,14 @@
 //   everything marked STAND-IN below        worded by the page's builder, for Jack to rewrite or approve
 // The plan also asks for one line about him. None is written: the place is empty (islands.astro, [data-about]).
 
-/** The islands in the page's order; the first is the one a plain address opens. Jack's order, review 9 (October 15,
- *  2026, docs/ideation/2026-10-15-islands-review-9.verbatim.md): Abisko, Sand to sea, High places, Australia, Holy
- *  Cities, Wyoming. The site bar in the rooms (components/SiteBar.astro) reads the same list. */
-export const ORDER = ['abisko', 'sand-to-sea', 'high-places', 'australia', 'holy-cities', 'wyoming'] as const;
+/** The islands in the page's order; the first is the one a plain address opens. Jack's order of October 21, 2026
+ *  (docs/ideation/2026-10-21-main-site-dictation.verbatim.md): Sand to sea first, since its Enter descends to the
+ *  lighthouse photograph that is the main site's banner, then the rest as review 9 settled them (October 15, 2026,
+ *  docs/ideation/2026-10-15-islands-review-9.verbatim.md): Abisko, High places, Australia, Holy Cities, Wyoming.
+ *  Everything that lists the islands reads this one list: the islands page (lab/islands.astro: the row, the island a
+ *  plain address opens and its poster; page.ts: the arrows, keys and swipe), the rooms' top band
+ *  (components/SiteBar.astro) and their "Next room" links (lib/next-room.ts). */
+export const ORDER = ['sand-to-sea', 'abisko', 'high-places', 'australia', 'holy-cities', 'wyoming'] as const;
 export type IslandId = (typeof ORDER)[number];
 
 /** An island's room in _home.ts (the mountain room is filed there under its first name). */
