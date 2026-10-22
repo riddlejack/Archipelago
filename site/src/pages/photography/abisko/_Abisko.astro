@@ -275,6 +275,14 @@ const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.hole,
   .room[data-room='abisko'] .icecall[data-panel]::before {
     opacity: 1;
   }
+  /* With the site bar back over the window (a scroll up, or a chapter glide up into the lake) the pinned rail comes
+     down by the bar's height (Room.astro); the title, on the rail title's line, comes down with it rather than standing
+     under the bar. In the page (data-still) it stays where it is unless it is held at the top. */
+  @media (min-width: 960px) {
+    .room[data-room='abisko']:has(> .sitebar-slot .sitebar.is-shown) .icecall:is(:not([data-still]), [data-panel]) {
+      translate: 0 56px;
+    }
+  }
   .room[data-room='abisko'] .icecall[data-on] {
     pointer-events: auto;
     user-select: auto;
