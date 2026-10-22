@@ -6,7 +6,8 @@
 //
 // On the islands page at ?island=<island>, the drift off and the island paused (its time held, so a frame drawn at
 // the same pose is the same picture; the flight still flies): the first screen (first.jpg) and a 1:1 crop of the
-// room's words with the control (control.png, at 1:1); the panel open (panel.jpg, and scrolled to its end, panel-end.jpg); Show the match pressed and the flight
+// room's words with the control (control.png, at 1:1); the panel open (panel.jpg, and scrolled to its end,
+// panel-end.jpg); Show the match pressed and the flight
 // shot at its start, its middle and its end (flight-0, -0.5, -1); before that the first picture clicked, larger
 // (zoom.jpg), and Escape (the picture goes, the panel stays); the photograph laid at half strength (overlay.jpg,
 // with the panel's button and slider), then with the panel hidden the render alone at the end pose (render.jpg),
