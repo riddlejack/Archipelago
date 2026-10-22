@@ -11,8 +11,16 @@
 // The card shows when none of these holds: no chapter is marked yet; the room's opener is in the window; the room's foot is in the window; a
 // ground gap (a passage) passes under the card's own band of the window; the room has taken its rail away (its
 // passages set visibility: hidden on .rail, _coast.ts, _library-entry.ts, _mountains-valley.ts: the room's rule that
-// the rail is wholly readable or wholly gone); the rail's content reaches down to the card (an About opened inline).
+// the rail is wholly readable or wholly gone), or has faded out the rail's line the card is told to follow (`follow`:
+// High places' passages take the lines away by their opacity); the rail's content reaches down to the card (an About
+// opened inline);
+// one of the room's `avoid` things is shown under the card's own rectangle (a drawing held at the rail's foot).
 // While a glide runs it stays shown, the mark moving through the chapters on the way.
+//
+// Following a line of the rail (`follow`), the card also takes that line's ink: a room whose rail is inked block by
+// block over what lies under it (High places: pure white or black by the water under each line) inks the card as its
+// rail. The line's computed opacity and colour are read when the room writes to the rail (a MutationObserver on its
+// attributes) and when a transition there ends: never from the scroll.
 //
 // The glide: an eased scroll (easeInOutCubic) to the anchor's top, less the site bar's height when the glide goes up
 // (the bar comes back down over the window on a scroll up, SiteBar.astro; on a scroll down it goes away), in
@@ -73,7 +81,7 @@ export function mountChapterRail(nav: HTMLElement): void {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 
   // --- whether it shows -----------------------------------------------------------------------------------------
-  const block = { none: true, opener: false, foot: false, gap: false, rail: false, crowded: false };
+  const block = { none: true, opener: false, foot: false, gap: false, avoid: false, rail: false, faded: false, crowded: false };
   let gliding = false;
   const show = (): void => {
     const why = (Object.keys(block) as (keyof typeof block)[]).filter((k) => block[k]);
@@ -117,31 +125,59 @@ export function mountChapterRail(nav: HTMLElement): void {
   if (opener) inView.observe(opener);
   if (foot) inView.observe(foot);
 
-  // the passages under the card: the ground gaps, against the card's own band of the window (rebuilt on a resize)
+  // the passages under the card: the ground gaps, against the card's own band of the window; and the room's own
+  // things that stand in the card's place at times, against the card's rectangle (both rebuilt on a resize)
   const gaps = [...scope.querySelectorAll<HTMLElement>('[data-ground-gap]')];
+  const avoid = ((): HTMLElement[] => {
+    try {
+      return nav.dataset.avoid ? [...scope.querySelectorAll<HTMLElement>(nav.dataset.avoid)] : [];
+    } catch {
+      return [];
+    }
+  })();
   const under = new Set<Element>();
+  const covered = new Set<Element>();
   let gapIo: IntersectionObserver | null = null;
-  const band = (): { top: number; bottom: number } | null => {
+  let avoidIo: IntersectionObserver | null = null;
+  const band = (): DOMRect | null => {
     const r = nav.getBoundingClientRect();
-    return r.height > 0 ? { top: r.top, bottom: r.bottom } : null;
+    return r.height > 0 ? r : null;
   };
+  const px = (n: number) => `-${Math.max(0, Math.floor(n))}px`;
   const watchGaps = (): void => {
     gapIo?.disconnect();
-    gapIo = null;
+    avoidIo?.disconnect();
+    gapIo = avoidIo = null;
     under.clear();
-    block.gap = false;
+    covered.clear();
+    block.gap = block.avoid = false;
     const b = band();
-    if (!b || !gaps.length) return show();
+    if (!b) return show();
+    const vw = document.documentElement.clientWidth;
     const vh = window.innerHeight;
-    gapIo = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries) e.isIntersecting ? under.add(e.target) : under.delete(e.target);
-        block.gap = under.size > 0;
-        show();
-      },
-      { rootMargin: `-${Math.max(0, Math.floor(b.top))}px 0px -${Math.max(0, Math.floor(vh - b.bottom))}px 0px` },
-    );
-    for (const g of gaps) gapIo.observe(g);
+    if (gaps.length) {
+      gapIo = new IntersectionObserver(
+        (entries) => {
+          for (const e of entries) e.isIntersecting ? under.add(e.target) : under.delete(e.target);
+          block.gap = under.size > 0;
+          show();
+        },
+        { rootMargin: `${px(b.top)} 0px ${px(vh - b.bottom)} 0px` },
+      );
+      for (const g of gaps) gapIo.observe(g);
+    }
+    if (avoid.length) {
+      avoidIo = new IntersectionObserver(
+        (entries) => {
+          for (const e of entries) e.isIntersecting ? covered.add(e.target) : covered.delete(e.target);
+          block.avoid = covered.size > 0;
+          show();
+        },
+        { rootMargin: `${px(b.top)} ${px(vw - b.right)} ${px(vh - b.bottom)} ${px(b.left)}` },
+      );
+      for (const el of avoid) avoidIo.observe(el);
+    }
+    show();
   };
 
   // the room's rail taken away by a passage (inline visibility on .rail)
@@ -152,6 +188,50 @@ export function mountChapterRail(nav: HTMLElement): void {
     };
     new MutationObserver(read).observe(rail, { attributes: true, attributeFilter: ['style'] });
     read();
+  }
+  // the rail's line the card follows: faded out by the room (its opacity, with its ancestors' in the rail), and its ink
+  // (the card's own --ink, --ink-muted and --accent): read when the room writes to the rail and when a transition there
+  // ends
+  const line = ((): HTMLElement | null => {
+    try {
+      return nav.dataset.follow && rail ? rail.querySelector<HTMLElement>(nav.dataset.follow) : null;
+    } catch {
+      return null;
+    }
+  })();
+  if (rail && line) {
+    let queued = false;
+    let ink = '';
+    nav.dataset.inked = '';
+    const fade = (): void => {
+      queued = false;
+      const c = getComputedStyle(line).color;
+      if (c !== ink) {
+        ink = c;
+        nav.style.setProperty('--ink', c);
+        nav.style.setProperty('--ink-muted', `color-mix(in srgb, ${c} 64%, transparent)`);
+        nav.style.setProperty('--accent', c);
+      }
+      let o = 1;
+      for (let e: HTMLElement | null = line; e && o > 0; e = e === rail ? null : e.parentElement) {
+        const cs = getComputedStyle(e);
+        if (cs.display === 'none' || cs.visibility === 'hidden') o = 0;
+        else o *= parseFloat(cs.opacity) || 0;
+      }
+      const faded = o < 0.5;
+      if (faded !== block.faded) {
+        block.faded = faded;
+        show();
+      }
+    };
+    const queue = (): void => {
+      if (queued) return;
+      queued = true;
+      queueMicrotask(fade);
+    };
+    new MutationObserver(queue).observe(rail, { attributes: true, subtree: true });
+    rail.addEventListener('transitionend', queue, { passive: true });
+    fade();
   }
   // the rail's content reaching down to the card at its foot (the site bar's 56 px when it is back over the window)
   const crowd = (): void => {

@@ -4,8 +4,9 @@
 // The chapter whose start has come up past a line 43% down the window is marked: its tick grows from 12 to 22 px and
 // it takes the room's --accent. A click glides there: an eased scroll through the room, so its passages play on the
 // way and the signature pieces play where the visitor lands (chapter-rail.ts). The card is away over the room's opener,
-// over its passages (wherever a ground gap passes under the card, or the room has taken its own rail away) and while
-// the room's foot is in view; it is never shown under 1024 px wide or 520 px tall.
+// over its passages (wherever a ground gap passes under the card, or the room has taken its own rail away), while
+// the room's foot is in view and while something of the room's own stands in its place (`avoid`); it is never shown
+// under 1024 px wide or 520 px tall.
 //
 // Where it stands: in a room with a rail (Room.astro's left column), at the foot of the rail's column, its left edge
 // on the rail's 28 px margin, so it never covers the rail's caption, instrument or About. In a room without one,
@@ -34,17 +35,23 @@ interface Props {
   opener?: string;
   /** the room's foot: the card goes while it is in view (default '#colophon') */
   foot?: string;
+  /** things of the room's own that stand where the card stands at times (a selector): the card is away while any of
+   *  them is shown under it (Holy Cities' drawing of the place, held at the rail's foot) */
+  avoid?: string;
+  /** a line of the room's rail (a selector, within the rail) the card goes with: away while the room has faded it out,
+   *  and in its ink (High places takes its rail's lines away by their opacity, and inks them by the water under them) */
+  follow?: string;
   /** the list's name for a screen reader */
   label?: string;
 }
 
-const { chapters, opener, foot = '#colophon', label = 'Chapters' } = Astro.props;
+const { chapters, opener, foot = '#colophon', avoid, follow, label = 'Chapters' } = Astro.props;
 if (chapters.length < 2 || chapters.length > 6) throw new Error(`ChapterRail: ${chapters.length} chapters; a card lists two to six`);
 /** an anchor as a link's address: an element id, or the chapter's id when the anchor is another kind of selector */
 const href = (c: Chapter) => (/^#[\w-]+$/.test(c.anchor) ? c.anchor : /^[\w-]+$/.test(c.anchor) ? `#${c.anchor}` : `#${c.id}`);
 ---
 
-<nav class="chapters" data-chapter-rail data-opener={opener} data-foot={foot} aria-label={label}>
+<nav class="chapters" data-chapter-rail data-opener={opener} data-foot={foot} data-avoid={avoid} data-follow={follow} aria-label={label}>
   <ol class="chapters__list">
     {
       chapters.map((c) => (
@@ -93,6 +100,23 @@ const href = (c: Chapter) => (/^#[\w-]+$/.test(c.anchor) ? c.anchor : /^[\w-]+$/
   }
   :global(.room[data-ink='night']) .chapters {
     background: color-mix(in oklab, var(--ink) 6%, transparent);
+  }
+  /* in the ink of the rail's line it follows (chapter-rail.ts): it changes with the rail's own, over the same time */
+  .chapters[data-inked] {
+    transition:
+      opacity 0.55s ease,
+      visibility 0s linear 0.55s,
+      background-color 0.4s ease,
+      border-color 0.4s ease,
+      color 0.18s linear;
+  }
+  .chapters[data-inked][data-shown] {
+    transition:
+      opacity 0.55s ease,
+      visibility 0s,
+      background-color 0.4s ease,
+      border-color 0.4s ease,
+      color 0.18s linear;
   }
   .chapters[data-shown] {
     opacity: 1;
@@ -187,6 +211,8 @@ const href = (c: Chapter) => (/^#[\w-]+$/.test(c.anchor) ? c.anchor : /^[\w-]+$/
   @media (prefers-reduced-motion: reduce) {
     .chapters,
     .chapters[data-shown],
+    .chapters[data-inked],
+    .chapters[data-inked][data-shown],
     .chapters__link,
     .chapters__tick {
       transition: none;
