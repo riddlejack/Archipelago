@@ -6,7 +6,7 @@
 //
 // On the islands page at ?island=<island>, the drift off and the island paused (its time held, so a frame drawn at
 // the same pose is the same picture; the flight still flies): the first screen (first.jpg) and a 1:1 crop of the
-// room's words with the control (control.png, at 1:1); the panel open (panel.jpg); Show the match pressed and the flight
+// room's words with the control (control.png, at 1:1); the panel open (panel.jpg, and scrolled to its end, panel-end.jpg); Show the match pressed and the flight
 // shot at its start, its middle and its end (flight-0, -0.5, -1); before that the first picture clicked, larger
 // (zoom.jpg), and Escape (the picture goes, the panel stays); the photograph laid at half strength (overlay.jpg,
 // with the panel's button and slider), then with the panel hidden the render alone at the end pose (render.jpg),
@@ -47,6 +47,15 @@ const base = opt('base', 'http://127.0.0.1:4904').replace(/\/$/, '');
 const extra = opt('query', '');
 const reduced = flag('reduced');
 const keys = flag('keys');
+// --measure <dir>: the match's numbers again from a run's render.jpg and photo.jpg, nothing launched
+const measureDir = opt('measure', '');
+if (measureDir) {
+  const { readFileSync } = await import('node:fs');
+  const W0 = Number(process.env.WIDTH ?? 2000);
+  const H0 = Number(process.env.HEIGHT ?? 1200);
+  console.log(JSON.stringify(await measureWith(readFileSync(join(measureDir, 'photo.jpg')), readFileSync(join(measureDir, 'render.jpg')), W0, H0)));
+  process.exit(0);
+}
 const [id, outDir] = argv;
 if (!id || !outDir) {
   console.error('usage: node tools/page-checks/about-match.mjs <island> <outDir> [--base] [--query] [--reduced] [--keys] (see the head)');
@@ -101,8 +110,10 @@ let s = null;
 for (let i = 0; i < 1200; i++) {
   await sleep(50);
   s = await ev('(() => { const h = window.__island && __island.handle; if (h) h.ctx.rig.drift = false; return window.__islandsPage ? __islandsPage.state() : null; })()').catch(() => null);
-  if (s && s.up && s.mounted && !s.running) break;
+  if (s && s.up && !s.running && (s.mounted || (await ev('!!document.documentElement.dataset.fallback')))) break;
 }
+// a picture stands in for the island (a phone, fallback.ts): the panel and its pictures only
+const live = !!s?.mounted;
 if (!s?.up) {
   console.error(`about-match ${id}: the island did not come up (${JSON.stringify(s)})`);
   await done(1);
@@ -137,6 +148,19 @@ if (keys) {
 }
 
 // ---- before, the panel, the match
+if (!live) {
+  await ev(`__about.open(${JSON.stringify(id)})`);
+  await sleep(450);
+  await save('panel.png', await png());
+  report('panel', await ev('(() => { const p = document.querySelector("[data-about-for]:not([hidden])"); const b = p && p.querySelector("[data-about-body]"); const row = p && p.querySelector("[data-about-match-row]"); return { state: __about.state(), matchRow: row ? !row.hidden : null, scroll: b ? [b.clientHeight, b.scrollHeight] : null, strip: (() => { const r = document.querySelector("[data-strip]").getBoundingClientRect(); return [r.y, r.height]; })(), layerOnTop: document.elementFromPoint(innerWidth / 2, innerHeight - 40)?.closest("[data-about-layer]") !== null }; })()'));
+  await ev('(() => { const b = document.querySelector("[data-about-for]:not([hidden]) [data-about-body]"); b.scrollTop = b.scrollHeight; })()');
+  await sleep(300);
+  await save('panel-end.png', await png());
+  await ev('__about.close()');
+  await sleep(450);
+  report('closed', await ev('({ about: __about.state(), voidOpacity: getComputedStyle(document.querySelector("[data-void]")).opacity, voidInert: document.querySelector("[data-void]").inert })'));
+  await done(0);
+}
 await ev('__island.pause()');
 await ev('__island.handle.ctx.requestFrame()');
 await raf(3);
@@ -151,6 +175,11 @@ const moved = await save('before-moved.png', await png());
 await ev(`__about.open(${JSON.stringify(id)})`);
 await sleep(450);
 await save('panel.png', await png());
+await ev('(() => { const b = document.querySelector("[data-about-for]:not([hidden]) [data-about-body]"); b.scrollTop = b.scrollHeight; })()');
+await sleep(300);
+await save('panel-end.png', await png());
+await ev('(() => { const b = document.querySelector("[data-about-for]:not([hidden]) [data-about-body]"); b.scrollTop = 0; })()');
+await sleep(200);
 report('panel', await ev('(() => { const p = document.querySelector("[data-about-for]:not([hidden])"); const b = p && p.querySelector("[data-about-body]"); const go = p && p.querySelector("[data-about-match]"); return { state: __about.state(), button: go && !go.closest("[hidden]") ? go.textContent.trim() : null, scroll: b ? [b.clientHeight, b.scrollHeight] : null, voidOpacity: getComputedStyle(document.querySelector("[data-void]")).opacity, voidInert: document.querySelector("[data-void]").inert, focusInPanel: !!document.activeElement.closest("[data-about-layer]") }; })()'));
 // a picture larger: a real click on the first one, then Escape (the panel stays open)
 const pic = await ev('(() => { const i = document.querySelector("[data-about-for]:not([hidden]) [data-about-zoom] img"); if (!i) return null; const b = i.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()');
@@ -213,7 +242,7 @@ if (laid) {
   await raf(3);
   await save('half.png', await png());
   await ev('document.querySelector("[data-about-layer]").style.visibility = ""');
-  report('match', await measure(photo, render));
+  report('match', await measureWith(photo, render, W, H));
 }
 await ev('__about.back()');
 await sleep(450);
@@ -279,7 +308,7 @@ async function diff(a, b, mask) {
   }
   return { meanLevels: Math.round((sum / Math.max(1, n)) * 1000) / 1000, worst, over8Share: Math.round((over8 / Math.max(1, n)) * 1e5) / 1e5, ...(mask ? { share: Math.round((n / A.length) * 1000) / 1000 } : {}) };
 }
-async function measure(photo, render) {
+async function measureWith(photo, render, W, H) {
   const grey = async (buf, gw) => sharp(buf).resize(gw, Math.round((gw * H) / W), { fit: 'fill' }).greyscale().raw().toBuffer();
   const mad = (a, b, gw, gh, sc = 1, dx = 0, dy = 0) => {
     let sum = 0;
@@ -330,7 +359,64 @@ async function measure(photo, render) {
   const off = mad(a, b, GW, GH, 1, Math.round((20 * GW) / W), 0);
   const px = W / GW;
   const fpx = W / FW;
+  // the edges: the gradient's size (a Sobel) of each, and their normalised correlation over the middle 80%, as they
+  // stand and at the best scale (0.95 to 1.05) and shift (6 px at 320 wide, then refined at 640 wide). It reads where
+  // the two have their edges, not their light, so a photograph at dusk and a render by day can still be compared: a
+  // registered match peaks at scale 1 and shift 0 (one step at 640 wide is 3.1 CSS px)
+  const edges = (g, gw, gh) => {
+    const e = new Float32Array(gw * gh);
+    for (let y = 1; y < gh - 1; y++) for (let x = 1; x < gw - 1; x++) {
+      const i = y * gw + x;
+      const gx = g[i - gw + 1] + 2 * g[i + 1] + g[i + gw + 1] - g[i - gw - 1] - 2 * g[i - 1] - g[i + gw - 1];
+      const gy = g[i + gw - 1] + 2 * g[i + gw] + g[i + gw + 1] - g[i - gw - 1] - 2 * g[i - gw] - g[i - gw + 1];
+      e[i] = Math.hypot(gx, gy);
+    }
+    return e;
+  };
+  const ncc = (a, b, gw, gh, sc = 1, dx = 0, dy = 0) => {
+    let sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0, n = 0;
+    const cx = gw / 2;
+    const cy = gh / 2;
+    for (let y = Math.round(gh * 0.1); y < gh * 0.9; y++) {
+      for (let x = Math.round(gw * 0.1); x < gw * 0.9; x++) {
+        const u = cx + (x - cx - dx) / sc;
+        const v = cy + (y - cy - dy) / sc;
+        const x0 = Math.floor(u);
+        const y0 = Math.floor(v);
+        if (x0 < 0 || y0 < 0 || x0 >= gw - 1 || y0 >= gh - 1) continue;
+        const fx = u - x0;
+        const fy = v - y0;
+        const i = y0 * gw + x0;
+        const q = (b[i] * (1 - fx) + b[i + 1] * fx) * (1 - fy) + (b[i + gw] * (1 - fx) + b[i + gw + 1] * fx) * fy;
+        const p = a[y * gw + x];
+        sa += p; sb += q; saa += p * p; sbb += q * q; sab += p * q; n++;
+      }
+    }
+    const cov = sab / n - (sa / n) * (sb / n);
+    const va = saa / n - (sa / n) ** 2;
+    const vb = sbb / n - (sb / n) ** 2;
+    return cov / Math.sqrt(Math.max(1e-9, va * vb));
+  };
+  const ea = edges(a, GW, GH);
+  const eb = edges(b, GW, GH);
+  let eBest = { s: 1, dx: 0, dy: 0, r: ncc(ea, eb, GW, GH) };
+  const eAsIs = eBest.r;
+  for (let sc = 0.95; sc <= 1.0501; sc += 0.01) for (let dx = -6; dx <= 6; dx++) for (let dy = -6; dy <= 6; dy++) {
+    const r = ncc(ea, eb, GW, GH, sc, dx, dy);
+    if (r > eBest.r + 1e-9) eBest = { s: sc, dx, dy, r };
+  }
+  const fea = edges(fa, FW, FH);
+  const feb = edges(fb, FW, FH);
+  const fAsIs = ncc(fea, feb, FW, FH);
+  let eFine = { s: eBest.s, dx: eBest.dx * 2, dy: eBest.dy * 2, r: -2 };
+  const seed = { ...eFine };
+  for (let sc = seed.s - 0.01; sc <= seed.s + 0.01001; sc += 0.0025) for (let dx = seed.dx - 3; dx <= seed.dx + 3; dx++) for (let dy = seed.dy - 3; dy <= seed.dy + 3; dy++) {
+    const r = ncc(fea, feb, FW, FH, sc, dx, dy);
+    if (r > eFine.r + 1e-9) eFine = { s: sc, dx, dy, r };
+  }
+  const r3 = (x) => Math.round(x * 1000) / 1000;
   return {
+    edges: { asIs: r3(fAsIs), best: { scale: r3(eFine.s), dx: Math.round(eFine.dx * fpx * 10) / 10, dy: Math.round(eFine.dy * fpx * 10) / 10, r: r3(eFine.r) }, coarseAsIs: r3(eAsIs) },
     asIs: Math.round(asIs * 10) / 10,
     best: { scale: best.s, dx: Math.round(best.dx * px), dy: Math.round(best.dy * px), mad: Math.round(best.m * 10) / 10 },
     fine: { dx: Math.round(fine.dx * fpx * 10) / 10, dy: Math.round(fine.dy * fpx * 10) / 10, mad: Math.round(fine.m * 10) / 10 },

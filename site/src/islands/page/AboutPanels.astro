@@ -186,10 +186,10 @@ const credit = (c: AboutCredit) => c;
     pointer-events: auto;
     outline: none;
   }
-  .about-panel :focus-visible {
+  /* the ring follows each control's own shape (the button keeps its round ends) */
+  .about-layer :focus-visible {
     outline: 1px solid var(--ink);
     outline-offset: 4px;
-    border-radius: 2px;
   }
   :where(.about-panel) :where(p, h2, h3, ul, figure) {
     margin: 0;
@@ -382,7 +382,7 @@ const credit = (c: AboutCredit) => c;
     justify-content: center;
     box-sizing: border-box;
     padding: calc(var(--edge) + 40px) var(--edge) var(--edge);
-    background: rgb(9 11 14 / 0.94);
+    background: rgb(9 11 14 / 0.96);
     pointer-events: auto;
     cursor: zoom-out;
     opacity: 0;
@@ -538,8 +538,24 @@ const credit = (c: AboutCredit) => c;
       opacity 200ms ease,
       visibility 0s linear 200ms;
   }
-  html[data-about-panel='held'] .about-panel__go {
-    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.25);
+  /* at the vantage the button and the strength stand over his photograph, often bright sky: one quiet filled bar in
+     the void's dark holds them, the button at its left end (the page's own dress for a control over the island, as
+     the toy's prompt has it, without the blur) */
+  .about-panel__match {
+    border-radius: 999px;
+    transition:
+      opacity 200ms ease,
+      background-color 200ms ease,
+      padding 0s;
+  }
+  html[data-about-panel='held'] .about-panel__match {
+    display: inline-flex;
+    margin-left: -6px;
+    padding: 6px 22px 6px 6px;
+    background: rgb(9 11 14 / 0.66);
+  }
+  html[data-about-panel='held'] .about-panel__blend {
+    text-shadow: none;
   }
 
   /* a phone: the panel takes the whole window, the island dim behind it */
@@ -577,6 +593,11 @@ const credit = (c: AboutCredit) => c;
     .about-panel__part {
       margin-top: 34px;
       font-size: 20px;
+    }
+    /* the before and the after one above the other, each the column's width */
+    .about-panel__pair {
+      grid-template-columns: 1fr;
+      gap: 18px;
     }
   }
   @media (hover: none) and (pointer: coarse) {
