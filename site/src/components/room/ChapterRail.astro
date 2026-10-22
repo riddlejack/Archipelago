@@ -127,6 +127,19 @@ const href = (c: Chapter) => (/^#[\w-]+$/.test(c.anchor) ? c.anchor : /^[\w-]+$/
       background-color 0.4s ease,
       border-color 0.4s ease;
   }
+  /* During a glide it is kept away only over a passage, which the glide crosses in a fraction of a second: there it
+     goes at once and comes back quickly, and takes the new ground's fill and ink at once (chapter-rail.ts). */
+  .chapters[data-gliding] {
+    transition: none;
+  }
+  .chapters[data-gliding][data-shown] {
+    transition:
+      opacity 0.12s linear,
+      visibility 0s;
+  }
+  .chapters[data-gliding] .chapters__link {
+    transition: padding-right 0.35s ease;
+  }
   /* at the foot of the rail's column (a room with a rail): the rail's own margins */
   .chapters[data-place='foot'] {
     left: 28px;

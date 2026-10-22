@@ -15,7 +15,11 @@
 // High places' passages take the lines away by their opacity); the rail's content reaches down to the card (an About
 // opened inline);
 // one of the room's `avoid` things is shown under the card's own rectangle (a drawing held at the rail's foot).
-// While a glide runs it stays shown, the mark moving through the chapters on the way.
+// While a glide runs it stays shown, the mark moving through the chapters on the way, except while a ground gap is
+// anywhere in the window or one of the room's `avoid` things is under it: a glide crosses a passage in a fraction of
+// a second, and the room changes its inks from day to night (or back) somewhere in that crossing, so the card would
+// go over the new ground for a moment in the old ground's fill and ink (a pale box flashing over the dark, or pale
+// words on a pale box). Gliding, it comes and goes quickly (data-gliding, ChapterRail.astro).
 //
 // Following a line of the rail (`follow`), the card also takes that line's ink: a room whose rail is inked block by
 // block over what lies under it (High places: pure white or black by the water under each line) inks the card as its
@@ -83,11 +87,13 @@ export function mountChapterRail(nav: HTMLElement): void {
   // --- whether it shows -----------------------------------------------------------------------------------------
   const block = { none: true, opener: false, foot: false, gap: false, avoid: false, rail: false, faded: false, crowded: false };
   let gliding = false;
+  /** a ground gap anywhere in the window (what keeps the card away during a glide) */
+  let gapInWindow = false;
   const show = (): void => {
     const why = (Object.keys(block) as (keyof typeof block)[]).filter((k) => block[k]);
     // (what keeps it away, for the page checks)
     nav.dataset.away = why.join(' ');
-    if (gliding || !why.length) nav.dataset.shown = '';
+    if (gliding ? !(gapInWindow || block.avoid) : !why.length) nav.dataset.shown = '';
     else delete nav.dataset.shown;
   };
 
@@ -180,6 +186,23 @@ export function mountChapterRail(nav: HTMLElement): void {
     show();
   };
 
+  // the ground gaps anywhere in the window (only a glide asks), but for the strip under the site bar: a glide up to a
+  // chapter that starts under a gap lands with the gap's last pixels there, behind the bar, the ground under the
+  // card and the rail unchanged
+  if (gaps.length) {
+    const seen = new Set<Element>();
+    const bar = document.querySelector<HTMLElement>('[data-sitebar]')?.offsetHeight ?? 56;
+    const windowIo = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) e.isIntersecting ? seen.add(e.target) : seen.delete(e.target);
+        gapInWindow = seen.size > 0;
+        if (gliding) show();
+      },
+      { rootMargin: `-${bar + 2}px 0px 0px 0px` },
+    );
+    for (const g of gaps) windowIo.observe(g);
+  }
+
   // the room's rail taken away by a passage (inline visibility on .rail)
   if (rail) {
     const read = (): void => {
@@ -270,6 +293,7 @@ export function mountChapterRail(nav: HTMLElement): void {
     for (const t of stopEvents) removeEventListener(t, onInput, { capture: true } as EventListenerOptions);
     if (gliding) {
       gliding = false;
+      delete nav.dataset.gliding;
       show();
       dispatchEvent(new CustomEvent('chapterglide', { detail: { phase: 'end', chapter: glidingTo } }));
     }
@@ -323,6 +347,7 @@ export function mountChapterRail(nav: HTMLElement): void {
     const ms = Math.min(2800, 1150 + (Math.abs(to - from) / window.innerHeight) * 160);
     gliding = true;
     glidingTo = c.a.dataset.chapter ?? '';
+    nav.dataset.gliding = '';
     show();
     dispatchEvent(new CustomEvent('chapterglide', { detail: { phase: 'start', chapter: glidingTo } }));
     for (const t of stopEvents) addEventListener(t, onInput, { capture: true, passive: true });
