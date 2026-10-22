@@ -25,7 +25,10 @@
  * Added by the tokens builder: --font-label-caps (Ledger's small capitals), --accent-ink per ground,
  * --fig-shadow-x (the hard shadow's offset; 0 where a kit draws no shadow), --fig-mark (survey and registration
  * marks in figures), --fig-grid-fade (the inset fade at the graph paper's edges), --focus-ring, --focus-width,
- * --focus-offset, --link-underline, --underline-offset, --underline-thickness.
+ * --focus-offset, --link-underline, --underline-offset, --underline-thickness; --accent-fill, --accent-fill-p3 and
+ * --accent-fill-ink: the accent where it carries no text (the travelling dot, the "you are here" marker, a figure's
+ * peak bar, a badge), held to the 3:1 a graphic needs instead of text's 4.5:1. Only Paper's differs from --accent:
+ * its amber darkens a long way to carry text, and a fill keeps more of the trail's light.
  *
  * Where the values come from:
  *   colours  site/src/pages/lab/_kit/kit-colours.py samples five crops of the photograph (public/kit/sample-*.png,
@@ -34,7 +37,7 @@
  *            fixed contrasts and a small chroma at the accent's hue.
  *   faces    site/src/styles/fonts.css (self-hosted latin subsets); licences in public/fonts/LICENCES.md.
  *   measure  --w-prose and --t-body were measured together in the browser with the real faces: at 21 px in a
- *            680 px column the longest line of a 300-word sample is 70 characters in Schibsted Grotesk, 74 in
+ *            680 px column the longest line of a 250-word sample is 70 characters in Schibsted Grotesk, 74 in
  *            Public Sans and 73 in Ledger Serif (each kit's prose face).
  *
  * How the cascade is laid out, so that a ground can change anywhere on the page:
@@ -196,7 +199,10 @@
   --accent: #a36200;
   --accent-p3: color(display-p3 0.626 0.385 0.002);
   --accent-ink: #ffffff; /* text on the accent (::selection) */
-  --fig-accent-soft: #eddfd3; /* 16% of the accent on the figure ground */
+  --accent-fill: #cc7e16; /* the same amber at L 0.663: 3.1:1 on --bg, 3.2:1 on --bg-sheet, for fills and marks */
+  --accent-fill-p3: color(display-p3 0.759 0.51 0.199);
+  --accent-fill-ink: var(--g12); /* a number on the fill: 5.3:1 */
+  --fig-accent-soft: #f2e0ce; /* 20% of the fill on the figure ground */
   --fig-grid: rgb(60 40 20 / 0.075);
   --fig-grid-dot: rgb(60 40 20 / 0.16);
 }
@@ -220,6 +226,9 @@
   --accent: #e9993c; /* the trail's amber as sampled: 8.2:1 on the dark --bg */
   --accent-p3: color(display-p3 0.869 0.614 0.31);
   --accent-ink: var(--g1);
+  --accent-fill: var(--accent);
+  --accent-fill-p3: var(--accent-p3);
+  --accent-fill-ink: var(--g1);
   --fig-accent-soft: #423222;
   --fig-grid: rgb(255 240 220 / 0.06);
   --fig-grid-dot: rgb(255 240 220 / 0.14);
@@ -250,7 +259,7 @@
   --fig-grid-fade: inset 0 0 40px 15px var(--fig-bg), inset 0 0 50px var(--fig-bg); /* π0's fade at the paper's edges */
   --fig-ink: var(--ink);
   --fig-ink-2: var(--ink-2);
-  --fig-accent: var(--accent);
+  --fig-accent: var(--accent-fill);
   --fig-mark: var(--ink-2); /* ticks, crosshairs, registration marks */
 
   --button-bg: var(--g4);
@@ -297,6 +306,9 @@ html[data-kit='field'] [data-ground='light'] {
   --accent: #326a90; /* the sky just above the horizon, as sampled: 5.7:1 on --bg, no adjustment */
   --accent-p3: color(display-p3 0.252 0.411 0.552);
   --accent-ink: #ffffff;
+  --accent-fill: var(--accent);
+  --accent-fill-p3: var(--accent-p3);
+  --accent-fill-ink: var(--accent-ink);
   --fig-accent-soft: #d5e1ea;
   --fig-mark: #cc7e16; /* the road's amber (#e9993c) darkened to 3:1 on the figure ground: survey stakes are painted */
   --fig-grid: rgb(30 60 90 / 0.08);
@@ -322,6 +334,9 @@ html[data-kit='field'] [data-ground='dark'] {
   --accent: #5088b0; /* the sky lifted from L 0.504 to 0.604: 4.9:1 on the dark --bg (as sampled it gives 3.0:1) */
   --accent-p3: color(display-p3 0.365 0.528 0.674);
   --accent-ink: var(--g1);
+  --accent-fill: var(--accent);
+  --accent-fill-p3: var(--accent-p3);
+  --accent-fill-ink: var(--accent-ink);
   --fig-accent-soft: #1d303e;
   --fig-mark: #e9993c; /* the road's amber as sampled */
   --fig-grid: rgb(200 225 255 / 0.06);
@@ -371,6 +386,9 @@ html[data-kit='ledger'] [data-ground='light'] {
   --accent: #1c3e67;
   --accent-p3: color(display-p3 0.142 0.239 0.392);
   --accent-ink: #ffffff;
+  --accent-fill: var(--accent);
+  --accent-fill-p3: var(--accent-p3);
+  --accent-fill-ink: var(--accent-ink);
   --fig-accent-soft: #d1d8e1;
   --fig-grid: rgb(20 30 45 / 0.07);
   --fig-grid-dot: rgb(20 30 45 / 0.15);
@@ -394,6 +412,9 @@ html[data-kit='ledger'] [data-ground='dark'] {
   --accent: #6085b3; /* the sea lifted to L 0.607: 5.0:1 on the dark --bg */
   --accent-p3: color(display-p3 0.406 0.516 0.686);
   --accent-ink: var(--g1);
+  --accent-fill: var(--accent);
+  --accent-fill-p3: var(--accent-p3);
+  --accent-fill-ink: var(--accent-ink);
   --fig-accent-soft: #272e39;
   --fig-grid: rgb(220 230 245 / 0.06);
   --fig-grid-dot: rgb(220 230 245 / 0.13);
@@ -406,7 +427,7 @@ html[data-kit='ledger'] [data-ground='dark'] {
     [data-ground] {
       --link: var(--accent-p3);
       --selection-bg: var(--accent-p3);
-      --fig-accent: var(--accent-p3);
+      --fig-accent: var(--accent-fill-p3);
       --focus-ring: var(--accent-p3);
     }
   }
