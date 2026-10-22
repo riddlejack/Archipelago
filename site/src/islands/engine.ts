@@ -888,7 +888,7 @@ async function build(
         descentP = Math.min(1, Math.max(0, descentP + (flight.dir * dt) / flight.seconds));
         if (flight.fly) {
           rig.fly(descentP);
-          cover?.(descentP, ctx);
+          if (!matching) cover?.(descentP, ctx);
         }
         if (descentP === end) {
           landed = flight.done;
@@ -1131,6 +1131,7 @@ async function build(
   };
   const ascend = (): Promise<void> => {
     if (!door || disposed || phase === 'orbit') return Promise.resolve();
+    if (matching) return matchBack();
     if (phase !== 'held') return phase === 'up' ? passage : passage.then(ascend);
     phase = 'up';
     uncover();
@@ -1149,6 +1150,7 @@ async function build(
   /** setView and setCamera take the camera out of a held descent. */
   const letGo = (): void => {
     if (phase !== 'held') return;
+    if (matching) endMatch();
     if (covered) uncover();
     setLayer(false, 0);
     hideShot();
@@ -1181,6 +1183,131 @@ async function build(
       dirty = true;
     };
   }
+  // THE MATCH (the manual, DESCENT, THE MATCH): the islands page's About panel (page/about.ts) flies the descent's
+  // own path to his vantage and holds the camera there, with no cover, no layer and no cut, and lays his photograph
+  // over the live canvas in the crop the cut would lay it, at a strength the page sets
+  /** a match is flying, held, or flying back */
+  let matching = false;
+  /** the photograph over the live canvas while a match is held: a copy of the cut's own <img> (its source, its crop) */
+  let matchShot: HTMLImageElement | null = null;
+  let matchStrength = 0.5;
+  /** the camera's lock as the match found it (the page's), given back at rest */
+  let matchLock = false;
+  /** the match travels; else it cuts to the end and back (reduced motion, the still tier) */
+  let matchFlies = true;
+  /** how long his photograph takes to come in at the end of a match, and to go at the start of the way back, ms */
+  const MATCH_IN_MS = 700;
+  const MATCH_OUT_MS = 250;
+  const dropMatchShot = (ms: number): void => {
+    const img = matchShot;
+    matchShot = null;
+    if (!img) return;
+    if (!ms) {
+      img.remove();
+      return;
+    }
+    img.style.transition = `opacity ${ms}ms ease`;
+    img.style.opacity = '0';
+    setTimeout(() => img.remove(), ms + 50);
+  };
+  const endMatch = (): void => {
+    matching = false;
+    dropMatchShot(0);
+  };
+  const matchFly = async (o: { photo?: ArrivalPhoto; lay?: boolean } = {}): Promise<boolean> => {
+    if (!door || disposed || phase !== 'orbit') return false;
+    if (o.photo?.id) offered = o.photo;
+    matching = true;
+    matchLock = rig.locked;
+    phase = 'down';
+    arrived = null;
+    rig.locked = true;
+    matchFlies = !governor.spec.still && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    flew = true;
+    // a cut's own photograph (the last frame is fitted to its crop); with `lay`, on a descent that ends on a colour,
+    // the one the page offers, covering the window about its middle (an island whose last pose is fitted so)
+    const spec: ShotSpec | null = cut
+      ? shotSpec()
+      : o.lay && offered
+        ? { id: offered.id, size: offered.size ?? null, k: null, centre: null, position: [0.5, 0.5], k1: 0 }
+        : null;
+    if (spec) loadShot(spec);
+    rig.beginFlight(vantage(), flightSeconds, heightAt);
+    if (matchFlies) {
+      passage = fly(1, flightSeconds, true);
+    } else {
+      descentP = 1;
+      rig.fly(1);
+      dirty = true;
+      passage = Promise.resolve();
+    }
+    await passage;
+    if (disposed || !matching || phase !== 'down') return false;
+    phase = 'held';
+    const s = shot;
+    if (!spec || !s || s.id !== spec.id) return false;
+    if (!s.decoded) {
+      const ok = await Promise.race([s.ready, new Promise<boolean>((r) => setTimeout(() => r(false), SHOT_WAIT_MS))]);
+      if (!ok || disposed || !matching || phase !== 'held') return false;
+    }
+    const img = s.img.cloneNode() as HTMLImageElement;
+    img.style.transition = 'none';
+    img.style.opacity = '0';
+    host.appendChild(img);
+    matchShot = img;
+    try {
+      await img.decode();
+    } catch {
+      /* the same source the cut decoded */
+    }
+    if (matchShot !== img) return false;
+    void img.offsetWidth;
+    img.style.transition = matchFlies ? `opacity ${MATCH_IN_MS}ms ease` : 'none';
+    img.style.opacity = String(matchStrength);
+    return true;
+  };
+  const matchBlend = (o: number): void => {
+    matchStrength = Math.min(1, Math.max(0, Number.isFinite(o) ? o : 0.5));
+    if (!matchShot) return;
+    matchShot.style.transition = 'none';
+    matchShot.style.opacity = String(matchStrength);
+  };
+  /** Back along the same path, in 0.6 of the time (ascend's), his photograph going as it starts; at rest the camera
+   *  is where the match found it and the lock as it was. A match still on its way down lands first. */
+  const matchBack = async (): Promise<void> => {
+    if (!matching || disposed) return;
+    if (phase === 'down') await passage;
+    if (!matching || disposed || phase === 'orbit') return;
+    if (phase === 'up') return passage;
+    phase = 'up';
+    dropMatchShot(matchFlies ? MATCH_OUT_MS : 0);
+    if (matchFlies) passage = fly(-1, flightSeconds * 0.6, true);
+    else {
+      descentP = 0;
+      passage = Promise.resolve();
+    }
+    const back = passage;
+    await back;
+    if (disposed || !matching) return;
+    rig.endFlight();
+    descentP = 0;
+    matching = false;
+    // the island's descent state at rest, as at the mount (Sand to sea's path is made again at the next Enter)
+    cover?.(0, ctx);
+    rig.locked = matchLock;
+    phase = 'orbit';
+    dirty = true;
+  };
+  const match = door
+    ? {
+        fly: matchFly,
+        blend: matchBlend,
+        back: matchBack,
+        state: (): 'orbit' | 'flying' | 'held' | 'back' => (!matching ? 'orbit' : phase === 'down' ? 'flying' : phase === 'held' ? 'held' : 'back'),
+        laid: (): boolean => matchShot !== null,
+        cuts: cut,
+      }
+    : undefined;
   // the lab's door: on /lab/island-<name>/ the Enter key plays the descent, holds two seconds and ascends
   const onLabKey = (e: KeyboardEvent): void => {
     if (e.key !== 'Enter' || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -1689,7 +1816,7 @@ async function build(
       dirty = true;
       return ok;
     },
-    ...(door ? { descend, ascend, arrival: () => arrived } : {}),
+    ...(door ? { descend, ascend, arrival: () => arrived, match } : {}),
     setAntialias: (aa, coverage) => frame.setAntialias(aa, compileAll, coverage).then(() => {
       dirty = true;
       return frame.antialias;
@@ -1785,6 +1912,7 @@ async function build(
       flight = null;
       layer?.remove();
       shot?.img.remove();
+      matchShot?.remove();
       rig.detach();
       if (noteTimer !== null) clearTimeout(noteTimer);
       note?.remove();

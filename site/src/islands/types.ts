@@ -517,6 +517,18 @@
 //   off-axis last frame, the cut, and the flight back (ascend calls the same path from 1 down to 0). No lift over
 //   the ground and no carried speed: the path's own. A path that throws or gives a number that is not finite is
 //   dropped for the engine's own flight.
+//   THE MATCH (October 21, 2026: the islands page's About panel, page/about.ts, "Show the match"). `handle.match`
+//   flies the same path to the vantage (`fly({ photo?, lay? })`, the engine's flight or THE PATH, the lens and the
+//   dip eased in as on a cut) and holds the camera there, locked, with no `cover` called, no layer and no cut: the 3D
+//   goes on drawing (the sea moves). On a cut it then lays the cut's photograph over the canvas, a copy of the cut's
+//   own <img> (the same source, the same crop, the camera's last frame fitted to it), fading in to the strength set by
+//   `blend(0..1)` (default 0.5, at once when set); on a descent that ends on a colour only with `lay`, the photograph
+//   the page offers covering the window about its middle (for an island whose last pose is fitted so: Sand to sea).
+//   `fly` resolves when the camera is held, true when a photograph lies over it. `back()` (and `ascend()` during a
+//   match) takes the photograph off and flies the path backwards in 0.6 of the time; at rest the camera is where the
+//   match found it, the lock as the match found it, and `cover(0)` is called once (the island's rest state).
+//   `state()` says 'orbit', 'flying', 'held' or 'back'. Reduced motion, or the still tier: a cut to the end pose and
+//   a cut back, the photograph at once. The door (descend, the cut, the arrival) is not touched by any of it.
 //   In the lab: on `/lab/island-<name>/` the Enter key, and `__island.descend()`, play the descent, hold two
 //   seconds and ascend; `__island.descentAt(p, photo?)` holds the camera and the cover at progress p for a frame
 //   to look at (`__island.ascend()` lets go; on a cut the photograph is not laid over it, and `photo`, as
@@ -1629,12 +1641,30 @@ export interface IslandHandle {
   arrival?: () => ArrivalShown | null;
   /** Back to the orbit as it was left; resolves when the hand is free again. */
   ascend?: () => Promise<void>;
+  /** The About panel's match (the manual, DESCENT, THE MATCH). Only on an island with `def.descent`. */
+  match?: IslandMatch;
   pause: () => void;
   resume: () => void;
   bench: (n?: number, o?: BenchOptions) => Promise<BenchResult>;
   /** Change the antialias while running (for measuring; the governor's own step does it too): its pipelines are
    *  made unseen first; resolves with the antialias in force. */
   setAntialias: (aa: 'msaa' | 'smaa' | 'fxaa' | 'none', coverage?: 'half' | 'dither' | 'hash') => Promise<string>;
+}
+
+/** The descent flown to his vantage and held there with his photograph over the live canvas (the manual, DESCENT,
+ *  THE MATCH). */
+export interface IslandMatch {
+  /** Fly to the vantage and hold; resolves when the camera is held: true when his photograph lies over the canvas. */
+  fly: (o?: { photo?: ArrivalPhoto; lay?: boolean }) => Promise<boolean>;
+  /** The photograph's strength over the canvas, 0 to 1 (default 0.5). */
+  blend: (strength: number) => void;
+  /** Back along the same path; resolves at rest, the camera where the match found it. */
+  back: () => Promise<void>;
+  state: () => 'orbit' | 'flying' | 'held' | 'back';
+  /** a photograph lies over the canvas */
+  laid: () => boolean;
+  /** the descent ends on a cut, so `fly` lays the cut's photograph (else only with `lay`) */
+  cuts: boolean;
 }
 
 /** A photograph the page offers a cut (the room's cover): its id and its size in pixels (its aspect). */
