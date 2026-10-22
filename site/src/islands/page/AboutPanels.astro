@@ -610,4 +610,63 @@ const credit = (c: AboutCredit) => c;
       inset: -10px -10px;
     }
   }
+
+  /* ---- the kit (styles/tokens.css, on the islands page's dark ground, lab/islands.astro): the page's inks are the
+     kit's text and de-emphasis steps (the headings and text already read --serif and --sans, the kit's faces); every
+     button the kit's quiet filled button (the dark ground's fill and label, radius 8 px, a step lighter under a
+     pointer over 120 ms, the one weight); the credits' links the accent as a word. At the vantage the bar that holds
+     the button and the strength is the ground's darkest step, so the button stands a step lighter on it.
+     ?kit=0 (data-kit-off, components/Wordmark.astro) leaves all of this out. */
+  html:not([data-kit-off]) .about-layer {
+    --ink: var(--g12);
+    --ink-muted: var(--g11);
+  }
+  html:not([data-kit-off]) :is(.about-panel__go, .about-panel__close, .about-zoom__close) {
+    padding: var(--s-2) var(--s-4);
+    border: 0;
+    border-radius: var(--button-radius);
+    background: var(--button-bg);
+    color: var(--button-ink);
+    font: var(--weight) var(--t-small) / var(--lh-small) var(--font-text);
+    letter-spacing: 0;
+    text-decoration: none;
+    text-shadow: none;
+    transition: background-color var(--dur-1) var(--ease);
+  }
+  html:not([data-kit-off]) .about-panel__enlarge {
+    padding: 3px var(--s-3);
+    border-radius: var(--button-radius);
+    background: var(--button-bg);
+    color: var(--button-ink);
+    text-decoration: none;
+    transition: background-color var(--dur-1) var(--ease);
+  }
+  @media (hover: hover) {
+    html:not([data-kit-off]) :is(.about-panel__go, .about-panel__close, .about-zoom__close, .about-panel__enlarge):hover {
+      background: var(--button-bg-hover);
+      color: var(--button-ink);
+    }
+  }
+  html:not([data-kit-off]) .about-panel__from a {
+    color: var(--link);
+    text-decoration-color: var(--link-underline);
+    text-underline-offset: var(--underline-offset);
+    transition:
+      color var(--dur-1) var(--ease),
+      text-decoration-color var(--dur-1) var(--ease);
+  }
+  html:not([data-kit-off]) .about-panel__from a:focus-visible {
+    color: var(--link-hover);
+    text-decoration-color: currentColor;
+  }
+  @media (hover: hover) {
+    html:not([data-kit-off]) .about-panel__from a:hover {
+      color: var(--link-hover);
+      text-decoration-color: currentColor;
+    }
+  }
+  html:not([data-kit-off])[data-about-panel='held'] .about-panel__match {
+    border-radius: var(--r-3);
+    background: color-mix(in oklab, var(--g1) 88%, transparent);
+  }
 </style>
