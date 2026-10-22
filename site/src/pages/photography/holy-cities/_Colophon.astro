@@ -1,8 +1,8 @@
 ---
 // The Holy Cities room's colophon (first pass, October 4, 2026; its words Jack's, 2026-10-19, the wording page): what is true today. Where (the places, as the brief
 // names them), When (the dates, from the photographs' own times; how the camera's clock was read), the frames still
-// shown as the camera recorded them, and a link back to the photography index. Later stages add their entries (the
-// drawn things, their sources and licences) as they build them.
+// shown as the camera recorded them, and what the drawn scenes are measured or modelled from, with the credit each
+// licence asks for (October 21, 2026), then the way on (RoomEnd.astro).
 import RoomAbout from '../../../components/room/RoomAbout.astro';
 import type { Photo } from '../../../lib/content';
 import { formatDate } from '../../../components/room/room';
@@ -54,6 +54,15 @@ const when: [string, Photo[]][] = [
 const standIns = STAND_INS.filter((id) => photos.some((p) => p.id === id)).length;
 const NUMBERS = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen', 'Twenty', 'Twenty-one', 'Twenty-two', 'Twenty-three', 'Twenty-four', 'Twenty-five'];
 const standWord = NUMBERS[standIns] ?? String(standIns);
+// the sources the room's drawn scenes are measured or modelled from (each module's SOURCES head: _place.ts, _duomo.ts,
+// _florence-gallery.ts, _rome-data.ts, _palms.ts, _duomo-model.ts, _wall.ts, _sun.ts), as the room's About panel names
+// them (components/room/about-text.ts `made`); the Duomo's plates are Sgrilli's, after Nelli's survey (public domain, CC0)
+const PLATES = {
+  vi: 'http://hdl.handle.net/10934/RM0001.COLLECT.65837',
+  xiii: 'https://commons.wikimedia.org/wiki/File:Dwarsdoorsnede_van_gewelf_en_zijbeuk_van_de_Santa_Maria_del_Fiore_te_Florence,_RP-P-OB-39.197.jpg',
+  xvi: 'http://hdl.handle.net/10934/RM0001.COLLECT.65847',
+};
+const GALLERY = 'https://commons.wikimedia.org/wiki/File:Santa_maria_del_fiore,_doccione_01.JPG';
 ---
 
 <footer class="colophon" aria-labelledby="hc-colophon-title">
@@ -92,6 +101,32 @@ const standWord = NUMBERS[standIns] ?? String(standIns);
         </div>
       )
     }
+    <div>
+      <dt>Drawn from</dt>
+      <dd>
+        <span class="colophon__line">
+          The Duomo and its bell tower: Descrizione e studj dell'insigne fabbrica di S. Maria del Fiore (Florence, 1733),
+          plates <a href={PLATES.vi}>VI</a>, <a href={PLATES.xiii}>XIII</a> and <a href={PLATES.xvi}>XVI</a> (Rijksmuseum), CC0.
+        </span>
+        <span class="colophon__line">
+          The dome's gallery: <a href={GALLERY}>Santa maria del fiore, doccione 01</a> by Sailko, Wikimedia Commons,{' '}
+          <a href="https://creativecommons.org/licenses/by/2.5/">CC BY 2.5</a>.
+        </span>
+        <span class="colophon__line">
+          The colonnade's measures: Il colonnato di piazza S. Pietro (Gangemi, 2016), and{' '}
+          <a href="https://www.vatican.va/content/vatican/en/ra/colonnato-statue-santi.html">the Vatican</a>.
+        </span>
+        <span class="colophon__line">
+          Palm Sunday's wind and cloud, modelled: ERA5 through the <a href="https://open-meteo.com/en/docs/historical-weather-api">Open-Meteo</a>{' '}
+          archive, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>; contains modified Copernicus Climate
+          Change Service information.
+        </span>
+        <span class="colophon__line">
+          Bearings and footprints: <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>, ODbL.
+        </span>
+        <span class="colophon__line">The sun: computed with NOAA's solar equations, checked against the US Naval Observatory.</span>
+      </dd>
+    </div>
   </dl>
   <p class="colophon__back" data-room-end-old><a href="/photography/">← Photography</a></p>
   <RoomEnd id="holy-cities" />
