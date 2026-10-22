@@ -21,6 +21,7 @@ import { NO_WEBGPU, roomGpu, startRoom } from '../../lab/_wyoming-room';
 import { mountFilm } from '../../lab/_wyoming-room-film';
 import { setEvening } from '../../lab/_wyoming-room-night';
 import { createInks, DARK, LIGHT, lum, measure } from './_ink';
+import { mountEdge } from './_edge';
 import { BEND_POSE } from '../../../islands/wyoming/bend';
 
 /** how long the caption must name a photograph before the sun path goes to its hour, ms */
@@ -124,6 +125,11 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
     Object.fromEntries([...root.querySelectorAll<HTMLElement>('section[data-visit]')].map((s) => { const r = s.getBoundingClientRect(); return [s.id, [Math.round(r.top + scrollY), Math.round(r.bottom + scrollY)]]; }));
   Object.assign(window as unknown as Record<string, unknown>, { __wyRoom: { height, railW, words, column: [col.left, col.width], sections, heightNow: () => document.documentElement.scrollHeight } });
   const skip = q.get('tilt') === '0';
+  // (wyend) The ground's edge over the olive: the sage thins into it over the ground's last few hundred px (_edge.ts),
+  // over the strips and the ending's picture alike, under the rail. ?wyedge=old: the straight line, as before.
+  const edge = colTop > 0 && q.get('wyedge') !== 'old' && root.parentElement
+    ? mountEdge({ foot: colTop, width: document.documentElement.clientWidth, height: window.innerHeight, words: railW > 0 ? words : undefined, parent: root.parentElement, before: root })
+    : null;
   // the river ends where the bank's rows begin: the water's east edge, at the photographs' right edge (it runs
   // obliquely: further left it ends sooner, under the fishing row), arrives just above the caterpillar's slot
   const cat = scroll.querySelector<HTMLElement>('[data-slot="caterpillar"]');
@@ -191,6 +197,7 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
   // over it hold the dark ink on 79 to 100 % of their pixels, rows under it the light on 69 to 100 %).
   if (inner && railW > 0 && colTop > 0) {
     const footLines = [...inner.querySelectorAll<HTMLElement>('h1, p, li, summary, .wy-rail__day')];
+    const inkEdge = edge?.inkEdge;
     const islandEl = document.getElementById('island');
     const LAND_DEG = 4.7;
     const horizon = (): number => {
@@ -201,7 +208,8 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
     Object.assign(window as unknown as Record<string, unknown>, { __wyFootInk: { horizon } });
     let any = false;
     const footInk = (): void => {
-      const edge = colTop - window.scrollY;
+      // (wyend) the edge where the olive covers most of the rail's words' column, in the soft edge (_edge.ts)
+      const edge = (inkEdge ?? colTop) - window.scrollY;
       const scene = islandEl && document.documentElement.dataset.wyEnding === 'on' ? islandEl.getBoundingClientRect() : null;
       const sceneUp = scene && scene.top < 0.5 ? scene : null; // (held at the foot, or gone up the page)
       if (edge > window.innerHeight && !sceneUp && !any) return;
@@ -300,6 +308,7 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
     // the rail's band: the pixels under its words' range only (the track lies there; the sage beside it is not under any word)
     onPicture: (k, top, h, canvas) => { inks?.add(k, measure(canvas, words.left * dpr, 0, (words.right - words.left) * dpr, canvas.height, top, h)); titleInk(k, top, h, canvas); },
   }).catch((e) => {
+    edge?.remove();
     plainPage(root, q);
     if ((e as Error)?.name === NO_WEBGPU) console.info((e as Error).message);
     else console.error(e);
