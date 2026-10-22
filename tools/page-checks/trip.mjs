@@ -23,7 +23,8 @@
 // and how the film was shown (r9-trip): `part` (an overscan film drawn as the window's part of each frame: frames
 // drawn, the first and last frame numbers, the clock) or `cover`, and his photograph's rect where it was laid against
 // the cut's (the islands page's) rect, in CSS px (round eight's differed by the zoom; round nine's should not)
-//   pop     the first room's last frame against the second room's frames before its cover clears or moves
+//   pop     the first room's last frame against the second room's frames before its cover clears or moves (a move on
+//           the compositor, Wyoming's, by its scheduled start)
 // and saves trip.json, strip.jpg (tiles at even times; legend in strip.txt) and keys.jpg (one row: before the
 // click, the poster turned, mid-film, the film's last frame, the last frame before the navigation, the room's
 // first frame, the room a second on). Exit 0 clean; 3 on a console error or exception; 4 on a pop over 6 levels or
@@ -72,10 +73,13 @@ mkdirSync(outDir, { recursive: true });
 const RECORDER = `(() => {
   if (window.top !== window) return;
   const f = (t) => {
-    let trip = null, cover = null, moving = false;
+    let trip = null, cover = null, moving = false, movesAt = null;
     try { const s = window.__trip && window.__trip.state(); trip = s && s.trip; } catch {}
-    try { const el = document.querySelector('[data-arrival]'); if (el) { cover = el.hidden ? 0 : Number(getComputedStyle(el).opacity); moving = !el.hidden && (!!el.style.clipPath || el.style.opacity === '0'); } } catch {}
-    try { window.__tripSink(JSON.stringify({ t: performance.timeOrigin + t, trip, cover, moving, doc: location.pathname })); } catch {}
+    // (wyend, October 21) and a move run on the compositor (Room.astro, COMPOSITED: Wyoming) by its scheduled start, as
+    // enter.mjs reads it since 5119b92f: Web Animations set going ahead with the hold as their delay, so no style says
+    // when the move starts. Without this the move itself was counted as the room's first frames (a "pop" of 20 to 23).
+    try { const el = document.querySelector('[data-arrival]'); if (el) { cover = el.hidden ? 0 : Number(getComputedStyle(el).opacity); moving = !el.hidden && (!!el.style.clipPath || el.style.opacity === '0'); for (const a of el.getAnimations ? el.getAnimations({ subtree: true }) : []) { if (a.startTime === null) continue; const at = performance.timeOrigin + a.startTime + (a.effect && a.effect.getTiming ? Number(a.effect.getTiming().delay) || 0 : 0); movesAt = movesAt === null ? at : Math.min(movesAt, at); } } } catch {}
+    try { window.__tripSink(JSON.stringify({ t: performance.timeOrigin + t, trip, cover, moving, movesAt, doc: location.pathname })); } catch {}
     requestAnimationFrame(f);
   };
   requestAnimationFrame(f);
@@ -255,7 +259,9 @@ if (trip?.photo !== undefined) jumps.swap = diffOf(rgbOf(at(trip.photo - 20).buf
 let roomFirst = null;
 if (navAt) {
   const roomRecs = recs.filter((r) => r.doc !== fromPath && r.t > navAt - 2000);
-  const clearsAt = roomRecs.find((r) => r.cover !== null && (r.cover < 0.98 || r.moving))?.t ?? null;
+  const styled = roomRecs.find((r) => r.cover !== null && (r.cover < 0.98 || r.moving))?.t ?? null;
+  const scheduled = roomRecs.reduce((m, r) => (typeof r.movesAt === 'number' ? Math.min(m, r.movesAt) : m), Infinity);
+  const clearsAt = Number.isFinite(scheduled) ? Math.min(scheduled, styled ?? Infinity) : styled;
   const lastBefore = frames.filter((f) => f.ts < navAt && f.doc !== toPath).pop();
   const room = frames.filter((f) => f.ts >= navAt && (clearsAt === null || f.ts < clearsAt));
   roomFirst = room[0] ?? null;
