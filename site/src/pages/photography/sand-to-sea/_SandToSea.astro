@@ -4,6 +4,7 @@
 // worm, the greening) mount later in the named slots below without changing this page's structure: each slot's host
 // is [data-sts-slot="<name>"], as tall as the passage.
 import Room from '../../../components/room/Room.astro';
+import ChapterRail from '../../../components/room/ChapterRail.astro';
 import SiteHead from '../../../components/SiteHead.astro';
 import { share } from '../../../lib/share';
 import { groundPalette } from '../../../components/room/room';
@@ -18,7 +19,7 @@ import StoryLighthouse from './_StoryLighthouse.astro';
 import Rail from './_Rail.astro';
 import Colophon from './_Colophon.astro';
 import Sea from './_Sea.astro';
-import { SLOTS, TITLE, roomPhotos, sandToSeaRoom } from './_room';
+import { CHAPTERS, SLOTS, TITLE, roomPhotos, sandToSeaRoom } from './_room';
 
 const room = sandToSeaRoom();
 const lightIds = new Set(room.layout!.filter((s) => s.ground === 'light').flatMap((s) => s.items.flatMap((it) => (it.kind === 'photo' ? [it.id] : it.kind === 'row' ? it.cells.flatMap((c) => ('id' in c ? [c.id] : [])) : []))));
@@ -39,6 +40,7 @@ const NIGHT_CSS = 'oklch(0.175 0.042 262)';
   </head>
   <body style={`background:${NIGHT_CSS}`} data-day-ground={ground.dayHex}>
     <Room room={room} photos={roomPhotos()}>
+      <ChapterRail slot="chapters" chapters={CHAPTERS} opener="#opener" foot="#colophon" />
       <NightSky slot={SLOTS.nightSky.name} />
       <Dunes slot={SLOTS.dunes.name} />
       <Sand slot="sand" />

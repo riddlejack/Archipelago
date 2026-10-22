@@ -225,6 +225,23 @@ export function roomPhotos(): Photo[] {
   );
 }
 
+/** The chapter card (components/room/ChapterRail.astro): the room's four places, and the dune scene in Morocco.
+ *  - Morocco: from the section's top, the open sand over its label, after the night sky.
+ *  - The dunes: from the dunes slot; a click lands 0.18 of a screen into it, inside the scene's hold (it is whole,
+ *    pinned with nothing over it but its words, from the slot's top for WHOLE = 0.3 of a screen, _dunes-field.ts),
+ *    so it is whole whether the glide comes down or up (up, the site bar's height is kept clear).
+ *  - Barcelona: from the row's label in the greening; a click lands with the label a fifth of a screen down, the pools
+ *    of the passage above the row and its wet sand and grass below.
+ *  - Mallorca, Cinque Terre: from their sections' labels, landing with the label a twentieth of a screen down rather
+ *    than on the window's edge. */
+export const CHAPTERS = [
+  { id: 'morocco', label: 'Morocco', anchor: '#morocco' },
+  { id: 'dunes', label: 'The dunes', anchor: '[data-sts-slot="dunes"]', offset: 0.18 },
+  { id: 'barcelona', label: 'Barcelona', anchor: '#barcelona', offset: -0.2 },
+  { id: 'mallorca', label: 'Mallorca', anchor: '#mallorca', offset: -0.05 },
+  { id: 'cinque-terre', label: 'Cinque Terre', anchor: '#cinque-terre', offset: -0.05 },
+];
+
 /** The Barcelona row inside the greening (rendered there by _SandToSea.astro, not a section of its own). */
 export const BARCELONA_ROW = [PHOTO.fog, PHOTO.ships, PHOTO.sunCloud] as const;
 
