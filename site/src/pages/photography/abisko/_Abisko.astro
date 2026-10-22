@@ -3,6 +3,7 @@
 // the sky: the grounds are declared per section in _room.ts; the generated layers (aurora, snow, frost, the sled team, the polar dial)
 // attach later through components/room/layers.ts without changing this page's structure.
 import Room from '../../../components/room/Room.astro';
+import ChapterRail from '../../../components/room/ChapterRail.astro';
 import SiteHead from '../../../components/SiteHead.astro';
 import { share } from '../../../lib/share';
 import { initialAmbient } from '../../../components/room/room';
@@ -13,7 +14,7 @@ import Colophon from './_Colophon.astro';
 import SkyBand from './_SkyBand.astro';
 import PolarDial from './_PolarDial.astro';
 import { content } from '../../../lib/content';
-import { PHOTO, abiskoRoom } from './_room';
+import { CHAPTERS, PHOTO, abiskoRoom } from './_room';
 import { dayWeather } from './_weather';
 import { CALL_BOTTOM_VH } from './_arrival';
 
@@ -74,6 +75,7 @@ const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.hole,
   </head>
   <body style={`background:${amb.hex}`}>
     <Room room={room}>
+      <ChapterRail slot="chapters" chapters={CHAPTERS} opener="#opener" foot="#colophon" />
       <Story slot="story-hunt" id="abisko-hunt" photo={PHOTO.snowmobiles} />
       <Story slot="story-lake" id="abisko-lake" photo={PHOTO.panorama} />
       <Clip slot="clip-sled-1" id="abisko-sled-1" />

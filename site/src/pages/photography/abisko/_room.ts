@@ -50,6 +50,21 @@ export const PHOTO = {
   darkEyes: 'abisko-20250324-019', // abisko_dark_dog_eyes_strip_v2.jpg, the second 3:1 eyes strip (6000 px wide)
 } as const;
 
+/** The chapter card (components/room/ChapterRail.astro): the room's four parts, by night, by day and by night again.
+ *  - The lights: from the sky band's top, where its title holds (beat one, _SkyBand.astro) over the night of 20 March.
+ *  - The lake: from the top of the cloud gap, so the passage into the day is the lake's; a click lands 1.6 screens
+ *    below it (a = 2.6 in _arrival.ts terms): past the day's beat, with the ice's title still in its own place at the
+ *    top of the white (its place holds until a = 2.73) and the day's label and first row up under it.
+ *  - The dogs: from their label (the sled team's strip follows it); a click lands with the label 0.15 of a screen
+ *    down, under where the ice's title is held if the glide has carried it past (_day.ts holdCall).
+ *  - The storm: the ending, from its section's top: the storm night replaying over the whole screen. */
+export const CHAPTERS = [
+  { id: 'lights', label: 'The lights', anchor: '#lights' },
+  { id: 'lake', label: 'The lake', anchor: '.ground-gap:has(+ #day)', offset: 1.6 },
+  { id: 'dogs', label: 'The dogs', anchor: '#day > .visit__label--sub:has(+ [data-team])', offset: -0.15 },
+  { id: 'storm', label: 'The storm', anchor: '#ending' },
+];
+
 /** A clip's aspect, from the manifest pipeline/clips.py wrote. */
 export function clipAr(id: string): number {
   const c = clips.clips.find((x) => x.id === id);
