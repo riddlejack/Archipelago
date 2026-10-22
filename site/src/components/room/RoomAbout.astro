@@ -7,19 +7,18 @@
 //
 // Laid out on the colophon's own grid (every room's colophon: a 7rem column of terms in the ink, the text beside them
 // in the muted ink, at most 88ch, one column under 960 px): the three parts are three more rows, the pictures at the
-// text column's width (about 460 px at his window, so a 1600 px file is sharp at 2x).
+// text column's width (536 px at his window: a 1600 px file is sharp at 2x).
 //
-// Why not the rail (October 21): opened, the panel is 630 to 740 px tall at the rail's 284 px even with 120 px thumbs
-// (about 150 words of stand-in; the real panels are about 200), and the rails leave 220 to 520 px under their
-// instruments at 1200 px tall and less at 900, so it could only open there by making the rail scroll or by putting the
-// instrument away. The colophon has the width.
+// Why not the rail (October 21, measured at 2000x1200): opened at the rail's 284 px, even with its pictures as 120 px
+// thumbs, a panel is 884 to 1051 px tall; the rails are 277 (Sand to sea) to 784 px (Abisko by night) tall before it,
+// in a window that leaves them 1144 px under the site bar (844 at 900 px). So in every room it could open there only
+// by making the rail scroll or by putting its instrument away. The colophon has the width.
 //
-// The words are components/room/about-text.ts (`ABOUT`, keyed by island id). Until that file exists the stand-in
-// (about-text.stub.ts) fills the layout in local builds; a publish build renders nothing from the stand-in.
-import type { AboutPanel, AboutPicture } from '../../islands/page/about-types';
+// The words and pictures are components/room/about-text.ts (`ABOUT`, keyed by island id; pictures under
+// site/public/about/<id>-room/).
+import type { AboutPicture } from '../../islands/page/about-types';
 import type { IslandId } from '../../islands/page/words';
-import { buildMode } from '../../lib/content';
-import { ABOUT as STAND_IN } from './about-text.stub';
+import { ABOUT } from './about-text';
 
 interface Props {
   /** the room's island id (the mountain room is `high-places`) */
@@ -28,10 +27,7 @@ interface Props {
 }
 const { id, class: cls } = Astro.props;
 
-// the real words where they exist (another builder's file); else the stand-in, and never in a publish build
-const real = import.meta.glob<{ ABOUT: Record<IslandId, AboutPanel> }>('./about-text.ts', { eager: true })['./about-text.ts'];
-const publish = buildMode(process.env.PUBLISH) === 'publish';
-const panel: AboutPanel | undefined = real ? real.ABOUT[id] : publish ? undefined : STAND_IN[id];
+const panel = ABOUT[id];
 const lead = panel?.stood.picture;
 const pair = panel?.hard.pictures;
 // (lazy: the pictures are not fetched until the entry is opened and they come near the window)
@@ -149,6 +145,13 @@ const img = (p: AboutPicture) => ({ src: p.src, width: p.width, height: p.height
   }
   .room-about[open] .room-about__chev {
     transform: rotate(90deg);
+  }
+  /* on a touch screen the summary takes a finger: 44 px tall, in the same place (the margin gives the height back) */
+  @media (pointer: coarse) {
+    .room-about > summary {
+      padding: 14px 0;
+      margin: -12px 0;
+    }
   }
   @media (prefers-reduced-motion: no-preference) {
     .room-about__chev {
