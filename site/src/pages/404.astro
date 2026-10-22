@@ -1,8 +1,10 @@
 ---
 // The page a missing address gets (round nine, October 16, 2026; Cloudflare Pages serves the build's /404.html with
-// status 404 for any address it has no file for). The islands page's void, ink and faces; his name, one line, and a
-// link to the photography (the islands page, words.ts ISLANDS_HREF, which moves to /photography/ at release).
+// status 404 for any address it has no file for). The islands page's void, ink and faces; the wordmark (his name to /,
+// components/Wordmark.astro), one line, and a link to the photography (the islands page, words.ts ISLANDS_HREF, which
+// moves to /photography/ at release).
 import SiteHead from '../components/SiteHead.astro';
+import Wordmark from '../components/Wordmark.astro';
 import { ISLANDS_HREF, OWNER, WHERE } from '../islands/page/words';
 
 // Jack's words (2026-10-19, the wording page)
@@ -22,7 +24,7 @@ const LINE = 'There is nothing at this address.';
   </head>
   <body>
     <main>
-      <p class="owner"><a href="/">{OWNER}</a></p>
+      <p class="owner"><Wordmark /></p>
       <p class="line">{LINE}</p>
       <p class="go"><a href={ISLANDS_HREF}>{WHERE}</a></p>
     </main>
@@ -59,19 +61,12 @@ const LINE = 'There is nothing at this address.';
   p {
     margin: 0;
   }
-  .owner {
-    font: 400 12px/1.4 var(--sans);
-    letter-spacing: 0.02em;
-  }
   .line {
     font: 400 clamp(26px, 2.2vw, 40px) / 1.15 var(--serif);
   }
   a {
     color: var(--ink);
     text-decoration: none;
-  }
-  .owner a {
-    color: var(--ink-muted);
   }
   .go a {
     display: inline-block;
