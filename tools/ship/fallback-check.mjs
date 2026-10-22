@@ -9,7 +9,8 @@
 //            picture (and, for the film, its first frame) is up: one screenshot each, tiled into sheet-<kind>.jpg; and
 //            every request the page made, by kind: none may be an island's code or data or the engine
 //   live     each island on the plain page (its shipping address): up, no picture shown, no console error or warning;
-//            the requests by kind and their bytes (pictures must be none)
+//            the requests by kind and their bytes (pictures must be none; the poster, the still the page shows before
+//            the island comes up, is its own kind)
 //   poster   each island at ?poster=1: the still first, the island fading in over it; the jump: the last frame with
 //            only the still against the first with the island whole, mean absolute difference per channel (0-255) at
 //            64 x 40, and the largest; time to the still and to the island
@@ -57,10 +58,22 @@ if (!check || !outDir) {
 }
 mkdirSync(outDir, { recursive: true });
 
-// the islands page's own scripts (the <script src> its HTML names: islands.astro's on main, the page's index.astro's
-// at release), counted as the page's, not as island or engine code
-const pageScripts = await fetch(`${base}${ISLANDS_HREF}`).then((r) => r.text())
-  .then((t) => new Set([...t.matchAll(/<script[^>]+src="([^"]+\.js)"/g)].map((m) => new URL(m[1], base).pathname))).catch(() => new Set());
+// the islands page's own code, counted as the page's and not as island or engine code: the <script src> its HTML names
+// (islands.astro's on main, the page's index.astro's at release) and every module those import statically (loaded
+// before anything runs, such as warm-opener.ts since October 16); island and engine code comes by dynamic import()
+const pageScripts = new Set();
+{
+  const html = await fetch(`${base}${ISLANDS_HREF}`).then((r) => r.text()).catch(() => '');
+  const todo = [...html.matchAll(/<script[^>]+src="([^"]+\.js)"/g)].map((m) => new URL(m[1], base).href);
+  while (todo.length) {
+    const u = todo.pop();
+    const path = new URL(u).pathname;
+    if (pageScripts.has(path)) continue;
+    pageScripts.add(path);
+    const js = await fetch(u).then((r) => r.text()).catch(() => '');
+    for (const m of js.matchAll(/(?:\bfrom|\bimport)\s*["'](\.{1,2}\/[^"']+\.js)["']/g)) todo.push(new URL(m[1], u).href);
+  }
+}
 const chrome = await launch({ width: 1440, height: 900, dpr: 2, prefix: 'fbcheck-' });
 const { page } = chrome;
 let problems = [];
@@ -117,7 +130,9 @@ const byKind = () => {
   const out = {};
   for (const r of reqs.values()) {
     const u = new URL(r.url);
-    const k = /\/_islands\/[^/]+\/fallback\//.test(u.pathname)
+    const k = /\/_islands\/[^/]+\/fallback\/poster-/.test(u.pathname)
+      ? 'poster'
+      : /\/_islands\/[^/]+\/fallback\//.test(u.pathname)
       ? 'fallback picture'
       : /\/_astro\/.*\.js$/.test(u.pathname)
         ? pageScripts.has(u.pathname) || /islands\.astro|preload-helper/.test(u.pathname)
