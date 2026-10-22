@@ -14,7 +14,20 @@
 // its island), else plain words (the islands page itself, which shows them only with a words' treatment: its own
 // rule on .wordmark__where).
 //
+// The kit (October 21, 2026): the name as the main site sets it (components/kit/Wordmark.astro, styles/tokens.css): the
+// display serif (Spectral) at --wordmark-size, --wordmark-track, line height 1.25, the full ink at rest and the muted
+// ink under a pointer over --dur-1, no weight change. The islands page loads the kit and these names resolve there; a
+// room cannot load tokens.css (its sections carry a data-ground of their own, which the kit's ground selectors would
+// re-ink), so each name falls back to the kit's value, copied here. fonts.css is imported here, so every page with
+// the mark has the faces. Not rendered through the kit's own Wordmark: it reads its size, face, motion and spacing
+// from tokens.css with no fallback, which a room does not have.
+//
 // ?mark=old: the name as it was before the wordmark, in the sans's 12 px capitals and the muted ink, for comparing.
+// ?mark=gutter: the name on the main site's left edge (the kit's --gutter) instead of the page's own (lab/islands.astro
+// .ident, SiteBar.astro), for comparing.
+// ?kit=0: the photography pages' type and controls as they were before the kit (this mark, the islands page's
+// variables, Enter, the rooms' band, buttons and links): the switch is set here, the one slot every page has.
+import '../styles/fonts.css';
 import { OWNER } from '../islands/page/words';
 
 interface Props {
@@ -25,7 +38,13 @@ const { where } = Astro.props;
 ---
 
 <script is:inline>
-  if (new URLSearchParams(location.search).get('mark') === 'old') document.documentElement.setAttribute('data-mark', 'old');
+  (function () {
+    var q = new URLSearchParams(location.search);
+    if (q.get('mark') === 'old') document.documentElement.setAttribute('data-mark', 'old');
+    if (q.get('kit') === '0') document.documentElement.setAttribute('data-kit-off', '');
+    var m = q.get('mark');
+    if (m === 'gutter') document.documentElement.setAttribute('data-mark-at', m);
+  })();
 </script>
 <span class="wordmark" data-clear>
   <a class="wordmark__name" href="/">{OWNER}</a>
@@ -43,21 +62,23 @@ const { where } = Astro.props;
 
 <style>
   .wordmark {
-    /* the faces where the page sets none (a room): the islands page's (lab/islands.astro :root) */
-    --wordmark-serif: var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
-    --wordmark-sans: var(--sans, ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif);
+    /* the kit's faces (tokens.css --wordmark-font, --font-text); where the page has no kit (a room), its stacks */
+    --wordmark-serif: var(--wordmark-font, 'Spectral', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif);
+    --wordmark-sans: var(--sans, var(--font-text, 'Schibsted Grotesk', ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif));
     display: inline-flex;
     align-items: baseline;
     white-space: nowrap;
   }
-  /* the mark: one size and tracking, quieter than the page's serif headings (the room's name, 36 to 52 px): the
-     islands page's glance line at his window (18 px), so the page gains no new size */
+  /* the mark: the kit's size and tracking (22 px, 0), as on every main-site page */
   .wordmark__name {
-    font: 400 18px/1.25 var(--wordmark-serif);
-    letter-spacing: 0;
+    font-family: var(--wordmark-serif);
+    font-size: var(--wordmark-size, 22px);
+    font-weight: 400;
+    line-height: 1.25;
+    letter-spacing: var(--wordmark-track, 0);
     color: var(--ink);
     text-decoration: none;
-    transition: color 150ms ease;
+    transition: color var(--dur-1, 120ms) var(--ease, cubic-bezier(0.2, 0.8, 0.2, 1));
   }
   /* beside it, as before: small capitals in the sans, after a muted '/' */
   .wordmark__where {
@@ -66,7 +87,7 @@ const { where } = Astro.props;
     text-transform: uppercase;
     color: var(--ink);
     text-decoration: none;
-    transition: color 150ms ease;
+    transition: color var(--dur-1, 120ms) var(--ease, cubic-bezier(0.2, 0.8, 0.2, 1));
   }
   .wordmark__where::before {
     content: '/';
@@ -84,6 +105,18 @@ const { where } = Astro.props;
     a.wordmark__where:hover {
       color: var(--ink-muted);
     }
+  }
+  /* ?kit=0: the mark as it was before the kit (18 px in the islands page's serif, the system faces) */
+  :global(html[data-kit-off]) .wordmark {
+    --wordmark-serif: var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
+    --wordmark-sans: var(--sans, ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif);
+  }
+  :global(html[data-kit-off]) .wordmark__name {
+    font-size: 18px;
+    transition: color 150ms ease;
+  }
+  :global(html[data-kit-off]) .wordmark__where {
+    transition: color 150ms ease;
   }
   /* ?mark=old: the name as it was */
   :global(html[data-mark='old']) .wordmark__name {
