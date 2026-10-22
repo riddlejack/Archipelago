@@ -414,7 +414,7 @@ export const COLOPHON: Group[] = [
         by: 'Ministero dell\'Ambiente e della Sicurezza Energetica',
         licence: 'CC BY 4.0',
         licenceUrl: CC_BY,
-        changes: 'The neighbouring buildings\' heights and roofs.',
+        changes: 'The neighbouring buildings\' heights and roofs, and the levels of the square before the façade: its ramps and the platform.',
       },
       {
         work: 'ECMWF ERA5 reanalysis through the Open-Meteo historical weather API',
