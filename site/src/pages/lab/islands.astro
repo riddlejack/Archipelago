@@ -29,6 +29,9 @@ import { HIDDEN_ROOMS } from '../../lib/live';
 import { CHROMES, DEFAULT as DEFAULT_CHROME, ENTERS, LOADINGS } from '../../islands/page/chrome';
 import MADE from '../../islands/page/fallbacks.json';
 import SiteHead from '../../components/SiteHead.astro';
+// the main site's kit (kit-shell's): its faces, and its values read on this page's dark ground (data-ground on <html>)
+import '../../styles/fonts.css';
+import '../../styles/tokens.css';
 import Wordmark from '../../components/Wordmark.astro';
 import { share } from '../../lib/share';
 import { CONTROLS_TOUCH, FAULT, GLANCE, KEYS_MORE, LABELS, LIVE, ORDER, OWNER, PROMPT, ROOM_CREDIT, ROOM_OF, SOURCES_HREF, SOURCES_LINK, STANDING, WAKING, WHERE } from '../../islands/page/words';
@@ -70,7 +73,7 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
 ---
 
 <!doctype html>
-<html lang="en">
+<html lang="en" data-ground="dark">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -79,6 +82,10 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#090b0e" />
     <title>Photography · {OWNER}</title>
+    {/* ?enter=kit: Enter in the kit's dark quiet fill, for comparing with the light one (the kit rules at the end) */}
+    <script is:inline>
+      if (new URLSearchParams(location.search).get('enter') === 'kit') document.documentElement.setAttribute('data-enter-kit', '');
+    </script>
   </head>
   <body>
     {/* the address's island's poster sketch, blurred, until its still and then the island come up over it (fallback.ts) */}
@@ -269,15 +276,23 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
 </html>
 
 <style is:global>
-  /* The rooms' own inks and faces (components/room/room.ts INK, INK_MUTED; the home page's rail, _Stage.astro). */
+  /* The page's inks and faces: the main site's kit (styles/tokens.css on the dark ground, <html data-ground="dark">):
+     the ramp's text and de-emphasis steps, the display serif and the text sans. ?kit=0 (components/Wordmark.astro
+     sets data-kit-off) brings back the rooms' own (components/room/room.ts INK, INK_MUTED) and the system faces. */
   :root {
+    --ink: var(--g12);
+    --ink-muted: var(--g11);
+    --serif: var(--font-display);
+    --sans: var(--font-text);
+    --edge: clamp(22px, 2.2vw, 44px);
+    --fade: 400ms;
+    color-scheme: dark;
+  }
+  html[data-kit-off] {
     --ink: #ebe7e0;
     --ink-muted: #a8a39a;
     --serif: ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
     --sans: ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
-    --edge: clamp(22px, 2.2vw, 44px);
-    --fade: 400ms;
-    color-scheme: dark;
   }
   html,
   body {
@@ -358,6 +373,26 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
     left: var(--edge);
     display: flex;
     align-items: baseline;
+  }
+  /* the kit's name (22 px Spectral, line height 1.25: its baseline 20 px under its box) on the row of names' baseline
+     (Schibsted Grotesk at clamp(13px, 0.74vw, 15px), line height 1.4, under 8 px of padding: 0.555 x its size + 6.8 px
+     under --edge), measured at 2000, 1440 and 1280 px; at the size it had, the room's name keeps its distance below.
+     A phone has no row: the name stays at the edge */
+  @media (min-width: 720px) {
+    html:not([data-kit-off]) .ident {
+      top: calc(var(--edge) + 0.555 * clamp(13px, 0.74vw, 15px) - 13.2px);
+    }
+  }
+  /* ?mark=gutter: the name where the main site has it (the kit's --gutter, centred in a --nav-h band) and the row of
+     names on its baseline at the kit's gutter on the right, for comparing. Not the default: there the name stands off
+     the room's words under it (20 px at his window) and the row off the standing line under it. */
+  html:not([data-kit-off])[data-mark-at='gutter'] .ident {
+    top: calc((var(--nav-h) - var(--wordmark-size) * 1.25) / 2);
+    left: var(--gutter);
+  }
+  html:not([data-kit-off])[data-mark-at='gutter'] .rooms {
+    top: calc((var(--nav-h) - var(--wordmark-size) * 1.25) / 2 - 2px);
+    right: var(--gutter);
   }
   .about {
     position: absolute;
@@ -729,9 +764,13 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
     }
     /* the picture ends where the strip begins: its words stand in the void, in the page's own inks */
     html[data-fallback] .strip {
+      --ink: var(--g12);
+      --ink-muted: var(--g11);
+      color: var(--ink);
+    }
+    html[data-kit-off][data-fallback] .strip {
       --ink: #ebe7e0;
       --ink-muted: #a8a39a;
-      color: var(--ink);
     }
     .foot {
       /* under the wordmark (18 px serif, components/Wordmark.astro) with the gap it had under the 12 px capitals */
@@ -807,9 +846,13 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
     display: none;
   }
   html[data-chrome] {
-    /* the light inks always; the muted one a step nearer the full, since nothing behind the words is ever plain */
-    --ink: #ece8e1;
+    /* the light inks always (the kit's text step); the muted one nearer the full than the kit's de-emphasis step,
+       since nothing behind the words is ever plain */
+    --ink: var(--g12);
     --ink-muted: #cdc8bf;
+  }
+  html[data-kit-off][data-chrome] {
+    --ink: #ece8e1;
   }
   html[data-chrome] .wordmark__where {
     display: inline;
@@ -996,6 +1039,10 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
     border-color: var(--ink);
     color: #0b0d10;
     transform: translateY(1px);
+  }
+  /* the kit's one weight on the key caps too */
+  html:not([data-kit-off]) .keys kbd {
+    font-weight: var(--weight);
   }
   .keys__ud {
     display: grid;
@@ -1225,6 +1272,67 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
       left: auto;
       right: var(--edge);
       transform: none;
+    }
+  }
+
+  /* ---- Enter in the kit (styles/tokens.css): the kit's radius, its text face at the one weight, colour over --dur-1.
+     It keeps the foot's light fill (the full ink, the label in the ground's darkest step) and its shadow, so it stands
+     off a dark island and a bright one alike; one step lighter under a pointer. ?enter=kit (data-enter-kit): the kit's
+     own dark quiet fill (--button-*), no shadow. A phone's Enter, a line round the words until now, takes the same
+     fill under the island. ?kit=0 (data-kit-off) leaves all of this out. */
+  @media (min-width: 720px) {
+    html:not([data-kit-off])[data-chrome][data-enter-style='foot'] .room__enter,
+    html:not([data-kit-off])[data-chrome][data-enter-style='solid'] .room__enter {
+      border-radius: var(--button-radius);
+      color: var(--g1);
+      font-family: var(--font-text);
+      font-weight: var(--weight);
+      letter-spacing: 0;
+      transition:
+        background-color var(--dur-1) var(--ease),
+        box-shadow var(--dur-1) var(--ease);
+    }
+    html:not([data-kit-off])[data-chrome][data-enter-style='foot'] .room__enter:hover,
+    html:not([data-kit-off])[data-chrome][data-enter-style='solid'] .room__enter:hover,
+    html:not([data-kit-off])[data-chrome][data-enter-style='foot'] .room__enter:focus-visible,
+    html:not([data-kit-off])[data-chrome][data-enter-style='solid'] .room__enter:focus-visible {
+      background: var(--over-ink);
+    }
+    html:not([data-kit-off])[data-enter-kit][data-chrome][data-enter-style='foot'] .room__enter {
+      background: var(--button-bg);
+      color: var(--button-ink);
+      box-shadow: none;
+    }
+    html:not([data-kit-off])[data-enter-kit][data-chrome][data-enter-style='foot'] .room__enter:hover,
+    html:not([data-kit-off])[data-enter-kit][data-chrome][data-enter-style='foot'] .room__enter:focus-visible {
+      background: var(--button-bg-hover);
+      box-shadow: none;
+    }
+  }
+  @media (max-width: 719px) {
+    html:not([data-kit-off]) .words .room__enter {
+      border: 0;
+      border-radius: var(--button-radius);
+      background: var(--ink);
+      color: var(--g1);
+      font-family: var(--font-text);
+      letter-spacing: 0;
+      text-shadow: none;
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+      transition: background-color var(--dur-1) var(--ease);
+    }
+    html:not([data-kit-off])[data-enter-kit] .words .room__enter {
+      background: var(--button-bg);
+      color: var(--button-ink);
+    }
+  }
+  @media (max-width: 719px) and (hover: hover) {
+    html:not([data-kit-off]) .words .room__enter:hover {
+      background: var(--over-ink);
+    }
+    html:not([data-kit-off])[data-enter-kit] .words .room__enter:hover {
+      background: var(--button-bg-hover);
     }
   }
 
