@@ -541,6 +541,25 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
     pointer-events: none;
     transition: opacity 180ms ease;
   }
+  /* the kit: How this was made is a button, so the kit's quiet filled button on the dark ground (radius 8 px, the
+     dark ground's fill and label, a step lighter under a pointer over 120 ms), not words underlined as a link */
+  html:not([data-kit-off]) .words .room__about {
+    padding: var(--s-2) var(--s-4);
+    border-radius: var(--button-radius);
+    background: var(--button-bg);
+    color: var(--button-ink);
+    font: var(--weight) var(--t-small) / var(--lh-small) var(--font-text);
+    letter-spacing: 0;
+    text-decoration: none;
+    text-shadow: none;
+    transition: background-color var(--dur-1) var(--ease);
+  }
+  @media (hover: hover) {
+    html:not([data-kit-off]) .words .room__about:hover {
+      background: var(--button-bg-hover);
+      color: var(--button-ink);
+    }
+  }
   .room__dates {
     margin-top: 16px;
     font: 400 clamp(12px, 0.68vw, 13.5px) / 1.4 var(--sans);
