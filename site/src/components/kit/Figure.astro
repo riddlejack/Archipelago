@@ -11,18 +11,24 @@ interface Props {
   caption?: string;
   /** the graph-paper ground: diagrams and charts only */
   paper?: boolean;
+  /** registration marks at the four corners, for a figure that is literally survey evidence (a photograph matched to
+   *  the terrain, a ridgeline, a plate solve); off by default, never for an ordinary chart */
+  survey?: boolean;
   /** a small mono label above the caption, 'Figure 3' */
   number?: string;
   /** an id to link to the figure */
   id?: string;
   class?: string;
 }
-const { width = 'chart', caption, paper = false, number, id, class: extra } = Astro.props;
+const { width = 'chart', caption, paper = false, survey = false, number, id, class: extra } = Astro.props;
 const hasCaption = Boolean(caption || number || Astro.slots.has('caption'));
 ---
 
 <figure class:list={['kit-figure', `kit-figure--${width}`, extra]} data-measure={width} id={id}>
-  <div class:list={['kit-figure__body', { 'kit-figure__body--paper': paper }]}><slot /></div>
+  <div class:list={['kit-figure__body', { 'kit-figure__body--paper': paper, 'kit-figure__body--survey': survey }]}>
+    <slot />
+    {survey && ['tl', 'tr', 'bl', 'br'].map((c) => <span class={`kit-figure__reg kit-figure__reg--${c}`} aria-hidden="true" />)}
+  </div>
   {
     hasCaption && (
       <figcaption class="kit-figure__caption">
@@ -64,6 +70,33 @@ const hasCaption = Boolean(caption || number || Astro.slots.has('caption'));
   .kit-figure__body > :is(img, picture, video) {
     border-radius: var(--r-2);
   }
+
+  /* survey evidence: a registration mark (a hairline cross in a ring) inset at each corner, over the content */
+  .kit-figure__body--survey {
+    position: relative;
+  }
+  .kit-figure__reg {
+    position: absolute;
+    width: var(--s-5);
+    height: var(--s-5);
+    pointer-events: none;
+    /* white under difference: light over a dark photograph, dark over a light drawing, as Rauno's centre cross */
+    mix-blend-mode: difference;
+    background:
+      linear-gradient(#fff, #fff) center / var(--hair) 100% no-repeat,
+      linear-gradient(#fff, #fff) center / 100% var(--hair) no-repeat;
+  }
+  .kit-figure__reg::after {
+    content: '';
+    position: absolute;
+    inset: 25%;
+    border: var(--hair) solid #fff;
+    border-radius: 50%;
+  }
+  .kit-figure__reg--tl { top: var(--s-3); left: var(--s-3); }
+  .kit-figure__reg--tr { top: var(--s-3); right: var(--s-3); }
+  .kit-figure__reg--bl { bottom: var(--s-3); left: var(--s-3); }
+  .kit-figure__reg--br { bottom: var(--s-3); right: var(--s-3); }
 
   /* the drawn-figure ground: graph paper, a dot at each crossing, faded into the page at every edge */
   .kit-figure__body--paper {
