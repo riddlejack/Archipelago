@@ -1555,7 +1555,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
           .mul(smoothstep(0.02, 0.5, h));
         const amp: TslNode = patch.mul(stood).mul(calm).toVar();
         amplitude = amp;
-        const ws = windsea.pixel(here, flow, foot);
+        const ws = windsea.pixel(here, flow, foot, ctx.def.water?.look?.lean === true);
         ripple = ws.slope.mul(amp).toVar();
         lost = ws.lost.mul(amp.mul(amp));
       }

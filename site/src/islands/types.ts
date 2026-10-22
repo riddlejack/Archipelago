@@ -1051,6 +1051,9 @@ export interface WaterLook {
    *  so the land's edges and the veil stay at full resolution under MSAA. Absent or 0: drawn in the scene's pass as
    *  before. Only with the foam folded into the light (the default) and the `through` route. */
   half?: number;
+  /** The wind sea's tiles read at a pixel only where its footprint keeps some of them (water/windsea.ts, pixel's
+   *  `lean`): the same picture, fewer reads. Default off. */
+  lean?: boolean;
 }
 
 /** How an island's water foams (water/foam.ts, whose head says what each does). */
