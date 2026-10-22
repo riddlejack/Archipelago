@@ -256,6 +256,8 @@ const BLEND_OF: Record<Part, Draw> = { veil: 'multiply', light: 'add', whole: 'w
 /** HALF: the layer the light's draw is moved to, which only the half pass's camera sees (and the lights, so that the
  *  draw takes the sun's shadow there as in the scene). */
 const HALF_LAYER = 30;
+/** HALF: how much the read's contrast-adaptive sharpen adds after its Catmull-Rom (renderer.ts SHARPEN's). */
+const HALF_SHARPEN = 0.25;
 
 export interface WaterSurface {
   mesh: Mesh;
@@ -1119,6 +1121,8 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
     ? new RenderTarget(1, 1, { type: HalfFloatType, format: RGBAFormat, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false, stencilBuffer: false, generateMipmaps: false })
     : null;
   if (halfTarget) halfTarget.texture.name = 'water half light';
+  /** HALF: the target's size, texels (for the read's Catmull-Rom) */
+  const uHalfSize = uniform(new Vector2(1, 1));
 
   const make = (part: Part): NodeMaterial => {
     // FOLD: the light's draw lays the foam over what it adds; the picture leaves here the foam's coverage and the
@@ -1198,10 +1202,47 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       // that draw lays itself (what is there times what it left, plus its light): the frame comes out as the light's
       // own draw in this pass would leave it, at the target's resolution. The sheet's own vertices (the light's), so
       // the land in front of the water hides it at this pass's samples. No air (the light's draw had it), no light.
+      // The read: as the frame's own upscale reads a smaller scene pass (renderer.ts, UPSCALE): Catmull-Rom over the
+      // 4x4 texels round the pixel in nine bilinear reads, clamped to the four nearest so an edge cannot ring, then
+      // sharpened by its difference from those four's mean where they agree (HALF_SHARPEN), clamped again; so the
+      // foam's lines keep more of their edge than a bilinear read leaves them. (lab: ?auwaterup=bilinear, one read)
       const HT: TslNode = texture(halfTarget.texture);
+      const bilinear = ctx.query.get('auwaterup') === 'bilinear';
       material.fog = false;
       material.fragmentNode = Fn(() => {
         const t: TslNode = HT.sample(screenUV).toVar();
+        if (!bilinear) {
+          const inv: TslNode = vec2(1, 1).div(uHalfSize);
+          const p: TslNode = screenUV.mul(uHalfSize);
+          const t1: TslNode = floor(p.sub(0.5)).add(0.5).toVar();
+          const f: TslNode = p.sub(t1).toVar();
+          const w0: TslNode = f.mul(f.mul(f.mul(-0.5).add(1)).sub(0.5));
+          const w1: TslNode = f.mul(f).mul(f.mul(1.5).sub(2.5)).add(1);
+          const w2: TslNode = f.mul(f.mul(f.mul(-1.5).add(2)).add(0.5));
+          const w3: TslNode = f.mul(f).mul(f.mul(0.5).sub(0.5));
+          const w12: TslNode = w1.add(w2).toVar();
+          const at = [t1.sub(1).mul(inv), t1.add(w2.div(w12)).mul(inv), t1.add(2).mul(inv)];
+          const wt = [w0, w12, w3];
+          let acc: TslNode | null = null;
+          for (let j = 0; j < 3; j++) {
+            for (let i = 0; i < 3; i++) {
+              const tap: TslNode = HT.sample(vec2(at[i].x, at[j].y)).level(0).mul(wt[i].x.mul(wt[j].y));
+              acc = acc ? acc.add(tap) : tap;
+            }
+          }
+          const a: TslNode = HT.sample(t1.mul(inv)).level(0);
+          const b: TslNode = HT.sample(t1.add(vec2(1, 0)).mul(inv)).level(0);
+          const d: TslNode = HT.sample(t1.add(vec2(0, 1)).mul(inv)).level(0);
+          const e: TslNode = HT.sample(t1.add(vec2(1, 1)).mul(inv)).level(0);
+          const lo: TslNode = min(min(a, b), min(d, e)).toVar();
+          const hi: TslNode = max(max(a, b), max(d, e)).toVar();
+          const cr: TslNode = vec4(acc).clamp(lo, hi).toVar();
+          const mean: TslNode = a.add(b).add(d).add(e).mul(0.25);
+          // the gain: full where the four agree, none where the brightest is twice the darkest or more
+          const spread: TslNode = hi.rgb.sub(lo.rgb).div(hi.rgb.add(lo.rgb).add(1e-4));
+          const gain: TslNode = F(1).sub(max(max(spread.x, spread.y), spread.z).mul(3)).clamp(0, 1).mul(HALF_SHARPEN);
+          t.assign(cr.add(cr.sub(mean).mul(gain)).clamp(lo, hi));
+        }
         return vec4(t.rgb, F(1).sub(t.a));
       })();
       material.blending = CustomBlending;
@@ -1821,7 +1862,10 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
     sceneSize(renderer, halfSize);
     const w = Math.max(1, Math.round(halfSize.x * halfAt));
     const h = Math.max(1, Math.round(halfSize.y * halfAt));
-    if (w !== halfTarget.width || h !== halfTarget.height) halfTarget.setSize(w, h);
+    if (w !== halfTarget.width || h !== halfTarget.height) {
+      halfTarget.setSize(w, h);
+      uHalfSize.value.set(w, h);
+    }
     const camera = ctx.camera as PerspectiveCamera;
     camera.updateMatrixWorld();
     halfCam.matrixWorld.copy(camera.matrixWorld);
