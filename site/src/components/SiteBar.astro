@@ -22,6 +22,14 @@
 // A phone: the six names fold into one control (a <details>) that opens the list under the bar. They fold under 960 px
 // (beside the left part they need about 860 px of the bar); under 720 px, with the pill there, "/ Photography" is left
 // out too (the pill goes to the same place; a 390 px phone has 358 px for the row).
+//
+// The kit (October 21, 2026): the bar's words in the kit's text face (Schibsted Grotesk), and "Back to the island" the
+// kit's quiet filled button instead of the pill: filled, no line, radius 8 px, the fill one step lighter under a
+// pointer over 120 ms; the dark ground's fill and label on a night ground and over a scene, the light ground's on a day
+// ground (.room[data-ink='day']). The values are the kit's (styles/tokens.css), copied in ../styles/photography-kit.css,
+// which this bar loads for the room (a room cannot load tokens.css: its sections carry a data-ground of their own).
+// ?kit=0 (components/Wordmark.astro sets data-kit-off): the faces and the pill as they were.
+import '../styles/photography-kit.css';
 import { ROOMS } from '../pages/photography/_home/_home';
 import { HIDDEN_ROOMS } from '../lib/live';
 import { BACK, FOLD, ISLANDS_HREF, LABELS, ORDER, ROOM_OF, WHERE, type IslandId } from '../islands/page/words';
@@ -171,6 +179,8 @@ const rooms = ORDER.filter((id) => !HIDDEN_ROOMS.includes(id) || id === island).
   }
   .sitebar {
     --halo: none;
+    /* the bar's sans: the kit's text face (photography-kit.css --kit-font-text); ?kit=0 the system's */
+    --bar-sans: var(--kit-font-text, ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif);
     box-sizing: border-box;
     display: flex;
     align-items: center;
@@ -179,7 +189,7 @@ const rooms = ORDER.filter((id) => !HIDDEN_ROOMS.includes(id) || id === island).
     height: var(--sitebar-h);
     padding: 0 var(--sitebar-edge-r, 24px) 0 var(--sitebar-edge-l, 28px);
     color: var(--ink);
-    font: 400 14px/1.4 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+    font: 400 14px/1.4 var(--bar-sans);
     text-shadow: var(--halo);
   }
   .sitebar p,
@@ -212,7 +222,7 @@ const rooms = ORDER.filter((id) => !HIDDEN_ROOMS.includes(id) || id === island).
     border: 1px solid color-mix(in oklab, var(--ink) 42%, transparent);
     border-radius: 999px;
     color: var(--ink);
-    font: 400 clamp(13px, 0.72vw, 14.5px) / 1 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+    font: 400 clamp(13px, 0.72vw, 14.5px) / 1 var(--bar-sans);
     letter-spacing: 0.04em;
     white-space: nowrap;
   }
@@ -230,7 +240,7 @@ const rooms = ORDER.filter((id) => !HIDDEN_ROOMS.includes(id) || id === island).
   .sitebar__fold a {
     display: block;
     padding: 8px 0 7px;
-    font: 400 clamp(13px, 0.74vw, 15px) / 1.4 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+    font: 400 clamp(13px, 0.74vw, 15px) / 1.4 var(--bar-sans);
     letter-spacing: 0.02em;
     color: var(--ink-muted);
     white-space: nowrap;
@@ -258,7 +268,7 @@ const rooms = ORDER.filter((id) => !HIDDEN_ROOMS.includes(id) || id === island).
     padding: 8px 0 7px;
     list-style: none;
     cursor: pointer;
-    font: 400 14px/1.4 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+    font: 400 14px/1.4 var(--bar-sans);
     letter-spacing: 0.02em;
     color: var(--ink);
     -webkit-tap-highlight-color: transparent;
@@ -375,6 +385,84 @@ const rooms = ORDER.filter((id) => !HIDDEN_ROOMS.includes(id) || id === island).
     .sitebar.is-pinned.is-armed {
       transition: transform 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
     }
+  }
+
+  /* ---- the kit's quiet filled button for "Back to the island" (photography-kit.css: --kit-button-*, by the ground);
+     the pill's rules above stand for ?kit=0. The fill is a variable, so a pointer moves it whatever the bar stands on. */
+  :global(html:not([data-kit-off])) .sitebar .sitebar__back {
+    --bar-button-fill: var(--kit-button-bg);
+    padding: 8px 16px;
+    border: 0;
+    border-radius: var(--kit-button-radius);
+    background: var(--bar-button-fill);
+    color: var(--kit-button-ink);
+    font: 400 15px/24px var(--bar-sans);
+    letter-spacing: 0;
+    text-shadow: none;
+    transition: background-color var(--kit-dur-1) var(--kit-ease);
+  }
+  @media (hover: hover) {
+    :global(html:not([data-kit-off])) .sitebar .sitebar__back:hover {
+      --bar-button-fill: var(--kit-button-bg-hover);
+    }
+  }
+  /* over a scene (Wyoming) the dark ground's button, opaque, so its label holds whatever the scene shows; with or
+     without the shade */
+  :global(html:not([data-kit-off])) .sitebar[data-over='scene']:not(.is-pinned) .sitebar__back,
+  :global(html:not([data-kit-off])) .sitebar[data-over='scene'][data-shade='off']:not(.is-pinned) .sitebar__back {
+    --kit-button-bg: var(--kit-dark-button-bg);
+    --kit-button-bg-hover: var(--kit-dark-button-bg-hover);
+    --kit-button-ink: var(--kit-dark-button-ink);
+    border: 0;
+    background: var(--bar-button-fill);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  /* ?mark=gutter: the name and the row on the kit's gutter, for comparing (not the default: the name stands off the
+     rail's words under it) */
+  :global(html:not([data-kit-off])[data-mark-at='gutter']) .sitebar {
+    --sitebar-edge-l: clamp(16px, 4vw, 64px);
+    --sitebar-edge-r: clamp(16px, 4vw, 64px);
+  }
+  /* a phone: the kit's phone size for the label (--t-small 14 px, --lh-small 20 px); narrower phones a step down each,
+     so the name (the kit's one size), the button and the fold still share the 56 px row; a touch screen gets the
+     kit's finger height (padding-block 12 px) */
+  @media (max-width: 640px) {
+    :global(html:not([data-kit-off])) .sitebar .sitebar__back {
+      padding: 8px 12px;
+      font-size: 14px;
+      line-height: 20px;
+    }
+  }
+  @media (max-width: 389px) {
+    :global(html:not([data-kit-off])) .sitebar .sitebar__back {
+      margin-left: 10px;
+      padding-inline: 10px;
+      font-size: 13px;
+    }
+  }
+  @media (max-width: 359px) {
+    :global(html:not([data-kit-off])) .sitebar {
+      padding: 0 10px;
+    }
+    :global(html:not([data-kit-off])) .sitebar .sitebar__back {
+      margin-left: 6px;
+      padding-inline: 8px;
+      font-size: 12px;
+      line-height: 16px;
+    }
+    :global(html:not([data-kit-off])) .sitebar .sitebar__fold summary {
+      font-size: 13px;
+    }
+  }
+  @media (pointer: coarse) {
+    :global(html:not([data-kit-off])) .sitebar .sitebar__back {
+      padding-block: 12px;
+    }
+  }
+  /* the system faces for ?kit=0 */
+  :global(html[data-kit-off]) .sitebar {
+    --bar-sans: ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
   }
 
   /* the six names need about 450 px beside the left part's 390: under 960 px they fold (a phone's 390 px window and a

@@ -1,0 +1,133 @@
+/* The kit in the rooms (October 21, 2026): the main site's controls and links where the rooms have chrome, while each
+ * room's own ground, inks and words stay its own.
+ *
+ * Why the values are copied here and not read from styles/tokens.css: a room's sections carry data-ground="light" or
+ * "dark" of their own (components/room/Room.astro, read by room-client.ts), and tokens.css re-declares every role
+ * (--ink, --accent, the ramp, color-scheme) on any [data-ground] element, so loading it would re-ink every section of
+ * every room. The kit's values below are therefore its own, copied from tokens.css (the name each comes from beside
+ * it); if the kit changes them, they change here too. The islands page loads tokens.css itself (lab/islands.astro).
+ *
+ * Loaded by components/SiteBar.astro, which every room renders. What reads it:
+ *   the band's "Back to the island" (SiteBar.astro): --kit-button-*, by the ground the room stands on now
+ *   the photograph viewer's controls (Room.astro .viewer__controls): by the viewer's own ground
+ *   links: every link in a colophon (footer[aria-labelledby$='colophon-title'], every room's colophon) and in
+ *     anything marked data-kit-links (for an About panel or a disclosure with links): the accent as a word, a 1 px
+ *     underline at 40 % of it, 0.22em under the words, the room's full ink under a pointer
+ *   the Next room device (components/room/NextRoom.astro): its title in the accent with that underline under a pointer
+ * ?kit=0 (data-kit-off on <html>, set by components/Wordmark.astro) leaves all of it out: every rule here is under
+ * html:not([data-kit-off]). */
+
+.room {
+  --kit-font-text: 'Schibsted Grotesk', ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif; /* --font-text */
+  --kit-button-radius: 8px; /* --button-radius (--r-2) */
+  --kit-dur-1: 120ms; /* --dur-1 */
+  --kit-ease: cubic-bezier(0.2, 0.8, 0.2, 1); /* --ease */
+  --kit-underline-offset: 0.22em; /* --underline-offset */
+  /* the dark ground ([data-ground='dark']) */
+  --kit-dark-button-bg: #2c2a27; /* --g4 */
+  --kit-dark-button-bg-hover: #33312e; /* --g5 */
+  --kit-dark-button-ink: #efedec; /* --g12 */
+  --kit-dark-accent: #e9993c; /* --accent */
+  /* the light ground (:root, [data-ground='light']) */
+  --kit-light-button-bg: #f0ece9; /* --g4 */
+  --kit-light-button-bg-hover: #ebe7e4; /* --g5 */
+  --kit-light-button-ink: #1e1c1a; /* --g12 */
+  --kit-light-accent: #a36200; /* --accent */
+}
+/* the accent where the screen shows P3 (tokens.css section 6: --link is --accent-p3 there) */
+@supports (color: color(display-p3 0 0 0)) {
+  @media (color-gamut: p3) {
+    .room {
+      --kit-dark-accent: color(display-p3 0.869 0.614 0.31);
+      --kit-light-accent: color(display-p3 0.626 0.385 0.002);
+    }
+  }
+}
+
+/* by the ground the room stands on now: night (or a room with one ground) the dark ground's, day the light's */
+.room,
+.room .viewer {
+  --kit-button-bg: var(--kit-dark-button-bg);
+  --kit-button-bg-hover: var(--kit-dark-button-bg-hover);
+  --kit-button-ink: var(--kit-dark-button-ink);
+  --kit-link: var(--kit-dark-accent);
+}
+.room[data-ink='day'],
+.room .viewer[data-ground='light'] {
+  --kit-button-bg: var(--kit-light-button-bg);
+  --kit-button-bg-hover: var(--kit-light-button-bg-hover);
+  --kit-button-ink: var(--kit-light-button-ink);
+  --kit-link: var(--kit-light-accent);
+}
+.room[data-ink='day'] .viewer:not([data-ground='light']) {
+  --kit-button-bg: var(--kit-dark-button-bg);
+  --kit-button-bg-hover: var(--kit-dark-button-bg-hover);
+  --kit-button-ink: var(--kit-dark-button-ink);
+  --kit-link: var(--kit-dark-accent);
+}
+
+/* ---------------------------------------------------------------- the viewer's controls: the quiet filled button */
+html:not([data-kit-off]) .room .viewer__controls button {
+  border: 0;
+  border-radius: var(--kit-button-radius);
+  background: var(--kit-button-bg);
+  color: var(--kit-button-ink);
+  transition: background-color var(--kit-dur-1) var(--kit-ease);
+}
+@media (hover: hover) {
+  html:not([data-kit-off]) .room .viewer__controls button:hover {
+    background: var(--kit-button-bg-hover);
+  }
+}
+
+/* ---------------------------------------------------------------- links: the accent as a word */
+html:not([data-kit-off]) .room footer[aria-labelledby$='colophon-title'] a:not(.room-next, .room-next-head),
+html:not([data-kit-off]) .room [data-kit-links] a {
+  color: var(--kit-link);
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: color-mix(in oklab, var(--kit-link) 40%, transparent);
+  text-underline-offset: var(--kit-underline-offset);
+  border-bottom-color: transparent;
+  transition:
+    color var(--kit-dur-1) var(--kit-ease),
+    text-decoration-color var(--kit-dur-1) var(--kit-ease);
+}
+html:not([data-kit-off]) .room footer[aria-labelledby$='colophon-title'] a:not(.room-next, .room-next-head):focus-visible,
+html:not([data-kit-off]) .room [data-kit-links] a:focus-visible {
+  color: var(--ink);
+  text-decoration-color: currentColor;
+  border-bottom-color: transparent;
+}
+@media (hover: hover) {
+  html:not([data-kit-off]) .room footer[aria-labelledby$='colophon-title'] a:not(.room-next, .room-next-head):hover,
+  html:not([data-kit-off]) .room [data-kit-links] a:hover {
+    color: var(--ink);
+    text-decoration-color: currentColor;
+    border-bottom-color: transparent;
+  }
+}
+
+/* ---------------------------------------------------------------- the Next room device: at rest as the room set it; under
+   a pointer its title takes the accent and the links' underline, in place of the rule in the room's ink */
+html:not([data-kit-off]) .room :is(.room-next, .room-next-head) .room-next__title {
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: transparent;
+  text-underline-offset: var(--kit-underline-offset);
+  transition:
+    color var(--kit-dur-1) var(--kit-ease),
+    text-decoration-color var(--kit-dur-1) var(--kit-ease);
+}
+html:not([data-kit-off]) .room :is(.room-next, .room-next-head):focus-visible .room-next__title {
+  color: var(--kit-link);
+  text-decoration-color: color-mix(in oklab, var(--kit-link) 40%, transparent);
+  border-bottom-color: transparent;
+}
+@media (hover: hover) {
+  html:not([data-kit-off]) .room :is(.room-next, .room-next-head):hover .room-next__title {
+    color: var(--kit-link);
+    text-decoration-color: color-mix(in oklab, var(--kit-link) 40%, transparent);
+    border-bottom-color: transparent;
+  }
+}
