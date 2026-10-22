@@ -15,6 +15,7 @@
  *     underline at 40 % of it, 0.22em under the words, the room's full ink under a pointer
  *   the Next room device (components/room/NextRoom.astro): its title in the accent with that underline under a pointer
  *   --sans on the room: the kit's text face for the chrome that reads it (the chapter card, ChapterRail.astro)
+ *   the kit Figure's survey marks, for a room's About picture that is survey evidence (components/room/RoomAbout.astro)
  * ?kit=0 (data-kit-off on <html>, set by components/Wordmark.astro) leaves all of it out: every rule here is under
  * html:not([data-kit-off]). */
 
@@ -137,3 +138,31 @@ html:not([data-kit-off]) .room :is(.room-next, .room-next-head):focus-visible .r
     border-bottom-color: transparent;
   }
 }
+
+/* ---------------------------------------------------------------- survey evidence: the kit Figure's registration marks
+   (components/kit/Figure.astro, .kit-figure__reg), copied with its values for components/room/RoomAbout.astro: a hairline
+   cross in a ring, 24 px (--s-5), inset 12 px (--s-3) at each corner, white under difference */
+html:not([data-kit-off]) .room .kit-figure__body--survey {
+  position: relative;
+}
+html:not([data-kit-off]) .room .kit-figure__reg {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  pointer-events: none;
+  mix-blend-mode: difference;
+  background:
+    linear-gradient(#fff, #fff) center / 1px 100% no-repeat,
+    linear-gradient(#fff, #fff) center / 100% 1px no-repeat;
+}
+html:not([data-kit-off]) .room .kit-figure__reg::after {
+  content: '';
+  position: absolute;
+  inset: 25%;
+  border: 1px solid #fff;
+  border-radius: 50%;
+}
+html:not([data-kit-off]) .room .kit-figure__reg--tl { top: 12px; left: 12px; }
+html:not([data-kit-off]) .room .kit-figure__reg--tr { top: 12px; right: 12px; }
+html:not([data-kit-off]) .room .kit-figure__reg--bl { bottom: 12px; left: 12px; }
+html:not([data-kit-off]) .room .kit-figure__reg--br { bottom: 12px; right: 12px; }

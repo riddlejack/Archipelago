@@ -16,6 +16,11 @@
 //
 // The words and pictures are components/room/about-text.ts (`ABOUT`, keyed by island id; pictures under
 // site/public/about/<id>-room/).
+//
+// A picture that is survey evidence (AboutPicture.survey) carries the kit Figure's registration marks at its corners:
+// the kit's four-span structure (components/kit/Figure.astro), copied here rather than rendered through the Figure,
+// since this component's scoped styles would not reach a figure the Figure draws; their rules, with the kit's values,
+// are in styles/photography-kit.css (a room has no tokens.css). No room's picture is one today.
 import type { AboutPicture } from '../../islands/page/about-types';
 import type { IslandId } from '../../islands/page/words';
 import { ABOUT } from './about-text';
@@ -49,7 +54,17 @@ const img = (p: AboutPicture) => ({ src: p.src, width: p.width, height: p.height
           <dd>
             <p>{panel.stood.text}</p>
             <figure class="room-about__fig">
-              {lead && <img {...img(lead)} />}
+              {lead &&
+                (lead.survey ? (
+                  <div class="kit-figure__body kit-figure__body--survey">
+                    <img {...img(lead)} />
+                    {['tl', 'tr', 'bl', 'br'].map((c) => (
+                      <span class={`kit-figure__reg kit-figure__reg--${c}`} aria-hidden="true" />
+                    ))}
+                  </div>
+                ) : (
+                  <img {...img(lead)} />
+                ))}
               <figcaption>
                 <span class="room-about__number">{panel.stood.number}</span>
                 {lead?.caption && <span class="room-about__cap">{lead.caption}</span>}
