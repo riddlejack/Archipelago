@@ -282,6 +282,15 @@ const hours = Object.fromEntries(
   html[data-room-end='old'] .room[data-room='wyoming'] #colophon {
     display: none;
   }
+  /* a line of the rail under the ground's foot, on the plain olive (_page.ts): the light ink, as on the first screen */
+  .room[data-room='wyoming'] .rail [data-wy-foot-ink] {
+    --ink: #fdfbf3 !important;
+    --ink-muted: #f1ede0 !important;
+    --accent: #fbf3d6 !important;
+  }
+  .room[data-room='wyoming'] .rail h1[data-wy-foot-ink] {
+    color: var(--ink);
+  }
   /* on the plain page the foot held only that link: without it, nothing (the colophon follows the last row) */
   html:not([data-room-end='old']) .room[data-room='wyoming'][data-wy-plain] .wy-foot {
     display: none;

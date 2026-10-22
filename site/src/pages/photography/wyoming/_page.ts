@@ -21,6 +21,7 @@ import { NO_WEBGPU, roomGpu, startRoom } from '../../lab/_wyoming-room';
 import { mountFilm } from '../../lab/_wyoming-room-film';
 import { setEvening } from '../../lab/_wyoming-room-night';
 import { createInks, DARK, LIGHT, lum, measure } from './_ink';
+import { BEND_POSE } from '../../../islands/wyoming/bend';
 
 /** how long the caption must name a photograph before the sun path goes to its hour, ms */
 const SETTLE_MS = 450;
@@ -178,8 +179,44 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
   }
   root.dataset.wy = 'loading';
   if (inks) window.addEventListener('scroll', inks.update, { passive: true });
-  // under the ground's foot the rail stands on the plain olive, as on the first screen: the light ink (a band of its own)
-  if (inks && colTop > 0) inks.add(-1, { ...plain, top: colTop, h: document.documentElement.scrollHeight - colTop });
+  // Under the ground's foot the rail stands on the plain olive, as on the first screen, where only the light ink holds
+  // (no dark ink reaches 4.5:1 on it): each of the rail's lines whose middle is under the ground's edge takes the light
+  // ink ([data-wy-foot-ink], _Wyoming.astro); the lines still over the ground keep the ink chosen from it. And going on
+  // down from the ending, its picture (laid on the page over the ground's last window, lab/_wyoming-room-ending.ts) goes
+  // up under the rail: a line over its land (from the far forest under the range down: the trees, the sage at sunset)
+  // takes the light ink too, which holds there and the dark does not; over its sky and the range the rail's ink stands.
+  // The line between is in his bend pose, where the ending ends (BEND_POSE: its horizon through the lens the window
+  // gives it, as the room's move does), 4.7 degrees over the horizon: measured on the held frame at 2000 x 1200 (rows
+  // over it hold the dark ink on 79 to 100 % of their pixels, rows under it the light on 69 to 100 %).
+  if (inner && railW > 0 && colTop > 0) {
+    const footLines = [...inner.querySelectorAll<HTMLElement>('h1, p, li, summary, .wy-rail__day')];
+    const islandEl = document.getElementById('island');
+    const LAND_DEG = 4.7;
+    const horizon = (): number => {
+      const H = window.innerHeight, f = BEND_POSE.focalPx * Math.max(window.innerWidth / BEND_POSE.width, H / BEND_POSE.height);
+      // (pitch under 0 looks down: the horizon above the middle); then up to where the land begins
+      return H / 2 + f * Math.tan((BEND_POSE.pitch * Math.PI) / 180) - f * Math.tan((LAND_DEG * Math.PI) / 180);
+    };
+    Object.assign(window as unknown as Record<string, unknown>, { __wyFootInk: { horizon } });
+    let any = false;
+    const footInk = (): void => {
+      const edge = colTop - window.scrollY;
+      const scene = islandEl && document.documentElement.dataset.wyEnding === 'on' ? islandEl.getBoundingClientRect() : null;
+      const sceneUp = scene && scene.top < 0 ? scene : null;
+      if (edge > window.innerHeight && !sceneUp && !any) return;
+      any = false;
+      const hz = sceneUp ? sceneUp.top + horizon() : Infinity;
+      for (const e of footLines) {
+        const r = e.getBoundingClientRect();
+        const mid = (r.top + r.bottom) / 2;
+        const light = r.height > 0 && (mid > edge || (sceneUp !== null && mid > hz && mid < sceneUp.bottom));
+        if (light) { any = true; if (e.dataset.wyFootInk === undefined) e.dataset.wyFootInk = ''; } else if (e.dataset.wyFootInk !== undefined) delete e.dataset.wyFootInk;
+      }
+    };
+    footInk();
+    window.addEventListener('scroll', footInk, { passive: true });
+    new MutationObserver(footInk).observe(document.documentElement, { attributes: true, attributeFilter: ['data-wy-ending'] });
+  }
   // (wyfilm) the first scroll's move as a film (lab/_wyoming-room-film.ts), fetched now while the photograph is up, laid
   // beside the engine's window; null (the live move) where no film holds this window's part, or ?wyfilm=0
   const islandEl = document.getElementById('island');
