@@ -7,6 +7,7 @@
 // (_HoldStill.astro) and the water ground lies under both sections from its foot (_lake.ts mounts the two lab pieces;
 // _WaterCall.astro is the water's own title). From Meteora on, the ground is still the plain live ambient.
 import Room from '../../../components/room/Room.astro';
+import ChapterRail from '../../../components/room/ChapterRail.astro';
 import SiteHead from '../../../components/SiteHead.astro';
 import { share } from '../../../lib/share';
 import { initialAmbient } from '../../../components/room/room';
@@ -26,7 +27,7 @@ import Colophon from './_Colophon.astro';
 // (_night.ts lays the afternoon's sky, mounts the band and holds its stage as the night behind what follows)
 import EveningCall from './_EveningCall.astro';
 import Night from './_Night.astro';
-import { FULL_SCREEN, PHOTO, SLOTS, TITLE, highPlacesRoom, roomPhotos } from './_room';
+import { CHAPTERS, FULL_SCREEN, OPENER_BAND, PHOTO, RAIL_LINE, SLOTS, TITLE, highPlacesRoom, roomPhotos } from './_room';
 
 const room = highPlacesRoom();
 const amb = initialAmbient(room, displayable().filter((p) => p.id === PHOTO.stack));
@@ -47,6 +48,7 @@ const screenCss = `@media (min-width: 960px){${FULL_SCREEN.map((id) => `.room[da
   </head>
   <body style={`background:${amb.hex}`}>
     <Room room={room} photos={roomPhotos()}>
+      <ChapterRail slot="chapters" chapters={CHAPTERS} opener={OPENER_BAND} foot="#colophon" follow={RAIL_LINE} />
       <HoldStill slot={SLOTS.holdStill} />
       <MeteoraMist slot={SLOTS.mist} />
       <MeteoraRock slot={SLOTS.rock} />
