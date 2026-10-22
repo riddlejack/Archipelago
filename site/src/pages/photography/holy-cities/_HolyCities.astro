@@ -6,6 +6,7 @@
 // is quiet: Rome's sky and stone, Florence's marble, the Sepulchre's candlelit wall and the Wall's stone in daylight,
 // dark again for Elsewhere. The candles come back once, in the ending, with the link to the next room.
 import Room from '../../../components/room/Room.astro';
+import ChapterRail from '../../../components/room/ChapterRail.astro';
 import SiteHead from '../../../components/SiteHead.astro';
 import { share } from '../../../lib/share';
 import { initialAmbient, visitDates } from '../../../components/room/room';
@@ -14,7 +15,7 @@ import { content } from '../../../lib/content';
 import Colophon from './_Colophon.astro';
 // (The sundial, _Sundial.astro, left the rail on October 5, 2026: Jack could not read it. It stays in the tree with its lab page.)
 import Place from './_Place.astro';
-import { HOLD, OPENER, PHOTO, ROWS, SHOWN, STAND_INS, holyCitiesRoom, type RowGroup } from './_room';
+import { CHAPTERS, HOLD, OPENER, PHOTO, ROWS, SHOWN, STAND_INS, holyCitiesRoom, type RowGroup } from './_room';
 import { nextRoom } from '../../../lib/next-room';
 import { ENDING_HEIGHT, ENDING_LINK_TOP, PASSAGE_HEIGHT as LIGHTS_HEIGHT } from './_candles';
 import { HEAD_TRACK_CSS } from './_rome-head';
@@ -104,6 +105,7 @@ const dev = import.meta.env.DEV;
   </head>
   <body style={`background:${startHex}`}>
     <Room room={room} photos={photos}>
+      <ChapterRail slot="chapters" chapters={CHAPTERS} opener="#opener" foot="#ending" avoid=".hc-place" />
       {/* The rail under the title: the dates of the part in view; then, for Florence, the drawing of the place at the rail's foot (_Place.astro). */}
       <p slot="instrument" class="hc-when" data-hc-when>{dates.opener}</p>
       {/* For Florence's sections, a drawing of the place (_Place.astro, a pilot); the other places follow if Jack likes it. */}
@@ -412,6 +414,11 @@ const dev = import.meta.env.DEV;
   }
   .room[data-room='holy-cities'].room--grounds .rail {
     text-shadow: none !important;
+  }
+  /* The chapter card stands on its own frosted ground, not on the stone: its chapters not marked take a muted ink the
+     stone could not hold, so the marked one (the ink) reads apart from them. */
+  .room[data-room='holy-cities'][data-ink='day'] .chapters {
+    --ink-muted: color-mix(in srgb, #17120d 62%, transparent);
   }
   /* The inks change at once under a passage's cover: never a crossfade through a mid tone. */
   @media (prefers-reduced-motion: no-preference) {

@@ -362,6 +362,19 @@ export function holyCitiesLayout(): RoomSection[] {
   return out;
 }
 
+/** The chapter card (components/room/ChapterRail.astro): the room's four cities, each from its part's first section,
+ *  where its scene opens it (PASSAGES). A click lands inside the scene where its title is up (measured at 2000x1200,
+ *  down and up: Palm Sunday's from 0.0 to 0.55 of a screen into #vatican, the Duomo's from 0.15 to 0.75 into #florence,
+ *  the Holy Sepulchre's from 1.17 to 1.75 into #jerusalem, once the arch has come up the window and the nave is
+ *  close). Elsewhere has no scene. The room's foot, for the card, is the ending (the candles once more, and the link to
+ *  the next room at the rail's foot); and it is away while Florence's drawing of the place stands where it stands. */
+export const CHAPTERS = [
+  { id: 'rome', label: 'Rome', anchor: '#vatican', offset: 0.3 },
+  { id: 'florence', label: 'Florence', anchor: '#florence', offset: 0.4 },
+  { id: 'jerusalem', label: 'Jerusalem', anchor: '#jerusalem', offset: 1.45 },
+  { id: 'elsewhere', label: 'Elsewhere', anchor: '#elsewhere' },
+];
+
 /** Every photograph the page shows, in page order (the held ones left out). */
 export const SHOWN: readonly string[] = ROWS.flatMap((p) => [p, ...p.sections]).flatMap((g) => g.rows.flat().filter((n) => !held.has(n)).map((n) => PHOTO[n]));
 
