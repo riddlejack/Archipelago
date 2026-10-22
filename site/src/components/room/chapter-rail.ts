@@ -21,6 +21,8 @@
 // stops it where it is. The photographs where it lands are asked for at its start, and those on its way are let in
 // from the room's arrival fade, so nothing is blank or half faded on the way or when it ends.
 // Reduced motion: a plain jump. Without requestAnimationFrame: the browser's own smooth scroll.
+// A room's scenes can tell a glide from a visitor's own scroll: the window hears a "chapterglide" event when one starts
+// and when it ends or is stopped (detail: { phase: 'start' | 'end', chapter }). Abisko's ice title listens (_day.ts).
 
 const EASE = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const LINE = 0.43; // the line, as a share of the window's height from its top
@@ -61,6 +63,12 @@ export function mountChapterRail(nav: HTMLElement): void {
   if (live.length < 2) {
     nav.remove();
     return;
+  }
+  // an anchor given as a selector, on an element with no id, takes the chapter's (where no other element has it), so
+  // the link's address (ChapterRail.astro: #<chapter id>) goes there when it is copied or opened in a new tab
+  for (const c of live) {
+    const id = c.a.dataset.chapter ?? '';
+    if (id && !c.el.id && !document.getElementById(id) && c.a.getAttribute('href') === `#${id}`) c.el.id = id;
   }
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -170,6 +178,7 @@ export function mountChapterRail(nav: HTMLElement): void {
 
   // --- the glide -------------------------------------------------------------------------------------------------
   let raf = 0;
+  let glidingTo = '';
   const stopEvents = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
   const onInput = (e: Event): void => {
     if (e instanceof KeyboardEvent && ['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
@@ -182,6 +191,7 @@ export function mountChapterRail(nav: HTMLElement): void {
     if (gliding) {
       gliding = false;
       show();
+      dispatchEvent(new CustomEvent('chapterglide', { detail: { phase: 'end', chapter: glidingTo } }));
     }
   };
   /** The photographs in the first screen and a half where the glide lands are fetched now, not as it arrives; and
@@ -232,7 +242,9 @@ export function mountChapterRail(nav: HTMLElement): void {
     }
     const ms = Math.min(2800, 1150 + (Math.abs(to - from) / window.innerHeight) * 160);
     gliding = true;
+    glidingTo = c.a.dataset.chapter ?? '';
     show();
+    dispatchEvent(new CustomEvent('chapterglide', { detail: { phase: 'start', chapter: glidingTo } }));
     for (const t of stopEvents) addEventListener(t, onInput, { capture: true, passive: true });
     const t0 = performance.now();
     const step = (now: number): void => {
