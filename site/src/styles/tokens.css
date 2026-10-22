@@ -83,6 +83,7 @@
   --track-display: -0.018em;
   --track-h: -0.01em;
   --track-label: 0.06em; /* uppercase mono labels and small capitals only */
+  --caption-max: 72ch; /* a caption's measure, in its own mono: at most 75 characters a line */
   --prose-max: 680px; /* the prose column; at --t-body no line passes 75 characters in any kit's prose face */
 
   /* widths: the figure ladder (π0: prose, chart, video, diagram) and the page */

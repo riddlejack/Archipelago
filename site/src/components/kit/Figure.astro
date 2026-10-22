@@ -83,7 +83,7 @@ const hasCaption = Boolean(caption || number || Astro.slots.has('caption'));
   }
 
   .kit-figure__caption {
-    max-width: var(--prose-max);
+    max-width: min(var(--prose-max), var(--caption-max));
     margin-top: var(--s-3);
     font: var(--weight) var(--t-caption) / var(--lh-caption) var(--font-mono);
     color: var(--ink-2);
