@@ -10,6 +10,10 @@
 // shadow. Its head stands where the room's words stood (the room's name in the same place and type), with the close
 // control and the one button, Show the match; under it the three parts, which scroll on their own. The rest of the
 // window is the island's: the pointer still turns it there.
+// The proof picture of "Where I stood" goes through the kit's Figure (components/kit/Figure.astro), so a picture that is
+// survey evidence (about-types.ts AboutPicture.survey: his photograph registered to the model or the survey) carries
+// the kit's registration marks at its corners; its caption and its Enlarge stay the panel's (the caption slot).
+import Figure from '../../components/kit/Figure.astro';
 import type { AboutCredit, AboutPanel, AboutPicture } from './about-types';
 import { ABOUT } from './about-text';
 import * as W from './about-words';
@@ -52,17 +56,17 @@ const credit = (c: AboutCredit) => c;
         </header>
         <div class="about-panel__body" data-about-body>
           <h3 class="about-panel__part">{W.PART_STOOD}</h3>
-          <figure class="about-panel__fig">
+          <Figure class="about-panel__fig" width="prose" survey={!!a.stood.picture.survey}>
             <button class="about-panel__zoom" type="button" data-about-zoom>
               <img src={a.stood.picture.src} width={a.stood.picture.width} height={a.stood.picture.height} alt={a.stood.picture.alt} loading="lazy" decoding="async" />
             </button>
-            <figcaption>
+            <Fragment slot="caption">
               <span data-about-caption>{a.stood.picture.caption}</span>
               <button class="about-panel__enlarge" type="button" data-about-zoom tabindex="-1" aria-hidden="true">
                 {W.ZOOM}
               </button>
-            </figcaption>
-          </figure>
+            </Fragment>
+          </Figure>
           <p class="about-panel__text">{a.stood.text}</p>
           <p class="about-panel__number">{a.stood.number}</p>
 
@@ -664,6 +668,14 @@ const credit = (c: AboutCredit) => c;
       color: var(--link-hover);
       text-decoration-color: currentColor;
     }
+  }
+  /* the kit Figure's caption keeps the panel's own measure (the column's), so Enlarge stays at its right edge */
+  .about-panel__fig .kit-figure__caption {
+    max-width: none;
+  }
+  /* ?kit=0: no registration marks */
+  html[data-kit-off] .about-panel__fig .kit-figure__reg {
+    display: none;
   }
   html:not([data-kit-off])[data-about-panel='held'] .about-panel__match {
     border-radius: var(--r-3);
