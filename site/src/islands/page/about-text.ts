@@ -33,6 +33,7 @@ const abisko: AboutPanel = {
       height: 533,
       alt: 'Two pictures side by side: on the left the island’s pine under a drawn aurora, on the right my photograph of the same pine under the aurora. The tree, the fell and the trees behind it sit in the same places.',
       caption: 'Left, the island’s last frame before the cut; right, my photograph. The aurora on the left is drawn from the observatory’s record, so it differs.',
+      survey: true,
     },
   },
   made: [
@@ -107,6 +108,7 @@ const sandToSea: AboutPanel = {
       height: 960,
       alt: 'My dusk photograph of the Formentor lighthouse with car light trails on the hairpin road, beside the island drawn from the solved tripod, where the road lies on the trails.',
       caption: 'Left, my photograph; right, the island from where the light trails put my tripod.',
+      survey: true,
     },
   },
   made: [
@@ -195,6 +197,7 @@ const highPlaces: AboutPanel = {
       alt: 'My photograph of Hallstatt at dawn beside the same view with the island’s frame laid over it at half strength; the tower, the church and the houses stay sharp.',
       // receipt: 50% = high-places-island.md:267 (the fit sheet's 50% blend)
       caption: 'Left, my photograph; right, the island’s frame from the solved tripod blended with it at 50%.',
+      survey: true,
     },
   },
   made: [
@@ -275,6 +278,7 @@ const australia: AboutPanel = {
       alt: 'My photograph of the Twelve Apostles with the state’s survey drawn over it from the solved camera: stack outlines in red, a shoreline in magenta, contours in cyan across the cliff, the sea horizon in yellow.',
       // receipt: 2008–09 = australia-island.md:70 (bathymetric laser, Nov 2008 to Apr 2009); :287 (the shoreline cutting across his 2026 beach)
       caption: 'The survey drawn through the solved camera onto my photograph. The magenta line is the survey’s shoreline of 2008–09; the beach has moved since.',
+      survey: true,
     },
   },
   made: [
@@ -354,6 +358,7 @@ const holyCities: AboutPanel = {
       height: 933,
       alt: 'My photograph of the façade of St Peter’s on Palm Sunday morning, warped flat so its columns stand upright and parallel; clergy and staff stand on the steps under the canopy.',
       caption: 'My frame, flattened by its two vanishing points into a measured elevation.',
+      survey: true,
     },
   },
   made: [
@@ -435,6 +440,7 @@ const wyoming: AboutPanel = {
       height: 900,
       alt: 'A slope map of the hill: steep ground in red and yellow, the skyline-only spot on the red cliff, the spot found with the ground on the gentle crest below it, and the gentle spots tried as blue dots.',
       caption: 'The hill from above, the steepest ground in red. The skyline alone put the camera on the cliff; asked for gentle ground, it moved to the crest.',
+      survey: true,
     },
   },
   made: [

@@ -10,6 +10,10 @@ export interface AboutPicture {
   height: number;
   alt: string;
   caption?: string;
+  /** survey evidence: his photograph registered to the model or the survey (a photograph matched to its terrain, a
+   *  ridgeline, a plate solve). Drawn with the kit Figure's registration marks at its corners; never on an ordinary
+   *  picture */
+  survey?: boolean;
 }
 
 export interface AboutCredit {
