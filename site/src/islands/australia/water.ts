@@ -46,6 +46,12 @@ const LIGHT_OLD = Q_LIGHT !== null && (Q_LIGHT.get('light') === 'old' || Q_LIGHT
 
 const WARP: number[] = WARP_Q ? WARP_Q.split(',').map(Number).concat([25]).slice(0, 2) : [6, 25];
 
+// The light's draw at a share of the pixels (water/surface.ts, HALF; round ten, `auwater`), off by default:
+// ?auwater=half draws it at half the scene's pixels along each side (a quarter of them), ?auwater=<0.25 to 1> at that
+// share; the veil, the land's edges and MSAA stay at full resolution.
+const HALF_Q = Q_LIGHT?.get('auwater') ?? null;
+const HALF = HALF_Q === 'half' ? 0.5 : HALF_Q !== null && Number(HALF_Q) >= 0.25 && Number(HALF_Q) < 1 ? Number(HALF_Q) : 0;
+
 export const water: WaterSpec = {
   level: -0.14,
   swell: { height: 1.78, period: 8.65, from: 217 },
@@ -84,5 +90,6 @@ export const water: WaterSpec = {
     // ours at the default 0xeef1ee read p50 195,213,233 and p90 203,218,236, bluer and duller than his 204,215,223 and
     // 228,235,240 (the sky's light on white); a warm white takes the blue cast off
     foam: 0xfff6ea,
+    ...(HALF > 0 ? { half: HALF } : {}),
   },
 };

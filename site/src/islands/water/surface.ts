@@ -82,6 +82,7 @@ import {
   NodeMaterial,
   OneFactor,
   OneMinusSrcAlphaFactor,
+  PerspectiveCamera,
   QuadMesh,
   RGBAFormat,
   RedFormat,
@@ -142,6 +143,7 @@ import {
   viewportSharedTexture,
 } from 'three/tsl';
 import type { IslandContext, TslNode, WaterLook } from '../types';
+import { sceneSize } from '../renderer';
 import { FOAM_MAX, LACE, foamingOf, laceTexture, type Foam } from './foam';
 import { froth, type FrothLook } from './lace';
 import type { Ripples } from './ripples';
@@ -247,9 +249,13 @@ const POLISH = 0.0009;
  * only known to be under water by the island's heights. So the bed's picture is tinted, not bent.
  */
 type Route = 'through' | 'copy';
-type Part = 'veil' | 'light' | 'whole' | 'foam';
-/** How each draw composes with the frame (backdrop.ts). */
-const BLEND_OF: Record<Part, Draw> = { veil: 'multiply', light: 'add', whole: 'whole', foam: 'over' };
+type Part = 'veil' | 'light' | 'whole' | 'foam' | 'comp';
+/** How each draw composes with the frame (backdrop.ts). ('comp', HALF: never handed to the backdrop itself; the
+ *  light's draw it lays on was.) */
+const BLEND_OF: Record<Part, Draw> = { veil: 'multiply', light: 'add', whole: 'whole', foam: 'over', comp: 'over' };
+/** HALF: the layer the light's draw is moved to, which only the half pass's camera sees (and the lights, so that the
+ *  draw takes the sun's shadow there as in the scene). */
+const HALF_LAYER = 30;
 
 export interface WaterSurface {
   mesh: Mesh;
@@ -260,6 +266,9 @@ export interface WaterSurface {
   /** The ground at a world (x, z): the island's heights at their full resolution, between their four samples (loads,
    *  no derivatives). The bed's bake (bedbake.ts) lays it into its alpha. */
   groundAt: (xz: TslNode) => TslNode;
+  /** HALF: draws the light's draw into its own target from this frame's camera (nothing when `look.half` is off). The
+   *  engine calls it before the scene's pass, after the frame's hooks (water/index.ts beforeScene). */
+  beforeScene: () => void;
   dispose: () => void;
 }
 
@@ -470,6 +479,10 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
   // (today's sea whole) and ?foam=old (the new edge, the old foam: its own draw and the lace texture) keep the old
   const foamOld = shoreOld || ctx.query.get('foam') === 'old';
   const fold = foaming && !foamOld;
+  // HALF (the head of this file): the light's draw at a share of the scene pass's pixels along each side, in a target
+  // of its own (`look.half`; only with the foam folded in and the `through` route)
+  const halfAt = fold && route === 'through' ? Math.min(1, Math.max(0, ctx.def.water?.look?.half ?? 0)) : 0;
+  const half = halfAt > 0 && halfAt < 1;
   const debugDraw = ctx.query.get('waterdebug');
   /** (lab: ?waterterm=bed|column|mirror|glint|none draws one term of the picture alone, the foam left out, for
    *  measuring what each sends: bed = the frame under the water times the veil, the light adding nothing) */
@@ -1100,6 +1113,13 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
     DRAW_WANDER,
   };
 
+  // HALF: the light's draw lands here (premultiplied: rgb the light and the foam it lays, a what it leaves of the frame
+  // under them, from a clear of 0, 0, 0, 1), and the 'comp' draw lays it over the scene's frame
+  const halfTarget = half
+    ? new RenderTarget(1, 1, { type: HalfFloatType, format: RGBAFormat, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false, stencilBuffer: false, generateMipmaps: false })
+    : null;
+  if (halfTarget) halfTarget.texture.name = 'water half light';
+
   const make = (part: Part): NodeMaterial => {
     // FOLD: the light's draw lays the foam over what it adds; the picture leaves here the foam's coverage and the
     // water's, for the output stage (the air, the blend)
@@ -1115,7 +1135,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
     material.name = `water ${part}`;
     material.transparent = true;
     material.depthWrite = false;
-    material.lights = part !== 'veil';
+    material.lights = part !== 'veil' && part !== 'comp';
 
     material.positionNode = Fn(() => {
       const k: TslNode = int(vertexIndex).toVar();
@@ -1172,6 +1192,26 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       });
       return at;
     })();
+
+    if (part === 'comp' && halfTarget) {
+      // HALF: the light's draw as it landed in its own target, read at this pixel between its four texels, laid on as
+      // that draw lays itself (what is there times what it left, plus its light): the frame comes out as the light's
+      // own draw in this pass would leave it, at the target's resolution. The sheet's own vertices (the light's), so
+      // the land in front of the water hides it at this pass's samples. No air (the light's draw had it), no light.
+      const HT: TslNode = texture(halfTarget.texture);
+      material.fog = false;
+      material.fragmentNode = Fn(() => {
+        const t: TslNode = HT.sample(screenUV).toVar();
+        return vec4(t.rgb, F(1).sub(t.a));
+      })();
+      material.blending = CustomBlending;
+      material.blendEquation = AddEquation;
+      material.blendSrc = OneFactor;
+      material.blendDst = OneMinusSrcAlphaFactor;
+      material.blendSrcAlpha = ZeroFactor;
+      material.blendDstAlpha = OneFactor;
+      return material;
+    }
 
     /**
      * FOAM: (coverage, shade) of the white water at the pixel, for the 'foam' draw. The foam field gives an
@@ -1711,7 +1751,8 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
         material.blendSrc = OneFactor;
         material.blendDst = fold ? OneMinusSrcAlphaFactor : OneFactor;
         material.blendSrcAlpha = ZeroFactor;
-        material.blendDstAlpha = OneFactor;
+        // (HALF: in its own target the alpha keeps what the foam leaves of the frame under it, from 1, for 'comp')
+        material.blendDstAlpha = half ? OneMinusSrcAlphaFactor : OneFactor;
       }
     }
     // the hand-over to what stands behind the slab (backdrop.ts; `ctx.water.toBackdrop`)
@@ -1740,7 +1781,9 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
     m.renderOrder = order;
     m.frustumCulled = false;
     m.castShadow = false;
-    m.receiveShadow = part !== 'veil';
+    m.receiveShadow = part !== 'veil' && part !== 'comp';
+    // HALF: the light's draw is drawn by the half pass's camera alone (beforeScene below)
+    if (half && part === 'light') m.layers.set(HALF_LAYER);
     if (part === 'foam' || fold) {
       m.onBeforeRender = () => {
         foamAtVertex.value = foam.T.value;
@@ -1754,14 +1797,75 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
     mesh = sheet('veil', ctx.order.water);
     // the second draw rides on the first (the engine adds and frees one object)
     mesh.add(sheet('light', ctx.order.water + 0.5));
+    if (half) mesh.add(sheet('comp', ctx.order.water + 0.5));
   }
   if (foaming && foamOld) mesh.add(sheet('foam', ctx.order.water + 0.75));
   mesh.name = 'water surface';
+
+  // ---- HALF: the light's draw from this frame's camera into its target, before the scene's pass (the engine calls
+  // this after the frame's hooks, where the sea's textures for the frame are written, as it does the mirror's)
+  const halfCam = half ? new PerspectiveCamera() : null;
+  if (halfCam) {
+    halfCam.name = 'water half camera';
+    halfCam.matrixAutoUpdate = false;
+    halfCam.matrixWorldAutoUpdate = false;
+    halfCam.layers.set(HALF_LAYER);
+  }
+  const halfSize = new Vector2();
+  const clearWas = new Color();
+  let halfFrames = 0;
+  const beforeScene = (): void => {
+    if (!halfTarget || !halfCam) return;
+    const { renderer, scene } = ctx;
+    // the scene pass's picture (the governor's render scale draws it smaller: renderer.ts), times the share
+    sceneSize(renderer, halfSize);
+    const w = Math.max(1, Math.round(halfSize.x * halfAt));
+    const h = Math.max(1, Math.round(halfSize.y * halfAt));
+    if (w !== halfTarget.width || h !== halfTarget.height) halfTarget.setSize(w, h);
+    const camera = ctx.camera as PerspectiveCamera;
+    camera.updateMatrixWorld();
+    halfCam.matrixWorld.copy(camera.matrixWorld);
+    halfCam.matrixWorldInverse.copy(camera.matrixWorldInverse);
+    halfCam.projectionMatrix.copy(camera.projectionMatrix);
+    halfCam.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
+    halfCam.near = camera.near;
+    halfCam.far = camera.far;
+    (halfCam as unknown as { _reversedDepth: boolean })._reversedDepth = (camera as unknown as { _reversedDepth: boolean })._reversedDepth;
+    halfCam.coordinateSystem = camera.coordinateSystem;
+    // the lights on the half pass's layer too (three takes a light only where the camera's layers see it); looked for
+    // again now and then, for a light an island adds later
+    if (halfFrames++ % 120 === 0) {
+      scene.traverse((o) => {
+        if ((o as { isLight?: boolean }).isLight) o.layers.enable(HALF_LAYER);
+      });
+    }
+    const wasTarget = renderer.getRenderTarget();
+    const wasBackgroundNode = scene.backgroundNode;
+    const wasBackground = scene.background;
+    const wasAlpha = renderer.getClearAlpha();
+    const wasAuto = renderer.autoClear;
+    renderer.getClearColor(clearWas);
+    scene.backgroundNode = null;
+    scene.background = null;
+    renderer.setClearColor(0x000000, 1);
+    renderer.autoClear = true;
+    try {
+      renderer.setRenderTarget(halfTarget);
+      renderer.render(scene, halfCam);
+    } finally {
+      renderer.setRenderTarget(wasTarget);
+      renderer.setClearColor(clearWas, wasAlpha);
+      renderer.autoClear = wasAuto;
+      scene.backgroundNode = wasBackgroundNode;
+      scene.background = wasBackground;
+    }
+  };
 
   return {
     mesh,
     shoreAt,
     groundAt,
+    beforeScene,
     dispose: () => {
       stopFrame();
       stopFields();
@@ -1773,6 +1877,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       blurXTarget?.dispose();
       shoreTarget?.dispose();
       meanTarget.dispose();
+      halfTarget?.dispose();
       (meanPass?.material as NodeMaterial | undefined)?.dispose();
       for (const m of fieldMaterials) m.dispose();
       fineTex.dispose();

@@ -1593,7 +1593,10 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
     api,
     advance,
     pointer,
-    beforeScene: () => mirror?.render(),
+    beforeScene: () => {
+      mirror?.render();
+      surface.beforeScene();
+    },
     checks,
     dispose: () => {
       cursor(false);

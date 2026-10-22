@@ -1046,6 +1046,11 @@ export interface WaterLook {
    *  the glint and the specular antialiasing see them. White is kept beside them for the foam. Absent, nothing
    *  is built. */
   slopes?: (xz: TslNode) => TslNode;
+  /** The light's draw at a share of the scene pass's pixels along each side (water/surface.ts, HALF): drawn into a
+   *  target of its own before the scene's pass and laid over the frame in that pass by a cheap draw of the same sheet,
+   *  so the land's edges and the veil stay at full resolution under MSAA. Absent or 0: drawn in the scene's pass as
+   *  before. Only with the foam folded into the light (the default) and the `through` route. */
+  half?: number;
 }
 
 /** How an island's water foams (water/foam.ts, whose head says what each does). */
