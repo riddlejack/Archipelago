@@ -336,6 +336,19 @@ const dev = import.meta.env.DEV;
     max-width: calc(100% - 48px);
     margin: 36px 24px 0;
   }
+  /* The site bar brought back over the window (a scroll up) moves the rail down by its height (Room.astro); the
+     candles' title, at the rail title's height, goes down with it, on the same clock, so it is never under the bar
+     and stays in line with the room's title. */
+  @media (min-width: 960px) {
+    .room[data-room='holy-cities']:has(> .sitebar-slot .sitebar.is-shown) .hc-passage--lights > .hc-title--candles {
+      transform: translateY(56px);
+    }
+  }
+  @media (min-width: 960px) and (prefers-reduced-motion: no-preference) {
+    .room[data-room='holy-cities'] .hc-passage--lights > .hc-title--candles {
+      transition: transform 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
+    }
+  }
   .room[data-room='holy-cities'] .hc-title--candles .hc-title__heading {
     margin: 0 0 10px;
     font-size: 44px;
