@@ -51,6 +51,7 @@ import { engine, makeFallback } from './fallback';
 import { withStart } from './starts';
 import { chromeOf, wireKeys } from './chrome';
 import { warmOpener, warmRoomFilm } from './warm-opener';
+import { wireAbout } from './about';
 
 /** Each way, ms. The stylesheet's transitions read the same number (--fade). */
 const FADE_MS = 400;
@@ -188,6 +189,11 @@ export function startPage(): void {
       void run();
     },
   });
+  // about.ts: the room's "How this was made" panel over the island, and its match
+  const about = wireAbout({
+    current: () => (awake !== null && awake === wanted && up && !running && !entering ? NAV[awake] : null),
+    handle: () => handle,
+  });
 
   // ---- what shows
   const mark = (i: number): void => {
@@ -244,6 +250,7 @@ export function startPage(): void {
 
   // ---- the switch
   const sleepIsland = async (): Promise<void> => {
+    about.dismiss();
     const h = handle;
     handle = null;
     awake = null;
@@ -400,7 +407,7 @@ export function startPage(): void {
 
   // ---- the door
   async function enter(): Promise<void> {
-    if (entering) return;
+    if (entering || about.open) return;
     entering = true;
     root.dataset.entering = '';
     const href = hrefOf(wanted);
@@ -510,7 +517,8 @@ export function startPage(): void {
     });
   }
   window.addEventListener('keydown', (e) => {
-    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    // while the About panel is open its keys are its own (about.ts): no switch, no door, no R
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || about.open) return;
     if (e.key === 'ArrowLeft') {
       e.preventDefault();
       choose(wanted - 1);

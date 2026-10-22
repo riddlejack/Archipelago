@@ -5,17 +5,18 @@
 //   node tools/page-checks/about-match.mjs <island> <outDir> [--base <origin>] [--query <&more>] [--reduced] [--keys]
 //
 // On the islands page at ?island=<island>, the drift off and the island paused (its time held, so a frame drawn at
-// the same pose is the same picture; the flight still flies): the first screen (first.png) and a 1:1 crop of the
-// room's words with the control (control.png); the panel open (panel.png); Show the match pressed and the flight
-// shot at its start, its middle and its end (flight-0, -0.5, -1); the photograph laid at half strength (overlay.png,
-// with the panel's button and slider), then with the panel hidden the render alone at the end pose (render.png),
-// the photograph alone (photo.png) and the two at half (half.png). The match: the grey mean absolute difference of
+// the same pose is the same picture; the flight still flies): the first screen (first.jpg) and a 1:1 crop of the
+// room's words with the control (control.png, at 1:1); the panel open (panel.jpg); Show the match pressed and the flight
+// shot at its start, its middle and its end (flight-0, -0.5, -1); before that the first picture clicked, larger
+// (zoom.jpg), and Escape (the picture goes, the panel stays); the photograph laid at half strength (overlay.jpg,
+// with the panel's button and slider), then with the panel hidden the render alone at the end pose (render.jpg),
+// the photograph alone (photo.jpg) and the two at half (half.jpg). The match: the grey mean absolute difference of
 // the photograph against the render over the middle 80% (320 px wide), as they stand and at the best scale and shift
 // (a search over 0.86 to 1.14 and 3 grey px as trip-match.mjs makes it), then a finer shift alone at 640 px wide
-// (CSS px); a registered match has its best at scale 1 and shift 0. Then back (back.png: the panel again), closed,
-// and the first screen again (after.png) against before.png (the same pose, paused): the eye's numbers, and the mean
+// (CSS px); a registered match has its best at scale 1 and shift 0. Then back (back.jpg: the panel again), closed,
+// and the first screen again (after.jpg) against before.jpg (the same pose, paused): the eye's numbers, and the mean
 // absolute difference per channel at device pixels, over the whole window and over what does not move by itself
-// (a paused island's frame hooks still step, so wind and riders move while the flight is drawn: before-moved.png,
+// (a paused island's frame hooks still step, so wind and riders move while the flight is drawn: before-moved.jpg,
 // two seconds of frames at the same pose, marks them); under 1 level is the mark.
 // --reduced: prefers-reduced-motion, and the flight's progress sampled: it should go from 0 to 1 in one step.
 // --keys: the control focused and Enter pressed, Tab, then Escape: where the focus is at each step.
@@ -74,8 +75,10 @@ const ev = async (expr) => {
 };
 const png = async (clip) => Buffer.from((await page.send('Page.captureScreenshot', { format: 'png', ...(clip ? { clip: { ...clip, scale: 1 } } : {}) })).data, 'base64');
 const jpg = async () => Buffer.from((await page.send('Page.captureScreenshot', { format: 'jpeg', quality: 80 })).data, 'base64');
+/** Saved as JPEG (quality 85) unless it is the crop at 1:1 (control.png); the PNG is what is measured. */
 const save = async (name, buf) => {
-  writeFileSync(join(outDir, name), buf);
+  if (name.endsWith('.png') && name !== 'control.png') await sharp(buf).jpeg({ quality: 85 }).toFile(join(outDir, name.replace(/\.png$/, '.jpg')));
+  else writeFileSync(join(outDir, name), buf);
   return buf;
 };
 const raf = (n = 2) => ev(`new Promise((r) => { let k = ${n}; const f = () => (--k <= 0 ? r(0) : requestAnimationFrame(f)); requestAnimationFrame(f); })`);
@@ -149,6 +152,22 @@ await ev(`__about.open(${JSON.stringify(id)})`);
 await sleep(450);
 await save('panel.png', await png());
 report('panel', await ev('(() => { const p = document.querySelector("[data-about-for]:not([hidden])"); const b = p && p.querySelector("[data-about-body]"); const go = p && p.querySelector("[data-about-match]"); return { state: __about.state(), button: go && !go.closest("[hidden]") ? go.textContent.trim() : null, scroll: b ? [b.clientHeight, b.scrollHeight] : null, voidOpacity: getComputedStyle(document.querySelector("[data-void]")).opacity, voidInert: document.querySelector("[data-void]").inert, focusInPanel: !!document.activeElement.closest("[data-about-layer]") }; })()'));
+// a picture larger: a real click on the first one, then Escape (the panel stays open)
+const pic = await ev('(() => { const i = document.querySelector("[data-about-for]:not([hidden]) [data-about-zoom] img"); if (!i) return null; const b = i.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()');
+if (pic) {
+  const click = async (x, y) => {
+    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: type === 'mouseMoved' ? 0 : 1 });
+  };
+  await click(pic[0], pic[1]);
+  await sleep(400);
+  await save('zoom.png', await png());
+  const z = await ev('(() => { const v = document.querySelector("[data-about-viewer]"); const i = v && v.querySelector("img"); const b = i && i.getBoundingClientRect(); return { shown: !!v && !v.hidden, img: b ? [Math.round(b.width), Math.round(b.height)] : null, natural: i ? [i.naturalWidth, i.naturalHeight] : null, focus: document.activeElement && document.activeElement.textContent.trim() }; })()');
+  await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27 });
+  await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27 });
+  await sleep(300);
+  z.afterEscape = await ev('({ viewer: !document.querySelector("[data-about-viewer]").hidden, panel: __about.state().state, focusOnPicture: !!document.activeElement.closest("[data-about-zoom]") })');
+  report('zoom', z);
+}
 if (!out.panel.button) {
   console.log('no match button on this island (a picture stands in, or no descent)');
   await ev('__about.close()');

@@ -32,6 +32,9 @@ import SiteHead from '../../components/SiteHead.astro';
 import Wordmark from '../../components/Wordmark.astro';
 import { share } from '../../lib/share';
 import { CONTROLS_TOUCH, FAULT, GLANCE, KEYS_MORE, LABELS, LIVE, ORDER, OWNER, PROMPT, ROOM_CREDIT, ROOM_OF, SOURCES_HREF, SOURCES_LINK, STANDING, WAKING, WHERE } from '../../islands/page/words';
+import AboutPanels from '../../islands/page/AboutPanels.astro';
+import { ABOUT } from '../../islands/page/about-text';
+import { ABOUT_OPEN } from '../../islands/page/about-words';
 
 const rooms = ORDER.map((id) => {
   const r = ROOMS[ROOM_OF[id]];
@@ -118,6 +121,12 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
                   <a class="room__enter" href={r.href} data-enter>
                     Enter {r.name}
                   </a>
+                  {/* the island's About panel (islands/page/about.ts, AboutPanels.astro), where one is written */}
+                  {ABOUT[r.id] && (
+                    <button class="room__about" type="button" data-about-open={r.id} aria-haspopup="dialog" data-clear>
+                      {ABOUT_OPEN}
+                    </button>
+                  )}
                 </p>
                 <p class="room__dates">{r.dates}</p>
                 <p class="room__glance">{r.glance}</p>
@@ -172,6 +181,8 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
         <p class="keys__more">{KEYS_MORE}</p>
       </div>
     </div>
+
+    <AboutPanels rooms={rooms.map((r) => ({ id: r.id, name: r.name }))} />
 
     {/* Before the first paint: the address's room, so its words never follow another's. */}
     <script type="application/json" data-photo-widths set:html={photoWidths} />
@@ -462,6 +473,39 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
   .room__enter:focus-visible {
     border-color: var(--ink);
   }
+  /* the island's About (islands/page/about.ts): one quiet control beside Enter, underlined as the page's links are */
+  .room__about {
+    flex: none;
+    padding: 6px 0;
+    border: 0;
+    background: none;
+    color: var(--ink-muted);
+    font: 400 clamp(12px, 0.68vw, 13.5px) / 1.4 var(--sans);
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+    text-decoration-color: color-mix(in oklab, currentColor 45%, transparent);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  @media (hover: hover) {
+    .room__about:hover {
+      color: var(--ink);
+    }
+  }
+  .room__about:focus-visible {
+    color: var(--ink);
+  }
+  html[data-chrome]:not([data-phonewords='old']) .room__about {
+    text-shadow: inherit;
+  }
+  html[data-entering] .room__about {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 180ms ease;
+  }
   .room__dates {
     margin-top: 16px;
     font: 400 clamp(12px, 0.68vw, 13.5px) / 1.4 var(--sans);
@@ -637,6 +681,22 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
       inset: -6px -8px;
     }
   }
+  @media (hover: none) and (pointer: coarse) {
+    .room__about {
+      position: relative;
+    }
+    .room__about::after {
+      content: '';
+      position: absolute;
+      inset: -10px -6px;
+    }
+    /* on a phone it stands 6 px under Enter's own area: its area reaches down over the dates instead */
+    @media (max-width: 719px) {
+      .room__about::after {
+        inset: -2px -10px -14px;
+      }
+    }
+  }
   @media (hover: none) and (pointer: coarse) and (max-width: 719px) {
     .room__enter {
       position: relative;
@@ -710,6 +770,13 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
       order: 3;
       padding: 10px 20px 11px;
       font-size: 14px;
+    }
+    /* under Enter, in the strip's own spare height (it is a min-height): the strip and the picture above it keep
+       their size, the dates and the glance line come down into the room left under them */
+    .room__about {
+      order: 4;
+      margin-top: -6px;
+      padding: 2px 0;
     }
     .room__dates {
       margin-top: 14px;
