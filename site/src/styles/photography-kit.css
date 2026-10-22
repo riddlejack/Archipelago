@@ -14,6 +14,7 @@
  *     anything marked data-kit-links (for an About panel or a disclosure with links): the accent as a word, a 1 px
  *     underline at 40 % of it, 0.22em under the words, the room's full ink under a pointer
  *   the Next room device (components/room/NextRoom.astro): its title in the accent with that underline under a pointer
+ *   --sans on the room: the kit's text face for the chrome that reads it (the chapter card, ChapterRail.astro)
  * ?kit=0 (data-kit-off on <html>, set by components/Wordmark.astro) leaves all of it out: every rule here is under
  * html:not([data-kit-off]). */
 
@@ -33,6 +34,11 @@
   --kit-light-button-bg-hover: #ebe7e4; /* --g5 */
   --kit-light-button-ink: #1e1c1a; /* --g12 */
   --kit-light-accent: #a36200; /* --accent */
+}
+/* the rooms' chrome that reads --sans (the chapter card, components/room/ChapterRail.astro; the wordmark's "/
+   Photography") takes the kit's text face; ?kit=0 leaves --sans unset, so each falls back to its own system stack */
+html:not([data-kit-off]) .room {
+  --sans: var(--kit-font-text);
 }
 /* the accent where the screen shows P3 (tokens.css section 6: --link is --accent-p3 there) */
 @supports (color: color(display-p3 0 0 0)) {
