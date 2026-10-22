@@ -1041,18 +1041,28 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
   // A glide by the chapter card (components/room/chapter-rail.ts) that ends with the title held on its card: where its
   // own place is on the screen (a glide up into the lake) it goes back there, off its card; where the glide has carried
   // the page on past it (down to the dogs) it goes once its hold has run, as if the visitor had scrolled on, rather than
-  // standing over the chapter until the next scroll. A visitor's own scroll or fling keeps the rules above.
+  // standing over the chapter until the next scroll. A glide that ends on its place after it had gone by scrolling on
+  // (the lake's chapter, from below) brings it back there: the visitor asked for the lake. A click on the ice still
+  // takes it for good. A visitor's own scroll or fling keeps the rules above.
   addEventListener('chapterglide', (e) => {
     const phase = (e as CustomEvent<{ phase?: string }>).detail?.phase;
     if (phase === 'start') glideCarried = false;
-    if (phase !== 'end' || !call || !callFixed) return;
+    if (phase !== 'end' || !call || !ice) return;
     const g = gapEl?.getBoundingClientRect();
     if (!g) return;
+    const pinned = !(still && bank);
     // its own place: pinned, at the top of the column while the gap spans it; in the page (the still states), the
     // gap's foot less CALL_BOTTOM_VH (holdCall)
-    const home = still && bank ? g.bottom - (H * CALL_BOTTOM_VH) / 100 - call.offsetHeight >= callTop : g.top <= callTop + 0.5 && g.bottom >= callTop + call.offsetHeight;
-    if (home) unfixCall();
-    else glideCarried = true;
+    const home = pinned ? g.top <= callTop + 0.5 && g.bottom >= callTop + call.offsetHeight : g.bottom - (H * CALL_BOTTOM_VH) / 100 - call.offsetHeight >= callTop;
+    if (callFixed) {
+      if (home) unfixCall();
+      else glideCarried = true;
+    } else if (pinned && home && dayOn && callScrolled && !callGone) {
+      callScrolled = callOut = false;
+      holdUntil = -1;
+      call.style.transition = `opacity ${DAY_IN_MS}ms ease`;
+      call.style.opacity = callO = '1';
+    }
   });
   function onFracture(kind: 'click' | 'dwell' | 'trail') {
     if (!call) return;
