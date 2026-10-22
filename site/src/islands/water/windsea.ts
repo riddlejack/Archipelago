@@ -170,8 +170,9 @@ export interface WindSea {
   fade: (still: TslNode, env: TslNode) => TslNode;
   /** For a fragment stage: (dh/dx, dh/dz) of the tiles at a world (x, z), carried by `flow` (m/s), each kept by the
    *  footprint `foot` (metres); and the slope variance the tiles not kept would have added. `lean` (round ten,
-   *  `auwater`): a tile the footprint keeps none of is not read at all (the same sum: its share was 0). */
-  pixel: (xz: TslNode, flow: TslNode, foot: TslNode, lean?: boolean) => { slope: TslNode; lost: TslNode };
+   *  `auwater`): a tile the footprint keeps none of is not read at all (the same sum: its share was 0); a node (lab,
+   *  surface.ts AB) does so while it is 1 and reads every tile while it is 0. */
+  pixel: (xz: TslNode, flow: TslNode, foot: TslNode, lean?: boolean | TslNode) => { slope: TslNode; lost: TslNode };
   /** For a vertex stage: the first tile's height at the solver's cell (i, j) (int nodes), carried by the cell's
    *  flow, times the fade there and `weight`. The sheet and the cut walls both take theirs here. */
   lift: (i: TslNode, j: TslNode, weight: TslNode) => TslNode;
@@ -457,7 +458,7 @@ export function createWindSea(renderer: WebGPURenderer, solver: Solver, W: numbe
     const breaking = smoothstep(e1, e1 + (e1 - e0) * 2, env.div(max(still, 0.05)));
     return shallow.mul(float(1).sub(breaking));
   };
-  const pixel = (xz: TslNode, flow: TslNode, foot: TslNode, lean = false): { slope: TslNode; lost: TslNode } => {
+  const pixel = (xz: TslNode, flow: TslNode, foot: TslNode, lean: boolean | TslNode = false): { slope: TslNode; lost: TslNode } => {
     const sh: TslNode = shelterAt(xz).toVar();
     const f = [sh.x, sh.y, sh.z];
     let slope: TslNode = vec2(0, 0);
@@ -465,12 +466,12 @@ export function createWindSea(renderer: WebGPURenderer, solver: Solver, W: numbe
     let lost: TslNode = sh.z.mul(sh.z).mul(residual);
     tiles.forEach((L, c) => {
       const kept: TslNode = float(1).sub(smoothstep(shortest[c] * 0.25, shortest[c] * 0.5, foot)).mul(uOn[c]).toVar();
-      if (lean) {
+      if (lean !== false) {
         // (lean: the two reads only where the tile is kept; level-0 reads of a fine tile from a wide footprint jump
         // texels apart and miss the cache at every pixel)
         const ab: TslNode = Fn(() => {
           const r: TslNode = vec2(0, 0).toVar();
-          If(kept.greaterThan(0), () => {
+          If(typeof lean === 'boolean' ? kept.greaterThan(0) : kept.greaterThan(0).or(lean.lessThan(0.5)), () => {
             r.assign(blend(pixelTex[c].sample(xz.sub(flow.mul(uFlow.x)).div(L)).level(0).yz, pixelTex[c].sample(xz.sub(flow.mul(uFlow.y)).div(L)).level(0).yz));
           });
           return r;

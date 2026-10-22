@@ -49,9 +49,10 @@ const WARP: number[] = WARP_Q ? WARP_Q.split(',').map(Number).concat([25]).slice
 // The water's surface for less (round ten, `auwater`), off by default. ?auwater=lean: the wind sea's tiles read only
 // where a pixel keeps some of them (water/windsea.ts, the same picture). ?auwater=half: that, and the light's draw at
 // half the scene's pixels along each side (water/surface.ts, HALF; the veil, the land's edges and MSAA stay at full
-// resolution); ?auwater=<0.25 to 1> at that share; ?auwater=halfonly the half draw without the lean reads.
+// resolution); ?auwater=<0.25 to 1> at that share; ?auwater=halfonly the half draw without the lean reads; ?auwater=ab
+// both ways in one page, for timing them by turns (surface.ts AB).
 const HALF_Q = Q_LIGHT?.get('auwater') ?? null;
-const HALF = HALF_Q === 'half' || HALF_Q === 'halfonly' ? 0.5 : HALF_Q !== null && Number(HALF_Q) >= 0.25 && Number(HALF_Q) < 1 ? Number(HALF_Q) : 0;
+const HALF = HALF_Q === 'half' || HALF_Q === 'halfonly' || HALF_Q === 'ab' ? 0.5 : HALF_Q !== null && Number(HALF_Q) >= 0.25 && Number(HALF_Q) < 1 ? Number(HALF_Q) : 0;
 const LEAN = HALF_Q !== null && HALF_Q !== 'halfonly' && (HALF_Q === 'lean' || HALF > 0);
 
 export const water: WaterSpec = {

@@ -485,6 +485,10 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
   // of its own (`look.half`; only with the foam folded in and the `through` route)
   const halfAt = fold && route === 'through' ? Math.min(1, Math.max(0, ctx.def.water?.look?.half ?? 0)) : 0;
   const half = halfAt > 0 && halfAt < 1;
+  // AB (lab, ?auwater=ab on Australia): the light's draw both ways, and the wind sea's lean reads behind a uniform, so
+  // one page can be timed both ways by turns (window.__auwater.set; the shared GPU's load drifts between page loads)
+  const ab = half && ctx.query.get('auwater') === 'ab';
+  const uLeanAB = uniform(1);
   const debugDraw = ctx.query.get('waterdebug');
   /** (lab: ?waterterm=bed|column|mirror|glint|none draws one term of the picture alone, the foam left out, for
    *  measuring what each sends: bed = the frame under the water times the veil, the light adding nothing) */
@@ -1124,7 +1128,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
   /** HALF: the target's size, texels (for the read's Catmull-Rom) */
   const uHalfSize = uniform(new Vector2(1, 1));
 
-  const make = (part: Part): NodeMaterial => {
+  const make = (part: Part, halfDraw = half): NodeMaterial => {
     // FOLD: the light's draw lays the foam over what it adds; the picture leaves here the foam's coverage and the
     // water's, for the output stage (the air, the blend)
     let foldA: TslNode | null = null;
@@ -1596,7 +1600,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
           .mul(smoothstep(0.02, 0.5, h));
         const amp: TslNode = patch.mul(stood).mul(calm).toVar();
         amplitude = amp;
-        const ws = windsea.pixel(here, flow, foot, ctx.def.water?.look?.lean === true);
+        const ws = windsea.pixel(here, flow, foot, ab ? uLeanAB : ctx.def.water?.look?.lean === true);
         ripple = ws.slope.mul(amp).toVar();
         lost = ws.lost.mul(amp.mul(amp));
       }
@@ -1793,7 +1797,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
         material.blendDst = fold ? OneMinusSrcAlphaFactor : OneFactor;
         material.blendSrcAlpha = ZeroFactor;
         // (HALF: in its own target the alpha keeps what the foam leaves of the frame under it, from 1, for 'comp')
-        material.blendDstAlpha = half ? OneMinusSrcAlphaFactor : OneFactor;
+        material.blendDstAlpha = halfDraw ? OneMinusSrcAlphaFactor : OneFactor;
       }
     }
     // the hand-over to what stands behind the slab (backdrop.ts; `ctx.water.toBackdrop`)
@@ -1814,8 +1818,8 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
   };
 
   const materials: NodeMaterial[] = [];
-  const sheet = (part: Part, order: number): Mesh => {
-    const material = make(part);
+  const sheet = (part: Part, order: number, halfDraw = half): Mesh => {
+    const material = make(part, halfDraw);
     materials.push(material);
     const m = new Mesh(part === 'foam' ? geometry : lean, material);
     m.name = material.name;
@@ -1824,7 +1828,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
     m.castShadow = false;
     m.receiveShadow = part !== 'veil' && part !== 'comp';
     // HALF: the light's draw is drawn by the half pass's camera alone (beforeScene below)
-    if (half && part === 'light') m.layers.set(HALF_LAYER);
+    if (halfDraw && part === 'light') m.layers.set(HALF_LAYER);
     if (part === 'foam' || fold) {
       m.onBeforeRender = () => {
         foamAtVertex.value = foam.T.value;
@@ -1833,12 +1837,30 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
     return m;
   };
   let mesh: Mesh;
+  let halfOn = true;
   if (route === 'copy') mesh = sheet('whole', ctx.order.water);
   else {
     mesh = sheet('veil', ctx.order.water);
     // the second draw rides on the first (the engine adds and frees one object)
-    mesh.add(sheet('light', ctx.order.water + 0.5));
-    if (half) mesh.add(sheet('comp', ctx.order.water + 0.5));
+    const lightMesh = sheet('light', ctx.order.water + 0.5);
+    mesh.add(lightMesh);
+    if (half) {
+      const comp = sheet('comp', ctx.order.water + 0.5);
+      mesh.add(comp);
+      if (ab) {
+        // AB: the light's draw as the scene's pass draws it by default, beside the half one; set() shows one or the other
+        const full = sheet('light', ctx.order.water + 0.5, false);
+        mesh.add(full);
+        (window as unknown as { __auwater?: unknown }).__auwater = {
+          set: (o: { half: boolean; lean: boolean }): void => {
+            halfOn = o.half;
+            lightMesh.visible = comp.visible = o.half;
+            full.visible = !o.half;
+            uLeanAB.value = o.lean ? 1 : 0;
+          },
+        };
+      }
+    }
   }
   if (foaming && foamOld) mesh.add(sheet('foam', ctx.order.water + 0.75));
   mesh.name = 'water surface';
@@ -1856,7 +1878,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
   const clearWas = new Color();
   let halfFrames = 0;
   const beforeScene = (): void => {
-    if (!halfTarget || !halfCam) return;
+    if (!halfTarget || !halfCam || !halfOn) return;
     const { renderer, scene } = ctx;
     // the scene pass's picture (the governor's render scale draws it smaller: renderer.ts), times the share
     sceneSize(renderer, halfSize);
