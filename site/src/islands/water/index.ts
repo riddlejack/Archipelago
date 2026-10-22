@@ -492,6 +492,8 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
       seen: Number(ctx.query.get('whiteseen')) || undefined,
       crest: ctx.query.get('whitecrest') !== 'off',
       nanEnd: ctx.query.get('whitenan') === 'on',
+      // (round ten, `auwater`: the slopes' two-channel copy for the surface's lean reads; Australia's ?auwater=)
+      slim: spec.look?.lean === true,
     });
     windsea.white.value = solver.forcing ? 1 : 0;
     if (ctx.governor.tier !== 0) windsea.setTier(ctx.governor.tier);

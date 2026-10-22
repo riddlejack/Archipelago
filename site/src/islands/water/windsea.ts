@@ -42,7 +42,7 @@
 // Longuet-Higgins and others (1963): the cos^2s spread. Stockham's autosort FFT as in N. K. Govindaraju and
 // others, "High Performance Discrete Fourier Transforms on Graphics Processors" (SC 2008). Written from those;
 // no code taken.
-import { DataTexture, FloatType, HalfFloatType, LinearFilter, NearestFilter, NoBlending, NodeMaterial, QuadMesh, RGBAFormat, RenderTarget, RepeatWrapping, Vector3, type WebGPURenderer } from 'three/webgpu';
+import { DataTexture, FloatType, HalfFloatType, LinearFilter, NearestFilter, NoBlending, NodeMaterial, QuadMesh, RGBAFormat, RGFormat, RenderTarget, RepeatWrapping, Vector3, type WebGPURenderer } from 'three/webgpu';
 import { Fn, If, abs, clamp, cos, dot, exp, float, floor, fract, int, ivec2, max, mix, screenCoordinate, select, sin, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import type { TslNode } from '../types';
 import { createShelter } from './shelter';
@@ -151,6 +151,10 @@ export interface WindSeaOptions {
   crest?: boolean;
   /** lab: ?whitenan=on keeps the old end of a run (WHITECAPS: the NaN that wiped a slot's foam), to compare */
   nanEnd?: boolean;
+  /** (round ten, `auwater`) the slopes the surface reads at a pixel also kept as a copy of their own, two half floats
+   *  a texel (the same values), which the lean reads take: half the bytes, so fewer of the cache's lines a pixel's
+   *  reads touch where a tile is read from a wide footprint. Off by default. */
+  slim?: boolean;
 }
 
 export interface WindSea {
@@ -313,6 +317,16 @@ export function createWindSea(renderer: WebGPURenderer, solver: Solver, W: numbe
     return t;
   });
 
+  // SLIM (o.slim): each tile's slopes (dh/dx, dh/dz) copied after its last stage into a two-channel half-float tile
+  const slims = o.slim
+    ? outs.map((_, c) => {
+        const t = new RenderTarget(N, N, { type: HalfFloatType, format: RGFormat, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false, stencilBuffer: false, generateMipmaps: false });
+        t.texture.name = `wind sea slopes ${c}`;
+        t.texture.wrapS = t.texture.wrapT = RepeatWrapping;
+        return t;
+      })
+    : null;
+
   const materials: NodeMaterial[] = [];
   const quad = (name: string, node: TslNode): QuadMesh => {
     const m = new NodeMaterial();
@@ -399,6 +413,12 @@ export function createWindSea(renderer: WebGPURenderer, solver: Solver, W: numbe
     { q: stage(A, r0, 1, false), to: () => B },
   ];
   const last = stage(B, r1, r0, false);
+  const slimCopy = slims
+    ? outs.map((t, c) => {
+        const S: TslNode = texture(t.texture);
+        return quad(`wind sea slopes pass ${c}`, Fn(() => vec4(S.load(ivec2(floor(screenCoordinate.xy))).yz, 0, 1))());
+      })
+    : null;
 
   // ---- tiers: tier 1 sheds the finest tile, tier 2 the middle one too, tier 3 updates the first every other time
   const uOn = tiles.map(() => uniform(1));
@@ -423,6 +443,10 @@ export function createWindSea(renderer: WebGPURenderer, solver: Solver, W: numbe
       }
       renderer.setRenderTarget(outs[c]);
       last.render(renderer);
+      if (slims && slimCopy) {
+        renderer.setRenderTarget(slims[c]);
+        slimCopy[c].render(renderer);
+      }
     }
     renderer.setRenderTarget(was);
   };
@@ -448,6 +472,7 @@ export function createWindSea(renderer: WebGPURenderer, solver: Solver, W: numbe
     return mix(b, a, w).div(sqrt(w.mul(w).add(float(1).sub(w).mul(float(1).sub(w)))));
   };
   const pixelTex: TslNode[] = outs.map((t) => texture(t.texture));
+  const slimTex: TslNode[] | null = slims ? slims.map((t) => texture(t.texture)) : null;
   const vertexTex: TslNode = texture(outs[0].texture);
   const foamTex: TslNode[] = outs.slice(0, 2).map((t) => texture(t.texture));
   const level = solver.level;
@@ -471,8 +496,19 @@ export function createWindSea(renderer: WebGPURenderer, solver: Solver, W: numbe
         // texels apart and miss the cache at every pixel)
         const ab: TslNode = Fn(() => {
           const r: TslNode = vec2(0, 0).toVar();
+          const wide = (): TslNode => blend(pixelTex[c].sample(xz.sub(flow.mul(uFlow.x)).div(L)).level(0).yz, pixelTex[c].sample(xz.sub(flow.mul(uFlow.y)).div(L)).level(0).yz);
+          const slim = (): TslNode => blend(slimTex![c].sample(xz.sub(flow.mul(uFlow.x)).div(L)).level(0).xy, slimTex![c].sample(xz.sub(flow.mul(uFlow.y)).div(L)).level(0).xy);
           If(typeof lean === 'boolean' ? kept.greaterThan(0) : kept.greaterThan(0).or(lean.lessThan(0.5)), () => {
-            r.assign(blend(pixelTex[c].sample(xz.sub(flow.mul(uFlow.x)).div(L)).level(0).yz, pixelTex[c].sample(xz.sub(flow.mul(uFlow.y)).div(L)).level(0).yz));
+            if (!slimTex) r.assign(wide());
+            else if (typeof lean === 'boolean') r.assign(slim());
+            else {
+              // (the lab's A/B: the slim tiles with the lean reads, the wide ones without, as the two would be shipped)
+              If(lean.greaterThan(0.5), () => {
+                r.assign(slim());
+              }).Else(() => {
+                r.assign(wide());
+              });
+            }
           });
           return r;
         })().toVar();
@@ -633,6 +669,7 @@ export function createWindSea(renderer: WebGPURenderer, solver: Solver, W: numbe
       A.dispose();
       B.dispose();
       outs.forEach((t) => t.dispose());
+      slims?.forEach((t) => t.dispose());
       materials.forEach((m) => m.dispose());
     },
   };
