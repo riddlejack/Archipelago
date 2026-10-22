@@ -181,7 +181,12 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
   if (inks) window.addEventListener('scroll', inks.update, { passive: true });
   // Under the ground's foot the rail stands on the plain olive, as on the first screen, where only the light ink holds
   // (no dark ink reaches 4.5:1 on it): each of the rail's lines whose middle is under the ground's edge takes the light
-  // ink ([data-wy-foot-ink], _Wyoming.astro); the lines still over the ground keep the ink chosen from it. And going on
+  // ink ([data-wy-foot-ink], _Wyoming.astro). Over the ground's last window (the sunset sage the colophon comes up
+  // under) the same: the bands (_ink.ts) are measured from each strip as drawn, before the evening's pass darkens it,
+  // so they chose the dark ink there; on that sage as shown the light ink holds on 93 to 97 % of the pixels under the
+  // rail and the dark on none (measured at 2000 x 1200). Higher up the sunset stretch the ground under the rail has
+  // bare, lit clearings where the light ink does not hold, so the lines there keep the ink chosen from the ground.
+  // And going on
   // down from the ending, its picture (laid on the page over the ground's last window, lab/_wyoming-room-ending.ts) goes
   // up under the rail: a line over its land (from the far forest under the range down: the trees, the sage at sunset)
   // takes the light ink too, which holds there and the dark does not; over its sky and the range the rail's ink stands.
@@ -202,14 +207,17 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
     const footInk = (): void => {
       const edge = colTop - window.scrollY;
       const scene = islandEl && document.documentElement.dataset.wyEnding === 'on' ? islandEl.getBoundingClientRect() : null;
-      const sceneUp = scene && scene.top < 0 ? scene : null;
-      if (edge > window.innerHeight && !sceneUp && !any) return;
+      const sceneUp = scene && scene.top < 0.5 ? scene : null; // (held at the foot, or gone up the page)
+      const last = edge - window.innerHeight; // the ground's last window's top, window px
+      if (last > window.innerHeight && !sceneUp && !any) return;
       any = false;
       const hz = sceneUp ? sceneUp.top + horizon() : Infinity;
       for (const e of footLines) {
         const r = e.getBoundingClientRect();
         const mid = (r.top + r.bottom) / 2;
-        const light = r.height > 0 && (mid > edge || (sceneUp !== null && mid > hz && mid < sceneUp.bottom));
+        // over the ending's picture (wherever it stands in the window): light only over its land
+        const overScene = scene !== null && scene.bottom > 0 && mid >= scene.top && mid < scene.bottom;
+        const light = r.height > 0 && (overScene ? sceneUp !== null && mid > hz : mid > last);
         if (light) { any = true; if (e.dataset.wyFootInk === undefined) e.dataset.wyFootInk = ''; } else if (e.dataset.wyFootInk !== undefined) delete e.dataset.wyFootInk;
       }
     };
