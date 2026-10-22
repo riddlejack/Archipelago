@@ -283,6 +283,9 @@ export function mountCoastWater(o: { sky: HTMLElement; gap: HTMLElement; record:
      *  up over the rail's head. A state with a margin each way, so scrolling back and forth at either line does not
      *  flicker; the rail fades between its two states in about 200 ms. */
     railGone(st: { vh: number }, wasGone: boolean): boolean {
+      // not while the water is not shown (the passage and the plan off screen): the iris's drawn progress stops where
+      // it was when the water stopped drawing, so a fast scroll up out of the open passage left the rail away for good
+      if (!shown) return false;
       const r = o.gap.getBoundingClientRect();
       const p = water ? water.irisP() : passageNow(o.gap).target;
       const dry = r.top + (SEA_SCREENS - DRY_FROM_FOOT_VH) * st.vh; // the dry sand's edge on screen
