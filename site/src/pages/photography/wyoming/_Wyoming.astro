@@ -59,6 +59,8 @@ const hours = Object.fromEntries(
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <SiteHead share={share('wyoming', title)} />
+    {/* the room is not painted until its arrival has been set (components/room/Room.astro, #arrival-ready) */}
+    <link rel="expect" href="#arrival-ready" blocking="render" />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content={ground.dayHex} />
     <title>{title}</title>

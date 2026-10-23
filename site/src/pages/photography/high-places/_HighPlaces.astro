@@ -41,6 +41,8 @@ const screenCss = `@media (min-width: 960px){${FULL_SCREEN.map((id) => `.room[da
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <SiteHead share={share('high-places', title)} />
+    {/* the room is not painted until its arrival has been set (components/room/Room.astro, #arrival-ready) */}
+    <link rel="expect" href="#arrival-ready" blocking="render" />
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content={amb.hex} />
     <title>{title}</title>

@@ -607,6 +607,12 @@ const variants = local ? (room.variants ?? []) : [];
     }, Math.max(0, Math.min(HOLD, note.t + HOLD - Date.now()))));
   })();
 </script>
+{/* The marker each room's head waits for before its first paint (<link rel="expect" href="#arrival-ready"
+    blocking="render">): the arrival script above runs only once the head's stylesheets have loaded, and without the
+    wait a browser may paint one frame of the room's ground in between, a flash of it before his photograph
+    (tools/page-checks/enter.mjs: High places, one frame of the room's green 34 ms after the cut, in about a third of
+    runs). With it the first frame already holds the overlay. Browsers without rel=expect paint as before. */}
+<span id="arrival-ready" hidden></span>
 
 <div
   class:list={['room', { 'room--wide': wide, 'room--grounds': hasGrounds }]}
