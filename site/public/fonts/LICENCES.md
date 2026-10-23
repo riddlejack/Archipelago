@@ -66,6 +66,12 @@ Used only by `site/src/styles/wordmark.css` (`?mark=1..6`).
   Copyright 2017 The EB Garamond Project Authors (https://github.com/octaviopardo/EBGaramond12)
 - Candidate 5's italic is the kit's own **Spectral** Italic, above.
 
+## An alternative display face (the Projects index's `?face=gloock`, October 23, 2026)
+
+- **Gloock** (display serif), `gloock/Gloock-Regular.woff2`: static 400, the latin subset as served by Google Fonts,
+  unmodified. Fetched October 23, 2026.
+  Copyright 2022 The Gloock Project Authors (https://github.com/duartp/gloock)
+
 ## SIL Open Font License, Version 1.1
 
 ```
