@@ -170,12 +170,12 @@ const credit = (c: AboutCredit) => c;
     background: linear-gradient(
       to right,
       rgb(9 11 14 / 0.8) 0,
-      rgb(9 11 14 / 0.8) calc(var(--edge) + var(--about-col) + 24px),
-      rgb(9 11 14 / 0.66) calc(var(--edge) + var(--about-col) + 90px),
-      rgb(9 11 14 / 0.42) calc(var(--edge) + var(--about-col) + 160px),
-      rgb(9 11 14 / 0.2) calc(var(--edge) + var(--about-col) + 230px),
-      rgb(9 11 14 / 0.06) calc(var(--edge) + var(--about-col) + 300px),
-      rgb(9 11 14 / 0) calc(var(--edge) + var(--about-col) + 360px)
+      rgb(9 11 14 / 0.8) calc(var(--edge-x) + var(--about-col) + 24px),
+      rgb(9 11 14 / 0.66) calc(var(--edge-x) + var(--about-col) + 90px),
+      rgb(9 11 14 / 0.42) calc(var(--edge-x) + var(--about-col) + 160px),
+      rgb(9 11 14 / 0.2) calc(var(--edge-x) + var(--about-col) + 230px),
+      rgb(9 11 14 / 0.06) calc(var(--edge-x) + var(--about-col) + 300px),
+      rgb(9 11 14 / 0) calc(var(--edge-x) + var(--about-col) + 360px)
     );
     transition: opacity 250ms ease;
   }
@@ -183,7 +183,7 @@ const credit = (c: AboutCredit) => c;
     position: absolute;
     top: 0;
     bottom: 0;
-    left: var(--edge);
+    left: var(--edge-x);
     width: var(--about-col);
     display: flex;
     flex-direction: column;
@@ -385,7 +385,7 @@ const credit = (c: AboutCredit) => c;
     align-items: center;
     justify-content: center;
     box-sizing: border-box;
-    padding: calc(var(--edge) + 40px) var(--edge) var(--edge);
+    padding: calc(var(--edge) + 40px) var(--edge-x) var(--edge);
     background: rgb(9 11 14 / 0.96);
     pointer-events: auto;
     cursor: zoom-out;
@@ -401,7 +401,7 @@ const credit = (c: AboutCredit) => c;
   .about-zoom__close {
     position: absolute;
     top: var(--edge);
-    right: var(--edge);
+    right: var(--edge-x);
     padding: 6px 0;
     border: 0;
     background: none;
@@ -574,7 +574,7 @@ const credit = (c: AboutCredit) => c;
       left: 0;
       right: 0;
       width: auto;
-      padding: 0 var(--edge);
+      padding: 0 var(--edge-x);
     }
     .about-panel__head {
       padding-top: calc(var(--edge) + env(safe-area-inset-top, 0px));
@@ -591,8 +591,8 @@ const credit = (c: AboutCredit) => c;
     }
     .about-panel__body {
       margin-top: 28px;
-      margin-right: calc(var(--edge) * -1);
-      padding: 0 var(--edge) calc(var(--edge) + env(safe-area-inset-bottom, 0px)) 0;
+      margin-right: calc(var(--edge-x) * -1);
+      padding: 0 var(--edge-x) calc(var(--edge) + env(safe-area-inset-bottom, 0px)) 0;
     }
     .about-panel__part {
       margin-top: 34px;

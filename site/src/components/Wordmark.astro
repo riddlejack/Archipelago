@@ -23,8 +23,9 @@
 // from tokens.css with no fallback, which a room does not have.
 //
 // ?mark=old: the name as it was before the wordmark, in the sans's 12 px capitals and the muted ink, for comparing.
-// ?mark=gutter: the name on the main site's left edge (the kit's --gutter) instead of the page's own (lab/islands.astro
-// .ident, SiteBar.astro), for comparing.
+// ?mark=edge and ?mark=gutter: data-mark-at, the edge the name and the words stand on. The islands page
+// (lab/islands.astro) is on the kit's --gutter, as the main site is, and ?mark=edge brings back its own edge; the
+// rooms' band (SiteBar.astro) is on its own edge, and ?mark=gutter puts it on the kit's gutter.
 // ?kit=0: the photography pages' type and controls as they were before the kit (this mark, the islands page's
 // variables, Enter, the rooms' band, buttons and links): the switch is set here, the one slot every page has.
 import '../styles/fonts.css';
@@ -43,7 +44,7 @@ const { where } = Astro.props;
     if (q.get('mark') === 'old') document.documentElement.setAttribute('data-mark', 'old');
     if (q.get('kit') === '0') document.documentElement.setAttribute('data-kit-off', '');
     var m = q.get('mark');
-    if (m === 'gutter') document.documentElement.setAttribute('data-mark-at', m);
+    if (m === 'gutter' || m === 'edge') document.documentElement.setAttribute('data-mark-at', m);
   })();
 </script>
 <span class="wordmark" data-clear>

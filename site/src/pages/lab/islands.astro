@@ -285,6 +285,9 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
     --serif: var(--font-display);
     --sans: var(--font-text);
     --edge: clamp(22px, 2.2vw, 44px);
+    /* the page's left and right edge: the kit's gutter, the main site's own (--edge stays the distance from the
+       window's top and foot) */
+    --edge-x: var(--gutter);
     --fade: 400ms;
     color-scheme: dark;
   }
@@ -293,6 +296,11 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
     --ink-muted: #a8a39a;
     --serif: ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
     --sans: ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+  }
+  /* ?mark=edge (components/Wordmark.astro sets data-mark-at) and ?kit=0: the page's own edge on the left and right */
+  html[data-kit-off],
+  html[data-mark-at='edge'] {
+    --edge-x: var(--edge);
   }
   html,
   body {
@@ -370,34 +378,14 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
   .ident {
     position: absolute;
     top: var(--edge);
-    left: var(--edge);
+    left: var(--edge-x);
     display: flex;
     align-items: baseline;
-  }
-  /* the kit's name (22 px Spectral, line height 1.25: its baseline 20 px under its box) on the row of names' baseline
-     (Schibsted Grotesk at clamp(13px, 0.74vw, 15px), line height 1.4, under 8 px of padding: 0.555 x its size + 6.8 px
-     under --edge), measured at 2000, 1440 and 1280 px; at the size it had, the room's name keeps its distance below.
-     A phone has no row: the name stays at the edge */
-  @media (min-width: 720px) {
-    html:not([data-kit-off]) .ident {
-      top: calc(var(--edge) + 0.555 * clamp(13px, 0.74vw, 15px) - 13.2px);
-    }
-  }
-  /* ?mark=gutter: the name where the main site has it (the kit's --gutter, centred in a --nav-h band) and the row of
-     names on its baseline at the kit's gutter on the right, for comparing. Not the default: there the name stands off
-     the room's words under it (20 px at his window) and the row off the standing line under it. */
-  html:not([data-kit-off])[data-mark-at='gutter'] .ident {
-    top: calc((var(--nav-h) - var(--wordmark-size) * 1.25) / 2);
-    left: var(--gutter);
-  }
-  html:not([data-kit-off])[data-mark-at='gutter'] .rooms {
-    top: calc((var(--nav-h) - var(--wordmark-size) * 1.25) / 2 - 2px);
-    right: var(--gutter);
   }
   .about {
     position: absolute;
     top: calc(var(--edge) + 26px);
-    left: var(--edge);
+    left: var(--edge-x);
     max-width: 34ch;
     font: 400 15px/1.4 var(--serif);
   }
@@ -409,7 +397,27 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
   .rooms {
     position: absolute;
     top: calc(var(--edge) - 8px);
-    right: var(--edge);
+    right: var(--edge-x);
+  }
+  /* The name where the main site has it: centred in a --nav-h band at the window's top (the kit's Nav), on the
+     gutter; the row of names on its baseline. The name's baseline is 20.5 px under its box (22 px Spectral, line
+     height 1.25); the row's is 8 px of padding plus 1.04 x its size under its box (Schibsted Grotesk at
+     clamp(13px, 0.74vw, 15px), line height 1.4), measured at 2000, 1440 and 1280 px. The room's words and the
+     standing line keep their places under them. (:where, so a ?chrome= treatment's own places still win.) */
+  :where(html:not([data-kit-off]):not([data-mark-at='edge'])) .ident {
+    top: calc((var(--nav-h) - var(--wordmark-size) * 1.25) / 2);
+  }
+  @media (min-width: 720px) {
+    :where(html:not([data-kit-off]):not([data-mark-at='edge'])) .rooms {
+      top: calc((var(--nav-h) - var(--wordmark-size) * 1.25) / 2 + 12.5px - 1.04 * clamp(13px, 0.74vw, 15px));
+    }
+  }
+  /* ?mark=edge: the name on the row's baseline at the page's own edge, as the kit first had it; a phone has no row,
+     so the name stays at the edge */
+  @media (min-width: 720px) {
+    :where(html:not([data-kit-off])[data-mark-at='edge']) .ident {
+      top: calc(var(--edge) + 0.555 * clamp(13px, 0.74vw, 15px) - 13.2px);
+    }
   }
   .rooms ul {
     display: flex;
@@ -449,10 +457,10 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
     -webkit-tap-highlight-color: transparent;
   }
   .arrow--prev {
-    left: calc(var(--edge) - 16px);
+    left: calc(var(--edge-x) - 16px);
   }
   .arrow--next {
-    right: calc(var(--edge) - 16px);
+    right: calc(var(--edge-x) - 16px);
   }
   .arrow svg {
     display: block;
@@ -473,7 +481,7 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
   /* top left, under his name: the room */
   .words {
     position: absolute;
-    left: var(--edge);
+    left: var(--edge-x);
     top: calc(var(--edge) + 34px);
     max-width: min(34vw, 600px);
     transition: opacity var(--fade) ease-in-out;
@@ -582,7 +590,7 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
   /* top right, under the names: the standing line, and the credit */
   .foot {
     position: absolute;
-    right: var(--edge);
+    right: var(--edge-x);
     top: calc(var(--edge) + 42px);
     max-width: min(40vw, 620px);
     text-align: right;
@@ -794,8 +802,8 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
     .foot {
       /* under the wordmark (18 px serif, components/Wordmark.astro) with the gap it had under the 12 px capitals */
       top: calc(var(--edge) + 32px);
-      left: var(--edge);
-      right: var(--edge);
+      left: var(--edge-x);
+      right: var(--edge-x);
       max-width: none;
       text-align: left;
       font-size: 11.5px;
@@ -959,7 +967,7 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
   html[data-chrome] .keys {
     display: flex;
     position: absolute;
-    left: var(--edge);
+    left: var(--edge-x);
     bottom: var(--edge);
     flex-wrap: wrap;
     align-items: flex-end;
@@ -972,7 +980,7 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
   html[data-chrome] .waking {
     display: block;
     position: absolute;
-    left: var(--edge);
+    left: var(--edge-x);
     bottom: var(--edge);
     font: 400 12.5px/1.4 var(--sans);
     letter-spacing: 0.02em;
@@ -1289,7 +1297,7 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
   @media (min-width: 720px) and (max-width: 1099px) {
     html[data-chrome][data-enter-style='foot'] .room__enter {
       left: auto;
-      right: var(--edge);
+      right: var(--edge-x);
       transform: none;
     }
   }
