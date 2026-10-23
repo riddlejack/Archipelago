@@ -16,7 +16,13 @@
 // the rail is wholly readable or wholly gone), or has faded out the rail's line the card is told to follow (`follow`:
 // High places' passages take the lines away by their opacity); the rail's content reaches down to the card (an About
 // opened inline);
-// one of the room's `avoid` things is shown under the card's own rectangle (a drawing held at the rail's foot).
+// one of the room's `avoid` things is shown under the card's own rectangle. One of the room's `above` things (a drawing
+// held at the rail's foot at times) does not keep it away: while one is shown the card stands above it.
+// When a glide has landed, the card stays shown, whatever is under it, until the visitor's next scroll, wheel, touch or
+// key: a click's purpose is to get somewhere and on from there, so the way on is in sight where it lands. Over a passage
+// it then carries a veil that holds its ink (data-passage, ChapterRail.astro). A room whose rail lists the chapters
+// (`list`) has those lines kept up the same way where its passages have faded them (data-chapters-keep). ?cardstay=0:
+// the card goes as soon as the glide lands where it would be away, and is away while an `above` thing is shown.
 // While a glide runs it stays shown, the mark moving through the chapters on the way, except while a ground gap is
 // anywhere in the window or one of the room's `avoid` things is under it: a glide crosses a passage in a fraction of
 // a second, and the room changes its inks from day to night (or back) somewhere in that crossing, so the card would
@@ -42,11 +48,14 @@ const EASE = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 
 const LINE = 0.43; // the line, as a share of the window's height from its top
 const FAR = 1e6; // px of root above the window (a room is far shorter)
 const FADE_GAP = 12; // px kept between the rail's content and the card
-/** The relative luminance of a computed colour (rgb(), rgba() or color(srgb ...)); 1 when it cannot be read. */
+const ABOVE_GAP = 16; // px kept between something of the room's own held at the card's place and the card standing above it
+const STAY_SCROLL = 48; // px of scroll (a scrollbar's drag, the room's own) that ends a landing's stay as a visitor's input does
+/** The relative luminance of a computed colour (rgb(), rgba(), color(srgb ...) or #rrggbb); 1 when it cannot be read. */
 const luminance = (c: string): number => {
-  const n = (c.replace(/^color\(\S+/, '').match(/[\d.]+/g) ?? []).map(Number);
+  const hex = /^#([\da-f]{2})([\da-f]{2})([\da-f]{2})/i.exec(c.trim());
+  const n = hex ? hex.slice(1, 4).map((h) => parseInt(h, 16)) : (c.replace(/^color\(\S+/, '').match(/[\d.]+/g) ?? []).map(Number);
   if (n.length < 3) return 1;
-  const k = c.startsWith('color(') ? 1 : 255;
+  const k = !hex && c.startsWith('color(') ? 1 : 255;
   const lin = (v: number) => ((v /= k) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
   return 0.2126 * lin(n[0]) + 0.7152 * lin(n[1]) + 0.0722 * lin(n[2]);
 };
@@ -63,6 +72,19 @@ export function mountChapterRail(nav: HTMLElement): void {
     nav.remove();
     return;
   }
+  let stayAsked: string | null = null;
+  let fillAsked: string | null = null;
+  try {
+    const q = new URLSearchParams(location.search);
+    stayAsked = q.get('cardstay');
+    fillAsked = q.get('cardfill');
+  } catch {
+    /* the defaults */
+  }
+  /** the landing's stay, and the card standing above an `above` thing (?cardstay=0: neither) */
+  const stays = stayAsked !== '0';
+  const oldFill = fillAsked === 'old';
+  if (oldFill) nav.dataset.fill = 'old';
   const room = nav.closest<HTMLElement>('.room');
   const rail = room?.querySelector<HTMLElement>(':scope > .rail') ?? null;
   const railInner = rail?.querySelector<HTMLElement>('.rail__inner') ?? null;
@@ -102,15 +124,32 @@ export function mountChapterRail(nav: HTMLElement): void {
   // --- whether it shows -----------------------------------------------------------------------------------------
   const block = { none: true, opener: false, foot: false, gap: false, avoid: false, rail: false, faded: false, crowded: false };
   let gliding = false;
+  /** a landing's stay: shown, whatever is under it, until the visitor's next input */
+  let stay = false;
   /** a ground gap anywhere in the window (what keeps the card away during a glide) */
   let gapInWindow = false;
   const show = (): void => {
     const why = (Object.keys(block) as (keyof typeof block)[]).filter((k) => block[k]);
     // (what keeps it away, for the page checks)
     nav.dataset.away = why.join(' ');
-    if (gliding ? !(gapInWindow || block.avoid) : !why.length) nav.dataset.shown = '';
+    // (staying, only the rail's content reaching down to it, or something of the room's own in its place, keeps it away)
+    const on = gliding ? !(gapInWindow || block.avoid) : stay ? !(block.none || block.crowded || block.avoid) : !why.length;
+    if (on) nav.dataset.shown = '';
     else delete nav.dataset.shown;
+    // shown over a passage, which only a stay does: the veil that holds the ink (ChapterRail.astro)
+    if (on && !gliding && (block.gap || block.rail || block.faded)) nav.dataset.passage = '';
+    else delete nav.dataset.passage;
   };
+
+  /** The ink's own lightness, which the card's veil holds (ChapterRail.astro data-tone): the room's day or night ink, or
+   *  the ink an `above` thing lends it; a card following a rail line sets it from the line's ink itself. */
+  const tone = (): void => {
+    if (nav.dataset.inked !== undefined) return;
+    const lent = nav.dataset.lent;
+    nav.dataset.tone = lent ? (luminance(lent) < 0.18 ? 'dark' : 'light') : room?.dataset.ink === 'day' ? 'dark' : 'light';
+  };
+  if (room) new MutationObserver(tone).observe(room, { attributes: true, attributeFilter: ['data-ink'] });
+  tone();
 
   // --- the mark ------------------------------------------------------------------------------------------------
   const passed = new Map<Element, boolean>();
@@ -170,28 +209,40 @@ export function mountChapterRail(nav: HTMLElement): void {
   const overWhile = pick(nav.dataset.overWhile);
   let overNow = false;
   const blocking = (set: Set<Element>): boolean => [...set].some((g) => !(overNow && overGaps.has(g)));
-  const avoid = ((): HTMLElement[] => {
-    try {
-      return nav.dataset.avoid ? [...scope.querySelectorAll<HTMLElement>(nav.dataset.avoid)] : [];
-    } catch {
-      return [];
-    }
-  })();
+  // (with ?cardstay=0 the `above` things are avoided, as they were)
+  const aboveEls = place === 'foot' && stays ? pick(nav.dataset.above) : [];
+  const avoid = [...pick(nav.dataset.avoid), ...(stays ? [] : pick(nav.dataset.above))];
+  // (the room's own passages are the card's with the ground-hugging fill only: the old card's box held its ink there)
+  const passageEls = oldFill ? [] : pick(nav.dataset.passages);
   const under = new Set<Element>();
   const covered = new Set<Element>();
+  const onPassage = new Set<Element>();
   let gapIo: IntersectionObserver | null = null;
   let avoidIo: IntersectionObserver | null = null;
+  let passageIo: IntersectionObserver | null = null;
+  /** an `above` thing is shown (and the card stands above it, in its ink) */
+  let raised = false;
+  /** px the card stands raised by, over an `above` thing */
+  let lift = 0;
+  /** The card's words' rectangle in the window where it stands at rest: its box less the feather it fades out over
+   *  (ChapterRail.astro --feather), raised by the lift (whose change is not eased, but read from the transform anyway). */
   const band = (): DOMRect | null => {
     const r = nav.getBoundingClientRect();
-    return r.height > 0 ? r : null;
+    if (!(r.height > 0)) return null;
+    const cs = getComputedStyle(nav);
+    const f = parseFloat(cs.getPropertyValue('--feather')) || 0;
+    const dy = place === 'foot' && cs.transform !== 'none' ? new DOMMatrixReadOnly(cs.transform).m42 + lift : 0;
+    return new DOMRect(r.left + f, r.top - dy + f, r.width - 2 * f, r.height - 2 * f);
   };
   const px = (n: number) => `-${Math.max(0, Math.floor(n))}px`;
   const watchGaps = (): void => {
     gapIo?.disconnect();
     avoidIo?.disconnect();
-    gapIo = avoidIo = null;
+    passageIo?.disconnect();
+    gapIo = avoidIo = passageIo = null;
     under.clear();
     covered.clear();
+    onPassage.clear();
     block.gap = block.avoid = false;
     const b = band();
     if (!b) return show();
@@ -201,12 +252,25 @@ export function mountChapterRail(nav: HTMLElement): void {
       gapIo = new IntersectionObserver(
         (entries) => {
           for (const e of entries) e.isIntersecting ? under.add(e.target) : under.delete(e.target);
-          block.gap = blocking(under);
+          block.gap = blocking(under) || (onPassage.size > 0 && !raised);
           show();
         },
         { rootMargin: `${px(b.top)} 0px ${px(vh - b.bottom)} 0px` },
       );
       for (const g of gaps) gapIo.observe(g);
+    }
+    // the room's own passages across the card's band (they are the page's, the card the rail's: the band's height, the
+    // window's width, as a gap's)
+    if (passageEls.length) {
+      passageIo = new IntersectionObserver(
+        (entries) => {
+          for (const e of entries) e.isIntersecting ? onPassage.add(e.target) : onPassage.delete(e.target);
+          block.gap = blocking(under) || (onPassage.size > 0 && !raised);
+          show();
+        },
+        { rootMargin: `${px(b.top)} 0px ${px(vh - b.bottom)} 0px` },
+      );
+      for (const el of passageEls) passageIo.observe(el);
     }
     if (avoid.length) {
       avoidIo = new IntersectionObserver(
@@ -225,25 +289,31 @@ export function mountChapterRail(nav: HTMLElement): void {
   // the ground gaps anywhere in the window (only a glide asks), but for the strip under the site bar: a glide up to a
   // chapter that starts under a gap lands with the gap's last pixels there, behind the bar, the ground under the
   // card and the rail unchanged
-  if (gaps.length) {
-    const seen = new Set<Element>();
+  // (and the room's own passages, but while an `above` thing gives the card its ink)
+  const seen = new Set<Element>();
+  const passagesSeen = new Set<Element>();
+  const inWindow = (): boolean => blocking(seen) || (passagesSeen.size > 0 && !raised);
+  if (gaps.length || passageEls.length) {
     const bar = document.querySelector<HTMLElement>('[data-sitebar]')?.offsetHeight ?? 56;
     const windowIo = new IntersectionObserver(
       (entries) => {
-        for (const e of entries) e.isIntersecting ? seen.add(e.target) : seen.delete(e.target);
-        gapInWindow = blocking(seen);
+        for (const e of entries) {
+          const set = passageEls.includes(e.target as HTMLElement) ? passagesSeen : seen;
+          e.isIntersecting ? set.add(e.target) : set.delete(e.target);
+        }
+        gapInWindow = inWindow();
         if (gliding) show();
       },
       { rootMargin: `-${bar + 2}px 0px 0px 0px` },
     );
-    for (const g of gaps) windowIo.observe(g);
+    for (const g of [...gaps, ...passageEls]) windowIo.observe(g);
     if (overGaps.size && overWhile.length) {
       const inside = new Set<Element>();
       const whileIo = new IntersectionObserver((entries) => {
         for (const e of entries) e.isIntersecting ? inside.add(e.target) : inside.delete(e.target);
         overNow = inside.size > 0;
-        block.gap = blocking(under);
-        gapInWindow = blocking(seen);
+        block.gap = blocking(under) || (onPassage.size > 0 && !raised);
+        gapInWindow = inWindow();
         show();
       });
       for (const el of overWhile) whileIo.observe(el);
@@ -316,17 +386,140 @@ export function mountChapterRail(nav: HTMLElement): void {
   };
   if (railInner && 'ResizeObserver' in window) new ResizeObserver(crowd).observe(railInner);
 
+  // Something of the room's own held at the card's place (`above`): while one is shown (it has a box: the room shows
+  // and hides it by its display) the card stands raised, its words ABOVE_GAP px clear of the thing's top. Read when
+  // one comes or goes or changes size, and on a resize, never from the scroll. Shown at that moment, the card goes at
+  // once, moves, and comes back with its fade (data-moving), rather than sliding over the thing as it appears.
+  /** the `above` thing the card stands over, whose ink it takes */
+  let under_: HTMLElement | null = null;
+  const lendInk = (): void => {
+    let c = '';
+    // (the old card's box holds the room's own ink on any ground)
+    if (under_ && !oldFill) {
+      let src: HTMLElement | null = under_;
+      try {
+        if (nav.dataset.aboveInk) src = under_.querySelector<HTMLElement>(nav.dataset.aboveInk) ?? under_;
+      } catch {
+        /* the thing itself */
+      }
+      const v = getComputedStyle(src).getPropertyValue('--ink').trim() || getComputedStyle(src).color;
+      // (only where it is not the room's own: then the room's muted ink and accent stand as they are)
+      const roomDark = room?.dataset.ink === 'day';
+      if (v && luminance(v) < 0.18 !== roomDark) c = v;
+    }
+    if (c === (nav.dataset.lent ?? '')) return tone();
+    if (c) {
+      nav.dataset.lent = c;
+      nav.style.setProperty('--ink', c);
+      nav.style.setProperty('--ink-muted', `color-mix(in srgb, ${c} 64%, transparent)`);
+      nav.style.setProperty('--accent', c);
+    } else {
+      delete nav.dataset.lent;
+      for (const v of ['--ink', '--ink-muted', '--accent']) nav.style.removeProperty(v);
+    }
+    tone();
+  };
+  const raise = (): void => {
+    let top = Infinity;
+    under_ = null;
+    for (const el of aboveEls) {
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0 && r.top < top) {
+        top = r.top;
+        under_ = el;
+      }
+    }
+    raised = !!under_;
+    gapInWindow = inWindow();
+    lendInk();
+    const b = band();
+    const foot = b ? b.bottom + lift : window.innerHeight - 28;
+    const next = top < Infinity ? Math.max(0, Math.ceil(foot - top + ABOVE_GAP)) : 0;
+    if (next === lift) {
+      block.gap = blocking(under) || (onPassage.size > 0 && !raised);
+      show();
+      return;
+    }
+    const moving = nav.hasAttribute('data-shown');
+    if (moving) nav.dataset.moving = '';
+    lift = next;
+    if (lift) nav.style.setProperty('--chapters-lift', `${lift}px`);
+    else nav.style.removeProperty('--chapters-lift');
+    watchGaps();
+    crowd();
+    if (moving) requestAnimationFrame(() => requestAnimationFrame(() => delete nav.dataset.moving));
+  };
+  if (aboveEls.length && 'ResizeObserver' in window) {
+    const ro = new ResizeObserver(raise);
+    for (const el of aboveEls) ro.observe(el);
+    // its ink, as the room writes it (on the thing or inside it), and the room's own turning from day to night
+    let queued = false;
+    const queue = (): void => {
+      if (queued) return;
+      queued = true;
+      queueMicrotask(() => ((queued = false), lendInk()));
+    };
+    const mo = new MutationObserver(queue);
+    for (const el of aboveEls) mo.observe(el, { attributes: true, subtree: true, attributeFilter: ['style', 'class'] });
+    if (room) mo.observe(room, { attributes: true, attributeFilter: ['data-ink'] });
+  }
+
   let resizeTimer = 0;
   addEventListener(
     'resize',
     () => {
       clearTimeout(resizeTimer);
-      resizeTimer = window.setTimeout(() => (watchGaps(), crowd()), 150);
+      resizeTimer = window.setTimeout(() => (watchGaps(), crowd(), raise()), 150);
     },
     { passive: true },
   );
   watchGaps();
   crowd();
+
+  // --- the landing's stay ----------------------------------------------------------------------------------------
+  // From the end of a glide (or a reduced-motion jump) until the visitor's next wheel, touch or key (not a modifier
+  // alone), or a scroll of more than STAY_SCROLL px from the landing by any other means (the scrollbar): the card shown,
+  // and the room's own list's lines (`list`) kept up where its passages have faded them. The scroll is heard only
+  // during a stay, and only to end it.
+  let stayAt = 0;
+  const kept: HTMLElement[] = [];
+  /** the list's lines the room has faded, and what holds them (each link up to the list's own element) */
+  const keep = (on: boolean): void => {
+    for (const el of kept.splice(0)) el.removeAttribute('data-chapters-keep');
+    const links = own.filter((a): a is HTMLAnchorElement => !!a);
+    if (!on || !links.length) return;
+    let list: HTMLElement | null = links[0].parentElement;
+    while (list && !links.every((a) => list!.contains(a))) list = list.parentElement;
+    for (const a of links) {
+      for (let e: HTMLElement | null = a; e && e !== list?.parentElement; e = e.parentElement) {
+        if (!kept.includes(e)) kept.push(e);
+      }
+    }
+    for (const el of kept) el.setAttribute('data-chapters-keep', '');
+  };
+  const onStayInput = (e: Event): void => {
+    if (e instanceof KeyboardEvent && ['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
+    if (e.type === 'scroll' && Math.abs(scrollY - stayAt) <= STAY_SCROLL) return;
+    endStay();
+  };
+  const stayEvents = ['wheel', 'touchstart', 'keydown', 'scroll'] as const;
+  const endStay = (): void => {
+    if (!stay) return;
+    stay = false;
+    delete nav.dataset.stay;
+    for (const t of stayEvents) removeEventListener(t, onStayInput, { capture: true } as EventListenerOptions);
+    keep(false);
+    show();
+  };
+  const startStay = (): void => {
+    if (!stays) return;
+    stay = true;
+    stayAt = scrollY;
+    nav.dataset.stay = '';
+    for (const t of stayEvents) addEventListener(t, onStayInput, { capture: true, passive: true });
+    keep(true);
+    show();
+  };
 
   // --- the glide -------------------------------------------------------------------------------------------------
   let raf = 0;
@@ -369,6 +562,7 @@ export function mountChapterRail(nav: HTMLElement): void {
   };
   const go = (c: (typeof live)[number], fromKeyboard: boolean): void => {
     stop();
+    endStay();
     const bar = document.querySelector<HTMLElement>('[data-sitebar]')?.offsetHeight ?? 56;
     const from = scrollY;
     const max = () => Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
@@ -386,6 +580,7 @@ export function mountChapterRail(nav: HTMLElement): void {
     if (reduce.matches) {
       window.scrollTo({ top: to, behavior: 'instant' as ScrollBehavior });
       end();
+      startStay();
       return;
     }
     if (typeof requestAnimationFrame !== 'function') {
@@ -412,6 +607,7 @@ export function mountChapterRail(nav: HTMLElement): void {
       raf = 0;
       stop();
       end();
+      startStay();
     };
     raf = requestAnimationFrame(step);
   };
