@@ -94,7 +94,9 @@ const tripKpNight = tripKp ? new Date(Date.parse(tripKp.start_utc) - 12 * 360000
       <line class="dial__lead" x1={f(ax)} y1={f(ay)} x2={f(ax)} y2={f(CY + rArctic)} />
       <circle class="dial__dot" cx={f(ax)} cy={f(ay)} r="3" />
       <text class="dial__label" x={f(ax + 7)} y={f(ay + 3.5)}>Abisko</text>
-      <text class="dial__label dial__label--muted" x={f(ax + 7)} y={f(ay + 15)}>{milesText(insideKm)} inside the circle</text>
+      <text class="dial__label dial__label--muted dial__label--line" x={f(ax + 7)} y={f(ay + 15)}>{milesText(insideKm)} inside the circle</text>
+      {/* in the kit's labels (12 px on screen, larger in the dial's units) the line would run out of the dial: two lines */}
+      <text class="dial__label dial__label--muted dial__label--lines" x={f(ax + 7)} y={f(ay + 17)}><tspan x={f(ax + 7)}>{milesText(insideKm)} inside</tspan><tspan x={f(ax + 7)} dy="1.1em">the circle</tspan></text>
     </g>
     <text class="dial__label dial__label--muted dial__label--oval" data-dial-ovallabel x={CX} y={f(CY + R + 14)} text-anchor="middle">oval edge, approximate, from Kp</text>
 
@@ -139,6 +141,18 @@ const tripKpNight = tripKp ? new Date(Date.parse(tripKp.start_utc) - 12 * 360000
   const visitFirst = document.querySelector<HTMLElement>('.room[data-room="abisko"] .scroll figure[data-set="abisko"]');
   if (visitFirst && !document.getElementById('visit-abisko')) visitFirst.id = 'visit-abisko';
 
+  // The dial's scale on screen, for its labels' size (--dial-k: its 280 units over its width in CSS px), read on a
+  // resize of the drawing, never on the scroll.
+  for (const svg of document.querySelectorAll<SVGSVGElement>('[data-dial] > svg')) {
+    const dial = svg.parentElement!;
+    const k = () => {
+      const w = svg.getBoundingClientRect().width;
+      if (w > 0) dial.style.setProperty('--dial-k', (Number(svg.viewBox.baseVal.width || 280) / w).toFixed(3));
+    };
+    if ('ResizeObserver' in window) new ResizeObserver(k).observe(svg);
+    k();
+  }
+
   // One tooltip for the dial: hover or focus on the oval, the trace, the tick, "ΔX" or "Kp". Delegated
   // from the document, so it holds whatever the room does with the rail's contents.
   const tipOf = (t: EventTarget | null) => (t instanceof Element ? t.closest('[data-dial] [data-tip]') : null);
@@ -177,7 +191,11 @@ const tripKpNight = tripKp ? new Date(Date.parse(tripKp.start_utc) - 12 * 360000
   // - data-about="aside": the photograph's caption under the dial steps aside, and the day's two lines (unseen by
   //   night, but laid out) leave the layout; nothing else moves (a 1200 px window);
   // - data-about="fold", where that is still too tall (a 900 px window): the room's title, its Sámi name and the
-  //   dates fold away above the dial too, and the text sets at 11 px with each heading run in to its paragraph.
+  //   dates fold away above the dial too, and the text sets at 11 px with each heading run in to its paragraph;
+  // The kit's labels and text at 12 px (styles/photography-kit.css) are taller: before folding, the dial's drawing is
+  // drawn a little smaller where that is enough (to 0.85 of its width: a 1200 px window keeps the title), and where
+  // the fold is still too tall (a 900 px window) smaller again, never under 0.7 (data-about-small, --dial-shrink; its
+  // labels keep their 12 px on screen).
   // The rail's 56 px under the site bar (Room.astro: at the top of the page, and with the bar brought back, the rail
   // sits that much lower) is always counted, so the choice never changes as the bar comes and goes.
   // ?about=old: the rail as before October 16 (it scrolls while the panel is open; "How?" no longer scrolls it).
@@ -206,6 +224,7 @@ const tripKpNight = tripKp ? new Date(Date.parse(tripKp.start_utc) - 12 * 360000
         if (was === undefined) return;
         delete inner.dataset.about;
         inner.removeAttribute('data-about-over');
+        inner.removeAttribute('data-about-small');
         if (inner.hasAttribute('data-folding')) settle = window.setTimeout(unfolded, 700);
         return;
       }
@@ -217,19 +236,39 @@ const tripKpNight = tripKp ? new Date(Date.parse(tripKp.start_utc) - 12 * 360000
       for (const e of folding()) e.style.setProperty('--fold-h', `${e.scrollHeight}px`);
       inner.setAttribute('data-folding', '');
       inner.dataset.about = 'aside';
+      inner.removeAttribute('data-about-small');
+      const drawing = about.closest('[data-dial]')?.querySelector<SVGSVGElement>(':scope > svg');
+      /** the share of its width the dial's drawing would be drawn at to take away what is over */
+      const shrink = () => {
+        const h = drawing?.getBoundingClientRect().height ?? 0;
+        const overBy = inner.scrollHeight - (parseFloat(getComputedStyle(inner).paddingBottom) || 0) + BAR + CLEAR - window.innerHeight;
+        return h > 0 ? Math.floor(((h - overBy - 2) / h) * 100) / 100 : 0;
+      };
+      const smaller = (k: number) => {
+        inner.style.setProperty('--dial-shrink', k.toFixed(2));
+        inner.setAttribute('data-about-small', '');
+      };
       let pick = 'aside';
       if (!fits()) {
-        pick = 'fold';
-        inner.dataset.about = pick;
+        const k = shrink();
+        if (k >= 0.85) smaller(k);
+        else {
+          pick = 'fold';
+          inner.dataset.about = pick;
+          if (!fits()) smaller(Math.max(0.7, shrink()));
+        }
       }
+      const small = inner.hasAttribute('data-about-small');
       const over = !fits();
       // back to the state the transitions start from, laid out, then the choice with the transitions on
       if (was === undefined) delete inner.dataset.about;
       else inner.dataset.about = was;
       if (!hadFolding && pick !== 'fold') unfolded();
+      inner.removeAttribute('data-about-small');
       void inner.offsetHeight;
       inner.removeAttribute('data-measure');
       inner.dataset.about = pick;
+      inner.toggleAttribute('data-about-small', small);
       inner.toggleAttribute('data-about-over', over);
       if (pick !== 'fold' && inner.hasAttribute('data-folding')) settle = window.setTimeout(unfolded, 700);
     };
@@ -309,9 +348,12 @@ const tripKpNight = tripKp ? new Date(Date.parse(tripKp.start_utc) - 12 * 360000
     stroke-opacity: 0.45;
     stroke-width: 0.8;
   }
+  /* The labels are in the dial's own units, which the rail draws at 0.7 to 0.9 of a CSS px (280 units across): the
+     kit's floor is scaled by --dial-k (280 over the dial's width on screen, set by the script below on a resize), so
+     a label is 12 px on screen at any width. */
   .dial__label {
     fill: var(--ink);
-    font: 400 9.5px/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    font: 400 max(calc(var(--room-label-min, 0px) * var(--dial-k, 1)), 9.5px)/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.02em;
     paint-order: stroke;
     stroke: rgb(0 0 0 / 0.55);
@@ -320,8 +362,18 @@ const tripKpNight = tripKp ? new Date(Date.parse(tripKp.start_utc) - 12 * 360000
   .dial__label--muted {
     fill: var(--ink-muted);
   }
+  /* Abisko's distance inside the circle: one line at the old sizes (?kit=0, ?labels=old), two in the kit's */
+  .dial__label--lines {
+    display: none;
+  }
+  :global(html:not([data-kit-off]):not([data-labels-old])) .dial__label--line {
+    display: none;
+  }
+  :global(html:not([data-kit-off]):not([data-labels-old])) .dial__label--lines {
+    display: inline;
+  }
   .dial__label--arctic {
-    font-size: 8.5px;
+    font-size: max(calc(var(--room-label-min, 0px) * var(--dial-k, 1)), 8.5px);
     letter-spacing: 0.1em;
     text-transform: uppercase;
     fill: var(--ink-muted);
@@ -395,13 +447,13 @@ const tripKpNight = tripKp ? new Date(Date.parse(tripKp.start_utc) - 12 * 360000
     border-radius: 4px;
     background: rgb(4 12 10 / 0.94);
     color: #e9e2cf;
-    font: 400 11.5px/1.45 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    font: 400 max(var(--room-label-min, 0px), 11.5px)/1.45 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     box-shadow: 0 6px 22px rgb(0 0 0 / 0.4);
     pointer-events: none;
   }
   .dial__about {
     position: relative;
-    font: 400 11.5px/1.5 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    font: 400 max(var(--room-label-min, 0px), 11.5px)/1.5 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     color: var(--ink-muted);
   }
   .dial__about summary {
@@ -443,7 +495,7 @@ const tripKpNight = tripKp ? new Date(Date.parse(tripKp.start_utc) - 12 * 360000
   }
   .dial__aboutBody dt {
     margin: 0;
-    font: 600 9.5px/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    font: var(--room-label-weight, 600) max(var(--room-label-min, 0px), 9.5px)/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.12em;
     text-transform: uppercase;
     color: #8ff0b0;
@@ -454,14 +506,16 @@ const tripKpNight = tripKp ? new Date(Date.parse(tripKp.start_utc) - 12 * 360000
   /* What the dial and the clock under it are showing: the replay, in a few words. */
   .dial__what {
     margin: 2px 0 -2px;
-    font: 600 9.5px/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    /* (at the kit's 12 px it takes two lines in the rail: balanced, not one word on the second) */
+    text-wrap: balance;
+    font: var(--room-label-weight, 600) max(var(--room-label-min, 0px), 9.5px)/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.12em;
     text-transform: uppercase;
     color: var(--ink-muted);
   }
   .dial__read {
     min-height: 1.45em;
-    font: 400 11px/1.45 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    font: 400 max(var(--room-label-min, 0px), 11px)/1.45 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     color: var(--ink-muted);
   }
   /* About this sky open (the script's data-about): the rail makes room for it where the dial shows, by night
@@ -488,7 +542,7 @@ const tripKpNight = tripKp ? new Date(Date.parse(tripKp.start_utc) - 12 * 360000
     }
     /* and the text sets a little tighter: 11 px (the dial's reading line's size), each heading run in */
     :global(.room[data-room='abisko'][data-ink='night'] .rail__inner[data-about='fold'] .dial__about) {
-      font-size: 11px;
+      font-size: max(var(--room-label-min, 0px), 11px);
       line-height: 1.45;
     }
     :global(.room[data-room='abisko'][data-ink='night'] .rail__inner[data-about='fold'] .dial__aboutBody) {
@@ -506,6 +560,11 @@ const tripKpNight = tripKp ? new Date(Date.parse(tripKp.start_utc) - 12 * 360000
       content: '';
       display: block;
       height: 6px;
+    }
+    /* the dial's drawing smaller, where the text would not fit otherwise (the script measures by how much) */
+    :global(.room[data-room='abisko'][data-ink='night'] .rail__inner[data-about][data-about-small] .dial > svg) {
+      width: calc(100% * var(--dial-shrink, 1));
+      margin-inline: auto;
     }
   }
   @media (min-width: 960px) and (prefers-reduced-motion: no-preference) {

@@ -220,7 +220,7 @@ const uid = Math.random().toString(36).slice(2, 8);
   }
   .hps__what {
     margin: 0;
-    font: 600 11px/1.45 var(--sans, ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif);
+    font: var(--room-label-weight, 600) max(var(--room-label-min, 0px), 11px)/1.45 var(--sans, ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif);
     letter-spacing: 0.1em;
     text-transform: uppercase;
     opacity: 0.7;
@@ -278,10 +278,11 @@ const uid = Math.random().toString(36).slice(2, 8);
     stroke-linecap: butt;
     stroke-linejoin: miter;
   }
-  /* (11.2 units of the drawing: 11.2 px at its full width, 11.1 px in the narrowest rail; nothing smaller) */
+  /* (11.2 units of the drawing: 11.2 px at its full width, 11.1 px in the narrowest rail; nothing smaller; in the kit
+     12 units, styles/photography-kit.css --room-label-min) */
   .hps__t {
     fill: currentColor;
-    font: 500 11.2px/1 var(--sans, ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif);
+    font: var(--room-label-weight, 500) max(var(--room-label-min, 0px), 11.2px)/1 var(--sans, ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif);
     letter-spacing: 0.045em;
   }
   .hps__note {
@@ -300,7 +301,7 @@ const uid = Math.random().toString(36).slice(2, 8);
     opacity: 0;
   }
   .hps__ft {
-    font-weight: 600;
+    font-weight: var(--room-label-weight, 600);
     transition: opacity 160ms ease;
   }
   .hps__dot {
@@ -355,7 +356,7 @@ const uid = Math.random().toString(36).slice(2, 8);
     padding: 2px 0;
     cursor: pointer;
     list-style: none;
-    font-size: 11.5px;
+    font-size: max(var(--room-label-min, 0px), 11.5px);
     color: var(--ink, currentColor);
     opacity: 0.8;
     border-radius: 2px;
@@ -411,7 +412,8 @@ const uid = Math.random().toString(36).slice(2, 8);
   }
 
   /* `fill`: the same drawing at the rail's own width, in steps, so its labels are 11.2 px at every step
-     (11.2 units of the drawing at 206 px; fewer units as the drawing is shown larger). */
+     (11.2 units of the drawing at 206 px; fewer units as the drawing is shown larger); in the kit, the kit's 12 px
+     (styles/photography-kit.css --room-label-min). */
   .hps--fill .hps__stage {
     container-type: inline-size;
   }
@@ -420,7 +422,7 @@ const uid = Math.random().toString(36).slice(2, 8);
       max-width: 250px;
     }
     .hps--fill .hps__t {
-      font-size: calc(11.2px * 206 / 250);
+      font-size: calc(max(var(--room-label-min, 0px), 11.2px) * 206 / 250);
     }
   }
   @container (min-width: 284px) {
@@ -428,7 +430,7 @@ const uid = Math.random().toString(36).slice(2, 8);
       max-width: 284px;
     }
     .hps--fill .hps__t {
-      font-size: calc(11.2px * 206 / 284);
+      font-size: calc(max(var(--room-label-min, 0px), 11.2px) * 206 / 284);
     }
   }
 

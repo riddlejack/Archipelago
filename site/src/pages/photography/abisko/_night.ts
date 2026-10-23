@@ -575,10 +575,15 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
   // Lapporten's label is in the room's sans: the kit's text face (styles/photography-kit.css sets --sans on the room),
   // or under ?kit=0, which leaves --sans unset, the system stack it had. A canvas draws in a face only once the face
   // has loaded, and the land is drawn once into its cache: so the label waits for the face (it is left out of the
-  // land until then), and the land is drawn again when the face is ready.
+  // land until then), and the land is drawn again when the face is ready. Its size and weight are the kit's labels'
+  // (12 px, the one weight: --room-label-min, --room-label-weight), or with ?kit=0 or ?labels=old the 9.5 px at 500
+  // it had.
   const LABEL_SYSTEM = 'ui-sans-serif, system-ui, -apple-system, sans-serif';
-  const labelSans = getComputedStyle(room).getPropertyValue('--sans').trim();
-  const labelFont = `500 9.5px ${labelSans || LABEL_SYSTEM}`;
+  const roomCss = getComputedStyle(room);
+  const labelSans = roomCss.getPropertyValue('--sans').trim();
+  const labelPx = Math.max(parseFloat(roomCss.getPropertyValue('--room-label-min')) || 0, 9.5);
+  const labelWeight = roomCss.getPropertyValue('--room-label-weight').trim() || '500';
+  const labelFont = `${labelWeight} ${labelPx}px ${labelSans || LABEL_SYSTEM}`;
   let labelReady = !labelSans || document.fonts.check(labelFont, 'LAPPORTEN');
   if (!labelReady) {
     const ready = () => {
