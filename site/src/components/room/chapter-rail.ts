@@ -8,8 +8,10 @@
 // unseen, and a scroll back up hands the mark to the chapter before at once. The marked chapter is the last one whose
 // anchor has passed the line; none before the first.
 //
-// The card shows when none of these holds: no chapter is marked yet; the room's opener is in the window; the room's foot is in the window; a
-// ground gap (a passage) passes under the card's own band of the window; the room has taken its rail away (its
+// The card shows when none of these holds: no chapter is marked yet; the room's opener is in the window; the room's
+// foot has come into the window (its top is above the window's foot: in view, or passed above it, as when an About
+// opened in the colophon has carried the foot up out of the window); a ground gap (a passage) passes under the card's
+// own band of the window; the room has taken its rail away (its
 // passages set visibility: hidden on .rail, _coast.ts, _library-entry.ts, _mountains-valley.ts: the room's rule that
 // the rail is wholly readable or wholly gone), or has faded out the rail's line the card is told to follow (`follow`:
 // High places' passages take the lines away by their opacity); the rail's content reaches down to the card (an About
@@ -136,14 +138,21 @@ export function mountChapterRail(nav: HTMLElement): void {
   const opener = find(nav.dataset.opener) ?? room?.querySelector<HTMLElement>('.visit') ?? null;
   const foot = find(nav.dataset.foot);
   const inView = new IntersectionObserver((entries) => {
-    for (const e of entries) {
-      if (e.target === opener) block.opener = e.isIntersecting;
-      if (e.target === foot) block.foot = e.isIntersecting;
-    }
+    for (const e of entries) if (e.target === opener) block.opener = e.isIntersecting;
     show();
   });
   if (opener) inView.observe(opener);
-  if (foot) inView.observe(foot);
+  // the foot: from when its top comes up into the window, however far above the window it then goes (a root reaching
+  // far above the window, as the mark's): the page at or below the foot's top
+  if (foot) {
+    new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) block.foot = e.isIntersecting;
+        show();
+      },
+      { rootMargin: `${FAR}px 0px 0px 0px` },
+    ).observe(foot);
+  }
 
   // the passages under the card: the ground gaps, against the card's own band of the window; and the room's own
   // things that stand in the card's place at times, against the card's rectangle (both rebuilt on a resize)
