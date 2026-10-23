@@ -26,6 +26,15 @@
 //     first copy takes the ink of the side its top stands on, the second the other side's, and each is cut
 //     (clip-path) to the bands of the box that are its side's. The cuts are the ground's own lines, on whole device
 //     pixels; where one copy is cut away the other shows, so nothing is drawn twice and nothing lies behind either.
+//   - The chapter card (components/room/ChapterRail.astro), while it stands above the drawing at the rail's foot, is
+//     treated as the rail's text is: each of its names takes its ink from what is painted behind that name, and both
+//     inks where the ground's line runs through it. It used to take the ink of the drawing's first copy, the ground
+//     under the drawing's top, which a line coming up the window reaches before it reaches the card standing above
+//     the drawing: for that stretch (about 120 px of scroll at 1440 by 900) the card's names stood in a dark ink on the
+//     dark roof. The marked name takes the ink, the others the card's own mix of the muted ink and the ink; each tick
+//     the ink of its name's middle; the card's breath of veil holds its names' side (data-names), where the card's own
+//     would follow the drawing's (ChapterRail.astro, the names a room inks itself). With ?cardfill=old the card keeps
+//     its box and the room's own inks.
 //   - A pure function of the scroll position and of the page as laid out: the grounds answer for a place on the page
 //     without their flames' flicker, so an ink never changes at rest and is the same arriving from above or below.
 //   - Where no painted ground answers (the landing, the Holy Sepulchre's rows, Elsewhere, the ending) the block is
@@ -57,7 +66,7 @@ const MAX_CUTS = 4;
 /** How far past its box a drawing's copies are kept, px (a stroke's half width, a label's overhang). */
 const SPILL = 40;
 
-type Role = 'ink' | 'muted' | 'accent';
+type Role = 'ink' | 'muted' | 'accent' | 'name';
 type Rgb = [number, number, number];
 const hex = (h: string): Rgb => {
   const n = parseInt(h.slice(1), 16);
@@ -68,9 +77,12 @@ const hex = (h: string): Rgb => {
 };
 /** The room's own inks (linear RGB): light as the shell's night inks (components/room/room.ts INK, INK_MUTED, and its
  *  accent on the Holy Sepulchre's black, oklch(0.86 0.03 62)); dark as this room's day inks (_HolyCities.astro). */
-const LIGHT: Record<Role, Rgb> = { ink: hex('#ebe7e0'), muted: hex('#a8a39a'), accent: hex('#e0cdbe') };
-const DARK: Record<Role, Rgb> = { ink: hex('#17120d'), muted: hex('#100c09'), accent: hex('#2b1d0b') };
+/** (`name`: a chapter card's name not marked, the card's muted ink drawn 40% toward its ink; ChapterRail.astro) */
+const LIGHT: Record<Role, Rgb> = { ink: hex('#ebe7e0'), muted: hex('#a8a39a'), accent: hex('#e0cdbe'), name: hex('#c3beb6') };
+const DARK: Record<Role, Rgb> = { ink: hex('#17120d'), muted: hex('#100c09'), accent: hex('#2b1d0b'), name: hex('#130e0b') };
 const lumOf = (c: Rgb) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+/** An ink as css() writes it ("rgb(r g b)") back to #rrggbb. */
+const rgbHex = (c: string) => '#' + (c.match(/\d+/g) ?? ['0', '0', '0']).slice(0, 3).map((v) => Number(v).toString(16).padStart(2, '0')).join('');
 const css = (c: Rgb) =>
   `rgb(${c.map((v) => Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055))).join(' ')})`;
 
@@ -103,6 +115,9 @@ interface Block {
   vars: boolean;
   /** a drawing's two copies of itself, where it has them: it can then take both inks */
   layers: [HTMLElement, HTMLElement] | null;
+  /** a chapter card's name: its link, which carries the ink variables its tick is drawn with, and whose mark
+   *  (aria-current) says the name's role: the ink when marked, else the card's mix */
+  host?: HTMLElement;
   key: string;
 }
 interface Plan {
@@ -293,6 +308,8 @@ function mount(room: HTMLElement): void {
   const railInner = room.querySelector<HTMLElement>('.rail__inner');
   const rail = room.querySelector<HTMLElement>('aside.rail');
   const column = room.querySelector<HTMLElement>('.scroll');
+  /** the chapter card: inked here while it stands above the drawing (with ?cardfill=old it keeps its box's inks) */
+  const card = room.querySelector<HTMLElement>('[data-chapter-rail]');
   /** The rail's blocks and the column's labels, by what ink each is drawn in. */
   const RAIL: [string, Role, boolean][] = [
     ['.rail__title', 'ink', false],
@@ -312,17 +329,25 @@ function mount(room: HTMLElement): void {
     const pinned = desk.matches;
     const old = new Map(blocks.map((b) => [b.el, b.key]));
     const next: Block[] = [];
-    const take = (el: HTMLElement, role: Role, vars: boolean, pin: boolean) => {
+    const take = (el: HTMLElement, role: Role, vars: boolean, pin: boolean, host?: HTMLElement) => {
       const r = el.getBoundingClientRect();
       if (r.width <= 0 || r.height <= 0) return;
       const copies = vars ? el.querySelectorAll<HTMLElement>(':scope > [data-hc-ink-layer]') : null;
       const layers: Block['layers'] = copies && copies.length === 2 ? [copies[0], copies[1]] : null;
       const lineH = vars ? 0 : parseFloat(getComputedStyle(el).lineHeight) || r.height;
-      next.push({ el, role, vars, layers, lineH, pinned: pin, top: pin ? r.top : r.top + y, bottom: pin ? r.bottom : r.bottom + y, key: old.get(el) ?? '' });
+      next.push({ el, role, vars, layers, host, lineH, pinned: pin, top: pin ? r.top : r.top + y, bottom: pin ? r.bottom : r.bottom + y, key: old.get(el) ?? '' });
     };
     // (from the whole rail: the place drawing stands in the aside, outside its pinned column; _place.ts mountPlaces)
     if (rail) for (const [sel, role, vars] of RAIL) for (const el of rail.querySelectorAll<HTMLElement>(sel)) take(el, role, vars, pinned);
     if (column) for (const el of column.querySelectorAll<HTMLElement>('.visit__label')) take(el, 'muted', false, false);
+    // the chapter card's names, while the card stands above the drawing (it is held to the window: pinned)
+    const drawing = next.some((b) => b.layers);
+    if (card && drawing && card.dataset.fill !== 'old' && card.dataset.place === 'foot') {
+      for (const a of card.querySelectorAll<HTMLElement>('.chapters__link')) {
+        const label = a.querySelector<HTMLElement>('.chapters__label');
+        if (label) take(label, 'name', false, true, a);
+      }
+    }
     // a block that is no longer shown goes back to the shell's ink
     const kept = new Set(next.map((b) => b.el));
     for (const b of blocks) if (!kept.has(b.el)) clear(b);
@@ -337,6 +362,10 @@ function mount(room: HTMLElement): void {
     delete b.el.dataset.hcInk;
     for (const p of ['color', '--ink', '--ink-muted', '--accent', '--hc-ink-a', '--hc-ink-b', '--hc-ink-y']) st.removeProperty(p);
     for (const l of b.layers ?? []) for (const p of INKS) l.style.removeProperty(p);
+    if (b.host) {
+      for (const p of VARS) b.host.style.removeProperty(p);
+      delete b.host.dataset.nameInk;
+    }
   };
   /** A drawing's two copies: one ink for all of it (the first copy alone, as the drawing was), or both, each copy
    *  cut to its side's bands. */
@@ -365,6 +394,12 @@ function mount(room: HTMLElement): void {
     b.key = p.key;
     const st = b.el.style;
     b.el.dataset.hcInk = p.side;
+    if (b.host) {
+      // a card's name: its link's inks (its tick) are those of the name's middle; the name itself as a block of text
+      const mid = p.b !== undefined && p.y !== undefined && p.y < (y1 - y0) / 2 ? p.b : p.a;
+      for (const v of VARS) b.host.style.setProperty(v, mid);
+      b.host.dataset.nameInk = p.side;
+    }
     if (p.b !== undefined && !b.vars) {
       st.setProperty('--hc-ink-a', p.a);
       st.setProperty('--hc-ink-b', p.b);
@@ -391,6 +426,8 @@ function mount(room: HTMLElement): void {
     const y = window.scrollY;
     const vh = window.innerHeight;
     const out: Record<string, unknown>[] = [];
+    /** the sides of the card's names (each name's middle), which the card's veil holds (ChapterRail.astro data-names) */
+    const sides = new Set<string>();
     for (const b of blocks) {
       const y0 = b.pinned ? y + b.top : b.top;
       const y1 = b.pinned ? y + b.bottom : b.bottom;
@@ -405,12 +442,24 @@ function mount(room: HTMLElement): void {
         out.push({ el: b.el.className.split(' ')[0], y0: Math.round(y0), y1: Math.round(y1), side: q?.side ?? null, a: up ?? undefined, b: down ?? undefined, line: q?.cuts[0], cuts: q?.cuts });
         continue;
       }
-      const p = planFor(b.role, y0, y1, b.lineH);
+      const role: Role = b.host ? (b.host.hasAttribute('aria-current') ? 'ink' : 'name') : b.role;
+      const p = planFor(role, y0, y1, b.lineH);
+      if (p && b.host) p.key += `|${role}`;
       if (!p) clear(b);
       else paint(b, p, y0, y1);
+      if (p && b.host) {
+        const upper = p.side === 'split' ? p.y !== undefined && p.y >= (y1 - y0) / 2 : true;
+        const ink = upper ? p.a : (p.b ?? p.a);
+        sides.add(lumOf(hex(rgbHex(ink))) < MARK ? 'dark' : 'light');
+      }
       out.push({ el: b.el.className.split(' ')[0], y0: Math.round(y0), y1: Math.round(y1), side: p?.side ?? null, a: p?.a, b: p?.b, line: p?.y });
     }
     state = out;
+    const cardTone = sides.size > 1 ? 'none' : sides.size ? [...sides][0] : undefined;
+    if (card && card.dataset.names !== cardTone) {
+      if (cardTone) card.dataset.names = cardTone;
+      else delete card.dataset.names;
+    }
   };
   const request = () => {
     if (!queued) queued = requestAnimationFrame(frame);
@@ -442,6 +491,12 @@ function mount(room: HTMLElement): void {
       frame();
     });
     for (const [sel, , vars] of RAIL) if (vars) for (const el of rail?.querySelectorAll<HTMLElement>(sel) ?? []) shown.observe(el);
+  }
+  // the chapter card: its mark moving (a name's role), and its place changing (raised above the drawing, or lowered;
+  // the ink the drawing lends it, which the card writes on itself as it is raised)
+  if (card) {
+    new MutationObserver(request).observe(card, { subtree: true, attributes: true, attributeFilter: ['aria-current'] });
+    new MutationObserver(relayout).observe(card, { attributes: true, attributeFilter: ['style', 'data-place', 'data-fill'] });
   }
   // (a ground registers when its module mounts, which may be after this: read again once the room has settled)
   window.setTimeout(relayout, 600);

@@ -25,6 +25,14 @@
 // veil of the ink on a night one) and the marked name in the accent; `?cardstay=0` the card that goes as soon as a
 // glide lands where it would be away, and that is away while an `above` thing is shown.
 //
+// Where the room's own inks cannot read on what is behind the card (a scene that paints its own ground: Holy Cities'
+// Florence, holy-cities/_inks.ts; Sand to sea's dunes, sand-to-sea/_ground.ts), the room inks the card's names one by
+// one from what is painted behind each: it writes the name's ink on its link (--ink, --ink-muted and --accent, so the
+// tick takes it too) and marks the link data-name-ink, and says on the card which side its names stand on
+// (data-names: 'dark' for a dark ink, 'light' for a light one, 'none' for both). A name so inked changes ink at once,
+// as the ground under it does, and the veil holds the names' ink rather than the card's tone ('none': no veil, since a
+// veil toward one side's contrast is a veil against the other's).
+//
 // A room passes it in Room.astro's "chapters" slot (inside the room, so it takes the room's inks as they change with
 // the day and night grounds):
 //   <ChapterRail slot="chapters" chapters={[{ id: 'coast', label: 'The coast', anchor: '#coast' }, ...]} />
@@ -159,6 +167,24 @@ const href = (c: Chapter) => (/^#[\w-]+$/.test(c.anchor) ? c.anchor : /^[\w-]+$/
   .chapters[data-passage][data-tone='light']:not([data-fill='old'], [data-inked]) {
     background: color-mix(in oklab, #000 28%, transparent);
   }
+  /* The names a room inks itself, one by one (data-names, data-name-ink: see the head of this file). After the tone's
+     rules, which these replace while they stand. */
+  .chapters[data-names='dark']:not([data-fill='old'], [data-inked]) {
+    background: color-mix(in oklab, #fff 8%, transparent);
+  }
+  .chapters[data-names='light']:not([data-fill='old'], [data-inked]) {
+    background: color-mix(in oklab, #000 8%, transparent);
+  }
+  .chapters[data-passage][data-names='dark']:not([data-fill='old'], [data-inked]) {
+    background: color-mix(in oklab, #fff 28%, transparent);
+  }
+  .chapters[data-passage][data-names='light']:not([data-fill='old'], [data-inked]) {
+    background: color-mix(in oklab, #000 28%, transparent);
+  }
+  .chapters[data-names='none']:not([data-fill='old'], [data-inked]),
+  .chapters[data-passage][data-names='none']:not([data-fill='old'], [data-inked]) {
+    background: transparent;
+  }
   /* ?cardfill=old: the card until October 23, 2026. On a day ground the site bar's material when it comes back over
      the window (SiteBar.astro, .is-pinned): the room's ground, frosted. On a night ground the room's layers draw the
      ground (the library's dark, the mountains' backdrop), which --ambient does not follow, so the card is a faint veil
@@ -275,6 +301,11 @@ const href = (c: Chapter) => (/^#[\w-]+$/.test(c.anchor) ? c.anchor : /^[\w-]+$/
   }
   .chapters[data-fill='old'] .chapters__link {
     color: inherit;
+  }
+  /* a name the room inks itself changes ink at once (its tick's growth still eases) */
+  .chapters__link[data-name-ink],
+  .chapters[data-gliding] .chapters__link[data-name-ink] {
+    transition: padding-right 0.35s ease;
   }
   .chapters__tick {
     flex: none;
