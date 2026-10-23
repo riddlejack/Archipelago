@@ -334,15 +334,49 @@ const href = (c: Chapter) => (/^#[\w-]+$/.test(c.anchor) ? c.anchor : /^[\w-]+$/
   .chapters[data-fill='old'] .chapters__link[aria-current] .chapters__tick {
     background: currentColor;
   }
+  /* The marked chapter's name stands a size up (the label grown from its left edge, so nothing in the list moves), and
+     a name under the pointer, or reached from the keyboard, takes the marked one's whole look: the full ink, the long
+     tick in the accent, the name a size up (October 23, second look: hovering The dunes or Barcelona should enlarge its name and tick as Morocco's does). */
+  .chapters__label {
+    display: inline-block;
+    transform-origin: 0 50%;
+    transition: transform 0.2s ease;
+  }
+  .chapters__link[aria-current] .chapters__label {
+    transform: scale(1.08);
+  }
   @media (hover: hover) {
     .chapters__link:hover {
+      padding-right: 0;
       color: var(--ink);
     }
     .chapters[data-fill='old'] .chapters__link[aria-current]:hover {
       color: var(--accent, var(--ink));
     }
     .chapters__link:hover .chapters__tick {
-      opacity: 0.9;
+      width: 22px;
+      opacity: 1;
+      background: var(--accent, currentColor);
+    }
+    .chapters__link:hover .chapters__label {
+      transform: scale(1.08);
+    }
+  }
+  .chapters__link:focus-visible {
+    padding-right: 0;
+    color: var(--ink);
+  }
+  .chapters__link:focus-visible .chapters__tick {
+    width: 22px;
+    opacity: 1;
+    background: var(--accent, currentColor);
+  }
+  .chapters__link:focus-visible .chapters__label {
+    transform: scale(1.08);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .chapters__label {
+      transition: none;
     }
   }
   .chapters__link:focus-visible {
