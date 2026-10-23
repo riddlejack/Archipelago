@@ -125,10 +125,11 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
     Object.fromEntries([...root.querySelectorAll<HTMLElement>('section[data-visit]')].map((s) => { const r = s.getBoundingClientRect(); return [s.id, [Math.round(r.top + scrollY), Math.round(r.bottom + scrollY)]]; }));
   Object.assign(window as unknown as Record<string, unknown>, { __wyRoom: { height, railW, words, column: [col.left, col.width], sections, heightNow: () => document.documentElement.scrollHeight } });
   const skip = q.get('tilt') === '0';
-  // (wyend) The ground's edge over the olive: the sage thins into it over the ground's last few hundred px (_edge.ts),
-  // over the strips and the ending's picture alike, under the rail. ?wyedge=old: the straight line, as before.
+  // (wyend) The ground's edge over the olive: the sage goes into it as into a low haze over the ground's last few
+  // hundred px (_edge.ts), over the strips and the ending's picture alike, under the rail. ?wyedge=old: the straight
+  // line, as before; ?wyedge=lakes: the edge's first version.
   const edge = colTop > 0 && q.get('wyedge') !== 'old' && root.parentElement
-    ? mountEdge({ foot: colTop, width: document.documentElement.clientWidth, height: window.innerHeight, words: railW > 0 ? words : undefined, parent: root.parentElement, before: root })
+    ? mountEdge({ foot: colTop, width: document.documentElement.clientWidth, height: window.innerHeight, words: railW > 0 ? words : undefined, parent: root.parentElement, before: root, look: q.get('wyedge') })
     : null;
   // the river ends where the bank's rows begin: the water's east edge, at the photographs' right edge (it runs
   // obliquely: further left it ends sooner, under the fishing row), arrives just above the caterpillar's slot
