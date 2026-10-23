@@ -46,12 +46,14 @@ const LIGHT_OLD = Q_LIGHT !== null && (Q_LIGHT.get('light') === 'old' || Q_LIGHT
 
 const WARP: number[] = WARP_Q ? WARP_Q.split(',').map(Number).concat([25]).slice(0, 2) : [6, 25];
 
-// The water's surface for less (round ten, `auwater`), off by default. ?auwater=lean: the wind sea's tiles read only
-// where a pixel keeps some of them (water/windsea.ts, the same picture). ?auwater=half: that, and the light's draw at
-// half the scene's pixels along each side (water/surface.ts, HALF; the veil, the land's edges and MSAA stay at full
-// resolution); ?auwater=<0.25 to 1> at that share; ?auwater=halfonly the half draw without the lean reads; ?auwater=ab
-// both ways in one page, for timing them by turns (surface.ts AB).
-const HALF_Q = Q_LIGHT?.get('auwater') ?? null;
+// The water's surface for less (round ten, `auwater`). The default since round two (October 23, 2026: about 5 ms a
+// frame less at the start view, the foam a little softer) is `half`: the wind sea's tiles read only where a pixel keeps
+// some of them (water/windsea.ts, the same picture), and the light's draw at half the scene's pixels along each side
+// (water/surface.ts, HALF; the veil, the land's edges and MSAA stay at full resolution). ?auwater=full: the whole draw
+// as before; ?auwater=lean the lean reads alone; ?auwater=<0.25 to 1> the draw at that share; ?auwater=halfonly the
+// half draw without the lean reads; ?auwater=ab both ways in one page, for timing them by turns (surface.ts AB).
+const ASKED = Q_LIGHT?.get('auwater') ?? null;
+const HALF_Q = ASKED === 'full' ? null : (ASKED ?? 'half');
 const HALF = HALF_Q === 'half' || HALF_Q === 'halfonly' || HALF_Q === 'ab' ? 0.5 : HALF_Q !== null && Number(HALF_Q) >= 0.25 && Number(HALF_Q) < 1 ? Number(HALF_Q) : 0;
 const LEAN = HALF_Q !== null && HALF_Q !== 'halfonly' && (HALF_Q === 'lean' || HALF > 0);
 
