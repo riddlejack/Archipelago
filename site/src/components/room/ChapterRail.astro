@@ -101,11 +101,15 @@ const href = (c: Chapter) => (/^#[\w-]+$/.test(c.anchor) ? c.anchor : /^[\w-]+$/
   :global(.room[data-ink='night']) .chapters {
     background: color-mix(in oklab, var(--ink) 6%, transparent);
   }
-  /* Following a rail's line inked dark over a night ground (High places from Meteora on: the room's layers draw a pale
-     sky over a dark ambient), the faint veil leaves the card's dark words on whatever the sky is at the window's foot,
-     which at dusk is a deep blue the line above never stands on: there the card is frosted pale, as on a day ground. */
-  :global(.room[data-ink='night']) .chapters[data-inked][data-tone='dark'] {
+  /* Following a rail's line, the card's ink is the line's, which the room chooses for the ground under the line; the
+     ground at the window's foot is not always the same (High places: the water turns pale at the foot while the lines
+     above are still on dark water, and the dusk is a deep blue at the foot under a pale sky). So the card carries a
+     fill that holds its ink: frosted pale under a dark ink, a dark veil under a light one (chapter-rail.ts, tone). */
+  :global(.room) .chapters[data-inked][data-tone='dark'] {
     background: color-mix(in oklab, #fff 55%, transparent);
+  }
+  :global(.room) .chapters[data-inked][data-tone='light'] {
+    background: color-mix(in oklab, #000 50%, transparent);
   }
   /* in the ink of the rail's line it follows (chapter-rail.ts): it changes with the rail's own, over the same time */
   .chapters[data-inked] {

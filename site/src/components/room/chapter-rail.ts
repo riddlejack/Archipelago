@@ -242,7 +242,7 @@ export function mountChapterRail(nav: HTMLElement): void {
         nav.style.setProperty('--ink', c);
         nav.style.setProperty('--ink-muted', `color-mix(in srgb, ${c} 64%, transparent)`);
         nav.style.setProperty('--accent', c);
-        // (a dark ink on a night ground: the card takes a pale fill under it, ChapterRail.astro)
+        // (the card's fill holds its ink: pale under a dark one, dark under a light one; ChapterRail.astro)
         nav.dataset.tone = luminance(c) < 0.18 ? 'dark' : 'light';
       }
       let o = 1;
