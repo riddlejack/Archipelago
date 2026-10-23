@@ -367,13 +367,24 @@ export function holyCitiesLayout(): RoomSection[] {
  *  down and up: Palm Sunday's from 0.0 to 0.55 of a screen into #vatican, the Duomo's from 0.15 to 0.75 into #florence,
  *  the Holy Sepulchre's from 1.17 to 1.75 into #jerusalem, once the arch has come up the window and the nave is
  *  close). Elsewhere has no scene. The room's foot, for the card, is the ending (the candles once more, and the link to
- *  the next room at the rail's foot); and it is away while Florence's drawing of the place stands where it stands. */
+ *  the next room at the rail's foot). While Florence's drawing of the place stands at the rail's foot the card stands
+ *  above it, in the ink the room gives the drawing (CARD_ABOVE); over the Duomo's scene before the drawing comes, it
+ *  is away (CARD_PASSAGES). */
 export const CHAPTERS = [
   { id: 'rome', label: 'Rome', anchor: '#vatican', offset: 0.3 },
   { id: 'florence', label: 'Florence', anchor: '#florence', offset: 0.4 },
   { id: 'jerusalem', label: 'Jerusalem', anchor: '#jerusalem', offset: 1.45 },
   { id: 'elsewhere', label: 'Elsewhere', anchor: '#elsewhere' },
 ];
+
+/** What the chapter card stands above while it is shown: the drawing of the place, held at the rail's foot
+ *  (_Place.astro). The rail's inks (_inks.ts) ink the drawing by what is painted behind it, the first of its two copies
+ *  by the ground its top stands on, which is the ground under the card: the card takes that copy's ink. */
+export const CARD_ABOVE = '.hc-place';
+export const CARD_ABOVE_INK = ':scope > [data-hc-ink-layer]';
+/** Where the card is away as over a passage: the Duomo's scene, whose dusk sky comes under the card before the drawing
+ *  does, while the room's inks are still the day's (the room turns them by its stone, not by what the scene paints). */
+export const CARD_PASSAGES = '[data-hc-passage="duomo"]';
 
 /** Every photograph the page shows, in page order (the held ones left out). */
 export const SHOWN: readonly string[] = ROWS.flatMap((p) => [p, ...p.sections]).flatMap((g) => g.rows.flat().filter((n) => !held.has(n)).map((n) => PHOTO[n]));

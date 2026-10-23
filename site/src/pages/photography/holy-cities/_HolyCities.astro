@@ -15,7 +15,7 @@ import { content } from '../../../lib/content';
 import Colophon from './_Colophon.astro';
 // (The sundial, _Sundial.astro, left the rail on October 5, 2026: Jack could not read it. It stays in the tree with its lab page.)
 import Place from './_Place.astro';
-import { CHAPTERS, HOLD, OPENER, PHOTO, ROWS, SHOWN, STAND_INS, holyCitiesRoom, type RowGroup } from './_room';
+import { CARD_ABOVE, CARD_ABOVE_INK, CARD_PASSAGES, CHAPTERS, HOLD, OPENER, PHOTO, ROWS, SHOWN, STAND_INS, holyCitiesRoom, type RowGroup } from './_room';
 import { nextRoom } from '../../../lib/next-room';
 import { ENDING_HEIGHT, ENDING_LINK_TOP, PASSAGE_HEIGHT as LIGHTS_HEIGHT } from './_candles';
 import { HEAD_TRACK_CSS } from './_rome-head';
@@ -105,7 +105,7 @@ const dev = import.meta.env.DEV;
   </head>
   <body style={`background:${startHex}`}>
     <Room room={room} photos={photos}>
-      <ChapterRail slot="chapters" chapters={CHAPTERS} opener="#opener" foot="#ending" avoid=".hc-place" />
+      <ChapterRail slot="chapters" chapters={CHAPTERS} opener="#opener" foot="#ending" above={CARD_ABOVE} aboveInk={CARD_ABOVE_INK} passages={CARD_PASSAGES} />
       {/* The rail under the title: the dates of the part in view; then, for Florence, the drawing of the place at the rail's foot (_Place.astro). */}
       <p slot="instrument" class="hc-when" data-hc-when>{dates.opener}</p>
       {/* For Florence's sections, a drawing of the place (_Place.astro, a pilot); the other places follow if Jack likes it. */}
