@@ -69,11 +69,12 @@ html:not([data-kit-off]) .room {
 /* the rooms' prose in the kit's faces sets no lone last word: Spectral and Schibsted Grotesk wrap differently from the
    system faces, and left Abisko's story ending on "green." alone, and the last words of its About this sky and its
    colophon. The platform's pretty wrapping for those prose blocks, as RoomAbout.astro already asks for its own (the
-   stories, the rooms' About panels, the colophons' definitions). Not on every paragraph: on a line with an inline
+   stories, Abisko's About this sky, the colophons' definitions), and for the rail's photograph title (High places'
+   first left "sunrise" alone on its second line, in either face). Not on every paragraph: on a line with an inline
    badge it pulls a word down beside the badge ("4 mph from the / W estimated"). Only the style longhand, so no
    element's white-space or wrap mode changes, and no specificity, so a room's own text-wrap wins */
 :where(html:not([data-kit-off]) .room)
-  :where(.story-text p, .dial__aboutBody dd, footer[aria-labelledby$='colophon-title'] dd) {
+  :where(.story-text p, .dial__aboutBody dd, footer[aria-labelledby$='colophon-title'] dd, .now__title) {
   text-wrap-style: pretty;
 }
 /* the accent where the screen shows P3 (tokens.css section 6: --link is --accent-p3 there) */
