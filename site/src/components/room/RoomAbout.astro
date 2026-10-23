@@ -173,6 +173,27 @@ const img = (p: AboutPicture) => ({ src: p.src, width: p.width, height: p.height
       transition: transform 200ms ease;
     }
   }
+  /* The kit (?kit=0 keeps the summary above): the summary is the entry at the colophon's head, in the kit's text face
+     (--sans, set on the room by styles/photography-kit.css) at the kit's small size (--t-small/--lh-small: 15/24 px,
+     14/20 px under 641 px), the chevron grown with it; still a disclosure, its opacity eased over the kit's 120 ms */
+  :global(html:not([data-kit-off])) .room-about > summary {
+    gap: 7px;
+    padding: 0;
+    font-size: var(--kit-t-small, 15px);
+    line-height: var(--kit-lh-small, 24px);
+    transition: opacity var(--kit-dur-1, 120ms) var(--kit-ease, ease);
+  }
+  :global(html:not([data-kit-off])) .room-about__chev {
+    width: 10px;
+    height: 10px;
+  }
+  /* a finger's 44 px on a touch screen, in the same place */
+  @media (pointer: coarse) {
+    :global(html:not([data-kit-off])) .room-about > summary {
+      padding: calc((44px - var(--kit-lh-small, 24px)) / 2) 0;
+      margin: calc((var(--kit-lh-small, 24px) - 44px) / 2) 0;
+    }
+  }
 
   /* Opened: the colophon's grid, on its ground. */
   .room-about__body {
