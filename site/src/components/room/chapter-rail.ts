@@ -483,7 +483,7 @@ export function mountChapterRail(nav: HTMLElement): void {
   // during a stay, and only to end it.
   let stayAt = 0;
   const kept: HTMLElement[] = [];
-  /** the list's lines the room has faded, and what holds them (each link up to the list's own element) */
+  /** the list's lines and what holds them (each link up to the list's own element), which the room's passages fade */
   const keep = (on: boolean): void => {
     for (const el of kept.splice(0)) el.removeAttribute('data-chapters-keep');
     const links = own.filter((a): a is HTMLAnchorElement => !!a);

@@ -18,10 +18,10 @@
 // `?chapters=card` (or a placement) asks for it.
 //
 // What it stands on: the ground under it, with no box. Its words are in the room's inks; behind them the ground is
-// frosted and veiled by a breath of the ink, and frost and veil fade out over the card's last 24 px (a mask), so there
-// is no edge where the card ends. Where it is shown over a passage (only after a click: the passages paint their own
-// grounds, which the room's inks are not chosen for) the veil holds the ink: pale under a dark ink, dark under a light
-// one. `?cardfill=old` brings back the card on the room's ground colour with its rim (a box on a day ground, a faint
+// frosted and veiled by a breath of white under a dark ink or of black under a light one (toward the words' contrast),
+// and frost and veil fade out over the card's last 24 px (a mask), so there is no edge where the card ends. Where it is
+// shown over a passage (only after a click: the passages paint their own grounds, which the room's inks are not chosen
+// for) the veil is stronger. `?cardfill=old` brings back the card on the room's ground colour with its rim (a box on a day ground, a faint
 // veil of the ink on a night one) and the marked name in the accent; `?cardstay=0` the card that goes as soon as a
 // glide lands where it would be away, and that is away while an `above` thing is shown.
 //
@@ -321,7 +321,8 @@ const href = (c: Chapter) => (/^#[\w-]+$/.test(c.anchor) ? c.anchor : /^[\w-]+$/
     outline: none;
   }
   /* A room's own list of its chapters (`list`), kept up on a click's landing until the visitor's next scroll, wheel,
-     touch or key, where the room's passages have faded its lines (chapter-rail.ts marks the faded ones). */
+     touch or key, where the room's passages would fade its lines (chapter-rail.ts marks each link and what holds it,
+     up to the list). */
   :global([data-chapters-keep]) {
     opacity: 1 !important;
     visibility: visible !important;
