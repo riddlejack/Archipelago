@@ -28,10 +28,13 @@ interface Props {
 }
 const { current, mode, play = mode === 'page' ? 'always' : 'hover' } = Astro.props;
 
-type Loops = { v?: string; seconds?: number; size?: number[]; islands?: Record<string, { v?: string }> };
+type Loops = { v?: string; seconds?: number; size?: number[]; islands?: Record<string, { v?: string }>; film?: { v: string; order: string[]; tile: number[] } };
 const found = import.meta.glob<Loops>('../islands/page/nav-loops.json', { eager: true, import: 'default' });
 const loops: Loops = Object.values(found)[0] ?? {};
 const base = (import.meta.env.BASE_URL ?? '/').replace(/\/$/, '');
+// the six turns as one film, each island's tile its place in it (tools/ship/nav-turns.mjs)
+const turns = loops.film ? `${base}/_islands/nav/turns.mp4?v=${loops.film.v}` : undefined;
+const tileOf = (id: string) => loops.film?.order.indexOf(id) ?? -1;
 const fileOf = (id: string, name: string) => {
   const v = loops.islands?.[id]?.v;
   return `${base}/_islands/${id}/nav/${name}${v ? `?v=${v}` : ''}`;
@@ -40,11 +43,11 @@ const items = ORDER.filter((id) => !HIDDEN_ROOMS.includes(id) || id === current)
   const r = ROOMS[ROOM_OF[id]];
   const isHere = id === current;
   const href = mode === 'page' || isHere ? `${ISLANDS_HREF}?island=${id}` : (r.href ?? `/photography/${id}/`);
-  return { id, name: r.title, href, isHere, still: fileOf(id, 'turn-120.webp'), still2: fileOf(id, 'turn.webp'), film: fileOf(id, 'turn.mp4'), made: !!loops.islands?.[id] };
+  return { id, name: r.title, href, isHere, still: fileOf(id, 'turn-120.webp'), still2: fileOf(id, 'turn.webp'), made: !!loops.islands?.[id] };
 });
 ---
 
-<nav class="isles" aria-label={ISLES.label} data-isles data-mode={mode} data-play={play} data-clear>
+<nav class="isles" aria-label={ISLES.label} data-isles data-mode={mode} data-play={play} data-turns={turns} data-clear>
   <ul class="isles__row" data-isles-row>
     {
       items.map((it) => (
@@ -59,7 +62,7 @@ const items = ORDER.filter((id) => !HIDDEN_ROOMS.includes(id) || id === current)
           >
             <span class="isles__turn" aria-hidden="true">
               {it.made && <img class="isles__still" src={it.still} srcset={`${it.still} 120w, ${it.still2} 240w`} sizes="66px" alt="" width="66" height="44" decoding="async" />}
-              {it.made && <video class="isles__film" muted loop playsinline preload="none" data-film={it.film} tabindex="-1" disablepictureinpicture />}
+              {it.made && tileOf(it.id) >= 0 && <canvas class="isles__film" width="240" height="160" data-tile={tileOf(it.id)} />}
             </span>
             <span class="isles__name">{it.name}</span>
             {/* over the island under a pointer: its name where the strip leaves names out (a narrower window), and a

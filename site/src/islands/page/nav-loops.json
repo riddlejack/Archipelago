@@ -1,38 +1,39 @@
 {
   "islands": {
     "sand-to-sea": {
-      "v": "a01dc498",
-      "bytes": 150180,
+      "v": "74a57dee",
+      "bytes": 146160,
       "crf": 26,
-      "posterBytes": 1716,
+      "posterBytes": 1730,
       "az0": -88.1,
       "el": 30,
       "fov": 26,
-      "avifBytes": 1166,
-      "stillBytes": 822,
+      "avifBytes": 1240,
+      "stillBytes": 780,
       "clock": "live",
       "fog": true,
       "dist": 2066.3,
       "margin": {
         "left": 0.094,
         "right": 0.094,
-        "top": 0.082,
+        "top": 0.08,
         "bottom": 0.078
       },
-      "seam": 1.37,
+      "seam": 1.38,
+      "seamNear": 1,
       "edgeMin": 255,
       "pageDiff": 0
     },
     "abisko": {
-      "v": "4fcd624a",
-      "bytes": 165169,
+      "v": "1784661a",
+      "bytes": 161350,
       "crf": 26,
-      "posterBytes": 2114,
+      "posterBytes": 2096,
       "az0": -10.2,
       "el": 30,
       "fov": 26,
-      "avifBytes": 1751,
-      "stillBytes": 966,
+      "avifBytes": 1759,
+      "stillBytes": 968,
       "clock": "live",
       "fog": true,
       "dist": 248.9,
@@ -42,20 +43,21 @@
         "top": 0.143,
         "bottom": 0.143
       },
-      "seam": 1.73,
-      "edgeMin": 255,
+      "seam": 1.8,
+      "seamNear": 1.31,
+      "edgeMin": 253,
       "pageDiff": 0
     },
     "high-places": {
-      "v": "6bb698d7",
-      "bytes": 145888,
+      "v": "2ad62ed9",
+      "bytes": 140867,
       "crf": 26,
-      "posterBytes": 2992,
+      "posterBytes": 2614,
       "az0": 74.2,
       "el": 30,
       "fov": 26,
-      "avifBytes": 2017,
-      "stillBytes": 2204,
+      "avifBytes": 2052,
+      "stillBytes": 2196,
       "clock": "live",
       "fog": true,
       "dist": 9733,
@@ -65,7 +67,8 @@
         "top": 0.078,
         "bottom": 0.08
       },
-      "seam": 1.47,
+      "seam": 1.48,
+      "seamNear": 1.09,
       "edgeMin": 253,
       "pageDiff": 0
     },
@@ -139,11 +142,28 @@
       "pageDiff": 0
     }
   },
-  "made": "2026-10-23T18:17",
+  "made": "2026-10-23T18:34",
   "seconds": 20,
   "fps": 30,
   "size": [
     240,
     160
-  ]
+  ],
+  "film": {
+    "v": "e9d85942",
+    "order": [
+      "sand-to-sea",
+      "abisko",
+      "high-places",
+      "australia",
+      "holy-cities",
+      "wyoming"
+    ],
+    "tile": [
+      240,
+      160
+    ],
+    "bytes": 783080,
+    "crf": 26
+  }
 }

@@ -91,8 +91,10 @@
 // site/src/islands/page/nav-loops.json: { made, seconds, fps, size: [w, h], islands: { <id>: { v (the film's sha1,
 // 8 hex), bytes, crf, posterBytes (turn.webp), az0, el, fov, ... } } }. Then checks each film as shipped: decoded
 // by ffmpeg, the least value of any channel in the outer 4 px of every frame (the white the multiply must lose), the
-// seam (the mean absolute difference of the loop's last and first frames at 64 x 64, beside the median of its
-// neighbouring frames'), and ffprobe's account; and a contact sheet, <work>/sheet-<id>.png: the turn at 0, 60, 120,
+// seam (the mean absolute difference of the loop's last and first frames at 64 x 64, beside its neighbouring steps',
+// in the film and in the frames it was made from: the frames close exactly, and the film's seam is a little larger
+// than its neighbours, about 1.3 times, by the keyframe's refresh, which more x264 tuning (no macroblock tree, a
+// flatter I-frame ratio) shrank only to 1.2 times for 5% more bytes), and ffprobe's account; and a contact sheet, <work>/sheet-<id>.png: the turn at 0, 60, 120,
 // 180, 240 and 300 degrees, the film's first and last frames, and the film's first frame at the strip's size
 // multiplied onto a light ground.
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -612,6 +614,9 @@ function x264(pattern, outFile, crf, extra = null) {
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-framerate', String(FPS), '-i', pattern,
     '-vf', `scale=${OW}:${OH}:flags=lanczos+accurate_rnd+full_chroma_int,format=rgb24,scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd,format=yuv420p`,
     '-c:v', 'libx264', '-preset', PRESET, '-crf', String(crf), ...(extra ? ['-x264-params', extra] : []), '-profile:v', 'high', '-pix_fmt', 'yuv420p', '-an',
+    // one keyframe a loop, its first frame (x264's default of one every 250 frames refreshed the picture twice more
+    // in the turn, each a step about 1.3 times a frame's)
+    '-g', String(N), '-keyint_min', String(N), '-sc_threshold', '0',
     // the colour as the stills have it: BT.709 matrix and primaries, limited range, and the sRGB transfer, written
     // into the stream itself (fallback-capture.mjs: with the transfer unstated Chrome shows the film brighter)
     '-bsf:v', 'h264_metadata=colour_primaries=1:transfer_characteristics=13:matrix_coefficients=1:video_full_range_flag=0',
@@ -697,9 +702,13 @@ async function check(id, dir, loop) {
   const g0 = await grey64(frames[0]);
   const gl = await grey64(frames[frames.length - 1]);
   const seam = mad(gl, g0);
-  const steps = [];
-  for (let k = 1; k < frames.length; k += 7) steps.push(mad(await grey64(frames[k - 1]), await grey64(frames[k])));
-  steps.sort((a, b) => a - b);
+  // the seam beside its neighbouring steps, in the film and in the frames it was made from (at the film's size)
+  const L = frames.length;
+  const near = (mad(await grey64(frames[L - 2]), gl) + mad(g0, await grey64(frames[1]))) / 2;
+  const src = async (k) => Float32Array.from(await sharp(join(loop, `${String(k).padStart(5, '0')}.png`)).resize(OW, OH, { kernel: 'lanczos3' }).resize(64, 64, { fit: 'fill' }).greyscale().raw().toBuffer());
+  const f0 = await src(0), f1 = await src(1), fl = await src(N - 1), fl2 = await src(N - 2);
+  const r2 = (x) => Math.round(x * 100) / 100;
+  const source = { seam: r2(mad(fl, f0)), near: r2((mad(fl2, fl) + mad(f0, f1)) / 2) };
   const posterEdge = {};
   for (const name of ['turn.webp', 'turn.avif', 'turn-120.webp']) {
     const { data, info } = await sharp(join(dir, name)).removeAlpha().raw().toBuffer({ resolveWithObject: true });
@@ -738,7 +747,7 @@ async function check(id, dir, loop) {
   comp.push({ input: Buffer.from(`<svg width="${sheetW}" height="${sheetH}" xmlns="http://www.w3.org/2000/svg">${svg}<text x="${sheetW - 8}" y="${sheetH - 4}" text-anchor="end" font-family="Helvetica" font-size="11" fill="#999">${id}</text></svg>`), left: 0, top: 0 });
   const sheet = join(work, `sheet-${id}.png`);
   await sharp({ create: { width: sheetW, height: sheetH, channels: 3, background: '#e4e4e4' } }).composite(comp).png().toFile(sheet);
-  return { edge, framesUnder253: under, seam: Math.round(seam * 100) / 100, stepMedian: Math.round(steps[Math.floor(steps.length / 2)] * 100) / 100, posterEdge, ffprobe: ff, sheet };
+  return { edge, framesUnder253: under, seam: Math.round(seam * 100) / 100, near: r2(near), source, posterEdge, ffprobe: ff, sheet };
 }
 
 const sha8 = (f) => createHash('sha1').update(readFileSync(f)).digest('hex').slice(0, 8);
@@ -823,7 +832,7 @@ for (const id of only) {
     v: sha8(file), bytes, crf, posterBytes: webp.bytes, az0: r1(fit.az0), el: EL, fov: FOV,
     avifBytes: avif.bytes, stillBytes: half.bytes, clock: FROZEN ? 'frozen' : 'live', fog: FOG,
     dist: Math.round(fit.dist * 10) / 10, margin: { left: r3(m.left), right: r3(m.right), top: r3(m.top), bottom: r3(m.bottom) },
-    seam: checked.seam, edgeMin: Math.min(checked.edge, ...Object.values(checked.posterEdge)), pageDiff: look.island.film,
+    seam: checked.seam, seamNear: checked.near, edgeMin: Math.min(checked.edge, ...Object.values(checked.posterEdge)), pageDiff: look.island.film,
   };
   if (MANIFEST !== 'none') {
     manifest.made = made;
@@ -843,7 +852,7 @@ for (const id of only) {
     `  record ${rec.frames} frames, ${rec.msPerFrame} ms a frame, idle steps ${rec.stepsWithoutCallbacks}; film ${(bytes / 1024).toFixed(1)} KB at crf ${crf} (${tried.map(([c, b]) => `${c}: ${Math.round(b / 1024)} KB`).join(', ')})\n` +
     `  posters: webp ${webp.bytes} B q${webp.q}${webp.sharpChroma ? ' sharp chroma' : ''} ssim ${webp.ssim}, avif ${avif.bytes} B q${avif.q} ssim ${avif.ssim}, 120 webp ${half.bytes} B q${half.q}${half.sharpChroma ? ' sharp chroma' : ''} ssim ${half.ssim} (want ${r3(want)}, 0.975 for the 120)${x264Extra ? `; film without psy-rd (${x264Extra}) to keep its edge white` : ''}\n` +
     `  the page's look at the first view: island px ${look.islandPx}, mean |page - film frame| ${look.island.film} (air ${FOG ? 'kept' : 'dropped'}; ${look.island.other} with it ${FOG ? 'dropped' : 'kept'}); moving water px ${look.waterPx}, mean RGB page ${look.water.page.join(',')}, film ${look.water.film.join(',')} (${look.water.other.join(',')} the other air), mean |page - film| ${look.waterMad.film}; the white reaches ${look.reached} island px through the water (by ${look.reachedMad} on average there; the page's draw kept)\n` +
-    `  checks: film edge min ${checked.edge} (frames under 253: ${checked.framesUnder253}), posters' edge ${JSON.stringify(checked.posterEdge)}, seam ${checked.seam} vs median step ${checked.stepMedian}\n` +
+    `  checks: film edge min ${checked.edge} (frames under 253: ${checked.framesUnder253}), posters' edge ${JSON.stringify(checked.posterEdge)}, seam ${checked.seam} (its neighbouring steps ${checked.near}; in the frames before encoding ${checked.source.seam} beside ${checked.source.near})\n` +
     `  ffprobe: ${ff.duration} s, ${ff.frames} frames, ${ff.size.join('x')}, ${ff.profile}, ${ff.pix_fmt}, ${ff.fps}, ${ff.colour}, audio ${ff.audio}; sheet ${checked.sheet}; ${((Date.now() - t0) / 1000).toFixed(0)} s` +
     (problems.length ? `\n  problems: ${[...new Set(problems)].slice(0, 4).join(' | ')}` : ''));
 }

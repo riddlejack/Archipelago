@@ -19,10 +19,13 @@ interface Props {
 }
 const { current, mode } = Astro.props;
 
-type Loops = { islands?: Record<string, { v?: string }> };
+type Loops = { islands?: Record<string, { v?: string }>; film?: { v: string; order: string[]; tile: number[] } };
 const found = import.meta.glob<Loops>('../islands/page/nav-loops.json', { eager: true, import: 'default' });
 const loops: Loops = Object.values(found)[0] ?? {};
 const base = (import.meta.env.BASE_URL ?? '/').replace(/\/$/, '');
+// the six turns as one film, each island's tile its place in it (tools/ship/nav-turns.mjs)
+const turns = loops.film ? `${base}/_islands/nav/turns.mp4?v=${loops.film.v}` : undefined;
+const tileOf = (id: string) => loops.film?.order.indexOf(id) ?? -1;
 const fileOf = (id: string, name: string) => {
   const v = loops.islands?.[id]?.v;
   return `${base}/_islands/${id}/nav/${name}${v ? `?v=${v}` : ''}`;
@@ -33,7 +36,7 @@ const items = ORDER.filter((id) => !HIDDEN_ROOMS.includes(id) || id === current)
   const href = mode === 'page' || isHere ? `${ISLANDS_HREF}?island=${id}` : (r.href ?? `/photography/${id}/`);
   // round the circle from the top, clockwise, in the islands' order
   const a = -90 + (360 * i) / all.length;
-  return { id, name: r.title, href, isHere, a, still: fileOf(id, 'turn.webp'), film: fileOf(id, 'turn.mp4'), made: !!loops.islands?.[id] };
+  return { id, name: r.title, href, isHere, a, still: fileOf(id, 'turn.webp'), made: !!loops.islands?.[id] };
 });
 const here = items.find((it) => it.isHere) ?? items[0];
 ---
@@ -49,7 +52,7 @@ const here = items.find((it) => it.isHere) ?? items[0];
     {ISLES.other}
     <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 7.5 6 4l3.5 3.5" /></svg>
   </button>
-  <nav class="ring__wheel" id={`ring-${mode}`} aria-label={ISLES.ring} data-ring-wheel data-isles data-play="always" hidden>
+  <nav class="ring__wheel" id={`ring-${mode}`} aria-label={ISLES.ring} data-ring-wheel data-isles data-play="always" data-turns={turns} hidden>
     <ul data-ring-list>
       {
         items.map((it) => (
@@ -57,7 +60,7 @@ const here = items.find((it) => it.isHere) ?? items[0];
             <a class="ring__isle" href={it.href} data-isle={it.id} data-room-link={mode === 'page' ? it.id : undefined} aria-current={it.isHere ? 'true' : undefined} data-clear>
               <span class="ring__turn" aria-hidden="true">
                 {it.made && <img src={it.still} alt="" width="120" height="80" decoding="async" />}
-                {it.made && <video muted loop playsinline preload="none" data-film={it.film} tabindex="-1" disablepictureinpicture />}
+                {it.made && tileOf(it.id) >= 0 && <canvas class="isles__film" width="240" height="160" data-tile={tileOf(it.id)} />}
               </span>
               <span class="ring__name">{it.name}</span>
             </a>
@@ -228,7 +231,7 @@ const here = items.find((it) => it.isHere) ?? items[0];
     isolation: isolate;
   }
   .ring__turn img,
-  .ring__turn video {
+  .ring__turn canvas {
     position: absolute;
     inset: 0;
     width: 100%;
@@ -236,17 +239,17 @@ const here = items.find((it) => it.isHere) ?? items[0];
     object-fit: contain;
     mix-blend-mode: multiply;
   }
-  .ring__turn video {
+  .ring__turn canvas {
     opacity: 0;
     transition: opacity var(--dur-1) var(--ease);
   }
-  .ring__turn video[data-on] {
+  .ring__turn canvas[data-on] {
     opacity: 1;
   }
   .ring__turn img {
     transition: opacity var(--dur-1) var(--ease);
   }
-  .ring__turn:has(video[data-on]) img {
+  .ring__turn:has(canvas[data-on]) img {
     opacity: 0;
   }
   .ring__name {
@@ -278,6 +281,10 @@ const here = items.find((it) => it.isHere) ?? items[0];
     .ring__here-turn {
       width: 51px;
       height: 34px;
+    }
+    /* the islands page's phone names the island beside Enter, under this row: the control alone here */
+    .ring[data-mode='page'] .ring__here {
+      display: none;
     }
     .ring__turn {
       width: 78px;

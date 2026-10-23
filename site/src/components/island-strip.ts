@@ -89,21 +89,68 @@ function wireMarker(row: HTMLElement): void {
   new ResizeObserver(replace).observe(row);
 }
 
-/** The loops. `always`: each turns from when the page is ready; `hover`: one turns while a pointer (or the focus) is on
- *  it and stops where it is when it leaves. Never under reduced motion. Nothing loads before `ready`. */
+/** The one film of the six turns (tools/ship/nav-turns.mjs: the islands side by side, 240 x 160 each), played by
+ *  one hidden video for the whole page, each island's part of every frame drawn into the canvases that want it. Six
+ *  films playing at once halved the island's frame rate; one decoder and six small draws a frame did not. */
+const TILE: [number, number] = [240, 160];
+const wants = new Set<HTMLCanvasElement>();
+let film: HTMLVideoElement | null = null;
+function player(src: string): HTMLVideoElement {
+  if (film) return film;
+  const v = document.createElement('video');
+  v.muted = true;
+  v.loop = true;
+  v.playsInline = true;
+  v.preload = 'auto';
+  v.setAttribute('aria-hidden', 'true');
+  v.tabIndex = -1;
+  // in the page (a hidden film is not decoded everywhere), a pixel out of the way
+  v.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none';
+  v.src = src;
+  document.body.appendChild(v);
+  const draw = (): void => {
+    for (const c of wants) {
+      const t = Number(c.dataset.tile);
+      const g = c.getContext('2d');
+      if (!g || !(t >= 0)) continue;
+      g.drawImage(v, t * TILE[0], 0, TILE[0], TILE[1], 0, 0, c.width, c.height);
+      if (!c.hasAttribute('data-on')) c.setAttribute('data-on', '');
+    }
+  };
+  const rvfc = (v as HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number }).requestVideoFrameCallback?.bind(v);
+  if (rvfc) {
+    const each = (): void => {
+      draw();
+      rvfc(each);
+    };
+    rvfc(each);
+  } else {
+    const each = (): void => {
+      if (!v.paused) draw();
+      requestAnimationFrame(each);
+    };
+    requestAnimationFrame(each);
+  }
+  film = v;
+  return v;
+}
+function want(src: string, c: HTMLCanvasElement, on: boolean): void {
+  if (on) wants.add(c);
+  else wants.delete(c);
+  const v = on || film ? player(src) : null;
+  if (!v) return;
+  if (wants.size && v.paused) void v.play().catch(() => undefined);
+  else if (!wants.size && !v.paused) v.pause();
+}
+
+/** The loops. `always`: each turns from when the page is ready while its strip is shown; `hover`: one turns while a
+ *  pointer (or the focus) is on it and stops where it is when it leaves. Never under reduced motion. Nothing loads
+ *  before `ready`. */
 function wireLoops(nav: HTMLElement, ready: Promise<void>): void {
+  const src = nav.dataset.turns;
+  if (!src) return;
   const always = nav.dataset.play === 'always';
-  const films = [...nav.querySelectorAll<HTMLVideoElement>('video[data-film]')];
-  const load = (v: HTMLVideoElement): void => {
-    if (v.src) return;
-    v.src = v.dataset.film!;
-    v.addEventListener('playing', () => v.setAttribute('data-on', ''), { once: true });
-  };
-  const play = (v: HTMLVideoElement): void => {
-    if (reduced.matches) return;
-    load(v);
-    void v.play().catch(() => undefined);
-  };
+  const canvases = [...nav.querySelectorAll<HTMLCanvasElement>('canvas[data-tile]')];
   if (always) {
     // only while the strip is shown (the ring's wheel says when it opens and closes: isles:open, isles:close; a strip
     // left out by a switch never plays)
@@ -112,10 +159,7 @@ function wireLoops(nav: HTMLElement, ready: Promise<void>): void {
     let isReady = false;
     const all = (): void => {
       const on = isReady && shown() && !reduced.matches;
-      for (const v of films) {
-        if (on) play(v);
-        else v.pause();
-      }
+      for (const c of canvases) want(src, c, on);
     };
     void ready.then(() => {
       isReady = true;
@@ -128,17 +172,17 @@ function wireLoops(nav: HTMLElement, ready: Promise<void>): void {
   }
   let armed = false;
   void ready.then(() => (armed = true));
-  for (const v of films) {
-    const item = v.closest<HTMLElement>('[data-isle]');
+  for (const c of canvases) {
+    const item = c.closest<HTMLElement>('[data-isle]');
     if (!item) continue;
     const on = (): void => {
-      if (armed) play(v);
+      if (armed && !reduced.matches) want(src, c, true);
     };
     item.addEventListener('pointerenter', (e) => {
       if (e.pointerType === 'mouse' && canHover.matches) on();
     });
     item.addEventListener('focus', on);
-    const off = (): void => v.pause();
+    const off = (): void => want(src, c, false);
     item.addEventListener('pointerleave', off);
     item.addEventListener('blur', off);
   }
