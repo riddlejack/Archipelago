@@ -24,7 +24,7 @@
 // alone), ?thumpercall=old (the prompt where it stood until October 16). window.__stsDunes has the state.
 import { governor } from '../../../components/room/governor';
 import { mountDuneScene, DUNE_WORDS, inkOn } from '../../lab/_sand-to-sea-cast';
-import { LEAD, TAIL, PHOTO_AR, SKY_RGB, SKY_V, dunesFoot, lumOfLab, setDunesRailInk, type DunesInk } from './_dunes-field';
+import { LEAD, TAIL, PHOTO_AR, SKY_RGB, SKY_V, dunesFoot, lumOfLab, setDunesCardRange, setDunesRailInk, type DunesInk } from './_dunes-field';
 
 const RENDITIONS = [1100, 2200, 4400].map((w) => ({ w, src: `/photos/sand-to-sea/dunes-5107-${w}.jpg` }));
 const TIER_DPR = [2, 1.5, 1, 1, 1];
@@ -56,7 +56,7 @@ if (room && slot && stage && host && q.get('dunes') !== 'off') {
   const gov = governor();
 
   // ---- the geometry (page px), read on layout changes only
-  const G = { top: 0, bottom: 0, vh: window.innerHeight, vw: window.innerWidth, left: 0, hostH: window.innerHeight, railBottom: 0, callM: 0, callTop: 0 };
+  const G = { top: 0, bottom: 0, vh: window.innerHeight, vw: window.innerWidth, left: 0, hostH: window.innerHeight, railBottom: 0, callM: 0, callTop: 0, featherTop: 0, featherH: 0, footH: 0 };
   /** the prompt's line (px: 20 px at 1.4, _Dunes.astro), and the sky it keeps under it over the crest (px) */
   const CALL_H = 28;
   const CALL_CLEAR = 20;
@@ -76,6 +76,12 @@ if (room && slot && stage && host && q.get('dunes') !== 'off') {
     G.vh = window.innerHeight;
     G.vw = document.documentElement.clientWidth;
     G.left = pinnedLayout ? r.left : 0;
+    // the feathers (_Dunes.astro): the top one into the sky tone, on the page; the foot into the Atlas's ground, at
+    // the stage's foot (it moves with the stage)
+    const fe = slot.querySelector<HTMLElement>('.sts-dunes__feather')?.getBoundingClientRect();
+    G.featherTop = fe ? fe.top + Y : 0;
+    G.featherH = fe ? fe.height : 0;
+    G.footH = slot.querySelector<HTMLElement>('.sts-dunes__foot')?.getBoundingClientRect().height ?? 0;
     if (pinnedLayout) slot.style.setProperty('--sts-dunes-left', `${G.left}px`);
     // the rail's last line over the scene: the foot of its last block of words
     let rb = 0;
@@ -205,6 +211,48 @@ if (room && slot && stage && host && q.get('dunes') !== 'off') {
     inkCache.set(key, ink);
     return ink;
   };
+
+  // ---- what is painted behind a line of the chapter card's words (window px)
+  // The photograph's luminance at each place, under the top feather's sky (its fall, _Dunes.astro FALL) and the
+  // foot's ground (55% at 38% up its height, all of it at its foot) where they reach: they lie over the photograph in
+  // the screen's own (sRGB) values, so the luminance is mixed in those.
+  const FALL = [1, 0.97, 0.88, 0.74, 0.57, 0.4, 0.25, 0.13, 0.05, 0.01, 0];
+  const toS = (l: number) => (l <= 0.0031308 ? 12.92 * l : 1.055 * l ** (1 / 2.4) - 0.055);
+  const toL = (s: number) => (s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4);
+  const SKY_L = 0.2126 * toL(SKY_RGB[0] / 255) + 0.7152 * toL(SKY_RGB[1] / 255) + 0.0722 * toL(SKY_RGB[2] / 255);
+  const over = (l: number, c: number, a: number) => (a <= 0 ? l : toL(toS(l) * (1 - a) + toS(c) * a));
+  const featherA = (t: number) => {
+    if (t <= 0) return 1;
+    if (t >= 1) return 0;
+    const k = t * (FALL.length - 1);
+    const i = Math.floor(k);
+    return FALL[i] + (FALL[i + 1] - FALL[i]) * (k - i);
+  };
+  const footA = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t < 0.62 ? (0.55 * t) / 0.62 : 0.55 + (0.45 * (t - 0.62)) / 0.38);
+  const cardRange = (top: number, bottom: number, left: number, right: number, y: number): [number, number] | null => {
+    if (!pinnedLayout || !lumTable) return null;
+    const P = place(y);
+    if (P.op < 0.02 || bottom <= P.top || top >= P.top + G.vh) return null;
+    const groundL = lumOfLab(dunesFoot() ?? [0.87, 0.012, 0.045]);
+    const s = Math.max(G.vw / PHOTO_AR, G.hostH);
+    const w = s * PHOTO_AR;
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (let yy = Math.max(top, P.top); yy <= Math.min(bottom, P.top + G.vh); yy += 2) {
+      const v = 0.5 + (yy - P.top - G.hostH / 2) / s;
+      const j = clamp(Math.round(v * LH), 0, LH - 1);
+      const fa = G.featherH > 0 ? featherA((yy + y - G.featherTop) / G.featherH) : 0;
+      const ga = G.footH > 0 ? footA((yy - (P.top + G.vh - G.footH)) / G.footH) : 0;
+      for (let xx = left - 2; xx <= right + 2; xx += 3) {
+        const u = 0.5 + (xx - G.vw / 2) / w;
+        const l = over(over(lumTable[j * LW + clamp(Math.round(u * LW), 0, LW - 1)], SKY_L, fa), groundL, ga);
+        if (l < lo) lo = l;
+        if (l > hi) hi = l;
+      }
+    }
+    return lo <= hi ? [lo, hi] : null;
+  };
+  setDunesCardRange(cardRange);
 
   // ---- the scene
   readTail();
@@ -340,5 +388,6 @@ if (room && slot && stage && host && q.get('dunes') !== 'off') {
     place: () => place(window.scrollY),
     state: () => ({ onScreen, live, planted, toy: lastState, tier: gov.tier }),
     railInk,
+    cardRange,
   };
 }

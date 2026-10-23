@@ -21,13 +21,20 @@
 // worst case over its height): the sections and the slots' texts once per layout, the rail's blocks every frame from
 // the field at their place on the screen. Where neither the light nor the dark inks reach 4.5:1 (inside a slot's turn
 // only) the block takes white or near-black. No halo, no scrim.
+// The chapter card's names over the dune scene (components/room/ChapterRail.astro, the names a room inks itself): the
+// card stands at the window's foot, where the scene's shadowed crest and its sand come up behind it while the room's
+// inks are still the sand's, so the names take near-black or white by what is painted behind them (the photograph's own
+// pixels under the scene's feathers, _dunes.ts): the card as a whole the one that reads better on the marked name, and
+// a name that ink cannot carry (under NAME_FLOOR) the other (white on the shadowed crest while the others stand on the
+// sand), so the names change ink together, not one by one across the sand; the marked name in full, the others drawn
+// toward the ground only as far as NAME_MIN. Elsewhere the card keeps the room's inks.
 // Also: the greening instrument's stop for the part of the room across the middle of the screen.
 // Debug: ?ground=off (no field: the room's own ambient), ?ground=flat (the three grounds without the photographs' colours).
 import { registerRoomLayer, type LayerHosts, type LayerState } from '../../../components/room/layers';
 import edgesDoc from './_edges.json';
 import { backCrest, fieldLab, frontCrest, nightGeom, publishNightEnds, type NightGeom } from './_night-sky-field';
 import { SCREENS as GREEN_SCREENS, WET_REACH, WET_U, greeningLab, wetEdgeU } from './_greening-field';
-import { GROUND_FROM as DUNES_GROUND_FROM, dunesLab, dunesRailInk } from './_dunes-field';
+import { GROUND_FROM as DUNES_GROUND_FROM, dunesCardRange, dunesLab, dunesRailInk } from './_dunes-field';
 import { MARKS as GREEN_MARKS } from '../../lab/_sand-to-sea-greening';
 import { seaField } from './_sea-field';
 
@@ -92,6 +99,35 @@ const lumHex = (hex: string) => {
   return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
 };
 const ratio = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+/** The contrast a chapter card's name not marked keeps over the dune scene (3:1 is the floor; the photograph's
+ *  luminance is read from a small copy of it, so a little is kept in hand). */
+const NAME_MIN = 4.5;
+/** Under this (on the photograph as _dunes.ts reads it), a name not marked leaves the card's ink for the other. */
+const NAME_FLOOR = 3.4;
+/** A colour between two (#rrggbb) at t, mixed in linear light, as #rrggbb. */
+const mixLin = (a: string, b: string, t: number) => {
+  const lin = (h: string) => [0, 2, 4].map((i) => {
+    const s = parseInt(h.slice(1 + i, 3 + i), 16) / 255;
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  });
+  const [p, r] = [lin(a), lin(b)];
+  return '#' + p.map((v, i) => {
+    const x = v + (r[i] - v) * t;
+    const s = x <= 0.0031308 ? x * 12.92 : 1.055 * x ** (1 / 2.4) - 0.055;
+    return Math.round(Math.min(1, Math.max(0, s)) * 255).toString(16).padStart(2, '0');
+  }).join('');
+};
+/** The ink of a card's name not marked: `full` (white or near-black) drawn toward `toward` as far as it can go and
+ *  still keep NAME_MIN on the ground's extreme `edge` (luminance), in steps of an eighth (so a scroll rewrites it rarely). */
+const nameInk = (full: string, toward: string, edge: number) => {
+  let best = full;
+  for (let k = 1; k <= 8; k++) {
+    const c = mixLin(full, toward, k / 8);
+    if (ratio(lumHex(c), edge) < NAME_MIN) break;
+    best = c;
+  }
+  return best;
+};
 
 interface InkSet {
   key: string;
@@ -133,6 +169,9 @@ if (q !== 'off') {
   // the greening's title: on the page it takes its place's ink (below); while it is held in the window (after a fling,
   // or at rest in the passage: _greening.ts) it takes the ink of the ground behind it there
   let gTitle: { el: HTMLElement; top: number; h: number; home: InkSet; was: boolean } | null = null;
+  // the chapter card and its names: their boxes in the window (the card is held to it), read on layout changes
+  let card: HTMLElement | null = null;
+  let names: { a: HTMLElement; top: number; bottom: number; left: number; right: number; key: string }[] = [];
   const heldInk = (y: number) => {
     if (!gTitle) return;
     const held = gTitle.el.classList.contains('is-held');
@@ -371,6 +410,16 @@ if (q !== 'off') {
     }
     // the rail's blocks
     const desk = window.matchMedia('(min-width: 960px)').matches;
+    // the chapter card's names (the card is shown only on a wide window: ChapterRail.astro)
+    for (const n of names) clearName(n);
+    card = room.querySelector<HTMLElement>('[data-chapter-rail]');
+    names = [];
+    if (card && desk && card.dataset.fill !== 'old') {
+      for (const a of card.querySelectorAll<HTMLElement>('.chapters__link')) {
+        const r = (a.querySelector<HTMLElement>('.chapters__label') ?? a).getBoundingClientRect();
+        if (r.height > 0) names.push({ a, top: r.top, bottom: r.bottom, left: r.left, right: r.right, key: '' });
+      }
+    }
     const railEls = [...room.querySelectorAll<HTMLElement>('.rail .rail__title, .rail .rail__now, .rail [data-sts-ink]')];
     rail = railEls.map((el) => {
       const r = el.getBoundingClientRect();
@@ -413,9 +462,59 @@ if (q !== 'off') {
     lastStop = '';
   };
 
+  const clearName = (n: (typeof names)[number]) => {
+    if (!n.key) return;
+    n.key = '';
+    for (const v of ['--ink', '--ink-muted', '--accent']) n.a.style.removeProperty(v);
+    delete n.a.dataset.nameInk;
+  };
+  /** The card's names over the dune scene, each by the photograph behind it; elsewhere the room's inks. */
+  const cardInks = (y: number) => {
+    if (!card) return;
+    const kBlack = lumHex(BLACK.ink);
+    // what is behind each name, and how each ink reads on it (near-black on the darkest, white on the lightest)
+    const behind = names.map((n) => {
+      const range = dunesCardRange(n.top, n.bottom, n.left, n.right, y);
+      const marked = n.a.hasAttribute('aria-current');
+      return range ? { n, lo: range[0], hi: range[1], black: ratio(kBlack, range[0]), white: ratio(1, range[1]), need: marked ? 4.5 : NAME_FLOOR, marked } : { n, lo: 0, hi: 0, black: 0, white: 0, need: 0, marked };
+    });
+    const over = behind.filter((b) => b.need > 0);
+    // the card's ink, which each name takes unless it cannot read there: the one that reads better on the marked name
+    // (or, with none marked over the scene, on the worst name). A function of the scroll position alone, so the card
+    // is the same arriving from above or below.
+    const by = over.some((b) => b.marked) ? over.filter((b) => b.marked) : over;
+    const worst = (k: 'black' | 'white') => Math.min(...by.map((b) => b[k] / b.need));
+    const cardInk: 'black' | 'white' = !over.length ? (room?.dataset.ink === 'day' ? 'black' : 'white') : worst('white') > worst('black') ? 'white' : 'black';
+    const sides = new Set<string>();
+    for (const b of behind) {
+      if (!b.need) {
+        clearName(b.n);
+        sides.add(room?.dataset.ink === 'day' ? 'dark' : 'light');
+        continue;
+      }
+      // a name the card's ink cannot carry (under NAME_FLOOR, or the marked one under 4.5) takes the other where the
+      // other does better: the shadowed crest under one name while the rest stand on the sand
+      const other = cardInk === 'black' ? 'white' : 'black';
+      const dk = b[cardInk] < b.need && b[other] > b[cardInk] ? other : cardInk;
+      sides.add(dk === 'black' ? 'dark' : 'light');
+      const full = dk === 'black' ? BLACK.ink : WHITE.ink;
+      const ink = b.marked ? full : dk === 'black' ? nameInk(full, /^#[0-9a-f]{6}$/i.test(DARK.muted) ? DARK.muted : '#5f5140', b.lo) : nameInk(full, LIGHT.muted, b.hi);
+      if (ink === b.n.key) continue;
+      b.n.key = ink;
+      for (const v of ['--ink', '--ink-muted', '--accent']) b.n.a.style.setProperty(v, ink);
+      b.n.a.dataset.nameInk = dk;
+    }
+    const names_ = over.length ? (sides.size > 1 ? 'none' : [...sides][0]) : undefined;
+    if (card.dataset.names !== names_) {
+      if (names_) card.dataset.names = names_;
+      else delete card.dataset.names;
+    }
+  };
+
   const frame = (st: LayerState) => {
     if (!room) return;
     const y = st.scrollY;
+    cardInks(y);
     for (const b of rail) {
       const s0 = b.sticky ? (dawn && y + b.bottom > dawn.from && y + b.top < dawn.g.gapBot ? dawnInk(b, y + b.top, y + b.bottom, y) : inkFor(y + b.top, y + b.bottom)) : inkFor(b.top, b.bottom);
       // over the dune scene (pinned under the rail): the ink from the photograph's pixels behind the block (_dunes.ts)
@@ -603,6 +702,9 @@ if (q !== 'off') {
       measure(true);
       lastSt = st;
       frame(st);
+      // the card's mark moving: a name's ink (marked or not) follows at once, not on the next scroll
+      const nav = room.querySelector('[data-chapter-rail]');
+      if (nav) new MutationObserver(() => cardInks(window.scrollY)).observe(nav, { subtree: true, attributes: true, attributeFilter: ['aria-current'] });
       const again = () =>
         requestAnimationFrame(() => {
           measure();
