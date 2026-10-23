@@ -34,7 +34,7 @@ const { id } = Astro.props;
 </script>
 <div class="room-end" data-room-end>
   <NextRoom id={id} />
-  <p class="room-end__back"><a class="room-end__link" href={`${ISLANDS_HREF}?island=${id}`}>{BACK}</a></p>
+  <p class="room-end__back"><a class="room-end__link" href={`${ISLANDS_HREF}?island=${id}`}><span>{BACK}</span></a></p>
   <p class="room-end__standing">{STANDING}</p>
 </div>
 
@@ -55,50 +55,32 @@ const { id } = Astro.props;
   .room-end__back {
     margin: 6px 0 0;
   }
-  /* The way back, in the doors' two dresses (islands/page/chrome.ts DOORS, html[data-doors]; the islands page's Enter
-     and How this was made wear the same): pill, a quiet filled pill in the colophon's own ink (a tint of it behind
-     its words, so it reads on every room's ground), its arrow leaning back under a pointer; words, the same words and
-     arrow, underlined. Each is a finger's height (44 px). */
+  /* The way back (R10, October 23, 2026): the same quiet words as at the right end of the room's bottom bar
+     (RoomBar.astro, styles/photo-bars.css .photo-back), in the colophon's own ink: an arrow leaning back under a
+     pointer, the underline under the words coming in under a pointer. No pill or button (Jack, review 4: it read as a stock rounded-corner button). A finger's height (44 px). */
   .room-end__back a {
     display: inline-flex;
     align-items: center;
     gap: 10px;
     min-height: 44px;
-    box-sizing: border-box;
-    padding: 0 20px 0 17px;
-    border-radius: 999px;
-    background: color-mix(in oklab, var(--ink, #ebe7e0) 13%, transparent);
     font: 400 15px/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     color: var(--ink, #ebe7e0);
     text-decoration: none;
-    transition: background-color 150ms ease;
   }
   .room-end__back a::before {
     content: '←';
     display: inline-block;
     transition: transform 150ms ease;
   }
-  :global(html[data-doors='words']) .room-end__back a::before {
-    margin-right: 10px;
-  }
-  /* (an inline block, so the underline runs under the words and not under the arrow, an inline block of its own) */
-  :global(html[data-doors='words']) .room-end__back a {
-    display: inline-block;
-    line-height: 44px;
-    padding: 0;
-    border-radius: 0;
-    background: none;
+  .room-end__back a > span {
     text-decoration: underline;
     text-decoration-thickness: 1px;
-    text-decoration-color: color-mix(in oklab, currentColor 40%, transparent);
     text-underline-offset: 5px;
+    text-decoration-color: color-mix(in oklab, currentColor 40%, transparent);
+    transition: text-decoration-color 150ms ease;
   }
   @media (hover: hover) {
-    .room-end__back a:hover {
-      background: color-mix(in oklab, var(--ink, #ebe7e0) 22%, transparent);
-    }
-    :global(html[data-doors='words']) .room-end__back a:hover {
-      background: none;
+    .room-end__back a:hover > span {
       text-decoration-color: currentColor;
     }
     .room-end__back a:hover::before {

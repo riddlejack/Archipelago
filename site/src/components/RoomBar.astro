@@ -1,0 +1,79 @@
+---
+// A room's bottom bar (R10, October 23, 2026): the islands page's own bar, in the same place and the same dress, so
+// the photography section has one model: the main site's band on top (SiteBar.astro), this at the foot. At its left the
+// six islands (IslandStrip.astro: another island leads to its room, by that island's descent, islands/page/trip.ts;
+// this room's own island leads back to it), or with ?switcher=ring the "Other islands" control (IslandRing.astro). At
+// its right, where Enter stands on the islands page, the way back to this room's island, in the same words as at the
+// room's end (RoomEnd.astro); ?back=strip leaves it to the strip's current island.
+//
+// Fixed to the window's foot. It comes and goes with the band (SiteBar.astro sets html[data-bars]): there at the top
+// of the room and whenever a scroll up brings the band back; away while the visitor scrolls on down. A transform
+// transition on the compositor, the band's own clock; nothing placed per frame by script (the two-rate rule). The
+// room's chapter card stands above it while it is there (ChapterRail.astro reads --foot-lift).
+//
+// A phone: the six islands alone, the current one the way back (no room for the words beside them).
+import IslandStrip from './IslandStrip.astro';
+import IslandRing from './IslandRing.astro';
+import { ISLANDS_HREF, ISLES, type IslandId } from '../islands/page/words';
+import '../styles/photo-bars.css';
+
+interface Props {
+  current: IslandId;
+}
+const { current } = Astro.props;
+---
+
+<div class="roombar photo-foot pkit" data-roombar>
+  <div class="roombar__isles">
+    <div class="roombar__strip"><IslandStrip current={current} mode="room" /></div>
+    <div class="roombar__ring"><IslandRing current={current} mode="room" /></div>
+  </div>
+  <a class="photo-back roombar__back" href={`${ISLANDS_HREF}?island=${current}`}><span>{ISLES.back}</span></a>
+</div>
+
+<style>
+  .roombar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 1000;
+    height: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px));
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    transform: none;
+  }
+  .roombar__isles {
+    min-width: 0;
+  }
+  :global(html[data-bars='away']) .roombar:not(:focus-within) {
+    transform: translateY(calc(100% + 2px));
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    :global(html[data-bars-armed]) .roombar {
+      transition: transform 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
+    }
+  }
+  :global(html[data-switcher='ring']) .roombar__strip,
+  :global(html:not([data-switcher='ring'])) .roombar__ring,
+  :global(html[data-back='strip']) .roombar__back {
+    display: none;
+  }
+  @media (max-width: 719px) {
+    .roombar {
+      gap: var(--s-3);
+    }
+    .roombar__isles {
+      flex: 1;
+    }
+    .roombar__back {
+      display: none;
+    }
+  }
+</style>
+<style is:global>
+  /* the room's chapter card stands above the bar while the bar is there (ChapterRail.astro, --foot-lift) */
+  html[data-bars='flow'],
+  html[data-bars='shown'] {
+    --foot-lift: calc(64px + env(safe-area-inset-bottom, 0px));
+  }
+</style>

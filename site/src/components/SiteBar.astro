@@ -1,90 +1,63 @@
 ---
-// The site bar (round eight, Jack's review 8 asked for one bar across the top, in every room and on every island, to move between them all). The same object as the islands page's top
-// (lab/islands.astro, .ident and nav.rooms): at the left the wordmark, his name (to /) / Photography (to the islands
-// page at this room's island; components/Wordmark.astro, the one slot both pages share) and a pill, "Back to the
-// island", to the same address; at the right the six names in the islands' ORDER (islands/page/words.ts), each to
-// its room, the current one in the full ink with a 1.5 px rule under it and aria-current="page". A room hidden from
-// the navigation (lib/live.ts) is left out unless it is the current one.
-// Every word is in words.ts (STAND-IN marks what is not Jack's).
+// The rooms' band (R10, October 23, 2026; Jack's fourth look: the rooms show the site's band and crumb and the islands' own page does not, so the section did not hang together). One model for the photography section: the main site's
+// band on top, the same in every room as on the islands page (lab/islands.astro, its framed layout) and on every
+// main-site page: his name (components/kit/Wordmark.astro) at the left, Photography, Projects, About
+// (components/kit/Nav.astro) at the right with Photography marked current, on the kit's light ground, --nav-h tall.
+// The six islands and the way back to the island are the section's own bar at the window's foot (RoomBar.astro).
+// The kit's names reach the band through a scope (lib/kit-scope.ts: tokens.css as `.pkit` declarations), since a room
+// cannot load tokens.css; its look is styles/photo-bars.css (the band's rules from components/kit/Page.astro).
+// ?crumb=keep (PhotoSwitches.astro): "/ Photography" after his name, a link to the islands page at this room's island.
 //
-// Where it stands (Room.astro places it): in flow at the very top of the room, inside the element that carries the
-// room's --ink, --ink-muted and --ambient, across the rail and the photographs' column, 56 px tall, with nothing behind
-// it but the room's own ground and its words in the room's inks (they change with the day and night grounds as the
-// rest of the room's words do). over="scene": the room draws a scene behind those 56 px, so the words take the islands
-// page's light inks and its halo there (html[data-chrome] .void) and the pill its faint frosted fill.
-//
-// Coming back: once the page has scrolled past the bar, a scroll up of 40 px or more brings it down fixed at the top
-// (a transform transition, 220 ms), on the room's ground at 86% with a blur behind; a scroll down sends it away; at the
-// top it is in flow again. One passive scroll listener toggles classes; nothing is placed per frame by script (the
-// two-rate rule: a script-placed layer shakes on his 120 Hz screen). Its slot keeps the 56 px in the flow while it is
-// fixed, so nothing under it moves when it goes from the flow to the window and back.
-//
-// A phone: the six names fold into one control (a <details>) that opens the list under the bar. They fold under 960 px
-// (beside the left part they need about 860 px of the bar); under 720 px, with the pill there, "/ Photography" is left
-// out too (the pill goes to the same place; a 390 px phone has 358 px for the row).
-//
-// The kit (October 21, 2026): the bar's words in the kit's text face (Schibsted Grotesk), and "Back to the island" the
-// kit's quiet filled button instead of the pill: filled, no line, radius 8 px, the fill one step lighter under a
-// pointer over 120 ms; the dark ground's fill and label on a night ground and over a scene, the light ground's on a day
-// ground (.room[data-ink='day']). The values are the kit's (styles/tokens.css), copied in ../styles/photography-kit.css,
-// which this bar loads for the room (a room cannot load tokens.css: its sections carry a data-ground of their own).
-// ?kit=0 (components/Wordmark.astro sets data-kit-off): the faces and the pill as they were.
-import '../styles/photography-kit.css';
-import { ROOMS } from '../pages/photography/_home/_home';
-import { HIDDEN_ROOMS } from '../lib/live';
-import { BACK, FOLD, ISLANDS_HREF, LABELS, ORDER, ROOM_OF, WHERE, type IslandId } from '../islands/page/words';
-import Wordmark from './Wordmark.astro';
+// Where it stands (Room.astro places it): in flow at the very top of the room, across the rail and the column.
+// Coming back: once the page has scrolled past the band, a scroll up of 40 px or more brings it down fixed at the top
+// (a transform transition, 220 ms), with a hairline under it; a scroll down sends it away; at the top it is in flow
+// again. One passive scroll listener toggles classes and says where the band is on <html> (data-bars: flow, away,
+// shown) for the bottom bar, which comes and goes with it; nothing is placed per frame by script (the two-rate rule).
+// Its slot keeps the band's height in the flow while it is fixed, so nothing under it moves.
+// The rooms read this band by its hooks (keep them): [data-sitebar] (its height), .sitebar-slot .sitebar.is-shown
+// (Room.astro, Abisko, Holy Cities), data-shade (Wyoming sets it; the light band has no shade, so it changes nothing).
+import KitWordmark from './kit/Wordmark.astro';
+import KitNav from './kit/Nav.astro';
+import PhotoSwitches from './PhotoSwitches.astro';
+import { kitScopeCss, KIT_SCOPE } from '../lib/kit-scope';
+import { ISLANDS_HREF, ORDER, WHERE, type IslandId } from '../islands/page/words';
+import { DEV_TOOLS } from '../lib/devtools';
+import { SWITCH_SCRIPT } from '../lib/switches';
+import '../styles/fonts.css';
+import '../styles/photo-bars.css';
 
 interface Props {
-  /** The room's id (RoomConfig.id); an island's id marks it current and gives the pill its address. */
+  /** The room's id (RoomConfig.id); an island's id gives the crumb its address. */
   current?: string;
-  /** 'scene': the room draws a scene behind the bar's 56 px (light inks and the halo while it is in flow). */
+  /** Kept for the rooms that pass it (Wyoming draws a scene behind the band's place); the light band covers it. */
   over?: 'ground' | 'scene';
 }
 const { current, over = 'ground' } = Astro.props;
 const island = (ORDER as readonly string[]).includes(current ?? '') ? (current as IslandId) : null;
 const islandHref = island ? `${ISLANDS_HREF}?island=${island}` : ISLANDS_HREF;
-const rooms = ORDER.filter((id) => !HIDDEN_ROOMS.includes(id) || id === island).map((id) => {
-  const r = ROOMS[ROOM_OF[id]];
-  return { id, name: r.title, href: r.href ?? `/photography/${id}/`, current: id === island };
-});
+const scoped = kitScopeCss();
 ---
 
-<div class="sitebar-slot" data-sitebar-slot>
-  <nav class:list={['sitebar', { 'sitebar--back': !!island }]} data-sitebar data-over={over} data-shade={over === 'scene' ? 'off' : undefined} aria-label="Site">
-    <p class="sitebar__ident">
-      <Wordmark where={{ text: WHERE, href: islandHref }} />
-      {island && <a class="sitebar__back" href={islandHref}>{BACK}</a>}
-    </p>
-    <ul class="sitebar__rooms" aria-label={LABELS.rooms}>
-      {
-        rooms.map((r) => (
-          <li>
-            <a href={r.href} aria-current={r.current ? 'page' : undefined}>
-              {r.name}
-            </a>
-          </li>
-        ))
-      }
-    </ul>
-    <details class="sitebar__fold" data-sitebar-fold>
-      <summary>
-        {FOLD}
-        <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" /></svg>
-      </summary>
-      <ul aria-label={LABELS.rooms}>
-        {
-          rooms.map((r) => (
-            <li>
-              <a href={r.href} aria-current={r.current ? 'page' : undefined}>
-                {r.name}
-              </a>
-            </li>
-          ))
-        }
-      </ul>
-    </details>
-  </nav>
+<PhotoSwitches />
+{/* the review switches and ?kit=0 / ?mark=, which components/Wordmark.astro set while it stood here */}
+{DEV_TOOLS && <script is:inline set:html={SWITCH_SCRIPT} />}
+<script is:inline>
+  (function () {
+    var q = new URLSearchParams(location.search);
+    if (q.get('kit') === '0') document.documentElement.setAttribute('data-kit-off', '');
+    var m = q.get('mark');
+    if (m === 'gutter' || m === 'edge') document.documentElement.setAttribute('data-mark-at', m);
+  })();
+</script>
+<style is:inline set:html={scoped}></style>
+<div class={`sitebar-slot ${KIT_SCOPE}`} data-sitebar-slot>
+  <header class="sitebar photo-band" data-sitebar data-over={over}>
+    <span class="photo-band__ident">
+      <KitWordmark />
+      <a class="photo-crumb" href={islandHref}>{WHERE}</a>
+    </span>
+    <KitNav current="photography" />
+  </header>
 </div>
 
 <script>
@@ -92,7 +65,6 @@ const rooms = ORDER.filter((id) => !HIDDEN_ROOMS.includes(id) || id === island).
   const UP = 40; // px of scroll up, from wherever the last scroll down stopped, that bring the bar back
   for (const slot of document.querySelectorAll<HTMLElement>('[data-sitebar-slot]')) {
     const bar = slot.querySelector<HTMLElement>('[data-sitebar]');
-    const fold = slot.querySelector<HTMLDetailsElement>('[data-sitebar-fold]');
     if (!bar) continue;
     let top = 0;
     let foot = 0;
@@ -110,6 +82,8 @@ const rooms = ORDER.filter((id) => !HIDDEN_ROOMS.includes(id) || id === island).
       state = next;
       bar.classList.toggle('is-pinned', next !== 'flow');
       bar.classList.toggle('is-shown', next === 'shown');
+      // where the band is, for the bottom bar (RoomBar.astro), which comes and goes with it
+      document.documentElement.dataset.bars = next;
       if (next === 'flow') {
         cancelAnimationFrame(armTimer);
         bar.classList.remove('is-armed');
@@ -117,7 +91,6 @@ const rooms = ORDER.filter((id) => !HIDDEN_ROOMS.includes(id) || id === island).
         // fixed and out of sight first, with no transition; the transition only from the next frame on
         armTimer = requestAnimationFrame(() => (armTimer = requestAnimationFrame(() => bar.classList.add('is-armed'))));
       }
-      if (next !== 'shown' && fold) fold.open = false;
     };
     let last = scrollY;
     let up = 0;
@@ -133,7 +106,10 @@ const rooms = ORDER.filter((id) => !HIDDEN_ROOMS.includes(id) || id === island).
       set(up >= UP ? 'shown' : 'away');
     };
     measure();
+    document.documentElement.dataset.bars = state;
     onScroll();
+    // the bottom bar's transition only once the first state is set (no slide at the page's first paint)
+    requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.setAttribute('data-bars-armed', '')));
     addEventListener('scroll', onScroll, { passive: true });
     addEventListener('resize', () => (measure(), onScroll()), { passive: true });
     // the slot's place moves if anything above it changes height (fonts, a room's own first block): measure once more
@@ -154,208 +130,22 @@ const rooms = ORDER.filter((id) => !HIDDEN_ROOMS.includes(id) || id === island).
       },
       { capture: true },
     );
-    if (fold) {
-      document.addEventListener('click', (e) => {
-        if (fold.open && !fold.contains(e.target as Node)) fold.open = false;
-      });
-      document.addEventListener('keydown', (e) => {
-        if (fold.open && e.key === 'Escape') {
-          fold.open = false;
-          fold.querySelector('summary')?.focus();
-        }
-      });
-    }
   }
 </script>
 
 <style>
   .sitebar-slot {
-    --sitebar-h: 56px;
     grid-column: 1 / -1;
     position: relative;
     z-index: 20;
-    height: var(--sitebar-h);
+    height: var(--nav-h);
     min-width: 0;
+    /* the photographs' name size on the islands page (lab/islands.astro, html[data-calm]): the same band in both */
+    --wordmark-size: 18px;
   }
   .sitebar {
-    --halo: none;
-    /* the bar's sans: the kit's text face (photography-kit.css --kit-font-text); ?kit=0 the system's */
-    --bar-sans: var(--kit-font-text, ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif);
-    box-sizing: border-box;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 24px;
-    height: var(--sitebar-h);
-    padding: 0 var(--sitebar-edge-r, 24px) 0 var(--sitebar-edge-l, 28px);
-    color: var(--ink);
-    font: 400 14px/1.4 var(--bar-sans);
-    text-shadow: var(--halo);
+    height: var(--nav-h);
   }
-  .sitebar p,
-  .sitebar ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .sitebar a {
-    text-decoration: none;
-  }
-  .sitebar :focus-visible {
-    outline: 1px solid var(--ink);
-    outline-offset: 5px;
-    border-radius: 2px;
-  }
-
-  /* left: the wordmark, his name / Photography (components/Wordmark.astro sets its type), then the pill */
-  .sitebar__ident {
-    flex: none;
-    display: flex;
-    align-items: center;
-    white-space: nowrap;
-  }
-  /* the islands page's Enter (.room__enter): a line round the words, nothing behind */
-  .sitebar__back {
-    flex: none;
-    margin-left: 22px;
-    padding: 7px 15px 8px;
-    border: 1px solid color-mix(in oklab, var(--ink) 42%, transparent);
-    border-radius: 999px;
-    color: var(--ink);
-    font: 400 clamp(13px, 0.72vw, 14.5px) / 1 var(--bar-sans);
-    letter-spacing: 0.04em;
-    white-space: nowrap;
-  }
-  .sitebar__back:hover,
-  .sitebar__back:focus-visible {
-    border-color: var(--ink);
-  }
-
-  /* right: the six names, the current one in the full ink with a rule under it */
-  .sitebar__rooms {
-    display: flex;
-    gap: clamp(16px, 1.5vw, 30px);
-  }
-  .sitebar__rooms a,
-  .sitebar__fold a {
-    display: block;
-    padding: 8px 0 7px;
-    font: 400 clamp(13px, 0.74vw, 15px) / 1.4 var(--bar-sans);
-    letter-spacing: 0.02em;
-    color: var(--ink-muted);
-    white-space: nowrap;
-    border-bottom: 1.5px solid transparent;
-  }
-  .sitebar__rooms a:hover,
-  .sitebar__fold a:hover {
-    color: var(--ink);
-  }
-  .sitebar__rooms a[aria-current],
-  .sitebar__fold a[aria-current] {
-    color: var(--ink);
-    border-bottom-color: currentColor;
-  }
-
-  /* the phone's fold: hidden on a wider window */
-  .sitebar__fold {
-    display: none;
-    position: relative;
-  }
-  .sitebar__fold summary {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 8px 0 7px;
-    list-style: none;
-    cursor: pointer;
-    font: 400 14px/1.4 var(--bar-sans);
-    letter-spacing: 0.02em;
-    color: var(--ink);
-    -webkit-tap-highlight-color: transparent;
-  }
-  .sitebar__fold summary::-webkit-details-marker {
-    display: none;
-  }
-  .sitebar__fold svg {
-    width: 12px;
-    height: 12px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.4;
-    transition: transform 160ms ease;
-  }
-  .sitebar__fold[open] svg {
-    transform: rotate(180deg);
-  }
-  .sitebar__fold ul {
-    position: absolute;
-    top: calc(100% + 10px);
-    right: -12px;
-    display: grid;
-    gap: 2px;
-    min-width: 168px;
-    padding: 10px 20px 12px;
-    border-radius: 12px;
-    background: color-mix(in oklab, var(--ambient) 94%, transparent);
-    -webkit-backdrop-filter: blur(14px);
-    backdrop-filter: blur(14px);
-    box-shadow: 0 0 0 1px color-mix(in oklab, var(--ink) 12%, transparent);
-    text-shadow: none;
-  }
-  .sitebar__fold ul a {
-    font-size: 15px;
-    padding: 9px 0 8px;
-    justify-self: start;
-  }
-
-  /* over a scene the room draws: the islands page's light inks and halo (lab/islands.astro, html[data-chrome]) */
-  .sitebar[data-over='scene']:not(.is-pinned) {
-    --ink: #ece8e1;
-    --ink-muted: #cdc8bf;
-    --halo: 0 0 1px rgb(0 0 0 / 0.35), 0 1px 2px rgb(0 0 0 / 0.3), 0 0 16px rgb(0 0 0 / 0.25);
-    position: relative;
-  }
-  /* and the islands page's shade (html[data-chrome='shade'] .shade): the scene darkened softly from the window's top,
-     eased to nothing a little below the bar, so no edge shows */
-  .sitebar[data-over='scene']:not(.is-pinned)::before {
-    content: '';
-    position: absolute;
-    inset: 0 0 auto;
-    height: 150px;
-    z-index: -1;
-    pointer-events: none;
-    background: linear-gradient(
-      to bottom,
-      rgb(5 7 10 / 0.56) 0,
-      rgb(5 7 10 / 0.46) 40px,
-      rgb(5 7 10 / 0.3) 70px,
-      rgb(5 7 10 / 0.14) 100px,
-      rgb(5 7 10 / 0.04) 130px,
-      rgb(5 7 10 / 0) 150px
-    );
-    transition: opacity 500ms cubic-bezier(0.45, 0, 0.2, 1);
-  }
-  /* (review 10: the bar should match the green one at the left until the scene comes) the shade starts off,
-     and the room turns it on when its scene stands under the bar (Wyoming: _page.ts, at the move's grow) */
-  .sitebar[data-over='scene'][data-shade='off']:not(.is-pinned)::before {
-    opacity: 0;
-  }
-  .sitebar[data-over='scene'][data-shade='off']:not(.is-pinned) .sitebar__back {
-    background: transparent;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-  .sitebar[data-over='scene']:not(.is-pinned) .sitebar__back {
-    border-color: rgb(236 232 225 / 0.75);
-    background: rgb(8 10 13 / 0.22);
-    -webkit-backdrop-filter: blur(6px);
-    backdrop-filter: blur(6px);
-  }
-  .sitebar[data-over='scene']:not(.is-pinned) .sitebar__fold ul {
-    background: rgb(10 12 16 / 0.72);
-    box-shadow: 0 0 0 1px rgb(236 232 225 / 0.12);
-  }
-
   /* coming back: fixed at the window's top, out of sight until a scroll up; the transition only once it is armed */
   .sitebar.is-pinned {
     position: fixed;
@@ -363,15 +153,12 @@ const rooms = ORDER.filter((id) => !HIDDEN_ROOMS.includes(id) || id === island).
     left: 0;
     right: 0;
     z-index: 1000;
-    transform: translateY(calc(-100% - 2px)); /* (its hairline out of sight too) */
-    background: color-mix(in oklab, var(--ambient) 86%, transparent);
-    -webkit-backdrop-filter: blur(14px) saturate(1.1);
-    backdrop-filter: blur(14px) saturate(1.1);
-    box-shadow: 0 1px 0 color-mix(in oklab, var(--ink) 10%, transparent);
+    transform: translateY(calc(-100% - 2px));
+    box-shadow: 0 var(--hair) 0 var(--rule);
   }
   /* (phones, October 16: an iPhone on iOS 26 and later paints a scrolled page on up behind its translucent status bar,
-     so the bar one height above the window still showed there, its words over the clock and the battery) on a touch
-     screen it waits a status bar's height further up (64 px covers the tallest, the Dynamic Island's 62) */
+     so the bar one height above the window still showed there) on a touch screen it waits a status bar's height
+     further up (64 px covers the tallest, the Dynamic Island's 62) */
   @media (hover: none) and (pointer: coarse) {
     .sitebar.is-pinned {
       transform: translateY(calc(-100% - 2px - max(64px, env(safe-area-inset-top, 0px))));
@@ -384,122 +171,6 @@ const rooms = ORDER.filter((id) => !HIDDEN_ROOMS.includes(id) || id === island).
   @media (prefers-reduced-motion: no-preference) {
     .sitebar.is-pinned.is-armed {
       transition: transform 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
-    }
-  }
-
-  /* ---- the kit's quiet filled button for "Back to the island" (photography-kit.css: --kit-button-*, by the ground);
-     the pill's rules above stand for ?kit=0. The fill is a variable, so a pointer moves it whatever the bar stands on. */
-  :global(html:not([data-kit-off])) .sitebar .sitebar__back {
-    --bar-button-fill: var(--kit-button-bg);
-    padding: 8px 16px;
-    border: 0;
-    border-radius: var(--kit-button-radius);
-    background: var(--bar-button-fill);
-    color: var(--kit-button-ink);
-    font: 400 15px/24px var(--bar-sans);
-    letter-spacing: 0;
-    text-shadow: none;
-    transition: background-color var(--kit-dur-1) var(--kit-ease);
-  }
-  @media (hover: hover) {
-    :global(html:not([data-kit-off])) .sitebar .sitebar__back:hover {
-      --bar-button-fill: var(--kit-button-bg-hover);
-    }
-  }
-  /* over a scene (Wyoming) the dark ground's button, opaque, so its label holds whatever the scene shows; with or
-     without the shade */
-  :global(html:not([data-kit-off])) .sitebar[data-over='scene']:not(.is-pinned) .sitebar__back,
-  :global(html:not([data-kit-off])) .sitebar[data-over='scene'][data-shade='off']:not(.is-pinned) .sitebar__back {
-    --kit-button-bg: var(--kit-dark-button-bg);
-    --kit-button-bg-hover: var(--kit-dark-button-bg-hover);
-    --kit-button-ink: var(--kit-dark-button-ink);
-    border: 0;
-    background: var(--bar-button-fill);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-  /* the band on the kit's gutter, left and right, as the islands page and the main site have it (the room's rail
-     takes the same edge, Room.astro); ?mark=edge keeps the band's own 28 and 24 px */
-  :global(html:not([data-kit-off]):not([data-mark-at='edge'])) .sitebar {
-    --sitebar-edge-l: clamp(16px, 4vw, 64px);
-    --sitebar-edge-r: clamp(16px, 4vw, 64px);
-  }
-  /* a phone: the kit's phone size for the label (--t-small 14 px, --lh-small 20 px); narrower phones a step down each,
-     so the name (the kit's one size), the button and the fold still share the 56 px row; a touch screen gets the
-     kit's finger height (padding-block 12 px) */
-  @media (max-width: 640px) {
-    :global(html:not([data-kit-off])) .sitebar .sitebar__back {
-      padding: 8px 12px;
-      font-size: 14px;
-      line-height: 20px;
-    }
-  }
-  @media (max-width: 389px) {
-    :global(html:not([data-kit-off])) .sitebar .sitebar__back {
-      margin-left: 10px;
-      padding-inline: 10px;
-      font-size: 13px;
-    }
-  }
-  @media (max-width: 359px) {
-    :global(html:not([data-kit-off])) .sitebar {
-      padding: 0 10px;
-    }
-    :global(html:not([data-kit-off])) .sitebar .sitebar__back {
-      margin-left: 6px;
-      padding-inline: 8px;
-      font-size: 12px;
-      line-height: 16px;
-    }
-    :global(html:not([data-kit-off])) .sitebar .sitebar__fold summary {
-      font-size: 13px;
-    }
-  }
-  @media (pointer: coarse) {
-    :global(html:not([data-kit-off])) .sitebar .sitebar__back {
-      padding-block: 12px;
-    }
-  }
-  /* the system faces for ?kit=0 */
-  :global(html[data-kit-off]) .sitebar {
-    --bar-sans: ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
-  }
-
-  /* the six names need about 450 px beside the left part's 390: under 960 px they fold (a phone's 390 px window and a
-     narrow one alike) */
-  @media (max-width: 959px) {
-    .sitebar__rooms {
-      display: none;
-    }
-    .sitebar__fold {
-      display: block;
-    }
-  }
-  @media (max-width: 719px) {
-    .sitebar {
-      gap: 12px;
-      padding: 0 16px;
-    }
-    .sitebar--back :global(.wordmark__where) {
-      display: none;
-    }
-    .sitebar__back {
-      margin-left: 16px;
-      padding: 7px 13px 8px;
-    }
-  }
-  /* the narrowest phones (320 px): everything a little closer (the wordmark keeps its one size) */
-  @media (max-width: 359px) {
-    .sitebar {
-      gap: 4px;
-      padding: 0 12px;
-    }
-    .sitebar__back {
-      margin-left: 8px;
-      padding: 7px 8px 8px;
-    }
-    .sitebar__fold summary {
-      gap: 4px;
     }
   }
 </style>

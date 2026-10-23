@@ -1,0 +1,258 @@
+---
+// The six islands, always in view (R10, October 23, 2026; Jack's fourth look asked for the other islands shown along the foot of the page, always in view and turning, with the current one marked).
+// The photography section's own navigation, the same object in the bottom bar of the islands page (lab/islands.astro)
+// and of every room (RoomBar.astro): each island a small recorded loop of itself turning once, zoomed out
+// (tools/ship/nav-loops.mjs, islands/page/nav-loops.json), and its name; the current one carries the main site's "you
+// are here" marker under its name, the same line as under Photography in the band above, and the marker follows the
+// pointer from name to name as the band's does (island-strip.ts).
+//
+// What an island leads to:
+//   page   the islands page: that island, on this page (?island=<id>, a plain link; page.ts switches without leaving,
+//          as the arrows and the keys do, through data-room-link)
+//   room   a room: another island's room (a plain link the room-to-room trip catches and plays that island's descent
+//          into, islands/page/trip.ts), and the current one back to its island (the islands page at ?island=<id>)
+// The loops turn always on the islands page (no photograph stands beside them there) and only under a pointer in a
+// room, where they stand under his photographs; under reduced motion never. The still is the loop's first frame.
+// The loops are recorded on white and shown with mix-blend-mode: multiply, so the white is the bar's own ground.
+// Every word is in islands/page/words.ts.
+import { ROOMS } from '../pages/photography/_home/_home';
+import { HIDDEN_ROOMS } from '../lib/live';
+import { ISLANDS_HREF, ISLES, ORDER, ROOM_OF, type IslandId } from '../islands/page/words';
+
+interface Props {
+  /** the island this page is about (the islands page: the one its address opens; a room: its own) */
+  current: IslandId;
+  mode: 'page' | 'room';
+  /** loops turn always ('always', the islands page) or under a pointer ('hover', a room) */
+  play?: 'always' | 'hover';
+}
+const { current, mode, play = mode === 'page' ? 'always' : 'hover' } = Astro.props;
+
+type Loops = { v?: string; seconds?: number; size?: number[]; islands?: Record<string, { v?: string }> };
+const found = import.meta.glob<Loops>('../islands/page/nav-loops.json', { eager: true, import: 'default' });
+const loops: Loops = Object.values(found)[0] ?? {};
+const base = (import.meta.env.BASE_URL ?? '/').replace(/\/$/, '');
+const fileOf = (id: string, name: string) => {
+  const v = loops.islands?.[id]?.v;
+  return `${base}/_islands/${id}/nav/${name}${v ? `?v=${v}` : ''}`;
+};
+const items = ORDER.filter((id) => !HIDDEN_ROOMS.includes(id) || id === current).map((id) => {
+  const r = ROOMS[ROOM_OF[id]];
+  const isHere = id === current;
+  const href = mode === 'page' || isHere ? `${ISLANDS_HREF}?island=${id}` : (r.href ?? `/photography/${id}/`);
+  return { id, name: r.title, href, isHere, still: fileOf(id, 'turn-120.webp'), still2: fileOf(id, 'turn.webp'), film: fileOf(id, 'turn.mp4'), made: !!loops.islands?.[id] };
+});
+---
+
+<nav class="isles" aria-label={ISLES.label} data-isles data-mode={mode} data-play={play} data-clear>
+  <ul class="isles__row" data-isles-row>
+    {
+      items.map((it) => (
+        <li class="isles__cell">
+          <a
+            class="isles__item"
+            href={it.href}
+            data-isle={it.id}
+            data-room-link={mode === 'page' ? it.id : undefined}
+            aria-current={it.isHere ? 'true' : undefined}
+            data-clear
+          >
+            <span class="isles__turn" aria-hidden="true">
+              {it.made && <img class="isles__still" src={it.still} srcset={`${it.still} 120w, ${it.still2} 240w`} sizes="72px" alt="" width="72" height="48" decoding="async" />}
+              {it.made && <video class="isles__film" muted loop playsinline preload="none" data-film={it.film} tabindex="-1" disablepictureinpicture />}
+            </span>
+            <span class="isles__name">{it.name}</span>
+            {mode === 'room' && it.isHere && <span class="isles__back">{ISLES.back}</span>}
+          </a>
+        </li>
+      ))
+    }
+    <li class="isles__line" data-isles-line aria-hidden="true"></li>
+  </ul>
+</nav>
+
+<script>
+  import { wireStrips } from './island-strip';
+  wireStrips();
+</script>
+
+<style>
+  /* The bar's own face and inks: the main site's nav (components/kit/Nav.astro), through the kit's names (the islands
+     page loads tokens.css; a room scopes them to its bars, lib/kit-scope.ts). */
+  .isles {
+    --isle-w: 72px;
+    --isle-h: 48px;
+    --isles-gap: clamp(14px, 1.2vw, 24px);
+    min-width: 0;
+    font-family: var(--font-nav);
+    font-weight: var(--weight-nav);
+    font-size: var(--nav-size);
+    letter-spacing: var(--track-nav);
+    line-height: var(--lh-small);
+  }
+  .isles__row {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    align-items: center;
+    gap: var(--isles-gap);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .isles__cell {
+    display: block;
+  }
+  .isles__item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    color: var(--ink);
+    text-decoration: none;
+    white-space: nowrap;
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* the loop: recorded on white, multiplied into the bar's ground (white goes, the island stays) */
+  .isles__turn {
+    position: relative;
+    flex: none;
+    width: var(--isle-w);
+    height: var(--isle-h);
+    mix-blend-mode: multiply;
+  }
+  .isles__still,
+  .isles__film {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    pointer-events: none;
+  }
+  .isles__film {
+    opacity: 0;
+    transition: opacity var(--dur-1) var(--ease);
+  }
+  .isles__film[data-on] {
+    opacity: 1;
+  }
+  .isles__item:focus-visible {
+    outline: var(--focus-width) solid var(--focus-ring);
+    outline-offset: var(--focus-offset);
+    border-radius: var(--r-1);
+  }
+  /* a room's way back on the current island (?back=strip): its words over the island, under a pointer or the focus */
+  .isles__back {
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + var(--s-2));
+    transform: translate(-50%, 4px);
+    padding: var(--s-1) var(--s-2);
+    border-radius: var(--r-1);
+    background: var(--ink);
+    color: var(--bg);
+    font: var(--weight) var(--t-label) / var(--lh-label) var(--font-text);
+    letter-spacing: 0;
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+    transition:
+      opacity var(--dur-2) var(--ease),
+      transform var(--dur-2) var(--ease);
+  }
+  :global(html:not([data-back='strip'])) .isles__back {
+    display: none;
+  }
+  @media (hover: hover) {
+    .isles__item[aria-current]:hover .isles__back {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+  }
+  .isles__item[aria-current]:focus-visible .isles__back {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+
+  /* the "you are here" marker under the current name, and where it travels (the band's own, Nav.astro and
+     styles/photo-bars.css): placed by island-strip.ts (--x, --y, --w, --h: the name's own box) */
+  .isles__line {
+    position: absolute;
+    top: 0;
+    left: 0;
+    margin: 0;
+    padding: 0;
+    pointer-events: none;
+    opacity: 0;
+    width: var(--w, 0px);
+    height: var(--marker-thickness);
+    border-radius: var(--marker-thickness);
+    background: var(--marker);
+    transform: translate(var(--x, 0px), calc(var(--y, 0px) + var(--h, 0px) + var(--marker-gap)));
+    transition:
+      opacity var(--dur-1) var(--ease),
+      background-color var(--dur-1) var(--ease),
+      transform var(--spring-snap-dur) var(--spring-snap),
+      width var(--spring-snap-dur) var(--spring-snap);
+  }
+  .isles__line[data-lit] {
+    background: var(--marker-lit);
+  }
+  .isles__line[data-on] {
+    opacity: 1;
+  }
+  .isles__line[data-jump] {
+    transition: none;
+  }
+  /* without the script: the current name underlined in the marker's place */
+  .isles__row:not([data-live]) .isles__item[aria-current] .isles__name {
+    text-decoration: underline var(--marker-thickness) var(--marker);
+    text-underline-offset: calc(0.3em + var(--marker-gap));
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .isles__line {
+      transition:
+        opacity var(--dur-1) var(--ease),
+        background-color var(--dur-1) var(--ease);
+    }
+  }
+
+  /* narrower windows: the islands a step smaller, then their names left to the current one (the others' names stay
+     for a screen reader), then on a phone the six alone, the current one's name standing beside Enter
+     (lab/islands.astro) */
+  @media (max-width: 1439px) {
+    .isles {
+      --isle-w: 60px;
+      --isle-h: 40px;
+    }
+  }
+  @media (max-width: 1199px) {
+    .isles__item:not([aria-current]) .isles__name {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+  @media (max-width: 719px) {
+    .isles {
+      --isle-w: 51px;
+      --isle-h: 34px;
+      --isles-gap: 6px;
+    }
+    .isles__item .isles__name {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    .isles__row {
+      justify-content: space-between;
+    }
+  }
+</style>

@@ -148,7 +148,8 @@ const href = (c: Chapter) => (/^#[\w-]+$/.test(c.anchor) ? c.anchor : /^[\w-]+$/
       opacity 0.55s ease,
       visibility 0s linear 0.55s,
       background-color 0.4s ease,
-      border-color 0.4s ease;
+      border-color 0.4s ease,
+      transform 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
   }
   /* The veil holds the ink (chapter-rail.ts, data-tone: the ink's own lightness): pale under a dark ink, dark under a
      light one. A breath of it on the room's own grounds (8%, about what the old card's veil of the ink was on a night
@@ -258,11 +259,12 @@ const href = (c: Chapter) => (/^#[\w-]+$/.test(c.anchor) ? c.anchor : /^[\w-]+$/
     transition: padding-right 0.35s ease;
   }
   /* at the foot of the rail's column (a room with a rail): the rail's own margins; raised by --chapters-lift while
-     something of the room's own is held there (`above`, chapter-rail.ts) */
+     something of the room's own is held there (`above`, chapter-rail.ts), and by --foot-lift while the photography
+     section's bottom bar is there (RoomBar.astro), on the bar's own clock */
   .chapters[data-place='foot'] {
     left: calc(var(--room-edge, 28px) - var(--feather));
     bottom: calc(28px - var(--feather));
-    transform: translateY(calc(-1 * var(--chapters-lift, 0px)));
+    transform: translateY(calc(-1 * (var(--chapters-lift, 0px) + var(--foot-lift, 0px))));
   }
   .chapters[data-place='left'],
   .chapters[data-place='right'] {

@@ -17,6 +17,8 @@ import RoomMap from './RoomMap.astro';
 import RoomPhoto from './RoomPhoto.astro';
 import RoomRelief from './RoomRelief.astro';
 import SiteBar from '../SiteBar.astro';
+import RoomBar from '../RoomBar.astro';
+import { ORDER as ISLAND_ORDER, type IslandId } from '../../islands/page/words';
 import Trip from '../Trip.astro';
 import {
   INK,
@@ -624,6 +626,8 @@ const variants = local ? (room.variants ?? []) : [];
     : `--ambient:${startColor ?? amb.css};--accent:${amb.accent};--ink:${INK};--ink-muted:${INK_MUTED}${grounds ? `;--day-ground:${grounds.day};--rise:0;--day:0` : ''}`}
 >
   <SiteBar current={room.id} over={SCENE_UNDER_BAR.includes(room.id) ? 'scene' : 'ground'} />
+  {/* the photography section's bottom bar (../RoomBar.astro): the six islands and the way back to this room's island */}
+  {(ISLAND_ORDER as readonly string[]).includes(room.id) && <RoomBar current={room.id as IslandId} />}
   {/* a link to another island's room plays that island's recorded Enter first (../Trip.astro, islands/page/trip.ts) */}
   <Trip current={room.id} />
   {/* A room's chapter card (ChapterRail.astro), fixed to the window: in here so it takes the room's inks. */}
@@ -907,7 +911,7 @@ const variants = local ? (room.variants ?? []) : [];
      on the compositor and on the bar's own clock, so the room's title is never under it; a scroll down takes both back. */
   @media (min-width: 960px) {
     .room:has(> :global(.sitebar-slot .sitebar.is-shown)) .rail__inner {
-      transform: translateY(56px);
+      transform: translateY(64px); /* the band's height (--nav-h, SiteBar.astro) */
     }
   }
   @media (min-width: 960px) and (prefers-reduced-motion: no-preference) {

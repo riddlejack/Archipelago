@@ -1,0 +1,178 @@
+/* The photography section's two bars (R10, October 23, 2026): one model for the islands page and the rooms.
+ *
+ *   the band   at the top: the main site's own (the wordmark, and Photography, Projects, About with Photography marked
+ *              current: components/kit/Wordmark.astro and Nav.astro), its look as components/kit/Page.astro draws
+ *              .kit-band, repeated here because the photography pages do not load Page.astro (its global sheet holds
+ *              the nav's travelling line too)
+ *   the foot   at the bottom: the section's own bar, the same height: the six islands at its left
+ *              (components/IslandStrip.astro, or the ring's control, IslandRing.astro) and at its right the place's
+ *              door: Enter on the islands page, Back to the island in a room, in the same spot
+ *
+ * Both on the kit's light ground, --nav-h tall. The islands page loads tokens.css (its <html> is on the light ground in
+ * the framed layout); a room scopes the kit's names to its bars (.pkit, lib/kit-scope.ts), so nothing of the kit
+ * reaches the room's own grounds.
+ *
+ * ?crumb=keep (html[data-crumb='keep'], set by the bars' inline script and kept for the visit): "/ Photography" after
+ * his name, as the rooms had it before; the default leaves it out, Photography being marked in the nav. */
+
+.photo-band {
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-content: center;
+  align-items: baseline;
+  gap: var(--s-1) var(--s-5);
+  min-height: var(--nav-h);
+  padding: var(--s-3) var(--gutter);
+  background: var(--bg);
+  color: var(--ink);
+}
+@media (max-width: 480px) {
+  .photo-band {
+    column-gap: var(--s-4);
+  }
+}
+@media (max-width: 374px) {
+  .photo-band {
+    column-gap: var(--s-3);
+  }
+}
+.photo-band__ident {
+  display: inline-flex;
+  align-items: baseline;
+  white-space: nowrap;
+}
+/* ?crumb=keep: where the visitor is, after his name: a quiet '/' and the word, in the nav's face */
+.photo-crumb {
+  display: none;
+  margin-left: var(--s-3);
+  font: var(--weight-nav) var(--nav-size) / var(--lh-small) var(--font-nav);
+  letter-spacing: var(--track-nav);
+  color: var(--ink-2);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.photo-crumb::before {
+  content: '/';
+  margin-right: var(--s-3);
+  color: var(--ink-3);
+}
+a.photo-crumb {
+  transition: color var(--dur-1) var(--ease);
+}
+@media (hover: hover) {
+  a.photo-crumb:hover {
+    color: var(--ink);
+  }
+}
+html[data-crumb='keep'] .photo-crumb {
+  display: inline;
+}
+/* a phone: the crumb would push the nav to a second line */
+@media (max-width: 559px) {
+  html[data-crumb='keep'] .photo-crumb {
+    display: none;
+  }
+}
+.photo-band :focus-visible,
+.photo-foot :focus-visible {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+/* The nav's travelling "you are here" line (components/kit/glide.ts sets --x, --y, --w and --h on it): Page.astro's
+   rules, token for token */
+.photo-band .kit-glide {
+  position: relative;
+  isolation: isolate;
+}
+.photo-band .kit-glide__line {
+  position: absolute;
+  top: 0;
+  left: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  pointer-events: none;
+  opacity: 0;
+  width: var(--w, 0px);
+  height: var(--marker-thickness);
+  border-radius: var(--marker-thickness);
+  background: var(--glide-line, var(--ink));
+  transform: translate(var(--x, 0px), calc(var(--y, 0px) + var(--h, 0px) + var(--marker-gap)));
+  transition:
+    opacity var(--dur-1) var(--ease),
+    background-color var(--dur-1) var(--ease),
+    transform var(--spring-snap-dur) var(--spring-snap),
+    width var(--spring-snap-dur) var(--spring-snap);
+}
+.photo-band .kit-glide__line[data-lit] {
+  background: var(--glide-line-lit, var(--glide-line, var(--ink)));
+}
+.photo-band .kit-glide__line[data-on] {
+  opacity: 1;
+}
+.photo-band .kit-glide [data-jump] {
+  transition: none;
+}
+.photo-band .kit-glide:not([data-glide-live]) .kit-glide__item[aria-current] {
+  text-decoration: underline var(--marker-thickness) var(--glide-line, var(--ink));
+  text-underline-offset: calc(0.3em + var(--marker-gap));
+}
+@media (prefers-reduced-motion: reduce) {
+  .photo-band .kit-glide__line {
+    transition:
+      opacity var(--dur-1) var(--ease),
+      background-color var(--dur-1) var(--ease);
+  }
+}
+
+/* The foot: the islands at the left, the door at the right, on one line through the bar's middle */
+.photo-foot {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-6);
+  height: var(--nav-h);
+  padding: 0 var(--gutter);
+  background: var(--bg);
+  color: var(--ink);
+  isolation: isolate;
+}
+
+/* The door's two dresses at the foot's right end: Enter (lab/islands.astro: the filled pill, R4's) and the way back
+   (a room, RoomBar.astro): the same words a reader meets at the end of the room, quiet, an arrow leaning back under a
+   pointer, the underline coming in under a pointer as a link's does */
+.photo-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: 44px;
+  font: var(--weight) var(--t-small) / var(--lh-small) var(--font-text);
+  color: var(--ink);
+  text-decoration: none;
+  white-space: nowrap;
+}
+/* (the words in their own span: the underline under them and not under the arrow) */
+.photo-back > span {
+  text-decoration: underline;
+  text-decoration-thickness: var(--hair);
+  text-underline-offset: var(--underline-offset);
+  text-decoration-color: transparent;
+  transition: text-decoration-color var(--dur-1) var(--ease);
+}
+.photo-back::before {
+  content: '←';
+  display: inline-block;
+  transition: transform var(--dur-1) var(--ease);
+}
+@media (hover: hover) {
+  .photo-back:hover > span {
+    text-decoration-color: currentColor;
+  }
+  .photo-back:hover::before {
+    transform: translateX(-3px);
+  }
+}

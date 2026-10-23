@@ -95,6 +95,12 @@ export const ISLANDS_HREF = '/lab/islands/';
  *  "Photography", to the islands page at this room's island. */
 export const BACK = 'Back to the island';
 
+/** The photography section's bottom bar (R10, October 23, 2026; components/IslandStrip.astro, IslandRing.astro,
+ *  RoomBar.astro). DRAFT FOR JACK, except `other`, which is his (review 4) and `back`,
+ *  his words for the way back (BACK, above). `label` is not shown: what a screen reader is told the strip is; `ring` is
+ *  what it is told the ring is. */
+export const ISLES = { label: 'Islands', back: BACK, other: 'Other islands', ring: 'All six islands' };
+
 /** Jack's words (2026-10-19, the wording page); first a stand-in. The site bar on a phone (under 720 px): the one control the six names fold into. */
 export const FOLD = 'Rooms';
 

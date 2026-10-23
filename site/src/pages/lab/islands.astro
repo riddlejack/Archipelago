@@ -29,6 +29,10 @@ import { HIDDEN_ROOMS } from '../../lib/live';
 import { CHROMES, DEFAULT as DEFAULT_CHROME, DOORS, ENTERS, LANDINGS, LOADINGS } from '../../islands/page/chrome';
 import KitWordmark from '../../components/kit/Wordmark.astro';
 import KitNav from '../../components/kit/Nav.astro';
+import IslandStrip from '../../components/IslandStrip.astro';
+import IslandRing from '../../components/IslandRing.astro';
+import PhotoSwitches from '../../components/PhotoSwitches.astro';
+import '../../styles/photo-bars.css';
 import MADE from '../../islands/page/fallbacks.json';
 import SiteHead from '../../components/SiteHead.astro';
 // the main site's kit (kit-shell's): its faces, and its values read on this page's dark ground (data-ground on <html>)
@@ -94,8 +98,12 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
     <div class="poster-ground" data-poster-ground aria-hidden="true"></div>
     <div id="island"></div>
     {/* framed (page/chrome.ts LANDINGS): the main site's band above the island, the kit's own wordmark and nav */}
-    <header class="frame-band" data-frame-band>
-      <KitWordmark />
+    <header class="frame-band photo-band" data-frame-band>
+      <span class="photo-band__ident">
+        <KitWordmark />
+        {/* ?crumb=keep (components/PhotoSwitches.astro): where the visitor is, after his name */}
+        <span class="photo-crumb">{WHERE}</span>
+      </span>
       <KitNav current="photography" />
     </header>
     {/* framed: the light ground under the room's words at the foot, which also keeps a drag there off the island (out of
@@ -126,6 +134,12 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
       </nav>
 
       <div class="strip" data-strip>
+        {/* framed (R10): the six islands at the bottom bar's left (components/IslandStrip.astro), or with ?switcher=ring
+            the "Other islands" control (IslandRing.astro); the room's words and doors at its right */}
+        <div class="strip__isles" data-clear>
+          <div class="strip__isles-strip"><IslandStrip current={firstShown} mode="page" /></div>
+          <div class="strip__isles-ring"><IslandRing current={firstShown} mode="page" /></div>
+        </div>
         <button class="arrow arrow--prev" type="button" data-clear data-prev aria-label={LABELS.previous}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4 7 12l8 8" /></svg>
         </button>
@@ -204,6 +218,7 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
 
     <AboutPanels rooms={rooms.map((r) => ({ id: r.id, name: r.name }))} />
 
+    <PhotoSwitches />
     {/* Before the first paint: the address's room, so its words never follow another's. */}
     <script type="application/json" data-photo-widths set:html={photoWidths} />
     <script is:inline define:vars={{ order, hidden, firstShown, chromes: [...CHROMES, 'ink'], chromeDefault: DEFAULT_CHROME, loadings: LOADINGS, enters: ENTERS, landings: LANDINGS, doors: DOORS, posters, base }}>
@@ -1519,14 +1534,17 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
   }
 
   /* ---- framed (the default): the main site's band above the island (the Lamp wordmark and Photography, Projects,
-     About, the kit's own pieces), the island the page's picture under it, and a band under the island with the room's
-     name and its line at the left and the doors at the right, on the kit's light ground (the inline script sets
-     data-ground="light" on <html> for it). Nothing is laid over the island but its arrows, the keys, a toy's prompt and
-     the loading line; nothing darkens it. The island is drawn to the whole window as before (the start views, the
-     films and the descent are unchanged): the bands stand over its top and foot, and go at Enter, so the descent and
-     its cut fill the window as the room's arrival does. */
+     About, the kit's own pieces: styles/photo-bars.css .photo-band), the island the page's picture under it, and the
+     photography section's bar under the island, the band's height (R10, October 23, 2026; Jack's fourth look: the lower bar cut to that height): the six islands at its left (components/IslandStrip.astro; ?switcher=ring
+     the "Other islands" control, IslandRing.astro), the room's glance line where the window has room for it, and the
+     doors at its right, How this was made then Enter. The same bar stands at the foot of every room
+     (components/RoomBar.astro), the way back to the island where Enter is here. Both on the kit's light ground (the
+     inline script sets data-ground="light" on <html>). Nothing is laid over the island but the keys, a toy's prompt and
+     the loading line; the arrows give way to the strip (the left and right keys still step). The island is drawn to
+     the whole window as before (the start views, the films and the descent are unchanged): the bars stand over its top
+     and foot, and go at Enter, so the descent and its cut fill the window as the room's arrival does. */
   html[data-landing='framed'] {
-    --band-foot: 104px;
+    --band-foot: var(--nav-h);
   }
   html[data-landing='framed'][data-chrome] {
     --ink: var(--g12);
@@ -1538,8 +1556,7 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
   html[data-landing='framed'] .ident {
     display: none;
   }
-  .frame-band,
-  .frame-foot {
+  html:not([data-landing='framed']) :is(.frame-band, .frame-foot, .strip__isles) {
     display: none;
   }
   html[data-landing='framed'] .frame-band {
@@ -1547,60 +1564,8 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
     position: fixed;
     inset: 0 0 auto;
     z-index: 4;
-    box-sizing: border-box;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-content: center;
-    align-items: baseline;
-    gap: var(--s-1) var(--s-5);
-    min-height: var(--nav-h);
-    padding: var(--s-3) var(--gutter);
-    background: var(--bg);
-    color: var(--ink);
-  }
-  /* The nav's travelling "you are here" line (components/kit/glide.ts sets --x, --y, --w and --h on it): its styles
-     live in components/kit/Page.astro's global sheet, which this page does not load, so they are repeated here for
-     the band, token for token, until they move into the Nav itself (asked of the kit's owner). */
-  html[data-landing='framed'] .frame-band .kit-glide {
-    position: relative;
-    isolation: isolate;
-  }
-  html[data-landing='framed'] .frame-band .kit-glide__line {
-    position: absolute;
-    top: 0;
-    left: 0;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    pointer-events: none;
-    opacity: 0;
-    width: var(--w, 0px);
-    height: var(--marker-thickness);
-    border-radius: var(--marker-thickness);
-    background: var(--glide-line, var(--ink));
-    transform: translate(var(--x, 0px), calc(var(--y, 0px) + var(--h, 0px) + var(--marker-gap)));
-    transition:
-      opacity var(--dur-1) var(--ease),
-      background-color var(--dur-1) var(--ease),
-      transform var(--spring-snap-dur) var(--spring-snap),
-      width var(--spring-snap-dur) var(--spring-snap);
-  }
-  html[data-landing='framed'] .frame-band .kit-glide__line[data-lit] {
-    background: var(--glide-line-lit, var(--glide-line, var(--ink)));
-  }
-  html[data-landing='framed'] .frame-band .kit-glide__line[data-on] {
-    opacity: 1;
-  }
-  html[data-landing='framed'] .frame-band .kit-glide [data-jump] {
-    transition: none;
-  }
-  html[data-landing='framed'] .frame-band .kit-glide:not([data-glide-live]) .kit-glide__item[aria-current] {
-    text-decoration: underline var(--marker-thickness) var(--glide-line, var(--ink));
-    text-underline-offset: calc(0.3em + var(--marker-gap));
-  }
-  html[data-landing='framed'] .frame-band :focus-visible {
-    outline: var(--focus-width) solid var(--focus-ring);
-    outline-offset: var(--focus-offset);
+    /* the photographs' name size, as on the calm landings (html[data-calm]) and in the rooms' band */
+    --wordmark-size: 18px;
   }
   html[data-landing='framed'] .frame-foot {
     display: block;
@@ -1623,6 +1588,25 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
   html[data-landing='framed'] .prompts {
     top: calc(var(--nav-h) + 18px);
   }
+  /* the strip gives the switch to every island at once: the arrows over the picture go (the keys still step) */
+  html[data-landing='framed'] .arrow {
+    display: none;
+  }
+  /* the ring (?switcher=ring) opens over the lower left, where the keys stand: they step back while it is open */
+  html[data-ring-open] .keys {
+    opacity: 0 !important;
+    transition: opacity var(--dur-2) var(--ease);
+  }
+  html[data-landing='framed'] .strip__isles {
+    display: block;
+    flex: none;
+    min-width: 0;
+    pointer-events: auto;
+  }
+  html[data-landing='framed']:not([data-switcher='ring']) .strip__isles-ring,
+  html[data-landing='framed'][data-switcher='ring'] .strip__isles-strip {
+    display: none;
+  }
   @media (min-width: 720px) {
     html[data-landing='framed'] .strip {
       position: absolute;
@@ -1632,47 +1616,50 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
       padding: 0 var(--gutter);
       display: flex;
       align-items: center;
+      gap: var(--s-6);
     }
     html[data-landing='framed'] .words {
       position: static;
       flex: 1;
+      min-width: 0;
       max-width: none;
     }
     html[data-landing='framed'] .room:not([hidden]) {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      grid-template-areas: 'name doors' 'glance doors';
+      display: flex;
       align-items: center;
-      column-gap: 40px;
+      justify-content: flex-end;
+      gap: var(--s-6);
     }
     html[data-landing='framed'] .room__head {
       display: contents;
     }
+    /* the island's name is the strip's (marked there) and Enter's own */
     html[data-landing='framed'] .room__name {
-      grid-area: name;
-      align-self: end;
-      font-size: clamp(26px, 1.6vw, 32px);
+      display: none;
     }
+    /* the glance line, quiet, beside the doors it belongs to (clear of the strip, so it is never read as the last
+       island's), where the window has room for it (Jack's 2000 px has) */
     html[data-landing='framed'] .room__glance {
-      grid-area: glance;
-      align-self: start;
-      margin-top: 6px;
+      order: -1;
+      min-width: 0;
+      margin-left: auto;
+      overflow: hidden;
       color: var(--ink-2, var(--ink-muted));
-      font: var(--weight) 15px / 1.4 var(--font-text);
-      text-wrap: pretty;
+      font: var(--weight) var(--t-label) / var(--lh-label) var(--font-text);
+      white-space: nowrap;
+      text-overflow: ellipsis;
     }
     html[data-landing='framed'] .room__doors {
-      grid-area: doors;
-      gap: 32px;
+      gap: var(--s-6);
     }
-    /* How this was made first, Enter last at the band's right edge */
+    /* How this was made first, Enter last at the bar's right edge */
     html[data-landing='framed'] .room__doors .room__about {
       order: -1;
     }
-    /* the arrows at the island's left and right edges, halfway down the picture between the bands */
-    html[data-landing='framed'] .arrow {
-      position: fixed;
-      top: calc(var(--nav-h) + (100% - var(--nav-h) - var(--band-foot)) / 2);
+    /* Enter's pill a size down to sit in the band's height with air above and below it */
+    html[data-landing='framed'][data-doors='pill'][data-chrome][data-enter-style] .room__enter {
+      padding: 10px 18px 11px 22px;
+      font-size: 15px;
     }
     html[data-landing='framed'] .keys {
       bottom: calc(var(--band-foot) + var(--edge));
@@ -1680,7 +1667,7 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
     html[data-landing='framed'] .foot {
       top: calc(var(--nav-h) + 14px);
     }
-    /* How this was made opens its panel over the picture, between the bands */
+    /* How this was made opens its panel over the picture, between the bars */
     html[data-landing='framed'] .about-layer {
       top: var(--nav-h);
       bottom: var(--band-foot);
@@ -1689,20 +1676,63 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
       max-height: calc(100vh - var(--nav-h) - var(--band-foot));
     }
   }
+  @media (min-width: 720px) and (max-width: 1759px) {
+    html[data-landing='framed'] .room__glance {
+      display: none;
+    }
+  }
   /* framed: a picture standing in for the island (a phone's still or film, fallback.ts) meets the band under it at its
      edge, as a photograph meets its caption, instead of easing into the void */
   html[data-landing='framed'] [data-fallback-picture] {
     -webkit-mask-image: none !important;
     mask-image: none !important;
   }
-  /* a phone: the kit's band at the top (the wordmark and the three names), the strip at the foot on the light ground */
+  /* a phone: the kit's band at the top (the wordmark and the three names); at the foot the six islands in a row, and
+     under them the current island's name with How this was made, and Enter at the right */
   @media (max-width: 719px) {
     html[data-landing='framed'] {
-      --band-foot: 214px;
+      --band-foot: 132px;
     }
     html[data-landing='framed'] .strip {
+      display: flex;
+      flex-direction: column;
+      gap: var(--s-2);
       min-height: calc(var(--band-foot) + env(safe-area-inset-bottom, 0px));
-      padding-top: 18px;
+      padding: var(--s-3) var(--gutter) calc(var(--s-3) + env(safe-area-inset-bottom, 0px));
+    }
+    html[data-landing='framed'] .words {
+      text-align: left;
+    }
+    html[data-landing='framed'][data-calm] .room:not([hidden]) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas: 'name enter' 'about enter';
+      align-items: center;
+      column-gap: var(--s-4);
+    }
+    html[data-landing='framed'] .room__head,
+    html[data-landing='framed'] .room__doors {
+      display: contents;
+    }
+    html[data-landing='framed'] .room__name {
+      grid-area: name;
+      align-self: end;
+      font-size: 22px;
+    }
+    html[data-landing='framed'] .room__doors .room__about {
+      grid-area: about;
+      align-self: start;
+      justify-self: start;
+      margin: 0;
+      padding: 2px 0;
+      font-size: var(--t-label);
+    }
+    html[data-landing='framed'][data-chrome][data-enter-style] .room__enter {
+      grid-area: enter;
+    }
+    html[data-landing='framed'] .room__glance,
+    html[data-landing='framed'] .room__dates {
+      display: none;
     }
     html[data-landing='framed'] .foot {
       top: calc(var(--nav-h) + 10px);
@@ -1710,13 +1740,6 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
         0 0 1px rgb(0 0 0 / 0.5),
         0 1px 2px rgb(0 0 0 / 0.45),
         0 0 12px rgb(0 0 0 / 0.42);
-    }
-    html[data-landing='framed'] .arrow {
-      color: var(--ink);
-      filter: none;
-    }
-    html[data-landing='framed'] .room__glance {
-      color: var(--ink-2, var(--ink-muted));
     }
   }
 

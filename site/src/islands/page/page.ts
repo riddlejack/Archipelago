@@ -295,6 +295,7 @@ export function startPage(): void {
             await frame();
             host!.style.opacity = '1';
             up = true;
+            window.dispatchEvent(new Event('islands:up'));
             await sleep(fadeMs());
           }
           continue;
@@ -377,6 +378,7 @@ export function startPage(): void {
         host!.style.opacity = '1';
         up = true;
         root.dataset.live = ''; // the island answers the hand now: the key caps come up (islands.astro)
+        window.dispatchEvent(new Event('islands:up')); // the strip's loops may load now (components/island-strip.ts)
         fb.warmPosters([NAV[(target + 1) % NAV.length], NAV[(target + NAV.length - 1) % NAV.length]]); // the arrows' next
         showBits(target);
         await sleep(fadeMs());
@@ -505,6 +507,14 @@ export function startPage(): void {
       e.preventDefault();
       const i = NAV.indexOf(a.dataset.roomLink as IslandId);
       if (i >= 0) choose(i);
+    });
+  }
+  // the islands strip and ring (components/IslandStrip.astro, IslandRing.astro): a pointer resting on an island asks
+  // for its poster, so a click on it shows the poster at once while its island loads
+  for (const a of document.querySelectorAll<HTMLAnchorElement>('[data-isle][data-room-link]')) {
+    a.addEventListener('pointerenter', () => {
+      const id = a.dataset.isle as IslandId;
+      if (NAV.includes(id) && id !== NAV[wanted]) fb.warmPosters([id]);
     });
   }
   document.querySelector('[data-prev]')?.addEventListener('click', () => choose(wanted - 1));
