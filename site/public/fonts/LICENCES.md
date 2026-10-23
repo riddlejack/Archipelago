@@ -45,32 +45,23 @@ serif, its italic. Fetched October 21, 2026.
   served by Google Fonts, unmodified.
   © 2023 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
 
-## The wordmark's candidates (round two, October 23, 2026)
+## The wordmark and the nav (round two and three, October 23, 2026)
 
-Static instances of each family's variable font at the one setting a candidate uses, cut to the letters of his name
-(`Jack RiddleJACKRIDLE`), as WOFF2 under `mark/`, made by `site/src/pages/lab/_kit/mark-fonts.py` from the files in
-Google Fonts' repository (github.com/google/fonts), fetched October 23, 2026. An instance and a subset are Modified
-Versions (OFL-FAQ 2.6); none of these families declares a Reserved Font Name, so the files keep their names.
-Used only by `site/src/styles/wordmark.css` (`?mark=1..6`).
+Static instances of each family's variable font at the one setting the site uses, as WOFF2, made from the files in
+Google Fonts' repository (github.com/google/fonts), fetched October 23, 2026. An instance, a subset and a redrawn
+glyph make a Modified Version (OFL-FAQ 2.6); neither family declares a Reserved Font Name, so the files keep their
+names.
 
-- **Archivo** (candidates 1 and 5), `mark/Archivo-Expanded-ExtraBold.woff2`: width 125, weight 800.
-  Copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo)
-- **Big Shoulders Display** (candidate 2), `mark/BigShouldersDisplay-ExtraBold.woff2`: weight 800.
-  Copyright 2019 The Big Shoulders Project Authors (https://github.com/xotypeco/big_shoulders)
-- **Fraunces** (candidates 3 and 6), `mark/Fraunces-Soft-SemiBold-Lamp.woff2` (optical size 72, weight 600, SOFT 100,
-  WONK 1; its `i` mapped to the dotless stem, so the page draws the dot) and `mark/Fraunces-Soft-ExtraBold.woff2`
-  (the same at weight 800).
+- **Fraunces**, the wordmark (Lamp): `mark/Fraunces-Soft-SemiBold-Lamp.woff2` and `mark/Fraunces-Soft-SemiBold-Lamp-Jb.woff2`
+  (optical size 72, weight 600, SOFT 100, WONK 1), cut to the letters of his name by
+  `site/src/pages/lab/_kit/mark-fonts.py`: its `i` mapped to the dotless stem, so the page draws the dot, and its `J`
+  redrawn (`site/src/pages/lab/_kit/lamp_j.py`, two versions, one per file). Used by `site/src/styles/wordmark.css`.
+  The nav's first candidate, `nav/Fraunces-Text-Medium.woff2` (optical size 24, weight 500, SOFT 100, WONK 0), basic
+  Latin, by `site/src/pages/lab/_kit/nav-fonts.py`.
   Copyright 2018 The Fraunces Project Authors (https://github.com/undercasetype/Fraunces)
-- **EB Garamond** Italic (candidate 4), `mark/EBGaramond-MediumItalic-Swash.woff2`: weight 500, with its swash (`swsh`)
-  and final (`fina`) forms kept.
-  Copyright 2017 The EB Garamond Project Authors (https://github.com/octaviopardo/EBGaramond12)
-- Candidate 5's italic is the kit's own **Spectral** Italic, above.
-
-## An alternative display face (the Projects index's `?face=gloock`, October 23, 2026)
-
-- **Gloock** (display serif), `gloock/Gloock-Regular.woff2`: static 400, the latin subset as served by Google Fonts,
-  unmodified. Fetched October 23, 2026.
-  Copyright 2022 The Gloock Project Authors (https://github.com/duartp/gloock)
+- **Jost**, the nav's second candidate: `nav/Jost-Medium.woff2` (weight 500), basic Latin, by
+  `site/src/pages/lab/_kit/nav-fonts.py`.
+  Copyright 2020 The Jost Project Authors (https://github.com/indestructible-type)
 
 ## SIL Open Font License, Version 1.1
 

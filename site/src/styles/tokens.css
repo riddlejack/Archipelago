@@ -21,7 +21,9 @@
  * Names: --font-*, --weight; --t-* sizes with --lh-* line heights; --w-* widths (the figure ladder), --prose-max;
  * --g1..--g12 the ramp; roles --bg, --ink, --rule, --fill; --accent; --hair, --stroke; --r-* radii; --s-* space;
  * --dur-*, --ease*, --spring*; --fig-* the drawn-figure palette; --nav-*, --wordmark-*; --over-* inks over a
- * photograph; --button-*; --marker-*, --hover-*, --press-scale and the --link-hover-bg role (round two's hover pass).
+ * photograph; --button-*; --marker-*, --press-scale and the --link-hover-bg role (round two's hover pass); --font-nav,
+ * --weight-nav, --track-nav (the nav's face, round three), --accent-lit and the roles --marker, --marker-lit,
+ * --lamp-fill, --lamp-lit (round three's hover colour).
  * Added by the tokens builder: --font-label-caps (Ledger's small capitals), --accent-ink per ground,
  * --fig-shadow-x (the hard shadow's offset; 0 where a kit draws no shadow), --fig-mark (survey and registration
  * marks in figures), --fig-grid-fade (the inset fade at the graph paper's edges), --focus-ring, --focus-width,
@@ -155,10 +157,6 @@
      press) on --spring-snap. Only under (hover: hover), and travel drops under reduced motion */
   --marker-thickness: var(--stroke); /* the "you are here" line under the nav's current page, and where it travels */
   --marker-gap: 3px; /* from the bottom of the words' box (their descenders) down to the marker */
-  --hover-dim: 0.3; /* ?hover=b: the names not under the pointer fade to this */
-  --hover-blur: 1.5px; /* and soften by this */
-  --hover-pad-x: var(--s-2); /* ?hover=c: the fill's reach beyond the word, each side */
-  --hover-pad-y: var(--s-1);
   --press-scale: 0.97; /* a button under a press */
 
   /* drawn figures: constants (the colours are roles, section 3) */
@@ -166,12 +164,19 @@
   --fig-shadow-x: 3px; /* π0's hard offset shadow; Field and Ledger draw none */
   --fig-stroke: var(--stroke);
 
-  /* chrome: the wordmark and the nav */
+  /* chrome: the wordmark and the nav. The wordmark is the Lamp (styles/wordmark.css: Fraunces, the i's dot in the
+     accent), its size a multiple of --wordmark-size. The nav (round three): Fraunces again at a text optical size and a
+     medium weight, so the band speaks in the mark's own family; ?nav=2 and 3 (lib/switches.ts, dev tools only) set
+     its companions instead, below. Its own weight, a step above --weight: at 16 px beside the mark's 600 the one
+     weight reads thin */
   --nav-h: 64px;
-  --wordmark-font: var(--font-display);
+  --wordmark-font: 'Mark Fraunces Lamp', 'Iowan Old Style', Georgia, serif;
   --wordmark-size: 22px;
-  --wordmark-track: 0;
-  --nav-size: var(--t-small);
+  --wordmark-track: -0.01em;
+  --font-nav: 'Nav Fraunces', 'Iowan Old Style', Georgia, serif;
+  --weight-nav: 500;
+  --track-nav: 0.004em;
+  --nav-size: 16px;
 
   /* inks for words set over a photograph (the homepage's lighthouse): the same on every ground */
   --over-ink: #ffffff;
@@ -182,9 +187,24 @@
   --button-radius: var(--r-2);
 }
 
+/* the nav's companions (?nav=, dev tools only): 2 Jost (Indestructible Type's Futura revival, the geometric sans
+   Fraunces' 1970s models were set beside), 3 the kit's own sans at a medium weight */
+html[data-nav='2'] {
+  --font-nav: 'Nav Jost', var(--font-text);
+  --weight-nav: 500;
+  --track-nav: 0.012em;
+}
+html[data-nav='3'] {
+  --font-nav: var(--font-text);
+  --weight-nav: 500;
+  --track-nav: 0;
+  --nav-size: var(--t-small);
+}
+
 /* the phone: the column is the screen, so the reading sizes come down a step */
 @media (max-width: 640px) {
   :root {
+    --nav-size: 15px;
     --t-small: 14px;
     --lh-small: 20px;
     --t-body: 18px;
@@ -197,6 +217,14 @@
     --lh-h2: 36px;
     --t-h1: 36px;
     --lh-h1: 44px;
+  }
+}
+
+/* narrow phones: the nav a step smaller again, so its three names sit beside the wordmark down to 360 px (Nav.astro
+   closes their gaps at the same breakpoints) */
+@media (max-width: 480px) {
+  :root {
+    --nav-size: 14px;
   }
 }
 
@@ -226,7 +254,14 @@
   --accent-fill: #cc7e16; /* the same amber at L 0.663: 3.1:1 on --bg, 3.2:1 on --bg-sheet, for fills and marks */
   --accent-fill-p3: color(display-p3 0.759 0.51 0.199);
   --accent-fill-ink: var(--g12); /* a number on the fill: 5.3:1 */
+  /* the same amber lit: what answers a pointer (the nav's marker while it travels, the lamp's dot under a pointer),
+     a touch brighter and more saturated than the fill (OKLCH L 0.70, C 0.155; the P3 value C 0.172). 2.7:1 on --bg,
+     so nothing at rest is drawn in it: the "you are here" marker keeps the fill's 3.1:1 */
+  --accent-lit: #de8704;
+  --accent-lit-p3: color(display-p3 0.843 0.534 0.088);
   --fig-accent-soft: #f2e0ce; /* 20% of the fill on the figure ground */
+  --link-hover-soft: #facf9e; /* an inline link's highlight under a pointer: the lit amber at L 0.88, C 0.08 (the ink on it 11.7:1) */
+  --link-hover-soft-p3: color(display-p3 0.98 0.809 0.59);
   --fig-grid: rgb(60 40 20 / 0.075);
   --fig-grid-dot: rgb(60 40 20 / 0.16);
 }
@@ -253,7 +288,11 @@
   --accent-fill: var(--accent);
   --accent-fill-p3: var(--accent-p3);
   --accent-fill-ink: var(--g1);
+  --accent-lit: #fda43a; /* L 0.79, C 0.155 */
+  --accent-lit-p3: color(display-p3 0.93 0.65 0.31);
   --fig-accent-soft: #423222;
+  --link-hover-soft: #523618;
+  --link-hover-soft-p3: var(--link-hover-soft);
   --fig-grid: rgb(255 240 220 / 0.06);
   --fig-grid-dot: rgb(255 240 220 / 0.14);
 }
@@ -275,8 +314,11 @@
   --link-hover: var(--ink);
   --link-underline: color-mix(in oklab, var(--link) 40%, transparent); /* the underline at rest; the word's own colour on hover */
   --focus-ring: var(--accent);
-  --link-hover-bg: var(--fig-accent-soft); /* a link's highlight under a pointer: the selection's amber, softened */
-  --hover-fill: var(--fill); /* ?hover=c: the fill that follows the pointer along the nav */
+  --link-hover-bg: var(--link-hover-soft, var(--fig-accent-soft)); /* a link's highlight under a pointer: the lit amber, softened */
+  --marker: var(--accent-fill); /* the nav's "you are here" line at rest */
+  --marker-lit: var(--accent-lit, var(--accent-fill)); /* and while it follows the pointer or the focus */
+  --lamp-fill: var(--accent-fill); /* the wordmark's dot */
+  --lamp-lit: var(--accent-lit, var(--accent-fill)); /* under a pointer, as it grows */
 
   --fig-bg: var(--g2);
   --fig-card-bg: var(--bg-sheet);
@@ -316,6 +358,10 @@ html[data-kit='field'] [data-ground] {
 /* light: the dusk; the ramp leans to the sky's blue (h 241) */
 html[data-kit='field'],
 html[data-kit='field'] [data-ground='light'] {
+  --accent-lit: var(--accent-fill); /* Paper's lit amber and soft highlight are its own; the other kits keep their fills */
+  --accent-lit-p3: var(--accent-fill-p3);
+  --link-hover-soft: var(--fig-accent-soft);
+  --link-hover-soft-p3: var(--fig-accent-soft);
   --g1: #fafcfe;
   --g2: #f5f9fb;
   --g3: #eff4f8;
@@ -344,6 +390,10 @@ html[data-kit='field'] [data-ground='light'] {
 /* dark: the sea at night; the low steps carry the navy */
 html[data-kit='field'][data-ground='dark'],
 html[data-kit='field'] [data-ground='dark'] {
+  --accent-lit: var(--accent-fill); /* Paper's lit amber and soft highlight are its own; the other kits keep their fills */
+  --accent-lit-p3: var(--accent-fill-p3);
+  --link-hover-soft: var(--fig-accent-soft);
+  --link-hover-soft-p3: var(--fig-accent-soft);
   --g1: #091219;
   --g2: #101a22;
   --g3: #18242c;
@@ -394,6 +444,10 @@ html[data-kit='ledger'] [data-ground] {
 /* light: near-neutral with a trace of the ink's blue (h 255, chroma at most 0.0045) */
 html[data-kit='ledger'],
 html[data-kit='ledger'] [data-ground='light'] {
+  --accent-lit: var(--accent-fill); /* Paper's lit amber and soft highlight are its own; the other kits keep their fills */
+  --accent-lit-p3: var(--accent-fill-p3);
+  --link-hover-soft: var(--fig-accent-soft);
+  --link-hover-soft-p3: var(--fig-accent-soft);
   --g1: #fcfcfd;
   --g2: #f7f8f9;
   --g3: #f2f3f4;
@@ -422,6 +476,10 @@ html[data-kit='ledger'] [data-ground='light'] {
 
 html[data-kit='ledger'][data-ground='dark'],
 html[data-kit='ledger'] [data-ground='dark'] {
+  --accent-lit: var(--accent-fill); /* Paper's lit amber and soft highlight are its own; the other kits keep their fills */
+  --accent-lit-p3: var(--accent-fill-p3);
+  --link-hover-soft: var(--fig-accent-soft);
+  --link-hover-soft-p3: var(--fig-accent-soft);
   --g1: #101113;
   --g2: #18191b;
   --g3: #212224;
@@ -455,6 +513,11 @@ html[data-kit='ledger'] [data-ground='dark'] {
       --selection-bg: var(--accent-p3);
       --fig-accent: var(--accent-fill-p3);
       --focus-ring: var(--accent-p3);
+      --marker: var(--accent-fill-p3);
+      --marker-lit: var(--accent-lit-p3, var(--accent-fill-p3));
+      --lamp-fill: var(--accent-fill-p3);
+      --lamp-lit: var(--accent-lit-p3, var(--accent-fill-p3));
+      --link-hover-bg: var(--link-hover-soft-p3, var(--link-hover-soft, var(--fig-accent-soft)));
     }
   }
 }
