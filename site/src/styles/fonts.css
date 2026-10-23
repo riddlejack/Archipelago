@@ -113,7 +113,8 @@
 
 /* ---------------------------------------------------------------- the nav's faces (round three; tokens.css --font-nav)
    Static instances cut to basic Latin by site/src/pages/lab/_kit/nav-fonts.py: Fraunces at optical size 24, weight
-   500 (the default), and Jost 500 (?nav=2). ?nav=3 is Schibsted Grotesk, above. */
+   500 (the default; its J and j end in the Lamp mark's ball), and Jost 500 (?nav=2). ?nav=3 is Schibsted Grotesk,
+   above. */
 @font-face {
   font-family: 'Nav Fraunces';
   font-style: normal;

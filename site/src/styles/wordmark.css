@@ -11,9 +11,9 @@
  * The face: a static instance of Fraunces (optical size 72, weight 600, SOFT 100, WONK 1) cut to the letters of his
  * name (site/src/pages/lab/_kit/mark-fonts.py), about 2 KB, under the SIL Open Font License 1.1
  * (site/public/fonts/LICENCES.md). Its J is redrawn (lamp_j.py beside it): Fraunces' own bends its stem at the foot
- * and thins into a ball held off to the side, an upside-down question mark at this size. Two redraws, one file each:
- * a, the ball (the default), and b, the tail (?j=b, lib/switches.ts, dev tools only). font-display: block, so the
- * mark never shows in a stand-in face first. */
+ * and thins into a ball held off to the side, an upside-down question mark at this size; the redraw runs the stem
+ * straight and ends the bowl in a ball (the nav's Fraunces ends its J and j in the same one). font-display: block, so
+ * the mark never shows in a stand-in face first. */
 
 @font-face {
   font-family: 'Mark Fraunces Lamp';
@@ -21,13 +21,6 @@
   font-weight: 600;
   font-display: block;
   src: url('/fonts/mark/Fraunces-Soft-SemiBold-Lamp.woff2') format('woff2');
-}
-@font-face {
-  font-family: 'Mark Fraunces Lamp Jb';
-  font-style: normal;
-  font-weight: 600;
-  font-display: block;
-  src: url('/fonts/mark/Fraunces-Soft-SemiBold-Lamp-Jb.woff2') format('woff2');
 }
 
 /* Fraunces at 25 px in Paper. Its i is cut dotless (mark-fonts.py), and the dot is drawn here at the font's own place
@@ -40,9 +33,6 @@
   font-weight: 600;
   line-height: calc(var(--mark-w) * 1.25);
   letter-spacing: -0.01em;
-}
-html[data-j='b'] .jr-mark {
-  font-family: 'Mark Fraunces Lamp Jb', 'Iowan Old Style', Georgia, serif;
 }
 .jr-mark__lamp {
   --lamp: 0.19em;
