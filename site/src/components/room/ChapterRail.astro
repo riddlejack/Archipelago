@@ -119,11 +119,13 @@ const href = (c: Chapter) => (/^#[\w-]+$/.test(c.anchor) ? c.anchor : /^[\w-]+$/
     margin: 0;
     padding: calc(15px + var(--feather)) calc(18px + var(--feather));
     border: 0;
-    /* What is behind it, frosted, under a breath of a veil (below): on the room's own grounds the inks are chosen for
-       the ground, and the card adds nothing a visitor reads as a shape. */
+    /* What is behind it, frosted (6 px: enough to quiet the ripples, foam and grain under ten-pixel words; more smears
+       a coarse pattern, the marble's inlay, the palms, into a patch the shape of the card), under a breath of a veil
+       (below): on the room's own grounds the inks are chosen for the ground, and the card adds nothing a visitor reads
+       as a shape. */
     background: transparent;
-    -webkit-backdrop-filter: blur(10px) saturate(1.1);
-    backdrop-filter: blur(10px) saturate(1.1);
+    -webkit-backdrop-filter: blur(6px) saturate(1.1);
+    backdrop-filter: blur(6px) saturate(1.1);
     -webkit-mask-image: var(--fade);
     -webkit-mask-composite: source-in;
     mask-image: var(--fade);
