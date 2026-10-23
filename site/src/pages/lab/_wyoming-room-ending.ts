@@ -325,8 +325,11 @@ export function mountEnding(api: EndingApi) {
       const y = window.scrollY, was = lastY, hit = reached();
       if (st.phase === 'off') {
         if (!footSeen()) return;
-        if (hit && y >= was) void play('tilt'); // coming down onto the ground's last window
-        else if (y > lastTop() + 2) void play('cut'); // up from the colophon (or anywhere under it) onto it
+        // coming down onto the ground's last window (or carried past it by at most a quarter window since the last
+        // scroll: a fling's frame), held; a jump further on into the colophon, or the page come up from under it, the
+        // finished frame at once
+        if (hit && y >= was && y - lastTop() <= 0.25 * root.clientHeight) void play('tilt');
+        else if (y > lastTop() + 2) void play('cut');
         return;
       }
       if (st.phase === 'prep' || footSeen() || pastFoot()) return; // laid on the page: it goes with it, and plays on
