@@ -196,6 +196,20 @@ export const COLOPHON: Group[] = [
         changes:
           'The cape\'s ground colour, with the flight\'s shading divided out and scaled to Jack\'s day frame; its cover for where the maquis and pines stand; the terraces\' outlines compared against it.',
       },
+      // Nothing of it is shown, but its terms tie use, not only redistribution, to naming the source: "The use of the map
+      // service is free and free of charge under license CC BY 4.0 mentioning the origin of the data: Institut Cartogràfic
+      // i Geogràfic de les Illes Balears" (the ImageServer's licence and metadata, read October 23, 2026); its credit line
+      // "Mapa de fons: Orto 2023 - www.icgib.org", without "Mapa de fons" (base map), as it is not one here.
+      {
+        work: '2023 orthophoto of the Balearic Islands, 15 cm (IDEIB ImageServer GOIB_Ortofoto_2023_IB)',
+        workUrl: 'https://ideib.caib.es/geoserveis/rest/services/imatges/GOIB_Ortofoto_2023_IB/ImageServer',
+        by: 'Institut Cartogràfic i Geogràfic de les Illes Balears',
+        licence: 'CC BY 4.0',
+        licenceUrl: CC_BY,
+        notice: 'Orto 2023 - www.icgib.org',
+        changes:
+          'Looked at only, nothing of it shown or kept: the lighthouse\'s shadow measured on it, a check on the tower\'s width and position.',
+      },
       {
         work: 'INSPIRE BuildingPart service, parcel 07042A00900231',
         by: 'Dirección General del Catastro',

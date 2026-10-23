@@ -47,7 +47,8 @@ export const FORMENTOR_LIGHT = {
 // hemisphere of 1.75 m on a rim at 195.95), the ventilator 198.14, the vane 199.27; the first gallery 6.35 m across
 // over 190 m. Below the galleries the shaft is hidden from above: its diameter and the corbels are from the
 // Commons photograph from the south (the shaft 0.97 of the first gallery at the roof, 0.91 under the corbel; the
-// upper stage 0.67 of it) and the sizes agree with the gallery's shadow on the 2023 orthophoto.
+// upper stage 0.67 of it) and the sizes agree with the gallery's shadow on the 2023 orthophoto (Institut Cartogràfic i
+// Geogràfic de les Illes Balears, IDEIB GOIB_Ortofoto_2023_IB, 15 cm, CC BY 4.0; credited in the islands' colophon).
 const F = plan.house.floor;
 const TOWER = {
   shaftFoot: 3.05, shaftRoof: 3.0, shaftTop: 2.82, corbelBottom: 189.15, deck1: 190.45, gallery1: 3.2,

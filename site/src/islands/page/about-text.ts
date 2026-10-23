@@ -132,6 +132,12 @@ const sandToSea: AboutPanel = {
       from: 'PNOA 2024 orthophoto of the Balearic Islands; IGN/CNIG and the Govern de les Illes Balears',
       licence: CC_BY,
     },
+    // nothing of it shown; its CC BY 4.0 terms ask that any use of the service name its source (colophon.ts)
+    {
+      what: 'The tower’s width and position, checked against its shadow',
+      from: '2023 orthophoto of the Balearic Islands; Institut Cartogràfic i Geogràfic de les Illes Balears',
+      licence: CC_BY,
+    },
     {
       what: 'The plan of the keeper’s house, the tower and the annexes',
       from: 'INSPIRE BuildingPart service; Dirección General del Catastro',
