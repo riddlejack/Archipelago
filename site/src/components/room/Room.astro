@@ -1243,7 +1243,9 @@ const variants = local ? (room.variants ?? []) : [];
   .viewer__count {
     min-width: 3.5em;
     text-align: center;
-    font-variant-numeric: var(--nums, tabular-nums);
+    /* tabular in the kit too: "3 / 24" has none of the marks Schibsted Grotesk sets a figure wide, and the count
+       is centred, so its figures hold still as it steps */
+    font-variant-numeric: tabular-nums;
   }
 
   @media (max-width: 959px) {
