@@ -98,7 +98,7 @@ const WORDS = {
   label: 'The caterpillar on his twig, drawn from the photograph. Press Enter and he dances.',
 };
 
-const SERIF = "ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif";
+const SERIF = "var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif)";
 const CSS = `
 .wy-cat { position: relative; height: clamp(220px, 13vw, 280px); }
 .wy-cat__canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; outline-offset: -2px; -webkit-tap-highlight-color: transparent; }

@@ -161,16 +161,16 @@ const pen = (o: Line) => (o.tail ? undefined : (OUTLINE_PEN * (o.w ?? 1)).toFixe
     padding: 3px 8px;
     border: 1px dashed currentColor;
     border-radius: 3px;
-    font: 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: 12px/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
   }
   .rock__name {
     margin-bottom: clamp(14px, 2.4vh, 26px) !important;
-    font: 400 clamp(52px, 5.6cqw, 104px) / 0.95 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 clamp(52px, 5.6cqw, 104px) / 0.95 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
     letter-spacing: -0.01em;
   }
   .rock__say {
     max-width: 30em;
-    font: 400 clamp(18px, 1.45vw, 22px) / 1.42 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 clamp(18px, 1.45vw, 22px) / 1.42 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
   }
   .rock__say + .rock__say {
     margin-top: 0.6em;

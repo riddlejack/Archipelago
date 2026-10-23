@@ -113,7 +113,7 @@ const json = JSON.stringify({ current, base, islands }).replace(/</g, '\\u003c')
     -webkit-backdrop-filter: blur(14px);
     backdrop-filter: blur(14px);
     color: #ece8e1;
-    font: 400 16px/1.2 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+    font: 400 16px/1.2 var(--sans, ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif);
     letter-spacing: 0.04em;
     white-space: nowrap;
     opacity: 0;

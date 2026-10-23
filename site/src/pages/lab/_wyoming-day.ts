@@ -239,7 +239,7 @@ export function describe(ms: number): { when: string; sun: string; weather: stri
 
 // ---- the styles (one sheet for every instance) -----------------------------------------------------------------------
 
-const SANS = "ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif";
+const SANS = "var(--sans, ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif)";
 const CSS = `
 .wyday { margin: 0; display: block; color: inherit; font: 400 11.5px/1.45 ${SANS}; font-variant-numeric: tabular-nums; overflow-anchor: none; }
 .wyday__plot { display: block; width: 100%; overflow: visible; }

@@ -2085,7 +2085,7 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
     finderLine.style.cssText = 'position:absolute;left:0;top:0;width:1px;background:currentColor;opacity:.85';
     finderText = document.createElement('span');
     finderText.style.cssText =
-      "position:absolute;left:0;top:0;white-space:nowrap;font:400 13px/1 ui-sans-serif,system-ui,-apple-system,'Helvetica Neue',sans-serif;letter-spacing:.01em";
+      "position:absolute;left:0;top:0;white-space:nowrap;font:400 13px/1 var(--sans,ui-sans-serif,system-ui,-apple-system,'Helvetica Neue',sans-serif);letter-spacing:.01em";
     finderEl.append(finderLine, finderText);
     host.append(finderEl);
   }
