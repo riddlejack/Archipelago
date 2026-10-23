@@ -1588,6 +1588,13 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
       text-decoration: none;
     }
   }
+  /* WebKit draws a see-through underline under several text shadows out of place (the B4 note at .foot__sources): an
+     opaque line, the same 45 % of the ink laid on the void */
+  @supports (font: -apple-system-body) {
+    html[data-calm]:not([data-kit-off]) .words .room__about {
+      text-decoration-color: color-mix(in srgb, currentColor 45%, #090b0e);
+    }
+  }
   @media (min-width: 720px) and (hover: hover) {
     html[data-calm]:not([data-kit-off]) .words .room__about:hover {
       background: none;
