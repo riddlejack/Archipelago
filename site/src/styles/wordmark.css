@@ -1,0 +1,180 @@
+/* The wordmark's six candidates (round two, October 23, 2026), for Jack to pick from; the default (no data-mark) is
+ * the mark as it was, his name in the display serif at --wordmark-size, set by the two components themselves.
+ *
+ * ?mark=1..6 (lib/switches.ts) sets data-mark on <html>, and the rules below restyle the link that carries the
+ * class jr-mark: the main site's (components/kit/Wordmark.astro) and the photography pages' (components/Wordmark.astro,
+ * on the islands page and in every room's bar). Its words are components/WordmarkName.astro's. The comparison sheet
+ * (pages/lab/wordmarks.astro) sets data-mark on a .jr-mark-demo box instead, one per candidate.
+ *
+ *   1  Hardman      JACK over RIDDLE in Archivo's widest, heaviest cut, tight: the shape of the mark he pointed to.
+ *   2  Chicago      JACK over RIDDLE in Big Shoulders Display, the condensed gothic made for the Chicago Design System.
+ *   3  Lamp         Jack Riddle in Fraunces, soft and a little wonky, the i's dot in the accent: the lighthouse's lamp.
+ *   4  Swash        Jack Riddle in EB Garamond's italic, with its swash J and R and the final e's tail.
+ *   5  Masthead     JACK in small wide capitals over Riddle in the display serif's italic: two voices, one name.
+ *   6  Soft stack   Jack over Riddle in Fraunces at its heaviest, soft.
+ *
+ * Every size is a multiple of --wordmark-size (22 px in Paper), so a page that sets that variable scales any
+ * candidate with it. Every candidate keeps the default's layout box: a stacked mark is taller than one line of
+ * 1.25 x --wordmark-size, and gives the difference back in negative block margins (--mark-box, in multiples of
+ * --wordmark-size), so the band, the islands page's corner and the rooms' bar place it exactly where they place the
+ * default, its two lines centred on that box. Ink, hover and focus stay the components' own; the lamp's dot is the
+ * accent's fill (--accent-fill, with its Paper value where a room has no tokens).
+ *
+ * Faces: self-hosted static instances cut to the letters of his name (site/src/pages/lab/_kit/mark-fonts.py),
+ * about 2 to 5 KB each, all under the SIL Open Font License 1.1 (site/public/fonts/LICENCES.md). font-display:
+ * block, so the mark never shows in a stand-in face first. */
+
+@font-face {
+  font-family: 'Mark Archivo';
+  font-style: normal;
+  font-weight: 800;
+  font-display: block;
+  src: url('/fonts/mark/Archivo-Expanded-ExtraBold.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Mark Big Shoulders';
+  font-style: normal;
+  font-weight: 800;
+  font-display: block;
+  src: url('/fonts/mark/BigShouldersDisplay-ExtraBold.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Mark Fraunces Lamp';
+  font-style: normal;
+  font-weight: 600;
+  font-display: block;
+  src: url('/fonts/mark/Fraunces-Soft-SemiBold-Lamp.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Mark Fraunces';
+  font-style: normal;
+  font-weight: 800;
+  font-display: block;
+  src: url('/fonts/mark/Fraunces-Soft-ExtraBold.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Mark EB Garamond';
+  font-style: italic;
+  font-weight: 500;
+  font-display: block;
+  src: url('/fonts/mark/EBGaramond-MediumItalic-Swash.woff2') format('woff2');
+}
+
+.jr-mark {
+  --mark-w: var(--wordmark-size, 22px);
+}
+/* the lamp's dot: drawn only by candidate 3 */
+.jr-mark__lamp {
+  display: none;
+}
+
+/* ------------------------------------------------ the stacked marks (1, 2, 5, 6): two lines on the default's box */
+:is(html, .jr-mark-demo):is([data-mark='1'], [data-mark='2'], [data-mark='5'], [data-mark='6']) .jr-mark {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-block: calc((1.25 - var(--mark-box)) * var(--mark-w) / 2);
+  white-space: nowrap;
+}
+/* the photography pages' mark sits in a row with the words beside it ("/ Photography"): centred on the stack */
+:is(html, .jr-mark-demo):is([data-mark='1'], [data-mark='2'], [data-mark='5'], [data-mark='6']) .wordmark {
+  align-items: center;
+}
+
+/* 1. Hardman: Archivo at width 125, weight 800; 15 px capitals in Paper, set solid */
+:is(html, .jr-mark-demo)[data-mark='1'] .jr-mark {
+  --mark-box: 1.255; /* 2 x 0.682 x 0.92 */
+  font-family: 'Mark Archivo', 'Helvetica Neue', Arial, sans-serif;
+  font-size: calc(var(--mark-w) * 0.682);
+  font-weight: 800;
+  line-height: 0.92;
+  letter-spacing: -0.005em;
+  text-transform: uppercase;
+}
+
+/* 2. Chicago: Big Shoulders Display at weight 800; 21 px capitals, closer than solid */
+:is(html, .jr-mark-demo)[data-mark='2'] .jr-mark {
+  --mark-box: 1.604; /* 2 x 0.955 x 0.84 */
+  font-family: 'Mark Big Shoulders', 'Arial Narrow', sans-serif;
+  font-size: calc(var(--mark-w) * 0.955);
+  font-weight: 800;
+  line-height: 0.84;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+}
+
+/* 3. Lamp: Fraunces at optical size 72, weight 600, SOFT 100, WONK 1; 25 px. Its i is cut dotless (mark-fonts.py),
+   and the dot is drawn here at the font's own place for it: centred 0.142 em right of the i's origin and 0.613 em
+   above the baseline, a little larger than the font's (0.171 em), round */
+:is(html, .jr-mark-demo)[data-mark='3'] .jr-mark {
+  font-family: 'Mark Fraunces Lamp', 'Iowan Old Style', Georgia, serif;
+  font-size: calc(var(--mark-w) * 1.136);
+  font-weight: 600;
+  line-height: calc(var(--mark-w) * 1.25);
+  letter-spacing: -0.01em;
+}
+:is(html, .jr-mark-demo)[data-mark='3'] .jr-mark__lamp {
+  --lamp: 0.19em;
+  display: inline-block;
+  position: relative;
+  width: 0;
+  height: 0;
+  vertical-align: baseline;
+}
+:is(html, .jr-mark-demo)[data-mark='3'] .jr-mark__lamp::before {
+  content: '';
+  position: absolute;
+  left: calc(0.1423em - var(--lamp) / 2);
+  bottom: calc(0.6128em - var(--lamp) / 2);
+  width: var(--lamp);
+  height: var(--lamp);
+  border-radius: 50%;
+  background: var(--accent-fill, #cc7e16);
+}
+
+/* 4. Swash: EB Garamond Italic at weight 500 with its swash capitals and final forms; 27 px */
+:is(html, .jr-mark-demo)[data-mark='4'] .jr-mark {
+  font-family: 'Mark EB Garamond', 'Iowan Old Style', Georgia, serif;
+  font-size: calc(var(--mark-w) * 1.227);
+  font-style: italic;
+  font-weight: 500;
+  line-height: calc(var(--mark-w) * 1.25);
+  letter-spacing: 0;
+  font-feature-settings: 'swsh' 1, 'fina' 1;
+}
+
+/* 5. Masthead: JACK in Archivo's wide capitals at 12 px, tracked, over Riddle in Spectral Italic at 26 px */
+:is(html, .jr-mark-demo)[data-mark='5'] .jr-mark {
+  --mark-box: 1.727; /* 0.545 + 1.182 */
+  font-size: var(--mark-w);
+}
+:is(html, .jr-mark-demo)[data-mark='5'] .jr-mark__a {
+  font: 800 calc(var(--mark-w) * 0.545) / 1 'Mark Archivo', 'Helvetica Neue', Arial, sans-serif;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+:is(html, .jr-mark-demo)[data-mark='5'] .jr-mark__b {
+  font: italic 400 calc(var(--mark-w) * 1.182) / 1 'Spectral', 'Iowan Old Style', Georgia, serif;
+  letter-spacing: -0.005em;
+}
+
+/* 6. Soft stack: Fraunces at optical size 72, weight 800, SOFT 100, WONK 1; 19 px, set solid */
+:is(html, .jr-mark-demo)[data-mark='6'] .jr-mark {
+  --mark-box: 1.555; /* 2 x 0.864 x 0.9 */
+  font-family: 'Mark Fraunces', 'Iowan Old Style', Georgia, serif;
+  font-size: calc(var(--mark-w) * 0.864);
+  font-weight: 800;
+  line-height: 0.9;
+  letter-spacing: -0.005em;
+}
+
+/* narrow phones (the kit's 480 breakpoint): the two one-line candidates come down to the default's width (118 px with
+   its padding at 22 px), so the three names still sit beside the mark down to 360 px, as they do beside the default */
+@media (max-width: 480px) {
+  :is(html, .jr-mark-demo)[data-mark='3'] .jr-mark {
+    font-size: calc(var(--mark-w) * 0.99);
+  }
+  :is(html, .jr-mark-demo)[data-mark='4'] .jr-mark {
+    font-size: calc(var(--mark-w) * 0.93);
+  }
+}

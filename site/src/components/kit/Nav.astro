@@ -2,11 +2,25 @@
 // The navigation: Photography, Projects, About, at the right of the band on every main-site page (the kit, October
 // 21, 2026; site-direction constant 7). The items are lib/site.ts NAV.
 //
-// The text face at --nav-size; --ink-2 at rest, --ink under a pointer and for the page you are on (aria-current);
-// colour only, over --dur-1: no underline, no weight change, no fill. Over a photograph (`over`, or a band that sets
-// the --band-* inks): over="light" (or true) the --over-* inks; over="dark" the ground's ink at rest, since no grey
-// lighter than --ink holds 4.5:1 on a light sky, and --ink-2 under a pointer. On a phone the three names stay in the band beside the wordmark (no fold); a touch
-// screen gets a finger-sized target around each without growing the type.
+// The text face at --nav-size; --ink-2 at rest, --ink under a pointer and for the page you are on (aria-current). The
+// page you are on also carries the "you are here" marker: a --marker-thickness line in the accent's fill under its
+// words. No underline on the words, no weight change.
+//
+// Hover (round two, October 23, 2026; ?hover=, lib/switches.ts), only under (hover: hover), the keyboard's focus the
+// same way:
+//   a (default)  the marker follows the pointer from name to name on a spring, and springs back to the page you are
+//                on when it leaves (on the homepage, where no name is current, it fades in under the first name the
+//                pointer reaches and out when it leaves);
+//   b            the other names fade to --hover-dim and soften by --hover-blur over --dur-1 (Devouring Details'
+//                quotes); the marker stays put;
+//   c            a quiet fill (--hover-fill) follows the pointer behind the names on a spring (Vercel's tabs); the
+//                marker stays put.
+// The travel is components/kit/glide.ts; without the script the marker still stands under the current page.
+//
+// Over a photograph (`over`, or a band that sets the --band-* inks): over="light" (or true) the --over-* inks;
+// over="dark" the ground's ink at rest, since no grey lighter than --ink holds 4.5:1 on a light sky, and --ink-2
+// under a pointer. On a phone the three names stay in the band beside the wordmark (no fold); a touch screen gets a
+// finger-sized target around each without growing the type.
 // Everything here carries data-clear: on the islands page the island is kept out from under it (islands/page/frame.ts).
 import { LABELS, NAV, type NavId } from '../../lib/site';
 
@@ -21,18 +35,30 @@ const ink = over === true ? 'light' : over || undefined;
 ---
 
 <nav class="kit-nav" aria-label={LABELS.nav} data-over={ink} data-clear>
-  <ul class="kit-nav__list" data-clear>
+  <ul class="kit-nav__list kit-glide" data-glide data-clear>
     {
       NAV.map((item) => (
         <li>
-          <a class="kit-nav__link" href={item.href} aria-current={item.id === current ? 'page' : undefined} data-clear>
+          <a
+            class="kit-nav__link kit-glide__item"
+            href={item.href}
+            aria-current={item.id === current ? 'page' : undefined}
+            data-glide-item={item.id}
+            data-clear
+          >
             {item.name}
           </a>
         </li>
       ))
     }
+    <li class="kit-glide__fill" data-glide-fill aria-hidden="true"></li>
+    <li class="kit-glide__line" data-glide-line aria-hidden="true"></li>
   </ul>
 </nav>
+
+<script>
+  import './glide';
+</script>
 
 <style>
   .kit-nav {
@@ -40,6 +66,7 @@ const ink = over === true ? 'light' : over || undefined;
     font-weight: var(--weight);
     font-size: var(--nav-size);
     line-height: var(--lh-small);
+    --glide-line: var(--accent-fill);
   }
   .kit-nav[data-over='light'] {
     --band-ink: var(--over-ink);
@@ -64,7 +91,10 @@ const ink = over === true ? 'light' : over || undefined;
     color: var(--band-ink-2, var(--ink-2));
     text-decoration: none;
     white-space: nowrap;
-    transition: color var(--dur-1) var(--ease);
+    transition:
+      color var(--dur-1) var(--ease),
+      opacity var(--dur-1) var(--ease),
+      filter var(--dur-1) var(--ease);
   }
   .kit-nav__link[aria-current] {
     color: var(--band-ink, var(--ink));
@@ -73,6 +103,10 @@ const ink = over === true ? 'light' : over || undefined;
     .kit-nav__link:hover {
       color: var(--band-hover, var(--band-ink, var(--ink)));
     }
+  }
+  .kit-nav__link:focus-visible {
+    color: var(--band-ink, var(--ink));
+    outline-offset: calc(var(--marker-gap) + var(--marker-thickness) + var(--focus-offset)); /* the marker inside the ring */
   }
   /* a phone: the three names closer together, so they sit beside the wordmark down to about 355 px (Page.astro's band
      lets them take a second line below that) */

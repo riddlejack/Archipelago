@@ -28,8 +28,15 @@
 // the main site is; ?mark=edge brings back their own edges (the islands page's, the rooms' 28 px).
 // ?kit=0: the photography pages' type and controls as they were before the kit (this mark, the islands page's
 // variables, Enter, the rooms' band, buttons and links): the switch is set here, the one slot every page has.
+//
+// Round two (October 23, 2026): the name's words are components/WordmarkName.astro's, shared with the main site's
+// mark, and the six candidates (?mark=1..6, styles/wordmark.css) restyle the link through its jr-mark class; their
+// switch (lib/switches.ts, dev tools only) is set here too, before the mark is drawn. Under a pointer the name takes
+// the page's accent where it has one (the islands page: the kit's), else the muted ink as before.
 import '../styles/fonts.css';
-import { OWNER } from '../islands/page/words';
+import WordmarkName from './WordmarkName.astro';
+import { DEV_TOOLS } from '../lib/devtools';
+import { SWITCH_SCRIPT } from '../lib/switches';
 
 interface Props {
   /** What stands beside the name: its words, and its address where it is a link. */
@@ -38,6 +45,7 @@ interface Props {
 const { where } = Astro.props;
 ---
 
+{DEV_TOOLS && <script is:inline set:html={SWITCH_SCRIPT} />}
 <script is:inline>
   (function () {
     var q = new URLSearchParams(location.search);
@@ -48,7 +56,7 @@ const { where } = Astro.props;
   })();
 </script>
 <span class="wordmark" data-clear>
-  <a class="wordmark__name" href="/">{OWNER}</a>
+  <a class="wordmark__name jr-mark" href="/"><WordmarkName /></a>
   {
     where &&
       (where.href ? (
@@ -102,9 +110,26 @@ const { where } = Astro.props;
     border-radius: 2px;
   }
   @media (hover: hover) {
-    .wordmark__name:hover,
+    .wordmark__name:hover {
+      color: var(--accent, var(--ink-muted));
+    }
     a.wordmark__where:hover {
       color: var(--ink-muted);
+    }
+    /* the lamp candidate: the name keeps its ink and the dot grows */
+    :global(html[data-mark='3']) .wordmark__name:hover {
+      color: var(--ink);
+    }
+    :global(html[data-mark='3']) .wordmark__name:hover :global(.jr-mark__lamp)::before {
+      transform: scale(1.45);
+    }
+  }
+  :global(html[data-mark='3']) .wordmark__name :global(.jr-mark__lamp)::before {
+    transition: transform var(--spring-snap-dur, 500ms) var(--spring-snap, cubic-bezier(0.2, 0.8, 0.2, 1));
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :global(html[data-mark='3']) .wordmark__name :global(.jr-mark__lamp)::before {
+      transition: none;
     }
   }
   /* ?kit=0: the mark as it was before the kit (18 px in the islands page's serif, the system faces) */

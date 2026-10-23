@@ -1,0 +1,17 @@
+---
+// His name inside the wordmark's link (round two, October 23, 2026), shared by the main site's mark
+// (components/kit/Wordmark.astro) and the photography pages' (components/Wordmark.astro), so a candidate drawn in
+// styles/wordmark.css is the same on every page. The words stay "Jack Riddle" for a reader, a search or a copy: the
+// first and last names in their own spans (a stacked mark sets them as two lines) and an empty span before the last
+// name's i, where the lamp candidate draws the i's dot in the accent. Any other mark shows neither difference.
+import { OWNER } from '../islands/page/words';
+import '../styles/wordmark.css';
+
+const [first, ...restWords] = OWNER.split(' ');
+const last = restWords.join(' ');
+const at = last.indexOf('i');
+---
+
+<span class="jr-mark__a">{first}</span>{' '}<span class="jr-mark__b"
+  >{at > 0 ? last.slice(0, at) : last}{at > 0 && <span class="jr-mark__lamp" aria-hidden="true"></span>}{at > 0 && last.slice(at)}</span
+>

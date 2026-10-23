@@ -45,6 +45,27 @@ serif, its italic. Fetched October 21, 2026.
   served by Google Fonts, unmodified.
   © 2023 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
 
+## The wordmark's candidates (round two, October 23, 2026)
+
+Static instances of each family's variable font at the one setting a candidate uses, cut to the letters of his name
+(`Jack RiddleJACKRIDLE`), as WOFF2 under `mark/`, made by `site/src/pages/lab/_kit/mark-fonts.py` from the files in
+Google Fonts' repository (github.com/google/fonts), fetched October 23, 2026. An instance and a subset are Modified
+Versions (OFL-FAQ 2.6); none of these families declares a Reserved Font Name, so the files keep their names.
+Used only by `site/src/styles/wordmark.css` (`?mark=1..6`).
+
+- **Archivo** (candidates 1 and 5), `mark/Archivo-Expanded-ExtraBold.woff2`: width 125, weight 800.
+  Copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo)
+- **Big Shoulders Display** (candidate 2), `mark/BigShouldersDisplay-ExtraBold.woff2`: weight 800.
+  Copyright 2019 The Big Shoulders Project Authors (https://github.com/xotypeco/big_shoulders)
+- **Fraunces** (candidates 3 and 6), `mark/Fraunces-Soft-SemiBold-Lamp.woff2` (optical size 72, weight 600, SOFT 100,
+  WONK 1; its `i` mapped to the dotless stem, so the page draws the dot) and `mark/Fraunces-Soft-ExtraBold.woff2`
+  (the same at weight 800).
+  Copyright 2018 The Fraunces Project Authors (https://github.com/undercasetype/Fraunces)
+- **EB Garamond** Italic (candidate 4), `mark/EBGaramond-MediumItalic-Swash.woff2`: weight 500, with its swash (`swsh`)
+  and final (`fina`) forms kept.
+  Copyright 2017 The EB Garamond Project Authors (https://github.com/octaviopardo/EBGaramond12)
+- Candidate 5's italic is the kit's own **Spectral** Italic, above.
+
 ## SIL Open Font License, Version 1.1
 
 ```

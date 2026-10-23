@@ -1,0 +1,195 @@
+---
+// The wordmark candidates side by side (round two, October 23, 2026), for Jack's pick: each rendered by the real
+// component (components/kit/Wordmark.astro, styles/wordmark.css) in a box that carries its data-mark, at the size it
+// stands at top left in the band, at 2x, beside the lighthouse favicon (which stays), and on the islands page's dark
+// ground. Today's mark first. Not linked from the site; not indexed.
+//
+// The page clears the address's or the stored ?mark= from <html> before the first paint, so the boxes show their own
+// candidate whatever was picked elsewhere (the stored pick is left alone: lib/switches.ts).
+import Page from '../../components/kit/Page.astro';
+import Wordmark from '../../components/kit/Wordmark.astro';
+import { NAV } from '../../lib/site';
+
+const MARKS = [
+  { n: '0', name: 'Today', face: 'Spectral 400 (Production Type), the display serif, 22 px', licence: 'SIL OFL 1.1' },
+  { n: '1', name: 'Hardman', face: 'Archivo (Omnibus-Type), width 125, weight 800, capitals, stacked', licence: 'SIL OFL 1.1' },
+  {
+    n: '2',
+    name: 'Chicago',
+    face: 'Big Shoulders Display (XO Type), weight 800, capitals, stacked; made for the Chicago Design System',
+    licence: 'SIL OFL 1.1',
+  },
+  {
+    n: '3',
+    name: 'Lamp',
+    face: 'Fraunces (Undercase Type), optical size 72, weight 600, soft; the i’s dot in the accent',
+    licence: 'SIL OFL 1.1',
+  },
+  { n: '4', name: 'Swash', face: 'EB Garamond Italic (Georg Duffner, Octavio Pardo), weight 500, swash J and R, final e', licence: 'SIL OFL 1.1' },
+  { n: '5', name: 'Masthead', face: 'Archivo capitals over Spectral Italic, stacked', licence: 'SIL OFL 1.1 (both)' },
+  { n: '6', name: 'Soft stack', face: 'Fraunces (Undercase Type), optical size 72, weight 800, soft, stacked', licence: 'SIL OFL 1.1' },
+];
+
+const CLEAR = `document.documentElement.removeAttribute('data-mark');`;
+---
+
+<Page title="Wordmarks · Jack Riddle" noindex>
+  <Fragment slot="head"><script is:inline set:html={CLEAR} /></Fragment>
+
+  <div class="sheet">
+    <h1 class="sheet__title">Wordmark candidates</h1>
+    <p class="sheet__lede">
+      Each one at the size it stands at top left, at twice that, beside the favicon, and on the islands page’s dark ground. To see one on
+      every page, add <code>?mark=</code> and its number to any address; <code>?mark=0</code> brings back today’s.
+    </p>
+
+    <div class="sheet__heads" aria-hidden="true">
+      <span>In the band</span><span>At 2×</span><span>With the favicon</span><span>On the islands page’s ground</span>
+    </div>
+
+    {
+      MARKS.map((m) => (
+        <section class="row" aria-labelledby={`mark-${m.n}`}>
+          <h2 class="row__name" id={`mark-${m.n}`}>
+            <span class="row__n">{m.n}</span> {m.name}
+          </h2>
+          <p class="row__face">
+            {m.face} · {m.licence}
+            {m.n !== '0' && (
+              <>
+                {' · '}
+                <a href={`/?mark=${m.n}`}>on the homepage</a>
+              </>
+            )}
+          </p>
+          <div class="row__cells">
+            <div class="cell cell--band jr-mark-demo" data-mark={m.n}>
+              <Wordmark />
+              <span class="cell__nav" aria-hidden="true">
+                {NAV.map((i) => (
+                  <span>{i.name}</span>
+                ))}
+              </span>
+            </div>
+            <div class="cell cell--x2 jr-mark-demo" data-mark={m.n}>
+              <Wordmark />
+            </div>
+            <div class="cell cell--fav jr-mark-demo" data-mark={m.n}>
+              <img src="/kit/favicon-lighthouse-180.png" width="64" height="64" alt="" />
+              <span class="cell__x2">
+                <Wordmark />
+              </span>
+            </div>
+            <div class="cell cell--dark jr-mark-demo" data-mark={m.n} data-ground="dark">
+              <Wordmark />
+            </div>
+          </div>
+        </section>
+      ))
+    }
+  </div>
+</Page>
+
+<style>
+  .sheet {
+    max-width: var(--w-page);
+    margin-inline: auto;
+    padding-top: var(--s-8);
+  }
+  .sheet__title {
+    margin: 0;
+    font: var(--weight-display) var(--t-h2) / var(--lh-h2) var(--font-display);
+    letter-spacing: var(--track-h);
+  }
+  .sheet__lede {
+    max-width: var(--w-prose);
+    margin: var(--s-4) 0 var(--s-8);
+    font: var(--weight) var(--t-small) / var(--lh-small) var(--font-text);
+    color: var(--ink-2);
+  }
+  .sheet__lede code {
+    white-space: nowrap;
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+    color: var(--ink);
+  }
+  .sheet__heads,
+  .row__cells {
+    display: grid;
+    grid-template-columns: 5fr 3fr 4fr 3fr;
+    gap: var(--s-3);
+  }
+  .sheet__heads {
+    padding-bottom: var(--s-2);
+    font: var(--weight) var(--t-caption) / var(--lh-caption) var(--font-mono);
+    color: var(--ink-3);
+  }
+  .row {
+    padding-block: var(--s-6);
+    border-top: var(--hair) solid var(--rule);
+  }
+  .row__name {
+    margin: 0;
+    font: var(--weight) var(--t-body) / var(--lh-body) var(--font-text);
+  }
+  .row__n {
+    font-family: var(--font-mono);
+    color: var(--ink-3);
+  }
+  .row__face {
+    margin: 0 0 var(--s-4);
+    font: var(--weight) var(--t-label) / var(--lh-label) var(--font-mono);
+    color: var(--ink-2);
+  }
+  .row__face a {
+    color: var(--link);
+  }
+  .cell {
+    display: flex;
+    align-items: center;
+    min-height: 140px;
+    padding: 0 var(--s-5);
+    border-radius: var(--r-2);
+    background: var(--bg);
+    box-shadow: inset 0 0 0 var(--hair) var(--rule-soft);
+  }
+  /* the band as it stands: the mark on the gutter, the nav's names at the right in their resting grey */
+  .cell--band {
+    justify-content: space-between;
+    gap: var(--s-6);
+    min-height: var(--nav-h);
+    align-self: center;
+  }
+  .cell__nav {
+    display: flex;
+    gap: var(--s-5);
+    font: var(--weight) var(--nav-size) / var(--lh-small) var(--font-text);
+    color: var(--ink-2);
+  }
+  .cell--x2 :global(.jr-mark),
+  .cell__x2 {
+    zoom: 2;
+  }
+  .cell--fav {
+    gap: var(--s-5);
+  }
+  .cell--fav img {
+    flex: none;
+    width: 64px;
+    height: 64px;
+    border-radius: 14px;
+  }
+  .cell--dark {
+    background: var(--bg);
+    color: var(--ink);
+    box-shadow: none;
+  }
+  @media (max-width: 1100px) {
+    .sheet__heads {
+      display: none;
+    }
+    .row__cells {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

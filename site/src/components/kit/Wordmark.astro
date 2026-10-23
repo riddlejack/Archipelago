@@ -3,11 +3,16 @@
 // the display face at the token size (--wordmark-*), never an image, so it stays sharp and takes every kit and ground
 // (docs/references/2026-10-21-photographer-sites-mechanics.md, "What transfers": Hardman's name top left).
 //
-// Ink: --ink, dimmed one role (--ink-2) under a pointer: emphasis by subtracting. Over a photograph (`over`, or a
-// band that sets the --band-* inks, as Page.astro's photo band does): over="light" (or true) the --over-* inks, for a
-// dark sky; over="dark" the ground's ink, for a light one (the lighthouse's sky is light: white reads about 2.3:1 on it).
+// Its words are components/WordmarkName.astro's, shared with the photography pages' mark; round two's six candidates
+// (?mark=1..6, styles/wordmark.css) restyle this link through its jr-mark class. The default is the mark as it was.
+//
+// Ink: --ink at rest; under a pointer it takes the accent over --dur-1 (the accent is the mark's), no weight change;
+// the lamp candidate's dot grows a little on a spring instead, the name keeping its ink. Over a photograph (`over`, or
+// a band that sets the --band-* inks, as Page.astro's photo band does): over="light" (or true) the --over-* inks, for
+// a dark sky; over="dark" the ground's ink, for a light one (the lighthouse's sky is light: white reads about 2.3:1 on
+// it), dimmed one role under a pointer as before, since the amber does not hold on that sky.
 // It carries data-clear: on the islands page the island is kept out from under it (islands/page/frame.ts).
-import { OWNER } from '../../lib/site';
+import WordmarkName from '../WordmarkName.astro';
 
 interface Props {
   /** set over a photograph: true or 'light' the --over-* inks (a dark sky), 'dark' the ground's ink (a light sky) */
@@ -18,7 +23,7 @@ const ink = over === true ? 'light' : over || undefined;
 const home = Astro.url.pathname === '/';
 ---
 
-<a class="kit-wordmark" href="/" aria-current={home ? 'page' : undefined} data-over={ink} data-clear>{OWNER}</a>
+<a class="kit-wordmark jr-mark" href="/" aria-current={home ? 'page' : undefined} data-over={ink} data-clear><WordmarkName /></a>
 
 <style>
   .kit-wordmark {
@@ -47,7 +52,29 @@ const home = Astro.url.pathname === '/';
   }
   @media (hover: hover) {
     .kit-wordmark:hover {
-      color: var(--band-hover, var(--band-ink-2, var(--ink-2)));
+      color: var(--band-hover, var(--link));
+    }
+    /* over a dark sky the over-inks dim (no amber on a photograph) */
+    .kit-wordmark[data-over='light']:hover {
+      color: var(--band-ink-2);
+    }
+    :global(:root[data-hero='photo']:not([data-hero-ink='dark'])) .kit-wordmark:hover {
+      color: var(--band-ink-2);
+    }
+    /* the lamp: the name keeps its ink and the dot grows */
+    :global(html[data-mark='3']) .kit-wordmark:hover {
+      color: var(--band-ink, var(--ink));
+    }
+    :global(html[data-mark='3']) .kit-wordmark:hover :global(.jr-mark__lamp)::before {
+      transform: scale(1.45);
+    }
+  }
+  :global(html[data-mark='3']) .kit-wordmark :global(.jr-mark__lamp)::before {
+    transition: transform var(--spring-snap-dur) var(--spring-snap);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :global(html[data-mark='3']) .kit-wordmark :global(.jr-mark__lamp)::before {
+      transition: none;
     }
   }
 </style>
