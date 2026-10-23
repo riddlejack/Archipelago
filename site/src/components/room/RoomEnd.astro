@@ -34,7 +34,7 @@ const { id } = Astro.props;
 </script>
 <div class="room-end" data-room-end>
   <NextRoom id={id} />
-  <p class="room-end__back"><a href={`${ISLANDS_HREF}?island=${id}`}>{BACK}</a></p>
+  <p class="room-end__back"><a class="room-end__link" href={`${ISLANDS_HREF}?island=${id}`}>{BACK}</a></p>
   <p class="room-end__standing">{STANDING}</p>
 </div>
 
@@ -78,7 +78,13 @@ const { id } = Astro.props;
     display: inline-block;
     transition: transform 150ms ease;
   }
+  :global(html[data-doors='words']) .room-end__back a::before {
+    margin-right: 10px;
+  }
+  /* (an inline block, so the underline runs under the words and not under the arrow, an inline block of its own) */
   :global(html[data-doors='words']) .room-end__back a {
+    display: inline-block;
+    line-height: 44px;
     padding: 0;
     border-radius: 0;
     background: none;

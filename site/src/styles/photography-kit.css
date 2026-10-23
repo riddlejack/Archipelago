@@ -135,7 +135,7 @@ html:not([data-kit-off]) .room .viewer__controls button {
 }
 
 /* ---------------------------------------------------------------- links: the accent as a word */
-html:not([data-kit-off]) .room footer[aria-labelledby$='colophon-title'] a:not(.room-next, .room-next-head),
+html:not([data-kit-off]) .room footer[aria-labelledby$='colophon-title'] a:not(.room-next, .room-next-head, .room-end__link),
 html:not([data-kit-off]) .room [data-kit-links] a {
   color: var(--kit-link);
   text-decoration-line: underline;
@@ -147,14 +147,14 @@ html:not([data-kit-off]) .room [data-kit-links] a {
     color var(--kit-dur-1) var(--kit-ease),
     text-decoration-color var(--kit-dur-1) var(--kit-ease);
 }
-html:not([data-kit-off]) .room footer[aria-labelledby$='colophon-title'] a:not(.room-next, .room-next-head):focus-visible,
+html:not([data-kit-off]) .room footer[aria-labelledby$='colophon-title'] a:not(.room-next, .room-next-head, .room-end__link):focus-visible,
 html:not([data-kit-off]) .room [data-kit-links] a:focus-visible {
   color: var(--ink);
   text-decoration-color: currentColor;
   border-bottom-color: transparent;
 }
 @media (hover: hover) {
-  html:not([data-kit-off]) .room footer[aria-labelledby$='colophon-title'] a:not(.room-next, .room-next-head):hover,
+  html:not([data-kit-off]) .room footer[aria-labelledby$='colophon-title'] a:not(.room-next, .room-next-head, .room-end__link):hover,
   html:not([data-kit-off]) .room [data-kit-links] a:hover {
     color: var(--ink);
     text-decoration-color: currentColor;
