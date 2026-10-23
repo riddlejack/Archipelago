@@ -40,6 +40,16 @@
  *            680 px column the longest line of a 250-word sample is 70 characters in Schibsted Grotesk, 74 in
  *            Public Sans and 73 in Ledger Serif (each kit's prose face).
  *
+ * Breakpoints are constants, not tokens: a media query cannot read a custom property. The kit has three, and a
+ * page uses these numbers as they are:
+ *   640  the phone: the figure ladder collapses (every figure fills the column, the film the window), VideoTile's
+ *        phone cut (phoneMax) and the next card's phone layout;
+ *   480  narrow phones: the band's gaps (between the wordmark and the nav, and between the nav's names) close a step;
+ *   374  the narrowest phones: they close one step more, so the three names still sit beside the wordmark.
+ * A page may add a query of its own for its own figure or grid (the Projects index's columns at 720 and 1280, the
+ * weeks grid's lines beside it at 1180), but no new general breakpoint. A value derived from tokens with calc()
+ * (calc(var(--w-prose) * 0.7)) needs no new token, and neither does 0.
+ *
  * How the cascade is laid out, so that a ground can change anywhere on the page:
  *   - constants (faces, sizes, space, motion) are declared once on :root, and per kit on html[data-kit];
  *   - ground values (the ramp, the accent, the figure grid) on the ground's own selector, per kit;
