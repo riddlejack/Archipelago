@@ -469,9 +469,12 @@ if (q !== 'off') {
     delete n.a.dataset.nameInk;
   };
   /** The card's names over the dune scene, each by the photograph behind it; elsewhere the room's inks. */
+  /** the card's dark ink over the scene: black itself, not the rail's near-black. On the sand's middle tones (luminance
+   *  about 0.2) near-black and white both fall to 4.3:1; black keeps 4.6. */
+  const CARD_BLACK = '#000000';
   const cardInks = (y: number) => {
     if (!card) return;
-    const kBlack = lumHex(BLACK.ink);
+    const kBlack = lumHex(CARD_BLACK);
     // what is behind each name, and how each ink reads on it (near-black on the darkest, white on the lightest)
     const behind = names.map((n) => {
       const range = dunesCardRange(n.top, n.bottom, n.left, n.right, y);
@@ -497,7 +500,7 @@ if (q !== 'off') {
       const other = cardInk === 'black' ? 'white' : 'black';
       const dk = b[cardInk] < b.need && b[other] > b[cardInk] ? other : cardInk;
       sides.add(dk === 'black' ? 'dark' : 'light');
-      const full = dk === 'black' ? BLACK.ink : WHITE.ink;
+      const full = dk === 'black' ? CARD_BLACK : WHITE.ink;
       const ink = b.marked ? full : dk === 'black' ? nameInk(full, /^#[0-9a-f]{6}$/i.test(DARK.muted) ? DARK.muted : '#5f5140', b.lo) : nameInk(full, LIGHT.muted, b.hi);
       if (ink === b.n.key) continue;
       b.n.key = ink;
