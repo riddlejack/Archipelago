@@ -1444,14 +1444,33 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
      name, the glance line, then Enter with How this was made beside it (Enter on the window's middle). The top keeps
      only his name, so its shade is lighter; the foot's middle gets the graduated shade the top had. */
   @media (min-width: 720px) {
-    html[data-landing='caption'] .words {
-      top: auto;
+    /* the strip (the arrows and the words between them) at the foot's middle; the arrows on the name's line, either
+       side of the caption, where the row of names used to say there are others */
+    html[data-landing='caption'] .strip {
+      position: absolute;
       left: 50%;
       bottom: var(--edge);
       transform: translateX(-50%);
+      display: grid;
+      grid-template-columns: auto auto auto;
+      align-items: start;
+      column-gap: 20px;
+    }
+    html[data-landing='caption'] .words {
+      position: static;
       width: max-content;
-      max-width: min(76vw, 960px);
+      max-width: min(70vw, 900px);
       text-align: center;
+    }
+    html[data-landing='caption'] .arrow {
+      position: static;
+      /* centred on the name's line: its box is 1.05 x its size tall */
+      margin: calc(clamp(28px, 1.75vw, 34px) * 0.525 - 24px) 0 0;
+      color: var(--ink);
+      filter: drop-shadow(0 0 1px rgb(0 0 0 / 0.5)) drop-shadow(0 0 8px rgb(0 0 0 / 0.45));
+    }
+    html[data-landing='caption'] .arrow svg {
+      stroke-width: 1.5;
     }
     html[data-landing='caption'] .room:not([hidden]) {
       display: flex;
@@ -1501,11 +1520,13 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
   /* a narrower window (under 1280 px): the keys' line at the lower left would meet the words at the foot's middle, so
      the caption stands at the lower right, its lines and doors to the right edge, over the shade moved with it */
   @media (min-width: 720px) and (max-width: 1279px) {
-    html[data-landing='caption'] .words {
+    html[data-landing='caption'] .strip {
       left: auto;
-      right: var(--edge-x);
+      right: calc(var(--edge-x) - 16px);
       transform: none;
-      max-width: min(56vw, 640px);
+    }
+    html[data-landing='caption'] .words {
+      max-width: min(52vw, 600px);
       text-align: right;
     }
     html[data-landing='caption'] .room:not([hidden]) {
