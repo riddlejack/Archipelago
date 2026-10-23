@@ -196,7 +196,7 @@ const methodNote =
   .stack__readout {
     min-width: 11ch;
     text-align: right;
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: var(--nums, tabular-nums);
   }
   .stack__ticks {
     grid-column: 1;
@@ -207,7 +207,7 @@ const methodNote =
     list-style: none;
     color: #9a9a9a;
     font-size: 11px;
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: var(--nums, tabular-nums);
   }
   @media (prefers-reduced-motion: no-preference) {
     .stack__layer {

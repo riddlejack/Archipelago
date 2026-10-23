@@ -238,7 +238,7 @@ const mountainsMi = measures.find((m) => m.id === 'mountains')!.mi;
   /* (labels: 11 map units, about 11.2 px in the rail at 2000 px; nothing smaller) */
   .tmap text {
     font-family: var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: var(--nums, tabular-nums);
   }
   .tmap__place text {
     paint-order: stroke;
@@ -288,7 +288,7 @@ const mountainsMi = measures.find((m) => m.id === 'mountains')!.mi;
     min-height: 1.45em;
     margin: 0;
     font: 400 11px/1.45 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: var(--nums, tabular-nums);
     color: var(--ink-muted);
   }
   .tmap__read > span {

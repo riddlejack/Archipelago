@@ -66,7 +66,7 @@ const sizes = (ar: number) => `(min-width: 960px) calc((100vw - 412px) * ${(ar /
     margin: 0;
     padding: 0 24px 14px;
     font: 400 12px/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: var(--nums, tabular-nums);
     letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--ink);
@@ -124,7 +124,7 @@ const sizes = (ar: number) => `(min-width: 960px) calc((100vw - 412px) * ${(ar /
     min-height: 1.4em;
     font: 500 12px/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.04em;
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: var(--nums, tabular-nums);
   }
   /* a greenness mark: a small label in the scene, on the column's right edge */
   .sts-grn__mark {

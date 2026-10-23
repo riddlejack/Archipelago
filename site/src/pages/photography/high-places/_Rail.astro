@@ -53,7 +53,7 @@ const places = SUBLINE.split(' · ').map((name) => ({ name, href: name === 'Mete
     display: grid;
     gap: 4px;
     font-size: 13px;
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: var(--nums, tabular-nums);
   }
   .room[data-room='high-places'] .hp-rail__parts li {
     display: flex;

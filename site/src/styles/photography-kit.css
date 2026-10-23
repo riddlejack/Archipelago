@@ -59,6 +59,12 @@
 html:not([data-kit-off]) .room {
   --sans: var(--kit-font-text);
   --serif: var(--kit-font-display);
+  /* the rooms' figures: every `font-variant-numeric` that was tabular reads --nums. Schibsted Grotesk's tabular
+     figures set the full stop, comma, colon, semicolon and per cent a figure wide too (0.635 em against 0.26 to
+     0.28 em), so "41.90° N, 12.46° E" read "41 . 90° N , 12 . 46° E" and every comma in a caption opened up; the
+     face's own proportional figures, as the kit sets numbers in sentences (components/kit/Page.astro). ?kit=0 leaves
+     it unset, so each falls back to tabular-nums (the system face's tabular figures leave punctuation alone) */
+  --nums: normal;
 }
 /* the accent where the screen shows P3 (tokens.css section 6: --link is --accent-p3 there) */
 @supports (color: color(display-p3 0 0 0)) {

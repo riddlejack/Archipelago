@@ -241,7 +241,7 @@ export function describe(ms: number): { when: string; sun: string; weather: stri
 
 const SANS = "var(--sans, ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif)";
 const CSS = `
-.wyday { margin: 0; display: block; color: inherit; font: 400 11.5px/1.45 ${SANS}; font-variant-numeric: tabular-nums; overflow-anchor: none; }
+.wyday { margin: 0; display: block; color: inherit; font: 400 11.5px/1.45 ${SANS}; font-variant-numeric: var(--nums, tabular-nums); overflow-anchor: none; }
 .wyday__plot { display: block; width: 100%; overflow: visible; }
 .wyday__plot text { fill: currentColor; font: 500 11px/1 ${SANS}; letter-spacing: 0.07em; }
 .wyday__plot .wyday__letter { font-weight: 400; opacity: 0.86; }

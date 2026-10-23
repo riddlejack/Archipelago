@@ -121,7 +121,7 @@ const headingId = `ledger-${rows.map((r) => r.id ?? '').join('-').slice(0, 40) |
     margin: 0;
     font-size: 22px;
     line-height: 1.2;
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: var(--nums, tabular-nums);
     overflow-wrap: anywhere;
   }
   .ledger__estimated {
