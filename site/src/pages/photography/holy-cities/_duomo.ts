@@ -110,11 +110,13 @@
 //     8/14 (2015), https://disegnarecon.univaq.it/ojs/index.php/disegnarecon/article/download/24/19 .
 //   The ribs' section and the gallery's profile: B. S. Sgrilli, Descrizione e studj dell'insigne fabbrica di S. Maria
 //     del Fiore (Florence, 1733), plate XIII, details B ("Modine delle Costole della Cupola", with a scale of 2
-//     braccia) and C ("Ringhiera di Marmi"); the Rijksmuseum's impression, RP-P-OB-39.197 (public domain),
+//     braccia) and C ("Ringhiera di Marmi"); the Rijksmuseum's impression, numbered "Fig. XIII A", RP-P-OB-39.197
+//     (https://hdl.handle.net/10934/RM0001.COLLECT.65839, public domain; Commons tags the scan CC0),
 //     https://commons.wikimedia.org/wiki/File:Dwarsdoorsnede_van_gewelf_en_zijbeuk_van_de_Santa_Maria_del_Fiore_te_Florence,_RP-P-OB-39.197.jpg .
 //     The builders' programme for the ribs (1420), "scorniciate e a tetto": C. Guasti, La cupola di Santa Maria del
 //     Fiore (Florence, 1857), p. 30, https://archive.org/details/lacupoladisantam00guas .
-//   The gallery as it stands: Sailko, "Santa maria del fiore, doccione 01" (CC BY 2.5),
+//   The gallery as it stands: Sailko, "Santa maria del fiore, doccione 01" (taken under CC BY 2.5 of the three
+//     licences its page offers, GFDL, CC BY-SA 3.0 and CC BY 2.5; credited in the colophon),
 //     https://commons.wikimedia.org/wiki/File:Santa_maria_del_fiore,_doccione_01.JPG . Its height, 4 3/4 braccia:
 //     C. Guasti, Santa Maria del Fiore (Florence, 1887), document 425, https://archive.org/details/santamariadelfio00guas .
 //   The sun: _sun.ts (NOAA Solar Calculator, https://gml.noaa.gov/grad/solcalc/calcdetails.html), checked there

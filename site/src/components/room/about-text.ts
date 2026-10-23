@@ -280,10 +280,12 @@ export const ABOUT: Record<IslandId, AboutPanel> = {
       },
     },
     made: [
+      // the Rijksmuseum states the plates "Public domain" (checked October 23, 2026; the room's colophon has the object
+      //   numbers and links, and plate XIII, left out here for the panel's 230 words, as is the place of printing)
       {
         what: 'The Duomo and its bell tower',
-        from: "Descrizione e studj dell'insigne fabbrica di S. Maria del Fiore (Florence, 1733), plates VI and XVI (Rijksmuseum)",
-        licence: 'CC0',
+        from: "Descrizione e studj dell'insigne fabbrica di S. Maria del Fiore (1733), plates VI and XVI (Rijksmuseum)",
+        licence: 'Public domain',
       },
       { what: "The colonnade's measures", from: 'Il colonnato di piazza S. Pietro (Gangemi, 2016), and the Vatican' },
       {

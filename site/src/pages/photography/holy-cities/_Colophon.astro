@@ -56,12 +56,20 @@ const NUMBERS = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eig
 const standWord = NUMBERS[standIns] ?? String(standIns);
 // the sources the room's drawn scenes are measured or modelled from (each module's SOURCES head: _place.ts, _duomo.ts,
 // _florence-gallery.ts, _rome-data.ts, _palms.ts, _duomo-model.ts, _wall.ts, _sun.ts), as the room's About panel names
-// them (components/room/about-text.ts `made`); the Duomo's plates are Sgrilli's, after Nelli's survey (public domain, CC0)
+// them (components/room/about-text.ts `made`); the Duomo's plates are Sgrilli's, after Nelli's survey (XVI after
+// Ramponi's). Checked against the Rijksmuseum on October 23, 2026, each linked to its record there: Fig. VI is
+// RP-P-OB-39.195, Fig. XIII A (the sheet with details B and C) RP-P-OB-39.197, Fig. XVI RP-P-OB-39.205. The museum
+// states each "Public domain" (its image under the Public Domain Mark 1.0); Commons tags its scans of them CC0. No
+// condition attaches; the credit is a courtesy.
 const PLATES = {
-  vi: 'http://hdl.handle.net/10934/RM0001.COLLECT.65837',
-  xiii: 'https://commons.wikimedia.org/wiki/File:Dwarsdoorsnede_van_gewelf_en_zijbeuk_van_de_Santa_Maria_del_Fiore_te_Florence,_RP-P-OB-39.197.jpg',
-  xvi: 'http://hdl.handle.net/10934/RM0001.COLLECT.65847',
+  vi: 'https://hdl.handle.net/10934/RM0001.COLLECT.65837',
+  xiii: 'https://hdl.handle.net/10934/RM0001.COLLECT.65839',
+  xvi: 'https://hdl.handle.net/10934/RM0001.COLLECT.65847',
 };
+// Sailko's photograph: its Commons page offers it under GFDL, CC BY-SA 3.0 (migrated) or CC BY 2.5, the reuser's choice
+// ({{Self|GFDL|Cc-by-sa-3.0-migrated|Cc-by-2.5}}, read October 23, 2026). Taken under CC BY 2.5, whose 4(b) asks for the
+// author, the title, the work's address, the licence and, for a derivative, a credit naming the use: the line below
+// gives all five (the gallery drawn from it). No pixel of the photograph is shown; the gallery is modelled after it.
 const GALLERY = 'https://commons.wikimedia.org/wiki/File:Santa_maria_del_fiore,_doccione_01.JPG';
 ---
 
@@ -106,7 +114,7 @@ const GALLERY = 'https://commons.wikimedia.org/wiki/File:Santa_maria_del_fiore,_
       <dd>
         <span class="colophon__line">
           The Duomo and its bell tower: Descrizione e studj dell'insigne fabbrica di S. Maria del Fiore (Florence, 1733),
-          plates <a href={PLATES.vi}>VI</a>, <a href={PLATES.xiii}>XIII</a> and <a href={PLATES.xvi}>XVI</a> (Rijksmuseum), CC0.
+          plates <a href={PLATES.vi}>VI</a>, <a href={PLATES.xiii}>XIII</a> and <a href={PLATES.xvi}>XVI</a> (Rijksmuseum), public domain.
         </span>
         <span class="colophon__line">
           The Duomo's gallery: <a href={GALLERY}>Santa maria del fiore, doccione 01</a> by Sailko, Wikimedia Commons,{' '}
