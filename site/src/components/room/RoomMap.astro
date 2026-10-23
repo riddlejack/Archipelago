@@ -135,7 +135,7 @@ const [barX, barY] = quietCorner(bar.units, busy);
   }
   .map__label {
     fill: var(--ink-muted);
-    font: 400 26px/1 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: 400 26px/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.06em;
   }
   .map__label--water {
@@ -183,7 +183,7 @@ const [barX, barY] = quietCorner(bar.units, busy);
   }
   .map__scale text {
     fill: var(--ink-muted);
-    font: 400 24px/1 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: 400 24px/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     font-variant-numeric: tabular-nums;
   }
   .map__caption {
@@ -191,7 +191,7 @@ const [barX, barY] = quietCorner(bar.units, busy);
     justify-content: space-between;
     gap: 12px;
     margin-top: 8px;
-    font: 400 11px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: 400 11px/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.03em;
   }
   .map__note {

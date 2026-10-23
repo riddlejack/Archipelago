@@ -381,7 +381,7 @@ const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.hole,
   /* The day layer's caption line: the wind and temperature it draws. */
   .room[data-room='abisko'] .day-wind {
     margin: 0;
-    font: 400 11.5px/1.45 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: 400 11.5px/1.45 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     color: var(--ink-muted);
     /* _day.ts sets it from the day's signal each frame: it comes and goes with the rest of the rail */
     opacity: 0;

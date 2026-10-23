@@ -311,7 +311,7 @@ const tripKpNight = tripKp ? new Date(Date.parse(tripKp.start_utc) - 12 * 360000
   }
   .dial__label {
     fill: var(--ink);
-    font: 400 9.5px/1 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: 400 9.5px/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     font-variant-numeric: tabular-nums;
     letter-spacing: 0.02em;
     paint-order: stroke;
@@ -396,13 +396,13 @@ const tripKpNight = tripKp ? new Date(Date.parse(tripKp.start_utc) - 12 * 360000
     border-radius: 4px;
     background: rgb(4 12 10 / 0.94);
     color: #e9e2cf;
-    font: 400 11.5px/1.45 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: 400 11.5px/1.45 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     box-shadow: 0 6px 22px rgb(0 0 0 / 0.4);
     pointer-events: none;
   }
   .dial__about {
     position: relative;
-    font: 400 11.5px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: 400 11.5px/1.5 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     color: var(--ink-muted);
   }
   .dial__about summary {
@@ -444,7 +444,7 @@ const tripKpNight = tripKp ? new Date(Date.parse(tripKp.start_utc) - 12 * 360000
   }
   .dial__aboutBody dt {
     margin: 0;
-    font: 600 9.5px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: 600 9.5px/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.12em;
     text-transform: uppercase;
     color: #8ff0b0;
@@ -455,14 +455,14 @@ const tripKpNight = tripKp ? new Date(Date.parse(tripKp.start_utc) - 12 * 360000
   /* What the dial and the clock under it are showing: the replay, in a few words. */
   .dial__what {
     margin: 2px 0 -2px;
-    font: 600 9.5px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: 600 9.5px/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.12em;
     text-transform: uppercase;
     color: var(--ink-muted);
   }
   .dial__read {
     min-height: 1.45em;
-    font: 400 11px/1.45 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: 400 11px/1.45 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     font-variant-numeric: tabular-nums;
     color: var(--ink-muted);
   }

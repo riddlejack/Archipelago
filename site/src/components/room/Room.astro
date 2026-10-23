@@ -871,7 +871,7 @@ const variants = local ? (room.variants ?? []) : [];
     min-height: 100vh;
     background: var(--ambient);
     color: var(--ink);
-    font: 400 14px/1.5 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+    font: 400 14px/1.5 var(--sans, ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif);
   }
   .rail {
     min-width: 0;
@@ -1009,7 +1009,7 @@ const variants = local ? (room.variants ?? []) : [];
     align-items: center;
     gap: 6px;
     margin-left: auto;
-    font: 400 11.5px/1 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: 400 11.5px/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.04em;
   }
   .rail .variants {
@@ -1113,7 +1113,7 @@ const variants = local ? (room.variants ?? []) : [];
     padding: 36px 24px 14px;
   }
   .visit__label {
-    font: 400 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: 400 12px/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     font-variant-numeric: tabular-nums;
     letter-spacing: 0.08em;
     text-transform: uppercase;
@@ -1147,7 +1147,7 @@ const variants = local ? (room.variants ?? []) : [];
     border-radius: 999px;
     background: transparent;
     color: var(--ink-muted);
-    font: 400 12.5px/1 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: 400 12.5px/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.03em;
     cursor: pointer;
   }

@@ -261,14 +261,14 @@ const uid = `sd${Math.random().toString(36).slice(2, 8)}`;
     top: 0;
     left: 50%;
     transform: translateX(-50%);
-    font: 500 11px/1 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: 500 11px/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.08em;
     color: var(--ink);
   }
   /* The words: two lines' worth of height held for the place and time (a long place wraps before its date, never
      inside it), one for the sun, so nothing under the dial moves when they change or clear. */
   .sundial__read {
-    font: 400 12px/1.45 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: 400 12px/1.45 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     font-variant-numeric: tabular-nums;
   }
   .sundial__read {
@@ -298,7 +298,7 @@ const uid = `sd${Math.random().toString(36).slice(2, 8)}`;
     min-height: 1.45em;
   }
   .sundial__about {
-    font: 400 12px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: 400 12px/1.5 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     color: var(--ink-muted);
   }
   .sundial__about summary {
@@ -338,7 +338,7 @@ const uid = `sd${Math.random().toString(36).slice(2, 8)}`;
   }
   .sundial__draft {
     margin-left: 6px;
-    font: 600 11px/1 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: 600 11px/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.1em;
     text-transform: uppercase;
     color: var(--ink);
