@@ -152,7 +152,7 @@ const href = (c: Chapter) => (/^#[\w-]+$/.test(c.anchor) ? c.anchor : /^[\w-]+$/
   }
   /* at the foot of the rail's column (a room with a rail): the rail's own margins */
   .chapters[data-place='foot'] {
-    left: 28px;
+    left: var(--room-edge, 28px);
     bottom: 28px;
   }
   .chapters[data-place='left'],

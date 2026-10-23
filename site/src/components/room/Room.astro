@@ -885,7 +885,11 @@ const variants = local ? (room.variants ?? []) : [];
     display: flex;
     flex-direction: column;
     gap: 20px;
-    padding: 36px 28px 28px;
+    padding: 36px 28px 28px var(--room-edge, 28px);
+  }
+  /* the rail's left edge on the kit's gutter, under the band's name (../SiteBar.astro); ?mark=edge and ?kit=0 keep 28 px */
+  :global(html:not([data-kit-off]):not([data-mark-at='edge'])) .room {
+    --room-edge: clamp(16px, 4vw, 64px);
   }
   /* The site bar brought back over the window (../SiteBar.astro, .is-shown) moves the pinned rail down by its height,
      on the compositor and on the bar's own clock, so the room's title is never under it; a scroll down takes both back. */

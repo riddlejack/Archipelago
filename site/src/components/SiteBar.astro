@@ -418,9 +418,9 @@ const rooms = ORDER.filter((id) => !HIDDEN_ROOMS.includes(id) || id === island).
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
-  /* ?mark=gutter: the name and the row on the kit's gutter, for comparing (not the default: the name stands off the
-     rail's words under it) */
-  :global(html:not([data-kit-off])[data-mark-at='gutter']) .sitebar {
+  /* the band on the kit's gutter, left and right, as the islands page and the main site have it (the room's rail
+     takes the same edge, Room.astro); ?mark=edge keeps the band's own 28 and 24 px */
+  :global(html:not([data-kit-off]):not([data-mark-at='edge'])) .sitebar {
     --sitebar-edge-l: clamp(16px, 4vw, 64px);
     --sitebar-edge-r: clamp(16px, 4vw, 64px);
   }
