@@ -41,7 +41,7 @@ const here = items.find((it) => it.isHere) ?? items[0];
 <div class="ring" data-ring data-mode={mode}>
   <span class="ring__here" aria-hidden="true">
     <span class="ring__here-turn">
-      {here.made && <img src={fileOf(here.id, 'turn-120.webp')} alt="" width="72" height="48" decoding="async" />}
+      {here.made && <img src={fileOf(here.id, 'turn-120.webp')} alt="" width="66" height="44" decoding="async" />}
     </span>
     <span class="ring__here-name">{here.name}</span>
   </span>
@@ -98,14 +98,17 @@ const here = items.find((it) => it.isHere) ?? items[0];
   }
   .ring__here-turn {
     position: relative;
-    width: 72px;
-    height: 48px;
-    mix-blend-mode: multiply;
+    width: 66px;
+    height: 44px;
+    background: var(--bg);
+    isolation: isolate;
   }
   .ring__here-turn img {
+    display: block;
     width: 100%;
     height: 100%;
     object-fit: contain;
+    mix-blend-mode: multiply;
   }
   .ring__here-name {
     text-decoration: underline var(--marker-thickness) var(--marker);
@@ -221,7 +224,8 @@ const here = items.find((it) => it.isHere) ?? items[0];
     position: relative;
     width: 96px;
     height: 64px;
-    mix-blend-mode: multiply;
+    background: var(--bg);
+    isolation: isolate;
   }
   .ring__turn img,
   .ring__turn video {
@@ -230,6 +234,7 @@ const here = items.find((it) => it.isHere) ?? items[0];
     width: 100%;
     height: 100%;
     object-fit: contain;
+    mix-blend-mode: multiply;
   }
   .ring__turn video {
     opacity: 0;
@@ -237,6 +242,12 @@ const here = items.find((it) => it.isHere) ?? items[0];
   }
   .ring__turn video[data-on] {
     opacity: 1;
+  }
+  .ring__turn img {
+    transition: opacity var(--dur-1) var(--ease);
+  }
+  .ring__turn:has(video[data-on]) img {
+    opacity: 0;
   }
   .ring__name {
     margin-top: 2px;

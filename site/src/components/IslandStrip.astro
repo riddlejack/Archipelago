@@ -58,11 +58,13 @@ const items = ORDER.filter((id) => !HIDDEN_ROOMS.includes(id) || id === current)
             data-clear
           >
             <span class="isles__turn" aria-hidden="true">
-              {it.made && <img class="isles__still" src={it.still} srcset={`${it.still} 120w, ${it.still2} 240w`} sizes="72px" alt="" width="72" height="48" decoding="async" />}
+              {it.made && <img class="isles__still" src={it.still} srcset={`${it.still} 120w, ${it.still2} 240w`} sizes="66px" alt="" width="66" height="44" decoding="async" />}
               {it.made && <video class="isles__film" muted loop playsinline preload="none" data-film={it.film} tabindex="-1" disablepictureinpicture />}
             </span>
             <span class="isles__name">{it.name}</span>
-            {mode === 'room' && it.isHere && <span class="isles__back">{ISLES.back}</span>}
+            {/* over the island under a pointer: its name where the strip leaves names out (a narrower window), and a
+                room's way back on its own island (?back=strip) */}
+            {mode === 'room' && it.isHere ? <span class="isles__tip isles__tip--back" aria-hidden="true">{ISLES.back}</span> : <span class="isles__tip" aria-hidden="true">{it.name}</span>}
           </a>
         </li>
       ))
@@ -80,9 +82,9 @@ const items = ORDER.filter((id) => !HIDDEN_ROOMS.includes(id) || id === current)
   /* The bar's own face and inks: the main site's nav (components/kit/Nav.astro), through the kit's names (the islands
      page loads tokens.css; a room scopes them to its bars, lib/kit-scope.ts). */
   .isles {
-    --isle-w: 72px;
-    --isle-h: 48px;
-    --isles-gap: clamp(14px, 1.2vw, 24px);
+    --isle-w: 66px;
+    --isle-h: 44px;
+    --isles-gap: 22px;
     min-width: 0;
     font-family: var(--font-nav);
     font-weight: var(--weight-nav);
@@ -92,7 +94,6 @@ const items = ORDER.filter((id) => !HIDDEN_ROOMS.includes(id) || id === current)
   }
   .isles__row {
     position: relative;
-    isolation: isolate;
     display: flex;
     align-items: center;
     gap: var(--isles-gap);
@@ -113,13 +114,16 @@ const items = ORDER.filter((id) => !HIDDEN_ROOMS.includes(id) || id === current)
     white-space: nowrap;
     -webkit-tap-highlight-color: transparent;
   }
-  /* the loop: recorded on white, multiplied into the bar's ground (white goes, the island stays) */
+  /* the loop: recorded on white, multiplied into the bar's ground (white goes, the island stays). The ground is the
+     box's own, in its own group: a blend reaches no further than its stacking context, and on the islands page the
+     bar's ground is another layer */
   .isles__turn {
     position: relative;
     flex: none;
     width: var(--isle-w);
     height: var(--isle-h);
-    mix-blend-mode: multiply;
+    background: var(--bg);
+    isolation: isolate;
   }
   .isles__still,
   .isles__film {
@@ -129,6 +133,7 @@ const items = ORDER.filter((id) => !HIDDEN_ROOMS.includes(id) || id === current)
     height: 100%;
     object-fit: contain;
     pointer-events: none;
+    mix-blend-mode: multiply;
   }
   .isles__film {
     opacity: 0;
@@ -137,18 +142,26 @@ const items = ORDER.filter((id) => !HIDDEN_ROOMS.includes(id) || id === current)
   .isles__film[data-on] {
     opacity: 1;
   }
+  /* (multiplied, a still left under the turning film would show through its white) */
+  .isles__still {
+    transition: opacity var(--dur-1) var(--ease);
+  }
+  .isles__turn:has(.isles__film[data-on]) .isles__still {
+    opacity: 0;
+  }
   .isles__item:focus-visible {
     outline: var(--focus-width) solid var(--focus-ring);
     outline-offset: var(--focus-offset);
     border-radius: var(--r-1);
   }
-  /* a room's way back on the current island (?back=strip): its words over the island, under a pointer or the focus */
-  .isles__back {
+  /* a word over an island under a pointer or the focus (the kit's tooltip: the ink, filled, --dur-2): its name where
+     the strip leaves the names out (under 1400 px), and in a room with ?back=strip the way back over its own island */
+  .isles__tip {
     position: absolute;
-    left: 50%;
-    bottom: calc(100% + var(--s-2));
+    left: calc(var(--isle-w) / 2);
+    bottom: calc(100% + var(--s-1));
     transform: translate(-50%, 4px);
-    padding: var(--s-1) var(--s-2);
+    padding: 2px var(--s-2);
     border-radius: var(--r-1);
     background: var(--ink);
     color: var(--bg);
@@ -156,23 +169,36 @@ const items = ORDER.filter((id) => !HIDDEN_ROOMS.includes(id) || id === current)
     letter-spacing: 0;
     white-space: nowrap;
     opacity: 0;
+    visibility: hidden;
     pointer-events: none;
+    transition:
+      opacity var(--dur-2) var(--ease),
+      transform var(--dur-2) var(--ease),
+      visibility 0s linear var(--dur-2);
+  }
+  :global(html[data-back='strip']) .isles__item:is(:hover, :focus-visible) .isles__tip--back {
+    opacity: 1;
+    visibility: visible;
+    transform: translate(-50%, 0);
     transition:
       opacity var(--dur-2) var(--ease),
       transform var(--dur-2) var(--ease);
   }
-  :global(html:not([data-back='strip'])) .isles__back {
-    display: none;
-  }
-  @media (hover: hover) {
-    .isles__item[aria-current]:hover .isles__back {
+  @media (min-width: 720px) and (max-width: 1399px) {
+    .isles__item:not([aria-current]):is(:hover, :focus-visible) .isles__tip:not(.isles__tip--back) {
       opacity: 1;
+      visibility: visible;
       transform: translate(-50%, 0);
+      transition:
+        opacity var(--dur-2) var(--ease),
+        transform var(--dur-2) var(--ease);
     }
   }
-  .isles__item[aria-current]:focus-visible .isles__back {
-    opacity: 1;
-    transform: translate(-50%, 0);
+  @media (hover: none) {
+    .isles__item:hover .isles__tip {
+      opacity: 0;
+      visibility: hidden;
+    }
   }
 
   /* the "you are here" marker under the current name, and where it travels (the band's own, Nav.astro and
@@ -218,16 +244,22 @@ const items = ORDER.filter((id) => !HIDDEN_ROOMS.includes(id) || id === current)
     }
   }
 
-  /* narrower windows: the islands a step smaller, then their names left to the current one (the others' names stay
-     for a screen reader), then on a phone the six alone, the current one's name standing beside Enter
-     (lab/islands.astro) */
-  @media (max-width: 1439px) {
+  /* narrower windows: the islands a step smaller, then (under 1400 px, where the six names, the doors and the
+     gutters no longer fit one line) the names left to the current one (the others' names stay for a screen reader,
+     and the marker goes to an island under the pointer), then on a phone the six alone, the current one's name
+     standing beside Enter (lab/islands.astro) */
+  @media (max-width: 1759px) {
     .isles {
-      --isle-w: 60px;
-      --isle-h: 40px;
+      --isle-w: 54px;
+      --isle-h: 36px;
+      --isles-gap: 16px;
     }
   }
-  @media (max-width: 1199px) {
+  @media (max-width: 1399px) {
+    .isles {
+      --isle-w: 48px;
+      --isle-h: 32px;
+    }
     .isles__item:not([aria-current]) .isles__name {
       position: absolute;
       width: 1px;

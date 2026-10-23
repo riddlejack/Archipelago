@@ -343,7 +343,7 @@ const dev = import.meta.env.DEV;
      and stays in line with the room's title. */
   @media (min-width: 960px) {
     .room[data-room='holy-cities']:has(> .sitebar-slot .sitebar.is-shown) .hc-passage--lights > .hc-title--candles {
-      transform: translateY(56px);
+      transform: translateY(64px); /* the band's height (SiteBar.astro) */
     }
   }
   @media (min-width: 960px) and (prefers-reduced-motion: no-preference) {

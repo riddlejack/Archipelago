@@ -196,14 +196,14 @@ const tripKpNight = tripKp ? new Date(Date.parse(tripKp.start_utc) - 12 * 360000
   // drawn a little smaller where that is enough (to 0.85 of its width: a 1200 px window keeps the title), and where
   // the fold is still too tall (a 900 px window) smaller again, never under 0.7 (data-about-small, --dial-shrink; its
   // labels keep their 12 px on screen).
-  // The rail's 56 px under the site bar (Room.astro: at the top of the page, and with the bar brought back, the rail
+  // The rail's 64 px under the site bar (Room.astro: at the top of the page, and with the bar brought back, the rail
   // sits that much lower) is always counted, so the choice never changes as the bar comes and goes.
   // ?about=old: the rail as before October 16 (it scrolls while the panel is open; "How?" no longer scrolls it).
   const inner = about?.closest<HTMLElement>('.rail__inner');
   const room = about?.closest<HTMLElement>('.room');
   if (about && inner && room && new URLSearchParams(location.search).get('about') !== 'old') {
-    const BAR = 56;
-    const CLEAR = 16; // px left between the open panel and the window's foot
+    const BAR = 64; // the band's height (SiteBar.astro)
+    const CLEAR = 16 + 64; // px left between the open panel and the window's foot, over the photography bar there (RoomBar.astro)
     // the panel stands in the pinned rail, which the page's scroll does not move: where the fold below lifts the summary,
     // room-client.ts must not scroll the page to put it back (at 1440x900 that jumped the page 61 px and brought the
     // site bar down; jack-review, October 16)

@@ -1,0 +1,149 @@
+{
+  "islands": {
+    "sand-to-sea": {
+      "v": "a01dc498",
+      "bytes": 150180,
+      "crf": 26,
+      "posterBytes": 1716,
+      "az0": -88.1,
+      "el": 30,
+      "fov": 26,
+      "avifBytes": 1166,
+      "stillBytes": 822,
+      "clock": "live",
+      "fog": true,
+      "dist": 2066.3,
+      "margin": {
+        "left": 0.094,
+        "right": 0.094,
+        "top": 0.082,
+        "bottom": 0.078
+      },
+      "seam": 1.37,
+      "edgeMin": 255,
+      "pageDiff": 0
+    },
+    "abisko": {
+      "v": "4fcd624a",
+      "bytes": 165169,
+      "crf": 26,
+      "posterBytes": 2114,
+      "az0": -10.2,
+      "el": 30,
+      "fov": 26,
+      "avifBytes": 1751,
+      "stillBytes": 966,
+      "clock": "live",
+      "fog": true,
+      "dist": 248.9,
+      "margin": {
+        "left": 0.078,
+        "right": 0.078,
+        "top": 0.143,
+        "bottom": 0.143
+      },
+      "seam": 1.73,
+      "edgeMin": 255,
+      "pageDiff": 0
+    },
+    "high-places": {
+      "v": "6bb698d7",
+      "bytes": 145888,
+      "crf": 26,
+      "posterBytes": 2992,
+      "az0": 74.2,
+      "el": 30,
+      "fov": 26,
+      "avifBytes": 2017,
+      "stillBytes": 2204,
+      "clock": "live",
+      "fog": true,
+      "dist": 9733,
+      "margin": {
+        "left": 0.156,
+        "right": 0.152,
+        "top": 0.078,
+        "bottom": 0.08
+      },
+      "seam": 1.47,
+      "edgeMin": 253,
+      "pageDiff": 0
+    },
+    "australia": {
+      "v": "d440db69",
+      "bytes": 171043,
+      "crf": 26,
+      "posterBytes": 2222,
+      "az0": 100.3,
+      "el": 30,
+      "fov": 26,
+      "avifBytes": 1712,
+      "stillBytes": 638,
+      "clock": "live",
+      "fog": true,
+      "dist": 1691.2,
+      "margin": {
+        "left": 0.078,
+        "right": 0.078,
+        "top": 0.127,
+        "bottom": 0.129
+      },
+      "seam": 1.85,
+      "edgeMin": 253,
+      "pageDiff": 0
+    },
+    "holy-cities": {
+      "v": "e1d66726",
+      "bytes": 170742,
+      "crf": 26,
+      "posterBytes": 2142,
+      "az0": -4.4,
+      "el": 30,
+      "fov": 26,
+      "avifBytes": 1989,
+      "stillBytes": 592,
+      "clock": "live",
+      "fog": true,
+      "dist": 1075.4,
+      "margin": {
+        "left": 0.083,
+        "right": 0.083,
+        "top": 0.078,
+        "bottom": 0.08
+      },
+      "seam": 1.45,
+      "edgeMin": 253,
+      "pageDiff": 0
+    },
+    "wyoming": {
+      "v": "e2951915",
+      "bytes": 174041,
+      "crf": 26,
+      "posterBytes": 2262,
+      "az0": 7.5,
+      "el": 30,
+      "fov": 26,
+      "avifBytes": 1970,
+      "stillBytes": 600,
+      "clock": "live",
+      "fog": true,
+      "dist": 1770.4,
+      "margin": {
+        "left": 0.079,
+        "right": 0.079,
+        "top": 0.174,
+        "bottom": 0.172
+      },
+      "seam": 1.62,
+      "edgeMin": 255,
+      "pageDiff": 0
+    }
+  },
+  "made": "2026-10-23T18:17",
+  "seconds": 20,
+  "fps": 30,
+  "size": [
+    240,
+    160
+  ]
+}
