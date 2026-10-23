@@ -2103,7 +2103,7 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
     const lift = 54;
     finderLine.style.transform = `translate(${Math.round(x)}px, ${Math.round(y - lift)}px)`;
     finderLine.style.height = `${lift - 5}px`;
-    finderText.innerHTML = `<b style="font-weight:600">${p.name}</b>&ensp;${p.height_ft.toLocaleString('en-US')} ft&ensp;·&ensp;${p.distance_mi.toFixed(1)} mi`;
+    finderText.innerHTML = `<b style="font-weight:var(--room-label-weight, 600)">${p.name}</b>&ensp;${p.height_ft.toLocaleString('en-US')} ft&ensp;·&ensp;${p.distance_mi.toFixed(1)} mi`;
     const leftSide = x > cssW - 280;
     finderText.style.transform = `translate(${Math.round(x + (leftSide ? -8 : 8))}px, ${Math.round(y - lift - 7)}px)` + (leftSide ? ' translateX(-100%)' : '');
     finderEl.style.opacity = '1';

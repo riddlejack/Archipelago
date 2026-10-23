@@ -261,7 +261,7 @@ const dev = import.meta.env.DEV;
   }
   .room[data-room='holy-cities'] .rail__now .hc-standin {
     margin: 4px 0 0;
-    font: 600 11px/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    font: var(--room-label-weight, 600) max(var(--room-label-min, 0px), 11px)/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.1em;
     color: var(--ink-muted);
   }
@@ -298,7 +298,7 @@ const dev = import.meta.env.DEV;
     max-width: min(1040px, 62%);
   }
   .room[data-room='holy-cities'] .hc-title--day .hc-title__line {
-    font-weight: 500;
+    font-weight: var(--room-label-weight, 500);
   }
   /* The Duomo's title stands on the open sky left of the lantern, in a darker blue-black ink, and keeps to that sky. */
   .room[data-room='holy-cities'] .hc-title--duomo {
@@ -397,7 +397,7 @@ const dev = import.meta.env.DEV;
   .room[data-room='holy-cities'] .hc-next__kicker {
     display: block;
     margin: 0 0 6px;
-    font: 600 12px/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    font: var(--room-label-weight, 600) 12px/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.14em;
     text-transform: uppercase;
   }
@@ -441,7 +441,7 @@ const dev = import.meta.env.DEV;
   }
   .room[data-room='holy-cities'] .hc-title__kicker {
     margin: 0 0 14px;
-    font: 600 13px/1.3 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    font: var(--room-label-weight, 600) 13px/1.3 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.16em;
     text-transform: uppercase;
   }

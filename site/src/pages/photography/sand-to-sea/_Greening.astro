@@ -121,7 +121,7 @@ const sizes = (ar: number) => `(min-width: 960px) calc((100vw - 412px) * ${(ar /
   .sts-grn__readout {
     margin: 0;
     min-height: 1.4em;
-    font: 500 12px/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    font: var(--room-label-weight, 500) 12px/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.04em;
   }
   /* a greenness mark: a small label in the scene, on the column's right edge */
@@ -136,7 +136,7 @@ const sizes = (ar: number) => `(min-width: 960px) calc((100vw - 412px) * ${(ar /
     align-items: center;
     gap: 8px;
     white-space: nowrap;
-    font: 600 12px/1.2 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    font: var(--room-label-weight, 600) 12px/1.2 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.08em;
     text-transform: uppercase;
     pointer-events: none;

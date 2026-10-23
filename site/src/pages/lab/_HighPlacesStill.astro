@@ -207,7 +207,7 @@ const finalSrc = `${STILL.base}/final.avif?v=${STILL.v}`;
   }
   .still__draft {
     margin: 12px 0 0;
-    font: 600 10.5px/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    font: var(--room-label-weight, 600) max(var(--room-label-min, 0px), 10.5px)/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.14em;
     text-transform: uppercase;
   }
@@ -217,7 +217,7 @@ const finalSrc = `${STILL.base}/final.avif?v=${STILL.v}`;
     top: var(--still-shore, 62%);
     margin: 0;
     color: var(--still-ink);
-    font: 600 12px/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    font: var(--room-label-weight, 600) 12px/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.14em;
     text-transform: uppercase;
     white-space: nowrap;

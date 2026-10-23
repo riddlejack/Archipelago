@@ -241,9 +241,9 @@ export function describe(ms: number): { when: string; sun: string; weather: stri
 
 const SANS = "var(--sans, ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif)";
 const CSS = `
-.wyday { margin: 0; display: block; color: inherit; font: 400 11.5px/1.45 ${SANS}; font-variant-numeric: var(--nums, tabular-nums); overflow-anchor: none; }
+.wyday { margin: 0; display: block; color: inherit; font: 400 max(var(--room-label-min, 0px), 11.5px)/1.45 ${SANS}; font-variant-numeric: var(--nums, tabular-nums); overflow-anchor: none; }
 .wyday__plot { display: block; width: 100%; overflow: visible; }
-.wyday__plot text { fill: currentColor; font: 500 11px/1 ${SANS}; letter-spacing: 0.07em; }
+.wyday__plot text { fill: currentColor; font: var(--room-label-weight, 500) max(var(--room-label-min, 0px), 11px)/1 ${SANS}; letter-spacing: 0.07em; }
 .wyday__plot .wyday__letter { font-weight: 400; opacity: 0.86; }
 .wyday__plot .wyday__ft { font-weight: 400; opacity: 0.86; }
 .wyday__hor { stroke: currentColor; stroke-width: 1; opacity: 0.92; }
@@ -258,10 +258,10 @@ const CSS = `
 .wyday__drop { stroke: currentColor; stroke-width: 0.75; }
 .wyday__disc { fill: currentColor; }
 .wyday__ring { fill: none; stroke: currentColor; stroke-width: 0.75; }
-.wyday__what { margin: 14px 0 1px; min-height: 1.4em; font: 600 11px/1.4 ${SANS}; letter-spacing: 0.1em; text-transform: uppercase; opacity: 0.9; }
+.wyday__what { margin: 14px 0 1px; min-height: 1.4em; font: var(--room-label-weight, 600) max(var(--room-label-min, 0px), 11px)/1.4 ${SANS}; letter-spacing: 0.1em; text-transform: uppercase; opacity: 0.9; }
 .wyday__read { display: block; margin: 0; }
 .wyday__read span { display: block; min-height: 1.45em; }
-.wyday__when { font-weight: 500; }
+.wyday__when { font-weight: var(--room-label-weight, 500); }
 .wyday__sun, .wyday__wx { opacity: 0.9; }
 .wyday__about { margin: 5px 0 0; }
 .wyday__about > summary { display: inline-flex; align-items: center; gap: 5px; padding: 2px 0; cursor: pointer; list-style: none; opacity: 0.92; border-radius: 2px; }

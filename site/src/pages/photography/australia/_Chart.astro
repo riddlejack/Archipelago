@@ -148,7 +148,7 @@ const geo = { places };
   }
   .chart__what {
     margin: 0;
-    font: 600 11px/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    font: var(--room-label-weight, 600) max(var(--room-label-min, 0px), 11px)/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.1em;
     text-transform: uppercase;
     color: var(--ink-muted);
@@ -186,7 +186,7 @@ const geo = { places };
   .chart__scale text,
   .chart__swell text {
     fill: var(--ink-muted);
-    font: 400 11px/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    font: 400 max(var(--room-label-min, 0px), 11px)/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.02em;
   }
   .chart__labels text {

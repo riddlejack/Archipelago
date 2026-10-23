@@ -267,7 +267,7 @@ void RECORDS;
     margin: 0 24px max(18px, 2.6vh);
     display: grid;
     gap: 3px;
-    font: 400 11px/1.45 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    font: 400 max(var(--room-label-min, 0px), 11px)/1.45 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     color: var(--ink-muted);
     text-shadow: 0 0 8px rgb(0 0 0 / 0.7);
     opacity: 0;
@@ -540,7 +540,7 @@ void RECORDS;
     position: absolute;
     top: -15px;
     transform: translateX(-50%);
-    font-size: 9.5px;
+    font-size: max(var(--room-label-min, 0px), 9.5px);
     letter-spacing: 0.1em;
     text-transform: uppercase;
     color: #ffb3c6;
@@ -614,7 +614,7 @@ void RECORDS;
       height: 64px;
     }
     .scrub__labels span {
-      font-size: 9.5px;
+      font-size: max(var(--room-label-min, 0px), 9.5px);
     }
   }
 </style>

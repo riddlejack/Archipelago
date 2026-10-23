@@ -89,7 +89,7 @@ const vars = `--cast-ink:${ink};--cast-blue:${blue};--cast-w:${SHEET_W};--cast-h
     padding: 2px 7px;
     border: 1px dashed currentColor;
     border-radius: 3px;
-    font: normal 11.5px/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    font: normal max(var(--room-label-min, 0px), 11.5px)/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
   }
   /* a still drawing (reduced motion, narrow windows) has nothing to hover: no words */
   .cast[data-still='1'] .cast__words {

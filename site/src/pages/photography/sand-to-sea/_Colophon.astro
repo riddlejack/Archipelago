@@ -111,8 +111,8 @@ import RoomEnd from '../../../components/room/RoomEnd.astro';
   }
   h2 {
     margin: 0 0 14px;
-    font-size: 11px;
-    font-weight: 600;
+    font-size: max(var(--room-label-min, 0px), 11px);
+    font-weight: var(--room-label-weight, 600);
     letter-spacing: 0.12em;
     text-transform: uppercase;
   }

@@ -156,7 +156,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
   if (!document.getElementById('au-gull-style')) {
     const s = document.createElement('style');
     s.id = 'au-gull-style';
-    s.textContent = `.au-gull__hint{position:absolute;top:6px;margin:0;font:600 9.5px/1.4 var(--sans,ui-sans-serif,system-ui,-apple-system,sans-serif);letter-spacing:.12em;text-transform:uppercase;color:var(--ink-muted);opacity:0;transition:opacity .6s ease;pointer-events:none}.au-gull__hint[data-on]{opacity:.9}.au-slot--gull{outline:none;border-radius:18px;transition:box-shadow .25s ease}.au-slot--gull[tabindex]{cursor:pointer}.au-slot--gull:focus-visible{box-shadow:0 0 0 2px rgba(255,250,240,.55),0 0 18px 2px rgba(120,96,60,.28)}`;
+    s.textContent = `.au-gull__hint{position:absolute;top:6px;margin:0;font:var(--room-label-weight, 600) max(var(--room-label-min, 0px), 9.5px)/1.4 var(--sans,ui-sans-serif,system-ui,-apple-system,sans-serif);letter-spacing:.12em;text-transform:uppercase;color:var(--ink-muted);opacity:0;transition:opacity .6s ease;pointer-events:none}.au-gull__hint[data-on]{opacity:.9}.au-slot--gull{outline:none;border-radius:18px;transition:box-shadow .25s ease}.au-slot--gull[tabindex]{cursor:pointer}.au-slot--gull:focus-visible{box-shadow:0 0 0 2px rgba(255,250,240,.55),0 0 18px 2px rgba(120,96,60,.28)}`;
     document.head.appendChild(s);
   }
 

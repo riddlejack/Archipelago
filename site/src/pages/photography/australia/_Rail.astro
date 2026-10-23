@@ -614,7 +614,7 @@ const items = HOW.map((h) => ({ ...h, p: content.photos.find((x) => x.id === h.p
   }
   .au-how__label {
     grid-column: 1 / -1;
-    font: 600 11px/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    font: var(--room-label-weight, 600) max(var(--room-label-min, 0px), 11px)/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.1em;
     text-transform: uppercase;
   }
