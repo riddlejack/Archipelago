@@ -147,7 +147,15 @@ export function mountChapterRail(nav: HTMLElement): void {
 
   // the passages under the card: the ground gaps, against the card's own band of the window; and the room's own
   // things that stand in the card's place at times, against the card's rectangle (both rebuilt on a resize)
-  const gaps = [...scope.querySelectorAll<HTMLElement>('[data-ground-gap]')];
+  // (data-over: the gaps the room lets the card stand over, left out of both checks)
+  const overOk = (g: HTMLElement): boolean => {
+    try {
+      return !!nav.dataset.over && g.matches(nav.dataset.over);
+    } catch {
+      return false;
+    }
+  };
+  const gaps = [...scope.querySelectorAll<HTMLElement>('[data-ground-gap]')].filter((g) => !overOk(g));
   const avoid = ((): HTMLElement[] => {
     try {
       return nav.dataset.avoid ? [...scope.querySelectorAll<HTMLElement>(nav.dataset.avoid)] : [];

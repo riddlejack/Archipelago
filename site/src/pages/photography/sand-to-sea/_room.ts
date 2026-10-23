@@ -242,6 +242,11 @@ export const CHAPTERS = [
   { id: 'cinque-terre', label: 'Cinque Terre', anchor: '#cinque-terre', offset: -0.05 },
 ];
 
+/** The greening's passage, which the chapter card may stand over (ChapterRail `over`): Barcelona's row stands inside
+ *  it, 1.3 screens in, and the passage runs 4.5 screens, so no landing on the row clears it; under the card's corner
+ *  lies the room's own sand. */
+export const GREENING_GAP = '[data-ground-gap]:has(.sts-pass--greening)';
+
 /** The Barcelona row inside the greening (rendered there by _SandToSea.astro, not a section of its own). */
 export const BARCELONA_ROW = [PHOTO.fog, PHOTO.ships, PHOTO.sunCloud] as const;
 
