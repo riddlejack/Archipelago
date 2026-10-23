@@ -40,6 +40,14 @@ const EASE = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 
 const LINE = 0.43; // the line, as a share of the window's height from its top
 const FAR = 1e6; // px of root above the window (a room is far shorter)
 const FADE_GAP = 12; // px kept between the rail's content and the card
+/** The relative luminance of a computed colour (rgb(), rgba() or color(srgb ...)); 1 when it cannot be read. */
+const luminance = (c: string): number => {
+  const n = (c.replace(/^color\(\S+/, '').match(/[\d.]+/g) ?? []).map(Number);
+  if (n.length < 3) return 1;
+  const k = c.startsWith('color(') ? 1 : 255;
+  const lin = (v: number) => ((v /= k) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * lin(n[0]) + 0.7152 * lin(n[1]) + 0.0722 * lin(n[2]);
+};
 type Place = 'foot' | 'left' | 'right';
 
 export function mountChapterRail(nav: HTMLElement): void {
@@ -234,6 +242,8 @@ export function mountChapterRail(nav: HTMLElement): void {
         nav.style.setProperty('--ink', c);
         nav.style.setProperty('--ink-muted', `color-mix(in srgb, ${c} 64%, transparent)`);
         nav.style.setProperty('--accent', c);
+        // (a dark ink on a night ground: the card takes a pale fill under it, ChapterRail.astro)
+        nav.dataset.tone = luminance(c) < 0.18 ? 'dark' : 'light';
       }
       let o = 1;
       for (let e: HTMLElement | null = line; e && o > 0; e = e === rail ? null : e.parentElement) {
