@@ -3,14 +3,16 @@
 // nav system to feel cohesive"): under the colophon's body, the way on to the next room (NextRoom.astro: the kicker
 // and the next room's title, a plain link the room-to-room trip catches) and under it one quiet line back to the
 // islands page at this room's island (BACK, the site bar's own words, words.ts). The same device, order and words in
-// all six rooms; inside each colophon, so it takes that colophon's inks on that room's ground.
+// all six rooms; inside each colophon, so it takes that colophon's inks on that room's ground. Under it, since round two
+// (October 23, 2026), the standing line (words.ts STANDING, his sentence), which the islands page no longer carries:
+// the islands show no photographs, the rooms do.
 //
 // ?end=old (and Holy Cities' ?hcnext=scene): each room's ending as it was before October 21 (the next room at the head
 // of the colophon, the old links at its foot, Holy Cities' and Wyoming's links on their last scenes; Wyoming without
 // its colophon). Every old piece carries data-room-end-old and is hidden unless the switch is on; this device is
 // hidden while it is.
 import NextRoom from './NextRoom.astro';
-import { BACK, ISLANDS_HREF, type IslandId } from '../../islands/page/words';
+import { BACK, ISLANDS_HREF, STANDING, type IslandId } from '../../islands/page/words';
 
 interface Props {
   /** the room this is the end of */
@@ -30,6 +32,7 @@ const { id } = Astro.props;
 <div class="room-end" data-room-end>
   <NextRoom id={id} />
   <p class="room-end__back"><a href={`${ISLANDS_HREF}?island=${id}`}>{BACK}</a></p>
+  <p class="room-end__standing">{STANDING}</p>
 </div>
 
 <style is:global>
@@ -63,6 +66,12 @@ const { id } = Astro.props;
     .room-end__back a:hover {
       text-decoration-color: currentColor;
     }
+  }
+  /* the standing line: one quiet sentence under the way back, in the colophon's ink a step back */
+  .room-end__standing {
+    margin: 22px 0 0;
+    font: 400 13px/1.5 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    color: color-mix(in oklab, var(--ink, #ebe7e0) 72%, transparent);
   }
   .room-end__back a:focus-visible {
     outline: 2px solid currentColor;

@@ -17,6 +17,7 @@ import Figure from '../../components/kit/Figure.astro';
 import type { AboutCredit, AboutPanel, AboutPicture } from './about-types';
 import { ABOUT } from './about-text';
 import * as W from './about-words';
+import { SOURCES_HREF, SOURCES_LINK } from './words';
 
 interface Props {
   rooms: { id: string; name: string }[];
@@ -88,6 +89,11 @@ const credit = (c: AboutCredit) => c;
               </li>
             ))}
           </ul>
+          {/* the colophon of all six islands, at the foot of this island's own credits (the calm landing's place for the
+              link the page's foot had; ?landing=r1 keeps it there and leaves this out) */}
+          <p class="about-panel__sources">
+            <a href={SOURCES_HREF}>{SOURCES_LINK}</a>
+          </p>
 
           <h3 class="about-panel__part">{W.PART_HARD}</h3>
           <p class="about-panel__step">
@@ -476,12 +482,19 @@ const credit = (c: AboutCredit) => c;
   .about-panel__what {
     display: block;
   }
+  .about-panel__sources {
+    margin-top: 12px;
+    font: 400 13px/1.45 var(--sans);
+  }
+  html:not([data-calm]) .about-panel__sources {
+    display: none;
+  }
   .about-panel__from {
     display: block;
     font-size: 13px;
     color: var(--ink-muted);
   }
-  .about-panel__from a {
+  :is(.about-panel__from, .about-panel__sources) a {
     color: inherit;
     text-decoration: underline;
     text-decoration-thickness: 1px;
@@ -651,7 +664,43 @@ const credit = (c: AboutCredit) => c;
       color: var(--button-ink);
     }
   }
-  html:not([data-kit-off]) .about-panel__from a {
+  /* The calm landing (islands.astro, html[data-calm]; ?landing=r1 keeps the kit's boxes above): the panel's controls as
+     the page's own now are, before the kit's boxes: Close and Enlarge as words, and the one button, Show the match, the
+     light round pill Enter is, in the kit's text face at the one weight */
+  html[data-calm]:not([data-kit-off]) :is(.about-panel__close, .about-zoom__close, .about-panel__enlarge) {
+    padding: 6px 0;
+    border-radius: 0;
+    background: none;
+    color: var(--ink-muted);
+    font: var(--weight) var(--t-small) / 1.4 var(--font-text);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+    text-decoration-color: color-mix(in oklab, currentColor 45%, transparent);
+  }
+  html[data-calm]:not([data-kit-off]) .about-panel__enlarge {
+    padding: 0;
+    font-size: 13px;
+  }
+  html[data-calm]:not([data-kit-off]) .about-panel__go {
+    padding: 12px 24px 13px;
+    border-radius: 999px;
+    background: var(--ink);
+    color: var(--g1);
+    font: var(--weight) 15px / 1 var(--font-text);
+    letter-spacing: 0.01em;
+  }
+  @media (hover: hover) {
+    html[data-calm]:not([data-kit-off]) :is(.about-panel__close, .about-zoom__close, .about-panel__enlarge):hover {
+      background: none;
+      color: var(--ink);
+    }
+    html[data-calm]:not([data-kit-off]) .about-panel__go:hover {
+      background: var(--over-ink);
+      color: var(--g1);
+    }
+  }
+  html:not([data-kit-off]) :is(.about-panel__from, .about-panel__sources) a {
     color: var(--link);
     text-decoration-color: var(--link-underline);
     text-underline-offset: var(--underline-offset);
@@ -659,12 +708,12 @@ const credit = (c: AboutCredit) => c;
       color var(--dur-1) var(--ease),
       text-decoration-color var(--dur-1) var(--ease);
   }
-  html:not([data-kit-off]) .about-panel__from a:focus-visible {
+  html:not([data-kit-off]) :is(.about-panel__from, .about-panel__sources) a:focus-visible {
     color: var(--link-hover);
     text-decoration-color: currentColor;
   }
   @media (hover: hover) {
-    html:not([data-kit-off]) .about-panel__from a:hover {
+    html:not([data-kit-off]) :is(.about-panel__from, .about-panel__sources) a:hover {
       color: var(--link-hover);
       text-decoration-color: currentColor;
     }

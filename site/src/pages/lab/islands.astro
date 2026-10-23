@@ -26,7 +26,7 @@ import { ROOMS, roomConfigOf } from '../photography/_home/_home';
 import { content, srcset } from '../../lib/content';
 import { photoSizes } from '../../components/room/room';
 import { HIDDEN_ROOMS } from '../../lib/live';
-import { CHROMES, DEFAULT as DEFAULT_CHROME, ENTERS, LOADINGS } from '../../islands/page/chrome';
+import { CHROMES, DEFAULT as DEFAULT_CHROME, ENTERS, LANDINGS, LOADINGS } from '../../islands/page/chrome';
 import MADE from '../../islands/page/fallbacks.json';
 import SiteHead from '../../components/SiteHead.astro';
 // the main site's kit (kit-shell's): its faces, and its values read on this page's dark ground (data-ground on <html>)
@@ -125,15 +125,18 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
               <section class="room" data-room-words={r.id} hidden={r.id !== firstShown} data-cover={r.cover ? `${r.cover.id} ${r.cover.w} ${r.cover.h}` : undefined} data-opener-srcset={r.opener?.srcset} data-opener-sizes={r.opener?.sizes}>
                 <p class="room__head">
                   <span class="room__name">{r.name}</span>
-                  <a class="room__enter" href={r.href} data-enter>
-                    Enter {r.name}
-                  </a>
-                  {/* the island's About panel (islands/page/about.ts, AboutPanels.astro), where one is written */}
-                  {ABOUT[r.id] && (
-                    <button class="room__about" type="button" data-about-open={r.id} aria-haspopup="dialog" data-clear>
-                      {ABOUT_OPEN}
-                    </button>
-                  )}
+                  {/* the two doors: a box only for the caption landing's row (?landing=r1 and header: display: contents) */}
+                  <span class="room__doors">
+                    <a class="room__enter" href={r.href} data-enter>
+                      Enter {r.name}
+                    </a>
+                    {/* the island's About panel (islands/page/about.ts, AboutPanels.astro), where one is written */}
+                    {ABOUT[r.id] && (
+                      <button class="room__about" type="button" data-about-open={r.id} aria-haspopup="dialog" data-clear>
+                        {ABOUT_OPEN}
+                      </button>
+                    )}
+                  </span>
                 </p>
                 <p class="room__dates">{r.dates}</p>
                 <p class="room__glance">{r.glance}</p>
@@ -193,7 +196,7 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
 
     {/* Before the first paint: the address's room, so its words never follow another's. */}
     <script type="application/json" data-photo-widths set:html={photoWidths} />
-    <script is:inline define:vars={{ order, hidden, firstShown, chromes: [...CHROMES, 'ink'], chromeDefault: DEFAULT_CHROME, loadings: LOADINGS, enters: ENTERS, posters, base }}>
+    <script is:inline define:vars={{ order, hidden, firstShown, chromes: [...CHROMES, 'ink'], chromeDefault: DEFAULT_CHROME, loadings: LOADINGS, enters: ENTERS, landings: LANDINGS, posters, base }}>
       (function () {
         // an address with a second '?' (…?island=abisko?chrome=bar, an option added by hand) read as one
         var s = location.search;
@@ -247,6 +250,11 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
         document.documentElement.setAttribute('data-enter-style', enters.indexOf(e) < 0 ? enters[0] : e);
         // ?phonewords=old: a phone's top words as before the phones pass (lighter shade, phones report R4)
         if (q.get('phonewords') === 'old') document.documentElement.setAttribute('data-phonewords', 'old');
+        // the layout (page/chrome.ts, LANDINGS: the first the default); data-calm on both calm ones
+        var g = q.get('landing');
+        if (landings.indexOf(g) < 0) g = landings[0];
+        document.documentElement.setAttribute('data-landing', g);
+        if (g !== 'r1') document.documentElement.setAttribute('data-calm', '');
       })();
       (function () {
         var id = new URLSearchParams(location.search).get('island');
@@ -495,6 +503,9 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
     flex-wrap: wrap;
     align-items: center;
     gap: 10px 20px;
+  }
+  .room__doors {
+    display: contents;
   }
   .room__name {
     font: 400 clamp(36px, 2.5vw, 52px) / 1.05 var(--serif);
@@ -1360,6 +1371,203 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
     }
     html:not([data-kit-off])[data-enter-kit] .words .room__enter:hover {
       background: var(--button-bg-hover);
+    }
+  }
+
+  /* ---- The calm landing (round two; page/chrome.ts LANDINGS, ?landing=caption|header|r1; html[data-calm] on both calm
+     ones). Gone from the window: the row of six names (the arrows, the keys and a swipe still switch), the standing
+     line (it belongs in the rooms, RoomEnd.astro), the room's dates (the glance line carries the island's own date)
+     and the colophon's link (each island's panel ends with it, AboutPanels.astro). His name a size down through the
+     kit's own variable (components/Wordmark.astro reads it), so it sits with the page's other words. Enter gets its
+     round pill back, as it was before the kit, in the kit's text face at the one weight. */
+  html[data-calm] {
+    --wordmark-size: 18px;
+  }
+  html[data-calm] .rooms,
+  html[data-calm] .foot__standing,
+  html[data-calm] .foot__sources,
+  html[data-calm] .room__dates {
+    display: none;
+  }
+  @media (min-width: 720px) {
+    html[data-calm]:not([data-kit-off])[data-chrome][data-enter-style='foot'] .room__enter {
+      border-radius: 999px;
+      padding: 13px 28px 14px;
+      font: var(--weight) clamp(15px, 0.8vw, 16px) / 1 var(--font-text);
+      letter-spacing: 0.01em;
+    }
+    html[data-calm] .room__name {
+      font-size: clamp(28px, 1.75vw, 34px);
+    }
+    html[data-calm] .room__glance {
+      margin-top: 8px;
+    }
+  }
+  /* a phone: the same order as the caption at a computer's foot (the name, its glance line, Enter, How this was made
+     as words under it); the strip, its arrows and its swipe as they were */
+  @media (max-width: 719px) {
+    html[data-calm]:not([data-kit-off]) .words .room__enter {
+      border-radius: 999px;
+    }
+    html[data-calm] .room:not([hidden]) {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    html[data-calm] .room__head {
+      display: contents;
+    }
+    html[data-calm] .room__glance {
+      order: 1;
+      margin-top: 4px;
+    }
+    html[data-calm] .room__enter {
+      margin-top: 16px;
+    }
+    html[data-calm] .words .room__about {
+      margin-top: 6px;
+      padding: 8px 0;
+      border-radius: 0;
+      background: none;
+      color: var(--ink);
+      font: var(--weight) 14px / 1.4 var(--sans);
+      letter-spacing: 0;
+      text-decoration: underline;
+      text-decoration-thickness: 1px;
+      text-underline-offset: 4px;
+      text-decoration-color: color-mix(in oklab, currentColor 45%, transparent);
+      text-shadow: inherit;
+    }
+  }
+
+  /* caption: the room's words at the window's foot, centred over its two doors, as a caption under a picture: the
+     name, the glance line, then Enter with How this was made beside it (Enter on the window's middle). The top keeps
+     only his name, so its shade is lighter; the foot's middle gets the graduated shade the top had. */
+  @media (min-width: 720px) {
+    html[data-landing='caption'] .words {
+      top: auto;
+      left: 50%;
+      bottom: var(--edge);
+      transform: translateX(-50%);
+      width: max-content;
+      max-width: min(76vw, 960px);
+      text-align: center;
+    }
+    html[data-landing='caption'] .room:not([hidden]) {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    html[data-landing='caption'] .room__head {
+      display: contents;
+    }
+    html[data-landing='caption'] .room__name {
+      order: 1;
+    }
+    html[data-landing='caption'] .room__glance {
+      order: 2;
+    }
+    /* the words at the foot stand over the island's busiest ground (a crowd, surf, a pale cliff): the full glow the
+       halo treatment gives each word, over the foot's shade */
+    html[data-landing='caption'][data-chrome] .words {
+      --halo: 0 0 1px rgb(0 0 0 / 0.5), 0 1px 2px rgb(0 0 0 / 0.45), 0 0 12px rgb(0 0 0 / 0.42), 0 0 28px rgb(0 0 0 / 0.3);
+      text-shadow: var(--halo);
+    }
+    html[data-landing='caption'] .room__doors {
+      order: 3;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      column-gap: 24px;
+      margin-top: 20px;
+    }
+    html[data-landing='caption'][data-chrome][data-enter-style] .room__enter {
+      grid-column: 2;
+      position: static;
+      transform: none;
+    }
+    html[data-landing='caption'] .words .room__about {
+      grid-column: 3;
+      justify-self: start;
+    }
+    html[data-landing='caption'][data-chrome='shade'] .shade {
+      background:
+        linear-gradient(to bottom, rgb(5 7 10 / 0.58) 0, rgb(5 7 10 / 0.5) 56px, rgb(5 7 10 / 0.32) 96px, rgb(5 7 10 / 0.14) 136px, rgb(5 7 10 / 0.04) 170px, rgb(5 7 10 / 0) 200px),
+        radial-gradient(ellipse 1250px 400px at 50% 100%, rgb(5 7 10 / 0.64) 0, rgb(5 7 10 / 0.55) 34%, rgb(5 7 10 / 0.32) 62%, rgb(5 7 10 / 0.11) 85%, rgb(5 7 10 / 0) 100%),
+        radial-gradient(ellipse 860px 360px at 0 100%, rgb(5 7 10 / 0.55) 0, rgb(5 7 10 / 0.42) 35%, rgb(5 7 10 / 0.22) 65%, rgb(5 7 10 / 0.07) 88%, rgb(5 7 10 / 0) 100%);
+    }
+  }
+
+  /* a narrower window (under 1280 px): the keys' line at the lower left would meet the words at the foot's middle, so
+     the caption stands at the lower right, its lines and doors to the right edge, over the shade moved with it */
+  @media (min-width: 720px) and (max-width: 1279px) {
+    html[data-landing='caption'] .words {
+      left: auto;
+      right: var(--edge-x);
+      transform: none;
+      max-width: min(56vw, 640px);
+      text-align: right;
+    }
+    html[data-landing='caption'] .room:not([hidden]) {
+      align-items: flex-end;
+    }
+    html[data-landing='caption'] .room__doors {
+      grid-template-columns: auto auto;
+    }
+    html[data-landing='caption'][data-chrome][data-enter-style] .room__enter {
+      grid-column: 1;
+    }
+    html[data-landing='caption'] .words .room__about {
+      grid-column: 2;
+    }
+    html[data-landing='caption'][data-chrome='shade'] .shade {
+      background:
+        linear-gradient(to bottom, rgb(5 7 10 / 0.58) 0, rgb(5 7 10 / 0.5) 56px, rgb(5 7 10 / 0.32) 96px, rgb(5 7 10 / 0.14) 136px, rgb(5 7 10 / 0.04) 170px, rgb(5 7 10 / 0) 200px),
+        radial-gradient(ellipse 900px 400px at 100% 100%, rgb(5 7 10 / 0.64) 0, rgb(5 7 10 / 0.55) 34%, rgb(5 7 10 / 0.32) 62%, rgb(5 7 10 / 0.11) 85%, rgb(5 7 10 / 0) 100%),
+        radial-gradient(ellipse 860px 360px at 0 100%, rgb(5 7 10 / 0.55) 0, rgb(5 7 10 / 0.42) 35%, rgb(5 7 10 / 0.22) 65%, rgb(5 7 10 / 0.07) 88%, rgb(5 7 10 / 0) 100%);
+    }
+  }
+
+  /* header: the room's words stay under his name; How this was made goes to the top right, where the row of names was,
+     on his name's line, in the kit's nav type (components/kit/Nav.astro: the text face at --nav-size, the second ink
+     at rest, the full ink under a pointer) */
+  @media (min-width: 720px) {
+    html[data-landing='header'] .words {
+      top: calc(var(--edge) + 28px);
+    }
+    html[data-landing='header'] .words .room__about {
+      position: fixed;
+      top: calc((var(--nav-h) - var(--wordmark-size) * 1.25) / 2 + 1px);
+      right: var(--edge-x);
+    }
+  }
+
+  /* How this was made as words, not a box, in both calm landings (the kit's filled button stays on ?landing=r1) */
+  @media (min-width: 720px) {
+    html[data-calm]:not([data-kit-off]) .words .room__about {
+      padding: 4px 0;
+      border-radius: 0;
+      background: none;
+      color: var(--ink-muted);
+      font: var(--weight) var(--nav-size) / 1.4 var(--font-text);
+      letter-spacing: 0;
+      text-shadow: inherit;
+    }
+    html[data-calm][data-landing='caption']:not([data-kit-off]) .words .room__about {
+      color: var(--ink);
+      text-decoration: underline;
+      text-decoration-thickness: 1px;
+      text-underline-offset: 4px;
+      text-decoration-color: color-mix(in oklab, currentColor 45%, transparent);
+    }
+    html[data-calm][data-landing='header']:not([data-kit-off]) .words .room__about {
+      text-decoration: none;
+    }
+  }
+  @media (min-width: 720px) and (hover: hover) {
+    html[data-calm]:not([data-kit-off]) .words .room__about:hover {
+      background: none;
+      color: var(--ink);
     }
   }
 

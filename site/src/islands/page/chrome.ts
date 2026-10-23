@@ -31,6 +31,15 @@ export const LOADINGS = ['center', 'veil', 'corner'] as const;
  *  was, `pill` the outline as it was. The first is the default (kept in review 9). A computer's window only; a phone
  *  keeps its strip. */
 export const ENTERS = ['foot', 'solid', 'pill'] as const;
+/** The page's layout (round two; Jack's review of October 23, 2026, docs/ideation/2026-10-23-site-review-1.verbatim.md: too crowded), `?landing=`. Both calm ones drop the row of six names, the standing line (it goes to the
+ *  rooms), the room's dates and the colophon's link (it goes into each island's How this was made panel), set his
+ *  name smaller, and give Enter back its round pill; they differ in where the room's words and How this was made sit:
+ *    caption  the room's name, its glance line and the two doors (Enter, How this was made) together at the foot
+ *    header   the room's name and glance line under his name; How this was made at the top right, where the row was
+ *    r1       the page as round one left it (October 23, main f8ccff9b to e92f7312)
+ *  The first is the default. The look is in islands.astro under html[data-calm] and html[data-landing]; the inline
+ *  script there sets both before the first paint. */
+export const LANDINGS = ['caption', 'header', 'r1'] as const;
 
 export function chromeOf(q: URLSearchParams): Chrome {
   const c = q.get('chrome');
