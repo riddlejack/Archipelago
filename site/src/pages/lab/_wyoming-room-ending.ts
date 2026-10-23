@@ -106,7 +106,7 @@ export function mountEnding(api: EndingApi) {
   // the tilt finishes on its clock wherever the page goes (its picture laid on the page goes with it) and ends on its
   // finished frame. Going on down into the colophon the picture is kept, finished, so the way back up meets it as it
   // was left; it is put away only once the page has gone up off it (above the ground's last window), and the next
-  // arrival from above plays it again, held again. Coming up from below onto a ground whose ending has not played
+  // arrival from above plays it again on its clock, not held (the hold is the visit's first arrival's only). Coming up from below onto a ground whose ending has not played
   // (an address into the colophon), its finished frame is laid there at once, no tilt. Held as the room holds its
   // first screen (_wyoming-room.ts, the hold; photography/wyoming/_page.ts, holdArrival): a wheel, a touch or a key
   // that would scroll is cancelled, and a scroll that gets through is put back; and the page's own overflow is hidden
@@ -288,7 +288,7 @@ export function mountEnding(api: EndingApi) {
   const play = async (how: 'tilt' | 'cut' = 'tilt'): Promise<void> => {
     if (st.phase !== 'off' || !api.ready()) return;
     const cut = NEW && (how === 'cut' || reduced);
-    const held = NEW && !cut;
+    const held = NEW && !cut && hs.count === 0;
     if (held) holdOn();
     if (film?.ready()) return playFilm(cut || reduced, held);
     const id = ++run;
