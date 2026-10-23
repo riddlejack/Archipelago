@@ -1383,6 +1383,14 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
   html[data-calm] {
     --wordmark-size: 18px;
   }
+  /* with no row of names the arrows are the way to the other islands: the full ink, a 1.5 px stroke, the words' glow */
+  html[data-calm] .arrow {
+    color: var(--ink);
+    filter: drop-shadow(0 0 1.5px rgb(0 0 0 / 0.6)) drop-shadow(0 0 10px rgb(0 0 0 / 0.5));
+  }
+  html[data-calm] .arrow svg {
+    stroke-width: 1.5;
+  }
   html[data-calm] .rooms,
   html[data-calm] .foot__standing,
   html[data-calm] .foot__sources,
@@ -1466,11 +1474,6 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
       position: static;
       /* centred on the name's line: its box is 1.05 x its size tall */
       margin: calc(clamp(28px, 1.75vw, 34px) * 0.525 - 24px) 0 0;
-      color: var(--ink);
-      filter: drop-shadow(0 0 1px rgb(0 0 0 / 0.5)) drop-shadow(0 0 8px rgb(0 0 0 / 0.45));
-    }
-    html[data-landing='caption'] .arrow svg {
-      stroke-width: 1.5;
     }
     html[data-landing='caption'] .room:not([hidden]) {
       display: flex;
