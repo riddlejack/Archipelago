@@ -486,9 +486,11 @@ const wyoming: AboutPanel = {
     },
     {
       what: 'The cloud base',
-      from: 'Iowa Environmental Mesonet, ASOS archive: Jackson Hole airport (KJAC) METARs',
-      licence: 'Public data',
-      href: 'https://mesonet.agron.iastate.edu',
+      // IEM states its materials public domain and asks, as a courtesy, for "the Iowa Environmental Mesonet of Iowa State
+      //   University" (mesonet.agron.iastate.edu/disclaimer.php, read October 23, 2026)
+      from: 'Iowa Environmental Mesonet of Iowa State University, ASOS archive: Jackson Hole airport (KJAC) METARs',
+      licence: 'Public domain',
+      href: 'https://mesonet.agron.iastate.edu/request/download.phtml',
     },
     {
       what: 'The wind at the bend',

@@ -504,11 +504,16 @@ export const COLOPHON: Group[] = [
         licence: 'Public domain',
         changes: 'The river bend\'s discharge at Jack\'s minute, 16:08 MDT on 8 August 2025: 2,235 cfs, summed over the gauges upstream.',
       },
+      // IEM's disclaimer (read October 23, 2026): its materials "are in the public domain and may be used freely by anyone
+      // for any lawful purpose. Attributing the Iowa Environmental Mesonet of Iowa State University would be appreciated."
+      // The observations themselves are the NWS and FAA's ASOS reports, US federal data (public domain). The work's name
+      // must keep starting "Iowa Environmental Mesonet": the Wyoming room's colophon finds it so.
       {
         work: 'Iowa Environmental Mesonet, ASOS archive: Jackson Hole airport (KJAC) METARs, 8 August 2025',
-        workUrl: 'https://mesonet.agron.iastate.edu',
-        by: 'Iowa Environmental Mesonet',
-        licence: 'Public data',
+        workUrl: 'https://mesonet.agron.iastate.edu/request/download.phtml',
+        by: 'Iowa Environmental Mesonet of Iowa State University',
+        licence: 'Public domain',
+        licenceUrl: 'https://mesonet.agron.iastate.edu/disclaimer.php',
         changes: 'The cumulus base, 9,000 ft over the field; the clouds themselves are modelled.',
       },
       {
