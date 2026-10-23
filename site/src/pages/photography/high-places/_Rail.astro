@@ -78,6 +78,29 @@ const places = SUBLINE.split(' · ').map((name) => ({ name, href: name === 'Mete
   .room[data-room='high-places'] .hp-rail__parts:has(a[aria-current]) a:not([aria-current]) {
     color: var(--ink-muted);
   }
+  /* and a short rule before it, in its own ink, in the rail's margin (the card's tick): on the water the parts and
+     their dates stand in one ink (the dawn's muted ink is its ink, lab/_high-places-dawn.ts), so there the colour
+     alone does not mark it */
+  @media (min-width: 960px) {
+    .room[data-room='high-places'] .hp-rail__parts a {
+      position: relative;
+    }
+    .room[data-room='high-places'] .hp-rail__parts a::before {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: -20px;
+      width: 12px;
+      height: 1.5px;
+      margin-top: -0.75px;
+      background: currentColor;
+      opacity: 0;
+      transition: opacity 0.3s ease;
+    }
+    .room[data-room='high-places'] .hp-rail__parts a[aria-current]::before {
+      opacity: 1;
+    }
+  }
   .room[data-room='high-places'] .hp-rail a:hover,
   .room[data-room='high-places'] .hp-rail a:focus-visible {
     border-bottom-color: currentColor;
