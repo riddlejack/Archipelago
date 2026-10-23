@@ -572,6 +572,24 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
     }
     ctx.globalCompositeOperation = 'source-over';
   };
+  // Lapporten's label is in the room's sans: the kit's text face (styles/photography-kit.css sets --sans on the room),
+  // or under ?kit=0, which leaves --sans unset, the system stack it had. A canvas draws in a face only once the face
+  // has loaded, and the land is drawn once into its cache: so the label waits for the face (it is left out of the
+  // land until then), and the land is drawn again when the face is ready.
+  const LABEL_SYSTEM = 'ui-sans-serif, system-ui, -apple-system, sans-serif';
+  const labelSans = getComputedStyle(room).getPropertyValue('--sans').trim();
+  const labelFont = `500 9.5px ${labelSans || LABEL_SYSTEM}`;
+  let labelReady = !labelSans || document.fonts.check(labelFont, 'LAPPORTEN');
+  if (!labelReady) {
+    const ready = () => {
+      labelReady = true;
+      // the land's cache, the live land and the stills, drawn again with the label
+      landCacheKey = '';
+      landKey = '';
+      stillKey = '';
+    };
+    document.fonts.load(labelFont, 'LAPPORTEN').then(ready, ready);
+  }
   /** The land under the skyline (two ridges from the DEM) and Lapporten's label, at full opacity. */
   const drawLandShape = (ctx: CanvasRenderingContext2D, cam: Camera, ground: string, railW: number) => {
     const { vw, vh } = cam;
@@ -622,7 +640,7 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
     }
     // Lapporten, named where it stands on the skyline
     const p = project(cam, dirOf(skyAlt(LAP.bearing_deg), LAP.bearing_deg));
-    if (p && p[0] > railW + 20 && p[0] < vw - 40) {
+    if (labelReady && p && p[0] > railW + 20 && p[0] < vw - 40) {
       const [x, y] = p;
       ctx.strokeStyle = 'rgba(241,228,200,0.5)';
       ctx.lineWidth = 1;
@@ -631,7 +649,7 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
       ctx.lineTo(x, y - 8);
       ctx.stroke();
       ctx.fillStyle = 'rgba(241,228,200,0.74)';
-      ctx.font = '500 9.5px ui-sans-serif, system-ui, -apple-system, sans-serif';
+      ctx.font = labelFont;
       ctx.textAlign = 'center';
       (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = '1.2px';
       ctx.fillText('LAPPORTEN', x, y - 27);
