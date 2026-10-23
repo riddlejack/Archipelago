@@ -55,12 +55,12 @@ const over = (svg: string, ids: string[]) => ids.reduce((s, id) => s.replaceAll(
     .room[data-hc-place='florence'] .hc-place[data-hc-place-figure='florence'] {
       display: block;
       position: fixed;
-      left: 28px;
+      left: var(--room-edge, 28px);
       bottom: 28px;
       z-index: 2;
-      /* the rail's column less its padding (Room.astro: --rail, 28 px either side), and never taller than a quarter
-         of a short window */
-      width: min(calc(var(--rail, 300px) - 56px), 38vh);
+      /* the rail's column less its padding (Room.astro: --rail, the room's edge on the left and 28 px on the right),
+         and never taller than a quarter of a short window */
+      width: min(calc(var(--rail, 300px) - var(--room-edge, 28px) - 28px), 38vh);
     }
   }
   /* The two copies: the first stands in the figure's flow and gives it its size; the second lies exactly over it and
