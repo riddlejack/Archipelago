@@ -13,13 +13,16 @@
  *   links: every link in a colophon (footer[aria-labelledby$='colophon-title'], every room's colophon) and in
  *     anything marked data-kit-links (for an About panel or a disclosure with links): the accent as a word, a 1 px
  *     underline at 40 % of it, 0.22em under the words, the room's full ink under a pointer
- *   the Next room device (components/room/NextRoom.astro): its title in the accent with that underline under a pointer
+ *   every room's ending (components/room/RoomEnd.astro): the Next room device (NextRoom.astro), its title a link in
+ *     the kit's display serif, its kicker in the text face at the one weight; "Back to the island" a link in the text
+ *     face at the nav's size
  *   --sans on the room: the kit's text face for the chrome that reads it (the chapter card, ChapterRail.astro)
  *   the kit Figure's survey marks, for a room's About picture that is survey evidence (components/room/RoomAbout.astro)
  * ?kit=0 (data-kit-off on <html>, set by components/Wordmark.astro) leaves all of it out: every rule here is under
  * html:not([data-kit-off]). */
 
 .room {
+  --kit-font-display: 'Spectral', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif; /* --font-display */
   --kit-font-text: 'Schibsted Grotesk', ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif; /* --font-text */
   --kit-button-radius: 8px; /* --button-radius (--r-2) */
   --kit-dur-1: 120ms; /* --dur-1 */
@@ -115,28 +118,55 @@ html:not([data-kit-off]) .room [data-kit-links] a:focus-visible {
   }
 }
 
-/* ---------------------------------------------------------------- the Next room device: at rest as the room set it; under
-   a pointer its title takes the accent and the links' underline, in place of the rule in the room's ink */
+/* ---------------------------------------------------------------- every room's ending (RoomEnd.astro): the Next room
+   device's title is the link's word, so the accent with the links' underline at rest and the room's full ink under a
+   pointer, in the kit's display serif at the size the room set; its kicker in the kit's text face at the one weight,
+   in the room's ink; "Back to the island" a link (the colophon's link rule above gives its inks), in the text face at
+   the nav's size (--nav-size, --t-small: 15 px, 14 px on a phone) */
+html:not([data-kit-off]) .room :is(.room-next, .room-next-head) .room-next__kicker {
+  font-family: var(--kit-font-text);
+  font-weight: 400;
+}
 html:not([data-kit-off]) .room :is(.room-next, .room-next-head) .room-next__title {
+  font-family: var(--kit-font-display);
+  color: var(--kit-link);
   text-decoration-line: underline;
   text-decoration-thickness: 1px;
-  text-decoration-color: transparent;
+  text-decoration-color: color-mix(in oklab, var(--kit-link) 40%, transparent);
   text-underline-offset: var(--kit-underline-offset);
+  border-bottom-color: transparent;
   transition:
     color var(--kit-dur-1) var(--kit-ease),
     text-decoration-color var(--kit-dur-1) var(--kit-ease);
 }
 html:not([data-kit-off]) .room :is(.room-next, .room-next-head):focus-visible .room-next__title {
-  color: var(--kit-link);
-  text-decoration-color: color-mix(in oklab, var(--kit-link) 40%, transparent);
+  color: var(--ink);
+  text-decoration-color: currentColor;
   border-bottom-color: transparent;
 }
 @media (hover: hover) {
   html:not([data-kit-off]) .room :is(.room-next, .room-next-head):hover .room-next__title {
-    color: var(--kit-link);
-    text-decoration-color: color-mix(in oklab, var(--kit-link) 40%, transparent);
+    color: var(--ink);
+    text-decoration-color: currentColor;
     border-bottom-color: transparent;
   }
+}
+html:not([data-kit-off]) .room .room-end__back a {
+  font-family: var(--kit-font-text);
+  font-size: 15px;
+  line-height: 24px;
+}
+@media (max-width: 640px) {
+  html:not([data-kit-off]) .room .room-end__back a {
+    font-size: 14px;
+    line-height: 20px;
+  }
+}
+/* Wyoming's colophon stands on the room's plain olive (wyoming/_Colophon.astro), which holds neither ground's accent
+   (rgb 111 106 85: the dark ground's 2.35:1, the light ground's 1.11:1): there a link is the room's light ink
+   (5.24:1) with the links' underline */
+.room .wy-colophon {
+  --kit-link: var(--ink);
 }
 
 /* ---------------------------------------------------------------- survey evidence: the kit Figure's registration marks
