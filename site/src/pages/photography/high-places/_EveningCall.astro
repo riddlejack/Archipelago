@@ -93,13 +93,13 @@ const local = buildMode(process.env.PUBLISH) === 'local';
   }
   .room[data-room='high-places'] .hp-eve__title {
     margin: 0 0 14px;
-    font: 400 44px/1.05 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 44px/1.05 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
     letter-spacing: -0.01em;
   }
   .room[data-room='high-places'] .hp-eve__line {
     max-width: 52ch;
     margin: 0 0 0.5em;
-    font: 400 19px/1.5 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 19px/1.5 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
   }
   @media (max-width: 959px) {
     .room[data-room='high-places'] .hp-eve {

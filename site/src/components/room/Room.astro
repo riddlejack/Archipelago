@@ -905,12 +905,12 @@ const variants = local ? (room.variants ?? []) : [];
   }
   .rail__title {
     margin: 0;
-    font: 400 44px/1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 44px/1 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
     letter-spacing: -0.01em;
   }
   .rail__alt {
     margin: 8px 0 0;
-    font: italic 400 17px/1.2 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: italic 400 17px/1.2 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
     color: var(--ink-muted);
   }
   .rail__visits {
@@ -944,7 +944,7 @@ const variants = local ? (room.variants ?? []) : [];
     margin: 0;
   }
   .now__title {
-    font: 400 16px/1.25 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 16px/1.25 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
     color: var(--accent, var(--ink));
   }
   .now__exp {
@@ -975,7 +975,7 @@ const variants = local ? (room.variants ?? []) : [];
   }
   .head__title {
     margin: 0;
-    font: 400 30px/1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 30px/1 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
     letter-spacing: -0.01em;
   }
   .head__visits {
@@ -1131,7 +1131,7 @@ const variants = local ? (room.variants ?? []) : [];
   }
   .pair__title {
     margin: 0;
-    font: italic 400 22px/1.2 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: italic 400 22px/1.2 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
   }
   .pair__toggle {
     display: inline-flex;
@@ -1212,7 +1212,7 @@ const variants = local ? (room.variants ?? []) : [];
     margin: 0;
   }
   .viewer__title {
-    font: 400 17px/1.3 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 17px/1.3 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
     color: var(--ink);
   }
   .viewer__map {

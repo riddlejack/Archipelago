@@ -221,7 +221,7 @@ const img = (p: AboutPicture) => ({ src: p.src, width: p.width, height: p.height
   }
   /* the one number, in the serif of the rail's photograph titles */
   .room-about__number {
-    font: 400 16px/1.3 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 16px/1.3 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
     color: var(--ink, #ebe7e0);
   }
   .room-about__cap {

@@ -130,7 +130,7 @@ const veil = (dir: string, rgb: string) => `linear-gradient(${dir}, ${FALL.map((
      under it; it leaves when a thumper has been planted */
   .room[data-room='sand-to-sea'] .sts-dunes__do {
     margin: 0;
-    font: italic 400 20px/1.4 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: italic 400 20px/1.4 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
     opacity: 1;
     transition: opacity 0.9s ease;
   }

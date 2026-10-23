@@ -299,7 +299,7 @@ const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.hole,
   }
   /* the rail's title is 44 px (34 below 960 px): this is a little larger */
   .room[data-room='abisko'] .icecall__name {
-    font: 400 52px/1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 52px/1 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
     letter-spacing: -0.01em;
     margin-bottom: 10px !important;
   }
@@ -317,7 +317,7 @@ const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.hole,
       0 0 20px var(--day-ground);
   }
   .room[data-room='abisko'] .icecall__say {
-    font: 400 17px/1.45 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 17px/1.45 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
   }
   .room[data-room='abisko'] :is(.icecall__coarse, .icecall__reduced) {
     display: none;

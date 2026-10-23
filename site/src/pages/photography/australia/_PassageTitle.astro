@@ -50,13 +50,13 @@ const { name, kicker, title, lines } = Astro.props;
   }
   .au-passage-title__heading {
     margin: 0 0 14px;
-    font: 400 clamp(40px, 5.2vw, 76px) / 1.02 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 clamp(40px, 5.2vw, 76px) / 1.02 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
     letter-spacing: -0.01em;
   }
   .au-passage-title__line {
     margin: 0;
     max-width: 46ch;
-    font: 400 16px/1.5 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 16px/1.5 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
   }
   @media (max-width: 959px) {
     .au-passage-title {

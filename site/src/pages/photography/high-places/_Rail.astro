@@ -45,7 +45,7 @@ const places = SUBLINE.split(' · ').map((name) => ({ name, href: name === 'Mete
     padding: 0;
   }
   .room[data-room='high-places'] .hp-rail__places {
-    font: italic 400 17px/1.2 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: italic 400 17px/1.2 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
     color: var(--ink-muted);
   }
   .room[data-room='high-places'] .hp-rail__parts {

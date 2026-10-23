@@ -22,7 +22,7 @@ const local = buildMode(process.env.PUBLISH) === 'local';
 <style>
   .hp-draft {
     max-width: 58ch;
-    font: 400 19px/1.6 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 19px/1.6 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
     color: var(--ink);
   }
   .hp-draft p {

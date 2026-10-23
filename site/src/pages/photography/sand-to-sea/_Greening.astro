@@ -103,13 +103,13 @@ const sizes = (ar: number) => `(min-width: 960px) calc((100vw - 412px) * ${(ar /
   }
   .sts-grn__heading {
     margin: 0 0 14px;
-    font: 400 clamp(44px, 4.6vw, 76px) / 1.02 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 clamp(44px, 4.6vw, 76px) / 1.02 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
     letter-spacing: -0.01em;
   }
   .sts-grn__line {
     margin: 0 0 12px;
     max-width: 46ch;
-    font: 400 18px/1.5 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 18px/1.5 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
   }
   .sts-grn__do {
     margin-top: -4px;

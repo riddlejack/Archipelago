@@ -258,7 +258,7 @@ const [valley, top] = line ? line.stations : [];
   }
   .rmap__wlabel {
     fill: color-mix(in oklab, var(--ink) 55%, transparent);
-    font-family: ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font-family: var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
     font-style: italic;
     letter-spacing: 0.04em;
   }
