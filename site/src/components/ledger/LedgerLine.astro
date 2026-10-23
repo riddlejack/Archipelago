@@ -114,6 +114,11 @@ const inline = rows
   .lline__tip-source {
     font-size: 11px;
   }
+  /* in a room, the kit's floor for labels (styles/photography-kit.css --room-label-min; ?kit=0 and ?labels=old leave
+     it unset); elsewhere (the STL project page) as above */
+  :global(.room) .lline__tip-source {
+    font-size: max(var(--room-label-min, 0px), 11px);
+  }
   .lline__how {
     margin-top: 8px;
   }

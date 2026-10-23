@@ -231,7 +231,7 @@ const [valley, top] = line ? line.stations : [];
     gap: 10px;
     margin-top: 8px;
     opacity: 0;
-    font: 400 10.5px/1.35 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    font: 400 max(var(--room-label-min, 0px), 10.5px)/1.35 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     color: var(--ink-muted);
   }
   .rmap[data-focus] .rmap__profile {
@@ -331,7 +331,7 @@ const [valley, top] = line ? line.stations : [];
     display: grid;
     gap: 2px;
     margin-top: 8px;
-    font: 400 11px/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    font: 400 max(var(--room-label-min, 0px), 11px)/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.03em;
   }
   .rmap__note {
@@ -339,7 +339,7 @@ const [valley, top] = line ? line.stations : [];
     color: var(--ink);
   }
   .rmap__credit {
-    font-size: 10px;
+    font-size: max(var(--room-label-min, 0px), 10px);
     opacity: 0.8;
   }
   @media (max-width: 959px) {
@@ -356,6 +356,11 @@ const [valley, top] = line ? line.stations : [];
     }
     .rmap__label,
     .rmap__scale {
+      display: none;
+    }
+    /* the water's names too, in the kit: in the 112 px thumbnail they are drawn about 4 px tall (the kit's floor is
+       12 px; ?kit=0 and ?labels=old keep them as they were) */
+    :global(html:not([data-kit-off]):not([data-labels-old])) .rmap__wlabel {
       display: none;
     }
   }

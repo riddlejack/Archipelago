@@ -139,7 +139,7 @@ const href = (c: Chapter) => (/^#[\w-]+$/.test(c.anchor) ? c.anchor : /^[\w-]+$/
     mask-image: var(--fade);
     mask-composite: intersect;
     color: var(--ink-muted);
-    font: 400 10px/1 var(--sans, ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif);
+    font: 400 max(var(--room-label-min, 0px), 10px)/1 var(--sans, ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif);
     letter-spacing: 0.15em;
     text-transform: uppercase;
     opacity: 0;

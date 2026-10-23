@@ -195,7 +195,7 @@ const inPair = pairItem !== undefined;
     padding: 0 0.45em;
     border: 1px solid color-mix(in oklab, var(--photo-accent, var(--ink-muted)) 55%, transparent);
     border-radius: 3px;
-    font-size: 10.5px;
+    font-size: max(var(--room-label-min, 0px), 10.5px);
     letter-spacing: 0.05em;
   }
   .exposure {

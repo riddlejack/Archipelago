@@ -233,6 +233,12 @@ const photoProps = (p: Photo, sizes = SIZES) => ({ photo: p, sig: sig.get(p.id)!
 const variants = local ? (room.variants ?? []) : [];
 ---
 
+{/* ?labels=old: in the kit, the rooms' small labels at the sizes and weights they had before the kit's floor (12 px,
+    the one weight: styles/photography-kit.css --room-label-min, --room-label-weight), to compare that change alone.
+    Set on <html> before the room is painted. */}
+<script is:inline>
+  if (new URLSearchParams(location.search).get('labels') === 'old') document.documentElement.setAttribute('data-labels-old', '');
+</script>
 {
   /* The arrival (docs/photography-run/islands/ISLANDS.md, sections 5 and 12). A visitor who came down from this
      room's island finds the window showing exactly what the island's page showed last, from the first paint: the
@@ -1009,7 +1015,7 @@ const variants = local ? (room.variants ?? []) : [];
     align-items: center;
     gap: 6px;
     margin-left: auto;
-    font: 400 11.5px/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    font: 400 max(var(--room-label-min, 0px), 11.5px)/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.04em;
   }
   .rail .variants {
@@ -1020,7 +1026,7 @@ const variants = local ? (room.variants ?? []) : [];
     color: var(--ink-muted);
     text-transform: uppercase;
     letter-spacing: 0.1em;
-    font-size: 10px;
+    font-size: max(var(--room-label-min, 0px), 10px);
   }
   .variants a {
     padding: 6px 11px;

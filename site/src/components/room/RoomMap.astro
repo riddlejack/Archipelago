@@ -190,7 +190,7 @@ const [barX, barY] = quietCorner(bar.units, busy);
     justify-content: space-between;
     gap: 12px;
     margin-top: 8px;
-    font: 400 11px/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    font: 400 max(var(--room-label-min, 0px), 11px)/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.03em;
   }
   .map__note {

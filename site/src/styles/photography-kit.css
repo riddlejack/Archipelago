@@ -66,6 +66,17 @@ html:not([data-kit-off]) .room {
      it unset, so each falls back to tabular-nums (the system face's tabular figures leave punctuation alone) */
   --nums: normal;
 }
+/* the rooms' labels in the kit (October 23, 2026): nothing under 12 px, and the sans at the kit's one weight (tokens.css
+   --t-caption and --weight). Each small label, kicker, caption and readout in the rooms (components/room/*,
+   pages/photography/<room>/*, and the lab pieces a room mounts) declares its old size and weight as the fallbacks:
+   `font: var(--room-label-weight, 600) max(var(--room-label-min, 0px), 11px)/1 var(--sans, ...)`; a canvas reads the
+   two from the room. ?kit=0 and ?labels=old (data-labels-old, set by components/room/Room.astro) leave both unset, so
+   each draws at the size and weight it had. On <html>, so the viewer and anything else outside a room's own box
+   follow. */
+html:not([data-kit-off]):not([data-labels-old]) {
+  --room-label-min: 12px;
+  --room-label-weight: 400;
+}
 /* the rooms' prose in the kit's faces sets no lone last word: Spectral and Schibsted Grotesk wrap differently from the
    system faces, and left Abisko's story ending on "green." alone, and the last words of its About this sky and its
    colophon. The platform's pretty wrapping for those prose blocks, as RoomAbout.astro already asks for its own (the
