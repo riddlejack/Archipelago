@@ -31,15 +31,20 @@ export const LOADINGS = ['center', 'veil', 'corner'] as const;
  *  was, `pill` the outline as it was. The first is the default (kept in review 9). A computer's window only; a phone
  *  keeps its strip. */
 export const ENTERS = ['foot', 'solid', 'pill'] as const;
-/** The page's layout (round two; Jack's review of October 23, 2026, docs/ideation/2026-10-23-site-review-1.verbatim.md: too crowded), `?landing=`. Both calm ones drop the row of six names, the standing line (it goes to the
- *  rooms), the room's dates and the colophon's link (it goes into each island's How this was made panel), set his
- *  name smaller, and give Enter back its round pill; they differ in where the room's words and How this was made sit:
- *    caption  the room's name, its glance line and the two doors (Enter, How this was made) together at the foot
- *    header   the room's name and glance line under his name; How this was made at the top right, where the row was
+/** The page's layout (round two; Jack's reviews of October 23, 2026, docs/ideation/2026-10-23-site-review-1.verbatim.md: too crowded, and -review-2: rethink the islands' layout from the ground up, the dark gradient at the top a distraction from the pictures), `?landing=`. Both calm ones drop the row of six names, the standing line (it
+ *  goes to the rooms), the room's dates, the colophon's link (it goes into each island's How this was made panel) and
+ *  every shade over the island:
+ *    framed   the main site's band above the island (the wordmark and Photography, Projects, About), the island the
+ *             page's picture, a band under it with the room's name and line and the doors, on the kit's light ground
+ *    open     the island to every edge, the room's words as a caption at the foot's middle, each word with its own glow
  *    r1       the page as round one left it (October 23, main f8ccff9b to e92f7312)
- *  The first is the default. The look is in islands.astro under html[data-calm] and html[data-landing]; the inline
- *  script there sets both before the first paint. */
-export const LANDINGS = ['caption', 'header', 'r1'] as const;
+ *  The first is the default; `caption` (this round's first calm page) reads as `open`. The look is in islands.astro
+ *  under html[data-calm] and html[data-landing]; the inline script there sets both before the first paint. */
+export const LANDINGS = ['framed', 'open', 'r1'] as const;
+/** The doors' dress on the calm landings (`?doors=`), the islands page's Enter and How this was made and the rooms'
+ *  Back to the island (RoomEnd.astro reads the same switch): `pill` Enter a filled pill and the rest words, `words` all
+ *  three as words, Enter in the display serif. The first is the default. */
+export const DOORS = ['pill', 'words'] as const;
 
 export function chromeOf(q: URLSearchParams): Chrome {
   const c = q.get('chrome');

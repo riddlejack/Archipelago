@@ -26,6 +26,9 @@ const { id } = Astro.props;
     try {
       const q = new URLSearchParams(location.search);
       if (q.get('end') === 'old' || q.get('hcnext') === 'scene') document.documentElement.dataset.roomEnd = 'old';
+      // the doors' dress (islands/page/chrome.ts DOORS; the islands page keeps the visit's choice in sessionStorage)
+      const d = q.get('doors') ?? sessionStorage.getItem('doors-switch');
+      document.documentElement.dataset.doors = d === 'words' ? 'words' : 'pill';
     } catch {}
   })();
 </script>
@@ -52,19 +55,48 @@ const { id } = Astro.props;
   .room-end__back {
     margin: 6px 0 0;
   }
+  /* The way back, in the doors' two dresses (islands/page/chrome.ts DOORS, html[data-doors]; the islands page's Enter
+     and How this was made wear the same): pill, a quiet filled pill in the colophon's own ink (a tint of it behind
+     its words, so it reads on every room's ground), its arrow leaning back under a pointer; words, the same words and
+     arrow, underlined. Each is a finger's height (44 px). */
   .room-end__back a {
-    display: inline-block;
-    padding: 12px 0;
-    font: 400 16px/1.3 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    box-sizing: border-box;
+    padding: 0 20px 0 17px;
+    border-radius: 999px;
+    background: color-mix(in oklab, var(--ink, #ebe7e0) 13%, transparent);
+    font: 400 15px/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     color: var(--ink, #ebe7e0);
+    text-decoration: none;
+    transition: background-color 150ms ease;
+  }
+  .room-end__back a::before {
+    content: '←';
+    display: inline-block;
+    transition: transform 150ms ease;
+  }
+  :global(html[data-doors='words']) .room-end__back a {
+    padding: 0;
+    border-radius: 0;
+    background: none;
     text-decoration: underline;
     text-decoration-thickness: 1px;
     text-decoration-color: color-mix(in oklab, currentColor 40%, transparent);
-    text-underline-offset: 4px;
+    text-underline-offset: 5px;
   }
   @media (hover: hover) {
     .room-end__back a:hover {
+      background: color-mix(in oklab, var(--ink, #ebe7e0) 22%, transparent);
+    }
+    :global(html[data-doors='words']) .room-end__back a:hover {
+      background: none;
       text-decoration-color: currentColor;
+    }
+    .room-end__back a:hover::before {
+      transform: translateX(-3px);
     }
   }
   /* the standing line: one quiet sentence under the way back, in the colophon's ink a step back */
@@ -75,7 +107,6 @@ const { id } = Astro.props;
   }
   .room-end__back a:focus-visible {
     outline: 2px solid currentColor;
-    outline-offset: 6px;
-    text-decoration-color: currentColor;
+    outline-offset: 4px;
   }
 </style>

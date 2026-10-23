@@ -31,7 +31,7 @@ type Fig = AboutPicture;
 const credit = (c: AboutCredit) => c;
 ---
 
-<div class="about-layer" data-about-layer hidden>
+<div class="about-layer" data-about-layer data-ground="dark" hidden>
   <div class="about-shade" aria-hidden="true"></div>
   {
     panels.map(({ id, name, a }) => (
