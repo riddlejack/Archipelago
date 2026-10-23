@@ -16,7 +16,11 @@
  *   every room's ending (components/room/RoomEnd.astro): the Next room device (NextRoom.astro), its title a link in
  *     the kit's display serif, its kicker in the text face at the one weight; "Back to the island" a link in the text
  *     face at the nav's size
- *   --sans on the room: the kit's text face for the chrome that reads it (the chapter card, ChapterRail.astro)
+ *   --serif and --sans on the room: the kit's display face (Spectral) and text face (Schibsted Grotesk) for every
+ *     serif and sans in the rooms (components/room/*, pages/photography/<room>/*): each declares its old system stack
+ *     as the variable's fallback (`var(--serif, ui-serif, ...)`), so ?kit=0, which leaves both unset, draws exactly
+ *     the faces the rooms had before the kit
+ *   --kit-t-small and --kit-lh-small: the kit's small size, for "How this room was made" (components/room/RoomAbout.astro)
  *   the kit Figure's survey marks, for a room's About picture that is survey evidence (components/room/RoomAbout.astro)
  * ?kit=0 (data-kit-off on <html>, set by components/Wordmark.astro) leaves all of it out: every rule here is under
  * html:not([data-kit-off]). */
@@ -28,6 +32,8 @@
   --kit-dur-1: 120ms; /* --dur-1 */
   --kit-ease: cubic-bezier(0.2, 0.8, 0.2, 1); /* --ease */
   --kit-underline-offset: 0.22em; /* --underline-offset */
+  --kit-t-small: 15px; /* --t-small */
+  --kit-lh-small: 24px; /* --lh-small */
   /* the dark ground ([data-ground='dark']) */
   --kit-dark-button-bg: #2c2a27; /* --g4 */
   --kit-dark-button-bg-hover: #33312e; /* --g5 */
@@ -39,10 +45,20 @@
   --kit-light-button-ink: #1e1c1a; /* --g12 */
   --kit-light-accent: #a36200; /* --accent */
 }
-/* the rooms' chrome that reads --sans (the chapter card, components/room/ChapterRail.astro; the wordmark's "/
-   Photography") takes the kit's text face; ?kit=0 leaves --sans unset, so each falls back to its own system stack */
+/* tokens.css's phone sizes (max-width: 640px): --t-small 14 px, --lh-small 20 px */
+@media (max-width: 640px) {
+  .room {
+    --kit-t-small: 14px;
+    --kit-lh-small: 20px;
+  }
+}
+/* the rooms' type: every sans in the rooms reads --sans (the room's running text, captions and labels, the chapter
+   card, components/room/ChapterRail.astro, the wordmark's "/ Photography") and every serif reads --serif (titles,
+   place names, the caption's titles, the colophons' headings, the drawn instruments' labels), each with its old system
+   stack as the fallback; ?kit=0 leaves both unset, so each falls back to that stack */
 html:not([data-kit-off]) .room {
   --sans: var(--kit-font-text);
+  --serif: var(--kit-font-display);
 }
 /* the accent where the screen shows P3 (tokens.css section 6: --link is --accent-p3 there) */
 @supports (color: color(display-p3 0 0 0)) {
