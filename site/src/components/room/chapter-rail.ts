@@ -147,15 +147,20 @@ export function mountChapterRail(nav: HTMLElement): void {
 
   // the passages under the card: the ground gaps, against the card's own band of the window; and the room's own
   // things that stand in the card's place at times, against the card's rectangle (both rebuilt on a resize)
-  // (data-over: the gaps the room lets the card stand over, left out of both checks)
-  const overOk = (g: HTMLElement): boolean => {
+  const gaps = [...scope.querySelectorAll<HTMLElement>('[data-ground-gap]')];
+  // data-over: a gap the room lets the card stand over while what data-over-while names (a chapter's photographs
+  // inside the passage) is in the window; the rest of the passage keeps the card away as any gap does
+  const pick = (sel: string | undefined): HTMLElement[] => {
     try {
-      return !!nav.dataset.over && g.matches(nav.dataset.over);
+      return sel ? [...scope.querySelectorAll<HTMLElement>(sel)] : [];
     } catch {
-      return false;
+      return [];
     }
   };
-  const gaps = [...scope.querySelectorAll<HTMLElement>('[data-ground-gap]')].filter((g) => !overOk(g));
+  const overGaps = new Set<Element>(pick(nav.dataset.over));
+  const overWhile = pick(nav.dataset.overWhile);
+  let overNow = false;
+  const blocking = (set: Set<Element>): boolean => [...set].some((g) => !(overNow && overGaps.has(g)));
   const avoid = ((): HTMLElement[] => {
     try {
       return nav.dataset.avoid ? [...scope.querySelectorAll<HTMLElement>(nav.dataset.avoid)] : [];
@@ -187,7 +192,7 @@ export function mountChapterRail(nav: HTMLElement): void {
       gapIo = new IntersectionObserver(
         (entries) => {
           for (const e of entries) e.isIntersecting ? under.add(e.target) : under.delete(e.target);
-          block.gap = under.size > 0;
+          block.gap = blocking(under);
           show();
         },
         { rootMargin: `${px(b.top)} 0px ${px(vh - b.bottom)} 0px` },
@@ -217,12 +222,23 @@ export function mountChapterRail(nav: HTMLElement): void {
     const windowIo = new IntersectionObserver(
       (entries) => {
         for (const e of entries) e.isIntersecting ? seen.add(e.target) : seen.delete(e.target);
-        gapInWindow = seen.size > 0;
+        gapInWindow = blocking(seen);
         if (gliding) show();
       },
       { rootMargin: `-${bar + 2}px 0px 0px 0px` },
     );
     for (const g of gaps) windowIo.observe(g);
+    if (overGaps.size && overWhile.length) {
+      const inside = new Set<Element>();
+      const whileIo = new IntersectionObserver((entries) => {
+        for (const e of entries) e.isIntersecting ? inside.add(e.target) : inside.delete(e.target);
+        overNow = inside.size > 0;
+        block.gap = blocking(under);
+        gapInWindow = blocking(seen);
+        show();
+      });
+      for (const el of overWhile) whileIo.observe(el);
+    }
   }
 
   // the room's rail taken away by a passage (inline visibility on .rail)

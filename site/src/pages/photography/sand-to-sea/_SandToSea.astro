@@ -19,7 +19,7 @@ import StoryLighthouse from './_StoryLighthouse.astro';
 import Rail from './_Rail.astro';
 import Colophon from './_Colophon.astro';
 import Sea from './_Sea.astro';
-import { CHAPTERS, GREENING_GAP, SLOTS, TITLE, roomPhotos, sandToSeaRoom } from './_room';
+import { BARCELONA_BLOCK, CHAPTERS, GREENING_GAP, SLOTS, TITLE, roomPhotos, sandToSeaRoom } from './_room';
 
 const room = sandToSeaRoom();
 const lightIds = new Set(room.layout!.filter((s) => s.ground === 'light').flatMap((s) => s.items.flatMap((it) => (it.kind === 'photo' ? [it.id] : it.kind === 'row' ? it.cells.flatMap((c) => ('id' in c ? [c.id] : [])) : []))));
@@ -40,7 +40,7 @@ const NIGHT_CSS = 'oklch(0.175 0.042 262)';
   </head>
   <body style={`background:${NIGHT_CSS}`} data-day-ground={ground.dayHex}>
     <Room room={room} photos={roomPhotos()}>
-      <ChapterRail slot="chapters" chapters={CHAPTERS} opener="#opener" foot="#colophon" over={GREENING_GAP} />
+      <ChapterRail slot="chapters" chapters={CHAPTERS} opener="#opener" foot="#colophon" over={GREENING_GAP} overWhile={BARCELONA_BLOCK} />
       <NightSky slot={SLOTS.nightSky.name} />
       <Dunes slot={SLOTS.dunes.name} />
       <Sand slot="sand" />
