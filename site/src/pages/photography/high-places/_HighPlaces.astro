@@ -48,7 +48,7 @@ const screenCss = `@media (min-width: 960px){${FULL_SCREEN.map((id) => `.room[da
   </head>
   <body style={`background:${amb.hex}`}>
     <Room room={room} photos={roomPhotos()}>
-      <ChapterRail slot="chapters" chapters={CHAPTERS} opener={OPENER_BAND} foot="#colophon" follow={RAIL_LINE} />
+      <ChapterRail slot="chapters" chapters={CHAPTERS} opener={OPENER_BAND} foot="#colophon" follow={RAIL_LINE} list={RAIL_LINE} />
       <HoldStill slot={SLOTS.holdStill} />
       <MeteoraMist slot={SLOTS.mist} />
       <MeteoraRock slot={SLOTS.rock} />

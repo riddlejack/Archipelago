@@ -203,7 +203,9 @@ export const CHAPTERS = [
 ];
 /** The opener the card waits for: the Sixty-eight frames band, which lies over the opening photograph (_HoldStill.astro). */
 export const OPENER_BAND = '[data-hold]';
-/** The rail's line the card goes with: the room's passages (the stack's band, the haze, the dusk and the climb) fade
+/** The rail's own list of the five parts (_Rail.astro) is the room's chapter list: its links take the mark and the
+ *  glide, and the card, which would repeat it at the rail's foot, stays out of sight (?chapters=card brings it back).
+ *  The rail's line the card goes with: the room's passages (the stack's band, the haze, the dusk and the climb) fade
  *  the rail's lines out, by their opacity, while they have the window, and the card is away with them; and the water
  *  and the haze ink each line by what lies under it, and the card takes the parts' ink. */
 export const RAIL_LINE = '.hp-rail__parts a';

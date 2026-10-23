@@ -11,7 +11,9 @@
 // Where it stands: in a room with a rail (Room.astro's left column), at the foot of the rail's column, its left edge
 // on the rail's 28 px margin, so it never covers the rail's caption, instrument or About. In a room without one,
 // vertically centred at the window's left edge, as Wong's. `?chapters=right` puts it at the right edge, centred;
-// `?chapters=left` at the left edge, centred; `?chapters=off` leaves it out.
+// `?chapters=left` at the left edge, centred; `?chapters=off` leaves it out. A room whose rail already lists its
+// chapters as links passes them as `list`: those links are marked and glide, and the card is not shown unless
+// `?chapters=card` (or a placement) asks for it.
 //
 // A room passes it in Room.astro's "chapters" slot (inside the room, so it takes the room's inks as they change with
 // the day and night grounds):
@@ -41,17 +43,21 @@ interface Props {
   /** a line of the room's rail (a selector, within the rail) the card goes with: away while the room has faded it out,
    *  and in its ink (High places takes its rail's lines away by their opacity, and inks them by the water under them) */
   follow?: string;
+  /** the room's own list of its chapters, as links in its rail (a selector): where a room has one, those links take
+   *  the mark and the glide and the card stays out of sight (`?chapters=card` brings it back). Each link's href is
+   *  matched to a chapter's anchor. High places lists its five parts at the head of its rail. */
+  list?: string;
   /** the list's name for a screen reader */
   label?: string;
 }
 
-const { chapters, opener, foot = '#colophon', avoid, follow, label = 'Chapters' } = Astro.props;
+const { chapters, opener, foot = '#colophon', avoid, follow, list, label = 'Chapters' } = Astro.props;
 if (chapters.length < 2 || chapters.length > 6) throw new Error(`ChapterRail: ${chapters.length} chapters; a card lists two to six`);
 /** an anchor as a link's address: an element id, or the chapter's id when the anchor is another kind of selector */
 const href = (c: Chapter) => (/^#[\w-]+$/.test(c.anchor) ? c.anchor : /^[\w-]+$/.test(c.anchor) ? `#${c.anchor}` : `#${c.id}`);
 ---
 
-<nav class="chapters" data-chapter-rail data-opener={opener} data-foot={foot} data-avoid={avoid} data-follow={follow} aria-label={label}>
+<nav class="chapters" data-chapter-rail data-opener={opener} data-foot={foot} data-avoid={avoid} data-follow={follow} data-list={list} aria-label={label}>
   <ol class="chapters__list">
     {
       chapters.map((c) => (

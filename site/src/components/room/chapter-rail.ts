@@ -91,6 +91,11 @@ export function mountChapterRail(nav: HTMLElement): void {
     if (id && !c.el.id && !document.getElementById(id) && c.a.getAttribute('href') === `#${id}`) c.el.id = id;
   }
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  // a room's own list of its chapters (data-list, links in its rail): its links take the mark and the glide, and the
+  // card stays out of sight unless ?chapters= asks for it (card, or a placement)
+  const own: (HTMLAnchorElement | null)[] =
+    nav.dataset.list && !asked ? live.map((c) => [...scope.querySelectorAll<HTMLAnchorElement>(nav.dataset.list!)].find((a) => a.getAttribute('href') === c.a.dataset.anchor) ?? null) : [];
+  if (own.some(Boolean)) nav.style.display = 'none';
 
   // --- whether it shows -----------------------------------------------------------------------------------------
   const block = { none: true, opener: false, foot: false, gap: false, avoid: false, rail: false, faded: false, crowded: false };
@@ -114,6 +119,7 @@ export function mountChapterRail(nav: HTMLElement): void {
     if (k === current) return;
     current = k;
     live.forEach((c, i) => (i === k ? c.a.setAttribute('aria-current', 'true') : c.a.removeAttribute('aria-current')));
+    own.forEach((a, i) => a && (i === k ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
     block.none = k < 0;
     show();
   };
@@ -376,11 +382,13 @@ export function mountChapterRail(nav: HTMLElement): void {
     };
     raf = requestAnimationFrame(step);
   };
-  for (const c of live) {
-    c.a.addEventListener('click', (e) => {
-      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-      e.preventDefault();
-      go(c, e.detail === 0);
-    });
-  }
+  live.forEach((c, i) => {
+    for (const a of [c.a, own[i]]) {
+      a?.addEventListener('click', (e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+        e.preventDefault();
+        go(c, e.detail === 0);
+      });
+    }
+  });
 }
