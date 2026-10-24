@@ -93,7 +93,7 @@ export const LABEL: Record<IslandId, { place: string; when: string; modelled: st
   'holy-cities': {
     place: 'St Peter’s Square, Vatican City',
     when: 'Palm Sunday, 13 April 2025, 10:15 am',
-    modelled: 'Modelled from survey data and the basilica’s 1882 plans, with a Palm Sunday crowd under that morning’s cloud and wind.',
+    modelled: 'Modelled from survey data and plans of the basilica published in 1882, with a Palm Sunday crowd under that morning’s cloud and wind.',
   },
   wyoming: {
     place: 'The Snake River below the Tetons, Wyoming',
