@@ -82,7 +82,8 @@ export function createInks(rail: HTMLElement, card?: HTMLElement | null): { add:
       el.style.setProperty('--accent', k.accent);
     }
     rail.dataset.wyInk = want;
-    if (card) card.dataset.names = want;
+    // (over the river _page.ts may have inked the card's names one by one, and says their side itself)
+    if (card && !card.querySelector('[data-name-ink]')) card.dataset.names = want;
   };
   (window as unknown as Record<string, unknown>).__wyInk = state;
   return {

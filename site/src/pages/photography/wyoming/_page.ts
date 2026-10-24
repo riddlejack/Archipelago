@@ -265,15 +265,15 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
       window.addEventListener('scroll', lay, { passive: true });
       window.addEventListener('resize', lay);
       new MutationObserver(lay).observe(rail as HTMLElement, { subtree: true, childList: true, characterData: true });
-      // the share of a window rectangle that stands over water
-      const wetShare = (x: number, y: number, w: number, h: number): number => {
+      // the share of a window rectangle that stands over water (deeper than `deep`, m)
+      const wetShare = (x: number, y: number, w: number, h: number, deep = 0.1): number => {
         let wet = 0, n = 0;
-        for (let j = 0; j <= 4; j++) for (let i = 0; i <= 4; i++) { n++; if (river.at(x + (w * i) / 4, window.scrollY + y + (h * j) / 4).depth > 0.1) wet++; }
+        for (let j = 0; j <= 4; j++) for (let i = 0; i <= 4; i++) { n++; if (river.at(x + (w * i) / 4, window.scrollY + y + (h * j) / 4).depth > deep) wet++; }
         return wet / n;
       };
       // where the waterline crosses the block, each line takes the ink of what is under it (light on the slicked
       // water, dark on the bar and the bank); with the block all on water or all off it, the rail's one ink stands
-      const lines = (): HTMLElement[] => [...(inner as HTMLElement).querySelectorAll<HTMLElement>('h1, p, li, summary, .wy-rail__day'), ...document.querySelectorAll<HTMLElement>('.chapters__link')];
+      const lines = (): HTMLElement[] => [...(inner as HTMLElement).querySelectorAll<HTMLElement>('h1, p, li, summary, .wy-rail__day')];
       let own: HTMLElement[] = [];
       const perLine = (mixed: boolean): void => {
         for (const e of own) { e.style.removeProperty('--ink'); e.style.removeProperty('--ink-muted'); e.style.removeProperty('--accent'); }
@@ -287,11 +287,43 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
           own.push(e);
         }
       };
+      // the chapter card's names, at the rail's foot below the block: over the river each takes the ink of what is
+      // under it, as a line does where the waterline crosses the block (the block can stand all on water while the
+      // foot stands on the bar); off the water the rail's one ink stands (_ink.ts gives it to the card). Water reads
+      // dark only where it is deep (1.2 to 1.6 m under the card at the bend, measured at 2000 x 1200): over the
+      // shallows the pale stones show through (0.2 to 0.4 m), and the dark ink holds there (NAME_DEEP)
+      const NAME_DEEP = 0.6;
+      const names = [...document.querySelectorAll<HTMLElement>('.chapters__link')];
+      const card = document.querySelector<HTMLElement>('[data-chapter-rail]');
+      let named = false;
+      const nameInks = (blockWet: number): void => {
+        const ws = names.map((a) => { const r = a.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? wetShare(r.left, r.top, r.width, r.height, NAME_DEEP) : 0; });
+        if (blockWet <= 0 && !ws.some((w) => w > 0)) {
+          if (named) {
+            for (const a of names) { a.style.removeProperty('--ink'); a.style.removeProperty('--ink-muted'); a.style.removeProperty('--accent'); delete a.dataset.nameInk; }
+            if (card && rail?.dataset.wyInk) card.dataset.names = rail.dataset.wyInk;
+          }
+          named = false;
+          return;
+        }
+        const sides = new Set<string>();
+        names.forEach((a, i) => {
+          const light = ws[i] >= 0.5;
+          const k = light ? LIGHT : DARK;
+          a.style.setProperty('--ink', k.ink); a.style.setProperty('--ink-muted', k.muted); a.style.setProperty('--accent', k.accent);
+          a.dataset.nameInk = '';
+          sides.add(light ? 'light' : 'dark');
+        });
+        // the card's breath of a veil toward the names' side, none where they stand on both (ChapterRail.astro)
+        if (card) card.dataset.names = sides.size === 1 ? [...sides][0] : 'none';
+        named = true;
+      };
       inks.setWater(() => {
         const b = block();
         if (!b) return null;
         const wet = wetShare(b.x, b.y, b.w, b.h);
         perLine(wet > 0 && wet < 1);
+        nameInks(wet);
         if (wet === 0) { if (riverEnd === Infinity && window.scrollY > 400) riverEnd = window.scrollY + 200; return null; }
         return wet;
       });
