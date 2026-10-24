@@ -1834,11 +1834,12 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
   }
+  /* 78 x 52 in the 64 px bar; a smaller bar (the band's height, --nav-h) keeps 6 px over and under it */
   .room__door-pic {
     flex: none;
     display: block;
-    width: 78px;
-    height: 52px;
+    height: min(52px, calc(var(--band-foot, var(--nav-h)) - 12px));
+    aspect-ratio: 3 / 2;
     overflow: hidden;
     border-radius: 2px;
     background: var(--g4);
@@ -1889,6 +1890,15 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
       .room__door-words {
         display: none;
       }
+    }
+  }
+  /* the toy's prompt (Abisko's Click the ice) stays at the window's top; under 1400 px its middle would meet the
+     label, so it stands at the right */
+  @media (min-width: 720px) and (max-width: 1399px) {
+    html[data-landing='framed'][data-isl='m1'] .prompts {
+      left: auto;
+      right: var(--gutter);
+      transform: none;
     }
   }
   /* a pointer on the door is a pointer on Enter */
