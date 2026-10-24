@@ -101,8 +101,22 @@ export const BACK = 'Back to the island';
  *  what it is told the ring is. */
 export const ISLES = { label: 'Islands', back: BACK, other: 'Other islands', ring: 'All six islands' };
 
-/** Jack's words (2026-10-19, the wording page); first a stand-in. The site bar on a phone (under 720 px): the one control the six names fold into. */
+/** Jack's words (2026-10-19, the wording page); first a stand-in. A room's band (components/RoomNav.astro), where the six
+ *  room names do not fit beside Photography, Projects and About: they fold into one control, which shows the current
+ *  room's name; on the narrowest phones (under 375 px) it says this instead. */
 export const FOLD = 'Rooms';
+
+/** The place each island is modelled on, as the islands page's strip names them (photo-nav direction, October 24,
+ *  2026). In a room's band and rail with ?back=island (components/RoomNav.astro, room/Room.astro): the way back to the
+ *  island, "← <place>", where the default says Photography. */
+export const PLACE: Record<IslandId, string> = {
+  'sand-to-sea': 'Mallorca',
+  abisko: 'Abisko',
+  'high-places': 'Hallstatt',
+  australia: 'Australia',
+  'holy-cities': 'Vatican',
+  wyoming: 'Wyoming',
+};
 
 /** The islands' colophon (round nine, October 16, 2026): every third-party source with its licence's credit, grouped by
  *  island (pages/[...islands]/sources.astro, data in colophon.ts). Under the islands page's address, so it moves with

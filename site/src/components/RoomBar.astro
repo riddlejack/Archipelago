@@ -1,5 +1,6 @@
 ---
-// A room's bottom bar (R10, October 23, 2026): the islands page's own bar, in the same place and the same dress, so
+// A room's bottom bar (R10, October 23, 2026), since October 24 only with ?bars=r10 (Room.astro: every room's own frame
+// has no bottom bar): the islands page's own bar, in the same place and the same dress, so
 // the photography section has one model: the main site's band on top (SiteBar.astro), this at the foot. At its left the
 // six islands (IslandStrip.astro: another island leads to its room, by that island's descent, islands/page/trip.ts;
 // this room's own island leads back to it), or with ?switcher=ring the "Other islands" control (IslandRing.astro). At
@@ -71,9 +72,10 @@ const { current } = Astro.props;
   }
 </style>
 <style is:global>
-  /* the room's chapter card stands above the bar while the bar is there (ChapterRail.astro, --foot-lift) */
-  html[data-bars='flow'],
-  html[data-bars='shown'] {
-    --foot-lift: calc(64px + env(safe-area-inset-bottom, 0px));
+  /* the room's chapter card stands above the bar while the bar is there (ChapterRail.astro, --foot-lift); the bar is
+     in a room only with ?bars=r10 (Room.astro) */
+  html[data-roomnav='r10'][data-bars='flow'],
+  html[data-roomnav='r10'][data-bars='shown'] {
+    --foot-lift: calc(var(--nav-h, 54px) + env(safe-area-inset-bottom, 0px));
   }
 </style>

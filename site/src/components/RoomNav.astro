@@ -1,0 +1,344 @@
+---
+// A room's navigation, at the right of its band (photo-nav direction, October 24, 2026: "the room's own frame"). From
+// the left: Photography, a hairline, the six rooms in the islands' ORDER (islands/page/words.ts), then Projects and
+// About. The main site's nav (components/kit/Nav.astro) with the rooms after Photography, so the band holds the whole
+// section: Photography leads to the islands page opened on this room's island; a room name leads to that room by the
+// island's descent (the room-to-room trip: islands/page/trip.ts catches the plain link, components/Trip.astro).
+//
+// The current room carries the kit's "you are here" marker and no link; the other rooms are a step quieter (the room's
+// own muted ink) and a touch smaller than Photography, Projects and About. One marker in the band, on the current
+// room. Hover is the kit nav's: the marker follows the pointer and the keyboard's focus along the row and springs back
+// (components/kit/glide.ts), only under (hover: hover).
+//
+// Where the six names do not fit (under 1180 px wide: the row is about 830 px, his name 113, and below 1180 the space
+// between them would close under 120 px at the kit's gutter; they would touch at about 1050), they fold into the current room's name, a control that opens the six as a list under it (a <details>:
+// its chevron turns and the list fades in over 160 ms, the kit's time for controls); on a phone Projects and About
+// join the list, and under 375 px the control reads FOLD, "Rooms". Two rows, one shown at a time, so each has its own marker.
+// ?back=island (PhotoSwitches.astro): "<- <the island's place>" before Photography, the way back to the island named.
+// Every word is in islands/page/words.ts and lib/site.ts.
+import { ROOMS } from '../pages/photography/_home/_home';
+import { HIDDEN_ROOMS } from '../lib/live';
+import { LABELS, NAV } from '../lib/site';
+import { FOLD, ISLANDS_HREF, LABELS as WORDS, ORDER, PLACE, ROOM_OF, WHERE, type IslandId } from '../islands/page/words';
+
+interface Props {
+  /** this room's island */
+  current: IslandId;
+}
+const { current } = Astro.props;
+const back = `${ISLANDS_HREF}?island=${current}`;
+const rooms = ORDER.filter((id) => !HIDDEN_ROOMS.includes(id) || id === current).map((id) => {
+  const r = ROOMS[ROOM_OF[id]];
+  return { id, name: r.title, href: r.href ?? `/photography/${id}/`, here: id === current };
+});
+const here = rooms.find((r) => r.here)!;
+const site = NAV.filter((n) => n.id !== 'photography');
+---
+
+<nav class="rnav" aria-label={LABELS.nav} data-room-nav data-clear>
+  {/* wide windows: the six names in the band */}
+  <ul class="rnav__row rnav__row--wide kit-glide" data-glide>
+    <li class="rnav__isle"><a class="rnav__link kit-glide__item" href={back} data-glide-item="isle">{'←'} {PLACE[current]}</a></li>
+    <li><a class="rnav__link kit-glide__item" href={back} data-glide-item="photography">{WHERE}</a></li>
+    <li class="rnav__rooms">
+      <ul aria-label={WORDS.rooms}>
+        {
+          rooms.map((r) => (
+            <li>
+              <a class="rnav__link rnav__link--room kit-glide__item" href={r.here ? undefined : r.href} aria-current={r.here ? 'page' : undefined} data-glide-item={r.id}>
+                {r.name}
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </li>
+    {
+      site.map((n) => (
+        <li>
+          <a class="rnav__link kit-glide__item" href={n.href} data-glide-item={n.id}>
+            {n.name}
+          </a>
+        </li>
+      ))
+    }
+    <li class="kit-glide__line" data-glide-line aria-hidden="true"></li>
+  </ul>
+  {/* narrower windows and phones: the six folded into one control */}
+  <ul class="rnav__row rnav__row--fold kit-glide" data-glide>
+    <li class="rnav__isle"><a class="rnav__link kit-glide__item" href={back} data-glide-item="isle">{'←'} {PLACE[current]}</a></li>
+    <li><a class="rnav__link kit-glide__item" href={back} data-glide-item="photography">{WHERE}</a></li>
+    <li class="rnav__rooms rnav__rooms--fold">
+      <details class="rnav__fold" data-room-fold>
+        <summary class="rnav__link rnav__link--here kit-glide__item" aria-current="page" data-glide-item={here.id}>
+          <span class="rnav__here">{here.name}</span><span class="rnav__phone">{FOLD}</span>
+        </summary>
+        <ul class="rnav__panel" aria-label={WORDS.rooms}>
+          {
+            rooms.map((r) => (
+              <li>
+                <a class="rnav__item" href={r.here ? undefined : r.href} aria-current={r.here ? 'page' : undefined}>
+                  {r.name}
+                </a>
+              </li>
+            ))
+          }
+          {
+            site.map((n, i) => (
+              <li class:list={['rnav__panel-site', { 'rnav__panel-site--first': i === 0 }]}>
+                <a class="rnav__item" href={n.href}>
+                  {n.name}
+                </a>
+              </li>
+            ))
+          }
+        </ul>
+      </details>
+    </li>
+    {
+      site.map((n) => (
+        <li class="rnav__site">
+          <a class="rnav__link kit-glide__item" href={n.href} data-glide-item={n.id}>
+            {n.name}
+          </a>
+        </li>
+      ))
+    }
+    <li class="kit-glide__line" data-glide-line aria-hidden="true"></li>
+  </ul>
+</nav>
+
+<script>
+  import './kit/glide';
+  // the fold: closed by a click elsewhere, by Escape (the focus back on its control), and when the band leaves the
+  // window (SiteBar.astro, html[data-bars] away)
+  for (const fold of document.querySelectorAll<HTMLDetailsElement>('[data-room-fold]')) {
+    document.addEventListener('click', (e) => {
+      if (fold.open && !fold.contains(e.target as Node)) fold.open = false;
+    });
+    document.addEventListener('keydown', (e) => {
+      if (fold.open && e.key === 'Escape') {
+        fold.open = false;
+        fold.querySelector('summary')?.focus();
+      }
+    });
+    new MutationObserver(() => {
+      if (fold.open && document.documentElement.dataset.bars === 'away') fold.open = false;
+    }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-bars'] });
+  }
+</script>
+
+<style>
+  /* the kit's nav (components/kit/Nav.astro), name for name: its face, size, tracking and line, the marker's inks */
+  .rnav {
+    font-family: var(--font-nav);
+    font-weight: var(--weight-nav);
+    font-size: var(--nav-size);
+    letter-spacing: var(--track-nav);
+    line-height: var(--lh-small);
+    --glide-line: var(--marker);
+    --glide-line-lit: var(--marker-lit);
+    /* the rule between Photography and the rooms: a hairline in the band's ink */
+    --rnav-rule: color-mix(in oklab, var(--band-ink, var(--ink)) 32%, transparent);
+  }
+  .rnav ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .rnav__row {
+    display: flex;
+    align-items: baseline;
+    gap: var(--s-5);
+  }
+  .rnav__link {
+    /* a little room each side for the focus ring, taken back by the margin so the words keep their places */
+    padding-inline: var(--s-1);
+    margin-inline: calc(-1 * var(--s-1));
+    color: var(--band-ink, var(--ink));
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .rnav__link:focus-visible {
+    outline-offset: calc(var(--marker-gap) + var(--marker-thickness) + var(--focus-offset)); /* the marker inside the ring */
+  }
+  /* the rooms: after a hairline, closer together than the nav's names, and Projects a little further on */
+  .rnav__rooms {
+    position: relative;
+    margin-right: var(--s-2);
+    padding-left: var(--s-5);
+  }
+  .rnav__rooms::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0.25em;
+    bottom: 0.2em;
+    width: var(--hair, 1px);
+    background: var(--rnav-rule);
+  }
+  .rnav__rooms > ul {
+    display: flex;
+    align-items: baseline;
+    gap: var(--s-4);
+  }
+  .rnav__link--room {
+    font-size: calc(var(--nav-size) - 1px);
+    color: var(--band-ink-2, var(--band-ink, var(--ink)));
+  }
+  .rnav__link--room[aria-current] {
+    color: var(--band-ink, var(--ink));
+  }
+  a.rnav__link:not([href]) {
+    cursor: default;
+  }
+  /* ?back=island: the island's place before Photography */
+  .rnav__isle {
+    display: none;
+  }
+  :global(html[data-back='island']) .rnav__isle {
+    display: list-item;
+  }
+
+  /* the fold: hidden on a window wide enough for the six */
+  .rnav__row--fold {
+    display: none;
+  }
+  .rnav__fold {
+    position: relative;
+  }
+  .rnav__fold > summary {
+    display: block;
+    list-style: none;
+    cursor: pointer;
+    font-size: calc(var(--nav-size) - 1px);
+    -webkit-tap-highlight-color: transparent;
+  }
+  .rnav__fold > summary::-webkit-details-marker {
+    display: none;
+  }
+  /* the chevron, after the words (outside their box, so the marker stays under the name) */
+  .rnav__fold > summary::after {
+    content: '';
+    display: inline-block;
+    width: 0.36em;
+    height: 0.36em;
+    margin-left: 0.42em;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: translateY(-0.2em) rotate(45deg);
+    transition: transform 160ms var(--ease);
+  }
+  .rnav__fold[open] > summary::after {
+    transform: translateY(0.05em) rotate(-135deg);
+  }
+  .rnav__phone {
+    display: none;
+  }
+  /* the list: under the control, on the band's own ground (the room's), the six names and the current one marked */
+  .rnav__panel {
+    position: absolute;
+    top: calc(100% + var(--s-3));
+    right: calc(-1 * var(--s-5));
+    z-index: 2;
+    display: grid;
+    min-width: 11rem;
+    padding: var(--s-2) var(--s-5) var(--s-3);
+    background: var(--band-panel, var(--bg));
+    animation: rnav-in 160ms var(--ease) both;
+  }
+  @keyframes rnav-in {
+    from {
+      opacity: 0;
+    }
+  }
+  .rnav__item {
+    display: block;
+    justify-self: start;
+    padding: var(--s-2) 0;
+    font-size: calc(var(--nav-size) - 1px);
+    color: var(--band-ink-2, var(--band-ink, var(--ink)));
+    text-decoration: none;
+    white-space: nowrap;
+    text-decoration-line: underline;
+    text-decoration-thickness: var(--marker-thickness);
+    text-underline-offset: calc(0.3em + var(--marker-gap));
+    text-decoration-color: transparent;
+    transition: text-decoration-color var(--dur-1) var(--ease);
+  }
+  .rnav__item[aria-current] {
+    color: var(--band-ink, var(--ink));
+    text-decoration-color: var(--marker);
+  }
+  @media (hover: hover) {
+    a.rnav__item[href]:hover {
+      text-decoration-color: var(--marker-lit);
+    }
+  }
+  /* Projects and About are in the list only on a phone */
+  .rnav__panel-site {
+    display: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .rnav__fold > summary::after {
+      transition: none;
+    }
+  }
+
+  /* where the six do not fit: the fold */
+  @media (max-width: 1179px) {
+    .rnav__row--wide {
+      display: none;
+    }
+    .rnav__row--fold {
+      display: flex;
+    }
+  }
+  /* a phone: Projects and About go into the control's list, so the row fits beside his name; on the narrowest
+     phones (under 375 px) the control says Rooms */
+  @media (max-width: 559px) {
+    .rnav__row {
+      gap: var(--s-3);
+    }
+    .rnav__rooms {
+      margin-right: 0;
+      padding-left: var(--s-3);
+    }
+    .rnav__site {
+      display: none;
+    }
+    .rnav__panel {
+      right: calc(-1 * var(--gutter));
+    }
+    .rnav__panel-site {
+      display: list-item;
+    }
+    .rnav__panel-site--first {
+      margin-top: var(--s-2);
+      padding-top: var(--s-2);
+      border-top: var(--hair, 1px) solid var(--rnav-rule);
+    }
+  }
+  @media (max-width: 374px) {
+    .rnav__here {
+      display: none;
+    }
+    .rnav__phone {
+      display: inline;
+    }
+  }
+  /* a touch screen: a finger's height around each name without growing its type */
+  @media (pointer: coarse) {
+    .rnav__link {
+      position: relative;
+    }
+    .rnav__link::before {
+      content: '';
+      position: absolute;
+      inset: calc(-1 * var(--s-3)) calc(-1 * var(--s-2));
+    }
+    .rnav__item {
+      padding: var(--s-3) 0;
+    }
+  }
+</style>

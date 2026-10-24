@@ -1,25 +1,35 @@
 ---
-// The rooms' band (R10, October 23, 2026; Jack's fourth look: the rooms show the site's band and crumb and the islands' own page does not, so the section did not hang together). One model for the photography section: the main site's
-// band on top, the same in every room as on the islands page (lab/islands.astro, its framed layout) and on every
-// main-site page: his name (components/kit/Wordmark.astro) at the left, Photography, Projects, About
-// (components/kit/Nav.astro) at the right with Photography marked current, on the kit's light ground, --nav-h tall.
-// The six islands and the way back to the island are the section's own bar at the window's foot (RoomBar.astro).
+// The rooms' band. Since October 24, 2026 (photo-nav direction, "the room's own frame"): a room is its photographs,
+// with no white bar and no bottom bar. On arrival the band is drawn in the room's own ground and ink: it has no ground
+// of its own (whatever the room paints at its top shows through, the same ground the rail stands on beside the cover,
+// so the band and the rail are one frame around it) and its words take the room's ink (--room-band-ink, Room.astro,
+// the room's --ink as it is at the cover). At the left his name (components/kit/Wordmark.astro); at the right the
+// room's nav (RoomNav.astro): Photography, the six rooms after a hairline, Projects and About. The amber marker stays
+// the kit's, on the current room.
+// It scrolls away with the page and does not come back on a scroll up from 960 px wide, where the pinned rail carries
+// the way out (Room.astro, .rail__out). Narrower (a phone, where the rail is not pinned) a scroll up of 40 px brings it
+// back over the window on the room's ground (--room-band-ground).
+// ?bars=r10 (PhotoSwitches.astro): the two white bars as they were on October 23 (R10: the main site's band on the
+// kit's light ground, Photography marked, coming back on every scroll up; the islands at the foot, RoomBar.astro).
 // The kit's names reach the band through a scope (lib/kit-scope.ts: tokens.css as `.pkit` declarations), since a room
 // cannot load tokens.css; its look is styles/photo-bars.css (the band's rules from components/kit/Page.astro).
-// ?crumb=keep (PhotoSwitches.astro): "/ Photography" after his name, a link to the islands page at this room's island.
+// ?crumb=keep (R10 only): "/ Photography" after his name, a link to the islands page at this room's island.
 //
 // Where it stands (Room.astro places it): in flow at the very top of the room, across the rail and the column.
-// Coming back: once the page has scrolled past the band, a scroll up of 40 px or more brings it down fixed at the top
-// (a transform transition, 220 ms), with a hairline under it; a scroll down sends it away; at the top it is in flow
-// again. One passive scroll listener toggles classes and says where the band is on <html> (data-bars: flow, away,
-// shown) for the bottom bar, which comes and goes with it; nothing is placed per frame by script (the two-rate rule).
-// Its slot keeps the band's height in the flow while it is fixed, so nothing under it moves.
+// Coming back (where it does): once the page has scrolled past the band, a scroll up of 40 px or more brings it down
+// fixed at the top (a transform transition, 220 ms); a scroll down sends it away; at the top it is in flow again. One
+// passive scroll listener toggles classes and says where the band is on <html> (data-bars: flow, away, shown), and
+// whether it can come back at this width (data-bars-return); nothing is placed per frame by script (the two-rate
+// rule). Its slot keeps the band's height in the flow while it is fixed, so nothing under it moves.
 // The rooms read this band by its hooks (keep them): [data-sitebar] (its height), .sitebar-slot .sitebar.is-shown
-// (Room.astro, Abisko, Holy Cities), data-shade (Wyoming sets it; the light band has no shade, so it changes nothing).
+// (Room.astro, Abisko, Holy Cities: only where it can come back), html[data-bars] (the rail's way out, the fold),
+// html[data-bars-return] (chapter-rail.ts: a glide up keeps the band's height clear only where the band comes back),
+// data-shade (Wyoming sets it; nothing reads it now).
 import KitWordmark from './kit/Wordmark.astro';
 import KitNav from './kit/Nav.astro';
 import PhotoSwitches from './PhotoSwitches.astro';
-import { kitScopeCss, KIT_SCOPE } from '../lib/kit-scope';
+import RoomNav from './RoomNav.astro';
+import { kitScopeCss, kitToken, KIT_SCOPE } from '../lib/kit-scope';
 import { ISLANDS_HREF, ORDER, WHERE, type IslandId } from '../islands/page/words';
 import { DEV_TOOLS } from '../lib/devtools';
 import { SWITCH_SCRIPT } from '../lib/switches';
@@ -35,7 +45,9 @@ interface Props {
 const { current, over = 'ground' } = Astro.props;
 const island = (ORDER as readonly string[]).includes(current ?? '') ? (current as IslandId) : null;
 const islandHref = island ? `${ISLANDS_HREF}?island=${island}` : ISLANDS_HREF;
-const scoped = kitScopeCss();
+// the band's height on the room's own elements too (the rail and the rooms' titles that follow the band, Room.astro,
+// Abisko, Holy Cities): the kit's one value
+const scoped = `${kitScopeCss()}\n:root{--nav-h:${kitToken('--nav-h') ?? '54px'}}`;
 ---
 
 <PhotoSwitches />
@@ -50,22 +62,30 @@ const scoped = kitScopeCss();
   })();
 </script>
 <style is:inline set:html={scoped}></style>
-<div class={`sitebar-slot ${KIT_SCOPE}`} data-sitebar-slot>
+<div class={`sitebar-slot ${KIT_SCOPE}`} data-sitebar-slot data-room-band={island ? '' : undefined}>
   <header class="sitebar photo-band" data-sitebar data-over={over}>
     <span class="photo-band__ident">
       <KitWordmark />
       <a class="photo-crumb" href={islandHref}>{WHERE}</a>
     </span>
-    <KitNav current="photography" />
+    {/* R10's nav (?bars=r10, and a page that is not an island's room); the room's own nav */}
+    <span class="sitebar__r10"><KitNav current="photography" /></span>
+    {island && <span class="sitebar__m1"><RoomNav current={island} /></span>}
   </header>
 </div>
 
 <script>
   // One passive scroll listener; it only toggles classes (the transition runs on the compositor).
   const UP = 40; // px of scroll up, from wherever the last scroll down stopped, that bring the bar back
+  const root = document.documentElement;
+  const wide = matchMedia('(min-width: 960px)');
   for (const slot of document.querySelectorAll<HTMLElement>('[data-sitebar-slot]')) {
     const bar = slot.querySelector<HTMLElement>('[data-sitebar]');
     if (!bar) continue;
+    // a room's band comes back on a scroll up only where its rail is not pinned (under 960 px), or with ?bars=r10
+    const own = slot.hasAttribute('data-room-band');
+    const returns = (): boolean => !own || root.dataset.roomnav === 'r10' || !wide.matches;
+    const sayReturns = (): void => void root.toggleAttribute('data-bars-return', returns());
     let top = 0;
     let foot = 0;
     const measure = (): void => {
@@ -82,8 +102,8 @@ const scoped = kitScopeCss();
       state = next;
       bar.classList.toggle('is-pinned', next !== 'flow');
       bar.classList.toggle('is-shown', next === 'shown');
-      // where the band is, for the bottom bar (RoomBar.astro), which comes and goes with it
-      document.documentElement.dataset.bars = next;
+      // where the band is, for the rail's way out (Room.astro) and, with ?bars=r10, the bottom bar (RoomBar.astro)
+      root.dataset.bars = next;
       if (next === 'flow') {
         cancelAnimationFrame(armTimer);
         bar.classList.remove('is-armed');
@@ -103,21 +123,27 @@ const scoped = kitScopeCss();
       if (y <= top) return set('flow');
       if (state === 'shown') return dy > 0 ? set(y < foot ? 'flow' : 'away') : undefined;
       if (y < foot) return set('flow');
-      set(up >= UP ? 'shown' : 'away');
+      set(up >= UP && returns() ? 'shown' : 'away');
     };
     measure();
-    document.documentElement.dataset.bars = state;
+    sayReturns();
+    root.dataset.bars = state;
     onScroll();
     // the bottom bar's transition only once the first state is set (no slide at the page's first paint)
-    requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.setAttribute('data-bars-armed', '')));
+    requestAnimationFrame(() => requestAnimationFrame(() => root.setAttribute('data-bars-armed', '')));
     addEventListener('scroll', onScroll, { passive: true });
     addEventListener('resize', () => (measure(), onScroll()), { passive: true });
+    wide.addEventListener('change', () => {
+      sayReturns();
+      if (state === 'shown' && !returns()) set('away');
+    });
     // the slot's place moves if anything above it changes height (fonts, a room's own first block): measure once more
     addEventListener('load', () => (measure(), onScroll()), { once: true });
-    // An in-page link (a rail's place names, a way back up): a jump up is a scroll up, so the bar comes down over the
-    // window's top and would cover the place the link names; a jump down sends it away. So the jump keeps the bar's
-    // height clear above its target when the target is above, and none when it is below. Set in the capture phase,
-    // before the browser computes the jump (scroll-padding applies to anchors and scrollIntoView, not to scrollTo).
+    // An in-page link (a rail's place names, a way back up): a jump up is a scroll up, so where the bar comes back it
+    // comes down over the window's top and would cover the place the link names; a jump down sends it away. So the
+    // jump keeps the bar's height clear above its target when the target is above, and none when it is below. Set in
+    // the capture phase, before the browser computes the jump (scroll-padding applies to anchors and scrollIntoView,
+    // not to scrollTo). Where the bar does not come back, nothing is kept clear.
     document.addEventListener(
       'click',
       (e) => {
@@ -126,7 +152,7 @@ const scoped = kitScopeCss();
         const target = id ? document.getElementById(id) : null;
         if (!target) return;
         const above = target.getBoundingClientRect().top < 0;
-        document.documentElement.style.scrollPaddingTop = above ? `${bar.offsetHeight}px` : '';
+        root.style.scrollPaddingTop = above && returns() ? `${bar.offsetHeight}px` : '';
       },
       { capture: true },
     );
@@ -172,5 +198,43 @@ const scoped = kitScopeCss();
     .sitebar.is-pinned.is-armed {
       transition: transform 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
     }
+  }
+  .sitebar__r10,
+  .sitebar__m1 {
+    display: contents;
+  }
+
+  /* ---- a room's own frame (every room but with ?bars=r10): no ground of its own, so the room's shows through; the
+     room's ink for the words (the wordmark and the nav read --band-ink); no hairline, no shade. Coming back over the
+     window (a phone) it stands on the room's ground, opaque. */
+  :global(html:not([data-roomnav='r10'])) .sitebar-slot[data-room-band] .sitebar__r10,
+  :global(html[data-roomnav='r10']) .sitebar-slot[data-room-band] .sitebar__m1,
+  :global(html:not([data-roomnav='r10'])) .sitebar-slot[data-room-band] .photo-crumb {
+    display: none;
+  }
+  :global(html:not([data-roomnav='r10'])) .sitebar-slot[data-room-band] .sitebar {
+    --band-ink: var(--room-band-ink, var(--ink));
+    --band-ink-2: var(--room-band-ink-2, var(--band-ink));
+    --band-panel: var(--room-band-ground, var(--bg));
+    --focus-ring: var(--band-ink);
+    background: transparent;
+    color: var(--band-ink);
+  }
+  :global(html:not([data-roomnav='r10'])) .sitebar-slot[data-room-band] .sitebar.is-pinned {
+    background: var(--room-band-ground, var(--bg));
+    box-shadow: none;
+  }
+  /* A room that takes its cover to the whole window (Wyoming's first scroll: the scene comes under the band, and the
+     room says so with data-shade="on") has taken its frame away: the band's words go with it (150 ms) and the rail
+     carries the way out (Room.astro, .rail__out), as once the band has scrolled away; back at the cover, they return */
+  :global(html:not([data-roomnav='r10'])) .sitebar-slot[data-room-band] .sitebar[data-over='scene']:not(.is-pinned) > * {
+    transition: opacity 150ms var(--ease);
+  }
+  :global(html:not([data-roomnav='r10'])) .sitebar-slot[data-room-band] .sitebar[data-over='scene'][data-shade='on']:not(.is-pinned) > * {
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 150ms var(--ease),
+      visibility 0s linear 150ms;
   }
 </style>

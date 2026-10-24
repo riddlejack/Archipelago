@@ -18,7 +18,8 @@ import RoomPhoto from './RoomPhoto.astro';
 import RoomRelief from './RoomRelief.astro';
 import SiteBar from '../SiteBar.astro';
 import RoomBar from '../RoomBar.astro';
-import { ORDER as ISLAND_ORDER, type IslandId } from '../../islands/page/words';
+import WordmarkName from '../WordmarkName.astro';
+import { ISLANDS_HREF, ORDER as ISLAND_ORDER, PLACE, WHERE, type IslandId } from '../../islands/page/words';
 import Trip from '../Trip.astro';
 import {
   INK,
@@ -131,6 +132,9 @@ const firstId = order[0];
 // The site bar (../SiteBar.astro) stands in flow over the room's own ground. A room named here draws a scene behind
 // the bar's 56 px on its first screen, so the bar's words take the islands page's light inks and halo there.
 const SCENE_UNDER_BAR: readonly string[] = ['wyoming'];
+// This room's island, where it has one: the band's room names and the rail's way out (.rail__out) lead back to it.
+const island = (ISLAND_ORDER as readonly string[]).includes(room.id) ? (room.id as IslandId) : null;
+const islandHref = island ? `${ISLANDS_HREF}?island=${island}` : ISLANDS_HREF;
 // (r10-wymount) The rooms whose arrival move runs on the compositor (the arrival's comment, below): a room that starts
 // long work on the page's thread at its first frame.
 const COMPOSITED: readonly string[] = ['wyoming'];
@@ -626,8 +630,23 @@ const variants = local ? (room.variants ?? []) : [];
     : `--ambient:${startColor ?? amb.css};--accent:${amb.accent};--ink:${INK};--ink-muted:${INK_MUTED}${grounds ? `;--day-ground:${grounds.day};--rise:0;--day:0` : ''}`}
 >
   <SiteBar current={room.id} over={SCENE_UNDER_BAR.includes(room.id) ? 'scene' : 'ground'} />
-  {/* the photography section's bottom bar (../RoomBar.astro): the six islands and the way back to this room's island */}
-  {(ISLAND_ORDER as readonly string[]).includes(room.id) && <RoomBar current={room.id as IslandId} />}
+  {/* R10's bottom bar (../RoomBar.astro): the six islands and the way back to this room's island, only with ?bars=r10
+      (PhotoSwitches.astro has set data-roomnav by here); otherwise left in its template, so nothing of it loads */}
+  {
+    island && (
+      <>
+        <template data-roombar-r10>
+          <RoomBar current={island} />
+        </template>
+        <script is:inline>
+          (function () {
+            var t = document.currentScript && document.currentScript.previousElementSibling;
+            if (t && t.content && document.documentElement.getAttribute('data-roomnav') === 'r10') t.replaceWith(t.content);
+          })();
+        </script>
+      </>
+    )
+  }
   {/* a link to another island's room plays that island's recorded Enter first (../Trip.astro, islands/page/trip.ts) */}
   <Trip current={room.id} />
   {/* A room's chapter card (ChapterRail.astro), fixed to the window: in here so it takes the room's inks. */}
@@ -645,6 +664,25 @@ const variants = local ? (room.variants ?? []) : [];
     !wide && (
       <aside class="rail" aria-label={`${room.title}: visits and map`}>
         <div class="rail__inner">
+          {/* the way out, once the band has scrolled away: his name and the way back to the island, in the rail's ink */}
+          {island && (
+            <p class="rail__out" data-rail-out>
+              <a class="rail__out-mark jr-mark" href="/">
+                <WordmarkName />
+              </a>
+              <span class="rail__out-dot" aria-hidden="true">
+                ·
+              </span>
+              <a class="rail__out-back" href={islandHref}>
+                <span class="rail__out-where">
+                  {'\u2190'} {WHERE}
+                </span>
+                <span class="rail__out-place">
+                  {'\u2190'} {PLACE[island]}
+                </span>
+              </a>
+            </p>
+          )}
           {room.titleNote ? (
             <div class="rail__titles">
               <h1 class="rail__title">{room.title}</h1>
@@ -882,6 +920,12 @@ const variants = local ? (room.variants ?? []) : [];
 <style>
   .room {
     --rail: clamp(260px, 24vw, 340px);
+    /* the band's ground and inks (../SiteBar.astro): the room's own, as they are where the band stands. In flow the
+       band has no ground of its own (what the room paints shows through it); coming back over the window, on a phone,
+       it stands on --room-band-ground. A room whose ground is not --ambient (Wyoming) sets these itself. */
+    --room-band-ground: var(--ambient);
+    --room-band-ink: var(--ink);
+    --room-band-ink-2: var(--ink-muted);
     display: grid;
     grid-template-columns: var(--rail) minmax(0, 1fr);
     min-height: 100vh;
@@ -901,8 +945,91 @@ const variants = local ? (room.variants ?? []) : [];
     display: flex;
     flex-direction: column;
     gap: 20px;
-    padding: 36px 28px 28px var(--room-edge, 28px);
+    /* (October 24, 2026) 46 px at the top: the band is 54 px, so the room's title stands where it stood under the 64 px
+       band (100 px down on arrival), and once the band has gone the top 46 px hold the way out (.rail__out) */
+    padding: 46px 28px 28px var(--room-edge, 28px);
   }
+  /* The way out, deep in the room: his name (the Lamp, small) and "<- Photography" (the nav's face), one quiet line at
+     the pinned rail's top, in the rail's own ink (it flips with the rail's where the ground changes). It takes the top
+     padding, so nothing in the rail moves when it comes, and it comes only once the band has scrolled out of the window
+     (../SiteBar.astro sets html[data-bars]), or the room has taken its cover to the whole window under it (Wyoming's
+     move, data-shade="on"): an opacity fade over 150 ms, no travel. Only where the rail is pinned.
+     A room that fades its rail's lines by script fades this one with them through --rail-out-o (High places). */
+  .rail > .rail__inner > .rail__out {
+    position: absolute;
+    top: 13px;
+    left: var(--room-edge, 28px);
+    right: 28px;
+    z-index: 1;
+    display: none;
+    align-items: baseline;
+    gap: 9px;
+    margin: 0;
+    color: var(--ink);
+    font: 500 14px/20px var(--font-nav, 'Nav Fraunces', 'Iowan Old Style', Georgia, serif);
+    letter-spacing: 0.004em;
+    white-space: nowrap;
+    opacity: calc(var(--rail-out-shown, 0) * var(--rail-out-o, 1));
+    visibility: hidden;
+    transition:
+      opacity 150ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      visibility 0s linear 150ms;
+  }
+  @media (min-width: 960px) {
+    .rail > .rail__inner > .rail__out {
+      display: flex;
+    }
+    :global(html[data-bars='away']) .rail > .rail__inner > .rail__out,
+    .room:has(> :global(.sitebar-slot .sitebar[data-over='scene'][data-shade='on'])) .rail > .rail__inner > .rail__out {
+      --rail-out-shown: 1;
+      visibility: visible;
+      transition:
+        opacity 150ms cubic-bezier(0.2, 0.8, 0.2, 1),
+        visibility 0s;
+    }
+  }
+  /* the band comes back with ?bars=r10, and its own way out with it */
+  :global(html[data-roomnav='r10']) .rail > .rail__inner > .rail__out {
+    display: none;
+  }
+  .rail__out a {
+    color: inherit;
+    text-decoration: none;
+  }
+  .rail__out-mark.jr-mark {
+    --wordmark-size: 15px; /* the Lamp at 17 px */
+    line-height: 20px;
+  }
+  .rail__out-dot {
+    opacity: 0.6;
+  }
+  .rail__out-back {
+    opacity: 0.82;
+    text-decoration-line: underline !important;
+    text-decoration-thickness: 1px !important;
+    text-underline-offset: 4px;
+    text-decoration-color: transparent !important;
+    transition: text-decoration-color 120ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  @media (hover: hover) {
+    .rail__out-back:hover {
+      opacity: 1;
+      text-decoration-color: currentColor !important;
+    }
+  }
+  .rail__out :focus-visible {
+    outline: 1px solid currentColor;
+    outline-offset: 3px;
+    border-radius: 2px;
+  }
+  .rail__out-place,
+  :global(html[data-back='island']) .rail__out-where {
+    display: none;
+  }
+  :global(html[data-back='island']) .rail__out-place {
+    display: inline;
+  }
+
   /* the rail's left edge on the kit's gutter, under the band's name (../SiteBar.astro); ?mark=edge and ?kit=0 keep 28 px */
   :global(html:not([data-kit-off]):not([data-mark-at='edge'])) .room {
     --room-edge: clamp(16px, 4vw, 64px);
@@ -911,7 +1038,7 @@ const variants = local ? (room.variants ?? []) : [];
      on the compositor and on the bar's own clock, so the room's title is never under it; a scroll down takes both back. */
   @media (min-width: 960px) {
     .room:has(> :global(.sitebar-slot .sitebar.is-shown)) .rail__inner {
-      transform: translateY(64px); /* the band's height (--nav-h, SiteBar.astro) */
+      transform: translateY(var(--nav-h, 54px)); /* the band's height (SiteBar.astro sets --nav-h from the kit) */
     }
   }
   @media (min-width: 960px) and (prefers-reduced-motion: no-preference) {

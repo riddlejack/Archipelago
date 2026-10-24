@@ -147,7 +147,7 @@ const EVE_UNDER = 1.15;
 const ON_WATER = ['.visit__label', '.hs__kicker', '.hs__title', '.story-text p', '.lline__line', '.lline__how', '.hp-call__draft', '.hp-call__title', '.hp-call__line', '.photo__caption', '.hp-pic__sig'];
 /** ...and the afternoon's own title (_EveningCall.astro) */
 const ON_AFTERNOON = ['.visit__label', '.hp-eve__draft', '.hp-eve__title', '.hp-eve__line', '.photo__caption', '.hp-pic__sig'];
-const TYPE = ['.rail__title', '.hp-rail__places', '.hp-rail__parts li', '.rail__now', ...ON_WATER.map((s) => `:is(#hallstatt, #hallstatt-february) ${s}`), ...ON_AFTERNOON.map((s) => `#hallstatt-evening ${s}`)].join(', ');
+const TYPE = ['.rail__out', '.rail__title', '.hp-rail__places', '.hp-rail__parts li', '.rail__now', ...ON_WATER.map((s) => `:is(#hallstatt, #hallstatt-february) ${s}`), ...ON_AFTERNOON.map((s) => `#hallstatt-evening ${s}`)].join(', ');
 /** the rail's pieces that are not type: the instrument's heading, its drawing, the drawing's labels and its About */
 const RAIL_PIECES = ['.hps__what', '.hps__sec > svg', '.hps__sec > svg text', '.hps-about'].map((s) => `.rail .hp-rail__section ${s}`).join(', ');
 /** what hides the water wholly: the photographs' own frames */

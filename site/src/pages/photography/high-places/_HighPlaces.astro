@@ -218,6 +218,11 @@ const screenCss = `@media (min-width: 960px){${FULL_SCREEN.map((id) => `.room[da
   .room[data-room='high-places'] :is(.hp-rail__places, .hp-rail__parts li, .hp-rail__section, .rail__now) {
     opacity: calc(var(--water-o, 1) * var(--hp-rail-o, 1));
   }
+  /* (the rail's way out, components/room/Room.astro: away and inked with the rail's lines, here and in the evening,
+     _Night.astro's --eve-o; its own fade, once the band has gone, is Room.astro's) */
+  .room[data-room='high-places'] .rail .rail__out {
+    --rail-out-o: calc(var(--water-o, 1) * var(--hp-rail-o, 1) * var(--eve-o, 1));
+  }
   /* Where the afternoon's light arrives on the water under the rail (lab/_high-places-dawn.ts, TURN_X), each line of
      the rail and each piece of the instrument is in pure white or the room's black, by the water under its words
      (data-water-turn-ink), and changes from the one to the other in place, over 180 ms: never by going away, never

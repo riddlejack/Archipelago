@@ -78,7 +78,7 @@ const DARK_UNDER = 220;
 /** the afternoon's sky about where the haze's first bands cross it (the middle of the pane at 18:46, _night.ts) */
 const UNDER_SKY: RGB = [140, 186, 240];
 /** the rail's lines the haze passes behind; the room's title comes back with the passage's own */
-const PINNED = '.rail__title, .hp-rail__places, .hp-rail__parts li, .rail__now';
+const PINNED = '.rail__out, .rail__title, .hp-rail__places, .hp-rail__parts li, .rail__now';
 const KEEP = '.rail__title';
 
 /** February's water at rest: the hue of the boat frame's and the dusk ferry frame's water, as the water module

@@ -618,6 +618,7 @@ function start(hosts: LayerHosts) {
       };
       // (read where they stand while the rail holds: the rail's own box is at the window's top then)
       const shift = railInner.getBoundingClientRect().top;
+      add(q('.rail__out', railInner), 'line');
       add(q('.rail__title', railInner), 'title');
       add(q('.hp-rail__places', railInner), 'line');
       const lis = [...railInner.querySelectorAll<HTMLElement>('.hp-rail__parts li')];

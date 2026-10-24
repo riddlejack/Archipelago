@@ -142,6 +142,11 @@ const hours = Object.fromEntries(
   /* (!important: in a built page the shell's own rule for .room comes later at the same weight) */
   .room[data-room='wyoming'] {
     background: transparent !important;
+    /* the band's ground and inks (components/SiteBar.astro): the page's plain olive, which the band stands on at the
+       top (#wy-railground), and the rail's light inks there (_ink.ts LIGHT) */
+    --room-band-ground: #6f6a55 !important;
+    --room-band-ink: #fdfbf3 !important;
+    --room-band-ink-2: #f1ede0 !important;
   }
   /* the page-laid strips of ground (lab/_wyoming-room.ts): the whole window wide, the page's height, under everything */
   #wy-ground {

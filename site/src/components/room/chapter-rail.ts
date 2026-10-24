@@ -8,7 +8,9 @@
 // unseen, and a scroll back up hands the mark to the chapter before at once. The marked chapter is the last one whose
 // anchor has passed the line; none before the first.
 //
-// The card shows when none of these holds: no chapter is marked yet; the room's opener is in the window; the room's
+// From the room's arrival (October 24, 2026): the card is shown over the room's opener too, with no chapter marked
+// yet, as the plain sign that the room goes on below its cover; ?bars=r10 (SiteBar.astro) keeps it away there, as it
+// was. Otherwise the card shows when none of these holds: no chapter is marked yet; the room's opener is in the window; the room's
 // foot has come into the window (its top is above the window's foot: in view, or passed above it, as when an About
 // opened in the colophon has carried the foot up out of the window); a ground gap (a passage) passes under the card's
 // own band of the window; the room has taken its rail away (its
@@ -35,7 +37,8 @@
 // attributes) and when a transition there ends: never from the scroll.
 //
 // The glide: an eased scroll (easeInOutCubic) to the anchor's top, less the site bar's height when the glide goes up
-// (the bar comes back down over the window on a scroll up, SiteBar.astro; on a scroll down it goes away), in
+// where the bar comes back down over the window on a scroll up (a phone, or ?bars=r10: SiteBar.astro sets
+// html[data-bars-return]; on a scroll down it goes away), in
 // min(2.8 s, 1.15 s + distance / window height x 0.16), driven by requestAnimationFrame on scrollTo. The target is
 // measured again each frame, so a layout that settles on the way is followed. A wheel, a touch, a key or a press
 // stops it where it is. The photographs where it lands are asked for at its start, and those on its way are let in
@@ -50,6 +53,10 @@ const FAR = 1e6; // px of root above the window (a room is far shorter)
 const FADE_GAP = 12; // px kept between the rail's content and the card
 const ABOVE_GAP = 16; // px kept between something of the room's own held at the card's place and the card standing above it
 const STAY_SCROLL = 48; // px of scroll (a scrollbar's drag, the room's own) that ends a landing's stay as a visitor's input does
+/** The site bar's height where a scroll up brings it back over the window's top (SiteBar.astro: html[data-bars-return]);
+ *  0 where it never comes back (a room's own frame from 960 px wide). */
+const barBack = (): number =>
+  document.documentElement.hasAttribute('data-bars-return') ? (document.querySelector<HTMLElement>('[data-sitebar]')?.offsetHeight ?? 0) : 0;
 /** The relative luminance of a computed colour (rgb(), rgba(), color(srgb ...) or #rrggbb); 1 when it cannot be read. */
 const luminance = (c: string): number => {
   const hex = /^#([\da-f]{2})([\da-f]{2})([\da-f]{2})/i.exec(c.trim());
@@ -123,6 +130,8 @@ export function mountChapterRail(nav: HTMLElement): void {
 
   // --- whether it shows -----------------------------------------------------------------------------------------
   const block = { none: true, opener: false, foot: false, gap: false, avoid: false, rail: false, faded: false, crowded: false };
+  /** shown from the arrival, over the opener and before any chapter is marked (not with ?bars=r10) */
+  const fromArrival = document.documentElement.dataset.roomnav !== 'r10';
   let gliding = false;
   /** a landing's stay: shown, whatever is under it, until the visitor's next input */
   let stay = false;
@@ -161,7 +170,7 @@ export function mountChapterRail(nav: HTMLElement): void {
     current = k;
     live.forEach((c, i) => (i === k ? c.a.setAttribute('aria-current', 'true') : c.a.removeAttribute('aria-current')));
     own.forEach((a, i) => a && (i === k ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
-    block.none = k < 0;
+    block.none = k < 0 && !fromArrival;
     show();
   };
   const lineIo = new IntersectionObserver(
@@ -177,7 +186,7 @@ export function mountChapterRail(nav: HTMLElement): void {
   const opener = find(nav.dataset.opener) ?? room?.querySelector<HTMLElement>('.visit') ?? null;
   const foot = find(nav.dataset.foot);
   const inView = new IntersectionObserver((entries) => {
-    for (const e of entries) if (e.target === opener) block.opener = e.isIntersecting;
+    for (const e of entries) if (e.target === opener) block.opener = e.isIntersecting && !fromArrival;
     show();
   });
   if (opener) inView.observe(opener);
@@ -294,7 +303,7 @@ export function mountChapterRail(nav: HTMLElement): void {
   const passagesSeen = new Set<Element>();
   const inWindow = (): boolean => blocking(seen) || (passagesSeen.size > 0 && !raised);
   if (gaps.length || passageEls.length) {
-    const bar = document.querySelector<HTMLElement>('[data-sitebar]')?.offsetHeight ?? 56;
+    const bar = barBack();
     const windowIo = new IntersectionObserver(
       (entries) => {
         for (const e of entries) {
@@ -375,7 +384,8 @@ export function mountChapterRail(nav: HTMLElement): void {
     rail.addEventListener('transitionend', queue, { passive: true });
     fade();
   }
-  // the rail's content reaching down to the card at its foot (the site bar's 56 px when it is back over the window)
+  // the rail's content reaching down to the card at its foot (counting the band's height: the rail stands that much
+  // lower at the top of the page, and where the band comes back, whenever it is back over the window)
   const crowd = (): void => {
     if (place !== 'foot' || !railInner) return;
     const b = band();
@@ -563,7 +573,7 @@ export function mountChapterRail(nav: HTMLElement): void {
   const go = (c: (typeof live)[number], fromKeyboard: boolean): void => {
     stop();
     endStay();
-    const bar = document.querySelector<HTMLElement>('[data-sitebar]')?.offsetHeight ?? 56;
+    const bar = barBack();
     const from = scrollY;
     const max = () => Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
     const top = () => c.el.getBoundingClientRect().top + scrollY + c.offset * window.innerHeight;
