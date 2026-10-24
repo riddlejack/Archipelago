@@ -51,3 +51,16 @@ export function kitScopeCss(): string {
   cached = root.toString().replace(/\n\s*\n/g, '\n');
   return cached;
 }
+
+/** One of the kit's values as the light ground sets it at :root (outside any media query), e.g. kitToken('--nav-h'):
+ *  for a room's own elements that follow the band, which the `.pkit` scope does not reach. */
+export function kitToken(name: string): string | null {
+  let found: string | null = null;
+  postcss.parse(TOKENS).walkRules((rule) => {
+    if (found !== null || rule.parent?.type !== 'root' || !rule.selectors.some((s) => s.trim() === ':root')) return;
+    rule.walkDecls(name, (d) => {
+      found ??= d.value;
+    });
+  });
+  return found;
+}

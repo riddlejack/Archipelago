@@ -282,7 +282,7 @@ const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.hole,
      under the bar. In the page (data-still) it stays where it is unless it is held at the top. */
   @media (min-width: 960px) {
     .room[data-room='abisko']:has(> .sitebar-slot .sitebar.is-shown) .icecall:is(:not([data-still]), [data-panel]) {
-      translate: 0 64px; /* the band's height (SiteBar.astro) */
+      translate: 0 var(--nav-h, 54px); /* the band's height (SiteBar.astro sets --nav-h from the kit) */
     }
   }
   .room[data-room='abisko'] .icecall[data-on] {

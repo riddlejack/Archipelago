@@ -241,6 +241,11 @@ const dev = import.meta.env.DEV;
   body {
     margin: 0;
   }
+  /* The band's other rooms a step quieter than its ink (components/RoomNav.astro): this room's muted ink is computed
+     for contrast on its grounds and comes out as dark as the ink, so the step is the ink drawn toward the ground */
+  .room[data-room='holy-cities'] {
+    --room-band-ink-2: color-mix(in oklab, var(--ink) 66%, var(--ambient)) !important;
+  }
   html {
     -webkit-text-size-adjust: 100%;
   }
@@ -343,7 +348,7 @@ const dev = import.meta.env.DEV;
      and stays in line with the room's title. */
   @media (min-width: 960px) {
     .room[data-room='holy-cities']:has(> .sitebar-slot .sitebar.is-shown) .hc-passage--lights > .hc-title--candles {
-      transform: translateY(64px); /* the band's height (SiteBar.astro) */
+      transform: translateY(var(--nav-h, 54px)); /* the band's height (SiteBar.astro sets --nav-h from the kit) */
     }
   }
   @media (min-width: 960px) and (prefers-reduced-motion: no-preference) {
