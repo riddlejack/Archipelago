@@ -168,8 +168,9 @@
      accent), its size a multiple of --wordmark-size. The nav (round three): Fraunces again at a text optical size and a
      medium weight, so the band speaks in the mark's own family; ?nav=2 and 3 (lib/switches.ts, dev tools only) set
      its companions instead, below. Its own weight, a step above --weight: at 16 px beside the mark's 600 the one
-     weight reads thin */
-  --nav-h: 64px;
+     weight reads thin. The band is 54 px (October 24, 2026: about 15% shorter than the 64 it was), the line of words
+     centred in it; everything that follows the band reads this */
+  --nav-h: 54px;
   --wordmark-font: 'Mark Fraunces Lamp', 'Iowan Old Style', Georgia, serif;
   --wordmark-size: 22px;
   --wordmark-track: -0.01em;
