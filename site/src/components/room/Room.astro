@@ -946,8 +946,9 @@ const variants = local ? (room.variants ?? []) : [];
     flex-direction: column;
     gap: 20px;
     /* (October 24, 2026) 46 px at the top: the band is 54 px, so the room's title stands where it stood under the 64 px
-       band (100 px down on arrival), and once the band has gone the top 46 px hold the way out (.rail__out) */
-    padding: 46px 28px 28px var(--room-edge, 28px);
+       band (100 px down on arrival), and once the band has gone the top 46 px hold the way out (.rail__out). The 10 px
+       come off the foot (28 to 18), so the rail is no taller than before: at 1440x900 Australia's opened About fits */
+    padding: 46px 28px 18px var(--room-edge, 28px);
   }
   /* The way out, deep in the room: his name (the Lamp, small) and "<- Photography" (the nav's face), one quiet line at
      the pinned rail's top, in the rail's own ink (it flips with the rail's where the ground changes). It takes the top
