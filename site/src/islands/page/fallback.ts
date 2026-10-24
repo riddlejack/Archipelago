@@ -40,9 +40,9 @@
 // from the film's eye to his photograph on its stepped clock): the recording is asked for once the loop is playing
 // (or the still is up) and the page is idle, as a whole file, with his photograph after it; at the press it starts
 // over the loop (a short crossfade, XFADE_MS, where the sea has moved on), the words go down into the void as in a
-// live descent (the last third), and on a phone the picture's box grows from above the words' strip to the whole
-// window over the flight's second half (GROW), the film keeping its crop, so its last frame is his photograph as it
-// covers the whole window. Then his photograph itself, decoded, is laid over the window at once in the same crop (the
+// live descent (the last third), and on a phone the picture's box (between the label's ground and the words' strip)
+// opens to the whole window from the press (OPEN_MS, openBox), over the bars, the film keeping its crop, so no void
+// shows where a bar was and its last frame is his photograph as it covers the whole window. Then his photograph itself, decoded, is laid over the window at once in the same crop (the
 // film's last frame sharpened, nothing moved; an island whose descent closes on its cover's colour, Sand to sea, has
 // that colour laid instead), and the door goes as after a live descent: page.ts waits for that
 // frame to be presented and leaves the arrival note (Room.astro). Where the recording has not come at the press (or
@@ -122,8 +122,8 @@ const KIND: Kind = 'film';
 const DOOR_MS = 600;
 /** The recorded descent coming in over the loop at the press. */
 const XFADE_MS = 300;
-/** On a phone, the share of the recorded descent over which the picture's box grows to the whole window. */
-const GROW: [number, number] = [0.45, 0.95];
+/** On a phone, the picture's box opening to the whole window at the press (ms). */
+const OPEN_MS = 450;
 /** How long the recording may take to show its first frame after the press before the photograph's fade is taken. */
 const START_MS = 1500;
 /** The island coming in over its picture (?poster=1, and going live from a picture). */
@@ -240,6 +240,8 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
   const kind: Kind = forcedKind ?? (reduced.matches || saveData ? 'still' : KIND);
   const made = (MADE as unknown as { islands: Partial<Record<string, Made>> }).islands;
   const strip = document.querySelector<HTMLElement>('[data-strip]');
+  /** Model 1 on a phone: the label's own ground under the band (islands.astro, .frame-head) */
+  const head = document.querySelector<HTMLElement>('.frame-head');
   const live = document.querySelector<HTMLButtonElement>('[data-live]');
   /** islands whose load or mount failed in this visit (and that have a picture) */
   const failed = new Set<string>();
@@ -266,15 +268,19 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
   };
 
   // ---- the picture
-  /** Where the picture goes: the window, or on a phone the window above the words' strip. */
-  const box = (): { w: number; h: number } => {
+  /** Where the picture goes: the window, or on a phone the window above the words' strip, and under the label's
+   *  ground where it has one (Model 1: the label stands there, clear of the island, rather than over it). */
+  const box = (): { top: number; w: number; h: number } => {
     const w = window.innerWidth;
-    let h = window.innerHeight;
+    let top = 0;
+    let bottom = window.innerHeight;
     if (phone.matches && strip) {
-      const top = strip.getBoundingClientRect().top;
-      if (top > h * 0.4 && top < h) h = top;
+      const t = strip.getBoundingClientRect().top;
+      if (t > bottom * 0.4 && t < bottom) bottom = t;
+      const under = head && head.offsetHeight > 0 ? head.getBoundingClientRect().bottom : 0;
+      if (under > 0 && under < bottom * 0.4) top = under;
     }
-    return { w, h };
+    return { top, w, h: bottom - top };
   };
   const framingFor = (m: Made): Framing => {
     const b = box();
@@ -322,7 +328,7 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
     // under the canvas in the host (z-index -1; the host is its own stacking context), and on a phone eased into the
     // void at its foot, where the strip's words begin
     el.style.cssText =
-      `position:absolute;left:0;top:0;width:100%;height:${b.h}px;overflow:hidden;pointer-events:none;z-index:-1` +
+      `position:absolute;left:0;top:${b.top}px;width:100%;height:${b.h}px;overflow:hidden;pointer-events:none;z-index:-1` +
       (b.h < window.innerHeight ? ';-webkit-mask-image:linear-gradient(#000 86%,transparent);mask-image:linear-gradient(#000 86%,transparent)' : '');
   };
   const picture = (id: IslandId, m: Made, film: boolean, want?: Framing): Shown => {
@@ -434,7 +440,7 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
     resizing = requestAnimationFrame(() => {
       const s = shown;
       const m = s && made[s.id];
-      if (!s || !m || !host.contains(s.el) || descentEl) return; // at the door the box is the descent's
+      if (!s || !m || !host.contains(s.el) || descentEl || 'fbDoor' in root.dataset) return; // at the door the box is the door's
       if (framingFor(m) === s.framing) {
         place(s.el);
         return;
@@ -505,6 +511,24 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
     }
   }
 
+  /** On a phone the picture stands in a box between the label's ground and the words' strip. At the door it opens to
+   *  the whole window from the press, over the bars (html[data-fb-door] lifts the host above them, and their grounds
+   *  hold under it as it opens: islands.astro), the film keeping its crop (object-fit: cover at the photograph's
+   *  object-position), so no void shows where a bar was, the descent fills the window as a computer's does, and the
+   *  recording's last frame is his photograph as it covers the window. A cut under reduced motion. */
+  const openBox = (s: Shown): void => {
+    const r = s.el.getBoundingClientRect();
+    if (r.top < 1 && r.bottom > window.innerHeight - 1) return;
+    root.dataset.fbDoor = '';
+    const ease = 'cubic-bezier(0.65, 0, 0.35, 1)';
+    s.el.style.transition = reduced.matches ? '' : `top ${OPEN_MS}ms ${ease}, height ${OPEN_MS}ms ${ease}`;
+    s.el.style.setProperty('mask-image', 'none');
+    s.el.style.setProperty('-webkit-mask-image', 'none');
+    void s.el.offsetWidth;
+    s.el.style.top = '0px';
+    s.el.style.height = `${window.innerHeight}px`;
+  };
+
   /** Enter on picture `s` with its recording come (THE DOOR): started in the press's own task (so play() has the press
    *  behind it); null where it cannot be tried, and resolving undefined, with nothing changed, where it does not show
    *  its first frame within START_MS (the caller then takes the photograph's fade). Else it resolves, in the task its
@@ -561,32 +585,12 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
         words.style.transition = `opacity ${Math.round(ms * 0.3)}ms ease ${Math.round(ms * 0.6)}ms`;
         words.style.opacity = '0';
       }
-      // on a phone, the box above the words' strip grows to the whole window over GROW of the film, the film keeping
-      // its crop (object-fit: cover at the photograph's object-position), so its last frame is his photograph as it
-      // covers the window
-      const h0 = s.el.getBoundingClientRect().height;
-      const H = window.innerHeight;
-      const grow = (g: number): void => {
-        s.el.style.height = `${h0 + (H - h0) * g}px`;
-        const m = g >= 1 ? 'none' : `linear-gradient(#000 ${86 + 14 * g}%,transparent)`;
-        s.el.style.setProperty('mask-image', m);
-        s.el.style.setProperty('-webkit-mask-image', m);
-      };
-      if (h0 < H - 1) {
-        const tick = (): void => {
-          if (descentEl !== v || v.ended) return;
-          const t = Math.min(1, Math.max(0, (v.currentTime / dur() - GROW[0]) / (GROW[1] - GROW[0])));
-          grow(t * t * (3 - 2 * t));
-          if (t < 1) requestAnimationFrame(tick);
-        };
-        requestAnimationFrame(tick);
-      }
+      // (on a phone the box has opened to the whole window at the press: openBox, in the door)
       await new Promise<void>((done) => {
         if (v.ended) return done();
         v.addEventListener('ended', () => done(), { once: true });
         setTimeout(done, ms + 4000); // a stalled film: on, as it stands
       });
-      if (h0 < H - 1) grow(1);
       const ph = await got;
       if (!ph || !cover) {
         // the cover's colour it closed on (or the island's, where his photograph did not come), laid exactly
@@ -687,6 +691,7 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
     /** Enter on a picture: what the window shows when the room is to open on it (null: open the room plainly). */
     door: async (id: IslandId): Promise<ArrivalShown | null> => {
       if (!shown || shown.id !== id || shown.reason === 'poster') return null;
+      openBox(shown);
       // the recorded descent, where it has come (started here, in the press's own task)
       const d = descentOf(shown);
       const played = d ? playDescent(shown, d) : null;
@@ -730,7 +735,8 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
       doorEl = null;
       descentEl?.remove();
       descentEl = null;
-      if (shown && host.contains(shown.el)) place(shown.el); // the box as it was (a phone's grew at the door)
+      delete root.dataset.fbDoor;
+      if (shown && host.contains(shown.el)) place(shown.el); // the box as it was (a phone's opened at the door)
       void shown?.video?.play().catch(() => undefined);
     },
     /** A live island on a phone (the visitor chose "See this island live", or ?live=1): page.ts mounts it at the

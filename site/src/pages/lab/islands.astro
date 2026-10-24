@@ -127,6 +127,8 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
     {/* framed: the light ground under the room's words at the foot, which also keeps a drag there off the island (out of
         the void, so it stays while the words go down for the How this was made panel) */}
     <div class="frame-foot" aria-hidden="true"></div>
+    {/* Model 1 on a phone: the label's own ground under the band (the picture begins under it: fallback.ts box) */}
+    <div class="frame-head" aria-hidden="true"></div>
     <div class="void" data-void>
       {/* the words' treatment (page/chrome.ts, ?chrome=): a darkening at the top and the lower left, or a band */}
       <div class="shade" aria-hidden="true"></div>
@@ -1637,7 +1639,8 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
   html[data-landing='framed'] .ident {
     display: none;
   }
-  html:not([data-landing='framed']) :is(.frame-band, .frame-foot, .strip__isles) {
+  html:not([data-landing='framed']) :is(.frame-band, .frame-foot, .strip__isles),
+  .frame-head {
     display: none;
   }
   html[data-landing='framed'] .frame-band {
@@ -1658,7 +1661,7 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
   }
   /* at Enter the bars go, and what stands on the foot's bar with them (the strip, its icons' grounds, the glance line),
      so the descent fills the window; Back from the room brings them again (page.ts, pageshow) */
-  html[data-entering] :is(.frame-band, .frame-foot),
+  html[data-entering] :is(.frame-band, .frame-foot, .frame-head),
   html[data-landing='framed'][data-entering] .strip {
     opacity: 0;
     pointer-events: none;
@@ -2032,10 +2035,43 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
       align-self: end;
       font-size: 20px;
     }
-    /* a phone's framing puts more of the island behind the label: its lines keep the place's ink */
-    html[data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label {
-      --l-ink-2: var(--l-ink);
-      top: calc(var(--nav-h) + var(--s-4));
+    /* a phone: the tall framings fill their picture with the island, with no clear sky at its top left, so the label
+       leaves the picture for a ground of its own under the band, the band's light ground, in the kit's inks, and the
+       picture begins under it (fallback.ts box): the label and the island each whole, neither over the other. The
+       ground holds two lines of the place, and the label stands at its foot, over the picture as a caption is */
+    html[data-landing='framed'][data-isl='m1'] {
+      --label-band: 100px;
+    }
+    html[data-landing='framed'][data-isl='m1'] .frame-head {
+      display: block;
+      position: fixed;
+      inset: var(--nav-h) 0 auto;
+      height: var(--label-band);
+      background: var(--bg);
+    }
+    html[data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label[data-ink] {
+      --l-ink: var(--g12);
+      --l-ink-2: var(--g11);
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      top: var(--nav-h);
+      height: var(--label-band);
+      padding-bottom: var(--s-3);
+      text-shadow: none;
+    }
+    /* Enter on a phone's picture (fallback.ts, openBox): the picture opens over the bars to the whole window from the
+       press, their grounds holding under it as it opens (their words go as before), so no void shows between */
+    html[data-landing='framed'][data-fb-door] #island {
+      z-index: 5;
+    }
+    html[data-landing='framed'][data-entering][data-fb-door] :is(.frame-band, .frame-foot, .frame-head) {
+      opacity: 1;
+    }
+    html[data-landing='framed'][data-entering][data-fb-door] .frame-band > * {
+      opacity: 0;
+      transition: opacity 220ms ease;
     }
     html[data-landing='framed'][data-isl='m1'] .room__label-place {
       font-size: var(--t-h3);
