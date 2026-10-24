@@ -39,6 +39,86 @@ export const GLANCE: Record<IslandId, string> = {
   wyoming: 'Wind and sun over Moosehead Ranch, 11 August 2025, 3:44 pm',
 };
 
+/** The islands' names on the islands page (the strip, the ring, their tips and what a screen reader is told): the
+ *  place each island is modelled on. Jack's names (October 24, 2026, docs/ideation/2026-10-24-site-review-5.verbatim.md
+ *  and Portfolio/builds/photo-nav-direction-2026-10-24.md, Model 1): name each island for the place it is modelled on, and leave the rooms' names as they are. The rooms keep their
+ *  themed names (_home.ts ROOMS) everywhere else, the door on this page included. */
+export const PLACE: Record<IslandId, string> = {
+  'sand-to-sea': 'Mallorca',
+  abisko: 'Abisko',
+  'high-places': 'Hallstatt',
+  australia: 'Australia',
+  'holy-cities': 'Vatican',
+  wyoming: 'Wyoming',
+};
+
+/** The label at the island's top left (Model 1, October 24, 2026; lab/islands.astro .room__label): the exact spot,
+ *  then the island's moment, then one line on what is modelled. DRAFT FOR JACK, all six (Sand to sea's as the sketch
+ *  he approved had it); he reviews each once built. Each says only what the island's def and its record hold:
+ *    sand-to-sea  the cape's 2024 50 cm LiDAR survey; the sun at 17:09:08 UTC, 7:09 pm local (his maquis frame,
+ *                 mallorca-20250406-009, the evening of the cover, which is 8:52 pm); the wind ERA5's for that
+ *                 evening and the swell grown from it (sand-to-sea/def.ts CAPE_UTC, water)
+ *    abisko       Copernicus GLO-30; the aurora on the Abisko observatory's one-minute magnetometer record over the
+ *                 nights of 20 to 24 March 2025, his four nights there (abisko/record.ts; journey segment abisko)
+ *    high-places  Austria's 1 m airborne laser survey; the sun of 28 April 2025 from 06:00 to 08:30 CEST, opening at
+ *                 07:03, the stack's last frame (high-places/light.ts COVER_MIN, def.ts)
+ *    australia    the Victorian Coastal DEM 2021 (land and seabed LiDAR); the swell and wind on the 2 pm record and
+ *                 the sun at 03:21:33 UTC, 2:21 pm, the cover's minute (australia/water.ts, def.ts)
+ *    holy-cities  the 2008 Lazio LiDAR and Letarouilly's plates of 1882; Palm Sunday at 10:15 CEST with its crowd,
+ *                 the record's cloud deck and ERA5's wind (holy-cities/def.ts HOURS.palm; the façade cover is 9:12 am)
+ *    wyoming      the default cut, the river bend (wyoming/bend.ts): USGS 3DEP 1 m lidar; his minute, 8 August 2025,
+ *                 4:08 pm MDT; the Snake's measured discharge at that minute, the modelled wind, and cumulus at the
+ *                 bases Jackson Hole's airport reported. (GLANCE above is the hill cut's, 11 August, the rays photograph.) */
+export const LABEL: Record<IslandId, { place: string; when: string; modelled: string }> = {
+  'sand-to-sea': {
+    place: 'Cap de Formentor, Mallorca',
+    when: '6 April 2025, 7:09 pm',
+    modelled: 'Modelled from survey data, with the wind, swell and light of the evening I took the photograph.',
+  },
+  abisko: {
+    place: 'The shore of Torneträsk, Abisko',
+    when: 'The nights of 20 to 24 March 2025',
+    modelled: 'Modelled from elevation data, with the aurora following the Abisko observatory’s magnetometer through the four nights I was there.',
+  },
+  'high-places': {
+    place: 'The lakeshore at Hallstatt, Austria',
+    when: '28 April 2025, 7:03 am',
+    modelled: 'Modelled from Austria’s laser survey, with the light of that morning on the lake and the town from 6 to 8:30.',
+  },
+  australia: {
+    place: 'The Twelve Apostles, Great Ocean Road',
+    when: '17 March 2026, 2:21 pm',
+    modelled: 'Modelled from Victoria’s survey of the cliffs and the seabed, with the swell, wind and sun of the afternoon I took the photograph.',
+  },
+  'holy-cities': {
+    place: 'St Peter’s Square, Vatican City',
+    when: 'Palm Sunday, 13 April 2025, 10:15 am',
+    modelled: 'Modelled from survey data and the basilica’s 1882 plans, with a Palm Sunday crowd under that morning’s cloud and wind.',
+  },
+  wyoming: {
+    place: 'The Snake River below the Tetons, Wyoming',
+    when: '8 August 2025, 4:08 pm',
+    modelled: 'Modelled from survey data, with the river at its measured flow and the wind and clouds of the afternoon I took the photograph.',
+  },
+};
+
+/** The door beside Enter (Model 1): the room's cover, its name, and what its photographs are of. DRAFT FOR JACK. The
+ *  places are each room's own line where its rail has one (Sand to sea's "Morocco · Mallorca · Cinque Terre",
+ *  _Rail.astro; High places' "Hallstatt · Meteora"; Wyoming's "Moosehead Ranch, below the Tetons"); else the rail's
+ *  trip map (Australia: Melbourne, Twelve Apostles, Blue Mountains), its chapters (Holy Cities: Rome, Florence,
+ *  Jerusalem, Elsewhere) or its title and dates (Abisko, 20–24 March 2025). */
+export const DOOR_LEAD = 'The photographs';
+export const DOOR: Record<IslandId, string> = {
+  'sand-to-sea': 'Morocco, Mallorca, Cinque Terre',
+  abisko: 'Abisko, 20 to 24 March 2025',
+  'high-places': 'Hallstatt, Meteora',
+  australia: 'Melbourne, Twelve Apostles, Blue Mountains',
+  'holy-cities': 'Rome, Florence, Jerusalem and elsewhere',
+  wyoming: 'Moosehead Ranch, below the Tetons',
+};
+/** Enter's own word in the door (the room's name stands beside it; the link still says which room to a screen reader). */
+export const ENTER = 'Enter';
+
 export const OWNER = 'Jack Riddle';
 
 /** The standing line, as Jack ruled it on October 5, 2026 (docs/photography-run/rooms/REVIEW-2026-10-05.md: the line every rail and the home page carry). His sentence; not to be reworded. */

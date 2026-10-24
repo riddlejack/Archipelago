@@ -107,8 +107,9 @@ function wire(ring: HTMLElement): void {
   const hereImg = ring.querySelector<HTMLImageElement>('.ring__here-turn img');
   const sync = (): void => {
     const at = current();
-    const name = at.querySelector('.ring__name')?.textContent;
-    if (hereName && name && hereName.textContent !== name) hereName.textContent = name;
+    // (its markup: on the islands page the place and the room's name, one of them shown, IslandRing.astro)
+    const name = at.querySelector('.ring__name')?.innerHTML;
+    if (hereName && name && hereName.innerHTML !== name) hereName.innerHTML = name;
     const src = at.querySelector('img')?.getAttribute('src')?.replace('/turn.webp', '/turn-120.webp');
     if (hereImg && src && hereImg.getAttribute('src') !== src) hereImg.src = src;
   };

@@ -17,7 +17,7 @@
 // Every word is in islands/page/words.ts.
 import { ROOMS } from '../pages/photography/_home/_home';
 import { HIDDEN_ROOMS } from '../lib/live';
-import { ISLANDS_HREF, ISLES, ORDER, ROOM_OF, type IslandId } from '../islands/page/words';
+import { ISLANDS_HREF, ISLES, ORDER, PLACE, ROOM_OF, type IslandId } from '../islands/page/words';
 
 interface Props {
   /** the island this page is about (the islands page: the one its address opens; a room: its own) */
@@ -45,7 +45,10 @@ const items = ORDER.filter((id) => !HIDDEN_ROOMS.includes(id) || id === current)
   const r = ROOMS[ROOM_OF[id]];
   const isHere = id === current;
   const href = mode === 'page' || isHere ? `${ISLANDS_HREF}?island=${id}` : (r.href ?? `/photography/${id}/`);
-  return { id, name: r.title, href, isHere, still: fileOf(id, 'turn-120.webp'), still2: fileOf(id, 'turn.webp'), made: !!loops.islands?.[id] };
+  // on the islands page the island's place (words.ts PLACE, Model 1), with its room's name kept for ?isl=r10
+  // (lab/islands.astro: html[data-isl]); in a room the room's name
+  const place = mode === 'page' ? PLACE[id] : undefined;
+  return { id, name: r.title, place, href, isHere, still: fileOf(id, 'turn-120.webp'), still2: fileOf(id, 'turn.webp'), made: !!loops.islands?.[id] };
 });
 ---
 
@@ -66,10 +69,32 @@ const items = ORDER.filter((id) => !HIDDEN_ROOMS.includes(id) || id === current)
               {it.made && <img class="isles__still" src={it.still} srcset={`${it.still} 120w, ${it.still2} 240w`} sizes="66px" alt="" width="66" height="44" decoding="async" onerror={DROP} />}
               {it.made && tileOf(it.id) >= 0 && <canvas class="isles__film" width="240" height="160" data-tile={tileOf(it.id)} />}
             </span>
-            <span class="isles__name">{it.name}</span>
+            <span class="isles__name">
+              {it.place ? (
+                <>
+                  <span class="isles__place">{it.place}</span>
+                  <span class="isles__theme">{it.name}</span>
+                </>
+              ) : (
+                it.name
+              )}
+            </span>
             {/* over the island under a pointer: its name where the strip leaves names out (a narrower window), and a
                 room's way back on its own island (?back=strip) */}
-            {mode === 'room' && it.isHere ? <span class="isles__tip isles__tip--back" aria-hidden="true">{ISLES.back}</span> : <span class="isles__tip" aria-hidden="true">{it.name}</span>}
+            {mode === 'room' && it.isHere ? (
+              <span class="isles__tip isles__tip--back" aria-hidden="true">{ISLES.back}</span>
+            ) : (
+              <span class="isles__tip" aria-hidden="true">
+                {it.place ? (
+                  <>
+                    <span class="isles__place">{it.place}</span>
+                    <span class="isles__theme">{it.name}</span>
+                  </>
+                ) : (
+                  it.name
+                )}
+              </span>
+            )}
           </a>
         </li>
       ))
@@ -108,6 +133,11 @@ const items = ORDER.filter((id) => !HIDDEN_ROOMS.includes(id) || id === current)
   }
   .isles__cell {
     display: block;
+  }
+  /* the islands page's names (Model 1): the place, or with ?isl=r10 the room's name as before */
+  :global(html:not([data-isl='r10'])) .isles__theme,
+  :global(html[data-isl='r10']) .isles__place {
+    display: none;
   }
   .isles__item {
     position: relative;
