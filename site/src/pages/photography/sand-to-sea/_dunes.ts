@@ -8,10 +8,11 @@
 //
 // The scene is alive by itself (the blowing sand, Jack's figure walking). One click plants a thumper and plays the
 // one sequence (the scene's own: a click during it is ignored); nothing follows the pointer and nothing is planted for
-// the visitor. The prompt (data-announce) is up until the first thumper, on the scene's sky whenever the scene shows
-// (October 16 2026: from the moment it comes up under DSC_5106 until its sky has gone; _Dunes.astro, the call; it was
-// up for under half a screen, behind the photograph until then). Clicks on the rail's empty ground under its
-// last block are passed on to the scene (the rail lies over it); the rail's blocks are not the scene's. Where the
+// the visitor. The prompt (data-announce) is up until the first thumper, on the scene whenever the scene shows
+// (October 16 2026: from the moment it comes up under DSC_5106; it was up for under half a screen, behind the
+// photograph until then. October 24: until the scene's foot carries it out, not its sky; _Dunes.astro, the call).
+// Clicks on the rail's empty ground under its last block are passed on to the scene (the rail lies over it); the
+// rail's blocks are not the scene's. Where the
 // window is short the scene's host is taller than the window, so the photograph's left crest stays under the rail's
 // last line and the rail's words stand on sky; the worm comes up to the right of the rail (the scene's clearLeft).
 // The rail's ink over the scene is computed from the photograph's pixels behind each block (_dunes-field.ts
@@ -21,7 +22,9 @@
 // the toy never stops. Reduced motion: the same passage with the still scene (Jack standing, no toy). Phones (under
 // 960 px): the still scene as a block.
 // Debug: the scene's own (?seq=<s>&at=<u>,<v>, ?worm=, ?t=, ?jp=, ...), ?tier=0..4, ?dunes=off (the slot's ground
-// alone), ?thumpercall=old (the prompt where it stood until October 16). window.__stsDunes has the state.
+// alone), ?thumpercall=old (the prompt where it stood until October 16), ?thumpercall=sky (its run out with the scene's
+// sky, as from October 16 to 24), ?thumperhold=on (flung past, the prompt held for its reading time over whatever
+// comes). window.__stsDunes has the state.
 import { governor } from '../../../components/room/governor';
 import { mountDuneScene, DUNE_WORDS, inkOn } from '../../lab/_sand-to-sea-cast';
 import { LEAD, TAIL, PHOTO_AR, SKY_RGB, SKY_V, dunesFoot, lumOfLab, setDunesCardRange, setDunesRailInk, type DunesInk } from './_dunes-field';
@@ -48,6 +51,10 @@ if (room && slot && stage && host && q.get('dunes') !== 'off') {
   // puts it back in the words layer, where it stood under DSC_5106 until the photograph had gone
   const callOld = q.get('thumpercall') === 'old';
   if (callOld) slot.querySelector('.sts-dunes__words')?.prepend(todo);
+  // its run: down the whole scene to where its foot feathers into the Atlas's ground; ?thumpercall=sky, out with the
+  // scene's sky, as from October 16 (_Dunes.astro)
+  const callSky = q.get('thumpercall') === 'sky';
+  if (callSky) slot.dataset.callRun = 'sky';
   const railEl = room.querySelector<HTMLElement>('.rail');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const desk = window.innerWidth >= 960;
@@ -297,6 +304,45 @@ if (room && slot && stage && host && q.get('dunes') !== 'off') {
     }
   };
 
+  // ?thumperhold=on (Jack's to rule on; off by default, see _Dunes.astro): a prompt carried out of the window before
+  // it has been readable for preflight's fling mark (1.5 s) is held where it stood, at the window's top, until
+  // HOLD_MS after it was first whole, then fades: whatever has come under it by then, the Atlas's label and its
+  // photograph among them. The default ends with its scene, as a title flung past does in the other rooms.
+  if (q.get('thumperhold') === 'on' && pinnedLayout && !still && !callOld) {
+    const MARK_MS = 1500, HOLD_MS = 2400, FADE_MS = 350;
+    let wholeAt = -1, held = false, lastY = window.scrollY, holdRaf = 0;
+    const letGo = (): void => {
+      held = false;
+      todo.classList.remove('is-held');
+      todo.style.transition = 'none';
+      todo.style.opacity = '';
+      void todo.offsetWidth;
+      todo.style.transition = '';
+    };
+    const tick = (now: number): void => {
+      holdRaf = 0;
+      const up = window.scrollY < lastY;
+      lastY = window.scrollY;
+      if (planted || (!onScreen && !held)) return;
+      if (held) {
+        const age = now - wholeAt;
+        if (up || age > HOLD_MS + FADE_MS) { letGo(); wholeAt = -2; return; }
+        if (age > HOLD_MS && todo.style.opacity !== '0') { todo.style.transition = `opacity ${FADE_MS}ms ease`; todo.style.opacity = '0'; }
+        holdRaf = requestAnimationFrame(tick);
+        return;
+      }
+      const r = todo.getBoundingClientRect();
+      const whole = r.top >= 0 && r.bottom <= G.vh;
+      if (whole && wholeAt === -1) wholeAt = now;
+      else if (!whole && wholeAt >= 0) {
+        if (!up && now - wholeAt < MARK_MS) { held = true; todo.classList.add('is-held'); holdRaf = requestAnimationFrame(tick); }
+        else wholeAt = -2;
+      }
+      if (!whole && wholeAt === -2 && (r.bottom < -40 || r.top > G.vh + 40)) wholeAt = -1;
+    };
+    window.addEventListener('scroll', () => { if (!holdRaf) holdRaf = requestAnimationFrame(tick); }, { passive: true });
+  }
+
   let first = true;
   toy.onFrame((dt) => {
     if (first) {
@@ -346,11 +392,13 @@ if (room && slot && stage && host && q.get('dunes') !== 'off') {
     for (const el of [todo, credit]) {
       let r: { left: number; top: number; right: number; bottom: number } = el.getBoundingClientRect();
       if (r.right - r.left < 2) continue;
-      // the prompt moves over the scene's sky: the sky it crosses, from its place at the window's top to its place
-      // as the scene comes up and leaves (host px down from the scene's top)
+      // the prompt moves over the scene: what it crosses, from its place at the window's top to its place as the
+      // scene comes up (host px down from the scene's top), and on down the scene to where the foot's feather begins
+      // as the scene leaves (the stage's 0.88 of a window: _Dunes.astro, the call's run), its sky and then its sand
       if (el === todo && !callOld) {
         const h = host.getBoundingClientRect();
-        r = { left: r.left, right: r.right, top: h.top + G.callTop, bottom: h.top + -LEAD * G.vh + G.callM + CALL_H };
+        const end = callSky ? -LEAD * G.vh + G.callM + CALL_H : Math.max(-LEAD * G.vh + G.callM + CALL_H, 0.88 * G.vh);
+        r = { left: r.left, right: r.right, top: h.top + G.callTop, bottom: h.top + end };
       }
       const c = toy.colourUnder(r);
       if (c) el.style.color = inkOn(c);
