@@ -232,6 +232,22 @@ export const DUSK: RoomDusk = {
   ],
 };
 
+/**
+ * The chapter card (components/room/ChapterRail.astro), shown from the room's arrival as in the other rooms: the room's
+ * three parts, the river, the ride and the fire, each from its section's top. The ride's name is its title in the
+ * scene (RIDE_TITLE); the river's and the fire's follow it. A click on the first screen is the visitor's first
+ * scroll: the move plays with the page held, and the glide goes on from where the move lets the page go
+ * (lab/_wyoming-room.ts, the card's ask).
+ *  - The river: from #water's top, the first row of the water under the bend.
+ *  - The ride: from #ride's top, the open stretch of sage with its title.
+ *  - The fire: from #fire's top, the open stretch with the fire in its clearing.
+ */
+export const CHAPTERS = [
+  { id: 'river', label: 'The river', anchor: '#water' },
+  { id: 'ride', label: RIDE_TITLE, anchor: '#ride' },
+  { id: 'fire', label: 'The fire', anchor: '#fire' },
+];
+
 /** The parts in order: anchor id, ground, rows. */
 export function wyomingLayout(): RoomSection[] {
   return [

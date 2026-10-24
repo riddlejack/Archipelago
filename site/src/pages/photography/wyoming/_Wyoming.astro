@@ -16,13 +16,14 @@
 // motion beyond the photograph and then still ground. Without WebGPU (an adapter and a device, _page.ts) the photograph is
 // the first screen of a plain page, its open stretches closed up ([data-wy-plain], below).
 import Room from '../../../components/room/Room.astro';
+import ChapterRail from '../../../components/room/ChapterRail.astro';
 import SiteHead from '../../../components/SiteHead.astro';
 import { share } from '../../../lib/share';
 import { groundPalette } from '../../../components/room/room';
 import WyomingCast from '../../lab/_WyomingCast.astro';
 import Rail from './_Rail.astro';
 import Colophon from './_Colophon.astro';
-import { DAY_GROUND, OPEN, OPENER, RIDE_TITLE, SLOTS, TITLE, roomPhotos, roomTrips, wyomingRoom } from './_room';
+import { CHAPTERS, DAY_GROUND, OPEN, OPENER, RIDE_TITLE, SLOTS, TITLE, roomPhotos, roomTrips, wyomingRoom } from './_room';
 import { nextRoom } from '../../../lib/next-room';
 import { weatherAt } from './_records';
 
@@ -69,6 +70,10 @@ const hours = Object.fromEntries(
     <div id="wy-ground" aria-hidden="true"></div>
     <div id="wy-railground" aria-hidden="true"></div>
     <Room room={room} photos={photos} trips={roomTrips()}>
+      {/* The chapter card, in the rail's ink: the room's own inks are the shell's and are not this ground's, so _ink.ts
+          sets the rail's choice on the card too, and _page.ts gives its names their own ink where the rail's lines
+          take theirs (the river's edge under them, the ending's land, the olive under the ground) */}
+      <ChapterRail slot="chapters" chapters={CHAPTERS} opener="#opener" foot="#colophon" />
       <div slot={SLOTS.opener} class="wy-slot wy-opener" data-slot={SLOTS.opener}>
         <div id="island" aria-hidden="true"></div>
         <figure class="wy-cover" data-photo={OPENER}>
@@ -251,6 +256,15 @@ const hours = Object.fromEntries(
       --ink-muted: #f1ede0;
       --accent: #fbf3d6;
     }
+    /* the chapter card the same, with the breath of a veil toward that ink, until _ink.ts gives it the rail's choice */
+    .room[data-room='wyoming'] .chapters {
+      --ink: #fdfbf3;
+      --ink-muted: #f1ede0;
+      --accent: #fbf3d6;
+    }
+    html .room[data-room='wyoming'] .chapters:not([data-names]) {
+      background: color-mix(in oklab, #000 8%, transparent);
+    }
   }
 
   /* The column: one 12 px gutter between everything, rows and full-width frames on the column's 24 px edges; the
@@ -289,8 +303,10 @@ const hours = Object.fromEntries(
   html[data-room-end='old'] .room[data-room='wyoming'] #colophon {
     display: none;
   }
-  /* a line of the rail under the ground's foot, on the plain olive (_page.ts): the light ink, as on the first screen */
-  .room[data-room='wyoming'] .rail [data-wy-foot-ink] {
+  /* a line of the rail under the ground's foot, on the plain olive (_page.ts): the light ink, as on the first screen;
+     and a name of the chapter card standing where such a line would */
+  .room[data-room='wyoming'] .rail [data-wy-foot-ink],
+  .room[data-room='wyoming'] .chapters [data-wy-foot-ink] {
     --ink: #fdfbf3 !important;
     --ink-muted: #f1ede0 !important;
     --accent: #fbf3d6 !important;

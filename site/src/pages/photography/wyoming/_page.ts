@@ -47,7 +47,7 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
   const inner = rail?.querySelector<HTMLElement>('.rail__inner') ?? rail;
   let words = { left: 28, right: Math.max(60, railW - 28) };
   if (inner && railW > 0) { const r = inner.getBoundingClientRect(), cs = getComputedStyle(inner); words = { left: r.left + parseFloat(cs.paddingLeft), right: r.right - parseFloat(cs.paddingRight) }; }
-  const inks = rail && railW > 0 ? createInks(rail) : null;
+  const inks = rail && railW > 0 ? createInks(rail, document.querySelector<HTMLElement>('[data-chapter-rail]')) : null;
   const col = scroll.getBoundingClientRect();
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   // The first screen (seventh builder; he asked for the placement every other room uses): the
@@ -197,7 +197,8 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
   // gives it, as the room's move does), 4.7 degrees over the horizon: measured on the held frame at 2000 x 1200 (rows
   // over it hold the dark ink on 79 to 100 % of their pixels, rows under it the light on 69 to 100 %).
   if (inner && railW > 0 && colTop > 0) {
-    const footLines = [...inner.querySelectorAll<HTMLElement>('h1, p, li, summary, .wy-rail__day')];
+    // (and the chapter card's names, at the rail's foot in the same column: _Wyoming.astro)
+    const footLines = [...inner.querySelectorAll<HTMLElement>('h1, p, li, summary, .wy-rail__day'), ...document.querySelectorAll<HTMLElement>('.chapters__link')];
     const inkEdge = edge?.inkEdge;
     const islandEl = document.getElementById('island');
     const LAND_DEG = 4.7;
@@ -272,7 +273,7 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
       };
       // where the waterline crosses the block, each line takes the ink of what is under it (light on the slicked
       // water, dark on the bar and the bank); with the block all on water or all off it, the rail's one ink stands
-      const lines = (): HTMLElement[] => [...(inner as HTMLElement).querySelectorAll<HTMLElement>('h1, p, li, summary, .wy-rail__day')];
+      const lines = (): HTMLElement[] => [...(inner as HTMLElement).querySelectorAll<HTMLElement>('h1, p, li, summary, .wy-rail__day'), ...document.querySelectorAll<HTMLElement>('.chapters__link')];
       let own: HTMLElement[] = [];
       const perLine = (mixed: boolean): void => {
         for (const e of own) { e.style.removeProperty('--ink'); e.style.removeProperty('--ink-muted'); e.style.removeProperty('--accent'); }

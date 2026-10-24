@@ -46,6 +46,8 @@
 // Reduced motion: a plain jump. Without requestAnimationFrame: the browser's own smooth scroll.
 // A room's scenes can tell a glide from a visitor's own scroll: the window hears a "chapterglide" event when one starts
 // and when it ends or is stopped (detail: { phase: 'start' | 'end', chapter }). Abisko's ice title listens (_day.ts).
+// Before a glide the window hears a cancelable one (detail: { phase: 'ask', chapter, go }): a room holding its page
+// cancels it and calls go() once the page is free (Wyoming, lab/_wyoming-room.ts).
 
 const EASE = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const LINE = 0.43; // the line, as a share of the window's height from its top
@@ -385,16 +387,22 @@ export function mountChapterRail(nav: HTMLElement): void {
     fade();
   }
   // the rail's content reaching down to the card at its foot (counting the band's height: the rail stands that much
-  // lower at the top of the page, and where the band comes back, whenever it is back over the window)
+  // lower at the top of the page, and where the band comes back, whenever it is back over the window): the foot of
+  // its last block, not of its box, which a room may hold at the window's height (Wyoming's, for its ground)
   const crowd = (): void => {
     if (place !== 'foot' || !railInner) return;
     const b = band();
     const bar = document.querySelector<HTMLElement>('[data-sitebar]')?.offsetHeight ?? 56;
-    const pad = parseFloat(getComputedStyle(railInner).paddingBottom) || 0;
-    block.crowded = !!b && railInner.offsetHeight - pad + bar + FADE_GAP > b.top;
+    let foot = 0;
+    for (const k of railInner.children) if (k instanceof HTMLElement && k.offsetHeight > 0) foot = Math.max(foot, k.offsetTop + k.offsetHeight);
+    block.crowded = !!b && foot + bar + FADE_GAP > b.top;
     show();
   };
-  if (railInner && 'ResizeObserver' in window) new ResizeObserver(crowd).observe(railInner);
+  if (railInner && 'ResizeObserver' in window) {
+    const ro = new ResizeObserver(crowd);
+    ro.observe(railInner);
+    for (const k of railInner.children) ro.observe(k);
+  }
 
   // Something of the room's own held at the card's place (`above`): while one is shown (it has a box: the room shows
   // and hides it by its display) the card stands raised, its words ABOVE_GAP px clear of the thing's top. Read when
@@ -571,6 +579,10 @@ export function mountChapterRail(nav: HTMLElement): void {
     }
   };
   const go = (c: (typeof live)[number], fromKeyboard: boolean): void => {
+    // a room that holds its page answers the click first (Wyoming's first scroll plays its move with the page held at
+    // its top, where a glide would be thrown back): it cancels this ask and sends the glide on when it lets the page go
+    const asked = new CustomEvent('chapterglide', { cancelable: true, detail: { phase: 'ask', chapter: c.a.dataset.chapter ?? '', go: () => go(c, fromKeyboard) } });
+    if (!dispatchEvent(asked)) return;
     stop();
     endStay();
     const bar = barBack();

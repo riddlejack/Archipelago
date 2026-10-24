@@ -12,6 +12,8 @@
 // block that stands over water deep enough for the slick (river.setCalm holds its tone under what light ink needs):
 // light ink over the water, dark over the bar and the bank (and, where the waterline crosses the rail's block, each
 // line takes the ink of what is under it: _page.ts sets the three properties on the line itself). window.__wyInk reports the choice, the shares, and the contrast it keeps at the 3rd/97th percentile.
+// The chapter card (components/room/ChapterRail.astro), at the rail's foot in the same column, takes the same choice:
+// its inks, and the side its names stand on (data-names), so its breath of a veil is the one toward that ink.
 const lin = (c: number): number => { c /= 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
 export const lum = (r: number, g: number, b: number): number => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
 
@@ -46,7 +48,7 @@ export function measure(src: CanvasImageSource, sx: number, sy: number, sw: numb
   }
 }
 
-export function createInks(rail: HTMLElement): { add: (k: number, b: Band | null) => void; setCover: (b: Band | null) => void; onCover: (on: boolean) => void; update: () => void; setWater: (f: () => number | null) => void } {
+export function createInks(rail: HTMLElement, card?: HTMLElement | null): { add: (k: number, b: Band | null) => void; setCover: (b: Band | null) => void; onCover: (on: boolean) => void; update: () => void; setWater: (f: () => number | null) => void } {
   const bands = new Map<number, Band>();
   let cover: Band | null = null, covering = true, polarity: 'light' | 'dark' | '' = '';
   let water: (() => number | null) | null = null;
@@ -74,10 +76,13 @@ export function createInks(rail: HTMLElement): { add: (k: number, b: Band | null
     polarity = want;
     state.polarity = want;
     const k = want === 'light' ? LIGHT : DARK;
-    rail.style.setProperty('--ink', k.ink);
-    rail.style.setProperty('--ink-muted', k.muted);
-    rail.style.setProperty('--accent', k.accent);
+    for (const el of card ? [rail, card] : [rail]) {
+      el.style.setProperty('--ink', k.ink);
+      el.style.setProperty('--ink-muted', k.muted);
+      el.style.setProperty('--accent', k.accent);
+    }
     rail.dataset.wyInk = want;
+    if (card) card.dataset.names = want;
   };
   (window as unknown as Record<string, unknown>).__wyInk = state;
   return {

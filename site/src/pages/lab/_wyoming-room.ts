@@ -278,12 +278,28 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     if ((e.touches[0]?.clientY ?? touchY) - touchY < -8 && (state === 'cover' || state === 'loading')) begin();
   };
   let blocking = false;
+  /** a chapter card's glide waiting for the page to be let go (below) */
+  let glideOn: (() => void) | null = null;
   const block = (on: boolean): void => {
     if (on === blocking) return;
     blocking = on;
     if (on) { window.addEventListener('wheel', wheelHeld, { passive: false }); window.addEventListener('touchmove', touchHeld, { passive: false }); }
-    else { window.removeEventListener('wheel', wheelHeld); window.removeEventListener('touchmove', touchHeld); }
+    else {
+      window.removeEventListener('wheel', wheelHeld); window.removeEventListener('touchmove', touchHeld);
+      if (glideOn) { const go = glideOn; glideOn = null; requestAnimationFrame(() => go()); }
+    }
   };
+  // A click on the chapter card (components/room/chapter-rail.ts asks the window before it glides) while the page is
+  // held: the click is the visitor's first scroll, so the move plays as a wheel's would, and the glide goes on from
+  // where the move lets the page go (block(false)). On the way back up it waits for the photograph, then plays the
+  // move (finish). Before the hold is on, or once the page is free, the glide goes at once as in any room.
+  addEventListener('chapterglide', (e) => {
+    const d = (e as CustomEvent<{ phase?: string; go?: () => void }>).detail;
+    if (d?.phase !== 'ask' || !d.go || !blocking) return;
+    e.preventDefault();
+    glideOn = d.go;
+    if (state === 'cover' || state === 'loading') begin();
+  });
   window.addEventListener('wheel', (e) => { if (!e.ctrlKey && state === 'end' && e.deltaY < 0 && window.scrollY <= 0) back(); }, { passive: true });
   let scrollAt = -1e9;
   window.addEventListener('scroll', () => {
@@ -1399,6 +1415,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     note(to === 'end' ? 'down: done, the page free on the first piece' : 'up: done, the photograph back');
     if (to === 'end') { block(false); void toRide(); setCovers(); flowAt ??= performance.now(); if (CALM) slick(true, reduce.matches ? 0 : 900); if (!reduce.matches) ampTo(1, 1500, 250); }
     else { filmed = false; place(0); ctx.requestFrame(); host.style.visibility = 'hidden'; host.style.opacity = '0'; block(true); void o.grow?.(false); void mv?.record(); } // (the photograph covers the window: the engine's window goes before the photograph returns to its place)
+    if (to === 'cover' && glideOn) begin(); // a chapter clicked on the way up: down again, then the glide
   };
   const loop = (now: number): void => {
     requestAnimationFrame(loop);
