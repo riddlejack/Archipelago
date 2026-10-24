@@ -69,7 +69,7 @@ const site = NAV.filter((n) => n.id !== 'photography');
     <li class="rnav__isle"><a class="rnav__link kit-glide__item" href={back} data-glide-item="isle">{'←'} {PLACE[current]}</a></li>
     <li><a class="rnav__link kit-glide__item" href={back} data-glide-item="photography">{WHERE}</a></li>
     <li class="rnav__rooms rnav__rooms--fold">
-      <details class="rnav__fold" data-room-fold>
+      <details class="rnav__fold" data-sitebar-fold>
         <summary class="rnav__link rnav__link--here kit-glide__item" aria-current="page" data-glide-item={here.id}>
           <span class="rnav__here">{here.name}</span><span class="rnav__phone">{FOLD}</span>
         </summary>
@@ -112,7 +112,7 @@ const site = NAV.filter((n) => n.id !== 'photography');
   import './kit/glide';
   // the fold: closed by a click elsewhere, by Escape (the focus back on its control), and when the band leaves the
   // window (SiteBar.astro, html[data-bars] away)
-  for (const fold of document.querySelectorAll<HTMLDetailsElement>('[data-room-fold]')) {
+  for (const fold of document.querySelectorAll<HTMLDetailsElement>('[data-sitebar-fold]')) {
     document.addEventListener('click', (e) => {
       if (fold.open && !fold.contains(e.target as Node)) fold.open = false;
     });
