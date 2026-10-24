@@ -78,7 +78,7 @@ export const LABEL: Record<IslandId, { place: string; when: string; modelled: st
   abisko: {
     place: 'The shore of Torneträsk, Abisko',
     when: 'The nights of 20 to 24 March 2025',
-    modelled: 'Modelled from elevation data, with the aurora following the Abisko observatory’s magnetometer through the four nights I was there.',
+    modelled: 'Modelled from elevation data, with the aurora replaying the magnetic field measured at Abisko over the four nights I was there.',
   },
   'high-places': {
     place: 'The lakeshore at Hallstatt, Austria',
@@ -93,7 +93,7 @@ export const LABEL: Record<IslandId, { place: string; when: string; modelled: st
   'holy-cities': {
     place: 'St Peter’s Square, Vatican City',
     when: 'Palm Sunday, 13 April 2025, 10:15 am',
-    modelled: 'Modelled from survey data and plans of the basilica published in 1882, with a Palm Sunday crowd under that morning’s cloud and wind.',
+    modelled: 'Modelled from survey data and the basilica’s plans, with a Palm Sunday crowd under that morning’s cloud and wind.',
   },
   wyoming: {
     place: 'The Snake River below the Tetons, Wyoming',
@@ -105,12 +105,12 @@ export const LABEL: Record<IslandId, { place: string; when: string; modelled: st
 /** The door beside Enter (Model 1): the room's cover, its name, and what its photographs are of. DRAFT FOR JACK. The
  *  places are each room's own line where its rail has one (Sand to sea's "Morocco · Mallorca · Cinque Terre",
  *  _Rail.astro; High places' "Hallstatt · Meteora"; Wyoming's "Moosehead Ranch, below the Tetons"); else the rail's
- *  trip map (Australia: Melbourne, Twelve Apostles, Blue Mountains), its chapters (Holy Cities: Rome, Florence,
- *  Jerusalem, Elsewhere) or its title and dates (Abisko, 20–24 March 2025). */
+ *  trip map (Australia: Melbourne, Twelve Apostles, Blue Mountains) or its chapters (Holy Cities: Rome, Florence,
+ *  Jerusalem, Elsewhere; Abisko, whose rail names only Abisko: The lights, The lake, The dogs, The storm). */
 export const DOOR_LEAD = 'The photographs';
 export const DOOR: Record<IslandId, string> = {
   'sand-to-sea': 'Morocco, Mallorca, Cinque Terre',
-  abisko: 'Abisko, 20 to 24 March 2025',
+  abisko: 'the lights, the lake, the dogs, the storm',
   'high-places': 'Hallstatt, Meteora',
   australia: 'Melbourne, Twelve Apostles, Blue Mountains',
   'holy-cities': 'Rome, Florence, Jerusalem and elsewhere',

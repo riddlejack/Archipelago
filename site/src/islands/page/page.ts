@@ -46,7 +46,7 @@ import type { ArrivalShown, IslandHandle } from '../types';
 import { clearTheWords, inkTheWords, wordsBand, type TextChoice } from './frame';
 import { LOAD } from './load';
 import { HIDDEN_ROOMS } from '../../lib/live';
-import { COPIED, ORDER, type IslandId } from './words';
+import { COPIED, ORDER, PLACE, type IslandId } from './words';
 import { engine, makeFallback } from './fallback';
 import { withStart } from './starts';
 import { chromeOf, wireKeys } from './chrome';
@@ -202,8 +202,9 @@ export function startPage(): void {
       else a.removeAttribute('aria-current');
     }
     root.dataset.island = NAV[i];
-    // the tab says where the visitor is: the room's name before the page's own title
-    const name = links.find((a) => a.dataset.roomLink === NAV[i])?.textContent?.trim();
+    // the tab says where the visitor is before the page's own title: the island's place, as the strip names it
+    // (Model 1, words.ts PLACE), or with ?isl=r10 the room's name as before
+    const name = root.dataset.isl === 'r10' ? links.find((a) => a.dataset.roomLink === NAV[i])?.textContent?.trim() : PLACE[NAV[i]];
     if (name) document.title = `${name} · ${baseTitle}`;
     const u = new URL(location.href);
     if (u.searchParams.get('island') !== NAV[i]) {

@@ -1774,6 +1774,21 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
   .room__door {
     display: none;
   }
+  /* white words over the island, as film subtitles are edged: a 1 px dark line round each glyph (four offsets, and
+     four lighter diagonals so the line holds at the curves) and a soft drop under it, on the glyphs alone, no field
+     behind them. Judged at 1:1 over Holy Cities' crowd and High places' wall */
+  html[data-isl='m1'] {
+    --glyph-edge:
+      1px 0 0 rgb(0 0 0 / 0.6),
+      -1px 0 0 rgb(0 0 0 / 0.6),
+      0 1px 0 rgb(0 0 0 / 0.6),
+      0 -1px 0 rgb(0 0 0 / 0.6),
+      1px 1px 0 rgb(0 0 0 / 0.4),
+      -1px 1px 0 rgb(0 0 0 / 0.4),
+      1px -1px 0 rgb(0 0 0 / 0.4),
+      -1px -1px 0 rgb(0 0 0 / 0.4),
+      0 1px 3px rgb(0 0 0 / 0.6);
+  }
   html[data-landing='framed'][data-isl='m1'] .room__glance,
   html[data-landing='framed'][data-isl='m1'] .room__enter-room {
     display: none;
@@ -1792,13 +1807,11 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
     color: var(--l-ink);
     pointer-events: none;
   }
-  /* white: each glyph with a tight shadow of its own, and nothing behind the words */
+  /* white: each glyph edged (--glyph-edge), and nothing behind the words */
   html[data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label[data-ink='light'] {
     --l-ink: var(--over-ink);
     --l-ink-2: var(--over-ink-2);
-    text-shadow:
-      0 1px 2px rgb(0 0 0 / 0.7),
-      0 0 1.5px rgb(0 0 0 / 0.6);
+    text-shadow: var(--glyph-edge);
   }
   /* over a busy ground the lines keep the place's ink; the place's size carries the hierarchy */
   html[data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label[data-busy] {
@@ -1912,7 +1925,7 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
   }
   /* the keys: white caps with the dark ink's letters, the words beside and under them white at full strength, nothing
      behind them (no corner darkening, no plate); each cap keeps a hairline rim and a 1 px drop so it holds its edge
-     over a pale sky, and the words a tight shadow on the glyphs alone */
+     over a pale sky, and the words are edged on their glyphs alone (--glyph-edge) */
   html[data-landing='framed'][data-isl='m1'][data-chrome] .keys::before {
     content: none;
   }
@@ -1939,10 +1952,7 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
     color: var(--over-ink);
     font-size: var(--t-small);
     letter-spacing: 0.01em;
-    text-shadow:
-      0 1px 2px rgb(0 0 0 / 0.8),
-      0 0 1px rgb(0 0 0 / 0.85),
-      0 0 2px rgb(0 0 0 / 0.45);
+    text-shadow: var(--glyph-edge);
   }
   html[data-landing='framed'][data-isl='m1'] .keys__more {
     text-wrap: balance;
