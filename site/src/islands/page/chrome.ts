@@ -14,8 +14,9 @@
 //
 // THE KEYS. "a little WASD thing in the bottom left corner, plus maybe even a Shift and Spacebar or something, so
 // that it's clear that someone should move around." Key caps at the lower left, each lit while its key is held;
-// once the visitor has flown for a while (LEARNED_MS of keys held, in all) they step back for the rest of the visit
-// (sessionStorage, so the next island does not teach them again). Shown with any treatment, never over a picture
+// once the visitor has flown for a while (LEARNED_MS of keys held, in all) the page marks it for the rest of the visit
+// (data-keys-learned, sessionStorage); the caps no longer step back for it (October 24: they stay readable, the
+// corner under them darkened, islands.astro). Shown with any treatment, never over a picture
 // (the fallback's still or film does not fly) and not on a touch screen (islands.astro).
 
 /** The treatments, and the one a plain address gets. */

@@ -39,12 +39,14 @@ const items = ORDER.filter((id) => !HIDDEN_ROOMS.includes(id) || id === current)
   return { id, name: r.title, href, isHere, a, still: fileOf(id, 'turn.webp'), made: !!loops.islands?.[id] };
 });
 const here = items.find((it) => it.isHere) ?? items[0];
+// a still that fails to load leaves its disc to the film, never the browser's broken-image mark
+const DROP = "this.style.visibility='hidden'";
 ---
 
 <div class="ring" data-ring data-mode={mode}>
   <span class="ring__here" aria-hidden="true">
     <span class="ring__here-turn">
-      {here.made && <img src={fileOf(here.id, 'turn-120.webp')} alt="" width="66" height="44" decoding="async" />}
+      {here.made && <img src={fileOf(here.id, 'turn-120.webp')} alt="" width="66" height="44" decoding="async" onerror={DROP} />}
     </span>
     <span class="ring__here-name">{here.name}</span>
   </span>
@@ -59,7 +61,7 @@ const here = items.find((it) => it.isHere) ?? items[0];
           <li style={`--a:${it.a}deg`}>
             <a class="ring__isle" href={it.href} data-isle={it.id} data-room-link={mode === 'page' ? it.id : undefined} aria-current={it.isHere ? 'true' : undefined} data-clear>
               <span class="ring__turn" aria-hidden="true">
-                {it.made && <img src={it.still} alt="" width="120" height="80" decoding="async" />}
+                {it.made && <img src={it.still} alt="" width="120" height="80" decoding="async" onerror={DROP} />}
                 {it.made && tileOf(it.id) >= 0 && <canvas class="isles__film" width="240" height="160" data-tile={tileOf(it.id)} />}
               </span>
               <span class="ring__name">{it.name}</span>

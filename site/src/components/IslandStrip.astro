@@ -39,6 +39,8 @@ const fileOf = (id: string, name: string) => {
   const v = loops.islands?.[id]?.v;
   return `${base}/_islands/${id}/nav/${name}${v ? `?v=${v}` : ''}`;
 };
+// a still that fails to load leaves its box to the film, never the browser's broken-image mark
+const DROP = "this.style.visibility='hidden'";
 const items = ORDER.filter((id) => !HIDDEN_ROOMS.includes(id) || id === current).map((id) => {
   const r = ROOMS[ROOM_OF[id]];
   const isHere = id === current;
@@ -61,7 +63,7 @@ const items = ORDER.filter((id) => !HIDDEN_ROOMS.includes(id) || id === current)
             data-clear
           >
             <span class="isles__turn" aria-hidden="true">
-              {it.made && <img class="isles__still" src={it.still} srcset={`${it.still} 120w, ${it.still2} 240w`} sizes="66px" alt="" width="66" height="44" decoding="async" />}
+              {it.made && <img class="isles__still" src={it.still} srcset={`${it.still} 120w, ${it.still2} 240w`} sizes="66px" alt="" width="66" height="44" decoding="async" onerror={DROP} />}
               {it.made && tileOf(it.id) >= 0 && <canvas class="isles__film" width="240" height="160" data-tile={tileOf(it.id)} />}
             </span>
             <span class="isles__name">{it.name}</span>

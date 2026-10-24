@@ -4,3 +4,5 @@
 *.png
 buildings*.json
 *.webp
+# the strip's stills are the site's own (tools/ship/nav-loops.mjs), committed with their films
+!nav/*.webp
