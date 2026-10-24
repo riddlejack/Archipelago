@@ -42,7 +42,8 @@ export const GLANCE: Record<IslandId, string> = {
 /** The islands' names on the islands page (the strip, the ring, their tips and what a screen reader is told): the
  *  place each island is modelled on. Jack's names (October 24, 2026, docs/ideation/2026-10-24-site-review-5.verbatim.md
  *  and Portfolio/builds/photo-nav-direction-2026-10-24.md, Model 1): name each island for the place it is modelled on, and leave the rooms' names as they are. The rooms keep their
- *  themed names (_home.ts ROOMS) everywhere else, the door on this page included. */
+ *  themed names (_home.ts ROOMS) everywhere else, the door on this page included. In a room's band and rail with
+ *  ?back=island (components/RoomNav.astro, room/Room.astro) the way back to the island says "← <place>". */
 export const PLACE: Record<IslandId, string> = {
   'sand-to-sea': 'Mallorca',
   abisko: 'Abisko',
@@ -185,18 +186,6 @@ export const ISLES = { label: 'Islands', back: BACK, other: 'Other islands', rin
  *  room names do not fit beside Photography, Projects and About: they fold into one control, which shows the current
  *  room's name; on the narrowest phones (under 375 px) it says this instead. */
 export const FOLD = 'Rooms';
-
-/** The place each island is modelled on, as the islands page's strip names them (photo-nav direction, October 24,
- *  2026). In a room's band and rail with ?back=island (components/RoomNav.astro, room/Room.astro): the way back to the
- *  island, "← <place>", where the default says Photography. */
-export const PLACE: Record<IslandId, string> = {
-  'sand-to-sea': 'Mallorca',
-  abisko: 'Abisko',
-  'high-places': 'Hallstatt',
-  australia: 'Australia',
-  'holy-cities': 'Vatican',
-  wyoming: 'Wyoming',
-};
 
 /** The islands' colophon (round nine, October 16, 2026): every third-party source with its licence's credit, grouped by
  *  island (pages/[...islands]/sources.astro, data in colophon.ts). Under the islands page's address, so it moves with
