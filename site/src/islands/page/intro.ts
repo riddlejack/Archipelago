@@ -18,6 +18,9 @@
 // top and bottom, and its live view is wider than the film's last frame (the fade shows it). Chosen by the window's
 // height in the canvas's pixels (fallback.ts posterHeight's rule), HEVC where the browser says it plays it, else H.264.
 //
+// Lab: `?introhold=<ms>` holds the film's last frame that long before the hand-over (tools/page-checks/intro.mjs
+// photographs it against the live island).
+//
 // NOT PLAYED: without `?intro=film`; under reduced motion or save-data; on a phone (the page's picture stands in);
 // for an island with no intro. Checks: window.__intro.state().
 import INTROS from './intros.json';
@@ -69,6 +72,7 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
   const on = q.get('intro') === 'film' && !matchMedia('(prefers-reduced-motion: reduce)').matches && !matchMedia(PHONE).matches && !saveData;
   const of = (id: IslandId): Intro | null => (on ? ((INTROS as unknown as Record<string, Intro>)[id] ?? null) : null);
   const url = (id: IslandId, file: string, v: string): string => `${BASE}/_islands/${id}/intro/${file}?v=${v}`;
+  const holdMs = Math.max(0, Number(q.get('introhold')) || 0);
 
   /** The film for this window: the smallest whose height covers the window's in the canvas's pixels, HEVC first. */
   const filmFor = (it: Intro): Film | null => {
@@ -146,8 +150,11 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
   const settle = (): void => {
     const c = cur;
     if (!c || c.phase === 'live') return;
-    if (c.handle) void handOver(c.skipped && !c.ended);
-    else setPhase('hold');
+    if (!c.handle) setPhase('hold');
+    else if (holdMs && c.ended && !c.skipped) {
+      setPhase('hold');
+      setTimeout(() => void handOver(false), holdMs);
+    } else void handOver(c.skipped && !c.ended);
   };
 
   const skip = (): void => {
