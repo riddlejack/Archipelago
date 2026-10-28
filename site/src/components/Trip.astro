@@ -22,8 +22,9 @@ const { current = '' } = Astro.props;
 type Descent = { s: number; photo?: string; size?: [number, number]; at?: [number, number]; colour?: string };
 type Lens = { t: number; ts?: number[]; tk?: number; u1: number[]; photo: number[]; at: [number, number]; p1?: number; dp?: number; ps?: number[]; n: number };
 type Hevc = { file: string; w: number; h: number; bytes: number; mime: string };
-type Shot = { w: number; h: number; descent?: Descent; sizes?: number[]; bytes?: number[]; tiny?: string; upTo?: number | null; lens?: Lens; steps?: { p1?: number; dp?: number; ps?: number[]; n: number }; fps?: number; hevc?: Hevc };
-const made = (MADE as unknown as { islands: Record<string, { v?: string; poster?: Shot; tall?: Shot; trip?: Shot; 'trip-a'?: Shot; 'trip-b'?: Shot; 'trip-max-a'?: Shot; 'trip-max-b'?: Shot }> }).islands;
+type Shot = { w: number; h: number; descent?: Descent; sizes?: number[]; bytes?: number[]; tiny?: string; upTo?: number | null; lens?: Lens; steps?: { p1?: number; dp?: number; ps?: number[]; n: number }; fps?: number; hevcs?: Hevc[] };
+type TripKey = 'trip' | 'trip-a' | 'trip-b' | 'trip-max-a' | 'trip-max-b' | 'trip-max72-a' | 'trip-max72-b';
+const made = (MADE as unknown as { islands: Record<string, { v?: string; poster?: Shot; tall?: Shot } & Partial<Record<TripKey, Shot>>> }).islands;
 const widthsOf = (id?: string): [string, number[]][] => {
   const p = id ? content.photos.find((x) => x.id === id) : undefined;
   return p ? [[p.id, p.renditions.sizes.map((s) => s.w)]] : [];
@@ -42,7 +43,7 @@ const islands = ORDER.map((id) => {
   const r = ROOMS[ROOM_OF[id]];
   const poster = m.poster;
   const still = poster?.sizes?.length ? { sizes: poster.sizes, avif: 'poster-{h}.avif', jpg: `poster-${poster.sizes[0]}.jpg` } : { avif: 'poster.avif', jpg: 'poster.jpg' };
-  const tripOf = (key: 'trip' | 'trip-a' | 'trip-b' | 'trip-max-a' | 'trip-max-b') => {
+  const tripOf = (key: TripKey) => {
     const t = m[key];
     if (!t?.descent || !t.sizes?.length) return null;
     return {
@@ -52,7 +53,7 @@ const islands = ORDER.map((id) => {
       aspect: t.w / t.h,
       ...(key === 'trip' ? {} : { upTo: t.upTo ?? null, ...(t.lens ? { lens: t.lens } : t.steps ? { steps: t.steps } : {}) }),
       ...(t.fps ? { fps: t.fps } : {}),
-      ...(t.hevc ? { hevc: { file: t.hevc.file, w: t.hevc.w, h: t.hevc.h, bytes: t.hevc.bytes, mime: t.hevc.mime } } : {}),
+      ...(t.hevcs ? { hevcs: t.hevcs.map(({ file, w, h, bytes, mime }) => ({ file, w, h, bytes, mime })) } : {}),
       ...film(t.descent),
       still,
       ...(poster?.tiny ? { tiny: poster.tiny } : {}),
@@ -62,6 +63,7 @@ const islands = ORDER.map((id) => {
   const wides = (['trip-a', 'trip-b'] as const).map(tripOf).filter((x) => x !== null);
   // (?trip=max, flight28) the same films recorded at max detail, 60 frames a second (fallback-capture.mjs --tag max)
   const maxes = (['trip-max-a', 'trip-max-b'] as const).map(tripOf).filter((x) => x !== null);
+  const maxes72 = (['trip-max72-a', 'trip-max72-b'] as const).map(tripOf).filter((x) => x !== null);
   const trip = m['trip-b'] ?? m.trip;
   const tall = m.tall?.descent ? { file: 'tall-descent.mp4', aspect: m.tall.w / m.tall.h, ...film(m.tall.descent), still: { avif: 'tall.avif', jpg: 'tall.jpg' } } : null;
   return {
@@ -70,6 +72,7 @@ const islands = ORDER.map((id) => {
     v: m.v ?? '',
     wides,
     ...(maxes.length ? { maxes } : {}),
+    ...(maxes72.length ? { maxes72 } : {}),
     old: tripOf('trip'),
     tall,
     widths: Object.fromEntries([...widthsOf(trip?.descent?.photo), ...widthsOf(m.tall?.descent?.photo)]),

@@ -92,7 +92,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { launch, sleep } from '../page-checks/cdp.mjs';
+import { launch, quietPause, sleep } from '../page-checks/cdp.mjs';
 import { ISLANDS_HREF } from './islands-href.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -153,8 +153,9 @@ const POSTER_SIZES = [1200, 1800, 2400];
 const POSTER_MAX = { 1200: 700 * 1024, 1800: 1300 * 1024, 2400: 2000 * 1024 };
 /** Frames a second (--fps: 30, or 60): each frame is 60 / FPS steps of 1/60 s of island time. */
 const FPS = (() => { const i = process.argv.indexOf('--fps'); return i > 0 ? Number(process.argv[i + 1]) : 30; })();
-if (![30, 60].includes(FPS)) throw new Error('--fps 30 or 60');
-const STEP = `(${Array.from({ length: 60 / FPS }, () => '__fc.step(1000 / 60)').join(' + ')})`;
+if (![30, 60, 72].includes(FPS)) throw new Error('--fps 30, 60 or 72');
+// (30: two steps of 1/60 s a frame, as the films always were; 60 and 72, for 60/120 Hz and 144 Hz screens: one step)
+const STEP = FPS === 30 ? '(__fc.step(1000 / 60) + __fc.step(1000 / 60))' : `__fc.step(${1000 / FPS})`;
 /** THE TRIP's heights in device px (2:1 each; trip.ts picks by the window as the poster does). H.264 High: 3840 x 1920
  *  at 30 fps is level 5.1 (28,800 macroblocks a frame, 864,000 a second), which Safari's and Chrome's decoders take;
  *  4800 x 2400 (45,000 a frame) is past every level a browser promises, so the tallest film is 1920 and a 2400 px
@@ -396,6 +397,12 @@ const TAG = opt('tag', '');
 const outName = (name) => (TAG && name.startsWith('trip-') ? name.replace('trip-', `trip-${TAG}-`) : name);
 /** an HEVC film at the recorded size beside each trip film's H.264 heights */
 const TRIP_HEVC = flag('trip-hevc');
+/** (--trip-height <CSS px>) the trip's films recorded this tall at 2 (their aspects kept: trip-a 1.7, trip-b 2): 1440 makes
+ *  them 2880 device px high, a 5K window's or a 32:9's part of trip-b at 1.0x (trip-cover.mjs) */
+const TRIP_H = Number(opt('trip-height', 1200));
+if (TRIP_H !== 1200) for (const k of ['trip-a', 'trip-b']) { const f = FRAMINGS[k]; f.w = Math.round((f.w / f.h) * TRIP_H); f.h = TRIP_H; }
+/** the HEVC films' heights (device px), those the recording holds: trip.ts takes the smallest that covers the window */
+const HEVC_SIZES = [1440, 2160, 2880];
 /** (--ss <k>) the trip's films drawn at k times their framing's pixels and each frame scaled down (lanczos): max
  *  detail lets the engine draw past 2 a CSS px (engine.ts), and supersampling stands in for MSAA there */
 const SS = Number(opt('ss', 1));
@@ -654,6 +661,7 @@ function x264(pattern, outFile, crf, height = 0) {
   return { bytes: statSync(outFile).size, encodeS: Math.round((Date.now() - t0) / 1000) };
 }
 
+const even = (x) => 2 * Math.round(x / 2);
 /** (--trip-hevc) A numbered JPEG sequence to HEVC at its own size (x265 Main, hvc1) at `crf`, each frame's sRGB to the
  *  curve Chrome on a Mac shows a BT.709 HEVC film through (gamma 1.961: wyfilm-capture.mjs, THE TONE), so it lands on
  *  the page's own picture. Returns what trip.ts needs: the file, its size, bytes and the codec string it asks about. */
@@ -726,6 +734,7 @@ async function recordDescent(seq, id, running, lens = false, lensFrame = null) {
   let held = 0;
   let arrival = null;
   for (let i = 0; i < 60 * 30; i++) {
+    await quietPause(); // (a timing on the GPU: nothing drawn until it ends; the clock is stepped)
     await page.ev(step);
     if (DRAINS) await page.ev(DRAIN);
     const st = await page.ev(`(() => { const h = __island.handle; const a = h.arrival ? h.arrival() : null;
@@ -1000,17 +1009,21 @@ for (const id of only) {
           sizes[h] = e.bytes;
           encodeS += e.encodeS;
         }
-        // (--trip-hevc) the recorded size as HEVC, for a browser that plays it (trip.ts)
+        // (--trip-hevc) HEVC at the recorded size and at each of HEVC_SIZES under it, for a browser that plays it (trip.ts)
         // (the lowest CRF from 22, in steps of 3, whose film is no heavier than 1.4 times the tallest H.264's, its pixels
         // being 1.3 to 1.6 times as many: Wyoming's moving sage takes CRF 31, Sand to sea's night 25; at a fixed 31 the
         // night's cape went soft, and to fit the H.264's bytes Wyoming's took 34, smeared)
         if (TRIP_HEVC) {
-          const hf = join(dir, `${outName(name)}-hevc.mp4`);
+          // the recorded height first (its CRF chosen as above), then each smaller height at that CRF
+          const R = f.h * f.dpr, A = f.w / f.h;
+          const hs = [R, ...HEVC_SIZES.filter((x) => x < R - 8)];
+          const hf = (h) => join(dir, `${outName(name)}-hevc-${h}.mp4`);
           let hc = Number(opt('trip-hevc-crf', 22));
-          hevcOf = x265(join(dseq, '%05d.jpg'), hf, f.w * f.dpr, f.h * f.dpr, hc);
-          while (hevcOf.bytes > sizes[top] * 1.4 && hc < 34) hevcOf = x265(join(dseq, '%05d.jpg'), hf, f.w * f.dpr, f.h * f.dpr, (hc += 3));
+          let top0 = x265(join(dseq, '%05d.jpg'), hf(R), f.w * f.dpr, R, hc);
+          while (top0.bytes > sizes[top] * 1.4 && hc < 34) top0 = x265(join(dseq, '%05d.jpg'), hf(R), f.w * f.dpr, R, (hc += 3));
+          hevcOf = [top0, ...hs.slice(1).map((h) => x265(join(dseq, '%05d.jpg'), hf(h), even(A * h), h, hc))].sort((x, y) => x.h - y.h);
         }
-        desc = { made, sizes, ...(hevcOf ? { hevc: hevcOf } : {}), ...(DRAINS ? { detail: 'max' } : {}), crf, budget, preset: PRESET, fps: FPS, source: [f.w * f.dpr, f.h * f.dpr], frames: d.frames, seconds: d.seconds, hold: HOLD,
+        desc = { made, sizes, ...(hevcOf ? { hevcs: hevcOf } : {}), ...(DRAINS ? { detail: 'max' } : {}), crf, budget, preset: PRESET, fps: FPS, source: [f.w * f.dpr, f.h * f.dpr], frames: d.frames, seconds: d.seconds, hold: HOLD,
           ...(d.arrival.photo ? { photo: d.arrival.photo, src: d.arrival.src, position: d.arrival.position, photoSize: d.arrival.size } : { colour: d.arrival.colour }), heldSteps: d.heldSteps, msPerFrame: d.msPerFrame, encodeS,
           ...(f.overscan ? { hold: 0, overscan: f.overscan, lens: d.arrival.photo ? tripLens(d, f) : null, steps: stepsOf(d), per: d.per.map((q) => ({ p: Math.round(q.p * 1e6) / 1e6, ...(q.tf ? { tf: Math.round(q.tf * 1e5) / 1e5 } : {}), b: q.b && q.b.map((v) => Math.round(v * 1e5) / 1e5), eye: q.eye.map((v) => Math.round(v * 1000) / 1000), fwd: q.fwd.map((v) => Math.round(v * 1e5) / 1e5) })) } : {}) };
       } else {
@@ -1040,7 +1053,7 @@ for (const id of only) {
       sh.sizes = [...sizesT];
       sh.bytes = sizesT.map((h) => desc.sizes[h]); // trip.ts takes a smaller film on a slow link by these
       if (FPS !== 30) sh.fps = FPS;
-      if (hevcOf) sh.hevc = hevcOf;
+      if (hevcOf) sh.hevcs = hevcOf.map(({ file, w, h, bytes, mime }) => ({ file, w, h, bytes, mime }));
       if (f.overscan) {
         // trip.ts: the widest window aspect this film serves, and how to find each window's part of each frame
         sh.upTo = f.upTo;
@@ -1067,7 +1080,7 @@ for (const id of only) {
   const h = createHash('sha1');
   for (const name of ['wide', 'tall', 'poster', ...POSTER_SIZES.map((x) => `poster-${x}`), ...TRIP_SIZES.map((x) => `trip-${x}`), ...TSIZES.map((x) => `trip-b-${x}`), ...TASIZES.map((x) => `trip-a-${x}`)]) for (const end of ['.avif', '.webp', '.jpg', '.mp4', '-descent.mp4']) if (existsSync(join(dir, name + end))) h.update(readFileSync(join(dir, name + end)));
   // (a tagged trip's films too: trip-max-a-<h>.mp4 and its HEVC)
-  if (TAG) for (const name of [...TSIZES.map((x) => `trip-${TAG}-b-${x}`), ...TASIZES.map((x) => `trip-${TAG}-a-${x}`), `trip-${TAG}-a-hevc`, `trip-${TAG}-b-hevc`]) if (existsSync(join(dir, `${name}.mp4`))) h.update(readFileSync(join(dir, `${name}.mp4`)));
+  if (TAG) for (const name of [...TSIZES.map((x) => `trip-${TAG}-b-${x}`), ...TASIZES.map((x) => `trip-${TAG}-a-${x}`), ...['a', 'b'].flatMap((k) => [2400, 2880, ...HEVC_SIZES].map((x) => `trip-${TAG}-${k}-hevc-${x}`))]) if (existsSync(join(dir, `${name}.mp4`))) h.update(readFileSync(join(dir, `${name}.mp4`)));
   entry.v = h.digest('hex').slice(0, 8);
   manifest.islands[id] = entry;
   manifest.made = made;

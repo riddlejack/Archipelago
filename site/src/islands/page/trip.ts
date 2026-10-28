@@ -72,9 +72,9 @@ interface Film {
   still: { sizes?: number[]; avif: string; jpg: string };
   /** its frames a second (30 unless it says: the max-detail films are 60) */
   fps?: number;
-  /** an HEVC film at the recorded size, taken where the browser plays it (the max-detail films: fallback-capture.mjs
-   *  --trip-hevc) */
-  hevc?: { file: string; w: number; h: number; bytes: number; mime: string };
+  /** HEVC films at several heights (device px), taken where the browser plays them, the smallest that covers the
+   *  window's part (the max-detail films: fallback-capture.mjs --trip-hevc) */
+  hevcs?: { file: string; w: number; h: number; bytes: number; mime: string }[];
   tiny?: string;
 }
 /** An overscan film's lens (tools/ship/fallback-capture.mjs, tripLens), in tangents about the line of sight: the
@@ -104,8 +104,10 @@ interface Island {
   /** the computer's films (the poster's eye: the overscan films, narrowest first, and round eight's 2:1 film, `?trip=
    *  old`) and the phone's (the phones' picture's eye) */
   wides: Film[];
-  /** (?trip=max) the same overscan films recorded at max detail and 60 frames a second, where they are made */
+  /** (?trip=max) the same overscan films recorded at max detail and 60 frames a second, where they are made, and at 72
+   *  for a 144 Hz screen (60 there holds its frames 2, 3, 2, 2, 3 refreshes) */
   maxes?: Film[];
+  maxes72?: Film[];
   old: Film | null;
   tall: Film | null;
   /** his photograph's rendition widths */
@@ -306,6 +308,15 @@ export function startTrips(): void {
   const off = store.get(KEY_OFF) === '0';
   const old = store.get(KEY_OFF) === 'old';
   const max = store.get(KEY_OFF) === 'max';
+  // the screen's refresh (a dozen animation frames' median interval): a 144 Hz screen takes the 72 fps films
+  let hz144 = false;
+  void (async () => {
+    const ts: number[] = [];
+    for (let k = 0; k < 13; k++) ts.push(await frame());
+    const d = ts.slice(1).map((t, k) => t - ts[k]).sort((x, y) => x - y);
+    hz144 = Math.abs(1000 / (d[6] || 16.7) - 144) < 8;
+  })();
+  const probe = document.createElement('video');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const phone = matchMedia(PHONE);
   const saveData = !!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
@@ -317,15 +328,17 @@ export function startTrips(): void {
     // a computer: the first overscan film that serves this window's aspect (round eight's where there is none, or
     // with ?trip=old)
     const a = innerWidth / innerHeight;
-    const set = max && i.maxes?.length ? i.maxes : i.wides;
+    const set = max && (hz144 && i.maxes72?.length ? i.maxes72 : i.maxes)?.length ? (hz144 && i.maxes72?.length ? i.maxes72 : i.maxes)! : i.wides;
     const f = phone.matches ? i.tall : old ? i.old : (set.find((w) => w.upTo == null || a <= w.upTo + 1e-6) ?? i.old);
     if (!f || !f.file) return null;
     const file = f.file;
     const at = (k: number): string => url(i, f.sizes?.length ? file.replace('{h}', String(f.sizes[k])) : file);
     const k = f.sizes?.length ? f.sizes.indexOf(f.lens ? heightForLens(f.sizes, f.lens, f.aspect) : heightFor(f.sizes, f.aspect)) : 0;
     const sh = f.still.sizes?.length ? heightFor(f.still.sizes, phone.matches ? f.aspect : POSTER) : 0;
-    // (?trip=max) the film at its recorded size as HEVC, where this browser plays it and the window is a computer's
-    const hevc = !phone.matches && f.hevc && document.createElement('video').canPlayType(f.hevc.mime) !== '' ? url(i, f.hevc.file) : null;
+    // (?trip=max) the HEVC whose height covers this window's part, where this browser plays it and the window is a computer's
+    const hs = !phone.matches && f.hevcs ? f.hevcs.filter((x) => probe.canPlayType(x.mime) !== '') : [];
+    const hh = hs.length ? (f.lens ? heightForLens(hs.map((x) => x.h), f.lens, f.aspect) : heightFor(hs.map((x) => x.h), f.aspect)) : 0;
+    const hevc = hs.length ? url(i, hs.find((x) => x.h === hh)!.file) : null;
     return { f, film: hevc ?? at(k), k, at, still: url(i, f.still.avif.replace('{h}', String(sh))), jpg: url(i, f.still.jpg) };
   };
   /** His photograph's address: the least rendition that covers the window (fallback.ts, photo; engine.ts, loadShot). */
@@ -816,7 +829,7 @@ export function startTrips(): void {
 
   let held: HTMLElement | null = null;
   (window as unknown as { __trip: unknown }).__trip = {
-    state: () => ({ on: ok(), off, old, max, phone: phone.matches, current: data.current, trip: state.trip ? { ...state.trip } : null, warm: [...warm.keys()] }),
+    state: () => ({ on: ok(), off, old, max, hz144, phone: phone.matches, current: data.current, trip: state.trip ? { ...state.trip } : null, warm: [...warm.keys()] }),
     /** what this window would play for island `id` */
     film: (id: string) => {
       const i = data.islands.find((x) => x.id === id);

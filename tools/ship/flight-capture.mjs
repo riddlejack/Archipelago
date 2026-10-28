@@ -53,7 +53,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync,
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { launch, sleep } from '../page-checks/cdp.mjs';
+import { launch, quietPause, sleep } from '../page-checks/cdp.mjs';
 import { ISLANDS_HREF } from './islands-href.mjs';
 import { flight, formatLine, parseLine, samplePath } from './flight-path.mjs';
 
@@ -178,13 +178,15 @@ async function capture() {
     const tRec = Date.now();
     const clock0 = await page.ev('__island.handle.clock ? __island.handle.clock() : null');
     for (let i = 0; i < path.frames.length; i++) {
+      await quietPause(); // (a timing on the GPU: nothing drawn until it ends; the clock is stepped, so nothing is lost)
       const p = path.frames[i];
       const got = await page.ev(`(() => { ${set(p)}; __fc.step(${stepMs}); return __island.pose(); })()`);
       if (got?.__error) throw new Error(`frame ${i}: ${got.__error}`);
       const d = await page.ev(drain);
       drained += d.k;
       worstLeft = Math.max(worstLeft, d.left);
-      const shot = await Promise.race([page.send('Page.captureScreenshot', { format: 'jpeg', quality: 95 }), sleep(90000).then(() => null)]);
+      // (q92 over 16 MP: a busy 7680 x 2880 frame at q95 neared the DevTools socket's 16 MB)
+      const shot = await Promise.race([page.send('Page.captureScreenshot', { format: 'jpeg', quality: W * H * DPR * DPR * SS * SS > 16e6 ? 92 : 95 }), sleep(90000).then(() => null)]);
       if (!shot?.data) throw new Error(`frame ${i}: no screenshot in 90 s`);
       if (SS > 1) await sharp(Buffer.from(shot.data, 'base64')).resize(W * DPR, H * DPR, { kernel: 'lanczos3' }).jpeg({ quality: 95, chromaSubsampling: '4:4:4' }).toFile(fname(i));
       else writeFileSync(fname(i), Buffer.from(shot.data, 'base64'));
@@ -225,6 +227,23 @@ async function sheet(meta, n, cols) {
 }
 
 const even = (x) => 2 * Math.round(x / 2);
+/** RENDITIONS (flight28, Jack's screens: ultrawide, 4K, 1080p and 1440p, each at its own aspect ratio without stretching). A
+ *  window never stretches or letterboxes a film: it takes a rendition whose aspect is at least its own, fitted by its
+ *  height (object-fit cover), so it crops only the sides, as the live lens does (a vertical field of view: camera.ts).
+ *  The buckets are the widest window each serves: 16:9 (and every narrower window, portrait too), 21:9 (2.39) and
+ *  32:9. Heights are device px of the window's canvas (CSS height times its pixels, at most 2), chosen so a window
+ *  draws its rendition at no more than about 1.1x: 1080 (1080p at 1x), 1440 (1440p at 1x, 720 at 2x), 2160 (4K at 1x,
+ *  1080 at 2x), 2880 (1440 at 2x: a 5K or a 27-inch Retina). HEVC where the browser plays it (Safari, iOS, Chrome on a
+ *  Mac, Chrome and Edge on Windows with the hardware), else H.264, which stops at 4096 x 2304 (avcFits). Each master
+ *  serves the buckets no wider than itself (--buckets): 7680 x 2880 (3840 x 1440 at 2) the 16:9 and 21:9, 7680 x 2160
+ *  (3840 x 1080 at 2) the 32:9. Recorded at 60 fps (60, 120 and 240 Hz screens hold each frame 1, 2 or 4 refreshes) and
+ *  72 (144 Hz: 2 each; 60 fps there is 2, 3, 2, 2, 3 and judders). */
+const BUCKETS = { 16: 16 / 9, 21: 2.39, 32: 32 / 9 };
+const RENDITIONS = [
+  ['hevc', 16, 2880], ['hevc', 16, 2160], ['hevc', 16, 1440], ['avc', 16, 2160], ['avc', 16, 1440], ['avc', 16, 1080],
+  ['hevc', 21, 2160], ['hevc', 21, 1440], ['avc', 21, 1440], ['avc', 21, 1080],
+  ['hevc', 32, 2160], ['hevc', 32, 1440], ['avc', 32, 1080],
+];
 /** THE TONE (as wyfilm-capture.mjs's): Chrome on a Mac and the Mac's own video path show a BT.709 HEVC film as gamma
  *  1.961 into sRGB, so each frame's sRGB goes to that curve first (at 16 bits) and the film lands on the page's own
  *  picture. The H.264 films carry the sRGB transfer in the stream instead (fallback-capture.mjs's x264). */
@@ -241,7 +260,7 @@ function encode(meta) {
     // the codec string a player asks canPlayType about (wyfilm-capture.mjs's): HEVC Main at level 4.1, 5.1 or 6.1 by
     // the frame's size; H.264 High at 4.2 or 5.1
     const px = w * h, hl = px <= 2228224 ? 123 : px <= 8912896 ? 153 : 183;
-    const mime = codec === 'hevc' ? `video/mp4; codecs="hvc1.1.6.L${hl}.B0"` : `video/mp4; codecs="avc1.6400${px > 2228224 ? (meta.fps > 30 ? '34' : '33') : '2a'}"`;
+    const mime = codec === 'hevc' ? `video/mp4; codecs="hvc1.1.6.L${hl}.B0"` : `video/mp4; codecs="avc1.6400${avcLevel(w, h, meta.fps).toString(16)}"`;
     files.push({ file, codec, w, h, bytes, mime });
     console.log(`${file}: ${(bytes / 1e6).toFixed(2)} MB, ${((Date.now() - a) / 1000).toFixed(0)} s`);
   };
@@ -252,7 +271,7 @@ function encode(meta) {
   ];
   const avc = (w, h, crf) => [
     '-vf', `scale=${w}:${h}:flags=lanczos,format=rgb24,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p`,
-    '-c:v', 'libx264', '-preset', 'slower', '-crf', String(crf), '-profile:v', 'high', '-level:v', w * h > 2228224 ? (meta.fps > 30 ? '5.2' : '5.1') : '4.2', '-g', String(meta.fps * 4), '-pix_fmt', 'yuv420p',
+    '-c:v', 'libx264', '-preset', 'slower', '-crf', String(crf), '-profile:v', 'high', '-level:v', (avcLevel(w, h, meta.fps) / 10).toFixed(1), '-g', String(meta.fps * 4), '-pix_fmt', 'yuv420p',
     '-bsf:v', 'h264_metadata=colour_primaries=1:transfer_characteristics=13:matrix_coefficients=1:video_full_range_flag=0',
     '-color_primaries', 'bt709', '-color_trc', 'iec61966-2-1', '-colorspace', 'bt709', '-color_range', 'tv',
   ];
@@ -267,8 +286,43 @@ function encode(meta) {
     run(`${NAME}-avc-${even(Hd / 2)}.mp4`, avc(even(Wd / 2), even(Hd / 2), ac), 'avc', even(Wd / 2), even(Hd / 2));
   }
   if (ENCODE.includes('master')) run(`${NAME}-master.mp4`, hevc(Wd, Hd, Number(opt('master-crf', 14)), 'medium'), 'master', Wd, Hd);
+  if (ENCODE.includes('renditions')) {
+    // RENDITIONS: this master's buckets (--buckets), each its centre crop at the bucket's aspect, scaled down to each
+    // height the master holds (never up), within each codec's limits at this frame rate
+    // (CRF 31 and 26: at 26 and 23 the 4 s flight's 2880-high film was 25.7 MB, 51 Mbit/s, too heavy to come before the
+    // island does. The last END_N frames, the one held at the hand-over and its two before, at QP END_Q: a longer zone
+    // cost 8 MB at 5K, the sea moving in every frame of it)
+    const hc = Number(opt('hevc-crf', 31)), ac = Number(opt('avc-crf', 26));
+    const n = meta.frames.length, END_N = Math.min(n, 3), END_Q = 22;
+    const zone = `zones=${n - END_N},${n - 1},q=${END_Q}`;
+    const buckets = opt('buckets', '16,21,32').split(',').map(Number);
+    for (const [codec, b, h] of RENDITIONS) {
+      if (!buckets.includes(b)) continue;
+      const a = BUCKETS[b];
+      if (Wd / Hd < a - 1e-3 || Hd < h) continue;
+      const w = even(h * a);
+      if (codec === 'avc' && !avcFits(w, h, meta.fps)) continue;
+      const cw = even(Hd * a), x0 = even((Wd - cw) / 2);
+      const crop = `crop=${cw}:${Hd}:${x0}:0,`;
+      const args = codec === 'hevc' ? hevc(w, h, hc) : avc(w, h, ac);
+      args[1] = crop + args[1];
+      if (codec === 'hevc') { const i = args.indexOf('-x265-params'); args[i + 1] += `:${zone}`; } else args.push('-x264-params', zone);
+      run(`${NAME}-${codec}-${b}-${h}-${meta.fps}.mp4`, args, codec, w, h);
+      Object.assign(files[files.length - 1], { bucket: b, aspect: Math.round(a * 1e4) / 1e4, fps: meta.fps });
+    }
+  }
   return files;
 }
+
+/** The least H.264 level (times ten) for w x h at fps: 4.2 (8,704 macroblocks a frame, 522,240 a second), 5.1 (36,864;
+ *  983,040), 5.2 (36,864; 2,073,600). */
+const avcLevel = (w, h, fps) => {
+  const mb = Math.ceil(w / 16) * Math.ceil(h / 16);
+  return mb <= 8704 && mb * fps <= 522240 ? 42 : mb * fps <= 983040 ? 51 : 52;
+};
+/** Whether H.264 High can carry w x h at fps (level 5.2: at most 4096 x 2304, 36,864 macroblocks a frame and 2,073,600
+ *  a second; decoders past 5.2 are not to be counted on). */
+const avcFits = (w, h, fps) => w <= 4096 && h <= 2304 && Math.ceil(w / 16) * Math.ceil(h / 16) <= 36864 && Math.ceil(w / 16) * Math.ceil(h / 16) * fps <= 2073600;
 
 async function stills(meta) {
   const out = [];
@@ -278,6 +332,42 @@ async function stills(meta) {
     out.push({ file, bytes: statSync(join(OUT, file)).size });
   }
   return out;
+}
+
+/** --publish renditions --masters <dir>,<dir>: every master's renditions to the island's intro folder and its entry in
+ *  intros.json (page/intro.ts): the flight's lines and length, each film (codec, bucket, size, fps, bytes, the codec
+ *  string) with its master's island clock and kept state at the last frame (each master is its own run), and a
+ *  48 x 27 sketch of the first frame for the page's first paint. */
+async function publishRenditions(dirs) {
+  const dir = join(ROOT, 'site', 'public', '_islands', id, 'intro');
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  const metas = dirs.map((d) => ({ d, m: JSON.parse(readFileSync(join(d, 'meta.json'), 'utf8')) }));
+  const films = [], masters = {};
+  const h = createHash('sha1');
+  for (const { d, m } of metas) {
+    const key = `${m.window[0] * m.dpr}x${m.window[1] * m.dpr}-${m.fps}`;
+    masters[key] = { fps: m.fps, size: [m.window[0] * m.dpr, m.window[1] * m.dpr], clock: m.clock.last, state: m.clock.state ?? null, made: m.made };
+    for (const f of m.films.filter((x) => x.bucket)) {
+      copyFileSync(join(d, f.file), join(dir, f.file));
+      h.update(readFileSync(join(dir, f.file)));
+      films.push({ file: f.file, codec: f.codec, bucket: f.bucket, aspect: f.aspect, w: f.w, h: f.h, fps: f.fps, bytes: f.bytes, mime: f.mime, master: key });
+    }
+  }
+  const m0 = metas[0];
+  const first = join(m0.d, 'f0000.jpg');
+  const tiny = existsSync(first) ? `data:image/webp;base64,${(await sharp(first).resize(48, 27, { fit: 'cover' }).webp({ quality: 50 }).toBuffer()).toString('base64')}` : null;
+  const path = join(ROOT, 'site', 'src', 'islands', 'page', 'intros.json');
+  const all = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {};
+  const fr = m0.m;
+  all[id] = {
+    start: fr.keys[0].line, end: fr.keys[fr.keys.length - 1].line, s: Math.round(((fr.frames.length - 1) / fr.fps) * 1000) / 1000, detail: fr.detail,
+    masters, films: films.sort((a, b) => a.codec.localeCompare(b.codec) || a.bucket - b.bucket || a.h - b.h || a.fps - b.fps),
+    tiny, v: h.digest('hex').slice(0, 8), made: new Date().toISOString(),
+  };
+  writeFileSync(path, JSON.stringify(all, null, 1) + '\n');
+  console.log(`published ${films.length} films (${(films.reduce((t, f) => t + f.bytes, 0) / 1e6).toFixed(1)} MB) to ${dir} and ${path} (v ${all[id].v})`);
+  for (const f of films) console.log(`  ${f.file}: ${f.w} x ${f.h}, ${(f.bytes / 1e6).toFixed(2)} MB`);
 }
 
 /** --publish intro: the web films and stills to the island's intro folder, its entry in intros.json (page/intro.ts). */
@@ -303,12 +393,16 @@ function publish(meta) {
   console.log(`published to ${dir} and ${path} (v ${all[id].v})`);
 }
 
+if (opt('publish') === 'renditions') {
+  await publishRenditions(opt('masters', OUT).split(','));
+  process.exit(0);
+}
 const meta = flag('no-capture') ? JSON.parse(readFileSync(join(OUT, 'meta.json'), 'utf8')) : await capture();
-const sheetFile = await sheet(meta, Number(opt('sheet', 30)), Number(opt('cols', 6)));
+const sheetFile = flag('no-capture') && !existsSync(fname(0)) ? join(OUT, 'sheet.jpg') : await sheet(meta, Number(opt('sheet', 30)), Number(opt('cols', 6)));
 console.log(`sheet: ${sheetFile}`);
 meta.films = ENCODE.length ? encode(meta) : [];
 meta.stills = ENCODE.includes('web') ? await stills(meta) : [];
 writeFileSync(join(OUT, 'meta.json'), JSON.stringify(meta, null, 1) + '\n');
 if (opt('publish') === 'intro') publish(meta);
-if (!flag('keep') && ENCODE.length) for (const f of readdirSync(OUT)) if (/^f\d{4}\.jpg$/.test(f)) rmSync(join(OUT, f));
+if (!flag('keep') && ENCODE.length && !ENCODE.includes('renditions')) for (const f of readdirSync(OUT)) if (/^f\d{4}\.jpg$/.test(f)) rmSync(join(OUT, f));
 if (!existsSync(sheetFile)) process.exit(1);

@@ -61,6 +61,15 @@ const QUIET = (() => {
     return join(existsSync(tools) ? tools : here, '.timing-lock', 'quiet');
   } catch { return null; }
 })();
+/** For a long capture that keeps one Chrome open (flight-capture.mjs, fallback-capture.mjs, between frames): while
+ *  the lock's holder has quiet set, draw nothing; at most `max` ms. Returns the ms waited. */
+export async function quietPause(max = 30 * 60 * 1000) {
+  if (!QUIET || process.env.ISLAND_QUIET_SELF || !existsSync(QUIET)) return 0;
+  console.error('cdp: a timing has the GPU (timing-lock.sh quiet): this capture waits between frames');
+  const t0 = Date.now();
+  while (existsSync(QUIET) && Date.now() - t0 < max) await sleep(1000);
+  return Date.now() - t0;
+}
 async function quietWait() {
   if (!QUIET || process.env.ISLAND_QUIET_SELF) return;
   for (let t = 0; t < 60000 && existsSync(QUIET); t += 500) {

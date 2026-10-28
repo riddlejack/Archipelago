@@ -1,57 +1,59 @@
-// THE INTRO FLIGHT (flight28, October 28, 2026; `?intro=film`, off by default: Jack's to rule on). Jack, that day: rather than a free start under WASD control, open on a view of all of the island, then a slow, pre-rendered camera move and zoom, smooth and without low-detail patches.
+// THE INTRO FLIGHT (flight28, October 28, 2026; `?intro=film`, off by default until it ships). Jack, that day: rather than a free start under WASD control, open on a view of all of the island, then a slow, pre-rendered camera move and zoom, smooth and without low-detail patches. His rulings the same day (2026-10-28-photography-rulings-and-devices.verbatim.md):
+// every island, about four seconds, on every visit to an island, started only when, by the flight's end, the visitor can move freely and nothing is still loading.
 //
-// WHAT. An island with an intro (./intros.json: written by tools/ship/flight-capture.mjs --publish intro, a flight
-// recorded frame by frame at max detail from a far view of the whole island to the view live control starts from)
-// opens on the film's first frame at once, in place of its poster, and plays the film while the live island loads
-// unseen under it. The island is mounted at the film's last pose (endLine: page.ts puts it in the def's start view)
-// with its rig locked. At the film's last frame the page hands over: the island's own clock set to the film's at that
-// frame (handle.setClock: the ferry, the herds, anything moved by island time stands where the film left it), the eye
-// set to the last pose exactly, one frame drawn, and the film's layer, holding its last frame, fades out over the live
-// canvas (XFADE_MS); then the rig is unlocked and the keys come up (the page's `live`). The film's last frame is that
-// same pose, light and detail (measured headless: flight-capture.mjs, the hand-over check).
-// A key, a click or a drag (a press on the island) skips: straight to live if the island is up (SKIP_MS), else to the
-// film's last frame, held with the loading line until it is. A film that has not come or will not play leaves its
-// first frame up while the island loads, and the island comes up over it as over a poster.
+// WHAT. An island with an intro (./intros.json: tools/ship/flight-capture.mjs --publish renditions, a flight recorded
+// frame by frame at max detail from a view of the whole island to the view live control starts from) opens on the
+// film's first frame (its sketch until the frame is decoded), in place of its poster, on every arrival (the address,
+// the strip, the arrows). The island loads and mounts unseen under it, at the film's last pose (endLine: page.ts puts
+// it in the def's start view), its rig locked. THE START: the film plays once the island's load estimate
+// (load-estimate.ts, from its measured profile in ./load-profiles.json) says what is left is no more than the flight,
+// or at once when the island is already up; so it ends as the island is ready. THE HAND-OVER at its last frame: the
+// island's own clock and what it keeps with it set to the film's at that frame (handle.setClock: the ferry, the
+// morning's light), the eye set to the last pose exactly, one frame drawn, and the film's layer, holding its last
+// frame, fades out over the live canvas (XFADE_MS); then the rig is unlocked and the keys come up (the page's `live`).
+// Measured headless: the last frame against the live island, mean 2.4 levels (tools/page-checks/intro.mjs).
+// A key, a click or a drag on the island skips: straight to live if the island is up (SKIP_MS), else to the film's last
+// frame, held with the loading line until it is. A film that will not play leaves its first frame up while the island
+// loads, and the island comes up over it as over a poster. If the island is not up when the film ends, its last frame
+// holds with the loading line.
 //
-// THE FILM is 2:1 (fallback-capture.mjs's poster's window), shown object-fit cover: fitted by its height in any window
-// up to 2:1, as the live lens is (a vertical field of view), so the hand-over does not move; a wider window crops it
-// top and bottom, and its live view is wider than the film's last frame (the fade shows it). Chosen by the window's
-// height in the canvas's pixels (fallback.ts posterHeight's rule), HEVC where the browser says it plays it, else H.264.
+// THE FILM FOR THIS WINDOW (chooseFilm). Never stretched or letterboxed: a rendition at least as wide as the window,
+// fitted by its height (object-fit cover), so only its sides are cropped, as the live lens crops (a vertical field of
+// view, camera.ts); the narrowest such bucket (16:9, 21:9 at 2.39, 32:9) whose height covers the window's canvas
+// (CSS height times its pixels, at most 2, as the engine draws) at no more than 1.1x; HEVC where the browser plays it,
+// else H.264. At 72 frames a second on a 144 Hz screen (each frame two refreshes; 60 fps there is 2, 3, 2, 2, 3), else
+// 60 (60, 120 and 240 Hz hold each frame 1, 2 or 4). No film fits (a window wider than 32:9, or taller than its tallest
+// rendition by more than 1.1x): no intro; the island comes up as before.
 //
 // Lab: `?introhold=<ms>` holds the film's last frame that long before the hand-over (tools/page-checks/intro.mjs
-// photographs it against the live island).
+// photographs it against the live island); `?introfilm=<file>` takes that film; `?introstart=now` plays at once.
 //
 // NOT PLAYED: without `?intro=film`; under reduced motion or save-data; on a phone (the page's picture stands in);
 // for an island with no intro. Checks: window.__intro.state().
 import INTROS from './intros.json';
+import PROFILES from './load-profiles.json';
+import { remainingMs, type Fetched, type LoadProfile } from './load-estimate';
+import { chooseFilm, fpsFor, type Film } from './intro-films';
 import type { IslandHandle } from '../types';
 import type { IslandId } from './words';
 
-interface Film {
-  file: string;
-  codec: 'hevc' | 'avc';
-  w: number;
-  h: number;
-  bytes: number;
-  mime: string;
+interface Master {
+  fps: number;
+  size: [number, number];
+  /** the island's own time at the last frame (handle.clock), and what it keeps with it (handle.clockState) */
+  clock: number | null;
+  state: Record<string, unknown> | null;
 }
 interface Intro {
   /** the first and last poses as the page's lines */
   start: string;
   end: string;
-  /** its length, s, and frames a second */
+  /** its length, s */
   s: number;
-  fps: number;
-  /** the window it was recorded for, CSS px, and its device pixels a CSS px */
-  frame: [number, number];
-  dpr: number;
-  /** the island's own time at the last frame (handle.clock), or null, and what it keeps with it (handle.clockState) */
-  clock: number | null;
-  state?: Record<string, unknown> | null;
   films: Film[];
-  /** the first and last frames as stills (AVIF) */
-  first: string;
-  last: string;
+  masters: Record<string, Master>;
+  /** its first frame at 48 x 27, for the page's first paint */
+  tiny: string | null;
   /** a version for the addresses */
   v: string;
 }
@@ -60,11 +62,20 @@ interface Intro {
 const XFADE_MS = 500;
 /** ...and at a skip, from wherever the film was. */
 const SKIP_MS = 300;
+/** How often the start rule looks at the estimate, ms. */
+const LOOK_MS = 100;
 const PHONE = '(max-width: 719px)';
 const BASE = (import.meta.env.BASE_URL ?? '/').replace(/\/$/, '');
 const FILL = 'position:absolute;inset:0;width:100%;height:100%;max-width:none;display:block;object-fit:cover;object-position:50% 50%;pointer-events:none';
-const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => r()));
+const frame = (): Promise<number> => new Promise((r) => requestAnimationFrame(r));
 
+/** The display's refresh period, ms: the median of a dozen animation frames' intervals. */
+async function displayPeriod(): Promise<number> {
+  const ts: number[] = [];
+  for (let i = 0; i < 13; i++) ts.push(await frame());
+  const d = ts.slice(1).map((t, i) => t - ts[i]).sort((a, b) => a - b);
+  return d[Math.floor(d.length / 2)] || 1000 / 60;
+}
 type Phase = 'off' | 'still' | 'play' | 'hold' | 'end' | 'live';
 
 export function makeIntro(host: HTMLElement, q: URLSearchParams) {
@@ -74,23 +85,17 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
   const of = (id: IslandId): Intro | null => (on ? ((INTROS as unknown as Record<string, Intro>)[id] ?? null) : null);
   const url = (id: IslandId, file: string, v: string): string => `${BASE}/_islands/${id}/intro/${file}?v=${v}`;
   const holdMs = Math.max(0, Number(q.get('introhold')) || 0);
-
-  /** The film for this window: the smallest whose height covers the window's in the canvas's pixels, HEVC first. */
-  const filmFor = (it: Intro): Film | null => {
-    const probe = document.createElement('video');
-    const need = Math.max(innerHeight, innerWidth / (it.frame[0] / it.frame[1])) * Math.min(devicePixelRatio || 1, 2);
-    for (const codec of ['hevc', 'avc'] as const) {
-      const fs = it.films.filter((f) => f.codec === codec && probe.canPlayType(f.mime) !== '').sort((a, b) => a.h - b.h);
-      if (fs.length) return fs.find((f) => f.h >= need * 0.92) ?? fs[fs.length - 1];
-    }
-    return null;
-  };
+  const asked = q.get('introfilm');
+  const now = q.get('introstart') === 'now';
+  const probe = document.createElement('video');
+  const plays = (mime: string): boolean => probe.canPlayType(mime) !== '';
+  // the display's period, measured once (a window moved to another screen keeps it for the visit)
+  let period: Promise<number> | null = null;
 
   let cur: {
     id: IslandId;
     it: Intro;
     el: HTMLDivElement;
-    img: HTMLImageElement;
     video: HTMLVideoElement | null;
     film: Film | null;
     phase: Phase;
@@ -99,9 +104,16 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
     failed: boolean;
     handle: IslandHandle | null;
     live: (() => void) | null;
+    /** the arrival, ms (the page's clock) */
     t0: number;
     playedAt: number | null;
+    endedAt: number | null;
+    upAt: number | null;
     handedAt: number | null;
+    /** the estimate when the film started, ms */
+    estimate: number | null;
+    stalls: number;
+    timer: number;
   } | null = null;
 
   const setPhase = (p: Phase): void => {
@@ -127,9 +139,10 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
     if (!c || !c.handle || c.phase === 'live') return;
     setPhase('live');
     unwire();
+    clearInterval(c.timer);
     const h = c.handle;
-    // the film's own last frame on screen when it ended; a skip from the middle goes straight to live
-    if (c.it.clock !== null) h.setClock(c.it.clock, c.it.state);
+    const m = c.film ? c.it.masters[c.film.master] : null;
+    if (m && m.clock !== null) h.setClock(m.clock, m.state);
     h.setPose(c.it.end);
     h.ctx.requestFrame();
     await frame();
@@ -144,6 +157,7 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
       c.el.remove();
       c.video?.removeAttribute('src');
       c.video?.load();
+      delete root.dataset.posterTiny; // the first paint's sketch under the host (islands.astro) goes too
     }, ms + 60);
   };
 
@@ -162,13 +176,45 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
     const c = cur;
     if (!c || c.phase === 'live' || c.phase === 'off') return;
     c.skipped = true;
-    if (!c.handle) {
+    clearInterval(c.timer);
+    if (!c.handle && c.video) {
       // the island not up yet: the film's last frame, held with the loading line until it is
-      c.video?.pause();
-      c.img.src = url(c.id, c.it.last, c.it.v);
-      if (c.video) c.video.style.opacity = '0';
+      const v = c.video;
+      v.pause();
+      v.style.opacity = '1';
+      if (Number.isFinite(v.duration)) v.currentTime = Math.max(0, v.duration - 0.001);
     }
     settle();
+  };
+
+  /** THE START: the film plays once the estimate says the island will be ready by its end, or the island is up. */
+  const look = (): void => {
+    const c = cur;
+    if (!c || c.phase !== 'still' || !c.video || c.failed || c.skipped) return;
+    const v = c.video;
+    // (the film can play through: the browser's own estimate, or all of it here)
+    const through = v.readyState >= 4 || (v.buffered.length > 0 && Number.isFinite(v.duration) && v.buffered.end(v.buffered.length - 1) >= v.duration - 0.05);
+    if (!through) return;
+    const t = performance.now();
+    const profile = (PROFILES as unknown as Record<string, LoadProfile>)[c.id];
+    let est: number | null = null;
+    if (profile && !c.handle && !now) {
+      const files = performance.getEntriesByType('resource') as unknown as Fetched[];
+      const downlink = (navigator as Navigator & { connection?: { downlink?: number } }).connection?.downlink ?? null;
+      est = remainingMs(profile, c.id, c.t0, t, files, 0, downlink).ms;
+      if (est > c.it.s * 1000) return;
+    }
+    c.estimate = est;
+    c.playedAt = t;
+    clearInterval(c.timer);
+    v.style.opacity = '1';
+    setPhase('play');
+    v.play().catch(() => {
+      // (will not play: its first frame stays up, and the island comes up over it as over a poster)
+      c.failed = true;
+      if (c.handle) void handOver(true);
+      else setPhase('still');
+    });
   };
 
   return {
@@ -177,8 +223,9 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
     /** The pose live control starts from under the intro (the film's last), as a line. */
     endLine: (id: IslandId): string | null => of(id)?.end ?? null,
     /**
-     * Before the island's mount: the film's first frame in the host at once, the film asked for and played as soon as
-     * it can play through. True when the intro has the host (the page shows no poster then).
+     * Before the island's mount: the film's first frame in the host at once (its sketch until it is decoded), the
+     * film for this window asked for, and the start rule set going. True when the intro has the host (the page shows
+     * no poster then).
      */
     begin(id: IslandId): boolean {
       this.cancel();
@@ -188,64 +235,54 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
       el.dataset.intro = id;
       el.setAttribute('aria-hidden', 'true');
       // over the canvas (the engine puts it in the host after this), which draws unseen under it until the hand-over
-      el.style.cssText = 'position:absolute;inset:0;z-index:1;pointer-events:none;background:#000';
-      const img = document.createElement('img');
-      img.alt = '';
-      img.decoding = 'async';
-      img.setAttribute('fetchpriority', 'high');
-      img.style.cssText = FILL;
-      img.src = url(id, it.first, it.v);
-      el.appendChild(img);
-      const film = filmFor(it);
-      let video: HTMLVideoElement | null = null;
-      if (film) {
-        video = document.createElement('video');
-        video.muted = video.defaultMuted = true;
-        video.playsInline = true;
-        video.preload = 'auto';
-        video.setAttribute('muted', '');
-        video.setAttribute('playsinline', '');
-        video.disablePictureInPicture = true;
-        video.style.cssText = `${FILL};opacity:0`;
-        video.src = url(id, film.file, it.v);
-        el.appendChild(video);
-      }
+      el.style.cssText = `position:absolute;inset:0;z-index:1;pointer-events:none;background:#000${it.tiny ? ` url(${it.tiny}) center/cover` : ''}`;
       host.appendChild(el);
-      cur = { id, it, el, img, video, film, phase: 'still', ended: false, skipped: false, failed: !video, handle: null, live: null, t0: performance.now(), playedAt: null, handedAt: null };
+      cur = { id, it, el, video: null, film: null, phase: 'still', ended: false, skipped: false, failed: false, handle: null, live: null, t0: performance.now(), playedAt: null, endedAt: null, upAt: null, handedAt: null, estimate: null, stalls: 0, timer: 0 };
       const c = cur;
       setPhase('still');
+      host.style.opacity = '1';
       window.addEventListener('keydown', onKey, true);
       host.addEventListener('pointerdown', onPress, true);
-      void img.decode().catch(() => undefined).then(() => {
-        if (cur === c) host.style.opacity = '1';
-      });
-      if (video) {
-        const v = video;
-        const go = (): void => {
-          if (cur !== c || c.skipped || c.playedAt !== null) return;
-          c.playedAt = performance.now();
-          v.style.opacity = '1';
-          setPhase('play');
-          v.play().catch(() => {
-            // (will not play: its first frame stays up, and the island comes up over it as over a poster)
-            c.failed = true;
-            v.style.opacity = '0';
-            if (c.handle) void handOver(true);
-            else setPhase('still');
-          });
-        };
-        v.addEventListener('canplaythrough', go, { once: true });
+      void (period ??= displayPeriod()).then((p) => {
+        if (cur !== c) return;
+        const film = (asked && it.films.find((f) => f.file === asked)) || chooseFilm(it.films, innerWidth, innerHeight, devicePixelRatio, fpsFor(p), plays);
+        c.film = film;
+        if (!film) {
+          // no rendition fits this window: no film; the island comes up as over a poster
+          c.failed = true;
+          if (c.handle) void handOver(true);
+          return;
+        }
+        const v = document.createElement('video');
+        v.muted = v.defaultMuted = true;
+        v.playsInline = true;
+        v.preload = 'auto';
+        v.setAttribute('muted', '');
+        v.setAttribute('playsinline', '');
+        v.disablePictureInPicture = true;
+        // (its first frame up as soon as it is decoded, under the sketch's blur no more)
+        v.style.cssText = FILL;
+        v.src = url(id, film.file, it.v);
+        el.appendChild(v);
+        c.video = v;
         v.addEventListener('ended', () => {
           if (cur !== c) return;
           c.ended = true;
+          c.endedAt = performance.now();
           settle();
+        });
+        v.addEventListener('waiting', () => {
+          if (cur === c && c.phase === 'play') c.stalls++;
         });
         v.addEventListener('error', () => {
           if (cur !== c) return;
           c.failed = true;
+          clearInterval(c.timer);
           if (c.handle) void handOver(true);
         });
-      }
+        c.timer = window.setInterval(look, LOOK_MS);
+        look();
+      });
       return true;
     },
     /**
@@ -257,10 +294,12 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
       if (!c || c.id !== id || c.phase === 'live') return false;
       c.handle = h;
       c.live = live;
+      c.upAt = performance.now();
       h.ctx.rig.locked = true;
       h.setPose(c.it.end);
-      // the film over already, skipped, or never to play: hand over now
+      // the film over already, skipped, or never to play: hand over now; still waiting on its start: start it now
       if (c.ended || c.skipped || c.failed) settle();
+      else look();
       return true;
     },
     /** The intro gone at once (the island switched or disposed). */
@@ -268,6 +307,7 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
       const c = cur;
       if (!c) return;
       unwire();
+      clearInterval(c.timer);
       if (c.handle) c.handle.ctx.rig.locked = false;
       c.el.remove();
       c.video?.removeAttribute('src');
@@ -275,14 +315,19 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
       cur = null;
       delete root.dataset.intro;
     },
-    state: () =>
-      cur
-        ? {
-            id: cur.id, phase: cur.phase, film: cur.film?.file ?? null, ended: cur.ended, skipped: cur.skipped, failed: cur.failed, up: !!cur.handle,
-            playedMs: cur.playedAt === null ? null : Math.round(cur.playedAt - cur.t0), handedMs: cur.handedAt === null ? null : Math.round(cur.handedAt - cur.t0),
-            time: cur.video ? Math.round(cur.video.currentTime * 1000) / 1000 : null,
-            quality: cur.video && 'getVideoPlaybackQuality' in cur.video ? (({ totalVideoFrames, droppedVideoFrames }) => ({ totalVideoFrames, droppedVideoFrames }))(cur.video.getVideoPlaybackQuality()) : null,
-          }
-        : null,
+    state: () => {
+      const c = cur;
+      if (!c) return null;
+      const at = (t: number | null): number | null => (t === null ? null : Math.round(t - c.t0));
+      const v = c.video;
+      return {
+        id: c.id, phase: c.phase, film: c.film ? { file: c.film.file, w: c.film.w, h: c.film.h, fps: c.film.fps, bytes: c.film.bytes } : null,
+        ended: c.ended, skipped: c.skipped, failed: c.failed, up: !!c.handle,
+        // ms from the arrival
+        playedMs: at(c.playedAt), endedMs: at(c.endedAt), upMs: at(c.upAt), handedMs: at(c.handedAt), estimate: c.estimate === null ? null : Math.round(c.estimate), stalls: c.stalls,
+        time: v ? Math.round(v.currentTime * 1000) / 1000 : null,
+        quality: v && 'getVideoPlaybackQuality' in v ? (({ totalVideoFrames, droppedVideoFrames }) => ({ totalVideoFrames, droppedVideoFrames }))(v.getVideoPlaybackQuality()) : null,
+      };
+    },
   };
 }
