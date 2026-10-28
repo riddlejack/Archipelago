@@ -78,7 +78,8 @@ import RoomEnd from '../../../components/room/RoomEnd.astro';
         Greece, and that offset is not confirmed. The route photograph carries no time at all.
       </dd>
     </div>
-    <div>
+    {/* (the stack's entry: only where the stack is, ?stack=on since October 28, 2026) */}
+    <div data-hp-stack-only>
       <dt>Hold still</dt>
       <dd>
         The 68 frames I took standing in the lake, in the order and at the pace the camera took them. Hold still and they
@@ -198,6 +199,9 @@ import RoomEnd from '../../../components/room/RoomEnd.astro';
 </footer>
 
 <style>
+  :global(:root:not([data-hp-stack='on'])) [data-hp-stack-only] {
+    display: none;
+  }
   .hp-colophon {
     margin-top: 14vh;
     padding: 28px 24px 56px;

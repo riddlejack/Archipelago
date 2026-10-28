@@ -60,6 +60,13 @@
 //    the room's record, kept by _night.ts (`eveningLight`), which also gives the inks over that stretch: the water
 //    is held behind the sunset's label and captions as behind its own type (`typeHeld`).
 //
+// WITHOUT THE STACK (the default since October 28, 2026; Jack found it a gimmick and wanted just the finished photograph). ?stack=on is all of 1. above. Without it the scene is the finished photograph
+// from the start (the lab's photograph-only mode, `photo`), its water answering the pointer as it did once the build
+// was done: no frames, no title, no counter, no hold on the wheel. From 960 px the band runs only as far as the picture
+// takes to grow to the window (_HoldStill.astro), so the stage starts to leave as it arrives at the window's size, and
+// the water carries its reflection on as before. Under reduced motion the picture comes in by opacity and leaves at
+// once. Below 960 px there is no scene block: the opening photograph is the water's head.
+//
 // No layout is read in a scroll handler: the places are read once after each change of layout (read()), and each
 // frame works from the scroll position alone. Debug: the lab pieces' own (?still=, ?water=, ?tier=, ?at=);
 // window.__lake holds the two handles and state().
@@ -69,7 +76,10 @@ import { registerRoomLayer, type LayerHosts } from '../../../components/room/lay
 import { HELD_ZONE, heldTitle } from './_held';
 
 const ROOM = 'high-places';
-/** the picture grows from the opener's place to the whole window over this share of a screen of scroll */
+/** the 68 frames build into the opening photograph (?stack=on; the root's flag, set before the first paint) */
+const STACK = typeof document !== 'undefined' && document.documentElement.dataset.hpStack === 'on';
+/** the picture grows from the opener's place to the whole window over this share of a screen of scroll (the
+ *  band's run without the stack is as long: _HoldStill.astro) */
 const GROW = 0.55;
 /** The stack builds by itself (lab/_high-places-still.ts, `auto`). Jack, October 5, 2026: a quick scroll must not rush the visitor past it; a scroll holds the page a moment while it plays. So: once the scene has the window (LOCK of a screen past that), wheel scrolling further
  *  down is held until the build is done. A held push changes nothing in the build (his brief of October 7: no scroll may hurry it). The hold lasts as long as the build's pace, and the wait for the frames to come in before it
@@ -176,6 +186,8 @@ function start(hosts: LayerHosts) {
   const stage = q('.still', band)!;
   const over = q('[data-still-over]', band)!;
   const title = q('[data-still-title]', over)!;
+  // (without the stack the scene's title is never shown: it is no passage's title, for the checks either)
+  if (!STACK) title.removeAttribute('data-announce');
   const call = q('[data-water-call]');
   const callIn = call ? q('[data-call-in]', call) : null;
   const opener = q('#hallstatt > figure[data-photo] .photo__frame');
@@ -228,7 +240,8 @@ function start(hosts: LayerHosts) {
    *  the stage's foot cuts it. */
   const pictureBox = (): DawnHead | null => {
     const flat = mode === 'flat';
-    const sr = flat ? stage.getBoundingClientRect() : pin.getBoundingClientRect();
+    // (below 960 px without the stack there is no scene block: the opening photograph is the water's head)
+    const sr = flat ? (STACK ? stage : opener).getBoundingClientRect() : pin.getBoundingClientRect();
     const bw = flat ? sr.width : room.clientWidth;
     const bh = flat ? sr.height : window.innerHeight;
     if (bw < 2 || bh < 2) return null;
@@ -424,8 +437,8 @@ function start(hosts: LayerHosts) {
       // the counter are up while the scene has the window, by a flag: whole or away.
       here = y >= whole;
       flag(band, 'data-here', here);
-      if (here) still?.begin();
-      if (y >= foot) still?.finish();
+      if (here && STACK) still?.begin();
+      if (y >= foot && STACK) still?.finish();
     } else put(frameEl, 'opacity', 'opacity', num(smooth(yy / (FADE_IN * vh))));
 
     // the rail: its lines away while the scene has the window, back as one piece once its foot has left
@@ -455,7 +468,7 @@ function start(hosts: LayerHosts) {
 
     // the scene's title under reduced motion: up for a stretch of the scroll, as the photograph comes in by the
     // scroll there. (With motion nothing of it is set from the scroll: see `here`.)
-    if (mode === 'fade') {
+    if (mode === 'fade' && STACK) {
       const T = smooth((y - whole) / (TITLE_IN * vh)) * (1 - smooth((y - tOut) / (TITLE_OUT * vh)));
       put(over, 'title-o', '--hp-title-o', T <= 0.001 ? '' : T >= 0.999 ? '1' : T.toFixed(3));
     }
@@ -583,9 +596,10 @@ function start(hosts: LayerHosts) {
   // the scene, once the opening photograph itself is in (it is the first thing the visitor sees; the scene's own
   // first image is nearly as large)
   const mountScene = () => {
-    if (still) return;
+    // (without the stack, below 960 px, there is no scene to show: it is mounted if the window widens)
+    if (still || (!STACK && !wide.matches)) return;
     relayout();
-    still = mountStill(stage, { over, vars: pin, auto: true });
+    still = mountStill(stage, { over, vars: pin, auto: STACK, photo: !STACK });
     if (mode !== 'flat' && !shown) still.glass(true);
   };
   if (!openerImg || (openerImg.complete && openerImg.naturalWidth)) mountScene();
@@ -601,7 +615,7 @@ function start(hosts: LayerHosts) {
   window.addEventListener(
     'wheel',
     (e) => {
-      if (mode !== 'live' || !still || e.deltaY <= 0 || e.ctrlKey || still.done() || !still.ready()) return;
+      if (!STACK || mode !== 'live' || !still || e.deltaY <= 0 || e.ctrlKey || still.done() || !still.ready()) return;
       const y = window.scrollY;
       const at = holdAt();
       if (y >= pinEnd || y + e.deltaY <= at) return;
@@ -623,6 +637,7 @@ function start(hosts: LayerHosts) {
   window.addEventListener('resize', relayout, { passive: true });
   window.addEventListener('load', relayout);
   wide.addEventListener('change', relayout);
+  if (!STACK) wide.addEventListener('change', () => wide.matches && mountScene());
   reduce.addEventListener('change', relayout);
   const column = room.querySelector('.scroll');
   if (column && 'ResizeObserver' in window) new ResizeObserver(relayout).observe(column);

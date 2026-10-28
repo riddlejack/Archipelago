@@ -181,6 +181,11 @@ export interface StillOptions {
    * finished photograph and stays there. Nothing sends it back and nothing changes its speed.
    */
   auto?: boolean;
+  /**
+   * The finished photograph at once, as the lab's ?reflect=1 has it: no frames, no title, no counter, its water
+   * answering the pointer. The room without the stack (October 28, 2026, Jack saw no need for the stack; photography/high-places/_lake.ts, ?stack=on for the stack). Takes the place of `auto`.
+   */
+  photo?: boolean;
 }
 export interface StillHandle {
   destroy(): void;
@@ -208,7 +213,7 @@ export interface StillHandle {
 export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle {
   const over = options.over ?? el;
   const vars = options.vars ?? el;
-  const auto = options.auto === true;
+  const auto = options.auto === true && options.photo !== true;
   const base = el.querySelector<HTMLImageElement>('[data-still-base]')!;
   const final = el.querySelector<HTMLImageElement>('[data-still-final]')!;
   const canvas = el.querySelector<HTMLCanvasElement>('[data-still-water]')!;
@@ -233,8 +238,9 @@ export function mount(el: HTMLElement, options: StillOptions = {}): StillHandle 
   const capMP = Math.min(MAX_MP, Number(q.get('cap')) || MAX_MP);
   const log = q.has('stilllog');
   const reflectQ = q.get('reflect');
-  /** the lab's switch: the scene is the finished photograph at once, its water answering the pointer */
-  const photoOnly = !auto && reflectQ === '1';
+  /** the lab's switch, or the room's without the stack: the scene is the finished photograph at once, its water
+   *  answering the pointer */
+  const photoOnly = options.photo === true || (!auto && reflectQ === '1');
   const fps = Math.min(12, Math.max(0.5, Number(q.get('fps')) || FPS));
   const ease = q.has('ease') ? clamp01(Number(q.get('ease')) || 0) : EASE;
   // `auto`: the pace's table, its length, and the build's own time at a time on its clock

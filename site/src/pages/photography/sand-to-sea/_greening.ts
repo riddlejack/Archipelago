@@ -23,20 +23,40 @@ if (room && host && pass && new URLSearchParams(location.search).get('greening')
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let pageTop = 0;
   let lay: GreeningLayout = { width: innerWidth, left: 0, rail: 0, unit: innerHeight, view: innerHeight, row: [0, 0], title: NO_TITLE };
+  // The Barcelona rows (October 28, 2026: two rows, bigger, where there was one row of three): the passage is laid
+  // out round the one row it had, so it is made longer by as much as the rows are taller than that row would be at
+  // this width, and that stretch is inserted at the one row's foot (the module's heldU): the rain's ground goes on
+  // beside the rows, and the greening begins under them as it did. The page's other modules read the stretch from the
+  // passage's box (data-ins: from and length in screens, and px; insertOf in the module).
+  const cells = [...row.children] as HTMLElement[];
+  let extra = -1;
   const measure = () => {
     const Y = window.scrollY;
-    const pr = pass.getBoundingClientRect();
-    const unit = pr.height / PASSAGE_SCREENS;
-    const br = block.getBoundingClientRect();
+    const wide = window.innerWidth >= 960;
     const rr = row.getBoundingClientRect();
+    const cs = getComputedStyle(row);
+    const inner = rr.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const shapes = cells.reduce((a, c) => a + (parseFloat(c.style.getPropertyValue('--grow')) || 1.5), 0);
+    const oneRow = (inner - 12 * (cells.length - 1)) / shapes;
+    const ex = wide ? Math.max(0, Math.round(rr.height - oneRow)) : 0;
+    if (ex !== extra) {
+      extra = ex;
+      pass.style.setProperty('--bcn-extra', `${ex}px`);
+    }
+    const pr = pass.getBoundingClientRect();
+    const unit = (pr.height - ex) / PASSAGE_SCREENS;
+    const br = block.getBoundingClientRect();
+    const foot = (rr.bottom - pr.top - ex) / unit;
     pageTop = pr.top + Y;
+    pass.dataset.ins = ex > 0 ? `${foot.toFixed(4)},${(ex / unit).toFixed(4)},${ex}` : '';
     lay = {
       width: document.documentElement.clientWidth,
       left: host.getBoundingClientRect().left,
-      rail: window.innerWidth >= 960 ? pr.left : 0,
+      rail: wide ? pr.left : 0,
       unit,
       view: window.innerHeight,
-      row: [(br.top - pr.top) / unit, (rr.bottom - pr.top) / unit],
+      row: [(br.top - pr.top) / unit, foot],
+      ins: ex > 0 ? [foot, ex / unit] : undefined,
       title: NO_TITLE,
     };
   };

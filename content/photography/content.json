@@ -6034,6 +6034,11 @@
             "w": 2200,
             "avif": "/photos/barcelona-20250308-001/2200.avif",
             "webp": "/photos/barcelona-20250308-001/2200.webp"
+          },
+          {
+            "w": 3200,
+            "avif": "/photos/barcelona-20250308-001/3200.avif",
+            "webp": "/photos/barcelona-20250308-001/3200.webp"
           }
         ],
         "sha256": {
@@ -6044,7 +6049,9 @@
           "/photos/barcelona-20250308-001/1440.avif": "ed62e1a20dd6027118e93308cec3a40f4b71eaf2aab38c535667519bd86e1559",
           "/photos/barcelona-20250308-001/1440.webp": "d163792d15b337ab774c847df934b5c87ba7d0ec170604efeb9ab426b1d786f4",
           "/photos/barcelona-20250308-001/2200.avif": "ae4da585d822d74c4d43c16fffb134e3f4dba0518975d876a1baceecfd3cdc78",
-          "/photos/barcelona-20250308-001/2200.webp": "3c792d8646ba2e489b739f2cd49b2d22085949152cad3404ae735f0067646587"
+          "/photos/barcelona-20250308-001/2200.webp": "3c792d8646ba2e489b739f2cd49b2d22085949152cad3404ae735f0067646587",
+          "/photos/barcelona-20250308-001/3200.avif": "683c45958dfbae6b6b5c39a595955921d97d52ee127b97e98b530a679fd8ed4f",
+          "/photos/barcelona-20250308-001/3200.webp": "c8a83f6ccc199afce92bbd71dbc813e45063d7406a0c92f07279c3ea73ed415c"
         }
       },
       "people": "none"
@@ -6278,6 +6285,11 @@
             "w": 2200,
             "avif": "/photos/barcelona-20250309-002/2200.avif",
             "webp": "/photos/barcelona-20250309-002/2200.webp"
+          },
+          {
+            "w": 3200,
+            "avif": "/photos/barcelona-20250309-002/3200.avif",
+            "webp": "/photos/barcelona-20250309-002/3200.webp"
           }
         ],
         "sha256": {
@@ -6288,7 +6300,9 @@
           "/photos/barcelona-20250309-002/1440.avif": "bc60aa10744d720787d932f9bb8348809db4302952d7e2c52a317f2c760080d5",
           "/photos/barcelona-20250309-002/1440.webp": "b2b956338233019513cd7b09e38521ce4f4beea7f62426d9d584e897a5bfa16e",
           "/photos/barcelona-20250309-002/2200.avif": "0cb77ac168b87836d60c9a619549b972186983e868a04f062fb33466bfe64d38",
-          "/photos/barcelona-20250309-002/2200.webp": "19b31f5550cd6cfc02f06d23416d672e45b57efe26889af0205350726c465eb1"
+          "/photos/barcelona-20250309-002/2200.webp": "19b31f5550cd6cfc02f06d23416d672e45b57efe26889af0205350726c465eb1",
+          "/photos/barcelona-20250309-002/3200.avif": "af9bf1491f7aecc4617a579d2ee02140516fe29a61893235a5a321aef7eb607b",
+          "/photos/barcelona-20250309-002/3200.webp": "28539d776339f0bcab2e250c691ba9710866c6301f5a83fef1aefdfde779327c"
         }
       },
       "people": "none"

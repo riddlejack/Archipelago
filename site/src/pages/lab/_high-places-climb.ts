@@ -78,7 +78,8 @@
 // is half in view to the climb's first instant a little before the dusk's foot. Its last frame is the
 // climb's first: the same camera, the same instant, every evening term at nothing.
 //
-// The loop: 21 s of climb, 15 s held at the top, then the first seconds of the next climb under a slow fade
+// The loop: 10.5 s of climb, 7.5 s held at the top (21 and 15 with ?climbpace=1x, the pace until October 28, 2026),
+// then the first seconds of the next climb under a slow fade
 // of the top's last frame. It runs on its own clock; scroll only decides whether it is on screen, and the
 // clock stops while it is off screen or the page is hidden, so leaving and returning carries on. Reached from
 // the dusk it starts at the foot (the dusk's last frame); reached any other way the first arrival is a third
@@ -134,16 +135,24 @@ const cam0 = nums('cam', 3);
 const town0 = nums('town', 2);
 const stair0 = nums('stair', 3);
 
+/** How fast the loop runs: twice the October 5 pace since October 28, 2026 (Jack asked for the whole section to run faster; friends shown the room did not see why the screen changed, nor scroll far enough to see
+ *  it all). ?climbpace=1x is the pace before (the room's band is as long as it was then too: _Night.astro). */
+export const CLIMB_PACE = Q.get('climbpace') === '1x' ? 1 : 2;
+/** ...and how much shorter the room's band is in scroll at that pace: two thirds as long (at half as long the titles
+ *  lost their time on a fling and, on a page just loaded, the scene was not ready before the climb's stretch was by) */
+export const CLIMB_SCROLL = CLIMB_PACE === 2 ? 1.5 : 1;
+
 export const CLIMB = {
   /** seconds: the climb, the hold at the top, the fade into the next round */
-  // (the climb was 45 s until October 5, when Jack asked for it twice as quick)
-  climb: 21,
-  hold: 15,
-  fade: 3,
+  // (the climb was 45 s until October 5, when Jack asked for double the speed; 21 s
+  // until October 28, and 10.5 s since)
+  climb: 21 / CLIMB_PACE,
+  hold: 15 / CLIMB_PACE,
+  fade: 3 / CLIMB_PACE,
   /** seconds of easing at each end of the climb */
-  ease: 1.5,
+  ease: 1.5 / CLIMB_PACE,
   /** where the loop's clock stands on the first arrival (unless the dusk hands it over) */
-  enter: 6.5,
+  enter: 6.5 / CLIMB_PACE,
   /** the camera at the valley station: field across, tilt and bearing, degrees */
   hfov0: cam0?.[2] ?? 80,
   pitch0: cam0?.[1] ?? 15,
@@ -153,7 +162,8 @@ export const CLIMB = {
   pitchTown: town0?.[1] ?? -5.5,
   /** megapixels */
   cap: 5,
-  /** the title holds while the band has scrolled less than this share of a screen past the top */
+  /** the title holds while the band has scrolled less than this share of a screen past the top (as long at twice the
+   *  pace: a slow scroll still reads it) */
   titleUntil: 0.5,
   /** and at least this long after an arrival, seconds */
   titleFor: 2.6,
@@ -161,10 +171,11 @@ export const CLIMB = {
 };
 
 export const DUSK = {
-  /** the scroll, in screens from the passage's top, at which the dusk starts and (before its foot) ends */
-  from: -0.5,
-  beforeFoot: 0.12,
-  /** its title stands until the passage has scrolled this share of a screen past the top */
+  /** the scroll, in screens from the passage's top, at which the dusk starts and (before its foot) ends (the room's
+   *  passage is shorter at twice the climb's pace, CLIMB_SCROLL, and so is all of this) */
+  from: -0.5 / CLIMB_SCROLL,
+  beforeFoot: 0.12 / CLIMB_SCROLL,
+  /** its title stands until the passage has scrolled this share of a screen past the top (as long at twice the pace) */
   titleUntil: 0.5,
   /** seconds: the climb's frame over the dusk's, when the page is scrolled back up into the dusk */
   back: 0.7,

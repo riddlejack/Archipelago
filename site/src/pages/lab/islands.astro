@@ -90,6 +90,11 @@ const LABEL_INK: Record<(typeof ORDER)[number], 'dark' | 'light'> = {
   'holy-cities': 'dark',
   wyoming: 'dark',
 };
+/** The label's ink with nothing on its glyphs (?labelink=ink, the default since October 28, 2026: Jack disliked the dark edge and drop on the white words, worst on the lower lines). Where LABEL_INK is white only
+ *  because of that edge, the ink the ground holds best bare: High places' wall at its start view, measured with the
+ *  words hidden (the worst tenth of the ground behind each line), holds the dark ink at 4.7, 6.9 and 3.4 to 1 (place,
+ *  moment, line) and white at 1.5, 1.4 and 1.4. Abisko's night holds white at 8.7 to 13 to 1, bare. */
+const LABEL_INK_BARE: Record<(typeof ORDER)[number], 'dark' | 'light'> = { ...LABEL_INK, 'high-places': 'dark' };
 /** Where the lines under the place cross more than plain sky (Australia's sea, Wyoming's range, High places' wall),
  *  they keep the place's own ink: the second step of grey gave way there. */
 const LABEL_BUSY: readonly string[] = ['high-places', 'australia', 'wyoming'];
@@ -169,7 +174,7 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
               <section class="room" data-room-words={r.id} hidden={r.id !== firstShown} data-cover={r.cover ? `${r.cover.id} ${r.cover.w} ${r.cover.h}` : undefined} data-opener-srcset={r.opener?.srcset} data-opener-sizes={r.opener?.sizes}>
                 {/* Model 1 (the framed landing): where and when the island is, at its top left over its own sky (fixed to
                     the window; it comes and goes with the room's words and with the bar at Enter) */}
-                <div class="room__label" data-ink={LABEL_INK[r.id]} data-busy={LABEL_BUSY.includes(r.id) ? '' : undefined}>
+                <div class="room__label" data-ink={LABEL_INK[r.id]} data-bare={LABEL_INK_BARE[r.id]} data-busy={LABEL_BUSY.includes(r.id) ? '' : undefined}>
                   <p class="room__label-place">{r.label.place}</p>
                   <p class="room__label-when">{r.label.when}</p>
                   <p class="room__label-line">{r.label.modelled}</p>
@@ -345,6 +350,11 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
           else isl = sessionStorage.getItem('photo-isl');
         } catch (e) {}
         document.documentElement.setAttribute('data-isl', isl === 'r10' ? 'r10' : 'm1');
+        // the white words' treatment over the island (Model 1; October 28, 2026): ink, the default (nothing on the
+        // label's glyphs, its ink the one its ground holds bare); scrim (white, over a soft shade from the top left
+        // corner); edge (the 1 px dark line and drop of October 24)
+        var li = q.get('labelink');
+        document.documentElement.setAttribute('data-labelink', li === 'scrim' || li === 'edge' ? li : 'ink');
       })();
       (function () {
         var id = new URLSearchParams(location.search).get('island');
@@ -1819,6 +1829,33 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
   /* over a busy ground the lines keep the place's ink; the place's size carries the hierarchy */
   html[data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label[data-busy] {
     --l-ink-2: var(--l-ink);
+  }
+  /* The label's words with nothing on their glyphs (October 28, 2026; ?labelink=edge is the edge above). ink, the
+     default: each label in the ink its island's ground holds bare (data-bare, LABEL_INK_BARE): white on Abisko's
+     night, the kit's dark ink everywhere else, High places' wall included. scrim: the white stays white, on a soft
+     shade that falls from the window's top left corner over the label's ground and out to nothing, with no edge to it */
+  html[data-labelink='ink'][data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label,
+  html[data-labelink='scrim'][data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label {
+    text-shadow: none;
+  }
+  html[data-labelink='ink'][data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label[data-bare='dark'] {
+    --l-ink: var(--g12);
+  }
+  html[data-labelink='ink'][data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label[data-bare='dark']:not([data-busy]) {
+    --l-ink-2: color-mix(in srgb, var(--g12) 82%, transparent);
+  }
+  @media (min-width: 720px) {
+    html[data-labelink='scrim'][data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label[data-ink='light']::before {
+      content: '';
+      position: fixed;
+      z-index: -1;
+      left: 0;
+      top: var(--nav-h);
+      width: min(1700px, 90vw);
+      height: 620px;
+      background: radial-gradient(ellipse 100% 100% at 0 0, rgb(0 0 0 / 0.5) 0%, rgb(0 0 0 / 0.4) 30%, rgb(0 0 0 / 0.18) 62%, rgb(0 0 0 / 0.05) 85%, transparent 100%);
+      pointer-events: none;
+    }
   }
   html[data-landing='framed'][data-isl='m1'] .room__label-place {
     font: var(--weight-nav) var(--t-h2) / 1.12 var(--font-nav);

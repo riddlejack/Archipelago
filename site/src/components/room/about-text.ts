@@ -16,7 +16,7 @@
 // Status words are the dossier's: verified (rechecked, with a receipt), reported (a log or status file says so),
 // derived (arithmetic shown). Nothing the dossier marks open is used. The pictures and where each came from are listed
 // in site/public/about/<id>-room/SOURCES.md.
-import type { AboutPanel } from '../../islands/page/about-types';
+import type { RoomAboutPanel } from '../../islands/page/about-types';
 import type { IslandId } from '../../islands/page/words';
 
 const OSM = 'https://www.openstreetmap.org/copyright';
@@ -26,7 +26,7 @@ const COPERNICUS_DEM = 'https://dataspace.copernicus.eu/explore-data/data-collec
 /** The Copernicus DEM's notice, as the rooms' colophons print it. */
 const COPERNICUS_DEM_FROM = 'Copernicus DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018';
 
-export const ABOUT: Record<IslandId, AboutPanel> = {
+export const ABOUT: Record<IslandId, RoomAboutPanel> = {
   abisko: {
     id: 'abisko',
     stood: {
@@ -59,15 +59,7 @@ export const ABOUT: Record<IslandId, AboutPanel> = {
       { what: 'Weather, modelled', from: 'Open-Meteo Historical Weather API (ECMWF IFS)', licence: 'CC BY 4.0', href: OPEN_METEO },
       { what: 'Outline of Torneträsk', from: 'OpenStreetMap contributors', licence: 'ODbL', href: OSM },
     ],
-    hard: {
-      // receipt: the exports' dates (IMG_1384 2024:12:21, IMG_1411 2025:01:06), stripped and upscaled: abisko-room.md:102-106
-      //   (reported, docs/photography-run/sheets/abisko.md) and :172; the trip 20 to 24 March 2025: abisko-room.md:5
-      before:
-        'My best aurora frames came out of Lightroom on my phone stripped of their capture data, dated December 2024 and January 2025 for a March trip. A sky split night by night would claim more than the files hold.',
-      // receipt: only the headlamp frames carry a real time, as ticks on the trace: abisko-room.md:108 (reported) and :172
-      after:
-        'So the room names no night. One sky replays all four from the record, and only the headlamp frames, which kept their time, are marked on it.',
-    },
+    // (no "hard part": the one it had, the aurora frames' dates, is not told, by Jack's word of October 28, 2026)
     // receipt: the moon's highest on 20 to 23 March 2025 was −4.2°, −6.5°, −7.4°, −6.7°: abisko-room.md:219 (verified),
     //   receipts/abisko-room/sun-moon.txt:9-12
     notice: 'The moon never rose on any of my four nights; at its highest it stayed 4.2° below the horizon.',
@@ -139,7 +131,21 @@ export const ABOUT: Record<IslandId, AboutPanel> = {
 
   'high-places': {
     id: 'high-places',
+    // The room without the stack (October 28, 2026: the 68 frames no longer build on the page, ?stack=on brings them
+    // back with the panel below). Draft for Jack: the stack's sentence and its number taken out, the rest unchanged.
+    // receipt: as the stack's panel below (high-places-room.md:52, 115)
     stood: {
+      text: 'I made the lake photograph standing in the Hallstätter See with my tripod in the water, from 7:02 am on 28 April 2025. Below its foot the reflection carries on and becomes the lake under the page.',
+      number: '68 frames over 62 seconds, averaged into one',
+      picture: {
+        src: '/about/high-places-room/sixty-eight-frames.jpg',
+        width: 1600,
+        height: 960,
+        alt: 'Hallstatt across the lake, its church tower and houses sharp, the water below still rippled as the frames average.',
+        caption: '40 of the 68 frames averaged, partway to the finished photograph.',
+      },
+    },
+    stoodWhen: { root: "[data-hp-stack='on']", stood: {
       // receipt: 68 frames, 06:02:22 to 06:03:24 on the camera = 07:02:22 to 07:03:24 CEST on 28 April 2025, a 62 s span:
       //   high-places-room.md:52 (verified), receipts/high-places-room/records-recount.txt:29; the tripod sank (frames
       //   drift up to 5.07 px): high-places-room.md:113 (verified); the reflection carried 428 rows past the foot until
@@ -156,7 +162,7 @@ export const ABOUT: Record<IslandId, AboutPanel> = {
         alt: 'Hallstatt across the lake, its church tower and houses sharp, the water below still rippled as the frames average.',
         caption: 'Partway through: 40 of the 68 frames averaged.',
       },
-    },
+    } },
     made: [
       { what: 'Elevation, 30 m', from: COPERNICUS_DEM_FROM, licence: 'Copernicus DEM licence', href: COPERNICUS_DEM },
       { what: 'Funicular, streets and lake', from: 'OpenStreetMap contributors', licence: 'ODbL 1.0', href: OSM },

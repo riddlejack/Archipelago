@@ -33,12 +33,19 @@ interface Props {
 const { id, class: cls } = Astro.props;
 
 const panel = ABOUT[id];
-const lead = panel?.stood.picture;
-const pair = panel?.hard.pictures;
+// "Where I stood", and the one shown in its place while a switch of the room's is on (the root's flag)
+const stoods = panel ? [{ stood: panel.stood, when: '' }, ...(panel.stoodWhen ? [{ stood: panel.stoodWhen.stood, when: panel.stoodWhen.root }] : [])] : [];
+const whenCss = panel?.stoodWhen
+  ? `:root${panel.stoodWhen.root} [data-about-stood='default'],:root:not(${panel.stoodWhen.root}) [data-about-stood='when']{display:none}`
+  : '';
+const pair = panel?.hard?.pictures;
 // (lazy: the pictures are not fetched until the entry is opened and they come near the window)
 const img = (p: AboutPicture) => ({ src: p.src, width: p.width, height: p.height, alt: p.alt, loading: 'lazy' as const, decoding: 'async' as const });
 ---
 
+{
+  whenCss && <style is:inline set:html={whenCss} />
+}
 {
   panel && (
     <details class:list={['room-about', cls]} data-room-about={id}>
@@ -49,29 +56,31 @@ const img = (p: AboutPicture) => ({ src: p.src, width: p.width, height: p.height
         </svg>
       </summary>
       <dl class="room-about__body">
-        <div>
+        {stoods.map(({ stood, when }) => (
+        <div data-about-stood={panel.stoodWhen ? (when ? 'when' : 'default') : undefined}>
           <dt>Where I stood</dt>
           <dd>
-            <p>{panel.stood.text}</p>
+            <p>{stood.text}</p>
             <figure class="room-about__fig">
-              {lead &&
-                (lead.survey ? (
+              {stood.picture &&
+                (stood.picture.survey ? (
                   <div class="kit-figure__body kit-figure__body--survey">
-                    <img {...img(lead)} />
+                    <img {...img(stood.picture)} />
                     {['tl', 'tr', 'bl', 'br'].map((c) => (
                       <span class={`kit-figure__reg kit-figure__reg--${c}`} aria-hidden="true" />
                     ))}
                   </div>
                 ) : (
-                  <img {...img(lead)} />
+                  <img {...img(stood.picture)} />
                 ))}
               <figcaption>
-                <span class="room-about__number">{panel.stood.number}</span>
-                {lead?.caption && <span class="room-about__cap">{lead.caption}</span>}
+                <span class="room-about__number">{stood.number}</span>
+                {stood.picture?.caption && <span class="room-about__cap">{stood.picture.caption}</span>}
               </figcaption>
             </figure>
           </dd>
         </div>
+        ))}
         <div>
           <dt>What it is made of</dt>
           <dd>
@@ -87,6 +96,7 @@ const img = (p: AboutPicture) => ({ src: p.src, width: p.width, height: p.height
             </ul>
           </dd>
         </div>
+        {panel.hard && (
         <div>
           <dt>The hard part</dt>
           <dd>
@@ -104,6 +114,7 @@ const img = (p: AboutPicture) => ({ src: p.src, width: p.width, height: p.height
             )}
           </dd>
         </div>
+        )}
         {panel.notice && (
           <div>
             <dt>You would not notice</dt>

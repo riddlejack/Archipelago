@@ -211,6 +211,7 @@ uniform float uDither;
 uniform float uRail;        // the photo column's left edge (the rail's right), CSS px; 0 where there is no rail
 uniform float uCol;         // the photo column's width, CSS px
 uniform vec2 uRow;          // the photographs' row with its label: top and foot, screens down the passage
+uniform vec2 uIns;          // a stretch the page inserts (heldU in the module): from, length, screens; length 0: none
 uniform vec4 uTitleB;       // the title's text: left and right (CSS px), top and foot (screens down the passage)
 uniform float uEnds;        // 1: the passage ends on the flat colours uTop and uDeep; 0: it fades to nothing over the page's own ground
 uniform vec3 uPtr[8];       // the pointer's trail: x, y on the passage (CSS px), strength
@@ -444,6 +445,12 @@ void main() {
   vec2 p = fc / uScale + vec2(0.0, uPan);
   float aa = 0.6 / uScale;  // about a device pixel, CSS px
   float u = p.y / uVH;
+  // (the page's inserted stretch: the ground stands there as at its top, and all under it is that much further down;
+  // the land's frame below keeps the real place, so its grain runs on through the stretch)
+  if (uIns.y > 0.0 && u > uIns.x) u = max(uIns.x, u - uIns.y);
+  // (the place down the passage, CSS px, as the passage is laid out: what is measured from the shore or the wet front
+  // is measured on this)
+  float py = u * uVH;
   if (u <= 0.0) { outColor = uEnds > 0.5 ? vec4(uTop, 1.0) : vec4(0.0); return; }
   if (u >= uLen || uDebug == 1.0) { outColor = uEnds > 0.5 ? vec4(uDeep, 1.0) : vec4(0.0); return; }
   // (below the beach the passage draws nothing: the sea's canvas is the picture)
@@ -604,7 +611,7 @@ void main() {
   // under the rail the wet ground begins at one edge, as a soaked patch of sand does (the rail's ink turns on it)
   float yF = uVH * (${FRONT.u.toFixed(4)} + ${FRONT.a1.toFixed(4)} * sin(p.x / ${FRONT.k1.toFixed(1)} + ${FRONT.p1.toFixed(2)}) + ${FRONT.a2.toFixed(4)} * sin(p.x / ${FRONT.k2.toFixed(1)} + ${FRONT.p2.toFixed(2)}));
   float fw = 1.5 + 0.16 * uVH * railT * railT;   // (crisp under the rail's words, feathering out into the column's own front)
-  wet = mix(ss(-fw, fw, p.y - yF - 0.3 * fw + (cA.w - 0.5) * 2.0 * (fw - 1.5)), wet, ss(0.2, 1.0, railT));
+  wet = mix(ss(-fw, fw, py - yF - 0.3 * fw + (cA.w - 0.5) * 2.0 * (fw - 1.5)), wet, ss(0.2, 1.0, railT));
 
   // ---- fresh drops on the sand
   float rainZone = ss(0.5, 0.88, u) * (1.0 - ss(2.25, 2.85, u));
@@ -711,7 +718,7 @@ void main() {
     float cL = A * (1.0 + 0.35 * clump) - eM * 0.9 + 0.12 * clump;
     cL = mix(min(cL, 1.4), -0.6, bare);   // (bare ground under the title and the first labels)
     cL = mix(cL, max(cL, 1.3), lfG);
-    float gEnd = 1.0 - ss(greenEnd - 0.12 * uVH, greenEnd + 0.03 * uVH, p.y);
+    float gEnd = 1.0 - ss(greenEnd - 0.12 * uVH, greenEnd + 0.03 * uVH, py);
     cL *= gEnd;
     cL *= ss(-2.5, 0.5, dW);                       // (blades lie a little way over the water)
     cL = min(cL, 1.3);

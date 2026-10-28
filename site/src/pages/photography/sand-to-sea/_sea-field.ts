@@ -12,7 +12,7 @@
 //                top to just above the horizon at that foot
 //   ending       the screen after the last photograph ([data-sts-sea-end])
 import { SEA_FOOT_LIGHTEST, seaGroundAt, type SeaLayout, type SeaRegime } from '../../lab/_sand-to-sea-sea';
-import { PASSAGE_SCREENS, SHORE_U } from '../../lab/_sand-to-sea-greening';
+import { PASSAGE_SCREENS, SHORE_U, insertOf } from '../../lab/_sand-to-sea-greening';
 
 export type Lab = [number, number, number];
 export interface SeaMeasure {
@@ -81,7 +81,9 @@ export function measureSea(room: HTMLElement): SeaMeasure | null {
   // the open sea, one water (Jack, October 5: the join had looked pasted on, faded in by opacity alone). Without the passage (no slot): from #mallorca's top, open water.
   const pass = room.querySelector<HTMLElement>('[data-sts-slot="greening"]')?.parentElement ?? null;
   const pb = pass ? box(pass) : null;
-  const shoreY = pb ? pb.t + (SHORE_U / PASSAGE_SCREENS) * (pb.b - pb.t) : null;
+  // (less the stretch the page inserts beside the Barcelona rows, _greening.ts, which is above the shore)
+  const ins = insertOf(pass);
+  const shoreY = pb ? pb.t + (SHORE_U / PASSAGE_SCREENS) * (pb.b - pb.t - ins.px) + ins.px : null;
   const top = shoreY != null ? shoreY - SEA_ABOVE_SHORE * view : box(mall).t;
   const eb = box(end);
   const bottom = eb.b;

@@ -47,6 +47,17 @@ const screenCss = `@media (min-width: 960px){${FULL_SCREEN.map((id) => `.room[da
     <meta name="theme-color" content={amb.hex} />
     <title>{title}</title>
     <style is:inline set:html={screenCss}></style>
+    {/* The room's switches of October 28, 2026, on the root before the first paint (the styles read them):
+        ?stack=on, the 68 frames building into the opening photograph (_HoldStill.astro, _lake.ts);
+        ?climbpace=1x, the dusk and the climb at their pace before (_Night.astro, lab/_high-places-climb.ts) */}
+    <script is:inline>
+      (function () {
+        var q = new URLSearchParams(location.search);
+        var r = document.documentElement;
+        if (q.get('stack') === 'on') r.dataset.hpStack = 'on';
+        if (q.get('climbpace') === '1x') r.dataset.hpClimbpace = '1x';
+      })();
+    </script>
   </head>
   <body style={`background:${amb.hex}`}>
     <Room room={room} photos={roomPhotos()}>
@@ -132,8 +143,13 @@ const screenCss = `@media (min-width: 960px){${FULL_SCREEN.map((id) => `.room[da
   .room[data-room='high-places'] #hallstatt-evening > h2.visit__label {
     padding-top: 150px;
   }
-  /* room under the alpenglow photograph for the pink to stay and the dusk to come down (Jack, October 5, 2026) */
+  /* room under the alpenglow photograph for the pink to stay and the dusk to come down (Jack, October 5, 2026); two
+     thirds of a screen since October 28, 2026, when the dusk and the climb under it went twice as fast and two thirds
+     as long (_Night.astro), a whole screen with ?climbpace=1x */
   .room[data-room='high-places'] #sunset {
+    padding-bottom: 67vh;
+  }
+  :root[data-hp-climbpace='1x'] .room[data-room='high-places'] #sunset {
     padding-bottom: 100vh;
   }
   .room[data-room='high-places'] #colophon {

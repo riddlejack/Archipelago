@@ -39,6 +39,13 @@ const NIGHT_CSS = 'oklch(0.175 0.042 262)';
     <meta name="color-scheme" content="dark light" />
     <meta name="theme-color" content={NIGHT_CSS} />
     <title>{title}</title>
+    {/* the Barcelona rows' switch, on the root before the first paint (_Greening.astro): ?barcelona=one-two | row */}
+    <script is:inline>
+      (function () {
+        var v = new URLSearchParams(location.search).get('barcelona');
+        if (v === 'one-two' || v === 'row') document.documentElement.dataset.stsBarcelona = v;
+      })();
+    </script>
   </head>
   <body style={`background:${NIGHT_CSS}`} data-day-ground={ground.dayHex}>
     <Room room={room} photos={roomPhotos()}>

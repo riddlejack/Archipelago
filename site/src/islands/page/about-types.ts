@@ -26,15 +26,30 @@ export interface AboutCredit {
   href?: string;
 }
 
+export interface AboutStood {
+  text: string;
+  number: string;
+  picture: AboutPicture;
+}
+
 export interface AboutPanel {
   /** the island's or room's id (islands/page/words.ts IslandId) */
   id: string;
   /** "Where I stood": two or three first-person sentences, the one number, the proof picture */
-  stood: { text: string; number: string; picture: AboutPicture };
+  stood: AboutStood;
   /** "What it is made of": the datasets and models, as credits */
   made: AboutCredit[];
   /** "The hard part": one wall, as a before and an after (one to three sentences each), with pictures where they exist */
   hard: { before: string; after: string; pictures?: [AboutPicture, AboutPicture] };
   /** one optional line under it all, headed "You would not notice": a single precision fact */
   notice?: string;
+}
+
+/** A room's panel (components/room/about-text.ts): an island's, and two things only a room's has. */
+export interface RoomAboutPanel extends Omit<AboutPanel, 'hard'> {
+  /** "Where I stood" while one of the room's switches is on (`root`: a selector the root element matches then, e.g.
+   *  [data-hp-stack='on'] for High places' ?stack=on), shown in place of `stood` */
+  stoodWhen?: { root: string; stood: AboutStood };
+  /** may be left out (Abisko's, since October 28, 2026) */
+  hard?: AboutPanel['hard'];
 }

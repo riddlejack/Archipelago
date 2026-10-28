@@ -35,7 +35,7 @@ import edgesDoc from './_edges.json';
 import { backCrest, fieldLab, frontCrest, nightGeom, publishNightEnds, type NightGeom } from './_night-sky-field';
 import { SCREENS as GREEN_SCREENS, WET_REACH, WET_U, greeningLab, wetEdgeU } from './_greening-field';
 import { GROUND_FROM as DUNES_GROUND_FROM, dunesCardRange, dunesLab, dunesRailInk } from './_dunes-field';
-import { MARKS as GREEN_MARKS } from '../../lab/_sand-to-sea-greening';
+import { MARKS as GREEN_MARKS, heldU, insertOf } from '../../lab/_sand-to-sea-greening';
 import { seaField } from './_sea-field';
 
 type Lab = [number, number, number];
@@ -159,7 +159,7 @@ if (q !== 'off') {
   // takes both inks, each on its own side of the line. `top`..`bot`: the edge's reach under the rail, page y.
   let wetEdge: { top: number; bot: number; h: number } | null = null;
   // the greening's marks down the passage (page y), and the instrument's bars that fill as each is reached
-  let green: { top: number; unit: number; bars: { el: HTMLElement; u: number; g: string }[] } | null = null;
+  let green: { top: number; unit: number; ins: [number, number]; bars: { el: HTMLElement; u: number; g: string }[] } | null = null;
   // The night sky's dawn under the rail (one change of ink, at the dunes' crest): the sky stays dark down to the crest
   // (_night-sky-field.ts), the dunes are light from it, so the rail's ink is light above the crest and dark under it.
   // A block the crest is crossing takes both, each on its own side of the crest's line (the crest drawn as the text's
@@ -344,10 +344,14 @@ if (q !== 'off') {
     if (gg) {
       // the greening (_greening-field.ts): the passage's ground under the rail, from this sand to this sea; the
       // room's own ground turns at the wet edge, where the rail's ink does
-      const unit = (gg.bottom - gg.top) / GREEN_SCREENS;
-      slots.push({ top: gg.top, bottom: gg.bottom, k: () => 0, col: (y, from, to) => greeningLab((y - gg.top) / unit, from, to) });
-      greenGap!.dataset.swap = (WET_U / GREEN_SCREENS - 0.03).toFixed(3);
-      green = { top: gg.top, unit, bars: [] };
+      // (beside the Barcelona rows the page inserts a stretch into the passage, _greening.ts: a screen is the passage's
+      // height without it, and the ground there stands as at its top)
+      const insert = insertOf(greenGap!.querySelector('.sts-pass--greening'));
+      const ins: [number, number] = [insert.from, insert.len];
+      const unit = (gg.bottom - gg.top - insert.px) / GREEN_SCREENS;
+      slots.push({ top: gg.top, bottom: gg.bottom, k: () => 0, col: (y, from, to) => greeningLab(heldU((y - gg.top) / unit, ins), from, to) });
+      greenGap!.dataset.swap = (((WET_U - 0.03 * GREEN_SCREENS) * unit) / (gg.bottom - gg.top)).toFixed(3);
+      green = { top: gg.top, unit, ins, bars: [] };
     }
 
     const n = Math.ceil(H / STEP) + 1;
@@ -447,7 +451,7 @@ if (q !== 'off') {
       const ids = ['dunes', 'atlas', 'formentor', 'monterosso'];
       const at = stops.findIndex((s) => s.id === 'barcelona');
       const G = green;
-      if (at >= 0) stops.splice(at + 1, 0, ...GREEN_MARKS.map((m, i) => ({ y: G.top + m.u * G.unit, id: ids[i] })));
+      if (at >= 0) stops.splice(at + 1, 0, ...GREEN_MARKS.map((m, i) => ({ y: G.top + (m.u + (G.ins[1] > 0 && m.u > G.ins[0] ? G.ins[1] : 0)) * G.unit, id: ids[i] })));
       G.bars = GREEN_MARKS.flatMap((m, i) => {
         const el = greening?.querySelector<HTMLElement>(`li[data-stop="${ids[i]}"]`);
         return el ? [{ el, u: m.u, g: '' }] : [];
@@ -550,7 +554,7 @@ if (q !== 'off') {
     heldInk(y);
     // the instrument through the greening: the bars empty over the dry sand and fill again as each mark is reached
     if (green) {
-      const um = (y + st.vh / 2 - green.top) / green.unit;
+      const um = heldU((y + st.vh / 2 - green.top) / green.unit, green.ins);
       const inside = um > 0 && um < GREEN_SCREENS;
       const dry = 1 - band(um, 0.1, 0.7);
       for (const b of green.bars) {
