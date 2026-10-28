@@ -1681,7 +1681,8 @@ export class CameraRig {
     // a locked island is not the wheel's: the page's scroll goes on (the Wyoming room's ask, October 9)
     if (this.isLocked) return;
     e.preventDefault();
-    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1;
+    // a line (Firefox's notch is three) at 33 px, so a notch is Chrome's 100 px (it was 16: Firefox zoomed at half speed)
+    const unit = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? innerHeight : 1;
     // a trackpad pinch arrives as small deltas with ctrl held
     const d = e.deltaY * unit * (e.ctrlKey ? 0.01 : 0.0012);
     this.touched();

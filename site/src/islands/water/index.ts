@@ -324,7 +324,7 @@ export interface WaterChecks {
   warm: () => WarmStatus;
   /** The bake (pipeline/water_warm.mjs): the four textures as they stand, packed as warm.ts writes them, as base64,
    *  with the fingerprint and the clock. */
-  state: () => Promise<{ fp: string; island: string; seconds: number; bytes: number; b64: string }>;
+  state: () => Promise<{ fp: string; portable: string; island: string; seconds: number; bytes: number; b64: string }>;
 }
 export interface WarmStatus {
   state: 'laid' | 'none' | 'off' | 'waiting' | 'failed';
@@ -336,6 +336,9 @@ export interface WarmStatus {
   /** where the file was decoded: on a worker, or here when a worker could not be had */
   on?: 'worker' | 'main';
   error?: string;
+  /** this sea's portable fingerprint (warm.ts), and whether the bake was found by it rather than by `fp` */
+  portable?: string;
+  byPortable?: boolean;
 }
 export interface EdgeSea {
   components: number;
@@ -578,6 +581,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
     return rest ? (k) => rest[k] : () => lv;
   };
   const warmFp = (): string => fingerprintOf({ ...warmParts, river: riverInfo }, [bed, solver.rest]);
+  const warmPortable = (): string => fingerprintOf({ ...warmParts, river: riverInfo }, [bed, solver.rest], true);
   let warming = false;
   let warmStatus: WarmStatus = { state: warmOff ? 'off' : isRiver ? 'waiting' : 'none', fp: null };
   const base = (import.meta.env?.BASE_URL ?? '/').replace(/\/$/, '');
@@ -651,12 +655,21 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
   /** Find this sea's bake and lay it; the reveal waits for it. */
   const warmStart = (): Promise<void> | null => {
     if (warmOff) return null;
-    const fp = warmFp();
-    const entry = WARM_STATES[fp];
-    warmStatus = { state: 'none', fp };
+    const own = warmFp();
+    const portable = warmPortable();
+    // the exact fingerprint (Chrome's, as baked), else the portable one: a browser whose Math differs in the last bits
+    let fp = own;
+    let entry: WarmEntry | undefined = WARM_STATES[own];
+    if (!entry) {
+      const hit = Object.entries(WARM_STATES).find(([, e]) => e.island === ctx.def.id && e.portable === portable);
+      if (hit) [fp, entry] = hit;
+    }
+    warmStatus = { state: 'none', fp: own, portable };
     if (!entry || entry.island !== ctx.def.id) return null;
     warming = true;
-    return lay(entry, fp);
+    return lay(entry, fp).then(() => {
+      warmStatus = { ...warmStatus, portable, byPortable: fp !== own };
+    });
   };
   if (!isRiver) {
     const p = warmStart();
@@ -1532,7 +1545,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
       const bytes = await packState(ctx.def.id, fp, nx, ny, solver.time, bed, stillOf(), isRiver, [r.H, r.V, f, m]);
       let t = '';
       for (let k = 0; k < bytes.length; k += 0x8000) t += String.fromCharCode(...bytes.subarray(k, k + 0x8000));
-      return { fp, island: ctx.def.id, seconds: solver.time, bytes: bytes.length, b64: btoa(t) };
+      return { fp, portable: warmPortable(), island: ctx.def.id, seconds: solver.time, bytes: bytes.length, b64: btoa(t) };
     },
     run: async (seconds) => {
       await claim();

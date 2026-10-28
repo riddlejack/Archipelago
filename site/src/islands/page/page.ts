@@ -134,7 +134,7 @@ function presentMark(): { show: () => Promise<number | null>; drop: () => void }
 }
 
 export function startPage(): void {
-  if (/[?&]diag=/.test(location.search)) void import('./diag').then((m) => m.startDiag()); // diag.ts: ?diag=1
+  if (/[?&]diag(=|&|$)/.test(location.search)) void import('./diag').then((m) => m.startDiag()); // diag.ts: ?diag or ?diag=1
   const host = document.getElementById('island');
   const words = document.querySelector<HTMLElement>('[data-words]');
   if (!host || !words) return;

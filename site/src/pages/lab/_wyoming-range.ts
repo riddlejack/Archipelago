@@ -1146,7 +1146,9 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
     let scale = Math.min(dpr, Math.sqrt(MAX_PIXELS / (cssW * cssH))) * tier;
     // within a few per cent of one canvas pixel to two of the screen's: exactly that, so every column of the
     // stretch falls on the screen's own pixels and none is smeared across two
-    if (dpr === 2 && Math.abs(scale - 1) < 0.06) scale = 1;
+    // (at any ratio, not only 2: at 1.25 or 1.5 the stretch was smeared too; the devices audit, October 28)
+    const k = Math.max(1, Math.round(dpr / scale));
+    if (Math.abs((scale * k) / dpr - 1) < 0.06) scale = dpr / k;
     // the fine path: the screen's own pixels (to 2x), whatever the window's size, less only on the governor's tiers
     if (fine) scale = Math.min(dpr, 2, Math.sqrt(FINE_MAX_PIXELS / (cssW * cssH))) * tier;
     const w = Math.max(2, Math.round(cssW * scale));

@@ -141,6 +141,19 @@ function deviceInputs(renderer: unknown, canvas: HTMLCanvasElement, backend: 'we
         adapter = [i.vendor, i.architecture, i.device, i.description].filter(Boolean).join(' ');
         fallback = i.isFallbackAdapter === true;
       }
+      // Chrome names a WebGPU adapter by vendor and architecture only ('apple metal-3', 'amd rdna-3', 'nvidia
+      // pascal'), which the rule cannot class (every Mac read as unknown, an AMD APU and an MX as strong; the devices
+      // audit, October 28): WebGL's renderer string from a throwaway context names the part. Only where it names the
+      // same vendor, so a hybrid laptop's integrated part is not read for its discrete one.
+      try {
+        const probe = document.createElement('canvas').getContext('webgl2');
+        const ext = probe?.getExtension('WEBGL_debug_renderer_info');
+        const gl = probe ? String(probe.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : probe.RENDERER)) : '';
+        (probe?.getExtension('WEBGL_lose_context') as { loseContext(): void } | null)?.loseContext();
+        if (gl && i?.vendor && gl.toLowerCase().includes(i.vendor.toLowerCase())) adapter += ` ${gl}`;
+      } catch {
+        // the WebGPU string alone
+      }
     }
   } catch {
     // no string: the rule reads an unknown part (tier 0)
@@ -932,9 +945,12 @@ async function build(
       let moving = paused ? false : rig.update(dt);
       let landed: (() => void) | null = null;
       if (flight) {
-        // the descent's clock is the drawn frames' (dt is capped, so a long frame does not jump the camera)
+        // the descent's clock is the drawn frames' (dt is capped, so a long frame does not jump the camera); at the
+        // floor with its sheds on, a machine whose every frame is long, up to half a second (a software renderer at 0.4
+        // fps took 84 s for a 3.5 s descent; the devices audit, October 28)
         const end = flight.dir > 0 ? 1 : 0;
-        descentP = Math.min(1, Math.max(0, descentP + (flight.dir * dt) / flight.seconds));
+        const stepS = governor.floor ? Math.min(0.5, lastDrawn ? (now - lastDrawn) / 1000 : 0) : dt;
+        descentP = Math.min(1, Math.max(0, descentP + (flight.dir * stepS) / flight.seconds));
         if (flight.fly) {
           rig.fly(descentP);
           if (!matching) cover?.(descentP, ctx);

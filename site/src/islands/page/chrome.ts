@@ -60,6 +60,18 @@ const LEARNED_KEY = 'islands-keys-learned';
 export function wireKeys(root: HTMLElement): void {
   const caps = [...document.querySelectorAll<HTMLElement>('[data-key]')];
   if (!caps.length) return;
+  // the letters as the visitor's layout prints them (the keys are physical, camera.ts reads e.code: on AZERTY W A S D
+  // are Z Q S D); where the browser cannot say (Firefox, Safari), as written
+  const kb = (navigator as Navigator & { keyboard?: { getLayoutMap?: () => Promise<Map<string, string>> } }).keyboard;
+  void kb?.getLayoutMap?.()
+    .then((m) => {
+      for (const c of caps) {
+        const code = c.dataset.key!;
+        const ch = /^Key[A-Z]$/.test(code) ? m.get(code) : undefined;
+        if (ch && /^\p{L}$/u.test(ch)) c.textContent = ch.toUpperCase();
+      }
+    })
+    .catch(() => {});
   const capFor = (code: string): HTMLElement | undefined => caps.find((c) => c.dataset.key!.split(' ').includes(code));
   let learned = false;
   try {

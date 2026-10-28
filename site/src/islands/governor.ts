@@ -647,7 +647,9 @@ export class IslandGovernor {
   tick(dt: number, now: number, drew: boolean): void {
     // a gap (a hidden page, a pause, a stall) forgets the window; an interval over 250 ms after another over 120 ms
     // is a slow machine's frame, and is judged (THE START)
-    const gap = dt <= 0 || dt > 2000 || (dt > 250 && this.prevDt <= 120);
+    // (THE SIXTY POLICY: a gap is over 10 s, not 2: a software renderer drew every frame in 2.4 to 3.2 s, so every
+    // frame was a gap, nothing was judged and the floor's sheds never came; the devices audit, October 28)
+    const gap = dt <= 0 || dt > (this.policy === 'sixty' ? 10000 : 2000) || (dt > 250 && this.prevDt <= 120);
     this.prevDt = dt;
     if (gap) {
       this.reset();
