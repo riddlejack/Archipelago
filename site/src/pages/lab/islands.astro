@@ -314,7 +314,7 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
         // at the window's height in the live canvas's pixels (fallback.ts, posterHeight: the same rule)
         var name = 'poster';
         if (p.sizes.length) {
-          var need = Math.max(innerHeight, innerWidth / 2) * Math.min(window.devicePixelRatio || 1, 2);
+          var need = innerHeight * Math.min(window.devicePixelRatio || 1, 2);
           var h = p.sizes[p.sizes.length - 1];
           for (var i = 0; i < p.sizes.length; i++)
             if (p.sizes[i] >= need * 0.92) {

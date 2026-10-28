@@ -106,13 +106,13 @@ interface Made {
 const POSTER = true;
 
 /** The poster's height to ask for, device px: the smallest of its sizes that fills the window's height at the live
- *  canvas's own pixels (engine.ts: min(dpr, 2)); a 2:1 picture under object-fit cover is fitted by its height in a
- *  window up to 2:1 and by its width beyond. The one the page's first script chose, if it chose (islands.astro: the
- *  same rule, so the page's picture takes that response). Jack, 15:30, on the full-resolution picture loading first. */
+ *  canvas's own pixels (engine.ts: min(dpr, 2)); a 2:1 picture is fitted by its height at every window shape (under
+ *  object-fit cover up to 2:1, contain beyond: POSTER_WIDE). The one the page's first script chose, if it chose
+ *  (islands.astro: the same rule, so the page's picture takes that response). Jack, 15:30, on the full-resolution picture loading first. */
 export function posterHeight(sizes: readonly number[]): number {
   const said = Number(document.documentElement.dataset.posterSize);
   if (sizes.includes(said)) return said;
-  const need = Math.max(innerHeight, innerWidth / 2) * Math.min(devicePixelRatio || 1, 2);
+  const need = innerHeight * Math.min(devicePixelRatio || 1, 2);
   return sizes.find((h) => h >= need * 0.92) ?? sizes[sizes.length - 1];
 }
 
@@ -136,6 +136,10 @@ const BASE = (import.meta.env.BASE_URL ?? '/').replace(/\/$/, '');
 /** The engine's rendition widths, where the page does not list a photograph's own (engine.ts, loadShot). */
 const WIDTHS = [480, 960, 1440, 2200, 3200];
 const FILL = 'position:absolute;inset:0;width:100%;height:100%;max-width:none;display:block;object-fit:cover;object-position:50% 50%;pointer-events:none';
+/** A window wider than the poster's 2:1 (an ultrawide; the devices audit, October 28): the poster fitted by its height
+ *  and centred, as the live island frames it (its fixed vertical view: a wider window only adds the sides), not by its
+ *  width under cover, which zoomed it 1.19x at 21:9 and 1.78x at 32:9 and then jumped out at the reveal. */
+const POSTER_WIDE = '(min-aspect-ratio: 2/1)';
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const store = {
@@ -354,6 +358,12 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
     img.decoding = 'async';
     img.setAttribute('fetchpriority', 'high');
     img.style.cssText = FILL;
+    if (sized) {
+      const wide = matchMedia(POSTER_WIDE);
+      const fit = (): void => void (img.style.objectFit = wide.matches ? 'contain' : 'cover');
+      fit();
+      wide.addEventListener('change', fit);
+    }
     img.src = sized ? sized.jpg : url(id, framing, 'jpg', m.v);
     pic.appendChild(img);
     el.appendChild(pic);
