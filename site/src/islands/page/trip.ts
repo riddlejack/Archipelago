@@ -70,6 +70,11 @@ interface Film {
   steps?: Steps;
   /** the still it opens on: its file names (an AVIF and a JPEG), by height where it has several */
   still: { sizes?: number[]; avif: string; jpg: string };
+  /** its frames a second (30 unless it says: the max-detail films are 60) */
+  fps?: number;
+  /** an HEVC film at the recorded size, taken where the browser plays it (the max-detail films: fallback-capture.mjs
+   *  --trip-hevc) */
+  hevc?: { file: string; w: number; h: number; bytes: number; mime: string };
   tiny?: string;
 }
 /** An overscan film's lens (tools/ship/fallback-capture.mjs, tripLens), in tangents about the line of sight: the
@@ -99,6 +104,8 @@ interface Island {
   /** the computer's films (the poster's eye: the overscan films, narrowest first, and round eight's 2:1 film, `?trip=
    *  old`) and the phone's (the phones' picture's eye) */
   wides: Film[];
+  /** (?trip=max) the same overscan films recorded at max detail and 60 frames a second, where they are made */
+  maxes?: Film[];
   old: Film | null;
   tall: Film | null;
   /** his photograph's rendition widths */
@@ -291,13 +298,14 @@ export function startTrips(): void {
   } catch {
     return;
   }
-  // Jack's switches: ?trip=0 the old instant links, for the visit; ?trip=old round eight's film and zoom; ?trip=1 the
-  // trip again
+  // Jack's switches: ?trip=0 the old instant links, for the visit; ?trip=old round eight's film and zoom; ?trip=max
+  // the films recorded at max detail (flight28, October 28), for the visit; ?trip=1 the trip again
   const said = new URLSearchParams(location.search).get('trip');
-  if (said === '0' || said === 'old') store.set(KEY_OFF, said);
+  if (said === '0' || said === 'old' || said === 'max') store.set(KEY_OFF, said);
   else if (said === '1') store.set(KEY_OFF, null);
   const off = store.get(KEY_OFF) === '0';
   const old = store.get(KEY_OFF) === 'old';
+  const max = store.get(KEY_OFF) === 'max';
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const phone = matchMedia(PHONE);
   const saveData = !!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
@@ -309,13 +317,16 @@ export function startTrips(): void {
     // a computer: the first overscan film that serves this window's aspect (round eight's where there is none, or
     // with ?trip=old)
     const a = innerWidth / innerHeight;
-    const f = phone.matches ? i.tall : old ? i.old : (i.wides.find((w) => w.upTo == null || a <= w.upTo + 1e-6) ?? i.old);
+    const set = max && i.maxes?.length ? i.maxes : i.wides;
+    const f = phone.matches ? i.tall : old ? i.old : (set.find((w) => w.upTo == null || a <= w.upTo + 1e-6) ?? i.old);
     if (!f || !f.file) return null;
     const file = f.file;
     const at = (k: number): string => url(i, f.sizes?.length ? file.replace('{h}', String(f.sizes[k])) : file);
     const k = f.sizes?.length ? f.sizes.indexOf(f.lens ? heightForLens(f.sizes, f.lens, f.aspect) : heightFor(f.sizes, f.aspect)) : 0;
     const sh = f.still.sizes?.length ? heightFor(f.still.sizes, phone.matches ? f.aspect : POSTER) : 0;
-    return { f, film: at(k), k, at, still: url(i, f.still.avif.replace('{h}', String(sh))), jpg: url(i, f.still.jpg) };
+    // (?trip=max) the film at its recorded size as HEVC, where this browser plays it and the window is a computer's
+    const hevc = !phone.matches && f.hevc && document.createElement('video').canPlayType(f.hevc.mime) !== '' ? url(i, f.hevc.file) : null;
+    return { f, film: hevc ?? at(k), k, at, still: url(i, f.still.avif.replace('{h}', String(sh))), jpg: url(i, f.still.jpg) };
   };
   /** His photograph's address: the least rendition that covers the window (fallback.ts, photo; engine.ts, loadShot). */
   const photoSrc = (i: Island, f: Film): string | null => {
@@ -631,7 +642,7 @@ export function startTrips(): void {
       trip.clock = 'rvfc';
       const on = (_: number, m: { mediaTime: number }): void => {
         if (!drawing || cancelled) return;
-        draw(Math.round(m.mediaTime * FPS));
+        draw(Math.round(m.mediaTime * (f.fps ?? FPS)));
         vf.requestVideoFrameCallback!(on);
       };
       vf.requestVideoFrameCallback(on);
@@ -639,7 +650,7 @@ export function startTrips(): void {
       trip.clock = 'raf';
       const on = (): void => {
         if (!drawing || cancelled) return;
-        draw(Math.round(v.currentTime * FPS));
+        draw(Math.round(v.currentTime * (f.fps ?? FPS)));
         requestAnimationFrame(on);
       };
       requestAnimationFrame(on);
@@ -805,7 +816,7 @@ export function startTrips(): void {
 
   let held: HTMLElement | null = null;
   (window as unknown as { __trip: unknown }).__trip = {
-    state: () => ({ on: ok(), off, old, phone: phone.matches, current: data.current, trip: state.trip ? { ...state.trip } : null, warm: [...warm.keys()] }),
+    state: () => ({ on: ok(), off, old, max, phone: phone.matches, current: data.current, trip: state.trip ? { ...state.trip } : null, warm: [...warm.keys()] }),
     /** what this window would play for island `id` */
     film: (id: string) => {
       const i = data.islands.find((x) => x.id === id);
@@ -842,7 +853,7 @@ export function startTrips(): void {
       if (v.readyState < 2) await new Promise((done) => v.addEventListener('loadeddata', done, { once: true }));
       let n = st.n - 1;
       if (p < 1) for (let k = 0, best = Infinity; k < st.n; k++) if (Math.abs(progressOf(st, k) - p) < best) (best = Math.abs(progressOf(st, k) - p)), (n = k);
-      v.currentTime = (n + 0.5) / FPS;
+      v.currentTime = (n + 0.5) / (m.f.fps ?? FPS);
       await new Promise((done) => v.addEventListener('seeked', done, { once: true }));
       const g = cv.getContext('2d', { alpha: false })!;
       g.imageSmoothingQuality = 'high';

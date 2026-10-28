@@ -9,7 +9,7 @@
 //        [--no-film] [--work <dir>] [--descent tall|wide,tall|none] [--descent-only] [--descent-crf 23]
 //        [--descent-goal 4.5] [--descent-crf-max 29] [--descent-max 6] [--frame line|island]
 //        [--trip-crf 24] [--trip-crf-max 28] [--trip-net 20] [--trip-wait 2.5] [--trip-sizes 1200,1600,1920]
-//        [--trip-a-sizes 1200,1600,2080]
+//        [--trip-a-sizes 1200,1600,2080] [--fps 30] [--tag <name>] [--trip-hevc]
 //
 // The shipping run (a static build of the site served on --base; then rebuild the site, which imports fallbacks.json):
 //   node tools/ship/fallback-capture.mjs --base <origin> --framings tall          the phones' loops, stills, descents
@@ -69,6 +69,12 @@
 // `trip-b` and `trip-a` with `upTo` and `lens` (tripLens: what trip.ts needs to draw a window's part of each frame);
 // a descent onto a colour gets both too, shown whole (object-fit cover). Round eight's `trip` entry and trip-<h>.mp4 are left as they are
 // (trip.ts's ?trip=old) and no longer made.
+// MAX DETAIL (flight28, October 28; Jack asked for the animations rendered again at higher quality, every detail at its maximum): `--framings trip --extra '&detail=max' --fps 60 --tag max --trip-hevc`
+// records the trip's films with every limit lifted (site/src/islands/detail.ts), each frame drawn again at its own time
+// until the island has no detail still coming (handle.pending), at 60 frames a second (one 1/60 s step a frame), and
+// writes them beside the current ones as trip-max-a-<h>.mp4 and trip-max-b-<h>.mp4 (entries `trip-max-a`, `trip-max-b`
+// in fallbacks.json: a room's ?trip=max plays them, trip.ts), with an HEVC film at the recorded size each
+// (<name>-hevc.mp4, the tone as wyfilm-capture.mjs's) that trip.ts takes where the browser plays it.
 // --descent-only: the descent alone, the loop and its still kept, at the eye the loop was made at (fallback.json's
 // framed pose; today's framing's distance from it is printed: a start view moved since the loop wants a full run).
 //
@@ -139,7 +145,10 @@ const STILL_MAX = 900 * 1024;
 /** The poster's heights in device px (2:1 each; fallback.ts and islands.astro pick by the window), and each one's cap. */
 const POSTER_SIZES = [1200, 1800, 2400];
 const POSTER_MAX = { 1200: 700 * 1024, 1800: 1300 * 1024, 2400: 2000 * 1024 };
-const FPS = 30;
+/** Frames a second (--fps: 30, or 60): each frame is 60 / FPS steps of 1/60 s of island time. */
+const FPS = (() => { const i = process.argv.indexOf('--fps'); return i > 0 ? Number(process.argv[i + 1]) : 30; })();
+if (![30, 60].includes(FPS)) throw new Error('--fps 30 or 60');
+const STEP = `(${Array.from({ length: 60 / FPS }, () => '__fc.step(1000 / 60)').join(' + ')})`;
 /** THE TRIP's heights in device px (2:1 each; trip.ts picks by the window as the poster does). H.264 High: 3840 x 1920
  *  at 30 fps is level 5.1 (28,800 macroblocks a frame, 864,000 a second), which Safari's and Chrome's decoders take;
  *  4800 x 2400 (45,000 a frame) is past every level a browser promises, so the tallest film is 1920 and a 2400 px
@@ -375,6 +384,16 @@ const TWAIT = Number(opt('trip-wait', 2.5));
 const TSIZES = opt('trip-sizes', TRIP_SIZES.join(',')).split(',').map(Number);
 const TASIZES = opt('trip-a-sizes', TRIP_A_SIZES.join(',')).split(',').map(Number);
 const work = opt('work', join(tmpdir(), 'fallback-capture'));
+opt('fps');
+/** the trip's films under another name beside the current (--tag max: trip-max-a, trip-max-b) */
+const TAG = opt('tag', '');
+const outName = (name) => (TAG && name.startsWith('trip-') ? name.replace('trip-', `trip-${TAG}-`) : name);
+/** an HEVC film at the recorded size beside each trip film's H.264 heights */
+const TRIP_HEVC = flag('trip-hevc');
+/** Under max detail: each frame drawn again at its own time (a macrotask between, so a fetch or a worker can land) while
+ *  the island says it has detail coming (handle.pending), at most 240 times or 20 s (flight-capture.mjs's drain). */
+const DRAINS = /[?&]detail=max\b/.test(EXTRA);
+const DRAIN = `(async () => { const h = __island.handle, t0 = Date.now(); let k = 0; while (k < 240 && Date.now() - t0 < 20000 && h.pending && h.pending() > 0) { await new Promise((r) => setTimeout(r, k < 4 ? 0 : 20)); h.ctx.requestFrame(); __fc.step(0); k++; } return k; })()`;
 mkdirSync(work, { recursive: true });
 
 // THE GPU'S QUIET (timing-lock.sh quiet): a run is one Chrome for many minutes, so cdp.mjs's wait at a launch is not
@@ -508,7 +527,7 @@ async function record(seq) {
   rmSync(seq, { recursive: true, force: true });
   mkdirSync(seq, { recursive: true });
   await page.ev('__fc.start()');
-  const step = '(__fc.step(1000 / 60) + __fc.step(1000 / 60))';
+  const step = STEP;
   let idle = 0;
   for (let i = 0; i < Math.round(WARM * 6); i++) await page.ev('(() => { let n = 0; for (let k = 0; k < 10; k++) n += __fc.step(1000 / 60); return n; })()');
   const n = Math.round(SPAN * FPS);
@@ -617,13 +636,28 @@ function x264(pattern, outFile, crf, height = 0) {
   // a height: the frames scaled to it first (lanczos, 2:1 kept), the trip's sizes
   const fit = height ? `scale=-2:${height}:flags=lanczos,` : '';
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-framerate', String(FPS), '-i', pattern, '-vf', `${fit}format=rgb24,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p`,
-    '-c:v', 'libx264', '-preset', PRESET, '-crf', String(crf), '-profile:v', 'high', ...(height ? ['-level:v', '5.1'] : []), '-pix_fmt', 'yuv420p',
+    '-c:v', 'libx264', '-preset', PRESET, '-crf', String(crf), '-profile:v', 'high', ...(height ? ['-level:v', FPS > 30 ? '5.2' : '5.1'] : []), '-pix_fmt', 'yuv420p',
     // the colour as the stills have it: BT.709 matrix and primaries, limited range, and the sRGB transfer, written
     // into the stream itself (the -color_ options alone are overridden by the filter's frames). With the transfer
     // unstated (or BT.709) Chrome converts it to sRGB and the film shows 5 to 9 levels brighter than its still.
     '-bsf:v', 'h264_metadata=colour_primaries=1:transfer_characteristics=13:matrix_coefficients=1:video_full_range_flag=0',
     '-color_primaries', 'bt709', '-color_trc', 'iec61966-2-1', '-colorspace', 'bt709', '-color_range', 'tv', '-movflags', '+faststart', '-r', String(FPS), outFile]);
   return { bytes: statSync(outFile).size, encodeS: Math.round((Date.now() - t0) / 1000) };
+}
+
+/** (--trip-hevc) A numbered JPEG sequence to HEVC at its own size (x265 Main, hvc1), CRF 26, each frame's sRGB to the
+ *  curve Chrome on a Mac shows a BT.709 HEVC film through (gamma 1.961: wyfilm-capture.mjs, THE TONE), so it lands on
+ *  the page's own picture. Returns what trip.ts needs: the file, its size, bytes and the codec string it asks about. */
+function x265(pattern, outFile, w, h, crf = Number(opt('trip-hevc-crf', 26))) {
+  const t0 = Date.now();
+  const E = 'if(lte(val/65535\\,0.04045)\\,val/65535/12.92\\,pow((val/65535+0.055)/1.055\\,2.4))';
+  const tone = `65535*pow(${E}\\,1/1.961)`;
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-framerate', String(FPS), '-i', pattern,
+    '-vf', `scale=${w}:${h}:flags=lanczos,format=rgb48le,lutrgb=r='${tone}':g='${tone}':b='${tone}',scale=out_color_matrix=bt709:out_range=tv,format=yuv420p`,
+    '-c:v', 'libx265', '-preset', 'slow', '-crf', String(crf), '-tag:v', 'hvc1', '-x265-params', `log-level=error:keyint=${FPS * 4}:no-sao=1:psy-rd=2.5:psy-rdoq=4.0:aq-mode=3`,
+    '-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv', '-an', '-movflags', '+faststart', outFile]);
+  const px = w * h, hl = px <= 2228224 ? 123 : px <= 8912896 ? 153 : 183;
+  return { file: outFile.split('/').pop(), w, h, bytes: statSync(outFile).size, crf, mime: `video/mp4; codecs="hvc1.1.6.L${hl}.B0"`, encodeS: Math.round((Date.now() - t0) / 1000) };
 }
 
 /** The island's own Enter, recorded on the stepped clock from the eye as it stands (THE DESCENT, above): frame 0 the
@@ -642,10 +676,11 @@ async function recordDescent(seq, id, running, lens = false) {
     await page.ev('__fc.start()');
     for (let i = 0; i < 12; i++) await page.ev('(() => { for (let k = 0; k < 10; k++) __fc.step(1000 / 60); })()');
   }
-  const step = '(__fc.step(1000 / 60) + __fc.step(1000 / 60))';
+  const step = STEP;
   let n = 0;
   const put = async () => writeFileSync(join(seq, `${String(n++).padStart(5, '0')}.jpg`), await shot({ format: 'jpeg', quality: 95 }));
   await page.ev(step);
+  if (DRAINS) await page.ev(DRAIN);
   await put();
   const per = [];
   // tf: the field of view the rig eases the window from on this frame (camera.ts, flownFrame): the press's (fov0), or
@@ -677,6 +712,7 @@ async function recordDescent(seq, id, running, lens = false) {
   let arrival = null;
   for (let i = 0; i < 60 * 30; i++) {
     await page.ev(step);
+    if (DRAINS) await page.ev(DRAIN);
     const st = await page.ev(`(() => { const h = __island.handle; const a = h.arrival ? h.arrival() : null;
       const img = a && a.src ? [...document.querySelectorAll('img')].find((m) => m.src.endsWith(a.src)) : null;
       return { p: h.ctx.descent, a, size: img ? [img.naturalWidth, img.naturalHeight] : null, landed: window.__fcLanded }; })()`);
@@ -874,7 +910,7 @@ for (const id of only) {
     if (!f) throw new Error(`unknown framing ${name}`);
     await yieldToQuiet();
     const t0 = Date.now();
-    const was = detail[name] ?? {};
+    const was = detail[outName(name)] ?? {};
     const said = await load(id, f, descentOnly ? was.framed : null);
     /** THE TRIP's framing: its descent alone (no loop, no still), from the eye as loaded */
     const tripOnly = f.only === 'descent';
@@ -919,8 +955,9 @@ for (const id of only) {
     }
     // the descent, from the eye the loop film holds (THE DESCENT, above)
     let desc = was.descent ?? null;
+    let hevcOf = null;
     const dfile = join(dir, `${name}-descent.mp4`);
-    const tfile = (h) => join(dir, `${name}-${h}.mp4`);
+    const tfile = (h) => join(dir, `${outName(name)}-${h}.mp4`);
     if (DESCENT.includes(name) || tripOnly) {
       const dseq = join(work, `dseq-${id}-${name}`);
       const d = await recordDescent(dseq, id, !noFilm && !descentOnly && !tripOnly, !!f.overscan);
@@ -948,7 +985,9 @@ for (const id of only) {
           sizes[h] = e.bytes;
           encodeS += e.encodeS;
         }
-        desc = { made, sizes, crf, budget, preset: PRESET, fps: FPS, source: [f.w * f.dpr, f.h * f.dpr], frames: d.frames, seconds: d.seconds, hold: HOLD,
+        // (--trip-hevc) the recorded size as HEVC, for a browser that plays it (trip.ts)
+        if (TRIP_HEVC) hevcOf = x265(join(dseq, '%05d.jpg'), join(dir, `${outName(name)}-hevc.mp4`), f.w * f.dpr, f.h * f.dpr);
+        desc = { made, sizes, ...(hevcOf ? { hevc: hevcOf } : {}), ...(DRAINS ? { detail: 'max' } : {}), crf, budget, preset: PRESET, fps: FPS, source: [f.w * f.dpr, f.h * f.dpr], frames: d.frames, seconds: d.seconds, hold: HOLD,
           ...(d.arrival.photo ? { photo: d.arrival.photo, src: d.arrival.src, position: d.arrival.position, photoSize: d.arrival.size } : { colour: d.arrival.colour }), heldSteps: d.heldSteps, msPerFrame: d.msPerFrame, encodeS,
           ...(f.overscan ? { hold: 0, overscan: f.overscan, lens: d.arrival.photo ? tripLens(d, f) : null, steps: stepsOf(d), per: d.per.map((q) => ({ p: Math.round(q.p * 1e6) / 1e6, ...(q.tf ? { tf: Math.round(q.tf * 1e5) / 1e5 } : {}), b: q.b && q.b.map((v) => Math.round(v * 1e5) / 1e5), eye: q.eye.map((v) => Math.round(v * 1000) / 1000), fwd: q.fwd.map((v) => Math.round(v * 1e5) / 1e5) })) } : {}) };
       } else {
@@ -965,18 +1004,20 @@ for (const id of only) {
       }
       if (!existsSync(join(work, 'keep'))) rmSync(dseq, { recursive: true, force: true });
     }
-    detail[name] = descentOnly
+    detail[outName(name)] = descentOnly
       ? { ...was, descent: desc, problems: [...new Set([...(was.problems ?? []), ...problems])] }
       : tripOnly
       ? { made, address: said.url.slice(base.length), window: [f.w, f.h], dpr: f.dpr, descent: desc, upMs: said.upMs, tier: said.tier, problems: [...new Set(problems)] }
       : { made, address: said.url.slice(base.length), window: [f.w, f.h], dpr: f.dpr, still, film: mov, descent: desc, upMs: said.upMs, moved: said.moved, framed: said.framed, tier: said.tier, ink: said.ink, muted: said.muted, problems: [...new Set(problems)] };
-    const sh = descentOnly ? { ...(entry[name] ?? {}) } : tripOnly ? { w: f.w, h: f.h } : { w: f.w, h: f.h, ...(said.ink ? { ink: said.ink, muted: said.muted } : {}), film: !!mov && !mov.dropped && existsSync(join(dir, `${name}.mp4`)) };
+    const sh = descentOnly ? { ...(entry[outName(name)] ?? {}) } : tripOnly ? { w: f.w, h: f.h } : { w: f.w, h: f.h, ...(said.ink ? { ink: said.ink, muted: said.muted } : {}), film: !!mov && !mov.dropped && existsSync(join(dir, `${name}.mp4`)) };
     // what the page needs for Enter on this picture: the film's length, his photograph and its crop (fallback.ts, THE DOOR)
     if (desc && !desc.dropped && (tripOnly ? sizesT.every((h) => existsSync(tfile(h))) : existsSync(dfile))) sh.descent = { s: desc.seconds, ...(desc.photo ? { photo: desc.photo, size: desc.photoSize, at: desc.position } : { colour: desc.colour }) };
     else delete sh.descent;
     if (tripOnly && sh.descent) {
       sh.sizes = [...sizesT];
       sh.bytes = sizesT.map((h) => desc.sizes[h]); // trip.ts takes a smaller film on a slow link by these
+      if (FPS !== 30) sh.fps = FPS;
+      if (hevcOf) sh.hevc = hevcOf;
       if (f.overscan) {
         // trip.ts: the widest window aspect this film serves, and how to find each window's part of each frame
         sh.upTo = f.upTo;
@@ -986,8 +1027,8 @@ for (const id of only) {
     }
     if (name === 'poster' && still && !still.avif) sh.sizes = Object.keys(still).map(Number);
     if (tiny) sh.tiny = tiny;
-    else if (descentOnly && entry[name]?.tiny) sh.tiny = entry[name].tiny;
-    entry[name] = sh;
+    else if (descentOnly && entry[outName(name)]?.tiny) sh.tiny = entry[outName(name)].tiny;
+    entry[outName(name)] = sh;
     if (said.colour) entry.colour = said.colour;
     const fr = said.framed;
     console.log(`${id} ${name}: up ${said.upMs} ms, tier ${said.tier}` +
@@ -997,11 +1038,13 @@ for (const id of only) {
       (mov && !noFilm && !descentOnly ? `; film ${mov.dropped ? `DROPPED (${mov.dropped}) ` : ''}${(mov.bytes / 1048576).toFixed(2)} MB (crf ${mov.crf} ${mov.preset}, ${mov.size.join('x')}, ${mov.seconds} s loop from ${r1(mov.cut.from / FPS + WARM)} s, match ${mov.cut.score} vs ${mov.cut.fixed8} fixed), first frame ssim ${mov.ssim0}, luma range ${mov.lumaRange}, ${mov.record.msPerFrame} ms a frame, steps idle ${mov.record.stepsWithoutCallbacks}` : '') +
       (desc && tripOnly ? `; trip ${desc.dropped ? `DROPPED (${desc.dropped})` : `${Object.entries(desc.sizes).map(([h, b]) => `${h}: ${(b / 1048576).toFixed(2)} MB`).join(', ')} (crf ${desc.crf}, ${desc.frames} frames, ${desc.seconds} s, ${desc.msPerFrame} ms a frame, held ${desc.heldSteps}) onto ${desc.photo ?? desc.colour}${desc.lens ? `; lens t ${desc.lens.t}, u1 ${desc.lens.u1.join(' ')}, fit ${desc.lens.fit}, ${desc.lens.dp ? `dp ${desc.lens.dp}` : 'progress listed'}` : ''}`}` : '') +
       (desc && DESCENT.includes(name) ? `; descent ${desc.dropped ? `DROPPED (${desc.dropped}) ` : ''}${desc.bytes ? `${(desc.bytes / 1048576).toFixed(2)} MB (crf ${desc.crf}, ${desc.frames} frames, ${desc.seconds} s, ${desc.msPerFrame} ms a frame, held ${desc.heldSteps}) onto ${desc.photo ? `${desc.photo} at ${desc.position}` : desc.colour}` : ''}${desc.framedToday ? `, today's framing ${desc.framedToday.off} m off the film's eye` : ''}` : '') +
-      `; ${((Date.now() - t0) / 1000).toFixed(0)} s` + (detail[name].problems.length ? `\n  problems: ${detail[name].problems.slice(0, 4).join(' | ')}` : ''));
+      `; ${((Date.now() - t0) / 1000).toFixed(0)} s` + (detail[outName(name)].problems.length ? `\n  problems: ${detail[outName(name)].problems.slice(0, 4).join(' | ')}` : ''));
   }
   // a version for the files' addresses: what was written
   const h = createHash('sha1');
   for (const name of ['wide', 'tall', 'poster', ...POSTER_SIZES.map((x) => `poster-${x}`), ...TRIP_SIZES.map((x) => `trip-${x}`), ...TSIZES.map((x) => `trip-b-${x}`), ...TASIZES.map((x) => `trip-a-${x}`)]) for (const end of ['.avif', '.webp', '.jpg', '.mp4', '-descent.mp4']) if (existsSync(join(dir, name + end))) h.update(readFileSync(join(dir, name + end)));
+  // (a tagged trip's films too: trip-max-a-<h>.mp4 and its HEVC)
+  if (TAG) for (const name of [...TSIZES.map((x) => `trip-${TAG}-b-${x}`), ...TASIZES.map((x) => `trip-${TAG}-a-${x}`), `trip-${TAG}-a-hevc`, `trip-${TAG}-b-hevc`]) if (existsSync(join(dir, `${name}.mp4`))) h.update(readFileSync(join(dir, `${name}.mp4`)));
   entry.v = h.digest('hex').slice(0, 8);
   manifest.islands[id] = entry;
   manifest.made = made;

@@ -241,7 +241,7 @@ function encode(meta) {
     // the codec string a player asks canPlayType about (wyfilm-capture.mjs's): HEVC Main at level 4.1, 5.1 or 6.1 by
     // the frame's size; H.264 High at 4.2 or 5.1
     const px = w * h, hl = px <= 2228224 ? 123 : px <= 8912896 ? 153 : 183;
-    const mime = codec === 'hevc' ? `video/mp4; codecs="hvc1.1.6.L${hl}.B0"` : `video/mp4; codecs="avc1.6400${px > 2228224 ? '33' : '2a'}"`;
+    const mime = codec === 'hevc' ? `video/mp4; codecs="hvc1.1.6.L${hl}.B0"` : `video/mp4; codecs="avc1.6400${px > 2228224 ? (meta.fps > 30 ? '34' : '33') : '2a'}"`;
     files.push({ file, codec, w, h, bytes, mime });
     console.log(`${file}: ${(bytes / 1e6).toFixed(2)} MB, ${((Date.now() - a) / 1000).toFixed(0)} s`);
   };
@@ -252,7 +252,7 @@ function encode(meta) {
   ];
   const avc = (w, h, crf) => [
     '-vf', `scale=${w}:${h}:flags=lanczos,format=rgb24,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p`,
-    '-c:v', 'libx264', '-preset', 'slower', '-crf', String(crf), '-profile:v', 'high', '-level:v', w * h > 2228224 ? '5.1' : '4.2', '-g', String(meta.fps * 4), '-pix_fmt', 'yuv420p',
+    '-c:v', 'libx264', '-preset', 'slower', '-crf', String(crf), '-profile:v', 'high', '-level:v', w * h > 2228224 ? (meta.fps > 30 ? '5.2' : '5.1') : '4.2', '-g', String(meta.fps * 4), '-pix_fmt', 'yuv420p',
     '-bsf:v', 'h264_metadata=colour_primaries=1:transfer_characteristics=13:matrix_coefficients=1:video_full_range_flag=0',
     '-color_primaries', 'bt709', '-color_trc', 'iec61966-2-1', '-colorspace', 'bt709', '-color_range', 'tv',
   ];
