@@ -1100,15 +1100,8 @@ const variants = local ? (room.variants ?? []) : [];
   .rail__now[data-hover] .now__exp {
     opacity: 1;
   }
-  /* The column no wider than a 3:2 photograph the window's height (and its two 24 px gutters), centred in what the rail
-     leaves (the devices audit, October 28): every room widens its full-width photographs to the column, so on a 21:9
-     or 32:9 window they ran 1.5 to 2.3 times the window's height and rows lost their shared edges. At his 2000 x 1200
-     and every 16:9 window up to 1080p the column is narrower than this and nothing moves; a 2560 x 1440 one loses 12 px. */
   .scroll {
     min-width: 0;
-    width: 100%;
-    max-width: calc(100vh * 1.5 + 48px);
-    justify-self: center;
   }
   .visit {
     padding-bottom: 10vh;

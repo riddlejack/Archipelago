@@ -462,6 +462,13 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
     transition: opacity var(--fade) ease-in-out;
     pointer-events: none;
   }
+  /* a window wider than the poster's 2:1: the sketch fitted by its height as the poster is (fallback.ts, POSTER_WIDE),
+     the void beyond, so its blurred sides do not run on zoomed past the sharp poster's edges */
+  @media (min-aspect-ratio: 2/1) {
+    .poster-ground {
+      background-size: auto calc(100% - 120px);
+    }
+  }
   html[data-poster-tiny] .poster-ground {
     opacity: 1;
   }
