@@ -52,6 +52,8 @@
 // it cannot ring, then a small contrast-adaptive sharpen), in the output pipeline the frame always has: at scale 1
 // a uniform skips it and the pixel is read as before. ?upscale=bilinear (lab): the plain bilinear read at every
 // scale; ?scaler=canvas (engine.ts): the old step, the canvas itself made smaller and stretched by the browser.
+// Over 1 (the governor's boosts, October 28: a screen drawn at under 2 pixels per CSS px given more) the picture is
+// drawn larger and brought down by a box of four bilinear reads (sceneColour).
 // What sizes itself by the picture drawn rather than by the canvas reads sceneSize() (the mirror's target).
 //
 // The two curves. ACES filmic is the default: a film's shoulder, which also bleaches bright colour toward
@@ -634,6 +636,11 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
   let scale = 1;
   /** 1 while the scene is drawn smaller than the canvas and the upscale is on */
   const uUp = uniform(0);
+  /** 1 while the scene is drawn larger than the canvas (the governor's boosts), brought down by four bilinear reads */
+  const uDown = uniform(0);
+  /** a quarter of a canvas pixel, in uv (the four reads' offsets) */
+  const uQuarter = uniform(new Vector2(0, 0));
+  const canvasPx = new Vector2();
   /** the scene pass's picture, pixels (as PassNode.setSize makes it: the drawing buffer times the scale, floored) */
   const uSize = uniform(new Vector2(1, 1));
   const uSharp = uniform(q0.get('sharpen') !== null && Number.isFinite(sharpAsked) ? sharpAsked : SHARPEN);
@@ -645,11 +652,21 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
    * disc is 30 or more against 0.1 beside it), then sharpened by its difference from those four's mean, less where
    * they differ the most (a contrast-adaptive gain: fine texture gains, a hard edge already as sharp as the clamp
    * allows is left alone), clamped again.
+   * Over 1 (a boost, uDown 1): the mean of four bilinear reads a quarter of a canvas pixel from its middle each way, a
+   * box over the pixel's footprint (at 2 exactly the 2x2 texels under it; at 1.41 or 1.6 a little wider).
    */
   const sceneColour = (sp: ReturnType<typeof pass>): TslNode => {
     const tex = sp.getTextureNode('output');
     return (Fn(() => {
       const c = vec4(tex.sample(screenUV)).toVar();
+      If(uDown.greaterThan(0.5), () => {
+        const o = uQuarter;
+        const a = tex.sample(screenUV.sub(o));
+        const b = tex.sample(screenUV.add(vec2(o.x, o.y.negate())));
+        const d = tex.sample(screenUV.add(vec2(o.x.negate(), o.y)));
+        const e = tex.sample(screenUV.add(o));
+        c.assign(a.add(b).add(d).add(e).mul(0.25));
+      });
       If(uUp.greaterThan(0.5), () => {
         const inv = vec2(1, 1).div(uSize);
         const p = screenUV.mul(uSize);
@@ -990,9 +1007,14 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
       scenePass.setResolutionScale(sc);
       changing?.scenePass.setResolutionScale(sc);
       uUp.value = sc < 1 && upscaleOn ? 1 : 0;
+      uDown.value = sc > 1 ? 1 : 0;
     },
     render: () => {
       if (uUp.value) sceneSize(renderer, uSize.value);
+      if (uDown.value) {
+        renderer.getDrawingBufferSize(canvasPx);
+        uQuarter.value.set(0.25 / Math.max(1, canvasPx.x), 0.25 / Math.max(1, canvasPx.y));
+      }
       targets.ensure(scale);
       (lensOn && lens ? lens.pipeline : pipeline).render();
       targets.tick(scale, frameId(), true);

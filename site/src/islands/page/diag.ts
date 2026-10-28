@@ -185,11 +185,11 @@ export function startDiag(): void {
       const st = rep?.start;
       if (rep && st) {
         lines.push(`start t${st.tier} ${st.class} (${st.by}) · ${st.inputs.adapter.slice(0, 44) || 'no adapter string'} · ${(st.inputs.pixels / 1e6).toFixed(1)} MP · ${st.inputs.cores ?? '?'} cores ${st.inputs.memory ?? '?'} GB`);
-        lines.push(`now t${rep.now.tier}${rep.now.postAA ? ' post-aa' : ''} stride ${rep.now.stride} · floor ${rep.floor.at ? rep.floor.shed.join('+') || 'reached' : 'no'}${rep.floor.miss ? ' (miss)' : ''}`);
+        lines.push(`now t${rep.now.tier}${rep.now.postAA ? ' post-aa' : ''}${rep.now.boost > 0 ? ` x${rep.now.scale}` : ''} stride ${rep.now.stride} @${rep.now.displayHz}Hz · ${rep.now.policy} · floor ${rep.floor.at ? rep.floor.shed.join('+') || 'reached' : 'no'}${rep.floor.miss ? ' (miss)' : ''}`);
         for (const x of rep.held.slice(-3)) lines.push(`${x.state} ${(x.ms / 1000).toFixed(0)} s: ${x.median}/${x.p95} ms${x.gpu ? ` gpu ${x.gpu.median}/${x.gpu.p95}` : ''}`);
         const c = rep.changes.at(-1);
         if (c) lines.push(`last ${(c.at / 1000).toFixed(1)} s -> t${c.tier}: ${c.why.slice(0, 56)}`);
-        json = JSON.stringify({ s: [st.tier, st.class, st.inputs.adapter, st.inputs.pixels, st.inputs.cores, st.inputs.memory], n: [rep.now.tier, rep.now.postAA, rep.now.stride, rep.floor.shed], h: rep.held.map((x) => [x.state, x.ms, x.median, x.p95, x.gpu?.median ?? null]), c: rep.changes.slice(-6).map((c) => [c.at, c.tier, +c.postAA, +!!c.floorLock, +!!c.floor, c.stats?.med ?? null, c.stats?.p95 ?? null]) });
+        json = JSON.stringify({ s: [st.tier, st.class, st.inputs.adapter, st.inputs.pixels, st.inputs.cores, st.inputs.memory], n: [rep.now.tier, rep.now.postAA, rep.now.stride, rep.floor.shed, rep.now.scale, rep.now.policy, rep.now.displayHz], h: rep.held.map((x) => [x.state, x.ms, x.median, x.p95, x.gpu?.median ?? null]), c: rep.changes.slice(-6).map((c) => [c.at, c.tier, +c.postAA, +!!c.floorLock, +!!c.floor, c.stats?.med ?? null, c.stats?.p95 ?? null]) });
       }
     } catch (e) {
       note(`report(): ${String((e as Error)?.message ?? e)}`);

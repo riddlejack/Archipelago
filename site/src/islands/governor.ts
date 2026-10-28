@@ -74,8 +74,35 @@
 // (WebGPU under ?diag or ?gputime: a frame's submission to the queue's completion, engine.ts; three's timestamp
 // queries were tried and their passes overlap on Metal, so their sum is no frame time).
 //
-// Debug: ?tier=2 holds a tier (?detail=max holds 0: detail.ts) (and the rate as it stands, and the island's antialias); ?rate=60 forces the lock;
-// ?governor logs each change.
+// THE SIXTY POLICY (October 28, 2026; the default; ?policy=old is everything above as it was). Jack: hold near 60 in motion, then all the quality the machine allows. The policy above held a fast display's full rate first
+// and gave the rate up before quality, so a 120 Hz screen was judged first at 8.3 ms. Now:
+//   - The rate. The island is drawn at the base rate: the clean fraction of the display's rate nearest 60 and not under
+//     it (60 Hz: every frame; 120: every second, 60; 144: every second, 72; 240: every fourth, 60; 75 to 100 Hz: every
+//     frame, the display's rate, the only even rate over 60 there). The budget is the base rate's period.
+//   - The ladder, from the top: the boosts (below), tier 0 with MSAA, the antialias step, tiers 1 to 3, the floor's
+//     sheds. Heavy windows step down a rung as before. A late frame is one over its slot by half a display period (at
+//     the 60 lock on 120 Hz, a frame shown a vsync late at 25 ms was on the old line and never counted: the picture
+//     could alternate 16.7 and 25 ms for good). An uneven picture costs a rung, where the GPU is timed, after two windows
+//     at any tier when the GPU's p90 is within UNEVEN_GPU of the budget, and never when it is not (a late frame the GPU
+//     did not make late is a main-thread hitch: fewer pixels would not cure it); untimed, as before. Comfortable windows
+//     step up a rung. Where the GPU is timed, its median times the rung's cost (pixels, with FIXED_COST of a frame that
+//     does not follow them; MSAA_COST for the antialias back) foresees the step: a tier is not tried where that passes
+//     TIER_VETO of the budget, a boost only where it stays under UP_HEADROOM (its p90 under UP_HEADROOM_P90).
+//   - A rung that failed is tried again after RETRY_MS, then four times as long after each further fail, never "never
+//     again for the session": a view or a surf that once cost a tier gives it back when it has passed.
+//   - Above the base rate only at the top of the ladder: there, where the GPU's median and p90 fit the display's own
+//     period with the same headroom, every animation frame is drawn; frames that do not hold it go back to the base rate
+//     and nothing else is given up. Untimed (WebGL2), once after RETRY_WINDOWS comfortable windows, twice at most.
+//   - The boosts: where the window is drawn at under 2 pixels per CSS px (a 1080p or 1440p screen at 100 or 125%,
+//     an ultrawide), the scene pass is drawn over device pixels and brought down to them (renderer.ts, the render
+//     scale), toward the density his screen draws at: each rung about twice the pixels of the last, at most 2 per CSS
+//     px and BOOST_MAX_PX in all, only where the GPU is timed (WebGPU), so a boost is never a guess. Not a tier:
+//     ctx.governor.tier stays 0 under a boost, and what an island sheds by tier is untouched. ?boost=<n> holds one (lab).
+//   - The GPU's time is read on every WebGPU frame (engine.ts, onSubmittedWorkDone; ?gputime=off for none).
+//   The start rule, the very heavy steps, THE FLOOR and the report are as above.
+//
+// Debug: ?tier=2 holds a tier (?detail=max holds 0: detail.ts) (and the rate as it stands, and the island's antialias);
+// ?rate=60 forces the lock (under THE SIXTY POLICY: holds the base rate); ?governor logs each change.
 // prefers-reduced-motion starts, and stays, at tier 4.
 
 export const TIER_MAX = 4;
@@ -122,6 +149,43 @@ const VERY_HEAVY = 2.2;
 const VERY_HEAVY_FLOOR = 4;
 const REFRESH_HZ = [60, 72, 75, 90, 100, 120, 144, 165, 240];
 
+/** THE SIXTY POLICY, or the one before it (?policy=old). */
+export type Policy = 'sixty' | 'old';
+/** A rung that failed waits RETRY_MS times FAIL_BACKOFF to the power of its earlier fails before it is tried again. */
+const RETRY_MS = 10000;
+const FAIL_BACKOFF = 4;
+/** A boost, or the display's full rate, where the GPU's median times its cost stays under this share of the budget and
+ *  its p90 under UP_HEADROOM_P90 (a luxury: foreseen to fit with room). */
+const UP_HEADROOM = 0.8;
+const UP_HEADROOM_P90 = 0.95;
+/** A tier or the antialias back is tried unless the GPU's median times its cost passes this share of the budget (it has
+ *  held there before; a try that fails costs a second and waits its turn, RETRY_MS). */
+const TIER_VETO = 1.05;
+/** ...and a tier that failed here before, unless it passes this share (the view or the load must have changed). */
+const TIER_VETO_FAILED = 0.9;
+/** A window in which this share of frames ran over is slow (timed): over the budget on the GPU, or not done by their
+ *  deadline (deadline(), below). The rate the animation frames keep can hide them (one frame in flight); the picture
+ *  shown cannot. */
+const GPU_OVER = 0.1;
+/** The share of a frame's GPU cost that does not follow its pixels (a quarter of the pixels saved 40 to 65% on
+ *  October 10: 0.35 to 0.6 of it fixed; 0.3 foresees a step's cost a little high). */
+const FIXED_COST = 0.3;
+/** Comfortable windows before a step up foreseen to fit easily (the GPU's median, times its cost, under EASY of the
+ *  budget); else UP_WINDOWS. */
+const EASY = 0.6;
+const EASY_WINDOWS = 3;
+/** MSAA given back for the antialias step's post pass, as a share of the frame's cost (4x MSAA at his window cost 0.8 to
+ *  2.5 ms of 11 to 19; October 10's audit). */
+const MSAA_COST = 1.3;
+/** An uneven picture costs a rung where the GPU's p90 is within this share of the budget: two windows, at any tier
+ *  (timed); untimed, UNEVEN_WINDOWS at tier 0 as before. */
+const UNEVEN_GPU = 0.85;
+/** The boosts: offered where the top reaches this much over device pixels; the most pixels drawn: a 4K screen's. */
+const BOOST_MIN = 1.15;
+const BOOST_MAX_PX = 3840 * 2160;
+/** The live governor's boosts (render scales over device pixels, smallest first), for the targets' ladder. */
+let boostScales: number[] = [];
+
 export interface TierSpec {
   /** Backing-store scale on top of the device pixel ratio. */
   scale: number;
@@ -141,6 +205,10 @@ const TIERS: TierSpec[] = [
 /** The render scales of the tiers the governor steps through on frame time (0 to FLOOR_TIER), largest first: the
  *  sizes whose scene-pass targets the frame keeps made ahead of a step (targets.ts). The still's 0.5 is tier 2's. */
 export const TIER_SCALES: readonly number[] = [...new Set(TIERS.slice(0, FLOOR_TIER + 1).map((t) => t.scale))];
+/** The render scales a step may need, largest first: the live governor's boosts (THE SIXTY POLICY), then TIER_SCALES. */
+export function ladderScales(): readonly number[] {
+  return boostScales.length ? [...boostScales.slice().reverse(), ...TIER_SCALES] : TIER_SCALES;
+}
 
 // ---- THE START: the first tier from what the browser says before the first draw
 
@@ -233,6 +301,8 @@ export interface GovernorChange {
   floorLock?: boolean;
   /** the floor state an island sheds on (THE FLOOR) */
   floor?: boolean;
+  /** the boost's render scale over device pixels, where one is drawn (THE SIXTY POLICY) */
+  boost?: number;
   why: string;
   /** the window that caused it: drawn frames' median, p75 and p95 ms, the share late, the GPU's median ms */
   stats?: WindowStats;
@@ -243,6 +313,7 @@ export interface WindowStats {
   p95: number;
   late: number;
   gpu?: number;
+  gpu90?: number;
 }
 /** The fails map's key for the antialias step: a failure there sends the island to tier 1. */
 const AA_RUNG = 0.5;
@@ -281,7 +352,9 @@ const pct = (a: number[], f: number): number | null => {
 /** governor.report() (THE REPORT). */
 export interface GovernorReport {
   start: StartDecision | null;
-  now: { tier: number; postAA: boolean; lock: RateLock; stride: number; displayHz: number; floor: boolean; forced: boolean };
+  now: { policy: Policy; tier: number; boost: number; scale: number; postAA: boolean; lock: RateLock; stride: number; displayHz: number; floor: boolean; forced: boolean };
+  /** THE SIXTY POLICY's boosts offered here (render scales over device pixels), smallest first */
+  boosts: number[];
   floor: { tier: number; at: boolean; shed: string[]; miss: boolean };
   /** the last 24 changes, oldest first */
   changes: GovernorChange[];
@@ -311,8 +384,17 @@ export class IslandGovernor {
   floorLock = false;
   /** The start decision (THE START), set by the engine before the island is built. */
   start: StartDecision | null = null;
+  /** THE SIXTY POLICY, or ?policy=old. */
+  readonly policy: Policy;
+  /** The boost drawn at tier 0: 0 none, n the nth of the boosts (THE SIXTY POLICY). */
+  boost = 0;
 
   private log: boolean;
+  /** ?boost=<n> (lab): a boost held, as ?tier holds a tier */
+  private boostHeld: number | null;
+  /** THE SIXTY POLICY's fails by rung (b1, b2, t0, t0aa, t1, t2, t3, full): how many and the last one's time */
+  private rungFails = new Map<string, { n: number; at: number }>();
+  private boosted: TierSpec | null = null;
   private raw: number[] = [];
   private drawn: number[] = [];
   private sinceDraw = 0;
@@ -343,6 +425,8 @@ export class IslandGovernor {
   private heldNow: Held | null = null;
   private heldAt = 0;
   private gpuWin: number[] = [];
+  /** ms from each timed frame's animation frame to its GPU work done (gpu(ms, latency)) */
+  private latWin: number[] = [];
   private gpuSeen = false;
   private lastStats: WindowStats | undefined;
   private onVisibility = (): void => this.reset();
@@ -354,7 +438,12 @@ export class IslandGovernor {
     const reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.forced = t !== null && /^[0-4]$/.test(t) ? Number(t) : reduced ? TIER_MAX : null;
     if (this.forced !== null) this.tier = this.forced;
+    this.policy = q.get('policy') === 'old' ? 'old' : 'sixty';
+    // THE SIXTY POLICY starts at the base rate (the lock on), the old one at the display's full rate
+    if (this.policy === 'sixty') this.lock = 'on';
     if (q.get('rate') === '60') this.lock = 'forced';
+    const b = q.get('boost');
+    this.boostHeld = b !== null && /^[0-9]$/.test(b) ? Number(b) : null;
     this.log = q.has('governor');
     this.oldRule = q.get('steprule') === 'old';
     this.floorHeld = q.get('floor') === 'on';
@@ -451,9 +540,41 @@ export class IslandGovernor {
     for (const fn of this.settledListeners) fn(st);
   }
 
-  /** What the present tier asks of the engine. */
+  /** What the present tier asks of the engine (a boost's render scale at tier 0, THE SIXTY POLICY). */
   get spec(): TierSpec {
+    if (this.boost > 0 && this.tier === 0) {
+      const scale = boostScales[this.boost - 1] ?? 1;
+      if (this.boosted?.scale !== scale) this.boosted = { ...TIERS[0], scale };
+      return this.boosted;
+    }
     return TIERS[this.tier];
+  }
+
+  /** The boosts offered (THE SIXTY POLICY), from the drawing buffer's pixels at tier 0 and its pixels per CSS px:
+   *  toward 2 per CSS px, each about twice the last's pixels, at most BOOST_MAX_PX; none where `allowed` is false (the
+   *  engine's: the GPU untimed, the canvas scaler) or under the old policy. Called at the mount and at each resize; a
+   *  boost drawn whose scale changes is given up (the ladder climbs again). */
+  setBoosts(pixels: number, ratio: number, allowed: boolean): void {
+    const was = boostScales.join();
+    boostScales = [];
+    if (this.policy === 'sixty' && allowed && pixels > 0) {
+      const top = Math.min(2 / Math.max(1, ratio), Math.sqrt(BOOST_MAX_PX / pixels));
+      if (top >= BOOST_MIN) {
+        const first = Math.min(Math.SQRT2, top);
+        boostScales.push(Math.round(first * 1000) / 1000);
+        if (top > first * 1.1) boostScales.push(Math.round(top * 1000) / 1000);
+      }
+    }
+    if (this.log && boostScales.join() !== was) console.info(`island governor: boosts ${boostScales.join(', ') || 'none'}`);
+    const held = this.boostHeld === null ? null : Math.min(this.boostHeld, boostScales.length);
+    if (held !== null && held !== this.boost) this.set(this.tier, this.lock, `?boost=${this.boostHeld}`, this.postAA, this.floorLock, held);
+    else if (held === null && this.boost > 0 && boostScales.join() !== was) this.set(this.tier, this.lock, 'the window changed: the boost again from none', this.postAA, this.floorLock, 0);
+  }
+
+  /** The animation frames per drawn frame at the base rate (THE SIXTY POLICY): the clean fraction of the display's rate
+   *  nearest 60 Hz and not under it. */
+  get baseStride(): number {
+    return Math.max(1, Math.floor(this.displayHz / 60 + 0.01));
   }
 
   /** The display's refresh rate as measured, Hz. */
@@ -470,6 +591,7 @@ export class IslandGovernor {
    *  lock the clean fraction of the display's rate nearest 30 Hz, at least 2 (60 Hz: 2, 120: 4, 144: 4). */
   get stride(): number {
     if (this.floorLock) return Math.max(2, Math.floor(this.displayHz / 30 + 0.01));
+    if (this.policy === 'sixty') return this.lock === 'off' ? 1 : this.baseStride;
     return this.lock !== 'off' && this.canLock ? 2 : 1;
   }
 
@@ -480,6 +602,7 @@ export class IslandGovernor {
     this.raw.length = 0;
     this.drawn.length = 0;
     this.gpuWin.length = 0;
+    this.latWin.length = 0;
     this.sinceDraw = 0;
     this.winStart = 0;
     this.veryRun = 0;
@@ -496,12 +619,22 @@ export class IslandGovernor {
 
   /** The GPU's ms for the last drawn frame (the engine's, ?diag or ?gputime on WebGPU): kept per state held
    *  for the report, and the window's median beside each change. */
-  gpu(ms: number): void {
+  gpu(ms: number, latency?: number): void {
     if (!(ms > 0 && ms < 2000)) return;
     this.gpuSeen = true;
     this.gpuWin.push(ms);
+    if (latency !== undefined && latency >= ms && latency < 4000) this.latWin.push(latency);
     const h = this.heldNow;
     if (h) (h.gpu.push(ms), h.gpu.length > RING && h.gpu.shift());
+  }
+
+  /** THE SIXTY POLICY: by when a frame's GPU work must be done, ms from its animation frame, for it to be shown on time.
+   *  Chrome shows a frame begun at vsync t at t + 2 periods at the soonest (drawn by the compositor at the next vsync,
+   *  shown at the one after), so at a stride of 2 or more the main thread's work and the GPU's together must end within
+   *  the stride's periods (less a millisecond for the compositor's own): at the 60 lock on 120 Hz, 15.7 ms. At stride 1
+   *  the GPU keeps the rate (the budget) and the pair has two periods. */
+  deadline(stride = this.stride): number {
+    return Math.max(2, stride) * this.period - 1;
   }
 
   private setPeriod(p: number): void {
@@ -512,7 +645,7 @@ export class IslandGovernor {
 
   /** The state held now, for the report: tier, antialias step, stride. */
   private holdState(now: number): Held {
-    const key = `tier ${this.tier}${this.postAA ? ' post-aa' : ''} stride ${this.stride}`;
+    const key = `tier ${this.tier}${this.postAA ? ' post-aa' : ''}${this.boost > 0 && this.tier === 0 ? ` x${this.spec.scale}` : ''} stride ${this.stride}`;
     const h0 = this.heldNow;
     if (h0 && h0.state === key) return h0;
     if (h0) h0.ms += now - this.heldAt;
@@ -551,6 +684,11 @@ export class IslandGovernor {
     const raw = this.raw.slice();
     const s = (still ? raw : this.drawn).slice().sort((a, b) => a - b);
     const gpuMed = this.gpuWin.length ? median(this.gpuWin) : undefined;
+    const gpu90 = this.gpuWin.length ? this.gpuWin.slice().sort((a, b) => a - b)[Math.min(this.gpuWin.length - 1, Math.floor(this.gpuWin.length * 0.9))] : undefined;
+    const gpuWin = this.gpuWin.slice();
+    const latWin = this.latWin.length === gpuWin.length ? this.latWin.slice() : [];
+    const lat90 = latWin.length ? latWin.slice().sort((a, b) => a - b)[Math.min(latWin.length - 1, Math.floor(latWin.length * 0.9))] : gpu90;
+    this.latWin.length = 0;
     this.raw.length = 0;
     this.drawn.length = 0;
     this.gpuWin.length = 0;
@@ -593,16 +731,25 @@ export class IslandGovernor {
     // fifth of the frames doubled, the median still on time, and the picture switching between 8.3 and 16.7 ms
     // four hundred times in twelve seconds, which judders worse than a steady 60 and which the two tests above
     // let through
-    const late = s.filter((d) => d > P * 1.5).length / s.length;
+    // late: over its slot by half a display period or more (at stride 1, 1.5 periods, as before; at the 60 lock on
+    // 120 Hz, 20.8 ms: a frame shown one vsync late at 25 ms sat on the old line, P x 1.5, and was not counted)
+    const late = s.filter((d) => d > (this.policy === 'sixty' && !still ? P + this.period * 0.5 : P * 1.5)).length / s.length;
     const heavy = med > P * 1.35 || (p75 > P * 1.6 && mean > P * 1.25);
-    const slow = heavy || late >= 0.08;
+    // THE SIXTY POLICY, timed: the GPU's frames over the budget count too (GPU_OVER)
+    const D = this.deadline();
+    const gpuOver = this.policy === 'sixty' && gpuWin.length >= 3 ? gpuWin.filter((g, i) => g > P || (latWin[i] ?? 0) > D).length / gpuWin.length : 0;
+    const slow = heavy || late >= 0.08 || gpuOver >= GPU_OVER;
     this.slowRun = slow ? this.slowRun + 1 : 0;
     this.heavyRun = heavy ? this.heavyRun + 1 : 0;
     this.veryRun = veryHeavy ? this.veryRun + 1 : 0;
     this.floorRun = heavy && this.tier === FLOOR_TIER ? this.floorRun + 1 : 0;
-    this.lastStats = { med: r1(med), p75: r1(p75), p95: r1(p95), late: Math.round(late * 100) / 100, ...(gpuMed !== undefined ? { gpu: r1(gpuMed) } : {}) };
+    this.lastStats = { med: r1(med), p75: r1(p75), p95: r1(p95), late: Math.round(late * 100) / 100, ...(gpuMed !== undefined ? { gpu: r1(gpuMed), gpu90: r1(gpu90 as number) } : {}) };
     this.tellSettled();
     const why = `median ${med.toFixed(1)} ms, p75 ${p75.toFixed(1)} ms, ${(late * 100).toFixed(0)}% late against ${P.toFixed(1)} ms${heavy ? '' : ', uneven'}`;
+    if (this.policy === 'sixty') {
+      this.judgeSixty(mean, p75, P, heavy, slow, gpuOver >= GPU_OVER ? `${why}, ${Math.round(gpuOver * 100)}% of GPU frames over` : why, gpuMed, gpu90, lat90, gpuOver);
+      return;
+    }
     const stepped = (): void => {
       this.slowRun = 0;
       this.heavyRun = 0;
@@ -715,25 +862,199 @@ export class IslandGovernor {
     }
   }
 
-  private name(t: number, l: RateLock, p: boolean, f: boolean): string {
-    return `tier ${t}${p ? ' post-aa' : ''}${l === 'off' ? '' : ` (${l})`}${f ? ' floor-lock' : ''}`;
+  /** THE SIXTY POLICY's rung name for the fails: b<n> a boost, t0 tier 0 with its antialias, t0aa with the antialias
+   *  step, t<n> a tier. */
+  private rungKey(tier = this.tier, postAA = this.postAA, boost = this.boost): string {
+    return boost > 0 && tier === 0 ? `b${boost}` : tier === 0 ? (postAA ? 't0aa' : 't0') : `t${tier}`;
   }
 
-  private set(tier: number, lock: RateLock, why: string, postAA = this.postAA, floorLock = this.floorLock): void {
-    if (tier === this.tier && lock === this.lock && postAA === this.postAA && floorLock === this.floorLock) return;
+  private rungFailed(key: string, now: number): void {
+    const f = this.rungFails.get(key) ?? { n: 0, at: 0 };
+    f.n++;
+    f.at = now;
+    this.rungFails.set(key, f);
+  }
+
+  /** Whether a rung that failed may be tried again: RETRY_MS after its first fail, FAIL_BACKOFF times as long after each
+   *  further one. The base rate's way up untimed (`full`, WebGL2) is tried twice at most. */
+  private rungReady(key: string, now: number, timed: boolean): boolean {
+    const f = this.rungFails.get(key);
+    if (!f) return true;
+    if (key === 'full' && !timed && f.n >= 2) return false;
+    return now - f.at >= RETRY_MS * FAIL_BACKOFF ** (f.n - 1);
+  }
+
+  /** The next rung up from here (THE SIXTY POLICY's ladder; the floor's own sheds aside), and its cost against this
+   *  rung's: pixels, or MSAA_COST for the antialias back. Null at the top. */
+  private upRung(): { key: string; tier: number; postAA: boolean; boost: number; cost: number } | null {
+    const scale = this.spec.scale;
+    const px = (s: number): number => FIXED_COST + (1 - FIXED_COST) * s * s;
+    if (this.tier > 0) {
+      const t = this.tier - 1;
+      // up from tier 1 lands on the antialias step where it is taken; MSAA comes back last
+      return { key: this.rungKey(t, this.postAA, 0), tier: t, postAA: this.postAA, boost: 0, cost: px(TIERS[t].scale) / px(scale) };
+    }
+    if (this.postAA) return { key: 't0', tier: 0, postAA: false, boost: 0, cost: MSAA_COST };
+    if (this.boostHeld === null && this.boost < boostScales.length) {
+      const b = this.boost + 1;
+      return { key: `b${b}`, tier: 0, postAA: false, boost: b, cost: px(boostScales[b - 1]) / px(scale) };
+    }
+    return null;
+  }
+
+  /** THE SIXTY POLICY's judgement of one judged window (tick has counted the runs and kept lastStats). */
+  private judgeSixty(mean: number, p75: number, P: number, heavy: boolean, slow: boolean, why: string, gpuMed: number | undefined, gpu90: number | undefined, lat90: number | undefined, gpuOver: number): void {
+    const now = performance.now();
+    const timed = gpuMed !== undefined && gpu90 !== undefined;
+    const gm = gpuMed ?? 0;
+    const g9 = gpu90 ?? 0;
+    // the frame's own deadline and the p90 of the time to its GPU work done; a step's GPU ms moves both
+    const D = this.deadline();
+    const l9 = lat90 ?? g9;
+    const fitsWith = (cost: number, share: number, share90: number): boolean => gm * cost < share * P && g9 * cost < share90 * P && l9 + g9 * (cost - 1) < share90 * D;
+    const stepped = (): void => {
+      this.slowRun = 0;
+      this.heavyRun = 0;
+      this.veryRun = 0;
+      this.extremeRun = 0;
+      this.good = 0;
+      this.settle = 1;
+    };
+    const hz = (stride: number): string => `${Math.round(this.displayHz / stride)} Hz`;
+    // above the base rate and not holding it: back to the base rate, nothing else given up
+    if (this.lock === 'off' && this.slowRun >= 2) {
+      stepped();
+      this.rungFailed('full', now);
+      this.set(this.tier, 'on', `${why}: back to ${hz(this.baseStride)}`);
+      return;
+    }
+    // very heavy (THE START): two windows; a boost goes whole, else two tiers, or straight to the floor under 15 fps
+    if ((this.veryRun >= 2 || this.extremeRun >= 2) && (this.tier < FLOOR_TIER || this.boost > 0)) {
+      stepped();
+      this.rungFailed(this.rungKey(), now);
+      if (this.boost > 0 && this.boostHeld === null) {
+        this.set(0, this.lock, `${why}, very heavy: the boost`, this.postAA, this.floorLock, 0);
+        return;
+      }
+      if (this.tier < FLOOR_TIER) {
+        const by = this.extremeRun >= 2 ? FLOOR_TIER - this.tier : Math.min(2, FLOOR_TIER - this.tier);
+        this.set(this.tier + by, this.lock, `${why}, very heavy: ${by} tier${by > 1 ? 's' : ''}`);
+      }
+      return;
+    }
+    // a rung down: heavy windows, two in a row; or an uneven picture that lasts, at tier 0, where the GPU is near its
+    // budget (or is not timed)
+    const unevenStep = timed ? this.slowRun >= 2 && (g9 >= UNEVEN_GPU * P || l9 >= UNEVEN_GPU * D) : this.slowRun >= UNEVEN_WINDOWS && this.tier === 0;
+    if (slow && (this.heavyRun >= 2 || unevenStep)) {
+      if (this.boost > 0 && this.boostHeld === null) {
+        stepped();
+        this.rungFailed(this.rungKey(), now);
+        this.set(0, this.lock, `${why}: a boost down`, this.postAA, this.floorLock, this.boost - 1);
+        return;
+      }
+      if (this.tier === 0 && this.aaStep && !this.postAA) {
+        stepped();
+        this.rungFailed('t0', now);
+        this.set(0, this.lock, why, true);
+        return;
+      }
+      if (this.tier < FLOOR_TIER) {
+        stepped();
+        this.rungFailed(this.rungKey(), now);
+        this.set(this.tier + 1, this.lock, why);
+        return;
+      }
+      // THE FLOOR, as before: the antialias step, the floor lock, then the islands' own sheds; heavy windows only
+      if (heavy && this.tier === FLOOR_TIER) {
+        if (this.aaFloor && !this.postAA) {
+          stepped();
+          this.floorAAShed = true;
+          this.set(this.tier, this.lock, `${why}: the floor's antialias`, true);
+          return;
+        }
+        if (!this.floorLock && (this.fails.get(FLOOR_LOCK_RUNG) ?? 0) < 2) {
+          stepped();
+          this.fails.set(FLOOR_LOCK_RUNG, (this.fails.get(FLOOR_LOCK_RUNG) ?? 0) + 1);
+          this.set(this.tier, this.lock, `${why}: the floor lock`, this.postAA, true);
+          return;
+        }
+        if (!this.floorOn) {
+          stepped();
+          this.fails.set(FLOOR_ON_RUNG, (this.fails.get(FLOOR_ON_RUNG) ?? 0) + 1);
+          this.setFloor(true, `${why}: the islands' own sheds`);
+          return;
+        }
+      }
+    }
+    if (mean < P * 1.08 && p75 < P * 1.15 && gpuOver < GPU_OVER) this.good++;
+    else this.good = 0;
+    // up from the floor: its sheds back in the reverse order, each after UP_WINDOWS comfortable windows (their cost is
+    // not pixels, so they are tried, as before)
+    if (this.tier === FLOOR_TIER && this.floorOn && !this.floorHeld) {
+      if (this.good >= UP_WINDOWS && (this.fails.get(FLOOR_ON_RUNG) ?? 0) < 2) {
+        this.good = 0;
+        this.settle = 1;
+        this.setFloor(false, `${UP_WINDOWS} comfortable windows: the islands' sheds back`);
+      }
+      return;
+    }
+    if (this.floorLock) {
+      if (this.good >= UP_WINDOWS && (this.fails.get(FLOOR_LOCK_RUNG) ?? 0) < 2) {
+        this.good = 0;
+        this.settle = 1;
+        this.set(this.tier, this.lock, `${UP_WINDOWS} comfortable windows: the floor lock off`, this.postAA, false);
+      }
+      return;
+    }
+    // a rung up, where the GPU's time says it will fit (or, untimed, after UP_WINDOWS comfortable windows)
+    const up = this.upRung();
+    if (up) {
+      if (!this.rungReady(up.key, now, timed)) return;
+      const luxury = up.boost > 0;
+      const veto = this.rungFails.has(up.key) ? TIER_VETO_FAILED : TIER_VETO;
+      if (timed && (luxury ? !fitsWith(up.cost, UP_HEADROOM, UP_HEADROOM_P90) : gm * up.cost > veto * P || l9 + gm * (up.cost - 1) > veto * D)) return;
+      const need = timed && gm * up.cost < EASY * P ? EASY_WINDOWS : UP_WINDOWS;
+      if (this.good < need) return;
+      const told = `${this.good} comfortable windows${timed ? `, GPU ${gm.toFixed(1)} ms x ${up.cost.toFixed(2)} against ${P.toFixed(1)} ms` : ''}`;
+      this.good = 0;
+      this.settle = 1;
+      if (up.tier === 0 && this.postAA && !up.postAA) this.floorAAShed = false;
+      this.set(up.tier, this.lock, `${told}: ${up.key}`, up.postAA, false, up.boost);
+      return;
+    }
+    // the top: above the base rate, where the display's own period fits (timed), or once after a long comfortable spell
+    if (this.lock === 'on' && this.baseStride > 1 && this.rungReady('full', now, timed)) {
+      const fits = timed ? gm < UP_HEADROOM * this.period && g9 < UP_HEADROOM_P90 * this.period && l9 < UP_HEADROOM_P90 * this.deadline(1) && this.good >= UP_WINDOWS : this.good >= RETRY_WINDOWS;
+      if (fits) {
+        this.good = 0;
+        this.settle = 1;
+        this.set(this.tier, 'off', `the top, ${timed ? `GPU ${gm.toFixed(1)} ms against ${this.period.toFixed(1)} ms` : `${RETRY_WINDOWS} comfortable windows`}: ${hz(1)}`);
+      }
+    }
+  }
+
+  private name(t: number, l: RateLock, p: boolean, f: boolean, b = 0): string {
+    return `tier ${t}${p ? ' post-aa' : ''}${b > 0 && t === 0 ? ` x${boostScales[b - 1] ?? '?'}` : ''}${l === 'off' ? '' : ` (${l})`}${f ? ' floor-lock' : ''}`;
+  }
+
+  private set(tier: number, lock: RateLock, why: string, postAA = this.postAA, floorLock = this.floorLock, boost = this.boost): void {
+    // a boost is drawn at tier 0 only
+    if (tier > 0) boost = 0;
+    if (tier === this.tier && lock === this.lock && postAA === this.postAA && floorLock === this.floorLock && boost === this.boost) return;
     // a tier off the floor gives the floor's sheds back (the floor lock and the floor state: the antialias stays,
     // as it does on the way up from any tier)
     if (tier < FLOOR_TIER) floorLock = false;
-    const from = this.name(this.tier, this.lock, this.postAA, this.floorLock);
+    const from = this.name(this.tier, this.lock, this.postAA, this.floorLock, this.boost);
     this.tier = tier;
     this.lock = lock;
     this.postAA = postAA;
     this.floorLock = floorLock;
-    this.changes.push({ at: Math.round(performance.now()), tier, lock, postAA, floorLock, floor: this.floorOn, why, stats: this.lastStats });
+    this.boost = boost;
+    this.changes.push({ at: Math.round(performance.now()), tier, lock, postAA, floorLock, floor: this.floorOn, ...(boost > 0 ? { boost: this.spec.scale } : {}), why, stats: this.lastStats });
     this.since = performance.now();
     this.judgedMs = 0;
     if (tier !== FLOOR_TIER) this.floorRun = 0;
-    if (this.log) console.info(`island governor: ${from} -> ${this.name(tier, lock, postAA, floorLock)}: ${why}`);
+    if (this.log) console.info(`island governor: ${from} -> ${this.name(tier, lock, postAA, floorLock, boost)}: ${why}`);
     for (const fn of this.listeners) fn(tier, this);
     if (tier < FLOOR_TIER && this.floorOn && !this.floorHeld) this.setFloor(false, 'off the floor');
     this.tellSettled();
@@ -757,7 +1078,8 @@ export class IslandGovernor {
     if (this.floorOn) shed.push('islands');
     return {
       start: this.start,
-      now: { tier: this.tier, postAA: this.postAA, lock: this.lock, stride: this.stride, displayHz: this.displayHz, floor: this.floorOn, forced: this.forced !== null },
+      now: { policy: this.policy, tier: this.tier, boost: this.boost, scale: this.spec.scale, postAA: this.postAA, lock: this.lock, stride: this.stride, displayHz: this.displayHz, floor: this.floorOn, forced: this.forced !== null },
+      boosts: boostScales.slice(),
       floor: { tier: FLOOR_TIER, at: this.tier === FLOOR_TIER, shed, miss: this.settled().floorMiss },
       changes: this.changes.slice(-24),
       held: [...this.held.values()].map((h) => ({

@@ -383,18 +383,23 @@ async function build(
   /** The GPU's ms a drawn frame for the governor's report (?diag, ?gputime; WebGPU): from the frame's submission to
    *  the queue's completion (onSubmittedWorkDone), at most one in flight. Not three's timestamp queries: on this Mac
    *  (Metal) their passes overlap, and a frame the bench times at 8 ms summed to 170 to 310 ms (October 12). It is
-   *  the frame's GPU time where the GPU keeps up, and its time plus the queue's wait where it does not. */
-  const gpuQueue = backend === 'webgpu' && (q.has('diag') || q.has('gputime')) ? (renderer.backend as unknown as { device?: { queue?: { onSubmittedWorkDone(): Promise<void> } } }).device?.queue ?? null : null;
+   *  the frame's GPU time where the GPU keeps up, and its time plus the queue's wait where it does not. Under the
+   *  governor's sixty policy it is read on every WebGPU frame: the ladder steps up on it (?gputime=off for none). */
+  const gpuWanted = q.get('gputime') !== 'off' && (q.has('diag') || q.has('gputime') || governor.policy === 'sixty');
+  const gpuQueue = backend === 'webgpu' && gpuWanted ? (renderer.backend as unknown as { device?: { queue?: { onSubmittedWorkDone(): Promise<void> } } }).device?.queue ?? null : null;
   const gpuTimer = gpuQueue !== null;
   let gpuReading = false;
-  const readGpu = (): void => {
+  /** `begun`: the frame's animation-frame time, so the governor also reads how long after it the GPU's work was done
+   *  (governor.ts, deadline: the main thread's work and the GPU's together). */
+  const readGpu = (begun: number): void => {
     if (gpuReading || !gpuQueue) return;
     gpuReading = true;
     const t0 = performance.now();
     gpuQueue.onSubmittedWorkDone().then(
       () => {
         gpuReading = false;
-        governor.gpu(performance.now() - t0);
+        const t1 = performance.now();
+        governor.gpu(t1 - t0, t1 - begun);
       },
       () => (gpuReading = false),
     );
@@ -827,6 +832,11 @@ async function build(
     [cssW, cssH] = cssSize();
     renderer.setPixelRatio(pixelRatio());
     renderer.setSize(cssW, cssH, false);
+    // the governor's boosts for this window (governor.ts, THE SIXTY POLICY): only where the GPU is timed
+    if (!scaleCanvas) {
+      governor.setBoosts(canvas.width * canvas.height, Math.min(window.devicePixelRatio || 1, 2), gpuTimer);
+      frame.setScale(governor.spec.scale);
+    }
     rig.farFloor = farFor();
     rig.setAspect(cssW / cssH);
     frame.setAspect(cssW / cssH);
@@ -943,7 +953,7 @@ async function build(
         dirty = false;
         draw(dt);
         drew = true;
-        if (gpuTimer) readGpu();
+        if (gpuTimer) readGpu(now);
       }
       lastDrawn = now;
       landed?.();
