@@ -1,0 +1,81 @@
+{
+ "made": "2026-10-28T23:19:08.802Z",
+ "clips": {
+  "rooms": {
+   "seconds": 11.2,
+   "cues": [
+    0,
+    2.6,
+    6,
+    8.6
+   ],
+   "files": [
+    {
+     "w": 1280,
+     "h": 800,
+     "file": "rooms-1280.mp4",
+     "bytes": 2164441,
+     "crf": 31,
+     "src": "/_islands/explainer/rooms-1280.mp4?v=b9b4f604"
+    },
+    {
+     "w": 720,
+     "h": 450,
+     "file": "rooms-720.mp4",
+     "bytes": 835843,
+     "crf": 31,
+     "src": "/_islands/explainer/rooms-720.mp4?v=8879e598"
+    }
+   ],
+   "poster": "/_islands/explainer/rooms.webp?v=87eeb27b"
+  },
+  "enter": {
+   "seconds": 6.533,
+   "island": "high-places",
+   "film": "trip-a-2080",
+   "photo": "hallstatt-apr-20250428-001",
+   "files": [
+    {
+     "w": 1280,
+     "h": 800,
+     "file": "enter-1280.mp4",
+     "bytes": 1687179,
+     "crf": 30,
+     "src": "/_islands/explainer/enter-1280.mp4?v=ef595b1d"
+    },
+    {
+     "w": 720,
+     "h": 450,
+     "file": "enter-720.mp4",
+     "bytes": 744995,
+     "crf": 29,
+     "src": "/_islands/explainer/enter-720.mp4?v=e1ea67f7"
+    }
+   ],
+   "poster": "/_islands/explainer/enter.webp?v=b986eb86"
+  },
+  "turn": {
+   "seconds": 14,
+   "blend": "multiply",
+   "files": [
+    {
+     "w": 1344,
+     "h": 896,
+     "file": "turn-1344.mp4",
+     "bytes": 1579553,
+     "crf": null,
+     "src": "/_islands/explainer/turn-1344.mp4?v=1a5b4886"
+    },
+    {
+     "w": 720,
+     "h": 480,
+     "file": "turn-720.mp4",
+     "bytes": 378808,
+     "crf": 33,
+     "src": "/_islands/explainer/turn-720.mp4?v=3bcaf082"
+    }
+   ],
+   "poster": "/_islands/explainer/turn.webp?v=8a7883bf"
+  }
+ }
+}

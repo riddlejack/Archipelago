@@ -1,0 +1,376 @@
+---
+// The islands page's first-visit explainer: three cards in a modal dialog over the island (page/explainer.ts says when
+// it opens and what it does while open; its words are explainer-words.ts, DRAFT FOR JACK; its clips are
+// explainer-clips.json, made by tools/film/explainer/make.mjs). The kit's light ground (data-ground="light"), its
+// faces and greys: the heading in the display serif, the line in the text sans, the caption and the count in mono; one
+// filled button (Next, dressed as the page's Enter), the rest quiet. Nothing travels: the dialog and its backdrop fade
+// in over 180 ms, and a card changes at once.
+// Each card: its clip (silent, looped; its source and poster set only when the card is shown), the clip's caption
+// (where it was recorded; on the rooms' card the room of the cut on screen), the heading and one line. A phone:
+// the clip crops to 4:3 and everything stacks in the window's width.
+import { BACK, CARDS, CLOSE, DONE, NEXT, PAUSE, PLAY, STEP, TITLE, step } from './explainer-words';
+
+/** Each card's clip in explainer-clips.json, in the cards' order. */
+const CLIP = ['turn', 'enter', 'rooms'] as const;
+---
+
+<dialog class="xp" data-explainer data-ground="light" aria-labelledby="xp-title">
+  <div class="xp__in">
+    <header class="xp__head">
+      <h2 class="xp__title" id="xp-title">{TITLE}</h2>
+      <button class="xp__button xp__close" type="button" data-explainer-close>{CLOSE}</button>
+    </header>
+    {/* the three cards share one cell, so the dialog keeps the tallest's height and Next never moves under a thumb */}
+    <div class="xp__cards">
+    {
+      CARDS.map((c, i) => (
+        <section class="xp-card" id={`xp-card-${i + 1}`} data-explainer-card hidden={i !== 0} aria-label={step(i + 1, CARDS.length)}>
+          <figure class="xp-card__fig">
+            <div class="xp-card__clip" data-clip-kind={CLIP[i]}>
+              <video data-explainer-video data-clip={CLIP[i]} muted loop playsinline preload="none" disablepictureinpicture disableremoteplayback aria-hidden="true" tabindex="-1" />
+              <button class="xp-card__play" type="button" data-explainer-play data-play={PLAY} data-pause={PAUSE} aria-label={PAUSE}>
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path class="xp-i-pause" d="M5.5 4v8M10.5 4v8" />
+                  <path class="xp-i-play" d="M5.5 3.8 12 8l-6.5 4.2Z" />
+                </svg>
+              </button>
+            </div>
+            <figcaption class="xp-card__cap" data-explainer-caption aria-hidden="true">
+              {c.captions[0]}
+            </figcaption>
+            {c.captions.length > 1 && (
+              <ul hidden>
+                {c.captions.map((n) => (
+                  <li data-explainer-cue>{n}</li>
+                ))}
+              </ul>
+            )}
+          </figure>
+          <h3 class="xp-card__h">{c.title}</h3>
+          <p class="xp-card__line">
+            {c.touch ? (
+              <>
+                <span class="xp-ptr">{c.line}</span>
+                <span class="xp-touch">{c.touch}</span>
+              </>
+            ) : (
+              c.line
+            )}
+          </p>
+        </section>
+      ))
+    }
+    </div>
+    <footer class="xp__foot">
+      <p class="xp__step" data-explainer-step data-of={STEP} aria-hidden="true">
+        {step(1, CARDS.length)}
+      </p>
+      <p class="xp__sr" data-explainer-said aria-live="polite"></p>
+      <div class="xp__nav">
+        <button class="xp__button xp__back" type="button" data-explainer-back>{BACK}</button>
+        <button class="xp__next" type="button" data-explainer-next data-next={NEXT} data-done={DONE}>{NEXT}</button>
+      </div>
+    </footer>
+  </div>
+</dialog>
+
+<style is:global>
+  /* the dialog: its width the smallest of 720 px, the window less the kit's gutters, and what lets the whole card
+     stand in the window's height (the clip is 16:10, the rest about 330 px) */
+  .xp {
+    --xp-w: min(720px, calc(100vw - 2 * var(--gutter)), max(440px, calc((100dvh - 330px) * 1.6)));
+    box-sizing: border-box;
+    width: var(--xp-w);
+    max-width: calc(100vw - 2 * var(--s-4));
+    max-height: calc(100dvh - 2 * var(--s-4));
+    margin: auto;
+    padding: 0;
+    border: 0;
+    border-radius: var(--r-3);
+    background: var(--bg);
+    color: var(--ink);
+    overflow: auto;
+    overscroll-behavior: contain;
+    color-scheme: light;
+    text-align: left;
+    -webkit-text-size-adjust: 100%;
+  }
+  .xp::backdrop {
+    background: rgb(9 11 14 / 0.5);
+  }
+  .xp[open],
+  .xp[open]::backdrop {
+    animation: xp-in var(--dur-2) var(--ease) both;
+  }
+  @keyframes xp-in {
+    from {
+      opacity: 0;
+    }
+  }
+  .xp :focus-visible {
+    outline: var(--focus-width) solid var(--focus-ring);
+    outline-offset: var(--focus-offset);
+  }
+  .xp ::selection {
+    background: var(--selection-bg);
+    color: var(--selection-ink);
+  }
+  .xp [hidden] {
+    display: none !important;
+  }
+  .xp__in {
+    display: grid;
+    gap: var(--s-4);
+    padding: var(--s-4) var(--s-5) var(--s-5);
+  }
+  .xp__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s-4);
+    margin-bottom: calc(-1 * var(--s-1));
+  }
+  .xp__title {
+    margin: 0;
+    color: var(--ink-2);
+    font: var(--weight) var(--t-label) / var(--lh-label) var(--font-text);
+    letter-spacing: 0;
+  }
+  /* the quiet buttons (Close, Back): the kit's filled quiet button */
+  .xp__button {
+    padding: 4px var(--s-3) 5px;
+    border: 0;
+    border-radius: var(--button-radius);
+    background: var(--button-bg);
+    color: var(--button-ink);
+    font: var(--weight) var(--t-label) / var(--lh-label) var(--font-text);
+    cursor: pointer;
+    transition: background-color var(--dur-1) var(--ease);
+  }
+  /* the one filled button, dressed as the page's Enter (islands.astro, the calm landing's dark pill) */
+  .xp__next {
+    min-width: 96px;
+    padding: 10px 22px 11px;
+    border: 0;
+    border-radius: var(--r-round);
+    background: var(--ink);
+    color: var(--bg);
+    font: var(--weight) var(--t-small) / 1 var(--font-text);
+    letter-spacing: 0.01em;
+    cursor: pointer;
+    transition: background-color var(--dur-1) var(--ease);
+  }
+  @media (hover: hover) {
+    .xp__button:hover {
+      background: var(--button-bg-hover);
+    }
+    .xp__next:hover {
+      background: var(--g11);
+    }
+  }
+  .xp__cards {
+    display: grid;
+  }
+  .xp-card {
+    display: grid;
+    grid-area: 1 / 1;
+    align-content: start;
+  }
+  /* a card not shown keeps its place in the cell (its height counts), unseen, unheard and out of the focus order */
+  .xp .xp-card[hidden] {
+    display: grid !important;
+    visibility: hidden;
+  }
+  .xp-card__fig {
+    margin: 0;
+  }
+  .xp-card__clip {
+    position: relative;
+    aspect-ratio: 16 / 10;
+    min-height: 0;
+    max-height: 52dvh;
+    border-radius: var(--r-2);
+    overflow: hidden;
+    background: var(--g3);
+  }
+  .xp-card__clip video {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 50% 50%;
+  }
+  /* the island turning on white (nav-loops.mjs): its white is the card's ground */
+  .xp-card__clip[data-clip-kind='turn'] {
+    background: none;
+  }
+  /* 3:2 in the 16:10 box, cropped top and bottom inside the loop's own margin (8 %, nav-loops.mjs); in a phone's 4:3
+     box it is fitted whole, since its sides would cut the island at its widest */
+  .xp-card__clip[data-clip-kind='turn'] video {
+    mix-blend-mode: multiply;
+  }
+  @media (max-width: 639px) {
+    .xp-card__clip[data-clip-kind='turn'] video {
+      object-fit: contain;
+    }
+  }
+  .xp-card__play {
+    position: absolute;
+    right: var(--s-2);
+    bottom: var(--s-2);
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--r-round);
+    background: var(--bg);
+    color: var(--ink);
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity var(--dur-2) var(--ease);
+  }
+  .xp-card__play svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .xp-card__play .xp-i-play,
+  [data-paused] .xp-card__play .xp-i-pause {
+    display: none;
+  }
+  [data-paused] .xp-card__play .xp-i-play {
+    display: inline;
+    fill: currentColor;
+    stroke: none;
+  }
+  .xp-card__clip:hover .xp-card__play,
+  .xp-card__play:focus-visible,
+  [data-paused] .xp-card__play {
+    opacity: 1;
+  }
+  @media (hover: none) {
+    .xp-card__play {
+      opacity: 1;
+    }
+  }
+  .xp-card__cap {
+    margin-top: var(--s-2);
+    color: var(--ink-2);
+    font: var(--weight) var(--t-caption) / var(--lh-caption) var(--font-mono);
+  }
+  .xp-card__h {
+    margin: var(--s-4) 0 0;
+    font: var(--weight-display) var(--t-h3) / var(--lh-h3) var(--font-display);
+    letter-spacing: -0.005em;
+    text-wrap: balance;
+  }
+  .xp-card__line {
+    max-width: 62ch;
+    margin: var(--s-2) 0 0;
+    color: var(--ink-2);
+    font: var(--weight) var(--t-small) / var(--lh-small) var(--font-text);
+    text-wrap: pretty;
+  }
+  .xp-touch {
+    display: none;
+  }
+  @media (hover: none) and (pointer: coarse) {
+    .xp-ptr {
+      display: none;
+    }
+    .xp-touch {
+      display: inline;
+    }
+  }
+  .xp__foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s-4);
+    margin-top: var(--s-1);
+  }
+  .xp__step {
+    margin: 0;
+    color: var(--ink-2);
+    font: var(--weight) var(--t-caption) / var(--lh-caption) var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+  .xp__nav {
+    display: flex;
+    align-items: center;
+    gap: var(--s-3);
+  }
+  .xp__back[data-off] {
+    visibility: hidden;
+  }
+  .xp__sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  /* a phone: the window's width less 16 px each side, the clip 4:3, the buttons a thumb's size */
+  @media (max-width: 639px) {
+    .xp {
+      width: calc(100vw - 2 * var(--s-4));
+    }
+    .xp__in {
+      gap: var(--s-3);
+      padding: var(--s-3) var(--s-4) var(--s-4);
+    }
+    .xp-card__clip {
+      aspect-ratio: 4 / 3;
+    }
+    .xp-card__h {
+      margin-top: var(--s-3);
+    }
+    .xp__button {
+      min-height: 36px;
+      padding-inline: var(--s-4);
+    }
+    .xp__next {
+      min-height: 44px;
+    }
+  }
+  /* a short window (a phone held sideways): the clip beside the words, so the card stands in the window's height */
+  @media (max-height: 520px) and (min-width: 560px) {
+    .xp {
+      width: min(820px, calc(100vw - 2 * var(--s-4)));
+    }
+    .xp__in {
+      gap: var(--s-2);
+      padding: var(--s-3) var(--s-4) var(--s-3);
+    }
+    .xp-card {
+      grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+      grid-template-rows: auto auto 1fr;
+      column-gap: var(--s-4);
+    }
+    .xp-card__fig {
+      grid-row: 1 / span 3;
+    }
+    /* the window's height less the band of words above and below it (about 190 px), so Next stays in view */
+    .xp-card__clip {
+      aspect-ratio: auto;
+      height: max(120px, calc(100dvh - 190px));
+      max-height: none;
+    }
+    .xp-card__clip[data-clip-kind='turn'] video {
+      object-fit: contain;
+    }
+    .xp-card__h {
+      margin-top: 0;
+      font-size: var(--t-lead);
+      line-height: var(--lh-lead);
+    }
+  }
+</style>

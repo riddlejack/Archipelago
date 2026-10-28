@@ -42,6 +42,8 @@ import Wordmark from '../../components/Wordmark.astro';
 import { share } from '../../lib/share';
 import { CONTROLS_TOUCH, DOOR, DOOR_LEAD, ENTER, FAULT, GLANCE, KEYS_MORE, LABEL, LABELS, LIVE, ORDER, OWNER, PROMPT, ROOM_CREDIT, ROOM_OF, SOURCES_HREF, SOURCES_LINK, STANDING, WAKING, WHERE } from '../../islands/page/words';
 import AboutPanels from '../../islands/page/AboutPanels.astro';
+import Explainer from '../../islands/page/Explainer.astro';
+import { TITLE as HOW } from '../../islands/page/explainer-words';
 import { ABOUT } from '../../islands/page/about-text';
 import { ABOUT_OPEN } from '../../islands/page/about-words';
 
@@ -238,6 +240,8 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
         <p class="foot__sources"><a href={SOURCES_HREF}>{SOURCES_LINK}</a></p>
         <p class="foot__touch">{CONTROLS_TOUCH}</p>
         <button class="foot__live" type="button" data-live hidden>{LIVE}</button>
+        {/* the first-visit explainer again (page/explainer.ts): here where a touch screen or a phone has no keys */}
+        <button class="foot__how" type="button" data-explainer-open aria-haspopup="dialog">{HOW}</button>
       </div>
 
       {/* an island's toy, named at the window's top while it is awake, until the first click on it (page.ts showBits;
@@ -254,20 +258,22 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
 
       {/* while the island loads under its poster: one quiet line where the keys will come (page/chrome.ts) */}
       <p class="waking" aria-hidden="true">{WAKING}</p>
-      {/* the keys the eye flies by, lit while held (page/chrome.ts) */}
-      <div class="keys" aria-hidden="true">
-        <div class="keys__wasd">
+      {/* the keys the eye flies by, lit while held (page/chrome.ts); after them the first-visit explainer again */}
+      <div class="keys">
+        <div class="keys__wasd" aria-hidden="true">
           <kbd class="k-w" data-key="KeyW">W</kbd><kbd class="k-a" data-key="KeyA">A</kbd><kbd class="k-s" data-key="KeyS">S</kbd><kbd class="k-d" data-key="KeyD">D</kbd>
         </div>
-        <div class="keys__ud">
+        <div class="keys__ud" aria-hidden="true">
           <p><kbd class="k-wide" data-key="Space">Space</kbd><span>up</span></p>
           <p><kbd class="k-wide" data-key="ShiftLeft ShiftRight">Shift</kbd><span>down</span></p>
         </div>
-        <p class="keys__more">{KEYS_MORE}</p>
+        <p class="keys__more" aria-hidden="true">{KEYS_MORE}</p>
+        <button class="keys__how" type="button" data-explainer-open aria-haspopup="dialog">{HOW}</button>
       </div>
     </div>
 
     <AboutPanels rooms={rooms.map((r) => ({ id: r.id, name: r.name }))} />
+    <Explainer />
 
     <PhotoSwitches />
     {/* Before the first paint: the address's room, so its words never follow another's. */}
@@ -378,6 +384,8 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
     </script>
     <script>
       import { startPage } from '../../islands/page/page';
+      import { startExplainer } from '../../islands/page/explainer';
+      startExplainer();
       startPage();
     </script>
   </body>
@@ -1224,6 +1232,7 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
   /* the small words at the lower left carry the full glow: over pale sand, foam or sky the corner's shade is thin */
   html[data-chrome] .keys__ud p,
   html[data-chrome] .keys__more,
+  html[data-chrome] .keys__how,
   html[data-chrome] .waking {
     text-shadow:
       0 0 1px rgb(0 0 0 / 0.6),
@@ -1239,6 +1248,48 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
     font: 400 12.5px/1.4 var(--sans);
     letter-spacing: 0.02em;
     color: var(--ink);
+  }
+  /* the first-visit explainer again (page/explainer.ts): a word under the keys' line on a computer, in the foot where a
+     touch screen or a phone has no keys; underlined as the page's other quiet links are, in the line's own ink */
+  .keys__how,
+  .foot__how {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+    text-decoration-color: color-mix(in oklab, currentColor 50%, transparent);
+    cursor: pointer;
+  }
+  .keys__how {
+    margin-top: -6px;
+    font: 400 12.5px/1.4 var(--sans);
+    letter-spacing: 0.02em;
+    color: var(--ink);
+  }
+  @media (hover: hover) {
+    :is(.keys__how, .foot__how):hover {
+      text-decoration-color: currentColor;
+    }
+  }
+  /* not there to be met while the keys are not (the island loading, a picture in its place, the descent) */
+  html[data-chrome]:not([data-live]) .keys__how,
+  html[data-fallback] .keys__how,
+  html[data-entering] .keys__how {
+    visibility: hidden;
+  }
+  .foot__how {
+    display: none;
+  }
+  @media (hover: none) and (pointer: coarse), (max-width: 719px) {
+    .foot__how {
+      display: block;
+      margin: 8px 0 0 auto;
+    }
   }
   /* a touch screen: no keys; one line where the controls line was, come up with the live island as the keys do (not
      while the picture it goes live from still stands there and cannot be touched: phones report R1) */
@@ -1988,7 +2039,7 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
     color: var(--over-ink);
     box-shadow: none;
   }
-  html[data-landing='framed'][data-isl='m1'][data-chrome] :is(.keys__ud p, .keys__more) {
+  html[data-landing='framed'][data-isl='m1'][data-chrome] :is(.keys__ud p, .keys__more, .keys__how) {
     color: var(--over-ink);
     font-size: var(--t-small);
     letter-spacing: 0.01em;

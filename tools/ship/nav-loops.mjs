@@ -6,7 +6,7 @@
 //
 //   node tools/ship/nav-loops.mjs --base http://127.0.0.1:4961 [--only abisko,wyoming] [--seconds 20] [--size 240]
 //        [--frozen] [--el 30] [--fov 26] [--margin 0.08] [--cross 0.6] [--warm 10] [--crf 26] [--crf-max 34]
-//        [--budget 220] [--no-fog] [--out <dir>] [--manifest <path>|none] [--work <dir>] [--keep]
+//        [--budget 220] [--no-fog] [--out <dir>] [--manifest <path>|none] [--work <dir>] [--keep] [--capture 384]
 //
 // Needs a static build of the site served on --base, ffmpeg (libx264) on the PATH and the site's sharp. One headless
 // Chrome at a time (tools/page-checks/cdp.mjs), never a visible window.
@@ -144,8 +144,9 @@ const [OW, OH] = (() => {
   const m = /^(\d+)x(\d+)$/.exec(s);
   return m ? [Number(m[1]), Number(m[2])] : [Number(s), Math.round((Number(s) * 2) / 3)];
 })();
-/** The capture: 384 CSS px wide at 2x (768 device px), the film's aspect. */
-const CW = 384;
+/** The capture: 384 CSS px wide at 2x (768 device px), the film's aspect; --capture <css px> for a larger film (the
+ *  islands page's explainer, page/explainer.ts, takes one at 1080 x 720 from a 640 px capture). */
+const CW = Number(opt('capture', 384));
 const CH = Math.round((CW * OH) / OW);
 const DPR = 2;
 const W = CW * DPR;
@@ -673,7 +674,7 @@ async function still(ref, file, make, lo, hi, want, cap, band, alt = null) {
 
 /** The film decoded as ffmpeg does it (BT.709, limited range to full): raw RGB frames. */
 function decode(file) {
-  const buf = execFileSync('ffmpeg', ['-v', 'error', '-i', file, '-vf', 'scale=in_color_matrix=bt709:in_range=tv:out_range=pc:flags=accurate_rnd+full_chroma_int,format=rgb24', '-f', 'rawvideo', '-'], { maxBuffer: 1 << 30 });
+  const buf = execFileSync('ffmpeg', ['-v', 'error', '-i', file, '-vf', 'scale=in_color_matrix=bt709:in_range=tv:out_range=pc:flags=accurate_rnd+full_chroma_int,format=rgb24', '-f', 'rawvideo', '-'], { maxBuffer: Math.max(1 << 30, OW * OH * 3 * (N + 8)) }); // a --capture film can pass 1 GB
   const size = OW * OH * 3;
   const frames = [];
   for (let o = 0; o + size <= buf.length; o += size) frames.push(buf.subarray(o, o + size));
