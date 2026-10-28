@@ -65,7 +65,7 @@ const BASE = (import.meta.env.BASE_URL ?? '/').replace(/\/$/, '');
 const FILL = 'position:absolute;inset:0;width:100%;height:100%;max-width:none;display:block;object-fit:cover;object-position:50% 50%;pointer-events:none';
 const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => r()));
 
-type Phase = 'off' | 'still' | 'play' | 'hold' | 'live';
+type Phase = 'off' | 'still' | 'play' | 'hold' | 'end' | 'live';
 
 export function makeIntro(host: HTMLElement, q: URLSearchParams) {
   const root = document.documentElement;
@@ -153,7 +153,7 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
     if (!c || c.phase === 'live') return;
     if (!c.handle) setPhase('hold');
     else if (holdMs && c.ended && !c.skipped) {
-      setPhase('hold');
+      setPhase('end');
       setTimeout(() => void handOver(false), holdMs);
     } else void handOver(c.skipped && !c.ended);
   };

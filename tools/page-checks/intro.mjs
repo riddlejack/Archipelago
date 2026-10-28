@@ -9,9 +9,9 @@
 // 50 ms: when the first frame was up, when the film began to play, when the live island was up (mounted, unseen under
 // the film), when the film ended, when the page handed over; the film's frames presented and dropped
 // (getVideoPlaybackQuality). During the hold it photographs the window (the film's last frame as the browser shows it),
-// and after the fade the live island (paused at once, so the sea has moved on by the fade's 0.5 s only), and prints
+// and after the fade the live island (paused the moment it hands over, so the fade shows the frame it handed over in), and prints
 // the jump between them: the mean absolute difference per channel at 64 x 38 (as enter.mjs's pop) and at 1000 px wide,
-// the share of pixels over 8 levels there, and each third of the picture's mean (the sky, the middle, the foot).
+// the share of pixels over 8 levels there (between the words and the key caps), and each third of the picture's mean (the sky, the middle, the foot).
 // Saves held.jpg, live.jpg, diff.jpg (the difference x4) and intro.json. --skip <ms>: a key pressed that long after the
 // load instead (the skip), the window photographed 600 ms later.
 // Environment: WIDTH, HEIGHT, DPR (2000, 1200, 2: his window).
@@ -76,15 +76,23 @@ try {
       await shot('after-skip.jpg');
       break;
     }
-    if (skipAt === null && s?.phase === 'hold' && s.up && s.ended && !heldFile) {
+    if (skipAt === null && s?.phase === 'end' && s.up && s.ended && !heldFile) {
       heldFile = await shot('held.jpg');
       at('held photographed');
     }
     if (s?.phase === 'live' || (!s && p?.up)) break;
   }
+  // the island held at the frame it handed over in (the morning and the sea stand still while the layer fades)
+  if (skipAt === null) {
+    for (let i = 0; i < 200; i++) {
+      const ph = await page.ev('window.__intro && __intro.state() ? __intro.state().phase : null');
+      if (ph === 'live') break;
+      await sleep(5);
+    }
+    await page.ev('__island.pause()');
+  }
   if (skipAt === null) {
     await sleep(700); // the fade (XFADE_MS 500) and a little
-    await page.ev('__island.pause()');
     const liveFile = await shot('live.jpg');
     const last = await page.ev('__intro.state()');
     const pose = await page.ev('__island.pose()');
@@ -94,17 +102,20 @@ try {
     const [a64, b64] = await Promise.all([raw(heldFile, 64, 38), raw(liveFile, 64, 38)]);
     const w = 1000, h = Math.round((1000 * H) / W);
     const [a, b] = await Promise.all([raw(heldFile, w, h), raw(liveFile, w, h)]);
-    let over = 0;
+    let over = 0, counted = 0;
     const diff = Buffer.alloc(a.length);
+    // (the share over 8 levels taken over the island's picture between the words and the key caps: rows 6% to 78%)
+    const r0 = Math.round(h * 0.06), r1 = Math.round(h * 0.78);
     for (let k = 0; k < a.length; k += 3) {
       const d = Math.max(Math.abs(a[k] - b[k]), Math.abs(a[k + 1] - b[k + 1]), Math.abs(a[k + 2] - b[k + 2]));
-      if (d > 8) over++;
+      const row = Math.floor(k / 3 / w);
+      if (row >= r0 && row < r1) { counted++; if (d > 8) over++; }
       for (let c = 0; c < 3; c++) diff[k + c] = Math.min(255, Math.abs(a[k + c] - b[k + c]) * 4);
     }
     await sharp(diff, { raw: { width: w, height: h, channels: 3 } }).jpeg({ quality: 85 }).toFile(join(out, 'diff.jpg'));
     const third = (buf, k) => { const r0 = Math.floor((k * h) / 3), r1 = Math.floor(((k + 1) * h) / 3); let t = 0, n = 0; for (let r = r0; r < r1; r++) for (let c = 0; c < w * 3; c++) { t += buf[r * w * 3 + c]; n++; } return t / n; };
     const jump = {
-      mad64: Math.round(mad(a64, b64) * 100) / 100, mad1000: Math.round(mad(a, b) * 100) / 100, over8: Math.round((over / (w * h)) * 10000) / 100 + '%',
+      mad64: Math.round(mad(a64, b64) * 100) / 100, mad1000: Math.round(mad(a, b) * 100) / 100, over8: Math.round((over / counted) * 10000) / 100 + '%',
       thirds: [0, 1, 2].map((k) => ({ held: Math.round(third(a, k) * 10) / 10, live: Math.round(third(b, k) * 10) / 10 })),
     };
     console.log(`${id} at ${W} x ${H} @${DPR}${opt('net') ? `, ${opt('net')} Mb/s` : ''}: ${Object.entries(seen).map(([k, v]) => `${k} ${(v / 1000).toFixed(2)} s`).join(', ')}`);
