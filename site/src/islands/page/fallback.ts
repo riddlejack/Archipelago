@@ -138,7 +138,10 @@ const WIDTHS = [480, 960, 1440, 2200, 3200];
 const FILL = 'position:absolute;inset:0;width:100%;height:100%;max-width:none;display:block;object-fit:cover;object-position:50% 50%;pointer-events:none';
 /** A window wider than the poster's 2:1 (an ultrawide; the devices audit, October 28): the poster fitted by its height
  *  and centred, as the live island frames it (its fixed vertical view: a wider window only adds the sides), not by its
- *  width under cover, which zoomed it 1.19x at 21:9 and 1.78x at 32:9 and then jumped out at the reveal. */
+ *  width under cover, which zoomed it 1.19x at 21:9 and 1.78x at 32:9 and then jumped out at the reveal. Its blurred
+ *  sketch (islands.astro, .poster-ground) still covers the window, so the sides carry its colours under the label (a
+ *  contained sketch left near-black bars, and the label's dark ink unreadable on them); a soft seam shows at the
+ *  poster's edges until the island is up. */
 const POSTER_WIDE = '(min-aspect-ratio: 2/1)';
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
