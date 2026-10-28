@@ -370,7 +370,12 @@ async function build(
   // holds the antialias; the floor's (THE FLOOR) for `def.antialiasStep` or FLOOR_AA on any MSAA island ?aa= leaves.
   const aaAsked = q.get('aa') as Antialias | null;
   const aaHeld = aaAsked !== null && ANTIALIASES.includes(aaAsked);
-  const islandAA: Antialias = aaHeld ? (aaAsked as Antialias) : (def.antialias ?? 'msaa');
+  // MAX DETAIL (detail.ts): SMAA, a post pass, in place of 4x MSAA, whose memoryless attachments on Apple's GPUs cannot
+  // hold a pass of max detail's geometry (Sand to sea's 36.5 M triangles lost the device: "Too much geometry to support
+  // memoryless render pass attachments"); a capture supersamples besides (flight-capture.mjs --ss)
+  const ownAA: Antialias = def.antialias ?? 'msaa';
+  const islandAA: Antialias = aaHeld ? (aaAsked as Antialias) : detailMax && ownAA === 'msaa' ? 'smaa' : ownAA;
+  if (detailMax && !aaHeld && ownAA === 'msaa') lifted.push('antialias: SMAA in place of 4x MSAA (whose attachments cannot hold max detail\'s geometry on Apple GPUs); the capture supersamples');
   const aaStep: Antialias | null = def.antialiasStep ?? null;
   governor.aaStep = islandAA === 'msaa' && !aaHeld && aaStep !== null;
   governor.aaFloor = islandAA === 'msaa' && !aaHeld;

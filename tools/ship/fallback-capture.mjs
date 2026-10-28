@@ -9,7 +9,7 @@
 //        [--no-film] [--work <dir>] [--descent tall|wide,tall|none] [--descent-only] [--descent-crf 23]
 //        [--descent-goal 4.5] [--descent-crf-max 29] [--descent-max 6] [--frame line|island]
 //        [--trip-crf 24] [--trip-crf-max 28] [--trip-net 20] [--trip-wait 2.5] [--trip-sizes 1200,1600,1920]
-//        [--trip-a-sizes 1200,1600,2080] [--fps 30] [--tag <name>] [--trip-hevc]
+//        [--trip-a-sizes 1200,1600,2080] [--fps 30] [--tag <name>] [--trip-hevc] [--ss 1.5]
 //
 // The shipping run (a static build of the site served on --base; then rebuild the site, which imports fallbacks.json):
 //   node tools/ship/fallback-capture.mjs --base <origin> --framings tall          the phones' loops, stills, descents
@@ -69,12 +69,13 @@
 // `trip-b` and `trip-a` with `upTo` and `lens` (tripLens: what trip.ts needs to draw a window's part of each frame);
 // a descent onto a colour gets both too, shown whole (object-fit cover). Round eight's `trip` entry and trip-<h>.mp4 are left as they are
 // (trip.ts's ?trip=old) and no longer made.
-// MAX DETAIL (flight28, October 28; Jack asked for the animations rendered again at higher quality, every detail at its maximum): `--framings trip --extra '&detail=max' --fps 60 --tag max --trip-hevc`
+// MAX DETAIL (flight28, October 28; Jack asked for the animations rendered again at higher quality, every detail at its maximum): `--framings trip --extra '&detail=max' --fps 60 --tag max --trip-hevc --ss 1.5`
 // records the trip's films with every limit lifted (site/src/islands/detail.ts), each frame drawn again at its own time
 // until the island has no detail still coming (handle.pending), at 60 frames a second (one 1/60 s step a frame), and
 // writes them beside the current ones as trip-max-a-<h>.mp4 and trip-max-b-<h>.mp4 (entries `trip-max-a`, `trip-max-b`
 // in fallbacks.json: a room's ?trip=max plays them, trip.ts), with an HEVC film at the recorded size each
-// (<name>-hevc.mp4, the tone as wyfilm-capture.mjs's) that trip.ts takes where the browser plays it.
+// (<name>-hevc.mp4, the tone as wyfilm-capture.mjs's, CRF 31: Wyoming's sage at 26 was 48 to 59 MB) that trip.ts takes
+// where the browser plays it, each frame drawn at 1.5 times the framing's pixels and scaled down (--ss).
 // --descent-only: the descent alone, the loop and its still kept, at the eye the loop was made at (fallback.json's
 // framed pose; today's framing's distance from it is printed: a start view moved since the loop wants a full run).
 //
@@ -390,6 +391,9 @@ const TAG = opt('tag', '');
 const outName = (name) => (TAG && name.startsWith('trip-') ? name.replace('trip-', `trip-${TAG}-`) : name);
 /** an HEVC film at the recorded size beside each trip film's H.264 heights */
 const TRIP_HEVC = flag('trip-hevc');
+/** (--ss <k>) the trip's films drawn at k times their framing's pixels and each frame scaled down (lanczos): max
+ *  detail lets the engine draw past 2 a CSS px (engine.ts), and supersampling stands in for MSAA there */
+const SS = Number(opt('ss', 1));
 /** Under max detail: each frame drawn again at its own time (a macrotask between, so a fetch or a worker can land) while
  *  the island says it has detail coming (handle.pending), at most 240 times or 20 s (flight-capture.mjs's drain). */
 const DRAINS = /[?&]detail=max\b/.test(EXTRA);
@@ -462,7 +466,7 @@ async function yieldToQuiet() {
 
 /** The island's page at a framing, up and settled (and framed, for the tall one); returns what the page says. */
 async function load(id, f, keep = null) {
-  await page.send('Emulation.setDeviceMetricsOverride', { width: f.w, height: f.h, deviceScaleFactor: f.dpr, mobile: false });
+  await page.send('Emulation.setDeviceMetricsOverride', { width: f.w, height: f.h, deviceScaleFactor: f.dpr * (f.only === 'descent' ? SS : 1), mobile: false });
   await page.send('Emulation.setTouchEmulationEnabled', { enabled: f.touch, maxTouchPoints: f.touch ? 5 : 1 });
   const css = `[data-void]{opacity:0!important;transition:none!important}${f.css}`;
   const { identifier } = await page.send('Page.addScriptToEvaluateOnNewDocument', {
@@ -648,7 +652,7 @@ function x264(pattern, outFile, crf, height = 0) {
 /** (--trip-hevc) A numbered JPEG sequence to HEVC at its own size (x265 Main, hvc1), CRF 26, each frame's sRGB to the
  *  curve Chrome on a Mac shows a BT.709 HEVC film through (gamma 1.961: wyfilm-capture.mjs, THE TONE), so it lands on
  *  the page's own picture. Returns what trip.ts needs: the file, its size, bytes and the codec string it asks about. */
-function x265(pattern, outFile, w, h, crf = Number(opt('trip-hevc-crf', 26))) {
+function x265(pattern, outFile, w, h, crf = Number(opt('trip-hevc-crf', 31))) {
   const t0 = Date.now();
   const E = 'if(lte(val/65535\\,0.04045)\\,val/65535/12.92\\,pow((val/65535+0.055)/1.055\\,2.4))';
   const tone = `65535*pow(${E}\\,1/1.961)`;
@@ -669,7 +673,7 @@ const HOLD = 2;
 /** With `lens` (THE TRIP's overscan films): no hold frames (trip.ts lays the photograph itself), and each frame's
  *  progress and the lens's window (the rig's own, tangents), the start's lens, and his photograph's whole frame in
  *  tangents about his principal point as the engine's cut computes it (engine.ts, cutFrame), for trip.ts. */
-async function recordDescent(seq, id, running, lens = false) {
+async function recordDescent(seq, id, running, lens = false, lensFrame = null) {
   rmSync(seq, { recursive: true, force: true });
   mkdirSync(seq, { recursive: true });
   if (!running) {
@@ -678,7 +682,13 @@ async function recordDescent(seq, id, running, lens = false) {
   }
   const step = STEP;
   let n = 0;
-  const put = async () => writeFileSync(join(seq, `${String(n++).padStart(5, '0')}.jpg`), await shot({ format: 'jpeg', quality: 95 }));
+  const put = async () => {
+    const file = join(seq, `${String(n++).padStart(5, '0')}.jpg`);
+    const buf = await shot({ format: 'jpeg', quality: 95 });
+    // (--ss: drawn at SS times the framing's pixels, scaled down to them)
+    if (lens && SS > 1) await sharp(buf).resize(Math.round(lensFrame.w * lensFrame.dpr), Math.round(lensFrame.h * lensFrame.dpr), { kernel: 'lanczos3' }).jpeg({ quality: 95, chromaSubsampling: '4:4:4' }).toFile(file);
+    else writeFileSync(file, buf);
+  };
   await page.ev(step);
   if (DRAINS) await page.ev(DRAIN);
   await put();
@@ -960,7 +970,7 @@ for (const id of only) {
     const tfile = (h) => join(dir, `${outName(name)}-${h}.mp4`);
     if (DESCENT.includes(name) || tripOnly) {
       const dseq = join(work, `dseq-${id}-${name}`);
-      const d = await recordDescent(dseq, id, !noFilm && !descentOnly && !tripOnly, !!f.overscan);
+      const d = await recordDescent(dseq, id, !noFilm && !descentOnly && !tripOnly, !!f.overscan, f);
       if (d.none || !(d.arrival?.photo || d.arrival?.colour)) {
         if (tripOnly) for (const h of sizesT) rmSync(tfile(h), { force: true });
         else rmSync(dfile, { force: true });
