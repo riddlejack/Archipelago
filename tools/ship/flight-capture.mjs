@@ -7,7 +7,7 @@
 //   node tools/ship/flight-capture.mjs --island <id> --key '<line>' [--key '<line>[@<s>]' ...] --secs <s> --out <dir>
 //        [--base http://127.0.0.1:4890] [--window 2400x1200] [--dpr 2] [--fps 60] [--ramp 0.3] [--pace height|metres]
 //        [--min-h 20] [--lead <s>] [--tail <s>] [--detail max|live] [--warm 3] [--extra '&...'] [--encode web,master]
-//        [--sheet 30] [--cols 6] [--name <file stem>] [--no-capture] [--keep]
+//        [--sheet 30] [--cols 6] [--name <file stem>] [--ss 1.5] [--publish intro] [--no-capture] [--keep]
 //
 // THE KEYS are the islands page's own lines, as C copies them (`high-places 5434.49,1772.48,3678.13 h57.3 p-13.5
 // f30`), in order. The path between them, its pace and its clock are flight-path.mjs's: a centripetal Catmull-Rom
@@ -40,9 +40,16 @@
 //           picture (TONE below); <name>-first.avif and <name>-last.avif (the first and last frames, for a player's
 //           poster and its hand-over)
 //   master  <name>-master.mp4: x265 at CRF 14, the whole frame, for the photography film's edit
+// --ss <k>: supersampled: the page drawn at k times --dpr (max detail lets the engine draw past 2 a CSS px: engine.ts)
+// and each frame scaled down to --dpr's pixels (lanczos) before it is saved.
+// --publish intro: the web films and the first and last stills copied to site/public/_islands/<id>/intro/ (gitignored,
+// like the fallback's: copy them to main's), and the island's entry in site/src/islands/page/intros.json written
+// (committed): the start and end lines, the length, the films with their codecs and heights, the island's time at the
+// last frame (page/intro.ts hands over to the live island there).
 // Needs ffmpeg (libx264, libx265) on the PATH and the site's sharp.
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -67,6 +74,7 @@ const OUT = opt('out');
 if (!OUT) { console.error('--out <dir>'); process.exit(2); }
 const [W, H] = opt('window', '2400x1200').split('x').map(Number);
 const DPR = Number(opt('dpr', 2));
+const SS = Number(opt('ss', 1));
 const FPS = Number(opt('fps', 60));
 const DETAIL = opt('detail', 'max');
 const WARM = Number(opt('warm', 3));
@@ -115,7 +123,7 @@ const fname = (i) => join(OUT, `f${String(i).padStart(4, '0')}.jpg`);
 async function capture() {
   rmSync(OUT, { recursive: true, force: true });
   mkdirSync(OUT, { recursive: true });
-  const { page, close } = await launch({ width: W, height: H, dpr: DPR, prefix: 'flight-' });
+  const { page, close } = await launch({ width: W, height: H, dpr: DPR * SS, prefix: 'flight-' });
   const problems = [];
   page.on((d) => {
     if (d.method === 'Runtime.exceptionThrown') problems.push('exception: ' + (d.params.exceptionDetails?.exception?.description?.split('\n')[0] ?? d.params.exceptionDetails?.text));
@@ -124,7 +132,7 @@ async function capture() {
   try {
     await page.send('Page.enable');
     await page.send('Runtime.enable');
-    await page.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: DPR, mobile: false });
+    await page.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: DPR * SS, mobile: false });
     await page.send('Page.addScriptToEvaluateOnNewDocument', {
       source: `${SHIM}(() => {
         const add = () => { const s = document.createElement('style'); s.textContent = ${JSON.stringify(HIDE)}; (document.head || document.documentElement).appendChild(s); };
@@ -176,15 +184,16 @@ async function capture() {
       const d = await page.ev(drain);
       drained += d.k;
       worstLeft = Math.max(worstLeft, d.left);
-      const shot = await Promise.race([page.send('Page.captureScreenshot', { format: 'jpeg', quality: 95 }), sleep(60000).then(() => null)]);
-      if (!shot?.data) throw new Error(`frame ${i}: no screenshot in 60 s`);
-      writeFileSync(fname(i), Buffer.from(shot.data, 'base64'));
+      const shot = await Promise.race([page.send('Page.captureScreenshot', { format: 'jpeg', quality: 95 }), sleep(90000).then(() => null)]);
+      if (!shot?.data) throw new Error(`frame ${i}: no screenshot in 90 s`);
+      if (SS > 1) await sharp(Buffer.from(shot.data, 'base64')).resize(W * DPR, H * DPR, { kernel: 'lanczos3' }).jpeg({ quality: 95, chromaSubsampling: '4:4:4' }).toFile(fname(i));
+      else writeFileSync(fname(i), Buffer.from(shot.data, 'base64'));
       frames.push({ t: Math.round(p.t * 1e4) / 1e4, eye: got.eye.map((x) => Math.round(x * 1000) / 1000), heading: r4(got.heading), pitch: r4(got.pitch), fov: r4(got.fov) });
       if (i % 30 === 0) console.log(`${id}: frame ${i} / ${path.frames.length - 1}, ${((Date.now() - tRec) / 1000).toFixed(0)} s`);
     }
     const clock1 = await page.ev('__island.handle.clock ? __island.handle.clock() : null');
     const meta = {
-      island: id, made: new Date().toISOString(), address: url.slice(base.length), window: [W, H], dpr: DPR, fps: FPS, detail: DETAIL, info,
+      island: id, made: new Date().toISOString(), address: url.slice(base.length), window: [W, H], dpr: DPR, ss: SS, fps: FPS, detail: DETAIL, info,
       keys: keys.map((k) => ({ line: formatLine(id, { ...k, fov: k.fov ?? 30 }), ...(k.at ? { at: k.at } : {}) })), path: path.stats, opts: pathOpts,
       clock: { first: clock0, last: clock1 }, drain: { extraDraws: drained, worstLeft }, upMs, msPerFrame: Math.round((Date.now() - tRec) / path.frames.length),
       problems: [...new Set(problems)], frames,
@@ -223,11 +232,15 @@ function encode(meta) {
   const pattern = join(OUT, 'f%04d.jpg');
   const Wd = meta.window[0] * meta.dpr, Hd = meta.window[1] * meta.dpr;
   const files = [];
-  const run = (file, args) => {
+  const run = (file, args, codec, w, h) => {
     const a = Date.now();
     execFileSync('ffmpeg', ['-v', 'error', '-y', '-framerate', String(meta.fps), '-i', pattern, ...args, '-an', '-movflags', '+faststart', join(OUT, file)], { stdio: 'inherit' });
     const bytes = statSync(join(OUT, file)).size;
-    files.push({ file, bytes });
+    // the codec string a player asks canPlayType about (wyfilm-capture.mjs's): HEVC Main at level 4.1, 5.1 or 6.1 by
+    // the frame's size; H.264 High at 4.2 or 5.1
+    const px = w * h, hl = px <= 2228224 ? 123 : px <= 8912896 ? 153 : 183;
+    const mime = codec === 'hevc' ? `video/mp4; codecs="hvc1.1.6.L${hl}.B0"` : `video/mp4; codecs="avc1.6400${px > 2228224 ? '33' : '2a'}"`;
+    files.push({ file, codec, w, h, bytes, mime });
     console.log(`${file}: ${(bytes / 1e6).toFixed(2)} MB, ${((Date.now() - a) / 1000).toFixed(0)} s`);
   };
   const hevc = (w, h, crf, preset = 'slow') => [
@@ -243,15 +256,15 @@ function encode(meta) {
   ];
   if (ENCODE.includes('web')) {
     const hc = Number(opt('hevc-crf', 28)), ac = Number(opt('avc-crf', 24));
-    run(`${NAME}-hevc-${Hd}.mp4`, hevc(Wd, Hd, hc));
-    run(`${NAME}-hevc-${even(Hd / 2)}.mp4`, hevc(even(Wd / 2), even(Hd / 2), hc));
+    run(`${NAME}-hevc-${Hd}.mp4`, hevc(Wd, Hd, hc), 'hevc', Wd, Hd);
+    run(`${NAME}-hevc-${even(Hd / 2)}.mp4`, hevc(even(Wd / 2), even(Hd / 2), hc), 'hevc', even(Wd / 2), even(Hd / 2));
     // H.264: within 4096 x 2304 and level 5.1's 36,864 macroblocks a frame
     const fit = Math.min(1, 4096 / Wd, 2304 / Hd, Math.sqrt((36864 * 256) / (Wd * Hd)));
     const ah = even(Hd * fit);
-    run(`${NAME}-avc-${ah}.mp4`, avc(even(Wd * fit), ah, ac));
-    run(`${NAME}-avc-${even(Hd / 2)}.mp4`, avc(even(Wd / 2), even(Hd / 2), ac));
+    run(`${NAME}-avc-${ah}.mp4`, avc(even(Wd * fit), ah, ac), 'avc', even(Wd * fit), ah);
+    run(`${NAME}-avc-${even(Hd / 2)}.mp4`, avc(even(Wd / 2), even(Hd / 2), ac), 'avc', even(Wd / 2), even(Hd / 2));
   }
-  if (ENCODE.includes('master')) run(`${NAME}-master.mp4`, hevc(Wd, Hd, Number(opt('master-crf', 14)), 'medium'));
+  if (ENCODE.includes('master')) run(`${NAME}-master.mp4`, hevc(Wd, Hd, Number(opt('master-crf', 14)), 'medium'), 'master', Wd, Hd);
   return files;
 }
 
@@ -265,11 +278,35 @@ async function stills(meta) {
   return out;
 }
 
+/** --publish intro: the web films and stills to the island's intro folder, its entry in intros.json (page/intro.ts). */
+function publish(meta) {
+  const dir = join(ROOT, 'site', 'public', '_islands', id, 'intro');
+  mkdirSync(dir, { recursive: true });
+  const web = meta.films.filter((f) => f.codec === 'hevc' || f.codec === 'avc');
+  if (!web.length || meta.stills.length < 2) throw new Error('--publish intro needs --encode web');
+  for (const f of [...web, ...meta.stills]) copyFileSync(join(OUT, f.file), join(dir, f.file));
+  const h = createHash('sha1');
+  for (const f of [...web, ...meta.stills]) h.update(readFileSync(join(dir, f.file)));
+  const path = join(ROOT, 'site', 'src', 'islands', 'page', 'intros.json');
+  const all = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {};
+  const lead = Math.round((meta.opts.lead ?? 0) * meta.fps);
+  all[id] = {
+    start: meta.keys[0].line, end: meta.keys[meta.keys.length - 1].line, s: Math.round((meta.frames.length / meta.fps) * 1000) / 1000, fps: meta.fps,
+    frame: meta.window, dpr: meta.dpr, lead, clock: meta.clock.last, detail: meta.detail,
+    // narrowest first by codec, then by height
+    films: web.map(({ file, codec, w, h: fh, bytes, mime }) => ({ file, codec, w, h: fh, bytes, mime })).sort((a, b) => (a.codec === b.codec ? a.h - b.h : a.codec === 'hevc' ? -1 : 1)),
+    first: meta.stills[0].file, last: meta.stills[1].file, v: h.digest('hex').slice(0, 8), made: meta.made,
+  };
+  writeFileSync(path, JSON.stringify(all, null, 1) + '\n');
+  console.log(`published to ${dir} and ${path} (v ${all[id].v})`);
+}
+
 const meta = flag('no-capture') ? JSON.parse(readFileSync(join(OUT, 'meta.json'), 'utf8')) : await capture();
 const sheetFile = await sheet(meta, Number(opt('sheet', 30)), Number(opt('cols', 6)));
 console.log(`sheet: ${sheetFile}`);
 meta.films = ENCODE.length ? encode(meta) : [];
 meta.stills = ENCODE.includes('web') ? await stills(meta) : [];
 writeFileSync(join(OUT, 'meta.json'), JSON.stringify(meta, null, 1) + '\n');
+if (opt('publish') === 'intro') publish(meta);
 if (!flag('keep') && ENCODE.length) for (const f of readdirSync(OUT)) if (/^f\d{4}\.jpg$/.test(f)) rmSync(join(OUT, f));
 if (!existsSync(sheetFile)) process.exit(1);

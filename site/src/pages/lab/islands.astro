@@ -34,6 +34,7 @@ import IslandRing from '../../components/IslandRing.astro';
 import PhotoSwitches from '../../components/PhotoSwitches.astro';
 import '../../styles/photo-bars.css';
 import MADE from '../../islands/page/fallbacks.json';
+import INTROS from '../../islands/page/intros.json';
 import SiteHead from '../../components/SiteHead.astro';
 // the main site's kit (kit-shell's): its faces, and its values read on this page's dark ground (data-ground on <html>)
 import '../../styles/fonts.css';
@@ -79,6 +80,8 @@ const posters = Object.fromEntries(
     .filter(([, m]) => m.poster)
     .map(([id, m]) => [id, { v: m.v ?? '', tiny: m.poster!.tiny ?? '', sizes: m.poster!.sizes ?? [] }]),
 );
+/** Each island's intro flight's first frame, for the first paint under ?intro=film (page/intro.ts). */
+const intros = Object.fromEntries(Object.entries(INTROS as Record<string, { first: string; v: string }>).map(([id, it]) => [id, { first: it.first, v: it.v }]));
 const base = (import.meta.env.BASE_URL ?? '/').replace(/\/$/, '');
 /** The label's ink over each island's own ground at its start view (Model 1): the kit's dark ink where the sky behind
  *  the top left is light, the white over-ink with a tight shadow on its glyphs where it is dark (Abisko's night) or
@@ -278,7 +281,7 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
     <PhotoSwitches />
     {/* Before the first paint: the address's room, so its words never follow another's. */}
     <script type="application/json" data-photo-widths set:html={photoWidths} />
-    <script is:inline define:vars={{ order, hidden, firstShown, chromes: [...CHROMES, 'ink'], chromeDefault: DEFAULT_CHROME, loadings: LOADINGS, enters: ENTERS, landings: LANDINGS, doors: DOORS, posters, base }}>
+    <script is:inline define:vars={{ order, hidden, firstShown, chromes: [...CHROMES, 'ink'], chromeDefault: DEFAULT_CHROME, loadings: LOADINGS, enters: ENTERS, landings: LANDINGS, doors: DOORS, posters, intros, base }}>
       (function () {
         // an address with a second '?' (…?island=abisko?chrome=bar, an option added by hand) read as one
         var s = location.search;
@@ -291,6 +294,18 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
         if (q.get('poster') === '0' || q.get('fallback') || matchMedia('(max-width: 719px)').matches) return;
         var id = q.get('island');
         if (order.indexOf(id) < 0) id = firstShown;
+        // under ?intro=film an island with an intro opens on its film's first frame instead (page/intro.ts)
+        var it = q.get('intro') === 'film' && !matchMedia('(prefers-reduced-motion: reduce)').matches ? intros[id] : null;
+        if (it) {
+          var li = document.createElement('link');
+          li.rel = 'preload';
+          li.as = 'image';
+          li.type = 'image/avif';
+          li.href = base + '/_islands/' + id + '/intro/' + it.first + '?v=' + it.v;
+          li.setAttribute('fetchpriority', 'high');
+          document.head.appendChild(li);
+          return;
+        }
         var p = posters[id];
         if (!p) return;
         var l = document.createElement('link');
@@ -1146,6 +1161,7 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
     }
   }
   html[data-chrome][data-live] .waking,
+  html[data-chrome][data-intro='play'] .waking,
   html[data-chrome][data-fallback] .waking,
   html[data-chrome][data-fault] .waking {
     opacity: 0 !important;

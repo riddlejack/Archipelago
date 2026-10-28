@@ -36,6 +36,9 @@
 // THE START VIEW. Each island opens where Jack put it (starts.ts: his copied lines, October 12), unless ?eye= or
 // ?start=def says otherwise.
 //
+// THE INTRO FLIGHT (`?intro=film`, flight28): an island with a recorded intro opens on it instead of its poster, the
+// island mounted unseen at the film's last pose, and is handed over to at the film's last frame (intro.ts).
+//
 // Hidden rooms (site/src/lib/live.ts) are left out of the switch unless the address names one.
 // Address: ?island=<name> (abisko, australia, sand-to-sea, high-places, holy-cities, wyoming), ?door=click, ?text=veil,
 // ?chrome=halo|shade|bar (the words' treatment and the keys on screen: chrome.ts), ?frame=off (each island as its thread framed it, words or no words), ?start=def (the island's own opening, not
@@ -52,6 +55,7 @@ import { withStart } from './starts';
 import { chromeOf, wireKeys } from './chrome';
 import { warmOpener, warmRoomFilm } from './warm-opener';
 import { wireAbout } from './about';
+import { makeIntro } from './intro';
 
 /** Each way, ms. The stylesheet's transitions read the same number (--fade). */
 const FADE_MS = 400;
@@ -189,6 +193,9 @@ export function startPage(): void {
       void run();
     },
   });
+  // intro.ts: the intro flight over the island while it loads (?intro=film)
+  const intro = makeIntro(host, q);
+  (window as unknown as { __intro?: unknown }).__intro = { state: () => intro.state() };
   // about.ts: the room's "How this was made" panel over the island, and its match
   const about = wireAbout({
     current: () => (awake !== null && awake === wanted && up && !running && !entering ? NAV[awake] : null),
@@ -252,6 +259,7 @@ export function startPage(): void {
   // ---- the switch
   const sleepIsland = async (): Promise<void> => {
     about.dismiss();
+    intro.cancel();
     const h = handle;
     handle = null;
     awake = null;
@@ -301,11 +309,17 @@ export function startPage(): void {
           }
           continue;
         }
-        fb.beforeMount(NAV[target]);
+        // intro.ts: the intro's first frame in place of the poster, its film asked for
+        const introOn = intro.has(NAV[target]);
+        let introHeld = false;
+        fb.beforeMount(NAV[target], introOn ? { poster: false } : undefined);
+        if (introOn) intro.begin(NAV[target]);
         try {
           if (q.get('fail') === NAV[target]) throw new Error(`islands page: ${NAV[target]} was asked to fail (?fail)`);
           const woken = await LOAD[NAV[target]](q);
           withStart(NAV[target], woken.def, q); // his start view (starts.ts)
+          // under its intro the island opens where the film ends (intro.ts)
+          if (introOn) woken.def.camera = { ...woken.def.camera, start: intro.endLine(NAV[target]) ?? undefined, driftPeriod: 0 };
           startLine = woken.def.camera?.start ?? null;
           if (wanted !== target) continue; // chosen again while its code came: nothing was mounted
           // the def's own words, where its variant differs from words.ts (types.ts, IslandDef.words); a prompt of
@@ -329,7 +343,11 @@ export function startPage(): void {
           h.ctx.rig.arrows = false;
           // the engine fades its canvas in by itself; here the host carries the fade, so the canvas is simply there
           const canvas = host!.querySelector('canvas');
-          if (canvas && !fb.reveal(canvas)) {
+          // intro.ts: the canvas drawn unseen under the film until its last frame, then the keys come up
+          introHeld = introOn && intro.reveal(NAV[target], h, () => {
+            if (handle === h) root.dataset.live = '';
+          });
+          if (canvas && (introHeld || !fb.reveal(canvas))) {
             canvas.style.transition = 'none';
             canvas.style.opacity = '1';
           }
@@ -378,7 +396,7 @@ export function startPage(): void {
         await frame();
         host!.style.opacity = '1';
         up = true;
-        root.dataset.live = ''; // the island answers the hand now: the key caps come up (islands.astro)
+        if (!introHeld) root.dataset.live = ''; // the island answers the hand now: the key caps come up (islands.astro)
         window.dispatchEvent(new Event('islands:up')); // the strip's loops may load now (components/island-strip.ts)
         fb.warmPosters([NAV[(target + 1) % NAV.length], NAV[(target + NAV.length - 1) % NAV.length]]); // the arrows' next
         showBits(target);

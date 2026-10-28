@@ -638,7 +638,7 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
     },
     /** Before a live mount: the engine asked for (beside the island's code); the host cleared, or holding the
      *  island's still while it loads (?poster=1, or going live from its picture). */
-    beforeMount: (id: IslandId): void => {
+    beforeMount: (id: IslandId, o?: { poster?: boolean }): void => {
       void engine();
       delete root.dataset.fallback;
       offer(false);
@@ -649,7 +649,8 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
       shown = null;
       host.replaceChildren();
       const m = made[id];
-      if (!poster || !m) {
+      // (no poster under an intro flight: its own first frame stands there, intro.ts)
+      if (!poster || !m || o?.poster === false) {
         host.style.opacity = '0';
         return;
       }

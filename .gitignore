@@ -21,5 +21,8 @@ site/public/_islands/*/fallback/
 # the Wyoming room's move as films (reproduced by tools/ship/wyfilm-capture.mjs from a static build)
 site/public/_islands/wyoming/film/
 
+# the islands' intro flights (reproduced by tools/ship/flight-capture.mjs --publish intro from a static build)
+site/public/_islands/*/intro/
+
 # Python bytecode caches (the kit's font scripts import each other)
 __pycache__/

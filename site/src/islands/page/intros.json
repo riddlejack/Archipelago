@@ -1,0 +1,54 @@
+{
+ "high-places": {
+  "start": "high-places 5434.49,1772.48,3678.13 h57.3 p-13.5 f30",
+  "end": "high-places 2336.97,152.37,910.33 h66.9 p0.9 f30",
+  "s": 3.317,
+  "fps": 60,
+  "frame": [
+   2400,
+   1200
+  ],
+  "dpr": 1,
+  "lead": 18,
+  "clock": 5.616533333333372,
+  "detail": "max",
+  "films": [
+   {
+    "file": "intro-hevc-600.mp4",
+    "codec": "hevc",
+    "w": 1200,
+    "h": 600,
+    "bytes": 829822,
+    "mime": "video/mp4; codecs=\"hvc1.1.6.L123.B0\""
+   },
+   {
+    "file": "intro-hevc-1200.mp4",
+    "codec": "hevc",
+    "w": 2400,
+    "h": 1200,
+    "bytes": 3864516,
+    "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
+   },
+   {
+    "file": "intro-avc-600.mp4",
+    "codec": "avc",
+    "w": 1200,
+    "h": 600,
+    "bytes": 1211363,
+    "mime": "video/mp4; codecs=\"avc1.64002a\""
+   },
+   {
+    "file": "intro-avc-1200.mp4",
+    "codec": "avc",
+    "w": 2400,
+    "h": 1200,
+    "bytes": 5666840,
+    "mime": "video/mp4; codecs=\"avc1.640033\""
+   }
+  ],
+  "first": "intro-first.avif",
+  "last": "intro-last.avif",
+  "v": "e12cdcb8",
+  "made": "2026-10-28T21:42:20.950Z"
+ }
+}
