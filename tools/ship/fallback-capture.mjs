@@ -107,6 +107,8 @@ const ADDRESS = {
   'holy-cities': '',
   wyoming: '',
 };
+/** The trip's films: everything but the island's host hidden, in its place (frame.ts frames the island by the words). */
+const TRIP_CSS = 'body *{visibility:hidden!important}#island,#island *{visibility:visible!important}[data-poster-ground]{display:none!important}';
 const FRAMINGS = {
   wide: { w: 1440, h: 900, dpr: 2, touch: false, css: '' },
   tall: { w: 390, h: 656, dpr: 2, touch: true, css: '.strip{display:none!important}', frame: true },
@@ -138,8 +140,10 @@ const FRAMINGS = {
   // cover (trip-match.mjs at 2000 x 1200: 1.02 at a quarter, 1.06 and over at half). So it gets both films too, shown
   // whole (object-fit cover) at the same aspects as the others: a film narrower than the window would be cropped top
   // and bottom and start 1.045x (16:9) closer than the poster, a step at the crossfade.
-  'trip-a': { w: 2040, h: 1200, dpr: 2, touch: false, css: '', only: 'descent', overscan: [0.5, 1.7], upTo: 1.7, sizes: 'a' },
-  'trip-b': { w: 2400, h: 1200, dpr: 2, touch: false, css: '', only: 'descent', overscan: [1.7, 4], upTo: null, sizes: 'b' },
+  // (the page's chrome hidden in its place: the site's band along the top and the islands' strip came after the films of
+  // October 22, and a trip's film plays under the room's own bar; flight28)
+  'trip-a': { w: 2040, h: 1200, dpr: 2, touch: false, css: TRIP_CSS, only: 'descent', overscan: [0.5, 1.7], upTo: 1.7, sizes: 'a' },
+  'trip-b': { w: 2400, h: 1200, dpr: 2, touch: false, css: TRIP_CSS, only: 'descent', overscan: [1.7, 4], upTo: null, sizes: 'b' },
 };
 /** A safety cap on a still's bytes; the SSIM match decides below it. */
 const STILL_MAX = 900 * 1024;

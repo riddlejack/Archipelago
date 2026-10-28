@@ -47,6 +47,7 @@ const shot = async (file) => {
 try {
   await page.send('Page.enable');
   await page.send('Runtime.enable');
+  await page.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: DPR, mobile: false });
   await page.send('Network.enable');
   await page.send('Network.setCacheDisabled', { cacheDisabled: true });
   if (opt('net')) {
