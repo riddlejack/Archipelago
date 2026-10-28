@@ -14,6 +14,7 @@
 // than BUDGET triangles is asked again with a larger tau.
 import * as THREE from 'three/webgpu';
 import { abs, attribute, clamp, fract, length, select as pick, sign, uniform, vec2, vec3 } from 'three/tsl';
+import type { Env } from './env';
 import type { Terrain } from './terrain';
 import { outerHeight } from './ground';
 
@@ -27,6 +28,10 @@ const MAX_TILES = 4096;
 /** device pixels between samples before a tile splits; and the triangles a view may ask for before tau is raised */
 const TAU = 5;
 const BUDGET = 600_000;
+/** MAX DETAIL (detail.ts): a sample every TAU_MAX device pixels, no triangle budget, and up to MAX_TILES_MAX tiles (their
+ *  list is 16 bytes a tile: 256 kB) */
+const TAU_MAX = 2;
+const MAX_TILES_MAX = 16384;
 /** the finest sample spacing over land (the band's cell) and over open lake (its raster's), metres */
 const FINE_LAND = 0.25;
 const FINE_LAKE = 1;
@@ -44,7 +49,7 @@ export interface OuterGround {
   dispose(): void;
 }
 
-function patchGeometry(): THREE.InstancedBufferGeometry {
+function patchGeometry(maxTiles: number): THREE.InstancedBufferGeometry {
   const P = PATCH;
   const row = P + 1;
   const sheet = row * row;
@@ -105,7 +110,7 @@ function patchGeometry(): THREE.InstancedBufferGeometry {
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   g.setIndex(new THREE.BufferAttribute(idx, 1));
-  const tile = new THREE.InstancedBufferAttribute(new Float32Array(MAX_TILES * 4), 4);
+  const tile = new THREE.InstancedBufferAttribute(new Float32Array(maxTiles * 4), 4);
   tile.setUsage(THREE.DynamicDrawUsage);
   g.setAttribute('tile', tile);
   g.instanceCount = 0;
@@ -116,12 +121,17 @@ function patchGeometry(): THREE.InstancedBufferGeometry {
  * The outer ground for a grown terrain, in `material` (ground.ts groundMaterial with { outer: true }): its vertex
  * stage is set here. The tiles are chosen in the mesh's onBeforeRender, for the camera and the frame being drawn.
  */
-export function createOuter(t: Terrain, material: THREE.Material): OuterGround {
+export function createOuter(t: Terrain, material: THREE.Material, env?: Env): OuterGround {
   const o = t.outer;
   if (!o) throw new Error('abisko: createOuter on a cut that has not grown');
   const size = t.size;
   const half = size / 2;
-  const geo = patchGeometry();
+  // MAX DETAIL (detail.ts): the tiles split down to TAU_MAX pixels between samples, never coarsened for a budget
+  const maxTiles = env?.max ? MAX_TILES_MAX : MAX_TILES;
+  const budget = env?.max ? Infinity : BUDGET;
+  const tauBase = env?.max ? TAU_MAX : TAU;
+  if (env?.max) env.lifted(`abisko outer ground: a sample every ${TAU_MAX} device px, no triangle budget, up to ${MAX_TILES_MAX} tiles (was ${TAU} px, ${BUDGET} triangles, ${MAX_TILES} tiles)`);
+  const geo = patchGeometry(maxTiles);
   const tileAttr = geo.getAttribute('tile') as THREE.InstancedBufferAttribute;
   const uCam = uniform(new THREE.Vector3());
   const uLodK = uniform(1000);
@@ -167,17 +177,17 @@ export function createOuter(t: Terrain, material: THREE.Material): OuterGround {
   const frustum = new THREE.Frustum();
   const vp = new THREE.Matrix4();
   const box = new THREE.Box3();
-  const sel = new Float32Array(MAX_TILES * 4);
+  const sel = new Float32Array(maxTiles * 4);
   const camP = new THREE.Vector3();
   const drawn = new THREE.Vector2();
   let tauScale = 1;
   let lastKey = '';
-  let stats: OuterStats = { tiles: 0, triangles: 0, tau: TAU, ms: 0 };
+  let stats: OuterStats = { tiles: 0, triangles: 0, tau: tauBase, ms: 0 };
 
   const select = (lodK: number): number => {
     let count = 0;
     const visit = (x0: number, z0: number, s: number): void => {
-      if (count >= MAX_TILES) return;
+      if (count >= maxTiles) return;
       // wholly inside the inset: its own top is there
       if (x0 >= ax - hi && x0 + s <= ax + hi && z0 >= az - hi && z0 + s <= az + hi) return;
       box.min.set(x0, ys[0], z0);
@@ -220,14 +230,14 @@ export function createOuter(t: Terrain, material: THREE.Material): OuterGround {
     frustum.setFromProjectionMatrix(vp);
     camP.setFromMatrixPosition(cam.matrixWorld);
     let count = 0;
-    let tau = TAU;
+    let tau = tauBase;
     for (let pass = 0; pass < 12; pass++) {
-      tau = TAU * tauScale;
+      tau = tauBase * tauScale;
       count = select(pxPerRad / tau);
       const asked = count * PATCH_TRIANGLES;
-      if ((asked > BUDGET || count >= MAX_TILES) && pass < 11) tauScale *= Math.max(1.05, Math.min(1.5, Math.sqrt(asked / BUDGET)));
+      if ((asked > budget || count >= maxTiles) && pass < 11) tauScale *= Math.max(1.05, Math.min(1.5, Math.sqrt(asked / Math.min(budget, maxTiles * PATCH_TRIANGLES))));
       else {
-        if (asked < BUDGET * 0.7 && tauScale > 1) tauScale = Math.max(1, tauScale / 1.05);
+        if (asked < budget * 0.7 && tauScale > 1) tauScale = Math.max(1, tauScale / 1.05);
         break;
       }
     }

@@ -351,7 +351,7 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
     async ground(ctx) {
       const detailIn = loadSnowDetail();
       const terrain = grown ? await loadGrown(grown, insetDoc!, binOf(insetDoc!), BASE_DEPTH) : await loadTerrain(binOf(doc), doc, BASE_DEPTH);
-      const env = createEnv(ctx.governor.tier);
+      const env = createEnv(ctx.governor.tier, ctx);
       const detail = await detailIn;
       const ground = createGround(terrain, env, o.snow === 'b' ? 'b' : 'a', detail);
 
@@ -473,6 +473,16 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
       const team = o.dogs === false ? null : createDogs(terrain, env, pace);
       // the team appears with the island, never after it (ISLANDS 12: the island arrives whole, at once)
       if (team) ctx.hold(team.loaded);
+      // MAX DETAIL (detail.ts): the team owed until it has loaded (the reveal holds for it at most 8 s; a capture's
+      // frames wait for it whatever it takes)
+      if (team && env.max) {
+        let loaded = 0;
+        const done = (): void => {
+          loaded = 1;
+        };
+        void team.loaded.then(done, done);
+        ctx.onDispose(ctx.pending(() => 1 - loaded));
+      }
       dogs = team;
       const crack = createCrack(local, env, ctx.renderer);
       cracks = crack;

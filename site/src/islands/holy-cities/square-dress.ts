@@ -255,7 +255,7 @@ export function addSquareTrees(ctx: IslandContext, dress: Stand[] = []): TreesIn
   const SHAPES: Kind[] = ['oak', 'pine', 'plane'];
   const stands = [...dress];
   for (const t of mapTrees()) stands.push({ kind: SHAPES[t.shape], x: X0 - t.s, y: groundY(t.a, t.s), z: t.a + Z0, h: t.h, yaw: t.turn });
-  const trees = addTrees(ctx.world, stands);
+  const trees = addTrees(ctx.world, stands, ctx);
   ctx.shadows.invalidate();
   return trees;
 }

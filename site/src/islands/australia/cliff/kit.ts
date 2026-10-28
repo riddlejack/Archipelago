@@ -104,6 +104,11 @@ const NEAR = 40;
 const FAR = 150;
 const AHEAD = [30, 40];
 const DROP = [55, 60];
+/** MAX DETAIL (detail.ts): the fine level within NEAR_MAX metres (four times NEAR: there a device pixel of a 2400 px
+ *  frame at the orbit's 32 degrees is about 4 cm, and from about 210 m it is over the coarse level's 5 cm error, so
+ *  farther out the fine level shows nothing more; on every wall it would be some 12 M triangles, several hundred MB),
+ *  the coarse one at every distance (no far level). */
+const NEAR_MAX = NEAR * 4;
 /** (r7 floor) At the floor (../floor.ts; governor.ts, THE FLOOR) the levels' distances: no fine level (near 0) and
  *  the far level past `far` metres; the levels are one material, so the floor shows meshes of the same pipeline.
  *  The far level nearer than 70 m shows its 0.2 m simplification (flat facets, a few holes at 12 m: ?kitfloor=0,0).
@@ -146,8 +151,13 @@ export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, b
     disposed = true;
     worker.terminate();
   });
+  // MAX DETAIL (detail.ts): the coarse level at every distance, unless the address names ?kitfar= (every chunk's coarse
+  // level is then laid at the mount, about 3 M triangles)
+  const farMax = ctx.detailMax && !ctx.query.has('kitfar');
   const farQ = Number(ctx.query.get('kitfar') ?? FAR);
-  const far = mode === 'stretch' ? Infinity : Number.isFinite(farQ) ? farQ : FAR;
+  const far = mode === 'stretch' || farMax ? Infinity : Number.isFinite(farQ) ? farQ : FAR;
+  if (farMax) ctx.lifted(`australia cliff kit: the coarse level at every distance, no far level (was within ${FAR} m)`);
+  if (ctx.detailMax) ctx.lifted(`australia cliff kit: the fine level within ${NEAR_MAX} m (was ${NEAR} m; not everywhere: past it a pixel nears the coarse level's 5 cm error)`);
   const cam = ctx.camera.position;
   const replies: ((m: N) => void)[] = [];
   let failed: ((e: Error) => void) | null = null;
@@ -175,7 +185,8 @@ export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, b
       cam: [cam.x, cam.y, cam.z],
       far: far + AHEAD[1],
       // (r7 download) the fine level's file at once, as before (kit-lib.ts; the lab's state before, with kit-atlases.ts)
-      fineNow: ctx.query.get('kitdl') === '0',
+      // (MAX DETAIL, detail.ts: the fine level's file at once too; ?kitdl=0's -r7 atlases are lab files not served)
+      fineNow: ctx.query.get('kitdl') === '0' || ctx.detailMax,
     },
     [copy],
   );
@@ -264,19 +275,24 @@ export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, b
     let job: Live | null = null;
     // (r7 floor) the levels' reach, nearer while the island is at its floor (KIT_FLOOR); the fine meshes already made
     // are kept to DROP as before, so the floor's end shows them again at once
-    let near = NEAR;
+    const nearAt = ctx.detailMax ? NEAR_MAX : NEAR;
+    let near = nearAt;
     let farNow = far;
     const fq = (ctx.query.get('kitfloor') ?? '').split(',').map((x) => (x === '' ? NaN : Number(x)));
     const floorNear = Number.isFinite(fq[0]) ? fq[0] : KIT_FLOOR.near;
     const floorFar = Number.isFinite(fq[1]) ? fq[1] : Math.min(far, KIT_FLOOR.far);
     onAustraliaFloor(ctx, (on) => {
-      near = on ? floorNear : NEAR;
+      near = on ? floorNear : nearAt;
       farNow = on ? floorFar : far;
       report.floor = on;
       ctx.requestFrame();
     });
     const levelOf = (d: number): number => (d < near ? 0 : d < farNow ? 1 : 2);
+    /** MAX DETAIL: chunks not yet drawn at the level they want, and a level asked of the worker (ctx.pending) */
+    let owed = 0;
+    if (ctx.detailMax) ctx.onDispose(ctx.pending(() => owed + (job ? 1 : 0)));
     const step = (): void => {
+      owed = 0;
       const c = ctx.camera.position;
       if (!job) {
         let best: Live | null = null;
@@ -312,6 +328,10 @@ export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, b
       for (const L of live) {
         const d = dist(L.box, c.x, c.y, c.z);
         let want = levelOf(d);
+        // (a level wanted that is not there yet and still to come: made and going up, not yet asked, or being laid; one
+        // the worker sent back empty is not waited for, and the stretch has no far level to want)
+        const got = L.mesh[want];
+        if (!there(got) && (got || !L.asked[want] || job === L) && (want < 2 || L.mesh[2])) owed++;
         while (want < 2 && !there(L.mesh[want])) want++;
         if (!there(L.mesh[want])) want = there(L.mesh[1]) ? 1 : L.shown >= 0 ? L.shown : 1;
         if (want !== L.shown) {

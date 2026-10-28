@@ -140,7 +140,9 @@ export function createSpindrift(grown: Terrain, env: Env, look?: () => THREE.Vec
   geo.rotateX(-Math.PI / 2); // uv (0, 1) is now z = -half: flip v to the rasters' row 0
   const half = terrain.size / 2;
   // for the far camera, where the ground's own far grid is drawn (terrain.ts farCamera): every second vertex
-  const far = env.tier >= 3 ? null : farGround(geo, seg + 1);
+  // (MAX DETAIL, detail.ts: none, the full sheets from every camera)
+  const far = env.tier >= 3 || env.max ? null : farGround(geo, seg + 1);
+  if (env.max) env.lifted('abisko spindrift: the full sheets from every camera (was every second vertex from the orbit)');
   // metres the pattern has travelled down the wind (integrated on the CPU so a change of wind never jumps it)
   const uTravel = uniform(0);
   const noiseTex = bakeNoise();

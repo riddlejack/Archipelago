@@ -77,6 +77,15 @@ export async function build(ctx: IslandContext): Promise<void> {
   // lab (faces2): ?cliffrange=a,b moves the levels' ranges (the geometry's share of the softness at 100 m)
   const rq = ctx.query.get('cliffrange')?.split(',').map(Number);
   if (rq && rq.length === 2 && rq.every(Number.isFinite)) [RANGE[0], RANGE[1]] = rq;
+  // MAX DETAIL (detail.ts): every chunk at level 0 at every distance, unless the address names ?cliffrange= (the 41
+  // chunks of the lookout cut's two walls at level 0: about 130 MB of vertices by their grids, at most 570 MB by
+  // upload.ts's 13.8 MB a chunk; the ranges are the module's, so they are put back on dispose)
+  else if (ctx.detailMax) {
+    const was = [RANGE[0], RANGE[1]];
+    RANGE[0] = RANGE[1] = 1e7;
+    ctx.onDispose(() => void ([RANGE[0], RANGE[1]] = was));
+    ctx.lifted(`australia cliff faces: painted level 0 at every distance (was ${was[0]} m, level 1 to ${was[1]} m)`);
+  }
   const meta = metaOf(cut);
   // lab (faces3): ?facebin=<url> reads another bake of this cut's face (make_face.py's FACE_OFF switches: the same
   // stations and rows, so this cut's .json still describes it)
@@ -176,10 +185,17 @@ export async function build(ctx: IslandContext): Promise<void> {
     const dz = Math.max(b[2] - z, 0, z - b[5]);
     return Math.hypot(dx, dy, dz);
   };
-  const KEEP = [10, 24];
+  // MAX DETAIL (detail.ts): no fine mesh let go, and every missing one built in the frame it is wanted (one a frame
+  // for a visitor's frame time)
+  const KEEP = ctx.detailMax ? [Infinity, Infinity] : [10, 24];
+  if (ctx.detailMax) ctx.lifted('australia cliff faces: every missing level built in the frame it is wanted, none let go (was one a frame, 10 and 24 kept)');
+  /** chunks not yet drawn at the level they want (the capture waits for them: ctx.pending) */
+  let owed = 0;
+  if (ctx.detailMax) ctx.onDispose(ctx.pending(() => owed));
   const step = (): void => {
     const p = ctx.camera.position;
     let built = false;
+    owed = 0;
     const tris = [0, 0, 0];
     const levels = [0, 0, 0];
     const want: number[] = [];
@@ -188,12 +204,13 @@ export async function build(ctx: IslandContext): Promise<void> {
       const w = d < RANGE[0] ? 0 : d < RANGE[1] ? 1 : 2;
       want.push(w);
       let show = w;
-      if (!L.meshes[w] && !built) {
+      if (!L.meshes[w] && (!built || ctx.detailMax)) {
         L.meshes[w] = make(L, w);
         up.queue(L.meshes[w]!);
         built = true;
       }
       while (!ok(L, show)) show++;
+      if (show !== w) owed++;
       if (show !== L.shown) {
         if (L.meshes[L.shown]) L.meshes[L.shown]!.visible = false;
         L.meshes[show]!.visible = true;

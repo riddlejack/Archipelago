@@ -124,7 +124,7 @@ export function createAurora(env: Env, size: number, place?: AuroraPlace): Auror
 
   const curtains = createCurtains(defs, env, ray, size, frame);
   // the curtains' light is added up apart and put on the frame as one layer
-  const compose = createCompose(s, frame);
+  const compose = createCompose(s, frame, env);
   compose.store.add(curtains.object);
   const nightStart = NIGHTS.map((_, k) => moment(k * NIGHT_MIN).ms);
   const stars = createStars(shoreDoc.back_deg, moment(SPAN_MIN / 2).ms, thin ? 6.2 : 7, s, frame);

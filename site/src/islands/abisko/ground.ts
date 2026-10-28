@@ -1198,7 +1198,7 @@ export function createGround(terrain: Terrain, env: Env, look: 'a' | 'b', detail
   const base = O ? O.inset : terrain;
   const top = new THREE.Mesh(terrain.ground, groundMaterial(base, env, look, detail, { at, grown: O ? terrain : undefined }));
   top.position.set(at[0], 0, at[1]);
-  const outer = O ? createOuter(terrain, groundMaterial(terrain, env, look, detail, { outer: true })) : null;
+  const outer = O ? createOuter(terrain, groundMaterial(terrain, env, look, detail, { outer: true }), env) : null;
   if (outer) object.add(outer.mesh);
   // (and a lip hung from the inset's edge, its own vertices and material: where the outer ground's coarser tiles pass
   // a hair under the inset's edge, the lip is seen there and not the dark under the two)
@@ -1217,19 +1217,22 @@ export function createGround(terrain: Terrain, env: Env, look: 'a' | 'b', detail
   // triangles and strides)
   const tiles = O ? null : tileGround(terrain.ground, terrain.n, terrain.size);
   const pieces: THREE.Mesh[] = [];
+  // MAX DETAIL (detail.ts): every tile at the full grid, stride 1, from every camera (1.49 M triangles on the 100 m
+  // square; the finer grids are already made, so this costs no memory, only the triangles drawn)
+  if (tiles && env.max) env.lifted(`abisko ground: every tile at stride 1 at every distance (was ${TILE_STRIDES.join(', ')} by the cell's depth on the window)`);
   if (tiles) {
     const stat = { triangles: 0, tiles: 0, strides: [] as number[], calls: -1 };
     (globalThis as unknown as { __abiskoTop?: typeof stat }).__abiskoTop = stat;
     for (const tile of tiles) {
-      let was = TILE_STRIDES[1];
-      const piece = new THREE.Mesh(tile.levels[1], top.material);
+      let was = env.max ? TILE_STRIDES[0] : TILE_STRIDES[1];
+      const piece = new THREE.Mesh(tile.levels[TILE_STRIDES.indexOf(was)], top.material);
       piece.position.copy(top.position);
       piece.receiveShadow = true;
       piece.castShadow = false;
       piece.userData.abiskoTop = true;
       piece.onBeforeRender = (r, _scene, camera) => {
         const renderer = r as unknown as THREE.WebGPURenderer;
-        const s = tileStride(cellDepth(base, renderer, camera, at, tile.rect), was);
+        const s = env.max ? TILE_STRIDES[0] : tileStride(cellDepth(base, renderer, camera, at, tile.rect), was);
         if (s !== was) {
           was = s;
           piece.geometry = tile.levels[TILE_STRIDES.indexOf(s)];
@@ -1249,7 +1252,9 @@ export function createGround(terrain: Terrain, env: Env, look: 'a' | 'b', detail
   // The far camera's ground (terrain.ts farGround, farCamera): the same vertices, every second one inside, drawn
   // from the orbit at its default distance and beyond. It shares the terrain's draw range, which crack.ts
   // changes to have its canvas uploaded: whichever grid is drawn sees the change.
-  const far = tiles ? null : farGround(terrain.ground, terrain.n);
+  // MAX DETAIL (detail.ts): no far grid; the full grid from every camera
+  const far = tiles || env.max ? null : farGround(terrain.ground, terrain.n);
+  if (!tiles && env.max) env.lifted('abisko ground: the full grid from every camera (was every second vertex from the orbit)');
   if (far) {
     far.drawRange = terrain.ground.drawRange;
     top.onBeforeRender = (r, _scene, camera) => {

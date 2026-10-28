@@ -38,6 +38,11 @@ export interface HeathKit {
  * every card and showed the bare soil. Here the cards hold to shrubPx at every angle (?kitGraze= to compare).
  */
 export const KIT = { shrubPx: 1.5, grassPx: 40, triangles: 1_130_000, graze: 1 };
+/** MAX DETAIL (detail.ts): the cuts and budget drawn as if the GPU were unlimited. A shrub's card down to 0.75 device
+ *  px a metre (a bush held to a pixel, where 1.5 holds it to two), a tuft at twice that (the kit's own rule when no
+ *  grass cut is given: kit/plants PlantsOptions.grassPx), and no triangle budget (every plant keeps the blades its size
+ *  on screen asks for: lod.ts's g stays 1). The graze cut is already the least (1: the cards hold at every angle). */
+export const KIT_MAX = { shrubPx: 0.75, grassPx: 1.5, triangles: Infinity };
 // (round five, edge: the triangles from 900,000 to 1,130,000 for the bank's plants, so the clifftop's keep their
 // leaves where both are in view: at his pose 4 the budget's factor on every blade fell from 0.755 to 0.598 with the
 // bank grown at 900,000; the frame's triangles are still fewer than before, the bank's old lobes gone)
@@ -75,6 +80,13 @@ export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unk
   const hf = ctx.heightfield!;
   const q = ctx.query;
   const num = (k: string, d: number) => { const v = Number(q.get(k)); return q.has(k) && Number.isFinite(v) ? v : d; };
+  // MAX DETAIL (detail.ts): KIT_MAX's cuts and budget, unless the address names the switch itself
+  const max = ctx.detailMax;
+  if (max) {
+    if (!q.has('kitPx')) ctx.lifted(`australia heath kit: shrub cards drawn down to ${KIT_MAX.shrubPx} device px a metre (was ${KIT.shrubPx})`);
+    if (!q.has('kitGrassPx')) ctx.lifted(`australia heath kit: tufts of grass drawn down to ${KIT_MAX.grassPx} device px a metre (was ${KIT.grassPx})`);
+    if (!q.has('kitTris')) ctx.lifted(`australia heath kit: no triangle budget, every plant keeps the blades its size asks for (was ${KIT.triangles.toLocaleString('en')} a frame)`);
+  }
   const from = opts.windFrom - opts.upDeg;
   const records: PlantRecord[] = [];
   // a plant's own number, the same wherever it is asked for
@@ -182,10 +194,10 @@ export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unk
     bounds,
     wind: { speed: opts.windSpeed, fromDeg: from },
     sun: [sd.x, -sd.z, sd.y],
-    minPx: num('kitPx', KIT.shrubPx),
+    minPx: num('kitPx', max ? KIT_MAX.shrubPx : KIT.shrubPx),
     grazeCut: num('kitGraze', KIT.graze),
-    grassPx: num('kitGrassPx', KIT.grassPx),
-    triangles: num('kitTris', KIT.triangles),
+    grassPx: num('kitGrassPx', max ? KIT_MAX.grassPx : KIT.grassPx),
+    triangles: num('kitTris', max ? KIT_MAX.triangles : KIT.triangles),
     groundShade: q.get('kitShade') !== '0',   // (lab: ?kitShade=0 leaves the plants' own shade out)
     ground: ctx, // (the shade laid on the engine's ground: kit/plants/ground-shade.ts)
   });
@@ -194,7 +206,8 @@ export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unk
   ctx.onDispose(() => plants.dispose());
 
   const camera = ctx.camera as PerspectiveCamera;
-  const drive = driver(plants, camera);
+  const drive = driver(plants, camera, max);
+  if (max) ctx.lifted('australia heath kit: a new selection on every drawn frame the camera has moved (was once it rested 160 ms, or every 400 ms while it travelled)');
   // ONE FRAME (as the bend holds the sage): the library grown (in a worker), the far pictures taken now, and the
   // cells and far blocks of the whole clifftop laid before the reveal: a records placement is worked out on the main
   // thread (the kit's workers take rasters only), a few milliseconds a selection, so the selections are run here,
@@ -206,7 +219,8 @@ export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unk
     ctx.rig.frameTop = ctx.frame.top;
     ctx.rig.update(0);
     camera.updateMatrixWorld();
-    const px = Math.round(window.innerHeight * Math.min(window.devicePixelRatio || 1, 2));
+    // (the engine's device pixels: at most 2 a CSS px, 4 under max detail)
+    const px = Math.round(window.innerHeight * Math.min(window.devicePixelRatio || 1, max ? 4 : 2));
     for (let i = 0; i < 600; i++) {
       plants.update(0, 0, camera, px);
       if (plants.stats().pending === 0) break;
@@ -216,6 +230,16 @@ export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unk
     holdMs = performance.now() - t0;
   });
   ctx.hold(ready);
+  // MAX DETAIL (detail.ts): the kit owed until its library is grown and its first selection laid (the reveal holds for
+  // that at most 8 s), then its selections, cells and far blocks still to come (the capture draws again until they are in)
+  if (max) {
+    let grown = 0;
+    const done = (): void => {
+      grown = 1;
+    };
+    void ready.then(done, done);
+    ctx.onDispose(ctx.pending(() => 1 - grown + plants.stats().pending));
+  }
   const sun = new Vector3();
   return {
     plants,
@@ -247,9 +271,11 @@ export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unk
 /**
  * When to ask the kit for a new selection (as the bend's driveSage, wyoming/creek.ts): while it fills, once the
  * camera has rested 160 ms, or every 400 ms while it travels far; each selection made for a view a quarter wider
- * than the camera's, so a turn shows plants already chosen.
+ * than the camera's, so a turn shows plants already chosen. `max` (MAX DETAIL, detail.ts): on every drawn frame the
+ * camera has moved, whatever the clock (a capture's clock is stepped, and its frames would otherwise show plants
+ * chosen for a view up to 400 ms old).
  */
-function driver(plants: KitPlants, camera: PerspectiveCamera): { frame: (dt: number, t: number) => void; stats: () => { selections: number; lastMs: number; worstMs: number } } {
+function driver(plants: KitPlants, camera: PerspectiveCamera, max = false): { frame: (dt: number, t: number) => void; stats: () => { selections: number; lastMs: number; worstMs: number } } {
   const WIDE = 1.25;
   const lens = new (camera.constructor as new () => PerspectiveCamera)();
   let seen: number[] = [];
@@ -270,7 +296,7 @@ function driver(plants: KitPlants, camera: PerspectiveCamera): { frame: (dt: num
       at.setFromMatrixPosition(camera.matrixWorld);
       fwd.set(-m[8], -m[9], -m[10]);
       const far = at.distanceTo(atC) > 0.05 * Math.max(20, at.length()) || fwd.dot(fwdC) < Math.cos(4 * RAD) || camera.fov !== fovC || camera.aspect !== aspC;
-      due = now - moved > 160 || (far && now - chosen > 400);
+      due = max || now - moved > 160 || (far && now - chosen > 400);
     }
     if (!due) return;
     lens.projectionMatrix.copy(camera.projectionMatrix);

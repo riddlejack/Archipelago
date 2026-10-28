@@ -396,6 +396,12 @@ export async function build(ctx: IslandContext): Promise<void> {
   const eye = new Vector3();
   let gathered = { simple: 0, sprigs: 0, lite: 0, full: 0, cliffSprigs: 0, cliffFull: 0 };
   const big = 1e6;
+  // MAX DETAIL (detail.ts): the plants whole within ?heath=near's 400 m and every one drawn as far as the slab
+  // reaches (the kit grows the clifftop's shrubs and tussocks by default: these are the mats, the drapes, the slump
+  // and the clumps planted on the cliff and the stacks), whichever heath ?heath= picks but the sheet alone
+  const maxNear = ctx.detailMax && mode !== 'near' && mode !== 'canopy';
+  const maxFar = Math.max(800, Math.ceil(Math.hypot(ctx.slab.width, ctx.slab.depth)) + 100);
+  if (maxNear) ctx.lifted(`australia heath lobes and tussocks: whole within 400 m and drawn to ${maxFar} m, as ?heath=near (was whole within 19 m, simple to 180 m, the few-bladed tussocks to 99 m)`);
   ctx.onFrame((_dt, t) => {
     U.time.value = t;
     sunNow();
@@ -403,8 +409,8 @@ export async function build(ctx: IslandContext): Promise<void> {
     if (!watch.check(ctx.camera)) return;
     eye.copy(ctx.camera.position);
     const near = U.near.value + 1;
-    const far = mode === 'near' ? big : U.far.value + 1;
-    const farT = mode === 'near' ? big : U.far.value * 0.55 + 1;
+    const far = mode === 'near' || maxNear ? big : U.far.value + 1;
+    const farT = mode === 'near' || maxNear ? big : U.far.value * 0.55 + 1;
     gathered = {
       simple: mode === 'canopy' ? (heathSimple.set(0), 0) : gather(heathCells, watch.cone, far, heathSimple),
       sprigs: mode === 'canopy' ? (heathSprigs.set(0), 0) : gather(heathCells, watch.cone, near, heathSprigs),
@@ -421,7 +427,10 @@ export async function build(ctx: IslandContext): Promise<void> {
   // a weaker machine draws the whole plants less far; the still tier holds them still
   const tierHook = (tier: number) => {
     const k = tier >= 3 ? 0.5 : tier >= 2 ? 0.7 : 1;
-    if (mode !== 'near') {
+    if (maxNear) {
+      U.near.value = 400;
+      U.far.value = maxFar;
+    } else if (mode !== 'near') {
       U.near.value = 19 * k;
       U.far.value = 180 * k;
     }

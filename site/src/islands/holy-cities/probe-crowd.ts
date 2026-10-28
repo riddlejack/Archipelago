@@ -1011,6 +1011,16 @@ export function addCrowd(ctx: IslandContext, hour: string, utc: string): CrowdIn
   info.ready.catch((e) => console.warn('holy-cities crowd: people.bin did not load', e));
   // the island is revealed with its crowd (the core's mount, ISLANDS 12: no part pops in after the slab)
   ctx.hold(info.ready);
+  // MAX DETAIL (detail.ts): the crowd is owed until its file is in and placed (the reveal holds for it at most 8 s; a
+  // capture's frames wait for it whatever it takes)
+  if (ctx.detailMax) {
+    let placed = 0;
+    const done = (): void => {
+      placed = 1;
+    };
+    void info.ready.then(done, done);
+    ctx.onDispose(ctx.pending(() => 1 - placed));
+  }
   return info;
 }
 
@@ -1361,7 +1371,13 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
   const inv = new Matrix4();
   const v = new Vector3();
   const byDistance = Array.from({ length: nCells }, (_, i) => i);
-  const lodOverride = q.get('lod');
+  // MAX DETAIL (detail.ts): every person, chair, hat and branch at the near level at every distance, as ?lod=near,
+  // unless the address names the crowd's own ?lod= (near or far; the engine reads ?lod=a,b,c for its ground). Every
+  // level shares its one figure's geometry and holds its instances in buffers sized for all of its kind, so it costs
+  // no memory: only the triangles (about 1,500 a person, some 30 to 60 M a frame over the whole square).
+  const lodAsked = q.get('lod');
+  const lodOverride = ctx.detailMax && lodAsked !== 'near' && lodAsked !== 'far' ? 'near' : lodAsked;
+  if (ctx.detailMax && lodOverride === 'near' && lodAsked !== 'near') ctx.lifted(`holy cities crowd: everyone at the near level at every distance, as ?lod=near (was near within ${NEAR} m, mid ${MID}, low ${LOW}, far ${DISTANT}, then the distant level)`);
   let refills = 0;
   /** drawn frames since the crowd was placed (the refilled levels are built in the first ones, below) */
   let shownFrames = 0;
