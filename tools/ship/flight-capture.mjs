@@ -45,7 +45,7 @@
 // --publish intro: the web films and the first and last stills copied to site/public/_islands/<id>/intro/ (gitignored,
 // like the fallback's: copy them to main's), and the island's entry in site/src/islands/page/intros.json written
 // (committed): the start and end lines, the length, the films with their codecs and heights, the island's time at the
-// last frame (page/intro.ts hands over to the live island there).
+// last frame and what it keeps with it (handle.clockState: page/intro.ts hands over to the live island there).
 // Needs ffmpeg (libx264, libx265) on the PATH and the site's sharp.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -192,10 +192,12 @@ async function capture() {
       if (i % 30 === 0) console.log(`${id}: frame ${i} / ${path.frames.length - 1}, ${((Date.now() - tRec) / 1000).toFixed(0)} s`);
     }
     const clock1 = await page.ev('__island.handle.clock ? __island.handle.clock() : null');
+    // what the island keeps with its clock (a morning's minute: handle.clockState), at the last frame
+    const state1 = await page.ev('__island.handle.clockState ? __island.handle.clockState() : null');
     const meta = {
       island: id, made: new Date().toISOString(), address: url.slice(base.length), window: [W, H], dpr: DPR, ss: SS, fps: FPS, detail: DETAIL, info,
       keys: keys.map((k) => ({ line: formatLine(id, { ...k, fov: k.fov ?? 30 }), ...(k.at ? { at: k.at } : {}) })), path: path.stats, opts: pathOpts,
-      clock: { first: clock0, last: clock1 }, drain: { extraDraws: drained, worstLeft }, upMs, msPerFrame: Math.round((Date.now() - tRec) / path.frames.length),
+      clock: { first: clock0, last: clock1, state: state1 }, drain: { extraDraws: drained, worstLeft }, upMs, msPerFrame: Math.round((Date.now() - tRec) / path.frames.length),
       problems: [...new Set(problems)], frames,
     };
     writeFileSync(join(OUT, 'meta.json'), JSON.stringify(meta, null, 1) + '\n');
@@ -292,7 +294,7 @@ function publish(meta) {
   const lead = Math.round((meta.opts.lead ?? 0) * meta.fps);
   all[id] = {
     start: meta.keys[0].line, end: meta.keys[meta.keys.length - 1].line, s: Math.round((meta.frames.length / meta.fps) * 1000) / 1000, fps: meta.fps,
-    frame: meta.window, dpr: meta.dpr, lead, clock: meta.clock.last, detail: meta.detail,
+    frame: meta.window, dpr: meta.dpr, lead, clock: meta.clock.last, state: meta.clock.state ?? null, detail: meta.detail,
     // narrowest first by codec, then by height
     films: web.map(({ file, codec, w, h: fh, bytes, mime }) => ({ file, codec, w, h: fh, bytes, mime })).sort((a, b) => (a.codec === b.codec ? a.h - b.h : a.codec === 'hevc' ? -1 : 1)),
     first: meta.stills[0].file, last: meta.stills[1].file, v: h.digest('hex').slice(0, 8), made: meta.made,

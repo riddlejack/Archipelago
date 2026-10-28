@@ -252,6 +252,7 @@ async function build(
   const detailMax = maxDetail(q);
   const lifted: string[] = [];
   const pendings = new Set<() => number>();
+  const kept = new Map<string, { get: () => unknown; set: (v: unknown) => void }>();
   /** device px a CSS px, at most: a visitor's canvas stops at 2; max detail's at 4 (a capture may supersample) */
   const dprCap = detailMax ? 4 : 2;
   if (detailMax) lifted.push(`shadows: the slab's map ${MAX_SHADOW} texels a side (tier 0's 4096); every map whole before the first frame`);
@@ -572,6 +573,13 @@ async function build(
     pending: (fn) => {
       pendings.add(fn);
       return () => pendings.delete(fn);
+    },
+    keepWithClock: (name, get, set) => {
+      const k = { get, set };
+      kept.set(name, k);
+      return () => {
+        if (kept.get(name) === k) kept.delete(name);
+      };
     },
     forCompile: (fn) => {
       compileHooks.add(fn);
@@ -1866,12 +1874,14 @@ async function build(
       governor.reset();
     },
     clock: () => t,
-    setClock: (to) => {
+    setClock: (to, state) => {
       if (!Number.isFinite(to)) return;
       t = to;
       seaTime = to; // the sea steps by the time passed since its last step: none for the jump itself
+      for (const [name, v] of Object.entries(state ?? {})) kept.get(name)?.set(v);
       dirty = true;
     },
+    clockState: () => Object.fromEntries([...kept].map(([name, k]) => [name, k.get()])),
     pending: () => {
       let n = 0;
       for (const fn of pendings) n += Math.max(0, fn() || 0);

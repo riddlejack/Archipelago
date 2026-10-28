@@ -45,8 +45,9 @@ interface Intro {
   /** the window it was recorded for, CSS px, and its device pixels a CSS px */
   frame: [number, number];
   dpr: number;
-  /** the island's own time at the last frame (handle.clock), or null */
+  /** the island's own time at the last frame (handle.clock), or null, and what it keeps with it (handle.clockState) */
   clock: number | null;
+  state?: Record<string, unknown> | null;
   films: Film[];
   /** the first and last frames as stills (AVIF) */
   first: string;
@@ -128,7 +129,7 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
     unwire();
     const h = c.handle;
     // the film's own last frame on screen when it ended; a skip from the middle goes straight to live
-    if (!fast && c.it.clock !== null) h.setClock(c.it.clock);
+    if (c.it.clock !== null) h.setClock(c.it.clock, c.it.state);
     h.setPose(c.it.end);
     h.ctx.requestFrame();
     await frame();

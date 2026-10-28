@@ -433,6 +433,14 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
       // last of it flies in the photograph's light; held there at the end; on the ascend (the progress falling) the
       // clock is let go from that minute and runs on, with no jump.
       const ARRIVE_BY = 0.75;
+      // (the morning's minute and its way, kept with the island's clock: an intro film hands over at its own minute)
+      ctx.onDispose(ctx.keepWithClock('high-places morning', () => [minute, dir], (v) => {
+        const [m, d] = v as [number, number];
+        if (!Number.isFinite(m) || hold) return;
+        minute = m;
+        dir = d < 0 ? -1 : 1;
+        env.setMinute(minute);
+      }));
       let from: number | null = null;
       let lastP = 0;
       let leaving = false;

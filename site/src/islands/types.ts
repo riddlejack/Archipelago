@@ -1497,6 +1497,10 @@ export interface IslandContext {
    *  build, a texture still coming): fn returns how many items are still owed. A capture on a stepped clock draws a
    *  frame again at its own time until every count is 0 (handle.pending). Returns the way to stop. */
   pending: (fn: () => number) => () => void;
+  /** What moves with the island's time but is not a function of it (a morning's minute stepped by dt each frame): read
+   *  and written with the clock (handle.clockState, setClock), so a recorded flight's last frame and the live island
+   *  it hands over to agree (page/intro.ts). Returns the way to stop. */
+  keepWithClock: (name: string, get: () => unknown, set: (v: unknown) => void) => () => void;
   /** Hold the reveal until this settles (resolved or failed; at most 8 s): for a part the island loads or builds
    *  after `build` returns (MOUNTING). Ignored after the reveal. */
   hold: (p: Promise<unknown>) => void;
@@ -1666,8 +1670,11 @@ export interface IslandHandle {
   /** The island's own time, s (what frame hooks are given as t). */
   clock: () => number;
   /** Set the island's own time, s (a recorded flight handing over to the live island at the film's time: page/
-   *  intro.ts). What moves by t (a ferry, the herds' acts) takes it up on the next frame; what steps by dt runs on. */
-  setClock: (t: number) => void;
+   *  intro.ts), and what it keeps with it (clockState). What moves by t (a ferry, the herds' acts) takes it up on the
+   *  next frame; what steps by dt and is not kept runs on (a sea's waves). */
+  setClock: (t: number, state?: Record<string, unknown> | null) => void;
+  /** What the island keeps with its clock (ctx.keepWithClock), by name: recorded beside clock() at a film's last frame. */
+  clockState: () => Record<string, unknown>;
   /** Detail asked for and not yet drawn, summed over the island's parts (ctx.pending). */
   pending: () => number;
   /** Max detail's record: whether it is on and what each part lifted (detail.ts). */
