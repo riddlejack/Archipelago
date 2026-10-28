@@ -22,17 +22,21 @@ import { Vector3, type Camera, type PerspectiveCamera } from 'three/webgpu';
 import * as THREE from 'three/webgpu';
 import { createPlants, leeYaw, placeFromRecords, warmLibrary, type LibrarySpec, type PlantRecord, type Plants, type Species } from '../../kit/plants';
 import type { IslandContext } from '../../types';
+import { maxDetail } from '../../detail';
 import { CAPE_SHARE, LENTISK_MOUND, MAQUIS_LIBRARY } from './maquis';
 
 const _q = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
 const num = (k: string, d: number) => { const v = Number(_q.get(k)); return _q.has(k) && Number.isFinite(v) ? v : d; };
 
 /** The kit's cuts and budget for the cape (device px per metre; triangles a frame); lab: ?kitPx, ?kitGrassPx, ?kitTris */
-export const MAQUIS_KIT = { shrubPx: num('kitPx', 1.5), grassPx: num('kitGrassPx', 40), triangles: num('kitTris', 1_000_000) };
+export const MAQUIS_KIT = { shrubPx: num('kitPx', 1.5), grassPx: num('kitGrassPx', 40), triangles: num('kitTris', maxDetail(_q) ? 40_000_000 : 1_000_000) };
 /** A factor on every plant's size on screen as the level of detail sees it (lab: ?maquisDetail). Without far cards a
  *  shrub at the seat's 300 m keeps a dozen blades drawn large, and the knoll read half as covered as from the cards
  *  or his 004; at 2 it keeps four times as many. */
 const DETAIL = num('maquisDetail', 2);
+/** MAX DETAIL (detail.ts): the maquis chosen as if the picture were this many times as tall again, on every frame the
+ *  camera moves in, within 40M triangles (MAQUIS_KIT) */
+const MAX_TIMES = 3;
 /** a crown measured this tall or taller is the pine scrub (the trees kit), not maquis; lab: ?scrubOver */
 export const SCRUB_OVER = num('scrubOver', 2.2);
 /** the footprint a crown's plants spread over, as a share of its radius (the circles leave gaps in the cover, and a
@@ -247,7 +251,9 @@ export function mountKitMaquis(crowns: MaquisCrown[], o: { heightAt: (x: number,
   const info = { crowns: crowns.length, records: records.length, bySpecies, placeMs, holdMs: 0, readyAt: 0 };
 
   const camera = ctx.camera as PerspectiveCamera;
-  const drive = driver(plants, camera);
+  const drive = driver(plants, camera, ctx.detailMax);
+  ctx.onDispose(ctx.pending(() => plants.stats().pending));
+  if (ctx.detailMax) ctx.lifted(`sand to sea maquis: chosen as if the picture were ${DETAIL * MAX_TIMES}x as tall, every frame, within ${MAQUIS_KIT.triangles / 1e6}M triangles (was ${DETAIL}x, on rest or 400 ms, within 1M)`);
   const ready = plants.ready.then(async () => {
     const t1 = performance.now();
     info.readyAt = t1;
@@ -298,7 +304,7 @@ export function mountKitMaquis(crowns: MaquisCrown[], o: { heightAt: (x: number,
  * it fills, once the camera has rested 160 ms, or every 400 ms while it travels far; each selection made for a view a
  * quarter wider than the camera's, so a turn shows plants already chosen.
  */
-function driver(plants: Plants, camera: PerspectiveCamera): { frame: (dt: number, t: number) => void; stats: () => { selections: number; lastMs: number; worstMs: number } } {
+function driver(plants: Plants, camera: PerspectiveCamera, max = false): { frame: (dt: number, t: number) => void; stats: () => { selections: number; lastMs: number; worstMs: number } } {
   const WIDE = 1.25;
   const lens = new (camera.constructor as new () => PerspectiveCamera)();
   let seen: number[] = [];
@@ -314,7 +320,8 @@ function driver(plants: Plants, camera: PerspectiveCamera): { frame: (dt: number
     const st = plants.stats();
     if (!st.ready) return;
     const filling = st.pending > 0 || selections === 0;
-    let due = filling;
+    // (MAX DETAIL: on every frame the camera has moved in; a capture's stepped clock never rests)
+    let due = filling || (max && stale);
     if (!due && stale) {
       at.setFromMatrixPosition(camera.matrixWorld);
       fwd.set(-m[8], -m[9], -m[10]);
@@ -329,7 +336,7 @@ function driver(plants: Plants, camera: PerspectiveCamera): { frame: (dt: number
     lens.matrixAutoUpdate = false;
     lens.matrix.copy(camera.matrixWorld);
     lens.matrixWorld.copy(camera.matrixWorld);
-    plants.debug.detail = WIDE * DETAIL;
+    plants.debug.detail = WIDE * DETAIL * (max ? MAX_TIMES : 1);
     const t0 = performance.now();
     plants.update(dt, t, lens as Camera);
     lastMs = performance.now() - t0;

@@ -363,6 +363,8 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
     borderHeight: (x, z) => cut.heightAt(x, z),
 
     build: async (ctx) => {
+      // MAX DETAIL (detail.ts): the ground at every height sample (cut.ts meshStep)
+      if (ctx.detailMax) ctx.lifted('high places ground: a vertex at every height sample (was every second)');
       places.ctx = ctx;
       if (q.get('town') !== '0') {
         const built = q.get('row') !== 'painted', edge = q.get('edge') !== '0';

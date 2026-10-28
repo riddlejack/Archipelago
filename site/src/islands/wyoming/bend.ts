@@ -306,6 +306,14 @@ function waterMeshBend(p: Place, rect: Rect, e0: number, n0: number): BufferGeom
  * 12 beyond about 110 m, so a wheel-out from the low first view also tilts the camera up and shows the island whole.
  * That is camera motion tied to his zoom; the default moves only where his own drag takes it.
  */
+/** MAX DETAIL (detail.ts): the sage's and trees' level of detail as if the picture were this many times as tall, and
+ *  the triangle budget each then has (none of a capture's views reaches it). */
+const MAX_PLANTS = 3;
+const MAX_PLANT_TRIS = 40_000_000;
+/** MAX DETAIL: the world past the slab (far.ts) within this many triangles (a visitor's 2,000,000), the cumulus' march
+ *  in this many steps (CUMULUS' 40). */
+const MAX_WORLD_TRIS = 8_000_000;
+const MAX_CLOUD_STEPS = 96;
 const VIEW = { fov: 32, target: [-1560, 1410] as [number, number], targetUp: -29.96, azimuth: 6, elevation: 3.5, distance: 40, minElevation: 3, maxElevation: 90, minDistance: 20, maxDistance: 1100, sagePx: 1.5, grassPx: 60, sageTris: 450_000, treeTris: 600_000 };
 
 export interface BendDeps {
@@ -550,9 +558,10 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         const t0c = performance.now();
         cumulus = makeCumulus(
           { sun: sunReal, e0: cut.e0, n0: cut.n0, clear, rays: shaftDeck },
-          { ...CUMULUS, ...cuTune(q), centre, wind: [WIND.speed * tw[0], WIND.speed * tw[1]], scale: num('cloudScale', CUMULUS.scale), steps: num('cloudSteps', CUMULUS.steps) },
+          { ...CUMULUS, ...cuTune(q), centre, wind: [WIND.speed * tw[0], WIND.speed * tw[1]], scale: num('cloudScale', CUMULUS.scale), steps: num('cloudSteps', ctx.detailMax ? MAX_CLOUD_STEPS : CUMULUS.steps) },
         );
         timings['cumulus ms'] = Math.round(performance.now() - t0c);
+        if (ctx.detailMax && !q.has('cloudSteps')) ctx.lifted(`wyoming cumulus: marched in ${MAX_CLOUD_STEPS} steps (was ${CUMULUS.steps})`);
         clouds = cumulus;
       } else if (rays) clouds = makeClouds({ ...CLOUDS });
       if (clouds) {
@@ -575,7 +584,8 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       const domeOf = cum ? (d: N): N => cum.clear(vec3(d.z, d.x, d.y)) : core ? (d: N): N => core.at(d) : null;
       const valley = (valleyOf = makeValley(core ? domeOf : null, deckArg === '0' ? null : hour, (d: N): N => air.sky(d), undefined, undefined, q.get('below') === 'valley' ? 'valley' : 'air'));
       await yieldMain();
-      const w = (world = mountWorld(ctx, { terrain, derived, rect, e0: cut.e0, n0: cut.n0, air: farAir(q, AIR_BEND), clouds, instant: WORLD_UTC, behind: core ? valley.behind : null, tetons: q.get('world') !== 'all' }));
+      const w = (world = mountWorld(ctx, { terrain, derived, rect, e0: cut.e0, n0: cut.n0, air: farAir(q, AIR_BEND), clouds, instant: WORLD_UTC, behind: core ? valley.behind : null, tetons: q.get('world') !== 'all', ...(ctx.detailMax ? { budget: MAX_WORLD_TRIS } : {}) }));
+      if (ctx.detailMax) ctx.lifted(`wyoming world past the slab: within ${MAX_WORLD_TRIS / 1e6}M triangles (was 2M)`);
       lap('world ms');
       await yieldMain();
       const tex = (T = placeTextures(pl, LAT));
@@ -756,7 +766,11 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       const sagePx = num('sagePx', VIEW.sagePx);
       let sage: Sage | null = null;
       let drive: ReturnType<typeof driveSage> | null = null;
-      const tris = num('sageTris', posed ? 1_150_000 : VIEW.sageTris);
+      // MAX DETAIL (detail.ts): the sage and the trees chosen as if the picture were MAX_PLANTS times as tall (every cut,
+      // hand-over and kept-blade count moves out that far), within budgets no view reaches, the sage chosen on every frame
+      const maxed = ctx.detailMax;
+      const tris = q.has('sageTris') || !maxed ? num('sageTris', posed ? 1_150_000 : VIEW.sageTris) : MAX_PLANT_TRIS;
+      if (maxed) ctx.lifted(`wyoming sage: chosen as if the picture were ${MAX_PLANTS}x as tall, every frame, within ${MAX_PLANT_TRIS / 1e6}M triangles (was 1.25x, on rest or 400 ms, within ${VIEW.sageTris / 1e3}k)`);
       // (the sage's and trees' shade laid on the slab as drawn, not a board in the air where the bank falls away: the
       // kit's ground-shade.ts, round seven; ?groundshade=plane the old)
       const shadeGround = slabGeo ? latticeGround(slabGeo, rect) : undefined;
@@ -771,7 +785,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         sage.object.updateMatrixWorld(true);
         sage.object.name = 'wyoming bend sage';
         ctx.world.add(sage.object);
-        drive = driveSage(sage, camera, null);
+        drive = driveSage(sage, camera, null, maxed ? { detail: MAX_PLANTS } : undefined);
         const s = sage;
         ctx.onDispose(() => {
           ctx.world.remove(s.object);
@@ -797,7 +811,11 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
           list.push({ east: e, north: n, class: tb[k + 6], height: Math.max(1.5, tb[k + 3]), radius: tb[k + 4], up: tb[k + 2], yawDeg: ((k * 0.618034) % 1) * 360 });
         }
         timings['trees placed'] = list.length;
-        trees = createTrees({ heightAt: H, density: () => 0, wind: WIND, sun: toSun, bounds: [rect.west, rect.south, rect.east, rect.north], place: list, triangles: num('treeTris', VIEW.treeTris), handGrow: q.get('fartrees') === 'old' ? undefined : FAR_HAND, handPx: q.get('fartrees') === 'all' ? undefined : FAR_HAND_PX, handKeep: num('handKeep', FAR_HAND_KEEP), ground: shadeGround });
+        trees = createTrees({ heightAt: H, density: () => 0, wind: WIND, sun: toSun, bounds: [rect.west, rect.south, rect.east, rect.north], place: list, triangles: q.has('treeTris') || !maxed ? num('treeTris', VIEW.treeTris) : MAX_PLANT_TRIS, handGrow: q.get('fartrees') === 'old' ? undefined : FAR_HAND, handPx: q.get('fartrees') === 'all' ? undefined : FAR_HAND_PX, handKeep: q.has('handKeep') || !maxed ? num('handKeep', FAR_HAND_KEEP) : 1, ground: shadeGround });
+        if (maxed) {
+          trees.debug.detail = MAX_PLANTS;
+          ctx.lifted(`wyoming trees: chosen as if the picture were ${MAX_PLANTS}x as tall, every blade the far belt asks kept, within ${MAX_PLANT_TRIS / 1e6}M triangles (was 1x, ${FAR_HAND_KEEP} of the far belt's blades, within ${VIEW.treeTris / 1e3}k)`);
+        }
         // (one reveal: the trees are shown dressed, their maps in, not a frame later: Jack saw the room arrive piece by piece)
         ctx.hold(trees.ready);
         const key = ctx.sun.color.clone().multiplyScalar(ctx.sun.intensity * Math.max(0.05, toSun[2]));
@@ -863,6 +881,12 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         };
         ctx.onDispose(ctx.governor.onFloor(atFloor));
         if (ctx.governor.floor) atFloor(true);
+      }
+      // what the sage and the trees still owe the frame (a selection made or waiting, cells still to lay): a capture on a
+      // stepped clock draws the frame again until it is 0 (ctx.pending)
+      {
+        const s = sage, tr = trees;
+        ctx.onDispose(ctx.pending(() => (s?.stats().pending ?? 0) + (tr?.stats().pending ?? 0)));
       }
 
       // ---- his family's trail ride along the river (riders.ts); on unless ?riders=off or ?touches=off

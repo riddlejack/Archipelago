@@ -74,7 +74,7 @@
 // (WebGPU under ?diag or ?gputime: a frame's submission to the queue's completion, engine.ts; three's timestamp
 // queries were tried and their passes overlap on Metal, so their sum is no frame time).
 //
-// Debug: ?tier=2 holds a tier (and the rate as it stands, and the island's antialias); ?rate=60 forces the lock;
+// Debug: ?tier=2 holds a tier (?detail=max holds 0: detail.ts) (and the rate as it stands, and the island's antialias); ?rate=60 forces the lock;
 // ?governor logs each change.
 // prefers-reduced-motion starts, and stays, at tier 4.
 
@@ -349,7 +349,8 @@ export class IslandGovernor {
 
   constructor(search = typeof location !== 'undefined' ? location.search : '') {
     const q = new URLSearchParams(search);
-    const t = q.get('tier');
+    // max detail (detail.ts) holds tier 0: full pixels, the biggest shadow maps, nothing shed
+    const t = q.get('tier') ?? (q.get('detail') === 'max' ? '0' : null);
     const reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.forced = t !== null && /^[0-4]$/.test(t) ? Number(t) : reduced ? TIER_MAX : null;
     if (this.forced !== null) this.tier = this.forced;

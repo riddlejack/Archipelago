@@ -1487,6 +1487,16 @@ export interface IslandContext {
   };
   /** Ask for one drawn frame (frame hooks run), whatever the tier and while paused. */
   requestFrame: () => void;
+  /** MAX DETAIL (detail.ts, `?detail=max`): every distance, level-of-detail and budget limit kept for a visitor's frame
+   *  time is lifted (offline captures only). An island reads it at build and says what it lifted with `lifted`. */
+  detailMax: boolean;
+  /** Under max detail: one line for each limit the island lifted ('far trees: every tree as itself'), for the
+   *  capture's record (handle.detail()). */
+  lifted: (note: string) => void;
+  /** Detail the island has asked for and not yet drawn (work spread over frames: a queue of plants or trees still to
+   *  build, a texture still coming): fn returns how many items are still owed. A capture on a stepped clock draws a
+   *  frame again at its own time until every count is 0 (handle.pending). Returns the way to stop. */
+  pending: (fn: () => number) => () => void;
   /** Hold the reveal until this settles (resolved or failed; at most 8 s): for a part the island loads or builds
    *  after `build` returns (MOUNTING). Ignored after the reveal. */
   hold: (p: Promise<unknown>) => void;
@@ -1653,6 +1663,15 @@ export interface IslandHandle {
   match?: IslandMatch;
   pause: () => void;
   resume: () => void;
+  /** The island's own time, s (what frame hooks are given as t). */
+  clock: () => number;
+  /** Set the island's own time, s (a recorded flight handing over to the live island at the film's time: page/
+   *  intro.ts). What moves by t (a ferry, the herds' acts) takes it up on the next frame; what steps by dt runs on. */
+  setClock: (t: number) => void;
+  /** Detail asked for and not yet drawn, summed over the island's parts (ctx.pending). */
+  pending: () => number;
+  /** Max detail's record: whether it is on and what each part lifted (detail.ts). */
+  detail: () => { max: boolean; lifted: string[] };
   bench: (n?: number, o?: BenchOptions) => Promise<BenchResult>;
   /** Change the antialias while running (for measuring; the governor's own step does it too): its pipelines are
    *  made unseen first; resolves with the antialias in force. */

@@ -17,6 +17,7 @@ import { float, sin, smoothstep, texture, uniform, vec4 } from 'three/tsl';
 import { WATER_DT, mountWater, type Water, type WaterChecks } from './water';
 import { makeSky, prefetchSkyMap, type Horizon, type SkyMapMeta, type WorldSky } from './sky';
 import { forgetTextures, prefetchTextures } from './textures';
+import { maxDetail } from './detail';
 
 /** What the light is given as the moving casters while `ctx.shadows.dynamic` redraws every map whole. */
 const NO_MOVERS: readonly Object3D[] = [];
@@ -67,6 +68,10 @@ let lastCompile = { scene: 0, held: 0, first: 0 };
  *  slower, where the holds' own work waits behind it), and is no time a hold could have used. ?holdlimit=wall: from
  *  the end of the build, as before. */
 const HOLD_LIMIT_MS = 8000;
+/** MAX DETAIL (detail.ts): the ground's patches' [edge px, error px, quads a patch] (cdlod.ts TUNE: 24, 1, 16). */
+const MAX_LOD = [12, 0.5, 16];
+/** MAX DETAIL: the slab's shadow map's side, texels (tier 0's 4096). */
+const MAX_SHADOW = 8192;
 /** The longest the reveal's shader building may have taken (ms, this thread) for the antialias step to be offered. */
 const AA_STEP_BUILD_MS = 400;
 /** The most columns a cut face takes along one side where the island draws its own ground (`slab.faceStep`). */
@@ -243,6 +248,13 @@ async function build(
   governor: IslandGovernor,
   startTier: StartTier | null,
 ): Promise<IslandHandle> {
+  // MAX DETAIL (detail.ts): offline captures only; each limit lifted says so where it is read
+  const detailMax = maxDetail(q);
+  const lifted: string[] = [];
+  const pendings = new Set<() => number>();
+  /** device px a CSS px, at most: a visitor's canvas stops at 2; max detail's at 4 (a capture may supersample) */
+  const dprCap = detailMax ? 4 : 2;
+  if (detailMax) lifted.push(`shadows: the slab's map ${MAX_SHADOW} texels a side (tier 0's 4096); every map whole before the first frame`);
 
   // ---- the slab's numbers, from the heights' header or the island's own extent
   const meta = def.heights?.meta;
@@ -482,7 +494,7 @@ async function build(
   const measureView = (): void => {
     view.centre.copy(rig.centre);
     view.distance = Math.max(1e-6, camera.position.distanceTo(view.centre));
-    const devicePx = Math.max(1, cssH * Math.min(window.devicePixelRatio || 1, 2));
+    const devicePx = Math.max(1, cssH * Math.min(window.devicePixelRatio || 1, dprCap));
     view.metresPerPixel = (2 * view.distance * Math.tan((camera.fov * Math.PI) / 360)) / devicePx;
     // the orbit's own angles; off the orbit, the line of sight's (degrees)
     const v = rig.view();
@@ -553,6 +565,14 @@ async function build(
     requestFrame: () => {
       dirty = true;
     },
+    detailMax,
+    lifted: (note) => {
+      if (detailMax && !lifted.includes(note)) lifted.push(note);
+    },
+    pending: (fn) => {
+      pendings.add(fn);
+      return () => pendings.delete(fn);
+    },
     forCompile: (fn) => {
       compileHooks.add(fn);
       return () => compileHooks.delete(fn);
@@ -618,10 +638,10 @@ async function build(
   // or a lab ?detail / ?relief=test). Elsewhere the one mesh stays: at the orbit the patches draw no fewer
   // triangles and were not faster on a busy GPU (October 8), so nothing changes for an island that has not asked.
   const wantPatches =
-    groundAsked === 'patches' || (def.detail?.length ?? 0) > 0 || !!spec?.relief || q.has('detail') || (groundAsked !== 'mesh' && q.get('relief') === 'test');
+    groundAsked === 'patches' || (def.detail?.length ?? 0) > 0 || !!spec?.relief || (q.has('detail') && !detailMax) || (groundAsked !== 'mesh' && q.get('relief') === 'test');
   if (!def.ground && heightfield && groundAsked !== 'mesh' && wantPatches) {
     const detail: DetailWindow[] = [...(def.detail ?? [])];
-    const labDetail = q.get('detail');
+    const labDetail = detailMax ? null : q.get('detail');
     if (labDetail) {
       const j = (await (await fetch(`${labDetail}.json`)).json()) as Omit<DetailWindow, 'bin'>;
       detail.push({ name: j.name, rect: j.rect, near: j.near, meta: j.meta, bin: `${labDetail}.bin` });
@@ -631,8 +651,11 @@ async function build(
       detail,
       datum,
       reliefScale: spec?.relief ? (spec.reliefScale ?? 0.1) : null,
-      tune: q.get('lod')?.split(',').map(Number),
+      // MAX DETAIL (detail.ts): the patches split to half a pixel's error from edges of 12 px (a visitor's 1 and 24),
+      // every detail window from the start
+      tune: q.get('lod')?.split(',').map(Number) ?? (detailMax ? MAX_LOD : undefined),
       drawnShadow: q.get('shadow') === 'drawn',
+      everyWindow: detailMax,
       casterGeometry: groundGeometry(heightfield, false),
       changed: () => {
         dirty = true;
@@ -640,6 +663,9 @@ async function build(
     });
     const mine = patches;
     disposeHooks.push(() => mine.dispose());
+    pendings.add(() => mine.pending());
+    if (detailMax && !q.has('lod')) lifted.push(`ground: patches split to ${MAX_LOD[1]} px of error from ${MAX_LOD[0]} px edges (was 1 and 24)`);
+    if (detailMax && detail.length) lifted.push(`ground: every detail window from the start (${detail.map((d) => d.name).join(', ')}), wherever the eye is (was within each one's near)`);
   }
   let surface: Ground | null = null;
   if (spec) {
@@ -776,8 +802,11 @@ async function build(
   // The governor's render scale (renderer.ts, the render scale): only the scene pass is drawn smaller and the output
   // upscales it to a canvas that stays at device pixels. ?scaler=canvas (lab): as before, the canvas made smaller
   // (its swap chain and every target made again at a step) and stretched by the browser.
+  // MAX DETAIL: the device's pixels up to 4 a CSS px (a capture at a higher device scale supersamples: drawn at 3 or 4
+  // and scaled down), where a visitor's canvas stops at 2.
   const scaleCanvas = q.get('scaler') === 'canvas';
-  const pixelRatio = (): number => Math.min(window.devicePixelRatio || 1, 2) * (scaleCanvas ? governor.spec.scale : 1);
+  if (detailMax && (window.devicePixelRatio || 1) > 2) lifted.push(`pixels: ${window.devicePixelRatio} a CSS px (a visitor's stop at 2)`);
+  const pixelRatio = (): number => Math.min(window.devicePixelRatio || 1, dprCap) * (scaleCanvas ? governor.spec.scale : 1);
   if (!scaleCanvas) frame.setScale(governor.spec.scale);
   /** The picture's height in pixels (what the patches' detail is chosen against): the scene pass's, not the canvas's. */
   const pictureHeight = (): number => (scaleCanvas ? canvas.height : Math.max(1, Math.floor(canvas.height * frame.scale)));
@@ -839,7 +868,7 @@ async function build(
       if (labSky && !night) light.fill.intensity = 0;
     }
     // the slab's map, and the near map fitted to this frame's view (light.ts)
-    light.update(governor.spec.shadow, camera, heightAt);
+    light.update(detailMax ? MAX_SHADOW : governor.spec.shadow, camera, heightAt);
     // the moving casters: only the near maps holding them are redrawn when they move (light.ts, Movers); under `dynamic` every map is redrawn whole
     light.moving(ctx.shadows.dynamic ? NO_MOVERS : ctx.shadows.moving);
     if (ctx.shadows.dynamic || shadowsOwed()) light.invalidate();
@@ -1547,7 +1576,8 @@ async function build(
     let done = false;
     const limit = new Promise<'late'>((res) => {
       const start = (): void => {
-        if (!done) timer = window.setTimeout(() => res('late'), HOLD_LIMIT_MS);
+        // (MAX DETAIL, detail.ts: no limit; a capture waits for everything the island holds for)
+        if (!done && !detailMax) timer = window.setTimeout(() => res('late'), HOLD_LIMIT_MS);
       };
       if (from) void from.then(start, start);
       else start();
@@ -1835,6 +1865,19 @@ async function build(
       lastDrawn = 0;
       governor.reset();
     },
+    clock: () => t,
+    setClock: (to) => {
+      if (!Number.isFinite(to)) return;
+      t = to;
+      seaTime = to; // the sea steps by the time passed since its last step: none for the jump itself
+      dirty = true;
+    },
+    pending: () => {
+      let n = 0;
+      for (const fn of pendings) n += Math.max(0, fn() || 0);
+      return n;
+    },
+    detail: () => ({ max: detailMax, lifted: [...lifted] }),
     bench: async (n = 120, o: BenchOptions = {}) => {
       const was = paused;
       paused = true;

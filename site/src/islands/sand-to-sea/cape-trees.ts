@@ -108,9 +108,15 @@ function mountKitPines(o: CapeTreesOptions, ctx: IslandContext, parent: THREE.Gr
     place,
     // (the records only: the field's own cells are empty here, and scanning the view's 4,800 of them cost 5 ms a move)
     bounds: place.length ? [Math.min(...place.map((p) => p.east)), Math.min(...place.map((p) => p.north)), Math.max(...place.map((p) => p.east)), Math.max(...place.map((p) => p.north))] : [0, 0, 0, 0],
-    triangles: Number(_q.get('treeTris') ?? 600_000),
+    // (MAX DETAIL, detail.ts: within 40M, every pine chosen as if the picture were 3x as tall, below)
+    triangles: Number(_q.get('treeTris') ?? (ctx.detailMax ? 40_000_000 : 600_000)),
     ground: ctx, // (the shade laid on the engine's ground: kit/plants/ground-shade.ts)
   });
+  ctx.onDispose(ctx.pending(() => trees.stats().pending));
+  if (ctx.detailMax) {
+    trees.debug.detail = 3;
+    ctx.lifted('sand to sea pines: chosen as if the picture were 3x as tall, within 40M triangles (was 1x, within 600k)');
+  }
   // the light on the trees' ground shade: the key's share of key and fill, at most a half (as the bend)
   const sun = new THREE.Vector3().copy(sd);
   const share = () => {
@@ -263,7 +269,8 @@ function pineGeometry() {
 export function createCapeTrees(o: CapeTreesOptions) {
   const group = new THREE.Group();
   group.name = 'cape trees and maquis';
-  const reach = o.reach ?? 650;
+  // (MAX DETAIL, detail.ts: no reach; the old meshes drawn at every distance)
+  const reach = o.reach ?? (o.ctx?.detailMax ? 1e6 : 650);
   const U = { time: uniform(0), reach: uniform(reach) };
   const noise = noiseTaps(o.noise);
   const [wx, wz] = o.windTo;

@@ -14,6 +14,7 @@
 // The light's arrival (light.png): the sun's first minute on each cell's surface over the bare terrain's horizon;
 // `?light=surface` loads the earlier raster, swept over the surface model (trees and roofs shading one another).
 import * as THREE from 'three/webgpu';
+import { maxDetail } from '../detail';
 
 export type CutName = 'bowl-village' | 'village' | 'village-wide' | 'capped' | 'town' | 'bowl' | 'lake';
 export const CUTS: CutName[] = ['bowl-village', 'village', 'village-wide', 'capped', 'bowl', 'town', 'lake'];
@@ -24,6 +25,8 @@ export const BASE = '/_islands/high-places';
  *  shading, which a normal texture carries at the file's resolution. The inlay's own grid is drawn at INLAY_STEP. */
 export const MESH_STEP: Record<string, number> = { 'bowl-village': 2, village: 2, 'village-wide': 2, town: 2, bowl: 2, capped: 2, lake: 2 };
 export const INLAY_STEP = 2;
+/** The drawn ground's step for a cut (MESH_STEP): 1, every sample, under MAX DETAIL (detail.ts). */
+export const meshStep = (name: string): number => (typeof location !== 'undefined' && maxDetail(new URLSearchParams(location.search)) ? 1 : (MESH_STEP[name] ?? 1));
 /** Metres inside the inlay's edge over which its own heights and rasters take over from the cut's (0 at the edge,
  *  where the inlay's ground is exactly the cut's drawn ground, so no seam can show). */
 export const INLAY_BLEND = 16;
@@ -247,7 +250,7 @@ export async function loadCut(name: CutName, q = new URLSearchParams(location.se
   const g = await loadGrid(dir, q, Number.isFinite(asked) && asked > 0 ? asked : null);
   const { doc, w, h, W, D, ground, cap } = g;
   const coarseAt = (x: number, z: number) => g.bilinear(x + W / 2, z + D / 2);
-  const step = MESH_STEP[name] ?? 1;
+  const step = meshStep(name);
   const cw = (w - 1) / step + 1, ch = (h - 1) / step + 1;
   const coarseDrawn = drawnSurface(cw, ch, -W / 2, -D / 2, W, D, (i, j) => ground[j * step * w + i * step]);
   // the village inlaid (`?inlay=0` leaves it out: the cut's own 2 m everywhere)
