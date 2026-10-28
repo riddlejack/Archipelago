@@ -74,7 +74,8 @@
 // until the island has no detail still coming (handle.pending), at 60 frames a second (one 1/60 s step a frame), and
 // writes them beside the current ones as trip-max-a-<h>.mp4 and trip-max-b-<h>.mp4 (entries `trip-max-a`, `trip-max-b`
 // in fallbacks.json: a room's ?trip=max plays them, trip.ts), with an HEVC film at the recorded size each
-// (<name>-hevc.mp4, the tone as wyfilm-capture.mjs's, CRF 31: Wyoming's sage at 26 was 48 to 59 MB) that trip.ts takes
+// (<name>-hevc.mp4, the tone as wyfilm-capture.mjs's, at the lowest CRF from 22 that is no heavier than 1.4 times the
+// tallest H.264: Wyoming's sage at 26 was 48 to 59 MB) that trip.ts takes
 // where the browser plays it, each frame drawn at 1.5 times the framing's pixels and scaled down (--ss).
 // --descent-only: the descent alone, the loop and its still kept, at the eye the loop was made at (fallback.json's
 // framed pose; today's framing's distance from it is printed: a start view moved since the loop wants a full run).
@@ -653,10 +654,10 @@ function x264(pattern, outFile, crf, height = 0) {
   return { bytes: statSync(outFile).size, encodeS: Math.round((Date.now() - t0) / 1000) };
 }
 
-/** (--trip-hevc) A numbered JPEG sequence to HEVC at its own size (x265 Main, hvc1), CRF 26, each frame's sRGB to the
+/** (--trip-hevc) A numbered JPEG sequence to HEVC at its own size (x265 Main, hvc1) at `crf`, each frame's sRGB to the
  *  curve Chrome on a Mac shows a BT.709 HEVC film through (gamma 1.961: wyfilm-capture.mjs, THE TONE), so it lands on
  *  the page's own picture. Returns what trip.ts needs: the file, its size, bytes and the codec string it asks about. */
-function x265(pattern, outFile, w, h, crf = Number(opt('trip-hevc-crf', 31))) {
+function x265(pattern, outFile, w, h, crf) {
   const t0 = Date.now();
   const E = 'if(lte(val/65535\\,0.04045)\\,val/65535/12.92\\,pow((val/65535+0.055)/1.055\\,2.4))';
   const tone = `65535*pow(${E}\\,1/1.961)`;
@@ -1000,7 +1001,15 @@ for (const id of only) {
           encodeS += e.encodeS;
         }
         // (--trip-hevc) the recorded size as HEVC, for a browser that plays it (trip.ts)
-        if (TRIP_HEVC) hevcOf = x265(join(dseq, '%05d.jpg'), join(dir, `${outName(name)}-hevc.mp4`), f.w * f.dpr, f.h * f.dpr);
+        // (the lowest CRF from 22, in steps of 3, whose film is no heavier than 1.4 times the tallest H.264's, its pixels
+        // being 1.3 to 1.6 times as many: Wyoming's moving sage takes CRF 31, Sand to sea's night 25; at a fixed 31 the
+        // night's cape went soft, and to fit the H.264's bytes Wyoming's took 34, smeared)
+        if (TRIP_HEVC) {
+          const hf = join(dir, `${outName(name)}-hevc.mp4`);
+          let hc = Number(opt('trip-hevc-crf', 22));
+          hevcOf = x265(join(dseq, '%05d.jpg'), hf, f.w * f.dpr, f.h * f.dpr, hc);
+          while (hevcOf.bytes > sizes[top] * 1.4 && hc < 34) hevcOf = x265(join(dseq, '%05d.jpg'), hf, f.w * f.dpr, f.h * f.dpr, (hc += 3));
+        }
         desc = { made, sizes, ...(hevcOf ? { hevc: hevcOf } : {}), ...(DRAINS ? { detail: 'max' } : {}), crf, budget, preset: PRESET, fps: FPS, source: [f.w * f.dpr, f.h * f.dpr], frames: d.frames, seconds: d.seconds, hold: HOLD,
           ...(d.arrival.photo ? { photo: d.arrival.photo, src: d.arrival.src, position: d.arrival.position, photoSize: d.arrival.size } : { colour: d.arrival.colour }), heldSteps: d.heldSteps, msPerFrame: d.msPerFrame, encodeS,
           ...(f.overscan ? { hold: 0, overscan: f.overscan, lens: d.arrival.photo ? tripLens(d, f) : null, steps: stepsOf(d), per: d.per.map((q) => ({ p: Math.round(q.p * 1e6) / 1e6, ...(q.tf ? { tf: Math.round(q.tf * 1e5) / 1e5 } : {}), b: q.b && q.b.map((v) => Math.round(v * 1e5) / 1e5), eye: q.eye.map((v) => Math.round(v * 1000) / 1000), fwd: q.fwd.map((v) => Math.round(v * 1e5) / 1e5) })) } : {}) };
