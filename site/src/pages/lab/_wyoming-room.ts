@@ -233,6 +233,20 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   // live move's, as before; the next first scroll plays the film again.
   const film = o.film ?? null;
   let filming = false, filmed = false;
+  // (wyfilm3, October 28) THE FILM PLAYS ALONE. Jack, October 28: the Wyoming transition still stuttered. A first scroll made while the room loads (his: he scrolls within the island's mount, some 2.4 s) played the
+  // film over the mount and the first strips: the mount's long tasks (one of 0.68 s) held its start 1.3 s, and the
+  // strips' and the sketch's draws (25 to 45 ms of GPU each) took the GPU from the compositor, so 17 to 35 of its 133
+  // frames were dropped (presented p95 32 to 67 ms, gaps to 0.19 s). From the scroll on, every draw of the room waits
+  // (`quiet`: a strip's steps, the sketch's blocks, the trees, more strips under the photograph) until it has landed; the film
+  // waits for the room to come to its first step after the mount (`rested`; at most REST ms after the grow) and for the
+  // GPU to finish what the mount gave it (`gpuIdle`: up to 0.12 s of it after 'mounted'). The room waits between its
+  // steps, never inside one: held inside setMode, with the engine at a strip's size and its frame not yet drawn, the
+  // GPU stayed busy (1.7 s of WebGPU work in the film's 2.15 s). ?wyhush=0: as before.
+  const HUSH = q.get('wyhush') !== '0', REST = num('wyrest', 2500);
+  let hush: Promise<void> | null = null, atRest: (() => void) | null = null, gpuIdle: (() => Promise<void>) | null = null;
+  const rested = new Promise<void>((r) => (atRest = r));
+  /** before each step of the room's: the film, if it is playing, to its end (and the first: the mount is done) */
+  const quiet = async (): Promise<void> => { if (atRest) { atRest(); atRest = null; note('at rest: the first step after the mount'); } while (hush) await hush; };
   /** what the film's end does: until the room's finish exists (the island mounting, the first strips not laid) the
    *  stand-in: the film's last frame laid on the page and the page let go; reset once the room can finish under it */
   const filmStand = (): void => { film?.stand(); block(false); o.onState?.('end'); note('the film landed before the room: its last frame on the page'); };
@@ -245,10 +259,21 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     o.onState?.('down');
     if (reduce.matches) await film.cut(cover);
     else {
+      let end: () => void = () => undefined;
+      if (HUSH) hush = new Promise<void>((r) => (end = r));
       const g = growing ?? o.grow?.(true);
       growing = null;
       await g;
-      await film.play(cover, state === 'cover');
+      if (HUSH) {
+        const a = performance.now(), wait = (ms: number): Promise<void> => new Promise((r) => window.setTimeout(r, ms));
+        try {
+          await Promise.race([rested, wait(REST)]);
+          const ran = atRest !== null;
+          if (gpuIdle) await Promise.race([gpuIdle(), wait(400)]);
+          note(`the film: the room at rest ${Math.round(performance.now() - a)} ms after the grow${ran ? ' (not: the wait ran out)' : ''}`);
+          await film.play(cover, state === 'cover');
+        } finally { hush = null; end(); }
+      } else await film.play(cover, state === 'cover');
     }
     filming = false; filmed = true;
     note('the film: done');
@@ -614,6 +639,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   const drawOnce = (): Promise<void> => new Promise((res) => { onDrawn = res; ctx.requestFrame(); window.setTimeout(res, 500); });
   const device = (ctx.renderer as any).backend?.device as { queue: { onSubmittedWorkDone: () => Promise<void> } } | undefined;
   const gpuDone = (): Promise<void> => (device ? device.queue.onSubmittedWorkDone() : new Promise((r) => requestAnimationFrame(() => r())));
+  gpuIdle = gpuDone;
   let inMove = false;
   /** The engine's resolution and the sage's budget: the move's, or the pieces' (full). One unseen frame makes it so. */
   const setMode = async (move: boolean): Promise<void> => {
@@ -826,7 +852,8 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     if (!trees) return;
     const mid = total / 2, span = total + 3000;
     placeRide(v0 + mid / ppm, span / ppm / 2);
-    for (let i = 0; i < 400; i++) { trees.update(0, 0, cam, engineCanvas.height); if (trees.stats().pending === 0 && i > 0) break; if (i % 8 === 7) await slot(); }
+    await quiet();
+    for (let i = 0; i < 400; i++) { trees.update(0, 0, cam, engineCanvas.height); if (trees.stats().pending === 0 && i > 0) break; if (i % 8 === 7) { await slot(); await quiet(); } }
     const seen = new Map<string, { x: number; y: number; tall: number }>();
     trees.object.traverse((m: any) => {
       const at = m.geometry?.getAttribute?.('iPos'), n = m.geometry?.instanceCount ?? 0;
@@ -1169,6 +1196,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   };
   /** one block: the sage chosen for its lens, the pieces' takings-out, one draw, copied where no strip is yet */
   const drawBlock = async (b: Block, go?: () => boolean): Promise<void> => {
+    await quiet();
     const a = performance.now();
     const shift = shiftOf(b.k0);
     stripShift = shift;
@@ -1276,6 +1304,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   window.addEventListener('scroll', () => { const y = window.scrollY; if (y !== sketchY) sketchDir = y > sketchY ? 1 : -1; sketchY = y; }, { passive: true });
   /** every block left, while `go()`; the engine at the sketch's size meanwhile, and back to the pieces' after */
   const sketchAll = async (go: () => boolean): Promise<void> => {
+    await quiet();
     if (!blocks.length || !sketchNext() || !go()) return;
     const a = performance.now();
     await setMode(false);
@@ -1295,10 +1324,12 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   /** One strip, a step a frame, each timed to the GPU's end: the picture; the plantless picture; its depth; on the
    *  trail the picture with no shade either; the planted depth, the height and the bake. */
   const drawPiece = async (p: Piece): Promise<void> => {
+    await quiet();
     busy = true;
     p.state = 'drawing';
     const log: Record<string, number> = { k: p.k, at: performance.now() };
     const step = async (name: string, f: () => void | Promise<void>): Promise<void> => {
+      await quiet();
       // one step a frame; not on a frame that is already late; and not while the page is moving unless the strip is near the window
       // (r10-wyfast: while loading, the page held under the photograph, no frame of its own: a step's draw waits for
       // the engine's frame anyway, so the first screen's strips take half the frames)
@@ -1487,6 +1518,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   // the scene is ready ('cover': the first scroll plays the move) and more pieces are made while he looks.
   let extra: Promise<void> | null = null;
   const more = async (): Promise<void> => {
+    await quiet();
     await setMode(false);
     await sketchAll(() => state === 'cover'); // (r10-wyfast) the whole page's sketch first, then the strips
     for (let k = 0; k < Math.min(N, MORE) && state === 'cover'; k++) if (pieces[k].state === 'empty') await drawPiece(pieces[k]);

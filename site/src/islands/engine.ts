@@ -1567,10 +1567,14 @@ async function build(
   /** The shadow maps drawn on every frame for a moment after the reveal (?settle=<ms>, default 1500): a near map
    *  drawn at the reveal could come out without the casters and, under a still camera, stay so until the view moved
    *  (Australia's cliff shadow off the beach after the warm sea's hold, about half the loads, headless; landing pass). */
+  // While paused (only the Wyoming room pauses the engine: at its mount, drawing its own frames) the moment asks for no
+  // frames of its own; a frame asked for in it still has its maps drawn. Its frames were drawn unseen, some 35 a
+  // second for the 1.5 s after the room's mount, over the room's film: 1.4 to 1.8 s of WebGPU work in the film's 2.2 s
+  // (wyfilm3, October 28).
   let shadowsUntil = 0;
   const shadowsOwed = (): boolean => {
     if (performance.now() >= shadowsUntil) return false;
-    dirty = true;
+    if (!paused) dirty = true;
     return true;
   };
   const pipelineCount = (): number => (renderer as unknown as { _pipelines?: { caches: Map<string, unknown> } })._pipelines?.caches.size ?? 0;
