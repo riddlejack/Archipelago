@@ -163,7 +163,9 @@ const UP_HEADROOM_P90 = 0.95;
 /** A tier or the antialias back is tried unless the GPU's median times its cost passes this share of the budget (it has
  *  held there before; a try that fails costs a second and waits its turn, RETRY_MS). */
 const TIER_VETO = 1.05;
-/** ...and a tier that failed here before, unless it passes this share (the view or the load must have changed). */
+/** ...and a tier that failed before is tried again only where its foreseen cost is under this share of the GPU's median
+ *  when it failed (the view or the load has changed: a low flight's fail does not keep the tier from a rest), or, where
+ *  that was not read, of the budget. */
 const TIER_VETO_FAILED = 0.9;
 /** The share of a frame's GPU cost that does not follow its pixels (a quarter of the pixels saved 40 to 65% on
  *  October 10: 0.35 to 0.6 of it fixed; 0.3 foresees a step's cost a little high). */
@@ -391,7 +393,7 @@ export class IslandGovernor {
   /** ?boost=<n> (lab): a boost held, as ?tier holds a tier */
   private boostHeld: number | null;
   /** THE SIXTY POLICY's fails by rung (b1, b2, t0, t0aa, t1, t2, t3, full): how many and the last one's time */
-  private rungFails = new Map<string, { n: number; at: number }>();
+  private rungFails = new Map<string, { n: number; at: number; gpu?: number }>();
   private boosted: TierSpec | null = null;
   private raw: number[] = [];
   private drawn: number[] = [];
@@ -851,6 +853,7 @@ export class IslandGovernor {
     const f = this.rungFails.get(key) ?? { n: 0, at: 0 };
     f.n++;
     f.at = now;
+    f.gpu = this.lastStats?.gpu;
     this.rungFails.set(key, f);
   }
 
@@ -986,8 +989,10 @@ export class IslandGovernor {
     if (up) {
       if (!this.rungReady(up.key, now, timed)) return;
       const luxury = up.boost > 0;
-      const veto = this.rungFails.has(up.key) ? TIER_VETO_FAILED : TIER_VETO;
-      if (timed && (luxury ? !(gm * up.cost < UP_HEADROOM * P && g9 * up.cost < UP_HEADROOM_P90 * P) : gm * up.cost > veto * P)) return;
+      const failed = this.rungFails.get(up.key);
+      const foreseen = gm * up.cost;
+      const vetoed = foreseen > TIER_VETO * P || (failed !== undefined && foreseen > TIER_VETO_FAILED * (failed.gpu ?? P));
+      if (timed && (luxury ? !(foreseen < UP_HEADROOM * P && g9 * up.cost < UP_HEADROOM_P90 * P) : vetoed)) return;
       const need = timed && gm * up.cost < EASY * P ? EASY_WINDOWS : UP_WINDOWS;
       if (this.good < need) return;
       const told = `${this.good} comfortable windows${timed ? `, GPU ${gm.toFixed(1)} ms x ${up.cost.toFixed(2)} against ${P.toFixed(1)} ms` : ''}`;
