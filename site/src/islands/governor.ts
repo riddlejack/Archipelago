@@ -82,9 +82,11 @@
 //   - The ladder, from the top: the boosts (below), tier 0 with MSAA, the antialias step, tiers 1 to 3, the floor's
 //     sheds. Heavy windows step down a rung as before. A late frame is one over its slot by half a display period (at
 //     the 60 lock on 120 Hz, a frame shown a vsync late at 25 ms was on the old line and never counted: the picture
-//     could alternate 16.7 and 25 ms for good). An uneven picture costs a rung, where the GPU is timed, after two windows
-//     at any tier when the GPU's p90 is within UNEVEN_GPU of the budget, and never when it is not (a late frame the GPU
-//     did not make late is a main-thread hitch: fewer pixels would not cure it); untimed, as before. Comfortable windows
+//     could alternate 16.7 and 25 ms for good). An uneven picture costs a rung where the GPU is timed after two windows, at
+//     any tier, when the GPU's p90 is within UNEVEN_GPU of the budget, and never when it is not (a late frame the GPU
+//     did not make late is a main-thread hitch: fewer pixels would not cure it); untimed, at tier 0 as before. Steps down are judged on the frames' own times only: the GPU's
+//     submit-to-done reads high wherever the GPU is shared (another tab, a video; October 28, headless beside other
+//     Chromes: 27 ms medians under frames on time), so it only ever holds a step up back. Comfortable windows
 //     step up a rung. Where the GPU is timed, its median times the rung's cost (pixels, with FIXED_COST of a frame that
 //     does not follow them; MSAA_COST for the antialias back) foresees the step: a tier is not tried where that passes
 //     TIER_VETO of the budget, a boost only where it stays under UP_HEADROOM (its p90 under UP_HEADROOM_P90).
@@ -163,10 +165,6 @@ const UP_HEADROOM_P90 = 0.95;
 const TIER_VETO = 1.05;
 /** ...and a tier that failed here before, unless it passes this share (the view or the load must have changed). */
 const TIER_VETO_FAILED = 0.9;
-/** A window in which this share of frames ran over is slow (timed): over the budget on the GPU, or not done by their
- *  deadline (deadline(), below). The rate the animation frames keep can hide them (one frame in flight); the picture
- *  shown cannot. */
-const GPU_OVER = 0.1;
 /** The share of a frame's GPU cost that does not follow its pixels (a quarter of the pixels saved 40 to 65% on
  *  October 10: 0.35 to 0.6 of it fixed; 0.3 foresees a step's cost a little high). */
 const FIXED_COST = 0.3;
@@ -177,8 +175,8 @@ const EASY_WINDOWS = 3;
 /** MSAA given back for the antialias step's post pass, as a share of the frame's cost (4x MSAA at his window cost 0.8 to
  *  2.5 ms of 11 to 19; October 10's audit). */
 const MSAA_COST = 1.3;
-/** An uneven picture costs a rung where the GPU's p90 is within this share of the budget: two windows, at any tier
- *  (timed); untimed, UNEVEN_WINDOWS at tier 0 as before. */
+/** An uneven picture (late frames, by the frames' own times) costs a rung where the GPU's p90 is within this share of the
+ *  budget: two windows, at any tier (timed); untimed, UNEVEN_WINDOWS at tier 0 as before. */
 const UNEVEN_GPU = 0.85;
 /** The boosts: offered where the top reaches this much over device pixels; the most pixels drawn: a 4K screen's. */
 const BOOST_MIN = 1.15;
@@ -425,8 +423,6 @@ export class IslandGovernor {
   private heldNow: Held | null = null;
   private heldAt = 0;
   private gpuWin: number[] = [];
-  /** ms from each timed frame's animation frame to its GPU work done (gpu(ms, latency)) */
-  private latWin: number[] = [];
   private gpuSeen = false;
   private lastStats: WindowStats | undefined;
   private onVisibility = (): void => this.reset();
@@ -602,7 +598,6 @@ export class IslandGovernor {
     this.raw.length = 0;
     this.drawn.length = 0;
     this.gpuWin.length = 0;
-    this.latWin.length = 0;
     this.sinceDraw = 0;
     this.winStart = 0;
     this.veryRun = 0;
@@ -619,22 +614,12 @@ export class IslandGovernor {
 
   /** The GPU's ms for the last drawn frame (the engine's, ?diag or ?gputime on WebGPU): kept per state held
    *  for the report, and the window's median beside each change. */
-  gpu(ms: number, latency?: number): void {
+  gpu(ms: number): void {
     if (!(ms > 0 && ms < 2000)) return;
     this.gpuSeen = true;
     this.gpuWin.push(ms);
-    if (latency !== undefined && latency >= ms && latency < 4000) this.latWin.push(latency);
     const h = this.heldNow;
     if (h) (h.gpu.push(ms), h.gpu.length > RING && h.gpu.shift());
-  }
-
-  /** THE SIXTY POLICY: by when a frame's GPU work must be done, ms from its animation frame, for it to be shown on time.
-   *  Chrome shows a frame begun at vsync t at t + 2 periods at the soonest (drawn by the compositor at the next vsync,
-   *  shown at the one after), so at a stride of 2 or more the main thread's work and the GPU's together must end within
-   *  the stride's periods (less a millisecond for the compositor's own): at the 60 lock on 120 Hz, 15.7 ms. At stride 1
-   *  the GPU keeps the rate (the budget) and the pair has two periods. */
-  deadline(stride = this.stride): number {
-    return Math.max(2, stride) * this.period - 1;
   }
 
   private setPeriod(p: number): void {
@@ -685,10 +670,7 @@ export class IslandGovernor {
     const s = (still ? raw : this.drawn).slice().sort((a, b) => a - b);
     const gpuMed = this.gpuWin.length ? median(this.gpuWin) : undefined;
     const gpu90 = this.gpuWin.length ? this.gpuWin.slice().sort((a, b) => a - b)[Math.min(this.gpuWin.length - 1, Math.floor(this.gpuWin.length * 0.9))] : undefined;
-    const gpuWin = this.gpuWin.slice();
-    const latWin = this.latWin.length === gpuWin.length ? this.latWin.slice() : [];
-    const lat90 = latWin.length ? latWin.slice().sort((a, b) => a - b)[Math.min(latWin.length - 1, Math.floor(latWin.length * 0.9))] : gpu90;
-    this.latWin.length = 0;
+
     this.raw.length = 0;
     this.drawn.length = 0;
     this.gpuWin.length = 0;
@@ -735,10 +717,7 @@ export class IslandGovernor {
     // 120 Hz, 20.8 ms: a frame shown one vsync late at 25 ms sat on the old line, P x 1.5, and was not counted)
     const late = s.filter((d) => d > (this.policy === 'sixty' && !still ? P + this.period * 0.5 : P * 1.5)).length / s.length;
     const heavy = med > P * 1.35 || (p75 > P * 1.6 && mean > P * 1.25);
-    // THE SIXTY POLICY, timed: the GPU's frames over the budget count too (GPU_OVER)
-    const D = this.deadline();
-    const gpuOver = this.policy === 'sixty' && gpuWin.length >= 3 ? gpuWin.filter((g, i) => g > P || (latWin[i] ?? 0) > D).length / gpuWin.length : 0;
-    const slow = heavy || late >= 0.08 || gpuOver >= GPU_OVER;
+    const slow = heavy || late >= 0.08;
     this.slowRun = slow ? this.slowRun + 1 : 0;
     this.heavyRun = heavy ? this.heavyRun + 1 : 0;
     this.veryRun = veryHeavy ? this.veryRun + 1 : 0;
@@ -747,7 +726,7 @@ export class IslandGovernor {
     this.tellSettled();
     const why = `median ${med.toFixed(1)} ms, p75 ${p75.toFixed(1)} ms, ${(late * 100).toFixed(0)}% late against ${P.toFixed(1)} ms${heavy ? '' : ', uneven'}`;
     if (this.policy === 'sixty') {
-      this.judgeSixty(mean, p75, P, heavy, slow, gpuOver >= GPU_OVER ? `${why}, ${Math.round(gpuOver * 100)}% of GPU frames over` : why, gpuMed, gpu90, lat90, gpuOver);
+      this.judgeSixty(mean, p75, P, heavy, slow, why, gpuMed, gpu90);
       return;
     }
     const stepped = (): void => {
@@ -903,15 +882,11 @@ export class IslandGovernor {
   }
 
   /** THE SIXTY POLICY's judgement of one judged window (tick has counted the runs and kept lastStats). */
-  private judgeSixty(mean: number, p75: number, P: number, heavy: boolean, slow: boolean, why: string, gpuMed: number | undefined, gpu90: number | undefined, lat90: number | undefined, gpuOver: number): void {
+  private judgeSixty(mean: number, p75: number, P: number, heavy: boolean, slow: boolean, why: string, gpuMed: number | undefined, gpu90: number | undefined): void {
     const now = performance.now();
     const timed = gpuMed !== undefined && gpu90 !== undefined;
     const gm = gpuMed ?? 0;
     const g9 = gpu90 ?? 0;
-    // the frame's own deadline and the p90 of the time to its GPU work done; a step's GPU ms moves both
-    const D = this.deadline();
-    const l9 = lat90 ?? g9;
-    const fitsWith = (cost: number, share: number, share90: number): boolean => gm * cost < share * P && g9 * cost < share90 * P && l9 + g9 * (cost - 1) < share90 * D;
     const stepped = (): void => {
       this.slowRun = 0;
       this.heavyRun = 0;
@@ -944,7 +919,7 @@ export class IslandGovernor {
     }
     // a rung down: heavy windows, two in a row; or an uneven picture that lasts, at tier 0, where the GPU is near its
     // budget (or is not timed)
-    const unevenStep = timed ? this.slowRun >= 2 && (g9 >= UNEVEN_GPU * P || l9 >= UNEVEN_GPU * D) : this.slowRun >= UNEVEN_WINDOWS && this.tier === 0;
+    const unevenStep = timed ? this.slowRun >= 2 && g9 >= UNEVEN_GPU * P : this.slowRun >= UNEVEN_WINDOWS && this.tier === 0;
     if (slow && (this.heavyRun >= 2 || unevenStep)) {
       if (this.boost > 0 && this.boostHeld === null) {
         stepped();
@@ -986,7 +961,7 @@ export class IslandGovernor {
         }
       }
     }
-    if (mean < P * 1.08 && p75 < P * 1.15 && gpuOver < GPU_OVER) this.good++;
+    if (mean < P * 1.08 && p75 < P * 1.15) this.good++;
     else this.good = 0;
     // up from the floor: its sheds back in the reverse order, each after UP_WINDOWS comfortable windows (their cost is
     // not pixels, so they are tried, as before)
@@ -1012,7 +987,7 @@ export class IslandGovernor {
       if (!this.rungReady(up.key, now, timed)) return;
       const luxury = up.boost > 0;
       const veto = this.rungFails.has(up.key) ? TIER_VETO_FAILED : TIER_VETO;
-      if (timed && (luxury ? !fitsWith(up.cost, UP_HEADROOM, UP_HEADROOM_P90) : gm * up.cost > veto * P || l9 + gm * (up.cost - 1) > veto * D)) return;
+      if (timed && (luxury ? !(gm * up.cost < UP_HEADROOM * P && g9 * up.cost < UP_HEADROOM_P90 * P) : gm * up.cost > veto * P)) return;
       const need = timed && gm * up.cost < EASY * P ? EASY_WINDOWS : UP_WINDOWS;
       if (this.good < need) return;
       const told = `${this.good} comfortable windows${timed ? `, GPU ${gm.toFixed(1)} ms x ${up.cost.toFixed(2)} against ${P.toFixed(1)} ms` : ''}`;
@@ -1024,7 +999,7 @@ export class IslandGovernor {
     }
     // the top: above the base rate, where the display's own period fits (timed), or once after a long comfortable spell
     if (this.lock === 'on' && this.baseStride > 1 && this.rungReady('full', now, timed)) {
-      const fits = timed ? gm < UP_HEADROOM * this.period && g9 < UP_HEADROOM_P90 * this.period && l9 < UP_HEADROOM_P90 * this.deadline(1) && this.good >= UP_WINDOWS : this.good >= RETRY_WINDOWS;
+      const fits = timed ? gm < UP_HEADROOM * this.period && g9 < UP_HEADROOM_P90 * this.period && this.good >= UP_WINDOWS : this.good >= RETRY_WINDOWS;
       if (fits) {
         this.good = 0;
         this.settle = 1;

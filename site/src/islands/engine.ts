@@ -389,17 +389,14 @@ async function build(
   const gpuQueue = backend === 'webgpu' && gpuWanted ? (renderer.backend as unknown as { device?: { queue?: { onSubmittedWorkDone(): Promise<void> } } }).device?.queue ?? null : null;
   const gpuTimer = gpuQueue !== null;
   let gpuReading = false;
-  /** `begun`: the frame's animation-frame time, so the governor also reads how long after it the GPU's work was done
-   *  (governor.ts, deadline: the main thread's work and the GPU's together). */
-  const readGpu = (begun: number): void => {
+  const readGpu = (): void => {
     if (gpuReading || !gpuQueue) return;
     gpuReading = true;
     const t0 = performance.now();
     gpuQueue.onSubmittedWorkDone().then(
       () => {
         gpuReading = false;
-        const t1 = performance.now();
-        governor.gpu(t1 - t0, t1 - begun);
+        governor.gpu(performance.now() - t0);
       },
       () => (gpuReading = false),
     );
@@ -953,7 +950,7 @@ async function build(
         dirty = false;
         draw(dt);
         drew = true;
-        if (gpuTimer) readGpu(now);
+        if (gpuTimer) readGpu();
       }
       lastDrawn = now;
       landed?.();

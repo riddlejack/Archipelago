@@ -102,7 +102,7 @@ function run(policy) {
       const start = Math.max(submit, gpuFree);
       const done = start + g;
       gpuFree = done;
-      gov.gpu(done - submit, done - t);
+      gov.gpu(done - submit);
       // Chrome's pipeline shows a frame begun at vsync t no sooner than t + 2 periods, later only if its GPU work ends later
       const showAt = Math.max(t + 2 * V, Math.ceil(done / V - 1e-6) * V);
       const key = `t${gov.tier}${gov.postAA ? 'aa' : ''}${gov.boost ? ` x${sp.scale}` : ''} /${stride}`;
