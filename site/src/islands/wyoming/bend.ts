@@ -315,6 +315,32 @@ const MAX_PLANT_TRIS = 40_000_000;
  *  in this many steps (CUMULUS' 40). */
 const MAX_WORLD_TRIS = 8_000_000;
 const MAX_CLOUD_STEPS = 96;
+/** THE DETAIL RUNGS (governor.ts): factors on what build set. trees: the trees' level of detail (debug.detail, was 1:
+ *  a far tree keeps its blades by the square of it, each drawn smaller, and a near one hands over to its clumps that
+ *  much farther; FAR_HAND_PX's band moves with it, so the far belt is blades where it was); treeTris: their triangle
+ *  budget (was VIEW.treeTris); keep: how much of the way from FAR_HAND_KEEP's 0.7 of the far belt's blades to all of
+ *  them (was 0); sage: the sage's level of detail over its WIDE 1.25 (was 1: more blades in the middle distance, its
+ *  far cards handed over to as plants that much farther); sageTris: its triangle budget (was VIEW.sageTris). Chosen
+ *  from round seven's costs (trees/index.ts FAR_HAND_KEEP), not yet timed at his window (October 29).
+ *  ?wyrung=trees,treeTris,keep,sage,sageTris (lab) puts one set at rungs 1 and 2, ten numbers rung 1's then rung 2's,
+ *  to time others without a build. */
+interface RungLift {
+  trees: number;
+  treeTris: number;
+  keep: number;
+  sage: number;
+  sageTris: number;
+}
+const RUNG_LIFTS: RungLift[] = [
+  { trees: 1, treeTris: 1, keep: 0, sage: 1, sageTris: 1 },
+  // 1: the far trees (lumpy, to Jack): about 2.8 times the far belt's blades (1.4 squared, and all of them, not 0.7),
+  // each that much smaller; the sage a little (1.1: about 1.2 times its blades)
+  { trees: 1.4, treeTris: 1.7, keep: 1, sage: 1.1, sageTris: 1.25 },
+  // 2: the far trees at 1.8 (about 4.6 times their blades) and the middle distance's sage at 1.3 (1.7 times)
+  { trees: 1.8, treeTris: 2.6, keep: 1, sage: 1.3, sageTris: 1.75 },
+];
+/** THE DETAIL RUNGS: seconds over which a rung's lifts come in or go (no pop: the trees are chosen each frame of it). */
+const RUNG_EASE = 0.6;
 const VIEW = { fov: 32, target: [-1560, 1410] as [number, number], targetUp: -29.96, azimuth: 6, elevation: 3.5, distance: 40, minElevation: 3, maxElevation: 90, minDistance: 20, maxDistance: 1100, sagePx: 1.5, grassPx: 60, sageTris: 450_000, treeTris: 600_000 };
 
 export interface BendDeps {
@@ -883,6 +909,61 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         ctx.onDispose(ctx.governor.onFloor(atFloor));
         if (ctx.governor.floor) atFloor(true);
       }
+      // ---- THE DETAIL RUNGS (governor.ts): the far plants (Jack, October 28: still lumpy at a distance). Each rung a factor on what build set (lab cuts kept), eased in over RUNG_EASE s, the
+      // trees chosen again each frame of it and the sage at its next selection, so nothing pops; given back at 0.
+      // RUNG_LIFTS says what each lifts and what it was. Max detail's are larger and win (none of this under it); at
+      // the floor the floor's sheds above hold what is in force (the governor gives the rungs up long before it).
+      let rungNow: (() => RungLift) | null = null;
+      if (!maxed && (sage || trees)) {
+        const s = sage, tr = trees, dr = drive;
+        const base = { sageTris: s ? s.budget.triangles : 0, trees: tr ? tr.debug.detail : 1, treeTris: tr ? tr.budget.triangles : 0, keep: tr ? tr.debug.handKeep : 1, handPx: tr ? tr.debug.handPx : null };
+        const lab = q.get('wyrung')?.split(',').map(Number);
+        const labOk = !!lab && (lab.length === 5 || lab.length === 10) && lab.every((x) => Number.isFinite(x) && x >= 0);
+        const lifts = RUNG_LIFTS.map((l, i) => {
+          if (i === 0 || !lab || !labOk) return l;
+          const o = lab.length === 10 ? (i - 1) * 5 : 0;
+          return { trees: lab[o] || 1, treeTris: lab[o + 1] || 1, keep: Math.min(1, lab[o + 2]), sage: lab[o + 3] || 1, sageTris: lab[o + 4] || 1 };
+        });
+        let from = lifts[0], to = lifts[0], u = 1;
+        const now = (): RungLift => {
+          const e = u * u * (3 - 2 * u), g = (a: number, b: number): number => (u >= 1 ? b : a * Math.pow(b / a, e));
+          return { trees: g(from.trees, to.trees), treeTris: g(from.treeTris, to.treeTris), keep: u >= 1 ? to.keep : from.keep + (to.keep - from.keep) * e, sage: g(from.sage, to.sage), sageTris: g(from.sageTris, to.sageTris) };
+        };
+        const apply = (l: RungLift): void => {
+          if (ctx.governor.floor) return;
+          const sTris = s ? s.budget.triangles : 0;
+          if (s) s.budget.triangles = Math.round(base.sageTris * l.sageTris);
+          if (dr) dr.lift(l.sage, !!s && s.budget.triangles !== sTris);
+          if (tr) {
+            tr.debug.detail = base.trees * l.trees;
+            // (FAR_HAND_PX moved with it: the far belt keeps its late handover, its blades, at the distance it had)
+            tr.debug.handPx = base.handPx && l.trees !== 1 ? [base.handPx[0] * l.trees, base.handPx[1] * l.trees] : base.handPx;
+            tr.budget.triangles = Math.round(base.treeTris * l.treeTris);
+            tr.debug.handKeep = base.keep + (1 - base.keep) * l.keep;
+          }
+        };
+        const level = (n: number, ease: boolean): void => {
+          const want = lifts[Math.max(0, Math.min(lifts.length - 1, n))];
+          if (want === to) return;
+          from = ease ? now() : want;
+          to = want;
+          u = ease ? 0 : 1;
+          apply(ease ? from : to);
+        };
+        rungNow = now;
+        level(ctx.governor.detail, false);
+        ctx.onDispose(ctx.governor.onDetail((n) => level(n, true)));
+        // (off the floor, after its sheds have put back what they held: the rung's own again)
+        ctx.onDispose(ctx.governor.onFloor((on) => on || apply(now())));
+        ctx.onDispose(
+          ctx.onFrame((dt) => {
+            if (u >= 1) return;
+            u = Math.min(1, u + dt / RUNG_EASE);
+            apply(now());
+            if (u < 1) ctx.requestFrame();
+          }),
+        );
+      }
       // what the sage and the trees still owe the frame (a selection made or waiting, cells still to lay): a capture on a
       // stepped clock draws the frame again until it is 0 (ctx.pending)
       {
@@ -1002,6 +1083,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
           sage: sage ? { ...sage.stats(), library: undefined } : null,
           selection: drive ? drive.stats() : null,
           trees: trees ? { ...trees.stats(), library: undefined } : null,
+          rung: { level: ctx.governor.detail, lift: rungNow ? rungNow() : null, trees: trees ? { detail: trees.debug.detail, triangles: trees.budget.triangles, handKeep: trees.debug.handKeep } : null, sage: sage ? { detail: sage.debug.detail, triangles: sage.budget.triangles } : null },
           timings,
           load: loadLog,
           time: frozen ?? islandTime,

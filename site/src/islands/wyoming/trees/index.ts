@@ -155,8 +155,10 @@ export interface Trees {
   setSun(east: number, north: number, up: number): void;
   uniforms: TreeUniforms;
   stats(): TreesStats;
+  /** the triangle budget (TreesOptions.triangles), which a mount may change between updates (the bend's detail rungs) */
+  budget: { triangles: number };
   /** detail: a factor on every tree's size on screen as the level of detail sees it. nearest: metres from a point to the nearest tree worked out so far. */
-  debug: { detail: number; nearest(east: number, north: number): number; bladesK: number; handGrow: [number, number] | null; handKeep: number; kindDetail: Partial<Record<Kind, number>>; library(): unknown };
+  debug: { detail: number; nearest(east: number, north: number): number; bladesK: number; handGrow: [number, number] | null; handPx: [number, number] | null; handKeep: number; kindDetail: Partial<Record<Kind, number>>; library(): unknown };
   /** Every draw shown (empty ones draw nothing) until the next update, so that a mount's compile makes their pipelines
    *  now and a zoom never makes one on sight (round three, builder L). */
   forCompile(): void;
@@ -263,7 +265,7 @@ export function createTrees(o: TreesOptions): Trees {
   const object = new THREE.Group();
   object.name = 'wyoming-trees';
   const U = makeUniforms();
-  const budget = o.triangles ?? 880_000;
+  const allowed = { triangles: o.triangles ?? 880_000 };
   const seed = o.seed ?? 4127;
   let lib: Library | null = null, field: Field | null = null, extra: Cell | null = null;
   let disposed = false, sunStamp = 0;
@@ -407,7 +409,8 @@ export function createTrees(o: TreesOptions): Trees {
     view.copy(camera.matrixWorld).invert();
     PV.multiplyMatrices(camera.projectionMatrix, view).multiply(object.matrixWorld);
     const e = PV.elements;
-    let key = hPx + '|' + debug.detail + '|' + debug.bladesK + '|' + debug.handGrow + '|' + debug.handKeep + '|' + JSON.stringify(debug.kindDetail) + '|' + sunStamp;
+    const budget = allowed.triangles;
+    let key = hPx + '|' + debug.detail + '|' + debug.bladesK + '|' + debug.handGrow + '|' + debug.handPx + '|' + debug.handKeep + '|' + JSON.stringify(debug.kindDetail) + '|' + sunStamp + '|' + budget;
     for (let i = 0; i < 16; i++) key += '|' + e[i].toPrecision(9);
     if (key === lastKey && stat.pending === 0) { stat.updateMs = performance.now() - t0; return; }
     lastKey = key;
@@ -590,7 +593,7 @@ export function createTrees(o: TreesOptions): Trees {
     // they shrink away while its clumps come in at their own size, the two areas summing to the crown's; past farAt
     // the clumps alone, thinned the same way the blades are (every prefix the whole crown) down to FEW_CLUMPS.
     const farOf = (i: number) => L.trees[vCell[i].trees[vOff[i] + P_TREE]];
-    const hg = debug.handGrow, hp = o.handPx, hk = debug.handKeep;
+    const hg = debug.handGrow, hp = debug.handPx, hk = debug.handKeep;
     // where the late handover holds (0..1, by size on screen: TreesOptions.handPx), and the share of its blades kept there
     const lateOf = (i: number): number => {
       if (!hg) return 0;
@@ -699,6 +702,9 @@ export function createTrees(o: TreesOptions): Trees {
     bladesK: 0,
     /** the clumps' handover in force (TreesOptions.handGrow; null the tree's own): settable, for a same-page check */
     handGrow: (o.handGrow ?? null) as [number, number] | null,
+    /** where the late handover holds by size on screen (TreesOptions.handPx): settable (the bend's detail rungs move it
+     *  with debug.detail, so it holds at the same distance) */
+    handPx: (o.handPx ?? null) as [number, number] | null,
     /** the share of its blades a tree keeps where the late handover holds (TreesOptions.handKeep): settable, for a check */
     handKeep: o.handKeep ?? 1,
     /** a kind's factor on its size for its level of detail (TreesOptions.kindDetail): settable, for a check */
@@ -715,7 +721,7 @@ export function createTrees(o: TreesOptions): Trees {
   };
 
   return {
-    object, ready, update, setWind, setSun, uniforms: U, debug,
+    object, ready, update, setWind, setSun, uniforms: U, budget: allowed, debug,
     forCompile() {
       for (const b of batches()) { b.reserve(Math.max(64, b.count * 4)); b.mesh.visible = true; }
       showing = true;

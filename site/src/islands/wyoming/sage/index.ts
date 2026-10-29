@@ -487,7 +487,9 @@ export function createSage(o: SageOptions): Sage {
     const canvasPx = renderer && typeof window !== 'undefined' ? renderer.domElement.clientHeight * (window.devicePixelRatio || 1) : 0;
     const pxKh = pxK * Math.max(1, canvasPx / hPx);
     const R = !ortho && debug.reach > 0 ? Math.min(pxKh / debug.reach, REACH_MOST) : 0;
-    const hKey = Math.round(Math.max(hPx, canvasPx)) + '|' + budget + '|' + shrubCut + '|' + grassCut + '|' + debug.heldBudget + '|' + (atlas ? 1 : 0);
+    // (and for the detail it was decided at: a mount's level of detail changing as the eye rests, the bend's detail
+    // rungs, decides them again, where the ball's radius has come to REACH_MOST and does not change with it)
+    const hKey = Math.round(Math.max(hPx, canvasPx)) + '|' + budget + '|' + shrubCut + '|' + grassCut + '|' + debug.heldBudget + '|' + (atlas ? 1 : 0) + '|' + detail;
     /** a new held set, committed with this selection (undefined: the one drawn stays; null: none) */
     let next: HeldSet | null | undefined;
     if (R === 0) next = held ? null : undefined;
