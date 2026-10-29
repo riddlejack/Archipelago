@@ -19,7 +19,7 @@ import RoomRelief from './RoomRelief.astro';
 import SiteBar from '../SiteBar.astro';
 import RoomBar from '../RoomBar.astro';
 import WordmarkName from '../WordmarkName.astro';
-import { ISLANDS_HREF, ORDER as ISLAND_ORDER, PLACE, WHERE, type IslandId } from '../../islands/page/words';
+import { ISLANDS_HREF, ORDER as ISLAND_ORDER, PLACE, WAY_BACK, type IslandId } from '../../islands/page/words';
 import Trip from '../Trip.astro';
 import {
   INK,
@@ -678,7 +678,7 @@ const variants = local ? (room.variants ?? []) : [];
               </span>
               <a class="rail__out-back" href={islandHref}>
                 <span class="rail__out-where">
-                  {'\u2190'} {WHERE}
+                  {'\u2190'} {WAY_BACK}
                 </span>
                 <span class="rail__out-place">
                   {'\u2190'} {PLACE[island]}
