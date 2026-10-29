@@ -1107,6 +1107,29 @@ const variants = local ? (room.variants ?? []) : [];
   .scroll {
     min-width: 0;
   }
+  /* The column no wider than a 3:2 photograph the window's height, plus 64 px, and centred in what the rail leaves
+     (the devices audit, call 8c, October 29, 2026): every room widens its full-width photographs to the column, so on
+     a 21:9 or 32:9 window they ran 1.5 to 2.3 times the window's height. --col-x is the column's left edge: what a
+     room lays from the column's edge (a passage bled to the window's left, a title held over the column) takes it in
+     place of --rail, which stays the rail's own width. Only on a window at least 2.2 times as wide as it is tall (21:9
+     at about 2.4 to 2.7, 32:9 at 3.6): Jack's approval was for extra-wide screens, and a maximised 16:9 browser window,
+     its toolbars and taskbar off its height, is wider than 16:9 (1920 x 970, 2560 x 1310, 3840 x 2050: 1.87 to 2.05),
+     so a test on the height alone narrowed those (1580 to 1519 px, 2220 to 2029, 3500 to 3304). Every window under
+     2.2, his 2000 x 1200 among them, keeps its column, and --col-x is --rail there. The same gate is in
+     windowGuess (lab/_wyoming-room-film.ts). */
+  .room {
+    --col-x: var(--rail);
+  }
+  @media (min-width: 960px) and (min-aspect-ratio: 11/5) {
+    .room:not(.room--wide) {
+      --col-cap: calc(100vh * 1.5 + 64px);
+      --col-x: calc(var(--rail) + max(0px, (100vw - var(--rail) - var(--col-cap)) / 2));
+    }
+    .room:not(.room--wide) > .scroll {
+      max-width: var(--col-cap);
+      margin-left: calc(var(--col-x) - var(--rail));
+    }
+  }
   .visit {
     padding-bottom: 10vh;
   }

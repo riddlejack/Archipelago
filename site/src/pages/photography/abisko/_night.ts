@@ -563,7 +563,11 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
   // ?skycam=yaw,pitch,hfov tries another view (debug)
   const sc = new URLSearchParams(location.search).get('skycam')?.split(',').map(Number);
   if (sc && sc.length === 3 && sc.every(Number.isFinite)) [SKY.yaw, SKY.pitch, SKY.hfov] = sc;
-  const camFor = (vw: number, vh: number, railW: number, horizonY = vh * HORIZON, centreX = railW + (vw - railW) / 2, width = Math.max(320, vw - railW)): Camera =>
+  // the sky is framed on the column, as the bands' stills are on their boxes in it: right of the rail, capped on a
+  // window at least 2.2 times as wide as tall and centred there (call 8c: Room.astro, --col-cap and --col-x), so its
+  // middle is the same
+  const colWidth = (vw: number, vh: number, railW: number) => (railW <= 0 ? vw : vw * 5 < vh * 11 ? vw - railW : Math.min(vw - railW, 1.5 * vh + 64));
+  const camFor = (vw: number, vh: number, railW: number, horizonY = vh * HORIZON, centreX = railW + (vw - railW) / 2, width = Math.max(320, colWidth(vw, vh, railW))): Camera =>
     makeCamera({ vw, vh, centreX, width, hfov: SKY.hfov, horizonY, yaw: SKY.yaw, pitch: SKY.pitch });
 
   let groundRgb: RGB = [0, 0, 0];

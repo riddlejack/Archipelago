@@ -60,9 +60,9 @@ const DUSK_SCREENS = 0.8;
   @media (min-width: 960px) {
     .room[data-room='high-places'] .hp-night .climb {
       width: var(--hp-night-vw, 100vw);
-      margin-left: calc(-1 * var(--rail));
-      /* the scene's titles stand right of the rail's column; the room's title keeps the left edge */
-      --climb-left: calc(var(--rail) + 24px);
+      margin-left: calc(-1 * var(--col-x));
+      /* the scene's titles stand on the column's edge (Room.astro, --col-x); the room's title keeps the left edge */
+      --climb-left: calc(var(--col-x) + 24px);
     }
   }
 
@@ -71,7 +71,7 @@ const DUSK_SCREENS = 0.8;
      In its own place, on the scene, there is no card. */
   .room[data-room='high-places'] #climb > .hp-night__held {
     position: fixed;
-    left: calc(var(--rail) + 24px);
+    left: calc(var(--col-x) + 24px);
     top: 30px;
     z-index: 3;
     margin: 0;
@@ -97,7 +97,7 @@ const DUSK_SCREENS = 0.8;
   }
   .room[data-room='high-places'] .hp-night__held .climb__title {
     position: static;
-    max-width: min(620px, calc(100vw - var(--rail) - 96px));
+    max-width: min(620px, calc(100vw - var(--col-x) - 96px));
   }
 
   /* where the band is the lab's still, the sky's last colour lies a little way down over its top edge (_night.ts) */
@@ -115,7 +115,7 @@ const DUSK_SCREENS = 0.8;
   }
   @media (min-width: 960px) {
     .room[data-room='high-places'] .hp-night__lip {
-      left: calc(-1 * var(--rail));
+      left: calc(-1 * var(--col-x));
       width: var(--hp-night-vw, 100vw);
     }
   }

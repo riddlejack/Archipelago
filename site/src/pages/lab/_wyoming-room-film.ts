@@ -214,12 +214,17 @@ const filmBase = (): string => `${import.meta.env.BASE_URL.replace(/\/$/, '')}/_
  *  of it plus 33.98 px (the photographs' heights follow the window's there), which every window 1920 and wider and
  *  under about 900 high meets, and the wide screens at 1x (3840 x 1080, 5120 x 1440: the guess was 9.7 and 14.2 m
  *  of ground off). To 0.02 px at 541 of the 554 desktops; the other 13 are short wide windows where one row is held
- *  and the next is not (1920 to 2560 wide, 700 to 982 high: 3 to 25 px under this). */
+ *  and the next is not (1920 to 2560 wide, 700 to 982 high: 3 to 25 px under this).
+ *  (call 8c, October 29) On a window at least 2.2 times as wide as it is tall (21:9, 32:9; Room.astro's
+ *  min-aspect-ratio: 11/5) the column is capped at a 3:2 photograph the window's height plus 64 px and centred in what
+ *  the rail leaves (--col-cap and --col-x): the rows follow the capped column and its right edge stands the gap short
+ *  of the window's. Every narrower window, a maximised 16:9 browser among them, is as above. */
 export function windowGuess(W = window.innerWidth, H = window.innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 2)): FilmWindow {
   if (W < 960) return { W, H, dpr };
   const rail = Math.min(340, Math.max(260, 0.24 * W));
-  const rows = Math.min(0.960413 * (W - rail) - 23.637, 2.16004 * H + 33.98);
-  return { W, H, dpr, waterEnd: { x: W - 24, y: 56 + H + rows - 24 } };
+  const gap = W * 5 < H * 11 ? 0 : Math.max(0, (W - rail - (1.5 * H + 64)) / 2);
+  const rows = Math.min(0.960413 * (W - rail - 2 * gap) - 23.637, 2.16004 * H + 33.98);
+  return { W, H, dpr, waterEnd: { x: W - gap - 24, y: 56 + H + rows - 24 } };
 }
 
 const warmed = new Set<string>();

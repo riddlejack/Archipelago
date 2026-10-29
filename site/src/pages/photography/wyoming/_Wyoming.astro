@@ -184,7 +184,9 @@ const hours = Object.fromEntries(
   }
   /* (r10-wyroom; Jack, review 10: in the water part a bar ran across the top where he expected the green rail down the left) Two layers of the one tone: the rail's column (--wy-rail, its width) and the bar's band (--wy-bar,
      down to the photograph's top), so the strips of ground drawn under the photograph never show through the bar on
-     the first screen. ?barground=old: the rail's column alone, as before. */
+     the first screen. ?barground=old: the rail's column alone, as before. On a window wide enough that the column is
+     capped and centred (Room.astro, --col-x), --wy-rail runs to the column's edge and a third layer (--wy-gap) covers
+     the gap right of it, so the photograph is still the only thing on the tone. */
   #wy-railground {
     position: absolute;
     left: 0;
@@ -193,7 +195,8 @@ const hours = Object.fromEntries(
     height: 100vh;
     background:
       linear-gradient(#6f6a55, #6f6a55) 0 0 / var(--wy-rail, 0px) 100% no-repeat,
-      linear-gradient(#6f6a55, #6f6a55) 0 0 / 100% var(--wy-bar, 56px) no-repeat;
+      linear-gradient(#6f6a55, #6f6a55) 0 0 / 100% var(--wy-bar, 56px) no-repeat,
+      linear-gradient(#6f6a55, #6f6a55) 100% 0 / var(--wy-gap, 0px) 100% no-repeat;
     pointer-events: none;
     z-index: 0;
   }

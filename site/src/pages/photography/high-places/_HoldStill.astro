@@ -57,8 +57,9 @@ const LINES = ['I took them standing in the lake, a quarter of a second each. Av
 
   @media (min-width: 960px) {
     .room[data-room='high-places'] .visit > .hp-hold {
-      /* the opening photograph's height (the column's width at the picture's shape); _lake.ts sets it in px */
-      --hp-opener: calc((100vw - var(--rail)) / var(--hp-ar));
+      /* the opening photograph's height (the column's width at the picture's shape); _lake.ts sets it in px. The
+         column: the window less the rail, and less the gaps either side of a capped column (Room.astro, --col-x) */
+      --hp-opener: calc((100vw + var(--rail) - 2 * var(--col-x)) / var(--hp-ar));
       /* how far the band runs past the photograph's foot */
       /* (220vh until October 5: the stack no longer waits for the visitor to hold still) */
       --hp-run: 150vh;
@@ -70,10 +71,10 @@ const LINES = ['I took them standing in the lake, a quarter of a second each. Av
       top: 0;
       width: var(--hp-vw, 100vw);
       height: 100vh;
-      margin-left: calc(-1 * var(--rail));
+      margin-left: calc(-1 * var(--col-x));
     }
     .room[data-room='high-places'] .hp-hold__foot {
-      inset: auto auto 0 calc(-1 * var(--rail));
+      inset: auto auto 0 calc(-1 * var(--col-x));
       width: var(--hp-vw, 100vw);
       height: 100vh;
     }
@@ -109,10 +110,10 @@ const LINES = ['I took them standing in the lake, a quarter of a second each. Av
     .room[data-room='high-places'] .hp-hold[data-hold='live'][data-in] .still__layers {
       opacity: 1;
     }
-    /* the words: in the window's own frame, right of the rail's column (the room's title keeps the left edge),
+    /* the words: in the window's own frame, on the column's edge (the room's title keeps the left edge),
        the counter on its strip of pale water at the left */
     .room[data-room='high-places'] .hp-hold .still__over {
-      --still-title-left: calc(var(--rail) + 24px);
+      --still-title-left: calc(var(--col-x) + 24px);
       /* the lab's own top, unless _lake.ts has had to move the title up to keep it on the lit mountainside */
       --still-title-top: var(--hp-title-top, clamp(40px, 8vh, 100px));
       /* reduced motion: up for a stretch of the scroll, as the photograph is (_lake.ts) */

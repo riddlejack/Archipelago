@@ -78,8 +78,10 @@ const veil = (dir: string, rgb: string) => `linear-gradient(${dir}, ${FALL.map((
   .room[data-room='sand-to-sea'] .sts-dunes__track {
     position: absolute;
     top: var(--lead);
-    left: calc(-1 * var(--sts-dunes-left, var(--rail)));
-    width: calc(100% + var(--sts-dunes-left, var(--rail)));
+    /* the window's width: from its left edge to the column's (_dunes.ts measures it), the column, and the gap right of
+       a capped column (Room.astro, --col-x; none where the column runs to the window's right) */
+    left: calc(-1 * var(--sts-dunes-left, var(--col-x)));
+    width: calc(100% + var(--sts-dunes-left, var(--col-x)) + var(--col-x) - var(--rail));
     height: calc(var(--h) - var(--lead) + var(--tail));
     pointer-events: none;
   }
@@ -141,7 +143,7 @@ const veil = (dir: string, rgb: string) => `linear-gradient(${dir}, ${FALL.map((
   /* (?thumpercall=old: in the words layer, at the window's top while the scene is pinned; _dunes.ts moves it there) */
   .room[data-room='sand-to-sea'] .sts-dunes__words > .sts-dunes__do {
     position: absolute;
-    left: calc(var(--sts-dunes-left, var(--rail)) + 24px);
+    left: calc(var(--sts-dunes-left, var(--col-x)) + 24px);
     top: clamp(20px, 5.5vh, 66px);
   }
   /* the call's run, page-anchored in the track: from the slot's top (the foot of DSC_5106) to where the scene's foot
@@ -169,7 +171,7 @@ const veil = (dir: string, rgb: string) => `linear-gradient(${dir}, ${FALL.map((
     top: var(--call-top);
     width: max-content;
     height: 28px;
-    margin: var(--call-m) 0 0 calc(var(--sts-dunes-left, var(--rail)) + 24px);
+    margin: var(--call-m) 0 0 calc(var(--sts-dunes-left, var(--col-x)) + 24px);
   }
   .room[data-room='sand-to-sea'] .sts-dunes__do.is-away {
     opacity: 0;
@@ -183,7 +185,7 @@ const veil = (dir: string, rgb: string) => `linear-gradient(${dir}, ${FALL.map((
     position: fixed;
     z-index: 5;
     top: var(--call-top);
-    left: calc(var(--sts-dunes-left, var(--rail)) + 24px);
+    left: calc(var(--sts-dunes-left, var(--col-x)) + 24px);
     margin: 0;
   }
   .room[data-room='sand-to-sea'] .sts-dunes__credit {

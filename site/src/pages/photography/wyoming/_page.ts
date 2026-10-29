@@ -66,8 +66,13 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
   const shade = (on: boolean): void => { if (bar) bar.dataset.shade = on || q.get('barground') === 'old' ? 'on' : 'off'; };
   shade(false);
   const barH = figure?.parentElement ? Math.max(0, Math.round(figure.parentElement.getBoundingClientRect().top + window.scrollY)) : 0;
+  // (call 8c) where the column is capped short of the window's width and centred right of the rail (Room.astro,
+  // --col-x), the tone stands in the gaps either side of the photograph too: the first layer to the column's left edge
+  // (the rail's width elsewhere), a third over the gap at its right (none elsewhere)
+  const gapR = Math.max(0, document.documentElement.clientWidth - col.right);
   if (panel) {
-    panel.style.setProperty('--wy-rail', `${railW}px`);
+    panel.style.setProperty('--wy-rail', `${railW > 0 ? col.left : 0}px`);
+    panel.style.setProperty('--wy-gap', `${gapR > 0.5 ? gapR : 0}px`);
     panel.style.setProperty('--wy-bar', q.get('barground') === 'old' ? '0px' : `${barH}px`);
     panel.hidden = railW <= 0;
   }
@@ -90,21 +95,33 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
     for (const a of anims.splice(0)) a.cancel();
     if (!figure || railW <= 0 || !cover.naturalWidth) return;
     const W = document.documentElement.clientWidth, H = document.documentElement.clientHeight, iw = cover.naturalWidth, ih = cover.naturalHeight;
-    const s0 = Math.max(W / iw, H / ih), s1 = Math.max((W - railW) / iw, H / ih);
+    // the column the photograph stands in: from the rail's right to the window's, or capped and centred between them
+    // on a wide window (call 8c: Room.astro, --col-x)
+    const c = scroll.getBoundingClientRect(), colL = c.left, colW = c.width;
+    const s0 = Math.max(W / iw, H / ih), s1 = Math.max(colW / iw, H / ih);
     const x0 = (W - iw * s0) / 2, y0 = (H - ih * s0) / 2;
     // where the column's block stands in the window (under the site bar, components/SiteBar.astro: 56 px down at the top)
     const top0 = figure.parentElement ? Math.round(figure.parentElement.getBoundingClientRect().top) : 0;
     // over the window, the picture laid out at its whole-window size; `rest` puts both where the column shows them
     figure.style.cssText += `;position:fixed;left:0;top:0;width:${W}px;height:${H}px;right:auto;bottom:auto`;
     cover.style.cssText += `;position:absolute;left:${x0}px;top:${y0}px;width:${iw * s0}px;height:${ih * s0}px;max-width:none;object-fit:fill;transform-origin:0 0`;
-    const restF = `translate(${railW}px, ${top0}px)`, restI = `translate(${(W - railW - iw * s1) / 2 - x0}px, ${(H - ih * s1) / 2 - y0}px) scale(${s1 / s0})`;
+    const restF = `translate(${colL}px, ${top0}px)`, restI = `translate(${(colW - iw * s1) / 2 - x0}px, ${(H - ih * s1) / 2 - y0}px) scale(${s1 / s0})`;
     const frames = (rest: string): Keyframe[] => (full ? [{ transform: rest }, { transform: 'none' }] : [{ transform: 'none' }, { transform: rest }]);
+    // a column short of the window's right: at rest the window-wide figure would show the picture's crop in the gap
+    // beyond it (from 2560 x 1440 and narrower the figure's right edge is past the window's), so its clip is the
+    // column's there and opens to the window with the move
+    const clipR = W - colL - colW > 0.5 ? W - colW : 0;
+    const figFrames = (): Keyframe[] => {
+      const k = frames(restF);
+      if (clipR > 0) for (const f of k) f.clipPath = f.transform === 'none' ? 'inset(0px 0px 0px 0px)' : `inset(0px ${clipR}px 0px 0px)`;
+      return k;
+    };
     if (!full && panel) panel.hidden = false;
     shade(full);
     if (full) coverBand(true);
     if (!still) {
       const opts: KeyframeAnimationOptions = { duration: GROW, easing: EASE, fill: 'both' };
-      anims.push(figure.animate(frames(restF), opts), cover.animate(frames(restI), opts));
+      anims.push(figure.animate(figFrames(), opts), cover.animate(frames(restI), opts));
       await Promise.all(anims.map((a) => a.finished)).catch(() => undefined);
       if (run !== growRun) return;
     }
