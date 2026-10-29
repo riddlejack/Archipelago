@@ -25,7 +25,7 @@ export const INTROS = {
 
 /** The masters: their window (CSS px at 2: device px are twice) and the buckets they are cut into. */
 const MASTERS = [
-  { name: 'm1', window: '3840x1440', buckets: '16,27' },
+  { name: 'm1', window: '3840x1440', buckets: '16,20,27' },
   { name: 'm40', window: '3840x960', buckets: '40' },
 ];
 

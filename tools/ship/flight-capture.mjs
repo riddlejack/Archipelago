@@ -233,16 +233,19 @@ const even = (x) => 2 * Math.round(x / 2);
  *  The buckets are the widest window each serves: 16 (16:9, and every narrower window, portrait too), 27 (8:3: 21:9
  *  screens, whose windows with the browser's bar are 2.4 to 2.65) and 40 (4:1: 32:9 screens, 3.56 full screen and 3.85
  *  to 3.96 in a window). Heights are device px of the window's canvas (CSS height times its pixels, at most 2), so a
- *  window draws its rendition at no more than 1.12x (intro-films.ts MAX_UP): 1080 (1080p at 1x), 1440 (1440p at 1x),
+ *  window draws its rendition at no more than 1.12x (intro-films.ts MAX_UP), and 20 (2:1) for H.264 alone (below): 1080 (1080p at 1x), 1440 (1440p at 1x),
  *  2160 (4K at 1x, 1080 at 2x), 2880 (1440 at 2x: a 5K, a Studio Display; a Pro Display XDR's 3184 at 1.11x). HEVC
  *  where the browser plays it (Safari, iOS, Chrome on a Mac, Chrome and Edge on Windows with the hardware), else H.264,
  *  which stops at 4096 x 2304 and level 5.2's rate (avcFits). Each master serves the buckets no wider than itself
  *  (--buckets): 7680 x 2880 (3840 x 1440 at 2) the 16 and 27, 7680 x 1920 (3840 x 960 at 2) the 40. Recorded at 60 fps
  *  (60, 120 and 240 Hz screens hold each frame 1, 2 or 4 refreshes) and 72 (144 Hz: 2 each; 60 fps there is 2, 3, 2,
  *  2, 3 and judders). intro-cover.mjs lists which windows take which. */
-const BUCKETS = { 16: 16 / 9, 27: 8 / 3, 40: 4 };
+const BUCKETS = { 16: 16 / 9, 20: 2, 27: 8 / 3, 40: 4 };
 const RENDITIONS = [
   ['hevc', 16, 2880], ['hevc', 16, 2160], ['hevc', 16, 1440], ['avc', 16, 2160], ['avc', 16, 1440], ['avc', 16, 1080],
+  // (20, 2:1, H.264 only: a 4K screen's window with the browser's bar is 1.87 to 1.98, past 16:9, and H.264's 8:3 stops at
+  // 1536 high; at 60 fps only, 72 being past level 5.2)
+  ['avc', 20, 2048],
   ['hevc', 27, 2880], ['hevc', 27, 2160], ['hevc', 27, 1440], ['avc', 27, 1440], ['avc', 27, 1080],
   ['hevc', 40, 1920], ['hevc', 40, 1440], ['avc', 40, 1024],
 ];
