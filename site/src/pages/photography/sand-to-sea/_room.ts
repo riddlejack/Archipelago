@@ -116,8 +116,10 @@ export const PHOTO = {
 
 /** The room's cover and title, for the homepage and the photography index. */
 export const COVER = PHOTO.lighthouse;
-export const TITLE = 'Sand to sea';
-export const HREF = '/photography/sand-to-sea/';
+// (named Arrakis, as in Dune, and moved to /photography/arrakis/ on October 29, 2026, his word; /photography/sand-to-sea/
+// forwards there. The code keeps sand-to-sea as the room's id.)
+export const TITLE = 'Arrakis';
+export const HREF = '/photography/arrakis/';
 
 /** The lighthouse stack's four frames, in the order they were taken (20:52:11 to 20:53:02 by the camera's clock). */
 export const STACK_FRAMES = [PHOTO.frame1, PHOTO.frame2, PHOTO.frame3, PHOTO.frame4] as const;

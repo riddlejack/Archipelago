@@ -158,7 +158,7 @@ export const COLOPHON: Group[] = [
   },
   {
     id: 'sand-to-sea',
-    title: 'Sand to sea',
+    title: 'Arrakis',
     credits: [
       {
         work: 'Modelo Digital del Terreno MDT05, 5 m',
@@ -264,7 +264,7 @@ export const COLOPHON: Group[] = [
   },
   {
     id: 'high-places',
-    title: 'High places',
+    title: 'Elevation',
     credits: [
       {
         work: 'ALS DTM and ALS DSM Höhenraster 1 m, Stichtag 15.09.2025',
@@ -611,7 +611,7 @@ export const COLOPHON: Group[] = [
         by: 'Dario Barresi, James Ray Cock, Jenelle van Heerden',
         licence: 'CC0 1.0',
         licenceUrl: CC0,
-        changes: 'Australia: the limestone of the cliffs, the stacks and the cut faces, and the rock\'s grain. High places: the faces of the steepest rock.',
+        changes: 'Australia: the limestone of the cliffs, the stacks and the cut faces, and the rock\'s grain. Elevation: the faces of the steepest rock.',
       },
       {
         work: 'Worn Rock Natural 01',
@@ -619,7 +619,7 @@ export const COLOPHON: Group[] = [
         by: 'Dimitrios Savva, Rob Tuytel',
         licence: 'CC0 1.0',
         licenceUrl: CC0,
-        changes: 'Australia: the stacks\' pits, the blocks\' grain and the cliff\'s grain. Sand to sea: the stone\'s relief and tone. High places: the cobble.',
+        changes: 'Australia: the stacks\' pits, the blocks\' grain and the cliff\'s grain. Arrakis: the stone\'s relief and tone. Elevation: the cobble.',
       },
       {
         work: 'Brown Mud Leaves 01',
@@ -635,7 +635,7 @@ export const COLOPHON: Group[] = [
         by: 'Charlotte Baglioni',
         licence: 'CC0 1.0',
         licenceUrl: CC0,
-        changes: 'Australia: the heath, in the alternative texture set. High places: the grass.',
+        changes: 'Australia: the heath, in the alternative texture set. Elevation: the grass.',
       },
       {
         work: 'Sand 03',
@@ -651,7 +651,7 @@ export const COLOPHON: Group[] = [
         by: 'Amal Kumar',
         licence: 'CC0 1.0',
         licenceUrl: CC0,
-        changes: 'Sand to sea: the cliffs\' and the gentle ground\'s relief and tone. High places: the cliffs.',
+        changes: 'Arrakis: the cliffs\' and the gentle ground\'s relief and tone. Elevation: the cliffs.',
       },
       {
         work: 'Snow 02',
@@ -659,7 +659,7 @@ export const COLOPHON: Group[] = [
         by: 'Rob Tuytel',
         licence: 'CC0 1.0',
         licenceUrl: CC0,
-        changes: 'Abisko: the land\'s close snow grain, from its normal map, high-passed and Gaussianised for stochastic tiling. High places: the snow.',
+        changes: 'Abisko: the land\'s close snow grain, from its normal map, high-passed and Gaussianised for stochastic tiling. Elevation: the snow.',
       },
     ],
   },

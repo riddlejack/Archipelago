@@ -18,7 +18,7 @@
 # Steps:
 #   1. the ship build of REF (default main): tools/ship/review-build.sh with MODE, in its own worktree ($WORK/tree); a
 #      publish build refuses while any shown photograph has no people mark (tools/curation/curate.sh, /people);
-#   2. tools/ship/_headers into the build (noindex on pages.dev; the islands' .bin served as a type Cloudflare
+#   2. tools/ship/_headers and _redirects (the renamed rooms' old addresses, October 29, 2026) into the build (noindex on pages.dev; the islands' .bin served as a type Cloudflare
 #      compresses, about 13 MB less a visit across the six; hashed assets cached for good);
 #   3. the build served here (PORT_A) and visited headless by tools/ship/fetched.mjs: each island at its start view,
 #      Enter, its room scrolled to the foot; every request recorded;
@@ -68,6 +68,7 @@ F="$O/functions"
 echo "1. build ($MODE of $REF)"
 MODE=$MODE "$HERE/review-build.sh" "$WORK/tree" "$O" "$REF"
 cp "$HERE/_headers" "$D/_headers"
+cp "$HERE/_redirects" "$D/_redirects"
 ISLANDS_HREF=$(sed -n "s/^export const ISLANDS_HREF = '\([^']*\)'.*/\1/p" "$WORK/tree/site/src/islands/page/words.ts")
 [[ -n $ISLANDS_HREF ]] || { echo "no ISLANDS_HREF in $WORK/tree/site/src/islands/page/words.ts" >&2; exit 1; }
 export ISLANDS_HREF
