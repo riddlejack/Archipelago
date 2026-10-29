@@ -945,6 +945,13 @@ for (const id of only) {
     if (descentOnly || tripOnly) {
       // the loop and its still as they are
     } else if (noFilm) {
+      // at max detail (the poster, Jack, October 29: the loading frame at full resolution): on the stepped clock, two seconds run, then drawn again until nothing says detail is coming
+      if (DRAINS) {
+        await page.ev('__fc.start()');
+        for (let i = 0; i < 12; i++) await page.ev('(() => { for (let k = 0; k < 10; k++) __fc.step(1000 / 60); })()');
+        await page.ev(STEP);
+        console.log(`${id} ${name}: drained ${await page.ev(DRAIN)} times, ${await page.ev('__island.handle.pending ? __island.handle.pending() : 0')} still pending`);
+      }
       const png = join(work, `${id}-${name}.png`);
       writeFileSync(png, await shot({ format: 'png' }));
       still = name === 'poster' ? await posterStills(png, dir, f.want) : await stills(png, dir, name, f.want ?? was.film?.ssim0 ?? 0.97);
