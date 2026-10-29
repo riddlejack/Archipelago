@@ -12,6 +12,7 @@ import { arrivalDelay, holdNight, visibleArea, CAPTION_SHARE_HYSTERESIS, INK, IN
 import { groundAt, hexToOklch, inksOn, INK_FLIP_L, parseOklch, type GapBox, type GroundState } from './ground.ts';
 import { onRoomLayer, type LayerHosts, type LayerSection, type LayerState, type RoomLayer } from './layers.ts';
 import { governor } from './governor.ts';
+import { easeWheel } from './wheel-ease.ts';
 
 const REDUCE = '(prefers-reduced-motion: reduce)';
 
@@ -19,6 +20,8 @@ export function mountRooms(): void {
   document.querySelectorAll<HTMLElement>('[data-room]').forEach((root) => {
     if (!root.dataset.roomReady) mountRoom(root);
   });
+  // a mouse wheel's notches eased into the page's own movement (wheel-ease.ts)
+  easeWheel();
 }
 
 // The maps' dots say which photo they show with data-map-photo, never data-photo:
