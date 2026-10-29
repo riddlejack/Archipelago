@@ -57,6 +57,7 @@ import { Network, type Group } from './_ice/network';
 import { Painter } from './_ice/paint';
 import { noiseTex, grainCanvas } from './_ice/noise';
 import { ghost, glide, rest, openAt } from '../../../components/room/ghost';
+import { cue } from '../../../sound/cue';
 
 /** the ice takes clicks and the pointer while its opacity is above this (the flakes and the frost are drawn
  * above the same number in _day.ts: snow on screen means live ice) */
@@ -389,6 +390,8 @@ export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<strin
     if (!isIce(x, y, docY, false) || iceK <= LIVE) return;
     const g = net.click(x, docY);
     if (!ghosting) found = true;
+    // the crack's sound (sound/scenes/abisko.ts): the visitor's only, and fainter where the ice is cracked already
+    if (!ghosting) cue('ice', { x, strength: 1 - 0.7 * Math.min(1, g.relief) });
     onFracture?.('click', ghosting);
     // the pointer resting where it clicked is not a dwell
     lastClick = { x, y: docY, t: performance.now() };
@@ -525,6 +528,7 @@ export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<strin
             if (!dwellG || dwellG.healAt >= 0 || Math.hypot(dwellG.x - ptr.x, dwellG.y - docY) > NEAR_PX) {
               dwellG = net.dwell(ptr.x, docY);
               if (!ghosting) found = true;
+              if (!ghosting) cue('ice', { x: ptr.x, kind: 'dwell', strength: 0.5 });
               onFracture?.('dwell', ghosting);
             }
             net.feed(dwellG, dt);
@@ -535,6 +539,7 @@ export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<strin
         if (!trailG || trailG.healAt >= 0) {
           trailG = net.trail(ptr.x, docY);
           if (!ghosting) found = true;
+          if (!ghosting) cue('ice', { x: ptr.x, kind: 'trail', strength: 0.4 });
           onFracture?.('trail', ghosting);
         }
         if (!net.drag(trailG, ptr.x, docY)) {

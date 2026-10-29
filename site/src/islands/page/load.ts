@@ -6,6 +6,7 @@
 // their threads'; nothing here reaches past what each def exports.
 import type { IslandDef, IslandHandle } from '../types';
 import type { IslandId } from './words';
+import { cue } from '../../sound/cue';
 
 export interface Woken {
   def: IslandDef;
@@ -21,7 +22,8 @@ export const LOAD: Record<IslandId, (q: URLSearchParams) => Promise<Woken>> = {
       def,
       wire: (handle) => {
         handle.onPick((e) => {
-          if (e.type === 'up') def.abisko.click(e.point);
+          // (the crack's sound: sound/scenes/islands.ts, when the click landed on the ice)
+          if (e.type === 'up' && def.abisko.click(e.point)) cue('island-ice', { x: e.client[0] });
         });
       },
     };

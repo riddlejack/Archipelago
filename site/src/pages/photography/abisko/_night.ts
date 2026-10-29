@@ -45,6 +45,7 @@
 // the ending's loop that far in.
 import { registerRoomLayer, type LayerHosts, type LayerState } from '../../../components/room/layers';
 import { ghost, glide, rest, type GhostStep } from '../../../components/room/ghost';
+import { cue } from '../../../sound/cue';
 import { at, cetOnNight, clockCET } from '../../../atmosphere/aurora/activity';
 import { AuroraRenderer, type AuroraFrame } from '../../../atmosphere/aurora/renderer';
 import { makeCamera, project, dirOf, type Camera } from '../../../atmosphere/aurora/camera';
@@ -409,12 +410,16 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
       // a press far from the minute shown is a jump (a cross-fade); from there on the drag is followed
       if (Math.abs(g - clock.m) > JUMP) jumpTo(g);
       else setScrub(g);
+      cue('aurora', { g: scrub.g });
     });
+    // (the scrubber's sound, sound/scenes/abisko.ts, hears these DOM listeners only: the visitor's hand, never the
+    // ghost's, which calls setScrub itself)
     track.addEventListener('pointermove', (e) => {
-      if (scrub.dragging) setScrub(gAtX(e.clientX));
+      if (scrub.dragging) { setScrub(gAtX(e.clientX)); cue('aurora', { g: scrub.g }); }
     });
     const release = () => {
       if (!scrub.dragging) return;
+      cue('aurora-end');
       scrub.dragging = false;
       trackRect = null;
       setAria(true);
@@ -430,6 +435,7 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
         nudgeAt = performance.now();
         scrub.touched = true;
         setScrub(scrub.g + step[e.key]);
+        cue('aurora', { g: scrub.g });
       } else if (e.key === 'Home') jumpTo(0);
       else if (e.key === 'End') jumpTo(G_MAX - 1);
       else if (e.key === ' ' || e.key === 'Enter') {

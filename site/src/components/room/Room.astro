@@ -917,7 +917,11 @@ const variants = local ? (room.variants ?? []) : [];
 
 <script>
   import { mountRooms } from './room-client';
+  import { bootSound } from '../../sound/boot';
   mountRooms();
+  // sound, behind ?sound=on while it is a prototype (sound/boot.ts): nothing loads without the switch
+  const soundRoom = document.querySelector<HTMLElement>('[data-room]')?.dataset.room;
+  if (soundRoom) void bootSound(soundRoom);
 </script>
 
 <style>

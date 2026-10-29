@@ -399,8 +399,11 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
     <script>
       import { startPage } from '../../islands/page/page';
       import { startExplainer } from '../../islands/page/explainer';
+      import { bootSound } from '../../sound/boot';
       startExplainer();
       startPage();
+      // sound, behind ?sound=on while it is a prototype (sound/boot.ts): nothing loads without the switch
+      void bootSound('islands');
     </script>
   </body>
 </html>
