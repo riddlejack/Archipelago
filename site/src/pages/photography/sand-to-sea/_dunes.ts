@@ -435,9 +435,11 @@ if (room && slot && stage && host && q.get('dunes') !== 'off') {
 
   // ---- the ghost pointer (components/room/ghost.ts): the thumper shown, once
   // The first time the scene fills the window, at rest and idle, a faint pointer comes up from the window's foot to
-  // the dune right of the rail and clicks: a thumper goes in and the scene plays its one sequence, as for a click of
-  // the visitor's. The prompt stays up, so the visitor's own first click is still theirs to make (the sequence ignores
-  // clicks while it plays, as always). Nothing is shown to a visitor who has planted one already.
+  // the dune right of the rail and clicks: a decoy thumper goes in there, at half a real one's strength, thumps its
+  // rings for three beats and is gone, and no worm comes (Jack, October 29, 2026: the aim is to show that thumpers can be planted, though it is better when the visitor plants one, the worm left as the
+  // surprise for the visitor's own click). The prompt stays up. Nothing is shown to a visitor who has planted one
+  // already. ?ghostthumper=real: the ghost plants a real thumper and the worm comes (as on October 28).
+  const ghostReal = q.get('ghostthumper') === 'real';
   if (canvas && pinnedLayout && !still) {
     ghost({
       name: 'thumper',
@@ -456,6 +458,10 @@ if (room && slot && stage && host && q.get('dunes') !== 'off') {
       },
       move: () => {},
       press: (x, y) => {
+        if (!ghostReal) {
+          toy.plantDecoy(x, y);
+          return;
+        }
         ghostPlant = true;
         canvas.dispatchEvent(new MouseEvent('click', { clientX: x, clientY: y, bubbles: false, cancelable: true }));
         ghostPlant = false;
