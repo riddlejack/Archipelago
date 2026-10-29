@@ -177,6 +177,7 @@ import { BACK_FS, BACK_VS, CANDLE_FS, CANDLE_VS, GLOW_FS, GLOW_VS, LAMP_FS, LAMP
 import { DETAIL_FS, QUAD_VS } from './_candles-ground-glsl';
 import type { LightContext, LightHandle } from './_light';
 import { announce, lite } from './_titles';
+import { ghost, glide, rest } from '../../../components/room/ghost';
 import { lampArt, mountFloatLights, type FloatHandle } from './_candles-lights';
 import { flicker, gpuTimer, mountCandleGround } from './_candles-ground';
 import { eyeAbove } from './_elevator';
@@ -1593,6 +1594,48 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
   document.documentElement.addEventListener('pointerleave', onLeave);
   window.addEventListener('click', onClick);
 
+  // The ghost pointer (components/room/ghost.ts), once, in the nave that opens Jerusalem: the first time it is lit and
+  // the page is at rest, a faint pointer comes in to a place on the open floor where a candle may stand (place's own
+  // test, uncommitted, over a coarse grid of the window's middle, the nearest to its centre) and clicks: a candle stands
+  // there, as for the visitor's own click ("Click the dark to light a candle"). Among the places that take one it
+  // picks the nearest the viewer and the middle (a far candle among the nave's two dozen stands is not seen to come).
+  // It lights through place() alone, so the title stays up. Nothing is shown to a visitor who has lit one already.
+  const unghost =
+    o.kind === 'opening' && CANDLE_CLICK
+      ? ghost({
+          name: 'candle',
+          el: box,
+          where: () => {
+            if (clicked.length || !visible || kp < 0.9 || still()) return null;
+            const w = window.innerWidth;
+            const h = window.innerHeight;
+            let best: [number, number] | null = null;
+            let bestD = Infinity;
+            for (let fx = 0.3; fx <= 0.8001; fx += 0.1)
+              for (let fy = 0.5; fy <= 0.9401; fy += 0.04) {
+                const x = fx * w;
+                const y = fy * h;
+                if (place(x, y, false) !== 'ok') continue;
+                const d = Math.abs(fx - 0.56) - 1.2 * fy;
+                if (d < bestD) {
+                  bestD = d;
+                  best = [x, y];
+                }
+              }
+            if (!best) return null;
+            const [x, y] = best;
+            const pts: [number, number][] = [[x + 240, y + 200], [x + 60, y + 50], [x, y]];
+            // in from below, a breath over the floor, the click, the flame catching
+            return rest(rest([{ x: pts[0][0], y: pts[0][1], ms: 0 }, ...glide(pts, 300, 950)], 1650), 2900, true);
+          },
+          move: () => {},
+          press: (x, y) => {
+            lastPlace = place(x, y, true);
+            request();
+          },
+        })
+      : () => {};
+
   /** The text standing on the picture, in picture px. */
   function readTexts(r: DOMRect): CandleRect[] {
     return readBoxes(r, o.text?.() ?? []);
@@ -2393,6 +2436,7 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
       window.removeEventListener('resize', onResize);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('click', onClick);
+      unghost();
       document.documentElement.removeEventListener('pointerleave', onLeave);
       document.removeEventListener('visibilitychange', onVis);
       rmQuery.removeEventListener('change', onVis);

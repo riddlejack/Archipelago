@@ -44,6 +44,7 @@
 // (window.__aurora, and window.__auroraState); ?tier=0..4 holds the governor's tier; ?storm=<seconds> starts
 // the ending's loop that far in.
 import { registerRoomLayer, type LayerHosts, type LayerState } from '../../../components/room/layers';
+import { ghost, glide, rest, type GhostStep } from '../../../components/room/ghost';
 import { at, cetOnNight, clockCET } from '../../../atmosphere/aurora/activity';
 import { AuroraRenderer, type AuroraFrame } from '../../../atmosphere/aurora/renderer';
 import { makeCamera, project, dirOf, type Camera } from '../../../atmosphere/aurora/camera';
@@ -442,6 +443,57 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
     });
   }
   playBtn?.addEventListener('click', () => setPlaying(!scrub.playing));
+
+  // The ghost pointer (components/room/ghost.ts), once: the first time the scrubber's line is in the window, playing
+  // and untouched, with the page at rest, a faint pointer takes its handle and drags it forward and back along the 20
+  // March loop, so the sky above scrubs through those minutes as it does in the visitor's own hand ("Drag the line";
+  // Jack, October 28: the Abisko aurora draggable to and fro, shown as he saw it there). It stays inside the loop and lets go where it took hold, so the loop runs on as before; it does not
+  // count as the visitor's touch. Nothing is shown to a visitor who has touched the scrubber already.
+  let ghosting = false;
+  if (track) {
+    ghost({
+      name: 'aurora',
+      el: track,
+      where: () => {
+        if (scrub.touched || scrub.dragging || !scrub.playing || wasStill) return null;
+        // (the scrubber is the band's second beat, pinned low on the screen: _SkyBand.astro)
+        const beat = track.closest<HTMLElement>('[data-beat]');
+        if (beat && beat.dataset.beat !== '2') return null;
+        const r = track.getBoundingClientRect();
+        if (r.width < 120 || r.top < 0.15 * innerHeight || r.bottom > innerHeight - 4) return null;
+        const xOf = (g: number) => r.left + (g / G_MAX) * r.width;
+        const cy = r.top + r.height / 2;
+        const g0 = Math.min(loop.to - 30, Math.max(loop.from + 30, scrub.g));
+        const ga = Math.min(loop.to - 8, g0 + (loop.to - loop.from) * 0.45);
+        const gb = Math.max(loop.from + 8, g0 - (loop.to - loop.from) * 0.3);
+        const [x0, xa, xb] = [xOf(g0), xOf(ga), xOf(gb)];
+        // in from below to the handle, a breath, the press; forward, a beat, back past where it took hold, a beat,
+        // back to it; let go
+        let steps: GhostStep[] = [{ x: x0 + 60, y: cy + 150, ms: 0 }, ...glide([[x0 + 60, cy + 150], [x0 + 12, cy + 40], [x0, cy]], 260, 900)];
+        steps = rest(steps, 1450, true);
+        steps = rest([...steps, ...glide([[x0, cy], [xa, cy]], 1450, 1200)], 2900);
+        steps = rest([...steps, ...glide([[xa, cy], [xb, cy]], 2900, 1500)], 4600);
+        steps = rest([...steps, ...glide([[xb, cy], [x0, cy]], 4600, 800)], 5600);
+        return steps;
+      },
+      move: (x) => {
+        if (ghosting) setScrub(gAtX(x));
+      },
+      press: () => {
+        trackRect = track.getBoundingClientRect();
+        scrub.dragging = true;
+        ghosting = true;
+      },
+      end: () => {
+        if (!ghosting) return;
+        ghosting = false;
+        scrub.dragging = false;
+        trackRect = null;
+        setAria(true);
+        setPlaying(true);
+      },
+    });
+  }
   scrubEl?.querySelectorAll<HTMLButtonElement>('[data-scrub-go]').forEach((b) => b.addEventListener('click', () => jumpTo(Number(b.dataset.scrubGo))));
 
   // --- readouts ---

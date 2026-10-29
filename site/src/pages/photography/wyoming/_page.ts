@@ -489,7 +489,7 @@ export function mountWyoming(): void {
   if (root && q.get('wyfast') !== 'old') aheadOfScroll(root);
 
   const cat = document.querySelector<HTMLElement>('[data-slot="caterpillar"]');
-  if (cat && q.get('cat') !== '0') createCaterpillar(cat, { title: false });
+  if (cat && q.get('cat') !== '0') createCaterpillar(cat, { title: false, ghost: true });
 
   // (after the caterpillar: its strip has its height, so the page's height is the layout's)
   if (root && q.get('ground') !== '0') {

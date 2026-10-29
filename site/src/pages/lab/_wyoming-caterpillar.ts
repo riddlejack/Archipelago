@@ -35,6 +35,7 @@
 // from the end he enters at), &catclock=manual (window.__cat.step(ms) advances his clock; nothing else does).
 import { type LeafSpec, type Pen, type Scene, drawCaterpillar, drawLeaf, drawScene, leafBox, twigThick } from './_wyoming-caterpillar-draw';
 import { type Pose, type PoseIn, type Pt, BODY_LEN, PAUSE, STRIDE, WAVE, clamp, clamp01, computePose, lerp, reachPath, smooth } from './_wyoming-caterpillar-rig';
+import { ghost, glide, rest } from '../../components/room/ghost';
 
 export interface CaterpillarOptions {
   /** add the title (data-announce) at the strip's upper left; default true */
@@ -43,6 +44,8 @@ export interface CaterpillarOptions {
   still?: boolean;
   /** the query string the debug parameters are read from; default location.search */
   search?: string;
+  /** the ghost pointer shows the toy once (components/room/ghost.ts): the room asks for it, the lab page does not */
+  ghost?: boolean;
 }
 export interface CaterpillarState {
   mode: 'walk' | 'held' | 'act' | 'eat' | 'off' | 'still';
@@ -998,6 +1001,36 @@ export function createCaterpillar(host: HTMLElement, opts: CaterpillarOptions = 
   cv.addEventListener('click', onClick);
   cv.addEventListener('keydown', onKey);
 
+  // The ghost pointer (components/room/ghost.ts), once, in the room (not on the lab page, which gives no `ghost`): the
+  // first time the strip is whole in the window with him walking and the page at rest, a faint pointer comes up to the
+  // twig a little ahead of him and clicks, so a leaf comes up there and he goes on to it and eats it, as for the
+  // visitor's own click. Nothing is shown to a visitor who has put a leaf down already.
+  const unghost = opts.ghost
+    ? ghost({
+        name: 'caterpillar',
+        el: host,
+        where: () => {
+          if (still || !visible || phase !== 'on' || act || eat || leaves.length) return null;
+          const r = cv.getBoundingClientRect();
+          if (r.top < 0.15 * innerHeight || r.bottom > 0.92 * innerHeight) return null;
+          const lx = Math.min(len - LEAF_EDGE - 1, headFront() + LEAF_AHEAD + 16);
+          if (leafSpot(lx, 2) === null) return null;
+          const [cx, cy] = toCss(lx, 2);
+          const x = r.left + cx;
+          const y = r.top + cy;
+          const pts: [number, number][] = [[x + 200, y + 150], [x + 50, y + 40], [x, y]];
+          // up to the twig ahead of him, a breath, the click, the leaf coming up
+          return rest(rest([{ x: pts[0][0], y: pts[0][1], ms: 0 }, ...glide(pts, 300, 900)], 1550), 2800, true);
+        },
+        move: () => {},
+        press: (x, y) => {
+          const r = cv.getBoundingClientRect();
+          const [lx, ly] = toLocal(x - r.left, y - r.top);
+          click(lx, ly);
+        },
+      })
+    : () => {};
+
   const state = (): CaterpillarState => {
     const hx = toCss(headFront() + (wave ? wave.stride * 0 : 0), 0)[0];
     const rx = toCss(base, 0)[0];
@@ -1055,6 +1088,7 @@ export function createCaterpillar(host: HTMLElement, opts: CaterpillarOptions = 
   return {
     destroy() {
       if (raf) cancelAnimationFrame(raf);
+      unghost();
       io.disconnect();
       ro.disconnect();
       mqReduce.removeEventListener('change', onMq);

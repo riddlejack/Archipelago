@@ -1,8 +1,11 @@
 // The ghost pointer: a faint pointer that does a room's gesture once, the first time its spot is on screen, so a
-// visitor sees what is live without a word or a pop-up (Jack, October 28, 2026, approving the idea). Four spots use
+// visitor sees what is live without a word or a pop-up (Jack, October 28, 2026, approving the idea). Seven spots use
 // it: the High places lake (a drag across the photograph's water, then a stone), Abisko's ice (a rest that starts
 // the cracks, then a click), Sand to sea's thumper (a click on the dune) and the Vatican palms (a sweep through the
-// fronds, then a gust).
+// fronds, then a gust); since October 29, on his overnight word, Abisko's aurora (the scrubber's handle dragged
+// forward and back), Australia's gull (seed tossed on the sand in front of it), Jerusalem's candles (one lit on the
+// nave's floor) and Wyoming's caterpillar (a leaf put on the twig ahead of him). Every room has one; Abisko and Holy
+// Cities have two, screens apart.
 //
 // What it does. Each room says where its spot is (`el`), what the gesture is for the window as it stands now
 // (`where`: points in window px and the time each is reached, null while the spot is not ready for it) and how a
@@ -20,7 +23,8 @@
 // of it. The page may scroll under a running ghost: it stays where it is in the window, as a pointer would.
 //
 // Off: reduced motion, a screen without a hovering pointer (phones, tablets), ?ghost=off. ?ghost=lake,ice plays only the
-// spots named (lake, ice, thumper, palms). Debug: window.__ghost (what has played, and how it ended).
+// spots named (lake, ice, aurora, thumper, palms, candle, gull, caterpillar). Debug: window.__ghost (what has
+// played, and how it ended).
 const SETTLE_MS = 350;
 const IDLE_MS = 700;
 const AFTER_LOAD_MS = 1500;
