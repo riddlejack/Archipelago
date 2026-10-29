@@ -114,19 +114,21 @@ export function stoneBuffer(ctx: BaseAudioContext, strength = 1, seed = 1): Audi
 }
 
 /** Far ice in the night: now and then (every `every` seconds on average) a crack somewhere out on the lake, dark
- *  and soft, mostly its echo. A bed in all but name: stop() ends it. */
-export function distantIce(ctx: BaseAudioContext, dest: AudioNode, wet: AudioNode, o: { every?: number; seed?: number; gain?: number; first?: number } = {}) {
-  const { every = 24, seed = 9, gain = 0.25, first = 3 } = o;
+ *  and soft, mostly its echo. `kind` as the visitor's crack (Jack's pick, `boom`: the thick ice's dull crack and
+ *  groan, heard from far off). A bed in all but name: stop() ends it. */
+export function distantIce(ctx: BaseAudioContext, dest: AudioNode, wet: AudioNode, o: { every?: number; seed?: number; gain?: number; first?: number; kind?: CrackKind } = {}) {
+  const { every = 24, seed = 9, gain = 0.25, first = 3, kind = 'boom' } = o;
   const r = rng(seed);
   let next = ctx.currentTime + first;
-  // far off: the ring and its echoes, not the floe's thump (that is the visitor's own crack, near)
-  const dark = biquad(ctx, 'lowpass', 1600, 0.6), thin = biquad(ctx, 'highpass', 220, 0.6), g = gainNode(ctx, gain);
+  // far off the highs are gone: a boom keeps its groan (low sound carries over ice), a sing only its ring and echoes
+  const boom = kind === 'boom';
+  const dark = biquad(ctx, 'lowpass', boom ? 900 : 1600, 0.6), thin = biquad(ctx, 'highpass', boom ? 60 : 220, 0.6), g = gainNode(ctx, gain);
   dark.connect(thin).connect(g).connect(dest);
-  const darkWet = biquad(ctx, 'lowpass', 2200, 0.6), gw = gainNode(ctx, gain * 1.6);
+  const darkWet = biquad(ctx, 'lowpass', boom ? 1200 : 2200, 0.6), gw = gainNode(ctx, gain * 1.6);
   darkWet.connect(gw).connect(wet);
   const d = driver(ctx, 1, (_t0, t1) => {
     while (next < t1) {
-      const buf = iceCrackBuffer(ctx, { kind: 'sing', strength: 0.3 + 0.5 * r(), seed: Math.floor(r() * 1000) });
+      const buf = iceCrackBuffer(ctx, { kind, strength: 0.3 + 0.5 * r(), seed: Math.floor(r() * 1000) });
       const pan = r() * 1.6 - 0.8;
       playBuffer(ctx, buf, dark, next, { pan });
       playBuffer(ctx, buf, darkWet, next, { pan });

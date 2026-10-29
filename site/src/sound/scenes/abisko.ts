@@ -1,6 +1,6 @@
 // Abisko's room in sound (the prototype, October 29, 2026; the map: docs/photography-run/SOUND-MAP-2026-10-29.md).
 // The room's night has no snow and no wind on screen, so the night is near silence: the cold air barely moving, and
-// now and then the lake's ice answering from far out, as Torneträsk does on a cold night. The whiteout's cloud
+// now and then the lake's ice booming from far out, as Torneträsk does on a cold night. The whiteout's cloud
 // rises as a white rush of wind; the day is the spindrift, its wind and hiss following each photograph's recorded
 // wind (the same values the drawn flakes follow, [data-abisko-day]); the visitor's clicks crack the ice; dragging
 // the aurora's scrubber is a soft sound of moving air. At dusk the day's wind falls away into the night again.
@@ -17,8 +17,9 @@ import { distantIce, dragVoice, iceCrack, type CrackKind } from '../shots';
 
 export type DayKind = 'fine' | 'drift' | 'wind';
 export type AuroraKind = 'none' | 'air' | 'fizz';
-/** The candidates on the review page ("Sound: pick by ear"); until Jack picks, my recommendation. */
-export const ABISKO_DEFAULT = { day: 'drift' as DayKind, crack: 'sing' as CrackKind, aurora: 'air' as AuroraKind };
+/** Jack's picks from the review page's candidates (October 29: day C, crack B, aurora B; verbatim in
+ *  docs/ideation/2026-10-29-voice-sound-and-film-versions.verbatim.md). The others stay for ?soundpick=. */
+export const ABISKO_DEFAULT = { day: 'wind' as DayKind, crack: 'boom' as CrackKind, aurora: 'air' as AuroraKind };
 
 /** The day's three layers' weights by character: fine grains of snow, the drift's hiss, the wind's body. */
 const DAY_MIX: Record<DayKind, { fine: number; drift: number; wind: number }> = {

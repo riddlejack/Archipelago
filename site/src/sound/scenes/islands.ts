@@ -11,7 +11,9 @@ import type { Mix } from '../mix';
 import { distantIce, iceCrack, whoosh, type CrackKind } from '../shots';
 
 export type IslandBedKind = 'wind' | 'still';
-export const ISLANDS_DEFAULT = { abisko: 'wind' as IslandBedKind, enter: 'air' as 'air' | 'deep' | 'breath', crack: 'sing' as CrackKind };
+/** Jack's picks (October 29): Abisko's island A; the crack his room pick, B (he did not want the lake's sound). Enter
+ *  had no pick from him, so my recommendation stands. */
+export const ISLANDS_DEFAULT = { abisko: 'wind' as IslandBedKind, enter: 'air' as 'air' | 'deep' | 'breath', crack: 'boom' as CrackKind };
 
 /** Abisko's island: the wind over the frozen lake on the record's night (20 March, 3.7 to 4.7 m/s, the spindrift's
  *  streamers), the snow it carries, and the ice far out. `still` is the quieter night of the other three. */
