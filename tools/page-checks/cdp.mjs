@@ -81,6 +81,16 @@ export async function quietPause(max = 30 * 60 * 1000) {
 }
 async function quietWait() {
   if (!QUIET || process.env.ISLAND_QUIET_SELF) return;
+  // ISLAND_WAIT_LOCK=1 (a long render queue's captures, flight28): no start at all while anyone holds the lock, quiet
+  // or not, however long (the lock's owner file; timing-lock.sh status)
+  if (process.env.ISLAND_WAIT_LOCK) {
+    const owner = join(dirname(QUIET), 'owner');
+    for (let t = 0; existsSync(owner); t += 2000) {
+      if (t === 0) console.error(`cdp: waiting for the timing lock (held by ${(() => { try { return readFileSync(owner, 'utf8').trim(); } catch { return '?'; } })()})`);
+      await sleep(2000);
+    }
+    return;
+  }
   for (let t = 0; t < 60000 && existsSync(QUIET); t += 500) {
     if (t === 0) console.error('cdp: waiting while a timing runs (timing-lock.sh quiet)');
     await sleep(500);
