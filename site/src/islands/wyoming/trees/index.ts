@@ -26,7 +26,7 @@
 import * as THREE from 'three/webgpu';
 import { growInstances } from '../../kit/plants/batch';
 import { BROAD_CROWN, CELL, Field, PLACED, P_CROWD, P_E, P_HUE, P_N, P_RADIUS, P_SCALE, P_STRETCH, P_TALL, P_TREE, P_UP, P_VAL, P_YAW, type Cell, type Placement } from './field';
-import { MAX_BLADES, MAX_WOOD } from './grow';
+import { MAX_BLADES, MAX_WOOD, type Kind } from './grow';
 import { HAND_FROM, buildLibrary, warmLibrary, type Library, type TreeSet } from './library';
 import { TUBE_SIDES, foliageMaterial, makeUniforms, shadeMaterial, spireMaterial, sprayMaterial, tubeMaterial, woodMaterial, type TreeUniforms } from './materials';
 import { TREE_GRID, gridIndices, gridTriangles, groundOf, shadeGrid, type GroundSource } from '../../kit/plants/ground-shade';
@@ -107,6 +107,11 @@ export interface TreesOptions {
   /** Where handGrow holds (by handPx), the share of the blades its size asks that a tree keeps, each drawn larger so the
    *  crown's area is the same (round seven: the bend's far belt as blades cost +0.4 ms GPU at the first view). 1 absent. */
   handKeep?: number;
+  /**
+   * A factor by kind on a tree's size on screen as its level of detail sees it (as debug.detail is for every tree; 1
+   * absent): its blades, wood, handover and shade chosen as if it stood that many times nearer. KIND_DETAIL.
+   */
+  kindDetail?: Partial<Record<Kind, number>>;
 }
 
 /** round seven's handover for the bend (TreesOptions.handGrow): a blade drawn 26 to 40 times its size, which at the
@@ -118,6 +123,15 @@ export const FAR_HAND_PX: [number, number] = [32, 24];
 /** the share of their blades the far belt's trees keep under FAR_HAND (TreesOptions.handKeep): at 0.7 the first view's
  *  tree triangles are 315k against 309k with the old handover (375k at 1), its spruces still dark pointed spires */
 export const FAR_HAND_KEEP = 0.7;
+/** the bend's broadleaf trees' factor on their size for their level of detail (TreesOptions.kindDetail). Jack, October 29, of the willows round the elk 190 m out at the first view: from a distance still blotchy, not convincing as brush. At 22 px a metre a willow kept some 40 of its 2,000 to 5,000 sprays, each drawn seven
+ *  times its size (the far belt's late handover, FAR_HAND, keeps it blades), round cards cut from one clump tile, and the
+ *  cottonwoods behind them the same. The willows taken as max detail takes them (bend.ts MAX_PLANTS: 3), about a quarter
+ *  of their sprays, each drawn twice its size, with their stems, a third of the way handed over to their clumps: the
+ *  fans of twigs max detail shows; the cottonwoods at 2, crowns of leaves. The first view's trees 180k to 438k triangles (the budget
+ *  600k, not reached; no low view tried reaches it that did not already), its frame +0.6 ms at his window (24.3 to 24.9
+ *  ms median, serial bench under the timing lock, five rounds interleaved in one page on a loaded Mac: the willows +0.5,
+ *  the cottonwoods +0.1). */
+export const KIND_DETAIL: Partial<Record<Kind, number>> = { willow: 3, cottonwood: 2 };
 
 export interface TreesStats {
   ready: boolean;
@@ -142,7 +156,7 @@ export interface Trees {
   uniforms: TreeUniforms;
   stats(): TreesStats;
   /** detail: a factor on every tree's size on screen as the level of detail sees it. nearest: metres from a point to the nearest tree worked out so far. */
-  debug: { detail: number; nearest(east: number, north: number): number; bladesK: number; handGrow: [number, number] | null; handKeep: number; library(): unknown };
+  debug: { detail: number; nearest(east: number, north: number): number; bladesK: number; handGrow: [number, number] | null; handKeep: number; kindDetail: Partial<Record<Kind, number>>; library(): unknown };
   /** Every draw shown (empty ones draw nothing) until the next update, so that a mount's compile makes their pipelines
    *  now and a zoom never makes one on sight (round three, builder L). */
   forCompile(): void;
@@ -393,7 +407,7 @@ export function createTrees(o: TreesOptions): Trees {
     view.copy(camera.matrixWorld).invert();
     PV.multiplyMatrices(camera.projectionMatrix, view).multiply(object.matrixWorld);
     const e = PV.elements;
-    let key = hPx + '|' + debug.detail + '|' + debug.bladesK + '|' + debug.handGrow + '|' + debug.handKeep + '|' + sunStamp;
+    let key = hPx + '|' + debug.detail + '|' + debug.bladesK + '|' + debug.handGrow + '|' + debug.handKeep + '|' + JSON.stringify(debug.kindDetail) + '|' + sunStamp;
     for (let i = 0; i < 16; i++) key += '|' + e[i].toPrecision(9);
     if (key === lastKey && stat.pending === 0) { stat.updateMs = performance.now() - t0; return; }
     lastKey = key;
@@ -439,18 +453,19 @@ export function createTrees(o: TreesOptions): Trees {
         if (gone) continue;
         const w = ortho ? 1 : e[3] * x + e[7] * y + e[11] * z + e[15];
         if (w < 0.5) continue;
-        const s = pxK / w;
-        if (s < TREE_CUT) continue;
+        const s0 = pxK / w;
+        if (s0 < TREE_CUT) continue;
+        const lt = L.trees[P[q + P_TREE]], count = lt.bladeCount, kd = lt.params.kind, s = s0 * (debug.kindDetail[kd] ?? 1);
         if (n === vS.length) {
           const grown = <T extends Float32Array | Int32Array>(a: T): T => { const b = new (a.constructor as new (n: number) => T)(a.length * 2); b.set(a); return b; };
           vOff = grown(vOff); vS = grown(vS); want = grown(want); all = grown(all); rel = grown(rel);
         }
         vCell.push(cell); vOff[n] = q; vS[n] = s;
-        const lt = L.trees[P[q + P_TREE]], count = lt.bladeCount, kd = lt.params.kind;
-        // a kept blade keeps its size in pixels: the count falls with the square of the tree's size on screen
+        // a kept blade keeps its size in pixels: the count falls with the square of the tree's size on screen (the
+        // budget's cut by distance reads its size as it is, kindDetail or not)
         const se = s * P[q + P_SCALE], f = Math.min(1, se / (kd === 'cottonwood' || kd === 'willow' ? FULL_BROAD : FULL));
-        all[n] = count; want[n] = count * f * f; rel[n] = se;
-        if (se > sMost) sMost = se;
+        all[n] = count; want[n] = count * f * f; rel[n] = s0 * P[q + P_SCALE];
+        if (rel[n] > sMost) sMost = rel[n];
         n++;
       }
     };
@@ -686,6 +701,8 @@ export function createTrees(o: TreesOptions): Trees {
     handGrow: (o.handGrow ?? null) as [number, number] | null,
     /** the share of its blades a tree keeps where the late handover holds (TreesOptions.handKeep): settable, for a check */
     handKeep: o.handKeep ?? 1,
+    /** a kind's factor on its size for its level of detail (TreesOptions.kindDetail): settable, for a check */
+    kindDetail: { ...(o.kindDetail ?? {}) } as Partial<Record<Kind, number>>,
     /** (a check) each library tree's kind, blade count, clump count and farAt */
     library: () => (lib ? lib.trees.map((t) => [t.params.kind, t.bladeCount, t.farCount, +t.farAt.toFixed(2)]) : null),
     nearest(east: number, north: number): number {
