@@ -229,8 +229,9 @@
 //     foamAt(xz) the same four at a world (x, z) node, between the four cell centres round it (four loads): for
 //                a ground's `wetness` (its .y), a toy that wants to know whether it is in white water (its .x)
 //     shoreAt(xz, ground)   the same, but .y at the pixel of a ground whose height there is `ground`: 1 as far as the
-//                water's own edge as the surface draws it (round six: SHORE in water/surface.ts), and past it the memory
-//                of the cells the water has left, between them; for a beach's wet band and film, whose edges then
+//                water's own edge as the surface draws it (round six: SHORE in water/surface.ts), and past it a second
+//                after the water left where the ground lies under its high-water mark of the last moments, and
+//                elsewhere the cells' memory at eight seconds or older (MARK_FALL there); for a beach's wet band and film, whose edges then
 //                follow the beach's contour and not the cells (no derivatives: it may be read inside a branch)
 //     grid, cell, level     [nx, ny], the cell's side in metres, the still level
 //                Cell (i, j) has its centre at x = (i + 0.5) cell - W / 2, z = (j + 0.5) cell - D / 2. The

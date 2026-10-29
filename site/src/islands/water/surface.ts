@@ -176,6 +176,24 @@ const SHORE_TAPS = 7;
 const SHORE_DROP = 0.3;
 const SHORE_DRY = 0.005;
 const NO_LEVEL = -1000;
+/**
+ * SHORE, the swash's high-water mark (October 28, his review: pale squares stepping along the wet sand as a swash
+ * drains). The film a swash leaves on the sand (sand.ts: the memory
+ * over 0.86 to 0.985, its first seconds) was cut from the cells' memory, which a cell keeps at 1 while the solver holds
+ * 2 mm on it (foam.ts H_WET): at the top of a run-up the solver holds 2 to 4 mm on a ragged set of cells (0.78 m on
+ * Australia) for seconds, which the picture does not draw (4 mm at the pixel: EDGE_DEPTH), so wherever drained cells
+ * met them the film lay in squares cut along the cells' centres (shoreAt left the covered cells out of the four and
+ * weighed the rest again), and read through the four as they are it drew their outline as stairs. Now the mark says
+ * where the water has just been, at the pixel, as the edge says where it is: each texel of the shore's level keeps
+ * the highest it has been, falling MARK_FALL a second once the water is below it, and a pixel whose ground lies
+ * under that mark and is not under the water reads as the water left it a second ago (the film whole); any other
+ * pixel past the edge, as eight seconds ago at the least (no film; the band and its sheen keep the cells' memory).
+ * So the film lies behind the backwash with the beach's own contour, and draws back down the beach from the swash's
+ * reach at MARK_FALL over the slope (0.4 m a second at 1 in 20). ?shoremark=off for before.
+ */
+const MARK_FALL = 0.02;
+/** SHORE, the mark: the depth under it over which a pixel goes from no film to the film whole, metres. */
+const MARK_SOFT = 0.004;
 /** SHORE, the swash's line: (the depth over which it fades, metres; its strength where the front has no foam, as a
  *  share of where it has; its most). */
 const LINE: [number, number, number] = [0.006, 0.35, 0.85];
@@ -879,6 +897,26 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
   // the weight that came with it: (sum of w level, sum of w). Read as the one over the other, between four texels.
   const blurXTarget = shoreOld ? null : fieldTarget('water shore level x');
   const shoreTarget = shoreOld ? null : fieldTarget('water shore level');
+  // SHORE, the mark (MARK_FALL): the highest the level has been at each texel, over the still level, falling since;
+  // kept in float32 (a half float cannot take a third of a millimetre a frame off a metre), two in turn, and handed to
+  // the picture as the shore level's fourth number (its second blur pass writes it), so a ground reads it in the
+  // same filtered read as the level: no texture, sampler or load more
+  const markTargets = shoreOld
+    ? null
+    : [0, 1].map(() => {
+        const t = new RenderTarget(fmx, fmy, { type: FloatType, format: RGBAFormat, minFilter: NearestFilter, magFilter: NearestFilter, depthBuffer: false, stencilBuffer: false, generateMipmaps: false });
+        t.texture.name = 'water shore mark';
+        return t;
+      });
+  let markCur = 0;
+  let markTime = solver.time;
+  const MK: TslNode | null = markTargets ? texture(markTargets[0].texture) : null;
+  /** How far the mark falls this frame, metres. */
+  const uMarkFall = uniform(0);
+  /** The mark now, from the level at a texel now (NO_LEVEL for none) and the mark it had. */
+  const markOf = (level: TslNode, was: TslNode): TslNode => max(level, max(was.sub(uMarkFall), F(NO_LEVEL)));
+  /** The level at a texel of the shore's level, or a read of it between four: NO_LEVEL where no cell near has one. */
+  const shoreLevelOf = (t: TslNode): TslNode => select(t.y.greaterThan(0.02), t.x.div(max(t.y, 1e-4)), F(NO_LEVEL));
   const FMT: TslNode = texture(filmTarget.texture);
   const blurPass = (name: string, src: RenderTarget, along: [number, number], first: boolean): QuadMesh => {
     const S: TslNode = texture(src.texture);
@@ -901,8 +939,9 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
           }
         }
         // (the second pass carries the film at its own texel too, so the picture reads one texture for both: on WebGL2
-        // the light's draw is at the backend's 16 texture units, and the shore's own texture took it over)
-        return vec4(acc, sum, first ? F(0) : FMT.load(ij).x, 0);
+        // the light's draw is at the backend's 16 texture units, and the shore's own texture took it over; and the mark)
+        if (first) return vec4(acc, sum, 0, 0);
+        return vec4(acc, sum, FMT.load(ij).x, markOf(shoreLevelOf(vec2(acc, sum)), MK!.load(ij).x));
       })(),
     );
   };
@@ -971,8 +1010,31 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
     : null;
   const blurX = blurXTarget ? blurPass('water shore level pass x', levelTarget, [1, 0], true) : null;
   const blurZ = blurXTarget ? blurPass('water shore level pass z', blurXTarget, [0, 1], false) : null;
+  // the mark kept (in float32, from the level the shore's texture now holds) for the next frame, and its first state
+  const SHM: TslNode | null = shoreTarget ? texture(shoreTarget.texture) : null;
+  const markPass = SHM
+    ? fieldPass(
+        'water shore mark pass',
+        Fn(() => {
+          const ij: TslNode = ivec2(screenCoordinate.xy).toVar();
+          return vec4(markOf(shoreLevelOf(SHM.load(ij)), MK!.load(ij).x), 0, 0, 0);
+        })(),
+      )
+    : null;
+  if (markTargets) {
+    const was = ctx.renderer.getRenderTarget();
+    const first = fieldPass('water shore mark first', vec4(NO_LEVEL, 0, 0, 0));
+    for (const t of markTargets) {
+      ctx.renderer.setRenderTarget(t);
+      first.render(ctx.renderer);
+    }
+    ctx.renderer.setRenderTarget(was);
+  }
   const writeFields = (): void => {
     const was = ctx.renderer.getRenderTarget();
+    // (the mark falls by the sea's own time: not while it is paused)
+    uMarkFall.value = MARK_FALL * Math.min(0.25, Math.max(0, solver.time - markTime));
+    markTime = solver.time;
     ctx.renderer.setRenderTarget(levelTarget);
     levelPass.render(ctx.renderer);
     ctx.renderer.setRenderTarget(flowTarget);
@@ -988,6 +1050,12 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       blurX.render(ctx.renderer);
       ctx.renderer.setRenderTarget(shoreTarget);
       blurZ.render(ctx.renderer);
+      if (markPass && markTargets && MK) {
+        ctx.renderer.setRenderTarget(markTargets[1 - markCur]);
+        markPass.render(ctx.renderer);
+        markCur = 1 - markCur;
+        MK.value = markTargets[markCur].texture;
+      }
     }
     if (meanPass) {
       ctx.renderer.setRenderTarget(meanTarget);
@@ -1028,10 +1096,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
     return a.mul(g0.x).add(b.mul(g1.x)).mul(g0.y).add(c.mul(g0.x).add(d.mul(g1.x)).mul(g1.y));
   };
   /** SHORE: the level at a world (x, z), over the still level (the smoothed level; NO_LEVEL where no cell near has one). */
-  const shoreLevelAt = (xz: TslNode): TslNode => {
-    const t: TslNode = SH!.sample(latticeAt(xz)).toVar();
-    return select(t.y.greaterThan(0.02), t.x.div(max(t.y, 1e-4)), F(NO_LEVEL));
-  };
+  const shoreLevelAt = (xz: TslNode): TslNode => shoreLevelOf(SH!.sample(latticeAt(xz)).toVar());
   const CLOUD = foamingOf(ctx.def.water?.look).film.cloud;
   /** Where a world (x, z) lies on the lattice, as the place in those textures: a vertex is its texel's middle.
    *  The outermost vertices stand on the slab's edge, so the first and the last steps have their own lengths. */
@@ -1084,12 +1149,21 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
   /** The memory at the pixel, given the water's depth there (its own level less the ground): covered from EDGE_DEPTH,
    *  over the next few millimetres, and past the edge the memory of the cells the water has left. */
   const memoryAt = (xz: TslNode, depth: TslNode, left: TslNode = shoreParts(xz).left): TslNode => max(smoothstep(EDGE_DEPTH, EDGE_DEPTH + 0.004, depth), left);
+  /** The mark's two memories (MARK_FALL): a pixel under it reads as left a second ago, any other as eight at the least. */
+  const drying = foamingOf(ctx.def.water?.look).drying;
+  const MARK_JUST = Math.exp(-1 / drying);
+  const MARK_BEFORE = Math.exp(-8 / drying);
+  const markOff = ctx.query.get('shoremark') === 'off';
   const shoreAt = (xz: TslNode, ground: TslNode): TslNode => {
     if (shoreOld) return foam.at(xz);
     const { all, left } = shoreParts(xz);
-    // the water at the pixel, from its own level there
-    const depth: TslNode = shoreLevelAt(xz).add(solver.level).sub(ground);
-    return vec4(all.x, memoryAt(xz, depth, left), all.z, all.w);
+    // the water at the pixel, from its own level there, and the mark, from the same read
+    const t: TslNode = SH!.sample(latticeAt(xz)).toVar();
+    const depth: TslNode = shoreLevelOf(t).add(solver.level).sub(ground);
+    if (markOff) return vec4(all.x, memoryAt(xz, depth, left), all.z, all.w);
+    const marked: TslNode = smoothstep(0, MARK_SOFT, t.w.add(solver.level).sub(ground));
+    const memory: TslNode = max(smoothstep(EDGE_DEPTH, EDGE_DEPTH + 0.004, depth), mix(min(all.y, MARK_BEFORE), F(MARK_JUST), marked));
+    return vec4(all.x, memory, all.z, all.w);
   };
 
   /** The open sides' fade (backdrop.ts, the open sides; lab: ?openfade=off). */
@@ -1942,6 +2016,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       foamTarget?.dispose();
       blurXTarget?.dispose();
       shoreTarget?.dispose();
+      for (const t of markTargets ?? []) t.dispose();
       meanTarget.dispose();
       halfTarget?.dispose();
       (meanPass?.material as NodeMaterial | undefined)?.dispose();
