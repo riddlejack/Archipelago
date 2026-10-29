@@ -106,8 +106,10 @@ export const COVER = PHOTO.domeFromBelow;
  *  (site/src/islands/holy-cities/def.ts, descent.photo). */
 export const OPENER = PHOTO.facade;
 
-// Photographs the page leaves out until Jack rules: the bread seller may be a minor (asked October 4, 2026).
-export const HOLD: readonly PhotoName[] = ['breadSeller'];
+// Photographs the page leaves out. None since October 29,
+// so the Old City's second row is four again. (The gallery is laid out at build time, so this is no query switch:
+// the list back to ['breadSeller'] leaves it out again.)
+export const HOLD: readonly PhotoName[] = [];
 
 /**
  * Shown through the camera's own JPEG (the NEFs) or the phone's own rendering (the DNG) until Jack's edit lands
