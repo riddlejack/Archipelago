@@ -100,6 +100,9 @@ const DYS = 0.25;
  *  `?stackdetilt=0` leave each out). `?stacknear=0` the state before (the material and the laying);
  *  `?stacknearq=key:value,...` overrides entries for fitting (warm as warm:r:g:b). */
 const NEAR_LOOK = { near: [45, 100], hp: 6, detail: 0.14, crev: 0.3, nmap: 0.6, flat: 0.45, ao: 0.3, bed: 0.24, part: 0.55, partW: [0.012, 0.03], warm: [1.11, 0.97, 1.06] };
+/** THE DETAIL RUNGS (governor.ts): the distance within which a stack's chunk takes the library's fine level, at rung
+ *  0, 1 and 2 (startKit). */
+const NEAR_RUNGS = [40, 40, 60];
 
 /**
  * MAX DETAIL (detail.ts): a lab switch's value as the address gives it, or under max detail the value that lifts its
@@ -300,10 +303,30 @@ export function startKit(ctx: IslandContext, mesh: Creased, stacks: Omit<LoftRes
       for (const L of live) for (const m of L.mesh) m?.geometry.dispose();
     });
     // the fine level (the library's level 0, about four times the triangles) within NEAR of the camera: one chunk at
-    // a time asked of the worker AHEAD metres before it is wanted, shown once it is whole, let go past DROP
+    // a time asked of the worker AHEAD metres before it is wanted, shown once it is whole, let go past `drop`
     const NEAR = 40;
     const AHEAD = 30;
-    const DROP = NEAR + AHEAD + 25;
+    // THE DETAIL RUNGS (governor.ts): at 2 the fine level within 60 m (NEAR_RUNGS; was 40, and at 0 and 1), taken up a
+    // chunk at a time as the eye's approach does. Its material is still the right one there: the pixel's footprint at
+    // 60 m of his window (1.4 cm on a face seen square) is all but at FAR's start (1.2 cm), so the paint it leaves out
+    // is about 1% of the pixel; the coarse level's 5 cm error there is 3.5 px. Not under max detail (every chunk fine
+    // at the mount).
+    let fineAt = NEAR;
+    let drop = NEAR + AHEAD + 25;
+    const gov = ctx.governor;
+    if (!ctx.detailMax && gov && typeof gov.onDetail === 'function') {
+      const rung = (level: number): void => {
+        fineAt = NEAR_RUNGS[Math.min(NEAR_RUNGS.length - 1, Math.max(0, level))];
+        drop = fineAt + AHEAD + 25;
+      };
+      rung(gov.detail);
+      ctx.onDispose(
+        gov.onDetail((level) => {
+          rung(level);
+          ctx.requestFrame();
+        }),
+      );
+    }
     let asked: Live | null = null;
     const failed = new Set<Live>();
     // MAX DETAIL (detail.ts): a fine level being laid in the worker, and the fine meshes not yet up (ctx.pending; none
@@ -342,7 +365,7 @@ export function startKit(ctx: IslandContext, mesh: Creased, stacks: Omit<LoftRes
       // (MAX DETAIL: with the fine level laid at the mount every chunk already is it; none is asked for again)
       if (!asked && !(ctx.detailMax && input.lod === 0)) {
         let near: Live | null = null;
-        let nd = NEAR + AHEAD;
+        let nd = fineAt + AHEAD;
         for (const L of live) {
           const d = dist(L.box, c.x, c.y, c.z);
           if (d < nd && sunk[L.k] && !L.mesh[0] && !failed.has(L)) (nd = d), (near = L);
@@ -358,13 +381,13 @@ export function startKit(ctx: IslandContext, mesh: Creased, stacks: Omit<LoftRes
       frustum.setFromProjectionMatrix(pv.multiplyMatrices(ctx.camera.projectionMatrix, ctx.camera.matrixWorldInverse));
       for (const L of live) {
         const d = dist(L.box, c.x, c.y, c.z);
-        const want: number = !sunk[L.k] ? -1 : d < NEAR && L.mesh[0] && up.ready(L.mesh[0]) ? 0 : 1;
+        const want: number = !sunk[L.k] ? -1 : d < fineAt && L.mesh[0] && up.ready(L.mesh[0]) ? 0 : 1;
         if (want !== L.shown) {
           if (L.shown >= 0) L.mesh[L.shown]!.visible = false;
           if (want >= 0) L.mesh[want]!.visible = true;
           L.shown = want;
         }
-        if (L.mesh[0] && L.shown !== 0 && d > DROP) {
+        if (L.mesh[0] && L.shown !== 0 && d > drop) {
           parent.remove(L.mesh[0]);
           L.mesh[0].geometry.dispose();
           L.mesh[0] = null;

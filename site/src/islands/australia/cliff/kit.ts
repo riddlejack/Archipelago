@@ -109,6 +109,11 @@ const DROP = [55, 60];
  *  farther out the fine level shows nothing more; on every wall it would be some 12 M triangles, several hundred MB),
  *  the coarse one at every distance (no far level). */
 const NEAR_MAX = NEAR * 4;
+/** THE DETAIL RUNGS (governor.ts): the fine and the coarse level's distances at rung 0, 1 and 2 (rung 0 is NEAR and
+ *  FAR). A device pixel of his window (2400 px, 32 degrees) is 1 cm at 40 m and 2.4 cm at 100 m, so the coarse level's
+ *  5 cm error is 5 px at the fine level's edge today and 2 px at 100 m; the far level's 0.2 m is 6 px at 150 m and
+ *  2 px at 450 m. */
+const LEVEL_RUNGS = { near: [NEAR, 70, 100], far: [FAR, 300, 450] };
 /** (r7 floor) At the floor (../floor.ts; governor.ts, THE FLOOR) the levels' distances: no fine level (near 0) and
  *  the far level past `far` metres; the levels are one material, so the floor shows meshes of the same pipeline.
  *  The far level nearer than 70 m shows its 0.2 m simplification (flat facets, a few holes at 12 m: ?kitfloor=0,0).
@@ -119,7 +124,7 @@ const BOUNCE = 3.2;
 const SKY = 0.7;
 const SKY_DIR = [1.0805, -0.1661, -0.1375, 0.2441, 0.1319];
 
-export const report = { floor: false, mode: 'walls', pieces: 0, chunks: 0, triangles: [0, 0, 0], fine: 0, coarse: 0, ms: 0, ready: 0, sink: SINK, slice: 0, worker: {} as Record<string, number>, jobs: [] as number[] };
+export const report = { floor: false, reach: [NEAR, FAR], mode: 'walls', pieces: 0, chunks: 0, triangles: [0, 0, 0], fine: 0, coarse: 0, ms: 0, ready: 0, sink: SINK, slice: 0, worker: {} as Record<string, number>, jobs: [] as number[] };
 
 let rock: Promise<void> = Promise.resolve();
 /** Resolves once the rock's first levels are in the world (def.ts awaits it before the island is shown). */
@@ -281,12 +286,37 @@ export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, b
     const fq = (ctx.query.get('kitfloor') ?? '').split(',').map((x) => (x === '' ? NaN : Number(x)));
     const floorNear = Number.isFinite(fq[0]) ? fq[0] : KIT_FLOOR.near;
     const floorFar = Number.isFinite(fq[1]) ? fq[1] : Math.min(far, KIT_FLOOR.far);
+    // THE DETAIL RUNGS (governor.ts): the levels' reach by LEVEL_RUNGS, the fine level within 70 m at 1 and 100 m at 2,
+    // the coarse within 300 and 450 m (was 40 and 150 m, and at 0). The chooser below takes them up a chunk at a time
+    // (one asked of the worker at a time, nearest first, each shown once its buffers are up: upload.ts), as when the
+    // camera comes nearer; going down, the finer meshes are kept to DROP past the new reach. Not at the floor, under
+    // max detail (its own, NEAR_MAX and no far level), or for a distance the address names (?kitfar=; the stretch).
+    let floorOn = false;
+    let rung = 0;
+    const levelsNow = (): void => {
+      const r = Math.min(LEVEL_RUNGS.near.length - 1, Math.max(0, rung));
+      near = floorOn ? floorNear : ctx.detailMax || r === 0 ? nearAt : LEVEL_RUNGS.near[r];
+      farNow = floorOn ? floorFar : far !== FAR || ctx.query.has('kitfar') || r === 0 ? far : LEVEL_RUNGS.far[r];
+      report.reach = [near, farNow];
+    };
     onAustraliaFloor(ctx, (on) => {
-      near = on ? floorNear : nearAt;
-      farNow = on ? floorFar : far;
+      floorOn = on;
+      levelsNow();
       report.floor = on;
       ctx.requestFrame();
     });
+    const gov = ctx.governor;
+    if (gov && typeof gov.onDetail === 'function') {
+      rung = gov.detail;
+      levelsNow();
+      ctx.onDispose(
+        gov.onDetail((level) => {
+          rung = level;
+          levelsNow();
+          ctx.requestFrame();
+        }),
+      );
+    }
     const levelOf = (d: number): number => (d < near ? 0 : d < farNow ? 1 : 2);
     /** MAX DETAIL: chunks not yet drawn at the level they want, and a level asked of the worker (ctx.pending) */
     let owed = 0;

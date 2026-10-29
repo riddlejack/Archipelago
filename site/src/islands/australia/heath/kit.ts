@@ -43,6 +43,10 @@ export const KIT = { shrubPx: 1.5, grassPx: 40, triangles: 1_130_000, graze: 1 }
  *  grass cut is given: kit/plants PlantsOptions.grassPx), and no triangle budget (every plant keeps the blades its size
  *  on screen asks for: lod.ts's g stays 1). The graze cut is already the least (1: the cards hold at every angle). */
 export const KIT_MAX = { shrubPx: 0.75, grassPx: 1.5, triangles: Infinity };
+/** THE DETAIL RUNGS (governor.ts): the triangle budget at rung 0, 1 and 2 (rung 0 is KIT's). Of KIT_MAX's lifts the
+ *  only one his window sees: the cuts already reach past the slab there (1.5 px a metre is 2.8 km off at 2400 device
+ *  px), and the tufts hand over to their cards by the shrubs' rule, not grassPx. */
+export const KIT_RUNGS = [KIT.triangles, 1_700_000, 2_800_000];
 // (round five, edge: the triangles from 900,000 to 1,130,000 for the bank's plants, so the clifftop's keep their
 // leaves where both are in view: at his pose 4 the budget's factor on every blade fell from 0.755 to 0.598 with the
 // bank grown at 900,000; the frame's triangles are still fewer than before, the bank's old lobes gone)
@@ -208,6 +212,23 @@ export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unk
   const camera = ctx.camera as PerspectiveCamera;
   const drive = driver(plants, camera, max);
   if (max) ctx.lifted('australia heath kit: a new selection on every drawn frame the camera has moved (was once it rested 160 ms, or every 400 ms while it travelled)');
+  // THE DETAIL RUNGS (governor.ts): the triangle budget, so the middle distance's shrubs keep more of their leaves (the
+  // budget's factor falls on the plants smallest on screen first, lod.ts): KIT_RUNGS, 1,130,000 at 0 (as before),
+  // 1,700,000 at 1, 2,800,000 at 2. A new selection takes it up (the next frame with the camera still; in flight the
+  // next one the driver makes); a plant's blades are prefixes of one order, so more of them is a finer crown, not
+  // another model. Not under max detail (no budget) or ?kitTris=.
+  const gov = ctx.governor;
+  if (!max && !q.has('kitTris') && gov && typeof gov.onDetail === 'function') {
+    const budgetAt = (level: number): void => {
+      const t = KIT_RUNGS[Math.min(KIT_RUNGS.length - 1, Math.max(0, level))];
+      if (plants.budget.triangles === t) return;
+      plants.budget.triangles = t;
+      drive.again();
+      ctx.requestFrame();
+    };
+    budgetAt(gov.detail);
+    ctx.onDispose(gov.onDetail((level) => budgetAt(level)));
+  }
   // ONE FRAME (as the bend holds the sage): the library grown (in a worker), the far pictures taken now, and the
   // cells and far blocks of the whole clifftop laid before the reveal: a records placement is worked out on the main
   // thread (the kit's workers take rasters only), a few milliseconds a selection, so the selections are run here,
@@ -273,9 +294,9 @@ export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unk
  * camera has rested 160 ms, or every 400 ms while it travels far; each selection made for a view a quarter wider
  * than the camera's, so a turn shows plants already chosen. `max` (MAX DETAIL, detail.ts): on every drawn frame the
  * camera has moved, whatever the clock (a capture's clock is stepped, and its frames would otherwise show plants
- * chosen for a view up to 400 ms old).
+ * chosen for a view up to 400 ms old). `again` asks for one on the next drawn frame (the budget changed).
  */
-function driver(plants: KitPlants, camera: PerspectiveCamera, max = false): { frame: (dt: number, t: number) => void; stats: () => { selections: number; lastMs: number; worstMs: number } } {
+function driver(plants: KitPlants, camera: PerspectiveCamera, max = false): { frame: (dt: number, t: number) => void; again: () => void; stats: () => { selections: number; lastMs: number; worstMs: number } } {
   const WIDE = 1.25;
   const lens = new (camera.constructor as new () => PerspectiveCamera)();
   let seen: number[] = [];
@@ -319,7 +340,12 @@ function driver(plants: KitPlants, camera: PerspectiveCamera, max = false): { fr
     aspC = camera.aspect;
     stale = false;
   };
-  return { frame, stats: () => ({ selections, lastMs, worstMs }) };
+  // (a new selection on the next drawn frame, the camera still or not: the budget changed, THE DETAIL RUNGS)
+  const again = (): void => {
+    stale = true;
+    moved = -Infinity;
+  };
+  return { frame, again, stats: () => ({ selections, lastMs, worstMs }) };
 }
 
 /**
