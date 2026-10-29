@@ -54,7 +54,9 @@ async function load(page, id, mbps) {
 
 let all = [];
 const profilesPath = opt('profiles');
-if (!profilesPath) {
+// --replay: the runs already measured (runs.json in <outDir>), their profiles made again
+const replay = argv.includes('--replay');
+if (!profilesPath && !replay) {
   for (const id of islands) for (const mbps of nets) for (let r = 0; r < runs; r++) {
     const { page, close } = await launch({ width: W, height: H, dpr: DPR, prefix: 'intro-load-' });
     try {
@@ -78,12 +80,19 @@ if (!profilesPath) {
   writeFileSync(join(out, 'runs.json'), JSON.stringify(all));
 } else all = JSON.parse(readFileSync(join(out, 'runs.json'), 'utf8'));
 
+const quantile = (a, q) => { const s = a.filter((x) => Number.isFinite(x)).sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(s.length * q))] : NaN; };
 const median = (a) => { const s = a.filter((x) => Number.isFinite(x)).sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : NaN; };
 const profiles = profilesPath ? JSON.parse(readFileSync(profilesPath, 'utf8')) : {};
 if (!profilesPath) {
   for (const id of islands) {
     const cold = all.filter((x) => x.id === id && x.mode === 'cold' && x.up !== null), warm = all.filter((x) => x.id === id && x.mode === 'warm' && x.up !== null);
-    profiles[id] = { bytes: Math.round(median(cold.map((x) => x.bytes))), build: Math.round(median(cold.map((x) => x.up - x.lastByte))), buildWarm: Math.round(median(warm.map((x) => x.up - x.lastByte))) };
+    const open = (xs) => xs.filter((x) => !x.mbps);
+    profiles[id] = {
+      bytes: Math.round(median(cold.map((x) => x.bytes))), build: Math.round(median(cold.map((x) => x.up - x.lastByte))), buildWarm: Math.round(median(warm.map((x) => x.up - x.lastByte))),
+      // the floor: the up time on an open link (its own work, whatever the bytes), cold, and warm over every link; at
+      // the 80th percentile (the least of them let Australia's flight end 0.4 to 0.8 s before it on warm loads)
+      floor: Math.round(quantile(open(cold).map((x) => x.up), 0.8)), floorWarm: Math.round(quantile(warm.map((x) => x.up), 0.8)),
+    };
   }
   writeFileSync(join(out, 'profiles.json'), JSON.stringify(profiles, null, 1));
 }
@@ -98,7 +107,8 @@ for (const x of all) {
   for (let t = 0; t < 120000 && start === null; t += 50) {
     // the film beside the island: its bytes still to come at t, at the link's rate (an unthrottled link: at once)
     const film = Math.max(0, FILM - rate0 * 0.35 * (t / 1000));
-    const e = remainingMs(p, x.id, 0, t, x.files, film, x.mbps || null);
+    // (the browser's own guess, navigator.connection.downlink, is clamped at 10 Mbit/s by the spec)
+    const e = remainingMs(p, x.id, 0, t, x.files, film, Math.min(10, x.mbps || 10));
     if (t >= x.up || e.ms <= FLIGHT) start = Math.min(t, x.up);
   }
   const end = start + FLIGHT;

@@ -1,1 +1,44 @@
-{}
+{
+ "sand-to-sea": {
+  "bytes": 17876907,
+  "build": 598,
+  "buildWarm": 880,
+  "floor": 2455,
+  "floorWarm": 2763
+ },
+ "abisko": {
+  "bytes": 21835005,
+  "build": 3159,
+  "buildWarm": 3581,
+  "floor": 3650,
+  "floorWarm": 3833
+ },
+ "high-places": {
+  "bytes": 38413302,
+  "build": 791,
+  "buildWarm": 11,
+  "floor": 2707,
+  "floorWarm": 2597
+ },
+ "australia": {
+  "bytes": 17407780,
+  "build": 2763,
+  "buildWarm": 15,
+  "floor": 5020,
+  "floorWarm": 4828
+ },
+ "holy-cities": {
+  "bytes": 4214062,
+  "build": 462,
+  "buildWarm": 467,
+  "floor": 3713,
+  "floorWarm": 3743
+ },
+ "wyoming": {
+  "bytes": 22313175,
+  "build": 1529,
+  "buildWarm": 1524,
+  "floor": 3173,
+  "floorWarm": 3384
+ }
+}

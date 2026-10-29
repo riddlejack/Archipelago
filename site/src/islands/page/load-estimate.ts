@@ -13,7 +13,10 @@
 //             since the arrival), or before any has finished the browser's own guess (navigator.connection.downlink)
 //             or SLOW_GUESS
 //   remaining (bytes - done + film still to come) / rate, plus the build if bytes are still coming, else what is left
-//             of the build since the last byte; the warm build when most of what has come came from the cache.
+//             of the build since the last byte; the warm build when most of what has come came from the cache; and
+//             never less than what is left of the island's floor (its up time on an open link, cold or warm), since an
+//             island's own work after its early files can outlast its last byte (the first model, bytes then build,
+//             let the flight end before the island in 13 of 96 measured loads, all Australia's and Wyoming's).
 // Coarse by design: a file counts only when it has finished (Resource Timing), so a large one lands at once.
 
 export interface LoadProfile {
@@ -22,6 +25,10 @@ export interface LoadProfile {
   /** ms from the last of them to the island up, cold and warm */
   build: number;
   buildWarm: number;
+  /** ms from the arrival to the island up on an open link, cold and warm: the floor its own work sets, however fast
+   *  its bytes come (Australia's 4.7 s, its cliff built in the browser; most of a warm load) */
+  floor?: number;
+  floorWarm?: number;
 }
 
 /** A finished resource, as Resource Timing gives it (ms since the page's time origin). */
@@ -72,6 +79,8 @@ export function remainingMs(p: LoadProfile, id: string, since: number, now: numb
   const left = Math.max(0, p.bytes - done);
   // the bytes still to come share the link with the film's
   const coming = left > p.bytes * 0.02 ? ((left + film) / rate) * 1000 : 0;
-  const ms = coming > 0 ? coming + build : Math.max(0, build - (lastByte === null ? 0 : now - lastByte));
+  const byBytes = coming > 0 ? coming + build : Math.max(0, build - (lastByte === null ? 0 : now - lastByte));
+  const floor = (warm ? p.floorWarm : p.floor) ?? 0;
+  const ms = Math.max(byBytes, floor - (now - since));
   return { ms, done, rate, warm, lastByte };
 }
