@@ -91,7 +91,8 @@
 //     does not follow them; MSAA_COST for the antialias back) foresees the step: a tier is not tried where that passes
 //     TIER_VETO of the budget, a boost only where it stays under UP_HEADROOM (its p90 under UP_HEADROOM_P90).
 //   - A rung that failed is tried again after RETRY_MS, then four times as long after each further fail, never "never
-//     again for the session": a view or a surf that once cost a tier gives it back when it has passed.
+//     again for the session": a view or a surf that once cost a tier gives it back when it has passed. Past its wait it
+//     is tried on comfortable frames where its foreseen cost is within TIER_NEAR of the budget.
 //   - Above the base rate only at the top of the ladder: there, where the GPU's median and p90 fit the display's own
 //     period with the same headroom, every animation frame is drawn; frames that do not hold it go back to the base rate
 //     and nothing else is given up. Untimed (WebGL2), once after RETRY_WINDOWS comfortable windows, twice at most.
@@ -165,10 +166,12 @@ const UP_HEADROOM_P90 = 0.95;
 /** A tier or the antialias back is tried unless the GPU's median times its cost passes this share of the budget (it has
  *  held there before; a try that fails costs a second and waits its turn, RETRY_MS). */
 const TIER_VETO = 1.05;
-/** ...and a tier that failed before is tried again only where its foreseen cost is under this share of the GPU's median
- *  when it failed (the view or the load has changed: a low flight's fail does not keep the tier from a rest), or, where
- *  that was not read, of the budget. */
-const TIER_VETO_FAILED = 0.9;
+/** A rung that failed and whose wait (RETRY_MS) has passed is tried again on comfortable frames where its foreseen cost
+ *  is within this share of the budget; a try that fails waits four times as long. (Until October 28's call 12, second
+ *  part: under TIER_VETO and under 0.9 of the GPU's median when it failed. In an island's first seconds the GPU's time
+ *  reads the load's own work, which no pixels follow: Wyoming read 11 to 15 ms at tier 1 while it loaded and 7 to 8 at
+ *  tier 0 after it, so its way back waited 10 s on the forecast.) ?govnear=<share> (lab) sets it. */
+const TIER_NEAR = 1.1;
 /** The share of a frame's GPU cost that does not follow its pixels (a quarter of the pixels saved 40 to 65% on
  *  October 10: 0.35 to 0.6 of it fixed; 0.3 foresees a step's cost a little high). */
 const FIXED_COST = 0.3;
@@ -411,6 +414,8 @@ export class IslandGovernor {
   private prevDt = 0;
   /** ?steprule=old: the rule before (any slow window, uneven or heavy, counts toward every step) */
   private oldRule: boolean;
+  /** TIER_NEAR, or ?govnear=<share> (lab; ?near is the near shadow maps', light.ts) */
+  private near: number;
   private retried = false;
   private fails = new Map<number, number>();
   private listeners = new Set<Listener>();
@@ -446,6 +451,8 @@ export class IslandGovernor {
     this.boostHeld = b !== null && /^[0-9]$/.test(b) ? Number(b) : null;
     this.log = q.has('governor');
     this.oldRule = q.get('steprule') === 'old';
+    const near = Number(q.get('govnear'));
+    this.near = q.has('govnear') && near > 0 && near < 4 ? near : TIER_NEAR;
     this.floorHeld = q.get('floor') === 'on';
     this.floorOn = this.floorHeld;
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.onVisibility);
@@ -997,7 +1004,8 @@ export class IslandGovernor {
       const luxury = up.boost > 0;
       const failed = this.rungFails.get(up.key);
       const foreseen = gm * up.cost;
-      const vetoed = foreseen > TIER_VETO * P || (failed !== undefined && foreseen > TIER_VETO_FAILED * (failed.gpu ?? P));
+      // a rung that failed is past its wait here (rungReady): within `near` of the budget it is tried on comfortable frames
+      const vetoed = failed !== undefined ? foreseen > this.near * P : foreseen > TIER_VETO * P;
       if (timed && (luxury ? !(foreseen < UP_HEADROOM * P && g9 * up.cost < UP_HEADROOM_P90 * P) : vetoed)) return;
       const need = timed && gm * up.cost < EASY * P ? EASY_WINDOWS : UP_WINDOWS;
       if (this.good < need) return;
