@@ -104,6 +104,13 @@
 //     ctx.governor.tier stays 0 under a boost, and what an island sheds by tier is untouched. ?boost=<n> holds one (lab).
 //   - The GPU's time is read on every WebGPU frame (engine.ts, onSubmittedWorkDone; ?gputime=off for none).
 //   - The detail rungs (THE DETAIL RUNGS, below), above the boosts: the top of the ladder.
+//   - THE SMALL STEPS (October 29): the resolution comes down before anything else, and in small steps. Jack, that
+//     day: when a visitor moves fast, keep 60 while giving up neither much quality nor much frame rate. A step from tier 0 to 1 took 44% of the pixels at once (and the sea's fine detail and the
+//     ground's anisotropy with them). Now inside tiers 0 and 1 the scene pass steps through SUB_SCALES (1, 0.875, 0.8;
+//     0.75, 0.62), the tier and all its detail (the islands' tier hooks, the detail rungs) held, each step 12 to 32% of
+//     the pixels; the way down is the boosts, then these, then the detail rungs, then the antialias step, then the
+//     next tier (at its own first scale); the way up is these first, then MSAA, the boosts and the detail rungs. A fast
+//     flight that costs a step costs a little of the picture's sharpness, which motion hides, and keeps what it shows.
 //   The start rule, the very heavy steps, THE FLOOR and the report are as above.
 //
 // THE DETAIL RUNGS (October 28, 2026; the devices audit's call 4). At his window every island held 60 at tier 0 with
@@ -233,9 +240,20 @@ const TIERS: TierSpec[] = [
 /** The render scales of the tiers the governor steps through on frame time (0 to FLOOR_TIER), largest first: the
  *  sizes whose scene-pass targets the frame keeps made ahead of a step (targets.ts). The still's 0.5 is tier 2's. */
 export const TIER_SCALES: readonly number[] = [...new Set(TIERS.slice(0, FLOOR_TIER + 1).map((t) => t.scale))];
-/** The render scales a step may need, largest first: the live governor's boosts (THE SIXTY POLICY), then TIER_SCALES. */
+/** THE SMALL STEPS: the scene pass's scales inside a tier, by tier (the first is the tier's own; tiers past these have
+ *  none). */
+const SUB_SCALES: readonly (readonly number[])[] = [
+  [1, 0.875, 0.8],
+  [0.75, 0.62],
+];
+/** Whether the live governor takes THE SMALL STEPS (THE SIXTY POLICY), for the targets' ladder. */
+let subsOn = false;
+const SMALL_SCALES: readonly number[] = [...new Set([...SUB_SCALES.flat(), ...TIER_SCALES])].sort((a, b) => b - a);
+/** The render scales a step may need, largest first: the live governor's boosts (THE SIXTY POLICY), then TIER_SCALES
+ *  (with THE SMALL STEPS between them where they are taken). */
 export function ladderScales(): readonly number[] {
-  return boostScales.length ? [...boostScales.slice().reverse(), ...TIER_SCALES] : TIER_SCALES;
+  const own = subsOn ? SMALL_SCALES : TIER_SCALES;
+  return boostScales.length ? [...boostScales.slice().reverse(), ...own] : own;
 }
 
 // ---- THE START: the first tier from what the browser says before the first draw
@@ -333,6 +351,8 @@ export interface GovernorChange {
   boost?: number;
   /** the detail rung, where one is taken (THE DETAIL RUNGS) */
   detail?: number;
+  /** the scene pass's scale, at a small step inside the tier (THE SMALL STEPS) */
+  scale?: number;
   why: string;
   /** the window that caused it: drawn frames' median, p75 and p95 ms, the share late, the GPU's median ms */
   stats?: WindowStats;
@@ -382,7 +402,7 @@ const pct = (a: number[], f: number): number | null => {
 /** governor.report() (THE REPORT). */
 export interface GovernorReport {
   start: StartDecision | null;
-  now: { policy: Policy; tier: number; boost: number; detail: number; scale: number; postAA: boolean; lock: RateLock; stride: number; displayHz: number; floor: boolean; forced: boolean };
+  now: { policy: Policy; tier: number; boost: number; detail: number; sub: number; scale: number; postAA: boolean; lock: RateLock; stride: number; displayHz: number; floor: boolean; forced: boolean };
   /** THE SIXTY POLICY's boosts offered here (render scales over device pixels), smallest first */
   boosts: number[];
   floor: { tier: number; at: boolean; shed: string[]; miss: boolean };
@@ -424,6 +444,9 @@ export class IslandGovernor {
   private boostHeld: number | null;
   /** The detail rung taken: 0 none, 1 to DETAIL_RUNGS (THE DETAIL RUNGS). */
   detail = 0;
+  /** THE SMALL STEPS: the step inside the tier (SUB_SCALES[tier][sub]); 0 the tier's own scale. */
+  sub = 0;
+  private subbed: TierSpec | null = null;
   /** ?detailrung=<n> (lab), or max detail's top: a detail rung held */
   private detailHeld: number | null;
   /** what each detail rung was read to cost over the one below (THE DETAIL RUNGS) */
@@ -452,6 +475,8 @@ export class IslandGovernor {
   private near: number;
   /** ?fullrate=on (lab): the step above the base rate at the top of the ladder (THE SIXTY POLICY; off since October 29) */
   private fullRate: boolean;
+  /** THE SMALL STEPS taken (the sixty policy, unless ?steps=tiers) */
+  private smallSteps: boolean;
   private retried = false;
   private fails = new Map<number, number>();
   private listeners = new Set<Listener>();
@@ -493,6 +518,9 @@ export class IslandGovernor {
     const near = Number(q.get('govnear'));
     this.near = q.has('govnear') && near > 0 && near < 4 ? near : TIER_NEAR;
     this.fullRate = q.get('fullrate') === 'on';
+    // THE SMALL STEPS (the sixty policy's; ?steps=tiers in the lab: the tiers alone, as before October 29)
+    this.smallSteps = this.policy === 'sixty' && q.get('steps') !== 'tiers';
+    subsOn = this.smallSteps;
     this.floorHeld = q.get('floor') === 'on';
     this.floorOn = this.floorHeld;
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.onVisibility);
@@ -601,7 +629,17 @@ export class IslandGovernor {
       if (this.boosted?.scale !== scale) this.boosted = { ...TIERS[0], scale };
       return this.boosted;
     }
+    const sc = this.sub > 0 ? SUB_SCALES[this.tier]?.[this.sub] : undefined;
+    if (sc !== undefined) {
+      if (this.subbed?.scale !== sc || this.subbed.shadow !== TIERS[this.tier].shadow) this.subbed = { ...TIERS[this.tier], scale: sc };
+      return this.subbed;
+    }
     return TIERS[this.tier];
+  }
+
+  /** THE SMALL STEPS below the present one inside its tier (0 where none, or the policy takes none). */
+  private subsBelow(tier = this.tier, sub = this.sub): number {
+    return this.smallSteps ? Math.max(0, (SUB_SCALES[tier]?.length ?? 1) - 1 - sub) : 0;
   }
 
   /** The boosts offered (THE SIXTY POLICY), from the drawing buffer's pixels at tier 0 and its pixels per CSS px:
@@ -688,7 +726,7 @@ export class IslandGovernor {
 
   /** The state held now, for the report: tier, antialias step, stride. */
   private holdState(now: number): Held {
-    const key = `tier ${this.tier}${this.postAA ? ' post-aa' : ''}${this.boost > 0 && this.tier === 0 ? ` x${this.spec.scale}` : ''}${this.detail > 0 ? ` d${this.detail}` : ''} stride ${this.stride}`;
+    const key = `tier ${this.tier}${this.postAA ? ' post-aa' : ''}${this.boost > 0 && this.tier === 0 ? ` x${this.spec.scale}` : ''}${this.sub > 0 ? ` @${this.spec.scale}` : ''}${this.detail > 0 ? ` d${this.detail}` : ''} stride ${this.stride}`;
     const h0 = this.heldNow;
     if (h0 && h0.state === key) return h0;
     if (h0) h0.ms += now - this.heldAt;
@@ -905,8 +943,8 @@ export class IslandGovernor {
 
   /** THE SIXTY POLICY's rung name for the fails: b<n> a boost, t0 tier 0 with its antialias, t0aa with the antialias
    *  step, t<n> a tier. */
-  private rungKey(tier = this.tier, postAA = this.postAA, boost = this.boost, detail = this.detail): string {
-    return detail > 0 && tier === 0 ? `d${detail}` : boost > 0 && tier === 0 ? `b${boost}` : tier === 0 ? (postAA ? 't0aa' : 't0') : `t${tier}`;
+  private rungKey(tier = this.tier, postAA = this.postAA, boost = this.boost, detail = this.detail, sub = this.sub): string {
+    return detail > 0 && tier === 0 ? `d${detail}${sub > 0 ? `s${sub}` : ''}` : boost > 0 && tier === 0 ? `b${boost}` : tier === 0 ? (postAA ? 't0aa' : 't0') + (sub > 0 ? `s${sub}` : '') : `t${tier}${sub > 0 ? `s${sub}` : ''}`;
   }
 
   private rungFailed(key: string, now: number): void {
@@ -928,23 +966,32 @@ export class IslandGovernor {
 
   /** The next rung up from here (THE SIXTY POLICY's ladder; the floor's own sheds aside), and its cost against this
    *  rung's: pixels, or MSAA_COST for the antialias back. Null at the top. */
-  private upRung(): { key: string; tier: number; postAA: boolean; boost: number; detail: number; cost: number; luxury: boolean } | null {
+  private upRung(): { key: string; tier: number; postAA: boolean; boost: number; detail: number; sub: number; cost: number; luxury: boolean } | null {
     const scale = this.spec.scale;
     const px = (s: number): number => FIXED_COST + (1 - FIXED_COST) * s * s;
+    // THE SMALL STEPS: up inside the tier first, the detail held
+    if (this.smallSteps && this.sub > 0) {
+      const s = this.sub - 1;
+      const to = SUB_SCALES[this.tier][s];
+      return { key: this.rungKey(this.tier, this.postAA, this.boost, this.detail, s), tier: this.tier, postAA: this.postAA, boost: this.boost, detail: this.detail, sub: s, cost: px(to) / px(scale), luxury: false };
+    }
     if (this.tier > 0) {
       const t = this.tier - 1;
-      // up from tier 1 lands on the antialias step where it is taken; MSAA comes back last
-      return { key: this.rungKey(t, this.postAA, 0, 0), tier: t, postAA: this.postAA, boost: 0, detail: 0, cost: px(TIERS[t].scale) / px(scale), luxury: false };
+      // up from tier 1 lands on the antialias step where it is taken; MSAA comes back last; with THE SMALL STEPS, on the
+      // smallest of the tier above's
+      const s = this.smallSteps ? Math.max(0, (SUB_SCALES[t]?.length ?? 1) - 1) : 0;
+      const to = SUB_SCALES[t]?.[s] ?? TIERS[t].scale;
+      return { key: this.rungKey(t, this.postAA, 0, 0, s), tier: t, postAA: this.postAA, boost: 0, detail: 0, sub: s, cost: px(to) / px(scale), luxury: false };
     }
-    if (this.postAA) return { key: 't0', tier: 0, postAA: false, boost: 0, detail: 0, cost: MSAA_COST, luxury: false };
+    if (this.postAA) return { key: 't0', tier: 0, postAA: false, boost: 0, detail: 0, sub: 0, cost: MSAA_COST, luxury: false };
     if (this.boostHeld === null && this.boost < boostScales.length) {
       const b = this.boost + 1;
-      return { key: `b${b}`, tier: 0, postAA: false, boost: b, detail: 0, cost: px(boostScales[b - 1]) / px(scale), luxury: true };
+      return { key: `b${b}`, tier: 0, postAA: false, boost: b, detail: 0, sub: 0, cost: px(boostScales[b - 1]) / px(scale), luxury: true };
     }
     // THE DETAIL RUNGS, above the boosts
     if (this.detailHeld === null && this.detail < DETAIL_RUNGS) {
       const d = this.detail + 1;
-      return { key: `d${d}`, tier: 0, postAA: false, boost: this.boost, detail: d, cost: this.detailCost.get(d) ?? DETAIL_COST, luxury: true };
+      return { key: `d${d}`, tier: 0, postAA: false, boost: this.boost, detail: d, sub: 0, cost: this.detailCost.get(d) ?? DETAIL_COST, luxury: true };
     }
     return null;
   }
@@ -995,7 +1042,7 @@ export class IslandGovernor {
       }
       if (this.tier < FLOOR_TIER) {
         const by = this.extremeRun >= 2 ? FLOOR_TIER - this.tier : Math.min(2, FLOOR_TIER - this.tier);
-        this.set(this.tier + by, this.lock, `${why}, very heavy: ${by} tier${by > 1 ? 's' : ''}`);
+        this.set(this.tier + by, this.lock, `${why}, very heavy: ${by} tier${by > 1 ? 's' : ''}`, this.postAA, this.floorLock, 0, 0, 0);
       }
       return;
     }
@@ -1003,28 +1050,41 @@ export class IslandGovernor {
     // budget (or is not timed)
     const unevenStep = timed ? this.slowRun >= 2 && g9 >= UNEVEN_GPU * P : this.slowRun >= UNEVEN_WINDOWS && this.tier === 0;
     if (slow && (this.heavyRun >= 2 || unevenStep)) {
-      if (this.detail > 0 && this.detailHeld === null) {
-        stepped();
-        this.rungFailed(this.rungKey(), now);
-        this.set(0, this.lock, `${why}: a detail rung down`, this.postAA, this.floorLock, this.boost, this.detail - 1);
-        return;
-      }
+      // the resolution first (the boosts, then THE SMALL STEPS), the detail held; then the detail rungs
       if (this.boost > 0 && this.boostHeld === null) {
         stepped();
         this.rungFailed(this.rungKey(), now);
         this.set(0, this.lock, `${why}: a boost down`, this.postAA, this.floorLock, this.boost - 1);
         return;
       }
+      if (this.subsBelow() > 0 && this.boost === 0) {
+        stepped();
+        this.rungFailed(this.rungKey(), now);
+        // as many small steps at once as the GPU's time says the frame needs to fit (frames decide that it steps; the
+        // GPU only how far, and never past the tier's last small step), one where it is not read
+        const px = (sc: number): number => FIXED_COST + (1 - FIXED_COST) * sc * sc;
+        const subs = SUB_SCALES[this.tier];
+        let s = this.sub + 1;
+        if (timed) while (s < subs.length - 1 && (gm * px(subs[s])) / px(this.spec.scale) > P) s++;
+        this.set(this.tier, this.lock, `${why}: a small step, ${SUB_SCALES[this.tier][s]}`, this.postAA, this.floorLock, 0, this.detail, s);
+        return;
+      }
+      if (this.detail > 0 && this.detailHeld === null) {
+        stepped();
+        this.rungFailed(this.rungKey(), now);
+        this.set(0, this.lock, `${why}: a detail rung down`, this.postAA, this.floorLock, this.boost, this.detail - 1);
+        return;
+      }
       if (this.tier === 0 && this.aaStep && !this.postAA) {
         stepped();
-        this.rungFailed('t0', now);
+        this.rungFailed(this.rungKey(), now);
         this.set(0, this.lock, why, true);
         return;
       }
       if (this.tier < FLOOR_TIER) {
         stepped();
         this.rungFailed(this.rungKey(), now);
-        this.set(this.tier + 1, this.lock, why);
+        this.set(this.tier + 1, this.lock, why, this.postAA, this.floorLock, 0, 0, 0);
         return;
       }
       // THE FLOOR, as before: the antialias step, the floor lock, then the islands' own sheds; heavy windows only
@@ -1088,7 +1148,7 @@ export class IslandGovernor {
       this.settle = 1;
       if (up.tier === 0 && this.postAA && !up.postAA) this.floorAAShed = false;
       if (up.detail > this.detail) this.detailLearn = { level: up.detail, before: gm, windows: 0, gpu: [] };
-      this.set(up.tier, this.lock, `${told}: ${up.key}`, up.postAA, false, up.boost, up.detail);
+      this.set(up.tier, this.lock, `${told}: ${up.key}`, up.postAA, false, up.boost, up.detail, up.sub);
       return;
     }
     // the top: above the base rate (?fullrate=on only), where the display's own period fits (timed), or once after a
@@ -1103,19 +1163,23 @@ export class IslandGovernor {
     }
   }
 
-  private name(t: number, l: RateLock, p: boolean, f: boolean, b = 0, d = 0): string {
-    return `tier ${t}${p ? ' post-aa' : ''}${b > 0 && t === 0 ? ` x${boostScales[b - 1] ?? '?'}` : ''}${d > 0 && t === 0 ? ` d${d}` : ''}${l === 'off' ? '' : ` (${l})`}${f ? ' floor-lock' : ''}`;
+  private name(t: number, l: RateLock, p: boolean, f: boolean, b = 0, d = 0, s = 0): string {
+    return `tier ${t}${p ? ' post-aa' : ''}${b > 0 && t === 0 ? ` x${boostScales[b - 1] ?? '?'}` : ''}${s > 0 ? ` @${SUB_SCALES[t]?.[s] ?? '?'}` : ''}${d > 0 && t === 0 ? ` d${d}` : ''}${l === 'off' ? '' : ` (${l})`}${f ? ' floor-lock' : ''}`;
   }
 
-  private set(tier: number, lock: RateLock, why: string, postAA = this.postAA, floorLock = this.floorLock, boost = this.boost, detail = this.detail): void {
-    // a boost and a detail rung are drawn at tier 0 only, a detail rung with MSAA only (held ones aside)
+  private set(tier: number, lock: RateLock, why: string, postAA = this.postAA, floorLock = this.floorLock, boost = this.boost, detail = this.detail, sub?: number): void {
+    // a boost and a detail rung are drawn at tier 0 only, a detail rung with MSAA only (held ones aside); a small step
+    // stays with its tier (a step of tier starts at the tier's own scale unless told), never under a boost
     if (tier > 0) boost = 0;
     if ((tier > 0 || postAA) && this.detailHeld === null) detail = 0;
-    if (tier === this.tier && lock === this.lock && postAA === this.postAA && floorLock === this.floorLock && boost === this.boost && detail === this.detail) return;
+    if (sub === undefined) sub = tier === this.tier ? this.sub : 0;
+    if (!this.smallSteps || boost > 0) sub = 0;
+    sub = Math.max(0, Math.min(sub, (SUB_SCALES[tier]?.length ?? 1) - 1));
+    if (tier === this.tier && lock === this.lock && postAA === this.postAA && floorLock === this.floorLock && boost === this.boost && detail === this.detail && sub === this.sub) return;
     // a tier off the floor gives the floor's sheds back (the floor lock and the floor state: the antialias stays,
     // as it does on the way up from any tier)
     if (tier < FLOOR_TIER) floorLock = false;
-    const from = this.name(this.tier, this.lock, this.postAA, this.floorLock, this.boost, this.detail);
+    const from = this.name(this.tier, this.lock, this.postAA, this.floorLock, this.boost, this.detail, this.sub);
     const detailWas = this.detail;
     this.tier = tier;
     this.lock = lock;
@@ -1123,11 +1187,12 @@ export class IslandGovernor {
     this.floorLock = floorLock;
     this.boost = boost;
     this.detail = detail;
-    this.changes.push({ at: Math.round(performance.now()), tier, lock, postAA, floorLock, floor: this.floorOn, ...(boost > 0 ? { boost: this.spec.scale } : {}), ...(detail > 0 ? { detail } : {}), why, stats: this.lastStats });
+    this.sub = sub;
+    this.changes.push({ at: Math.round(performance.now()), tier, lock, postAA, floorLock, floor: this.floorOn, ...(boost > 0 ? { boost: this.spec.scale } : {}), ...(detail > 0 ? { detail } : {}), ...(sub > 0 ? { scale: this.spec.scale } : {}), why, stats: this.lastStats });
     this.since = performance.now();
     this.judgedMs = 0;
     if (tier !== FLOOR_TIER) this.floorRun = 0;
-    if (this.log) console.info(`island governor: ${from} -> ${this.name(tier, lock, postAA, floorLock, boost, detail)}: ${why}`);
+    if (this.log) console.info(`island governor: ${from} -> ${this.name(tier, lock, postAA, floorLock, boost, detail, sub)}: ${why}`);
     for (const fn of this.listeners) fn(tier, this);
     if (detail !== detailWas) for (const fn of this.detailListeners) fn(detail, this);
     if (tier < FLOOR_TIER && this.floorOn && !this.floorHeld) this.setFloor(false, 'off the floor');
@@ -1152,7 +1217,7 @@ export class IslandGovernor {
     if (this.floorOn) shed.push('islands');
     return {
       start: this.start,
-      now: { policy: this.policy, tier: this.tier, boost: this.boost, detail: this.detail, scale: this.spec.scale, postAA: this.postAA, lock: this.lock, stride: this.stride, displayHz: this.displayHz, floor: this.floorOn, forced: this.forced !== null },
+      now: { policy: this.policy, tier: this.tier, boost: this.boost, detail: this.detail, sub: this.sub, scale: this.spec.scale, postAA: this.postAA, lock: this.lock, stride: this.stride, displayHz: this.displayHz, floor: this.floorOn, forced: this.forced !== null },
       boosts: boostScales.slice(),
       floor: { tier: FLOOR_TIER, at: this.tier === FLOOR_TIER, shed, miss: this.settled().floorMiss },
       changes: this.changes.slice(-24),

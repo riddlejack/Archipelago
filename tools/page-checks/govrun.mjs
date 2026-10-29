@@ -4,7 +4,11 @@
 // device pixels (cdp.mjs), so the display is this Mac's headless 60 Hz: the rate the governor reads, and the budget it
 // keeps, are 60 Hz ones here (govsim.mjs models the faster displays). Compare policies on one build with QUERY.
 //
-//   node tools/page-checks/govrun.mjs <islands page url> <island> [--rest 12] [--fly 14] [--after 8]
+//   node tools/page-checks/govrun.mjs <islands page url> <island> [--rest 12] [--fly 14] [--after 8] [--turn 90]
+//
+// --turn <degrees a second>: the fast flight (October 29, Jack: keep 60, with little loss of quality, when a visitor moves fast): the view swung left and right by a held drag while W is held, a quarter turn each way. Then the flight's
+// own frames are reported too: every animation frame's interval, the share over 25 ms (a frame missed at 60), p95 and
+// p99, and the picture's pixels against tier 0's (scale squared) over the flight, its least and its time-weighted mean.
 //   QUERY='policy=old' WIDTH=1920 HEIGHT=1080 DPR=1 node tools/page-checks/govrun.mjs http://127.0.0.1:4892/lab/islands/ australia
 //
 // Frame timing is shared-GPU work: run it under the timing lock (timing-lock.sh, quiet.sh's qb). Prints one JSON line.
@@ -27,6 +31,7 @@ const QUERY = process.env.QUERY ?? '';
 const REST = arg('rest', 12);
 const FLY = arg('fly', 14);
 const AFTER = arg('after', 8);
+const TURN = arg('turn', 0);
 const chromes = () => {
   try {
     // browser processes only, as quiet.sh's nheadless (a shell whose command line mentions both is no Chrome)
@@ -79,15 +84,49 @@ const where = await page.ev(`(() => { const ctx = __island.handle.ctx, rig = ctx
   const x = -hw * 0.9, g = rig.ground ? rig.ground(x, wz) : ctx.heightAt(x, wz); const y = Math.max(g, lvl ?? -1e9) + 2;
   __island.setPose({ eye: [x, y, wz], heading: -90, pitch: 0 }); return { hw, z: wz, sea: lvl !== null }; })()`);
 await sleep(600);
+// the flight's frames: every animation frame's interval, and the scene pass's scale and the detail rung each frame
+await page.ev(`(() => { const r = window.__flightRec = { dt: [], scale: [], detail: [], on: true }; let last = 0;
+  const g = __island.handle.governor; const tick = (t) => { if (!r.on) return; if (last) { r.dt.push(t - last); r.scale.push(g.spec.scale); r.detail.push(g.detail ?? 0); } last = t; requestAnimationFrame(tick); };
+  requestAnimationFrame(tick); return true; })()`);
 const VK = 87;
 await page.send('Input.dispatchKeyEvent', { type: 'keyDown', code: 'KeyW', key: 'w', windowsVirtualKeyCode: VK, nativeVirtualKeyCode: VK, text: 'w' });
-await sleep(FLY * 1000);
+if (TURN > 0) {
+  // a held drag swinging the view a quarter turn each way at TURN degrees a second (camera.ts: TURN degrees a CSS px)
+  const degPerPx = 0.12; // camera.ts TURN
+  const step = 50;
+  let x = W / 2;
+  const y = H / 2;
+  await mouse('mousePressed', x, y, { button: 'left', buttons: 1, clickCount: 1 });
+  let dir = 1;
+  let swung = 0;
+  for (let t = 0; t < FLY * 1000; t += step) {
+    const dx = (TURN * step) / 1000 / degPerPx;
+    x += dir * dx;
+    swung += (dx * degPerPx);
+    await mouse('mouseMoved', x, y, { button: 'left', buttons: 1 });
+    if (swung >= 90) { dir = -dir; swung = 0; }
+    await sleep(step);
+  }
+  await mouse('mouseReleased', x, y, { button: 'left', buttons: 0, clickCount: 1 });
+} else await sleep(FLY * 1000);
 await page.send('Input.dispatchKeyEvent', { type: 'keyUp', code: 'KeyW', key: 'w', windowsVirtualKeyCode: VK, nativeVirtualKeyCode: VK });
+const flightRec = await page.ev(`(() => { const r = window.__flightRec; r.on = false; return { dt: r.dt, scale: r.scale, detail: r.detail }; })()`);
 await sleep(AFTER * 1000);
 const rep = await page.ev('__island.handle.governor.report()');
 const info = await page.ev('(({ backend, tier, canvas, scene, antialias, displayHz, stride }) => ({ backend, tier, canvas, scene, antialias, displayHz, stride }))(__island.info())');
 const n1 = chromes();
 await chrome.close();
+const flight = (() => {
+  const dt = flightRec.dt;
+  if (!dt.length) return null;
+  const s = dt.slice().sort((a, b) => a - b);
+  const q = (f) => Math.round(s[Math.min(s.length - 1, Math.floor(s.length * f))] * 10) / 10;
+  const total = dt.reduce((a, b) => a + b, 0);
+  const px = flightRec.scale.map((sc) => sc * sc);
+  const meanPx = px.reduce((a, p, i) => a + p * dt[i], 0) / total;
+  const detailMean = flightRec.detail.reduce((a, d, i) => a + d * dt[i], 0) / total;
+  return { frames: dt.length, late: Math.round((dt.filter((d) => d > 25).length / dt.length) * 1000) / 10, median: q(0.5), p95: q(0.95), p99: q(0.99), worst: Math.round(s[s.length - 1]), pxMin: Math.round(Math.min(...px) * 1000) / 1000, pxMean: Math.round(meanPx * 1000) / 1000, detailMean: Math.round(detailMean * 100) / 100, detailMin: Math.min(...flightRec.detail) };
+})();
 const held = (rp) => rp.held.map((h) => ({ state: h.state, s: Math.round(h.ms / 100) / 10, median: h.median, p95: h.p95, gpu: h.gpu ? [h.gpu.median, h.gpu.p95] : null }));
 console.log(
   JSON.stringify({
@@ -96,6 +135,8 @@ console.log(
     window: `${W}x${H}@${DPR}`,
     start: rep.start ? { tier: rep.start.tier, class: rep.start.class, by: rep.start.by } : null,
     flight: where,
+    turn: TURN,
+    flown: flight,
     rest: held(atRest),
     all: held(rep),
     now: rep.now,

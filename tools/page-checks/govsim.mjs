@@ -40,6 +40,8 @@ const SECONDS = Number(arg('seconds', 60));
 const PX = Number(arg('px', 9.6e6));
 const DPR = Number(arg('dpr', 2));
 const DETAILC = String(arg('detailcost', '1.3,1.4')).split(',').map(Number);
+// --query  more of the governor's address for the sixty policy (e.g. steps=tiers: without THE SMALL STEPS)
+const QUERY = String(arg('query', ''));
 const GPU = String(arg('gpu', '15.4,26,15.4')).split(',').map((s) => s.split(':').map(Number));
 const POLICIES = arg('policy', 'both') === 'both' ? ['old', 'sixty'] : [arg('policy', 'sixty')];
 const AASTEP = has('aastep');
@@ -68,7 +70,7 @@ function costAt(t) {
 function run(policy) {
   NOW = 0;
   const V = 1000 / HZ;
-  const gov = new IslandGovernor(policy === 'old' ? '?policy=old' : '');
+  const gov = new IslandGovernor(policy === 'old' ? '?policy=old' : QUERY ? `?${QUERY}` : '');
   gov.aaStep = AASTEP;
   gov.aaFloor = true;
   gov.setStart({ adapter: 'apple m5 pro', backend: 'webgpu', pixels: PX, cores: 14, memory: 24 }, null, null, gov.aaFloor);
@@ -108,7 +110,7 @@ function run(policy) {
       gov.gpu(done - submit);
       // Chrome's pipeline shows a frame begun at vsync t no sooner than t + 2 periods, later only if its GPU work ends later
       const showAt = Math.max(t + 2 * V, Math.ceil(done / V - 1e-6) * V);
-      const key = `t${gov.tier}${gov.postAA ? 'aa' : ''}${gov.boost ? ` x${sp.scale}` : ''}${gov.detail ? ` d${gov.detail}` : ''} /${stride}`;
+      const key = `t${gov.tier}${gov.postAA ? "aa" : ""}${gov.boost || gov.sub ? ` x${sp.scale}` : ""}${gov.detail ? ` d${gov.detail}` : ""} /${stride}`;
       if (lastShown) shown.push([showAt - lastShown, key, stride]);
       lastShown = showAt;
       lastDrawn = t;
@@ -117,7 +119,7 @@ function run(policy) {
       next = Math.max(next, Math.ceil((done - V) / V - 1e-6) * V, Math.ceil(submit / V - 1e-6) * V);
     }
     gov.tick(raw, t, drew);
-    const key = `tier ${gov.tier}${gov.postAA ? ' post-aa' : ''}${gov.boost ? ` x${gov.spec.scale}` : ''}${gov.detail ? ` d${gov.detail}` : ''} @${Math.round(HZ / gov.stride)} Hz`;
+    const key = `tier ${gov.tier}${gov.postAA ? ' post-aa' : ''}${gov.boost || gov.sub ? ` x${gov.spec.scale}` : ''}${gov.detail ? ` d${gov.detail}` : ''} @${Math.round(HZ / gov.stride)} Hz`;
     held.set(key, (held.get(key) ?? 0) + (next - t));
     t = next;
   }
