@@ -162,9 +162,11 @@ export const CLIMB = {
   pitchTown: town0?.[1] ?? -5.5,
   /** megapixels */
   cap: 5,
-  /** the title holds while the band has scrolled less than this share of a screen past the top (as long at twice the
-   *  pace: a slow scroll still reads it) */
-  titleUntil: 0.5,
+  /** the title holds while the band has scrolled less than this share of a screen past the top. At twice the pace
+   *  the climb's stretch is 0.8 of a screen and its title came in over the first fifth of the half it had, so a slow
+   *  scroll read it for 0.25 of a screen (preflight's mark 0.45; 0.7 at the old pace): 0.65 gives it about half a
+   *  screen again, and still goes before the stage comes to rest at 0.8 */
+  titleUntil: CLIMB_PACE === 2 ? 0.65 : 0.5,
   /** and at least this long after an arrival, seconds */
   titleFor: 2.6,
   stillBelow: 960,
