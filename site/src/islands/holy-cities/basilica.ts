@@ -59,6 +59,7 @@
 import { AXIS_BEARING, bearing } from './frame';
 import { groundY } from './levels';
 import { bakeShelter } from './occlusion';
+import { carveShelter } from './figures';
 import { FACADE } from './published';
 import type { Parts } from './types';
 import { Mesh, awayFrom, ball, box, lathe, matRotY, matTranslate, polygon, prism, sweepPlan, toPart, wall, type Mat4, type P2 } from './geom';
@@ -181,6 +182,8 @@ export function buildBasilica(): Parts {
   const [ax, az] = bearing(AXIS_BEARING);
   bakeShelter(all, (x, z) => groundY(x * ax + z * az, z * ax - x * az), (name) =>
     name.endsWith('pilaster') ? (x, y) => x < 0 || y < 0 : name.endsWith('column') ? (x, y) => x < -0.95 || y < 0 : name.endsWith('baluster') ? (_x, y) => y < 0 || y > 1 : (_x, y) => y < -0.03);
+  // (the figures' carving holds its own hollows, finer than the grid: figures.ts)
+  for (const q of all) if (q.name.startsWith('basilica.figure.') || q.name.startsWith('basilica.corridor.saint.')) carveShelter(q);
   // (a flight of steps is all inside corners at this grain; trodden and washed, it keeps little of it)
   for (const q of all) if (q.name === 'basilica.steps' && q.soot) for (let k = 0; k < q.soot.length; k++) q.soot[k] *= 0.5;
   return all;

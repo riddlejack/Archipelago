@@ -30,7 +30,7 @@
 // turns to it, a soft falloff), added as light the stone gives back. They throw no shadows: a cornice lit from
 // below shades nothing above it. Where they stand and how bright they are is drawn from how the place looks at
 // night, not from a lighting plan.
-import { ClampToEdgeWrapping, DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshStandardNodeMaterial, NearestFilter, RGBAFormat, UnsignedByteType, type Material, type Node } from 'three/webgpu';
+import { ClampToEdgeWrapping, DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshStandardNodeMaterial, NearestFilter, RGBAFormat, RepeatWrapping, UnsignedByteType, type Material, type Node } from 'three/webgpu';
 import {
   abs,
   atan,
@@ -78,6 +78,7 @@ import { COARSE, FINE, GROUND, PLASTER_CELLS } from './occlusion';
 import { OVAL } from './published';
 import type { MaterialId } from './types';
 import { FRONT, gustsHere, windClicks, windTime } from './wind';
+import { STANCES } from './figures';
 
 export type Hour = 'palm' | 'evening' | 'morning' | 'noon';
 
@@ -637,6 +638,104 @@ function travertine(o: { inscription?: boolean; paving?: boolean; hollows?: bool
   return { stone: stone(m, c), shelter };
 }
 
+// --- the statues (October 29: Jack's review found them wearing the brick pattern of the wall beneath, where real ones would be solid carved marble) --------------------------------------------------
+// Each figure is one block, carved: no courses, no joints. The colonnade's and the corridors' saints and the façade's
+// thirteen are travertine, the island's (the same cream-grey, the same light); Peter and Paul at the foot of the steps
+// are white marble (the Vatican's pages, figures.ts). What the carving gives the weather instead: the travertine's
+// pits and the long vugs of its bedding, small and dark (they hold the dirt); grime gathered in the hollows of the
+// folds, under the mantle's lip, under the chin and the arms and the books (the part's shelter, occlusion.ts's grid
+// with the carving's own hollows added, figures.ts carveShelter); the tops and the projecting fronts washed paler by
+// the rain; and the dirt that runs down from the hollows in streaks. The grain, the pits and the streaks are one
+// baked tile (STATUE_TILE), sampled from the three planes of the world (three reads and one for the streaks): no
+// noise is reckoned per pixel. ESTIMATED, all of it: the tones are set beside the island's travertine (the shafts'
+// cream for the clean stone, its patina for the grime), not measured off a photograph of a statue.
+
+/** The baked tile: 256 texels square, repeating. R the stone's grain (0.5 its mean), G its pits and vugs (0 none, 1 a
+ *  deep one: round pits a few texels across and longer vugs lying along u, the bedding), B streaks running along v
+ *  (narrow across, long along), A broad blotches. Its mipmaps carry the means, so far off the pits are a tone. */
+const STATUE_TILE = 256;
+let statueTex: DataTexture | null = null;
+function statueTile(): DataTexture {
+  if (statueTex) return statueTex;
+  const N = STATUE_TILE, data = new Uint8Array(N * N * 4);
+  // a repeating value noise on a lattice of `cells` (cells across the tile, along u) by `cellsV`
+  const lattice = (seed: number) => (i: number, j: number) => { const h = Math.sin(i * 127.1 + j * 311.7 + seed * 74.7) * 43758.5453; return h - Math.floor(h); };
+  const noise = (u: number, v: number, cu: number, cv: number, seed: number) => {
+    const L = lattice(seed), x = (u / N) * cu, y = (v / N) * cv, i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j;
+    const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy), w = (a: number, m: number) => ((a % m) + m) % m;
+    const a = L(w(i, cu), w(j, cv)), b = L(w(i + 1, cu), w(j, cv)), c = L(w(i, cu), w(j + 1, cv)), d = L(w(i + 1, cu), w(j + 1, cv));
+    return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+  };
+  const pits = new Float32Array(N * N);
+  let seed = 17;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const pit = (cx: number, cy: number, rx: number, ry: number, depth: number) => {
+    for (let dy = Math.floor(-ry - 1); dy <= Math.ceil(ry + 1); dy++) for (let dx = Math.floor(-rx - 1); dx <= Math.ceil(rx + 1); dx++) {
+      const e = ((dx + cx - Math.round(cx)) / rx) ** 2 + ((dy + cy - Math.round(cy)) / ry) ** 2;
+      if (e >= 1) continue;
+      const k = (((Math.round(cy) + dy) % N + N) % N) * N + (((Math.round(cx) + dx) % N + N) % N);
+      pits[k] = Math.max(pits[k], depth * Math.sqrt(1 - e));
+    }
+  };
+  for (let q = 0; q < 520; q++) { const r = 0.6 + 2.2 * rnd() ** 2.6; pit(rnd() * N, rnd() * N, r, r * (0.55 + 0.4 * rnd()), 0.35 + 0.5 * rnd()); }
+  for (let q = 0; q < 12; q++) pit(rnd() * N, rnd() * N, 3 + 6 * rnd(), 0.8 + 0.8 * rnd(), 0.45 + 0.3 * rnd());
+  for (let v = 0; v < N; v++) for (let u = 0; u < N; u++) {
+    const k = v * N + u;
+    const grain = 0.55 * noise(u, v, 64, 64, 1) + 0.3 * noise(u, v, 128, 128, 2) + 0.15 * noise(u, v, 16, 16, 3);
+    const streak = 0.7 * noise(u, v, 48, 2, 4) + 0.3 * noise(u, v, 96, 4, 5);
+    const blotch = 0.65 * noise(u, v, 4, 4, 6) + 0.35 * noise(u, v, 8, 8, 7);
+    data[k * 4] = Math.round(255 * grain);
+    data[k * 4 + 1] = Math.round(255 * Math.min(1, pits[k]));
+    data[k * 4 + 2] = Math.round(255 * streak);
+    data[k * 4 + 3] = Math.round(255 * blotch);
+  }
+  const t = new DataTexture(data, N, N, RGBAFormat, UnsignedByteType);
+  t.wrapS = t.wrapT = RepeatWrapping;
+  t.generateMipmaps = true;
+  t.minFilter = LinearMipmapLinearFilter;
+  t.magFilter = LinearFilter;
+  t.needsUpdate = true;
+  return (statueTex = t);
+}
+
+/** The statues' stone: `marble` for Peter and Paul. Its shelter (for the evening's floods) beside it. */
+function statue(marble = false): { stone: Stone; shelter: F } {
+  const m = new MeshStandardNodeMaterial({ roughness: marble ? 0.62 : 0.86, metalness: 0 });
+  const n = normalize(normalWorld);
+  const upright = float(1).sub(abs(n.y));
+  const top = smoothstep(0.3, 0.9, n.y), under = smoothstep(-0.15, -0.75, n.y);
+  const baked = attribute('soot', 'float');
+  // the tile from the three planes of the world, each weighted by how squarely the surface faces it (a tile is 0.7 m
+  // of travertine: a texel about 2.7 mm, the pits 2 to 9 mm, the vugs up to 4 cm; the marble's grain twice as fine)
+  const p = positionWorld.div(marble ? 1.4 : 0.7);
+  const wq = pow(abs(n), vec3(4)), wn = wq.div(wq.x.add(wq.y).add(wq.z));
+  const tile = statueTile();
+  const t = texture(tile, p.zy).mul(wn.x).add(texture(tile, p.xz).mul(wn.y)).add(texture(tile, p.xy).mul(wn.z));
+  const grain = t.r.sub(0.5), pit = marble ? float(0) : t.g, blotch = t.a;
+  // the streaks run down: long in height, narrow round the figure
+  const streak = smoothstep(0.5, 0.82, texture(tile, vec2(positionWorld.x.add(positionWorld.z).div(1.1), positionWorld.y.div(5.5))).b);
+  // shut in: the bake with the carving's hollows (less on what lies level and takes the rain), and what faces down
+  const shelter = clamp(baked.mul(float(1).sub(top.mul(0.55))).add(under.mul(0.45)), 0, 1);
+  const exposed = float(1).sub(smoothstep(0.0, 0.22, baked));
+  let c: V3 = marble
+    ? mix(color(0xdedcd8), color(0xd3d0cb), blotch).mul(grain.mul(0.05).add(1))
+    : mix(color(0xd5d2ce), color(0xc6c1ba), blotch).mul(grain.mul(0.11).add(1));
+  c = c.mul(float(1).sub(pit.mul(0.38)));
+  // the rain's wash on the tops and on what stands proud
+  c = mix(c, color(marble ? 0xeeece8 : 0xe0ddd8), top.mul(0.3).add(exposed.mul(upright).mul(0.14)));
+  // the grime in the hollows, warm grey over the travertine, cooler on the marble; black only in the deepest
+  c = mix(c, color(marble ? 0x8e8b86 : 0x8a7c6e), smoothstep(0.04, 0.5, shelter).mul(0.8));
+  c = mix(c, color(marble ? 0x55524e : 0x54483f), smoothstep(0.45, 1.0, shelter).mul(0.62));
+  // and below the hollows, down what stands upright, the runs
+  const runs = streak.mul(upright).mul(float(1).sub(top)).mul(smoothstep(0.02, 0.3, baked).mul(0.6).add(0.4));
+  c = mix(c, color(marble ? 0xa6a39e : 0x978e84), runs.mul(marble ? 0.16 : 0.3));
+  m.aoNode = float(1).sub(shelter.mul(0.65)).mul(float(1).sub(pit.mul(0.3)));
+  m.roughnessNode = float(marble ? 0.62 : 0.86).add(pit.mul(0.1)).sub(top.mul(marble ? 0.06 : 0.02));
+  // (the key's shadow looked up a little off the surface, less than the walls' 0.35 m: a fold is smaller than that)
+  m.receivedShadowPositionNode = positionWorld.add(n.mul(0.08));
+  return { stone: stone(m, c), shelter };
+}
+
 function lead(): Stone {
   const m = new MeshStandardNodeMaterial({ roughness: 0.58, metalness: 0.25 });
   // sheets about 0.9 m wide dressed over rolls, in courses about 2.3 m long (estimated from DSC_7194); the rolls
@@ -747,7 +846,7 @@ function shutter(hex: number): Stone {
 }
 
 /** The variants some parts take in place of their material. */
-type Variant = 'cotto' | 'coppi' | 'glass' | 'shutterGreen' | 'shutterBrown' | 'facadeStone' | 'capital' | 'facadeGlass';
+type Variant = 'cotto' | 'coppi' | 'glass' | 'shutterGreen' | 'shutterBrown' | 'facadeStone' | 'capital' | 'facadeGlass' | 'statue' | 'marble';
 /** Parts that take their own variant of their material (def.ts), by the part's name. */
 export const PART_VARIANTS: Record<string, Variant> = {
   'basilica.facade.terrace': 'cotto',
@@ -764,6 +863,10 @@ export const PART_VARIANTS: Record<string, Variant> = {
   'basilica.facade.opening': 'facadeGlass',
   'basilica.facade.column': 'capital',
   'basilica.facade.pilaster': 'capital',
+  // (October 29) every figure is one carved block, not coursed ashlar (the statues, above): two pipelines more
+  ...Object.fromEntries(Array.from({ length: STANCES }, (_, k) => [`colonnade.saint.${k}`, `basilica.figure.${k}`, `basilica.corridor.saint.${k}`]).flat().map((name) => [name, 'statue' as const])),
+  'basilica.figure.peter': 'marble',
+  'basilica.figure.paul': 'marble',
 };
 
 /** The island's materials for an hour, and the variants some parts take by name (PART_VARIANTS). */
@@ -777,6 +880,7 @@ export function makeMaterials(hour: Hour, wind?: { down: [number, number]; gust:
   };
   const gusts = wind ? gustsHere(wind.down, wind.gust).mul(onSquare()) : null;
   const trav = travertine();
+  const carvedStone = statue(), carvedMarble = statue(true);
   const stones: Record<MaterialId, Stone> = {
     travertine: trav.stone,
     lead: lead(),
@@ -795,10 +899,14 @@ export function makeMaterials(hour: Hour, wind?: { down: [number, number]; gust:
   const extra: Record<Variant, Stone> = {
     cotto: tile('cotto'), coppi: tile('coppi'), glass: glass(), shutterGreen: shutter(0x3f4b3c), shutterBrown: shutter(0x5b4434),
     facadeStone: travertine({ inscription: true, paving: true }).stone, capital: travertine({ hollows: true }).stone, facadeGlass: facadeGlass(),
+    statue: carvedStone.stone, marble: carvedMarble.stone,
   };
   if (hour === 'evening') {
     const light = floods();
     for (const [k, v] of Object.entries(extra)) v.material.emissiveNode = k === 'glass' ? vec3(1.0, 0.72, 0.4).mul(0.06) : v.colour.mul(light);
+    // (the statues' floods fall off in their hollows as the travertine's do, so the carving reads at night too)
+    carvedStone.stone.material.emissiveNode = carvedStone.stone.colour.mul(light).mul(float(1.12).sub(carvedStone.shelter.mul(0.4)));
+    carvedMarble.stone.material.emissiveNode = carvedMarble.stone.colour.mul(light).mul(float(1.12).sub(carvedMarble.shelter.mul(0.4)));
     for (const id of Object.keys(stones) as MaterialId[]) {
       const { material, colour } = stones[id];
       if (id === 'opening') {
