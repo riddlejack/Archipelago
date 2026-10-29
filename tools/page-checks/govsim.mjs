@@ -11,6 +11,7 @@
 //          (rest, the low flight, rest again by default: Australia's October 10 numbers 15.4, 26, 15.4 with the surf
 //          building to 18.2 not modelled). A cost may be a range a:b, ramped across its third.
 // --px     the drawing buffer at tier 0 (his window: 4000 x 2400 = 9.6e6); --dpr its pixels per CSS px (for the boosts).
+// --detailcost  each detail rung's GPU cost over the one below (THE DETAIL RUNGS; default 1.3,1.4); none: --detailcost 99,99.
 //
 // The model. A display at --hz; the engine's loop as engine.ts runs it (a frame drawn when the stride's periods have
 // passed since the last drawn one, by the frames' own timestamps); a drawn frame costs the main thread 2 ms and the GPU
@@ -38,6 +39,7 @@ const HZ = Number(arg('hz', 120));
 const SECONDS = Number(arg('seconds', 60));
 const PX = Number(arg('px', 9.6e6));
 const DPR = Number(arg('dpr', 2));
+const DETAILC = String(arg('detailcost', '1.3,1.4')).split(',').map(Number);
 const GPU = String(arg('gpu', '15.4,26,15.4')).split(',').map((s) => s.split(':').map(Number));
 const POLICIES = arg('policy', 'both') === 'both' ? ['old', 'sixty'] : [arg('policy', 'sixty')];
 const AASTEP = has('aastep');
@@ -94,6 +96,7 @@ function run(policy) {
       const scale = sp.scale;
       let g = costAt(t / 1000) * (0.35 + 0.65 * scale * scale);
       if (gov.postAA) g *= 0.87;
+      for (let d = 0; d < (gov.detail ?? 0); d++) g *= DETAILC[d] ?? 1;
       if (gov.tier >= 3) g *= 0.95;
       g *= Math.exp(0.06 * gauss(r));
       if (r() < 1 / 40) g *= 1.5;
@@ -105,7 +108,7 @@ function run(policy) {
       gov.gpu(done - submit);
       // Chrome's pipeline shows a frame begun at vsync t no sooner than t + 2 periods, later only if its GPU work ends later
       const showAt = Math.max(t + 2 * V, Math.ceil(done / V - 1e-6) * V);
-      const key = `t${gov.tier}${gov.postAA ? 'aa' : ''}${gov.boost ? ` x${sp.scale}` : ''} /${stride}`;
+      const key = `t${gov.tier}${gov.postAA ? 'aa' : ''}${gov.boost ? ` x${sp.scale}` : ''}${gov.detail ? ` d${gov.detail}` : ''} /${stride}`;
       if (lastShown) shown.push([showAt - lastShown, key, stride]);
       lastShown = showAt;
       lastDrawn = t;
@@ -114,7 +117,7 @@ function run(policy) {
       next = Math.max(next, Math.ceil((done - V) / V - 1e-6) * V, Math.ceil(submit / V - 1e-6) * V);
     }
     gov.tick(raw, t, drew);
-    const key = `tier ${gov.tier}${gov.postAA ? ' post-aa' : ''}${gov.boost ? ` x${gov.spec.scale}` : ''} @${Math.round(HZ / gov.stride)} Hz`;
+    const key = `tier ${gov.tier}${gov.postAA ? ' post-aa' : ''}${gov.boost ? ` x${gov.spec.scale}` : ''}${gov.detail ? ` d${gov.detail}` : ''} @${Math.round(HZ / gov.stride)} Hz`;
     held.set(key, (held.get(key) ?? 0) + (next - t));
     t = next;
   }

@@ -552,6 +552,10 @@
 //   The engine's own sheds need no line: the sea steps at 1/60 s where its cells are 0.8 m or more (water/index.ts),
 //   the plant kit and the trees draw within half their budget at 0.7 of each plant's size on screen (kit/plants,
 //   heard through `ground: ctx`), the gulls stand down (touches/gulls.ts); ?floorshed=water,kit,touches|none (lab).
+//   The other way: `ctx.governor.detail` (0, 1 or 2) is the detail rung over tier 0 (governor.ts, THE DETAIL RUNGS),
+//   taken only where the GPU's time says the island keeps 60 with room, and `ctx.governor.onDetail((level) => ...)`
+//   tells an island when to add its own: what max detail lifts (`ctx.detailMax`, detail.ts) that a visitor's frame
+//   can afford and that can change while it runs, a part at 1 and more at 2, given back at 0. ?detailrung=<n> holds one.
 //   ?floor=on (lab) holds it true from the mount.
 //   `ctx.requestFrame()` asks for one drawn frame (hooks included) whatever the tier, and while paused: for an
 //   island whose picture changed by something other than the camera (a record's minute, a toy).

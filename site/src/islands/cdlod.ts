@@ -150,6 +150,8 @@ export interface Patches {
   info: () => { patches: number; levels: number; quad0: number; windows: string[] };
   /** Detail windows asked for and not yet laid (loading, or on their way to the GPU): a capture draws until 0. */
   pending: () => number;
+  /** THE DETAIL RUNGS (governor.ts): the error a node may show, as a share of the tune's, from the next update. */
+  errorScale: (share: number) => void;
   dispose: () => void;
 }
 
@@ -306,7 +308,8 @@ export function makePatches(o: {
 }): Patches {
   const { hf } = o;
   const EDGE_PX = o.tune?.[0] || TUNE.edge;
-  const ERROR_PX = o.tune?.[1] || TUNE.error;
+  const ERROR_TUNED = o.tune?.[1] || TUNE.error;
+  let ERROR_PX = ERROR_TUNED;
   const PATCH = Math.max(2, Math.round((o.tune?.[2] || TUNE.patch) / 2) * 2);
   const W = hf.width;
   const D = hf.depth;
@@ -1007,6 +1010,11 @@ export function makePatches(o: {
     detail,
     height,
     info: () => ({ patches: n, levels: count, quad0, windows: hf.windows.map((w) => w.name), windowEdgeMs: Math.round(windowEdgeMs * 10) / 10, windowEdgeSliceMs: Math.round(windowEdgeSliceMs * 10) / 10 }),
+    errorScale: (share: number) => {
+      if (ERROR_PX === ERROR_TUNED * share) return;
+      ERROR_PX = ERROR_TUNED * share;
+      lastKey = '';
+    },
     pending: () => {
       let k = sending.length;
       for (const s of state.values()) if (s.loading) k++;

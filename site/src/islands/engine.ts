@@ -901,7 +901,7 @@ async function build(
       if (labSky && !night) light.fill.intensity = 0;
     }
     // the slab's map, and the near map fitted to this frame's view (light.ts)
-    light.update(detailMax ? MAX_SHADOW : governor.spec.shadow, camera, heightAt);
+    light.update(detailMax || (governor.detail >= 2 && governor.tier === 0) ? MAX_SHADOW : governor.spec.shadow, camera, heightAt);
     // the moving casters: only the near maps holding them are redrawn when they move (light.ts, Movers); under `dynamic` every map is redrawn whole
     light.moving(ctx.shadows.dynamic ? NO_MOVERS : ctx.shadows.moving);
     if (ctx.shadows.dynamic || shadowsOwed()) light.invalidate();
@@ -1398,6 +1398,14 @@ async function build(
     }
   });
   rig.drift = !governor.spec.still;
+  // THE DETAIL RUNGS (governor.ts): the engine's own. From 1 the ground's patches split to half the error (max detail's
+  // tune has it already); at 2 the slab's shadow map is MAX_SHADOW a side (light.update, below). Islands add their own.
+  const detailNow = (level: number): void => {
+    patches?.errorScale(level >= 1 && !detailMax ? 0.5 : 1);
+    dirty = true;
+  };
+  detailNow(governor.detail);
+  const stopDetailWatch = governor.onDetail(detailNow);
   rig.onInput = () => {
     dirty = true;
   };
@@ -1991,6 +1999,7 @@ async function build(
       document.removeEventListener('visibilitychange', onVisibility);
       dprQuery?.removeEventListener('change', onDpr);
       stopTierWatch();
+      stopDetailWatch();
       if (labDoor) window.removeEventListener('keydown', onLabKey);
       holdDescent = null;
       flight?.done();
