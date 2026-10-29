@@ -13,9 +13,13 @@
 // a palm of martyrdom). The stone is materials.ts's `statue` (and `marble` for Peter and Paul): one block, no
 // courses.
 //
-// THREE LEVELS, for the count (cost): the 88 colonnade saints and the 44 on the corridors are `saint` (about 2,000
-// triangles each, about 270,000 for the 132), the façade's thirteen are `near` (about 7,500), Peter and Paul, seen
-// from ten metres at the foot of the steps, `close` (about 10,000). All are set down as instances, one draw per stance.
+// THREE LEVELS, for the count (cost): the 88 colonnade saints and the 44 on the corridors are `saint` (2,180 to 2,410
+// triangles each, about 300,000 for the 132), the façade's thirteen are `near` (7,000 to 7,600), Peter and Paul, seen
+// from ten metres at the foot of the steps, `close` (about 10,500). All are set down as instances, one draw per
+// stance. Every statue together: about 412,000 triangles where the old figures (442 to 476 each) were about 67,000.
+// Measured October 29 at his window, tier 0, beside other threads' headless Chromes: no difference in frame time
+// above the noise (the start view's median 16.0 and 25.4 ms before, 17.5 and 24.2 after, in two rounds); the
+// island's build is about 150 ms longer (the bake of the finer figures and their carving).
 //
 // DRAWN FROM WHAT
 //  - Jack's frames DSC_7086 (the north arm's saints from the square: about a third as wide as they are high with
