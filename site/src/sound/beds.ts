@@ -3,7 +3,7 @@
 // audibly. A bed starts silent and fades to its level; set() moves the level (a section coming into view, a drag's
 // speed), stop() fades it out and lets it go. Levels are each bed's own: 1 is its designed loudness, and the room's
 // mix (scenes.ts) sets how loud that is in the room.
-import { biquad, driver, follow, gainNode, highpass1, lowpass1, makeBuffer, noiseLoop, rng, wander, gauss } from './synth';
+import { biquad, driver, follow, gainNode, highpass1, loopable, lowpass1, makeBuffer, noiseLoop, rng, wander, gauss } from './synth';
 
 export interface Bed {
   out: GainNode;
@@ -382,4 +382,172 @@ export function rain(ctx: BaseAudioContext, dest: AudioNode, o: RainOpts = {}): 
     s.sources.push(src);
   }
   return s.bed;
+}
+
+/** A looped stereo buffer whose two sides are filled by `fill` (n + fade samples each, folded seamless), started at a
+ *  random point and pushed onto the bed's sources. */
+function loopInto(ctx: BaseAudioContext, s: ReturnType<typeof shell>, dest: AudioNode, secs: number, seed: number, fill: (d: Float32Array, r: () => number) => void) {
+  const sr = ctx.sampleRate, n = Math.round(secs * sr), fade = Math.round(Math.min(1.5, secs / 4) * sr);
+  const buf = ctx.createBuffer(2, n, sr);
+  for (let c = 0; c < 2; c++) {
+    const r = rng(seed * 7 + c * 101);
+    const d = new Float32Array(n + fade);
+    fill(d, r);
+    buf.copyToChannel(loopable(d, fade) as Float32Array<ArrayBuffer>, c);
+  }
+  const src = ctx.createBufferSource();
+  src.buffer = buf; src.loop = true;
+  src.connect(dest);
+  src.start(ctx.currentTime, rng(seed)() * secs);
+  s.sources.push(src);
+  return src;
+}
+
+/** The RMS of a buffer's samples. */
+const rms = (d: Float32Array) => { let e = 0; for (let k = 0; k < d.length; k++) e += d[k] * d[k]; return Math.sqrt(e / d.length) || 1; };
+
+export interface RiverOpts { seed?: number; level?: number; fadeIn?: number; distance?: number }
+
+/** A river heard from some way off (Wyoming's Snake River from the bluff, round two of the review: fainter,
+ *  and real water, not a boil): the broad smooth wash of the water and, under it, the riffles' low gurgle in
+ *  small clusters, as water over stones makes it. Far water loses its highs first, so nothing much above 2 kHz and
+ *  no close plips; its surge is slow, over seconds. (The first try, `brook`, churned its noise's loudness every
+ *  millisecond and scattered bright bubbles up to 2.4 kHz: that is the sizzle of a frying pan.) `distance` 0 the
+ *  bank, 1 the edge of hearing. */
+export function river(ctx: BaseAudioContext, dest: AudioNode, o: RiverOpts = {}): Bed {
+  const { seed = 51, level = 1, fadeIn = 3, distance = 0.6 } = o;
+  const s = shell(ctx, dest, level, fadeIn);
+  const sr = ctx.sampleRate;
+  const lp = biquad(ctx, 'lowpass', 1900 - 1100 * distance, 0.5), hp = biquad(ctx, 'highpass', 110, 0.6);
+  lp.connect(hp).connect(s.out);
+  for (const [i, secs] of [[0, 13.1], [1, 17.9]] as const) {
+    loopInto(ctx, s, lp, secs, seed * 61 + i, (d, r) => {
+      const n = d.length;
+      for (let k = 0; k < n; k++) d[k] = r() * 2 - 1;
+      lowpass1(d, sr, 950); lowpass1(d, sr, 1200); highpass1(d, sr, 140);
+      const w = rms(d);
+      const ph = [r(), r(), r()].map((x) => x * 2 * Math.PI);
+      for (let k = 0; k < n; k++) {
+        const t = k / sr;
+        d[k] *= (0.06 / w) * (0.82 + 0.1 * Math.sin(2 * Math.PI * 0.11 * t + ph[0]) + 0.06 * Math.sin(2 * Math.PI * 0.37 * t + ph[1]) + 0.03 * Math.sin(2 * Math.PI * 0.83 * t + ph[2]));
+      }
+      // the riffles: clusters of two to six low bubbles (200 to 600 Hz), a few clusters a second
+      const g = new Float32Array(n);
+      let t = 0;
+      while (true) {
+        t += -Math.log(r() + 1e-9) / (3.2 - 1.4 * distance);
+        const at = Math.floor(t * sr);
+        if (at >= n - sr * 0.4) break;
+        const base = 200 * 2 ** (r() * 1.6);
+        for (let j = 0, m = 2 + Math.floor(r() * 5); j < m; j++) bubbleInto(g, sr, at + Math.floor(r() * 0.14 * sr), base * (0.8 + 0.5 * r()), 0.022 * Math.exp(gauss(r) * 0.5));
+      }
+      lowpass1(g, sr, 1700);
+      for (let k = 0; k < n; k++) d[k] += g[k];
+    });
+  }
+  return s.bed;
+}
+
+export interface SageOpts { seed?: number; level?: number; fadeIn?: number; strength?: number; gustiness?: number }
+
+/** Wind through sagebrush in open country (round two): a soft airy rush with no low rumble
+ *  (`wind`'s body is for big weather over ice), and the dry rustle of the bushes' small stiff leaves, which comes
+ *  only with the gusts and goes in the lulls. `strength` 0..1 how windy; `gustiness` how much it comes and goes. */
+export function sage(ctx: BaseAudioContext, dest: AudioNode, o: SageOpts = {}): Bed {
+  const { seed = 52, level = 1, fadeIn = 3, strength = 0.5, gustiness = 0.7 } = o;
+  const s = shell(ctx, dest, level, fadeIn);
+  const sr = ctx.sampleRate;
+  const gust = wander(seed, 1.4), fl = wander(seed + 3, 5);
+  // the breeze: pink noise in a broad band that rises a little with each gust
+  const bp = biquad(ctx, 'bandpass', 600, 0.45), hp = biquad(ctx, 'highpass', 200, 0.6), bg = gainNode(ctx, 0);
+  s.sources.push(noiseLoop(ctx, 'pink', bp, { seed: seed + 1 }));
+  bp.connect(hp).connect(bg).connect(s.out);
+  // the rustle: leaf against leaf in tiny bursts (two to six contacts within a few ms), dry and high
+  const rbp = biquad(ctx, 'bandpass', 3600, 0.55), rlp = biquad(ctx, 'lowpass', 8500, 0.5), rg = gainNode(ctx, 0);
+  rbp.connect(rlp).connect(rg).connect(s.out);
+  for (const [i, secs] of [[0, 6.7], [1, 8.3]] as const) {
+    loopInto(ctx, s, rbp, secs, seed * 17 + i, (d, r) => {
+      let t = 0;
+      while (true) {
+        t += -Math.log(r() + 1e-9) / 85;
+        const at = Math.floor(t * sr);
+        if (at >= d.length - sr * 0.05) break;
+        const a0 = 0.05 * Math.exp(gauss(r) * 0.7);
+        for (let j = 0, m = 2 + Math.floor(r() * 5); j < m; j++) {
+          const c = at + Math.floor(r() * 0.022 * sr), tau = (0.12 + 0.5 * r()) * 1e-3 * sr, a = a0 * (0.4 + 0.6 * r());
+          for (let k = 0; k < tau * 6 && c + k < d.length; k++) d[c + k] += a * (r() * 2 - 1) * Math.exp(-k / tau);
+        }
+      }
+    });
+  }
+  const body = 0.3 + 0.7 * strength;
+  s.parts.push(driver(ctx, 0.25, (t0, t1) => {
+    follow(bg.gain, t0, t1, 0.25, (t) => body * (1 - gustiness + gustiness * gust(t)) * 0.9);
+    follow(bp.frequency, t0, t1, 0.25, (t) => 380 + 700 * gust(t));
+    follow(rg.gain, t0, t1, 0.12, (t) => strength * 1.8 * Math.max(0, gust(t) - 0.32) ** 1.3 * (0.75 + 0.5 * fl(t)));
+  }));
+  return s.bed;
+}
+
+export interface SandOpts { seed?: number; level?: number; fadeIn?: number; wind?: number }
+export interface SandBed extends Bed { stir(v: number, seconds?: number): void }
+
+/** Blown sand over the dunes (Arrakis): the grains' hiss, a fine dry sheet of it (finer than snow's ticks), swelling
+ *  with the gusts over a soft breeze, and now and then sand sliding off a crest, a soft pour. `stir(v)` 0..1 is the
+ *  ground waking under it: the hiss rises and shivers, as the sand does over a worm's approach. */
+export function sand(ctx: BaseAudioContext, dest: AudioNode, o: SandOpts = {}): SandBed {
+  const { seed = 53, level = 1, fadeIn = 3, wind: w = 0.5 } = o;
+  const s = shell(ctx, dest, level, fadeIn);
+  const sr = ctx.sampleRate;
+  const gust = wander(seed, 1.1);
+  const hp = biquad(ctx, 'highpass', 2600, 0.6), air = biquad(ctx, 'peaking', 6500, 0.8, 3), lp = biquad(ctx, 'lowpass', 11000, 0.5);
+  const hg = gainNode(ctx, 0), trem = gainNode(ctx, 1), stirG = gainNode(ctx, 0);
+  hp.connect(air).connect(lp).connect(hg).connect(trem).connect(s.out);
+  for (const [i, secs] of [[0, 5.9], [1, 7.7]] as const) {
+    loopInto(ctx, s, hp, secs, seed * 23 + i, (d, r) => {
+      let t = 0;
+      while (true) {
+        t += -Math.log(r() + 1e-9) / 1400;
+        const at = Math.floor(t * sr);
+        if (at >= d.length - 64) break;
+        const a = 0.03 * Math.exp(gauss(r) * 0.6), tau = (0.05 + 0.2 * r()) * 1e-3 * sr;
+        for (let k = 0; k < tau * 6; k++) d[at + k] += a * (r() * 2 - 1) * Math.exp(-k / tau);
+      }
+    });
+  }
+  // the ground waking: more grains, shivering at 11 Hz
+  hp.connect(stirG).connect(trem);
+  const lfo = ctx.createOscillator(), depth = gainNode(ctx, 0);
+  lfo.frequency.value = 11; lfo.connect(depth).connect(trem.gain); lfo.start();
+  s.sources.push(lfo);
+  // the breeze under it
+  const bp = biquad(ctx, 'bandpass', 800, 0.5), bg = gainNode(ctx, 0);
+  s.sources.push(noiseLoop(ctx, 'pink', bp, { seed: seed + 1 }));
+  bp.connect(bg).connect(s.out);
+  // a pour off a crest every eight seconds or so: a soft band of noise that swells and slides down
+  const pbp = biquad(ctx, 'bandpass', 2200, 0.9), pg = gainNode(ctx, 0);
+  s.sources.push(noiseLoop(ctx, 'pink', pbp, { seed: seed + 2 }));
+  pbp.connect(pg).connect(s.out);
+  const r = rng(seed * 3);
+  let next = ctx.currentTime + 2 + 4 * r();
+  s.parts.push(driver(ctx, 0.25, (t0, t1) => {
+    follow(hg.gain, t0, t1, 0.25, (t) => (0.35 + 0.9 * w) * (0.45 + 0.75 * gust(t)));
+    follow(bg.gain, t0, t1, 0.25, (t) => 0.5 * w * (0.4 + 0.6 * gust(t)));
+    while (next < t1) {
+      const len = 1.4 + 1.8 * r(), a = 0.35 + 0.35 * r();
+      pg.gain.setValueAtTime(0.0001, next);
+      pg.gain.exponentialRampToValueAtTime(a, next + len * 0.35);
+      pg.gain.exponentialRampToValueAtTime(0.0001, next + len);
+      pbp.frequency.setValueAtTime(2800, next);
+      pbp.frequency.exponentialRampToValueAtTime(1400, next + len);
+      next += 5 + 7 * r();
+    }
+  }));
+  const bed = s.bed as SandBed;
+  bed.stir = (v, sec = 1) => {
+    const t = ctx.currentTime, x = Math.max(0, Math.min(1, v));
+    stirG.gain.setTargetAtTime(1.6 * x, t, sec / 3);
+    depth.gain.setTargetAtTime(0.55 * x, t, sec / 3);
+  };
+  return bed;
 }

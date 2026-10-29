@@ -3,11 +3,11 @@
 // (site/src/sound/), at the site's loudness. tools/sound/render.mjs bundles this and calls render(id).
 // Where a moment has a scene (Abisko's room, its island) the candidate drives that scene with a made-up state (a
 // scroll through photographs of different winds, a drag, clicks), so it sounds as the room does.
-import { brook, lakeEdge, rain, roomTone, snow, surf, wind } from '../../site/src/sound/beds';
+import { brook, lakeEdge, rain, river, roomTone, sage, sand, snow, surf, wind } from '../../site/src/sound/beds';
 import { createMix, type Mix, type SPACES } from '../../site/src/sound/mix';
 import { abiskoBeds, type DayKind } from '../../site/src/sound/scenes/abisko';
 import { abiskoIsland } from '../../site/src/sound/scenes/islands';
-import { candleBuffer, dragVoice, dropBuffer, iceCrack, stoneBuffer, thumpBuffer, whoosh, worm, type CandleKind, type CrackKind, type WormKind } from '../../site/src/sound/shots';
+import { candleBuffer, dragVoice, dropBuffer, iceCrack, matchBuffer, stoneBuffer, thumpBuffer, thumperBuffer, wakeVoice, whoosh, worm, wormRise, type CandleKind, type CrackKind, type MatchKind, type ThumperKind, type WakeKind, type WormKind, type WormKind2 } from '../../site/src/sound/shots';
 import { biquad, playBuffer, rng } from '../../site/src/sound/synth';
 
 interface Sample { id: string; seconds: number; space?: keyof typeof SPACES; build(ctx: BaseAudioContext, m: Mix): void }
@@ -154,6 +154,66 @@ const S: Sample[] = [
       // the valley: the shower on the trees, under fog
       const rn = rain(c, m.beds, { heavy: kind === 'lift' ? 0.6 : 0.3, leaves: 0.8, level: 0, seed: 93 });
       setAt(c, 8.2, () => rn.set(kind === 'hush' ? 0.7 : 1, 2.5));
+    },
+  })),
+
+  // ---- Round two (October 29, afternoon): the four moments Jack sent back ----
+
+  // 3. Wyoming's island, again: calmer and quieter, the river fainter, the sage's wind, real water
+  { id: 'wyoming-r2-a-far', seconds: 16, build: (c, m) => { river(c, m.beds, { distance: 0.65, level: 0.4, fadeIn: 2 }); sage(c, m.beds, { strength: 0.3, gustiness: 0.6, level: 0.45, fadeIn: 2, seed: 61 }); } },
+  { id: 'wyoming-r2-b-sage', seconds: 16, build: (c, m) => { sage(c, m.beds, { strength: 0.55, gustiness: 0.8, level: 0.7, fadeIn: 2, seed: 62 }); river(c, m.beds, { distance: 0.9, level: 0.3, fadeIn: 2 }); } },
+  { id: 'wyoming-r2-c-quiet', seconds: 16, build: (c, m) => { river(c, m.beds, { distance: 1, level: 0.3, fadeIn: 2 }); sage(c, m.beds, { strength: 0.22, gustiness: 0.9, level: 0.45, fadeIn: 2, seed: 63 }); } },
+
+  // 7. Elevation's lake, again: the hand dragged through the water (two passes), a click's stone after each
+  ...(['wake', 'paddle', 'trail'] as WakeKind[]).map((kind, i) => ({
+    id: `elevation-r2-${ABC[i]}-${kind}`, seconds: 13, space: 'valley' as const,
+    build: (c: BaseAudioContext, m: Mix) => {
+      lakeEdge(c, m.beds, { calm: 0.8, level: 0.7, fadeIn: 1 });
+      const v = wakeVoice(c, m.fx, kind, 7 + i);
+      for (const [a, b] of [[1, 5], [8, 10.2]]) {
+        for (let t = a; t < b; t += 0.03) v.set(0.9 * Math.sin((Math.PI * (t - a)) / (b - a)) ** 0.8, b - a > 3 ? 1 : -1, t);
+        v.set(0, 0, b);
+      }
+      for (const t of [6.4, 11]) {
+        const st = stoneBuffer(c, 1, Math.floor(t));
+        playBuffer(c, st, m.fx, t, { gain: 1, pan: 0.1 });
+        playBuffer(c, st, m.wet, t, { gain: 0.3 });
+      }
+    },
+  })),
+
+  // 8. Arrakis, again: a sound-alike after Dune: Part Two built from scratch (no film audio). The dunes toy's own
+  // timeline: the thumper planted at 1 s and beating every 0.8 s through the approach (2.6 s) and the sink (3.2 s),
+  // the breach at 6.8 s, the hold, the dive at 11.4 s
+  ...([['machine', 'growl'], ['heavy', 'cavern'], ['far', 'far']] as [ThumperKind, WormKind2][]).map(([th, wk], i) => ({
+    id: `arrakis-r2-${ABC[i]}-${th}`, seconds: 18, space: 'open' as const,
+    build: (c: BaseAudioContext, m: Mix) => {
+      const bed = sand(c, m.beds, { wind: 0.55, level: 0.8, fadeIn: 1, seed: 84 + i });
+      const beat = thumperBuffer(c, th, 3 + i);
+      for (let k = 0; k < 8; k++) {
+        const t = 1 + 0.8 * k;
+        // through the sink the thumper rides down into the hole: each beat fainter
+        const sinking = Math.max(0, Math.min(1, (t - 3.6) / 3.2));
+        playBuffer(c, beat, m.fx, t, { gain: (th === 'far' ? 0.45 : 0.75) * (1 - 0.7 * sinking), pan: -0.1 });
+      }
+      setAt(c, 2.1, () => bed.stir(0.6, 1.5));
+      setAt(c, 3.6, () => bed.stir(1, 2));
+      setAt(c, 9.2, () => bed.stir(0.3, 2));
+      setAt(c, 15, () => bed.stir(0, 3));
+      wormRise(c, m.fx, m.wet, 1, { kind: wk, gain: th === 'far' ? 0.2 : 0.26, pan: 0.15, seed: 5 + i });
+    },
+  })),
+
+  // 9. Jerusalem's nave, again: a match struck to light a candle, three candles
+  ...(['match', 'shake', 'close'] as MatchKind[]).map((kind, i) => ({
+    id: `holy-r2-${ABC[i]}-${kind}`, seconds: 14, space: 'nave' as const,
+    build: (c: BaseAudioContext, m: Mix) => {
+      roomTone(c, m.beds, { level: 0.3, fadeIn: 1 });
+      [0.8, 5.2, 9.6].forEach((t, k) => {
+        const b = matchBuffer(c, kind, k + 1);
+        playBuffer(c, b, m.fx, t, { gain: 1.4, pan: [-0.3, 0.25, 0][k] });
+        playBuffer(c, b, m.wet, t, { gain: kind === 'close' ? 0.4 : 0.9 });
+      });
     },
   })),
 ];

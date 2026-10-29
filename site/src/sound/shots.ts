@@ -2,7 +2,7 @@
 // cloud passing). Most are built sample by sample into a buffer at the moment they are asked for (a few ms of work),
 // because the physics is easiest there: lake ice's descending "pew" is dispersion, a drop's "plip" a bubble's ring.
 import { bubbleInto } from './beds';
-import { biquad, gainNode, gauss, highpass1, lowpass1, makeBuffer, noiseLoop, normalize, playBuffer, rng, wander, driver, follow } from './synth';
+import { biquad, gainNode, gauss, highpass1, loopable, lowpass1, makeBuffer, noiseLoop, normalize, playBuffer, rng, wander, driver, follow } from './synth';
 
 export type CrackKind = 'sing' | 'boom' | 'snap';
 export interface CrackOpts { kind?: CrackKind; strength?: number; pan?: number; seed?: number; gain?: number }
@@ -397,4 +397,328 @@ export function dragVoice(ctx: BaseAudioContext, dest: AudioNode, kind: 'air' | 
     },
     stop() { out.gain.setTargetAtTime(0, ctx.currentTime, 0.1); for (const s of srcs) s.stop(ctx.currentTime + 0.6); },
   };
+}
+
+// ---- Round two (October 29, after Jack's picks): the sounds he sent back, redone ----
+
+/** A two-pole band-pass over an array in place (RBJ's constant-peak form): a resonance for buffer-built sounds. */
+function bandpass2(d: Float32Array, sr: number, f: number, q: number) {
+  const w = 2 * Math.PI * f / sr, al = Math.sin(w) / (2 * q), a0 = 1 + al;
+  const b0 = al / a0, b2 = -al / a0, a1 = -2 * Math.cos(w) / a0, a2 = (1 - al) / a0;
+  let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+  for (let k = 0; k < d.length; k++) {
+    const x = d[k], y = b0 * x + b2 * x2 - a1 * y1 - a2 * y2;
+    x2 = x1; x1 = x; y2 = y1; y1 = y; d[k] = y;
+  }
+}
+
+/** Slow random flicker 0..1 for a buffer: noise smoothed to about `hz`, scaled to its own spread. */
+function flicker(n: number, sr: number, hz: number, r: () => number): Float32Array {
+  const f = new Float32Array(n);
+  for (let k = 0; k < n; k++) f[k] = r() * 2 - 1;
+  lowpass1(f, sr, hz); lowpass1(f, sr, hz);
+  let m = 0; for (let k = 0; k < n; k++) m = Math.max(m, Math.abs(f[k]));
+  for (let k = 0; k < n; k++) f[k] = 0.5 + 0.5 * f[k] / (m || 1);
+  return f;
+}
+
+export type WakeKind = 'wake' | 'paddle' | 'trail';
+const WAKE: Record<WakeKind, { lo: number; hi: number; rate: number; wash: number; washHz: number; release: number; push: number }> = {
+  // a hand drawn steadily through the water: a continuous swish of fine entrained bubbles over the water's wash
+  wake: { lo: 320, hi: 1300, rate: 150, wash: 0.5, washHz: 700, release: 0.18, push: 0.5 },
+  // a paddle: heavier and lower, more of the water pushed aside, fewer and bigger bubbles
+  paddle: { lo: 170, hi: 700, rate: 85, wash: 0.8, washHz: 480, release: 0.25, push: 1 },
+  // the wake, lighter, and the water swirling on behind the hand after it stops
+  trail: { lo: 380, hi: 1500, rate: 120, wash: 0.45, washHz: 750, release: 0.7, push: 0.35 },
+};
+
+/** Something dragged through calm water (Elevation's lake, round two: not drops, "actually dragging something
+ *  through the water"): one continuous voice, its loudness and brightness following the drag's speed. Water's
+ *  sound is its bubbles: sparse and each one clear they are drops (the first try); dense and overlapping, the many
+ *  small bubbles a moving hand pulls under merge into a liquid swish, on the wash of the water pushed aside. */
+export function wakeVoice(ctx: BaseAudioContext, dest: AudioNode, kind: WakeKind = 'wake', seed = 1) {
+  const k0 = WAKE[kind], sr = ctx.sampleRate, secs = 4.3, n = Math.round(secs * sr), fade = Math.round(0.6 * sr);
+  const buf = ctx.createBuffer(2, n, sr);
+  for (let c = 0; c < 2; c++) {
+    const r = rng(seed * 211 + c * 7);
+    const d = new Float32Array(n + fade);
+    let t = 0;
+    while (true) {
+      t += -Math.log(r() + 1e-9) / k0.rate;
+      const at = Math.floor(t * sr);
+      if (at >= d.length - sr * 0.1) break;
+      bubbleInto(d, sr, at, k0.lo * (k0.hi / k0.lo) ** r(), 0.02 * Math.exp(gauss(r) * 0.55));
+    }
+    // the wash, sloshing a few times a second as the water folds round
+    const w = new Float32Array(d.length);
+    for (let k = 0; k < w.length; k++) w[k] = r() * 2 - 1;
+    lowpass1(w, sr, k0.washHz); lowpass1(w, sr, k0.washHz * 1.4); highpass1(w, sr, 120);
+    const sl = flicker(w.length, sr, 5, r);
+    for (let k = 0; k < d.length; k++) d[k] += w[k] * k0.wash * (0.35 + 0.9 * sl[k]) * 0.6;
+    buf.copyToChannel(loopable(d, fade) as Float32Array<ArrayBuffer>, c);
+  }
+  normalize(buf, 0.9);
+  const src = ctx.createBufferSource();
+  src.buffer = buf; src.loop = true;
+  const lp = biquad(ctx, 'lowpass', 600, 0.5), g = gainNode(ctx, 0), pan = ctx.createStereoPanner();
+  src.connect(lp).connect(g).connect(pan).connect(dest);
+  src.start(ctx.currentTime, rng(seed)() * secs);
+  // the push: the water's low heave in front of the hand
+  const plp = biquad(ctx, 'lowpass', 220, 0.6), pg = gainNode(ctx, 0);
+  const push = noiseLoop(ctx, 'brown', plp, { seed: seed + 3 });
+  plp.connect(pg).connect(pan);
+  let level = 0;
+  return {
+    /** speed 0..1 (the drag's speed, clamped), dir -1..1 for the pan */
+    set(speed: number, dir = 0, at = ctx.currentTime) {
+      const v = Math.max(0, Math.min(1, speed));
+      const tc = v >= level ? 0.06 : k0.release;
+      level = v;
+      g.gain.setTargetAtTime(0.5 * v ** 1.1, at, tc);
+      lp.frequency.setTargetAtTime(500 + 3200 * v, at, tc);
+      pg.gain.setTargetAtTime(k0.push * 0.4 * v ** 1.5, at, tc);
+      pan.pan.setTargetAtTime(Math.max(-0.6, Math.min(0.6, dir * 0.5)), at, 0.25);
+    },
+    stop() { g.gain.setTargetAtTime(0, ctx.currentTime, 0.2); pg.gain.setTargetAtTime(0, ctx.currentTime, 0.2); src.stop(ctx.currentTime + 1.2); push.stop(ctx.currentTime + 1.2); },
+  };
+}
+
+export type MatchKind = 'match' | 'shake' | 'close';
+/** A candle lit with a match (Jerusalem's nave, round two: a match struck to light a candle).
+ *  The strike: the head dragged over the box's strip, a rasp of tiny catches (stick-slip) through the thin card's
+ *  ring; the flare: the head catching, a bright "fssh" with its sputter; the match's own flame, a soft "fff" that
+ *  flickers; then, as it is held to the wick, the wick taking: a soft low "fwup", a crackle of wax, and the candle's
+ *  flame, almost nothing. `shake` ends with the match shaken out (two quick swishes and the flame's "pff"); `close`
+ *  is nearer: more strike and box, the wick louder. */
+export function matchBuffer(ctx: BaseAudioContext, kind: MatchKind = 'match', seed = 1): AudioBuffer {
+  const sr = ctx.sampleRate;
+  const secs = kind === 'shake' ? 3.4 : 3.0;
+  return normalize(makeBuffer(ctx, secs, 1, (_c, d) => {
+    const r = rng(seed * 313 + (kind === 'close' ? 5 : 0));
+    const n = d.length, close = kind === 'close';
+    // 1. the strike: 140 ms, catches coming faster and harder at the middle of the stroke
+    const sLen = Math.floor((close ? 0.16 : 0.14) * sr);
+    const st = new Float32Array(sLen + Math.floor(0.05 * sr));
+    for (let t = 0; t < sLen;) {
+      const x = t / sLen, env = Math.sin(Math.PI * Math.min(1, x * 1.15)) ** 0.7;
+      const a = env * 0.4 * Math.exp(gauss(r) * 0.6), tau = (0.06 + 0.2 * r()) * 1e-3 * sr;
+      for (let k = 0; k < tau * 6; k++) st[t + k] += a * (r() * 2 - 1) * Math.exp(-k / tau);
+      t += Math.max(1, Math.floor(sr / (1200 + 3000 * env) * (0.4 + 1.2 * r())));
+    }
+    highpass1(st, sr, 900); highpass1(st, sr, 900); lowpass1(st, sr, 9500);
+    // the box's card rings faintly under the rasp
+    const box = st.slice();
+    bandpass2(box, sr, 540 + 80 * r(), 7);
+    const box2 = st.slice();
+    bandpass2(box2, sr, 1260 + 150 * r(), 9);
+    for (let k = 0; k < st.length; k++) d[k] += st[k] + (box[k] * 1.6 + box2[k] * 1.1) * (close ? 1.6 : 1);
+    // 2. the flare, as the stroke ends: a sharp bright hiss and the head's sputter
+    const f0 = Math.floor(sLen * 0.8);
+    const fl = new Float32Array(Math.floor(0.5 * sr));
+    for (let k = 0; k < fl.length; k++) fl[k] = (r() * 2 - 1) * Math.min(1, k / (0.003 * sr)) * Math.exp(-k / (0.11 * sr));
+    highpass1(fl, sr, 1700); lowpass1(fl, sr, 12000);
+    for (let k = 0; k < fl.length && f0 + k < n; k++) d[f0 + k] += fl[k] * 0.55;
+    for (let t = 0; t < 0.4;) {
+      t += -Math.log(r() + 1e-9) / (140 * Math.exp(-t / 0.12) + 6);
+      const at = f0 + Math.floor(t * sr), a = 0.25 * Math.exp(gauss(r) * 0.6) * Math.exp(-t / 0.2), tau = (0.05 + 0.12 * r()) * 1e-3 * sr;
+      for (let k = 0; k < tau * 6 && at + k < n; k++) d[at + k] += a * (r() * 2 - 1) * Math.exp(-k / tau);
+    }
+    // 3. the match burning: a soft flickering "fff", from the flare's tail until it is shaken out (or the end)
+    const wick = Math.floor((close ? 1.3 : 1.4) * sr);
+    const out = kind === 'shake' ? Math.floor(2.25 * sr) : n;
+    const burn = new Float32Array(out - f0);
+    for (let k = 0; k < burn.length; k++) burn[k] = r() * 2 - 1;
+    lowpass1(burn, sr, 750); lowpass1(burn, sr, 900); highpass1(burn, sr, 140);
+    const fk = flicker(burn.length, sr, 9, r);
+    for (let k = 0; k < burn.length; k++) {
+      const t = k / sr;
+      const env = Math.min(1, t / 0.05) * (0.55 + 0.45 * Math.exp(-t / 0.35)) * Math.min(1, (burn.length - k) / (0.03 * sr));
+      d[f0 + k] += burn[k] * env * (0.35 + 0.65 * fk[k]) * 0.42;
+    }
+    // 4. the wick taking the flame: a soft low "fwup", a little puff under it, the wax crackling
+    const fw = new Float32Array(Math.floor(0.5 * sr));
+    for (let k = 0; k < fw.length; k++) fw[k] = (r() * 2 - 1) * Math.min(1, k / (0.025 * sr)) * Math.exp(-k / (0.17 * sr));
+    lowpass1(fw, sr, 520); lowpass1(fw, sr, 700); highpass1(fw, sr, 90);
+    const wk = close ? 3.2 : 2.4;
+    for (let k = 0; k < fw.length && wick + k < n; k++) {
+      const t = k / sr;
+      d[wick + k] += fw[k] * wk + (close ? 0.16 : 0.11) * Math.sin(2 * Math.PI * (68 + 30 * Math.exp(-t / 0.03)) * t) * Math.min(1, t / 0.008) * Math.exp(-t / 0.07);
+    }
+    for (let i = 0, m = 3 + Math.floor(r() * 3); i < m; i++) {
+      const at = wick + Math.floor((0.04 + 0.5 * r() ** 1.4) * sr), a = 0.1 * (0.4 + r()), tau = (0.08 + 0.15 * r()) * 1e-3 * sr;
+      for (let k = 0; k < tau * 6 && at + k < n; k++) d[at + k] += a * (r() * 2 - 1) * Math.exp(-k / tau);
+    }
+    // the candle's own flame after: a breath of a flutter
+    const cf = new Float32Array(n - wick);
+    for (let k = 0; k < cf.length; k++) cf[k] = r() * 2 - 1;
+    lowpass1(cf, sr, 320); lowpass1(cf, sr, 400); highpass1(cf, sr, 80);
+    const ck = flicker(cf.length, sr, 6, r);
+    for (let k = 0; k < cf.length; k++) d[wick + k] += cf[k] * (0.12 + 0.2 * ck[k]) * Math.min(1, k / (0.2 * sr)) * Math.min(1, (cf.length - k) / (0.2 * sr)) * 0.6;
+    // 5. shaken out: two quick swishes of the match through the air, the flame's "pff" in the first
+    if (kind === 'shake') {
+      for (const [ts, a] of [[2.22, 1], [2.42, 0.7]] as const) {
+        const len = Math.floor(0.12 * sr), at = Math.floor(ts * sr);
+        const sw = new Float32Array(len);
+        for (let k = 0; k < len; k++) sw[k] = (r() * 2 - 1) * Math.sin(Math.PI * k / len) ** 2;
+        // a band that sweeps up and back as the match goes past
+        const mid = sw.slice();
+        bandpass2(mid, sr, 1500, 1.2);
+        for (let k = 0; k < len && at + k < n; k++) d[at + k] += mid[k] * 0.9 * a;
+      }
+      const pf = new Float32Array(Math.floor(0.12 * sr));
+      for (let k = 0; k < pf.length; k++) pf[k] = (r() * 2 - 1) * Math.min(1, k / (0.004 * sr)) * Math.exp(-k / (0.03 * sr));
+      lowpass1(pf, sr, 900);
+      const at = Math.floor(2.25 * sr);
+      for (let k = 0; k < pf.length && at + k < n; k++) d[at + k] += pf[k] * 0.8;
+    }
+  }), 0.7);
+}
+
+export type ThumperKind = 'machine' | 'heavy' | 'far';
+/** One beat of a thumper (Arrakis, round two), built from scratch after Dune's: a spring-driven hammer on a stake
+ *  in the sand, beating every 0.8 s. The hammer's fall rings the stake, a steel tube (the inharmonic modes of a
+ *  free bar, each a close pair that beats), over the body's deep thud into the sand and a spray of grains; then
+ *  the spring is wound for the next beat, a pawl ratcheting, and latches. `heavy` a bigger, deader stake, more thud
+ *  than ring; `far` from the ridge: the highs gone, the ring carrying. The buffer is one beat long, so beats tile. */
+export function thumperBuffer(ctx: BaseAudioContext, kind: ThumperKind = 'machine', seed = 1, beat = 0.8): AudioBuffer {
+  const sr = ctx.sampleRate;
+  const heavy = kind === 'heavy';
+  return normalize(makeBuffer(ctx, beat, 1, (_c, d) => {
+    const r = rng(seed * 37 + (heavy ? 9 : 0));
+    const n = d.length;
+    // the thud: a body falling in pitch from 120 Hz, into the sand
+    let ph = 0;
+    const lo = heavy ? 36 : 44, tauT = heavy ? 0.26 : 0.16;
+    for (let k = 0; k < n; k++) {
+      const t = k / sr;
+      ph += 2 * Math.PI * (lo + (120 - lo) * Math.exp(-t / 0.025)) / sr;
+      d[k] += 0.9 * Math.sin(ph) * Math.min(1, t / 0.0015) * Math.exp(-t / tauT);
+    }
+    // the clank: a steel tube's modes (free-free bar: 1, 2.756, 5.404, 8.933, 13.34), each a beating pair
+    const f1 = (heavy ? 128 : 196) * (1 + 0.01 * gauss(r));
+    const ring = heavy ? 0.3 : 0.48, amp = heavy ? 0.3 : 0.5;
+    [1, 2.756, 5.404, 8.933, 13.34].forEach((m, i) => {
+      const f = f1 * m, a = amp * [1, 0.7, 0.45, 0.3, 0.18][i], tau = ring / (1 + 0.7 * i);
+      for (let k = 0; k < Math.min(n, tau * 7 * sr); k++) {
+        const t = k / sr;
+        d[k] += a * 0.5 * (Math.sin(2 * Math.PI * f * t) + Math.sin(2 * Math.PI * f * 1.004 * t + 1)) * Math.exp(-t / tau) * Math.min(1, t / 0.0008);
+      }
+    });
+    // the strike's click and the grains thrown up
+    for (let k = 0; k < 0.0015 * sr; k++) d[k] += (r() * 2 - 1) * 0.6 * (1 - k / (0.0015 * sr));
+    const spray = new Float32Array(Math.floor(0.3 * sr));
+    for (let k = 0; k < spray.length; k++) spray[k] = (r() < 0.3 ? r() * 2 - 1 : 0) * Math.exp(-k / (0.09 * sr));
+    highpass1(spray, sr, 2500);
+    const s0 = Math.floor(0.008 * sr);
+    for (let k = 0; k < spray.length && s0 + k < n; k++) d[s0 + k] += spray[k] * 0.22;
+    // the wind-up: a pawl's ticks, each a click and a small ping, then the latch
+    const ticks = heavy ? 7 : 10, a0 = 0.38 * beat / 0.8, a1 = 0.7 * beat / 0.8;
+    const pingF = heavy ? 1700 : 3000;
+    for (let i = 0; i <= ticks; i++) {
+      const latch = i === ticks;
+      const at = Math.floor((latch ? 0.74 * beat / 0.8 : a0 + (a1 - a0) * (i / ticks) ** 0.9) * sr);
+      const a = latch ? 0.2 : 0.12 * (0.8 + 0.4 * r()), f = pingF * (latch ? 0.7 : 1) * (1 + 0.04 * gauss(r));
+      for (let k = 0; k < 0.03 * sr && at + k < n; k++) {
+        const t = k / sr;
+        d[at + k] += a * ((k < 0.0005 * sr ? r() * 2 - 1 : 0) + 0.6 * Math.sin(2 * Math.PI * f * t) * Math.exp(-t / 0.012));
+      }
+    }
+    if (kind === 'far') { lowpass1(d, sr, 1800); lowpass1(d, sr, 2200); }
+    // the beat's end meets the next beat's start: a few ms of fade
+    const f = Math.floor(0.004 * sr);
+    for (let k = 0; k < f; k++) d[n - 1 - k] *= k / f;
+  }), 0.9);
+}
+
+export type WormKind2 = 'growl' | 'cavern' | 'far';
+export interface WormTimes { approach?: number; sink?: number; rise?: number; hold?: number; dive?: number }
+
+/** The worm (Arrakis, round two), a sound-alike built from scratch, timed to the dunes toy's sequence (TOY in
+ *  pages/lab/_sand-to-sea-dunes.ts): `when` is the thumper planted. Over the approach the ground's sub-rumble
+ *  swells and trembles; over the sink the rumble grows and the sand pours into the funnel; at the breach the
+ *  displaced sand erupts in a great roar of grains, and the throat's voice comes up through it: a slow rough pulse
+ *  below pitch (a growl) through a huge throat's formants, falling as it rises; at the hold it sheds sand; at the
+ *  dive the sand closes over it. `cavern` lower and longer, with a horn-like moan in the throat and more echo;
+ *  `far` from the ridge: thinner, mostly rumble and sand. Returns the time it ends. */
+export function wormRise(ctx: BaseAudioContext, dest: AudioNode, wet: AudioNode | null, when: number, o: WormTimes & { kind?: WormKind2; gain?: number; seed?: number; pan?: number } = {}) {
+  const { approach = 2.6, sink = 3.2, rise = 2.4, hold = 2.2, dive = 4, kind = 'growl', gain = 1, seed = 1, pan = 0 } = o;
+  const far = kind === 'far', cavern = kind === 'cavern';
+  const tS = when + approach, tB = tS + sink, tH = tB + rise, tD = tH + hold, end = tD + dive;
+  const out = gainNode(ctx, gain), p = ctx.createStereoPanner();
+  p.pan.value = pan;
+  out.connect(p).connect(dest);
+  const wetG = wet ? gainNode(ctx, far ? 0.9 : cavern ? 1.1 : 0.5) : null;
+  if (wetG && wet) { out.connect(wetG).connect(wet); }
+  const srcs: AudioScheduledSourceNode[] = [];
+  const ramp = (prm: AudioParam, pts: [number, number][]) => {
+    prm.setValueAtTime(Math.max(1e-4, pts[0][1]), pts[0][0]);
+    for (const [t, v] of pts.slice(1)) prm.exponentialRampToValueAtTime(Math.max(1e-4, v), t);
+  };
+  const k = far ? 0.55 : 1;
+  // the ground: brown noise in the lowest band, trembling at 7 Hz as it nears
+  const rlp = biquad(ctx, 'lowpass', 50, 0.7), rg = gainNode(ctx, 0), trem = gainNode(ctx, 1);
+  srcs.push(noiseLoop(ctx, 'brown', rlp, { seed: seed + 1, when }));
+  rlp.connect(trem).connect(rg).connect(out);
+  const lfo = ctx.createOscillator(), depth = gainNode(ctx, 0);
+  lfo.frequency.value = 7; lfo.connect(depth).connect(trem.gain); lfo.start(when); srcs.push(lfo);
+  depth.gain.setValueAtTime(0, when); depth.gain.linearRampToValueAtTime(0.5, tS); depth.gain.linearRampToValueAtTime(0.6, tB); depth.gain.linearRampToValueAtTime(0.1, tB + 0.6);
+  ramp(rg.gain, [[when + 0.3, 1e-4], [tS, 1.2 * k], [tB, 2.6 * k], [tB + 0.4, 3.2 * k], [tD, 1.6 * k], [tD + 1.2, 2 * k], [end, 1e-4]]);
+  rlp.frequency.setValueAtTime(45, when); rlp.frequency.exponentialRampToValueAtTime(90, tS); rlp.frequency.exponentialRampToValueAtTime(160, tB + 0.3); rlp.frequency.exponentialRampToValueAtTime(70, end);
+  const sub = ctx.createOscillator(), sg = gainNode(ctx, 0);
+  sub.frequency.setValueAtTime(cavern ? 28 : 33, when); sub.frequency.linearRampToValueAtTime(cavern ? 24 : 29, end);
+  sub.connect(sg).connect(out); sub.start(when); srcs.push(sub);
+  sg.gain.setValueAtTime(0, when); sg.gain.linearRampToValueAtTime(0.12 * k, tS); sg.gain.linearRampToValueAtTime(0.3 * k, tB); sg.gain.linearRampToValueAtTime(0.25 * k, tD); sg.gain.linearRampToValueAtTime(0, end);
+  // the sink: sand streaming down the funnel's walls (a falling band of noise)
+  const fbp = biquad(ctx, 'bandpass', 1800, 0.8), fg = gainNode(ctx, 0);
+  srcs.push(noiseLoop(ctx, 'pink', fbp, { seed: seed + 2, when }));
+  fbp.connect(fg).connect(out);
+  ramp(fg.gain, [[tS, 1e-4], [tS + 1, 0.5 * k], [tB, 0.9 * k], [tB + 0.3, 0.4 * k], [tB + 1, 1e-4]]);
+  fbp.frequency.setValueAtTime(2400, tS); fbp.frequency.exponentialRampToValueAtTime(1100, tB + 1);
+  // the breach: the displaced sand's roar, then the shedding through the hold, and the pour at the dive
+  const elp = biquad(ctx, 'lowpass', far ? 1200 : 2400, 0.6), eg = gainNode(ctx, 0);
+  srcs.push(noiseLoop(ctx, 'pink', elp, { seed: seed + 3, when }));
+  elp.connect(eg).connect(out);
+  ramp(eg.gain, [[tB - 0.05, 1e-4], [tB + 0.25, 2.2 * k], [tH, 0.8 * k], [tD, 0.45 * k], [tD + 0.8, 1.5 * k], [end, 1e-4]]);
+  const shp = biquad(ctx, 'highpass', 1800, 0.7), shg = gainNode(ctx, 0);
+  srcs.push(noiseLoop(ctx, 'white', shp, { seed: seed + 4, when }));
+  shp.connect(shg).connect(out);
+  ramp(shg.gain, [[tB, 1e-4], [tB + 0.6, 0.25 * k], [tD, 0.18 * k], [tD + 1, 0.3 * k], [end, 1e-4]]);
+  // the voice: a slow rough pulse (below pitch: heard as a growl, not a note) and breath, through the throat
+  const v0 = tB + 0.3, vEnd = tB + (cavern ? 4.8 : 3.8);
+  const pulse = ctx.createOscillator(), pg = gainNode(ctx, 0.5);
+  pulse.type = 'sawtooth';
+  pulse.frequency.setValueAtTime(cavern ? 24 : 34, v0); pulse.frequency.linearRampToValueAtTime(cavern ? 17 : 24, vEnd);
+  pulse.start(v0); srcs.push(pulse);
+  const brL = biquad(ctx, 'lowpass', 1500, 0.5), br = gainNode(ctx, 0.9);
+  srcs.push(noiseLoop(ctx, 'pink', brL, { seed: seed + 5, when: v0 }));
+  const rough = ctx.createOscillator(), rgn = gainNode(ctx, 0.5);
+  rough.frequency.value = 19; rough.connect(rgn).connect(br.gain); rough.start(v0); srcs.push(rough);
+  const throat = gainNode(ctx, 1);
+  pulse.connect(pg).connect(throat); brL.connect(br).connect(throat);
+  const vg = gainNode(ctx, 0);
+  const F = cavern ? [140, 330, 760] : [175, 430, 950];
+  F.forEach((f, i) => {
+    const bp = biquad(ctx, 'bandpass', f, [2, 2.5, 3][i]), fgn = gainNode(ctx, [1.4, 1, 0.55][i]);
+    throat.connect(bp).connect(fgn).connect(vg);
+    bp.frequency.setValueAtTime(f * 1.1, v0); bp.frequency.exponentialRampToValueAtTime(f * 0.82, vEnd);
+  });
+  const vlp = biquad(ctx, 'lowpass', far ? 650 : 3000, 0.6);
+  vg.connect(vlp).connect(out);
+  const vk = far ? 0.45 : 1;
+  ramp(vg.gain, [[v0, 1e-4], [v0 + 0.5, 2 * vk], [v0 + 1.3, 3.6 * vk], [vEnd, 1e-4]]);
+  if (cavern) {
+    // a horn-like moan inside the roar: a low tone falling, made rich by a soft clip
+    const mo = ctx.createOscillator(), ws = ctx.createWaveShaper(), mg = gainNode(ctx, 0);
+    const curve = new Float32Array(1024);
+    for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; curve[i] = Math.tanh(3 * x); }
+    ws.curve = curve;
+    mo.frequency.setValueAtTime(58, v0 + 0.4); mo.frequency.exponentialRampToValueAtTime(40, vEnd);
+    const mlp = biquad(ctx, 'lowpass', 700, 0.7);
+    mo.connect(ws).connect(mlp).connect(mg).connect(out);
+    mo.start(v0); srcs.push(mo);
+    ramp(mg.gain, [[v0 + 0.4, 1e-4], [v0 + 1.2, 0.22], [v0 + 2.6, 0.18], [vEnd, 1e-4]]);
+  }
+  for (const s of srcs) s.stop(end + 0.1);
+  srcs[0].onended = () => { out.disconnect(); p.disconnect(); };
+  return end;
 }
