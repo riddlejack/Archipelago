@@ -26,8 +26,8 @@
  * html:not([data-kit-off]). */
 
 .room {
-  --kit-font-display: 'Spectral', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif; /* --font-display */
-  --kit-font-text: 'Schibsted Grotesk', ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif; /* --font-text */
+  --kit-font-display: 'Spectral', 'Kit Glyphs Serif', 'Kit Glyphs', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif; /* --font-display */
+  --kit-font-text: 'Schibsted Grotesk', 'Kit Glyphs', ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif; /* --font-text */
   --kit-button-radius: 8px; /* --button-radius (--r-2) */
   --kit-dur-1: 120ms; /* --dur-1 */
   --kit-ease: cubic-bezier(0.2, 0.8, 0.2, 1); /* --ease */

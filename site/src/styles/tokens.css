@@ -64,10 +64,10 @@
 :root {
   /* faces (self-hosted, styles/fonts.css; licences in public/fonts/LICENCES.md).
      Paper: Spectral (Production Type) for display, Schibsted Grotesk for text, Geist Mono for captions and data. */
-  --font-display: 'Spectral', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
-  --font-text: 'Schibsted Grotesk', ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+  --font-display: 'Spectral', 'Kit Glyphs Serif', 'Kit Glyphs', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+  --font-text: 'Schibsted Grotesk', 'Kit Glyphs', ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
   --font-prose: var(--font-text); /* the article's running text (Ledger sets the serif) */
-  --font-mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  --font-mono: 'Geist Mono', 'Kit Glyphs', ui-monospace, 'SF Mono', Menlo, monospace;
   --font-label-caps: var(--font-mono); /* labels: mono capitals in Paper and Field, the serif's small capitals in Ledger */
   --weight: 400; /* the one weight */
   --weight-display: 400;
@@ -174,7 +174,7 @@
   --wordmark-font: 'Mark Fraunces Lamp', 'Iowan Old Style', Georgia, serif;
   --wordmark-size: 22px;
   --wordmark-track: -0.01em;
-  --font-nav: 'Nav Fraunces', 'Iowan Old Style', Georgia, serif;
+  --font-nav: 'Nav Fraunces', 'Kit Glyphs Serif', 'Kit Glyphs', 'Iowan Old Style', Georgia, serif;
   --weight-nav: 500;
   --track-nav: 0.004em;
   --nav-size: 16px;

@@ -153,3 +153,10 @@ DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
+
+## Kit Glyphs, Kit Glyphs Serif (kit-glyphs/, October 29, 2026)
+
+Subsets of DejaVu Sans and DejaVu Serif (as shipped with matplotlib 3.x), cut to the few characters the kit's Latin
+subsets leave out (arrows, ≈, Δ, subscripts, Latin Extended-A, ℄, ◦) and renamed, as the licence asks of a modified
+font. Fonts are (c) Bitstream (Bitstream Vera licence); DejaVu changes are in the public domain; glyphs from Arev are
+(c) Tavmjong Bah. Full text: kit-glyphs/LICENSE_DEJAVU.txt.

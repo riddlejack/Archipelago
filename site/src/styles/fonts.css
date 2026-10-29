@@ -129,3 +129,30 @@
   font-display: swap;
   src: url('/fonts/nav/Jost-Medium.woff2') format('woff2');
 }
+
+/* ---------------------------------------------------------------- the glyphs the kit's subsets leave out (October 29, 2026)
+   The faces above are Latin subsets, so the few characters the site sets outside them (the arrows <- ->, the
+   approximately-equals of a measured figure, Abisko's Delta-X, Australia's CO2 subscript, a credit's C-caron, the
+   drawings' centre-line and ring marks) fell to each computer's own fonts and looked different on a Mac, Windows and
+   Linux. Jack asked (October 29) that the look he approves on his Mac be the same on every device.
+   These two faces carry exactly those characters (and the rest of Latin Extended-A, for names), cut from DejaVu Sans and
+   DejaVu Serif (Bitstream Vera licence, public/fonts/kit-glyphs/LICENSE_DEJAVU.txt; renamed, as it asks of a modified
+   font) by unicode-range, so a browser fetches one only where such a character is set. Every kit stack names them
+   next after its own face (tokens.css, styles/photography-kit.css, components/room/Room.astro). */
+@font-face {
+  font-family: 'Kit Glyphs';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/kit-glyphs/KitGlyphs-Sans.woff') format('woff');
+  unicode-range: U+0100-017F, U+0394, U+03B4, U+2080-2089, U+2104, U+2190, U+2192, U+2194-2195, U+2248, U+25E6;
+}
+@font-face {
+  font-family: 'Kit Glyphs Serif';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/kit-glyphs/KitGlyphs-Serif.woff') format('woff');
+  unicode-range: U+0100-017F, U+0394, U+03B4, U+2080-2089, U+2104, U+2190, U+2192, U+2194-2195, U+2248, U+25E6;
+}
+
