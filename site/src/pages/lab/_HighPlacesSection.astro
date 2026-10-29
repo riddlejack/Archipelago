@@ -36,7 +36,8 @@ const { part = 'hallstatt', draft = true, fill = false } = Astro.props;
 const f = (n: number) => String(Math.round(n * 100) / 100);
 const HATCH = { step: 3.1, deep: 5.2 };
 const RUNG = { reach: 2.7, every: 4.4 };
-const WHAT: Record<PartKey, string> = { hallstatt: 'Lake to top station', meteora: 'Plain to viewpoint' };
+// (Meteora's "Plain to viewpoint" went on October 29, 2026: Jack did not know what it meant and leaned toward cutting it)
+const WHAT: Record<PartKey, string> = { hallstatt: 'Lake to top station', meteora: '' };
 const BAR: Record<PartKey, { m: number; label: string }> = {
   hallstatt: { m: M_PER_MILE / 4, label: '¼ MI' },
   meteora: { m: M_PER_MILE / 2, label: '½ MI' },
@@ -129,7 +130,7 @@ const uid = Math.random().toString(36).slice(2, 8);
     {
       drawings.map((d) => (
         <div class="hps__sec" data-for={d.key} role="img" aria-label={d.aria}>
-          <p class="hps__what" aria-hidden="true">{d.what}</p>
+          {d.what && <p class="hps__what" aria-hidden="true">{d.what}</p>}
           <svg viewBox={`0 0 ${VIEW.w} ${VIEW.h}`} aria-hidden="true">
             <defs>
               <clipPath id={`hps-ground-${d.key}-${uid}`}>
