@@ -2,7 +2,7 @@
 import { Color, Group, Mesh, Plane, SRGBColorSpace, Scene, Vector3, type Material, type Object3D } from 'three/webgpu';
 import { CameraRig, ORBIT_PRESETS, parseEye, resolveCollider, type Bounds, type EyePose, type RigCollider, type Vantage } from './camera';
 import { fileHeight, fileHeightTexture, makePatches, type Patches } from './cdlod';
-import { FLOOR_AA, IslandGovernor, type DeviceInputs, type StartTier } from './governor';
+import { FLOOR_AA, FLOOR_TIER, IslandGovernor, type DeviceInputs, type StartTier } from './governor';
 /** The lowest tier that moves (governor.ts, THE FLOOR), for a page that mounts with `startTier`. */
 export { FLOOR_TIER } from './governor';
 import { groundTextureUrls, makeGround, type Ground } from './ground';
@@ -946,10 +946,10 @@ async function build(
       let landed: (() => void) | null = null;
       if (flight) {
         // the descent's clock is the drawn frames' (dt is capped, so a long frame does not jump the camera); at the
-        // floor with its sheds on, a machine whose every frame is long, up to half a second (a software renderer at 0.4
-        // fps took 84 s for a 3.5 s descent; the devices audit, October 28)
+        // floor tier, a machine whose every frame may be long, up to half a second (a software renderer at 0.4 fps took
+        // 84 s for a 3.5 s descent; the devices audit, October 28)
         const end = flight.dir > 0 ? 1 : 0;
-        const stepS = governor.floor ? Math.min(0.5, lastDrawn ? (now - lastDrawn) / 1000 : 0) : dt;
+        const stepS = governor.tier >= FLOOR_TIER ? Math.min(0.5, lastDrawn ? (now - lastDrawn) / 1000 : 0) : dt;
         descentP = Math.min(1, Math.max(0, descentP + (flight.dir * stepS) / flight.seconds));
         if (flight.fly) {
           rig.fly(descentP);

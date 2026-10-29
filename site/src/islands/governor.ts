@@ -669,7 +669,9 @@ export class IslandGovernor {
     const span = now - this.winStart;
     // the still draws only under the pointer, so there the animation frames themselves are what is judged
     const still = this.spec.still;
-    if (span < WINDOW_MS || (!still && this.drawn.length < 6 && span < LONG_WINDOW_MS)) return;
+    // (THE SIXTY POLICY: a window under 2 fps stays open until it holds three drawn frames, the fewest judged; closed
+    // at 1.5 s with one, a software renderer's windows were all dropped and its floor's sheds never came)
+    if (span < WINDOW_MS || (!still && this.drawn.length < 6 && (span < LONG_WINDOW_MS || (this.policy === 'sixty' && this.drawn.length < 3)))) return;
     const raw = this.raw.slice();
     const s = (still ? raw : this.drawn).slice().sort((a, b) => a - b);
     const gpuMed = this.gpuWin.length ? median(this.gpuWin) : undefined;
