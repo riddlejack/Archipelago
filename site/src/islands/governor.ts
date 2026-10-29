@@ -109,6 +109,9 @@
 // prefers-reduced-motion starts, and stays, at tier 4.
 
 export const TIER_MAX = 4;
+/** An adapter string that names a software renderer (class software, below). Also the islands page's: the film there
+ *  (page/fallback.ts; Jack's call 7, October 28). This module imports nothing, so the page reads it without the engine. */
+export const SOFTWARE = /swiftshader|llvmpipe|softpipe|lavapipe|basic render|microsoft basic|software|\bwarp\b/;
 /** The lowest tier that moves: the floor, however slow the machine (THE FLOOR). Never stepped below. */
 export const FLOOR_TIER = 3;
 /** The floor's antialias for an MSAA island that names no `antialiasStep`: one post pass, the cheapest. */
@@ -254,7 +257,7 @@ export function startTierFor(d: DeviceInputs): { tier: number; class: string; wh
   const a = d.adapter.toLowerCase();
   const mp = d.pixels / 1e6;
   const px = `${mp.toFixed(1)} MP`;
-  if (d.fallback || /swiftshader|llvmpipe|softpipe|lavapipe|basic render|microsoft basic|software|\bwarp\b/.test(a))
+  if (d.fallback || SOFTWARE.test(a))
     return { tier: FLOOR_TIER, class: 'software', why: 'a software renderer: the floor' };
   let base: number | null = null;
   let cls = 'unknown';

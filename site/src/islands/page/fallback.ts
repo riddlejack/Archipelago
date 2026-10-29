@@ -19,9 +19,13 @@
 //   ?live=1                      the live island (and a visitor's "See it live", below, for the rest of the visit)
 //   ?fallback=still | film       the picture, every island: Jack's two links
 //   nothing here can draw it     no WebGL2 in this browser (canDraw)
+//   no GPU here                  WebGL2 on a software renderer (SwiftShader, llvmpipe, Microsoft's Basic Render
+//                                Driver: governor.ts's SOFTWARE), with the line to go live: such a machine came up in 70 to 80 s
+//                                and drew half a frame a second at the floor (the devices audit; Jack's call 7,
+//                                October 28: the film for class software). ?adapter=<string> (lab) reads as the engine's
 //   a phone                      the page's own breakpoint (max-width 719 px), with one quiet line to go live (LIVE,
 //                                words.ts)
-// Nothing else. A computer, however slow, keeps its live island: the page never swaps a mounted island for its picture
+// Nothing else. A computer with a GPU, however slow, keeps its live island: the page never swaps a mounted island for its picture
 // on frame time (Jack, October 12: a looped fallback only on phones). A slow
 // machine's floor is the engine's (governor.ts); the governor's settled() and onSettled stay for ?diag (diag.ts).
 // (The phones probe's findings and recommendation, October 10: on four of six islands a phone stutters for seconds
@@ -56,10 +60,11 @@
 import type { ArrivalShown } from '../types';
 import MADE from './fallbacks.json';
 import type { IslandId } from './words';
+import { SOFTWARE } from '../governor';
 
 export type Kind = 'still' | 'film';
 type Framing = 'wide' | 'tall' | 'poster';
-type Reason = 'failed' | 'forced' | 'no-gl' | 'phone' | 'poster';
+type Reason = 'failed' | 'forced' | 'no-gl' | 'software' | 'phone' | 'poster';
 type Door = 'descent' | 'photo' | 'colour' | 'plain';
 
 /** The recorded Enter that goes with a framing's film (fallback-capture.mjs, THE DESCENT). */
@@ -167,6 +172,8 @@ let eng: Promise<typeof import('../index')> | null = null;
 export const engine = (): Promise<typeof import('../index')> => (eng ??= import('../index'));
 
 let drawable: boolean | null = null;
+/** the WebGL2 context's renderer, unmasked where allowed (canDraw) */
+let rendererName = '';
 /** Whether anything here could draw an island: a WebGL2 context made and let go. Every island runs on WebGL2 (the
  *  phones probe, all six on WebKit's); a browser offering WebGPU without it is not met in practice, and a WebGPU
  *  object with no adapter behind it (seen: Chrome with WebGL turned off) would only fail its mount after the island's
@@ -175,6 +182,8 @@ function canDraw(): boolean {
   if (drawable !== null) return drawable;
   try {
     const gl = document.createElement('canvas').getContext('webgl2');
+    const ext = gl?.getExtension('WEBGL_debug_renderer_info');
+    if (gl) rendererName = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
     (gl?.getExtension('WEBGL_lose_context') as { loseContext(): void } | null)?.loseContext();
     drawable = !!gl;
   } catch {
@@ -182,6 +191,10 @@ function canDraw(): boolean {
   }
   return drawable;
 }
+
+/** Whether this browser draws on a software renderer: WebGL2's renderer as the start rule reads it (governor.ts), or
+ *  ?adapter=<string> (lab). */
+const software = (q: URLSearchParams): boolean => canDraw() && SOFTWARE.test((q.get('adapter') ?? rendererName).toLowerCase());
 
 /** Resolves true once the image is decoded, false if it fails to load; true after `ms` regardless (it shows on arrival). */
 const decoded = (img: HTMLImageElement, ms: number): Promise<boolean> =>
@@ -270,6 +283,7 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
     if (forcedLive || choseLive) return null;
     if (forcedKind) return 'forced';
     if (!canDraw()) return 'no-gl';
+    if (software(q)) return 'software';
     if (phone.matches) return 'phone';
     return null;
   };
@@ -430,7 +444,7 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
     root.dataset.fallback = s.video ? 'film' : 'still';
     // a computer whose live island failed: the picture says so by its offer, so it never passes for an island that
     // ignores the hand (the offer then asks for the page again)
-    offer(reason === 'phone' || reason === 'failed' || (reason === 'forced' && phone.matches));
+    offer(reason === 'phone' || reason === 'software' || reason === 'failed' || (reason === 'forced' && phone.matches));
     if (s.video) roll(s);
     else askDescent(s);
   };
