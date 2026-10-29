@@ -314,6 +314,12 @@
 //   `water.box: true` (round nine, Sand to sea: the water looked boxed in) leaves that fade out: the surface runs
 //   to the slab's edge and the cut walls stand under it from every eye, so a low view sees the water's side and a
 //   straight top edge against the sky (lab: ?waterbox=0 the fade as before, ?waterbox=1 the box on any island).
+//   `water.far: true` (October 29, Sand to sea) runs the sea on to the horizon: deep water drawn in the surface's own
+//   terms (the wind sea under the shelter going over to open water's, the sky's mirror, the sun's glint, the
+//   column's colour, the air) on a sheet at the still level laid over the open sides' last 120 m (all of it over the
+//   first 60) and out to the far plane, and past it to the horizon along each ray, so it has no rim and nothing under
+//   the still level shows past the domain; an open side has no cut wall. It goes over to the backdrop with the slab's
+//   sea (`toBackdrop`). Lab: ?farsea=0 as before.
 //   The domain and its open edges (round three; water/solver.ts, the head). `water.domain: [x0, z0, x1, z1]` (world
 //   metres) puts the solver, the foam, the ripple layer, the wind sea's lift and the sheet over that rectangle of
 //   the slab alone, `grid` cells over it (square; 768 across by default); `ctx.water.origin` is its -x, -z corner.
@@ -943,6 +949,11 @@ export interface WaterSpec {
    *  sides), so a low view sees the water's side where the slab cuts it. Default false. Lab: ?waterbox=0 the fade
    *  as before on an island that sets it, ?waterbox=1 the box on any island. */
   box?: boolean;
+  /** OCTOBER 29: the sea runs on past the slab to the horizon (the manual, WATER, the open sides; surface.ts FAR):
+   *  water in the surface's own terms round the domain, over the open sides' last metres and past them out to the
+   *  horizon, so nothing shows where the slab's sea ends. Under a dome only. Default false. Lab: ?farsea=0 as
+   *  before, ?farsea=1 on any island with a dome. */
+  far?: boolean;
   /** ROUND THREE (works): a river's first state and still surface (the manual, WATER, the river): a heights raster
    *  (pipeline/island_heights.py's format: `url` its json, the bin named in it beside it) whose samples lie on the
    *  border of `rect` (world x0, z0, x1, z1; default `domain`), column i along x, row j along z. A cell is wet at it
@@ -1173,6 +1184,9 @@ export interface IslandWater {
    *  every frame it changes): 0 the sea as it is; 1 the surface, its foam and the cut walls drawn as `backdrop`
    *  along each pixel's ray, so the slab's sea and its square edge go into what surrounds them. */
   readonly toBackdrop: { value: number };
+  /** The sea runs on past the slab to the horizon (`water.far`): an island drawing its own sea round the slab (a
+   *  dusk's) leaves it under the horizon to this one, which goes over to `backdrop` with the slab's sea. */
+  readonly far: boolean;
   /** What the sea goes over to: null (the default) for what the engine draws behind the slab (the dome along
    *  the ray, ctx.sky.at, or with none the void at that pixel); or, for an island that draws its own sky over
    *  that, a function from the engine's node to what its window shows there (scene-linear rgb, read in the

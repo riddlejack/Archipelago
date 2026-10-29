@@ -65,10 +65,12 @@
 // take the ripples by their slopes alone). Asleep, neither is read.
 import {
   AddEquation,
+  BackSide,
   BufferAttribute,
   BufferGeometry,
   Color,
   CustomBlending,
+  DoubleSide,
   DataTexture,
   FloatType,
   HalfFloatType,
@@ -76,6 +78,7 @@ import {
   LinearFilter,
   LinearMipmapLinearFilter,
   Mesh,
+  MeshBasicNodeMaterial,
   NearestFilter,
   NoBlending,
   NoColorSpace,
@@ -88,6 +91,7 @@ import {
   RedFormat,
   RenderTarget,
   RepeatWrapping,
+  SphereGeometry,
   SrcColorFactor,
   UnsignedByteType,
   Vector2,
@@ -148,7 +152,7 @@ import { FOAM_MAX, LACE, foamingOf, laceTexture, type Foam } from './foam';
 import { froth, type FrothLook } from './lace';
 import type { Ripples } from './ripples';
 import type { Mirror } from './mirror';
-import { fadeToBackdrop, openFadeOf, type Backdrop, type Draw } from './backdrop';
+import { fadeToBackdrop, openFadeOf, seaIsFar, type Backdrop, type Draw } from './backdrop';
 import type { Solver } from './solver';
 import type { WindSea } from './windsea';
 import { FORWARD, INDEX, bedTransmittance, makeNearRipples } from './light';
@@ -219,6 +223,16 @@ const BLOCK = 8;
 const DEEP: [number, number] = [4, 12];
 /** A block whose bed stands this far over the still level everywhere is never wet, and has no triangles. */
 const NEVER_WET = 6;
+/** FAR: how far the far sea's sheet reaches from the domain, metres (the far plane cuts it; past that, the bowl). */
+const FAR_REACH = 60000;
+/** FAR: over how many metres past the domain the wind sea's shelter goes over to open water's. */
+const FAR_OPEN = 300;
+/** FAR: the band over the open sides inside the domain, metres in from a side: the far sea alone over the first, then
+ *  its share falling to none over the second. The slab's sea reads brighter than open water over its last 60 m or so
+ *  before an open side, seen as low as the Enter's first seconds see it (where the solver draws it toward the swell
+ *  coming in), and a band fading from the side itself let that through as a bright strip with a straight inner edge;
+ *  the surf at the cape's cliffs lies 100 m and more in from the sides (measured at 0.15 and 0.22 of the descent). */
+const FAR_BAND: [number, number] = [60, 60];
 /** Foam lies on water deeper than this: it fades in between these depths, metres. */
 const FOAM_FADE: [number, number] = [0.002, 0.012];
 /** Foam on sand the water has just left is drawn this far over the sand, metres; ground that stands more than
@@ -1939,6 +1953,192 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
   if (foaming && foamOld) mesh.add(sheet('foam', ctx.order.water + 0.75));
   mesh.name = 'water surface';
 
+  // ---- FAR (October 29; `water.far`, the manual, WATER, the open sides). From Sand to sea's start view and through
+  // the Enter's first seconds its sea was a box: a blue slab with a ruled edge and a corner against the sky, the day
+  // dome's air under the horizon all round it. The sea past the slab is drawn here in this file's own terms for open
+  // deep water: the wind sea's slopes under the gusts (the shelter going over to open water's past the slab), the
+  // mirror of the sky by Fresnel's rule, the sun's glint, the column's own light and the air. (The slab's own sea seen
+  // from outside its edge is deep water already: what made the box bright was its cut walls, which are not drawn on an
+  // open side now (walls.ts); a bed carried on from the slab's edge drew the shelf's pale sand as a bright band.)
+  // Three draws of the one picture: a sheet at the still level from the domain's edge out to FAR_REACH, opaque, so
+  // nothing under the still level shows past the slab; the same over the open sides' last metres inside the domain,
+  // laid over the slab's sea (FAR_BAND); and past the far plane, along each ray to where it meets the still level, so
+  // the sea runs to the horizon with no rim (the same picture, so no seam where the sheet ends). It goes over to the
+  // backdrop with the slab's sea (`toBackdrop`, backdrop.ts). ?farsea=0 for before.
+  const far = seaIsFar(ctx);
+  const farMaterials: NodeMaterial[] = [];
+  const farGeometries: BufferGeometry[] = [];
+  if (far) {
+    const level = solver.level;
+    const E = solver.edges;
+    /** The far sea's picture at a world point (its x and z; the still level), scene-linear, after the air. */
+    const farPicture = (at: TslNode): TslNode => {
+      const here: TslNode = vec2(at.x, at.z).toVar();
+      const P: TslNode = vec3(here.x, level, here.y);
+      const V: TslNode = normalize(cameraPosition.sub(P)).toVar();
+      const lx: TslNode = length(dFdx(here));
+      const ly: TslNode = length(dFdy(here));
+      // (the footprint by the pixel's long way across, a half of it: out here the eye looks along the water, and a tile
+      // kept for the short way, read at its finest, drew the waves' aliasing as rays to the vanishing point)
+      const foot: TslNode = max(lx, ly).mul(0.5).toVar();
+      // the gusts, as on the slab's water
+      const gust: TslNode = RIP.sample(here.div(gustTile).sub(uDriftG)).b;
+      const gust3: TslNode = RIP.sample(here.div(gustTile / 3).sub(uDriftG.mul(3)).add(0.37)).b;
+      const patch: TslNode = smoothstep(0.22, 0.78, gust.mul(0.6).add(gust3.mul(0.4))).mul(1.3).add(0.3).toVar();
+      let slope: TslNode;
+      let lost: TslNode;
+      if (windsea) {
+        // (the shelter: the slab's own at the domain's edge, going over to open water's in FAR_OPEN metres past it;
+        // read out there it holds the edge's values, which ran out as streaks, and as calm where the edge is in a lee)
+        const out: TslNode = length(here.sub(clamp(here, vec2(OX, OZ), vec2(OX + W, OZ + D))));
+        const sheltered: TslNode = mix(windsea.shelterNode(clamp(here, vec2(OX, OZ), vec2(OX + W, OZ + D))), vec4(1, 1, 1, 1), smoothstep(0, FAR_OPEN, out));
+        // (lean: a tile the footprint keeps none of is not read; out here most pixels keep only the longest)
+        const ws = windsea.pixel(here, vec2(0, 0), foot, true, sheltered);
+        slope = ws.slope.mul(patch);
+        lost = ws.lost.mul(patch.mul(patch));
+      } else {
+        const ruffle: TslNode = F(look.slope).mul(patch);
+        const sA: TslNode = RIP.sample(here.div(tileA).sub(uDriftA)).rg.sub(0.5).mul(2 * RIPPLE_RANGE);
+        const hB: TslNode = vec2(here.x.mul(cB).sub(here.y.mul(sB)), here.x.mul(sB).add(here.y.mul(cB)));
+        const gB: TslNode = RIP.sample(hB.div(tileB).sub(uDriftB)).rg.sub(0.5).mul(2 * RIPPLE_RANGE);
+        const sBw: TslNode = vec2(gB.x.mul(cB).add(gB.y.mul(sB)), gB.y.mul(cB).sub(gB.x.mul(sB)));
+        const kept = (tile: number): TslNode => F(1).sub(smoothstep(1.5, 5, log2(max(foot.mul(RIPPLE / tile), 1e-6))));
+        slope = sA.add(sBw).mul(Math.SQRT1_2).mul(ruffle);
+        lost = ruffle.mul(ruffle).mul(F(2).sub(kept(tileA)).sub(kept(tileB)).mul(0.5));
+      }
+      const s2: TslNode = vec2(slope).toVar();
+      const N: TslNode = normalize(vec3(s2.x.negate(), 1, s2.y.negate())).toVar();
+      const sdx: TslNode = dFdx(s2);
+      const sdy: TslNode = dFdy(s2);
+      const across: TslNode = min(dot(sdx, sdx).add(dot(sdy, sdy)).mul(0.5), 0.09);
+      const a2: TslNode = clamp(F(POLISH).add(lost).add(across), POLISH, 0.25).toVar();
+      // the mirror (Bruneton's mean Fresnel), the glint and the column, as the slab's water has them
+      const mu: TslNode = clamp(dot(N, V), 0, 1);
+      const sigma: TslNode = sqrt(a2.mul(0.5));
+      const Fm: TslNode = pow(F(1).sub(mu), exp(sigma.mul(-2.69)).mul(5)).div(F(1).add(pow(sigma, 1.5).mul(22.7)));
+      const Fr: TslNode = F(F0).add(Fm.mul(1 - F0)).toVar();
+      const R: TslNode = reflect(V.negate(), N);
+      const Rup: TslNode = normalize(vec3(R.x, R.y.abs().add(sqrt(a2).mul(0.5)), R.z));
+      const mirror: TslNode = skyIn(Rup).mul(Fr);
+      const Hv: TslNode = normalize(uSunDir.add(V)).toVar();
+      const nh: TslNode = clamp(dot(N, Hv), 0, 1);
+      const nl: TslNode = clamp(dot(N, uSunDir), 0, 1);
+      const vh: TslNode = clamp(dot(V, Hv), 0.05, 1);
+      const dd: TslNode = nh.mul(nh).mul(a2.sub(1)).add(1);
+      const Dggx: TslNode = a2.div(dd.mul(dd).mul(Math.PI));
+      const Fh: TslNode = F(F0).add(pow(F(1).sub(vh), 5).mul(1 - F0));
+      const glint: TslNode = uSun.mul(nl).mul(Dggx).mul(Fh).div(vh.mul(vh).mul(4));
+      const arriving: TslNode = uSun.mul(max(uSunDir.y, 0)).div(Math.PI).add(skyMean);
+      const column: TslNode = deep.mul(arriving).mul(F(1).sub(Fr));
+      const lit: TslNode = column.add(mirror).add(glint);
+      const air: TslNode = ctx.sky.haze(P);
+      return lit.mul(air.a).add(air.rgb);
+    };
+    const farMaterial = (name: string, opacity: TslNode | null): MeshBasicNodeMaterial => {
+      const m = new MeshBasicNodeMaterial({ fog: false, transparent: opacity !== null, depthWrite: opacity === null, side: DoubleSide });
+      m.name = name;
+      m.lights = false;
+      m.colorNode = farPicture(positionWorld);
+      if (opacity) m.opacityNode = opacity;
+      farMaterials.push(m);
+      // (the hand-over, as the slab's own draws have it: built with the material, so a backdrop the island sets in its
+      // build is the one it goes over to)
+      if (backdrop) fadeToBackdrop(ctx, m, 'whole', backdrop);
+      return m;
+    };
+    // the sheet: a ring from a rectangle (the domain) out to FAR_REACH, the
+    // rectangle's corners among its spokes so its sides are straight
+    const ring = (x0: number, z0: number, x1: number, z1: number): BufferGeometry => {
+      const mx0 = (x0 + x1) / 2;
+      const mz0 = (z0 + z1) / 2;
+      const at: number[] = [];
+      for (let k = 0; k < 256; k++) at.push((k / 256) * 2 * Math.PI);
+      for (const [x, z] of [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]) at.push((Math.atan2(z - mz0, x - mx0) + 2 * Math.PI) % (2 * Math.PI));
+      at.sort((a, b) => a - b);
+      const pos: number[] = [];
+      for (const a of at) {
+        const c = Math.cos(a);
+        const sn = Math.sin(a);
+        const t = Math.min(Math.abs(c) > 1e-9 ? ((c > 0 ? x1 : x0) - mx0) / c : Infinity, Math.abs(sn) > 1e-9 ? ((sn > 0 ? z1 : z0) - mz0) / sn : Infinity);
+        pos.push(mx0 + c * t, level, mz0 + sn * t, mx0 + c * FAR_REACH, level, mz0 + sn * FAR_REACH);
+      }
+      const idx: number[] = [];
+      const n = at.length;
+      for (let k = 0; k < n; k++) {
+        const a = 2 * k;
+        const b = 2 * ((k + 1) % n);
+        idx.push(a, b, a + 1, b, b + 1, a + 1);
+      }
+      const g = new BufferGeometry();
+      g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+      g.setIndex(idx);
+      farGeometries.push(g);
+      return g;
+    };
+    const inset = (open: boolean): number => (open ? FAR_BAND[0] + FAR_BAND[1] : 0);
+    const outside = new Mesh(ring(OX, OZ, OX + W, OZ + D), farMaterial('water far sea', null));
+    // the band over the open sides' last metres: its share by the distance in from the nearest open side
+    const pw: TslNode = positionWorld;
+    let dOpen: TslNode = F(1e6);
+    if (E.px) dOpen = min(dOpen, F(OX + W).sub(pw.x));
+    if (E.mx) dOpen = min(dOpen, pw.x.sub(OX));
+    if (E.pz) dOpen = min(dOpen, F(OZ + D).sub(pw.z));
+    if (E.mz) dOpen = min(dOpen, pw.z.sub(OZ));
+    const bandGeometry = new BufferGeometry();
+    {
+      // the band's own ring: from the inset rectangle to the domain's edge
+      const x0 = OX + inset(E.mx);
+      const x1 = OX + W - inset(E.px);
+      const z0 = OZ + inset(E.mz);
+      const z1 = OZ + D - inset(E.pz);
+      const pos = [x0, level, z0, x1, level, z0, x1, level, z1, x0, level, z1, OX, level, OZ, OX + W, level, OZ, OX + W, level, OZ + D, OX, level, OZ + D];
+      const idx: number[] = [];
+      for (let k = 0; k < 4; k++) {
+        const a = k;
+        const b = (k + 1) % 4;
+        idx.push(a, 4 + a, b, b, 4 + a, 4 + b);
+      }
+      bandGeometry.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+      bandGeometry.setIndex(idx);
+      farGeometries.push(bandGeometry);
+    }
+    const band = new Mesh(bandGeometry, farMaterial('water far sea band', F(1).sub(smoothstep(FAR_BAND[0], FAR_BAND[0] + FAR_BAND[1], dOpen))));
+    // past the far plane: a bowl round the eye under its horizon, each pixel the picture where its ray meets the level
+    const uFarR = uniform(1);
+    const uFarCut = uniform(1);
+    const bowlGeometry = new SphereGeometry(1, 96, 24, 0, 2 * Math.PI, Math.PI / 2, Math.PI / 2);
+    farGeometries.push(bowlGeometry);
+    const ray: TslNode = normalize(positionWorld.sub(cameraPosition)).toVar();
+    const reach: TslNode = clamp(cameraPosition.y.sub(level).div(max(ray.y.negate(), 1e-6)), 0, FAR_REACH * 4).toVar();
+    const hit: TslNode = cameraPosition.add(ray.mul(reach));
+    const bowlMaterial = new MeshBasicNodeMaterial({ fog: false, transparent: true, depthWrite: false, side: BackSide });
+    bowlMaterial.name = 'water far sea past the far plane';
+    bowlMaterial.lights = false;
+    bowlMaterial.positionNode = positionLocal.mul(uFarR).add(cameraPosition);
+    bowlMaterial.colorNode = farPicture(hit);
+    // (under the horizon, the eye over the level, and past where the sheet is drawn)
+    bowlMaterial.opacityNode = smoothstep(-2e-5, -1e-5, ray.y.negate()).mul(select(cameraPosition.y.greaterThan(level), F(1), F(0))).mul(smoothstep(uFarCut.mul(0.97), uFarCut, reach));
+    farMaterials.push(bowlMaterial);
+    if (backdrop) fadeToBackdrop(ctx, bowlMaterial, 'whole', backdrop);
+    const bowl = new Mesh(bowlGeometry, bowlMaterial);
+    bowl.onBeforeRender = (_r: unknown, _s: unknown, camera: PerspectiveCamera) => {
+      uFarR.value = camera.far * 0.9;
+      uFarCut.value = camera.far * 0.8;
+    };
+    outside.renderOrder = ctx.order.water;
+    band.renderOrder = ctx.order.water + 0.9;
+    bowl.renderOrder = -9;
+    for (const m of [outside, band, bowl]) {
+      m.frustumCulled = false;
+      m.castShadow = false;
+      m.receiveShadow = false;
+      mesh.add(m);
+    }
+    outside.name = 'water far sea';
+    band.name = 'water far sea band';
+    bowl.name = 'water far sea past the far plane';
+  }
+
   // ---- HALF: the light's draw from this frame's camera into its target, before the scene's pass (the engine calls
   // this after the frame's hooks, where the sea's textures for the frame are written, as it does the mirror's)
   const halfCam = half ? new PerspectiveCamera() : null;
@@ -2021,6 +2221,8 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       halfTarget?.dispose();
       (meanPass?.material as NodeMaterial | undefined)?.dispose();
       for (const m of fieldMaterials) m.dispose();
+      for (const m of farMaterials) m.dispose();
+      for (const g of farGeometries) g.dispose();
       fineTex.dispose();
       rippleTex.dispose();
       laceTex.dispose();

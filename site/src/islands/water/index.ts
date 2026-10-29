@@ -12,7 +12,7 @@ import { GRAVITY, createSolver, type SwellComponent } from './solver';
 import { loadRiver, riverStats, type RiverInfo, type RiverStats } from './river';
 import { makeSurface } from './surface';
 import { mountWalls } from './walls';
-import { makeBackdrop } from './backdrop';
+import { makeBackdrop, seaIsFar } from './backdrop';
 import { makeBedOccluder } from './occluder';
 import { floorShedOn } from '../governor';
 import { createWindSea, jonswap, seeded, spreadOf, type WindSea } from './windsea';
@@ -1592,6 +1592,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
     stone: dropStone,
     push: pushWater,
     toBackdrop: backdrop.amount,
+    far: seaIsFar(ctx),
     get backdrop() {
       return backdrop.node;
     },

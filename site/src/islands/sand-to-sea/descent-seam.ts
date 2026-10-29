@@ -137,6 +137,10 @@ export function createSeam(o: SeamOptions): Seam {
     seaIn: uniform(0),
     dark: uniform(0),
   };
+  // (where the engine's sea runs on to the horizon, `water.far`, the sea under the horizon is that one, which goes over
+  // to this dusk with the slab's: the dome is the sky alone, and the sheet below is not drawn. October 29: the sheet,
+  // 0.69 of the far plane across and coming in on its own clock, drew its rim as a dark ellipse round the island.)
+  const farSea = ctx.water?.far === true;
   const ray = positionWorld.sub(cameraPosition).normalize();
   const h = ray.y.add(U.dip); // 0 on the sea horizon
   const sky = mix(mix(U.hor, U.mid, smoothstep(0.0, 0.16, h)), U.zen, smoothstep(0.1, 0.75, h));
@@ -147,9 +151,11 @@ export function createSeam(o: SeamOptions): Seam {
 
   const domeMaterial = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, fog: false, depthWrite: false, transparent: true });
   domeMaterial.colorNode = dusk;
-  domeMaterial.opacityNode = U.domeIn;
-  // the engine's sea takes the dusk along each ray where the slab's water meets what stands behind it (core d9eac22)
-  if (ctx.water) ctx.water.backdrop = (behind) => mix(behind, dusk, U.domeIn);
+  domeMaterial.opacityNode = farSea ? U.domeIn.mul(smoothstep(-0.0007, 0.0007, h)) : U.domeIn;
+  // the engine's sea takes the dusk along each ray where the slab's water meets what stands behind it (core d9eac22);
+  // where it runs on to the horizon (`water.far`), under the horizon the dusk's sea whatever the dome's share: the day
+  // dome's air there is no sea, and mixed in as the dusk came in it paled the whole sea to a blue-grey
+  if (ctx.water) ctx.water.backdrop = (behind) => mix(behind, dusk, farSea ? U.domeIn.max(float(1).sub(smoothstep(-0.0007, 0.0007, h))) : U.domeIn);
   const dome = new THREE.Mesh(new THREE.SphereGeometry(ctx.camera.far * 0.7, 48, 24), domeMaterial);
   dome.name = 'descent dusk';
   dome.renderOrder = -10;
@@ -424,7 +430,7 @@ export function createSeam(o: SeamOptions): Seam {
     head.value = smoother((p - M.trails[0]) / (M.trails[1] - M.trails[0])) * 1.05;
     // nothing is drawn that shows nothing (each comes in from 0, so there is no step when it starts to be drawn)
     dome.visible = U.domeIn.value > 0 && dark < 1;
-    seaSheet.visible = U.seaIn.value > 0 && dark < 1;
+    seaSheet.visible = !farSea && U.seaIn.value > 0 && dark < 1;
     veil.visible = dark > 0;
     beam.visible = on > 0 && flareOut > 0;
     for (const t of trailMeshes) t.visible = trailGlow.value > 0 && dark < 1;

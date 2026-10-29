@@ -29,6 +29,10 @@
 // An island whose sea is a box (`water.box`, round nine: Sand to sea) has no such
 // fade: from a low eye its sea ended some 60 m short of the slab's edge in a band of sky over the bare cut, with no
 // side of water; as a box the surface runs to the edge and the walls stand under it, a straight top edge on the sky.
+// An island whose sea runs on to the horizon (`water.far`, October 29: from Sand to sea's start view and through the
+// Enter's first seconds its box read as a blue slab with a ruled edge and corner against the sky) keeps the box's
+// surface without the open sides' walls and lays the far sea over its last metres and past it (surface.ts, FAR),
+// handed to the backdrop with the rest.
 //
 // The backdrop: what the engine draws behind the slab along the ray, the dome (ctx.sky.at) or, with none, the void
 // at the same pixel of the window (scene.backgroundNode). An island that lays its own sky over that (a dusk dome,
@@ -45,6 +49,13 @@ import type { Solver } from './solver';
 export function seaIsBox(ctx: IslandContext): boolean {
   const lab = ctx.query.get('waterbox');
   return lab === '1' || (lab !== '0' && ctx.def.water?.box === true);
+}
+
+/** The sea runs on past the slab to the horizon (`water.far`, surface.ts FAR), under a dome only. `?farsea=0` the sea
+ *  as before, `?farsea=1` the far sea on any island with a dome. */
+export function seaIsFar(ctx: IslandContext): boolean {
+  const lab = ctx.query.get('farsea');
+  return ctx.sky.shown !== null && (lab === '1' || (lab !== '0' && ctx.def.water?.far === true));
 }
 
 /** The open sides' fade: metres before the side, and the eye's angle down to the water (degrees) over which it goes. */

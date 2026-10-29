@@ -175,8 +175,11 @@ export interface WindSea {
   /** For a fragment stage: (dh/dx, dh/dz) of the tiles at a world (x, z), carried by `flow` (m/s), each kept by the
    *  footprint `foot` (metres); and the slope variance the tiles not kept would have added. `lean` (round ten,
    *  `auwater`): a tile the footprint keeps none of is not read at all (the same sum: its share was 0); a node (lab,
-   *  surface.ts AB) does so while it is 1 and reads every tile while it is 0. */
-  pixel: (xz: TslNode, flow: TslNode, foot: TslNode, lean?: boolean | TslNode) => { slope: TslNode; lost: TslNode };
+   *  surface.ts AB) does so while it is 1 and reads every tile while it is 0. `sheltered`: the shelter's four
+   *  factors to take in place of the shelter's own there (surface.ts FAR: past the slab, where it has none). */
+  pixel: (xz: TslNode, flow: TslNode, foot: TslNode, lean?: boolean | TslNode, sheltered?: TslNode) => { slope: TslNode; lost: TslNode };
+  /** The shelter's four factors at a world (x, z) node (1 everywhere without a shelter; held at the domain's edge past it). */
+  shelterNode: (xz: TslNode) => TslNode;
   /** For a vertex stage: the first tile's height at the solver's cell (i, j) (int nodes), carried by the cell's
    *  flow, times the fade there and `weight`. The sheet and the cut walls both take theirs here. */
   lift: (i: TslNode, j: TslNode, weight: TslNode) => TslNode;
@@ -483,8 +486,8 @@ export function createWindSea(renderer: WebGPURenderer, solver: Solver, W: numbe
     const breaking = smoothstep(e1, e1 + (e1 - e0) * 2, env.div(max(still, 0.05)));
     return shallow.mul(float(1).sub(breaking));
   };
-  const pixel = (xz: TslNode, flow: TslNode, foot: TslNode, lean: boolean | TslNode = false): { slope: TslNode; lost: TslNode } => {
-    const sh: TslNode = shelterAt(xz).toVar();
+  const pixel = (xz: TslNode, flow: TslNode, foot: TslNode, lean: boolean | TslNode = false, sheltered?: TslNode): { slope: TslNode; lost: TslNode } => {
+    const sh: TslNode = (sheltered ?? shelterAt(xz)).toVar();
     const f = [sh.x, sh.y, sh.z];
     let slope: TslNode = vec2(0, 0);
     // (what no tile holds is the finest waves': as sheltered as the finest tile)
@@ -643,6 +646,7 @@ export function createWindSea(renderer: WebGPURenderer, solver: Solver, W: numbe
     },
     fade,
     pixel,
+    shelterNode: shelterAt,
     lift,
     whitecap,
     shelterAt: shelter ? shelter.at : null,
