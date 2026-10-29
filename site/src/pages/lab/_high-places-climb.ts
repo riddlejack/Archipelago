@@ -796,6 +796,9 @@ export interface ClimbOptions {
    *  gives it up CARD_OUT_MS after the mark has gone (the page's fade), and lets go when told; each title says
    *  when it is up on the stage (here); the dusk's is not held while the visitor is going up (up). */
   titleHeld?: (letGo: () => void) => { here(on: boolean): void; take(): number; drop(): void; up(): boolean };
+  /** Called once a round, the moment the climb reaches the top (the film's end, before the hold there): the room
+   *  brings its photograph from the top station up then (photography/high-places/_night.ts). */
+  onTop?: () => void;
 }
 
 export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
@@ -836,6 +839,8 @@ export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
   let fade = 0;
   /** seconds the running fade takes */
   let fadeOver = CLIMB.fade;
+  /** this round has reached the top (onTop said so) */
+  let toppedRound = false;
   let slide = 0;
   let cssW = 0;
   let cssH = 0;
@@ -1258,6 +1263,7 @@ export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
       if (u >= period) {
         // round again: the top is drawn once more and kept, and fades over the first seconds of the next climb
         u -= period;
+        toppedRound = false;
         fade = 0;
         gl.draw(frameFor(1, shimmer), scale);
         gl.hold();
@@ -1266,6 +1272,10 @@ export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
         turnReading();
       }
       p = progressAt(u);
+      if (p >= 1 && !toppedRound) {
+        toppedRound = true;
+        opts.onTop?.();
+      }
       if (fade > 0) fade = Math.max(0, fade - dt / fadeOver);
       if (fade === 0) gl.drop();
     }

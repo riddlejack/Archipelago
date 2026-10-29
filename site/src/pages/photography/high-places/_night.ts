@@ -340,7 +340,67 @@ function start(hosts: LayerHosts) {
   lip.setAttribute('aria-hidden', 'true');
   night.append(lip);
 
-  const climb: ClimbHandle = mountClimb(band, { feedGovernor: false, titleHold: TITLE_HOLD_S, gentle: true, titleHeld: heldTitle });
+  let onClimbTop = (): void => undefined;
+  const climb: ClimbHandle = mountClimb(band, { feedGovernor: false, titleHold: TITLE_HOLD_S, gentle: true, titleHeld: heldTitle, onTop: () => onClimbTop() });
+
+  // --- the climb's end: the photograph from the top comes up on its own ---------------------------------------------------
+  // Jack, October 29, 2026: the photograph should rise on its own when the film ends, rather than making the visitor scroll to it. When the climb reaches the top while the visitor is
+  // watching it (its stage in the window, the climb's stretch, nothing touched or scrolled for INPUT_QUIET_MS), the top
+  // is held for TOP_HOLD_MS and then the page glides, over GLIDE_MS, to the photograph he took there (the Milky Way
+  // from the top station), as a chapter's glide does. Any wheel, touch, key or press stops it where it is; a visitor
+  // who scrolls on before the top is left to scroll. Once a visit. ?climbend=scroll: as before, nothing comes up.
+  const TOP_HOLD_MS = 1000;
+  const GLIDE_MS = 1700;
+  const INPUT_QUIET_MS = 1200;
+  if (Q.get('climbend') !== 'scroll') {
+    let inputAt = -1e9;
+    let glideRaf = 0;
+    let glided = false;
+    let holdTimer = 0;
+    const stopGlide = () => {
+      inputAt = performance.now();
+      window.clearTimeout(holdTimer);
+      holdTimer = 0;
+      if (glideRaf) cancelAnimationFrame(glideRaf);
+      glideRaf = 0;
+    };
+    for (const t of ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const) addEventListener(t, stopGlide, { passive: true, capture: true });
+    let lastY = window.scrollY;
+    addEventListener('scroll', () => {
+      // (a scroll the glide did not make is the visitor's)
+      if (!glideRaf && Math.abs(window.scrollY - lastY) > 1) inputAt = performance.now();
+      lastY = window.scrollY;
+    }, { passive: true });
+    const watching = () => climb.state().zone === 'climb' && performance.now() - inputAt > INPUT_QUIET_MS && !document.hidden;
+    const photo = q<HTMLElement>('[data-photo="hallstatt-apr-20250427-001"]');
+    onClimbTop = () => {
+      if (glided || !photo || holdTimer || !watching()) return;
+      holdTimer = window.setTimeout(() => {
+        holdTimer = 0;
+        if (glided || !watching()) return;
+        glided = true;
+        const y0 = window.scrollY;
+        // (where the photograph sits on the page, without the 28 px it waits below its place until it arrives,
+        // Room.astro [data-arrive='pending']; read each frame, so it lands where the photograph ends up)
+        const arrive = photo.closest<HTMLElement>('[data-arrive]');
+        const top = () => {
+          const ty = arrive ? new DOMMatrixReadOnly(getComputedStyle(arrive).transform).m42 : 0;
+          return Math.round(photo.getBoundingClientRect().top + window.scrollY - ty);
+        };
+        if (top() <= y0 + 2) return;
+        const t0 = performance.now();
+        const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+        const step = (now: number) => {
+          const t = Math.min(1, (now - t0) / GLIDE_MS);
+          // (instant: the rooms' html { scroll-behavior: smooth } would make each step an animation of its own)
+          window.scrollTo({ top: y0 + (top() - y0) * ease(t), behavior: 'instant' as ScrollBehavior });
+          lastY = window.scrollY;
+          glideRaf = t < 1 ? requestAnimationFrame(step) : 0;
+        };
+        glideRaf = requestAnimationFrame(step);
+      }, TOP_HOLD_MS);
+    };
+  }
 
   // --- the climb's title, flung on past its stretch: held over what follows --------------------------------------------
   // (the lab module marks the band while it is owed its time; its own place is on the stage, which is under the
