@@ -4,23 +4,27 @@
 // site/src/islands/page/intros.json for the page (intro.ts, behind ?intro=film).
 //
 //   node tools/ship/intros.mjs [island ...] [--base http://127.0.0.1:4890] [--work <dir>] [--fps 60,72] [--encode-only]
-//        [--publish-only]
+//        [--publish-only] [--again]
 // --encode-only cuts the renditions again from the kept frames (a change of CRF or of RENDITIONS); --publish-only
-// publishes what is there.
+// publishes what is there. A master whose films are made is kept (a queue stopped part way goes on from there);
+// --again records it anyway. Under ISLAND_WAIT_LOCK=1 each capture starts only on a free timing lock (cdp.mjs).
 //
 // A static build of the site must be served on --base (tools/ship/review-build.sh). Frames are kept in --work (default
 // ~/.local/share/archipelago-review/flight-work/intros/<id>/<master>-<fps>/); about 1 GB an island. Once an island's
 // line changes, record it again; its old films go.
 
 /** His two lines for each island (the page's own, as C copies them): where the flight starts (the whole island) and
- *  where live control begins. `secs`: the flight's length. null: not chosen yet. */
+ *  where live control begins. `secs`: the flight's length. null: not chosen yet.
+ *  All six are his: High places' of October 28, then all six again on the evening of October 29
+ *  (docs/ideation/2026-10-29-islands-review-evening.verbatim.md). Each end is the island's start view (page/starts.ts)
+ *  once its intro is recorded. Sand to sea's waits on his pick for Mallorca's extended sea (he may move both ends once that is decided). */
 export const INTROS = {
-  'high-places': { from: 'high-places 5434.49,1772.48,3678.13 h57.3 p-13.5 f30', to: 'high-places 2336.97,152.37,910.33 h66.9 p0.9 f30', secs: 4 },
-  'sand-to-sea': null,
-  abisko: null,
-  australia: null,
-  'holy-cities': null,
-  wyoming: null,
+  'high-places': { from: 'high-places 6403.41,2464.86,2956.71 h66.6 p-18.0 f30', to: 'high-places 1994.99,57.47,681.07 h64.7 p-1.1 f30', secs: 4 },
+  'sand-to-sea': { from: 'sand-to-sea -1321.29,1293.07,-303.81 h-91.8 p-36.4 f30', to: 'sand-to-sea -302.51,219.86,-224.03 h-92.5 p-11.5 f30', secs: 4 },
+  abisko: { from: 'abisko -93.16,136.78,259.96 h-19.1 p-24.7 f32', to: 'abisko 4.99,2.87,54.91 h-2.9 p-9.1 f32', secs: 4 },
+  australia: { from: 'australia 908.81,461.24,718.99 h49.0 p-22.6 f32', to: 'australia 366.53,11.75,-152.11 h120.6 p-6.4 f32', secs: 4 },
+  'holy-cities': { from: 'holy-cities -20.01,418.18,744.52 h-0.6 p-29.9 f32', to: 'holy-cities 6.34,2.55,129.02 h9.7 p2.0 f32', secs: 4 },
+  wyoming: { from: 'wyoming -44.31,617.51,953.56 h0.1 p-37.5 f32', to: 'wyoming -100.73,-21.71,160.50 h4.4 p-11.5 f32', secs: 4 },
 };
 
 /** The masters: their window (CSS px at 2: device px are twice) and the buckets they are cut into. */
@@ -30,6 +34,7 @@ const MASTERS = [
 ];
 
 import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -53,6 +58,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
       const out = join(work, id, `${m.name}-${fps}`);
       dirs.push(out);
       if (only) continue;
+      // a master already made on these lines (its films encoded) is kept, unless --again: a queue stopped part way
+      // starts where it was
+      const made = join(out, 'meta.json'), was = existsSync(made) ? JSON.parse(readFileSync(made, 'utf8')) : null;
+      if (!encodeOnly && !argv.includes('--again') && was?.films?.length && was.keys?.map((k) => k.line).join('|') === `${c.from}|${c.to}`) { console.log(`${id} ${m.name} at ${fps} fps: kept`); continue; }
       const args = ['tools/ship/flight-capture.mjs', '--base', base, '--island', id, '--key', c.from, '--key', c.to, '--secs', String(c.secs), '--ramp', '0.3',
         '--window', m.window, '--dpr', '2', '--fps', fps, '--warm', '3', '--sheet', '16', '--cols', '4', '--encode', 'renditions', '--buckets', m.buckets, '--name', 'intro', '--keep', '--out', out, ...(encodeOnly ? ['--no-capture'] : [])];
       console.log(`${id} ${m.name} at ${fps} fps`);
