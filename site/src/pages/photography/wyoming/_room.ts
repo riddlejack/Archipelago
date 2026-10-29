@@ -121,6 +121,8 @@ export const SLOTS = {
   breathB: 'breath-b',
   openFire: 'open-fire',
   foot: 'foot',
+  /** the range through the ranch gate, drawn (_GatePen.astro): under the gate's photograph, October 29, 2026 */
+  gatePen: 'gate-pen',
 } as const;
 
 /** The open stretches' heights, in window heights. */
@@ -167,6 +169,7 @@ const RIDE: RoomItem[] = [
   row('DSC_8454', 'DSC_8462'),
   row('DSC_8317', 'IMG_3309'),
   row('IMG_2360', 'DSC_8440'),
+  slot(SLOTS.gatePen),
   row('DSC_8047', 'DSC_8028', 'DSC_8050', 'DSC_8056'),
 ];
 

@@ -1,0 +1,36 @@
+---
+// The range through the ranch gate, drawn (the `gate-pen` slot in the ride, straight under the row with Jack's
+// photograph of the gate). Jack, October 16, 2026, liked the pen-drawn gate animation and wanted it back somewhere, the gallery at least. Put back on October 29 on his
+// overnight word, in the gallery as he said: the lab's strip (lab/_WyomingRangePen.astro, mounted by
+// lab/_wyoming-range-pen.ts's mount, whose header says what is drawn from what) on a panel of the pale dry sage the lab
+// set it on, on the column's edges like a full-width photograph, since the strip itself paints no ground and the
+// room's ground here is the island's river world, which a pen drawing cannot be read over. It draws itself once, on
+// its own clock, when half of it is on screen; the pointer along the skyline names the peaks. No caption: the gate's
+// photograph is the row above. ?gatepen=off leaves it out.
+import WyomingRangePen from '../../lab/_WyomingRangePen.astro';
+---
+
+<div class="wy-gatepen" data-gatepen>
+  <WyomingRangePen id="wy-gate-pen" />
+</div>
+<script is:inline>
+  // (before first paint, so the slot takes no room when it is switched off)
+  if (new URLSearchParams(location.search).get('gatepen') === 'off') {
+    var g = document.querySelector('[data-gatepen]');
+    if (g && g.parentElement) g.parentElement.hidden = true;
+  }
+</script>
+<script>
+  import { mount } from '../../lab/_wyoming-range-pen';
+  const el = document.querySelector<HTMLElement>('#wy-gate-pen');
+  const slot = el?.closest<HTMLElement>('[data-slot]');
+  if (el && !slot?.hidden) (window as unknown as { __gatePen?: unknown }).__gatePen = mount(el);
+</script>
+
+<style>
+  .wy-gatepen {
+    box-sizing: border-box;
+    background: #e9e9dc;
+    padding: clamp(20px, 2.6vw, 44px) clamp(20px, 2.6vw, 44px) clamp(14px, 1.6vw, 28px);
+  }
+</style>

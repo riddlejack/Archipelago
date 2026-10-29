@@ -23,6 +23,7 @@ import { groundPalette } from '../../../components/room/room';
 import WyomingCast from '../../lab/_WyomingCast.astro';
 import Rail from './_Rail.astro';
 import Colophon from './_Colophon.astro';
+import GatePen from './_GatePen.astro';
 import { CHAPTERS, DAY_GROUND, OPEN, OPENER, RIDE_TITLE, SLOTS, TITLE, roomPhotos, roomTrips, wyomingRoom } from './_room';
 import { nextRoom } from '../../../lib/next-room';
 import { weatherAt } from './_records';
@@ -99,6 +100,7 @@ const hours = Object.fromEntries(
       <div slot={SLOTS.breathA} class="wy-slot wy-open" data-slot={SLOTS.breathA} style={`height:${OPEN[SLOTS.breathA] * 100}vh`}></div>
       <div slot={SLOTS.breathB} class="wy-slot wy-open" data-slot={SLOTS.breathB} style={`height:${OPEN[SLOTS.breathB] * 100}vh`}></div>
       <div slot={SLOTS.openFire} class="wy-slot wy-open" data-slot={SLOTS.openFire} style={`height:${OPEN[SLOTS.openFire] * 100}vh`}></div>
+      <div slot={SLOTS.gatePen} class="wy-slot wy-gatepen-slot" data-slot={SLOTS.gatePen}><GatePen /></div>
       <div slot={SLOTS.foot} class="wy-slot wy-open wy-foot" data-slot={SLOTS.foot} style={`height:${OPEN[SLOTS.foot] * 100}vh`}>
         <a class="wy-next" data-room-end-old href={NEXT_ROOM_HREF}><span>Next</span>{NEXT_ROOM_TITLE}</a>
       </div>
@@ -428,6 +430,17 @@ const hours = Object.fromEntries(
       overflow: hidden;
       clip-path: inset(50%);
       white-space: nowrap;
+    }
+  }
+  /* the range through the gate, drawn (_GatePen.astro): on the column's edges, as a full-width photograph stands */
+  .room[data-room='wyoming'] .wy-gatepen-slot {
+    margin-left: 24px;
+    margin-right: 24px;
+  }
+  @media (max-width: 959px) {
+    .room[data-room='wyoming'] .wy-gatepen-slot {
+      margin-left: 16px;
+      margin-right: 16px;
     }
   }
   .room[data-room='wyoming'] .wy-cast {
