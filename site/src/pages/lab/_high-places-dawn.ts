@@ -564,6 +564,12 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
   const rate = Number(Q.get('dawnrate') ?? '1') || 1;
   /** ?dawnt=<s>: the water's own clock pinned (its waves and catspaws where they are that many seconds in) */
   const pinnedT = Q.has('dawnt') ? Number(Q.get('dawnt')) || 0 : null;
+  // (?rigid=1: the ripple's reads carried down the wind together, the shader's lakeWave. Off by default: measured
+  // headless on October 29, 2026, the afternoon's water at rest shows no running fringe either way (0 px/s, its
+  // pattern blurred) and the reads together change it only 8% less a frame; what shook the water under Jack's mouse
+  // was the wheel moving the page, and the water's fine level lines with it, 100 px in a frame
+  // (components/room/wheel-ease.ts eases that). Kept to compare.)
+  const RIGID = Q.get('rigid') === '1';
   const perf = Q.has('dawnperf');
   /** ?railink=old: the rail's blocks away while the turn passes under them (before October 16, 2026) */
   const railOld = Q.get('railink') === 'old';
@@ -1499,6 +1505,7 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     c3('uGlow', scale3(mix3(SKY.glowEarly, SKY.glowLate, smooth(-8, 0, clear)), 0.55 + 0.6 * smooth(-10, 0, clear)));
     c3('uSunCol', SKY.sun);
     gl.uniform1f(u('uT'), clockS);
+    gl.uniform1f(u('uRigid'), RIGID ? 1 : 0);
     const ctop = top + pan - boxUp;
     gl.uniform1f(u('uCanvasTop'), ctop);
     gl.uniform1f(u('uScroll'), y);

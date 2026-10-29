@@ -175,6 +175,7 @@ uniform vec3 uSun;          // toward the sun (x east, y up, z north)
 uniform float uSunVis;      // how much of the disc stands over the ridge
 uniform vec3 uZen, uHor, uGlow, uSunCol;
 uniform float uT;           // seconds
+uniform float uRigid;       // 1: every ripple read is carried down the wind together (RIGID_V), 0: each at its own speed
 uniform vec4 uRailBox;      // the rail's lines: right edge, foot (window CSS px), the knee's feather round them, how much of them is shown
 uniform float uWordFeather; // the knee's feather round words in the column
 uniform vec4 uType[8];      // words in the column on screen (window CSS px)
@@ -261,6 +262,8 @@ float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.545
 // The afternoon is the same surface under another sky (the header's note): from where its light begins to arrive
 // the facet gives back the sky of 27 April by the height it looks to, and the ridge sunlit and hazy.
 const vec2 WAVE_SPAN = vec2(${fl(WAVE_NX * WAVE_AX)}, ${fl(WAVE_NY * WAVE_AY)});
+// the one speed every ripple read is carried at down the wind (uRigid), px/s: the coarser read's own
+const float RIGID_V = 18.0;
 vec3 camRight, camFwd;
 // the afternoon at this place on the page (main() sets them): how far down the stretch its light arrives over, how
 // much of the sky's blue is in what the water gives back, how far the ridge has come out of its shade, how much of
@@ -295,9 +298,16 @@ vec3 aftSky(float e, float m) {
 // the baked ripple k times its size, turned by (c, s), carried down the wind at speed px/s: its slope, turned back.
 // (Read at the level of the field a canvas px is a texel of, less a half: a level too coarse softens the finest
 // crests more than a canvas at 1x can spare, and the field holds little that is finer than two of its texels.)
+// Carried together (uRigid, ?rigid=1 since October 29, 2026; off by default, see _high-places-dawn.ts): every read moves down the wind at one speed,
+// RIGID_V, so the water's pattern drifts as one. Each at its own speed and heading, two reads whose crests lie a
+// few degrees apart beat into fringes that run across the water many times faster than either (two gratings' moire):
+// on the afternoon's water, where a degree of tilt is several degrees of sky, its white and blue lines were seen to
+// shake from side to side (Jack, October 29: they jittered hard sideways and did not read as water).
 vec2 lakeWave(vec2 q, float c, float s, float k, float speed, vec2 off) {
-  vec2 r = vec2(c * q.x - s * q.y, s * q.x + c * q.y);
-  vec2 g = textureLod(uWaves, vec2(r.x - uT * speed, r.y) / (k * WAVE_SPAN) + off, uWaveLod - log2(k) - 0.5).rg;
+  vec2 r = uRigid > 0.5
+    ? vec2(c * (q.x - uT * RIGID_V) - s * q.y, s * (q.x - uT * RIGID_V) + c * q.y)
+    : vec2(c * q.x - s * q.y - uT * speed, s * q.x + c * q.y);
+  vec2 g = textureLod(uWaves, r / (k * WAVE_SPAN) + off, uWaveLod - log2(k) - 0.5).rg;
   return vec2(c * g.x + s * g.y, c * g.y - s * g.x);
 }
 // what a facet of the water gives back: slope (x right, y toward the eye), on the eye's line fw (level), rt to its
