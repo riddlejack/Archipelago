@@ -231,6 +231,8 @@ function conifer(P: TreeParams) {
 
 function aspen(P: TreeParams) {
   const r = mulberry32(P.seed), H = P.height, R = P.reach, hb = P.base * H, S = P.species, Bh = S.broad!, barkK = WOOD_OF[S.bark];
+  // (an olive's leaves are lances in sprays, coloured as needles; Wyoming's aspen's round leaves, as they were)
+  const LK = Bh.lance ? NEEDLE : LEAF;
   const lx = gauss(r) * 0.02, lz = gauss(r) * 0.02, sw = range(r, Bh.sweep[0], Bh.sweep[1]), sp = r() * 6.28, sf = range(r, Bh.waves[0], Bh.waves[1]), ca = r() * 6.28;
   const ax = (y: number) => lx * y + sw * Math.sin((y / H) * Math.PI * sf + sp) * Math.cos(ca) * Math.min(1, y / 2);
   const az = (y: number) => lz * y + sw * Math.sin((y / H) * Math.PI * sf + sp) * Math.sin(ca) * Math.min(1, y / 2);
@@ -256,7 +258,7 @@ function aspen(P: TreeParams) {
       const upness = hy / hd;
       const depth = (1 - rho) * 0.75 + Math.max(0, -upness) * 0.25 * rho;
       const sky = 0.3 + 0.7 * rho * (0.6 + 0.4 * upness);
-      blade(fx, fy, fz, dx, dy, dz, range(r, S.leaf.width[0], S.leaf.width[1]), hx / hd + ox * 0.5, hy / hd + oy * 0.5 + 0.25, hz / hd + oz * 0.5, sky, depth, LEAF, 0.5 + gauss(r) * 0.2, r() * 6.28);
+      blade(fx, fy, fz, dx, dy, dz, range(r, S.leaf.width[0], S.leaf.width[1]), hx / hd + ox * 0.5, hy / hd + oy * 0.5 + 0.25, hz / hd + oz * 0.5, sky, depth, LK, 0.5 + gauss(r) * 0.2, r() * 6.28);
     }
   };
   const limbs = Math.round(Bh.limbs.base + H * Bh.limbs.perMetre);
@@ -454,6 +456,160 @@ function cottonwood(P: TreeParams) {
         if (r() < 0.7) { const a2 = r() * 6.28, L2 = range(r, 0.6, 1.8); wood(qx, qy, qz, 0.018, qx + Math.cos(a2) * L2, qy + L2 * 0.7, qz + Math.sin(a2) * L2, 0.003, 1, DEAD, 0, 0.3); }
         px = qx; py = qy; pz = qz;
       }
+    }
+  }
+}
+
+/** Two unit vectors square to the unit vector (dx, dy, dz) and to each other. */
+function across(dx: number, dy: number, dz: number): [number, number, number, number, number, number] {
+  const ref = Math.abs(dy) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+  let ax = ref[1] * dz - ref[2] * dy, ay = ref[2] * dx - ref[0] * dz, az = ref[0] * dy - ref[1] * dx;
+  const l = Math.hypot(ax, ay, az) || 1; ax /= l; ay /= l; az /= l;
+  return [ax, ay, az, dy * az - dz * ay, dz * ax - dx * az, dx * ay - dy * ax];
+}
+
+/**
+ * One leaf card of a garden form: from (px, py, pz) along the unit (cx, cy, cz) for len metres, `half` across its
+ * wide end, facing as near (nx, ny, nz) as a card along it can (sky and depth are occlude's).
+ */
+function leafCard(px: number, py: number, pz: number, cx: number, cy: number, cz: number, len: number, half: number, nx: number, ny: number, nz: number, kind: number, value: number) {
+  blade(px, py, pz, cx * len, cy * len, cz * len, half, nx, ny, nz, 0.5, 0.5, kind, value, rollFor(cx, cy, cz, nx, ny, nz));
+}
+
+/**
+ * A young tree of many thin stems from one root (broad.form 'sapling': Holy Cities' olive saplings on the steps'
+ * grass, his DSC_6834: about a metre high, upright and spiky, the leaves held up along the upper stems). Ten to
+ * sixteen stems leave the root fanned a little and wander up in five pieces, a few with short side shoots; the
+ * leaves come in pairs along the upper three quarters of stem and shoot, pointing up and out, each pair a card of
+ * the species' leaf (a spray of lances for an olive). The shade is reckoned afterwards from the leaves (occlude).
+ */
+function sapling(P: TreeParams) {
+  const r = mulberry32(P.seed), H = P.height, R = P.reach, S = P.species, barkK = WOOD_OF[S.bark], LK = S.broad!.lance ? NEEDLE : LEAF;
+  const LF = S.leaf;
+  const leavesAlong = (x: number, y: number, z: number, dx: number, dy: number, dz: number, L: number, from: number) => {
+    const [ax, ay, az, bx, by, bz] = across(dx, dy, dz);
+    let ph = r() * 6.2832;
+    for (let d = L * from + r() * H * 0.02; d < L; d += H * range(r, 0.028, 0.045)) {
+      const px = x + dx * d, py = y + dy * d, pz = z + dz * d, s = d / L;
+      ph += 1.5708 + gauss(r) * 0.25;
+      for (let side = 0; side < 2; side++) {
+        const a = ph + side * Math.PI, ca = Math.cos(a), sa = Math.sin(a);
+        const ox = ax * ca + bx * sa, oy = ay * ca + by * sa, oz = az * ca + bz * sa;
+        // out from the stem at 25 to 55 degrees, a little more near the tip; held up
+        const al = range(r, 0.45, 0.95) * (1.1 - 0.3 * s);
+        let cx = dx * Math.cos(al) + ox * Math.sin(al), cy = dy * Math.cos(al) + oy * Math.sin(al) + 0.15, cz = dz * Math.cos(al) + oz * Math.sin(al);
+        const cl = Math.hypot(cx, cy, cz); cx /= cl; cy /= cl; cz /= cl;
+        const len = range(r, LF.length[0], LF.length[1]) * (0.75 + 0.35 * s);
+        leafCard(px, py, pz, cx, cy, cz, len, range(r, LF.width[0], LF.width[1]), ox * 0.6, 0.8, oz * 0.6, LK, 0.45 + 0.25 * s + gauss(r) * 0.12);
+      }
+    }
+  };
+  const stems = 10 + Math.floor(r() * 7);
+  for (let k = 0; k < stems; k++) {
+    const a = r() * 6.2832, f = Math.sqrt(r()) * R * 0.12;
+    let x = Math.cos(a) * f, y = 0, z = Math.sin(a) * f;
+    const tilt = range(r, 0.04, 0.36) * (0.6 + 0.6 * f / (R * 0.12 + 1e-3)), az = a + gauss(r) * 0.4;
+    let dx = Math.sin(tilt) * Math.cos(az), dy = Math.cos(tilt), dz = Math.sin(tilt) * Math.sin(az);
+    const L = (H * range(r, 0.5, 1)) / Math.max(0.75, dy), n = 5, step = L / n, rs = H * range(r, 0.006, 0.012), rnd = r();
+    for (let i = 0; i < n; i++) {
+      dx += gauss(r) * 0.06; dz += gauss(r) * 0.06; dy += 0.01;
+      const l = Math.hypot(dx, dy, dz); dx /= l; dy /= l; dz /= l;
+      const qx = x + dx * step, qy = y + dy * step, qz = z + dz * step;
+      wood(x, y, z, rs * (1 - 0.65 * i / n), qx, qy, qz, rs * (1 - 0.65 * (i + 1) / n), 0.7, barkK, i * step, rnd, 1);
+      leavesAlong(x, y, z, dx, dy, dz, step, i === 0 ? 1.01 : i === 1 ? 0.5 : 0);
+      // a short side shoot, rising, from half the pieces above the first
+      if (i > 0 && r() < 0.5) {
+        const [ax, ay, az2, bx, by, bz] = across(dx, dy, dz), b = r() * 6.2832, al = range(r, 0.55, 0.95);
+        let sx = dx * Math.cos(al) + (ax * Math.cos(b) + bx * Math.sin(b)) * Math.sin(al), sy = dy * Math.cos(al) + (ay * Math.cos(b) + by * Math.sin(b)) * Math.sin(al), sz = dz * Math.cos(al) + (az2 * Math.cos(b) + bz * Math.sin(b)) * Math.sin(al);
+        const sl = Math.hypot(sx, sy, sz); sx /= sl; sy /= sl; sz /= sl;
+        const Ls = H * range(r, 0.1, 0.28), t = r() * step;
+        const ox = x + dx * t, oy = y + dy * t, oz = z + dz * t;
+        wood(ox, oy, oz, rs * 0.4, ox + sx * Ls, oy + sy * Ls, oz + sz * Ls, rs * 0.18, 0.7, barkK, 0, r(), 1);
+        leavesAlong(ox, oy, oz, sx, sy, sz, Ls, 0.2);
+      }
+      x = qx; y = qy; z = qz;
+    }
+  }
+}
+
+/**
+ * A ball clipped to a sphere on a short stem (broad.form 'clipped': the box in terracotta pots by the altar and the
+ * ambo, his -001). The ball's radius is the tree's reach (at most half its height), its centre that far under the
+ * top; a little wider than tall and lumpy as shears leave it. The leaves are a shell facing out: cards of the
+ * species' small leaf scattered over the sphere, each from just under the surface to it, laid along the surface
+ * and tipped out a little, about three deep, so the ball reads clipped and dense from a metre and as a ball from
+ * a hundred. A stem and a frame of branches inside, seen where the shell is thin. Shade by occlude.
+ */
+function clipped(P: TreeParams) {
+  const r = mulberry32(P.seed), H = P.height, S = P.species, barkK = WOOD_OF[S.bark], LK = S.broad!.lance ? NEEDLE : LEAF, LF = S.leaf;
+  const R = Math.min(P.reach, H * 0.5), cy = H - R, sx = 1 + r() * 0.05, sy = 1 - r() * 0.05, seed = P.seed;
+  wood(0, 0, 0, R * 0.07, 0, cy, 0, R * 0.055, 0.5, barkK, 0, r(), 1);
+  for (let k = 0; k < 9; k++) {
+    const th = r() * 6.2832, e = range(r, -0.4, 1.1), L = R * range(r, 0.55, 0.8);
+    wood(0, cy - R * 0.35, 0, R * 0.035, Math.cos(e) * Math.cos(th) * L, cy - R * 0.35 + Math.sin(e) * L + R * 0.3, Math.cos(e) * Math.sin(th) * L, R * 0.012, 0.4, barkK, 0, r(), 1);
+  }
+  const lm = (LF.length[0] + LF.length[1]) / 2, wm = (LF.width[0] + LF.width[1]) / 2;
+  const n = Math.min(36000, Math.round((4 * Math.PI * R * R * sx * sy * 3) / (lm * wm)));
+  for (let k = 0; k < n; k++) {
+    let ux = gauss(r), uy = gauss(r), uz = gauss(r);
+    const ul = Math.hypot(ux, uy, uz) || 1; ux /= ul; uy /= ul; uz /= ul;
+    // the shears' lumps (a few centimetres over the ball) and how deep the card sits in the shell
+    const lump = 1 + 0.035 * (valueNoise(ux * 2.3 + uz * 0.7 + 3, uy * 2.3 - uz * 0.5, seed) - 0.5) * 2, len = range(r, LF.length[0], LF.length[1]);
+    const rho = R * lump - len * range(r, 0.1, 0.9) * 0.6;
+    const [ax, ay, az, bx, by, bz] = across(ux, uy, uz), t = r() * 6.2832, ct = Math.cos(t), st = Math.sin(t);
+    let cx = (ax * ct + bx * st) * 0.8 + ux * 0.5, cyy = (ay * ct + by * st) * 0.8 + uy * 0.5, cz = (az * ct + bz * st) * 0.8 + uz * 0.5;
+    const cl = Math.hypot(cx, cyy, cz); cx /= cl; cyy /= cl; cz /= cl;
+    const px = ux * rho * sx - cx * len * 0.5, py = cy + uy * rho * sy - cyy * len * 0.5, pz = uz * rho * sx - cz * len * 0.5;
+    leafCard(px, py, pz, cx, cyy, cz, len, range(r, LF.width[0], LF.width[1]), ux, uy + 0.15, uz, LK, 0.5 + gauss(r) * 0.18);
+  }
+}
+
+/**
+ * Cut branches laid in a pile (broad.form 'heap': the olive branches heaped behind the barriers near the obelisk,
+ * his -010, about a metre high and two and a half long). The pile's half-length is the reach, its height the
+ * tree's; sixteen to twenty-two branches lie across it at low angles in every direction, higher in the middle,
+ * each in three gnarled pieces with side twigs, the leaves still on twig and branch end (the species' leaf, a spray
+ * of lances for an olive) facing every way but mostly up. Shade by occlude.
+ */
+function heap(P: TreeParams) {
+  const r = mulberry32(P.seed), H = P.height, R = P.reach, S = P.species, barkK = WOOD_OF[S.bark], LK = S.broad!.lance ? NEEDLE : LEAF, LF = S.leaf;
+  const ex = R, ez = R * 0.55;
+  const leaves = (x: number, y: number, z: number, dx: number, dy: number, dz: number, L: number, from: number) => {
+    const [ax, ay, az, bx, by, bz] = across(dx, dy, dz);
+    for (let d = L * from; d < L; d += range(r, 0.022, 0.04)) {
+      const px = x + dx * d, py = y + dy * d, pz = z + dz * d, a = r() * 6.2832, ca = Math.cos(a), sa = Math.sin(a);
+      const ox = ax * ca + bx * sa, oy = ay * ca + by * sa, oz = az * ca + bz * sa, al = range(r, 0.5, 1.1);
+      let cx = dx * Math.cos(al) + ox * Math.sin(al), cy = dy * Math.cos(al) + oy * Math.sin(al) + 0.2, cz = dz * Math.cos(al) + oz * Math.sin(al);
+      const cl = Math.hypot(cx, cy, cz); cx /= cl; cy /= cl; cz /= cl;
+      leafCard(px, py, pz, cx, cy, cz, range(r, LF.length[0], LF.length[1]), range(r, LF.width[0], LF.width[1]), ox * 0.5 + px * 0.3, 0.9, oz * 0.5 + pz * 0.3, LK, 0.5 + gauss(r) * 0.15);
+    }
+  };
+  const n = 24 + Math.floor(r() * 9);
+  for (let k = 0; k < n; k++) {
+    const bx0 = (r() * 2 - 1) * ex * 0.8, bz0 = (r() * 2 - 1) * ez * 0.8;
+    const mound = Math.max(0, 1 - (bx0 / ex) ** 2 - (bz0 / ez) ** 2);
+    let x = bx0, y = H * (0.04 + 0.6 * mound * r()), z = bz0;
+    // across the pile more than along it, in every direction; level or rising a little, a few dipping
+    const head = r() * 6.2832, rise = range(r, -0.15, 0.35);
+    let dx = Math.cos(rise) * Math.cos(head), dy = Math.sin(rise), dz = Math.cos(rise) * Math.sin(head);
+    const L = range(r, 0.8, 1.6) * Math.max(0.6, R / 1.3), rb = range(r, 0.012, 0.026), rnd = r(), step = L / 3;
+    for (let i = 0; i < 3; i++) {
+      dx += gauss(r) * 0.12; dz += gauss(r) * 0.12; dy += gauss(r) * 0.06 - (y > H * 0.9 ? 0.15 : 0);
+      const l = Math.hypot(dx, dy, dz); dx /= l; dy /= l; dz /= l;
+      const qx = x + dx * step, qy = Math.max(0.02, y + dy * step), qz = z + dz * step;
+      wood(x, y, z, rb * (1 - 0.6 * i / 3), qx, qy, qz, rb * (1 - 0.6 * (i + 1) / 3), 0.6, barkK, i * step, rnd, 1);
+      // side twigs, alternating, rising off the branch
+      for (let d = range(r, 0.04, 0.1); d < step; d += range(r, 0.07, 0.13)) {
+        const ox = x + (qx - x) * (d / step), oy = y + (qy - y) * (d / step), oz = z + (qz - z) * (d / step);
+        const [ax, ay, az, bx, by, bz] = across(dx, dy, dz), b = r() * 6.2832, al = range(r, 0.6, 1.1);
+        let tx = dx * Math.cos(al) + (ax * Math.cos(b) + bx * Math.sin(b)) * Math.sin(al), ty = dy * Math.cos(al) + (ay * Math.cos(b) + by * Math.sin(b)) * Math.sin(al) + 0.3, tz = dz * Math.cos(al) + (az * Math.cos(b) + bz * Math.sin(b)) * Math.sin(al);
+        const tl = Math.hypot(tx, ty, tz); tx /= tl; ty /= tl; tz /= tl;
+        const Lt = range(r, 0.15, 0.45);
+        wood(ox, oy, oz, rb * 0.35, ox + tx * Lt, oy + ty * Lt, oz + tz * Lt, 0.003, 0.65, barkK, 0, r(), 1);
+        leaves(ox, oy, oz, tx, ty, tz, Lt, 0.2);
+      }
+      if (i === 2) leaves(x, y, z, dx, dy, dz, step, 0.3);
+      x = qx; y = qy; z = qz;
     }
   }
 }
@@ -750,6 +906,9 @@ export function grow(P: TreeParams, cot: number): Tree {
   else if (P.kind === 'cottonwood') { cottonwood(P); occlude(0.42); }
   else if (P.kind === 'willow') { willow(P); occlude(0.45); }
   else if (P.kind === 'open') { open(P); occlude(0.4); }
+  else if (P.species.broad?.form === 'sapling') { sapling(P); occlude(0.45); }
+  else if (P.species.broad?.form === 'clipped') { clipped(P); occlude(0.6); }
+  else if (P.species.broad?.form === 'heap') { heap(P); occlude(0.5); }
   else aspen(P);
 
   // ---- extent

@@ -23,8 +23,9 @@
 // heaps' and the obelisk's olives), the strips' widths (1.25 m grass, 2.55 m paths, 3 m up the middle), the saplings'
 // spacing (3 m), the potted shrubs' places, the barriers' panel (2.5 by 1.1 m), the screens' size (9 by 5 m on a 3 m stand), the grandstand's
 // (16 by 8 m in five tiers to 4 m), the hanging's (4.1 by 6.2 m, read from -001 against the shafts).
-import { BoxGeometry, BufferAttribute, BufferGeometry, DataTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh as ThreeMesh, MeshStandardNodeMaterial, PlaneGeometry, RGBAFormat, SRGBColorSpace, UnsignedByteType } from 'three/webgpu';
-import { abs, color, float, floor, fract, fwidth, hash, max, min, mix, mod, mx_noise_float, positionWorld, smoothstep, vec2, vec3 } from 'three/tsl';
+import { BoxGeometry, BufferAttribute, BufferGeometry, DataTexture, DoubleSide, InstancedMesh, LatheGeometry, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh as ThreeMesh, MeshStandardNodeMaterial, PlaneGeometry, RGBAFormat, SRGBColorSpace, UnsignedByteType, Vector2 } from 'three/webgpu';
+import { abs, attribute, color, float, floor, fract, fwidth, hash, max, min, mix, mod, mx_noise_float, positionGeometry, positionWorld, sin, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
+import { windTime } from './wind';
 import type { IslandContext } from '../types';
 import { mapTrees } from './context';
 import { F as FACADE_F, FWD as FACADE_FWD } from './facade';
@@ -33,6 +34,7 @@ import { FLOOR_Y, SLAB } from './frame';
 import { Mesh, box, matMul, matRotY, matTranslate, type Mat4 } from './geom';
 import { OVAL_HALF, PLATFORM, groundY, standY } from './levels';
 import { addTrees, type Kind, type Stand, type TreesInfo } from './trees';
+import { POT_RIM, addRomeTrees, type RomeTreesInfo } from './plants';
 
 /** Site to world: along (east of the obelisk), south of the axis. */
 const Z0 = -(SLAB.a0 + SLAB.a1) / 2;
@@ -207,7 +209,8 @@ function grassMaterial(): MeshStandardNodeMaterial {
   const px = max(fwidth(q.x), fwidth(q.z));
   const blades = mx_noise_float(q).mul(float(1).sub(smoothstep(0.6, 1.6, px)));
   const tufts = mx_noise_float(p.mul(1.7)).mul(0.5).add(mx_noise_float(p.mul(5.5)).mul(0.25));
-  let c = mix(color(0x1c2a0e), color(0x3e501a), blades.mul(0.6).add(0.5).add(tufts.mul(0.35)).clamp(0, 1));
+  // (October 29: the lawn's mean, as the blades over it give it where they are under a pixel: lawnShells)
+  let c = mix(color(0x203015), color(0x384c22), blades.mul(0.6).add(0.5).add(tufts.mul(0.25)).clamp(0, 1));
   c = mix(c, color(0x4e4f30), smoothstep(0.12, -0.03, inside).mul(0.45));
   m.colorNode = c;
   return m;
@@ -251,13 +254,35 @@ export interface DressInfo {
 /** Every planted thing at once (trees.ts: one leaf sheet, two draws): the mapped trees round the square and in the
  *  gardens (context.ts mapTrees: pines, planes and holm oaks), which stand with or without the Mass, and the
  *  dressing's (`dress`, DressInfo.stands). Mounted on its own (def.ts), so ?probe=none keeps the trees. */
-export function addSquareTrees(ctx: IslandContext, dress: Stand[] = []): TreesInfo {
+export function addSquareTrees(ctx: IslandContext, dress: Stand[] = [], utc?: string): TreesInfo | RomeTreesInfo {
   const SHAPES: Kind[] = ['oak', 'pine', 'plane'];
   const stands = [...dress];
   for (const t of mapTrees()) stands.push({ kind: SHAPES[t.shape], x: X0 - t.s, y: groundY(t.a, t.s), z: t.a + Z0, h: t.h, yaw: t.turn });
+  // October 29 (plants.ts): the plant kit's trees, Rome's species; ?trees=old the card crowns of round three
+  if (new URLSearchParams(typeof location === 'undefined' ? '' : location.search).get('trees') !== 'old') {
+    const pots = stands.filter((st) => st.kind === 'shrub');
+    if (pots.length) ctx.world.add(potMeshes(pots));
+    return addRomeTrees(ctx, stands, utc);
+  }
   const trees = addTrees(ctx.world, stands, ctx);
   ctx.shadows.invalidate();
   return trees;
+}
+
+/** The clipped balls' terracotta pots (his -001 shows the balls over the pots' rims): a tapered pot 0.4 m high, a
+ *  rolled rim to POT_RIM, the soil just under it; one instanced mesh, cast and taking shadow. ESTIMATED: sizes. */
+function potMeshes(pots: Stand[]): ThreeMesh {
+  const prof: [number, number][] = [[0, 0], [0.2, 0], [0.22, 0.02], [0.28, 0.36], [0.31, 0.37], [0.325, 0.41], [0.31, POT_RIM], [0.27, POT_RIM], [0.26, POT_RIM - 0.04], [0, POT_RIM - 0.04]];
+  const geo = new LatheGeometry(prof.map(([r, y]) => new Vector2(r, y)), 24);
+  const m = new MeshStandardNodeMaterial({ roughness: 0.88, metalness: 0 });
+  // terracotta, a little uneven in its firing and paler where it has weathered toward its foot
+  const grain = mx_noise_float(positionWorld.mul(vec3(9, 4, 9))).mul(0.08).add(1);
+  m.colorNode = mix(color(0xa0664a), color(0x8a4a30), smoothstep(0.0, 0.3, positionGeometry.y)).mul(grain);
+  const mesh = new InstancedMesh(geo, m, pots.length);
+  pots.forEach((st, k) => mesh.setMatrixAt(k, new Matrix4().makeRotationY(st.yaw).setPosition(st.x, st.y, st.z)));
+  mesh.name = 'square.pots';
+  mesh.castShadow = mesh.receiveShadow = true;
+  return mesh;
 }
 
 /** Adds the square's dressing for the Mass to the island's world (only with ?probe=crowd); its planted things are
@@ -401,6 +426,75 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
     pieces[k] = m.triangles;
     triangles += m.triangles;
   }
+  // the grass as blades over the strips (October 29: lawnShells)
+  const lawn = lawnShells(ctx, strips.filter((st) => st[2] === 'grass').map(([s0, s1]) => [Math.min(s0, s1), Math.max(s0, s1)] as [number, number]));
+  ctx.world.add(lawn.mesh);
+  pieces.lawn = lawn.triangles;
   ctx.shadows.invalidate();
   return { triangles, pieces, stands };
+}
+
+/** THE LAWN'S SHELLS (October 29, Jack at holy-cities -10.28,6.60,23.45 h-4.5 p-18.2: redo the lawn and shrubs seen here). The strips were a flat plate with blades painted in streaks, a green felt from
+ *  four metres. Over each strip now lie LAWN_SHELLS layers 5 mm apart up to the mown grass's height (about 4.5 cm
+ *  in mid April), each cut to the blades that reach it: the lawn as cells 4.5 mm across, each a blade with its own
+ *  height, lean and tone, round at its foot and narrowing to its tip, so from the steps the grass stands up off the
+ *  plate, catches the light at its tips and is dark in its depth, and its edge is a fringe of blades over the path.
+ *  The blades lean a little downwind and sway (the fronds' clock, wind.ts). Where a blade is under a pixel the layers
+ *  give way to the plate beneath (grassMaterial, which carries the lawn's mean), so a far strip neither shimmers nor
+ *  costs. THE DETAIL RUNGS: 6 layers at rung 0, 8 at 1, 10 at 2 (max detail 12), the rest discarded unseen. */
+const LAWN_SHELLS = 12, LAWN_H = 0.045, LAWN_CELL = 0.0045;
+function lawnShells(ctx: IslandContext, strips: [number, number][]): { mesh: ThreeMesh; triangles: number } {
+  const pos: number[] = [], shell: number[] = [], idx: number[] = [];
+  for (const [s0, s1] of strips) for (const r of FLIGHTS) {
+    const y0 = r.y0 + (r.n ? 0.02 : 0.01) + 0.12, k = (r.y1 - r.y0) / (r.a1 - r.a0);
+    const x0 = X0 - s1 - GRASS_RIM, x1 = X0 - s0 + GRASS_RIM;
+    for (let n = 1; n <= LAWN_SHELLS; n++) {
+      const lift = (LAWN_H * n) / LAWN_SHELLS, base = pos.length / 3;
+      for (const [x, a] of [[x0, r.a0], [x1, r.a0], [x1, r.a1], [x0, r.a1]] as [number, number][]) {
+        pos.push(x, y0 + k * (a - r.a0) + lift, a + Z0);
+        shell.push(n / LAWN_SHELLS);
+      }
+      idx.push(base, base + 2, base + 1, base, base + 3, base + 2);
+    }
+  }
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  geo.setAttribute('normal', new BufferAttribute(new Float32Array(pos.map((_, i) => (i % 3 === 1 ? 1 : 0))), 3));
+  geo.setAttribute('shell', new BufferAttribute(new Float32Array(shell), 1));
+  geo.setIndex(idx);
+  geo.computeBoundingSphere();
+  const shown = uniform(ctx.detailMax ? 12 : [6, 8, 10][ctx.governor.detail] ?? 6);
+  if (!ctx.detailMax) ctx.onDispose(ctx.governor.onDetail((l) => void (shown.value = [6, 8, 10][l] ?? 6)));
+  else ctx.lifted('holy cities lawn: 12 blade layers (was 6 at rung 0)');
+  const m = new MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 });
+  const sh = attribute('shell', 'float');
+  // the layer, thinned by the rung: the layers kept are spread over the whole height, so a rung adds blades' detail, not height
+  const n = sh.mul(LAWN_SHELLS).round(), kept = floor(n.mul(shown).div(LAWN_SHELLS)).greaterThan(floor(n.sub(1).mul(shown).div(LAWN_SHELLS)));
+  // the blades lean downwind with the square of their height, and sway (the gusts of the fronds' clock)
+  const at = positionGeometry, sway = sin(windTime.mul(1.7).add(at.x.mul(0.8)).add(at.z.mul(0.55))).mul(0.5).add(sin(windTime.mul(2.9).add(at.z.mul(1.9))).mul(0.25));
+  const lean = sh.mul(sh).mul(LAWN_H).mul(sway.mul(0.35).add(0.25));
+  m.positionNode = at.add(vec3(lean.mul(0.8), 0, lean.mul(0.6)));
+  const g = vec2(at.x, at.z).div(LAWN_CELL), id = floor(g), f = fract(g);
+  const h1 = hash(id.x.mul(17.13).add(id.y.mul(311.7))), h2 = hash(id.x.mul(93.7).add(id.y.mul(51.1)).add(7.3)), h3 = hash(id.x.mul(41.9).add(id.y.mul(7.77)).add(3.1));
+  const tall = h1.mul(0.6).add(0.4).mul(mx_noise_float(vec3(at.x.mul(0.9), 0.3, at.z.mul(0.9))).mul(0.18).add(0.92));
+  const rise = sh.div(tall);
+  // the blade's middle, leaning its own way as it rises; its half width narrowing from the foot to the tip
+  const c = vec2(h2.mul(0.5).add(0.25), h3.mul(0.5).add(0.25)).add(vec2(h3.sub(0.5), h2.sub(0.5)).mul(rise).mul(0.5));
+  const half = float(0.42).mul(float(1).sub(rise.pow(1.4)));
+  const d = f.sub(c).length();
+  const pxCell = max(fwidth(g.x), fwidth(g.y));
+  // the strip's ragged rim, as the plate's (grassMaterial): no blade over the path beyond it
+  const p = positionWorld, t = mod(abs(float(X0).sub(p.x)).sub(1.5 - 0.5), STRIP_PERIOD).sub(0.5);
+  const inside = min(t, float(GRASS).sub(t));
+  const rim = inside.add(0.05).add(hash(id.x.mul(5.1).add(id.y.mul(1.3))).mul(0.03)).greaterThan(0);
+  m.maskNode = kept.and(rise.lessThan(1)).and(d.lessThan(half)).and(rim).and(h2.greaterThan(smoothstep(0.8, 1.8, pxCell)));
+  // dark in the lawn's depth, lighter and yellower at the tips, each blade its own tone (his -001: 60,76,42 at 1:1)
+  const tone = h1.mul(0.35).add(0.82);
+  m.colorNode = mix(color(0x1e2c1a), mix(color(0x56703e), color(0x7c8a56), h3.mul(0.6)), sh.pow(0.7)).mul(tone);
+  m.aoNode = sh.mul(0.6).add(0.4);
+  const mesh = new ThreeMesh(geo, m);
+  mesh.name = 'dress.lawn';
+  mesh.castShadow = false;
+  mesh.receiveShadow = true;
+  return { mesh, triangles: idx.length / 3 };
 }

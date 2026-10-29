@@ -34,7 +34,8 @@
 //   ?minPx= &grassPx= &tris= the kit's cuts and triangle budget (default 1.5, 60, 1,150,000: Wyoming's bend posed)
 //   ?tree=<species>          one of the kit's trees alone at the centre, in the lone plant's place (the stand stays
 //                            round it for the ground's scale): aleppo, aleppo-scrub (the cape's library, seed 9), fir,
-//                            spruce, lodgepole, aspen (a library of four of that species, Wyoming's seed 4127)
+//                            spruce, lodgepole, aspen (a library of four of that species, Wyoming's seed 4127);
+//                            Holy Cities' stone-pine, plane, holm-oak, olive, young-olive, box-ball, olive-heap (its library)
 //   ?treeH=<m>               its height (default the middle of its species' heights: aleppo 6.25, scrub 2, Wyoming's
 //                            conifers 14, aspen 9.5); ?lean=<east>,<north> the crown top's offset from the foot, metres
 // The engine's own switches work too (?aa=msaa, ?tier=, ?webgl, ...). window.__plantsStudy.info() says what stands.
@@ -52,6 +53,7 @@ import { mulberry32, valueNoise } from './rng';
 import { BEARD_HEATH, CUSHION_BUSH, DAISY_BUSH, DEAD_SHRUB, EVERLASTING, MANUKA, POA } from '../../australia/heath/species';
 import { ASPEN, FIR, LODGEPOLE, SPRUCE, createTrees, type Placement, type TreeLibrarySpec, type TreeSpecies } from './trees';
 import { ALEPPO_PINE, ALEPPO_SCRUB, capeTreeLibrary } from '../../sand-to-sea/cape-trees/species';
+import { BOX_BALL, HOLM_OAK, OLIVE, OLIVE_HEAP, PLANE, STONE_PINE, YOUNG_OLIVE, romeTreeLibrary } from '../../holy-cities/plant-species';
 
 export type StudyLook = 'wyoming' | 'australia' | 'sand-to-sea';
 
@@ -341,6 +343,13 @@ const TREES: Record<string, { species: TreeSpecies; library: () => TreeLibrarySp
   spruce: { species: SPRUCE, library: wyomingFour(SPRUCE) },
   lodgepole: { species: LODGEPOLE, library: wyomingFour(LODGEPOLE) },
   aspen: { species: ASPEN, library: wyomingFour(ASPEN) },
+  'stone-pine': { species: STONE_PINE, library: () => romeTreeLibrary() },
+  'plane': { species: PLANE, library: () => romeTreeLibrary() },
+  'holm-oak': { species: HOLM_OAK, library: () => romeTreeLibrary() },
+  'olive': { species: OLIVE, library: () => romeTreeLibrary() },
+  'young-olive': { species: YOUNG_OLIVE, library: () => romeTreeLibrary() },
+  'box-ball': { species: BOX_BALL, library: () => romeTreeLibrary() },
+  'olive-heap': { species: OLIVE_HEAP, library: () => romeTreeLibrary() },
 };
 
 // ---- the island
