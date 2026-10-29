@@ -31,10 +31,11 @@ const MASTERS = [
 
 import { spawnSync } from 'node:child_process';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// run as a script (not imported for INTROS): compared as URLs, since the repository's path has a space
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
   const argv = process.argv.slice(2);
   const opt = (name, fallback) => { const i = argv.indexOf(`--${name}`); return i < 0 ? fallback : argv[i + 1]; };
