@@ -93,9 +93,10 @@
 //   - A rung that failed is tried again after RETRY_MS, then four times as long after each further fail, never "never
 //     again for the session": a view or a surf that once cost a tier gives it back when it has passed. Past its wait it
 //     is tried on comfortable frames where its foreseen cost is within TIER_NEAR of the budget.
-//   - Above the base rate only at the top of the ladder: there, where the GPU's median and p90 fit the display's own
-//     period with the same headroom, every animation frame is drawn; frames that do not hold it go back to the base rate
-//     and nothing else is given up. Untimed (WebGL2), once after RETRY_WINDOWS comfortable windows, twice at most.
+//   - Never above the base rate (Jack, October 29: quality matters more to him than any rate past 60, which is enough; 72 on a 144 Hz screen stays, its even rate). Until then, above it at the top of the ladder
+//     where the GPU's median and p90 fit the display's own period with the same headroom; ?fullrate=on (lab) gives that
+//     back: every animation frame drawn there, frames that do not hold it back to the base rate and nothing else given
+//     up; untimed (WebGL2), once after RETRY_WINDOWS comfortable windows, twice at most.
 //   - The boosts: where the window is drawn at under 2 pixels per CSS px (a 1080p or 1440p screen at 100 or 125%,
 //     an ultrawide), the scene pass is drawn over device pixels and brought down to them (renderer.ts, the render
 //     scale), toward the density his screen draws at: each rung about twice the pixels of the last, at most 2 per CSS
@@ -449,6 +450,8 @@ export class IslandGovernor {
   private oldRule: boolean;
   /** TIER_NEAR, or ?govnear=<share> (lab; ?near is the near shadow maps', light.ts) */
   private near: number;
+  /** ?fullrate=on (lab): the step above the base rate at the top of the ladder (THE SIXTY POLICY; off since October 29) */
+  private fullRate: boolean;
   private retried = false;
   private fails = new Map<number, number>();
   private listeners = new Set<Listener>();
@@ -489,6 +492,7 @@ export class IslandGovernor {
     this.oldRule = q.get('steprule') === 'old';
     const near = Number(q.get('govnear'));
     this.near = q.has('govnear') && near > 0 && near < 4 ? near : TIER_NEAR;
+    this.fullRate = q.get('fullrate') === 'on';
     this.floorHeld = q.get('floor') === 'on';
     this.floorOn = this.floorHeld;
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.onVisibility);
@@ -1087,8 +1091,9 @@ export class IslandGovernor {
       this.set(up.tier, this.lock, `${told}: ${up.key}`, up.postAA, false, up.boost, up.detail);
       return;
     }
-    // the top: above the base rate, where the display's own period fits (timed), or once after a long comfortable spell
-    if (this.lock === 'on' && this.baseStride > 1 && this.rungReady('full', now, timed)) {
+    // the top: above the base rate (?fullrate=on only), where the display's own period fits (timed), or once after a
+    // long comfortable spell
+    if (this.fullRate && this.lock === 'on' && this.baseStride > 1 && this.rungReady('full', now, timed)) {
       const fits = timed ? gm < UP_HEADROOM * this.period && g9 < UP_HEADROOM_P90 * this.period && this.good >= UP_WINDOWS : this.good >= RETRY_WINDOWS;
       if (fits) {
         this.good = 0;
