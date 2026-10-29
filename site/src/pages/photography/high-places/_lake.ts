@@ -74,10 +74,14 @@ import { STILL, anchor, mount as mountStill, type StillHandle } from '../../lab/
 import { mount as mountDawn, reflectionRun, type AfternoonLight, type DawnHandle, type DawnHead, type EveningLight } from '../../lab/_high-places-dawn';
 import { registerRoomLayer, type LayerHosts } from '../../../components/room/layers';
 import { HELD_ZONE, heldTitle } from './_held';
+import { oneGhost } from '../../lab/_high-places-reflect-glsl';
+import { ghost, glide, rest, openAt, CONTROLS, WORDS } from '../../../components/room/ghost';
 
 const ROOM = 'high-places';
 /** the 68 frames build into the opening photograph (?stack=on; the root's flag, set before the first paint) */
 const STACK = typeof document !== 'undefined' && document.documentElement.dataset.hpStack === 'on';
+/** the cue that the water is live (the ghost pointer, below): ?lakecue=stone, a stone on its own; ?lakecue=off, none */
+const LAKE_CUE = typeof location === 'undefined' ? 'ghost' : (new URLSearchParams(location.search).get('lakecue') ?? 'ghost');
 /** the picture grows from the opener's place to the whole window over this share of a screen of scroll (the
  *  band's run without the stack is as long: _HoldStill.astro) */
 const GROW = 0.55;
@@ -643,6 +647,49 @@ function start(hosts: LayerHosts) {
   if (column && 'ResizeObserver' in window) new ResizeObserver(relayout).observe(column);
   // (the scene says where the church tower stands in its box by custom properties on the pin: the title is fitted again)
   new MutationObserver(relayout).observe(pin, { attributes: true, attributeFilter: ['style'] });
+
+  // --- the ghost pointer (components/room/ghost.ts): the water shown to be live, once ------------------------------------
+  // Jack, October 28, 2026: an automatic ripple, or a dropped stone, to show the water is live, and the ghost pointer approved for this water among others. The ghost
+  // does both: the first time a stretch of the window's width is water and the page is at rest, a faint pointer
+  // drags across it, right to left and a little down and up, rests, and drops a stone where it stopped. A stone alone
+  // would show that the water moves; the pointer shows that it is the visitor's pointer that moves it. It lays its
+  // strokes through the one pointer's own path (oneGhost: a path of its own, never joined to the visitor's), on the
+  // photograph's water or the lake under it, wherever the window has water then. Nothing is shown to a visitor who has
+  // already touched the water. ?lakecue=stone: the stone alone, no pointer drawn; ?lakecue=off: no cue.
+  if (LAKE_CUE !== 'off') {
+    const stoneOnly = LAKE_CUE === 'stone';
+    const wet = (x: number, y: number) => oneGhost.on(x, y) && openAt(x, y, `${CONTROLS}, ${WORDS}`);
+    ghost({
+      name: 'lake',
+      el: q('#hallstatt') ?? opener,
+      drawn: !stoneOnly,
+      where: () => {
+        if (oneGhost.found()) return null;
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        for (const fy of [0.78, 0.72, 0.84, 0.66, 0.6]) {
+          const y = fy * h;
+          if (stoneOnly) {
+            if (wet(0.58 * w, y)) return rest([{ x: 0.58 * w, y, ms: 0 }], 0, true).concat({ x: 0.58 * w, y, ms: 1200 });
+            continue;
+          }
+          const pts: [number, number][] = [
+            [0.76 * w, y + 0.05 * h],
+            [0.62 * w, y + 0.075 * h],
+            [0.47 * w, y + 0.045 * h],
+            [0.38 * w, y],
+          ];
+          if (!pts.every(([x, py]) => wet(x, py))) continue;
+          // in, a breath, the drag (about 560 px a second at his window), a breath, the stone, its rings opening
+          return rest(rest([{ x: pts[0][0], y: pts[0][1], ms: 0 }, ...glide(pts, 360, 1350)], 2000), 3100, true);
+        }
+        return null;
+      },
+      move: (x, y) => oneGhost.move(x, y),
+      press: (x, y) => void oneGhost.stone(x, y),
+      end: () => oneGhost.end(),
+    });
+  }
 
   return apply;
 }

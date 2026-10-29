@@ -36,6 +36,8 @@
 // - The fracture model is _ice/network.ts (one shared network: propagation, arrest and joining, stress
 //   memory); the drawing is _ice/paint.ts (document-anchored tiles behind the page, windows of black ice,
 //   healing by frost, the veil under text).
+// - The ghost pointer (components/room/ghost.ts, at the foot of mountIce): once, a faint pointer rests on the ice
+//   and clicks, so the visitor sees that it is live; its click leaves the title up.
 // - Reduced motion and the governor's still tier: a click or tap draws the finished fracture at once (it
 //   still meets the cracks already there) and the whole ice fades by CSS; no growth, no frames needed.
 //   Phones keep the growth (taps only; no hover).
@@ -54,6 +56,7 @@ import { governor, TIER_MAX } from '../../../components/room/governor';
 import { Network, type Group } from './_ice/network';
 import { Painter } from './_ice/paint';
 import { noiseTex, grainCanvas } from './_ice/noise';
+import { ghost, glide, rest, openAt } from '../../../components/room/ghost';
 
 /** the ice takes clicks and the pointer while its opacity is above this (the flakes and the frost are drawn
  * above the same number in _day.ts: snow on screen means live ice) */
@@ -127,7 +130,7 @@ function lineRects(el: Element, range: Range, y0: number): Rect[] {
  * retext(), for when the pinned title comes or goes; release(), which lets all of it go (the visitor has
  * gone on into the night).
  */
-export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<string>, debug: IceDebug | null, onFracture?: (kind: 'click' | 'dwell' | 'trail') => void) {
+export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<string>, debug: IceDebug | null, onFracture?: (kind: 'click' | 'dwell' | 'trail', byGhost?: boolean) => void) {
   const gov = governor();
   const net = new Network();
   const painter = new Painter(room, sky);
@@ -317,6 +320,20 @@ export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<strin
 
   // --- the pointer: one listener for the window ---
   const ptr = { x: 0, y: 0, t: 0, speed: 0, on: false, touch: false, control: false };
+  /** the pointer (the visitor's, or the ghost's while it plays) is at this window point now */
+  const pointTo = (x: number, y: number, control: boolean) => {
+    const now = performance.now();
+    const dt = Math.max(1, now - ptr.t);
+    const v = (Math.hypot(x - ptr.x, y - ptr.y) / dt) * 1000;
+    // the first event after a pause carries no speed: treat it as fast until the next one
+    ptr.speed = !ptr.on || dt > 250 ? 1e4 : ptr.speed >= 1e4 ? v : ptr.speed + (v - ptr.speed) * Math.min(1, dt / 90);
+    ptr.x = x;
+    ptr.y = y;
+    ptr.t = now;
+    ptr.on = true;
+    ptr.touch = false;
+    ptr.control = control;
+  };
   window.addEventListener(
     'pointermove',
     (e: PointerEvent) => {
@@ -324,18 +341,8 @@ export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<strin
         ptr.on = false;
         return;
       }
-      const now = performance.now();
-      const dt = Math.max(1, now - ptr.t);
-      const v = (Math.hypot(e.clientX - ptr.x, e.clientY - ptr.y) / dt) * 1000;
-      // the first event after a pause carries no speed: treat it as fast until the next one
-      ptr.speed = !ptr.on || dt > 250 ? 1e4 : ptr.speed >= 1e4 ? v : ptr.speed + (v - ptr.speed) * Math.min(1, dt / 90);
-      ptr.x = e.clientX;
-      ptr.y = e.clientY;
-      ptr.t = now;
-      ptr.on = true;
-      ptr.touch = false;
       const t = e.target as Element | null;
-      ptr.control = !!t && !!t.closest(INTERACTIVE);
+      pointTo(e.clientX, e.clientY, !!t && !!t.closest(INTERACTIVE));
     },
     { passive: true },
   );
@@ -372,18 +379,19 @@ export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<strin
   };
 
   // --- clicks and taps: an impact ---
-  room.addEventListener('click', (e: MouseEvent) => {
-    if (debug) return;
-    const t = e.target as Element | null;
-    if (!t || t.closest(INTERACTIVE)) return;
-    const sel = window.getSelection();
-    if (sel && !sel.isCollapsed) return;
-    const docY = e.clientY + window.scrollY;
-    if (!isIce(e.clientX, e.clientY, docY, false) || iceK <= LIVE) return;
-    const g = net.click(e.clientX, docY);
-    onFracture?.('click');
+  /** whether the visitor has cracked the ice themselves (the ghost then has nothing to show them), and whether the
+   *  pointer is the ghost's just now */
+  let found = false;
+  let ghosting = false;
+  /** An impact at this window point, if it is ice. */
+  const impact = (x: number, y: number) => {
+    const docY = y + window.scrollY;
+    if (!isIce(x, y, docY, false) || iceK <= LIVE) return;
+    const g = net.click(x, docY);
+    if (!ghosting) found = true;
+    onFracture?.('click', ghosting);
     // the pointer resting where it clicked is not a dwell
-    lastClick = { x: e.clientX, y: docY, t: performance.now() };
+    lastClick = { x, y: docY, t: performance.now() };
     if (stillNow) {
       // finished at once, then the whole ice fades by CSS: no frames needed under reduced motion
       setOpacity(iceK);
@@ -392,6 +400,14 @@ export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<strin
       fading = true;
       setOpacity(0, 'opacity 6s ease 3s');
     }
+  };
+  room.addEventListener('click', (e: MouseEvent) => {
+    if (debug) return;
+    const t = e.target as Element | null;
+    if (!t || t.closest(INTERACTIVE)) return;
+    const sel = window.getSelection();
+    if (sel && !sel.isCollapsed) return;
+    impact(e.clientX, e.clientY);
   });
   painter.host.addEventListener('transitionend', (e) => {
     // the host's own fade only: the text veils inside it end transitions too, and those bubble
@@ -508,7 +524,8 @@ export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<strin
           else if (now - dwellAt.since > DWELL_MS) {
             if (!dwellG || dwellG.healAt >= 0 || Math.hypot(dwellG.x - ptr.x, dwellG.y - docY) > NEAR_PX) {
               dwellG = net.dwell(ptr.x, docY);
-              onFracture?.('dwell');
+              if (!ghosting) found = true;
+              onFracture?.('dwell', ghosting);
             }
             net.feed(dwellG, dt);
           }
@@ -517,7 +534,8 @@ export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<strin
         dwellAt = null;
         if (!trailG || trailG.healAt >= 0) {
           trailG = net.trail(ptr.x, docY);
-          onFracture?.('trail');
+          if (!ghosting) found = true;
+          onFracture?.('trail', ghosting);
         }
         if (!net.drag(trailG, ptr.x, docY)) {
           trailG = net.trail(ptr.x, docY);
@@ -655,5 +673,49 @@ export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<strin
     dwellAt = null;
     dwellG = trailG = null;
   };
+
+  // --- the ghost pointer (components/room/ghost.ts): the ice shown to be live, once ----------------------------------------
+  // The first time the ice is whole on screen and the page is at rest, a faint pointer comes in to a place of open
+  // ice near the middle of the window, rests there while the cracks start under it (a dwell: DWELL_MS, then the
+  // fracture grows for as long as it stays), and clicks: black ice opens where it rests. Its fractures are the ice's
+  // own and stay; its click does not take the title away (`byGhost`), so "Click the ice" is still there for the
+  // visitor's own first click. Nothing is shown to a visitor who has already cracked the ice. Not under debug.
+  if (!debug) {
+    const PLACES: [number, number][] = [[0.56, 0.5], [0.64, 0.42], [0.5, 0.62], [0.7, 0.56], [0.44, 0.44]];
+    ghost({
+      name: 'ice',
+      el: room.querySelector('[data-ice-call]') ?? room,
+      where: () => {
+        if (found || stillNow || frozen || fading || iceK < 0.9) return null;
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        for (const [fx, fy] of PLACES) {
+          const x = fx * w;
+          const y = fy * h;
+          const pts: [number, number][] = [[x + 0.12 * w, y + 0.17 * h], [x + 0.035 * w, y + 0.05 * h], [x, y]];
+          if (!pts.every(([px, py]) => isIce(px, py, py + window.scrollY, true) && openAt(px, py))) continue;
+          // in from below and to the right, a rest of two seconds as the cracks gather under it, the click, its black
+          // ice opening
+          return rest(rest([{ x: pts[0][0], y: pts[0][1], ms: 0 }, ...glide(pts, 320, 1000)], 3300), 4500, true);
+        }
+        return null;
+      },
+      move: (x, y) => {
+        ghosting = true;
+        pointTo(x, y, false);
+      },
+      press: (x, y) => {
+        ghosting = true;
+        impact(x, y);
+      },
+      end: () => {
+        ptr.on = false;
+        dwellAt = null;
+        dwellG = trailG = null;
+        ghosting = false;
+      },
+    });
+  }
+
   return { frame, measure, retext, inRange, clipTop, railText, release };
 }

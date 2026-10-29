@@ -8,7 +8,7 @@
 //
 // The scene is alive by itself (the blowing sand, Jack's figure walking). One click plants a thumper and plays the
 // one sequence (the scene's own: a click during it is ignored); nothing follows the pointer and nothing is planted for
-// the visitor. The prompt (data-announce) is up until the first thumper, on the scene whenever the scene shows
+// the visitor, but for the ghost pointer's one thumper (October 28, 2026; at the foot of this file). The prompt (data-announce) is up until the first thumper, on the scene whenever the scene shows
 // (October 16 2026: from the moment it comes up under DSC_5106; it was up for under half a screen, behind the
 // photograph until then. October 24: until the scene's foot carries it out, not its sky; _Dunes.astro, the call).
 // Clicks on the rail's empty ground under its last block are passed on to the scene (the rail lies over it); the
@@ -28,6 +28,7 @@
 import { governor } from '../../../components/room/governor';
 import { mountDuneScene, DUNE_WORDS, inkOn } from '../../lab/_sand-to-sea-cast';
 import { LEAD, TAIL, PHOTO_AR, SKY_RGB, SKY_V, dunesFoot, lumOfLab, setDunesCardRange, setDunesRailInk, type DunesInk } from './_dunes-field';
+import { ghost, glide, rest, openAt, CONTROLS, WORDS } from '../../../components/room/ghost';
 
 const RENDITIONS = [1100, 2200, 4400].map((w) => ({ w, src: `/photos/sand-to-sea/dunes-5107-${w}.jpg` }));
 const TIER_DPR = [2, 1.5, 1, 1, 1];
@@ -267,6 +268,8 @@ if (room && slot && stage && host && q.get('dunes') !== 'off') {
   let lastState = 'idle';
   let live = false; // on screen: a click plays
   let planted = false;
+  /** the ghost pointer's click is planting (below): its thumper leaves the prompt up */
+  let ghostPlant = false;
   const toy = mountDuneScene(host, {
     renditions: RENDITIONS,
     manualVisibility: true,
@@ -278,6 +281,7 @@ if (room && slot && stage && host && q.get('dunes') !== 'off') {
     clearLeft: () => (pinnedLayout ? G.left + 12 : 0),
     // the prompt stays until a thumper has been planted
     onThumper: () => {
+      if (ghostPlant) return;
       planted = true;
       if (q.get('dtitle') !== '1') todo.classList.add('is-away');
     },
@@ -428,6 +432,36 @@ if (room && slot && stage && host && q.get('dunes') !== 'off') {
   window.addEventListener('load', again);
   document.fonts?.ready.then(again);
   update();
+
+  // ---- the ghost pointer (components/room/ghost.ts): the thumper shown, once
+  // The first time the scene fills the window, at rest and idle, a faint pointer comes up from the window's foot to
+  // the dune right of the rail and clicks: a thumper goes in and the scene plays its one sequence, as for a click of
+  // the visitor's. The prompt stays up, so the visitor's own first click is still theirs to make (the sequence ignores
+  // clicks while it plays, as always). Nothing is shown to a visitor who has planted one already.
+  if (canvas && pinnedLayout && !still) {
+    ghost({
+      name: 'thumper',
+      el: stage,
+      where: () => {
+        if (!live || planted || lastState !== 'idle') return null;
+        const P = place(window.scrollY);
+        if (Math.abs(P.top) > 0.04 * G.vh) return null;
+        const w = G.vw;
+        const h = G.vh;
+        const pts: [number, number][] = [[0.79 * w, 0.95 * h], [0.72 * w, 0.8 * h], [0.66 * w, 0.71 * h]];
+        const [x, y] = pts[pts.length - 1];
+        if (!openAt(x, y, `${CONTROLS}, ${WORDS}, .rail`)) return null;
+        // up from the foot, a breath over the sand, the click, the thumper going in
+        return rest(rest([{ x: pts[0][0], y: pts[0][1], ms: 0 }, ...glide(pts, 300, 950)], 1750), 3000, true);
+      },
+      move: () => {},
+      press: (x, y) => {
+        ghostPlant = true;
+        canvas.dispatchEvent(new MouseEvent('click', { clientX: x, clientY: y, bubbles: false, cancelable: true }));
+        ghostPlant = false;
+      },
+    });
+  }
 
   (window as unknown as { __stsDunes: unknown }).__stsDunes = {
     toy,

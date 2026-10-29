@@ -806,7 +806,7 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
 
   // --- the ice under the pointer (_ice.ts) ---
   const iceDebug = readIceDebug();
-  const ice = iceDebug === 'off' ? null : mountIce(room, sky, lake, iceDebug, (kind) => onFracture(kind));
+  const ice = iceDebug === 'off' ? null : mountIce(room, sky, lake, iceDebug, (kind, byGhost) => onFracture(kind, byGhost));
   // Where the ground is ice. The ice's range runs from the top of the cloud gap down (its host lies behind
   // this sky host, so the bank is always over it); what bounds it at the top is the state, not a place on
   // the page. `k` is the ice's opacity and whether it is live (it takes clicks while k is above nothing);
@@ -1064,11 +1064,12 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
       call.style.opacity = callO = '1';
     }
   });
-  function onFracture(kind: 'click' | 'dwell' | 'trail') {
+  function onFracture(kind: 'click' | 'dwell' | 'trail', byGhost = false) {
     if (!call) return;
     // from the first fracture on, the name carries its halo (_Abisko.astro): there may be black ice under it
     call.dataset.halo = '';
-    if (kind === 'click' && !callGone) dismissCall('click');
+    // (the ghost pointer's click leaves the title up for the visitor's own: _ice.ts)
+    if (kind === 'click' && !byGhost && !callGone) dismissCall('click');
   }
   // the rail's line, once the title has gone: the same thing said small. It comes in over HINT_MS and
   // otherwise takes the day's signal, like the wind line above it.
