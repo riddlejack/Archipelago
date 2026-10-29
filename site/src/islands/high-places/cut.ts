@@ -25,7 +25,10 @@ export const BASE = '/_islands/high-places';
  *  shading, which a normal texture carries at the file's resolution. The inlay's own grid is drawn at INLAY_STEP. */
 export const MESH_STEP: Record<string, number> = { 'bowl-village': 2, village: 2, 'village-wide': 2, town: 2, bowl: 2, capped: 2, lake: 2 };
 export const INLAY_STEP = 2;
-/** The drawn ground's step for a cut (MESH_STEP): 1, every sample, under MAX DETAIL (detail.ts). */
+/** The drawn ground's step for a cut (MESH_STEP): 1, every sample, under MAX DETAIL (detail.ts). THE DETAIL RUNGS
+ *  (governor.ts) leave it at MESH_STEP (October 29): the mesh is made once, and every sample on bowl-village is a second
+ *  mesh of 4.4 M triangles and some 80 MB sent in one frame mid-visit, for the silhouettes alone (the light is baked
+ *  per cell and the normals are the file's already), changed at once where it cannot be eased. */
 export const meshStep = (name: string): number => (typeof location !== 'undefined' && maxDetail(new URLSearchParams(location.search)) ? 1 : (MESH_STEP[name] ?? 1));
 /** Metres inside the inlay's edge over which its own heights and rasters take over from the cut's (0 at the edge,
  *  where the inlay's ground is exactly the cut's drawn ground, so no seam can show). */
