@@ -1,7 +1,8 @@
 // The Wyoming room's first-scroll move as films (wyfilm, October 16, 2026; Jack, that evening: the live move looked choppy to him, and he asked for a film taking the cover photograph down to the river, made in advance). Headless only, at device pixels, from a static build.
 //
 //   node tools/ship/wyfilm-capture.mjs [--base http://127.0.0.1:4832] [--films desk,lap,phone] [--work <dir>]
-//        [--hevc-crf 32] [--avc-crf 28] [--end-q 22] [--end-n 17] [--no-capture] [--keep]
+//        [--hevc-crf 32] [--avc-crf 28] [--end-q 22] [--end-n 17] [--no-capture] [--keep] [--data <file>] [--max-bytes 26000000]
+//        [--probe] [--shot]
 //
 // WHAT. The move (site/src/pages/lab/_wyoming-room.ts: ONE move on a clock from his pose to the first piece's camera)
 // is the same every time, so it is recorded here frame by frame on its own clock: frame i is the camera at
@@ -55,6 +56,8 @@ const AVC_CRF = Number(opt('avc-crf', 28));
 const END_Q = Number(opt('end-q', 22));
 const END_N = Number(opt('end-n', 17));
 const FPS = 60;
+/** Cloudflare Pages' limit is 25 MiB a file (26,214,400 bytes); a file over this is encoded again a CRF step coarser */
+const MAX_BYTES = Number(opt('max-bytes', 26000000));
 
 /** The films. `ref`: the reference window (CSS px) whose path the film is; `v0`: its page top ('measure': the page's own
  *  at that window); `frame`: the recorded viewport (CSS px) round it; `dpr`; `mobile`: a touch phone's page.
@@ -81,6 +84,35 @@ const FILMS = {
   // a phone's (under 960 px the column is the whole window): portrait, 360 to 430 wide, 375 x 667 among them
   // (2x: the engine draws at most 2x, so a 3x phone's live move and strips are 2x pictures too)
   phone: { ref: [400, 860], v0: 'measure', frame: [496, 1004], dpr: 2, mobile: true },
+  // (wyfilm coverage, October 28: docs/photography-run/islands/wyoming-film-coverage-2026-10-28.md) the windows the
+  // films above did not hold, or held above 1.1x at the start (where a film whose reference is smaller than the
+  // window is drawn up), each frame sized (tools/page-checks/wyfilm-cover.mjs and the sizing beside it: every member's
+  // part at every frame, through the cameras, plus 2 px a side) to hold the windows the chooser gives it:
+  // his display's full height: 2056 x 1300 to 1350, 2000 x 1300 to 1440, 2024 x 1300 to 1400
+  his: { ref: [2056, 1329], v0: 'measure', frame: [2240, 1462], dpr: 2 },
+  // his display's width under its full height (the Dock, the browser's bar): 2056 and 2100 x 768 to 1270, 2024 x 1135 to 1270, 2000 x 1150 to 1180
+  his2: { ref: [2100, 1180], v0: 'measure', frame: [2106, 1364], dpr: 2 },
+  // tall windows 1280 to 1728 wide: 1100 to 1440 high
+  talls: { ref: [1680, 1329], v0: 'measure', frame: [1984, 1912], dpr: 2 },
+  // 1792 to 1856 x 1200 to 1329, and the short wide windows (2056 to 2560 x 700 to 900)
+  mid: { ref: [1792, 1329], v0: 'measure', frame: [2564, 1336], dpr: 2 },
+  // tall windows 1792 to 2100 wide: 1300 to 1440 high
+  tall: { ref: [2000, 1350], v0: 'measure', frame: [2104, 1712], dpr: 2 },
+  // 2240 x 1270 to 1440, 2560 x 900 to 982
+  wa: { ref: [2400, 1180], v0: 'measure', frame: [2564, 1482], dpr: 2 },
+  // 2304 and 2400 wide: 900 to 1440
+  wb: { ref: [2400, 1350], v0: 'measure', frame: [2408, 1534], dpr: 2 },
+  // the 6K display at 2x (3008 x 1692); HEVC only at 1:1 (level 6.1), its H.264 scaled to 4096 wide
+  // (20.4 million px a frame: at CRF 34 with the hand-over at QP 22 it was 49 MB; with the hand-over at QP 28 the CRF
+  // steps find 37 for the whole frame, 23.8 MB, and the half stays at 34)
+  six: { ref: [3008, 1692], v0: 'measure', frame: [3012, 1696], dpr: 2, crf: 34, endQ: 28 },
+  // 4K at 1x: 3840 x 2160 and 3840 x 1600
+  uhd: { ref: [3840, 2160], v0: 'measure', frame: [3874, 2166], dpr: 1 },
+  // ultrawide at 1x: 3440 x 1440, 5120 x 1440, 3840 x 1080 (each its own: the page lays a very wide window out
+  // otherwise, so their first screens land far apart)
+  uw34: { ref: [3440, 1440], v0: 'measure', frame: [3444, 1444], dpr: 1 },
+  uw49: { ref: [5120, 1440], v0: 'measure', frame: [5124, 1444], dpr: 1 },
+  uw38: { ref: [3840, 1080], v0: 'measure', frame: [3844, 1084], dpr: 1 },
 };
 /** (--ending) the ending's films: `ref` the reference window (its lens), `vc` the ground (m) its foot path stands on (the
  *  middle of its windows' last windows), `frame` sized to hold them (each window's foot from scripts/foot.mjs) */
@@ -94,6 +126,24 @@ const ENDINGS = {
   smallb: { ref: [1470, 835], vc: 240.191, frame: [1582, 1654], dpr: 2 }, // 1470 x 835, 1440 x 790, 1440 x 900, 1512 x 860, 1536 x 730
   smallc: { ref: [1512, 982], vc: 248.436, frame: [1558, 1018], dpr: 2 }, // 1512 x 982
   phone: { ref: [400, 860], vc: 261.083, frame: [510, 1126], dpr: 2, mobile: true }, // 400 x 860, 375 x 667, 390 x 844, 430 x 932, 360 x 780
+  // (wyfilm coverage, October 28: docs/photography-run/islands/wyoming-film-coverage-2026-10-28.md) the windows the
+  // endings above did not hold, or held above 1.1x of the recorded pixels, each frame sized (--probe: the cameras,
+  // then every member's part at every frame through them) to hold the windows the chooser gives it. A narrow window's
+  // page is shorter than the ground, so its foot is the page's own (not the ground's edge) and lands far from the
+  // others': the s classes. Their windows (the swept feet, tools/page-checks/wyfilm-cover.mjs) are scattered because
+  // each window's last screen stands on the ground a fraction of a strip from the next window's.
+  s9: { ref: [1280, 900], vc: 232.02, frame: [1546, 2456], dpr: 2 }, // 1280 x 700 to 1100, 1366 x 768 to 1000
+  s12: { ref: [1280, 1204], vc: 239.94, frame: [2126, 2414], dpr: 2 }, // 1280 x 1117 to 1300, 1366 x 1050 to 1150, 1440 x 700 to 1000
+  s13: { ref: [1280, 1350], vc: 249.27, frame: [2406, 1890], dpr: 2 }, // 1280 to 1680 wide, the taller of each
+  m13: { ref: [1536, 1350], vc: 255.49, frame: [2414, 2006], dpr: 2 }, // eleven scattered windows 1366 to 2400 wide
+  w13: { ref: [1920, 1329], vc: 259.02, frame: [2582, 1532], dpr: 2 }, // 2240 to 2560 wide at most heights, and a few narrower
+  w10: { ref: [2000, 1050], vc: 260.07, frame: [2106, 1290], dpr: 2 }, // 1600 to 2100 x 700 to 1230
+  his: { ref: [2024, 1329], vc: 256.83, frame: [2106, 1734], dpr: 2 }, // tall windows 1366 to 2100 wide, his display's full height among them
+  six: { ref: [3008, 1692], vc: 257.419, frame: [3012, 1696], dpr: 2 }, // the 6K display at 2x
+  uhd: { ref: [3840, 2160], vc: 250.119, frame: [3844, 2164], dpr: 1 }, // 4K at 1x (encoded whole: a 1x film has no half)
+  uw40: { ref: [3840, 1600], vc: 257.9, frame: [3850, 1610], dpr: 1 }, // 3840 x 1600 and 3840 x 1080 at 1x
+  uw34: { ref: [3440, 1440], vc: 254.665, frame: [3444, 1444], dpr: 1 }, // 3440 x 1440 at 1x
+  uw49: { ref: [5120, 1440], vc: 255.02, frame: [5124, 1444], dpr: 1 }, // 5120 x 1440 at 1x
 };
 const ENDING = flag('ending');
 const names = opt('films', 'desk').split(',');
@@ -116,8 +166,14 @@ async function waitFor(page, expression, ms = 60000) {
 const r4 = (x) => Math.round(x * 1e4) / 1e4;
 const sig = (x) => Number(x.toPrecision(7));
 
-const tagOf = (name) => (ENDING ? `${name}-end` : name);
-async function capture(name, f) {
+// --probe: the cameras only (the reference window's viewport at 1x, no pictures, nothing encoded), to size a frame
+// exactly before recording it: the cameras do not depend on the viewport (a bigger one sees further round the same
+// lens), so each window's part through them (the player's cropOf) is its part in a film of any frame. Written to
+// <work>/<name>[-end]-probe/meta.json
+const PROBE = flag('probe');
+const tagOf = (name) => `${ENDING ? `${name}-end` : name}${PROBE ? '-probe' : ''}`;
+async function capture(name, f0) {
+  const f = PROBE ? { ...f0, frame: f0.ref, dpr: 1 } : f0;
   const dir = join(WORK, tagOf(name));
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
@@ -138,6 +194,15 @@ async function capture(name, f) {
     await page.send('Page.navigate', { url: ROOM(`${REC}&filmW=${f.ref[0]}&filmH=${f.ref[1]}&v0=${v0}${ENDING ? `&footVc=${f.vc}&ending=0` : ''}`) });
     if (!(await waitFor(page, `window.__room?.state === 'cover' && !!window.__room.film`, 90000))) throw new Error(`${name}: the room never came ready`);
     await evaluate(page, `(() => { const s = document.createElement('style'); s.textContent = ${JSON.stringify(HIDE)}; document.head.appendChild(s); return 1; })()`);
+    // (wyfilm coverage, October 28) THE FRAME TAKEN IN ITS OWN TASK. The frame is read from the canvas itself: an
+    // engine frame hook (it runs before each drawn frame) queues a microtask behind the room's own (the river's paint,
+    // then the room's 'drawn'), which takes the topmost showing canvas of the engine's window (the river camera's
+    // opaque canvas, the whole picture) as an ImageBitmap in the frame's task, before it is presented; then JPEG at
+    // 0.95 in the page, fetched in pieces of 4 MB. It matches the screenshot (frames 60, 90 and 120 at 3844 x 1084
+    // bit-identical; 0.8 levels at frame 0, where plants were still arriving). It was made when screenshots of his
+    // frame size never answered from an agent's worktree: cdp.mjs had fallen back to Node's own WebSocket, which drops
+    // a message over about 4 MB (cdp.mjs now finds the main tree's undici). --shot: the screenshot as before.
+    if (!flag('shot')) await evaluate(page, `(() => { const ctx = window.__island.handle.ctx; window.__grabQ = []; ctx.onFrame(() => { if (!window.__grabQ.length) return; const qs = window.__grabQ.splice(0); queueMicrotask(() => queueMicrotask(() => { const cs = [...document.querySelectorAll('#island canvas')].filter((c) => { const st = getComputedStyle(c); return st.display !== 'none' && st.visibility !== 'hidden' && Number(st.opacity) > 0 && c.width > 0; }); const c = cs[cs.length - 1]; const p = createImageBitmap(c); for (const q of qs) q({ p, w: c.width, h: c.height, n: cs.length }); })); }); return 1; })()`);
     const geo = await evaluate(page, `__room.film.geo()`);
     let foot = null;
     if (ENDING) {
@@ -153,11 +218,25 @@ async function capture(name, f) {
       // the frame drawn until the plants and trees it asks for are all there (at least twice: the first can choose)
       const cam = await evaluate(page, `(async () => { const r = window.__room, wy = window.__wyoming; for (let k = 0; k < 12; k++) { await r.at(${s}); const sp = wy?.sage?.stats?.().pending ?? 0, tp = wy?.trees?.stats?.().pending ?? 0; if (k >= 1 && !sp && !tp) break; } await new Promise((q) => requestAnimationFrame(() => requestAnimationFrame(q))); return r.film.cam(); })()`);
       cams.push({ s: sig(s), world: cam.world.map(r4), proj: cam.proj.map(sig) });
-      const shot = await page.send('Page.captureScreenshot', { format: 'jpeg', quality: 95 });
-      writeFileSync(join(dir, `f${String(i).padStart(4, '0')}.jpg`), Buffer.from(shot.data, 'base64'));
+      if (PROBE) continue;
+      let jpg;
+      if (flag('shot')) {
+        const shot = await Promise.race([page.send('Page.captureScreenshot', { format: 'jpeg', quality: 95 }), sleep(600000).then(() => null)]);
+        if (!shot?.data) throw new Error(`${name}: frame ${i}: no screenshot in 600 s`);
+        jpg = Buffer.from(shot.data, 'base64');
+      } else {
+        // the same pose drawn once more, taken in its own task (above); the JPEG fetched in pieces of 4 MB
+        const got = await evaluate(page, `(async () => { const g = new Promise((q) => window.__grabQ.push(q)); await window.__room.at(${s}); const x = await Promise.race([g, new Promise((q) => setTimeout(() => q(null), 20000))]); if (!x) return null; const bm = await x.p; const oc = new OffscreenCanvas(bm.width, bm.height); oc.getContext('2d').drawImage(bm, 0, 0); bm.close(); const b = await oc.convertToBlob({ type: 'image/jpeg', quality: 0.95 }); const u = new Uint8Array(await b.arrayBuffer()); let str = ''; for (let k = 0; k < u.length; k += 32768) str += String.fromCharCode.apply(null, u.subarray(k, k + 32768)); window.__grabB64 = btoa(str); return { w: x.w, h: x.h, n: x.n, len: window.__grabB64.length }; })()`);
+        if (!got) throw new Error(`${name}: frame ${i}: the frame was not taken`);
+        if (got.w !== fw * f.dpr || got.h !== fh * f.dpr) throw new Error(`${name}: frame ${i}: took ${got.w} x ${got.h}, not the frame's ${fw * f.dpr} x ${fh * f.dpr}`);
+        let b64 = '';
+        for (let k = 0; k < got.len; k += 4e6) b64 += await evaluate(page, `window.__grabB64.slice(${k}, ${k + 4e6})`);
+        jpg = Buffer.from(b64, 'base64');
+      }
+      writeFileSync(join(dir, `f${String(i).padStart(4, '0')}.jpg`), jpg);
       if (i % 20 === 0) console.log(`${name}: frame ${i} / ${n}, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
     }
-    const meta = { name, ref: { W: f.ref[0], H: f.ref[1], v0, ...(foot ? { foot: { A0: foot.A0, A1: foot.A1, d0: foot.d0, m0: foot.m0, vc: foot.vc } } : {}) }, frame: { W: fw, H: fh }, dpr: f.dpr, mobile: !!f.mobile, n, geo, cams };
+    const meta = { name, ref: { W: f.ref[0], H: f.ref[1], v0, ...(foot ? { foot: { A0: foot.A0, A1: foot.A1, d0: foot.d0, m0: foot.m0, vc: foot.vc } } : {}) }, frame: { W: fw, H: fh }, dpr: f.dpr, mobile: !!f.mobile, n, geo, cams, ...(f.crf ? { crf: f.crf } : {}), ...(f.endQ ? { endQ: f.endQ } : {}) };
     writeFileSync(join(dir, 'meta.json'), JSON.stringify(meta));
     return meta;
   } finally {
@@ -192,14 +271,21 @@ function encode(name, meta) {
   const vf = (w, h) => `scale=${w}:${h}:flags=lanczos,format=rgb48le,lutrgb=r='${tone}':g='${tone}':b='${tone}',scale=out_color_matrix=bt709:out_range=tv,format=yuv420p`;
   const color = ['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv'];
   const files = [];
-  // the H.264 sizes: within 4096 x 2304 (and level 5.1's 36,864 macroblocks), the frame's aspect kept
-  const avcFit = Math.min(1, 4096 / Wd, 2304 / Hd, Math.sqrt((36864 * 256) / (Wd * Hd)));
+  // the H.264 sizes: within 4096 x 2304 and level 5.2 at 60 fps (2,073,600 macroblocks a second: 34,560 a frame), the
+  // frame's aspect kept (films before October 28 used level 5.1's 36,864 a frame, over 5.2's rate at 60 fps by 6%)
+  const avcFit = Math.min(1, 4096 / Wd, 2304 / Hd, Math.sqrt((34560 * 256) / (Wd * Hd)));
   // (--ending: at half the recorded pixels only, the live tilt's own (it draws at half pixels each way), supersampled
   // from the full-pixel recording: the sage field seen from above changes in every pixel of every frame, so the full
   // frame at CRF 32 was 89 MB for his window's class, the half 17 MB with the hand-over near lossless)
-  const sizes = ENDING ? [
+  // (wyfilm coverage, October 28) a film recorded at 1x (the wide and 4K screens at 1x, the class's only windows) has
+  // no half: its windows play it whole, the ending's too (a 1x window plays a 2x ending's half at 1:1 already)
+  const avcHalf = Math.min(1, 4096 / (Wd / 2), 2304 / (Hd / 2), Math.sqrt((34560 * 256) / ((Wd / 2) * (Hd / 2))));
+  const sizes = meta.dpr === 1 ? [
+    { codec: 'hevc', w: Wd, h: Hd },
+    { codec: 'avc', w: even(Wd * avcFit), h: even(Hd * avcFit) },
+  ] : ENDING ? [
     { codec: 'hevc', w: even(Wd / 2), h: even(Hd / 2) },
-    { codec: 'avc', w: even(Wd / 2), h: even(Hd / 2) },
+    { codec: 'avc', w: even((Wd / 2) * avcHalf), h: even((Hd / 2) * avcHalf) },
   ] : [
     { codec: 'hevc', w: Wd, h: Hd },
     { codec: 'hevc', w: even(Wd / 2), h: even(Hd / 2) },
@@ -209,23 +295,33 @@ function encode(name, meta) {
   for (const z of sizes) {
     const file = `${tagOf(name)}-${z.codec}-${z.h}.mp4`;
     const out = join(OUT, file);
-    const args = ['-v', 'error', '-y', '-framerate', String(FPS), '-i', pattern, '-vf', vf(z.w, z.h)];
+    const mbs = Math.ceil(z.w / 16) * Math.ceil(z.h / 16);
     // the water's glints and ripples are most of the bytes: psy-rd and psy-rdoq keep their energy where SAO and plain
     // RD smear them (at 4000 x 2680, CRF 32 with them: 11 MB, the middle's detail 0.51 to 0.64 of the source; CRF 26
     // without: 20 MB and 0.55 to 0.89); the last END_N frames at QP END_Q (detail 0.97 to 1.0 of the source)
     // (--ending: the hand-over is the FIRST frames, the film over the page's last window, and the last frame stands
     // after it: those near lossless)
-    const zone = ENDING ? `zones=0,${lead + 2},q=${END_Q}/${count - 3},${count - 1},q=${END_Q}` : `zones=${count - END_N},${count - 1},q=${END_Q}`;
-    if (z.codec === 'hevc') args.push('-c:v', 'libx265', '-preset', 'slow', '-crf', String(HEVC_CRF), '-tag:v', 'hvc1', '-x265-params', `log-level=error:keyint=600:min-keyint=600:no-sao=1:psy-rd=2.5:psy-rdoq=4.0:aq-mode=3:${zone}`);
-    else args.push('-c:v', 'libx264', '-preset', 'slower', '-crf', String(AVC_CRF), '-profile:v', 'high', '-level:v', z.w * z.h > 2228224 ? '5.1' : '4.2', '-g', '600', '-x264-params', zone);
-    args.push('-pix_fmt', 'yuv420p', ...color, '-an', '-movflags', '+faststart', out);
-    const a = Date.now();
-    execFileSync('ffmpeg', args, { stdio: 'inherit' });
-    const bytes = statSync(out).size;
-    console.log(`${file}: ${(bytes / 1e6).toFixed(2)} MB, ${((Date.now() - a) / 1000).toFixed(0)} s`);
+    const eq = meta.endQ ?? END_Q;
+    const zone = ENDING ? `zones=0,${lead + 2},q=${eq}/${count - 3},${count - 1},q=${eq}` : `zones=${count - END_N},${count - 1},q=${eq}`;
+    // H.264's level by the frame and its rate at 60 fps: 4.2 (8,704 macroblocks a frame), 5.1 (983,040 a second), 5.2
+    const avcLevel = mbs <= 8704 ? '4.2' : mbs * FPS <= 983040 ? '5.1' : '5.2';
+    // (wyfilm coverage) a file over MAX_BYTES (Cloudflare's 25 MiB a file, with a margin) is encoded again a step coarser
+    let crf = z.codec === 'hevc' ? (meta.crf ?? HEVC_CRF) : (meta.avcCrf ?? AVC_CRF), bytes = 0;
+    for (let tries = 0; ; tries++) {
+      const args = ['-v', 'error', '-y', '-framerate', String(FPS), '-i', pattern, '-vf', vf(z.w, z.h)];
+      if (z.codec === 'hevc') args.push('-c:v', 'libx265', '-preset', 'slow', '-crf', String(crf), '-tag:v', 'hvc1', '-x265-params', `log-level=error:keyint=600:min-keyint=600:no-sao=1:psy-rd=2.5:psy-rdoq=4.0:aq-mode=3:${zone}`);
+      else args.push('-c:v', 'libx264', '-preset', 'slower', '-crf', String(crf), '-profile:v', 'high', '-level:v', avcLevel, '-g', '600', '-x264-params', zone);
+      args.push('-pix_fmt', 'yuv420p', ...color, '-an', '-movflags', '+faststart', out);
+      const a = Date.now();
+      execFileSync('ffmpeg', args, { stdio: 'inherit' });
+      bytes = statSync(out).size;
+      console.log(`${file}: ${(bytes / 1e6).toFixed(2)} MB at CRF ${crf}, ${((Date.now() - a) / 1000).toFixed(0)} s`);
+      if (bytes <= MAX_BYTES || tries >= 4) break;
+      crf += 1;
+    }
     // the codec strings the player asks canPlayType about: HEVC Main at level 4.1, 5.1 or 6.1 by the frame's size
     const px = z.w * z.h, hl = px <= 2228224 ? 123 : px <= 8912896 ? 153 : 183;
-    files.push({ file, codec: z.codec, w: z.w, h: z.h, bytes, mime: z.codec === 'hevc' ? `video/mp4; codecs="hvc1.1.6.L${hl}.B0"` : `video/mp4; codecs="avc1.6400${px > 2228224 ? '33' : '2a'}"` });
+    files.push({ file, codec: z.codec, w: z.w, h: z.h, bytes, crf, mime: z.codec === 'hevc' ? `video/mp4; codecs="hvc1.1.6.L${hl}.B0"` : `video/mp4; codecs="avc1.6400${avcLevel === '4.2' ? '2a' : avcLevel === '5.1' ? '33' : '34'}"` });
   }
   return { files, frames: count };
 }
@@ -241,16 +337,18 @@ async function still(name, meta) {
 
 mkdirSync(WORK, { recursive: true });
 mkdirSync(OUT, { recursive: true });
-const DATA_ = ENDING ? DATA.replace('_wyoming-film.json', '_wyoming-end-film.json') : DATA;
+// --data <file>: the films' data written there instead (recorders run side by side each write their own; merge after)
+const DATA_ = opt('data', ENDING ? DATA.replace('_wyoming-film.json', '_wyoming-end-film.json') : DATA);
 const data = existsSync(DATA_) ? JSON.parse(readFileSync(DATA_, 'utf8')) : { films: {} };
 data.films ??= {};
 for (const name of names) {
   const f = (ENDING ? ENDINGS : FILMS)[name];
   if (!f) { console.error(`no film ${name}`); process.exit(2); }
-  const meta = flag('no-capture') ? JSON.parse(readFileSync(join(WORK, tagOf(name), 'meta.json'), 'utf8')) : await capture(name, f);
+  const meta = flag('no-capture') ? { ...JSON.parse(readFileSync(join(WORK, tagOf(name), 'meta.json'), 'utf8')), ...(f.crf ? { crf: f.crf } : {}), ...(f.endQ ? { endQ: f.endQ } : {}) } : await capture(name, f);
+  if (PROBE) { console.log(`${name}: probe in ${join(WORK, tagOf(name), 'meta.json')}`); continue; }
   const enc = encode(name, meta);
   const st = await still(name, meta);
-  const { geo, ...rest } = meta;
+  const { geo, crf: _crf, endQ: _endQ, ...rest } = meta;
   if (!ENDING) data.geo = { ...geo, v0: undefined, W: undefined, H: undefined, A0: undefined, A1: undefined, d0: undefined, m0: undefined };
   data.films[name] = { ...rest, lead: Math.round(geo.lead * FPS), fps: FPS, frames: enc.frames, files: enc.files, still: st, made: new Date().toISOString() };
   writeFileSync(DATA_, `${JSON.stringify(data)}\n`);

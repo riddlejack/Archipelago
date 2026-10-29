@@ -14,13 +14,22 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** The WebSocket the DevTools connections use (r9-trip, October 15): the site's own undici (8.x) where it is installed.
  *  Node 24.14's built-in WebSocket (undici 7.24) drops the connection (1006) on a message over about 4 MB, so a
  *  4800 x 2400 screenshot (a poster's PNG, a bright trip frame's JPEG) never answered and the run hung; the site's
- *  undici took 16 MB. Else Node's own. */
+ *  undici took 16 MB. Else Node's own.
+ *  (wyfilm coverage, October 28) A git worktree made for an agent has no site/node_modules, so there it fell back to
+ *  Node's own without a word, and every screenshot over 4 MB (the Wyoming room's move at 2240 x 1462 at 2) hung the
+ *  run and the connection with it, which looked like a hung page. Now the main tree's undici (found as the timing
+ *  lock is, through git's common dir) stands in, and a fall back to Node's own says so. */
 const WS = await (async () => {
   try {
     const here = dirname(fileURLToPath(import.meta.url));
-    const mod = join(here, '..', '..', 'site', 'node_modules', 'undici', 'index.js');
-    if (existsSync(mod)) return (await import(mod)).WebSocket ?? globalThis.WebSocket;
+    const mods = [join(here, '..', '..', 'site', 'node_modules', 'undici', 'index.js')];
+    try {
+      const common = execSync('git rev-parse --path-format=absolute --git-common-dir', { cwd: here, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+      mods.push(join(dirname(common), 'site', 'node_modules', 'undici', 'index.js'));
+    } catch {}
+    for (const mod of mods) if (existsSync(mod)) return (await import(mod)).WebSocket ?? globalThis.WebSocket;
   } catch {}
+  console.error('cdp: the site\'s undici was not found; Node\'s own WebSocket drops a message over about 4 MB (a large screenshot never answers)');
   return globalThis.WebSocket;
 })();
 

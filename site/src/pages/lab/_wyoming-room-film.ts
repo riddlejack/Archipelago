@@ -72,7 +72,7 @@ export function pathOf(w: FilmWindow, given?: number): Path {
 }
 
 interface Cam { s: number; world: number[]; proj: number[] }
-interface FilmData {
+export interface FilmData {
   name: string; ref: { W: number; H: number; v0: number }; frame: { W: number; H: number }; dpr: number; mobile: boolean;
   n: number; lead: number; fps: number; frames: number; cams: Cam[];
   files: { file: string; codec: 'hevc' | 'avc'; w: number; h: number; bytes: number; mime: string }[];
@@ -146,7 +146,7 @@ export interface Film {
   at: (j: number) => Promise<void>;
 }
 
-type Pick = { f: FilmData; file: FilmData['files'][number]; crops: number[][]; k: number; path: Path };
+type Pick = { f: FilmData; file: FilmData['files'][number]; crops: number[][]; k: number; kMax: number; path: Path };
 /** The film and the file this window plays, or null (no film holds its part, or ?wyfilm=0, or a switch that changes the
  *  move): the live move then. Asks nothing of the page but the browser's codecs (canPlayType), so the islands page and
  *  the trip can ask it before the room exists (wyfilm2: warmFilm). */
@@ -178,14 +178,20 @@ export function chooseFilm(w: FilmWindow, q: URLSearchParams): (Pick & { why: Re
     why.push({ film: f.name, out, at: out >= 0 ? crops[out].map((x) => Math.round(x)) : null, frame: [Fw, Fh] });
     if (out >= 0) continue;
     const last = crops[crops.length - 1];
+    // (wyfilm coverage, October 28) the most device px a window px any frame needs: the start (his photograph's field)
+    // is where a film whose reference window is smaller than the window draws above 1:1, while every film that holds a
+    // window lands at 1:1, so the films are scored by that: anything at or under 1.1 alike (above it is visibly soft),
+    // then the fewest bytes (the film must be here before the scroll)
+    const needMax = Math.max(...crops.map((c) => (w.W * w.dpr) / c[2]));
     for (const codec of codecs) {
       const files = f.files.filter((x) => x.codec === codec && plays(x.mime)).sort((a, b) => a.h - b.h);
       if (!files.length) continue;
       // the smallest whose last frame holds the window's device px (within 4%), else the largest
       const need = (w.W * w.dpr) / last[2];
       const file = files.find((x) => (need * Fw) / x.w <= 1.04) ?? files[files.length - 1];
-      const k = (need * Fw) / file.w;
-      if (!pick || k < pick.k - 0.04 || (Math.abs(k - pick.k) <= 0.04 && file.bytes < pick.file.bytes)) pick = { f, file, crops, k, path: fpath };
+      const k = (need * Fw) / file.w, kMax = (needMax * Fw) / file.w;
+      const score = (p: { kMax: number }): number => (p.kMax <= 1.1 ? 1 : p.kMax);
+      if (!pick || score({ kMax }) < score(pick) - 0.04 || (Math.abs(score({ kMax }) - score(pick)) <= 0.04 && file.bytes < pick.file.bytes)) pick = { f, file, crops, k, kMax, path: fpath };
       break;
     }
   }
@@ -202,11 +208,18 @@ const filmBase = (): string => `${import.meta.env.BASE_URL.replace(/\/$/, '')}/_
  *  plus the photograph (the window's height) plus the rows above it, 0.96041 of the column's width less 21.64 px, to
  *  0.01 px at all nine. A window under 960 wide asks nothing (the room's default top). If the room's rows change, the
  *  guess goes wrong and the room fetches its own film after the navigation (a wasted warm, nothing worse):
- *  tools/page-checks/wyfilm.mjs warm checks the guess against the room's own pick. */
+ *  tools/page-checks/wyfilm.mjs warm checks the guess against the room's own pick.
+ *  (wyfilm coverage, October 28: the page measured at 559 windows, tools/page-checks/wyfilm-cover.mjs sweep --we)
+ *  The rows now stand 2 px higher (less 23.64 px), and a short window's rows are held by its height: at most 2.16004
+ *  of it plus 33.98 px (the photographs' heights follow the window's there), which every window 1920 and wider and
+ *  under about 900 high meets, and the wide screens at 1x (3840 x 1080, 5120 x 1440: the guess was 9.7 and 14.2 m
+ *  of ground off). To 0.02 px at 541 of the 554 desktops; the other 13 are short wide windows where one row is held
+ *  and the next is not (1920 to 2560 wide, 700 to 982 high: 3 to 25 px under this). */
 export function windowGuess(W = window.innerWidth, H = window.innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 2)): FilmWindow {
   if (W < 960) return { W, H, dpr };
   const rail = Math.min(340, Math.max(260, 0.24 * W));
-  return { W, H, dpr, waterEnd: { x: W - 24, y: 56 + H + 0.960413 * (W - rail) - 21.637 - 24 } };
+  const rows = Math.min(0.960413 * (W - rail) - 23.637, 2.16004 * H + 33.98);
+  return { W, H, dpr, waterEnd: { x: W - 24, y: 56 + H + rows - 24 } };
 }
 
 const warmed = new Set<string>();
@@ -389,7 +402,7 @@ export function mountFilm(host: HTMLElement, w: FilmWindow, q: URLSearchParams):
       await new Promise<void>((r) => { video.addEventListener('seeked', () => r(), { once: true }); window.setTimeout(r, 2000); });
       layer.style.opacity = '1'; layer.style.visibility = 'visible'; mode = 'end';
     },
-    info: () => ({ film: f.name, file: file.file, codec: file.codec, w: file.w, h: file.h, mb: +(file.bytes / 1e6).toFixed(2), k: +pick.k.toFixed(3), ready: ok, failed, mode, v0: +fp.v0.toFixed(4), v0own: +path.v0.toFixed(4), ...stat, crop0: crops[0].map((x) => +x.toFixed(1)), crop1: crops[crops.length - 1].map((x) => +x.toFixed(1)) }),
+    info: () => ({ film: f.name, file: file.file, codec: file.codec, w: file.w, h: file.h, mb: +(file.bytes / 1e6).toFixed(2), k: +pick.k.toFixed(3), kMax: +pick.kMax.toFixed(3), ready: ok, failed, mode, v0: +fp.v0.toFixed(4), v0own: +path.v0.toFixed(4), ...stat, crop0: crops[0].map((x) => +x.toFixed(1)), crop1: crops[crops.length - 1].map((x) => +x.toFixed(1)) }),
   };
 }
 
@@ -405,7 +418,7 @@ export function mountFilm(host: HTMLElement, w: FilmWindow, q: URLSearchParams):
 // grade, the sunset's glow and the link's copy stay the ending's own layers over it (the film is the engine's picture
 // alone). The engine is not asked for anything while it plays: the strips go on being made under it.
 export interface FootPath { A0: V3; A1: V3; d0: number; m0: number; vc: number }
-interface EndFilmData extends Omit<FilmData, 'ref'> { ref: { W: number; H: number; v0: number; foot: FootPath } }
+export interface EndFilmData extends Omit<FilmData, 'ref'> { ref: { W: number; H: number; v0: number; foot: FootPath } }
 export interface EndFilm {
   name: string;
   ready: () => boolean;
@@ -423,19 +436,17 @@ export interface EndFilm {
   at: (j: number) => Promise<void>;
 }
 
-/** The ending's film for this window, or null (none holds its part, ?wyfilm=0 or ?endfilm=0, or a switch that changes the
- *  ending's path): the live tilt then. `host`: the engine's window (#island); the film's layer goes in it under the
- *  ending's grade. Fetched at once (the ending calls this as the page nears its foot). */
-export async function mountEndFilm(host: HTMLElement, w: FilmWindow, foot: FootPath, q: URLSearchParams): Promise<EndFilm | null> {
-  if (q.get('wyfilm') === '0' || q.get('endfilm') === '0') return null;
-  for (const k of ['ppm', 'pitch', 'endSecs', 'endBack', 'endUp', 'endD', 'wypolish', 'wrap', 'edgeDz', 'mtier', 'footVc', 'filmW']) if (q.has(k)) return null;
-  const data2 = (await import('./_wyoming-end-film.json')).default as any;
-  const films = (data2.films ?? {}) as Record<string, EndFilmData>;
+type EndPick = { f: EndFilmData; file: FilmData['files'][number]; crops: number[][]; k: number };
+/** The ending's film and file this window plays at its foot (`pick`; null where none holds its part: the live tilt
+ *  then), and why each film did or did not serve. `foot`: the window's foot path (the room's __room.film.foot), `films`
+ *  the ending's data (_wyoming-end-film.json). Asks nothing of the page but the browser's codecs (canPlayType), so a
+ *  check can ask it for any window (tools/page-checks/wyfilm-cover.mjs). The switches are mountEndFilm's. */
+export function chooseEndFilm(w: FilmWindow, foot: FootPath, q: URLSearchParams, films: Record<string, EndFilmData>): { pick: EndPick | null; why: Record<string, unknown>[] } {
   const test = document.createElement('video');
   const codecs: ('hevc' | 'avc')[] = q.get('wyfilmCodec') === 'avc' ? ['avc'] : q.get('wyfilmCodec') === 'hevc' ? ['hevc'] : ['hevc', 'avc'];
   const want = q.get('endfilm');
   const why: Record<string, unknown>[] = [];
-  let pick: { f: EndFilmData; file: FilmData['files'][number]; crops: number[][]; k: number } | null = null;
+  let pick: EndPick | null = null;
   const asPath = (p: FootPath): Path => ({ v0: p.vc, A0: p.A0, A1: p.A1, d0: p.d0, m0: p.m0 });
   for (const f of Object.values(films)) {
     if (want && want !== '1' && f.name !== want) continue;
@@ -446,15 +457,30 @@ export async function mountEndFilm(host: HTMLElement, w: FilmWindow, foot: FootP
     if (out >= 0) continue;
     // the most device px any frame needs (the tilt's first frame, at the ride's lens, is the one shown longest at 1:1)
     const need = Math.max(...crops.map((c) => (w.W * w.dpr) / c[2]));
+    // (wyfilm coverage, October 28) The endings are encoded at half the recorded pixels (the live tilt's own), so a 2x
+    // window's design is 2 window px a film px and a 1x window's 1: anything at or under 1.1 of that counts alike, then
+    // the fewest bytes (a 1x film's whole encode is as sharp for a 2x window as a 2x film's half, at three times the bytes)
+    const floor = 1.1 * Math.max(1, w.dpr), score = (k: number): number => (k <= floor ? 1 : k / Math.max(1, w.dpr));
     for (const codec of codecs) {
       const files = f.files.filter((x) => x.codec === codec && !!test.canPlayType(x.mime)).sort((a, b) => a.h - b.h);
       if (!files.length) continue;
       const file = files.find((x) => (need * Fw) / x.w <= 1.04) ?? files[files.length - 1];
       const k = (need * Fw) / file.w;
-      if (!pick || k < pick.k - 0.04 || (Math.abs(k - pick.k) <= 0.04 && file.bytes < pick.file.bytes)) pick = { f, file, crops, k };
+      if (!pick || score(k) < score(pick.k) - 0.04 || (Math.abs(score(k) - score(pick.k)) <= 0.04 && file.bytes < pick.file.bytes)) pick = { f, file, crops, k };
       break;
     }
   }
+  return { pick, why };
+}
+
+/** The ending's film for this window, or null (none holds its part, ?wyfilm=0 or ?endfilm=0, or a switch that changes the
+ *  ending's path): the live tilt then. `host`: the engine's window (#island); the film's layer goes in it under the
+ *  ending's grade. Fetched at once (the ending calls this as the page nears its foot). */
+export async function mountEndFilm(host: HTMLElement, w: FilmWindow, foot: FootPath, q: URLSearchParams): Promise<EndFilm | null> {
+  if (q.get('wyfilm') === '0' || q.get('endfilm') === '0') return null;
+  for (const k of ['ppm', 'pitch', 'endSecs', 'endBack', 'endUp', 'endD', 'wypolish', 'wrap', 'edgeDz', 'mtier', 'footVc', 'filmW']) if (q.has(k)) return null;
+  const data2 = (await import('./_wyoming-end-film.json')).default as any;
+  const { pick, why } = chooseEndFilm(w, foot, q, (data2.films ?? {}) as Record<string, EndFilmData>);
   (window as any).__wyEndFilmWhy = why;
   if (!pick) return null;
   const { f, file, crops } = pick;
