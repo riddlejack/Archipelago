@@ -22,7 +22,7 @@ const { current = '' } = Astro.props;
 type Descent = { s: number; photo?: string; size?: [number, number]; at?: [number, number]; colour?: string };
 type Lens = { t: number; ts?: number[]; tk?: number; u1: number[]; photo: number[]; at: [number, number]; p1?: number; dp?: number; ps?: number[]; n: number };
 type Hevc = { file: string; w: number; h: number; bytes: number; mime: string };
-type Shot = { w: number; h: number; descent?: Descent; sizes?: number[]; bytes?: number[]; tiny?: string; upTo?: number | null; lens?: Lens; steps?: { p1?: number; dp?: number; ps?: number[]; n: number }; fps?: number; hevcs?: Hevc[] };
+type Shot = { w: number; h: number; descent?: Descent; sizes?: number[]; bytes?: number[]; tiny?: string; upTo?: number | null; lens?: Lens; steps?: { p1?: number; dp?: number; ps?: number[]; n: number }; fps?: number; hevcs?: Hevc[]; first?: { tag: string; sizes: number[] } };
 type TripKey = 'trip' | 'trip-a' | 'trip-b' | 'trip-max-a' | 'trip-max-b' | 'trip-max72-a' | 'trip-max72-b';
 const made = (MADE as unknown as { islands: Record<string, { v?: string; poster?: Shot; tall?: Shot } & Partial<Record<TripKey, Shot>>> }).islands;
 const widthsOf = (id?: string): [string, number[]][] => {
@@ -43,6 +43,11 @@ const islands = ORDER.map((id) => {
   const r = ROOMS[ROOM_OF[id]];
   const poster = m.poster;
   const still = poster?.sizes?.length ? { sizes: poster.sizes, avif: 'poster-{h}.avif', jpg: `poster-${poster.sizes[0]}.jpg` } : { avif: 'poster.avif', jpg: 'poster.jpg' };
+  // (the max-detail films open on their own first frame, made with them: fallback-capture.mjs --tag, trip-b's `first`)
+  const firstOf = (key: TripKey) => {
+    const f = key.startsWith('trip-max') ? m[key.replace(/-a$/, '-b') as TripKey]?.first : undefined;
+    return f ? { sizes: f.sizes, avif: `trip-${f.tag}-first-{h}.avif`, jpg: `trip-${f.tag}-first-1200.jpg` } : null;
+  };
   const tripOf = (key: TripKey) => {
     const t = m[key];
     if (!t?.descent || !t.sizes?.length) return null;
@@ -55,7 +60,7 @@ const islands = ORDER.map((id) => {
       ...(t.fps ? { fps: t.fps } : {}),
       ...(t.hevcs ? { hevcs: t.hevcs.map(({ file, w, h, bytes, mime }) => ({ file, w, h, bytes, mime })) } : {}),
       ...film(t.descent),
-      still,
+      still: firstOf(key) ?? still,
       ...(poster?.tiny ? { tiny: poster.tiny } : {}),
     };
   };

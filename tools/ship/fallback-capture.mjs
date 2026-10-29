@@ -980,6 +980,7 @@ for (const id of only) {
     // the descent, from the eye the loop film holds (THE DESCENT, above)
     let desc = was.descent ?? null;
     let hevcOf = null;
+    let firstOf = null;
     const dfile = join(dir, `${name}-descent.mp4`);
     const tfile = (h) => join(dir, `${outName(name)}-${h}.mp4`);
     if (DESCENT.includes(name) || tripOnly) {
@@ -1038,6 +1039,15 @@ for (const id of only) {
           desc.dropped = `over ${DESCENT_MAX / 1048576} MB`;
         }
       }
+      // (--tag on trip-b: its first frame, the poster's eye at 2:1 drawn as the film draws it, as the trip's first
+      // picture for these films: trip.ts crossfades from it into the film, 13.8 levels apart from the live poster at
+      // max detail; <tag>-first-<h>.avif at POSTER_SIZES and 2880, and <tag>-first-1200.jpg)
+      if (TAG && name === 'trip-b' && existsSync(join(dseq, '00000.jpg'))) {
+        const first = join(dseq, '00000.jpg');
+        for (const h of [...POSTER_SIZES, 2880]) if (h <= f.h * f.dpr) await sharp(first).resize(2 * h, h, { kernel: 'lanczos3' }).avif({ quality: 70, effort: 6 }).toFile(join(dir, `trip-${TAG}-first-${h}.avif`));
+        await sharp(first).resize(2400, 1200, { kernel: 'lanczos3' }).jpeg({ quality: 86, mozjpeg: true }).toFile(join(dir, `trip-${TAG}-first-1200.jpg`));
+        firstOf = { tag: TAG, sizes: [...POSTER_SIZES, 2880].filter((h) => h <= f.h * f.dpr) };
+      }
       if (!existsSync(join(work, 'keep'))) rmSync(dseq, { recursive: true, force: true });
     }
     detail[outName(name)] = descentOnly
@@ -1054,6 +1064,7 @@ for (const id of only) {
       sh.bytes = sizesT.map((h) => desc.sizes[h]); // trip.ts takes a smaller film on a slow link by these
       if (FPS !== 30) sh.fps = FPS;
       if (hevcOf) sh.hevcs = hevcOf.map(({ file, w, h, bytes, mime }) => ({ file, w, h, bytes, mime }));
+      if (firstOf) sh.first = firstOf;
       if (f.overscan) {
         // trip.ts: the widest window aspect this film serves, and how to find each window's part of each frame
         sh.upTo = f.upTo;
