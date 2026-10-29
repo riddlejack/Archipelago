@@ -19,7 +19,7 @@
 import { ROOMS } from '../pages/photography/_home/_home';
 import { HIDDEN_ROOMS } from '../lib/live';
 import { LABELS, NAV } from '../lib/site';
-import { FOLD, ISLANDS_HREF, LABELS as WORDS, ORDER, PLACE, ROOM_OF, WHERE, type IslandId } from '../islands/page/words';
+import { FOLD, ISLANDS_HREF, LABELS as WORDS, ORDER, PLACE, ROOM_OF, WAY_BACK, type IslandId } from '../islands/page/words';
 
 interface Props {
   /** this room's island */
@@ -39,7 +39,7 @@ const site = NAV.filter((n) => n.id !== 'photography');
   {/* wide windows: the six names in the band */}
   <ul class="rnav__row rnav__row--wide kit-glide" data-glide>
     <li class="rnav__isle"><a class="rnav__link kit-glide__item" href={back} data-glide-item="isle">{'←'} {PLACE[current]}</a></li>
-    <li><a class="rnav__link kit-glide__item" href={back} data-glide-item="photography">{WHERE}</a></li>
+    <li><a class="rnav__link kit-glide__item" href={back} data-glide-item="photography">{WAY_BACK}</a></li>
     <li class="rnav__rooms">
       <ul aria-label={WORDS.rooms}>
         {
@@ -67,7 +67,7 @@ const site = NAV.filter((n) => n.id !== 'photography');
   {/* narrower windows and phones: the six folded into one control */}
   <ul class="rnav__row rnav__row--fold kit-glide" data-glide>
     <li class="rnav__isle"><a class="rnav__link kit-glide__item" href={back} data-glide-item="isle">{'←'} {PLACE[current]}</a></li>
-    <li><a class="rnav__link kit-glide__item" href={back} data-glide-item="photography">{WHERE}</a></li>
+    <li><a class="rnav__link kit-glide__item" href={back} data-glide-item="photography">{WAY_BACK}</a></li>
     <li class="rnav__rooms rnav__rooms--fold">
       <details class="rnav__fold" data-sitebar-fold>
         <summary class="rnav__link rnav__link--here kit-glide__item" aria-current="page" data-glide-item={here.id}>

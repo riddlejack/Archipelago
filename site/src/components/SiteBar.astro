@@ -30,7 +30,7 @@ import KitNav from './kit/Nav.astro';
 import PhotoSwitches from './PhotoSwitches.astro';
 import RoomNav from './RoomNav.astro';
 import { kitScopeCss, kitToken, KIT_SCOPE } from '../lib/kit-scope';
-import { ISLANDS_HREF, ORDER, WHERE, type IslandId } from '../islands/page/words';
+import { ISLANDS_HREF, ORDER, WAY_BACK, type IslandId } from '../islands/page/words';
 import { DEV_TOOLS } from '../lib/devtools';
 import { SWITCH_SCRIPT } from '../lib/switches';
 import '../styles/fonts.css';
@@ -69,7 +69,7 @@ const scoped = `${kitScopeCss()}\n:root{--nav-h:${kitToken('--nav-h') ?? '54px'}
   <header class="sitebar photo-band" data-sitebar data-over={over}>
     <span class="photo-band__ident">
       <KitWordmark />
-      <a class="photo-crumb" href={islandHref}>{WHERE}</a>
+      <a class="photo-crumb" href={islandHref}>{WAY_BACK}</a>
     </span>
     {/* R10's nav (?bars=r10, and a page that is not an island's room); the room's own nav */}
     <span class="sitebar__r10"><KitNav current="photography" /></span>

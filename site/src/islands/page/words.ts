@@ -146,6 +146,9 @@ export const WAKING = 'Loading the island';
 /** Jack's words (2026-10-19, the wording page); first a stand-in. With a treatment, beside his name: where the visitor is (the bar's first place). */
 export const WHERE = 'Photography';
 
+/** In a room, the way back to its island (the band's crumb and the room's nav): Jack, October 29, 2026: the label should say Islands, not Photography, since it returns the visitor to their island. (WHERE stays where the visitor is on the islands page itself.) */
+export const WAY_BACK = 'Islands';
+
 /** STAND-IN (the words are Jack's; the director's call 51, director-log.md). An island's toy, named in the void while
  *  it is awake, until the first click on the slab in this visit to the page (page.ts). Abisko's is his; no other island has one.
  *  Shown where a mouse or a trackpad is the pointer; a touch wording is his to write ("Tap the dunes" is the rooms'
