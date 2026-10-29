@@ -16,8 +16,9 @@ export interface Film {
   master: string;
 }
 
-/** A rendition drawn larger than this is too soft: the next size, else no film. */
-export const MAX_UP = 1.1;
+/** A rendition drawn larger than this is too soft: the next size, else no film (1.12: his window's 2400 px on an
+ *  H.264-only browser takes the 2160 at 1.11x, a Pro Display XDR's 3184 the 2880 at 1.11x). */
+export const MAX_UP = 1.12;
 
 /** The film's frames a second for a refresh period: 72 on a 144 Hz screen, else 60. */
 export const fpsFor = (period: number): number => (Math.abs(1000 / period - 144) < 8 ? 72 : 60);
@@ -28,10 +29,10 @@ export const fpsFor = (period: number): number => (Math.abs(1000 / period - 144)
  */
 export function chooseFilm(films: readonly Film[], w: number, h: number, dpr: number, fps: number, plays: (mime: string) => boolean): Film | null {
   const a = w / h, need = h * Math.min(dpr || 1, 2);
-  for (const codec of ['hevc', 'avc'] as const) {
-    const mine = films.filter((f) => f.codec === codec && f.aspect >= a - 1e-3 && plays(f.mime));
-    const rate = mine.some((f) => f.fps === fps) ? fps : 60;
-    const pool = mine.filter((f) => f.fps === rate);
+  // the screen's rate first in either codec (an even cadence before a codec), then 60
+  const tries = (fps === 60 ? [60] : [fps, 60]).flatMap((rate) => (['hevc', 'avc'] as const).map((codec) => ({ rate, codec })));
+  for (const { rate, codec } of tries) {
+    const pool = films.filter((f) => f.codec === codec && f.fps === rate && f.aspect >= a - 1e-3 && plays(f.mime));
     if (!pool.length) continue;
     // the smallest that covers the canvas (the narrowest bucket at a tie), else the tallest within MAX_UP
     const covers = pool.filter((f) => f.h >= need * 0.92).sort((x, y) => x.h - y.h || x.aspect - y.aspect);

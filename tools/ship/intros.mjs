@@ -1,5 +1,5 @@
 // The islands' intro flights, one line each (flight28, October 28, 2026; Jack asked for an intro flight on every island, four seconds at most, its views copied by him). Each island's flight is recorded by flight-capture.mjs as two masters with margin
-// (7680 x 2880 for windows up to 21:9, 7680 x 2160 for 32:9), each at 60 and 72 frames a second, cut into the
+// (7680 x 2880 for windows up to 8:3, 7680 x 1920 for those up to 4:1), each at 60 and 72 frames a second, cut into the
 // renditions a window crops (flight-capture.mjs, RENDITIONS), and published to site/public/_islands/<id>/intro/ and
 // site/src/islands/page/intros.json for the page (intro.ts, behind ?intro=film).
 //
@@ -25,8 +25,8 @@ export const INTROS = {
 
 /** The masters: their window (CSS px at 2: device px are twice) and the buckets they are cut into. */
 const MASTERS = [
-  { name: 'm1', window: '3840x1440', buckets: '16,21' },
-  { name: 'm32', window: '3840x1080', buckets: '32' },
+  { name: 'm1', window: '3840x1440', buckets: '16,27' },
+  { name: 'm40', window: '3840x960', buckets: '40' },
 ];
 
 import { spawnSync } from 'node:child_process';

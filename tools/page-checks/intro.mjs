@@ -120,7 +120,7 @@ try {
       thirds: [0, 1, 2].map((k) => ({ held: Math.round(third(a, k) * 10) / 10, live: Math.round(third(b, k) * 10) / 10 })),
     };
     console.log(`${id} at ${W} x ${H} @${DPR}${opt('net') ? `, ${opt('net')} Mb/s` : ''}: ${Object.entries(seen).map(([k, v]) => `${k} ${(v / 1000).toFixed(2)} s`).join(', ')}`);
-    console.log(`film ${last?.film}, ${JSON.stringify(last?.quality)}; live pose ${JSON.stringify(pose?.line ?? pose)}`);
+    console.log(`film ${last?.film ? `${last.film.file} (${last.film.w} x ${last.film.h}, ${last.film.fps} fps, ${(last.film.bytes / 1e6).toFixed(1)} MB)` : 'none'}; from the arrival: played ${last?.playedMs} ms (estimate then ${last?.estimate ?? '-'} ms), island up ${last?.upMs} ms, ended ${last?.endedMs} ms, handed over ${last?.handedMs} ms; stalls ${last?.stalls}; ${JSON.stringify(last?.quality)}; live pose ${JSON.stringify(pose?.line ?? pose)}`);
     console.log(`jump held -> live: mean ${jump.mad64} levels at 64 x 38, ${jump.mad1000} at 1000 px, ${jump.over8} of pixels over 8; thirds ${jump.thirds.map((x) => `${x.held}/${x.live}`).join(', ')}`);
     writeFileSync(join(out, 'intro.json'), JSON.stringify({ url: url.slice(base.length), window: [W, H, DPR], net: opt('net') ?? null, seen, state: last, jump, problems }, null, 1));
   } else {

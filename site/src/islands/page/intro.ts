@@ -15,15 +15,16 @@
 // A key, a click or a drag on the island skips: straight to live if the island is up (SKIP_MS), else to the film's last
 // frame, held with the loading line until it is. A film that will not play leaves its first frame up while the island
 // loads, and the island comes up over it as over a poster. If the island is not up when the film ends, its last frame
-// holds with the loading line.
+// holds with the loading line; if the island is up before its film can play through, the film has FILM_GRACE_MS, then
+// the island comes up without it.
 //
 // THE FILM FOR THIS WINDOW (chooseFilm). Never stretched or letterboxed: a rendition at least as wide as the window,
 // fitted by its height (object-fit cover), so only its sides are cropped, as the live lens crops (a vertical field of
-// view, camera.ts); the narrowest such bucket (16:9, 21:9 at 2.39, 32:9) whose height covers the window's canvas
-// (CSS height times its pixels, at most 2, as the engine draws) at no more than 1.1x; HEVC where the browser plays it,
+// view, camera.ts); the narrowest such bucket (16:9, 8:3, 4:1) whose height covers the window's canvas
+// (CSS height times its pixels, at most 2, as the engine draws) at no more than 1.12x; HEVC where the browser plays it,
 // else H.264. At 72 frames a second on a 144 Hz screen (each frame two refreshes; 60 fps there is 2, 3, 2, 2, 3), else
-// 60 (60, 120 and 240 Hz hold each frame 1, 2 or 4). No film fits (a window wider than 32:9, or taller than its tallest
-// rendition by more than 1.1x): no intro; the island comes up as before.
+// 60 (60, 120 and 240 Hz hold each frame 1, 2 or 4; the screen's rate is tried first in either codec). No film fits (a window wider than 4:1, or taller than its tallest
+// rendition by more than 1.12x): no intro; the island comes up as before.
 //
 // Lab: `?introhold=<ms>` holds the film's last frame that long before the hand-over (tools/page-checks/intro.mjs
 // photographs it against the live island); `?introfilm=<file>` takes that film; `?introstart=now` plays at once.
@@ -62,6 +63,8 @@ interface Intro {
 const XFADE_MS = 500;
 /** ...and at a skip, from wherever the film was. */
 const SKIP_MS = 300;
+/** The island up and its film not yet able to play through: this long, ms, then live without it. */
+const FILM_GRACE_MS = 1000;
 /** How often the start rule looks at the estimate, ms. */
 const LOOK_MS = 100;
 const PHONE = '(max-width: 719px)';
@@ -297,9 +300,21 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
       c.upAt = performance.now();
       h.ctx.rig.locked = true;
       h.setPose(c.it.end);
-      // the film over already, skipped, or never to play: hand over now; still waiting on its start: start it now
+      // the film over already, skipped, or never to play: hand over now; still waiting on its start: start it now, or, if
+      // it cannot play through yet, give it FILM_GRACE_MS and then go live without it (waiting on the film would add the
+      // wait the start rule is there to avoid)
       if (c.ended || c.skipped || c.failed) settle();
-      else look();
+      else {
+        look();
+        if (c.phase === 'still') {
+          setTimeout(() => {
+            if (cur !== c || c.phase !== 'still') return;
+            c.failed = true;
+            clearInterval(c.timer);
+            void handOver(true);
+          }, FILM_GRACE_MS);
+        }
+      }
       return true;
     },
     /** The intro gone at once (the island switched or disposed). */

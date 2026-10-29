@@ -89,7 +89,7 @@ const keys = all('key').map((k) => {
   const m = /^(.*?)(?:@(\d*\.?\d+))?$/.exec(k.trim());
   return { ...parseLine(m[1]), ...(m[2] ? { at: Number(m[2]) } : {}) };
 });
-if (keys.length < 2 && !flag('no-capture')) { console.error('two --key lines at least'); process.exit(2); }
+if (keys.length < 2 && !flag('no-capture') && opt('publish') !== 'renditions') { console.error('two --key lines at least'); process.exit(2); }
 for (const k of keys) if (k.island && k.island !== id) { console.error(`a key names ${k.island}, not ${id}`); process.exit(2); }
 const secs = opt('secs') ? Number(opt('secs')) : null;
 const pathOpts = { secs, fps: FPS, ramp: Number(opt('ramp', 0.3)), pace: opt('pace', 'height'), minH: Number(opt('min-h', 20)), lead: Number(opt('lead', 0)), tail: Number(opt('tail', 0)) };
@@ -230,19 +230,21 @@ const even = (x) => 2 * Math.round(x / 2);
 /** RENDITIONS (flight28, Jack's screens: ultrawide, 4K, 1080p and 1440p, each at its own aspect ratio without stretching). A
  *  window never stretches or letterboxes a film: it takes a rendition whose aspect is at least its own, fitted by its
  *  height (object-fit cover), so it crops only the sides, as the live lens does (a vertical field of view: camera.ts).
- *  The buckets are the widest window each serves: 16:9 (and every narrower window, portrait too), 21:9 (2.39) and
- *  32:9. Heights are device px of the window's canvas (CSS height times its pixels, at most 2), chosen so a window
- *  draws its rendition at no more than about 1.1x: 1080 (1080p at 1x), 1440 (1440p at 1x, 720 at 2x), 2160 (4K at 1x,
- *  1080 at 2x), 2880 (1440 at 2x: a 5K or a 27-inch Retina). HEVC where the browser plays it (Safari, iOS, Chrome on a
- *  Mac, Chrome and Edge on Windows with the hardware), else H.264, which stops at 4096 x 2304 (avcFits). Each master
- *  serves the buckets no wider than itself (--buckets): 7680 x 2880 (3840 x 1440 at 2) the 16:9 and 21:9, 7680 x 2160
- *  (3840 x 1080 at 2) the 32:9. Recorded at 60 fps (60, 120 and 240 Hz screens hold each frame 1, 2 or 4 refreshes) and
- *  72 (144 Hz: 2 each; 60 fps there is 2, 3, 2, 2, 3 and judders). */
-const BUCKETS = { 16: 16 / 9, 21: 2.39, 32: 32 / 9 };
+ *  The buckets are the widest window each serves: 16 (16:9, and every narrower window, portrait too), 27 (8:3: 21:9
+ *  screens, whose windows with the browser's bar are 2.4 to 2.65) and 40 (4:1: 32:9 screens, 3.56 full screen and 3.85
+ *  to 3.96 in a window). Heights are device px of the window's canvas (CSS height times its pixels, at most 2), so a
+ *  window draws its rendition at no more than 1.12x (intro-films.ts MAX_UP): 1080 (1080p at 1x), 1440 (1440p at 1x),
+ *  2160 (4K at 1x, 1080 at 2x), 2880 (1440 at 2x: a 5K, a Studio Display; a Pro Display XDR's 3184 at 1.11x). HEVC
+ *  where the browser plays it (Safari, iOS, Chrome on a Mac, Chrome and Edge on Windows with the hardware), else H.264,
+ *  which stops at 4096 x 2304 and level 5.2's rate (avcFits). Each master serves the buckets no wider than itself
+ *  (--buckets): 7680 x 2880 (3840 x 1440 at 2) the 16 and 27, 7680 x 1920 (3840 x 960 at 2) the 40. Recorded at 60 fps
+ *  (60, 120 and 240 Hz screens hold each frame 1, 2 or 4 refreshes) and 72 (144 Hz: 2 each; 60 fps there is 2, 3, 2,
+ *  2, 3 and judders). intro-cover.mjs lists which windows take which. */
+const BUCKETS = { 16: 16 / 9, 27: 8 / 3, 40: 4 };
 const RENDITIONS = [
   ['hevc', 16, 2880], ['hevc', 16, 2160], ['hevc', 16, 1440], ['avc', 16, 2160], ['avc', 16, 1440], ['avc', 16, 1080],
-  ['hevc', 21, 2160], ['hevc', 21, 1440], ['avc', 21, 1440], ['avc', 21, 1080],
-  ['hevc', 32, 2160], ['hevc', 32, 1440], ['avc', 32, 1080],
+  ['hevc', 27, 2880], ['hevc', 27, 2160], ['hevc', 27, 1440], ['avc', 27, 1440], ['avc', 27, 1080],
+  ['hevc', 40, 1920], ['hevc', 40, 1440], ['avc', 40, 1024],
 ];
 /** THE TONE (as wyfilm-capture.mjs's): Chrome on a Mac and the Mac's own video path show a BT.709 HEVC film as gamma
  *  1.961 into sRGB, so each frame's sRGB goes to that curve first (at 16 bits) and the film lands on the page's own
