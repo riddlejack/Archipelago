@@ -1,10 +1,13 @@
 // Render the sound candidates (tools/sound/samples.ts) to files, through the site's own synthesis and mix
 // (site/src/sound/), in an OfflineAudioContext in headless Chrome (muted: nothing plays aloud on the Mac).
-//   node tools/sound/render.mjs <out-dir> [id-filter]
+//   node tools/sound/render.mjs <out-dir> [id-filter] [recordings-dir]
+// A candidate that plays recordings (round three) names its files; they are read from the recordings directory (the
+// third argument, or $SOUND_SOURCES), decoded by ffmpeg at 48 kHz and handed to the page; its data files (the Wyoming
+// field) are read from site/public/_sound.
 // Writes <id>.wav and <id>.m4a (AAC 160k) per candidate and prints each one's loudness (EBU R128 integrated LUFS)
 // and true peak, and <id>.png, a spectrogram to look at. Needs ffmpeg.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launch } from '../page-checks/cdp.mjs';
@@ -13,6 +16,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..', '..');
 const out = resolve(process.argv[2] ?? join(root, 'tools', 'sound', 'out'));
 const only = process.argv[3] ? new RegExp(process.argv[3]) : null;
+const sources = process.argv[4] ?? process.env.SOUND_SOURCES ?? null;
 mkdirSync(out, { recursive: true });
 
 const { build } = await import(join(root, 'site', 'node_modules', 'esbuild', 'lib', 'main.js'));
@@ -27,9 +31,26 @@ try {
   const r0 = await page.ev(code + ';SOUND.list().length');
   if (r0?.__error) throw new Error(r0.__error);
   const list = await page.ev('SOUND.list()');
+  const given = new Set();
   for (const s of list) {
     if (only && !only.test(s.id)) continue;
     const t0 = Date.now();
+    for (const f of s.files ?? []) {
+      if (given.has(f)) continue;
+      if (!sources) throw new Error(`${s.id} plays ${f}: pass the recordings directory`);
+      const src = join(resolve(sources), f);
+      const ch = Math.min(2, Number(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=channels', '-of', 'csv=p=0', src], { encoding: 'utf8' }).trim()) || 1);
+      const raw = execFileSync('ffmpeg', ['-v', 'error', '-i', src, '-f', 's16le', '-ac', String(ch), '-ar', String(SR), '-'], { maxBuffer: 1 << 30 });
+      const r = await page.ev(`SOUND.give(${JSON.stringify(f)}, ${JSON.stringify(raw.toString('base64'))}, ${ch}, ${SR})`);
+      if (r?.__error) throw new Error(r.__error);
+      given.add(f);
+    }
+    for (const f of s.data ?? []) {
+      if (given.has(f)) continue;
+      const r = await page.ev(`SOUND.giveData(${JSON.stringify(f)}, ${JSON.stringify(readFileSync(join(root, 'site', 'public', '_sound', f)).toString('base64'))})`);
+      if (r?.__error) throw new Error(r.__error);
+      given.add(f);
+    }
     const res = await page.ev(`SOUND.render(${JSON.stringify(s.id)}, ${SR})`);
     if (res?.__error) { console.error(s.id, res.__error); continue; }
     const pcm = Buffer.from(res.pcm, 'base64');

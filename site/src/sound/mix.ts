@@ -11,12 +11,14 @@ import { gainNode, reverb } from './synth';
 export const LEVELS = { master: 1, beds: 0.15, fx: 0.12, wet: 0.15 };
 
 export interface Space { seconds: number; tone: number; predelay: number }
-/** The places' spaces: a frozen lake under a night sky (long and dark: the far shore answers), a valley, a nave. */
+/** The places' spaces: a frozen lake under a night sky (long and dark: the far shore answers), a valley, a nave, and
+ *  a lake's shore by day (barely any: Jack heard round two's lake drops as a rock dropped into a cavern). */
 export const SPACES: Record<string, Space> = {
   lake: { seconds: 3.6, tone: 0.25, predelay: 0.06 },
   valley: { seconds: 2.4, tone: 0.35, predelay: 0.04 },
   nave: { seconds: 5.5, tone: 0.3, predelay: 0.03 },
   open: { seconds: 1.2, tone: 0.5, predelay: 0.01 },
+  shore: { seconds: 0.6, tone: 0.55, predelay: 0.004 },
 };
 
 /** `out` is the end of the chain (the limiter), for a recorder to tap. */

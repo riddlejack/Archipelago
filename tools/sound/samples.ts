@@ -7,10 +7,14 @@ import { brook, lakeEdge, rain, river, roomTone, sage, sand, snow, surf, wind } 
 import { createMix, type Mix, type SPACES } from '../../site/src/sound/mix';
 import { abiskoBeds, type DayKind } from '../../site/src/sound/scenes/abisko';
 import { abiskoIsland } from '../../site/src/sound/scenes/islands';
+import { FIELD, fieldAt, wyomingBed, wyomingMix, type WyomingLayer } from '../../site/src/sound/scenes/wyoming';
 import { candleBuffer, dragVoice, dropBuffer, iceCrack, matchBuffer, stoneBuffer, thumpBuffer, thumperBuffer, wakeVoice, whoosh, worm, wormRise, type CandleKind, type CrackKind, type MatchKind, type ThumperKind, type WakeKind, type WormKind, type WormKind2 } from '../../site/src/sound/shots';
+import { loopRecording, provide, provideData, skimVoice } from '../../site/src/sound/recorded';
 import { biquad, playBuffer, rng } from '../../site/src/sound/synth';
 
-interface Sample { id: string; seconds: number; space?: keyof typeof SPACES; build(ctx: BaseAudioContext, m: Mix): void }
+/** `files`: the recordings a candidate plays (round three), read by render.mjs from the recordings directory and handed
+ *  in with give() before it renders; `data`: files from site/public/_sound it reads (giveData). */
+interface Sample { id: string; seconds: number; space?: keyof typeof SPACES; files?: string[]; data?: string[]; build(ctx: BaseAudioContext, m: Mix): void }
 
 const ABC = 'abc';
 /** A hand scrubbing back and forth for `secs`: speed rising and falling, direction turning each half. */
@@ -204,6 +208,9 @@ const S: Sample[] = [
     },
   })),
 
+  // round three's pipeline test (stand-in noise, not for the page): node tools/sound/render.mjs <out> wyoming-r3-test <dir of river.wav ...>
+  wyomingR3('wyoming-r3-test', { river: 'river.wav', wade: 'wade.wav', sage: 'sage.wav', trees: 'trees.wav', high: 'high.wav' }),
+
   // 9. Jerusalem's nave, again: a match struck to light a candle, three candles
   ...(['match', 'shake', 'close'] as MatchKind[]).map((kind, i) => ({
     id: `holy-r2-${ABC[i]}-${kind}`, seconds: 14, space: 'nave' as const,
@@ -218,11 +225,135 @@ const S: Sample[] = [
   })),
 ];
 
+/** Round three's Wyoming flight (46 s): the eye from the zoomed-out view down into the sage, across to the floodplain's
+ *  trees, to the river's bank, into the water and under it, its place in the field mixed as the islands page mixes it
+ *  (scenes/wyoming.ts). Stops picked from the field (east, north; tools/sound/wyoming_field.py): the terrace's sage
+ *  118 m from the water, cottonwoods 68 m from it, an open bank 4 m from it, the water 0.7 m deep. */
+export const FLIGHT: { t: number; e: number; n: number; h?: number; water?: number; what: string }[] = [
+  { t: 0, e: -1780, n: 1430, h: 300, what: 'zoomed out, 300 m over the island' },
+  { t: 6, e: -1780, n: 1430, h: 300, what: '' },
+  { t: 11, e: -1854, n: 1128, h: 1.6, what: 'standing in the sage on the terrace, 118 m from the river' },
+  { t: 17, e: -1854, n: 1128, h: 1.6, what: '' },
+  { t: 20, e: -1950, n: 1444, h: 2, what: 'in the cottonwoods on the floodplain, 68 m from the river' },
+  { t: 26, e: -1950, n: 1444, h: 2, what: '' },
+  { t: 29, e: -1922, n: 1344, h: 1.6, what: 'on the open bank, 4 m from the water' },
+  { t: 35, e: -1922, n: 1344, h: 1.6, what: '' },
+  { t: 37, e: -1930, n: 1328, water: 0.5, what: 'standing in the river, the eye half a metre over the surface' },
+  { t: 42, e: -1930, n: 1328, water: 0.5, what: '' },
+  { t: 43, e: -1930, n: 1328, water: -0.5, what: 'under the surface' },
+  { t: 46, e: -1930, n: 1328, water: -0.5, what: '' },
+];
+
+/** The eye at time t along FLIGHT: (east, north) and height eased between stops; over land never under 1 m. */
+function flightAt(f: Uint8Array, t: number): { e: number; n: number; y: number } {
+  const k = Math.max(0, FLIGHT.findIndex((s, i) => i + 1 < FLIGHT.length && t < FLIGHT[i + 1].t));
+  const a = FLIGHT[k], b = FLIGHT[Math.min(FLIGHT.length - 1, k + 1)];
+  const u0 = b.t > a.t ? Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t))) : 1;
+  const u = u0 * u0 * (3 - 2 * u0);
+  const e = a.e + (b.e - a.e) * u, n = a.n + (b.n - a.n) * u;
+  const yOf = (s: typeof a) => { const p = fieldAt(f, s.e, s.n); return s.water != null ? (p.level ?? p.ground) + s.water : p.ground + (s.h ?? 2); };
+  const y = yOf(a) + (yOf(b) - yOf(a)) * u;
+  const ground = fieldAt(f, e, n).ground;
+  return { e, n, y: b.water != null && u > 0.5 ? y : Math.max(y, ground + 1) };
+}
+
+/** A Wyoming candidate set flown along FLIGHT: the eye's place mixed every 0.1 s, as the page polls it. */
+function wyomingR3(id: string, set: Partial<Record<WyomingLayer, string>>): Sample {
+  return {
+    id, seconds: 46, files: Object.values(set) as string[], data: [FIELD.file],
+    build: (c, m) => {
+      const bufs: Partial<Record<WyomingLayer, AudioBuffer>> = {};
+      for (const [k, f] of Object.entries(set) as [WyomingLayer, string][]) bufs[k] = rec(f);
+      const bed = wyomingBed(m, bufs, { fadeIn: 1.5 });
+      const f = datas.get(FIELD.file)!;
+      for (let t = 0; t < 46; t += 0.1) {
+        const p = flightAt(f, t);
+        bed.place(wyomingMix(fieldAt(f, p.e, p.n), p.y), t);
+      }
+    },
+  };
+}
+
+/** Round three's lake (13 s): the still water, two drags of the hand (1 to 5 s, 8 to 10.4 s) and a pebble at 6.4 s
+ *  and 11.2 s, on the dry shore space. `share` is the hand recording's threshold for its active parts. */
+function lakeR3(id: string, o: { still: string; hand: string; stone: string; share?: number; stoneGain?: number }): Sample {
+  return {
+    id, seconds: 13, space: 'shore', files: [o.still, o.hand, o.stone],
+    build: (c, m) => {
+      const still = loopRecording(c, rec(o.still), m.beds, { rms: 0.1, offset: 3 });
+      still.out.gain.setValueAtTime(0, 0);
+      still.out.gain.linearRampToValueAtTime(0.5, 1.5);
+      const v = skimVoice(c, m.fx, rec(o.hand), { share: o.share });
+      const pass = (t0: number, t1: number) => {
+        for (let t = t0; t <= t1 + 0.6; t += 0.05) {
+          const u = (t - t0) / (t1 - t0);
+          v.set(u >= 0 && u <= 1 ? Math.sin(Math.PI * u) ** 0.8 * (0.75 + 0.25 * Math.sin(u * 9)) : 0, t);
+        }
+      };
+      pass(1, 5);
+      pass(8, 10.4);
+      for (const [t, pan] of [[6.4, -0.2], [11.2, 0.3]]) {
+        playBuffer(c, rec(o.stone), m.fx, t, { gain: o.stoneGain ?? 1, pan });
+        playBuffer(c, rec(o.stone), m.wet, t, { gain: 0.15 });
+      }
+    },
+  };
+}
+
+/** Round three's candle (14 s): the nave's hush and three candles lit, each a recording cut from a real match struck
+ *  and a wick catching (one fluid strike, not the two separate sounds he heard in round two). */
+function candleR3(id: string, cut: string, wet = 0.5): Sample {
+  return {
+    id, seconds: 14, space: 'nave', files: [cut],
+    build: (c, m) => {
+      roomTone(c, m.beds, { level: 0.3, fadeIn: 1 });
+      [0.8, 5.2, 9.6].forEach((t, k) => {
+        playBuffer(c, rec(cut), m.fx, t, { gain: 1, pan: [-0.3, 0.25, 0][k], rate: [1, 0.97, 1.03][k] });
+        playBuffer(c, rec(cut), m.wet, t, { gain: wet, rate: [1, 0.97, 1.03][k] });
+      });
+    },
+  };
+}
+
 /** Offline, "later" is a scheduled change: a suspend at that time, the change, and on. */
 const pendingAt: { t: number; fn: () => void }[] = [];
 function setAt(_c: BaseAudioContext, t: number, fn: () => void) { pendingAt.push({ t, fn }); }
 
-export function list() { return S.map(({ id, seconds }) => ({ id, seconds })); }
+export function list() { return S.map(({ id, seconds, files, data }) => ({ id, seconds, files, data })); }
+
+const recs = new Map<string, AudioBuffer>();
+const datas = new Map<string, Uint8Array>();
+/** render.mjs hands a recording in: 16-bit little-endian PCM, interleaved, base64. */
+export function give(name: string, b64: string, channels: number, sr: number) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const pcm = new Int16Array(bytes.buffer, 0, bytes.length >> 1);
+  const n = Math.floor(pcm.length / channels);
+  const buf = new AudioBuffer({ numberOfChannels: channels, length: n, sampleRate: sr });
+  for (let c = 0; c < channels; c++) {
+    const d = new Float32Array(n);
+    for (let i = 0; i < n; i++) d[i] = pcm[i * channels + c] / 32768;
+    buf.copyToChannel(d, c);
+  }
+  recs.set(name, buf);
+  provide(name, buf);
+  return n / sr;
+}
+export function giveData(name: string, b64: string) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  datas.set(name, bytes);
+  provideData(name, bytes);
+  return bytes.length;
+}
+/** A recording handed in, by name (the candidate names it in `files`). */
+function rec(name: string): AudioBuffer {
+  const b = recs.get(name);
+  if (!b) throw new Error(`recording ${name} not given`);
+  return b;
+}
 
 export async function render(id: string, sr: number) {
   const s = S.find((x) => x.id === id);

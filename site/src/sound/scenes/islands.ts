@@ -1,6 +1,7 @@
 // The islands page in sound (the prototype, October 29, 2026): the awake island's own air, under the page; a click
-// on Abisko's ice cracks it (load.ts cues it); Enter's descent is a rush of air down to the vantage. Only Abisko has
-// its bed so far; the others are silent until Jack picks (docs/photography-run/SOUND-MAP-2026-10-29.md).
+// on Abisko's ice cracks it (load.ts cues it); Enter's descent is a rush of air down to the vantage. Abisko has its
+// bed, and Wyoming its recordings mixed by where the eye is (wyoming.ts, round three: silent until its set's files are
+// in /_sound/); the others are silent until Jack picks (docs/photography-run/SOUND-MAP-2026-10-29.md).
 //
 // The page's state is read off <html> (data-island, data-live, data-entering, data-explaining: page.ts and
 // explainer.ts write them), so the islands' code needs no wiring beyond the one cue.
@@ -9,6 +10,7 @@ import type { CueDetail } from '../cue';
 import type { Scene, SceneEnv } from '../index';
 import type { Mix } from '../mix';
 import { distantIce, iceCrack, whoosh, type CrackKind } from '../shots';
+import { wyomingIsland } from './wyoming';
 
 export type IslandBedKind = 'wind' | 'still';
 /** Jack's picks (October 29): Abisko's island A; the crack his room pick, B (he did not want the lake's sound). Enter
@@ -35,6 +37,7 @@ export function abiskoIsland(m: Mix, kind: IslandBedKind = ISLANDS_DEFAULT.abisk
 type IslandSound = ReturnType<typeof abiskoIsland>;
 const BEDS: Record<string, (m: Mix, env: SceneEnv) => IslandSound> = {
   abisko: (m, env) => abiskoIsland(m, (env.picks.abisko as IslandBedKind) ?? ISLANDS_DEFAULT.abisko),
+  wyoming: (m, env) => wyomingIsland(m, env),
 };
 
 export default function islandsScene(m: Mix, env: SceneEnv): Scene {
