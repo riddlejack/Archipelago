@@ -10,6 +10,7 @@
 // as before). Then the totals and the bytes of each rendition.
 import { readFileSync } from 'node:fs';
 import { MAX_UP, chooseFilm } from '../../site/src/islands/page/intro-films.ts';
+import { framedHeight } from '../../site/src/islands/widest.ts';
 import { WINDOWS } from './screens.mjs';
 
 const argv = process.argv.slice(2);
@@ -26,7 +27,8 @@ const rows = [];
 let n = 0, liveH = 0, liveA = 0, softH = 0, softA = 0;
 const fmt = (f, need) => (f ? `${f.file.replace(/^intro-/, '').replace(/\.mp4$/, '')} x${(need / f.h).toFixed(2)}` : 'live');
 for (const [label, w, h, dpr] of WINDOWS) {
-  const need = h * Math.min(dpr, 2);
+  // the height the film is fitted by: the window's, past 12:5 the live lens's taller frame (widest.ts)
+  const need = framedHeight(w, h) * Math.min(dpr, 2);
   const a = chooseFilm(it.films, w, h, dpr, fps, HEVC), b = chooseFilm(it.films, w, h, dpr, fps, AVC);
   n++;
   if (!a) liveH++;

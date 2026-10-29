@@ -18,7 +18,9 @@
 // pose.
 //
 // THE PAGE. The islands page (ISLANDS_HREF) with the island at its shipping address (ADDRESS, as fallback-capture.mjs
-// has it), ?live=1 (no picture in its place), ?tier=0 (the governor held at full pixels), ?eye= at the first key, and
+// has it), ?live=1 (no picture in its place), ?tier=0 (the governor held at full pixels), ?eye= at the first key,
+// ?widest=off (the lens's own vertical field of view at any window shape, so an 8:3 or 4:1 master's centre crops are
+// its narrower renditions: site/src/islands/widest.ts), and
 // ?detail=max (engine.ts, MAX DETAIL: every island's distance, LOD and budget limits off) unless --detail live. The
 // page's words and chrome are hidden by visibility, so they keep their places and the page frames the island as for a
 // visitor; only the island's host is drawn.
@@ -141,7 +143,7 @@ async function capture() {
       })();`,
     });
     const eye = encodeURIComponent(formatLine(id, { ...keys[0], fov: keys[0].fov ?? 30 }));
-    const url = `${base}${ISLANDS_HREF}?island=${id}${ADDRESS[id]}&live=1&tier=0&poster=0&eye=${eye}${DETAIL === 'max' ? '&detail=max' : ''}${EXTRA}`;
+    const url = `${base}${ISLANDS_HREF}?island=${id}${ADDRESS[id]}&live=1&tier=0&poster=0&widest=off&eye=${eye}${DETAIL === 'max' ? '&detail=max' : ''}${EXTRA}`;
     await page.send('Page.navigate', { url });
     const t0 = Date.now();
     let s = null;

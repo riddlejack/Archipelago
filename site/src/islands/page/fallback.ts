@@ -58,6 +58,7 @@
 //
 // Checks: window.__islandsFallback.state(); tools/ship/fallback-check.mjs.
 import type { ArrivalShown } from '../types';
+import { frameAsTheEye, framedHeight } from '../widest';
 import MADE from './fallbacks.json';
 import type { IslandId } from './words';
 import { SOFTWARE } from '../governor';
@@ -112,12 +113,13 @@ const POSTER = true;
 
 /** The poster's height to ask for, device px: the smallest of its sizes that fills the window's height at the live
  *  canvas's own pixels (engine.ts: min(dpr, 2)); a 2:1 picture is fitted by its height at every window shape (under
- *  object-fit cover up to 2:1, contain beyond: POSTER_WIDE). The one the page's first script chose, if it chose
- *  (islands.astro: the same rule, so the page's picture takes that response). Jack, 15:30, on the full-resolution picture loading first. */
+ *  object-fit cover up to 2:1, contain beyond: POSTER_WIDE), past 12:5 by the eye's taller frame (framedHeight). The
+ *  one the page's first script chose, if it chose (islands.astro: the same rule, so the page's picture takes that
+ *  response). Jack, 15:30, on the full-resolution picture loading first. */
 export function posterHeight(sizes: readonly number[]): number {
   const said = Number(document.documentElement.dataset.posterSize);
   if (sizes.includes(said)) return said;
-  const need = innerHeight * Math.min(devicePixelRatio || 1, 2);
+  const need = framedHeight(innerWidth, innerHeight) * Math.min(devicePixelRatio || 1, 2);
   return sizes.find((h) => h >= need * 0.92) ?? sizes[sizes.length - 1];
 }
 
@@ -146,7 +148,8 @@ const FILL = 'position:absolute;inset:0;width:100%;height:100%;max-width:none;di
  *  width under cover, which zoomed it 1.19x at 21:9 and 1.78x at 32:9 and then jumped out at the reveal. Its blurred
  *  sketch (islands.astro, .poster-ground) still covers the window, so the sides carry its colours under the label (a
  *  contained sketch left near-black bars, and the label's dark ink unreadable on them); a soft seam shows at the
- *  poster's edges until the island is up. */
+ *  poster's edges until the island is up. Past 12:5 the live island's view across holds and it crops top and bottom
+ *  (../widest.ts), so the poster is fitted by that taller frame (frameAsTheEye) and is again at the live scale. */
 const POSTER_WIDE = '(min-aspect-ratio: 2/1)';
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
@@ -380,6 +383,7 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
       const fit = (): void => void (img.style.objectFit = wide.matches ? 'contain' : 'cover');
       fit();
       wide.addEventListener('change', fit);
+      frameAsTheEye(img);
     }
     img.src = sized ? sized.jpg : url(id, framing, 'jpg', m.v);
     pic.appendChild(img);

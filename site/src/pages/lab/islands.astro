@@ -27,6 +27,7 @@ import { content, srcset } from '../../lib/content';
 import { photoSizes } from '../../components/room/room';
 import { HIDDEN_ROOMS } from '../../lib/live';
 import { CHROMES, DEFAULT as DEFAULT_CHROME, DOORS, ENTERS, LANDINGS, LOADINGS } from '../../islands/page/chrome';
+import { WIDEST } from '../../islands/widest';
 import KitWordmark from '../../components/kit/Wordmark.astro';
 import KitNav from '../../components/kit/Nav.astro';
 import IslandStrip from '../../components/IslandStrip.astro';
@@ -281,7 +282,7 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
     <PhotoSwitches />
     {/* Before the first paint: the address's room, so its words never follow another's. */}
     <script type="application/json" data-photo-widths set:html={photoWidths} />
-    <script is:inline define:vars={{ order, hidden, firstShown, chromes: [...CHROMES, 'ink'], chromeDefault: DEFAULT_CHROME, loadings: LOADINGS, enters: ENTERS, landings: LANDINGS, doors: DOORS, posters, intros, base }}>
+    <script is:inline define:vars={{ order, hidden, firstShown, chromes: [...CHROMES, 'ink'], chromeDefault: DEFAULT_CHROME, loadings: LOADINGS, enters: ENTERS, landings: LANDINGS, doors: DOORS, posters, intros, base, widest: WIDEST }}>
       (function () {
         // an address with a second '?' (…?island=abisko?chrome=bar, an option added by hand) read as one
         var s = location.search;
@@ -311,10 +312,11 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
         l.rel = 'preload';
         l.as = 'image';
         l.type = 'image/avif';
-        // at the window's height in the live canvas's pixels (fallback.ts, posterHeight: the same rule)
+        // at the window's height in the live canvas's pixels, past 12:5 the eye's taller frame's (fallback.ts,
+        // posterHeight: the same rule)
         var name = 'poster';
         if (p.sizes.length) {
-          var need = innerHeight * Math.min(window.devicePixelRatio || 1, 2);
+          var need = Math.max(innerHeight, innerWidth / widest) * Math.min(window.devicePixelRatio || 1, 2);
           var h = p.sizes[p.sizes.length - 1];
           for (var i = 0; i < p.sizes.length; i++)
             if (p.sizes[i] >= need * 0.92) {

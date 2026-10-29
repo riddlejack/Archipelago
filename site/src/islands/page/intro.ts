@@ -22,9 +22,11 @@
 // fitted by its height (object-fit cover), so only its sides are cropped, as the live lens crops (a vertical field of
 // view, camera.ts); the narrowest such bucket (16:9, 8:3, 4:1) whose height covers the window's canvas
 // (CSS height times its pixels, at most 2, as the engine draws) at no more than 1.12x; HEVC where the browser plays it,
-// else H.264. At 72 frames a second on a 144 Hz screen (each frame two refreshes; 60 fps there is 2, 3, 2, 2, 3), else
-// 60 (60, 120 and 240 Hz hold each frame 1, 2 or 4; the screen's rate is tried first in either codec). No film fits (a window wider than 4:1, or taller than its tallest
-// rendition by more than 1.12x): no intro; the island comes up as before.
+// else H.264. A window wider than 12:5 is the live lens's 12:5 frame cropped top and bottom (../widest.ts): the film is
+// laid in that frame (frameAsTheEye) and chosen for it. At 72 frames a second on a 144 Hz screen (each frame two
+// refreshes; 60 fps there is 2, 3, 2, 2, 3), else 60 (60, 120 and 240 Hz hold each frame 1, 2 or 4; the screen's rate
+// is tried first in either codec). No film fits (a frame taller than its tallest rendition by more than 1.12x): no
+// intro; the island comes up as before.
 //
 // Lab: `?introhold=<ms>` holds the film's last frame that long before the hand-over (tools/page-checks/intro.mjs
 // photographs it against the live island); `?introfilm=<file>` takes that film; `?introstart=now` plays at once.
@@ -35,6 +37,7 @@ import INTROS from './intros.json';
 import PROFILES from './load-profiles.json';
 import { remainingMs, type Fetched, type LoadProfile } from './load-estimate';
 import { chooseFilm, fpsFor, type Film } from './intro-films';
+import { frameAsTheEye } from '../widest';
 import type { IslandHandle } from '../types';
 import type { IslandId } from './words';
 
@@ -265,6 +268,7 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
         v.disablePictureInPicture = true;
         // (its first frame up as soon as it is decoded, under the sketch's blur no more)
         v.style.cssText = FILL;
+        frameAsTheEye(v);
         v.src = url(id, film.file, it.v);
         el.appendChild(v);
         c.video = v;

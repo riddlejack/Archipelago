@@ -53,6 +53,7 @@ import {
 } from 'three/webgpu';
 import { bearingToWorld, sunPosition } from '../sun';
 import type { CameraCollider, IslandContext, IslandDef } from '../types';
+import { WIDEST } from '../widest';
 import { AXIS_BEARING, DOME_ALONG, FLOOR_Y, ORIGIN, SLAB, bearing } from './frame';
 import { addFronds } from './fronds';
 import { buildIsland } from './index';
@@ -420,8 +421,9 @@ export function holyCities(search = ''): IslandDef {
     return built;
   };
 
-  // the first view for this window (the engine keeps an island's own distance when the window changes shape)
-  const first = firstView(typeof window === 'undefined' ? 5 / 3 : window.innerWidth / Math.max(1, window.innerHeight));
+  // the first view for this window (the engine keeps an island's own distance when the window changes shape); one
+  // wider than WIDEST is framed as a WIDEST one, its top and bottom cropped (../widest.ts)
+  const first = firstView(typeof window === 'undefined' ? 5 / 3 : Math.min(WIDEST, window.innerWidth / Math.max(1, window.innerHeight)));
   const colliders: CameraCollider[] = [];
 
   const light: IslandDef['light'] =

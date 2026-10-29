@@ -1242,7 +1242,8 @@ export interface IslandDef {
      *  it is where the eye opens and `azimuth`, `elevation`, `distance`, `zoom` and `target` are not read for it;
      *  `?eye=<line>` overrides it. */
     start?: string;
-    /** Vertical field of view, degrees (a line's `f` overrides it). Default 32. */
+    /** Vertical field of view, degrees (a line's `f` overrides it). Default 32. On a window wider than 12:5 the eye
+     *  draws it narrower, so its view across holds at 12:5's (widest.ts, THE WIDEST VIEW). */
     fov?: number;
     /** Without `start`, the opening pose as the old orbit's: degrees, and metres from the target. Default distance:
      *  the slab fills the window. */
@@ -1437,9 +1438,10 @@ export interface DescentPose {
 
 /** The camera when Enter was pressed, a descent path's start: the eye (or a posed vantage), the point it looks at
  *  (straight ahead, as far off as the camera's centre, at least a metre; a posed vantage's own target), its vertical
- *  field of view and roll, degrees. `spin` (round six): the start view's turn when it was running at Enter, its rate
- *  in rad/s (the sense the heading grows in) about the vertical through `pivot`; left out when it was not turning.
- *  The engine's own flight carries it in and lets it die away; a path may do the same. */
+ *  field of view as drawn (the eye's, narrower past 12:5: widest.ts) and roll, degrees. `spin` (round six): the start
+ *  view's turn when it was running at Enter, its rate in rad/s (the sense the heading grows in) about the vertical
+ *  through `pivot`; left out when it was not turning. The engine's own flight carries it in and lets it die away; a
+ *  path may do the same. */
 export interface DescentFrom {
   position: [number, number, number];
   target: [number, number, number];
