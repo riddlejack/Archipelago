@@ -4,7 +4,10 @@
 // exposure is always in the DOM (screen readers get it) and becomes visible on
 // hover, on keyboard focus, or after a first tap on touch; its space is reserved,
 // so revealing it moves nothing. The picture is a link to the full-size file,
-// which room-client.ts turns into the viewer.
+// which room-client.ts turns into the viewer. An island's cover offers its 4096 too (lib/content.ts CUT_WIDTH), for the
+// room's first screen on a large window: the browser takes it only where the 3200 would not cover the column at the
+// window's pixel ratio (his 2000 x 1200 at 2, a 4K screen), so the room's own file there is as sharp as the arrival's
+// that moves into it (and Sand to sea's arrival, which holds this file over the window, draws it at 1.02 there).
 import { srcset, type Photo } from '../../lib/content';
 import { photoAccent, type Signature } from './room';
 
@@ -52,8 +55,8 @@ const inPair = pairItem !== undefined;
       style={`aspect-ratio:${photo.width}/${photo.height};background:${photo.renditions.lqip_hex}`}
     >
       <picture>
-        <source type="image/avif" srcset={srcset(photo, 'avif')} sizes={sizes} />
-        <source type="image/webp" srcset={srcset(photo, 'webp')} sizes={sizes} />
+        <source type="image/avif" srcset={srcset(photo, 'avif', { cut: true })} sizes={sizes} />
+        <source type="image/webp" srcset={srcset(photo, 'webp', { cut: true })} sizes={sizes} />
         <img
           src={largest.webp}
           width={photo.width}

@@ -59,6 +59,7 @@
 // Checks: window.__islandsFallback.state(); tools/ship/fallback-check.mjs.
 import type { ArrivalShown } from '../types';
 import { frameAsTheEye, framedHeight } from '../widest';
+import { WIDTHS, shotIndex } from '../shot-width';
 import MADE from './fallbacks.json';
 import type { IslandId } from './words';
 import { SOFTWARE } from '../governor';
@@ -140,8 +141,6 @@ const TALL_BELOW = Math.sqrt((1440 / 900) * (390 / 656));
 const PHONE = '(max-width: 719px)';
 const KEY_LIVE = 'islands-live';
 const BASE = (import.meta.env.BASE_URL ?? '/').replace(/\/$/, '');
-/** The engine's rendition widths, where the page does not list a photograph's own (engine.ts, loadShot). */
-const WIDTHS = [480, 960, 1440, 2200, 3200];
 const FILL = 'position:absolute;inset:0;width:100%;height:100%;max-width:none;display:block;object-fit:cover;object-position:50% 50%;pointer-events:none';
 /** A window wider than the poster's 2:1 (an ultrawide; the devices audit, October 28): the poster fitted by its height
  *  and centred, as the live island frames it (its fixed vertical view: a wider window only adds the sides), not by its
@@ -486,7 +485,7 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
   });
 
   // ---- the door
-  /** His photograph, the least rendition that covers the window (as the engine's cut takes it), loaded and decoded
+  /** His photograph, the least rendition that covers the window (as the engine's cut takes it: ../shot-width.ts), loaded and decoded
    *  unseen in the host; null if it does not come within `ms`. */
   const photo = (cover: { id: string; size: [number, number] }, ms = 2500): Promise<{ img: HTMLImageElement; src: string } | null> => {
     const had = photos.get(cover.id);
@@ -500,10 +499,8 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
     } catch {
       listed = undefined;
     }
-    const widths = listed?.length ? [...listed].sort((a, b) => a - b) : WIDTHS;
-    let i = widths.findIndex((w) => w >= need);
-    if (i < 0) i = widths.length - 1;
-    const src = `${BASE}/photos/${cover.id}/${widths[i]}.webp`;
+    const widths = listed?.length ? [...listed].sort((a, b) => a - b) : [...WIDTHS];
+    const src = `${BASE}/photos/${cover.id}/${widths[shotIndex(widths, need)]}.webp`;
     const img = document.createElement('img');
     img.alt = '';
     img.setAttribute('aria-hidden', 'true');

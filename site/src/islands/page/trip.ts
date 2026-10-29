@@ -46,6 +46,7 @@
 //
 // Checks: window.__trip.state(); tools/page-checks/trip.mjs.
 import { WAKING } from './words';
+import { WIDTHS, shotIndex } from '../shot-width';
 import { warmOpener, warmRoomFilm, type Opener } from './warm-opener';
 
 /** One island's pictures, as components/Trip.astro hands them over. */
@@ -341,14 +342,14 @@ export function startTrips(): void {
     const hevc = hs.length ? url(i, hs.find((x) => x.h === hh)!.file) : null;
     return { f, film: hevc ?? at(k), k, at, still: url(i, f.still.avif.replace('{h}', String(sh))), jpg: url(i, f.still.jpg) };
   };
-  /** His photograph's address: the least rendition that covers the window (fallback.ts, photo; engine.ts, loadShot). */
+  /** His photograph's address: the least rendition that covers the window, a cover's 4096 only by need (../shot-width.ts,
+   *  as fallback.ts, photo, and engine.ts, loadShot). */
   const photoSrc = (i: Island, f: Film): string | null => {
     if (!f.photo) return null;
     const size = f.size ?? [3, 2];
     const need = innerWidth * Math.min(devicePixelRatio || 1, 2) * Math.max(1, size[0] / size[1] / (innerWidth / innerHeight));
-    const widths = [...(i.widths[f.photo] ?? [480, 960, 1440, 2200, 3200])].sort((a, b) => a - b);
-    const w = widths.find((x) => x >= need) ?? widths[widths.length - 1];
-    return `${data.base}/photos/${f.photo}/${w}.webp`;
+    const widths = [...(i.widths[f.photo] ?? WIDTHS)].sort((a, b) => a - b);
+    return `${data.base}/photos/${f.photo}/${widths[shotIndex(widths, need)]}.webp`;
   };
   const islandOf = (a: HTMLAnchorElement): Island | null => {
     try {

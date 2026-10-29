@@ -37,6 +37,9 @@ const lightIds = new Set(room.layout!.filter((s) => s.ground === 'light').flatMa
 const ground = groundPalette(photos.filter((p) => lightIds.has(p.id)), DAY_GROUND);
 const coverPhoto = photos.find((p) => p.id === OPENER)!;
 const coverSizes = [...coverPhoto.renditions.sizes].sort((x, y) => x.w - y.w).filter((r) => r.w >= 1440);
+// (the devices audit's call 9) and its 4096 (lib/content.ts CUT_WIDTH), offered only off a phone: this cover is drawn
+// over the window's height (177.78vh), so a phone at 3 would take the largest it is offered, where it took the 3200
+const coverCut = [...coverSizes, ...(coverPhoto.renditions.cut ?? [])];
 const title = `${TITLE} · Photography · Jack Riddle`;
 // each photograph's corrected instant (ms, UTC), for the rail's sun path
 const times = Object.fromEntries(
@@ -78,15 +81,18 @@ const hours = Object.fromEntries(
       <div slot={SLOTS.opener} class="wy-slot wy-opener" data-slot={SLOTS.opener}>
         <div id="island" aria-hidden="true"></div>
         <figure class="wy-cover" data-photo={OPENER}>
-          <img
-            id="cover"
-            alt="The river bend under the range"
-            decoding="sync"
-            fetchpriority="high"
-            src={coverSizes[coverSizes.length - 1].webp}
-            srcset={coverSizes.map((r) => `${r.webp} ${r.w}w`).join(', ')}
-            sizes="max(100vw, 177.78vh)"
-          />
+          <picture>
+            {coverCut.length > coverSizes.length && <source media="(min-width: 720px)" srcset={coverCut.map((r) => `${r.webp} ${r.w}w`).join(', ')} sizes="max(100vw, 177.78vh)" />}
+            <img
+              id="cover"
+              alt="The river bend under the range"
+              decoding="sync"
+              fetchpriority="high"
+              src={coverSizes[coverSizes.length - 1].webp}
+              srcset={coverSizes.map((r) => `${r.webp} ${r.w}w`).join(', ')}
+              sizes="max(100vw, 177.78vh)"
+            />
+          </picture>
         </figure>
       </div>
       <div slot={SLOTS.cast} class="wy-slot wy-cast" data-slot={SLOTS.cast} hidden>
@@ -218,6 +224,10 @@ const hours = Object.fromEntries(
     z-index: 2;
     overflow: hidden;
     pointer-events: none;
+  }
+  /* (call 9) the picture only chooses the file: the photograph is laid against the figure as before */
+  .wy-cover > picture {
+    display: contents;
   }
   #cover {
     display: block;

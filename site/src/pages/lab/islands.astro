@@ -23,7 +23,7 @@
 // Where the island's still or film stands in for it (islands/page/fallback.ts), the same words stand round the
 // picture; on a phone the picture fills the window above the strip, and one quiet line offers the live island.
 import { ROOMS, roomConfigOf } from '../photography/_home/_home';
-import { content, srcset } from '../../lib/content';
+import { content, cutWidths, srcset } from '../../lib/content';
 import { photoSizes } from '../../components/room/room';
 import { HIDDEN_ROOMS } from '../../lib/live';
 import { CHROMES, DEFAULT as DEFAULT_CHROME, DOORS, ENTERS, LANDINGS, LOADINGS } from '../../islands/page/chrome';
@@ -60,7 +60,7 @@ const rooms = ORDER.map((id) => {
   // (p-next, phones report R2) a descent that lands on no photograph ends on a colour, and the room's arrival clears
   // it off the room's opener (its cover): the door asks for that opener as the room will (islands/page/warm-opener.ts)
   const config = roomConfigOf(ROOM_OF[id]);
-  const opener = !landed && cover && config ? { srcset: srcset(cover, 'avif'), sizes: photoSizes(config) } : null;
+  const opener = !landed && cover && config ? { srcset: srcset(cover, 'avif', { cut: true }), sizes: photoSizes(config) } : null;
   // the door's picture (Model 1): that same photograph, the room's opener, small, from its two smallest renditions
   const small = cover ? [...cover.renditions.sizes].sort((a, b) => a.w - b.w).slice(0, 2) : [];
   const pic = small.length ? { avif: small.map((s) => `${s.avif} ${s.w}w`).join(', '), webp: small.map((s) => `${s.webp} ${s.w}w`).join(', '), src: small[0].webp } : null;
@@ -74,7 +74,8 @@ const firstShown = order.find((id) => !HIDDEN_ROOMS.includes(id)) ?? order[0];
 /** What only some islands have: a credit of their own, a toy's prompt (words.ts). */
 const roomCredits = ORDER.filter((id) => ROOM_CREDIT[id]).map((id) => ({ id, text: ROOM_CREDIT[id]! }));
 const prompts = ORDER.filter((id) => PROMPT[id]).map((id) => ({ id, text: PROMPT[id]! }));
-/** Every photograph's rendition widths, so the arrival's cut asks only for one that exists (engine.ts, loadShot). */
+/** Every photograph's rendition widths, so the arrival's cut asks only for one that exists (engine.ts, loadShot), a cover's
+ *  CUT_WIDTH one included (lib/content.ts; islands/shot-width.ts asks for it only by need). */
 /** Each island's poster, for the first paint (page/fallback.ts, THE POSTER): its file's version and its sketch. */
 const posters = Object.fromEntries(
   Object.entries((MADE as { islands: Record<string, { v?: string; poster?: { tiny?: string; sizes?: number[] } }> }).islands)
@@ -104,7 +105,7 @@ const LABEL_INK_BARE: Record<(typeof ORDER)[number], 'dark' | 'light'> = { ...LA
 /** Where the lines under the place cross more than plain sky (Australia's sea, Wyoming's range, High places' wall),
  *  they keep the place's own ink: the second step of grey gave way there. */
 const LABEL_BUSY: readonly string[] = ['high-places', 'australia', 'wyoming'];
-const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => [p.id, p.renditions.sizes.map((s) => s.w)]))).replace(/</g, '\\u003c');
+const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => [p.id, cutWidths(p)]))).replace(/</g, '\\u003c');
 ---
 
 <!doctype html>

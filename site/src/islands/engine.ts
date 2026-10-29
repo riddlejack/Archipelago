@@ -18,6 +18,7 @@ import { WATER_DT, mountWater, type Water, type WaterChecks } from './water';
 import { makeSky, prefetchSkyMap, type Horizon, type SkyMapMeta, type WorldSky } from './sky';
 import { forgetTextures, prefetchTextures } from './textures';
 import { maxDetail } from './detail';
+import { WIDTHS as SHOT_WIDTHS, shotIndex } from './shot-width';
 
 /** What the light is given as the moving casters while `ctx.shadows.dynamic` redraws every map whole. */
 const NO_MOVERS: readonly Object3D[] = [];
@@ -1004,8 +1005,6 @@ async function build(
   let shot: { id: string; img: HTMLImageElement; position: [number, number]; src: string; decoded: boolean; tone: string | null; ready: Promise<boolean> } | null = null;
   /** what the window shows at the end (handle.arrival) */
   let arrived: ArrivalShown | null = null;
-  /** The widths of every photograph's renditions (/photos/<id>/<w>.webp; a photograph may lack the largest). */
-  const WIDTHS = [480, 960, 1440, 2200, 3200];
   /** How long the last 3D frame may hold at progress 1 for the photograph to decode, ms. */
   const SHOT_WAIT_MS = 4000;
   type ShotSpec = { id: string; size: [number, number] | null; k: number | null; centre: [number, number] | null; position: [number, number]; k1: number };
@@ -1086,7 +1085,8 @@ async function build(
     }
   };
   /** Start loading and decoding the cut's photograph, unseen: the least rendition that covers the window's device
-   *  pixels (the crop is a share of the photograph's width), a smaller one if that is missing. */
+   *  pixels (the crop is a share of the photograph's width; a cover's 4096 only by need: shot-width.ts), a smaller
+   *  one if that is missing. */
   const loadShot = (s: ShotSpec): void => {
     if (shot?.id === s.id) return;
     shot?.img.remove();
@@ -1105,9 +1105,8 @@ async function build(
     } catch {
       listed = undefined;
     }
-    const widths = listed?.length ? [...listed].sort((a, b) => a - b) : WIDTHS;
-    let i = widths.findIndex((w) => w >= need);
-    if (i < 0) i = widths.length - 1;
+    const widths = listed?.length ? [...listed].sort((a, b) => a - b) : [...SHOT_WIDTHS];
+    const i = shotIndex(widths, need);
     const base = (import.meta.env.BASE_URL ?? '/').replace(/\/$/, '');
     const one = { id: s.id, img, position: s.position, src: '', decoded: false, tone: null as string | null, ready: Promise.resolve(false) };
     one.ready = new Promise<boolean>((done) => {
