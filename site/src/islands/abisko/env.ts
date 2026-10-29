@@ -52,6 +52,9 @@ export interface Env {
   tier: number;
   /** MAX DETAIL (detail.ts, `?detail=max`, offline captures only): every piece draws as if the GPU were unlimited */
   max: boolean;
+  /** THE DETAIL RUNGS (governor.ts): the detail rung over tier 0, 0 (as before), 1 or 2, kept by def.ts from
+   *  ctx.governor.onDetail; a piece reads it where it chooses, each frame, and max detail wins over it */
+  detail: number;
   /** under max detail, one line for each limit a piece lifted (ctx.lifted); nothing otherwise */
   lifted: (note: string) => void;
   /** seconds on the stage's clock */
@@ -69,11 +72,12 @@ export interface Env {
   uWindSpeed: UFloat;
 }
 
-export function createEnv(tier: number, detail?: { detailMax: boolean; lifted: (note: string) => void }): Env {
+export function createEnv(tier: number, detail?: { detailMax: boolean; lifted: (note: string) => void; governor?: { detail: number } }): Env {
   const max = !!detail?.detailMax;
   return {
     tier,
     max,
+    detail: detail?.governor?.detail ?? 0,
     lifted: (note) => {
       if (max) detail!.lifted(note);
     },

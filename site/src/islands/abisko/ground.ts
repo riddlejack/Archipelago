@@ -1217,6 +1217,8 @@ export function createGround(terrain: Terrain, env: Env, look: 'a' | 'b', detail
   // triangles and strides)
   const tiles = O ? null : tileGround(terrain.ground, terrain.n, terrain.size);
   const pieces: THREE.Mesh[] = [];
+  /** THE DETAIL RUNGS (governor.ts): a factor on a tile's cell depth as its stride is chosen, by rung */
+  const GROUND_RUNG = [1, 2, 4];
   // MAX DETAIL (detail.ts): every tile at the full grid, stride 1, from every camera (1.49 M triangles on the 100 m
   // square; the finer grids are already made, so this costs no memory, only the triangles drawn)
   if (tiles && env.max) env.lifted(`abisko ground: every tile at stride 1 at every distance (was ${TILE_STRIDES.join(', ')} by the cell's depth on the window)`);
@@ -1232,7 +1234,11 @@ export function createGround(terrain: Terrain, env: Env, look: 'a' | 'b', detail
       piece.userData.abiskoTop = true;
       piece.onBeforeRender = (r, _scene, camera) => {
         const renderer = r as unknown as THREE.WebGPURenderer;
-        const s = env.max ? TILE_STRIDES[0] : tileStride(cellDepth(base, renderer, camera, at, tile.rect), was);
+        // THE DETAIL RUNGS (governor.ts): the cell taken as GROUND_RUNG times as deep, so a tile is one stride finer at
+        // rung 1 and two at 2 (was the coarsest whose cell is under 6 px deep; then 3, then 1.5): for the low eye the
+        // skyline of drifts and shore, seen along the ground, where a far tile's 93 cm steps become 46, then 23
+        const deep = env.max ? null : cellDepth(base, renderer, camera, at, tile.rect);
+        const s = env.max ? TILE_STRIDES[0] : tileStride(deep === null ? null : deep * (GROUND_RUNG[env.detail] ?? 1), was);
         if (s !== was) {
           was = s;
           piece.geometry = tile.levels[TILE_STRIDES.indexOf(s)];

@@ -1071,7 +1071,9 @@ export function createBank(terrain: Terrain, env: Env, look: 'a' | 'b', detail: 
     m.receiveShadow = true;
     m.castShadow = false;
     if (!env.max) m.onBeforeRender = (r, _scene, camera) => {
-      const want = farCamera(terrain, r as unknown as THREE.WebGPURenderer, camera, m.geometry === far) ? far : full;
+      // THE DETAIL RUNGS (governor.ts): at rung 2 the full set from every camera too (was the coarse from the orbit:
+      // the shore's lip there in 20 cm steps, not 5)
+      const want = env.detail < 2 && farCamera(terrain, r as unknown as THREE.WebGPURenderer, camera, m.geometry === far) ? far : full;
       if (m.geometry !== want) m.geometry = want;
     };
     owned.push(full, far, mat);

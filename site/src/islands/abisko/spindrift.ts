@@ -194,7 +194,9 @@ export function createSpindrift(grown: Terrain, env: Env, look?: () => THREE.Vec
     if (at) mesh.position.set(at[0], 0, at[1]);
     if (far) {
       mesh.onBeforeRender = (r, _scene, camera) => {
-        const want = farCamera(terrain, r as unknown as THREE.WebGPURenderer, camera, mesh.geometry === far, at ?? undefined) ? far : geo;
+        // THE DETAIL RUNGS (governor.ts): from rung 1 the full sheets from every camera too (was every second vertex
+        // from the orbit), as the ground's tiles come finer
+        const want = env.detail < 1 && farCamera(terrain, r as unknown as THREE.WebGPURenderer, camera, mesh.geometry === far, at ?? undefined) ? far : geo;
         if (mesh.geometry !== want) mesh.geometry = want;
       };
     }

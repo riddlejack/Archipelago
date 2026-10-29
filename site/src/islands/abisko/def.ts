@@ -352,6 +352,8 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
       const detailIn = loadSnowDetail();
       const terrain = grown ? await loadGrown(grown, insetDoc!, binOf(insetDoc!), BASE_DEPTH) : await loadTerrain(binOf(doc), doc, BASE_DEPTH);
       const env = createEnv(ctx.governor.tier, ctx);
+      // THE DETAIL RUNGS (governor.ts): the rung the pieces read (env.ts)
+      ctx.onDispose(ctx.governor.onDetail((level) => { env.detail = level; }));
       const detail = await detailIn;
       const ground = createGround(terrain, env, o.snow === 'b' ? 'b' : 'a', detail);
 
