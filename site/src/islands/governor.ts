@@ -153,8 +153,10 @@ const REFRESH_HZ = [60, 72, 75, 90, 100, 120, 144, 165, 240];
 
 /** THE SIXTY POLICY, or the one before it (?policy=old). */
 export type Policy = 'sixty' | 'old';
-/** A rung that failed waits RETRY_MS times FAIL_BACKOFF to the power of its earlier fails before it is tried again. */
-const RETRY_MS = 10000;
+/** A rung that failed waits RETRY_MS times FAIL_BACKOFF to the power of its earlier fails before it is tried again: 3 s,
+ *  12, 48, 192. (10 s first until October 28's call 12: at his window Wyoming's load-time fail kept it at 0.75 for 10 s
+ *  where the old policy's retry after six windows took 3.5.) */
+const RETRY_MS = 3000;
 const FAIL_BACKOFF = 4;
 /** A boost, or the display's full rate, where the GPU's median times its cost stays under this share of the budget and
  *  its p90 under UP_HEADROOM_P90 (a luxury: foreseen to fit with room). */
