@@ -1,40 +1,67 @@
 // The islands page's first-visit explainer (October 28, 2026). Jack, that day, asked for a few click-through screens on a first visit to the photography section, explaining islands versus rooms and able to play without sound, and approved the proposed three cards, shown on a first visit only (docs/ideation/2026-10-28-photography-film-and-site.verbatim.md and
-// 2026-10-28-photography-rulings-and-devices.verbatim.md). The cards are in the page's HTML (Explainer.astro), their
-// words in explainer-words.ts, their clips in explainer-clips.json (made by tools/film/explainer/make.mjs).
+// 2026-10-28-photography-rulings-and-devices.verbatim.md). Reworked from his review of the first cut that night
+// (2026-10-28-site-review-popup-and-water.verbatim.md): every clip plays once, slower, with a replay button at its
+// lower left in place of the pause at its lower right; the first card a live island in place of the looped turn; the
+// second a run of every island's descent, Mallorca last; the third the rooms' photographs before their pieces.
+// The cards are in the page's HTML (Explainer.astro), their words in explainer-words.ts, their films in
+// explainer-clips.json (made by tools/film/explainer/make.mjs).
 //
 // WHEN. Once per visitor (localStorage, read and written in a try: no storage, no record, and it shows on each visit),
 // and only after the island answers the hand: the page sets data-live on <html> when its island is up (page.ts), and
-// after the intro flight hands over where an island has one (page/intro.ts, the max-detail thread's), so the cards
-// sit after that flight, never over it. Where a picture stands in for the island (a phone, fallback.ts: data-fallback)
-// they open once that picture is up (the islands:up event). Not while the visitor is entering a room, and not over
-// the About panel (they wait for it to close). Nothing of the explainer is asked for before then: its clips and
-// posters are named in data attributes and fetched only when their card is shown, so the island's load never shares
-// the network with them. "How this works" (islands.astro, [data-explainer-open]) opens it again at any time.
+// after the intro flight hands over where an island has one (page/intro.ts), so the cards sit after that flight, never
+// over it. Where a picture stands in for the island (a phone, fallback.ts: data-fallback) they open once that picture
+// is up (the islands:up event). Not while the visitor is entering a room, and not over the About panel (they wait for
+// it to close). Nothing of the explainer is asked for before then: its films and posters are named in data attributes
+// and fetched only when their card is shown, and the live island's frame is made then. "How this works"
+// (islands.astro, [data-explainer-open]) opens it again at any time.
 //
-// WHILE OPEN. A modal <dialog>: the rest of the page is inert (no pointer, no focus, no wheel reaches the island, which
-// keeps turning under the backdrop), and a key pressed anywhere is the dialog's: its window listener runs in the
-// capture phase and stops every keydown there, so neither the camera's W A S D, Space and Shift, nor the page's arrows,
-// Enter and R ever hear it (their own listeners are on the window, in the bubble phase); a key's default action still
-// runs, so Tab moves the focus and Enter or Space presses the focused button. Key-ups pass, so a key held as it opened
-// is let go. Left and right go back and on, Escape closes, as do Close and a click outside the card.
+// WHILE OPEN. A modal <dialog>: the rest of the page is inert (no pointer, no focus, no wheel reaches the island), and
+// the page's island holds still under the backdrop (the islands:hold event, page.ts), so the card's own island or film
+// has the GPU. A key pressed anywhere is the dialog's: its window listener runs in the capture phase and stops every
+// keydown there, so neither the camera's W A S D, Space and Shift, nor the page's arrows, Enter and R ever hear it
+// (their own listeners are on the window, in the bubble phase); a key's default action still runs, so Tab moves the
+// focus and Enter or Space presses the focused button. Key-ups pass, so a key held as it opened is let go. Left and
+// right go back and on, Escape closes, as do Close and a click outside the card; inside the live island's frame its
+// page sends Escape and the arrows here.
 //
-// THE CLIPS. Silent (no audio track), muted, looped, inline; the rendition chosen by the clip's shown width in device
-// pixels; its poster first. Only the shown card's clip plays; the others are paused. The rooms' card names the room
-// under its clip as each cut comes up (cues in the clip's manifest). Reduced motion or Save-Data: no clip plays by
-// itself; the poster stands with a Play button. A Pause button sits on every clip (hover or focus shows it).
+// THE FIRST CARD: A LIVE ISLAND. Where the pointer is fine and the page's island is live at tier 1 or higher (a
+// machine that is not already shedding: LIVE_TIER_MAX), the card frames
+// lab/islands-mini (page/mini.ts): the Vatican, mounted at the card's size with its tier held, flying one even turn
+// about a fixed point and in a little, then held, turned and zoomed by the hand within hard limits. Its frame is made
+// when the card is first shown, paused while another card is, and removed (its GPU context with it) when the dialog
+// closes. Until its first frame the film's poster stands (the same flight's first frame); if it fails, or has not come
+// up in MINI_WAIT_MS, the film plays in its place. A phone, a touch screen, reduced motion and Save-Data take the
+// film: the same flight, recorded (tools/film/explainer/mini-rec.mjs).
+//
+// THE FILMS. Silent (no audio track), muted, inline, played once; the rendition chosen by the box's shape, then by its
+// width in device pixels; its poster first. Only the shown card's film plays; the others are paused. A card whose film
+// is a run of places names the place under it as each cut comes up (cues in the manifest). The replay button (lower
+// left) shows on hover or focus while a film plays, always once it has ended and on a touch screen; it plays the film
+// or the island's flight again from the start. Reduced motion or Save-Data: no film plays by itself; the poster stands
+// and the same button plays it.
 //
 // Address: ?explainer=1 opens it on load whatever the record says (for review), ?explainer=0 never by itself. A headless
 // or automated browser (navigator.webdriver) and the capture tools' addresses (?tier=) never get it by itself, so the
-// recorders' and checks' frames stay clean. Checks: window.__explainer { state(), open(), close(), go(i) }.
+// recorders' and checks' frames stay clean. Taste switches for Jack: ?xpisland=film (the first card's film in place of
+// the live island), ?xpisland=<island> (another island live), ?xpwords=a|b|c (the third card's words).
+// Checks: window.__explainer { state(), open(), close(), go(i) }.
 import CLIPS from './explainer-clips.json';
 
 const SEEN_KEY = 'islands-explainer-seen';
-/** The site's base, for the clips' addresses (the manifest's are from the site's root). */
+/** The site's base, for the films' addresses (the manifest's are from the site's root). */
 const BASE = (import.meta.env.BASE_URL ?? '/').replace(/\/$/, '');
 /** After the island answers the hand, ms before the cards come up: the island seen first. */
 const GRACE_MS = 700;
 /** A swipe on a touch screen: px across, and no more than this share of it down. */
 const SWIPE_PX = 48;
+/** The live island's first frame may take this long before the film stands in, ms. */
+const MINI_WAIT_MS = 20000;
+const ISLANDS = ['sand-to-sea', 'abisko', 'high-places', 'australia', 'holy-cities', 'wyoming'];
+/** The live island goes only where the page's own island holds this tier or a higher one (governor.ts: tier 1 draws the
+ *  window at three quarters): a machine already shedding takes the film. At the card's size the Vatican costs about
+ *  what the page's island does at the whole window (8 ms a frame on Jack's Mac, October 29), and the page's is held
+ *  still meanwhile. */
+const LIVE_TIER_MAX = 1;
 
 export interface Explainer {
   readonly open: boolean;
@@ -48,6 +75,8 @@ interface ClipFile {
 interface Clip {
   files: ClipFile[];
   poster: string;
+  /** the first frame in a phone's 4:3 box, where the film has its own shape there (the island's) */
+  posterPhone?: string;
   cues?: number[];
 }
 const clips = (CLIPS as { clips: Record<string, Clip> }).clips;
@@ -69,6 +98,10 @@ const store = {
   },
 };
 
+/** What a card's film or island is doing: its poster standing (with Play), the live island coming up under its poster
+ *  (no button), playing, ended (or the hand has the island). */
+type State = 'poster' | 'loading' | 'playing' | 'ended';
+
 export function startExplainer(): Explainer {
   const root = document.documentElement;
   const dialog = document.querySelector<HTMLDialogElement>('dialog[data-explainer]');
@@ -84,29 +117,41 @@ export function startExplainer(): Explainer {
   let at = 0;
   let isOpen = false;
 
-  // ---- the clips
+  // the third card's words, where Jack is shown the drafts side by side (?xpwords=b)
+  const words = q.get('xpwords');
+  if (words) {
+    for (const w of dialog.querySelectorAll<HTMLElement>('[data-words]')) w.hidden = w.dataset.words !== words;
+    if (![...dialog.querySelectorAll<HTMLElement>('[data-words]')].some((w) => !w.hidden)) for (const w of dialog.querySelectorAll<HTMLElement>('[data-words]')) w.hidden = w.dataset.words !== 'a';
+  }
+
+  // ---- the films
   const videoOf = (card: HTMLElement): HTMLVideoElement | null => card.querySelector<HTMLVideoElement>('[data-explainer-video]');
   const clipOf = (v: HTMLVideoElement): Clip | undefined => clips[v.dataset.clip ?? ''];
+  const setState = (card: HTMLElement, s: State): void => {
+    card.dataset.state = s;
+    const b = card.querySelector<HTMLButtonElement>('[data-explainer-again]');
+    if (b) b.setAttribute('aria-label', s === 'poster' ? (b.dataset.play ?? 'Play') : (b.dataset.again ?? 'Play again'));
+  };
   /** The poster asked for (its card is shown, or next). */
   const poster = (card: HTMLElement | undefined): void => {
     const v = card && videoOf(card);
     const c = v && clipOf(v);
-    if (v && c && !v.getAttribute('poster')) v.setAttribute('poster', BASE + c.poster);
+    if (!v || !c || v.getAttribute('poster')) return;
+    const tall = c.posterPhone && v.clientWidth > 0 && v.clientWidth / Math.max(1, v.clientHeight) < 1.45;
+    v.setAttribute('poster', BASE + (tall ? c.posterPhone! : c.poster));
   };
-  /** The rendition for the clip's shown width in device pixels up to 2x, as the engine draws (the smallest at least
-   *  nine tenths of it): a phone at 3x takes the 720s, about 2 MB for the three cards instead of 4.7. */
+  /** The rendition for the box: the shape nearest the box's, then the smallest at least nine tenths of its width in
+   *  device pixels up to 2x, as the engine draws (a phone at 3x takes the small ones). */
   const source = (v: HTMLVideoElement, c: Clip): string => {
-    const need = (v.clientWidth || 640) * Math.min(window.devicePixelRatio || 1, 2) * 0.9;
-    const by = [...c.files].sort((a, b) => a.w - b.w);
+    const w = v.clientWidth || 640;
+    const box = w / (v.clientHeight || w * 0.625);
+    const need = w * Math.min(window.devicePixelRatio || 1, 2) * 0.9;
+    const off = (f: ClipFile): number => Math.round(Math.abs(Math.log(f.w / f.h / box)) * 20);
+    const best = Math.min(...c.files.map(off));
+    const by = c.files.filter((f) => off(f) === best).sort((a, b) => a.w - b.w);
     return BASE + (by.find((f) => f.w >= need) ?? by[by.length - 1]).src;
   };
-  const playButton = (card: HTMLElement): HTMLButtonElement | null => card.querySelector<HTMLButtonElement>('[data-explainer-play]');
-  const paused = (card: HTMLElement, on: boolean): void => {
-    card.toggleAttribute('data-paused', on);
-    const b = playButton(card);
-    if (b) b.setAttribute('aria-label', on ? (b.dataset.play ?? 'Play') : (b.dataset.pause ?? 'Pause'));
-  };
-  const play = (card: HTMLElement): void => {
+  const playFilm = (card: HTMLElement, fromStart: boolean): void => {
     const v = videoOf(card);
     const c = v && clipOf(v);
     if (!v || !c) return;
@@ -114,19 +159,20 @@ export function startExplainer(): Explainer {
     if (!v.getAttribute('src')) {
       v.src = source(v, c);
       v.load();
-    }
+    } else if (fromStart || v.ended) v.currentTime = 0;
     v.play().then(
-      () => paused(card, false),
-      () => paused(card, true),
+      () => setState(card, 'playing'),
+      () => setState(card, 'poster'),
     );
   };
-  const pause = (card: HTMLElement): void => {
+  for (const card of cards) {
     const v = videoOf(card);
-    if (v && !v.paused) v.pause();
-    paused(card, true);
-  };
+    v?.addEventListener('ended', () => {
+      if (!mini || mini.card !== card || mini.failed) setState(card, 'ended');
+    });
+  }
 
-  // the rooms' card: the caption follows the cut on screen (cues: the seconds each cut starts)
+  // a film that is a run of places: the caption follows the cut on screen (cues: the seconds each cut starts)
   for (const card of cards) {
     const v = videoOf(card);
     const c = v && clipOf(v);
@@ -152,13 +198,116 @@ export function startExplainer(): Explainer {
     v.addEventListener('seeked', () => follow(v.currentTime));
   }
 
+  // ---- the live island (page/mini.ts, in a frame)
+  const asked = q.get('xpisland');
+  const liveIsland = asked && ISLANDS.includes(asked) ? asked : null;
+  /** The page's island's tier as the dialog opened (page.ts answers islands:hold): null with none mounted. */
+  let pageTier: number | null = null;
+  const liveOK = (): boolean =>
+    asked !== 'film' &&
+    !still() &&
+    !root.hasAttribute('data-fallback') &&
+    pageTier !== null &&
+    pageTier <= LIVE_TIER_MAX &&
+    matchMedia('(hover: hover) and (pointer: fine)').matches &&
+    innerWidth >= 640;
+  let mini: { card: HTMLElement; frame: HTMLIFrameElement; up: boolean; failed: boolean; timer: ReturnType<typeof setTimeout> | null } | null = null;
+  const tell = (type: string): void => {
+    if (mini?.frame.contentWindow && !mini.failed) mini.frame.contentWindow.postMessage({ xp: type }, location.origin);
+  };
+  const dropMini = (): void => {
+    if (!mini) return;
+    if (mini.timer !== null) clearTimeout(mini.timer);
+    mini.frame.remove();
+    mini.card.querySelector('.xp-card__clip')?.removeAttribute('data-live-up');
+    mini = null;
+  };
+  /** The frame gave up, or never came: the film plays in its place, on this card, for the rest of this opening. */
+  const miniFailed = (): void => {
+    if (!mini || mini.failed) return;
+    const card = mini.card;
+    if (mini.timer !== null) clearTimeout(mini.timer);
+    mini.failed = true;
+    mini.frame.remove();
+    card.querySelector('.xp-card__clip')?.removeAttribute('data-live-up');
+    if (isOpen && cards[at] === card) playFilm(card, true);
+  };
+  const showMini = (card: HTMLElement): boolean => {
+    const box = card.querySelector<HTMLElement>('[data-live-island]');
+    if (!box || !liveOK()) return false;
+    if (mini?.card === card) {
+      if (mini.failed) return false;
+      tell('resume');
+      return true;
+    }
+    dropMini();
+    poster(card);
+    // at most 1.5 device pixels a CSS pixel: tier 1 (three quarters of the canvas's 2x) on a 2x screen, else tier 0
+    const tier = Math.min(window.devicePixelRatio || 1, 2) > 1.5 ? 1 : 0;
+    const frame = document.createElement('iframe');
+    frame.className = 'xp-card__live';
+    frame.title = box.dataset.liveTitle ?? '';
+    frame.tabIndex = -1;
+    frame.setAttribute('aria-hidden', 'true');
+    // ?xpcrowd=0: the square without its Palm Sunday crowd (2.6 of its 4.3 million triangles: about 5 ms a frame for 8)
+    frame.src = `${BASE}/lab/islands-mini/?island=${liveIsland ?? box.dataset.liveIsland}&tier=${tier}${q.get('xpcrowd') === '0' ? '&probe=none' : ''}`;
+    box.appendChild(frame);
+    mini = { card, frame, up: false, failed: false, timer: setTimeout(() => miniFailed(), MINI_WAIT_MS) };
+    setState(card, 'loading');
+    return true;
+  };
+  window.addEventListener('message', (e) => {
+    if (!mini || e.origin !== location.origin || e.source !== mini.frame.contentWindow) return;
+    const type = (e.data as { xp?: string; key?: string } | null)?.xp;
+    const card = mini.card;
+    if (type === 'up') {
+      mini.up = true;
+      if (mini.timer !== null) clearTimeout(mini.timer);
+      mini.timer = null;
+      card.querySelector('.xp-card__clip')?.setAttribute('data-live-up', '');
+      setState(card, 'playing');
+      if (!isOpen || cards[at] !== card) tell('pause');
+    } else if (type === 'ended' || type === 'hand') setState(card, 'ended');
+    else if (type === 'fail') miniFailed();
+    else if (type === 'key') key((e.data as { key?: string }).key ?? '');
+  });
+
+  // ---- a card shown, and left
+  const enter = (card: HTMLElement): void => {
+    if (showMini(card)) return;
+    if (still()) {
+      poster(card);
+      if (card.dataset.state !== 'ended') setState(card, 'poster');
+      return;
+    }
+    // a film already played through stays on its last frame until asked again; else from where it was
+    const v = videoOf(card);
+    if (v && v.ended) setState(card, 'ended');
+    else playFilm(card, false);
+  };
+  const leave = (card: HTMLElement): void => {
+    const v = videoOf(card);
+    if (v && !v.paused) v.pause();
+    if (mini?.card === card) tell('pause');
+  };
+  const again = (card: HTMLElement): void => {
+    if (mini?.card === card && !mini.failed) {
+      if (!mini.up) return;
+      tell('replay');
+      setState(card, 'playing');
+      return;
+    }
+    playFilm(card, true);
+  };
+
   // ---- the cards
   const go = (i: number, announce = true): void => {
     const to = Math.max(0, Math.min(cards.length - 1, i));
+    const from = at;
     at = to;
     cards.forEach((card, k) => {
       card.hidden = k !== to;
-      if (k !== to) pause(card);
+      if (k !== to && (k === from || !isOpen)) leave(card);
     });
     const card = cards[to];
     dialog.setAttribute('aria-describedby', card.id);
@@ -173,14 +322,12 @@ export function startExplainer(): Explainer {
     if (!isOpen) return;
     // a screen reader hears the new card (the dialog's description says the first as it opens)
     if (said && announce) {
-      const line = card.querySelector<HTMLElement>('.xp-card__line');
-      const shown = line && ([...line.children].find((e) => getComputedStyle(e).display !== 'none') ?? line);
-      said.textContent = [step?.textContent, card.querySelector('h3')?.textContent, shown?.textContent].map((t) => (t ?? '').trim()).filter(Boolean).join('. ');
+      const shownOf = (sel: string): HTMLElement | undefined => [...card.querySelectorAll<HTMLElement>(sel)].find((e) => !e.hidden && e.getClientRects().length > 0);
+      const line = shownOf('.xp-card__line');
+      const lineShown = line && ([...line.children].find((e) => getComputedStyle(e).display !== 'none') ?? line);
+      said.textContent = [step?.textContent, shownOf('.xp-card__h')?.textContent, lineShown?.textContent].map((t) => (t ?? '').trim()).filter(Boolean).join('. ');
     }
-    if (still()) {
-      poster(card);
-      paused(card, true);
-    } else play(card);
+    enter(card);
     poster(cards[to + 1]);
   };
 
@@ -190,31 +337,43 @@ export function startExplainer(): Explainer {
     store.mark();
     dialog.dataset.from = from ? 'link' : 'first';
     root.toggleAttribute('data-explaining', true);
+    const hold = { on: true, tier: null as number | null };
+    window.dispatchEvent(new CustomEvent('islands:hold', { detail: hold }));
+    pageTier = hold.tier ?? null;
     if (said) said.textContent = '';
     dialog.showModal();
+    // each opening starts each card from its beginning
+    for (const card of cards) {
+      const v = videoOf(card);
+      if (v?.getAttribute('src')) {
+        v.pause();
+        v.currentTime = 0;
+      }
+      setState(card, 'poster');
+    }
     go(0, false);
     next?.focus({ preventScroll: true });
   };
   const close = (): void => {
     if (!isOpen) return;
     isOpen = false;
-    for (const card of cards) pause(card);
+    for (const card of cards) leave(card);
+    dropMini();
     root.toggleAttribute('data-explaining', false);
     dialog.close();
+    window.dispatchEvent(new CustomEvent('islands:hold', { detail: { on: false } }));
+  };
+  const key = (k: string): void => {
+    if (k === 'Escape') close();
+    else if (k === 'ArrowRight') go(at + 1);
+    else if (k === 'ArrowLeft') go(at - 1);
   };
 
   // ---- the controls
   back?.addEventListener('click', () => go(at - 1));
   next?.addEventListener('click', () => (at === cards.length - 1 ? close() : go(at + 1)));
   for (const b of dialog.querySelectorAll<HTMLButtonElement>('[data-explainer-close]')) b.addEventListener('click', close);
-  for (const card of cards) {
-    const b = playButton(card);
-    b?.addEventListener('click', () => {
-      const v = videoOf(card);
-      if (v && (v.paused || !v.getAttribute('src'))) play(card);
-      else pause(card);
-    });
-  }
+  for (const card of cards) card.querySelector<HTMLButtonElement>('[data-explainer-again]')?.addEventListener('click', () => again(card));
   // a click on the backdrop (the dialog element itself, outside its box) closes it
   dialog.addEventListener('click', (e) => {
     if (e.target !== dialog) return;
@@ -233,15 +392,9 @@ export function startExplainer(): Explainer {
       if (!isOpen) return;
       e.stopPropagation();
       if (e.altKey || e.ctrlKey || e.metaKey) return;
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' || e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
         e.preventDefault();
-        close();
-      } else if (e.key === 'ArrowRight') {
-        e.preventDefault();
-        go(at + 1);
-      } else if (e.key === 'ArrowLeft') {
-        e.preventDefault();
-        go(at - 1);
+        key(e.key);
       }
     },
     { capture: true },
@@ -274,9 +427,9 @@ export function startExplainer(): Explainer {
   }
 
   // ---- the first visit
-  const asked = q.get('explainer');
+  const askedOpen = q.get('explainer');
   const automated = !!(navigator as Navigator & { webdriver?: boolean }).webdriver || q.has('tier');
-  const first = asked === '1' || (asked !== '0' && !automated && !store.seen());
+  const first = askedOpen === '1' || (askedOpen !== '0' && !automated && !store.seen());
   if (first) {
     let up = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -316,7 +469,18 @@ export function startExplainer(): Explainer {
 
   go(0, false);
   (window as unknown as { __explainer?: unknown }).__explainer = {
-    state: () => ({ open: isOpen, at, seen: store.seen(), first, clip: (() => { const v = videoOf(cards[at]); return v ? { src: v.currentSrc, paused: v.paused, t: v.currentTime } : null; })() }),
+    state: () => ({
+      open: isOpen,
+      at,
+      seen: store.seen(),
+      first,
+      card: cards[at]?.dataset.state ?? null,
+      clip: (() => {
+        const v = videoOf(cards[at]);
+        return v ? { src: v.currentSrc, paused: v.paused, ended: v.ended, t: v.currentTime } : null;
+      })(),
+      live: mini ? { card: cards.indexOf(mini.card), up: mini.up, failed: mini.failed, src: mini.frame.getAttribute('src') } : null,
+    }),
     open: () => show(null),
     close,
     go: (i: number) => go(i),

@@ -1,17 +1,20 @@
 ---
 // The islands page's first-visit explainer: three cards in a modal dialog over the island (page/explainer.ts says when
-// it opens and what it does while open; its words are explainer-words.ts, DRAFT FOR JACK; its clips are
+// it opens and what it does while open; its words are explainer-words.ts, DRAFT FOR JACK; its films are
 // explainer-clips.json, made by tools/film/explainer/make.mjs). The kit's light ground (data-ground="light"), its
 // faces and greys: the heading in the display serif, the line in the text sans, the caption and the count in mono; one
 // filled button (Next, dressed as the page's Enter), the rest quiet. Nothing travels: the dialog and its backdrop fade
 // in over 180 ms, and a card changes at once.
-// Each card: its clip (silent, looped; its source and poster set only when the card is shown), the clip's caption
-// (where it was recorded; on the rooms' card the room of the cut on screen), the heading and one line. A phone:
-// the clip crops to 4:3 and everything stacks in the window's width.
-import { BACK, CARDS, CLOSE, DONE, NEXT, PAUSE, PLAY, STEP, TITLE, step } from './explainer-words';
+// Each card: its film (silent, played once; its source and poster set only when the card is shown) with a replay
+// button at its lower left, the film's caption (where it was recorded; on a run of places, the place on screen), the
+// heading and one line. The first card's box also takes the live island's frame (page/mini.ts) where the visitor's
+// pointer and screen allow it. A phone: the box is 4:3 and everything stacks in the window's width.
+import { AGAIN, BACK, CARDS, CLOSE, DONE, LIVE_TITLE, NEXT, PLAY, STEP, TITLE, step } from './explainer-words';
 
-/** Each card's clip in explainer-clips.json, in the cards' order. */
-const CLIP = ['turn', 'enter', 'rooms'] as const;
+/** Each card's film in explainer-clips.json, in the cards' order. */
+const CLIP = ['island', 'enter', 'rooms'] as const;
+/** The first card's live island (page/mini.ts). */
+const LIVE = 'holy-cities';
 ---
 
 <dialog class="xp" data-explainer data-ground="light" aria-labelledby="xp-title">
@@ -26,11 +29,11 @@ const CLIP = ['turn', 'enter', 'rooms'] as const;
       CARDS.map((c, i) => (
         <section class="xp-card" id={`xp-card-${i + 1}`} data-explainer-card hidden={i !== 0} aria-label={step(i + 1, CARDS.length)}>
           <figure class="xp-card__fig">
-            <div class="xp-card__clip" data-clip-kind={CLIP[i]}>
-              <video data-explainer-video data-clip={CLIP[i]} muted loop playsinline preload="none" disablepictureinpicture disableremoteplayback aria-hidden="true" tabindex="-1" />
-              <button class="xp-card__play" type="button" data-explainer-play data-play={PLAY} data-pause={PAUSE} aria-label={PAUSE}>
+            <div class="xp-card__clip" data-clip-kind={CLIP[i]} data-live-island={i === 0 ? LIVE : undefined} data-live-title={i === 0 ? LIVE_TITLE : undefined}>
+              <video data-explainer-video data-clip={CLIP[i]} muted playsinline preload="none" disablepictureinpicture disableremoteplayback aria-hidden="true" tabindex="-1" />
+              <button class="xp-card__again" type="button" data-explainer-again data-play={PLAY} data-again={AGAIN} aria-label={PLAY}>
                 <svg viewBox="0 0 16 16" aria-hidden="true">
-                  <path class="xp-i-pause" d="M5.5 4v8M10.5 4v8" />
+                  <path class="xp-i-again" d="M3.6 8.6a4.5 4.5 0 1 0 1.3-3.5M4.6 2.6v2.7h2.7" />
                   <path class="xp-i-play" d="M5.5 3.8 12 8l-6.5 4.2Z" />
                 </svg>
               </button>
@@ -46,17 +49,21 @@ const CLIP = ['turn', 'enter', 'rooms'] as const;
               </ul>
             )}
           </figure>
-          <h3 class="xp-card__h">{c.title}</h3>
-          <p class="xp-card__line">
-            {c.touch ? (
-              <>
-                <span class="xp-ptr">{c.line}</span>
-                <span class="xp-touch">{c.touch}</span>
-              </>
-            ) : (
-              c.line
-            )}
-          </p>
+          {[['a', c] as const, ...Object.entries(c.drafts ?? {})].map(([k, w]) => (
+            <div class="xp-card__words" data-words={c.drafts ? k : undefined} hidden={k !== 'a'}>
+              <h3 class="xp-card__h">{w.title}</h3>
+              <p class="xp-card__line">
+                {w.touch ? (
+                  <>
+                    <span class="xp-ptr">{w.line}</span>
+                    <span class="xp-touch">{w.touch}</span>
+                  </>
+                ) : (
+                  w.line
+                )}
+              </p>
+            </div>
+          ))}
         </section>
       ))
     }
@@ -200,23 +207,25 @@ const CLIP = ['turn', 'enter', 'rooms'] as const;
     object-fit: cover;
     object-position: 50% 50%;
   }
-  /* the island turning on white (nav-loops.mjs): its white is the card's ground */
-  .xp-card__clip[data-clip-kind='turn'] {
-    background: none;
-  }
-  /* 3:2 in the 16:10 box, cropped top and bottom inside the loop's own margin (8 %, nav-loops.mjs); in a phone's 4:3
-     box it is fitted whole, since its sides would cut the island at its widest */
-  .xp-card__clip[data-clip-kind='turn'] video {
-    mix-blend-mode: multiply;
-  }
-  @media (max-width: 639px) {
-    .xp-card__clip[data-clip-kind='turn'] video {
-      object-fit: contain;
-    }
-  }
-  .xp-card__play {
+  /* the first card's live island (page/mini.ts): over the film's poster, shown once its first frame is drawn */
+  .xp-card__live {
     position: absolute;
-    right: var(--s-2);
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    opacity: 0;
+    transition: opacity var(--dur-3) var(--ease);
+  }
+  [data-live-up] .xp-card__live {
+    opacity: 1;
+  }
+  /* the replay button, lower left (Jack asked for replay in place of pause): shown on
+     hover or focus while the film plays, always once it has ended, and as Play while its poster stands */
+  .xp-card__again {
+    position: absolute;
+    z-index: 1;
+    left: var(--s-2);
     bottom: var(--s-2);
     display: grid;
     place-items: center;
@@ -231,7 +240,7 @@ const CLIP = ['turn', 'enter', 'rooms'] as const;
     opacity: 0;
     transition: opacity var(--dur-2) var(--ease);
   }
-  .xp-card__play svg {
+  .xp-card__again svg {
     width: 16px;
     height: 16px;
     fill: none;
@@ -240,22 +249,23 @@ const CLIP = ['turn', 'enter', 'rooms'] as const;
     stroke-linecap: round;
     stroke-linejoin: round;
   }
-  .xp-card__play .xp-i-play,
-  [data-paused] .xp-card__play .xp-i-pause {
+  .xp-card__again .xp-i-play,
+  [data-state='poster'] .xp-card__again .xp-i-again {
     display: none;
   }
-  [data-paused] .xp-card__play .xp-i-play {
+  [data-state='poster'] .xp-card__again .xp-i-play {
     display: inline;
     fill: currentColor;
     stroke: none;
   }
-  .xp-card__clip:hover .xp-card__play,
-  .xp-card__play:focus-visible,
-  [data-paused] .xp-card__play {
+  .xp-card__clip:hover .xp-card__again,
+  .xp-card__again:focus-visible,
+  [data-state='poster'] .xp-card__again,
+  [data-state='ended'] .xp-card__again {
     opacity: 1;
   }
   @media (hover: none) {
-    .xp-card__play {
+    .xp-card__again {
       opacity: 1;
     }
   }
@@ -352,20 +362,13 @@ const CLIP = ['turn', 'enter', 'rooms'] as const;
     }
     .xp-card {
       grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-      grid-template-rows: auto auto 1fr;
       column-gap: var(--s-4);
-    }
-    .xp-card__fig {
-      grid-row: 1 / span 3;
     }
     /* the window's height less the band of words above and below it (about 190 px), so Next stays in view */
     .xp-card__clip {
       aspect-ratio: auto;
       height: max(120px, calc(100dvh - 190px));
       max-height: none;
-    }
-    .xp-card__clip[data-clip-kind='turn'] video {
-      object-fit: contain;
     }
     .xp-card__h {
       margin-top: 0;

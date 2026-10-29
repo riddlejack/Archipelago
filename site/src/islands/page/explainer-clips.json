@@ -1,81 +1,125 @@
 {
- "made": "2026-10-28T23:19:08.802Z",
+ "made": "2026-10-29T16:14:38.009Z",
  "clips": {
-  "rooms": {
-   "seconds": 11.2,
+  "island": {
+   "seconds": 34.5,
+   "files": [
+    {
+     "w": 1280,
+     "h": 800,
+     "file": "island-1280x800.mp4",
+     "bytes": 2819722,
+     "crf": 30,
+     "src": "/_islands/explainer/island-1280x800.mp4?v=92abb90b"
+    },
+    {
+     "w": 720,
+     "h": 540,
+     "file": "island-720x540.mp4",
+     "bytes": 1025602,
+     "crf": 32,
+     "src": "/_islands/explainer/island-720x540.mp4?v=693fe153"
+    }
+   ],
+   "poster": "/_islands/explainer/island.webp?v=1c87332e",
+   "posterPhone": "/_islands/explainer/island-phone.webp?v=69afcb91"
+  },
+  "enter": {
+   "seconds": 42.533,
    "cues": [
     0,
-    2.6,
-    6,
-    8.6
+    6.167,
+    11.2,
+    17.367,
+    23.9,
+    30.733
+   ],
+   "descents": [
+    {
+     "island": "wyoming",
+     "film": "trip-max-a",
+     "slow": 0.75,
+     "photo": "wyoming-20250808-001"
+    },
+    {
+     "island": "australia",
+     "film": "trip-a",
+     "slow": 1,
+     "photo": "australia-20260317-003"
+    },
+    {
+     "island": "abisko",
+     "film": "trip-max-a",
+     "slow": 0.75,
+     "photo": "abisko-20250324-012"
+    },
+    {
+     "island": "high-places",
+     "film": "trip-a",
+     "slow": 1,
+     "photo": "hallstatt-apr-20250428-001"
+    },
+    {
+     "island": "holy-cities",
+     "film": "trip-max-a",
+     "slow": 0.75,
+     "photo": "rome-first-20250413-001"
+    },
+    {
+     "island": "sand-to-sea",
+     "film": "trip-max-a",
+     "slow": 0.75,
+     "photo": "mallorca-20250406-013"
+    }
+   ],
+   "files": [
+    {
+     "w": 1280,
+     "h": 800,
+     "file": "enter-1280.mp4",
+     "bytes": 5633617,
+     "crf": 32,
+     "src": "/_islands/explainer/enter-1280.mp4?v=8dc2bbee"
+    },
+    {
+     "w": 720,
+     "h": 450,
+     "file": "enter-720.mp4",
+     "bytes": 2138761,
+     "crf": 32,
+     "src": "/_islands/explainer/enter-720.mp4?v=367f988b"
+    }
+   ],
+   "poster": "/_islands/explainer/enter.webp?v=a84f86e9"
+  },
+  "rooms": {
+   "seconds": 51.9,
+   "cues": [
+    0,
+    11.933,
+    28.767,
+    40.933
    ],
    "files": [
     {
      "w": 1280,
      "h": 800,
      "file": "rooms-1280.mp4",
-     "bytes": 2164441,
-     "crf": 31,
-     "src": "/_islands/explainer/rooms-1280.mp4?v=b9b4f604"
+     "bytes": 6902397,
+     "crf": 32,
+     "src": "/_islands/explainer/rooms-1280.mp4?v=3194e0ed"
     },
     {
      "w": 720,
-     "h": 450,
-     "file": "rooms-720.mp4",
-     "bytes": 835843,
-     "crf": 31,
-     "src": "/_islands/explainer/rooms-720.mp4?v=8879e598"
+     "h": 540,
+     "file": "rooms-720x540.mp4",
+     "bytes": 2625390,
+     "crf": 32,
+     "src": "/_islands/explainer/rooms-720x540.mp4?v=caabc0b0"
     }
    ],
-   "poster": "/_islands/explainer/rooms.webp?v=87eeb27b"
-  },
-  "enter": {
-   "seconds": 6.533,
-   "island": "high-places",
-   "film": "trip-a-2080",
-   "photo": "hallstatt-apr-20250428-001",
-   "files": [
-    {
-     "w": 1280,
-     "h": 800,
-     "file": "enter-1280.mp4",
-     "bytes": 1687179,
-     "crf": 30,
-     "src": "/_islands/explainer/enter-1280.mp4?v=ef595b1d"
-    },
-    {
-     "w": 720,
-     "h": 450,
-     "file": "enter-720.mp4",
-     "bytes": 744995,
-     "crf": 29,
-     "src": "/_islands/explainer/enter-720.mp4?v=e1ea67f7"
-    }
-   ],
-   "poster": "/_islands/explainer/enter.webp?v=b986eb86"
-  },
-  "turn": {
-   "seconds": 14,
-   "blend": "multiply",
-   "files": [
-    {
-     "w": 1344,
-     "h": 896,
-     "file": "turn-1344.mp4",
-     "bytes": 1579553,
-     "crf": null,
-     "src": "/_islands/explainer/turn-1344.mp4?v=1a5b4886"
-    },
-    {
-     "w": 720,
-     "h": 480,
-     "file": "turn-720.mp4",
-     "bytes": 378808,
-     "crf": 33,
-     "src": "/_islands/explainer/turn-720.mp4?v=3bcaf082"
-    }
-   ],
-   "poster": "/_islands/explainer/turn.webp?v=8a7883bf"
+   "poster": "/_islands/explainer/rooms.webp?v=872e95d3",
+   "posterPhone": "/_islands/explainer/rooms-phone.webp?v=2fceb48d"
   }
  }
 }

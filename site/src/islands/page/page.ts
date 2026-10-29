@@ -623,6 +623,23 @@ export function startPage(): void {
     }, 1500);
   });
 
+  // ---- the explainer's cards (explainer.ts): the island holds still under them while they are open, so the card's own
+  // island or film has the GPU to itself; it takes up where it was when they close. The event's detail is answered with
+  // the island's tier (null with none mounted): the card's live island goes only where this one holds a high tier.
+  let held: Handle | null = null;
+  window.addEventListener('islands:hold', (e) => {
+    const d = (e as CustomEvent<{ on: boolean; tier?: number | null }>).detail;
+    const on = d?.on === true;
+    if (on) d.tier = handle ? handle.governor.settled().tier : null;
+    if (on && !held && handle) {
+      held = handle;
+      held.pause();
+    } else if (!on && held) {
+      held.resume();
+      held = null;
+    }
+  });
+
   // ---- checks
   (window as unknown as { __islandsPage?: unknown }).__islandsPage = {
     state: () => ({ wanted: NAV[wanted], awake: awake === null ? null : NAV[awake], mounted: !!handle, up, running, entering, failed, moved, descent: !!handle?.descend, text, band: handle?.ctx.frame.top ?? 0 }),
