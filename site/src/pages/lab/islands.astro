@@ -1929,6 +1929,9 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
   }
   html[data-landing='framed'][data-isl='m1'] .room__label-place {
     font: var(--weight-nav) var(--t-h2) / 1.12 var(--font-nav);
+    /* whole from a 1600 px window, smaller toward 1366 (the devices audit, October 28, call 11: at 1366 x 768 the
+       label took half the window's width and touched Holy Cities' domes) */
+    font-size: clamp(var(--t-h3), 2.25vw, var(--t-h2));
     letter-spacing: var(--track-h);
     text-wrap: balance;
   }
@@ -1943,7 +1946,8 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
   }
   html[data-landing='framed'][data-isl='m1'] .room__label-line {
     margin-top: var(--s-1);
-    max-width: 31em;
+    /* narrower under a 1660 px window, so at 1366 it ends short of Holy Cities' façade (call 11, above) */
+    max-width: min(31em, 28vw);
     text-wrap: pretty;
   }
   /* the door: the opener at 78 x 52, the room's name in the nav's serif and its places under it in the sans, grey */

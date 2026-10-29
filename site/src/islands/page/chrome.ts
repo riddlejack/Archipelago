@@ -56,17 +56,24 @@ export function chromeOf(q: URLSearchParams): Chrome {
 const LEARNED_MS = 2500;
 const LEARNED_KEY = 'islands-keys-learned';
 
-/** The caps answer the keys the camera flies by (camera.ts, KEYS): W A S D, Space up, Shift down. */
+/** The caps answer the keys the camera flies by (camera.ts, KEYS): W A S D, Space up, Shift down (Q and E too). */
 export function wireKeys(root: HTMLElement): void {
   const caps = [...document.querySelectorAll<HTMLElement>('[data-key]')];
   if (!caps.length) return;
+  // Windows: down is Q on its cap (Shift pressed five times raises the Sticky Keys prompt; the devices audit, October
+  // 28, call 11). Shift still flies down there; the cap names the key that asks nothing of the system.
+  const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
+  if ((nav.userAgentData?.platform ?? nav.platform ?? '').startsWith('Win')) {
+    const down = caps.find((c) => c.dataset.key === 'ShiftLeft ShiftRight');
+    if (down) (down.dataset.key = 'KeyQ ShiftLeft ShiftRight'), (down.textContent = 'Q');
+  }
   // the letters as the visitor's layout prints them (the keys are physical, camera.ts reads e.code: on AZERTY W A S D
   // are Z Q S D); where the browser cannot say (Firefox, Safari), as written
   const kb = (navigator as Navigator & { keyboard?: { getLayoutMap?: () => Promise<Map<string, string>> } }).keyboard;
   void kb?.getLayoutMap?.()
     .then((m) => {
       for (const c of caps) {
-        const code = c.dataset.key!;
+        const code = c.dataset.key!.split(' ')[0];
         const ch = /^Key[A-Z]$/.test(code) ? m.get(code) : undefined;
         if (ch && /^\p{L}$/u.test(ch)) c.textContent = ch.toUpperCase();
       }

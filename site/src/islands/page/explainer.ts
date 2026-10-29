@@ -18,9 +18,9 @@
 // WHILE OPEN. A modal <dialog>: the rest of the page is inert (no pointer, no focus, no wheel reaches the island), and
 // the page's island holds still under the backdrop (the islands:hold event, page.ts), so the card's own island or film
 // has the GPU. A key pressed anywhere is the dialog's: its window listener runs in the capture phase and stops every
-// keydown there, so neither the camera's W A S D, Space and Shift, nor the page's arrows, Enter and R ever hear it
-// (their own listeners are on the window, in the bubble phase); a key's default action still runs, so Tab moves the
-// focus and Enter or Space presses the focused button. Key-ups pass, so a key held as it opened is let go. Left and
+// keydown there, so neither the camera's W A S D, Space and Shift (Q and E), nor the page's arrows, Enter and R ever
+// hear it (their own listeners are on the window, in the bubble phase); a key's default action still runs, so Tab moves
+// the focus and Enter or Space presses the focused button. Key-ups pass, so a key held as it opened is let go. Left and
 // right go back and on, Escape closes, as do Close and a click outside the card; inside the live island's frame its
 // page sends Escape and the arrows here.
 //

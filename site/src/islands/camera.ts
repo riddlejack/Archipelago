@@ -9,7 +9,8 @@
 //             exponential (TAU_TURN) and stops with it: no throw.
 //   keys      W A S D fly by the view's heading on the horizontal (W forward along it, S back, A and D sideways; two
 //             at once diagonally at the same speed), never changing the height, the pitch or the heading. Space up,
-//             Shift down. The first frame moves at the hold's starting speed (no ramp in); let go and the eye stops
+//             Shift down; E and Q as well (Shift pressed five times raises Windows' Sticky Keys prompt: the devices
+//             audit, October 28, call 11; the caps say Q there, page/chrome.ts). The first frame moves at the hold's starting speed (no ramp in); let go and the eye stops
 //             within KEY_STOP_S, no glide and no step back. The starting speed is set when the first of these keys
 //             goes down, from the eye's height over the surface under it (the ground, or the sea's still level; off
 //             the slab, its distance from the slab): SPEED_BASE + SPEED_PER_M times that height, m/s (6 at 2 m, 24 at
@@ -141,6 +142,8 @@ const FLY_KEYS: Record<string, [number, number, number]> = {
   Space: [0, 0, 1],
   ShiftLeft: [0, 0, -1],
   ShiftRight: [0, 0, -1],
+  KeyE: [0, 0, 1],
+  KeyQ: [0, 0, -1],
 };
 const ARROW_KEYS: Record<string, [number, number, number]> = { ArrowUp: [1, 0, 0], ArrowDown: [-1, 0, 0], ArrowLeft: [0, -1, 0], ArrowRight: [0, 1, 0] };
 
