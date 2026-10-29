@@ -29,7 +29,8 @@ const FLY = arg('fly', 14);
 const AFTER = arg('after', 8);
 const chromes = () => {
   try {
-    return Number(execSync("pgrep -f 'Chrome.*--headless' | wc -l", { encoding: 'utf8' }).trim()) || 0;
+    // browser processes only, as quiet.sh's nheadless (a shell whose command line mentions both is no Chrome)
+    return Number(execSync(". tools/page-checks/quiet.sh; nheadless", { encoding: 'utf8', shell: '/bin/zsh', cwd: new URL('../..', import.meta.url).pathname }).trim()) || 0;
   } catch {
     return 0;
   }

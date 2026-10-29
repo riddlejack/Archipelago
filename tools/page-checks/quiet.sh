@@ -4,7 +4,19 @@
 # the main tree's cdp.mjs wait up to 60 s), after waiting up to QUIET_MAX s (default 120) for running ones to finish;
 # it retries up to three times if a headless Chrome is alive when it ends, and prints the output with the try count.
 QL="$HOME/Documents/ChatGPT/Personal Website/tools/page-checks/timing-lock.sh"   # the main tree's: one lock for every worktree
-nheadless() { pgrep -f 'Chrome.*--headless' | wc -l | tr -d ' '; }
+# headless browsers running: Chrome or Chromium main processes whose command line has --headless, not their helpers
+# (--type=). (Until October 28 this was pgrep -f 'Chrome.*--headless', which also counts any process whose command
+# line merely mentions both, such as another session's long-running shell: every bench waited QUIET_MAX, was retried
+# three times and printed NOISY on a quiet GPU.)
+nheadless() {
+  local n=0 p
+  for p in $(pgrep -f -- '--headless'); do
+    case "$(ps -o comm= -p "$p" 2>/dev/null)" in *Chrom* | *chrom*) ;; *) continue ;; esac
+    case "$(ps -o args= -p "$p" 2>/dev/null)" in *--type=*) continue ;; esac
+    n=$((n + 1))
+  done
+  echo "$n"
+}
 qb() {
   local t i out n0 n1
   for t in 1 2 3; do
