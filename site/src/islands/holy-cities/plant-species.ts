@@ -120,9 +120,10 @@ export const YOUNG_OLIVE: TreeSpecies = {
   name: 'young-olive',
   broad: { ...OLIVE.broad!, form: 'sapling' },
   leaf: { unit: 'broad', length: [0.07, 0.11], width: [0.018, 0.028] },
-  colours: { needle: [[86, 100, 80], [152, 162, 132]], leaf: [[86, 100, 80], [152, 162, 132]] },
+  // (darker than the planters' olives: his -001 has the saplings as a dark run of bushes down each strip, b5)
+  colours: { needle: [[58, 70, 52], [116, 126, 98]], leaf: [[58, 70, 52], [116, 126, 98]] },
   wood: { ...OLIVE.wood, bark: [[100, 98, 84], [160, 156, 136]], tint: [1.5, 1.8, 2.0] },
-  sizes: { height: { from: 0.85, span: 0.4, phase: 0.15, pow: 1 }, reach: [0.3, 0.4], reachPlus: 0.05, base: [0, 0] },
+  sizes: { height: { from: 0.85, span: 0.4, phase: 0.15, pow: 1 }, reach: [0.38, 0.48], reachPlus: 0.05, base: [0, 0] },
 };
 
 /** Box clipped to a ball (the kit's clipped form): a dense shell of small leaves on a short stem. */

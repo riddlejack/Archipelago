@@ -504,7 +504,7 @@ function sapling(P: TreeParams) {
       }
     }
   };
-  const stems = 10 + Math.floor(r() * 7);
+  const stems = 15 + Math.floor(r() * 8);
   for (let k = 0; k < stems; k++) {
     const a = r() * 6.2832, f = Math.sqrt(r()) * R * 0.12;
     let x = Math.cos(a) * f, y = 0, z = Math.sin(a) * f;
@@ -592,7 +592,10 @@ function heap(P: TreeParams) {
     // across the pile more than along it, in every direction; level or rising a little, a few dipping
     const head = r() * 6.2832, rise = range(r, -0.15, 0.35);
     let dx = Math.cos(rise) * Math.cos(head), dy = Math.sin(rise), dz = Math.cos(rise) * Math.sin(head);
-    const L = range(r, 0.8, 1.6) * Math.max(0.6, R / 1.3), rb = range(r, 0.012, 0.026), rnd = r(), step = L / 3;
+    // (kept to the pile's own footprint, a tenth over: a heap laid by a barrier does not reach into the planter beside it)
+    let L = range(r, 0.8, 1.6) * Math.max(0.6, R / 1.3);
+    for (let k2 = 0; k2 < 6 && ((bx0 + dx * L) / ex) ** 2 + ((bz0 + dz * L) / ez) ** 2 > 1.21; k2++) L *= 0.8;
+    const rb = range(r, 0.012, 0.026), rnd = r(), step = L / 3;
     for (let i = 0; i < 3; i++) {
       dx += gauss(r) * 0.12; dz += gauss(r) * 0.12; dy += gauss(r) * 0.06 - (y > H * 0.9 ? 0.15 : 0);
       const l = Math.hypot(dx, dy, dz); dx /= l; dy /= l; dz /= l;

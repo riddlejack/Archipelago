@@ -482,12 +482,14 @@ function lawnShells(ctx: IslandContext, strips: [number, number][]): { mesh: Thr
   const c = vec2(h2.mul(0.5).add(0.25), h3.mul(0.5).add(0.25)).add(vec2(h3.sub(0.5), h2.sub(0.5)).mul(rise).mul(0.5));
   const half = float(0.42).mul(float(1).sub(rise.pow(1.4)));
   const d = f.sub(c).length();
-  const pxCell = max(fwidth(g.x), fwidth(g.y));
+  // (cells a pixel holds on the less foreshortened axis: on the max a landing seen flat dropped its blades metres before
+  // the flight beside it, a line across the lawn where they stopped; the jr pass, October 29)
+  const pxCell = min(fwidth(g.x), fwidth(g.y));
   // the strip's ragged rim, as the plate's (grassMaterial): no blade over the path beyond it
   const p = positionWorld, t = mod(abs(float(X0).sub(p.x)).sub(1.5 - 0.5), STRIP_PERIOD).sub(0.5);
   const inside = min(t, float(GRASS).sub(t));
   const rim = inside.add(0.05).add(hash(id.x.mul(5.1).add(id.y.mul(1.3))).mul(0.03)).greaterThan(0);
-  m.maskNode = kept.and(rise.lessThan(1)).and(d.lessThan(half)).and(rim).and(h2.greaterThan(smoothstep(0.8, 1.8, pxCell)));
+  m.maskNode = kept.and(rise.lessThan(1)).and(d.lessThan(half)).and(rim).and(h2.greaterThan(smoothstep(0.7, 1.6, pxCell)));
   // dark in the lawn's depth, lighter and yellower at the tips, each blade its own tone (his -001: 60,76,42 at 1:1)
   const tone = h1.mul(0.35).add(0.82);
   m.colorNode = mix(color(0x1e2c1a), mix(color(0x56703e), color(0x7c8a56), h3.mul(0.6)), sh.pow(0.7)).mul(tone);
