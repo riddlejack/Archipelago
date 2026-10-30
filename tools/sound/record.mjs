@@ -1,4 +1,5 @@
-// A screen recording with its sound, headless (muted: nothing plays aloud on the Mac), of the sound prototypes.
+// A screen recording with its sound, headless (muted: nothing plays aloud on the Mac), of the pages' sound (on by
+// default since October 30, from the visitor's first key).
 //   node tools/sound/record.mjs <base-url> <island|room|wyoming|elevation|holy> <out.mp4>
 // island: Abisko's island, a click on its ice, Enter into its room. room: Abisko's room. wyoming: Wyoming's island,
 // the eye set at round three's six stops (zoomed out, the sage, the cottonwoods, the bank, in the river, under it),
@@ -89,10 +90,10 @@ const tap = () => ev(`(async () => {
   addEventListener('pagehide', () => { try { rec.stop(); } catch (e) {} });
   return 'recording ' + m.ctx.state;
 })()`);
+/** The visitor's first key on the page: sound is on by default and starts there (the speaker would turn it off). */
 const speaker = async () => {
-  const r = await ev(`(() => { const b = document.querySelector('.sound-toggle'); if (!b) return null; const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
-  if (!r) throw new Error('no speaker control');
-  await click(r[0], r[1]);
+  if (!(await ev(`!!document.querySelector('.sound-toggle[aria-pressed="true"]')`))) throw new Error('no speaker control showing on');
+  await key('Shift', 'ShiftLeft');
 };
 const cues = () => ev(`window.__sound ? window.__sound.state().cues : -1`);
 /** the steps' wall-clock times, laid on the video's timeline at the end */
@@ -110,7 +111,7 @@ casting = true;
 T0 = Date.now();
 
 if (which === 'island') {
-  await page.send('Page.navigate', { url: `${base}/lab/islands/?island=abisko&sound=on` });
+  await page.send('Page.navigate', { url: `${base}/lab/islands/?island=abisko` });
   await waitFor(`'live' in document.documentElement.dataset && !!document.querySelector('.sound-toggle')`, 90000);
   log('live');
   await sleep(1500);
@@ -139,7 +140,7 @@ if (which === 'island') {
   log('room tap', await tap());
   await sleep(6500);
 } else if (which === 'wyoming') {
-  await page.send('Page.navigate', { url: `${base}/lab/islands/?island=wyoming&sound=on` });
+  await page.send('Page.navigate', { url: `${base}/lab/islands/?island=wyoming` });
   await waitFor(`document.documentElement.dataset.island === 'wyoming' && 'live' in document.documentElement.dataset && !!document.querySelector('.sound-toggle')`, 120000);
   log('live');
   await sleep(1500);
@@ -171,7 +172,7 @@ if (which === 'island') {
   }
   mark('end');
 } else if (which === 'elevation') {
-  await page.send('Page.navigate', { url: `${base}/photography/elevation/?sound=on` });
+  await page.send('Page.navigate', { url: `${base}/photography/elevation/` });
   await waitFor(`document.readyState === 'complete' && !!document.querySelector('.sound-toggle')`, 60000);
   await sleep(2500);
   await speaker();
@@ -217,7 +218,7 @@ if (which === 'island') {
   log('cues', await cues());
   mark('end');
 } else if (which === 'holy') {
-  await page.send('Page.navigate', { url: `${base}/photography/holy-cities/?sound=on` });
+  await page.send('Page.navigate', { url: `${base}/photography/holy-cities/` });
   await waitFor(`document.readyState === 'complete' && !!document.querySelector('.sound-toggle')`, 60000);
   await sleep(2500);
   await speaker();
@@ -254,7 +255,7 @@ if (which === 'island') {
   await sleep(2000);
   mark('end');
 } else {
-  await page.send('Page.navigate', { url: `${base}/photography/abisko/?sound=on` });
+  await page.send('Page.navigate', { url: `${base}/photography/abisko/` });
   await waitFor(`document.readyState === 'complete' && !!document.querySelector('.sound-toggle')`, 60000);
   await sleep(2500);
   await speaker();

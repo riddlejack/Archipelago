@@ -418,7 +418,7 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
       import { bootSound } from '../../sound/boot';
       startExplainer();
       startPage();
-      // sound, behind ?sound=on while it is a prototype (sound/boot.ts): nothing loads without the switch
+      // sound (sound/boot.ts): on by default, from the visitor's first click, key or tap; ?sound=off loads nothing
       void bootSound('islands');
     </script>
   </body>

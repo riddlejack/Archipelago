@@ -202,7 +202,7 @@ The colophon (`site/src/islands/page/colophon.ts`, the page `/lab/islands/source
 
 ## Wyoming island, the sound (appended by the sound thread, October 29, 2026)
 
-Behind `?sound=on` (`site/src/sound/scenes/wyoming.ts`, mixed by where the eye is over `site/public/_sound/wyoming-bend-field.bin`). Five Freesound recordings, picked by Jack from round three (set A), each cut to its steadiest stretch, high-passed where it rumbled, and looped; the files are `site/public/_sound/wy-*.m4a`, logged with the date fetched in `site/public/_sound/CREDITS.md`.
+On by default (`site/src/sound/scenes/wyoming.ts`, mixed by where the eye is over `site/public/_sound/wyoming-bend-field.bin`). Five Freesound recordings, picked by Jack from round three (set A), each cut to its steadiest stretch, high-passed where it rumbled, and looped; the files are `site/public/_sound/wy-*.m4a`, logged with the date fetched in `site/public/_sound/CREDITS.md`.
 
 - "poplar.wind" by dobroide (https://freesound.org/s/17508/), CC BY 4.0: the wind in the cottonwoods.
 - "Creek - Moderate Flow" by easy_thunder (https://freesound.org/s/264180/), CC0 1.0: the river.

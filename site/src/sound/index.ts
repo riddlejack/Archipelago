@@ -2,9 +2,10 @@
 // from the page's own input). Loaded only behind the switch (boot.ts).
 //
 // The rules (October 29, 2026):
-// - Off until the visitor turns it on with the small speaker control; browsers block sound before a gesture anyway.
-//   The choice is kept for the visit (sessionStorage), so a room reached from an island keeps it; that room's
-//   context may still wait for its own first click or key (Safari always, Chrome mostly), and starts on it.
+// - On by default (Jack, October 30, 2026), quiet, starting at the visitor's first click, key or tap on the page:
+//   browsers let no page start sound before one, and a scroll does not count. Nothing is made or fetched before it.
+//   The small speaker control shows it on; a click there turns it off for the visit (sessionStorage), so a room
+//   reached from an island keeps the choice. Each new page starts again at its own first click, key or tap.
 // - Mostly quiet: the mix's levels (mix.ts) are low by design, with a limiter at the end.
 // - It fades out when the window loses focus or the tab hides, and back in when it returns.
 // - Under reduced motion, no transition sounds (the scenes skip them, as the pages skip the motion); beds and the
@@ -50,8 +51,8 @@ export function startSound(page: string, make: SceneMaker): SoundController {
   const q = new URLSearchParams(location.search);
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const env: SceneEnv = { reducedMotion, query: q, picks: picksOf(q) };
-  let wanted = false;
-  try { wanted = sessionStorage.getItem(ON_KEY) === '1'; } catch {}
+  let wanted = true;
+  try { wanted = sessionStorage.getItem(ON_KEY) !== '0'; } catch {}
 
   let ctx: AudioContext | null = null;
   let mix: Mix | null = null;
@@ -83,9 +84,11 @@ export function startSound(page: string, make: SceneMaker): SoundController {
     ramp();
   };
 
-  // a remembered "on" waits for this page's first gesture
+  // the sound waits for this page's first click, key or tap (the browsers' rule); made inside it, the context starts
+  // at once. A page whose visitor has already acted on it (navigator.userActivation) starts now.
   const unlock = () => { if (wanted) ensure(); };
   for (const type of ['pointerdown', 'keydown', 'touchend']) addEventListener(type, unlock, { capture: true, passive: true });
+  const acted = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation?.hasBeenActive;
 
   const button = document.createElement('button');
   button.type = 'button';
@@ -112,7 +115,7 @@ export function startSound(page: string, make: SceneMaker): SoundController {
   show();
   injectStyle();
   (document.querySelector('[data-sound-slot]') ?? document.body).appendChild(button);
-  if (wanted) ensure();
+  if (wanted && acted) ensure();
 
   // mute on blur, and on a hidden tab let the context sleep
   const refocus = () => {

@@ -589,7 +589,7 @@ export const COLOPHON: Group[] = [
         licenceUrl: CC0,
         changes: 'The grove\'s bark, worn by the trunks and limbs, greyed and darkened to the cottonwood trunks in Jack\'s photograph.',
       },
-      // The island's sound (behind ?sound=on; site/src/sound/scenes/wyoming.ts), five Freesound recordings, logged in
+      // The island's sound (site/src/sound/scenes/wyoming.ts), five Freesound recordings, logged in
       // site/public/_sound/CREDITS.md. Each was cut to its steadiest stretch, its rumble high-passed out, and looped.
       {
         work: 'poplar.wind',

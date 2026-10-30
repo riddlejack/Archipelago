@@ -1,18 +1,19 @@
-// Whether this page has sound at all, and the lazy door to it. While sound is a prototype it is behind ?sound=on
-// (Jack's picks first; docs/photography-run/SOUND-MAP-2026-10-29.md), kept for the visit in sessionStorage as the
-// photography switches are (PhotoSwitches.astro), so the islands page and the rooms agree; ?sound=off forgets it.
-// With the switch off nothing below loads: the rooms and the islands pay one small module (this one and cue.ts).
+// Whether this page has sound at all, and the lazy door to it. Sound is on by default (Jack, October 30, 2026: sound should not wait on a change to the URL; the map: docs/photography-run/SOUND-MAP-2026-10-29.md). ?sound=off takes the module away for the
+// visit (the lab's switch), kept in sessionStorage as the photography switches are (PhotoSwitches.astro), so the
+// islands page and the rooms agree; ?sound=on brings it back. With it off nothing below loads: the rooms and the
+// islands pay one small module (this one and cue.ts). A visitor turns the sound itself off with the speaker
+// (index.ts), also for the visit.
 
 const KEY = 'photo-sound';
 
-/** The prototype's switch: ?sound=on|off, else what this visit said last. */
+/** The switch: on unless ?sound=off, or this visit said off last. */
 export function soundSwitch(): boolean {
   const v = new URLSearchParams(location.search).get('sound');
   try {
     if (v === 'on' || v === 'off') sessionStorage.setItem(KEY, v);
-    return (v ?? sessionStorage.getItem(KEY)) === 'on';
+    return (v ?? sessionStorage.getItem(KEY)) !== 'off';
   } catch {
-    return v === 'on';
+    return v !== 'off';
   }
 }
 
