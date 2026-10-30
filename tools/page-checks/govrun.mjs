@@ -11,9 +11,13 @@
 // p99, and the picture's pixels against tier 0's (scale squared) over the flight, its least and its time-weighted mean.
 //   QUERY='policy=old' WIDTH=1920 HEIGHT=1080 DPR=1 node tools/page-checks/govrun.mjs http://127.0.0.1:4892/lab/islands/ australia
 //
+// --shot <file.jpg>: the window at device pixels at the end of the rest (a view's look under load: hog.mjs). With
+// QUERY='eye=<his copied view, spaces as _>' the rest is at that view; --fly 0 --after 0 is the rest alone.
+//
 // Frame timing is shared-GPU work: run it under the timing lock (timing-lock.sh, quiet.sh's qb). Prints one JSON line.
 import { launch, setViewport, sleep } from './cdp.mjs';
 import { execSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
 
 const [url, island] = process.argv.slice(2);
 if (!url || !island) {
@@ -32,6 +36,7 @@ const REST = arg('rest', 12);
 const FLY = arg('fly', 14);
 const AFTER = arg('after', 8);
 const TURN = arg('turn', 0);
+const SHOT = (() => { const i = process.argv.indexOf('--shot'); return i < 0 ? '' : process.argv[i + 1]; })();
 const chromes = () => {
   try {
     // browser processes only, as quiet.sh's nheadless (a shell whose command line mentions both is no Chrome)
@@ -77,6 +82,7 @@ await mouse('mousePressed', W / 2, H / 2, { button: 'left', buttons: 1, clickCou
 await mouse('mouseReleased', W / 2, H / 2, { button: 'left', buttons: 0, clickCount: 1 });
 await sleep(REST * 1000);
 const atRest = await page.ev('__island.handle.governor.report()');
+if (SHOT) writeFileSync(SHOT, Buffer.from((await page.send('Page.captureScreenshot', { format: 'jpeg', quality: 92 })).data, 'base64'));
 // the low flight: 2 m over the ground (or over the sea where the island has one), west edge to east, W held
 const where = await page.ev(`(() => { const ctx = __island.handle.ctx, rig = ctx.rig, hw = ctx.slab.width / 2, hd = ctx.slab.depth / 2;
   const lvl = ctx.def.water ? ctx.def.water.level : null; let wz = 0;
