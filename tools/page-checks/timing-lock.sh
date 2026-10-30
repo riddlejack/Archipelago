@@ -41,12 +41,15 @@ case "$cmd" in
       touch "$QUEUE/$ticket"
       # handed over by the holder's release
       if [ "$(cat "$LOCK/grant" 2>/dev/null)" = "$ticket" ]; then
-        printf '%s\n' "$owner" > "$LOCK/owner"; rm -f "$LOCK/grant" "$QUEUE/$ticket"; trap - EXIT INT TERM
+        printf '%s\n' "$owner" > "$LOCK/owner"; rm -f "$LOCK/grant"; rm -f "$QUEUE/$ticket"; trap - EXIT INT TERM
         echo "acquired by $owner"; exit 0
       fi
       # a hand-over to a waiter that has since gone (its ticket stale or removed) passes to the head
       g="$(cat "$LOCK/grant" 2>/dev/null)"
+      # (only while the lock still reads "handing to": once the waiter has written its own name the grant is spent,
+      # and a reader that saw the grant just before it was cleared must not take it; October 29, 22:23)
       if [ -n "$g" ] && [ "$g" != "$ticket" ] && [ "$(head_ticket)" = "$ticket" ] \
+         && case "$(cat "$LOCK/owner" 2>/dev/null)" in "(handing to"*) true ;; *) false ;; esac \
          && { [ ! -f "$QUEUE/$g" ] || [ $(( $(date +%s) - $(stat -f %m "$QUEUE/$g" 2>/dev/null || echo 0) )) -gt 10 ]; }; then
         printf '%s\n' "$ticket" > "$LOCK/grant"; continue
       fi
