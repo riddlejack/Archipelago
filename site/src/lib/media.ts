@@ -12,12 +12,17 @@
 export const MEDIA_DIRS: readonly string[] = ['/_islands/wyoming/film/'];
 export const PAGES_MAX = Math.min(Number(import.meta.env.PUBLIC_MEDIA_OVER) || 26214400, 26214400);
 export const MEDIA_BASE: string = (import.meta.env.PUBLIC_MEDIA_BASE ?? '').replace(/\/$/, '');
+declare const __MEDIA_LOCAL__: boolean | undefined;
+/** (October 30) a build that is not published (astro.config.mjs: the dev server, Jack's review build) serves a file
+ *  over the limit from the site itself when there is no media host, so the full-pixel films are seen before the bucket
+ *  exists; a PUBLISH=1 build (and a node tool) passes it over */
+const MEDIA_LOCAL: boolean = typeof __MEDIA_LOCAL__ === 'undefined' ? false : __MEDIA_LOCAL__;
 
 /** The address a file of site/public is fetched from (`path` from its root, '/_islands/...'), or null: over the limit
- *  with no media host. */
+ *  with no media host, in a published build. */
 export function mediaHref(path: string, bytes: number): string | null {
   if (bytes <= PAGES_MAX || !MEDIA_DIRS.some((d) => path.startsWith(d))) return `${import.meta.env.BASE_URL.replace(/\/$/, '')}${path}`;
-  return MEDIA_BASE ? MEDIA_BASE + path : null;
+  return MEDIA_BASE ? MEDIA_BASE + path : MEDIA_LOCAL ? `${import.meta.env.BASE_URL.replace(/\/$/, '')}${path}` : null;
 }
 
 /** Whether `href` is on another origin: a prefetch of it then needs crossorigin="anonymous", so the fetch() that

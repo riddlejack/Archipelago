@@ -1,7 +1,7 @@
 // The Wyoming room's first-scroll move as films (wyfilm, October 16, 2026; Jack, that evening: the live move looked choppy to him, and he asked for a film taking the cover photograph down to the river, made in advance). Headless only, at device pixels, from a static build.
 //
 //   node tools/ship/wyfilm-capture.mjs [--base http://127.0.0.1:4832] [--films desk,lap,phone] [--work <dir>]
-//        [--hevc-crf 32] [--avc-crf 28] [--end-q 22] [--end-n 17] [--no-capture] [--keep] [--data <file>] [--max-bytes 26000000]
+//        [--hevc-crf 32] [--avc-crf 28] [--fill [--fill-hevc 28] [--fill-avc 24] [--fill-min 20]] [--end-q 22] [--end-n 17] [--no-capture] [--keep] [--data <file>] [--max-bytes 26000000]
 //        [--probe] [--shot]
 //
 // WHAT. The move (site/src/pages/lab/_wyoming-room.ts: ONE move on a clock from his pose to the first piece's camera)
@@ -34,7 +34,7 @@
 // recorded for a reference window (its lens: ?filmW ?filmH) on the class's middle ground (?footVc). Files <name>-end-*
 // beside the move's; data in site/src/pages/lab/_wyoming-end-film.json (the player imports it when the page nears its
 // foot).
-import { copyFileSync, constants as fsc, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, constants as fsc, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
@@ -147,9 +147,33 @@ const ENDINGS = {
 };
 const ENDING = flag('ending');
 const names = opt('films', 'desk').split(',');
+// (wyfilm-max, October 29; Jack: the far trees were not drawn at full quality, so record again; and the way up plainly ran live, so record it too)
+// --max: the engine at MAX DETAIL (?detail=max: every distance, LOD and budget limit off), the move's sage and trees
+// given 40 M triangles each, and the trees' detail eased per frame from TD_MAX (the far belt as max detail draws it)
+// at the move's far end to the strips' own 1 at its near end (s = 1: the first piece, the ending's foot), so the
+// film's last frame still lands on the strips drawn at 1. Files named <name>[-end]-max-...
+// --rev: each file also encoded reversed from the same frames (<...>-max-rev-...: the way up), the near-lossless
+// frames mirrored. --fill (with --ending; --fullend, its first name): each of the ending's files at the finest CRF
+// that keeps it under MAX_BYTES (from FILL_HEVC / FILL_AVC, a step at a time: coarser until it fits, then at most 4
+// finer while it still fits, to no finer than FILL_MIN), at half pixels as before, and the held first frame a full-pixel still (<...>-first.avif/.jpg) that
+// the player lays over the film's hold and the reversed film's end (October 29: the full-pixel ending was 56.8 MB at
+// CRF 36 for m13, over Cloudflare's 25 MiB a file; measured against the full-pixel frames, full pixels paid only on
+// the held frame, SSIM 0.995 against half's 0.776, and in motion half at CRF 26 beat full at CRF 36, 0.730 to 0.710,
+// the sage changing in every pixel; the orchestrator's pick: half filling the cap, the still for the hold).
+const MAX = flag('max'), REV = flag('rev'), FILL = flag('fill') || flag('fullend');
+const FILL_HEVC = Number(opt('fill-hevc', 28)), FILL_AVC = Number(opt('fill-avc', 24)), FILL_MIN = Number(opt('fill-min', 20));
+// (--fill, October 30: Jack put quality ahead of Pages' cap) the ending at full pixels as well, HEVC
+// both ways at the films' own CRF (HEVC_CRF, 32), named <...>-full-[rev-]hevc-<h>.mp4 and marked `full`, beside the
+// others (a file over Pages' 25 MiB is served from the media host in production: lib/media.ts, tools/ship/deploy.sh).
+// A class recorded at 1x is full pixels already: its pair only where the filled file went coarser than HEVC_CRF.
+// --no-big: none.
+const BIG = ENDING && FILL && !flag('no-big');
+const TD_MAX = Number(opt('tdmax', 3));
 
 const ROOM = (extra) => `${base}/photography/wyoming/?tier=0&arrivalWait=0${extra}`;
-const REC = '&s=0&mtier=0&mtris=6000000&tdetail=1&tilt=fine';
+const REC = MAX ? '&s=0&mtier=0&mtris=40000000&treeTris=40000000&tdetail=1&tilt=fine&detail=max' : '&s=0&mtier=0&mtris=6000000&tdetail=1&tilt=fine';
+/** (--max) the trees' detail at the move's place s (1: the strips' own, at the first piece and the ending's foot) */
+const treeDetailAt = (s) => 1 + (TD_MAX - 1) * Math.pow(1 - s, 2);
 /** Everything but the engine's window hidden: the rail, the bar, the photograph, the page. */
 const HIDE = `body * { visibility: hidden !important; } #island, #island * { visibility: visible !important; } html, body { background: #000 !important; }`;
 
@@ -171,7 +195,7 @@ const sig = (x) => Number(x.toPrecision(7));
 // lens), so each window's part through them (the player's cropOf) is its part in a film of any frame. Written to
 // <work>/<name>[-end]-probe/meta.json
 const PROBE = flag('probe');
-const tagOf = (name) => `${ENDING ? `${name}-end` : name}${PROBE ? '-probe' : ''}`;
+const tagOf = (name) => `${ENDING ? `${name}-end` : name}${MAX ? '-max' : ''}${PROBE ? '-probe' : ''}`;
 async function capture(name, f0) {
   const f = PROBE ? { ...f0, frame: f0.ref, dpr: 1 } : f0;
   const dir = join(WORK, tagOf(name));
@@ -216,6 +240,7 @@ async function capture(name, f0) {
       const t = (i / FPS) / geo.secs;
       const s = ENDING ? 1 - t * t * t * (t * (t * 6 - 15) + 10) : t * t * t * (t * (t * 6 - 15) + 10);
       // the frame drawn until the plants and trees it asks for are all there (at least twice: the first can choose)
+      if (MAX) await evaluate(page, `(() => { const t = window.__wyoming?.trees; if (t) t.debug.detail = ${treeDetailAt(s)}; return 1; })()`);
       const cam = await evaluate(page, `(async () => { const r = window.__room, wy = window.__wyoming; for (let k = 0; k < 12; k++) { await r.at(${s}); const sp = wy?.sage?.stats?.().pending ?? 0, tp = wy?.trees?.stats?.().pending ?? 0; if (k >= 1 && !sp && !tp) break; } await new Promise((q) => requestAnimationFrame(() => requestAnimationFrame(q))); return r.film.cam(); })()`);
       cams.push({ s: sig(s), world: cam.world.map(r4), proj: cam.proj.map(sig) });
       if (PROBE) continue;
@@ -256,6 +281,15 @@ function sequence(dir, n, lead) {
   return { pattern: join(seq, 's%04d.jpg'), count: k };
 }
 
+/** the film's sequence (seq/) the other way round, as clones in rseq/: its pattern */
+function reversed(dir, count) {
+  const r = join(dir, 'rseq');
+  rmSync(r, { recursive: true, force: true });
+  mkdirSync(r);
+  for (let k = 0; k < count; k++) copyFileSync(join(dir, 'seq', `s${String(count - 1 - k).padStart(4, '0')}.jpg`), join(r, `s${String(k).padStart(4, '0')}.jpg`), fsc.COPYFILE_FICLONE);
+  return join(r, 's%04d.jpg');
+}
+
 const even = (x) => 2 * Math.round(x / 2);
 function encode(name, meta) {
   const dir = join(WORK, tagOf(name));
@@ -292,8 +326,15 @@ function encode(name, meta) {
     { codec: 'avc', w: even(Wd * avcFit), h: even(Hd * avcFit) },
     { codec: 'avc', w: even(Wd / 2), h: even(Hd / 2) },
   ];
-  for (const z of sizes) {
-    const file = `${tagOf(name)}-${z.codec}-${z.h}.mp4`;
+  if (BIG) sizes.push({ codec: 'hevc', w: Wd, h: Hd, full: true });
+  // (--fill) the CRF each size settled at, where its reversed file starts
+  const filled = {};
+  // (--rev) the same frames reversed: the way up (the arrival's landing, near lossless, now its first frames; the
+  // ending's foot, near lossless, now its last)
+  const rseq = REV ? reversed(dir, count) : null;
+  for (const [z, rev] of sizes.flatMap((z) => (REV ? [[z, false], [z, true]] : [[z, false]]))) {
+    if (z.full && meta.dpr === 1 && !(filled[`hevc-${z.w}x${z.h}`] > HEVC_CRF)) continue;
+    const file = `${tagOf(name)}-${z.full ? 'full-' : ''}${rev ? 'rev-' : ''}${z.codec}-${z.h}.mp4`;
     const out = join(OUT, file);
     const mbs = Math.ceil(z.w / 16) * Math.ceil(z.h / 16);
     // the water's glints and ripples are most of the bytes: psy-rd and psy-rdoq keep their energy where SAO and plain
@@ -302,36 +343,63 @@ function encode(name, meta) {
     // (--ending: the hand-over is the FIRST frames, the film over the page's last window, and the last frame stands
     // after it: those near lossless)
     const eq = meta.endQ ?? END_Q;
-    const zone = ENDING ? `zones=0,${lead + 2},q=${eq}/${count - 3},${count - 1},q=${eq}` : `zones=${count - END_N},${count - 1},q=${eq}`;
+    const zone = !rev ? (ENDING ? `zones=0,${lead + 2},q=${eq}/${count - 3},${count - 1},q=${eq}` : `zones=${count - END_N},${count - 1},q=${eq}`)
+      : (ENDING ? `zones=0,2,q=${eq}/${count - lead - 3},${count - 1},q=${eq}` : `zones=0,${END_N - 1},q=${eq}`);
     // H.264's level by the frame and its rate at 60 fps: 4.2 (8,704 macroblocks a frame), 5.1 (983,040 a second), 5.2
     const avcLevel = mbs <= 8704 ? '4.2' : mbs * FPS <= 983040 ? '5.1' : '5.2';
     // (wyfilm coverage) a file over MAX_BYTES (Cloudflare's 25 MiB a file, with a margin) is encoded again a step coarser
-    let crf = z.codec === 'hevc' ? (meta.crf ?? HEVC_CRF) : (meta.avcCrf ?? AVC_CRF), bytes = 0;
-    for (let tries = 0; ; tries++) {
-      const args = ['-v', 'error', '-y', '-framerate', String(FPS), '-i', pattern, '-vf', vf(z.w, z.h)];
-      if (z.codec === 'hevc') args.push('-c:v', 'libx265', '-preset', 'slow', '-crf', String(crf), '-tag:v', 'hvc1', '-x265-params', `log-level=error:keyint=600:min-keyint=600:no-sao=1:psy-rd=2.5:psy-rdoq=4.0:aq-mode=3:${zone}`);
-      else args.push('-c:v', 'libx264', '-preset', 'slower', '-crf', String(crf), '-profile:v', 'high', '-level:v', avcLevel, '-g', '600', '-x264-params', zone);
-      args.push('-pix_fmt', 'yuv420p', ...color, '-an', '-movflags', '+faststart', out);
+    const fill = ENDING && FILL && !z.full, key = `${z.codec}-${z.w}x${z.h}`;
+    let crf = z.full ? HEVC_CRF : fill ? (filled[key] ?? (z.codec === 'hevc' ? FILL_HEVC : FILL_AVC)) : z.codec === 'hevc' ? (meta.crf ?? HEVC_CRF) : (meta.avcCrf ?? AVC_CRF), bytes = 0;
+    const encodeAt = (c) => {
+      const to = fill ? `${out}.crf${c}.mp4` : out;
+      const args = ['-v', 'error', '-y', '-framerate', String(FPS), '-i', rev ? rseq : pattern, '-vf', vf(z.w, z.h)];
+      if (z.codec === 'hevc') args.push('-c:v', 'libx265', '-preset', 'slow', '-crf', String(c), '-tag:v', 'hvc1', '-x265-params', `log-level=error:keyint=600:min-keyint=600:no-sao=1:psy-rd=2.5:psy-rdoq=4.0:aq-mode=3:${zone}`);
+      else args.push('-c:v', 'libx264', '-preset', 'slower', '-crf', String(c), '-profile:v', 'high', '-level:v', avcLevel, '-g', '600', '-x264-params', zone);
+      args.push('-pix_fmt', 'yuv420p', ...color, '-an', '-movflags', '+faststart', to);
       const a = Date.now();
       execFileSync('ffmpeg', args, { stdio: 'inherit' });
-      bytes = statSync(out).size;
-      console.log(`${file}: ${(bytes / 1e6).toFixed(2)} MB at CRF ${crf}, ${((Date.now() - a) / 1000).toFixed(0)} s`);
-      if (bytes <= MAX_BYTES || tries >= 4) break;
-      crf += 1;
+      const b = statSync(to).size;
+      console.log(`${file}: ${(b / 1e6).toFixed(2)} MB at CRF ${c}, ${((Date.now() - a) / 1000).toFixed(0)} s`);
+      return b;
+    };
+    if (z.full) {
+      bytes = encodeAt(crf);
+    } else if (!fill) {
+      for (let tries = 0; ; tries++) {
+        bytes = encodeAt(crf);
+        // (October 30) until it fits: uhd's reversed arrival was 26.9 MB after the 4 steps that used to be the limit
+        if (bytes <= MAX_BYTES || tries >= 10) break;
+        crf += 1;
+      }
+    } else {
+      // coarser a step at a time until it fits; then finer while the next step still fits (the finest that fits)
+      const tried = new Map();
+      tried.set(crf, encodeAt(crf));
+      for (let t = 0; tried.get(crf) > MAX_BYTES && t < 10; t++) tried.set(++crf, encodeAt(crf));
+      if (tried.get(crf) <= MAX_BYTES) for (let t = 0; crf - 1 >= FILL_MIN && t < 4 && !tried.has(crf - 1); t++) {
+        const b = encodeAt(crf - 1);
+        tried.set(crf - 1, b);
+        if (b > MAX_BYTES) break;
+        crf -= 1;
+      }
+      bytes = tried.get(crf);
+      renameSync(`${out}.crf${crf}.mp4`, out);
+      for (const c of tried.keys()) if (c !== crf) rmSync(`${out}.crf${c}.mp4`, { force: true });
+      filled[key] = crf;
     }
     // the codec strings the player asks canPlayType about: HEVC Main at level 4.1, 5.1 or 6.1 by the frame's size
     const px = z.w * z.h, hl = px <= 2228224 ? 123 : px <= 8912896 ? 153 : 183;
-    files.push({ file, codec: z.codec, w: z.w, h: z.h, bytes, crf, mime: z.codec === 'hevc' ? `video/mp4; codecs="hvc1.1.6.L${hl}.B0"` : `video/mp4; codecs="avc1.6400${avcLevel === '4.2' ? '2a' : avcLevel === '5.1' ? '33' : '34'}"` });
+    files.push({ file, codec: z.codec, w: z.w, h: z.h, bytes, crf, ...(rev ? { rev: true } : {}), ...(z.full ? { full: true } : {}), mime: z.codec === 'hevc' ? `video/mp4; codecs="hvc1.1.6.L${hl}.B0"` : `video/mp4; codecs="avc1.6400${avcLevel === '4.2' ? '2a' : avcLevel === '5.1' ? '33' : '34'}"` });
   }
   return { files, frames: count };
 }
 
-async function still(name, meta) {
+async function still(name, meta, which = 'last') {
   const dir = join(WORK, tagOf(name));
-  const last = join(dir, `f${String(meta.n).padStart(4, '0')}.jpg`);
-  const avif = `${tagOf(name)}-last.avif`, jpg = `${tagOf(name)}-last.jpg`;
-  await sharp(last).avif({ quality: 70, effort: 6 }).toFile(join(OUT, avif));
-  await sharp(last).jpeg({ quality: 88, mozjpeg: true }).toFile(join(OUT, jpg));
+  const src = join(dir, `f${String(which === 'first' ? 0 : meta.n).padStart(4, '0')}.jpg`);
+  const avif = `${tagOf(name)}-${which}.avif`, jpg = `${tagOf(name)}-${which}.jpg`;
+  await sharp(src).avif({ quality: 70, effort: 6 }).toFile(join(OUT, avif));
+  await sharp(src).jpeg({ quality: 88, mozjpeg: true }).toFile(join(OUT, jpg));
   return { avif, jpg, bytes: [statSync(join(OUT, avif)).size, statSync(join(OUT, jpg)).size] };
 }
 
@@ -346,12 +414,16 @@ for (const name of names) {
   if (!f) { console.error(`no film ${name}`); process.exit(2); }
   const meta = flag('no-capture') ? { ...JSON.parse(readFileSync(join(WORK, tagOf(name), 'meta.json'), 'utf8')), ...(f.crf ? { crf: f.crf } : {}), ...(f.endQ ? { endQ: f.endQ } : {}) } : await capture(name, f);
   if (PROBE) { console.log(`${name}: probe in ${join(WORK, tagOf(name), 'meta.json')}`); continue; }
+  // --no-encode: the frames and meta.json only (the GPU's part, under the timing lock); --no-capture encodes them after
+  if (flag('no-encode')) { console.log(`${name}: captured, not encoded (${join(WORK, tagOf(name))})`); continue; }
   const enc = encode(name, meta);
   const st = await still(name, meta);
+  // (--fill) the ending's held first frame at full pixels: the player lays it over the hold (the half-pixel film's)
+  const first = ENDING && FILL ? await still(name, meta, 'first') : undefined;
   const { geo, crf: _crf, endQ: _endQ, ...rest } = meta;
   if (!ENDING) data.geo = { ...geo, v0: undefined, W: undefined, H: undefined, A0: undefined, A1: undefined, d0: undefined, m0: undefined };
-  data.films[name] = { ...rest, lead: Math.round(geo.lead * FPS), fps: FPS, frames: enc.frames, files: enc.files, still: st, made: new Date().toISOString() };
+  data.films[name] = { ...rest, lead: Math.round(geo.lead * FPS), fps: FPS, frames: enc.frames, files: enc.files, still: st, ...(first ? { first } : {}), made: new Date().toISOString() };
   writeFileSync(DATA_, `${JSON.stringify(data)}\n`);
   console.log(`${name}: written to ${DATA_}`);
-  if (!flag('keep')) for (const x of readdirSync(join(WORK, tagOf(name)))) if (x === 'seq') rmSync(join(WORK, tagOf(name), x), { recursive: true, force: true });
+  if (!flag('keep')) for (const x of readdirSync(join(WORK, tagOf(name)))) if (x === 'seq' || x === 'rseq') rmSync(join(WORK, tagOf(name), x), { recursive: true, force: true });
 }

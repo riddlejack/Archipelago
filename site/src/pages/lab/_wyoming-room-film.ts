@@ -77,7 +77,7 @@ interface Cam { s: number; world: number[]; proj: number[] }
 export interface FilmData {
   name: string; ref: { W: number; H: number; v0: number }; frame: { W: number; H: number }; dpr: number; mobile: boolean;
   n: number; lead: number; fps: number; frames: number; cams: Cam[];
-  files: { file: string; codec: 'hevc' | 'avc'; w: number; h: number; bytes: number; mime: string }[];
+  files: { file: string; codec: 'hevc' | 'avc'; w: number; h: number; bytes: number; mime: string; rev?: boolean; full?: boolean }[];
   still: { avif: string; jpg: string };
 }
 
@@ -146,9 +146,14 @@ export interface Film {
   info: () => Record<string, unknown>;
   /** (checks) film frame j (from 0, the lead's copies first) shown still, as the window's part of it */
   at: (j: number) => Promise<void>;
+  /** (wyfilm-max) the way up from the film too: its reversed file is here */
+  canBack: () => boolean;
+  /** the move backwards from the first piece to his pose, the photograph dissolving back in over its last DIS ms
+   *  (its opacity left at 1); resolves at its end, the layer still up (done() puts it away) */
+  back: (cover: HTMLElement | null) => Promise<void>;
 }
 
-type Pick = { f: FilmData; file: FilmData['files'][number]; crops: number[][]; k: number; kMax: number; path: Path };
+type Pick = { f: FilmData; file: FilmData['files'][number]; crops: number[][]; k: number; kMax: number; path: Path; back: boolean };
 /** The film and the file this window plays, or null (no film holds its part, or ?wyfilm=0, or a switch that changes the
  *  move): the live move then. Asks nothing of the page but the browser's codecs (canPlayType), so the islands page and
  *  the trip can ask it before the room exists (wyfilm2: warmFilm). */
@@ -186,14 +191,17 @@ export function chooseFilm(w: FilmWindow, q: URLSearchParams): (Pick & { why: Re
     // then the fewest bytes (the film must be here before the scroll)
     const needMax = Math.max(...crops.map((c) => (w.W * w.dpr) / c[2]));
     for (const codec of codecs) {
-      const files = f.files.filter((x) => x.codec === codec && plays(x.mime) && filmHref(x) !== null).sort((a, b) => a.h - b.h);
+      const files = f.files.filter((x) => x.codec === codec && !x.rev && plays(x.mime) && filmHref(x) !== null).sort((a, b) => a.h - b.h);
       if (!files.length) continue;
       // the smallest whose last frame holds the window's device px (within 4%), else the largest
       const need = (w.W * w.dpr) / last[2];
       const file = files.find((x) => (need * Fw) / x.w <= 1.04) ?? files[files.length - 1];
       const k = (need * Fw) / file.w, kMax = (needMax * Fw) / file.w;
       const score = (p: { kMax: number }): number => (p.kMax <= 1.1 ? 1 : p.kMax);
-      if (!pick || score({ kMax }) < score(pick) - 0.04 || (Math.abs(score({ kMax }) - score(pick)) <= 0.04 && file.bytes < pick.file.bytes)) pick = { f, file, crops, k, kMax, path: fpath };
+      // (wyfilm-max, October 29) a film with its reversed file first, so the way up plays a film wherever one holds the
+      // window (with the films part re-recorded, a film without one won on bytes and the way up was live)
+      const back = f.files.some((x) => x.rev && x.codec === file.codec && x.w === file.w && x.h === file.h);
+      if (!pick || (back !== pick.back ? back : score({ kMax }) < score(pick) - 0.04 || (Math.abs(score({ kMax }) - score(pick)) <= 0.04 && file.bytes < pick.file.bytes))) pick = { f, file, crops, k, kMax, path: fpath, back };
       break;
     }
   }
@@ -284,6 +292,31 @@ export function mountFilm(host: HTMLElement, w: FilmWindow, q: URLSearchParams):
   };
   const lastTf = tf(crops.length - 1);
   video.style.transform = tf(0);
+  // (wyfilm-max, October 29; Jack: scrolling up plainly ran live, slowing and stuttering) THE WAY UP FROM A FILM TOO: the same frames reversed (tools/ship/wyfilm-capture.mjs --rev), the same
+  // encode, a second video in the layer; fetched once the forward one is here (never in its way), and played like it
+  const revFile = f.files.find((x) => x.rev && x.codec === file.codec && x.h === file.h && x.w === file.w) ?? null;
+  const rv = revFile && !matchMedia('(prefers-reduced-motion: reduce)').matches ? document.createElement('video') : null;
+  if (rv) {
+    rv.muted = true; rv.defaultMuted = true; rv.playsInline = true; rv.preload = 'auto';
+    for (const a of ['muted', 'playsinline', 'disablepictureinpicture', 'disableremoteplayback']) rv.setAttribute(a, '');
+    rv.style.cssText = `position:absolute;left:0;top:0;width:${file.w}px;height:${file.h}px;max-width:none;transform-origin:0 0;will-change:transform;visibility:hidden;transform:${tf(crops.length - 1)}`;
+    layer.appendChild(rv);
+  }
+  let revOk = false, revError = '';
+  const fetchRev = async (): Promise<void> => {
+    if (!rv || !revFile) return;
+    try {
+      const r = await fetch(filmHref(revFile) as string);
+      if (!r.ok) throw new Error(`${r.status}`);
+      rv.src = URL.createObjectURL(await r.blob());
+      await new Promise<void>((res, rej) => {
+        rv.addEventListener('loadeddata', () => res(), { once: true });
+        rv.addEventListener('error', () => rej(new Error(rv.error?.message || 'the reversed film did not decode')), { once: true });
+        rv.load();
+      });
+      revOk = true;
+    } catch (e) { revError = String((e as Error)?.message ?? e); }
+  };
 
   let ok = false, failed = false, url = '';
   const waiters: (() => void)[] = [];
@@ -331,6 +364,7 @@ export function mountFilm(host: HTMLElement, w: FilmWindow, q: URLSearchParams):
       stat.readyAt = Math.round(performance.now());
       ok = true;
       for (const f2 of waiters.splice(0)) f2();
+      void fetchRev();
     } catch (e) {
       failed = true; stat.error = String((e as Error)?.message ?? e);
       layer.remove();
@@ -340,7 +374,8 @@ export function mountFilm(host: HTMLElement, w: FilmWindow, q: URLSearchParams):
   let anims: Animation[] = [];
   const cancel = (): void => { for (const a of anims.splice(0)) a.cancel(); };
   const DUR = ((f.frames - 1) / f.fps) * 1000, XF = geo.xf * 1000, DIS = geo.dissolve * 1000;
-  let mode: 'off' | 'play' | 'end' | 'stand' = 'off';
+  let mode: 'off' | 'play' | 'end' | 'stand' | 'back' = 'off';
+  let backs = 0;
   const toFixed = (): void => { layer.style.width = ''; layer.style.height = ''; layer.style.position = 'fixed'; layer.style.inset = '0'; };
   return {
     name: f.name, v0: fp.v0,
@@ -350,6 +385,8 @@ export function mountFilm(host: HTMLElement, w: FilmWindow, q: URLSearchParams):
       cancel();
       toFixed();
       mode = 'play';
+      if (rv) { rv.pause(); rv.style.visibility = 'hidden'; }
+      video.style.visibility = '';
       video.currentTime = 0;
       video.style.transform = tf(0);
       layer.style.opacity = '1';
@@ -397,7 +434,7 @@ export function mountFilm(host: HTMLElement, w: FilmWindow, q: URLSearchParams):
       mode = 'stand';
     },
     done: (ms) => {
-      const fin = (): void => { cancel(); layer.style.visibility = 'hidden'; layer.style.opacity = '1'; toFixed(); video.pause(); mode = 'off'; };
+      const fin = (): void => { cancel(); layer.style.visibility = 'hidden'; layer.style.opacity = '1'; toFixed(); video.pause(); if (rv) { rv.pause(); rv.style.visibility = 'hidden'; } video.style.visibility = ''; mode = 'off'; };
       if (ms > 0 && layer.style.visibility === 'visible' && mode !== 'off') {
         const an = layer.animate([{ opacity: getComputedStyle(layer).opacity }, { opacity: 0 }], { duration: ms, easing: 'ease-in-out', fill: 'forwards' });
         anims.push(an);
@@ -412,7 +449,35 @@ export function mountFilm(host: HTMLElement, w: FilmWindow, q: URLSearchParams):
       await new Promise<void>((r) => { video.addEventListener('seeked', () => r(), { once: true }); window.setTimeout(r, 2000); });
       layer.style.opacity = '1'; layer.style.visibility = 'visible'; mode = 'end';
     },
-    info: () => ({ film: f.name, file: file.file, codec: file.codec, w: file.w, h: file.h, mb: +(file.bytes / 1e6).toFixed(2), k: +pick.k.toFixed(3), kMax: +pick.kMax.toFixed(3), ready: ok, failed, mode, v0: +fp.v0.toFixed(4), v0own: +path.v0.toFixed(4), ...stat, crop0: crops[0].map((x) => +x.toFixed(1)), crop1: crops[crops.length - 1].map((x) => +x.toFixed(1)) }),
+    canBack: () => revOk && !failed,
+    back: async (cover) => {
+      if (!rv || !revOk) return;
+      cancel(); toFixed();
+      mode = 'back';
+      video.pause(); video.style.visibility = 'hidden';
+      rv.currentTime = 0;
+      rv.style.transform = lastTf;
+      rv.style.visibility = 'visible';
+      layer.style.opacity = '1'; layer.style.visibility = 'visible';
+      const started = rv.play();
+      // the forward film's frames the other way round, its lead (his pose held) now at the end; the layer comes up over
+      // the strips it was laid on in XF ms (the same picture), and the photograph dissolves in over the last DIS ms
+      const keys = crops.map((_, j) => ({ transform: tf(crops.length - 1 - j) }));
+      anims.push(rv.animate([...keys, ...Array(f.lead).fill(0).map(() => ({ transform: tf(0) }))], { duration: DUR, easing: 'linear', fill: 'forwards' }));
+      anims.push(layer.animate([{ opacity: 0 }, { opacity: 1 }], { duration: XF, easing: 'ease-in-out' }));
+      if (cover) { cover.style.visibility = ''; anims.push(cover.animate([{ opacity: 0 }, { opacity: 1 }], { duration: DIS, delay: Math.max(0, DUR + 1000 / f.fps - DIS), easing: 'linear', fill: 'both' })); }
+      try { await started; } catch { /* (refused: it ends below) */ }
+      for (const an of anims) { const tg = (an.effect as KeyframeEffect | null)?.target; if (tg === rv) an.currentTime = rv.currentTime * 1000; }
+      await new Promise<void>((res) => {
+        let gone = false;
+        const end = (): void => { if (gone) return; gone = true; rv.removeEventListener('ended', end); res(); };
+        rv.addEventListener('ended', end);
+        window.setTimeout(end, DUR + 1000 / f.fps + 800);
+      });
+      if (cover) cover.style.opacity = '';
+      backs++;
+    },
+    info: () => ({ film: f.name, file: file.file, rev: revFile?.file ?? null, revReady: revOk, revError, backs, codec: file.codec, w: file.w, h: file.h, mb: +(file.bytes / 1e6).toFixed(2), k: +pick.k.toFixed(3), kMax: +pick.kMax.toFixed(3), ready: ok, failed, mode, v0: +fp.v0.toFixed(4), v0own: +path.v0.toFixed(4), ...stat, crop0: crops[0].map((x) => +x.toFixed(1)), crop1: crops[crops.length - 1].map((x) => +x.toFixed(1)) }),
   };
 }
 
@@ -428,7 +493,11 @@ export function mountFilm(host: HTMLElement, w: FilmWindow, q: URLSearchParams):
 // grade, the sunset's glow and the link's copy stay the ending's own layers over it (the film is the engine's picture
 // alone). The engine is not asked for anything while it plays: the strips go on being made under it.
 export interface FootPath { A0: V3; A1: V3; d0: number; m0: number; vc: number }
-export interface EndFilmData extends Omit<FilmData, 'ref'> { ref: { W: number; H: number; v0: number; foot: FootPath } }
+export interface EndFilmData extends Omit<FilmData, 'ref'> {
+  ref: { W: number; H: number; v0: number; foot: FootPath };
+  /** (--fill) the held first frame at full pixels, laid over the half-pixel film's hold and the reversed film's end */
+  first?: { avif: string; jpg: string };
+}
 export interface EndFilm {
   name: string;
   ready: () => boolean;
@@ -444,9 +513,14 @@ export interface EndFilm {
   info: () => Record<string, unknown>;
   /** (checks) frame j shown still */
   at: (j: number) => Promise<void>;
+  /** (wyfilm-max) the tilt back down: its reversed file is here */
+  canBack: () => boolean;
+  /** the tilt back from where it stands (its end, or where it was stopped) to the foot's first frame, the strips' own
+   *  view; resolves at its end, the layer still up (off() puts it away) */
+  back: () => Promise<void>;
 }
 
-type EndPick = { f: EndFilmData; file: FilmData['files'][number]; crops: number[][]; k: number };
+type EndPick = { f: EndFilmData; file: FilmData['files'][number]; crops: number[][]; k: number; back: boolean };
 /** The ending's film and file this window plays at its foot (`pick`; null where none holds its part: the live tilt
  *  then), and why each film did or did not serve. `foot`: the window's foot path (the room's __room.film.foot), `films`
  *  the ending's data (_wyoming-end-film.json). Asks nothing of the page but the browser's codecs (canPlayType), so a
@@ -467,16 +541,25 @@ export function chooseEndFilm(w: FilmWindow, foot: FootPath, q: URLSearchParams,
     if (out >= 0) continue;
     // the most device px any frame needs (the tilt's first frame, at the ride's lens, is the one shown longest at 1:1)
     const need = Math.max(...crops.map((c) => (w.W * w.dpr) / c[2]));
-    // (wyfilm coverage, October 28) The endings are encoded at half the recorded pixels (the live tilt's own), so a 2x
-    // window's design is 2 window px a film px and a 1x window's 1: anything at or under 1.1 of that counts alike, then
-    // the fewest bytes (a 1x film's whole encode is as sharp for a 2x window as a 2x film's half, at three times the bytes)
-    const floor = 1.1 * Math.max(1, w.dpr), score = (k: number): number => (k <= floor ? 1 : k / Math.max(1, w.dpr));
+    // (wyfilm coverage, October 28) The endings were encoded at half the recorded pixels (the live tilt's own), so a 2x
+    // window's design was 2 window px a film px: anything at or under 2.2 counted alike, then the fewest bytes.
+    // (October 30, the full-pixel films; Jack put quality first) the sharpest first: anything at or under
+    // 1.1 window px a film px counts alike, then the fewest bytes (at 1440 x 900 the old rule took uhd's 1x film at 1.3
+    // over a full-pixel film at 1)
+    const score = (k: number): number => (k <= 1.1 ? 1 : k);
     for (const codec of codecs) {
-      const files = f.files.filter((x) => x.codec === codec && !!test.canPlayType(x.mime) && filmHref(x) !== null).sort((a, b) => a.h - b.h);
+      // (October 30; Jack put quality ahead of Pages' 25 MiB a file) the full-pixel files where the build
+      // can serve them (over the limit: the media host, lib/media.ts; ?filmfull=0: the capped ones alone)
+      const can = f.files.filter((x) => x.codec === codec && !x.rev && (!x.full || q.get('filmfull') !== '0') && filmHref(x) !== null && !!test.canPlayType(x.mime));
+      // a full-pixel file here stands in for the capped one of its size (a class recorded at 1x has both at one size)
+      const files = can.filter((x) => x.full || !can.some((y) => y.full && y.w === x.w && y.h === x.h)).sort((a, b) => a.h - b.h);
       if (!files.length) continue;
       const file = files.find((x) => (need * Fw) / x.w <= 1.04) ?? files[files.length - 1];
       const k = (need * Fw) / file.w;
-      if (!pick || score(k) < score(pick.k) - 0.04 || (Math.abs(score(k) - score(pick.k)) <= 0.04 && file.bytes < pick.file.bytes)) pick = { f, file, crops, k };
+      // (wyfilm-max, October 29) a film with its reversed file first, so the turn back plays a film wherever one holds
+      // the foot (m13's max-detail ending lost to big's older half-pixel film on bytes, and the turn back was the slide)
+      const back = f.files.some((x) => x.rev && x.codec === file.codec && x.w === file.w && x.h === file.h && !!x.full === !!file.full);
+      if (!pick || (back !== pick.back ? back : score(k) < score(pick.k) - 0.04 || (Math.abs(score(k) - score(pick.k)) <= 0.04 && file.bytes < pick.file.bytes))) pick = { f, file, crops, k, back };
       break;
     }
   }
@@ -515,9 +598,33 @@ export async function mountEndFilm(host: HTMLElement, w: FilmWindow, foot: FootP
     el.style.cssText = `position:absolute;left:0;top:0;width:${Fw}px;height:${f.frame.H * f.dpr}px;max-width:none;transform-origin:0 0;transform:${tf(crops.length - 1, 1)}`;
   }
   layer.appendChild(el);
+  // (wyfilm-max, October 29; Jack: going back up over the recorded camera move did not reverse it) THE TILT BACK: the same frames reversed (wyfilm-capture.mjs --rev), a second video in the layer,
+  // fetched once the forward one is here
+  const revFile = el instanceof HTMLVideoElement ? f.files.find((x) => x.rev && x.codec === file.codec && x.h === file.h && x.w === file.w && !!x.full === !!file.full) ?? null : null;
+  const rv = revFile ? document.createElement('video') : null;
+  if (rv) {
+    rv.muted = true; rv.defaultMuted = true; rv.playsInline = true; rv.preload = 'auto';
+    for (const a of ['muted', 'playsinline', 'disablepictureinpicture', 'disableremoteplayback']) rv.setAttribute(a, '');
+    rv.style.cssText = `position:absolute;left:0;top:0;width:${file.w}px;height:${file.h}px;max-width:none;transform-origin:0 0;will-change:transform;visibility:hidden;transform:${tf(crops.length - 1)}`;
+    layer.appendChild(rv);
+  }
+  // (wyfilm-max, October 29: half pixels filling the cap, the orchestrator's pick) THE HELD FRAME: the film's first frame
+  // at full pixels over the film while it holds (the hold, and the reversed film's last frames), where the picture
+  // stands at 1:1 on the page's last window; gone at the first frame that moves. ?endfirst=0: the film's own hold
+  const fs = el instanceof HTMLVideoElement && f.first && file.w < Fw - 2 && q.get('endfirst') !== '0' ? document.createElement('img') : null;
+  if (fs) {
+    fs.alt = ''; fs.decoding = 'async';
+    fs.style.cssText = `position:absolute;left:0;top:0;width:${Fw}px;height:${f.frame.H * f.dpr}px;max-width:none;transform-origin:0 0;opacity:0;transform:${tf(0, 1)}`;
+    layer.appendChild(fs);
+  }
   host.appendChild(layer);
-  let ok = false, failed = false;
-  const stat = { fetchMs: 0, bytes: 0, played: 0, error: '' };
+  let ok = false, failed = false, revOk = false, firstOk = false;
+  const stat = { fetchMs: 0, bytes: 0, played: 0, error: '', backs: 0, revError: '', firstError: '' };
+  // decoded beside the film's fetch; the film plays without it if it fails
+  const firstIn = fs && f.first ? (async () => {
+    for (const src of [f.first!.avif, f.first!.jpg]) { fs.src = base + src; try { await fs.decode(); firstOk = true; return; } catch { /* the next */ } }
+    stat.firstError = 'the held frame did not decode';
+  })() : null;
   const t0 = performance.now();
   try {
     if (el instanceof HTMLImageElement) {
@@ -534,16 +641,44 @@ export async function mountEndFilm(host: HTMLElement, w: FilmWindow, foot: FootP
         el.load();
       });
     }
+    if (firstIn) await firstIn;
     stat.fetchMs = Math.round(performance.now() - t0);
     ok = true;
   } catch (e) {
     failed = true; stat.error = String((e as Error)?.message ?? e); layer.remove();
+    // a full-pixel film that did not come (the media host out of reach): the capped films
+    if (file.full) { const q2 = new URLSearchParams(q); q2.set('filmfull', '0'); return mountEndFilm(host, w, foot, q2); }
     return null;
   }
+  if (rv && revFile) void (async () => {
+    try {
+      const r = await fetch(filmHref(revFile) as string);
+      if (!r.ok) throw new Error(`${r.status}`);
+      rv.src = URL.createObjectURL(await r.blob());
+      await new Promise<void>((res, rej) => {
+        rv.addEventListener('loadeddata', () => res(), { once: true });
+        rv.addEventListener('error', () => rej(new Error(rv.error?.message || 'the reversed film did not decode')), { once: true });
+        rv.load();
+      });
+      revOk = true;
+    } catch (e) { stat.revError = String((e as Error)?.message ?? e); }
+  })();
   const DUR = ((f.frames - 1) / f.fps) * 1000;
-  let anim: Animation | null = null, mode: 'off' | 'play' | 'paused' | 'end' = 'off', ended: (() => void) | null = null;
+  let anim: Animation | null = null, mode: 'off' | 'play' | 'paused' | 'end' | 'back' = 'off', ended: (() => void) | null = null;
   const v = el instanceof HTMLVideoElement ? el : null;
   const finish = (): void => { const e = ended; ended = null; e?.(); };
+  // the held frame over the film's hold (to its first moving frame, lead + 1) or the reversed film's (from its first
+  // held frame, frames - 1 - lead), on the film's own clock
+  let held: Animation | null = null;
+  const hold = (reversed: boolean): Animation | null => {
+    held?.cancel(); held = null;
+    if (!fs || !firstOk) return null;
+    const o = reversed ? (f.frames - 1 - f.lead) / (f.frames - 1) : (f.lead + 1) / (f.frames - 1);
+    const [a, b] = reversed ? [0, 1] : [1, 0];
+    held = fs.animate([{ opacity: a }, { opacity: a, offset: o }, { opacity: b, offset: o }, { opacity: b }], { duration: DUR, easing: 'linear', fill: 'forwards' });
+    return held;
+  };
+  const unhold = (): void => { held?.cancel(); held = null; if (fs) fs.style.opacity = '0'; };
   return {
     name: f.name,
     ready: () => ok && !failed,
@@ -551,12 +686,16 @@ export async function mountEndFilm(host: HTMLElement, w: FilmWindow, foot: FootP
       anim?.cancel();
       layer.style.visibility = 'visible';
       if (!v) { mode = 'end'; return; }
+      if (rv) { rv.pause(); rv.style.visibility = 'hidden'; }
+      v.style.visibility = '';
       mode = 'play';
       v.currentTime = 0;
       const started = v.play();
       anim = v.animate([...Array(f.lead).fill(0).map(() => ({ transform: tf(0) })), ...crops.map((_, j) => ({ transform: tf(j) }))], { duration: DUR, easing: 'linear', fill: 'forwards' });
+      const h = hold(false);
       try { await started; } catch { /* (refused: it ends below) */ }
       if (anim) anim.currentTime = v.currentTime * 1000;
+      if (h) h.currentTime = v.currentTime * 1000;
       await new Promise<void>((res) => {
         ended = res;
         const end = (): void => { v.removeEventListener('ended', end); if (mode === 'play') { mode = 'end'; stat.played++; v.style.transform = tf(crops.length - 1); } finish(); };
@@ -564,26 +703,61 @@ export async function mountEndFilm(host: HTMLElement, w: FilmWindow, foot: FootP
         window.setTimeout(() => { if (mode === 'play' && v.currentTime * 1000 >= DUR - 50) end(); }, DUR + 900);
       });
     },
-    pause: () => { if (mode !== 'play' || !v) return; mode = 'paused'; v.pause(); anim?.pause(); finish(); },
+    pause: () => { if (mode !== 'play' || !v) return; mode = 'paused'; v.pause(); anim?.pause(); held?.pause(); finish(); },
     resume: async () => {
       if (mode !== 'paused' || !v) return;
       mode = 'play';
-      const started = v.play(); anim?.play();
+      const started = v.play(); anim?.play(); held?.play();
       try { await started; } catch { /* */ }
       if (anim) anim.currentTime = v.currentTime * 1000;
+      if (held) held.currentTime = v.currentTime * 1000;
       await new Promise<void>((res) => {
         ended = res;
         const end = (): void => { v.removeEventListener('ended', end); if (mode === 'play') { mode = 'end'; stat.played++; v.style.transform = tf(crops.length - 1); } finish(); };
         v.addEventListener('ended', end);
       });
     },
-    cut: () => { anim?.cancel(); layer.style.visibility = 'visible'; mode = 'end'; if (v) { v.style.transform = tf(crops.length - 1); try { v.currentTime = v.duration || DUR / 1000; } catch { /* */ } } },
-    off: () => { anim?.cancel(); anim = null; finish(); if (v) { v.pause(); v.style.transform = tf(0); try { v.currentTime = 0; } catch { /* */ } } layer.style.visibility = 'hidden'; mode = 'off'; },
-    info: () => ({ film: f.name, file: file.file, codec: file.codec, w: file.w, h: file.h, mb: +(file.bytes / 1e6).toFixed(2), k: +pick!.k.toFixed(3), ready: ok, failed, mode, ...stat, t: v ? +v.currentTime.toFixed(3) : null, crop0: crops[0].map((x) => +x.toFixed(1)), crop1: crops[crops.length - 1].map((x) => +x.toFixed(1)) }),
+    cut: () => { anim?.cancel(); unhold(); layer.style.visibility = 'visible'; mode = 'end'; if (v) { v.style.transform = tf(crops.length - 1); try { v.currentTime = v.duration || DUR / 1000; } catch { /* */ } } },
+    off: () => { anim?.cancel(); anim = null; unhold(); finish(); if (v) { v.pause(); v.style.transform = tf(0); v.style.visibility = ''; try { v.currentTime = 0; } catch { /* */ } } if (rv) { rv.pause(); rv.style.visibility = 'hidden'; } layer.style.visibility = 'hidden'; mode = 'off'; },
+    canBack: () => revOk && !failed,
+    back: async () => {
+      if (!rv || !revOk || !v) return;
+      // where the tilt stands, mirrored: the reversed film's time (its end, or where the way up stopped it)
+      const at = mode === 'end' || mode === 'off' ? DUR / 1000 : Math.min(DUR / 1000, v.currentTime);
+      anim?.cancel(); anim = null; finish();
+      mode = 'back';
+      v.pause();
+      const keys = crops.map((_, j) => ({ transform: tf(crops.length - 1 - j) }));
+      const back = rv.animate([...keys, ...Array(f.lead).fill(0).map(() => ({ transform: tf(0) }))], { duration: DUR, easing: 'linear', fill: 'forwards' });
+      back.pause();
+      const h = hold(true);
+      h?.pause();
+      rv.currentTime = Math.max(0, DUR / 1000 - at);
+      back.currentTime = rv.currentTime * 1000;
+      if (h) h.currentTime = back.currentTime;
+      await new Promise<void>((r) => { if (!rv.seeking) r(); else { rv.addEventListener('seeked', () => r(), { once: true }); window.setTimeout(r, 400); } });
+      rv.style.visibility = 'visible'; v.style.visibility = 'hidden';
+      layer.style.visibility = 'visible';
+      const started = rv.play();
+      back.play(); h?.play();
+      try { await started; } catch { /* (refused: it ends below) */ }
+      back.currentTime = rv.currentTime * 1000;
+      if (h) h.currentTime = back.currentTime;
+      await new Promise<void>((res) => {
+        let gone = false;
+        const end = (): void => { if (gone) return; gone = true; rv.removeEventListener('ended', end); res(); };
+        rv.addEventListener('ended', end);
+        window.setTimeout(end, DUR - Number(back.currentTime ?? 0) + 900);
+      });
+      stat.backs++;
+      mode = 'off';
+    },
+    info: () => ({ film: f.name, file: file.file, rev: revFile?.file ?? null, revReady: revOk, first: fs ? firstOk : null, full: !!file.full, codec: file.codec, w: file.w, h: file.h, mb: +(file.bytes / 1e6).toFixed(2), k: +pick!.k.toFixed(3), ready: ok, failed, mode, ...stat, t: v ? +v.currentTime.toFixed(3) : null, crop0: crops[0].map((x) => +x.toFixed(1)), crop1: crops[crops.length - 1].map((x) => +x.toFixed(1)) }),
     at: async (j) => {
       anim?.cancel(); anim = null;
       if (!v) return;
       v.pause(); v.style.transform = tf(j - f.lead); v.currentTime = (j + 0.5) / f.fps;
+      held?.cancel(); held = null; if (fs) fs.style.opacity = firstOk && j <= f.lead ? '1' : '0';
       await new Promise<void>((r) => { v.addEventListener('seeked', () => r(), { once: true }); window.setTimeout(r, 2000); });
       layer.style.visibility = 'visible'; mode = 'end';
     },

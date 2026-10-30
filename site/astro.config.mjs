@@ -18,6 +18,11 @@ const cacheDir = port && /^\d+$/.test(port) ? `node_modules/.vite-${port}` : und
 // it this one boolean as __DEV_TOOLS__.
 const devTools = !(process.env.PUBLISH === '1' && process.env.PUBLIC_REVIEW !== '1');
 
+// A file over Pages' 25 MiB in lib/media.ts's MEDIA_DIRS with no media host given (October 30, the Wyoming room's
+// full-pixel films): served from the site itself in a build that is not published (the dev server, Jack's review
+// build), so they can be seen before the bucket exists; passed over in a PUBLISH=1 build, as before.
+const mediaLocal = process.env.PUBLISH !== '1';
+
 // Static output. Photographs are served from public/photos, written there by
 // the pipeline (pipeline/run.sh); content comes from ../content/photography.
 // `site` is the registered domain: share tags, the canonical link and the
@@ -29,6 +34,6 @@ export default defineConfig({
   vite: {
     ...(cacheDir ? { cacheDir } : {}),
     server: { fs: { allow: ['..'] } },
-    define: { __DEV_TOOLS__: JSON.stringify(devTools) },
+    define: { __DEV_TOOLS__: JSON.stringify(devTools), __MEDIA_LOCAL__: JSON.stringify(mediaLocal) },
   },
 });

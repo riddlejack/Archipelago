@@ -157,10 +157,14 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   const TOTAL = LEAD + SECS;
   const PITCH = num('pitch', 45), ppm = num('ppm', 100), D = num('D', 400), KPOW = num('kpow', 1);
   const P = PITCH * RAD, sinP = Math.sin(P), cosP = Math.cos(P);
-  const screens = num('screens', 6), ahead = num('ahead', 2), behind = num('behind', 2);
+  // (wyseam, October 29; the orchestrator, after Jack saw the earlier ground with a hard edge on a loaded Mac: a strip must be
+  // ready before it comes into view) `ahead` 4 past the window's foot while the page moves (was 2), `far` 12 at rest
+  // (was 8), and a strip kept `keepBehind` 9 above the window's top before it is let go (was 3), so the way back up
+  // meets strips, not the sketch. ?ahead=2&far=8&keepBehind=2: as before.
+  const screens = num('screens', 6), ahead = num('ahead', 4), behind = num('behind', 2), keepBehind = Math.max(behind, num('keepBehind', 9));
   // strips held: `first` drawn under the photograph (five screens: a scroll begun at the release has that much made);
   // `ahead` past the window's foot are made whatever the page is doing; out to `far` only while the page is still
-  const FIRST = num('first', 3), MORE = num('more', 15), FAR = Math.max(ahead, num('far', 8)), KEEP = num('keep', 0) !== 0;
+  const FIRST = num('first', 3), MORE = num('more', 15), FAR = Math.max(ahead, num('far', 12)), KEEP = num('keep', 0) !== 0;
   const RIDE_TRIS = num('sageTris', 6_000_000), MOVE_TRIS = num('mtris', 1_150_000), MOVE_TIER = num('mtier', 2);
   const shed = num('shed', 1) !== 0;
   // the far bank's trees in the move (October 9, the trees builder). The island's trees choose their blades by their
@@ -1297,7 +1301,9 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   // gradient mask (the sketch under it shows through), and goes to none on FADE_MS as the strip beside it comes in on
   // its own fade; a strip with both neighbours made has no mask at all. ?stripFade=150 (ms; 0: the cut, as before)
   // ?feather=40 (CSS px; 0: none)
-  const FADE_MS = num('stripFade', 150), FEATHER = num('feather', 40);
+  // (wyseam, October 29) the feather where a strip meets the sketch 96 px (was 40): a strip that comes late reads as
+  // the same ground coming into focus, not a line across it. ?feather=40: as before
+  const FADE_MS = num('stripFade', 150), FEATHER = num('feather', 96);
   const MASK = 'linear-gradient(to bottom, transparent 0px, #000 var(--wy-ft), #000 calc(100% - var(--wy-fb)), transparent 100%)';
   let maskReg = false;
   const featherOff = new Map<number, number>();
@@ -1421,7 +1427,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     const foot = Math.floor((y + H - 1) / SH), lo = Math.floor(y / SH) - behind, hi = foot + (still ? FAR : ahead);
     let best: Piece | null = null, bd = 1e9;
     for (const p of pieces) {
-      if (p.k < lo - 1 || p.k > foot + FAR + 1) { if (p.state === 'done' && !KEEP) dropPiece(p); continue; }
+      if (p.k < Math.floor(y / SH) - keepBehind - 1 || p.k > foot + FAR + 1) { if (p.state === 'done' && !KEEP) dropPiece(p); continue; }
       if (p.k < lo || p.k > hi || p.state !== 'empty') continue;
       const d = Math.abs(p.k - c) - (p.k > c ? 0.75 : 0);
       if (d < bd) { bd = d; best = p; }
@@ -1487,7 +1493,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     const dt = lastRaf ? now - lastRaf : 0;
     lastRaf = now;
     if (manual !== null) return;
-    if ((state !== 'down' && state !== 'up') || prepping) return;
+    if ((state !== 'down' && state !== 'up') || prepping || backing) return; // (the film's way up has no live clock)
     // a display faster than 90 Hz: the move is drawn on every second frame (a clean 60; it costs 7 to 12 ms a frame)
     if (HALF_RATE && gov.period < 11.8 && now - lastMoveDraw < gov.period * 1.5) return;
     moveDt.push(lastMoveDraw ? now - lastMoveDraw : dt);
@@ -1546,7 +1552,31 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     if (state === 'cover') void play('down');
     else if (state === 'loading') { pending = true; if (nearly && !free && !growing && !reduce.matches) { note('scrolled when nearly ready: the photograph grows now'); growing = o.grow?.(true) ?? null; } }
   };
-  back = () => { if (state !== 'end' || o.skipMove) return; if (free) return rearm(); block(true); void play('up'); };
+  // (wyfilm-max, October 29) THE WAY UP FROM THE FILM: its reversed file, once here (Film.back), in place of the live
+  // move run backwards (Jack: scrolling up plainly ran live, slowing and stuttering): the page held at its top, the room's work waiting as on the way down, the film from the first piece
+  // back to his pose with the photograph dissolving in over its last 0.4 s, then the photograph back in the column as
+  // after the live way up (finish 'cover'). Not here yet, reduced motion, or ?wyfilm=0: the live way up as before.
+  let backing = false;
+  const filmBack = async (): Promise<void> => {
+    if (!film) return;
+    backing = true;
+    state = 'up';
+    o.onState?.(state);
+    block(true);
+    note('up: the film backwards');
+    let end: () => void = () => undefined;
+    if (HUSH) hush = new Promise<void>((r) => (end = r));
+    try { await film.back(cover); } finally { hush = null; end(); backing = false; }
+    finish('cover');
+    film.done(0);
+  };
+  back = () => {
+    if (state !== 'end' || o.skipMove) return;
+    if (free) return rearm();
+    block(true);
+    if (film?.canBack() && !reduce.matches && manual === null) void filmBack();
+    else void play('up');
+  };
 
   // ---- under the photograph: the first screen's pieces, then the move's resolution and its path once, unseen. Then
   // the scene is ready ('cover': the first scroll plays the move) and more pieces are made while he looks.

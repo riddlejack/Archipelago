@@ -59,7 +59,7 @@ export function mountEnding(api: EndingApi) {
   const { q, host } = api;
   const num = (k: string, d: number): number => (q.has(k) && q.get(k) !== '' && Number.isFinite(Number(q.get(k))) ? Number(q.get(k)) : d);
   const SECS = num('endSecs', 2), FADE = 0.35;
-  const st = { phase: 'off' as 'off' | 'prep' | 'up' | 'held' | 'leaving', v: 1, plays: 0, film: false };
+  const st = { phase: 'off' as 'off' | 'prep' | 'up' | 'held' | 'leaving' | 'back', v: 1, plays: 0, film: false, backs: 0 };
   if (q.get('ending') === '0') return st;
   const veil = document.createElement('div');
   const full = !!getEvening()?.full;
@@ -264,6 +264,45 @@ export function mountEnding(api: EndingApi) {
     const go = (film as EndFilm).resume();
     void go.then(() => { if (id === run && st.phase === 'up') { st.phase = 'held'; st.v = 0; } });
   };
+  // (wyfilm-max, October 29) THE TILT BACK. Jack: going back up over the recorded camera move did not reverse it; the frame was left sitting still beneath the photographs. Going up off the ground's last
+  // window, the page is held there (as on the way down) while the tilt runs back on its clock to the strips' own view
+  // (the reversed film, Film.back; else the live tilt backwards, from where it stands), then the picture is put away
+  // over strips that show the same and the page is let go. Reduced motion, ?endturn=0, or ?wyhold=0: as before (the
+  // picture goes down with the page).
+  const TURN = q.get('endturn') !== '0' && !reduced;
+  let turning = false;
+  const tiltBack = (id: number): Promise<void> => new Promise((res) => {
+    const u0 = uOf(st.v), t0 = performance.now();
+    let last = 0;
+    const f = (now: number): void => {
+      if (id !== run) return res();
+      const u = u0 - (performance.now() - t0) / 1000;
+      if (now - last > 12) {
+        last = now;
+        st.v = 1 - ease(Math.min(1, Math.max(0, (u - FADE * 0.5) / SECS)));
+        api.place(st.v);
+        void api.drawOnce();
+      }
+      if (u <= FADE * 0.5) { st.v = 1; res(); return; }
+      requestAnimationFrame(f);
+    };
+    requestAnimationFrame(f);
+  });
+  const turnBack = async (): Promise<void> => {
+    if (turning) return;
+    turning = true;
+    const id = ++run;
+    holdOn();
+    holdY = lastTop();
+    window.scrollTo(0, holdY);
+    st.phase = 'back';
+    if (st.film && film?.canBack()) await film.back();
+    else if (!st.film) await tiltBack(id);
+    st.backs++;
+    if (id === run) await away(++run);
+    holdOff();
+    turning = false;
+  };
   /** (wyend) `cut`: its last frame at once (reduced motion, or laid as the page comes up onto it); `held`: the hold is on */
   const playFilm = async (cut = reduced, held = false): Promise<void> => {
     const f = film as EndFilm;
@@ -332,7 +371,10 @@ export function mountEnding(api: EndingApi) {
         else if (y > lastTop() + 2) void play('cut');
         return;
       }
-      if (st.phase === 'prep' || footSeen() || pastFoot()) return; // laid on the page: it goes with it, and plays on
+      // going up off the ground's last window: the tilt back (above)
+      // (a film whose reversed file is not here yet: the picture goes down with the page, as before)
+      if (TURN && (st.phase === 'held' || st.phase === 'up') && (!st.film || film?.canBack()) && y < lastTop() - 2 && was >= lastTop() - 2) { void turnBack(); return; }
+      if (st.phase === 'prep' || st.phase === 'back' || footSeen() || pastFoot()) return; // laid on the page: it goes with it, and plays on
       void away(++run); // the page has gone up off it
       return;
     }
