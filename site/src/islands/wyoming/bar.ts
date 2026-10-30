@@ -196,13 +196,15 @@ function layer(q: N, o: Lat, share: N, fw: N, sh: N, dry: N, under: { col: N; sl
   // the edge no sharper than a tap's footprint
   const aa = clamp(fw.div(max(r.mul(o.cell), 1e-4)).mul(0.5), 0.04, 0.6);
   const mk = float(1).sub(smoothstep(float(1).sub(aa), float(1).add(aa), t)).mul(there);
-  // the dome: height 0.5 of the radius, its slope by the cap's (t / sqrt(1 - t^2)), held under 1.4
+  // the dome: height 0.5 of the radius, its slope by the cap's (t / sqrt(1 - t^2)), held under 1.4; falling away from
+  // the middle (the height's slope points in: until October 29 it pointed out, and every stone was lit as a dimple,
+  // bright on the side away from the sun, dark toward it, under its own shadow cast the right way: Jack found the shading did not always fit the light)
   const tt = min(t, 0.93);
   const k = tt.div(sqrt(float(1).sub(tt.mul(tt)))).mul(0.5);
   const grad = vec2(e.x, e.y.div(asp));
   const gw = vec2(grad.x.mul(ax.x).sub(grad.y.mul(ax.y)), grad.x.mul(ax.y).add(grad.y.mul(ax.x)));
   const dir = gw.div(max(length(gw), 1e-5));
-  const slope = back(dir).mul(min(k, 1.4));
+  const slope = back(dir).mul(min(k, 1.4)).negate();
   // the shadow it casts: the stone's ellipse moved toward the anti-sun by its height (0.5 r) times the sun's run
   const hm = r.mul(o.cell).mul(0.5);
   const shL = rot(sh).mul(hm).div(o.cell);
