@@ -39,7 +39,8 @@
 // &stones3d=0 the bar's stones painted only, not stood up (cobbles.ts; before October 30), &stones3d=check the stones as
 // flat magenta discs over their paint in green, to see that the two agree; &stonesPx=<lo>,<hi> the stones' relief from
 // none to whole between these radii on screen (device px; cobbles.ts FADE_PX), &stonesPeb=<k> the pebbles' at k times
-// those (PEB_FADE), &stoneSets=cobbles the pebbles painted, &stoneShade=0 no shade of the stones on each other;
+// those (PEB_FADE), &stoneSets=cobbles the pebbles painted, &stoneShade=0 no shade of the stones on each other,
+// &stonesWatch=1 counts in __wyoming.info() the stones that come in already standing (pops);
 // &barGraze=0 the painted stones lit as from overhead however low the eye (bar.ts GRAZE; before October 30);
 // &shore=0 no stony margin on the banks away from the bar (bar.ts shoreHand; before October 29); &grassTint=0 the
 // tufts straw on the meadow too (MEADOW_TUFT); &grassWhole=0 the tufts thinned as the shrubs are, not left out whole
@@ -768,6 +769,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
           pebFade,
           sets: q.get('stoneSets') === 'cobbles' ? 'cobbles' : 'all',
           shade: q.get('stoneShade') !== '0',
+          watch: q.get('stonesWatch') === '1',
         }));
         ctx.onDispose(() => c.dispose());
         parts.push(...c.meshes);

@@ -240,7 +240,7 @@ export interface Cobbles {
   hide(): void;
   /** make the drawn set again at the next update */
   refresh(): void;
-  stats(): { stones: number; tiles: number; drawn: number[]; pebbles: number; triangles: number; lastMs: number; worstMs: number; composeMs: number; composes: number; worker: boolean };
+  stats(): { stones: number; tiles: number; drawn: number[]; pebbles: number; pending: number; pops?: number; lodChanges?: number; popLog?: number[][]; triangles: number; lastMs: number; worstMs: number; composeMs: number; composes: number; worker: boolean };
   dispose(): void;
 }
 
@@ -255,6 +255,8 @@ export interface CobbleOptions {
   check?: boolean;
   /** the relief's sizes on screen (device px of radius: none, whole), FADE_PX by default */
   fadePx?: [number, number];
+  /** for the checks (?stonesWatch=1): count the stones that come into the drawn set already standing (pops) */
+  watch?: boolean;
   /** false: no shade from the stones near a stone on it (stoneShade) */
   shade?: boolean;
   /** the pebbles' relief at this many times the cobbles' sizes on screen (PEB_FADE) */
@@ -313,6 +315,7 @@ export function createCobbles(o: CobbleOptions): Cobbles {
   let last = { e: NaN, n: NaN, up: NaN, ppr: 0, fx: 0, fy: 0, fz: 0 };
   let hidden = false;
   let lastMs = 0, worstMs = 0, composeMs = 0, composes = 0, pendingN = 0, pebbles = 0;
+  const watch = o.watch ? { was: new Map<number, number>(), now: new Map<number, number>(), pops: 0, lodChanges: 0, log: [] as number[][] } : null;
   // the farthest a stone of radius r stands in any relief, at px a radian ppr
   const reach = (r: number, ppr: number, k = 1): number => (r * ppr) / (fade.lo.value * k);
   // the pebbles stand up nearer than the cobbles (their sizes on screen PEB_FADE times the cobbles')
@@ -405,6 +408,7 @@ export function createCobbles(o: CobbleOptions): Cobbles {
       composes++;
       for (const d of draws) d.count = 0;
       pebbles = 0;
+      if (watch) watch.now = new Map();
       const lo = fade.lo.value as number;
       const Rd = reach(R_SET[1], ppr) + MARGIN;
       for (let i = Math.floor((e - Rd) / TILE); i <= Math.floor((e + Rd) / TILE); i++)
@@ -431,12 +435,27 @@ export function createCobbles(o: CobbleOptions): Cobbles {
               if ((rM * ppr) / (lo * D[b + 11]) + MARGIN < dist) continue;
               if (inView === 0 && !sphereIn(D[b], su, D[b + 2], rM * 1.3 + MARGIN + WIDEN * dist)) continue;
               const px = (rM * ppr) / Math.max(dist, 0.05);
-              draws[px > lodPx[2] ? 3 : px > lodPx[1] ? 2 : px > lodPx[0] ? 1 : 0].put(D, b);
+              const lod = px > lodPx[2] ? 3 : px > lodPx[1] ? 2 : px > lodPx[0] ? 1 : 0;
+              draws[lod].put(D, b);
+              if (watch) {
+                // (o.watch: a stone drawn now with any relief that was not drawn at the last making is a pop)
+                const id = D[b + 16] * 1e10 + (D[b + 17] + 50000) * 1e5 + (D[b + 18] + 50000);
+                const k2 = D[b + 11], lo2 = lo * k2, hi2 = (fade.hi.value as number) * k2;
+                const t = Math.min(1, Math.max(0, (px - lo2) / (hi2 - lo2)));
+                if (t * t * (3 - 2 * t) > 0.02 && !watch.was.has(id) && sphereIn(D[b], su, D[b + 2], -rM)) {
+                  watch.pops++;
+                  if (watch.log.length < 40) watch.log.push([Math.round(dist * 10) / 10, Math.round(px), D[b + 16], composes]);
+                }
+                const l0 = watch.was.get(id);
+                if (l0 !== undefined && l0 !== lod) watch.lodChanges++;
+                watch.now.set(id, lod);
+              }
               if (s === 0) pebbles++;
             }
           }
         }
       for (const d of draws) d.done(!hidden);
+      if (watch) watch.was = watch.now;
       composeMs = performance.now() - t1;
       lastMs = performance.now() - t0;
       worstMs = Math.max(worstMs, lastMs);
@@ -454,7 +473,7 @@ export function createCobbles(o: CobbleOptions): Cobbles {
       let stones = 0;
       for (const t of tiles.values()) for (const s of t.sets) stones += s ? s.count : 0;
       const r = (x: number): number => Math.round(x * 100) / 100;
-      return { stones, tiles: tiles.size, drawn: draws.map((d) => d.count), pebbles, triangles: draws.reduce((a, d) => a + d.count * d.tris, 0), lastMs: r(lastMs), worstMs: r(worstMs), composeMs: r(composeMs), composes, worker: !!worker };
+      return { stones, tiles: tiles.size, drawn: draws.map((d) => d.count), pebbles, pending: pendingN, ...(watch ? { pops: watch.pops, lodChanges: watch.lodChanges, popLog: watch.log } : {}), triangles: draws.reduce((a, d) => a + d.count * d.tris, 0), lastMs: r(lastMs), worstMs: r(worstMs), composeMs: r(composeMs), composes, worker: !!worker };
     },
     dispose(): void {
       worker?.terminate();
