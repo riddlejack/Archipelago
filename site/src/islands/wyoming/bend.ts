@@ -36,6 +36,11 @@
 // for trees under FAR_HAND_PX's 24 to 32 px a metre: farther than about 130 to 175 m); &fartrees=all FAR_HAND at any size;
 // &handKeep= the share of their blades those trees keep (FAR_HAND_KEEP, 0.7); &willowDetail= &cottonwoodDetail=
 // those kinds' factor on their size for their level of detail (KIND_DETAIL: 3, max detail's, and 2; 1 is before October 29);
+// &stones3d=0 the bar's stones painted only, not stood up (cobbles.ts; before October 30), &stones3d=check the stones as
+// flat magenta discs over their paint in green, to see that the two agree; &stonesPx=<lo>,<hi> the stones' relief from
+// none to whole between these radii on screen (device px; cobbles.ts FADE_PX), &stonesPeb=<k> the pebbles' at k times
+// those (PEB_FADE), &stoneSets=cobbles the pebbles painted, &stoneShade=0 no shade of the stones on each other;
+// &barGraze=0 the painted stones lit as from overhead however low the eye (bar.ts GRAZE; before October 30);
 // &shore=0 no stony margin on the banks away from the bar (bar.ts shoreHand; before October 29); &grassTint=0 the
 // tufts straw on the meadow too (MEADOW_TUFT); &grassWhole=0 the tufts thinned as the shrubs are, not left out whole
 // (sage/lod.ts GRASS_WHOLE, 0.4; both before October 29);
@@ -64,6 +69,7 @@ import { makeBendSky, makeValley, valleyStops, type Valley } from './valley';
 import { FAR_HAND, FAR_HAND_KEEP, FAR_HAND_PX, KIND_DETAIL, createTrees, warmTrees, type Trees } from './trees';
 import { barOver, loadFlow, riverMaterial, riverMesh } from './river';
 import { barCobbles, driftWood, loadBarSheet, shoreHand, type DriftPiece } from './bar';
+import { FADE_PX, MAX_FADE_PX, PEB_FADE, createCobbles, type Cobbles } from './cobbles';
 import { downVantage, poseVantage, type Pose, type Vantage } from './views';
 import { farAir } from './world';
 import { makeLip } from './lip';
@@ -426,6 +432,9 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
   let meshH: ((e: number, n: number) => number) | null = null;
   /** the slab's mesh as drawn, for the plants' shade to lie on (sage/lattice-ground.ts) */
   let slabGeo: BufferGeometry | null = null;
+  /** the bar's cobbles as stones (cobbles.ts), laid in ground(), kept about the eye by the build's frames */
+  let cobbles: Cobbles | null = null;
+  const stonesArg = q.get('stones3d');
   let placement: Placement | null = null;
   // the sage's library, placement, cells and far blocks, made ready in workers beside the ground (sage/prepare.ts)
   let prep: PreparedSage | null = null;
@@ -699,7 +708,12 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       }
       // the bar: river cobble grown stone by stone from its lie and its height over the water (bar.ts, round three,
       // builder W2); &bar=mottle builder W's mottled paint (river.ts barOver), &bar=paint the ground's own
-      if (barHand) gm.colorNode = barCobbles(gm.colorNode as N, { L: light, T: tex, lat: LAT, noise: w.textures.noise, hand: barHand, e0: cut.e0, n0: cut.n0, centre, flatOnly: q.get('barFar') === '1' });
+      // (the stones cobbles.ts stands up, and their relief's sizes on screen, for the paint's GRAZE)
+      const stonesOn = !!barHand && stonesArg !== '0' && stonesArg !== 'check';
+      const fadeAsked = (q.get('stonesPx') ?? '').split(',').map(Number);
+      const fadePx: [number, number] = fadeAsked.length === 2 && fadeAsked.every(Number.isFinite) ? (fadeAsked as [number, number]) : ctx.detailMax ? MAX_FADE_PX : FADE_PX;
+      const pebFade = num('stonesPeb', PEB_FADE);
+      if (barHand) gm.colorNode = barCobbles(gm.colorNode as N, { L: light, T: tex, lat: LAT, noise: w.textures.noise, hand: barHand, e0: cut.e0, n0: cut.n0, centre, flatOnly: q.get('barFar') === '1', mark: stonesArg === 'check', graze: q.get('barGraze') !== '0', ...(stonesOn ? { solid: { px: fadePx, peb: pebFade } } : {}) });
       else if (barArg === 'mottle') gm.colorNode = barOver(gm.colorNode as N, { L: light, T: tex, lat: LAT, noise: w.textures.noise, e0: cut.e0, n0: cut.n0 });
       // ---- SATELLITE: the far sage stepped down (the build's STEPPED DOWN). Where a governor step has handed shrubs over
       // from their cards (a shrub's size in the pass's pixels a metre between the full scale's cut, lo, and the step's,
@@ -731,6 +745,34 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       slabGeo = slab.geometry;
       slab.name = 'wyoming bend ground';
       const parts: Mesh[] = [slab];
+      // the bar's cobbles and large cobbles stood up as stones over their paint, about the eye (cobbles.ts; Jack, October 29: the stones looked flat); &stones3d=0 the paint alone
+      if (barHand && stonesArg !== '0') {
+        const c = (cobbles = createCobbles({
+          source: {
+            lat: LAT,
+            hand: barHand.image.data as Uint8Array,
+            a: tex.a.image.data as Uint8Array,
+            noise: w.textures.noise.image.data as Uint8Array,
+            centre,
+            slab: { heights: Float32Array.from({ length: slabGeo.getAttribute('position').count }, (_, k) => slabGeo!.getAttribute('position').getY(k)), rect },
+            water: { surface: pl.surface, channel: pl.channel },
+            e0: cut.e0,
+            n0: cut.n0,
+          },
+          L: light,
+          U: Us,
+          noise: w.textures.noise,
+          max: ctx.detailMax,
+          check: stonesArg === 'check',
+          fadePx,
+          pebFade,
+          sets: q.get('stoneSets') === 'cobbles' ? 'cobbles' : 'all',
+          shade: q.get('stoneShade') !== '0',
+        }));
+        ctx.onDispose(() => c.dispose());
+        parts.push(...c.meshes);
+        if (ctx.detailMax) ctx.lifted('wyoming bar stones: stood up twice as far out, each level of detail at half the size on screen');
+      }
       // the drift wood his frame shows on the bar (bend.json bar.drift, MODELLED); &drift=0 takes it off
       if (q.get('drift') !== '0' && (bend as { bar?: { drift?: DriftPiece[] } }).bar?.drift) parts.push(driftWood((bend as unknown as { bar: { drift: DriftPiece[] } }).bar.drift, light, (e, n) => H1(e, n), cut.e0, cut.n0, w.textures.noise));
       if (q.get('still') !== '0' && q.get('water') !== 'engine') {
@@ -776,6 +818,8 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         mesh.renderOrder = ctx.order.ground;
         group.add(mesh);
       }
+      // the stones before the ground: the bar's paint under them (its costliest pixels) is then not drawn at all
+      if (cobbles) for (const m of cobbles.meshes) m.renderOrder = ctx.order.ground - 0.5;
       lap('meshes ms');
       mark('ground ready');
       return group;
@@ -790,6 +834,18 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       const H = meshH;
       if (!pl || !Us || !H || !light) throw new Error('wyoming bend: build before ground');
       const camera = ctx.camera;
+      const stones = cobbles;
+      if (stones) {
+        // made with the reveal's pipelines though no stone is near the first view (no compile on the first one seen);
+        // gone at the floor (the paint stays), back as the floor is left
+        ctx.onDispose(ctx.forCompile(() => {
+          const was = stones.meshes.map((m) => m.visible);
+          for (const m of stones.meshes) m.visible = true;
+          return () => stones.meshes.forEach((m, k) => { m.visible = was[k]; });
+        }));
+        ctx.onDispose(ctx.governor.onFloor((on) => (on ? stones.hide() : stones.refresh())));
+        if (ctx.governor.floor) stones.hide();
+      }
       const sd = ctx.sunDirection;
       const toSun: [number, number, number] = [sd.z, sd.x, sd.y];
 
@@ -1073,7 +1129,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       // stepped clock draws the frame again until it is 0 (ctx.pending)
       {
         const s = sage, tr = trees;
-        ctx.onDispose(ctx.pending(() => (s?.stats().pending ?? 0) + (tr?.stats().pending ?? 0)));
+        ctx.onDispose(ctx.pending(() => (s?.stats().pending ?? 0) + (tr?.stats().pending ?? 0) + (stones?.pending() ?? 0)));
       }
 
       // ---- his family's trail ride along the river (riders.ts); on unless ?riders=off or ?touches=off
@@ -1122,6 +1178,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         if (cumulus && wantSky) cumulus.render(ctx.renderer, camera as PerspectiveCamera);
         if (drive) drive.frame(dt, frozen ?? t);
         if (trees) trees.update(dt, frozen ?? t, camera, sceneSize(ctx.renderer, drawn).y);
+        if (stones && !ctx.governor.floor) stones.update(camera);
         sky.visible = wantSky;
         if (wantSky) {
           sky.position.copy(camWorld);
@@ -1159,6 +1216,17 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         }
         if (sage) sage.forCompile();
         if (trees) trees.forCompile();
+        if (stones && !ctx.governor.floor) {
+          // (the stones about the opening view, from the worker)
+          ctx.rig.update(0);
+          camera.updateMatrixWorld();
+          syncUniforms();
+          for (let i = 0; i < 300; i++) {
+            stones.update(camera, true);
+            if (stones.pending() === 0) break;
+            await new Promise((r) => setTimeout(r, 5));
+          }
+        }
         timings['hold ms'] = Math.round(performance.now() - tHold);
         mark('plants filled');
       }
@@ -1189,6 +1257,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
           sage: sage ? { ...sage.stats(), library: undefined } : null,
           selection: drive ? drive.stats() : null,
           trees: trees ? { ...trees.stats(), library: undefined } : null,
+          stones: stones ? stones.stats() : null,
           rung: { level: ctx.governor.detail, lift: rungNow ? rungNow() : null, trees: trees ? { detail: trees.debug.detail, triangles: trees.budget.triangles, handKeep: trees.debug.handKeep } : null, sage: sage ? { detail: sage.debug.detail, triangles: sage.budget.triangles } : null },
           timings,
           load: loadLog,
