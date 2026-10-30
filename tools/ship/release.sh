@@ -23,7 +23,7 @@
 # The upload itself, once Jack has logged in (deploy.sh's header has the one-time setup), is deploy.sh without
 # --dry-run on the release branch this made: REF=release tools/ship/deploy.sh production (then preview).
 # Env: REF (default main), WORK (default ~/.cache/jackriddle-deploy, deploy.sh's), KEEP=1, and deploy.sh's PORT_A,
-# PORT_B and PUBLIC_FROM.
+# PORT_B, PUBLIC_FROM and the media host's MEDIA_BASE, MEDIA_BUCKET and MEDIA_OVER (tools/ship/MEDIA-HOST.md).
 set -euo pipefail
 M="$HOME/Documents/ChatGPT/Personal Website"
 REF=${REF:-main}
@@ -48,13 +48,13 @@ for kind in "${kinds[@]}"; do
     tail -25 "$O/dry-run.log" | sed 's/^/  /'
     exit 1
   fi
-  grep -E '^(publish|preview) build of|the islands page at|^(production|preview) upload|^cut check|^upload:|^gate check' "$O/dry-run.log" | sed 's/^ *//; s/^/  /'
+  grep -E '^(publish|preview) build of|the islands page at|media host|^(production|preview) upload|^cut check|^upload:|^gate check' "$O/dry-run.log" | sed 's/^ *//; s/^/  /'
   # an island visit with a failed request or an error (High places' two stairs films, aborted by the browser on Enter
   # before and after the cut alike, are expected); cut-check.mjs has already failed the run on any the cut alone has
   grep -E '^[a-z-]+: up .*(, [1-9][0-9]* failed|errors [1-9])' "$O/dry-run.log" | sed 's/^/  visit: /' || true
   largest=$(find "$O/upload" -type f -print0 | xargs -0 stat -f '%z %N' | sort -n | tail -1)
   echo "  largest file: $(( ${largest%% *} / 1048576 )).$(( ${largest%% *} % 1048576 * 10 / 1048576 )) MiB ${largest#* $O/upload}"
-  [[ ${KEEP:-0} == 1 ]] || rm -rf "$O/dist" "$O/upload" "$O/functions"
+  [[ ${KEEP:-0} == 1 ]] || rm -rf "$O/dist" "$O/upload" "$O/functions" "$O/media"
   echo "  passed"
 done
 echo "release $(git -C "$R" rev-parse --short release): every dry run passed; nothing was uploaded"

@@ -32,11 +32,19 @@
 #   6. no file over Pages' 25 MiB, fewer than 20,000 files, no .dev.vars or .env in the upload;
 #   7. preview: tools/ship/gate-check.mjs, the password checked with `wrangler pages dev` here (PORT_B, a throwaway
 #      password); production: no functions folder;
-#   8. `wrangler pages deploy upload`, run in $WORK/<kind> (not with --dry-run).
+#   8. `wrangler pages deploy upload`, run in $WORK/<kind> (not with --dry-run); before it, with a media host, the
+#      files over the limit up to its bucket (tools/ship/media-up.sh), so no page names a film the bucket lacks.
+# The media host (October 30, 2026; tools/ship/MEDIA-HOST.md): Pages takes no file over 25 MiB on any plan. After the
+# build, the files over MEDIA_OVER in site/src/lib/media.ts's MEDIA_DIRS leave the build for $WORK/<kind>/media. With
+# MEDIA_BASE set (the build's PUBLIC_MEDIA_BASE) the code fetches them from there, the visits get them from that
+# folder (fetched.mjs), and they go to the R2 bucket MEDIA_BUCKET before the upload; with none, the code plays the
+# smaller encodes and they are left out. A file over 25 MiB anywhere else still fails step 6.
 # The visits, the cut's keep rule and robots.txt follow the islands page's address in the tree built (words.ts
 # ISLANDS_HREF: /lab/islands/ on main, /photography/ on the release branch).
 # Env: REF (default main), WORK (default ~/.cache/jackriddle-deploy), PROJECT (jackriddle), PORT_A/PORT_B (4891/4892,
-# both must be free), PUBLIC_FROM (the site/public the build clones, default main's: review-build.sh).
+# both must be free), PUBLIC_FROM (the site/public the build clones, default main's: review-build.sh), MEDIA_BASE (the
+# media host, e.g. https://media.jackriddle.com; default none), MEDIA_BUCKET (jackriddle-media), MEDIA_OVER (bytes,
+# default and at most Pages' 26214400; lower only to exercise the media host).
 set -euo pipefail
 HERE=${0:A:h}
 M="$HOME/Documents/ChatGPT/Personal Website"
@@ -49,6 +57,10 @@ PROJECT=${PROJECT:-jackriddle}
 WORK=${WORK:-$HOME/.cache/jackriddle-deploy}
 PORT_A=${PORT_A:-4891}
 PORT_B=${PORT_B:-4892}
+MEDIA_BASE=${MEDIA_BASE%/}
+MEDIA_BUCKET=${MEDIA_BUCKET:-jackriddle-media}
+MEDIA_OVER=${MEDIA_OVER:-26214400}
+(( MEDIA_OVER <= 26214400 )) || { echo "MEDIA_OVER is at most Pages' 25 MiB (26214400)" >&2; exit 2; }
 case $KIND in
   preview) MODE=preview ;;
   production) MODE=publish ;;
@@ -66,13 +78,25 @@ U="$O/upload"
 F="$O/functions"
 
 echo "1. build ($MODE of $REF)"
-MODE=$MODE "$HERE/review-build.sh" "$WORK/tree" "$O" "$REF"
+PUBLIC_MEDIA_BASE=$MEDIA_BASE PUBLIC_MEDIA_OVER=$MEDIA_OVER MODE=$MODE "$HERE/review-build.sh" "$WORK/tree" "$O" "$REF"
 cp "$HERE/_headers" "$D/_headers"
 cp "$HERE/_redirects" "$D/_redirects"
 ISLANDS_HREF=$(sed -n "s/^export const ISLANDS_HREF = '\([^']*\)'.*/\1/p" "$WORK/tree/site/src/islands/page/words.ts")
 [[ -n $ISLANDS_HREF ]] || { echo "no ISLANDS_HREF in $WORK/tree/site/src/islands/page/words.ts" >&2; exit 1; }
 export ISLANDS_HREF
 echo "   the islands page at $ISLANDS_HREF"
+# the files over the limit in the media folders: out of the build, to $O/media (for the bucket, or left out)
+MEDIA_DIRS=($(sed -n "s/^export const MEDIA_DIRS.* = \[\(.*\)\];.*/\1/p" "$WORK/tree/site/src/lib/media.ts" | tr -d "' " | tr ',' ' '))
+(( ${#MEDIA_DIRS} )) || { echo "no MEDIA_DIRS in $WORK/tree/site/src/lib/media.ts" >&2; exit 1; }
+rm -rf "$O/media"; mkdir -p "$O/media"
+for d in "${MEDIA_DIRS[@]}"; do
+  [[ -d "$D${d%/}" ]] || continue
+  for f in $(find "$D${d%/}" -type f -size +"${MEDIA_OVER}c"); do r=${f#$D}; mkdir -p "$O/media${r:h}"; mv "$f" "$O/media$r"; done
+done
+nm=$(find "$O/media" -type f | wc -l | tr -d ' ')
+if (( nm )) && [[ -n $MEDIA_BASE ]]; then echo "   media host $MEDIA_BASE: $nm files over $MEDIA_OVER bytes, $(du -sh "$O/media" | cut -f1)"
+elif (( nm )); then echo "   no media host: $nm files over $MEDIA_OVER bytes left out (the code plays smaller encodes)"; fi
+export MEDIA_BASE MEDIA_DIR="$O/media"
 
 pids=()
 stop() { for p in "${pids[@]}"; do kill "$p" 2>/dev/null || true; done; }
@@ -111,8 +135,12 @@ else
 fi
 
 if (( DRY )); then
-  echo "dry run: stopped before the upload ($U)"
+  echo "dry run: stopped before the upload ($U)$( (( nm )) && [[ -n $MEDIA_BASE ]] && echo " and the media host's $nm files ($O/media)")"
   exit 0
+fi
+if (( nm )) && [[ -n $MEDIA_BASE ]]; then
+  echo "7a. the media host's files to the bucket $MEDIA_BUCKET"
+  "$HERE/media-up.sh" "$O/media" "$MEDIA_BUCKET"
 fi
 echo "7. upload"
 cd "$O"   # ./functions here is the preview's password; production's folder has none
@@ -122,3 +150,8 @@ film=$(cd "$U" && find _islands -name '*.mp4' | head -1)
 auth=""; [[ $KIND == preview ]] && auth="-u '<user>:<password>' "
 echo "then, on the address Wrangler printed: a film's range must answer 206 (Safari plays a <video> only so):"
 echo "  curl -s -o /dev/null -D - $auth-H 'Range: bytes=0-1' <address>/$film | grep -i 'HTTP/\|content-range'"
+if (( nm )) && [[ -n $MEDIA_BASE ]]; then
+  big=$(cd "$O/media" && find . -type f | head -1 | cut -c2-)
+  echo "and the media host must answer the site's origin (the films are fetched with CORS):"
+  echo "  curl -s -o /dev/null -D - -H 'Origin: https://jackriddle.com' $MEDIA_BASE$big | grep -i 'HTTP/\|access-control-allow-origin'"
+fi

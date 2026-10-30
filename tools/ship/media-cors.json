@@ -1,0 +1,10 @@
+{
+  "rules": [
+    {
+      "allowed": {
+        "origins": ["https://jackriddle.com", "https://www.jackriddle.com", "https://jackriddle.pages.dev", "https://*.jackriddle.pages.dev"],
+        "methods": ["GET", "HEAD"]
+      }
+    }
+  ]
+}

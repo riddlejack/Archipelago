@@ -25,11 +25,13 @@
 // FETCHED WHILE THE PHOTOGRAPH IS UP: the whole file as a blob at once (so it never stalls mid-move), HEVC where the
 // browser plays it (Safari, iOS, Chrome on a Mac), else H.264; the encode the window's last frame needs at 1:1 (a 1x
 // window the half-height one). Until it is all here and its first frame decoded, ready() is false and the room plays
-// the live move.
+// the live move. A file over Cloudflare Pages' 25 MiB comes from the media host (lib/media.ts: filmHref), and with no
+// host it is passed over for a smaller encode.
 //
 // Switches (on the page's address): ?wyfilm=0 the live move (as before); ?wyfilm=<film name> that film or none;
 // ?wyfilmCodec=avc|hevc; ?wyfilmShow=1 the film's frame edge outlined (checks).
 import data from './_wyoming-film.json';
+import { mediaHref, otherOrigin } from '../../lib/media';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type V3 = [number, number, number];
@@ -184,7 +186,7 @@ export function chooseFilm(w: FilmWindow, q: URLSearchParams): (Pick & { why: Re
     // then the fewest bytes (the film must be here before the scroll)
     const needMax = Math.max(...crops.map((c) => (w.W * w.dpr) / c[2]));
     for (const codec of codecs) {
-      const files = f.files.filter((x) => x.codec === codec && plays(x.mime)).sort((a, b) => a.h - b.h);
+      const files = f.files.filter((x) => x.codec === codec && plays(x.mime) && filmHref(x) !== null).sort((a, b) => a.h - b.h);
       if (!files.length) continue;
       // the smallest whose last frame holds the window's device px (within 4%), else the largest
       const need = (w.W * w.dpr) / last[2];
@@ -199,6 +201,8 @@ export function chooseFilm(w: FilmWindow, q: URLSearchParams): (Pick & { why: Re
 }
 
 const filmBase = (): string => `${import.meta.env.BASE_URL.replace(/\/$/, '')}/_islands/wyoming/film/`;
+/** where a film's file is fetched from: the site, or the media host for one over Pages' limit (null: over it, no host) */
+const filmHref = (file: { file: string; bytes: number }): string | null => mediaHref(`/_islands/wyoming/film/${file.file}`, file.bytes);
 
 /** (wyfilm2) The room's window as the room will measure it, from the browser window alone, before the room exists:
  *  the page's ask (FilmWindow.waterEnd: the water's east edge at the column's right less 24 px, arriving 24 px above
@@ -238,11 +242,12 @@ export function warmFilm(q = new URLSearchParams(location.search)): string | nul
   const pick = chooseFilm(w, q);
   if (!pick) return null;
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const url = filmBase() + (still ? pick.f.still.avif : pick.file.file);
+  const url = still ? filmBase() + pick.f.still.avif : (filmHref(pick.file) as string);
   if (warmed.has(url)) return url;
   warmed.add(url);
   const link = document.createElement('link');
   link.rel = 'prefetch';
+  if (otherOrigin(url)) link.crossOrigin = 'anonymous';   // the room's fetch is a CORS request: the same mode shares the cache
   link.href = url;
   document.head.appendChild(link);
   return url;
@@ -309,7 +314,7 @@ export function mountFilm(host: HTMLElement, w: FilmWindow, q: URLSearchParams):
         for (const f2 of waiters.splice(0)) f2();
         return;
       }
-      const r = await fetch(base + file.file);
+      const r = await fetch(filmHref(file) as string);
       if (!r.ok) throw new Error(`${r.status}`);
       const blob = await r.blob();
       stat.fetchMs = Math.round(performance.now() - t0); stat.bytes = blob.size;
@@ -467,7 +472,7 @@ export function chooseEndFilm(w: FilmWindow, foot: FootPath, q: URLSearchParams,
     // the fewest bytes (a 1x film's whole encode is as sharp for a 2x window as a 2x film's half, at three times the bytes)
     const floor = 1.1 * Math.max(1, w.dpr), score = (k: number): number => (k <= floor ? 1 : k / Math.max(1, w.dpr));
     for (const codec of codecs) {
-      const files = f.files.filter((x) => x.codec === codec && !!test.canPlayType(x.mime)).sort((a, b) => a.h - b.h);
+      const files = f.files.filter((x) => x.codec === codec && !!test.canPlayType(x.mime) && filmHref(x) !== null).sort((a, b) => a.h - b.h);
       if (!files.length) continue;
       const file = files.find((x) => (need * Fw) / x.w <= 1.04) ?? files[files.length - 1];
       const k = (need * Fw) / file.w;
@@ -518,7 +523,7 @@ export async function mountEndFilm(host: HTMLElement, w: FilmWindow, foot: FootP
     if (el instanceof HTMLImageElement) {
       for (const src of [f.still.avif, f.still.jpg]) { el.src = base + src; try { await el.decode(); break; } catch { if (src === f.still.jpg) throw new Error('the still did not decode'); } }
     } else {
-      const r = await fetch(base + file.file);
+      const r = await fetch(filmHref(file) as string);
       if (!r.ok) throw new Error(`${r.status}`);
       const blob = await r.blob();
       stat.bytes = blob.size;

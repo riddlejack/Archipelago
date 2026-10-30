@@ -10,8 +10,11 @@
 // line per island. Headless at WIDTH x HEIGHT (default 2000 x 1200) and DPR (default 2), so photographs come at the
 // sizes his window asks for. Bytes are what the server sent (the local server compresses nothing; a host would
 // compress text: summary.mjs estimates that).
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+// MEDIA_BASE and MEDIA_DIR (deploy.sh): the media host's address in the build and the folder of the files it will
+// serve (lib/media.ts); its requests are answered from that folder here as the bucket answers them (the file, its
+// type, the CORS header), so the visits check what ships before anything goes up, and are recorded as media:<path>.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { extname, join } from 'node:path';
 import { launch, sleep } from '../page-checks/cdp.mjs';
 import { ISLANDS_HREF } from './islands-href.mjs';
 
@@ -28,6 +31,19 @@ export const SHIP = {
 const W = Number(process.env.WIDTH ?? 2000), H = Number(process.env.HEIGHT ?? 1200), DPR = Number(process.env.DPR ?? 2);
 const islands = asked.length ? asked : Object.keys(SHIP);
 mkdirSync(out, { recursive: true });
+const MEDIA_DIR = process.env.MEDIA_DIR ?? '';
+const MEDIA = process.env.MEDIA_BASE ? (process.env.MEDIA_BASE.startsWith('/') ? base + process.env.MEDIA_BASE : process.env.MEDIA_BASE).replace(/\/$/, '') : '';
+const TYPES = { '.mp4': 'video/mp4', '.webm': 'video/webm', '.avif': 'image/avif', '.jpg': 'image/jpeg', '.webp': 'image/webp' };
+/** a media host request answered from MEDIA_DIR: the file whole (the films are fetched whole), or 404 */
+const answerMedia = (s, p) => {
+  const file = join(MEDIA_DIR, decodeURIComponent(p.request.url.slice(MEDIA.length).split('?')[0]));
+  const origin = Object.entries(p.request.headers).find(([k]) => k.toLowerCase() === 'origin')?.[1];
+  const headers = [{ name: 'Access-Control-Allow-Origin', value: origin ?? '*' }, { name: 'Vary', value: 'Origin' }];
+  if (!existsSync(file)) return s.send('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 404, responseHeaders: headers, body: '' });
+  const body = readFileSync(file);
+  headers.push({ name: 'Content-Type', value: TYPES[extname(file)] ?? 'application/octet-stream' }, { name: 'Content-Length', value: String(body.length) });
+  return s.send('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 200, responseHeaders: headers, body: body.toString('base64') });
+};
 
 for (const id of islands) {
   const b = await launch({ width: W, height: H, dpr: DPR, prefix: 'ship-fetched-' });
@@ -44,8 +60,10 @@ for (const id of islands) {
     else if (d.method === 'Network.loadingFinished') { const r = reqs.get(p.requestId); if (r) { r.bytes = p.encodedDataLength; r.done = Date.now() - t0; } }
     else if (d.method === 'Network.loadingFailed') { const r = reqs.get(p.requestId); if (r) r.failed = p.errorText; }
     else if (d.method === 'Runtime.exceptionThrown') errors.push(p.exceptionDetails.exception?.description?.split('\n')[0] ?? p.exceptionDetails.text);
+    else if (d.method === 'Fetch.requestPaused') answerMedia(s, p).catch((e) => errors.push(`media host answer: ${e.message}`));
   });
   watch(page);
+  if (MEDIA && MEDIA_DIR) await page.send('Fetch.enable', { patterns: [{ urlPattern: `${MEDIA}/*`, requestStage: 'Request' }] });
   await page.send('Network.enable', { maxTotalBufferSize: 0 });
   await page.send('Network.setCacheDisabled', { cacheDisabled: false });
   await page.send('Runtime.enable');
@@ -83,9 +101,10 @@ for (const id of islands) {
     if (!Array.isArray(at) || at[1] >= at[2] - 2 || at[0] === at[1]) break;
   }
   await sleep(3000);
-  const list = [...reqs.values()].filter((r) => r.url.startsWith(base));
+  const own = (u) => (MEDIA && u.startsWith(`${MEDIA}/`) ? `media:${u.slice(MEDIA.length)}` : u.startsWith(base) ? u.slice(base.length) : null);
+  const list = [...reqs.values()].filter((r) => own(r.url) !== null);
   const sum = (ph) => list.filter((r) => ph.includes(r.phase)).reduce((a, r) => a + (r.bytes || 0), 0);
-  const rec = { id, url: `${ISLANDS_HREF}?island=${id}${q}`, upAt, roomAt, window: [W, H, DPR], errors, bytes: { load: sum(['load']), island: sum(['island']), room: sum(['enter', 'room']), roomScroll: sum(['room-scroll']) }, requests: list.map((r) => ({ ...r, url: r.url.slice(base.length) })) };
+  const rec = { id, url: `${ISLANDS_HREF}?island=${id}${q}`, upAt, roomAt, window: [W, H, DPR], errors, bytes: { load: sum(['load']), island: sum(['island']), room: sum(['enter', 'room']), roomScroll: sum(['room-scroll']) }, requests: list.map((r) => ({ ...r, url: own(r.url) })) };
   writeFileSync(join(out, `${id}.json`), JSON.stringify(rec, null, 1));
   const mb = (n) => (n / 1e6).toFixed(1);
   console.log(`${id}: up ${upAt} ms; to up ${mb(rec.bytes.load)} MB, next 8 s ${mb(rec.bytes.island)} MB, room ${mb(rec.bytes.room)} MB + scrolled ${mb(rec.bytes.roomScroll)} MB; ${list.length} requests, ${list.filter((r) => r.failed || r.status >= 400).length} failed; errors ${errors.length}`);
