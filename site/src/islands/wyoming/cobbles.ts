@@ -479,8 +479,8 @@ export function createCobbles(o: CobbleOptions): Cobbles {
               const rM = D[b + 4];
               // (the largest first: once one cannot reach the tile's nearest point, none after it can)
               if ((rM * ppr) / (lo * setFade[s]) + MARGIN < dMin) break;
-              const se = D[b + 2] + S.e0, sn = D[b] + S.n0, su = D[b + 1];
-              const dist = Math.hypot(se - e, sn - n, su - up);
+              const de = D[b + 2] + S.e0 - e, dn = D[b] + S.n0 - n, su = D[b + 1], du = su - up;
+              const dist = Math.sqrt(de * de + dn * dn + du * du);
               if ((rM * ppr) / (lo * D[b + 11]) + MARGIN < dist) continue;
               if (inView === 0 && !sphereIn(D[b], su, D[b + 2], rM * 1.3 + MARGIN + WIDEN * dist)) continue;
               const px = (rM * ppr) / Math.max(dist, 0.05);
