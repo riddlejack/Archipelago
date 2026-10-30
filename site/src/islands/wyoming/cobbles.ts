@@ -147,8 +147,8 @@ function cobbleMaterial(L: Light, Uc: CobbleUniforms, noise: Texture, e0: number
  * The sun's share at a point of a stone `over` metres above its ground at P (real): the shade of the cobbles and
  * large cobbles near it (three lattices), each laid as the paint lays a stone's shadow on the ground (bar.ts layer:
  * its ellipse at 0.92 moved toward the anti-sun by its height, here by its height over the point), from the stone in
- * the cell the sun's ray from the point crosses at about that height. Their shares are this stone's own (iD.w the
- * cobbles', iE.w the large cobbles'); not itself (iE: lattice, cell).
+ * the cell the sun's ray from the point crosses at about that height, of its own lattice or one drawn over it. Their
+ * shares are this stone's own (iD.w the cobbles', iE.w the large cobbles'); not itself (iE: lattice, cell).
  */
 function stoneShade(L: Light, P: N, over: N, mid: [number, number], shareCob: N, iE: N): N {
   const q = P.xy.sub(vec2(mid[0], mid[1]));
@@ -173,7 +173,9 @@ function stoneShade(L: Light, P: N, over: N, mid: [number, number], shareCob: N,
     const ang = h3.x.mul(6.2832);
     const ax = vec2(cos(ang), sin(ang));
     const t = length(vec2(dot(d, ax), d.x.mul(ax.y).sub(d.y.mul(ax.x)).div(asp))).div(r.mul(0.95));
-    const sh = float(1).sub(smoothstep(0.88, 1.05, t)).mul(step(h1.y, share)).mul(float(1).sub(self)).mul(step(over, hO));
+    // (only a lattice drawn over this stone's, or its own: a smaller stone under a larger is laid low there, and stood
+    // whole it would shade the larger from inside it)
+    const sh = float(1).sub(smoothstep(0.88, 1.05, t)).mul(step(h1.y, share)).mul(float(1).sub(self)).mul(step(over, hO)).mul(step(iE.x, li + 0.5));
     lit = lit.mul(float(1).sub(sh));
   });
   return lit;
