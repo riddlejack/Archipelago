@@ -70,6 +70,9 @@ let lastCompile = { scene: 0, held: 0, first: 0 };
  *  the end of the build, as before. */
 const HOLD_LIMIT_MS = 8000;
 /** MAX DETAIL (detail.ts): the ground's patches' [edge px, error px, quads a patch] (cdlod.ts TUNE: 24, 1, 16). */
+/** Seconds the sky's haze takes to follow the view's distance (to 1/e): where the point looked at jumps, the haze
+ *  moves over a few frames instead of in one. */
+const HAZE_EASE = 0.3;
 const MAX_LOD = [12, 0.5, 16];
 /** MAX DETAIL: the slab's shadow map's side, texels (tier 0's 4096). */
 const MAX_SHADOW = 8192;
@@ -864,6 +867,8 @@ async function build(
   let drawCalls = 0;
   let triangles = 0;
   let seaTime = 0;
+  /** The view's distance the sky's haze starts from, eased toward ctx.view's (HAZE_EASE). */
+  let hazeDistance: number | null = null;
 
   /** ctx.view, and the island's onView hooks when the view has moved by 2% of the distance, or turned by a degree. */
   const updateView = (): void => {
@@ -897,7 +902,12 @@ async function build(
       // the page's veil (or lift) eases out well below its words' band, so it never reads as a line
       const bottom = (ctx.frame.top * 2.4) / Math.max(1, cssH);
       const halfDiagonal = Math.hypot(box.hw, box.hd);
-      sky.update(light.direction, { amount: ctx.frame.top > 0 ? ctx.frame.veil : 0, bottom }, view.distance - halfDiagonal, scene, renderer, t);
+      // the haze starts at the view's distance less the slab's half diagonal, eased toward it: the point looked at jumps
+      // where the line of sight crosses an edge (Sand to sea's cape, the sea 320 m past it), and the sky's haze and the
+      // sea's far picture under it stepped by 2% in a frame (October 30: Mallorca's intro at 0.85 and 1.2 s, live and
+      // recorded); a held view's is as before
+      hazeDistance = hazeDistance === null ? view.distance : hazeDistance + (view.distance - hazeDistance) * (1 - Math.exp(-Math.max(0, dt) / HAZE_EASE));
+      sky.update(light.direction, { amount: ctx.frame.top > 0 ? ctx.frame.veil : 0, bottom }, hazeDistance - halfDiagonal, scene, renderer, t);
       // ?sky= on an island that lights itself: its own fill would double the dome's light
       if (labSky && !night) light.fill.intensity = 0;
     }
