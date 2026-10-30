@@ -73,9 +73,17 @@ export function wyomingMix(p: FieldPoint, y: number): Levels {
   };
 }
 
-/** The recordings each candidate set plays, by layer (file names under /_sound/; credits in CREDITS.md). Filled when
- *  Jack has heard round three; until a file is there its layer is silent. */
-export const WYOMING_SETS: Record<string, Partial<Record<WyomingLayer, string>>> = {};
+export interface WyomingSet { files: Partial<Record<WyomingLayer, string>>; gains?: Partial<Record<WyomingLayer, number>> }
+/** The recordings a set plays, by layer (file names under /_sound/; credits in CREDITS.md and the islands' colophon),
+ *  and its levels where they differ from LAYER_LEVEL. Jack's pick of October 29, 2026 (round three, verbatim in
+ *  docs/ideation/2026-10-29-sound-r3-title-picks-and-priorities.verbatim.md): A, a moderate creek and a soft close
+ *  stream, meadowlarks in the sage, wind in poplar leaves. A layer whose file is missing stays silent. */
+export const WYOMING_SETS: Record<string, WyomingSet> = {
+  a: {
+    files: { river: 'wy-river-264180.m4a', wade: 'wy-wade-637960.m4a', sage: 'wy-sage-503209.m4a', trees: 'wy-trees-17508.m4a', high: 'wy-high-135193.m4a' },
+    gains: { trees: 0.09 },
+  },
+};
 export const WYOMING_DEFAULT = 'a';
 
 /** Each layer's designed level at 1 (the recordings arrive levelled to one RMS: recorded.ts loopRecording), set by
@@ -129,7 +137,7 @@ type Handle = { pose?: () => { eye: [number, number, number] } };
 
 /** The islands page's Wyoming: the field and the set's recordings loaded, then the eye polled ten times a second. */
 export function wyomingIsland(m: Mix, env: SceneEnv) {
-  const set = WYOMING_SETS[env.picks.wyoming ?? WYOMING_DEFAULT] ?? {};
+  const { files: set = {}, gains } = WYOMING_SETS[env.picks.wyoming ?? WYOMING_DEFAULT] ?? {};
   let level = 1, stopped = false;
   if (!Object.keys(set).length) return { set(v: number) { level = v; }, stop() {} };
   let bed: ReturnType<typeof wyomingBed> | null = null;
@@ -142,13 +150,19 @@ export function wyomingIsland(m: Mix, env: SceneEnv) {
     for (const [k, b] of recs as (readonly [WyomingLayer, AudioBuffer | null])[]) if (b) bufs[k] = b;
     if (stopped || !field || !Object.keys(bufs).length) return;
     const f = field as Uint8Array;
-    bed = wyomingBed(m, bufs, { level });
+    bed = wyomingBed(m, bufs, { level, gains });
+    // debug: window.__wyomingSound.last() is the eye's place in the field and the layers' levels at the last poll
+    let last: { e: number; n: number; y: number; p: FieldPoint; L: Levels } | null = null;
+    (window as unknown as { __wyomingSound?: unknown }).__wyomingSound = { at: (e: number, n: number) => fieldAt(f, e, n), last: () => last };
     const tick = () => {
       const h = (window as unknown as { __island?: { handle?: Handle | null } }).__island?.handle;
       const eye = h?.pose?.().eye;
       if (!eye || !bed) return;
       const [e, n] = worldToEN(eye[0], eye[2]);
-      bed.place(wyomingMix(fieldAt(f, e, n), eye[1]));
+      const p = fieldAt(f, e, n);
+      const L = wyomingMix(p, eye[1]);
+      bed.place(L);
+      last = { e, n, y: eye[1], p, L };
     };
     tick();
     timer = window.setInterval(tick, 100);

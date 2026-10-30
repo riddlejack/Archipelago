@@ -1,7 +1,7 @@
 // The islands page in sound (the prototype, October 29, 2026): the awake island's own air, under the page; a click
 // on Abisko's ice cracks it (load.ts cues it); Enter's descent is a rush of air down to the vantage. Abisko has its
-// bed, and Wyoming its recordings mixed by where the eye is (wyoming.ts, round three: silent until its set's files are
-// in /_sound/); the others are silent until Jack picks (docs/photography-run/SOUND-MAP-2026-10-29.md).
+// bed, and Wyoming its recordings mixed by where the eye is (wyoming.ts, round three's A, his pick); the others are
+// silent until Jack picks (docs/photography-run/SOUND-MAP-2026-10-29.md).
 //
 // The page's state is read off <html> (data-island, data-live, data-entering, data-explaining: page.ts and
 // explainer.ts write them), so the islands' code needs no wiring beyond the one cue.

@@ -7,7 +7,9 @@ import { brook, lakeEdge, rain, river, roomTone, sage, sand, snow, surf, wind } 
 import { createMix, type Mix, type SPACES } from '../../site/src/sound/mix';
 import { abiskoBeds, type DayKind } from '../../site/src/sound/scenes/abisko';
 import { abiskoIsland } from '../../site/src/sound/scenes/islands';
-import { FIELD, fieldAt, wyomingBed, wyomingMix, type WyomingLayer } from '../../site/src/sound/scenes/wyoming';
+import { CANDLE, lightCandle } from '../../site/src/sound/scenes/holy-cities';
+import { LAKE, lakeSound } from '../../site/src/sound/scenes/elevation';
+import { FIELD, fieldAt, WYOMING_SETS, wyomingBed, wyomingMix, type WyomingLayer } from '../../site/src/sound/scenes/wyoming';
 import { candleBuffer, dragVoice, dropBuffer, iceCrack, matchBuffer, stoneBuffer, thumpBuffer, thumperBuffer, wakeVoice, whoosh, worm, wormRise, type CandleKind, type CrackKind, type MatchKind, type ThumperKind, type WakeKind, type WormKind, type WormKind2 } from '../../site/src/sound/shots';
 import { loopRecording, provide, provideData, skimVoice } from '../../site/src/sound/recorded';
 import { biquad, playBuffer, rng } from '../../site/src/sound/synth';
@@ -222,6 +224,11 @@ const S: Sample[] = [
   candleR3('holy-r3-a-match', 'candle-a-248236.wav'),
   candleR3('holy-r3-b-match', 'candle-b-248237.wav'),
   candleR3('holy-r3-c-close', 'candle-c-193301.wav', 0.35),
+  // Jack's picks as they ship (October 29, 2026): the same scenes' code with the files in site/public/_sound/ (render
+  // with that folder as the recordings), to check the shipped encodes against the round-three renders he picked.
+  wyomingR3('shipped-wyoming', WYOMING_SETS.a.files, WYOMING_SETS.a.gains),
+  lakeShipped('shipped-elevation'),
+  candleShipped('shipped-holy'),
 
   // 9. Jerusalem's nave, again: a match struck to light a candle, three candles
   ...(['match', 'shake', 'close'] as MatchKind[]).map((kind, i) => ({
@@ -323,6 +330,40 @@ function candleR3(id: string, cut: string, wet = 0.5): Sample {
         playBuffer(c, rec(cut), m.fx, t, { gain: 1, pan: [-0.3, 0.25, 0][k], rate: [1, 0.97, 1.03][k] });
         playBuffer(c, rec(cut), m.wet, t, { gain: wet, rate: [1, 0.97, 1.03][k] });
       });
+    },
+  };
+}
+
+/** The lake as the room plays it (scenes/elevation.ts lakeSound), on lakeR3's timeline: the still water in over
+ *  1.5 s, two drags, two stones. */
+function lakeShipped(id: string): Sample {
+  return {
+    id, seconds: 13, space: 'shore', files: [LAKE.still, LAKE.hand, LAKE.stone],
+    build: (c, m) => {
+      const lake = lakeSound(m, { still: rec(LAKE.still), hand: rec(LAKE.hand), stone: rec(LAKE.stone) }, { offset: 0 });
+      lake.water(0, 0);
+      for (let t = 0; t <= 1.5; t += 0.1) lake.water(t / 1.5, t);
+      const pass = (t0: number, t1: number) => {
+        for (let t = t0; t <= t1 + 0.6; t += 0.05) {
+          const u = (t - t0) / (t1 - t0);
+          lake.skim(u >= 0 && u <= 1 ? Math.sin(Math.PI * u) ** 0.8 * (0.75 + 0.25 * Math.sin(u * 9)) : 0, t);
+        }
+      };
+      pass(1, 5);
+      pass(8, 10.4);
+      lake.stone(-0.2, 6.4);
+      lake.stone(0.3, 11.2);
+    },
+  };
+}
+
+/** The candle as the room plays it (scenes/holy-cities.ts lightCandle), on candleR3's timeline. */
+function candleShipped(id: string): Sample {
+  return {
+    id, seconds: 14, space: 'nave', files: [CANDLE.file],
+    build: (c, m) => {
+      roomTone(c, m.beds, { level: 0.3, fadeIn: 1 });
+      [0.8, 5.2, 9.6].forEach((t, k) => lightCandle(m, rec(CANDLE.file), t, [-0.3, 0.25, 0][k], [1, 0.97, 1.03][k]));
     },
   };
 }

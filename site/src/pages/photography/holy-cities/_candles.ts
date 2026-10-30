@@ -178,6 +178,7 @@ import { DETAIL_FS, QUAD_VS } from './_candles-ground-glsl';
 import type { LightContext, LightHandle } from './_light';
 import { announce, lite } from './_titles';
 import { ghost, glide, rest } from '../../../components/room/ghost';
+import { cue } from '../../../sound/cue';
 import { lampArt, mountFloatLights, type FloatHandle } from './_candles-lights';
 import { flicker, gpuTimer, mountCandleGround } from './_candles-ground';
 import { eyeAbove } from './_elevator';
@@ -1587,6 +1588,8 @@ export function mountCandles(box: HTMLElement, o: CandlesOptions = {}): CandlesH
       }
     }
     lastPlace = place(e.clientX, e.clientY, true);
+    // (the sound's cue, sound/cue.ts: nothing unless sound is on; the ghost's candle lights through press() and is silent)
+    if (lastPlace === 'lit') cue('candle', { x: e.clientX });
     request();
   };
   let lastPlace = '';

@@ -1,5 +1,9 @@
 // A screen recording with its sound, headless (muted: nothing plays aloud on the Mac), of the sound prototypes.
-//   node tools/sound/record.mjs <base-url> <island|room> <out.mp4>
+//   node tools/sound/record.mjs <base-url> <island|room|wyoming|elevation|holy> <out.mp4>
+// island: Abisko's island, a click on its ice, Enter into its room. room: Abisko's room. wyoming: Wyoming's island,
+// the eye set at round three's six stops (zoomed out, the sage, the cottonwoods, the bank, in the river, under it),
+// with the mix's levels logged at each. elevation: Elevation's lake, drags across the water and two stones. holy:
+// Holy Cities, candles lit in Jerusalem's nave. Beside <out.mp4>, <out>.marks.json: each step's time in the video.
 // The picture is Chrome's screencast (each painted frame with its time); the sound is the page's own mix, tapped at
 // its end (the limiter) into a MediaRecorder and sent out chunk by chunk through a DevTools binding, so a page that
 // navigates (Enter's descent into the room) loses at most the last quarter second. Each page's sound starts on its
@@ -11,7 +15,7 @@ import { join } from 'node:path';
 import { launch, sleep } from '../page-checks/cdp.mjs';
 
 const [base, which, outFile] = process.argv.slice(2);
-if (!base || !which || !outFile) throw new Error('usage: record.mjs <base-url> <island|room> <out.mp4>');
+if (!base || !which || !outFile) throw new Error('usage: record.mjs <base-url> <island|room|wyoming|elevation|holy> <out.mp4>');
 const W = 1440, H = 900;
 const work = mkdtempSync(join(tmpdir(), 'sound-rec-'));
 mkdirSync(join(work, 'f'));
@@ -91,6 +95,16 @@ const speaker = async () => {
   await click(r[0], r[1]);
 };
 const cues = () => ev(`window.__sound ? window.__sound.state().cues : -1`);
+/** the steps' wall-clock times, laid on the video's timeline at the end */
+const marks = [];
+const mark = (name, extra = {}) => { marks.push({ name, at: Date.now() / 1000, ...extra }); log('mark', name, Object.keys(extra).length ? JSON.stringify(extra) : ''); };
+/** A drag of the mouse (no button) from (x0, y) to (x1, y) in `n` moves `ms` apart. */
+const sweep = async (x0, x1, y, n, ms) => {
+  for (let i = 0; i <= n; i++) {
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x0 + ((x1 - x0) * i) / n, y });
+    await sleep(ms);
+  }
+};
 
 casting = true;
 T0 = Date.now();
@@ -124,6 +138,132 @@ if (which === 'island') {
   await key('Shift', 'ShiftLeft');
   log('room tap', await tap());
   await sleep(6500);
+} else if (which === 'wyoming') {
+  await page.send('Page.navigate', { url: `${base}/lab/islands/?island=wyoming&sound=on` });
+  await waitFor(`document.documentElement.dataset.island === 'wyoming' && 'live' in document.documentElement.dataset && !!document.querySelector('.sound-toggle')`, 120000);
+  log('live');
+  await sleep(1500);
+  await speaker();
+  log('speaker', await tap());
+  await waitFor(`!!window.__wyomingSound`, 30000);
+  // round three's flight (tools/sound/samples.ts FLIGHT): the cut's (east, north), the height over the ground, or
+  // over the water's surface where it is wet (negative: under it)
+  const STOPS = [
+    ['zoomed out', -1780, 1430, 300, -55],
+    ['sage', -1854, 1128, 1.6, -4],
+    ['cottonwoods', -1950, 1444, 2, -4],
+    ['bank', -1922, 1344, 1.6, -6],
+    ['in the river', -1930, 1328, 0.5, -8],
+    ['under', -1930, 1328, -0.5, -8],
+  ];
+  for (const [name, e, n, h, pitch] of STOPS) {
+    const r = await ev(`(() => {
+      const w = window.__wyomingSound, hd = window.__island && window.__island.handle;
+      const p = w.at(${e}, ${n});
+      const y = (${h} < 0 || p.level != null ? (p.level ?? p.ground) : p.ground) + ${h};
+      const ok = hd.setPose({ eye: [${n} - 1430, y, ${e} + 1780], pitch: ${pitch} });
+      return JSON.stringify({ ok, asked: y, field: p });
+    })()`);
+    await sleep(1200);
+    const got = await ev(`JSON.stringify((() => { const l = window.__wyomingSound.last(); const ps = window.__island.handle.pose(); return { eye: ps && ps.eye.map((v) => Math.round(v * 100) / 100), L: l && Object.fromEntries(Object.entries(l.L).map(([k, v]) => [k, Math.round(v * 1000) / 1000])) }; })())`);
+    mark(name, { set: JSON.parse(r), got: JSON.parse(got) });
+    await sleep(5000);
+  }
+  mark('end');
+} else if (which === 'elevation') {
+  await page.send('Page.navigate', { url: `${base}/photography/elevation/?sound=on` });
+  await waitFor(`document.readyState === 'complete' && !!document.querySelector('.sound-toggle')`, 60000);
+  await sleep(2500);
+  await speaker();
+  log('speaker', await tap());
+  mark('top');
+  await sleep(3000);
+  // to February's water, its first photographs above
+  const to = await ev(`(() => { const s = document.getElementById('hallstatt-february'); return s ? s.getBoundingClientRect().top + scrollY - innerHeight * 0.35 : 0; })()`);
+  let y = await ev('scrollY');
+  while (Math.abs(to - y) > 40) { await scroll(Math.max(-900, Math.min(900, to - y)), 1600); await sleep(300); const y2 = await ev('scrollY'); if (y2 === y) break; y = y2; }
+  await sleep(2500);
+  mark('at the water');
+  await sleep(4000);
+  // a row of the window where the water is open (no photograph, words or control under the pointer), found by a drag
+  const rows = await ev(`(() => {
+    const not = 'figure, img, picture, video, a, button, p, h1, h2, h3, h4, li, nav, header, aside, [class*=rail], [class*=caption], dialog';
+    const out = [];
+    for (let fy = 0.3; fy <= 0.9; fy += 0.05) {
+      let open = 0;
+      for (let fx = 0.2; fx <= 0.8; fx += 0.1) { const e = document.elementFromPoint(innerWidth * fx, innerHeight * fy); if (e && !e.closest(not)) open++; }
+      if (open >= 6) out.push(fy);
+    }
+    return out;
+  })()`);
+  log('open rows', JSON.stringify(rows));
+  let row = null;
+  for (const fy of rows) {
+    const n0 = await cues();
+    await sweep(W * 0.3, W * 0.36, H * fy, 4, 16);
+    if (await cues() > n0) { row = fy; break; }
+  }
+  log('water row', row);
+  if (row !== null) {
+    await sleep(2500);
+    mark('brisk drag');
+    await sweep(W * 0.2, W * 0.8, H * row, 45, 16);
+    await sleep(2500);
+    mark('slow drag');
+    await sweep(W * 0.8, W * 0.3, H * (row + 0.03), 60, 40);
+    await sleep(2500);
+    for (const fx of [0.4, 0.62]) {
+      const n0 = await cues();
+      mark('stone');
+      await click(W * fx, H * row);
+      await sleep(300);
+      log('stone cue', (await cues()) > n0);
+      await sleep(2200);
+    }
+    mark('a brisk stroke back and forth');
+    await sweep(W * 0.3, W * 0.7, H * row, 25, 16);
+    await sweep(W * 0.7, W * 0.3, H * row, 25, 16);
+  }
+  await sleep(3000);
+  log('cues', await cues());
+  mark('end');
+} else if (which === 'holy') {
+  await page.send('Page.navigate', { url: `${base}/photography/holy-cities/?sound=on` });
+  await waitFor(`document.readyState === 'complete' && !!document.querySelector('.sound-toggle')`, 60000);
+  await sleep(2500);
+  await speaker();
+  log('speaker', await tap());
+  await sleep(2000);
+  // to Jerusalem's nave, the arch at the window's middle
+  const to = await ev(`(() => { const g = window.__candles && window.__candles.geometry && window.__candles.geometry(); return g ? g.top + g.height * 0.5 - innerHeight * 0.5 : -1; })()`);
+  log('nave at', to);
+  let y = await ev('scrollY');
+  while (to > 0 && Math.abs(to - y) > 40) { await scroll(Math.max(-1200, Math.min(1200, to - y)), 2000); await sleep(250); const y2 = await ev('scrollY'); if (y2 === y) break; y = y2; }
+  await sleep(4500);
+  mark('in the nave');
+  await sleep(3000);
+  // the visitor's clicks: points on the nave's floor (where the ghost looks for one), until three candles are lit
+  const not = 'figure, img, picture, video, a, button, summary, input, label, svg, dialog, [data-no-candle]';
+  let lit = 0;
+  outer: for (let fy = 0.62; fy <= 0.94; fy += 0.04) {
+    for (const fx of [0.5, 0.42, 0.58, 0.36, 0.64]) {
+      const free = await ev(`(() => { const e = document.elementFromPoint(${W * fx}, ${H * fy}); return !!e && !e.closest(${JSON.stringify(not)}); })()`);
+      if (!free) continue;
+      const n0 = await cues();
+      await click(W * fx, H * fy);
+      await sleep(250);
+      const said = await ev(`window.__candles && window.__candles.info().lastClick`);
+      if (said === 'lit') {
+        lit++;
+        mark('candle', { cued: (await cues()) > n0, at: [fx, Math.round(fy * 100) / 100] });
+        await sleep(4800);
+        if (lit >= 3) break outer;
+      }
+    }
+  }
+  log('candles lit', lit);
+  await sleep(2000);
+  mark('end');
 } else {
   await page.send('Page.navigate', { url: `${base}/photography/abisko/?sound=on` });
   await waitFor(`document.readyState === 'complete' && !!document.querySelector('.sound-toggle')`, 60000);
@@ -212,4 +352,8 @@ if (k) {
 args.push('-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2,fps=30,format=yuv420p', '-c:v', 'libx264', '-crf', '23', '-preset', 'medium', '-movflags', '+faststart', '-shortest', outFile);
 execFileSync('ffmpeg', args);
 console.log(`wrote ${outFile}: ${frames.length} frames, ${k} sound segment(s)`);
+if (marks.length) {
+  const t0 = frames[0].t;
+  writeFileSync(outFile.replace(/\.mp4$/, '') + '.marks.json', JSON.stringify(marks.map((m) => ({ ...m, at: Math.round((m.at - t0) * 100) / 100 })), null, 1));
+}
 rmSync(work, { recursive: true, force: true });

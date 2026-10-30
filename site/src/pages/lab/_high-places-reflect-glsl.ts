@@ -48,6 +48,7 @@
 // DRAWN, by eye beside raw frame 1 at 1:1: the horizon a little above that fold, the reaches, the far shore's
 // share, the settling.
 import { REFLECT } from './_high-places-reflect-data';
+import { cue } from '../../sound/cue';
 
 /** the lake's wake and its stone (a stroke's radius, world px, and its depth) */
 export const ONE_WAKE = { radius: 10, depth: 0.8 };
@@ -546,16 +547,35 @@ const TRAIL = typeof location === 'undefined' || new URLSearchParams(location.se
 /** where the visitor's pointer rests (window px), while it is a mouse's and over the page */
 let rest: { x: number; y: number } | null = null;
 let restRaf = 0;
+/** The sound's cue (sound/cue.ts; nothing unless sound is on): the visitor's pointer moving over the water, at its
+ *  speed in window px a second over the page (so a page scrolled under a resting pointer counts, as its line in the
+ *  water does), and a stone where they press. Only the visitor's: the ghost's hand goes through oneGhost. */
+let skimAt: { x: number; y: number; t: number } | null = null;
+const skim = (p: OnePoint | null, x: number, y: number, trail: boolean) => {
+  if (!p) {
+    skimAt = null;
+    return;
+  }
+  const t = performance.now();
+  const py = y + window.scrollY;
+  if (skimAt && t - skimAt.t < 150 && t > skimAt.t) cue('lake-skim', { speed: (Math.hypot(x - skimAt.x, py - skimAt.y) * 1000) / (t - skimAt.t), trail });
+  skimAt = { x, y: py, t };
+};
 const onMove = (e: PointerEvent) => {
   if (e.screenX === sx && e.screenY === sy) return;
   sx = e.screenX;
   sy = e.screenY;
   rest = e.pointerType === 'mouse' ? { x: e.clientX, y: e.clientY } : null;
-  if (step(mine, pointOf(e, false), e.clientX, e.clientY)) found = true;
+  const p = pointOf(e, false);
+  if (step(mine, p, e.clientX, e.clientY)) found = true;
+  skim(p, e.clientX, e.clientY, false);
 };
 const onDown = (e: PointerEvent) => {
   if (e.button !== 0) return;
-  if (stone(pointOf(e, true))) found = true;
+  if (stone(pointOf(e, true))) {
+    found = true;
+    cue('lake-stone', { x: e.clientX });
+  }
 };
 const onWheel = (e: WheelEvent) => {
   rest = { x: e.clientX, y: e.clientY };
@@ -566,7 +586,10 @@ const onOut = () => {
 };
 const scrolled = () => {
   restRaf = 0;
-  if (rest && step(mine, pointOf(pointerAt(rest.x, rest.y), false), rest.x, rest.y)) found = true;
+  if (!rest) return;
+  const p = pointOf(pointerAt(rest.x, rest.y), false);
+  if (step(mine, p, rest.x, rest.y)) found = true;
+  skim(p, rest.x, rest.y, true);
 };
 const onScroll = () => {
   if (!restRaf && rest) restRaf = requestAnimationFrame(scrolled);

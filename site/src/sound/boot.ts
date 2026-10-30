@@ -19,6 +19,8 @@ export function soundSwitch(): boolean {
 /** The page's scene by name: a room's id (its RoomConfig id), or 'islands'. */
 const SCENES: Record<string, () => Promise<{ default: import('./index').SceneMaker }>> = {
   abisko: () => import('./scenes/abisko'),
+  'high-places': () => import('./scenes/elevation'),
+  'holy-cities': () => import('./scenes/holy-cities'),
   islands: () => import('./scenes/islands'),
 };
 

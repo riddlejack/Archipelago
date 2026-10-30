@@ -589,6 +589,48 @@ export const COLOPHON: Group[] = [
         licenceUrl: CC0,
         changes: 'The grove\'s bark, worn by the trunks and limbs, greyed and darkened to the cottonwood trunks in Jack\'s photograph.',
       },
+      // The island's sound (behind ?sound=on; site/src/sound/scenes/wyoming.ts), five Freesound recordings, logged in
+      // site/public/_sound/CREDITS.md. Each was cut to its steadiest stretch, its rumble high-passed out, and looped.
+      {
+        work: 'poplar.wind',
+        workUrl: 'https://freesound.org/s/17508/',
+        by: 'dobroide',
+        licence: 'CC BY 4.0',
+        licenceUrl: CC_BY,
+        changes: 'The wind in the cottonwoods, heard among the trees: 30 s cut from it, high-passed and looped.',
+      },
+      {
+        work: 'Creek - Moderate Flow',
+        workUrl: 'https://freesound.org/s/264180/',
+        by: 'easy_thunder',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'The river, quieter and duller the farther off it is: 30 s cut from it and looped.',
+      },
+      {
+        work: 'water river stream creek close soft good detail',
+        workUrl: 'https://freesound.org/s/637960/',
+        by: 'kyles',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'The water close by, at the bank and in the river: 30 s cut from it and looped.',
+      },
+      {
+        work: 'Morning in Nebraska',
+        workUrl: 'https://freesound.org/s/503209/',
+        by: 'Danjocross',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'The sage, with meadowlarks: 40 s cut from it, high-passed and looped.',
+      },
+      {
+        work: 'Wind in the bush, Kitt Peak',
+        workUrl: 'https://freesound.org/s/135193/',
+        by: 'felix.blume',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'The open wind, heard from high over the island: 40 s cut from it, high-passed and looped.',
+      },
     ],
     refs: [
       'Chow, 1959: Manning\'s roughness for the modelled riverbed',

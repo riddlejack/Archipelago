@@ -199,3 +199,13 @@ The colophon (`site/src/islands/page/colophon.ts`, the page `/lab/islands/source
 - Wyoming island, beyond the bend (`site/src/islands/wyoming/data/record.json` `sources`; read by `wyoming/ground.ts`, `far.ts`, `snow.ts`, `sheets.ts`): ESA WorldCover 10 m 2021 v200, tile ESA_WorldCover_10m_2021_v200_N42W111_Map (https://esa-worldcover.org), CC BY 4.0. Credit: © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. Its classes grouped into four covers for the ground (`coverTexture`). USGS 3D Elevation Program (3DEP) 1/3 arc-second DEM, seamless 1 x 1 degree GeoTIFF, public domain: the range's and the valley's heights (`range-h`) and the peaks' summits. OpenStreetMap (ODbL 1.0, © OpenStreetMap contributors): glacier and snowfield outlines (`natural=glacier`, Falling Ice, Middle Teton and Petersen glaciers among them) in `range-snow`. Wikidata (CC0 1.0): the peaks' names and coordinates.
 - High places island, the ground (`high-places/ground.ts` `SETS`): the shared Poly Haven sets Leafy Grass (grass), Marble Cliff 03 (cliffs), Cliff Side (the steepest faces), Worn Rock Natural 01 (cobble) and Snow 02 (snow), CC0, from `public/_islands/_textures/` (authors in its `manifest.json`).
 - Australia island, the cliffs' kit (`public/_islands/australia/kit/manifest.json`, `pipeline/australia_rock/kit/bake_kit.mjs`): Poly Haven Coastal Cliff 01 (Rob Tuytel, Rico Cilliers), Coastal Cliff 02 (Rob Tuytel) and Coastal Cliff 04 (Rob Tuytel, Rico Cilliers), CC0 1.0 (https://polyhaven.com/a/coastal_cliff_01, _02, _04): the scans cut into the kit's pieces, their colour fitted to his photograph.
+
+## Wyoming island, the sound (appended by the sound thread, October 29, 2026)
+
+Behind `?sound=on` (`site/src/sound/scenes/wyoming.ts`, mixed by where the eye is over `site/public/_sound/wyoming-bend-field.bin`). Five Freesound recordings, picked by Jack from round three (set A), each cut to its steadiest stretch, high-passed where it rumbled, and looped; the files are `site/public/_sound/wy-*.m4a`, logged with the date fetched in `site/public/_sound/CREDITS.md`.
+
+- "poplar.wind" by dobroide (https://freesound.org/s/17508/), CC BY 4.0: the wind in the cottonwoods.
+- "Creek - Moderate Flow" by easy_thunder (https://freesound.org/s/264180/), CC0 1.0: the river.
+- "water river stream creek close soft good detail" by kyles (https://freesound.org/s/637960/), CC0 1.0: the water close by.
+- "Morning in Nebraska" by Danjocross (https://freesound.org/s/503209/), CC0 1.0: the sage, with meadowlarks.
+- "Wind in the bush, Kitt Peak" by felix.blume (https://freesound.org/s/135193/), CC0 1.0: the open wind from high up.
