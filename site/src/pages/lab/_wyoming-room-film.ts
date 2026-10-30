@@ -191,7 +191,11 @@ export function chooseFilm(w: FilmWindow, q: URLSearchParams): (Pick & { why: Re
     // then the fewest bytes (the film must be here before the scroll)
     const needMax = Math.max(...crops.map((c) => (w.W * w.dpr) / c[2]));
     for (const codec of codecs) {
-      const files = f.files.filter((x) => x.codec === codec && !x.rev && plays(x.mime) && filmHref(x) !== null).sort((a, b) => a.h - b.h);
+      // (October 30; Jack put quality ahead of Pages' 25 MiB a file) a class whose film went coarser than
+      // CRF 32 to fit has a full-quality pair (`full`, the media host's when over the limit), which stands in for the
+      // capped file of its size (?filmfull=0: the capped ones alone)
+      const can = f.files.filter((x) => x.codec === codec && !x.rev && (!x.full || q.get('filmfull') !== '0') && plays(x.mime) && filmHref(x) !== null);
+      const files = can.filter((x) => x.full || !can.some((y) => y.full && y.w === x.w && y.h === x.h)).sort((a, b) => a.h - b.h);
       if (!files.length) continue;
       // the smallest whose last frame holds the window's device px (within 4%), else the largest
       const need = (w.W * w.dpr) / last[2];
@@ -200,7 +204,7 @@ export function chooseFilm(w: FilmWindow, q: URLSearchParams): (Pick & { why: Re
       const score = (p: { kMax: number }): number => (p.kMax <= 1.1 ? 1 : p.kMax);
       // (wyfilm-max, October 29) a film with its reversed file first, so the way up plays a film wherever one holds the
       // window (with the films part re-recorded, a film without one won on bytes and the way up was live)
-      const back = f.files.some((x) => x.rev && x.codec === file.codec && x.w === file.w && x.h === file.h);
+      const back = f.files.some((x) => x.rev && x.codec === file.codec && x.w === file.w && x.h === file.h && !!x.full === !!file.full);
       if (!pick || (back !== pick.back ? back : score({ kMax }) < score(pick) - 0.04 || (Math.abs(score({ kMax }) - score(pick)) <= 0.04 && file.bytes < pick.file.bytes))) pick = { f, file, crops, k, kMax, path: fpath, back };
       break;
     }
@@ -294,7 +298,10 @@ export function mountFilm(host: HTMLElement, w: FilmWindow, q: URLSearchParams):
   video.style.transform = tf(0);
   // (wyfilm-max, October 29; Jack: scrolling up plainly ran live, slowing and stuttering) THE WAY UP FROM A FILM TOO: the same frames reversed (tools/ship/wyfilm-capture.mjs --rev), the same
   // encode, a second video in the layer; fetched once the forward one is here (never in its way), and played like it
-  const revFile = f.files.find((x) => x.rev && x.codec === file.codec && x.h === file.h && x.w === file.w) ?? null;
+  const revOf = (x: typeof file): typeof file | null => f.files.find((y) => y.rev && y.codec === x.codec && y.h === x.h && y.w === x.w && !!y.full === !!x.full) ?? null;
+  // the file fetched: the chosen one, or (a full-quality file that did not come or decode) its capped twin, the same size
+  let src = file;
+  const revFile = revOf(file);
   const rv = revFile && !matchMedia('(prefers-reduced-motion: reduce)').matches ? document.createElement('video') : null;
   if (rv) {
     rv.muted = true; rv.defaultMuted = true; rv.playsInline = true; rv.preload = 'auto';
@@ -304,9 +311,10 @@ export function mountFilm(host: HTMLElement, w: FilmWindow, q: URLSearchParams):
   }
   let revOk = false, revError = '';
   const fetchRev = async (): Promise<void> => {
-    if (!rv || !revFile) return;
+    const rf = revOf(src);
+    if (!rv || !rf) return;
     try {
-      const r = await fetch(filmHref(revFile) as string);
+      const r = await fetch(filmHref(rf) as string);
       if (!r.ok) throw new Error(`${r.status}`);
       rv.src = URL.createObjectURL(await r.blob());
       await new Promise<void>((res, rej) => {
@@ -347,19 +355,31 @@ export function mountFilm(host: HTMLElement, w: FilmWindow, q: URLSearchParams):
         for (const f2 of waiters.splice(0)) f2();
         return;
       }
-      const r = await fetch(filmHref(file) as string);
-      if (!r.ok) throw new Error(`${r.status}`);
-      const blob = await r.blob();
-      stat.fetchMs = Math.round(performance.now() - t0); stat.bytes = blob.size;
-      url = URL.createObjectURL(blob);
-      const t1 = performance.now();
-      video.src = url;
-      await new Promise<void>((res, rej) => {
-        const done = (): void => { video.removeEventListener('loadeddata', done); res(); };
-        video.addEventListener('loadeddata', done);
-        video.addEventListener('error', () => rej(new Error(video.error?.message || 'the film did not decode')), { once: true });
-        video.load();
-      });
+      let t1 = 0;
+      for (;;) {
+        try {
+          const r = await fetch(filmHref(src) as string);
+          if (!r.ok) throw new Error(`${r.status}`);
+          const blob = await r.blob();
+          stat.fetchMs = Math.round(performance.now() - t0); stat.bytes = blob.size;
+          url = URL.createObjectURL(blob);
+          t1 = performance.now();
+          video.src = url;
+          await new Promise<void>((res, rej) => {
+            const done = (): void => { video.removeEventListener('loadeddata', done); res(); };
+            video.addEventListener('loadeddata', done);
+            video.addEventListener('error', () => rej(new Error(video.error?.message || 'the film did not decode')), { once: true });
+            video.load();
+          });
+          break;
+        } catch (e) {
+          // a full-quality file that did not come (the media host out of reach) or decode: its capped twin
+          const twin = src.full ? f.files.find((x) => !x.full && !x.rev && x.codec === src.codec && x.w === src.w && x.h === src.h && filmHref(x) !== null) : undefined;
+          if (!twin) throw e;
+          stat.error = `full: ${String((e as Error)?.message ?? e)}`;
+          src = twin;
+        }
+      }
       stat.decodeMs = Math.round(performance.now() - t1);
       stat.readyAt = Math.round(performance.now());
       ok = true;
@@ -477,7 +497,7 @@ export function mountFilm(host: HTMLElement, w: FilmWindow, q: URLSearchParams):
       if (cover) cover.style.opacity = '';
       backs++;
     },
-    info: () => ({ film: f.name, file: file.file, rev: revFile?.file ?? null, revReady: revOk, revError, backs, codec: file.codec, w: file.w, h: file.h, mb: +(file.bytes / 1e6).toFixed(2), k: +pick.k.toFixed(3), kMax: +pick.kMax.toFixed(3), ready: ok, failed, mode, v0: +fp.v0.toFixed(4), v0own: +path.v0.toFixed(4), ...stat, crop0: crops[0].map((x) => +x.toFixed(1)), crop1: crops[crops.length - 1].map((x) => +x.toFixed(1)) }),
+    info: () => ({ film: f.name, file: src.file, rev: revOf(src)?.file ?? null, full: !!src.full, revReady: revOk, revError, backs, codec: src.codec, w: src.w, h: src.h, mb: +(src.bytes / 1e6).toFixed(2), k: +pick.k.toFixed(3), kMax: +pick.kMax.toFixed(3), ready: ok, failed, mode, v0: +fp.v0.toFixed(4), v0own: +path.v0.toFixed(4), ...stat, crop0: crops[0].map((x) => +x.toFixed(1)), crop1: crops[crops.length - 1].map((x) => +x.toFixed(1)) }),
   };
 }
 

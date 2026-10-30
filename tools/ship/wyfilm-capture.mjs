@@ -167,7 +167,9 @@ const FILL_HEVC = Number(opt('fill-hevc', 28)), FILL_AVC = Number(opt('fill-avc'
 // others (a file over Pages' 25 MiB is served from the media host in production: lib/media.ts, tools/ship/deploy.sh).
 // A class recorded at 1x is full pixels already: its pair only where the filled file went coarser than HEVC_CRF.
 // --no-big: none.
-const BIG = ENDING && FILL && !flag('no-big');
+// (October 30, the orchestrator: the same for the arrivals still capped) an arrival whose full-pixel HEVC file went
+// coarser than HEVC_CRF to fit (big at 34, uhd to 38, six to 37) gets the pair too, both ways at HEVC_CRF.
+const BIG = (ENDING ? FILL : MAX) && !flag('no-big');
 const TD_MAX = Number(opt('tdmax', 3));
 
 const ROOM = (extra) => `${base}/photography/wyoming/?tier=0&arrivalWait=0${extra}`;
@@ -329,11 +331,13 @@ function encode(name, meta) {
   if (BIG) sizes.push({ codec: 'hevc', w: Wd, h: Hd, full: true });
   // (--fill) the CRF each size settled at, where its reversed file starts
   const filled = {};
+  /** the coarsest CRF each size took, either way (the full pair's test) */
+  const coarsest = {};
   // (--rev) the same frames reversed: the way up (the arrival's landing, near lossless, now its first frames; the
   // ending's foot, near lossless, now its last)
   const rseq = REV ? reversed(dir, count) : null;
   for (const [z, rev] of sizes.flatMap((z) => (REV ? [[z, false], [z, true]] : [[z, false]]))) {
-    if (z.full && meta.dpr === 1 && !(filled[`hevc-${z.w}x${z.h}`] > HEVC_CRF)) continue;
+    if (z.full && (meta.dpr === 1 || !ENDING) && !(coarsest[`hevc-${z.w}x${z.h}`] > HEVC_CRF)) continue;
     const file = `${tagOf(name)}-${z.full ? 'full-' : ''}${rev ? 'rev-' : ''}${z.codec}-${z.h}.mp4`;
     const out = join(OUT, file);
     const mbs = Math.ceil(z.w / 16) * Math.ceil(z.h / 16);
@@ -389,6 +393,7 @@ function encode(name, meta) {
     }
     // the codec strings the player asks canPlayType about: HEVC Main at level 4.1, 5.1 or 6.1 by the frame's size
     const px = z.w * z.h, hl = px <= 2228224 ? 123 : px <= 8912896 ? 153 : 183;
+    if (!z.full) coarsest[key] = Math.max(coarsest[key] ?? 0, crf);
     files.push({ file, codec: z.codec, w: z.w, h: z.h, bytes, crf, ...(rev ? { rev: true } : {}), ...(z.full ? { full: true } : {}), mime: z.codec === 'hevc' ? `video/mp4; codecs="hvc1.1.6.L${hl}.B0"` : `video/mp4; codecs="avc1.6400${avcLevel === '4.2' ? '2a' : avcLevel === '5.1' ? '33' : '34'}"` });
   }
   return { files, frames: count };
