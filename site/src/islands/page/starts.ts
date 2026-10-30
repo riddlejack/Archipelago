@@ -18,7 +18,8 @@ export const STARTS: Record<IslandId, string> = {
   // his intro flight's last view (October 29, evening: docs/ideation/2026-10-29-islands-review-evening.verbatim.md;
   // October 12's was 'abisko -4.27,2.02,63.41 h-10.2 p-0.7 f32')
   abisko: 'abisko 4.99,2.87,54.91 h-2.9 p-9.1 f32',
-  australia: 'australia 471.21,74.11,-116.24 h100.3 p-12.1 f32',
+  // his intro flight's last view (October 29, evening; October 12's was 'australia 471.21,74.11,-116.24 h100.3 p-12.1 f32')
+  australia: 'australia 366.53,11.75,-152.11 h120.6 p-6.4 f32',
   // his new view in review 9 (October 15): away from the cliffs' grey and closer to the plants, which he called provisional
   'sand-to-sea': 'sand-to-sea -273.86,213.94,-224.03 h-88.1 p-16.5 f30',
   // his intro flight's last view (October 28: the start of live control; tools/ship/intros.mjs), so the island opens

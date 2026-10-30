@@ -796,5 +796,394 @@
   "tiny": "data:image/webp;base64,UklGRpoAAABXRUJQVlA4II4AAAAwBQCdASowABsAPr1SnkunJSKhurM4AOAXiWMAxgRAePyA797aWLcm4FOTdjm/7aDMAAD+9YQYrnjozU0Y/4HyLMnaIiF21Ji53mOIEf/XbetCgFgcjfDfXHxj71I/mCGpuDeG3h+pwuCFj6F4A01H6uNsZbxnaqkVcOeyLWuKn12cEEhlB5z82yoFAgAA",
   "v": "8b3ca058",
   "made": "2026-10-30T01:29:17.297Z"
+ },
+ "australia": {
+  "start": "australia 908.81,461.24,718.99 h49.0 p-22.6 f32",
+  "end": "australia 366.53,11.75,-152.11 h120.6 p-6.4 f32",
+  "s": 4,
+  "detail": "max",
+  "masters": {
+   "7680x2880-60": {
+    "fps": 60,
+    "size": [
+     7680,
+     2880
+    ],
+    "clock": 5.83333333333312,
+    "state": {},
+    "made": "2026-10-30T14:14:01.136Z"
+   },
+   "7680x2880-72": {
+    "fps": 72,
+    "size": [
+     7680,
+     2880
+    ],
+    "clock": 5.363822222222142,
+    "state": {},
+    "made": "2026-10-30T14:41:35.673Z"
+   },
+   "7680x1920-60": {
+    "fps": 60,
+    "size": [
+     7680,
+     1920
+    ],
+    "clock": 5.966666666666466,
+    "state": {},
+    "made": "2026-10-30T14:20:06.455Z"
+   },
+   "7680x1920-72": {
+    "fps": 72,
+    "size": [
+     7680,
+     1920
+    ],
+    "clock": 6.397222222222105,
+    "state": {},
+    "made": "2026-10-30T14:47:10.768Z"
+   }
+  },
+  "films": [
+   {
+    "file": "intro-avc-16-1080-60.mp4",
+    "codec": "avc",
+    "bucket": 16,
+    "aspect": 1.7778,
+    "w": 1920,
+    "h": 1080,
+    "fps": 60,
+    "bytes": 6030057,
+    "mime": "video/mp4; codecs=\"avc1.64002a\"",
+    "master": "7680x2880-60"
+   },
+   {
+    "file": "intro-avc-16-1080-72.mp4",
+    "codec": "avc",
+    "bucket": 16,
+    "aspect": 1.7778,
+    "w": 1920,
+    "h": 1080,
+    "fps": 72,
+    "bytes": 5750798,
+    "mime": "video/mp4; codecs=\"avc1.640033\"",
+    "master": "7680x2880-72"
+   },
+   {
+    "file": "intro-avc-16-1440-60.mp4",
+    "codec": "avc",
+    "bucket": 16,
+    "aspect": 1.7778,
+    "w": 2560,
+    "h": 1440,
+    "fps": 60,
+    "bytes": 11100519,
+    "mime": "video/mp4; codecs=\"avc1.640033\"",
+    "master": "7680x2880-60"
+   },
+   {
+    "file": "intro-avc-16-1440-72.mp4",
+    "codec": "avc",
+    "bucket": 16,
+    "aspect": 1.7778,
+    "w": 2560,
+    "h": 1440,
+    "fps": 72,
+    "bytes": 10666333,
+    "mime": "video/mp4; codecs=\"avc1.640034\"",
+    "master": "7680x2880-72"
+   },
+   {
+    "file": "intro-avc-16-2160-60.mp4",
+    "codec": "avc",
+    "bucket": 16,
+    "aspect": 1.7778,
+    "w": 3840,
+    "h": 2160,
+    "fps": 60,
+    "bytes": 24345376,
+    "mime": "video/mp4; codecs=\"avc1.640034\"",
+    "master": "7680x2880-60"
+   },
+   {
+    "file": "intro-avc-20-2048-60.mp4",
+    "codec": "avc",
+    "bucket": 20,
+    "aspect": 2,
+    "w": 4096,
+    "h": 2048,
+    "fps": 60,
+    "bytes": 24441122,
+    "mime": "video/mp4; codecs=\"avc1.640034\"",
+    "master": "7680x2880-60"
+   },
+   {
+    "file": "intro-avc-27-1080-60.mp4",
+    "codec": "avc",
+    "bucket": 27,
+    "aspect": 2.6667,
+    "w": 2880,
+    "h": 1080,
+    "fps": 60,
+    "bytes": 8089953,
+    "mime": "video/mp4; codecs=\"avc1.640033\"",
+    "master": "7680x2880-60"
+   },
+   {
+    "file": "intro-avc-27-1080-72.mp4",
+    "codec": "avc",
+    "bucket": 27,
+    "aspect": 2.6667,
+    "w": 2880,
+    "h": 1080,
+    "fps": 72,
+    "bytes": 8356491,
+    "mime": "video/mp4; codecs=\"avc1.640033\"",
+    "master": "7680x2880-72"
+   },
+   {
+    "file": "intro-avc-27-1440-60.mp4",
+    "codec": "avc",
+    "bucket": 27,
+    "aspect": 2.6667,
+    "w": 3840,
+    "h": 1440,
+    "fps": 60,
+    "bytes": 16824534,
+    "mime": "video/mp4; codecs=\"avc1.640034\"",
+    "master": "7680x2880-60"
+   },
+   {
+    "file": "intro-avc-27-1440-72.mp4",
+    "codec": "avc",
+    "bucket": 27,
+    "aspect": 2.6667,
+    "w": 3840,
+    "h": 1440,
+    "fps": 72,
+    "bytes": 15932036,
+    "mime": "video/mp4; codecs=\"avc1.640034\"",
+    "master": "7680x2880-72"
+   },
+   {
+    "file": "intro-avc-40-1024-60.mp4",
+    "codec": "avc",
+    "bucket": 40,
+    "aspect": 4,
+    "w": 4096,
+    "h": 1024,
+    "fps": 60,
+    "bytes": 11752874,
+    "mime": "video/mp4; codecs=\"avc1.640033\"",
+    "master": "7680x1920-60"
+   },
+   {
+    "file": "intro-avc-40-1024-72.mp4",
+    "codec": "avc",
+    "bucket": 40,
+    "aspect": 4,
+    "w": 4096,
+    "h": 1024,
+    "fps": 72,
+    "bytes": 12526434,
+    "mime": "video/mp4; codecs=\"avc1.640034\"",
+    "master": "7680x1920-72"
+   },
+   {
+    "file": "intro-hevc-16-1440-60.mp4",
+    "codec": "hevc",
+    "bucket": 16,
+    "aspect": 1.7778,
+    "w": 2560,
+    "h": 1440,
+    "fps": 60,
+    "bytes": 4863052,
+    "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\"",
+    "master": "7680x2880-60"
+   },
+   {
+    "file": "intro-hevc-16-1440-72.mp4",
+    "codec": "hevc",
+    "bucket": 16,
+    "aspect": 1.7778,
+    "w": 2560,
+    "h": 1440,
+    "fps": 72,
+    "bytes": 4738924,
+    "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\"",
+    "master": "7680x2880-72"
+   },
+   {
+    "file": "intro-hevc-16-2160-60.mp4",
+    "codec": "hevc",
+    "bucket": 16,
+    "aspect": 1.7778,
+    "w": 3840,
+    "h": 2160,
+    "fps": 60,
+    "bytes": 10707323,
+    "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\"",
+    "master": "7680x2880-60"
+   },
+   {
+    "file": "intro-hevc-16-2160-72.mp4",
+    "codec": "hevc",
+    "bucket": 16,
+    "aspect": 1.7778,
+    "w": 3840,
+    "h": 2160,
+    "fps": 72,
+    "bytes": 10808534,
+    "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\"",
+    "master": "7680x2880-72"
+   },
+   {
+    "file": "intro-hevc-16-2880-60.mp4",
+    "codec": "hevc",
+    "bucket": 16,
+    "aspect": 1.7778,
+    "w": 5120,
+    "h": 2880,
+    "fps": 60,
+    "bytes": 20246354,
+    "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\"",
+    "master": "7680x2880-60"
+   },
+   {
+    "file": "intro-hevc-16-2880-72.mp4",
+    "codec": "hevc",
+    "bucket": 16,
+    "aspect": 1.7778,
+    "w": 5120,
+    "h": 2880,
+    "fps": 72,
+    "bytes": 20624330,
+    "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\"",
+    "master": "7680x2880-72"
+   },
+   {
+    "file": "intro-hevc-27-1440-60.mp4",
+    "codec": "hevc",
+    "bucket": 27,
+    "aspect": 2.6667,
+    "w": 3840,
+    "h": 1440,
+    "fps": 60,
+    "bytes": 6968262,
+    "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\"",
+    "master": "7680x2880-60"
+   },
+   {
+    "file": "intro-hevc-27-1440-72.mp4",
+    "codec": "hevc",
+    "bucket": 27,
+    "aspect": 2.6667,
+    "w": 3840,
+    "h": 1440,
+    "fps": 72,
+    "bytes": 6836188,
+    "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\"",
+    "master": "7680x2880-72"
+   },
+   {
+    "file": "intro-hevc-27-2160-60.mp4",
+    "codec": "hevc",
+    "bucket": 27,
+    "aspect": 2.6667,
+    "w": 5760,
+    "h": 2160,
+    "fps": 60,
+    "bytes": 16287788,
+    "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\"",
+    "master": "7680x2880-60"
+   },
+   {
+    "file": "intro-hevc-27-2160-72.mp4",
+    "codec": "hevc",
+    "bucket": 27,
+    "aspect": 2.6667,
+    "w": 5760,
+    "h": 2160,
+    "fps": 72,
+    "bytes": 16169844,
+    "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\"",
+    "master": "7680x2880-72"
+   },
+   {
+    "file": "intro-hevc-27-2880-60.mp4",
+    "codec": "hevc",
+    "bucket": 27,
+    "aspect": 2.6667,
+    "w": 7680,
+    "h": 2880,
+    "fps": 60,
+    "bytes": 32098460,
+    "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\"",
+    "master": "7680x2880-60"
+   },
+   {
+    "file": "intro-hevc-27-2880-72.mp4",
+    "codec": "hevc",
+    "bucket": 27,
+    "aspect": 2.6667,
+    "w": 7680,
+    "h": 2880,
+    "fps": 72,
+    "bytes": 32085132,
+    "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\"",
+    "master": "7680x2880-72"
+   },
+   {
+    "file": "intro-hevc-40-1440-60.mp4",
+    "codec": "hevc",
+    "bucket": 40,
+    "aspect": 4,
+    "w": 5760,
+    "h": 1440,
+    "fps": 60,
+    "bytes": 11191543,
+    "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\"",
+    "master": "7680x1920-60"
+   },
+   {
+    "file": "intro-hevc-40-1440-72.mp4",
+    "codec": "hevc",
+    "bucket": 40,
+    "aspect": 4,
+    "w": 5760,
+    "h": 1440,
+    "fps": 72,
+    "bytes": 10964483,
+    "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\"",
+    "master": "7680x1920-72"
+   },
+   {
+    "file": "intro-hevc-40-1920-60.mp4",
+    "codec": "hevc",
+    "bucket": 40,
+    "aspect": 4,
+    "w": 7680,
+    "h": 1920,
+    "fps": 60,
+    "bytes": 22283537,
+    "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\"",
+    "master": "7680x1920-60"
+   },
+   {
+    "file": "intro-hevc-40-1920-72.mp4",
+    "codec": "hevc",
+    "bucket": 40,
+    "aspect": 4,
+    "w": 7680,
+    "h": 1920,
+    "fps": 72,
+    "bytes": 23134311,
+    "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\"",
+    "master": "7680x1920-72"
+   }
+  ],
+  "tiny": "data:image/webp;base64,UklGRuoAAABXRUJQVlA4IN4AAAAQBwCdASowABsAPsFOokunpCOhtVgMAPAYCUAWdzG3MMr/LwJYIYrDbRDKnBU/X/RsXPWoIg4IgYtDSyjC6MPeQAD+WJt6+zWu/ffI/FnXJKG/0KC6AVVgr8bot5l5pYSTKS8oxCGfupxPDIdoSsEJbULJhX5FrxigZNnfvbhcBcx5eIv/k/4IVPZhlVJpzqMDS9SgV0l5FGvd1EgkLKff5+n9stqTKrNIbG32C+D9uzwMoMI2/y59wguHtWrmcZAE3b82Fe9aM47Di4469k//ahxBqnl3oVU1/q14+AA=",
+  "v": "cc826e76",
+  "made": "2026-10-30T14:48:41.233Z"
  }
 }
