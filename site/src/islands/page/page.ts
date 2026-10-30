@@ -641,8 +641,9 @@ export function startPage(): void {
     }
   });
 
-  // ---- the label's ink read from the island behind it (?labelink=auto, one of the treatments for Jack's pick: label-ink.ts)
-  if (root.dataset.labelink === 'auto') startLabelInk(() => handle);
+  // ---- the label's ink read from the island behind it, where a label's treatment is auto (St Peter's; ?labelink=auto
+  // for all): label-ink.ts
+  if (root.dataset.labelink === 'auto' || (!root.dataset.labelink && document.querySelector('.room__label[data-treat="auto"]'))) startLabelInk(() => handle);
 
   // ---- checks
   (window as unknown as { __islandsPage?: unknown }).__islandsPage = {

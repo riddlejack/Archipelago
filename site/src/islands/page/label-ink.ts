@@ -1,4 +1,5 @@
-// The label's ink from what is drawn behind it (?labelink=auto, October 29, 2026). Jack, that evening: black ink gets lost over ground and shadow, white may struggle against the sky's paler stretches, and he dislikes white lettering with a black outline
+// The label's ink from what is drawn behind it (the auto treatment, October 29, 2026: St Peter's own since Jack's pick
+// that evening, islands.astro LABEL_TREAT; ?labelink=auto for every island). Jack, that evening: black ink gets lost over ground and shadow, white may struggle against the sky's paler stretches, and he dislikes white lettering with a black outline
 // (docs/ideation/2026-10-29-islands-review-evening.verbatim.md). One of three mock-ups for his pick (islands.astro, the
 // label's treatments): the words bare, white or the kit's dark ink, whichever holds better over the ground behind them
 // at the moment.
@@ -40,7 +41,8 @@ export function startLabelInk(current: () => IslandHandle | null): void {
     if (busy || !h || innerWidth < 720 || document.hidden || !root.hasAttribute('data-live') || root.hasAttribute('data-entering') || root.hasAttribute('data-explaining')) return;
     const label = document.querySelector<HTMLElement>('.room:not([hidden]) .room__label');
     const canvas = document.querySelector<HTMLCanvasElement>('#island canvas');
-    if (!label || !canvas) return;
+    // the shown island's own treatment, or the one ?labelink= names for all
+    if (!label || !canvas || (root.dataset.labelink ?? label.dataset.treat) !== 'auto') return;
     // the title's text, tight (a tree's top under the small lines below must not turn the title's ink)
     const place = label.querySelector('.room__label-place');
     const range = document.createRange();
