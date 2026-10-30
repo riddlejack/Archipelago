@@ -1365,9 +1365,12 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   /** One strip, a step a frame, each timed to the GPU's end: the picture; the plantless picture; its depth; on the
    *  trail the picture with no shade either; the planted depth, the height and the bake. */
   const drawPiece = async (p: Piece): Promise<void> => {
-    await quiet();
+    // (October 30) the strip is taken before the first await: two pumps in one frame (or one while this waited) took
+    // the same strip and drew it twice at once, the two draws' cameras interleaved, and one band of the ground was
+    // another place's (strip 7, under the caterpillar's twig, with the island's 3D stones on: its steps timed twice)
     busy = true;
     p.state = 'drawing';
+    await quiet();
     const log: Record<string, number> = { k: p.k, at: performance.now() };
     const step = async (name: string, f: () => void | Promise<void>): Promise<void> => {
       // one step a frame; not on a frame that is already late; and not while the page is moving unless the strip is near the window
@@ -1434,8 +1437,11 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     }
     return best;
   };
+  /** one pump at a time: a resume (toRide, the ending's) within the frame its stop came in started a second */
+  let pumping = false;
+  const startPump = (): void => { if (!pumping) { pumping = true; requestAnimationFrame(pump); } };
   const pump = (): void => {
-    if (stopped) return;
+    if (stopped) { pumping = false; return; }
     // (r10-wyfast) the sketch's blocks left (he scrolled at once: none was drawn under the photograph) before the
     // strips, except that a page at rest with a strip of the window, or of the `ahead` past its foot, unmade gets those
     // strips first (after the move, or a dash ended: the window sharp at once and the next strips made, the sketch after)
@@ -1474,7 +1480,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     await setMode(false);
     if (state !== 'end') return;
     stopped = false;
-    pump();
+    startPump();
   };
   const finish = (to: 'end' | 'cover'): void => {
     window.clearTimeout(watchdog);
@@ -1644,7 +1650,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     // (endings) the ground's foot: the page goes on under it (the room's colophon), so the ending's window is the ground's
     end: () => total,
     pause: async () => { stopped = true; await settled(); },
-    resume: async () => { await setMode(false); if (state === 'end') { stopped = false; pump(); } },
+    resume: async () => { await setMode(false); if (state === 'end') { stopped = false; startPump(); } },
   });
   stopped = false;
   await setMode(false);
