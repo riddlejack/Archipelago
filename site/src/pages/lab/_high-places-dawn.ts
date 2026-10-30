@@ -25,13 +25,14 @@
 //    morning on.
 //  - the sky's colours through the dawn, from his frames of that morning (DSC_7487 at 06:44, DSC_7639 and DSC_7654
 //    at 07:18 and 07:24).
-//  - the water: a baked field of fine ripple (bakeLakeWaves) carried down the record's wind, standing where the
+//  - the water: a baked field of fine ripple (bakeLakeWaves) laid down the record's wind and carried slowly along the
+//    page's level (the shader's lakeWave: since October 29, 2026; it ran down the wind before), standing where the
 //    wind is on the water (ruffled patches, glassy lanes between), over a long low swell, lit by what it gives back
 //    (surface() in the shader). Its sizes, its speeds, its patches and its level are by eye, against the water in
 //    his own frames of that morning (DSC_7654, DSC_7639, the lower halves; the stack's first frame): crests a few px
 //    apart and never evenly, short, broken. The level is set so that pale ink holds on it.
-//  - the sun's glitter: sparks on the smallest facets across the whole water, thickest toward the sun (the
-//    shader's file).
+//  - the sun's glitter: sparks on the smallest facets across the whole water, each coming and going where it stands,
+//    thickest toward the sun (the shader's file).
 //
 // The pointer: on the water, its path leaves a wake and a click drops a stone (components/room/water-sim.ts, shared
 // with Sand to sea's sea), on the lake's own plane. The photographs are its walls. A wake is kept off only by a
@@ -88,7 +89,8 @@
 // the photograph's foot is already there). The head works the same in every one of these.
 //
 // Debug: ?dawn=HH:MM pins the time; ?dawnt=<s> pins the water's own clock (its waves where they are that many
-// seconds in); ?dawnrate=<n> runs the clock n times as fast; ?tier=0..4; ?dawnperf collects frame times in
+// seconds in; window.__dawn.pin(s) moves it); ?ripple=run the ripple as it moved until October 29, 2026; ?dawnrate=<n>
+// runs the clock n times as fast; ?tier=0..4; ?dawnperf collects frame times in
 // window.__dawnPerf and measures the simulation's GPU time (state().simGpuMs); window.__dawn.state().
 import record from '../../atmosphere/records/generated/high-places/dawn.json';
 import { governor } from '../../components/room/governor';
@@ -562,14 +564,12 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     return m ? Number(m[1]) * 60 + Number(m[2]) - 360 : null;
   })();
   const rate = Number(Q.get('dawnrate') ?? '1') || 1;
-  /** ?dawnt=<s>: the water's own clock pinned (its waves and catspaws where they are that many seconds in) */
-  const pinnedT = Q.has('dawnt') ? Number(Q.get('dawnt')) || 0 : null;
-  // (?rigid=1: the ripple's reads carried down the wind together, the shader's lakeWave. Off by default: measured
-  // headless on October 29, 2026, the afternoon's water at rest shows no running fringe either way (0 px/s, its
-  // pattern blurred) and the reads together change it only 8% less a frame; what shook the water under Jack's mouse
-  // was the wheel moving the page, and the water's fine level lines with it, 100 px in a frame
-  // (components/room/wheel-ease.ts eases that). Kept to compare.)
-  const RIGID = Q.get('rigid') === '1';
+  /** ?dawnt=<s>: the water's own clock pinned (its waves and catspaws where they are that many seconds in); moved
+   *  from the console or a capture by window.__dawn.pin(s), to step the water a frame at a time */
+  let pinnedT: number | null = Q.has('dawnt') ? Number(Q.get('dawnt')) || 0 : null;
+  // ?ripple=run: the ripple's reads each carried at its own speed, under the record's wind as it turns minute by minute,
+  // as until October 29, 2026 (the shader's lakeWave says why not)
+  const RUN = Q.get('ripple') === 'run';
   const perf = Q.has('dawnperf');
   /** ?railink=old: the rail's blocks away while the turn passes under them (before October 16, 2026) */
   const railOld = Q.get('railink') === 'old';
@@ -1460,9 +1460,12 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     const vis = smooth(-0.25, 0.3, clear);
     const k = smooth(T_TOP, 100, m); // early to late
     const w = windAt(m);
-    // the wind: toward where it blows, in the camera's frame (x right, y forward)
+    // the wind: toward where it blows, in the camera's frame (x right, y forward). The way the ripple lies is the
+    // record's wind at the room's foot, held: it turned a degree over the hour, and the ripple is read tens of thousands
+    // of its units from where it turns, so following it minute by minute moved the whole pattern across the page while
+    // the clock ran (?ripple=run: as it was). Its strength still follows the minute.
     const yaw = (YAW_DEG * Math.PI) / 180;
-    const to = ((w.from + 180) * Math.PI) / 180;
+    const to = (((RUN ? w.from : windAt(T_FOOT).from) + 180) * Math.PI) / 180;
     const we = Math.sin(to), wn = Math.cos(to);
     const wx = we * Math.cos(yaw) - wn * Math.sin(yaw);
     const wy = we * Math.sin(yaw) + wn * Math.cos(yaw);
@@ -1505,7 +1508,7 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     c3('uGlow', scale3(mix3(SKY.glowEarly, SKY.glowLate, smooth(-8, 0, clear)), 0.55 + 0.6 * smooth(-10, 0, clear)));
     c3('uSunCol', SKY.sun);
     gl.uniform1f(u('uT'), clockS);
-    gl.uniform1f(u('uRigid'), RIGID ? 1 : 0);
+    gl.uniform1f(u('uCarry'), RUN ? 0 : 1);
     const ctop = top + pan - boxUp;
     gl.uniform1f(u('uCanvasTop'), ctop);
     gl.uniform1f(u('uScroll'), y);
@@ -1736,6 +1739,12 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
       box.remove();
     },
   };
-  win.__dawn = handle;
+  win.__dawn = Object.assign({}, handle, {
+    pin: (t: number) => {
+      pinnedT = t;
+      dirtyDraw = true;
+      wake();
+    },
+  });
   return handle;
 }
