@@ -441,35 +441,39 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
  *  plate, catches the light at its tips and is dark in its depth, and its edge is a fringe of blades over the path.
  *  The blades lean a little downwind and sway (the fronds' clock, wind.ts). Where a blade is under a pixel the layers
  *  give way to the plate beneath (grassMaterial, which carries the lawn's mean), so a far strip neither shimmers nor
- *  costs. THE DETAIL RUNGS: 6 layers at rung 0, 8 at 1, 10 at 2 (max detail 12), the rest discarded unseen. */
+ *  costs. THE DETAIL RUNGS: 6 layers at rung 0, 8 at 1, 10 at 2 (max detail 12), each rung its own geometry. */
 const LAWN_SHELLS = 12, LAWN_H = 0.045, LAWN_CELL = 0.0045;
+/** THE DETAIL RUNGS: the lawn's layers at rung 0, 1 and 2 (max detail LAWN_SHELLS) */
+const LAWN_RUNGS = [6, 8, 10];
 function lawnShells(ctx: IslandContext, strips: [number, number][]): { mesh: ThreeMesh; triangles: number } {
-  const pos: number[] = [], shell: number[] = [], idx: number[] = [];
-  for (const [s0, s1] of strips) for (const r of FLIGHTS) {
-    const y0 = r.y0 + (r.n ? 0.02 : 0.01) + 0.12, k = (r.y1 - r.y0) / (r.a1 - r.a0);
-    const x0 = X0 - s1 - GRASS_RIM, x1 = X0 - s0 + GRASS_RIM;
-    for (let n = 1; n <= LAWN_SHELLS; n++) {
-      const lift = (LAWN_H * n) / LAWN_SHELLS, base = pos.length / 3;
-      for (const [x, a] of [[x0, r.a0], [x1, r.a0], [x1, r.a1], [x0, r.a1]] as [number, number][]) {
-        pos.push(x, y0 + k * (a - r.a0) + lift, a + Z0);
-        shell.push(n / LAWN_SHELLS);
+  // the layers as geometry, exactly as many as the rung keeps (a layer drawn and discarded costs its fill all the same)
+  const layers = (count: number): BufferGeometry => {
+    const pos: number[] = [], shell: number[] = [], idx: number[] = [];
+    for (const [s0, s1] of strips) for (const r of FLIGHTS) {
+      const y0 = r.y0 + (r.n ? 0.02 : 0.01) + 0.12, k = (r.y1 - r.y0) / (r.a1 - r.a0);
+      const x0 = X0 - s1 - GRASS_RIM, x1 = X0 - s0 + GRASS_RIM;
+      for (let n = 1; n <= count; n++) {
+        const lift = (LAWN_H * n) / count, base = pos.length / 3;
+        for (const [x, a] of [[x0, r.a0], [x1, r.a0], [x1, r.a1], [x0, r.a1]] as [number, number][]) {
+          pos.push(x, y0 + k * (a - r.a0) + lift, a + Z0);
+          shell.push(n / count);
+        }
+        idx.push(base, base + 2, base + 1, base, base + 3, base + 2);
       }
-      idx.push(base, base + 2, base + 1, base, base + 3, base + 2);
     }
-  }
-  const geo = new BufferGeometry();
-  geo.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
-  geo.setAttribute('normal', new BufferAttribute(new Float32Array(pos.map((_, i) => (i % 3 === 1 ? 1 : 0))), 3));
-  geo.setAttribute('shell', new BufferAttribute(new Float32Array(shell), 1));
-  geo.setIndex(idx);
-  geo.computeBoundingSphere();
-  const shown = uniform(ctx.detailMax ? 12 : [6, 8, 10][ctx.governor.detail] ?? 6);
-  if (!ctx.detailMax) ctx.onDispose(ctx.governor.onDetail((l) => void (shown.value = [6, 8, 10][l] ?? 6)));
-  else ctx.lifted('holy cities lawn: 12 blade layers (was 6 at rung 0)');
+    const geo = new BufferGeometry();
+    geo.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+    geo.setAttribute('normal', new BufferAttribute(new Float32Array(pos.map((_, i) => (i % 3 === 1 ? 1 : 0))), 3));
+    geo.setAttribute('shell', new BufferAttribute(new Float32Array(shell), 1));
+    geo.setIndex(idx);
+    geo.computeBoundingSphere();
+    return geo;
+  };
+  const countAt = (l: number): number => (ctx.detailMax ? LAWN_SHELLS : LAWN_RUNGS[l] ?? LAWN_RUNGS[0]);
+  if (ctx.detailMax) ctx.lifted(`holy cities lawn: ${LAWN_SHELLS} blade layers (was ${LAWN_RUNGS[0]} at rung 0)`);
   const m = new MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 });
   const sh = attribute('shell', 'float');
   // the layer, thinned by the rung: the layers kept are spread over the whole height, so a rung adds blades' detail, not height
-  const n = sh.mul(LAWN_SHELLS).round(), kept = floor(n.mul(shown).div(LAWN_SHELLS)).greaterThan(floor(n.sub(1).mul(shown).div(LAWN_SHELLS)));
   // the blades lean downwind with the square of their height, and sway (the gusts of the fronds' clock)
   const at = positionGeometry, sway = sin(windTime.mul(1.7).add(at.x.mul(0.8)).add(at.z.mul(0.55))).mul(0.5).add(sin(windTime.mul(2.9).add(at.z.mul(1.9))).mul(0.25));
   const lean = sh.mul(sh).mul(LAWN_H).mul(sway.mul(0.35).add(0.25));
@@ -489,14 +493,20 @@ function lawnShells(ctx: IslandContext, strips: [number, number][]): { mesh: Thr
   const p = positionWorld, t = mod(abs(float(X0).sub(p.x)).sub(1.5 - 0.5), STRIP_PERIOD).sub(0.5);
   const inside = min(t, float(GRASS).sub(t));
   const rim = inside.add(0.05).add(hash(id.x.mul(5.1).add(id.y.mul(1.3))).mul(0.03)).greaterThan(0);
-  m.maskNode = kept.and(rise.lessThan(1)).and(d.lessThan(half)).and(rim).and(h2.greaterThan(smoothstep(0.7, 1.6, pxCell)));
+  m.maskNode = rise.lessThan(1).and(d.lessThan(half)).and(rim).and(h2.greaterThan(smoothstep(0.7, 1.6, pxCell)));
   // dark in the lawn's depth, lighter and yellower at the tips, each blade its own tone (his -001: 60,76,42 at 1:1)
   const tone = h1.mul(0.35).add(0.82);
   m.colorNode = mix(color(0x1e2c1a), mix(color(0x56703e), color(0x7c8a56), h3.mul(0.6)), sh.pow(0.7)).mul(tone);
   m.aoNode = sh.mul(0.6).add(0.4);
-  const mesh = new ThreeMesh(geo, m);
+  const mesh = new ThreeMesh(layers(countAt(ctx.governor.detail)), m);
   mesh.name = 'dress.lawn';
   mesh.castShadow = false;
   mesh.receiveShadow = true;
-  return { mesh, triangles: idx.length / 3 };
+  if (!ctx.detailMax) ctx.onDispose(ctx.governor.onDetail((l) => {
+    const old = mesh.geometry;
+    mesh.geometry = layers(countAt(l));
+    old.dispose();
+  }));
+  ctx.onDispose(() => mesh.geometry.dispose());
+  return { mesh, triangles: mesh.geometry.index!.count / 3 };
 }

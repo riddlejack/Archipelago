@@ -192,7 +192,7 @@ export function addRomeTrees(ctx: IslandContext, stands: Stand[], utc = '2025-04
       // reckoning of how much sky reaches it (aoNode: a blade's depth in its crown, a limb's sky), times the sky.
       const lam = mat as THREE.MeshLambertNodeMaterial;
       // (the node materials' emissive slot, as the kit's own sprays set it: materials.ts sprayMaterial)
-      if (lam.isMeshLambertNodeMaterial && lam.colorNode) (lam as unknown as { emissiveNode: unknown }).emissiveNode = lam.colorNode.mul((lam.aoNode ?? float(1)) as TslNode).mul(skyLight);
+      if (SKY_SHARE > 0 && lam.isMeshLambertNodeMaterial && lam.colorNode) (lam as unknown as { emissiveNode: unknown }).emissiveNode = lam.colorNode.mul((lam.aoNode ?? float(1)) as TslNode).mul(skyLight);
       mat.needsUpdate = true;
     });
     ctx.rig.frameTop = ctx.frame.top;
