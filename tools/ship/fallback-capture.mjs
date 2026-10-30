@@ -171,6 +171,15 @@ const TRIP_A_SIZES = [1200, 1600, 2080];
 /** A moving start tangent is kept at every TK-th frame (tripLens). */
 const TK = 4;
 
+/** The clock taken over (__fc.start), then one real frame drawn (a small screenshot): headless Chrome makes no frame
+ *  until something asks for one, so the engine's animation frame, asked for before the clock was taken, waited for the
+ *  first screenshot; the warm steps before it ran nothing, and the first step after it took the engine's capped 0.1 s
+ *  (October 30: every trip film but Wyoming's and one of Australia's began a tenth of a second into its descent, p at
+ *  frame 1 0.025 where a frame is 0.004, and Holy Cities' procession jumped there at his low start view). */
+const startClock = async () => {
+  await page.ev('__fc.start()');
+  await page.send('Page.captureScreenshot', { format: 'jpeg', quality: 10, clip: { x: 0, y: 0, width: 8, height: 8, scale: 1 } });
+};
 /** In the page before anything runs: requestAnimationFrame and performance.now as usual until __fc.start(), then
  *  callbacks wait for __fc.step(ms), which advances the clock and runs them with its time. */
 const SHIM = `(() => {
@@ -546,7 +555,7 @@ const shot = async (fmt) => Buffer.from((await page.send('Page.captureScreenshot
 async function record(seq) {
   rmSync(seq, { recursive: true, force: true });
   mkdirSync(seq, { recursive: true });
-  await page.ev('__fc.start()');
+  await startClock();
   const step = STEP;
   let idle = 0;
   for (let i = 0; i < Math.round(WARM * 6); i++) await page.ev('(() => { let n = 0; for (let k = 0; k < 10; k++) n += __fc.step(1000 / 60); return n; })()');
@@ -694,7 +703,7 @@ async function recordDescent(seq, id, running, lens = false, lensFrame = null) {
   rmSync(seq, { recursive: true, force: true });
   mkdirSync(seq, { recursive: true });
   if (!running) {
-    await page.ev('__fc.start()');
+    await startClock();
     for (let i = 0; i < 12; i++) await page.ev('(() => { for (let k = 0; k < 10; k++) __fc.step(1000 / 60); })()');
   }
   const step = STEP;
@@ -952,7 +961,7 @@ for (const id of only) {
     } else if (noFilm) {
       // at max detail (the poster, Jack, October 29: the loading frame at full resolution): on the stepped clock, two seconds run, then drawn again until nothing says detail is coming
       if (DRAINS) {
-        await page.ev('__fc.start()');
+        await startClock();
         for (let i = 0; i < 12; i++) await page.ev('(() => { for (let k = 0; k < 10; k++) __fc.step(1000 / 60); })()');
         await page.ev(STEP);
         console.log(`${id} ${name}: drained ${await page.ev(DRAIN)} times, ${await page.ev('__island.handle.pending ? __island.handle.pending() : 0')} still pending`);
