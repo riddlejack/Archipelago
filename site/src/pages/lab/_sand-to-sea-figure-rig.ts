@@ -637,8 +637,11 @@ function mixAll(a: Pose, b: Pose, k: number): Pose {
  * -1 behind him (he pitches forward onto his hands and knees and claws at the slope as he is drawn back feet first,
  * then is stretched out full length, letting go). `t` (s) turns the windmilling arms and the clawing hands. `cower`
  * 0..1 lays a crouch over it: knees bent, arms over his head, looking up at what is coming down on him from `way`.
+ * `aghast` 0..1, down on his backside (f 2, way +1), lifts his head to look up at what knocked him there, mouth open,
+ * shoulders up (as Jack directed, October 29); `up` 0..1 gets him up from there: the
+ * feet drawn in under him, up through a squat, hands pushing off his knees, to how he stood before.
  */
-export function fallPose(base: Pose, f: number, way: 1 | -1, t: number, cower = 0): Pose {
+export function fallPose(base: Pose, f: number, way: 1 | -1, t: number, cower = 0, aghast = 0, up = 0): Pose {
   const st: Pose = { ...base, feet: [{ ...base.feet[0] }, { ...base.feet[1] }] };
   if (f <= 0 && cower <= 0) return st;
   const x0 = base.P[0], z0 = base.P[2];
@@ -667,6 +670,8 @@ export function fallPose(base: Pose, f: number, way: 1 | -1, t: number, cower = 
       arm: [[-24 + 3 * Math.sin(ph), -34, 15], [-20 - 3 * Math.sin(ph), -37, 17]],
       feet: [{ x: x0 + 34, z: fz[0], yaw: 0.1, lift: 2, beta: -0.5, air: 0.6 }, { x: x0 + 48, z: fz[1], yaw: -0.1, lift: 3, beta: -0.55, air: 0.6 }],
     });
+    // (aghast: leaning back on his hands, the head tipped back to look up, mouth wide, a tremble in the shoulders)
+    if (aghast > 0) k2 = mixAll(k2, { ...k2, spitch: -0.62, hpitch: -0.62, shrug: 1.25 + 0.06 * Math.sin(ph * 2.3), open: 1, eye: 1.7 }, smooth(aghast));
     // 3: over on his back, arms and legs in the air
     k3 = mk({
       P: [x0 - 12, 15, z0], spitch: -1.2, hpitch: -0.35, shrug: 1.2, open: 1, eye: 1.65,
@@ -692,6 +697,21 @@ export function fallPose(base: Pose, f: number, way: 1 | -1, t: number, cower = 
       arm: [[47, 22 + 5 * Math.sin(ph), 8], [48, 15 - 5 * Math.sin(ph), 12]],
       feet: [{ x: x0 - 58, z: fz[0], yaw: 0, lift: 26 + 8 * Math.sin(ph * 0.7), beta: 0.9, air: 1 }, { x: x0 - 74, z: fz[1], yaw: 0, lift: 12 - 6 * Math.sin(ph * 0.7), beta: 1.0, air: 1 }],
     });
+  }
+  if (up > 0) {
+    // getting up: the feet drawn in, still sitting, leaning forward; up through a squat, hands on his knees; standing
+    const tuck = mk({
+      P: [x0 - 14, 22, z0], spitch: 0.15, hpitch: -0.2, shrug: 1.0,
+      arm: [[4, -36, 15], [8, -37, 17]],
+      feet: [{ x: x0 + 8, z: fz[0], yaw: 0.05, lift: 0, beta: 0.1, air: 0 }, { x: x0 + 18, z: fz[1], yaw: -0.05, lift: 0, beta: 0.15, air: 0 }],
+    });
+    const squat = mk({
+      ...face, eye: 1.2, brow: 0.6, open: 0.3,
+      P: [x0 + 2, 58, z0], spitch: 0.55, hpitch: -0.15, shrug: 0.8,
+      arm: [[22, -26, 13], [20, -28, 11]],
+      feet: [{ ...base.feet[0], lift: 0, beta: 0.3, air: 0 }, { ...base.feet[1], lift: 0, beta: 0.35, air: 0 }],
+    });
+    return up < 0.3 ? mixAll(k2, tuck, smoother(up / 0.3)) : up < 0.65 ? mixAll(tuck, squat, smoother((up - 0.3) / 0.35)) : mixAll(squat, st, smoother((up - 0.65) / 0.35));
   }
   const out = f <= 1 ? mixAll(st, k1, smooth(f)) : f <= 2 ? mixAll(k1, k2, smoother(f - 1)) : mixAll(k2, k3, smooth(f - 2));
   return cower > 0 ? mixAll(out, crouch, smooth(cower)) : out;

@@ -555,6 +555,9 @@ export interface ThumperInfo {
   distanceFt: number; etaSeconds: number; u: number; v: number; layer: number;
   /** the worm will come up under whoever DunesOptions.victim named: they are taken */
   takes: boolean;
+  /** how far from the thumper they stood, over the ground, in the worm's radii (on the worm's own ground; else null):
+   *  under REACH_M they are taken, and a little further out the worm's coming up knocks them down (the cast) */
+  reach: number | null;
   /** where the worm comes up (photo uv of its foot), and its radius there, CSS px */
   wormU: number; wormV: number; wormR: number;
 }
@@ -840,6 +843,7 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
     thumpers: [] as Thumper[],
     plantT: 0,                   // when the thumper of this sequence went in
     takes: false,                // this sequence's worm comes up under whoever stands there
+    reach: null as number | null, // how far off they stood, in the worm's radii (ThumperInfo.reach)
     victimUv: null as [number, number] | null,   // where he stood when the thumper went in (photo uv of his feet)
     depart: null as { p0: V3; p1: V3; start: number } | null,   // the mound of its going, after the dive
     mark: [0.5, 0.5] as [number, number],   // where the middle of its opening shows as it breaks the sand (photo uv)
@@ -870,7 +874,7 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
     if (!dbg.worm || busy() || reduced || sim.reducedFlash >= 0) return false;
     const { g, G } = groundFromUv(uv);
     if (!g.id) return false;
-    const info: ThumperInfo = { distanceFt: g.ft, etaSeconds: 0, u: g.u, v: g.v, layer: g.id, takes: false, wormU: 0, wormV: 0, wormR: 0 };
+    const info: ThumperInfo = { distanceFt: g.ft, etaSeconds: 0, u: g.u, v: g.v, layer: g.id, takes: false, reach: null, wormU: 0, wormV: 0, wormR: 0 };
     sim.thumpers = [...sim.thumpers.filter((d) => d.decoy && d.gone == null), { info, G, G0: G, plantedAt: sim.t, gone: null, place: null, decoy: true }];
     kick(true);
     return true;
@@ -896,7 +900,7 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
     const r = host.getBoundingClientRect();
     const cssPerPhotoPx = r.width / (S0.fx * PHOTO.w);
     const info: ThumperInfo = {
-      distanceFt: g.ft, etaSeconds: TOY.approach, u: g.u, v: g.v, layer: g.id, takes: sim.takes,
+      distanceFt: g.ft, etaSeconds: TOY.approach, u: g.u, v: g.v, layer: g.id, takes: sim.takes, reach: sim.reach,
       wormU: sim.mark[0], wormV: sim.mark[1], wormR: (pl.full.R / pl.distEff) * PHOTO.fPx * cssPerPhotoPx,
     };
     const th: Thumper = { info, G, G0: G, plantedAt: sim.t, gone: null, place: pl };
@@ -958,6 +962,7 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
     const sx = viewFx(), sy = viewFy();
     sim.moved = 0;
     sim.takes = false;
+    sim.reach = null;
     const r = host.getBoundingClientRect();
     const cssPerPhotoPx = r.width / (S0.fx * PHOTO.w);
     const inset = Math.max(0, opts.clearLeft?.() ?? 0);
@@ -980,6 +985,7 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
       const uvT = pl.at, uvJ = clientToUv(jx, jy);
       const hitP = (uv: [number, number]) => { const r_ = rayDir(uv[0], uv[1]); return mul(r_, dot(pl.B, pl.GN) / dot(r_, pl.GN)); };
       const m = len(sub(hitP(uvJ), hitP(uvT))) / pl.full.R;
+      sim.reach = m;
       if (m < REACH_M) {
         // (the hole opens under the thumper, as in the film; its rim eats out to where he stands and takes him)
         sim.takes = true;
