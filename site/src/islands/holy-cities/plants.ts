@@ -37,9 +37,10 @@ export const POT_RIM = 0.45;
  *  triangle budget (the cape's pines' rungs) */
 const RUNGS: [number, number][] = [[1, 1], [1.5, 1.5], [2, 2.5]];
 /** THE DETAIL RUNGS: the width of the cards of a tree drawn at its full count (kit uniforms.leafArea), by rung. The cost
- *  of a crown near the eye is its leaves' fill (the bench: 8.4 ms at the planes' view, every tree drawn): at rung 0 a
- *  near crown carries 0.55 of its leaves, at 1 0.8, at 2 all of them; a thinned, far tree keeps its cover at every rung */
-const LEAF_AREA = [0.55, 0.8, 1];
+ *  of a crown near the eye is its leaves' fill (the bench: about 7 ms at the planes' view, half of it gone with the
+ *  cards' back faces culled): at rung 0 a crown within a hundred metres or so carries 0.45 of its leaves, at 1 0.75, at
+ *  2 all of them; a far tree, thinned past six times its blades' size, keeps its cover at every rung */
+const LEAF_AREA = [0.45, 0.75, 1];
 /** the kit's triangle budget at rung 0 (foliage, wood and shade together) */
 const BUDGET = 700_000;
 /** metres toward the sun at which a tree reads the island's shadow map (THE SHADOW'S LOOKUP, below) */
