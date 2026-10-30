@@ -66,6 +66,14 @@ export interface BroadHabit {
    *   heap     cut branches laid in a pile, leaves still on them (the olive branches heaped behind the barriers)
    */
   form?: 'sapling' | 'clipped' | 'heap';
+  /** the trunk's girth against the aspen's (absent: 1): an olive's or a plane's stem is twice as stout for its height */
+  girth?: number;
+  /** the share of leaf bunches with a bare twiglet standing out of them (absent: the aspen's 0.22); a holm oak's crown
+   *  is leaves to its surface */
+  twiglets?: number;
+  /** where the trunk ends, a share of the height (absent: the aspen's 0.93, a leader to the top): a holm oak's breaks
+   *  into its limbs low and its crown is theirs */
+  leader?: number;
   /** the leaves cut as narrow lances in sprays (the needle's cut, materials.ts, at the species' cut.width and
    *  cut.aspect, coloured as needles) instead of round leaves: an olive's. Absent: round leaves (LEAF). */
   lance?: boolean;

@@ -236,7 +236,7 @@ function aspen(P: TreeParams) {
   const lx = gauss(r) * 0.02, lz = gauss(r) * 0.02, sw = range(r, Bh.sweep[0], Bh.sweep[1]), sp = r() * 6.28, sf = range(r, Bh.waves[0], Bh.waves[1]), ca = r() * 6.28;
   const ax = (y: number) => lx * y + sw * Math.sin((y / H) * Math.PI * sf + sp) * Math.cos(ca) * Math.min(1, y / 2);
   const az = (y: number) => lz * y + sw * Math.sin((y / H) * Math.PI * sf + sp) * Math.sin(ca) * Math.min(1, y / 2);
-  const r0 = H * 0.0105 + 0.02, th = H * 0.93;
+  const r0 = (H * 0.0105 + 0.02) * (Bh.girth ?? 1), th = H * (Bh.leader ?? 0.93);
   const trunkR = (y: number) => 0.008 + r0 * Math.pow(Math.max(0, 1 - y / H), 0.8) * (y < 0.5 ? 1 + (0.5 - y) * 0.5 : 1);
   const NT = 14;
   for (let i = 0; i < NT; i++) {
@@ -247,7 +247,7 @@ function aspen(P: TreeParams) {
   const leaves = (x: number, y: number, z: number, ox: number, oy: number, oz: number, count: number) => {
     // a twiglet from (x, y, z) towards (ox, oy, oz) with its leaves
     const L = range(r, 0.22, 0.5);
-    if (r() < 0.22) wood(x, y, z, 0.0035, x + ox * L, y + oy * L, z + oz * L, 0.002, 0.7, barkK, 0, r());
+    if (r() < (Bh.twiglets ?? 0.22)) wood(x, y, z, 0.0035, x + ox * L, y + oy * L, z + oz * L, 0.002, 0.7, barkK, 0, r());
     for (let k = 0; k < count; k++) {
       const u = (k + r()) / count * L;
       const fx = x + ox * u + gauss(r) * 0.07, fy = y + oy * u + gauss(r) * 0.07, fz = z + oz * u + gauss(r) * 0.07;

@@ -68,7 +68,7 @@ export const STONE_PINE: TreeSpecies = {
 export const PLANE: TreeSpecies = {
   name: 'plane',
   grower: 'aspen',
-  broad: { sweep: [0.04, 0.12], waves: [0.8, 1.6], limbs: { base: 7, perMetre: 0.9 }, bunch: { least: 7, more: 5 } },
+  broad: { sweep: [0.04, 0.12], waves: [0.8, 1.6], limbs: { base: 7, perMetre: 0.9 }, bunch: { least: 7, more: 5 }, girth: 1.7, twiglets: 0.08 },
   // the young leaves 9-14 cm, palmate, cut round at 7 cm
   leaf: { unit: 'broad', length: [0.09, 0.14], width: [0.06, 0.09] },
   dead: 0,
@@ -86,7 +86,7 @@ export const PLANE: TreeSpecies = {
 export const HOLM_OAK: TreeSpecies = {
   name: 'holm-oak',
   grower: 'aspen',
-  broad: { sweep: [0.2, 0.45], waves: [1.2, 2.4], limbs: { base: 14, perMetre: 2.2 }, bunch: { least: 16, more: 9 } },
+  broad: { sweep: [0.2, 0.45], waves: [1.2, 2.4], limbs: { base: 14, perMetre: 2.2 }, bunch: { least: 16, more: 9 }, girth: 1.5, twiglets: 0.03, leader: 0.62 },
   // (a card a cluster of the small leaves, 9-13 cm: the crown dense and dark, not an aspen's loose bunches)
   leaf: { unit: 'broad', length: [0.09, 0.13], width: [0.045, 0.065] },
   dead: 0,
@@ -102,7 +102,7 @@ export const HOLM_OAK: TreeSpecies = {
 export const OLIVE: TreeSpecies = {
   name: 'olive',
   grower: 'aspen',
-  broad: { sweep: [0.3, 0.55], waves: [1.6, 3], limbs: { base: 8, perMetre: 1.6 }, bunch: { least: 9, more: 6 }, lance: true },
+  broad: { sweep: [0.3, 0.55], waves: [1.6, 3], limbs: { base: 8, perMetre: 1.6 }, bunch: { least: 9, more: 6 }, lance: true, girth: 1.9, twiglets: 0.06 },
   // a spray card 9-14 cm long, its leaves lances 1.1 cm wide and 6 long (cut.width, aspect)
   leaf: { unit: 'broad', length: [0.09, 0.14], width: [0.025, 0.04] },
   dead: 0,
