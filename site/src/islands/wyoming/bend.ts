@@ -563,6 +563,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       const sdT = ctx.sunDirection;
       const terrainP = sheetsP.then((s) => deriveTerrain(s, [sdT.z, sdT.x, sdT.y], q.get('wymount') !== 'old' && q.get('terrain') !== 'main'));
       terrainP.catch(() => undefined); // (awaited below)
+      const shoreCells = new Uint8Array(LAT.width * LAT.height);
       const [sheets, pl, flow, barHand] = await Promise.all([sheetsP, loadBendPlace(base, q.get('shore') !== '0'), loadFlow(`${base}flow.png`), barArg === 'cobble' ? loadBarSheet(`${base}bar.png`, LAT) : Promise.resolve(null)]);
       ctx.onDispose(() => flow.tex.dispose());
       if (barHand) {
@@ -572,7 +573,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
           const d = barHand.image.data as Uint8Array;
           for (let k = 0; k < d.length; k++) {
             const h = pl.shore[k];
-            if (d[k] === 255 && h >= 0 && h < 2.54) d[k] = Math.round(h * 100);
+            if (d[k] === 255 && h >= 0 && h < 2.54) { d[k] = Math.round(h * 100); shoreCells[k] = 1; }
           }
           barHand.needsUpdate = true;
         }
@@ -665,7 +666,8 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       // the meadow in the second sheet's free channel (b), for the ground's colour below
       {
         const d = tex.b.image.data as Uint8Array;
-        for (let k = 0; k < pl.meadow.length; k++) d[k * 4 + 2] = pl.meadow[k];
+        // (and the shore's cells, bar.ts shoreHand, as 0 in its alpha: the bar's stones draw them with two taps)
+        for (let k = 0; k < pl.meadow.length; k++) { d[k * 4 + 2] = pl.meadow[k]; if (shoreCells[k]) d[k * 4 + 3] = 0; }
         tex.b.needsUpdate = true;
       }
       ctx.onDispose(() => {

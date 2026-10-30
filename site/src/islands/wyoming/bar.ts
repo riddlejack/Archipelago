@@ -289,6 +289,8 @@ export function barCobbles(base: N, o: BarOpts): N {
   const n0t = texture(o.noise, p.div(3.1).add(vec2(0.53, 0.29)));
   const bar = smoothstep(0.25, 0.75, gravel.add(n0t.r.sub(0.5).mul(0.25)));
   const handRaw = texture(o.hand, uv).r.mul(2.55);
+  // the shore's own cells (bend.ts marks them 0 in the second sheet's alpha): drawn with two taps, not four
+  const shoreW = float(1).sub(texture(T.b, uv).a);
   const m2 = texture(o.noise, p.div(2.7).add(vec2(0.71, 0.05)));
   const m3 = texture(o.noise, p.div(7.3).add(vec2(0.29, 0.83)));
   const m4 = texture(o.noise, p.div(19).add(vec2(0.61, 0.17)));
@@ -314,7 +316,7 @@ export function barCobbles(base: N, o: BarOpts): N {
   const nFlat = normalize(vec3(sx.negate(), sy.negate(), 1));
   const flat = zone.mul(shade(L, deck, nFlat, float(1), float(1)));
   const inP = property('vec2'), inX = property('vec2'), inY = property('vec2'), inBar = property('float'), inH = property('float'), inFlat = property('vec3');
-  const inN = property('vec4'), inS = property('vec2'), inDeck = property('vec4'), inGrain = property('float');
+  const inN = property('vec4'), inS = property('vec2'), inDeck = property('vec4'), inGrain = property('float'), inShore = property('float');
   const out = property('vec3');
   return Fn(() => {
     inP.assign(p.sub(vec2(o.centre[0], o.centre[1])));
@@ -328,6 +330,7 @@ export function barCobbles(base: N, o: BarOpts): N {
     inS.assign(vec2(sx, sy));
     inDeck.assign(deck);
     inGrain.assign(grain.r);
+    inShore.assign(shoreW);
     out.assign(mix(base, inFlat, inBar));
     // the long and the short axis of the pixel's footprint on the ground
     const la = length(inX);
@@ -336,6 +339,10 @@ export function barCobbles(base: N, o: BarOpts): N {
     const minor = min(la, lb);
     const longL = max(la, lb);
     const fwTap = max(minor, longL.div(4));
+    // THE SHORE'S TAPS (shoreHand): its band is long and runs across the view at the middle distance, where the four
+    // taps of the bar's stones cost 2.7 ms at his first gravel view (10.03,-17.71,104.48); two taps, each a footprint
+    // half as long (the lattices fade sooner along the sight line), take about half that
+    const fw2 = max(minor, longL.div(2));
     If(inBar.greaterThan(0.002).and(fwTap.lessThan(o.flatOnly ? -1 : 0.2)), () => {
       const h = inH;
       // up the bar: 0 at the water, 1 on the sandy top (about 1.5 m over the water)
@@ -351,38 +358,44 @@ export function barCobbles(base: N, o: BarOpts): N {
       // the sun's run on the ground per metre of height, toward the anti-sun (east, north)
       const sh = L.U.sun.xy.negate().div(max(L.U.sun.z, 0.15));
       const nBar = vec3(inS.x.negate(), inS.y.negate(), 1);
-      let acc: N = vec3(0, 0, 0);
-      const taps = [-0.375, -0.125, 0.125, 0.375];
-      // each lattice's fade as a tap's footprint nears its stones' size (a quarter of the cell: the mean radius)
-      const fade = (cell: number): N => float(1).sub(smoothstep(cell * 0.18, cell * 0.42, fwTap));
-      for (const f of taps) {
-        const q = inP.add(major.mul(f));
-        let s = { col: matrixCol, slope: vec2(0, 0), lit: float(1), ao: float(1) };
-        for (const lt of PEBBLE) {
-          const v = fade(lt.cell);
-          const l = layer(q, lt, sPeb.mul(v), fwTap, sh, dry, s);
-          // (faded, the pebbles' mean colour over the matrix by their share)
-          l.col = mix(l.col, c3(KIND_MEAN).mul(0.95), sPeb.mul(float(1).sub(v)).mul(0.45));
-          s = l;
+      // the stones along the pixel's long axis, at `taps` (shares of its length), each a footprint `fw`
+      const along = (taps: number[], fwTap: N): N => {
+        let acc: N = vec3(0, 0, 0);
+        // each lattice's fade as a tap's footprint nears its stones' size (a quarter of the cell: the mean radius)
+        const fade = (cell: number): N => float(1).sub(smoothstep(cell * 0.18, cell * 0.42, fwTap));
+        for (const f of taps) {
+          const q = inP.add(major.mul(f));
+          let s = { col: matrixCol, slope: vec2(0, 0), lit: float(1), ao: float(1) };
+          for (const lt of PEBBLE) {
+            const v = fade(lt.cell);
+            const l = layer(q, lt, sPeb.mul(v), fwTap, sh, dry, s);
+            // (faded, the pebbles' mean colour over the matrix by their share)
+            l.col = mix(l.col, c3(KIND_MEAN).mul(0.95), sPeb.mul(float(1).sub(v)).mul(0.45));
+            s = l;
+          }
+          for (const lt of COBBLE) {
+            const v = fade(lt.cell);
+            const l = layer(q, lt, sCob.mul(v), fwTap, sh, dry, s);
+            l.col = mix(l.col, c3(KIND_MEAN).mul(0.92), sCob.mul(float(1).sub(v)).mul(0.5));
+            l.lit = l.lit.mul(float(1).sub(sCob.mul(float(1).sub(v)).mul(0.18)));
+            s = l;
+          }
+          {
+            const v = fade(LARGE.cell);
+            s = layer(q, LARGE, sLarge.mul(v), fwTap, sh, dry, s);
+          }
+          const alb = s.col.mul(BAR.gain).mul(mix(float(1), mix(float(BAR.damp), float(BAR.wet), wet), damp));
+          const n = normalize(nBar.sub(vec3(s.slope, 0)));
+          acc = acc.add(alb.mul(shade(L, inDeck, n, s.lit, s.ao)));
         }
-        for (const lt of COBBLE) {
-          const v = fade(lt.cell);
-          const l = layer(q, lt, sCob.mul(v), fwTap, sh, dry, s);
-          l.col = mix(l.col, c3(KIND_MEAN).mul(0.92), sCob.mul(float(1).sub(v)).mul(0.5));
-          l.lit = l.lit.mul(float(1).sub(sCob.mul(float(1).sub(v)).mul(0.18)));
-          s = l;
-        }
-        {
-          const v = fade(LARGE.cell);
-          s = layer(q, LARGE, sLarge.mul(v), fwTap, sh, dry, s);
-        }
-        const alb = s.col.mul(BAR.gain).mul(mix(float(1), mix(float(BAR.damp), float(BAR.wet), wet), damp));
-        const n = normalize(nBar.sub(vec3(s.slope, 0)));
-        acc = acc.add(alb.mul(shade(L, inDeck, n, s.lit, s.ao)));
-      }
-      // (the hand-over to the zone's mean finishes where the branch ends)
-      const near = mix(acc.div(taps.length), inFlat, smoothstep(0.1, 0.2, fwTap));
-      out.assign(mix(base, near, inBar));
+        // (the hand-over to the zone's mean finishes where the branch ends)
+        return mix(acc.div(taps.length), inFlat, smoothstep(0.1, 0.2, fwTap));
+      };
+      If(inShore.greaterThan(0.5), () => {
+        out.assign(mix(base, along([-0.25, 0.25], fw2), inBar));
+      }).Else(() => {
+        out.assign(mix(base, along([-0.375, -0.125, 0.125, 0.375], fwTap), inBar));
+      });
     });
     return out;
   })();
