@@ -39,8 +39,8 @@
 // room the visitor was in.
 //
 // WHERE NOT. The current room's own name; a modified click (cmd, ctrl, shift, alt, a middle button) or a target; the
-// visitor asking for less motion or to save data; `?trip=0` in a room's address (kept for the visit; `?trip=1` undoes
-// it), Jack's switch to compare the old instant links (`?trip=old`: round eight's film and zoom, for the visit). A phone (the page's own breakpoint, 719 px) takes the phone's
+// visitor asking for less motion or to save data; `?trip=0` in a room's address (kept for the visit; `?trip=max` or `?trip=1`
+// undoes it), Jack's switch to compare the old instant links (`?trip=old`: round eight's film and zoom, for the visit). A phone (the page's own breakpoint, 719 px) takes the phone's
 // recorded descent (tall-descent.mp4, the phones' picture's eye) over the phone's still the same way, where it has
 // one; else the plain link.
 //
@@ -301,14 +301,15 @@ export function startTrips(): void {
   } catch {
     return;
   }
-  // Jack's switches: ?trip=0 the old instant links, for the visit; ?trip=old round eight's film and zoom; ?trip=max
-  // the films recorded at max detail (flight28, October 28), for the visit; ?trip=1 the trip again
+  // Jack's switches: ?trip=0 the old instant links, for the visit; ?trip=old round eight's film and zoom; ?trip=1 the
+  // trip's films as recorded before max detail, for the visit; ?trip=max (the default since October 29) the films
+  // recorded at max detail (flight28, October 28), where an island has them
   const said = new URLSearchParams(location.search).get('trip');
-  if (said === '0' || said === 'old' || said === 'max') store.set(KEY_OFF, said);
-  else if (said === '1') store.set(KEY_OFF, null);
+  if (said === '0' || said === 'old' || said === '1') store.set(KEY_OFF, said);
+  else if (said === 'max') store.set(KEY_OFF, null);
   const off = store.get(KEY_OFF) === '0';
   const old = store.get(KEY_OFF) === 'old';
-  const max = store.get(KEY_OFF) === 'max';
+  const max = store.get(KEY_OFF) === null;
   // the screen's refresh (a dozen animation frames' median interval): a 144 Hz screen takes the 72 fps films
   let hz144 = false;
   void (async () => {

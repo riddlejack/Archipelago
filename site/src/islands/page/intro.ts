@@ -1,4 +1,4 @@
-// THE INTRO FLIGHT (flight28, October 28, 2026; `?intro=film`, off by default until it ships). Jack, that day: rather than a free start under WASD control, open on a view of all of the island, then a slow, pre-rendered camera move and zoom, smooth and without low-detail patches. His rulings the same day (2026-10-28-photography-rulings-and-devices.verbatim.md):
+// THE INTRO FLIGHT (flight28, October 28, 2026; on by default since October 29, `?intro=0` the way back). Jack, that day: rather than a free start under WASD control, open on a view of all of the island, then a slow, pre-rendered camera move and zoom, smooth and without low-detail patches. His rulings the same day (2026-10-28-photography-rulings-and-devices.verbatim.md):
 // every island, about four seconds, on every visit to an island, started only when, by the flight's end, the visitor can move freely and nothing is still loading.
 //
 // WHAT. An island with an intro (./intros.json: tools/ship/flight-capture.mjs --publish renditions, a flight recorded
@@ -31,8 +31,9 @@
 // Lab: `?introhold=<ms>` holds the film's last frame that long before the hand-over (tools/page-checks/intro.mjs
 // photographs it against the live island); `?introfilm=<file>` takes that film; `?introstart=now` plays at once.
 //
-// NOT PLAYED: without `?intro=film`; under reduced motion or save-data; on a phone (the page's picture stands in);
-// for an island with no intro. Checks: window.__intro.state().
+// NOT PLAYED: under `?intro=0`; under reduced motion or save-data; on a phone (the page's picture stands in);
+// for an island with no intro; under automation (navigator.webdriver) unless `?intro=film` asks, so the page checks'
+// benches and the captures (tools/page-checks, tools/ship) see the island as before. Checks: window.__intro.state().
 import INTROS from './intros.json';
 import PROFILES from './load-profiles.json';
 import { remainingMs, type Fetched, type LoadProfile } from './load-estimate';
@@ -87,7 +88,10 @@ type Phase = 'off' | 'still' | 'play' | 'hold' | 'end' | 'live';
 export function makeIntro(host: HTMLElement, q: URLSearchParams) {
   const root = document.documentElement;
   const saveData = !!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
-  const on = q.get('intro') === 'film' && !matchMedia('(prefers-reduced-motion: reduce)').matches && !matchMedia(PHONE).matches && !saveData;
+  // on by default; under automation (navigator.webdriver: the page checks' and captures' headless Chrome) only when the
+  // address asks (?intro=film), so their benches and recordings see the island as before
+  const asks = q.get('intro') === 'film' || (q.get('intro') !== '0' && !navigator.webdriver);
+  const on = asks && !matchMedia('(prefers-reduced-motion: reduce)').matches && !matchMedia(PHONE).matches && !saveData;
   const of = (id: IslandId): Intro | null => (on ? ((INTROS as unknown as Record<string, Intro>)[id] ?? null) : null);
   const url = (id: IslandId, file: string, v: string): string => `${BASE}/_islands/${id}/intro/${file}?v=${v}`;
   const holdMs = Math.max(0, Number(q.get('introhold')) || 0);

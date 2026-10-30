@@ -307,9 +307,10 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
         if (q.get('poster') === '0' || q.get('fallback') || matchMedia('(max-width: 719px)').matches) return;
         var id = q.get('island');
         if (order.indexOf(id) < 0) id = firstShown;
-        // under ?intro=film an island with an intro opens on its film's first frame instead (page/intro.ts): its
-        // sketch now, no poster asked for
-        var it = q.get('intro') === 'film' && !matchMedia('(prefers-reduced-motion: reduce)').matches ? intros[id] : null;
+        // an island with an intro opens on its film's first frame instead (page/intro.ts: not under ?intro=0, and under
+        // automation only with ?intro=film): its sketch now, no poster asked for
+        var asks = q.get('intro') === 'film' || (q.get('intro') !== '0' && !navigator.webdriver);
+        var it = asks && !matchMedia('(prefers-reduced-motion: reduce)').matches ? intros[id] : null;
         if (it) {
           var gi = document.querySelector('[data-poster-ground]');
           if (gi) {

@@ -36,7 +36,7 @@
 // THE START VIEW. Each island opens where Jack put it (starts.ts: his copied lines, October 12), unless ?eye= or
 // ?start=def says otherwise.
 //
-// THE INTRO FLIGHT (`?intro=film`, flight28): an island with a recorded intro opens on it instead of its poster, the
+// THE INTRO FLIGHT (flight28; `?intro=0` without it): an island with a recorded intro opens on it instead of its poster, the
 // island mounted unseen at the film's last pose, and is handed over to at the film's last frame (intro.ts).
 //
 // Hidden rooms (site/src/lib/live.ts) are left out of the switch unless the address names one.
@@ -194,7 +194,7 @@ export function startPage(): void {
       void run();
     },
   });
-  // intro.ts: the intro flight over the island while it loads (?intro=film)
+  // intro.ts: the intro flight over the island while it loads (not under ?intro=0)
   const intro = makeIntro(host, q);
   (window as unknown as { __intro?: unknown }).__intro = { state: () => intro.state() };
   // about.ts: the room's "How this was made" panel over the island, and its match
