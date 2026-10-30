@@ -513,13 +513,17 @@ export function mountWyoming(): void {
     const hold = holdArrival(q);
     // (p-wyoming) the probe runs beside the arrival's wait; the ground starts on a yes, the page is plain on a no
     const can: Promise<boolean> = q.get('plain') === 'old' ? Promise.resolve(true) : roomGpu();
-    const go = (arrived?: Promise<void>) => ([, ok]: [void, boolean]): void => {
+    // (wyseam, October 29) the ground is laid from the page's places (the river's end, the sage, the fire, the seam),
+    // so it is measured once the page's fonts are in: a face that came later moved the rows under a ground already
+    // laid. At most 1.5 s.
+    const fonts: Promise<unknown> = Promise.race([document.fonts?.ready ?? Promise.resolve(), new Promise((r) => setTimeout(r, 1500))]);
+    const go = (arrived?: Promise<void>) => ([, ok]: [void, boolean, unknown]): void => {
       if (ok) mountGround(root, q, hold.intent, arrived);
       else plainPage(root, q);
       hold.release();
     };
-    if (q.get('wymount') === 'old') void Promise.all([afterArrival(q), can]).then(go());
-    else { const arrived = afterArrival(q); void Promise.all([afterLaunch(q), can]).then(go(arrived)); }
+    if (q.get('wymount') === 'old') void Promise.all([afterArrival(q), can, fonts]).then(go());
+    else { const arrived = afterArrival(q); void Promise.all([afterLaunch(q), can, fonts]).then(go(arrived)); }
   }
   else if (root) plainPage(root, q);
 

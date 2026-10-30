@@ -237,15 +237,17 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   // film over the mount and the first strips: the mount's long tasks (one of 0.68 s) held its start 1.3 s, and the
   // strips' and the sketch's draws (25 to 45 ms of GPU each) took the GPU from the compositor, so 17 to 35 of its 133
   // frames were dropped (presented p95 32 to 67 ms, gaps to 0.19 s). From the scroll on, every draw of the room waits
-  // (`quiet`: a strip's steps, the sketch's blocks, the trees, more strips under the photograph) until it has landed; the film
+  // (`quiet`: a strip, a sketch block, the trees' survey, more strips under the photograph) until it has landed; the film
   // waits for the room to come to its first step after the mount (`rested`; at most REST ms after the grow) and for the
-  // GPU to finish what the mount gave it (`gpuIdle`: up to 0.12 s of it after 'mounted'). The room waits between its
-  // steps, never inside one: held inside setMode, with the engine at a strip's size and its frame not yet drawn, the
-  // GPU stayed busy (1.7 s of WebGPU work in the film's 2.15 s). ?wyhush=0: as before.
+  // GPU to finish what the mount gave it (`gpuIdle`: up to 0.12 s of it after 'mounted'). The room waits before a whole
+  // piece of work, never inside one (October 29): a strip held between its steps took its picture before the film and
+  // its plantless layers after the landing had put the engine back on the window's ride (toRide), so its plants were
+  // cut and their shades left behind (Jack saw an odd texture and plants sliced in half). The piece in
+  // hand finishes in the film's lead (0.2 s of its first frame). ?wyhush=0: as before.
   const HUSH = q.get('wyhush') !== '0', REST = num('wyrest', 2500);
   let hush: Promise<void> | null = null, atRest: (() => void) | null = null, gpuIdle: (() => Promise<void>) | null = null;
   const rested = new Promise<void>((r) => (atRest = r));
-  /** before each step of the room's: the film, if it is playing, to its end (and the first: the mount is done) */
+  /** before each piece of the room's work: the film, if it is playing, to its end (and the first: the mount is done) */
   const quiet = async (): Promise<void> => { if (atRest) { atRest(); atRest = null; note('at rest: the first step after the mount'); } while (hush) await hush; };
   /** what the film's end does: until the room's finish exists (the island mounting, the first strips not laid) the
    *  stand-in: the film's last frame laid on the page and the page let go; reset once the room can finish under it */
@@ -385,6 +387,9 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   if (TILT_FINE && !sp.has('treeTris')) sp.set('treeTris', '2000000');
   if (!sp.has('lip')) sp.set('lip', '0'); // the modelled lip is for his pose: from above its cutbank is a flat slab
   sp.set('view', 'bend'); sp.set('t', '0'); sp.set('tier', '0'); sp.set('sageTris', String(RIDE_TRIS));
+  // (wyseam, October 29) the islands' detail rungs (governor.ts) held at none: they change the sage and the trees as a
+  // visit goes on, and the room's ground is drawn once, strip by strip, so every strip is drawn at one quality
+  if (!sp.has('detailrung') && sp.get('detail') !== 'max') sp.set('detailrung', '0');
   // the island's living touches (bend.ts: on by default since October 12) are left out of the room's mount whatever
   // the address says: the ground is drawn once into strips, so a rider or an elk would be frozen mid-stride in the
   // page or cut at a strip's seam. The island's own switches (touches/switch.ts), so off builds and fetches nothing.
@@ -536,9 +541,39 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   let edgeHigh = ctx.heightAt(xc, z0 + 200);
   if (!WRAP_OLD) for (let i = -10; i <= 10; i++) edgeHigh = Math.max(edgeHigh, ctx.heightAt(xc + (i * W) / 20 / ppm, z0 + edgeDz));
   const edgeK = q.get('wrap') !== '0' ? Math.floor((((z0 + edgeDz) * sinP - edgeHigh * cosP - v0) * ppm) / SH) : 1e9;
+  // (wyseam, October 29) THE SEAM LAID FROM THE PAGE. edgeK is where the ground runs out, a place on the terrain, and
+  // the seam stood there: hidden under a row of photographs by hand, until the page above it grew (the gate's range
+  // panel and more: 663 px over the fire at 2000 x 1200) and it came out into the open, through the fire's clearing
+  // (Jack, October 29: a hard seam ran across the campfire, and he asked whether rearranging the site would break it all). The ground past the seam keeps the terrain's shift (total - edgeK * SH: the page's foot is the
+  // ground's last window, so the ending's films and the fire's ground stay what they were), but the seam itself is now
+  // the last strip boundary at or above edgeK that lies under a whole row of photographs (their boxes as laid out,
+  // covering the column SEAM_PX above and below it), with sage on both sides of it (the first strip past it is ground
+  // from below the sage's start and a window). None: edgeK, as before. ?seam=terrain: edgeK.
+  const SEAM_PX = num('seamPx', 32), wrapPx = Math.max(0, total - edgeK * SH);
+  const seamK = ((): number => {
+    if (edgeK >= N || WRAP_OLD || q.get('seam') === 'terrain' || !o.covers) return edgeK;
+    const boxes = o.covers();
+    if (!boxes.length) return edgeK;
+    const colL = Math.min(...boxes.map((b) => b.x)), colR = Math.max(...boxes.map((b) => b.x + b.w));
+    /** the share of the column the photographs cover along page row y */
+    const covered = (y: number): number => {
+      const xs = boxes.filter((b) => y >= b.y && y < b.y + b.h).map((b) => [Math.max(colL, b.x), Math.min(colR, b.x + b.w)] as const).sort((a, b) => a[0] - b[0]);
+      let sum = 0, end = colL;
+      for (const [a, b] of xs) { if (b <= end) continue; sum += b - Math.max(a, end); end = b; }
+      return sum / (colR - colL);
+    };
+    const floor = (o.sageLine ?? 0) + H;
+    for (let k = edgeK; k > 0; k--) {
+      const y = k * SH;
+      if (y - wrapPx < floor) break;
+      if ([y - SEAM_PX, y, y + SEAM_PX].every((r) => covered(r) >= 0.95)) return k;
+    }
+    return edgeK;
+  })();
+  note(`seam: strip ${seamK}${seamK === edgeK ? " (the terrain's)" : ` (under photographs; the terrain's ${edgeK})`}`);
   const srcK = (k: number): number => (k < edgeK || edgeK < WRAP_N ? k : edgeK - WRAP_N + ((k - edgeK) % WRAP_N));
   /** how far back up the page (CSS px) strip k's ground is drawn from */
-  const shiftOf = (k: number): number => (WRAP_OLD ? (k - srcK(k)) * SH : k < edgeK ? 0 : Math.max(0, total - edgeK * SH));
+  const shiftOf = (k: number): number => (WRAP_OLD ? (k - srcK(k)) * SH : k < seamK ? 0 : wrapPx);
   const vcOf = (k: number): number => v0 + ((k + 0.5) * SH - shiftOf(k)) / ppm;
   /** the strip being drawn's shiftOf: its plants' page y is their ground's plus this */
   let stripShift = 0;
@@ -853,7 +888,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     const mid = total / 2, span = total + 3000;
     placeRide(v0 + mid / ppm, span / ppm / 2);
     await quiet();
-    for (let i = 0; i < 400; i++) { trees.update(0, 0, cam, engineCanvas.height); if (trees.stats().pending === 0 && i > 0) break; if (i % 8 === 7) { await slot(); await quiet(); } }
+    for (let i = 0; i < 400; i++) { trees.update(0, 0, cam, engineCanvas.height); if (trees.stats().pending === 0 && i > 0) break; if (i % 8 === 7) await slot(); }
     const seen = new Map<string, { x: number; y: number; tall: number }>();
     trees.object.traverse((m: any) => {
       const at = m.geometry?.getAttribute?.('iPos'), n = m.geometry?.instanceCount ?? 0;
@@ -1049,15 +1084,15 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   if (SKETCH > 0) {
     if (POLISH) (wind as any).warmSketch?.();
     const starts: number[] = [];
-    for (let k = 0; k < Math.min(N, edgeK); k += SK_K) starts.push(k);
-    for (let k = edgeK; k < N; k += SK_K) starts.push(k);
+    for (let k = 0; k < Math.min(N, seamK); k += SK_K) starts.push(k);
+    for (let k = seamK; k < N; k += SK_K) starts.push(k);
     for (const k0 of starts) {
       const el = document.createElement('canvas');
       el.style.cssText = `top:${k0 * SH}px;width:${W}px;height:${SKH}px`;
       el.width = Math.round(W * SKETCH); el.height = Math.round(SKH * SKETCH);
       el.dataset.sketch = String(k0);
       rideEl.insertBefore(el, pieces[0]?.el ?? null); // under every strip; a later block over an earlier one
-      blocks.push({ k0, k1: Math.min(N, k0 + SK_K, k0 < edgeK ? edgeK : N), el, ctx: null, done: false });
+      blocks.push({ k0, k1: Math.min(N, k0 + SK_K, k0 < seamK ? seamK : N), el, ctx: null, done: false });
     }
   }
   const blockOf = (k: number): Block | undefined => blocks.find((b) => k >= b.k0 && k < b.k1);
@@ -1329,7 +1364,6 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     p.state = 'drawing';
     const log: Record<string, number> = { k: p.k, at: performance.now() };
     const step = async (name: string, f: () => void | Promise<void>): Promise<void> => {
-      await quiet();
       // one step a frame; not on a frame that is already late; and not while the page is moving unless the strip is near the window
       // (r10-wyfast: while loading, the page held under the photograph, no frame of its own: a step's draw waits for
       // the engine's frame anyway, so the first screen's strips take half the frames)
@@ -1633,7 +1667,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   (window as any).__room = {
     get state() { return state; }, get s() { return s; }, get plays() { return plays; },
     get filming() { return filming; }, get filmed() { return filmed; }, filmInfo: () => film?.info() ?? null,
-    log, pieces, drawn, radii, sketch: { blocks, exact, stat: sketchStat, scale: SKETCH }, bigStats, night, ending, edgeK, sageFrom, moveDt, poseAt, handle, settled, wind, river, get rc() { return rc; }, get mv() { return mv; }, wet, setCovers, trailAt, treesAt, profile, total,
+    log, pieces, drawn, radii, sketch: { blocks, exact, stat: sketchStat, scale: SKETCH }, bigStats, night, ending, edgeK, seamK, sageFrom, moveDt, poseAt, handle, settled, wind, river, get rc() { return rc; }, get mv() { return mv; }, wet, setCovers, trailAt, treesAt, profile, total,
     /** the page's y (CSS px) of a point dz metres east of his pose at height y (m) */
     pageY: (dz: number, y: number) => ((z0 + dz) * sinP - y * cosP - v0) * ppm,
     eastEdge, rail,
