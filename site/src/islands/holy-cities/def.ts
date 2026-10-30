@@ -557,7 +557,7 @@ export function holyCities(search = ''): IslandDef {
       // with the crowd, the square dressed for the Mass: the altar's canopy, the ambo, the steps' lawns, the olive
       // trees, the hanging, the barriers, the screens, the scaffold, the grandstand (square-dress.ts)
       // trees, with or without the dressing (?probe=none keeps the mapped trees: square-dress.ts addSquareTrees)
-      probing.push(import('./square-dress').then((m) => { const dress = probes.includes('crowd') ? m.addSquareDress(ctx) : undefined; Object.assign(stats, { dress, trees: m.addSquareTrees(ctx, dress?.stands) }); }));
+      probing.push(import('./square-dress').then((m) => { const dress = probes.includes('crowd') ? m.addSquareDress(ctx) : undefined; Object.assign(stats, { dress, trees: m.addSquareTrees(ctx, dress?.stands, HOURS[hour].utc) }); }));
       // ?probe=fountains: the fountains in the wind (probe-fountains.ts)
       if (probes.includes('fountains')) probing.push(import('./probe-fountains').then((m) => void Object.assign(stats, { fountains: m.addFountains(ctx, HOURS[hour].utc) })));
       if (probing.length) return Promise.all(probing).then(() => undefined);

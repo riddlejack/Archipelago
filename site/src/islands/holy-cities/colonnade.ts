@@ -91,7 +91,7 @@ import { site } from './frame';
 import { OVAL_RIM_Y } from './levels';
 import { Mesh, Path2, box, lathe, matBasis, matMul, matRotY, matScale, matTranslate, polygon, prism, skin, sweepPlan, toPart, type Mat4, type P2, type V3 } from './geom';
 import { ARC, BAY, C, LEVELS, PLINTH_HALF, R, R1, R_BACK, R_FRONT, R_LOW, R_TOP, TH, U_ARMS, U_E1, U_E4, U_END_LINES, U_MID, U_MID_LINES, U_REG, U_SAINTS, supports } from './colonnade-plan';
-import { dealt, figure } from './figures';
+import { carveShelter, dealt, figure } from './figures';
 import { bakeAlone } from './occlusion';
 import type { Parts } from './types';
 
@@ -241,10 +241,11 @@ function baluster(h: number): Mesh {
   return lathe([[0.075, 0], [0.075, h * 0.1], [0.13, h * 0.3], [0.055, h * 0.72], [0.085, h * 0.9], [0.085, h]], { segments: 6, crease: 50 });
 }
 
-/** A saint: one of figures.ts's stances at 3.10 m, on its block; faces +x. */
+/** A saint: one of figures.ts's stances at 3.10 m (its `saint` level: there are 88 of them here), on its block;
+ *  faces +x. */
 function saint(stance: number): Mesh {
   const H = ORDER.statue, b = ORDER.statuePlinth;
-  const m = figure(stance).moved(matMul(matTranslate(0, b, 0), matScale(H)));
+  const m = figure(stance, 'saint').moved(matMul(matTranslate(0, b, 0), matScale(H)));
   m.add(box(-0.42, 0, -0.5, 0.42, b, 0.5, ['y-']));
   return m;
 }
@@ -367,6 +368,8 @@ export function buildColonnade(): Parts {
       if (!list.length) return;
       const part = toPart(`colonnade.saint.${k}`, 'travertine', saint(k), { instances: list });
       bakeAlone(part, (_x, y) => y < 0);
+      // (and the carving's own hollows, finer than the bake's grid: figures.ts)
+      carveShelter(part);
       parts.push(part);
     });
     parts.push(toPart('colonnade.baluster', 'travertine', baluster(hBal), { instances: new Float32Array(bals), castShadow: false }));

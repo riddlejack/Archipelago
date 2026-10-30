@@ -57,6 +57,26 @@ export interface BroadHabit {
   limbs: { base: number; perMetre: number };
   /** leaves to a bunch: least + floor(r * more) */
   bunch: { least: number; more: number };
+  /**
+   * What the broadleaf plan grows (grow.ts; absent: a tree, the aspen's way, Wyoming's to the bit). Holy Cities'
+   * garden things (holy-cities/plant-species.ts):
+   *   sapling  a young tree of many thin stems from the root, upright and spiky, leaves along the upper stems
+   *            (the olive saplings on the steps' grass)
+   *   clipped  a ball clipped to a sphere on a short stem, its leaves a shell facing out (box in a terracotta pot)
+   *   heap     cut branches laid in a pile, leaves still on them (the olive branches heaped behind the barriers)
+   */
+  form?: 'sapling' | 'clipped' | 'heap';
+  /** the trunk's girth against the aspen's (absent: 1): an olive's or a plane's stem is twice as stout for its height */
+  girth?: number;
+  /** the share of leaf bunches with a bare twiglet standing out of them (absent: the aspen's 0.22); a holm oak's crown
+   *  is leaves to its surface */
+  twiglets?: number;
+  /** where the trunk ends, a share of the height (absent: the aspen's 0.93, a leader to the top): a holm oak's breaks
+   *  into its limbs low and its crown is theirs */
+  leader?: number;
+  /** the leaves cut as narrow lances in sprays (the needle's cut, materials.ts, at the species' cut.width and
+   *  cut.aspect, coloured as needles) instead of round leaves: an olive's. Absent: round leaves (LEAF). */
+  lance?: boolean;
 }
 
 /** The open plan's numbers (grower 'open'). */
