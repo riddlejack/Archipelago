@@ -36,8 +36,9 @@
 // for trees under FAR_HAND_PX's 24 to 32 px a metre: farther than about 130 to 175 m); &fartrees=all FAR_HAND at any size;
 // &handKeep= the share of their blades those trees keep (FAR_HAND_KEEP, 0.7); &willowDetail= &cottonwoodDetail=
 // those kinds' factor on their size for their level of detail (KIND_DETAIL: 3, max detail's, and 2; 1 is before October 29);
-// &grassTint=0 the tufts straw on the meadow too (MEADOW_TUFT); &grassWhole=0 the tufts thinned as the shrubs are,
-// not left out whole (sage/lod.ts GRASS_WHOLE, 0.4; both before October 29);
+// &shore=0 no stony margin on the banks away from the bar (bar.ts shoreHand; before October 29); &grassTint=0 the
+// tufts straw on the meadow too (MEADOW_TUFT); &grassWhole=0 the tufts thinned as the shrubs are, not left out whole
+// (sage/lod.ts GRASS_WHOLE, 0.4; both before October 29);
 // &graze=8 the sage's far cards cut as the sight line grazes as the module's own (GRAZE_BEND's 4 keeps the far stand);
 // &sage=0 &trees=0 &still=0 &near=0 to take a part off; &world=all round two's whole valley; &below=valley; ?t= freezes
 // island time; &hold=0 lets the plants fill over the first frames (the old way; by default the first frame holds
@@ -62,7 +63,7 @@ import { makeHour, type Hour } from './sky';
 import { makeBendSky, makeValley, valleyStops, type Valley } from './valley';
 import { FAR_HAND, FAR_HAND_KEEP, FAR_HAND_PX, KIND_DETAIL, createTrees, warmTrees, type Trees } from './trees';
 import { barOver, loadFlow, riverMaterial, riverMesh } from './river';
-import { barCobbles, driftWood, loadBarSheet, type DriftPiece } from './bar';
+import { barCobbles, driftWood, loadBarSheet, shoreHand, type DriftPiece } from './bar';
 import { downVantage, poseVantage, type Pose, type Vantage } from './views';
 import { farAir } from './world';
 import { makeLip } from './lip';
@@ -207,7 +208,7 @@ function closeMask(src: Uint8Array, w: number, h: number, r: number): Uint8Array
 }
 
 /** The bend's own sheets beside the creek's six (pipeline/wyoming_bend.py masks): cut banks and the floodplain's meadow. */
-async function loadBendPlace(base: string): Promise<Place & { bank: Uint8Array; meadow: Uint8Array }> {
+async function loadBendPlace(base: string, shoreOn = true): Promise<Place & { bank: Uint8Array; meadow: Uint8Array; shore: Float32Array }> {
   const n = LAT.width * LAT.height;
   const [pl, bank, meadow] = await Promise.all([loadPlace(base, LAT), loadMask(`${base}bank.png`, n), loadMask(`${base}meadow.png`, n)]);
   const m = pl.masks;
@@ -215,6 +216,18 @@ async function loadBendPlace(base: string): Promise<Place & { bank: Uint8Array; 
   // along the bar (his frame's drift logs and tufts) painted as hard olive stripes; the paint is closed over 1.5 m (a
   // dilation then an erosion of the gravel mask), the grass layer that places the tufts keeps them
   m.gravel = closeMask(m.gravel, LAT.width, LAT.height, 3);
+  await yieldMain();
+  // the shore (bar.ts shoreHand): every bank's stony margin, up to about 30 cm over the water and gone by 65; no tuft
+  // or bush is placed on it (Jack, October 29: odd holes in the stony margin)
+  const shore = shoreOn ? shoreHand(pl.bed, pl.surface, pl.channel, LAT) : new Float32Array(n).fill(NaN);
+  for (let k = 0; k < n; k++) {
+    const h = shore[k];
+    if (!(h >= 0) || m.wet[k] > 127) continue;
+    const t = Math.min(1, Math.max(0, (h - 0.3) / 0.35)), b = 1 - t * t * (3 - 2 * t);
+    if (b <= 0) continue;
+    m.grass[k] = Math.round(m.grass[k] * (1 - b));
+    m.sage[k] = Math.round(m.sage[k] * (1 - b));
+  }
   await yieldMain();
   // the cut banks are bare (no plant is placed on them, and the ground's own bare earth shows): with the tracks
   for (let k = 0; k < n; k++) if (bank[k] > m.tracks[k]) m.tracks[k] = bank[k];
@@ -228,7 +241,7 @@ async function loadBendPlace(base: string): Promise<Place & { bank: Uint8Array; 
     const t = Math.min(1, Math.max(0, (sm[k] - 0.3) / 0.3));
     pl.rabbit[k] = (0.05 + 0.12 * (m.tracks[k] / 255)) * t * t * (3 - 2 * t) * (1 - meadow[k] / 255) * (1 - m.gravel[k] / 255);
   }
-  return { ...pl, bank, meadow };
+  return { ...pl, bank, meadow, shore };
 }
 
 /**
@@ -550,9 +563,20 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       const sdT = ctx.sunDirection;
       const terrainP = sheetsP.then((s) => deriveTerrain(s, [sdT.z, sdT.x, sdT.y], q.get('wymount') !== 'old' && q.get('terrain') !== 'main'));
       terrainP.catch(() => undefined); // (awaited below)
-      const [sheets, pl, flow, barHand] = await Promise.all([sheetsP, loadBendPlace(base), loadFlow(`${base}flow.png`), barArg === 'cobble' ? loadBarSheet(`${base}bar.png`, LAT) : Promise.resolve(null)]);
+      const [sheets, pl, flow, barHand] = await Promise.all([sheetsP, loadBendPlace(base, q.get('shore') !== '0'), loadFlow(`${base}flow.png`), barArg === 'cobble' ? loadBarSheet(`${base}bar.png`, LAT) : Promise.resolve(null)]);
       ctx.onDispose(() => flow.tex.dispose());
-      if (barHand) ctx.onDispose(() => barHand.dispose());
+      if (barHand) {
+        ctx.onDispose(() => barHand.dispose());
+        // the shore's height over the water where the bar's sheet has none (bar.ts shoreHand); ?shore=0 as before
+        {
+          const d = barHand.image.data as Uint8Array;
+          for (let k = 0; k < d.length; k++) {
+            const h = pl.shore[k];
+            if (d[k] === 255 && h >= 0 && h < 2.54) d[k] = Math.round(h * 100);
+          }
+          barHand.needsUpdate = true;
+        }
+      }
       place = pl;
       lap('fetch and decode ms');
       mark('sheets and place loaded');

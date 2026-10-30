@@ -75,6 +75,66 @@ export async function loadBarSheet(url: string, lat: Lattice): Promise<DataTextu
   return t;
 }
 
+/**
+ * THE SHORE (Jack, October 29: the gravel had odd gaps). bar.png has the height over the water only round
+ * the bar's mapped gravel (the mask grown by 6 m, pipeline/wyoming_bend.py `bar`), and the material lays its gravel to
+ * the waterline only there: elsewhere the meadow ran into the river, and where a patch's grown zone ended the gravel
+ * stopped on the straight edges of the growing. Here the same height, the rendered river's own level carried out
+ * from its nearest wet node (the bake's rule), is worked out for every lattice cell within SHORE_REACH of the water,
+ * so every bank has its stony margin, wide on a gentle bank and a hand's width under a cut bank.
+ * `bed` the lattice's ground; `surface`, `channel` the river's 1 m sheets (wet where surface is 1.5 cm over channel).
+ * Returns the height over the water (m) per lattice cell, NaN farther from the water than SHORE_REACH; under the
+ * water, 0 within SHORE_UNDER of its edge.
+ */
+export const SHORE_REACH = 10, SHORE_UNDER = 2;
+export function shoreHand(bed: { data: Float32Array }, surface: { data: Float32Array; width: number; height: number; rect: { west: number; south: number }; cell: number }, channel: { data: Float32Array }, lat: Lattice): Float32Array {
+  const W = surface.width, Hh = surface.height, S = surface.data, C = channel.data, n = W * Hh;
+  const wet = new Uint8Array(n);
+  for (let k = 0; k < n; k++) wet[k] = S[k] - C[k] > 0.015 ? 1 : 0;
+  // breadth first from the wet nodes on the shore, carrying each one's level out over the dry (8 neighbours), and
+  // from the dry ones on the shore SHORE_UNDER steps in under the water
+  const level = new Float32Array(n).fill(NaN), step = new Uint8Array(n).fill(255);
+  let q: number[] = [];
+  const nb = [-1, 1, -W, W, -W - 1, -W + 1, W - 1, W + 1];
+  for (let j = 1; j < Hh - 1; j++) for (let i = 1; i < W - 1; i++) {
+    const k = j * W + i;
+    let edge = false;
+    for (const d of nb) if (wet[k + d] !== wet[k]) { edge = true; break; }
+    if (!edge) continue;
+    if (wet[k]) { level[k] = S[k]; step[k] = 0; q.push(k); }
+  }
+  const under = new Uint8Array(n);
+  for (let s = 1; s <= SHORE_REACH && q.length; s++) {
+    const next: number[] = [];
+    for (const k of q) {
+      const i = k % W, j = (k - i) / W;
+      if (i < 1 || j < 1 || i > W - 2 || j > Hh - 2) continue;
+      for (const d of nb) {
+        const m = k + d;
+        if (step[m] !== 255) continue;
+        if (wet[m]) { if (s <= SHORE_UNDER) { under[m] = 1; step[m] = s; level[m] = level[k]; next.push(m); } continue; }
+        step[m] = s; level[m] = level[k]; next.push(m);
+      }
+    }
+    q = next;
+  }
+  const out = new Float32Array(lat.width * lat.height).fill(NaN);
+  const r = surface.rect, c = surface.cell, cl = (lat.rect_en.north - lat.rect_en.south) / (lat.width - 1);
+  for (let j = 0; j < lat.height; j++) {
+    const fj = Math.round((lat.rect_en.west + j * cl - r.west) / c);
+    if (fj < 0 || fj >= Hh) continue;
+    for (let i = 0; i < lat.width; i++) {
+      const fi = Math.round((lat.rect_en.south + i * cl - r.south) / c);
+      if (fi < 0 || fi >= W) continue;
+      const k = fj * W + fi;
+      if (step[k] === 255) continue;
+      if (wet[k] && !under[k] && step[k] !== 0) continue;
+      out[j * lat.width + i] = wet[k] ? 0 : Math.max(0, bed.data[j * lat.width + i] - level[k]);
+    }
+  }
+  return out;
+}
+
 /** Lambert as creek.ts lightOn, with the deck's light read once per pixel outside, and an occlusion on the sky's part. */
 const shade = (L: Light, deck: N, nReal: N, lit: N, ao: N): N => {
   const { U, air } = L;
@@ -241,8 +301,10 @@ export function barCobbles(base: N, o: BarOpts): N {
 
   // the bar's weight carried down to the water's edge (the gravel mask fades under the river's own edge; there the
   // ground's colour showed as a yellow seam at the waterline): within the bar's zone (bar.png under 2.54 m) and
-  // under 30 cm over the water, all bar
-  const barW = max(bar, float(1).sub(smoothstep(0.15, 0.4, handRaw)).mul(step(handRaw, 2.5)));
+  // under 30 cm over the water, all bar; its upper edge wandering a hand's height either way (never off the water's
+  // edge itself), so on a bank's even slope it is not drawn as a contour line (the shore, shoreHand)
+  const edge = handRaw.add(m2.b.sub(0.5).mul(0.12)).add(m3.a.sub(0.5).mul(0.16));
+  const barW = max(bar, float(1).sub(smoothstep(0.15, 0.4, edge)).mul(step(handRaw, 2.5)));
   // the zone's mean (what the stones average to past their reach), lit by the bar's own lie: drawn outside the
   // branch, so the stones fade into exactly what is drawn beyond them
   const hz = handRaw.add(m2.r.sub(0.5).mul(0.22)).add(m3.g.sub(0.5).mul(0.3));
