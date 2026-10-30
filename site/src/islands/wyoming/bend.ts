@@ -36,6 +36,8 @@
 // for trees under FAR_HAND_PX's 24 to 32 px a metre: farther than about 130 to 175 m); &fartrees=all FAR_HAND at any size;
 // &handKeep= the share of their blades those trees keep (FAR_HAND_KEEP, 0.7); &willowDetail= &cottonwoodDetail=
 // those kinds' factor on their size for their level of detail (KIND_DETAIL: 3, max detail's, and 2; 1 is before October 29);
+// &grassTint=0 the tufts straw on the meadow too (MEADOW_TUFT); &grassWhole=0 the tufts thinned as the shrubs are,
+// not left out whole (sage/lod.ts GRASS_WHOLE, 0.4; both before October 29);
 // &graze=8 the sage's far cards cut as the sight line grazes as the module's own (GRAZE_BEND's 4 keeps the far stand);
 // &sage=0 &trees=0 &still=0 &near=0 to take a part off; &world=all round two's whole valley; &below=valley; ?t= freezes
 // island time; &hold=0 lets the plants fill over the first frames (the old way; by default the first frame holds
@@ -118,6 +120,13 @@ export const BEND_POSE: Pose = {
  * bar matching between the two. Laid on the ground's colour by the bake's `meadow` mask.
  */
 const MEADOW = [0.38, 0.48, 0.23] as const;
+/**
+ * The same on the tufts of grass that stand on the meadow (sage, SageOptions.grassTint; their seed heads keep their
+ * straw), 1.3 times the ground's: a sunlit blade over the meadow's mean, which has its shade and soil in it. Drawn
+ * straw over the meadow's green, the tufts a few metres from the eye stood out from it as a pale ring that ended
+ * where they were thinned away (Jack, October 29: grass drew only in a ring close around the viewer).
+ */
+const MEADOW_TUFT = [MEADOW[0] * 1.3, MEADOW[1] * 1.3, MEADOW[2] * 1.3] as const;
 
 /**
  * The sage's far cards' cut where the sight line grazes the ground, as a factor on its 1.5 device px a metre (sage/
@@ -843,7 +852,11 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       if (shadeGround) ctx.onDispose(() => shadeGround.dispose());
       if (placement) {
         const bounds: [number, number, number, number] = [rect.west + 0.6, rect.south + 0.6, rect.east - 0.6, rect.north - 0.6];
-        sage = createSage({ heightAt: H, placement, look: 'a', wind: WIND, sun: toSun, bounds, minPx: sagePx, grassPx: q.has('grassPx') ? num('grassPx', VIEW.grassPx) : q.has('sagePx') ? undefined : VIEW.grassPx, triangles: tris, groundShade: true, ground: shadeGround, prepared: prep ?? undefined });
+        // the tufts on the floodplain take its meadow green as the ground does (MEADOW_TUFT, the bake's meadow mask), so
+        // where they thin out the meadow beyond is their colour (Jack, October 29: grass drew only in a ring close around the viewer); ?grassTint=0 the straw tufts as before
+        const Tm = T;
+        const meadowTint = Tm && q.get('meadow') !== '0' && q.get('grassTint') !== '0' ? { share: (en: N): N => texture(Tm.b, latUv(en, LAT)).level(0).b, colour: MEADOW_TUFT } : undefined;
+        sage = createSage({ heightAt: H, placement, look: 'a', wind: WIND, sun: toSun, bounds, minPx: sagePx, grassPx: q.has('grassPx') ? num('grassPx', VIEW.grassPx) : q.has('sagePx') ? undefined : VIEW.grassPx, triangles: tris, groundShade: true, ground: shadeGround, prepared: prep ?? undefined, grassTint: meadowTint, grassWhole: q.has('grassWhole') ? num('grassWhole', 0.4) : undefined });
         ctx.hold(sage.ready);
         sage.uniforms.grazeK.value = num('graze', GRAZE_BEND);
         sage.object.rotation.y = -Math.PI / 2;

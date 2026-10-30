@@ -169,12 +169,16 @@ export const dissolve = (share: any, own: any, far: boolean) => {
 /** four numbers 0..1 from one */
 const hash4 = (x: any) => fract(sin(vec4(0, 1.3, 2.7, 4.1).add(x.mul(12.9898))).mul(43758.5453));
 
+/** A tint the grass takes from the ground it stands on: `share` 0..1 at (east, north) in the sage's frame (read in
+ *  the vertex stage, so a texture read in it must be at level 0), `colour` the factor on a blade at a share of 1. */
+export interface GrassTint { share: (en: any) => any; colour: readonly [number, number, number] }
+
 /**
  * Leaves, stalks, flower heads and grass. Geometry attribute `position` = (blade number, corner 0|1|2, 0).
  * Instance attributes: iPos (the plant's foot in the sage's frame, its yaw), iLod (first row, blades kept, how much
  * larger each kept blade is drawn and the narrowest leaf this view can show (one number: lod.ts packLod), the plant's scale), iTint (hue -1..1, value -1..1, share of stalks, the plant's height).
  */
-export function leafMaterial(lib: Library, U: SageUniforms): THREE.MeshLambertNodeMaterial {
+export function leafMaterial(lib: Library, U: SageUniforms, grassTint: GrassTint | null = null): THREE.MeshLambertNodeMaterial {
   // blades are single sheets: both faces are drawn, and both go into a shadow map whichever face an engine draws there
   const m = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide, shadowSide: THREE.DoubleSide });
   const slot = positionGeometry.x, corner = positionGeometry.y;
@@ -356,7 +360,12 @@ export function leafMaterial(lib: Library, U: SageUniforms): THREE.MeshLambertNo
   const lean = vec3(1, green.mul(0.02).add(1), float(1).sub(green.mul(0.19)).add(grey.mul(0.07)));
   const bloom = mix(vec3(1), vec3(1.1, 1.06, 0.9), iTint.z.mul(fromFoot).mul(is(SAGE_LEAF)));
   const base = mix(foot, tip, fromFoot.mul(0.85).add(0.08));
-  const albedo = mix(base, vec3(dot(base, vec3(0.3, 0.6, 0.1))), grey.mul(0.45).mul(float(1).sub(plain))).mul(value).mul(mix(lean, vec3(1), plain)).mul(bloom);
+  let albedo = mix(base, vec3(dot(base, vec3(0.3, 0.6, 0.1))), grey.mul(0.45).mul(float(1).sub(plain))).mul(value).mul(mix(lean, vec3(1), plain)).mul(bloom);
+  // a tuft's blades take the ground's own tint where it stands (SageOptions.grassTint; its seed heads keep their straw)
+  if (grassTint) {
+    const share = grassTint.share(vec2(iPos.x, iPos.z.negate())).toVarying('vSageGrassTint');
+    albedo = albedo.mul(mix(vec3(1), vec3(...grassTint.colour), share.mul(is(GRASS_BLADE))));
+  }
 
   // the sun reaches a blade less the deeper it sits and not at all through the whole crown; the sky reaches it by
   // what was measured when the plant was grown. Deep shade is warm: what light there is has come off other leaves.

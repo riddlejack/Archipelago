@@ -28,6 +28,36 @@ export const GRASS_CUT = 80;
 /** the fewest blades a drawn plant keeps */
 export const FEWEST = 10;
 
+/**
+ * A tuft of grass is not thinned under GRASS_WHOLE of its blades (Jack, October 29: grass drew only in a ring close around the viewer). Thinned as a shrub is, a tuft 15 m out kept a tenth of its blades,
+ * each a little wider: a few pale sticks that read as no grass at all, so the tufts seemed to stop a few metres from
+ * the eye. Under that share whole tufts are left out instead, each by its own fixed draw (grassDraw) against the
+ * share it would have kept, so the meadow thins by its number of tufts with distance and the blades drawn are the
+ * same as before, on average, for the same budget. A tuft whose draw is near the share grows in from GRASS_SINK of
+ * its size as the eye comes toward it, so none pops.
+ */
+export const GRASS_WHOLE = 0.4;
+export const GRASS_SINK = 0.25;
+/** a tuft's own number in 0..1 from its place (east, north): its draw for GRASS_WHOLE */
+export function grassDraw(e: number, n: number): number {
+  const v = Math.sin(e * 91.7311 + n * 37.1729) * 43758.5453;
+  return v - Math.floor(v);
+}
+/**
+ * The blades a tuft of `all` keeps where the view's level would keep `want`, 0 where it is left out (`whole`: the
+ * share it is not thinned under, GRASS_WHOLE; 0 thins it as a shrub, as before October 29); and in `grown` how far
+ * it has grown in (0..1).
+ */
+export function grassKept(want: number, all: number, draw: number, whole: number, grown?: { v: number }): number {
+  const least = Math.min(all, Math.max(FEWEST, all * whole));
+  const w = Math.min(all, want);
+  if (w >= least) { if (grown) grown.v = 1; return w; }
+  const share = w / least;
+  if (draw >= share) return 0;
+  if (grown) grown.v = Math.min(1, (share - draw) / (0.3 * share));
+  return least;
+}
+
 /** the blade counts a draw may issue, ascending, each sqrt(2) times the last, ending at `most` */
 export function tierSizes(least: number, most: number): number[] {
   const out: number[] = [];
