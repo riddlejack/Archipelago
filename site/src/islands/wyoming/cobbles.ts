@@ -117,7 +117,10 @@ function cobbleMaterial(L: Light, Uc: CobbleUniforms, noise: Texture, e0: number
   // the relief by its size on screen: whole over FADE_PX[1], none under FADE_PX[0] (sunk into its paint)
   const centre = vec3(iA.z.add(e0), iA.x.add(n0), iA.y);
   const dist = max(length(centre.sub(Uc.camReal)), 0.05);
-  const relief = smoothstep(fade.lo.mul(iC.w), fade.hi.mul(iC.w), rx.mul(Uc.pxPerRad).div(dist));
+  const rPx = rx.mul(Uc.pxPerRad).div(dist);
+  const relief = smoothstep(fade.lo.mul(iC.w), fade.hi.mul(iC.w), rPx);
+  // (device px a millimetre of it)
+  const sizePx = rPx.div(rx.mul(1000)).toVarying('vWyStonePx');
   const ground = iA.y.add(slopeE.mul(de)).add(slopeN.mul(dn));
   const up = check ? ground.add(0.01) : ground.add(z.mul(ht).mul(relief)).sub(ht.mul(SINK));
   m.positionNode = vec3(iA.x.add(dn), up, iA.z.add(de));
@@ -132,10 +135,14 @@ function cobbleMaterial(L: Light, Uc: CobbleUniforms, noise: Texture, e0: number
   const local = vec2(X, Y).add(vec2(seed.mul(53.1), seed.mul(17.9))).toVarying('vWyStoneUv');
   const alb = iD.xyz.toVarying('vWyStoneAlb');
   // its face: a mottle at about a third of a cobble and a finer grain (the bar's stones are granite, quartzite and
-  // the range's gneiss: speckled, not plain); the mean is the paint's colour
+  // the range's gneiss: speckled, not plain), and near the eye the dark grains themselves, a millimetre or two (faded
+  // out as a millimetre comes under about two pixels, so they do not sparkle); the mean is about the paint's colour
   const mot = texture(noise, local.div(0.19)).r;
   const grain = texture(noise, local.div(0.041).add(vec2(0.37, 0.71))).g;
-  const face = float(0.76).add(mot.mul(0.32)).add(grain.mul(0.16));
+  // (granite and gneiss, about three stones in five; the grains' size on screen: over 1.2 px a millimetre)
+  const grainy = step(fract(seed.mul(5.13)), 0.6).mul(fract(seed.mul(9.7)).mul(0.6).add(0.4));
+  const speck = smoothstep(0.58, 0.7, texture(noise, local.div(0.014).add(vec2(0.11, 0.53))).g).mul(smoothstep(1.2, 2.4, sizePx)).mul(grainy);
+  const face = float(0.78).add(mot.mul(0.32)).add(grain.mul(0.16)).mul(float(1).sub(speck.mul(0.3)));
   // the contact shade: the sky shut out toward its foot (the paint darkens the ground round it the same way)
   const ao = mix(float(0.5), float(1), smoothstep(0.0, 0.55, hz)).mul(0.97);
   const deck = L.air.deck(P);
