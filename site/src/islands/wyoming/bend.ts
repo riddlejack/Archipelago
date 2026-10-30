@@ -42,7 +42,6 @@
 // those (PEB_FADE), &stoneSets=cobbles the pebbles painted, &stoneShade=0 no shade of the stones on each other,
 // &stonesWatch=1 counts in __wyoming.info() the stones that come in already standing (pops), &stonePlants=0 no shade of
 // the sage on the stones;
-// &barGraze=0 the painted stones lit as from overhead however low the eye (bar.ts GRAZE; before October 30);
 // &shore=0 no stony margin on the banks away from the bar (bar.ts shoreHand; before October 29); &grassTint=0 the
 // tufts straw on the meadow too (MEADOW_TUFT); &grassWhole=0 the tufts thinned as the shrubs are, not left out whole
 // (sage/lod.ts GRASS_WHOLE, 0.4; both before October 29);
@@ -710,12 +709,11 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       }
       // the bar: river cobble grown stone by stone from its lie and its height over the water (bar.ts, round three,
       // builder W2); &bar=mottle builder W's mottled paint (river.ts barOver), &bar=paint the ground's own
-      // (the stones cobbles.ts stands up, and their relief's sizes on screen, for the paint's GRAZE)
-      const stonesOn = !!barHand && stonesArg !== '0' && stonesArg !== 'check';
+      // (the stones' relief's sizes on screen, cobbles.ts)
       const fadeAsked = (q.get('stonesPx') ?? '').split(',').map(Number);
       const fadePx: [number, number] = fadeAsked.length === 2 && fadeAsked.every(Number.isFinite) ? (fadeAsked as [number, number]) : ctx.detailMax ? MAX_FADE_PX : FADE_PX;
       const pebFade = num('stonesPeb', PEB_FADE);
-      if (barHand) gm.colorNode = barCobbles(gm.colorNode as N, { L: light, T: tex, lat: LAT, noise: w.textures.noise, hand: barHand, e0: cut.e0, n0: cut.n0, centre, flatOnly: q.get('barFar') === '1', mark: stonesArg === 'check', graze: q.get('barGraze') !== '0', ...(stonesOn ? { solid: { px: fadePx, peb: pebFade } } : {}) });
+      if (barHand) gm.colorNode = barCobbles(gm.colorNode as N, { L: light, T: tex, lat: LAT, noise: w.textures.noise, hand: barHand, e0: cut.e0, n0: cut.n0, centre, flatOnly: q.get('barFar') === '1', mark: stonesArg === 'check' });
       else if (barArg === 'mottle') gm.colorNode = barOver(gm.colorNode as N, { L: light, T: tex, lat: LAT, noise: w.textures.noise, e0: cut.e0, n0: cut.n0 });
       // ---- SATELLITE: the far sage stepped down (the build's STEPPED DOWN). Where a governor step has handed shrubs over
       // from their cards (a shrub's size in the pass's pixels a metre between the full scale's cut, lo, and the step's,

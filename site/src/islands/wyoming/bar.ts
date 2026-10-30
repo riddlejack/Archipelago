@@ -127,10 +127,8 @@ export const shade = (L: Light, deck: N, nReal: N, lit: N, ao: N): N => {
  * The stones of one lattice at q (metres east, north from the bar's middle), drawn over what lies under them (col,
  * slope, lit, ao), each stone where its cell's draw is under `share`; `fw` a tap's footprint (m), `sh` the shadow's
  * offset on the ground per metre of height (east, north), `dry` how far up the bar (0 at the water, 1 at its top).
- * `graze` (GRAZE below): the eye's way on the ground (unit, toward it), how much of a dome's far side it no longer sees,
- * and how much of a shadow cast away from it the stone hides.
  */
-function layer(q: N, o: Lat, share: N, fw: N, sh: N, dry: N, under: { col: N; slope: N; lit: N; ao: N }, mark?: N, graze?: { v: N; k: N; hide: N; px: N; solid?: [number, number] }): { col: N; slope: N; lit: N; ao: N } {
+function layer(q: N, o: Lat, share: N, fw: N, sh: N, dry: N, under: { col: N; slope: N; lit: N; ao: N }, mark?: N): { col: N; slope: N; lit: N; ao: N } {
   const c = Math.cos(o.rot);
   const s = Math.sin(o.rot);
   const rot = (v: N): N => vec2(v.x.mul(c).sub(v.y.mul(s)), v.x.mul(s).add(v.y.mul(c)));
@@ -163,11 +161,7 @@ function layer(q: N, o: Lat, share: N, fw: N, sh: N, dry: N, under: { col: N; sl
   const grad = vec2(e.x, e.y.div(asp));
   const gw = vec2(grad.x.mul(ax.x).sub(grad.y.mul(ax.y)), grad.x.mul(ax.y).add(grad.y.mul(ax.x)));
   const dir = gw.div(max(length(gw), 1e-5));
-  const slope0 = back(dir).mul(min(k, 1.4)).negate();
-  // (GRAZE: seen low, a dome's far slope is behind its crown; what shows there is the crown, lit as the top. Not where
-  // the stone stands up as itself, cobbles.ts: there its own shape hides what it hides, its shadow among it)
-  const gz = graze ? (graze.solid ? float(1).sub(smoothstep(graze.solid[0], graze.solid[1], r.mul(o.cell * 1.05).mul(graze.px))) : float(1)) : float(0);
-  const slope = graze ? slope0.sub(graze.v.mul(max(dot(slope0, graze.v), 0).mul(graze.k).mul(gz))) : slope0;
+  const slope = back(dir).mul(min(k, 1.4)).negate();
   // the shadow it casts: the stone's ellipse moved toward the anti-sun by its height (0.5 r) times the sun's run
   const hm = r.mul(o.cell).mul(0.5);
   const shL = rot(sh).mul(hm).div(o.cell);
@@ -176,7 +170,7 @@ function layer(q: N, o: Lat, share: N, fw: N, sh: N, dry: N, under: { col: N; sl
   // last tenth, so no shadow is cut on a straight line; the other lattices' stones fill the gap)
   const fc = fract(g);
   const inCell = smoothstep(0.0, 0.1, min(min(fc.x, fc.y), min(float(1).sub(fc.x), float(1).sub(fc.y))));
-  const shadow = float(1).sub(smoothstep(float(0.9).sub(aa), float(1).add(aa), ts)).mul(there).mul(float(1).sub(mk)).mul(inCell).mul(graze ? float(1).sub(graze.hide.mul(gz)) : 1);
+  const shadow = float(1).sub(smoothstep(float(0.9).sub(aa), float(1).add(aa), ts)).mul(there).mul(float(1).sub(mk)).mul(inCell);
   // the contact: the ground darkens toward a stone's foot (the sky's light occluded)
   const foot = float(1).sub(smoothstep(1.0, 1.45, t)).mul(there).mul(float(1).sub(mk)).mul(inCell);
   // its kind and brightness; wetter and darker low on the bar is the caller's
@@ -237,11 +231,6 @@ export interface BarOpts {
   flatOnly?: boolean;
   /** for the checks (?stones3d=check): the cobbles and large cobbles painted green, under cobbles.ts's stones */
   mark?: boolean;
-  /** false: the stones painted as seen from overhead whatever the eye's height (GRAZE; before October 30) */
-  graze?: boolean;
-  /** the stones cobbles.ts stands up: their relief's sizes on screen (device px of radius, none and whole), the
-   *  pebbles' at `peb` times those; GRAZE leaves those stones to their own shape */
-  solid?: { px: [number, number]; peb: number };
 }
 
 /**
@@ -287,15 +276,6 @@ export function barCobbles(base: N, o: BarOpts): N {
   const flat = zone.mul(shade(L, deck, nFlat, float(1), float(1)));
   const inP = property('vec2'), inX = property('vec2'), inY = property('vec2'), inBar = property('float'), inH = property('float'), inFlat = property('vec3');
   const inN = property('vec4'), inS = property('vec2'), inDeck = property('vec4'), inGrain = property('float'), inShore = property('float');
-  // GRAZE (October 30; Jack, October 29: the shading did not always fit the light). Painted as from overhead, a dome seen low showed its far slope (dark with the sun behind the eye, lit
-  // with it ahead) and the shadow it casts away from the eye, which the stone itself hides: each stone read as a dish,
-  // its far rim dark. Seen within 45 degrees of the ground, the far slope is taken out by degrees (all of it under about
-  // 18 degrees), and the shadow cast away from the eye with it, as far as the stone stands taller in the sight line
-  // (its height over the eye's grade) than its shadow runs (its height over the sun's). ?barGraze=0 as before.
-  const toEye = L.U.camReal.sub(P);
-  const run2 = max(length(toEye.xy), 1e-3);
-  const cotE = run2.div(max(toEye.z, 1e-3));
-  const inV = property('vec2'), inGk = property('float'), inCot = property('float'), inPx = property('float');
   const out = property('vec3');
   return Fn(() => {
     inP.assign(p.sub(vec2(o.centre[0], o.centre[1])));
@@ -310,10 +290,6 @@ export function barCobbles(base: N, o: BarOpts): N {
     inDeck.assign(deck);
     inGrain.assign(grain.r);
     inShore.assign(shoreW);
-    inV.assign(toEye.xy.div(run2));
-    inGk.assign(smoothstep(1.0, 3.0, cotE));
-    inCot.assign(cotE);
-    inPx.assign(L.U.pxPerRad.div(max(length(toEye), 0.05)));
     out.assign(mix(base, inFlat, inBar));
     // the long and the short axis of the pixel's footprint on the ground
     const la = length(inX);
@@ -340,11 +316,6 @@ export function barCobbles(base: N, o: BarOpts): N {
       const matrixCol = mix(c3(BAR.matrix), c3(BAR.matrixDry), dry).mul(float(0.85).add(inGrain.mul(0.3)));
       // the sun's run on the ground per metre of height, toward the anti-sun (east, north)
       const sh = L.U.sun.xy.negate().div(max(L.U.sun.z, 0.15));
-      const shRun = max(length(sh), 0.2);
-      const hide = clamp(dot(sh, inV).negate().div(shRun), 0, 1).mul(clamp(inCot.mul(0.6).div(shRun).sub(0.3), 0, 1)).mul(inGk);
-      type Graze = { v: N; k: N; hide: N; px: N; solid?: [number, number] };
-      const graze: Graze | undefined = o.graze === false ? undefined : { v: inV, k: inGk, hide, px: inPx };
-      const grazeSolid = (k: number): Graze | undefined => (graze && o.solid ? { ...graze, solid: [o.solid.px[0] * k, o.solid.px[1] * k] } : graze);
       const nBar = vec3(inS.x.negate(), inS.y.negate(), 1);
       // the stones along the pixel's long axis, at `taps` (shares of its length), each a footprint `fw`
       const along = (taps: number[], fwTap: N): N => {
@@ -356,21 +327,21 @@ export function barCobbles(base: N, o: BarOpts): N {
           let s = { col: matrixCol, slope: vec2(0, 0), lit: float(1), ao: float(1) };
           for (const lt of PEBBLE) {
             const v = fade(lt.cell);
-            const l = layer(q, lt, sPeb.mul(v), fwTap, sh, dry, s, undefined, grazeSolid(o.solid?.peb ?? 1));
+            const l = layer(q, lt, sPeb.mul(v), fwTap, sh, dry, s);
             // (faded, the pebbles' mean colour over the matrix by their share)
             l.col = mix(l.col, c3(KIND_MEAN).mul(0.95), sPeb.mul(float(1).sub(v)).mul(0.45));
             s = l;
           }
           for (const lt of COBBLE) {
             const v = fade(lt.cell);
-            const l = layer(q, lt, sCob.mul(v), fwTap, sh, dry, s, o.mark ? vec3(0, 0.6, 0) : undefined, grazeSolid(1));
+            const l = layer(q, lt, sCob.mul(v), fwTap, sh, dry, s, o.mark ? vec3(0, 0.6, 0) : undefined);
             l.col = mix(l.col, c3(KIND_MEAN).mul(0.92), sCob.mul(float(1).sub(v)).mul(0.5));
             l.lit = l.lit.mul(float(1).sub(sCob.mul(float(1).sub(v)).mul(0.18)));
             s = l;
           }
           {
             const v = fade(LARGE.cell);
-            s = layer(q, LARGE, sLarge.mul(v), fwTap, sh, dry, s, o.mark ? vec3(0, 0.6, 0) : undefined, grazeSolid(1));
+            s = layer(q, LARGE, sLarge.mul(v), fwTap, sh, dry, s, o.mark ? vec3(0, 0.6, 0) : undefined);
           }
           const alb = s.col.mul(BAR.gain).mul(mix(float(1), mix(float(BAR.damp), float(BAR.wet), wet), damp));
           const n = normalize(nBar.sub(vec3(s.slope, 0)));
