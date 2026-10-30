@@ -1,21 +1,28 @@
-// Wyoming island, the bend's bar: its cobbles as stones (October 30, 2026). Jack, October 29, at the shore (-157.42,-41.07,-174.73 h126.8 p-15.6): the rocks looked like a flat picture laid on the bank, their shadows off in some light, with no real depth; October 30: real 3D stones, so long as they cost nothing visible in graphics speed. ?stones3d=0 the painted bar alone, as before; ?stones3d=check the comparison below.
+// Wyoming island, the bend's bar: its stones stood up (October 30, 2026). Jack, October 29, at the shore (-157.42,-41.07,-174.73 h126.8 p-15.6): the rocks looked like a flat picture laid on the bank, their shadows off in some light, with no real depth; October 30: real 3D stones, so long as they cost nothing visible in graphics speed. ?stones3d=0 the painted bar alone, as before; ?stones3d=check the comparison below.
 //
-// WHERE. bar.ts paints every stone of the bar as an ellipse with a dome's light and the shadow a dome would cast,
-// in five jittered lattices. The cobbles and the large cobbles (three of them) are worked out again here, cell by
-// cell, with the shader's own numbers (its hash in single precision, its noise, bar.png and the masks read as the
-// GPU reads them, bilinear between texel centres), so each stone stands exactly over its painted one: the same
-// place, size, axis, turn, colour and presence. The paint stays under it; the stone covers it (its outline at the
-// ground is the painted ellipse or a little wider), and the painted shadow beside it is the shadow it casts. The
-// pebbles stay painted.
-// THE RING. A stone is drawn in relief while its radius is more than FADE_PX[1] device pixels on screen; it sinks
-// back into its painted self between FADE_PX[1] and FADE_PX[0] (its height eased to nothing, the paint showing round
-// it), so nothing pops as the eye comes and goes, and the large cobbles stand farther out than the small ones. The
-// ground is kept in 4 m tiles, worked out once each as the eye nears them; those in the view and in reach are drawn.
+// WHERE. bar.ts paints every stone of the bar as an ellipse with a dome's light and the shadow a dome would cast, in
+// five jittered lattices. Here they are worked out again, cell by cell, with the shader's own numbers (its hash in
+// single precision, its noise, bar.png and the masks read as the GPU reads them, bilinear between texel centres;
+// cobbles-field.ts, in a worker), so each stone stands exactly over its painted one: the same place, size, axis,
+// turn, colour and presence (?stones3d=check: flat magenta discs over their paint in green, every one agreeing). The
+// paint stays under it; the stone covers it (its outline at the ground a twentieth wider than the painted ellipse,
+// over its soft edge), and the painted shadow beside it is the shadow it casts. A stone the paint lays under a larger
+// one is laid low (cobbles-field.ts coveredAt), and one the paint cuts along its share's edge is stood up whole.
+// THE RING. A stone stands in relief while its radius is more than FADE_PX[1] device pixels on screen (the pebbles
+// PEB_FADE times that, nearer: they are many); it sinks back into its painted self by FADE_PX[0] (its height eased to
+// nothing, the paint showing round it), so nothing pops as the eye comes and goes (?stonesWatch=1 counts any), and the
+// large cobbles stand farther out than the small ones. The bar is kept in 4 m tiles, made once each in the worker as
+// the eye comes within AHEAD metres of their reach; the stones in reach and in the view (widened, so a turn never
+// shows one coming in) are drawn, with the finer of four stones (LOD_PX) the larger it is on screen.
 // THE STONE. A rounded cobble: a superellipse in profile (each its own exponent, from domed to flat-topped), its
-// outline the painted ellipse with a few low lumps outward, sitting on the slab's own triangle (its slope), sunk a
-// little; about 60 triangles. Its normal is worked out exactly from the same numbers, so it is smooth whatever the
+// outline the painted ellipse with two low lumps outward, sitting on the slab's own triangle (its slope), sunk a
+// little; 30 to 288 triangles. Its normal is worked out exactly from the same numbers, so it is smooth whatever the
 // triangles. Lit as the bar is (bar.ts shade: the engine's sun and fill and the hour's deck), its foot shut from the
-// sky (the contact shade), its face mottled; the shadow of the large cobbles and the cobbles near it falls on it.
+// sky (the contact shade), its face mottled (and, near, its grains); the shade of the cobbles near it (stoneShade) and
+// of the sage (shadeRaster) on it.
+// THE COST. The stones are drawn before the ground, so the bar's paint under them, its costliest pixels near the eye,
+// is not drawn at all: at his close views the frame is far cheaper than the paint alone (the bench:
+// docs/photography-run/islands/wyoming-stones-2026-10-30.md).
 import { DataTexture, Float32BufferAttribute, Frustum, InstancedBufferGeometry, LinearFilter, Matrix4, Mesh, MeshBasicNodeMaterial, NoColorSpace, RedFormat, UnsignedByteType, Vector3, Vector4, type Camera, type Texture } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { setInstances } from '../kit/plants/batch';
@@ -35,6 +42,7 @@ export const FADE_PX: [number, number] = [16, 32];
 export const PEB_FADE = 1.4;
 /** max detail: the same at these sizes (the stones stand about twice as far out) */
 export const MAX_FADE_PX: [number, number] = [8, 16];
+/** Metres past a set's reach that its tiles are made ahead of the eye. */
 const AHEAD = 6;
 /** The base ring's radius over the painted ellipse's, and how far it reaches under the ground (shares of the height). */
 const RHO_BASE = 1.1;
