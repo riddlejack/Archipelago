@@ -318,7 +318,7 @@ export function leafMaterial(lib: Library, U: SageUniforms, grassTint: GrassTint
   const pxU = fwidth(u01), pxL = fwidth(lie.y).mul(rows);
   const along0 = lie.y.mul(rows).add(hash1(cardV.mul(17.3)).sub(0.5).mul(cutL)), row0 = floor(along0);
   const bias = hash1(cardV.mul(41.3)).sub(0.5).mul(0.8);
-  const leafIn = (dr: number, dc: number) => {
+  const leafIn = (dr: number, dc: number, pu: any = pxU, pl: any = pxL) => {
     const r = row0.add(dr), y = along0.sub(r);
     const fr = max(floor(fan.mul(r.add(1)).div(rows).add(0.5)), 1);
     const x = u01.mul(fr).add(hash1(r.mul(3.7).add(cardV.mul(29.1))).mul(cutL));
@@ -330,19 +330,26 @@ export function leafMaterial(lib: Library, U: SageUniforms, grassTint: GrassTint
     // a leaf widens from its foot and closes at its tip; leaves differ in width
     const shape = min(mix(float(1), t.mul(0.6).add(0.4), cutL), float(1).sub(t).mul(mix(6, 4, cutL)));
     const halfW = fract(h.x.mul(5.7)).mul(0.7).add(0.72).mul(mix(0.86, FAN_SHARE, cutL)).mul(0.5).mul(shape);
-    const alpha = clamp(halfW.sub(abs(off)).div(max(pxU.mul(fr), 1e-4)).add(0.5), 0, 1).mul(clamp(t.div(max(pxL, 1e-4)).add(0.5), 0, 1));
+    const alpha = clamp(halfW.sub(abs(off)).div(max(pu.mul(fr), 1e-4)).add(0.5), 0, 1).mul(clamp(t.div(max(pl, 1e-4)).add(0.5), 0, 1));
     return { alpha, own: h.w, keel: off.div(max(halfW, 0.05)) };
   };
   // (a spray's leaves are a pixel or two across: its own cell's leaf alone. The five neighbours cost five times as
   // much per pixel and are not seen at that size. Everything read after the branch is a variable made before it.)
+  // (A blade that is not cut (every blade of grass, a stalk, a needle, a leaf a pixel or two across) reads none of it:
+  // where cut is 0 the three numbers are not used. October 30: every pixel of grass had paid for the six leaves.
+  // The pixel's size in cells is taken before the branch, where derivatives may be.)
   const cutOut = Fn(() => {
-    const c0 = leafIn(0, 0);
-    const a = c0.alpha.toVar('sageCutA'), o = c0.own.toVar('sageCutOwn'), kk = c0.keel.toVar('sageCutKeel');
-    If(lie.z.lessThan(0.5), () => {
-      for (const [dr, dc] of [[0, -1], [0, 1], [-1, 0], [-1, -1], [-1, 1]]) {
-        const k = leafIn(dr, dc), more = k.alpha.greaterThan(a);
-        o.assign(select(more, k.own, o)); kk.assign(select(more, k.keel, kk)); a.assign(max(a, k.alpha));
-      }
+    const pu = pxU.toVar('sagePxU'), pl = pxL.toVar('sagePxL');
+    const a = float(0).toVar('sageCutA'), o = float(0).toVar('sageCutOwn'), kk = float(0).toVar('sageCutKeel');
+    If(cut.greaterThan(0.5), () => {
+      const c0 = leafIn(0, 0, pu, pl);
+      a.assign(c0.alpha); o.assign(c0.own); kk.assign(c0.keel);
+      If(lie.z.lessThan(0.5), () => {
+        for (const [dr, dc] of [[0, -1], [0, 1], [-1, 0], [-1, -1], [-1, 1]]) {
+          const k = leafIn(dr, dc, pu, pl), more = k.alpha.greaterThan(a);
+          o.assign(select(more, k.own, o)); kk.assign(select(more, k.keel, kk)); a.assign(max(a, k.alpha));
+        }
+      });
     });
     return vec3(a, o, kk);
   })();
