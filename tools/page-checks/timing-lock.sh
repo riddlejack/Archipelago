@@ -87,6 +87,6 @@ case "$cmd" in
   status)
     if [ -d "$LOCK" ]; then echo "held by $(cat "$LOCK/owner" 2>/dev/null || echo unknown)$([ -f "$LOCK/quiet" ] && echo ' (quiet)')"; else echo "free"; fi
     q="$(ls "$QUEUE" 2>/dev/null | sort -t. -k1,1n -k2,2n | sed 's/^[0-9]*\.[0-9]*\.//' | tr '\n' ' ')"
-    [ -n "$q" ] && echo "queue: $q" ;;
+    if [ -n "$q" ]; then echo "queue: $q"; fi ;;
   *) echo "usage: timing-lock.sh acquire|release|status|quiet|loud <owner> [wait_seconds]" >&2; exit 2 ;;
 esac
