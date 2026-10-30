@@ -103,13 +103,14 @@ const LABEL_INK: Record<(typeof ORDER)[number], 'dark' | 'light'> = {
  *  moment, line) and white at 1.5, 1.4 and 1.4. Abisko's night holds white at 8.7 to 13 to 1, bare. */
 const LABEL_INK_BARE: Record<(typeof ORDER)[number], 'dark' | 'light'> = { ...LABEL_INK, 'high-places': 'dark' };
 /** The label's treatment, chosen per island by Jack on October 29, 2026 from the stills of each
- *  (docs/ideation/2026-10-29-sound-r3-title-picks-and-priorities.verbatim.md): Wyoming soft (over auto), St Peter's auto (slightly over ink; frost ruled out if it means an opaque backing behind the words), Hallstatt ink (over auto). The rest keep ink, today's, until he
- *  says. ?labelink=<treatment> sets one for every island (the lab's comparisons). */
+ *  (docs/ideation/2026-10-29-sound-r3-title-picks-and-priorities.verbatim.md): Wyoming soft (over auto), St Peter's auto (slightly over ink; frost ruled out if it means an opaque backing behind the words), Hallstatt ink (over auto). On October 30
+ *  (docs/ideation/2026-10-30-photo-film-v5-and-site-review.verbatim.md) Mallorca and Australia auto (over ink); Abisko keeps ink (he saw no difference). ?labelink=<treatment> sets one for every island (the lab's
+ *  comparisons). */
 const LABEL_TREAT: Record<(typeof ORDER)[number], 'ink' | 'auto' | 'soft' | 'frost' | 'scrim' | 'edge'> = {
-  'sand-to-sea': 'ink',
+  'sand-to-sea': 'auto',
   abisko: 'ink',
   'high-places': 'ink',
-  australia: 'ink',
+  australia: 'auto',
   'holy-cities': 'auto',
   wyoming: 'soft',
 };

@@ -61,12 +61,14 @@ export function seaIsFar(ctx: IslandContext): boolean {
 /** Where the far sea stops (Jack's evening review, October 29: from far out the cape read as a lone islet adrift, the ocean running on past the mountain's cut; his idea, to stop the ocean where the rock ends). Along each side the land is cut on (`landCutSides`), carried on as a line to the
  *  horizon both ways: `?seacut=line` no far sea past that line (the side keeps its box: its walls and the earth under
  *  them), `?seacut=fade` the far sea going over to what stands behind it over SEA_CUT_FADE metres past it. Unset,
- *  the far sea all round. */
+ *  Mallorca's (sand-to-sea) fades, his pick of October 30 (the fourth option, the far sea fading beyond the rock),
+ *  and every other island's far sea runs all round; `?seacut=all` the far sea all round on Mallorca too. */
 export type SeaCut = 'line' | 'fade' | null;
 export function seaCutOf(ctx: IslandContext): SeaCut {
   if (!seaIsFar(ctx)) return null;
   const v = ctx.query.get('seacut');
-  return v === 'line' || v === 'fade' ? v : null;
+  if (v === 'line' || v === 'fade') return v;
+  return v !== 'all' && ctx.def.id === 'sand-to-sea' ? 'fade' : null;
 }
 /** `?seacut=fade`: from the line (all of the far sea) to where none of it is left, metres past it. */
 export const SEA_CUT_FADE: [number, number] = [0, 260];
