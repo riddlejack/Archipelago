@@ -1917,6 +1917,11 @@ async function build(
       dirty = true;
     },
     clockState: () => Object.fromEntries([...kept].map(([name, k]) => [name, k.get()])),
+    readTone: (x, y, w, h) => {
+      if (disposed) return Promise.resolve(null);
+      dirty = true;
+      return frame.readTone(x / cssW, y / cssH, (x + w) / cssW, (y + h) / cssH);
+    },
     pending: () => {
       let n = 0;
       for (const fn of pendings) n += Math.max(0, fn() || 0);

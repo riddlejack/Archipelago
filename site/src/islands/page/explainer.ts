@@ -29,9 +29,12 @@
 // lab/islands-mini (page/mini.ts): the Vatican, mounted at the card's size with its tier held, flying one even turn
 // about a fixed point and in a little, then held, turned and zoomed by the hand within hard limits. Its frame is made
 // when the card is first shown, paused while another card is, and removed (its GPU context with it) when the dialog
-// closes. Until its first frame the film's poster stands (the same flight's first frame); if it fails, or has not come
-// up in MINI_WAIT_MS, the film plays in its place. A phone, a touch screen, reduced motion and Save-Data take the
-// film: the same flight, recorded (tools/film/explainer/mini-rec.mjs).
+// closes. The island takes about 3.5 s to draw its first frame (Jack, October 29: the model was slow to start), so the card plays the same flight's film from the first instant, the
+// frame see-through over it; once the island has drawn, it is told the film's place (its flight's second and its own
+// clock there, from the manifest's sync) and, two frames later, comes up over the film in the card's fade, and the
+// film stops under it: the turn goes on without a seam. If it fails, or has not come up in MINI_WAIT_MS, the film
+// plays on. A phone, a touch screen, reduced motion and Save-Data take the film alone: the same flight, recorded
+// (tools/film/explainer/mini-rec.mjs).
 //
 // THE FILMS. Silent (no audio track), muted, inline, played once; the rendition chosen by the box's shape, then by its
 // width in device pixels; its poster first. Only the shown card's film plays; the others are paused. A card whose film
@@ -62,6 +65,8 @@ const ISLANDS = ['sand-to-sea', 'abisko', 'high-places', 'australia', 'holy-citi
  *  what the page's island does at the whole window (8 ms a frame on Jack's Mac, October 29), and the page's is held
  *  still meanwhile. */
 const LIVE_TIER_MAX = 1;
+/** The live island's fade over the film (Explainer.astro, .xp-card__live: --dur-3), ms. */
+const FADE_MS = 320;
 
 export interface Explainer {
   readonly open: boolean;
@@ -78,6 +83,8 @@ interface Clip {
   /** the first frame in a phone's 4:3 box, where the film has its own shape there (the island's) */
   posterPhone?: string;
   cues?: number[];
+  /** the live island's flight second and its own clock at the film's first frame (the island's film: mini.ts) */
+  sync?: { t: number; clock: number | null };
 }
 const clips = (CLIPS as { clips: Record<string, Clip> }).clips;
 
@@ -168,7 +175,7 @@ export function startExplainer(): Explainer {
   for (const card of cards) {
     const v = videoOf(card);
     v?.addEventListener('ended', () => {
-      if (!mini || mini.card !== card || mini.failed) setState(card, 'ended');
+      if (!mini || mini.card !== card || mini.failed || !mini.shown) setState(card, 'ended');
     });
   }
 
@@ -211,9 +218,18 @@ export function startExplainer(): Explainer {
     pageTier <= LIVE_TIER_MAX &&
     matchMedia('(hover: hover) and (pointer: fine)').matches &&
     innerWidth >= 640;
-  let mini: { card: HTMLElement; frame: HTMLIFrameElement; up: boolean; failed: boolean; timer: ReturnType<typeof setTimeout> | null } | null = null;
-  const tell = (type: string): void => {
-    if (mini?.frame.contentWindow && !mini.failed) mini.frame.contentWindow.postMessage({ xp: type }, location.origin);
+  /** up: the island has drawn (unseen); shown: it stands over the film, which is stopped under it */
+  let mini: { card: HTMLElement; frame: HTMLIFrameElement; up: boolean; shown: boolean; failed: boolean; timer: ReturnType<typeof setTimeout> | null } | null = null;
+  const tell = (type: string, more: Record<string, unknown> = {}): void => {
+    if (mini?.frame.contentWindow && !mini.failed) mini.frame.contentWindow.postMessage({ xp: type, ...more }, location.origin);
+  };
+  /** The island is told where the film is (its flight's second, its clock there); a film not playing is at its first
+   *  frame, the poster's. */
+  const sync = (card: HTMLElement): void => {
+    const v = videoOf(card);
+    const s = (v && clipOf(v)?.sync) ?? { t: 0, clock: null };
+    const at = v && !v.paused ? v.currentTime : 0;
+    tell('sync', { t: s.t + at, clock: s.clock === null ? null : s.clock + at });
   };
   const dropMini = (): void => {
     if (!mini) return;
@@ -222,6 +238,7 @@ export function startExplainer(): Explainer {
     mini.card.querySelector('.xp-card__clip')?.removeAttribute('data-live-up');
     mini = null;
   };
+  let stopFilm: ReturnType<typeof setTimeout> | null = null;
   /** The frame gave up, or never came: the film plays in its place, on this card, for the rest of this opening. */
   const miniFailed = (): void => {
     if (!mini || mini.failed) return;
@@ -230,7 +247,9 @@ export function startExplainer(): Explainer {
     mini.failed = true;
     mini.frame.remove();
     card.querySelector('.xp-card__clip')?.removeAttribute('data-live-up');
-    if (isOpen && cards[at] === card) playFilm(card, true);
+    // the film plays on where it was (it has been playing since the card was shown)
+    const v = videoOf(card);
+    if (isOpen && cards[at] === card && (!v || v.paused)) playFilm(card, !!v?.ended);
   };
   const showMini = (card: HTMLElement): boolean => {
     const box = card.querySelector<HTMLElement>('[data-live-island]');
@@ -238,6 +257,11 @@ export function startExplainer(): Explainer {
     if (mini?.card === card) {
       if (mini.failed) return false;
       tell('resume');
+      // not yet over the film: the film plays on, and the island is told its place once it has drawn
+      if (!mini.shown) {
+        playFilm(card, false);
+        if (mini.up) sync(card);
+      }
       return true;
     }
     dropMini();
@@ -252,8 +276,10 @@ export function startExplainer(): Explainer {
     // ?xpcrowd=0: the square without its Palm Sunday crowd (2.6 of its 4.3 million triangles: about 5 ms a frame for 8)
     frame.src = `${BASE}/lab/islands-mini/?island=${liveIsland ?? box.dataset.liveIsland}&tier=${tier}${q.get('xpcrowd') === '0' ? '&probe=none' : ''}`;
     box.appendChild(frame);
-    mini = { card, frame, up: false, failed: false, timer: setTimeout(() => miniFailed(), MINI_WAIT_MS) };
+    mini = { card, frame, up: false, shown: false, failed: false, timer: setTimeout(() => miniFailed(), MINI_WAIT_MS) };
     setState(card, 'loading');
+    // the same flight, filmed, from the first instant: the island comes up over it at its place
+    playFilm(card, true);
     return true;
   };
   window.addEventListener('message', (e) => {
@@ -264,11 +290,23 @@ export function startExplainer(): Explainer {
       mini.up = true;
       if (mini.timer !== null) clearTimeout(mini.timer);
       mini.timer = null;
+      if (!isOpen || cards[at] !== card) tell('pause');
+      else sync(card);
+    } else if (type === 'synced') {
+      if (mini.shown || !isOpen || cards[at] !== card) return;
+      mini.shown = true;
+      // over the film in the card's fade; the film stops under it once it is covered
       card.querySelector('.xp-card__clip')?.setAttribute('data-live-up', '');
       setState(card, 'playing');
-      if (!isOpen || cards[at] !== card) tell('pause');
-    } else if (type === 'ended' || type === 'hand') setState(card, 'ended');
-    else if (type === 'fail') miniFailed();
+      const v = videoOf(card);
+      if (stopFilm !== null) clearTimeout(stopFilm);
+      stopFilm = setTimeout(() => {
+        stopFilm = null;
+        if (mini?.shown && mini.card === card) v?.pause();
+      }, FADE_MS + 100);
+    } else if (type === 'ended' || type === 'hand') {
+      if (mini.shown) setState(card, 'ended');
+    } else if (type === 'fail') miniFailed();
     else if (type === 'key') key((e.data as { key?: string }).key ?? '');
   });
 
@@ -291,12 +329,12 @@ export function startExplainer(): Explainer {
     if (mini?.card === card) tell('pause');
   };
   const again = (card: HTMLElement): void => {
-    if (mini?.card === card && !mini.failed) {
-      if (!mini.up) return;
+    if (mini?.card === card && !mini.failed && mini.shown) {
       tell('replay');
       setState(card, 'playing');
       return;
     }
+    // the film from its start (the island, still coming up, takes it up from there)
     playFilm(card, true);
   };
 
@@ -479,7 +517,7 @@ export function startExplainer(): Explainer {
         const v = videoOf(cards[at]);
         return v ? { src: v.currentSrc, paused: v.paused, ended: v.ended, t: v.currentTime } : null;
       })(),
-      live: mini ? { card: cards.indexOf(mini.card), up: mini.up, failed: mini.failed, src: mini.frame.getAttribute('src') } : null,
+      live: mini ? { card: cards.indexOf(mini.card), up: mini.up, shown: mini.shown, failed: mini.failed, src: mini.frame.getAttribute('src') } : null,
     }),
     open: () => show(null),
     close,

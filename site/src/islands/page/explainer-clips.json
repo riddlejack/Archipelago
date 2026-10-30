@@ -1,74 +1,80 @@
 {
- "made": "2026-10-29T16:14:38.009Z",
+ "made": "2026-10-29T23:51:40.166Z",
  "clips": {
-  "island": {
-   "seconds": 34.5,
+  "rooms": {
+   "seconds": 51.9,
+   "cues": [
+    0,
+    12.167,
+    24.1,
+    40.933
+   ],
    "files": [
     {
      "w": 1280,
      "h": 800,
-     "file": "island-1280x800.mp4",
-     "bytes": 2819722,
-     "crf": 30,
-     "src": "/_islands/explainer/island-1280x800.mp4?v=92abb90b"
+     "file": "rooms-1280.mp4",
+     "bytes": 6924168,
+     "crf": 32,
+     "src": "/_islands/explainer/rooms-1280.mp4?v=3f63e092"
     },
     {
      "w": 720,
      "h": 540,
-     "file": "island-720x540.mp4",
-     "bytes": 1025602,
+     "file": "rooms-720x540.mp4",
+     "bytes": 2604579,
      "crf": 32,
-     "src": "/_islands/explainer/island-720x540.mp4?v=693fe153"
+     "src": "/_islands/explainer/rooms-720x540.mp4?v=b1de4177"
     }
    ],
-   "poster": "/_islands/explainer/island.webp?v=1c87332e",
-   "posterPhone": "/_islands/explainer/island-phone.webp?v=69afcb91"
+   "poster": "/_islands/explainer/rooms.webp?v=83cf6715",
+   "posterPhone": "/_islands/explainer/rooms-phone.webp?v=d69b7f2f"
   },
   "enter": {
-   "seconds": 42.533,
+   "seconds": 36.783,
    "cues": [
     0,
-    6.167,
-    11.2,
-    17.367,
-    23.9,
-    30.733
+    5.033,
+    10.067,
+    15.1,
+    21.717,
+    27.25
    ],
    "descents": [
     {
      "island": "wyoming",
      "film": "trip-max-a",
-     "slow": 0.75,
+     "fps": 60,
      "photo": "wyoming-20250808-001"
     },
     {
      "island": "australia",
-     "film": "trip-a",
-     "slow": 1,
+     "film": "trip-max-a",
+     "fps": 60,
      "photo": "australia-20260317-003"
     },
     {
      "island": "abisko",
      "film": "trip-max-a",
-     "slow": 0.75,
+     "fps": 60,
      "photo": "abisko-20250324-012"
     },
     {
      "island": "high-places",
-     "film": "trip-a",
-     "slow": 1,
+     "film": "trip-max-a",
+     "fps": 60,
      "photo": "hallstatt-apr-20250428-001"
     },
     {
      "island": "holy-cities",
      "film": "trip-max-a",
-     "slow": 0.75,
+     "fps": 60,
      "photo": "rome-first-20250413-001"
     },
     {
      "island": "sand-to-sea",
      "film": "trip-max-a",
-     "slow": 0.75,
+     "fps": 60,
      "photo": "mallorca-20250406-013"
     }
    ],
@@ -77,49 +83,47 @@
      "w": 1280,
      "h": 800,
      "file": "enter-1280.mp4",
-     "bytes": 5633617,
-     "crf": 32,
-     "src": "/_islands/explainer/enter-1280.mp4?v=8dc2bbee"
+     "bytes": 6967806,
+     "crf": 30,
+     "src": "/_islands/explainer/enter-1280.mp4?v=f24b23d1"
     },
     {
      "w": 720,
      "h": 450,
      "file": "enter-720.mp4",
-     "bytes": 2138761,
-     "crf": 32,
-     "src": "/_islands/explainer/enter-720.mp4?v=367f988b"
+     "bytes": 2632200,
+     "crf": 30,
+     "src": "/_islands/explainer/enter-720.mp4?v=b2dbb12c"
     }
    ],
-   "poster": "/_islands/explainer/enter.webp?v=a84f86e9"
+   "poster": "/_islands/explainer/enter.webp?v=f37c441e"
   },
-  "rooms": {
-   "seconds": 51.9,
-   "cues": [
-    0,
-    11.933,
-    28.767,
-    40.933
-   ],
+  "island": {
+   "seconds": 34.5,
    "files": [
     {
      "w": 1280,
      "h": 800,
-     "file": "rooms-1280.mp4",
-     "bytes": 6902397,
-     "crf": 32,
-     "src": "/_islands/explainer/rooms-1280.mp4?v=3194e0ed"
+     "file": "island-1280x800.mp4",
+     "bytes": 2800583,
+     "crf": 30,
+     "src": "/_islands/explainer/island-1280x800.mp4?v=0f5f2449"
     },
     {
      "w": 720,
      "h": 540,
-     "file": "rooms-720x540.mp4",
-     "bytes": 2625390,
+     "file": "island-720x540.mp4",
+     "bytes": 1025084,
      "crf": 32,
-     "src": "/_islands/explainer/rooms-720x540.mp4?v=caabc0b0"
+     "src": "/_islands/explainer/island-720x540.mp4?v=fc329b89"
     }
    ],
-   "poster": "/_islands/explainer/rooms.webp?v=872e95d3",
-   "posterPhone": "/_islands/explainer/rooms-phone.webp?v=2fceb48d"
+   "sync": {
+    "t": 0.05,
+    "clock": 4.3319
+   },
+   "poster": "/_islands/explainer/island.webp?v=578e191c",
+   "posterPhone": "/_islands/explainer/island-phone.webp?v=e7355e27"
   }
  }
 }

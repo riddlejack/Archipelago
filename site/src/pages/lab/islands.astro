@@ -375,9 +375,11 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
         document.documentElement.setAttribute('data-isl', isl === 'r10' ? 'r10' : 'm1');
         // the white words' treatment over the island (Model 1; October 28, 2026): ink, the default (nothing on the
         // label's glyphs, its ink the one its ground holds bare); scrim (white, over a soft shade from the top left
-        // corner); edge (the 1 px dark line and drop of October 24)
+        // corner); edge (the 1 px dark line and drop of October 24). For Jack's pick, October 29 (black is lost over ground and shadow, white fights a pale sky, no outline): auto (the ink read from the picture behind
+        // the words, page/label-ink.ts), frost (a soft blurred veil behind the label, no edge to it), soft (white
+        // with a wide, faint shadow and no line round the glyphs)
         var li = q.get('labelink');
-        document.documentElement.setAttribute('data-labelink', li === 'scrim' || li === 'edge' ? li : 'ink');
+        document.documentElement.setAttribute('data-labelink', ['scrim', 'edge', 'auto', 'frost', 'soft'].indexOf(li) >= 0 ? li : 'ink');
       })();
       (function () {
         var id = new URLSearchParams(location.search).get('island');
@@ -1928,6 +1930,62 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
       height: 620px;
       background: radial-gradient(ellipse 100% 100% at 0 0, rgb(0 0 0 / 0.5) 0%, rgb(0 0 0 / 0.4) 30%, rgb(0 0 0 / 0.18) 62%, rgb(0 0 0 / 0.05) 85%, transparent 100%);
       pointer-events: none;
+    }
+  }
+  /* The three treatments for Jack's pick (October 29, 2026; docs/ideation/2026-10-29-islands-review-evening.verbatim.md: black is lost over ground and shadow; white fights the paler sky, and he disliked white with a black outline).
+     auto: nothing on the glyphs; white or the kit's dark ink, whichever holds better over the picture behind the label
+     at the moment (page/label-ink.ts reads it from the frame, data-auto), eased over the change; until the first read,
+     the ink its ground holds bare. All three from 720 px: a phone's label stands on its own band. */
+  @media (min-width: 720px) {
+    html[data-labelink='auto'][data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label {
+      text-shadow: none;
+      transition: color var(--dur-3) var(--ease);
+    }
+    html[data-labelink='auto'][data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label[data-bare='dark']:not([data-auto]),
+    html[data-labelink='auto'][data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label[data-auto='dark'] {
+      --l-ink: var(--g12);
+      --l-ink-2: color-mix(in srgb, var(--g12) 82%, transparent);
+    }
+    html[data-labelink='auto'][data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label[data-auto='light'] {
+      --l-ink: var(--over-ink);
+      --l-ink-2: var(--over-ink-2);
+    }
+    html[data-labelink='auto'][data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label[data-busy] {
+      --l-ink-2: var(--l-ink);
+    }
+    /* frost: the ground behind the label blurred and lifted a little toward the ink's opposite (light under the dark
+       ink, dark under Abisko's white), in a veil that fades out to nothing on every side, so there is no edge or box;
+       the words bare on it */
+    html[data-labelink='frost'][data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label {
+      text-shadow: none;
+    }
+    html[data-labelink='frost'][data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label[data-bare='dark'] {
+      --l-ink: var(--g12);
+      --l-ink-2: color-mix(in srgb, var(--g12) 82%, transparent);
+    }
+    html[data-labelink='frost'][data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label::before {
+      content: '';
+      position: absolute;
+      z-index: -1;
+      inset: -56px -96px -56px -72px;
+      background: rgb(255 255 255 / 0.3);
+      -webkit-backdrop-filter: blur(18px) saturate(1.05);
+      backdrop-filter: blur(18px) saturate(1.05);
+      -webkit-mask-image: radial-gradient(farthest-side, #000 52%, rgb(0 0 0 / 0.6) 74%, transparent 100%);
+      mask-image: radial-gradient(farthest-side, #000 52%, rgb(0 0 0 / 0.6) 74%, transparent 100%);
+      pointer-events: none;
+    }
+    html[data-labelink='frost'][data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label[data-bare='light']::before {
+      background: rgb(0 0 0 / 0.22);
+    }
+    /* soft: white words, each glyph on a wide faint shadow and no line round it, as a title holds over film */
+    html[data-labelink='soft'][data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label {
+      --l-ink: var(--over-ink);
+      --l-ink-2: rgb(255 255 255 / 0.9);
+      text-shadow:
+        0 0 14px rgb(0 0 0 / 0.34),
+        0 0 32px rgb(0 0 0 / 0.26),
+        0 1px 4px rgb(0 0 0 / 0.22);
     }
   }
   html[data-landing='framed'][data-isl='m1'] .room__label-place {

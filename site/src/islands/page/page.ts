@@ -56,6 +56,7 @@ import { chromeOf, wireKeys } from './chrome';
 import { warmOpener, warmRoomFilm } from './warm-opener';
 import { wireAbout } from './about';
 import { makeIntro } from './intro';
+import { startLabelInk } from './label-ink';
 
 /** Each way, ms. The stylesheet's transitions read the same number (--fade). */
 const FADE_MS = 400;
@@ -639,6 +640,9 @@ export function startPage(): void {
       held = null;
     }
   });
+
+  // ---- the label's ink read from the island behind it (?labelink=auto, one of the treatments for Jack's pick: label-ink.ts)
+  if (root.dataset.labelink === 'auto') startLabelInk(() => handle);
 
   // ---- checks
   (window as unknown as { __islandsPage?: unknown }).__islandsPage = {

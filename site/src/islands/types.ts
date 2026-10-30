@@ -1696,6 +1696,10 @@ export interface IslandHandle {
   setClock: (t: number, state?: Record<string, unknown> | null) => void;
   /** What the island keeps with its clock (ctx.keepWithClock), by name: recorded beside clock() at a film's last frame. */
   clockState: () => Record<string, unknown>;
+  /** The picture as shown over a part of the window (CSS px from the canvas's top left): 32 x 8 points of it, sRGB
+   *  0..1, RGBA row by row (renderer.ts, Frame.readTone), from the frame on the screen; null if replaced or failed.
+   *  A frame is drawn for it on a still tier. (The islands page's label, ?labelink=auto: page/label-ink.ts.) */
+  readTone: (x: number, y: number, w: number, h: number) => Promise<Float32Array | null>;
   /** Detail asked for and not yet drawn, summed over the island's parts (ctx.pending). */
   pending: () => number;
   /** Max detail's record: whether it is on and what each part lifted (detail.ts). */

@@ -20,9 +20,18 @@
 // pixel), so the governor never climbs or boosts; the window is the card's (about 720 x 450 CSS px at most). Freed with
 // the frame when the dialog closes.
 //
-// Messages, both ways, as { xp: <type> }: to the explainer 'up' (the first frame is on screen), 'ended' (the flight is
-// done), 'hand' (the hand has it), 'key' (Escape and the arrows, which are the dialog's), 'fail'; from it 'replay',
-// 'pause', 'resume'. Checks and the recorder: window.__mini { state(), bench(n), replay() }.
+// THE HAND-OVER FROM THE FILM (Jack, October 29: the model was slow to start). The island takes about 3.5 s from the frame's making to its first frame on his Mac, most of it the
+// reveal's compile on the page's own thread (a frame of the same site shares it), so it cannot be made earlier without
+// stalling the islands page's island. The card plays this same flight's film from the first instant meanwhile
+// (explainer.ts); once the island has drawn (unseen: the frame is see-through until told), the explainer says where the
+// film is ('sync': the flight's second and the island's own clock at that frame of the film, as recorded), the flight
+// and the island's clock are set there, and two frames later this page says 'synced'; the frame then comes up over the
+// film, which stops under it.
+//
+// Messages, both ways, as { xp: <type> }: to the explainer 'up' (the first frame is drawn), 'synced' (a frame at the
+// film's place is drawn), 'ended' (the flight is done), 'hand' (the hand has it), 'key' (Escape and the arrows, which
+// are the dialog's), 'fail'; from it 'sync' (t, clock), 'replay', 'pause', 'resume'. Checks and the recorder:
+// window.__mini { state(), bench(n), replay() }.
 import { LOAD } from './load';
 import { ORDER, type IslandId } from './words';
 import type { IslandHandle } from '../types';
@@ -268,6 +277,20 @@ export async function startMini(): Promise<void> {
   });
 
   // ---- the explainer's word
+  /** The flight set at its second t (the film's place), the island's clock at the film's: then said, once drawn. */
+  const sync = (at: number, clock: number | null): void => {
+    if (!still && mode !== 'hand') {
+      mode = at >= flightS ? 'held' : 'flight';
+      t = Math.min(Math.max(0, at), flightS);
+      t0 = performance.now() - t * 1000;
+      ended = mode === 'held';
+      shown = flown(t);
+      goal = { ...shown };
+      put(shown);
+    }
+    if (clock !== null && Number.isFinite(clock)) h.setClock(clock);
+    requestAnimationFrame(() => requestAnimationFrame(() => say('synced')));
+  };
   const replay = (): void => {
     mode = still ? 'held' : 'flight';
     t0 = null;
@@ -280,8 +303,10 @@ export async function startMini(): Promise<void> {
   };
   window.addEventListener('message', (ev) => {
     if (ev.origin !== location.origin || ev.source !== window.parent) return;
-    const type = (ev.data as { xp?: string } | null)?.xp;
-    if (type === 'replay') replay();
+    const data = ev.data as { xp?: string; t?: number; clock?: number | null } | null;
+    const type = data?.xp;
+    if (type === 'sync') sync(Number(data?.t) || 0, typeof data?.clock === 'number' ? data.clock : null);
+    else if (type === 'replay') replay();
     else if (type === 'pause' && !paused) {
       paused = true;
       h.pause();
@@ -295,7 +320,7 @@ export async function startMini(): Promise<void> {
   });
 
   (window as unknown as { __mini?: unknown }).__mini = {
-    state: () => ({ id, mode, t, ended, paused, shown, open, centre, flightS, tier: h.governor.settled().tier }),
+    state: () => ({ id, mode, t, ended, paused, shown, open, centre, flightS, clock: h.clock(), eye: rig.view(), tier: h.governor.settled().tier }),
     bench: (n = 120) => h.bench(n),
     replay,
   };

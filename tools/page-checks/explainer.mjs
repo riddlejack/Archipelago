@@ -7,9 +7,11 @@
 // own; then, in order:
 //   - it opens by itself only once the island answers the hand (data-live) or its picture is up (data-fallback), and
 //     no file of the explainer is asked for before then (the network's log against the page's own marks);
-//   - the first card: on a computer the live island's frame (lab/islands-mini) comes up and flies, the page's island
-//     holds still under the dialog (its clock stands), a drag in the frame gives the island to the hand, and Escape
-//     pressed inside the frame closes the dialog; on a phone the island's film plays in its 4:3 shape;
+//   - the first card: on a computer the island's film plays from the first instant while the live island's frame
+//     (lab/islands-mini) comes up unseen, then the island takes over at the film's place (its flight's second within
+//     a quarter second of the film's) and the film stops under it; it flies, the page's island holds still under the
+//     dialog (its clock stands), a drag in the frame gives the island to the hand, and Escape pressed inside the frame
+//     closes the dialog; on a phone the island's film plays in its 4:3 shape;
 //   - each card's film plays once (no loop): run to its end at 16 times, it ends, the replay button shows, and
 //     the button plays it again from the start; a capture of each card;
 //   - while open, W held for 0.6 s does not move the eye (the camera's held keys and velocity stay empty), and the
@@ -110,9 +112,18 @@ async function run(kind) {
   const again = () => p.ev(`(() => { const b = document.querySelector('[data-explainer-card]:not([hidden]) [data-explainer-again]'); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, opacity: getComputedStyle(b).opacity, label: b.getAttribute('aria-label') }; })()`);
   // ---- the first card
   if (!phone) {
-    const live = await waitFor('!!(__explainer.state().live && __explainer.state().live.up)', 30000);
+    // the film from the first instant, the island's frame made but not shown
+    const film = await waitFor(`(() => { const v = document.querySelector('[data-explainer-card]:not([hidden]) video'); return !!v && !v.paused && v.currentTime > 0.1; })()`, 8000);
     let st = await state();
-    check(`${kind}: card 1 is the live island`, live !== null && st.live?.src?.includes('/lab/islands-mini/') && st.card === 'playing', { upMs: live, live: st.live, card: st.card });
+    const v0 = await shownVideo();
+    check(`${kind}: card 1 plays the island's film from the first instant, the live island coming up unseen`, film !== null && /island-1280x800/.test(v0?.src ?? '') && !!st.live && !st.live.shown, { filmMs: film, v: v0 && { src: v0.src, t: v0.t }, live: st.live });
+    // the hand-over: the island at the film's place, then the film stopped under it
+    const live = await waitFor('!!(__explainer.state().live && __explainer.state().live.shown)', 30000);
+    const place = await p.ev(`(() => { const v = document.querySelector('[data-explainer-card]:not([hidden]) video'); const f = document.querySelector('.xp-card__live'); const m = f.contentWindow.__mini.state(); return { film: v.currentTime, paused: v.paused, mini: m.t, clock: m.clock, mode: m.mode }; })()`);
+    await sleep(700);
+    const after = await shownVideo();
+    st = await state();
+    check(`${kind}: the live island takes over at the film's place, and the film stops under it`, live !== null && Math.abs(place.mini - place.film) < 0.25 && after?.paused && st.card === 'playing' && st.live?.src?.includes('/lab/islands-mini/'), { shownMs: live, place, filmPaused: after?.paused, card: st.card });
     const c0 = await clock();
     await sleep(2500);
     const c1 = await clock();

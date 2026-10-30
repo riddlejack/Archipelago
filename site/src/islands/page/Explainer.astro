@@ -207,7 +207,8 @@ const LIVE = 'holy-cities';
     object-fit: cover;
     object-position: 50% 50%;
   }
-  /* the first card's live island (page/mini.ts): over the film's poster, shown once its first frame is drawn */
+  /* the first card's live island (page/mini.ts): over the same flight's film, see-through and untouchable until it has
+     drawn a frame at the film's place (explainer.ts, the hand-over), then faded in over it (FADE_MS there) */
   .xp-card__live {
     position: absolute;
     inset: 0;
@@ -215,10 +216,12 @@ const LIVE = 'holy-cities';
     height: 100%;
     border: 0;
     opacity: 0;
+    pointer-events: none;
     transition: opacity var(--dur-3) var(--ease);
   }
   [data-live-up] .xp-card__live {
     opacity: 1;
+    pointer-events: auto;
   }
   /* the replay button, lower left (Jack asked for replay in place of pause): shown on
      hover or focus while the film plays, always once it has ended, and as Play while its poster stands */
