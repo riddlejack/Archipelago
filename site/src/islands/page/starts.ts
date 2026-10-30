@@ -27,7 +27,8 @@ export const STARTS: Record<IslandId, string> = {
   // 2336.97,152.37,910.33 h66.9 p0.9 f30', October 12's 'high-places 1899.98,22.71,509.03 h74.2 p1.4 f30')
   'high-places': 'high-places 1994.99,57.47,681.07 h64.7 p-1.1 f30',
   'holy-cities': 'holy-cities -33.15,63.78,305.17 h-4.4 p-9.8 f32',
-  wyoming: 'wyoming -100.80,-21.71,160.48 h7.5 p-7.9 f32',
+  // his intro flight's last view (October 29, evening; October 12's was 'wyoming -100.80,-21.71,160.48 h7.5 p-7.9 f32')
+  wyoming: 'wyoming -100.73,-21.71,160.50 h4.4 p-11.5 f32',
 };
 
 /** The def with his start view as its `camera.start` and no spawn turn (in place: a def's own code may hold it),
