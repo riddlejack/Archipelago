@@ -53,6 +53,7 @@ import { mountWorld, type FarWorld } from './far';
 import { makeUniforms, type GroundUniforms } from './ground';
 import { trueCut, type Rect } from './remap';
 import { createSage, placeFromField, prepareSage, warmSage, type Placement, type PreparedSage, type Raster, type Sage } from './sage';
+import { GRAZE0, GRAZE1 } from './sage/materials';
 import { latticeGround } from './sage/lattice-ground';
 import { Terrain, loadSheets, type Coarse, type Derived, type Fine, type Sheets } from './sheets';
 import { makeHour, type Hour } from './sky';
@@ -73,7 +74,7 @@ import trailDoc from './data/riders.json';
 const drawn = new Vector2();
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const { float, max, min, mix, normalize, positionLocal, smoothstep, texture, vec3, vec4 } = TSL as any;
+const { clamp, float, length, max, min, mix, normalize, positionLocal, smoothstep, texture, uniform, vec2, vec3, vec4 } = TSL as any;
 type N = any;
 
 /** For looking: &cu_<name>=<number> sets any number of the cumulus' parameters (cumulus.ts CUMULUS). */
@@ -341,6 +342,16 @@ const RUNG_LIFTS: RungLift[] = [
 ];
 /** THE DETAIL RUNGS: seconds over which a rung's lifts come in or go (no pop: the trees are chosen each frame of it). */
 const RUNG_EASE = 0.6;
+/** STEPPED DOWN (October 29): the far sage's card cut in the scene pass's own pixels a metre from half scale down (at
+ *  full scale the creek's, sagePx; eased between); the canvas's cut is that over the scale, never under sagePx.
+ *  ?farcut=<from half scale down> (lab), ?farcut=off the cut as before (canvas pixels whatever the scale). */
+const STEP_CUT_HALF = 3;
+/** The stepped-down far sage's paint (the ground phase, SATELLITE): the crowns' albedo and how much of the light their
+ *  shade beside them takes, set so the field at his zoomed-out view at half scale has the mean colour of the cards'
+ *  field at full scale (October 29: 128, 138, 132 against 131, 138, 133 in sRGB over the field west of the river;
+ *  earth.ts's near crown, 0.215, 0.228, 0.175 at 0.45, came out 136, 145, 140). ?sat=r,g,b,shade (lab). */
+const SAT_TONE: [number, number, number] = [0.19, 0.205, 0.14];
+const SAT_SHADE = 0.85;
 const VIEW = { fov: 32, target: [-1560, 1410] as [number, number], targetUp: -29.96, azimuth: 6, elevation: 3.5, distance: 40, minElevation: 3, maxElevation: 90, minDistance: 20, maxDistance: 1100, sagePx: 1.5, grassPx: 60, sageTris: 450_000, treeTris: 600_000 };
 
 export interface BendDeps {
@@ -383,6 +394,8 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
   let T: PlaceTextures | null = null;
   let world: FarWorld | null = null;
   let U: GroundUniforms | null = null;
+  /** the stepped-down far sage's paint (SATELLITE): its band in the pass's pixels a metre, set each frame by the build */
+  let sat: { lo: N; hi: N; tone: N; shade: N } | null = null;
   let light: Light | null = null;
   let hour: Hour | null = null;
   let valleyOf: Valley | null = null;
@@ -653,6 +666,32 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       // builder W2); &bar=mottle builder W's mottled paint (river.ts barOver), &bar=paint the ground's own
       if (barHand) gm.colorNode = barCobbles(gm.colorNode as N, { L: light, T: tex, lat: LAT, noise: w.textures.noise, hand: barHand, e0: cut.e0, n0: cut.n0, centre, flatOnly: q.get('barFar') === '1' });
       else if (barArg === 'mottle') gm.colorNode = barOver(gm.colorNode as N, { L: light, T: tex, lat: LAT, noise: w.textures.noise, e0: cut.e0, n0: cut.n0 });
+      // ---- SATELLITE: the far sage stepped down (the build's STEPPED DOWN). Where a governor step has handed shrubs over
+      // from their cards (a shrub's size in the pass's pixels a metre between the full scale's cut, lo, and the step's,
+      // hi), the ground paints the placement's own crowns from its map (gmap B: each crown a disc, half a metre a texel,
+      // mipmapped, so a smaller pass reads their share over its pixel as a photograph from above does), in the far
+      // cards' tone, each with its shade beside it away from the sun (as earth.ts lays the near crowns' shade). Outside
+      // that band (always at full scale, where lo is hi) the ground is as it was.
+      if (gmap) {
+        const satAsked = q.get('sat')?.split(',').map(Number);
+        const satOk = !!satAsked && satAsked.length === 4 && satAsked.every(Number.isFinite);
+        const s = (sat = { lo: uniform(1), hi: uniform(1), tone: uniform(new Vector3(...(satOk ? satAsked!.slice(0, 3) as [number, number, number] : SAT_TONE))), shade: uniform(satOk ? satAsked![3] : SAT_SHADE) });
+        const P = vec3(positionLocal.z.add(cut.e0), positionLocal.x.add(cut.n0), positionLocal.y);
+        const g = gmap.geo;
+        const crownAt = (o: N): N => texture(gmap.tex, vec2(P.x.add(o.x).sub(g[0]).mul(g[2]), P.y.add(o.y).sub(g[1]).mul(g[3]))).b;
+        const toEye = Us.camReal.sub(P), far = max(length(toEye), 1);
+        const ppm = Us.pxPerRad.div(far);
+        // the cards' own cuts at this foot (sage/materials.ts grazeCut): the full scale's rises as the sight line grazes,
+        // the step's is a floor under it, so where it grazes nothing is handed over and this is nothing
+        const lo = s.lo.mul(mix(float(GRAZE_BEND), float(1), smoothstep(GRAZE0, GRAZE1, toEye.z.div(far))));
+        const band = clamp(smoothstep(lo.mul(0.8), lo.mul(1.25), ppm).sub(smoothstep(max(lo, s.hi).mul(0.8), max(lo, s.hi).mul(1.25), ppm)), 0, 1);
+        const crowns = crownAt(vec2(0, 0));
+        const shaded = crownAt(Us.sun.xy.div(max(Us.sun.z, 0.2)).mul(0.6));
+        const base = gm.colorNode as N;
+        const painted = mix(base.mul(float(1).sub(shaded.mul(s.shade))), s.tone, crowns);
+        gm.colorNode = mix(base, painted, band);
+        (window as unknown as { __wySat?: unknown }).__wySat = s;
+      }
       const slab = new Mesh(latticeMesh(rect, cut.e0, cut.n0, 1, (e, n) => H1(e, n)), gm);
       slabGeo = slab.geometry;
       slab.name = 'wyoming bend ground';
@@ -821,6 +860,33 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       }
       Us.sageOn.value = sage ? 1 : 0;
       Us.sageCut.value = sagePx;
+      // ---- STEPPED DOWN (October 29, Jack's evening review, under load: it looked pixelated, like a camouflage print, and oddly sharp, where a satellite image is what he would expect). A governor step draws the scene pass smaller
+      // (renderer.ts sceneSize), but the sage is chosen on the canvas's pixels: its far cards, a few canvas pixels each,
+      // became one or two of the pass's, each a hard speck with its near-black shade beside it, and the upscale kept
+      // them hard. Now, as the pass shrinks, a shrub stays a card only where it is sagePx (1.5, as before) of the pass's
+      // own pixels a metre at full scale, STEP_CUT_HALF (3) from half scale down; smaller, it is the ground's paint of
+      // the same placement's crowns (earth.ts groundMap: half a metre a texel, mipmapped), which a smaller pass filters
+      // as a photograph from above does. The paint's cut is the cards' (earth.ts reads it in the pass's pixels). The far
+      // field's cost goes with the cards: at his zoomed-out view the sage was 6.4 of the frame's 13.1 ms.
+      const farCutAsked = q.get('farcut');
+      const stepCut = farCutAsked === 'off' ? null : { full: sagePx, half: farCutAsked !== null && Number(farCutAsked) > 0 ? Number(farCutAsked) : STEP_CUT_HALF };
+      const canvasPx = new Vector2();
+      const stepCuts = (scenePxH: number): void => {
+        if (!sage || !stepCut || maxed) return;
+        const k = Math.min(1, scenePxH / Math.max(1, ctx.renderer.getDrawingBufferSize(canvasPx).y));
+        const e = Math.min(1, Math.max(0, (1 - k) / 0.5)), ease = e * e * (3 - 2 * e);
+        const inPass = stepCut.full + (stepCut.half - stepCut.full) * ease;
+        const cardCut = Math.max(sagePx, inPass / k);
+        if (sage.cuts.minPx !== cardCut) sage.cuts.minPx = cardCut;
+        // (where the sight line grazes the cards stand as at full scale: only the creek's cut rises there)
+        sage.uniforms.farBase.value = sagePx;
+        // (the ground's own paint stands back where the cards were at full scale: the band between is SATELLITE's)
+        Us.sageCut.value = sagePx * k;
+        if (sat) {
+          sat.lo.value = sagePx * k;
+          sat.hi.value = cardCut * k;
+        }
+      };
       Us.stand.value = 1;
       Us.nearOn.value = q.get('near') === '0' ? 0 : 1;
 
@@ -1004,6 +1070,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         Us.camReal.value.set(camWorld.z + cut.e0, camWorld.x + cut.n0, camWorld.y);
         const heightPx = sceneSize(ctx.renderer, drawn).y;
         Us.pxPerRad.value = heightPx / 2 / Math.tan((camera.fov * Math.PI) / 360);
+        stepCuts(heightPx);
         const cm = camera.matrixWorld.elements;
         Us.camFwd.value.set(-cm[10], -cm[8], -cm[9]).normalize();
       };
