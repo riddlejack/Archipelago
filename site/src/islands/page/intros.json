@@ -1,7 +1,7 @@
 {
  "high-places": {
-  "start": "high-places 5434.49,1772.48,3678.13 h57.3 p-13.5 f30",
-  "end": "high-places 2336.97,152.37,910.33 h66.9 p0.9 f30",
+  "start": "high-places 6403.41,2464.86,2956.71 h66.6 p-18.0 f30",
+  "end": "high-places 1994.99,57.47,681.07 h64.7 p-1.1 f30",
   "s": 4,
   "detail": "max",
   "masters": {
@@ -11,14 +11,14 @@
      7680,
      2880
     ],
-    "clock": 7.28339999999995,
+    "clock": 6.516566666666646,
     "state": {
      "high-places morning": [
-      70.49417346809838,
+      69.47729960154918,
       1
      ]
     },
-    "made": "2026-10-28T23:14:17.189Z"
+    "made": "2026-10-30T02:31:20.643Z"
    },
    "7680x2880-72": {
     "fps": 72,
@@ -26,14 +26,14 @@
      7680,
      2880
     ],
-    "clock": 6.488822222222101,
+    "clock": 7.244444444444297,
     "state": {
      "high-places morning": [
-      69.44262096896597,
+      70.44154370732844,
       1
      ]
     },
-    "made": "2026-10-28T23:18:55.312Z"
+    "made": "2026-10-30T02:38:50.416Z"
    },
    "7680x1920-60": {
     "fps": 60,
@@ -41,14 +41,14 @@
      7680,
      1920
     ],
-    "clock": 6.633266666666621,
+    "clock": 7.333299999999956,
     "state": {
      "high-places morning": [
-      69.62712759196513,
+      70.56302680697074,
       1
      ]
     },
-    "made": "2026-10-29T00:01:27.175Z"
+    "made": "2026-10-30T02:36:00.373Z"
    },
    "7680x1920-72": {
     "fps": 72,
@@ -56,14 +56,14 @@
      7680,
      1920
     ],
-    "clock": 7.063888888888748,
+    "clock": 6.560977777777654,
     "state": {
      "high-places morning": [
-      70.19605624389698,
+      69.53482977037717,
       1
      ]
     },
-    "made": "2026-10-29T00:04:12.178Z"
+    "made": "2026-10-30T02:43:52.689Z"
    }
   },
   "films": [
@@ -75,7 +75,7 @@
     "w": 1920,
     "h": 1080,
     "fps": 60,
-    "bytes": 3186171,
+    "bytes": 3709915,
     "mime": "video/mp4; codecs=\"avc1.64002a\"",
     "master": "7680x2880-60"
    },
@@ -87,7 +87,7 @@
     "w": 1920,
     "h": 1080,
     "fps": 72,
-    "bytes": 3213674,
+    "bytes": 3679402,
     "mime": "video/mp4; codecs=\"avc1.640033\"",
     "master": "7680x2880-72"
    },
@@ -99,7 +99,7 @@
     "w": 2560,
     "h": 1440,
     "fps": 60,
-    "bytes": 5223332,
+    "bytes": 6579632,
     "mime": "video/mp4; codecs=\"avc1.640033\"",
     "master": "7680x2880-60"
    },
@@ -111,7 +111,7 @@
     "w": 2560,
     "h": 1440,
     "fps": 72,
-    "bytes": 5327394,
+    "bytes": 6383363,
     "mime": "video/mp4; codecs=\"avc1.640034\"",
     "master": "7680x2880-72"
    },
@@ -123,7 +123,7 @@
     "w": 3840,
     "h": 2160,
     "fps": 60,
-    "bytes": 10892951,
+    "bytes": 13032402,
     "mime": "video/mp4; codecs=\"avc1.640034\"",
     "master": "7680x2880-60"
    },
@@ -135,7 +135,7 @@
     "w": 4096,
     "h": 2048,
     "fps": 60,
-    "bytes": 10432424,
+    "bytes": 12713571,
     "mime": "video/mp4; codecs=\"avc1.640034\"",
     "master": "7680x2880-60"
    },
@@ -147,7 +147,7 @@
     "w": 2880,
     "h": 1080,
     "fps": 60,
-    "bytes": 3805888,
+    "bytes": 4904064,
     "mime": "video/mp4; codecs=\"avc1.640033\"",
     "master": "7680x2880-60"
    },
@@ -159,7 +159,7 @@
     "w": 2880,
     "h": 1080,
     "fps": 72,
-    "bytes": 3927033,
+    "bytes": 4907089,
     "mime": "video/mp4; codecs=\"avc1.640033\"",
     "master": "7680x2880-72"
    },
@@ -171,7 +171,7 @@
     "w": 3840,
     "h": 1440,
     "fps": 60,
-    "bytes": 6511099,
+    "bytes": 8764598,
     "mime": "video/mp4; codecs=\"avc1.640034\"",
     "master": "7680x2880-60"
    },
@@ -183,7 +183,7 @@
     "w": 3840,
     "h": 1440,
     "fps": 72,
-    "bytes": 6490987,
+    "bytes": 8606967,
     "mime": "video/mp4; codecs=\"avc1.640034\"",
     "master": "7680x2880-72"
    },
@@ -195,7 +195,7 @@
     "w": 4096,
     "h": 1024,
     "fps": 60,
-    "bytes": 3834311,
+    "bytes": 5200461,
     "mime": "video/mp4; codecs=\"avc1.640033\"",
     "master": "7680x1920-60"
    },
@@ -207,7 +207,7 @@
     "w": 4096,
     "h": 1024,
     "fps": 72,
-    "bytes": 3884921,
+    "bytes": 5184769,
     "mime": "video/mp4; codecs=\"avc1.640034\"",
     "master": "7680x1920-72"
    },
@@ -219,7 +219,7 @@
     "w": 2560,
     "h": 1440,
     "fps": 60,
-    "bytes": 2541055,
+    "bytes": 3022171,
     "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\"",
     "master": "7680x2880-60"
    },
@@ -231,7 +231,7 @@
     "w": 2560,
     "h": 1440,
     "fps": 72,
-    "bytes": 2464530,
+    "bytes": 2980157,
     "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\"",
     "master": "7680x2880-72"
    },
@@ -243,7 +243,7 @@
     "w": 3840,
     "h": 2160,
     "fps": 60,
-    "bytes": 5171363,
+    "bytes": 6294675,
     "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\"",
     "master": "7680x2880-60"
    },
@@ -255,7 +255,7 @@
     "w": 3840,
     "h": 2160,
     "fps": 72,
-    "bytes": 4961615,
+    "bytes": 6074890,
     "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\"",
     "master": "7680x2880-72"
    },
@@ -267,7 +267,7 @@
     "w": 5120,
     "h": 2880,
     "fps": 60,
-    "bytes": 9350309,
+    "bytes": 11755086,
     "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\"",
     "master": "7680x2880-60"
    },
@@ -279,7 +279,7 @@
     "w": 5120,
     "h": 2880,
     "fps": 72,
-    "bytes": 9008025,
+    "bytes": 11179316,
     "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\"",
     "master": "7680x2880-72"
    },
@@ -291,7 +291,7 @@
     "w": 3840,
     "h": 1440,
     "fps": 60,
-    "bytes": 3056885,
+    "bytes": 3927720,
     "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\"",
     "master": "7680x2880-60"
    },
@@ -303,7 +303,7 @@
     "w": 3840,
     "h": 1440,
     "fps": 72,
-    "bytes": 2986040,
+    "bytes": 3789395,
     "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\"",
     "master": "7680x2880-72"
    },
@@ -315,7 +315,7 @@
     "w": 5760,
     "h": 2160,
     "fps": 60,
-    "bytes": 6212304,
+    "bytes": 8208099,
     "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\"",
     "master": "7680x2880-60"
    },
@@ -327,7 +327,7 @@
     "w": 5760,
     "h": 2160,
     "fps": 72,
-    "bytes": 6031434,
+    "bytes": 7953356,
     "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\"",
     "master": "7680x2880-72"
    },
@@ -339,7 +339,7 @@
     "w": 7680,
     "h": 2880,
     "fps": 60,
-    "bytes": 11546110,
+    "bytes": 15013608,
     "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\"",
     "master": "7680x2880-60"
    },
@@ -351,7 +351,7 @@
     "w": 7680,
     "h": 2880,
     "fps": 72,
-    "bytes": 10855902,
+    "bytes": 14497469,
     "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\"",
     "master": "7680x2880-72"
    },
@@ -363,7 +363,7 @@
     "w": 5760,
     "h": 1440,
     "fps": 60,
-    "bytes": 3439662,
+    "bytes": 4573009,
     "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\"",
     "master": "7680x1920-60"
    },
@@ -375,7 +375,7 @@
     "w": 5760,
     "h": 1440,
     "fps": 72,
-    "bytes": 3342707,
+    "bytes": 4401123,
     "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\"",
     "master": "7680x1920-72"
    },
@@ -387,7 +387,7 @@
     "w": 7680,
     "h": 1920,
     "fps": 60,
-    "bytes": 6385630,
+    "bytes": 8316940,
     "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\"",
     "master": "7680x1920-60"
    },
@@ -399,14 +399,14 @@
     "w": 7680,
     "h": 1920,
     "fps": 72,
-    "bytes": 6156622,
+    "bytes": 8072984,
     "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\"",
     "master": "7680x1920-72"
    }
   ],
-  "tiny": "data:image/webp;base64,UklGRvYAAABXRUJQVlA4IOoAAADwBgCdASowABsAPtFUokwoJKMiMBVdUQAaCWwAv3FBVf5AjZBHHN3LOUogDkwkFPMidfm2HvGnF5DVhAehPiYAAP73AoFSASt9eP07PaWQCiz5IonfY3qPpg9zX0BsbztGC1FStTstje0waEFyNkcevOqc4LATM/NRF+76/8x5thxxm0K8Z9KJrE5SwNSBLLeJF6DFMztLFYERJlfZH8g8k7L55YtygA9/l3V+/NhaV2mRrVhxv9hHFGkWCivxjccpxqjSHo79XQpglQoXvOtOALVoH7ewwn31TfyLWrjTO+lPk91E0Ge98AA=",
-  "v": "799d64b5",
-  "made": "2026-10-29T00:30:15.324Z"
+  "tiny": "data:image/webp;base64,UklGRuAAAABXRUJQVlA4INQAAAAwBgCdASowABsAPtFSpEuoJKOhsBVdUQAaCWwAqSP/7P8FPQ6wTTJ+vNytrcoj0yQj4jErA1fgZ+wAAP701BmSCPNZKRjhgaIBkvWsj7BrfvDq+kWP2bIdN5GmwOXkOOj477io/ursi5ay3JRnYow9aE6M7C9MA5RexMA+gUNhsVLlciY8kIIqq4chHfNBYTjQ1Jx46Qv8f9TGm7a2hUeGarhBzmRSBmE+HWyOrIQaOgUt89YUZGnm0B5l25lk3ABVBjHGtt1KSOkQjjijSSmf2kAAAA==",
+  "v": "c80d952b",
+  "made": "2026-10-30T02:45:23.118Z"
  },
  "abisko": {
   "start": "abisko -93.16,136.78,259.96 h-19.1 p-24.7 f32",

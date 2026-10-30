@@ -22,8 +22,9 @@ export const STARTS: Record<IslandId, string> = {
   // his new view in review 9 (October 15): away from the cliffs' grey and closer to the plants, which he called provisional
   'sand-to-sea': 'sand-to-sea -273.86,213.94,-224.03 h-88.1 p-16.5 f30',
   // his intro flight's last view (October 28: the start of live control; tools/ship/intros.mjs), so the island opens
-  // where the intro hands over, with or without it (October 12's was 'high-places 1899.98,22.71,509.03 h74.2 p1.4 f30')
-  'high-places': 'high-places 2336.97,152.37,910.33 h66.9 p0.9 f30',
+  // where the intro hands over, with or without it; his of October 29, evening (October 28's was 'high-places
+  // 2336.97,152.37,910.33 h66.9 p0.9 f30', October 12's 'high-places 1899.98,22.71,509.03 h74.2 p1.4 f30')
+  'high-places': 'high-places 1994.99,57.47,681.07 h64.7 p-1.1 f30',
   'holy-cities': 'holy-cities -33.15,63.78,305.17 h-4.4 p-9.8 f32',
   wyoming: 'wyoming -100.80,-21.71,160.48 h7.5 p-7.9 f32',
 };

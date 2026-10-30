@@ -1,5 +1,5 @@
 {
-  "made": "2026-10-29T21:20",
+  "made": "2026-10-30T00:21",
   "islands": {
     "abisko": {
       "wide": {
@@ -1270,7 +1270,7 @@
           ]
         }
       },
-      "v": "3b5e123f",
+      "v": "f7663951",
       "poster": {
         "w": 2400,
         "h": 1200,
@@ -1280,7 +1280,7 @@
           1800,
           2400
         ],
-        "tiny": "data:image/webp;base64,UklGRpoBAABXRUJQVlA4II4BAADwCACdASowABgAPtFeo0woJaMiMBqoAQAaCWwAnTlBUz3xBBIAJZV3nRfgrUvfyVwzAX2pNLLBsSykca3NTL1A+m7pmuJ5DnvuP57BeiYIAAD+7YRAMQxpgXH25JsjuOkd3pnzqZ0mtNNJYjcRnRBoxo2de2t5U0pzyrSzMk1fHsTylw9VGZ82pNPrESEJTL9GCNaZYEMgs9bM4EwRX1nFJ6kdw4PzZz117Ky9gVtR8b5xM9gM1Px9PctISWFEpcIHXHPqMGEqxJFsJGACUgUyasK32dQh7MMk3KMvVBrgzeExUpDN9uZgNCe9AebBS/ys2EC/s8VJwWuVtKpCRyG9PCtFsdyHq4iZvadi3aYQHxK3Q3PZhBfziVB0ELDuiQAr2xXfCDQZXslVkoVvMbGqiq0GuhioqS2ea00xjLT2j7tgRvsSuUQAoXFHB/03S8/JoOfYZg1KmDCSporjam2x9rLM39Ih6duDLoT8sjwO9uCcHX7D6rW+FhqczFh0ui6pIr0uihYqBbYVw/vgAA=="
+        "tiny": "data:image/webp;base64,UklGRqABAABXRUJQVlA4IJQBAAAQCQCdASowABgAPtFcokwoJaMiMBqoAQAaCWwAnTlBU14Wzu8e55Xz3bNBbPxgVyKCy4FuWmuQGn32KolwbFLl9dPxRY7naInsynfJ0PUH4AAA/puD5dWtqR/ciGDZjoDaRoAIDfyCMPOhanLJzdrJCkt8ov+J1EhE+ibewwuu83GeWkVZVX4K+WpmNFfu6K2C6xr8Kz8Ai+o5cYYiYC3/Ujz21TdKc3o3ybloYx+iSX6f4nxQXQc9BuJ1hblQP5SJF+RlGOC1ZigkqnYEbD7uKlciIANfW7F0GF32EsO+w6faS8r27d9/aQ+vQ7k0vkbJhCw/0BX7/oO4GIFx4aZ4FnJrrqATmdIMfzKb2mWjV9vt47HKBZNYhWpye4MQsSI7F6O3v9KZDeYXx36h8tWdZLwWcb/a4uH4H4ef+oldORC8oJ0IpvCI2lfXrVXqSi7AVyiptouSSS8qdnSyhiIkqIr8y7OTYduWAsXp/ieNE+81XUKCCAKORDeDv+uS3fvJn12vsRweZ/pfqwh1M1fFxAAAAA=="
       },
       "trip": {
         "w": 2400,
@@ -1315,8 +1315,8 @@
           "s": 4.9,
           "photo": "hallstatt-apr-20250428-001",
           "size": [
-            3200,
-            2013
+            4096,
+            2576
           ],
           "at": [
             0.5,
@@ -1329,9 +1329,9 @@
           1920
         ],
         "bytes": [
-          6472805,
-          11192196,
-          16326583
+          7908155,
+          13109458,
+          18462110
         ],
         "upTo": null,
         "lens": {
@@ -1405,8 +1405,8 @@
           "s": 4.9,
           "photo": "hallstatt-apr-20250428-001",
           "size": [
-            3200,
-            2013
+            4096,
+            2576
           ],
           "at": [
             0.5,
@@ -1419,9 +1419,9 @@
           2080
         ],
         "bytes": [
-          6327833,
-          11106636,
-          16806410
+          6759197,
+          11087282,
+          17837292
         ],
         "upTo": 1.7,
         "lens": {
@@ -1495,8 +1495,8 @@
           "s": 4.9,
           "photo": "hallstatt-apr-20250428-001",
           "size": [
-            3200,
-            2013
+            4096,
+            2576
           ],
           "at": [
             0.5,
@@ -1509,9 +1509,9 @@
           1920
         ],
         "bytes": [
-          7229081,
-          12163110,
-          17368527
+          7006863,
+          11639258,
+          16234807
         ],
         "fps": 60,
         "hevcs": [
@@ -1519,21 +1519,21 @@
             "file": "trip-max-b-hevc-1440.mp4",
             "w": 2880,
             "h": 1440,
-            "bytes": 5157961,
+            "bytes": 4963284,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
           },
           {
             "file": "trip-max-b-hevc-2160.mp4",
             "w": 4320,
             "h": 2160,
-            "bytes": 10396383,
+            "bytes": 9958785,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
           },
           {
             "file": "trip-max-b-hevc-2880.mp4",
             "w": 5760,
             "h": 2880,
-            "bytes": 18002322,
+            "bytes": 17269003,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
           }
         ],
@@ -1645,18 +1645,18 @@
           ],
           "p1": 0.02,
           "dp": 0.003333,
-          "n": 295
+          "n": 296
         }
       },
       "trip-max-a": {
         "w": 2448,
         "h": 1440,
         "descent": {
-          "s": 5,
+          "s": 4.9,
           "photo": "hallstatt-apr-20250428-001",
           "size": [
-            3200,
-            2013
+            4096,
+            2576
           ],
           "at": [
             0.5,
@@ -1669,9 +1669,9 @@
           2080
         ],
         "bytes": [
-          6184998,
-          10223570,
-          15969251
+          7057927,
+          11555164,
+          18378778
         ],
         "fps": 60,
         "hevcs": [
@@ -1679,21 +1679,21 @@
             "file": "trip-max-a-hevc-1440.mp4",
             "w": 2448,
             "h": 1440,
-            "bytes": 4376483,
+            "bytes": 6897160,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
           },
           {
             "file": "trip-max-a-hevc-2160.mp4",
             "w": 3672,
             "h": 2160,
-            "bytes": 8741681,
+            "bytes": 13924427,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
           },
           {
             "file": "trip-max-a-hevc-2880.mp4",
             "w": 4896,
             "h": 2880,
-            "bytes": 15087893,
+            "bytes": 24890968,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
           }
         ],
@@ -1702,80 +1702,79 @@
           "t": 0.267949,
           "ts": [
             0.267949,
-            0.267949,
-            0.267944,
-            0.267931,
-            0.267908,
-            0.26787,
-            0.267815,
-            0.267741,
-            0.267645,
-            0.267525,
-            0.26738,
-            0.267208,
-            0.267008,
-            0.26678,
-            0.266522,
-            0.266234,
-            0.265916,
-            0.265567,
-            0.265188,
-            0.26478,
-            0.264342,
-            0.263875,
-            0.263381,
-            0.262859,
-            0.262312,
-            0.26174,
-            0.261146,
-            0.260529,
-            0.259893,
-            0.259237,
-            0.258566,
-            0.257879,
-            0.257179,
-            0.256469,
-            0.255749,
-            0.255022,
-            0.254291,
-            0.253556,
-            0.252821,
-            0.252087,
-            0.251356,
-            0.250631,
-            0.249914,
-            0.249205,
-            0.248509,
-            0.247825,
-            0.247157,
-            0.246506,
-            0.245874,
-            0.245262,
-            0.244671,
-            0.244105,
-            0.243562,
-            0.243046,
-            0.242556,
-            0.242095,
-            0.241661,
-            0.241257,
-            0.240883,
-            0.240538,
-            0.240224,
-            0.239939,
-            0.239685,
-            0.239459,
-            0.239262,
-            0.239093,
-            0.238949,
-            0.238831,
-            0.238737,
-            0.238663,
-            0.238609,
-            0.238572,
-            0.238549,
-            0.238536,
-            0.238532,
+            0.267942,
+            0.267927,
+            0.2679,
+            0.267858,
+            0.267798,
+            0.267719,
+            0.267617,
+            0.267491,
+            0.26734,
+            0.267161,
+            0.266954,
+            0.266718,
+            0.266453,
+            0.266157,
+            0.265831,
+            0.265475,
+            0.265089,
+            0.264673,
+            0.264228,
+            0.263754,
+            0.263253,
+            0.262725,
+            0.262171,
+            0.261594,
+            0.260993,
+            0.260372,
+            0.25973,
+            0.259071,
+            0.258395,
+            0.257705,
+            0.257003,
+            0.25629,
+            0.255568,
+            0.25484,
+            0.254107,
+            0.253372,
+            0.252637,
+            0.251904,
+            0.251174,
+            0.250451,
+            0.249736,
+            0.24903,
+            0.248336,
+            0.247657,
+            0.246993,
+            0.246346,
+            0.245719,
+            0.245112,
+            0.244528,
+            0.243967,
+            0.243431,
+            0.242921,
+            0.242438,
+            0.241983,
+            0.241557,
+            0.241161,
+            0.240794,
+            0.240457,
+            0.24015,
+            0.239873,
+            0.239626,
+            0.239407,
+            0.239217,
+            0.239054,
+            0.238918,
+            0.238806,
+            0.238716,
+            0.238648,
+            0.238598,
+            0.238565,
+            0.238545,
+            0.238535,
+            0.238531,
             0.238531
           ],
           "tk": 4,
@@ -1795,9 +1794,9 @@
             0.5,
             0.5
           ],
-          "p1": 0.003333,
+          "p1": 0.02,
           "dp": 0.003333,
-          "n": 301
+          "n": 296
         }
       },
       "trip-max72-b": {
@@ -1807,8 +1806,8 @@
           "s": 4.9,
           "photo": "hallstatt-apr-20250428-001",
           "size": [
-            3200,
-            2013
+            4096,
+            2576
           ],
           "at": [
             0.5,
@@ -1821,9 +1820,9 @@
           1920
         ],
         "bytes": [
-          7194198,
-          12125789,
-          17047553
+          7028339,
+          11705333,
+          16330426
         ],
         "fps": 72,
         "hevcs": [
@@ -1831,21 +1830,21 @@
             "file": "trip-max72-b-hevc-1440.mp4",
             "w": 2880,
             "h": 1440,
-            "bytes": 5125211,
+            "bytes": 4931028,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
           },
           {
             "file": "trip-max72-b-hevc-2160.mp4",
             "w": 4320,
             "h": 2160,
-            "bytes": 10229418,
+            "bytes": 9904137,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
           },
           {
             "file": "trip-max72-b-hevc-2880.mp4",
             "w": 5760,
             "h": 2880,
-            "bytes": 17844530,
+            "bytes": 16867369,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
           }
         ],
@@ -1982,8 +1981,8 @@
           "s": 4.9,
           "photo": "hallstatt-apr-20250428-001",
           "size": [
-            3200,
-            2013
+            4096,
+            2576
           ],
           "at": [
             0.5,
@@ -1996,9 +1995,9 @@
           2080
         ],
         "bytes": [
-          6207281,
-          10216791,
-          15993820
+          6076352,
+          10029785,
+          15843199
         ],
         "fps": 72,
         "hevcs": [
@@ -2006,21 +2005,21 @@
             "file": "trip-max72-a-hevc-1440.mp4",
             "w": 2448,
             "h": 1440,
-            "bytes": 4340422,
+            "bytes": 4178384,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
           },
           {
             "file": "trip-max72-a-hevc-2160.mp4",
             "w": 3672,
             "h": 2160,
-            "bytes": 8616418,
+            "bytes": 8303155,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
           },
           {
             "file": "trip-max72-a-hevc-2880.mp4",
             "w": 4896,
             "h": 2880,
-            "bytes": 14838573,
+            "bytes": 14242747,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
           }
         ],
