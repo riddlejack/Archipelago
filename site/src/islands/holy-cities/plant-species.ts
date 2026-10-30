@@ -146,6 +146,9 @@ export const OLIVE_HEAP: TreeSpecies = {
   ...OLIVE,
   name: 'olive-heap',
   broad: { ...OLIVE.broad!, form: 'heap' },
+  // (bigger sprays, a pile seen from a few metres is a mass of leaves; the cut leaves silvery, turned every way)
+  leaf: { unit: 'broad', length: [0.12, 0.18], width: [0.035, 0.055] },
+  colours: { needle: [[110, 122, 102], [178, 186, 158]], leaf: [[110, 122, 102], [178, 186, 158]] },
   sizes: { height: { from: 0.95, span: 0.15, phase: 0.6, pow: 1 }, reach: [1.25, 1.4], reachPlus: 0, base: [0, 0] },
 };
 

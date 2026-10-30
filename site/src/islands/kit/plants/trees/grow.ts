@@ -566,53 +566,62 @@ function clipped(P: TreeParams) {
 }
 
 /**
- * Cut branches laid in a pile (broad.form 'heap': the olive branches heaped behind the barriers near the obelisk,
- * his -010, about a metre high and two and a half long). The pile's half-length is the reach, its height the
- * tree's; sixteen to twenty-two branches lie across it at low angles in every direction, higher in the middle,
- * each in three gnarled pieces with side twigs, the leaves still on twig and branch end (the species' leaf, a spray
- * of lances for an olive) facing every way but mostly up. Shade by occlude.
+ * Cut branches thrown on a pile (broad.form 'heap': the olive branches heaped behind the barriers near the obelisk for
+ * Palm Sunday, his -010: a leafy mound about a metre high and two and a half long). The pile's half-length is the
+ * reach, its height the tree's; its surface a dome over the ellipse, height (1 - rho^2)^0.7 of the top. Forty-odd
+ * branches of 0.5 to 1.2 m lie on and in it, each started at a point of the dome (or a little inside it) and laid
+ * down its slope and across it, so they criss-cross over the whole mound and none lies alone on the paving; each in
+ * three gnarled pieces that follow the dome down, with side twigs, the leaves still on twig and branch end (the
+ * species' leaf: a spray of lances for an olive) facing every way but mostly up. Shade by occlude.
  */
 function heap(P: TreeParams) {
   const r = mulberry32(P.seed), H = P.height, R = P.reach, S = P.species, barkK = WOOD_OF[S.bark], LK = S.broad!.lance ? NEEDLE : LEAF, LF = S.leaf;
   const ex = R, ez = R * 0.55;
+  /** the dome's height over (x, z) */
+  const dome = (x: number, z: number) => H * Math.pow(Math.max(0, 1 - (x / ex) ** 2 - (z / ez) ** 2), 0.7);
   const leaves = (x: number, y: number, z: number, dx: number, dy: number, dz: number, L: number, from: number) => {
     const [ax, ay, az, bx, by, bz] = across(dx, dy, dz);
-    for (let d = L * from; d < L; d += range(r, 0.022, 0.04)) {
+    for (let d = L * from; d < L; d += range(r, 0.012, 0.022)) {
       const px = x + dx * d, py = y + dy * d, pz = z + dz * d, a = r() * 6.2832, ca = Math.cos(a), sa = Math.sin(a);
       const ox = ax * ca + bx * sa, oy = ay * ca + by * sa, oz = az * ca + bz * sa, al = range(r, 0.5, 1.1);
-      let cx = dx * Math.cos(al) + ox * Math.sin(al), cy = dy * Math.cos(al) + oy * Math.sin(al) + 0.2, cz = dz * Math.cos(al) + oz * Math.sin(al);
+      let cx = dx * Math.cos(al) + ox * Math.sin(al), cy = dy * Math.cos(al) + oy * Math.sin(al) + 0.25, cz = dz * Math.cos(al) + oz * Math.sin(al);
       const cl = Math.hypot(cx, cy, cz); cx /= cl; cy /= cl; cz /= cl;
       leafCard(px, py, pz, cx, cy, cz, range(r, LF.length[0], LF.length[1]), range(r, LF.width[0], LF.width[1]), ox * 0.5 + px * 0.3, 0.9, oz * 0.5 + pz * 0.3, LK, 0.5 + gauss(r) * 0.15);
     }
   };
-  const n = 24 + Math.floor(r() * 9);
+  const n = 52 + Math.floor(r() * 14);
   for (let k = 0; k < n; k++) {
-    const bx0 = (r() * 2 - 1) * ex * 0.8, bz0 = (r() * 2 - 1) * ez * 0.8;
-    const mound = Math.max(0, 1 - (bx0 / ex) ** 2 - (bz0 / ez) ** 2);
-    let x = bx0, y = H * (0.04 + 0.6 * mound * r()), z = bz0;
-    // across the pile more than along it, in every direction; level or rising a little, a few dipping
-    const head = r() * 6.2832, rise = range(r, -0.15, 0.35);
-    let dx = Math.cos(rise) * Math.cos(head), dy = Math.sin(rise), dz = Math.cos(rise) * Math.sin(head);
-    // (kept to the pile's own footprint, a tenth over: a heap laid by a barrier does not reach into the planter beside it)
-    let L = range(r, 0.8, 1.6) * Math.max(0.6, R / 1.3);
-    for (let k2 = 0; k2 < 6 && ((bx0 + dx * L) / ex) ** 2 + ((bz0 + dz * L) / ez) ** 2 > 1.21; k2++) L *= 0.8;
-    const rb = range(r, 0.012, 0.026), rnd = r(), step = L / 3;
+    // a start on the dome or anywhere inside it (the pile is branches through and through, not a shell)
+    const u = Math.sqrt(r()) * 0.85, th = r() * 6.2832;
+    let x = Math.cos(th) * u * ex, z = Math.sin(th) * u * ez;
+    const deep = k % 3 === 0 ? range(r, 0.1, 0.55) : range(r, 0.65, 1);
+    let y = Math.max(0.03, dome(x, z) * deep);
+    // down the slope (outward) and across it, in every direction round the pile
+    const out = th + gauss(r) * 0.9;
+    let dx = Math.cos(out), dz = Math.sin(out) * 0.7, dy = 0;
+    const L = range(r, 0.5, 1.2) * Math.max(0.6, R / 1.3), rb = range(r, 0.01, 0.022), rnd = r(), step = L / 3;
     for (let i = 0; i < 3; i++) {
-      dx += gauss(r) * 0.12; dz += gauss(r) * 0.12; dy += gauss(r) * 0.06 - (y > H * 0.9 ? 0.15 : 0);
-      const l = Math.hypot(dx, dy, dz); dx /= l; dy /= l; dz /= l;
-      const qx = x + dx * step, qy = Math.max(0.02, y + dy * step), qz = z + dz * step;
+      dx += gauss(r) * 0.15; dz += gauss(r) * 0.15;
+      const hl = Math.hypot(dx, dz) || 1; dx /= hl; dz /= hl;
+      // the piece's end on (or just under) the dome, never under the paving
+      let qx = x + dx * step, qz = z + dz * step;
+      const rho = (qx / ex) ** 2 + (qz / ez) ** 2;
+      if (rho > 1.15) { const kk = Math.sqrt(1.15 / rho); qx *= kk; qz *= kk; }
+      const qy = Math.max(0.025, dome(qx, qz) * Math.min(1.02, deep + range(r, -0.1, 0.15)));
+      dy = qy - y;
+      const sl = Math.hypot(qx - x, qy - y, qz - z) || 1e-3, ux = (qx - x) / sl, uy = (qy - y) / sl, uz = (qz - z) / sl;
       wood(x, y, z, rb * (1 - 0.6 * i / 3), qx, qy, qz, rb * (1 - 0.6 * (i + 1) / 3), 0.6, barkK, i * step, rnd, 1);
       // side twigs, alternating, rising off the branch
-      for (let d = range(r, 0.04, 0.1); d < step; d += range(r, 0.07, 0.13)) {
-        const ox = x + (qx - x) * (d / step), oy = y + (qy - y) * (d / step), oz = z + (qz - z) * (d / step);
-        const [ax, ay, az, bx, by, bz] = across(dx, dy, dz), b = r() * 6.2832, al = range(r, 0.6, 1.1);
-        let tx = dx * Math.cos(al) + (ax * Math.cos(b) + bx * Math.sin(b)) * Math.sin(al), ty = dy * Math.cos(al) + (ay * Math.cos(b) + by * Math.sin(b)) * Math.sin(al) + 0.3, tz = dz * Math.cos(al) + (az * Math.cos(b) + bz * Math.sin(b)) * Math.sin(al);
+      for (let d = range(r, 0.02, 0.06); d < sl; d += range(r, 0.045, 0.085)) {
+        const ox = x + ux * d, oy = y + uy * d, oz = z + uz * d;
+        const [ax, ay, az, bx, by, bz] = across(ux, uy, uz), b = r() * 6.2832, al = range(r, 0.6, 1.1);
+        let tx = ux * Math.cos(al) + (ax * Math.cos(b) + bx * Math.sin(b)) * Math.sin(al), ty = uy * Math.cos(al) + (ay * Math.cos(b) + by * Math.sin(b)) * Math.sin(al) + 0.35, tz = uz * Math.cos(al) + (az * Math.cos(b) + bz * Math.sin(b)) * Math.sin(al);
         const tl = Math.hypot(tx, ty, tz); tx /= tl; ty /= tl; tz /= tl;
-        const Lt = range(r, 0.15, 0.45);
+        const Lt = range(r, 0.12, 0.35);
         wood(ox, oy, oz, rb * 0.35, ox + tx * Lt, oy + ty * Lt, oz + tz * Lt, 0.003, 0.65, barkK, 0, r(), 1);
-        leaves(ox, oy, oz, tx, ty, tz, Lt, 0.2);
+        leaves(ox, oy, oz, tx, ty, tz, Lt, 0.15);
       }
-      if (i === 2) leaves(x, y, z, dx, dy, dz, step, 0.3);
+      if (i >= 1) leaves(x, y, z, ux, uy, uz, sl, 0.2);
       x = qx; y = qy; z = qz;
     }
   }
