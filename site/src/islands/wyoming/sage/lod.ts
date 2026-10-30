@@ -66,8 +66,8 @@ export function grassKept(want: number, all: number, draw: number, whole: number
  * keeps about a third of its blades where it had kept 0.4 of them and shown none. Never more than grassKept gives.
  */
 export const GRASS_W = 0.0016, GRASS_MIN_PX = 1, GRASS_SPARE = 1.3;
-export function grassCap(all: number, sc: number): number {
-  return Math.min(all, Math.max(FEWEST, Math.ceil(all * Math.min(1, (GRASS_W * sc) / GRASS_MIN_PX) * GRASS_SPARE)));
+export function grassCap(all: number, sc: number, minPx = GRASS_MIN_PX): number {
+  return Math.min(all, Math.max(FEWEST, Math.ceil(all * Math.min(1, (GRASS_W * sc) / minPx) * GRASS_SPARE)));
 }
 
 /** the blade counts a draw may issue, ascending, each sqrt(2) times the last, ending at `most` */

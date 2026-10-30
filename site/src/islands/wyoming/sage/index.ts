@@ -501,7 +501,7 @@ export function createSage(o: SageOptions): Sage {
     const R = !ortho && debug.reach > 0 ? Math.min(pxKh / debug.reach, REACH_MOST) : 0;
     // (and for the detail it was decided at: a mount's level of detail changing as the eye rests, the bend's detail
     // rungs, decides them again, where the ball's radius has come to REACH_MOST and does not change with it)
-    const hKey = Math.round(Math.max(hPx, canvasPx)) + '|' + budget + '|' + shrubCut + '|' + grassCut + '|' + debug.heldBudget + '|' + (atlas ? 1 : 0) + '|' + detail;
+    const hKey = Math.round(Math.max(hPx, canvasPx)) + '|' + budget + '|' + shrubCut + '|' + grassCut + '|' + debug.heldBudget + '|' + (atlas ? 1 : 0) + '|' + detail + '|' + U.grassMinPx.value;
     /** a new held set, committed with this selection (undefined: the one drawn stays; null: none) */
     let next: HeldSet | null | undefined;
     if (R === 0) next = held ? null : undefined;
@@ -645,7 +645,7 @@ export function createSage(o: SageOptions): Sage {
     // is left out by the held plants' factor, not the view's, so the meadow's tufts thin on as they did inside it,
     // with no step at its edge; the held ones are counted as before)
     const gGrass = grassReach && Hs ? Hs.g : -1;
-    const kept = (i: number, gg: number, gr?: { v: number }): number => (vDraw[i] >= 0 ? grassKept(want[i] * (gGrass >= 0 && !vHeld[i] ? gGrass : gg), all[i], vDraw[i], grassWhole, gr, grassReach ? grassCap(all[i], FULL * Math.sqrt(want[i] / all[i])) : Infinity) : Math.max(FEWEST, Math.min(all[i], want[i] * gg)));
+    const kept = (i: number, gg: number, gr?: { v: number }): number => (vDraw[i] >= 0 ? grassKept(want[i] * (gGrass >= 0 && !vHeld[i] ? gGrass : gg), all[i], vDraw[i], grassWhole, gr, grassReach ? grassCap(all[i], FULL * Math.sqrt(want[i] / all[i]), U.grassMinPx.value) : Infinity) : Math.max(FEWEST, Math.min(all[i], want[i] * gg)));
     const total = (gg: number): number => {
       let t = 0;
       for (let i = 0; i < n; i++) { const k = kept(i, gg); if (k > 0) t += leafSizes[tierOf(leafSizes, k)]; }
@@ -824,7 +824,7 @@ export function createSage(o: SageOptions): Sage {
     for (let i = 0; i < m; i++) { const k = woodKept(i, woodPx); if (k) woodT += woodSizes[tierOf(woodSizes, k)] * 2; if (L.plants[hCell[i].plants[hOff[i] + P_PLANT]].woodCount) plantsWithWood++; }
     // the leaves within what is left
     const most = Math.max(25_000, budget - woodT - (shade ? plantsWithWood * 2 : 0));
-    const keptH = (i: number, gg: number, gr?: { v: number }): number => (hDraw[i] >= 0 ? grassKept(hWant[i] * gg, hAll[i], hDraw[i], grassWhole, gr, grassReach ? grassCap(hAll[i], FULL * Math.sqrt(hWant[i] / hAll[i])) : Infinity) : Math.max(FEWEST, Math.min(hAll[i], hWant[i] * gg)));
+    const keptH = (i: number, gg: number, gr?: { v: number }): number => (hDraw[i] >= 0 ? grassKept(hWant[i] * gg, hAll[i], hDraw[i], grassWhole, gr, grassReach ? grassCap(hAll[i], FULL * Math.sqrt(hWant[i] / hAll[i]), U.grassMinPx.value) : Infinity) : Math.max(FEWEST, Math.min(hAll[i], hWant[i] * gg)));
     const total = (gg: number): number => { let t = 0; for (let i = 0; i < m; i++) { const k = keptH(i, gg); if (k > 0) t += leafSizes[tierOf(leafSizes, k)]; } return t; };
     let target = 1;
     if (total(1) > most) {
@@ -944,7 +944,7 @@ export function createSage(o: SageOptions): Sage {
     view.copy(camera.matrixWorld).invert();
     PV.multiplyMatrices(camera.projectionMatrix, view).multiply(object.matrixWorld);
     const e = PV.elements;
-    let key = hPx + '|' + debug.detail + '|' + budget + '|' + shrubCut + '|' + grassCut + '|' + debug.reach + '|' + debug.heldBudget;
+    let key = hPx + '|' + debug.detail + '|' + budget + '|' + shrubCut + '|' + grassCut + '|' + debug.reach + '|' + debug.heldBudget + '|' + U.grassMinPx.value;
     for (let i = 0; i < 16; i++) key += '|' + e[i].toPrecision(9);
     const moving = key !== prevKey;
     prevKey = key;

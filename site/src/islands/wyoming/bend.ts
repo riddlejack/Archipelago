@@ -64,6 +64,7 @@ import { mountWorld, type FarWorld } from './far';
 import { makeUniforms, type GroundUniforms } from './ground';
 import { trueCut, type Rect } from './remap';
 import { createSage, placeFromField, prepareSage, warmSage, type Placement, type PreparedSage, type Raster, type Sage } from './sage';
+import { GRASS_MIN_PX } from './sage/lod';
 import { GRAZE0, GRAZE1 } from './sage/materials';
 import { latticeGround } from './sage/lattice-ground';
 import { Terrain, loadSheets, type Coarse, type Derived, type Fine, type Sheets } from './sheets';
@@ -926,6 +927,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       // ---- the sage, placed from the masks (the creek's cuts: its far level as cards down to 1.5 device px a metre,
       // the grass tufts from 60)
       const sagePx = num('sagePx', VIEW.sagePx);
+      const grassReach = q.get('grassReach') !== '0';
       let sage: Sage | null = null;
       let drive: ReturnType<typeof driveSage> | null = null;
       // MAX DETAIL (detail.ts): the sage and the trees chosen as if the picture were MAX_PLANTS times as tall (every cut,
@@ -943,7 +945,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         // where they thin out the meadow beyond is their colour (Jack, October 29: grass drew only in a ring close around the viewer); ?grassTint=0 the straw tufts as before
         const Tm = T;
         const meadowTint = Tm && q.get('meadow') !== '0' && q.get('grassTint') !== '0' ? { share: (en: N): N => texture(Tm.b, latUv(en, LAT)).level(0).b, colour: MEADOW_TUFT } : undefined;
-        sage = createSage({ heightAt: H, placement, look: 'a', wind: WIND, sun: toSun, bounds, minPx: sagePx, grassPx: q.has('grassPx') ? num('grassPx', VIEW.grassPx) : q.has('sagePx') ? undefined : VIEW.grassPx, triangles: tris, groundShade: true, ground: shadeGround, prepared: prep ?? undefined, grassTint: meadowTint, grassWhole: q.has('grassWhole') ? num('grassWhole', 0.4) : undefined, grassReach: q.get('grassReach') !== '0' });
+        sage = createSage({ heightAt: H, placement, look: 'a', wind: WIND, sun: toSun, bounds, minPx: sagePx, grassPx: q.has('grassPx') ? num('grassPx', VIEW.grassPx) : q.has('sagePx') ? undefined : VIEW.grassPx, triangles: tris, groundShade: true, ground: shadeGround, prepared: prep ?? undefined, grassTint: meadowTint, grassWhole: q.has('grassWhole') ? num('grassWhole', 0.4) : undefined, grassReach });
         ctx.hold(sage.ready);
         sage.uniforms.grazeK.value = num('graze', GRAZE_BEND);
         sage.object.rotation.y = -Math.PI / 2;
@@ -972,8 +974,12 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       const stepCut = farCutAsked === 'off' ? null : { full: sagePx, half: farCutAsked !== null && Number(farCutAsked) > 0 ? Number(farCutAsked) : STEP_CUT_HALF };
       const canvasPx = new Vector2();
       const stepCuts = (scenePxH: number): void => {
-        if (!sage || !stepCut || maxed) return;
+        if (!sage || maxed) return;
         const k = Math.min(1, scenePxH / Math.max(1, ctx.renderer.getDrawingBufferSize(canvasPx).y));
+        // (the grass's blades no narrower than a pixel of the pass, not of the canvas: sage/materials.ts FAR GRASS)
+        const grassMin = Math.round((GRASS_MIN_PX / Math.max(k, 0.25)) * 100) / 100;
+        if (grassReach && sage.uniforms.grassMinPx.value !== grassMin) sage.uniforms.grassMinPx.value = grassMin;
+        if (!stepCut) return;
         const e = Math.min(1, Math.max(0, (1 - k) / 0.5)), ease = e * e * (3 - 2 * e);
         const inPass = stepCut.full + (stepCut.half - stepCut.full) * ease;
         const cardCut = Math.max(sagePx, inPass / k);

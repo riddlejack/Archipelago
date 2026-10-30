@@ -55,6 +55,9 @@ export interface SageUniforms {
   farBase: any;
   /** the far level's cut where the sight line grazes the ground, as a factor on farCut (GRAZE_CUT; grazeCut below) */
   grazeK: any;
+  /** the narrowest a blade of grass is drawn, device px of the canvas (FAR GRASS; lod.ts GRASS_MIN_PX, a mount whose
+   *  scene pass is drawn smaller sets it to a pixel of that pass: the bend's STEPPED DOWN) */
+  grassMinPx: any;
 }
 
 /**
@@ -84,6 +87,7 @@ export function makeUniforms(): SageUniforms {
     farCut: uniform(1.5),
     farBase: uniform(0),
     grazeK: uniform(GRAZE_CUT),
+    grassMinPx: uniform(GRASS_MIN_PX),
   };
 }
 
@@ -233,7 +237,7 @@ export function leafMaterial(lib: Library, U: SageUniforms, grassTint: GrassTint
   // share of the tuft's blades), those are shown, each wider by what it stands for. Near the eye nothing changes.
   const grassy = grassReach ? clamp(is(GRASS_BLADE).add(is(GRASS_SEED)), 0, 1) : float(0);
   const lenK = mix(lenK0, float(1), grassy), widK1 = mix(widK0, float(1), grassy);
-  const pPx = clamp(t1.w.mul(2).mul(iLod.w).mul(selSize(U, iPos.xyz)).div(GRASS_MIN_PX), 0.02, 1);
+  const pPx = clamp(t1.w.mul(2).mul(iLod.w).mul(selSize(U, iPos.xyz)).div(U.grassMinPx), 0.02, 1);
   const kf = clamp(float(1).div(grow0.mul(grow0).mul(0.925)), 0.02, 1);
   // (a tuft's seed stalks, the only records of it 1.5 mm wide (grow.ts growGrass), and its seed heads thin out faster,
   // as the square of the share: drawn a pixel wide they were scratches over the far meadow)
