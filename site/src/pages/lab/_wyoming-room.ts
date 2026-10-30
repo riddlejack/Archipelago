@@ -40,6 +40,8 @@ import type { Film } from './_wyoming-room-film';
 import { mountIsland } from '../../islands/index';
 import makeDef, { setPoses, setSheetsBase } from '../../islands/wyoming/def';
 import { BEND_POSE, BEND_RECT } from '../../islands/wyoming/bend';
+import { Batch } from '../../islands/wyoming/sage/batch';
+import { gridIndices, shadeGrid, type Grid } from '../../islands/kit/plants/ground-shade';
 import { axes } from '../../islands/wyoming/views';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -981,8 +983,21 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   /** metres east of the water's edge, for a point `north` metres north of the page's middle at dz east of his pose */
   const pastEdge = (north: number, dz: number): number => { const i = Math.round(north); let v = edgeAt.get(i); if (v === undefined) { v = eastEdge(i); edgeAt.set(i, v); } return dz - v; };
   const bigStats = { kept: 0, gone: 0, half: [] as number[], shrubs: [] as number[][] };
+  // (October 30; Jack: a shadow that looked cut off, and the sage under the picture looking wrong)
+  // THE BANK SHRUBS' SHADE ON A FINER GRID. A shrub's shade is a strip along the sun's bearing laid on the ground at its
+  // grid's vertices (kit/plants/ground-shade.ts SHRUB_GRID: 2 across, 6 along) and straight between them. The bank's
+  // shrubs are the sage drawn about three times its size, so their strips' cells were metres wide, and where the bank
+  // dips between two vertices the strip ran under the ground and the depth test cut it on the grid's lines: a shadow
+  // with straight edges, apart from its shrub (?shadegrid=8,24 for every shrub took them away; ?shadekeep=0 did not).
+  // Their shade records go to a batch of their own on BANK_GRID, drawn with the sage's own shade material, and the
+  // originals are sunk: 16 across and 32 along (8 x 24 still left a lit notch on the bank's crest beside the upper
+  // shrub; 16 x 32 and 32 x 32 none; three shrubs, about a thousand triangles each). ?bankGrid=2,6: as before.
+  const BANK_GRID: Grid = ((v: number[]): Grid => (v.length === 2 && v.every((x) => Number.isInteger(x) && x >= 1 && x <= 64) ? [v[0], v[1]] : [16, 32]))((q.get('bankGrid') ?? '').split(',').filter(Boolean).map(Number));
+  const BANK_OWN = BANK_GRID[0] !== 2 || BANK_GRID[1] !== 6;
+  let bankShade: Batch | null = null;
   const hash01 = (a: number, b: number): number => { const h = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return h - Math.floor(h); };
   const bigSage = (k: number): number => {
+    if (bankShade) { bankShade.count = 0; bankShade.done(); }
     // (the bank's last metre is some 2,000 px below the water's edge on the page at most: the edge runs obliquely)
     if (!SAGE_BIG || k * SH > sageFrom + Math.max(BANK_Y + 600, (BANK_CLEAR + BANK_EDGE + 30) * sinP * ppm)) return 0;
     sage.object.updateWorldMatrix(true, false);
@@ -1027,11 +1042,25 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
         if (isShade) gone++;
         return true;
       }
-      if (isShade) { bigStats.half.push(a[o + 5]); bigStats.shrubs.push([+n.toFixed(1), +past.toFixed(1), +f.toFixed(2)]); a[o + 5] *= f; a[o + 6] *= f; a[o + 7] *= f; bigStats.kept++; }
+      if (isShade) {
+        bigStats.half.push(a[o + 5]); bigStats.shrubs.push([+n.toFixed(1), +past.toFixed(1), +f.toFixed(2)]); a[o + 5] *= f; a[o + 6] *= f; a[o + 7] *= f; bigStats.kept++;
+        if (BANK_OWN) {
+          if (!bankShade) {
+            bankShade = new Batch(shadeGrid(BANK_GRID), gridIndices(BANK_GRID), m.material, ['iPos', 'iFoot', 'iSlope'], 8);
+            bankShade.mesh.renderOrder = m.renderOrder;
+            bankShade.mesh.name = 'sage bank shade';
+            sage.object.add(bankShade.mesh);
+          }
+          const w = bankShade.next(); // (first: it may grow `data`)
+          bankShade.data.set(a.subarray(o, o + 12), w);
+          sink(m, a, o);
+        }
+      }
       else { a[o + 7] *= f; a[o + 11] *= f; if (/^sage leaves/.test(m.name)) { a[o + 8] = 1.6; a[o + 9] = num('bankVal', -1.2); a[o + 10] = 0; } }
       return true;
     });
     bigStats.gone += gone;
+    bankShade?.done();
     return gone;
   };
   const trailRows = (k: number): Float32Array | null => {
@@ -1360,6 +1389,8 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     note(`sketch: ${blocks.filter((b) => b.done).length}/${blocks.length} blocks, ${Math.round(performance.now() - a)} ms`);
   };
   let busy = false, stopped = true, idle = 0;
+  /** a piece's steps under way (past its wait: busy is also set while a piece waits its turn) */
+  let working = false;
   const IDLE = num('idle', 160); // ms since the page last moved
   const drawn: Record<string, number>[] = [];
   /** One strip, a step a frame, each timed to the GPU's end: the picture; the plantless picture; its depth; on the
@@ -1371,6 +1402,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     busy = true;
     p.state = 'drawing';
     await quiet();
+    working = true;
     const log: Record<string, number> = { k: p.k, at: performance.now() };
     const step = async (name: string, f: () => void | Promise<void>): Promise<void> => {
       // one step a frame; not on a frame that is already late; and not while the page is moving unless the strip is near the window
@@ -1422,6 +1454,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     p.state = 'done';
     if (POLISH && blocks.length) { edges(p.k); edges(p.k - 1); edges(p.k + 1); }
     drawn.push(log);
+    working = false;
     busy = false;
   };
   const dropPiece = (p: Piece): void => { wind.drop(p.k); river?.drop(p.k); p.state = 'empty'; p.el.style.opacity = ''; if (POLISH && blocks.length) { edges(p.k); edges(p.k - 1); edges(p.k + 1); } };
@@ -1572,6 +1605,10 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     note('up: the film backwards');
     let end: () => void = () => undefined;
     if (HUSH) hush = new Promise<void>((r) => (end = r));
+    // (October 30) the piece in hand finished before the film starts (at most 0.4 s; the window is the reversed film's
+    // first frame meanwhile, so the wait is not seen): a strip's step (an engine frame of 50 to 60 ms) landing in its
+    // first frames cost the film two frames in 3 of 5 visits
+    if (HUSH) for (const t0 = performance.now(); working && performance.now() - t0 < 400; ) await raf();
     try { await film.back(cover); } finally { hush = null; end(); backing = false; }
     finish('cover');
     film.done(0);
