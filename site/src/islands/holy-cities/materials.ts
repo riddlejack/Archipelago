@@ -652,12 +652,17 @@ function travertine(o: { inscription?: boolean; paving?: boolean; hollows?: bool
 
 /** The baked tile: 256 texels square, repeating. R the stone's grain (0.5 its mean), G its pits and vugs (0 none, 1 a
  *  deep one: round pits a few texels across and longer vugs lying along u, the bedding), B streaks running along v
- *  (narrow across, long along), A broad blotches. Its mipmaps carry the means, so far off the pits are a tone. */
+ *  (narrow across, long along), A broad blotches. Its mipmaps carry the means, so far off the pits are a tone.
+ *  (October 29, second pass: the pits read as speckle from five to fifteen metres, dark dots too many and too sharp.
+ *  Now about a third as many, smaller and soft-edged, gathered in patches with clean stone between, as travertine's
+ *  are; and the marble's tile carries no pits at all in G but a faint vein, a thin line wandering across the block.) */
 const STATUE_TILE = 256;
-let statueTex: DataTexture | null = null;
-function statueTile(): DataTexture {
-  if (statueTex) return statueTex;
+const statueTex: (DataTexture | null)[] = [null, null];
+function statueTile(marble = false): DataTexture {
+  const had = statueTex[marble ? 1 : 0];
+  if (had) return had;
   const N = STATUE_TILE, data = new Uint8Array(N * N * 4);
+  const ss = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   // a repeating value noise on a lattice of `cells` (cells across the tile, along u) by `cellsV`
   const lattice = (seed: number) => (i: number, j: number) => { const h = Math.sin(i * 127.1 + j * 311.7 + seed * 74.7) * 43758.5453; return h - Math.floor(h); };
   const noise = (u: number, v: number, cu: number, cv: number, seed: number) => {
@@ -677,15 +682,22 @@ function statueTile(): DataTexture {
       pits[k] = Math.max(pits[k], depth * Math.sqrt(1 - e));
     }
   };
-  for (let q = 0; q < 520; q++) { const r = 0.6 + 2.2 * rnd() ** 2.6; pit(rnd() * N, rnd() * N, r, r * (0.55 + 0.4 * rnd()), 0.35 + 0.5 * rnd()); }
-  for (let q = 0; q < 12; q++) pit(rnd() * N, rnd() * N, 3 + 6 * rnd(), 0.8 + 0.8 * rnd(), 0.45 + 0.3 * rnd());
+  // (a pit is kept only where the patches allow it: the density wanders over the block)
+  for (let q = 0; q < 900 && !marble; q++) {
+    const u = rnd() * N, v = rnd() * N, r = 0.5 + 1.3 * rnd() ** 2.8, d = 0.22 + 0.38 * rnd(), keep = rnd();
+    if (keep < 1.6 * (noise(u, v, 5, 5, 9) - 0.42)) pit(u, v, r, r * (0.55 + 0.4 * rnd()), d);
+  }
+  for (let q = 0; q < 5 && !marble; q++) pit(rnd() * N, rnd() * N, 2.5 + 4 * rnd(), 0.7 + 0.6 * rnd(), 0.3 + 0.2 * rnd());
   for (let v = 0; v < N; v++) for (let u = 0; u < N; u++) {
     const k = v * N + u;
     const grain = 0.55 * noise(u, v, 64, 64, 1) + 0.3 * noise(u, v, 128, 128, 2) + 0.15 * noise(u, v, 16, 16, 3);
     const streak = 0.7 * noise(u, v, 48, 2, 4) + 0.3 * noise(u, v, 96, 4, 5);
     const blotch = 0.65 * noise(u, v, 4, 4, 6) + 0.35 * noise(u, v, 8, 8, 7);
     data[k * 4] = Math.round(255 * grain);
-    data[k * 4 + 1] = Math.round(255 * Math.min(1, pits[k]));
+    // (the pits soft-edged: the square root of the cone, then eased, so a pit fades in rather than starting at once)
+    const pk = Math.min(1, pits[k]);
+    const vein = marble ? 1 - ss(0.0, 0.022, Math.abs(noise(u, v, 3, 3, 11) + 0.45 * noise(u, v, 9, 9, 12) - 0.72)) : 0;
+    data[k * 4 + 1] = Math.round(255 * (marble ? vein : pk * pk * (3 - 2 * pk)));
     data[k * 4 + 2] = Math.round(255 * streak);
     data[k * 4 + 3] = Math.round(255 * blotch);
   }
@@ -695,7 +707,8 @@ function statueTile(): DataTexture {
   t.minFilter = LinearMipmapLinearFilter;
   t.magFilter = LinearFilter;
   t.needsUpdate = true;
-  return (statueTex = t);
+  statueTex[marble ? 1 : 0] = t;
+  return t;
 }
 
 /** The statues' stone: `marble` for Peter and Paul. Its shelter (for the evening's floods) beside it. */
@@ -709,9 +722,9 @@ function statue(marble = false): { stone: Stone; shelter: F } {
   // of travertine: a texel about 2.7 mm, the pits 2 to 9 mm, the vugs up to 4 cm; the marble's grain twice as fine)
   const p = positionWorld.div(marble ? 1.4 : 0.7);
   const wq = pow(abs(n), vec3(4)), wn = wq.div(wq.x.add(wq.y).add(wq.z));
-  const tile = statueTile();
+  const tile = statueTile(marble);
   const t = texture(tile, p.zy).mul(wn.x).add(texture(tile, p.xz).mul(wn.y)).add(texture(tile, p.xy).mul(wn.z));
-  const grain = t.r.sub(0.5), pit = marble ? float(0) : t.g, blotch = t.a;
+  const grain = t.r.sub(0.5), pit = marble ? float(0) : t.g, vein = marble ? t.g : float(0), blotch = t.a;
   // the streaks run down: long in height, narrow round the figure
   const streak = smoothstep(0.5, 0.82, texture(tile, vec2(positionWorld.x.add(positionWorld.z).div(1.1), positionWorld.y.div(5.5))).b);
   // shut in: the bake with the carving's hollows (less on what lies level and takes the rain), and what faces down
@@ -720,7 +733,7 @@ function statue(marble = false): { stone: Stone; shelter: F } {
   let c: V3 = marble
     ? mix(color(0xdedcd8), color(0xd3d0cb), blotch).mul(grain.mul(0.05).add(1))
     : mix(color(0xd5d2ce), color(0xc6c1ba), blotch).mul(grain.mul(0.11).add(1));
-  c = c.mul(float(1).sub(pit.mul(0.38)));
+  c = c.mul(float(1).sub(pit.mul(0.2)).sub(vein.mul(0.07)));
   // the rain's wash on the tops and on what stands proud
   c = mix(c, color(marble ? 0xeeece8 : 0xe0ddd8), top.mul(0.3).add(exposed.mul(upright).mul(0.14)));
   // the grime in the hollows, warm grey over the travertine, cooler on the marble; black only in the deepest
@@ -729,7 +742,7 @@ function statue(marble = false): { stone: Stone; shelter: F } {
   // and below the hollows, down what stands upright, the runs
   const runs = streak.mul(upright).mul(float(1).sub(top)).mul(smoothstep(0.02, 0.3, baked).mul(0.6).add(0.4));
   c = mix(c, color(marble ? 0xa6a39e : 0x978e84), runs.mul(marble ? 0.16 : 0.3));
-  m.aoNode = float(1).sub(shelter.mul(0.65)).mul(float(1).sub(pit.mul(0.3)));
+  m.aoNode = float(1).sub(shelter.mul(0.65)).mul(float(1).sub(pit.mul(0.15)));
   m.roughnessNode = float(marble ? 0.62 : 0.86).add(pit.mul(0.1)).sub(top.mul(marble ? 0.06 : 0.02));
   // (the key's shadow looked up a little off the surface, less than the walls' 0.35 m: a fold is smaller than that)
   m.receivedShadowPositionNode = positionWorld.add(n.mul(0.08));

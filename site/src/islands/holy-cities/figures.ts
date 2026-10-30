@@ -13,9 +13,11 @@
 // a palm of martyrdom). The stone is materials.ts's `statue` (and `marble` for Peter and Paul): one block, no
 // courses.
 //
-// THREE LEVELS, for the count (cost): the 88 colonnade saints and the 44 on the corridors are `saint` (2,180 to 2,410
-// triangles each, about 300,000 for the 132), the façade's thirteen are `near` (7,000 to 7,600), Peter and Paul, seen
-// from ten metres at the foot of the steps, `close` (about 10,500). All are set down as instances, one draw per
+// THREE LEVELS, for the count (cost): the 88 colonnade saints and the 44 on the corridors are `saint` (2,660 to 2,930
+// triangles each since the second pass of October 29, were 2,180 to 2,410), the façade's thirteen are `near` (8,150 to
+// 8,990, were 7,000 to 7,600), Peter and Paul, seen from ten metres at the foot of the steps, `close` (12,610 and 12,280,
+// were about 10,500). The second pass went to the head (faces, hair, beards: about 640 triangles a saint, was 308), the
+// hands (fingers at every level) and the mantle's back (folds, no triangles). All are set down as instances, one draw per
 // stance. Every statue together: about 412,000 triangles where the old figures (442 to 476 each) were about 67,000.
 // Measured October 29 at his window, tier 0, beside other threads' headless Chromes: no difference in frame time
 // above the noise (the start view's median 16.0 and 25.4 ms before, 17.5 and 24.2 after, in two rounds); the
@@ -69,9 +71,9 @@ interface Res {
   fine: boolean;
 }
 const RES: Record<Detail, Res> = {
-  saint: { seg: 30, low: 5, high: 15, folds: [7, 7, 6], head: [14, 11], sleeve: 7, fine: false },
-  near: { seg: 64, low: 10, high: 27, folds: [14, 11, 9], head: [22, 16], sleeve: 11, fine: true },
-  close: { seg: 80, low: 12, high: 33, folds: [17, 13, 10], head: [28, 20], sleeve: 13, fine: true },
+  saint: { seg: 30, low: 5, high: 15, folds: [7, 7, 6], head: [20, 16], sleeve: 7, fine: false },
+  near: { seg: 64, low: 10, high: 27, folds: [14, 11, 9], head: [34, 26], sleeve: 11, fine: true },
+  close: { seg: 80, low: 12, high: 33, folds: [17, 13, 10], head: [44, 34], sleeve: 13, fine: true },
 };
 
 /** The four kinds of figure. A stance is a kind, upright (k) or mirrored (k + 4): its busy hand on its right or left. */
@@ -162,6 +164,14 @@ function drapery(r: Res, seed: number): Mesh {
     const p = pipes(phi), p2 = pipes(phi2);
     d += a * (p - PIPES_MEAN) + a2 * (p2 - PIPES_MEAN) + roll + collar;
     deep = a * (1 - p) + a2 * (1 - p2) + 0.4 * collar;
+    // (October 29, second pass) the mantle down the back: folds hanging from the shoulders and fanning out below the
+    // shoulder blades, so the back reads as cloth and not one smooth mass
+    const back = Math.max(0, -Math.cos(th));
+    const phi3 = (nH + 1) * th + 0.6 * Math.sin(3 * th + seed) + 2.4 * (0.8 - y) * Math.sin(th);
+    const a3 = 0.017 * back ** 0.8 * ss(0.4, 0.56, y) * (1 - ss(0.77, 0.83, y));
+    const p3 = pipes(phi3);
+    d += a3 * (p3 - PIPES_MEAN);
+    deep += a3 * (1 - p3);
     if (r.fine) {
       d += 0.004 * (pipes(2.1 * nH * th + 0.8 * Math.sin(5 * th) + seed) - PIPES_MEAN) * (1 - ss(0.55, 0.75, y));
       // the swags across the belly, sagging between the hips (close up only: the rows are too far apart far off)
@@ -208,100 +218,197 @@ function drapery(r: Res, seed: number): Mesh {
 
 // --- the head --------------------------------------------------------------------------------------------------------------
 
+/** How the hair is carved. `curls`: snail curls in staggered rows whorling from the crown; `locks`: wavy strands combed
+ *  down from the crown, over the ears, curling up at the nape; `short`: cropped close in shallow strands (under a mitre);
+ *  `tonsure`: a monk's shaven crown in a ring of curls; `bald`: Paul's bald crown and brow, locks round the back. */
+type Hair = 'curls' | 'locks' | 'short' | 'tonsure' | 'bald';
 interface HeadOpts {
   /** the beard's length below the chin, in heads (0: shaven) */
   beard: number;
-  hair: 'curls' | 'cap' | 'bald';
+  hair: Hair;
   /** a heavier brow (Paul's scowl) */
   brow?: number;
+  /** a beard of tight curls (Peter's, a bishop's) rather than one combed in strands */
+  curlyBeard?: boolean;
 }
 
-/** A head one unit high about its middle, facing +x: the skull's round, the jaw narrowing, the face's planes (the brow
- *  over two sockets, the nose a ridge down the middle, the mouth's line, the chin), the hair as a mass a little
- *  proud of the skull, and the beard pulled down from the jaw. Everything is reckoned from the place on the skull,
- *  never the angle round it, so the poles stay closed. */
+const smax = (a: number, b: number, k: number): number => 0.5 * (a + b + Math.sqrt((a - b) ** 2 + k * k));
+/** A wider, gentler join (the polynomial one): no crease where the skull and the jaw meet, at most k / 4 proud. */
+const blend = (a: number, b: number, k: number): number => { const h = Math.min(1, Math.max(0, 0.5 + (0.5 * (a - b)) / k)); return lerp(b, a, h) + k * h * (1 - h) * 0.6; };
+/** How far from the origin along the unit direction d the surface of an ellipsoid (centre c, radii R) lies; the origin
+ *  is inside it. */
+function rayEllipsoid(d: V3, c: V3, R: V3): number {
+  const dx = d[0] / R[0], dy = d[1] / R[1], dz = d[2] / R[2], ox = -c[0] / R[0], oy = -c[1] / R[1], oz = -c[2] / R[2];
+  const A = dx * dx + dy * dy + dz * dz, B = 2 * (ox * dx + oy * dy + oz * dz), C = ox * ox + oy * oy + oz * oz - 1;
+  return (-B + Math.sqrt(Math.max(0, B * B - 4 * A * C))) / (2 * A);
+}
+/** n + 1 values from a to b, spaced so that their density follows `dens`. */
+function warp(n: number, a: number, b: number, dens: (x: number) => number): number[] {
+  const K = 512, cum = [0];
+  for (let k = 1; k <= K; k++) cum.push(cum[k - 1] + dens(a + ((b - a) * (k - 0.5)) / K));
+  const out: number[] = [];
+  let k = 0;
+  for (let i = 0; i <= n; i++) {
+    const target = (cum[K] * i) / n;
+    while (k < K - 1 && cum[k + 1] < target) k++;
+    const f = cum[k + 1] > cum[k] ? Math.min(1, Math.max(0, (target - cum[k]) / (cum[k + 1] - cum[k]))) : 0;
+    out.push(i === n ? b : a + ((b - a) * (k + f)) / K);
+  }
+  return out;
+}
+
+/** A head one unit high (chin to crown) about its middle, facing +x, the eyes on its middle line. The skull and the
+ *  jaw are two ellipsoids joined softly (the cranium broad behind, the face and jaw a block in front and below), read
+ *  along rays from the middle; on them a carver's planes and features, all soft (no hard edge anywhere: the old head's
+ *  creased rows read as a visor's slit): the brow over shallow sockets with the eyeballs in them (the eyes are read by
+ *  the brow's shade), the cheekbones, the nose a wedge with its wings, the lips and the line between them, the chin,
+ *  the ears. Then the hair as a mass proud of the skull from a hairline, carved in curls or strands, and the beard
+ *  grown from the cheeks and the jaw (one surface with the face, so its edge is soft) and drawn down below the chin,
+ *  combed in locks or curled. Everything is reckoned from the place on the head, never from the angle round it, so
+ *  the crown and the underside stay closed. Each vertex carries how sunk it is (the grime's hollows: under the brow,
+ *  between the locks, the mouth's line) in its v, as the drapery does, for carveShelter. */
 function head(r: Res, o: HeadOpts): Mesh {
-  const [nT, nA] = r.head, g: V3[][] = [];
+  const [nT, nA] = r.head, fine = r.fine, L = o.beard;
+  const hollows = new Map<string, number>();
+  // the rows closer through the face (and the beard's length, when there is one); the columns a little closer in front
+  const alphas = warp(nA, 1e-4, Math.PI - 1e-4, (a) => 1 + 0.9 * bump((a - 1.95) / 0.55) + (L ? 0.7 * bump((a - 2.75) / 0.35) : 0));
+  const thetas = Array.from({ length: nT + 1 }, (_, k) => { const t = -Math.PI + (TAU * k) / nT; return t - 0.2 * Math.sin(t); });
+  // the hair's carving: lobes round the head and their period down it (fine enough for the facets to hold them)
+  const curly = o.hair === 'curls' || o.hair === 'tonsure';
+  const lobes = Math.round(nT / (curly ? 4 : 3)), period = (4.2 * Math.PI) / nA;
   const at = (alpha: number, th: number): V3 => {
-    const sa = Math.sin(alpha);
-    const y0 = 0.5 * Math.cos(alpha), x0 = 0.44 * sa * Math.cos(th), z0 = 0.37 * sa * Math.sin(th);
-    const low = Math.max(0, -y0) / 0.5, face = ss(-0.05, 0.25, x0);
-    // the face a plane, as a carver blocks it out before the features: the skull's round cut off at the front from
-    // the brow to the chin (a soft minimum), so the cheeks turn back from it at an edge the light finds
-    const band = ss(0.24, 0.16, y0) * ss(-0.42, -0.3, y0);
-    // (and the crown a little lower than an egg's: a carved head is broad across the temples)
-    let x = x0 > 0 ? lerp(x0, -0.018 * Math.log(Math.exp(-x0 / 0.018) + Math.exp(-0.355 / 0.018)), band) : x0, y = y0 > 0 ? y0 * 0.9 : y0, z = z0 * (1 + 0.06 * ss(0.0, 0.3, y0));
-    // the jaw narrows toward the chin; behind and under the skull the neck takes over
-    z *= 1 - 0.3 * low ** 1.5;
-    if (x0 < 0) x *= 1 - 0.38 * low;
-    // the face's planes
-    let dx = (0.05 + 0.03 * (o.brow ?? 0)) * bump((y0 - 0.075) / 0.045) * bump(z0 / 0.26);
-    dx -= 0.09 * bump((y0 + 0.01) / 0.045) * (bump((z0 - 0.13) / 0.055) + bump((z0 + 0.13) / 0.055));
-    dx += 0.15 * ss(0.05, -0.16, y0) * (1 - ss(-0.16, -0.21, y0)) * bump(z0 / 0.05) + 0.03 * bump((y0 - 0.02) / 0.05) * bump(z0 / 0.05);
-    dx -= 0.02 * bump((y0 + 0.28) / 0.03) * bump(z0 / 0.1);
-    if (!o.beard) dx += 0.03 * bump((y0 + 0.4) / 0.05) * bump(z0 / 0.12);
-    x += dx * face;
-    // the cheekbones a little out, the temples a little in
-    z *= 1 + 0.07 * bump((y0 + 0.07) / 0.08) * face - 0.05 * bump((y0 - 0.12) / 0.07) * face;
-    // the hair: a mass proud of the skull from the hairline back, curls on it close up
-    const back = 1 - face;
-    const hair = o.hair === 'bald'
-      ? back * ss(-0.3, -0.12, y0) * (1 - ss(0.18, 0.3, y0))
-      : Math.max(ss(0.14, 0.165, y0), back * ss(-0.3, -0.18, y0), ss(0.18, 0.26, Math.abs(z0)) * ss(-0.12, 0.0, y0));
-    let swell = 0.065 * hair;
-    if (r.fine && o.hair !== 'cap') swell += 0.035 * hair * Math.sin(x0 * 31 + 1.3) * Math.sin(z0 * 37) * Math.sin(y0 * 29 + 0.7);
-    // (a bearded jaw a little fuller, and the moustache over the mouth; the beard itself is its own mass, `beard`)
-    if (o.beard) {
-      z *= 1 + 0.08 * ss(-0.1, -0.3, y0) * face;
-      x += 0.035 * bump((y0 + 0.235) / 0.035) * bump(z0 / 0.13) * face;
+    const d: V3 = [Math.sin(alpha) * Math.cos(th), Math.cos(alpha), Math.sin(alpha) * Math.sin(th)];
+    const rad = blend(rayEllipsoid(d, [-0.03, 0.08, 0], [0.43, 0.42, 0.34]), rayEllipsoid(d, [0.08, -0.19, 0], [0.285, 0.31, 0.285]), 0.26);
+    const x0 = d[0] * rad, y0 = d[1] * rad, z0 = d[2] * rad, az = Math.abs(z0);
+    let x = x0, y = y0, z = z0, sunk = 0;
+    // behind and under the skull the nape draws in to the neck
+    const low = ss(-0.12, -0.45, y0);
+    if (x0 < 0) x *= 1 - 0.3 * low;
+    // the face's features, on its front only
+    const fw = ss(0.1, 0.27, x0);
+    const nw = lerp(0.075, 0.038, ss(-0.2, 0.06, y0)), sharp = fine ? 1 : 1.5;
+    let dx = 0;
+    // the brow: a broad ridge, and over each eye its arch
+    dx += (0.03 + 0.025 * (o.brow ?? 0)) * bump((y0 - 0.088) / 0.045) * bump(z0 / 0.24);
+    // the sockets, shallow and broad, deepest under the brow and at the inner corner; the eyeballs in them
+    const eyeZ = (az - 0.12) / 0.075;
+    dx -= 0.048 * bump((y0 - 0.02) / 0.058) * bump(eyeZ) + 0.012 * bump((y0 - 0.03) / 0.04) * bump((az - 0.065) / 0.03);
+    dx += 0.028 * bump((y0 + 0.004) / 0.032) * bump((az - 0.12) / 0.048);
+    sunk += 0.12 * bump((y0 - 0.045) / 0.035) * bump(eyeZ / 0.9);
+    // the cheekbones out, and a little hollow under them
+    dx += 0.02 * bump((y0 + 0.07) / 0.06) * bump((az - 0.2) / 0.08) - 0.01 * bump((y0 + 0.2) / 0.06) * bump((az - 0.19) / 0.07);
+    // the nose: a wedge from between the brows to its tip, narrow at the bridge, its underside turning back to the lip
+    const hN = (y0 > -0.2 ? lerp(0.15, 0.035, ss(-0.2, 0.07, y0)) : 0.15 * ss(-0.25, -0.2, y0)) * ss(0.13, 0.07, y0);
+    dx += hN * bump(z0 / nw) + 0.034 * bump((y0 + 0.215) / 0.03) * bump((az - 0.055) / 0.028);
+    sunk += 0.1 * bump((y0 + 0.245) / 0.02) * bump(z0 / 0.06);
+    // the mouth: the muzzle forward, the upper lip, the line between the lips (shallow), the lower lip, the hollow
+    // under it, and the chin
+    dx += 0.03 * bump((y0 + 0.29) / 0.075) * bump(z0 / 0.14);
+    dx += 0.016 * bump((y0 + 0.272) / 0.022) * bump(z0 / 0.075);
+    dx -= (fine ? 0.018 : 0.012) * bump((y0 + 0.3) / (0.013 * sharp)) * bump(z0 / 0.064);
+    sunk += 0.1 * bump((y0 + 0.3) / (0.015 * sharp)) * bump(z0 / 0.062);
+    dx += 0.02 * bump((y0 + 0.325) / 0.02) * bump(z0 / 0.065);
+    dx -= 0.014 * bump((y0 + 0.36) / 0.022) * bump(z0 / 0.08);
+    dx += 0.03 * bump((y0 + 0.415) / 0.04) * bump(z0 / 0.09);
+    x += dx * fw;
+    // the cheeks a little broad, the temples a little in (on the face only: scaled round the side of the head this made
+    // a band from the eye to the ear)
+    z *= 1 + (0.04 * bump((y0 + 0.08) / 0.08) - 0.03 * bump((y0 - 0.14) / 0.07)) * ss(0.24, 0.34, x0);
+    // the ears, on the sides a little behind the middle, the bowl of each a hollow
+    const ear = bump((y0 + 0.03) / 0.09) * bump((x0 + 0.03) / 0.065) * ss(0.2, 0.28, az);
+    const bowl = bump((y0 + 0.04) / 0.045) * bump((x0 + 0.015) / 0.032) * ss(0.2, 0.28, az);
+    z += Math.sign(z0) * (0.042 * ear - 0.014 * bowl);
+    sunk += 0.22 * bowl;
+    // the hair: a mass proud of the skull from the hairline back
+    const c = x0 / Math.max(1e-6, Math.hypot(x0, z0));
+    // (the hairline: high over the brow, a corner at each temple, down in front of the ear to the sideburn, over the ear
+    // and down behind it to the nape; long locks fall over the ears and lower behind)
+    const temple = lerp(0.17, 0.27, ss(0.45, 1, c)), side = lerp(-0.06, temple, ss(0.18, 0.42, c));
+    // (an arch over each ear: a level edge there read as a band round the head)
+    let hl = Math.max(c >= 0.18 ? side : lerp(0.0, -0.32, ss(-0.25, -0.95, c)), -0.06 + 0.17 * bump((c + 0.03) / 0.11));
+    if (o.hair === 'locks') hl = c >= 0.18 ? side : lerp(-0.06, -0.45, ss(0.18, -0.9, c));
+    let hw = ss(hl - 0.02, hl + 0.08, y0);
+    if (o.hair === 'tonsure') hw *= ss(0.4, 0.33, y0);
+    if (o.hair === 'bald') hw *= ss(0.2, 0.04, y0 + 0.16 * (c + 1)) * ss(0.42, 0.2, c);
+    const T = { curls: 0.072, locks: 0.07, short: 0.036, tonsure: 0.066, bald: 0.06 }[o.hair];
+    // the carving on it: the lobes round the head whorl from the crown; none at the crown itself (it stays closed)
+    const crown = ss(0.1, 0.8, alpha);
+    const a2 = ((th + 0.55 * alpha) * lobes) / TAU, a1 = alpha / period;
+    let lock: number;
+    if (curly) lock = 2 * (0.5 + 0.5 * Math.cos(TAU * (a1 + 0.13 * Math.sin(3 * th + 2 * alpha))) * Math.cos(TAU * (a2 + 0.1 * Math.sin(2 * th - 3 * alpha)))) ** 1.6 - 0.75;
+    else lock = 2 * pipes(TAU * (a2 + 0.12 * Math.sin(3 * alpha))) - 1.45 + 0.25 * Math.cos(TAU * a1 * 0.5);
+    lock *= crown;
+    // (long locks fuller toward the nape, and curling out where they end)
+    const fall = o.hair === 'locks' ? 0.04 * ss(0.1, -0.25, y0) * ss(0.2, -0.4, c) : 0;
+    const hairT = hw * (T + fall + T * (o.hair === 'short' ? 0.2 : 0.36) * lock);
+    sunk += hw * 0.24 * Math.max(0, -lock);
+    // the beard: grown from the sideburns, the cheeks and the upper lip, over the jaw; the lower lip shows through
+    let beardT = 0;
+    if (L) {
+      // (its upper edge from the moustache across the cheek, then up in front of the ear to meet the hair; none behind
+      // the jaw's angle, except under the jaw, where the angle round is not defined and the beard is whole)
+      const top = c > 0.42 ? lerp(-0.25, -0.12, ss(0.95, 0.6, c)) : lerp(-0.12, 0.1, ss(0.42, 0.24, c));
+      const under = ss(-0.36, -0.46, y0);
+      let wb = ss(top + 0.02, top - 0.07, y0) * lerp(ss(0.1, 0.24, c), 1, under) * ss(-0.26, 0.06, x0);
+      wb *= 1 - 0.55 * bump((y0 + 0.318) / 0.026) * bump(z0 / 0.055);
+      const ab = Math.atan2(z0, Math.max(0.02, x0 + 0.1));
+      const strands = o.curlyBeard
+        ? Math.cos(TAU * (y0 / (fine ? 0.07 : 0.11))) * Math.cos(ab * nT * 0.25)
+        : 2 * pipes(ab * nT * 0.37 + 2.2 * y0) - 1.45;
+      const tache = bump((y0 + 0.268 + 0.9 * az * az) / 0.024) * bump((az - 0.07) / 0.06);
+      beardT = wb * (0.045 + 0.042 * ss(-0.26, -0.42, y0) + 0.028 * strands * ss(-0.12, -0.24, y0 - 0.25 * az) + 0.03 * tache);
+      sunk += wb * 0.2 * Math.max(0, -strands) * ss(-0.22, -0.3, y0);
     }
-    return [x * (1 + swell), y + y0 * swell * 0.6, z * (1 + swell)];
+    // the hair and the beard out along the ray
+    const grow = smax(hairT, beardT, 0.03) - 0.015;
+    x += d[0] * grow; y += d[1] * grow; z += d[2] * grow;
+    if (L) {
+      // drawn down under the chin to its length, coming forward off the throat and narrowing to its end
+      const pull = ss(-0.3, -0.49, y0) * ss(-0.1, 0.2, x0) * (0.35 + 0.65 * bump(z0 / (o.curlyBeard ? 0.24 : 0.18)));
+      y -= L * pull * 1.05;
+      x += 0.1 * L * pull;
+      z *= 1 - (o.curlyBeard ? 0.3 : 0.45) * pull;
+    }
+    // (and the crown a little lower than an egg's: a carved head is broad across the temples; eased in, since a scale
+    // that starts at once makes a crease all round the head at the eyes, which the old head had)
+    if (y > 0) y -= 0.08 * y * ss(0, 0.45, y);
+    const q: V3 = [x, y, z];
+    hollows.set(q.join(), Math.min(0.6, sunk));
+    return q;
   };
-  for (let k = 0; k <= nT; k++) {
-    const th = (k / nT) * TAU, col: V3[] = [];
-    for (let j = 0; j <= nA; j++) { const u = j / nA; col.push(at(Math.max(1e-4, Math.min(Math.PI - 1e-4, 0.5 * Math.PI * (1 - u) + 0.5 * Math.acos(2 * u - 1))), th)); }
-    g.push(col);
-  }
-  return skin(g, { joinI: true, crease: 85 });
-}
-
-/** A beard in the head's units: a shell laid over the jaw from the cheeks (high at the sides, under the lip at the
- *  middle) down to a blunt point `len` below the chin, round in front, its back tucked into the jaw and the neck;
- *  grooved in locks close up. */
-function beard(r: Res, len: number): Mesh {
-  const cols = r.fine ? 14 : 7, rows = r.fine ? 7 : 4, g: V3[][] = [];
-  for (let k = 0; k <= cols; k++) {
-    const a = -1.6 + (3.2 * k) / cols, c = Math.cos(a), s = Math.sin(a);
-    const col: V3[] = [];
-    for (let j = 0; j <= rows; j++) {
-      const t = j / rows;
-      // from the bottom up: the point, the chin, the jaw, the cheeks (higher at the sides than in the middle)
-      const y = lerp(-0.5 - len, lerp(-0.33, -0.1, Math.abs(s)), t ** 0.8);
-      const w = lerp(0.08, 0.33, Math.sin(Math.PI * 0.5 * Math.min(1, t * 1.5)));
-      // (it leaves the face flush at its top edge and stands out most over the chin)
-      const d = (t < 0.65 ? lerp(0.07, 0.2, t / 0.65) : lerp(0.2, 0.12, (t - 0.65) / 0.35)) + (r.fine ? 0.014 * Math.sin(a * 9) * (1 - t * 0.7) : 0);
-      col.push([0.2 + d * c, y, w * s]);
-    }
-    g.push(col);
-  }
-  return skin(g, { crease: 80 });
+  // (each column from the underside up to the crown: the skin's outside is then the head's outside)
+  const g: V3[][] = thetas.map((th) => alphas.map((a) => at(a, th)).reverse());
+  const m = skin(g, { joinI: true, crease: 179 });
+  for (let v = 0; v < m.vertices; v++) m.t[v * 2 + 1] = -1 - (hollows.get([m.p[v * 3], m.p[v * 3 + 1], m.p[v * 3 + 2]].join()) ?? 0);
+  return m;
 }
 
 /** A bishop's mitre over a head (in the head's units): from the band round the brow up to its two peaks over the brow
- *  and the nape, each panel pointed like a shield, the cleft between them at the sides. */
+ *  and the nape, each panel pointed like a shield, the cleft between them at the sides; and its two lappets, the
+ *  bands that hang from the back of it over the hair and the nape onto the shoulders. */
 function mitre(r: Res): Mesh {
   const n = r.head[0], rows = r.fine ? 7 : 4, g: V3[][] = [];
   for (let k = 0; k <= n; k++) {
     const th = (k / n) * TAU, c = Math.cos(th), s = Math.sin(th);
-    const xt = Math.sign(c) * 0.45 * Math.abs(c) ** 0.35, zt = 0.37 * s, yt = 0.6 + 0.62 * (1 - Math.abs(s) ** 1.6);
+    const xt = Math.sign(c) * 0.46 * Math.abs(c) ** 0.35, zt = 0.4 * s, yt = 0.62 + 0.62 * (1 - Math.abs(s) ** 1.6);
     const col: V3[] = [];
     for (let j = 0; j <= rows; j++) {
       const t = j / rows, band = r.fine && t < 0.2 ? 1.035 : 1;
-      col.push([lerp(0.47 * c * band, xt, t), lerp(0.2, yt, t), lerp(0.385 * s * band, zt, t)]);
+      col.push([lerp((c > 0 ? 0.43 : 0.53) * c * band, xt, t), lerp(0.2, yt, t), lerp(0.405 * s * band, zt, t)]);
     }
     g.push(col);
   }
-  return skin(g, { joinI: true, crease: 50 });
+  const m = skin(g, { joinI: true, crease: 50 });
+  // the lappets: down the back of the head, in at the nape, out over the mantle; a little wider at their fringed ends
+  const path: V3[] = [[-0.53, 0.24, 0], [-0.55, -0.02, 0], [-0.48, -0.3, 0], [-0.46, -0.6, 0], [-0.6, -0.9, 0]];
+  for (const side of [-1, 1]) {
+    const strip: V3[][] = path.map(([x, y], k) => {
+      const w = 0.055 + 0.012 * k, zc = side * (0.12 + 0.02 * k);
+      return [[x, y, zc - w], [x, y, zc + w]];
+    });
+    m.add(skin(strip, { crease: 80 }).backed(0.012));
+  }
+  return m;
 }
 
 // --- arms and hands ----------------------------------------------------------------------------------------------------
@@ -338,44 +445,46 @@ function sleeve(r: Res, sh: V3, el: V3, wr: V3, seed: number): Mesh {
 }
 
 type HandPose = 'open' | 'bless' | 'fist' | 'flat';
-/** A right hand from the wrist (origin) along +x, the back of the hand +y, the thumb on -z; a left one is the
- *  mirror. A flattened bar for the palm; the fingers one mitten far off, parted close up; the thumb its own. */
+/** A right hand from the wrist (origin) along +x, the back of the hand +y, the palm -y, the thumb on -z; a left one is
+ *  the mirror. A flattened bar for the palm; four fingers and a thumb of their own at every level (fewer sides far
+ *  off), so a hand reads as a hand and not a ball: in a fist the fingers close round what it holds, the knuckles a
+ *  ridge over it and the thumb across the fingers' middle joints; open, they lie together and curl a little; in
+ *  blessing the first two stand and the last two fold to the palm, the thumb against them. */
 function hand(r: Res, pose: HandPose): Mesh {
-  const sides = r.fine ? 8 : 6, m = new Mesh();
+  const sides = r.fine ? 8 : 6, fs = r.fine ? 6 : 4, m = new Mesh();
   const flat = matScale(1, 0.43, 1);
   const bar = (line: V3[], radii: number[], sd = sides) => tube(line, (k) => radii[k], sd, [0, 1, 0], { crease: 70 });
-  const thumb = (tip: V3, mid: V3) => tube([[0.01, -0.004, -0.016], mid, tip], (k) => [0.0085, 0.007, 0.0045][k], r.fine ? 6 : 4, [0, 1, 0], { crease: 70 });
+  const digit = (line: V3[], r0: number, r1: number) => tube(line, (k) => lerp(r0, r1, k / (line.length - 1)), fs, [0, 1, 0], { crease: 100 });
+  // the fingers across the hand, the first by the thumb: where each leaves the palm, its length, its thickness
+  const fingers: [number, number, number][] = [[-0.0112, 0.04, 0.0072], [-0.0036, 0.044, 0.0074], [0.0041, 0.041, 0.007], [0.0112, 0.033, 0.0062]];
+  m.add(bar([[-0.012, 0, 0], [0.02, 0, 0], [0.044, 0, 0]], [0.019, 0.023, 0.022]), flat);
   if (pose === 'fist') {
-    m.add(bar([[-0.012, 0, 0], [0.02, 0, 0], [0.04, 0, 0]], [0.019, 0.022, 0.022]), flat);
-    // the fingers wrapped round what the hand holds, which passes along z through (0.05, -0.012)
-    m.add(ball(1, 0, sides, r.fine ? 6 : 4), matMul(matTranslate(0.05, -0.008, 0), matScale(0.022, 0.02, 0.026)));
-    m.add(thumb([0.054, 0.008, -0.016], [0.034, 0.006, -0.026]));
+    // round the held line (along z through C), from the knuckles over its far side and back under it to the palm
+    const C: [number, number] = [0.052, -0.01];
+    const angles = r.fine ? [118, 72, 28, -18, -64, -110] : [112, 40, -35, -105];
+    fingers.forEach(([z, l, t], q) => {
+      const R = 0.0135 + 0.0004 * q, wrap = q === 3 ? 0.85 : 1;
+      const line: V3[] = [[0.036, 0.003, z], ...angles.map((a): V3 => { const b = (a * wrap * Math.PI) / 180; return [C[0] + R * Math.cos(b), C[1] + R * Math.sin(b), z * 1.05]; })];
+      m.add(digit(line, t * (l / 0.042) ** 0.3, t * 0.82));
+    });
+    m.add(digit([[0.008, -0.007, -0.019], [0.032, -0.024, -0.025], [0.056, -0.033, -0.017], [0.068, -0.032, -0.006]], 0.0088, 0.0058));
     return m;
   }
-  const curl = pose === 'flat' ? 0 : 0.006;
-  if (!r.fine) {
-    // far off: the palm and the fingers together as one tapering mitten, the blessing's two fingers on their own
-    if (pose === 'bless') {
-      m.add(bar([[-0.012, 0, 0], [0.025, 0, 0], [0.05, 0, 0]], [0.019, 0.023, 0.02]), flat);
-      m.add(bar([[0.045, 0, -0.006], [0.07, 0.001, -0.006], [0.092, 0, -0.006]], [0.011, 0.01, 0.003], 5), matScale(1, 0.6, 1));
-      m.add(ball(1, 0, 5, 3), matMul(matTranslate(0.052, -0.01, 0.008), matScale(0.014, 0.011, 0.012)));
-    } else {
-      m.add(bar([[-0.012, 0, 0], [0.025, 0, 0], [0.05, 0, 0], [0.075, -curl * 0.5, 0], [0.096, -curl, 0]], [0.019, 0.023, 0.022, 0.018, 0.004]), flat);
-    }
-    m.add(thumb([0.052, -0.008, -0.03], [0.034, -0.007, -0.03]));
-    return m;
-  }
-  // close up: four fingers from the knuckles, a little apart, curling toward the palm
-  m.add(bar([[-0.012, 0, 0], [0.025, 0, 0], [0.052, 0, 0]], [0.019, 0.023, 0.022]), flat);
-  const fingers: [number, number][] = [[-0.0115, 0.04], [-0.0035, 0.044], [0.0045, 0.041], [0.012, 0.033]];
-  fingers.forEach(([z, l], q) => {
+  const curl = pose === 'flat' ? 0.15 : 0.45;
+  fingers.forEach(([z, l, t], q) => {
     const folded = pose === 'bless' && q >= 2;
-    const line: V3[] = folded
-      ? [[0.048, 0, z], [0.062, -0.008, z], [0.058, -0.02, z * 0.7]]
-      : [[0.048, 0, z], [0.048 + l * 0.55, -curl * 0.4, z * 1.05], [0.048 + l, -curl, z * 1.1]];
-    m.add(tube(line, (k) => [0.0058, 0.0052, 0.004][k], 5, [0, 1, 0], { crease: 70 }));
+    const n = r.fine ? 4 : 3, line: V3[] = [[0.038, 0.001, z * 0.95]];
+    for (let k = 1; k <= n; k++) {
+      // each joint bends the finger further toward the palm; a folded finger turns right back under
+      const a = folded ? (k / n) * 2.4 : (k / n) ** 1.3 * curl, s = (l / n) * (folded ? 0.62 : 1);
+      const p = line[k - 1];
+      line.push([p[0] + s * Math.cos(a), p[1] - s * Math.sin(a), z * (1 + 0.04 * k * (pose === 'open' ? 1 : 0.1))]);
+    }
+    m.add(digit(line, t, t * 0.78));
   });
-  m.add(thumb(pose === 'bless' ? [0.056, -0.016, -0.002] : [0.054, -0.008, -0.03], pose === 'bless' ? [0.036, -0.012, -0.022] : [0.034, -0.007, -0.03]));
+  m.add(pose === 'bless'
+    ? digit([[0.008, -0.006, -0.019], [0.03, -0.014, -0.024], [0.05, -0.02, -0.01], [0.058, -0.022, 0.002]], 0.0088, 0.0058)
+    : digit([[0.008, -0.005, -0.019], [0.03, -0.01, -0.03], [0.048, -0.012, -0.034], [0.062, -0.013, -0.031]], 0.0088, 0.0055));
   return m;
 }
 
@@ -459,7 +568,6 @@ function bodyOf(r: Res, seed: number, h: HeadOpts, yaw: number, bow: number, mit
   const m = drapery(r, seed);
   m.add(lathe([[0.031, 0.8], [0.032, 0.84], [0.031, 0.87], [0.026, 0.89]], { segments: r.fine ? 12 : 7, crease: 60 }).moved(matTranslate(0.01, 0, 0)));
   m.add(head(r, h), headAt(yaw, bow));
-  if (h.beard) m.add(beard(r, h.beard), headAt(yaw, bow));
   if (mitred) m.add(mitre(r), headAt(yaw, bow));
   // the toes of both feet under the hem, the free foot forward and turned out
   for (const [x, z, a] of [[0.142, 0.055, 0.15], [0.152, -0.07, -0.35]] as [number, number, number][]) {
@@ -474,7 +582,7 @@ function kindOf(kind: Kind, r: Res): Mesh {
   let m: Mesh;
   if (kind === 'blessing') {
     // the right hand lifted in blessing, palm out; a book held on the left forearm against the hip; bearded
-    m = bodyOf(r, 1.3, { beard: 0.32, hair: 'curls' }, -0.12, 0.14);
+    m = bodyOf(r, 1.3, { beard: 0.32, hair: 'locks' }, -0.12, 0.14);
     m.add(sleeve(r, SHOULDER_R, [0.07, 0.62, 0.2], [0.13, 0.735, 0.178], 0.4));
     m.add(placeHand(r, { at: [0.13, 0.735, 0.178], a: [0.12, 1, -0.08], b: [-1, 0.12, 0], left: false, pose: 'bless' }));
     m.add(sleeve(r, SHOULDER_L, [0.03, 0.59, -0.175], [0.115, 0.575, -0.09], 1.9));
@@ -482,7 +590,7 @@ function kindOf(kind: Kind, r: Res): Mesh {
     m.add(book(0.07, 0.024, 0.1), matMul(matTranslate(0.142, 0.598, -0.07), matRotY(0.25), matRotZ(0.3)));
   } else if (kind === 'cross') {
     // a tall staff with a cross at its head in the right fist; the left hand on the breast; young, shaven
-    m = bodyOf(r, 2.7, { beard: 0, hair: 'cap' }, -0.05, 0.12);
+    m = bodyOf(r, 2.7, { beard: 0, hair: 'tonsure' }, -0.05, 0.12);
     const wr: V3 = [0.1, 0.655, 0.21];
     m.add(sleeve(r, SHOULDER_R, [0.045, 0.6, 0.2], wr, 0.9));
     const f = fist(wr, [0, -1, 0], [0, 0, 1], false);
@@ -492,7 +600,7 @@ function kindOf(kind: Kind, r: Res): Mesh {
     m.add(placeHand(r, { at: [0.105, 0.68, -0.075], a: [0.15, 0.3, 1], b: [1, 0, -0.1], left: true, pose: 'flat' }));
   } else if (kind === 'bishop') {
     // a bishop preaching: the right arm out over the square, the crozier in the left fist; the mitre; bearded
-    m = bodyOf(r, 0.6, { beard: 0.26, hair: 'cap' }, -0.3, 0.12, true);
+    m = bodyOf(r, 0.6, { beard: 0.26, hair: 'short', curlyBeard: true }, -0.3, 0.12, true);
     m.add(sleeve(r, SHOULDER_R, [0.075, 0.715, 0.25], [0.162, 0.765, 0.328], 0.2));
     m.add(placeHand(r, { at: [0.162, 0.765, 0.328], a: [0.62, 0.12, 0.78], b: [0.05, 1, -0.1], left: false, pose: 'open' }));
     const wr: V3 = [0.095, 0.55, -0.2];
@@ -534,7 +642,7 @@ const MADE = new Map<string, Mesh>();
  *  side; short curled hair and a short curled beard, looking down at the square. One unit high, as `figure`. */
 export function peter(detail: Detail = 'close'): Mesh {
   const r = RES[detail];
-  const m = bodyOf(r, 4.1, { beard: 0.2, hair: 'curls' }, -0.06, 0.16);
+  const m = bodyOf(r, 4.1, { beard: 0.2, hair: 'curls', curlyBeard: true }, -0.06, 0.16);
   const wr: V3 = [0.125, 0.645, 0.11];
   m.add(sleeve(r, SHOULDER_R, [0.06, 0.6, 0.19], wr, 0.3));
   const k = fist(wr, unit([0.7, 0, 0.6]), [0, 1, 0], false);
