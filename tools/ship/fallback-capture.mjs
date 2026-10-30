@@ -151,6 +151,10 @@ const STILL_MAX = 900 * 1024;
 /** The poster's heights in device px (2:1 each; fallback.ts and islands.astro pick by the window), and each one's cap. */
 const POSTER_SIZES = [1200, 1800, 2400];
 const POSTER_MAX = { 1200: 700 * 1024, 1800: 1300 * 1024, 2400: 2000 * 1024 };
+/** An island whose poster the common cap leaves softer than the live island, and its cap's factor: Wyoming's sage
+ *  (October 30, at its max-detail start view: SSIM 0.957 at 2400 within 2 MB, the twigs soft beside the live island's
+ *  at rung 0; with the intro on by default the poster is what reduced motion and save-data see). */
+const POSTER_MAX_K = { wyoming: 2.5 };
 /** Frames a second (--fps: 30, or 60): each frame is 60 / FPS steps of 1/60 s of island time. */
 const FPS = (() => { const i = process.argv.indexOf('--fps'); return i > 0 ? Number(process.argv[i + 1]) : 30; })();
 if (![30, 60, 72].includes(FPS)) throw new Error('--fps 30, 60 or 72');
@@ -878,7 +882,8 @@ async function stills(refPng, dir, name, want) {
 /** The poster at each of POSTER_SIZES from the frame (4800 x 2400 PNG): poster-<h>.avif at the lowest quality whose SSIM
  *  against the frame at that size reaches `want` (under POSTER_MAX), and poster-1200.jpg likewise; the old single
  *  poster.{avif,webp,jpg} removed. */
-async function posterStills(refPng, dir, want) {
+async function posterStills(refPng, dir, want, id) {
+  const k = POSTER_MAX_K[id] ?? 1;
   for (const ext of ['avif', 'webp', 'jpg']) rmSync(join(dir, `poster.${ext}`), { force: true });
   const out = {};
   for (const h of POSTER_SIZES) {
@@ -910,8 +915,8 @@ async function posterStills(refPng, dir, want) {
       writeFileSync(join(dir, `poster-${h}.${ext}`), pick.buf);
       return { bytes: pick.buf.length, q: pick.q, ssim: r3(pick.ssim), ...(short ? { short } : {}) };
     };
-    out[h] = { avif: await one('avif', (s, q) => s.avif({ quality: q, effort: 6 }), 40, 90, POSTER_MAX[h]) };
-    if (h === POSTER_SIZES[0]) out[h].jpg = await one('jpg', (s, q) => s.jpeg({ quality: q, mozjpeg: true }), 60, 95, POSTER_MAX[h] * 1.5);
+    out[h] = { avif: await one('avif', (s, q) => s.avif({ quality: q, effort: 6 }), 40, 90, POSTER_MAX[h] * k) };
+    if (h === POSTER_SIZES[0]) out[h].jpg = await one('jpg', (s, q) => s.jpeg({ quality: q, mozjpeg: true }), 60, 95, POSTER_MAX[h] * 1.5 * k);
   }
   return out;
 }
@@ -954,7 +959,7 @@ for (const id of only) {
       }
       const png = join(work, `${id}-${name}.png`);
       writeFileSync(png, await shot({ format: 'png' }));
-      still = name === 'poster' ? await posterStills(png, dir, f.want) : await stills(png, dir, name, f.want ?? was.film?.ssim0 ?? 0.97);
+      still = name === 'poster' ? await posterStills(png, dir, f.want, id) : await stills(png, dir, name, f.want ?? was.film?.ssim0 ?? 0.97);
       // the poster's own first paint: a 48 x 24 sketch, inline in the page (islands.astro), blurred until the still comes
       if (name === 'poster') tiny = `data:image/webp;base64,${(await sharp(png).resize(48, 24).webp({ quality: 50 }).toBuffer()).toString('base64')}`;
     } else {
