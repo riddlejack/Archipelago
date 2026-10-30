@@ -22,7 +22,7 @@ import * as THREE from 'three/webgpu';
 import { CELL, Field, PLACED, P_E, P_HUE, P_N, P_PLANT, P_RADIUS, P_SCALE, P_SLOPE_E, P_SLOPE_N, P_STALKS, P_UP, P_VAL, P_YAW, type Cell, type Look, type Trail } from './field';
 import { MAX_BLADES, MAX_WOOD } from './grow';
 import { buildLibrary, type Library } from './library';
-import { FEWEST, FULL, GRASS_CUT, GRASS_SINK, GRASS_WHOLE, SHRUB_CUT, grassDraw, grassKept, packLod, solve, tierOf, tierSizes } from './lod';
+import { FEWEST, FULL, GRASS_CUT, GRASS_SINK, GRASS_WHOLE, SHRUB_CUT, grassCap, grassDraw, grassKept, packLod, solve, tierOf, tierSizes } from './lod';
 import { FAR_K0, bakedPx, leafMaterial, packYaw, makeUniforms, shadeMaterial, woodMaterial, type GrassTint, type SageUniforms } from './materials';
 import { CHUNK, FarChunks, bakeFar, farMaterial, type FarAtlas } from './far';
 import { Batch, NAMES } from './batch';
@@ -76,6 +76,8 @@ export interface SageOptions {
   grassTint?: GrassTint;
   /** the share of its blades a tuft of grass is not thinned under (lod.ts GRASS_WHOLE, the default; 0 thins it as a shrub) */
   grassWhole?: number;
+  /** false: the grass's pixels handed to the far level as a shrub's are, where it has none (before October 30) */
+  grassReach?: boolean;
 }
 
 export interface SageStats {
@@ -224,6 +226,7 @@ export function createSage(o: SageOptions): Sage {
   const allowed = { triangles: o.triangles ?? 1_150_000 };
   const farWanted = o.far !== false;
   const grassWhole = o.grassWhole ?? GRASS_WHOLE;
+  const grassReach = o.grassReach !== false;
   const cuts = { minPx: o.minPx ?? SHRUB_CUT, grassPx: o.grassPx ?? (o.minPx !== undefined ? o.minPx * 2 : GRASS_CUT) };
   const debug: SageDebug = { detail: 1, reach: REACH_PX, heldBudget: HELD_BUDGET, heldMove: HELD_MOVE, heldEase: HELD_EASE, heldMargin: HELD_MARGIN, trace: false, audit: () => ({ keys: [], codes: [] }) };
   let lib: Library | null = null;
@@ -324,7 +327,7 @@ export function createSage(o: SageOptions): Sage {
       blocks = pc.blocks;
       stat.prepared = { placeMs: pc.placeMs, cellsMs: pc.cellsMs, cells: pc.cells.size, blocks: pc.blocks.length, at: P!.timings };
     }
-    const leaf = leafMaterial(l, U, o.grassTint ?? null), bark = woodMaterial(l, U), under = shadeMaterial(l, U, 0.03, false, ground);
+    const leaf = leafMaterial(l, U, o.grassTint ?? null, o.grassReach !== false), bark = woodMaterial(l, U), under = shadeMaterial(l, U, 0.03, false, ground);
     materials.push(leaf, bark, under);
     leaves = leafSizes.map((n) => new Batch(leafBase, n * 3, leaf, NAMES));
     wood = woodSizes.map((n) => new Batch(woodBase, n * 6, bark, NAMES));
@@ -638,7 +641,11 @@ export function createSage(o: SageOptions): Sage {
     // ---- the factor g (lod.ts solve, the same search, a slice at a time)
     const leafBudget = Math.max(50_000, budget - woodTris - shadeTris);
     /** blades plant i keeps at the factor gg (0: a tuft left out, lod.ts GRASS_WHOLE) */
-    const kept = (i: number, gg: number, gr?: { v: number }): number => (vDraw[i] >= 0 ? grassKept(want[i] * gg, all[i], vDraw[i], grassWhole, gr) : Math.max(FEWEST, Math.min(all[i], want[i] * gg)));
+    // (FAR GRASS: a tuft keeps no more than its blades a pixel wide show (lod.ts grassCap), and past the held ball it
+    // is left out by the held plants' factor, not the view's, so the meadow's tufts thin on as they did inside it,
+    // with no step at its edge; the held ones are counted as before)
+    const gGrass = grassReach && Hs ? Hs.g : -1;
+    const kept = (i: number, gg: number, gr?: { v: number }): number => (vDraw[i] >= 0 ? grassKept(want[i] * (gGrass >= 0 && !vHeld[i] ? gGrass : gg), all[i], vDraw[i], grassWhole, gr, grassReach ? grassCap(all[i], FULL * Math.sqrt(want[i] / all[i])) : Infinity) : Math.max(FEWEST, Math.min(all[i], want[i] * gg)));
     const total = (gg: number): number => {
       let t = 0;
       for (let i = 0; i < n; i++) { const k = kept(i, gg); if (k > 0) t += leafSizes[tierOf(leafSizes, k)]; }
@@ -817,7 +824,7 @@ export function createSage(o: SageOptions): Sage {
     for (let i = 0; i < m; i++) { const k = woodKept(i, woodPx); if (k) woodT += woodSizes[tierOf(woodSizes, k)] * 2; if (L.plants[hCell[i].plants[hOff[i] + P_PLANT]].woodCount) plantsWithWood++; }
     // the leaves within what is left
     const most = Math.max(25_000, budget - woodT - (shade ? plantsWithWood * 2 : 0));
-    const keptH = (i: number, gg: number, gr?: { v: number }): number => (hDraw[i] >= 0 ? grassKept(hWant[i] * gg, hAll[i], hDraw[i], grassWhole, gr) : Math.max(FEWEST, Math.min(hAll[i], hWant[i] * gg)));
+    const keptH = (i: number, gg: number, gr?: { v: number }): number => (hDraw[i] >= 0 ? grassKept(hWant[i] * gg, hAll[i], hDraw[i], grassWhole, gr, grassReach ? grassCap(hAll[i], FULL * Math.sqrt(hWant[i] / hAll[i])) : Infinity) : Math.max(FEWEST, Math.min(hAll[i], hWant[i] * gg)));
     const total = (gg: number): number => { let t = 0; for (let i = 0; i < m; i++) { const k = keptH(i, gg); if (k > 0) t += leafSizes[tierOf(leafSizes, k)]; } return t; };
     let target = 1;
     if (total(1) > most) {

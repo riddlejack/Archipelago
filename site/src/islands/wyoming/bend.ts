@@ -44,7 +44,9 @@
 // the sage on the stones;
 // &shore=0 no stony margin on the banks away from the bar (bar.ts shoreHand; before October 29); &grassTint=0 the
 // tufts straw on the meadow too (MEADOW_TUFT); &grassWhole=0 the tufts thinned as the shrubs are, not left out whole
-// (sage/lod.ts GRASS_WHOLE, 0.4; both before October 29);
+// (sage/lod.ts GRASS_WHOLE, 0.4; both before October 29); &grassReach=0 the tufts as before October 30: handed to the
+// sage's far level from 480 device px a metre (8.7 m at his window) though grass has no far cards, so none was seen past
+// it, and each blade drawn at its own width however thin on screen (sage/materials.ts FAR GRASS; the room's mount sets it);
 // &graze=8 the sage's far cards cut as the sight line grazes as the module's own (GRAZE_BEND's 4 keeps the far stand);
 // &sage=0 &trees=0 &still=0 &near=0 to take a part off; &world=all round two's whole valley; &below=valley; ?t= freezes
 // island time; &hold=0 lets the plants fill over the first frames (the old way; by default the first frame holds
@@ -941,7 +943,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         // where they thin out the meadow beyond is their colour (Jack, October 29: grass drew only in a ring close around the viewer); ?grassTint=0 the straw tufts as before
         const Tm = T;
         const meadowTint = Tm && q.get('meadow') !== '0' && q.get('grassTint') !== '0' ? { share: (en: N): N => texture(Tm.b, latUv(en, LAT)).level(0).b, colour: MEADOW_TUFT } : undefined;
-        sage = createSage({ heightAt: H, placement, look: 'a', wind: WIND, sun: toSun, bounds, minPx: sagePx, grassPx: q.has('grassPx') ? num('grassPx', VIEW.grassPx) : q.has('sagePx') ? undefined : VIEW.grassPx, triangles: tris, groundShade: true, ground: shadeGround, prepared: prep ?? undefined, grassTint: meadowTint, grassWhole: q.has('grassWhole') ? num('grassWhole', 0.4) : undefined });
+        sage = createSage({ heightAt: H, placement, look: 'a', wind: WIND, sun: toSun, bounds, minPx: sagePx, grassPx: q.has('grassPx') ? num('grassPx', VIEW.grassPx) : q.has('sagePx') ? undefined : VIEW.grassPx, triangles: tris, groundShade: true, ground: shadeGround, prepared: prep ?? undefined, grassTint: meadowTint, grassWhole: q.has('grassWhole') ? num('grassWhole', 0.4) : undefined, grassReach: q.get('grassReach') !== '0' });
         ctx.hold(sage.ready);
         sage.uniforms.grazeK.value = num('graze', GRAZE_BEND);
         sage.object.rotation.y = -Math.PI / 2;

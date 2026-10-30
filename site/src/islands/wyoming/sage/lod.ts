@@ -48,14 +48,26 @@ export function grassDraw(e: number, n: number): number {
  * share it is not thinned under, GRASS_WHOLE; 0 thins it as a shrub, as before October 29); and in `grown` how far
  * it has grown in (0..1).
  */
-export function grassKept(want: number, all: number, draw: number, whole: number, grown?: { v: number }): number {
+export function grassKept(want: number, all: number, draw: number, whole: number, grown?: { v: number }, cap = Infinity): number {
   const least = Math.min(all, Math.max(FEWEST, all * whole));
   const w = Math.min(all, want);
-  if (w >= least) { if (grown) grown.v = 1; return w; }
+  if (w >= least) { if (grown) grown.v = 1; return Math.min(w, cap); }
   const share = w / least;
   if (draw >= share) return 0;
   if (grown) grown.v = Math.min(1, (share - draw) / (0.3 * share));
-  return least;
+  return Math.min(least, cap);
+}
+
+/**
+ * FAR GRASS (October 30). The leaf material draws a blade of grass no narrower on screen than GRASS_MIN_PX and shows
+ * fewer of a tuft's blades where it widens them (materials.ts), so of a tuft at `sc` device px to a metre of its own
+ * frame it shows about all * GRASS_W * sc / GRASS_MIN_PX (GRASS_W: a blade record's mean width, metres). A tuft keeps
+ * no more than that, with GRASS_SPARE over (each blade is shown by its own number against the share): a tuft 30 m out
+ * keeps about a third of its blades where it had kept 0.4 of them and shown none. Never more than grassKept gives.
+ */
+export const GRASS_W = 0.0016, GRASS_MIN_PX = 1, GRASS_SPARE = 1.3;
+export function grassCap(all: number, sc: number): number {
+  return Math.min(all, Math.max(FEWEST, Math.ceil(all * Math.min(1, (GRASS_W * sc) / GRASS_MIN_PX) * GRASS_SPARE)));
 }
 
 /** the blade counts a draw may issue, ascending, each sqrt(2) times the last, ending at `most` */

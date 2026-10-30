@@ -400,6 +400,10 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   // the address says: the ground is drawn once into strips, so a rider or an elk would be frozen mid-stride in the
   // page or cut at a strip's seam. The island's own switches (touches/switch.ts), so off builds and fetches nothing.
   sp.set('riders', 'off'); sp.set('elk', 'off');
+  // (October 30) the island's grass past the eye (bend.ts &grassReach, sage/materials.ts FAR GRASS) is left out of the
+  // room's mount: from above at the room's 100 px a metre every tuft was handed to the far level and not drawn, and the
+  // room's ground is kept as he approved it that day. ?grassReach=1 draws them.
+  if (!sp.has('grassReach')) sp.set('grassReach', '0');
   const search = `?${sp.toString()}`;
   // (r10-wymount) The river's field (_wyoming-room-river.ts loadRiverField: three sheets and the flow fetched, the
   // level and flow carried over the banks, the bed's lattice) is started with the loading, beside the island's mount
