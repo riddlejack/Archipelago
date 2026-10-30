@@ -1,34 +1,34 @@
 {
- "made": "2026-10-29T23:51:40.166Z",
+ "made": "2026-10-30T17:01:52.726Z",
  "clips": {
   "rooms": {
-   "seconds": 51.9,
+   "seconds": 38.867,
    "cues": [
     0,
-    12.167,
-    24.1,
-    40.933
+    5.233,
+    17.167,
+    30.833
    ],
    "files": [
     {
      "w": 1280,
      "h": 800,
      "file": "rooms-1280.mp4",
-     "bytes": 6924168,
-     "crf": 32,
-     "src": "/_islands/explainer/rooms-1280.mp4?v=3f63e092"
+     "bytes": 6633874,
+     "crf": 29,
+     "src": "/_islands/explainer/rooms-1280.mp4?v=e7a76d43"
     },
     {
      "w": 720,
      "h": 540,
      "file": "rooms-720x540.mp4",
-     "bytes": 2604579,
-     "crf": 32,
-     "src": "/_islands/explainer/rooms-720x540.mp4?v=b1de4177"
+     "bytes": 2791710,
+     "crf": 28,
+     "src": "/_islands/explainer/rooms-720x540.mp4?v=2e1269ad"
     }
    ],
-   "poster": "/_islands/explainer/rooms.webp?v=83cf6715",
-   "posterPhone": "/_islands/explainer/rooms-phone.webp?v=d69b7f2f"
+   "poster": "/_islands/explainer/rooms.webp?v=7df423c1",
+   "posterPhone": "/_islands/explainer/rooms-phone.webp?v=260c9d51"
   },
   "enter": {
    "seconds": 36.783,
