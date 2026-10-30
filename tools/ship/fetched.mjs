@@ -13,7 +13,9 @@
 // MEDIA_BASE and MEDIA_DIR (deploy.sh): the media host's address in the build and the folder of the files it will
 // serve (lib/media.ts); its requests are answered from that folder here as the bucket answers them (the file, its
 // type, the CORS header), so the visits check what ships before anything goes up, and are recorded as media:<path>.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+// Answered so, a file skips the HTTP cache: the Enter prefetch of a film is fetched again by the room in the records,
+// where a real host's answer is reused (crossorigin prefetch then CORS fetch, checked against two servers October 30).
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { launch, sleep } from '../page-checks/cdp.mjs';
 import { ISLANDS_HREF } from './islands-href.mjs';
@@ -41,7 +43,9 @@ const answerMedia = (s, p) => {
   const headers = [{ name: 'Access-Control-Allow-Origin', value: origin ?? '*' }, { name: 'Vary', value: 'Origin' }];
   if (!existsSync(file)) return s.send('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 404, responseHeaders: headers, body: '' });
   const body = readFileSync(file);
-  headers.push({ name: 'Content-Type', value: TYPES[extname(file)] ?? 'application/octet-stream' }, { name: 'Content-Length', value: String(body.length) });
+  // the object's own headers as media-up.sh puts them: its type and an hour's cache
+  headers.push({ name: 'Content-Type', value: TYPES[extname(file)] ?? 'application/octet-stream' }, { name: 'Content-Length', value: String(body.length) },
+    { name: 'Cache-Control', value: 'public, max-age=3600' }, { name: 'Last-Modified', value: statSync(file).mtime.toUTCString() });
   return s.send('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 200, responseHeaders: headers, body: body.toString('base64') });
 };
 
