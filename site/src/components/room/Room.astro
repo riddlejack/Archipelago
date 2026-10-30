@@ -580,6 +580,18 @@ const variants = local ? (room.variants ?? []) : [];
     const shot = lay(note.src, pos);
     el.appendChild(shot);
     el.hidden = false;
+    // (October 30, the recorder's check 8: at 2560 x 1440 and 3840 x 2160 the room's first frame was his photograph's
+    // top third over the overlay's tone, whole a second later; pop 8.6 and 13.6 levels) A large photograph (3200 or 4096
+    // px) is still coming from the cache at the new page's first paint, and Chrome paints it as its bytes come, which
+    // also ends its paint holding (the island's page's last frame, the same photograph, kept on screen until the new
+    // page paints something). So while it is not whole the page paints nothing (at most PAINT_WAIT ms, under Chrome's
+    // half second of paint holding), and its first frame is the photograph decoded. ?arrivalwait=0: as before.
+    const PAINT_WAIT = 450;
+    if (!(shot.complete && shot.naturalWidth > 0) && shot.decode && new URLSearchParams(location.search).get('arrivalwait') !== '0') {
+      const root = document.documentElement;
+      root.style.visibility = 'hidden';
+      Promise.race([shot.decode().catch(() => undefined), new Promise((r) => setTimeout(r, PAINT_WAIT))]).then(() => { root.style.visibility = ''; });
+    }
     // The photograph holds still over the window for HOLD ms from when the island's page showed it (note.t), so it
     // reads as his photograph popping up before it moves into the room (a taste call: the director's, one number).
     const HOLD = 700;
