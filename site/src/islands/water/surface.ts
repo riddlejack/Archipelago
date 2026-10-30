@@ -291,6 +291,10 @@ const BLEND_OF: Record<Part, Draw> = { veil: 'multiply', light: 'add', whole: 'w
 const HALF_LAYER = 30;
 /** HALF: how much the read's contrast-adaptive sharpen adds after its Catmull-Rom (renderer.ts SHARPEN's). */
 const HALF_SHARPEN = 0.25;
+/** HALF, EDGES: the twelve texels round the four nearest (offsets from the first of them), read along the outline. */
+const HALF_RING: readonly (readonly [number, number])[] = [
+  [-1, -1], [0, -1], [1, -1], [2, -1], [-1, 0], [2, 0], [-1, 1], [2, 1], [-1, 2], [0, 2], [1, 2], [2, 2],
+];
 
 export interface WaterSurface {
   mesh: Mesh;
@@ -1303,6 +1307,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       // foam's lines keep more of their edge than a bilinear read leaves them. (lab: ?auwaterup=bilinear, one read)
       const HT: TslNode = texture(halfTarget.texture);
       const bilinear = ctx.query.get('auwaterup') === 'bilinear';
+      const edges = ctx.query.get('halfedges') !== '0';
       material.fog = false;
       material.fragmentNode = Fn(() => {
         const t: TslNode = HT.sample(screenUV).toVar();
@@ -1337,6 +1342,38 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
           const spread: TslNode = hi.rgb.sub(lo.rgb).div(hi.rgb.add(lo.rgb).add(1e-4));
           const gain: TslNode = F(1).sub(max(max(spread.x, spread.y), spread.z).mul(3)).clamp(0, 1).mul(uHalfSharpen);
           t.assign(cr.add(cr.sub(mean).mul(gain)).clamp(lo, hi));
+          // EDGES (October 29, Australia from his low view: a thin dark dashed line along the slab's seaward edge, the
+          // swell's crests in it). This draw covers the sheet at this pass's samples; the target holds the light's
+          // draw at its own, fewer, so along the sheet's outline against what lies past it (the crests on the open
+          // side, against the dome's sea) a pixel here can have no texel of the light's draw under it: the clear,
+          // (0, 0, 0, 1), which adds nothing and leaves the frame. The veil's draw (full resolution) has multiplied the
+          // frame there by its transmission, and under the open sides' fade by nothing (backdrop.ts: the light's draw
+          // brings the backdrop back), so the crests' tops went black. Now a texel the light's draw never reached is
+          // left out of the read: with one to three of the four nearest drawn, their mean; with none, the mean of the
+          // drawn ones in the ring of twelve round them (only along the outline: elsewhere all four are drawn and the
+          // read is as above). The light's draw always lays some light (the sky's mirror), so drawn means rgb over 0.
+          // (lab: ?halfedges=0, as before)
+          if (edges) {
+            const drawn = (s: TslNode): TslNode => select(s.r.add(s.g).add(s.b).greaterThan(1e-6), F(1), F(0));
+            const ca: TslNode = drawn(a);
+            const cb: TslNode = drawn(b);
+            const cd: TslNode = drawn(d);
+            const ce: TslNode = drawn(e);
+            const n: TslNode = ca.add(cb).add(cd).add(ce).toVar();
+            If(n.lessThan(3.5), () => {
+              const sum: TslNode = vec4(a.mul(ca).add(b.mul(cb)).add(d.mul(cd)).add(e.mul(ce))).toVar();
+              const k: TslNode = n.toVar();
+              If(k.lessThan(0.5), () => {
+                for (const [ox, oy] of HALF_RING) {
+                  const s: TslNode = HT.sample(t1.add(vec2(ox, oy)).mul(inv)).level(0);
+                  const c: TslNode = drawn(s);
+                  sum.addAssign(s.mul(c));
+                  k.addAssign(c);
+                }
+              });
+              t.assign(select(k.greaterThan(0.5), sum.div(max(k, 1)), t));
+            });
+          }
         }
         return vec4(t.rgb, F(1).sub(t.a));
       })();
