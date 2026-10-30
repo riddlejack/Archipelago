@@ -171,7 +171,8 @@ const tripKpNight = tripKp ? new Date(Date.parse(tripKp.start_utc) - 12 * 360000
   const hide = () => document.querySelectorAll<HTMLElement>('[data-dial-tipbox]').forEach((b) => (b.hidden = true));
   document.addEventListener('pointermove', (e) => {
     const t = tipOf(e.target);
-    if (t) show(t, e.clientX, e.clientY);
+    // (not while the trace is dragged: the minute moving under the hand is the reading)
+    if (t && !t.closest('[data-dial][data-dragging]')) show(t, e.clientX, e.clientY);
     else hide();
   });
   document.addEventListener('focusin', (e) => {
@@ -423,6 +424,13 @@ const tripKpNight = tripKp ? new Date(Date.parse(tripKp.start_utc) - 12 * 360000
   .dial__hitbox {
     fill: transparent;
     cursor: help;
+  }
+  /* where the sky plays the scrubber's minute the trace is a second handle on it (_night.ts) */
+  .dial[data-hand] .dial__trace .dial__hitbox {
+    cursor: ew-resize;
+  }
+  .dial[data-hand] .dial__trace {
+    touch-action: none;
   }
   .dial__trace,
   .dial__now {

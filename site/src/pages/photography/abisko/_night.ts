@@ -450,6 +450,62 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
   }
   playBtn?.addEventListener('click', () => setPlaying(!scrub.playing));
 
+  // The rail's dial: its trace is the scrubber's four nights over again, with the minute shown marked on it, and it
+  // looked like a second handle on the scrubber and was not (the photography film's recorder dragged it, October 29).
+  // Now it is one, where the scrubber is in the visitor's hand (the aurora section, from the opener on): a press or a
+  // drag along the trace sets the minute as the scrubber's own track does. In the ending, where nothing is in the
+  // visitor's hand, it stays a read-out (no drag cursor, its tooltip without the invitation).
+  const dialTrace = dial?.querySelector<SVGGElement>('.dial__trace') ?? null;
+  const dialSvg = dial?.querySelector<SVGSVGElement>(':scope > svg') ?? null;
+  const traceTip = dialTrace?.getAttribute('data-tip') ?? '';
+  let dialHand = false;
+  /** whether the dial's trace is a handle now: wherever the sky plays the scrubber's minute */
+  const syncHand = () => {
+    const on = wasStill ? stillDial !== 'ending' : mode === 'loop';
+    if (on === dialHand || !dial || !dialTrace) return;
+    dialHand = on;
+    dial.toggleAttribute('data-hand', on);
+    dialTrace.setAttribute('data-tip', on ? `${traceTip} Drag along it to replay the sky.` : traceTip);
+  };
+  const gAtDial = (clientX: number) => {
+    const r = dialSvg!.getBoundingClientRect();
+    const x = ((clientX - r.left) / Math.max(1, r.width)) * dgeo!.W;
+    const k = Math.max(0, Math.min(dgeo!.nights.length - 1, Math.floor((x + dgeo!.GAP / 2) / (dgeo!.NW + dgeo!.GAP))));
+    const u = clamp01((x - k * (dgeo!.NW + dgeo!.GAP)) / dgeo!.NW);
+    return toG(dgeo!.nights[k], dgeo!.M0 + u * (dgeo!.M1 - dgeo!.M0));
+  };
+  if (dialTrace && dialSvg && dgeo) {
+    let dialDrag = false;
+    dialTrace.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || !dialHand) return;
+      dialDrag = true;
+      scrub.dragging = true;
+      scrub.touched = true;
+      dial!.setAttribute('data-dragging', '');
+      dialTrace.setPointerCapture(e.pointerId);
+      const g = gAtDial(e.clientX);
+      if (Math.abs(g - clock.m) > JUMP) jumpTo(g);
+      else setScrub(g);
+      cue('aurora', { g: scrub.g });
+      e.preventDefault();
+    });
+    dialTrace.addEventListener('pointermove', (e) => {
+      if (dialDrag) { setScrub(gAtDial(e.clientX)); cue('aurora', { g: scrub.g }); }
+    });
+    const release = () => {
+      if (!dialDrag) return;
+      dialDrag = false;
+      dial!.removeAttribute('data-dragging');
+      cue('aurora-end');
+      scrub.dragging = false;
+      setAria(true);
+      setPlaying(true);
+    };
+    dialTrace.addEventListener('pointerup', release);
+    dialTrace.addEventListener('pointercancel', release);
+    dialTrace.addEventListener('lostpointercapture', release);
+  }
+
   // The ghost pointer (components/room/ghost.ts), once: the first time the scrubber's line is in the window, playing
   // and untouched, with the page at rest, a faint pointer takes its handle and drags it forward and back along the 20
   // March loop, so the sky above scrubs through those minutes as it does in the visitor's own hand ("Drag the line";
@@ -855,6 +911,7 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
       loadStars();
       wasStill = true;
       drawStills(st);
+      syncHand();
       return;
     }
     if (wasStill) {
@@ -960,6 +1017,7 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
       chJump = true;
     } else if (want !== mode || (!inHand && Math.abs(target - clock.m) > JUMP)) jumpReq = true;
     mode = want;
+    syncHand();
     if (jumpReq) {
       jumpReq = false;
       if (shownGain >= 0.02 && !hidden) startXfade(vw, vh);
