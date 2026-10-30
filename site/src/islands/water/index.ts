@@ -4,7 +4,7 @@
 // The warm start (warm.ts, round four): where pipeline/water_warm.mjs has baked this very sea (warm-states.ts, by its
 // fingerprint), its steady state is laid before the reveal (ctx.hold) and the clock starts at the bake's time;
 // `?warm=off` starts it still as before; `checks.warm()` says which happened.
-import type { IslandContext, IslandWater, PickEvent, WaterSpec } from '../types';
+import type { IslandContext, IslandWater, PickEvent, TslNode, WaterSpec } from '../types';
 import { createFoam, foamingOf } from './foam';
 import { createMirror, optionsOf, type Mirror, type MirrorStats } from './mirror';
 import { ROUTE, SLEEP, createRipples } from './ripples';
@@ -12,7 +12,7 @@ import { GRAVITY, createSolver, type SwellComponent } from './solver';
 import { loadRiver, riverStats, type RiverInfo, type RiverStats } from './river';
 import { makeSurface } from './surface';
 import { mountWalls } from './walls';
-import { makeBackdrop, seaIsFar } from './backdrop';
+import { makeBackdrop, seaCutMask, seaIsFar } from './backdrop';
 import { makeBedOccluder } from './occluder';
 import { floorShedOn } from '../governor';
 import { createWindSea, jonswap, seeded, spreadOf, type WindSea } from './windsea';
@@ -1593,6 +1593,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
     push: pushWater,
     toBackdrop: backdrop.amount,
     far: seaIsFar(ctx),
+    farMask: seaIsFar(ctx) ? (xz: TslNode) => seaCutMask(ctx, solver, xz) : null,
     get backdrop() {
       return backdrop.node;
     },

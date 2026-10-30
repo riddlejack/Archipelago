@@ -103,6 +103,7 @@ import {
   Fn,
   If,
   Loop,
+  abs,
   atan,
   attribute,
   cameraPosition,
@@ -152,7 +153,7 @@ import { FOAM_MAX, LACE, foamingOf, laceTexture, type Foam } from './foam';
 import { froth, type FrothLook } from './lace';
 import type { Ripples } from './ripples';
 import type { Mirror } from './mirror';
-import { fadeToBackdrop, openFadeOf, seaIsFar, type Backdrop, type Draw } from './backdrop';
+import { fadeToBackdrop, farSides, landCutSides, openFadeOf, seaCutMask, seaCutOf, seaIsFar, type Backdrop, type Draw } from './backdrop';
 import type { Solver } from './solver';
 import type { WindSea } from './windsea';
 import { FORWARD, INDEX, bedTransmittance, makeNearRipples } from './light';
@@ -1968,9 +1969,101 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
   const far = seaIsFar(ctx);
   const farMaterials: NodeMaterial[] = [];
   const farGeometries: BufferGeometry[] = [];
+  const farTargets: RenderTarget[] = [];
+  let stopShade: (() => void) | null = null;
   if (far) {
     const level = solver.level;
-    const E = solver.edges;
+    // (the open sides the far sea lies past: with `?seacut=line` not those the land is cut on, backdrop.ts)
+    const E = farSides(ctx, solver);
+    const cutMode = seaCutOf(ctx);
+    const cuts = landCutSides(ctx, solver);
+
+    // ---- the cape's shadow on the far sea (Jack's evening review, October 29: from high over the cape, the earlier rendered area cast a shadow on the sea, a sharp square reaching the island's edge). Sand to
+    // sea's hour is a low sun (19:09, 8 degrees up), and the cape's shadow runs some 1.6 km out over the sea: the
+    // slab's water took it from the engine's shadow map and the far sea took none, so it stopped on the slab's square.
+    // Here the island's heights are swept toward the sun from each texel of the region the shadow can fall on at the
+    // still level (the heights' rectangle and that rectangle carried down-sun as far as the highest ground throws its
+    // shadow, at most SHADE_REACH), SHADE_N texels a side: how far the ground stands over the ray to the sun, metres.
+    // Drawn again when the sun moves (a descent's), at most every third frame.
+    const SHADE_N = 768;
+    const SHADE_STEPS = 160;
+    const SHADE_REACH = 6000;
+    /** (metres of ground over the ray across which the shadow comes in: its penumbra) */
+    const SHADE_SOFT = 1.5;
+    let hMax = level;
+    for (let k = 0; k < fine.length; k++) hMax = Math.max(hMax, fine[k]!);
+    const shadeTarget = new RenderTarget(SHADE_N, SHADE_N, { type: HalfFloatType, format: RGBAFormat, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false, stencilBuffer: false, generateMipmaps: false });
+    shadeTarget.texture.name = 'water far shade';
+    farTargets.push(shadeTarget);
+    /** (x0, z0, width, depth): the region, world metres */
+    const uShadeAt = uniform(new Vector4(0, 0, 1, 1));
+    /** (toward the sun along the level: x, z; the ray's rise a metre; how far it goes before it is over the highest ground) */
+    const uShadeSun = uniform(new Vector4(1, 0, 1, 0));
+    const shadePass = fieldPass(
+      'water far shade pass',
+      Fn(() => {
+        const P: TslNode = vec2(uShadeAt.x, uShadeAt.y).add(screenCoordinate.xy.div(SHADE_N).mul(vec2(uShadeAt.z, uShadeAt.w))).toVar();
+        const d: TslNode = vec2(uShadeSun.x, uShadeSun.y).toVar();
+        // (where the ray crosses the heights' rectangle, short of where it is over the highest ground)
+        const dd: TslNode = vec2(select(d.x.lessThan(0), F(-1), F(1)).mul(max(abs(d.x), 1e-6)), select(d.y.lessThan(0), F(-1), F(1)).mul(max(abs(d.y), 1e-6)));
+        const ta: TslNode = vec2(-SW / 2, -SD / 2).sub(P).div(dd);
+        const tb: TslNode = vec2(SW / 2, SD / 2).sub(P).div(dd);
+        const t0: TslNode = max(max(min(ta.x, tb.x), min(ta.y, tb.y)), 0).toVar();
+        const t1: TslNode = min(min(max(ta.x, tb.x), max(ta.y, tb.y)), uShadeSun.w).toVar();
+        const over: TslNode = F(-100).toVar();
+        If(t0.lessThan(t1), () => {
+          const step: TslNode = t1.sub(t0).div(SHADE_STEPS).toVar();
+          Loop({ start: 0, end: SHADE_STEPS, type: 'int' }, ({ i }: { i: TslNode }) => {
+            const t: TslNode = t0.add(float(i).add(0.5).mul(step)).toVar();
+            const q: TslNode = P.add(d.mul(t));
+            const ci: TslNode = int(clamp(q.x.div(SW).add(0.5).mul(fw - 1).add(0.5), 0, fw - 1));
+            const cj: TslNode = int(clamp(q.y.div(SD).add(0.5).mul(fh - 1).add(0.5), 0, fh - 1));
+            over.assign(max(over, G.load(ivec2(ci, cj)).r.sub(t.mul(uShadeSun.z).add(level))));
+          });
+        });
+        return vec4(over, 0, 0, 0);
+      })(),
+    );
+    const shadeDir = new Vector3(Number.NaN, 0, 0);
+    let shadeWait = 0;
+    const drawShade = (): void => {
+      const sd = uSunDir.value;
+      const across = Math.hypot(sd.x, sd.z);
+      const tx = across > 1e-6 ? sd.x / across : 1;
+      const tz = across > 1e-6 ? sd.z / across : 0;
+      // (a sun at the horizon or under it throws its shadow as one a degree up would: the light goes out first)
+      const rise = Math.max(sd.y, 0.0175) / Math.max(across, 1e-6);
+      const top = (hMax - level) / rise;
+      const reach = Math.min(SHADE_REACH, top);
+      const x0 = Math.min(-SW / 2, -SW / 2 - tx * reach);
+      const x1 = Math.max(SW / 2, SW / 2 - tx * reach);
+      const z0 = Math.min(-SD / 2, -SD / 2 - tz * reach);
+      const z1 = Math.max(SD / 2, SD / 2 - tz * reach);
+      uShadeAt.value.set(x0, z0, x1 - x0, z1 - z0);
+      uShadeSun.value.set(tx, tz, rise, top);
+      const was = ctx.renderer.getRenderTarget();
+      ctx.renderer.setRenderTarget(shadeTarget);
+      shadePass.render(ctx.renderer);
+      ctx.renderer.setRenderTarget(was);
+      shadeDir.copy(sd);
+    };
+    drawShade();
+    stopShade = ctx.onFrame(() => {
+      if (uSunDir.value.angleTo(shadeDir) < 2e-4) return;
+      if (shadeWait > 0) {
+        shadeWait--;
+        return;
+      }
+      shadeWait = 2;
+      drawShade();
+    });
+    const SHT: TslNode = texture(shadeTarget.texture);
+    /** The cape's shadow at a world (x, z) on the level: 0 in it, 1 out of it. */
+    const shadeAt = (xz: TslNode): TslNode => {
+      const uv: TslNode = xz.sub(vec2(uShadeAt.x, uShadeAt.y)).div(vec2(uShadeAt.z, uShadeAt.w)).toVar();
+      const inside: TslNode = uv.x.greaterThan(0).and(uv.x.lessThan(1)).and(uv.y.greaterThan(0)).and(uv.y.lessThan(1));
+      return select(inside, F(1).sub(smoothstep(-SHADE_SOFT, SHADE_SOFT, SHT.sample(clamp(uv, 0, 1)).level(0).r)), F(1));
+    };
     /** The far sea's picture at a world point (its x and z; the still level), scene-linear, after the air. */
     const farPicture = (at: TslNode): TslNode => {
       const here: TslNode = vec2(at.x, at.z).toVar();
@@ -2027,14 +2120,16 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       const dd: TslNode = nh.mul(nh).mul(a2.sub(1)).add(1);
       const Dggx: TslNode = a2.div(dd.mul(dd).mul(Math.PI));
       const Fh: TslNode = F(F0).add(pow(F(1).sub(vh), 5).mul(1 - F0));
-      const glint: TslNode = uSun.mul(nl).mul(Dggx).mul(Fh).div(vh.mul(vh).mul(4));
-      const arriving: TslNode = uSun.mul(max(uSunDir.y, 0)).div(Math.PI).add(skyMean);
+      // (the sun's share, out of the cape's shadow)
+      const sunlit: TslNode = uSun.mul(shadeAt(here)).toVar();
+      const glint: TslNode = sunlit.mul(nl).mul(Dggx).mul(Fh).div(vh.mul(vh).mul(4));
+      const arriving: TslNode = sunlit.mul(max(uSunDir.y, 0)).div(Math.PI).add(skyMean);
       const column: TslNode = deep.mul(arriving).mul(F(1).sub(Fr));
       const lit: TslNode = column.add(mirror).add(glint);
       const air: TslNode = ctx.sky.haze(P);
       return lit.mul(air.a).add(air.rgb);
     };
-    const farMaterial = (name: string, opacity: TslNode | null): MeshBasicNodeMaterial => {
+    const farMaterial = (name: string, opacity: TslNode | null, gone: (() => TslNode) | null = null): MeshBasicNodeMaterial => {
       const m = new MeshBasicNodeMaterial({ fog: false, transparent: opacity !== null, depthWrite: opacity === null, side: DoubleSide });
       m.name = name;
       m.lights = false;
@@ -2043,7 +2138,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       farMaterials.push(m);
       // (the hand-over, as the slab's own draws have it: built with the material, so a backdrop the island sets in its
       // build is the one it goes over to)
-      if (backdrop) fadeToBackdrop(ctx, m, 'whole', backdrop);
+      if (backdrop) fadeToBackdrop(ctx, m, 'whole', backdrop, undefined, null, gone);
       return m;
     };
     // the sheet: a ring from a rectangle (the domain) out to FAR_REACH, the
@@ -2076,7 +2171,51 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       return g;
     };
     const inset = (open: boolean): number => (open ? FAR_BAND[0] + FAR_BAND[1] : 0);
-    const outside = new Mesh(ring(OX, OZ, OX + W, OZ + D), farMaterial('water far sea', null));
+    // (`?seacut=line`: the sheet cut on each land cut's line, carried on both ways, so its edge is the geometry's own
+    // and the frame's antialiasing takes it; the sides the cut leaves keep their box, walls.ts)
+    const keep: [number, number, number][] = []; // a x + b z + c >= 0
+    if (cutMode === 'line') {
+      if (cuts.mx) keep.push([1, 0, -OX]);
+      if (cuts.px) keep.push([-1, 0, OX + W]);
+      if (cuts.mz) keep.push([0, 1, -OZ]);
+      if (cuts.pz) keep.push([0, -1, OZ + D]);
+    }
+    const kept = (g: BufferGeometry): BufferGeometry => {
+      if (keep.length === 0) return g;
+      const p = g.getAttribute('position');
+      const ix = g.getIndex()!;
+      const out: number[] = [];
+      for (let k = 0; k < ix.count; k += 3) {
+        let poly: [number, number][] = [0, 1, 2].map((m) => [p.getX(ix.getX(k + m)), p.getZ(ix.getX(k + m))]);
+        for (const [a, b, c] of keep) {
+          const next: [number, number][] = [];
+          for (let m = 0; m < poly.length; m++) {
+            const u = poly[m]!;
+            const v = poly[(m + 1) % poly.length]!;
+            const su = a * u[0] + b * u[1] + c;
+            const sv = a * v[0] + b * v[1] + c;
+            if (su >= 0) next.push(u);
+            if (su >= 0 !== sv >= 0) {
+              const t = su / (su - sv);
+              next.push([u[0] + (v[0] - u[0]) * t, u[1] + (v[1] - u[1]) * t]);
+            }
+          }
+          poly = next;
+        }
+        for (let m = 1; m + 1 < poly.length; m++) for (const q of [poly[0]!, poly[m]!, poly[m + 1]!]) out.push(q[0], level, q[1]);
+      }
+      const h = new BufferGeometry();
+      h.setAttribute('position', new BufferAttribute(new Float32Array(out), 3));
+      farGeometries.push(h);
+      return h;
+    };
+    // (`?seacut=fade`: the sheet going over past each land cut's line to what stands behind it along the ray, the
+    // backdrop's hand-over (backdrop.ts), opaque: drawn see-through, the slab's earth under the still level showed
+    // through it as a dark block under the cut)
+    const outside = new Mesh(
+      kept(ring(OX, OZ, OX + W, OZ + D)),
+      farMaterial('water far sea', null, cutMode === 'fade' ? () => F(1).sub(seaCutMask(ctx, solver, positionWorld.xz)) : null),
+    );
     // the band over the open sides' last metres: its share by the distance in from the nearest open side
     const pw: TslNode = positionWorld;
     let dOpen: TslNode = F(1e6);
@@ -2117,7 +2256,13 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
     bowlMaterial.positionNode = positionLocal.mul(uFarR).add(cameraPosition);
     bowlMaterial.colorNode = farPicture(hit);
     // (under the horizon, the eye over the level, and past where the sheet is drawn)
-    bowlMaterial.opacityNode = smoothstep(-2e-5, -1e-5, ray.y.negate()).mul(select(cameraPosition.y.greaterThan(level), F(1), F(0))).mul(smoothstep(uFarCut.mul(0.97), uFarCut, reach));
+    // (and where `?seacut=` leaves the far sea: the line's width a pixel there)
+    const hitXZ: TslNode = vec2(hit.x, hit.z).toVar();
+    const across: TslNode = max(length(dFdx(hitXZ)), length(dFdy(hitXZ)));
+    bowlMaterial.opacityNode = smoothstep(-2e-5, -1e-5, ray.y.negate())
+      .mul(select(cameraPosition.y.greaterThan(level), F(1), F(0)))
+      .mul(smoothstep(uFarCut.mul(0.97), uFarCut, reach))
+      .mul(seaCutMask(ctx, solver, hitXZ, across));
     farMaterials.push(bowlMaterial);
     if (backdrop) fadeToBackdrop(ctx, bowlMaterial, 'whole', backdrop);
     const bowl = new Mesh(bowlGeometry, bowlMaterial);
@@ -2125,10 +2270,49 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       uFarR.value = camera.far * 0.9;
       uFarCut.value = camera.far * 0.8;
     };
+    // (`?seacut=line`: the far sea's own section along each cut's line past the slab's corners, as the box's walls
+    // show the slab's: the column's light, less of it and bluer the deeper (walls.ts), from the still level down to the
+    // slab's base, lit by the sun as the face turns to it and half the sky)
+    const sections: Mesh[] = [];
+    if (cutMode === 'line') {
+      const base = ctx.def.slab?.baseDepth ?? 40;
+      const keeps = (x: number, z: number): boolean => keep.every(([a, b, c]) => a * x + b * z + c >= -1e-6);
+      const faces: { n: [number, number]; runs: [number, number, number, number][] }[] = [];
+      if (cuts.mx) faces.push({ n: [-1, 0], runs: [[OX, OZ - FAR_REACH, OX, OZ], [OX, OZ + D, OX, OZ + D + FAR_REACH]] });
+      if (cuts.px) faces.push({ n: [1, 0], runs: [[OX + W, OZ - FAR_REACH, OX + W, OZ], [OX + W, OZ + D, OX + W, OZ + D + FAR_REACH]] });
+      if (cuts.mz) faces.push({ n: [0, -1], runs: [[OX - FAR_REACH, OZ, OX, OZ], [OX + W, OZ, OX + W + FAR_REACH, OZ]] });
+      if (cuts.pz) faces.push({ n: [0, 1], runs: [[OX - FAR_REACH, OZ + D, OX, OZ + D], [OX + W, OZ + D, OX + W + FAR_REACH, OZ + D]] });
+      for (const f of faces) {
+        const pos: number[] = [];
+        for (const [x0, z0, x1, z1] of f.runs) {
+          if (!keeps((x0 + x1) / 2, (z0 + z1) / 2)) continue;
+          pos.push(x0, level, z0, x1, level, z1, x1, level - base, z1, x0, level, z0, x1, level - base, z1, x0, level - base, z0);
+        }
+        if (pos.length === 0) continue;
+        const g = new BufferGeometry();
+        g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+        farGeometries.push(g);
+        const m = new MeshBasicNodeMaterial({ fog: false, side: DoubleSide });
+        m.name = 'water far sea section';
+        m.lights = false;
+        const P: TslNode = positionWorld;
+        const down: TslNode = max(F(level).sub(P.y), 0);
+        const facing: TslNode = max(dot(vec3(f.n[0], 0, f.n[1]), uSunDir), 0);
+        const light: TslNode = uSun.mul(facing).mul(shadeAt(P.xz)).div(Math.PI).add(skyMean.mul(0.5));
+        const air: TslNode = ctx.sky.haze(P);
+        m.colorNode = deep.mul(light).mul(exp(absorb.mul(down).mul(-0.8))).mul(air.a).add(air.rgb);
+        farMaterials.push(m);
+        if (backdrop) fadeToBackdrop(ctx, m, 'whole', backdrop);
+        const section = new Mesh(g, m);
+        section.name = 'water far sea section';
+        section.renderOrder = ctx.order.water;
+        sections.push(section);
+      }
+    }
     outside.renderOrder = ctx.order.water;
     band.renderOrder = ctx.order.water + 0.9;
     bowl.renderOrder = -9;
-    for (const m of [outside, band, bowl]) {
+    for (const m of [outside, band, bowl, ...sections]) {
       m.frustumCulled = false;
       m.castShadow = false;
       m.receiveShadow = false;
@@ -2221,8 +2405,10 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       halfTarget?.dispose();
       (meanPass?.material as NodeMaterial | undefined)?.dispose();
       for (const m of fieldMaterials) m.dispose();
+      stopShade?.();
       for (const m of farMaterials) m.dispose();
       for (const g of farGeometries) g.dispose();
+      for (const t of farTargets) t.dispose();
       fineTex.dispose();
       rippleTex.dispose();
       laceTex.dispose();

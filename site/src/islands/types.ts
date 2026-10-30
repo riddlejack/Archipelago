@@ -319,7 +319,12 @@
 //   column's colour, the air) on a sheet at the still level laid over the open sides' last 120 m (all of it over the
 //   first 60) and out to the far plane, and past it to the horizon along each ray, so it has no rim and nothing under
 //   the still level shows past the domain; an open side has no cut wall. It goes over to the backdrop with the slab's
-//   sea (`toBackdrop`). Lab: ?farsea=0 as before.
+//   sea (`toBackdrop`). Lab: ?farsea=0 as before. It takes the island's shadow as the slab's water takes the engine's
+//   map: the heights swept toward the sun into a texture over the region the shadow can reach at the still level,
+//   drawn again when the sun moves (Jack's evening review: the cape's 1.6 km evening shadow stopped on the slab's
+//   square). Where it stops (his idea of stopping the sea where the rock ends, for his pick): `?seacut=line` no far
+//   sea past the line of a side the land is cut on (that side keeps its box, and the far sea shows its own section
+//   along the line), `?seacut=fade` the far sea going out over 260 m past it (backdrop.ts, seaCutOf).
 //   The domain and its open edges (round three; water/solver.ts, the head). `water.domain: [x0, z0, x1, z1]` (world
 //   metres) puts the solver, the foam, the ripple layer, the wind sea's lift and the sheet over that rectangle of
 //   the slab alone, `grid` cells over it (square; 768 across by default); `ctx.water.origin` is its -x, -z corner.
@@ -1191,6 +1196,9 @@ export interface IslandWater {
   /** The sea runs on past the slab to the horizon (`water.far`): an island drawing its own sea round the slab (a
    *  dusk's) leaves it under the horizon to this one, which goes over to `backdrop` with the slab's sea. */
   readonly far: boolean;
+  /** Where the far sea lies (null without one): 1 at a world (x, z) on the level, or past a land cut's line (Jack's
+   *  `?seacut=`, backdrop.ts) none or less of it; for an island drawing its own sea there (a dusk's). */
+  readonly farMask: ((xz: TslNode) => TslNode) | null;
   /** What the sea goes over to: null (the default) for what the engine draws behind the slab (the dome along
    *  the ray, ctx.sky.at, or with none the void at that pixel); or, for an island that draws its own sky over
    *  that, a function from the engine's node to what its window shows there (scene-linear rgb, read in the

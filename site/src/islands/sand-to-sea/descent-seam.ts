@@ -151,7 +151,11 @@ export function createSeam(o: SeamOptions): Seam {
 
   const domeMaterial = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, fog: false, depthWrite: false, transparent: true });
   domeMaterial.colorNode = dusk;
-  domeMaterial.opacityNode = farSea ? U.domeIn.mul(smoothstep(-0.0007, 0.0007, h)) : U.domeIn;
+  // (under the horizon the far sea is the dusk's sea; where Jack's `?seacut=` leaves none, the dome's own, so the day
+  // dome's air goes with the day there too)
+  const farMask = ctx.water?.farMask ?? null;
+  const under: TslNode | null = farSea && farMask ? farMask(cameraPosition.xz.add(ray.xz.mul(cameraPosition.y.div(ray.y.negate().max(1e-6))))) : null;
+  domeMaterial.opacityNode = farSea ? U.domeIn.mul(under ? smoothstep(-0.0007, 0.0007, h).max(float(1).sub(under)) : smoothstep(-0.0007, 0.0007, h)) : U.domeIn;
   // the engine's sea takes the dusk along each ray where the slab's water meets what stands behind it (core d9eac22);
   // where it runs on to the horizon (`water.far`), under the horizon the dusk's sea whatever the dome's share: the day
   // dome's air there is no sea, and mixed in as the dusk came in it paled the whole sea to a blue-grey
