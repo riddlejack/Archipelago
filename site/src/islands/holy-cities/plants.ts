@@ -36,6 +36,10 @@ export const POT_RIM = 0.45;
 /** THE DETAIL RUNGS (governor.ts): the trees chosen as if the picture were [0] times as tall, within [1] times their
  *  triangle budget (the cape's pines' rungs) */
 const RUNGS: [number, number][] = [[1, 1], [1.5, 1.5], [2, 2.5]];
+/** THE DETAIL RUNGS: the width of the cards of a tree drawn at its full count (kit uniforms.leafArea), by rung. The cost
+ *  of a crown near the eye is its leaves' fill (the bench: 8.4 ms at the planes' view, every tree drawn): at rung 0 a
+ *  near crown carries 0.55 of its leaves, at 1 0.8, at 2 all of them; a thinned, far tree keeps its cover at every rung */
+const LEAF_AREA = [0.55, 0.8, 1];
 /** the kit's triangle budget at rung 0 (foliage, wood and shade together) */
 const BUDGET = 700_000;
 /** metres toward the sun at which a tree reads the island's shadow map (THE SHADOW'S LOOKUP, below) */
@@ -155,6 +159,7 @@ export function addRomeTrees(ctx: IslandContext, stands: Stand[], utc = '2025-04
     const rung = (level: number): void => {
       trees.debug.detail = RUNGS[level]?.[0] ?? 1;
       trees.budget.triangles = Math.round(BUDGET * (RUNGS[level]?.[1] ?? 1));
+      trees.uniforms.leafArea.value = Number(q.get('leafarea') ?? LEAF_AREA[level] ?? 1);
     };
     rung(ctx.governor.detail);
     ctx.onDispose(ctx.governor.onDetail(rung));

@@ -549,7 +549,8 @@ function clipped(P: TreeParams) {
     wood(0, cy - R * 0.35, 0, R * 0.035, Math.cos(e) * Math.cos(th) * L, cy - R * 0.35 + Math.sin(e) * L + R * 0.3, Math.cos(e) * Math.sin(th) * L, R * 0.012, 0.4, barkK, 0, r(), 1);
   }
   const lm = (LF.length[0] + LF.length[1]) / 2, wm = (LF.width[0] + LF.width[1]) / 2;
-  const n = Math.min(36000, Math.round((4 * Math.PI * R * R * sx * sy * 3) / (lm * wm)));
+  // (about six deep: a ball must stay whole where an island draws its cards narrower, uniforms.leafArea)
+  const n = Math.min(36000, Math.round((4 * Math.PI * R * R * sx * sy * 6) / (lm * wm)));
   for (let k = 0; k < n; k++) {
     let ux = gauss(r), uy = gauss(r), uz = gauss(r);
     const ul = Math.hypot(ux, uy, uz) || 1; ux /= ul; uy /= ul; uz /= ul;

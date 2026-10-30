@@ -68,7 +68,7 @@ export const STONE_PINE: TreeSpecies = {
 export const PLANE: TreeSpecies = {
   name: 'plane',
   grower: 'aspen',
-  broad: { sweep: [0.04, 0.12], waves: [0.8, 1.6], limbs: { base: 7, perMetre: 0.9 }, bunch: { least: 4, more: 3 }, girth: 1.7, twiglets: 0.08 },
+  broad: { sweep: [0.04, 0.12], waves: [0.8, 1.6], limbs: { base: 7, perMetre: 0.9 }, bunch: { least: 5, more: 4 }, girth: 1.7, twiglets: 0.08 },
   // the young leaves 9-14 cm, palmate, cut round at 7 cm
   leaf: { unit: 'broad', length: [0.09, 0.14], width: [0.06, 0.09] },
   dead: 0,

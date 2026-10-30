@@ -441,10 +441,10 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
  *  plate, catches the light at its tips and is dark in its depth, and its edge is a fringe of blades over the path.
  *  The blades lean a little downwind and sway (the fronds' clock, wind.ts). Where a blade is under a pixel the layers
  *  give way to the plate beneath (grassMaterial, which carries the lawn's mean), so a far strip neither shimmers nor
- *  costs. THE DETAIL RUNGS: 6 layers at rung 0, 8 at 1, 10 at 2 (max detail 12), each rung its own geometry. */
+ *  costs. THE DETAIL RUNGS: 4 layers at rung 0, 6 at 1, 8 at 2 (max detail 12), each rung its own geometry. */
 const LAWN_SHELLS = 12, LAWN_H = 0.045, LAWN_CELL = 0.0045;
 /** THE DETAIL RUNGS: the lawn's layers at rung 0, 1 and 2 (max detail LAWN_SHELLS) */
-const LAWN_RUNGS = [6, 8, 10];
+const LAWN_RUNGS = [4, 6, 8];
 function lawnShells(ctx: IslandContext, strips: [number, number][]): { mesh: ThreeMesh; triangles: number } {
   // the layers as geometry, exactly as many as the rung keeps (a layer drawn and discarded costs its fill all the same)
   const layers = (count: number): BufferGeometry => {
