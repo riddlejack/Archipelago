@@ -1070,7 +1070,8 @@ export interface WaterLook {
   /** The light's draw at a share of the scene pass's pixels along each side (water/surface.ts, HALF): drawn into a
    *  target of its own before the scene's pass and laid over the frame in that pass by a cheap draw of the same sheet,
    *  so the land's edges and the veil stay at full resolution under MSAA. Absent or 0: drawn in the scene's pass as
-   *  before. Only with the foam folded into the light (the default) and the `through` route. */
+   *  before. Only with the foam folded into the light (the default) and the `through` route. While the governor draws
+   *  the scene pass smaller, the share grows to keep the pixels it has at full scale, up to the pass's own (FLOORED). */
   half?: number;
   /** The wind sea's tiles read at a pixel only where its footprint keeps some of them (water/windsea.ts, pixel's
    *  `lean`): the same picture, fewer reads. Default off. */

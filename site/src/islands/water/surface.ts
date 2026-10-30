@@ -1216,6 +1216,8 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
   if (halfTarget) halfTarget.texture.name = 'water half light';
   /** HALF: the target's size, texels (for the read's Catmull-Rom) */
   const uHalfSize = uniform(new Vector2(1, 1));
+  /** HALF: the read's sharpen (HALF_SHARPEN; none when the target is the scene pass's size: beforeScene, FLOORED) */
+  const uHalfSharpen = uniform(HALF_SHARPEN);
 
   const make = (part: Part, halfDraw = half): NodeMaterial => {
     // FOLD: the light's draw lays the foam over what it adds; the picture leaves here the foam's coverage and the
@@ -1333,7 +1335,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
           const mean: TslNode = a.add(b).add(d).add(e).mul(0.25);
           // the gain: full where the four agree, none where the brightest is twice the darkest or more
           const spread: TslNode = hi.rgb.sub(lo.rgb).div(hi.rgb.add(lo.rgb).add(1e-4));
-          const gain: TslNode = F(1).sub(max(max(spread.x, spread.y), spread.z).mul(3)).clamp(0, 1).mul(HALF_SHARPEN);
+          const gain: TslNode = F(1).sub(max(max(spread.x, spread.y), spread.z).mul(3)).clamp(0, 1).mul(uHalfSharpen);
           t.assign(cr.add(cr.sub(mean).mul(gain)).clamp(lo, hi));
         }
         return vec4(t.rgb, F(1).sub(t.a));
@@ -2333,6 +2335,16 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
     halfCam.layers.set(HALF_LAYER);
   }
   const halfSize = new Vector2();
+  const deviceSize = new Vector2();
+  // FLOORED (October 29, his evening review: Australia's sea from his low view coarse and blocky,
+  // the plants beside it sharp, while four film builders loaded his Mac). The share was taken of the scene pass, which
+  // the governor draws smaller under load: at tier 2 (0.5) the light's draw stood at a quarter of the device's pixels
+  // along each side, upscaled twice (here, then the scene's own upscale), while the land stood at half; the foam's
+  // lines went to stepped streaks and crawled as the swell moved. Now the draw keeps the pixels it has at the scene's
+  // full scale (the share of the device's) while the scene pass is smaller, up to the scene pass's own: from tier 0 to
+  // tier 2 the sea is drawn at the same size, and from there it goes down with the land. At 1:1 the read is the target
+  // itself (the Catmull-Rom's weights at a texel's centre), so the sharpen is left out there. ?halffloor=0: as before.
+  const floored = ctx.query.get('halffloor') !== '0';
   const clearWas = new Color();
   let halfFrames = 0;
   const beforeScene = (): void => {
@@ -2340,11 +2352,14 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
     const { renderer, scene } = ctx;
     // the scene pass's picture (the governor's render scale draws it smaller: renderer.ts), times the share
     sceneSize(renderer, halfSize);
-    const w = Math.max(1, Math.round(halfSize.x * halfAt));
-    const h = Math.max(1, Math.round(halfSize.y * halfAt));
+    renderer.getDrawingBufferSize(deviceSize);
+    const share = floored ? Math.min(1, Math.max(halfAt, (halfAt * deviceSize.x) / Math.max(1, halfSize.x))) : halfAt;
+    const w = Math.max(1, Math.round(halfSize.x * share));
+    const h = Math.max(1, Math.round(halfSize.y * share));
     if (w !== halfTarget.width || h !== halfTarget.height) {
       halfTarget.setSize(w, h);
       uHalfSize.value.set(w, h);
+      uHalfSharpen.value = w >= halfSize.x ? 0 : HALF_SHARPEN;
     }
     const camera = ctx.camera as PerspectiveCamera;
     camera.updateMatrixWorld();
