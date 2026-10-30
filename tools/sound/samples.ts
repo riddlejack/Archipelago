@@ -273,7 +273,8 @@ function flightAt(f: Uint8Array, t: number): { e: number; n: number; y: number }
   const yOf = (s: typeof a) => { const p = fieldAt(f, s.e, s.n); return s.water != null ? (p.level ?? p.ground) + s.water : p.ground + (s.h ?? 2); };
   const y = yOf(a) + (yOf(b) - yOf(a)) * u;
   const ground = fieldAt(f, e, n).ground;
-  return { e, n, y: b.water != null && u > 0.5 ? y : Math.max(y, ground + 1) };
+  // (between two stops in the water the eye is never held over the ground: it held round three's 'under' 1 m up to 44.5 s)
+  return { e, n, y: b.water != null && (u > 0.5 || a.water != null) ? y : Math.max(y, ground + 1) };
 }
 
 /** A Wyoming candidate set flown along FLIGHT: the eye's place mixed every 0.1 s, as the page polls it. */

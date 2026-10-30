@@ -97,7 +97,7 @@ const speaker = async () => {
 const cues = () => ev(`window.__sound ? window.__sound.state().cues : -1`);
 /** the steps' wall-clock times, laid on the video's timeline at the end */
 const marks = [];
-const mark = (name, extra = {}) => { marks.push({ name, at: Date.now() / 1000, ...extra }); log('mark', name, Object.keys(extra).length ? JSON.stringify(extra) : ''); };
+const mark = (name, extra = {}) => { marks.push({ ...extra, name, at: Date.now() / 1000 }); log('mark', name, Object.keys(extra).length ? JSON.stringify(extra) : ''); };
 /** A drag of the mouse (no button) from (x0, y) to (x1, y) in `n` moves `ms` apart. */
 const sweep = async (x0, x1, y, n, ms) => {
   for (let i = 0; i <= n; i++) {
@@ -178,31 +178,20 @@ if (which === 'island') {
   log('speaker', await tap());
   mark('top');
   await sleep(3000);
-  // to February's water, its first photographs above
-  const to = await ev(`(() => { const s = document.getElementById('hallstatt-february'); return s ? s.getBoundingClientRect().top + scrollY - innerHeight * 0.35 : 0; })()`);
-  let y = await ev('scrollY');
-  while (Math.abs(to - y) > 40) { await scroll(Math.max(-900, Math.min(900, to - y)), 1600); await sleep(300); const y2 = await ev('scrollY'); if (y2 === y) break; y = y2; }
-  await sleep(2500);
-  mark('at the water');
-  await sleep(4000);
-  // a row of the window where the water is open (no photograph, words or control under the pointer), found by a drag
-  const rows = await ev(`(() => {
-    const not = 'figure, img, picture, video, a, button, p, h1, h2, h3, h4, li, nav, header, aside, [class*=rail], [class*=caption], dialog';
-    const out = [];
-    for (let fy = 0.3; fy <= 0.9; fy += 0.05) {
-      let open = 0;
-      for (let fx = 0.2; fx <= 0.8; fx += 0.1) { const e = document.elementFromPoint(innerWidth * fx, innerHeight * fy); if (e && !e.closest(not)) open++; }
-      if (open >= 6) out.push(fy);
-    }
-    return out;
-  })()`);
-  log('open rows', JSON.stringify(rows));
+  // the water: from the top (the opening photograph's own water answers the pointer, as the lake's does), a screen
+  // at a time down; a row of the window takes when a short probe drag there is cued
   let row = null;
-  for (const fy of rows) {
-    const n0 = await cues();
-    await sweep(W * 0.3, W * 0.36, H * fy, 4, 16);
-    if (await cues() > n0) { row = fy; break; }
+  for (let step = 0; step < 6 && row === null; step++) {
+    if (step) { await scroll(H * 0.4, 1200); await sleep(1500); }
+    for (const fy of [0.66, 0.72, 0.78, 0.84, 0.6, 0.9, 0.5, 0.4]) {
+      const n0 = await cues();
+      await sweep(W * 0.45, W * 0.52, H * fy, 5, 16);
+      await sleep(150);
+      if (await cues() > n0) { row = fy; break; }
+    }
   }
+  mark('at the water', { scrollY: await ev('scrollY'), row });
+  await sleep(4000);
   log('water row', row);
   if (row !== null) {
     await sleep(2500);
@@ -255,7 +244,7 @@ if (which === 'island') {
       const said = await ev(`window.__candles && window.__candles.info().lastClick`);
       if (said === 'lit') {
         lit++;
-        mark('candle', { cued: (await cues()) > n0, at: [fx, Math.round(fy * 100) / 100] });
+        mark('candle', { cued: (await cues()) > n0, spot: [fx, Math.round(fy * 100) / 100] });
         await sleep(4800);
         if (lit >= 3) break outer;
       }
