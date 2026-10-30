@@ -78,11 +78,13 @@ export function wyomingMix(p: FieldPoint, y: number): Levels {
 export const WYOMING_SETS: Record<string, Partial<Record<WyomingLayer, string>>> = {};
 export const WYOMING_DEFAULT = 'a';
 
-/** Each layer's designed level at 1 (the recordings arrive levelled to one RMS: recorded.ts loopRecording). */
-export const LAYER_LEVEL: Record<WyomingLayer, number> = { river: 0.8, wade: 0.7, sage: 0.6, trees: 0.5, high: 0.45 };
+/** Each layer's designed level at 1 (the recordings arrive levelled to one RMS: recorded.ts loopRecording), set by
+ *  measuring round three's flight (tools/sound/render.mjs): about -46 LUFS zoomed out, -43 in the sage and in the
+ *  trees, -38 on the bank, -35 standing in the river. A set may override them (a bright recording reads louder). */
+export const LAYER_LEVEL: Record<WyomingLayer, number> = { river: 0.4, wade: 0.35, sage: 0.28, trees: 0.15, high: 0.2 };
 
 /** The bed from decoded recordings: place() sets the layers from wyomingMix's levels at time `at`. */
-export function wyomingBed(m: Mix, bufs: Partial<Record<WyomingLayer, AudioBuffer>>, o: { level?: number; fadeIn?: number; tau?: number } = {}) {
+export function wyomingBed(m: Mix, bufs: Partial<Record<WyomingLayer, AudioBuffer>>, o: { level?: number; fadeIn?: number; tau?: number; gains?: Partial<Record<WyomingLayer, number>> } = {}) {
   const c = m.ctx;
   const out = gainNode(c, 0);
   const muffle = c.createBiquadFilter();
@@ -102,7 +104,7 @@ export function wyomingBed(m: Mix, bufs: Partial<Record<WyomingLayer, AudioBuffe
   const tau = o.tau ?? 0.35;
   return {
     place(L: Levels, at = c.currentTime) {
-      for (const k of Object.keys(layers) as WyomingLayer[]) layers[k]!.out.gain.setTargetAtTime(LAYER_LEVEL[k] * L[k], at, tau);
+      for (const k of Object.keys(layers) as WyomingLayer[]) layers[k]!.out.gain.setTargetAtTime((o.gains?.[k] ?? LAYER_LEVEL[k]) * L[k], at, tau);
       riverLp.frequency.setTargetAtTime(L.riverHz, at, tau);
       muffle.frequency.setTargetAtTime(L.under > 0 ? 18000 - 17400 * L.under : 18000, at, tau * 0.5);
     },
@@ -129,6 +131,7 @@ type Handle = { pose?: () => { eye: [number, number, number] } };
 export function wyomingIsland(m: Mix, env: SceneEnv) {
   const set = WYOMING_SETS[env.picks.wyoming ?? WYOMING_DEFAULT] ?? {};
   let level = 1, stopped = false;
+  if (!Object.keys(set).length) return { set(v: number) { level = v; }, stop() {} };
   let bed: ReturnType<typeof wyomingBed> | null = null;
   let timer = 0;
   void Promise.all([

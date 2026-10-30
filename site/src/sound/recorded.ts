@@ -137,7 +137,7 @@ export function activeLoop(ctx: BaseAudioContext, buf: AudioBuffer, share = 0.35
 /** A hand skimming still water, following the drag (Elevation's lake, round three): the recording's active parts
  *  looped, silent at rest, up with the hand's speed (0..1), a little brighter and quicker when it is fast. No reverb:
  *  he heard too much reverb in every drop and drag of round two. */
-export function skimVoice(ctx: BaseAudioContext, dest: AudioNode, buf: AudioBuffer, o: { rms?: number; share?: number; release?: number } = {}) {
+export function skimVoice(ctx: BaseAudioContext, dest: AudioNode, buf: AudioBuffer, o: { rms?: number; share?: number; release?: number; offset?: number } = {}) {
   const loop = activeLoop(ctx, buf, o.share ?? 0.35);
   const lp = ctx.createBiquadFilter();
   lp.type = 'lowpass'; lp.Q.value = 0.5; lp.frequency.value = 3000;
@@ -148,7 +148,7 @@ export function skimVoice(ctx: BaseAudioContext, dest: AudioNode, buf: AudioBuff
   const k = (o.rms ?? 0.1) / Math.max(1e-6, rmsOf(loop));
   const pre = gainNode(ctx, k);
   src.connect(pre).connect(lp).connect(g).connect(dest);
-  src.start(ctx.currentTime, Math.random() * loop.duration);
+  src.start(ctx.currentTime, (o.offset ?? Math.random()) * loop.duration);
   const release = o.release ?? 0.22;
   let was = 0;
   return {
@@ -156,7 +156,7 @@ export function skimVoice(ctx: BaseAudioContext, dest: AudioNode, buf: AudioBuff
       const v = Math.max(0, Math.min(1, speed));
       const tau = v > was ? 0.05 : release;
       was = v;
-      g.gain.setTargetAtTime(0.9 * v ** 0.9, at, tau);
+      g.gain.setTargetAtTime(0.35 * v ** 0.9, at, tau);
       lp.frequency.setTargetAtTime(2200 + 9000 * v, at, tau);
       src.playbackRate.setTargetAtTime(0.94 + 0.12 * v, at, 0.2);
     },

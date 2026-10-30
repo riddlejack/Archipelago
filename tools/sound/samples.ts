@@ -208,8 +208,20 @@ const S: Sample[] = [
     },
   })),
 
-  // round three's pipeline test (stand-in noise, not for the page): node tools/sound/render.mjs <out> wyoming-r3-test <dir of river.wav ...>
-  wyomingR3('wyoming-r3-test', { river: 'river.wav', wade: 'wade.wav', sage: 'sage.wav', trees: 'trees.wav', high: 'high.wav' }),
+  // Round three (October 29, evening): published recordings (CC0 and CC-BY, Freesound; site/public/_sound/CREDITS.md),
+  // cut by ~/.local/share/archipelago-review/sound-r3-work/cut.py into the recordings directory render.mjs is given.
+  // 3. Wyoming's island, mixed by where the eye is, flown along FLIGHT
+  wyomingR3('wyoming-r3-a-creek', { river: 'wy-river-264180.wav', wade: 'wy-wade-637960.wav', sage: 'wy-sage-503209.wav', trees: 'wy-trees-17508.wav', high: 'wy-high-135193.wav' }, { trees: 0.09 }),
+  wyomingR3('wyoming-r3-b-stream', { river: 'wy-river-446019.wav', wade: 'wy-wade-433589.wav', sage: 'wy-sage-620099.wav', trees: 'wy-trees-181801.wav', high: 'wy-high-181252.wav' }, { trees: 0.22, high: 0.12, river: 0.26, wade: 0.22 }),
+  wyomingR3('wyoming-r3-c-quieter', { river: 'wy-river-264180.wav', wade: 'wy-wade-637960.wav', sage: 'wy-sage-503209.wav', trees: 'wy-trees-17508.wav', high: 'wy-high-135193.wav' }, { river: 0.2, wade: 0.18, trees: 0.09 }),
+  // 7. Elevation's lake: still water, a hand skimming it, a pebble
+  lakeR3('elevation-r3-a-hand', { hand: 'lake-hand-576593.wav', still: 'lake-still-464799.wav', stone: 'lake-plip-160119.wav', stoneGain: 2.5, stillGain: 0.25 }),
+  lakeR3('elevation-r3-b-light', { hand: 'lake-hand-783809.wav', still: 'lake-still-464799.wav', stone: 'lake-plip-364700.wav', share: 0.25, stoneGain: 0.5, stillGain: 0.25 }),
+  lakeR3('elevation-r3-c-tub', { hand: 'lake-hand-431627.wav', still: 'lake-still-528067.wav', stone: 'lake-plip-178736.wav', stoneGain: 0.6, stillGain: 0.25, handRms: 0.2 }),
+  // 9. The candle: a real match struck and the flame taking
+  candleR3('holy-r3-a-match', 'candle-a-248236.wav'),
+  candleR3('holy-r3-b-match', 'candle-b-248237.wav'),
+  candleR3('holy-r3-c-close', 'candle-c-193301.wav', 0.35),
 
   // 9. Jerusalem's nave, again: a match struck to light a candle, three candles
   ...(['match', 'shake', 'close'] as MatchKind[]).map((kind, i) => ({
@@ -258,13 +270,13 @@ function flightAt(f: Uint8Array, t: number): { e: number; n: number; y: number }
 }
 
 /** A Wyoming candidate set flown along FLIGHT: the eye's place mixed every 0.1 s, as the page polls it. */
-function wyomingR3(id: string, set: Partial<Record<WyomingLayer, string>>): Sample {
+function wyomingR3(id: string, set: Partial<Record<WyomingLayer, string>>, gains?: Partial<Record<WyomingLayer, number>>): Sample {
   return {
     id, seconds: 46, files: Object.values(set) as string[], data: [FIELD.file],
     build: (c, m) => {
       const bufs: Partial<Record<WyomingLayer, AudioBuffer>> = {};
       for (const [k, f] of Object.entries(set) as [WyomingLayer, string][]) bufs[k] = rec(f);
-      const bed = wyomingBed(m, bufs, { fadeIn: 1.5 });
+      const bed = wyomingBed(m, bufs, { fadeIn: 1.5, gains });
       const f = datas.get(FIELD.file)!;
       for (let t = 0; t < 46; t += 0.1) {
         const p = flightAt(f, t);
@@ -276,14 +288,14 @@ function wyomingR3(id: string, set: Partial<Record<WyomingLayer, string>>): Samp
 
 /** Round three's lake (13 s): the still water, two drags of the hand (1 to 5 s, 8 to 10.4 s) and a pebble at 6.4 s
  *  and 11.2 s, on the dry shore space. `share` is the hand recording's threshold for its active parts. */
-function lakeR3(id: string, o: { still: string; hand: string; stone: string; share?: number; stoneGain?: number }): Sample {
+function lakeR3(id: string, o: { still: string; hand: string; stone: string; share?: number; stoneGain?: number; stillGain?: number; handRms?: number }): Sample {
   return {
     id, seconds: 13, space: 'shore', files: [o.still, o.hand, o.stone],
     build: (c, m) => {
       const still = loopRecording(c, rec(o.still), m.beds, { rms: 0.1, offset: 3 });
       still.out.gain.setValueAtTime(0, 0);
-      still.out.gain.linearRampToValueAtTime(0.5, 1.5);
-      const v = skimVoice(c, m.fx, rec(o.hand), { share: o.share });
+      still.out.gain.linearRampToValueAtTime(o.stillGain ?? 0.5, 1.5);
+      const v = skimVoice(c, m.fx, rec(o.hand), { share: o.share, rms: o.handRms, offset: 0 });
       const pass = (t0: number, t1: number) => {
         for (let t = t0; t <= t1 + 0.6; t += 0.05) {
           const u = (t - t0) / (t1 - t0);
