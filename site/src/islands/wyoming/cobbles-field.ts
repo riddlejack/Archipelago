@@ -299,3 +299,86 @@ export function makeSet(S: CobbleSource, set: number, te: number, tn: number, ge
   recs.forEach((r, k) => data.set(r, k * STRIDE));
   return { data, count: recs.length, rMax, yLo: Number.isFinite(yLo) ? yLo : 0, yHi: Number.isFinite(yHi) ? yHi : 0 };
 }
+
+/**
+ * THE PLANTS' SHADE ON THE STONES. The sage lays its shade on the ground as strips drawn over it (sage/), which a
+ * stone standing in it stands in front of: in a bush's shade the stones' tops were lit. So the shade is laid again here
+ * for the stones, coarser: each shrub's crown swept down the sun's rays from near its foot to its top onto the slab (a
+ * capsule of its crown's radius), the share of the sun it stops, on a SHADE_CELL grid over the bar and its shore. A
+ * bush's shade on its stones matches the ground's within about a cell at its edge (checked from overhead). Not the
+ * trees: laid the same way from trees.bin, their shade fell on sunlit gravel where the trees' own strips (trees/,
+ * from each tree's drawn shadow) lay none; a stone in a tree's shade near the eye is lit on top, as before.
+ */
+const SHADE_CELL = 0.25;
+/** The plants' shade as a raster: the sun's share stopped (0..255), W x H cells, and its texture coordinates
+ *  ((east - geo[0]) * geo[2], (north - geo[1]) * geo[3]). */
+export interface ShadeRaster {
+  data: Uint8Array;
+  W: number;
+  H: number;
+  geo: [number, number, number, number];
+}
+export interface ShadeCasters {
+  /** toward the sun (east, north, up) */
+  sun: [number, number, number];
+  /** the sage module's plants: grass (kind 3) left out */
+  shrubs: { count: number; east: ArrayLike<number>; north: ArrayLike<number>; radius: ArrayLike<number>; kind: ArrayLike<number> } | null;
+}
+export function shadeRaster(S: CobbleSource, C: ShadeCasters): ShadeRaster {
+  // the bar's and the shore's extent (bar.png under 2.55 m), and a few metres round it
+  const L = S.lat, W0 = L.width;
+  let e0 = Infinity, e1 = -Infinity, n0 = Infinity, n1 = -Infinity;
+  for (let k = 0; k < S.hand.length; k++) {
+    if (S.hand[k] === 255) continue;
+    const i = k % W0, j = (k - i) / W0;
+    const n = L.rect_en.south + i * 0.5, e = L.rect_en.west + j * 0.5;
+    if (e < e0) e0 = e; if (e > e1) e1 = e; if (n < n0) n0 = n; if (n > n1) n1 = n;
+  }
+  if (!Number.isFinite(e0)) { e0 = e1 = L.rect_en.west; n0 = n1 = L.rect_en.south; }
+  e0 -= 4; n0 -= 4; e1 += 4; n1 += 4;
+  const W = Math.ceil((e1 - e0) / SHADE_CELL), H = Math.ceil((n1 - n0) / SHADE_CELL);
+  const cover = new Float32Array(W * H);
+  const [sx, sy, sz] = C.sun;
+  const run = 1 / Math.max(sz, 0.15);
+  // where the sun's ray through (e, n) at `up` (absolute) meets the slab (twice refined: a crown on the bank's top
+  // throws its shade farther onto the bar below it)
+  const meet = (e: number, n: number, up: number): [number, number] => {
+    let x = e, y = n;
+    for (let k = 0; k < 3; k++) {
+      const drop = Math.max(0, up - groundAt(S, x, y));
+      x = e - sx * run * drop;
+      y = n - sy * run * drop;
+    }
+    return [x, y];
+  };
+  // a crown of radius r over (e, n) from hb to ht over its foot (absolute), stopping `dark` of the sun
+  const lay = (e: number, n: number, foot: number, r: number, hb: number, ht: number, dark: number): void => {
+    const [ax, ay] = meet(e, n, foot + hb), [bx, by] = meet(e, n, foot + ht);
+    const dx = bx - ax, dy = by - ay, ll = dx * dx + dy * dy || 1e-9;
+    const soft = Math.max(0.12, r * 0.25);
+    const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - r - soft - e0) / SHADE_CELL)), i1 = Math.min(W - 1, Math.ceil((Math.max(ax, bx) + r + soft - e0) / SHADE_CELL));
+    const j0 = Math.max(0, Math.floor((Math.min(ay, by) - r - soft - n0) / SHADE_CELL)), j1 = Math.min(H - 1, Math.ceil((Math.max(ay, by) + r + soft - n0) / SHADE_CELL));
+    for (let j = j0; j <= j1; j++)
+      for (let i = i0; i <= i1; i++) {
+        const px = e0 + (i + 0.5) * SHADE_CELL, py = n0 + (j + 0.5) * SHADE_CELL;
+        const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / ll));
+        const d = Math.hypot(px - ax - dx * t, py - ay - dy * t);
+        const c = dark * Math.max(0, Math.min(1, (r + soft / 2 - d) / soft));
+        const k = j * W + i;
+        if (c > cover[k]) cover[k] = c;
+      }
+  };
+  if (C.shrubs) {
+    const P = C.shrubs;
+    for (let q = 0; q < P.count; q++) {
+      if (P.kind[q] === 3) continue;
+      const e = P.east[q], n = P.north[q], r = P.radius[q];
+      if (e < e0 - 3 || e > e1 + 3 || n < n0 - 3 || n > n1 + 3) continue;
+      // (a shrub about as tall as it is wide: sage/place.ts's stand)
+      lay(e, n, groundAt(S, e, n), r * 0.85, r * 0.3, r * 1.6, 0.8);
+    }
+  }
+  const d = new Uint8Array(W * H);
+  for (let k = 0; k < d.length; k++) d[k] = Math.round(cover[k] * 255);
+  return { data: d, W, H, geo: [e0, n0, 1 / (W * SHADE_CELL), 1 / (H * SHADE_CELL)] };
+}

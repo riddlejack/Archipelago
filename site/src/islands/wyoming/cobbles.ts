@@ -16,14 +16,14 @@
 // little; about 60 triangles. Its normal is worked out exactly from the same numbers, so it is smooth whatever the
 // triangles. Lit as the bar is (bar.ts shade: the engine's sun and fill and the hour's deck), its foot shut from the
 // sky (the contact shade), its face mottled; the shadow of the large cobbles and the cobbles near it falls on it.
-import { Float32BufferAttribute, Frustum, InstancedBufferGeometry, Matrix4, Mesh, MeshBasicNodeMaterial, Vector3, type Camera, type Texture } from 'three/webgpu';
+import { DataTexture, Float32BufferAttribute, Frustum, InstancedBufferGeometry, LinearFilter, Matrix4, Mesh, MeshBasicNodeMaterial, NoColorSpace, RedFormat, UnsignedByteType, Vector3, Vector4, type Camera, type Texture } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { setInstances } from '../kit/plants/batch';
 import { shade } from './bar';
-import { R_SET, SOLID, STRIDE, TILE, groundAt, makeSet, tileHasBar, type CobbleSource, type TileSet } from './cobbles-field';
+import { R_SET, SOLID, STRIDE, TILE, groundAt, makeSet, shadeRaster, tileHasBar, type CobbleSource, type ShadeCasters, type ShadeRaster, type TileSet } from './cobbles-field';
 import { hash, type Light } from './creek';
 
-export type { CobbleSource };
+export type { CobbleSource, ShadeCasters };
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const { abs, attribute, clamp, cos, dot, float, floor, fract, length, max, mix, normalize, positionGeometry, pow, sin, smoothstep, step, texture, uniform, vec2, vec3 } = TSL as any;
@@ -80,7 +80,7 @@ export interface CobbleUniforms {
   pxPerRad: N;
 }
 
-function cobbleMaterial(L: Light, Uc: CobbleUniforms, noise: Texture, e0: number, n0: number, mid: [number, number], fade: { lo: N; hi: N }, check: boolean, shaded: boolean): MeshBasicNodeMaterial {
+function cobbleMaterial(L: Light, Uc: CobbleUniforms, noise: Texture, e0: number, n0: number, mid: [number, number], fade: { lo: N; hi: N }, check: boolean, shaded: boolean, plants: { tex: Texture; geo: N; node?: N } | null): MeshBasicNodeMaterial {
   const m = new MeshBasicNodeMaterial();
   m.name = 'wyoming bend bar stones';
   const iA = attribute('iA', 'vec4'), iB = attribute('iB', 'vec4'), iC = attribute('iC', 'vec4'), iD = attribute('iD', 'vec4');
@@ -139,7 +139,10 @@ function cobbleMaterial(L: Light, Uc: CobbleUniforms, noise: Texture, e0: number
   // the contact shade: the sky shut out toward its foot (the paint darkens the ground round it the same way)
   const ao = mix(float(0.5), float(1), smoothstep(0.0, 0.55, hz)).mul(0.97);
   const deck = L.air.deck(P);
-  m.colorNode = alb.mul(face).mul(shade(L, deck, nReal, shaded ? stoneShade(L, P, over, mid, iD.w, attribute('iE', 'vec4')) : float(1), ao));
+  const stonesLit = shaded ? stoneShade(L, P, over, mid, iD.w, attribute('iE', 'vec4')) : float(1);
+  if (plants) plants.node = texture(plants.tex, P.xy.sub(plants.geo.xy).mul(plants.geo.zw));
+  const plantsLit = plants ? float(1).sub(plants.node.r) : float(1);
+  m.colorNode = alb.mul(face).mul(shade(L, deck, nReal, stonesLit.mul(plantsLit), ao));
   return m;
 }
 
@@ -242,7 +245,7 @@ export interface Cobbles {
   hide(): void;
   /** make the drawn set again at the next update */
   refresh(): void;
-  stats(): { stones: number; tiles: number; drawn: number[]; pebbles: number; pending: number; pops?: number; lodChanges?: number; popLog?: number[][]; triangles: number; lastMs: number; worstMs: number; composeMs: number; composes: number; worker: boolean };
+  stats(): { stones: number; tiles: number; drawn: number[]; pebbles: number; pending: number; pops?: number; lodChanges?: number; popLog?: number[][]; triangles: number; lastMs: number; worstMs: number; composeMs: number; composes: number; worker: boolean; shadeMs: number };
   dispose(): void;
 }
 
@@ -257,6 +260,8 @@ export interface CobbleOptions {
   check?: boolean;
   /** the relief's sizes on screen (device px of radius: none, whole), FADE_PX by default */
   fadePx?: [number, number];
+  /** the plants whose shade falls on the stones (shadeMap); none: no plant's shade on them */
+  plants?: ShadeCasters | null;
   /** for the checks (?stonesWatch=1): count the stones that come into the drawn set already standing (pops) */
   watch?: boolean;
   /** false: no shade from the stones near a stone on it (stoneShade) */
@@ -273,7 +278,27 @@ export function createCobbles(o: CobbleOptions): Cobbles {
   const S = o.source;
   const fadePx = o.fadePx ?? (o.max ? MAX_FADE_PX : FADE_PX);
   const fade = { lo: uniform(fadePx[0]), hi: uniform(fadePx[1]) };
-  const mat = cobbleMaterial(o.L, o.U, o.noise, S.e0, S.n0, S.centre, fade, !!o.check, o.shade !== false);
+  // the sage's shade (cobbles-field.ts shadeRaster), from the worker: none until it comes (geo 0: the texture's first
+  // cell, 0)
+  const shadeGeo = uniform(new Vector4(0, 0, 0, 0));
+  const blank = new DataTexture(new Uint8Array(1), 1, 1, RedFormat, UnsignedByteType);
+  blank.needsUpdate = true;
+  let shadeOwn: DataTexture | null = null;
+  let shadeMs = 0, shadeWait = !!o.plants;
+  const takeShade = (r: ShadeRaster): void => {
+    const t = new DataTexture(r.data, r.W, r.H, RedFormat, UnsignedByteType);
+    t.name = 'wyoming bend bar stones: the sage\'s shade';
+    t.colorSpace = NoColorSpace;
+    t.magFilter = t.minFilter = LinearFilter;
+    t.generateMipmaps = false;
+    t.needsUpdate = true;
+    shadeOwn = t;
+    if (plants?.node) plants.node.value = t;
+    shadeGeo.value.set(...r.geo);
+    shadeWait = false;
+  };
+  const plants: { tex: Texture; geo: N; node?: N } | null = o.plants ? { tex: blank, geo: shadeGeo } : null;
+  const mat = cobbleMaterial(o.L, o.U, o.noise, S.e0, S.n0, S.centre, fade, !!o.check, o.shade !== false, plants);
   // four levels of detail by the stone's size on screen (LOD_PX), each with corners of under about a pixel
   const draws = [
     new Draw('small', 10, [SKIRT, 0.5], mat),
@@ -295,7 +320,17 @@ export function createCobbles(o: CobbleOptions): Cobbles {
   try {
     worker = new Worker(new URL('./cobbles.worker.ts', import.meta.url), { type: 'module' });
     worker.postMessage({ job: 'source', source: S });
-    worker.onmessage = (ev: MessageEvent<{ i: number; j: number; bar: boolean; sets: (TileSet | null)[]; asked: number[] }>) => {
+    if (o.plants) {
+      const P = o.plants.shrubs;
+      worker.postMessage({ job: 'shade', casters: { sun: o.plants.sun, shrubs: P ? { count: P.count, east: P.east, north: P.north, radius: P.radius, kind: P.kind } : null } });
+    }
+    worker.onmessage = (ev: MessageEvent<{ i: number; j: number; bar: boolean; sets: (TileSet | null)[]; asked: number[]; shade?: ShadeRaster; ms?: number }>) => {
+      if (ev.data.shade) {
+        takeShade(ev.data.shade);
+        shadeMs = ev.data.ms ?? 0;
+        came++;
+        return;
+      }
       const m = ev.data, k = key(m.i, m.j);
       asked.delete(k);
       let t = tiles.get(k);
@@ -306,6 +341,11 @@ export function createCobbles(o: CobbleOptions): Cobbles {
     };
   } catch {
     worker = null;
+  }
+  if (!worker && o.plants) {
+    const t0 = performance.now();
+    takeShade(shadeRaster(S, o.plants));
+    shadeMs = Math.round(performance.now() - t0);
   }
   const IN_FLIGHT = 6;
 
@@ -462,7 +502,7 @@ export function createCobbles(o: CobbleOptions): Cobbles {
       lastMs = performance.now() - t0;
       worstMs = Math.max(worstMs, lastMs);
     },
-    pending: () => pendingN,
+    pending: () => pendingN + (shadeWait ? 1 : 0),
     hide(): void {
       hidden = true;
       for (const d of draws) d.mesh.visible = false;
@@ -475,12 +515,14 @@ export function createCobbles(o: CobbleOptions): Cobbles {
       let stones = 0;
       for (const t of tiles.values()) for (const s of t.sets) stones += s ? s.count : 0;
       const r = (x: number): number => Math.round(x * 100) / 100;
-      return { stones, tiles: tiles.size, drawn: draws.map((d) => d.count), pebbles, pending: pendingN, ...(watch ? { pops: watch.pops, lodChanges: watch.lodChanges, popLog: watch.log } : {}), triangles: draws.reduce((a, d) => a + d.count * d.tris, 0), lastMs: r(lastMs), worstMs: r(worstMs), composeMs: r(composeMs), composes, worker: !!worker };
+      return { stones, tiles: tiles.size, drawn: draws.map((d) => d.count), pebbles, pending: pendingN, ...(watch ? { pops: watch.pops, lodChanges: watch.lodChanges, popLog: watch.log } : {}), triangles: draws.reduce((a, d) => a + d.count * d.tris, 0), lastMs: r(lastMs), worstMs: r(worstMs), composeMs: r(composeMs), composes, worker: !!worker, shadeMs };
     },
     dispose(): void {
       worker?.terminate();
       for (const d of draws) d.dispose();
       mat.dispose();
+      shadeOwn?.dispose();
+      blank.dispose();
       tiles.clear();
     },
   };

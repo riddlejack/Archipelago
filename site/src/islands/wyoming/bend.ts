@@ -40,7 +40,8 @@
 // flat magenta discs over their paint in green, to see that the two agree; &stonesPx=<lo>,<hi> the stones' relief from
 // none to whole between these radii on screen (device px; cobbles.ts FADE_PX), &stonesPeb=<k> the pebbles' at k times
 // those (PEB_FADE), &stoneSets=cobbles the pebbles painted, &stoneShade=0 no shade of the stones on each other,
-// &stonesWatch=1 counts in __wyoming.info() the stones that come in already standing (pops);
+// &stonesWatch=1 counts in __wyoming.info() the stones that come in already standing (pops), &stonePlants=0 no shade of
+// the sage on the stones;
 // &barGraze=0 the painted stones lit as from overhead however low the eye (bar.ts GRAZE; before October 30);
 // &shore=0 no stony margin on the banks away from the bar (bar.ts shoreHand; before October 29); &grassTint=0 the
 // tufts straw on the meadow too (MEADOW_TUFT); &grassWhole=0 the tufts thinned as the shrubs are, not left out whole
@@ -770,6 +771,8 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
           sets: q.get('stoneSets') === 'cobbles' ? 'cobbles' : 'all',
           shade: q.get('stoneShade') !== '0',
           watch: q.get('stonesWatch') === '1',
+          // (the sage's shade on the stones, as placed, for this sun)
+          plants: q.get('stonePlants') === '0' ? null : { sun: [ctx.sunDirection.z, ctx.sunDirection.x, ctx.sunDirection.y], shrubs: placement },
         }));
         ctx.onDispose(() => c.dispose());
         parts.push(...c.meshes);

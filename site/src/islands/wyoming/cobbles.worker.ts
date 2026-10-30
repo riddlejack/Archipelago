@@ -1,9 +1,9 @@
-// The bar's stones worked out off the page's thread (cobbles.ts): a tile's sets on request, from the bar's sheets
-// sent once (cobbles-field.ts, the same code as on the page). A tile took up to 12 ms on the page's thread, a dropped
-// frame or two as the eye came to new ground.
-import { TILE, makeSet, tileHasBar, type CobbleSource, type TileSet } from './cobbles-field';
+// The bar's stones worked out off the page's thread (cobbles.ts): a tile's sets on request, and the sage's shade on
+// them once, from the bar's sheets sent once (cobbles-field.ts, the same code as on the page). A tile took up to 12 ms
+// on the page's thread (a dropped frame or two as the eye came to new ground), the shade 100 ms.
+import { TILE, makeSet, shadeRaster, tileHasBar, type CobbleSource, type ShadeCasters, type TileSet } from './cobbles-field';
 
-type Job = { job: 'source'; source: CobbleSource } | { job: 'tile'; i: number; j: number; sets: number[]; generous: number; pebFade: number };
+type Job = { job: 'source'; source: CobbleSource } | { job: 'shade'; casters: ShadeCasters } | { job: 'tile'; i: number; j: number; sets: number[]; generous: number; pebFade: number };
 
 let S: CobbleSource | null = null;
 self.onmessage = (e: MessageEvent<Job>) => {
@@ -13,6 +13,12 @@ self.onmessage = (e: MessageEvent<Job>) => {
     return;
   }
   if (!S) return;
+  if (m.job === 'shade') {
+    const t0 = performance.now();
+    const shade = shadeRaster(S, m.casters);
+    (self as unknown as Worker).postMessage({ shade, ms: Math.round(performance.now() - t0) }, [shade.data.buffer as ArrayBuffer]);
+    return;
+  }
   const bar = tileHasBar(S, m.i * TILE, m.j * TILE);
   const sets: (TileSet | null)[] = [null, null];
   const moved: ArrayBuffer[] = [];
