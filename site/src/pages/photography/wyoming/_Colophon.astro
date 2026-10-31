@@ -1,0 +1,219 @@
+---
+// The Wyoming room's colophon (October 21, 2026), in the shape of the other rooms' (Abisko's the model): where and
+// when the photographs are placed, then what the room's ground and records are drawn from, each source with the
+// credit its licence asks for, then the way on (components/room/RoomEnd.astro). The standing line is the rail's; it is
+// not repeated here. Since October 9 the room stands on the island's ground (lab/_wyoming-room.ts mounts
+// islands/wyoming at the river bend; its living touches, the riders and the elk, are off in the room), so its sources
+// are the island's: site/src/islands/SOURCES.md ("Wyoming") and islands/page/colophon.ts. The figures and names below
+// are read from the records the room is drawn from, and the sentences are checked against them at build time, as the
+// first room's colophon was (_first/Colophon.astro). It stands on the page's plain olive under the ground's foot, in
+// the rail's light inks for that olive (_ink.ts LIGHT: 5.2:1 and 4.6:1).
+import bend from '../../../islands/wyoming/data/bend.json';
+import range from '../../lab/_wyoming-range.json';
+import { WEATHER, WEATHER_SPAN } from './_records';
+import { COLOPHON, type Credit } from '../../../islands/page/colophon';
+import { CAMERA_CLOCK, DATES, roomPhotos } from './_room';
+import RoomEnd from '../../../components/room/RoomEnd.astro';
+import RoomAbout from '../../../components/room/RoomAbout.astro';
+
+// ---- the photographs: what Where and When say, checked against the content set
+const photos = roomPhotos();
+const verified = photos.filter((p) => p.location.confidence === 'verified');
+const camera = photos.filter((p) => p.location.confidence !== 'verified');
+if (!camera.every((p) => p.location.confidence === 'area')) throw new Error('wyoming colophon: a camera frame is placed more closely than "area"; reword Where');
+if (verified.length !== 2 || !verified.every((p) => p.location.source === 'exif')) throw new Error('wyoming colophon: the phone photographs placed by GPS are not the two of October 21; reword Where');
+const offsets = new Set(camera.map((p) => (p.time as { camera_offset?: string }).camera_offset));
+if (offsets.size !== 1 || !offsets.has('+01:00')) throw new Error('wyoming colophon: the camera frames do not all carry +01:00; reword When');
+if (!photos.every((p) => p.time.corrected_local.endsWith('-06:00'))) throw new Error('wyoming colophon: a photograph is not on UTC-6; reword When');
+const titled = (p: (typeof photos)[number]): string => {
+  if (!p.title) throw new Error(`wyoming colophon: no title for ${p.id}`);
+  return `“${p.title}”`;
+};
+
+// ---- the sources, as the islands' colophon words them (islands/page/colophon.ts, its Wyoming group), each under the
+// name the room's About panel gives it (components/room/about-text.ts `made`) where the panel has one
+const WY = COLOPHON.find((g) => g.id === 'wyoming');
+if (!WY) throw new Error('wyoming colophon: no Wyoming group in islands/page/colophon.ts');
+const cred = (start: string): Credit => {
+  const c = WY.credits.find((x) => x.work.startsWith(start));
+  if (!c) throw new Error(`wyoming colophon: no credit starting "${start}" in islands/page/colophon.ts`);
+  return c;
+};
+const GROUND: [string, Credit][] = [
+  ['The river bend', cred('USGS 3DEP 1 m DEM')],
+  ['Its trees, where each stands and how tall', cred('USGS 3DEP lidar point cloud')],
+  ['Ground cover', cred('NAIP 2022')],
+  ["The trees' bark", cred('Bark Willow 02')],
+];
+const RIVER: [string, Credit][] = [['The flow', cred('USGS NWIS instantaneous values')]];
+const RANGE: [string, Credit][] = [
+  ['The range, 10 m', cred('USGS 3D Elevation Program (3DEP) 1/3 arc-second DEM')],
+  ['Snowfields', cred('OpenStreetMap')],
+  ['Land cover beyond the bend', cred('ESA WorldCover')],
+  ['Peaks', cred('Wikidata')],
+];
+const SKY: [string, Credit][] = [['The clouds\' base', cred('Iowa Environmental Mesonet')]];
+const WIND: [string, Credit][] = [['The wind that moves the sage, modelled', cred('Open-Meteo historical weather API')]];
+const ends = (t: string): string => (/[.!?)]$/.test(t.trim()) ? t.trim() : `${t.trim()}.`);
+
+// ---- the river: the discharge at his minute, summed over the gauges upstream
+const water = bend.water.record;
+const UPSTREAM = ['13011000', '13011500', '13011900'] as const;
+const gauges = water.gauges as Record<string, { name: string; at_16_08_cfs?: number }>;
+if (!UPSTREAM.every((g) => gauges[g]?.at_16_08_cfs !== undefined)) throw new Error('wyoming colophon: the bend\'s discharge is no longer summed over the three gauges; reword River');
+const cfs = Math.round(water.discharge_cfs).toLocaleString('en-US');
+
+// ---- the rail: its sun path and skyline (lab/_wyoming-day.ts, from lab/_wyoming-range.json and _wyoming-range-sun.ts)
+const glo = range.dataset.glo30;
+if (!/check of the skyline/.test(glo.use)) throw new Error('wyoming colophon: GLO-30 is no longer the skyline\'s check; reword Rail');
+const ASTRONOMY_ENGINE = 'https://github.com/cosinekitty/astronomy';
+---
+
+<footer class="wy-colophon" aria-labelledby="wy-colophon-title">
+  <RoomAbout id="wyoming" />
+  <h2 id="wy-colophon-title">Colophon</h2>
+  <dl>
+    <div>
+      <dt>Where</dt>
+      <dd>
+        Moosehead Ranch, below the Teton Range in Wyoming. The camera carries no GPS, so its photographs are placed to
+        the area only. {verified.map(titled).join(' and ')} are placed by the phone's own GPS.
+      </dd>
+    </div>
+    <div>
+      <dt>When</dt>
+      <dd>
+        {DATES}. The camera's clock read UTC+1 on this trip and Wyoming was on Mountain Daylight Time (UTC−6), so its
+        times are shown seven hours earlier, marked "{CAMERA_CLOCK}". The phone's photographs show their own time.
+      </dd>
+    </div>
+    <div>
+      <dt>Ground</dt>
+      <dd>
+        <span class="wy-colophon__line">The ground under the photographs is the island's river bend below the ranch, drawn in code from its survey. The plants are drawn.</span>
+        {GROUND.map(([what, c]) => (
+          <span class="wy-colophon__line">
+            {what}: {c.workUrl ? <a href={c.workUrl}>{c.work}</a> : c.work}, {c.by}, {c.licenceUrl ? <a href={c.licenceUrl}>{c.licence}</a> : c.licence}.
+          </span>
+        ))}
+      </dd>
+    </div>
+    <div>
+      <dt>River</dt>
+      <dd>
+        <span class="wy-colophon__line">
+          The water's surface is the lidar's. The bed under it is modelled, not measured: deep enough to carry the river's
+          flow at 16:08 MDT on 8 August 2025, {cfs} cfs, the sum of the gauges upstream; the water's speed follows from that depth.
+        </span>
+        {RIVER.map(([what, c]) => (
+          <span class="wy-colophon__line">
+            {what}: {c.workUrl ? <a href={c.workUrl}>{c.work}</a> : c.work}, {c.by}, {c.licence}.
+          </span>
+        ))}
+      </dd>
+    </div>
+    <div>
+      <dt>Range</dt>
+      <dd>
+        <span class="wy-colophon__line">Seen in the first scroll and at the foot of the ground.</span>
+        {RANGE.map(([what, c]) => (
+          <span class="wy-colophon__line">
+            {what}: {c.workUrl ? <a href={c.workUrl}>{c.work}</a> : c.work}, {c.by}, {c.licenceUrl ? <a href={c.licenceUrl}>{c.licence}</a> : c.licence}.{c.notice && ` ${ends(c.notice)}`}
+          </span>
+        ))}
+      </dd>
+    </div>
+    <div>
+      <dt>Sky</dt>
+      <dd>
+        <span class="wy-colophon__line">The clouds are modelled. The sun's place is computed; the sunset's colour over the foot of the ground is drawn.</span>
+        {SKY.map(([what, c]) => (
+          <span class="wy-colophon__line">
+            {what}: {c.workUrl ? <a href={c.workUrl}>{c.work}</a> : c.work}, {c.by}, {c.licence}.
+          </span>
+        ))}
+      </dd>
+    </div>
+    <div>
+      <dt>Rail</dt>
+      <dd>
+        The sun's path is computed for the ranch gate, from my phone photograph's GPS (the low-precision solar position of
+        Meeus, checked against <a href={ASTRONOMY_ENGINE}>Astronomy Engine</a> 2.1.19, MIT). The skyline under it is the
+        1/3 arc-second model's, checked against <a href={glo.licence_url}>Copernicus DEM GLO-30</a>, {glo.notice}.
+      </dd>
+    </div>
+    <div>
+      <dt>Conditions</dt>
+      <dd>
+        {WIND.map(([what, c]) => (
+          <span class="wy-colophon__line">
+            {what}: {c.work}, {c.by}, {c.licenceUrl ? <a href={c.licenceUrl}>{c.licence}</a> : c.licence}.{c.notice && ` ${ends(c.notice)}`}
+          </span>
+        ))}
+        <span class="wy-colophon__line">
+          The rail's air temperature and wind, modelled: hourly at the ranch gate, {WEATHER_SPAN.from} to {WEATHER_SPAN.to},{' '}
+          <a href={WEATHER.docs}>{WEATHER.sourceName}</a>, Open-Meteo.com, <a href={WEATHER.licenceUrl}>CC BY 4.0</a>. Contains
+          modified Copernicus Climate Change Service information.
+        </span>
+      </dd>
+    </div>
+  </dl>
+  <RoomEnd id="wyoming" />
+</footer>
+
+<style>
+  /* On the page's plain olive (html and body, _Wyoming.astro), under the ground's foot: the ground's edge is the
+     break, so no rule; the rail's light inks for that olive. */
+  .wy-colophon {
+    --ink: #fdfbf3;
+    --ink-muted: #f1ede0;
+    position: relative;
+    z-index: 1;
+    padding: 72px 24px 56px;
+    color: var(--ink-muted);
+    font: 400 12px/1.55 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+  }
+  h2 {
+    margin: 0 0 14px;
+    font-size: max(var(--room-label-min, 0px), 11px);
+    font-weight: var(--room-label-weight, 600);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  dl {
+    display: grid;
+    gap: 12px;
+    margin: 0;
+    max-width: 88ch;
+  }
+  dl div {
+    display: grid;
+    grid-template-columns: 7rem 1fr;
+    gap: 16px;
+  }
+  dt {
+    color: var(--ink);
+  }
+  dd {
+    margin: 0;
+  }
+  .wy-colophon__line {
+    display: block;
+  }
+  .wy-colophon__line + .wy-colophon__line {
+    margin-top: 6px;
+  }
+  a {
+    color: inherit;
+    text-underline-offset: 2px;
+  }
+  @media (max-width: 959px) {
+    .wy-colophon {
+      padding: 56px 16px 48px;
+    }
+    dl div {
+      grid-template-columns: 1fr;
+      gap: 2px;
+    }
+  }
+</style>

@@ -3,7 +3,7 @@
 // site/src/components/room/Room.astro). Headless only, at device pixels; built on cdp.mjs, like island.mjs.
 //
 //   node tools/page-checks/enter.mjs <url | island> <outDir> [--base <origin>] [--settle <ms>] [--after <ms>]
-//                                                            [--tiles <n>] [--cols <n>] [--watch <ms>]
+//                                                            [--tiles <n>] [--cols <n>] [--watch <ms>] [--before <js>]
 //
 // <url> is the islands page with its island named (/lab/islands/?island=sand-to-sea), or any page that mounts an
 // island with a `def.descent`: on an island's lab page (/lab/island-<name>/) Enter plays the descent, holds two
@@ -30,6 +30,9 @@
 // (default 30 and 6); the bar at each tile's foot is the descent's progress in white, or the room's cover in blue
 // while it is on), strip.txt (each tile's time from Enter, progress, page) and enter.json (the numbers and every
 // animation frame). The screencast's frames stay in memory; KEEP=1 also writes every one to frames/ (ms from Enter).
+//
+// --before <js> is an expression evaluated in the page (and awaited) after the settle and before Enter is pressed:
+// something the visitor does first, such as the About panel's match (islands/page/about.ts, window.__about).
 //
 // --watch <ms> presses nothing: it records and strips the page as it moves by itself for that long (a lab switch that
 // plays a descent on its own clock, such as Sand to sea's ?arrive=1); the progress bar is then ctx.descent's, if any.
@@ -62,6 +65,7 @@ const afterMs = Number(opt('after', 1500));
 const tiles = Number(opt('tiles', 30));
 const cols = Number(opt('cols', 6));
 const watchMs = Number(opt('watch', 0));
+const beforeJs = opt('before', '');
 const [where, outDir] = argv;
 if (!where || !outDir) {
   console.error('usage: node tools/page-checks/enter.mjs <url | island> <outDir> [--base <origin>] [--settle ms] [--after ms] [--tiles n] [--cols n] (see the head of this file)');
@@ -190,6 +194,14 @@ report.mode = shell ? 'islands page' : 'lab page';
 report.descent = door;
 console.log(`${report.mode}: ${url}\ndescent: ${door.seconds} s, cover ${door.colour}`);
 await sleep(settleMs);
+if (beforeJs) {
+  const got = await page.ev(beforeJs);
+  if (got && got.__error) {
+    console.error('--before:', got.__error);
+    await finish(1);
+  }
+  console.log('before:', JSON.stringify(got ?? null));
+}
 
 // ---- Enter
 if (CAST) await page.send('Page.startScreencast', { format: 'jpeg', quality: 82, maxWidth: 1000, maxHeight: Math.round((1000 * H) / W), everyNthFrame: 1 });

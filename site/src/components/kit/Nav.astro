@@ -1,0 +1,118 @@
+---
+// The navigation: Photography, Projects, About, at the right of the band on every main-site page (the kit, October
+// 21, 2026; site-direction constant 7). The items are lib/site.ts NAV.
+//
+// The nav's face (round three, October 23, 2026; tokens.css --font-nav, --weight-nav, --track-nav, --nav-size):
+// Fraunces at a text optical size and a medium weight, beside the Lamp wordmark's Fraunces, so the band speaks in one
+// family (its j, in Projects, ends in the mark's ball: lab/_kit/nav-fonts.py); ?nav=2 (Jost) and ?nav=3 (the kit's
+// sans at 500) are its companions, ?nav=1 the default, dev tools only (lib/switches.ts).
+// All three names in the ink at rest, as the wordmark is: the band reads as one line, not one name and two greyed
+// ones. The page you are on carries the "you are here" marker, a --marker-thickness line in the accent's fill
+// (--marker) under its words. No underline on the words, no weight change.
+//
+// Hover, only under (hover: hover), the keyboard's focus the same way: the marker follows the pointer from name to name
+// on a spring, lit (--marker-lit, a touch brighter and more saturated than at rest), and springs back to the page you
+// are on when it leaves (on the homepage, where no name is current, it fades in under the first name the pointer
+// reaches and out when it leaves). The travel is components/kit/glide.ts; without the script the marker still stands
+// under the current page.
+//
+// Over a photograph (`over`, or a band that sets the --band-* inks): over="light" (or true) the --over-* inks;
+// over="dark" the ground's ink. On a phone the three names stay in the band beside the wordmark (no fold); a touch screen gets a
+// finger-sized target around each without growing the type.
+// Everything here carries data-clear: on the islands page the island is kept out from under it (islands/page/frame.ts).
+import { LABELS, NAV, type NavId } from '../../lib/site';
+
+interface Props {
+  /** the section this page belongs to */
+  current?: NavId;
+  /** set over a photograph: true or 'light' the --over-* inks (a dark sky), 'dark' the ground's ink (a light sky) */
+  over?: boolean | 'light' | 'dark';
+}
+const { current, over = false } = Astro.props;
+const ink = over === true ? 'light' : over || undefined;
+---
+
+<nav class="kit-nav" aria-label={LABELS.nav} data-over={ink} data-clear>
+  <ul class="kit-nav__list kit-glide" data-glide data-clear>
+    {
+      NAV.map((item) => (
+        <li>
+          <a
+            class="kit-nav__link kit-glide__item"
+            href={item.href}
+            aria-current={item.id === current ? 'page' : undefined}
+            data-glide-item={item.id}
+            data-clear
+          >
+            {item.name}
+          </a>
+        </li>
+      ))
+    }
+    <li class="kit-glide__line" data-glide-line aria-hidden="true"></li>
+  </ul>
+</nav>
+
+<script>
+  import './glide';
+</script>
+
+<style>
+  .kit-nav {
+    font-family: var(--font-nav);
+    font-weight: var(--weight-nav);
+    font-size: var(--nav-size);
+    letter-spacing: var(--track-nav);
+    line-height: var(--lh-small);
+    --glide-line: var(--marker);
+    --glide-line-lit: var(--marker-lit);
+  }
+  .kit-nav[data-over='light'] {
+    --band-ink: var(--over-ink);
+    --band-ink-2: var(--over-ink-2);
+  }
+  .kit-nav[data-over='dark'] {
+    --band-ink: var(--ink);
+  }
+  .kit-nav__list {
+    display: flex;
+    gap: var(--s-5);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .kit-nav__link {
+    /* a little room each side for the focus ring, taken back by the margin so the words keep their places */
+    padding-inline: var(--s-1);
+    margin-inline: calc(-1 * var(--s-1));
+    color: var(--band-ink, var(--ink));
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .kit-nav__link:focus-visible {
+    outline-offset: calc(var(--marker-gap) + var(--marker-thickness) + var(--focus-offset)); /* the marker inside the ring */
+  }
+  /* a phone: the three names closer together (and a step smaller, tokens.css), so they sit beside the wordmark down to
+     360 px (Page.astro's band lets them take a second line below that) */
+  @media (max-width: 480px) {
+    .kit-nav__list {
+      gap: var(--s-3);
+    }
+  }
+  @media (max-width: 374px) {
+    .kit-nav__list {
+      gap: var(--s-2);
+    }
+  }
+  /* a touch screen: a finger's height around each name without growing its type */
+  @media (pointer: coarse) {
+    .kit-nav__link {
+      position: relative;
+    }
+    .kit-nav__link::after {
+      content: '';
+      position: absolute;
+      inset: calc(-1 * var(--s-3)) calc(-1 * var(--s-2));
+    }
+  }
+</style>

@@ -1,6 +1,7 @@
 ---
-// The High places room (Hallstatt and Meteora). The page is _HighPlaces.astro; the room's data is _room.ts.
-import HighPlaces from './_HighPlaces.astro';
+// High places' old address: the room is Elevation, at /photography/elevation/, since October 29, 2026.
+import Forward from '../../../components/Forward.astro';
+import { HREF, TITLE } from './_room';
 ---
 
-<HighPlaces />
+<Forward to={HREF} name={TITLE} />

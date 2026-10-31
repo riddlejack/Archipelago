@@ -3,7 +3,10 @@
 // in it (lab/_sand-to-sea-greening.ts, mounted by _greening.ts in the host [data-sts-slot="greening"], the whole gap,
 // reaching under the rail): the ground from straight above, dry sand, cloud shadow, rain, pools, a braided wash, grass,
 // shore and sea. The Barcelona row sits in the rain: its label's top BARCELONA_AT of the way down (the anchor
-// #barcelona), the three photographs at one height, edge to edge, on a band of wet sand with the pools above and below.
+// #barcelona), the three photographs on a band of wet sand with the pools above and below. Since October 28, 2026 (Jack asked for two rows and the side-by-side three somewhat larger) they are
+// in two rows, edge to edge on the rows' edges: the 8 March fog and the ships side by side, the 9 March sun through the
+// cloud the column's whole width under them (all three are 3:2). ?barcelona=one-two: the fog the whole width, the
+// ships and the sun under it. ?barcelona=row: the one row of three, as before.
 // Under the row, on the page, the passage's title (data-announce) on its own bar of wet sand; down the column's right
 // edge the four greenness marks, small labels in the scene. The ground is laid out round all of these (_greening.ts
 // measures them). Inks: the label's and the title's are computed from the ground (_ground.ts, data-sts-ink); a mark's
@@ -21,22 +24,22 @@ const cells = BARCELONA_ROW.map((id) => {
   const p = content.photos.find((x) => x.id === id)!;
   return { id, ar: p.width / p.height };
 });
-const sum = cells.reduce((a, c) => a + c.ar, 0);
-const sizes = (ar: number) => `(min-width: 960px) calc((100vw - 412px) * ${(ar / sum).toFixed(4)}), 100vw`;
+// (the first and the last may stand the whole width of the column, by the switch; the middle one is always half)
+const sizes = (i: number) => (i === 1 ? '(min-width: 960px) calc((100vw - 424px) / 2), 100vw' : '(min-width: 960px) calc(100vw - 412px), 100vw');
 // (October 5: the passage's title and the four greenness labels are gone; the ground keeps the shapes it had for them.)
 ---
 
 <div
   class="sts-pass sts-pass--greening"
-  style={`--h:${GREENING_VH}vh;--at:${(BARCELONA_AT * 100).toFixed(2)}%;--tgap:${(TITLE_GAP_U * 100).toFixed(1)}vh;--mark-right:${MARK_LABEL.right}px;--mark-share:${MARK_LABEL.share * 100}%`}
+  style={`--h:${GREENING_VH}vh;--at:${(BARCELONA_AT * GREENING_VH).toFixed(2)}vh;--tgap:${(TITLE_GAP_U * 100).toFixed(1)}vh;--mark-right:${MARK_LABEL.right}px;--mark-share:${MARK_LABEL.share * 100}%`}
 >
   <div class="sts-pass__host" data-sts-slot="greening" aria-hidden="true"></div>
   <div class="sts-bcn">
     <h2 class="sts-bcn__label" id="barcelona" data-sts-ink>Barcelona · 8 and 9 March 2025</h2>
     <div class="sts-bcn__row">
-      {cells.map((c) => (
+      {cells.map((c, i) => (
         <div class="sts-bcn__cell" style={`--grow:${c.ar.toFixed(4)}`}>
-          <Pic id={c.id} sizes={sizes(c.ar)} cameraClockNote={room.cameraClockNote} />
+          <Pic id={c.id} sizes={sizes(i)} cameraClockNote={room.cameraClockNote} />
         </div>
       ))}
     </div>
@@ -48,9 +51,10 @@ const sizes = (ar: number) => `(min-width: 960px) calc((100vw - 412px) * ${(ar /
 </script>
 
 <style>
+  /* (--bcn-extra: how much taller the Barcelona rows are than the one row the passage is laid out round; _greening.ts) */
   .sts-pass--greening {
     position: relative;
-    height: var(--h);
+    height: calc(var(--h) + var(--bcn-extra, 0px));
   }
   .sts-pass--greening :global(canvas) {
     z-index: 0;
@@ -65,22 +69,39 @@ const sizes = (ar: number) => `(min-width: 960px) calc((100vw - 412px) * ${(ar /
   .sts-bcn__label {
     margin: 0;
     padding: 0 24px 14px;
-    font: 400 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
-    font-variant-numeric: tabular-nums;
+    font: 400 12px/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--ink);
     scroll-margin-top: 30vh;
   }
+  /* two rows on the rows' edges, one 12 px gutter: two side by side, then one the whole width (the switch's flag is
+     on the root: _SandToSea.astro) */
   .sts-bcn__row {
-    display: flex;
-    align-items: flex-start;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
     gap: 12px;
     padding: 0 24px;
   }
   .sts-bcn__cell {
-    flex: var(--grow) 1 0;
     min-width: 0;
+  }
+  .sts-bcn__cell:nth-child(3) {
+    grid-column: 1 / -1;
+  }
+  :global(:root[data-sts-barcelona='one-two']) .sts-bcn__cell:nth-child(1) {
+    grid-column: 1 / -1;
+  }
+  :global(:root[data-sts-barcelona='one-two']) .sts-bcn__cell:nth-child(3) {
+    grid-column: auto;
+  }
+  /* (the one row of three at one height, as until October 28) */
+  :global(:root[data-sts-barcelona='row']) .sts-bcn__row {
+    display: flex;
+  }
+  :global(:root[data-sts-barcelona='row']) .sts-bcn__cell {
+    flex: var(--grow) 1 0;
   }
   /* the title: in the scene, on the page, under the row (a bar of wet sand is drawn under it); no shape behind it; its
      ink is the ground's (_ground.ts) */
@@ -103,13 +124,13 @@ const sizes = (ar: number) => `(min-width: 960px) calc((100vw - 412px) * ${(ar /
   }
   .sts-grn__heading {
     margin: 0 0 14px;
-    font: 400 clamp(44px, 4.6vw, 76px) / 1.02 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 clamp(44px, 4.6vw, 76px) / 1.02 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
     letter-spacing: -0.01em;
   }
   .sts-grn__line {
     margin: 0 0 12px;
     max-width: 46ch;
-    font: 400 18px/1.5 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 18px/1.5 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
   }
   .sts-grn__do {
     margin-top: -4px;
@@ -122,9 +143,8 @@ const sizes = (ar: number) => `(min-width: 960px) calc((100vw - 412px) * ${(ar /
   .sts-grn__readout {
     margin: 0;
     min-height: 1.4em;
-    font: 500 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: var(--room-label-weight, 500) 12px/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.04em;
-    font-variant-numeric: tabular-nums;
   }
   /* a greenness mark: a small label in the scene, on the column's right edge */
   .sts-grn__mark {
@@ -138,7 +158,7 @@ const sizes = (ar: number) => `(min-width: 960px) calc((100vw - 412px) * ${(ar /
     align-items: center;
     gap: 8px;
     white-space: nowrap;
-    font: 600 12px/1.2 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: var(--room-label-weight, 600) 12px/1.2 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.08em;
     text-transform: uppercase;
     pointer-events: none;
@@ -163,7 +183,9 @@ const sizes = (ar: number) => `(min-width: 960px) calc((100vw - 412px) * ${(ar /
     .sts-bcn__label {
       padding: 0 16px 12px;
     }
-    .sts-bcn__row {
+    .sts-bcn__row,
+    :global(:root[data-sts-barcelona='row']) .sts-bcn__row {
+      display: flex;
       flex-direction: column;
       gap: 3rem;
       padding: 0;

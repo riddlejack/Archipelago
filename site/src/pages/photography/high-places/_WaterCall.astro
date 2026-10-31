@@ -69,7 +69,7 @@ const from = COMPASS[h.wind_from] ?? h.wind_from;
     }
     .room[data-room='high-places'] .hp-call__in[data-held] {
       position: fixed;
-      left: calc(var(--rail) + 24px);
+      left: calc(var(--col-x) + 24px);
       top: var(--hp-held-top, 30px);
     }
     .room[data-room='high-places'] .hp-call__in[data-held]::before {
@@ -91,18 +91,18 @@ const from = COMPASS[h.wind_from] ?? h.wind_from;
     padding: 3px 8px;
     border: 1px dashed currentColor;
     border-radius: 3px;
-    font: 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: 12px/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     color: var(--ink-muted);
   }
   .room[data-room='high-places'] .hp-call__title {
     margin: 0 0 14px;
-    font: 400 44px/1.05 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 44px/1.05 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
     letter-spacing: -0.01em;
   }
   .room[data-room='high-places'] .hp-call__line {
     max-width: 52ch;
     margin: 0 0 0.5em;
-    font: 400 19px/1.5 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 19px/1.5 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
   }
   .room[data-room='high-places'] .hp-call__line--still {
     display: none;

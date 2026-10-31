@@ -63,9 +63,11 @@ const RADIUS = 10;
 const HOUSE = 26;
 /** The cover's paved and built channel (B) at or over this is the town. */
 const TOWN_B = 24;
-/** The two towers (heroes.ts): the Evangelical church's spire to 47 m (the cross 49), Maria am Berg's helm to 60.4. */
+/** The two towers (heroes.ts): the Evangelical church's cross to 56.4 m (49 on the old tower, ?hpfit=old), Maria am
+ *  Berg's helm to 60.4. */
+const OLD_TOWER = typeof location !== 'undefined' && new URLSearchParams(location.search).get('hpfit') === 'old';
 const TOWERS: { map: [number, number]; top: number; r: number }[] = [
-  { map: [10.0, 64.9], top: 50, r: 9 },
+  { map: [10.0, 64.9], top: OLD_TOWER ? 50 : 57.5, r: 9 },
   { map: [-38.25, 126.25], top: 61.5, r: 9 },
 ];
 /** Open water: cells of OPEN_CELL metres with water OPEN_RING cells all round. */

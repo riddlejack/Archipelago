@@ -17,6 +17,9 @@ import RoomMap from './RoomMap.astro';
 import RoomPhoto from './RoomPhoto.astro';
 import RoomRelief from './RoomRelief.astro';
 import SiteBar from '../SiteBar.astro';
+import RoomBar from '../RoomBar.astro';
+import WordmarkName from '../WordmarkName.astro';
+import { ISLANDS_HREF, ORDER as ISLAND_ORDER, PLACE, WAY_BACK, type IslandId } from '../../islands/page/words';
 import Trip from '../Trip.astro';
 import {
   INK,
@@ -129,6 +132,9 @@ const firstId = order[0];
 // The site bar (../SiteBar.astro) stands in flow over the room's own ground. A room named here draws a scene behind
 // the bar's 56 px on its first screen, so the bar's words take the islands page's light inks and halo there.
 const SCENE_UNDER_BAR: readonly string[] = ['wyoming'];
+// This room's island, where it has one: the band's room names and the rail's way out (.rail__out) lead back to it.
+const island = (ISLAND_ORDER as readonly string[]).includes(room.id) ? (room.id as IslandId) : null;
+const islandHref = island ? `${ISLANDS_HREF}?island=${island}` : ISLANDS_HREF;
 // (r10-wymount) The rooms whose arrival move runs on the compositor (the arrival's comment, below): a room that starts
 // long work on the page's thread at its first frame.
 const COMPOSITED: readonly string[] = ['wyoming'];
@@ -233,6 +239,12 @@ const photoProps = (p: Photo, sizes = SIZES) => ({ photo: p, sig: sig.get(p.id)!
 const variants = local ? (room.variants ?? []) : [];
 ---
 
+{/* ?labels=old: in the kit, the rooms' small labels at the sizes and weights they had before the kit's floor (12 px,
+    the one weight: styles/photography-kit.css --room-label-min, --room-label-weight), to compare that change alone.
+    Set on <html> before the room is painted. */}
+<script is:inline>
+  if (new URLSearchParams(location.search).get('labels') === 'old') document.documentElement.setAttribute('data-labels-old', '');
+</script>
 {
   /* The arrival (docs/photography-run/islands/ISLANDS.md, sections 5 and 12). A visitor who came down from this
      room's island finds the window showing exactly what the island's page showed last, from the first paint: the
@@ -257,7 +269,10 @@ const variants = local ? (room.variants ?? []) : [];
      steps up to 1.3 s long) without stopping the move; `data-arrival-launched` says when the move is set going (the
      room waits for that, not for the overlay to go). `?wymount=old`: the move on the page's own frames, as before. */
 }
-<div data-arrival hidden aria-hidden="true" data-arrival-move={COMPOSITED.includes(room.id) ? 'compositor' : undefined} style="position:fixed;inset:0;z-index:2147483000;pointer-events:none"><slot name="arrival" /></div>
+{/* The overlay is the window's whole width (100vw), not the width beside a classic scrollbar (inset 0): on Windows the
+    islands page has none and the room has one, so his photograph was fitted again 17 px narrower at the cut, a 0.9%
+    pop (the devices audit, October 28); where scrollbars overlay the page (a Mac) the two are the same. */}
+<div data-arrival hidden aria-hidden="true" data-arrival-move={COMPOSITED.includes(room.id) ? 'compositor' : undefined} style="position:fixed;left:0;top:0;bottom:0;width:100vw;z-index:2147483000;pointer-events:none"><slot name="arrival" /></div>
 <script is:inline>
   (() => {
     const el = document.currentScript.previousElementSibling;
@@ -340,7 +355,7 @@ const variants = local ? (room.variants ?? []) : [];
     const done = (shot) => {
       el.hidden = true;
       el.removeAttribute('style');
-      el.style.cssText = 'position:fixed;inset:0;z-index:2147483000;pointer-events:none';
+      el.style.cssText = 'position:fixed;left:0;top:0;bottom:0;width:100vw;z-index:2147483000;pointer-events:none';
       shot.remove();
     };
     /** The photograph moves from covering the window (at `pos`) into the room's own `target` img's place and crop
@@ -565,6 +580,18 @@ const variants = local ? (room.variants ?? []) : [];
     const shot = lay(note.src, pos);
     el.appendChild(shot);
     el.hidden = false;
+    // (October 30, the recorder's check 8: at 2560 x 1440 and 3840 x 2160 the room's first frame was his photograph's
+    // top third over the overlay's tone, whole a second later; pop 8.6 and 13.6 levels) A large photograph (3200 or 4096
+    // px) is still coming from the cache at the new page's first paint, and Chrome paints it as its bytes come, which
+    // also ends its paint holding (the island's page's last frame, the same photograph, kept on screen until the new
+    // page paints something). So while it is not whole the page paints nothing (at most PAINT_WAIT ms, under Chrome's
+    // half second of paint holding), and its first frame is the photograph decoded. ?arrivalwait=0: as before.
+    const PAINT_WAIT = 450;
+    if (!(shot.complete && shot.naturalWidth > 0) && shot.decode && new URLSearchParams(location.search).get('arrivalwait') !== '0') {
+      const root = document.documentElement;
+      root.style.visibility = 'hidden';
+      Promise.race([shot.decode().catch(() => undefined), new Promise((r) => setTimeout(r, PAINT_WAIT))]).then(() => { root.style.visibility = ''; });
+    }
     // The photograph holds still over the window for HOLD ms from when the island's page showed it (note.t), so it
     // reads as his photograph popping up before it moves into the room (a taste call: the director's, one number).
     const HOLD = 700;
@@ -601,6 +628,12 @@ const variants = local ? (room.variants ?? []) : [];
     }, Math.max(0, Math.min(HOLD, note.t + HOLD - Date.now()))));
   })();
 </script>
+{/* The marker each room's head waits for before its first paint (<link rel="expect" href="#arrival-ready"
+    blocking="render">): the arrival script above runs only once the head's stylesheets have loaded, and without the
+    wait a browser may paint one frame of the room's ground in between, a flash of it before his photograph
+    (tools/page-checks/enter.mjs: High places, one frame of the room's green 34 ms after the cut, in about a third of
+    runs). With it the first frame already holds the overlay. Browsers without rel=expect paint as before. */}
+<span id="arrival-ready" hidden></span>
 
 <div
   class:list={['room', { 'room--wide': wide, 'room--grounds': hasGrounds }]}
@@ -612,8 +645,27 @@ const variants = local ? (room.variants ?? []) : [];
     : `--ambient:${startColor ?? amb.css};--accent:${amb.accent};--ink:${INK};--ink-muted:${INK_MUTED}${grounds ? `;--day-ground:${grounds.day};--rise:0;--day:0` : ''}`}
 >
   <SiteBar current={room.id} over={SCENE_UNDER_BAR.includes(room.id) ? 'scene' : 'ground'} />
+  {/* R10's bottom bar (../RoomBar.astro): the six islands and the way back to this room's island, only with ?bars=r10
+      (PhotoSwitches.astro has set data-roomnav by here); otherwise left in its template, so nothing of it loads */}
+  {
+    island && (
+      <>
+        <template data-roombar-r10>
+          <RoomBar current={island} />
+        </template>
+        <script is:inline>
+          (function () {
+            var t = document.currentScript && document.currentScript.previousElementSibling;
+            if (t && t.content && document.documentElement.getAttribute('data-roomnav') === 'r10') t.replaceWith(t.content);
+          })();
+        </script>
+      </>
+    )
+  }
   {/* a link to another island's room plays that island's recorded Enter first (../Trip.astro, islands/page/trip.ts) */}
   <Trip current={room.id} />
+  {/* A room's chapter card (ChapterRail.astro), fixed to the window: in here so it takes the room's inks. */}
+  <slot name="chapters" />
   {
     hasGrounds && (
       <>
@@ -627,6 +679,25 @@ const variants = local ? (room.variants ?? []) : [];
     !wide && (
       <aside class="rail" aria-label={`${room.title}: visits and map`}>
         <div class="rail__inner">
+          {/* the way out, once the band has scrolled away: his name and the way back to the island, in the rail's ink */}
+          {island && (
+            <p class="rail__out" data-rail-out>
+              <a class="rail__out-mark jr-mark" href="/">
+                <WordmarkName />
+              </a>
+              <span class="rail__out-dot" aria-hidden="true">
+                ·
+              </span>
+              <a class="rail__out-back" href={islandHref}>
+                <span class="rail__out-where">
+                  {'\u2190'} {WAY_BACK}
+                </span>
+                <span class="rail__out-place">
+                  {'\u2190'} {PLACE[island]}
+                </span>
+              </a>
+            </p>
+          )}
           {room.titleNote ? (
             <div class="rail__titles">
               <h1 class="rail__title">{room.title}</h1>
@@ -858,18 +929,28 @@ const variants = local ? (room.variants ?? []) : [];
 
 <script>
   import { mountRooms } from './room-client';
+  import { bootSound } from '../../sound/boot';
   mountRooms();
+  // sound (sound/boot.ts): on by default, from the visitor's first click, key or tap; ?sound=off loads nothing
+  const soundRoom = document.querySelector<HTMLElement>('[data-room]')?.dataset.room;
+  if (soundRoom) void bootSound(soundRoom);
 </script>
 
 <style>
   .room {
     --rail: clamp(260px, 24vw, 340px);
+    /* the band's ground and inks (../SiteBar.astro): the room's own, as they are where the band stands. In flow the
+       band has no ground of its own (what the room paints shows through it); coming back over the window, on a phone,
+       it stands on --room-band-ground. A room whose ground is not --ambient (Wyoming) sets these itself. */
+    --room-band-ground: var(--ambient);
+    --room-band-ink: var(--ink);
+    --room-band-ink-2: var(--ink-muted);
     display: grid;
     grid-template-columns: var(--rail) minmax(0, 1fr);
     min-height: 100vh;
     background: var(--ambient);
     color: var(--ink);
-    font: 400 14px/1.5 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+    font: 400 14px/1.5 var(--sans, ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif);
   }
   .rail {
     min-width: 0;
@@ -883,13 +964,101 @@ const variants = local ? (room.variants ?? []) : [];
     display: flex;
     flex-direction: column;
     gap: 20px;
-    padding: 36px 28px 28px;
+    /* (October 24, 2026) 46 px at the top: the band is 54 px, so the room's title stands where it stood under the 64 px
+       band (100 px down on arrival), and once the band has gone the top 46 px hold the way out (.rail__out). The 10 px
+       come off the foot (28 to 18), so the rail is no taller than before: at 1440x900 Australia's opened About fits */
+    padding: 46px 28px 18px var(--room-edge, 28px);
+  }
+  /* The way out, deep in the room: his name (the Lamp, small) and "<- Photography" (the nav's face), one quiet line at
+     the pinned rail's top, in the rail's own ink (it flips with the rail's where the ground changes). It takes the top
+     padding, so nothing in the rail moves when it comes, and it comes only once the band has scrolled out of the window
+     (../SiteBar.astro sets html[data-bars]), or the room has taken its cover to the whole window under it (Wyoming's
+     move, data-shade="on"): an opacity fade over 150 ms, no travel. Only where the rail is pinned.
+     A room that fades its rail's lines by script fades this one with them through --rail-out-o (High places). */
+  .rail > .rail__inner > .rail__out {
+    position: absolute;
+    top: 13px;
+    left: var(--room-edge, 28px);
+    right: 28px;
+    z-index: 1;
+    display: none;
+    align-items: baseline;
+    gap: 9px;
+    margin: 0;
+    color: var(--ink);
+    font: 500 14px/20px var(--font-nav, 'Nav Fraunces', 'Kit Glyphs Serif', 'Kit Glyphs', 'Iowan Old Style', Georgia, serif);
+    letter-spacing: 0.004em;
+    white-space: nowrap;
+    opacity: calc(var(--rail-out-shown, 0) * var(--rail-out-o, 1));
+    visibility: hidden;
+    transition:
+      opacity 150ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      visibility 0s linear 150ms;
+  }
+  @media (min-width: 960px) {
+    .rail > .rail__inner > .rail__out {
+      display: flex;
+    }
+    :global(html[data-bars='away']) .rail > .rail__inner > .rail__out,
+    .room:has(> :global(.sitebar-slot .sitebar[data-over='scene'][data-shade='on'])) .rail > .rail__inner > .rail__out {
+      --rail-out-shown: 1;
+      visibility: visible;
+      transition:
+        opacity 150ms cubic-bezier(0.2, 0.8, 0.2, 1),
+        visibility 0s;
+    }
+  }
+  /* the band comes back with ?bars=r10, and its own way out with it */
+  :global(html[data-roomnav='r10']) .rail > .rail__inner > .rail__out {
+    display: none;
+  }
+  .rail__out a {
+    color: inherit;
+    text-decoration: none;
+  }
+  .rail__out-mark.jr-mark {
+    --wordmark-size: 15px; /* the Lamp at 17 px */
+    line-height: 20px;
+  }
+  .rail__out-dot {
+    opacity: 0.6;
+  }
+  .rail__out-back {
+    opacity: 0.82;
+    text-decoration-line: underline !important;
+    text-decoration-thickness: 1px !important;
+    text-underline-offset: 4px;
+    text-decoration-color: transparent !important;
+    transition: text-decoration-color 120ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  @media (hover: hover) {
+    .rail__out-back:hover {
+      opacity: 1;
+      text-decoration-color: currentColor !important;
+    }
+  }
+  .rail__out :focus-visible {
+    outline: 1px solid currentColor;
+    outline-offset: 3px;
+    border-radius: 2px;
+  }
+  .rail__out-place,
+  :global(html[data-back='island']) .rail__out-where {
+    display: none;
+  }
+  :global(html[data-back='island']) .rail__out-place {
+    display: inline;
+  }
+
+  /* the rail's left edge on the kit's gutter, under the band's name (../SiteBar.astro); ?mark=edge and ?kit=0 keep 28 px */
+  :global(html:not([data-kit-off]):not([data-mark-at='edge'])) .room {
+    --room-edge: clamp(16px, 4vw, 64px);
   }
   /* The site bar brought back over the window (../SiteBar.astro, .is-shown) moves the pinned rail down by its height,
      on the compositor and on the bar's own clock, so the room's title is never under it; a scroll down takes both back. */
   @media (min-width: 960px) {
     .room:has(> :global(.sitebar-slot .sitebar.is-shown)) .rail__inner {
-      transform: translateY(56px);
+      transform: translateY(var(--nav-h, 54px)); /* the band's height (SiteBar.astro sets --nav-h from the kit) */
     }
   }
   @media (min-width: 960px) and (prefers-reduced-motion: no-preference) {
@@ -899,12 +1068,12 @@ const variants = local ? (room.variants ?? []) : [];
   }
   .rail__title {
     margin: 0;
-    font: 400 44px/1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 44px/1 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
     letter-spacing: -0.01em;
   }
   .rail__alt {
     margin: 8px 0 0;
-    font: italic 400 17px/1.2 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: italic 400 17px/1.2 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
     color: var(--ink-muted);
   }
   .rail__visits {
@@ -912,7 +1081,7 @@ const variants = local ? (room.variants ?? []) : [];
     margin: 0;
     padding: 0;
     font-size: 13px;
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: var(--nums, tabular-nums);
     color: var(--ink-muted);
   }
   .rail__visits a {
@@ -931,14 +1100,14 @@ const variants = local ? (room.variants ?? []) : [];
     min-height: 5.5em;
     font-size: 12px;
     line-height: 1.45;
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: var(--nums, tabular-nums);
     color: var(--ink-muted);
   }
   .rail__now p {
     margin: 0;
   }
   .now__title {
-    font: 400 16px/1.25 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 16px/1.25 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
     color: var(--accent, var(--ink));
   }
   .now__exp {
@@ -949,6 +1118,29 @@ const variants = local ? (room.variants ?? []) : [];
   }
   .scroll {
     min-width: 0;
+  }
+  /* The column no wider than a 3:2 photograph the window's height, plus 64 px, and centred in what the rail leaves
+     (the devices audit, call 8c, October 29, 2026): every room widens its full-width photographs to the column, so on
+     a 21:9 or 32:9 window they ran 1.5 to 2.3 times the window's height. --col-x is the column's left edge: what a
+     room lays from the column's edge (a passage bled to the window's left, a title held over the column) takes it in
+     place of --rail, which stays the rail's own width. Only on a window at least 2.2 times as wide as it is tall (21:9
+     at about 2.4 to 2.7, 32:9 at 3.6): Jack's approval was for extra-wide screens, and a maximised 16:9 browser window,
+     its toolbars and taskbar off its height, is wider than 16:9 (1920 x 970, 2560 x 1310, 3840 x 2050: 1.87 to 2.05),
+     so a test on the height alone narrowed those (1580 to 1519 px, 2220 to 2029, 3500 to 3304). Every window under
+     2.2, his 2000 x 1200 among them, keeps its column, and --col-x is --rail there. The same gate is in
+     windowGuess (lab/_wyoming-room-film.ts). */
+  .room {
+    --col-x: var(--rail);
+  }
+  @media (min-width: 960px) and (min-aspect-ratio: 11/5) {
+    .room:not(.room--wide) {
+      --col-cap: calc(100vh * 1.5 + 64px);
+      --col-x: calc(var(--rail) + max(0px, (100vw - var(--rail) - var(--col-cap)) / 2));
+    }
+    .room:not(.room--wide) > .scroll {
+      max-width: var(--col-cap);
+      margin-left: calc(var(--col-x) - var(--rail));
+    }
   }
   .visit {
     padding-bottom: 10vh;
@@ -969,7 +1161,7 @@ const variants = local ? (room.variants ?? []) : [];
   }
   .head__title {
     margin: 0;
-    font: 400 30px/1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 30px/1 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
     letter-spacing: -0.01em;
   }
   .head__visits {
@@ -980,7 +1172,7 @@ const variants = local ? (room.variants ?? []) : [];
     margin: 0;
     padding: 0;
     font-size: 13px;
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: var(--nums, tabular-nums);
     color: var(--ink-muted);
   }
   .head__visits a {
@@ -1003,7 +1195,7 @@ const variants = local ? (room.variants ?? []) : [];
     align-items: center;
     gap: 6px;
     margin-left: auto;
-    font: 400 11.5px/1 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: 400 max(var(--room-label-min, 0px), 11.5px)/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.04em;
   }
   .rail .variants {
@@ -1014,7 +1206,7 @@ const variants = local ? (room.variants ?? []) : [];
     color: var(--ink-muted);
     text-transform: uppercase;
     letter-spacing: 0.1em;
-    font-size: 10px;
+    font-size: max(var(--room-label-min, 0px), 10px);
   }
   .variants a {
     padding: 6px 11px;
@@ -1107,8 +1299,7 @@ const variants = local ? (room.variants ?? []) : [];
     padding: 36px 24px 14px;
   }
   .visit__label {
-    font: 400 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
-    font-variant-numeric: tabular-nums;
+    font: 400 12px/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--ink-muted);
@@ -1125,7 +1316,7 @@ const variants = local ? (room.variants ?? []) : [];
   }
   .pair__title {
     margin: 0;
-    font: italic 400 22px/1.2 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: italic 400 22px/1.2 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
   }
   .pair__toggle {
     display: inline-flex;
@@ -1141,7 +1332,7 @@ const variants = local ? (room.variants ?? []) : [];
     border-radius: 999px;
     background: transparent;
     color: var(--ink-muted);
-    font: 400 12.5px/1 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: 400 12.5px/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.03em;
     cursor: pointer;
   }
@@ -1199,14 +1390,14 @@ const variants = local ? (room.variants ?? []) : [];
     gap: 20px;
     padding: 10px 24px 20px;
     font-size: 12px;
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: var(--nums, tabular-nums);
     color: var(--ink-muted);
   }
   .viewer__text p {
     margin: 0;
   }
   .viewer__title {
-    font: 400 17px/1.3 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 17px/1.3 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
     color: var(--ink);
   }
   .viewer__map {
@@ -1238,6 +1429,8 @@ const variants = local ? (room.variants ?? []) : [];
   .viewer__count {
     min-width: 3.5em;
     text-align: center;
+    /* tabular in the kit too: "3 / 24" has none of the marks Schibsted Grotesk sets a figure wide, and the count
+       is centred, so its figures hold still as it steps */
     font-variant-numeric: tabular-nums;
   }
 

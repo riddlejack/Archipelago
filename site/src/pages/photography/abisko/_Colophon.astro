@@ -2,6 +2,7 @@
 // The Abisko room's colophon: how locations and times are shown, and every source the room draws on,
 // with the notices their licences ask for. "Records" names the series the generated layers will draw
 // from (written by pipeline/records.py), even before anything draws them.
+import RoomAbout from '../../../components/room/RoomAbout.astro';
 import { relief } from '../../../atmosphere/relief/regions';
 import { story } from '../../../components/ledger/stories';
 import kp from '../../../atmosphere/records/generated/abisko/kp.json';
@@ -50,12 +51,15 @@ const loop = loopOf();
 const storm = stormG();
 void msOfG;
 const views = skyline.viewpoints.filter((v) => v.id === SKY.viewpoint).map((v) => `${v.label} (${v.lat.toFixed(4)}° N, ${v.lon.toFixed(4)}° E, from ${v.from.replace(/ \(.*\)$/, '')})`);
-// (p-next, phones report R3) the way on to the next room, at the head of the colophon
+// the way on to the next room and back to the island, under the colophon's body (RoomEnd.astro); the old place, at
+// its head (p-next, phones report R3), for ?end=old only
 import NextRoom from '../../../components/room/NextRoom.astro';
+import RoomEnd from '../../../components/room/RoomEnd.astro';
 ---
 
 <footer class="colophon" aria-labelledby="colophon-title">
-  <NextRoom id="abisko" />
+  <NextRoom id="abisko" at="head" />
+  <RoomAbout id="abisko" />
   <h2 id="colophon-title">Colophon</h2>
   <dl>
     <div>
@@ -73,9 +77,8 @@ import NextRoom from '../../../components/room/NextRoom.astro';
       <dd>
         Phone photographs show their own clock, checked against their GPS time. Camera frames show what the camera
         wrote, marked unconfirmed until Jack confirms its clock. The aurora frames, the signpost and the dog portraits
-        were exported from Lightroom on a phone, which stripped their capture time and exposure: they show only the
-        month, or the day Jack gives for them, and no exposure. The cabin under the aurora was recovered with no
-        metadata at all.
+        show only the month, or the day Jack gives for them, and no exposure. The cabin under the aurora was recovered
+        with no metadata at all.
       </dd>
     </div>
     <div>
@@ -237,6 +240,7 @@ import NextRoom from '../../../components/room/NextRoom.astro';
       </dd>
     </div>
   </dl>
+  <RoomEnd id="abisko" />
 </footer>
 
 <style>
@@ -245,12 +249,12 @@ import NextRoom from '../../../components/room/NextRoom.astro';
     padding: 28px 24px 56px;
     border-top: 1px solid color-mix(in oklab, var(--ink, #ebe7e0) 14%, transparent);
     color: var(--ink-muted, #a8a39a);
-    font: 400 12px/1.55 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: 400 12px/1.55 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
   }
   h2 {
     margin: 0 0 14px;
-    font-size: 11px;
-    font-weight: 600;
+    font-size: max(var(--room-label-min, 0px), 11px);
+    font-weight: var(--room-label-weight, 600);
     letter-spacing: 0.12em;
     text-transform: uppercase;
   }

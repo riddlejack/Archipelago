@@ -23,7 +23,8 @@
 // and how the film was shown (r9-trip): `part` (an overscan film drawn as the window's part of each frame: frames
 // drawn, the first and last frame numbers, the clock) or `cover`, and his photograph's rect where it was laid against
 // the cut's (the islands page's) rect, in CSS px (round eight's differed by the zoom; round nine's should not)
-//   pop     the first room's last frame against the second room's frames before its cover clears or moves
+//   pop     the first room's last frame against the second room's frames before its cover clears or moves (a move on
+//           the compositor, Wyoming's, by its scheduled start)
 // and saves trip.json, strip.jpg (tiles at even times; legend in strip.txt) and keys.jpg (one row: before the
 // click, the poster turned, mid-film, the film's last frame, the last frame before the navigation, the room's
 // first frame, the room a second on). Exit 0 clean; 3 on a console error or exception; 4 on a pop over 6 levels or
@@ -49,7 +50,8 @@ const net = Number(opt('net', 0));
 const afterMs = Number(opt('after', 1200));
 const query = opt('query', '');
 // --next: the room's own "Next room" link at its foot (.room-next, .hc-next, .wy-next), brought into the middle of the
-// window first, instead of the site bar's (p-next, October 16, 2026)
+// window first, instead of the site bar's (p-next, October 16, 2026); the first one shown (since October 21 the rooms
+// end with .room-next under the colophon, and the old .hc-next and .wy-next are there hidden, for ?end=old)
 const nextI = argv.indexOf('--next');
 const viaNext = nextI >= 0;
 if (viaNext) argv.splice(nextI, 1);
@@ -71,10 +73,13 @@ mkdirSync(outDir, { recursive: true });
 const RECORDER = `(() => {
   if (window.top !== window) return;
   const f = (t) => {
-    let trip = null, cover = null, moving = false;
+    let trip = null, cover = null, moving = false, movesAt = null;
     try { const s = window.__trip && window.__trip.state(); trip = s && s.trip; } catch {}
-    try { const el = document.querySelector('[data-arrival]'); if (el) { cover = el.hidden ? 0 : Number(getComputedStyle(el).opacity); moving = !el.hidden && (!!el.style.clipPath || el.style.opacity === '0'); } } catch {}
-    try { window.__tripSink(JSON.stringify({ t: performance.timeOrigin + t, trip, cover, moving, doc: location.pathname })); } catch {}
+    // (wyend, October 21) and a move run on the compositor (Room.astro, COMPOSITED: Wyoming) by its scheduled start, as
+    // enter.mjs reads it since 5119b92f: Web Animations set going ahead with the hold as their delay, so no style says
+    // when the move starts. Without this the move itself was counted as the room's first frames (a "pop" of 20 to 23).
+    try { const el = document.querySelector('[data-arrival]'); if (el) { cover = el.hidden ? 0 : Number(getComputedStyle(el).opacity); moving = !el.hidden && (!!el.style.clipPath || el.style.opacity === '0'); for (const a of el.getAnimations ? el.getAnimations({ subtree: true }) : []) { if (a.startTime === null) continue; const at = performance.timeOrigin + a.startTime + (a.effect && a.effect.getTiming ? Number(a.effect.getTiming().delay) || 0 : 0); movesAt = movesAt === null ? at : Math.min(movesAt, at); } } } catch {}
+    try { window.__tripSink(JSON.stringify({ t: performance.timeOrigin + t, trip, cover, moving, movesAt, doc: location.pathname })); } catch {}
     requestAnimationFrame(f);
   };
   requestAnimationFrame(f);
@@ -143,7 +148,7 @@ const toPath = await page.ev(`(() => { const d = JSON.parse(document.querySelect
 const linkBox = () => page.ev(`(() => {
   const vis = (a) => { const r = a.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight ? r : null; };
   if (${viaNext}) {
-    const n = document.querySelector('a.room-next, a.hc-next, a.wy-next');
+    const n = [...document.querySelectorAll('a.room-next, a.hc-next, a.wy-next')].find((e) => e.getClientRects().length);
     if (!n || n.getAttribute('href') !== '${toPath}' || !vis(n)) return null;
     const r = n.getBoundingClientRect();
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
@@ -163,7 +168,7 @@ const tap = async (b) => {
 // the screencast first (starting it can close an open <details>, the bar's fold on a phone)
 if (viaNext) {
   // the visitor's way there: the room scrolled to its foot, the link in the middle of the window, a moment to settle
-  await page.ev(`(() => { const n = document.querySelector('a.room-next, a.hc-next, a.wy-next'); if (n) n.scrollIntoView({ block: 'center' }); })()`);
+  await page.ev(`(() => { const n = [...document.querySelectorAll('a.room-next, a.hc-next, a.wy-next')].find((e) => e.getClientRects().length); if (n) n.scrollIntoView({ block: 'center' }); })()`);
   await sleep(2500);
 }
 await page.send('Page.startScreencast', { format: 'jpeg', quality: 82, maxWidth: 1000, maxHeight: Math.round((1000 * H) / W), everyNthFrame: 1 });
@@ -254,7 +259,9 @@ if (trip?.photo !== undefined) jumps.swap = diffOf(rgbOf(at(trip.photo - 20).buf
 let roomFirst = null;
 if (navAt) {
   const roomRecs = recs.filter((r) => r.doc !== fromPath && r.t > navAt - 2000);
-  const clearsAt = roomRecs.find((r) => r.cover !== null && (r.cover < 0.98 || r.moving))?.t ?? null;
+  const styled = roomRecs.find((r) => r.cover !== null && (r.cover < 0.98 || r.moving))?.t ?? null;
+  const scheduled = roomRecs.reduce((m, r) => (typeof r.movesAt === 'number' ? Math.min(m, r.movesAt) : m), Infinity);
+  const clearsAt = Number.isFinite(scheduled) ? Math.min(scheduled, styled ?? Infinity) : styled;
   const lastBefore = frames.filter((f) => f.ts < navAt && f.doc !== toPath).pop();
   const room = frames.filter((f) => f.ts >= navAt && (clearsAt === null || f.ts < clearsAt));
   roomFirst = room[0] ?? null;

@@ -95,6 +95,20 @@ export const PHOTO_ROW_U = 1.26;
 export const TITLE_GAP_U = 0.13;
 /** the mean shoreline */
 export const SHORE_U = 3.72;
+/**
+ * A stretch a page inserts into the passage (GreeningLayout.ins): from `from` screens down, as the passage is laid
+ * out, `len` screens long. The ground there stands as it does at `from`, and everything under it is `len` further
+ * down. The room's Barcelona rows (photography/sand-to-sea/_greening.ts, October 28, 2026): two rows where the passage
+ * was laid out round one, so the rain's ground goes on beside them and the greening begins under them, as before.
+ * The page writes it on the passage's box (data-ins: from, len, px) for its other modules (_ground.ts, _sea-field.ts).
+ */
+export const heldU = (u: number, ins?: readonly [number, number] | null): number =>
+  ins && ins[1] > 0 && u > ins[0] ? Math.max(ins[0], u - ins[1]) : u;
+/** The stretch inserted into the passage whose box is `pass`, as the page wrote it: none where there is none. */
+export function insertOf(pass: Element | null | undefined): { from: number; len: number; px: number } {
+  const v = (pass as HTMLElement | null)?.dataset?.ins?.split(',').map(Number) ?? [];
+  return v.length === 3 && v.every(Number.isFinite) && v[1] > 0 ? { from: v[0], len: v[1], px: v[2] } : { from: 0, len: 0, px: 0 };
+}
 /** the greenness marks: where each place's NDVI is reached, screens down the passage, in the room's order */
 export const MARKS = record.greenness.places.map((pl, i) => ({ name: pl.name, ndvi: pl.ndvi, u: [1.98, 2.36, 2.82, 3.3][i] }));
 /** NDVI to the share of ground the green covers (bare sand reads about 0.07, closed crowns about 0.8) */
@@ -142,6 +156,8 @@ export interface GreeningLayout {
   left: number;
   /** the photo column's left edge (the rail's right), px from the window's left; 0 where there is no rail */
   rail: number;
+  /** a stretch inserted into the passage (heldU): from, length, screens; none if left out */
+  ins?: [number, number];
   /** a screen of the passage, px: the passage's height / PASSAGE_SCREENS (the window's height on a wide screen) */
   unit: number;
   /** the window's height */
@@ -527,7 +543,7 @@ export function mountGreening(host: HTMLElement, opts: GreeningOptions): Greenin
     const tg = e.target as Element | null;
     if (tg?.closest?.('figure, [data-room-photo], a, button, summary, input')) return;
     const y = e.clientY - opts.getTop();
-    if (y < 0 || y > PASSAGE_SCREENS * VH) return;
+    if (y < 0 || y > (PASSAGE_SCREENS + (L.ins?.[1] ?? 0)) * VH) return;
     const now = performance.now();
     const lastP = trail[trail.length - 1];
     if (lastP && now - lastP.at < 500 && Math.hypot(e.clientX - lastP.x, y - lastP.y) < 36) { if (now - lastP.at > 120) lastP.at = now; return; }
@@ -565,6 +581,7 @@ export function mountGreening(host: HTMLElement, opts: GreeningOptions): Greenin
     gl!.uniform1f(u('uRail'), L.rail);
     gl!.uniform1f(u('uCol'), Math.max(1, W - L.rail));
     gl!.uniform2f(u('uRow'), L.row[0], L.row[1]);
+    gl!.uniform2f(u('uIns'), L.ins?.[0] ?? 0, L.ins?.[1] ?? 0);
     gl!.uniform4f(u('uTitleB'), L.title[0], L.title[1], L.title[2], L.title[3]);
     gl!.uniform1f(u('uEnds'), opts.ends === 'fade' ? 0 : 1);
     const nowP = performance.now();
@@ -633,7 +650,7 @@ export function mountGreening(host: HTMLElement, opts: GreeningOptions): Greenin
     const topPx = opts.getTop();
     // anchored: the canvas sits in the passage's own box and is moved to where the window is (so it scrolls with the
     // page between frames); else it is the fixed layer and the ground is panned under it
-    const slotH = PASSAGE_SCREENS * VH;
+    const slotH = (PASSAGE_SCREENS + (L.ins?.[1] ?? 0)) * VH;
     const pan = anchored ? Math.round(Math.max(0, Math.min(slotH - CH, -topPx - MARGIN * L.view))) : -topPx;
     if (anchored && pan !== lastTy) { lastTy = pan; canvas.style.transform = `translate3d(0, ${pan}px, 0)`; }
     // nothing of the passage on screen: no draw (the neighbours' grounds cover the screen)

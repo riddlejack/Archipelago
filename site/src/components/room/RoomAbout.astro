@@ -1,0 +1,295 @@
+---
+// "How this room was made": the room's About panel (islands/page/about-types.ts AboutPanel) as one inline disclosure
+// at the head of the room's colophon, above the colophon's own heading. In the style of the rooms' "About this"
+// (Australia's _About.astro, Holy Cities' sundial): a small summary with a chevron; opened, plain text straight under
+// it on the colophon's ground and in its inks (no panel, no box, no border, no shadow), pushing only what is below it
+// down. It opens nothing else, closes nothing else, scrolls nothing and starts nothing.
+//
+// Laid out on the colophon's own grid (every room's colophon: a 7rem column of terms in the ink, the text beside them
+// in the muted ink, at most 88ch, one column under 960 px): the three parts are three more rows, the pictures at the
+// text column's width (536 px at his window: a 1600 px file is sharp at 2x).
+//
+// Why not the rail (October 21, measured at 2000x1200): opened at the rail's 284 px, even with its pictures as 120 px
+// thumbs, a panel is 884 to 1051 px tall; the rails are 277 (Sand to sea) to 784 px (Abisko by night) tall before it,
+// in a window that leaves them 1144 px under the site bar (844 at 900 px). So in every room it could open there only
+// by making the rail scroll or by putting its instrument away. The colophon has the width.
+//
+// The words and pictures are components/room/about-text.ts (`ABOUT`, keyed by island id; pictures under
+// site/public/about/<id>-room/).
+//
+// A picture that is survey evidence (AboutPicture.survey) carries the kit Figure's registration marks at its corners:
+// the kit's four-span structure (components/kit/Figure.astro), copied here rather than rendered through the Figure,
+// since this component's scoped styles would not reach a figure the Figure draws; their rules, with the kit's values,
+// are in styles/photography-kit.css (a room has no tokens.css). No room's picture is one today.
+import type { AboutPicture } from '../../islands/page/about-types';
+import type { IslandId } from '../../islands/page/words';
+import { ABOUT } from './about-text';
+
+interface Props {
+  /** the room's island id (the mountain room is `high-places`) */
+  id: IslandId;
+  class?: string;
+}
+const { id, class: cls } = Astro.props;
+
+const panel = ABOUT[id];
+// "Where I stood", and the one shown in its place while a switch of the room's is on (the root's flag)
+const stoods = panel ? [{ stood: panel.stood, when: '' }, ...(panel.stoodWhen ? [{ stood: panel.stoodWhen.stood, when: panel.stoodWhen.root }] : [])] : [];
+const whenCss = panel?.stoodWhen
+  ? `:root${panel.stoodWhen.root} [data-about-stood='default'],:root:not(${panel.stoodWhen.root}) [data-about-stood='when']{display:none}`
+  : '';
+const pair = panel?.hard?.pictures;
+// (lazy: the pictures are not fetched until the entry is opened and they come near the window)
+const img = (p: AboutPicture) => ({ src: p.src, width: p.width, height: p.height, alt: p.alt, loading: 'lazy' as const, decoding: 'async' as const });
+---
+
+{
+  whenCss && <style is:inline set:html={whenCss} />
+}
+{
+  panel && (
+    <details class:list={['room-about', cls]} data-room-about={id}>
+      <summary>
+        <span>How this room was made</span>
+        <svg class="room-about__chev" viewBox="0 0 10 10" aria-hidden="true">
+          <path d="M3 2 L7 5 L3 8" />
+        </svg>
+      </summary>
+      <dl class="room-about__body">
+        {stoods.map(({ stood, when }) => (
+        <div data-about-stood={panel.stoodWhen ? (when ? 'when' : 'default') : undefined}>
+          <dt>Where I stood</dt>
+          <dd>
+            <p>{stood.text}</p>
+            <figure class="room-about__fig">
+              {stood.picture &&
+                (stood.picture.survey ? (
+                  <div class="kit-figure__body kit-figure__body--survey">
+                    <img {...img(stood.picture)} />
+                    {['tl', 'tr', 'bl', 'br'].map((c) => (
+                      <span class={`kit-figure__reg kit-figure__reg--${c}`} aria-hidden="true" />
+                    ))}
+                  </div>
+                ) : (
+                  <img {...img(stood.picture)} />
+                ))}
+              <figcaption>
+                <span class="room-about__number">{stood.number}</span>
+                {stood.picture?.caption && <span class="room-about__cap">{stood.picture.caption}</span>}
+              </figcaption>
+            </figure>
+          </dd>
+        </div>
+        ))}
+        <div>
+          <dt>What it is made of</dt>
+          <dd>
+            <ul class="room-about__credits">
+              {panel.made.map((c) => (
+                <li>
+                  <span class="room-about__what">{c.what}</span>
+                  {' · '}
+                  {c.href ? <a href={c.href}>{c.from}</a> : c.from}
+                  {c.licence && ` · ${c.licence}`}
+                </li>
+              ))}
+            </ul>
+          </dd>
+        </div>
+        {panel.hard && (
+        <div>
+          <dt>The hard part</dt>
+          <dd>
+            <p>{panel.hard.before}</p>
+            <p>{panel.hard.after}</p>
+            {pair && (
+              <div class="room-about__pair">
+                {pair.map((p) => (
+                  <figure class="room-about__fig" style={`flex-grow:${(p.width / p.height).toFixed(4)}`}>
+                    <img {...img(p)} />
+                    {p.caption && <figcaption class="room-about__cap">{p.caption}</figcaption>}
+                  </figure>
+                ))}
+              </div>
+            )}
+          </dd>
+        </div>
+        )}
+        {panel.notice && (
+          <div>
+            <dt>You would not notice</dt>
+            <dd>
+              <p>{panel.notice}</p>
+            </dd>
+          </div>
+        )}
+      </dl>
+    </details>
+  )
+}
+
+<style>
+  .room-about {
+    margin: 0 0 28px;
+    color: var(--ink-muted, #a8a39a);
+    font: 400 12px/1.55 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+  }
+  /* the summary: the rooms' own (Australia's .au-about, Holy Cities' .sundial__about) */
+  .room-about > summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 0;
+    cursor: pointer;
+    list-style: none;
+    font-size: max(var(--room-label-min, 0px), 11.5px);
+    color: var(--ink, #ebe7e0);
+    opacity: 0.85;
+    border-radius: 2px;
+  }
+  .room-about > summary:hover,
+  .room-about[open] > summary {
+    opacity: 1;
+  }
+  .room-about > summary::-webkit-details-marker {
+    display: none;
+  }
+  .room-about > summary:focus-visible {
+    outline: 1.5px solid color-mix(in oklab, var(--ink, #ebe7e0) 70%, transparent);
+    outline-offset: 2px;
+  }
+  .room-about__chev {
+    display: block;
+    flex: none;
+    width: 9px;
+    height: 9px;
+  }
+  .room-about__chev path {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.4;
+  }
+  .room-about[open] .room-about__chev {
+    transform: rotate(90deg);
+  }
+  /* on a touch screen the summary takes a finger: 44 px tall, in the same place (the margin gives the height back) */
+  @media (pointer: coarse) {
+    .room-about > summary {
+      padding: 14px 0;
+      margin: -12px 0;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .room-about__chev {
+      transition: transform 200ms ease;
+    }
+  }
+  /* The kit (?kit=0 keeps the summary above): the summary is the entry at the colophon's head, in the kit's text face
+     (--sans, set on the room by styles/photography-kit.css) at the kit's small size (--t-small/--lh-small: 15/24 px,
+     14/20 px under 641 px), the chevron grown with it; still a disclosure, its opacity eased over the kit's 120 ms */
+  :global(html:not([data-kit-off])) .room-about > summary {
+    gap: 7px;
+    padding: 0;
+    font-size: var(--kit-t-small, 15px);
+    line-height: var(--kit-lh-small, 24px);
+    transition: opacity var(--kit-dur-1, 120ms) var(--kit-ease, ease);
+  }
+  :global(html:not([data-kit-off])) .room-about__chev {
+    width: 10px;
+    height: 10px;
+  }
+  /* a finger's 44 px on a touch screen, in the same place */
+  @media (pointer: coarse) {
+    :global(html:not([data-kit-off])) .room-about > summary {
+      padding: calc((44px - var(--kit-lh-small, 24px)) / 2) 0;
+      margin: calc((var(--kit-lh-small, 24px) - 44px) / 2) 0;
+    }
+  }
+
+  /* Opened: the colophon's grid, on its ground. */
+  .room-about__body {
+    display: grid;
+    gap: 16px;
+    max-width: 88ch;
+    margin: 12px 0 0;
+    padding: 0;
+    background: none;
+    border: 0;
+    box-shadow: none;
+  }
+  .room-about__body > div {
+    display: grid;
+    grid-template-columns: 7rem minmax(0, 1fr);
+    gap: 16px;
+  }
+  .room-about__body dt {
+    color: var(--ink, #ebe7e0);
+  }
+  .room-about__body dd {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+    margin: 0;
+    text-wrap: pretty;
+  }
+  .room-about__body p,
+  .room-about__body ul,
+  .room-about__fig {
+    margin: 0;
+  }
+  .room-about__fig {
+    display: grid;
+    gap: 5px;
+    min-width: 0;
+  }
+  .room-about__fig img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .room-about__fig figcaption {
+    display: grid;
+    gap: 1px;
+  }
+  /* the one number, in the serif of the rail's photograph titles */
+  .room-about__number {
+    font: 400 16px/1.3 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
+    color: var(--ink, #ebe7e0);
+  }
+  .room-about__cap {
+    font-size: max(var(--room-label-min, 0px), 11px);
+    line-height: 1.45;
+  }
+  /* the hard part's two pictures in one row at one height, sharing its edges, one 12 px gutter (the rooms' rows) */
+  .room-about__pair {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+  }
+  .room-about__pair > .room-about__fig {
+    flex-shrink: 1;
+    flex-basis: 0;
+  }
+  .room-about__credits {
+    list-style: none;
+    padding: 0;
+    display: grid;
+    gap: 2px;
+  }
+  .room-about__what {
+    color: var(--ink, #ebe7e0);
+  }
+  .room-about a {
+    color: inherit;
+    text-underline-offset: 2px;
+  }
+  @media (max-width: 959px) {
+    .room-about__body > div {
+      grid-template-columns: 1fr;
+      gap: 2px;
+    }
+    .room-about__body dd {
+      gap: 6px;
+    }
+  }
+</style>

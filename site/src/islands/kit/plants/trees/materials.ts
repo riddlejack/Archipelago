@@ -67,6 +67,8 @@ export interface TreeUniforms {
   pxK: any;
   /** the sun's light through a leaf, linear (the mount sets it from the island's sun; 0: none) */
   transmit: any;
+  /** a factor on the width of the cards of a tree drawn at its full count (1: as grown; foliageMaterial) */
+  leafArea: any;
 }
 
 export function makeUniforms(): TreeUniforms {
@@ -79,6 +81,7 @@ export function makeUniforms(): TreeUniforms {
     underCrown: uniform(0.5),
     pxK: uniform(4000),
     transmit: uniform(new THREE.Vector3(0, 0, 0)),
+    leafArea: uniform(1),
   };
 }
 
@@ -215,7 +218,11 @@ export function foliageMaterial(lib: Library, U: TreeUniforms, turn = false): TH
   // is a leaf. A conifer's is the card a spray of needles is cut from (below), so it is drawn the species' cut.spray times wider than
   // the twig: the cutting leaves a kite of raked needles inside it and none of the triangle's own outline.
   const wide = clamp(corner, 0, 1), run = wide.mul(2).sub(1), across = corner.sub(1.5).mul(2).mul(wide), tipward = wide;
-  const halfW = t1.w.mul(widK).mul(mix(pCut.z, float(1), round));
+  // (a tree drawn at or near its full count may draw its cards narrower by U.leafArea: fewer leaves to a card and less
+  // to fill where crowns fill the view (Holy Cities' planes at the detail rung 0); a tree thinned past six times its
+  // blades' size, a far one, keeps its cover)
+  const areaK = mix(U.leafArea, float(1), smoothstep(2, 6, grow));
+  const halfW = t1.w.mul(widK).mul(mix(pCut.z, float(1), round)).mul(areaK);
   const [yaw, sxz, sy0] = yawStretch(iPos.w, iLod.w);
   const cy = cos(yaw), sy = sin(yaw);
   const toW = (v: any) => yawed(scaled(v, sxz, sy0), cy, sy);

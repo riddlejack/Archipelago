@@ -10,14 +10,14 @@
 // own scale bar; nothing is drawn from memory.
 //   The church: Bernardo Sansone Sgrilli (engraver), after the survey of Giovan Battista Nelli, "Alzata Esteriore del
 //     medesimo Tempio" (Fig. VI), in Sgrilli, Descrizione e studj dell'insigne fabbrica di S. Maria del Fiore, Florence,
-//     1733. Rijksmuseum, Amsterdam, RP-P-OB-39.195 (http://hdl.handle.net/10934/RM0001.COLLECT.65837), public domain
-//     (CC0); the scan: https://commons.wikimedia.org/wiki/File:Exterieur_van_de_Santa_Maria_del_Fiore_te_Florence_Alzata_Esteriore_del_medesimo_Tempio_(titel_op_object),_RP-P-OB-39.195.jpg
+//     1733. Rijksmuseum, Amsterdam, RP-P-OB-39.195 (https://hdl.handle.net/10934/RM0001.COLLECT.65837), public domain
+//     (the museum's statement; Commons tags the scan CC0); the scan: https://commons.wikimedia.org/wiki/File:Exterieur_van_de_Santa_Maria_del_Fiore_te_Florence_Alzata_Esteriore_del_medesimo_Tempio_(titel_op_object),_RP-P-OB-39.195.jpg
 //     (5430 by 4142 px). Coordinates below are in that scan scaled to 1600 px wide (×1600/5430). Its scale of 50
 //     Florentine braccia measures 31.70 px a metre on the scan (9.341 here; a braccio taken as 0.5836 m); its scale of
 //     120 Roman palms gives 32.08 (palmo 0.2234 m), 1.2% apart; the braccia, the survey's own unit, are used.
 //   The tower: the same work, "Piante, et Alzati Esteriore, et interiore del Campanile" (Fig. XVI), drawn by
-//     Vincenzo Ramponi, engraved by Sgrilli. Rijksmuseum RP-P-OB-39.205 (http://hdl.handle.net/10934/RM0001.COLLECT.65847),
-//     CC0; the scan: https://commons.wikimedia.org/wiki/File:Campanile_van_de_Santa_Maria_del_Fiore_te_Florence_Pianta,_et_Alzati_Esteriore,_et_interio_(titel_op_object),_RP-P-OB-39.205.jpg
+//     Ramponi ("Vincelaus Ramponi", as the Rijksmuseum reads the plate), engraved by Sgrilli. Rijksmuseum RP-P-OB-39.205 (https://hdl.handle.net/10934/RM0001.COLLECT.65847),
+//     public domain (Commons: CC0); the scan: https://commons.wikimedia.org/wiki/File:Campanile_van_de_Santa_Maria_del_Fiore_te_Florence_Pianta,_et_Alzati_Esteriore,_et_interio_(titel_op_object),_RP-P-OB-39.205.jpg
 //     (3914 by 5418 px). Coordinates below are in that scan scaled to 1200 px wide; its scales of 30 braccia and 60
 //     palms agree at 17.31 px a metre there.
 //   Against the cited figures (_duomo.ts's header, Wikipedia): the church's length on the plate is 152.8 m (cited

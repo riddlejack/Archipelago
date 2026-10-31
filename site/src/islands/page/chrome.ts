@@ -14,8 +14,9 @@
 //
 // THE KEYS. "a little WASD thing in the bottom left corner, plus maybe even a Shift and Spacebar or something, so
 // that it's clear that someone should move around." Key caps at the lower left, each lit while its key is held;
-// once the visitor has flown for a while (LEARNED_MS of keys held, in all) they step back for the rest of the visit
-// (sessionStorage, so the next island does not teach them again). Shown with any treatment, never over a picture
+// once the visitor has flown for a while (LEARNED_MS of keys held, in all) the page marks it for the rest of the visit
+// (data-keys-learned, sessionStorage); the caps no longer step back for it (October 24: they stay readable, the
+// corner under them darkened, islands.astro). Shown with any treatment, never over a picture
 // (the fallback's still or film does not fly) and not on a touch screen (islands.astro).
 
 /** The treatments, and the one a plain address gets. */
@@ -31,6 +32,20 @@ export const LOADINGS = ['center', 'veil', 'corner'] as const;
  *  was, `pill` the outline as it was. The first is the default (kept in review 9). A computer's window only; a phone
  *  keeps its strip. */
 export const ENTERS = ['foot', 'solid', 'pill'] as const;
+/** The page's layout (round two; Jack's reviews of October 23, 2026, docs/ideation/2026-10-23-site-review-1.verbatim.md: too crowded, and -review-2: rethink the islands' layout from the ground up, the dark gradient at the top a distraction from the pictures), `?landing=`. Both calm ones drop the row of six names, the standing line (it
+ *  goes to the rooms), the room's dates, the colophon's link (it goes into each island's How this was made panel) and
+ *  every shade over the island:
+ *    framed   the main site's band above the island (the wordmark and Photography, Projects, About), the island the
+ *             page's picture, a band under it with the room's name and line and the doors, on the kit's light ground
+ *    open     the island to every edge, the room's words as a caption at the foot's middle, each word with its own glow
+ *    r1       the page as round one left it (October 23, main f8ccff9b to e92f7312)
+ *  The first is the default; `caption` (this round's first calm page) reads as `open`. The look is in islands.astro
+ *  under html[data-calm] and html[data-landing]; the inline script there sets both before the first paint. */
+export const LANDINGS = ['framed', 'open', 'r1'] as const;
+/** The doors' dress on the calm landings (`?doors=`), the islands page's Enter and How this was made and the rooms'
+ *  Back to the island (RoomEnd.astro reads the same switch): `pill` Enter a filled pill and the rest words, `words` all
+ *  three as words, Enter in the display serif. The first is the default. */
+export const DOORS = ['pill', 'words'] as const;
 
 export function chromeOf(q: URLSearchParams): Chrome {
   const c = q.get('chrome');
@@ -41,10 +56,29 @@ export function chromeOf(q: URLSearchParams): Chrome {
 const LEARNED_MS = 2500;
 const LEARNED_KEY = 'islands-keys-learned';
 
-/** The caps answer the keys the camera flies by (camera.ts, KEYS): W A S D, Space up, Shift down. */
+/** The caps answer the keys the camera flies by (camera.ts, KEYS): W A S D, Space up, Shift down (Q and E too). */
 export function wireKeys(root: HTMLElement): void {
   const caps = [...document.querySelectorAll<HTMLElement>('[data-key]')];
   if (!caps.length) return;
+  // Windows: down is Q on its cap (Shift pressed five times raises the Sticky Keys prompt; the devices audit, October
+  // 28, call 11). Shift still flies down there; the cap names the key that asks nothing of the system.
+  const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
+  if ((nav.userAgentData?.platform ?? nav.platform ?? '').startsWith('Win')) {
+    const down = caps.find((c) => c.dataset.key === 'ShiftLeft ShiftRight');
+    if (down) (down.dataset.key = 'KeyQ ShiftLeft ShiftRight'), (down.textContent = 'Q');
+  }
+  // the letters as the visitor's layout prints them (the keys are physical, camera.ts reads e.code: on AZERTY W A S D
+  // are Z Q S D); where the browser cannot say (Firefox, Safari), as written
+  const kb = (navigator as Navigator & { keyboard?: { getLayoutMap?: () => Promise<Map<string, string>> } }).keyboard;
+  void kb?.getLayoutMap?.()
+    .then((m) => {
+      for (const c of caps) {
+        const code = c.dataset.key!.split(' ')[0];
+        const ch = /^Key[A-Z]$/.test(code) ? m.get(code) : undefined;
+        if (ch && /^\p{L}$/u.test(ch)) c.textContent = ch.toUpperCase();
+      }
+    })
+    .catch(() => {});
   const capFor = (code: string): HTMLElement | undefined => caps.find((c) => c.dataset.key!.split(' ').includes(code));
   let learned = false;
   try {

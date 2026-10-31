@@ -16,6 +16,10 @@
 //
 // ?upload=first: as before (no queue; `done` at once, the first draw makes the buffers).
 //
+// MAX DETAIL (detail.ts): as ?upload=first, unless the address names ?upload= itself (a capture's frame may take as
+// long as it needs, so each mesh is shown in the frame it is made); the meshes still queued are the capture's to wait
+// for (ctx.pending).
+//
 // (r9-auperf) The budget holds: an attribute that would take the frame past BUDGET waits for the next frame, unless it
 // is the frame's first (round seven's queue started one whenever the frame was under, so a frame went to 4 to 8.3 MB).
 // Attributes of one interleaved buffer (the cliff kit's chunks, which are now queued too: cliff/kit.ts) make one GPU
@@ -63,7 +67,10 @@ export function uploader(ctx: IslandContext): Uploader {
 
 function makeUploader(ctx: IslandContext): Uploader {
   const attrs = (ctx.renderer as unknown as { _attributes?: Attrs })._attributes;
-  const off = ctx.query.get('upload') === 'first' || !attrs || typeof attrs.update !== 'function' || typeof attrs.get !== 'function';
+  // MAX DETAIL (detail.ts): no queue, as ?upload=first
+  const maxFirst = ctx.detailMax && !ctx.query.has('upload');
+  if (maxFirst) ctx.lifted(`australia uploads: every mesh's buffers made at its first draw, as ?upload=first (was ${BUDGET / 1048576} MB a frame, nearest first)`);
+  const off = ctx.query.get('upload') === 'first' || maxFirst || !attrs || typeof attrs.update !== 'function' || typeof attrs.get !== 'function';
   const done = new WeakSet<Mesh>();
   if (off) {
     return {
@@ -144,6 +151,8 @@ function makeUploader(ctx: IslandContext): Uploader {
     if (jobs.length) ctx.requestFrame();
   });
   ctx.onDispose(() => (jobs.length = 0));
+  // MAX DETAIL (detail.ts): the meshes still queued (only with ?upload= named under max detail)
+  if (ctx.detailMax) ctx.onDispose(ctx.pending(() => jobs.length));
   return {
     queue: (mesh, cb) => {
       const g = mesh.geometry as BufferGeometry;

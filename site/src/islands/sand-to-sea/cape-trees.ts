@@ -70,6 +70,9 @@ export interface CapeTreesOptions {
 const FALSE_TREE = (h: number, r: number) => h > 10 && r <= 2.25;
 /** under this height a kind-1 crown is the stunted scrub, not the tree (cape-trees/species.ts) */
 const SCRUB_UNDER = 3.5;
+/** THE DETAIL RUNGS (governor.ts): the kit's pines by rung: chosen as if the picture were [0] times as tall, within
+ *  [1] times their triangle budget */
+const PINE_RUNGS: [number, number][] = [[1, 1], [1.5, 1.5], [2, 2.5]];
 
 /**
  * The cape's pines as the plant kit's Aleppo pine (?trees=kit), placed from the crowns. The kit's frame is the
@@ -108,9 +111,26 @@ function mountKitPines(o: CapeTreesOptions, ctx: IslandContext, parent: THREE.Gr
     place,
     // (the records only: the field's own cells are empty here, and scanning the view's 4,800 of them cost 5 ms a move)
     bounds: place.length ? [Math.min(...place.map((p) => p.east)), Math.min(...place.map((p) => p.north)), Math.max(...place.map((p) => p.east)), Math.max(...place.map((p) => p.north))] : [0, 0, 0, 0],
-    triangles: Number(_q.get('treeTris') ?? 600_000),
+    // (MAX DETAIL, detail.ts: within 40M, every pine chosen as if the picture were 3x as tall, below)
+    triangles: Number(_q.get('treeTris') ?? (ctx.detailMax ? 40_000_000 : 600_000)),
     ground: ctx, // (the shade laid on the engine's ground: kit/plants/ground-shade.ts)
   });
+  ctx.onDispose(ctx.pending(() => trees.stats().pending));
+  if (ctx.detailMax) {
+    trees.debug.detail = 3;
+    ctx.lifted('sand to sea pines: chosen as if the picture were 3x as tall, within 40M triangles (was 1x, within 600k)');
+  } else {
+    // THE DETAIL RUNGS (governor.ts): chosen as if the picture were 1.5x as tall at rung 1, within 900k triangles, and
+    // 2x at 2, within 1.5M (was 1x, within 600k; the budget the kit's, kit/plants/trees, so the far pines are not
+    // cut to pay for the near ones), taken up by the next frame's selection (trees.update)
+    const tris = trees.budget.triangles;
+    const rung = (level: number): void => {
+      trees.debug.detail = PINE_RUNGS[level]?.[0] ?? 1;
+      trees.budget.triangles = Math.round(tris * (PINE_RUNGS[level]?.[1] ?? 1));
+    };
+    rung(ctx.governor.detail);
+    ctx.onDispose(ctx.governor.onDetail(rung));
+  }
   // the light on the trees' ground shade: the key's share of key and fill, at most a half (as the bend)
   const sun = new THREE.Vector3().copy(sd);
   const share = () => {
@@ -263,7 +283,8 @@ function pineGeometry() {
 export function createCapeTrees(o: CapeTreesOptions) {
   const group = new THREE.Group();
   group.name = 'cape trees and maquis';
-  const reach = o.reach ?? 650;
+  // (MAX DETAIL, detail.ts: no reach; the old meshes drawn at every distance)
+  const reach = o.reach ?? (o.ctx?.detailMax ? 1e6 : 650);
   const U = { time: uniform(0), reach: uniform(reach) };
   const noise = noiseTaps(o.noise);
   const [wx, wz] = o.windTo;

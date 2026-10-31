@@ -6,6 +6,7 @@
 // is quiet: Rome's sky and stone, Florence's marble, the Sepulchre's candlelit wall and the Wall's stone in daylight,
 // dark again for Elsewhere. The candles come back once, in the ending, with the link to the next room.
 import Room from '../../../components/room/Room.astro';
+import ChapterRail from '../../../components/room/ChapterRail.astro';
 import SiteHead from '../../../components/SiteHead.astro';
 import { share } from '../../../lib/share';
 import { initialAmbient, visitDates } from '../../../components/room/room';
@@ -14,7 +15,7 @@ import { content } from '../../../lib/content';
 import Colophon from './_Colophon.astro';
 // (The sundial, _Sundial.astro, left the rail on October 5, 2026: Jack could not read it. It stays in the tree with its lab page.)
 import Place from './_Place.astro';
-import { HOLD, OPENER, PHOTO, ROWS, SHOWN, STAND_INS, holyCitiesRoom, type RowGroup } from './_room';
+import { CARD_ABOVE, CARD_ABOVE_INK, CARD_PASSAGES, CHAPTERS, HOLD, OPENER, PHOTO, ROWS, SHOWN, STAND_INS, holyCitiesRoom, type RowGroup } from './_room';
 import { nextRoom } from '../../../lib/next-room';
 import { ENDING_HEIGHT, ENDING_LINK_TOP, PASSAGE_HEIGHT as LIGHTS_HEIGHT } from './_candles';
 import { HEAD_TRACK_CSS } from './_rome-head';
@@ -97,6 +98,8 @@ const dev = import.meta.env.DEV;
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <SiteHead share={share('holy-cities', title)} />
+    {/* the room is not painted until its arrival has been set (components/room/Room.astro, #arrival-ready) */}
+    <link rel="expect" href="#arrival-ready" blocking="render" />
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content={startHex} />
     <title>{title}</title>
@@ -104,6 +107,7 @@ const dev = import.meta.env.DEV;
   </head>
   <body style={`background:${startHex}`}>
     <Room room={room} photos={photos}>
+      <ChapterRail slot="chapters" chapters={CHAPTERS} opener="#opener" foot="#ending" above={CARD_ABOVE} aboveInk={CARD_ABOVE_INK} passages={CARD_PASSAGES} />
       {/* The rail under the title: the dates of the part in view; then, for Florence, the drawing of the place at the rail's foot (_Place.astro). */}
       <p slot="instrument" class="hc-when" data-hc-when>{dates.opener}</p>
       {/* For Florence's sections, a drawing of the place (_Place.astro, a pilot); the other places follow if Jack likes it. */}
@@ -140,9 +144,11 @@ const dev = import.meta.env.DEV;
         </div>
       </div>
       {/* The ending: the nave once more through the same arch (_candles.ts; its track's height and the link's place are
-          _candles-wall.ts's), and on the wall under its sill the link to the next room. */}
+          _candles-wall.ts's). The link to the next room that stood on the wall under its sill is the old ending, kept
+          only for ?hcnext=scene and ?end=old (components/room/RoomEnd.astro): the room now ends, as every room does,
+          with the way on under the colophon. */}
       <div slot="ending" class="hc-ending" data-hc-ending data-slot="ending" style={`height:${ENDING_HEIGHT}`}>
-        <a class="hc-next" href={NEXT_ROOM_HREF} style={`top:${ENDING_LINK_TOP}`}>
+        <a class="hc-next" data-room-end-old href={NEXT_ROOM_HREF} style={`top:${ENDING_LINK_TOP}`}>
           <span class="hc-next__kicker">Next room</span>
           <span class="hc-next__title">{NEXT_ROOM_TITLE}</span>
         </a>
@@ -235,6 +241,11 @@ const dev = import.meta.env.DEV;
   body {
     margin: 0;
   }
+  /* The band's other rooms a step quieter than its ink (components/RoomNav.astro): this room's muted ink is computed
+     for contrast on its grounds and comes out as dark as the ink, so the step is the ink drawn toward the ground */
+  .room[data-room='holy-cities'] {
+    --room-band-ink-2: color-mix(in oklab, var(--ink) 66%, var(--ambient)) !important;
+  }
   html {
     -webkit-text-size-adjust: 100%;
   }
@@ -252,12 +263,12 @@ const dev = import.meta.env.DEV;
   .room[data-room='holy-cities'] .hc-when {
     margin: 0 0 12px;
     font-size: 13px;
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: var(--nums, tabular-nums);
     color: var(--ink-muted);
   }
   .room[data-room='holy-cities'] .rail__now .hc-standin {
     margin: 4px 0 0;
-    font: 600 11px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: var(--room-label-weight, 600) max(var(--room-label-min, 0px), 11px)/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.1em;
     color: var(--ink-muted);
   }
@@ -294,7 +305,7 @@ const dev = import.meta.env.DEV;
     max-width: min(1040px, 62%);
   }
   .room[data-room='holy-cities'] .hc-title--day .hc-title__line {
-    font-weight: 500;
+    font-weight: var(--room-label-weight, 500);
   }
   /* The Duomo's title stands on the open sky left of the lantern, in a darker blue-black ink, and keeps to that sky. */
   .room[data-room='holy-cities'] .hc-title--duomo {
@@ -331,6 +342,19 @@ const dev = import.meta.env.DEV;
     width: max-content;
     max-width: calc(100% - 48px);
     margin: 36px 24px 0;
+  }
+  /* The site bar brought back over the window (a scroll up) moves the rail down by its height (Room.astro); the
+     candles' title, at the rail title's height, goes down with it, on the same clock, so it is never under the bar
+     and stays in line with the room's title. */
+  @media (min-width: 960px) {
+    .room[data-room='holy-cities']:has(> .sitebar-slot .sitebar.is-shown) .hc-passage--lights > .hc-title--candles {
+      transform: translateY(var(--nav-h, 54px)); /* the band's height (SiteBar.astro sets --nav-h from the kit) */
+    }
+  }
+  @media (min-width: 960px) and (prefers-reduced-motion: no-preference) {
+    .room[data-room='holy-cities'] .hc-passage--lights > .hc-title--candles {
+      transition: transform 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
+    }
   }
   .room[data-room='holy-cities'] .hc-title--candles .hc-title__heading {
     margin: 0 0 10px;
@@ -380,13 +404,13 @@ const dev = import.meta.env.DEV;
   .room[data-room='holy-cities'] .hc-next__kicker {
     display: block;
     margin: 0 0 6px;
-    font: 600 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: var(--room-label-weight, 600) 12px/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.14em;
     text-transform: uppercase;
   }
   .room[data-room='holy-cities'] .hc-next__title {
     display: block;
-    font: 400 clamp(28px, 2vw, 40px) / 1.1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 clamp(28px, 2vw, 40px) / 1.1 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
     border-bottom: 1px solid transparent;
   }
   .room[data-room='holy-cities'] .hc-next:hover .hc-next__title,
@@ -411,6 +435,11 @@ const dev = import.meta.env.DEV;
   .room[data-room='holy-cities'].room--grounds .rail {
     text-shadow: none !important;
   }
+  /* The chapter card stands on its own frosted ground, not on the stone: its chapters not marked take a muted ink the
+     stone could not hold, so the marked one (the ink) reads apart from them. */
+  .room[data-room='holy-cities'][data-ink='day'] .chapters {
+    --ink-muted: color-mix(in srgb, #17120d 62%, transparent);
+  }
   /* The inks change at once under a passage's cover: never a crossfade through a mid tone. */
   @media (prefers-reduced-motion: no-preference) {
     .room[data-room='holy-cities'].room--grounds .rail {
@@ -419,7 +448,7 @@ const dev = import.meta.env.DEV;
   }
   .room[data-room='holy-cities'] .hc-title__kicker {
     margin: 0 0 14px;
-    font: 600 13px/1.3 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: var(--room-label-weight, 600) 13px/1.3 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.16em;
     text-transform: uppercase;
   }
@@ -429,13 +458,13 @@ const dev = import.meta.env.DEV;
   }
   .room[data-room='holy-cities'] .hc-title__heading {
     margin: 0 0 18px;
-    font: 400 clamp(40px, 4.6vw, 88px) / 1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 clamp(40px, 4.6vw, 88px) / 1 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
     letter-spacing: -0.01em;
   }
   .room[data-room='holy-cities'] .hc-title__line {
     margin: 0;
     max-width: 38em;
-    font: 400 clamp(18px, 1.15vw, 20px) / 1.45 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 clamp(18px, 1.15vw, 20px) / 1.45 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
   }
   .room[data-room='holy-cities'] .hc-title__line + .hc-title__line {
     margin-top: 0.5em;

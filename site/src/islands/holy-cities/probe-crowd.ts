@@ -144,6 +144,10 @@ const MID = 50;
 const LOW = 110;
 /** Beyond this the people are the distant level (people.ts distantFigure), a few pixels tall. */
 const DISTANT = 260;
+/** THE DETAIL RUNGS (governor.ts): every level's distance above (NEAR, MID, LOW, DISTANT) times this at the governor's
+ *  detail rung 0, 1 and 2, eased there at REACH_RATE a second (the levels' chooser picks the cells up as it goes). */
+const REACH = [1, 1.5, 2];
+const REACH_RATE = 1;
 /** The spread of a cell's hand-over distances: each cell's distances are scaled by its own factor in 1 +- HANDOVER
  *  (?handover=0: every cell at the distances above, as before). */
 const HANDOVER = 0.25;
@@ -1011,6 +1015,16 @@ export function addCrowd(ctx: IslandContext, hour: string, utc: string): CrowdIn
   info.ready.catch((e) => console.warn('holy-cities crowd: people.bin did not load', e));
   // the island is revealed with its crowd (the core's mount, ISLANDS 12: no part pops in after the slab)
   ctx.hold(info.ready);
+  // MAX DETAIL (detail.ts): the crowd is owed until its file is in and placed (the reveal holds for it at most 8 s; a
+  // capture's frames wait for it whatever it takes)
+  if (ctx.detailMax) {
+    let placed = 0;
+    const done = (): void => {
+      placed = 1;
+    };
+    void info.ready.then(done, done);
+    ctx.onDispose(ctx.pending(() => 1 - placed));
+  }
   return info;
 }
 
@@ -1361,7 +1375,13 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
   const inv = new Matrix4();
   const v = new Vector3();
   const byDistance = Array.from({ length: nCells }, (_, i) => i);
-  const lodOverride = q.get('lod');
+  // MAX DETAIL (detail.ts): every person, chair, hat and branch at the near level at every distance, as ?lod=near,
+  // unless the address names the crowd's own ?lod= (near or far; the engine reads ?lod=a,b,c for its ground). Every
+  // level shares its one figure's geometry and holds its instances in buffers sized for all of its kind, so it costs
+  // no memory: only the triangles (about 1,500 a person, some 30 to 60 M a frame over the whole square).
+  const lodAsked = q.get('lod');
+  const lodOverride = ctx.detailMax && lodAsked !== 'near' && lodAsked !== 'far' ? 'near' : lodAsked;
+  if (ctx.detailMax && lodOverride === 'near' && lodAsked !== 'near') ctx.lifted(`holy cities crowd: everyone at the near level at every distance, as ?lod=near (was near within ${NEAR} m, mid ${MID}, low ${LOW}, far ${DISTANT}, then the distant level)`);
   let refills = 0;
   /** drawn frames since the crowd was placed (the refilled levels are built in the first ones, below) */
   let shownFrames = 0;
@@ -1457,7 +1477,15 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
   const at = new Float64Array(18).fill(NaN);
   const level = new Int8Array(nCells).fill(-1);
   const gathered = new Int8Array(nCells).fill(-1);
-  const levelOf = (d: number): number => (lodOverride === 'far' ? 0 : lodOverride === 'near' ? 4 : d < NEAR ? 4 : d < MID ? 3 : d < LOW ? 2 : d < DISTANT ? 1 : 0);
+  // THE DETAIL RUNGS (governor.ts): at the detail rung 1 every level reaches 1.5 times as far (REACH: the near people
+  // to 27 m, the mid to 75, the low to 165, the far to 390), at 2 twice as far (36, 100, 220, 520); at 0 as it was (18,
+  // 50, 110, 260). At his window (2400 px tall, the lens 32 degrees) a mid figure at 50 m was some 140 px tall and a low
+  // one at 110 m 65. Eased over a second or so (REACH_RATE), the cells handing over in their own scatter (HANDOVER) as in
+  // a zoom; ?lod= and max detail pass it by.
+  let reach = REACH[ctx.governor.detail] ?? 1, reachTo = reach, reachDrawn = reach;
+  ctx.onDispose(ctx.governor.onDetail((l) => void (reachTo = REACH[l] ?? 1)));
+  const levelOf = (d: number): number =>
+    lodOverride === 'far' ? 0 : lodOverride === 'near' ? 4 : d < NEAR * reach ? 4 : d < MID * reach ? 3 : d < LOW * reach ? 2 : d < DISTANT * reach ? 1 : 0;
   // each cell hands over at its own distances (HANDOVER: every level's distance times 1 +- the spread, the same factor
   // for all of a cell's levels), so a zoom changes the crowd's cells in a scatter across a band, not along one line
   // (hc-wave: the levels changed on a cell's edge at one distance for everyone, a front that crossed the square)
@@ -1466,11 +1494,12 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
   const assign = () => {
     const cam = ctx.camera;
     cam.updateMatrixWorld();
-    // nothing to do while the camera stands still
+    // nothing to do while the camera stands still (and the levels' reach with it)
     const e = cam.matrixWorld.elements;
-    let same = cam.fov === last[16] && cam.aspect === last[17];
+    let same = cam.fov === last[16] && cam.aspect === last[17] && reach === reachDrawn;
     for (let i = 0; i < 16 && same; i++) same = Math.fround(e[i]) === last[i];
     if (same) return;
+    reachDrawn = reach;
     last.set(e);
     last[16] = cam.fov;
     last[17] = cam.aspect;
@@ -1527,7 +1556,11 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
     refill(tanV, tanH, kV, kH, true);
   };
   assign();
-  ctx.onFrame(assign);
+  ctx.onFrame((dt) => {
+    // the detail rung's reach, eased (a cell's level changing makes the gather run again, as a zoom does)
+    if (reach !== reachTo) reach = reachTo > reach ? Math.min(reachTo, reach + REACH_RATE * dt) : Math.max(reachTo, reach - REACH_RATE * dt);
+    assign();
+  });
   // the procession's head along its route, from its clock (probe-procession.ts runs its own frame hook first)
   const still = q.get('wave') === '0';
   const follow = () => {

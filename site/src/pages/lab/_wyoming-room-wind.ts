@@ -675,10 +675,11 @@ export function createWind(o: WindOptions) {
   };
 
   // ---- the frame loop: only strips in the window (and a margin) have a canvas of their own and are painted
-  const stat = { frames: 0, scriptMs: 0, worstMs: 0, painted: 0, last: 0 };
+  const stat = { frames: 0, scriptMs: 0, worstMs: 0, painted: 0, last: 0, skipped: 0 };
   let running = true;
   const visible = (): { L: Layers; band: [number, number] }[] => {
-    const y0 = (window.scrollY - o.margin) * o.dpr, y1 = (window.scrollY + o.winH + o.margin) * o.dpr;
+    const m = HALF && period < 11.1 ? 2 * o.margin : o.margin;
+    const y0 = (window.scrollY - m) * o.dpr, y1 = (window.scrollY + o.winH + m) * o.dpr;
     const out: { L: Layers; band: [number, number] }[] = [];
     for (const L of pieces.values()) {
       const top = L.k * H;
@@ -688,8 +689,22 @@ export function createWind(o: WindOptions) {
     }
     return out;
   };
-  const frame = (): void => {
+  // (wyriver, October 29; Jack: the river's water a touch sluggish) A CLEAN 60 ON A FAST DISPLAY. The
+  // strips in the window are painted every animation frame: the wind, the river over its strips and the evening, each
+  // a full-strip pass, some 9.6 MP a frame at 2000 x 1200 at 2. On a display faster than 90 Hz (his is 120) that is
+  // twice the GPU work for no more motion than the clock gives: so there they are painted on every second frame, a
+  // clean 60, as the room's move is (_wyoming-room.ts, HALF_RATE). The page still scrolls at the display's rate (the
+  // compositor carries the canvases); the margin painted round the window is doubled to cover the frame between.
+  // ?windRate=full: every frame.
+  const HALF = !/[?&]windRate=full\b/.test(location.search);
+  const dts: number[] = [];
+  let lastRaf = 0, lastPaint = 0, period = 1000 / 60;
+  const frame = (now0: number): void => {
     if (!running) return;
+    if (lastRaf) { dts.push(now0 - lastRaf); if (dts.length > 24) dts.shift(); if (dts.length >= 8) period = [...dts].sort((x, y) => x - y)[dts.length >> 1]; }
+    lastRaf = now0;
+    if (HALF && period < 11.1 && lastPaint && now0 - lastPaint < period * 1.5) { stat.skipped++; requestAnimationFrame(frame); return; }
+    lastPaint = now0;
     const a0 = performance.now();
     const t = now();
     while (gusts.length && t - gusts[0].t > 3) gusts.shift();

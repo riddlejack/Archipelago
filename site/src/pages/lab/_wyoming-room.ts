@@ -40,6 +40,8 @@ import type { Film } from './_wyoming-room-film';
 import { mountIsland } from '../../islands/index';
 import makeDef, { setPoses, setSheetsBase } from '../../islands/wyoming/def';
 import { BEND_POSE, BEND_RECT } from '../../islands/wyoming/bend';
+import { Batch } from '../../islands/wyoming/sage/batch';
+import { gridIndices, shadeGrid, type Grid } from '../../islands/kit/plants/ground-shade';
 import { axes } from '../../islands/wyoming/views';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -157,10 +159,14 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   const TOTAL = LEAD + SECS;
   const PITCH = num('pitch', 45), ppm = num('ppm', 100), D = num('D', 400), KPOW = num('kpow', 1);
   const P = PITCH * RAD, sinP = Math.sin(P), cosP = Math.cos(P);
-  const screens = num('screens', 6), ahead = num('ahead', 2), behind = num('behind', 2);
+  // (wyseam, October 29; the orchestrator, after Jack saw the earlier ground with a hard edge on a loaded Mac: a strip must be
+  // ready before it comes into view) `ahead` 4 past the window's foot while the page moves (was 2), `far` 12 at rest
+  // (was 8), and a strip kept `keepBehind` 9 above the window's top before it is let go (was 3), so the way back up
+  // meets strips, not the sketch. ?ahead=2&far=8&keepBehind=2: as before.
+  const screens = num('screens', 6), ahead = num('ahead', 4), behind = num('behind', 2), keepBehind = Math.max(behind, num('keepBehind', 9));
   // strips held: `first` drawn under the photograph (five screens: a scroll begun at the release has that much made);
   // `ahead` past the window's foot are made whatever the page is doing; out to `far` only while the page is still
-  const FIRST = num('first', 3), MORE = num('more', 15), FAR = Math.max(ahead, num('far', 8)), KEEP = num('keep', 0) !== 0;
+  const FIRST = num('first', 3), MORE = num('more', 15), FAR = Math.max(ahead, num('far', 12)), KEEP = num('keep', 0) !== 0;
   const RIDE_TRIS = num('sageTris', 6_000_000), MOVE_TRIS = num('mtris', 1_150_000), MOVE_TIER = num('mtier', 2);
   const shed = num('shed', 1) !== 0;
   // the far bank's trees in the move (October 9, the trees builder). The island's trees choose their blades by their
@@ -233,6 +239,22 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   // live move's, as before; the next first scroll plays the film again.
   const film = o.film ?? null;
   let filming = false, filmed = false;
+  // (wyfilm3, October 28) THE FILM PLAYS ALONE. Jack, October 28: the Wyoming transition still stuttered. A first scroll made while the room loads (his: he scrolls within the island's mount, some 2.4 s) played the
+  // film over the mount and the first strips: the mount's long tasks (one of 0.68 s) held its start 1.3 s, and the
+  // strips' and the sketch's draws (25 to 45 ms of GPU each) took the GPU from the compositor, so 17 to 35 of its 133
+  // frames were dropped (presented p95 32 to 67 ms, gaps to 0.19 s). From the scroll on, every draw of the room waits
+  // (`quiet`: a strip, a sketch block, the trees' survey, more strips under the photograph) until it has landed; the film
+  // waits for the room to come to its first step after the mount (`rested`; at most REST ms after the grow) and for the
+  // GPU to finish what the mount gave it (`gpuIdle`: up to 0.12 s of it after 'mounted'). The room waits before a whole
+  // piece of work, never inside one (October 29): a strip held between its steps took its picture before the film and
+  // its plantless layers after the landing had put the engine back on the window's ride (toRide), so its plants were
+  // cut and their shades left behind (Jack saw an odd texture and plants sliced in half). The piece in
+  // hand finishes in the film's lead (0.2 s of its first frame). ?wyhush=0: as before.
+  const HUSH = q.get('wyhush') !== '0', REST = num('wyrest', 2500);
+  let hush: Promise<void> | null = null, atRest: (() => void) | null = null, gpuIdle: (() => Promise<void>) | null = null;
+  const rested = new Promise<void>((r) => (atRest = r));
+  /** before each piece of the room's work: the film, if it is playing, to its end (and the first: the mount is done) */
+  const quiet = async (): Promise<void> => { if (atRest) { atRest(); atRest = null; note('at rest: the first step after the mount'); } while (hush) await hush; };
   /** what the film's end does: until the room's finish exists (the island mounting, the first strips not laid) the
    *  stand-in: the film's last frame laid on the page and the page let go; reset once the room can finish under it */
   const filmStand = (): void => { film?.stand(); block(false); o.onState?.('end'); note('the film landed before the room: its last frame on the page'); };
@@ -245,10 +267,21 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     o.onState?.('down');
     if (reduce.matches) await film.cut(cover);
     else {
+      let end: () => void = () => undefined;
+      if (HUSH) hush = new Promise<void>((r) => (end = r));
       const g = growing ?? o.grow?.(true);
       growing = null;
       await g;
-      await film.play(cover, state === 'cover');
+      if (HUSH) {
+        const a = performance.now(), wait = (ms: number): Promise<void> => new Promise((r) => window.setTimeout(r, ms));
+        try {
+          await Promise.race([rested, wait(REST)]);
+          const ran = atRest !== null;
+          if (gpuIdle) await Promise.race([gpuIdle(), wait(400)]);
+          note(`the film: the room at rest ${Math.round(performance.now() - a)} ms after the grow${ran ? ' (not: the wait ran out)' : ''}`);
+          await film.play(cover, state === 'cover');
+        } finally { hush = null; end(); }
+      } else await film.play(cover, state === 'cover');
     }
     filming = false; filmed = true;
     note('the film: done');
@@ -278,12 +311,28 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     if ((e.touches[0]?.clientY ?? touchY) - touchY < -8 && (state === 'cover' || state === 'loading')) begin();
   };
   let blocking = false;
+  /** a chapter card's glide waiting for the page to be let go (below) */
+  let glideOn: (() => void) | null = null;
   const block = (on: boolean): void => {
     if (on === blocking) return;
     blocking = on;
     if (on) { window.addEventListener('wheel', wheelHeld, { passive: false }); window.addEventListener('touchmove', touchHeld, { passive: false }); }
-    else { window.removeEventListener('wheel', wheelHeld); window.removeEventListener('touchmove', touchHeld); }
+    else {
+      window.removeEventListener('wheel', wheelHeld); window.removeEventListener('touchmove', touchHeld);
+      if (glideOn) { const go = glideOn; glideOn = null; requestAnimationFrame(() => go()); }
+    }
   };
+  // A click on the chapter card (components/room/chapter-rail.ts asks the window before it glides) while the page is
+  // held: the click is the visitor's first scroll, so the move plays as a wheel's would, and the glide goes on from
+  // where the move lets the page go (block(false)). On the way back up it waits for the photograph, then plays the
+  // move (finish). Before the hold is on, or once the page is free, the glide goes at once as in any room.
+  addEventListener('chapterglide', (e) => {
+    const d = (e as CustomEvent<{ phase?: string; go?: () => void }>).detail;
+    if (d?.phase !== 'ask' || !d.go || !blocking) return;
+    e.preventDefault();
+    glideOn = d.go;
+    if (state === 'cover' || state === 'loading') begin();
+  });
   window.addEventListener('wheel', (e) => { if (!e.ctrlKey && state === 'end' && e.deltaY < 0 && window.scrollY <= 0) back(); }, { passive: true });
   let scrollAt = -1e9;
   window.addEventListener('scroll', () => {
@@ -344,10 +393,17 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   if (TILT_FINE && !sp.has('treeTris')) sp.set('treeTris', '2000000');
   if (!sp.has('lip')) sp.set('lip', '0'); // the modelled lip is for his pose: from above its cutbank is a flat slab
   sp.set('view', 'bend'); sp.set('t', '0'); sp.set('tier', '0'); sp.set('sageTris', String(RIDE_TRIS));
+  // (wyseam, October 29) the islands' detail rungs (governor.ts) held at none: they change the sage and the trees as a
+  // visit goes on, and the room's ground is drawn once, strip by strip, so every strip is drawn at one quality
+  if (!sp.has('detailrung') && sp.get('detail') !== 'max') sp.set('detailrung', '0');
   // the island's living touches (bend.ts: on by default since October 12) are left out of the room's mount whatever
   // the address says: the ground is drawn once into strips, so a rider or an elk would be frozen mid-stride in the
   // page or cut at a strip's seam. The island's own switches (touches/switch.ts), so off builds and fetches nothing.
   sp.set('riders', 'off'); sp.set('elk', 'off');
+  // (October 30) the island's grass past the eye (bend.ts &grassReach, sage/materials.ts FAR GRASS) is left out of the
+  // room's mount: from above at the room's 100 px a metre every tuft was handed to the far level and not drawn, and the
+  // room's ground is kept as he approved it that day. ?grassReach=1 draws them.
+  if (!sp.has('grassReach')) sp.set('grassReach', '0');
   const search = `?${sp.toString()}`;
   // (r10-wymount) The river's field (_wyoming-room-river.ts loadRiverField: three sheets and the flow fetched, the
   // level and flow carried over the banks, the bed's lattice) is started with the loading, beside the island's mount
@@ -495,9 +551,39 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   let edgeHigh = ctx.heightAt(xc, z0 + 200);
   if (!WRAP_OLD) for (let i = -10; i <= 10; i++) edgeHigh = Math.max(edgeHigh, ctx.heightAt(xc + (i * W) / 20 / ppm, z0 + edgeDz));
   const edgeK = q.get('wrap') !== '0' ? Math.floor((((z0 + edgeDz) * sinP - edgeHigh * cosP - v0) * ppm) / SH) : 1e9;
+  // (wyseam, October 29) THE SEAM LAID FROM THE PAGE. edgeK is where the ground runs out, a place on the terrain, and
+  // the seam stood there: hidden under a row of photographs by hand, until the page above it grew (the gate's range
+  // panel and more: 663 px over the fire at 2000 x 1200) and it came out into the open, through the fire's clearing
+  // (Jack, October 29: a hard seam ran across the campfire, and he asked whether rearranging the site would break it all). The ground past the seam keeps the terrain's shift (total - edgeK * SH: the page's foot is the
+  // ground's last window, so the ending's films and the fire's ground stay what they were), but the seam itself is now
+  // the last strip boundary at or above edgeK that lies under a whole row of photographs (their boxes as laid out,
+  // covering the column SEAM_PX above and below it), with sage on both sides of it (the first strip past it is ground
+  // from below the sage's start and a window). None: edgeK, as before. ?seam=terrain: edgeK.
+  const SEAM_PX = num('seamPx', 32), wrapPx = Math.max(0, total - edgeK * SH);
+  const seamK = ((): number => {
+    if (edgeK >= N || WRAP_OLD || q.get('seam') === 'terrain' || !o.covers) return edgeK;
+    const boxes = o.covers();
+    if (!boxes.length) return edgeK;
+    const colL = Math.min(...boxes.map((b) => b.x)), colR = Math.max(...boxes.map((b) => b.x + b.w));
+    /** the share of the column the photographs cover along page row y */
+    const covered = (y: number): number => {
+      const xs = boxes.filter((b) => y >= b.y && y < b.y + b.h).map((b) => [Math.max(colL, b.x), Math.min(colR, b.x + b.w)] as const).sort((a, b) => a[0] - b[0]);
+      let sum = 0, end = colL;
+      for (const [a, b] of xs) { if (b <= end) continue; sum += b - Math.max(a, end); end = b; }
+      return sum / (colR - colL);
+    };
+    const floor = (o.sageLine ?? 0) + H;
+    for (let k = edgeK; k > 0; k--) {
+      const y = k * SH;
+      if (y - wrapPx < floor) break;
+      if ([y - SEAM_PX, y, y + SEAM_PX].every((r) => covered(r) >= 0.95)) return k;
+    }
+    return edgeK;
+  })();
+  note(`seam: strip ${seamK}${seamK === edgeK ? " (the terrain's)" : ` (under photographs; the terrain's ${edgeK})`}`);
   const srcK = (k: number): number => (k < edgeK || edgeK < WRAP_N ? k : edgeK - WRAP_N + ((k - edgeK) % WRAP_N));
   /** how far back up the page (CSS px) strip k's ground is drawn from */
-  const shiftOf = (k: number): number => (WRAP_OLD ? (k - srcK(k)) * SH : k < edgeK ? 0 : Math.max(0, total - edgeK * SH));
+  const shiftOf = (k: number): number => (WRAP_OLD ? (k - srcK(k)) * SH : k < seamK ? 0 : wrapPx);
   const vcOf = (k: number): number => v0 + ((k + 0.5) * SH - shiftOf(k)) / ppm;
   /** the strip being drawn's shiftOf: its plants' page y is their ground's plus this */
   let stripShift = 0;
@@ -598,6 +684,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   const drawOnce = (): Promise<void> => new Promise((res) => { onDrawn = res; ctx.requestFrame(); window.setTimeout(res, 500); });
   const device = (ctx.renderer as any).backend?.device as { queue: { onSubmittedWorkDone: () => Promise<void> } } | undefined;
   const gpuDone = (): Promise<void> => (device ? device.queue.onSubmittedWorkDone() : new Promise((r) => requestAnimationFrame(() => r())));
+  gpuIdle = gpuDone;
   let inMove = false;
   /** The engine's resolution and the sage's budget: the move's, or the pieces' (full). One unseen frame makes it so. */
   const setMode = async (move: boolean): Promise<void> => {
@@ -810,6 +897,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     if (!trees) return;
     const mid = total / 2, span = total + 3000;
     placeRide(v0 + mid / ppm, span / ppm / 2);
+    await quiet();
     for (let i = 0; i < 400; i++) { trees.update(0, 0, cam, engineCanvas.height); if (trees.stats().pending === 0 && i > 0) break; if (i % 8 === 7) await slot(); }
     const seen = new Map<string, { x: number; y: number; tall: number }>();
     trees.object.traverse((m: any) => {
@@ -899,8 +987,21 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   /** metres east of the water's edge, for a point `north` metres north of the page's middle at dz east of his pose */
   const pastEdge = (north: number, dz: number): number => { const i = Math.round(north); let v = edgeAt.get(i); if (v === undefined) { v = eastEdge(i); edgeAt.set(i, v); } return dz - v; };
   const bigStats = { kept: 0, gone: 0, half: [] as number[], shrubs: [] as number[][] };
+  // (October 30; Jack: a shadow that looked cut off, and the sage under the picture looking wrong)
+  // THE BANK SHRUBS' SHADE ON A FINER GRID. A shrub's shade is a strip along the sun's bearing laid on the ground at its
+  // grid's vertices (kit/plants/ground-shade.ts SHRUB_GRID: 2 across, 6 along) and straight between them. The bank's
+  // shrubs are the sage drawn about three times its size, so their strips' cells were metres wide, and where the bank
+  // dips between two vertices the strip ran under the ground and the depth test cut it on the grid's lines: a shadow
+  // with straight edges, apart from its shrub (?shadegrid=8,24 for every shrub took them away; ?shadekeep=0 did not).
+  // Their shade records go to a batch of their own on BANK_GRID, drawn with the sage's own shade material, and the
+  // originals are sunk: 16 across and 32 along (8 x 24 still left a lit notch on the bank's crest beside the upper
+  // shrub; 16 x 32 and 32 x 32 none; three shrubs, about a thousand triangles each). ?bankGrid=2,6: as before.
+  const BANK_GRID: Grid = ((v: number[]): Grid => (v.length === 2 && v.every((x) => Number.isInteger(x) && x >= 1 && x <= 64) ? [v[0], v[1]] : [16, 32]))((q.get('bankGrid') ?? '').split(',').filter(Boolean).map(Number));
+  const BANK_OWN = BANK_GRID[0] !== 2 || BANK_GRID[1] !== 6;
+  let bankShade: Batch | null = null;
   const hash01 = (a: number, b: number): number => { const h = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return h - Math.floor(h); };
   const bigSage = (k: number): number => {
+    if (bankShade) { bankShade.count = 0; bankShade.done(); }
     // (the bank's last metre is some 2,000 px below the water's edge on the page at most: the edge runs obliquely)
     if (!SAGE_BIG || k * SH > sageFrom + Math.max(BANK_Y + 600, (BANK_CLEAR + BANK_EDGE + 30) * sinP * ppm)) return 0;
     sage.object.updateWorldMatrix(true, false);
@@ -945,11 +1046,25 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
         if (isShade) gone++;
         return true;
       }
-      if (isShade) { bigStats.half.push(a[o + 5]); bigStats.shrubs.push([+n.toFixed(1), +past.toFixed(1), +f.toFixed(2)]); a[o + 5] *= f; a[o + 6] *= f; a[o + 7] *= f; bigStats.kept++; }
+      if (isShade) {
+        bigStats.half.push(a[o + 5]); bigStats.shrubs.push([+n.toFixed(1), +past.toFixed(1), +f.toFixed(2)]); a[o + 5] *= f; a[o + 6] *= f; a[o + 7] *= f; bigStats.kept++;
+        if (BANK_OWN) {
+          if (!bankShade) {
+            bankShade = new Batch(shadeGrid(BANK_GRID), gridIndices(BANK_GRID), m.material, ['iPos', 'iFoot', 'iSlope'], 8);
+            bankShade.mesh.renderOrder = m.renderOrder;
+            bankShade.mesh.name = 'sage bank shade';
+            sage.object.add(bankShade.mesh);
+          }
+          const w = bankShade.next(); // (first: it may grow `data`)
+          bankShade.data.set(a.subarray(o, o + 12), w);
+          sink(m, a, o);
+        }
+      }
       else { a[o + 7] *= f; a[o + 11] *= f; if (/^sage leaves/.test(m.name)) { a[o + 8] = 1.6; a[o + 9] = num('bankVal', -1.2); a[o + 10] = 0; } }
       return true;
     });
     bigStats.gone += gone;
+    bankShade?.done();
     return gone;
   };
   const trailRows = (k: number): Float32Array | null => {
@@ -1006,15 +1121,15 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   if (SKETCH > 0) {
     if (POLISH) (wind as any).warmSketch?.();
     const starts: number[] = [];
-    for (let k = 0; k < Math.min(N, edgeK); k += SK_K) starts.push(k);
-    for (let k = edgeK; k < N; k += SK_K) starts.push(k);
+    for (let k = 0; k < Math.min(N, seamK); k += SK_K) starts.push(k);
+    for (let k = seamK; k < N; k += SK_K) starts.push(k);
     for (const k0 of starts) {
       const el = document.createElement('canvas');
       el.style.cssText = `top:${k0 * SH}px;width:${W}px;height:${SKH}px`;
       el.width = Math.round(W * SKETCH); el.height = Math.round(SKH * SKETCH);
       el.dataset.sketch = String(k0);
       rideEl.insertBefore(el, pieces[0]?.el ?? null); // under every strip; a later block over an earlier one
-      blocks.push({ k0, k1: Math.min(N, k0 + SK_K, k0 < edgeK ? edgeK : N), el, ctx: null, done: false });
+      blocks.push({ k0, k1: Math.min(N, k0 + SK_K, k0 < seamK ? seamK : N), el, ctx: null, done: false });
     }
   }
   const blockOf = (k: number): Block | undefined => blocks.find((b) => k >= b.k0 && k < b.k1);
@@ -1153,6 +1268,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   };
   /** one block: the sage chosen for its lens, the pieces' takings-out, one draw, copied where no strip is yet */
   const drawBlock = async (b: Block, go?: () => boolean): Promise<void> => {
+    await quiet();
     const a = performance.now();
     const shift = shiftOf(b.k0);
     stripShift = shift;
@@ -1218,7 +1334,9 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   // gradient mask (the sketch under it shows through), and goes to none on FADE_MS as the strip beside it comes in on
   // its own fade; a strip with both neighbours made has no mask at all. ?stripFade=150 (ms; 0: the cut, as before)
   // ?feather=40 (CSS px; 0: none)
-  const FADE_MS = num('stripFade', 150), FEATHER = num('feather', 40);
+  // (wyseam, October 29) the feather where a strip meets the sketch 96 px (was 40): a strip that comes late reads as
+  // the same ground coming into focus, not a line across it. ?feather=40: as before
+  const FADE_MS = num('stripFade', 150), FEATHER = num('feather', 96);
   const MASK = 'linear-gradient(to bottom, transparent 0px, #000 var(--wy-ft), #000 calc(100% - var(--wy-fb)), transparent 100%)';
   let maskReg = false;
   const featherOff = new Map<number, number>();
@@ -1260,6 +1378,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   window.addEventListener('scroll', () => { const y = window.scrollY; if (y !== sketchY) sketchDir = y > sketchY ? 1 : -1; sketchY = y; }, { passive: true });
   /** every block left, while `go()`; the engine at the sketch's size meanwhile, and back to the pieces' after */
   const sketchAll = async (go: () => boolean): Promise<void> => {
+    await quiet();
     if (!blocks.length || !sketchNext() || !go()) return;
     const a = performance.now();
     await setMode(false);
@@ -1274,13 +1393,20 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     note(`sketch: ${blocks.filter((b) => b.done).length}/${blocks.length} blocks, ${Math.round(performance.now() - a)} ms`);
   };
   let busy = false, stopped = true, idle = 0;
+  /** a piece's steps under way (past its wait: busy is also set while a piece waits its turn) */
+  let working = false;
   const IDLE = num('idle', 160); // ms since the page last moved
   const drawn: Record<string, number>[] = [];
   /** One strip, a step a frame, each timed to the GPU's end: the picture; the plantless picture; its depth; on the
    *  trail the picture with no shade either; the planted depth, the height and the bake. */
   const drawPiece = async (p: Piece): Promise<void> => {
+    // (October 30) the strip is taken before the first await: two pumps in one frame (or one while this waited) took
+    // the same strip and drew it twice at once, the two draws' cameras interleaved, and one band of the ground was
+    // another place's (strip 7, under the caterpillar's twig, with the island's 3D stones on: its steps timed twice)
     busy = true;
     p.state = 'drawing';
+    await quiet();
+    working = true;
     const log: Record<string, number> = { k: p.k, at: performance.now() };
     const step = async (name: string, f: () => void | Promise<void>): Promise<void> => {
       // one step a frame; not on a frame that is already late; and not while the page is moving unless the strip is near the window
@@ -1332,6 +1458,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     p.state = 'done';
     if (POLISH && blocks.length) { edges(p.k); edges(p.k - 1); edges(p.k + 1); }
     drawn.push(log);
+    working = false;
     busy = false;
   };
   const dropPiece = (p: Piece): void => { wind.drop(p.k); river?.drop(p.k); p.state = 'empty'; p.el.style.opacity = ''; if (POLISH && blocks.length) { edges(p.k); edges(p.k - 1); edges(p.k + 1); } };
@@ -1340,15 +1467,18 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     const foot = Math.floor((y + H - 1) / SH), lo = Math.floor(y / SH) - behind, hi = foot + (still ? FAR : ahead);
     let best: Piece | null = null, bd = 1e9;
     for (const p of pieces) {
-      if (p.k < lo - 1 || p.k > foot + FAR + 1) { if (p.state === 'done' && !KEEP) dropPiece(p); continue; }
+      if (p.k < Math.floor(y / SH) - keepBehind - 1 || p.k > foot + FAR + 1) { if (p.state === 'done' && !KEEP) dropPiece(p); continue; }
       if (p.k < lo || p.k > hi || p.state !== 'empty') continue;
       const d = Math.abs(p.k - c) - (p.k > c ? 0.75 : 0);
       if (d < bd) { bd = d; best = p; }
     }
     return best;
   };
+  /** one pump at a time: a resume (toRide, the ending's) within the frame its stop came in started a second */
+  let pumping = false;
+  const startPump = (): void => { if (!pumping) { pumping = true; requestAnimationFrame(pump); } };
   const pump = (): void => {
-    if (stopped) return;
+    if (stopped) { pumping = false; return; }
     // (r10-wyfast) the sketch's blocks left (he scrolled at once: none was drawn under the photograph) before the
     // strips, except that a page at rest with a strip of the window, or of the `ahead` past its foot, unmade gets those
     // strips first (after the move, or a dash ended: the window sharp at once and the next strips made, the sketch after)
@@ -1387,7 +1517,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     await setMode(false);
     if (state !== 'end') return;
     stopped = false;
-    pump();
+    startPump();
   };
   const finish = (to: 'end' | 'cover'): void => {
     window.clearTimeout(watchdog);
@@ -1399,13 +1529,14 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     note(to === 'end' ? 'down: done, the page free on the first piece' : 'up: done, the photograph back');
     if (to === 'end') { block(false); void toRide(); setCovers(); flowAt ??= performance.now(); if (CALM) slick(true, reduce.matches ? 0 : 900); if (!reduce.matches) ampTo(1, 1500, 250); }
     else { filmed = false; place(0); ctx.requestFrame(); host.style.visibility = 'hidden'; host.style.opacity = '0'; block(true); void o.grow?.(false); void mv?.record(); } // (the photograph covers the window: the engine's window goes before the photograph returns to its place)
+    if (to === 'cover' && glideOn) begin(); // a chapter clicked on the way up: down again, then the glide
   };
   const loop = (now: number): void => {
     requestAnimationFrame(loop);
     const dt = lastRaf ? now - lastRaf : 0;
     lastRaf = now;
     if (manual !== null) return;
-    if ((state !== 'down' && state !== 'up') || prepping) return;
+    if ((state !== 'down' && state !== 'up') || prepping || backing) return; // (the film's way up has no live clock)
     // a display faster than 90 Hz: the move is drawn on every second frame (a clean 60; it costs 7 to 12 ms a frame)
     if (HALF_RATE && gov.period < 11.8 && now - lastMoveDraw < gov.period * 1.5) return;
     moveDt.push(lastMoveDraw ? now - lastMoveDraw : dt);
@@ -1464,12 +1595,41 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     if (state === 'cover') void play('down');
     else if (state === 'loading') { pending = true; if (nearly && !free && !growing && !reduce.matches) { note('scrolled when nearly ready: the photograph grows now'); growing = o.grow?.(true) ?? null; } }
   };
-  back = () => { if (state !== 'end' || o.skipMove) return; if (free) return rearm(); block(true); void play('up'); };
+  // (wyfilm-max, October 29) THE WAY UP FROM THE FILM: its reversed file, once here (Film.back), in place of the live
+  // move run backwards (Jack: scrolling up plainly ran live, slowing and stuttering): the page held at its top, the room's work waiting as on the way down, the film from the first piece
+  // back to his pose with the photograph dissolving in over its last 0.4 s, then the photograph back in the column as
+  // after the live way up (finish 'cover'). Not here yet, reduced motion, or ?wyfilm=0: the live way up as before.
+  let backing = false;
+  const filmBack = async (): Promise<void> => {
+    if (!film) return;
+    backing = true;
+    state = 'up';
+    o.onState?.(state);
+    block(true);
+    note('up: the film backwards');
+    let end: () => void = () => undefined;
+    if (HUSH) hush = new Promise<void>((r) => (end = r));
+    // (October 30) the piece in hand finished before the film starts (at most 0.4 s; the window is the reversed film's
+    // first frame meanwhile, so the wait is not seen): a strip's step (an engine frame of 50 to 60 ms) landing in its
+    // first frames cost the film two frames in 3 of 5 visits
+    if (HUSH) for (const t0 = performance.now(); working && performance.now() - t0 < 400; ) await raf();
+    try { await film.back(cover); } finally { hush = null; end(); backing = false; }
+    finish('cover');
+    film.done(0);
+  };
+  back = () => {
+    if (state !== 'end' || o.skipMove) return;
+    if (free) return rearm();
+    block(true);
+    if (film?.canBack() && !reduce.matches && manual === null) void filmBack();
+    else void play('up');
+  };
 
   // ---- under the photograph: the first screen's pieces, then the move's resolution and its path once, unseen. Then
   // the scene is ready ('cover': the first scroll plays the move) and more pieces are made while he looks.
   let extra: Promise<void> | null = null;
   const more = async (): Promise<void> => {
+    await quiet();
     await setMode(false);
     await sketchAll(() => state === 'cover'); // (r10-wyfast) the whole page's sketch first, then the strips
     for (let k = 0; k < Math.min(N, MORE) && state === 'cover'; k++) if (pieces[k].state === 'empty') await drawPiece(pieces[k]);
@@ -1528,8 +1688,10 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   function filmServes(): boolean { return !!film && (filming || filmed || film.ready()); }
   const ending = mountEnding({
     host, q, setPath, setMode, place, drawOnce, ready: () => state === 'end' && !prepping, foot: footOf,
+    // (endings) the ground's foot: the page goes on under it (the room's colophon), so the ending's window is the ground's
+    end: () => total,
     pause: async () => { stopped = true; await settled(); },
-    resume: async () => { await setMode(false); if (state === 'end') { stopped = false; pump(); } },
+    resume: async () => { await setMode(false); if (state === 'end') { stopped = false; startPump(); } },
   });
   stopped = false;
   await setMode(false);
@@ -1582,7 +1744,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   (window as any).__room = {
     get state() { return state; }, get s() { return s; }, get plays() { return plays; },
     get filming() { return filming; }, get filmed() { return filmed; }, filmInfo: () => film?.info() ?? null,
-    log, pieces, drawn, radii, sketch: { blocks, exact, stat: sketchStat, scale: SKETCH }, bigStats, night, ending, edgeK, sageFrom, moveDt, poseAt, handle, settled, wind, river, get rc() { return rc; }, get mv() { return mv; }, wet, setCovers, trailAt, treesAt, profile, total,
+    log, pieces, drawn, radii, sketch: { blocks, exact, stat: sketchStat, scale: SKETCH }, bigStats, night, ending, edgeK, seamK, sageFrom, moveDt, poseAt, handle, settled, wind, river, get rc() { return rc; }, get mv() { return mv; }, wet, setCovers, trailAt, treesAt, profile, total,
     /** the page's y (CSS px) of a point dz metres east of his pose at height y (m) */
     pageY: (dz: number, y: number) => ((z0 + dz) * sinP - y * cosP - v0) * ppm,
     eastEdge, rail,

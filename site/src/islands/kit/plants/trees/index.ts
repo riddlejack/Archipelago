@@ -116,6 +116,9 @@ export interface Trees {
   stats(): TreesStats;
   /** detail: a factor on every tree's size on screen as the level of detail sees it. nearest: metres from a point to the nearest tree worked out so far. */
   debug: { detail: number; nearest(east: number, north: number): number };
+  /** the triangle budget (TreesOptions.triangles), which a mount may change between updates (the next update makes a
+   *  selection for it), as the plant kit's */
+  budget: { triangles: number };
   /** Every draw shown (empty ones draw nothing) until the next update, so that a mount's compile makes their pipelines
    *  now and a zoom never makes one on sight (round three, builder L). */
   forCompile(): void;
@@ -230,10 +233,11 @@ export function createTrees(o: TreesOptions): Trees {
   const object = new THREE.Group();
   object.name = 'kit-trees';
   const U = makeUniforms();
-  const budgetAll = o.triangles ?? 880_000;
+  // (a mount may change it between updates, as the plant kit's: the islands' detail rungs, governor.ts)
+  const allowed = { triangles: o.triangles ?? 880_000 };
   // the island's floor (../ground-shade.ts, THE FLOOR): a smaller budget and every tree taken smaller on screen while it is on
   const floor = floorOf(o.ground);
-  let budget = budgetAll;
+  let budget = allowed.triangles;
   const seed = o.seed ?? 4127;
   let lib: Library | null = null, field: Field | null = null, extra: Cell | null = null;
   let disposed = false, sunStamp = 0;
@@ -359,7 +363,7 @@ export function createTrees(o: TreesOptions): Trees {
     const L = lib, F = field;
     const t0 = performance.now();
     const hPx = viewportHeightPx ?? (viewportPx || (typeof window !== 'undefined' ? window.innerHeight * window.devicePixelRatio : 1200));
-    budget = floor.on ? Math.round(budgetAll * FLOOR_KIT.budget) : budgetAll;
+    budget = floor.on ? Math.round(allowed.triangles * FLOOR_KIT.budget) : allowed.triangles;
     const detail = floor.on ? debug.detail * FLOOR_KIT.detail : debug.detail;
     object.updateWorldMatrix(true, false);
     camera.updateWorldMatrix(true, false);
@@ -635,7 +639,7 @@ export function createTrees(o: TreesOptions): Trees {
   };
 
   return {
-    object, ready, update, setWind, setSun, uniforms: U, debug,
+    object, ready, update, setWind, setSun, uniforms: U, debug, budget: allowed,
     forCompile() {
       for (const b of batches()) { b.reserve(Math.max(64, b.count * 4)); b.mesh.visible = true; }
       showing = true;

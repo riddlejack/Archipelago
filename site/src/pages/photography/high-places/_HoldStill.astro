@@ -22,6 +22,11 @@
 //
 // The words are Jack's (2026-10-19, the wording page), shown in every build; one line in both states (he had the still
 // state's own line taken off).
+//
+// Since October 28, 2026 all of the above is ?stack=on (the root's flag, _HighPlaces.astro). Without it (Jack saw no need for the stack) the scene is the finished photograph from the start, its water live
+// to the pointer, with no title or counter (_lake.ts). From 960 px the band runs only as far as the picture takes to
+// grow to the window (GROW in _lake.ts), so the stage leaves as it arrives at the window's size: no hold. Below 960 px
+// the band takes no room and shows nothing: the opening photograph stands alone, the water under it.
 import HighPlacesStill from '../../lab/_HighPlacesStill.astro';
 import { STILL } from '../../lab/_high-places-still';
 import { PHOTO, SLOTS } from './_room';
@@ -52,8 +57,9 @@ const LINES = ['I took them standing in the lake, a quarter of a second each. Av
 
   @media (min-width: 960px) {
     .room[data-room='high-places'] .visit > .hp-hold {
-      /* the opening photograph's height (the column's width at the picture's shape); _lake.ts sets it in px */
-      --hp-opener: calc((100vw - var(--rail)) / var(--hp-ar));
+      /* the opening photograph's height (the column's width at the picture's shape); _lake.ts sets it in px. The
+         column: the window less the rail, and less the gaps either side of a capped column (Room.astro, --col-x) */
+      --hp-opener: calc((100vw + var(--rail) - 2 * var(--col-x)) / var(--hp-ar));
       /* how far the band runs past the photograph's foot */
       /* (220vh until October 5: the stack no longer waits for the visitor to hold still) */
       --hp-run: 150vh;
@@ -65,10 +71,10 @@ const LINES = ['I took them standing in the lake, a quarter of a second each. Av
       top: 0;
       width: var(--hp-vw, 100vw);
       height: 100vh;
-      margin-left: calc(-1 * var(--rail));
+      margin-left: calc(-1 * var(--col-x));
     }
     .room[data-room='high-places'] .hp-hold__foot {
-      inset: auto auto 0 calc(-1 * var(--rail));
+      inset: auto auto 0 calc(-1 * var(--col-x));
       width: var(--hp-vw, 100vw);
       height: 100vh;
     }
@@ -104,10 +110,10 @@ const LINES = ['I took them standing in the lake, a quarter of a second each. Av
     .room[data-room='high-places'] .hp-hold[data-hold='live'][data-in] .still__layers {
       opacity: 1;
     }
-    /* the words: in the window's own frame, right of the rail's column (the room's title keeps the left edge),
+    /* the words: in the window's own frame, on the column's edge (the room's title keeps the left edge),
        the counter on its strip of pale water at the left */
     .room[data-room='high-places'] .hp-hold .still__over {
-      --still-title-left: calc(var(--rail) + 24px);
+      --still-title-left: calc(var(--col-x) + 24px);
       /* the lab's own top, unless _lake.ts has had to move the title up to keep it on the lit mountainside */
       --still-title-top: var(--hp-title-top, clamp(40px, 8vh, 100px));
       /* reduced motion: up for a stretch of the scroll, as the photograph is (_lake.ts) */
@@ -154,15 +160,38 @@ const LINES = ['I took them standing in the lake, a quarter of a second each. Av
       }
     }
   }
+  /* Without the stack (the default since October 28, 2026; ?stack=on above): the band's foot one screen under where
+     the picture reaches the window's size (GROW, 0.55 of a screen, in _lake.ts), so the stage starts to leave as it
+     arrives there; no title and no counter */
+  @media (min-width: 960px) {
+    :root:not([data-hp-stack='on']) .room[data-room='high-places'] .visit > .hp-hold {
+      --hp-run: max(0px, calc(155vh - var(--hp-opener) - 12px));
+    }
+  }
+  :root:not([data-hp-stack='on']) .room[data-room='high-places'] .hp-hold .still__over {
+    display: none;
+  }
   @media (min-width: 960px) and (prefers-reduced-motion: reduce) {
     .room[data-room='high-places'] .visit > .hp-hold {
       --hp-run: 150vh;
+    }
+    /* (the photograph comes in by opacity over 0.12 of a screen, FADE_IN in _lake.ts, and leaves at once) */
+    :root:not([data-hp-stack='on']) .room[data-room='high-places'] .visit > .hp-hold {
+      --hp-run: max(0px, calc(112vh - var(--hp-opener) - 12px));
     }
     .room[data-room='high-places'] .hp-hold .still {
       will-change: auto;
     }
   }
   @media (max-width: 959px) {
+    /* (without the stack: nothing, and no gutter; the opening photograph stands alone with the water under it) */
+    :root:not([data-hp-stack='on']) .room[data-room='high-places'] .visit > .hp-hold {
+      display: block;
+      height: 0;
+      margin-top: 0;
+      overflow: hidden;
+      visibility: hidden;
+    }
     /* a block of its own under the opener, as its lab: the scene one screen high, the words over it. The draft
        mark goes above the name, under the counter: below the lines it would stand on the church's roof. */
     .room[data-room='high-places'] .hp-hold .still__over {

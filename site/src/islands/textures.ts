@@ -41,6 +41,7 @@
 // falls from 37.9 to 29.0 dB against the source (the WebP's error 2.5 levels a texel, ETC1S's 6.7), which shows
 // at 1:1 on the sand and the heath. It would save GPU memory (BC7 is a quarter of RGBA8), not bytes on the wire.
 import { LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, SRGBColorSpace, Texture, type ColorSpace, type Wrapping } from 'three/webgpu';
+import { maxDetail } from './detail';
 
 export interface TextureOptions {
   /** Default SRGBColorSpace (a colour map); NoColorSpace for data (normals, masks, heights). */
@@ -63,8 +64,10 @@ const DECODE: ImageBitmapOptions = { imageOrientation: 'flipY', premultiplyAlpha
 
 const mode = ((): 'full' | 'preview' | null => {
   try {
-    const m = new URLSearchParams(location.search).get('maps');
-    return m === 'full' || m === 'preview' ? m : null;
+    const q = new URLSearchParams(location.search);
+    const m = q.get('maps');
+    // MAX DETAIL (detail.ts): every map whole before the first frame, as ?maps=full
+    return m === 'full' || m === 'preview' ? m : maxDetail(q) ? 'full' : null;
   } catch {
     return null;
   }

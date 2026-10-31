@@ -20,7 +20,7 @@ import {
 } from 'three/tsl';
 import { beforeAcesN, codeValueN } from './aurora-maths';
 import { skyRule, type SkyFrame } from './aurora-rule';
-import { AURORA_HUES, PALETTE } from './env';
+import { AURORA_HUES, PALETTE, type Env } from './env';
 import type { F } from './tsl-types';
 
 export interface Compose {
@@ -58,12 +58,16 @@ export const frameWidth = (v: F): F => abs(dFdx(v)).add(abs(dFdy(v)).mul(uSumRes
  */
 export const SUM_FAR_M = 6000;
 
-/** `scale` is the slab's width over 60 m; `sky` a grown cut's frame (the rule is then the larger slab's). */
-export function createCompose(scale: number, sky?: SkyFrame): Compose {
+/** `scale` is the slab's width over 60 m; `sky` a grown cut's frame (the rule is then the larger slab's); `env` the
+ *  island's (max detail). */
+export function createCompose(scale: number, sky?: SkyFrame, env?: Env): Compose {
   const res: [number, number] = [...SUM_RES];
   try {
-    if (new URLSearchParams(globalThis.location?.search ?? '').get('aurora') === 'full') res[1] = 1;
+    // MAX DETAIL (detail.ts): the sum at full scale, as `?aurora=full`, unless the address names `?aurora=` itself
+    const asked = new URLSearchParams(globalThis.location?.search ?? '').get('aurora');
+    if (asked === 'full' || (asked === null && env?.max)) res[1] = 1;
   } catch { /* no location: keep the default */ }
+  if (env?.max && res[1] === 1 && SUM_RES[1] !== 1) env.lifted(`abisko aurora: the curtains' light summed at full height (was ${SUM_RES[1]} of the frame's, as ?aurora=full)`);
   // TEMP (checks): the sum's resolution at run time
   (globalThis as unknown as { __auroraRes?: [number, number] }).__auroraRes = res;
   const target = new THREE.RenderTarget(4, 4, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, stencilBuffer: false, samples: 0 });

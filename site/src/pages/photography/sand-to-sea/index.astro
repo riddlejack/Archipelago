@@ -1,6 +1,7 @@
 ---
-// The Sand to sea room. The page is _SandToSea.astro; the room's data is _room.ts.
-import SandToSea from './_SandToSea.astro';
+// Sand to sea's old address: the room is Arrakis, at /photography/arrakis/, since October 29, 2026.
+import Forward from '../../../components/Forward.astro';
+import { HREF, TITLE } from './_room';
 ---
 
-<SandToSea />
+<Forward to={HREF} name={TITLE} />

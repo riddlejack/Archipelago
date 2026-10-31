@@ -466,6 +466,15 @@ export function makeInk(canvas: HTMLCanvasElement, lamps: Lamp[]) {
 
   const toS = (p: [number, number]): [number, number] => [L!.cx + p[0] * L!.apo, L!.cy - p[1] * L!.apo];
 
+  /** the kit's labels' floor and weight, as the room sets them (0 and '' with ?kit=0 or ?labels=old) */
+  let labelMin = 0;
+  let labelWeight = '';
+  const readLabels = () => {
+    const cs = getComputedStyle(canvas);
+    labelMin = parseFloat(cs.getPropertyValue('--room-label-min')) || 0;
+    labelWeight = cs.getPropertyValue('--room-label-weight').trim();
+  };
+  readLabels();
   const draw = (t: number) => {
     if (!L) return;
     const { dpr, cssW, cssH } = L;
@@ -515,8 +524,10 @@ export function makeInk(canvas: HTMLCanvasElement, lamps: Lamp[]) {
       }
       ctx.globalCompositeOperation = 'source-over';
     }
-    // lettering: drafting capitals, written out a letter at a time
-    const font = (size: number, weight = 500) => `${weight} ${size}px "Avenir Next Condensed", "Avenir Next", "Helvetica Neue", ui-sans-serif, sans-serif`;
+    // lettering: drafting capitals, written out a letter at a time. In the kit, at the kit's labels' floor and its one
+    // weight (styles/photography-kit.css --room-label-min, --room-label-weight, read from the canvas); with ?kit=0 or
+    // ?labels=old, the sizes and weights the sheet had. The drafting face is the drawing's own.
+    const font = (size: number, weight = 500) => `${labelWeight || weight} ${Math.max(labelMin, size)}px "Avenir Next Condensed", "Avenir Next", "Helvetica Neue", ui-sans-serif, sans-serif`;
     ctx.textBaseline = 'alphabetic';
     for (const lb of labels) {
       if (t <= lb.t0) continue;
@@ -537,8 +548,15 @@ export function makeInk(canvas: HTMLCanvasElement, lamps: Lamp[]) {
       const tb0 = 2.25;
       const f = Math.min(1, Math.max(0, (t - tb0) / 0.45));
       if (f > 0) {
-        const w = 236;
-        const lh = 13;
+        // the title block: as wide as its longest line needs (236 px at the sheet's own sizes), its lines spaced by
+        // their size
+        (ctx as unknown as { letterSpacing: string }).letterSpacing = '0.14em';
+        let w = 236;
+        titleLines.forEach((line, i) => {
+          ctx.font = font(i === 0 ? 10 : 8.5, i === 0 ? 600 : 500);
+          w = Math.max(w, Math.ceil(ctx.measureText(line).width) + 22);
+        });
+        const lh = Math.max(13, Math.max(labelMin, 8.5) + 4.5);
         const h = lh * titleLines.length + 14;
         const x0 = cssW - 24 - w;
         const y0 = cssH - 28 - h;

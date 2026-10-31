@@ -28,7 +28,7 @@ type Seg =
   | { kind: 'unrest'; t0: number; w0: number }
   | { kind: 'thump'; t0: number; w0: number; dir: number }
   | { kind: 'clicked'; t0: number; w0: number; back: 'walk' | 'rest' }
-  | { kind: 'fall'; t0: number; w0: number; base: Pose; way: 1 | -1; samples: [number, number, number][] };
+  | { kind: 'fall'; t0: number; w0: number; base: Pose; way: 1 | -1; from: Seg['kind']; samples: [number, number, number, number, number][] };
 
 function thumpW(u: number): number {
   // the walk clock's advance during a thump (integral of thumpRate)
@@ -172,12 +172,12 @@ export function mountFigure(target: HTMLCanvasElement | CanvasRenderingContext2D
       case 'fall': {
         // (how far gone he is, as it was at that moment: the last samples given, joined)
         const tt = s.t0 + u, sp = s.samples;
-        let f = sp.length ? sp[sp.length - 1][1] : 0, c = sp.length ? sp[sp.length - 1][2] : 0;
+        let v = sp.length ? sp[sp.length - 1] : [0, 0, 0, 0, 0];
         for (let i = sp.length - 1; i > 0; i--) {
-          if (sp[i - 1][0] <= tt) { const a = sp[i - 1], b = sp[i], k = Math.max(0, Math.min(1, (tt - a[0]) / Math.max(1e-4, b[0] - a[0]))); f = a[1] + (b[1] - a[1]) * k; c = a[2] + (b[2] - a[2]) * k; break; }
-          if (i === 1) { f = sp[0][1]; c = sp[0][2]; }
+          if (sp[i - 1][0] <= tt) { const a = sp[i - 1], b = sp[i], k = Math.max(0, Math.min(1, (tt - a[0]) / Math.max(1e-4, b[0] - a[0]))); v = a.map((x, j) => x + (b[j] - x) * k); break; }
+          if (i === 1) v = sp[0];
         }
-        return { pose: fallPose(s.base, f, s.way, tt, c), w: s.w0 };
+        return { pose: fallPose(s.base, v[1], s.way, tt, v[2], v[3], v[4]), w: s.w0 };
       }
     }
   }
@@ -325,7 +325,13 @@ export function mountFigure(target: HTMLCanvasElement | CanvasRenderingContext2D
       }
       if (s === 'walk') {
         wantRest = false;
-        if (seg.kind === 'fall') { setSeg({ kind: 'walk', t0: now, w0: seg.w0 }); prevSeg = null; return; }
+        if (seg.kind === 'fall') {
+          // (got up from a fall that caught him standing: out of the stand as from a rest; otherwise straight on)
+          const got = seg.samples.length && seg.samples[seg.samples.length - 1][4] >= 1;
+          setSeg(got && seg.from === 'rest' ? { kind: 'unrest', t0: now, w0: seg.w0 } : { kind: 'walk', t0: now, w0: seg.w0 });
+          prevSeg = null;
+          return;
+        }
         if (seg.kind === 'rest') setSeg({ kind: 'unrest', t0: now - REST_OUT * (1 - Math.min(1, u / REST_IN)), w0: seg.w0 });
         return;
       }
@@ -347,18 +353,19 @@ export function mountFigure(target: HTMLCanvasElement | CanvasRenderingContext2D
     },
     /**
      * The sand goes from under him (see fallPose): `way` +1 ahead of him, -1 behind; `f` 0 standing .. 1 off balance ..
-     * 2 down .. 3 going over, or 3 .. 4 crouched under something coming down. Called every frame with how far gone he
-     * is now; the first call starts it from whatever he was doing.
+     * 2 down .. 3 going over, or 3 .. 4 crouched under something coming down; `o.aghast` and `o.up` as fallPose's.
+     * Called every frame with how far gone he is now; the first call starts it from whatever he was doing. Once `up`
+     * has reached 1, setState('walk') walks him on from how he stood.
      */
-    fall(way: 1 | -1, f: number, cower = 0) {
+    fall(way: 1 | -1, f: number, cower = 0, o: { aghast?: number; up?: number } = {}) {
       pinned = null;
       if (seg.kind !== 'fall') {
         const cur = evalSeg(seg, now - seg.t0);
-        setSeg({ kind: 'fall', t0: now, w0: cur.w, base: cur.pose, way, samples: [[now, 0, 0]] });
+        setSeg({ kind: 'fall', t0: now, w0: cur.w, base: cur.pose, way, from: seg.kind, samples: [[now, 0, 0, 0, 0]] });
       }
       if (seg.kind === 'fall') {
         seg.way = way;
-        seg.samples.push([now, f, cower]);
+        seg.samples.push([now, f, cower, o.aghast ?? 0, o.up ?? 0]);
         if (seg.samples.length > 40) seg.samples.shift();
       }
     },

@@ -229,8 +229,9 @@
 //     foamAt(xz) the same four at a world (x, z) node, between the four cell centres round it (four loads): for
 //                a ground's `wetness` (its .y), a toy that wants to know whether it is in white water (its .x)
 //     shoreAt(xz, ground)   the same, but .y at the pixel of a ground whose height there is `ground`: 1 as far as the
-//                water's own edge as the surface draws it (round six: SHORE in water/surface.ts), and past it the memory
-//                of the cells the water has left, between them; for a beach's wet band and film, whose edges then
+//                water's own edge as the surface draws it (round six: SHORE in water/surface.ts), and past it a second
+//                after the water left where the ground lies under its high-water mark of the last moments, and
+//                elsewhere the cells' memory at eight seconds or older (MARK_FALL there); for a beach's wet band and film, whose edges then
 //                follow the beach's contour and not the cells (no derivatives: it may be read inside a branch)
 //     grid, cell, level     [nx, ny], the cell's side in metres, the still level
 //                Cell (i, j) has its centre at x = (i + 0.5) cell - W / 2, z = (j + 0.5) cell - D / 2. The
@@ -313,6 +314,17 @@
 //   `water.box: true` (round nine, Sand to sea: the water looked boxed in) leaves that fade out: the surface runs
 //   to the slab's edge and the cut walls stand under it from every eye, so a low view sees the water's side and a
 //   straight top edge against the sky (lab: ?waterbox=0 the fade as before, ?waterbox=1 the box on any island).
+//   `water.far: true` (October 29, Sand to sea) runs the sea on to the horizon: deep water drawn in the surface's own
+//   terms (the wind sea under the shelter going over to open water's, the sky's mirror, the sun's glint, the
+//   column's colour, the air) on a sheet at the still level laid over the open sides' last 120 m (all of it over the
+//   first 60) and out to the far plane, and past it to the horizon along each ray, so it has no rim and nothing under
+//   the still level shows past the domain; an open side has no cut wall. It goes over to the backdrop with the slab's
+//   sea (`toBackdrop`). Lab: ?farsea=0 as before. It takes the island's shadow as the slab's water takes the engine's
+//   map: the heights swept toward the sun into a texture over the region the shadow can reach at the still level,
+//   drawn again when the sun moves (Jack's evening review: the cape's 1.6 km evening shadow stopped on the slab's
+//   square). Where it stops (his idea of stopping the sea where the rock ends, for his pick): `?seacut=line` no far
+//   sea past the line of a side the land is cut on (that side keeps its box, and the far sea shows its own section
+//   along the line), `?seacut=fade` the far sea going out over 260 m past it (backdrop.ts, seaCutOf).
 //   The domain and its open edges (round three; water/solver.ts, the head). `water.domain: [x0, z0, x1, z1]` (world
 //   metres) puts the solver, the foam, the ripple layer, the wind sea's lift and the sheet over that rectangle of
 //   the slab alone, `grid` cells over it (square; 768 across by default); `ctx.water.origin` is its -x, -z corner.
@@ -517,6 +529,18 @@
 //   off-axis last frame, the cut, and the flight back (ascend calls the same path from 1 down to 0). No lift over
 //   the ground and no carried speed: the path's own. A path that throws or gives a number that is not finite is
 //   dropped for the engine's own flight.
+//   THE MATCH (October 21, 2026: the islands page's About panel, page/about.ts, "Show the match"). `handle.match`
+//   flies the same path to the vantage (`fly({ photo?, lay? })`, the engine's flight or THE PATH, the lens and the
+//   dip eased in as on a cut) and holds the camera there, locked, with no `cover` called, no layer and no cut: the 3D
+//   goes on drawing (the sea moves). On a cut it then lays the cut's photograph over the canvas, a copy of the cut's
+//   own <img> (the same source, the same crop, the camera's last frame fitted to it), fading in to the strength set by
+//   `blend(0..1)` (default 0.5, at once when set); on a descent that ends on a colour only with `lay`, the photograph
+//   the page offers covering the window about its middle (for an island whose last pose is fitted so: Sand to sea).
+//   `fly` resolves when the camera is held, true when a photograph lies over it. `back()` (and `ascend()` during a
+//   match) takes the photograph off and flies the path backwards in 0.6 of the time; at rest the camera is where the
+//   match found it, the lock as the match found it, and `cover(0)` is called once (the island's rest state).
+//   `state()` says 'orbit', 'flying', 'held' or 'back'. Reduced motion, or the still tier: a cut to the end pose and
+//   a cut back, the photograph at once. The door (descend, the cut, the arrival) is not touched by any of it.
 //   In the lab: on `/lab/island-<name>/` the Enter key, and `__island.descend()`, play the descent, hold two
 //   seconds and ascend; `__island.descentAt(p, photo?)` holds the camera and the cover at progress p for a frame
 //   to look at (`__island.ascend()` lets go; on a cut the photograph is not laid over it, and `photo`, as
@@ -533,6 +557,10 @@
 //   The engine's own sheds need no line: the sea steps at 1/60 s where its cells are 0.8 m or more (water/index.ts),
 //   the plant kit and the trees draw within half their budget at 0.7 of each plant's size on screen (kit/plants,
 //   heard through `ground: ctx`), the gulls stand down (touches/gulls.ts); ?floorshed=water,kit,touches|none (lab).
+//   The other way: `ctx.governor.detail` (0, 1 or 2) is the detail rung over tier 0 (governor.ts, THE DETAIL RUNGS),
+//   taken only where the GPU's time says the island keeps 60 with room, and `ctx.governor.onDetail((level) => ...)`
+//   tells an island when to add its own: what max detail lifts (`ctx.detailMax`, detail.ts) that a visitor's frame
+//   can afford and that can change while it runs, a part at 1 and more at 2, given back at 0. ?detailrung=<n> holds one.
 //   ?floor=on (lab) holds it true from the mount.
 //   `ctx.requestFrame()` asks for one drawn frame (hooks included) whatever the tier, and while paused: for an
 //   island whose picture changed by something other than the camera (a record's minute, a toy).
@@ -930,6 +958,11 @@ export interface WaterSpec {
    *  sides), so a low view sees the water's side where the slab cuts it. Default false. Lab: ?waterbox=0 the fade
    *  as before on an island that sets it, ?waterbox=1 the box on any island. */
   box?: boolean;
+  /** OCTOBER 29: the sea runs on past the slab to the horizon (the manual, WATER, the open sides; surface.ts FAR):
+   *  water in the surface's own terms round the domain, over the open sides' last metres and past them out to the
+   *  horizon, so nothing shows where the slab's sea ends. Under a dome only. Default false. Lab: ?farsea=0 as
+   *  before, ?farsea=1 on any island with a dome. */
+  far?: boolean;
   /** ROUND THREE (works): a river's first state and still surface (the manual, WATER, the river): a heights raster
    *  (pipeline/island_heights.py's format: `url` its json, the bin named in it beside it) whose samples lie on the
    *  border of `rect` (world x0, z0, x1, z1; default `domain`), column i along x, row j along z. A cell is wet at it
@@ -1034,6 +1067,15 @@ export interface WaterLook {
    *  the glint and the specular antialiasing see them. White is kept beside them for the foam. Absent, nothing
    *  is built. */
   slopes?: (xz: TslNode) => TslNode;
+  /** The light's draw at a share of the scene pass's pixels along each side (water/surface.ts, HALF): drawn into a
+   *  target of its own before the scene's pass and laid over the frame in that pass by a cheap draw of the same sheet,
+   *  so the land's edges and the veil stay at full resolution under MSAA. Absent or 0: drawn in the scene's pass as
+   *  before. Only with the foam folded into the light (the default) and the `through` route. While the governor draws
+   *  the scene pass smaller, the share grows to keep the pixels it has at full scale, up to the pass's own (FLOORED). */
+  half?: number;
+  /** The wind sea's tiles read at a pixel only where its footprint keeps some of them (water/windsea.ts, pixel's
+   *  `lean`): the same picture, fewer reads. Default off. */
+  lean?: boolean;
 }
 
 /** How an island's water foams (water/foam.ts, whose head says what each does). */
@@ -1152,6 +1194,12 @@ export interface IslandWater {
    *  every frame it changes): 0 the sea as it is; 1 the surface, its foam and the cut walls drawn as `backdrop`
    *  along each pixel's ray, so the slab's sea and its square edge go into what surrounds them. */
   readonly toBackdrop: { value: number };
+  /** The sea runs on past the slab to the horizon (`water.far`): an island drawing its own sea round the slab (a
+   *  dusk's) leaves it under the horizon to this one, which goes over to `backdrop` with the slab's sea. */
+  readonly far: boolean;
+  /** Where the far sea lies (null without one): 1 at a world (x, z) on the level, or past a land cut's line (Jack's
+   *  `?seacut=`, backdrop.ts) none or less of it; for an island drawing its own sea there (a dusk's). */
+  readonly farMask: ((xz: TslNode) => TslNode) | null;
   /** What the sea goes over to: null (the default) for what the engine draws behind the slab (the dome along
    *  the ray, ctx.sky.at, or with none the void at that pixel); or, for an island that draws its own sky over
    *  that, a function from the engine's node to what its window shows there (scene-linear rgb, read in the
@@ -1203,7 +1251,8 @@ export interface IslandDef {
      *  it is where the eye opens and `azimuth`, `elevation`, `distance`, `zoom` and `target` are not read for it;
      *  `?eye=<line>` overrides it. */
     start?: string;
-    /** Vertical field of view, degrees (a line's `f` overrides it). Default 32. */
+    /** Vertical field of view, degrees (a line's `f` overrides it). Default 32. On a window wider than 12:5 the eye
+     *  draws it narrower, so its view across holds at 12:5's (widest.ts, THE WIDEST VIEW). */
     fov?: number;
     /** Without `start`, the opening pose as the old orbit's: degrees, and metres from the target. Default distance:
      *  the slab fills the window. */
@@ -1398,9 +1447,10 @@ export interface DescentPose {
 
 /** The camera when Enter was pressed, a descent path's start: the eye (or a posed vantage), the point it looks at
  *  (straight ahead, as far off as the camera's centre, at least a metre; a posed vantage's own target), its vertical
- *  field of view and roll, degrees. `spin` (round six): the start view's turn when it was running at Enter, its rate
- *  in rad/s (the sense the heading grows in) about the vertical through `pivot`; left out when it was not turning.
- *  The engine's own flight carries it in and lets it die away; a path may do the same. */
+ *  field of view as drawn (the eye's, narrower past 12:5: widest.ts) and roll, degrees. `spin` (round six): the start
+ *  view's turn when it was running at Enter, its rate in rad/s (the sense the heading grows in) about the vertical
+ *  through `pivot`; left out when it was not turning. The engine's own flight carries it in and lets it die away; a
+ *  path may do the same. */
 export interface DescentFrom {
   position: [number, number, number];
   target: [number, number, number];
@@ -1467,6 +1517,20 @@ export interface IslandContext {
   };
   /** Ask for one drawn frame (frame hooks run), whatever the tier and while paused. */
   requestFrame: () => void;
+  /** MAX DETAIL (detail.ts, `?detail=max`): every distance, level-of-detail and budget limit kept for a visitor's frame
+   *  time is lifted (offline captures only). An island reads it at build and says what it lifted with `lifted`. */
+  detailMax: boolean;
+  /** Under max detail: one line for each limit the island lifted ('far trees: every tree as itself'), for the
+   *  capture's record (handle.detail()). */
+  lifted: (note: string) => void;
+  /** Detail the island has asked for and not yet drawn (work spread over frames: a queue of plants or trees still to
+   *  build, a texture still coming): fn returns how many items are still owed. A capture on a stepped clock draws a
+   *  frame again at its own time until every count is 0 (handle.pending). Returns the way to stop. */
+  pending: (fn: () => number) => () => void;
+  /** What moves with the island's time but is not a function of it (a morning's minute stepped by dt each frame): read
+   *  and written with the clock (handle.clockState, setClock), so a recorded flight's last frame and the live island
+   *  it hands over to agree (page/intro.ts). Returns the way to stop. */
+  keepWithClock: (name: string, get: () => unknown, set: (v: unknown) => void) => () => void;
   /** Hold the reveal until this settles (resolved or failed; at most 8 s): for a part the island loads or builds
    *  after `build` returns (MOUNTING). Ignored after the reveal. */
   hold: (p: Promise<unknown>) => void;
@@ -1629,12 +1693,46 @@ export interface IslandHandle {
   arrival?: () => ArrivalShown | null;
   /** Back to the orbit as it was left; resolves when the hand is free again. */
   ascend?: () => Promise<void>;
+  /** The About panel's match (the manual, DESCENT, THE MATCH). Only on an island with `def.descent`. */
+  match?: IslandMatch;
   pause: () => void;
   resume: () => void;
+  /** The island's own time, s (what frame hooks are given as t). */
+  clock: () => number;
+  /** Set the island's own time, s (a recorded flight handing over to the live island at the film's time: page/
+   *  intro.ts), and what it keeps with it (clockState). What moves by t (a ferry, the herds' acts) takes it up on the
+   *  next frame; what steps by dt and is not kept runs on (a sea's waves). */
+  setClock: (t: number, state?: Record<string, unknown> | null) => void;
+  /** What the island keeps with its clock (ctx.keepWithClock), by name: recorded beside clock() at a film's last frame. */
+  clockState: () => Record<string, unknown>;
+  /** The picture as shown over a part of the window (CSS px from the canvas's top left): 32 x 8 points of it, sRGB
+   *  0..1, RGBA row by row (renderer.ts, Frame.readTone), from the frame on the screen; null if replaced or failed.
+   *  A frame is drawn for it on a still tier. (The islands page's label, ?labelink=auto: page/label-ink.ts.) */
+  readTone: (x: number, y: number, w: number, h: number) => Promise<Float32Array | null>;
+  /** Detail asked for and not yet drawn, summed over the island's parts (ctx.pending). */
+  pending: () => number;
+  /** Max detail's record: whether it is on and what each part lifted (detail.ts). */
+  detail: () => { max: boolean; lifted: string[] };
   bench: (n?: number, o?: BenchOptions) => Promise<BenchResult>;
   /** Change the antialias while running (for measuring; the governor's own step does it too): its pipelines are
    *  made unseen first; resolves with the antialias in force. */
   setAntialias: (aa: 'msaa' | 'smaa' | 'fxaa' | 'none', coverage?: 'half' | 'dither' | 'hash') => Promise<string>;
+}
+
+/** The descent flown to his vantage and held there with his photograph over the live canvas (the manual, DESCENT,
+ *  THE MATCH). */
+export interface IslandMatch {
+  /** Fly to the vantage and hold; resolves when the camera is held: true when his photograph lies over the canvas. */
+  fly: (o?: { photo?: ArrivalPhoto; lay?: boolean }) => Promise<boolean>;
+  /** The photograph's strength over the canvas, 0 to 1 (default 0.5). */
+  blend: (strength: number) => void;
+  /** Back along the same path; resolves at rest, the camera where the match found it. */
+  back: () => Promise<void>;
+  state: () => 'orbit' | 'flying' | 'held' | 'back';
+  /** a photograph lies over the canvas */
+  laid: () => boolean;
+  /** the descent ends on a cut, so `fly` lays the cut's photograph (else only with `lay`) */
+  cuts: boolean;
 }
 
 /** A photograph the page offers a cut (the room's cover): its id and its size in pixels (its aspect). */

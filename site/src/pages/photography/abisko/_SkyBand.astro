@@ -267,8 +267,7 @@ void RECORDS;
     margin: 0 24px max(18px, 2.6vh);
     display: grid;
     gap: 3px;
-    font: 400 11px/1.45 ui-sans-serif, system-ui, -apple-system, sans-serif;
-    font-variant-numeric: tabular-nums;
+    font: 400 max(var(--room-label-min, 0px), 11px)/1.45 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     color: var(--ink-muted);
     text-shadow: 0 0 8px rgb(0 0 0 / 0.7);
     opacity: 0;
@@ -330,7 +329,7 @@ void RECORDS;
     gap: 6px;
   }
   .band__back {
-    font: 400 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: 400 12px/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.04em;
   }
   .band__back a {
@@ -356,7 +355,7 @@ void RECORDS;
   }
   .band__title {
     position: sticky;
-    top: clamp(64px, 13vh, 150px);
+    top: clamp(var(--nav-h, 54px), 13vh, 150px);
     box-sizing: border-box;
     max-width: min(640px, 58%);
     margin: 0 24px;
@@ -378,14 +377,14 @@ void RECORDS;
     margin: 0;
   }
   .band__name {
-    font: 400 clamp(60px, 6.4vw, 104px)/0.95 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 clamp(60px, 6.4vw, 104px)/0.95 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
     letter-spacing: -0.01em;
     margin-bottom: clamp(18px, 3vh, 30px) !important;
     text-shadow: 0 0 24px rgb(0 0 0 / 0.55);
   }
   .band__say {
     max-width: 30em;
-    font: 400 clamp(18px, 1.45vw, 22px)/1.42 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 clamp(18px, 1.45vw, 22px)/1.42 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
     text-shadow: 0 0 12px rgb(0 0 0 / 0.75), 0 0 2px rgb(0 0 0 / 0.6);
   }
   .band__say + .band__say {
@@ -393,7 +392,7 @@ void RECORDS;
   }
   .band__how {
     margin-top: 1.1em !important;
-    font: 400 13px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: 400 13px/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.04em;
   }
   .band__how a {
@@ -541,7 +540,7 @@ void RECORDS;
     position: absolute;
     top: -15px;
     transform: translateX(-50%);
-    font-size: 9.5px;
+    font-size: max(var(--room-label-min, 0px), 9.5px);
     letter-spacing: 0.1em;
     text-transform: uppercase;
     color: #ffb3c6;
@@ -615,7 +614,7 @@ void RECORDS;
       height: 64px;
     }
     .scrub__labels span {
-      font-size: 9.5px;
+      font-size: max(var(--room-label-min, 0px), 9.5px);
     }
   }
 </style>

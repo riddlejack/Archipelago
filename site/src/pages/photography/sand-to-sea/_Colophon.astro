@@ -3,6 +3,7 @@
 // licences (modelled kept apart from measured), the dunes passage's credit, then a quiet link on. The passages add
 // their own lines (the night sky's twilight and moon, the greening's rain) as they are built. Its words are
 // Jack's (2026-10-19, the wording page).
+import RoomAbout from '../../../components/room/RoomAbout.astro';
 import { buildMode } from '../../../lib/content';
 import starSources from '../../../atmosphere/sky/generated/sources.json';
 import { CAMP, FORMENTOR_HOUR, GREENING } from './_records';
@@ -12,13 +13,17 @@ import { SUN_FACTS } from '../../lab/_sand-to-sea-sea';
 const MOON = seaRecord.moon;
 
 const local = buildMode(process.env.PUBLISH) === 'local';
+// the old link at the foot (?end=old only; RoomEnd.astro ends the room now)
 const NEXT = { href: '/photography/', text: 'Back to the rooms' };
-// (p-next, phones report R3) the way on to the next room, at the head of the colophon
+// the way on to the next room and back to the island, under the colophon's body (RoomEnd.astro); the old place, at
+// its head (p-next, phones report R3), for ?end=old only
 import NextRoom from '../../../components/room/NextRoom.astro';
+import RoomEnd from '../../../components/room/RoomEnd.astro';
 ---
 
 <footer class="sts-colophon" aria-labelledby="sts-colophon-title" data-sts-ink>
-  <NextRoom id="sand-to-sea" />
+  <NextRoom id="sand-to-sea" at="head" />
+  <RoomAbout id="sand-to-sea" />
   <h2 id="sts-colophon-title">Colophon</h2>
   <dl>
     <div>
@@ -85,7 +90,8 @@ import NextRoom from '../../../components/room/NextRoom.astro';
       </dd>
     </div>
   </dl>
-  <p class="sts-colophon__next"><a href={NEXT.href}>{NEXT.text}</a></p>
+  <p class="sts-colophon__next" data-room-end-old><a href={NEXT.href}>{NEXT.text}</a></p>
+  <RoomEnd id="sand-to-sea" />
 </footer>
 
 <style>
@@ -93,7 +99,7 @@ import NextRoom from '../../../components/room/NextRoom.astro';
   .sts-colophon {
     padding: 28px 24px 56px;
     color: var(--ink-muted);
-    font: 400 12px/1.55 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: 400 12px/1.55 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
   }
   /* while the ending's title is held over its place after a fling to the page's foot (_sea.ts) */
   .sts-colophon {
@@ -105,8 +111,8 @@ import NextRoom from '../../../components/room/NextRoom.astro';
   }
   h2 {
     margin: 0 0 14px;
-    font-size: 11px;
-    font-weight: 600;
+    font-size: max(var(--room-label-min, 0px), 11px);
+    font-weight: var(--room-label-weight, 600);
     letter-spacing: 0.12em;
     text-transform: uppercase;
   }
@@ -140,7 +146,7 @@ import NextRoom from '../../../components/room/NextRoom.astro';
   }
   .sts-colophon__next {
     margin: 48px 0 0;
-    font: 400 16px/1.3 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 16px/1.3 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
   }
   .sts-colophon__next a {
     color: var(--ink);

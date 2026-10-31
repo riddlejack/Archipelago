@@ -41,6 +41,11 @@ if (typeof location !== 'undefined') {
   if ((q.get('heath') ?? 'kit') === 'kit') warmKit(q);   // the kit is the default (his review 5); ?heath=old the old heath
 }
 
+/** THE DETAIL RUNGS (governor.ts): the lobes' near and far distances times these at rung 0, 1 and 2 (build, below),
+ *  eased to a new rung over LOBE_EASE_S a unit. */
+const LOBE_RUNGS = [1, 1.5, 2];
+const LOBE_EASE_S = 1;
+
 /**
  * THE STAND SEEN LOW (round five, builder stand; his review 5: the plants vanished when seen from the clifftop's height). Where the sight line grazes the clifftop, a real heath closes its gaps: each metre of
  * shrubs hides the soil behind it, so of the soil in a gap only exp(-cover x height / tan(graze)) is seen. The drawn
@@ -396,15 +401,29 @@ export async function build(ctx: IslandContext): Promise<void> {
   const eye = new Vector3();
   let gathered = { simple: 0, sprigs: 0, lite: 0, full: 0, cliffSprigs: 0, cliffFull: 0 };
   const big = 1e6;
+  // MAX DETAIL (detail.ts): the plants whole within ?heath=near's 400 m and every one drawn as far as the slab
+  // reaches (the kit grows the clifftop's shrubs and tussocks by default: these are the mats, the drapes, the slump
+  // and the clumps planted on the cliff and the stacks), whichever heath ?heath= picks but the sheet alone
+  const maxNear = ctx.detailMax && mode !== 'near' && mode !== 'canopy';
+  const maxFar = Math.max(800, Math.ceil(Math.hypot(ctx.slab.width, ctx.slab.depth)) + 100);
+  if (maxNear) ctx.lifted(`australia heath lobes and tussocks: whole within 400 m and drawn to ${maxFar} m, as ?heath=near (was whole within 19 m, simple to 180 m, the few-bladed tussocks to 99 m)`);
   ctx.onFrame((_dt, t) => {
     U.time.value = t;
     sunNow();
     kit?.frame(_dt, t);
+    if (lobeNow !== lobeK) {
+      // (THE DETAIL RUNGS, below: the lobes' distances eased to the rung's, so the hand-over bands sweep through the
+      // plants as they do when the camera moves, rather than every plant in them changing in one frame)
+      const step = Math.max(_dt, 1 / 120) / LOBE_EASE_S;
+      lobeNow = lobeK > lobeNow ? Math.min(lobeK, lobeNow + step) : Math.max(lobeK, lobeNow - step);
+      distances();
+      ctx.requestFrame();
+    }
     if (!watch.check(ctx.camera)) return;
     eye.copy(ctx.camera.position);
     const near = U.near.value + 1;
-    const far = mode === 'near' ? big : U.far.value + 1;
-    const farT = mode === 'near' ? big : U.far.value * 0.55 + 1;
+    const far = mode === 'near' || maxNear ? big : U.far.value + 1;
+    const farT = mode === 'near' || maxNear ? big : U.far.value * 0.55 + 1;
     gathered = {
       simple: mode === 'canopy' ? (heathSimple.set(0), 0) : gather(heathCells, watch.cone, far, heathSimple),
       sprigs: mode === 'canopy' ? (heathSprigs.set(0), 0) : gather(heathCells, watch.cone, near, heathSprigs),
@@ -419,17 +438,44 @@ export async function build(ctx: IslandContext): Promise<void> {
     U.far.value = 800;
   }
   // a weaker machine draws the whole plants less far; the still tier holds them still
-  const tierHook = (tier: number) => {
-    const k = tier >= 3 ? 0.5 : tier >= 2 ? 0.7 : 1;
-    if (mode !== 'near') {
-      U.near.value = 19 * k;
-      U.far.value = 180 * k;
+  let tierK = 1;
+  // THE DETAIL RUNGS (governor.ts): the lobes' two distances times LOBE_RUNGS (the mats, the drapes, the slump and the
+  // clumps the cliff and the stacks plant: the kit's plants take the kit's budget, heath/kit.ts). At 1 the whole plants
+  // to 28.5 m and the simple ones to 270 m, at 2 to 38 and 360 m; was 19 and 180 m (and at 0). Past 180 m the
+  // clifftop's mats were gone (no sheet under the kit); the slump and the ledges' clumps whole from farther along the
+  // beach. Not with ?heath=near or under max detail (both draw them whole everywhere).
+  let lobeK = 1;
+  let lobeNow = 1;
+  const distances = (): void => {
+    if (maxNear) {
+      U.near.value = 400;
+      U.far.value = maxFar;
+    } else if (mode !== 'near') {
+      U.near.value = 19 * tierK * lobeNow;
+      U.far.value = 180 * tierK * lobeNow;
     }
-    U.sway.value = tier >= 4 ? 0 : 1;
     watch.force = true;
+  };
+  const tierHook = (tier: number) => {
+    tierK = tier >= 3 ? 0.5 : tier >= 2 ? 0.7 : 1;
+    distances();
+    U.sway.value = tier >= 4 ? 0 : 1;
   };
   tierHook(ctx.governor.tier);
   ctx.onDispose(ctx.governor.onChange((tier) => tierHook(tier)));
+  const gov = ctx.governor;
+  if (!maxNear && mode !== 'near' && typeof gov.onDetail === 'function') {
+    const rung = (level: number): number => LOBE_RUNGS[Math.min(LOBE_RUNGS.length - 1, Math.max(0, level))];
+    // (a rung held from the mount is there from the first frame)
+    lobeK = lobeNow = rung(gov.detail);
+    distances();
+    ctx.onDispose(
+      gov.onDetail((level) => {
+        lobeK = rung(level);
+        ctx.requestFrame();
+      }),
+    );
+  }
   ctx.shadows.invalidate();
   const tEnd = performance.now();
 

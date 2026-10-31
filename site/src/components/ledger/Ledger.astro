@@ -84,7 +84,7 @@ const headingId = `ledger-${rows.map((r) => r.id ?? '').join('-').slice(0, 40) |
   .ledger {
     margin: 0;
     color: var(--ledger-ink, #ebe7e0);
-    font: 14px/1.45 system-ui, -apple-system, sans-serif;
+    font: 14px/1.45 var(--sans, system-ui, -apple-system, sans-serif);
   }
   .ledger__heading {
     margin: 0 0 10px;
@@ -121,7 +121,7 @@ const headingId = `ledger-${rows.map((r) => r.id ?? '').join('-').slice(0, 40) |
     margin: 0;
     font-size: 22px;
     line-height: 1.2;
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: var(--nums, tabular-nums);
     overflow-wrap: anywhere;
   }
   .ledger__estimated {
@@ -182,6 +182,23 @@ const headingId = `ledger-${rows.map((r) => r.id ?? '').join('-').slice(0, 40) |
   .ledger--grid .ledger__source {
     font-size: 11.5px;
     margin-top: 2px;
+  }
+  /* In a room (Abisko's and High places' colophons), the kit's floor for labels and its one weight
+     (styles/photography-kit.css: --room-label-min, --room-label-weight; ?kit=0 and ?labels=old leave them unset, so
+     these read as above). Only under a room: elsewhere (the STL project page) the ledger is as it was. */
+  :global(.room) .ledger__heading {
+    font-size: max(var(--room-label-min, 0px), 11px);
+    font-weight: var(--room-label-weight, 600);
+  }
+  :global(.room) .ledger__notices {
+    font-size: max(var(--room-label-min, 0px), 11px);
+  }
+  /* (each notice a <small>, the browser's smaller: 0.833 of the line's size) */
+  :global(html:not([data-kit-off]):not([data-labels-old]) .room) .ledger__notices small {
+    font-size: max(var(--room-label-min, 0px), 0.8333em);
+  }
+  :global(.room) .ledger--grid .ledger__source {
+    font-size: max(var(--room-label-min, 0px), 11.5px);
   }
   @media (max-width: 560px) {
     .ledger__row {

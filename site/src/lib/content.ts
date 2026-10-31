@@ -69,7 +69,9 @@ export interface Photo {
   final_confirmed?: boolean;
   /** Written by the pipeline only when Jack marked this file as not the real final. */
   wrong_version?: boolean;
-  renditions: { lqip_hex: string; sizes: RenditionSize[] };
+  /** `sizes`: every rendition a page may ask for. `cut`: the islands' covers' CUT_WIDTH rendition, which only Enter's
+   *  cut and the room's first screen ask for (below). */
+  renditions: { lqip_hex: string; sizes: RenditionSize[]; cut?: RenditionSize[] };
 }
 
 export interface Trip {
@@ -90,7 +92,28 @@ export interface ContentSet {
   rooms: unknown[];
 }
 
-export const content = raw as unknown as ContentSet;
+/**
+ * The width of the islands' six covers' largest rendition (the devices audit's call 9, October 29, 2026;
+ * pipeline/config/renditions.json): the photograph Enter cuts to fills the window, and from the 3200 it drew at 0.75
+ * to 0.83 rendition px per device px on his 2000 x 1200 at 2 and on a 4K screen. content.json lists it with the other
+ * renditions (so the rendition copy keeps it and the publish gate checks its bytes); here it is taken out of
+ * `renditions.sizes`, which every page reads, into `renditions.cut`, which only the cut's choosers (the islands page's
+ * widths, the trip's) and the room's first screen (RoomPhoto, the Wyoming cover) read. Every other page asks for the
+ * files it asked for before.
+ */
+export const CUT_WIDTH = 4096;
+
+const split = (p: Photo): Photo => {
+  const cut = p.renditions.sizes.filter((s) => s.w === CUT_WIDTH);
+  return cut.length ? { ...p, renditions: { ...p.renditions, sizes: p.renditions.sizes.filter((s) => s.w !== CUT_WIDTH), cut } } : p;
+};
+
+const loaded = raw as unknown as ContentSet;
+export const content: ContentSet = { ...loaded, photos: loaded.photos.map(split) };
+
+/** Every rendition width of a photograph, its CUT_WIDTH one included: for the cut's choosers (the islands page's
+ *  [data-photo-widths], the trip's widths; islands/shot-width.ts). */
+export const cutWidths = (p: Photo): number[] => [...p.renditions.sizes, ...(p.renditions.cut ?? [])].map((s) => s.w);
 
 /** Why a photo may not appear on any page. */
 export type Withheld =
@@ -179,8 +202,10 @@ export function buildMode(value: string | undefined): BuildMode {
   throw new Error(`PUBLISH must be 1 (publish build) or 0/unset (local build), got ${JSON.stringify(value)}`);
 }
 
-export function srcset(p: Photo, format: 'avif' | 'webp'): string {
-  return [...p.renditions.sizes]
+/** The renditions as srcset candidates; `cut`: with the CUT_WIDTH one, where the photograph has it (only Enter's cut
+ *  and the room's first screen ask for it). */
+export function srcset(p: Photo, format: 'avif' | 'webp', { cut = false }: { cut?: boolean } = {}): string {
+  return [...p.renditions.sizes, ...(cut ? (p.renditions.cut ?? []) : [])]
     .sort((a, b) => a.w - b.w)
     .map((s) => `${s[format]} ${s.w}w`)
     .join(', ');

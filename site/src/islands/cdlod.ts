@@ -148,6 +148,10 @@ export interface Patches {
    *  Not the relief. For ctx.groundHeight. */
   height: (p: N) => N;
   info: () => { patches: number; levels: number; quad0: number; windows: string[] };
+  /** Detail windows asked for and not yet laid (loading, or on their way to the GPU): a capture draws until 0. */
+  pending: () => number;
+  /** THE DETAIL RUNGS (governor.ts): the error a node may show, as a share of the tune's, from the next update. */
+  errorScale: (share: number) => void;
   dispose: () => void;
 }
 
@@ -296,12 +300,16 @@ export function makePatches(o: {
   tune?: number[];
   /** Lab: the ground takes the sun's shadow where it is drawn, not on the caster's surface. */
   drawnShadow?: boolean;
+  /** MAX DETAIL (detail.ts): every detail window wanted from the start, wherever the eye is, and laid whole when it
+   *  lands (a capture's eye flies over all of them). */
+  everyWindow?: boolean;
   /** What casts the ground's shadow: the slab's old mesh (positions only). */
   casterGeometry: BufferGeometry;
 }): Patches {
   const { hf } = o;
   const EDGE_PX = o.tune?.[0] || TUNE.edge;
-  const ERROR_PX = o.tune?.[1] || TUNE.error;
+  const ERROR_TUNED = o.tune?.[1] || TUNE.error;
+  let ERROR_PX = ERROR_TUNED;
   const PATCH = Math.max(2, Math.round((o.tune?.[2] || TUNE.patch) / 2) * 2);
   const W = hf.width;
   const D = hf.depth;
@@ -943,8 +951,8 @@ export function makePatches(o: {
     const eyeNear = (s: { d: DetailWindow }, grow: number): boolean =>
       !!eye && inside(s.d, eye.x, eye.z, grow) && eye.y < s.d.near;
     for (const s of state.values()) {
-      const want = !s.failed && ((inside(s.d, x, z, 0) && view.distance < s.d.near) || eyeNear(s, 0));
-      const keep = (inside(s.d, x, z, s.d.near * 0.25) && view.distance < s.d.near * 1.25) || eyeNear(s, s.d.near * 0.25);
+      const want = !s.failed && (!!o.everyWindow || (inside(s.d, x, z, 0) && view.distance < s.d.near) || eyeNear(s, 0));
+      const keep = !!o.everyWindow || (inside(s.d, x, z, s.d.near * 0.25) && view.distance < s.d.near * 1.25) || eyeNear(s, s.d.near * 0.25);
       if (want && !s.window && !s.loading) {
         const ctl = new AbortController();
         s.loading = ctl;
@@ -958,7 +966,7 @@ export function makePatches(o: {
               assign();
             };
             // (still `loading` while its bands are sent: leaving the window aborts that too)
-            if (DETAIL_WHOLE) land();
+            if (DETAIL_WHOLE || o.everyWindow) land();
             else startSend(w, land);
           },
           (e: unknown) => {
@@ -1002,6 +1010,16 @@ export function makePatches(o: {
     detail,
     height,
     info: () => ({ patches: n, levels: count, quad0, windows: hf.windows.map((w) => w.name), windowEdgeMs: Math.round(windowEdgeMs * 10) / 10, windowEdgeSliceMs: Math.round(windowEdgeSliceMs * 10) / 10 }),
+    errorScale: (share: number) => {
+      if (ERROR_PX === ERROR_TUNED * share) return;
+      ERROR_PX = ERROR_TUNED * share;
+      lastKey = '';
+    },
+    pending: () => {
+      let k = sending.length;
+      for (const s of state.values()) if (s.loading) k++;
+      return k;
+    },
     dispose: () => {
       for (const s of state.values()) s.loading?.abort();
       for (const t of texOf.values()) t.dispose();

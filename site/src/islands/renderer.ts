@@ -52,6 +52,8 @@
 // it cannot ring, then a small contrast-adaptive sharpen), in the output pipeline the frame always has: at scale 1
 // a uniform skips it and the pixel is read as before. ?upscale=bilinear (lab): the plain bilinear read at every
 // scale; ?scaler=canvas (engine.ts): the old step, the canvas itself made smaller and stretched by the browser.
+// Over 1 (the governor's boosts, October 28: a screen drawn at under 2 pixels per CSS px given more) the picture is
+// drawn larger and brought down by a box of four bilinear reads (sceneColour).
 // What sizes itself by the picture drawn rather than by the canvas reads sceneSize() (the mirror's target).
 //
 // The two curves. ACES filmic is the default: a film's shoulder, which also bleaches bright colour toward
@@ -457,6 +459,13 @@ export interface Frame {
    * if a newer request replaced this one while it waited, or the read failed.
    */
   readDepth: (u: number, v: number) => Promise<DepthHit | null>;
+  /**
+   * The picture as shown (tone mapped, sRGB 0..1; before the antialias's post pass and the dither) at TONE_W x TONE_H
+   * points evenly over the window's part (u0, v0) to (u1, v1), each 0..1 from the top left, in the frame on the
+   * screen: RGBA floats, row by row, or null if a newer request replaced this one or the read failed. Read back as
+   * the depth is, without a stall. (October 29, 2026: the islands page's label, ?labelink=auto, page/label-ink.ts.)
+   */
+  readTone: (u0: number, v0: number, u1: number, v1: number) => Promise<Float32Array | null>;
   /** The window's shape changed. */
   setAspect: (aspect: number) => void;
   /**
@@ -505,6 +514,10 @@ export function sceneSize(renderer: WebGPURenderer, out: Vector2): Vector2 {
 
 /** UPSCALE: how much the contrast-adaptive sharpen adds after the Catmull-Rom (0: none; ?sharpen=<n>, lab). */
 const SHARPEN = 0.25;
+/** The tone read's points across and down (Frame.readTone): 32 across is a row of 512 bytes, which WebGPU reads back
+ *  unpadded (a row is padded to 256 bytes; the read below takes each row's own points either way). */
+const TONE_W = 32;
+const TONE_H = 8;
 
 /** A photograph's radial distortion over the frame (the lens, above): k1 in tangent units, the window shown (the
  *  photograph's tangents) and the window the camera drew (pinhole tangents), each [left, right, bottom, top]. */
@@ -634,6 +647,11 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
   let scale = 1;
   /** 1 while the scene is drawn smaller than the canvas and the upscale is on */
   const uUp = uniform(0);
+  /** 1 while the scene is drawn larger than the canvas (the governor's boosts), brought down by four bilinear reads */
+  const uDown = uniform(0);
+  /** a quarter of a canvas pixel, in uv (the four reads' offsets) */
+  const uQuarter = uniform(new Vector2(0, 0));
+  const canvasPx = new Vector2();
   /** the scene pass's picture, pixels (as PassNode.setSize makes it: the drawing buffer times the scale, floored) */
   const uSize = uniform(new Vector2(1, 1));
   const uSharp = uniform(q0.get('sharpen') !== null && Number.isFinite(sharpAsked) ? sharpAsked : SHARPEN);
@@ -645,11 +663,21 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
    * disc is 30 or more against 0.1 beside it), then sharpened by its difference from those four's mean, less where
    * they differ the most (a contrast-adaptive gain: fine texture gains, a hard edge already as sharp as the clamp
    * allows is left alone), clamped again.
+   * Over 1 (a boost, uDown 1): the mean of four bilinear reads a quarter of a canvas pixel from its middle each way, a
+   * box over the pixel's footprint (at 2 exactly the 2x2 texels under it; at 1.41 or 1.6 a little wider).
    */
   const sceneColour = (sp: ReturnType<typeof pass>): TslNode => {
     const tex = sp.getTextureNode('output');
     return (Fn(() => {
       const c = vec4(tex.sample(screenUV)).toVar();
+      If(uDown.greaterThan(0.5), () => {
+        const o = uQuarter;
+        const a = tex.sample(screenUV.sub(o));
+        const b = tex.sample(screenUV.add(vec2(o.x, o.y.negate())));
+        const d = tex.sample(screenUV.add(vec2(o.x.negate(), o.y)));
+        const e = tex.sample(screenUV.add(o));
+        c.assign(a.add(b).add(d).add(e).mul(0.25));
+      });
       If(uUp.greaterThan(0.5), () => {
         const inv = vec2(1, 1).div(uSize);
         const p = screenUV.mul(uSize);
@@ -762,6 +790,17 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
   /** a change of antialias under way: its pass and output, made unseen by the next compile, then put in force */
   let changing: (Built & { aa: Antialias }) | null = null;
 
+  // ---- the tone read (Frame.readTone): a TONE_W x TONE_H target drawn by a quad that samples the scene pass's colour
+  // at the middle of each of its cells over the asked part of the window, four reads a cell a quarter cell from its
+  // middle, through the output's tone mapping and colour space; read back as the depth is (below). One at a time; a
+  // newer request replaces one waiting, and it waits for a drawn frame as the depth's does.
+  const toneRect = uniform(new Vector4(0, 0, 1, 1));
+  let toneTarget: RenderTarget | null = null;
+  let toneQuad: QuadMesh | null = null;
+  let toneMaterial: NodeMaterial | null = null;
+  let toneWanted: { rect: [number, number, number, number]; done: (t: Float32Array | null) => void } | null = null;
+  let toneReading = false;
+
   // ---- the depth read
   const pickUv = uniform(new Vector2(0.5, 0.5));
   let pickTarget: RenderTarget | null = null;
@@ -843,6 +882,70 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
       },
     );
   };
+  const readToneNow = (): void => {
+    if (!toneWanted || toneReading || gone || shot.w === 0 || frameId() !== shot.frame) return;
+    renderer.getDrawingBufferSize(drawingBuffer);
+    if (drawingBuffer.x !== shot.w || drawingBuffer.y !== shot.h) return;
+    const w = toneWanted;
+    toneWanted = null;
+    if (!toneTarget || !toneQuad) {
+      toneTarget ??= new RenderTarget(TONE_W, TONE_H, { type: FloatType, format: RGBAFormat, minFilter: NearestFilter, magFilter: NearestFilter, depthBuffer: false, stencilBuffer: false, generateMipmaps: false });
+      toneTarget.texture.name = 'island tone read';
+      const tex = scenePass.getTextureNode('output');
+      const m = new NodeMaterial();
+      m.name = 'island tone read';
+      const at = toneRect.xy.add(screenUV.mul(toneRect.zw.sub(toneRect.xy)));
+      const q = toneRect.zw.sub(toneRect.xy).div(vec2(TONE_W * 4, TONE_H * 4));
+      const four = tex
+        .sample(at.sub(q))
+        .add(tex.sample(at.add(q)))
+        .add(tex.sample(at.add(vec2(q.x, q.y.negate()))))
+        .add(tex.sample(at.add(vec2(q.x.negate(), q.y))))
+        .mul(0.25);
+      // the canvas's tone mapping and colour space named: drawn into a target, the output node would take neither
+      // (a target is linear, untoned), and the read was the scene's light before exposure
+      m.fragmentNode = vec4(renderOutput(four, renderer.toneMapping, renderer.outputColorSpace).rgb, 1);
+      m.blending = NoBlending;
+      m.depthTest = false;
+      m.depthWrite = false;
+      m.toneMapped = false;
+      toneMaterial = m;
+      toneQuad = new QuadMesh(m);
+    }
+    toneRect.value.set(...w.rect);
+    const was = renderer.getRenderTarget();
+    renderer.setRenderTarget(toneTarget);
+    toneQuad.render(renderer);
+    renderer.setRenderTarget(was);
+    toneReading = true;
+    renderer.readRenderTargetPixelsAsync(toneTarget, 0, 0, TONE_W, TONE_H).then(
+      (raw) => {
+        toneReading = false;
+        // each row as read back may be padded past its points (WebGPU's 256-byte rows): its own points only
+        const flat = raw as unknown as Float32Array;
+        const row = Math.floor(flat.length / TONE_H);
+        const out = new Float32Array(TONE_W * TONE_H * 4);
+        for (let y = 0; y < TONE_H; y++) out.set(flat.subarray(y * row, y * row + TONE_W * 4), y * TONE_W * 4);
+        w.done(gone ? null : out);
+        readToneNow();
+      },
+      () => {
+        toneReading = false;
+        w.done(null);
+        readToneNow();
+      },
+    );
+  };
+  const readTone = (u0: number, v0: number, u1: number, v1: number): Promise<Float32Array | null> =>
+    new Promise<Float32Array | null>((done) => {
+      if (gone) {
+        done(null);
+        return;
+      }
+      toneWanted?.done(null);
+      toneWanted = { rect: [u0, v0, u1, v1], done };
+      readToneNow();
+    });
   const readDepth = (u: number, v: number): Promise<DepthHit | null> =>
     new Promise<DepthHit | null>((done) => {
       if (gone) {
@@ -924,6 +1027,9 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
     pickMaterial?.dispose();
     pickMaterial = null;
     pickQuad = null;
+    toneMaterial?.dispose();
+    toneMaterial = null;
+    toneQuad = null;
     shot.w = 0;
     warmed = false;
     drop(was);
@@ -990,9 +1096,14 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
       scenePass.setResolutionScale(sc);
       changing?.scenePass.setResolutionScale(sc);
       uUp.value = sc < 1 && upscaleOn ? 1 : 0;
+      uDown.value = sc > 1 ? 1 : 0;
     },
     render: () => {
       if (uUp.value) sceneSize(renderer, uSize.value);
+      if (uDown.value) {
+        renderer.getDrawingBufferSize(canvasPx);
+        uQuarter.value.set(0.25 / Math.max(1, canvasPx.x), 0.25 / Math.max(1, canvasPx.y));
+      }
       targets.ensure(scale);
       (lensOn && lens ? lens.pipeline : pipeline).render();
       targets.tick(scale, frameId(), true);
@@ -1007,6 +1118,7 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
       shot.w = drawingBuffer.x;
       shot.h = drawingBuffer.y;
       shot.frame = frameId();
+      if (toneWanted) readToneNow();
       if (wanted) readPick();
       else if (!warmed) {
         // the read's pipeline is made once, at the first frame, so a gesture's first read is not slowed by it
@@ -1015,6 +1127,7 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
       }
     },
     readDepth,
+    readTone,
     setAspect: (a) => {
       aspect.value = a;
     },
@@ -1029,6 +1142,10 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
       wanted = null;
       pickMaterial?.dispose();
       pickTarget?.dispose();
+      toneWanted?.done(null);
+      toneWanted = null;
+      toneMaterial?.dispose();
+      toneTarget?.dispose();
       drop({ scenePass, pipeline, post, lens, targets });
       if (changing) drop(changing);
       changing = null;

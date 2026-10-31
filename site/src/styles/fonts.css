@@ -1,0 +1,158 @@
+/* The kit's faces: @font-face for every self-hosted file under public/fonts/ (kit-shell, October 21, 2026).
+ *
+ * Latin subsets only (the unicode-range below; anything outside it, such as the arrows ← →, falls back to the next
+ * face in the token's stack). One weight is used everywhere (tokens.css --weight: 400); a variable file declares its
+ * whole wght range so the browser never synthesises a weight, and the static files declare 400 alone. Each kit's
+ * serif also has its italic 400, for a single emphasised word. Licences and copyright lines: public/fonts/LICENCES.md.
+ *
+ * Bytes a kit downloads (all four files): Paper 98,988 · Field 154,996 · Ledger 125,896.
+ * A page loads only the files its kit's text uses: the browser fetches a face when text is set in it.
+ */
+
+/* ---------------------------------------------------------------- Paper: Spectral, Schibsted Grotesk, Geist Mono */
+@font-face {
+  font-family: 'Spectral';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/spectral/Spectral-Regular.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Spectral';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/spectral/Spectral-Italic.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Schibsted Grotesk';
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url('/fonts/schibsted-grotesk/SchibstedGrotesk-VF.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Geist Mono';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/geist-mono/GeistMono-VF.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* ---------------------------------------------------------------- Field: Alegreya, Public Sans, JetBrains Mono */
+@font-face {
+  font-family: 'Alegreya';
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url('/fonts/alegreya/Alegreya-VF.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Alegreya';
+  font-style: italic;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url('/fonts/alegreya/Alegreya-Italic-VF.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Public Sans';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/public-sans/PublicSans-VF.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 100 800;
+  font-display: swap;
+  src: url('/fonts/jetbrains-mono/JetBrainsMono-VF.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* ---------------------------------------------------------------- Ledger: Ledger Serif (Charis 7.000, renamed subset), Source Sans 3, Source Code Pro */
+@font-face {
+  font-family: 'Ledger Serif';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/ledger-serif/LedgerSerif-Regular.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Ledger Serif';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/ledger-serif/LedgerSerif-Italic.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Source Sans 3';
+  font-style: normal;
+  font-weight: 200 900;
+  font-display: swap;
+  src: url('/fonts/source-sans-3/SourceSans3-VF.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Source Code Pro';
+  font-style: normal;
+  font-weight: 200 900;
+  font-display: swap;
+  src: url('/fonts/source-code-pro/SourceCodePro-VF.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* ---------------------------------------------------------------- the nav's faces (round three; tokens.css --font-nav)
+   Static instances cut to basic Latin by site/src/pages/lab/_kit/nav-fonts.py: Fraunces at optical size 24, weight
+   500 (the default; its J and j end in the Lamp mark's ball), and Jost 500 (?nav=2). ?nav=3 is Schibsted Grotesk,
+   above. */
+@font-face {
+  font-family: 'Nav Fraunces';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/fonts/nav/Fraunces-Text-Medium.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Nav Jost';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/fonts/nav/Jost-Medium.woff2') format('woff2');
+}
+
+/* ---------------------------------------------------------------- the glyphs the kit's subsets leave out (October 29, 2026)
+   The faces above are Latin subsets, so the few characters the site sets outside them (the arrows <- ->, the
+   approximately-equals of a measured figure, Abisko's Delta-X, Australia's CO2 subscript, a credit's C-caron, the
+   drawings' centre-line and ring marks) fell to each computer's own fonts and looked different on a Mac, Windows and
+   Linux. Jack asked (October 29) that the look he approves on his Mac be the same on every device.
+   These two faces carry exactly those characters (and the rest of Latin Extended-A, for names), cut from DejaVu Sans and
+   DejaVu Serif (Bitstream Vera licence, public/fonts/kit-glyphs/LICENSE_DEJAVU.txt; renamed, as it asks of a modified
+   font) by unicode-range, so a browser fetches one only where such a character is set. Every kit stack names them
+   next after its own face (tokens.css, styles/photography-kit.css, components/room/Room.astro). */
+@font-face {
+  font-family: 'Kit Glyphs';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/kit-glyphs/KitGlyphs-Sans.woff') format('woff');
+  unicode-range: U+0100-017F, U+0394, U+03B4, U+2080-2089, U+2104, U+2190, U+2192, U+2194-2195, U+2248, U+25E6;
+}
+@font-face {
+  font-family: 'Kit Glyphs Serif';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/kit-glyphs/KitGlyphs-Serif.woff') format('woff');
+  unicode-range: U+0100-017F, U+0394, U+03B4, U+2080-2089, U+2104, U+2190, U+2192, U+2194-2195, U+2248, U+25E6;
+}
+

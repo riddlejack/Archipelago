@@ -17,8 +17,10 @@
 //   breath-a     in #ride, 0.45 of a screen, before "Pointing the way through the sage" (after the first three rows)
 //   breath-b     in #ride, 0.45 of a screen, after the horse's pair (the cut-out and its frame stay together)
 //   open-fire    the head of #fire: 1.2 screens of night sage with the fire in its clearing (lab/_wyoming-room-night.ts)
-//   foot         the page's last screen: night sage, then the camera tilts back up to the range (lab/_wyoming-room-ending.ts)
-//                with the link to the next room over it
+//   foot         the ground's last screen: night sage, then the camera tilts back up to the range (lab/_wyoming-room-ending.ts)
+//                (the link to the next room over it is the old ending, ?end=old only)
+//   colophon     the room's colophon and its way on (_Colophon.astro, components/room/RoomEnd.astro), on the page's
+//                plain olive under the ground's foot (October 21, 2026: every room ends the same way)
 // The open river after the tilt is the opener's own screen (one window of water before the first water row).
 // Out of the page since October 9: `range` and `open` (the pen Tetons strip and the old world's opening: the real range
 // opens the room; his to rule whether anything of the strip returns) and `sparks` (the pen fire strip: he retired it and made the fire the ground's light).
@@ -119,6 +121,8 @@ export const SLOTS = {
   breathB: 'breath-b',
   openFire: 'open-fire',
   foot: 'foot',
+  /** the range through the ranch gate, drawn (_GatePen.astro): under the gate's photograph, October 29, 2026 */
+  gatePen: 'gate-pen',
 } as const;
 
 /** The open stretches' heights, in window heights. */
@@ -131,10 +135,6 @@ export const OPEN: Readonly<Record<string, number>> = {
 };
 /** The ride's title, standing in the scene in its opening. Jack's words (2026-10-19, the wording page) */
 export const RIDE_TITLE = 'The ride';
-/** The link at the foot, over the range under the moon, for the lab pages; the room takes it from lib/next-room.ts
- *  (Jack's order, review 9: Wyoming is last, so the link goes to the first, Abisko). */
-export const NEXT_ROOM_TITLE = 'Abisko';
-export const NEXT_ROOM_HREF = '/photography/abisko/';
 
 /**
  * THE ROWS, one line each, top to bottom. To change them:
@@ -169,6 +169,7 @@ const RIDE: RoomItem[] = [
   row('DSC_8454', 'DSC_8462'),
   row('DSC_8317', 'IMG_3309'),
   row('IMG_2360', 'DSC_8440'),
+  slot(SLOTS.gatePen),
   row('DSC_8047', 'DSC_8028', 'DSC_8050', 'DSC_8056'),
 ];
 
@@ -234,6 +235,22 @@ export const DUSK: RoomDusk = {
   ],
 };
 
+/**
+ * The chapter card (components/room/ChapterRail.astro), shown from the room's arrival as in the other rooms: the room's
+ * three parts, the river, the ride and the fire, each from its section's top. The ride's name is its title in the
+ * scene (RIDE_TITLE); the river's and the fire's follow it. A click on the first screen is the visitor's first
+ * scroll: the move plays with the page held, and the glide goes on from where the move lets the page go
+ * (lab/_wyoming-room.ts, the card's ask).
+ *  - The river: from #water's top, the first row of the water under the bend.
+ *  - The ride: from #ride's top, the open stretch of sage with its title.
+ *  - The fire: from #fire's top, the open stretch with the fire in its clearing.
+ */
+export const CHAPTERS = [
+  { id: 'river', label: 'The river', anchor: '#water' },
+  { id: 'ride', label: RIDE_TITLE, anchor: '#ride' },
+  { id: 'fire', label: 'The fire', anchor: '#fire' },
+];
+
 /** The parts in order: anchor id, ground, rows. */
 export function wyomingLayout(): RoomSection[] {
   return [
@@ -241,6 +258,8 @@ export function wyomingLayout(): RoomSection[] {
     { id: 'water', ground: 'light', items: WATER },
     { id: 'ride', ground: 'light', items: RIDE },
     { id: 'fire', ground: 'light', items: FIRE },
+    // (declared light as the others are: no gap or change of ground from the shell; its own ground is _Colophon.astro's)
+    { id: 'colophon', ground: 'light', items: [slot('colophon')] },
   ];
 }
 

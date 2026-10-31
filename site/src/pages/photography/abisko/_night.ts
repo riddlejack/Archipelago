@@ -44,6 +44,8 @@
 // (window.__aurora, and window.__auroraState); ?tier=0..4 holds the governor's tier; ?storm=<seconds> starts
 // the ending's loop that far in.
 import { registerRoomLayer, type LayerHosts, type LayerState } from '../../../components/room/layers';
+import { ghost, glide, rest, type GhostStep } from '../../../components/room/ghost';
+import { cue } from '../../../sound/cue';
 import { at, cetOnNight, clockCET } from '../../../atmosphere/aurora/activity';
 import { AuroraRenderer, type AuroraFrame } from '../../../atmosphere/aurora/renderer';
 import { makeCamera, project, dirOf, type Camera } from '../../../atmosphere/aurora/camera';
@@ -408,12 +410,16 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
       // a press far from the minute shown is a jump (a cross-fade); from there on the drag is followed
       if (Math.abs(g - clock.m) > JUMP) jumpTo(g);
       else setScrub(g);
+      cue('aurora', { g: scrub.g });
     });
+    // (the scrubber's sound, sound/scenes/abisko.ts, hears these DOM listeners only: the visitor's hand, never the
+    // ghost's, which calls setScrub itself)
     track.addEventListener('pointermove', (e) => {
-      if (scrub.dragging) setScrub(gAtX(e.clientX));
+      if (scrub.dragging) { setScrub(gAtX(e.clientX)); cue('aurora', { g: scrub.g }); }
     });
     const release = () => {
       if (!scrub.dragging) return;
+      cue('aurora-end');
       scrub.dragging = false;
       trackRect = null;
       setAria(true);
@@ -429,6 +435,7 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
         nudgeAt = performance.now();
         scrub.touched = true;
         setScrub(scrub.g + step[e.key]);
+        cue('aurora', { g: scrub.g });
       } else if (e.key === 'Home') jumpTo(0);
       else if (e.key === 'End') jumpTo(G_MAX - 1);
       else if (e.key === ' ' || e.key === 'Enter') {
@@ -442,6 +449,113 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
     });
   }
   playBtn?.addEventListener('click', () => setPlaying(!scrub.playing));
+
+  // The rail's dial: its trace is the scrubber's four nights over again, with the minute shown marked on it, and it
+  // looked like a second handle on the scrubber and was not (the photography film's recorder dragged it, October 29).
+  // Now it is one, where the scrubber is in the visitor's hand (the aurora section, from the opener on): a press or a
+  // drag along the trace sets the minute as the scrubber's own track does. In the ending, where nothing is in the
+  // visitor's hand, it stays a read-out (no drag cursor, its tooltip without the invitation).
+  const dialTrace = dial?.querySelector<SVGGElement>('.dial__trace') ?? null;
+  const dialSvg = dial?.querySelector<SVGSVGElement>(':scope > svg') ?? null;
+  const traceTip = dialTrace?.getAttribute('data-tip') ?? '';
+  let dialHand = false;
+  /** whether the dial's trace is a handle now: wherever the sky plays the scrubber's minute */
+  const syncHand = () => {
+    const on = wasStill ? stillDial !== 'ending' : mode === 'loop';
+    if (on === dialHand || !dial || !dialTrace) return;
+    dialHand = on;
+    dial.toggleAttribute('data-hand', on);
+    dialTrace.setAttribute('data-tip', on ? `${traceTip} Drag along it to replay the sky.` : traceTip);
+  };
+  const gAtDial = (clientX: number) => {
+    const r = dialSvg!.getBoundingClientRect();
+    const x = ((clientX - r.left) / Math.max(1, r.width)) * dgeo!.W;
+    const k = Math.max(0, Math.min(dgeo!.nights.length - 1, Math.floor((x + dgeo!.GAP / 2) / (dgeo!.NW + dgeo!.GAP))));
+    const u = clamp01((x - k * (dgeo!.NW + dgeo!.GAP)) / dgeo!.NW);
+    return toG(dgeo!.nights[k], dgeo!.M0 + u * (dgeo!.M1 - dgeo!.M0));
+  };
+  if (dialTrace && dialSvg && dgeo) {
+    let dialDrag = false;
+    dialTrace.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || !dialHand) return;
+      dialDrag = true;
+      scrub.dragging = true;
+      scrub.touched = true;
+      dial!.setAttribute('data-dragging', '');
+      dialTrace.setPointerCapture(e.pointerId);
+      const g = gAtDial(e.clientX);
+      if (Math.abs(g - clock.m) > JUMP) jumpTo(g);
+      else setScrub(g);
+      cue('aurora', { g: scrub.g });
+      e.preventDefault();
+    });
+    dialTrace.addEventListener('pointermove', (e) => {
+      if (dialDrag) { setScrub(gAtDial(e.clientX)); cue('aurora', { g: scrub.g }); }
+    });
+    const release = () => {
+      if (!dialDrag) return;
+      dialDrag = false;
+      dial!.removeAttribute('data-dragging');
+      cue('aurora-end');
+      scrub.dragging = false;
+      setAria(true);
+      setPlaying(true);
+    };
+    dialTrace.addEventListener('pointerup', release);
+    dialTrace.addEventListener('pointercancel', release);
+    dialTrace.addEventListener('lostpointercapture', release);
+  }
+
+  // The ghost pointer (components/room/ghost.ts), once: the first time the scrubber's line is in the window, playing
+  // and untouched, with the page at rest, a faint pointer takes its handle and drags it forward and back along the 20
+  // March loop, so the sky above scrubs through those minutes as it does in the visitor's own hand ("Drag the line";
+  // Jack, October 28: the Abisko aurora draggable to and fro, shown as he saw it there). It stays inside the loop and lets go where it took hold, so the loop runs on as before; it does not
+  // count as the visitor's touch. Nothing is shown to a visitor who has touched the scrubber already.
+  let ghosting = false;
+  if (track) {
+    ghost({
+      name: 'aurora',
+      el: track,
+      where: () => {
+        if (scrub.touched || scrub.dragging || !scrub.playing || wasStill) return null;
+        // (the scrubber is the band's second beat, pinned low on the screen: _SkyBand.astro)
+        const beat = track.closest<HTMLElement>('[data-beat]');
+        if (beat && beat.dataset.beat !== '2') return null;
+        const r = track.getBoundingClientRect();
+        if (r.width < 120 || r.top < 0.15 * innerHeight || r.bottom > innerHeight - 4) return null;
+        const xOf = (g: number) => r.left + (g / G_MAX) * r.width;
+        const cy = r.top + r.height / 2;
+        const g0 = Math.min(loop.to - 30, Math.max(loop.from + 30, scrub.g));
+        const ga = Math.min(loop.to - 8, g0 + (loop.to - loop.from) * 0.45);
+        const gb = Math.max(loop.from + 8, g0 - (loop.to - loop.from) * 0.3);
+        const [x0, xa, xb] = [xOf(g0), xOf(ga), xOf(gb)];
+        // in from below to the handle, a breath, the press; forward, a beat, back past where it took hold, a beat,
+        // back to it; let go
+        let steps: GhostStep[] = [{ x: x0 + 60, y: cy + 150, ms: 0 }, ...glide([[x0 + 60, cy + 150], [x0 + 12, cy + 40], [x0, cy]], 260, 900)];
+        steps = rest(steps, 1450, true);
+        steps = rest([...steps, ...glide([[x0, cy], [xa, cy]], 1450, 1200)], 2900);
+        steps = rest([...steps, ...glide([[xa, cy], [xb, cy]], 2900, 1500)], 4600);
+        steps = rest([...steps, ...glide([[xb, cy], [x0, cy]], 4600, 800)], 5600);
+        return steps;
+      },
+      move: (x) => {
+        if (ghosting) setScrub(gAtX(x));
+      },
+      press: () => {
+        trackRect = track.getBoundingClientRect();
+        scrub.dragging = true;
+        ghosting = true;
+      },
+      end: () => {
+        if (!ghosting) return;
+        ghosting = false;
+        scrub.dragging = false;
+        trackRect = null;
+        setAria(true);
+        setPlaying(true);
+      },
+    });
+  }
   scrubEl?.querySelectorAll<HTMLButtonElement>('[data-scrub-go]').forEach((b) => b.addEventListener('click', () => jumpTo(Number(b.dataset.scrubGo))));
 
   // --- readouts ---
@@ -505,7 +619,11 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
   // ?skycam=yaw,pitch,hfov tries another view (debug)
   const sc = new URLSearchParams(location.search).get('skycam')?.split(',').map(Number);
   if (sc && sc.length === 3 && sc.every(Number.isFinite)) [SKY.yaw, SKY.pitch, SKY.hfov] = sc;
-  const camFor = (vw: number, vh: number, railW: number, horizonY = vh * HORIZON, centreX = railW + (vw - railW) / 2, width = Math.max(320, vw - railW)): Camera =>
+  // the sky is framed on the column, as the bands' stills are on their boxes in it: right of the rail, capped on a
+  // window at least 2.2 times as wide as tall and centred there (call 8c: Room.astro, --col-cap and --col-x), so its
+  // middle is the same
+  const colWidth = (vw: number, vh: number, railW: number) => (railW <= 0 ? vw : vw * 5 < vh * 11 ? vw - railW : Math.min(vw - railW, 1.5 * vh + 64));
+  const camFor = (vw: number, vh: number, railW: number, horizonY = vh * HORIZON, centreX = railW + (vw - railW) / 2, width = Math.max(320, colWidth(vw, vh, railW))): Camera =>
     makeCamera({ vw, vh, centreX, width, hfov: SKY.hfov, horizonY, yaw: SKY.yaw, pitch: SKY.pitch });
 
   let groundRgb: RGB = [0, 0, 0];
@@ -572,6 +690,29 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
     }
     ctx.globalCompositeOperation = 'source-over';
   };
+  // Lapporten's label is in the room's sans: the kit's text face (styles/photography-kit.css sets --sans on the room),
+  // or under ?kit=0, which leaves --sans unset, the system stack it had. A canvas draws in a face only once the face
+  // has loaded, and the land is drawn once into its cache: so the label waits for the face (it is left out of the
+  // land until then), and the land is drawn again when the face is ready. Its size and weight are the kit's labels'
+  // (12 px, the one weight: --room-label-min, --room-label-weight), or with ?kit=0 or ?labels=old the 9.5 px at 500
+  // it had.
+  const LABEL_SYSTEM = 'ui-sans-serif, system-ui, -apple-system, sans-serif';
+  const roomCss = getComputedStyle(room);
+  const labelSans = roomCss.getPropertyValue('--sans').trim();
+  const labelPx = Math.max(parseFloat(roomCss.getPropertyValue('--room-label-min')) || 0, 9.5);
+  const labelWeight = roomCss.getPropertyValue('--room-label-weight').trim() || '500';
+  const labelFont = `${labelWeight} ${labelPx}px ${labelSans || LABEL_SYSTEM}`;
+  let labelReady = !labelSans || document.fonts.check(labelFont, 'LAPPORTEN');
+  if (!labelReady) {
+    const ready = () => {
+      labelReady = true;
+      // the land's cache, the live land and the stills, drawn again with the label
+      landCacheKey = '';
+      landKey = '';
+      stillKey = '';
+    };
+    document.fonts.load(labelFont, 'LAPPORTEN').then(ready, ready);
+  }
   /** The land under the skyline (two ridges from the DEM) and Lapporten's label, at full opacity. */
   const drawLandShape = (ctx: CanvasRenderingContext2D, cam: Camera, ground: string, railW: number) => {
     const { vw, vh } = cam;
@@ -622,7 +763,7 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
     }
     // Lapporten, named where it stands on the skyline
     const p = project(cam, dirOf(skyAlt(LAP.bearing_deg), LAP.bearing_deg));
-    if (p && p[0] > railW + 20 && p[0] < vw - 40) {
+    if (labelReady && p && p[0] > railW + 20 && p[0] < vw - 40) {
       const [x, y] = p;
       ctx.strokeStyle = 'rgba(241,228,200,0.5)';
       ctx.lineWidth = 1;
@@ -631,7 +772,7 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
       ctx.lineTo(x, y - 8);
       ctx.stroke();
       ctx.fillStyle = 'rgba(241,228,200,0.74)';
-      ctx.font = '500 9.5px ui-sans-serif, system-ui, -apple-system, sans-serif';
+      ctx.font = labelFont;
       ctx.textAlign = 'center';
       (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = '1.2px';
       ctx.fillText('LAPPORTEN', x, y - 27);
@@ -770,6 +911,7 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
       loadStars();
       wasStill = true;
       drawStills(st);
+      syncHand();
       return;
     }
     if (wasStill) {
@@ -875,6 +1017,7 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
       chJump = true;
     } else if (want !== mode || (!inHand && Math.abs(target - clock.m) > JUMP)) jumpReq = true;
     mode = want;
+    syncHand();
     if (jumpReq) {
       jumpReq = false;
       if (shownGain >= 0.02 && !hidden) startXfade(vw, vh);

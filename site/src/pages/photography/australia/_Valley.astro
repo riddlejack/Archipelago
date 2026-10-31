@@ -126,8 +126,7 @@ const about = `The ridges are computed from the Copernicus elevation model, look
   }
   .vt__clock {
     margin: 0 0 4px;
-    font: 400 13px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif;
-    font-variant-numeric: tabular-nums;
+    font: 400 13px/1.5 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.01em;
   }
   /* The lines arrive one after another the first time the title is up (Abisko's title moment): a fade, no movement.
@@ -155,19 +154,19 @@ const about = `The ridges are computed from the Copernicus elevation model, look
     position: relative;
     box-sizing: border-box;
     padding: 12px 24px 22px;
-    font: 400 12px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: 400 12px/1.5 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     color: var(--ink-muted);
     max-width: calc(72ch + 48px);
   }
   .valley__lead {
     margin: 0 0 3px;
-    font: 400 14.5px/1.5 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 14.5px/1.5 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
     color: var(--ink);
   }
   .valley__clock {
     margin: 0 0 4px;
     font-size: 13.5px;
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: var(--nums, tabular-nums);
     letter-spacing: 0.01em;
   }
   @media (max-width: 959px) {

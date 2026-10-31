@@ -36,7 +36,8 @@ const { part = 'hallstatt', draft = true, fill = false } = Astro.props;
 const f = (n: number) => String(Math.round(n * 100) / 100);
 const HATCH = { step: 3.1, deep: 5.2 };
 const RUNG = { reach: 2.7, every: 4.4 };
-const WHAT: Record<PartKey, string> = { hallstatt: 'Lake to top station', meteora: 'Plain to viewpoint' };
+// (Meteora's "Plain to viewpoint" went on October 29, 2026: Jack did not know what it meant and leaned toward cutting it)
+const WHAT: Record<PartKey, string> = { hallstatt: 'Lake to top station', meteora: '' };
 const BAR: Record<PartKey, { m: number; label: string }> = {
   hallstatt: { m: M_PER_MILE / 4, label: '¼ MI' },
   meteora: { m: M_PER_MILE / 2, label: '½ MI' },
@@ -129,7 +130,7 @@ const uid = Math.random().toString(36).slice(2, 8);
     {
       drawings.map((d) => (
         <div class="hps__sec" data-for={d.key} role="img" aria-label={d.aria}>
-          <p class="hps__what" aria-hidden="true">{d.what}</p>
+          {d.what && <p class="hps__what" aria-hidden="true">{d.what}</p>}
           <svg viewBox={`0 0 ${VIEW.w} ${VIEW.h}`} aria-hidden="true">
             <defs>
               <clipPath id={`hps-ground-${d.key}-${uid}`}>
@@ -220,7 +221,7 @@ const uid = Math.random().toString(36).slice(2, 8);
   }
   .hps__what {
     margin: 0;
-    font: 600 11px/1.45 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+    font: var(--room-label-weight, 600) max(var(--room-label-min, 0px), 11px)/1.45 var(--sans, ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif);
     letter-spacing: 0.1em;
     text-transform: uppercase;
     opacity: 0.7;
@@ -278,12 +279,12 @@ const uid = Math.random().toString(36).slice(2, 8);
     stroke-linecap: butt;
     stroke-linejoin: miter;
   }
-  /* (11.2 units of the drawing: 11.2 px at its full width, 11.1 px in the narrowest rail; nothing smaller) */
+  /* (11.2 units of the drawing: 11.2 px at its full width, 11.1 px in the narrowest rail; nothing smaller; in the kit
+     12 units, styles/photography-kit.css --room-label-min) */
   .hps__t {
     fill: currentColor;
-    font: 500 11.2px/1 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+    font: var(--room-label-weight, 500) max(var(--room-label-min, 0px), 11.2px)/1 var(--sans, ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif);
     letter-spacing: 0.045em;
-    font-variant-numeric: tabular-nums;
   }
   .hps__note {
     fill-opacity: 0.62;
@@ -301,7 +302,7 @@ const uid = Math.random().toString(36).slice(2, 8);
     opacity: 0;
   }
   .hps__ft {
-    font-weight: 600;
+    font-weight: var(--room-label-weight, 600);
     transition: opacity 160ms ease;
   }
   .hps__dot {
@@ -346,7 +347,7 @@ const uid = Math.random().toString(36).slice(2, 8);
 
   /* About: a summary and, opened, plain text under it in the rail's own inks. No panel, box, border or shadow. */
   .hps-about {
-    font: 400 12px/1.5 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+    font: 400 12px/1.5 var(--sans, ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif);
     color: var(--ink-muted, currentColor);
   }
   .hps-about > summary {
@@ -356,7 +357,7 @@ const uid = Math.random().toString(36).slice(2, 8);
     padding: 2px 0;
     cursor: pointer;
     list-style: none;
-    font-size: 11.5px;
+    font-size: max(var(--room-label-min, 0px), 11.5px);
     color: var(--ink, currentColor);
     opacity: 0.8;
     border-radius: 2px;
@@ -406,13 +407,14 @@ const uid = Math.random().toString(36).slice(2, 8);
   .hps-draft {
     display: block;
     margin-top: 2px;
-    font: 400 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: 400 12px/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     font-variant-caps: all-small-caps;
     letter-spacing: 0.06em;
   }
 
   /* `fill`: the same drawing at the rail's own width, in steps, so its labels are 11.2 px at every step
-     (11.2 units of the drawing at 206 px; fewer units as the drawing is shown larger). */
+     (11.2 units of the drawing at 206 px; fewer units as the drawing is shown larger); in the kit, the kit's 12 px
+     (styles/photography-kit.css --room-label-min). */
   .hps--fill .hps__stage {
     container-type: inline-size;
   }
@@ -421,7 +423,7 @@ const uid = Math.random().toString(36).slice(2, 8);
       max-width: 250px;
     }
     .hps--fill .hps__t {
-      font-size: calc(11.2px * 206 / 250);
+      font-size: calc(max(var(--room-label-min, 0px), 11.2px) * 206 / 250);
     }
   }
   @container (min-width: 284px) {
@@ -429,7 +431,7 @@ const uid = Math.random().toString(36).slice(2, 8);
       max-width: 284px;
     }
     .hps--fill .hps__t {
-      font-size: calc(11.2px * 206 / 284);
+      font-size: calc(max(var(--room-label-min, 0px), 11.2px) * 206 / 284);
     }
   }
 

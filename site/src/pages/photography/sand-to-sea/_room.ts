@@ -116,8 +116,10 @@ export const PHOTO = {
 
 /** The room's cover and title, for the homepage and the photography index. */
 export const COVER = PHOTO.lighthouse;
-export const TITLE = 'Sand to sea';
-export const HREF = '/photography/sand-to-sea/';
+// (named Arrakis, as in Dune, and moved to /photography/arrakis/ on October 29, 2026, his word; /photography/sand-to-sea/
+// forwards there. The code keeps sand-to-sea as the room's id.)
+export const TITLE = 'Arrakis';
+export const HREF = '/photography/arrakis/';
 
 /** The lighthouse stack's four frames, in the order they were taken (20:52:11 to 20:53:02 by the camera's clock). */
 export const STACK_FRAMES = [PHOTO.frame1, PHOTO.frame2, PHOTO.frame3, PHOTO.frame4] as const;
@@ -224,6 +226,29 @@ export function roomPhotos(): Photo[] {
     p.id === PHOTO.starTrail ? ({ ...p, time: { ...p.time, basis: 'stated-date', date_label: STAR_NIGHT } } as Photo) : p,
   );
 }
+
+/** The chapter card (components/room/ChapterRail.astro): the room's four places, and the dune scene in Morocco.
+ *  - Morocco: from the section's top, the open sand over its label, after the night sky.
+ *  - The dunes: from the dunes slot; a click lands 0.18 of a screen into it, inside the scene's hold (it is whole,
+ *    pinned with nothing over it but its words, from the slot's top for WHOLE = 0.3 of a screen, _dunes-field.ts),
+ *    so it is whole whether the glide comes down or up (up, the site bar's height is kept clear).
+ *  - Barcelona: from the row's label in the greening; a click lands with the label a fifth of a screen down, the pools
+ *    of the passage above the row and its wet sand and grass below.
+ *  - Mallorca, Cinque Terre: from their sections' labels, landing with the label a twentieth of a screen down rather
+ *    than on the window's edge. */
+export const CHAPTERS = [
+  { id: 'morocco', label: 'Morocco', anchor: '#morocco' },
+  { id: 'dunes', label: 'The dunes', anchor: '[data-sts-slot="dunes"]', offset: 0.18 },
+  { id: 'barcelona', label: 'Barcelona', anchor: '#barcelona', offset: -0.2 },
+  { id: 'mallorca', label: 'Mallorca', anchor: '#mallorca', offset: -0.05 },
+  { id: 'cinque-terre', label: 'Cinque Terre', anchor: '#cinque-terre', offset: -0.05 },
+];
+
+/** The greening's passage, which the chapter card may stand over (ChapterRail `over`) while Barcelona's label and row
+ *  (BARCELONA_BLOCK, _Greening.astro) are in the window: the row stands 1.3 screens into a passage 4.5 screens long,
+ *  so no landing on it clears the passage; the rest of the passage, the sand turning to sea, keeps the card away. */
+export const GREENING_GAP = '[data-ground-gap]:has(.sts-pass--greening)';
+export const BARCELONA_BLOCK = '.sts-bcn';
 
 /** The Barcelona row inside the greening (rendered there by _SandToSea.astro, not a section of its own). */
 export const BARCELONA_ROW = [PHOTO.fog, PHOTO.ships, PHOTO.sunCloud] as const;

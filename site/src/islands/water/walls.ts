@@ -74,7 +74,7 @@ import {
 import type { IslandContext, TslNode, WaterSpec, WaterWalls } from '../types';
 import type { Ripples } from './ripples';
 import type { WindSea } from './windsea';
-import { fadeToBackdrop, openFadeOf, type Backdrop } from './backdrop';
+import { fadeToBackdrop, farSides, openFadeOf, type Backdrop } from './backdrop';
 import { lookLab } from './surface';
 import type { Solver } from './solver';
 
@@ -139,8 +139,14 @@ export function mountWalls(ctx: IslandContext, solver: Solver, spec: WaterSpec, 
   const cells: number[] = [];
   const wall: number[] = [];
   const idx: number[] = [];
+  // (where the sea runs on past the slab, `water.far`, an open side has no wall: the far sea lies past it, and a wall's
+  // top stood over it on the crests as a bright line along the slab's edge)
+  // (with `?seacut=line` a side the land is cut on keeps its wall: no far sea lies past it, backdrop.ts)
+  const E = farSides(ctx, solver);
+  const farSide = (n: [number, number, number]): boolean => (n[0] > 0 ? E.px : n[0] < 0 ? E.mx : n[2] > 0 ? E.pz : E.mz);
   for (const f of faces) {
     if (!f.border) continue;
+    if (farSide(f.n)) continue;
     // the skirt's samples along the domain's stretch of this side (one more at each end)
     const N = f.samples;
     const k0 = Math.max(0, Math.floor((f.range[0] / f.length) * (N - 1)));

@@ -660,6 +660,7 @@ export function createDogs(terrain: Terrain, env: Env, pace: Pace = 'trot'): Dog
   let before = -1e4;
   let armed = MODE === 'cross';
   const STILL = env.tier >= 4;
+  if (env.max) env.lifted(`abisko team: the full body and the harnesses at every distance (were left out past ${FAR} and ${HARNESS_FAR} m a pixel)`);
   const READY = 0.8;
   const AWAY = 3;
   const HOME_DECEL = 2.2;
@@ -983,7 +984,8 @@ export function createDogs(terrain: Terrain, env: Env, pace: Pace = 'trot'): Dog
       last = t;
       if (!armed && t > 3.2) armed = true;
       measure();
-      huskies.detail(pixel < FAR, pixel < HARNESS_FAR);
+      // MAX DETAIL (detail.ts): the full body and the harnesses at every distance
+      huskies.detail(env.max || pixel < FAR, env.max || pixel < HARNESS_FAR);
       if (STILL && MODE === 'cross') {
         if (state === 'idle') { state = 'run'; held = { state: 'run', t: crossS * 0.5 }; object.visible = true; }
       }

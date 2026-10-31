@@ -3,6 +3,7 @@
 // the sky: the grounds are declared per section in _room.ts; the generated layers (aurora, snow, frost, the sled team, the polar dial)
 // attach later through components/room/layers.ts without changing this page's structure.
 import Room from '../../../components/room/Room.astro';
+import ChapterRail from '../../../components/room/ChapterRail.astro';
 import SiteHead from '../../../components/SiteHead.astro';
 import { share } from '../../../lib/share';
 import { initialAmbient } from '../../../components/room/room';
@@ -13,7 +14,7 @@ import Colophon from './_Colophon.astro';
 import SkyBand from './_SkyBand.astro';
 import PolarDial from './_PolarDial.astro';
 import { content } from '../../../lib/content';
-import { PHOTO, abiskoRoom } from './_room';
+import { CHAPTERS, PHOTO, abiskoRoom } from './_room';
 import { dayWeather } from './_weather';
 import { CALL_BOTTOM_VH } from './_arrival';
 
@@ -67,6 +68,8 @@ const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.hole,
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <SiteHead share={share('abisko', title)} />
+    {/* the room is not painted until its arrival has been set (components/room/Room.astro, #arrival-ready) */}
+    <link rel="expect" href="#arrival-ready" blocking="render" />
     <meta name="color-scheme" content="dark light" />
     <meta name="theme-color" content={amb.hex} />
     <title>{title}</title>
@@ -74,6 +77,7 @@ const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.hole,
   </head>
   <body style={`background:${amb.hex}`}>
     <Room room={room}>
+      <ChapterRail slot="chapters" chapters={CHAPTERS} opener="#opener" foot="#colophon" />
       <Story slot="story-hunt" id="abisko-hunt" photo={PHOTO.snowmobiles} />
       <Story slot="story-lake" id="abisko-lake" photo={PHOTO.panorama} />
       <Clip slot="clip-sled-1" id="abisko-sled-1" />
@@ -273,6 +277,14 @@ const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.hole,
   .room[data-room='abisko'] .icecall[data-panel]::before {
     opacity: 1;
   }
+  /* With the site bar back over the window (a scroll up, or a chapter glide up into the lake) the pinned rail comes
+     down by the bar's height (Room.astro); the title, on the rail title's line, comes down with it rather than standing
+     under the bar. In the page (data-still) it stays where it is unless it is held at the top. */
+  @media (min-width: 960px) {
+    .room[data-room='abisko']:has(> .sitebar-slot .sitebar.is-shown) .icecall:is(:not([data-still]), [data-panel]) {
+      translate: 0 var(--nav-h, 54px); /* the band's height (SiteBar.astro sets --nav-h from the kit) */
+    }
+  }
   .room[data-room='abisko'] .icecall[data-on] {
     pointer-events: auto;
     user-select: auto;
@@ -289,7 +301,7 @@ const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.hole,
   }
   /* the rail's title is 44 px (34 below 960 px): this is a little larger */
   .room[data-room='abisko'] .icecall__name {
-    font: 400 52px/1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 52px/1 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
     letter-spacing: -0.01em;
     margin-bottom: 10px !important;
   }
@@ -307,7 +319,7 @@ const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.hole,
       0 0 20px var(--day-ground);
   }
   .room[data-room='abisko'] .icecall__say {
-    font: 400 17px/1.45 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 17px/1.45 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
   }
   .room[data-room='abisko'] :is(.icecall__coarse, .icecall__reduced) {
     display: none;
@@ -371,7 +383,7 @@ const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.hole,
   /* The day layer's caption line: the wind and temperature it draws. */
   .room[data-room='abisko'] .day-wind {
     margin: 0;
-    font: 400 11.5px/1.45 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: 400 max(var(--room-label-min, 0px), 11.5px)/1.45 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     color: var(--ink-muted);
     /* _day.ts sets it from the day's signal each frame: it comes and goes with the rest of the rail */
     opacity: 0;

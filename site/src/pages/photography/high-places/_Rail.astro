@@ -45,7 +45,7 @@ const places = SUBLINE.split(' · ').map((name) => ({ name, href: name === 'Mete
     padding: 0;
   }
   .room[data-room='high-places'] .hp-rail__places {
-    font: italic 400 17px/1.2 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: italic 400 17px/1.2 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
     color: var(--ink-muted);
   }
   .room[data-room='high-places'] .hp-rail__parts {
@@ -53,7 +53,7 @@ const places = SUBLINE.split(' · ').map((name) => ({ name, href: name === 'Mete
     display: grid;
     gap: 4px;
     font-size: 13px;
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: var(--nums, tabular-nums);
   }
   .room[data-room='high-places'] .hp-rail__parts li {
     display: flex;
@@ -71,6 +71,35 @@ const places = SUBLINE.split(' · ').map((name) => ({ name, href: name === 'Mete
   }
   .room[data-room='high-places'] .hp-rail__parts a {
     color: var(--ink);
+    transition: color 0.3s ease;
+  }
+  /* the part the visitor is in (the chapter's mark, components/room/chapter-rail.ts): the others step back to the
+     muted ink, as the parts' dates are; before the first part is reached all five stand in the ink */
+  .room[data-room='high-places'] .hp-rail__parts:has(a[aria-current]) a:not([aria-current]) {
+    color: var(--ink-muted);
+  }
+  /* and a short rule before it, in its own ink, in the rail's margin (the card's tick): on the water the parts and
+     their dates stand in one ink (the dawn's muted ink is its ink, lab/_high-places-dawn.ts), so there the colour
+     alone does not mark it */
+  @media (min-width: 960px) {
+    .room[data-room='high-places'] .hp-rail__parts a {
+      position: relative;
+    }
+    .room[data-room='high-places'] .hp-rail__parts a::before {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: -20px;
+      width: 12px;
+      height: 1.5px;
+      margin-top: -0.75px;
+      background: currentColor;
+      opacity: 0;
+      transition: opacity 0.3s ease;
+    }
+    .room[data-room='high-places'] .hp-rail__parts a[aria-current]::before {
+      opacity: 1;
+    }
   }
   .room[data-room='high-places'] .hp-rail a:hover,
   .room[data-room='high-places'] .hp-rail a:focus-visible {

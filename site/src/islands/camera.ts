@@ -1,6 +1,8 @@
 // The island's camera: a free eye, flown by the hand (a spectator camera as in Minecraft, Jack's review of October 9, 2026).
 // A position, a heading and a pitch, the lens fixed. No collision, no clamp, no spring, no zoom limit, nothing held
-// over the slab, nothing pushed up off a cliff: the eye goes where the hand sends it, through anything.
+// over the slab, nothing pushed up off a cliff: the eye goes where the hand sends it, through anything. The lens is a
+// vertical field of view up to a 12:5 window; past it the view across holds at 12:5's and the picture crops top and
+// bottom (./widest.ts, THE WIDEST VIEW: drawnFov in lens()). Its line, pose() and setPose keep the lens itself.
 //
 //   drag      turns the view about the eye: heading free, pitch up to 89.9 degrees either way (the only clamp). The
 //             scene follows the hand (drag right and the view turns left, as Street View does); `?look=mouse` turns
@@ -9,7 +11,8 @@
 //             exponential (TAU_TURN) and stops with it: no throw.
 //   keys      W A S D fly by the view's heading on the horizontal (W forward along it, S back, A and D sideways; two
 //             at once diagonally at the same speed), never changing the height, the pitch or the heading. Space up,
-//             Shift down. The first frame moves at the hold's starting speed (no ramp in); let go and the eye stops
+//             Shift down; E and Q as well (Shift pressed five times raises Windows' Sticky Keys prompt: the devices
+//             audit, October 28, call 11; the caps say Q there, page/chrome.ts). The first frame moves at the hold's starting speed (no ramp in); let go and the eye stops
 //             within KEY_STOP_S, no glide and no step back. The starting speed is set when the first of these keys
 //             goes down, from the eye's height over the surface under it (the ground, or the sea's still level; off
 //             the slab, its distance from the slab): SPEED_BASE + SPEED_PER_M times that height, m/s (6 at 2 m, 24 at
@@ -85,6 +88,7 @@
 //   ?orbit=b   elevation 42 degrees, one turn in 240 s
 import { Box3, Matrix4, PerspectiveCamera, Quaternion, Vector3 } from 'three/webgpu';
 import { undistortWindow, type Lens } from './renderer';
+import { WIDEST, drawnFov } from './widest';
 import { DEV_TOOLS } from '../lib/devtools';
 
 const RAD = Math.PI / 180;
@@ -141,6 +145,8 @@ const FLY_KEYS: Record<string, [number, number, number]> = {
   Space: [0, 0, 1],
   ShiftLeft: [0, 0, -1],
   ShiftRight: [0, 0, -1],
+  KeyE: [0, 0, 1],
+  KeyQ: [0, 0, -1],
 };
 const ARROW_KEYS: Record<string, [number, number, number]> = { ArrowUp: [1, 0, 0], ArrowDown: [-1, 0, 0], ArrowLeft: [0, -1, 0], ArrowRight: [0, 1, 0] };
 
@@ -536,13 +542,14 @@ export class CameraRig {
 
   /**
    * The distance at which the box stays inside the window through a whole turn at the starting elevation, and
-   * the lens shift that centres it (the old orbit's fit: an island with no `distance` opens there).
+   * the lens shift that centres it (the old orbit's fit: an island with no `distance` opens there). A window wider
+   * than WIDEST is fitted as a WIDEST one (its view across), its top and bottom cropped.
    */
   private fit(aspect: number): { distance: number; shift: number } {
     const { hw, hd, y0, y1 } = this.o.box;
     const t = this.o.target;
     const ty = Math.tan((this.o.fov * RAD) / 2);
-    const tx = ty * aspect;
+    const tx = ty * Math.min(aspect, WIDEST);
     const el = this.o.elevation * RAD;
     /** Per azimuth, the box's vertical span in the frame (tangent units, up positive); null if it leaves the sides. */
     const spans = (d: number): [number, number][] | null => {
@@ -596,8 +603,8 @@ export class CameraRig {
     return { distance: hi, shift: s ? -centre(s) / (2 * ty) : 0 };
   }
 
-  /** The window's shape changed: the eye stays where it is (the lens's vertical angle is fixed); the old orbit's
-   *  fitted distance is worked out again for the islands that read it. */
+  /** The window's shape changed: the eye stays where it is (the lens's vertical angle is fixed, up to WIDEST); the
+   *  old orbit's fitted distance is worked out again for the islands that read it. */
   setAspect(aspect: number, first = false): void {
     this.aspect = aspect;
     if (first || this.o.distance === null) this.fitted = this.o.distance ?? this.fit(aspect).distance * this.o.zoom;
@@ -668,7 +675,8 @@ export class CameraRig {
     return Math.max(floor, p.distanceTo(this.slabCentre) + this.reach * 1.5);
   }
 
-  /** The projection: the eye's plain pinhole, a posed vantage's, or a flight's (with its off-axis last frame). */
+  /** The projection: the eye's plain pinhole (narrowed past WIDEST: drawnFov), a posed vantage's, or a flight's (with
+   *  its off-axis last frame). */
   private lens(): void {
     const cam = this.camera;
     const p = this.path ? this.flown.position : this.posed ? this.posed.position : this.eye;
@@ -689,7 +697,7 @@ export class CameraRig {
       cam.updateProjectionMatrix();
       return;
     }
-    const fov = this.path ? this.flown.fov : this.posed ? this.posed.fov : this.fov;
+    const fov = this.path ? this.flown.fov : this.posed ? this.posed.fov : drawnFov(this.fov, this.aspect);
     const shift = this.path ? this.flown.shift : 0;
     const view = cam.view;
     const same =
@@ -934,7 +942,8 @@ export class CameraRig {
       view1,
       dist0: this.posed ? Math.max(1e-3, this.posed.target.distanceTo(pos)) : d0,
       dist1: Math.max(1e-3, look1.distanceTo(end1)),
-      fov0: this.posed ? this.posed.fov : this.fov,
+      // from the lens as drawn (past WIDEST, narrower than the eye's own) to the vantage's as given
+      fov0: this.posed ? this.posed.fov : drawnFov(this.fov, this.aspect),
       fov1: to.fov ?? this.o.fov,
       roll0: this.posed ? this.posed.roll : 0,
       roll1: to.roll ?? 0,
@@ -1028,7 +1037,8 @@ export class CameraRig {
   }
 
   /** The camera as it is, as a flight's start (descent.path's `from`): the eye (or the posed vantage), the point
-   *  looked at (the posed target, else straight ahead as far off as `centre`, at least a metre), the lens, the roll,
+   *  looked at (the posed target, else straight ahead as far off as `centre`, at least a metre), the lens as drawn
+   *  (the eye's own past WIDEST is narrower: drawnFov; Sand to sea's path sets the camera's lens from it), the roll,
    *  and the spawn's turn while it runs (`spin`: its rate, rad/s, the sense yaw grows in, about the vertical through
    *  `pivot`), so a path can carry it in as the engine's own flight does. */
   flightFrom(): { position: [number, number, number]; target: [number, number, number]; fov: number; roll: number; spin?: { rate: number; pivot: [number, number, number] } } {
@@ -1040,7 +1050,7 @@ export class CameraRig {
     const d = Math.max(1, this.eye.distanceTo(this.centre));
     const t = _p.set(-Math.sin(this.yaw) * c, Math.sin(this.pitch), -Math.cos(this.yaw) * c).multiplyScalar(d).add(this.eye);
     const spin = this.orbitingThroughLock() && this.spawnPivot && Math.abs(this.spawnRate) > 1e-6 ? { rate: this.spawnRate, pivot: this.spawnPivot.toArray() as [number, number, number] } : undefined;
-    return { position: this.eye.toArray() as [number, number, number], target: t.toArray() as [number, number, number], fov: this.fov, roll: 0, ...(spin ? { spin } : {}) };
+    return { position: this.eye.toArray() as [number, number, number], target: t.toArray() as [number, number, number], fov: drawnFov(this.fov, this.aspect), roll: 0, ...(spin ? { spin } : {}) };
   }
 
   /** Place the camera at `progress` (0 to 1) of the flight. */
@@ -1571,7 +1581,7 @@ export class CameraRig {
   /** Pan by a hand's move of (dx, dy) CSS px: the eye moves in the view's plane so a point at the pan's depth
    *  moves with the hand. */
   private panBy(dx: number, dy: number): void {
-    const mpp = (2 * this.panDepth * Math.tan((this.fov * RAD) / 2)) / this.cssHeight();
+    const mpp = (2 * this.panDepth * Math.tan((drawnFov(this.fov, this.aspect) * RAD) / 2)) / this.cssHeight();
     const ca = Math.cos(this.yaw);
     const sa = Math.sin(this.yaw);
     const el = -this.pitch;
@@ -1681,7 +1691,8 @@ export class CameraRig {
     // a locked island is not the wheel's: the page's scroll goes on (the Wyoming room's ask, October 9)
     if (this.isLocked) return;
     e.preventDefault();
-    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1;
+    // a line (Firefox's notch is three) at 33 px, so a notch is Chrome's 100 px (it was 16: Firefox zoomed at half speed)
+    const unit = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? innerHeight : 1;
     // a trackpad pinch arrives as small deltas with ctrl held
     const d = e.deltaY * unit * (e.ctrlKey ? 0.01 : 0.0012);
     this.touched();

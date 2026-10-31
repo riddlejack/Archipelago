@@ -120,8 +120,7 @@ const { src, poster, ar, label, caption, recorded, recordedSource } = Astro.prop
     gap: 12px;
     padding-top: 8px;
     color: var(--ink-muted, #a8a39a);
-    font: 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
-    font-variant-numeric: tabular-nums;
+    font: 12px/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
   }
   .clip__caption {
     color: var(--ink, #ebe7e0);

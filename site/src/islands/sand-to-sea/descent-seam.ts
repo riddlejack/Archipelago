@@ -137,6 +137,10 @@ export function createSeam(o: SeamOptions): Seam {
     seaIn: uniform(0),
     dark: uniform(0),
   };
+  // (where the engine's sea runs on to the horizon, `water.far`, the sea under the horizon is that one, which goes over
+  // to this dusk with the slab's: the dome is the sky alone, and the sheet below is not drawn. October 29: the sheet,
+  // 0.69 of the far plane across and coming in on its own clock, drew its rim as a dark ellipse round the island.)
+  const farSea = ctx.water?.far === true;
   const ray = positionWorld.sub(cameraPosition).normalize();
   const h = ray.y.add(U.dip); // 0 on the sea horizon
   const sky = mix(mix(U.hor, U.mid, smoothstep(0.0, 0.16, h)), U.zen, smoothstep(0.1, 0.75, h));
@@ -147,9 +151,15 @@ export function createSeam(o: SeamOptions): Seam {
 
   const domeMaterial = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, fog: false, depthWrite: false, transparent: true });
   domeMaterial.colorNode = dusk;
-  domeMaterial.opacityNode = U.domeIn;
-  // the engine's sea takes the dusk along each ray where the slab's water meets what stands behind it (core d9eac22)
-  if (ctx.water) ctx.water.backdrop = (behind) => mix(behind, dusk, U.domeIn);
+  // (under the horizon the far sea is the dusk's sea; where Jack's `?seacut=` leaves none, the dome's own, so the day
+  // dome's air goes with the day there too)
+  const farMask = ctx.water?.farMask ?? null;
+  const under: TslNode | null = farSea && farMask ? farMask(cameraPosition.xz.add(ray.xz.mul(cameraPosition.y.div(ray.y.negate().max(1e-6))))) : null;
+  domeMaterial.opacityNode = farSea ? U.domeIn.mul(under ? smoothstep(-0.0007, 0.0007, h).max(float(1).sub(under)) : smoothstep(-0.0007, 0.0007, h)) : U.domeIn;
+  // the engine's sea takes the dusk along each ray where the slab's water meets what stands behind it (core d9eac22);
+  // where it runs on to the horizon (`water.far`), under the horizon the dusk's sea whatever the dome's share: the day
+  // dome's air there is no sea, and mixed in as the dusk came in it paled the whole sea to a blue-grey
+  if (ctx.water) ctx.water.backdrop = (behind) => mix(behind, dusk, farSea ? U.domeIn.max(float(1).sub(smoothstep(-0.0007, 0.0007, h))) : U.domeIn);
   const dome = new THREE.Mesh(new THREE.SphereGeometry(ctx.camera.far * 0.7, 48, 24), domeMaterial);
   dome.name = 'descent dusk';
   dome.renderOrder = -10;
@@ -316,6 +326,20 @@ export function createSeam(o: SeamOptions): Seam {
   let dA = duskA - dayA;
   if (dA > Math.PI) dA -= 2 * Math.PI;
   if (dA < -Math.PI) dA += 2 * Math.PI;
+  // The sun's light by its elevation (degrees) as the descent takes it down: what the air lets through, the day sky's
+  // light, and the sun's colour going to the sunset's. Each is taken as a share of where it stood at the island's own
+  // hour (October 30: the cape's sun is 8 degrees up, under where these ramps begin, so the first descent frame took
+  // the sun to 0.15 of the day's, the sky's light to 0.15 and the sun's colour to the sunset's at once: the whole
+  // frame a third darker between the start view and the descent's first frame, for every visitor). So each starts
+  // at the day's own value and ends where it did: none of the sun once it is under the air, the sunset's red (the
+  // colour goes from the day's to the ramps' own as the air's share goes).
+  const dayDeg = dayH / RAD;
+  const throughAt = (deg: number) => Math.pow(ss(-2, 30, deg), 1.3);
+  const skyAt = (deg: number) => Math.pow(ss(-1, 25, deg), 1.5);
+  const throughDay = Math.max(1e-4, throughAt(dayDeg));
+  const skyDay = Math.max(1e-4, skyAt(dayDeg));
+  /** (lab: ?descentstep=1, the ramps as they were, from 0 to 1 whatever the day's elevation) */
+  const steps = ctx.query.get('descentstep') === '1';
   /** the beam's heading toward the eye, and its turn */
   const toEye = Math.atan2(o.vantage.z - o.lamp.z, o.vantage.x - o.lamp.x);
   let last = -1;
@@ -368,9 +392,10 @@ export function createSeam(o: SeamOptions): Seam {
     const elDeg = el / RAD;
     const lit = Math.max(el, 1 * RAD); // the light itself never goes under the ground: it goes out
     ctx.sunDirection.set(Math.cos(lit) * Math.sin(a), Math.sin(lit), -Math.cos(lit) * Math.cos(a));
-    const through = Math.pow(ss(-2, 30, elDeg), 1.3); // what the air lets through as the sun comes down
+    const through = steps ? throughAt(elDeg) : throughAt(elDeg) / throughDay; // what the air lets through, of the day's
     ctx.sun.intensity = day.sunIntensity * through;
     ctx.sun.color.copy(day.sunColor).lerp(shown.setRGB(1, 0.74, 0.46), ss(26, 8, elDeg)).lerp(shown.setRGB(1, 0.45, 0.2), ss(9, 0, elDeg));
+    if (!steps) ctx.sun.color.lerp(day.sunColor, Math.min(1, through));
     const set1 = ss(0.35, 0.82, w), blue = ss(0.8, 1, w);
     ctx.fill.color.copy(day.fillSky).lerp(shown.setRGB(0.62, 0.62, 0.82), set1).lerp(shown.setRGB(0.3, 0.44, 0.82), blue);
     ctx.fill.groundColor.copy(day.fillGround).lerp(shown.setRGB(0.22, 0.2, 0.24), set1).lerp(shown.setRGB(0.07, 0.1, 0.18), blue);
@@ -401,7 +426,7 @@ export function createSeam(o: SeamOptions): Seam {
     if (o.dome) {
       // the day sky's light goes as the sun goes down through the air (none once it is under: the fill above is
       // the twilight's), and its haze goes as the dusk's own sky comes in behind the island
-      ctx.scene.environmentIntensity = o.dome.env * Math.pow(ss(-1, 25, elDeg), 1.5);
+      ctx.scene.environmentIntensity = o.dome.env * (steps ? skyAt(elDeg) : skyAt(elDeg) / skyDay);
       o.dome.haze.value = 1 - U.domeIn.value;
     }
     U.dark.value = dark;
@@ -424,7 +449,7 @@ export function createSeam(o: SeamOptions): Seam {
     head.value = smoother((p - M.trails[0]) / (M.trails[1] - M.trails[0])) * 1.05;
     // nothing is drawn that shows nothing (each comes in from 0, so there is no step when it starts to be drawn)
     dome.visible = U.domeIn.value > 0 && dark < 1;
-    seaSheet.visible = U.seaIn.value > 0 && dark < 1;
+    seaSheet.visible = !farSea && U.seaIn.value > 0 && dark < 1;
     veil.visible = dark > 0;
     beam.visible = on > 0 && flareOut > 0;
     for (const t of trailMeshes) t.visible = trailGlow.value > 0 && dark < 1;

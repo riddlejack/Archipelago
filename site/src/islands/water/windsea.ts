@@ -42,8 +42,8 @@
 // Longuet-Higgins and others (1963): the cos^2s spread. Stockham's autosort FFT as in N. K. Govindaraju and
 // others, "High Performance Discrete Fourier Transforms on Graphics Processors" (SC 2008). Written from those;
 // no code taken.
-import { DataTexture, FloatType, HalfFloatType, LinearFilter, NearestFilter, NoBlending, NodeMaterial, QuadMesh, RGBAFormat, RenderTarget, RepeatWrapping, Vector3, type WebGPURenderer } from 'three/webgpu';
-import { Fn, abs, clamp, cos, dot, exp, float, floor, fract, int, ivec2, max, mix, screenCoordinate, select, sin, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { DataTexture, FloatType, HalfFloatType, LinearFilter, NearestFilter, NoBlending, NodeMaterial, QuadMesh, RGBAFormat, RGFormat, RenderTarget, RepeatWrapping, Vector3, type WebGPURenderer } from 'three/webgpu';
+import { Fn, If, abs, clamp, cos, dot, exp, float, floor, fract, int, ivec2, max, mix, screenCoordinate, select, sin, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import type { TslNode } from '../types';
 import { createShelter } from './shelter';
 import { GRAVITY, type Solver } from './solver';
@@ -151,6 +151,10 @@ export interface WindSeaOptions {
   crest?: boolean;
   /** lab: ?whitenan=on keeps the old end of a run (WHITECAPS: the NaN that wiped a slot's foam), to compare */
   nanEnd?: boolean;
+  /** (round ten, `auwater`) the slopes the surface reads at a pixel also kept as a copy of their own, two half floats
+   *  a texel (the same values), which the lean reads take: half the bytes, so fewer of the cache's lines a pixel's
+   *  reads touch where a tile is read from a wide footprint. Off by default. */
+  slim?: boolean;
 }
 
 export interface WindSea {
@@ -169,8 +173,13 @@ export interface WindSea {
   /** The fade: 1 over open water, 0 where the solver's waves break or the water is too shallow. */
   fade: (still: TslNode, env: TslNode) => TslNode;
   /** For a fragment stage: (dh/dx, dh/dz) of the tiles at a world (x, z), carried by `flow` (m/s), each kept by the
-   *  footprint `foot` (metres); and the slope variance the tiles not kept would have added. */
-  pixel: (xz: TslNode, flow: TslNode, foot: TslNode) => { slope: TslNode; lost: TslNode };
+   *  footprint `foot` (metres); and the slope variance the tiles not kept would have added. `lean` (round ten,
+   *  `auwater`): a tile the footprint keeps none of is not read at all (the same sum: its share was 0); a node (lab,
+   *  surface.ts AB) does so while it is 1 and reads every tile while it is 0. `sheltered`: the shelter's four
+   *  factors to take in place of the shelter's own there (surface.ts FAR: past the slab, where it has none). */
+  pixel: (xz: TslNode, flow: TslNode, foot: TslNode, lean?: boolean | TslNode, sheltered?: TslNode) => { slope: TslNode; lost: TslNode };
+  /** The shelter's four factors at a world (x, z) node (1 everywhere without a shelter; held at the domain's edge past it). */
+  shelterNode: (xz: TslNode) => TslNode;
   /** For a vertex stage: the first tile's height at the solver's cell (i, j) (int nodes), carried by the cell's
    *  flow, times the fade there and `weight`. The sheet and the cut walls both take theirs here. */
   lift: (i: TslNode, j: TslNode, weight: TslNode) => TslNode;
@@ -311,6 +320,16 @@ export function createWindSea(renderer: WebGPURenderer, solver: Solver, W: numbe
     return t;
   });
 
+  // SLIM (o.slim): each tile's slopes (dh/dx, dh/dz) copied after its last stage into a two-channel half-float tile
+  const slims = o.slim
+    ? outs.map((_, c) => {
+        const t = new RenderTarget(N, N, { type: HalfFloatType, format: RGFormat, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false, stencilBuffer: false, generateMipmaps: false });
+        t.texture.name = `wind sea slopes ${c}`;
+        t.texture.wrapS = t.texture.wrapT = RepeatWrapping;
+        return t;
+      })
+    : null;
+
   const materials: NodeMaterial[] = [];
   const quad = (name: string, node: TslNode): QuadMesh => {
     const m = new NodeMaterial();
@@ -397,6 +416,12 @@ export function createWindSea(renderer: WebGPURenderer, solver: Solver, W: numbe
     { q: stage(A, r0, 1, false), to: () => B },
   ];
   const last = stage(B, r1, r0, false);
+  const slimCopy = slims
+    ? outs.map((t, c) => {
+        const S: TslNode = texture(t.texture);
+        return quad(`wind sea slopes pass ${c}`, Fn(() => vec4(S.load(ivec2(floor(screenCoordinate.xy))).yz, 0, 1))());
+      })
+    : null;
 
   // ---- tiers: tier 1 sheds the finest tile, tier 2 the middle one too, tier 3 updates the first every other time
   const uOn = tiles.map(() => uniform(1));
@@ -421,6 +446,10 @@ export function createWindSea(renderer: WebGPURenderer, solver: Solver, W: numbe
       }
       renderer.setRenderTarget(outs[c]);
       last.render(renderer);
+      if (slims && slimCopy) {
+        renderer.setRenderTarget(slims[c]);
+        slimCopy[c].render(renderer);
+      }
     }
     renderer.setRenderTarget(was);
   };
@@ -446,6 +475,7 @@ export function createWindSea(renderer: WebGPURenderer, solver: Solver, W: numbe
     return mix(b, a, w).div(sqrt(w.mul(w).add(float(1).sub(w).mul(float(1).sub(w)))));
   };
   const pixelTex: TslNode[] = outs.map((t) => texture(t.texture));
+  const slimTex: TslNode[] | null = slims ? slims.map((t) => texture(t.texture)) : null;
   const vertexTex: TslNode = texture(outs[0].texture);
   const foamTex: TslNode[] = outs.slice(0, 2).map((t) => texture(t.texture));
   const level = solver.level;
@@ -456,16 +486,41 @@ export function createWindSea(renderer: WebGPURenderer, solver: Solver, W: numbe
     const breaking = smoothstep(e1, e1 + (e1 - e0) * 2, env.div(max(still, 0.05)));
     return shallow.mul(float(1).sub(breaking));
   };
-  const pixel = (xz: TslNode, flow: TslNode, foot: TslNode): { slope: TslNode; lost: TslNode } => {
-    const sh: TslNode = shelterAt(xz).toVar();
+  const pixel = (xz: TslNode, flow: TslNode, foot: TslNode, lean: boolean | TslNode = false, sheltered?: TslNode): { slope: TslNode; lost: TslNode } => {
+    const sh: TslNode = (sheltered ?? shelterAt(xz)).toVar();
     const f = [sh.x, sh.y, sh.z];
     let slope: TslNode = vec2(0, 0);
     // (what no tile holds is the finest waves': as sheltered as the finest tile)
     let lost: TslNode = sh.z.mul(sh.z).mul(residual);
     tiles.forEach((L, c) => {
+      const kept: TslNode = float(1).sub(smoothstep(shortest[c] * 0.25, shortest[c] * 0.5, foot)).mul(uOn[c]).toVar();
+      if (lean !== false) {
+        // (lean: the two reads only where the tile is kept; level-0 reads of a fine tile from a wide footprint jump
+        // texels apart and miss the cache at every pixel)
+        const ab: TslNode = Fn(() => {
+          const r: TslNode = vec2(0, 0).toVar();
+          const wide = (): TslNode => blend(pixelTex[c].sample(xz.sub(flow.mul(uFlow.x)).div(L)).level(0).yz, pixelTex[c].sample(xz.sub(flow.mul(uFlow.y)).div(L)).level(0).yz);
+          const slim = (): TslNode => blend(slimTex![c].sample(xz.sub(flow.mul(uFlow.x)).div(L)).level(0).xy, slimTex![c].sample(xz.sub(flow.mul(uFlow.y)).div(L)).level(0).xy);
+          If(typeof lean === 'boolean' ? kept.greaterThan(0) : kept.greaterThan(0).or(lean.lessThan(0.5)), () => {
+            if (!slimTex) r.assign(wide());
+            else if (typeof lean === 'boolean') r.assign(slim());
+            else {
+              // (the lab's A/B: the slim tiles with the lean reads, the wide ones without, as the two would be shipped)
+              If(lean.greaterThan(0.5), () => {
+                r.assign(slim());
+              }).Else(() => {
+                r.assign(wide());
+              });
+            }
+          });
+          return r;
+        })().toVar();
+        slope = slope.add(ab.mul(kept).mul(f[c]));
+        lost = lost.add(float(1).sub(kept).mul(mss[c]).mul(f[c].mul(f[c])));
+        return;
+      }
       const a = pixelTex[c].sample(xz.sub(flow.mul(uFlow.x)).div(L)).level(0).yz;
       const b = pixelTex[c].sample(xz.sub(flow.mul(uFlow.y)).div(L)).level(0).yz;
-      const kept: TslNode = float(1).sub(smoothstep(shortest[c] * 0.25, shortest[c] * 0.5, foot)).mul(uOn[c]).toVar();
       slope = slope.add(blend(a, b).mul(kept).mul(f[c]));
       lost = lost.add(float(1).sub(kept).mul(mss[c]).mul(f[c].mul(f[c])));
     });
@@ -591,6 +646,7 @@ export function createWindSea(renderer: WebGPURenderer, solver: Solver, W: numbe
     },
     fade,
     pixel,
+    shelterNode: shelterAt,
     lift,
     whitecap,
     shelterAt: shelter ? shelter.at : null,
@@ -617,6 +673,7 @@ export function createWindSea(renderer: WebGPURenderer, solver: Solver, W: numbe
       A.dispose();
       B.dispose();
       outs.forEach((t) => t.dispose());
+      slims?.forEach((t) => t.dispose());
       materials.forEach((m) => m.dispose());
     },
   };

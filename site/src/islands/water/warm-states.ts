@@ -7,6 +7,9 @@ export interface WarmEntry {
   url: string;
   seconds: number;
   bytes: number;
+  /** the sea's portable fingerprint (warm.ts, fingerprintOf), so a browser whose Math differs in the last bits finds
+   *  the bake too: the key is Chrome's exact one */
+  portable?: string;
 }
 export const WARM_STATES: Record<string, WarmEntry> = {
   "bd827932ef7f2bd3": {
@@ -14,13 +17,15 @@ export const WARM_STATES: Record<string, WarmEntry> = {
     "variant": "",
     "url": "_islands/australia/sea-bd827932ef7f2bd3.bin",
     "seconds": 90.008,
-    "bytes": 1291113
+    "bytes": 1291113,
+    "portable": "c4b30048163b40b1"
   },
   "1f38ba69cd8f6e61": {
     "island": "sand-to-sea",
     "variant": "",
     "url": "_islands/sand-to-sea/sea-1f38ba69cd8f6e61.bin",
     "seconds": 189.008,
-    "bytes": 426092
+    "bytes": 426092,
+    "portable": "6be0b87e159c2c17"
   }
 };

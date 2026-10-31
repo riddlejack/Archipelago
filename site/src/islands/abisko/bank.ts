@@ -1063,13 +1063,17 @@ export function createBank(terrain: Terrain, env: Env, look: 'a' | 'b', detail: 
   const owned: { dispose(): void }[] = [];
 
   // the top and the face: each its full set close, its coarse one from the orbit (terrain.ts farCamera, as the ground)
+  // MAX DETAIL (detail.ts): the full set from every camera
+  if (env.max) env.lifted('abisko bank: the full sets of the top and the face from every camera (was the coarse ones from the orbit)');
   const lod = (name: string, full: THREE.BufferGeometry, far: THREE.BufferGeometry, mat: THREE.Material): THREE.Mesh => {
-    const m = new THREE.Mesh(far, mat);
+    const m = new THREE.Mesh(env.max ? full : far, mat);
     m.name = name;
     m.receiveShadow = true;
     m.castShadow = false;
-    m.onBeforeRender = (r, _scene, camera) => {
-      const want = farCamera(terrain, r as unknown as THREE.WebGPURenderer, camera, m.geometry === far) ? far : full;
+    if (!env.max) m.onBeforeRender = (r, _scene, camera) => {
+      // THE DETAIL RUNGS (governor.ts): at rung 2 the full set from every camera too (was the coarse from the orbit:
+      // the shore's lip there in 20 cm steps, not 5)
+      const want = env.detail < 2 && farCamera(terrain, r as unknown as THREE.WebGPURenderer, camera, m.geometry === far) ? far : full;
       if (m.geometry !== want) m.geometry = want;
     };
     owned.push(full, far, mat);

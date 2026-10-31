@@ -51,6 +51,13 @@ export const CAST = {
   paulPx: [30, 40] as const,        // Paul's height on screen, at a 2000 px window: on the far dune, and in the foreground (never under 24 px)
   paulFade: 0.3,                    // s
   flinchAt: 0.42,                   // the breach's progress at which the head clears the sand
+  // the worm come up close beside him but not under him (ThumperInfo.reach, in its radii: from the dunes' REACH_M, 1.75,
+  // to this): as the head clears the sand he is knocked onto his backside and sits looking up at it, terrified, until
+  // it dives (as Jack directed, October 29)
+  knockReach: 4,
+  knockDown: 0.45,                  // s from standing to sitting
+  knockUpAfter: 0.7,                // s into the dive before he gets up
+  knockUp: 1.4,                     // s to get up
   backAfter: 0.2,                   // s after the sand has healed before he walks back in, when the worm took him
   shadowTint: [0.54, 0.46, 0.4] as const, // the photograph's shadow over its lit sand, per channel (sRGB): the hollow's
   veil: [226, 184, 126] as const,   // the photograph's blowing sand (the haze over a far figure)
@@ -232,7 +239,9 @@ export function mountDuneScene(host: HTMLElement, opts: DuneSceneOptions = {}): 
   // by the sand it throws up, lands, and is buried as it falls back (tt: seconds since the maw met the sand)
   let dv: { mode: 'under' | 'thrown'; way: 1 | -1; tt: number; dx: number; dy: number; ang: number; bury: number; r: number } | null = null;
   let dvStart = false;              // he has jumped at this dive's impact
-  const jfall = q.get('jfall')?.split(',').map(Number) ?? null;   // ?jfall=<way>,<f>[,<cower>]: he holds a falling pose (to look at them)
+  const jfall = q.get('jfall')?.split(',').map(Number) ?? null;   // ?jfall=<way>,<f>[,<cower>[,<aghast>[,<up>]]]: he holds a falling pose (to look at them)
+  let near = false;                 // this sequence's worm comes up close beside him (CAST.knockReach)
+  let knock: { t: number; upAt: number } | null = null;   // knocked down by it: seconds since, and when he starts to get up
   let wormOver = false;             // the worm's column stands in front of him: he is redrawn every frame
   let held = false;                 // ?jp=rest:0 on a live scene: he stands and stays (to check he is still)
   // the worm is coming up under him: where its middle is (host px), its progress, and whether he has gone under
@@ -492,7 +501,21 @@ export function mountDuneScene(host: HTMLElement, opts: DuneSceneOptions = {}): 
       const from = table.find((r) => r.X >= -0.12 * hMax) ?? table[0];
       offset = from.cm - xp;
     }
-    if (jfall && !still) { jt += dt; place(lookup(xp + offset)); fig.fall(jfall[0] < 0 ? -1 : 1, jfall[1] ?? 0, jfall[2] ?? 0); onStage = true; drawJack(); return; }
+    if (jfall && !still) { jt += dt; place(lookup(xp + offset)); fig.fall(jfall[0] < 0 ? -1 : 1, jfall[1] ?? 0, jfall[2] ?? 0, { aghast: jfall[3] ?? 0, up: jfall[4] ?? 0 }); onStage = true; drawJack(); return; }
+    // the worm come up close beside him: down on his backside (whichever side it is: the ground heaving takes his feet
+    // from under him), looking up at it; once it has dived, up again and on
+    if (knock && !still) {
+      jt += dt;
+      knock.t += dt;
+      place(lookup(xp + offset));
+      const t = knock.t, g = knock.upAt < 0 ? 0 : sm(knock.upAt, knock.upAt + CAST.knockUp, t);
+      fig.fall(1, 2 * Math.min(1, t / CAST.knockDown), 0, { aghast: sm(0.6 * CAST.knockDown, CAST.knockDown + 0.35, t) * (1 - sm(0, 0.3, g)), up: g });
+      if (wormAt) fig.look(dirTo(wormAt[0], wormAt[1]));
+      onStage = true;
+      if (g >= 1) { knock = null; want = 'walk'; wormAt = null; fig.look(null); fig.setState('walk'); }
+      drawJack();
+      return;
+    }
     // the head coming down in the dive: on him, he crouches under it and is taken; beside him, the sand it throws up
     // throws him clear, he lands, and is buried as it falls back
     if (!still) {
@@ -598,6 +621,7 @@ export function mountDuneScene(host: HTMLElement, opts: DuneSceneOptions = {}): 
   // ---- the scene's events
   dunes.onRider((r) => { rider = r; });
   dunes.onThumper((t) => {
+    near = false;
     if (!fig || !onStage || still) return;
     const c = dunes.toClient(t.u, t.v);
     const at: [number, number] = [c[0] - rect.left, c[1] - rect.top];
@@ -610,6 +634,7 @@ export function mountDuneScene(host: HTMLElement, opts: DuneSceneOptions = {}): 
       fig.flinch();
       return;
     }
+    near = t.reach != null && t.reach < CAST.knockReach;
     fig.setState('thump', { dir: dirTo(at[0], at[1]) });
   });
   function onState(s: DunesState) {
@@ -624,8 +649,13 @@ export function mountDuneScene(host: HTMLElement, opts: DuneSceneOptions = {}): 
       wormAt = c ? [c[0] - rect.left, c[1] - rect.top - 0.12 * rect.height] : null;
       fig.setState('rest', { now: true });
     }
-    if (up && !flinched && s.state !== 'sink' && s.breach >= CAST.flinchAt && onStage) { flinched = true; fig.flinch(); }
-    if (!up && want === 'watch' && !held) { want = 'walk'; wormAt = null; fig.setState('walk'); }
+    if (up && !flinched && s.state !== 'sink' && s.breach >= CAST.flinchAt && onStage) {
+      flinched = true;
+      if (near) knock = { t: 0, upAt: -1 };
+      else fig.flinch();
+    }
+    if (knock) { if (!up && knock.upAt < 0) knock.upAt = knock.t + CAST.knockUpAfter; }
+    else if (!up && want === 'watch' && !held) { want = 'walk'; wormAt = null; fig.setState('walk'); }
     lastState = s.state;
   }
   dunes.onState(onState);

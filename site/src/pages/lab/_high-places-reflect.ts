@@ -530,9 +530,9 @@ export function mountReflect(o: ReflectOptions): ReflectHandle | null {
     {
       cell: () => (can() ? LEVELS[level()].cell : 0),
       /** The pointer's place on the photograph's water, from its shoreline to the stage's foot. (Layout is read
-       *  here, on a pointer's own event, never on a scroll.) */
-      at(e, stone, same): OnePoint | null {
-        if (e.pointerType !== 'mouse' || same || !onScreen || !can()) return null;
+       *  here, on a pointer's own event or in the frame after the page has moved under a resting pointer.) */
+      at(e, stone): OnePoint | null {
+        if (e.pointerType !== 'mouse' || !onScreen || !can()) return null;
         if (stone && (e.target as Element | null)?.closest?.(CONTROL)) return null;
         const r = stage.getBoundingClientRect();
         if (r.width < 2 || boxW < 2) return null;

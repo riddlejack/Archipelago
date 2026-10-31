@@ -100,6 +100,27 @@ const DYS = 0.25;
  *  `?stackdetilt=0` leave each out). `?stacknear=0` the state before (the material and the laying);
  *  `?stacknearq=key:value,...` overrides entries for fitting (warm as warm:r:g:b). */
 const NEAR_LOOK = { near: [45, 100], hp: 6, detail: 0.14, crev: 0.3, nmap: 0.6, flat: 0.45, ao: 0.3, bed: 0.24, part: 0.55, partW: [0.012, 0.03], warm: [1.11, 0.97, 1.06] };
+/** THE DETAIL RUNGS (governor.ts): the distance within which a stack's chunk takes the library's fine level, at rung
+ *  0, 1 and 2 (startKit). */
+const NEAR_RUNGS = [40, 40, 60];
+
+/**
+ * MAX DETAIL (detail.ts): a lab switch's value as the address gives it, or under max detail the value that lifts its
+ * limit (the stacks drawn as if the GPU were unlimited), or null. The address naming the switch always wins. Not
+ * lifted: the footprint fade (FAR), which is the look of his clean plates from the middle distance and keeps the scan's
+ * normal map from shimmering, not a saving (the paint it fades to is the dearer part).
+ */
+const MAX_SWITCHES = {
+  // the library's fine level on every chunk, laid at the mount (a fine chunk is 11 to 13 MB: upload.ts)
+  stackkitlod: { value: '0', note: 'the fine level on every chunk, laid at the mount, as ?stackkitlod=0 (was the coarse level, the fine one within 40 m)' },
+  stackkitdist: { value: '1e7', note: `the scanned rock on every stack at every distance, as ?stackkitdist=1e7 (was the loft alone past ${FAR_M} m)` },
+  stackkitmorph: { value: '0', note: `the rock's full relief at every distance, as ?stackkitmorph=0 (was run onto the loft's outline over ${MORPH[0]} to ${MORPH[1]} m)` },
+  // (the paint was left off the fine level for its 3.8 ms; a fine chunk far off needs it, as the footprint fades the scan to it)
+  stackkitnear: { value: 'paint', note: "the loft's paint per pixel on the fine level too, as ?stackkitnear=paint (was left off there for its cost)" },
+} as const;
+function lab(ctx: IslandContext, name: keyof typeof MAX_SWITCHES): string | null {
+  return ctx.query.get(name) ?? (ctx.detailMax ? MAX_SWITCHES[name].value : null);
+}
 
 export const report: { on: boolean; triangles: number[]; drawn: number[]; near: string[]; fineMs: number; ms: number; fetchMs: number; workerMs: number; applyMs: number; postMs: number; meshes: number; error: string | null; lay: LayOutput['report'] | null } = {
   on: false, triangles: [0, 0], drawn: [0, 0], near: [], fineMs: 0, ms: 0, fetchMs: 0, workerMs: 0, applyMs: 0, postMs: 0, meshes: 0, error: null, lay: null,
@@ -141,7 +162,7 @@ export function startKit(ctx: IslandContext, mesh: Creased, stacks: Omit<LoftRes
     level: ctx.water?.level ?? 0,
     seed: Number(ctx.query.get('stackkitseed') ?? 3),
     sink: Number(ctx.query.get('stackkitsink') ?? SINK),
-    lod: Number(ctx.query.get('stackkitlod') ?? 1),
+    lod: Number(lab(ctx, 'stackkitlod') ?? 1),
     debug: ctx.query.get('stackkitdebug'),
     sil: ctx.query.get('stackkitsil') === '1',
     undive: ctx.query.get('stacknear') !== '0' && ctx.query.get('stackundive') !== '0',
@@ -192,14 +213,16 @@ export function startKit(ctx: IslandContext, mesh: Creased, stacks: Omit<LoftRes
       const p0: N = attribute('position', 'vec3');
       const ks: N = attribute('ksink', 'vec3');
       const w0: N = modelWorldMatrix.mul(vec4(p0, 1)).xyz;
-      const mo: N = ctx.query.get('stackkit3') === '0' || ctx.query.get('stackkitmorph') === '0' ? float(0) : smoothstep(MORPH[0], MORPH[1], distance(cameraPosition, w0));
+      const mo: N = ctx.query.get('stackkit3') === '0' || lab(ctx, 'stackkitmorph') === '0' ? float(0) : smoothstep(MORPH[0], MORPH[1], distance(cameraPosition, w0));
       lm.positionNode = p0.add((vec3 as N)(ks.x, 0, ks.y).mul(sunkU.element(int(ks.z))).mul((mix as N)(float(1), float(FAR_SINK), mo)));
       (lm as unknown as { castShadowPositionNode: unknown }).castShadowPositionNode = p0;
       (lm as unknown as { receivedShadowPositionNode: unknown }).receivedShadowPositionNode = w0;
       lm.needsUpdate = true;
     }
     const sunk = new Uint8Array(list.length);
-    const farM = Number(ctx.query.get('stackkitdist') ?? FAR_M);
+    const farM = Number(lab(ctx, 'stackkitdist') ?? FAR_M);
+    // MAX DETAIL (detail.ts): what MAX_SWITCHES lifted (those the address does not name)
+    if (ctx.detailMax) for (const [k, v] of Object.entries(MAX_SWITCHES)) if (!ctx.query.has(k)) ctx.lifted(`australia stacks kit: ${v.note}`);
     const sinkStack = (k: number, on: boolean): void => {
       sunk[k] = on ? 1 : 0;
       (sunkU.array as number[])[k + 1] = on ? 1 : 0;
@@ -227,7 +250,7 @@ export function startKit(ctx: IslandContext, mesh: Creased, stacks: Omit<LoftRes
     // the fine level (within NEAR) without the loft's paint per pixel: there the footprint is under FAR's start on
     // all but grazing pixels, so the paint's two dozen texture reads bought nothing and cost 3.8 ms at S1 (pairs under
     // the lock, 1 Chrome: 17.1 against the old stacks' 13.3). ?stackkitnear=paint keeps it on the fine level.
-    const materialNear = ctx.query.get('stackkitnear') === 'paint' ? material : kitMaterial(ctx, diff, nor, rock, paint, true);
+    const materialNear = lab(ctx, 'stackkitnear') === 'paint' ? material : kitMaterial(ctx, diff, nor, rock, paint, true);
     if (materialNear !== material) ctx.onDispose(() => materialNear.dispose());
     const make = (c: KitChunk): Mesh => {
       const m = new Mesh(geometryOf(c), c.level === 0 ? materialNear : material);
@@ -280,12 +303,35 @@ export function startKit(ctx: IslandContext, mesh: Creased, stacks: Omit<LoftRes
       for (const L of live) for (const m of L.mesh) m?.geometry.dispose();
     });
     // the fine level (the library's level 0, about four times the triangles) within NEAR of the camera: one chunk at
-    // a time asked of the worker AHEAD metres before it is wanted, shown once it is whole, let go past DROP
+    // a time asked of the worker AHEAD metres before it is wanted, shown once it is whole, let go past `drop`
     const NEAR = 40;
     const AHEAD = 30;
-    const DROP = NEAR + AHEAD + 25;
+    // THE DETAIL RUNGS (governor.ts): at 2 the fine level within 60 m (NEAR_RUNGS; was 40, and at 0 and 1), taken up a
+    // chunk at a time as the eye's approach does. Its material is still the right one there: the pixel's footprint at
+    // 60 m of his window (1.4 cm on a face seen square) is all but at FAR's start (1.2 cm), so the paint it leaves out
+    // is about 1% of the pixel; the coarse level's 5 cm error there is 3.5 px. Not under max detail (every chunk fine
+    // at the mount).
+    let fineAt = NEAR;
+    let drop = NEAR + AHEAD + 25;
+    const gov = ctx.governor;
+    if (!ctx.detailMax && gov && typeof gov.onDetail === 'function') {
+      const rung = (level: number): void => {
+        fineAt = NEAR_RUNGS[Math.min(NEAR_RUNGS.length - 1, Math.max(0, level))];
+        drop = fineAt + AHEAD + 25;
+      };
+      rung(gov.detail);
+      ctx.onDispose(
+        gov.onDetail((level) => {
+          rung(level);
+          ctx.requestFrame();
+        }),
+      );
+    }
     let asked: Live | null = null;
     const failed = new Set<Live>();
+    // MAX DETAIL (detail.ts): a fine level being laid in the worker, and the fine meshes not yet up (ctx.pending; none
+    // with the fine level laid at the mount)
+    if (ctx.detailMax) ctx.onDispose(ctx.pending(() => (asked ? 1 : 0) + live.filter((L) => L.mesh[0] && !up.ready(L.mesh[0])).length));
     worker.onmessage = (e) => {
       const d = e.data as { ok: boolean; fine?: [number, number]; chunk?: KitChunk | null; ms?: number };
       const L = asked;
@@ -316,9 +362,10 @@ export function startKit(ctx: IslandContext, mesh: Creased, stacks: Omit<LoftRes
         L.queued = true;
         up.queue(L.mesh[1]);
       }
-      if (!asked) {
+      // (MAX DETAIL: with the fine level laid at the mount every chunk already is it; none is asked for again)
+      if (!asked && !(ctx.detailMax && input.lod === 0)) {
         let near: Live | null = null;
-        let nd = NEAR + AHEAD;
+        let nd = fineAt + AHEAD;
         for (const L of live) {
           const d = dist(L.box, c.x, c.y, c.z);
           if (d < nd && sunk[L.k] && !L.mesh[0] && !failed.has(L)) (nd = d), (near = L);
@@ -334,13 +381,13 @@ export function startKit(ctx: IslandContext, mesh: Creased, stacks: Omit<LoftRes
       frustum.setFromProjectionMatrix(pv.multiplyMatrices(ctx.camera.projectionMatrix, ctx.camera.matrixWorldInverse));
       for (const L of live) {
         const d = dist(L.box, c.x, c.y, c.z);
-        const want: number = !sunk[L.k] ? -1 : d < NEAR && L.mesh[0] && up.ready(L.mesh[0]) ? 0 : 1;
+        const want: number = !sunk[L.k] ? -1 : d < fineAt && L.mesh[0] && up.ready(L.mesh[0]) ? 0 : 1;
         if (want !== L.shown) {
           if (L.shown >= 0) L.mesh[L.shown]!.visible = false;
           if (want >= 0) L.mesh[want]!.visible = true;
           L.shown = want;
         }
-        if (L.mesh[0] && L.shown !== 0 && d > DROP) {
+        if (L.mesh[0] && L.shown !== 0 && d > drop) {
           parent.remove(L.mesh[0]);
           L.mesh[0].geometry.dispose();
           L.mesh[0] = null;
@@ -397,7 +444,7 @@ function nearLookOf(ctx: IslandContext): typeof NEAR_LOOK | null {
 
 /** The rock's vertex in the morph to the far shape (stacks-3), or null with ?stackkitmorph=0 or ?stackkit3=0. */
 function morphPosition(ctx: IslandContext): N | null {
-  const morphQ = ctx.query.get('stackkit3') === '0' ? '0' : ctx.query.get('stackkitmorph');
+  const morphQ = ctx.query.get('stackkit3') === '0' ? '0' : lab(ctx, 'stackkitmorph');
   if (morphQ === '0') return null;
   const mR = morphQ ? morphQ.split(',').map(Number) : MORPH;
   const p0: N = attribute('position', 'vec3');
@@ -413,7 +460,7 @@ function kitMaterial(ctx: IslandContext, diff: Texture, nor: Texture, rock: Rock
   const kmo: N = attribute('kmo', 'vec4');
   // ?stackkit3=0: neither the morph nor the paint per pixel (the second pass's look; the loft's sink stays in the vertex stage)
   const off3 = ctx.query.get('stackkit3') === '0';
-  const morphQ = off3 ? '0' : ctx.query.get('stackkitmorph');
+  const morphQ = off3 ? '0' : lab(ctx, 'stackkitmorph');
   const mR = morphQ && morphQ !== '0' ? morphQ.split(',').map(Number) : MORPH;
   const morphed = morphPosition(ctx);
   if (morphed) material.positionNode = morphed;

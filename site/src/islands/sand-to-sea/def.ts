@@ -381,6 +381,10 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
       // and cut walls stand to the slab's edge from every eye, where the open sides' fade took both into the sky from
       // a low eye and left the bare cut under a band of sky. ?waterbox=0 as before
       box: true,
+      // and on the cape alone the sea runs on past it to the horizon (October 29: from his start view and through the
+      // Enter's first seconds the box read as a blue slab with a ruled edge and a corner against the sky; the manual,
+      // WATER, `far`): open water past the slab, out to the horizon, and no cut walls on its sides. ?farsea=0 the box
+      far: capeOnly,
       // the record has wind only (ERA5, 6 April 2025 19:00 GMT: 18.9 mph from 283, gusts 25.7): a sea grown over a
       // 100 km fetch by JONSWAP's fetch laws (Hs 1.36 m, Tp 5.9 s; fully grown 1.53 m), from the wind's bearing
       swell: { height: 1.4, period: 6, from: 283 },

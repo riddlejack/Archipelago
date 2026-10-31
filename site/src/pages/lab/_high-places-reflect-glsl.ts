@@ -21,7 +21,10 @@
 //    of it across the foot, scales a stroke by the distance (strokeAt: the lake's own wake at the foot and below,
 //    smaller and shallower toward the far shore), and hands every stroke and stone to both waters. Each takes what
 //    falls within its own field: the stage's runs on ONE_BELOW units under the foot, the lake's as far above it as
-//    its window reaches. So a wake near the foot is in both, made of the same numbers. And one beat (oneSteps):
+//    its window reaches. So a wake near the foot is in both, made of the same numbers. The pointer is the visitor's,
+//    moving or resting while the page moves under it (October 28, 2026: a still pointer draws a line down the water
+//    as the page scrolls), or the ghost pointer's (oneGhost, once, from the room's lake), each on a path of its own.
+//    And one beat (oneSteps):
 //    while the photograph's water is awake both simulations take the same number of steps in every frame, counted
 //    here once. (Each counting for itself, the two came to step in different frames now and then, and a field one
 //    step ahead of the other showed as a shear along the foot: the join's row differed by 4.7 levels in a crossing
@@ -45,6 +48,7 @@
 // DRAWN, by eye beside raw frame 1 at 1:1: the horizon a little above that fold, the reaches, the far shore's
 // share, the settling.
 import { REFLECT } from './_high-places-reflect-data';
+import { cue } from '../../sound/cue';
 
 /** the lake's wake and its stone (a stroke's radius, world px, and its depth) */
 export const ONE_WAKE = { radius: 10, depth: 0.8 };
@@ -346,9 +350,9 @@ export interface OnePoint {
 export interface OneWater {
   /** the grid's cell now, world px (0: this water is not live) */
   cell(): number;
-  /** The pointer's place on this water; null where it is not on it. `same`: the pointer itself has not moved (the
-   *  page moved under it). */
-  at(e: PointerEvent, stone: boolean, same: boolean): OnePoint | null;
+  /** The pointer's place on this water; null where it is not on it. (A pointer resting while the page moves under
+   *  it, and the ghost pointer, are asked the same way: `e` then carries only the point and its target.) */
+  at(e: PointerEvent, stone: boolean): OnePoint | null;
   /** A stroke of the pointer's path, and a stone, in the one water's coordinates. Each water takes what falls in
    *  its own field (and says whether it did). */
   stroke(u0: number, v0: number, u1: number, v1: number, radius: number, depth: number): boolean;
@@ -408,16 +412,31 @@ export function oneSteps(now: number): number {
   return beatN;
 }
 
+/** A pointer's path across the water: the visitor's, and the ghost pointer's (components/room/ghost.ts), each its
+ *  own, so the two are never joined into one stroke. */
+interface Path {
+  last: (OnePoint & { cx: number; cy: number; at: number }) | null;
+  /** px of path since the last ring was laid, when a path was last laid, and when this path began */
+  ringRun: number;
+  laidAt: number;
+  pathAt: number;
+}
+const newPath = (): Path => ({ last: null, ringRun: 0, laidAt: -1e12, pathAt: -1e12 });
+const mine = newPath();
+const ghosts = newPath();
+/** the visitor has touched the water since the page loaded (the ghost then has nothing to show them) */
+let found = false;
 let sx = NaN;
 let sy = NaN;
-let last: (OnePoint & { cx: number; cy: number; at: number }) | null = null;
-const pointOf = (e: PointerEvent, stone: boolean, same: boolean): OnePoint | null => {
+const pointOf = (e: PointerEvent, stone: boolean): OnePoint | null => {
   for (const w of waters) {
-    const p = w.at(e, stone, same);
+    const p = w.at(e, stone);
     if (p) return p;
   }
   return null;
 };
+/** a pointer at this window point, as the waters ask one (a resting pointer, or the ghost's) */
+const pointerAt = (x: number, y: number): PointerEvent => ({ clientX: x, clientY: y, pointerType: 'mouse', button: 0, target: document.elementFromPoint(x, y) }) as unknown as PointerEvent;
 /** the coarsest grid a stroke will be laid on (its radius is never under RADIUS_CELLS of it) */
 const coarsest = () => waters.reduce((c, w) => Math.max(c, w.cell()), 0) || 4;
 const touched = (v: number, took: boolean, now: number) => {
@@ -426,31 +445,25 @@ const touched = (v: number, took: boolean, now: number) => {
   // (within reach of the foot: where the stage's field is, whether or not the stage is live)
   if (!foot || v <= foot.v + ONE_BELOW + ONE_EDGE) touchS = now;
 };
-/** px of path since the last ring was laid, when a path was last laid, and when this path began */
-let ringRun = 0;
-let laidAt = -1e12;
-let pathAt = -1e12;
 const ramp = (x: number, a: number, b: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
-const onMove = (e: PointerEvent) => {
-  // (Chrome sends a move with unchanged coordinates when the page moves under a resting pointer)
-  const same = e.screenX === sx && e.screenY === sy;
-  sx = e.screenX;
-  sy = e.screenY;
-  const p = pointOf(e, false, same);
+/** The path reaches `p` (null: off the water), the pointer at (cx, cy) in the window. Returns whether the water took
+ *  a stroke. */
+const step = (path: Path, p: OnePoint | null, cx: number, cy: number): boolean => {
+  const last = path.last;
   if (!p) {
-    last = null;
-    return;
+    path.last = null;
+    return false;
   }
   const now = clock();
-  if (last && now - last.at < PATH_MS && (p.lake && last.lake ? Math.hypot(p.u - last.u, p.v - last.v) : Math.hypot(e.clientX - last.cx, e.clientY - last.cy)) < PATH_PX) {
+  let took = false;
+  if (last && now - last.at < PATH_MS && (p.lake && last.lake ? Math.hypot(p.u - last.u, p.v - last.v) : Math.hypot(cx - last.cx, cy - last.cy)) < PATH_PX) {
     const t = oneTune();
     const laid = t.laid;
     const cell = coarsest();
     const k = strokeAt((p.g + last.g) / 2, cell, t.wake, t);
-    let took = false;
     if (!laid) {
       const radius = k.radius * (0.8 + 0.5 * Math.random());
       const depth = k.depth * (0.7 + 0.6 * Math.random());
@@ -462,8 +475,8 @@ const onMove = (e: PointerEvent) => {
       const r = Math.max(RADIUS_CELLS * cell, k.radius * laid.fine);
       // (the path gathers until there is a stroke's length of it, or it has waited long enough: a stroke is laid
       // clear of the last one's end, see below, so it wants to be longer than it is wide)
-      if (len < laid.long * r && now - laidAt < laid.wait) return;
-      laidAt = now;
+      if (len < laid.long * r && now - path.laidAt < laid.wait) return false;
+      path.laidAt = now;
       if (len > 0.01) {
         // Each stroke stops a radius short of the path's two ends. Laid end to end, two strokes each press their
         // whole depth where they meet, and the furrow was a string of beads a pointer's move apart; a radius
@@ -479,7 +492,7 @@ const onMove = (e: PointerEvent) => {
         // pointer's speed on the screen over it (over 8 ms at least: a path's first stroke may be one move a
         // millisecond after the last where a browser does not hold moves to the frame, and a twitch is not a drag)
         const yg = t.young;
-        const y = yg ? (1 - ramp((now - pathAt) / 1000, yg.until, yg.to)) * ramp((Math.hypot(e.clientX - last.cx, e.clientY - last.cy) * 1000) / Math.max(8, now - last.at), yg.v0, yg.v1) : 0;
+        const y = yg ? (1 - ramp((now - path.pathAt) / 1000, yg.until, yg.to)) * ramp((Math.hypot(cx - last.cx, cy - last.cy) * 1000) / Math.max(8, now - last.at), yg.v0, yg.v1) : 0;
         // the furrow, and a ridge either side of it where its first crest would stand
         const off = r * laid.apart;
         const nu = (-dv / len) * off;
@@ -494,9 +507,9 @@ const onMove = (e: PointerEvent) => {
           }
         }
         // a small stone's dent now and then along the way: rings, from its first frame
-        ringRun += len;
-        if (ringRun >= laid.ring + (yg ? (yg.ring - laid.ring) * y : 0)) {
-          ringRun = 0;
+        path.ringRun += len;
+        if (path.ringRun >= laid.ring + (yg ? (yg.ring - laid.ring) * y : 0)) {
+          path.ringRun = 0;
           const ring = strokeAt((p.g + last.g) / 2, cell, t.stone, t);
           const rr = Math.max(RADIUS_CELLS * cell, ring.radius * laid.ringRadius * (yg ? 1 + (yg.ringRadius - 1) * y : 1) * (0.9 + 0.3 * Math.random()));
           const rd = k.depth * (laid.ringDepth + (yg ? (yg.ringDepth - laid.ringDepth) * y : 0)) * (0.7 + 0.6 * Math.random());
@@ -508,26 +521,103 @@ const onMove = (e: PointerEvent) => {
     touched(Math.min(last.v, p.v), took, now);
   } else {
     // (a path begins: its first ring is laid a third of the way to the next)
-    ringRun = (oneTune().laid?.ring ?? 0) * 0.66;
-    pathAt = now;
+    path.ringRun = (oneTune().laid?.ring ?? 0) * 0.66;
+    path.pathAt = now;
   }
-  last = { ...p, cx: e.clientX, cy: e.clientY, at: now };
+  path.last = { ...p, cx, cy, at: now };
+  return took;
 };
-const onDown = (e: PointerEvent) => {
-  if (e.button !== 0) return;
-  const p = pointOf(e, true, false);
-  if (!p) return;
+/** A stone where a press lands (null: off the water). Returns whether the water took it. */
+const stone = (p: OnePoint | null): boolean => {
+  if (!p) return false;
   const t = oneTune();
   const k = strokeAt(p.g, coarsest(), t.stone, t);
   let took = false;
   for (const w of waters) took = w.drop(p.u, p.v, k.radius, k.depth) || took;
   touched(p.v, took, clock());
+  return took;
 };
+
+// The visitor's pointer. Jack, October 28, 2026: a pointer resting while the page scrolls should still draw a wake on the water, a straight stroke running downward. So the page moving under a resting pointer moves the pointer's place on the water, and its path is
+// laid as if the pointer had moved there: in the frame after each scroll, at the place the pointer rests (the last
+// move's, or the last wheel's, which knows where the pointer is before it has ever moved). Chrome's own move with
+// unchanged coordinates when the page moves under a resting pointer is left to that frame, so every browser draws
+// the same line. ?scrolltrail=off: only the pointer's own moves draw (as until October 28).
+const TRAIL = typeof location === 'undefined' || new URLSearchParams(location.search).get('scrolltrail') !== 'off';
+/** where the visitor's pointer rests (window px), while it is a mouse's and over the page */
+let rest: { x: number; y: number } | null = null;
+let restRaf = 0;
+/** The sound's cue (sound/cue.ts; nothing unless sound is on): the visitor's pointer moving over the water, at its
+ *  speed in window px a second over the page (so a page scrolled under a resting pointer counts, as its line in the
+ *  water does), and a stone where they press. Only the visitor's: the ghost's hand goes through oneGhost. */
+let skimAt: { x: number; y: number; t: number } | null = null;
+const skim = (p: OnePoint | null, x: number, y: number, trail: boolean) => {
+  if (!p) {
+    skimAt = null;
+    return;
+  }
+  const t = performance.now();
+  const py = y + window.scrollY;
+  if (skimAt && t - skimAt.t < 150 && t > skimAt.t) cue('lake-skim', { speed: (Math.hypot(x - skimAt.x, py - skimAt.y) * 1000) / (t - skimAt.t), trail });
+  skimAt = { x, y: py, t };
+};
+const onMove = (e: PointerEvent) => {
+  if (e.screenX === sx && e.screenY === sy) return;
+  sx = e.screenX;
+  sy = e.screenY;
+  rest = e.pointerType === 'mouse' ? { x: e.clientX, y: e.clientY } : null;
+  const p = pointOf(e, false);
+  if (step(mine, p, e.clientX, e.clientY)) found = true;
+  skim(p, e.clientX, e.clientY, false);
+};
+const onDown = (e: PointerEvent) => {
+  if (e.button !== 0) return;
+  if (stone(pointOf(e, true))) {
+    found = true;
+    cue('lake-stone', { x: e.clientX });
+  }
+};
+const onWheel = (e: WheelEvent) => {
+  rest = { x: e.clientX, y: e.clientY };
+};
+const onOut = () => {
+  rest = null;
+  mine.last = null;
+};
+const scrolled = () => {
+  restRaf = 0;
+  if (!rest) return;
+  const p = pointOf(pointerAt(rest.x, rest.y), false);
+  if (step(mine, p, rest.x, rest.y)) found = true;
+  skim(p, rest.x, rest.y, true);
+};
+const onScroll = () => {
+  if (!restRaf && rest) restRaf = requestAnimationFrame(scrolled);
+};
+
+/** The ghost pointer's hand on the one water (components/room/ghost.ts, mounted by the room's lake). */
+export const oneGhost = {
+  /** Is this window point on the water, as a pointer there would find it? */
+  on: (x: number, y: number): boolean => !!pointOf(pointerAt(x, y), false),
+  move: (x: number, y: number): void => void step(ghosts, pointOf(pointerAt(x, y), false), x, y),
+  stone: (x: number, y: number): boolean => stone(pointOf(pointerAt(x, y), true)),
+  end: (): void => {
+    ghosts.last = null;
+  },
+  /** the visitor has touched the water themselves */
+  found: (): boolean => found,
+};
+
 /** A water joins (the photograph's is asked first where the pointer is). Returns the way to leave. */
 export function join(w: OneWater, first = false): () => void {
   if (!waters.length) {
     window.addEventListener('pointermove', onMove, { passive: true });
     window.addEventListener('pointerdown', onDown, { passive: true });
+    if (TRAIL) {
+      window.addEventListener('wheel', onWheel, { passive: true });
+      window.addEventListener('scroll', onScroll, { passive: true });
+      document.documentElement.addEventListener('pointerleave', onOut);
+    }
   }
   if (first) waters.unshift(w);
   else waters.push(w);
@@ -537,7 +627,13 @@ export function join(w: OneWater, first = false): () => void {
     if (!waters.length) {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerdown', onDown);
-      last = null;
+      window.removeEventListener('wheel', onWheel);
+      window.removeEventListener('scroll', onScroll);
+      document.documentElement.removeEventListener('pointerleave', onOut);
+      cancelAnimationFrame(restRaf);
+      restRaf = 0;
+      mine.last = null;
+      ghosts.last = null;
     }
   };
 }

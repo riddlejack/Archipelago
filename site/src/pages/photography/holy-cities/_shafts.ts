@@ -1235,7 +1235,9 @@ export function shaftsGround(ctx: LightContext): LightHandle {
       outTop: out ? ctx.doc(out).top : st.bottom,
       bottom: out ? ctx.doc(out).bottom : st.bottom,
       photos: frames.map(laidOut),
-      rail: ctx.room.querySelector<HTMLElement>('.rail')?.getBoundingClientRect().width ?? 0,
+      // the lens stands right of the column's edge (_shafts-data.ts frame): the rail's width, or further in where the
+      // column is capped and centred on a wide window (call 8c: Room.astro, --col-x)
+      rail: Math.max(ctx.room.querySelector<HTMLElement>('.rail')?.getBoundingClientRect().width ?? 0, column ? column.getBoundingClientRect().left : 0),
       // where the jamb's edge waits for the door: the photographs' left edge, with the rail's column still in the square
       // (a phone has no column beside the photographs: the edge goes to the window's own)
       stopX: ctx.railText().length && column ? ctx.doc(column).left - window.scrollX + 24 : 0,

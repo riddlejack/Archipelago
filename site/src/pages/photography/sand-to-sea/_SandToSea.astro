@@ -4,6 +4,7 @@
 // worm, the greening) mount later in the named slots below without changing this page's structure: each slot's host
 // is [data-sts-slot="<name>"], as tall as the passage.
 import Room from '../../../components/room/Room.astro';
+import ChapterRail from '../../../components/room/ChapterRail.astro';
 import SiteHead from '../../../components/SiteHead.astro';
 import { share } from '../../../lib/share';
 import { groundPalette } from '../../../components/room/room';
@@ -18,7 +19,7 @@ import StoryLighthouse from './_StoryLighthouse.astro';
 import Rail from './_Rail.astro';
 import Colophon from './_Colophon.astro';
 import Sea from './_Sea.astro';
-import { SLOTS, TITLE, roomPhotos, sandToSeaRoom } from './_room';
+import { BARCELONA_BLOCK, CHAPTERS, GREENING_GAP, SLOTS, TITLE, roomPhotos, sandToSeaRoom } from './_room';
 
 const room = sandToSeaRoom();
 const lightIds = new Set(room.layout!.filter((s) => s.ground === 'light').flatMap((s) => s.items.flatMap((it) => (it.kind === 'photo' ? [it.id] : it.kind === 'row' ? it.cells.flatMap((c) => ('id' in c ? [c.id] : [])) : []))));
@@ -33,12 +34,22 @@ const NIGHT_CSS = 'oklch(0.175 0.042 262)';
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <SiteHead share={share('sand-to-sea', title)} />
+    {/* the room is not painted until its arrival has been set (components/room/Room.astro, #arrival-ready) */}
+    <link rel="expect" href="#arrival-ready" blocking="render" />
     <meta name="color-scheme" content="dark light" />
     <meta name="theme-color" content={NIGHT_CSS} />
     <title>{title}</title>
+    {/* the Barcelona rows' switch, on the root before the first paint (_Greening.astro): ?barcelona=one-two | row */}
+    <script is:inline>
+      (function () {
+        var v = new URLSearchParams(location.search).get('barcelona');
+        if (v === 'one-two' || v === 'row') document.documentElement.dataset.stsBarcelona = v;
+      })();
+    </script>
   </head>
   <body style={`background:${NIGHT_CSS}`} data-day-ground={ground.dayHex}>
     <Room room={room} photos={roomPhotos()}>
+      <ChapterRail slot="chapters" chapters={CHAPTERS} opener="#opener" foot="#colophon" over={GREENING_GAP} overWhile={BARCELONA_BLOCK} />
       <NightSky slot={SLOTS.nightSky.name} />
       <Dunes slot={SLOTS.dunes.name} />
       <Sand slot="sand" />
@@ -142,6 +153,11 @@ const NIGHT_CSS = 'oklch(0.175 0.042 262)';
     }
     .room[data-room='sand-to-sea'] #opener .photo__stage {
       container-type: inline-size;
+      /* a window wider than the photograph's shape at a ninth's crop (an ultrawide; the devices audit, October 28):
+         the stage no wider than that, centred on the room's night, so the crop stays a ninth (it showed 70% of the
+         photograph at 21:9 and 45% at 32:9); at 2000 x 1200 and every 16:9 window the stage is the column as before */
+      width: min(100%, calc(100vh * var(--ar, 1.5) * 1.125));
+      margin-inline: auto;
     }
     .room[data-room='sand-to-sea'] #opener .photo__frame {
       aspect-ratio: auto !important;
@@ -178,21 +194,20 @@ const NIGHT_CSS = 'oklch(0.175 0.042 262)';
   }
   .room[data-room='sand-to-sea'] .sts-kicker {
     margin: 0;
-    font: 600 11px/1 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: var(--room-label-weight, 600) max(var(--room-label-min, 0px), 11px)/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.14em;
     text-transform: uppercase;
     color: var(--ink-muted);
   }
   .room[data-room='sand-to-sea'] .sts-title {
     margin: 0;
-    font: 400 34px/1.1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 34px/1.1 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
     letter-spacing: -0.01em;
     color: var(--ink);
   }
   .room[data-room='sand-to-sea'] .sts-ledger {
     margin: 0;
-    font: 400 12px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif;
-    font-variant-numeric: tabular-nums;
+    font: 400 12px/1.5 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.02em;
     color: var(--ink-muted);
   }

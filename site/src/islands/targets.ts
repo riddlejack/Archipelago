@@ -12,7 +12,7 @@
 //   copies the water's viewport textures take of the pass (ViewportTextureNode: one per node, per set). The first
 //   set is the pass's own, made by three at the first draw and adopted after it; the others are clones of it at
 //   their size (same formats, same sample count: every pipeline made for the first serves them all).
-// - Wanted: the set of the scale in force, of the next tier down and of the next tier up (TIER_SCALES, governor.ts;
+// - Wanted: the set of the scale in force, of the next tier down and of the next tier up (ladderScales, governor.ts;
 //   the still's 0.5 is tier 2's set). The reveal's compile makes them whole before the first frame (primeAll). After
 //   that, a missing one is made a slice an animation frame (tick): its colour; its depth; its first clear (a clear
 //   of the set drawn into it, so WebGPU's zero fill of a new texture and WebGL2's renderbuffers happen here, not in
@@ -32,7 +32,7 @@
 // record of a render target's size), the WebGL2 backend's per-target msaaFrameBuffer / msaaRenderbuffers /
 // depthRenderbuffer, ViewportTextureNode.getTextureForReference.
 import { PerspectiveCamera, Scene, TextureSource, Vector2, ViewportTextureNode, type RenderTarget, type Texture, type WebGPURenderer } from 'three/webgpu';
-import { TIER_SCALES } from './governor';
+import { ladderScales } from './governor';
 
 /** A set two tiers or more away is dropped after this long unused, when the sets together pass DROP_OVER. */
 const DROP_MS = 10000;
@@ -283,7 +283,7 @@ export function passTargets(renderer: WebGPURenderer, sp: unknown, storeColour: 
 
   /** the scales wanted besides the one in force: the next tier down, then the next up */
   const neighbours = (scale: number): number[] => {
-    const L = TIER_SCALES;
+    const L = ladderScales();
     let i = L.indexOf(scale);
     if (i < 0) i = L.reduce((b, v, j) => (Math.abs(v - scale) < Math.abs(L[b] - scale) ? j : b), 0);
     return [L[i + 1], L[i - 1]].filter((v): v is number => v !== undefined && v !== scale);
@@ -336,7 +336,7 @@ export function passTargets(renderer: WebGPURenderer, sp: unknown, storeColour: 
         }
       }
     }
-    const ladder = new Set(TIER_SCALES.map((sc) => k(...sizeAt(sc))));
+    const ladder = new Set(ladderScales().map((sc) => k(...sizeAt(sc))));
     let total = 0;
     for (const s of sets.values()) total += bytes(s);
     const now = performance.now();

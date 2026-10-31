@@ -122,7 +122,11 @@ export function makeShore(ctx: IslandContext, r2 = false): (g: GroundInputs) => 
           const kept: TslNode = max(here, max(max(up, above), max(left, right)).mul(0.96)).toVar();
           // (not where the water still covers the cell: the memory is 1 there. The water's own height is not read, so the
           // ground's fragment stage keeps to WebGPU's sixteen sampled textures with the sea's foam field in it.)
-          const film = smoothstep(0.86, 0.975, here.add(ragged.mul(0.04))).mul(float(1).sub(smoothstep(0.985, 0.998, here)));
+          // (WebGL2: none. The cells' memory alone draws the film along the outline of the cells the solver still wets,
+          // as stairs a cell (0.78 m) on a side; the high-water mark that lays it on the beach's own contour is in
+          // shoreAt's texture (water/surface.ts MARK_FALL), which this draw has no unit for. October 28.)
+          const film =
+            ctx.backend === 'webgl2' ? float(0) : smoothstep(0.86, 0.975, here.add(ragged.mul(0.04))).mul(float(1).sub(smoothstep(0.985, 0.998, here)));
           // the band's top edge crisp (a few decimetres) and scalloped by the memory's own lobes and the ragged noise
           // (round four: graded, the sand damper the more recently the swash left it, over a wider span of the memory
           // and pushed further by the ragged noise, so the edge is soft and scalloped at 300 m and not stepped by the

@@ -9,7 +9,8 @@
 // night strips to the live scene changes no tone. The shade in it is therefore the afternoon sun's, not the moon's
 // (the moon of 10 August at 11 pm stood at azimuth 116.9, behind this camera: it is not in the frame, rightly).
 //
-// The page is not held (it is the end of the page). Scrolling back up, the live picture is laid on the page over its
+// The page is not held (it is the end of the page; since wyend, October 22, 2026, it is held for the tilt's first
+// 1.5 s at the ground's last window: THE HOLD, below). Scrolling back up, the live picture is laid on the page over its
 // last window and goes down with it, as the page's own pictures do (r10-wypolish; it went in a 0.35 s fade on a clock,
 // the photographs above the foot and the range seen through each other, which does not count as a transition); once it is out
 // of the window it is put away and the strips go on being made. ?wypolish=old: the fade.
@@ -20,6 +21,13 @@
 // and where none holds the window, the live tilt as before. Reduced motion: its last frame, faded in. The way up as
 // the live one's (the window laid on the page goes down with it); a tilt cut short goes on from where it stood.
 // ?endfilm=0 (or ?wyfilm=0): the live tilt; ?endfilm=<film name>.
+// (endings, October 21, 2026) THE FOOT IS THE GROUND'S, NOT THE PAGE'S. The room's colophon and its way on now follow
+// the ground (photography/wyoming/_Colophon.astro, on the plain olive), so "the page's last window" is the ground's
+// last window (api.end: the ground's height; without it, the page's as before). Coming down, the tilt starts when the
+// page reaches that window (or passes it between two scroll events) and plays on its clock; going on down, the picture
+// laid on the page over that window goes up with it, still playing, and is put away once it is out of the window.
+// Going up from it is as before (the tilt stops where it stands and goes down with the page). ?end=old: the page ends
+// at the ground's foot again (the colophon hidden), so all of this is as it was.
 // Switches: ?ending=0 ?endSecs=2 ?endBack= (the eye, metres east of the foot's middle; default as far as 2 m inside the sage's east end allows, at most 45, which was the default until r9-wyroom) ?endUp=5 (metres over the ground)
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { getEvening } from './_wyoming-room-night';
@@ -37,6 +45,8 @@ export interface EndingApi {
   q: URLSearchParams;
   /** (wyfilm2) the foot's path for this window (the film's crops) */
   foot?: () => FootPath;
+  /** (endings) the ground's foot, document px: its last window is the ending's (default: the page's height) */
+  end?: () => number;
 }
 const ease = (t: number): number => t * t * t * (t * (t * 6 - 15) + 10);
 const NIGHT = 'rgb(51, 68, 105)'; // the night stop's multiplier (0.2, 0.265, 0.41): ?night=full only
@@ -49,7 +59,7 @@ export function mountEnding(api: EndingApi) {
   const { q, host } = api;
   const num = (k: string, d: number): number => (q.has(k) && q.get(k) !== '' && Number.isFinite(Number(q.get(k))) ? Number(q.get(k)) : d);
   const SECS = num('endSecs', 2), FADE = 0.35;
-  const st = { phase: 'off' as 'off' | 'prep' | 'up' | 'held' | 'leaving', v: 1, plays: 0, film: false };
+  const st = { phase: 'off' as 'off' | 'prep' | 'up' | 'held' | 'leaving' | 'back', v: 1, plays: 0, film: false, backs: 0 };
   if (q.get('ending') === '0') return st;
   const veil = document.createElement('div');
   const full = !!getEvening()?.full;
@@ -61,24 +71,110 @@ export function mountEnding(api: EndingApi) {
   glow.style.cssText = `position:absolute;inset:0;background:linear-gradient(to bottom, rgba(255, 150, 92, 0.3) 0%, rgba(255, 158, 96, 0.46) 33%, rgba(255, 150, 90, 0.16) 41%, rgba(255, 150, 90, 0) 48%);mix-blend-mode:screen;display:none;pointer-events:none;z-index:2`;
   if (!full) host.appendChild(glow);
   // the link to the next room: the page's own (in its foot slot) is under the engine's window, so a copy stands in it
-  const link = document.querySelector<HTMLElement>('.wy-next');
+  // (the old ending's link, ?end=old only: hidden otherwise, and then no copy)
+  const linkEl = document.querySelector<HTMLElement>('.wy-next');
+  const link = linkEl && linkEl.getClientRects().length ? linkEl : null;
   let copy: HTMLElement | null = null;
   if (link) { copy = link.cloneNode(true) as HTMLElement; copy.style.cssText = `left:${Math.round(link.getBoundingClientRect().left)}px;z-index:3;display:none`; host.appendChild(copy); }
   const root = document.documentElement;
+  /** the ground's foot and its last window's top, document px */
+  const footEnd = (): number => api.end?.() ?? root.scrollHeight;
+  const lastTop = (): number => footEnd() - root.clientHeight;
   // (wyfilm2) the film, asked for as the page nears its foot
   let film: EndFilm | null = null, asked = false;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const askFilm = (): void => {
     if (asked || !api.foot || q.get('endfilm') === '0' || q.get('wyfilm') === '0') return;
-    if (window.scrollY < root.scrollHeight - 6 * root.clientHeight) return;
+    if (window.scrollY < footEnd() - 6 * root.clientHeight) return;
     asked = true;
     void import('./_wyoming-room-film')
       .then((m) => m.mountEndFilm(host, { W: window.innerWidth, H: window.innerHeight, dpr: Math.min(window.devicePixelRatio || 1, 2) }, api.foot!(), q))
       .then((f) => { film = f; (window as any).__wyEndFilm = f; })
       .catch((e) => console.warn('the ending film:', e));
   };
-  const atFoot = (): boolean => window.scrollY >= root.scrollHeight - root.clientHeight - 2;
+  const atFoot = (): boolean => Math.abs(window.scrollY - lastTop()) <= 2;
+  /** below the ground's last window (into the colophon) */
+  const pastFoot = (): boolean => window.scrollY > lastTop() + 2;
+  /** whether any of the ground's last window is in the window */
+  const footSeen = (): boolean => window.scrollY > lastTop() - root.clientHeight + 1 && window.scrollY < footEnd() - 1;
+  /** the page at the ground's last window, or carried across it since the last scroll */
+  let lastY = window.scrollY;
+  const reached = (): boolean => { const y = window.scrollY, t = lastTop(), was = lastY; lastY = y; return atFoot() || (was - t) * (y - t) < 0; };
   const OLD = q.get('wypolish') === 'old';
+  // (wyend, October 22, 2026) THE HOLD. Coming down, the page is held where it meets the ground's last window for the
+  // tilt's first HOLD ms (1.5 s of its 2.2: three quarters of the way to the range), then let go by the clock alone;
+  // the tilt finishes on its clock wherever the page goes (its picture laid on the page goes with it) and ends on its
+  // finished frame. Going on down into the colophon the picture is kept, finished, so the way back up meets it as it
+  // was left; it is put away only once the page has gone up off it (above the ground's last window), and the next
+  // arrival from above plays it again on its clock, not held (the hold is the visit's first arrival's only). Coming up from below onto a ground whose ending has not played
+  // (an address into the colophon), its finished frame is laid there at once, no tilt. Held as the room holds its
+  // first screen (_wyoming-room.ts, the hold; photography/wyoming/_page.ts, holdArrival): a wheel, a touch or a key
+  // that would scroll is cancelled, and a scroll that gets through is put back; and the page's own overflow is hidden
+  // for the hold, so a fling or a trackpad's glide already under way (whose wheel events can no longer be cancelled)
+  // stops where it is instead of fighting the put-back (headless, a fling's wheel events once held were none of them
+  // cancelable: put back, the page stood up to 135 px off for a frame each; with the overflow hidden, never). The page
+  // is held where the scroll met the window, not taken back to it (a jump of up to a frame's travel). Reduced motion:
+  // no hold, the finished frame (the still). ?wyholdov=0: the overflow left alone (the put-back only).
+  // ?wyhold=0: no hold, and the ending as before (it stopped where it stood on the way up, played on and was put
+  // away on the way down); ?wyhold=<ms>: another hold.
+  const HOLD = num('wyhold', 1500);
+  const NEW = HOLD > 0 && !OLD;
+  const HOLD_OV = q.get('wyholdov') !== '0';
+  let holding = false, holdY = 0, holdTimer = 0, holdCap = 0, prevOverflow = '', prevGutter = '';
+  const hs = { engaged: 0, started: 0, released: 0, y: 0, count: 0 };
+  const HOLD_KEYS = new Set(['ArrowDown', 'PageDown', 'End', 'ArrowUp', 'PageUp', 'Home', 'Space']);
+  const stopWheel = (e: WheelEvent): void => { if (!e.ctrlKey && e.cancelable) e.preventDefault(); };
+  const stopTouch = (e: TouchEvent): void => { if (e.cancelable) e.preventDefault(); };
+  const stopKey = (e: KeyboardEvent): void => {
+    if (e.metaKey || e.ctrlKey || e.altKey || !HOLD_KEYS.has(e.code)) return;
+    const t = e.target as HTMLElement | null;
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    e.preventDefault();
+  };
+  const stay = (): void => { if (holding && Math.abs(window.scrollY - holdY) > 0.5) window.scrollTo(0, holdY); };
+  const holdOff = (): void => {
+    if (!holding) return;
+    holding = false;
+    window.clearTimeout(holdTimer); window.clearTimeout(holdCap);
+    window.removeEventListener('wheel', stopWheel);
+    window.removeEventListener('touchmove', stopTouch);
+    window.removeEventListener('keydown', stopKey);
+    window.removeEventListener('scroll', stay);
+    if (HOLD_OV) {
+      const s = root.style;
+      s.overflow = prevOverflow;
+      if (prevGutter) s.setProperty('scrollbar-gutter', prevGutter); else s.removeProperty('scrollbar-gutter');
+    }
+    delete root.dataset.wyHold;
+    hs.released = performance.now();
+    lastY = window.scrollY;
+  };
+  const holdOn = (): void => {
+    if (holding) return;
+    holding = true; holdY = window.scrollY;
+    Object.assign(hs, { engaged: performance.now(), started: 0, released: 0, y: holdY, count: hs.count + 1 });
+    window.addEventListener('wheel', stopWheel, { passive: false });
+    window.addEventListener('touchmove', stopTouch, { passive: false });
+    window.addEventListener('keydown', stopKey);
+    window.addEventListener('scroll', stay, { passive: true });
+    if (HOLD_OV) {
+      const s = root.style;
+      prevOverflow = s.overflow; prevGutter = s.getPropertyValue('scrollbar-gutter');
+      // (a scrollbar that takes room keeps its gutter, so nothing moves sideways while the overflow is hidden)
+      if (window.innerWidth > root.clientWidth) s.setProperty('scrollbar-gutter', 'stable');
+      s.overflow = 'hidden';
+    }
+    root.dataset.wyHold = 'on';
+    // a tilt slow to start (the live one's preparing) holds no longer than this
+    holdCap = window.setTimeout(holdOff, HOLD + 1500);
+  };
+  /** the tilt started at t (performance.now()): the hold ends HOLD ms on */
+  const holdFrom = (t: number): void => {
+    if (!holding) return;
+    hs.started = t;
+    window.clearTimeout(holdTimer);
+    holdTimer = window.setTimeout(holdOff, Math.max(0, t + HOLD - performance.now()));
+  };
   let run = 0;
   /** put away: hidden, the grade and the link's copy off, the room's path and the strips' making back */
   const away = async (id: number): Promise<void> => {
@@ -114,7 +210,7 @@ export function mountEnding(api: EndingApi) {
     const s = host.style;
     if (!on) { for (const k of ['position', 'inset', 'top', 'left', 'width', 'height', 'transform']) s.removeProperty(k); return; }
     const pr = (host.parentElement ?? root).getBoundingClientRect();
-    const top = root.scrollHeight - root.clientHeight - window.scrollY - pr.top; // the page's last window, in the parent's box
+    const top = lastTop() - window.scrollY - pr.top; // the ground's last window, in the parent's box
     // (the engine's own canvas is fixed in it: a transform makes the window the box it is fixed to, and clipped by)
     s.position = 'absolute'; s.inset = 'auto'; s.transform = 'translateZ(0)';
     s.left = `${-pr.left}px`; s.top = `${top}px`; s.width = `${root.clientWidth}px`; s.height = `${root.clientHeight}px`;
@@ -122,6 +218,8 @@ export function mountEnding(api: EndingApi) {
   window.addEventListener('resize', () => { if (anchored) anchor(true); });
   const leave = async (): Promise<void> => {
     if (OLD || !anchored) return leaveFade();
+    // (endings) on down into the colophon: the picture goes up with the page and plays on; away once out of the window
+    if (pastFoot()) { if (!footSeen()) void away(++run); return; }
     if (st.phase !== 'up' && st.phase !== 'held') return;
     ++run; // (the tilt stops where it stands)
     if (st.film) film?.pause();
@@ -130,10 +228,10 @@ export function mountEnding(api: EndingApi) {
     slide();
   };
   /** on each scroll while it goes with the page */
-  const slide = (): void => {
+  const slide = (hit = atFoot()): void => {
     if (st.phase !== 'leaving' || !anchored) return;
-    if (atFoot()) { if (st.film) { filmOn(); return; } if (st.v > 0.0005) tilt(false); else st.phase = 'held'; return; }
-    if (window.scrollY > root.scrollHeight - 2 * root.clientHeight + 1) return; // some of it still in the window
+    if (hit) { if (st.film) { filmOn(); return; } if (st.v > 0.0005) tilt(false); else st.phase = 'held'; return; }
+    if (footSeen()) return; // some of it still in the window
     void away(++run);
   };
   /** the u (s from the tilt's start) at which the tilt stands at v */
@@ -166,7 +264,47 @@ export function mountEnding(api: EndingApi) {
     const go = (film as EndFilm).resume();
     void go.then(() => { if (id === run && st.phase === 'up') { st.phase = 'held'; st.v = 0; } });
   };
-  const playFilm = async (): Promise<void> => {
+  // (wyfilm-max, October 29) THE TILT BACK. Jack: going back up over the recorded camera move did not reverse it; the frame was left sitting still beneath the photographs. Going up off the ground's last
+  // window, the page is held there (as on the way down) while the tilt runs back on its clock to the strips' own view
+  // (the reversed film, Film.back; else the live tilt backwards, from where it stands), then the picture is put away
+  // over strips that show the same and the page is let go. Reduced motion, ?endturn=0, or ?wyhold=0: as before (the
+  // picture goes down with the page).
+  const TURN = q.get('endturn') !== '0' && !reduced;
+  let turning = false;
+  const tiltBack = (id: number): Promise<void> => new Promise((res) => {
+    const u0 = uOf(st.v), t0 = performance.now();
+    let last = 0;
+    const f = (now: number): void => {
+      if (id !== run) return res();
+      const u = u0 - (performance.now() - t0) / 1000;
+      if (now - last > 12) {
+        last = now;
+        st.v = 1 - ease(Math.min(1, Math.max(0, (u - FADE * 0.5) / SECS)));
+        api.place(st.v);
+        void api.drawOnce();
+      }
+      if (u <= FADE * 0.5) { st.v = 1; res(); return; }
+      requestAnimationFrame(f);
+    };
+    requestAnimationFrame(f);
+  });
+  const turnBack = async (): Promise<void> => {
+    if (turning) return;
+    turning = true;
+    const id = ++run;
+    holdOn();
+    holdY = lastTop();
+    window.scrollTo(0, holdY);
+    st.phase = 'back';
+    if (st.film && film?.canBack()) await film.back();
+    else if (!st.film) await tiltBack(id);
+    st.backs++;
+    if (id === run) await away(++run);
+    holdOff();
+    turning = false;
+  };
+  /** (wyend) `cut`: its last frame at once (reduced motion, or laid as the page comes up onto it); `held`: the hold is on */
+  const playFilm = async (cut = reduced, held = false): Promise<void> => {
     const f = film as EndFilm;
     const id = ++run;
     st.phase = 'up'; st.plays++; st.film = true; st.v = 1;
@@ -177,39 +315,75 @@ export function mountEnding(api: EndingApi) {
     host.style.visibility = ''; host.style.opacity = '';
     // the fade in on the compositor (the live tilt's FADE: its first FADE / 2 the film's lead, its first frame held)
     const fade = host.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE * 1000, easing: 'linear' });
-    if (reduced) f.cut();
-    const run2 = reduced ? Promise.resolve() : f.play();
+    if (cut) f.cut();
+    if (held) holdFrom(performance.now());
+    const run2 = cut ? Promise.resolve() : f.play();
     void fade.finished.catch(() => undefined);
     await run2;
     if (id === run && st.phase === 'up') { st.phase = 'held'; st.v = 0; }
   };
-  const play = async (): Promise<void> => {
+  /** (wyend) how: 'tilt' (coming down: held, unless reduced motion, which has the finished frame) or 'cut' (the
+   *  finished frame at once: the page come up onto a ground whose ending has not played) */
+  const play = async (how: 'tilt' | 'cut' = 'tilt'): Promise<void> => {
     if (st.phase !== 'off' || !api.ready()) return;
-    if (film?.ready()) return playFilm();
+    const cut = NEW && (how === 'cut' || reduced);
+    const held = NEW && !cut && hs.count === 0;
+    if (held) holdOn();
+    if (film?.ready()) return playFilm(cut || reduced, held);
     const id = ++run;
     st.phase = 'prep';
     st.plays++;
     await api.pause();
     api.setPath(true);
     await api.setMode(true);
-    api.place(1);
+    api.place(cut ? 0 : 1);
     await api.drawOnce();
-    if (!atFoot() || id !== run) { st.phase = 'held'; host.style.opacity = '0'; return void leaveFade(); }
+    // (endings) given up only if the ground's last window has left the window meanwhile (it is laid on the page)
+    if (!(OLD ? atFoot() : footSeen()) || id !== run) {
+      if (NEW) { holdOff(); if (id === run) void away(++run); return; }
+      st.phase = 'held'; host.style.opacity = '0'; return void leaveFade();
+    }
     veil.style.display = 'block'; glow.style.display = 'block';
     if (copy) copy.style.display = '';
     if (!OLD) anchor(true);
     host.style.visibility = ''; host.style.opacity = '0';
     root.dataset.wyEnding = 'on';
+    if (cut) {
+      st.v = 0; st.phase = 'held'; host.style.opacity = '';
+      void host.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE * 1000, easing: 'linear' }).finished.catch(() => undefined);
+      return;
+    }
     st.v = 1;
     tilt(true);
+    if (held) holdFrom(performance.now());
   };
   window.addEventListener('scroll', () => {
     askFilm();
-    if (st.phase === 'off' && atFoot()) void play();
+    if (NEW) {
+      if (holding) return; // (held: the page is put back where it was; nothing moves)
+      const y = window.scrollY, was = lastY, hit = reached();
+      if (st.phase === 'off') {
+        if (!footSeen()) return;
+        // coming down onto the ground's last window (or carried past it by at most a quarter window since the last
+        // scroll: a fling's frame), held; a jump further on into the colophon, or the page come up from under it, the
+        // finished frame at once
+        if (hit && y >= was && y - lastTop() <= 0.25 * root.clientHeight) void play('tilt');
+        else if (y > lastTop() + 2) void play('cut');
+        return;
+      }
+      // going up off the ground's last window: the tilt back (above)
+      // (a film whose reversed file is not here yet: the picture goes down with the page, as before)
+      if (TURN && (st.phase === 'held' || st.phase === 'up') && (!st.film || film?.canBack()) && y < lastTop() - 2 && was >= lastTop() - 2) { void turnBack(); return; }
+      if (st.phase === 'prep' || st.phase === 'back' || footSeen() || pastFoot()) return; // laid on the page: it goes with it, and plays on
+      void away(++run); // the page has gone up off it
+      return;
+    }
+    const hit = reached();
+    if (st.phase === 'off' && hit && footSeen()) void play();
     else if ((st.phase === 'up' || st.phase === 'held') && !atFoot()) void leave();
-    else if (st.phase === 'leaving') slide();
+    else if (st.phase === 'leaving') slide(hit);
   }, { passive: true });
   askFilm();
-  Object.assign(st, { film: false, filmInfo: () => film?.info() ?? null, play, leave, at: async (v: number) => { st.v = v; api.place(v); await api.drawOnce(); } });
+  Object.assign(st, { film: false, filmInfo: () => film?.info() ?? null, footTop: lastTop, play, leave, hold: hs, holding: () => holding, at: async (v: number) => { st.v = v; api.place(v); await api.drawOnce(); } });
   return st;
 }

@@ -1,5 +1,5 @@
 // What every piece of the island shares: the photograph's colours, the wind in the slab's frame, the record's
-// state for this frame as uniforms, and the tier. Pieces read it; island.ts writes it once a frame.
+// state for this frame as uniforms, the tier and max detail (detail.ts). Pieces read it; island.ts writes it once a frame.
 import * as THREE from 'three/webgpu';
 import { uniform } from 'three/tsl';
 import paletteDoc from './data/palette.json';
@@ -50,6 +50,13 @@ type UFloat = THREE.UniformNode<'float', number>;
 export interface Env {
   /** 0 full ... 4 a still */
   tier: number;
+  /** MAX DETAIL (detail.ts, `?detail=max`, offline captures only): every piece draws as if the GPU were unlimited */
+  max: boolean;
+  /** THE DETAIL RUNGS (governor.ts): the detail rung over tier 0, 0 (as before), 1 or 2, kept by def.ts from
+   *  ctx.governor.onDetail; a piece reads it where it chooses, each frame, and max detail wins over it */
+  detail: number;
+  /** under max detail, one line for each limit a piece lifted (ctx.lifted); nothing otherwise */
+  lifted: (note: string) => void;
   /** seconds on the stage's clock */
   uTime: UFloat;
   /** the record at this frame, each 0 to 1, already eased */
@@ -65,9 +72,15 @@ export interface Env {
   uWindSpeed: UFloat;
 }
 
-export function createEnv(tier: number): Env {
+export function createEnv(tier: number, detail?: { detailMax: boolean; lifted: (note: string) => void; governor?: { detail: number } }): Env {
+  const max = !!detail?.detailMax;
   return {
     tier,
+    max,
+    detail: detail?.governor?.detail ?? 0,
+    lifted: (note) => {
+      if (max) detail!.lifted(note);
+    },
     uTime: uniform(0),
     uIntensity: uniform(0.5),
     uRestless: uniform(0.3),

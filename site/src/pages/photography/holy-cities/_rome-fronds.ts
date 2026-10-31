@@ -49,7 +49,8 @@
 // THE WIND, THE POINTER, THE CLICK: as _palms.ts had them (that morning's modelled wind at the minute of the
 //   photograph in view; a spring that parts them round the pointer; a click's gust travelling out). The only change
 //   is what a page-standing frond needs: the wind's sideways push is taken by how upright the frond is (a hanging
-//   one swings the other way round its base; one reaching across the wind is not bent by it).
+//   one swings the other way round its base; one reaching across the wind is not bent by it). Once, the ghost pointer
+//   (components/room/ghost.ts) moves through them and clicks, so the visitor sees that they answer (see `unghost`).
 //
 // HOW IT IS DRAWN
 //   Two bands of 2D canvases laid in the page (in .scroll, over the world's canvas, under every photograph), each
@@ -75,6 +76,7 @@ import { windAt, MPH, type WindNow } from './_palms-wind';
 import { ARM_X, coverKind, HEAD, headLayout, RAIL_M, type Head } from './_rome-head';
 import { Z_RAIL_BACK, Z_RAIL_FRONT } from './_rome-shaft-glsl';
 import { announce, lite } from './_titles';
+import { ghost, glide, rest, openAt } from '../../../components/room/ghost';
 
 /** As _palms.ts: the way the view looks (north across the square), a frond's bend in a steady 10 mph, the photograph
  *  whose minute the scene is blown by before any is in view, the title's ramp. */
@@ -757,7 +759,9 @@ export function romeFronds(ctx: LightContext): LightHandle {
     if (bursts.length > 4) bursts.shift();
     wake();
   };
-  const onMove = (e: PointerEvent) => move(e.clientX, e.clientY);
+  /** the visitor has stirred the fronds themselves (the ghost pointer then has nothing to show them) */
+  let found = false;
+  const onMove = (e: PointerEvent) => { move(e.clientX, e.clientY); if (ptr.on) found = true; };
   const onLeave = () => { ptr.on = false; };
   const interactive = (t: Element | null) => !!t && !!t.closest('a, button, summary, input, [data-photo]');
   /** The title's scene: the sky and the stand under it, to where the first photograph is half way up the window. */
@@ -1055,6 +1059,37 @@ export function romeFronds(ctx: LightContext): LightHandle {
   };
   (window as unknown as { __palms?: typeof handle }).__palms = handle;
 
+  // --- the ghost pointer (components/room/ghost.ts): the fronds shown to be live, once ---------------------------------------
+  // The first time the fronds are moving on screen and the page is at rest, a faint pointer comes in along the stand at
+  // the window's foot and up into the fronds rooted at its right-hand side (sideR on), parting them as it goes, and
+  // clicks among them: a gust goes out from there. Its click is the gust alone (click(), not the page's click): the
+  // title stays up. Nothing is shown to a visitor who has already stirred them.
+  const unghost = ghost({
+    name: 'palms',
+    el: track,
+    where: () => {
+      if (found || !moving()) return null;
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const y0 = window.scrollY;
+      // (where the crowd's tips begin in the window, and a place well inside the right-hand fronds)
+      const low = Math.min(h - 0.08 * h, Math.max(0.55 * h, head.tips - y0 + 0.08 * h));
+      const rx = Math.min(w - 0.03 * w, sideR + 0.45 * (w - sideR));
+      const pts: [number, number][] = [
+        [rx - 0.22 * w, Math.min(h - 0.02 * h, low + 0.06 * h)],
+        [rx - 0.1 * w, low],
+        [rx, low - 0.12 * h],
+        [rx + 0.01 * w, low - 0.24 * h],
+      ];
+      if (!pts.every(([x, y]) => answers(x, y + y0) && openAt(x, y))) return null;
+      // along the stand and up through the fronds (about 450 px a second), a breath, the gust
+      return rest(rest([{ x: pts[0][0], y: pts[0][1], ms: 0 }, ...glide(pts, 300, 1500)], 2150), 3300, true);
+    },
+    move: (x, y) => move(x, y),
+    press: (x, y) => click(x, y),
+    end: onLeave,
+  });
+
   return {
     relayout,
     onScreen: () => moving(),
@@ -1067,6 +1102,7 @@ export function romeFronds(ctx: LightContext): LightHandle {
       removeEventListener('click', onClick);
       removeEventListener('pointermove', onMove);
       document.documentElement.removeEventListener('pointerleave', onLeave);
+      unghost();
       layer.remove();
     },
   };

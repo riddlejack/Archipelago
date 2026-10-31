@@ -176,13 +176,13 @@ const finalSrc = `${STILL.base}/final.avif?v=${STILL.v}`;
   }
   .still__name {
     margin: 0 0 clamp(14px, 2.4vh, 26px);
-    font: 400 clamp(60px, 6.4vw, 104px) / 0.95 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 clamp(60px, 6.4vw, 104px) / 0.95 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
     letter-spacing: -0.01em;
   }
   .still__say {
     max-width: 30em;
     margin: 0;
-    font: 400 clamp(18px, 1.45vw, 22px) / 1.42 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 clamp(18px, 1.45vw, 22px) / 1.42 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
   }
   .still__say + .still__say {
     margin-top: 0.6em;
@@ -207,7 +207,7 @@ const finalSrc = `${STILL.base}/final.avif?v=${STILL.v}`;
   }
   .still__draft {
     margin: 12px 0 0;
-    font: 600 10.5px/1 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: var(--room-label-weight, 600) max(var(--room-label-min, 0px), 10.5px)/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.14em;
     text-transform: uppercase;
   }
@@ -217,10 +217,9 @@ const finalSrc = `${STILL.base}/final.avif?v=${STILL.v}`;
     top: var(--still-shore, 62%);
     margin: 0;
     color: var(--still-ink);
-    font: 600 12px/1 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: var(--room-label-weight, 600) 12px/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.14em;
     text-transform: uppercase;
-    font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
   @media (max-width: 959px) {

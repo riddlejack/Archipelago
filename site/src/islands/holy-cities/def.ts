@@ -53,6 +53,7 @@ import {
 } from 'three/webgpu';
 import { bearingToWorld, sunPosition } from '../sun';
 import type { CameraCollider, IslandContext, IslandDef } from '../types';
+import { WIDEST } from '../widest';
 import { AXIS_BEARING, DOME_ALONG, FLOOR_Y, ORIGIN, SLAB, bearing } from './frame';
 import { addFronds } from './fronds';
 import { buildIsland } from './index';
@@ -420,8 +421,9 @@ export function holyCities(search = ''): IslandDef {
     return built;
   };
 
-  // the first view for this window (the engine keeps an island's own distance when the window changes shape)
-  const first = firstView(typeof window === 'undefined' ? 5 / 3 : window.innerWidth / Math.max(1, window.innerHeight));
+  // the first view for this window (the engine keeps an island's own distance when the window changes shape); one
+  // wider than WIDEST is framed as a WIDEST one, its top and bottom cropped (../widest.ts)
+  const first = firstView(typeof window === 'undefined' ? 5 / 3 : Math.min(WIDEST, window.innerWidth / Math.max(1, window.innerHeight)));
   const colliders: CameraCollider[] = [];
 
   const light: IslandDef['light'] =
@@ -555,7 +557,7 @@ export function holyCities(search = ''): IslandDef {
       // with the crowd, the square dressed for the Mass: the altar's canopy, the ambo, the steps' lawns, the olive
       // trees, the hanging, the barriers, the screens, the scaffold, the grandstand (square-dress.ts)
       // trees, with or without the dressing (?probe=none keeps the mapped trees: square-dress.ts addSquareTrees)
-      probing.push(import('./square-dress').then((m) => { const dress = probes.includes('crowd') ? m.addSquareDress(ctx) : undefined; Object.assign(stats, { dress, trees: m.addSquareTrees(ctx, dress?.stands) }); }));
+      probing.push(import('./square-dress').then((m) => { const dress = probes.includes('crowd') ? m.addSquareDress(ctx) : undefined; Object.assign(stats, { dress, trees: m.addSquareTrees(ctx, dress?.stands, HOURS[hour].utc) }); }));
       // ?probe=fountains: the fountains in the wind (probe-fountains.ts)
       if (probes.includes('fountains')) probing.push(import('./probe-fountains').then((m) => void Object.assign(stats, { fountains: m.addFountains(ctx, HOURS[hour].utc) })));
       if (probing.length) return Promise.all(probing).then(() => undefined);

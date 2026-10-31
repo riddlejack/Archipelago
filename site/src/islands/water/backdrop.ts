@@ -29,6 +29,10 @@
 // An island whose sea is a box (`water.box`, round nine: Sand to sea) has no such
 // fade: from a low eye its sea ended some 60 m short of the slab's edge in a band of sky over the bare cut, with no
 // side of water; as a box the surface runs to the edge and the walls stand under it, a straight top edge on the sky.
+// An island whose sea runs on to the horizon (`water.far`, October 29: from Sand to sea's start view and through the
+// Enter's first seconds its box read as a blue slab with a ruled edge and corner against the sky) keeps the box's
+// surface without the open sides' walls and lays the far sea over its last metres and past it (surface.ts, FAR),
+// handed to the backdrop with the rest.
 //
 // The backdrop: what the engine draws behind the slab along the ray, the dome (ctx.sky.at) or, with none, the void
 // at the same pixel of the window (scene.backgroundNode). An island that lays its own sky over that (a dusk dome,
@@ -45,6 +49,89 @@ import type { Solver } from './solver';
 export function seaIsBox(ctx: IslandContext): boolean {
   const lab = ctx.query.get('waterbox');
   return lab === '1' || (lab !== '0' && ctx.def.water?.box === true);
+}
+
+/** The sea runs on past the slab to the horizon (`water.far`, surface.ts FAR), under a dome only. `?farsea=0` the sea
+ *  as before, `?farsea=1` the far sea on any island with a dome. */
+export function seaIsFar(ctx: IslandContext): boolean {
+  const lab = ctx.query.get('farsea');
+  return ctx.sky.shown !== null && (lab === '1' || (lab !== '0' && ctx.def.water?.far === true));
+}
+
+/** Where the far sea stops (Jack's evening review, October 29: from far out the cape read as a lone islet adrift, the ocean running on past the mountain's cut; his idea, to stop the ocean where the rock ends). Along each side the land is cut on (`landCutSides`), carried on as a line to the
+ *  horizon both ways: `?seacut=line` no far sea past that line (the side keeps its box: its walls and the earth under
+ *  them), `?seacut=fade` the far sea going over to what stands behind it over SEA_CUT_FADE metres past it. Unset,
+ *  Mallorca's (sand-to-sea) fades, his pick of October 30 (the fourth option, the far sea fading beyond the rock),
+ *  and every other island's far sea runs all round; `?seacut=all` the far sea all round on Mallorca too. */
+export type SeaCut = 'line' | 'fade' | null;
+export function seaCutOf(ctx: IslandContext): SeaCut {
+  if (!seaIsFar(ctx)) return null;
+  const v = ctx.query.get('seacut');
+  if (v === 'line' || v === 'fade') return v;
+  return v !== 'all' && ctx.def.id === 'sand-to-sea' ? 'fade' : null;
+}
+/** `?seacut=fade`: from the line (all of the far sea) to where none of it is left, metres past it. */
+export const SEA_CUT_FADE: [number, number] = [0, 260];
+
+export interface Sides {
+  px: boolean;
+  mx: boolean;
+  pz: boolean;
+  mz: boolean;
+}
+
+/** The domain's sides the land is cut along: an open side whose border has ground over the still level along 20 m
+ *  of it or more (Sand to sea's cape: -x, the hill's section; the other three are sea). */
+export function landCutSides(ctx: IslandContext, solver: Solver): Sides {
+  const E = solver.edges;
+  const [OX, OZ] = solver.origin;
+  const W = solver.nx * solver.dx;
+  const D = solver.ny * solver.dx;
+  const level = solver.level;
+  const land = (open: boolean, x0: number, z0: number, x1: number, z1: number): boolean => {
+    if (!open) return false;
+    const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 2);
+    let over = 0;
+    for (let k = 0; k <= n; k++) if (ctx.heightAt(x0 + ((x1 - x0) * k) / n, z0 + ((z1 - z0) * k) / n) > level + 1) over++;
+    return over * 2 >= 20;
+  };
+  return {
+    px: land(E.px, OX + W, OZ, OX + W, OZ + D),
+    mx: land(E.mx, OX, OZ, OX, OZ + D),
+    pz: land(E.pz, OX, OZ + D, OX + W, OZ + D),
+    mz: land(E.mz, OX, OZ, OX + W, OZ),
+  };
+}
+
+/** The open sides the far sea lies past: all of them, or with `?seacut=line` all but those the land is cut on. */
+export function farSides(ctx: IslandContext, solver: Solver): Sides {
+  const E = solver.edges;
+  const far = seaIsFar(ctx);
+  const cut = seaCutOf(ctx) === 'line' ? landCutSides(ctx, solver) : { px: false, mx: false, pz: false, mz: false };
+  return { px: far && E.px && !cut.px, mx: far && E.mx && !cut.mx, pz: far && E.pz && !cut.pz, mz: far && E.mz && !cut.mz };
+}
+
+/** How much of the far sea there is at a world (x, z): 1, or past a land cut's line nothing (`line`) or less
+ *  (`fade`). `aa` (metres): the width a pixel spans there, for a line drawn without steps. */
+export function seaCutMask(ctx: IslandContext, solver: Solver, xz: TslNode, aa: TslNode | null = null): TslNode {
+  const mode = seaCutOf(ctx);
+  if (!mode) return float(1);
+  const cut = landCutSides(ctx, solver);
+  const [OX, OZ] = solver.origin;
+  const W = solver.nx * solver.dx;
+  const D = solver.ny * solver.dx;
+  // (how far in from each cut's line, seaward positive)
+  const ins: TslNode[] = [];
+  if (cut.mx) ins.push(xz.x.sub(OX));
+  if (cut.px) ins.push(float(OX + W).sub(xz.x));
+  if (cut.mz) ins.push(xz.y.sub(OZ));
+  if (cut.pz) ins.push(float(OZ + D).sub(xz.y));
+  let m: TslNode = float(1);
+  for (const d of ins) {
+    const w: TslNode = aa ? max(aa, 1e-3) : float(0.5);
+    m = m.mul(mode === 'line' ? smoothstep(w.negate(), w, d) : smoothstep(-SEA_CUT_FADE[1], -SEA_CUT_FADE[0], d));
+  }
+  return m;
 }
 
 /** The open sides' fade: metres before the side, and the eye's angle down to the water (degrees) over which it goes. */
@@ -67,19 +154,40 @@ export function makeBackdrop(): Backdrop {
 
 /** The colour behind the slab along this fragment's ray (read when the material is compiled). */
 function behind(ctx: IslandContext, b: Backdrop): TslNode {
-  const engine: TslNode =
-    ctx.sky.shown !== null ? ctx.sky.at(normalize(positionWorld.sub(cameraPosition))) : ((ctx.scene.backgroundNode as TslNode | null) ?? vec3(0, 0, 0));
+  const engine = engineBehind(ctx);
   return b.node ? b.node(engine) : engine;
+}
+/** What the engine draws behind the slab along this fragment's ray, without the island's own over it. */
+function engineBehind(ctx: IslandContext): TslNode {
+  return ctx.sky.shown !== null ? ctx.sky.at(normalize(positionWorld.sub(cameraPosition))) : ((ctx.scene.backgroundNode as TslNode | null) ?? vec3(0, 0, 0));
 }
 
 /** Mix a material's output toward the backdrop by `b.amount`, after the air, as its blending composes. `land`
  *  (made inside the fragment stage, only while the amount is over 0): 1 where the water lies on ground over the
- *  still level, which goes to nothing instead. */
-export function fadeToBackdrop(ctx: IslandContext, material: NodeMaterial, draw: Draw, b: Backdrop, land?: () => TslNode, edge?: (() => TslNode) | null): void {
+ *  still level, which goes to nothing instead. `gone` (a 'whole' draw's): how much of it is not there at all, which
+ *  goes to what the window shows behind the slab there (the engine's own, going over to the island's with the
+ *  amount: `?seacut=fade`'s far sea, where the island's backdrop by day is its dusk's sea). */
+export function fadeToBackdrop(
+  ctx: IslandContext,
+  material: NodeMaterial,
+  draw: Draw,
+  b: Backdrop,
+  land?: () => TslNode,
+  edge?: (() => TslNode) | null,
+  gone?: (() => TslNode) | null,
+): void {
   const base = material.setupOutput;
   const amount = b.amount as unknown as TslNode;
   material.setupOutput = function (this: NodeMaterial, builder: unknown, outputNode: TslNode): TslNode {
-    const out: TslNode = vec4((base as (this: NodeMaterial, ...a: unknown[]) => TslNode).call(this, builder, outputNode));
+    let out: TslNode = vec4((base as (this: NodeMaterial, ...a: unknown[]) => TslNode).call(this, builder, outputNode));
+    if (gone && draw === 'whole') {
+      const g: TslNode = gone().toVar();
+      const shown: TslNode = out.rgb.toVar();
+      If(g.greaterThan(0), () => {
+        shown.assign(mix(shown, mix(engineBehind(ctx), behind(ctx, b), amount), g));
+      });
+      out = vec4(shown, out.a);
+    }
     // (and, where the sea runs on past the slab under a dome, its last metres before an open side: `edge`)
     const t: TslNode = edge ? max(amount, edge()).toVar() : amount;
     const rgb: TslNode = out.rgb.toVar();

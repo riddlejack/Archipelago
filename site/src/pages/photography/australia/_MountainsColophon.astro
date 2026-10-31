@@ -6,6 +6,7 @@ import valley from '../../../atmosphere/records/generated/australia/valley.json'
 import walk from '../../../atmosphere/records/generated/australia/walk.json';
 import { sun } from './_records';
 import { feetText, milesText } from '../../../components/ledger/units';
+import { ASTRONOMY_ENGINE, CC_BY, OPEN_METEO_ARCHIVE } from './_colophon-links';
 
 const v = valley.viewpoint;
 const far = Math.max(...valley.dist[valley.dist.length - 1]) * 10;
@@ -35,7 +36,7 @@ const fetched = osm.fetched_at.slice(0, 10);
   <dt>Valley</dt>
   <dd>
     <span class="mcol__line">
-      Computed: nine ridgelines from the Copernicus DEM GLO-30 (30 m cells; {valley.dataset.dem.notice}), seen from {v.name} in OpenStreetMap,
+      Computed: nine ridgelines from the <a href={valley.dataset.dem.licence_url}>Copernicus DEM GLO-30</a> (30 m cells; {valley.dataset.dem.notice}), seen from {v.name} in <a href={valley.dataset.osm.licence_url}>OpenStreetMap</a>,
       on the cliff edge {feetText(v.m_from_first_frame, 10)} ({v.m_from_first_frame} m) from where Jack's phone placed his tripod at Weeping Rock.
       Of the viewpoints within 2,000 ft of it, that one has the most open view over the valley (bearings {v.open_from}° to {v.open_to}°). For
       each tenth of a degree of bearing, each band of distance (150 m to 60 km, about 500 ft to {milesText(far / 1000)}) keeps the highest
@@ -45,9 +46,9 @@ const fetched = osm.fetched_at.slice(0, 10);
     <span class="mcol__line">
       Modelled, replayed on its own clock from 2 pm under the title to 4:28 pm (the section's first photograph), and from there behind the
       photographs at their own times, and on through the last beat to nautical dusk, when the sun is 12° down and the valley is night: the fog's depth, the visibility, the rain and the low cloud follow the hourly record
-      above (ECMWF IFS through Open-Meteo, CC BY 4.0). The rules are drawing rules, not physics: the fog's top rises from about 1,250 ft to
+      above (ECMWF IFS through <a href={OPEN_METEO_ARCHIVE}>Open-Meteo</a>, <a href={CC_BY}>CC BY 4.0</a>). The rules are drawing rules, not physics: the fog's top rises from about 1,250 ft to
       2,700 ft above sea level (380 to 830 m) as the humidity climbs from 80% to 100% and the low cloud closes; visibility falls with humidity
-      and with rain (about 7 miles at a millimetre an hour). The sky dims by the sun's altitude, computed with Astronomy Engine (sunset
+      and with rain (about 7 miles at a millimetre an hour). The sky dims by the sun's altitude, computed with <a href={ASTRONOMY_ENGINE}>Astronomy Engine</a> (sunset
       {t12(ml.sunset)}, civil dusk {t12(ml.civil_dusk)}, nautical dusk {t12(ml.nautical_dusk)}). Colours sampled from the photograph Fog in the valley.
     </span>
   </dd>

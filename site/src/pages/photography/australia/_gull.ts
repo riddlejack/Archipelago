@@ -29,6 +29,7 @@
 import type { LayerState } from '../../../components/room/layers';
 import { clamp01, grainTile, hash, lerp, smooth, softDot, TAU } from '../abisko/_team/ink';
 import { depth, drawGull, drawPrint, type FootPose, type GullPose, project, type V3, type View } from './_gull-draw';
+import { ghost, glide, rest } from '../../../components/room/ghost';
 import {
   awayTime,
   bodyOnStrip,
@@ -156,7 +157,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
   if (!document.getElementById('au-gull-style')) {
     const s = document.createElement('style');
     s.id = 'au-gull-style';
-    s.textContent = `.au-gull__hint{position:absolute;top:6px;margin:0;font:600 9.5px/1.4 ui-sans-serif,system-ui,-apple-system,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-muted);opacity:0;transition:opacity .6s ease;pointer-events:none}.au-gull__hint[data-on]{opacity:.9}.au-slot--gull{outline:none;border-radius:18px;transition:box-shadow .25s ease}.au-slot--gull[tabindex]{cursor:pointer}.au-slot--gull:focus-visible{box-shadow:0 0 0 2px rgba(255,250,240,.55),0 0 18px 2px rgba(120,96,60,.28)}`;
+    s.textContent = `.au-gull__hint{position:absolute;top:6px;margin:0;font:var(--room-label-weight, 600) max(var(--room-label-min, 0px), 9.5px)/1.4 var(--sans,ui-sans-serif,system-ui,-apple-system,sans-serif);letter-spacing:.12em;text-transform:uppercase;color:var(--ink-muted);opacity:0;transition:opacity .6s ease;pointer-events:none}.au-gull__hint[data-on]{opacity:.9}.au-slot--gull{outline:none;border-radius:18px;transition:box-shadow .25s ease}.au-slot--gull[tabindex]{cursor:pointer}.au-slot--gull:focus-visible{box-shadow:0 0 0 2px rgba(255,250,240,.55),0 0 18px 2px rgba(120,96,60,.28)}`;
     document.head.appendChild(s);
   }
 
@@ -560,6 +561,34 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
     press(e.clientX - r.left, e.clientY - r.top, 'click');
   };
   for (const el of strips) el.addEventListener('click', onClick);
+
+  // The ghost pointer (components/room/ghost.ts), once: the first time the bird's own strip is whole in the window
+  // with the bird on the ground and the page at rest, a faint pointer comes up from below and clicks the sand a little
+  // in front of it, so a few chips land there and the bird comes to them, as for the visitor's own click ("Click the
+  // sand to feed the gull"). It does not chase the bird (the bird reads the room's own pointer, which the ghost is
+  // not). Nothing is shown to a visitor who has already tossed seed, and not on the cameo strip.
+  ghost({
+    name: 'gull',
+    el: slot,
+    where: () => {
+      if (o.forceStill || tosses > 0 || at !== slot || mode === 'away' || mode === 'fly' || mode === 'run' || W < 1 || innerWidth < 768) return null;
+      const r = cv.getBoundingClientRect();
+      const top = r.top + EXT;
+      const foot = r.top + BOT;
+      if (top < 0.12 * innerHeight || foot > 0.9 * innerHeight) return null;
+      const q = project(view, [P.x + Math.cos(P.yaw) * 40, 0, P.z]);
+      const x = r.left + Math.min(cr - 40, Math.max(cl + 40, q[0]));
+      const y = top + H * 0.32;
+      const pts: [number, number][] = [[x + 300, y + 220], [x + 90, y + 60], [x, y]];
+      // up from below the strip, a breath over the sand, the click, the chips landing and the bird turning to them
+      return rest(rest([{ x: pts[0][0], y: pts[0][1], ms: 0 }, ...glide(pts, 300, 1000)], 1700), 3200, true);
+    },
+    move: () => {},
+    press: (x, y) => {
+      const r = cv.getBoundingClientRect();
+      press(x - r.left, y - r.top, 'ghost');
+    },
+  });
 
   // ---- the swash ----
   const crest = (t: number) => {

@@ -1,55 +1,67 @@
 ---
-// A room's way on (p-next, the phones report's R3, October 16, 2026): the link to the next room in Jack's order
-// (lib/next-room.ts; review 9), at the head of the room's colophon, on the colophon's own ground and in the room's own
-// ink (var(--ink), the colophon's bright ink, which each room sets on its ground). The words, faces and sizes are
-// Holy Cities' (.hc-next in holy-cities/_HolyCities.astro, the model): the kicker "Next room" and the next room's
-// title. A plain link to a room's path, so the room-to-room trip (islands/page/trip.ts) catches it and plays the next
-// island's descent, as from the site bar. Used by Abisko, Sand to sea, High places and Australia; Holy Cities and
-// Wyoming keep their own on their last scenes.
+// A room's way on (p-next, the phones report's R3, October 16, 2026): the link to the next room in the islands' order
+// (lib/next-room.ts, from words.ts ORDER), in the room's own ink (var(--ink), the colophon's bright ink, which each room sets on
+// its ground). The words, faces and sizes are Holy Cities' (its old .hc-next, the model): the kicker "Next room" and
+// the next room's title. A plain link to a room's path, so the room-to-room trip (islands/page/trip.ts) catches it and
+// plays the next island's descent, as from the site bar.
+// Since October 21, 2026 every room ends with it, under the colophon's body (RoomEnd.astro, `at="end"`: the class
+// .room-next, which tools/page-checks/trip.mjs --next clicks). `at="head"` is the old place, at the head of a
+// colophon, kept only for ?end=old (RoomEnd.astro): class .room-next-head, hidden unless that switch is on.
 import { nextRoom } from '../../lib/next-room';
 import type { IslandId } from '../../islands/page/words';
 
 interface Props {
   /** the room the link leaves from */
   id: IslandId;
+  /** where it stands: under the colophon (the default), or the old head of the colophon (?end=old only) */
+  at?: 'end' | 'head';
 }
-const { title, href } = nextRoom(Astro.props.id);
+const { id, at = 'end' } = Astro.props;
+const { title, href } = nextRoom(id);
+const head = at === 'head';
 ---
 
-<a class="room-next" href={href}>
+<a class={head ? 'room-next-head' : 'room-next'} href={href} data-room-end-old={head ? '' : undefined}>
   <span class="room-next__kicker">Next room</span>
   <span class="room-next__title">{title}</span>
 </a>
 
 <style>
   /* Holy Cities' link, in flow: a block as wide as its words, 14 px above and below them (a touch target over 44 px
-     tall), then a gap before the colophon's own heading. */
-  .room-next {
+     tall). At the head of a colophon (the old place) a gap before the colophon's own heading. */
+  .room-next,
+  .room-next-head {
     display: block;
     width: max-content;
     max-width: 100%;
-    margin: 0 0 48px;
+    margin: 0;
     padding: 14px 0;
     color: var(--ink, #ebe7e0);
     text-decoration: none;
   }
+  .room-next-head {
+    margin: 0 0 48px;
+  }
   .room-next__kicker {
     display: block;
     margin: 0 0 6px;
-    font: 600 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: var(--room-label-weight, 600) 12px/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.14em;
     text-transform: uppercase;
   }
   .room-next__title {
     display: block;
-    font: 400 clamp(28px, 2vw, 40px) / 1.1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 clamp(28px, 2vw, 40px) / 1.1 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
     border-bottom: 1px solid transparent;
   }
   .room-next:hover .room-next__title,
-  .room-next:focus-visible .room-next__title {
+  .room-next:focus-visible .room-next__title,
+  .room-next-head:hover .room-next__title,
+  .room-next-head:focus-visible .room-next__title {
     border-bottom-color: currentColor;
   }
-  .room-next:focus-visible {
+  .room-next:focus-visible,
+  .room-next-head:focus-visible {
     outline: 2px solid currentColor;
     outline-offset: 8px;
   }

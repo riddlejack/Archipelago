@@ -36,9 +36,16 @@
 // walk of 3 to 8 m ("WalkSlow", at 0.9 m/s), and a head up to look round ("Stand_Breathing_01", 4 to 9 s). The five
 // share one 15-minute loop, drawn together so no elk walks into another. Every bout's place is open ground (3 m outside every crown, 20 m from the water,
 // under 12 degrees, 40 m off the riders' trail). A walk's clip runs on the ground it covers (clip cycles = metres / the
-// clip's stride, measured on the bake from the forefoot's swing), so no hoof slides; it eases in and out, and the elk
-// turns to its new heading over its first second. One clip gives way to the next over 0.6 s (both drawn, blended).
+// elk's stride: the clip's, measured on the bake, times the elk's size), so no hoof slides; it eases in and out, and the
+// elk turns to its new heading over its first second. One clip gives way to the next over 0.6 s (both drawn, blended).
 // A held clock (?t=) holds them.
+//
+// IN PLACE (Jack, October 29: the island's elk seemed to jump from place to place at random). The file's WalkSlow is not in place: its root bone runs 1.57 m straight ahead over each 1.33 s cycle and
+// is back at the start for the next. Baked as it was, a walking elk went at twice its pace (the herd's walk carrying it
+// as well) and sprang back a stride at every cycle's end, and slid back as much over a walk's last 0.6 s, as the
+// clip gave way to grazing. The bake takes the root's travel over the ground out of every row (its height and the
+// body's sway on it are kept), so each clip stands in place and only the herd's walk moves an elk; that travel is the
+// stride.
 //
 // LIGHT. The slab's own (creek.ts lightOn: the sun, the sky, the ground's hemisphere, the cumulus' shadows), as the
 // riders take it; no shadow map. Under each elk a soft contact shadow and its cast shadow thrown from the sun
@@ -155,8 +162,8 @@ export function createElk(o: ElkOptions): Elk {
       if (B[i][1] === 2) last = Math.atan2(B[i][5] - B[i][3], B[i][4] - B[i][2]);
       yaw[i] = last;
     }
-    // the grazing clip's phase offset per elk, so no two crop in step
-    return { B, yaw, loop: a.loop_s, offset: 0, seed: (k * 0.618) % 1 };
+    // the grazing clip's phase offset per elk, so no two crop in step; its size against the file's (its stride's share)
+    return { B, yaw, loop: a.loop_s, offset: 0, seed: (k * 0.618) % 1, size: a.withers_m / FILE_WITHERS };
   });
 
   // ---- the shadows: a contact shadow under each elk and its cast shadow, soft ellipses on the ground (riders.ts)
@@ -271,7 +278,7 @@ export function createElk(o: ElkOptions): Elk {
     const t1 = i + 1 < L.B.length ? L.B[i + 1][0] : L.loop;
     const u = Math.min(Math.max((lt - b[0]) / Math.max(0.1, t1 - b[0]), 0), 1);
     const d = Math.hypot(b[4] - b[2], b[5] - b[3]);
-    return (ease(u) * d) / stride;
+    return (ease(u) * d) / (stride * L.size);
   };
   const ease = (u: number): number => u * u * (3 - 2 * u);
   const evaluate = (k: number, time: number): void => {
@@ -442,8 +449,9 @@ export function createElk(o: ElkOptions): Elk {
 
 /** The clips baked: each by its own mixer at FPS rows a second over its length, its first row repeated after its last
  *  (so a row and the next are always the same clip), each row every bone's matrix (bone world x its inverse bind) as
- *  four RGBA texels, its columns. The stride: WalkSlow's forefoot (its ankle) from its most forward to its most
- *  backward place along the body over a cycle, the ground a planted hoof covers in one cycle. */
+ *  four RGBA texels, its columns, with the root's travel over the ground since the clip's first row taken out (IN
+ *  PLACE, at the head of this file). The stride: WalkSlow's root's travel over one cycle, the ground a planted hoof
+ *  covers in one cycle (the forefoot's swing is logged beside it as a check). */
 function bakeClips(scene: Group, clips: AnimationClip[], body: SkinnedMesh): { tex: DataTexture; rows: { start: number; n: number; dur: number }[]; stride: number } {
   const root = new Group();
   root.add(scene);
@@ -455,8 +463,12 @@ function bakeClips(scene: Group, clips: AnimationClip[], body: SkinnedMesh): { t
   for (const r of rows) { r.start = total; total += r.n + 1; }
   const data = new Float32Array(nb * 16 * total);
   const foot = sk.bones.findIndex((b) => b.name === 'RigLFLegAnkle_018');
-  const wp = new Vector3();
+  // the skeleton's root: the bone the file moves over the ground (RigRoot_01; else the first bone under no bone)
+  let top = sk.bones.findIndex((b) => b.name === 'RigRoot_01');
+  if (top < 0) top = sk.bones.findIndex((b) => b.parent?.type !== 'Bone');
+  const wp = new Vector3(), rp = new Vector3(), r0 = new Vector3();
   const lo = new Vector3(Infinity, Infinity, Infinity), hi = new Vector3(-Infinity, -Infinity, -Infinity);
+  let travel = 0;
   // (every clip from the rest pose, so a bone one clip leaves alone is not left where the last put it)
   const rest = sk.bones.map((b) => [b.position.clone(), b.quaternion.clone(), b.scale.clone()] as const);
   clips.forEach((clip, ci) => {
@@ -468,7 +480,17 @@ function bakeClips(scene: Group, clips: AnimationClip[], body: SkinnedMesh): { t
       mixer.setTime(((k % r.n) / r.n) * clip.duration);
       root.updateMatrixWorld(true);
       sk.update();
-      data.set(sk.boneMatrices!.subarray(0, nb * 16), (r.start + k) * nb * 16);
+      const at = (r.start + k) * nb * 16;
+      data.set(sk.boneMatrices!.subarray(0, nb * 16), at);
+      // the root's travel over the ground since the clip's first row, taken off every bone (a matrix's last column)
+      if (top >= 0) {
+        sk.bones[top].getWorldPosition(rp);
+        if (k === 0) r0.copy(rp);
+        const dx = rp.x - r0.x, dz = rp.z - r0.z;
+        for (let b = 0; b < nb; b++) { data[at + b * 16 + 12] -= dx; data[at + b * 16 + 14] -= dz; }
+        // (WalkSlow's at its last row before the repeat, carried on to the cycle's end)
+        if (clip.name === 'WalkSlow' && k === r.n - 1) travel = (Math.hypot(dx, dz) * r.n) / (r.n - 1);
+      }
       if (clip.name === 'WalkSlow' && foot >= 0) {
         sk.bones[foot].getWorldPosition(wp);
         lo.min(wp); hi.max(wp);
@@ -482,10 +504,11 @@ function bakeClips(scene: Group, clips: AnimationClip[], body: SkinnedMesh): { t
   tex.minFilter = tex.magFilter = NearestFilter;
   tex.generateMipmaps = false;
   tex.needsUpdate = true;
-  // (the body's forward axis is whichever of x and z the foot swings along most)
+  // (the body's forward axis is whichever of x and z the foot swings along most; a clip in place in the file has no
+  // travel, and its stride is the planted foot's swing under the body)
   const swing = Math.max(hi.x - lo.x, hi.z - lo.z);
-  const stride = Number.isFinite(swing) && swing > 0.2 ? swing : 1.0;
-  console.info('wyoming elk: forefoot swing (x, y, z) m', (hi.x - lo.x).toFixed(3), (hi.y - lo.y).toFixed(3), (hi.z - lo.z).toFixed(3));
+  const stride = travel > 0.2 ? travel : Number.isFinite(swing) && swing > 0.2 ? swing : 1.0;
+  console.info('wyoming elk: WalkSlow root travel', travel.toFixed(3), 'm a cycle; forefoot swing (x, y, z) m', (hi.x - lo.x).toFixed(3), (hi.y - lo.y).toFixed(3), (hi.z - lo.z).toFixed(3));
   return { tex, rows, stride };
 }
 

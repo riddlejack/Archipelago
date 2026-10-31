@@ -2,7 +2,7 @@
 import { Color, Group, Mesh, Plane, SRGBColorSpace, Scene, Vector3, type Material, type Object3D } from 'three/webgpu';
 import { CameraRig, ORBIT_PRESETS, parseEye, resolveCollider, type Bounds, type EyePose, type RigCollider, type Vantage } from './camera';
 import { fileHeight, fileHeightTexture, makePatches, type Patches } from './cdlod';
-import { FLOOR_AA, IslandGovernor, type DeviceInputs, type StartTier } from './governor';
+import { FLOOR_AA, FLOOR_TIER, IslandGovernor, type DeviceInputs, type StartTier } from './governor';
 /** The lowest tier that moves (governor.ts, THE FLOOR), for a page that mounts with `startTier`. */
 export { FLOOR_TIER } from './governor';
 import { groundTextureUrls, makeGround, type Ground } from './ground';
@@ -17,6 +17,8 @@ import { float, sin, smoothstep, texture, uniform, vec4 } from 'three/tsl';
 import { WATER_DT, mountWater, type Water, type WaterChecks } from './water';
 import { makeSky, prefetchSkyMap, type Horizon, type SkyMapMeta, type WorldSky } from './sky';
 import { forgetTextures, prefetchTextures } from './textures';
+import { maxDetail } from './detail';
+import { WIDTHS as SHOT_WIDTHS, shotIndex } from './shot-width';
 
 /** What the light is given as the moving casters while `ctx.shadows.dynamic` redraws every map whole. */
 const NO_MOVERS: readonly Object3D[] = [];
@@ -67,6 +69,13 @@ let lastCompile = { scene: 0, held: 0, first: 0 };
  *  slower, where the holds' own work waits behind it), and is no time a hold could have used. ?holdlimit=wall: from
  *  the end of the build, as before. */
 const HOLD_LIMIT_MS = 8000;
+/** MAX DETAIL (detail.ts): the ground's patches' [edge px, error px, quads a patch] (cdlod.ts TUNE: 24, 1, 16). */
+/** Seconds the sky's haze takes to follow the view's distance (to 1/e): where the point looked at jumps, the haze
+ *  moves over a few frames instead of in one. */
+const HAZE_EASE = 0.3;
+const MAX_LOD = [12, 0.5, 16];
+/** MAX DETAIL: the slab's shadow map's side, texels (tier 0's 4096). */
+const MAX_SHADOW = 8192;
 /** The longest the reveal's shader building may have taken (ms, this thread) for the antialias step to be offered. */
 const AA_STEP_BUILD_MS = 400;
 /** The most columns a cut face takes along one side where the island draws its own ground (`slab.faceStep`). */
@@ -135,6 +144,19 @@ function deviceInputs(renderer: unknown, canvas: HTMLCanvasElement, backend: 'we
       if (i) {
         adapter = [i.vendor, i.architecture, i.device, i.description].filter(Boolean).join(' ');
         fallback = i.isFallbackAdapter === true;
+      }
+      // Chrome names a WebGPU adapter by vendor and architecture only ('apple metal-3', 'amd rdna-3', 'nvidia
+      // pascal'), which the rule cannot class (every Mac read as unknown, an AMD APU and an MX as strong; the devices
+      // audit, October 28): WebGL's renderer string from a throwaway context names the part. Only where it names the
+      // same vendor, so a hybrid laptop's integrated part is not read for its discrete one.
+      try {
+        const probe = document.createElement('canvas').getContext('webgl2');
+        const ext = probe?.getExtension('WEBGL_debug_renderer_info');
+        const gl = probe ? String(probe.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : probe.RENDERER)) : '';
+        (probe?.getExtension('WEBGL_lose_context') as { loseContext(): void } | null)?.loseContext();
+        if (gl && i?.vendor && gl.toLowerCase().includes(i.vendor.toLowerCase())) adapter += ` ${gl}`;
+      } catch {
+        // the WebGPU string alone
       }
     }
   } catch {
@@ -243,6 +265,14 @@ async function build(
   governor: IslandGovernor,
   startTier: StartTier | null,
 ): Promise<IslandHandle> {
+  // MAX DETAIL (detail.ts): offline captures only; each limit lifted says so where it is read
+  const detailMax = maxDetail(q);
+  const lifted: string[] = [];
+  const pendings = new Set<() => number>();
+  const kept = new Map<string, { get: () => unknown; set: (v: unknown) => void }>();
+  /** device px a CSS px, at most: a visitor's canvas stops at 2; max detail's at 4 (a capture may supersample) */
+  const dprCap = detailMax ? 4 : 2;
+  if (detailMax) lifted.push(`shadows: the slab's map ${MAX_SHADOW} texels a side (tier 0's 4096); every map whole before the first frame`);
 
   // ---- the slab's numbers, from the heights' header or the island's own extent
   const meta = def.heights?.meta;
@@ -357,7 +387,12 @@ async function build(
   // holds the antialias; the floor's (THE FLOOR) for `def.antialiasStep` or FLOOR_AA on any MSAA island ?aa= leaves.
   const aaAsked = q.get('aa') as Antialias | null;
   const aaHeld = aaAsked !== null && ANTIALIASES.includes(aaAsked);
-  const islandAA: Antialias = aaHeld ? (aaAsked as Antialias) : (def.antialias ?? 'msaa');
+  // MAX DETAIL (detail.ts): SMAA, a post pass, in place of 4x MSAA, whose memoryless attachments on Apple's GPUs cannot
+  // hold a pass of max detail's geometry (Sand to sea's 36.5 M triangles lost the device: "Too much geometry to support
+  // memoryless render pass attachments"); a capture supersamples besides (flight-capture.mjs --ss)
+  const ownAA: Antialias = def.antialias ?? 'msaa';
+  const islandAA: Antialias = aaHeld ? (aaAsked as Antialias) : detailMax && ownAA === 'msaa' ? 'smaa' : ownAA;
+  if (detailMax && !aaHeld && ownAA === 'msaa') lifted.push('antialias: SMAA in place of 4x MSAA (whose attachments cannot hold max detail\'s geometry on Apple GPUs); the capture supersamples');
   const aaStep: Antialias | null = def.antialiasStep ?? null;
   governor.aaStep = islandAA === 'msaa' && !aaHeld && aaStep !== null;
   governor.aaFloor = islandAA === 'msaa' && !aaHeld;
@@ -365,8 +400,10 @@ async function build(
   /** The GPU's ms a drawn frame for the governor's report (?diag, ?gputime; WebGPU): from the frame's submission to
    *  the queue's completion (onSubmittedWorkDone), at most one in flight. Not three's timestamp queries: on this Mac
    *  (Metal) their passes overlap, and a frame the bench times at 8 ms summed to 170 to 310 ms (October 12). It is
-   *  the frame's GPU time where the GPU keeps up, and its time plus the queue's wait where it does not. */
-  const gpuQueue = backend === 'webgpu' && (q.has('diag') || q.has('gputime')) ? (renderer.backend as unknown as { device?: { queue?: { onSubmittedWorkDone(): Promise<void> } } }).device?.queue ?? null : null;
+   *  the frame's GPU time where the GPU keeps up, and its time plus the queue's wait where it does not. Under the
+   *  governor's sixty policy it is read on every WebGPU frame: the ladder steps up on it (?gputime=off for none). */
+  const gpuWanted = q.get('gputime') !== 'off' && (q.has('diag') || q.has('gputime') || governor.policy === 'sixty');
+  const gpuQueue = backend === 'webgpu' && gpuWanted ? (renderer.backend as unknown as { device?: { queue?: { onSubmittedWorkDone(): Promise<void> } } }).device?.queue ?? null : null;
   const gpuTimer = gpuQueue !== null;
   let gpuReading = false;
   const readGpu = (): void => {
@@ -482,7 +519,7 @@ async function build(
   const measureView = (): void => {
     view.centre.copy(rig.centre);
     view.distance = Math.max(1e-6, camera.position.distanceTo(view.centre));
-    const devicePx = Math.max(1, cssH * Math.min(window.devicePixelRatio || 1, 2));
+    const devicePx = Math.max(1, cssH * Math.min(window.devicePixelRatio || 1, dprCap));
     view.metresPerPixel = (2 * view.distance * Math.tan((camera.fov * Math.PI) / 360)) / devicePx;
     // the orbit's own angles; off the orbit, the line of sight's (degrees)
     const v = rig.view();
@@ -553,6 +590,21 @@ async function build(
     requestFrame: () => {
       dirty = true;
     },
+    detailMax,
+    lifted: (note) => {
+      if (detailMax && !lifted.includes(note)) lifted.push(note);
+    },
+    pending: (fn) => {
+      pendings.add(fn);
+      return () => pendings.delete(fn);
+    },
+    keepWithClock: (name, get, set) => {
+      const k = { get, set };
+      kept.set(name, k);
+      return () => {
+        if (kept.get(name) === k) kept.delete(name);
+      };
+    },
     forCompile: (fn) => {
       compileHooks.add(fn);
       return () => compileHooks.delete(fn);
@@ -618,10 +670,10 @@ async function build(
   // or a lab ?detail / ?relief=test). Elsewhere the one mesh stays: at the orbit the patches draw no fewer
   // triangles and were not faster on a busy GPU (October 8), so nothing changes for an island that has not asked.
   const wantPatches =
-    groundAsked === 'patches' || (def.detail?.length ?? 0) > 0 || !!spec?.relief || q.has('detail') || (groundAsked !== 'mesh' && q.get('relief') === 'test');
+    groundAsked === 'patches' || (def.detail?.length ?? 0) > 0 || !!spec?.relief || (q.has('detail') && !detailMax) || (groundAsked !== 'mesh' && q.get('relief') === 'test');
   if (!def.ground && heightfield && groundAsked !== 'mesh' && wantPatches) {
     const detail: DetailWindow[] = [...(def.detail ?? [])];
-    const labDetail = q.get('detail');
+    const labDetail = detailMax ? null : q.get('detail');
     if (labDetail) {
       const j = (await (await fetch(`${labDetail}.json`)).json()) as Omit<DetailWindow, 'bin'>;
       detail.push({ name: j.name, rect: j.rect, near: j.near, meta: j.meta, bin: `${labDetail}.bin` });
@@ -631,8 +683,11 @@ async function build(
       detail,
       datum,
       reliefScale: spec?.relief ? (spec.reliefScale ?? 0.1) : null,
-      tune: q.get('lod')?.split(',').map(Number),
+      // MAX DETAIL (detail.ts): the patches split to half a pixel's error from edges of 12 px (a visitor's 1 and 24),
+      // every detail window from the start
+      tune: q.get('lod')?.split(',').map(Number) ?? (detailMax ? MAX_LOD : undefined),
       drawnShadow: q.get('shadow') === 'drawn',
+      everyWindow: detailMax,
       casterGeometry: groundGeometry(heightfield, false),
       changed: () => {
         dirty = true;
@@ -640,6 +695,9 @@ async function build(
     });
     const mine = patches;
     disposeHooks.push(() => mine.dispose());
+    pendings.add(() => mine.pending());
+    if (detailMax && !q.has('lod')) lifted.push(`ground: patches split to ${MAX_LOD[1]} px of error from ${MAX_LOD[0]} px edges (was 1 and 24)`);
+    if (detailMax && detail.length) lifted.push(`ground: every detail window from the start (${detail.map((d) => d.name).join(', ')}), wherever the eye is (was within each one's near)`);
   }
   let surface: Ground | null = null;
   if (spec) {
@@ -776,8 +834,11 @@ async function build(
   // The governor's render scale (renderer.ts, the render scale): only the scene pass is drawn smaller and the output
   // upscales it to a canvas that stays at device pixels. ?scaler=canvas (lab): as before, the canvas made smaller
   // (its swap chain and every target made again at a step) and stretched by the browser.
+  // MAX DETAIL: the device's pixels up to 4 a CSS px (a capture at a higher device scale supersamples: drawn at 3 or 4
+  // and scaled down), where a visitor's canvas stops at 2.
   const scaleCanvas = q.get('scaler') === 'canvas';
-  const pixelRatio = (): number => Math.min(window.devicePixelRatio || 1, 2) * (scaleCanvas ? governor.spec.scale : 1);
+  if (detailMax && (window.devicePixelRatio || 1) > 2) lifted.push(`pixels: ${window.devicePixelRatio} a CSS px (a visitor's stop at 2)`);
+  const pixelRatio = (): number => Math.min(window.devicePixelRatio || 1, dprCap) * (scaleCanvas ? governor.spec.scale : 1);
   if (!scaleCanvas) frame.setScale(governor.spec.scale);
   /** The picture's height in pixels (what the patches' detail is chosen against): the scene pass's, not the canvas's. */
   const pictureHeight = (): number => (scaleCanvas ? canvas.height : Math.max(1, Math.floor(canvas.height * frame.scale)));
@@ -785,6 +846,11 @@ async function build(
     [cssW, cssH] = cssSize();
     renderer.setPixelRatio(pixelRatio());
     renderer.setSize(cssW, cssH, false);
+    // the governor's boosts for this window (governor.ts, THE SIXTY POLICY): only where the GPU is timed
+    if (!scaleCanvas) {
+      governor.setBoosts(canvas.width * canvas.height, Math.min(window.devicePixelRatio || 1, 2), gpuTimer);
+      frame.setScale(governor.spec.scale);
+    }
     rig.farFloor = farFor();
     rig.setAspect(cssW / cssH);
     frame.setAspect(cssW / cssH);
@@ -801,6 +867,8 @@ async function build(
   let drawCalls = 0;
   let triangles = 0;
   let seaTime = 0;
+  /** The view's distance the sky's haze starts from, eased toward ctx.view's (HAZE_EASE). */
+  let hazeDistance: number | null = null;
 
   /** ctx.view, and the island's onView hooks when the view has moved by 2% of the distance, or turned by a degree. */
   const updateView = (): void => {
@@ -834,12 +902,17 @@ async function build(
       // the page's veil (or lift) eases out well below its words' band, so it never reads as a line
       const bottom = (ctx.frame.top * 2.4) / Math.max(1, cssH);
       const halfDiagonal = Math.hypot(box.hw, box.hd);
-      sky.update(light.direction, { amount: ctx.frame.top > 0 ? ctx.frame.veil : 0, bottom }, view.distance - halfDiagonal, scene, renderer, t);
+      // the haze starts at the view's distance less the slab's half diagonal, eased toward it: the point looked at jumps
+      // where the line of sight crosses an edge (Sand to sea's cape, the sea 320 m past it), and the sky's haze and the
+      // sea's far picture under it stepped by 2% in a frame (October 30: Mallorca's intro at 0.85 and 1.2 s, live and
+      // recorded); a held view's is as before
+      hazeDistance = hazeDistance === null ? view.distance : hazeDistance + (view.distance - hazeDistance) * (1 - Math.exp(-Math.max(0, dt) / HAZE_EASE));
+      sky.update(light.direction, { amount: ctx.frame.top > 0 ? ctx.frame.veil : 0, bottom }, hazeDistance - halfDiagonal, scene, renderer, t);
       // ?sky= on an island that lights itself: its own fill would double the dome's light
       if (labSky && !night) light.fill.intensity = 0;
     }
     // the slab's map, and the near map fitted to this frame's view (light.ts)
-    light.update(governor.spec.shadow, camera, heightAt);
+    light.update(detailMax || (governor.detail >= 2 && governor.tier === 0) ? MAX_SHADOW : governor.spec.shadow, camera, heightAt);
     // the moving casters: only the near maps holding them are redrawn when they move (light.ts, Movers); under `dynamic` every map is redrawn whole
     light.moving(ctx.shadows.dynamic ? NO_MOVERS : ctx.shadows.moving);
     if (ctx.shadows.dynamic || shadowsOwed()) light.invalidate();
@@ -883,12 +956,15 @@ async function build(
       let moving = paused ? false : rig.update(dt);
       let landed: (() => void) | null = null;
       if (flight) {
-        // the descent's clock is the drawn frames' (dt is capped, so a long frame does not jump the camera)
+        // the descent's clock is the drawn frames' (dt is capped, so a long frame does not jump the camera); at the
+        // floor tier, a machine whose every frame may be long, up to half a second (a software renderer at 0.4 fps took
+        // 84 s for a 3.5 s descent; the devices audit, October 28)
         const end = flight.dir > 0 ? 1 : 0;
-        descentP = Math.min(1, Math.max(0, descentP + (flight.dir * dt) / flight.seconds));
+        const stepS = governor.tier >= FLOOR_TIER ? Math.min(0.5, lastDrawn ? (now - lastDrawn) / 1000 : 0) : dt;
+        descentP = Math.min(1, Math.max(0, descentP + (flight.dir * stepS) / flight.seconds));
         if (flight.fly) {
           rig.fly(descentP);
-          cover?.(descentP, ctx);
+          if (!matching) cover?.(descentP, ctx);
         }
         if (descentP === end) {
           landed = flight.done;
@@ -939,8 +1015,6 @@ async function build(
   let shot: { id: string; img: HTMLImageElement; position: [number, number]; src: string; decoded: boolean; tone: string | null; ready: Promise<boolean> } | null = null;
   /** what the window shows at the end (handle.arrival) */
   let arrived: ArrivalShown | null = null;
-  /** The widths of every photograph's renditions (/photos/<id>/<w>.webp; a photograph may lack the largest). */
-  const WIDTHS = [480, 960, 1440, 2200, 3200];
   /** How long the last 3D frame may hold at progress 1 for the photograph to decode, ms. */
   const SHOT_WAIT_MS = 4000;
   type ShotSpec = { id: string; size: [number, number] | null; k: number | null; centre: [number, number] | null; position: [number, number]; k1: number };
@@ -1021,7 +1095,8 @@ async function build(
     }
   };
   /** Start loading and decoding the cut's photograph, unseen: the least rendition that covers the window's device
-   *  pixels (the crop is a share of the photograph's width), a smaller one if that is missing. */
+   *  pixels (the crop is a share of the photograph's width; a cover's 4096 only by need: shot-width.ts), a smaller
+   *  one if that is missing. */
   const loadShot = (s: ShotSpec): void => {
     if (shot?.id === s.id) return;
     shot?.img.remove();
@@ -1040,9 +1115,8 @@ async function build(
     } catch {
       listed = undefined;
     }
-    const widths = listed?.length ? [...listed].sort((a, b) => a - b) : WIDTHS;
-    let i = widths.findIndex((w) => w >= need);
-    if (i < 0) i = widths.length - 1;
+    const widths = listed?.length ? [...listed].sort((a, b) => a - b) : [...SHOT_WIDTHS];
+    const i = shotIndex(widths, need);
     const base = (import.meta.env.BASE_URL ?? '/').replace(/\/$/, '');
     const one = { id: s.id, img, position: s.position, src: '', decoded: false, tone: null as string | null, ready: Promise.resolve(false) };
     one.ready = new Promise<boolean>((done) => {
@@ -1131,6 +1205,7 @@ async function build(
   };
   const ascend = (): Promise<void> => {
     if (!door || disposed || phase === 'orbit') return Promise.resolve();
+    if (matching) return matchBack();
     if (phase !== 'held') return phase === 'up' ? passage : passage.then(ascend);
     phase = 'up';
     uncover();
@@ -1149,6 +1224,7 @@ async function build(
   /** setView and setCamera take the camera out of a held descent. */
   const letGo = (): void => {
     if (phase !== 'held') return;
+    if (matching) endMatch();
     if (covered) uncover();
     setLayer(false, 0);
     hideShot();
@@ -1181,6 +1257,131 @@ async function build(
       dirty = true;
     };
   }
+  // THE MATCH (the manual, DESCENT, THE MATCH): the islands page's About panel (page/about.ts) flies the descent's
+  // own path to his vantage and holds the camera there, with no cover, no layer and no cut, and lays his photograph
+  // over the live canvas in the crop the cut would lay it, at a strength the page sets
+  /** a match is flying, held, or flying back */
+  let matching = false;
+  /** the photograph over the live canvas while a match is held: a copy of the cut's own <img> (its source, its crop) */
+  let matchShot: HTMLImageElement | null = null;
+  let matchStrength = 0.5;
+  /** the camera's lock as the match found it (the page's), given back at rest */
+  let matchLock = false;
+  /** the match travels; else it cuts to the end and back (reduced motion, the still tier) */
+  let matchFlies = true;
+  /** how long his photograph takes to come in at the end of a match, and to go at the start of the way back, ms */
+  const MATCH_IN_MS = 700;
+  const MATCH_OUT_MS = 250;
+  const dropMatchShot = (ms: number): void => {
+    const img = matchShot;
+    matchShot = null;
+    if (!img) return;
+    if (!ms) {
+      img.remove();
+      return;
+    }
+    img.style.transition = `opacity ${ms}ms ease`;
+    img.style.opacity = '0';
+    setTimeout(() => img.remove(), ms + 50);
+  };
+  const endMatch = (): void => {
+    matching = false;
+    dropMatchShot(0);
+  };
+  const matchFly = async (o: { photo?: ArrivalPhoto; lay?: boolean } = {}): Promise<boolean> => {
+    if (!door || disposed || phase !== 'orbit') return false;
+    if (o.photo?.id) offered = o.photo;
+    matching = true;
+    matchLock = rig.locked;
+    phase = 'down';
+    arrived = null;
+    rig.locked = true;
+    matchFlies = !governor.spec.still && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    flew = true;
+    // a cut's own photograph (the last frame is fitted to its crop); with `lay`, on a descent that ends on a colour,
+    // the one the page offers, covering the window about its middle (an island whose last pose is fitted so)
+    const spec: ShotSpec | null = cut
+      ? shotSpec()
+      : o.lay && offered
+        ? { id: offered.id, size: offered.size ?? null, k: null, centre: null, position: [0.5, 0.5], k1: 0 }
+        : null;
+    if (spec) loadShot(spec);
+    rig.beginFlight(vantage(), flightSeconds, heightAt);
+    if (matchFlies) {
+      passage = fly(1, flightSeconds, true);
+    } else {
+      descentP = 1;
+      rig.fly(1);
+      dirty = true;
+      passage = Promise.resolve();
+    }
+    await passage;
+    if (disposed || !matching || phase !== 'down') return false;
+    phase = 'held';
+    const s = shot;
+    if (!spec || !s || s.id !== spec.id) return false;
+    if (!s.decoded) {
+      const ok = await Promise.race([s.ready, new Promise<boolean>((r) => setTimeout(() => r(false), SHOT_WAIT_MS))]);
+      if (!ok || disposed || !matching || phase !== 'held') return false;
+    }
+    const img = s.img.cloneNode() as HTMLImageElement;
+    img.style.transition = 'none';
+    img.style.opacity = '0';
+    host.appendChild(img);
+    matchShot = img;
+    try {
+      await img.decode();
+    } catch {
+      /* the same source the cut decoded */
+    }
+    if (matchShot !== img) return false;
+    void img.offsetWidth;
+    img.style.transition = matchFlies ? `opacity ${MATCH_IN_MS}ms ease` : 'none';
+    img.style.opacity = String(matchStrength);
+    return true;
+  };
+  const matchBlend = (o: number): void => {
+    matchStrength = Math.min(1, Math.max(0, Number.isFinite(o) ? o : 0.5));
+    if (!matchShot) return;
+    matchShot.style.transition = 'none';
+    matchShot.style.opacity = String(matchStrength);
+  };
+  /** Back along the same path, in 0.6 of the time (ascend's), his photograph going as it starts; at rest the camera
+   *  is where the match found it and the lock as it was. A match still on its way down lands first. */
+  const matchBack = async (): Promise<void> => {
+    if (!matching || disposed) return;
+    if (phase === 'down') await passage;
+    if (!matching || disposed || phase === 'orbit') return;
+    if (phase === 'up') return passage;
+    phase = 'up';
+    dropMatchShot(matchFlies ? MATCH_OUT_MS : 0);
+    if (matchFlies) passage = fly(-1, flightSeconds * 0.6, true);
+    else {
+      descentP = 0;
+      passage = Promise.resolve();
+    }
+    const back = passage;
+    await back;
+    if (disposed || !matching) return;
+    rig.endFlight();
+    descentP = 0;
+    matching = false;
+    // the island's descent state at rest, as at the mount (Sand to sea's path is made again at the next Enter)
+    cover?.(0, ctx);
+    rig.locked = matchLock;
+    phase = 'orbit';
+    dirty = true;
+  };
+  const match = door
+    ? {
+        fly: matchFly,
+        blend: matchBlend,
+        back: matchBack,
+        state: (): 'orbit' | 'flying' | 'held' | 'back' => (!matching ? 'orbit' : phase === 'down' ? 'flying' : phase === 'held' ? 'held' : 'back'),
+        laid: (): boolean => matchShot !== null,
+        cuts: cut,
+      }
+    : undefined;
   // the lab's door: on /lab/island-<name>/ the Enter key plays the descent, holds two seconds and ascends
   const onLabKey = (e: KeyboardEvent): void => {
     if (e.key !== 'Enter' || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -1206,6 +1407,14 @@ async function build(
     }
   });
   rig.drift = !governor.spec.still;
+  // THE DETAIL RUNGS (governor.ts): the engine's own. From 1 the ground's patches split to half the error (max detail's
+  // tune has it already); at 2 the slab's shadow map is MAX_SHADOW a side (light.update, below). Islands add their own.
+  const detailNow = (level: number): void => {
+    patches?.errorScale(level >= 1 && !detailMax ? 0.5 : 1);
+    dirty = true;
+  };
+  detailNow(governor.detail);
+  const stopDetailWatch = governor.onDetail(detailNow);
   rig.onInput = () => {
     dirty = true;
   };
@@ -1420,7 +1629,8 @@ async function build(
     let done = false;
     const limit = new Promise<'late'>((res) => {
       const start = (): void => {
-        if (!done) timer = window.setTimeout(() => res('late'), HOLD_LIMIT_MS);
+        // (MAX DETAIL, detail.ts: no limit; a capture waits for everything the island holds for)
+        if (!done && !detailMax) timer = window.setTimeout(() => res('late'), HOLD_LIMIT_MS);
       };
       if (from) void from.then(start, start);
       else start();
@@ -1440,10 +1650,14 @@ async function build(
   /** The shadow maps drawn on every frame for a moment after the reveal (?settle=<ms>, default 1500): a near map
    *  drawn at the reveal could come out without the casters and, under a still camera, stay so until the view moved
    *  (Australia's cliff shadow off the beach after the warm sea's hold, about half the loads, headless; landing pass). */
+  // While paused (only the Wyoming room pauses the engine: at its mount, drawing its own frames) the moment asks for no
+  // frames of its own; a frame asked for in it still has its maps drawn. Its frames were drawn unseen, some 35 a
+  // second for the 1.5 s after the room's mount, over the room's film: 1.4 to 1.8 s of WebGPU work in the film's 2.2 s
+  // (wyfilm3, October 28).
   let shadowsUntil = 0;
   const shadowsOwed = (): boolean => {
     if (performance.now() >= shadowsUntil) return false;
-    dirty = true;
+    if (!paused) dirty = true;
     return true;
   };
   const pipelineCount = (): number => (renderer as unknown as { _pipelines?: { caches: Map<string, unknown> } })._pipelines?.caches.size ?? 0;
@@ -1689,7 +1903,7 @@ async function build(
       dirty = true;
       return ok;
     },
-    ...(door ? { descend, ascend, arrival: () => arrived } : {}),
+    ...(door ? { descend, ascend, arrival: () => arrived, match } : {}),
     setAntialias: (aa, coverage) => frame.setAntialias(aa, compileAll, coverage).then(() => {
       dirty = true;
       return frame.antialias;
@@ -1704,6 +1918,26 @@ async function build(
       lastDrawn = 0;
       governor.reset();
     },
+    clock: () => t,
+    setClock: (to, state) => {
+      if (!Number.isFinite(to)) return;
+      t = to;
+      seaTime = to; // the sea steps by the time passed since its last step: none for the jump itself
+      for (const [name, v] of Object.entries(state ?? {})) kept.get(name)?.set(v);
+      dirty = true;
+    },
+    clockState: () => Object.fromEntries([...kept].map(([name, k]) => [name, k.get()])),
+    readTone: (x, y, w, h) => {
+      if (disposed) return Promise.resolve(null);
+      dirty = true;
+      return frame.readTone(x / cssW, y / cssH, (x + w) / cssW, (y + h) / cssH);
+    },
+    pending: () => {
+      let n = 0;
+      for (const fn of pendings) n += Math.max(0, fn() || 0);
+      return n;
+    },
+    detail: () => ({ max: detailMax, lifted: [...lifted] }),
     bench: async (n = 120, o: BenchOptions = {}) => {
       const was = paused;
       paused = true;
@@ -1779,12 +2013,14 @@ async function build(
       document.removeEventListener('visibilitychange', onVisibility);
       dprQuery?.removeEventListener('change', onDpr);
       stopTierWatch();
+      stopDetailWatch();
       if (labDoor) window.removeEventListener('keydown', onLabKey);
       holdDescent = null;
       flight?.done();
       flight = null;
       layer?.remove();
       shot?.img.remove();
+      matchShot?.remove();
       rig.detach();
       if (noteTimer !== null) clearTimeout(noteTimer);
       note?.remove();

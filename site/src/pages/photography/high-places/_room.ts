@@ -14,9 +14,10 @@
 import type { RoomConfig, RoomItem } from '../../../components/room/room';
 import { content, type Photo } from '../../../lib/content';
 
-export const TITLE = 'High places';
+// (named Elevation and moved to /photography/elevation/ on October 29, 2026, his choice of the better name; /photography/high-places/ forwards there. The code keeps high-places as the room's id.)
+export const TITLE = 'Elevation';
 export const SUBLINE = 'Hallstatt · Meteora';
-export const HREF = '/photography/high-places/';
+export const HREF = '/photography/elevation/';
 
 export const SLOTS = {
   holdStill: 'hold-still',
@@ -188,6 +189,27 @@ export const LAYOUT: Part[] = [
   { id: 'climb', name: 'The night', label: 'Hallstatt · 27–28 April 2025', items: CLIMB },
   { id: 'colophon', items: [slot('colophon')] },
 ];
+
+/** The chapter card (components/room/ChapterRail.astro): the room's five parts, the rail's own (LAYOUT's names), each
+ *  from the start of its section. The card shows once the Sixty-eight frames band has left the window (OPENER_BAND):
+ *  the lake's chapter starts at the top of the page, where the opening photograph is. Meteora's lands where the rail's
+ *  own link lands (_MeteoraMist.astro, scroll-margin-top): three tenths of a screen in, the passage in the window and
+ *  its title up. */
+export const CHAPTERS = [
+  { id: 'lake', label: 'The lake', anchor: '#hallstatt' },
+  { id: 'afternoon', label: 'The afternoon', anchor: '#hallstatt-evening' },
+  { id: 'meteora', label: 'Meteora', anchor: '#meteora', offset: 0.3 },
+  { id: 'sunset', label: 'Sunset', anchor: '#sunset' },
+  { id: 'night', label: 'The night', anchor: '#climb' },
+];
+/** The opener the card waits for: the Sixty-eight frames band, which lies over the opening photograph (_HoldStill.astro). */
+export const OPENER_BAND = '[data-hold]';
+/** The rail's own list of the five parts (_Rail.astro) is the room's chapter list: its links take the mark and the
+ *  glide, and the card, which would repeat it at the rail's foot, stays out of sight (?chapters=card brings it back).
+ *  The rail's line the card goes with: the room's passages (the stack's band, the haze, the dusk and the climb) fade
+ *  the rail's lines out, by their opacity, while they have the window, and the card is away with them; and the water
+ *  and the haze ink each line by what lies under it, and the card takes the parts' ink. */
+export const RAIL_LINE = '.hp-rail__parts a';
 
 /** The photographs shown full bleed, the whole width of the column (the page gives them no side padding). */
 export const FULL_SCREEN: string[] = LAYOUT.flatMap((p) => p.items.flatMap((it) => (it.kind === 'photo' && it.size === 'screen' ? [it.id] : [])));

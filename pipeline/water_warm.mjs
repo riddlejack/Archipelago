@@ -138,7 +138,7 @@ for (const [fp, e] of Object.entries(entries)) {
     if (fp !== st.fp && existsSync(old)) rmSync(old);
   }
 }
-entries[st.fp] = { island, variant, url: rel, seconds: Math.round(st.seconds * 1000) / 1000, bytes: gz.length };
+entries[st.fp] = { island, variant, url: rel, seconds: Math.round(st.seconds * 1000) / 1000, bytes: gz.length, ...(st.portable ? { portable: st.portable } : {}) };
 const sorted = Object.fromEntries(Object.entries(entries).sort(([, p], [, q]) => (p.island + p.variant).localeCompare(q.island + q.variant)));
 writeFileSync(manifest, src.slice(0, m.index) + `export const WARM_STATES: Record<string, WarmEntry> = ${JSON.stringify(sorted, null, 2)};\n`);
 console.log(`warm-states.ts: ${Object.keys(sorted).length} entries`);

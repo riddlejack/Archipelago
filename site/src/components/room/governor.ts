@@ -23,6 +23,13 @@
 // 120 Hz screen one early frame after a late one then passed for 144 Hz, on-time frames could never count as
 // comfortable, and a tier once lost was not regained.
 //
+// The stills on a fast display (October 28, 2026; Jack: about 60 fps the floor). The steps to tiers 1 to 3 are judged
+// at the display's own rate, as above: a room's scroll-led canvases are drawn on every frame the compositor scrolls, and
+// one drawn slower than the scroll shakes (the two-rate rule). The step to the stills was too, so on a 144 Hz screen a
+// room whose layers took 9.4 ms at tier 3 stopped moving, where the same machine on a 60 Hz screen kept moving at full
+// rate. The stills are now judged against 60 Hz, or the display's period where that is longer: a room goes still only
+// where it cannot keep 44 frames a second. ?policy=old: as before.
+//
 // Debug: ?tier=2 holds a tier; ?governor logs each change to the console.
 
 export const TIER_MAX = 4;
@@ -50,6 +57,8 @@ class Governor {
   private good = 0;
   private slowRun = 0;
   private fails = new Map<number, number>();
+  /** ?policy=old: the stills judged at the display's own period, as before October 28 */
+  private oldStills: boolean;
   private listeners: Listener[] = [];
   changes: { at: number; from: number; to: number; why: string }[] = [];
 
@@ -59,6 +68,7 @@ class Governor {
     this.forced = t !== null && /^[0-4]$/.test(t) ? Number(t) : null;
     if (this.forced !== null) this.tier = this.forced;
     this.log = q.has('governor');
+    this.oldStills = q.get('policy') === 'old';
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => this.reset());
   }
 
@@ -105,7 +115,10 @@ class Governor {
     // the still frames (tier 4) only when most frames run at half rate or worse at tier 3
     const slow = med > P * 1.35 || (p75 > P * 1.6 && mean > P * 1.25);
     this.slowRun = slow ? this.slowRun + 1 : 0;
-    const enough = this.tier + 1 >= TIER_MAX ? this.slowRun >= 2 && med > P * 1.35 : this.slowRun >= 2;
+    // the stills (the last step): against 60 Hz, or the display's period where that is longer (the stills on a fast
+    // display, above)
+    const stillP = this.oldStills ? P : Math.max(P, 1000 / 60);
+    const enough = this.tier + 1 >= TIER_MAX ? this.slowRun >= 2 && med > stillP * 1.35 : this.slowRun >= 2;
     if (slow && enough && this.tier < TIER_MAX) {
       this.slowRun = 0;
       this.fails.set(this.tier, (this.fails.get(this.tier) ?? 0) + 1);

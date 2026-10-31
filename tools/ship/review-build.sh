@@ -18,7 +18,9 @@ set -euo pipefail
 M="$HOME/Documents/ChatGPT/Personal Website"
 T=${1:?tree}; O=${2:?out}; REF=${3:-main}
 [[ "$(cd "$T" && pwd -P)" == "$(cd "$M" && pwd -P)" ]] && { echo "refusing to build in main's tree" >&2; exit 2; }
-git -C "$T" checkout -q --detach "$REF"
+# forced: the tree's site/public is the last build's clone of main's working tree, whose untracked files (the kit's
+# fonts until main tracked them, October 21) would otherwise stop the checkout; the tree is used for nothing else
+git -C "$T" checkout -q -f --detach "$REF"
 rm -rf "$T/site/public" && cp -Rc "${PUBLIC_FROM:-$M/site/public}" "$T/site/public"
 git -C "$T" checkout -q -- site/public   # tracked files as committed at REF
 [[ -e "$T/site/node_modules" ]] || ln -s "$M/site/node_modules" "$T/site/node_modules"

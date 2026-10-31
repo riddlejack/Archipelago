@@ -4,7 +4,9 @@
 //
 // WHAT IT IS BUILT FROM
 //   Sailko's photograph of this gallery taken level with it from the bell tower, "Santa maria del fiore, doccione 01"
-//     (CC BY 2.5), https://commons.wikimedia.org/wiki/File:Santa_maria_del_fiore,_doccione_01.JPG : the corbels in
+//     (its page offers GFDL, CC BY-SA 3.0 or CC BY 2.5, the reuser's choice; taken under CC BY 2.5 and credited so in
+//     the colophon, which names the use: none of the photograph's pixels are shown, the gallery is modelled after what
+//     it shows), https://commons.wikimedia.org/wiki/File:Santa_maria_del_fiore,_doccione_01.JPG : the corbels in
 //     three tiers, each ending in a rolled nose and standing farther out than the one under it, their cheeks cut with
 //     two sunk squares to a tier; a red marble abacus on each; on the abaci a white arcade, one pointed arch with a
 //     cusp each side to a bay, sunk triangles of the green in its spandrels and cusps, the vault behind each arch as
@@ -13,7 +15,7 @@
 //     corbels' feet.
 //   Sgrilli's engraved profile of it, "C. Ringhiera di Marmi", on plate XIII of B. S. Sgrilli, Descrizione e studj
 //     dell'insigne fabbrica di S. Maria del Fiore (Florence, 1733), after G. B. Nelli (Rijksmuseum RP-P-OB-39.197,
-//     public domain), https://commons.wikimedia.org/wiki/File:Dwarsdoorsnede_van_gewelf_en_zijbeuk_van_de_Santa_Maria_del_Fiore_te_Florence,_RP-P-OB-39.197.jpg :
+//     "Fig. XIII A", https://hdl.handle.net/10934/RM0001.COLLECT.65839, public domain), https://commons.wikimedia.org/wiki/File:Dwarsdoorsnede_van_gewelf_en_zijbeuk_van_de_Santa_Maria_del_Fiore_te_Florence,_RP-P-OB-39.197.jpg :
 //     the order of the parts from the sill to the coping and their shares of the height.
 //   Its height: the builders' own figure for the tribunes' gallery of corbels and parapet, 4 3/4 braccia (2.77 m),
 //     November 1404, in C. Guasti, Santa Maria del Fiore (Florence, 1887), document 425,

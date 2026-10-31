@@ -40,7 +40,7 @@
     min-height: 30px;
     padding: 7px 0 0;
     box-sizing: border-box;
-    font: 400 12px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: 400 12px/1.5 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     color: var(--ink-muted);
   }
   .exp__lead {
@@ -49,7 +49,7 @@
   }
   .exp__read {
     flex: none;
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: var(--nums, tabular-nums);
     letter-spacing: 0.02em;
   }
   @media (max-width: 959px) {

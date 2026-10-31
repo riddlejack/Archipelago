@@ -7,6 +7,7 @@
 // (_HoldStill.astro) and the water ground lies under both sections from its foot (_lake.ts mounts the two lab pieces;
 // _WaterCall.astro is the water's own title). From Meteora on, the ground is still the plain live ambient.
 import Room from '../../../components/room/Room.astro';
+import ChapterRail from '../../../components/room/ChapterRail.astro';
 import SiteHead from '../../../components/SiteHead.astro';
 import { share } from '../../../lib/share';
 import { initialAmbient } from '../../../components/room/room';
@@ -26,7 +27,7 @@ import Colophon from './_Colophon.astro';
 // (_night.ts lays the afternoon's sky, mounts the band and holds its stage as the night behind what follows)
 import EveningCall from './_EveningCall.astro';
 import Night from './_Night.astro';
-import { FULL_SCREEN, PHOTO, SLOTS, TITLE, highPlacesRoom, roomPhotos } from './_room';
+import { CHAPTERS, FULL_SCREEN, OPENER_BAND, PHOTO, RAIL_LINE, SLOTS, TITLE, highPlacesRoom, roomPhotos } from './_room';
 
 const room = highPlacesRoom();
 const amb = initialAmbient(room, displayable().filter((p) => p.id === PHOTO.stack));
@@ -40,13 +41,27 @@ const screenCss = `@media (min-width: 960px){${FULL_SCREEN.map((id) => `.room[da
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <SiteHead share={share('high-places', title)} />
+    {/* the room is not painted until its arrival has been set (components/room/Room.astro, #arrival-ready) */}
+    <link rel="expect" href="#arrival-ready" blocking="render" />
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content={amb.hex} />
     <title>{title}</title>
     <style is:inline set:html={screenCss}></style>
+    {/* The room's switches of October 28, 2026, on the root before the first paint (the styles read them):
+        ?stack=on, the 68 frames building into the opening photograph (_HoldStill.astro, _lake.ts);
+        ?climbpace=1x, the dusk and the climb at their pace before (_Night.astro, lab/_high-places-climb.ts) */}
+    <script is:inline>
+      (function () {
+        var q = new URLSearchParams(location.search);
+        var r = document.documentElement;
+        if (q.get('stack') === 'on') r.dataset.hpStack = 'on';
+        if (q.get('climbpace') === '1x') r.dataset.hpClimbpace = '1x';
+      })();
+    </script>
   </head>
   <body style={`background:${amb.hex}`}>
     <Room room={room} photos={roomPhotos()}>
+      <ChapterRail slot="chapters" chapters={CHAPTERS} opener={OPENER_BAND} foot="#colophon" follow={RAIL_LINE} list={RAIL_LINE} />
       <HoldStill slot={SLOTS.holdStill} />
       <MeteoraMist slot={SLOTS.mist} />
       <MeteoraRock slot={SLOTS.rock} />
@@ -128,8 +143,13 @@ const screenCss = `@media (min-width: 960px){${FULL_SCREEN.map((id) => `.room[da
   .room[data-room='high-places'] #hallstatt-evening > h2.visit__label {
     padding-top: 150px;
   }
-  /* room under the alpenglow photograph for the pink to stay and the dusk to come down (Jack, October 5, 2026) */
+  /* room under the alpenglow photograph for the pink to stay and the dusk to come down (Jack, October 5, 2026); two
+     thirds of a screen since October 28, 2026, when the dusk and the climb under it went twice as fast and two thirds
+     as long (_Night.astro), a whole screen with ?climbpace=1x */
   .room[data-room='high-places'] #sunset {
+    padding-bottom: 67vh;
+  }
+  :root[data-hp-climbpace='1x'] .room[data-room='high-places'] #sunset {
     padding-bottom: 100vh;
   }
   .room[data-room='high-places'] #colophon {
@@ -213,6 +233,11 @@ const screenCss = `@media (min-width: 960px){${FULL_SCREEN.map((id) => `.room[da
   }
   .room[data-room='high-places'] :is(.hp-rail__places, .hp-rail__parts li, .hp-rail__section, .rail__now) {
     opacity: calc(var(--water-o, 1) * var(--hp-rail-o, 1));
+  }
+  /* (the rail's way out, components/room/Room.astro: away and inked with the rail's lines, here and in the evening,
+     _Night.astro's --eve-o; its own fade, once the band has gone, is Room.astro's) */
+  .room[data-room='high-places'] .rail .rail__out {
+    --rail-out-o: calc(var(--water-o, 1) * var(--hp-rail-o, 1) * var(--eve-o, 1));
   }
   /* Where the afternoon's light arrives on the water under the rail (lab/_high-places-dawn.ts, TURN_X), each line of
      the rail and each piece of the instrument is in pure white or the room's black, by the water under its words

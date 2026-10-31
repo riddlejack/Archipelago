@@ -34,7 +34,19 @@
 // ADDRESS: &az= &el= &dist= the first view; &sagePx= &grassPx= &sageTris= &treeTris= the plants' cuts and budgets;
 // &fartrees=old the trees' clumps from round three's handover (100 to 230 m), not FAR_HAND's (past the slab's far edge,
 // for trees under FAR_HAND_PX's 24 to 32 px a metre: farther than about 130 to 175 m); &fartrees=all FAR_HAND at any size;
-// &handKeep= the share of their blades those trees keep (FAR_HAND_KEEP, 0.7);
+// &handKeep= the share of their blades those trees keep (FAR_HAND_KEEP, 0.7); &willowDetail= &cottonwoodDetail=
+// those kinds' factor on their size for their level of detail (KIND_DETAIL: 3, max detail's, and 2; 1 is before October 29);
+// &stones3d=0 the bar's stones painted only, not stood up (cobbles.ts; before October 30), &stones3d=check the stones as
+// flat magenta discs over their paint in green, to see that the two agree; &stonesPx=<lo>,<hi> the stones' relief from
+// none to whole between these radii on screen (device px; cobbles.ts FADE_PX), &stonesPeb=<k> the pebbles' at k times
+// those (PEB_FADE), &stoneSets=cobbles the pebbles painted, &stoneShade=0 no shade of the stones on each other,
+// &stonesWatch=1 counts in __wyoming.info() the stones that come in already standing (pops), &stonePlants=0 no shade of
+// the sage on the stones;
+// &shore=0 no stony margin on the banks away from the bar (bar.ts shoreHand; before October 29); &grassTint=0 the
+// tufts straw on the meadow too (MEADOW_TUFT); &grassWhole=0 the tufts thinned as the shrubs are, not left out whole
+// (sage/lod.ts GRASS_WHOLE, 0.4; both before October 29); &grassReach=0 the tufts as before October 30: handed to the
+// sage's far level from 480 device px a metre (8.7 m at his window) though grass has no far cards, so none was seen past
+// it, and each blade drawn at its own width however thin on screen (sage/materials.ts FAR GRASS; the room's mount sets it);
 // &graze=8 the sage's far cards cut as the sight line grazes as the module's own (GRAZE_BEND's 4 keeps the far stand);
 // &sage=0 &trees=0 &still=0 &near=0 to take a part off; &world=all round two's whole valley; &below=valley; ?t= freezes
 // island time; &hold=0 lets the plants fill over the first frames (the old way; by default the first frame holds
@@ -52,13 +64,16 @@ import { mountWorld, type FarWorld } from './far';
 import { makeUniforms, type GroundUniforms } from './ground';
 import { trueCut, type Rect } from './remap';
 import { createSage, placeFromField, prepareSage, warmSage, type Placement, type PreparedSage, type Raster, type Sage } from './sage';
+import { GRASS_MIN_PX } from './sage/lod';
+import { GRAZE0, GRAZE1 } from './sage/materials';
 import { latticeGround } from './sage/lattice-ground';
 import { Terrain, loadSheets, type Coarse, type Derived, type Fine, type Sheets } from './sheets';
 import { makeHour, type Hour } from './sky';
 import { makeBendSky, makeValley, valleyStops, type Valley } from './valley';
-import { FAR_HAND, FAR_HAND_KEEP, FAR_HAND_PX, createTrees, warmTrees, type Trees } from './trees';
+import { FAR_HAND, FAR_HAND_KEEP, FAR_HAND_PX, KIND_DETAIL, createTrees, warmTrees, type Trees } from './trees';
 import { barOver, loadFlow, riverMaterial, riverMesh } from './river';
-import { barCobbles, driftWood, loadBarSheet, type DriftPiece } from './bar';
+import { barCobbles, driftWood, loadBarSheet, shoreHand, type DriftPiece } from './bar';
+import { FADE_PX, MAX_FADE_PX, PEB_FADE, createCobbles, type Cobbles } from './cobbles';
 import { downVantage, poseVantage, type Pose, type Vantage } from './views';
 import { farAir } from './world';
 import { makeLip } from './lip';
@@ -72,7 +87,7 @@ import trailDoc from './data/riders.json';
 const drawn = new Vector2();
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const { float, max, min, mix, normalize, positionLocal, smoothstep, texture, vec3, vec4 } = TSL as any;
+const { clamp, float, length, max, min, mix, normalize, positionLocal, smoothstep, texture, uniform, vec2, vec3, vec4 } = TSL as any;
 type N = any;
 
 /** For looking: &cu_<name>=<number> sets any number of the cumulus' parameters (cumulus.ts CUMULUS). */
@@ -116,6 +131,13 @@ export const BEND_POSE: Pose = {
  * bar matching between the two. Laid on the ground's colour by the bake's `meadow` mask.
  */
 const MEADOW = [0.38, 0.48, 0.23] as const;
+/**
+ * The same on the tufts of grass that stand on the meadow (sage, SageOptions.grassTint; their seed heads keep their
+ * straw), 1.3 times the ground's: a sunlit blade over the meadow's mean, which has its shade and soil in it. Drawn
+ * straw over the meadow's green, the tufts a few metres from the eye stood out from it as a pale ring that ended
+ * where they were thinned away (Jack, October 29: grass drew only in a ring close around the viewer).
+ */
+const MEADOW_TUFT = [MEADOW[0] * 1.3, MEADOW[1] * 1.3, MEADOW[2] * 1.3] as const;
 
 /**
  * The sage's far cards' cut where the sight line grazes the ground, as a factor on its 1.5 device px a metre (sage/
@@ -196,7 +218,7 @@ function closeMask(src: Uint8Array, w: number, h: number, r: number): Uint8Array
 }
 
 /** The bend's own sheets beside the creek's six (pipeline/wyoming_bend.py masks): cut banks and the floodplain's meadow. */
-async function loadBendPlace(base: string): Promise<Place & { bank: Uint8Array; meadow: Uint8Array }> {
+async function loadBendPlace(base: string, shoreOn = true): Promise<Place & { bank: Uint8Array; meadow: Uint8Array; shore: Float32Array }> {
   const n = LAT.width * LAT.height;
   const [pl, bank, meadow] = await Promise.all([loadPlace(base, LAT), loadMask(`${base}bank.png`, n), loadMask(`${base}meadow.png`, n)]);
   const m = pl.masks;
@@ -204,6 +226,18 @@ async function loadBendPlace(base: string): Promise<Place & { bank: Uint8Array; 
   // along the bar (his frame's drift logs and tufts) painted as hard olive stripes; the paint is closed over 1.5 m (a
   // dilation then an erosion of the gravel mask), the grass layer that places the tufts keeps them
   m.gravel = closeMask(m.gravel, LAT.width, LAT.height, 3);
+  await yieldMain();
+  // the shore (bar.ts shoreHand): every bank's stony margin, up to about 30 cm over the water and gone by 65; no tuft
+  // or bush is placed on it (Jack, October 29: odd holes in the stony margin)
+  const shore = shoreOn ? shoreHand(pl.bed, pl.surface, pl.channel, LAT) : new Float32Array(n).fill(NaN);
+  for (let k = 0; k < n; k++) {
+    const h = shore[k];
+    if (!(h >= 0) || m.wet[k] > 127) continue;
+    const t = Math.min(1, Math.max(0, (h - 0.3) / 0.35)), b = 1 - t * t * (3 - 2 * t);
+    if (b <= 0) continue;
+    m.grass[k] = Math.round(m.grass[k] * (1 - b));
+    m.sage[k] = Math.round(m.sage[k] * (1 - b));
+  }
   await yieldMain();
   // the cut banks are bare (no plant is placed on them, and the ground's own bare earth shows): with the tracks
   for (let k = 0; k < n; k++) if (bank[k] > m.tracks[k]) m.tracks[k] = bank[k];
@@ -217,7 +251,7 @@ async function loadBendPlace(base: string): Promise<Place & { bank: Uint8Array; 
     const t = Math.min(1, Math.max(0, (sm[k] - 0.3) / 0.3));
     pl.rabbit[k] = (0.05 + 0.12 * (m.tracks[k] / 255)) * t * t * (3 - 2 * t) * (1 - meadow[k] / 255) * (1 - m.gravel[k] / 255);
   }
-  return { ...pl, bank, meadow };
+  return { ...pl, bank, meadow, shore };
 }
 
 /**
@@ -306,6 +340,50 @@ function waterMeshBend(p: Place, rect: Rect, e0: number, n0: number): BufferGeom
  * 12 beyond about 110 m, so a wheel-out from the low first view also tilts the camera up and shows the island whole.
  * That is camera motion tied to his zoom; the default moves only where his own drag takes it.
  */
+/** MAX DETAIL (detail.ts): the sage's and trees' level of detail as if the picture were this many times as tall, and
+ *  the triangle budget each then has (none of a capture's views reaches it). */
+const MAX_PLANTS = 3;
+const MAX_PLANT_TRIS = 40_000_000;
+/** MAX DETAIL: the world past the slab (far.ts) within this many triangles (a visitor's 2,000,000), the cumulus' march
+ *  in this many steps (CUMULUS' 40). */
+const MAX_WORLD_TRIS = 8_000_000;
+const MAX_CLOUD_STEPS = 96;
+/** THE DETAIL RUNGS (governor.ts): factors on what build set. trees: the trees' level of detail (debug.detail, was 1:
+ *  a far tree keeps its blades by the square of it, each drawn smaller, and a near one hands over to its clumps that
+ *  much farther; FAR_HAND_PX's band moves with it, so the far belt is blades where it was); treeTris: their triangle
+ *  budget (was VIEW.treeTris); keep: how much of the way from FAR_HAND_KEEP's 0.7 of the far belt's blades to all of
+ *  them (was 0); sage: the sage's level of detail over its WIDE 1.25 (was 1: more blades in the middle distance, its
+ *  far cards handed over to as plants that much farther); sageTris: its triangle budget (was VIEW.sageTris). Chosen
+ *  from round seven's costs (trees/index.ts FAR_HAND_KEEP), not yet timed at his window (October 29).
+ *  ?wyrung=trees,treeTris,keep,sage,sageTris (lab) puts one set at rungs 1 and 2, ten numbers rung 1's then rung 2's,
+ *  to time others without a build. */
+interface RungLift {
+  trees: number;
+  treeTris: number;
+  keep: number;
+  sage: number;
+  sageTris: number;
+}
+const RUNG_LIFTS: RungLift[] = [
+  { trees: 1, treeTris: 1, keep: 0, sage: 1, sageTris: 1 },
+  // 1: the far trees (lumpy, to Jack): about 2.8 times the far belt's blades (1.4 squared, and all of them, not 0.7),
+  // each that much smaller; the sage a little (1.1: about 1.2 times its blades)
+  { trees: 1.4, treeTris: 1.7, keep: 1, sage: 1.1, sageTris: 1.25 },
+  // 2: the far trees at 1.8 (about 4.6 times their blades) and the middle distance's sage at 1.3 (1.7 times)
+  { trees: 1.8, treeTris: 2.6, keep: 1, sage: 1.3, sageTris: 1.75 },
+];
+/** THE DETAIL RUNGS: seconds over which a rung's lifts come in or go (no pop: the trees are chosen each frame of it). */
+const RUNG_EASE = 0.6;
+/** STEPPED DOWN (October 29): the far sage's card cut in the scene pass's own pixels a metre from half scale down (at
+ *  full scale the creek's, sagePx; eased between); the canvas's cut is that over the scale, never under sagePx.
+ *  ?farcut=<from half scale down> (lab), ?farcut=off the cut as before (canvas pixels whatever the scale). */
+const STEP_CUT_HALF = 3;
+/** The stepped-down far sage's paint (the ground phase, SATELLITE): the crowns' albedo and how much of the light their
+ *  shade beside them takes, set so the field at his zoomed-out view at half scale has the mean colour of the cards'
+ *  field at full scale (October 29: 128, 138, 132 against 131, 138, 133 in sRGB over the field west of the river;
+ *  earth.ts's near crown, 0.215, 0.228, 0.175 at 0.45, came out 136, 145, 140). ?sat=r,g,b,shade (lab). */
+const SAT_TONE: [number, number, number] = [0.19, 0.205, 0.14];
+const SAT_SHADE = 0.85;
 const VIEW = { fov: 32, target: [-1560, 1410] as [number, number], targetUp: -29.96, azimuth: 6, elevation: 3.5, distance: 40, minElevation: 3, maxElevation: 90, minDistance: 20, maxDistance: 1100, sagePx: 1.5, grassPx: 60, sageTris: 450_000, treeTris: 600_000 };
 
 export interface BendDeps {
@@ -348,6 +426,8 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
   let T: PlaceTextures | null = null;
   let world: FarWorld | null = null;
   let U: GroundUniforms | null = null;
+  /** the stepped-down far sage's paint (SATELLITE): its band in the pass's pixels a metre, set each frame by the build */
+  let sat: { lo: N; hi: N; tone: N; shade: N } | null = null;
   let light: Light | null = null;
   let hour: Hour | null = null;
   let valleyOf: Valley | null = null;
@@ -356,6 +436,9 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
   let meshH: ((e: number, n: number) => number) | null = null;
   /** the slab's mesh as drawn, for the plants' shade to lie on (sage/lattice-ground.ts) */
   let slabGeo: BufferGeometry | null = null;
+  /** the bar's cobbles as stones (cobbles.ts), laid in ground(), kept about the eye by the build's frames */
+  let cobbles: Cobbles | null = null;
+  const stonesArg = q.get('stones3d');
   let placement: Placement | null = null;
   // the sage's library, placement, cells and far blocks, made ready in workers beside the ground (sage/prepare.ts)
   let prep: PreparedSage | null = null;
@@ -493,9 +576,21 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       const sdT = ctx.sunDirection;
       const terrainP = sheetsP.then((s) => deriveTerrain(s, [sdT.z, sdT.x, sdT.y], q.get('wymount') !== 'old' && q.get('terrain') !== 'main'));
       terrainP.catch(() => undefined); // (awaited below)
-      const [sheets, pl, flow, barHand] = await Promise.all([sheetsP, loadBendPlace(base), loadFlow(`${base}flow.png`), barArg === 'cobble' ? loadBarSheet(`${base}bar.png`, LAT) : Promise.resolve(null)]);
+      const shoreCells = new Uint8Array(LAT.width * LAT.height);
+      const [sheets, pl, flow, barHand] = await Promise.all([sheetsP, loadBendPlace(base, q.get('shore') !== '0'), loadFlow(`${base}flow.png`), barArg === 'cobble' ? loadBarSheet(`${base}bar.png`, LAT) : Promise.resolve(null)]);
       ctx.onDispose(() => flow.tex.dispose());
-      if (barHand) ctx.onDispose(() => barHand.dispose());
+      if (barHand) {
+        ctx.onDispose(() => barHand.dispose());
+        // the shore's height over the water where the bar's sheet has none (bar.ts shoreHand); ?shore=0 as before
+        {
+          const d = barHand.image.data as Uint8Array;
+          for (let k = 0; k < d.length; k++) {
+            const h = pl.shore[k];
+            if (d[k] === 255 && h >= 0 && h < 2.54) { d[k] = Math.round(h * 100); shoreCells[k] = 1; }
+          }
+          barHand.needsUpdate = true;
+        }
+      }
       place = pl;
       lap('fetch and decode ms');
       mark('sheets and place loaded');
@@ -550,9 +645,10 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         const t0c = performance.now();
         cumulus = makeCumulus(
           { sun: sunReal, e0: cut.e0, n0: cut.n0, clear, rays: shaftDeck },
-          { ...CUMULUS, ...cuTune(q), centre, wind: [WIND.speed * tw[0], WIND.speed * tw[1]], scale: num('cloudScale', CUMULUS.scale), steps: num('cloudSteps', CUMULUS.steps) },
+          { ...CUMULUS, ...cuTune(q), centre, wind: [WIND.speed * tw[0], WIND.speed * tw[1]], scale: num('cloudScale', CUMULUS.scale), steps: num('cloudSteps', ctx.detailMax ? MAX_CLOUD_STEPS : CUMULUS.steps) },
         );
         timings['cumulus ms'] = Math.round(performance.now() - t0c);
+        if (ctx.detailMax && !q.has('cloudSteps')) ctx.lifted(`wyoming cumulus: marched in ${MAX_CLOUD_STEPS} steps (was ${CUMULUS.steps})`);
         clouds = cumulus;
       } else if (rays) clouds = makeClouds({ ...CLOUDS });
       if (clouds) {
@@ -575,14 +671,16 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       const domeOf = cum ? (d: N): N => cum.clear(vec3(d.z, d.x, d.y)) : core ? (d: N): N => core.at(d) : null;
       const valley = (valleyOf = makeValley(core ? domeOf : null, deckArg === '0' ? null : hour, (d: N): N => air.sky(d), undefined, undefined, q.get('below') === 'valley' ? 'valley' : 'air'));
       await yieldMain();
-      const w = (world = mountWorld(ctx, { terrain, derived, rect, e0: cut.e0, n0: cut.n0, air: farAir(q, AIR_BEND), clouds, instant: WORLD_UTC, behind: core ? valley.behind : null, tetons: q.get('world') !== 'all' }));
+      const w = (world = mountWorld(ctx, { terrain, derived, rect, e0: cut.e0, n0: cut.n0, air: farAir(q, AIR_BEND), clouds, instant: WORLD_UTC, behind: core ? valley.behind : null, tetons: q.get('world') !== 'all', ...(ctx.detailMax ? { budget: MAX_WORLD_TRIS } : {}) }));
+      if (ctx.detailMax) ctx.lifted(`wyoming world past the slab: within ${MAX_WORLD_TRIS / 1e6}M triangles (was 2M)`);
       lap('world ms');
       await yieldMain();
       const tex = (T = placeTextures(pl, LAT));
       // the meadow in the second sheet's free channel (b), for the ground's colour below
       {
         const d = tex.b.image.data as Uint8Array;
-        for (let k = 0; k < pl.meadow.length; k++) d[k * 4 + 2] = pl.meadow[k];
+        // (and the shore's cells, bar.ts shoreHand, as 0 in its alpha: the bar's stones draw them with two taps)
+        for (let k = 0; k < pl.meadow.length; k++) { d[k * 4 + 2] = pl.meadow[k]; if (shoreCells[k]) d[k * 4 + 3] = 0; }
         tex.b.needsUpdate = true;
       }
       ctx.onDispose(() => {
@@ -614,12 +712,73 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       }
       // the bar: river cobble grown stone by stone from its lie and its height over the water (bar.ts, round three,
       // builder W2); &bar=mottle builder W's mottled paint (river.ts barOver), &bar=paint the ground's own
-      if (barHand) gm.colorNode = barCobbles(gm.colorNode as N, { L: light, T: tex, lat: LAT, noise: w.textures.noise, hand: barHand, e0: cut.e0, n0: cut.n0, centre, flatOnly: q.get('barFar') === '1' });
+      // (the stones' relief's sizes on screen, cobbles.ts)
+      const fadeAsked = (q.get('stonesPx') ?? '').split(',').map(Number);
+      const fadePx: [number, number] = fadeAsked.length === 2 && fadeAsked.every(Number.isFinite) ? (fadeAsked as [number, number]) : ctx.detailMax ? MAX_FADE_PX : FADE_PX;
+      const pebFade = num('stonesPeb', PEB_FADE);
+      if (barHand) gm.colorNode = barCobbles(gm.colorNode as N, { L: light, T: tex, lat: LAT, noise: w.textures.noise, hand: barHand, e0: cut.e0, n0: cut.n0, centre, flatOnly: q.get('barFar') === '1', mark: stonesArg === 'check' });
       else if (barArg === 'mottle') gm.colorNode = barOver(gm.colorNode as N, { L: light, T: tex, lat: LAT, noise: w.textures.noise, e0: cut.e0, n0: cut.n0 });
+      // ---- SATELLITE: the far sage stepped down (the build's STEPPED DOWN). Where a governor step has handed shrubs over
+      // from their cards (a shrub's size in the pass's pixels a metre between the full scale's cut, lo, and the step's,
+      // hi), the ground paints the placement's own crowns from its map (gmap B: each crown a disc, half a metre a texel,
+      // mipmapped, so a smaller pass reads their share over its pixel as a photograph from above does), in the far
+      // cards' tone, each with its shade beside it away from the sun (as earth.ts lays the near crowns' shade). Outside
+      // that band (always at full scale, where lo is hi) the ground is as it was.
+      if (gmap) {
+        const satAsked = q.get('sat')?.split(',').map(Number);
+        const satOk = !!satAsked && satAsked.length === 4 && satAsked.every(Number.isFinite);
+        const s = (sat = { lo: uniform(1), hi: uniform(1), tone: uniform(new Vector3(...(satOk ? satAsked!.slice(0, 3) as [number, number, number] : SAT_TONE))), shade: uniform(satOk ? satAsked![3] : SAT_SHADE) });
+        const P = vec3(positionLocal.z.add(cut.e0), positionLocal.x.add(cut.n0), positionLocal.y);
+        const g = gmap.geo;
+        const crownAt = (o: N): N => texture(gmap.tex, vec2(P.x.add(o.x).sub(g[0]).mul(g[2]), P.y.add(o.y).sub(g[1]).mul(g[3]))).b;
+        const toEye = Us.camReal.sub(P), far = max(length(toEye), 1);
+        const ppm = Us.pxPerRad.div(far);
+        // the cards' own cuts at this foot (sage/materials.ts grazeCut): the full scale's rises as the sight line grazes,
+        // the step's is a floor under it, so where it grazes nothing is handed over and this is nothing
+        const lo = s.lo.mul(mix(float(GRAZE_BEND), float(1), smoothstep(GRAZE0, GRAZE1, toEye.z.div(far))));
+        const band = clamp(smoothstep(lo.mul(0.8), lo.mul(1.25), ppm).sub(smoothstep(max(lo, s.hi).mul(0.8), max(lo, s.hi).mul(1.25), ppm)), 0, 1);
+        const crowns = crownAt(vec2(0, 0));
+        const shaded = crownAt(Us.sun.xy.div(max(Us.sun.z, 0.2)).mul(0.6));
+        const base = gm.colorNode as N;
+        const painted = mix(base.mul(float(1).sub(shaded.mul(s.shade))), s.tone, crowns);
+        gm.colorNode = mix(base, painted, band);
+        (window as unknown as { __wySat?: unknown }).__wySat = s;
+      }
       const slab = new Mesh(latticeMesh(rect, cut.e0, cut.n0, 1, (e, n) => H1(e, n)), gm);
       slabGeo = slab.geometry;
       slab.name = 'wyoming bend ground';
       const parts: Mesh[] = [slab];
+      // the bar's cobbles and large cobbles stood up as stones over their paint, about the eye (cobbles.ts; Jack, October 29: the stones looked flat); &stones3d=0 the paint alone
+      if (barHand && stonesArg !== '0') {
+        const c = (cobbles = createCobbles({
+          source: {
+            lat: LAT,
+            hand: barHand.image.data as Uint8Array,
+            a: tex.a.image.data as Uint8Array,
+            noise: w.textures.noise.image.data as Uint8Array,
+            centre,
+            slab: { heights: Float32Array.from({ length: slabGeo.getAttribute('position').count }, (_, k) => slabGeo!.getAttribute('position').getY(k)), rect },
+            water: { surface: pl.surface, channel: pl.channel },
+            e0: cut.e0,
+            n0: cut.n0,
+          },
+          L: light,
+          U: Us,
+          noise: w.textures.noise,
+          max: ctx.detailMax,
+          check: stonesArg === 'check',
+          fadePx,
+          pebFade,
+          sets: q.get('stoneSets') === 'cobbles' ? 'cobbles' : 'all',
+          shade: q.get('stoneShade') !== '0',
+          watch: q.get('stonesWatch') === '1',
+          // (the sage's shade on the stones, as placed, for this sun)
+          plants: q.get('stonePlants') === '0' ? null : { sun: [ctx.sunDirection.z, ctx.sunDirection.x, ctx.sunDirection.y], shrubs: placement },
+        }));
+        ctx.onDispose(() => c.dispose());
+        parts.push(...c.meshes);
+        if (ctx.detailMax) ctx.lifted('wyoming bar stones: stood up twice as far out, each level of detail at half the size on screen');
+      }
       // the drift wood his frame shows on the bar (bend.json bar.drift, MODELLED); &drift=0 takes it off
       if (q.get('drift') !== '0' && (bend as { bar?: { drift?: DriftPiece[] } }).bar?.drift) parts.push(driftWood((bend as unknown as { bar: { drift: DriftPiece[] } }).bar.drift, light, (e, n) => H1(e, n), cut.e0, cut.n0, w.textures.noise));
       if (q.get('still') !== '0' && q.get('water') !== 'engine') {
@@ -665,6 +824,8 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         mesh.renderOrder = ctx.order.ground;
         group.add(mesh);
       }
+      // the stones before the ground: the bar's paint under them (its costliest pixels) is then not drawn at all
+      if (cobbles) for (const m of cobbles.meshes) m.renderOrder = ctx.order.ground - 0.5;
       lap('meshes ms');
       mark('ground ready');
       return group;
@@ -679,6 +840,18 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       const H = meshH;
       if (!pl || !Us || !H || !light) throw new Error('wyoming bend: build before ground');
       const camera = ctx.camera;
+      const stones = cobbles;
+      if (stones) {
+        // made with the reveal's pipelines though no stone is near the first view (no compile on the first one seen);
+        // gone at the floor (the paint stays), back as the floor is left
+        ctx.onDispose(ctx.forCompile(() => {
+          const was = stones.meshes.map((m) => m.visible);
+          for (const m of stones.meshes) m.visible = true;
+          return () => stones.meshes.forEach((m, k) => { m.visible = was[k]; });
+        }));
+        ctx.onDispose(ctx.governor.onFloor((on) => (on ? stones.hide() : stones.refresh())));
+        if (ctx.governor.floor) stones.hide();
+      }
       const sd = ctx.sunDirection;
       const toSun: [number, number, number] = [sd.z, sd.x, sd.y];
 
@@ -754,16 +927,25 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       // ---- the sage, placed from the masks (the creek's cuts: its far level as cards down to 1.5 device px a metre,
       // the grass tufts from 60)
       const sagePx = num('sagePx', VIEW.sagePx);
+      const grassReach = q.get('grassReach') !== '0';
       let sage: Sage | null = null;
       let drive: ReturnType<typeof driveSage> | null = null;
-      const tris = num('sageTris', posed ? 1_150_000 : VIEW.sageTris);
+      // MAX DETAIL (detail.ts): the sage and the trees chosen as if the picture were MAX_PLANTS times as tall (every cut,
+      // hand-over and kept-blade count moves out that far), within budgets no view reaches, the sage chosen on every frame
+      const maxed = ctx.detailMax;
+      const tris = q.has('sageTris') || !maxed ? num('sageTris', posed ? 1_150_000 : VIEW.sageTris) : MAX_PLANT_TRIS;
+      if (maxed) ctx.lifted(`wyoming sage: chosen as if the picture were ${MAX_PLANTS}x as tall, every frame, within ${MAX_PLANT_TRIS / 1e6}M triangles (was 1.25x, on rest or 400 ms, within ${VIEW.sageTris / 1e3}k)`);
       // (the sage's and trees' shade laid on the slab as drawn, not a board in the air where the bank falls away: the
       // kit's ground-shade.ts, round seven; ?groundshade=plane the old)
       const shadeGround = slabGeo ? latticeGround(slabGeo, rect) : undefined;
       if (shadeGround) ctx.onDispose(() => shadeGround.dispose());
       if (placement) {
         const bounds: [number, number, number, number] = [rect.west + 0.6, rect.south + 0.6, rect.east - 0.6, rect.north - 0.6];
-        sage = createSage({ heightAt: H, placement, look: 'a', wind: WIND, sun: toSun, bounds, minPx: sagePx, grassPx: q.has('grassPx') ? num('grassPx', VIEW.grassPx) : q.has('sagePx') ? undefined : VIEW.grassPx, triangles: tris, groundShade: true, ground: shadeGround, prepared: prep ?? undefined });
+        // the tufts on the floodplain take its meadow green as the ground does (MEADOW_TUFT, the bake's meadow mask), so
+        // where they thin out the meadow beyond is their colour (Jack, October 29: grass drew only in a ring close around the viewer); ?grassTint=0 the straw tufts as before
+        const Tm = T;
+        const meadowTint = Tm && q.get('meadow') !== '0' && q.get('grassTint') !== '0' ? { share: (en: N): N => texture(Tm.b, latUv(en, LAT)).level(0).b, colour: MEADOW_TUFT } : undefined;
+        sage = createSage({ heightAt: H, placement, look: 'a', wind: WIND, sun: toSun, bounds, minPx: sagePx, grassPx: q.has('grassPx') ? num('grassPx', VIEW.grassPx) : q.has('sagePx') ? undefined : VIEW.grassPx, triangles: tris, groundShade: true, ground: shadeGround, prepared: prep ?? undefined, grassTint: meadowTint, grassWhole: q.has('grassWhole') ? num('grassWhole', 0.4) : undefined, grassReach });
         ctx.hold(sage.ready);
         sage.uniforms.grazeK.value = num('graze', GRAZE_BEND);
         sage.object.rotation.y = -Math.PI / 2;
@@ -771,7 +953,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         sage.object.updateMatrixWorld(true);
         sage.object.name = 'wyoming bend sage';
         ctx.world.add(sage.object);
-        drive = driveSage(sage, camera, null);
+        drive = driveSage(sage, camera, null, maxed ? { detail: MAX_PLANTS } : undefined);
         const s = sage;
         ctx.onDispose(() => {
           ctx.world.remove(s.object);
@@ -780,6 +962,37 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       }
       Us.sageOn.value = sage ? 1 : 0;
       Us.sageCut.value = sagePx;
+      // ---- STEPPED DOWN (October 29, Jack's evening review, under load: it looked pixelated, like a camouflage print, and oddly sharp, where a satellite image is what he would expect). A governor step draws the scene pass smaller
+      // (renderer.ts sceneSize), but the sage is chosen on the canvas's pixels: its far cards, a few canvas pixels each,
+      // became one or two of the pass's, each a hard speck with its near-black shade beside it, and the upscale kept
+      // them hard. Now, as the pass shrinks, a shrub stays a card only where it is sagePx (1.5, as before) of the pass's
+      // own pixels a metre at full scale, STEP_CUT_HALF (3) from half scale down; smaller, it is the ground's paint of
+      // the same placement's crowns (earth.ts groundMap: half a metre a texel, mipmapped), which a smaller pass filters
+      // as a photograph from above does. The paint's cut is the cards' (earth.ts reads it in the pass's pixels). The far
+      // field's cost goes with the cards: at his zoomed-out view the sage was 6.4 of the frame's 13.1 ms.
+      const farCutAsked = q.get('farcut');
+      const stepCut = farCutAsked === 'off' ? null : { full: sagePx, half: farCutAsked !== null && Number(farCutAsked) > 0 ? Number(farCutAsked) : STEP_CUT_HALF };
+      const canvasPx = new Vector2();
+      const stepCuts = (scenePxH: number): void => {
+        if (!sage || maxed) return;
+        const k = Math.min(1, scenePxH / Math.max(1, ctx.renderer.getDrawingBufferSize(canvasPx).y));
+        // (the grass's blades no narrower than a pixel of the pass, not of the canvas: sage/materials.ts FAR GRASS)
+        const grassMin = Math.round((GRASS_MIN_PX / Math.max(k, 0.25)) * 100) / 100;
+        if (grassReach && sage.uniforms.grassMinPx.value !== grassMin) sage.uniforms.grassMinPx.value = grassMin;
+        if (!stepCut) return;
+        const e = Math.min(1, Math.max(0, (1 - k) / 0.5)), ease = e * e * (3 - 2 * e);
+        const inPass = stepCut.full + (stepCut.half - stepCut.full) * ease;
+        const cardCut = Math.max(sagePx, inPass / k);
+        if (sage.cuts.minPx !== cardCut) sage.cuts.minPx = cardCut;
+        // (where the sight line grazes the cards stand as at full scale: only the creek's cut rises there)
+        sage.uniforms.farBase.value = sagePx;
+        // (the ground's own paint stands back where the cards were at full scale: the band between is SATELLITE's)
+        Us.sageCut.value = sagePx * k;
+        if (sat) {
+          sat.lo.value = sagePx * k;
+          sat.hi.value = cardCut * k;
+        }
+      };
       Us.stand.value = 1;
       Us.nearOn.value = q.get('near') === '0' ? 0 : 1;
 
@@ -797,7 +1010,11 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
           list.push({ east: e, north: n, class: tb[k + 6], height: Math.max(1.5, tb[k + 3]), radius: tb[k + 4], up: tb[k + 2], yawDeg: ((k * 0.618034) % 1) * 360 });
         }
         timings['trees placed'] = list.length;
-        trees = createTrees({ heightAt: H, density: () => 0, wind: WIND, sun: toSun, bounds: [rect.west, rect.south, rect.east, rect.north], place: list, triangles: num('treeTris', VIEW.treeTris), handGrow: q.get('fartrees') === 'old' ? undefined : FAR_HAND, handPx: q.get('fartrees') === 'all' ? undefined : FAR_HAND_PX, handKeep: num('handKeep', FAR_HAND_KEEP), ground: shadeGround });
+        trees = createTrees({ heightAt: H, density: () => 0, wind: WIND, sun: toSun, bounds: [rect.west, rect.south, rect.east, rect.north], place: list, triangles: q.has('treeTris') || !maxed ? num('treeTris', VIEW.treeTris) : MAX_PLANT_TRIS, handGrow: q.get('fartrees') === 'old' ? undefined : FAR_HAND, handPx: q.get('fartrees') === 'all' ? undefined : FAR_HAND_PX, handKeep: q.has('handKeep') || !maxed ? num('handKeep', FAR_HAND_KEEP) : 1, kindDetail: maxed ? undefined : { willow: num('willowDetail', KIND_DETAIL.willow ?? 1), cottonwood: num('cottonwoodDetail', KIND_DETAIL.cottonwood ?? 1) }, ground: shadeGround });
+        if (maxed) {
+          trees.debug.detail = MAX_PLANTS;
+          ctx.lifted(`wyoming trees: chosen as if the picture were ${MAX_PLANTS}x as tall, every blade the far belt asks kept, within ${MAX_PLANT_TRIS / 1e6}M triangles (was 1x, ${FAR_HAND_KEEP} of the far belt's blades, within ${VIEW.treeTris / 1e3}k)`);
+        }
         // (one reveal: the trees are shown dressed, their maps in, not a frame later: Jack saw the room arrive piece by piece)
         ctx.hold(trees.ready);
         const key = ctx.sun.color.clone().multiplyScalar(ctx.sun.intensity * Math.max(0.05, toSun[2]));
@@ -864,6 +1081,67 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         ctx.onDispose(ctx.governor.onFloor(atFloor));
         if (ctx.governor.floor) atFloor(true);
       }
+      // ---- THE DETAIL RUNGS (governor.ts): the far plants (Jack, October 28: still lumpy at a distance). Each rung a factor on what build set (lab cuts kept), eased in over RUNG_EASE s, the
+      // trees chosen again each frame of it and the sage at its next selection, so nothing pops; given back at 0.
+      // RUNG_LIFTS says what each lifts and what it was. Max detail's are larger and win (none of this under it); at
+      // the floor the floor's sheds above hold what is in force (the governor gives the rungs up long before it).
+      let rungNow: (() => RungLift) | null = null;
+      if (!maxed && (sage || trees)) {
+        const s = sage, tr = trees, dr = drive;
+        const base = { sageTris: s ? s.budget.triangles : 0, trees: tr ? tr.debug.detail : 1, treeTris: tr ? tr.budget.triangles : 0, keep: tr ? tr.debug.handKeep : 1, handPx: tr ? tr.debug.handPx : null };
+        const lab = q.get('wyrung')?.split(',').map(Number);
+        const labOk = !!lab && (lab.length === 5 || lab.length === 10) && lab.every((x) => Number.isFinite(x) && x >= 0);
+        const lifts = RUNG_LIFTS.map((l, i) => {
+          if (i === 0 || !lab || !labOk) return l;
+          const o = lab.length === 10 ? (i - 1) * 5 : 0;
+          return { trees: lab[o] || 1, treeTris: lab[o + 1] || 1, keep: Math.min(1, lab[o + 2]), sage: lab[o + 3] || 1, sageTris: lab[o + 4] || 1 };
+        });
+        let from = lifts[0], to = lifts[0], u = 1;
+        const now = (): RungLift => {
+          const e = u * u * (3 - 2 * u), g = (a: number, b: number): number => (u >= 1 ? b : a * Math.pow(b / a, e));
+          return { trees: g(from.trees, to.trees), treeTris: g(from.treeTris, to.treeTris), keep: u >= 1 ? to.keep : from.keep + (to.keep - from.keep) * e, sage: g(from.sage, to.sage), sageTris: g(from.sageTris, to.sageTris) };
+        };
+        const apply = (l: RungLift): void => {
+          if (ctx.governor.floor) return;
+          const sTris = s ? s.budget.triangles : 0;
+          if (s) s.budget.triangles = Math.round(base.sageTris * l.sageTris);
+          if (dr) dr.lift(l.sage, !!s && s.budget.triangles !== sTris);
+          if (tr) {
+            tr.debug.detail = base.trees * l.trees;
+            // (FAR_HAND_PX moved with it: the far belt keeps its late handover, its blades, at the distance it had)
+            tr.debug.handPx = base.handPx && l.trees !== 1 ? [base.handPx[0] * l.trees, base.handPx[1] * l.trees] : base.handPx;
+            tr.budget.triangles = Math.round(base.treeTris * l.treeTris);
+            tr.debug.handKeep = base.keep + (1 - base.keep) * l.keep;
+          }
+        };
+        const level = (n: number, ease: boolean): void => {
+          const want = lifts[Math.max(0, Math.min(lifts.length - 1, n))];
+          if (want === to) return;
+          from = ease ? now() : want;
+          to = want;
+          u = ease ? 0 : 1;
+          apply(ease ? from : to);
+        };
+        rungNow = now;
+        level(ctx.governor.detail, false);
+        ctx.onDispose(ctx.governor.onDetail((n) => level(n, true)));
+        // (off the floor, after its sheds have put back what they held: the rung's own again)
+        ctx.onDispose(ctx.governor.onFloor((on) => on || apply(now())));
+        ctx.onDispose(
+          ctx.onFrame((dt) => {
+            if (u >= 1) return;
+            u = Math.min(1, u + dt / RUNG_EASE);
+            apply(now());
+            if (u < 1) ctx.requestFrame();
+          }),
+        );
+      }
+      // what the sage and the trees still owe the frame (a selection made or waiting, cells still to lay): a capture on a
+      // stepped clock draws the frame again until it is 0 (ctx.pending)
+      {
+        const s = sage, tr = trees;
+        ctx.onDispose(ctx.pending(() => (s?.stats().pending ?? 0) + (tr?.stats().pending ?? 0) + (stones?.pending() ?? 0)));
+      }
 
       // ---- his family's trail ride along the river (riders.ts); on unless ?riders=off or ?touches=off
       if (touchOn(q, 'riders')) {
@@ -898,6 +1176,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         Us.camReal.value.set(camWorld.z + cut.e0, camWorld.x + cut.n0, camWorld.y);
         const heightPx = sceneSize(ctx.renderer, drawn).y;
         Us.pxPerRad.value = heightPx / 2 / Math.tan((camera.fov * Math.PI) / 360);
+        stepCuts(heightPx);
         const cm = camera.matrixWorld.elements;
         Us.camFwd.value.set(-cm[10], -cm[8], -cm[9]).normalize();
       };
@@ -910,6 +1189,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         if (cumulus && wantSky) cumulus.render(ctx.renderer, camera as PerspectiveCamera);
         if (drive) drive.frame(dt, frozen ?? t);
         if (trees) trees.update(dt, frozen ?? t, camera, sceneSize(ctx.renderer, drawn).y);
+        if (stones && !ctx.governor.floor) stones.update(camera);
         sky.visible = wantSky;
         if (wantSky) {
           sky.position.copy(camWorld);
@@ -947,6 +1227,17 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         }
         if (sage) sage.forCompile();
         if (trees) trees.forCompile();
+        if (stones && !ctx.governor.floor) {
+          // (the stones about the opening view, from the worker)
+          ctx.rig.update(0);
+          camera.updateMatrixWorld();
+          syncUniforms();
+          for (let i = 0; i < 300; i++) {
+            stones.update(camera, true);
+            if (stones.pending() === 0) break;
+            await new Promise((r) => setTimeout(r, 5));
+          }
+        }
         timings['hold ms'] = Math.round(performance.now() - tHold);
         mark('plants filled');
       }
@@ -977,6 +1268,8 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
           sage: sage ? { ...sage.stats(), library: undefined } : null,
           selection: drive ? drive.stats() : null,
           trees: trees ? { ...trees.stats(), library: undefined } : null,
+          stones: stones ? stones.stats() : null,
+          rung: { level: ctx.governor.detail, lift: rungNow ? rungNow() : null, trees: trees ? { detail: trees.debug.detail, triangles: trees.budget.triangles, handKeep: trees.debug.handKeep } : null, sage: sage ? { detail: sage.debug.detail, triangles: sage.budget.triangles } : null },
           timings,
           load: loadLog,
           time: frozen ?? islandTime,

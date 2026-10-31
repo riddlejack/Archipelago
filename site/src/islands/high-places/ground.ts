@@ -6,7 +6,7 @@
 import * as THREE from 'three/webgpu';
 import { attribute, cameraPosition, dot, exp, float, Fn, fwidth, If, max, min, mix, positionLocal, positionWorld, smoothstep, texture, vec2, vec3, vec4 } from 'three/tsl';
 import { loadTexture } from '../textures';
-import { BASE, drawnSurface, INLAY_BLEND, INLAY_STEP, MESH_STEP, type Cut, type Inlay } from './cut';
+import { BASE, drawnSurface, INLAY_BLEND, INLAY_STEP, MESH_STEP, meshStep, type Cut, type Inlay } from './cut';
 import { planedSection } from './cut-faces';
 import { coverOver, GRASS, GREENUP, LEAF, leafNode, srgb, type Env } from './light';
 import { forestRise } from './trees';
@@ -359,7 +359,7 @@ function bedMaterial(cut: Cut, env: Env, inl: Inlay | null = null) {
 
 export async function createGround(cut: Cut, env: Env, q: URLSearchParams = new URLSearchParams()) {
   const tex = await shared();
-  const step = MESH_STEP[cut.name] ?? 1;
+  const step = meshStep(cut.name);
   const { pos, gw, gh } = grid(cut, (o) => cut.ground[o], step);
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -652,7 +652,7 @@ function blurred(a: Float32Array, w: number, h: number, r: number) {
  *  `skip(east, north)`: map points where something else draws the trees (the near field), left open. */
 export function createCanopy(cut: Cut, env: Env, o: { skip?: (e: number, n: number) => boolean } = {}) {
   const { w, h } = cut;
-  const step = MESH_STEP[cut.name] ?? 1;
+  const step = meshStep(cut.name);
   const hull = blurred(cut.canopy, w, h, Math.max(1, Math.round(4.5 / cut.doc.cell_m[0])));
   const { pos, gw, gh } = grid(cut, (i) => cut.ground[i] + hull[i] * 0.86, step);
   const lift = new Float32Array(gw * gh);

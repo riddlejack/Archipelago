@@ -555,6 +555,9 @@ export interface ThumperInfo {
   distanceFt: number; etaSeconds: number; u: number; v: number; layer: number;
   /** the worm will come up under whoever DunesOptions.victim named: they are taken */
   takes: boolean;
+  /** how far from the thumper they stood, over the ground, in the worm's radii (on the worm's own ground; else null):
+   *  under REACH_M they are taken, and a little further out the worm's coming up knocks them down (the cast) */
+  reach: number | null;
   /** where the worm comes up (photo uv of its foot), and its radius there, CSS px */
   wormU: number; wormV: number; wormR: number;
 }
@@ -628,6 +631,8 @@ export interface DunesHandle {
   setVisible(v: boolean): void;
   destroy(): void;
   plantThumper(x: number, y: number): ThumperInfo | null;
+  /** a decoy thumper there (client px): it thumps a few beats, faint, and calls no worm (the ghost pointer's); false where none may stand */
+  plantDecoy(x: number, y: number): boolean;
   state(): DunesState;
   onThumper(cb: (t: ThumperInfo) => void): void;
   onState(cb: (s: DunesState) => void): void;
@@ -666,7 +671,7 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
   const noop: DunesHandle = {
     project: () => ({ x: 0, y: 0, pxPerFt: 0, layer: 0, ft: 0, u: 0, v: 0 }), groundAt: () => ({ x: 0, y: 0, pxPerFt: 0, layer: 0, ft: 0, u: 0, v: 0 }),
     setMarks() {}, occludes: () => false, hideBelow: () => Infinity, rideDown: () => null, wormShape: () => null, shadeOn: () => null, diveSpot: () => null,
-    setVisible() {}, destroy() { canvas.remove(); }, plantThumper: () => null,
+    setVisible() {}, destroy() { canvas.remove(); }, plantThumper: () => null, plantDecoy: () => false,
     state: () => ({ busy: false, seq: 0, state: 'idle', thumper: null, etaLeft: 0, queued: false, breach: 0, dive: 0, ride: 0, heal: 0, ridge: { u: 0, v: 0, amp: 0, visible: false }, heightFrac: 0, breaches: 0 }),
     onThumper() {}, onState() {}, onRider() {}, onFrame() {}, toClient: () => [0, 0], toUv: () => [0, 0], clock: () => 0, still: true,
   };
@@ -823,7 +828,7 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
   };
 
   // ======================= the toy =======================
-  type Thumper = { info: ThumperInfo; G: V3; G0: V3; plantedAt: number; gone: number | null; place: Place | null };
+  type Thumper = { info: ThumperInfo; G: V3; G0: V3; plantedAt: number; gone: number | null; place: Place | null; decoy?: boolean };
   const sim = {
     t: 0,                       // toy clock, s (runs only while drawn)
     state: 'idle' as StateName,
@@ -838,6 +843,7 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
     thumpers: [] as Thumper[],
     plantT: 0,                   // when the thumper of this sequence went in
     takes: false,                // this sequence's worm comes up under whoever stands there
+    reach: null as number | null, // how far off they stood, in the worm's radii (ThumperInfo.reach)
     victimUv: null as [number, number] | null,   // where he stood when the thumper went in (photo uv of his feet)
     depart: null as { p0: V3; p1: V3; start: number } | null,   // the mound of its going, after the dive
     mark: [0.5, 0.5] as [number, number],   // where the middle of its opening shows as it breaks the sand (photo uv)
@@ -859,6 +865,20 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
 
   /** a sequence is playing (from the thumper going in until the sand has healed): a click is ignored */
   const busy = () => sim.state !== 'idle';
+  /** The decoy (Jack, October 29, 2026, of the ghost pointer's thumper: a fainter stake that thumps but brings no worm): a stake drawn at `alpha` of a real
+   *  one, thumping its rings at `ring` of their strength for `thumps` beats, then gone as a stake that sank away goes.
+   *  It starts no sequence: the scene stays idle, a click still plants the real thumper, and the worm is still the
+   *  visitor's to call. */
+  const DECOY = { alpha: 0.5, ring: 0.6, thumps: 3 };
+  function plantDecoy(uv: [number, number]): boolean {
+    if (!dbg.worm || busy() || reduced || sim.reducedFlash >= 0) return false;
+    const { g, G } = groundFromUv(uv);
+    if (!g.id) return false;
+    const info: ThumperInfo = { distanceFt: g.ft, etaSeconds: 0, u: g.u, v: g.v, layer: g.id, takes: false, reach: null, wormU: 0, wormV: 0, wormR: 0 };
+    sim.thumpers = [...sim.thumpers.filter((d) => d.decoy && d.gone == null), { info, G, G0: G, plantedAt: sim.t, gone: null, place: null, decoy: true }];
+    kick(true);
+    return true;
+  }
   function plantUv(uv: [number, number]): ThumperInfo | null {
     if (!dbg.worm || busy() || sim.reducedFlash >= 0) return null;
     // words over the host's left side (opts.clearLeft): a click that would open the hole under them is moved right until
@@ -880,11 +900,13 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
     const r = host.getBoundingClientRect();
     const cssPerPhotoPx = r.width / (S0.fx * PHOTO.w);
     const info: ThumperInfo = {
-      distanceFt: g.ft, etaSeconds: TOY.approach, u: g.u, v: g.v, layer: g.id, takes: sim.takes,
+      distanceFt: g.ft, etaSeconds: TOY.approach, u: g.u, v: g.v, layer: g.id, takes: sim.takes, reach: sim.reach,
       wormU: sim.mark[0], wormV: sim.mark[1], wormR: (pl.full.R / pl.distEff) * PHOTO.fPx * cssPerPhotoPx,
     };
     const th: Thumper = { info, G, G0: G, plantedAt: sim.t, gone: null, place: pl };
-    sim.thumpers = [th];
+    // (a decoy still standing goes as a sunk stake goes, behind the real one)
+    for (const d of sim.thumpers) if (d.decoy && d.gone == null) d.gone = sim.t;
+    sim.thumpers = [...sim.thumpers.filter((d) => d.decoy), th];
     sim.plantT = sim.t;
     if (reduced) { // a single still breach frame that fades
       sim.place = pl; sim.reducedFlash = performance.now();
@@ -940,6 +962,7 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
     const sx = viewFx(), sy = viewFy();
     sim.moved = 0;
     sim.takes = false;
+    sim.reach = null;
     const r = host.getBoundingClientRect();
     const cssPerPhotoPx = r.width / (S0.fx * PHOTO.w);
     const inset = Math.max(0, opts.clearLeft?.() ?? 0);
@@ -962,6 +985,7 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
       const uvT = pl.at, uvJ = clientToUv(jx, jy);
       const hitP = (uv: [number, number]) => { const r_ = rayDir(uv[0], uv[1]); return mul(r_, dot(pl.B, pl.GN) / dot(r_, pl.GN)); };
       const m = len(sub(hitP(uvJ), hitP(uvT))) / pl.full.R;
+      sim.reach = m;
       if (m < REACH_M) {
         // (the hole opens under the thumper, as in the film; its rim eats out to where he stands and takes him)
         sim.takes = true;
@@ -1019,6 +1043,7 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
     const t = sim.t;
     // the stakes that sank away are dropped
     sim.thumpers = sim.thumpers.filter((th) => th.gone == null || t - th.gone < 0.6);
+    for (const th of sim.thumpers) if (th.decoy && th.gone == null && t - th.plantedAt > DECOY.thumps * TOY.thumpEvery + 0.2) th.gone = t;
     const el = t - sim.phaseStart;
     const flat = (v: V3): V3 => [v[0], 0, v[2]];
     if (sim.state === 'idle') {
@@ -1599,18 +1624,19 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
       }
       th.G = G;
       if (th.gone != null) vis *= 1 - sm(0, 0.5, t - th.gone);
+      if (th.decoy) vis *= DECOY.alpha;
       gl!.uniform4f(u(`uStake[${i}]`), G[0], G[1], G[2], shade);
       gl!.uniform4f(u(`uStakeP[${i}]`), hPx * len(G) / PHOTO.fPx, vis, th.info.layer, t - th.plantedAt);
     }
     const th = activeThumper();
-    const thumping = th && th.gone == null && (sim.state === 'approach' || (sim.state === 'sink' && sim.t - sim.phaseStart < 0.35 * sinkDur(sim.place)));
+    const thumping = th && th.gone == null && (th.decoy ? sim.state === 'idle' : sim.state === 'approach' || (sim.state === 'sink' && sim.t - sim.phaseStart < 0.35 * sinkDur(sim.place)));
     if (th && thumping && dbg.worm) {
       const z = len(th.G);
       const pxPerM = PHOTO.fPx / z;
       const Rpx = ridgeW(z) * pxPerM;          // the rings reach about two swell-widths in a thump
       const sc = placeOnScreen(th.G);
       const squash = clamp(0.4 * sc.band * PHOTO.h / Rpx, 0.14, mix(0.42, 0.36, sm(30, 300, z)));
-      gl!.uniform4f(u('uRing'), th.info.u * PHOTO.w, th.info.v * PHOTO.h, (t - th.plantedAt) % TOY.thumpEvery, Math.min(1, (t - th.plantedAt) / 0.3));
+      gl!.uniform4f(u('uRing'), th.info.u * PHOTO.w, th.info.v * PHOTO.h, (t - th.plantedAt) % TOY.thumpEvery, Math.min(1, (t - th.plantedAt) / 0.3) * (th.decoy ? DECOY.ring : 1));
       gl!.uniform4f(u('uRingW'), 2.4 * Rpx / TOY.thumpEvery, 0.32 * Rpx, 0.022 * Rpx, t - th.plantedAt);
       // (the gate spans the rings' whole reach on screen, so it never cuts one along a line)
       gl!.uniform4f(u('uRingZ'), z, 0.04 * z + sc.dzdv * 4.0 * Rpx * squash * 1.4, squash, th.info.layer);
@@ -2149,6 +2175,7 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
       perfEl?.remove();
     },
     plantThumper(x: number, y: number) { return plantUv(clientToUv(x, y)); },
+    plantDecoy(x: number, y: number) { return plantDecoy(clientToUv(x, y)); },
     state: () => stateNow(),
     onThumper(cb) { listeners.thumper.push(cb); },
     onState(cb) { listeners.state.push(cb); },

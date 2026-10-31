@@ -278,7 +278,12 @@ export function mountShoreWood(ctx: IslandContext, terrain: Terrain, env: Env): 
   const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   /** the lab's handle: force one level (`near`, `far`, `card`, `off`), the cards' gain */
   const asked = ctx.query.get('wood');
-  const handle = { mode: asked ?? '', gain: (v: number) => { looks.uCardGain.value = v; } };
+  // MAX DETAIL (detail.ts): every plant at the near level, its tubes and twigs, at every distance, as `?wood=near`
+  // (the tubes keep their least breadth and the twigs their pixel-wide ribbons, wood-look.ts), unless the address
+  // names `?wood=` itself
+  const maxNear = asked === null && env.max;
+  if (maxNear) env.lifted(`abisko shore wood: every plant at the near level at every distance, as ?wood=near (was near from ${NEAR1} px a metre, cards under ${CARD1} px tall)`);
+  const handle = { mode: asked ?? (maxNear ? 'near' : ''), gain: (v: number) => { looks.uCardGain.value = v; } };
   (globalThis as { __abiskoWood?: unknown }).__abiskoWood = handle;
   let last = { plants: plants.length, near: 0, far: 0, card: 0, triangles: 0 };
   const select = (): void => {

@@ -45,14 +45,13 @@ import { WORDS } from '../../lab/_sand-to-sea-sea';
   .room[data-room='sand-to-sea'] .sts-sea-end__line {
     margin: 0 0 12px;
     max-width: 44ch;
-    font: 400 17px/1.5 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 17px/1.5 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
   }
   .room[data-room='sand-to-sea'] .sts-sea-end__readout {
     margin: 0 0 22px;
     min-height: 1.4em;
-    font: 500 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: var(--room-label-weight, 500) 12px/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.04em;
-    font-variant-numeric: tabular-nums;
   }
   @media (max-width: 959px) {
     .room[data-room='sand-to-sea'] .sts-sea-end__title {

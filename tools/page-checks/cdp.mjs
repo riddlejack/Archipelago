@@ -14,13 +14,22 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** The WebSocket the DevTools connections use (r9-trip, October 15): the site's own undici (8.x) where it is installed.
  *  Node 24.14's built-in WebSocket (undici 7.24) drops the connection (1006) on a message over about 4 MB, so a
  *  4800 x 2400 screenshot (a poster's PNG, a bright trip frame's JPEG) never answered and the run hung; the site's
- *  undici took 16 MB. Else Node's own. */
+ *  undici took 16 MB. Else Node's own.
+ *  (wyfilm coverage, October 28) A git worktree made for an agent has no site/node_modules, so there it fell back to
+ *  Node's own without a word, and every screenshot over 4 MB (the Wyoming room's move at 2240 x 1462 at 2) hung the
+ *  run and the connection with it, which looked like a hung page. Now the main tree's undici (found as the timing
+ *  lock is, through git's common dir) stands in, and a fall back to Node's own says so. */
 const WS = await (async () => {
   try {
     const here = dirname(fileURLToPath(import.meta.url));
-    const mod = join(here, '..', '..', 'site', 'node_modules', 'undici', 'index.js');
-    if (existsSync(mod)) return (await import(mod)).WebSocket ?? globalThis.WebSocket;
+    const mods = [join(here, '..', '..', 'site', 'node_modules', 'undici', 'index.js')];
+    try {
+      const common = execSync('git rev-parse --path-format=absolute --git-common-dir', { cwd: here, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+      mods.push(join(dirname(common), 'site', 'node_modules', 'undici', 'index.js'));
+    } catch {}
+    for (const mod of mods) if (existsSync(mod)) return (await import(mod)).WebSocket ?? globalThis.WebSocket;
   } catch {}
+  console.error('cdp: the site\'s undici was not found; Node\'s own WebSocket drops a message over about 4 MB (a large screenshot never answers)');
   return globalThis.WebSocket;
 })();
 
@@ -61,8 +70,27 @@ const QUIET = (() => {
     return join(existsSync(tools) ? tools : here, '.timing-lock', 'quiet');
   } catch { return null; }
 })();
+/** For a long capture that keeps one Chrome open (flight-capture.mjs, fallback-capture.mjs, between frames): while
+ *  the lock's holder has quiet set, draw nothing; at most `max` ms. Returns the ms waited. */
+export async function quietPause(max = 30 * 60 * 1000) {
+  if (!QUIET || process.env.ISLAND_QUIET_SELF || !existsSync(QUIET)) return 0;
+  console.error('cdp: a timing has the GPU (timing-lock.sh quiet): this capture waits between frames');
+  const t0 = Date.now();
+  while (existsSync(QUIET) && Date.now() - t0 < max) await sleep(1000);
+  return Date.now() - t0;
+}
 async function quietWait() {
   if (!QUIET || process.env.ISLAND_QUIET_SELF) return;
+  // ISLAND_WAIT_LOCK=1 (a long render queue's captures, flight28): no start at all while anyone holds the lock, quiet
+  // or not, however long (the lock's owner file; timing-lock.sh status)
+  if (process.env.ISLAND_WAIT_LOCK) {
+    const owner = join(dirname(QUIET), 'owner');
+    for (let t = 0; existsSync(owner); t += 2000) {
+      if (t === 0) console.error(`cdp: waiting for the timing lock (held by ${(() => { try { return readFileSync(owner, 'utf8').trim(); } catch { return '?'; } })()})`);
+      await sleep(2000);
+    }
+    return;
+  }
   for (let t = 0; t < 60000 && existsSync(QUIET); t += 500) {
     if (t === 0) console.error('cdp: waiting while a timing runs (timing-lock.sh quiet)');
     await sleep(500);

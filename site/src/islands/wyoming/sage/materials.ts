@@ -16,6 +16,7 @@ import { FOOT_COLS, ROW_SLOTS, type Library } from './library';
 import { PALETTE } from './palette';
 import { swayOffset } from './sway';
 import { groundKeep, laid, sunStrip, type GroundSource } from '../../kit/plants/ground-shade';
+import { GRASS_MIN_PX } from './lod';
 import { DRY_LEAF, GRASS_BLADE, GRASS_SEED, INNER_LEAF, RABBIT_FLOWER, RABBIT_LEAF, SAGE_LEAF, SAGE_STALK } from './types';
 
 // TSL's published types are narrower than its nodes: the graph is checked by running it on both backends.
@@ -49,8 +50,14 @@ export interface SageUniforms {
   selPxK: any;
   farOn: any;
   farCut: any;
+  /** a mount's own cut under farCut (0: none): where it is set, only it rises as the sight line grazes, and farCut,
+   *  over it, is the cut wherever the eye looks down (the bend's stepped-down cut, bend.ts STEPPED DOWN) */
+  farBase: any;
   /** the far level's cut where the sight line grazes the ground, as a factor on farCut (GRAZE_CUT; grazeCut below) */
   grazeK: any;
+  /** the narrowest a blade of grass is drawn, device px of the canvas (FAR GRASS; lod.ts GRASS_MIN_PX, a mount whose
+   *  scene pass is drawn smaller sets it to a pixel of that pass: the bend's STEPPED DOWN) */
+  grassMinPx: any;
 }
 
 /**
@@ -78,7 +85,9 @@ export function makeUniforms(): SageUniforms {
     selPxK: uniform(1),
     farOn: uniform(0),
     farCut: uniform(1.5),
+    farBase: uniform(0),
     grazeK: uniform(GRAZE_CUT),
+    grassMinPx: uniform(GRASS_MIN_PX),
   };
 }
 
@@ -92,6 +101,7 @@ export function makeUniforms(): SageUniforms {
  * facing into the 16:41 sun, the lean lifted the rows past 30 m to 1.2 times the near rows; his are 0.7 of them).
  */
 const BLOB0 = 2.2, BLOB1 = 3.6, BLOB_AREA = 4.7, BLOB_SINK = 0.8, BLOB_FINE = 1.5;
+
 /** a sage leaf across its tip, metres, and its length over that: what a card is cut into (leafMaterial) */
 const LEAF_W = 0.006, LEAF_ASPECT = 4;
 /** the share of a fan's width that is leaf (the rest shows what is behind) */
@@ -137,13 +147,16 @@ export const farShare = (U: SageUniforms, s: any, w: any) => {
  * seen edge-on to the ground is a pebble, and a field of them a cobbled wall; there the ground's own stand paint
  * (creek.ts groundMaterial) is the stand, and the card shrinks away into it as the cut passes it. The factor is the
  * uniform U.grazeK (GRAZE_CUT unless a mount sets it: the bend's far ground, where the stand paint seen low is a flat
- * dark band under the far trees, sets it lower so its cards stand to the slab's far edge).
+ * dark band under the far trees, sets it lower so its cards stand to the slab's far edge). Where a mount sets
+ * U.farBase, that is what rises and U.farCut is a floor under it: the bend's stepped-down cut (bend.ts) takes the
+ * small cards off where the eye looks down and leaves the grazing ones as they were.
  */
 export const GRAZE_CUT = 8, GRAZE0 = 0.012, GRAZE1 = 0.045;
 export const grazeCut = (U: SageUniforms, foot: any) => {
   const d = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz.sub(foot);
   const sinE = d.y.div(max(length(d), 0.01));
-  return U.farCut.mul(mix(U.grazeK, float(1), smoothstep(GRAZE0, GRAZE1, sinE)));
+  const rise = mix(U.grazeK, float(1), smoothstep(GRAZE0, GRAZE1, sinE));
+  return max(U.farCut.mul(mix(rise, float(1), step(1e-6, U.farBase))), U.farBase.mul(rise));
 };
 /** the yaw out of an instance's packed fourth number */
 export { yawOf };
@@ -162,12 +175,16 @@ export const dissolve = (share: any, own: any, far: boolean) => {
 /** four numbers 0..1 from one */
 const hash4 = (x: any) => fract(sin(vec4(0, 1.3, 2.7, 4.1).add(x.mul(12.9898))).mul(43758.5453));
 
+/** A tint the grass takes from the ground it stands on: `share` 0..1 at (east, north) in the sage's frame (read in
+ *  the vertex stage, so a texture read in it must be at level 0), `colour` the factor on a blade at a share of 1. */
+export interface GrassTint { share: (en: any) => any; colour: readonly [number, number, number] }
+
 /**
  * Leaves, stalks, flower heads and grass. Geometry attribute `position` = (blade number, corner 0|1|2, 0).
  * Instance attributes: iPos (the plant's foot in the sage's frame, its yaw), iLod (first row, blades kept, how much
  * larger each kept blade is drawn and the narrowest leaf this view can show (one number: lod.ts packLod), the plant's scale), iTint (hue -1..1, value -1..1, share of stalks, the plant's height).
  */
-export function leafMaterial(lib: Library, U: SageUniforms): THREE.MeshLambertNodeMaterial {
+export function leafMaterial(lib: Library, U: SageUniforms, grassTint: GrassTint | null = null, grassReach = true): THREE.MeshLambertNodeMaterial {
   // blades are single sheets: both faces are drawn, and both go into a shadow map whichever face an engine draws there
   const m = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide, shadowSide: THREE.DoubleSide });
   const slot = positionGeometry.x, corner = positionGeometry.y;
@@ -211,12 +228,29 @@ export function leafMaterial(lib: Library, U: SageUniforms): THREE.MeshLambertNo
   const shown = clamp(keep.sub(slot).div(max(keep.mul(0.15), 1)), 0, 1).mul(mix(float(1), select(deep.greaterThan(iTint.z), float(0), float(1)), stalk));
   const depth = deep.mul(float(1).sub(stalk));
   // (a thinned plant's flowering stalks are fewer and only a little thicker: they thin out with distance, they do not turn to pickets)
-  const lenK = mix(pow(grow, 0.85), pow(grow, 0.2), needle), widK = mix(mix(pow(grow, 1.15), pow(grow, 1.2), needle), pow(grow, 0.85), stalk);
+  const lenK0 = mix(pow(grow, 0.85), pow(grow, 0.2), needle), widK0 = mix(mix(pow(grow, 1.15), pow(grow, 1.2), needle), pow(grow, 0.85), stalk);
+  // FAR GRASS (October 30). A blade of grass is drawn its own length, and no narrower on screen than GRASS_MIN_PX at
+  // its widest: where it would be, fewer of the tuft's blades are shown (each by its own number against the share),
+  // each that much wider, so the tuft's cover is its own at any distance. A tuft 30 m out is then a quarter of its
+  // blades a pixel wide rather than all of them a quarter of one: at one sample a pixel (the bend's SMAA) the thin
+  // ones were broken dotted lines that sparkled as the eye moved. Where the selection kept fewer than that (kf, its
+  // share of the tuft's blades), those are shown, each wider by what it stands for. Near the eye nothing changes.
+  const grassy = grassReach ? clamp(is(GRASS_BLADE).add(is(GRASS_SEED)), 0, 1) : float(0);
+  const lenK = mix(lenK0, float(1), grassy), widK1 = mix(widK0, float(1), grassy);
+  const pPx = clamp(t1.w.mul(2).mul(iLod.w).mul(selSize(U, iPos.xyz)).div(U.grassMinPx), 0.02, 1);
+  const kf = clamp(float(1).div(grow0.mul(grow0).mul(0.925)), 0.02, 1);
+  // (a tuft's seed stalks, the only records of it 1.5 mm wide (grow.ts growGrass), and its seed heads thin out faster,
+  // as the square of the share: drawn a pixel wide they were scratches over the far meadow)
+  const seedy = clamp(step(0.00135, t1.w).mul(is(GRASS_BLADE)).add(is(GRASS_SEED)), 0, 1);
+  const shareG = min(float(1), mix(pPx, pPx.mul(pPx), seedy).div(kf));
+  const keptG = mix(float(1), clamp(shareG.mul(1.08).sub(hash1(slot.mul(0.6131).add(iPos.x.mul(1.37)).add(iPos.z.mul(0.71)))).div(0.08), 0, 1), grassy);
+  const widenG = float(1).div(min(kf, pPx));
+  const widK = mix(widK1, widenG, grassy);
   // a leaf that grows is drawn back into the crown, so the outline does not swell
   const mid = t0.xyz.add(t1.xyz.mul(0.5)).sub(crownN.mul(len.mul(lenK.sub(1)).mul(0.3)).mul(float(1).sub(needle)));
   const half = t1.xyz.mul(lenK.mul(0.5));
   const wide = step01(corner), across = corner.sub(1.5).mul(2).mul(wide); // 0 at the point; -1, +1 at the wide end's corners
-  const local = mid.add(half.mul(wide.mul(2).sub(1)).add(side.mul(across).mul(t1.w).mul(widK)).mul(shown));
+  const local = mid.add(half.mul(wide.mul(2).sub(1)).add(side.mul(across).mul(t1.w).mul(widK)).mul(shown).mul(keptG));
 
   const yaw = yawOf(iPos.w), cy = cos(yaw), sy = sin(yaw);
   const wedge = yawed(local.mul(iLod.w), cy, sy).add(iPos.xyz);
@@ -247,7 +281,7 @@ export function leafMaterial(lib: Library, U: SageUniforms): THREE.MeshLambertNo
   const near = smoothstep(-0.55, 0.3, dot(crownW, eye));
   const outward = bladeN.mul(select(dot(bladeN, crownW).greaterThanEqual(0), float(1), float(-1)));
   // a far blade stands for many: its own lightness is drawn towards the plant's middle, so a thinned crown does not sparkle
-  const calm = clamp(grow.sub(1).div(5), 0, 0.65);
+  const calm = clamp(mix(grow, widenG, grassy).sub(1).div(5), 0, 0.65);
   // A crown shades as one rounded body, and thin leaves pass a little light, so the far side of it is not black. A
   // blade that is itself (not standing for many) keeps more of its own facing, and is not flat: it arches from foot
   // to tip (the normal leans back at the foot and forward at the tip) and is folded along its midrib (the two
@@ -284,7 +318,7 @@ export function leafMaterial(lib: Library, U: SageUniforms): THREE.MeshLambertNo
   const pxU = fwidth(u01), pxL = fwidth(lie.y).mul(rows);
   const along0 = lie.y.mul(rows).add(hash1(cardV.mul(17.3)).sub(0.5).mul(cutL)), row0 = floor(along0);
   const bias = hash1(cardV.mul(41.3)).sub(0.5).mul(0.8);
-  const leafIn = (dr: number, dc: number) => {
+  const leafIn = (dr: number, dc: number, pu: any = pxU, pl: any = pxL) => {
     const r = row0.add(dr), y = along0.sub(r);
     const fr = max(floor(fan.mul(r.add(1)).div(rows).add(0.5)), 1);
     const x = u01.mul(fr).add(hash1(r.mul(3.7).add(cardV.mul(29.1))).mul(cutL));
@@ -296,19 +330,26 @@ export function leafMaterial(lib: Library, U: SageUniforms): THREE.MeshLambertNo
     // a leaf widens from its foot and closes at its tip; leaves differ in width
     const shape = min(mix(float(1), t.mul(0.6).add(0.4), cutL), float(1).sub(t).mul(mix(6, 4, cutL)));
     const halfW = fract(h.x.mul(5.7)).mul(0.7).add(0.72).mul(mix(0.86, FAN_SHARE, cutL)).mul(0.5).mul(shape);
-    const alpha = clamp(halfW.sub(abs(off)).div(max(pxU.mul(fr), 1e-4)).add(0.5), 0, 1).mul(clamp(t.div(max(pxL, 1e-4)).add(0.5), 0, 1));
+    const alpha = clamp(halfW.sub(abs(off)).div(max(pu.mul(fr), 1e-4)).add(0.5), 0, 1).mul(clamp(t.div(max(pl, 1e-4)).add(0.5), 0, 1));
     return { alpha, own: h.w, keel: off.div(max(halfW, 0.05)) };
   };
   // (a spray's leaves are a pixel or two across: its own cell's leaf alone. The five neighbours cost five times as
   // much per pixel and are not seen at that size. Everything read after the branch is a variable made before it.)
+  // (A blade that is not cut (every blade of grass, a stalk, a needle, a leaf a pixel or two across) reads none of it:
+  // where cut is 0 the three numbers are not used. October 30: every pixel of grass had paid for the six leaves.
+  // The pixel's size in cells is taken before the branch, where derivatives may be.)
   const cutOut = Fn(() => {
-    const c0 = leafIn(0, 0);
-    const a = c0.alpha.toVar('sageCutA'), o = c0.own.toVar('sageCutOwn'), kk = c0.keel.toVar('sageCutKeel');
-    If(lie.z.lessThan(0.5), () => {
-      for (const [dr, dc] of [[0, -1], [0, 1], [-1, 0], [-1, -1], [-1, 1]]) {
-        const k = leafIn(dr, dc), more = k.alpha.greaterThan(a);
-        o.assign(select(more, k.own, o)); kk.assign(select(more, k.keel, kk)); a.assign(max(a, k.alpha));
-      }
+    const pu = pxU.toVar('sagePxU'), pl = pxL.toVar('sagePxL');
+    const a = float(0).toVar('sageCutA'), o = float(0).toVar('sageCutOwn'), kk = float(0).toVar('sageCutKeel');
+    If(cut.greaterThan(0.5), () => {
+      const c0 = leafIn(0, 0, pu, pl);
+      a.assign(c0.alpha); o.assign(c0.own); kk.assign(c0.keel);
+      If(lie.z.lessThan(0.5), () => {
+        for (const [dr, dc] of [[0, -1], [0, 1], [-1, 0], [-1, -1], [-1, 1]]) {
+          const k = leafIn(dr, dc, pu, pl), more = k.alpha.greaterThan(a);
+          o.assign(select(more, k.own, o)); kk.assign(select(more, k.keel, kk)); a.assign(max(a, k.alpha));
+        }
+      });
     });
     return vec3(a, o, kk);
   })();
@@ -324,7 +365,10 @@ export function leafMaterial(lib: Library, U: SageUniforms): THREE.MeshLambertNo
   const sides = mix(float(1), clamp(float(0.5).sub(abs(lie.x)).div(max(fwidth(lie.x), 1e-4)).add(0.5), 0, 1), head);
   const tipA = mix(float(1), clamp(tipEdge.sub(lie.y).div(max(fwidth(lie.y), 1e-4)).add(0.5), 0, 1), clamp(leafy.add(head), 0, 1)).mul(sides);
   // (the far level's share of this plant, by its size as the last selection saw it: the plant keeps the other pixels)
-  const nearKeep = dissolve(farShare(U, selSize(U, iPos.xyz), iPos.w).toVarying('vSageFar'), footHash(iPos.xyz).toVarying('vSageOwn'), false);
+  // (grass has no far level, so it keeps every pixel: handed over as a shrub's are, at the 0.05 m ball its packed yaw
+  // gives a plant with no pictures, a tuft was gone from 480 device px a metre, 8.7 m at his window; grassReach false)
+  const farOf = farShare(U, selSize(U, iPos.xyz), iPos.w);
+  const nearKeep = dissolve((grassReach ? farOf.mul(float(1).sub(clamp(is(GRASS_BLADE).add(is(GRASS_SEED)), 0, 1))) : farOf).toVarying('vSageFar'), footHash(iPos.xyz).toVarying('vSageOwn'), false);
   // a spray's card is rounded off: a ragged circle a little larger than the one inside its triangle
   const pb = vec2(lie.x.mul(Math.sqrt(3)), lie.y.mul(3).sub(2)), rr = length(pb), ang = atan(pb.y, pb.x.add(1e-4)); // (atan2 of 0, 0 can be NaN on a GPU: a black pixel)
   const rim = float(1.1).add(sin(ang.mul(5).add(cardV.mul(6.283))).mul(0.1)).add(sin(ang.mul(9).add(cardV.mul(17.1))).mul(0.06));
@@ -349,7 +393,12 @@ export function leafMaterial(lib: Library, U: SageUniforms): THREE.MeshLambertNo
   const lean = vec3(1, green.mul(0.02).add(1), float(1).sub(green.mul(0.19)).add(grey.mul(0.07)));
   const bloom = mix(vec3(1), vec3(1.1, 1.06, 0.9), iTint.z.mul(fromFoot).mul(is(SAGE_LEAF)));
   const base = mix(foot, tip, fromFoot.mul(0.85).add(0.08));
-  const albedo = mix(base, vec3(dot(base, vec3(0.3, 0.6, 0.1))), grey.mul(0.45).mul(float(1).sub(plain))).mul(value).mul(mix(lean, vec3(1), plain)).mul(bloom);
+  let albedo = mix(base, vec3(dot(base, vec3(0.3, 0.6, 0.1))), grey.mul(0.45).mul(float(1).sub(plain))).mul(value).mul(mix(lean, vec3(1), plain)).mul(bloom);
+  // a tuft's blades take the ground's own tint where it stands (SageOptions.grassTint; its seed heads keep their straw)
+  if (grassTint) {
+    const share = grassTint.share(vec2(iPos.x, iPos.z.negate())).toVarying('vSageGrassTint');
+    albedo = albedo.mul(mix(vec3(1), vec3(...grassTint.colour), share.mul(is(GRASS_BLADE))));
+  }
 
   // the sun reaches a blade less the deeper it sits and not at all through the whole crown; the sky reaches it by
   // what was measured when the plant was grown. Deep shade is warm: what light there is has come off other leaves.

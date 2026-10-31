@@ -21,6 +21,8 @@ import { NO_WEBGPU, roomGpu, startRoom } from '../../lab/_wyoming-room';
 import { mountFilm } from '../../lab/_wyoming-room-film';
 import { setEvening } from '../../lab/_wyoming-room-night';
 import { createInks, DARK, LIGHT, lum, measure } from './_ink';
+import { mountEdge } from './_edge';
+import { BEND_POSE } from '../../../islands/wyoming/bend';
 
 /** how long the caption must name a photograph before the sun path goes to its hour, ms */
 const SETTLE_MS = 450;
@@ -45,7 +47,7 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
   const inner = rail?.querySelector<HTMLElement>('.rail__inner') ?? rail;
   let words = { left: 28, right: Math.max(60, railW - 28) };
   if (inner && railW > 0) { const r = inner.getBoundingClientRect(), cs = getComputedStyle(inner); words = { left: r.left + parseFloat(cs.paddingLeft), right: r.right - parseFloat(cs.paddingRight) }; }
-  const inks = rail && railW > 0 ? createInks(rail) : null;
+  const inks = rail && railW > 0 ? createInks(rail, document.querySelector<HTMLElement>('[data-chapter-rail]')) : null;
   const col = scroll.getBoundingClientRect();
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   // The first screen (seventh builder; he asked for the placement every other room uses): the
@@ -64,8 +66,13 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
   const shade = (on: boolean): void => { if (bar) bar.dataset.shade = on || q.get('barground') === 'old' ? 'on' : 'off'; };
   shade(false);
   const barH = figure?.parentElement ? Math.max(0, Math.round(figure.parentElement.getBoundingClientRect().top + window.scrollY)) : 0;
+  // (call 8c) where the column is capped short of the window's width and centred right of the rail (Room.astro,
+  // --col-x), the tone stands in the gaps either side of the photograph too: the first layer to the column's left edge
+  // (the rail's width elsewhere), a third over the gap at its right (none elsewhere)
+  const gapR = Math.max(0, document.documentElement.clientWidth - col.right);
   if (panel) {
-    panel.style.setProperty('--wy-rail', `${railW}px`);
+    panel.style.setProperty('--wy-rail', `${railW > 0 ? col.left : 0}px`);
+    panel.style.setProperty('--wy-gap', `${gapR > 0.5 ? gapR : 0}px`);
     panel.style.setProperty('--wy-bar', q.get('barground') === 'old' ? '0px' : `${barH}px`);
     panel.hidden = railW <= 0;
   }
@@ -88,21 +95,33 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
     for (const a of anims.splice(0)) a.cancel();
     if (!figure || railW <= 0 || !cover.naturalWidth) return;
     const W = document.documentElement.clientWidth, H = document.documentElement.clientHeight, iw = cover.naturalWidth, ih = cover.naturalHeight;
-    const s0 = Math.max(W / iw, H / ih), s1 = Math.max((W - railW) / iw, H / ih);
+    // the column the photograph stands in: from the rail's right to the window's, or capped and centred between them
+    // on a wide window (call 8c: Room.astro, --col-x)
+    const c = scroll.getBoundingClientRect(), colL = c.left, colW = c.width;
+    const s0 = Math.max(W / iw, H / ih), s1 = Math.max(colW / iw, H / ih);
     const x0 = (W - iw * s0) / 2, y0 = (H - ih * s0) / 2;
     // where the column's block stands in the window (under the site bar, components/SiteBar.astro: 56 px down at the top)
     const top0 = figure.parentElement ? Math.round(figure.parentElement.getBoundingClientRect().top) : 0;
     // over the window, the picture laid out at its whole-window size; `rest` puts both where the column shows them
     figure.style.cssText += `;position:fixed;left:0;top:0;width:${W}px;height:${H}px;right:auto;bottom:auto`;
     cover.style.cssText += `;position:absolute;left:${x0}px;top:${y0}px;width:${iw * s0}px;height:${ih * s0}px;max-width:none;object-fit:fill;transform-origin:0 0`;
-    const restF = `translate(${railW}px, ${top0}px)`, restI = `translate(${(W - railW - iw * s1) / 2 - x0}px, ${(H - ih * s1) / 2 - y0}px) scale(${s1 / s0})`;
+    const restF = `translate(${colL}px, ${top0}px)`, restI = `translate(${(colW - iw * s1) / 2 - x0}px, ${(H - ih * s1) / 2 - y0}px) scale(${s1 / s0})`;
     const frames = (rest: string): Keyframe[] => (full ? [{ transform: rest }, { transform: 'none' }] : [{ transform: 'none' }, { transform: rest }]);
+    // a column short of the window's right: at rest the window-wide figure would show the picture's crop in the gap
+    // beyond it (from 2560 x 1440 and narrower the figure's right edge is past the window's), so its clip is the
+    // column's there and opens to the window with the move
+    const clipR = W - colL - colW > 0.5 ? W - colW : 0;
+    const figFrames = (): Keyframe[] => {
+      const k = frames(restF);
+      if (clipR > 0) for (const f of k) f.clipPath = f.transform === 'none' ? 'inset(0px 0px 0px 0px)' : `inset(0px ${clipR}px 0px 0px)`;
+      return k;
+    };
     if (!full && panel) panel.hidden = false;
     shade(full);
     if (full) coverBand(true);
     if (!still) {
       const opts: KeyframeAnimationOptions = { duration: GROW, easing: EASE, fill: 'both' };
-      anims.push(figure.animate(frames(restF), opts), cover.animate(frames(restI), opts));
+      anims.push(figure.animate(figFrames(), opts), cover.animate(frames(restI), opts));
       await Promise.all(anims.map((a) => a.finished)).catch(() => undefined);
       if (run !== growRun) return;
     }
@@ -113,11 +132,22 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
     for (const a of anims.splice(0)) a.cancel();
     coverBand(false);
   };
-  const height = document.documentElement.scrollHeight;
+  // The ground's height: the page down to the colophon (October 21, 2026: the room ends, as every room does, with its
+  // colophon and the way on, on the page's plain olive under the ground; ?end=old hides it and the ground is the whole
+  // page, as before). The ground's last window, where the ending tilts to the range, is the window above it.
+  const colophon = root.querySelector<HTMLElement>('#colophon');
+  const colTop = colophon && colophon.getClientRects().length ? Math.round(colophon.getBoundingClientRect().top + window.scrollY) : 0;
+  const height = colTop > 0 ? colTop : document.documentElement.scrollHeight;
   const sections = (): Record<string, [number, number]> =>
     Object.fromEntries([...root.querySelectorAll<HTMLElement>('section[data-visit]')].map((s) => { const r = s.getBoundingClientRect(); return [s.id, [Math.round(r.top + scrollY), Math.round(r.bottom + scrollY)]]; }));
   Object.assign(window as unknown as Record<string, unknown>, { __wyRoom: { height, railW, words, column: [col.left, col.width], sections, heightNow: () => document.documentElement.scrollHeight } });
   const skip = q.get('tilt') === '0';
+  // (wyend) The ground's edge over the olive: the sage goes into it as into a low haze over the ground's last few
+  // hundred px (_edge.ts), over the strips and the ending's picture alike, under the rail. ?wyedge=old: the straight
+  // line, as before; ?wyedge=lakes: the edge's first version.
+  const edge = colTop > 0 && q.get('wyedge') !== 'old' && root.parentElement
+    ? mountEdge({ foot: colTop, width: document.documentElement.clientWidth, height: window.innerHeight, words: railW > 0 ? words : undefined, parent: root.parentElement, before: root, look: q.get('wyedge') })
+    : null;
   // the river ends where the bank's rows begin: the water's east edge, at the photographs' right edge (it runs
   // obliquely: further left it ends sooner, under the fishing row), arrives just above the caterpillar's slot
   const cat = scroll.querySelector<HTMLElement>('[data-slot="caterpillar"]');
@@ -173,6 +203,50 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
   }
   root.dataset.wy = 'loading';
   if (inks) window.addEventListener('scroll', inks.update, { passive: true });
+  // Under the ground's foot the rail stands on the plain olive, as on the first screen, where only the light ink holds
+  // (no dark ink reaches 4.5:1 on it): each of the rail's lines whose middle is under the ground's edge takes the light
+  // ink ([data-wy-foot-ink], _Wyoming.astro). The lines still over the ground keep the ink chosen from it: under the
+  // rail the strips carry the riders' track, pale dust down to the foot, where the dark ink holds. And going on
+  // down from the ending, its picture (laid on the page over the ground's last window, lab/_wyoming-room-ending.ts) goes
+  // up under the rail: a line over its land (from the far forest under the range down: the trees, the sage at sunset)
+  // takes the light ink too, which holds there and the dark does not; over its sky and the range the rail's ink stands.
+  // The line between is in his bend pose, where the ending ends (BEND_POSE: its horizon through the lens the window
+  // gives it, as the room's move does), 4.7 degrees over the horizon: measured on the held frame at 2000 x 1200 (rows
+  // over it hold the dark ink on 79 to 100 % of their pixels, rows under it the light on 69 to 100 %).
+  if (inner && railW > 0 && colTop > 0) {
+    // (and the chapter card's names, at the rail's foot in the same column: _Wyoming.astro)
+    const footLines = [...inner.querySelectorAll<HTMLElement>('h1, p, li, summary, .wy-rail__day'), ...document.querySelectorAll<HTMLElement>('.chapters__link')];
+    const inkEdge = edge?.inkEdge;
+    const islandEl = document.getElementById('island');
+    const LAND_DEG = 4.7;
+    const horizon = (): number => {
+      const H = window.innerHeight, f = BEND_POSE.focalPx * Math.max(window.innerWidth / BEND_POSE.width, H / BEND_POSE.height);
+      // (pitch under 0 looks down: the horizon above the middle); then up to where the land begins
+      return H / 2 + f * Math.tan((BEND_POSE.pitch * Math.PI) / 180) - f * Math.tan((LAND_DEG * Math.PI) / 180);
+    };
+    Object.assign(window as unknown as Record<string, unknown>, { __wyFootInk: { horizon } });
+    let any = false;
+    const footInk = (): void => {
+      // (wyend) the edge where the olive covers most of the rail's words' column, in the soft edge (_edge.ts)
+      const edge = (inkEdge ?? colTop) - window.scrollY;
+      const scene = islandEl && document.documentElement.dataset.wyEnding === 'on' ? islandEl.getBoundingClientRect() : null;
+      const sceneUp = scene && scene.top < 0.5 ? scene : null; // (held at the foot, or gone up the page)
+      if (edge > window.innerHeight && !sceneUp && !any) return;
+      any = false;
+      const hz = sceneUp ? sceneUp.top + horizon() : Infinity;
+      for (const e of footLines) {
+        const r = e.getBoundingClientRect();
+        const mid = (r.top + r.bottom) / 2;
+        // over the ending's picture (wherever it stands in the window): light only over its land
+        const overScene = scene !== null && scene.bottom > 0 && mid >= scene.top && mid < scene.bottom;
+        const light = r.height > 0 && (overScene ? sceneUp !== null && mid > hz : mid > edge);
+        if (light) { any = true; if (e.dataset.wyFootInk === undefined) e.dataset.wyFootInk = ''; } else if (e.dataset.wyFootInk !== undefined) delete e.dataset.wyFootInk;
+      }
+    };
+    footInk();
+    window.addEventListener('scroll', footInk, { passive: true });
+    new MutationObserver(footInk).observe(document.documentElement, { attributes: true, attributeFilter: ['data-wy-ending'] });
+  }
   // (wyfilm) the first scroll's move as a film (lab/_wyoming-room-film.ts), fetched now while the photograph is up, laid
   // beside the engine's window; null (the live move) where no film holds this window's part, or ?wyfilm=0
   const islandEl = document.getElementById('island');
@@ -208,10 +282,10 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
       window.addEventListener('scroll', lay, { passive: true });
       window.addEventListener('resize', lay);
       new MutationObserver(lay).observe(rail as HTMLElement, { subtree: true, childList: true, characterData: true });
-      // the share of a window rectangle that stands over water
-      const wetShare = (x: number, y: number, w: number, h: number): number => {
+      // the share of a window rectangle that stands over water (deeper than `deep`, m)
+      const wetShare = (x: number, y: number, w: number, h: number, deep = 0.1): number => {
         let wet = 0, n = 0;
-        for (let j = 0; j <= 4; j++) for (let i = 0; i <= 4; i++) { n++; if (river.at(x + (w * i) / 4, window.scrollY + y + (h * j) / 4).depth > 0.1) wet++; }
+        for (let j = 0; j <= 4; j++) for (let i = 0; i <= 4; i++) { n++; if (river.at(x + (w * i) / 4, window.scrollY + y + (h * j) / 4).depth > deep) wet++; }
         return wet / n;
       };
       // where the waterline crosses the block, each line takes the ink of what is under it (light on the slicked
@@ -230,11 +304,43 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
           own.push(e);
         }
       };
+      // the chapter card's names, at the rail's foot below the block: over the river each takes the ink of what is
+      // under it, as a line does where the waterline crosses the block (the block can stand all on water while the
+      // foot stands on the bar); off the water the rail's one ink stands (_ink.ts gives it to the card). Water reads
+      // dark only where it is deep (1.2 to 1.6 m under the card at the bend, measured at 2000 x 1200): over the
+      // shallows the pale stones show through (0.2 to 0.4 m), and the dark ink holds there (NAME_DEEP)
+      const NAME_DEEP = 0.6;
+      const names = [...document.querySelectorAll<HTMLElement>('.chapters__link')];
+      const card = document.querySelector<HTMLElement>('[data-chapter-rail]');
+      let named = false;
+      const nameInks = (blockWet: number): void => {
+        const ws = names.map((a) => { const r = a.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? wetShare(r.left, r.top, r.width, r.height, NAME_DEEP) : 0; });
+        if (blockWet <= 0 && !ws.some((w) => w > 0)) {
+          if (named) {
+            for (const a of names) { a.style.removeProperty('--ink'); a.style.removeProperty('--ink-muted'); a.style.removeProperty('--accent'); delete a.dataset.nameInk; }
+            if (card && rail?.dataset.wyInk) card.dataset.names = rail.dataset.wyInk;
+          }
+          named = false;
+          return;
+        }
+        const sides = new Set<string>();
+        names.forEach((a, i) => {
+          const light = ws[i] >= 0.5;
+          const k = light ? LIGHT : DARK;
+          a.style.setProperty('--ink', k.ink); a.style.setProperty('--ink-muted', k.muted); a.style.setProperty('--accent', k.accent);
+          a.dataset.nameInk = '';
+          sides.add(light ? 'light' : 'dark');
+        });
+        // the card's breath of a veil toward the names' side, none where they stand on both (ChapterRail.astro)
+        if (card) card.dataset.names = sides.size === 1 ? [...sides][0] : 'none';
+        named = true;
+      };
       inks.setWater(() => {
         const b = block();
         if (!b) return null;
         const wet = wetShare(b.x, b.y, b.w, b.h);
         perLine(wet > 0 && wet < 1);
+        nameInks(wet);
         if (wet === 0) { if (riverEnd === Infinity && window.scrollY > 400) riverEnd = window.scrollY + 200; return null; }
         return wet;
       });
@@ -253,6 +359,7 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
     // the rail's band: the pixels under its words' range only (the track lies there; the sage beside it is not under any word)
     onPicture: (k, top, h, canvas) => { inks?.add(k, measure(canvas, words.left * dpr, 0, (words.right - words.left) * dpr, canvas.height, top, h)); titleInk(k, top, h, canvas); },
   }).catch((e) => {
+    edge?.remove();
     plainPage(root, q);
     if ((e as Error)?.name === NO_WEBGPU) console.info((e as Error).message);
     else console.error(e);
@@ -399,20 +506,24 @@ export function mountWyoming(): void {
   if (root && q.get('wyfast') !== 'old') aheadOfScroll(root);
 
   const cat = document.querySelector<HTMLElement>('[data-slot="caterpillar"]');
-  if (cat && q.get('cat') !== '0') createCaterpillar(cat, { title: false });
+  if (cat && q.get('cat') !== '0') createCaterpillar(cat, { title: false, ghost: true });
 
   // (after the caterpillar: its strip has its height, so the page's height is the layout's)
   if (root && q.get('ground') !== '0') {
     const hold = holdArrival(q);
     // (p-wyoming) the probe runs beside the arrival's wait; the ground starts on a yes, the page is plain on a no
     const can: Promise<boolean> = q.get('plain') === 'old' ? Promise.resolve(true) : roomGpu();
-    const go = (arrived?: Promise<void>) => ([, ok]: [void, boolean]): void => {
+    // (wyseam, October 29) the ground is laid from the page's places (the river's end, the sage, the fire, the seam),
+    // so it is measured once the page's fonts are in: a face that came later moved the rows under a ground already
+    // laid. At most 1.5 s.
+    const fonts: Promise<unknown> = Promise.race([document.fonts?.ready ?? Promise.resolve(), new Promise((r) => setTimeout(r, 1500))]);
+    const go = (arrived?: Promise<void>) => ([, ok]: [void, boolean, unknown]): void => {
       if (ok) mountGround(root, q, hold.intent, arrived);
       else plainPage(root, q);
       hold.release();
     };
-    if (q.get('wymount') === 'old') void Promise.all([afterArrival(q), can]).then(go());
-    else { const arrived = afterArrival(q); void Promise.all([afterLaunch(q), can]).then(go(arrived)); }
+    if (q.get('wymount') === 'old') void Promise.all([afterArrival(q), can, fonts]).then(go());
+    else { const arrived = afterArrival(q); void Promise.all([afterLaunch(q), can, fonts]).then(go(arrived)); }
   }
   else if (root) plainPage(root, q);
 

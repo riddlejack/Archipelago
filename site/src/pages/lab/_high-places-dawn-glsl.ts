@@ -149,6 +149,11 @@ export const SPARK_FAR = 1.1, SPARK_REACH = 0.9, SPARK_CALM = 0.45, SPARK_WIND =
  *  field's own their crests are drawn across the wind (a spark is a short dash, as in his frames) */
 export const SPARK_SIZE = [1, 0.7], SPARK_LONG = [1.8, 1.4];
 export const SPARK_SHY = [36, 110], SPARK_DUSK = 0.3, SPARK_DUSK_LIGHT = 0.6;
+/** The ripple carried along the page's level (uCarry, lakeWave in the shader): how fast, CSS px a second; its sparks:
+ *  how long one takes to come and go (s), the patches that come and go together (the water plane's units across the
+ *  wind and down it, about 30 by 6 px of the page: the noise's own cells are a sixteenth to a thirty-second of its
+ *  tile), and how far a spark's light rises and falls about its own (a share of it). */
+export const LEVEL_V = 12, GLINT_S = 1.6, GLINT_CELL = [720, 800], GLINT_TW = 0.75;
 
 const fl = (x: number) => (Number.isInteger(x) ? `${x}.0` : String(x));
 
@@ -175,6 +180,7 @@ uniform vec3 uSun;          // toward the sun (x east, y up, z north)
 uniform float uSunVis;      // how much of the disc stands over the ridge
 uniform vec3 uZen, uHor, uGlow, uSunCol;
 uniform float uT;           // seconds
+uniform float uCarry;       // 1: the ripple carried along the page's level, its sparks coming and going in place; 0: each read at its own speed (?ripple=run)
 uniform vec4 uRailBox;      // the rail's lines: right edge, foot (window CSS px), the knee's feather round them, how much of them is shown
 uniform float uWordFeather; // the knee's feather round words in the column
 uniform vec4 uType[8];      // words in the column on screen (window CSS px)
@@ -235,8 +241,8 @@ float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.545
 //
 // Its surface is a field of fine ripple with a wide, continuous spectrum, baked once (bakeLakeWaves() in
 // _high-places-dawn.ts): waves of many lengths heading every way within half a right angle or so of downwind, as a
-// breeze lays them. It is read at two sizes, fifteen degrees apart, each carried rigidly down the wind at its own
-// speed, so the two drift through each other and the pattern never stands still. It lies on the water's own plane,
+// breeze lays them. It is read at two sizes, fifteen degrees apart, and carried as one along the page's level, slowly
+// (lakeWave says why not each down the wind at its own speed, as until October 29, 2026). It lies on the water's own plane,
 // which the page shows foreshortened (uLake.z of its height): on the page the crests are 3 to 6 px apart and never
 // evenly, each a dash some tens of px long, a couple of degrees off level, no two parallel. Its crests are peaked
 // (RIP_PEAK): a crest shows only as far as it is steep, so it is broken, and the water between two crests is flat.
@@ -261,6 +267,13 @@ float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.545
 // The afternoon is the same surface under another sky (the header's note): from where its light begins to arrive
 // the facet gives back the sky of 27 April by the height it looks to, and the ridge sunlit and hazy.
 const vec2 WAVE_SPAN = vec2(${fl(WAVE_NX * WAVE_AX)}, ${fl(WAVE_NY * WAVE_AY)});
+// (uCarry 1) how fast the ripple is carried along the page's level, CSS px a second; and its sparks: how long one takes
+// to come and go, s, the size of the water's patches that come and go together (plane units across the wind and down
+// it: about 30 by 6 px of the page), and how far a spark's light rises and falls about its own
+const float LEVEL_V = ${fl(LEVEL_V)};
+const float GLINT_S = ${fl(GLINT_S)};
+const vec2 GLINT_CELL = vec2(${fl(GLINT_CELL[0])}, ${fl(GLINT_CELL[1])});
+const float GLINT_TW = ${fl(GLINT_TW)};
 vec3 camRight, camFwd;
 // the afternoon at this place on the page (main() sets them): how far down the stretch its light arrives over, how
 // much of the sky's blue is in what the water gives back, how far the ridge has come out of its shade, how much of
@@ -295,9 +308,19 @@ vec3 aftSky(float e, float m) {
 // the baked ripple k times its size, turned by (c, s), carried down the wind at speed px/s: its slope, turned back.
 // (Read at the level of the field a canvas px is a texel of, less a half: a level too coarse softens the finest
 // crests more than a canvas at 1x can spare, and the field holds little that is finer than two of its texels.)
+// How it moves (uCarry). Before October 29, 2026 (?ripple=run) each read was carried down its own heading at its own
+// speed. Two reads whose crests lie a few degrees apart then beat into fringes that run along them many times faster
+// than either moves, and a spark, which stands where the two smallest reads' crests meet, ran along its dash with them;
+// and a crest of the smallest ripple, a px or less through and a degree or two off level, carried up or down the page a
+// fraction of a px a frame, lit px that ran along it at that over the tangent of its slant. On the afternoon's water,
+// where a degree of tilt is several degrees of sky, its white and blue lines were seen to twitch from side to side
+// (Jack, October 29: they jittered hard sideways and did not read as water, even with the page at rest). Now (uCarry 1) the ripple is read in place and its place is carried
+// along the page's level as one (surface(), LEVEL_V), so a crest and a spark move only as the water moves; what keeps
+// the water alive is its catspaws and swell, which drift through it as before, and the sparks, which come and go where
+// they stand (surface()).
 vec2 lakeWave(vec2 q, float c, float s, float k, float speed, vec2 off) {
-  vec2 r = vec2(c * q.x - s * q.y, s * q.x + c * q.y);
-  vec2 g = textureLod(uWaves, vec2(r.x - uT * speed, r.y) / (k * WAVE_SPAN) + off, uWaveLod - log2(k) - 0.5).rg;
+  vec2 r = vec2(c * q.x - s * q.y - uT * speed * (1.0 - uCarry), s * q.x + c * q.y);
+  vec2 g = textureLod(uWaves, r / (k * WAVE_SPAN) + off, uWaveLod - log2(k) - 0.5).rg;
   return vec2(c * g.x + s * g.y, c * g.y - s * g.x);
 }
 // what a facet of the water gives back: slope (x right, y toward the eye), on the eye's line fw (level), rt to its
@@ -386,6 +409,8 @@ vec3 surface(vec2 pp, float gut, out vec3 glit, out vec3 glitA) {
   vec2 W = vec2(pr.x, pr.y / uLake.z);
   vec2 D = uLake.xy, Dp = vec2(-D.y, D.x);
   vec2 q = vec2(dot(W, D), dot(W, Dp));
+  // (the ripple's own place, carried along the page's level the way the wind leans across the page: uCarry)
+  vec2 qr = q - uT * LEVEL_V * uCarry * (D.x < 0.0 ? -1.0 : 1.0) * vec2(D.x, Dp.x);
   // the swell's level bands (0..1, about a half), a little bowed so no band's edge is a ruled line
   float bow = (textureLod(uNoise, vec2(q.y / 5200.0, q.x / 90000.0) + vec2(0.37, 0.11), 0.0).r - 0.5) * 520.0;
   float t1 = textureLod(uNoise, vec2((q.x + bow - uT * 7.0) / 30000.0, q.y / 60000.0) + vec2(0.13, 0.57), 0.0).r;
@@ -403,8 +428,8 @@ vec3 surface(vec2 pp, float gut, out vec3 glit, out vec3 glitA) {
   float dark = smoothstep(uDark.x, uDark.y, pp.y) * (1.0 - smoothstep(uDark.z, uDark.w, pp.y));
   // the ripple at two sizes, fifteen degrees apart on the water (on the page its crests are 3 to 4 px apart in the
   // one and 4 to 6 in the other, and the two cross at a few degrees)
-  vec2 m1 = lakeWave(q, 1.0, 0.0, 1.0, 18.0, vec2(0.0));
-  vec2 m2 = lakeWave(q, 0.9659, 0.2588, 1.4, 30.0, vec2(0.37, 0.61));
+  vec2 m1 = lakeWave(qr, 1.0, 0.0, 1.0, 18.0, vec2(0.0));
+  vec2 m2 = lakeWave(qr, 0.9659, 0.2588, 1.4, 30.0, vec2(0.37, 0.61));
   vec2 rip = m1 * 0.82 + m2 * 0.57;
   // (its crests peaked: the constants' note)
   float rr = dot(rip, rip);
@@ -481,11 +506,23 @@ vec3 surface(vec2 pp, float gut, out vec3 glit, out vec3 glitA) {
   // none in the head while the water there is still the photograph's glass, and more along a face of what the visitor
   // stirs that leans toward the eye. They keep off a photograph's edge.
   if (uSunVis > 0.001 || aftBody > 0.001) {
-    vec2 f1 = lakeWave(vec2(q.x, q.y / ${fl(SPARK_LONG[0])}), 0.9903, 0.1392, ${fl(SPARK_SIZE[0])}, 31.0, vec2(0.29, 0.47));
-    vec2 f2 = lakeWave(vec2(q.x, q.y / ${fl(SPARK_LONG[1])}), 0.9962, -0.0872, ${fl(SPARK_SIZE[1])}, 37.0, vec2(0.83, 0.19));
+    vec2 f1 = lakeWave(vec2(qr.x, qr.y / ${fl(SPARK_LONG[0])}), 0.9903, 0.1392, ${fl(SPARK_SIZE[0])}, 31.0, vec2(0.29, 0.47));
+    vec2 f2 = lakeWave(vec2(qr.x, qr.y / ${fl(SPARK_LONG[1])}), 0.9962, -0.0872, ${fl(SPARK_SIZE[1])}, 37.0, vec2(0.83, 0.19));
     float steep = (f1.x + f2.x) * uSparkK * mix(SPARK_CALM, SPARK_WIND, wind) * smoothstep(0.3, 0.85, live)
       + clamp(-simSlope.y * SPARK_STIR, -1.0, 1.0) * ride;
     float shy = smoothstep(SPARK_SHY_0, SPARK_SHY_1, photoD);
+    // (uCarry 1: each spark comes and goes where it stands. Its light rises and falls by a slow noise held to the
+    // carried water in patches about the size of a spark, two of them at once, each fading in and out over GLINT_S and
+    // moved to another place while it is out, half a period apart: never a spark sliding, never all at once)
+    if (uCarry > 0.5) {
+      vec2 nc = vec2(qr.y / GLINT_CELL.x, qr.x / GLINT_CELL.y);
+      float ph = uT / GLINT_S, pa = fract(ph), na = floor(ph), nb = floor(ph + 0.5);
+      float wa = 1.0 - abs(2.0 * pa - 1.0);
+      vec2 ja = fract(sin(vec2(na * 12.9898, na * 39.3468)) * 43758.5453);
+      vec2 jb = fract(sin(vec2(nb * 12.9898 + 4.1, nb * 39.3468 + 7.3)) * 43758.5453);
+      float n = textureLod(uNoise, nc + ja, 0.0).r * wa + textureLod(uNoise, nc + jb, 0.0).r * (1.0 - wa);
+      shy *= 1.0 + GLINT_TW * (2.0 * ss((n - 0.25) / 0.5) - 1.0);
+    }
     if (uSunVis > 0.001 && aftT < 0.25) {
       // (the dawn's sun stands where the record has it: in the rail's column, a few degrees over the line flat water
       // gives back)

@@ -158,7 +158,7 @@ export const COLOPHON: Group[] = [
   },
   {
     id: 'sand-to-sea',
-    title: 'Sand to sea',
+    title: 'Arrakis',
     credits: [
       {
         work: 'Modelo Digital del Terreno MDT05, 5 m',
@@ -195,6 +195,20 @@ export const COLOPHON: Group[] = [
         notice: 'Orto 2024 - www.scne.es',
         changes:
           'The cape\'s ground colour, with the flight\'s shading divided out and scaled to Jack\'s day frame; its cover for where the maquis and pines stand; the terraces\' outlines compared against it.',
+      },
+      // Nothing of it is shown, but its terms tie use, not only redistribution, to naming the source: "The use of the map
+      // service is free and free of charge under license CC BY 4.0 mentioning the origin of the data: Institut Cartogràfic
+      // i Geogràfic de les Illes Balears" (the ImageServer's licence and metadata, read October 23, 2026); its credit line
+      // "Mapa de fons: Orto 2023 - www.icgib.org", without "Mapa de fons" (base map), as it is not one here.
+      {
+        work: '2023 orthophoto of the Balearic Islands, 15 cm (IDEIB ImageServer GOIB_Ortofoto_2023_IB)',
+        workUrl: 'https://ideib.caib.es/geoserveis/rest/services/imatges/GOIB_Ortofoto_2023_IB/ImageServer',
+        by: 'Institut Cartogràfic i Geogràfic de les Illes Balears',
+        licence: 'CC BY 4.0',
+        licenceUrl: CC_BY,
+        notice: 'Orto 2023 - www.icgib.org',
+        changes:
+          'Looked at only, nothing of it shown or kept: the lighthouse\'s shadow measured on it, a check on the tower\'s width and position.',
       },
       {
         work: 'INSPIRE BuildingPart service, parcel 07042A00900231',
@@ -250,7 +264,7 @@ export const COLOPHON: Group[] = [
   },
   {
     id: 'high-places',
-    title: 'High places',
+    title: 'Elevation',
     credits: [
       {
         work: 'ALS DTM and ALS DSM Höhenraster 1 m, Stichtag 15.09.2025',
@@ -414,7 +428,7 @@ export const COLOPHON: Group[] = [
         by: 'Ministero dell\'Ambiente e della Sicurezza Energetica',
         licence: 'CC BY 4.0',
         licenceUrl: CC_BY,
-        changes: 'The neighbouring buildings\' heights and roofs.',
+        changes: 'The neighbouring buildings\' heights and roofs, and the levels of the square before the façade: its ramps and the platform.',
       },
       {
         work: 'ECMWF ERA5 reanalysis through the Open-Meteo historical weather API',
@@ -504,11 +518,16 @@ export const COLOPHON: Group[] = [
         licence: 'Public domain',
         changes: 'The river bend\'s discharge at Jack\'s minute, 16:08 MDT on 8 August 2025: 2,235 cfs, summed over the gauges upstream.',
       },
+      // IEM's disclaimer (read October 23, 2026): its materials "are in the public domain and may be used freely by anyone
+      // for any lawful purpose. Attributing the Iowa Environmental Mesonet of Iowa State University would be appreciated."
+      // The observations themselves are the NWS and FAA's ASOS reports, US federal data (public domain). The work's name
+      // must keep starting "Iowa Environmental Mesonet": the Wyoming room's colophon finds it so.
       {
         work: 'Iowa Environmental Mesonet, ASOS archive: Jackson Hole airport (KJAC) METARs, 8 August 2025',
-        workUrl: 'https://mesonet.agron.iastate.edu',
-        by: 'Iowa Environmental Mesonet',
-        licence: 'Public data',
+        workUrl: 'https://mesonet.agron.iastate.edu/request/download.phtml',
+        by: 'Iowa Environmental Mesonet of Iowa State University',
+        licence: 'Public domain',
+        licenceUrl: 'https://mesonet.agron.iastate.edu/disclaimer.php',
         changes: 'The cumulus base, 9,000 ft over the field; the clouds themselves are modelled.',
       },
       {
@@ -570,6 +589,48 @@ export const COLOPHON: Group[] = [
         licenceUrl: CC0,
         changes: 'The grove\'s bark, worn by the trunks and limbs, greyed and darkened to the cottonwood trunks in Jack\'s photograph.',
       },
+      // The island's sound (site/src/sound/scenes/wyoming.ts), five Freesound recordings, logged in
+      // site/public/_sound/CREDITS.md. Each was cut to its steadiest stretch, its rumble high-passed out, and looped.
+      {
+        work: 'poplar.wind',
+        workUrl: 'https://freesound.org/s/17508/',
+        by: 'dobroide',
+        licence: 'CC BY 4.0',
+        licenceUrl: CC_BY,
+        changes: 'The wind in the cottonwoods, heard among the trees: 30 s cut from it, high-passed and looped.',
+      },
+      {
+        work: 'Creek - Moderate Flow',
+        workUrl: 'https://freesound.org/s/264180/',
+        by: 'easy_thunder',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'The river, quieter and duller the farther off it is: 30 s cut from it and looped.',
+      },
+      {
+        work: 'water river stream creek close soft good detail',
+        workUrl: 'https://freesound.org/s/637960/',
+        by: 'kyles',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'The water close by, at the bank and in the river: 30 s cut from it and looped.',
+      },
+      {
+        work: 'Morning in Nebraska',
+        workUrl: 'https://freesound.org/s/503209/',
+        by: 'Danjocross',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'The sage, with meadowlarks: 40 s cut from it, high-passed and looped.',
+      },
+      {
+        work: 'Wind in the bush, Kitt Peak',
+        workUrl: 'https://freesound.org/s/135193/',
+        by: 'felix.blume',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'The open wind, heard from high over the island: 40 s cut from it, high-passed and looped.',
+      },
     ],
     refs: [
       'Chow, 1959: Manning\'s roughness for the modelled riverbed',
@@ -592,7 +653,7 @@ export const COLOPHON: Group[] = [
         by: 'Dario Barresi, James Ray Cock, Jenelle van Heerden',
         licence: 'CC0 1.0',
         licenceUrl: CC0,
-        changes: 'Australia: the limestone of the cliffs, the stacks and the cut faces, and the rock\'s grain. High places: the faces of the steepest rock.',
+        changes: 'Australia: the limestone of the cliffs, the stacks and the cut faces, and the rock\'s grain. Elevation: the faces of the steepest rock.',
       },
       {
         work: 'Worn Rock Natural 01',
@@ -600,7 +661,7 @@ export const COLOPHON: Group[] = [
         by: 'Dimitrios Savva, Rob Tuytel',
         licence: 'CC0 1.0',
         licenceUrl: CC0,
-        changes: 'Australia: the stacks\' pits, the blocks\' grain and the cliff\'s grain. Sand to sea: the stone\'s relief and tone. High places: the cobble.',
+        changes: 'Australia: the stacks\' pits, the blocks\' grain and the cliff\'s grain. Arrakis: the stone\'s relief and tone. Elevation: the cobble.',
       },
       {
         work: 'Brown Mud Leaves 01',
@@ -616,7 +677,7 @@ export const COLOPHON: Group[] = [
         by: 'Charlotte Baglioni',
         licence: 'CC0 1.0',
         licenceUrl: CC0,
-        changes: 'Australia: the heath, in the alternative texture set. High places: the grass.',
+        changes: 'Australia: the heath, in the alternative texture set. Elevation: the grass.',
       },
       {
         work: 'Sand 03',
@@ -632,7 +693,7 @@ export const COLOPHON: Group[] = [
         by: 'Amal Kumar',
         licence: 'CC0 1.0',
         licenceUrl: CC0,
-        changes: 'Sand to sea: the cliffs\' and the gentle ground\'s relief and tone. High places: the cliffs.',
+        changes: 'Arrakis: the cliffs\' and the gentle ground\'s relief and tone. Elevation: the cliffs.',
       },
       {
         work: 'Snow 02',
@@ -640,7 +701,7 @@ export const COLOPHON: Group[] = [
         by: 'Rob Tuytel',
         licence: 'CC0 1.0',
         licenceUrl: CC0,
-        changes: 'Abisko: the land\'s close snow grain, from its normal map, high-passed and Gaussianised for stochastic tiling. High places: the snow.',
+        changes: 'Abisko: the land\'s close snow grain, from its normal map, high-passed and Gaussianised for stochastic tiling. Elevation: the snow.',
       },
     ],
   },

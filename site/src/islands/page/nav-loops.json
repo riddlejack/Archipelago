@@ -1,0 +1,169 @@
+{
+  "islands": {
+    "sand-to-sea": {
+      "v": "74a57dee",
+      "bytes": 146160,
+      "crf": 26,
+      "posterBytes": 1730,
+      "az0": -88.1,
+      "el": 30,
+      "fov": 26,
+      "avifBytes": 1240,
+      "stillBytes": 780,
+      "clock": "live",
+      "fog": true,
+      "dist": 2066.3,
+      "margin": {
+        "left": 0.094,
+        "right": 0.094,
+        "top": 0.08,
+        "bottom": 0.078
+      },
+      "seam": 1.38,
+      "seamNear": 1,
+      "edgeMin": 255,
+      "pageDiff": 0
+    },
+    "abisko": {
+      "v": "1784661a",
+      "bytes": 161350,
+      "crf": 26,
+      "posterBytes": 2096,
+      "az0": -10.2,
+      "el": 30,
+      "fov": 26,
+      "avifBytes": 1759,
+      "stillBytes": 968,
+      "clock": "live",
+      "fog": true,
+      "dist": 248.9,
+      "margin": {
+        "left": 0.078,
+        "right": 0.078,
+        "top": 0.143,
+        "bottom": 0.143
+      },
+      "seam": 1.8,
+      "seamNear": 1.31,
+      "edgeMin": 253,
+      "pageDiff": 0
+    },
+    "high-places": {
+      "v": "2ad62ed9",
+      "bytes": 140867,
+      "crf": 26,
+      "posterBytes": 2614,
+      "az0": 74.2,
+      "el": 30,
+      "fov": 26,
+      "avifBytes": 2052,
+      "stillBytes": 2196,
+      "clock": "live",
+      "fog": true,
+      "dist": 9733,
+      "margin": {
+        "left": 0.156,
+        "right": 0.152,
+        "top": 0.078,
+        "bottom": 0.08
+      },
+      "seam": 1.48,
+      "seamNear": 1.09,
+      "edgeMin": 253,
+      "pageDiff": 0
+    },
+    "australia": {
+      "v": "d440db69",
+      "bytes": 171043,
+      "crf": 26,
+      "posterBytes": 2222,
+      "az0": 100.3,
+      "el": 30,
+      "fov": 26,
+      "avifBytes": 1712,
+      "stillBytes": 638,
+      "clock": "live",
+      "fog": true,
+      "dist": 1691.2,
+      "margin": {
+        "left": 0.078,
+        "right": 0.078,
+        "top": 0.127,
+        "bottom": 0.129
+      },
+      "seam": 1.85,
+      "edgeMin": 253,
+      "pageDiff": 0
+    },
+    "holy-cities": {
+      "v": "e1d66726",
+      "bytes": 170742,
+      "crf": 26,
+      "posterBytes": 2142,
+      "az0": -4.4,
+      "el": 30,
+      "fov": 26,
+      "avifBytes": 1989,
+      "stillBytes": 592,
+      "clock": "live",
+      "fog": true,
+      "dist": 1075.4,
+      "margin": {
+        "left": 0.083,
+        "right": 0.083,
+        "top": 0.078,
+        "bottom": 0.08
+      },
+      "seam": 1.45,
+      "edgeMin": 253,
+      "pageDiff": 0
+    },
+    "wyoming": {
+      "v": "e2951915",
+      "bytes": 174041,
+      "crf": 26,
+      "posterBytes": 2262,
+      "az0": 7.5,
+      "el": 30,
+      "fov": 26,
+      "avifBytes": 1970,
+      "stillBytes": 600,
+      "clock": "live",
+      "fog": true,
+      "dist": 1770.4,
+      "margin": {
+        "left": 0.079,
+        "right": 0.079,
+        "top": 0.174,
+        "bottom": 0.172
+      },
+      "seam": 1.62,
+      "edgeMin": 255,
+      "pageDiff": 0
+    }
+  },
+  "made": "2026-10-23T18:34",
+  "seconds": 20,
+  "fps": 30,
+  "size": [
+    240,
+    160
+  ],
+  "film": {
+    "v": "e9d85942",
+    "order": [
+      "sand-to-sea",
+      "abisko",
+      "high-places",
+      "australia",
+      "holy-cities",
+      "wyoming"
+    ],
+    "tile": [
+      240,
+      160
+    ],
+    "bytes": 783080,
+    "crf": 26
+  }
+}

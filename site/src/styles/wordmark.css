@@ -1,0 +1,62 @@
+/* The wordmark (round two, October 23, 2026; the Lamp since round three): Jack Riddle in Fraunces, soft and a little
+ * wonky, the i's dot in the accent: the lighthouse's lamp. It restyles the link that carries the class jr-mark: the
+ * main site's (components/kit/Wordmark.astro) and the photography pages' (components/Wordmark.astro, on the islands
+ * page and in every room's bar). Its words are components/WordmarkName.astro's.
+ *
+ * Every size is a multiple of --wordmark-size (22 px in Paper), so a page that sets that variable scales the mark with
+ * it; its line box is the default's (1.25 x --wordmark-size), so the band, the islands page's corner and the rooms'
+ * bar place it as they placed the mark before. Ink, hover and focus stay the components' own; the lamp's dot is
+ * --lamp-fill (the accent's fill, with its Paper value where a room has no tokens) and --lamp-lit under a pointer.
+ *
+ * The face: a static instance of Fraunces (optical size 72, weight 600, SOFT 100, WONK 1) cut to the letters of his
+ * name (site/src/pages/lab/_kit/mark-fonts.py), about 2 KB, under the SIL Open Font License 1.1
+ * (site/public/fonts/LICENCES.md). Its J is redrawn (lamp_j.py beside it): Fraunces' own bends its stem at the foot
+ * and thins into a ball held off to the side, an upside-down question mark at this size; the redraw runs the stem
+ * straight and ends the bowl in a ball (the nav's Fraunces ends its J and j in the same one). font-display: block, so
+ * the mark never shows in a stand-in face first. */
+
+@font-face {
+  font-family: 'Mark Fraunces Lamp';
+  font-style: normal;
+  font-weight: 600;
+  font-display: block;
+  src: url('/fonts/mark/Fraunces-Soft-SemiBold-Lamp.woff2') format('woff2');
+}
+
+/* Fraunces at 25 px in Paper. Its i is cut dotless (mark-fonts.py), and the dot is drawn here at the font's own place
+   for it: centred 0.142 em right of the i's origin and 0.613 em above the baseline, a little larger than the font's
+   (0.171 em), round */
+.jr-mark {
+  --mark-w: var(--wordmark-size, 22px);
+  font-family: 'Mark Fraunces Lamp', 'Iowan Old Style', Georgia, serif;
+  font-size: calc(var(--mark-w) * 1.136);
+  font-weight: 600;
+  line-height: calc(var(--mark-w) * 1.25);
+  letter-spacing: -0.01em;
+}
+.jr-mark__lamp {
+  --lamp: 0.19em;
+  display: inline-block;
+  position: relative;
+  width: 0;
+  height: 0;
+  vertical-align: baseline;
+}
+.jr-mark__lamp::before {
+  content: '';
+  position: absolute;
+  left: calc(0.1423em - var(--lamp) / 2);
+  bottom: calc(0.6128em - var(--lamp) / 2);
+  width: var(--lamp);
+  height: var(--lamp);
+  border-radius: 50%;
+  background: var(--lamp-fill, #cc7e16);
+}
+
+/* narrow phones (the kit's 480 breakpoint): the mark comes down to the old default's width (118 px with its padding at
+   22 px), so the three names still sit beside it down to 360 px */
+@media (max-width: 480px) {
+  .jr-mark {
+    font-size: calc(var(--mark-w) * 0.99);
+  }
+}

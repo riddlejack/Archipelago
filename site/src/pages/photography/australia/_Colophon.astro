@@ -2,12 +2,14 @@
 // The Australia room's colophon (skeleton, October 1, 2026; its words Jack's, 2026-10-19, the wording page): what the room shows now, with its sources and
 // licences, measured and modelled kept apart. The later stages add their entries (the water, the plan, the fog,
 // the exposure band, the drawn things, the names) as they build them.
+import RoomAbout from '../../../components/room/RoomAbout.astro';
 import { coast, mountains, sun, registration } from './_records';
 import { evById, evMedians } from './_records';
 import { degF, fahrenheit, feetText, mph } from '../../../components/ledger/units';
 import MountainsColophon from './_MountainsColophon.astro';
 import CoastColophon from './_CoastColophon.astro';
 import tripmap from './_tripmap.json';
+import { CC_BY, OPEN_METEO_ARCHIVE, OSM, linkParts } from './_colophon-links';
 
 const r1 = (x: number) => Math.round(x * 10) / 10;
 const ft = (m: number) => r1(m / 0.3048);
@@ -40,12 +42,15 @@ const last = sunRows[sunRows.length - 1];
 // the trip map's sources, as its pipeline recorded them (one source of truth for the licence and the notice)
 const ne = tripmap.sources.find((s) => s.name.startsWith('Natural Earth'))!;
 const dem = tripmap.sources.find((s) => s.name.startsWith('Copernicus'))!;
-// (p-next, phones report R3) the way on to the next room, at the head of the colophon
+// the way on to the next room and back to the island, under the colophon's body (RoomEnd.astro); the old place, at
+// its head (p-next, phones report R3), for ?end=old only
 import NextRoom from '../../../components/room/NextRoom.astro';
+import RoomEnd from '../../../components/room/RoomEnd.astro';
 ---
 
 <footer class="colophon" aria-labelledby="au-colophon-title">
-  <NextRoom id="australia" />
+  <NextRoom id="australia" at="head" />
+  <RoomAbout id="australia" />
   <h2 id="au-colophon-title">Colophon</h2>
   <dl>
     <div>
@@ -65,7 +70,7 @@ Verified: Jack's phone photograph of the tripod in the stream at Wentworth Falls
       <dt>Map</dt>
       <dd>
         The small map of the trip in the rail at the opener: the coast and the Victoria–New South Wales border from{' '}
-        <a href={ne.licence_url}>Natural Earth</a> 1:10m, {ne.licence}; the relief shaded from the {dem.name} elevation model at about{' '}
+        <a href={ne.licence_url}>Natural Earth</a> 1:10m, {ne.licence}; the relief shaded from the <a href={dem.licence_url}>{dem.name}</a> elevation model at about{' '}
         {feetText(tripmap.relief.cell_m, 100)}, its heights exaggerated {tripmap.relief.exaggeration} times, {dem.notice}. Drawn centred on
         Melbourne (azimuthal equidistant), so a straight line from there is true to scale; the distance it gives is in a straight line over
         the Earth, not the way travelled. The places are the photographs' own.
@@ -117,7 +122,7 @@ The camera's clock was on Central European Time all trip and says so on every fr
           Heritage Register, H1497, gives 35.5 m). From it: eight long desks of 13 seats a side, three tables of six in each
           wedge, the dais and its two flights of steps, the walls, doors, piers and windows. It is shown as the sheet is
           drawn, east up; its north point turns to true north, the city grid lying about 20° west of it (Swanston Street,
-          OpenStreetMap). The 1913 lithographed plan of the room (H38840/15) gives the west door, from the Swanston Street
+          <a href={OSM}>OpenStreetMap</a>). The 1913 lithographed plan of the room (H38840/15) gives the west door, from the Swanston Street
           stair, as the entrance. Not from the drawings: the lamps on each desk and their colours (from Jack's photographs),
           the shelving's depth and the galleries' line, which are indicative. The lamps come on as the visitor moves and by
           themselves, outward from the dais, until the room is fully lit as Jack photographed it; their order and timing are
@@ -134,12 +139,12 @@ The camera's clock was on Central European Time all trip and says so on every fr
           Modelled, not measured: the swell at the coast off Gibson Steps on 17 March 2026, from noon to 6 pm, was{' '}
           {ft(sea2.swell_wave_height as number)} ft from {sea2.swell_wave_direction}° with a period of {sea2.swell_wave_period} s at 2 pm, steady
           through the afternoon, with almost no wind sea. <a href={coast.sea.dataset.doi_url}>{coast.sea.dataset.name}</a>,{' '}
-          {coast.sea.dataset.licence}; {coast.sea.dataset.notice}. Grid point {Math.abs(coast.sea.grid.lat).toFixed(2)}° S,{' '}
+          <a href={coast.sea.dataset.licence_url}>{coast.sea.dataset.licence}</a>; {coast.sea.dataset.notice}. Grid point {Math.abs(coast.sea.grid.lat).toFixed(2)}° S,{' '}
           {coast.sea.grid.lon.toFixed(2)}° E (metric originals in the cached record: swell {sea2.swell_wave_height} m).
         </span>
         <span class="colophon__line">
           The air at the coast, modelled: {Math.round(fahrenheit(Math.min(...temps)))} to {Math.round(fahrenheit(Math.max(...temps)))} °F, wind{' '}
-          {mph(Math.min(...winds))} to {mph(Math.max(...winds))} mph from the south-southwest to the south. {coast.air.dataset.notice}.
+          {mph(Math.min(...winds))} to {mph(Math.max(...winds))} mph from the south-southwest to the south. {linkParts(coast.air.dataset.notice, { 'Open-Meteo.com': OPEN_METEO_ARCHIVE, 'CC BY 4.0': CC_BY }).map((p) => (p.href ? <a href={p.href}>{p.text}</a> : p.text))}.
         </span>
         <span class="colophon__line">
           The four frames of the notch (taken over 22 seconds) were mapped onto one another the same way, on the rock, and
@@ -178,12 +183,13 @@ The camera's clock was on Central European Time all trip and says so on every fr
         Modelled, not measured, at the model's cell over Wentworth Falls ({Math.round(mountains.grid.elevation_m / 0.3048 / 10) * 10} ft):
         the wettest hour that afternoon, {hourSpan(wettest.utc)}, brought {inches(wettest.precipitation as number)} in of rain, then drizzle;{' '}
         {firstSaturated ? `the air reached 100% humidity by ${localHour(firstSaturated.utc, 'Australia/Sydney')}` : ''}, at{' '}
-        {degF(mh[mh.length - 1].temperature_2m as number)} late in the evening. {mountains.dataset.notice}.
+        {degF(mh[mh.length - 1].temperature_2m as number)} late in the evening. {linkParts(mountains.dataset.notice, { 'Open-Meteo.com': OPEN_METEO_ARCHIVE, 'CC BY 4.0': CC_BY }).map((p) => (p.href ? <a href={p.href}>{p.text}</a> : p.text))}.
       </dd>
     </div>
     <CoastColophon />
     <MountainsColophon />
   </dl>
+  <RoomEnd id="australia" />
 </footer>
 
 <style>
@@ -192,12 +198,12 @@ The camera's clock was on Central European Time all trip and says so on every fr
     padding: 28px 24px 56px;
     border-top: 1px solid color-mix(in oklab, var(--ink, #ebe7e0) 14%, transparent);
     color: var(--ink-muted, #a8a39a);
-    font: 400 12px/1.55 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: 400 12px/1.55 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
   }
   h2 {
     margin: 0 0 14px;
-    font-size: 11px;
-    font-weight: 600;
+    font-size: max(var(--room-label-min, 0px), 11px);
+    font-weight: var(--room-label-weight, 600);
     letter-spacing: 0.12em;
     text-transform: uppercase;
   }

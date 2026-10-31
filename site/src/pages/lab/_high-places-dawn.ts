@@ -25,13 +25,14 @@
 //    morning on.
 //  - the sky's colours through the dawn, from his frames of that morning (DSC_7487 at 06:44, DSC_7639 and DSC_7654
 //    at 07:18 and 07:24).
-//  - the water: a baked field of fine ripple (bakeLakeWaves) carried down the record's wind, standing where the
+//  - the water: a baked field of fine ripple (bakeLakeWaves) laid down the record's wind and carried slowly along the
+//    page's level (the shader's lakeWave: since October 29, 2026; it ran down the wind before), standing where the
 //    wind is on the water (ruffled patches, glassy lanes between), over a long low swell, lit by what it gives back
 //    (surface() in the shader). Its sizes, its speeds, its patches and its level are by eye, against the water in
 //    his own frames of that morning (DSC_7654, DSC_7639, the lower halves; the stack's first frame): crests a few px
 //    apart and never evenly, short, broken. The level is set so that pale ink holds on it.
-//  - the sun's glitter: sparks on the smallest facets across the whole water, thickest toward the sun (the
-//    shader's file).
+//  - the sun's glitter: sparks on the smallest facets across the whole water, each coming and going where it stands,
+//    thickest toward the sun (the shader's file).
 //
 // The pointer: on the water, its path leaves a wake and a click drops a stone (components/room/water-sim.ts, shared
 // with Sand to sea's sea), on the lake's own plane. The photographs are its walls. A wake is kept off only by a
@@ -88,7 +89,8 @@
 // the photograph's foot is already there). The head works the same in every one of these.
 //
 // Debug: ?dawn=HH:MM pins the time; ?dawnt=<s> pins the water's own clock (its waves where they are that many
-// seconds in); ?dawnrate=<n> runs the clock n times as fast; ?tier=0..4; ?dawnperf collects frame times in
+// seconds in; window.__dawn.pin(s) moves it); ?ripple=run the ripple as it moved until October 29, 2026; ?dawnrate=<n>
+// runs the clock n times as fast; ?tier=0..4; ?dawnperf collects frame times in
 // window.__dawnPerf and measures the simulation's GPU time (state().simGpuMs); window.__dawn.state().
 import record from '../../atmosphere/records/generated/high-places/dawn.json';
 import { governor } from '../../components/room/governor';
@@ -179,6 +181,16 @@ const WORD_FEATHER = 90;
 const MAX_BACKING_MP = 12;
 const TIER_SCALE = [1, 0.75, 0.6, 0.5, 0.6];
 const TIER_FPS = [0, 0, 0, 30, 0];
+/** The canvas's px to one of the page's is a whole number of SCALE_STEPS'ths, p / q in lowest terms; the canvas is a
+ *  whole q px high and is moved down its box q px at a time, so wherever it stands its rows fall on the same rows of
+ *  the page. (Moved a px at a time at 1.5 or 1.2 of its px to one of the page's, a lower tier's, or at the 1.99 the
+ *  MAX_BACKING_MP cap gives a window a little over 1200 px high, its rows fell on other rows of the page at each step,
+ *  and the fine crests and the glitter, nearly level, were drawn each time a few px to the left or the right: the
+ *  water's light shook from side to side while the page moved, October 24, 2026. Measured headless at 2000 x 1200,
+ *  2x, with both clocks pinned, the glitter's step from one presented frame to the next while scrolling: 1.07 px rms
+ *  at the second tier and 2.73 at the third, 0.01 at the first; see resize().) */
+const SCALE_STEPS = 20;
+const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
 /** the water: cm, the lake's own tuning of the shared simulation */
 export const LAKE_WATER = { cell: 4, gravity: 1600, damping: 0.16, viscosity: 0.006, radius: 10, rest: 22 };
 /** (the wake and the stone, and how much of the simulated slope is shown, are the one water's:
@@ -552,8 +564,12 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     return m ? Number(m[1]) * 60 + Number(m[2]) - 360 : null;
   })();
   const rate = Number(Q.get('dawnrate') ?? '1') || 1;
-  /** ?dawnt=<s>: the water's own clock pinned (its waves and catspaws where they are that many seconds in) */
-  const pinnedT = Q.has('dawnt') ? Number(Q.get('dawnt')) || 0 : null;
+  /** ?dawnt=<s>: the water's own clock pinned (its waves and catspaws where they are that many seconds in); moved
+   *  from the console or a capture by window.__dawn.pin(s), to step the water a frame at a time */
+  let pinnedT: number | null = Q.has('dawnt') ? Number(Q.get('dawnt')) || 0 : null;
+  // ?ripple=run: the ripple's reads each carried at its own speed, under the record's wind as it turns minute by minute,
+  // as until October 29, 2026 (the shader's lakeWave says why not)
+  const RUN = Q.get('ripple') === 'run';
   const perf = Q.has('dawnperf');
   /** ?railink=old: the rail's blocks away while the turn passes under them (before October 16, 2026) */
   const railOld = Q.get('railink') === 'old';
@@ -712,7 +728,7 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     setFoot(headAt && sim ? { row: headAt.row, s: headAt.width / REFLECT.w, u0: headAt.left, v: (top + footOff) / FORE, k: 1 / FORE } : null);
   };
   /** the image's px across one px of the canvas (the canvas is sized before this is asked) */
-  const reflDensity = () => (headAt ? REFLECT.w / headAt.width / Math.max(0.01, canvas.width / vw) : 1);
+  const reflDensity = () => (headAt ? REFLECT.w / headAt.width / Math.max(0.01, scale) : 1);
   /** The image, fetched and decoded off the page's own thread, then handed to the GPU in one piece (measured: `head.ms`
    *  in state()). At half its size each way where the canvas cannot show more; asked for again whole if a larger
    *  window comes to need it. Until it is in, and if it cannot be read, the lake begins in its own light. */
@@ -766,7 +782,10 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
   let vw = 1;
   let vh = 1;
   let f = 1; // focal length, CSS px
+  let CH0 = 1; // the canvas's height before it is made a whole number of steps (the window and its margins), CSS px
   let CH = 1; // the canvas's height, CSS px
+  let scale = 1; // its px to one CSS px (SCALE_STEPS)
+  let step = 1; // the px it is moved down its box by at a time
   let pan = 0; // its top, px from the box's top
   let boxUp = 0; // the box begins this many whole px above the px nearest the ground's top (HEAD_UNDER and a part)
   let boxH = 0; // its height
@@ -809,8 +828,7 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     box.style.height = `${boxH}px`;
     vw = document.documentElement.clientWidth;
     vh = window.innerHeight;
-    CH = Math.round(vh * (1 + 2 * MARGIN));
-    canvas.style.height = `${CH}px`;
+    CH0 = Math.round(vh * (1 + 2 * MARGIN));
     f = vw / 2 / Math.tan((HFOV_DEG / 2) * (Math.PI / 180));
     // (nothing is drawn under a photograph, but its hole stands HOLE_IN px inside it: the canvas holds in the window
     // while the page scrolls, so between two of its frames a photograph may have moved a little over it, and a row
@@ -883,8 +901,16 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     // (a phone draws its one still frame again as the page moves: at half its pixels)
     let s = dpr * (!wide.matches ? 0.5 : TIER_SCALE[Math.min(4, tier)]);
-    if (vw * CH * s * s > MAX_BACKING_MP * 1e6) s = Math.sqrt((MAX_BACKING_MP * 1e6) / (vw * CH));
-    const cw = Math.max(1, Math.round(vw * s)), ch = Math.max(1, Math.round(CH * s));
+    if (vw * CH0 * s * s > MAX_BACKING_MP * 1e6) s = Math.sqrt((MAX_BACKING_MP * 1e6) / (vw * CH0));
+    // (p / q of SCALE_STEPS'ths, never over s; the canvas q px at a time high, and as wide as a whole number of its px,
+    // a part of one past the window's edge, clipped by the box: so its px are exactly 1 / scale of the page's each way)
+    const n = Math.max(1, Math.floor(s * SCALE_STEPS + 1e-6)), g = gcd(n, SCALE_STEPS);
+    scale = n / SCALE_STEPS;
+    step = SCALE_STEPS / g;
+    CH = Math.ceil(CH0 / step) * step;
+    const cw = Math.max(1, Math.ceil(vw * scale)), ch = (CH / step) * (n / g);
+    canvas.style.width = `${cw / scale}px`;
+    canvas.style.height = `${CH}px`;
     if (canvas.width !== cw || canvas.height !== ch) {
       canvas.width = cw;
       canvas.height = ch;
@@ -985,7 +1011,7 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
         sampler = { fbo, tex, pbo, rows: cap };
         if (!ok) throw new Error('the sampler is not complete');
       }
-      const sc = canvas.width / vw;
+      const sc = scale;
       const x0 = Math.floor(colL * sc), x1 = Math.ceil(colR * sc);
       // (GL's rows count up from the canvas's foot)
       const g0 = Math.round(canvas.height - (b - ctop) * sc), g1 = Math.round(canvas.height - (a - ctop) * sc);
@@ -1434,9 +1460,12 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     const vis = smooth(-0.25, 0.3, clear);
     const k = smooth(T_TOP, 100, m); // early to late
     const w = windAt(m);
-    // the wind: toward where it blows, in the camera's frame (x right, y forward)
+    // the wind: toward where it blows, in the camera's frame (x right, y forward). The way the ripple lies is the
+    // record's wind at the room's foot, held: it turned a degree over the hour, and the ripple is read tens of thousands
+    // of its units from where it turns, so following it minute by minute moved the whole pattern across the page while
+    // the clock ran (?ripple=run: as it was). Its strength still follows the minute.
     const yaw = (YAW_DEG * Math.PI) / 180;
-    const to = ((w.from + 180) * Math.PI) / 180;
+    const to = (((RUN ? w.from : windAt(T_FOOT).from) + 180) * Math.PI) / 180;
     const we = Math.sin(to), wn = Math.cos(to);
     const wx = we * Math.cos(yaw) - wn * Math.sin(yaw);
     const wy = we * Math.sin(yaw) + wn * Math.cos(yaw);
@@ -1453,7 +1482,7 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     gl.bindTexture(gl.TEXTURE_2D, wavesTex);
     gl.uniform1i(u('uWaves'), 4);
     // (a canvas px in texels of the field, down the wind, where a texel is WAVE_AX px of the water's plane)
-    const waveLod = Math.log2(vw / canvas.width / (WAVE_AX * LAKE_SLANT));
+    const waveLod = Math.log2(1 / scale / (WAVE_AX * LAKE_SLANT));
     gl.uniform1f(u('uWaveLod'), waveLod);
     // (the smallest facets' two reads, at the levels the shader reads them at: lakeWave() there)
     const downAt = (size: number) => {
@@ -1468,7 +1497,7 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     else gl.uniform4f(u('uSimField'), 0, 0, 1, 0);
     gl.uniform1f(u('uSimK'), SIM_SHOWN);
     gl.uniform2f(u('uRes'), canvas.width, canvas.height);
-    gl.uniform1f(u('uDpr'), canvas.width / vw);
+    gl.uniform1f(u('uDpr'), scale);
     gl.uniform1f(u('uVW'), vw);
     gl.uniform2f(u('uCam'), yaw, f);
     gl.uniform3f(u('uSun'), s[0], s[1], s[2]);
@@ -1479,6 +1508,7 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     c3('uGlow', scale3(mix3(SKY.glowEarly, SKY.glowLate, smooth(-8, 0, clear)), 0.55 + 0.6 * smooth(-10, 0, clear)));
     c3('uSunCol', SKY.sun);
     gl.uniform1f(u('uT'), clockS);
+    gl.uniform1f(u('uCarry'), RUN ? 0 : 1);
     const ctop = top + pan - boxUp;
     gl.uniform1f(u('uCanvasTop'), ctop);
     gl.uniform1f(u('uScroll'), y);
@@ -1572,8 +1602,9 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     const onScreen = top - y < vh && foot - y > 0 && !document.hidden;
     // the head's image, once the lake is near
     if (!reflFailed && headAt && top - y < (1 + HEAD_NEAR) * vh && foot - y > 0) loadReflect();
-    // the canvas's place on the page: the window and a margin above and below, inside the box
-    const p = clamp(Math.round(y - top - MARGIN * vh) + boxUp, 0, Math.max(0, boxH - CH));
+    // the canvas's place on the page: the window and a margin above and below, inside the box, a whole number of
+    // steps down it (at the foot a part of a step past the box, which clips it)
+    const p = clamp(step * Math.round((y - top - MARGIN * vh + boxUp) / step), 0, step * Math.ceil(Math.max(0, boxH - CH) / step));
     if (p !== pan) {
       pan = p;
       canvas.style.transform = `translate3d(0,${pan}px,0)`;
@@ -1708,6 +1739,12 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
       box.remove();
     },
   };
-  win.__dawn = handle;
+  win.__dawn = Object.assign({}, handle, {
+    pin: (t: number) => {
+      pinnedT = t;
+      dirtyDraw = true;
+      wake();
+    },
+  });
   return handle;
 }

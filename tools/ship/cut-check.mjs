@@ -7,6 +7,7 @@
 //     fetched before the cut must still be there);
 //   - an exception thrown on the cut that the same island's visit on the whole build did not throw;
 //   - a development host (127.0.0.1, localhost with a port) in any shipped page, script, style, JSON, text or XML.
+// A media host request (media:<path>, fetched.mjs) is answered from MEDIA_DIR, the files deploy.sh sends to the bucket.
 //
 //   node tools/ship/cut-check.mjs <upload> <cutFetched> <buildFetched>
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -24,7 +25,7 @@ const fileOf = (url) => {
   if (existsSync(abs) && statSync(abs).isDirectory()) return join(abs, 'index.html');
   return abs;
 };
-const has = (url) => existsSync(fileOf(url));
+const has = (url) => (url.startsWith('media:') ? !!process.env.MEDIA_DIR && existsSync(join(process.env.MEDIA_DIR, decodeURIComponent(url.slice(6).split('?')[0]))) : existsSync(fileOf(url)));
 
 const problems = [];
 const cut = read(cutFetched);

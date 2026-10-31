@@ -350,12 +350,13 @@ export function createTreeFoot(terrain: Terrain, env: Env, look: 'a' | 'b', deta
   stems.receiveShadow = true;
   object.add(stems);
   const tree = new THREE.Vector3(foot[0], terrain.heightAt(foot[0], foot[1]), foot[1]);
-  void env;
+  if (env.max) env.lifted(`abisko stems at the pine's foot: drawn at every distance (was within ${STEMS_NEAR} m)`);
 
   return {
     object,
     update(_dt, _t, eye) {
-      stems.visible = eye.distanceTo(tree) < STEMS_NEAR;
+      // MAX DETAIL (detail.ts): the stems at every distance
+      stems.visible = env.max || eye.distanceTo(tree) < STEMS_NEAR;
     },
     dispose() {
       patchGeo.dispose();

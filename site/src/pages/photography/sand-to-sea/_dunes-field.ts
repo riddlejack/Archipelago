@@ -90,3 +90,14 @@ export const setDunesRailInk = (fn: InkFn | null): void => {
   inkFn = fn;
 };
 export const dunesRailInk: InkFn = (top, bottom, left, scrollY) => (inkFn ? inkFn(top, bottom, left, scrollY) : null);
+/** What is painted behind a line of the chapter card's words (window px; the card is held to the window) at this
+ *  scroll position: the darkest and lightest luminance there, the photograph's own with the scene's feathers over it
+ *  where they reach it (_dunes.ts), or null where the scene is not behind it. Finer than dunesRailInk, which allows for
+ *  the top feather's sky over the whole block (the rail's blocks stand at the scene's top): the card stands at the
+ *  window's foot, under the feather once the scene has come up. */
+type RangeFn = (top: number, bottom: number, left: number, right: number, scrollY: number) => [number, number] | null;
+let rangeFn: RangeFn | null = null;
+export const setDunesCardRange = (fn: RangeFn | null): void => {
+  rangeFn = fn;
+};
+export const dunesCardRange: RangeFn = (top, bottom, left, right, scrollY) => (rangeFn ? rangeFn(top, bottom, left, right, scrollY) : null);

@@ -9,7 +9,7 @@
 // rendition widths; each room's address.
 import MADE from '../islands/page/fallbacks.json';
 import { ROOMS, roomConfigOf } from '../pages/photography/_home/_home';
-import { content, srcset } from '../lib/content';
+import { content, cutWidths, srcset } from '../lib/content';
 import { photoSizes } from './room/room';
 import { ORDER, ROOM_OF } from '../islands/page/words';
 
@@ -21,11 +21,13 @@ const { current = '' } = Astro.props;
 
 type Descent = { s: number; photo?: string; size?: [number, number]; at?: [number, number]; colour?: string };
 type Lens = { t: number; ts?: number[]; tk?: number; u1: number[]; photo: number[]; at: [number, number]; p1?: number; dp?: number; ps?: number[]; n: number };
-type Shot = { w: number; h: number; descent?: Descent; sizes?: number[]; bytes?: number[]; tiny?: string; upTo?: number | null; lens?: Lens; steps?: { p1?: number; dp?: number; ps?: number[]; n: number } };
-const made = (MADE as unknown as { islands: Record<string, { v?: string; poster?: Shot; tall?: Shot; trip?: Shot; 'trip-a'?: Shot; 'trip-b'?: Shot }> }).islands;
+type Hevc = { file: string; w: number; h: number; bytes: number; mime: string };
+type Shot = { w: number; h: number; descent?: Descent; sizes?: number[]; bytes?: number[]; tiny?: string; upTo?: number | null; lens?: Lens; steps?: { p1?: number; dp?: number; ps?: number[]; n: number }; fps?: number; hevcs?: Hevc[]; first?: { tag: string; sizes: number[] } };
+type TripKey = 'trip' | 'trip-a' | 'trip-b' | 'trip-max-a' | 'trip-max-b' | 'trip-max72-a' | 'trip-max72-b';
+const made = (MADE as unknown as { islands: Record<string, { v?: string; poster?: Shot; tall?: Shot } & Partial<Record<TripKey, Shot>>> }).islands;
 const widthsOf = (id?: string): [string, number[]][] => {
   const p = id ? content.photos.find((x) => x.id === id) : undefined;
-  return p ? [[p.id, p.renditions.sizes.map((s) => s.w)]] : [];
+  return p ? [[p.id, cutWidths(p)]] : [];
 };
 // (p-next, phones report R2) a descent onto a colour: the room's opener (its cover), as the room's <picture> asks for
 // it, for trip.ts to ask for at the click (islands/page/warm-opener.ts)
@@ -33,7 +35,7 @@ const openerOf = (id: (typeof ORDER)[number], d?: Descent) => {
   if (!d?.colour) return {};
   const cover = content.photos.find((p) => p.id === ROOMS[ROOM_OF[id]].cover);
   const config = roomConfigOf(ROOM_OF[id]);
-  return cover && config ? { opener: { srcset: srcset(cover, 'avif'), sizes: photoSizes(config) } } : {};
+  return cover && config ? { opener: { srcset: srcset(cover, 'avif', { cut: true }), sizes: photoSizes(config) } } : {};
 };
 const film = (d: Descent) => ({ s: d.s, ...(d.photo ? { photo: d.photo, size: d.size, at: d.at } : { colour: d.colour }) });
 const islands = ORDER.map((id) => {
@@ -41,7 +43,12 @@ const islands = ORDER.map((id) => {
   const r = ROOMS[ROOM_OF[id]];
   const poster = m.poster;
   const still = poster?.sizes?.length ? { sizes: poster.sizes, avif: 'poster-{h}.avif', jpg: `poster-${poster.sizes[0]}.jpg` } : { avif: 'poster.avif', jpg: 'poster.jpg' };
-  const tripOf = (key: 'trip' | 'trip-a' | 'trip-b') => {
+  // (the max-detail films open on their own first frame, made with them: fallback-capture.mjs --tag, trip-b's `first`)
+  const firstOf = (key: TripKey) => {
+    const f = key.startsWith('trip-max') ? m[key.replace(/-a$/, '-b') as TripKey]?.first : undefined;
+    return f ? { sizes: f.sizes, avif: `trip-${f.tag}-first-{h}.avif`, jpg: `trip-${f.tag}-first-1200.jpg` } : null;
+  };
+  const tripOf = (key: TripKey) => {
     const t = m[key];
     if (!t?.descent || !t.sizes?.length) return null;
     return {
@@ -50,13 +57,18 @@ const islands = ORDER.map((id) => {
       bytes: t.bytes,
       aspect: t.w / t.h,
       ...(key === 'trip' ? {} : { upTo: t.upTo ?? null, ...(t.lens ? { lens: t.lens } : t.steps ? { steps: t.steps } : {}) }),
+      ...(t.fps ? { fps: t.fps } : {}),
+      ...(t.hevcs ? { hevcs: t.hevcs.map(({ file, w, h, bytes, mime }) => ({ file, w, h, bytes, mime })) } : {}),
       ...film(t.descent),
-      still,
+      still: firstOf(key) ?? still,
       ...(poster?.tiny ? { tiny: poster.tiny } : {}),
     };
   };
   // the overscan films, narrowest first (trip.ts takes the first that serves the window); round eight's 2:1 film
   const wides = (['trip-a', 'trip-b'] as const).map(tripOf).filter((x) => x !== null);
+  // (?trip=max, flight28) the same films recorded at max detail, 60 frames a second (fallback-capture.mjs --tag max)
+  const maxes = (['trip-max-a', 'trip-max-b'] as const).map(tripOf).filter((x) => x !== null);
+  const maxes72 = (['trip-max72-a', 'trip-max72-b'] as const).map(tripOf).filter((x) => x !== null);
   const trip = m['trip-b'] ?? m.trip;
   const tall = m.tall?.descent ? { file: 'tall-descent.mp4', aspect: m.tall.w / m.tall.h, ...film(m.tall.descent), still: { avif: 'tall.avif', jpg: 'tall.jpg' } } : null;
   return {
@@ -64,6 +76,8 @@ const islands = ORDER.map((id) => {
     href: r.href ?? `/photography/${id}/`,
     v: m.v ?? '',
     wides,
+    ...(maxes.length ? { maxes } : {}),
+    ...(maxes72.length ? { maxes72 } : {}),
     old: tripOf('trip'),
     tall,
     widths: Object.fromEntries([...widthsOf(trip?.descent?.photo), ...widthsOf(m.tall?.descent?.photo)]),
@@ -113,7 +127,7 @@ const json = JSON.stringify({ current, base, islands }).replace(/</g, '\\u003c')
     -webkit-backdrop-filter: blur(14px);
     backdrop-filter: blur(14px);
     color: #ece8e1;
-    font: 400 16px/1.2 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+    font: 400 16px/1.2 var(--sans, ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif);
     letter-spacing: 0.04em;
     white-space: nowrap;
     opacity: 0;

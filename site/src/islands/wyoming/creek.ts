@@ -658,8 +658,14 @@ export function waterFaces(p: Place, rect: Rect, e0: number, n0: number, ground:
 // the sage's selection, off the frame (flat.ts driveSage: asked when the camera rests, or has moved 4 degrees or 5%
 // of its distance, at most every 400 ms; chosen through a lens a quarter wider so nothing is missing at the edge)
 
-export function driveSage(sage: Sage, camera: PerspectiveCamera, budgetFor: ((c: PerspectiveCamera) => number) | null): { frame: (dt: number, t: number) => void; stats: () => { selections: number; lastMs: number; worstMs: number } } {
+/** `max` (MAX DETAIL, detail.ts): a selection on every drawn frame the camera has moved in (a capture's stepped clock
+ *  moves the eye every frame and never rests), with every plant's size on screen as the level of detail sees it times
+ *  `max.detail`. `lift(k)` (the bend's detail rungs) sets one more factor on that size, 1 as before, and asks for a
+ *  selection with it (made at once where the camera rests, as one after a move is); `renew` asks for one whatever k
+ *  (the sage's budget changed). */
+export function driveSage(sage: Sage, camera: PerspectiveCamera, budgetFor: ((c: PerspectiveCamera) => number) | null, max?: { detail: number }): { frame: (dt: number, t: number) => void; stats: () => { selections: number; lastMs: number; worstMs: number }; lift: (k: number, renew?: boolean) => void } {
   const WIDE = 1.25;
+  let lifted = 1;
   const lens = new PerspectiveCamera();
   const seen = new Matrix4().set(NaN, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
   const at = new Vector3();
@@ -686,7 +692,7 @@ export function driveSage(sage: Sage, camera: PerspectiveCamera, budgetFor: ((c:
     const st = sage.stats();
     if (!st.ready) return;
     const filling = st.pending > 0 || selections === 0;
-    let due = filling;
+    let due = filling || (!!max && stale);
     if (!due && stale) {
       at.setFromMatrixPosition(camera.matrixWorld);
       const e = camera.matrixWorld.elements;
@@ -703,7 +709,7 @@ export function driveSage(sage: Sage, camera: PerspectiveCamera, budgetFor: ((c:
     lens.matrixAutoUpdate = false;
     lens.matrix.copy(camera.matrixWorld);
     lens.matrixWorld.copy(camera.matrixWorld);
-    sage.debug.detail = WIDE;
+    sage.debug.detail = WIDE * (max?.detail ?? 1) * lifted;
     if (budgetFor) sage.budget.triangles = budgetFor(camera);
     const t0 = performance.now();
     sage.update(dt, t, lens);
@@ -724,7 +730,12 @@ export function driveSage(sage: Sage, camera: PerspectiveCamera, budgetFor: ((c:
     choose(dt, t);
     sage.hold(camera);
   };
-  return { frame, stats: () => ({ selections, lastMs, worstMs }) };
+  const lift = (k: number, renew = false): void => {
+    if (k === lifted && !renew) return;
+    lifted = k;
+    stale = true;
+  };
+  return { frame, stats: () => ({ selections, lastMs, worstMs }), lift };
 }
 
 // ---------------------------------------------------------------------------------------------------------

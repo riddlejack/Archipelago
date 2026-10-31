@@ -36,6 +36,9 @@
 // THE START VIEW. Each island opens where Jack put it (starts.ts: his copied lines, October 12), unless ?eye= or
 // ?start=def says otherwise.
 //
+// THE INTRO FLIGHT (flight28; `?intro=0` without it): an island with a recorded intro opens on it instead of its poster, the
+// island mounted unseen at the film's last pose, and is handed over to at the film's last frame (intro.ts).
+//
 // Hidden rooms (site/src/lib/live.ts) are left out of the switch unless the address names one.
 // Address: ?island=<name> (abisko, australia, sand-to-sea, high-places, holy-cities, wyoming), ?door=click, ?text=veil,
 // ?chrome=halo|shade|bar (the words' treatment and the keys on screen: chrome.ts), ?frame=off (each island as its thread framed it, words or no words), ?start=def (the island's own opening, not
@@ -46,11 +49,14 @@ import type { ArrivalShown, IslandHandle } from '../types';
 import { clearTheWords, inkTheWords, wordsBand, type TextChoice } from './frame';
 import { LOAD } from './load';
 import { HIDDEN_ROOMS } from '../../lib/live';
-import { COPIED, ORDER, type IslandId } from './words';
+import { COPIED, ORDER, PLACE, type IslandId } from './words';
 import { engine, makeFallback } from './fallback';
 import { withStart } from './starts';
 import { chromeOf, wireKeys } from './chrome';
 import { warmOpener, warmRoomFilm } from './warm-opener';
+import { wireAbout } from './about';
+import { makeIntro } from './intro';
+import { startLabelInk } from './label-ink';
 
 /** Each way, ms. The stylesheet's transitions read the same number (--fade). */
 const FADE_MS = 400;
@@ -129,7 +135,7 @@ function presentMark(): { show: () => Promise<number | null>; drop: () => void }
 }
 
 export function startPage(): void {
-  if (/[?&]diag=/.test(location.search)) void import('./diag').then((m) => m.startDiag()); // diag.ts: ?diag=1
+  if (/[?&]diag(=|&|$)/.test(location.search)) void import('./diag').then((m) => m.startDiag()); // diag.ts: ?diag or ?diag=1
   const host = document.getElementById('island');
   const words = document.querySelector<HTMLElement>('[data-words]');
   if (!host || !words) return;
@@ -188,6 +194,14 @@ export function startPage(): void {
       void run();
     },
   });
+  // intro.ts: the intro flight over the island while it loads (not under ?intro=0)
+  const intro = makeIntro(host, q);
+  (window as unknown as { __intro?: unknown }).__intro = { state: () => intro.state() };
+  // about.ts: the room's "How this was made" panel over the island, and its match
+  const about = wireAbout({
+    current: () => (awake !== null && awake === wanted && up && !running && !entering ? NAV[awake] : null),
+    handle: () => handle,
+  });
 
   // ---- what shows
   const mark = (i: number): void => {
@@ -196,8 +210,9 @@ export function startPage(): void {
       else a.removeAttribute('aria-current');
     }
     root.dataset.island = NAV[i];
-    // the tab says where the visitor is: the room's name before the page's own title
-    const name = links.find((a) => a.dataset.roomLink === NAV[i])?.textContent?.trim();
+    // the tab says where the visitor is before the page's own title: the island's place, as the strip names it
+    // (Model 1, words.ts PLACE), or with ?isl=r10 the room's name as before
+    const name = root.dataset.isl === 'r10' ? links.find((a) => a.dataset.roomLink === NAV[i])?.textContent?.trim() : PLACE[NAV[i]];
     if (name) document.title = `${name} · ${baseTitle}`;
     const u = new URL(location.href);
     if (u.searchParams.get('island') !== NAV[i]) {
@@ -244,6 +259,8 @@ export function startPage(): void {
 
   // ---- the switch
   const sleepIsland = async (): Promise<void> => {
+    about.dismiss();
+    intro.cancel();
     const h = handle;
     handle = null;
     awake = null;
@@ -288,15 +305,22 @@ export function startPage(): void {
             await frame();
             host!.style.opacity = '1';
             up = true;
+            window.dispatchEvent(new Event('islands:up'));
             await sleep(fadeMs());
           }
           continue;
         }
-        fb.beforeMount(NAV[target]);
+        // intro.ts: the intro's first frame in place of the poster, its film asked for
+        const introOn = intro.has(NAV[target]);
+        let introHeld = false;
+        fb.beforeMount(NAV[target], introOn ? { poster: false } : undefined);
+        if (introOn) intro.begin(NAV[target]);
         try {
           if (q.get('fail') === NAV[target]) throw new Error(`islands page: ${NAV[target]} was asked to fail (?fail)`);
           const woken = await LOAD[NAV[target]](q);
           withStart(NAV[target], woken.def, q); // his start view (starts.ts)
+          // under its intro the island opens where the film ends (intro.ts)
+          if (introOn) woken.def.camera = { ...woken.def.camera, start: intro.endLine(NAV[target]) ?? undefined, driftPeriod: 0 };
           startLine = woken.def.camera?.start ?? null;
           if (wanted !== target) continue; // chosen again while its code came: nothing was mounted
           // the def's own words, where its variant differs from words.ts (types.ts, IslandDef.words); a prompt of
@@ -320,7 +344,11 @@ export function startPage(): void {
           h.ctx.rig.arrows = false;
           // the engine fades its canvas in by itself; here the host carries the fade, so the canvas is simply there
           const canvas = host!.querySelector('canvas');
-          if (canvas && !fb.reveal(canvas)) {
+          // intro.ts: the canvas drawn unseen under the film until its last frame, then the keys come up
+          introHeld = introOn && intro.reveal(NAV[target], h, () => {
+            if (handle === h) root.dataset.live = '';
+          });
+          if (canvas && (introHeld || !fb.reveal(canvas))) {
             canvas.style.transition = 'none';
             canvas.style.opacity = '1';
           }
@@ -369,7 +397,8 @@ export function startPage(): void {
         await frame();
         host!.style.opacity = '1';
         up = true;
-        root.dataset.live = ''; // the island answers the hand now: the key caps come up (islands.astro)
+        if (!introHeld) root.dataset.live = ''; // the island answers the hand now: the key caps come up (islands.astro)
+        window.dispatchEvent(new Event('islands:up')); // the strip's loops may load now (components/island-strip.ts)
         fb.warmPosters([NAV[(target + 1) % NAV.length], NAV[(target + NAV.length - 1) % NAV.length]]); // the arrows' next
         showBits(target);
         await sleep(fadeMs());
@@ -400,7 +429,7 @@ export function startPage(): void {
 
   // ---- the door
   async function enter(): Promise<void> {
-    if (entering) return;
+    if (entering || about.open) return;
     entering = true;
     root.dataset.entering = '';
     const href = hrefOf(wanted);
@@ -500,6 +529,14 @@ export function startPage(): void {
       if (i >= 0) choose(i);
     });
   }
+  // the islands strip and ring (components/IslandStrip.astro, IslandRing.astro): a pointer resting on an island asks
+  // for its poster, so a click on it shows the poster at once while its island loads
+  for (const a of document.querySelectorAll<HTMLAnchorElement>('[data-isle][data-room-link]')) {
+    a.addEventListener('pointerenter', () => {
+      const id = a.dataset.isle as IslandId;
+      if (NAV.includes(id) && id !== NAV[wanted]) fb.warmPosters([id]);
+    });
+  }
   document.querySelector('[data-prev]')?.addEventListener('click', () => choose(wanted - 1));
   document.querySelector('[data-next]')?.addEventListener('click', () => choose(wanted + 1));
   for (const a of document.querySelectorAll<HTMLAnchorElement>('[data-enter]')) {
@@ -510,7 +547,8 @@ export function startPage(): void {
     });
   }
   window.addEventListener('keydown', (e) => {
-    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    // while the About panel is open its keys are its own (about.ts): no switch, no door, no R
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || about.open) return;
     if (e.key === 'ArrowLeft') {
       e.preventDefault();
       choose(wanted - 1);
@@ -585,6 +623,27 @@ export function startPage(): void {
       if (copiedNote) copiedNote.style.opacity = '0';
     }, 1500);
   });
+
+  // ---- the explainer's cards (explainer.ts): the island holds still under them while they are open, so the card's own
+  // island or film has the GPU to itself; it takes up where it was when they close. The event's detail is answered with
+  // the island's tier (null with none mounted): the card's live island goes only where this one holds a high tier.
+  let held: Handle | null = null;
+  window.addEventListener('islands:hold', (e) => {
+    const d = (e as CustomEvent<{ on: boolean; tier?: number | null }>).detail;
+    const on = d?.on === true;
+    if (on) d.tier = handle ? handle.governor.settled().tier : null;
+    if (on && !held && handle) {
+      held = handle;
+      held.pause();
+    } else if (!on && held) {
+      held.resume();
+      held = null;
+    }
+  });
+
+  // ---- the label's ink read from the island behind it, where a label's treatment is auto (St Peter's; ?labelink=auto
+  // for all): label-ink.ts
+  if (root.dataset.labelink === 'auto' || (!root.dataset.labelink && document.querySelector('.room__label[data-treat="auto"]'))) startLabelInk(() => handle);
 
   // ---- checks
   (window as unknown as { __islandsPage?: unknown }).__islandsPage = {

@@ -75,8 +75,12 @@ const STEP = [
 export const WARM_SCHEME = 1;
 
 // ---- the fingerprint
-/** Two 32-bit hashes (FNV-1a and a multiply-rotate one) over the words of the arrays and the JSON of `parts`. */
-export function fingerprintOf(parts: unknown, arrays: (Float32Array | null)[]): string {
+/** Two 32-bit hashes (FNV-1a and a multiply-rotate one) over the words of the arrays and the JSON of `parts`.
+ *  `portable`: every number in `parts` taken to 10 significant digits first. The swell's numbers come from Math.exp and
+ *  Math.cos, whose last bits differ between browser engines (and between Chrome and Node), so the exact fingerprint
+ *  found a bake only in Chrome: Firefox and Safari opened Australia on a still sea for a minute and a half (the
+ *  devices audit, October 28). The arrays (the bed: heights and bilinear sums) hash the same in every engine. */
+export function fingerprintOf(parts: unknown, arrays: (Float32Array | null)[], portable = false): string {
   let a = 0x811c9dc5;
   let b = 0x9e3779b9;
   const word = (w: number): void => {
@@ -84,7 +88,7 @@ export function fingerprintOf(parts: unknown, arrays: (Float32Array | null)[]): 
     b = Math.imul((b ^ w) + 0x7f4a7c15, 0x85ebca6b);
     b ^= b >>> 13;
   };
-  const text = JSON.stringify(parts);
+  const text = portable ? JSON.stringify(parts, (_k, v) => (typeof v === 'number' && Number.isFinite(v) ? Number(v.toPrecision(10)) : v)) : JSON.stringify(parts);
   for (let k = 0; k < text.length; k++) word(text.charCodeAt(k));
   for (const arr of arrays) {
     if (!arr) {

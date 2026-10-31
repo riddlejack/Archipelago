@@ -19,9 +19,13 @@
 //   ?live=1                      the live island (and a visitor's "See it live", below, for the rest of the visit)
 //   ?fallback=still | film       the picture, every island: Jack's two links
 //   nothing here can draw it     no WebGL2 in this browser (canDraw)
+//   no GPU here                  WebGL2 on a software renderer (SwiftShader, llvmpipe, Microsoft's Basic Render
+//                                Driver: governor.ts's SOFTWARE), with the line to go live: such a machine came up in 70 to 80 s
+//                                and drew half a frame a second at the floor (the devices audit; Jack's call 7,
+//                                October 28: the film for class software). ?adapter=<string> (lab) reads as the engine's
 //   a phone                      the page's own breakpoint (max-width 719 px), with one quiet line to go live (LIVE,
 //                                words.ts)
-// Nothing else. A computer, however slow, keeps its live island: the page never swaps a mounted island for its picture
+// Nothing else. A computer with a GPU, however slow, keeps its live island: the page never swaps a mounted island for its picture
 // on frame time (Jack, October 12: a looped fallback only on phones). A slow
 // machine's floor is the engine's (governor.ts); the governor's settled() and onSettled stay for ?diag (diag.ts).
 // (The phones probe's findings and recommendation, October 10: on four of six islands a phone stutters for seconds
@@ -40,9 +44,9 @@
 // from the film's eye to his photograph on its stepped clock): the recording is asked for once the loop is playing
 // (or the still is up) and the page is idle, as a whole file, with his photograph after it; at the press it starts
 // over the loop (a short crossfade, XFADE_MS, where the sea has moved on), the words go down into the void as in a
-// live descent (the last third), and on a phone the picture's box grows from above the words' strip to the whole
-// window over the flight's second half (GROW), the film keeping its crop, so its last frame is his photograph as it
-// covers the whole window. Then his photograph itself, decoded, is laid over the window at once in the same crop (the
+// live descent (the last third), and on a phone the picture's box (between the label's ground and the words' strip)
+// opens to the whole window from the press (OPEN_MS, openBox), over the bars, the film keeping its crop, so no void
+// shows where a bar was and its last frame is his photograph as it covers the whole window. Then his photograph itself, decoded, is laid over the window at once in the same crop (the
 // film's last frame sharpened, nothing moved; an island whose descent closes on its cover's colour, Sand to sea, has
 // that colour laid instead), and the door goes as after a live descent: page.ts waits for that
 // frame to be presented and leaves the arrival note (Room.astro). Where the recording has not come at the press (or
@@ -54,12 +58,16 @@
 //
 // Checks: window.__islandsFallback.state(); tools/ship/fallback-check.mjs.
 import type { ArrivalShown } from '../types';
+import { frameAsTheEye, framedHeight } from '../widest';
+import { WIDTHS, shotIndex } from '../shot-width';
 import MADE from './fallbacks.json';
 import type { IslandId } from './words';
+import { SOFTWARE } from '../governor';
+import { mediaHref } from '../../lib/media';
 
 export type Kind = 'still' | 'film';
 type Framing = 'wide' | 'tall' | 'poster';
-type Reason = 'failed' | 'forced' | 'no-gl' | 'phone' | 'poster';
+type Reason = 'failed' | 'forced' | 'no-gl' | 'software' | 'phone' | 'poster';
 type Door = 'descent' | 'photo' | 'colour' | 'plain';
 
 /** The recorded Enter that goes with a framing's film (fallback-capture.mjs, THE DESCENT). */
@@ -82,6 +90,8 @@ interface Shot {
   ink?: string;
   muted?: string;
   film?: boolean;
+  /** the loop's bytes (fallback-capture.mjs): one over Pages' 25 MiB comes from the media host (lib/media.ts) */
+  filmBytes?: number;
   descent?: Descent;
   /** the poster's 48 x 24 sketch, inline in the page before the still comes (islands.astro) */
   tiny?: string;
@@ -106,13 +116,14 @@ interface Made {
 const POSTER = true;
 
 /** The poster's height to ask for, device px: the smallest of its sizes that fills the window's height at the live
- *  canvas's own pixels (engine.ts: min(dpr, 2)); a 2:1 picture under object-fit cover is fitted by its height in a
- *  window up to 2:1 and by its width beyond. The one the page's first script chose, if it chose (islands.astro: the
- *  same rule, so the page's picture takes that response). Jack, 15:30, on the full-resolution picture loading first. */
+ *  canvas's own pixels (engine.ts: min(dpr, 2)); a 2:1 picture is fitted by its height at every window shape (under
+ *  object-fit cover up to 2:1, contain beyond: POSTER_WIDE), past 12:5 by the eye's taller frame (framedHeight). The
+ *  one the page's first script chose, if it chose (islands.astro: the same rule, so the page's picture takes that
+ *  response). Jack, 15:30, on the full-resolution picture loading first. */
 export function posterHeight(sizes: readonly number[]): number {
   const said = Number(document.documentElement.dataset.posterSize);
   if (sizes.includes(said)) return said;
-  const need = Math.max(innerHeight, innerWidth / 2) * Math.min(devicePixelRatio || 1, 2);
+  const need = framedHeight(innerWidth, innerHeight) * Math.min(devicePixelRatio || 1, 2);
   return sizes.find((h) => h >= need * 0.92) ?? sizes[sizes.length - 1];
 }
 
@@ -122,8 +133,8 @@ const KIND: Kind = 'film';
 const DOOR_MS = 600;
 /** The recorded descent coming in over the loop at the press. */
 const XFADE_MS = 300;
-/** On a phone, the share of the recorded descent over which the picture's box grows to the whole window. */
-const GROW: [number, number] = [0.45, 0.95];
+/** On a phone, the picture's box opening to the whole window at the press (ms). */
+const OPEN_MS = 450;
 /** How long the recording may take to show its first frame after the press before the photograph's fade is taken. */
 const START_MS = 1500;
 /** The island coming in over its picture (?poster=1, and going live from a picture). */
@@ -133,9 +144,15 @@ const TALL_BELOW = Math.sqrt((1440 / 900) * (390 / 656));
 const PHONE = '(max-width: 719px)';
 const KEY_LIVE = 'islands-live';
 const BASE = (import.meta.env.BASE_URL ?? '/').replace(/\/$/, '');
-/** The engine's rendition widths, where the page does not list a photograph's own (engine.ts, loadShot). */
-const WIDTHS = [480, 960, 1440, 2200, 3200];
 const FILL = 'position:absolute;inset:0;width:100%;height:100%;max-width:none;display:block;object-fit:cover;object-position:50% 50%;pointer-events:none';
+/** A window wider than the poster's 2:1 (an ultrawide; the devices audit, October 28): the poster fitted by its height
+ *  and centred, as the live island frames it (its fixed vertical view: a wider window only adds the sides), not by its
+ *  width under cover, which zoomed it 1.19x at 21:9 and 1.78x at 32:9 and then jumped out at the reveal. Its blurred
+ *  sketch (islands.astro, .poster-ground) still covers the window, so the sides carry its colours under the label (a
+ *  contained sketch left near-black bars, and the label's dark ink unreadable on them); a soft seam shows at the
+ *  poster's edges until the island is up. Past 12:5 the live island's view across holds and it crops top and bottom
+ *  (../widest.ts), so the poster is fitted by that taller frame (frameAsTheEye) and is again at the live scale. */
+const POSTER_WIDE = '(min-aspect-ratio: 2/1)';
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const store = {
@@ -160,6 +177,8 @@ let eng: Promise<typeof import('../index')> | null = null;
 export const engine = (): Promise<typeof import('../index')> => (eng ??= import('../index'));
 
 let drawable: boolean | null = null;
+/** the WebGL2 context's renderer, unmasked where allowed (canDraw) */
+let rendererName = '';
 /** Whether anything here could draw an island: a WebGL2 context made and let go. Every island runs on WebGL2 (the
  *  phones probe, all six on WebKit's); a browser offering WebGPU without it is not met in practice, and a WebGPU
  *  object with no adapter behind it (seen: Chrome with WebGL turned off) would only fail its mount after the island's
@@ -168,6 +187,8 @@ function canDraw(): boolean {
   if (drawable !== null) return drawable;
   try {
     const gl = document.createElement('canvas').getContext('webgl2');
+    const ext = gl?.getExtension('WEBGL_debug_renderer_info');
+    if (gl) rendererName = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
     (gl?.getExtension('WEBGL_lose_context') as { loseContext(): void } | null)?.loseContext();
     drawable = !!gl;
   } catch {
@@ -175,6 +196,10 @@ function canDraw(): boolean {
   }
   return drawable;
 }
+
+/** Whether this browser draws on a software renderer: WebGL2's renderer as the start rule reads it (governor.ts), or
+ *  ?adapter=<string> (lab). */
+const software = (q: URLSearchParams): boolean => canDraw() && SOFTWARE.test((q.get('adapter') ?? rendererName).toLowerCase());
 
 /** Resolves true once the image is decoded, false if it fails to load; true after `ms` regardless (it shows on arrival). */
 const decoded = (img: HTMLImageElement, ms: number): Promise<boolean> =>
@@ -240,6 +265,8 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
   const kind: Kind = forcedKind ?? (reduced.matches || saveData ? 'still' : KIND);
   const made = (MADE as unknown as { islands: Partial<Record<string, Made>> }).islands;
   const strip = document.querySelector<HTMLElement>('[data-strip]');
+  /** Model 1 on a phone: the label's own ground under the band (islands.astro, .frame-head) */
+  const head = document.querySelector<HTMLElement>('.frame-head');
   const live = document.querySelector<HTMLButtonElement>('[data-live]');
   /** islands whose load or mount failed in this visit (and that have a picture) */
   const failed = new Set<string>();
@@ -261,20 +288,25 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
     if (forcedLive || choseLive) return null;
     if (forcedKind) return 'forced';
     if (!canDraw()) return 'no-gl';
+    if (software(q)) return 'software';
     if (phone.matches) return 'phone';
     return null;
   };
 
   // ---- the picture
-  /** Where the picture goes: the window, or on a phone the window above the words' strip. */
-  const box = (): { w: number; h: number } => {
+  /** Where the picture goes: the window, or on a phone the window above the words' strip, and under the label's
+   *  ground where it has one (Model 1: the label stands there, clear of the island, rather than over it). */
+  const box = (): { top: number; w: number; h: number } => {
     const w = window.innerWidth;
-    let h = window.innerHeight;
+    let top = 0;
+    let bottom = window.innerHeight;
     if (phone.matches && strip) {
-      const top = strip.getBoundingClientRect().top;
-      if (top > h * 0.4 && top < h) h = top;
+      const t = strip.getBoundingClientRect().top;
+      if (t > bottom * 0.4 && t < bottom) bottom = t;
+      const under = head && head.offsetHeight > 0 ? head.getBoundingClientRect().bottom : 0;
+      if (under > 0 && under < bottom * 0.4) top = under;
     }
-    return { w, h };
+    return { top, w, h: bottom - top };
   };
   const framingFor = (m: Made): Framing => {
     const b = box();
@@ -284,6 +316,12 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
   };
   const warmed = new Set<string>();
   const url = (id: IslandId, framing: Framing | `poster-${number}`, ext: string, v?: string): string => `${BASE}/_islands/${id}/fallback/${framing}.${ext}${v ? `?v=${v}` : ''}`;
+  /** The loop's address: one over Pages' 25 MiB from the media host (lib/media.ts), or null with none in a published
+   *  build (its still stays). */
+  const filmUrl = (id: IslandId, framing: Framing, m: Made | undefined): string | null => {
+    const href = mediaHref(`/_islands/${id}/fallback/${framing}.mp4`, m?.[framing]?.filmBytes ?? 0);
+    return href ? `${href}${m?.v ? `?v=${m.v}` : ''}` : null;
+  };
   /** A poster made at several heights: the one for this window (AVIF), and the smallest as JPEG for the rest. */
   const posterFiles = (id: IslandId, m: Made): { avif: string; jpg: string } | null => {
     const sizes = m.poster?.sizes;
@@ -322,7 +360,7 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
     // under the canvas in the host (z-index -1; the host is its own stacking context), and on a phone eased into the
     // void at its foot, where the strip's words begin
     el.style.cssText =
-      `position:absolute;left:0;top:0;width:100%;height:${b.h}px;overflow:hidden;pointer-events:none;z-index:-1` +
+      `position:absolute;left:0;top:${b.top}px;width:100%;height:${b.h}px;overflow:hidden;pointer-events:none;z-index:-1` +
       (b.h < window.innerHeight ? ';-webkit-mask-image:linear-gradient(#000 86%,transparent);mask-image:linear-gradient(#000 86%,transparent)' : '');
   };
   const picture = (id: IslandId, m: Made, film: boolean, want?: Framing): Shown => {
@@ -348,11 +386,18 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
     img.decoding = 'async';
     img.setAttribute('fetchpriority', 'high');
     img.style.cssText = FILL;
+    if (sized) {
+      const wide = matchMedia(POSTER_WIDE);
+      const fit = (): void => void (img.style.objectFit = wide.matches ? 'contain' : 'cover');
+      fit();
+      wide.addEventListener('change', fit);
+      frameAsTheEye(img);
+    }
     img.src = sized ? sized.jpg : url(id, framing, 'jpg', m.v);
     pic.appendChild(img);
     el.appendChild(pic);
     let video: HTMLVideoElement | null = null;
-    if (film && m[framing]?.film) {
+    if (film && m[framing]?.film && filmUrl(id, framing, m)) {
       video = document.createElement('video');
       video.muted = video.defaultMuted = true;
       video.playsInline = video.loop = true;
@@ -385,7 +430,7 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
       },
       { once: true },
     );
-    v.src = url(s.id, s.framing, 'mp4', made[s.id]?.v);
+    v.src = filmUrl(s.id, s.framing, made[s.id]) ?? url(s.id, s.framing, 'mp4', made[s.id]?.v);
     v.preload = 'auto';
     v.play().catch(() => {
       /* autoplay refused (a phone's low-power mode): the still stays */
@@ -411,7 +456,7 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
     root.dataset.fallback = s.video ? 'film' : 'still';
     // a computer whose live island failed: the picture says so by its offer, so it never passes for an island that
     // ignores the hand (the offer then asks for the page again)
-    offer(reason === 'phone' || reason === 'failed' || (reason === 'forced' && phone.matches));
+    offer(reason === 'phone' || reason === 'software' || reason === 'failed' || (reason === 'forced' && phone.matches));
     if (s.video) roll(s);
     else askDescent(s);
   };
@@ -434,7 +479,7 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
     resizing = requestAnimationFrame(() => {
       const s = shown;
       const m = s && made[s.id];
-      if (!s || !m || !host.contains(s.el) || descentEl) return; // at the door the box is the descent's
+      if (!s || !m || !host.contains(s.el) || descentEl || 'fbDoor' in root.dataset) return; // at the door the box is the door's
       if (framingFor(m) === s.framing) {
         place(s.el);
         return;
@@ -449,7 +494,7 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
   });
 
   // ---- the door
-  /** His photograph, the least rendition that covers the window (as the engine's cut takes it), loaded and decoded
+  /** His photograph, the least rendition that covers the window (as the engine's cut takes it: ../shot-width.ts), loaded and decoded
    *  unseen in the host; null if it does not come within `ms`. */
   const photo = (cover: { id: string; size: [number, number] }, ms = 2500): Promise<{ img: HTMLImageElement; src: string } | null> => {
     const had = photos.get(cover.id);
@@ -463,10 +508,8 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
     } catch {
       listed = undefined;
     }
-    const widths = listed?.length ? [...listed].sort((a, b) => a - b) : WIDTHS;
-    let i = widths.findIndex((w) => w >= need);
-    if (i < 0) i = widths.length - 1;
-    const src = `${BASE}/photos/${cover.id}/${widths[i]}.webp`;
+    const widths = listed?.length ? [...listed].sort((a, b) => a - b) : [...WIDTHS];
+    const src = `${BASE}/photos/${cover.id}/${widths[shotIndex(widths, need)]}.webp`;
     const img = document.createElement('img');
     img.alt = '';
     img.setAttribute('aria-hidden', 'true');
@@ -504,6 +547,24 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
       });
     }
   }
+
+  /** On a phone the picture stands in a box between the label's ground and the words' strip. At the door it opens to
+   *  the whole window from the press, over the bars (html[data-fb-door] lifts the host above them, and their grounds
+   *  hold under it as it opens: islands.astro), the film keeping its crop (object-fit: cover at the photograph's
+   *  object-position), so no void shows where a bar was, the descent fills the window as a computer's does, and the
+   *  recording's last frame is his photograph as it covers the window. A cut under reduced motion. */
+  const openBox = (s: Shown): void => {
+    const r = s.el.getBoundingClientRect();
+    if (r.top < 1 && r.bottom > window.innerHeight - 1) return;
+    root.dataset.fbDoor = '';
+    const ease = 'cubic-bezier(0.65, 0, 0.35, 1)';
+    s.el.style.transition = reduced.matches ? '' : `top ${OPEN_MS}ms ${ease}, height ${OPEN_MS}ms ${ease}`;
+    s.el.style.setProperty('mask-image', 'none');
+    s.el.style.setProperty('-webkit-mask-image', 'none');
+    void s.el.offsetWidth;
+    s.el.style.top = '0px';
+    s.el.style.height = `${window.innerHeight}px`;
+  };
 
   /** Enter on picture `s` with its recording come (THE DOOR): started in the press's own task (so play() has the press
    *  behind it); null where it cannot be tried, and resolving undefined, with nothing changed, where it does not show
@@ -561,32 +622,12 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
         words.style.transition = `opacity ${Math.round(ms * 0.3)}ms ease ${Math.round(ms * 0.6)}ms`;
         words.style.opacity = '0';
       }
-      // on a phone, the box above the words' strip grows to the whole window over GROW of the film, the film keeping
-      // its crop (object-fit: cover at the photograph's object-position), so its last frame is his photograph as it
-      // covers the window
-      const h0 = s.el.getBoundingClientRect().height;
-      const H = window.innerHeight;
-      const grow = (g: number): void => {
-        s.el.style.height = `${h0 + (H - h0) * g}px`;
-        const m = g >= 1 ? 'none' : `linear-gradient(#000 ${86 + 14 * g}%,transparent)`;
-        s.el.style.setProperty('mask-image', m);
-        s.el.style.setProperty('-webkit-mask-image', m);
-      };
-      if (h0 < H - 1) {
-        const tick = (): void => {
-          if (descentEl !== v || v.ended) return;
-          const t = Math.min(1, Math.max(0, (v.currentTime / dur() - GROW[0]) / (GROW[1] - GROW[0])));
-          grow(t * t * (3 - 2 * t));
-          if (t < 1) requestAnimationFrame(tick);
-        };
-        requestAnimationFrame(tick);
-      }
+      // (on a phone the box has opened to the whole window at the press: openBox, in the door)
       await new Promise<void>((done) => {
         if (v.ended) return done();
         v.addEventListener('ended', () => done(), { once: true });
         setTimeout(done, ms + 4000); // a stalled film: on, as it stands
       });
-      if (h0 < H - 1) grow(1);
       const ph = await got;
       if (!ph || !cover) {
         // the cover's colour it closed on (or the island's, where his photograph did not come), laid exactly
@@ -634,7 +675,7 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
     },
     /** Before a live mount: the engine asked for (beside the island's code); the host cleared, or holding the
      *  island's still while it loads (?poster=1, or going live from its picture). */
-    beforeMount: (id: IslandId): void => {
+    beforeMount: (id: IslandId, o?: { poster?: boolean }): void => {
       void engine();
       delete root.dataset.fallback;
       offer(false);
@@ -645,7 +686,8 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
       shown = null;
       host.replaceChildren();
       const m = made[id];
-      if (!poster || !m) {
+      // (no poster under an intro flight: its own first frame stands there, intro.ts)
+      if (!poster || !m || o?.poster === false) {
         host.style.opacity = '0';
         return;
       }
@@ -687,6 +729,7 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
     /** Enter on a picture: what the window shows when the room is to open on it (null: open the room plainly). */
     door: async (id: IslandId): Promise<ArrivalShown | null> => {
       if (!shown || shown.id !== id || shown.reason === 'poster') return null;
+      openBox(shown);
       // the recorded descent, where it has come (started here, in the press's own task)
       const d = descentOf(shown);
       const played = d ? playDescent(shown, d) : null;
@@ -730,7 +773,8 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
       doorEl = null;
       descentEl?.remove();
       descentEl = null;
-      if (shown && host.contains(shown.el)) place(shown.el); // the box as it was (a phone's grew at the door)
+      delete root.dataset.fbDoor;
+      if (shown && host.contains(shown.el)) place(shown.el); // the box as it was (a phone's opened at the door)
       void shown?.video?.play().catch(() => undefined);
     },
     /** A live island on a phone (the visitor chose "See this island live", or ?live=1): page.ts mounts it at the

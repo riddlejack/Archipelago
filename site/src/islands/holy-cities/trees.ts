@@ -61,11 +61,13 @@ import {
   smoothstep,
   sqrt,
   texture,
+  uniform,
   varying,
   vec2,
   vec3,
   vec4,
 } from 'three/tsl';
+import type { IslandContext, TslNode } from '../types';
 import { add, cross, mul, sub, unit, type V3 } from './geom';
 
 /** What a planted thing is. */
@@ -429,6 +431,12 @@ function leafSheet(): DataTexture {
   return tex;
 }
 
+/** Metres from the eye inside which a crown draws every card (leafMaterial: past it a share (THIN_FROM / d)^2). */
+const THIN_FROM = 150;
+/** THE DETAIL RUNGS (governor.ts): THIN_FROM at the detail rung 0, 1 and 2, eased there at TREE_RATE metres a second. */
+const TREE_REACH = [THIN_FROM, 250, 400];
+const TREE_RATE = 250;
+
 type N = ReturnType<typeof vec3>;
 const toView = (n: N): N => normalize(cameraViewMatrix.mul(vec4(n, 0)).xyz);
 
@@ -443,8 +451,9 @@ function woodMaterial(): MeshStandardNodeMaterial {
 }
 
 /** The leaves: cards square to the eye, lit as their crown, cut from the sheet (see the head). Every kind in one
- *  draw: each card carries its tree's leaf colour (`tint`, linear). */
-function leafMaterial(sheet: DataTexture): MeshStandardNodeMaterial {
+ *  draw: each card carries its tree's leaf colour (`tint`, linear). `everyCard` (MAX DETAIL, detail.ts): every card at
+ *  every distance. `reach` (THE DETAIL RUNGS): metres out to which every card is drawn (THIN_FROM unless given). */
+function leafMaterial(sheet: DataTexture, everyCard = false, reach?: TslNode): MeshStandardNodeMaterial {
   const m = new MeshStandardNodeMaterial({ roughness: 0.82, metalness: 0, side: DoubleSide });
   const corner = attribute('corner', 'vec2'), card = attribute('card', 'vec4');
   // the eye's right and up in the world (rows of the view matrix: in the shadow's pass, the sun's)
@@ -454,10 +463,18 @@ function leafMaterial(sheet: DataTexture): MeshStandardNodeMaterial {
   // Far off, fewer and larger cards: past 150 m a crown keeps a share (150 / d)^2 of its cards (at least 0.12), each
   // grown by 1 / sqrt(share), so its leaf area and its look hold while the tiny cards' cost goes. Which cards stay is
   // each card's own (its spin), and a card leaving shrinks away over a band, so nothing pops in a zoom.
-  const share = clamp(float(150).div(length(cameraPosition.sub(positionGeometry))).pow(2), 0.12, 1);
+  // MAX DETAIL (detail.ts): every card at every distance, at its own size
   const own = fract(card.z.mul(1 / (2 * Math.PI)));
-  const half = card.x.mul(smoothstep(own, own.add(0.08), share.mul(1.08))).div(sqrt(share));
-  m.positionNode = positionGeometry.add(ax.mul(corner.x).add(ay.mul(corner.y)).mul(half));
+  const placed = (from: TslNode) => {
+    const share = everyCard ? float(1) : clamp(from.div(length(cameraPosition.sub(positionGeometry))).pow(2), 0.12, 1);
+    const half = card.x.mul(smoothstep(own, own.add(0.08), share.mul(1.08))).div(sqrt(share));
+    return positionGeometry.add(ax.mul(corner.x).add(ay.mul(corner.y)).mul(half));
+  };
+  // THE DETAIL RUNGS (governor.ts): the thinning starts at `reach` (TREE_REACH: 150 m at the detail rung 0, as it was;
+  // 250 at 1, 400 at 2), eased. The shadow's pass keeps 150 (castShadowPositionNode): the map is drawn once, so a
+  // reach eased under it would leave it holding whatever share it was drawn at; a crown's shadow keeps its cover anyway.
+  m.positionNode = placed(reach && !everyCard ? reach : float(THIN_FROM));
+  if (reach && !everyCard) m.castShadowPositionNode = placed(float(THIN_FROM));
   const vAx = varying(ax, 'vLeafAx'), vAy = varying(ay, 'vLeafAy');
   const vN = varying(attribute('normal', 'vec3'), 'vLeafN');
   const vInfo = varying(vec2(card.y, card.w), 'vLeafInfo');
@@ -493,8 +510,23 @@ export interface TreesInfo {
 }
 
 /** Sets every stand down in the world: each kind grown in a few variants (a stand's variant by its place), every
- *  stand's copy baked into the world in two meshes, the wood and the leaves (two draws for all of them). */
-export function addTrees(world: Object3D, stands: Stand[]): TreesInfo {
+ *  stand's copy baked into the world in two meshes, the wood and the leaves (two draws for all of them). `detail`:
+ *  the island's max detail (detail.ts) and its governor's detail rungs, when the caller has them. */
+export function addTrees(world: Object3D, stands: Stand[], detail?: Pick<IslandContext, 'detailMax' | 'lifted' | 'governor' | 'onFrame' | 'onDispose'>): TreesInfo {
+  const everyCard = !!detail?.detailMax;
+  if (everyCard) detail!.lifted('holy cities trees: every leaf card at every distance (was a share (150 m / d)^2 of them past 150 m, at least 0.12, each grown)');
+  // THE DETAIL RUNGS (governor.ts): where the cards start to thin, from the governor's rung (TREE_REACH), eased so the
+  // cards come in and go each over its own band (leafMaterial)
+  let reach: TslNode | undefined;
+  if (detail && !everyCard) {
+    const u = (reach = uniform(TREE_REACH[detail.governor.detail] ?? THIN_FROM));
+    let to = u.value as number;
+    detail.onDispose(detail.governor.onDetail((l) => void (to = TREE_REACH[l] ?? THIN_FROM)));
+    detail.onFrame((dt) => {
+      const v = u.value as number;
+      if (v !== to) u.value = to > v ? Math.min(to, v + TREE_RATE * dt) : Math.max(to, v - TREE_RATE * dt);
+    });
+  }
   const wood = { p: [] as number[], n: [] as number[], t: [] as number[], i: [] as number[] };
   const leaf = { p: [] as number[], n: [] as number[], corner: [] as number[], card: [] as number[], tint: [] as number[], i: [] as number[] };
   const info: TreesInfo = { stands: {}, triangles: 0, draws: 2 };
@@ -546,7 +578,7 @@ export function addTrees(world: Object3D, stands: Stand[]): TreesInfo {
   };
   const meshes: [BufferGeometry, MeshStandardNodeMaterial, string][] = [
     [geo(wood.p, wood.n, wood.i, { tone: [wood.t, 3] }), woodMaterial(), 'wood'],
-    [geo(leaf.p, leaf.n, leaf.i, { corner: [leaf.corner, 2], card: [leaf.card, 4], tint: [leaf.tint, 3] }), leafMaterial(leafSheet()), 'leaves'],
+    [geo(leaf.p, leaf.n, leaf.i, { corner: [leaf.corner, 2], card: [leaf.card, 4], tint: [leaf.tint, 3] }), leafMaterial(leafSheet(), everyCard, reach), 'leaves'],
   ];
   for (const [g, mat, name] of meshes) {
     const mesh = new ThreeMesh(g, mat);

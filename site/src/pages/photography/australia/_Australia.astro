@@ -5,6 +5,7 @@
 // fog, the valley, the rail's instruments) mount later in the named slots below, through
 // components/room/layers.ts, without changing this page's structure.
 import Room from '../../../components/room/Room.astro';
+import ChapterRail from '../../../components/room/ChapterRail.astro';
 import SiteHead from '../../../components/SiteHead.astro';
 import { share } from '../../../lib/share';
 import { groundPalette } from '../../../components/room/room';
@@ -24,7 +25,7 @@ import WaterTitle from './_WaterTitle.astro';
 import Chart from './_Chart.astro';
 import Ambient from './_Ambient.astro';
 import Ending from './_Ending.astro';
-import { PHOTO, SLOTS, australiaRoom } from './_room';
+import { CHAPTERS, PHOTO, SLOTS, australiaRoom } from './_room';
 import { layerPayload } from './_records';
 
 const room = australiaRoom();
@@ -46,12 +47,15 @@ const payload = layerPayload();
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <SiteHead share={share('australia', title)} />
+    {/* the room is not painted until its arrival has been set (components/room/Room.astro, #arrival-ready) */}
+    <link rel="expect" href="#arrival-ready" blocking="render" />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content={ground.dayHex} />
     <title>{title}</title>
   </head>
   <body style={`background:${ground.dayHex}`}>
     <Room room={room}>
+      <ChapterRail slot="chapters" chapters={CHAPTERS} opener="#opener" foot="#colophon" />
       <LibraryPlan slot={SLOTS.libraryPlan.name} />
       <LibraryEntry slot="library-entry" />
       <SleeperPair slot="sleeper-pair" />
@@ -193,8 +197,7 @@ const payload = layerPayload();
     justify-items: start;
     margin: 0;
     padding: 2px 24px 4px;
-    font: 400 12px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif;
-    font-variant-numeric: tabular-nums;
+    font: 400 12px/1.5 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.02em;
     color: var(--ink-muted);
     outline: none;

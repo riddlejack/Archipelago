@@ -66,7 +66,7 @@ function segments(p: string): Segment[] {
 <style>
   .story-text {
     max-width: 58ch;
-    font: 400 19px/1.6 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 19px/1.6 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
     color: var(--ink, #ebe7e0);
   }
   .story-text p {
@@ -81,7 +81,7 @@ function segments(p: string): Segment[] {
     border: 1px dashed #d9a441;
     border-radius: 3px;
     color: #f0c46a;
-    font: 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: 12px/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
   }
   .story-text del {
     color: var(--ink-muted, #a8a39a);
@@ -89,11 +89,11 @@ function segments(p: string): Segment[] {
   }
   .story-text ins {
     text-decoration: none;
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: var(--nums, tabular-nums);
     border-bottom: 1px solid currentColor;
   }
   .story-text__note {
-    font: 400 12.5px/1 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: 400 12.5px/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.02em;
     color: var(--ink-muted, #a8a39a);
   }

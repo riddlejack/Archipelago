@@ -60,6 +60,13 @@
 //    the room's record, kept by _night.ts (`eveningLight`), which also gives the inks over that stretch: the water
 //    is held behind the sunset's label and captions as behind its own type (`typeHeld`).
 //
+// WITHOUT THE STACK (the default since October 28, 2026; Jack found it a gimmick and wanted just the finished photograph). ?stack=on is all of 1. above. Without it the scene is the finished photograph
+// from the start (the lab's photograph-only mode, `photo`), its water answering the pointer as it did once the build
+// was done: no frames, no title, no counter, no hold on the wheel. From 960 px the band runs only as far as the picture
+// takes to grow to the window (_HoldStill.astro), so the stage starts to leave as it arrives at the window's size, and
+// the water carries its reflection on as before. Under reduced motion the picture comes in by opacity and leaves at
+// once. Below 960 px there is no scene block: the opening photograph is the water's head.
+//
 // No layout is read in a scroll handler: the places are read once after each change of layout (read()), and each
 // frame works from the scroll position alone. Debug: the lab pieces' own (?still=, ?water=, ?tier=, ?at=);
 // window.__lake holds the two handles and state().
@@ -67,9 +74,16 @@ import { STILL, anchor, mount as mountStill, type StillHandle } from '../../lab/
 import { mount as mountDawn, reflectionRun, type AfternoonLight, type DawnHandle, type DawnHead, type EveningLight } from '../../lab/_high-places-dawn';
 import { registerRoomLayer, type LayerHosts } from '../../../components/room/layers';
 import { HELD_ZONE, heldTitle } from './_held';
+import { oneGhost } from '../../lab/_high-places-reflect-glsl';
+import { ghost, glide, rest, openAt, CONTROLS, WORDS } from '../../../components/room/ghost';
 
 const ROOM = 'high-places';
-/** the picture grows from the opener's place to the whole window over this share of a screen of scroll */
+/** the 68 frames build into the opening photograph (?stack=on; the root's flag, set before the first paint) */
+const STACK = typeof document !== 'undefined' && document.documentElement.dataset.hpStack === 'on';
+/** the cue that the water is live (the ghost pointer, below): ?lakecue=stone, a stone on its own; ?lakecue=off, none */
+const LAKE_CUE = typeof location === 'undefined' ? 'ghost' : (new URLSearchParams(location.search).get('lakecue') ?? 'ghost');
+/** the picture grows from the opener's place to the whole window over this share of a screen of scroll (the
+ *  band's run without the stack is as long: _HoldStill.astro) */
 const GROW = 0.55;
 /** The stack builds by itself (lab/_high-places-still.ts, `auto`). Jack, October 5, 2026: a quick scroll must not rush the visitor past it; a scroll holds the page a moment while it plays. So: once the scene has the window (LOCK of a screen past that), wheel scrolling further
  *  down is held until the build is done. A held push changes nothing in the build (his brief of October 7: no scroll may hurry it). The hold lasts as long as the build's pace, and the wait for the frames to come in before it
@@ -147,7 +161,7 @@ const EVE_UNDER = 1.15;
 const ON_WATER = ['.visit__label', '.hs__kicker', '.hs__title', '.story-text p', '.lline__line', '.lline__how', '.hp-call__draft', '.hp-call__title', '.hp-call__line', '.photo__caption', '.hp-pic__sig'];
 /** ...and the afternoon's own title (_EveningCall.astro) */
 const ON_AFTERNOON = ['.visit__label', '.hp-eve__draft', '.hp-eve__title', '.hp-eve__line', '.photo__caption', '.hp-pic__sig'];
-const TYPE = ['.rail__title', '.hp-rail__places', '.hp-rail__parts li', '.rail__now', ...ON_WATER.map((s) => `:is(#hallstatt, #hallstatt-february) ${s}`), ...ON_AFTERNOON.map((s) => `#hallstatt-evening ${s}`)].join(', ');
+const TYPE = ['.rail__out', '.rail__title', '.hp-rail__places', '.hp-rail__parts li', '.rail__now', ...ON_WATER.map((s) => `:is(#hallstatt, #hallstatt-february) ${s}`), ...ON_AFTERNOON.map((s) => `#hallstatt-evening ${s}`)].join(', ');
 /** the rail's pieces that are not type: the instrument's heading, its drawing, the drawing's labels and its About */
 const RAIL_PIECES = ['.hps__what', '.hps__sec > svg', '.hps__sec > svg text', '.hps-about'].map((s) => `.rail .hp-rail__section ${s}`).join(', ');
 /** what hides the water wholly: the photographs' own frames */
@@ -176,6 +190,8 @@ function start(hosts: LayerHosts) {
   const stage = q('.still', band)!;
   const over = q('[data-still-over]', band)!;
   const title = q('[data-still-title]', over)!;
+  // (without the stack the scene's title is never shown: it is no passage's title, for the checks either)
+  if (!STACK) title.removeAttribute('data-announce');
   const call = q('[data-water-call]');
   const callIn = call ? q('[data-call-in]', call) : null;
   const opener = q('#hallstatt > figure[data-photo] .photo__frame');
@@ -228,7 +244,8 @@ function start(hosts: LayerHosts) {
    *  the stage's foot cuts it. */
   const pictureBox = (): DawnHead | null => {
     const flat = mode === 'flat';
-    const sr = flat ? stage.getBoundingClientRect() : pin.getBoundingClientRect();
+    // (below 960 px without the stack there is no scene block: the opening photograph is the water's head)
+    const sr = flat ? (STACK ? stage : opener).getBoundingClientRect() : pin.getBoundingClientRect();
     const bw = flat ? sr.width : room.clientWidth;
     const bh = flat ? sr.height : window.innerHeight;
     if (bw < 2 || bh < 2) return null;
@@ -424,8 +441,8 @@ function start(hosts: LayerHosts) {
       // the counter are up while the scene has the window, by a flag: whole or away.
       here = y >= whole;
       flag(band, 'data-here', here);
-      if (here) still?.begin();
-      if (y >= foot) still?.finish();
+      if (here && STACK) still?.begin();
+      if (y >= foot && STACK) still?.finish();
     } else put(frameEl, 'opacity', 'opacity', num(smooth(yy / (FADE_IN * vh))));
 
     // the rail: its lines away while the scene has the window, back as one piece once its foot has left
@@ -455,7 +472,7 @@ function start(hosts: LayerHosts) {
 
     // the scene's title under reduced motion: up for a stretch of the scroll, as the photograph comes in by the
     // scroll there. (With motion nothing of it is set from the scroll: see `here`.)
-    if (mode === 'fade') {
+    if (mode === 'fade' && STACK) {
       const T = smooth((y - whole) / (TITLE_IN * vh)) * (1 - smooth((y - tOut) / (TITLE_OUT * vh)));
       put(over, 'title-o', '--hp-title-o', T <= 0.001 ? '' : T >= 0.999 ? '1' : T.toFixed(3));
     }
@@ -583,9 +600,10 @@ function start(hosts: LayerHosts) {
   // the scene, once the opening photograph itself is in (it is the first thing the visitor sees; the scene's own
   // first image is nearly as large)
   const mountScene = () => {
-    if (still) return;
+    // (without the stack, below 960 px, there is no scene to show: it is mounted if the window widens)
+    if (still || (!STACK && !wide.matches)) return;
     relayout();
-    still = mountStill(stage, { over, vars: pin, auto: true });
+    still = mountStill(stage, { over, vars: pin, auto: STACK, photo: !STACK });
     if (mode !== 'flat' && !shown) still.glass(true);
   };
   if (!openerImg || (openerImg.complete && openerImg.naturalWidth)) mountScene();
@@ -601,7 +619,7 @@ function start(hosts: LayerHosts) {
   window.addEventListener(
     'wheel',
     (e) => {
-      if (mode !== 'live' || !still || e.deltaY <= 0 || e.ctrlKey || still.done() || !still.ready()) return;
+      if (!STACK || mode !== 'live' || !still || e.deltaY <= 0 || e.ctrlKey || still.done() || !still.ready()) return;
       const y = window.scrollY;
       const at = holdAt();
       if (y >= pinEnd || y + e.deltaY <= at) return;
@@ -623,11 +641,55 @@ function start(hosts: LayerHosts) {
   window.addEventListener('resize', relayout, { passive: true });
   window.addEventListener('load', relayout);
   wide.addEventListener('change', relayout);
+  if (!STACK) wide.addEventListener('change', () => wide.matches && mountScene());
   reduce.addEventListener('change', relayout);
   const column = room.querySelector('.scroll');
   if (column && 'ResizeObserver' in window) new ResizeObserver(relayout).observe(column);
   // (the scene says where the church tower stands in its box by custom properties on the pin: the title is fitted again)
   new MutationObserver(relayout).observe(pin, { attributes: true, attributeFilter: ['style'] });
+
+  // --- the ghost pointer (components/room/ghost.ts): the water shown to be live, once ------------------------------------
+  // Jack, October 28, 2026: an automatic ripple, or a dropped stone, to show the water is live, and the ghost pointer approved for this water among others. The ghost
+  // does both: the first time a stretch of the window's width is water and the page is at rest, a faint pointer
+  // drags across it, right to left and a little down and up, rests, and drops a stone where it stopped. A stone alone
+  // would show that the water moves; the pointer shows that it is the visitor's pointer that moves it. It lays its
+  // strokes through the one pointer's own path (oneGhost: a path of its own, never joined to the visitor's), on the
+  // photograph's water or the lake under it, wherever the window has water then. Nothing is shown to a visitor who has
+  // already touched the water. ?lakecue=stone: the stone alone, no pointer drawn; ?lakecue=off: no cue.
+  if (LAKE_CUE !== 'off') {
+    const stoneOnly = LAKE_CUE === 'stone';
+    const wet = (x: number, y: number) => oneGhost.on(x, y) && openAt(x, y, `${CONTROLS}, ${WORDS}`);
+    ghost({
+      name: 'lake',
+      el: q('#hallstatt') ?? opener,
+      drawn: !stoneOnly,
+      where: () => {
+        if (oneGhost.found()) return null;
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        for (const fy of [0.78, 0.72, 0.84, 0.66, 0.6]) {
+          const y = fy * h;
+          if (stoneOnly) {
+            if (wet(0.58 * w, y)) return rest([{ x: 0.58 * w, y, ms: 0 }], 0, true).concat({ x: 0.58 * w, y, ms: 1200 });
+            continue;
+          }
+          const pts: [number, number][] = [
+            [0.76 * w, y + 0.05 * h],
+            [0.62 * w, y + 0.075 * h],
+            [0.47 * w, y + 0.045 * h],
+            [0.38 * w, y],
+          ];
+          if (!pts.every(([x, py]) => wet(x, py))) continue;
+          // in, a breath, the drag (about 560 px a second at his window), a breath, the stone, its rings opening
+          return rest(rest([{ x: pts[0][0], y: pts[0][1], ms: 0 }, ...glide(pts, 360, 1350)], 2000), 3100, true);
+        }
+        return null;
+      },
+      move: (x, y) => oneGhost.move(x, y),
+      press: (x, y) => void oneGhost.stone(x, y),
+      end: () => oneGhost.end(),
+    });
+  }
 
   return apply;
 }

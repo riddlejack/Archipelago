@@ -5,6 +5,7 @@
 import * as THREE from 'three/webgpu';
 import type { Cut } from './cut';
 import type { Env } from './light';
+import { TRIPOD } from './descent';
 import { Build, townMaterial } from './town-material';
 
 const col = (hex: number, k = 1) => new THREE.Color(hex).multiplyScalar(k);
@@ -33,6 +34,14 @@ export class Site {
       const a = ring[i], q = ring[(i + 1) % ring.length];
       this.face([[a[0], a[1], foot], [q[0], q[1], foot], [q[0], q[1], top], [a[0], a[1], top]], part, c, [cx, cy, (foot + top) / 2]);
     }
+  }
+  /** The same site, sharing its builder, with every point above `y0` moved `k` metres per metre of height along the
+   *  map direction `dir` (east, north; a unit vector): a lean, the foot of it at `y0`. */
+  leaning(y0: number, dir: [number, number], k: number): Site {
+    const plumb = this;
+    const leaned = new Site(this.cut, this.b);
+    leaned.p = (e: number, n: number, y: number) => plumb.p(e + dir[0] * (y - y0) * k, n + dir[1] * (y - y0) * k, y);
+    return leaned;
   }
   /** a pyramid or spire from a ring at `y0` to an apex */
   spire(ring: [number, number][], y0: number, apex: [number, number, number], part: number, c: THREE.Color) {
@@ -92,7 +101,7 @@ function lancet(s: Site, a: [number, number], q: [number, number], at: number, s
   s.face([P(-w / 2, sill), P(w / 2, sill), P(w / 2, sill + h - w * 0.9), P(0, sill + h), P(-w / 2, sill + h - w * 0.9)], PLAIN, dark, inside);
 }
 
-function evangelical(s: Site) {
+function evangelical(s: Site, fit: HeroFit) {
   const stone = col(0xb7c2c0), slate = col(0x45504f), foot = 1.2;
   // the nave: 23 m long on a bearing of 344 degrees, 15.4 m wide at its south gable (the plan narrows north)
   const b = 343.5;
@@ -119,8 +128,13 @@ function evangelical(s: Site) {
     s.face([[...apse[i], foot], [...apse[i + 1], foot], [...apse[i + 1], 10.4], [...apse[i], 10.4]], STONE, stone, [ac[0] - 2, ac[1], 5]);
     s.face([[...apse[i], 10.4], [...apse[i + 1], 10.4], [ac[0] - 2.2, ac[1] - 0.6, 14.6]], ROOF, slate, [ac[0] - 2, ac[1], 5]);
   }
-  // the tower at the north-west corner: 6.1 m square in the photograph, stone to 23.2 m, a gablet with a clock to
-  // each face, the spire to 45 m
+  // the tower at the north-west corner, as his photograph has it from the tripod (towerAsPhotographed, below)
+  if (fit !== 'old') {
+    towerAsPhotographed(fit === 'plumb' ? s : s.leaning(LEAN.from, leanDirection(), LEAN.k), b, stone, slate, foot);
+    return;
+  }
+  // (?hpfit=old) the tower until 21 October 2026, set by eye under round one's camera: 6.1 m square, stone to
+  // 23.2 m, a gablet with a clock to each face, the spire to 47 m
   const tc: [number, number] = [10.0, 64.9];
   const tw = rect(tc[0], tc[1], b, 3.05, 3.05);
   const tin: [number, number, number] = [tc[0], tc[1], 14];
@@ -158,6 +172,128 @@ function evangelical(s: Site) {
   s.prism(rect(tc[0], tc[1], b, 0.07, 0.07), 46.6, 49.2, PLAIN, cr);
   s.prism(rect(tc[0], tc[1], b + 90, 0.5, 0.07), 48.3, 48.45, PLAIN, cr);
   s.prism(rect(tc[0], tc[1], b, 0.2, 0.2), 47.1, 47.5, PLAIN, cr);
+}
+
+/** Which tower: the one his photograph has (the default), the same standing plumb, or the old one (the address's
+ *  ?hpfit=plumb, ?hpfit=old). */
+export type HeroFit = 'photo' | 'plumb' | 'old';
+export function heroFit(q: URLSearchParams = new URLSearchParams(typeof location === 'undefined' ? '' : location.search)): HeroFit {
+  const v = q.get('hpfit');
+  return v === 'old' || v === 'plumb' ? v : 'photo';
+}
+
+/**
+ * The tower's lean. From the tripod his photograph has the tower's edges plumb (the left edge at 1092.2 px of the 2200
+ * rendition from the shaft's top down to the nave's roof, within half a pixel), while the solved camera (fit A,
+ * roll -1.25 degrees, held there by Maria am Berg's corners and the far shore: a fit with the tower's edges added as
+ * features keeps -1.21) draws a plumb tower leaning 1.28 degrees to the left at that place in the frame: 12 px at
+ * the ball. So the tower leans that much the other way, toward the camera's right, about the height where its corners
+ * already sit on the photograph (15 m): 0.022 m per metre, 0.85 m at the ball, invisible from anywhere but the
+ * tripod's line (?hpfit=plumb stands it plumb).
+ */
+const LEAN = { from: 15, k: 0.022 };
+/** The camera's right at the tripod, on the map (east, north). */
+function leanDirection(): [number, number] {
+  const r = THREE.MathUtils.degToRad(TRIPOD.heading + 90);
+  return [Math.sin(r), Math.cos(r)];
+}
+
+/**
+ * The Evangelical tower as his stack photograph has it from the tripod (hp-match, 21 October 2026). Every height is
+ * the photograph's pixel taken back through the solved camera (fit A, descent.ts) onto the tower's axis or onto the
+ * face it lies on; the old tower (?hpfit=old) had been set by eye under round one's camera, and from the tripod its
+ * belfry, clocks, gables and spire sat 5 to 7 m low and its shaft 0.65 m too wide. The survey's surface model agrees
+ * with the photograph where it can: 31 to 32 m at the north and east faces' middles (the gables' peaks are 34.1;
+ * the old ones stood at 27.3), and its 44 m at the spire is the height at which a thin spire is still a metre across.
+ *   the shaft     5.45 m square (its three edges seen from the tripod land within 1 px of his), stone to 28.4 m,
+ *                 with a string course at 17.8 and slits at 15 and 20
+ *   the belfry    three lights a face, 24.0 to 26.1 m, 0.89 m apart, 0.2 m off the face's middle as his are
+ *   the gables    one to a face, its peak at 34.1 m, under a small slate roof that runs back into the spire, a dark
+ *                 trim down both rakes, and a slit at 31.3 to 33.2
+ *   the clocks    a red plate 2.5 m square on each face's gable foot, centred at 29.2 m, the dial white with a blue
+ *                 middle, 2.3 m across
+ *   the spire     an octagon (2.12 m to its corners at the gables' peaks) narrowing as his does to 52.4 m (it
+ *                 would close at 54.7), broached down between the gables to the shaft's corners at 28.4
+ *   the top       a dark collar to 52.7, the stem, the gilt ball 53.7 to 54.4 (0.8 m across), the cross to 56.4,
+ *                 its arm at 55.7
+ */
+function towerAsPhotographed(s: Site, b: number, stone: THREE.Color, slate: THREE.Color, foot: number) {
+  const tc: [number, number] = [10.0, 64.9];
+  const half = 2.725, E = 28.4, G = 34.1;
+  const tw = rect(tc[0], tc[1], b, half, half);
+  const tin: [number, number, number] = [tc[0], tc[1], 14];
+  s.prism(tw, foot, E, STONE, stone);
+  const trim = col(0x2a3236), course = stone.clone().multiplyScalar(0.8);
+  const plate = col(0x8f3b2b), dial = col(0xe6e8e3), blue = col(0x2f5f86), gold = col(0xd9c27a);
+  /** the spire's octagon at a height: its corners on bearings b + 22.5 + 45 j, `r` metres from the axis */
+  const octAt = (r: number): [number, number][] => Array.from({ length: 8 }, (_, j) => {
+    const t = THREE.MathUtils.degToRad(b + 22.5 + j * 45);
+    return [tc[0] + Math.sin(t) * r, tc[1] + Math.cos(t) * r] as [number, number];
+  });
+  const RG = 2.12, CLOSE = 54.66, COLLAR = 52.4;
+  const oct = octAt(RG);
+  const top = octAt((RG * (CLOSE - COLLAR)) / (CLOSE - G));
+  for (let i = 0; i < 4; i++) {
+    const a = tw[i], q = tw[(i + 1) % 4];
+    const L = Math.hypot(q[0] - a[0], q[1] - a[1]);
+    const u = [(q[0] - a[0]) / L, (q[1] - a[1]) / L];
+    const mid: [number, number] = [(a[0] + q[0]) / 2, (a[1] + q[1]) / 2];
+    const o = [(mid[0] - tc[0]) / half, (mid[1] - tc[1]) / half];
+    /** a point on this face: `du` along it from its middle, at height y, `out` metres proud */
+    const F = (du: number, y: number, out: number): [number, number, number] => [mid[0] + u[0] * du + o[0] * out, mid[1] + u[1] * du + o[1] * out, y];
+    // the string course, a band just proud of the stone
+    s.face([F(-half - 0.06, 17.7, 0.06), F(half + 0.06, 17.7, 0.06), F(half + 0.06, 17.9, 0.06), F(-half - 0.06, 17.9, 0.06)], STONE, course, tin);
+    // the gable, its roof back into the spire (the spire's face behind it is 1.875 m out at the peak), its trim
+    s.face([[...a, E], [...q, E], [...mid, G]], STONE, stone, [tc[0], tc[1], E + 1]);
+    const back: [number, number, number] = [tc[0] + o[0] * RG * Math.cos(Math.PI / 8), tc[1] + o[1] * RG * Math.cos(Math.PI / 8), G];
+    s.face([[...a, E], [...mid, G], back], ROOF, slate, [tc[0], tc[1], E]);
+    s.face([[...mid, G], [...q, E], back], ROOF, slate, [tc[0], tc[1], E]);
+    // (0.17 m across the rake: 0.42 down at the peak, 0.19 in at the foot)
+    s.face([F(-half, E, 0.07), F(0, G, 0.07), F(0, G - 0.42, 0.07), F(-half + 0.19, E, 0.07)], PLAIN, trim, tin);
+    s.face([F(0, G, 0.07), F(half, E, 0.07), F(half - 0.19, E, 0.07), F(0, G - 0.42, 0.07)], PLAIN, trim, tin);
+    // the clock on its plate, at the gable's foot
+    const cy = 29.2;
+    s.face([F(-1.24, cy - 1.24, 0.05), F(1.24, cy - 1.24, 0.05), F(1.24, cy + 1.24, 0.05), F(-1.24, cy + 1.24, 0.05)], PLAIN, plate, tin);
+    const disc = (r: number, out: number) => Array.from({ length: 24 }, (_, k) => {
+      const t = (k / 24) * Math.PI * 2;
+      return F(Math.cos(t) * r, cy + Math.sin(t) * r, out);
+    });
+    s.face(disc(1.15, 0.08), PLAIN, dial, tin);
+    s.face(disc(0.5, 0.1), PLAIN, blue, tin);
+    s.face(disc(0.1, 0.12), PLAIN, gold, tin);
+    // the slit in the gable, the belfry's three lights, the shaft's two slits
+    lancet(s, a, q, L / 2, 31.3, 0.24, 1.9, tin);
+    for (const off of [-0.89, 0, 0.89]) lancet(s, a, q, L / 2 + 0.2 + off, 24.0, 0.56, 2.1, tin);
+    for (const sill of [15.2, 20.1]) lancet(s, a, q, L / 2, sill, 0.22, 0.9, tin);
+  }
+  // the spire: from the gables' peaks to the collar, its lid, and the broaches down to the shaft's corners (corner i
+  // stands on bearing b + 225 + 90 i, between the octagon's corners 2 i + 4 and 2 i + 5)
+  const sin: [number, number, number] = [tc[0], tc[1], G + 2];
+  for (let j = 0; j < 8; j++) {
+    const k = (j + 1) % 8;
+    s.face([[...oct[j], G], [...oct[k], G], [...top[k], COLLAR], [...top[j], COLLAR]], ROOF, slate, sin);
+  }
+  s.face(top.map(([e, n]) => [e, n, COLLAR] as [number, number, number]), ROOF, slate, [tc[0], tc[1], G]);
+  for (let i = 0; i < 4; i++) {
+    const c = tw[i], d = tw[(i + 1) % 4];
+    const v0 = oct[(2 * i + 4) % 8], v1 = oct[(2 * i + 5) % 8], v2 = oct[(2 * i + 6) % 8];
+    s.face([[...c, E], [...v0, G], [...v1, G]], ROOF, slate, sin);
+    s.face([[...c, E], [...d, E], [...v2, G], [...v1, G]], ROOF, slate, sin);
+  }
+  // the collar (a dark disc wider than the spire's top), the stem, the ball and the cross
+  const cr = col(0xc9b46a);
+  const collar = octAt(0.38);
+  s.prism(collar, COLLAR, COLLAR + 0.3, ROOF, slate);
+  s.face(collar.map(([e, n]) => [e, n, COLLAR] as [number, number, number]), ROOF, slate, [tc[0], tc[1], COLLAR + 1]);
+  s.face(collar.map(([e, n]) => [e, n, COLLAR + 0.3] as [number, number, number]), ROOF, slate, [tc[0], tc[1], COLLAR - 1]);
+  s.prism(rect(tc[0], tc[1], b, 0.06, 0.06), COLLAR + 0.3, 53.7, ROOF, slate);
+  const ball = rect(tc[0], tc[1], b + 22.5, 0.36, 0.36);
+  s.prism(ball, 53.68, 54.42, PLAIN, cr);
+  s.face(ball.map(([e, n]) => [e, n, 53.68] as [number, number, number]), PLAIN, cr, [tc[0], tc[1], 54]);
+  s.face(ball.map(([e, n]) => [e, n, 54.42] as [number, number, number]), PLAIN, cr, [tc[0], tc[1], 54]);
+  s.prism(rect(tc[0], tc[1], b, 0.07, 0.07), 54.42, 56.4, PLAIN, cr);
+  // (the arm 1.5 m: 1.3 as seen from the tripod, 30 degrees off square to it)
+  s.prism(rect(tc[0], tc[1], b + 90, 0.75, 0.07), 55.62, 55.78, PLAIN, cr);
 }
 
 function mariaAmBerg(s: Site) {
@@ -266,11 +402,11 @@ function ferry(s: Site) {
   stripe(3.98, 4.26, red); stripe(3.7, 3.98, white); stripe(3.42, 3.7, red);
 }
 
-export function createHeroes(cut: Cut, env: Env, o: { maria?: boolean } = {}): { object: THREE.Object3D } | null {
+export function createHeroes(cut: Cut, env: Env, o: { maria?: boolean; fit?: HeroFit } = {}): { object: THREE.Object3D } | null {
   const [cx, cz] = cut.fromMap(20, 56);
   if (Math.abs(cx) > cut.W / 2 - 40 || Math.abs(cz) > cut.D / 2 - 40) return null;
   const s = new Site(cut, new Build());
-  evangelical(s);
+  evangelical(s, o.fit ?? heroFit());
   if (o.maria !== false) mariaAmBerg(s); // the plain hall, until maria.ts builds the church
   ferry(s);
   const mesh = new THREE.Mesh(s.b.geometry(), townMaterial(env));

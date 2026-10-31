@@ -418,6 +418,8 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
   let callTop = CALL_TOP_PX;
   /** the title is held at the top of the column (position: fixed) by the hold below */
   let callFixed = false;
+  /** a chapter glide ended with the title held over the page it had carried on past (updateCall, below) */
+  let glideCarried = false;
   const placeCall = (st: LayerState) => {
     if (!call) return;
     call.toggleAttribute('data-still', still);
@@ -804,7 +806,7 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
 
   // --- the ice under the pointer (_ice.ts) ---
   const iceDebug = readIceDebug();
-  const ice = iceDebug === 'off' ? null : mountIce(room, sky, lake, iceDebug, (kind) => onFracture(kind));
+  const ice = iceDebug === 'off' ? null : mountIce(room, sky, lake, iceDebug, (kind, byGhost) => onFracture(kind, byGhost));
   // Where the ground is ice. The ice's range runs from the top of the cloud gap down (its host lies behind
   // this sky host, so the bank is always over it); what bounds it at the top is the state, not a place on
   // the page. `k` is the ice's opacity and whether it is live (it takes clicks while k is above nothing);
@@ -902,6 +904,7 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
   const unfixCall = () => {
     if (!call || !callFixed) return;
     callFixed = false;
+    glideCarried = false;
     unfixAt = -1;
     Object.assign(call.style, { position: '', left: '', width: '', bottom: '', zIndex: '' });
     if (gapEl) gapEl.style.zIndex = '';
@@ -978,7 +981,7 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
         holdCall(st);
         callAt = callLastY = st.scrollY;
       } else if (callFixed && unfixAt < 0) {
-        if (callScrolledAway(st.scrollY - callAt, true, H)) dismissCall('scroll');
+        if (glideCarried || callScrolledAway(st.scrollY - callAt, true, H)) dismissCall('scroll');
         else holdCall(st);
       }
       if (callO !== '1' && !callOut) {
@@ -1005,6 +1008,11 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
         callRest = true;
         callMoveT = st.now;
       } else {
+        if (glideCarried && callFixed) {
+          callWant = false;
+          dismissCall('scroll');
+          return;
+        }
         if (st.scrollY !== callLastY) callMoveT = st.now;
         else if (!callRest && st.now - callMoveT > CALL_REST_MS) {
           callRest = true;
@@ -1030,11 +1038,38 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
     if (o > 0.001 && want) holdCall(st);
     else if (o <= 0.001) unfixCall();
   };
-  function onFracture(kind: 'click' | 'dwell' | 'trail') {
+  // A glide by the chapter card (components/room/chapter-rail.ts) that ends with the title held on its card: where its
+  // own place is on the screen (a glide up into the lake) it goes back there, off its card; where the glide has carried
+  // the page on past it (down to the dogs) it goes once its hold has run, as if the visitor had scrolled on, rather than
+  // standing over the chapter until the next scroll. A glide that ends on its place after it had gone by scrolling on
+  // (the lake's chapter, from below) brings it back there: the visitor asked for the lake. A click on the ice still
+  // takes it for good. A visitor's own scroll or fling keeps the rules above.
+  addEventListener('chapterglide', (e) => {
+    const phase = (e as CustomEvent<{ phase?: string }>).detail?.phase;
+    if (phase === 'start') glideCarried = false;
+    if (phase !== 'end' || !call || !ice) return;
+    const g = gapEl?.getBoundingClientRect();
+    if (!g) return;
+    const pinned = !(still && bank);
+    // its own place: pinned, at the top of the column while the gap spans it; in the page (the still states), the
+    // gap's foot less CALL_BOTTOM_VH (holdCall)
+    const home = pinned ? g.top <= callTop + 0.5 && g.bottom >= callTop + call.offsetHeight : g.bottom - (H * CALL_BOTTOM_VH) / 100 - call.offsetHeight >= callTop;
+    if (callFixed) {
+      if (home) unfixCall();
+      else glideCarried = true;
+    } else if (pinned && home && dayOn && callScrolled && !callGone) {
+      callScrolled = callOut = false;
+      holdUntil = -1;
+      call.style.transition = `opacity ${DAY_IN_MS}ms ease`;
+      call.style.opacity = callO = '1';
+    }
+  });
+  function onFracture(kind: 'click' | 'dwell' | 'trail', byGhost = false) {
     if (!call) return;
     // from the first fracture on, the name carries its halo (_Abisko.astro): there may be black ice under it
     call.dataset.halo = '';
-    if (kind === 'click' && !callGone) dismissCall('click');
+    // (the ghost pointer's click leaves the title up for the visitor's own: _ice.ts)
+    if (kind === 'click' && !byGhost && !callGone) dismissCall('click');
   }
   // the rail's line, once the title has gone: the same thing said small. It comes in over HINT_MS and
   // otherwise takes the day's signal, like the wind line above it.

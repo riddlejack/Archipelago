@@ -35,13 +35,16 @@ interface Props {
 const {
   id,
   name = 'The climb',
+  // The two lines carry the climb's story (Jack, October 28, 2026: without commentary his friends would not follow what was going on or why the screen changed; the story card comes only after the night
+  // frame), and "the ridge is the real one" is reworked (his wording notes asked for help with it). Drafted from his
+  // approved story (content/photography/stories/hallstatt-night.json) on October 29, for his review.
   lines = [
     'This night is drawn live in JavaScript.',
-    'The stars stand where they stood over Hallstatt between 23:22 and 00:42 on the night of 27 April 2025, while I climbed the emergency stairs beside the closed funicular. The ridge is the real one, and so are the lit streets across the lake.',
+    'The funicular was closed, so I climbed the emergency stairs beside its track, 1,080 feet, from 23:22 to 00:42 on the night of 27 April 2025. The stars stand where they stood, over mountains drawn from satellite elevation data.',
   ],
   screens = 3.1,
   duskName = 'Dusk, 27 April',
-  duskLines = ['The sky darkens by the sun’s real depth below the horizon over Hallstatt that evening. The ridge is the real one.'],
+  duskLines = ['The town’s streetlights wash the stars out of its sky, so that night I climbed above them. The sky here darkens by the sun’s real depth below the horizon that evening.'],
   dusk = 1.2,
   draft = false,
 } = Astro.props;
@@ -161,18 +164,18 @@ const {
   }
   .climb__name {
     margin: 0 0 clamp(16px, 2.6vh, 28px);
-    font: 400 clamp(60px, 6.4vw, 104px) / 0.95 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 clamp(60px, 6.4vw, 104px) / 0.95 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
     letter-spacing: -0.01em;
   }
   .climb__dusk-name {
     margin: 0 0 clamp(10px, 1.6vh, 18px);
-    font: 400 clamp(40px, 4.2vw, 68px) / 0.98 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 clamp(40px, 4.2vw, 68px) / 0.98 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
     letter-spacing: -0.01em;
   }
   .climb__say {
     max-width: 30em;
     margin: 0;
-    font: 400 clamp(18px, 1.45vw, 22px) / 1.42 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 clamp(18px, 1.45vw, 22px) / 1.42 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
   }
   .climb__dusk-title .climb__say {
     max-width: 24em;
@@ -183,7 +186,7 @@ const {
   }
   .climb__draft {
     margin: 12px 0 0;
-    font: 600 10.5px/1 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: var(--room-label-weight, 600) max(var(--room-label-min, 0px), 10.5px)/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.14em;
     text-transform: uppercase;
   }
@@ -193,8 +196,7 @@ const {
     right: var(--climb-right);
     bottom: max(18px, 2.6vh);
     margin: 0;
-    font: 500 12px/1.45 ui-sans-serif, system-ui, -apple-system, sans-serif;
-    font-variant-numeric: tabular-nums;
+    font: var(--room-label-weight, 500) 12px/1.45 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.1em;
     text-transform: uppercase;
     color: var(--climb-ink);
@@ -211,7 +213,7 @@ const {
     left: 0;
     top: 0;
     opacity: 0;
-    font: 500 11px/1 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: var(--room-label-weight, 500) max(var(--room-label-min, 0px), 11px)/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
     letter-spacing: 0.14em;
     text-transform: uppercase;
     color: #dfe7ff;

@@ -20,13 +20,19 @@ import { buildMode } from '../../../lib/content';
 import { SLOTS } from './_room';
 
 const local = buildMode(process.env.PUBLISH) === 'local';
-// The climb's stretch of the band, in screens (the lab's own is 3.1, for a climb of 45 s). The climb takes 21 s since
-// October 5 (Jack: twice as fast), so the stage is held for 1.2 screens of scroll, not 2.1.
-const CLIMB_SCREENS = 2.2;
+// The climb's stretch of the band, in screens (the lab's own is 3.1, for a climb of 45 s). The climb took 21 s from
+// October 5 (Jack: twice as fast), with the stage held for 1.2 screens of scroll, not 2.1. Since October 28, 2026 the
+// whole section runs twice as fast again (Jack asked for the whole section to run faster): the
+// climb takes 10.5 s (lab/_high-places-climb.ts, CLIMB_PACE), and the band is two thirds as long (CLIMB_SCROLL): the
+// stage is held for 0.8 of a screen and the dusk above it is 0.8 of a screen, not 1.2. (Half as long was tried: the
+// dusk's title lost its time on a fling, and the climb's was not up before its stretch was by on a page just loaded.)
+// ?climbpace=1x is the section as it was (the styles below and the lab module).
+const CLIMB_SCREENS = 1.8;
+const DUSK_SCREENS = 0.8;
 ---
 
 <div class="hp-slot hp-night" data-slot={SLOTS.climb} data-night>
-  <HighPlacesClimb screens={CLIMB_SCREENS} />
+  <HighPlacesClimb screens={CLIMB_SCREENS} dusk={DUSK_SCREENS} />
 </div>
 
 <style is:global>
@@ -46,12 +52,17 @@ const CLIMB_SCREENS = 2.2;
     --climb-veil: 0.74;
     --climb-veil-colour: #04060d;
   }
+  /* ?climbpace=1x (the root's flag, _HighPlaces.astro): the band as long as it was until October 28, 2026 */
+  :root[data-hp-climbpace='1x'] .room[data-room='high-places'] .hp-night .climb {
+    --climb-screens: 2.2 !important;
+    --dusk-screens: 1.2 !important;
+  }
   @media (min-width: 960px) {
     .room[data-room='high-places'] .hp-night .climb {
       width: var(--hp-night-vw, 100vw);
-      margin-left: calc(-1 * var(--rail));
-      /* the scene's titles stand right of the rail's column; the room's title keeps the left edge */
-      --climb-left: calc(var(--rail) + 24px);
+      margin-left: calc(-1 * var(--col-x));
+      /* the scene's titles stand on the column's edge (Room.astro, --col-x); the room's title keeps the left edge */
+      --climb-left: calc(var(--col-x) + 24px);
     }
   }
 
@@ -60,7 +71,7 @@ const CLIMB_SCREENS = 2.2;
      In its own place, on the scene, there is no card. */
   .room[data-room='high-places'] #climb > .hp-night__held {
     position: fixed;
-    left: calc(var(--rail) + 24px);
+    left: calc(var(--col-x) + 24px);
     top: 30px;
     z-index: 3;
     margin: 0;
@@ -86,7 +97,7 @@ const CLIMB_SCREENS = 2.2;
   }
   .room[data-room='high-places'] .hp-night__held .climb__title {
     position: static;
-    max-width: min(620px, calc(100vw - var(--rail) - 96px));
+    max-width: min(620px, calc(100vw - var(--col-x) - 96px));
   }
 
   /* where the band is the lab's still, the sky's last colour lies a little way down over its top edge (_night.ts) */
@@ -104,7 +115,7 @@ const CLIMB_SCREENS = 2.2;
   }
   @media (min-width: 960px) {
     .room[data-room='high-places'] .hp-night__lip {
-      left: calc(-1 * var(--rail));
+      left: calc(-1 * var(--col-x));
       width: var(--hp-night-vw, 100vw);
     }
   }

@@ -171,6 +171,7 @@ export function buildFarMesh(): FarMesh {
   // --- its eight ribs -------------------------------------------------------------------------------------------------
   // Their section is Sgrilli's "B. Modine delle Costole della Cupola" (plate XIII of his Descrizione e studj
   // dell'insigne fabbrica di S. Maria del Fiore, 1733, with its own scale of 2 braccia; Rijksmuseum RP-P-OB-39.197,
+  // "Fig. XIII A", https://hdl.handle.net/10934/RM0001.COLLECT.65839, public domain; the scan:
   // https://commons.wikimedia.org/wiki/File:Dwarsdoorsnede_van_gewelf_en_zijbeuk_van_de_Santa_Maria_del_Fiore_te_Florence,_RP-P-OB-39.197.jpg ),
   // measured off the scan to about a tenth: a roof-shaped ridge over the octagon's corner ("scorniciate e a tetto",
   // the builders' programme of 1420 has it), 1.6 m across its two drips, a roll 0.26 m wide on its arris with two

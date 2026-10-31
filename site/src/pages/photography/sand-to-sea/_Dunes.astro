@@ -18,10 +18,14 @@
 //   the call    the prompt (data-announce), on the scene's sky at its top left from the moment the scene shows under
 //               DSC_5106's foot (October 16 2026: it used to stand in the words layer, under the photograph until the
 //               photograph had gone, so it was up for under half a screen and a fling passed it; ?thumpercall=old).
-//               It rides up a set gap under the photograph's foot, stands at the window's top while the sky passes
-//               under it, and leaves with the scene at the place on its sky where it came: sticky, so it moves with
-//               the page or stands still in the window, never drawn by script. The gap (--sts-call-m, _dunes.ts) keeps
-//               it on the sky where the window is short.
+//               It rides up a set gap under the photograph's foot, stands at the window's top while the scene goes
+//               up under it, its sky and then its dunes, and leaves with the scene where its foot begins to feather
+//               into the Atlas's ground (October 24: it used to leave where its sky did, with 0.57 of a screen of the
+//               scene, live to a click, still in the window under no prompt; ?thumpercall=sky): sticky, so it moves
+//               with the page or stands still in the window, never drawn by script. The gap (--sts-call-m, _dunes.ts)
+//               keeps it on the sky where the window is short. It is never held past its scene: on the Atlas's
+//               label and photographs, which follow the scene's foot with no ground between, it would stand over
+//               his photographs on a fast scroll (Jack, October 5, of a title held so: scrolling past should clear it).
 // No scroll is taken: the wheel always scrolls. Phones and reduced motion: _dunes.ts mounts the still scene; on a
 // phone the stage is a block with the credit as text under it.
 import { DUNE_WORDS as WORDS } from '../../lab/_sand-to-sea-cast';
@@ -74,8 +78,10 @@ const veil = (dir: string, rgb: string) => `linear-gradient(${dir}, ${FALL.map((
   .room[data-room='sand-to-sea'] .sts-dunes__track {
     position: absolute;
     top: var(--lead);
-    left: calc(-1 * var(--sts-dunes-left, var(--rail)));
-    width: calc(100% + var(--sts-dunes-left, var(--rail)));
+    /* the window's width: from its left edge to the column's (_dunes.ts measures it), the column, and the gap right of
+       a capped column (Room.astro, --col-x; none where the column runs to the window's right) */
+    left: calc(-1 * var(--sts-dunes-left, var(--col-x)));
+    width: calc(100% + var(--sts-dunes-left, var(--col-x)) + var(--col-x) - var(--rail));
     height: calc(var(--h) - var(--lead) + var(--tail));
     pointer-events: none;
   }
@@ -130,20 +136,22 @@ const veil = (dir: string, rgb: string) => `linear-gradient(${dir}, ${FALL.map((
      under it; it leaves when a thumper has been planted */
   .room[data-room='sand-to-sea'] .sts-dunes__do {
     margin: 0;
-    font: italic 400 20px/1.4 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: italic 400 20px/1.4 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
     opacity: 1;
     transition: opacity 0.9s ease;
   }
   /* (?thumpercall=old: in the words layer, at the window's top while the scene is pinned; _dunes.ts moves it there) */
   .room[data-room='sand-to-sea'] .sts-dunes__words > .sts-dunes__do {
     position: absolute;
-    left: calc(var(--sts-dunes-left, var(--rail)) + 24px);
+    left: calc(var(--sts-dunes-left, var(--col-x)) + 24px);
     top: clamp(20px, 5.5vh, 66px);
   }
-  /* the call's run, page-anchored in the track: from the slot's top (the foot of DSC_5106) to the place on the
-     scene's sky where the prompt came up, as that place stands when the scene leaves (the stage's last top, at the
-     track's foot less a window). The prompt is sticky in it: --sts-call-m under the photograph's foot as the scene
-     comes up, at the window's top while the scene is pinned and while its sky goes up under it, then up with it. */
+  /* the call's run, page-anchored in the track: from the slot's top (the foot of DSC_5106) to where the scene's foot
+     begins to feather into the Atlas's ground (the track's foot less the foot's 12vh). The prompt is sticky in it:
+     --sts-call-m under the photograph's foot as the scene comes up, at the window's top while the scene is pinned and
+     while it goes up under it, then up with the scene's foot. ?thumpercall=sky (data-call-run): the run as it was
+     from October 16, to the place on the scene's sky where the prompt came up, as that place stands when the scene
+     leaves (the stage's last top, at the track's foot less a window). */
   .room[data-room='sand-to-sea'] .sts-dunes__call {
     --call-top: clamp(20px, 5.5vh, 66px);
     --call-m: var(--sts-call-m, var(--call-top));
@@ -151,19 +159,34 @@ const veil = (dir: string, rgb: string) => `linear-gradient(${dir}, ${FALL.map((
     left: 0;
     top: calc(-1 * var(--lead));
     width: 100%;
-    height: calc(var(--h) - var(--lead) + var(--tail) - 100vh + var(--call-m) + 28px);
+    height: calc(var(--h) + var(--tail) - 12vh);
     pointer-events: none;
     color: #141210;
+  }
+  .room[data-room='sand-to-sea'] .sts-dunes[data-call-run='sky'] .sts-dunes__call {
+    height: calc(var(--h) - var(--lead) + var(--tail) - 100vh + var(--call-m) + 28px);
   }
   .room[data-room='sand-to-sea'] .sts-dunes__call > .sts-dunes__do {
     position: sticky;
     top: var(--call-top);
     width: max-content;
     height: 28px;
-    margin: var(--call-m) 0 0 calc(var(--sts-dunes-left, var(--rail)) + 24px);
+    margin: var(--call-m) 0 0 calc(var(--sts-dunes-left, var(--col-x)) + 24px);
   }
   .room[data-room='sand-to-sea'] .sts-dunes__do.is-away {
     opacity: 0;
+  }
+  /* ?thumperhold=on (_dunes.ts): flung past before its reading time, held where it stood at the window's top, over
+     whatever comes under it (off by default: Jack, October 5, of a title so held over his photographs: scrolling past should clear it) */
+  .room[data-room='sand-to-sea'] .sts-dunes:has(.sts-dunes__do.is-held) {
+    z-index: 3;
+  }
+  .room[data-room='sand-to-sea'] .sts-dunes__call > .sts-dunes__do.is-held {
+    position: fixed;
+    z-index: 5;
+    top: var(--call-top);
+    left: calc(var(--sts-dunes-left, var(--col-x)) + 24px);
+    margin: 0;
   }
   .room[data-room='sand-to-sea'] .sts-dunes__credit {
     position: absolute;
@@ -172,7 +195,7 @@ const veil = (dir: string, rgb: string) => `linear-gradient(${dir}, ${FALL.map((
     max-width: 46vw;
     margin: 0;
     text-align: right;
-    font: 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: 12px/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
   }
   /* the Atlas's label and rows stand over the scene's track where it runs on under them, and DSC_5106 over its top,
      where it comes up from behind the photograph's foot */

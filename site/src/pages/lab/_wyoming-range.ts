@@ -1146,7 +1146,9 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
     let scale = Math.min(dpr, Math.sqrt(MAX_PIXELS / (cssW * cssH))) * tier;
     // within a few per cent of one canvas pixel to two of the screen's: exactly that, so every column of the
     // stretch falls on the screen's own pixels and none is smeared across two
-    if (dpr === 2 && Math.abs(scale - 1) < 0.06) scale = 1;
+    // (at any ratio, not only 2: at 1.25 or 1.5 the stretch was smeared too; the devices audit, October 28)
+    const k = Math.max(1, Math.round(dpr / scale));
+    if (Math.abs((scale * k) / dpr - 1) < 0.06) scale = dpr / k;
     // the fine path: the screen's own pixels (to 2x), whatever the window's size, less only on the governor's tiers
     if (fine) scale = Math.min(dpr, 2, Math.sqrt(FINE_MAX_PIXELS / (cssW * cssH))) * tier;
     const w = Math.max(2, Math.round(cssW * scale));
@@ -2085,7 +2087,7 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
     finderLine.style.cssText = 'position:absolute;left:0;top:0;width:1px;background:currentColor;opacity:.85';
     finderText = document.createElement('span');
     finderText.style.cssText =
-      "position:absolute;left:0;top:0;white-space:nowrap;font:400 13px/1 ui-sans-serif,system-ui,-apple-system,'Helvetica Neue',sans-serif;letter-spacing:.01em";
+      "position:absolute;left:0;top:0;white-space:nowrap;font:400 13px/1 var(--sans,ui-sans-serif,system-ui,-apple-system,'Helvetica Neue',sans-serif);letter-spacing:.01em";
     finderEl.append(finderLine, finderText);
     host.append(finderEl);
   }
@@ -2103,7 +2105,7 @@ export function createRange(canvas: HTMLCanvasElement, opts: RangeOptions = {}):
     const lift = 54;
     finderLine.style.transform = `translate(${Math.round(x)}px, ${Math.round(y - lift)}px)`;
     finderLine.style.height = `${lift - 5}px`;
-    finderText.innerHTML = `<b style="font-weight:600">${p.name}</b>&ensp;${p.height_ft.toLocaleString('en-US')} ft&ensp;·&ensp;${p.distance_mi.toFixed(1)} mi`;
+    finderText.innerHTML = `<b style="font-weight:var(--room-label-weight, 600)">${p.name}</b>&ensp;${p.height_ft.toLocaleString('en-US')} ft&ensp;·&ensp;${p.distance_mi.toFixed(1)} mi`;
     const leftSide = x > cssW - 280;
     finderText.style.transform = `translate(${Math.round(x + (leftSide ? -8 : 8))}px, ${Math.round(y - lift - 7)}px)` + (leftSide ? ' translateX(-100%)' : '');
     finderEl.style.opacity = '1';

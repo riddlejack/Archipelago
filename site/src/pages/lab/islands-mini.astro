@@ -1,0 +1,56 @@
+---
+// Lab: one island small, for the islands page's explainer (its first card frames this page in an <iframe>: page/
+// explainer.ts). Its script is site/src/islands/page/mini.ts, which says what it does. A bare page: the island's own
+// void and sky, the slab, nothing else. The body never scrolls.
+//   ?island=<name>   which island (default holy-cities)
+//   ?tier=0..2       the governor's tier, held (the explainer sets it from the pixel ratio: mini.ts)
+//   ?still=1         no flight: the opening view, held (reduced motion)
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <link rel="icon" href="data:," />
+    <title>Island (explainer)</title>
+    <style is:global>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        overscroll-behavior: none;
+        background: transparent;
+      }
+      #island {
+        position: fixed;
+        inset: 0;
+        overflow: hidden;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      /* the hand's layer over the canvas: the island's own camera is locked (mini.ts), this takes the drag and the wheel */
+      #hand {
+        position: fixed;
+        inset: 0;
+        z-index: 1;
+        touch-action: none;
+        cursor: grab;
+      }
+      #hand:active {
+        cursor: grabbing;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="island"></div>
+    <div id="hand"></div>
+    <script>
+      import { startMini } from '../../islands/page/mini';
+      void startMini();
+    </script>
+  </body>
+</html>

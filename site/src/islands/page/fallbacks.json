@@ -1,5 +1,5 @@
 {
-  "made": "2026-10-16T11:03",
+  "made": "2026-10-30T20:49",
   "islands": {
     "abisko": {
       "wide": {
@@ -24,7 +24,7 @@
           ]
         }
       },
-      "v": "e904775c",
+      "v": "7352d18f",
       "poster": {
         "w": 2400,
         "h": 1200,
@@ -34,7 +34,7 @@
           1800,
           2400
         ],
-        "tiny": "data:image/webp;base64,UklGRuAAAABXRUJQVlA4INQAAAAQBgCdASowABgAPtFYpEyoJSOiMBVaqQAaCWUAuwW63r+Cqe0Juc95XBV9RCxJGC6te86bG1bhKvgA/vF+4NCGP7rse7etkBwF06E/dI/h1eHc8eMAlKtJdEq+kVn3CWbiywuWElffnI7Lwy9lyo/C3inNxQtY/dHmwUwixPN7Z4m4VtZ7QxjL1521GAbtBQBEcWIjAKAyOVkjmTO8Ml5muKfPO7fbvFh6RwdrW+CG9u2AhpEI0SxgcG1LC2YW0uIK2P66QUaq0qz+zkuuM9PpAxgAAA=="
+        "tiny": "data:image/webp;base64,UklGRt4AAABXRUJQVlA4INIAAAAQBgCdASowABgAPtFWokuoJKMhsAgBABoJZQCnRzlDTlL0EvHTsfQft8SzYsJnloxEtAb3mpNd0AAA/qN/gGg1F5998OaPmz1qlXvup88PkRTutKiUMULpJPxuoCopQNSm83gPujVbT8fRTi0AK/nVTgFwJAFbw+icyDobW52+54g65zZZgYkZoPjAGns4yrpxytalf/9Of+zR/0jgFrsVRtBhTVOZc6/+tF7HfU1nlUfZtKrMGLrxx05TEbIrh887AnCBSyipuESn8TJxR1LpAAA="
       },
       "trip": {
         "w": 2400,
@@ -66,11 +66,11 @@
         "w": 2400,
         "h": 1200,
         "descent": {
-          "s": 3.4,
+          "s": 3.5,
           "photo": "abisko-20250324-012",
           "size": [
-            3200,
-            2129
+            4096,
+            2725
           ],
           "at": [
             0.5,
@@ -83,9 +83,9 @@
           1920
         ],
         "bytes": [
-          4070613,
-          7160603,
-          10208948
+          4514541,
+          8125426,
+          11782538
         ],
         "upTo": null,
         "lens": {
@@ -94,7 +94,7 @@
             -1.187108,
             1.027425,
             -0.582356,
-            0.524911
+            0.52491
           ],
           "photo": [
             -1.021018,
@@ -106,20 +106,20 @@
             0.5,
             0.5
           ],
-          "p1": 0.033309,
+          "p1": 0.009524,
           "dp": 0.009524,
-          "n": 103
+          "n": 106
         }
       },
       "trip-a": {
         "w": 2040,
         "h": 1200,
         "descent": {
-          "s": 3.4,
+          "s": 3.5,
           "photo": "abisko-20250324-012",
           "size": [
-            3200,
-            2129
+            4096,
+            2725
           ],
           "at": [
             0.5,
@@ -132,16 +132,16 @@
           2080
         ],
         "bytes": [
-          3612024,
-          6356683,
-          10491871
+          3993973,
+          7146118,
+          11879417
         ],
         "upTo": 1.7,
         "lens": {
           "t": 0.286745,
           "u1": [
             -1.144342,
-            0.984659,
+            0.984658,
             -0.654899,
             0.597454
           ],
@@ -155,9 +155,319 @@
             0.5,
             0.5
           ],
-          "p1": 0.033309,
+          "p1": 0.009524,
           "dp": 0.009524,
-          "n": 103
+          "n": 106
+        }
+      },
+      "trip-max-b": {
+        "w": 2880,
+        "h": 1440,
+        "descent": {
+          "s": 3.5,
+          "photo": "abisko-20250324-012",
+          "size": [
+            4096,
+            2725
+          ],
+          "at": [
+            0.5,
+            0.5
+          ]
+        },
+        "sizes": [
+          1200,
+          1600,
+          1920
+        ],
+        "bytes": [
+          4694940,
+          8298581,
+          12166812
+        ],
+        "fps": 60,
+        "hevcs": [
+          {
+            "file": "trip-max-b-hevc-1440.mp4",
+            "w": 2880,
+            "h": 1440,
+            "bytes": 3379781,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
+          },
+          {
+            "file": "trip-max-b-hevc-2160.mp4",
+            "w": 4320,
+            "h": 2160,
+            "bytes": 7428425,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
+          },
+          {
+            "file": "trip-max-b-hevc-2880.mp4",
+            "w": 5760,
+            "h": 2880,
+            "bytes": 14389390,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
+          }
+        ],
+        "first": {
+          "tag": "max",
+          "sizes": [
+            1200,
+            1800,
+            2400,
+            2880
+          ]
+        },
+        "upTo": null,
+        "lens": {
+          "t": 0.286745,
+          "u1": [
+            -1.187108,
+            1.027425,
+            -0.582356,
+            0.52491
+          ],
+          "photo": [
+            -1.021018,
+            0.861335,
+            -0.654899,
+            0.597454
+          ],
+          "at": [
+            0.5,
+            0.5
+          ],
+          "p1": 0.004762,
+          "dp": 0.004762,
+          "n": 211
+        }
+      },
+      "trip-max-a": {
+        "w": 2448,
+        "h": 1440,
+        "descent": {
+          "s": 3.5,
+          "photo": "abisko-20250324-012",
+          "size": [
+            4096,
+            2725
+          ],
+          "at": [
+            0.5,
+            0.5
+          ]
+        },
+        "sizes": [
+          1200,
+          1600,
+          2080
+        ],
+        "bytes": [
+          4131420,
+          7358948,
+          12115924
+        ],
+        "fps": 60,
+        "hevcs": [
+          {
+            "file": "trip-max-a-hevc-1440.mp4",
+            "w": 2448,
+            "h": 1440,
+            "bytes": 2924661,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
+          },
+          {
+            "file": "trip-max-a-hevc-2160.mp4",
+            "w": 3672,
+            "h": 2160,
+            "bytes": 6558904,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
+          },
+          {
+            "file": "trip-max-a-hevc-2880.mp4",
+            "w": 4896,
+            "h": 2880,
+            "bytes": 12929588,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
+          }
+        ],
+        "upTo": 1.7,
+        "lens": {
+          "t": 0.286745,
+          "u1": [
+            -1.144342,
+            0.984658,
+            -0.654899,
+            0.597454
+          ],
+          "photo": [
+            -1.021018,
+            0.861335,
+            -0.654899,
+            0.597454
+          ],
+          "at": [
+            0.5,
+            0.5
+          ],
+          "p1": 0.004762,
+          "dp": 0.004762,
+          "n": 211
+        }
+      },
+      "trip-max72-b": {
+        "w": 2880,
+        "h": 1440,
+        "descent": {
+          "s": 3.5,
+          "photo": "abisko-20250324-012",
+          "size": [
+            4096,
+            2725
+          ],
+          "at": [
+            0.5,
+            0.5
+          ]
+        },
+        "sizes": [
+          1200,
+          1600,
+          1920
+        ],
+        "bytes": [
+          4954185,
+          8764749,
+          12706880
+        ],
+        "fps": 72,
+        "hevcs": [
+          {
+            "file": "trip-max72-b-hevc-1440.mp4",
+            "w": 2880,
+            "h": 1440,
+            "bytes": 3316159,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
+          },
+          {
+            "file": "trip-max72-b-hevc-2160.mp4",
+            "w": 4320,
+            "h": 2160,
+            "bytes": 7430113,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
+          },
+          {
+            "file": "trip-max72-b-hevc-2880.mp4",
+            "w": 5760,
+            "h": 2880,
+            "bytes": 14282928,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
+          }
+        ],
+        "first": {
+          "tag": "max72",
+          "sizes": [
+            1200,
+            1800,
+            2400,
+            2880
+          ]
+        },
+        "upTo": null,
+        "lens": {
+          "t": 0.286745,
+          "u1": [
+            -1.187108,
+            1.027425,
+            -0.582356,
+            0.52491
+          ],
+          "photo": [
+            -1.021018,
+            0.861335,
+            -0.654899,
+            0.597454
+          ],
+          "at": [
+            0.5,
+            0.5
+          ],
+          "p1": 0.003968,
+          "dp": 0.003968,
+          "n": 253
+        }
+      },
+      "trip-max72-a": {
+        "w": 2448,
+        "h": 1440,
+        "descent": {
+          "s": 3.5,
+          "photo": "abisko-20250324-012",
+          "size": [
+            4096,
+            2725
+          ],
+          "at": [
+            0.5,
+            0.5
+          ]
+        },
+        "sizes": [
+          1200,
+          1600,
+          2080
+        ],
+        "bytes": [
+          4367835,
+          7752023,
+          12783823
+        ],
+        "fps": 72,
+        "hevcs": [
+          {
+            "file": "trip-max72-a-hevc-1440.mp4",
+            "w": 2448,
+            "h": 1440,
+            "bytes": 2931300,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
+          },
+          {
+            "file": "trip-max72-a-hevc-2160.mp4",
+            "w": 3672,
+            "h": 2160,
+            "bytes": 6587641,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
+          },
+          {
+            "file": "trip-max72-a-hevc-2880.mp4",
+            "w": 4896,
+            "h": 2880,
+            "bytes": 12891093,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
+          }
+        ],
+        "upTo": 1.7,
+        "lens": {
+          "t": 0.286745,
+          "u1": [
+            -1.144342,
+            0.984658,
+            -0.654899,
+            0.597454
+          ],
+          "photo": [
+            -1.021018,
+            0.861335,
+            -0.654899,
+            0.597454
+          ],
+          "at": [
+            0.5,
+            0.5
+          ],
+          "p1": 0.003968,
+          "dp": 0.003968,
+          "n": 253
         }
       }
     },
@@ -165,7 +475,8 @@
       "wide": {
         "w": 1440,
         "h": 900,
-        "film": false
+        "film": true,
+        "filmBytes": 95919389
       },
       "colour": "#d1dfec",
       "tall": {
@@ -185,7 +496,7 @@
           ]
         }
       },
-      "v": "f095fb0d",
+      "v": "17602cf3",
       "poster": {
         "w": 2400,
         "h": 1200,
@@ -195,7 +506,7 @@
           1800,
           2400
         ],
-        "tiny": "data:image/webp;base64,UklGRnIBAABXRUJQVlA4IGYBAABwCACdASowABgAPtFgqlAoJSOipWmZABoJZgCxHwAAICE+KLfxmBwHv8tO2okZrBeGbrJYGHemvYDvVk0+jbNTkdM2Uqst6sFOwuqAAP7q80uUiqNF5cxGzY3SYx/xDnhbODd8QCjQvT84Lb3ygVutrbTozOTEo1/4+KYl51Bd0Av6LD8Ql6cQL4jGQOEdT+BzK0nAszZkeDS6sKQ9I99DkNftMjcz/eBZGG7IZIcoL+iAm9nPhugMuUY/OasR3fwUJVCZ41UZPJjjHOWF9Q5ZZhqZawN2fpY+cZGiPYwxvqNQTGinQpBgrtyNZvkB5QIYQs4f8RY5+bYql78CXq2BAXaYhjrq+M6/rCfvq+6sBBSW84OLe7wT7dw42HsHj/9VZsi1aAbSZ7zh6i+8ZGohhcHj4eLd+k2OZn+2wK6hVtKtf8wo2t+4wMeiQMmEqvvnYhNFnEulUvKVosQb2W2AC3NVwAAA"
+        "tiny": "data:image/webp;base64,UklGRjwBAABXRUJQVlA4IDABAAAQBgCdASowABgAPtFiqVAoJSOipWmZABoJQBZdL/bckUGEGKnmuvyIdD8mMjiKq9GaaMURY/kk+3AA/vOvC5DYwXZDPkFfZN9qfmhAzDc2sPzBA3/R/X8ZqN2QiPUD41AAH8jwzW0YUHer7w32zr57llb/Lk7+WYkmo0SeEefzBh7MDnKHXBeq7XIx5GtcWSpBy/0OVlegr0bhcE5qtd8DZUEnVrMjRklseudUla27Q09U3sIdj9+etuLQaWuuhv61tpV/dXJXI4t19oH2rkOzdLag+yzvyjszzu1oJbRcbV5Bkw4UjT8AZQO3oPopxQd7rwp+x1bk+BOXgj11DISujv5W8iZw9vN20H0aBlqRc7lkulwx2FI0/eVY8iAyRuzIJKwvuYbf+oUbFMuFykAA"
       },
       "trip": {
         "w": 2400,
@@ -227,11 +538,11 @@
         "w": 2400,
         "h": 1200,
         "descent": {
-          "s": 3.4,
+          "s": 3.5,
           "photo": "australia-20260317-003",
           "size": [
-            3200,
-            2133
+            4096,
+            2730
           ],
           "at": [
             0.5,
@@ -244,9 +555,9 @@
           1920
         ],
         "bytes": [
-          4014775,
-          7841216,
-          12110064
+          5055944,
+          9371918,
+          13833150
         ],
         "upTo": null,
         "lens": {
@@ -254,8 +565,8 @@
           "u1": [
             -0.410905,
             0.510575,
-            -0.233577,
-            0.227164
+            -0.233576,
+            0.227163
           ],
           "photo": [
             -0.341794,
@@ -267,9 +578,9 @@
             0.5,
             0.5
           ],
-          "p1": 0.033309,
+          "p1": 0.009524,
           "dp": 0.009524,
-          "n": 103
+          "n": 106
         }
       },
       "trip-a": {
@@ -279,8 +590,8 @@
           "s": 3.5,
           "photo": "australia-20260317-003",
           "size": [
-            3200,
-            2133
+            4096,
+            2730
           ],
           "at": [
             0.5,
@@ -293,9 +604,9 @@
           2080
         ],
         "bytes": [
-          3385600,
-          6510255,
-          11965907
+          4259784,
+          7771585,
+          13254161
         ],
         "upTo": 1.7,
         "lens": {
@@ -316,9 +627,319 @@
             0.5,
             0.5
           ],
-          "p1": 0.009573,
-          "dp": 0.009523,
+          "p1": 0.009524,
+          "dp": 0.009524,
           "n": 106
+        }
+      },
+      "trip-max72-b": {
+        "w": 2880,
+        "h": 1440,
+        "descent": {
+          "s": 3.5,
+          "photo": "australia-20260317-003",
+          "size": [
+            4096,
+            2730
+          ],
+          "at": [
+            0.5,
+            0.5
+          ]
+        },
+        "sizes": [
+          1200,
+          1600,
+          1920
+        ],
+        "bytes": [
+          4398404,
+          8644573,
+          13268214
+        ],
+        "fps": 72,
+        "hevcs": [
+          {
+            "file": "trip-max72-b-hevc-1440.mp4",
+            "w": 2880,
+            "h": 1440,
+            "bytes": 2004622,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
+          },
+          {
+            "file": "trip-max72-b-hevc-2160.mp4",
+            "w": 4320,
+            "h": 2160,
+            "bytes": 4895178,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
+          },
+          {
+            "file": "trip-max72-b-hevc-2880.mp4",
+            "w": 5760,
+            "h": 2880,
+            "bytes": 9789421,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
+          }
+        ],
+        "first": {
+          "tag": "max72",
+          "sizes": [
+            1200,
+            1800,
+            2400,
+            2880
+          ]
+        },
+        "upTo": null,
+        "lens": {
+          "t": 0.286745,
+          "u1": [
+            -0.410905,
+            0.510575,
+            -0.233576,
+            0.227163
+          ],
+          "photo": [
+            -0.341794,
+            0.441464,
+            -0.264252,
+            0.257839
+          ],
+          "at": [
+            0.5,
+            0.5
+          ],
+          "p1": 0.003968,
+          "dp": 0.003968,
+          "n": 253
+        }
+      },
+      "trip-max72-a": {
+        "w": 2448,
+        "h": 1440,
+        "descent": {
+          "s": 3.5,
+          "photo": "australia-20260317-003",
+          "size": [
+            4096,
+            2730
+          ],
+          "at": [
+            0.5,
+            0.5
+          ]
+        },
+        "sizes": [
+          1200,
+          1600,
+          2080
+        ],
+        "bytes": [
+          3670145,
+          7096812,
+          12917083
+        ],
+        "fps": 72,
+        "hevcs": [
+          {
+            "file": "trip-max72-a-hevc-1440.mp4",
+            "w": 2448,
+            "h": 1440,
+            "bytes": 3236363,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
+          },
+          {
+            "file": "trip-max72-a-hevc-2160.mp4",
+            "w": 3672,
+            "h": 2160,
+            "bytes": 8241643,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
+          },
+          {
+            "file": "trip-max72-a-hevc-2880.mp4",
+            "w": 4896,
+            "h": 2880,
+            "bytes": 17075916,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
+          }
+        ],
+        "upTo": 1.7,
+        "lens": {
+          "t": 0.286745,
+          "u1": [
+            -0.393942,
+            0.493612,
+            -0.264252,
+            0.257839
+          ],
+          "photo": [
+            -0.341794,
+            0.441464,
+            -0.264252,
+            0.257839
+          ],
+          "at": [
+            0.5,
+            0.5
+          ],
+          "p1": 0.003968,
+          "dp": 0.003968,
+          "n": 253
+        }
+      },
+      "trip-max-b": {
+        "w": 2880,
+        "h": 1440,
+        "descent": {
+          "s": 3.5,
+          "photo": "australia-20260317-003",
+          "size": [
+            4096,
+            2730
+          ],
+          "at": [
+            0.5,
+            0.5
+          ]
+        },
+        "sizes": [
+          1200,
+          1600,
+          1920
+        ],
+        "bytes": [
+          4285118,
+          8401035,
+          12764297
+        ],
+        "fps": 60,
+        "hevcs": [
+          {
+            "file": "trip-max-b-hevc-1440.mp4",
+            "w": 2880,
+            "h": 1440,
+            "bytes": 2056243,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
+          },
+          {
+            "file": "trip-max-b-hevc-2160.mp4",
+            "w": 4320,
+            "h": 2160,
+            "bytes": 5104555,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
+          },
+          {
+            "file": "trip-max-b-hevc-2880.mp4",
+            "w": 5760,
+            "h": 2880,
+            "bytes": 10281002,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
+          }
+        ],
+        "first": {
+          "tag": "max",
+          "sizes": [
+            1200,
+            1800,
+            2400,
+            2880
+          ]
+        },
+        "upTo": null,
+        "lens": {
+          "t": 0.286745,
+          "u1": [
+            -0.410905,
+            0.510575,
+            -0.233576,
+            0.227163
+          ],
+          "photo": [
+            -0.341794,
+            0.441464,
+            -0.264252,
+            0.257839
+          ],
+          "at": [
+            0.5,
+            0.5
+          ],
+          "p1": 0.004762,
+          "dp": 0.004762,
+          "n": 211
+        }
+      },
+      "trip-max-a": {
+        "w": 2448,
+        "h": 1440,
+        "descent": {
+          "s": 3.4,
+          "photo": "australia-20260317-003",
+          "size": [
+            4096,
+            2730
+          ],
+          "at": [
+            0.5,
+            0.5
+          ]
+        },
+        "sizes": [
+          1200,
+          1600,
+          2080
+        ],
+        "bytes": [
+          4050550,
+          7741890,
+          13756468
+        ],
+        "fps": 60,
+        "hevcs": [
+          {
+            "file": "trip-max-a-hevc-1440.mp4",
+            "w": 2448,
+            "h": 1440,
+            "bytes": 3105511,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
+          },
+          {
+            "file": "trip-max-a-hevc-2160.mp4",
+            "w": 3672,
+            "h": 2160,
+            "bytes": 7628267,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
+          },
+          {
+            "file": "trip-max-a-hevc-2880.mp4",
+            "w": 4896,
+            "h": 2880,
+            "bytes": 15676892,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
+          }
+        ],
+        "upTo": 1.7,
+        "lens": {
+          "t": 0.286745,
+          "u1": [
+            -0.393942,
+            0.493612,
+            -0.264252,
+            0.257839
+          ],
+          "photo": [
+            -0.341794,
+            0.441464,
+            -0.264252,
+            0.257839
+          ],
+          "at": [
+            0.5,
+            0.5
+          ],
+          "p1": 0.028571,
+          "dp": 0.004762,
+          "n": 206
         }
       }
     },
@@ -326,7 +947,8 @@
       "wide": {
         "w": 1440,
         "h": 900,
-        "film": false
+        "film": true,
+        "filmBytes": 41556749
       },
       "colour": "#0a1225",
       "tall": {
@@ -338,7 +960,7 @@
           "colour": "#0a1225"
         }
       },
-      "v": "92268095",
+      "v": "fce79808",
       "poster": {
         "w": 2400,
         "h": 1200,
@@ -348,7 +970,7 @@
           1800,
           2400
         ],
-        "tiny": "data:image/webp;base64,UklGRiIBAABXRUJQVlA4IBYBAABwBwCdASowABgAPtFYpk0oJKOiKrgMAQAaCWYAqSPmSz7zO6loIiTLxXVqLTJfqz/daJOc3d7sWuvNkYWOAlGz8xAYgAD++z9FTw5PsepDSrjzQsGfKeaTVhCZJhbSyW0ZBoS8W/FYM9hkn96A60j5SxHdxbyxoL0KxUWywmdUUnSGXGbLO2pgQHyrIFLYJto+8+o3jca/5pCB/LqaLZ+tOi7ur8IIqLRsNCLhE2W1PFcMgH6pEDllareZuz++52zJO2FC57V98EUKaWfZZpVxzxX2uHtqu92IDGZP83jpPSzvfvQDJfyViOXkISt+ogj/zRQ67f19JNxWYolAUkuZKZTtIS5l9E0XJHYIr7kF/D+wTxQAAA=="
+        "tiny": "data:image/webp;base64,UklGRgoBAABXRUJQVlA4IP4AAAAwBgCdASowABgAPs1YokunpSMhsBqqqPAZiWgAwq+Thks+xP6c67x/YxyxX4a5uORXCK/Qz/LIDwAAAP79NJoUb2jERSKuzBehXyvvWhCuNb97hb0xkGp2DW9/Ur5/7+IZWeanfoyQ9n8GdpLy55Tlc/Cc8eJk04viOICKfz1stQDrrCXB1hO+WlklLCVhiGlM40w0ctsWMvLOSVaqzCX/87wcJNf/65npBS+NFKxhijad6AxZi5EM8yfZHhMqO+tKjsO0BqwHWMdp9MZiJmRcEwMiBc/5Md4lCE2fXRhaE6a4Un0wLwokDgZWTC3/MfCDCRxN6N4LBlbrcWAAAA=="
       },
       "trip": {
         "w": 2400,
@@ -381,9 +1003,9 @@
           1920
         ],
         "bytes": [
-          2032142,
-          3581727,
-          5240843
+          3681758,
+          6532849,
+          9869640
         ],
         "upTo": null,
         "steps": {
@@ -396,7 +1018,7 @@
         "w": 2040,
         "h": 1200,
         "descent": {
-          "s": 6.4,
+          "s": 6.5,
           "colour": "#0a1225"
         },
         "sizes": [
@@ -405,15 +1027,225 @@
           2080
         ],
         "bytes": [
-          1704394,
-          3003937,
-          5099260
+          3044526,
+          5567952,
+          10036809
         ],
         "upTo": 1.7,
         "steps": {
-          "p1": 0.017949,
+          "p1": 0.005128,
           "dp": 0.005128,
-          "n": 193
+          "n": 196
+        }
+      },
+      "trip-max-b": {
+        "w": 2880,
+        "h": 1440,
+        "descent": {
+          "s": 6.5,
+          "colour": "#0a1225"
+        },
+        "sizes": [
+          1200,
+          1600,
+          1920
+        ],
+        "bytes": [
+          3991629,
+          7348170,
+          11101393
+        ],
+        "fps": 60,
+        "hevcs": [
+          {
+            "file": "trip-max-b-hevc-1440.mp4",
+            "w": 2880,
+            "h": 1440,
+            "bytes": 2825286,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
+          },
+          {
+            "file": "trip-max-b-hevc-2160.mp4",
+            "w": 4320,
+            "h": 2160,
+            "bytes": 6623552,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
+          },
+          {
+            "file": "trip-max-b-hevc-2880.mp4",
+            "w": 5760,
+            "h": 2880,
+            "bytes": 13684866,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
+          }
+        ],
+        "first": {
+          "tag": "max",
+          "sizes": [
+            1200,
+            1800,
+            2400,
+            2880
+          ]
+        },
+        "upTo": null,
+        "steps": {
+          "p1": 0.002564,
+          "dp": 0.002564,
+          "n": 391
+        }
+      },
+      "trip-max-a": {
+        "w": 2448,
+        "h": 1440,
+        "descent": {
+          "s": 6.5,
+          "colour": "#0a1225"
+        },
+        "sizes": [
+          1200,
+          1600,
+          2080
+        ],
+        "bytes": [
+          3407948,
+          6175811,
+          11224986
+        ],
+        "fps": 60,
+        "hevcs": [
+          {
+            "file": "trip-max-a-hevc-1440.mp4",
+            "w": 2448,
+            "h": 1440,
+            "bytes": 2382436,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
+          },
+          {
+            "file": "trip-max-a-hevc-2160.mp4",
+            "w": 3672,
+            "h": 2160,
+            "bytes": 5665165,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
+          },
+          {
+            "file": "trip-max-a-hevc-2880.mp4",
+            "w": 4896,
+            "h": 2880,
+            "bytes": 11736465,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
+          }
+        ],
+        "upTo": 1.7,
+        "steps": {
+          "p1": 0.002564,
+          "dp": 0.002564,
+          "n": 391
+        }
+      },
+      "trip-max72-b": {
+        "w": 2880,
+        "h": 1440,
+        "descent": {
+          "s": 6.5,
+          "colour": "#0a1225"
+        },
+        "sizes": [
+          1200,
+          1600,
+          1920
+        ],
+        "bytes": [
+          4061912,
+          7447746,
+          11266093
+        ],
+        "fps": 72,
+        "hevcs": [
+          {
+            "file": "trip-max72-b-hevc-1440.mp4",
+            "w": 2880,
+            "h": 1440,
+            "bytes": 2769516,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
+          },
+          {
+            "file": "trip-max72-b-hevc-2160.mp4",
+            "w": 4320,
+            "h": 2160,
+            "bytes": 6498794,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
+          },
+          {
+            "file": "trip-max72-b-hevc-2880.mp4",
+            "w": 5760,
+            "h": 2880,
+            "bytes": 13397345,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
+          }
+        ],
+        "first": {
+          "tag": "max72",
+          "sizes": [
+            1200,
+            1800,
+            2400,
+            2880
+          ]
+        },
+        "upTo": null,
+        "steps": {
+          "p1": 0.002137,
+          "dp": 0.002137,
+          "n": 469
+        }
+      },
+      "trip-max72-a": {
+        "w": 2448,
+        "h": 1440,
+        "descent": {
+          "s": 6.5,
+          "colour": "#0a1225"
+        },
+        "sizes": [
+          1200,
+          1600,
+          2080
+        ],
+        "bytes": [
+          3446635,
+          6248970,
+          11279708
+        ],
+        "fps": 72,
+        "hevcs": [
+          {
+            "file": "trip-max72-a-hevc-1440.mp4",
+            "w": 2448,
+            "h": 1440,
+            "bytes": 2341939,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
+          },
+          {
+            "file": "trip-max72-a-hevc-2160.mp4",
+            "w": 3672,
+            "h": 2160,
+            "bytes": 5481787,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
+          },
+          {
+            "file": "trip-max72-a-hevc-2880.mp4",
+            "w": 4896,
+            "h": 2880,
+            "bytes": 11103866,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
+          }
+        ],
+        "upTo": 1.7,
+        "steps": {
+          "p1": 0.002137,
+          "dp": 0.002137,
+          "n": 469
         }
       }
     },
@@ -440,7 +1272,7 @@
           ]
         }
       },
-      "v": "9ab0630c",
+      "v": "6b3aa2a2",
       "poster": {
         "w": 2400,
         "h": 1200,
@@ -450,7 +1282,7 @@
           1800,
           2400
         ],
-        "tiny": "data:image/webp;base64,UklGRrIBAABXRUJQVlA4IKYBAACQCQCdASowABgAPtFepU0oJaOiMBVYAQAaCWwAnTKEficOvV7cDnc9NygTAGfbN8AloVYNRO4HheaWCUgjH0RCraXzxLodbrNQydWS8yVxJfpN7+aAAP7n3rtBzZGMKjLidl8+eFXPp5qjmEe3wRY4JgcF53eK6zSlk7CIrHgREpA7H1fozpMyZwLwHgRF9X3mLsTEwaEgkga8V6Yrb2bHMO6vnh8uLBzIbC9Qd8d1ryHA93/qsc6N2/5pDep+qdDQR9ieD9A1jMMUO5Vc4XJh/Ge+Xh19BsbOQZYx+dBjPFtJg2x+G53clh4ScOWMGgLtUGgO+TijdQfDdW/SsIoAusnM8aF9CCtcAolALdDWRkSixfK/i1O7ANzYCn0HJxWdKo3mN2Le6gYJX29wVJWf+pzPnfJVdsQWcWcq8ypr9+c7Mu0acS54JA1e48a9XLNRgL1oIeZ6pES1EdGq6Di3Mj6XAnbNHr0fPnBvjPa8+QTBIMz335k3/cWUnyE79cfz/7rx9NaW1JtKOYFkEv3QPgLPtipsj7elrBQ+IrDwrixaHmAAAA=="
+        "tiny": "data:image/webp;base64,UklGRqABAABXRUJQVlA4IJQBAAAQCQCdASowABgAPtFcokwoJaMiMBqoAQAaCWwAnTlBU14Wzu8e55Xz3bNBbPxgVyKCy4FuWmuQGn32KolwbFLl9dPxRY7naInsynfJ0PUH4AAA/puD5dWtqR/ciGDZjoDaRoAIDfyCMPOhanLJzdrJCkt8ov+J1EhE+ibewwuu83GeWkVZVX4K+WpmNFfu6K2C6xr8Kz8Ai+o5cYYiYC3/Ujz21TdKc3o3ybloYx+iSX6f4nxQXQc9BuJ1hblQP5SJF+RlGOC1ZigkqnYEbD7uKlciIANfW7F0GF32EsO+w6faS8r27d9/aQ+vQ7k0vkbJhCw/0BX7/oO4GIFx4aZ4FnJrrqATmdIMfzKb2mWjV9vt47HKBZNYhWpye4MQsSI7F6O3v9KZDeYXx36h8tWdZLwWcb/a4uH4H4ef+oldORC8oJ0IpvCI2lfXrVXqSi7AVyiptouSSS8qdnSyhiIkqIr8y7OTYduWAsXp/ieNE+81XUKCCAKORDeDv+uS3fvJn12vsRweZ/pfqwh1M1fFxAAAAA=="
       },
       "trip": {
         "w": 2400,
@@ -482,11 +1314,11 @@
         "w": 2400,
         "h": 1200,
         "descent": {
-          "s": 4.9,
+          "s": 5,
           "photo": "hallstatt-apr-20250428-001",
           "size": [
-            3200,
-            2013
+            4096,
+            2576
           ],
           "at": [
             0.5,
@@ -499,51 +1331,52 @@
           1920
         ],
         "bytes": [
-          6682840,
-          11087997,
-          15730861
+          7940711,
+          13213633,
+          18466059
         ],
         "upTo": null,
         "lens": {
           "t": 0.267949,
           "ts": [
             0.267949,
-            0.267927,
-            0.267858,
-            0.267719,
-            0.267491,
-            0.267161,
-            0.266718,
-            0.266157,
-            0.265475,
-            0.264673,
-            0.263754,
-            0.262725,
-            0.261594,
-            0.260372,
-            0.259071,
-            0.257705,
-            0.25629,
-            0.25484,
-            0.253372,
-            0.251904,
-            0.250451,
-            0.24903,
-            0.247657,
-            0.246346,
-            0.245112,
-            0.243967,
-            0.242921,
-            0.241983,
-            0.241161,
-            0.240457,
-            0.239873,
-            0.239407,
-            0.239054,
-            0.238806,
-            0.238648,
-            0.238565,
-            0.238535,
+            0.267944,
+            0.267908,
+            0.267815,
+            0.267645,
+            0.26738,
+            0.267008,
+            0.266522,
+            0.265916,
+            0.265188,
+            0.264342,
+            0.263381,
+            0.262312,
+            0.261146,
+            0.259893,
+            0.258566,
+            0.257179,
+            0.255749,
+            0.254291,
+            0.252821,
+            0.251356,
+            0.249914,
+            0.248509,
+            0.247157,
+            0.245874,
+            0.244671,
+            0.243562,
+            0.242556,
+            0.241661,
+            0.240883,
+            0.240224,
+            0.239685,
+            0.239262,
+            0.238949,
+            0.238737,
+            0.238609,
+            0.238549,
+            0.238532,
             0.238531
           ],
           "tk": 4,
@@ -563,20 +1396,20 @@
             0.5,
             0.5
           ],
-          "p1": 0.023333,
+          "p1": 0.006667,
           "dp": 0.006667,
-          "n": 148
+          "n": 151
         }
       },
       "trip-a": {
         "w": 2040,
         "h": 1200,
         "descent": {
-          "s": 4.9,
+          "s": 5,
           "photo": "hallstatt-apr-20250428-001",
           "size": [
-            3200,
-            2013
+            4096,
+            2576
           ],
           "at": [
             0.5,
@@ -589,51 +1422,52 @@
           2080
         ],
         "bytes": [
-          5728063,
-          9324251,
-          15076367
+          6773801,
+          11162435,
+          18079157
         ],
         "upTo": 1.7,
         "lens": {
           "t": 0.267949,
           "ts": [
             0.267949,
-            0.267927,
-            0.267858,
-            0.267719,
-            0.267491,
-            0.267161,
-            0.266718,
-            0.266157,
-            0.265475,
-            0.264673,
-            0.263754,
-            0.262725,
-            0.261594,
-            0.260372,
-            0.259071,
-            0.257705,
-            0.25629,
-            0.25484,
-            0.253372,
-            0.251904,
-            0.250451,
-            0.24903,
-            0.247657,
-            0.246346,
-            0.245112,
-            0.243967,
-            0.242921,
-            0.241983,
-            0.241161,
-            0.240457,
-            0.239873,
-            0.239407,
-            0.239054,
-            0.238806,
-            0.238648,
-            0.238565,
-            0.238535,
+            0.267944,
+            0.267908,
+            0.267815,
+            0.267645,
+            0.26738,
+            0.267008,
+            0.266522,
+            0.265916,
+            0.265188,
+            0.264342,
+            0.263381,
+            0.262312,
+            0.261146,
+            0.259893,
+            0.258566,
+            0.257179,
+            0.255749,
+            0.254291,
+            0.252821,
+            0.251356,
+            0.249914,
+            0.248509,
+            0.247157,
+            0.245874,
+            0.244671,
+            0.243562,
+            0.242556,
+            0.241661,
+            0.240883,
+            0.240224,
+            0.239685,
+            0.239262,
+            0.238949,
+            0.238737,
+            0.238609,
+            0.238549,
+            0.238532,
             0.238531
           ],
           "tk": 4,
@@ -653,9 +1487,665 @@
             0.5,
             0.5
           ],
-          "p1": 0.023333,
+          "p1": 0.006667,
           "dp": 0.006667,
-          "n": 148
+          "n": 151
+        }
+      },
+      "trip-max-b": {
+        "w": 2880,
+        "h": 1440,
+        "descent": {
+          "s": 5,
+          "photo": "hallstatt-apr-20250428-001",
+          "size": [
+            4096,
+            2576
+          ],
+          "at": [
+            0.5,
+            0.5
+          ]
+        },
+        "sizes": [
+          1200,
+          1600,
+          1920
+        ],
+        "bytes": [
+          7036419,
+          11662458,
+          16265732
+        ],
+        "fps": 60,
+        "hevcs": [
+          {
+            "file": "trip-max-b-hevc-1440.mp4",
+            "w": 2880,
+            "h": 1440,
+            "bytes": 4965674,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
+          },
+          {
+            "file": "trip-max-b-hevc-2160.mp4",
+            "w": 4320,
+            "h": 2160,
+            "bytes": 10001383,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
+          },
+          {
+            "file": "trip-max-b-hevc-2880.mp4",
+            "w": 5760,
+            "h": 2880,
+            "bytes": 17212374,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
+          }
+        ],
+        "first": {
+          "tag": "max",
+          "sizes": [
+            1200,
+            1800,
+            2400,
+            2880
+          ]
+        },
+        "upTo": null,
+        "lens": {
+          "t": 0.267949,
+          "ts": [
+            0.267949,
+            0.267949,
+            0.267944,
+            0.267931,
+            0.267908,
+            0.26787,
+            0.267815,
+            0.267741,
+            0.267645,
+            0.267525,
+            0.26738,
+            0.267208,
+            0.267008,
+            0.26678,
+            0.266522,
+            0.266234,
+            0.265916,
+            0.265567,
+            0.265188,
+            0.26478,
+            0.264342,
+            0.263875,
+            0.263381,
+            0.262859,
+            0.262312,
+            0.26174,
+            0.261146,
+            0.260529,
+            0.259893,
+            0.259237,
+            0.258566,
+            0.257879,
+            0.257179,
+            0.256469,
+            0.255749,
+            0.255022,
+            0.254291,
+            0.253556,
+            0.252821,
+            0.252087,
+            0.251356,
+            0.250631,
+            0.249914,
+            0.249205,
+            0.248509,
+            0.247825,
+            0.247157,
+            0.246506,
+            0.245874,
+            0.245262,
+            0.244671,
+            0.244105,
+            0.243562,
+            0.243046,
+            0.242556,
+            0.242095,
+            0.241661,
+            0.241257,
+            0.240883,
+            0.240538,
+            0.240224,
+            0.239939,
+            0.239685,
+            0.239459,
+            0.239262,
+            0.239093,
+            0.238949,
+            0.238831,
+            0.238737,
+            0.238663,
+            0.238609,
+            0.238572,
+            0.238549,
+            0.238536,
+            0.238532,
+            0.238531
+          ],
+          "tk": 4,
+          "u1": [
+            -0.446111,
+            0.446049,
+            -0.22305,
+            0.22303
+          ],
+          "photo": [
+            -0.379199,
+            0.379137,
+            -0.238541,
+            0.238521
+          ],
+          "at": [
+            0.5,
+            0.5
+          ],
+          "p1": 0.003333,
+          "dp": 0.003333,
+          "n": 301
+        }
+      },
+      "trip-max-a": {
+        "w": 2448,
+        "h": 1440,
+        "descent": {
+          "s": 5,
+          "photo": "hallstatt-apr-20250428-001",
+          "size": [
+            4096,
+            2576
+          ],
+          "at": [
+            0.5,
+            0.5
+          ]
+        },
+        "sizes": [
+          1200,
+          1600,
+          2080
+        ],
+        "bytes": [
+          7089532,
+          11644089,
+          18484779
+        ],
+        "fps": 60,
+        "hevcs": [
+          {
+            "file": "trip-max-a-hevc-1440.mp4",
+            "w": 2448,
+            "h": 1440,
+            "bytes": 6860587,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
+          },
+          {
+            "file": "trip-max-a-hevc-2160.mp4",
+            "w": 3672,
+            "h": 2160,
+            "bytes": 14042117,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
+          },
+          {
+            "file": "trip-max-a-hevc-2880.mp4",
+            "w": 4896,
+            "h": 2880,
+            "bytes": 24895407,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
+          }
+        ],
+        "upTo": 1.7,
+        "lens": {
+          "t": 0.267949,
+          "ts": [
+            0.267949,
+            0.267949,
+            0.267944,
+            0.267931,
+            0.267908,
+            0.26787,
+            0.267815,
+            0.267741,
+            0.267645,
+            0.267525,
+            0.26738,
+            0.267208,
+            0.267008,
+            0.26678,
+            0.266522,
+            0.266234,
+            0.265916,
+            0.265567,
+            0.265188,
+            0.26478,
+            0.264342,
+            0.263875,
+            0.263381,
+            0.262859,
+            0.262312,
+            0.26174,
+            0.261146,
+            0.260529,
+            0.259893,
+            0.259237,
+            0.258566,
+            0.257879,
+            0.257179,
+            0.256469,
+            0.255749,
+            0.255022,
+            0.254291,
+            0.253556,
+            0.252821,
+            0.252087,
+            0.251356,
+            0.250631,
+            0.249914,
+            0.249205,
+            0.248509,
+            0.247825,
+            0.247157,
+            0.246506,
+            0.245874,
+            0.245262,
+            0.244671,
+            0.244105,
+            0.243562,
+            0.243046,
+            0.242556,
+            0.242095,
+            0.241661,
+            0.241257,
+            0.240883,
+            0.240538,
+            0.240224,
+            0.239939,
+            0.239685,
+            0.239459,
+            0.239262,
+            0.239093,
+            0.238949,
+            0.238831,
+            0.238737,
+            0.238663,
+            0.238609,
+            0.238572,
+            0.238549,
+            0.238536,
+            0.238532,
+            0.238531
+          ],
+          "tk": 4,
+          "u1": [
+            -0.405534,
+            0.405472,
+            -0.238541,
+            0.238521
+          ],
+          "photo": [
+            -0.379199,
+            0.379137,
+            -0.238541,
+            0.238521
+          ],
+          "at": [
+            0.5,
+            0.5
+          ],
+          "p1": 0.003333,
+          "dp": 0.003333,
+          "n": 301
+        }
+      },
+      "trip-max72-b": {
+        "w": 2880,
+        "h": 1440,
+        "descent": {
+          "s": 5,
+          "photo": "hallstatt-apr-20250428-001",
+          "size": [
+            4096,
+            2576
+          ],
+          "at": [
+            0.5,
+            0.5
+          ]
+        },
+        "sizes": [
+          1200,
+          1600,
+          1920
+        ],
+        "bytes": [
+          7056052,
+          11779162,
+          16394556
+        ],
+        "fps": 72,
+        "hevcs": [
+          {
+            "file": "trip-max72-b-hevc-1440.mp4",
+            "w": 2880,
+            "h": 1440,
+            "bytes": 4926564,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
+          },
+          {
+            "file": "trip-max72-b-hevc-2160.mp4",
+            "w": 4320,
+            "h": 2160,
+            "bytes": 9825594,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
+          },
+          {
+            "file": "trip-max72-b-hevc-2880.mp4",
+            "w": 5760,
+            "h": 2880,
+            "bytes": 17168472,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
+          }
+        ],
+        "first": {
+          "tag": "max72",
+          "sizes": [
+            1200,
+            1800,
+            2400,
+            2880
+          ]
+        },
+        "upTo": null,
+        "lens": {
+          "t": 0.267949,
+          "ts": [
+            0.267949,
+            0.267949,
+            0.267946,
+            0.267939,
+            0.267925,
+            0.267903,
+            0.26787,
+            0.267826,
+            0.267768,
+            0.267696,
+            0.267608,
+            0.267503,
+            0.26738,
+            0.267239,
+            0.267078,
+            0.266898,
+            0.266697,
+            0.266476,
+            0.266234,
+            0.265971,
+            0.265687,
+            0.265381,
+            0.265055,
+            0.264709,
+            0.264342,
+            0.263955,
+            0.263548,
+            0.263123,
+            0.26268,
+            0.262218,
+            0.26174,
+            0.261246,
+            0.260737,
+            0.260213,
+            0.259676,
+            0.259127,
+            0.258566,
+            0.257994,
+            0.257414,
+            0.256825,
+            0.25623,
+            0.255629,
+            0.255022,
+            0.254413,
+            0.253801,
+            0.253189,
+            0.252576,
+            0.251965,
+            0.251356,
+            0.250752,
+            0.250152,
+            0.249558,
+            0.248972,
+            0.248394,
+            0.247825,
+            0.247267,
+            0.246721,
+            0.246187,
+            0.245667,
+            0.245162,
+            0.244671,
+            0.244197,
+            0.24374,
+            0.243301,
+            0.24288,
+            0.242477,
+            0.242095,
+            0.241731,
+            0.241389,
+            0.241066,
+            0.240765,
+            0.240484,
+            0.240224,
+            0.239985,
+            0.239766,
+            0.239568,
+            0.23939,
+            0.239232,
+            0.239093,
+            0.238971,
+            0.238868,
+            0.238781,
+            0.23871,
+            0.238653,
+            0.238609,
+            0.238577,
+            0.238555,
+            0.238541,
+            0.238534,
+            0.238531,
+            0.238531
+          ],
+          "tk": 4,
+          "u1": [
+            -0.446111,
+            0.446049,
+            -0.22305,
+            0.22303
+          ],
+          "photo": [
+            -0.379199,
+            0.379137,
+            -0.238541,
+            0.238521
+          ],
+          "at": [
+            0.5,
+            0.5
+          ],
+          "p1": 0.002778,
+          "dp": 0.002778,
+          "n": 361
+        }
+      },
+      "trip-max72-a": {
+        "w": 2448,
+        "h": 1440,
+        "descent": {
+          "s": 5,
+          "photo": "hallstatt-apr-20250428-001",
+          "size": [
+            4096,
+            2576
+          ],
+          "at": [
+            0.5,
+            0.5
+          ]
+        },
+        "sizes": [
+          1200,
+          1600,
+          2080
+        ],
+        "bytes": [
+          7180044,
+          11830433,
+          18722787
+        ],
+        "fps": 72,
+        "hevcs": [
+          {
+            "file": "trip-max72-a-hevc-1440.mp4",
+            "w": 2448,
+            "h": 1440,
+            "bytes": 6847189,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
+          },
+          {
+            "file": "trip-max72-a-hevc-2160.mp4",
+            "w": 3672,
+            "h": 2160,
+            "bytes": 13837106,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
+          },
+          {
+            "file": "trip-max72-a-hevc-2880.mp4",
+            "w": 4896,
+            "h": 2880,
+            "bytes": 24713694,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
+          }
+        ],
+        "upTo": 1.7,
+        "lens": {
+          "t": 0.267949,
+          "ts": [
+            0.267949,
+            0.267949,
+            0.267946,
+            0.267939,
+            0.267925,
+            0.267903,
+            0.26787,
+            0.267826,
+            0.267768,
+            0.267696,
+            0.267608,
+            0.267503,
+            0.26738,
+            0.267239,
+            0.267078,
+            0.266898,
+            0.266697,
+            0.266476,
+            0.266234,
+            0.265971,
+            0.265687,
+            0.265381,
+            0.265055,
+            0.264709,
+            0.264342,
+            0.263955,
+            0.263548,
+            0.263123,
+            0.26268,
+            0.262218,
+            0.26174,
+            0.261246,
+            0.260737,
+            0.260213,
+            0.259676,
+            0.259127,
+            0.258566,
+            0.257994,
+            0.257414,
+            0.256825,
+            0.25623,
+            0.255629,
+            0.255022,
+            0.254413,
+            0.253801,
+            0.253189,
+            0.252576,
+            0.251965,
+            0.251356,
+            0.250752,
+            0.250152,
+            0.249558,
+            0.248972,
+            0.248394,
+            0.247825,
+            0.247267,
+            0.246721,
+            0.246187,
+            0.245667,
+            0.245162,
+            0.244671,
+            0.244197,
+            0.24374,
+            0.243301,
+            0.24288,
+            0.242477,
+            0.242095,
+            0.241731,
+            0.241389,
+            0.241066,
+            0.240765,
+            0.240484,
+            0.240224,
+            0.239985,
+            0.239766,
+            0.239568,
+            0.23939,
+            0.239232,
+            0.239093,
+            0.238971,
+            0.238868,
+            0.238781,
+            0.23871,
+            0.238653,
+            0.238609,
+            0.238577,
+            0.238555,
+            0.238541,
+            0.238534,
+            0.238531,
+            0.238531
+          ],
+          "tk": 4,
+          "u1": [
+            -0.405534,
+            0.405472,
+            -0.238541,
+            0.238521
+          ],
+          "photo": [
+            -0.379199,
+            0.379137,
+            -0.238541,
+            0.238521
+          ],
+          "at": [
+            0.5,
+            0.5
+          ],
+          "p1": 0.002778,
+          "dp": 0.002778,
+          "n": 361
         }
       }
     },
@@ -673,8 +2163,8 @@
           "s": 4.1,
           "photo": "rome-first-20250413-001",
           "size": [
-            2200,
-            1236
+            3200,
+            1798
           ],
           "at": [
             0.5,
@@ -682,7 +2172,7 @@
           ]
         }
       },
-      "v": "c607e181",
+      "v": "f85294a6",
       "poster": {
         "w": 2400,
         "h": 1200,
@@ -692,7 +2182,7 @@
           1800,
           2400
         ],
-        "tiny": "data:image/webp;base64,UklGRjABAABXRUJQVlA4ICQBAACwBwCdASowABgAPtFkq1EoJSOipWgBABoJZwDA4bGxslwhtIlAXqKsHqyHQgVzrgf1/Nb+xqHmhLVWnSrmUb13Lno5Q9YAAP76E2kpfp9QituJzGSfEwoYSwvLtQJ1XNUt7oe57DTrxKmkr+9ZWnY/sIF+/nMNecriAfDVSttbug1DKV7j9pN5Fmbxv2OOG8p4uxf7PNVU5wXDgt3/Fvnj985yFu2znCmoXQA3xq2jB10ko4bkKknw7xOqaB6l39Yb6Mg4oxcNj7SkYtIk2RZTlD3tu/FpmBICIWTcdnlU3UZmMfY1eFujZ7VuBN01pUfvyVf1Q1Fdw+F8U5qk82vSMaHDCG87vr+w5ZSTFB1U6Pd3rCg4iRnFBbP9Dqjcf8lwAAAA"
+        "tiny": "data:image/webp;base64,UklGRqwBAABXRUJQVlA4IKABAACwBwCdASowABgAPtFcpUwoJaOiMBqoAQAaCWcAxdYjNfZ74MseG7ZyKUcPLXOc6jllupmgSmAyFUOzax4/bNPxLcUY+waAAP704Phi3Oqff5LLyfjfW4SZ+b4SqCByM23jZ5h0cmGDf7dM4+Zcbar7Bzqh+2KW74nO0hALOspFvGx/db688E+q/EqaHpM06Ogjmz5SYiIVZEjJHBkLQu9t7lFc3UvdtgPrg5qTypgudOLm8Dl2drrHfu+Q0btka+Q6+un6nRw4bDbbzS8dpfK4J/yi110Br7JBYDZZV+nvgDAsn4OnJ6/ffTH5zIaMmlN4qRG/EFnrsJ53q9FH1nUjbLaEIU+mDvkF8eMDjzjqX07Zdh6fBxYO0FNJHLqYL5aGXL1KPgS/2fgeXMiCYs7NQHWwc/vIxQvLiQ8/bTHu4vjbB5n2dHkSFl8jRHxGasT58/m+/sewzq/6ovACvszTBVfaGmfBN3FJu1oJVy5+9xNIEcUPbCbsdQTRFyKiScjQXrxdGH0aVcg5FSCc8heq9m5/CJOoINocyxkkMmgAAA=="
       },
       "trip": {
         "w": 2400,
@@ -724,11 +2214,11 @@
         "w": 2400,
         "h": 1200,
         "descent": {
-          "s": 3.9,
+          "s": 4,
           "photo": "rome-first-20250413-001",
           "size": [
-            2200,
-            1236
+            4096,
+            2301
           ],
           "at": [
             0.5,
@@ -741,9 +2231,9 @@
           1920
         ],
         "bytes": [
-          6905004,
-          11427889,
-          15994133
+          6376998,
+          10545521,
+          14504854
         ],
         "upTo": null,
         "lens": {
@@ -755,8 +2245,8 @@
             0.20628
           ],
           "photo": [
-            -0.378715,
-            0.378715,
+            -0.367189,
+            0.367189,
             -0.20628,
             0.20628
           ],
@@ -764,20 +2254,20 @@
             0.5,
             0.5
           ],
-          "p1": 0.028994,
+          "p1": 0.008333,
           "dp": 0.008333,
-          "n": 118
+          "n": 121
         }
       },
       "trip-a": {
         "w": 2040,
         "h": 1200,
         "descent": {
-          "s": 3.9,
+          "s": 4,
           "photo": "rome-first-20250413-001",
           "size": [
-            2200,
-            1236
+            4096,
+            2301
           ],
           "at": [
             0.5,
@@ -790,9 +2280,9 @@
           2080
         ],
         "bytes": [
-          6052368,
-          10055605,
-          15889047
+          6136678,
+          10173297,
+          15533521
         ],
         "upTo": 1.7,
         "lens": {
@@ -804,8 +2294,8 @@
             0.20628
           ],
           "photo": [
-            -0.378715,
-            0.378715,
+            -0.367189,
+            0.367189,
             -0.20628,
             0.20628
           ],
@@ -813,9 +2303,319 @@
             0.5,
             0.5
           ],
-          "p1": 0.028994,
+          "p1": 0.008333,
           "dp": 0.008333,
-          "n": 118
+          "n": 121
+        }
+      },
+      "trip-max-b": {
+        "w": 2880,
+        "h": 1440,
+        "descent": {
+          "s": 4,
+          "photo": "rome-first-20250413-001",
+          "size": [
+            4096,
+            2301
+          ],
+          "at": [
+            0.5,
+            0.5
+          ]
+        },
+        "sizes": [
+          1200,
+          1600,
+          1920
+        ],
+        "bytes": [
+          6169836,
+          10392604,
+          14587733
+        ],
+        "fps": 60,
+        "hevcs": [
+          {
+            "file": "trip-max-b-hevc-1440.mp4",
+            "w": 2880,
+            "h": 1440,
+            "bytes": 5208241,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
+          },
+          {
+            "file": "trip-max-b-hevc-2160.mp4",
+            "w": 4320,
+            "h": 2160,
+            "bytes": 10184990,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
+          },
+          {
+            "file": "trip-max-b-hevc-2880.mp4",
+            "w": 5760,
+            "h": 2880,
+            "bytes": 18402682,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
+          }
+        ],
+        "first": {
+          "tag": "max",
+          "sizes": [
+            1200,
+            1800,
+            2400,
+            2880
+          ]
+        },
+        "upTo": null,
+        "lens": {
+          "t": 0.286745,
+          "u1": [
+            -0.41256,
+            0.41256,
+            -0.20628,
+            0.20628
+          ],
+          "photo": [
+            -0.367189,
+            0.367189,
+            -0.20628,
+            0.20628
+          ],
+          "at": [
+            0.5,
+            0.5
+          ],
+          "p1": 0.004167,
+          "dp": 0.004167,
+          "n": 241
+        }
+      },
+      "trip-max-a": {
+        "w": 2448,
+        "h": 1440,
+        "descent": {
+          "s": 4,
+          "photo": "rome-first-20250413-001",
+          "size": [
+            4096,
+            2301
+          ],
+          "at": [
+            0.5,
+            0.5
+          ]
+        },
+        "sizes": [
+          1200,
+          1600,
+          2080
+        ],
+        "bytes": [
+          6013361,
+          10093310,
+          15861086
+        ],
+        "fps": 60,
+        "hevcs": [
+          {
+            "file": "trip-max-a-hevc-1440.mp4",
+            "w": 2448,
+            "h": 1440,
+            "bytes": 4409038,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
+          },
+          {
+            "file": "trip-max-a-hevc-2160.mp4",
+            "w": 3672,
+            "h": 2160,
+            "bytes": 8820389,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
+          },
+          {
+            "file": "trip-max-a-hevc-2880.mp4",
+            "w": 4896,
+            "h": 2880,
+            "bytes": 15655692,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
+          }
+        ],
+        "upTo": 1.7,
+        "lens": {
+          "t": 0.286745,
+          "u1": [
+            -0.350676,
+            0.350676,
+            -0.20628,
+            0.20628
+          ],
+          "photo": [
+            -0.367189,
+            0.367189,
+            -0.20628,
+            0.20628
+          ],
+          "at": [
+            0.5,
+            0.5
+          ],
+          "p1": 0.004167,
+          "dp": 0.004167,
+          "n": 241
+        }
+      },
+      "trip-max72-b": {
+        "w": 2880,
+        "h": 1440,
+        "descent": {
+          "s": 4,
+          "photo": "rome-first-20250413-001",
+          "size": [
+            4096,
+            2301
+          ],
+          "at": [
+            0.5,
+            0.5
+          ]
+        },
+        "sizes": [
+          1200,
+          1600,
+          1920
+        ],
+        "bytes": [
+          6461831,
+          10842761,
+          15318788
+        ],
+        "fps": 72,
+        "hevcs": [
+          {
+            "file": "trip-max72-b-hevc-1440.mp4",
+            "w": 2880,
+            "h": 1440,
+            "bytes": 5185922,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
+          },
+          {
+            "file": "trip-max72-b-hevc-2160.mp4",
+            "w": 4320,
+            "h": 2160,
+            "bytes": 10261456,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
+          },
+          {
+            "file": "trip-max72-b-hevc-2880.mp4",
+            "w": 5760,
+            "h": 2880,
+            "bytes": 18364371,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
+          }
+        ],
+        "first": {
+          "tag": "max72",
+          "sizes": [
+            1200,
+            1800,
+            2400,
+            2880
+          ]
+        },
+        "upTo": null,
+        "lens": {
+          "t": 0.286745,
+          "u1": [
+            -0.41256,
+            0.41256,
+            -0.20628,
+            0.20628
+          ],
+          "photo": [
+            -0.367189,
+            0.367189,
+            -0.20628,
+            0.20628
+          ],
+          "at": [
+            0.5,
+            0.5
+          ],
+          "p1": 0.003472,
+          "dp": 0.003472,
+          "n": 289
+        }
+      },
+      "trip-max72-a": {
+        "w": 2448,
+        "h": 1440,
+        "descent": {
+          "s": 4,
+          "photo": "rome-first-20250413-001",
+          "size": [
+            4096,
+            2301
+          ],
+          "at": [
+            0.5,
+            0.5
+          ]
+        },
+        "sizes": [
+          1200,
+          1600,
+          2080
+        ],
+        "bytes": [
+          5518628,
+          9174837,
+          14592780
+        ],
+        "fps": 72,
+        "hevcs": [
+          {
+            "file": "trip-max72-a-hevc-1440.mp4",
+            "w": 2448,
+            "h": 1440,
+            "bytes": 4424213,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
+          },
+          {
+            "file": "trip-max72-a-hevc-2160.mp4",
+            "w": 3672,
+            "h": 2160,
+            "bytes": 8707918,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
+          },
+          {
+            "file": "trip-max72-a-hevc-2880.mp4",
+            "w": 4896,
+            "h": 2880,
+            "bytes": 15762005,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
+          }
+        ],
+        "upTo": 1.7,
+        "lens": {
+          "t": 0.286745,
+          "u1": [
+            -0.350676,
+            0.350676,
+            -0.20628,
+            0.20628
+          ],
+          "photo": [
+            -0.367189,
+            0.367189,
+            -0.20628,
+            0.20628
+          ],
+          "at": [
+            0.5,
+            0.5
+          ],
+          "p1": 0.003472,
+          "dp": 0.003472,
+          "n": 289
         }
       }
     },
@@ -842,7 +2642,7 @@
           ]
         }
       },
-      "v": "9b00f034",
+      "v": "f407dbe7",
       "poster": {
         "w": 2400,
         "h": 1200,
@@ -852,7 +2652,7 @@
           1800,
           2400
         ],
-        "tiny": "data:image/webp;base64,UklGRloBAABXRUJQVlA4IE4BAABwBwCdASowABgAPtFapE2oJKMiMBVYAQAaCUAV4jXWNaODQAe8NVLYhLKkt4AFXaHIg4uQ7lRugPq99xXhx4jxEeBbAAD+sSqi7ODBWqUoNkdtdbsFTO46V2Vqanb/dPXH27onVrCZ1Hxye7gSEb7jIi7HvGMltqAyAKUzkZYK7uhpK1kOzFbW5OtvsemspCVFueCq7aE9mANdMI8gvpJeOPgp9RCDUe9A8vhLGC+6mrCWoWNMNtqrOpHSpwcrpFZRwcnqa88k/MRvwn2YzhBzCsCFSFYmHGqAI0d4cZcppLkwib5LDCl1wx8pFlbm3gxqjntOzWorPZEmeXDXtpW8jG7BxxOUxMncEV5Accft/TQZusy9Ej59+BwK4mO4Ob2vXZ0DTKqkBeiWhAjvWaFYr5/oogcC9JN5/JlWg6rfmg2uBSjy+36HpHxqShAA"
+        "tiny": "data:image/webp;base64,UklGRlQBAABXRUJQVlA4IEgBAABwBwCdASowABgAPtFcqU4oJSQiKrgKAQAaCWUAv1lICf6mtGU7fyK9gIpLnc3hvQfAS08dNJ+3kZWRAqtseparRB76gAD45clAjsCGcJeQJK4tp4JMvy1SynC2DmEQZGixNOFZOLy506FOcZqGitBySHToMPaS4JePZROt0vDCAZ3FHPETlSbYzpRSIQe/L8tEcb/C8GHIANnl/n5c7IyMDG3otOF9Ihp/6Lg3N3a2PY0E3Seeb3gHtFWnETL5vCM9Dom2ONAiMuiCO+3wxTR7zurEoAoOtExHEjuVzotGsm8CEtQOz6xwO0WIhnbJ6477VaJO/iNKWtJ+E9p15H6vxl9JUlPJleSyreBEnvqc3TP9t0ppA+mseseIUwyT4K208v/LriKmWDRsXtJp6X4+KNvvfwOoa7i2YUuPH0FtBc3Vz2fY0AAA"
       },
       "trip": {
         "w": 2400,
@@ -884,11 +2684,11 @@
         "w": 2400,
         "h": 1200,
         "descent": {
-          "s": 3.4,
+          "s": 3.5,
           "photo": "wyoming-20250808-001",
           "size": [
-            3200,
-            1800
+            4096,
+            2304
           ],
           "at": [
             0.5,
@@ -901,40 +2701,41 @@
           1920
         ],
         "bytes": [
-          4224896,
-          8119775,
-          12599376
+          4721702,
+          9060890,
+          13938605
         ],
         "upTo": null,
         "lens": {
           "t": 0.286745,
           "ts": [
             0.286745,
-            0.287032,
-            0.287883,
-            0.289561,
-            0.292234,
-            0.295998,
-            0.300886,
-            0.306876,
-            0.313896,
-            0.321833,
-            0.330539,
-            0.339835,
-            0.349522,
-            0.359382,
-            0.36919,
-            0.378716,
-            0.38774,
-            0.396056,
-            0.403483,
-            0.409873,
-            0.415125,
-            0.419192,
-            0.422092,
-            0.423919,
-            0.424846,
-            0.42514,
+            0.286815,
+            0.287268,
+            0.288405,
+            0.290441,
+            0.293515,
+            0.2977,
+            0.303006,
+            0.309393,
+            0.316772,
+            0.325016,
+            0.333966,
+            0.343434,
+            0.353212,
+            0.363079,
+            0.372807,
+            0.382171,
+            0.390952,
+            0.398954,
+            0.406007,
+            0.411979,
+            0.416789,
+            0.420413,
+            0.422896,
+            0.42436,
+            0.425013,
+            0.425158,
             0.425159
           ],
           "tk": 4,
@@ -954,20 +2755,20 @@
             0.5,
             0.5
           ],
-          "p1": 0.033333,
+          "p1": 0.009524,
           "dp": 0.009524,
-          "n": 103
+          "n": 106
         }
       },
       "trip-a": {
         "w": 2040,
         "h": 1200,
         "descent": {
-          "s": 3.4,
+          "s": 3.5,
           "photo": "wyoming-20250808-001",
           "size": [
-            3200,
-            1800
+            4096,
+            2304
           ],
           "at": [
             0.5,
@@ -980,40 +2781,41 @@
           2080
         ],
         "bytes": [
-          4128529,
-          7956641,
-          14747130
+          3891520,
+          7506849,
+          13739439
         ],
         "upTo": 1.7,
         "lens": {
           "t": 0.286745,
           "ts": [
             0.286745,
-            0.287032,
-            0.287883,
-            0.289561,
-            0.292234,
-            0.295998,
-            0.300886,
-            0.306876,
-            0.313896,
-            0.321833,
-            0.330539,
-            0.339835,
-            0.349522,
-            0.359382,
-            0.36919,
-            0.378716,
-            0.38774,
-            0.396056,
-            0.403483,
-            0.409873,
-            0.415125,
-            0.419192,
-            0.422092,
-            0.423919,
-            0.424846,
-            0.42514,
+            0.286815,
+            0.287268,
+            0.288405,
+            0.290441,
+            0.293515,
+            0.2977,
+            0.303006,
+            0.309393,
+            0.316772,
+            0.325016,
+            0.333966,
+            0.343434,
+            0.353212,
+            0.363079,
+            0.372807,
+            0.382171,
+            0.390952,
+            0.398954,
+            0.406007,
+            0.411979,
+            0.416789,
+            0.420413,
+            0.422896,
+            0.42436,
+            0.425013,
+            0.425158,
             0.425159
           ],
           "tk": 4,
@@ -1033,9 +2835,567 @@
             0.5,
             0.5
           ],
-          "p1": 0.033333,
+          "p1": 0.009524,
           "dp": 0.009524,
-          "n": 103
+          "n": 106
+        }
+      },
+      "trip-max-b": {
+        "w": 2880,
+        "h": 1440,
+        "descent": {
+          "s": 3.5,
+          "photo": "wyoming-20250808-001",
+          "size": [
+            4096,
+            2304
+          ],
+          "at": [
+            0.5,
+            0.5
+          ]
+        },
+        "sizes": [
+          1200,
+          1600,
+          1920
+        ],
+        "bytes": [
+          4696558,
+          9495317,
+          15350780
+        ],
+        "fps": 60,
+        "hevcs": [
+          {
+            "file": "trip-max-b-hevc-1440.mp4",
+            "w": 2880,
+            "h": 1440,
+            "bytes": 2716126,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
+          },
+          {
+            "file": "trip-max-b-hevc-2160.mp4",
+            "w": 4320,
+            "h": 2160,
+            "bytes": 6967785,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
+          },
+          {
+            "file": "trip-max-b-hevc-2880.mp4",
+            "w": 5760,
+            "h": 2880,
+            "bytes": 15176988,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
+          }
+        ],
+        "first": {
+          "tag": "max",
+          "sizes": [
+            1200,
+            1800,
+            2400,
+            2880
+          ]
+        },
+        "upTo": null,
+        "lens": {
+          "t": 0.286745,
+          "ts": [
+            0.286745,
+            0.286754,
+            0.286815,
+            0.286973,
+            0.287268,
+            0.287736,
+            0.288405,
+            0.2893,
+            0.290441,
+            0.291842,
+            0.293515,
+            0.295467,
+            0.2977,
+            0.300214,
+            0.303006,
+            0.306069,
+            0.309393,
+            0.312965,
+            0.316772,
+            0.320795,
+            0.325016,
+            0.329414,
+            0.333966,
+            0.338648,
+            0.343434,
+            0.348297,
+            0.353212,
+            0.358148,
+            0.363079,
+            0.367975,
+            0.372807,
+            0.377548,
+            0.382171,
+            0.386647,
+            0.390952,
+            0.395062,
+            0.398954,
+            0.402609,
+            0.406007,
+            0.409135,
+            0.411979,
+            0.414533,
+            0.416789,
+            0.418748,
+            0.420413,
+            0.421791,
+            0.422896,
+            0.423744,
+            0.42436,
+            0.424771,
+            0.425013,
+            0.425127,
+            0.425158,
+            0.425159
+          ],
+          "tk": 4,
+          "u1": [
+            -0.797173,
+            0.797173,
+            -0.398587,
+            0.398587
+          ],
+          "photo": [
+            -0.708598,
+            0.708598,
+            -0.398587,
+            0.398587
+          ],
+          "at": [
+            0.5,
+            0.5
+          ],
+          "p1": 0.004762,
+          "dp": 0.004762,
+          "n": 211
+        }
+      },
+      "trip-max-a": {
+        "w": 2448,
+        "h": 1440,
+        "descent": {
+          "s": 3.5,
+          "photo": "wyoming-20250808-001",
+          "size": [
+            4096,
+            2304
+          ],
+          "at": [
+            0.5,
+            0.5
+          ]
+        },
+        "sizes": [
+          1200,
+          1600,
+          2080
+        ],
+        "bytes": [
+          3903103,
+          7780354,
+          15491462
+        ],
+        "fps": 60,
+        "hevcs": [
+          {
+            "file": "trip-max-a-hevc-1440.mp4",
+            "w": 2448,
+            "h": 1440,
+            "bytes": 2245905,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
+          },
+          {
+            "file": "trip-max-a-hevc-2160.mp4",
+            "w": 3672,
+            "h": 2160,
+            "bytes": 5693731,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
+          },
+          {
+            "file": "trip-max-a-hevc-2880.mp4",
+            "w": 4896,
+            "h": 2880,
+            "bytes": 12789467,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
+          }
+        ],
+        "upTo": 1.7,
+        "lens": {
+          "t": 0.286745,
+          "ts": [
+            0.286745,
+            0.286754,
+            0.286815,
+            0.286973,
+            0.287268,
+            0.287736,
+            0.288405,
+            0.2893,
+            0.290441,
+            0.291842,
+            0.293515,
+            0.295467,
+            0.2977,
+            0.300214,
+            0.303006,
+            0.306069,
+            0.309393,
+            0.312965,
+            0.316772,
+            0.320795,
+            0.325016,
+            0.329414,
+            0.333966,
+            0.338648,
+            0.343434,
+            0.348297,
+            0.353212,
+            0.358148,
+            0.363079,
+            0.367975,
+            0.372807,
+            0.377548,
+            0.382171,
+            0.386647,
+            0.390952,
+            0.395062,
+            0.398954,
+            0.402609,
+            0.406007,
+            0.409135,
+            0.411979,
+            0.414533,
+            0.416789,
+            0.418748,
+            0.420413,
+            0.421791,
+            0.422896,
+            0.423744,
+            0.42436,
+            0.424771,
+            0.425013,
+            0.425127,
+            0.425158,
+            0.425159
+          ],
+          "tk": 4,
+          "u1": [
+            -0.677597,
+            0.677597,
+            -0.398587,
+            0.398587
+          ],
+          "photo": [
+            -0.708598,
+            0.708598,
+            -0.398587,
+            0.398587
+          ],
+          "at": [
+            0.5,
+            0.5
+          ],
+          "p1": 0.004762,
+          "dp": 0.004762,
+          "n": 211
+        }
+      },
+      "trip-max72-b": {
+        "w": 2880,
+        "h": 1440,
+        "descent": {
+          "s": 3.5,
+          "photo": "wyoming-20250808-001",
+          "size": [
+            4096,
+            2304
+          ],
+          "at": [
+            0.5,
+            0.5
+          ]
+        },
+        "sizes": [
+          1200,
+          1600,
+          1920
+        ],
+        "bytes": [
+          4850182,
+          9613946,
+          15320969
+        ],
+        "fps": 72,
+        "hevcs": [
+          {
+            "file": "trip-max72-b-hevc-1440.mp4",
+            "w": 2880,
+            "h": 1440,
+            "bytes": 2639910,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
+          },
+          {
+            "file": "trip-max72-b-hevc-2160.mp4",
+            "w": 4320,
+            "h": 2160,
+            "bytes": 6658655,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
+          },
+          {
+            "file": "trip-max72-b-hevc-2880.mp4",
+            "w": 5760,
+            "h": 2880,
+            "bytes": 14242554,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
+          }
+        ],
+        "first": {
+          "tag": "max72",
+          "sizes": [
+            1200,
+            1800,
+            2400,
+            2880
+          ]
+        },
+        "upTo": null,
+        "lens": {
+          "t": 0.286745,
+          "ts": [
+            0.286745,
+            0.286751,
+            0.286786,
+            0.286879,
+            0.287054,
+            0.287333,
+            0.287736,
+            0.288278,
+            0.288975,
+            0.289838,
+            0.290878,
+            0.292102,
+            0.293515,
+            0.295122,
+            0.296924,
+            0.298922,
+            0.301114,
+            0.303498,
+            0.306069,
+            0.308821,
+            0.311748,
+            0.31484,
+            0.31809,
+            0.321486,
+            0.325016,
+            0.32867,
+            0.332433,
+            0.336292,
+            0.340233,
+            0.34424,
+            0.348297,
+            0.35239,
+            0.356502,
+            0.360616,
+            0.364716,
+            0.368785,
+            0.372807,
+            0.376766,
+            0.380645,
+            0.384429,
+            0.388102,
+            0.391652,
+            0.395062,
+            0.398322,
+            0.401418,
+            0.404341,
+            0.40708,
+            0.409629,
+            0.411979,
+            0.414128,
+            0.41607,
+            0.417806,
+            0.419336,
+            0.420662,
+            0.421791,
+            0.42273,
+            0.423488,
+            0.424079,
+            0.424518,
+            0.424823,
+            0.425013,
+            0.425115,
+            0.425153,
+            0.425159
+          ],
+          "tk": 4,
+          "u1": [
+            -0.797173,
+            0.797173,
+            -0.398587,
+            0.398587
+          ],
+          "photo": [
+            -0.708598,
+            0.708598,
+            -0.398587,
+            0.398587
+          ],
+          "at": [
+            0.5,
+            0.5
+          ],
+          "p1": 0.003968,
+          "dp": 0.003968,
+          "n": 253
+        }
+      },
+      "trip-max72-a": {
+        "w": 2448,
+        "h": 1440,
+        "descent": {
+          "s": 3.5,
+          "photo": "wyoming-20250808-001",
+          "size": [
+            4096,
+            2304
+          ],
+          "at": [
+            0.5,
+            0.5
+          ]
+        },
+        "sizes": [
+          1200,
+          1600,
+          2080
+        ],
+        "bytes": [
+          4034740,
+          7878361,
+          15521209
+        ],
+        "fps": 72,
+        "hevcs": [
+          {
+            "file": "trip-max72-a-hevc-1440.mp4",
+            "w": 2448,
+            "h": 1440,
+            "bytes": 2177728,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
+          },
+          {
+            "file": "trip-max72-a-hevc-2160.mp4",
+            "w": 3672,
+            "h": 2160,
+            "bytes": 5448862,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
+          },
+          {
+            "file": "trip-max72-a-hevc-2880.mp4",
+            "w": 4896,
+            "h": 2880,
+            "bytes": 11850775,
+            "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
+          }
+        ],
+        "upTo": 1.7,
+        "lens": {
+          "t": 0.286745,
+          "ts": [
+            0.286745,
+            0.286751,
+            0.286786,
+            0.286879,
+            0.287054,
+            0.287333,
+            0.287736,
+            0.288278,
+            0.288975,
+            0.289838,
+            0.290878,
+            0.292102,
+            0.293515,
+            0.295122,
+            0.296924,
+            0.298922,
+            0.301114,
+            0.303498,
+            0.306069,
+            0.308821,
+            0.311748,
+            0.31484,
+            0.31809,
+            0.321486,
+            0.325016,
+            0.32867,
+            0.332433,
+            0.336292,
+            0.340233,
+            0.34424,
+            0.348297,
+            0.35239,
+            0.356502,
+            0.360616,
+            0.364716,
+            0.368785,
+            0.372807,
+            0.376766,
+            0.380645,
+            0.384429,
+            0.388102,
+            0.391652,
+            0.395062,
+            0.398322,
+            0.401418,
+            0.404341,
+            0.40708,
+            0.409629,
+            0.411979,
+            0.414128,
+            0.41607,
+            0.417806,
+            0.419336,
+            0.420662,
+            0.421791,
+            0.42273,
+            0.423488,
+            0.424079,
+            0.424518,
+            0.424823,
+            0.425013,
+            0.425115,
+            0.425153,
+            0.425159
+          ],
+          "tk": 4,
+          "u1": [
+            -0.677597,
+            0.677597,
+            -0.398587,
+            0.398587
+          ],
+          "photo": [
+            -0.708598,
+            0.708598,
+            -0.398587,
+            0.398587
+          ],
+          "at": [
+            0.5,
+            0.5
+          ],
+          "p1": 0.003968,
+          "dp": 0.003968,
+          "n": 253
         }
       }
     }

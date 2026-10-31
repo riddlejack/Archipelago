@@ -22,7 +22,7 @@ const local = buildMode(process.env.PUBLISH) === 'local';
 <style>
   .hp-draft {
     max-width: 58ch;
-    font: 400 19px/1.6 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 19px/1.6 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
     color: var(--ink);
   }
   .hp-draft p {
@@ -37,6 +37,6 @@ const local = buildMode(process.env.PUBLISH) === 'local';
     border: 1px dashed currentColor;
     border-radius: 3px;
     color: var(--ink-muted);
-    font: 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font: 12px/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
   }
 </style>

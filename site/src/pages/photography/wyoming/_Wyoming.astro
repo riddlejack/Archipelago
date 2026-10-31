@@ -16,23 +16,30 @@
 // motion beyond the photograph and then still ground. Without WebGPU (an adapter and a device, _page.ts) the photograph is
 // the first screen of a plain page, its open stretches closed up ([data-wy-plain], below).
 import Room from '../../../components/room/Room.astro';
+import ChapterRail from '../../../components/room/ChapterRail.astro';
 import SiteHead from '../../../components/SiteHead.astro';
 import { share } from '../../../lib/share';
 import { groundPalette } from '../../../components/room/room';
 import WyomingCast from '../../lab/_WyomingCast.astro';
 import Rail from './_Rail.astro';
-import { DAY_GROUND, OPEN, OPENER, RIDE_TITLE, SLOTS, TITLE, roomPhotos, roomTrips, wyomingRoom } from './_room';
+import Colophon from './_Colophon.astro';
+import GatePen from './_GatePen.astro';
+import { CHAPTERS, DAY_GROUND, OPEN, OPENER, RIDE_TITLE, SLOTS, TITLE, roomPhotos, roomTrips, wyomingRoom } from './_room';
 import { nextRoom } from '../../../lib/next-room';
 import { weatherAt } from './_records';
 
 const room = wyomingRoom();
-/** The link at the foot, to the next room in Jack's order (lib/next-room.ts; Wyoming is last, so the first). */
+/** The old link at the foot, over the ending's range, to the next room in Jack's order (lib/next-room.ts; Wyoming is
+ *  last, so the first): ?end=old only since October 21, 2026 (the room ends under its colophon, RoomEnd.astro). */
 const { title: NEXT_ROOM_TITLE, href: NEXT_ROOM_HREF } = nextRoom('wyoming');
 const photos = roomPhotos();
 const lightIds = new Set(room.layout!.filter((s) => s.ground === 'light').flatMap((s) => s.items.flatMap((it) => (it.kind === 'photo' ? [it.id] : it.kind === 'row' ? it.cells.flatMap((c) => ('id' in c ? [c.id] : [])) : []))));
 const ground = groundPalette(photos.filter((p) => lightIds.has(p.id)), DAY_GROUND);
 const coverPhoto = photos.find((p) => p.id === OPENER)!;
 const coverSizes = [...coverPhoto.renditions.sizes].sort((x, y) => x.w - y.w).filter((r) => r.w >= 1440);
+// (the devices audit's call 9) and its 4096 (lib/content.ts CUT_WIDTH), offered only off a phone: this cover is drawn
+// over the window's height (177.78vh), so a phone at 3 would take the largest it is offered, where it took the 3200
+const coverCut = [...coverSizes, ...(coverPhoto.renditions.cut ?? [])];
 const title = `${TITLE} · Photography · Jack Riddle`;
 // each photograph's corrected instant (ms, UTC), for the rail's sun path
 const times = Object.fromEntries(
@@ -57,6 +64,8 @@ const hours = Object.fromEntries(
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <SiteHead share={share('wyoming', title)} />
+    {/* the room is not painted until its arrival has been set (components/room/Room.astro, #arrival-ready) */}
+    <link rel="expect" href="#arrival-ready" blocking="render" />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content={ground.dayHex} />
     <title>{title}</title>
@@ -65,18 +74,25 @@ const hours = Object.fromEntries(
     <div id="wy-ground" aria-hidden="true"></div>
     <div id="wy-railground" aria-hidden="true"></div>
     <Room room={room} photos={photos} trips={roomTrips()}>
+      {/* The chapter card, in the rail's ink: the room's own inks are the shell's and are not this ground's, so _ink.ts
+          sets the rail's choice on the card too, and _page.ts gives its names their own ink where the rail's lines
+          take theirs (the river's edge under them, the ending's land, the olive under the ground) */}
+      <ChapterRail slot="chapters" chapters={CHAPTERS} opener="#opener" foot="#colophon" />
       <div slot={SLOTS.opener} class="wy-slot wy-opener" data-slot={SLOTS.opener}>
         <div id="island" aria-hidden="true"></div>
         <figure class="wy-cover" data-photo={OPENER}>
-          <img
-            id="cover"
-            alt="The river bend under the range"
-            decoding="sync"
-            fetchpriority="high"
-            src={coverSizes[coverSizes.length - 1].webp}
-            srcset={coverSizes.map((r) => `${r.webp} ${r.w}w`).join(', ')}
-            sizes="max(100vw, 177.78vh)"
-          />
+          <picture>
+            {coverCut.length > coverSizes.length && <source media="(min-width: 720px)" srcset={coverCut.map((r) => `${r.webp} ${r.w}w`).join(', ')} sizes="max(100vw, 177.78vh)" />}
+            <img
+              id="cover"
+              alt="The river bend under the range"
+              decoding="sync"
+              fetchpriority="high"
+              src={coverSizes[coverSizes.length - 1].webp}
+              srcset={coverSizes.map((r) => `${r.webp} ${r.w}w`).join(', ')}
+              sizes="max(100vw, 177.78vh)"
+            />
+          </picture>
         </figure>
       </div>
       <div slot={SLOTS.cast} class="wy-slot wy-cast" data-slot={SLOTS.cast} hidden>
@@ -90,9 +106,11 @@ const hours = Object.fromEntries(
       <div slot={SLOTS.breathA} class="wy-slot wy-open" data-slot={SLOTS.breathA} style={`height:${OPEN[SLOTS.breathA] * 100}vh`}></div>
       <div slot={SLOTS.breathB} class="wy-slot wy-open" data-slot={SLOTS.breathB} style={`height:${OPEN[SLOTS.breathB] * 100}vh`}></div>
       <div slot={SLOTS.openFire} class="wy-slot wy-open" data-slot={SLOTS.openFire} style={`height:${OPEN[SLOTS.openFire] * 100}vh`}></div>
+      <div slot={SLOTS.gatePen} class="wy-slot wy-gatepen-slot" data-slot={SLOTS.gatePen}><GatePen /></div>
       <div slot={SLOTS.foot} class="wy-slot wy-open wy-foot" data-slot={SLOTS.foot} style={`height:${OPEN[SLOTS.foot] * 100}vh`}>
-        <a class="wy-next" href={NEXT_ROOM_HREF}><span>Next</span>{NEXT_ROOM_TITLE}</a>
+        <a class="wy-next" data-room-end-old href={NEXT_ROOM_HREF}><span>Next</span>{NEXT_ROOM_TITLE}</a>
       </div>
+      <Colophon slot="colophon" />
       <Rail slot="instrument" />
     </Room>
     <script type="application/json" is:inline data-wy-times set:html={JSON.stringify(times)} />
@@ -137,6 +155,11 @@ const hours = Object.fromEntries(
   /* (!important: in a built page the shell's own rule for .room comes later at the same weight) */
   .room[data-room='wyoming'] {
     background: transparent !important;
+    /* the band's ground and inks (components/SiteBar.astro): the page's plain olive, which the band stands on at the
+       top (#wy-railground), and the rail's light inks there (_ink.ts LIGHT) */
+    --room-band-ground: #6f6a55 !important;
+    --room-band-ink: #fdfbf3 !important;
+    --room-band-ink-2: #f1ede0 !important;
   }
   /* the page-laid strips of ground (lab/_wyoming-room.ts): the whole window wide, the page's height, under everything */
   #wy-ground {
@@ -167,7 +190,9 @@ const hours = Object.fromEntries(
   }
   /* (r10-wyroom; Jack, review 10: in the water part a bar ran across the top where he expected the green rail down the left) Two layers of the one tone: the rail's column (--wy-rail, its width) and the bar's band (--wy-bar,
      down to the photograph's top), so the strips of ground drawn under the photograph never show through the bar on
-     the first screen. ?barground=old: the rail's column alone, as before. */
+     the first screen. ?barground=old: the rail's column alone, as before. On a window wide enough that the column is
+     capped and centred (Room.astro, --col-x), --wy-rail runs to the column's edge and a third layer (--wy-gap) covers
+     the gap right of it, so the photograph is still the only thing on the tone. */
   #wy-railground {
     position: absolute;
     left: 0;
@@ -176,7 +201,8 @@ const hours = Object.fromEntries(
     height: 100vh;
     background:
       linear-gradient(#6f6a55, #6f6a55) 0 0 / var(--wy-rail, 0px) 100% no-repeat,
-      linear-gradient(#6f6a55, #6f6a55) 0 0 / 100% var(--wy-bar, 56px) no-repeat;
+      linear-gradient(#6f6a55, #6f6a55) 0 0 / 100% var(--wy-bar, 56px) no-repeat,
+      linear-gradient(#6f6a55, #6f6a55) 100% 0 / var(--wy-gap, 0px) 100% no-repeat;
     pointer-events: none;
     z-index: 0;
   }
@@ -198,6 +224,10 @@ const hours = Object.fromEntries(
     z-index: 2;
     overflow: hidden;
     pointer-events: none;
+  }
+  /* (call 9) the picture only chooses the file: the photograph is laid against the figure as before */
+  .wy-cover > picture {
+    display: contents;
   }
   #cover {
     display: block;
@@ -241,6 +271,15 @@ const hours = Object.fromEntries(
       --ink-muted: #f1ede0;
       --accent: #fbf3d6;
     }
+    /* the chapter card the same, with the breath of a veil toward that ink, until _ink.ts gives it the rail's choice */
+    .room[data-room='wyoming'] .chapters {
+      --ink: #fdfbf3;
+      --ink-muted: #f1ede0;
+      --accent: #fbf3d6;
+    }
+    html .room[data-room='wyoming'] .chapters:not([data-names]) {
+      background: color-mix(in oklab, #000 8%, transparent);
+    }
   }
 
   /* The column: one 12 px gutter between everything, rows and full-width frames on the column's 24 px edges; the
@@ -270,11 +309,30 @@ const hours = Object.fromEntries(
     left: 24px;
     top: 34vh;
     margin: 0;
-    font: 400 44px/1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 44px/1 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
     letter-spacing: -0.01em;
     color: #fdfbf3;
   }
-  /* the foot: the link to the next room, over the night ground and then the range (lab/_wyoming-room-ending.ts) */
+  /* the foot: the ground's last screen, where the camera tilts back up to the range (lab/_wyoming-room-ending.ts); the
+     link to the next room over it is the old ending (?end=old: then the page ends here, without the colophon) */
+  html[data-room-end='old'] .room[data-room='wyoming'] #colophon {
+    display: none;
+  }
+  /* a line of the rail under the ground's foot, on the plain olive (_page.ts): the light ink, as on the first screen;
+     and a name of the chapter card standing where such a line would */
+  .room[data-room='wyoming'] .rail [data-wy-foot-ink],
+  .room[data-room='wyoming'] .chapters [data-wy-foot-ink] {
+    --ink: #fdfbf3 !important;
+    --ink-muted: #f1ede0 !important;
+    --accent: #fbf3d6 !important;
+  }
+  .room[data-room='wyoming'] .rail h1[data-wy-foot-ink] {
+    color: var(--ink);
+  }
+  /* on the plain page the foot held only that link: without it, nothing (the colophon follows the last row) */
+  html:not([data-room-end='old']) .room[data-room='wyoming'][data-wy-plain] .wy-foot {
+    display: none;
+  }
   .room[data-room='wyoming'] .wy-foot {
     z-index: 6;
   }
@@ -284,7 +342,7 @@ const hours = Object.fromEntries(
     bottom: 12vh;
     z-index: 6;
     pointer-events: auto;
-    font: 400 44px/1.05 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font: 400 44px/1.05 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
     letter-spacing: -0.01em;
     color: #fdfbf3;
     text-decoration: none;
@@ -292,7 +350,7 @@ const hours = Object.fromEntries(
   .room[data-room='wyoming'] .wy-next span {
     display: block;
     margin-bottom: 10px;
-    font: 500 12px/1 ui-sans-serif, system-ui, sans-serif;
+    font: var(--room-label-weight, 500) 12px/1 var(--sans, ui-sans-serif, system-ui, sans-serif);
     letter-spacing: 0.14em;
     text-transform: uppercase;
     opacity: 0.8;
@@ -385,6 +443,17 @@ const hours = Object.fromEntries(
       overflow: hidden;
       clip-path: inset(50%);
       white-space: nowrap;
+    }
+  }
+  /* the range through the gate, drawn (_GatePen.astro): on the column's edges, as a full-width photograph stands */
+  .room[data-room='wyoming'] .wy-gatepen-slot {
+    margin-left: 24px;
+    margin-right: 24px;
+  }
+  @media (max-width: 959px) {
+    .room[data-room='wyoming'] .wy-gatepen-slot {
+      margin-left: 16px;
+      margin-right: 16px;
     }
   }
   .room[data-room='wyoming'] .wy-cast {
