@@ -9,7 +9,9 @@
 // the limit and the code passes it over for a smaller encode. deploy.sh takes such files out of the upload either way
 // (to the bucket when there is a host); a file over the limit anywhere else still stops the deploy.
 // PUBLIC_MEDIA_OVER (bytes, at most Pages' 25 MiB) lowers the limit, to exercise the path before a file is over it.
-export const MEDIA_DIRS: readonly string[] = ['/_islands/wyoming/film/'];
+// (October 30: the islands' intros, whose widest renditions run to 74 MB, and their loops, Mallorca's and Australia's
+// wide at 40 and 120 MB at the quality of their stills; Jack: quality over the cap)
+export const MEDIA_DIRS: readonly string[] = ['/_islands/wyoming/film/', '/_islands/abisko/intro/', '/_islands/abisko/fallback/', '/_islands/australia/intro/', '/_islands/australia/fallback/', '/_islands/high-places/intro/', '/_islands/high-places/fallback/', '/_islands/holy-cities/intro/', '/_islands/holy-cities/fallback/', '/_islands/sand-to-sea/intro/', '/_islands/sand-to-sea/fallback/', '/_islands/wyoming/intro/', '/_islands/wyoming/fallback/'];
 export const PAGES_MAX = Math.min(Number(import.meta.env.PUBLIC_MEDIA_OVER) || 26214400, 26214400);
 export const MEDIA_BASE: string = (import.meta.env.PUBLIC_MEDIA_BASE ?? '').replace(/\/$/, '');
 declare const __MEDIA_LOCAL__: boolean | undefined;

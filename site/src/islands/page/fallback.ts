@@ -63,6 +63,7 @@ import { WIDTHS, shotIndex } from '../shot-width';
 import MADE from './fallbacks.json';
 import type { IslandId } from './words';
 import { SOFTWARE } from '../governor';
+import { mediaHref } from '../../lib/media';
 
 export type Kind = 'still' | 'film';
 type Framing = 'wide' | 'tall' | 'poster';
@@ -89,6 +90,8 @@ interface Shot {
   ink?: string;
   muted?: string;
   film?: boolean;
+  /** the loop's bytes (fallback-capture.mjs): one over Pages' 25 MiB comes from the media host (lib/media.ts) */
+  filmBytes?: number;
   descent?: Descent;
   /** the poster's 48 x 24 sketch, inline in the page before the still comes (islands.astro) */
   tiny?: string;
@@ -313,6 +316,12 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
   };
   const warmed = new Set<string>();
   const url = (id: IslandId, framing: Framing | `poster-${number}`, ext: string, v?: string): string => `${BASE}/_islands/${id}/fallback/${framing}.${ext}${v ? `?v=${v}` : ''}`;
+  /** The loop's address: one over Pages' 25 MiB from the media host (lib/media.ts), or null with none in a published
+   *  build (its still stays). */
+  const filmUrl = (id: IslandId, framing: Framing, m: Made | undefined): string | null => {
+    const href = mediaHref(`/_islands/${id}/fallback/${framing}.mp4`, m?.[framing]?.filmBytes ?? 0);
+    return href ? `${href}${m?.v ? `?v=${m.v}` : ''}` : null;
+  };
   /** A poster made at several heights: the one for this window (AVIF), and the smallest as JPEG for the rest. */
   const posterFiles = (id: IslandId, m: Made): { avif: string; jpg: string } | null => {
     const sizes = m.poster?.sizes;
@@ -388,7 +397,7 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
     pic.appendChild(img);
     el.appendChild(pic);
     let video: HTMLVideoElement | null = null;
-    if (film && m[framing]?.film) {
+    if (film && m[framing]?.film && filmUrl(id, framing, m)) {
       video = document.createElement('video');
       video.muted = video.defaultMuted = true;
       video.playsInline = video.loop = true;
@@ -421,7 +430,7 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
       },
       { once: true },
     );
-    v.src = url(s.id, s.framing, 'mp4', made[s.id]?.v);
+    v.src = filmUrl(s.id, s.framing, made[s.id]) ?? url(s.id, s.framing, 'mp4', made[s.id]?.v);
     v.preload = 'auto';
     v.play().catch(() => {
       /* autoplay refused (a phone's low-power mode): the still stays */

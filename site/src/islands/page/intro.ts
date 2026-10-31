@@ -39,6 +39,7 @@ import PROFILES from './load-profiles.json';
 import { remainingMs, type Fetched, type LoadProfile } from './load-estimate';
 import { chooseFilm, fpsFor, type Film } from './intro-films';
 import { frameAsTheEye } from '../widest';
+import { mediaHref } from '../../lib/media';
 import type { IslandHandle } from '../types';
 import type { IslandId } from './words';
 
@@ -93,7 +94,12 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
   const asks = q.get('intro') === 'film' || (q.get('intro') !== '0' && !navigator.webdriver);
   const on = asks && !matchMedia('(prefers-reduced-motion: reduce)').matches && !matchMedia(PHONE).matches && !saveData;
   const of = (id: IslandId): Intro | null => (on ? ((INTROS as unknown as Record<string, Intro>)[id] ?? null) : null);
-  const url = (id: IslandId, file: string, v: string): string => `${BASE}/_islands/${id}/intro/${file}?v=${v}`;
+  // (a rendition over Pages' 25 MiB from the media host, lib/media.ts; with none in a published build it is passed
+  // over for one under it)
+  const url = (id: IslandId, film: Film, v: string): string | null => {
+    const href = mediaHref(`/_islands/${id}/intro/${film.file}`, film.bytes);
+    return href ? `${href}?v=${v}` : null;
+  };
   const holdMs = Math.max(0, Number(q.get('introhold')) || 0);
   const asked = q.get('introfilm');
   const now = q.get('introstart') === 'now';
@@ -255,7 +261,8 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
       host.addEventListener('pointerdown', onPress, true);
       void (period ??= displayPeriod()).then((p) => {
         if (cur !== c) return;
-        const film = (asked && it.films.find((f) => f.file === asked)) || chooseFilm(it.films, innerWidth, innerHeight, devicePixelRatio, fpsFor(p), plays);
+        const films = it.films.filter((f) => url(id, f, it.v) !== null);
+        const film = (asked && films.find((f) => f.file === asked)) || chooseFilm(films, innerWidth, innerHeight, devicePixelRatio, fpsFor(p), plays);
         c.film = film;
         if (!film) {
           // no rendition fits this window: no film; the island comes up as over a poster
@@ -273,7 +280,7 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
         // (its first frame up as soon as it is decoded, under the sketch's blur no more)
         v.style.cssText = FILL;
         frameAsTheEye(v);
-        v.src = url(id, film.file, it.v);
+        v.src = url(id, film, it.v)!;
         el.appendChild(v);
         c.video = v;
         v.addEventListener('ended', () => {

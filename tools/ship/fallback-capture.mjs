@@ -1076,7 +1076,7 @@ for (const id of only) {
       : tripOnly
       ? { made, address: said.url.slice(base.length), window: [f.w, f.h], dpr: f.dpr, descent: desc, upMs: said.upMs, tier: said.tier, problems: [...new Set(problems)] }
       : { made, address: said.url.slice(base.length), window: [f.w, f.h], dpr: f.dpr, still, film: mov, descent: desc, upMs: said.upMs, moved: said.moved, framed: said.framed, tier: said.tier, ink: said.ink, muted: said.muted, problems: [...new Set(problems)] };
-    const sh = descentOnly ? { ...(entry[outName(name)] ?? {}) } : tripOnly ? { w: f.w, h: f.h } : { w: f.w, h: f.h, ...(said.ink ? { ink: said.ink, muted: said.muted } : {}), film: !!mov && !mov.dropped && existsSync(join(dir, `${name}.mp4`)) };
+    const sh = descentOnly ? { ...(entry[outName(name)] ?? {}) } : tripOnly ? { w: f.w, h: f.h } : { w: f.w, h: f.h, ...(said.ink ? { ink: said.ink, muted: said.muted } : {}), film: !!mov && !mov.dropped && existsSync(join(dir, `${name}.mp4`)), ...(mov && !mov.dropped ? { filmBytes: mov.bytes } : {}) };
     // what the page needs for Enter on this picture: the film's length, his photograph and its crop (fallback.ts, THE DOOR)
     if (desc && !desc.dropped && (tripOnly ? sizesT.every((h) => existsSync(tfile(h))) : existsSync(dfile))) sh.descent = { s: desc.seconds, ...(desc.photo ? { photo: desc.photo, size: desc.photoSize, at: desc.position } : { colour: desc.colour }) };
     else delete sh.descent;
