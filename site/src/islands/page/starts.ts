@@ -20,8 +20,9 @@ export const STARTS: Record<IslandId, string> = {
   abisko: 'abisko 4.99,2.87,54.91 h-2.9 p-9.1 f32',
   // his intro flight's last view (October 29, evening; October 12's was 'australia 471.21,74.11,-116.24 h100.3 p-12.1 f32')
   australia: 'australia 366.53,11.75,-152.11 h120.6 p-6.4 f32',
-  // his new view in review 9 (October 15): away from the cliffs' grey and closer to the plants, which he called provisional
-  'sand-to-sea': 'sand-to-sea -273.86,213.94,-224.03 h-88.1 p-16.5 f30',
+  // his intro flight's last view, tilted up past the page's white bars (October 29, evening; review 9's of October 15
+  // was 'sand-to-sea -273.86,213.94,-224.03 h-88.1 p-16.5 f30')
+  'sand-to-sea': 'sand-to-sea -302.51,219.86,-224.03 h-92.5 p-11.5 f30',
   // his intro flight's last view (October 28: the start of live control; tools/ship/intros.mjs), so the island opens
   // where the intro hands over, with or without it; his of October 29, evening (October 28's was 'high-places
   // 2336.97,152.37,910.33 h66.9 p0.9 f30', October 12's 'high-places 1899.98,22.71,509.03 h74.2 p1.4 f30')
