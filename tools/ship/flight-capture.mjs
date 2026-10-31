@@ -74,10 +74,17 @@ const id = opt('island');
 if (!id || !(id in ADDRESS)) { console.error(`--island one of ${Object.keys(ADDRESS).join(', ')}`); process.exit(2); }
 const OUT = opt('out');
 if (!OUT) { console.error('--out <dir>'); process.exit(2); }
-const [W, H] = opt('window', '2400x1200').split('x').map(Number);
-const DPR = Number(opt('dpr', 2));
+// --splice <a>-<b>: frames a to b of the master kept in --out drawn again (Jack, October 30: redraw only from where the fix shows, rather than record the whole flight again): its
+// keys, window, rate, path and address as its meta.json has them (--extra added to the address: the fix), the island's
+// clock set so each frame's time is the master's (handle.setClock: meta.clock.first is the time before frame 0's step),
+// written to <out>/splice-<a>-<b>/ with the master's frame numbers, and each frame's pose checked against the master's.
+// splice.mjs then checks the seam and lays them in; --encode-only cuts the renditions again.
+const SPLICE = opt('splice') ? opt('splice').split('-').map(Number) : null;
+const WAS = SPLICE ? JSON.parse(readFileSync(join(OUT, 'meta.json'), 'utf8')) : null;
+const [W, H] = WAS ? WAS.window : opt('window', '2400x1200').split('x').map(Number);
+const DPR = WAS ? WAS.dpr : Number(opt('dpr', 2));
 const SS = Number(opt('ss', 1));
-const FPS = Number(opt('fps', 60));
+const FPS = WAS ? WAS.fps : Number(opt('fps', 60));
 const DETAIL = opt('detail', 'max');
 const WARM = Number(opt('warm', 3));
 const EXTRA = opt('extra', '');
@@ -87,14 +94,14 @@ const NAME = opt('name', 'flight');
 const DRAIN = 240;
 /** ...and for at most this many ms of wall time a frame. */
 const DRAIN_MS = 20000;
-const keys = all('key').map((k) => {
+const keys = (WAS && !all('key').length ? WAS.keys.map((k) => (k.at ? `${k.line}@${k.at}` : k.line)) : all('key')).map((k) => {
   const m = /^(.*?)(?:@(\d*\.?\d+))?$/.exec(k.trim());
   return { ...parseLine(m[1]), ...(m[2] ? { at: Number(m[2]) } : {}) };
 });
 if (keys.length < 2 && !flag('no-capture') && opt('publish') !== 'renditions') { console.error('two --key lines at least'); process.exit(2); }
 for (const k of keys) if (k.island && k.island !== id) { console.error(`a key names ${k.island}, not ${id}`); process.exit(2); }
 const secs = opt('secs') ? Number(opt('secs')) : null;
-const pathOpts = { secs, fps: FPS, ramp: Number(opt('ramp', 0.3)), pace: opt('pace', 'height'), minH: Number(opt('min-h', 20)), lead: Number(opt('lead', 0)), tail: Number(opt('tail', 0)) };
+const pathOpts = WAS ? WAS.opts : { secs, fps: FPS, ramp: Number(opt('ramp', 0.3)), pace: opt('pace', 'height'), minH: Number(opt('min-h', 20)), lead: Number(opt('lead', 0)), tail: Number(opt('tail', 0)) };
 
 /** In the page before anything runs (fallback-capture.mjs's SHIM): requestAnimationFrame and performance.now as usual
  *  until __fc.start(), then callbacks wait for __fc.step(ms), which advances the clock and runs them with its time
@@ -120,11 +127,12 @@ const SHIM = `(() => {
 const HIDE = `body * { visibility: hidden !important; } #island, #island * { visibility: visible !important; } #island img, #island video { visibility: hidden !important; } [data-poster-ground] { display: none !important; } html, body { background: #000 !important; }`;
 
 const r4 = (x) => Math.round(x * 1e4) / 1e4;
-const fname = (i) => join(OUT, `f${String(i).padStart(4, '0')}.jpg`);
+const FRAMES = SPLICE ? join(OUT, `splice-${SPLICE[0]}-${SPLICE[1]}`) : OUT;
+const fname = (i) => join(FRAMES, `f${String(i).padStart(4, '0')}.jpg`);
 
 async function capture() {
-  rmSync(OUT, { recursive: true, force: true });
-  mkdirSync(OUT, { recursive: true });
+  rmSync(FRAMES, { recursive: true, force: true });
+  mkdirSync(FRAMES, { recursive: true });
   const { page, close } = await launch({ width: W, height: H, dpr: DPR * SS, prefix: 'flight-' });
   const problems = [];
   page.on((d) => {
@@ -143,7 +151,7 @@ async function capture() {
       })();`,
     });
     const eye = encodeURIComponent(formatLine(id, { ...keys[0], fov: keys[0].fov ?? 30 }));
-    const url = `${base}${ISLANDS_HREF}?island=${id}${ADDRESS[id]}&live=1&tier=0&poster=0&widest=off&eye=${eye}${DETAIL === 'max' ? '&detail=max' : ''}${EXTRA}`;
+    const url = WAS ? `${base}${WAS.address}${EXTRA}` : `${base}${ISLANDS_HREF}?island=${id}${ADDRESS[id]}&live=1&tier=0&poster=0&widest=off&eye=${eye}${DETAIL === 'max' ? '&detail=max' : ''}${EXTRA}`;
     await page.send('Page.navigate', { url });
     const t0 = Date.now();
     let s = null;
@@ -169,7 +177,9 @@ async function capture() {
     const set = (p) => `__island.setPose(${JSON.stringify({ eye: p.eye.map((x) => Math.round(x * 1e4) / 1e4), heading: Math.round(p.heading * 1e4) / 1e4, pitch: Math.round(p.pitch * 1e4) / 1e4, fov: Math.round(p.fov * 1e4) / 1e4 })})`;
     const stepMs = 1000 / FPS;
     await page.ev('__fc.start()');
-    await page.ev(set(path.frames[0]));
+    const [i0, i1] = SPLICE ?? [0, path.frames.length - 1];
+    if (SPLICE && (path.frames.length !== WAS.frames.length || i1 >= path.frames.length)) throw new Error(`the path has ${path.frames.length} frames (the master ${WAS.frames.length}): ${i0}-${i1}?`);
+    await page.ev(set(path.frames[i0]));
     // (a macrotask between draws, so a fetch, a worker's answer or an idle callback can land; at most DRAIN_MS of wall time)
     const drain = `(async () => { const h = __island.handle, t0 = Date.now(); let k = 0; while (k < ${DRAIN} && Date.now() - t0 < ${DRAIN_MS} && h.pending && h.pending() > 0) { await new Promise((r) => setTimeout(r, k < 4 ? 0 : 20)); h.ctx.requestFrame(); __fc.step(0); k++; } return { k, left: h.pending ? h.pending() : 0 }; })()`;
     for (let i = 0; i < Math.round(WARM * FPS); i++) await page.ev(`__fc.step(${stepMs})`);
@@ -178,8 +188,11 @@ async function capture() {
     const frames = [];
     let drained = 0, worstLeft = 0;
     const tRec = Date.now();
+    // (a splice: the island's time before frame i0's step as the master's was: its first plus i0 steps)
+    if (SPLICE) await page.ev(`__island.handle.setClock(${WAS.clock.first + i0 / FPS}, ${JSON.stringify(WAS.clock.state ?? null)})`);
     const clock0 = await page.ev('__island.handle.clock ? __island.handle.clock() : null');
-    for (let i = 0; i < path.frames.length; i++) {
+    let poseOff = 0;
+    for (let i = i0; i <= i1; i++) {
       await quietPause(); // (a timing on the GPU: nothing drawn until it ends; the clock is stepped, so nothing is lost)
       const p = path.frames[i];
       const got = await page.ev(`(() => { ${set(p)}; __fc.step(${stepMs}); return __island.pose(); })()`);
@@ -193,9 +206,16 @@ async function capture() {
       if (SS > 1) await sharp(Buffer.from(shot.data, 'base64')).resize(W * DPR, H * DPR, { kernel: 'lanczos3' }).jpeg({ quality: 95, chromaSubsampling: '4:4:4' }).toFile(fname(i));
       else writeFileSync(fname(i), Buffer.from(shot.data, 'base64'));
       frames.push({ t: Math.round(p.t * 1e4) / 1e4, eye: got.eye.map((x) => Math.round(x * 1000) / 1000), heading: r4(got.heading), pitch: r4(got.pitch), fov: r4(got.fov) });
+      if (SPLICE) { const f = frames[frames.length - 1], m = WAS.frames[i]; poseOff = Math.max(poseOff, Math.hypot(...f.eye.map((x, k) => x - m.eye[k])), Math.abs(f.heading - m.heading), Math.abs(f.pitch - m.pitch), Math.abs(f.fov - m.fov)); }
       if (i % 30 === 0) console.log(`${id}: frame ${i} / ${path.frames.length - 1}, ${((Date.now() - tRec) / 1000).toFixed(0)} s`);
     }
     const clock1 = await page.ev('__island.handle.clock ? __island.handle.clock() : null');
+    if (SPLICE) {
+      const sp = { from: i0, to: i1, made: new Date().toISOString(), address: url.slice(base.length), clock: { first: clock0, last: clock1, master: WAS.clock.first + (i1 + 1) / FPS }, poseOff: Math.round(poseOff * 1e4) / 1e4, drain: { extraDraws: drained, worstLeft }, problems: [...new Set(problems)] };
+      writeFileSync(join(FRAMES, 'splice.json'), JSON.stringify(sp, null, 1) + '\n');
+      console.log(`${id}: frames ${i0} to ${i1} again into ${FRAMES}; clock ${clock0?.toFixed?.(4)} to ${clock1?.toFixed?.(4)} (the master's ${sp.clock.master.toFixed(4)} after ${i1}); poses within ${sp.poseOff} of the master's${sp.problems.length ? `; problems: ${sp.problems.slice(0, 3).join(' | ')}` : ''}`);
+      return sp;
+    }
     // what the island keeps with its clock (a morning's minute: handle.clockState), at the last frame
     const state1 = await page.ev('__island.handle.clockState ? __island.handle.clockState() : null');
     const meta = {
@@ -404,6 +424,7 @@ if (opt('publish') === 'renditions') {
   await publishRenditions(opt('masters', OUT).split(','));
   process.exit(0);
 }
+if (SPLICE) { await capture(); process.exit(0); }
 const meta = flag('no-capture') ? JSON.parse(readFileSync(join(OUT, 'meta.json'), 'utf8')) : await capture();
 const sheetFile = flag('no-capture') && !existsSync(fname(0)) ? join(OUT, 'sheet.jpg') : await sheet(meta, Number(opt('sheet', 30)), Number(opt('cols', 6)));
 console.log(`sheet: ${sheetFile}`);
