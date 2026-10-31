@@ -1,0 +1,200 @@
+---
+// The horse (Wyoming room): one cell on black for Jack's cut-out of the paint horse mid-yell (IMG_3278) and the
+// frame it was cut from (DSC_8574), drawn in one coordinate system so the horse does not move between them.
+//
+// The cell is the full width of its column, black, with one stage in it (_horse-geometry.ts: the box round the
+// frame and the cut-out together, as wide as the column allows and wholly on screen). The cut-out is shown first,
+// whole, at its registered place on the stage: a portrait on black, standing where the horse stood in the frame.
+// The control under the stage ("The cut-out" / "The frame") cross-fades to the frame, which arrives round the horse
+// at its true place: it fills the stage's width, with the black continuing under it where the cut-out reaches a
+// little lower than the frame did. The two photographs are added in light (mix-blend-mode: plus-lighter, over the
+// stage's black), so the cross-fade is a straight dissolve with no dip at its middle; it takes 0.4 s, and none
+// under reduced motion. Nothing moves, nothing answers the pointer but the control, nothing happens by itself.
+//
+// Below 960 px the stage is cropped to the cut-out's own box, so the cut-out fills the width; the frame then shows
+// only what lies behind it.
+//
+// In the room (components/room/Room.astro) a click on the photograph opens the room's viewer on whichever of the two
+// is shown (`viewer`, on by default: the room binds every [data-open] anchor); the cell stands for the cut-out in
+// the rail's caption (data-room-photo). Debug: ?horse=frame shows the frame from the first paint.
+import { content, srcset, type Photo } from '../../../lib/content';
+import { HORSE_REG, STAGE_W, CONTROL_H, sizes, stageVars } from './_horse-geometry';
+
+interface Props {
+  /** the cut-out's content id */
+  cutout?: string;
+  /** the frame's content id */
+  frame?: string;
+  /** the cell's anchor id */
+  id?: string;
+  /** wrap the photographs in the room's [data-open] anchor (the room's viewer opens on click) */
+  viewer?: boolean;
+}
+const { cutout = HORSE_REG.cutout.id, frame = HORSE_REG.frame.id, id = 'horse', viewer = true } = Astro.props;
+if (cutout !== HORSE_REG.cutout.id || frame !== HORSE_REG.frame.id)
+  throw new Error(`horse: the registration is for ${HORSE_REG.cutout.id} on ${HORSE_REG.frame.id}; rerun pipeline/wyoming_horse.py for others`);
+
+const photo = (pid: string): Photo => {
+  const p = content.photos.find((x) => x.id === pid);
+  if (!p) throw new Error(`horse: no photo ${pid}`);
+  return p;
+};
+const cut = photo(cutout);
+const frm = photo(frame);
+if (cut.width !== HORSE_REG.cutout.px[0] || cut.height !== HORSE_REG.cutout.px[1] || frm.width !== HORSE_REG.frame.px[0] || frm.height !== HORSE_REG.frame.px[1])
+  throw new Error('horse: the photographs are not the size the registration was measured on');
+const largest = (p: Photo) => [...p.renditions.sizes].sort((a, b) => b.w - a.w)[0].webp;
+const c = HORSE_REG.css.cutout;
+// the crop to the cut-out's box (below 960 px): the plane the photographs lie on, in percent of the stage
+const crop = `--hz-crop-l:${((-100 * c.left) / c.width).toFixed(4)}%;--hz-crop-t:${((-100 * c.top) / c.height).toFixed(4)}%;--hz-crop-w:${((100 * 100) / c.width).toFixed(4)}%;--hz-crop-h:${((100 * 100) / c.height).toFixed(4)}%;--hz-crop-ar:${cut.width} / ${cut.height}`;
+const style = `${stageVars()};${crop};--hz-stage-w:${STAGE_W};--hz-control-h:${CONTROL_H}px`;
+const Wrap = viewer ? 'a' : 'div';
+const wrapAttrs = viewer ? { href: largest(cut), 'data-open': cut.id, 'data-hz-open': '', 'aria-label': `${cut.title ?? 'The horse'}, open full size` } : {};
+---
+
+<figure class="hz" id={id} data-horse-cell data-room-photo={cut.id} data-state="cutout" style={style}>
+  <div class="hz__stage" data-hz-stage>
+    <Wrap class="hz__plane" {...wrapAttrs}>
+      <picture class="hz__pic hz__pic--frame" data-hz-pic="frame" data-id={frm.id} data-full={largest(frm)} data-title={frm.title ?? ''}>
+        <source type="image/avif" srcset={srcset(frm, 'avif')} sizes={sizes(HORSE_REG.css.frame.width)} />
+        <source type="image/webp" srcset={srcset(frm, 'webp')} sizes={sizes(HORSE_REG.css.frame.width)} />
+        <img src={largest(frm)} width={frm.width} height={frm.height} alt={frm.title ?? ''} decoding="async" />
+      </picture>
+      <picture class="hz__pic hz__pic--cut" data-hz-pic="cutout" data-id={cut.id} data-full={largest(cut)} data-title={cut.title ?? ''}>
+        <source type="image/avif" srcset={srcset(cut, 'avif')} sizes={sizes(c.width)} />
+        <source type="image/webp" srcset={srcset(cut, 'webp')} sizes={sizes(c.width)} />
+        <img src={largest(cut)} width={cut.width} height={cut.height} alt={cut.title ?? ''} decoding="async" />
+      </picture>
+    </Wrap>
+  </div>
+  <div class="hz__controls">
+    <div class="hz__toggle" role="group" aria-label="Show the cut-out or the frame it was cut from" data-hz-toggle>
+      <button type="button" data-hz-show="cutout" aria-pressed="true">The cut-out</button>
+      <button type="button" data-hz-show="frame" aria-pressed="false">The frame</button>
+    </div>
+  </div>
+</figure>
+
+<script>
+  import { mountHorse } from './_horse';
+  document.querySelectorAll<HTMLElement>('[data-horse-cell]').forEach((el) => mountHorse(el));
+</script>
+
+<style>
+  .hz {
+    --hz-pad-x: clamp(16px, 2vw, 40px);
+    --hz-pad-y: clamp(20px, 5vh, 64px);
+    --hz-fade: 0.4s;
+    container-type: inline-size;
+    box-sizing: border-box;
+    margin: 0;
+    padding: var(--hz-pad-y) var(--hz-pad-x) 0;
+    background: #000;
+    color: rgb(255 248 236 / 0.72);
+  }
+  .hz__stage {
+    position: relative;
+    width: var(--hz-stage-w);
+    aspect-ratio: var(--hz-ar);
+    margin: 0 auto;
+    overflow: hidden;
+    /* the two photographs are added in light over this black, inside the stage alone */
+    isolation: isolate;
+    background: #000;
+  }
+  .hz__plane {
+    position: absolute;
+    inset: 0;
+    display: block;
+    color: inherit;
+    outline-offset: 4px;
+  }
+  .hz__pic {
+    position: absolute;
+    display: block;
+    mix-blend-mode: plus-lighter;
+    transition: opacity var(--hz-fade) ease-in-out;
+  }
+  .hz__pic img {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .hz__pic--frame {
+    left: var(--hz-frame-l);
+    top: var(--hz-frame-t);
+    width: var(--hz-frame-w);
+    height: var(--hz-frame-h);
+    opacity: 0;
+  }
+  .hz__pic--cut {
+    left: var(--hz-cut-l);
+    top: var(--hz-cut-t);
+    width: var(--hz-cut-w);
+    height: var(--hz-cut-h);
+    transform: rotate(var(--hz-cut-rot));
+    transform-origin: 0 0;
+  }
+  .hz[data-state='frame'] .hz__pic--frame {
+    opacity: 1;
+  }
+  .hz[data-state='frame'] .hz__pic--cut {
+    opacity: 0;
+  }
+  /* the control: under the stage, on its left edge, quiet */
+  .hz__controls {
+    box-sizing: border-box;
+    width: var(--hz-stage-w);
+    height: var(--hz-control-h);
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+  }
+  .hz__toggle {
+    display: inline-flex;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 14px;
+    background: rgb(255 248 236 / 0.06);
+  }
+  .hz__toggle button {
+    all: unset;
+    cursor: pointer;
+    padding: 5px 11px 4px;
+    border-radius: 999px;
+    font: 600 10px/1.3 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: rgb(255 248 236 / 0.6);
+  }
+  .hz__toggle button[aria-pressed='true'] {
+    background: rgb(255 248 236 / 0.14);
+    color: rgb(255 248 236 / 0.95);
+  }
+  .hz__toggle button:focus-visible {
+    outline: 1.5px solid rgb(255 248 236 / 0.9);
+    outline-offset: 1px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hz {
+      --hz-fade: 0s;
+    }
+  }
+  /* phones: the stage is the cut-out's own box; the plane the photographs lie on is enlarged to match */
+  @media (max-width: 959px) {
+    .hz__stage,
+    .hz__controls {
+      width: calc(100cqw - 2 * var(--hz-pad-x));
+    }
+    .hz__stage {
+      aspect-ratio: var(--hz-crop-ar);
+    }
+    .hz__plane {
+      inset: auto;
+      left: var(--hz-crop-l);
+      top: var(--hz-crop-t);
+      width: var(--hz-crop-w);
+      height: var(--hz-crop-h);
+    }
+  }
+</style>

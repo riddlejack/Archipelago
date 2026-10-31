@@ -1,0 +1,733 @@
+---
+// The islands page's About panels (October 21, 2026; ABOUT-PROPOSAL.md, "Where it lives", and Jack's rulings of
+// October 19): one per island that has one, all in the page's HTML before any script, hidden until the room's "How
+// this was made" control (islands.astro, .room__head) opens its island's. The script is page/about.ts; the words
+// are about-text.ts and about-words.ts.
+//
+// The panel is a layer over the island, which keeps turning behind it: one column at the window's left (about 560
+// px at his window, the whole width under 720 px) on the void's own dark at about 80 percent, eased out to nothing
+// to the column's right, so the island shows at the edges and nothing has a hard edge; the page's inks, no glass, no
+// shadow. Its head stands where the room's words stood (the room's name in the same place and type), with the close
+// control and the one button, Show the match; under it the three parts, which scroll on their own. The rest of the
+// window is the island's: the pointer still turns it there.
+// The proof picture of "Where I stood" goes through the kit's Figure (components/kit/Figure.astro), so a picture that is
+// survey evidence (about-types.ts AboutPicture.survey: his photograph registered to the model or the survey) carries
+// the kit's registration marks at its corners; its caption and its Enlarge stay the panel's (the caption slot).
+import Figure from '../../components/kit/Figure.astro';
+import type { AboutCredit, AboutPanel, AboutPicture } from './about-types';
+import { ABOUT } from './about-text';
+import * as W from './about-words';
+import { SOURCES_HREF, SOURCES_LINK } from './words';
+
+interface Props {
+  rooms: { id: string; name: string }[];
+}
+const { rooms } = Astro.props;
+const panels = rooms.flatMap((r) => {
+  const a = (ABOUT as Partial<Record<string, AboutPanel>>)[r.id];
+  return a ? [{ id: r.id, name: r.name, a }] : [];
+});
+type Fig = AboutPicture;
+const credit = (c: AboutCredit) => c;
+---
+
+<div class="about-layer" data-about-layer data-ground="dark" hidden>
+  <div class="about-shade" aria-hidden="true"></div>
+  {
+    panels.map(({ id, name, a }) => (
+      <section class="about-panel" data-about-for={id} role="dialog" aria-labelledby={`about-${id}-title`} tabindex="-1" hidden>
+        <header class="about-panel__head">
+          <div class="about-panel__top">
+            <h2 class="about-panel__title" id={`about-${id}-title`}>{name}</h2>
+            <button class="about-panel__close" type="button" data-about-close>
+              {W.ABOUT_CLOSE}
+            </button>
+          </div>
+          <p class="about-panel__sub">{W.ABOUT_OPEN}</p>
+          <div class="about-panel__match" data-about-match-row>
+            <button class="about-panel__go" type="button" data-about-match>
+              {W.MATCH_SHOW}
+            </button>
+            <label class="about-panel__blend" data-about-blend hidden>
+              <span aria-hidden="true">{W.BLEND_LEFT}</span>
+              <input type="range" min="0" max="1" step="0.01" value="0.5" aria-label={W.BLEND_LABEL} data-about-strength />
+              <span aria-hidden="true">{W.BLEND_RIGHT}</span>
+            </label>
+          </div>
+        </header>
+        <div class="about-panel__body" data-about-body>
+          <h3 class="about-panel__part">{W.PART_STOOD}</h3>
+          <Figure class="about-panel__fig" width="prose" survey={!!a.stood.picture.survey}>
+            <button class="about-panel__zoom" type="button" data-about-zoom>
+              <img src={a.stood.picture.src} width={a.stood.picture.width} height={a.stood.picture.height} alt={a.stood.picture.alt} loading="lazy" decoding="async" />
+            </button>
+            <Fragment slot="caption">
+              <span data-about-caption>{a.stood.picture.caption}</span>
+              <button class="about-panel__enlarge" type="button" data-about-zoom tabindex="-1" aria-hidden="true">
+                {W.ZOOM}
+              </button>
+            </Fragment>
+          </Figure>
+          <p class="about-panel__text">{a.stood.text}</p>
+          <p class="about-panel__number">{a.stood.number}</p>
+
+          <h3 class="about-panel__part">{W.PART_MADE}</h3>
+          <ul class="about-panel__credits">
+            {a.made.map(credit).map((c) => (
+              <li>
+                <span class="about-panel__what">{c.what}</span>
+                <span class="about-panel__from">
+                  {c.href ? (
+                    <a href={c.href} target="_blank" rel="noopener">
+                      {c.from}
+                    </a>
+                  ) : (
+                    c.from
+                  )}
+                  {c.licence && <span class="about-panel__licence">{c.licence}</span>}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {/* the colophon of all six islands, at the foot of this island's own credits (the calm landing's place for the
+              link the page's foot had; ?landing=r1 keeps it there and leaves this out) */}
+          <p class="about-panel__sources">
+            <a href={SOURCES_HREF}>{SOURCES_LINK}</a>
+          </p>
+
+          <h3 class="about-panel__part">{W.PART_HARD}</h3>
+          <p class="about-panel__step">
+            <span class="about-panel__label">{W.HARD_BEFORE}</span>
+            {a.hard.before}
+          </p>
+          <p class="about-panel__step">
+            <span class="about-panel__label">{W.HARD_AFTER}</span>
+            {a.hard.after}
+          </p>
+          {a.hard.pictures && (
+            <div class="about-panel__pair">
+              {a.hard.pictures.map((p: Fig, i: number) => (
+                <figure class="about-panel__fig">
+                  <button class="about-panel__zoom" type="button" data-about-zoom>
+                    <img src={p.src} width={p.width} height={p.height} alt={p.alt} loading="lazy" decoding="async" />
+                  </button>
+                  <figcaption>
+                    <span data-about-caption>{p.caption ?? (i === 0 ? W.HARD_BEFORE : W.HARD_AFTER)}</span>
+                    <button class="about-panel__enlarge" type="button" data-about-zoom tabindex="-1" aria-hidden="true">
+                      {W.ZOOM}
+                    </button>
+                  </figcaption>
+                </figure>
+              ))}
+            </div>
+          )}
+
+          {a.notice && (
+            <>
+              <h3 class="about-panel__part">{W.PART_NOTICE}</h3>
+              <p class="about-panel__text">{a.notice}</p>
+            </>
+          )}
+        </div>
+      </section>
+    ))
+  }
+  {/* a picture of the panel, larger, over it (about.ts, the viewer): a click anywhere or Escape puts it back */}
+  <div class="about-zoom" data-about-viewer role="dialog" aria-modal="true" aria-label={W.ZOOM_LABEL} hidden>
+    <button class="about-zoom__close" type="button" data-about-unzoom>
+      {W.ABOUT_CLOSE}
+    </button>
+    <figure class="about-zoom__fig">
+      <img data-about-viewer-img alt="" />
+      <figcaption data-about-viewer-caption></figcaption>
+    </figure>
+  </div>
+</div>
+
+<style is:global>
+  /* ---- the About panel (page/about.ts sets html[data-about-panel] to open, flying, held) */
+  .about-layer {
+    /* the page's own light inks, whatever an island's sky has done to the words' (frame.ts, inkTheWords) */
+    --ink: #ebe7e0;
+    --ink-muted: #a8a39a;
+    --about-col: 560px;
+    --about-halo: 0 0 1px rgb(0 0 0 / 0.5), 0 1px 2px rgb(0 0 0 / 0.45), 0 0 12px rgb(0 0 0 / 0.42), 0 0 28px rgb(0 0 0 / 0.3);
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    pointer-events: none;
+    color: var(--ink);
+    font: 400 14px/1.5 var(--sans);
+    opacity: 0;
+    transition: opacity 200ms ease;
+  }
+  .about-layer[hidden],
+  .about-panel[hidden],
+  .about-panel__blend[hidden] {
+    display: none;
+  }
+  html[data-about-panel] .about-layer {
+    opacity: 1;
+  }
+  /* the void's dark (#090b0e) at 80 percent behind the column, eased out to nothing to its right */
+  .about-shade {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      to right,
+      rgb(9 11 14 / 0.8) 0,
+      rgb(9 11 14 / 0.8) calc(var(--edge-x) + var(--about-col) + 24px),
+      rgb(9 11 14 / 0.66) calc(var(--edge-x) + var(--about-col) + 90px),
+      rgb(9 11 14 / 0.42) calc(var(--edge-x) + var(--about-col) + 160px),
+      rgb(9 11 14 / 0.2) calc(var(--edge-x) + var(--about-col) + 230px),
+      rgb(9 11 14 / 0.06) calc(var(--edge-x) + var(--about-col) + 300px),
+      rgb(9 11 14 / 0) calc(var(--edge-x) + var(--about-col) + 360px)
+    );
+    transition: opacity 250ms ease;
+  }
+  .about-panel {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: var(--edge-x);
+    width: var(--about-col);
+    display: flex;
+    flex-direction: column;
+    pointer-events: auto;
+    outline: none;
+  }
+  /* the ring follows each control's own shape (the button keeps its round ends) */
+  .about-layer :focus-visible {
+    outline: 1px solid var(--ink);
+    outline-offset: 4px;
+  }
+  :where(.about-panel) :where(p, h2, h3, ul, figure) {
+    margin: 0;
+    padding: 0;
+  }
+  /* the head stands where the room's words stood: the room's name in the same place and type (islands.astro .words) */
+  .about-panel__head {
+    flex: none;
+    padding-top: calc(var(--edge) + 34px);
+  }
+  .about-panel__top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 20px;
+  }
+  .about-panel__title {
+    font: 400 clamp(36px, 2.5vw, 52px) / 1.05 var(--serif);
+    letter-spacing: -0.01em;
+  }
+  .about-panel__close {
+    flex: none;
+    padding: 6px 0;
+    border: 0;
+    background: none;
+    color: var(--ink-muted);
+    font: 400 clamp(12px, 0.68vw, 13.5px) / 1.4 var(--sans);
+    letter-spacing: 0.02em;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+    text-decoration-color: color-mix(in oklab, currentColor 45%, transparent);
+    cursor: pointer;
+  }
+  @media (hover: hover) {
+    .about-panel__close:hover {
+      color: var(--ink);
+    }
+    .about-panel__go:hover {
+      background: #fff;
+    }
+  }
+  .about-panel__sub {
+    margin-top: 16px;
+    font: 400 clamp(15px, 0.9vw, 18px) / 1.4 var(--serif);
+    color: var(--ink-muted);
+  }
+  .about-panel__match {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px 22px;
+    margin-top: 22px;
+    min-height: 40px;
+  }
+  .about-panel__match[hidden] {
+    display: none;
+  }
+  /* the one button: quiet and filled, the page's ink */
+  .about-panel__go {
+    flex: none;
+    padding: 11px 20px 12px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--ink);
+    color: #0b0d10;
+    font: 500 clamp(14px, 0.78vw, 15.5px) / 1 var(--sans);
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 150ms ease;
+  }
+  /* his photograph's strength over the island: a line and a dot, the two ends named */
+  .about-panel__blend {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font: 400 clamp(12px, 0.68vw, 13.5px) / 1 var(--sans);
+    letter-spacing: 0.02em;
+    color: var(--ink);
+    text-shadow: var(--about-halo);
+  }
+  .about-panel__blend input {
+    width: 200px;
+    height: 24px;
+    margin: 0;
+    background: transparent;
+    -webkit-appearance: none;
+    appearance: none;
+    cursor: pointer;
+  }
+  .about-panel__blend input::-webkit-slider-runnable-track {
+    height: 2px;
+    border-radius: 1px;
+    background: var(--ink);
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.3);
+  }
+  .about-panel__blend input::-moz-range-track {
+    height: 2px;
+    background: var(--ink);
+  }
+  .about-panel__blend input::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 16px;
+    height: 16px;
+    margin-top: -7px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--ink);
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35);
+  }
+  .about-panel__blend input::-moz-range-thumb {
+    width: 16px;
+    height: 16px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--ink);
+  }
+  /* the three parts: their own scroll, the island's wheel untouched outside the column */
+  .about-panel__body {
+    flex: 1;
+    min-height: 0;
+    margin-top: 36px;
+    margin-right: -18px;
+    padding: 0 18px var(--edge) 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: rgb(236 232 225 / 0.22) transparent;
+  }
+  .about-panel__part {
+    margin-top: 40px;
+    margin-bottom: 14px;
+    font: 400 22px/1.25 var(--serif);
+    letter-spacing: -0.005em;
+  }
+  .about-panel__part:first-child {
+    margin-top: 0;
+  }
+  .about-panel__zoom {
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: zoom-in;
+  }
+  .about-panel__fig img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .about-panel__fig figcaption {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    margin-top: 8px;
+    font: 400 12.5px/1.45 var(--sans);
+    letter-spacing: 0.01em;
+    color: var(--ink-muted);
+  }
+  .about-panel__enlarge {
+    flex: none;
+    margin-left: auto;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+    text-decoration-color: color-mix(in oklab, currentColor 45%, transparent);
+    cursor: zoom-in;
+  }
+  @media (hover: hover) {
+    .about-panel__enlarge:hover {
+      color: var(--ink);
+    }
+  }
+  /* the viewer: the picture as large as the window allows and at most its own size, on the void's dark */
+  .about-zoom {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    padding: calc(var(--edge) + 40px) var(--edge-x) var(--edge);
+    background: rgb(9 11 14 / 0.96);
+    pointer-events: auto;
+    cursor: zoom-out;
+    opacity: 0;
+    transition: opacity 150ms ease;
+  }
+  .about-zoom[hidden] {
+    display: none;
+  }
+  .about-zoom[data-on] {
+    opacity: 1;
+  }
+  .about-zoom__close {
+    position: absolute;
+    top: var(--edge);
+    right: var(--edge-x);
+    padding: 6px 0;
+    border: 0;
+    background: none;
+    color: var(--ink-muted);
+    font: 400 clamp(12px, 0.68vw, 13.5px) / 1.4 var(--sans);
+    letter-spacing: 0.02em;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+    text-decoration-color: color-mix(in oklab, currentColor 45%, transparent);
+    cursor: pointer;
+  }
+  .about-zoom__fig {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    max-width: 100%;
+    max-height: 100%;
+    margin: 0;
+  }
+  .about-zoom__fig img {
+    display: block;
+    width: auto;
+    height: auto;
+    max-width: min(100%, var(--w, 100%));
+    max-height: calc(100dvh - 2 * var(--edge) - 40px - 48px);
+  }
+  .about-zoom__fig figcaption {
+    max-width: 75ch;
+    margin-top: 14px;
+    font: 400 13px/1.45 var(--sans);
+    letter-spacing: 0.01em;
+    color: var(--ink-muted);
+    text-align: center;
+    text-wrap: balance;
+  }
+  .about-zoom__fig figcaption:empty {
+    display: none;
+  }
+  .about-panel__text,
+  .about-panel__step {
+    margin-top: 14px;
+    font: 400 15px/1.6 var(--sans);
+    text-wrap: pretty;
+  }
+  .about-panel__number {
+    margin-top: 12px;
+    font: 400 24px/1.3 var(--serif);
+    font-variant-numeric: lining-nums;
+  }
+  .about-panel__label {
+    display: block;
+    margin-bottom: 2px;
+    font: 400 12.5px/1.4 var(--sans);
+    letter-spacing: 0.02em;
+    color: var(--ink-muted);
+  }
+  .about-panel__step:first-of-type {
+    margin-top: 0;
+  }
+  .about-panel__credits {
+    list-style: none;
+  }
+  .about-panel__credits li {
+    padding: 10px 0 11px;
+    border-top: 1px solid rgb(236 232 225 / 0.13);
+    font: 400 14px/1.45 var(--sans);
+  }
+  .about-panel__credits li:last-child {
+    border-bottom: 1px solid rgb(236 232 225 / 0.13);
+  }
+  .about-panel__what {
+    display: block;
+  }
+  .about-panel__sources {
+    margin-top: 12px;
+    font: 400 13px/1.45 var(--sans);
+  }
+  html:not([data-calm]) .about-panel__sources {
+    display: none;
+  }
+  .about-panel__from {
+    display: block;
+    font-size: 13px;
+    color: var(--ink-muted);
+  }
+  :is(.about-panel__from, .about-panel__sources) a {
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+    text-decoration-color: color-mix(in oklab, currentColor 45%, transparent);
+  }
+  @media (hover: hover) {
+    .about-panel__from a:hover {
+      color: var(--ink);
+    }
+  }
+  .about-panel__licence::before {
+    content: '·';
+    margin: 0 0.55em;
+  }
+  .about-panel__pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-top: 18px;
+  }
+
+  /* Show the match: the panel goes before the camera moves; at the vantage only the button and the strength stay,
+     where they stood */
+  .about-panel__top,
+  .about-panel__sub,
+  .about-panel__body,
+  .about-panel__match {
+    transition: opacity 200ms ease;
+  }
+  html[data-about-panel='flying'] .about-shade,
+  html[data-about-panel='held'] .about-shade,
+  html[data-about-panel='flying'] .about-panel > *,
+  html[data-about-panel='flying'] .about-panel__match,
+  html[data-about-panel='held'] .about-panel__top,
+  html[data-about-panel='held'] .about-panel__sub,
+  html[data-about-panel='held'] .about-panel__body {
+    opacity: 0;
+  }
+  html[data-about-panel='flying'] .about-panel,
+  html[data-about-panel='held'] .about-panel {
+    pointer-events: none;
+  }
+  html[data-about-panel='held'] .about-panel__match {
+    pointer-events: auto;
+  }
+  html[data-about-panel='flying'] .about-panel__match {
+    visibility: hidden;
+    transition:
+      opacity 200ms ease,
+      visibility 0s linear 200ms;
+  }
+  html[data-about-panel='held'] .about-panel__top,
+  html[data-about-panel='held'] .about-panel__sub,
+  html[data-about-panel='held'] .about-panel__body {
+    visibility: hidden;
+    transition:
+      opacity 200ms ease,
+      visibility 0s linear 200ms;
+  }
+  /* at the vantage the button and the strength stand over his photograph, often bright sky: one quiet filled bar in
+     the void's dark holds them, the button at its left end (the page's own dress for a control over the island, as
+     the toy's prompt has it, without the blur) */
+  .about-panel__match {
+    border-radius: 999px;
+    transition:
+      opacity 200ms ease,
+      background-color 200ms ease,
+      padding 0s;
+  }
+  html[data-about-panel='held'] .about-panel__match {
+    display: inline-flex;
+    margin-left: -6px;
+    padding: 6px 22px 6px 6px;
+    background: rgb(9 11 14 / 0.66);
+  }
+  html[data-about-panel='held'] .about-panel__blend {
+    text-shadow: none;
+  }
+
+  /* a phone: the panel takes the whole window, the island dim behind it */
+  @media (max-width: 719px) {
+    .about-layer {
+      --about-col: auto;
+    }
+    .about-shade {
+      background: rgb(9 11 14 / 0.88);
+    }
+    .about-panel {
+      left: 0;
+      right: 0;
+      width: auto;
+      padding: 0 var(--edge-x);
+    }
+    .about-panel__head {
+      padding-top: calc(var(--edge) + env(safe-area-inset-top, 0px));
+    }
+    .about-panel__title {
+      font-size: 32px;
+    }
+    .about-panel__sub {
+      margin-top: 10px;
+      font-size: 15px;
+    }
+    .about-panel__match {
+      margin-top: 16px;
+    }
+    .about-panel__body {
+      margin-top: 28px;
+      margin-right: calc(var(--edge-x) * -1);
+      padding: 0 var(--edge-x) calc(var(--edge) + env(safe-area-inset-bottom, 0px)) 0;
+    }
+    .about-panel__part {
+      margin-top: 34px;
+      font-size: 20px;
+    }
+    /* the before and the after one above the other, each the column's width */
+    .about-panel__pair {
+      grid-template-columns: 1fr;
+      gap: 18px;
+    }
+  }
+  @media (hover: none) and (pointer: coarse) {
+    .about-panel__close {
+      position: relative;
+    }
+    .about-panel__close::after {
+      content: '';
+      position: absolute;
+      inset: -10px -10px;
+    }
+  }
+
+  /* ---- the kit (styles/tokens.css, on the islands page's dark ground, lab/islands.astro): the page's inks are the
+     kit's text and de-emphasis steps (the headings and text already read --serif and --sans, the kit's faces); every
+     button the kit's quiet filled button (the dark ground's fill and label, radius 8 px, a step lighter under a
+     pointer over 120 ms, the one weight); the credits' links the accent as a word. At the vantage the bar that holds
+     the button and the strength is the ground's darkest step, so the button stands a step lighter on it.
+     ?kit=0 (data-kit-off, components/Wordmark.astro) leaves all of this out. */
+  html:not([data-kit-off]) .about-layer {
+    --ink: var(--g12);
+    --ink-muted: var(--g11);
+  }
+  html:not([data-kit-off]) :is(.about-panel__go, .about-panel__close, .about-zoom__close) {
+    padding: var(--s-2) var(--s-4);
+    border: 0;
+    border-radius: var(--button-radius);
+    background: var(--button-bg);
+    color: var(--button-ink);
+    font: var(--weight) var(--t-small) / var(--lh-small) var(--font-text);
+    letter-spacing: 0;
+    text-decoration: none;
+    text-shadow: none;
+    transition: background-color var(--dur-1) var(--ease);
+  }
+  html:not([data-kit-off]) .about-panel__enlarge {
+    padding: 3px var(--s-3);
+    border-radius: var(--button-radius);
+    background: var(--button-bg);
+    color: var(--button-ink);
+    text-decoration: none;
+    transition: background-color var(--dur-1) var(--ease);
+  }
+  @media (hover: hover) {
+    html:not([data-kit-off]) :is(.about-panel__go, .about-panel__close, .about-zoom__close, .about-panel__enlarge):hover {
+      background: var(--button-bg-hover);
+      color: var(--button-ink);
+    }
+  }
+  /* The calm landing (islands.astro, html[data-calm]; ?landing=r1 keeps the kit's boxes above): the panel's controls as
+     the page's own now are, before the kit's boxes: Close and Enlarge as words, and the one button, Show the match, the
+     light round pill Enter is, in the kit's text face at the one weight */
+  html[data-calm]:not([data-kit-off]) :is(.about-panel__close, .about-zoom__close, .about-panel__enlarge) {
+    padding: 6px 0;
+    border-radius: 0;
+    background: none;
+    color: var(--ink-muted);
+    font: var(--weight) var(--t-small) / 1.4 var(--font-text);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+    text-decoration-color: color-mix(in oklab, currentColor 45%, transparent);
+  }
+  html[data-calm]:not([data-kit-off]) .about-panel__enlarge {
+    padding: 0;
+    font-size: 13px;
+  }
+  html[data-calm]:not([data-kit-off]) .about-panel__go {
+    padding: 12px 24px 13px;
+    border-radius: 999px;
+    background: var(--ink);
+    color: var(--g1);
+    font: var(--weight) 15px / 1 var(--font-text);
+    letter-spacing: 0.01em;
+  }
+  @media (hover: hover) {
+    html[data-calm]:not([data-kit-off]) :is(.about-panel__close, .about-zoom__close, .about-panel__enlarge):hover {
+      background: none;
+      color: var(--ink);
+    }
+    html[data-calm]:not([data-kit-off]) .about-panel__go:hover {
+      background: var(--over-ink);
+      color: var(--g1);
+    }
+  }
+  html:not([data-kit-off]) :is(.about-panel__from, .about-panel__sources) a {
+    color: var(--link);
+    text-decoration-color: var(--link-underline);
+    text-underline-offset: var(--underline-offset);
+    transition:
+      color var(--dur-1) var(--ease),
+      text-decoration-color var(--dur-1) var(--ease);
+  }
+  html:not([data-kit-off]) :is(.about-panel__from, .about-panel__sources) a:focus-visible {
+    color: var(--link-hover);
+    text-decoration-color: currentColor;
+  }
+  @media (hover: hover) {
+    html:not([data-kit-off]) :is(.about-panel__from, .about-panel__sources) a:hover {
+      color: var(--link-hover);
+      text-decoration-color: currentColor;
+    }
+  }
+  /* the kit Figure's caption keeps the panel's own measure (the column's), so Enlarge stays at its right edge */
+  .about-panel__fig .kit-figure__caption {
+    max-width: none;
+  }
+  /* ?kit=0: no registration marks */
+  html[data-kit-off] .about-panel__fig .kit-figure__reg {
+    display: none;
+  }
+  html:not([data-kit-off])[data-about-panel='held'] .about-panel__match {
+    border-radius: var(--r-3);
+    background: color-mix(in oklab, var(--g1) 88%, transparent);
+  }
+</style>

@@ -1,0 +1,7 @@
+# Cloudflare Pages redirects, copied into the build by tools/ship/deploy.sh beside _headers. Two rooms renamed on
+# October 29, 2026 (High places is Elevation, Sand to sea is Arrakis): their old addresses answer 301. The old pages forward
+# too, query and fragment kept (components/Forward.astro), for a server that reads no _redirects.
+/photography/high-places /photography/elevation/ 301
+/photography/high-places/ /photography/elevation/ 301
+/photography/sand-to-sea /photography/arrakis/ 301
+/photography/sand-to-sea/ /photography/arrakis/ 301

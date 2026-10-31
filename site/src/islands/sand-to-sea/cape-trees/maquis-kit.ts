@@ -1,0 +1,367 @@
+// Sand to sea: the cape's maquis grown by the plant kit (round five, s2s-plants), behind ?plants=kit (cape-trees.ts).
+// The six species of maquis.ts (round four, maquis-kit), placed from the survey's shrub crowns in cape-trees.json,
+// drawn as the kit draws Wyoming's sage and Australia's heath: every leaf a triangle on grown wood, thinned by device
+// pixels per metre, far off a card painted from the same library plant, each plant's own shade on the ground.
+//
+// THE FRAME (as mountKitPines): the kit's east is world x, its north world -z, so a world point and a kit point are
+// the same numbers (x, y, z) and the plants are mounted unturned. The wind's bearing is given in that frame.
+//
+// WHERE THEY STAND. A shrub crown is a circle packed into the orthophoto's maquis cover (the dark clumps), radius r,
+// height h (measured where the survey sees it, else 0.9 r), its colour from above. Each is grown as:
+//   - its core: one to several of the woody shrubs that make the dark clumps (lentisk, rosemary, joint pine; the cover
+//     table's 30 : 7.5 : 12.5), one species leading in each clump and the others among it, darker crowns more
+//     lentisk, paler and bluer more joint pine; spread over the footprint so they merge into one mass with a lumpy
+//     outline (the heath's drift: a ragged rim, smaller and lower towards it);
+//   - its rim: the small plants of the open garriga round the clumps (carritx, the spiny cushions, Helichrysum; the
+//     table's share by plants), so a clump's outline breaks into the pale ground as on the knoll in his 009 and 004.
+// A crown the survey measures 2.2 m or taller is the stunted pine scrub (the trees kit's ALEPPO_SCRUB: cape-trees.ts
+// takes it), with its rim here.
+// Colour: the crown's lightness from above sets the plants' value, its green against grey their hue, each plant
+// with its own jitter about it.
+import { Vector3, type Camera, type PerspectiveCamera } from 'three/webgpu';
+import * as THREE from 'three/webgpu';
+import { createPlants, leeYaw, placeFromRecords, warmLibrary, type LibrarySpec, type PlantRecord, type Plants, type Species } from '../../kit/plants';
+import type { IslandContext } from '../../types';
+import { maxDetail } from '../../detail';
+import { CAPE_SHARE, LENTISK_MOUND, MAQUIS_LIBRARY } from './maquis';
+
+const _q = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
+const num = (k: string, d: number) => { const v = Number(_q.get(k)); return _q.has(k) && Number.isFinite(v) ? v : d; };
+
+/** The kit's cuts and budget for the cape (device px per metre; triangles a frame); lab: ?kitPx, ?kitGrassPx, ?kitTris */
+export const MAQUIS_KIT = { shrubPx: num('kitPx', 1.5), grassPx: num('kitGrassPx', 40), triangles: num('kitTris', maxDetail(_q) ? 40_000_000 : 1_000_000) };
+/** A factor on every plant's size on screen as the level of detail sees it (lab: ?maquisDetail). Without far cards a
+ *  shrub at the seat's 300 m keeps a dozen blades drawn large, and the knoll read half as covered as from the cards
+ *  or his 004; at 2 it keeps four times as many. */
+const DETAIL = num('maquisDetail', 2);
+/** MAX DETAIL (detail.ts): the maquis chosen as if the picture were this many times as tall again, on every frame the
+ *  camera moves in, within 40M triangles (MAQUIS_KIT) */
+const MAX_TIMES = 3;
+/** THE DETAIL RUNGS (governor.ts): at rung n the maquis chosen as if the picture were RUNG_TIMES[n] times as tall
+ *  again, within RUNG_TRIS[n] times MAQUIS_KIT's budget (was 1 and 1: DETAIL, within 1M), taken up by the next
+ *  selection (the driver, below); max detail's MAX_TIMES and 40M win */
+const RUNG_TIMES = [1, 1.5, 2];
+const RUNG_TRIS = [1, 1.5, 2.5];
+/** a crown measured this tall or taller is the pine scrub (the trees kit), not maquis; lab: ?scrubOver */
+export const SCRUB_OVER = num('scrubOver', 2.2);
+/** the footprint a crown's plants spread over, as a share of its radius (the circles leave gaps in the cover, and a
+ *  kit plant is open at its rim where today's dome is solid: at 1.2 the kit's cover from the seat and at 300 m was a
+ *  third under today's; at 1.45 from the seat within 4%, at 100 m 14% over and at 300 m 18% under; round five, s2s-plants-2) */
+const FILL = num('maquisFill', 1.45);
+/** each plant's shade on the ground (lab: ?maquisShade=0 leaves it out); its depth in the sun's light (a factor on
+ *  the key's share, ?shadeK) and under the crown (?underCrown) */
+const SHADE = _q.get('maquisShade') !== '0';
+const SHADE_K = num('shadeK', 1);
+const UNDER_CROWN = num('underCrown', 0.78);
+/** a footprint this wide in radius (m) or wider is a big clump: lentisk-led, three plants (lab: ?bigClump) */
+const BIG = num('bigClump', 2.4);
+/** a lentisk wanted taller than this share of its width is grown as a mound (LENTISK_MOUND; lab: ?moundOver). At 0.36
+ *  the survey's median clump (as tall as its radius, so about 0.4 of the footprint) is a mound, as in his 004; the
+ *  wind-cut tables stay for the low, wide ones. */
+const MOUND_OVER = num('moundOver', 0.36);
+/** how many rim plants a metre of a clump's edge carries (lab: ?rim) */
+const RIM_PER_M = num('rim', 0.6);
+
+/**
+ * The island's grade on the six species' leaves (sRGB factors on red, green, blue; lab: ?maquisGrade=r,g,b). The
+ * colours of maquis.ts were fitted to lone crowns on the study page; on the cape, under the island's sky and seen
+ * thinned to their lit shell from 100 m, they came out lighter and bluer than his frames (100 m: mean 52,60,53, b/g
+ * 0.89, against 009's lentisk 40,50,41 and 004's olive): the leaves a little darker and their blue cut.
+ */
+const GRADE = (() => { const v = (_q.get('maquisGrade') ?? '').split(',').map(Number); return v.length === 3 && v.every(Number.isFinite) ? v : [0.95, 0.93, 0.8]; })();
+const LEAFY = new Set(['leaf', 'inner', 'needle', 'blade']);
+const graded = (sp: Species): Species => ({
+  ...sp,
+  colours: Object.fromEntries(Object.entries(sp.colours).map(([k, pair]) => [k, LEAFY.has(k)
+    ? (pair as unknown as number[][]).map((c) => c.map((v, i) => Math.round(Math.min(255, v * GRADE[i]))))
+    : pair])) as Species['colours'],
+});
+/** the library the cape grows: maquis.ts's six, graded for the island, and the lentisk grown up as mounds (seven of
+ *  them, 1.5 to 4.8 m: the clumps the survey measures as tall as their radius) */
+export const CAPE_MAQUIS_LIBRARY: LibrarySpec = {
+  ...MAQUIS_LIBRARY,
+  entries: [...MAQUIS_LIBRARY.entries, { species: LENTISK_MOUND, count: num('mounds', 7) }].map((e) => ({ ...e, species: graded(e.species) })),
+};
+
+/** Whether the survey measured this crown's height (else it is the packing's 0.45 of its width) */
+export const measured = (h: number, r: number) => Math.abs(h - 0.9 * r) > 0.011;
+
+/** Begin growing the maquis' library in the kit's workers now (cape-trees.ts calls it at import under ?plants=kit). */
+export function warmMaquis(): void {
+  warmLibrary(CAPE_MAQUIS_LIBRARY);
+}
+
+/** a crown's own number in 0..1, the same wherever it is asked for */
+const own = (x: number, z: number, s: number) => { const v = Math.sin(x * 12.9898 + z * 78.233 + s * 37.719) * 43758.5453; return v - Math.floor(v); };
+const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+
+/** the core's species, their cover weights (the table) and the width one plant of each covers (its library's upper reach) */
+const CORE: { name: string; cover: number; width: number }[] = [
+  { name: 'lentisk', cover: 30, width: 2.6 },
+  { name: 'joint-pine', cover: 12.5, width: 1.4 },
+  { name: 'rosemary', cover: 7.5, width: 1.4 },
+];
+/** the rim's species by plants (CAPE_SHARE's own ratios among the three) */
+// (Helichrysum at 0.3 of its share: it is the crest's and the cliff edge's, and its gold heads were the loudest thing at
+// 300 m; with the clumps filled, a gold speck still stood at every other clump's rim from the seat, where his 004 has none)
+const RIM = ['carritx', 'spiny-cushion', 'helichrysum'].map((name) => ({ name, share: CAPE_SHARE[name] * (name === 'helichrysum' ? num('helichrysum', 0.3) : 1) }));
+const RIM_SUM = RIM.reduce((a, s) => a + s.share, 0);
+
+export interface MaquisCrown { x: number; z: number; r: number; h: number; rgb: [number, number, number]; scrub: boolean }
+
+/**
+ * The records for the kit from the shrub crowns (world metres; the kit's (east, north) is (x, -z)).
+ * windFromKit: the bearing the wind blows from in the kit's frame (the shorn lentisk turns its lee to it).
+ */
+export function maquisRecords(crowns: MaquisCrown[], windFromKit: number): { records: PlantRecord[]; bySpecies: Record<string, { plants: number; cover: number }> } {
+  const records: PlantRecord[] = [];
+  const bySpecies: Record<string, { plants: number; cover: number }> = {};
+  const add = (r: PlantRecord) => {
+    records.push(r);
+    const s = (bySpecies[r.species!] ??= { plants: 0, cover: 0 });
+    s.plants++; s.cover += Math.PI * (r.width / 2) ** 2;
+  };
+  // the crowns' tone from above: the median lightness and green-over-grey (layout t: lightness 62 to 108, median 88)
+  const lum = crowns.map((c) => 0.2126 * c.rgb[0] + 0.7152 * c.rgb[1] + 0.0722 * c.rgb[2]).sort((a, b) => a - b);
+  const L0 = lum[lum.length >> 1] ?? 88;
+  const green = (c: MaquisCrown) => c.rgb[1] / Math.max(1, (c.rgb[0] + c.rgb[2]) / 2);
+  const gs = crowns.map(green).sort((a, b) => a - b);
+  const G0 = gs[gs.length >> 1] ?? 1.07;
+  const coverSum = CORE.reduce((a, s) => a + s.cover, 0);
+  for (const c of crowns) {
+    const { x, z, r } = c;
+    const R = r * FILL;
+    const L = 0.2126 * c.rgb[0] + 0.7152 * c.rgb[1] + 0.0722 * c.rgb[2];
+    // value: -1 darker .. 1 lighter; hue: -1 greyer .. 1 greener
+    const val = clamp((L - L0) / 30, -0.7, 0.7), hue = clamp((green(c) - G0) * 8, -0.7, 0.7);
+    if (!c.scrub) {
+      // the leading species: by the cover table, darker crowns more lentisk, paler and bluer ones more joint pine; a
+      // clump over 4 m across is lentisk whatever its tone (the bulk of the large dark clumps; the small woody species
+      // stop at 1.8 m and would leave it a ring of sprigs)
+      const w = CORE.map((s) => s.cover / coverSum * (s.name === 'lentisk' ? 1 - 0.6 * val : s.name === 'joint-pine' ? 1 + 0.6 * val - 0.4 * hue : 1));
+      const pick = (u: number) => { const t = w.reduce((a, b) => a + b, 0); let acc = 0; for (let i = 0; i < w.length; i++) { acc += w[i] / t; if (u < acc) return CORE[i]; } return CORE[CORE.length - 1]; };
+      const lead = R >= BIG ? CORE[0] : pick(own(x, z, 1));
+      const plant = (e: number, nn: number, sp: string, wk: number, hk: number, tone = 0.5) => add({
+        east: e, north: nn, species: sp, width: wk, height: hk,
+        yaw: leeYaw(windFromKit, (own(e, nn, 1) - 0.5) * 0.9), hue: clamp(hue + (own(e, nn, 11) - 0.5) * tone, -1, 1), value: clamp(val + (own(e, nn, 12) - 0.5) * tone, -1, 1),
+      });
+      // the crown's height: the survey's where it measured one, else the packing's 0.9 of the radius
+      const H = c.h;
+      if (lead.name === 'lentisk') {
+        // the crown's footprint and height met by one to three lentisks: one plant to a clump under 2.9 m across,
+        // two to 4.8 m, three over; each as wide as the share of the disc it covers (their union the disc, the outline
+        // lumpy where they meet), the first the tallest. A plant wanted taller than 0.45 of its width is a mound.
+        const k = R < 1.45 ? 1 : R < BIG ? 2 : 3;
+        const ws = 2 * R * [0.98, 0.76, 0.64][k - 1], off = R * [0, 0.27, 0.42][k - 1];
+        const a0 = own(x, z, 7) * 6.283;
+        for (let i = 0; i < k; i++) {
+          const a = a0 + (i * 6.283) / k + (own(x, z, 40 + i) - 0.5) * 0.6;
+          const e = x + Math.cos(a) * off * (0.85 + 0.3 * own(x, z, 50 + i)), nn = -z + Math.sin(a) * off * (0.85 + 0.3 * own(x, z, 60 + i));
+          const wk = ws * (0.9 + 0.2 * own(e, nn, 9));
+          const hk = Math.max(0.35, H * (i === 0 ? 0.92 + 0.14 * own(e, nn, 5) : 0.74 + 0.2 * own(e, nn, 5)));
+          plant(e, nn, hk > MOUND_OVER * wk ? 'lentisk-mound' : 'lentisk', wk, Math.min(hk, wk * 0.62));
+        }
+        // a mixed clump (as lentisk with rosemary in 009): one or two of the small woody species at its edge, inside
+        const m = R < 1.2 ? (own(x, z, 70) < 0.35 ? 1 : 0) : 1 + (own(x, z, 71) < 0.5 ? 1 : 0);
+        for (let i = 0; i < m; i++) {
+          const a = a0 + 3.14159 / Math.max(1, k) + i * 2.4 + (own(x, z, 80 + i) - 0.5);
+          const rr = R * (0.55 + 0.3 * own(x, z, 90 + i));
+          const e = x + Math.cos(a) * rr, nn = -z + Math.sin(a) * rr;
+          const sp = pick(own(e, nn, 4)).name === 'rosemary' || own(e, nn, 6) < 0.4 ? 'rosemary' : 'joint-pine';
+          const wk = Math.min(1.5, Math.max(0.7, R * (0.55 + 0.35 * own(e, nn, 9))));
+          plant(e, nn, sp, wk, Math.max(0.3, Math.min(H * (0.6 + 0.25 * own(e, nn, 5)), wk * 0.72)));
+        }
+      } else {
+        // a clump led by the small woody species (rosemary, joint pine; at most 1.8 m across): packed over the
+        // footprint to merge (0.95 of the area), each its own size, the middle ones the crown's height
+        const wl = Math.min(lead.width, 2 * R);
+        const n = 2 * R <= wl * 1.1 ? 1 : Math.ceil(((2 * R) / wl) ** 2 * 0.95);
+        for (let k = 0; k < n; k++) {
+          const edge = n === 1 ? 0 : Math.sqrt((k + own(x, z, 13 + k)) / n);
+          const a = k * 2.39996 + own(x, z, 7) * 6.283, rr = (R - wl * 0.38) * edge;
+          const e = x + Math.cos(a) * rr, nn = -z + Math.sin(a) * rr;
+          // one in four of a clump's plants is another core species (a lentisk among the rosemary)
+          const sp = n > 1 && own(e, nn, 3) < 0.25 ? pick(own(e, nn, 4)) : lead;
+          const wk = n === 1 ? Math.max(0.9, 2 * R * 0.95) : Math.max(0.8, Math.min(sp.width, wl) * (0.8 + 0.4 * own(e, nn, 9)) * (1 - 0.2 * Math.max(0, edge - 0.6) / 0.4));
+          const hk = H * (0.85 + 0.25 * own(e, nn, 5)) * (1 - 0.25 * edge);
+          plant(e, nn, sp.name, wk, Math.max(0.25, Math.min(hk, wk * 0.8)));
+        }
+      }
+    }
+    // the rim: the small garriga plants round the clump, its outline broken into the pale ground
+    const m = Math.round(2 * Math.PI * R * RIM_PER_M * (0.6 + 0.8 * own(x, z, 21)));
+    for (let k = 0; k < m; k++) {
+      const a = (k / Math.max(1, m)) * 6.283 + own(x, z, 23 + k) * 1.2;
+      const rr = R * (0.85 + 0.45 * own(x, z, 31 + k));
+      const e = x + Math.cos(a) * rr, nn = -z + Math.sin(a) * rr;
+      const u = own(e, nn, 2) * RIM_SUM;
+      let acc = 0, sp = RIM[0];
+      for (const s of RIM) { acc += s.share; if (u < acc) { sp = s; break; } }
+      const wk = sp.name === 'carritx' ? 0.7 + 0.6 * own(e, nn, 9) : sp.name === 'spiny-cushion' ? 0.25 + 0.55 * own(e, nn, 9) : 0.3 + 0.5 * own(e, nn, 9);
+      add({ east: e, north: nn, species: sp.name, width: wk, yaw: leeYaw(windFromKit, (own(e, nn, 1) - 0.5) * 2), hue: clamp(hue * 0.5 + (own(e, nn, 11) - 0.5) * 0.6, -1, 1), value: clamp(val * 0.5 + (own(e, nn, 12) - 0.5) * 0.6, -1, 1) });
+    }
+  }
+  return { records, bySpecies };
+}
+
+export interface MaquisKit {
+  plants: Plants;
+  ready: Promise<void>;
+  frame(dt: number, t: number): void;
+  info: { crowns: number; records: number; bySpecies: Record<string, { plants: number; cover: number }>; placeMs: number; holdMs: number; readyAt: number };
+  /** (lab) the records as placed */
+  records: PlantRecord[];
+  stats(): ReturnType<Plants['stats']> & { selections: number; lastMs: number; worstMs: number };
+}
+
+/**
+ * The maquis on the cape as the kit's plants (cape-trees.ts under ?plants=kit). Held for the reveal on the kit's
+ * `ready` as the heath is (australia/heath/kit.ts): the library grown in its workers, the far pictures taken, the
+ * opening view's cells and far blocks laid, every near draw shown once for the compile, so nothing pops in after the
+ * island appears.
+ */
+export function mountKitMaquis(crowns: MaquisCrown[], o: { heightAt: (x: number, z: number) => number; windTo: [number, number]; windMs: number }, ctx: IslandContext, parent: THREE.Object3D): MaquisKit {
+  const t0 = performance.now();
+  const [wx, wz] = o.windTo;
+  const fromDeg = (((Math.atan2(-wx, wz) * 180) / Math.PI) + 360) % 360;
+  const { records, bySpecies } = maquisRecords(crowns, fromDeg);
+  let e0 = Infinity, n0 = Infinity, e1 = -Infinity, n1 = -Infinity;
+  for (const r of records) { e0 = Math.min(e0, r.east); n0 = Math.min(n0, r.north); e1 = Math.max(e1, r.east); n1 = Math.max(n1, r.north); }
+  const bounds: [number, number, number, number] = records.length ? [e0 - 2, n0 - 2, e1 + 2, n1 + 2] : [0, 0, 0, 0];
+  const placement = placeFromRecords(records, CAPE_MAQUIS_LIBRARY, bounds);
+  const sd = ctx.sunDirection;
+  const plants = createPlants({
+    library: CAPE_MAQUIS_LIBRARY,
+    placement,
+    heightAt: (e, n) => o.heightAt(e, -n),
+    bounds,
+    wind: { speed: o.windMs, fromDeg },
+    sun: [sd.x, -sd.z, sd.y],
+    minPx: MAQUIS_KIT.shrubPx,
+    grassPx: MAQUIS_KIT.grassPx,
+    triangles: MAQUIS_KIT.triangles,
+    groundShade: SHADE,
+    ground: ctx, // (the shade laid on the engine's ground: kit/plants/ground-shade.ts)
+    // No far cards (lab: ?maquisFar=1 brings them back). With them, from the sea at 2 to 20 m the clifftops' maquis
+    // went: the cards' cut rises where the sight line grazes the ground (materials.ts grazeCut) and the eye there is
+    // below every foot; under the cut by hand (cuts.minPx 0.19) they came back as cards seen edge-on, straight-edged.
+    // Every plant drawn as itself, thinned by the budget, the clifftops keep their plants, and the orbit is 2 draws
+    // where the cards' static blocks were some 270 (orbit: 21,000 plants, 296,000 triangles, a selection 2 ms).
+    far: _q.get('maquisFar') === '1',
+  });
+  plants.object.name = 'cape maquis (kit)';
+  parent.add(plants.object);
+  ctx.onDispose(() => plants.dispose());
+  const placeMs = performance.now() - t0;
+  const info = { crowns: crowns.length, records: records.length, bySpecies, placeMs, holdMs: 0, readyAt: 0 };
+
+  const camera = ctx.camera as PerspectiveCamera;
+  // THE DETAIL RUNGS (governor.ts): the rung the driver's next selection is made for (RUNG_TIMES, RUNG_TRIS)
+  let rung = ctx.governor.detail;
+  ctx.onDispose(ctx.governor.onDetail((level) => { rung = level; }));
+  const drive = driver(plants, camera, ctx.detailMax, () => rung);
+  ctx.onDispose(ctx.pending(() => plants.stats().pending));
+  if (ctx.detailMax) ctx.lifted(`sand to sea maquis: chosen as if the picture were ${DETAIL * MAX_TIMES}x as tall, every frame, within ${MAQUIS_KIT.triangles / 1e6}M triangles (was ${DETAIL}x, on rest or 400 ms, within 1M)`);
+  const ready = plants.ready.then(async () => {
+    const t1 = performance.now();
+    info.readyAt = t1;
+    plants.prime(ctx.renderer as unknown as Parameters<Plants['prime']>[0]);
+    ctx.rig.frameTop = ctx.frame.top;
+    ctx.rig.update(0);
+    camera.updateMatrixWorld();
+    const px = Math.round(window.innerHeight * Math.min(window.devicePixelRatio || 1, 2));
+    for (let i = 0; i < 600; i++) {
+      plants.update(0, 0, camera, px);
+      if (plants.stats().pending === 0) break;
+      await new Promise((r) => setTimeout(r, 0));
+    }
+    plants.forCompile();
+    info.holdMs = performance.now() - t1;
+  });
+  ctx.hold(ready);
+  const sun = new Vector3().copy(sd);
+  // The shade's light (as the pines': mountKitPines, and the bend's trees): in a plant's shadow the ground keeps the
+  // sky's fill and loses the key, the key's share of the two at most a half; under a crown 0.78 of the open sky. The
+  // kit's own (0.75 of the light lost, 0.45 under the crown) made every clump's shade near black, and where a low
+  // evening sun stretches a tall mound's square out over a road cut it stood in the air as a dark smudge on the walls.
+  const share = () => {
+    const key = ctx.sun.color.clone().multiplyScalar(ctx.sun.intensity * Math.max(0.05, sun.y));
+    const fill = ctx.fill.color.clone().multiplyScalar(ctx.fill.intensity);
+    const s = (k: 'r' | 'g' | 'b'): number => SHADE_K * Math.min(0.5, key[k] / Math.max(1e-6, key[k] + fill[k]));
+    plants.uniforms.sunShare.value.set(s('r'), s('g'), s('b'));
+  };
+  share();
+  plants.uniforms.underCrown.value = UNDER_CROWN;
+  return {
+    plants,
+    ready,
+    info,
+    records,
+    frame(dt, t) {
+      if (!sun.equals(ctx.sunDirection)) { sun.copy(ctx.sunDirection); plants.setSun(sun.x, -sun.z, sun.y); share(); }
+      drive.frame(dt, t);
+      // (the selection is made for a lens 1.25 wider: the draws keep the plants in the camera's own view)
+      plants.cull(camera);
+    },
+    stats: () => ({ ...plants.stats(), ...drive.stats() }),
+  };
+}
+
+/**
+ * When to ask the kit for a new selection (the heath's driver, australia/heath/kit.ts, which is not exported): while
+ * it fills, once the camera has rested 160 ms, or every 400 ms while it travels far; each selection made for a view a
+ * quarter wider than the camera's, so a turn shows plants already chosen. A change of the detail rung (`rung`) is a
+ * selection owed, as a move is: made once the camera rests (at once if it is resting), or on the 400 ms while it travels.
+ */
+function driver(plants: Plants, camera: PerspectiveCamera, max = false, rung: () => number = () => 0): { frame: (dt: number, t: number) => void; stats: () => { selections: number; lastMs: number; worstMs: number } } {
+  const WIDE = 1.25;
+  const lens = new (camera.constructor as new () => PerspectiveCamera)();
+  let seen: number[] = [];
+  const at = new Vector3(), atC = new Vector3(NaN, NaN, NaN), fwd = new Vector3(), fwdC = new Vector3();
+  let fovC = 0, aspC = 0, moved = 0, chosen = -1e9, stale = true, selections = 0, lastMs = 0, worstMs = 0, rungC = max ? 0 : rung();
+  const RAD = Math.PI / 180;
+  const frame = (dt: number, t: number): void => {
+    plants.uniforms.time.value = t;
+    const now = performance.now();
+    const m = camera.matrixWorld.elements;
+    if (seen.length !== 16 || m.some((v, i) => v !== seen[i])) { seen = Array.from(m); moved = now; stale = true; }
+    if (camera.fov !== fovC || camera.aspect !== aspC) stale = true;
+    // (THE DETAIL RUNGS: max detail keeps its own)
+    const r = max ? 0 : rung();
+    if (r !== rungC) { rungC = r; stale = true; }
+    const st = plants.stats();
+    if (!st.ready) return;
+    const filling = st.pending > 0 || selections === 0;
+    // (MAX DETAIL: on every frame the camera has moved in; a capture's stepped clock never rests)
+    let due = filling || (max && stale);
+    if (!due && stale) {
+      at.setFromMatrixPosition(camera.matrixWorld);
+      fwd.set(-m[8], -m[9], -m[10]);
+      const far = at.distanceTo(atC) > 0.05 * Math.max(20, at.length()) || fwd.dot(fwdC) < Math.cos(4 * RAD) || camera.fov !== fovC || camera.aspect !== aspC;
+      due = now - moved > 160 || (far && now - chosen > 400);
+    }
+    if (!due) return;
+    lens.projectionMatrix.copy(camera.projectionMatrix);
+    lens.projectionMatrix.elements[0] /= WIDE;
+    lens.projectionMatrix.elements[5] /= WIDE;
+    lens.projectionMatrixInverse.copy(lens.projectionMatrix).invert();
+    lens.matrixAutoUpdate = false;
+    lens.matrix.copy(camera.matrixWorld);
+    lens.matrixWorld.copy(camera.matrixWorld);
+    // THE DETAIL RUNGS (governor.ts): 1.5x as tall again and 1.5M at rung 1, 2x and 2.5M at 2 (was 1x, 1M at 0)
+    plants.debug.detail = WIDE * DETAIL * (max ? MAX_TIMES : RUNG_TIMES[rungC] ?? 1);
+    if (!max) plants.budget.triangles = Math.round(MAQUIS_KIT.triangles * (RUNG_TRIS[rungC] ?? 1));
+    const t0 = performance.now();
+    plants.update(dt, t, lens as Camera);
+    lastMs = performance.now() - t0;
+    if (!filling && lastMs > worstMs) worstMs = lastMs;
+    selections++;
+    chosen = now;
+    atC.setFromMatrixPosition(camera.matrixWorld);
+    fwdC.set(-m[8], -m[9], -m[10]);
+    fovC = camera.fov;
+    aspC = camera.aspect;
+    stale = false;
+  };
+  return { frame, stats: () => ({ selections, lastMs, worstMs }) };
+}

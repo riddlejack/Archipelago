@@ -1,0 +1,332 @@
+---
+// Lab: Holy Cities, the candles of the Holy Sepulchre, as the room shows them since October 5, 2026: the opener, the
+// opening picture (a window high and the window's width, under the empty rail too, moving with the page, its title in
+// its dark) and the black after it, the Holy Sepulchre's photographs in the room's rows on black with the small candles
+// hanging in the black round them (_candles-lights.ts), then the ending: the candles once more, smaller, round the
+// link to the next room. The scene is photography/holy-cities/_candles.ts (what is sampled and what is drawn:
+// _candles-data.ts); this page supplies the two boxes and the text to keep clear. The room mounts the same scene
+// through photography/holy-cities/_light.ts. The photographs are the site's own content, untouched, as real <img>.
+// The rail is an empty column of the room's width.
+//   ?p=0..1     opens at that share of the way from the top to the candles photograph
+//   ?t=12.5     pins the clock (seconds; the candles lit)
+//   ?candles=still   the reduced-motion frame
+//   ?tier=0..4  holds the governor's tier
+import { content, srcset, type Photo } from '../../lib/content';
+import { NEXT_ROOM_HREF, NEXT_ROOM_TITLE, PHOTO } from '../photography/holy-cities/_room';
+import { ENDING_SCREENS, PASSAGE_SCREENS } from '../photography/holy-cities/_candles';
+
+const byId = new Map(content.photos.map((p) => [p.id, p]));
+const get = (id: string): Photo => {
+  const p = byId.get(id);
+  if (!p) throw new Error(`holy-cities-lights: no photograph ${id}`);
+  return p;
+};
+const pic = (p: Photo) => ({ p, ar: p.width / p.height, largest: [...p.renditions.sizes].sort((a, b) => b.w - a.w)[0], alt: p.title ?? p.place });
+const dome = pic(get(PHOTO.domeFromBelow));
+const candles = pic(get(PHOTO.candles));
+const rows = [
+  { max: '1000vh', cells: [PHOTO.goldWindow, PHOTO.tealScarf].map((id) => pic(get(id))) },
+  { max: '96vh', cells: [PHOTO.priest, PHOTO.candleProcession].map((id) => pic(get(id))) },
+].map((r) => ({ ...r, sum: r.cells.reduce((a, c) => a + c.ar, 0) }));
+const COL = 'calc(100vw - clamp(260px, 24vw, 340px))';
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="dark" />
+    <title>Holy Cities: the candles (lab)</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <main class="room">
+      <aside class="rail" aria-hidden="true"></aside>
+      <div class="scroll">
+        <section id="opener">
+          <figure class="photo photo--opener" style={`--ar:${dome.ar.toFixed(4)}`}>
+            <span class="photo__frame" style={`aspect-ratio:${dome.p.width}/${dome.p.height};background:${dome.p.renditions.lqip_hex}`}>
+              <picture>
+                <source type="image/avif" srcset={srcset(dome.p, 'avif')} sizes={`(min-width: 960px) ${COL}, 100vw`} />
+                <source type="image/webp" srcset={srcset(dome.p, 'webp')} sizes={`(min-width: 960px) ${COL}, 100vw`} />
+                <img src={dome.largest.webp} width={dome.p.width} height={dome.p.height} alt={dome.alt} fetchpriority="high" />
+              </picture>
+            </span>
+          </figure>
+        </section>
+
+        <div class="passage" data-passage style={`height:${PASSAGE_SCREENS * 100}vh`}>
+          <div class="hl-title" data-announce data-title style="--pt-k:0; visibility:hidden">
+            <h2 class="hl-title__heading">Church of the Holy Sepulchre</h2>
+            <p class="hl-title__kicker">7 to 9 February 2025 · Jerusalem</p>
+            <p class="hl-title__line">Click the dark to light a candle.</p>
+          </div>
+        </div>
+
+        <section id="holy-sepulchre">
+          <figure class="photo photo--candles" style={`--ar:${candles.ar.toFixed(4)}`}>
+            <span class="photo__frame" data-candles-photo style={`aspect-ratio:${candles.p.width}/${candles.p.height};background:${candles.p.renditions.lqip_hex}`}>
+              <picture>
+                <source type="image/avif" srcset={srcset(candles.p, 'avif')} sizes="100vh" />
+                <source type="image/webp" srcset={srcset(candles.p, 'webp')} sizes="100vh" />
+                <img src={candles.largest.webp} width={candles.p.width} height={candles.p.height} alt={candles.alt} loading="lazy" decoding="async" />
+              </picture>
+            </span>
+          </figure>
+          {
+            rows.map((r) => (
+              <div class="row" style={`--sum:${r.sum.toFixed(4)};--n:${r.cells.length};--maxvh:${r.max}`}>
+                {r.cells.map((c) => (
+                  <figure class="photo row__cell" style={`--grow:${c.ar.toFixed(4)}`}>
+                    <span class="photo__frame" style={`aspect-ratio:${c.p.width}/${c.p.height};background:${c.p.renditions.lqip_hex}`}>
+                      <picture>
+                        <source type="image/avif" srcset={srcset(c.p, 'avif')} sizes={`(min-width: 960px) calc(${COL} * ${(c.ar / r.sum).toFixed(3)}), 100vw`} />
+                        <source type="image/webp" srcset={srcset(c.p, 'webp')} sizes={`(min-width: 960px) calc(${COL} * ${(c.ar / r.sum).toFixed(3)}), 100vw`} />
+                        <img src={c.largest.webp} width={c.p.width} height={c.p.height} alt={c.alt} loading="lazy" decoding="async" />
+                      </picture>
+                    </span>
+                  </figure>
+                ))}
+              </div>
+            ))
+          }
+        </section>
+
+        <section id="ending">
+          <div class="ending" data-ending style={`height:${ENDING_SCREENS * 100}vh`}>
+            <a class="next" href={NEXT_ROOM_HREF}>
+              <span class="next__kicker">Next room</span>
+              <span class="next__title">{NEXT_ROOM_TITLE}</span>
+            </a>
+          </div>
+        </section>
+
+        <footer class="colophon">
+          <p>
+            Each stand of candles repeats one of the three stands in my photograph DSC_7346, its flames at their places across it. Their colours and
+            the lit stone’s are sampled from the same photograph. The church is drawn from that photograph’s left edge (a column on its plinth)
+            repeated in two rows; how many columns, their arches, the floor, where the stands are set along it, the tapers’ lengths and the
+            flames’ motion are drawn, not measured.
+          </p>
+        </footer>
+      </div>
+    </main>
+
+    <script>
+      import { LEAD_SCREENS, mountCandles, type CandleRect } from '../photography/holy-cities/_candles';
+      import { mountFloatLights } from '../photography/holy-cities/_candles-lights';
+
+      history.scrollRestoration = 'manual';
+      const track = document.querySelector<HTMLElement>('[data-passage]')!;
+      const title = document.querySelector<HTMLElement>('[data-title]')!;
+      const ending = document.querySelector<HTMLElement>('[data-ending]')!;
+      const link = ending.querySelector<HTMLElement>('.next')!;
+      const photoEl = document.querySelector<HTMLElement>('[data-candles-photo]')!;
+      const rect = (el: Element): CandleRect[] => {
+        const r = el.getBoundingClientRect();
+        return [{ left: r.left, top: r.top, right: r.right, bottom: r.bottom }];
+      };
+      const docTop = (el: Element) => el.getBoundingClientRect().top + scrollY;
+      const opening = mountCandles(track, { kind: 'opening', title, text: () => (title.style.visibility !== 'hidden' ? rect(title) : []), shade: () => [], feedGovernor: true });
+      const end = mountCandles(ending, { kind: 'ending', text: () => rect(link), litFrom: () => docTop(ending) });
+      const docRect = (el: Element): CandleRect => {
+        const r = el.getBoundingClientRect();
+        return { left: r.left, top: r.top + scrollY, right: r.right, bottom: r.bottom + scrollY };
+      };
+      const frames = [...document.querySelectorAll('.photo__frame')];
+      const sepulchre = [...document.querySelectorAll('#holy-sepulchre .photo__frame')];
+      const desk = matchMedia('(min-width: 960px)');
+      const lights = mountFloatLights({
+        host: track,
+        region: () => ({ top: docTop(track) + Math.round((LEAD_SCREENS + 1) * innerHeight), bottom: Math.max(...sepulchre.map((e) => docRect(e).bottom)) }),
+        photos: () => frames.map(docRect),
+        railText: () => [],
+        railRight: () => (desk.matches ? track.getBoundingClientRect().left : 0),
+      });
+      Object.assign(window, { __candles: opening, __candlesEnd: end, __floatLights: lights });
+      addEventListener('load', () => { opening.relayout(); end.relayout(); lights.relayout(); });
+
+      const p = new URLSearchParams(location.search).get('p');
+      if (p !== null && Number.isFinite(Number(p))) {
+        const go = () => scrollTo(0, Math.min(1, Math.max(0, Number(p))) * docTop(photoEl));
+        go();
+        addEventListener('load', go);
+      }
+    </script>
+  </body>
+</html>
+
+<style is:global>
+  html,
+  body {
+    margin: 0;
+    background: #000;
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    color: #f3efe6;
+    font: 400 14px/1.5 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+  }
+  astro-dev-toolbar {
+    display: none !important;
+  }
+  /* the room's grid: an empty rail, then the column */
+  .room {
+    --rail: clamp(260px, 24vw, 340px);
+    display: grid;
+    grid-template-columns: var(--rail) minmax(0, 1fr);
+    min-height: 100vh;
+    overflow-x: clip;
+  }
+  .rail,
+  .scroll {
+    min-width: 0;
+  }
+  .photo {
+    margin: 0;
+    min-width: 0;
+  }
+  .photo__frame {
+    display: block;
+    position: relative;
+    overflow: hidden;
+    width: 100%;
+  }
+  .photo picture,
+  .photo img {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .photo img {
+    object-fit: cover;
+  }
+  /* the opener, as the room's: the column's full width, never taller than the window allows */
+  .photo--opener .photo__frame {
+    width: min(100%, calc((100vh - 5.5rem) * var(--ar)));
+    margin: 0 auto;
+  }
+  #holy-sepulchre {
+    padding-top: 28px;
+  }
+  /* the candles: the full height of the window at the column's left edge */
+  .photo--candles {
+    margin: 0 24px;
+  }
+  .photo--candles .photo__frame {
+    width: min(100%, calc(100vh * var(--ar)));
+  }
+  /* the room's rows: one height, edge to edge; the Holy Sepulchre's start at the column's left edge */
+  .row {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    box-sizing: border-box;
+    width: min(100%, calc(var(--maxvh, 72vh) * var(--sum) + (var(--n) - 1) * 12px + 48px));
+    margin: 12px auto 0 0;
+    padding: 0 24px;
+  }
+  .row__cell {
+    flex: var(--grow) 1 0;
+  }
+  .passage {
+    position: relative;
+  }
+  /* The title as the room's: at the rail title's size and height, pinned there while the scene is behind it; a click
+     in the scene puts it away. */
+  .hl-title {
+    position: sticky;
+    top: 36px;
+    z-index: 1;
+    width: max-content;
+    margin: calc(15vh + 36px) 24px 0;
+    color: #f3efe6;
+    opacity: var(--pt-k, 1);
+    pointer-events: none;
+  }
+  .hl-title__kicker {
+    margin: 0 0 4px;
+    font: 600 12px/1.3 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+  }
+  .hl-title__heading {
+    margin: 0 0 10px;
+    font: 400 44px / 1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    letter-spacing: -0.01em;
+  }
+  .hl-title__line {
+    margin: 0;
+    max-width: 34em;
+    font: 400 16px / 1.45 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  }
+  #ending {
+    padding-top: 70vh;
+  }
+  .ending {
+    position: relative;
+    min-height: 420px;
+  }
+  .next {
+    position: absolute;
+    z-index: 1;
+    left: 18px;
+    top: 32%;
+    padding: 14px 6px;
+    text-decoration: none;
+    color: #f6f2ea;
+  }
+  .next__kicker {
+    display: block;
+    margin: 0 0 6px;
+    font: 600 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+  .next__title {
+    display: block;
+    font: 400 clamp(28px, 2vw, 40px) / 1.1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  }
+  .colophon {
+    padding: 22vh 24px 30vh;
+  }
+  .colophon p {
+    margin: 0;
+    max-width: 62ch;
+    font: 400 14.5px/1.55 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    color: #cfc8ba;
+  }
+  @media (max-width: 959px) {
+    .room {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .rail {
+      display: none;
+    }
+    .photo--candles {
+      margin: 0;
+    }
+    .photo--candles .photo__frame {
+      width: 100%;
+    }
+    .row {
+      flex-direction: column;
+      width: 100%;
+      padding: 0;
+    }
+    .hl-title {
+      top: 6vh;
+      margin: 21vh 16px 0;
+    }
+    .next {
+      left: 10px;
+    }
+    .colophon {
+      padding: 16vh 16px 24vh;
+    }
+  }
+</style>

@@ -1,0 +1,23 @@
+{
+  "what": "HYG v4.4 stars north of declination 25.5 to V 10.0, J2000 positions as published, V magnitude, B-V",
+  "count": 31564,
+  "mag_limit": 10.0,
+  "dec_min": 25.5,
+  "mag0": -1.5,
+  "bytes_per_star": 6,
+  "bytes": 189384,
+  "sha256": "7617dc2772202790ca89bef94dbd9c401a735eb108a3e666e347215cf0c92b13",
+  "source": {
+    "name": "HYG star database v4.4 (Hipparcos, Yale Bright Star, Gliese)",
+    "url": "https://codeberg.org/astronexus/hyg/media/branch/main/data/hyg/CURRENT/hyg_v44.csv.gz",
+    "repo": "https://codeberg.org/astronexus/hyg",
+    "sha256": "00b349893b9a53106dd488d8371e8d2fa586043e500bb3cdb8bff3931682197d",
+    "licence": "CC BY-SA 4.0",
+    "licence_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "notice": "Star positions and magnitudes: HYG database v4.4 (astronexus, codeberg.org/astronexus/hyg), CC BY-SA 4.0",
+    "fetched_at": "2026-09-30T05:19:09Z"
+  },
+  "licence": "CC BY-SA 4.0 (a subset of the HYG database, shared alike)",
+  "derived_at": "2026-10-04T17:55:35Z",
+  "by": "site/src/pages/photography/sand-to-sea/_night-sky-stars.py"
+}

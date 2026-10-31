@@ -1,0 +1,30 @@
+{
+  "$comment": "Written by pipeline/conditions.py at build time from the content set; do not edit by hand.",
+  "story": "abisko-lake",
+  "dataset": {
+    "name": "Astronomy Engine 2.1.19",
+    "doi_url": "https://github.com/cosinekitty/astronomy",
+    "licence": "MIT licence (the library; the results are computed here)",
+    "licence_short": "MIT",
+    "licence_url": "https://github.com/cosinekitty/astronomy/blob/master/LICENSE"
+  },
+  "ledger": [
+    {
+      "id": "day-length",
+      "label": "Day length",
+      "value": "12 h 26 min",
+      "unit": "",
+      "source": "astronomy",
+      "estimated": false,
+      "minutes": 746,
+      "detail": "sunrise 05:39 to sunset 18:05 CET on 21 March 2025, computed over a flat horizon at the photo's point",
+      "sunrise_utc": "2025-03-21T04:39:27Z",
+      "sunset_utc": "2025-03-21T17:05:56Z",
+      "point": {
+        "lat": 68.36116,
+        "lon": 18.85383
+      },
+      "photo": "abisko-20250321-006"
+    }
+  ]
+}

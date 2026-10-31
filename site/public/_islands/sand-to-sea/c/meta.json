@@ -1,0 +1,5567 @@
+{
+  "island": "sand-to-sea",
+  "layout": "c",
+  "name": "the outpost",
+  "what": "Cap de Formentor alone, in the sea: the measured cape from a straight cut through the hill (t's slab x 765) to the tip, 670 m, the sea about 100 m round its other three sides. Nothing is drawn on land. See standIns.",
+  "size": {
+    "L": 670.0,
+    "W": 820.0,
+    "unit": "metres"
+  },
+  "axes": {
+    "x": "along the arc from the dune end (0) to the sea end (L); true bearing 45",
+    "y": "up; metres above the sea (the seabed is negative)",
+    "z": "from the front edge (0) to the back (W); true bearing 315",
+    "handedness": "left-handed as written; every position and vector in this file is in these slab axes unless it sits under `engine`"
+  },
+  "northBearingOfX": 45.0,
+  "north": [
+    0.70711,
+    0.0,
+    0.70711
+  ],
+  "grid": {
+    "heights": {
+      "file": "heights.bin",
+      "meta": "heights.json",
+      "nx": 336,
+      "nz": 411,
+      "cell": 2.0,
+      "dtype": "uint16 little-endian; metres = min_m + value / 65535 * (max_m - min_m)",
+      "order": "the engine's: row 0 is the far edge (z = W), column 0 the left edge (x = 0); samples on the border"
+    },
+    "masks": {
+      "file": "masks.png",
+      "nx": 671,
+      "nz": 821,
+      "cell": 1.0,
+      "order": "row j is z = j * cell from the front edge (image row 0 is z = 0); column i is x = i * cell; the first and last samples sit on the slab's edges",
+      "channels": {
+        "R": "loose sand: dunes, sheets, tongues, ramps, the cove's beach",
+        "G": "vegetation density",
+        "B": "wetness: the wadi's braided threads (about 0.6), the wet beach, the sea (1)"
+      }
+    },
+    "aux": {
+      "file": "aux.png",
+      "nx": 671,
+      "nz": 821,
+      "cell": 1.0,
+      "order": "row j is z = j * cell from the front edge (image row 0 is z = 0); column i is x = i * cell; the first and last samples sit on the slab's edges",
+      "channels": {
+        "R": "road (the measured stretch)",
+        "G": "building footprints",
+        "B": "the cape's rock: the weight of the measured ground (1 on the cape, 0 about 100 m into the foothills)"
+      }
+    },
+    "normal": {
+      "file": "normal.png",
+      "nx": 1341,
+      "nz": 1641,
+      "cell": 0.5,
+      "order": "row j is z = j * cell from the front edge (image row 0 is z = 0); column i is x = i * cell; the first and last samples sit on the slab's edges",
+      "encoding": "RGB = (n * 0.5 + 0.5) * 255, n the ground's unit normal in slab axes (x, y up, z); in the engine's world it is (vx, vy, -vz)"
+    },
+    "canopy": {
+      "file": "canopy.png",
+      "nx": 1341,
+      "nz": 1641,
+      "cell": 0.5,
+      "order": "row j is z = j * cell from the front edge (image row 0 is z = 0); column i is x = i * cell; the first and last samples sit on the slab's edges",
+      "encoding": "grey 8-bit: metres of canopy over the bare earth = value * 0.1 (to 25.5 m); the 50 cm surface model less the bare-earth model, on the measured cape's land only (0 elsewhere)",
+      "classes": {
+        "trees": "over about 1.5 m",
+        "shrubs": "0.3 to 1.5 m"
+      },
+      "readBy": "nothing yet (the pines and scrub task)"
+    }
+  },
+  "engine": {
+    "upBearingDeg": 315.0,
+    "farEdge": "z = W",
+    "leftEdge": "x = 0",
+    "sizeM": [
+      670.0,
+      820.0
+    ],
+    "worldFromSlab": "X = x - L / 2, Y = y, Z = W / 2 - z",
+    "vectorFromSlab": "(vx, vy, -vz)",
+    "slabOriginInWorld": [
+      -335.0,
+      0,
+      410.0
+    ],
+    "sunDunesToSun": [
+      -0.72808,
+      0.42154,
+      -0.54056
+    ],
+    "windDunesToward": [
+      0.99523,
+      0.0,
+      -0.09758
+    ],
+    "windFormentorToward": [
+      0.52992,
+      0.0,
+      0.84805
+    ],
+    "lighthouse": [
+      66.08,
+      171.28,
+      -182.85
+    ],
+    "vantage": [
+      -280.0,
+      181.79,
+      -192.0
+    ],
+    "summit": [
+      -304.0,
+      202.58,
+      -185.0
+    ]
+  },
+  "heightRange": {
+    "min": -55.3,
+    "max": 228.85
+  },
+  "seaLevel": 0,
+  "surveySea": {
+    "m": 1.55,
+    "says": "the survey's own open water (the median of its returns over the sea more than 40 m from land), in the survey's heights: the measured ground is the survey less this, so y = 0 is that water. Heights under lighthouse.survey, and lighthouse-plan.json's, are the survey's own: take this off them for y. (Before October 8, 16:30 the survey was read as metres above the sea: 0.)"
+  },
+  "sun": {
+    "dunes": {
+      "utc": "2025-04-03T16:43Z",
+      "lat": 30.24,
+      "lon": -5.6,
+      "azimuth": 261.59,
+      "elevation": 24.93,
+      "toSun": [
+        -0.72808,
+        0.42154,
+        0.54056
+      ],
+      "method": "NOAA solar calculator (Meeus), with refraction"
+    },
+    "formentorDusk": {
+      "utc": "2025-04-06T18:52Z",
+      "lat": 39.9592222,
+      "lon": 3.2093472,
+      "azimuth": 285.34,
+      "elevation": -7.41,
+      "toSun": [
+        -0.49072,
+        -0.12893,
+        0.86172
+      ],
+      "sunsetUtc": "2025-04-06T18:16:35Z",
+      "sunsetAzimuth": 279.53,
+      "minutesAfterSunset": 35.4,
+      "note": "the lighthouse photograph's minute; the sun is under the horizon",
+      "method": "NOAA solar calculator (Meeus); sunset is the centre 0.833 degrees under the horizon"
+    }
+  },
+  "wind": {
+    "dunes": {
+      "utc": "2025-04-03T16:43Z",
+      "fromDeg": 219.4,
+      "towardDeg": 39.39999999999998,
+      "mph": 18.6,
+      "gustMph": 31.7,
+      "toward": [
+        0.99523,
+        0.0,
+        0.09758
+      ],
+      "between": {
+        "hours": [
+          "2025-04-03T16:00Z",
+          "2025-04-03T17:00Z"
+        ],
+        "share": 0.717,
+        "fromDeg": [
+          218.0,
+          220.0
+        ],
+        "mph": [
+          17.9,
+          18.9
+        ]
+      },
+      "hourToward": [
+        0.99255,
+        0.0,
+        0.12187
+      ],
+      "at": {
+        "lat": 30.24,
+        "lon": -5.6
+      },
+      "gridCell": {
+        "lat": 30.263618,
+        "lon": -5.5854797,
+        "elevationM": 668.0
+      },
+      "modelled": true,
+      "source": "Open-Meteo historical weather API (ERA5 reanalysis): modelled",
+      "url": "https://archive-api.open-meteo.com/v1/archive?latitude=30.24&longitude=-5.60&start_date=2025-04-03&end_date=2025-04-04&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m&timezone=GMT&wind_speed_unit=mph",
+      "licence": "CC BY 4.0 (Open-Meteo); ERA5 contains modified Copernicus Climate Change Service information",
+      "fetched": "2026-10-04"
+    },
+    "formentor": {
+      "utc": "2025-04-06T19:00Z",
+      "fromDeg": 283.0,
+      "towardDeg": 103.0,
+      "mph": 18.9,
+      "gustMph": 25.7,
+      "toward": [
+        0.52992,
+        0.0,
+        -0.84805
+      ],
+      "temperatureF": 63.5,
+      "humidity": 66.0,
+      "modelled": true,
+      "source": "Open-Meteo historical weather API (ERA5 reanalysis): modelled",
+      "url": "https://archive-api.open-meteo.com/v1/archive?latitude=39.9592&longitude=3.2093&start_date=2025-04-06&end_date=2025-04-06&hourly=temperature_2m,relative_humidity_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m&timezone=GMT&temperature_unit=fahrenheit&wind_speed_unit=mph",
+      "licence": "CC BY 4.0 (Open-Meteo); ERA5 contains modified Copernicus Climate Change Service information",
+      "fetched": "2026-10-04"
+    }
+  },
+  "lighthouse": {
+    "x": 401.08,
+    "z": 592.85,
+    "groundY": 171.28,
+    "lat": 39.9613679,
+    "lon": 3.212287,
+    "seatedOnHeightfield": {
+      "vertices": 765,
+      "raisedMax": 4.0,
+      "loweredMax": 9.55,
+      "plan": "site/src/islands/sand-to-sea/lighthouse-plan.json (terraces, edges[].foot)",
+      "planHeightsLess": 1.55
+    },
+    "name": "Far de Formentor",
+    "osmNode": 274070169,
+    "osmTags": {
+      "seamark:light:1:character": "Fl",
+      "seamark:light:1:colour": "white",
+      "seamark:light:1:group": "4",
+      "seamark:light:1:height": "210",
+      "seamark:light:1:period": "20",
+      "seamark:light:1:range": "21",
+      "seamark:light:1:sector_end": "6",
+      "seamark:light:1:sector_start": "85",
+      "seamark:light:1:sequence": "0.2+(3.1),0.2+(3.1),0.2+(3.1),0.2+(9.9)",
+      "seamark:light:reference": "E 0296",
+      "seamark:name": "Cabo de Formentor",
+      "seamark:type": "light_major",
+      "start_date": "1863-04-30",
+      "wikidata": "Q5856409"
+    },
+    "note": "x, z are OpenStreetMap's node, as mapped (not moved by the ways' registration). No tower dimensions are given there. seamark:light:1:height is the light's height above the sea, as charted.",
+    "survey": {
+      "towerTopY": 199.27,
+      "towerUtm3043": [
+        518128.91,
+        4423494.63
+      ],
+      "towerLatLon": [
+        39.9614005,
+        3.212263
+      ],
+      "towerFromOsmNodeM": [
+        -2.06,
+        3.61
+      ],
+      "houseFloorY": 173.03,
+      "houseRoofY": 178.01,
+      "note": "From the 50 cm survey (MDS50CM, MDT50CM). The charted focal plane (210 m) is about 12 m over the surveyed top of the tower; the survey is the island's height. The floor is the bare-earth model under the house (interpolated there).",
+      "towerX": 402.19,
+      "towerZ": 596.86,
+      "towerWorld": [
+        67.19,
+        199.27,
+        -186.86
+      ]
+    }
+  },
+  "vantage": {
+    "x": 55.0,
+    "z": 602.0,
+    "groundY": 181.79,
+    "lat": 39.9592222,
+    "lon": 3.2093472,
+    "source": "EXIF GPS of Jack's tripod frame IMG_1658, 6 April 2025",
+    "summit": {
+      "x": 31.0,
+      "z": 595.0,
+      "groundY": 202.58,
+      "metresFromFix": 25.0,
+      "note": "the highest ground within 25 m of the GPS fix; it lies on the rim of that circle: the ground is still rising there, toward hilltop"
+    },
+    "hilltop": {
+      "x": 0.0,
+      "z": 570.0,
+      "groundY": 228.85,
+      "metresFromFix": 63.6,
+      "note": "the highest ground within 140 m of the GPS fix"
+    },
+    "toLighthouse": {
+      "trueBearing": 46.5,
+      "distance": 346.2,
+      "direction": [
+        0.99965,
+        0,
+        -0.02644
+      ],
+      "lighthouseGroundBelowVantage": 10.51
+    },
+    "osmViewpoint": {
+      "osmNode": 10278005332,
+      "metresAway": 16.4
+    }
+  },
+  "composition": {
+    "kind": "cape",
+    "capeMeasuredFromX": 0.0,
+    "seaBeyondCape": {
+      "front": 93.5,
+      "back": 102.5,
+      "tip": 99.0
+    },
+    "slabInT": {
+      "x0": 765.0,
+      "z0": -76.0,
+      "says": "this slab's origin in layout t's slab metres: t's x = x + x0, t's z = z + z0 (the same bearings and engine edges; the world origin is this slab's centre)"
+    },
+    "cut": {
+      "inT": {
+        "x0": 765.0,
+        "z0": -76.0
+      },
+      "sea": 100.0,
+      "margins": {
+        "front": 93.5,
+        "back": 102.5,
+        "tip": 99.0,
+        "landAtTheCut": [
+          93.5,
+          689.5
+        ],
+        "otherLandPieces": 0
+      },
+      "sectionTopY": 228.9,
+      "sectionLandM": 596.5,
+      "says": "the measured cape cut straight across at x = 0 (t's x = inT.x0); no slope, falloff or join is drawn: the engine's skirt shows the hill's section"
+    },
+    "bed": {
+      "capeBed": "modelled: the isobaths' profile from the coast (island_sand_to_sea_cape.ISOBATHS) with a fall at the cliff foot",
+      "deepestOffCape": 55.3,
+      "atTheCut": {
+        "front": {
+          "medianDepth": 23.0,
+          "deepest": 55.3
+        },
+        "back": {
+          "medianDepth": 8.4,
+          "deepest": 21.6
+        },
+        "tip": {
+          "medianDepth": 14.8,
+          "deepest": 55.3
+        }
+      }
+    }
+  },
+  "roads": [
+    {
+      "osmWay": 305901481,
+      "kind": "unclassified",
+      "ref": "Ma-2210",
+      "measured": true,
+      "points": [
+        [
+          408.9,
+          568.38,
+          164.44
+        ],
+        [
+          411.2,
+          567.4,
+          164.24
+        ],
+        [
+          413.26,
+          565.98,
+          164.03
+        ],
+        [
+          414.87,
+          564.08,
+          163.84
+        ],
+        [
+          417.41,
+          559.22,
+          163.35
+        ],
+        [
+          418.27,
+          554.3,
+          162.99
+        ],
+        [
+          417.94,
+          551.83,
+          162.82
+        ],
+        [
+          415.98,
+          547.79,
+          162.53
+        ],
+        [
+          412.75,
+          544.67,
+          162.21
+        ],
+        [
+          408.47,
+          542.12,
+          161.92
+        ],
+        [
+          403.07,
+          541.04,
+          161.64
+        ],
+        [
+          399.07,
+          540.99,
+          161.46
+        ],
+        [
+          382.62,
+          542.18,
+          160.76
+        ],
+        [
+          354.61,
+          542.72,
+          159.35
+        ],
+        [
+          350.64,
+          543.25,
+          159.08
+        ],
+        [
+          343.06,
+          545.81,
+          158.5
+        ],
+        [
+          339.98,
+          547.48,
+          158.19
+        ],
+        [
+          336.7,
+          549.76,
+          157.84
+        ],
+        [
+          334.21,
+          552.22,
+          157.54
+        ],
+        [
+          331.78,
+          555.4,
+          157.21
+        ],
+        [
+          328.8,
+          562.28,
+          156.53
+        ],
+        [
+          328.13,
+          565.72,
+          156.24
+        ],
+        [
+          327.6,
+          573.7,
+          155.58
+        ],
+        [
+          329.33,
+          618.19,
+          152.6
+        ],
+        [
+          328.63,
+          622.63,
+          152.34
+        ],
+        [
+          326.94,
+          625.69,
+          152.15
+        ],
+        [
+          325.63,
+          627.21,
+          152.03
+        ],
+        [
+          322.76,
+          629.19,
+          151.79
+        ],
+        [
+          319.57,
+          630.63,
+          151.58
+        ],
+        [
+          316.62,
+          631.15,
+          151.39
+        ],
+        [
+          313.62,
+          631.25,
+          151.18
+        ],
+        [
+          311.16,
+          630.8,
+          151.01
+        ],
+        [
+          308.79,
+          630.0,
+          150.86
+        ],
+        [
+          306.72,
+          628.6,
+          150.73
+        ],
+        [
+          302.96,
+          624.6,
+          150.37
+        ],
+        [
+          300.99,
+          620.03,
+          150.14
+        ],
+        [
+          300.79,
+          614.03,
+          149.77
+        ],
+        [
+          301.57,
+          610.11,
+          149.51
+        ],
+        [
+          320.08,
+          546.19,
+          145.85
+        ],
+        [
+          321.3,
+          540.83,
+          145.6
+        ],
+        [
+          321.54,
+          537.33,
+          145.39
+        ],
+        [
+          321.23,
+          533.84,
+          145.17
+        ],
+        [
+          320.14,
+          531.6,
+          144.98
+        ],
+        [
+          318.45,
+          529.77,
+          144.79
+        ],
+        [
+          314.57,
+          527.52,
+          144.46
+        ],
+        [
+          312.61,
+          527.15,
+          144.24
+        ],
+        [
+          310.12,
+          527.42,
+          144.07
+        ],
+        [
+          306.94,
+          528.87,
+          143.75
+        ],
+        [
+          305.31,
+          530.03,
+          143.62
+        ],
+        [
+          302.96,
+          533.26,
+          143.27
+        ],
+        [
+          301.1,
+          537.9,
+          142.9
+        ],
+        [
+          299.25,
+          545.69,
+          142.23
+        ]
+      ]
+    },
+    {
+      "osmWay": 474019786,
+      "kind": "service",
+      "measured": true,
+      "points": [
+        [
+          371.91,
+          610.68,
+          166.57
+        ],
+        [
+          369.54,
+          587.11,
+          166.56
+        ],
+        [
+          369.58,
+          579.55,
+          166.57
+        ],
+        [
+          370.5,
+          570.53,
+          166.57
+        ]
+      ]
+    },
+    {
+      "osmWay": 542897725,
+      "kind": "tertiary",
+      "ref": "Ma-2210",
+      "measured": true,
+      "points": [
+        [
+          299.25,
+          545.69,
+          142.23
+        ],
+        [
+          285.63,
+          593.8,
+          138.77
+        ],
+        [
+          282.74,
+          598.47,
+          138.43
+        ],
+        [
+          279.61,
+          601.7,
+          138.13
+        ],
+        [
+          276.34,
+          604.0,
+          137.86
+        ],
+        [
+          272.82,
+          605.91,
+          137.61
+        ],
+        [
+          269.1,
+          607.36,
+          137.34
+        ],
+        [
+          263.69,
+          608.39,
+          136.99
+        ],
+        [
+          238.74,
+          609.83,
+          135.2
+        ],
+        [
+          227.38,
+          611.58,
+          134.29
+        ],
+        [
+          223.59,
+          612.87,
+          133.98
+        ],
+        [
+          219.5,
+          614.75,
+          133.58
+        ],
+        [
+          216.74,
+          616.89,
+          133.29
+        ],
+        [
+          206.6,
+          629.91,
+          132.04
+        ],
+        [
+          203.61,
+          633.26,
+          131.86
+        ],
+        [
+          200.56,
+          635.86,
+          131.73
+        ],
+        [
+          194.36,
+          639.07,
+          131.65
+        ],
+        [
+          190.51,
+          640.15,
+          131.65
+        ],
+        [
+          168.55,
+          641.28,
+          132.07
+        ],
+        [
+          164.56,
+          640.96,
+          132.25
+        ],
+        [
+          157.57,
+          638.26,
+          132.77
+        ],
+        [
+          151.44,
+          633.95,
+          133.39
+        ],
+        [
+          149.08,
+          631.38,
+          133.72
+        ],
+        [
+          146.25,
+          627.26,
+          134.12
+        ],
+        [
+          126.8,
+          570.49,
+          138.97
+        ],
+        [
+          125.65,
+          565.12,
+          139.51
+        ],
+        [
+          125.49,
+          560.12,
+          139.99
+        ],
+        [
+          125.93,
+          554.64,
+          140.46
+        ],
+        [
+          136.02,
+          481.83,
+          147.01
+        ],
+        [
+          136.3,
+          472.34,
+          147.99
+        ],
+        [
+          135.23,
+          467.46,
+          148.49
+        ],
+        [
+          134.05,
+          464.16,
+          148.84
+        ],
+        [
+          131.42,
+          459.33,
+          149.38
+        ],
+        [
+          124.28,
+          449.07,
+          150.48
+        ],
+        [
+          116.95,
+          439.57,
+          151.48
+        ],
+        [
+          99.31,
+          418.47,
+          153.96
+        ],
+        [
+          94.21,
+          411.67,
+          154.69
+        ],
+        [
+          87.64,
+          401.04,
+          155.88
+        ],
+        [
+          81.76,
+          386.7,
+          157.34
+        ],
+        [
+          62.12,
+          328.42,
+          162.82
+        ],
+        [
+          59.86,
+          323.4,
+          163.37
+        ],
+        [
+          54.77,
+          314.81,
+          164.36
+        ],
+        [
+          48.57,
+          308.29,
+          165.27
+        ],
+        [
+          43.97,
+          304.44,
+          165.81
+        ],
+        [
+          0.07,
+          273.85,
+          170.17
+        ]
+      ]
+    },
+    {
+      "osmWay": 1341946140,
+      "kind": "unclassified",
+      "ref": "Ma-2210",
+      "measured": true,
+      "points": [
+        [
+          370.5,
+          570.53,
+          166.57
+        ],
+        [
+          408.9,
+          568.38,
+          164.44
+        ]
+      ]
+    }
+  ],
+  "paths": [
+    {
+      "osmWay": 53922771,
+      "kind": "steps",
+      "measured": true,
+      "points": [
+        [
+          381.59,
+          598.36,
+          170.48
+        ],
+        [
+          377.4,
+          598.7,
+          168.52
+        ]
+      ]
+    },
+    {
+      "osmWay": 53922774,
+      "kind": "footway",
+      "measured": true,
+      "points": [
+        [
+          375.97,
+          623.4,
+          167.82
+        ],
+        [
+          376.76,
+          623.01,
+          168.78
+        ],
+        [
+          376.61,
+          621.02,
+          168.42
+        ],
+        [
+          377.11,
+          619.59,
+          168.87
+        ],
+        [
+          375.32,
+          588.83,
+          167.06
+        ]
+      ]
+    },
+    {
+      "osmWay": 53922777,
+      "kind": "pedestrian",
+      "measured": true,
+      "points": [
+        [
+          412.48,
+          578.7,
+          168.51
+        ],
+        [
+          408.98,
+          578.99,
+          168.72
+        ],
+        [
+          408.41,
+          578.0,
+          169.29
+        ],
+        [
+          382.34,
+          578.44,
+          168.44
+        ],
+        [
+          381.17,
+          579.29,
+          167.67
+        ],
+        [
+          381.47,
+          585.78,
+          170.08
+        ],
+        [
+          381.71,
+          586.04,
+          170.46
+        ],
+        [
+          392.7,
+          585.39,
+          170.93
+        ],
+        [
+          392.89,
+          582.99,
+          170.49
+        ],
+        [
+          394.89,
+          582.93,
+          171.0
+        ],
+        [
+          395.32,
+          585.28,
+          171.23
+        ],
+        [
+          412.75,
+          584.21,
+          170.62
+        ]
+      ]
+    },
+    {
+      "osmWay": 111793127,
+      "kind": "path",
+      "name": "camí del Moll del Patronet",
+      "measured": true,
+      "points": [
+        [
+          287.27,
+          409.05,
+          3.18
+        ],
+        [
+          240.58,
+          436.69,
+          54.66
+        ],
+        [
+          240.69,
+          423.68,
+          57.86
+        ],
+        [
+          237.66,
+          420.49,
+          60.97
+        ],
+        [
+          230.32,
+          423.68,
+          66.11
+        ],
+        [
+          222.63,
+          429.12,
+          70.61
+        ],
+        [
+          220.44,
+          427.92,
+          71.97
+        ],
+        [
+          220.14,
+          428.11,
+          72.1
+        ],
+        [
+          213.3,
+          444.21,
+          76.44
+        ],
+        [
+          206.15,
+          496.76,
+          88.37
+        ],
+        [
+          204.78,
+          504.14,
+          89.93
+        ],
+        [
+          205.29,
+          518.63,
+          93.38
+        ],
+        [
+          203.96,
+          533.08,
+          97.29
+        ],
+        [
+          197.08,
+          550.8,
+          102.04
+        ],
+        [
+          190.85,
+          568.22,
+          106.68
+        ],
+        [
+          188.49,
+          592.12,
+          112.75
+        ],
+        [
+          204.98,
+          596.1,
+          115.83
+        ],
+        [
+          216.11,
+          590.43,
+          115.33
+        ],
+        [
+          239.43,
+          587.43,
+          119.22
+        ],
+        [
+          269.33,
+          577.58,
+          129.48
+        ],
+        [
+          273.01,
+          580.18,
+          130.8
+        ],
+        [
+          272.2,
+          586.53,
+          131.42
+        ],
+        [
+          263.86,
+          602.49,
+          135.89
+        ],
+        [
+          273.17,
+          600.21,
+          137.39
+        ],
+        [
+          283.79,
+          612.19,
+          141.38
+        ],
+        [
+          283.79,
+          612.53,
+          141.46
+        ],
+        [
+          271.85,
+          622.16,
+          144.97
+        ],
+        [
+          293.62,
+          625.42,
+          148.25
+        ],
+        [
+          299.19,
+          636.48,
+          152.3
+        ],
+        [
+          315.64,
+          640.59,
+          150.92
+        ],
+        [
+          330.1,
+          633.8,
+          154.45
+        ],
+        [
+          333.59,
+          628.31,
+          154.66
+        ],
+        [
+          336.37,
+          627.2,
+          155.47
+        ],
+        [
+          340.36,
+          627.55,
+          156.44
+        ],
+        [
+          343.03,
+          626.27,
+          157.44
+        ],
+        [
+          347.0,
+          621.13,
+          158.6
+        ],
+        [
+          347.92,
+          601.66,
+          159.57
+        ],
+        [
+          349.05,
+          599.51,
+          160.2
+        ],
+        [
+          353.36,
+          598.2,
+          161.26
+        ],
+        [
+          354.94,
+          596.37,
+          162.61
+        ],
+        [
+          354.93,
+          591.87,
+          162.95
+        ],
+        [
+          353.81,
+          588.04,
+          163.07
+        ],
+        [
+          358.13,
+          584.9,
+          163.97
+        ],
+        [
+          359.42,
+          588.69,
+          164.5
+        ],
+        [
+          364.31,
+          587.84,
+          166.26
+        ]
+      ]
+    },
+    {
+      "osmWay": 247384224,
+      "kind": "path",
+      "name": "Camí vell del Far",
+      "measured": true,
+      "points": [
+        [
+          0.36,
+          362.53,
+          191.06
+        ],
+        [
+          5.51,
+          364.45,
+          190.78
+        ],
+        [
+          13.99,
+          372.22,
+          190.41
+        ],
+        [
+          21.04,
+          379.32,
+          189.73
+        ],
+        [
+          26.93,
+          389.21,
+          189.35
+        ],
+        [
+          41.32,
+          427.09,
+          187.44
+        ],
+        [
+          57.61,
+          451.71,
+          185.97
+        ],
+        [
+          79.29,
+          470.24,
+          183.8
+        ],
+        [
+          82.62,
+          478.6,
+          183.31
+        ],
+        [
+          82.47,
+          511.11,
+          182.38
+        ],
+        [
+          92.55,
+          561.14,
+          181.33
+        ],
+        [
+          89.25,
+          567.27,
+          180.93
+        ],
+        [
+          78.28,
+          575.06,
+          180.45
+        ],
+        [
+          72.01,
+          593.54,
+          178.56
+        ],
+        [
+          61.14,
+          607.91,
+          177.95
+        ],
+        [
+          55.14,
+          620.57,
+          176.02
+        ],
+        [
+          78.01,
+          598.51,
+          173.09
+        ],
+        [
+          69.04,
+          610.71,
+          172.2
+        ],
+        [
+          65.29,
+          620.93,
+          171.19
+        ],
+        [
+          76.73,
+          622.15,
+          165.95
+        ],
+        [
+          98.55,
+          619.26,
+          155.77
+        ],
+        [
+          114.55,
+          589.89,
+          147.25
+        ],
+        [
+          118.94,
+          632.23,
+          144.13
+        ],
+        [
+          125.34,
+          592.46,
+          141.46
+        ],
+        [
+          123.86,
+          575.51,
+          139.75
+        ],
+        [
+          129.42,
+          578.03,
+          138.28
+        ]
+      ]
+    },
+    {
+      "osmWay": 474019754,
+      "kind": "footway",
+      "measured": true,
+      "points": [
+        [
+          372.66,
+          624.19,
+          167.04
+        ],
+        [
+          371.24,
+          613.98,
+          166.61
+        ]
+      ]
+    },
+    {
+      "osmWay": 474019756,
+      "kind": "steps",
+      "measured": true,
+      "points": [
+        [
+          373.45,
+          623.98,
+          167.06
+        ],
+        [
+          375.97,
+          623.4,
+          167.82
+        ]
+      ]
+    },
+    {
+      "osmWay": 474019758,
+      "kind": "footway",
+      "measured": true,
+      "points": [
+        [
+          366.29,
+          626.36,
+          165.91
+        ],
+        [
+          370.23,
+          627.14,
+          166.68
+        ],
+        [
+          371.53,
+          626.54,
+          166.97
+        ],
+        [
+          371.56,
+          624.52,
+          167.05
+        ],
+        [
+          373.45,
+          623.98,
+          167.06
+        ]
+      ]
+    },
+    {
+      "osmWay": 474019762,
+      "kind": "footway",
+      "measured": true,
+      "points": [
+        [
+          382.74,
+          584.34,
+          168.76
+        ],
+        [
+          382.85,
+          581.99,
+          168.72
+        ],
+        [
+          404.93,
+          581.12,
+          168.86
+        ],
+        [
+          405.29,
+          583.84,
+          169.13
+        ],
+        [
+          402.29,
+          584.1,
+          169.64
+        ]
+      ]
+    },
+    {
+      "osmWay": 474019765,
+      "kind": "footway",
+      "measured": true,
+      "points": [
+        [
+          384.68,
+          585.32,
+          169.32
+        ],
+        [
+          382.78,
+          585.3,
+          169.39
+        ],
+        [
+          382.69,
+          584.35,
+          168.76
+        ],
+        [
+          379.69,
+          584.64,
+          168.74
+        ]
+      ]
+    },
+    {
+      "osmWay": 474019766,
+      "kind": "steps",
+      "measured": true,
+      "points": [
+        [
+          379.0,
+          577.67,
+          166.74
+        ],
+        [
+          379.69,
+          584.64,
+          168.74
+        ]
+      ]
+    },
+    {
+      "osmWay": 474019770,
+      "kind": "steps",
+      "measured": true,
+      "points": [
+        [
+          384.68,
+          585.32,
+          169.32
+        ],
+        [
+          392.76,
+          584.83,
+          170.86
+        ]
+      ]
+    },
+    {
+      "osmWay": 474019771,
+      "kind": "steps",
+      "measured": true,
+      "points": [
+        [
+          402.29,
+          584.1,
+          169.64
+        ],
+        [
+          395.12,
+          584.67,
+          171.23
+        ]
+      ]
+    },
+    {
+      "osmWay": 474019772,
+      "kind": "steps",
+      "measured": true,
+      "points": [
+        [
+          416.02,
+          596.69,
+          170.04
+        ],
+        [
+          413.39,
+          596.78,
+          171.12
+        ]
+      ]
+    },
+    {
+      "osmWay": 474019776,
+      "kind": "pedestrian",
+      "measured": true,
+      "points": [
+        [
+          365.89,
+          599.36,
+          166.01
+        ],
+        [
+          361.92,
+          599.68,
+          163.94
+        ],
+        [
+          360.28,
+          589.75,
+          164.34
+        ],
+        [
+          364.63,
+          589.41,
+          166.65
+        ]
+      ]
+    },
+    {
+      "osmWay": 474019778,
+      "kind": "footway",
+      "measured": true,
+      "points": [
+        [
+          418.25,
+          602.54,
+          169.81
+        ],
+        [
+          417.42,
+          596.45,
+          169.7
+        ],
+        [
+          416.78,
+          584.13,
+          168.62
+        ]
+      ]
+    },
+    {
+      "osmWay": 474019782,
+      "kind": "steps",
+      "measured": true,
+      "points": [
+        [
+          415.61,
+          569.63,
+          165.07
+        ],
+        [
+          416.48,
+          576.1,
+          167.3
+        ],
+        [
+          416.78,
+          584.13,
+          168.62
+        ]
+      ]
+    },
+    {
+      "osmWay": 1033771334,
+      "kind": "steps",
+      "measured": true,
+      "points": [
+        [
+          375.32,
+          588.83,
+          167.06
+        ],
+        [
+          375.2,
+          586.98,
+          166.64
+        ]
+      ]
+    },
+    {
+      "osmWay": 1033771342,
+      "kind": "footway",
+      "measured": true,
+      "points": [
+        [
+          413.52,
+          565.79,
+          163.99
+        ],
+        [
+          415.61,
+          569.63,
+          165.07
+        ]
+      ]
+    },
+    {
+      "osmWay": 1033772605,
+      "kind": "footway",
+      "name": "camí del Moll del Patronet",
+      "measured": true,
+      "points": [
+        [
+          364.31,
+          587.84,
+          166.26
+        ],
+        [
+          369.53,
+          587.03,
+          166.56
+        ]
+      ]
+    },
+    {
+      "osmWay": 1033772606,
+      "kind": "footway",
+      "measured": true,
+      "points": [
+        [
+          363.29,
+          594.71,
+          166.68
+        ],
+        [
+          370.23,
+          593.6,
+          166.57
+        ]
+      ]
+    },
+    {
+      "osmWay": 1033772607,
+      "kind": "footway",
+      "measured": true,
+      "points": [
+        [
+          363.75,
+          598.51,
+          166.69
+        ],
+        [
+          362.7,
+          591.03,
+          166.71
+        ]
+      ]
+    },
+    {
+      "osmWay": 1033774593,
+      "kind": "pedestrian",
+      "measured": true,
+      "points": [
+        [
+          370.2,
+          624.34,
+          165.98
+        ],
+        [
+          363.65,
+          622.83,
+          163.84
+        ],
+        [
+          364.6,
+          628.67,
+          164.24
+        ],
+        [
+          371.01,
+          629.74,
+          166.44
+        ],
+        [
+          373.28,
+          628.88,
+          167.02
+        ],
+        [
+          377.63,
+          623.4,
+          168.83
+        ],
+        [
+          377.31,
+          621.47,
+          168.79
+        ],
+        [
+          378.64,
+          619.49,
+          168.89
+        ],
+        [
+          377.66,
+          601.52,
+          168.51
+        ],
+        [
+          381.54,
+          599.46,
+          169.71
+        ],
+        [
+          381.56,
+          597.99,
+          170.6
+        ],
+        [
+          381.17,
+          596.72,
+          170.5
+        ],
+        [
+          377.32,
+          595.66,
+          168.49
+        ],
+        [
+          376.34,
+          586.86,
+          166.65
+        ],
+        [
+          374.04,
+          587.29,
+          166.64
+        ],
+        [
+          375.89,
+          622.24,
+          167.17
+        ],
+        [
+          375.7,
+          622.57,
+          167.01
+        ],
+        [
+          373.26,
+          623.11,
+          166.85
+        ],
+        [
+          371.8,
+          613.89,
+          166.62
+        ],
+        [
+          370.56,
+          614.29,
+          166.65
+        ],
+        [
+          371.8,
+          623.2,
+          166.73
+        ],
+        [
+          370.16,
+          623.88,
+          165.93
+        ]
+      ]
+    },
+    {
+      "osmWay": 1033774595,
+      "kind": "pedestrian",
+      "measured": true,
+      "points": [
+        [
+          419.27,
+          605.18,
+          169.92
+        ],
+        [
+          418.15,
+          577.57,
+          167.5
+        ],
+        [
+          421.22,
+          576.73,
+          167.43
+        ],
+        [
+          418.23,
+          570.92,
+          165.57
+        ],
+        [
+          417.01,
+          567.62,
+          164.95
+        ],
+        [
+          414.32,
+          572.06,
+          166.72
+        ],
+        [
+          415.84,
+          595.11,
+          169.9
+        ],
+        [
+          413.49,
+          595.84,
+          171.22
+        ],
+        [
+          413.43,
+          597.74,
+          171.18
+        ],
+        [
+          415.91,
+          597.87,
+          169.81
+        ],
+        [
+          417.08,
+          599.45,
+          169.72
+        ],
+        [
+          417.59,
+          606.28,
+          170.88
+        ]
+      ]
+    },
+    {
+      "osmWay": 1033775942,
+      "kind": "footway",
+      "measured": true,
+      "points": [
+        [
+          395.12,
+          584.67,
+          171.23
+        ],
+        [
+          392.76,
+          584.83,
+          170.86
+        ]
+      ]
+    },
+    {
+      "osmWay": 1033775943,
+      "kind": "footway",
+      "measured": true,
+      "points": [
+        [
+          393.91,
+          584.75,
+          171.18
+        ],
+        [
+          394.04,
+          586.73,
+          171.24
+        ]
+      ]
+    },
+    {
+      "osmWay": 1033775944,
+      "kind": "footway",
+      "measured": true,
+      "points": [
+        [
+          385.07,
+          603.49,
+          171.19
+        ],
+        [
+          384.29,
+          586.93,
+          171.21
+        ],
+        [
+          411.8,
+          585.04,
+          171.22
+        ],
+        [
+          412.87,
+          607.35,
+          171.35
+        ],
+        [
+          393.36,
+          609.07,
+          171.34
+        ]
+      ]
+    },
+    {
+      "osmWay": 1033775945,
+      "kind": "footway",
+      "measured": true,
+      "points": [
+        [
+          413.39,
+          596.78,
+          171.12
+        ],
+        [
+          411.77,
+          596.94,
+          171.24
+        ]
+      ]
+    },
+    {
+      "osmWay": 1033775946,
+      "kind": "footway",
+      "measured": true,
+      "points": [
+        [
+          381.59,
+          598.36,
+          170.48
+        ],
+        [
+          384.87,
+          598.07,
+          171.22
+        ]
+      ]
+    }
+  ],
+  "walls": [
+    {
+      "osmWay": 247384226,
+      "kind": "wall",
+      "measured": true,
+      "points": [
+        [
+          51.42,
+          622.84,
+          177.66
+        ],
+        [
+          87.22,
+          628.44,
+          160.75
+        ]
+      ]
+    },
+    {
+      "osmWay": 474019761,
+      "kind": "retaining_wall",
+      "measured": true,
+      "points": [
+        [
+          384.75,
+          583.9,
+          168.88
+        ],
+        [
+          392.83,
+          582.99,
+          170.48
+        ],
+        [
+          402.48,
+          583.34,
+          169.52
+        ]
+      ]
+    },
+    {
+      "osmWay": 474019764,
+      "kind": "retaining_wall",
+      "measured": true,
+      "points": [
+        [
+          381.4,
+          584.48,
+          168.63
+        ],
+        [
+          381.13,
+          579.47,
+          167.61
+        ],
+        [
+          382.13,
+          578.44,
+          168.46
+        ],
+        [
+          408.69,
+          578.0,
+          169.1
+        ]
+      ]
+    },
+    {
+      "osmWay": 474019767,
+      "kind": "retaining_wall",
+      "measured": true,
+      "points": [
+        [
+          390.8,
+          610.52,
+          172.08
+        ],
+        [
+          387.78,
+          610.55,
+          171.16
+        ],
+        [
+          387.53,
+          609.3,
+          171.21
+        ],
+        [
+          382.11,
+          609.48,
+          169.44
+        ],
+        [
+          381.59,
+          599.43,
+          169.86
+        ]
+      ]
+    },
+    {
+      "osmWay": 474019768,
+      "kind": "wall",
+      "measured": true,
+      "points": [
+        [
+          414.0,
+          608.65,
+          172.34
+        ],
+        [
+          419.27,
+          605.18,
+          169.92
+        ]
+      ]
+    },
+    {
+      "osmWay": 474019769,
+      "kind": "retaining_wall",
+      "measured": true,
+      "points": [
+        [
+          381.46,
+          596.8,
+          170.7
+        ],
+        [
+          380.93,
+          586.3,
+          168.68
+        ],
+        [
+          392.7,
+          585.42,
+          170.94
+        ]
+      ]
+    },
+    {
+      "osmWay": 474019774,
+      "kind": "retaining_wall",
+      "measured": true,
+      "points": [
+        [
+          416.02,
+          597.87,
+          169.8
+        ],
+        [
+          413.52,
+          597.77,
+          171.17
+        ],
+        [
+          413.98,
+          608.66,
+          172.36
+        ],
+        [
+          392.69,
+          610.43,
+          171.93
+        ],
+        [
+          392.57,
+          611.35,
+          171.98
+        ],
+        [
+          381.64,
+          619.27,
+          170.15
+        ],
+        [
+          377.46,
+          623.58,
+          168.85
+        ],
+        [
+          373.09,
+          629.03,
+          167.08
+        ],
+        [
+          371.26,
+          629.78,
+          166.31
+        ],
+        [
+          364.46,
+          628.53,
+          164.29
+        ],
+        [
+          363.66,
+          622.65,
+          163.82
+        ],
+        [
+          370.16,
+          624.1,
+          166.06
+        ],
+        [
+          365.91,
+          599.46,
+          165.87
+        ],
+        [
+          362.01,
+          599.72,
+          163.95
+        ],
+        [
+          360.41,
+          589.6,
+          164.41
+        ],
+        [
+          364.6,
+          589.16,
+          166.62
+        ],
+        [
+          361.44,
+          571.44,
+          165.57
+        ]
+      ]
+    },
+    {
+      "osmWay": 474019777,
+      "kind": "retaining_wall",
+      "measured": true,
+      "points": [
+        [
+          325.24,
+          561.14,
+          156.68
+        ],
+        [
+          328.09,
+          554.2,
+          157.46
+        ],
+        [
+          333.57,
+          547.06,
+          158.01
+        ],
+        [
+          341.68,
+          542.16,
+          158.57
+        ],
+        [
+          349.86,
+          539.9,
+          159.13
+        ],
+        [
+          378.87,
+          539.35,
+          160.58
+        ],
+        [
+          394.31,
+          537.92,
+          161.27
+        ],
+        [
+          402.15,
+          536.36,
+          158.45
+        ],
+        [
+          408.58,
+          537.23,
+          157.34
+        ],
+        [
+          412.32,
+          538.64,
+          158.38
+        ],
+        [
+          416.55,
+          541.31,
+          158.58
+        ],
+        [
+          419.51,
+          543.99,
+          158.19
+        ],
+        [
+          421.25,
+          547.0,
+          158.71
+        ],
+        [
+          422.32,
+          550.32,
+          159.64
+        ],
+        [
+          422.38,
+          553.83,
+          160.77
+        ],
+        [
+          421.76,
+          558.28,
+          162.46
+        ],
+        [
+          419.96,
+          562.95,
+          164.32
+        ],
+        [
+          417.58,
+          566.77,
+          165.1
+        ]
+      ]
+    },
+    {
+      "osmWay": 589895844,
+      "kind": "retaining_wall",
+      "measured": true,
+      "points": [
+        [
+          289.11,
+          567.23,
+          140.05
+        ],
+        [
+          297.2,
+          537.3,
+          141.82
+        ],
+        [
+          298.23,
+          530.87,
+          136.77
+        ],
+        [
+          300.61,
+          527.05,
+          137.17
+        ],
+        [
+          304.06,
+          523.43,
+          137.46
+        ],
+        [
+          307.8,
+          522.06,
+          139.03
+        ],
+        [
+          312.27,
+          522.53,
+          144.22
+        ],
+        [
+          316.05,
+          523.86,
+          145.08
+        ],
+        [
+          319.88,
+          526.21,
+          145.07
+        ],
+        [
+          323.62,
+          530.23,
+          145.25
+        ],
+        [
+          325.07,
+          533.96,
+          145.42
+        ],
+        [
+          325.96,
+          538.88,
+          146.67
+        ],
+        [
+          303.74,
+          615.24,
+          149.87
+        ]
+      ]
+    },
+    {
+      "osmWay": 589895851,
+      "kind": "retaining_wall",
+      "measured": true,
+      "points": [
+        [
+          258.75,
+          606.05,
+          136.6
+        ],
+        [
+          238.59,
+          605.4,
+          135.31
+        ],
+        [
+          224.54,
+          606.8,
+          132.91
+        ],
+        [
+          215.05,
+          612.52,
+          133.39
+        ]
+      ]
+    },
+    {
+      "osmWay": 589895854,
+      "kind": "retaining_wall",
+      "measured": true,
+      "points": [
+        [
+          190.41,
+          635.6,
+          131.64
+        ],
+        [
+          165.89,
+          636.37,
+          132.22
+        ],
+        [
+          159.11,
+          634.6,
+          132.92
+        ],
+        [
+          150.88,
+          628.08,
+          133.89
+        ],
+        [
+          147.86,
+          622.31,
+          134.53
+        ],
+        [
+          129.73,
+          567.14,
+          139.4
+        ]
+      ]
+    },
+    {
+      "osmWay": 589895857,
+      "kind": "retaining_wall",
+      "measured": true,
+      "points": [
+        [
+          187.56,
+          644.26,
+          131.89
+        ],
+        [
+          167.44,
+          645.32,
+          132.15
+        ],
+        [
+          156.62,
+          642.89,
+          133.11
+        ],
+        [
+          147.15,
+          636.23,
+          131.72
+        ],
+        [
+          142.55,
+          627.28,
+          134.05
+        ]
+      ]
+    },
+    {
+      "osmWay": 589895859,
+      "kind": "retaining_wall",
+      "measured": true,
+      "points": [
+        [
+          139.43,
+          483.66,
+          147.65
+        ],
+        [
+          132.23,
+          529.78,
+          142.87
+        ]
+      ]
+    },
+    {
+      "osmWay": 1033771336,
+      "kind": "retaining_wall",
+      "measured": true,
+      "points": [
+        [
+          381.59,
+          599.43,
+          169.86
+        ],
+        [
+          377.65,
+          601.33,
+          168.5
+        ]
+      ]
+    },
+    {
+      "osmWay": 1033771337,
+      "kind": "retaining_wall",
+      "measured": true,
+      "points": [
+        [
+          377.26,
+          595.65,
+          168.49
+        ],
+        [
+          381.46,
+          596.8,
+          170.7
+        ]
+      ]
+    },
+    {
+      "osmWay": 1033771338,
+      "kind": "retaining_wall",
+      "measured": true,
+      "points": [
+        [
+          378.68,
+          586.12,
+          167.56
+        ],
+        [
+          378.07,
+          579.4,
+          166.67
+        ]
+      ]
+    },
+    {
+      "osmWay": 1033771339,
+      "kind": "fence",
+      "measured": true,
+      "points": [
+        [
+          375.91,
+          622.53,
+          167.15
+        ],
+        [
+          374.05,
+          588.01,
+          166.63
+        ]
+      ]
+    },
+    {
+      "osmWay": 1033774594,
+      "kind": "retaining_wall",
+      "measured": true,
+      "points": [
+        [
+          395.19,
+          585.28,
+          171.23
+        ],
+        [
+          412.75,
+          584.37,
+          170.92
+        ],
+        [
+          413.42,
+          595.86,
+          171.2
+        ],
+        [
+          415.85,
+          595.17,
+          169.92
+        ]
+      ]
+    }
+  ],
+  "cliffs": [
+    {
+      "osmWay": 54657407,
+      "kind": "cliff",
+      "measured": true,
+      "points": [
+        [
+          541.66,
+          537.48,
+          123.15
+        ],
+        [
+          545.33,
+          554.06,
+          91.26
+        ],
+        [
+          543.46,
+          568.45,
+          91.27
+        ],
+        [
+          526.64,
+          580.9,
+          112.71
+        ],
+        [
+          503.7,
+          582.62,
+          130.34
+        ],
+        [
+          487.15,
+          578.94,
+          147.41
+        ],
+        [
+          450.71,
+          592.85,
+          160.32
+        ],
+        [
+          428.46,
+          601.85,
+          167.3
+        ],
+        [
+          416.94,
+          608.9,
+          171.98
+        ],
+        [
+          403.39,
+          616.42,
+          130.5
+        ],
+        [
+          386.43,
+          620.67,
+          161.08
+        ],
+        [
+          373.81,
+          631.29,
+          157.65
+        ],
+        [
+          362.69,
+          634.24,
+          157.01
+        ],
+        [
+          317.28,
+          644.26,
+          148.04
+        ],
+        [
+          293.86,
+          642.31,
+          150.14
+        ],
+        [
+          241.73,
+          648.63,
+          156.32
+        ],
+        [
+          187.92,
+          653.22,
+          127.76
+        ],
+        [
+          165.49,
+          651.5,
+          126.79
+        ],
+        [
+          148.0,
+          652.16,
+          130.7
+        ],
+        [
+          114.87,
+          639.47,
+          101.11
+        ],
+        [
+          102.94,
+          633.16,
+          139.91
+        ],
+        [
+          89.72,
+          630.38,
+          155.94
+        ],
+        [
+          49.05,
+          625.14,
+          178.16
+        ],
+        [
+          13.55,
+          625.76,
+          202.77
+        ],
+        [
+          0.08,
+          626.57,
+          115.5
+        ]
+      ]
+    },
+    {
+      "osmWay": 1033799829,
+      "kind": "cliff",
+      "measured": true,
+      "points": [
+        [
+          262.67,
+          478.48,
+          81.09
+        ],
+        [
+          316.23,
+          436.43,
+          70.34
+        ],
+        [
+          329.12,
+          434.59,
+          96.29
+        ],
+        [
+          339.07,
+          437.91,
+          90.43
+        ],
+        [
+          346.85,
+          446.37,
+          104.93
+        ],
+        [
+          348.85,
+          458.72,
+          111.36
+        ],
+        [
+          338.74,
+          466.89,
+          128.8
+        ],
+        [
+          344.26,
+          482.37,
+          111.26
+        ],
+        [
+          332.5,
+          501.56,
+          128.01
+        ],
+        [
+          332.24,
+          510.05,
+          133.18
+        ],
+        [
+          337.87,
+          515.72,
+          141.6
+        ],
+        [
+          347.84,
+          519.07,
+          143.67
+        ],
+        [
+          396.84,
+          526.54,
+          146.79
+        ]
+      ]
+    },
+    {
+      "osmWay": 1033799830,
+      "kind": "cliff",
+      "measured": true,
+      "points": [
+        [
+          407.71,
+          487.47,
+          103.88
+        ],
+        [
+          418.55,
+          473.73,
+          92.4
+        ],
+        [
+          429.97,
+          467.53,
+          85.07
+        ],
+        [
+          464.44,
+          469.64,
+          79.02
+        ],
+        [
+          478.11,
+          474.48,
+          84.72
+        ],
+        [
+          503.02,
+          488.36,
+          93.85
+        ],
+        [
+          533.72,
+          512.47,
+          100.06
+        ],
+        [
+          541.64,
+          521.46,
+          111.43
+        ],
+        [
+          541.66,
+          537.48,
+          123.15
+        ]
+      ]
+    },
+    {
+      "osmWay": 1033799831,
+      "kind": "cliff",
+      "measured": true,
+      "points": [
+        [
+          0.25,
+          121.96,
+          135.85
+        ],
+        [
+          12.61,
+          128.37,
+          129.74
+        ],
+        [
+          27.08,
+          121.62,
+          114.97
+        ],
+        [
+          65.88,
+          143.44,
+          24.79
+        ],
+        [
+          66.13,
+          143.79,
+          21.61
+        ],
+        [
+          63.54,
+          189.73,
+          114.42
+        ],
+        [
+          52.58,
+          197.62,
+          117.08
+        ],
+        [
+          47.81,
+          202.03,
+          124.52
+        ],
+        [
+          42.99,
+          214.09,
+          130.3
+        ],
+        [
+          50.69,
+          224.46,
+          131.61
+        ],
+        [
+          69.83,
+          227.59,
+          99.27
+        ],
+        [
+          80.32,
+          247.49,
+          131.53
+        ],
+        [
+          101.2,
+          262.98,
+          135.77
+        ],
+        [
+          121.2,
+          263.05,
+          132.4
+        ],
+        [
+          134.82,
+          255.66,
+          121.66
+        ],
+        [
+          152.88,
+          259.49,
+          135.12
+        ],
+        [
+          167.58,
+          243.8,
+          116.85
+        ],
+        [
+          202.49,
+          241.97,
+          100.8
+        ],
+        [
+          233.76,
+          250.84,
+          105.6
+        ],
+        [
+          248.0,
+          260.13,
+          91.06
+        ],
+        [
+          253.41,
+          268.97,
+          72.89
+        ],
+        [
+          245.84,
+          278.93,
+          75.72
+        ],
+        [
+          224.59,
+          287.63,
+          91.01
+        ],
+        [
+          213.53,
+          302.47,
+          87.91
+        ],
+        [
+          197.56,
+          301.88,
+          100.22
+        ],
+        [
+          177.19,
+          337.38,
+          98.85
+        ],
+        [
+          145.62,
+          372.22,
+          118.02
+        ],
+        [
+          139.08,
+          384.02,
+          115.38
+        ],
+        [
+          142.39,
+          393.94,
+          112.0
+        ],
+        [
+          147.79,
+          399.1,
+          111.16
+        ],
+        [
+          160.16,
+          403.04,
+          106.92
+        ],
+        [
+          177.5,
+          407.88,
+          101.4
+        ],
+        [
+          187.26,
+          415.69,
+          96.63
+        ],
+        [
+          194.31,
+          432.19,
+          87.53
+        ],
+        [
+          193.57,
+          449.66,
+          88.52
+        ],
+        [
+          180.53,
+          474.45,
+          107.47
+        ],
+        [
+          158.16,
+          495.93,
+          115.56
+        ],
+        [
+          141.94,
+          513.62,
+          130.59
+        ]
+      ]
+    },
+    {
+      "osmWay": 1271827159,
+      "kind": "cliff",
+      "measured": true,
+      "points": [
+        [
+          254.33,
+          369.03,
+          49.48
+        ],
+        [
+          249.74,
+          375.02,
+          47.51
+        ],
+        [
+          248.96,
+          381.48,
+          52.3
+        ],
+        [
+          247.03,
+          385.58,
+          52.09
+        ],
+        [
+          246.79,
+          390.1,
+          51.37
+        ],
+        [
+          244.86,
+          394.73,
+          56.85
+        ],
+        [
+          245.55,
+          400.22,
+          56.88
+        ],
+        [
+          244.12,
+          404.43,
+          58.67
+        ],
+        [
+          245.34,
+          408.77,
+          58.33
+        ],
+        [
+          250.02,
+          412.57,
+          52.72
+        ],
+        [
+          255.91,
+          415.19,
+          45.47
+        ],
+        [
+          255.89,
+          422.23,
+          43.36
+        ]
+      ]
+    }
+  ],
+  "buildings": [
+    {
+      "osmWay": 247384225,
+      "tags": {
+        "architect": "Emili Pou",
+        "building": "service",
+        "building:colour": "lightyellow",
+        "source": "Bing WMS"
+      },
+      "groundY": 171.24,
+      "footprint": [
+        [
+          391.33,
+          607.03,
+          171.25
+        ],
+        [
+          390.66,
+          596.33,
+          171.22
+        ],
+        [
+          390.22,
+          587.02,
+          171.19
+        ],
+        [
+          394.04,
+          586.73,
+          171.24
+        ],
+        [
+          411.04,
+          585.73,
+          171.25
+        ],
+        [
+          411.77,
+          596.94,
+          171.24
+        ],
+        [
+          412.16,
+          605.43,
+          171.31
+        ],
+        [
+          410.04,
+          606.36,
+          171.34
+        ],
+        [
+          396.83,
+          607.8,
+          171.24
+        ],
+        [
+          391.33,
+          607.03,
+          171.25
+        ]
+      ]
+    },
+    {
+      "osmWay": 474019773,
+      "tags": {
+        "building": "yes"
+      },
+      "groundY": 169.24,
+      "footprint": [
+        [
+          412.75,
+          584.31,
+          170.79
+        ],
+        [
+          412.59,
+          581.05,
+          168.79
+        ],
+        [
+          415.02,
+          580.82,
+          168.11
+        ],
+        [
+          415.27,
+          584.05,
+          169.24
+        ],
+        [
+          412.75,
+          584.31,
+          170.79
+        ]
+      ]
+    },
+    {
+      "osmWay": 474019775,
+      "tags": {
+        "building": "service",
+        "building:colour": "white",
+        "power": "substation",
+        "substation": "minor_distribution"
+      },
+      "groundY": 171.78,
+      "footprint": [
+        [
+          390.74,
+          612.58,
+          171.24
+        ],
+        [
+          392.73,
+          611.24,
+          171.99
+        ],
+        [
+          392.68,
+          610.3,
+          171.78
+        ],
+        [
+          390.8,
+          610.52,
+          172.08
+        ],
+        [
+          390.74,
+          612.58,
+          171.24
+        ]
+      ]
+    },
+    {
+      "osmWay": 474019783,
+      "tags": {
+        "building": "yes"
+      },
+      "groundY": 167.51,
+      "footprint": [
+        [
+          418.36,
+          583.39,
+          168.14
+        ],
+        [
+          418.15,
+          577.5,
+          167.5
+        ],
+        [
+          421.32,
+          576.92,
+          167.43
+        ],
+        [
+          423.57,
+          576.49,
+          167.36
+        ],
+        [
+          423.79,
+          582.23,
+          167.53
+        ],
+        [
+          418.36,
+          583.39,
+          168.14
+        ]
+      ]
+    },
+    {
+      "osmWay": 474019784,
+      "tags": {
+        "building": "service"
+      },
+      "groundY": 168.38,
+      "footprint": [
+        [
+          419.27,
+          605.18,
+          169.92
+        ],
+        [
+          418.36,
+          583.39,
+          168.14
+        ],
+        [
+          423.79,
+          582.23,
+          167.53
+        ],
+        [
+          425.65,
+          600.47,
+          168.62
+        ],
+        [
+          424.81,
+          602.53,
+          167.94
+        ],
+        [
+          419.27,
+          605.18,
+          169.92
+        ]
+      ]
+    },
+    {
+      "osmWay": 474019785,
+      "tags": {
+        "building": "garage"
+      },
+      "groundY": 167.83,
+      "footprint": [
+        [
+          414.81,
+          578.52,
+          167.83
+        ],
+        [
+          412.48,
+          578.7,
+          168.51
+        ],
+        [
+          408.77,
+          579.01,
+          168.71
+        ],
+        [
+          408.69,
+          578.0,
+          169.1
+        ],
+        [
+          408.61,
+          576.98,
+          168.08
+        ],
+        [
+          408.34,
+          573.43,
+          166.54
+        ],
+        [
+          408.25,
+          572.25,
+          165.55
+        ],
+        [
+          414.29,
+          571.77,
+          166.51
+        ],
+        [
+          414.81,
+          578.52,
+          167.83
+        ]
+      ]
+    }
+  ],
+  "viewpoints": [
+    {
+      "osmNode": 680491502,
+      "name": "Cap de Formentor",
+      "x": 366.72,
+      "z": 625.4,
+      "groundY": 165.88
+    },
+    {
+      "osmNode": 680491525,
+      "name": "Cap de Formentor",
+      "x": 391.41,
+      "z": 577.71,
+      "groundY": 168.59
+    },
+    {
+      "osmNode": 5632793190,
+      "x": 362.34,
+      "z": 592.0,
+      "groundY": 166.67
+    },
+    {
+      "osmNode": 10278005332,
+      "x": 55.26,
+      "z": 618.35,
+      "groundY": 176.71
+    }
+  ],
+  "coastline": [
+    {
+      "closed": false,
+      "points": [
+        [
+          1.0,
+          690.0
+        ],
+        [
+          2.0,
+          691.0
+        ],
+        [
+          5.0,
+          691.0
+        ],
+        [
+          10.0,
+          687.0
+        ],
+        [
+          12.0,
+          687.0
+        ],
+        [
+          13.0,
+          686.0
+        ],
+        [
+          16.0,
+          686.0
+        ],
+        [
+          17.0,
+          687.0
+        ],
+        [
+          18.0,
+          686.0
+        ],
+        [
+          20.0,
+          686.0
+        ],
+        [
+          25.0,
+          681.0
+        ],
+        [
+          27.0,
+          681.0
+        ],
+        [
+          30.0,
+          683.0
+        ],
+        [
+          33.0,
+          687.0
+        ],
+        [
+          36.0,
+          685.0
+        ],
+        [
+          40.0,
+          686.0
+        ],
+        [
+          43.0,
+          683.0
+        ],
+        [
+          46.0,
+          684.0
+        ],
+        [
+          48.0,
+          682.0
+        ],
+        [
+          48.0,
+          680.0
+        ],
+        [
+          49.0,
+          679.0
+        ],
+        [
+          50.0,
+          680.0
+        ],
+        [
+          55.0,
+          680.0
+        ],
+        [
+          56.0,
+          681.0
+        ],
+        [
+          57.0,
+          680.0
+        ],
+        [
+          59.0,
+          680.0
+        ],
+        [
+          64.0,
+          682.0
+        ],
+        [
+          65.0,
+          681.0
+        ],
+        [
+          66.0,
+          682.0
+        ],
+        [
+          74.0,
+          682.0
+        ],
+        [
+          75.0,
+          683.0
+        ],
+        [
+          77.0,
+          683.0
+        ],
+        [
+          79.0,
+          681.0
+        ],
+        [
+          80.0,
+          682.0
+        ],
+        [
+          82.0,
+          682.0
+        ],
+        [
+          84.0,
+          680.0
+        ],
+        [
+          89.0,
+          680.0
+        ],
+        [
+          91.0,
+          678.0
+        ],
+        [
+          93.0,
+          678.0
+        ],
+        [
+          97.0,
+          673.0
+        ],
+        [
+          99.0,
+          673.0
+        ],
+        [
+          100.0,
+          674.0
+        ],
+        [
+          102.0,
+          673.0
+        ],
+        [
+          104.0,
+          675.0
+        ],
+        [
+          108.0,
+          676.0
+        ],
+        [
+          113.0,
+          680.0
+        ],
+        [
+          114.0,
+          679.0
+        ],
+        [
+          116.0,
+          683.0
+        ],
+        [
+          119.0,
+          683.0
+        ],
+        [
+          120.0,
+          682.0
+        ],
+        [
+          123.0,
+          685.0
+        ],
+        [
+          127.0,
+          685.0
+        ],
+        [
+          132.0,
+          689.0
+        ],
+        [
+          135.0,
+          690.0
+        ],
+        [
+          142.0,
+          696.0
+        ],
+        [
+          147.0,
+          697.0
+        ],
+        [
+          152.0,
+          701.0
+        ],
+        [
+          158.0,
+          702.0
+        ],
+        [
+          162.0,
+          707.0
+        ],
+        [
+          167.0,
+          706.0
+        ],
+        [
+          169.0,
+          704.0
+        ],
+        [
+          171.0,
+          706.0
+        ],
+        [
+          173.0,
+          706.0
+        ],
+        [
+          177.0,
+          709.0
+        ],
+        [
+          178.0,
+          708.0
+        ],
+        [
+          181.0,
+          708.0
+        ],
+        [
+          186.0,
+          712.0
+        ],
+        [
+          192.0,
+          712.0
+        ],
+        [
+          193.0,
+          711.0
+        ],
+        [
+          196.0,
+          711.0
+        ],
+        [
+          197.0,
+          712.0
+        ],
+        [
+          198.0,
+          711.0
+        ],
+        [
+          202.0,
+          711.0
+        ],
+        [
+          203.0,
+          712.0
+        ],
+        [
+          204.0,
+          710.0
+        ],
+        [
+          208.0,
+          710.0
+        ],
+        [
+          210.0,
+          713.0
+        ],
+        [
+          210.0,
+          715.0
+        ],
+        [
+          212.0,
+          717.0
+        ],
+        [
+          214.0,
+          717.0
+        ],
+        [
+          215.0,
+          716.0
+        ],
+        [
+          216.0,
+          717.0
+        ],
+        [
+          217.0,
+          716.0
+        ],
+        [
+          218.0,
+          717.0
+        ],
+        [
+          219.0,
+          716.0
+        ],
+        [
+          222.0,
+          716.0
+        ],
+        [
+          223.0,
+          717.0
+        ],
+        [
+          230.0,
+          714.0
+        ],
+        [
+          234.0,
+          711.0
+        ],
+        [
+          236.0,
+          713.0
+        ],
+        [
+          239.0,
+          712.0
+        ],
+        [
+          240.0,
+          713.0
+        ],
+        [
+          250.0,
+          714.0
+        ],
+        [
+          254.0,
+          717.0
+        ],
+        [
+          259.0,
+          717.0
+        ],
+        [
+          261.0,
+          715.0
+        ],
+        [
+          266.0,
+          716.0
+        ],
+        [
+          270.0,
+          710.0
+        ],
+        [
+          272.0,
+          712.0
+        ],
+        [
+          275.0,
+          712.0
+        ],
+        [
+          279.0,
+          710.0
+        ],
+        [
+          281.0,
+          708.0
+        ],
+        [
+          281.0,
+          705.0
+        ],
+        [
+          280.0,
+          704.0
+        ],
+        [
+          281.0,
+          703.0
+        ],
+        [
+          284.0,
+          704.0
+        ],
+        [
+          289.0,
+          698.0
+        ],
+        [
+          289.0,
+          696.0
+        ],
+        [
+          292.0,
+          694.0
+        ],
+        [
+          294.0,
+          694.0
+        ],
+        [
+          298.0,
+          698.0
+        ],
+        [
+          300.0,
+          698.0
+        ],
+        [
+          303.0,
+          700.0
+        ],
+        [
+          310.0,
+          700.0
+        ],
+        [
+          314.0,
+          702.0
+        ],
+        [
+          323.0,
+          702.0
+        ],
+        [
+          325.0,
+          704.0
+        ],
+        [
+          332.0,
+          703.0
+        ],
+        [
+          331.0,
+          701.0
+        ],
+        [
+          332.0,
+          700.0
+        ],
+        [
+          334.0,
+          700.0
+        ],
+        [
+          335.0,
+          699.0
+        ],
+        [
+          336.0,
+          700.0
+        ],
+        [
+          337.0,
+          699.0
+        ],
+        [
+          340.0,
+          700.0
+        ],
+        [
+          344.0,
+          696.0
+        ],
+        [
+          343.0,
+          695.0
+        ],
+        [
+          344.0,
+          694.0
+        ],
+        [
+          350.0,
+          693.0
+        ],
+        [
+          351.0,
+          692.0
+        ],
+        [
+          351.0,
+          690.0
+        ],
+        [
+          355.0,
+          686.0
+        ],
+        [
+          357.0,
+          686.0
+        ],
+        [
+          358.0,
+          685.0
+        ],
+        [
+          363.0,
+          685.0
+        ],
+        [
+          367.0,
+          681.0
+        ],
+        [
+          371.0,
+          679.0
+        ],
+        [
+          379.0,
+          671.0
+        ],
+        [
+          379.0,
+          669.0
+        ],
+        [
+          380.0,
+          668.0
+        ],
+        [
+          384.0,
+          670.0
+        ],
+        [
+          387.0,
+          670.0
+        ],
+        [
+          389.0,
+          668.0
+        ],
+        [
+          390.0,
+          669.0
+        ],
+        [
+          391.0,
+          668.0
+        ],
+        [
+          395.0,
+          669.0
+        ],
+        [
+          398.0,
+          666.0
+        ],
+        [
+          402.0,
+          667.0
+        ],
+        [
+          405.0,
+          664.0
+        ],
+        [
+          409.0,
+          665.0
+        ],
+        [
+          412.0,
+          663.0
+        ],
+        [
+          412.0,
+          657.0
+        ],
+        [
+          414.0,
+          655.0
+        ],
+        [
+          415.0,
+          656.0
+        ],
+        [
+          418.0,
+          656.0
+        ],
+        [
+          421.0,
+          659.0
+        ],
+        [
+          424.0,
+          659.0
+        ],
+        [
+          426.0,
+          657.0
+        ],
+        [
+          429.0,
+          659.0
+        ],
+        [
+          436.0,
+          651.0
+        ],
+        [
+          439.0,
+          650.0
+        ],
+        [
+          441.0,
+          648.0
+        ],
+        [
+          444.0,
+          643.0
+        ],
+        [
+          448.0,
+          639.0
+        ],
+        [
+          450.0,
+          639.0
+        ],
+        [
+          451.0,
+          638.0
+        ],
+        [
+          455.0,
+          638.0
+        ],
+        [
+          456.0,
+          639.0
+        ],
+        [
+          466.0,
+          639.0
+        ],
+        [
+          467.0,
+          638.0
+        ],
+        [
+          472.0,
+          637.0
+        ],
+        [
+          475.0,
+          635.0
+        ],
+        [
+          480.0,
+          635.0
+        ],
+        [
+          491.0,
+          630.0
+        ],
+        [
+          495.0,
+          627.0
+        ],
+        [
+          499.0,
+          622.0
+        ],
+        [
+          501.0,
+          621.0
+        ],
+        [
+          503.0,
+          622.0
+        ],
+        [
+          509.0,
+          619.0
+        ],
+        [
+          511.0,
+          619.0
+        ],
+        [
+          512.0,
+          620.0
+        ],
+        [
+          514.0,
+          619.0
+        ],
+        [
+          515.0,
+          620.0
+        ],
+        [
+          517.0,
+          620.0
+        ],
+        [
+          518.0,
+          619.0
+        ],
+        [
+          520.0,
+          620.0
+        ],
+        [
+          521.0,
+          619.0
+        ],
+        [
+          522.0,
+          620.0
+        ],
+        [
+          523.0,
+          619.0
+        ],
+        [
+          527.0,
+          619.0
+        ],
+        [
+          528.0,
+          620.0
+        ],
+        [
+          530.0,
+          620.0
+        ],
+        [
+          531.0,
+          619.0
+        ],
+        [
+          536.0,
+          619.0
+        ],
+        [
+          537.0,
+          620.0
+        ],
+        [
+          542.0,
+          620.0
+        ],
+        [
+          543.0,
+          621.0
+        ],
+        [
+          545.0,
+          620.0
+        ],
+        [
+          552.0,
+          621.0
+        ],
+        [
+          560.0,
+          618.0
+        ],
+        [
+          564.0,
+          614.0
+        ],
+        [
+          563.0,
+          613.0
+        ],
+        [
+          563.0,
+          611.0
+        ],
+        [
+          564.0,
+          610.0
+        ],
+        [
+          562.0,
+          608.0
+        ],
+        [
+          559.0,
+          608.0
+        ],
+        [
+          555.0,
+          604.0
+        ],
+        [
+          556.0,
+          603.0
+        ],
+        [
+          554.0,
+          601.0
+        ],
+        [
+          555.0,
+          600.0
+        ],
+        [
+          552.0,
+          597.0
+        ],
+        [
+          553.0,
+          595.0
+        ],
+        [
+          552.0,
+          590.0
+        ],
+        [
+          555.0,
+          587.0
+        ],
+        [
+          555.0,
+          584.0
+        ],
+        [
+          556.0,
+          583.0
+        ],
+        [
+          557.0,
+          584.0
+        ],
+        [
+          566.0,
+          583.0
+        ],
+        [
+          569.0,
+          580.0
+        ],
+        [
+          569.0,
+          578.0
+        ],
+        [
+          565.0,
+          574.0
+        ],
+        [
+          562.0,
+          574.0
+        ],
+        [
+          558.0,
+          570.0
+        ],
+        [
+          562.0,
+          566.0
+        ],
+        [
+          562.0,
+          564.0
+        ],
+        [
+          560.0,
+          562.0
+        ],
+        [
+          561.0,
+          559.0
+        ],
+        [
+          556.0,
+          553.0
+        ],
+        [
+          559.0,
+          545.0
+        ],
+        [
+          563.0,
+          542.0
+        ],
+        [
+          561.0,
+          537.0
+        ],
+        [
+          561.0,
+          533.0
+        ],
+        [
+          565.0,
+          530.0
+        ],
+        [
+          568.0,
+          530.0
+        ],
+        [
+          571.0,
+          527.0
+        ],
+        [
+          570.0,
+          525.0
+        ],
+        [
+          567.0,
+          523.0
+        ],
+        [
+          558.0,
+          513.0
+        ],
+        [
+          558.0,
+          511.0
+        ],
+        [
+          556.0,
+          510.0
+        ],
+        [
+          558.0,
+          508.0
+        ],
+        [
+          558.0,
+          502.0
+        ],
+        [
+          554.0,
+          500.0
+        ],
+        [
+          554.0,
+          499.0
+        ],
+        [
+          556.0,
+          498.0
+        ],
+        [
+          557.0,
+          494.0
+        ],
+        [
+          555.0,
+          490.0
+        ],
+        [
+          556.0,
+          486.0
+        ],
+        [
+          553.0,
+          482.0
+        ],
+        [
+          548.0,
+          479.0
+        ],
+        [
+          543.0,
+          478.0
+        ],
+        [
+          536.0,
+          472.0
+        ],
+        [
+          532.0,
+          472.0
+        ],
+        [
+          531.0,
+          471.0
+        ],
+        [
+          530.0,
+          472.0
+        ],
+        [
+          528.0,
+          470.0
+        ],
+        [
+          525.0,
+          470.0
+        ],
+        [
+          521.0,
+          467.0
+        ],
+        [
+          514.0,
+          464.0
+        ],
+        [
+          512.0,
+          462.0
+        ],
+        [
+          510.0,
+          462.0
+        ],
+        [
+          509.0,
+          460.0
+        ],
+        [
+          512.0,
+          456.0
+        ],
+        [
+          509.0,
+          451.0
+        ],
+        [
+          503.0,
+          448.0
+        ],
+        [
+          501.0,
+          446.0
+        ],
+        [
+          496.0,
+          447.0
+        ],
+        [
+          487.0,
+          437.0
+        ],
+        [
+          484.0,
+          437.0
+        ],
+        [
+          482.0,
+          435.0
+        ],
+        [
+          479.0,
+          435.0
+        ],
+        [
+          474.0,
+          433.0
+        ],
+        [
+          472.0,
+          433.0
+        ],
+        [
+          471.0,
+          434.0
+        ],
+        [
+          470.0,
+          433.0
+        ],
+        [
+          469.0,
+          434.0
+        ],
+        [
+          465.0,
+          432.0
+        ],
+        [
+          464.0,
+          433.0
+        ],
+        [
+          461.0,
+          431.0
+        ],
+        [
+          458.0,
+          431.0
+        ],
+        [
+          454.0,
+          429.0
+        ],
+        [
+          448.0,
+          429.0
+        ],
+        [
+          447.0,
+          428.0
+        ],
+        [
+          444.0,
+          429.0
+        ],
+        [
+          441.0,
+          426.0
+        ],
+        [
+          439.0,
+          426.0
+        ],
+        [
+          434.0,
+          421.0
+        ],
+        [
+          434.0,
+          419.0
+        ],
+        [
+          425.0,
+          415.0
+        ],
+        [
+          422.0,
+          412.0
+        ],
+        [
+          419.0,
+          412.0
+        ],
+        [
+          416.0,
+          407.0
+        ],
+        [
+          413.0,
+          405.0
+        ],
+        [
+          406.0,
+          397.0
+        ],
+        [
+          404.0,
+          398.0
+        ],
+        [
+          403.0,
+          397.0
+        ],
+        [
+          403.0,
+          396.0
+        ],
+        [
+          399.0,
+          392.0
+        ],
+        [
+          396.0,
+          386.0
+        ],
+        [
+          392.0,
+          385.0
+        ],
+        [
+          390.0,
+          387.0
+        ],
+        [
+          386.0,
+          387.0
+        ],
+        [
+          383.0,
+          385.0
+        ],
+        [
+          376.0,
+          386.0
+        ],
+        [
+          373.0,
+          383.0
+        ],
+        [
+          371.0,
+          383.0
+        ],
+        [
+          370.0,
+          382.0
+        ],
+        [
+          361.0,
+          382.0
+        ],
+        [
+          360.0,
+          383.0
+        ],
+        [
+          350.0,
+          382.0
+        ],
+        [
+          349.0,
+          383.0
+        ],
+        [
+          347.0,
+          381.0
+        ],
+        [
+          344.0,
+          381.0
+        ],
+        [
+          340.0,
+          385.0
+        ],
+        [
+          340.0,
+          387.0
+        ],
+        [
+          339.0,
+          388.0
+        ],
+        [
+          335.0,
+          389.0
+        ],
+        [
+          333.0,
+          387.0
+        ],
+        [
+          329.0,
+          386.0
+        ],
+        [
+          325.0,
+          390.0
+        ],
+        [
+          321.0,
+          389.0
+        ],
+        [
+          316.0,
+          394.0
+        ],
+        [
+          315.0,
+          393.0
+        ],
+        [
+          307.0,
+          401.0
+        ],
+        [
+          306.0,
+          401.0
+        ],
+        [
+          304.0,
+          403.0
+        ],
+        [
+          304.0,
+          406.0
+        ],
+        [
+          300.0,
+          410.0
+        ],
+        [
+          297.0,
+          408.0
+        ],
+        [
+          295.0,
+          411.0
+        ],
+        [
+          291.0,
+          407.0
+        ],
+        [
+          292.0,
+          406.0
+        ],
+        [
+          296.0,
+          406.0
+        ],
+        [
+          302.0,
+          400.0
+        ],
+        [
+          303.0,
+          398.0
+        ],
+        [
+          301.0,
+          396.0
+        ],
+        [
+          294.0,
+          397.0
+        ],
+        [
+          285.0,
+          406.0
+        ],
+        [
+          277.0,
+          400.0
+        ],
+        [
+          272.0,
+          400.0
+        ],
+        [
+          266.0,
+          392.0
+        ],
+        [
+          266.0,
+          390.0
+        ],
+        [
+          267.0,
+          389.0
+        ],
+        [
+          266.0,
+          387.0
+        ],
+        [
+          268.0,
+          384.0
+        ],
+        [
+          272.0,
+          383.0
+        ],
+        [
+          280.0,
+          374.0
+        ],
+        [
+          280.0,
+          367.0
+        ],
+        [
+          273.0,
+          359.0
+        ],
+        [
+          277.0,
+          353.0
+        ],
+        [
+          277.0,
+          349.0
+        ],
+        [
+          275.0,
+          346.0
+        ],
+        [
+          275.0,
+          341.0
+        ],
+        [
+          272.0,
+          339.0
+        ],
+        [
+          271.0,
+          340.0
+        ],
+        [
+          267.0,
+          337.0
+        ],
+        [
+          265.0,
+          334.0
+        ],
+        [
+          270.0,
+          327.0
+        ],
+        [
+          270.0,
+          324.0
+        ],
+        [
+          271.0,
+          323.0
+        ],
+        [
+          269.0,
+          321.0
+        ],
+        [
+          273.0,
+          318.0
+        ],
+        [
+          273.0,
+          316.0
+        ],
+        [
+          275.0,
+          314.0
+        ],
+        [
+          274.0,
+          313.0
+        ],
+        [
+          277.0,
+          310.0
+        ],
+        [
+          277.0,
+          304.0
+        ],
+        [
+          278.0,
+          303.0
+        ],
+        [
+          283.0,
+          303.0
+        ],
+        [
+          285.0,
+          301.0
+        ],
+        [
+          285.0,
+          296.0
+        ],
+        [
+          287.0,
+          294.0
+        ],
+        [
+          287.0,
+          291.0
+        ],
+        [
+          289.0,
+          287.0
+        ],
+        [
+          289.0,
+          282.0
+        ],
+        [
+          284.0,
+          276.0
+        ],
+        [
+          283.0,
+          269.0
+        ],
+        [
+          275.0,
+          260.0
+        ],
+        [
+          274.0,
+          257.0
+        ],
+        [
+          270.0,
+          254.0
+        ],
+        [
+          269.0,
+          255.0
+        ],
+        [
+          268.0,
+          253.0
+        ],
+        [
+          262.0,
+          248.0
+        ],
+        [
+          259.0,
+          242.0
+        ],
+        [
+          259.0,
+          238.0
+        ],
+        [
+          257.0,
+          234.0
+        ],
+        [
+          255.0,
+          232.0
+        ],
+        [
+          250.0,
+          232.0
+        ],
+        [
+          249.0,
+          231.0
+        ],
+        [
+          244.0,
+          233.0
+        ],
+        [
+          242.0,
+          235.0
+        ],
+        [
+          239.0,
+          235.0
+        ],
+        [
+          238.0,
+          234.0
+        ],
+        [
+          236.0,
+          234.0
+        ],
+        [
+          234.0,
+          232.0
+        ],
+        [
+          232.0,
+          232.0
+        ],
+        [
+          229.0,
+          229.0
+        ],
+        [
+          230.0,
+          228.0
+        ],
+        [
+          228.0,
+          226.0
+        ],
+        [
+          228.0,
+          224.0
+        ],
+        [
+          226.0,
+          221.0
+        ],
+        [
+          221.0,
+          216.0
+        ],
+        [
+          219.0,
+          216.0
+        ],
+        [
+          217.0,
+          214.0
+        ],
+        [
+          217.0,
+          212.0
+        ],
+        [
+          211.0,
+          207.0
+        ],
+        [
+          209.0,
+          207.0
+        ],
+        [
+          207.0,
+          209.0
+        ],
+        [
+          206.0,
+          208.0
+        ],
+        [
+          205.0,
+          209.0
+        ],
+        [
+          200.0,
+          206.0
+        ],
+        [
+          195.0,
+          207.0
+        ],
+        [
+          192.0,
+          211.0
+        ],
+        [
+          190.0,
+          210.0
+        ],
+        [
+          187.0,
+          213.0
+        ],
+        [
+          188.0,
+          214.0
+        ],
+        [
+          186.0,
+          216.0
+        ],
+        [
+          181.0,
+          213.0
+        ],
+        [
+          177.0,
+          213.0
+        ],
+        [
+          173.0,
+          216.0
+        ],
+        [
+          171.0,
+          215.0
+        ],
+        [
+          170.0,
+          216.0
+        ],
+        [
+          167.0,
+          216.0
+        ],
+        [
+          162.0,
+          211.0
+        ],
+        [
+          158.0,
+          211.0
+        ],
+        [
+          156.0,
+          213.0
+        ],
+        [
+          152.0,
+          214.0
+        ],
+        [
+          147.0,
+          220.0
+        ],
+        [
+          146.0,
+          219.0
+        ],
+        [
+          145.0,
+          220.0
+        ],
+        [
+          140.0,
+          220.0
+        ],
+        [
+          138.0,
+          222.0
+        ],
+        [
+          132.0,
+          222.0
+        ],
+        [
+          130.0,
+          220.0
+        ],
+        [
+          129.0,
+          221.0
+        ],
+        [
+          128.0,
+          220.0
+        ],
+        [
+          123.0,
+          220.0
+        ],
+        [
+          117.0,
+          215.0
+        ],
+        [
+          113.0,
+          217.0
+        ],
+        [
+          103.0,
+          209.0
+        ],
+        [
+          100.0,
+          209.0
+        ],
+        [
+          96.0,
+          206.0
+        ],
+        [
+          92.0,
+          206.0
+        ],
+        [
+          91.0,
+          205.0
+        ],
+        [
+          89.0,
+          206.0
+        ],
+        [
+          85.0,
+          202.0
+        ],
+        [
+          83.0,
+          203.0
+        ],
+        [
+          80.0,
+          200.0
+        ],
+        [
+          80.0,
+          190.0
+        ],
+        [
+          81.0,
+          189.0
+        ],
+        [
+          80.0,
+          187.0
+        ],
+        [
+          83.0,
+          184.0
+        ],
+        [
+          83.0,
+          174.0
+        ],
+        [
+          86.0,
+          170.0
+        ],
+        [
+          85.0,
+          169.0
+        ],
+        [
+          85.0,
+          165.0
+        ],
+        [
+          82.0,
+          161.0
+        ],
+        [
+          82.0,
+          159.0
+        ],
+        [
+          84.0,
+          156.0
+        ],
+        [
+          83.0,
+          155.0
+        ],
+        [
+          84.0,
+          154.0
+        ],
+        [
+          82.0,
+          152.0
+        ],
+        [
+          83.0,
+          150.0
+        ],
+        [
+          79.0,
+          144.0
+        ],
+        [
+          79.0,
+          142.0
+        ],
+        [
+          76.0,
+          139.0
+        ],
+        [
+          69.0,
+          137.0
+        ],
+        [
+          66.0,
+          133.0
+        ],
+        [
+          59.0,
+          133.0
+        ],
+        [
+          58.0,
+          135.0
+        ],
+        [
+          55.0,
+          134.0
+        ],
+        [
+          51.0,
+          128.0
+        ],
+        [
+          52.0,
+          126.0
+        ],
+        [
+          49.0,
+          123.0
+        ],
+        [
+          48.0,
+          123.0
+        ],
+        [
+          43.0,
+          118.0
+        ],
+        [
+          42.0,
+          119.0
+        ],
+        [
+          38.0,
+          118.0
+        ],
+        [
+          37.0,
+          117.0
+        ],
+        [
+          38.0,
+          115.0
+        ],
+        [
+          31.0,
+          113.0
+        ],
+        [
+          30.0,
+          112.0
+        ],
+        [
+          30.0,
+          110.0
+        ],
+        [
+          28.0,
+          111.0
+        ],
+        [
+          26.0,
+          109.0
+        ],
+        [
+          27.0,
+          106.0
+        ],
+        [
+          25.0,
+          105.0
+        ],
+        [
+          21.0,
+          107.0
+        ],
+        [
+          15.0,
+          102.0
+        ],
+        [
+          13.0,
+          102.0
+        ],
+        [
+          12.0,
+          101.0
+        ],
+        [
+          13.0,
+          98.0
+        ],
+        [
+          11.0,
+          99.0
+        ],
+        [
+          9.0,
+          97.0
+        ],
+        [
+          7.0,
+          97.0
+        ],
+        [
+          7.0,
+          98.0
+        ],
+        [
+          4.0,
+          100.0
+        ],
+        [
+          3.0,
+          99.0
+        ],
+        [
+          1.0,
+          99.0
+        ]
+      ]
+    }
+  ],
+  "standIns": [
+    "Measured: the ground at x >= 0: PNOA-LiDAR's 2024 bare-earth model at 0.5 m (MDT50CM, float metres, no dequantising), read through the slab's frame by a cubic B-spline, true to scale, rotated, no vertical exaggeration. Land is the survey's ground over 2.4 m or rough; the water's own returns (0.9 to 2.1 m) are sea. Every road, path, wall, cliff line and building on it is OpenStreetMap's, moved -1.5 m east and +1.5 m north onto the survey's road bench (the lighthouse's node is not moved). canopy.png is the surface model less the bare earth.",
+    "Drawn: nothing on land. The cape is cut straight across at x = 0, through the hill; the island's skirt shows the section there. The sea stands about 100 m round the cape's other three sides (the slab's edges are open sea).",
+    "Drawn: the shore's last 3 m (a ramp from the water to the survey's first land height). Modelled: the seabed off the cape, a profile of the distance from the coast through the median distances of IDEIB's 10 m isobaths (10 m at 142 m, 20 m at 202 m, 30 m at 292 m; used as a guide to shape only, their licence unconfirmed) with a fall of 2 to 9 m at the cliff foot growing with the cliff's height; EMODnet's DTM was sampled and not used (within 1 km of the cape it is satellite-derived bathymetry, saturating near 15 to 20 m, 30 to 50 m shallower than the isobaths). Drawn: the bed off the drawn shores.",
+    "The road and buildings are marked in aux.png only; the ground under them is the survey's (its road bench and the bare earth under the buildings).",
+    "Not in this data: wind ripples (a tiling material detail), the lighthouse's tower (lighthouse.ts), the plants as objects (canopy.png has their heights)."
+  ],
+  "sources": [
+    {
+      "name": "PNOA-LiDAR third coverage: MDT50CM (bare earth) and MDS50CM (surface), MTN50 sheet 0645 (IGN/CNIG), flown 2024",
+      "url": "https://centrodedescargas.cnig.es/CentroDescargas/modelo-digital-terreno-mdt50cm",
+      "licence": "Creative Commons Attribution 4.0 International",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "notice": "MDT50cm-cob3 2022-2025 CC-BY 4.0 scne.es; MDS50cm-cob3 2022-2025 CC-BY 4.0 scne.es",
+      "grid": "0.5 m, float32, EPSG:3043 (ETRS89 / UTM 31N), orthometric metres",
+      "files": [
+        "pipeline/terrain_cache/island-sand-to-sea/MDT50CM-ETRS89-H31-0645-1-2-COB3-V1.tif",
+        "pipeline/terrain_cache/island-sand-to-sea/MDT50CM-ETRS89-H31-0645-1-3-COB3-V1.tif",
+        "pipeline/terrain_cache/island-sand-to-sea/MDT50CM-ETRS89-H31-0645-2-2-COB3-V1.tif",
+        "pipeline/terrain_cache/island-sand-to-sea/MDT50CM-ETRS89-H31-0645-2-3-COB3-V1.tif",
+        "pipeline/terrain_cache/island-sand-to-sea/MDS50CM-ETRS89-H31-0645-1-2-COB3-V1.tif",
+        "pipeline/terrain_cache/island-sand-to-sea/MDS50CM-ETRS89-H31-0645-1-3-COB3-V1.tif",
+        "pipeline/terrain_cache/island-sand-to-sea/MDS50CM-ETRS89-H31-0645-2-2-COB3-V1.tif",
+        "pipeline/terrain_cache/island-sand-to-sea/MDS50CM-ETRS89-H31-0645-2-3-COB3-V1.tif"
+      ],
+      "osmShiftM": [
+        -1.5,
+        1.5
+      ],
+      "osmShiftCheck": {
+        "samples": 2905,
+        "medianSlopeUnmoved": 0.1033,
+        "medianSlopeMoved": 0.0891
+      }
+    },
+    {
+      "name": "EMODnet Bathymetry DTM, coverage emodnet__mean (1/16 arc-minute) (sampled, not used: see standIns)",
+      "url": "https://ows.emodnet-bathymetry.eu/wcs?service=WCS&version=2.0.1&request=GetCoverage&coverageId=emodnet__mean&subset=Lat(39.90,40.02)&subset=Long(3.10,3.32)&format=image/tiff",
+      "licence": "Creative Commons Attribution 4.0 International",
+      "file": "pipeline/terrain_cache/island-sand-to-sea/emodnet-mean-formentor.tif"
+    },
+    {
+      "name": "IDEIB GOIB_Altimetria_IB layer 21 (Batimetria), 10 m isobaths: median distances only, as a guide to the bed's shape",
+      "url": "https://ideib.caib.es/geoserveis/rest/services/public/GOIB_Altimetria_IB/MapServer/21",
+      "licence": "not confirmed (copyright SITIBSA); the polygons are not kept"
+    },
+    {
+      "name": "Modelo Digital del Terreno MDT05 (IGN/CNIG, PNOA LiDAR), INSPIRE elevation WCS, coverage Elevacion4258_5 (outside the 50 cm window only)",
+      "url": "https://servicios.idee.es/wcs-inspire/mdt?service=WCS&version=2.0.1&request=GetCoverage&coverageId=Elevacion4258_5&subset=Lat(39.946,39.972)&subset=Long(3.186,3.226)&format=image/tiff",
+      "licence": "Creative Commons Attribution 4.0 International",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "notice": "MDT05 2015 CC-BY 4.0 scne.es",
+      "fetched": "2026-10-08T03:40:46Z",
+      "sha256": "047a70b50b8188af255c76057b7dc4c68dde0784aea6714770dd050d42902535",
+      "file": "pipeline/terrain_cache/island-sand-to-sea/formentor-mdt05.tif"
+    },
+    {
+      "name": "OpenStreetMap, through the Overpass API",
+      "url": "https://overpass-api.de/api/interpreter",
+      "query": "[out:json][timeout:90];(way[\"highway\"](39.946,3.186,39.972,3.226);way[\"building\"](39.946,3.186,39.972,3.226);way[\"man_made\"](39.946,3.186,39.972,3.226);way[\"natural\"](39.946,3.186,39.972,3.226);way[\"barrier\"](39.946,3.186,39.972,3.226);node[\"man_made\"=\"lighthouse\"](39.946,3.186,39.972,3.226);node[\"natural\"=\"peak\"](39.946,3.186,39.972,3.226);node[\"tourism\"=\"viewpoint\"](39.946,3.186,39.972,3.226););out body geom;",
+      "licence": "Open Database License 1.0 (ODbL)",
+      "licenceUrl": "https://www.openstreetmap.org/copyright",
+      "notice": "© OpenStreetMap contributors",
+      "fetched": "2026-10-08T03:40:49Z",
+      "osmBase": "2026-10-08T03:39:07Z",
+      "sha256": "8538ebc755c6eff710c172e8acdf276b375178d5e5e204dda3874704b932618b",
+      "file": "pipeline/terrain_cache/island-sand-to-sea/formentor-osm.json"
+    },
+    {
+      "name": "Wind at the dunes: Open-Meteo historical weather API (ERA5 reanalysis): modelled",
+      "url": "https://archive-api.open-meteo.com/v1/archive?latitude=30.24&longitude=-5.60&start_date=2025-04-03&end_date=2025-04-04&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m&timezone=GMT&wind_speed_unit=mph",
+      "licence": "CC BY 4.0 (Open-Meteo); ERA5 contains modified Copernicus Climate Change Service information",
+      "fetched": "2026-10-04",
+      "sha256": "dd10e7f7166e30138b50882f23a68b07d3d5f9e530e6e43e7a9430e7fe8ce5fd",
+      "file": "site/src/pages/photography/sand-to-sea/_sand-wind.json"
+    },
+    {
+      "name": "Wind at Formentor: Open-Meteo historical weather API (ERA5 reanalysis): modelled",
+      "url": "https://archive-api.open-meteo.com/v1/archive?latitude=39.9592&longitude=3.2093&start_date=2025-04-06&end_date=2025-04-06&hourly=temperature_2m,relative_humidity_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m&timezone=GMT&temperature_unit=fahrenheit&wind_speed_unit=mph",
+      "licence": "CC BY 4.0 (Open-Meteo); ERA5 contains modified Copernicus Climate Change Service information",
+      "fetched": "2026-10-04",
+      "sha256": "746b9c4698d82f86772deb051b6d8432257ceaf9ae4e4ffdbfe3d647957cce6c",
+      "file": "site/src/pages/photography/sand-to-sea/_records.ts (FORMENTOR_HOUR)"
+    },
+    {
+      "name": "The vantage: EXIF GPS of Jack's tripod frame IMG_1658, 6 April 2025",
+      "licence": "Jack Riddle's own photograph"
+    }
+  ]
+}

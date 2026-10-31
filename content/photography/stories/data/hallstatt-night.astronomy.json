@@ -1,0 +1,27 @@
+{
+  "$comment": "Written by pipeline/conditions.py at build time from the content set; do not edit by hand.",
+  "story": "hallstatt-night",
+  "dataset": {
+    "name": "Astronomy Engine 2.1.19",
+    "doi_url": "https://github.com/cosinekitty/astronomy",
+    "licence": "MIT licence (the library; the results are computed here)",
+    "licence_short": "MIT",
+    "licence_url": "https://github.com/cosinekitty/astronomy/blob/master/LICENSE"
+  },
+  "ledger": [
+    {
+      "id": "moon",
+      "label": "Moon",
+      "value": "New moon",
+      "unit": "",
+      "source": "astronomy",
+      "estimated": false,
+      "detail": "0.1% lit, below the horizon; new moon fell at 21:31 CEST on 27 April 2025, 3 hours before the frame",
+      "illuminated_fraction": 0.00123,
+      "phase_deg": 1.895,
+      "altitude_deg": -24.59,
+      "new_moon_utc": "2025-04-27T19:31:42Z",
+      "photo": "hallstatt-apr-20250427-001"
+    }
+  ]
+}

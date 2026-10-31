@@ -1,0 +1,400 @@
+---
+// The Abisko room page (index.astro renders it). The opener, the aurora section, the day, and back under
+// the sky: the grounds are declared per section in _room.ts; the generated layers (aurora, snow, frost, the sled team, the polar dial)
+// attach later through components/room/layers.ts without changing this page's structure.
+import Room from '../../../components/room/Room.astro';
+import ChapterRail from '../../../components/room/ChapterRail.astro';
+import SiteHead from '../../../components/SiteHead.astro';
+import { share } from '../../../lib/share';
+import { initialAmbient } from '../../../components/room/room';
+import { displayable } from '../../../lib/content';
+import Story from './_Story.astro';
+import Clip from './_Clip.astro';
+import Colophon from './_Colophon.astro';
+import SkyBand from './_SkyBand.astro';
+import PolarDial from './_PolarDial.astro';
+import { content } from '../../../lib/content';
+import { CHAPTERS, PHOTO, abiskoRoom } from './_room';
+import { dayWeather } from './_weather';
+import { CALL_BOTTOM_VH } from './_arrival';
+
+const room = abiskoRoom();
+const first = displayable().filter((p) => p.id === PHOTO.tree);
+const amb = initialAmbient(room, first);
+const title = 'Abisko · Photography · Jack Riddle';
+// The aurora's colours, seeded from Jack's aurora photographs' own swatches (content.json): the most
+// saturated green and the most saturated blue-green among them. Pink, red and violet have no swatch in
+// his frames; they come from the emission lines' hues (N2 lower border, 630 nm oxygen tops, N2+ blue
+// in the high rays), as a camera renders them.
+const auroraIds: string[] = [PHOTO.tree, PHOTO.snowmobiles, PHOTO.cabinAurora];
+const swatches = content.photos
+  .filter((p) => auroraIds.includes(p.id))
+  .flatMap((p) => p.palette)
+  .filter((w): w is typeof w & { oklch: [number, number, number] } => Array.isArray(w.oklch));
+const pickHue = (lo: number, hi: number) => swatches.filter((w) => w.oklch[2] >= lo && w.oklch[2] < hi).sort((a, b) => b.oklch[1] - a.oklch[1])[0];
+const rgb = (hex: string) => [1, 3, 5].map((i) => Math.round((parseInt(hex.slice(i, i + 2), 16) / 255) * 1000) / 1000);
+const green = pickHue(135, 170);
+const teal = pickHue(170, 200);
+const palette = { ...(green ? { green: rgb(green.hex) } : {}), ...(teal ? { teal: rgb(teal.hex) } : {}), pink: [0.9, 0.28, 0.58], red: [0.62, 0.1, 0.17], violet: [0.42, 0.3, 0.8] };
+const lamp = content.photos.find((p) => p.id === PHOTO.headlamps);
+// The day layer's data (_day.ts): the recorded weather for every day photograph, and which rows are
+// the lake's (the crack hover).
+const daySec = room.layout!.find((s) => s.id === 'day')!;
+const dayIds = daySec.items.flatMap((it) => (it.kind === 'photo' ? [it.id] : it.kind === 'row' ? it.cells.flatMap((c) => ('id' in c ? [c.id] : [])) : []));
+const lakeIds: string[] = [PHOTO.figure, PHOTO.lying, PHOTO.hole, PHOTO.panorama, PHOTO.after, PHOTO.char, PHOTO.crack, PHOTO.cabinWide, PHOTO.sled];
+// The cloud's shade (_cloud.ts): the most saturated cold blue among the day photographs' light swatches.
+const dayShade = content.photos
+  .filter((p) => dayIds.includes(p.id))
+  .flatMap((p) => p.palette)
+  .filter((w): w is typeof w & { oklch: [number, number, number] } => Array.isArray(w.oklch) && w.oklch[0] >= 0.66 && w.oklch[0] <= 0.84 && w.oklch[2] >= 225 && w.oklch[2] <= 260)
+  .sort((a, b) => b.oklch[1] - a.oklch[1])[0];
+const hex3 = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+// The before-and-after pair at the fishing hole (Jack, October 2): both frames, with the 12 px between them,
+// fit on one screen with 32 px to spare above and below. They keep the column's full width; where the column
+// is wider than that height allows, each is trimmed top and bottom (more from the foreground ice than from the
+// sky), never narrowed, so the pair keeps the rows' edges.
+const pairAr = [PHOTO.panorama, PHOTO.after].map((id) => content.photos.find((p) => p.id === id)).filter((p) => !!p).map((p) => p!.width / p!.height);
+const pairSel = (part: string) => [PHOTO.panorama, PHOTO.after].map((id) => `.room[data-room='abisko'] [data-photo='${id}'] ${part}`).join(',');
+const pairCss = pairAr.length === 2
+  ? `${pairSel('.photo__stage')}{container-type:inline-size}` +
+    `${pairSel('.photo__frame')}{display:block;aspect-ratio:auto!important;height:min(calc(100cqw / ${Math.max(...pairAr).toFixed(4)}),calc((100vh - 12px - 64px) / 2))}` +
+    `${pairSel('img')}{width:100%;height:100%;object-fit:cover;object-position:50% 40%}`
+  : '';
+const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.hole, ...(dayShade ? { shade: hex3(dayShade.hex) } : {}) };
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <SiteHead share={share('abisko', title)} />
+    {/* the room is not painted until its arrival has been set (components/room/Room.astro, #arrival-ready) */}
+    <link rel="expect" href="#arrival-ready" blocking="render" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content={amb.hex} />
+    <title>{title}</title>
+    {pairCss && <style is:inline set:html={pairCss} />}
+  </head>
+  <body style={`background:${amb.hex}`}>
+    <Room room={room}>
+      <ChapterRail slot="chapters" chapters={CHAPTERS} opener="#opener" foot="#colophon" />
+      <Story slot="story-hunt" id="abisko-hunt" photo={PHOTO.snowmobiles} />
+      <Story slot="story-lake" id="abisko-lake" photo={PHOTO.panorama} />
+      <Clip slot="clip-sled-1" id="abisko-sled-1" />
+      <Clip slot="clip-sled-2" id="abisko-sled-2" />
+      <Clip slot="clip-lights" id="abisko-lights" />
+      <SkyBand slot="sky-lights" kind="loop" vh={240} />
+      <SkyBand slot="sky-ending" kind="ending" vh={160} />
+      <PolarDial slot="instrument" />
+      <div slot="team" class="team" data-team aria-hidden="true"><canvas></canvas></div>
+      {/* The ice's title: in the cloud gap (whose height is its own, so the title takes no room), pinned at
+          the top of the column by its style below and shown by _day.ts with the snow, the frost, the live
+          ice and the rail. One wording is displayed at a time (the others are display: none, so a screen reader
+          hears one): a pointer that can rest, a touch screen, or reduced motion, where only a click cracks it. */}
+      <div slot="ice-call" class="icecall" data-ice-call style={`--call-bottom:${CALL_BOTTOM_VH}vh`}>
+        <h2 class="icecall__name">
+          <span class="icecall__fine">Click the ice</span>
+          <span class="icecall__coarse">Tap the ice</span>
+        </h2>
+        <p class="icecall__say">
+          This page is a frozen lake.<br />
+          <span class="icecall__fine icecall__moving">Rest your pointer on it, or click, and it cracks.</span>
+          <span class="icecall__fine icecall__reduced">Click it, and it cracks.</span>
+          <span class="icecall__coarse">Tap it, and it cracks.</span>
+        </p>
+      </div>
+      <Colophon slot="colophon" />
+    </Room>
+    <script is:inline>
+      // ?caption=old: the rail's caption as before October 16 (_room.ts captionMinShare off: a photograph named
+      // from 4% of the window and held while any sliver of it shows). Runs before the room's module script reads it.
+      (() => {
+        if (new URLSearchParams(location.search).get('caption') !== 'old') return;
+        const el = document.querySelector('.room[data-room="abisko"] [data-room-payload]');
+        if (!el || !el.textContent) return;
+        const p = JSON.parse(el.textContent);
+        delete p.captionMinShare;
+        el.textContent = JSON.stringify(p);
+      })();
+    </script>
+    <script type="application/json" is:inline data-abisko-palette set:html={JSON.stringify(palette)} />
+    <script type="application/json" is:inline data-abisko-day set:html={JSON.stringify(dayData).replace(/</g, '\\u003c')} />
+    <span hidden data-abisko-times data-headlamps={lamp ? String(Date.parse(lamp.time.corrected_utc)) : ''}></span>
+    <script>
+      // The night layer mounts after first paint: nothing here delays the opener.
+      const start = () => {
+        import('./_night');
+        import('./_day');
+      };
+      if ('requestIdleCallback' in window) (window as any).requestIdleCallback(start, { timeout: 1200 });
+      else setTimeout(start, 200);
+    </script>
+  </body>
+</html>
+
+<style is:global>
+  html,
+  body {
+    margin: 0;
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  /* The rail by night: the polar dial and trace take the lake map's place; by day the map returns. */
+  .room[data-room='abisko'] .rail__instrument {
+    display: none;
+  }
+  @media (min-width: 960px) {
+    .room[data-room='abisko'][data-ink='night'] .rail__instrument {
+      display: block;
+    }
+    .room[data-room='abisko'][data-ink='night'] .rail [data-map] {
+      display: none;
+    }
+  }
+  /* A row holding a clip keeps room under it for the clip's caption, which hangs out of the flow so the
+     clip is exactly as tall as the photographs beside it. */
+  .room[data-room='abisko'] .row:has([data-clip]) {
+    padding-bottom: 30px;
+  }
+  /* The full-width photographs between rows (the snowmobiles under the aurora, the ice-fishing pair,
+     the eyes strips) share the rows' edges and sit 12 px from the rows beside them, the rows' own gutter;
+     like the rows' photographs, their signature is read in the rail (Jack, October 1). */
+  @media (min-width: 960px) {
+    .room[data-room='abisko'] :is(#day, #lights) > .photo {
+      box-sizing: border-box;
+      padding: 0 24px;
+    }
+    .room[data-room='abisko'] :is(#day, #lights) > .photo .photo__stage {
+      width: 100%;
+    }
+    .room[data-room='abisko'] :is(#day, #lights) > .photo .photo__caption {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      min-height: 0;
+      padding: 0;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    .room[data-room='abisko'] :is(#day, #lights) > :is(.row, .row-wrap, .photo) + :is(.row, .row-wrap, .photo) {
+      margin-top: 12px;
+    }
+  }
+  /* "The lights": the sky band's own large title (_SkyBand.astro) is the section's label for the eye; the
+     small label stays for screen readers only. */
+  .room[data-room='abisko'] #lights > .visit__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  /* In the day, a sub-section's label after a row of photographs stands clear of it. */
+  .room[data-room='abisko'] #day > :is(.row, .row-wrap) + .visit__label--sub {
+    padding-top: 40px;
+  }
+  /* The sled team's strip (_team.ts), above the dog rows. */
+  .room[data-room='abisko'] .team {
+    height: 280px;
+    margin: -4px 0 10px;
+  }
+  .room[data-room='abisko'] .visit > .team + .row {
+    margin-top: 0;
+  }
+  .room[data-room='abisko'] .team canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  @media (max-width: 767px) {
+    .room[data-room='abisko'] .team {
+      height: 120px;
+    }
+  }
+  /* The drift (_day.ts) replaces the plain rising whiteness once it has mounted. */
+  .room[data-room='abisko'][data-drift] .room-rise {
+    display: none;
+  }
+  /* Over the cloud bank the rail needs no halo: its text fades as the cloud climbs over it and returns
+     in the day inks once the bank covers it (_day.ts). */
+  .room[data-room='abisko'][data-drift] .rail {
+    text-shadow: none !important;
+  }
+  .room[data-room='abisko'] .rail__inner > * {
+    transition: none;
+  }
+  .room[data-room='abisko'] .rail__instrument {
+    transition: opacity 300ms ease;
+  }
+  /* The ice's title: "Click the ice", a modest note at the top of the white page (Jack, October 2: smaller
+     and higher, in line with the rail's "Abisko" and only slightly larger than it). The same serif as the
+     rail's title, in the day's ink (_day.ts sets the ink: where the bank is still the title can be on white
+     before the room's ink has turned).
+     - Where the bank moves it is pinned (sticky) at the top of the photograph column, its name on the rail
+       title's baseline (_day.ts measures the two and sets `top`), and _day.ts sets its opacity from the
+       day's signal: it comes in with the snow, the live ice and the rail, and goes at the first click or as
+       soon as the visitor scrolls on.
+     - Where the bank is still (reduced motion, phones: data-still) it is in the page, above the gap's foot.
+     Either way it takes no room in the gap's fixed height, so nothing moves when it goes. */
+  .room[data-room='abisko'] .icecall {
+    position: sticky;
+    /* CALL_TOP_PX (_arrival.ts), until _day.ts has measured the rail title's baseline */
+    top: 27px;
+    box-sizing: border-box;
+    /* as wide as its own lines (they are short and never wrap here), so the held card below fits them */
+    width: fit-content;
+    max-width: min(620px, 80%);
+    padding: 0 24px;
+    opacity: 0;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  /* While the hold keeps the title at the top of the column over the page (_day.ts: data-panel), it stands on
+     a card: the day ground's colour, fully opaque, fitted to the name and its two lines, with a hairline and a
+     light shadow at its edge, so nothing of the photographs or the words passing under it shows through and
+     it reads as a note laid on the page (Jack, October 3: the panel was translucent, and a wide band of it cut
+     across the photographs). In its own place on the open white there is no card. It fades with the title. */
+  .room[data-room='abisko'] .icecall::before {
+    content: '';
+    position: absolute;
+    inset: -16px 4px -15px 4px;
+    border-radius: 14px;
+    background: var(--day-ground);
+    box-shadow:
+      0 0 0 1px rgb(24 40 64 / 0.07),
+      0 1px 3px rgb(24 40 64 / 0.1),
+      0 10px 30px -8px rgb(24 40 64 / 0.3);
+    opacity: 0;
+    transition: opacity 220ms ease;
+    pointer-events: none;
+    z-index: -1;
+  }
+  .room[data-room='abisko'] .icecall[data-panel]::before {
+    opacity: 1;
+  }
+  /* With the site bar back over the window (a scroll up, or a chapter glide up into the lake) the pinned rail comes
+     down by the bar's height (Room.astro); the title, on the rail title's line, comes down with it rather than standing
+     under the bar. In the page (data-still) it stays where it is unless it is held at the top. */
+  @media (min-width: 960px) {
+    .room[data-room='abisko']:has(> .sitebar-slot .sitebar.is-shown) .icecall:is(:not([data-still]), [data-panel]) {
+      translate: 0 var(--nav-h, 54px); /* the band's height (SiteBar.astro sets --nav-h from the kit) */
+    }
+  }
+  .room[data-room='abisko'] .icecall[data-on] {
+    pointer-events: auto;
+    user-select: auto;
+    -webkit-user-select: auto;
+  }
+  .room[data-room='abisko'] .icecall[data-still] {
+    position: absolute;
+    left: 0;
+    top: auto;
+    bottom: var(--call-bottom, 38vh);
+  }
+  .room[data-room='abisko'] .icecall :is(h2, p) {
+    margin: 0;
+  }
+  /* the rail's title is 44 px (34 below 960 px): this is a little larger */
+  .room[data-room='abisko'] .icecall__name {
+    font: 400 52px/1 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
+    letter-spacing: -0.01em;
+    margin-bottom: 10px !important;
+  }
+  /* Over black ice the name keeps a halo of the ground's colour round its own letters; a veil the size of
+     its line would grey the whole window (_ice.ts). On from the visitor's first fracture (_day.ts): until
+     then there is no ice to stand on, and the title is ink on the ground and nothing else. */
+  .room[data-room='abisko'] .icecall[data-halo] .icecall__name {
+    text-shadow:
+      0 0 2px var(--day-ground),
+      0 0 3px var(--day-ground),
+      0 0 3px var(--day-ground),
+      0 0 6px var(--day-ground),
+      0 0 6px var(--day-ground),
+      0 0 12px var(--day-ground),
+      0 0 20px var(--day-ground);
+  }
+  .room[data-room='abisko'] .icecall__say {
+    font: 400 17px/1.45 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
+  }
+  .room[data-room='abisko'] :is(.icecall__coarse, .icecall__reduced) {
+    display: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .room[data-room='abisko'] .icecall__moving {
+      display: none;
+    }
+    .room[data-room='abisko'] .icecall__reduced {
+      display: inline;
+    }
+  }
+  @media (hover: none) and (pointer: coarse) {
+    .room[data-room='abisko'] .icecall__fine {
+      display: none !important;
+    }
+    .room[data-room='abisko'] .icecall__coarse {
+      display: inline;
+    }
+  }
+  @media (max-width: 959px) {
+    .room[data-room='abisko'] .icecall {
+      max-width: 100%;
+      padding: 0 16px;
+    }
+    .room[data-room='abisko'] .icecall__name {
+      font-size: 40px;
+    }
+    .room[data-room='abisko'] .icecall__say {
+      font-size: 16px;
+    }
+  }
+  /* The rail by day: with no photograph in view the map shows no place (room-client.ts hides its dot until
+     one is), and the empty caption takes no room, so the wind line sits under the map; when a caption comes
+     it opens its room smoothly instead of pushing the line down at once. */
+  .room[data-room='abisko']:not([data-ink='night']) .rail__now {
+    max-height: 12em;
+    overflow: hidden;
+  }
+  .room[data-room='abisko']:not([data-ink='night']) .rail__now[data-empty] {
+    max-height: 0;
+    min-height: 0;
+    margin-top: -20px;
+  }
+  .room[data-room='abisko'] [data-map-dot][data-off] {
+    opacity: 0;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .room[data-room='abisko'] .rail__now {
+      transition:
+        max-height 360ms ease,
+        min-height 360ms ease,
+        margin-top 360ms ease;
+    }
+    .room[data-room='abisko'] .rmap__dot {
+      transition:
+        transform 700ms cubic-bezier(0.2, 0.7, 0.2, 1),
+        opacity 260ms ease;
+    }
+  }
+  /* The day layer's caption line: the wind and temperature it draws. */
+  .room[data-room='abisko'] .day-wind {
+    margin: 0;
+    font: 400 max(var(--room-label-min, 0px), 11.5px)/1.45 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    color: var(--ink-muted);
+    /* _day.ts sets it from the day's signal each frame: it comes and goes with the rest of the rail */
+    opacity: 0;
+    transition: none;
+  }
+  .room[data-room='abisko'] #day > .day-wind {
+    padding: 0 24px 10px;
+    margin-top: -8px;
+  }
+  /* and, under it in the rail, the ice's reminder once its title has gone: one more quiet line */
+  .room[data-room='abisko'] .rail .day-ice {
+    margin-top: -16px;
+  }
+</style>

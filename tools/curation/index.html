@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Curation</title>
+<link rel="stylesheet" href="/curate.css">
+<script type="module" src="/curate.js"></script>
+</head>
+<body>
+<header class="bar">
+  <div class="bar-top">
+    <h1>Curation <span class="tag">local tool, not published</span></h1>
+    <p id="summary" class="summary" aria-live="polite">Loading…</p>
+  </div>
+  <p id="pending" class="pending" hidden></p>
+  <nav id="filters" class="filters" aria-label="Show"></nav>
+</header>
+<p id="where" class="where"></p>
+<div id="banner" class="banner" role="alert" hidden></div>
+<main id="grid" class="grid" aria-busy="true"></main>
+<p class="foot" id="foot"></p>
+
+<dialog id="viewer" class="viewer" aria-labelledby="viewer-place">
+  <div class="viewer-body">
+    <figure class="viewer-figure" id="viewer-figure"></figure>
+    <aside class="viewer-side">
+      <div class="viewer-head">
+        <div>
+          <h2 id="viewer-place"></h2>
+          <p id="viewer-meta" class="meta-line"></p>
+        </div>
+        <button type="button" class="close" id="viewer-close" aria-label="Close viewer">Close</button>
+      </div>
+      <div id="viewer-controls"></div>
+      <div class="viewer-nav">
+        <button type="button" id="viewer-prev">← Previous</button>
+        <span id="viewer-count" class="count"></span>
+        <button type="button" id="viewer-next">Next →</button>
+      </div>
+      <p class="keys">Keys: ← → move · C candidate · K keep · F flagship · R reject · Esc close</p>
+    </aside>
+  </div>
+</dialog>
+</body>
+</html>

@@ -1,0 +1,310 @@
+// Sand to sea island: the measured cape's ground from the real place (pipeline/island_sand_to_sea_cape.py ground).
+//  - Its colour from the orbit is Spain's 2024 25 cm orthophoto (PNOA, CC BY 4.0), with the flight's own midday shading
+//    divided out (the 50 cm surface model lit by the flight's sun, its cast shadows filled from their neighbours) so the
+//    island's sun lights it, and scaled so its bare limestone has the albedo his day frames show (008, 009).
+//  - Near the camera that picture hands over to materials: the bare stone's colour and the maquis' colour, each the
+//    orthophoto's own carried under the other (cape-tones.png, 2 m), laid by the survey's canopy (cape-cover.png, 0.5 m)
+//    and given detail (the stone's grown tile, lichen, the maquis' clumps), so the orthophoto's pixels never show and the
+//    hand-over has no change of value or hue.
+//  - The maquis is a surface: where the canopy stands it is the dense dark green-grey of his frames, in the canopy's own
+//    shapes, its top turned to the sun by the canopy's slope and its skirts shaded, and it throws its shadow down the sun
+//    (three taps of the canopy toward the light). The rubble walls stand the same way, stone-coloured.
+//  - Nothing here is laid on a cliff: every sheet is top-down, so the weight falls to nothing on steep ground and the
+//    cliffs take rock.ts's stone from the side.
+import * as THREE from 'three/webgpu';
+import {
+  Fn, If, cameraPosition, dFdx, dFdy, dot, float, length, max, mix, normalize, positionWorld, property, saturate, smoothstep, texture, uniform, vec2, vec3,
+} from 'three/tsl';
+import { loadTexture } from '../textures';
+import { pixelFoot } from '../footprint';
+import { noiseTaps } from './sand';
+import type { Layout } from './ground';
+
+export interface CapeMeta {
+  rect: { x0: number; x1: number; z0: number; z1: number; cell: number; nx: number; nz: number };
+  tones: { nx: number; nz: number; cell: number };
+  albedo: { gain: number; stoneAlbedo: number };
+  flightSun: { azimuth: number; elevation: number };
+  capeFromX: number;
+  trees: { file: string; count: number };
+}
+
+export interface CapeSheets {
+  albedo: THREE.Texture;
+  cover: THREE.Texture;
+  tones: THREE.Texture;
+  meta: CapeMeta;
+}
+
+function prepare(t: THREE.Texture, srgb: boolean, aniso = 8) {
+  t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  t.generateMipmaps = true;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.anisotropy = aniso;
+  t.needsUpdate = true;
+}
+
+/** The cape's sheets for a layout, or null where the bake has not written them (the island then draws as before). */
+export async function loadCapeSheets(dir: string): Promise<CapeSheets | null> {
+  try {
+    const r = await fetch(`${dir}/cape.json`);
+    if (!r.ok) return null;
+    const meta = (await r.json()) as CapeMeta;
+    // (decoded off the main thread, flipped as a TextureLoader's image is: textures.ts)
+    const [albedo, cover, tones] = await Promise.all([
+      loadTexture(`${dir}/cape-albedo.webp`), loadTexture(`${dir}/cape-cover.png`), loadTexture(`${dir}/cape-tones.png`),
+    ]);
+    prepare(albedo, true);
+    prepare(cover, false, 4);
+    prepare(tones, true, 1);
+    return { albedo, cover, tones, meta };
+  } catch {
+    console.warn(`sand to sea: the cape's ground sheets are not baked in ${dir}; the cape keeps its painted ground`);
+    return null;
+  }
+}
+
+export interface CapeOptions {
+  sheets: CapeSheets;
+  /** the slab's own metres of the pixel (ground.ts, slabCoords) */
+  xs: any;
+  zs: any;
+  layout: Layout;
+  /** world-space unit normal of the bare earth (normal.png) */
+  macroNormal: any;
+  /** 0..1 how much of this ground is the cape's own to the eye (left out: all of it); where it is 0 nothing is read */
+  shows?: any;
+  noise: THREE.Texture;
+  /** rock-tone.png: a multiplier round mid grey (rock.ts) */
+  rockTone: THREE.Texture;
+  /** unit vector to the sun, world */
+  sunDir: [number, number, number];
+  /** the photographed stone (rock.ts, 'cc0'): its normal tile (stone.webp) beside the tone (`rockTone` is then
+   *  stone-tone.webp). Left out: the grown tile's tone, as before (`?stone=grown`) */
+  stoneTile?: THREE.Texture | null;
+}
+
+/** The albedo of what grows and what stands, near the camera (linear), against his frames: the maquis' darkest
+ * clumps in 008 are 39 38 33 and its lit crowns in 009 a dark olive. */
+const LEAF_LIT = [0.06, 0.075, 0.035] as const;
+
+const _q = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
+/** `?capelook=b6`: the cape's ground as it was before round three's B7 (the orthophoto's own grade, the whole sky light,
+ *  no bounce; rock.ts reads the same switch for the limestone) */
+export const CAPE_LOOK_B6 = _q.get('capelook') === 'b6';
+const triple = (k: string, d: [number, number, number], old: [number, number, number] = [1, 1, 1]) => {
+  const v = (_q.get(k) ?? '').split(',').map(Number);
+  return (v.length === 3 && v.every(Number.isFinite) ? v : CAPE_LOOK_B6 ? old : d) as [number, number, number];
+};
+// The blue cast (round three, B7). Lit by the island's day (B2's dome) the cape's bare stone came out at 130 136 140
+// close and 129 134 139 from 120 m, against 008's lit rock at 153 145 135. Two causes, measured at 120 m:
+//  - the orthophoto's own grade: its bare stone is 127 133 129 (green over red, blue level with red), where his
+//    limestone runs red over green over blue by 7 to 10 levels a step;
+//  - the dome's light: with ?env=0 the lit stone went to 125 127 124 (the environment adds 15 levels of blue and 4 of
+//    red), and in shade the sky's light alone is 71 79 96. The haze adds 3 of blue from there.
+// So on the cape's own material: the stone's grade turned to his (STONE_GRADE, which also carries the dome's blue for
+// the lit faces), a smaller share of the sky's light (CAPE_SKY), and in its place the warm light its own lit stone and
+// leaves throw into its shade (CAPE_BOUNCE, going with the sun: capeDaylight). The island's light is untouched.
+/** The orthophoto's grade taken out on the bare stone (linear multipliers on the albedo sheet and the stone's tone) */
+const STONE_GRADE = triple('capeg', [1.575, 1.31, 1.1]);
+/** and on the leaves (the maquis' tone, and the albedo sheet where the cover says maquis) */
+const LEAF_GRADE = triple('capel', [0.95, 1.0, 0.55]);
+/** The cape's share of the sky's light (the fill and the dome's), and the warm light its own lit stone and leaves throw
+ *  into its shade in place of the rest (linear, times the ground's own colour; ground.ts adds it as light) */
+const CAPE_SKY = Number(_q.get('capesky') ?? (CAPE_LOOK_B6 ? 1 : 0.7));
+const CAPE_BOUNCE = triple('capebounce', [0.1, 0.075, 0.04], [0, 0, 0]);
+/** ?plants=kit (cape-trees.ts): the maquis stands as the plant kit's plants, each with its own shade on the ground, so
+ *  near at hand the ground under the canopy's map is not painted as leaves (dark stains round every plant, and a
+ *  second shadow): it is the bare ground darkened by the litter under the shrubs (CAPE_LITTER of the way to
+ *  LITTER_TONE), with no canopy relief to turn its normal or cast its shade. Far off, the orthophoto's picture as before.
+ *  (round five, s2s-plants-2: the plants now fill the measured crowns, so the map is mostly under them; where it shows
+ *  past them it was olive-khaki patches, and on the cliff ledges at 300 m brown smears. The litter is a grey-brown a
+ *  little darker than the stone, and the olive tufts keep to the map's edge as with today's shrubs, not under it.) */
+const KIT_GROUND = _q.get('plants') !== 'old';
+const CAPE_LITTER = Number(_q.get('capelitter') ?? 0.35);
+const LITTER_TONE = triple('littertone', [0.8, 0.77, 0.72]);
+/** how much of the olive tufts and the darkening round the clumps stand under the map in kit mode (?littertufts) */
+const KIT_TUFTS = Number(_q.get('littertufts') ?? 0.3);
+/** The sun on the cape's neighbours against the island's day (1 1 1 by day): def.ts sets it each frame from the sun's
+ *  colour, strength and height, so the bounce goes down with the descent's dusk and is nothing at night. */
+export const capeDaylight = uniform(new THREE.Color(1, 1, 1));
+
+export function capeSurface(o: CapeOptions) {
+  const { rect, tones } = o.sheets.meta;
+  const p = positionWorld;
+  const inside = capeInside(o.sheets, o.xs);
+  // The cape's ground is worked out only where it shows (`o.shows`; round three, B4: from the orbit it was read over
+  // the whole slab). Everything it reads from outside is set down before the branch, the pixel's reach included, and
+  // its maps are read with that reach (a map read inside a branch must be told it: sand.ts, tapWhere); what it gives
+  // back is read with `gate` in the sum, so it is read after the branch.
+  const inXs = property('float'), inZs = property('float'), inMacro = property('vec3'), inShows = property('float');
+  const pxX = property('vec3'), pxY = property('vec3'); // the pixel's reach on the ground, across and down
+  const outColor = property('vec3'), outN = property('vec3'), outRough = property('float'), outKept = property('float');
+  const outVeg = property('float'), outRelief = property('float'), outSeen = property('float');
+  const ab = o.layout !== 'b';
+  /** the slab's (xs, zs) change over a world step (dx, dz): t and a, (dx, -dz); b, (-dz, -dx) */
+  const slabStep = (r: any) => (ab ? vec2(r.x, r.z.negate()) : vec2(r.z.negate(), r.x.negate()));
+  /** the sheets' uv change over a pixel across and down (u along xs, v against zs) */
+  const sheetGrad = (r: any) => { const d = slabStep(r); return vec2(d.x.div(rect.cell * rect.nx), d.y.negate().div(rect.cell * rect.nz)); };
+  const sheetTap = (t: THREE.Texture, at: any) => texture(t, at).grad(sheetGrad(pxX), sheetGrad(pxY));
+  const toneTap = (at: any) => texture(o.sheets.tones, at).grad(sheetGrad(pxX).mul(vec2(0.5, 1)), sheetGrad(pxY).mul(vec2(0.5, 1)));
+  const worldTap = (t: THREE.Texture, at: any, size: number) => texture(t, at).grad(pxX.xz.div(size), pxY.xz.div(size));
+  const gate = Fn(() => {
+    pxX.assign(dFdx(p));
+    pxY.assign(dFdy(p));
+    inXs.assign(o.xs);
+    inZs.assign(o.zs);
+    inMacro.assign(o.macroNormal);
+    inShows.assign(o.shows ?? float(1));
+    outColor.assign(vec3(0));
+    outN.assign(inMacro);
+    outRough.assign(0.9);
+    outKept.assign(1);
+    outVeg.assign(0);
+    outRelief.assign(0);
+    outSeen.assign(1);
+    If(inShows.greaterThan(0), () => {
+      // the sheets' u runs along x from the rectangle's first sample; v down the image (row 0 is the front edge, z = 0, and
+      // three flips images on the way in)
+      const u = inXs.sub(rect.x0).div(rect.cell).add(0.5).div(rect.nx);
+      const v = float(1).sub(inZs.sub(rect.z0).div(rect.cell).add(0.5).div(rect.nz));
+      const uv = vec2(u, v);
+      const C = sheetTap(o.sheets.cover, uv);
+      const albedo = sheetTap(o.sheets.albedo, uv).rgb.mul(mix(vec3(...STONE_GRADE), vec3(...LEAF_GRADE), C.r));
+      // a texel of the cover sheet, in uv
+      const du = 1 / rect.nx, dv = 1 / rect.nz;
+      // the slab's x and z in uv: world to slab is (x, -z) for t and a, (-z, -x) for b; v runs against zs
+      const ab = o.layout !== 'b';
+      const [sx, sy, sz] = o.sunDir;
+      const flat = Math.hypot(sx, sz) || 1;
+      const sunXs = ab ? sx / flat : -sz / flat, sunZs = ab ? -sz / flat : -sx / flat;
+      const sunTan = Math.max(sy, 0.05) / flat;
+
+      // the canopy's (and the walls') height over the bare earth, metres, and its slope across the sheet
+      const relief = C.g.mul(6);
+      const rX = sheetTap(o.sheets.cover, uv.add(vec2(du, 0))).g.mul(6), rZ = sheetTap(o.sheets.cover, uv.sub(vec2(0, dv))).g.mul(6);
+      const gXs = rX.sub(relief).div(rect.cell), gZs = rZ.sub(relief).div(rect.cell);
+      // slab gradient to world: t and a, x = xs and z = -zs; b, x = -zs and z = -xs
+      const gWorld = ab ? vec3(gXs, 0, gZs.negate()) : vec3(gZs.negate(), 0, gXs.negate());
+      // its shadow down the sun: the canopy a metre, two and three and a half toward the sun, against the sun's height
+      const towards = (m: number) => sheetTap(o.sheets.cover, uv.add(vec2(sunXs * m * du / rect.cell, -sunZs * m * dv / rect.cell))).g.mul(6);
+      const over = max(max(towards(1.0).sub(relief).sub(1.0 * sunTan), towards(2.0).sub(relief).sub(2.0 * sunTan)), towards(3.5).sub(relief).sub(3.5 * sunTan));
+      const castShade = KIT_GROUND ? float(0) : smoothstep(0.0, 0.5, over);
+
+      // the pixel's reach on the ground, for the hand-over and for detail that must fade before it crawls
+      const footprint = pixelFoot(pxX, pxY).max(1e-4); // (Wyoming's footprint; the long axis under ?fp=old: footprint.ts)
+      const near = smoothstep(0.42, 0.18, footprint);          // the picture's 0.5 m texels are two pixels or more
+      const fine = smoothstep(0.12, 0.04, footprint);           // detail of a few centimetres can show
+
+      const noise = noiseTaps(o.noise);
+      const n1 = noise.at(p.x.div(0.55), p.z.div(0.55), 0.31, 0.77);   // clumps and stones, about half a metre
+      const n2 = noise.at(p.x.div(1.7), p.z.div(1.7), 0.61, 0.13);     // a metre or two
+      const n0 = noise.at(p.x.div(0.17), p.z.div(0.17), 0.83, 0.47);   // leaves and grit
+      // the maquis' edge, sharpened under the sheet's texel by noise so a bush is not a blurred square
+      const vegSoft = C.r;
+      const vegSharp = smoothstep(0.42, 0.58, vegSoft.add(n1.x.mul(0.22)).add(n2.y.mul(0.12)));
+      const veg = mix(vegSoft, vegSharp, near);
+      const stone = C.b.mul(float(1).sub(veg));
+
+      // the two tones under the detail, side by side in one sheet (the bare stone left, the maquis right)
+      const tU = u.clamp(0.5 / tones.nx, 1 - 0.5 / tones.nx).mul(0.5);
+      const tv = v;
+      const bareTone = toneTap(vec2(tU, tv)).rgb.mul(vec3(...STONE_GRADE));
+      const vegTone = toneTap(vec2(tU.add(0.5), tv)).rgb.mul(vec3(...LEAF_GRADE));
+
+      // the stone near at hand: its grown tile's tone at two sizes (rock.ts's), lichen in orange patches and grit
+      o.rockTone.wrapS = o.rockTone.wrapT = THREE.RepeatWrapping;
+      // (with the photographed stone: the worn rock's tone and occlusion at its own size, and its relief from the normal
+      // tile at the same place, in place of the grown tone's second size and the slope that was read off its colours)
+      const cc0 = !!o.stoneTile;
+      const stoneUv = p.xz.div(2.4).add(0.37);
+      const toneAt = cc0 ? worldTap(o.rockTone, stoneUv, 2.4) : null;
+      const toneA = toneAt ? vec3(toneAt.y.mul(mix(float(1), toneAt.w.div(0.9632), 0.5)).mul(2)) : worldTap(o.rockTone, p.xz.div(4.2).add(0.37), 4.2).rgb.mul(2);
+      const toneB = cc0 ? vec3(1) : worldTap(o.rockTone, p.xz.div(1.3).add(0.71), 1.3).rgb.mul(2);
+      const fineSlope = cc0 ? worldTap(o.stoneTile!, stoneUv, 2.4).zw.mul(2).sub(1) : null;
+      const lichen = smoothstep(0.38, 0.62, n1.z.mul(0.7).add(n2.w.mul(0.5))).mul(smoothstep(0.2, 0.0, veg)).mul(0.55);
+      const stoneDetail = mix(vec3(1), toneA, 0.8).mul(mix(vec3(1), toneB, fine.mul(0.6)))
+        .mul(float(1).add(n0.y.mul(0.12).mul(fine)));
+      let bare: any = bareTone.mul(stoneDetail);
+      bare = mix(bare, bareTone.mul(vec3(1.25, 0.8, 0.42)), lichen.mul(0.6)); // orange lichen on the grey (009)
+      // Round the maquis' clumps (the cover read over about 4 m): the ground darkens toward them, in their shade and
+      // the litter under them, and the carritx grass and the low scrub between them turn the stone olive in tufts (009)
+      // (?plants=kit: under the canopy's map too, so the tufts do not ring the clumps' painted outlines)
+      const around = smoothstep(0.06, 0.4, texture(o.sheets.cover, uv).level(2).r).mul(float(1).sub(veg.mul(KIT_GROUND ? 1 - KIT_TUFTS : 1)));
+      const tufts = smoothstep(0.05, 0.35, n1.y.mul(0.6).add(n2.x.mul(0.5)).add(around.mul(0.5)).sub(0.25)).mul(around);
+      bare = mix(bare, bareTone.mul(vec3(0.62, 0.66, 0.4)), tufts.mul(0.75));
+      bare = bare.mul(float(1).sub(around.mul(0.32)));
+      // and the small scrub and the grass's tussocks over all of it, half a metre and less, thickest by the maquis: the
+      // fine dark speckle of 008's tops (bare, the ground read as snow from 120 m)
+      const tussock = smoothstep(0.16, 0.36, n1.w.mul(0.7).add(n0.y.mul(0.45)).add(around.mul(0.25))).mul(float(1).sub(veg));
+      // (close by they are let down to a tint: as flat patches under a few metres they read as paint, not plants)
+      const seenFrom = smoothstep(40, 100, length(cameraPosition.sub(p)));
+      bare = mix(bare, bareTone.mul(vec3(0.42, 0.46, 0.28)), tussock.mul(mix(float(0.22), float(0.7), seenFrom)));
+      // rubble: stones of a hand to a forearm in a paler mortar, where the survey says stone stands
+      const rubble = smoothstep(0.1, -0.1, n1.w.mul(0.8).add(n0.x.mul(0.4)));
+      bare = mix(bare, mix(bareTone.mul(0.92), bareTone.mul(1.12), rubble), stone.mul(0.7));
+      // the maquis near at hand: clumps lit on their crowns and dark in their gaps, dark olive to green-grey
+      const clump = saturate(n1.x.mul(0.5).add(n0.z.mul(0.35)).add(0.5));
+      const leaf = vegTone.mul(mix(float(0.55), float(1.3), clump)).mul(float(1).add(n0.w.mul(0.15).mul(fine)));
+      const nearColor = KIT_GROUND ? mix(bare, bare.mul(vec3(...LITTER_TONE)), veg.mul(CAPE_LITTER)) : mix(bare, leaf, veg);
+      let color: any = mix(albedo, nearColor, near);
+      // the cast shadow of what stands is light, not colour; but its skirts are darker (the leaves' own shade, and the
+      // ground under them sees little sky)
+      const skirt = smoothstep(1.4, 0.25, relief).mul(veg).mul(KIT_GROUND ? 0 : 0.28);
+      color = color.mul(float(1).sub(skirt));
+
+      // the normal: the bare earth's, turned by what stands on it (the maquis' crowns to the light, its sides away), and the
+      // stone's tile close by
+      const standsUp = KIT_GROUND ? float(0) : smoothstep(0.1, 0.5, relief);
+      const lean = gWorld.mul(mix(float(0.55), float(0.9), near)).mul(standsUp);
+      // (the grown tone's channels read as a slope wrinkled the cape's ground like paper; the worn rock's own relief does not)
+      const tileSlope = (fineSlope ? vec3(fineSlope.x, 0, fineSlope.y).mul(1.6 * 0.85)
+        : vec3(toneA.x.sub(toneA.y), 0, toneA.z.sub(toneA.y)).mul(0.35)).mul(near).mul(float(1).sub(veg));
+      const crownBump = vec3(n1.x.sub(n1.y), 0, n1.z.sub(n1.w)).mul(KIT_GROUND ? 0 : 0.5).mul(veg).mul(near);
+      const normal = normalize(inMacro.sub(lean).add(tileSlope).add(crownBump));
+
+      // (lab, round nine r9-cliff: ?capedbg= shows one of the cape's terms in its colour; read it unlit with ?gdbg=cape)
+      const CDBG = _q.get('capedbg');
+      outColor.assign(CDBG === 'bare' ? bareTone : CDBG === 'albedo' ? albedo : CDBG === 'veg' ? vec3(veg) : CDBG === 'near' ? vec3(near)
+        : CDBG === 'around' ? vec3(around) : CDBG === 'cover' ? C.rgb : CDBG === 'veg-tone' ? vegTone : color);
+      outN.assign(normal);
+      outRough.assign(mix(float(0.86), float(0.93), veg));
+      outKept.assign(float(1).sub(castShade.mul(0.85)));
+      outVeg.assign(veg);
+      outRelief.assign(relief);
+      // 0 where the sheets hold no stone to lay (round nine, r9-cliff): along the shore the orthophoto's bare-stone tone
+      // (carried under the maquis) is near black, the flight's shade under the cliffs and the sea's dark water taken in
+      // where the survey's land meets it (about 2% of the land's texels, all at the shore). Laid as albedo, that was the
+      // black shadow in the lower left of Jack's view of October 15, with no caster at the island's sun; ground.ts gives such ground rock.ts's stone.
+      // Lit bare limestone stands at 0.15 to 0.3 (linear luminance before the grade; the sheet's median 0.23).
+      outSeen.assign(smoothstep(0.035, 0.085, dot(bareTone, vec3(0.2126 / STONE_GRADE[0], 0.7152 / STONE_GRADE[1], 0.0722 / STONE_GRADE[2]))));
+    });
+    return float(0);
+  })();
+  return {
+    color: outColor.add(gate),
+    normal: outN.add(gate),
+    roughness: outRough.add(gate),
+    /** where the cape's sheets apply (1 inside their rectangle) */
+    inside,
+    /** 0..1, the sun's light kept on this ground (what stands toward the sun shades it) */
+    sunKept: outKept.add(gate),
+    veg: outVeg.add(gate),
+    relief: outRelief.add(gate),
+    /** 0..1, whether the sheets hold stone here (0 on the orthophoto's black shore: ground.ts lays rock.ts's stone) */
+    stoneSeen: outSeen.add(gate),
+    leafLit: vec3(...LEAF_LIT),
+    /** the share of the sky's light this ground takes (ground.ts: aoNode) */
+    skyShare: CAPE_SKY,
+    /** the warm light thrown into it by its neighbours, as light leaving it (ground.ts: emissive) */
+    bounce: outColor.add(gate).mul(vec3(...CAPE_BOUNCE)).mul(capeDaylight),
+  };
+}
+
+/** Where the cape's sheets apply (1 inside their rectangle), from the slab's own x. */
+export function capeInside(sheets: CapeSheets, xs: any) {
+  const { rect } = sheets.meta;
+  return smoothstep(rect.x0, rect.x0 + 8, xs).mul(smoothstep(rect.x1, rect.x1 - 2, xs));
+}

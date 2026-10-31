@@ -1,0 +1,2443 @@
+---
+// Lab: the photography landing page as six islands (docs/photography-run/islands/ISLANDS.md, sections 1 and 9).
+// One screen that never scrolls: the void, one island alive in it, and round it in the void his name, the room's
+// name and dates, the island's glance line, the six names with the current one marked, arrows, "Enter <room>", the
+// controls in one line (Jack's words), and where an island has them its own credit and its toy's prompt.
+// The page's script is site/src/islands/page/page.ts (the switch and the door are described at its head); the words
+// and where each comes from are in site/src/islands/page/words.ts. Strings marked STAND-IN there are not Jack's.
+//
+// Every word is in this HTML, for all six rooms, before any script or island has loaded; a script only chooses which
+// room's words show. The names are links to this page at ?island=<name>, so they work as plain links too.
+//
+// Where the words sit (a wide window): all of it along the top, where a turning slab reaches least. Top left: his
+// name, then the room's name with Enter beside it, its dates and its glance line. Top right: the six names, and
+// under them the standing line and the credit (and the island's own credit where it has one), then the controls,
+// then the island's toy's prompt where it has one (gone at the first click on the slab). With a touch screen the
+// controls and the prompt are not shown (their wording is drafted later). The arrows are at the window's left and right edges, halfway down.
+// The lower corners are left to the island: every slab's near corner passes through them as it turns. What the
+// island still reaches is cleared by moving its orbit back a little after it mounts (islands/page/frame.ts).
+// Nothing has a panel, a box or a shadow behind it, and none of it takes the pointer but the controls themselves:
+// a drag that starts on a word still turns the island.
+// Phone width (under 720 px): the row of names goes; the current name stands under the island between the two
+// arrows, and a swipe left or right on those words switches. A drag on the island still orbits.
+// Where the island's still or film stands in for it (islands/page/fallback.ts), the same words stand round the
+// picture; on a phone the picture fills the window above the strip, and one quiet line offers the live island.
+import { ROOMS, roomConfigOf } from '../photography/_home/_home';
+import { content, cutWidths, srcset } from '../../lib/content';
+import { photoSizes } from '../../components/room/room';
+import { HIDDEN_ROOMS } from '../../lib/live';
+import { CHROMES, DEFAULT as DEFAULT_CHROME, DOORS, ENTERS, LANDINGS, LOADINGS } from '../../islands/page/chrome';
+import { WIDEST } from '../../islands/widest';
+import KitWordmark from '../../components/kit/Wordmark.astro';
+import KitNav from '../../components/kit/Nav.astro';
+import IslandStrip from '../../components/IslandStrip.astro';
+import IslandRing from '../../components/IslandRing.astro';
+import PhotoSwitches from '../../components/PhotoSwitches.astro';
+import '../../styles/photo-bars.css';
+import MADE from '../../islands/page/fallbacks.json';
+import INTROS from '../../islands/page/intros.json';
+import SiteHead from '../../components/SiteHead.astro';
+// the main site's kit (kit-shell's): its faces, and its values read on this page's dark ground (data-ground on <html>)
+import '../../styles/fonts.css';
+import '../../styles/tokens.css';
+import Wordmark from '../../components/Wordmark.astro';
+import { share } from '../../lib/share';
+import { CONTROLS_TOUCH, DOOR, DOOR_LEAD, ENTER, FAULT, GLANCE, KEYS_MORE, LABEL, LABELS, LIVE, ORDER, OWNER, PROMPT, ROOM_CREDIT, ROOM_OF, SOURCES_HREF, SOURCES_LINK, STANDING, WAKING, WHERE } from '../../islands/page/words';
+import AboutPanels from '../../islands/page/AboutPanels.astro';
+import Explainer from '../../islands/page/Explainer.astro';
+import { TITLE as HOW } from '../../islands/page/explainer-words';
+import { ABOUT } from '../../islands/page/about-text';
+import { ABOUT_OPEN } from '../../islands/page/about-words';
+
+const rooms = ORDER.map((id) => {
+  const r = ROOMS[ROOM_OF[id]];
+  // the photograph the island's descent lands on (its recorded descent's, fallbacks.json), else the room's cover: for
+  // the arrival's cut when the descent names no photograph (page.ts, THE DOOR) and the picture's fade (fallback.ts).
+  // Holy Cities' cover is the dome, but its descent and its room open on the façade (round nine's jack-review).
+  const made = (MADE as { islands: Record<string, Partial<Record<'tall' | 'wide', { descent?: { photo?: string } }>>> }).islands[id];
+  const landed = made?.tall?.descent?.photo ?? made?.wide?.descent?.photo;
+  const cover = content.photos.find((p) => p.id === (landed ?? r.cover));
+  // (p-next, phones report R2) a descent that lands on no photograph ends on a colour, and the room's arrival clears
+  // it off the room's opener (its cover): the door asks for that opener as the room will (islands/page/warm-opener.ts)
+  const config = roomConfigOf(ROOM_OF[id]);
+  const opener = !landed && cover && config ? { srcset: srcset(cover, 'avif', { cut: true }), sizes: photoSizes(config) } : null;
+  // the door's picture (Model 1): that same photograph, the room's opener, small, from its two smallest renditions
+  const small = cover ? [...cover.renditions.sizes].sort((a, b) => a.w - b.w).slice(0, 2) : [];
+  const pic = small.length ? { avif: small.map((s) => `${s.avif} ${s.w}w`).join(', '), webp: small.map((s) => `${s.webp} ${s.w}w`).join(', '), src: small[0].webp } : null;
+  return { id, name: r.title, dates: r.dates, href: r.href ?? `/photography/${id}/`, glance: GLANCE[id], label: LABEL[id], door: DOOR[id], pic, cover: cover ? { id: cover.id, w: cover.width, h: cover.height } : null, opener };
+});
+const order = [...ORDER];
+/** Rooms out of the navigation (lib/live.ts): their names are in the row but hidden, unless the address names one. */
+const hidden = order.filter((id) => HIDDEN_ROOMS.includes(id));
+/** The room a plain address opens: the first one shown. */
+const firstShown = order.find((id) => !HIDDEN_ROOMS.includes(id)) ?? order[0];
+/** What only some islands have: a credit of their own, a toy's prompt (words.ts). */
+const roomCredits = ORDER.filter((id) => ROOM_CREDIT[id]).map((id) => ({ id, text: ROOM_CREDIT[id]! }));
+const prompts = ORDER.filter((id) => PROMPT[id]).map((id) => ({ id, text: PROMPT[id]! }));
+/** Every photograph's rendition widths, so the arrival's cut asks only for one that exists (engine.ts, loadShot), a cover's
+ *  CUT_WIDTH one included (lib/content.ts; islands/shot-width.ts asks for it only by need). */
+/** Each island's poster, for the first paint (page/fallback.ts, THE POSTER): its file's version and its sketch. */
+const posters = Object.fromEntries(
+  Object.entries((MADE as { islands: Record<string, { v?: string; poster?: { tiny?: string; sizes?: number[] } }> }).islands)
+    .filter(([, m]) => m.poster)
+    .map(([id, m]) => [id, { v: m.v ?? '', tiny: m.poster!.tiny ?? '', sizes: m.poster!.sizes ?? [] }]),
+);
+/** Each island's intro flight's first frame as a sketch, for the first paint under ?intro=film (page/intro.ts). */
+const intros = Object.fromEntries(Object.entries(INTROS as Record<string, { tiny?: string | null }>).filter(([, it]) => it.tiny).map(([id, it]) => [id, { tiny: it.tiny }]));
+const base = (import.meta.env.BASE_URL ?? '/').replace(/\/$/, '');
+/** The label's ink over each island's own ground at its start view (Model 1): the kit's dark ink where the sky behind
+ *  the top left is light, the white over-ink with a tight shadow on its glyphs where it is dark (Abisko's night) or
+ *  busy (High places' wall of forest and rock, where neither ink holds alone). Measured headless at 2000 x 1200 with
+ *  the words hidden (the darkest or brightest tenth of the ground behind each line), and judged at 1:1. */
+const LABEL_INK: Record<(typeof ORDER)[number], 'dark' | 'light'> = {
+  'sand-to-sea': 'dark',
+  abisko: 'light',
+  'high-places': 'light',
+  australia: 'dark',
+  'holy-cities': 'dark',
+  wyoming: 'dark',
+};
+/** The label's ink with nothing on its glyphs (?labelink=ink, the default since October 28, 2026: Jack disliked the dark edge and drop on the white words, worst on the lower lines). Where LABEL_INK is white only
+ *  because of that edge, the ink the ground holds best bare: High places' wall at its start view, measured with the
+ *  words hidden (the worst tenth of the ground behind each line), holds the dark ink at 4.7, 6.9 and 3.4 to 1 (place,
+ *  moment, line) and white at 1.5, 1.4 and 1.4. Abisko's night holds white at 8.7 to 13 to 1, bare. */
+const LABEL_INK_BARE: Record<(typeof ORDER)[number], 'dark' | 'light'> = { ...LABEL_INK, 'high-places': 'dark' };
+/** The label's treatment, chosen per island by Jack on October 29, 2026 from the stills of each
+ *  (docs/ideation/2026-10-29-sound-r3-title-picks-and-priorities.verbatim.md): Wyoming soft (over auto), St Peter's auto (slightly over ink; frost ruled out if it means an opaque backing behind the words), Hallstatt ink (over auto). On October 30
+ *  (docs/ideation/2026-10-30-photo-film-v5-and-site-review.verbatim.md) Mallorca and Australia auto (over ink); Abisko keeps ink (he saw no difference). ?labelink=<treatment> sets one for every island (the lab's
+ *  comparisons). */
+const LABEL_TREAT: Record<(typeof ORDER)[number], 'ink' | 'auto' | 'soft' | 'frost' | 'scrim' | 'edge'> = {
+  'sand-to-sea': 'auto',
+  abisko: 'ink',
+  'high-places': 'ink',
+  australia: 'auto',
+  'holy-cities': 'auto',
+  wyoming: 'soft',
+};
+/** Where the lines under the place cross more than plain sky (Australia's sea, Wyoming's range, High places' wall),
+ *  they keep the place's own ink: the second step of grey gave way there. */
+const LABEL_BUSY: readonly string[] = ['high-places', 'australia', 'wyoming'];
+const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => [p.id, cutWidths(p)]))).replace(/</g, '\\u003c');
+---
+
+<!doctype html>
+<html lang="en" data-ground="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <SiteHead share={share('islands', `Photography · ${OWNER}`)} />
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#090b0e" />
+    <title>Photography · {OWNER}</title>
+    {/* ?enter=kit: Enter in the kit's dark quiet fill, for comparing with the light one (the kit rules at the end) */}
+    <script is:inline>
+      if (new URLSearchParams(location.search).get('enter') === 'kit') document.documentElement.setAttribute('data-enter-kit', '');
+    </script>
+  </head>
+  <body>
+    {/* the address's island's poster sketch, blurred, until its still and then the island come up over it (fallback.ts) */}
+    <div class="poster-ground" data-poster-ground aria-hidden="true"></div>
+    <div id="island"></div>
+    {/* framed (page/chrome.ts LANDINGS): the main site's band above the island, the kit's own wordmark and nav */}
+    <header class="frame-band photo-band" data-frame-band>
+      <span class="photo-band__ident">
+        <KitWordmark />
+        {/* ?crumb=keep (components/PhotoSwitches.astro): where the visitor is, after his name */}
+        <span class="photo-crumb">{WHERE}</span>
+      </span>
+      <KitNav current="photography" />
+    </header>
+    {/* framed: the light ground under the room's words at the foot, which also keeps a drag there off the island (out of
+        the void, so it stays while the words go down for the How this was made panel) */}
+    <div class="frame-foot" aria-hidden="true"></div>
+    {/* Model 1 on a phone: the label's own ground under the band (the picture begins under it: fallback.ts box) */}
+    <div class="frame-head" aria-hidden="true"></div>
+    <div class="void" data-void>
+      {/* the words' treatment (page/chrome.ts, ?chrome=): a darkening at the top and the lower left, or a band */}
+      <div class="shade" aria-hidden="true"></div>
+      <div class="bar" aria-hidden="true"></div>
+      <p class="ident">
+        <Wordmark where={{ text: WHERE }} />
+      </p>
+      {/* The plan's "one line about him" goes here. None is written. */}
+      <p class="about" data-about></p>
+
+      <nav class="rooms" aria-label={LABELS.rooms} data-clear>
+        <ul>
+          {
+            rooms.map((r) => (
+              <li data-hidden-room={HIDDEN_ROOMS.includes(r.id) ? '' : undefined} hidden={HIDDEN_ROOMS.includes(r.id)}>
+                <a href={`?island=${r.id}`} data-room-link={r.id} aria-current={r.id === firstShown ? 'true' : undefined}>
+                  {r.name}
+                </a>
+              </li>
+            ))
+          }
+        </ul>
+      </nav>
+
+      <div class="strip" data-strip>
+        {/* framed (R10): the six islands at the bottom bar's left (components/IslandStrip.astro), or with ?switcher=ring
+            the "Other islands" control (IslandRing.astro); the room's words and doors at its right */}
+        <div class="strip__isles" data-clear>
+          <div class="strip__isles-strip"><IslandStrip current={firstShown} mode="page" /></div>
+          <div class="strip__isles-ring"><IslandRing current={firstShown} mode="page" /></div>
+        </div>
+        <button class="arrow arrow--prev" type="button" data-clear data-prev aria-label={LABELS.previous}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4 7 12l8 8" /></svg>
+        </button>
+        <div class="words" data-words data-clear>
+          {
+            rooms.map((r) => (
+              <section class="room" data-room-words={r.id} hidden={r.id !== firstShown} data-cover={r.cover ? `${r.cover.id} ${r.cover.w} ${r.cover.h}` : undefined} data-opener-srcset={r.opener?.srcset} data-opener-sizes={r.opener?.sizes}>
+                {/* Model 1 (the framed landing): where and when the island is, at its top left over its own sky (fixed to
+                    the window; it comes and goes with the room's words and with the bar at Enter) */}
+                <div class="room__label" data-ink={LABEL_INK[r.id]} data-bare={LABEL_INK_BARE[r.id]} data-treat={LABEL_TREAT[r.id]} data-busy={LABEL_BUSY.includes(r.id) ? '' : undefined}>
+                  <p class="room__label-place">{r.label.place}</p>
+                  <p class="room__label-when">{r.label.when}</p>
+                  <p class="room__label-line">{r.label.modelled}</p>
+                </div>
+                <p class="room__head">
+                  <span class="room__name">{r.name}</span>
+                  {/* the two doors: a box only for the caption landing's row (?landing=r1 and header: display: contents) */}
+                  <span class="room__doors">
+                    {/* Model 1: what is behind the door, the room's opener small, its name and its places; the same door as
+                        Enter's (page.ts plays the descent for every [data-enter]), so a click on the picture goes in too.
+                        Enter is the one a keyboard and a screen reader meet. */}
+                    <a class="room__door" href={r.href} data-enter tabindex="-1" aria-hidden="true">
+                      {r.pic && (
+                        <picture class="room__door-pic">
+                          <source type="image/avif" srcset={r.pic.avif} sizes="78px" />
+                          <img src={r.pic.src} srcset={r.pic.webp} sizes="78px" width="78" height="52" alt="" loading="lazy" decoding="async" />
+                        </picture>
+                      )}
+                      <span class="room__door-words">
+                        <span class="room__door-name">{r.name}</span>
+                        <span class="room__door-places">
+                          {DOOR_LEAD}: {r.door}
+                        </span>
+                      </span>
+                    </a>
+                    <a class="room__enter" href={r.href} data-enter aria-label={`${ENTER} ${r.name}`}>
+                      <span class="room__enter-words">
+                        {ENTER}<span class="room__enter-room"> {r.name}</span>
+                      </span>
+                    </a>
+                    {/* the island's About panel (islands/page/about.ts, AboutPanels.astro), where one is written */}
+                    {ABOUT[r.id] && (
+                      <button class="room__about" type="button" data-about-open={r.id} aria-haspopup="dialog" data-clear>
+                        {ABOUT_OPEN}
+                      </button>
+                    )}
+                  </span>
+                </p>
+                <p class="room__dates">{r.dates}</p>
+                <p class="room__glance">{r.glance}</p>
+              </section>
+            ))
+          }
+          <p class="fault" data-fault role="status" hidden>{FAULT}</p>
+        </div>
+        <button class="arrow arrow--next" type="button" data-clear data-next aria-label={LABELS.next}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 4 8 8-8 8" /></svg>
+        </button>
+      </div>
+
+      <div class="foot" data-clear>
+        <p class="foot__standing">{STANDING}</p>
+        {
+          roomCredits.map((c) => (
+            <p class="foot__credit foot__credit--room" data-for-room={c.id} hidden={c.id !== firstShown}>
+              {c.text}
+            </p>
+          ))
+        }
+        {/* the colophon (words.ts SOURCES_HREF): one quiet link, no box over the island */}
+        <p class="foot__sources"><a href={SOURCES_HREF}>{SOURCES_LINK}</a></p>
+        <p class="foot__touch">{CONTROLS_TOUCH}</p>
+        <button class="foot__live" type="button" data-live hidden>{LIVE}</button>
+        {/* the first-visit explainer again (page/explainer.ts): here where a touch screen or a phone has no keys */}
+        <button class="foot__how" type="button" data-explainer-open aria-haspopup="dialog">{HOW}</button>
+      </div>
+
+      {/* an island's toy, named at the window's top while it is awake, until the first click on it (page.ts showBits;
+          Jack, review 9, asked for a small note above Abisko's island) */}
+      <div class="prompts" aria-live="polite">
+        {
+          prompts.map((c) => (
+            <p class="prompt" data-for-room={c.id} data-prompt data-off hidden={c.id !== firstShown}>
+              {c.text}
+            </p>
+          ))
+        }
+      </div>
+
+      {/* while the island loads under its poster: one quiet line where the keys will come (page/chrome.ts) */}
+      <p class="waking" aria-hidden="true">{WAKING}</p>
+      {/* the keys the eye flies by, lit while held (page/chrome.ts); after them the first-visit explainer again */}
+      <div class="keys">
+        <div class="keys__wasd" aria-hidden="true">
+          <kbd class="k-w" data-key="KeyW">W</kbd><kbd class="k-a" data-key="KeyA">A</kbd><kbd class="k-s" data-key="KeyS">S</kbd><kbd class="k-d" data-key="KeyD">D</kbd>
+        </div>
+        <div class="keys__ud" aria-hidden="true">
+          <p><kbd class="k-wide" data-key="Space">Space</kbd><span>up</span></p>
+          <p><kbd class="k-wide" data-key="ShiftLeft ShiftRight">Shift</kbd><span>down</span></p>
+        </div>
+        <p class="keys__more" aria-hidden="true">{KEYS_MORE}</p>
+        <button class="keys__how" type="button" data-explainer-open aria-haspopup="dialog">{HOW}</button>
+      </div>
+    </div>
+
+    <AboutPanels rooms={rooms.map((r) => ({ id: r.id, name: r.name }))} />
+    <Explainer />
+
+    <PhotoSwitches />
+    {/* Before the first paint: the address's room, so its words never follow another's. */}
+    <script type="application/json" data-photo-widths set:html={photoWidths} />
+    <script is:inline define:vars={{ order, hidden, firstShown, chromes: [...CHROMES, 'ink'], chromeDefault: DEFAULT_CHROME, loadings: LOADINGS, enters: ENTERS, landings: LANDINGS, doors: DOORS, posters, intros, base, widest: WIDEST }}>
+      (function () {
+        // an address with a second '?' (…?island=abisko?chrome=bar, an option added by hand) read as one
+        var s = location.search;
+        if (s.indexOf('?', 1) > 0) history.replaceState(history.state, '', location.pathname + '?' + s.slice(1).replace(/\?/g, '&') + location.hash);
+      })();
+      (function () {
+        // the poster of the island the address opens, asked for now and its sketch drawn, on a computer (fallback.ts,
+        // THE POSTER: the same address, so the page's picture takes this response); ?poster=0 the old way
+        var q = new URLSearchParams(location.search);
+        if (q.get('poster') === '0' || q.get('fallback') || matchMedia('(max-width: 719px)').matches) return;
+        var id = q.get('island');
+        if (order.indexOf(id) < 0) id = firstShown;
+        // an island with an intro opens on its film's first frame instead (page/intro.ts: not under ?intro=0, and under
+        // automation only with ?intro=film): its sketch now, no poster asked for
+        var asks = q.get('intro') === 'film' || (q.get('intro') !== '0' && !navigator.webdriver);
+        var it = asks && !matchMedia('(prefers-reduced-motion: reduce)').matches ? intros[id] : null;
+        if (it) {
+          var gi = document.querySelector('[data-poster-ground]');
+          if (gi) {
+            gi.style.backgroundImage = 'url(' + it.tiny + ')';
+            document.documentElement.setAttribute('data-poster-tiny', id);
+          }
+          return;
+        }
+        var p = posters[id];
+        if (!p) return;
+        var l = document.createElement('link');
+        l.rel = 'preload';
+        l.as = 'image';
+        l.type = 'image/avif';
+        // at the window's height in the live canvas's pixels, past 12:5 the eye's taller frame's (fallback.ts,
+        // posterHeight: the same rule)
+        var name = 'poster';
+        if (p.sizes.length) {
+          var need = Math.max(innerHeight, innerWidth / widest) * Math.min(window.devicePixelRatio || 1, 2);
+          var h = p.sizes[p.sizes.length - 1];
+          for (var i = 0; i < p.sizes.length; i++)
+            if (p.sizes[i] >= need * 0.92) {
+              h = p.sizes[i];
+              break;
+            }
+          name = 'poster-' + h;
+          document.documentElement.setAttribute('data-poster-size', String(h));
+        }
+        l.href = base + '/_islands/' + id + '/fallback/' + name + '.avif' + (p.v ? '?v=' + p.v : '');
+        l.setAttribute('fetchpriority', 'high');
+        document.head.appendChild(l);
+        var g = document.querySelector('[data-poster-ground]');
+        if (g && p.tiny) {
+          g.style.backgroundImage = 'url(' + p.tiny + ')';
+          document.documentElement.setAttribute('data-poster-tiny', id);
+        }
+      })();
+      (function () {
+        // the words' treatment before the first paint (page/chrome.ts, chromeOf)
+        var c = new URLSearchParams(location.search).get('chrome');
+        if (chromes.indexOf(c) < 0) c = chromeDefault;
+        if (c !== 'ink') document.documentElement.setAttribute('data-chrome', c);
+        // the loading state and Enter (page/chrome.ts, LOADINGS, ENTERS: the first of each the pick)
+        var q = new URLSearchParams(location.search);
+        var l = q.get('loading');
+        var e = q.get('enter');
+        document.documentElement.setAttribute('data-loading', loadings.indexOf(l) < 0 ? loadings[0] : l);
+        document.documentElement.setAttribute('data-enter-style', enters.indexOf(e) < 0 ? enters[0] : e);
+        // ?phonewords=old: a phone's top words as before the phones pass (lighter shade, phones report R4)
+        if (q.get('phonewords') === 'old') document.documentElement.setAttribute('data-phonewords', 'old');
+        // the layout (page/chrome.ts, LANDINGS: the first the default; this round's first `caption` reads as open);
+        // data-calm on both calm ones; framed stands on the kit's light ground; the doors' dress (DOORS)
+        var g = q.get('landing');
+        if (g === 'caption') g = 'open';
+        if (landings.indexOf(g) < 0) g = landings[0];
+        document.documentElement.setAttribute('data-landing', g);
+        if (g !== 'r1') document.documentElement.setAttribute('data-calm', '');
+        if (g === 'framed') document.documentElement.setAttribute('data-ground', 'light');
+        var dr = q.get('doors');
+        try {
+          if (dr) sessionStorage.setItem('doors-switch', dr);
+          else dr = sessionStorage.getItem('doors-switch');
+        } catch (e) {}
+        document.documentElement.setAttribute('data-doors', doors.indexOf(dr) < 0 ? doors[0] : dr);
+        // the page's chrome (?isl=m1|r10, kept for the visit as components/PhotoSwitches.astro keeps its own): m1, Model 1
+        // of October 24 (place names in the strip, the label at the top left, the door with the room's cover, the keys
+        // in white with nothing behind them); r10 the page as it was before it (themed names, the glance line in the
+        // bar, Enter <room>, the keys on their darkened corner)
+        var isl = q.get('isl');
+        try {
+          if (isl === 'm1' || isl === 'r10') sessionStorage.setItem('photo-isl', isl);
+          else isl = sessionStorage.getItem('photo-isl');
+        } catch (e) {}
+        document.documentElement.setAttribute('data-isl', isl === 'r10' ? 'r10' : 'm1');
+        // the label's treatment over the island (Model 1): each island's own (LABEL_TREAT, data-treat on its label;
+        // Jack's picks of October 29), unless ?labelink= names one for all: ink (nothing on the glyphs, the ink its
+        // ground holds bare), auto (white or dark ink read from the picture behind the title, page/label-ink.ts),
+        // soft (white with a wide, faint shadow), frost (a blurred veil behind the label), scrim (white over a soft
+        // shade from the top left corner), edge (the 1 px dark line and drop of October 24)
+        var li = q.get('labelink');
+        if (['ink', 'scrim', 'edge', 'auto', 'frost', 'soft'].indexOf(li) >= 0) document.documentElement.setAttribute('data-labelink', li);
+      })();
+      (function () {
+        var id = new URLSearchParams(location.search).get('island');
+        if (order.indexOf(id) < 0 || id === firstShown) return;
+        // a hidden room the address names joins the row for this visit (lib/live.ts)
+        if (hidden.indexOf(id) >= 0) {
+          var li = document.querySelector('[data-room-link="' + id + '"]');
+          if (li && li.parentElement) li.parentElement.hidden = false;
+        }
+        document.querySelectorAll('[data-room-words]').forEach(function (el) {
+          el.hidden = el.getAttribute('data-room-words') !== id;
+        });
+        document.querySelectorAll('[data-for-room]').forEach(function (el) {
+          el.hidden = el.getAttribute('data-for-room') !== id;
+        });
+        document.querySelectorAll('[data-room-link]').forEach(function (a) {
+          if (a.getAttribute('data-room-link') === id) a.setAttribute('aria-current', 'true');
+          else a.removeAttribute('aria-current');
+        });
+      })();
+    </script>
+    <script>
+      import { startPage } from '../../islands/page/page';
+      import { startExplainer } from '../../islands/page/explainer';
+      import { bootSound } from '../../sound/boot';
+      startExplainer();
+      startPage();
+      // sound (sound/boot.ts): on by default, from the visitor's first click, key or tap; ?sound=off loads nothing
+      void bootSound('islands');
+    </script>
+  </body>
+</html>
+
+<style is:global>
+  /* The page's inks and faces: the main site's kit (styles/tokens.css on the dark ground, <html data-ground="dark">):
+     the ramp's text and de-emphasis steps, the display serif and the text sans. ?kit=0 (components/Wordmark.astro
+     sets data-kit-off) brings back the rooms' own (components/room/room.ts INK, INK_MUTED) and the system faces. */
+  :root {
+    --ink: var(--g12);
+    --ink-muted: var(--g11);
+    --serif: var(--font-display);
+    --sans: var(--font-text);
+    --edge: clamp(22px, 2.2vw, 44px);
+    /* the page's left and right edge: the kit's gutter, the main site's own (--edge stays the distance from the
+       window's top and foot) */
+    --edge-x: var(--gutter);
+    --fade: 400ms;
+    color-scheme: dark;
+  }
+  html[data-kit-off] {
+    --ink: #ebe7e0;
+    --ink-muted: #a8a39a;
+    --serif: ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    --sans: ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+  }
+  /* ?mark=edge (components/Wordmark.astro sets data-mark-at) and ?kit=0: the page's own edge on the left and right */
+  html[data-kit-off],
+  html[data-mark-at='edge'] {
+    --edge-x: var(--edge);
+  }
+  html,
+  body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+    -webkit-text-size-adjust: 100%;
+  }
+  /* The void as the engine draws it (islands/renderer.ts VOID_SRGB: the centre, halfway out, the corners), so an
+     island going down leaves the same ground it stood in. */
+  html {
+    background: #090b0e;
+  }
+  body {
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(circle farthest-corner at 50% 50%, rgb(30 34 40) 0%, rgb(17.5 20.5 25) 50%, rgb(9 11 14) 100%);
+    color: var(--ink);
+    font: 400 14px/1.5 var(--sans);
+  }
+  /* the poster's sketch (fallback.ts, THE POSTER): its 48 x 24 pixels blurred into the window, under the island's host */
+  .poster-ground {
+    position: fixed;
+    inset: -60px;
+    background: center / cover no-repeat;
+    filter: blur(26px);
+    opacity: 0;
+    transition: opacity var(--fade) ease-in-out;
+    pointer-events: none;
+  }
+  html[data-poster-tiny] .poster-ground {
+    opacity: 1;
+  }
+  #island {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    touch-action: none;
+    cursor: grab;
+    user-select: none;
+    -webkit-user-select: none;
+    opacity: 0;
+    transition: opacity var(--fade) ease-in-out;
+  }
+  #island:active {
+    cursor: grabbing;
+  }
+
+  /* Everything written lies over the canvas and lets the pointer through; only the controls take it. */
+  .void {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  .void a,
+  .void button {
+    pointer-events: auto;
+  }
+  .void p,
+  .void ul {
+    margin: 0;
+    padding: 0;
+  }
+  .void :focus-visible {
+    outline: 1px solid var(--ink);
+    outline-offset: 5px;
+    border-radius: 2px;
+  }
+
+  /* top left: the wordmark, his name to / (components/Wordmark.astro: its type is set there, from this :root's
+     variables), and with a treatment where the visitor is (chrome.ts) */
+  .ident {
+    position: absolute;
+    top: var(--edge);
+    left: var(--edge-x);
+    display: flex;
+    align-items: baseline;
+  }
+  .about {
+    position: absolute;
+    top: calc(var(--edge) + 26px);
+    left: var(--edge-x);
+    max-width: 34ch;
+    font: 400 15px/1.4 var(--serif);
+  }
+  .about:empty {
+    display: none;
+  }
+
+  /* top right: the six names, the current one marked by its ink and a rule under it */
+  .rooms {
+    position: absolute;
+    top: calc(var(--edge) - 8px);
+    right: var(--edge-x);
+  }
+  /* The name where the main site has it: centred in a --nav-h band at the window's top (the kit's Nav), on the
+     gutter; the row of names on its baseline. The name's baseline is 20.5 px under its box (22 px Spectral, line
+     height 1.25); the row's is 8 px of padding plus 1.04 x its size under its box (Schibsted Grotesk at
+     clamp(13px, 0.74vw, 15px), line height 1.4), measured at 2000, 1440 and 1280 px. The room's words and the
+     standing line keep their places under them. (:where, so a ?chrome= treatment's own places still win.) */
+  :where(html:not([data-kit-off]):not([data-mark-at='edge'])) .ident {
+    top: calc((var(--nav-h) - var(--wordmark-size) * 1.25) / 2);
+  }
+  @media (min-width: 720px) {
+    :where(html:not([data-kit-off]):not([data-mark-at='edge'])) .rooms {
+      top: calc((var(--nav-h) - var(--wordmark-size) * 1.25) / 2 + 12.5px - 1.04 * clamp(13px, 0.74vw, 15px));
+    }
+  }
+  /* ?mark=edge: the name on the row's baseline at the page's own edge, as the kit first had it; a phone has no row,
+     so the name stays at the edge */
+  @media (min-width: 720px) {
+    :where(html:not([data-kit-off])[data-mark-at='edge']) .ident {
+      top: calc(var(--edge) + 0.555 * clamp(13px, 0.74vw, 15px) - 13.2px);
+    }
+  }
+  .rooms ul {
+    display: flex;
+    gap: clamp(16px, 1.5vw, 30px);
+    list-style: none;
+  }
+  .rooms a {
+    display: block;
+    padding: 8px 0 7px;
+    font: 400 clamp(13px, 0.74vw, 15px) / 1.4 var(--sans);
+    letter-spacing: 0.02em;
+    color: var(--ink-muted);
+    text-decoration: none;
+    white-space: nowrap;
+    border-bottom: 1px solid transparent;
+  }
+  .rooms a:hover {
+    color: var(--ink);
+  }
+  .rooms a[aria-current] {
+    color: var(--ink);
+    border-bottom-color: currentColor;
+  }
+
+  /* the arrows: the window's left and right edges, halfway down */
+  .arrow {
+    position: absolute;
+    top: 50%;
+    width: 48px;
+    height: 48px;
+    margin: -24px 0 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ink-muted);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .arrow--prev {
+    left: calc(var(--edge-x) - 16px);
+  }
+  .arrow--next {
+    right: calc(var(--edge-x) - 16px);
+  }
+  .arrow svg {
+    display: block;
+    width: 26px;
+    height: 26px;
+    margin: auto;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.25;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .arrow:hover,
+  .arrow:focus-visible {
+    color: var(--ink);
+  }
+
+  /* top left, under his name: the room */
+  .words {
+    position: absolute;
+    left: var(--edge-x);
+    top: calc(var(--edge) + 34px);
+    max-width: min(34vw, 600px);
+    transition: opacity var(--fade) ease-in-out;
+  }
+  .room[hidden],
+  .fault[hidden] {
+    display: none;
+  }
+  .room__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 20px;
+  }
+  .room__doors {
+    display: contents;
+  }
+  .room__name {
+    font: 400 clamp(36px, 2.5vw, 52px) / 1.05 var(--serif);
+    letter-spacing: -0.01em;
+  }
+  /* The room's pill, as the home page's Enter (_Stage.astro .row__enter): a line round the words, nothing behind. */
+  .room__enter {
+    flex: none;
+    padding: 7px 15px 8px;
+    border: 1px solid color-mix(in oklab, var(--ink) 42%, transparent);
+    border-radius: 999px;
+    color: var(--ink);
+    font: 400 clamp(13px, 0.72vw, 14.5px) / 1 var(--sans);
+    letter-spacing: 0.04em;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .room__enter:hover,
+  .room__enter:focus-visible {
+    border-color: var(--ink);
+  }
+  /* the island's About (islands/page/about.ts): one quiet control beside Enter, underlined as the page's links are */
+  .room__about {
+    flex: none;
+    padding: 6px 0;
+    border: 0;
+    background: none;
+    color: var(--ink-muted);
+    font: 400 clamp(12px, 0.68vw, 13.5px) / 1.4 var(--sans);
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+    text-decoration-color: color-mix(in oklab, currentColor 45%, transparent);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  @media (hover: hover) {
+    .room__about:hover {
+      color: var(--ink);
+    }
+  }
+  .room__about:focus-visible {
+    color: var(--ink);
+  }
+  html[data-chrome]:not([data-phonewords='old']) .room__about {
+    text-shadow: inherit;
+  }
+  html[data-entering] .room__about {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 180ms ease;
+  }
+  /* the kit: How this was made is a button, so the kit's quiet filled button on the dark ground (radius 8 px, the
+     dark ground's fill and label, a step lighter under a pointer over 120 ms), not words underlined as a link */
+  html:not([data-kit-off]) .words .room__about {
+    padding: var(--s-2) var(--s-4);
+    border-radius: var(--button-radius);
+    background: var(--button-bg);
+    color: var(--button-ink);
+    font: var(--weight) var(--t-small) / var(--lh-small) var(--font-text);
+    letter-spacing: 0;
+    text-decoration: none;
+    text-shadow: none;
+    transition: background-color var(--dur-1) var(--ease);
+  }
+  @media (hover: hover) {
+    html:not([data-kit-off]) .words .room__about:hover {
+      background: var(--button-bg-hover);
+      color: var(--button-ink);
+    }
+  }
+  .room__dates {
+    margin-top: 16px;
+    font: 400 clamp(12px, 0.68vw, 13.5px) / 1.4 var(--sans);
+    letter-spacing: 0.04em;
+    color: var(--ink-muted);
+    font-variant-numeric: lining-nums;
+  }
+  .room__glance {
+    margin-top: 6px;
+    font: 400 clamp(15px, 0.9vw, 18px) / 1.4 var(--serif);
+    text-wrap: balance;
+  }
+  .fault {
+    margin-top: 10px;
+    font: 400 clamp(12px, 0.68vw, 13.5px) / 1.4 var(--sans);
+    letter-spacing: 0.02em;
+    color: var(--ink-muted);
+  }
+
+  /* top right, under the names: the standing line, and the credit */
+  .foot {
+    position: absolute;
+    right: var(--edge-x);
+    top: calc(var(--edge) + 42px);
+    max-width: min(40vw, 620px);
+    text-align: right;
+    font: 400 clamp(12px, 0.68vw, 13.5px) / 1.55 var(--sans);
+    letter-spacing: 0.01em;
+    color: var(--ink-muted);
+    text-wrap: balance;
+  }
+  .foot__standing {
+    color: var(--ink);
+  }
+  .foot__credit {
+    margin-top: 4px;
+  }
+  .foot__credit--room {
+    margin-top: 0;
+  }
+  /* the colophon's link: quiet, the credits' ink, underlined as the "live" line is */
+  .foot__sources {
+    margin-top: 4px;
+  }
+  .foot__sources a {
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+    text-decoration-color: color-mix(in oklab, currentColor 45%, transparent);
+  }
+  .foot__sources a:hover,
+  .foot__sources a:focus-visible {
+    color: var(--ink);
+  }
+  /* WebKit (Safari, every browser on an iPhone) paints a see-through underline under more than one text shadow by
+     drawing the line out of a clip and offsetting its shadow back; the clip does not hold there, so the line landed
+     about 52 px lower, under "See this island live", and none showed under the link (phones report B4). An opaque
+     line takes WebKit's plain path: the same 45 % of the ink, laid on the void instead of let through. Chrome and
+     Firefox do not match the query and keep the line as it was. */
+  @supports (font: -apple-system-body) {
+    .foot__sources a {
+      text-decoration-color: color-mix(in srgb, currentColor 45%, #090b0e);
+    }
+  }
+  /* the island's toy fades with the room's words (page.ts) */
+  .foot [data-for-room] {
+    transition: opacity var(--fade) ease-in-out;
+  }
+  /* the toy's prompt (Jack, review 9, asked for a small note above Abisko's island): a pill at the window's top,
+     centred, in the loading pill's dress; it fades in with the live island and out at the first click on the slab */
+  .prompts {
+    position: absolute;
+    top: calc(var(--edge) + 52px); /* under the row of names, over the island */
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 3;
+    pointer-events: none;
+  }
+  .prompt {
+    margin: 0;
+    padding: 11px 24px 13px;
+    border-radius: 999px;
+    background: rgb(8 10 13 / 0.5);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    color: #ece8e1;
+    font: 400 clamp(15px, 0.9vw, 18px) / 1.2 var(--serif);
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+    transition: opacity var(--fade) ease-in-out;
+  }
+  .prompt[data-off] {
+    opacity: 0 !important;
+    visibility: hidden;
+    transition:
+      opacity var(--fade) ease-in-out,
+      visibility 0s linear var(--fade);
+  }
+  .prompts [hidden],
+  html[data-entering] .prompts,
+  html[data-fallback] .prompts {
+    display: none;
+  }
+  .foot [hidden] {
+    display: none;
+  }
+  /* a touch screen: no line about a mouse and keys, no "click" (their touch wording is his to write, words.ts) */
+  @media (hover: none) and (pointer: coarse) {
+    .prompts {
+      display: none;
+    }
+  }
+
+  /* a picture in the island's place (islands/page/fallback.ts): nothing to drag; the line that offers the island live */
+  /* a picture does not fly: no controls line over it (fallback.ts sets data-fallback while one shows) */
+  html[data-fallback] .foot__touch {
+    display: none;
+  }
+  html[data-fallback] #island {
+    cursor: default;
+  }
+  .foot__live {
+    display: block;
+    margin: 8px 0 0 auto;
+    padding: 6px 0;
+    border: 0;
+    background: none;
+    color: var(--ink-muted);
+    font: inherit;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .foot__live[hidden] {
+    display: none;
+  }
+  .foot__live:hover,
+  .foot__live:focus-visible {
+    color: var(--ink);
+  }
+  /* the live line carries the words' halo: a button's own style (the browser's) sets none, so it alone stood bare over
+     a bright film (phones report R4) */
+  html[data-chrome]:not([data-phonewords='old']) .foot__live {
+    text-shadow: inherit;
+  }
+  /* a touch screen: every link a finger's height (44 px or more) without moving a word or growing its type, by a hit
+     area round the small ones (phones report R4: "Sources and credits" was 14 px tall, his name 17, the live line 30,
+     a name in the row 34, Enter on a phone 37) */
+  @media (hover: none) and (pointer: coarse) {
+    .foot__sources a,
+    .foot__live,
+    .rooms a {
+      position: relative;
+    }
+    .foot__sources a::after,
+    .foot__live::after,
+    .rooms a::after {
+      content: '';
+      position: absolute;
+    }
+    /* "Sources and credits" stands 6 px above the live line: its area reaches up over the credit, the live line's down,
+       and they meet without overlapping */
+    .foot__sources a::after {
+      inset: -31px -6px 1px;
+    }
+    .foot__live::after {
+      inset: -7px -6px;
+    }
+    .rooms a::after {
+      inset: -6px -8px;
+    }
+  }
+  @media (hover: none) and (pointer: coarse) {
+    .room__about {
+      position: relative;
+    }
+    .room__about::after {
+      content: '';
+      position: absolute;
+      inset: -10px -6px;
+    }
+    /* on a phone it stands 6 px under Enter's own area: its area reaches down over the dates instead */
+    @media (max-width: 719px) {
+      .room__about::after {
+        inset: -2px -10px -14px;
+      }
+    }
+  }
+  @media (hover: none) and (pointer: coarse) and (max-width: 719px) {
+    .room__enter {
+      position: relative;
+    }
+    .room__enter::after {
+      content: '';
+      position: absolute;
+      inset: -4px -2px;
+    }
+    /* Model 1: the area on the other pseudo-element, so Enter's arrow stays (the calm landings' ::after) */
+    html[data-landing='framed'][data-isl='m1'] .room__enter::before {
+      content: '';
+      position: absolute;
+      inset: -4px -2px;
+    }
+    html[data-landing='framed'][data-isl='m1'] .room__enter::after {
+      position: static;
+    }
+  }
+
+  /* the door is open: nothing else answers while the descent plays */
+  html[data-entering] .rooms a,
+  html[data-entering] .arrow {
+    pointer-events: none;
+  }
+
+  /* A phone. The island keeps the middle of the window; his name and the standing line above it; under it the
+     current name between the arrows, its dates, its glance line and Enter. The words under the island take the
+     finger (a swipe left or right switches); the island takes it everywhere else. */
+  @media (max-width: 719px) {
+    :root {
+      --edge: 18px;
+    }
+    .rooms {
+      display: none;
+    }
+    .foot__live {
+      margin: 4px 0 0;
+    }
+    /* the picture ends where the strip begins: its words stand in the void, in the page's own inks */
+    html[data-fallback] .strip {
+      --ink: var(--g12);
+      --ink-muted: var(--g11);
+      color: var(--ink);
+    }
+    html[data-kit-off][data-fallback] .strip {
+      --ink: #ebe7e0;
+      --ink-muted: #a8a39a;
+    }
+    .foot {
+      /* under the wordmark (18 px serif, components/Wordmark.astro) with the gap it had under the 12 px capitals */
+      top: calc(var(--edge) + 32px);
+      left: var(--edge-x);
+      right: var(--edge-x);
+      max-width: none;
+      text-align: left;
+      font-size: 11.5px;
+    }
+    .strip {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      box-sizing: border-box;
+      min-height: 188px;
+      padding: 0 52px calc(var(--edge) + env(safe-area-inset-bottom, 0px));
+      pointer-events: auto;
+      touch-action: none;
+    }
+    .words {
+      position: static;
+      max-width: none;
+      text-align: center;
+    }
+    .room__head {
+      flex-direction: column;
+      gap: 12px;
+    }
+    .room__name {
+      order: -1;
+      font-size: 32px;
+    }
+    .room__enter {
+      order: 3;
+      padding: 10px 20px 11px;
+      font-size: 14px;
+    }
+    /* under Enter, in the strip's own spare height (it is a min-height): the strip and the picture above it keep
+       their size, the dates and the glance line come down into the room left under them */
+    .room__about {
+      order: 4;
+      margin-top: -6px;
+      padding: 2px 0;
+    }
+    .room__dates {
+      margin-top: 14px;
+      font-size: 12px;
+    }
+    .room__glance {
+      font-size: 15px;
+    }
+    .arrow {
+      top: 0;
+      margin: -6px 0 0;
+    }
+    .arrow--prev {
+      left: 4px;
+    }
+    .arrow--next {
+      right: 4px;
+    }
+  }
+
+  /* ---- the words' treatments and the keys (page/chrome.ts; ?chrome=halo|shade|bar). Off: the page as it was. */
+  .wordmark__where,
+  .waking,
+  .shade,
+  .bar,
+  .keys,
+  .foot__touch {
+    display: none;
+  }
+  html[data-chrome] {
+    /* the light inks always (the kit's text step); the muted one nearer the full than the kit's de-emphasis step,
+       since nothing behind the words is ever plain */
+    --ink: var(--g12);
+    --ink-muted: #cdc8bf;
+  }
+  html[data-kit-off][data-chrome] {
+    --ink: #ece8e1;
+  }
+  html[data-chrome] .wordmark__where {
+    display: inline;
+  }
+  html[data-chrome] .void {
+    --halo: 0 0 1px rgb(0 0 0 / 0.5), 0 1px 2px rgb(0 0 0 / 0.45), 0 0 12px rgb(0 0 0 / 0.42), 0 0 28px rgb(0 0 0 / 0.3);
+    text-shadow: var(--halo);
+  }
+  html[data-chrome] .room__enter {
+    border-color: rgb(236 232 225 / 0.75);
+    background: rgb(8 10 13 / 0.22);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+  }
+  html[data-chrome] .rooms a[aria-current] {
+    border-bottom-width: 1.5px;
+  }
+  /* shade: the top of the window darkened toward its edge as a graduated filter darkens a sky, eased so no band
+     shows, and the lower left corner under the keys; the words keep a lighter glow */
+  html[data-chrome='shade'] .shade {
+    display: block;
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(
+        to bottom,
+        rgb(5 7 10 / 0.58) 0,
+        rgb(5 7 10 / 0.52) 110px,
+        rgb(5 7 10 / 0.42) 170px,
+        rgb(5 7 10 / 0.29) 220px,
+        rgb(5 7 10 / 0.16) 270px,
+        rgb(5 7 10 / 0.07) 320px,
+        rgb(5 7 10 / 0.02) 360px,
+        rgb(5 7 10 / 0) 400px
+      ),
+      radial-gradient(ellipse 860px 360px at 0 100%, rgb(5 7 10 / 0.55) 0, rgb(5 7 10 / 0.42) 35%, rgb(5 7 10 / 0.22) 65%, rgb(5 7 10 / 0.07) 88%, rgb(5 7 10 / 0) 100%);
+  }
+  html[data-chrome='shade'] .void {
+    --halo: 0 0 1px rgb(0 0 0 / 0.35), 0 1px 2px rgb(0 0 0 / 0.3), 0 0 16px rgb(0 0 0 / 0.25);
+  }
+  /* bar: the row of names on a frosted band; the room's words under it on the shade's darkening, begun under the band */
+  html[data-chrome='bar'] .shade {
+    display: block;
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(
+        to bottom,
+        rgb(5 7 10 / 0.46) 0,
+        rgb(5 7 10 / 0.46) 62px,
+        rgb(5 7 10 / 0.4) 150px,
+        rgb(5 7 10 / 0.27) 210px,
+        rgb(5 7 10 / 0.14) 260px,
+        rgb(5 7 10 / 0.05) 310px,
+        rgb(5 7 10 / 0) 360px
+      ),
+      radial-gradient(ellipse 860px 360px at 0 100%, rgb(5 7 10 / 0.55) 0, rgb(5 7 10 / 0.42) 35%, rgb(5 7 10 / 0.22) 65%, rgb(5 7 10 / 0.07) 88%, rgb(5 7 10 / 0) 100%);
+  }
+  html[data-chrome='bar'] .void {
+    --halo: 0 0 1px rgb(0 0 0 / 0.35), 0 1px 2px rgb(0 0 0 / 0.3), 0 0 16px rgb(0 0 0 / 0.25);
+  }
+  html[data-chrome='bar'] .bar {
+    display: block;
+    position: absolute;
+    inset: 0 0 auto;
+    height: 62px;
+    background: rgb(10 12 16 / 0.42);
+    -webkit-backdrop-filter: blur(18px) saturate(1.15);
+    backdrop-filter: blur(18px) saturate(1.15);
+    border-bottom: 1px solid rgb(236 232 225 / 0.08);
+  }
+  html[data-chrome='bar'] .ident {
+    top: 22px;
+  }
+  html[data-chrome='bar'] .rooms {
+    top: 13px;
+  }
+  html[data-chrome='bar'] .words {
+    top: 92px;
+  }
+  html[data-chrome='bar'] .foot {
+    top: 88px;
+  }
+  /* the keys: lower left, lit while held; readable over every island's ground, the corner under them darkened softly
+     (a little of the island's light given up there so the keys are never missed) */
+  html[data-chrome] .keys {
+    display: flex;
+    position: absolute;
+    left: var(--edge-x);
+    bottom: var(--edge);
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 14px 20px;
+    max-width: 440px;
+    color: var(--ink);
+    transition: opacity 900ms ease;
+    isolation: isolate;
+  }
+  /* the darkening: even under the keys, eased out over 56 px around them (a mask, drawn per pixel: a blurred shadow
+     banded over a pale sky) and ending where the foot's bar begins, so the bar keeps its own ground */
+  html[data-chrome] .keys::before {
+    --kb: calc(var(--edge) - 4px);
+    content: '';
+    position: absolute;
+    inset: -66px -82px calc(-1 * var(--edge)) -66px;
+    z-index: -1;
+    background: rgb(5 7 10 / 0.46);
+    -webkit-mask-image:
+      linear-gradient(to right, transparent 0, rgb(0 0 0 / 0.16) 14px, rgb(0 0 0 / 0.5) 28px, rgb(0 0 0 / 0.84) 42px, #000 56px, #000 calc(100% - 72px), rgb(0 0 0 / 0.84) calc(100% - 54px), rgb(0 0 0 / 0.5) calc(100% - 36px), rgb(0 0 0 / 0.16) calc(100% - 18px), transparent),
+      linear-gradient(to bottom, transparent 0, rgb(0 0 0 / 0.16) 14px, rgb(0 0 0 / 0.5) 28px, rgb(0 0 0 / 0.84) 42px, #000 56px, #000 calc(100% - var(--kb)), rgb(0 0 0 / 0.84) calc(100% - var(--kb) * 0.75), rgb(0 0 0 / 0.5) calc(100% - var(--kb) * 0.5), rgb(0 0 0 / 0.16) calc(100% - var(--kb) * 0.25), transparent);
+    -webkit-mask-composite: source-in;
+    mask-image:
+      linear-gradient(to right, transparent 0, rgb(0 0 0 / 0.16) 14px, rgb(0 0 0 / 0.5) 28px, rgb(0 0 0 / 0.84) 42px, #000 56px, #000 calc(100% - 72px), rgb(0 0 0 / 0.84) calc(100% - 54px), rgb(0 0 0 / 0.5) calc(100% - 36px), rgb(0 0 0 / 0.16) calc(100% - 18px), transparent),
+      linear-gradient(to bottom, transparent 0, rgb(0 0 0 / 0.16) 14px, rgb(0 0 0 / 0.5) 28px, rgb(0 0 0 / 0.84) 42px, #000 56px, #000 calc(100% - var(--kb)), rgb(0 0 0 / 0.84) calc(100% - var(--kb) * 0.75), rgb(0 0 0 / 0.5) calc(100% - var(--kb) * 0.5), rgb(0 0 0 / 0.16) calc(100% - var(--kb) * 0.25), transparent);
+    mask-composite: intersect;
+    pointer-events: none;
+  }
+  /* the loading line: until the island is live, over its poster or the void; not over a picture that stands in */
+  html[data-chrome] .waking {
+    display: block;
+    position: absolute;
+    left: var(--edge-x);
+    bottom: var(--edge);
+    font: 400 12.5px/1.4 var(--sans);
+    letter-spacing: 0.02em;
+    color: var(--ink);
+    transition: opacity 400ms ease;
+    animation: waking 1.8s ease-in-out infinite alternate;
+  }
+  @keyframes waking {
+    from {
+      opacity: 0.5;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  html[data-chrome][data-live] .waking,
+  html[data-chrome][data-intro='play'] .waking,
+  html[data-chrome][data-intro='end'] .waking,
+  html[data-chrome][data-fallback] .waking,
+  html[data-chrome][data-fault] .waking {
+    opacity: 0 !important;
+    animation: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html[data-chrome] .waking {
+      animation: none;
+    }
+  }
+  /* they come up with the live island (page.ts sets data-live), not over its poster: a still does not fly */
+  html[data-chrome] .keys {
+    opacity: 0;
+  }
+  html[data-chrome][data-live] .keys {
+    opacity: 1;
+  }
+  html[data-fallback] .keys,
+  html[data-entering] .keys {
+    opacity: 0 !important;
+  }
+  .keys__wasd {
+    display: grid;
+    grid-template-columns: repeat(3, 36px);
+    grid-auto-rows: 36px;
+    gap: 6px;
+  }
+  .k-w {
+    grid-area: 1 / 2;
+  }
+  .k-a {
+    grid-area: 2 / 1;
+  }
+  .k-s {
+    grid-area: 2 / 2;
+  }
+  .k-d {
+    grid-area: 2 / 3;
+  }
+  .keys kbd {
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    height: 36px;
+    min-width: 36px;
+    padding: 0 10px;
+    border: 1px solid rgb(236 232 225 / 0.8);
+    border-bottom-width: 2px;
+    border-radius: 8px;
+    background: rgb(8 10 13 / 0.5);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    color: var(--ink);
+    font: 500 12.5px/1 var(--sans);
+    letter-spacing: 0.05em;
+    text-shadow: none;
+    transition:
+      background-color 90ms ease,
+      color 90ms ease,
+      transform 90ms ease;
+  }
+  .keys kbd[data-down] {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: #0b0d10;
+    transform: translateY(1px);
+  }
+  /* the kit's one weight on the key caps too */
+  html:not([data-kit-off]) .keys kbd {
+    font-weight: var(--weight);
+  }
+  .keys__ud {
+    display: grid;
+    gap: 6px;
+  }
+  .keys__ud p {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font: 400 12.5px/1 var(--sans);
+    letter-spacing: 0.02em;
+    color: var(--ink);
+  }
+  /* the small words at the lower left carry the full glow: over pale sand, foam or sky the corner's shade is thin */
+  html[data-chrome] .keys__ud p,
+  html[data-chrome] .keys__more,
+  html[data-chrome] .keys__how,
+  html[data-chrome] .waking {
+    text-shadow:
+      0 0 1px rgb(0 0 0 / 0.6),
+      0 1px 2px rgb(0 0 0 / 0.5),
+      0 0 10px rgb(0 0 0 / 0.45),
+      0 0 22px rgb(0 0 0 / 0.3);
+  }
+  .k-wide {
+    min-width: 72px;
+  }
+  .keys__more {
+    flex-basis: 100%;
+    font: 400 12.5px/1.4 var(--sans);
+    letter-spacing: 0.02em;
+    color: var(--ink);
+  }
+  /* the first-visit explainer again (page/explainer.ts): a word under the keys' line on a computer, in the foot where a
+     touch screen or a phone has no keys; underlined as the page's other quiet links are, in the line's own ink */
+  .keys__how,
+  .foot__how {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+    text-decoration-color: color-mix(in oklab, currentColor 50%, transparent);
+    cursor: pointer;
+  }
+  .keys__how {
+    margin-top: -6px;
+    font: 400 12.5px/1.4 var(--sans);
+    letter-spacing: 0.02em;
+    color: var(--ink);
+  }
+  @media (hover: hover) {
+    :is(.keys__how, .foot__how):hover {
+      text-decoration-color: currentColor;
+    }
+  }
+  /* not there to be met while the keys are not (the island loading, a picture in its place, the descent) */
+  html[data-chrome]:not([data-live]) .keys__how,
+  html[data-fallback] .keys__how,
+  html[data-entering] .keys__how {
+    visibility: hidden;
+  }
+  .foot__how {
+    display: none;
+  }
+  @media (hover: none) and (pointer: coarse), (max-width: 719px) {
+    .foot__how {
+      display: block;
+      margin: 8px 0 0 auto;
+    }
+  }
+  /* a touch screen: no keys; one line where the controls line was, come up with the live island as the keys do (not
+     while the picture it goes live from still stands there and cannot be touched: phones report R1) */
+  @media (hover: none) and (pointer: coarse) {
+    html[data-chrome] .keys {
+      display: none;
+    }
+    html[data-chrome]:not([data-fallback]) .foot__touch {
+      display: block;
+      margin-top: 10px;
+      opacity: 0;
+      transition: opacity 900ms ease;
+    }
+    html[data-chrome][data-live]:not([data-fallback]) .foot__touch {
+      opacity: 1;
+    }
+  }
+  @media (max-width: 719px) {
+    html[data-chrome] .keys {
+      display: none;
+    }
+    /* the loading line shows on a phone too (below, after the loading state) */
+    /* a phone: the words stand in a strip at the foot, so the shade rises from the foot as well. At the top it holds
+       its depth down past the last of the words ("See this island live", or the touch line, about 165 px) before it
+       eases out (phones report R4: over the bright films of High places, Holy Cities, Australia and Sand to sea the
+       lower lines read at 1.7 to 3.3 : 1; now 4.5 : 1 or more over every film's brightest frame) */
+    html[data-chrome='shade'] .shade {
+      background:
+        linear-gradient(
+          to bottom,
+          rgb(5 7 10 / 0.68) 0,
+          rgb(5 7 10 / 0.64) 60px,
+          rgb(5 7 10 / 0.6) 100px,
+          rgb(5 7 10 / 0.6) 165px,
+          rgb(5 7 10 / 0.5) 195px,
+          rgb(5 7 10 / 0.3) 235px,
+          rgb(5 7 10 / 0.12) 275px,
+          rgb(5 7 10 / 0) 310px
+        ),
+        linear-gradient(to top, rgb(5 7 10 / 0.62) 0, rgb(5 7 10 / 0.5) 140px, rgb(5 7 10 / 0.25) 220px, rgb(5 7 10 / 0) 300px);
+    }
+    html[data-phonewords='old'][data-chrome='shade'] .shade {
+      background:
+        linear-gradient(to bottom, rgb(5 7 10 / 0.6) 0, rgb(5 7 10 / 0.52) 100px, rgb(5 7 10 / 0.34) 150px, rgb(5 7 10 / 0.13) 200px, rgb(5 7 10 / 0) 250px),
+        linear-gradient(to top, rgb(5 7 10 / 0.62) 0, rgb(5 7 10 / 0.5) 140px, rgb(5 7 10 / 0.25) 220px, rgb(5 7 10 / 0) 300px);
+    }
+    /* and the credit's four lines at the top sit on the picture, often pale: the full glow, as halo has */
+    html[data-chrome='shade'] .void {
+      --halo: 0 0 1px rgb(0 0 0 / 0.5), 0 1px 2px rgb(0 0 0 / 0.45), 0 0 12px rgb(0 0 0 / 0.42), 0 0 28px rgb(0 0 0 / 0.3);
+    }
+  }
+
+  /* ---- the loading state (page/chrome.ts, LOADINGS; ?loading=). Jack, 15:30, asked for a visible loading sign so the coarse first view is not taken for the finished site, and allowed that its position might change. middle: a pill in the window's middle with a moving rule; dimmed: the poster darkened under a
+     larger line; corner: the line at the lower left, as it was. Gone with the live island (data-live). */
+  html[data-chrome][data-loading='center'] .waking,
+  html[data-chrome][data-loading='veil'] .waking {
+    left: 50%;
+    top: 50%;
+    bottom: auto;
+    overflow: hidden;
+    transform: translate(-50%, -50%);
+    padding: 15px 30px 17px;
+    border-radius: 999px;
+    background: rgb(8 10 13 / 0.5);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    font: 400 16px/1.2 var(--sans);
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+    text-shadow: none;
+    animation: none;
+  }
+  html[data-chrome][data-loading='veil'] .waking {
+    padding: 18px 38px 21px;
+    font: 400 24px/1.2 var(--serif);
+    letter-spacing: 0.01em;
+  }
+  html[data-chrome][data-loading='center'] .waking::after,
+  html[data-chrome][data-loading='veil'] .waking::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 36%;
+    height: 2px;
+    background: var(--ink);
+    opacity: 0.85;
+    animation: waking-rule 1.5s ease-in-out infinite;
+  }
+  @keyframes waking-rule {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(280%);
+    }
+  }
+  html[data-chrome][data-loading='veil'] #island,
+  html[data-chrome][data-loading='veil'] .poster-ground {
+    transition: filter 700ms ease;
+  }
+  html[data-chrome][data-loading='veil']:not([data-live]):not([data-fallback]):not([data-entering]) #island,
+  html[data-chrome][data-loading='veil']:not([data-live]):not([data-fallback]):not([data-entering]) .poster-ground {
+    filter: brightness(0.6) saturate(0.85);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html[data-chrome] .waking::after {
+      animation: none;
+      width: 100%;
+      opacity: 0.35;
+    }
+  }
+  /* a phone: the loading line as well (phones report R1: after "See this island live" the film stood still for some
+     seconds with nothing to say the island was coming), the pill in the window's middle a size down; the corner's
+     line would sit on the strip, so that switch keeps it off; and it goes at once at Enter. It comes up a moment late,
+     so the instant before a phone's picture stands in (often 0.1 s) does not blink it */
+  @media (max-width: 719px) {
+    html[data-chrome][data-loading='corner'] .waking {
+      display: none;
+    }
+    html[data-chrome]:not([data-live]):not([data-fallback]):not([data-fault]) .waking {
+      animation: waking-in 300ms ease 250ms both;
+    }
+    html[data-chrome][data-loading='center'] .waking {
+      padding: 13px 26px 15px;
+      font-size: 15px;
+    }
+    html[data-chrome][data-loading='veil'] .waking {
+      padding: 15px 30px 17px;
+      font-size: 20px;
+    }
+    html[data-chrome][data-entering] .waking {
+      opacity: 0 !important;
+    }
+  }
+  @keyframes waking-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  /* ---- Enter (page/chrome.ts, ENTERS; ?enter=), a computer's window. Jack, 15:30, worried that visitors could miss the control at top left and never reach the rooms. bottom: a
+     filled button at the window's foot (its middle; the right on a narrow window, clear of the keys); filled: filled
+     where it was; outline: as it was. */
+  @media (min-width: 720px) {
+    html[data-chrome][data-enter-style='foot'] .room__enter,
+    html[data-chrome][data-enter-style='solid'] .room__enter {
+      border: 0;
+      background: var(--ink);
+      color: #0b0d10;
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+      box-shadow:
+        0 1px 3px rgb(0 0 0 / 0.3),
+        0 8px 28px rgb(0 0 0 / 0.32);
+      text-shadow: none;
+      transition:
+        background-color 160ms ease,
+        box-shadow 160ms ease;
+    }
+    html[data-chrome][data-enter-style='foot'] .room__enter:hover,
+    html[data-chrome][data-enter-style='solid'] .room__enter:hover,
+    html[data-chrome][data-enter-style='foot'] .room__enter:focus-visible,
+    html[data-chrome][data-enter-style='solid'] .room__enter:focus-visible {
+      background: #fff;
+      box-shadow:
+        0 1px 3px rgb(0 0 0 / 0.3),
+        0 10px 34px rgb(0 0 0 / 0.4);
+    }
+    html[data-chrome][data-enter-style='solid'] .room__enter {
+      padding: 10px 20px 11px;
+      font: 500 clamp(14px, 0.78vw, 15.5px) / 1 var(--sans);
+      letter-spacing: 0.03em;
+    }
+    html[data-chrome][data-enter-style='foot'] .room__enter {
+      position: fixed;
+      left: 50%;
+      bottom: var(--edge);
+      transform: translateX(-50%);
+      padding: 15px 32px 16px;
+      font: 500 clamp(15px, 0.84vw, 17px) / 1 var(--sans);
+      letter-spacing: 0.03em;
+    }
+  }
+  /* pressed: the button goes at once, so nothing stands over the descent */
+  html[data-entering] .room__enter {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 180ms ease;
+  }
+  @media (min-width: 720px) and (max-width: 1099px) {
+    html[data-chrome][data-enter-style='foot'] .room__enter {
+      left: auto;
+      right: var(--edge-x);
+      transform: none;
+    }
+  }
+
+  /* ---- Enter in the kit (styles/tokens.css): the kit's radius, its text face at the one weight, colour over --dur-1.
+     It keeps the foot's light fill (the full ink, the label in the ground's darkest step) and its shadow, so it stands
+     off a dark island and a bright one alike; one step lighter under a pointer. ?enter=kit (data-enter-kit): the kit's
+     own dark quiet fill (--button-*), no shadow. A phone's Enter, a line round the words until now, takes the same
+     fill under the island. ?kit=0 (data-kit-off) leaves all of this out. */
+  @media (min-width: 720px) {
+    html:not([data-kit-off])[data-chrome][data-enter-style='foot'] .room__enter,
+    html:not([data-kit-off])[data-chrome][data-enter-style='solid'] .room__enter {
+      border-radius: var(--button-radius);
+      color: var(--g1);
+      font-family: var(--font-text);
+      font-weight: var(--weight);
+      letter-spacing: 0;
+      transition:
+        background-color var(--dur-1) var(--ease),
+        box-shadow var(--dur-1) var(--ease);
+    }
+    html:not([data-kit-off])[data-chrome][data-enter-style='foot'] .room__enter:hover,
+    html:not([data-kit-off])[data-chrome][data-enter-style='solid'] .room__enter:hover,
+    html:not([data-kit-off])[data-chrome][data-enter-style='foot'] .room__enter:focus-visible,
+    html:not([data-kit-off])[data-chrome][data-enter-style='solid'] .room__enter:focus-visible {
+      background: var(--over-ink);
+    }
+    html:not([data-kit-off])[data-enter-kit][data-chrome][data-enter-style='foot'] .room__enter {
+      background: var(--button-bg);
+      color: var(--button-ink);
+      box-shadow: none;
+    }
+    html:not([data-kit-off])[data-enter-kit][data-chrome][data-enter-style='foot'] .room__enter:hover,
+    html:not([data-kit-off])[data-enter-kit][data-chrome][data-enter-style='foot'] .room__enter:focus-visible {
+      background: var(--button-bg-hover);
+      box-shadow: none;
+    }
+  }
+  @media (max-width: 719px) {
+    html:not([data-kit-off]) .words .room__enter {
+      border: 0;
+      border-radius: var(--button-radius);
+      background: var(--ink);
+      color: var(--g1);
+      font-family: var(--font-text);
+      letter-spacing: 0;
+      text-shadow: none;
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+      transition: background-color var(--dur-1) var(--ease);
+    }
+    html:not([data-kit-off])[data-enter-kit] .words .room__enter {
+      background: var(--button-bg);
+      color: var(--button-ink);
+    }
+  }
+  @media (max-width: 719px) and (hover: hover) {
+    html:not([data-kit-off]) .words .room__enter:hover {
+      background: var(--over-ink);
+    }
+    html:not([data-kit-off])[data-enter-kit] .words .room__enter:hover {
+      background: var(--button-bg-hover);
+    }
+  }
+
+  /* ---- The calm landings (round two; page/chrome.ts LANDINGS, ?landing=framed|open|r1; html[data-calm] on both calm
+     ones). Gone from the window in both: the row of six names (the arrows, the keys and a swipe still switch), the
+     standing line (it belongs in the rooms, RoomEnd.astro), the room's dates (the glance line carries the island's own
+     date), the colophon's link (each island's panel ends with it, AboutPanels.astro) and every shade: no gradient
+     darkens the island anywhere (October 23, second look: the dark shading at the top hurt the pictures). The doors (Enter, How this was made) in two dresses, ?doors=pill|words (html[data-doors]). */
+  html[data-calm] {
+    --wordmark-size: 18px;
+  }
+  html[data-calm] .rooms,
+  html[data-calm] .foot__standing,
+  html[data-calm] .foot__sources,
+  html[data-calm] .room__dates,
+  html[data-calm] .shade,
+  html[data-calm] .bar {
+    display: none;
+  }
+  /* with no row of names the arrows are the way to the other islands: a 1.5 px stroke, the light ink, a glow of its own */
+  html[data-calm] .arrow {
+    color: var(--over-ink);
+    filter: drop-shadow(0 0 1.5px rgb(0 0 0 / 0.6)) drop-shadow(0 0 10px rgb(0 0 0 / 0.5));
+  }
+  html[data-calm] .arrow svg {
+    stroke-width: 1.5;
+  }
+  /* the doors share one rhythm: Enter the one button, How this was made beside it as words */
+  html[data-calm] .room__doors {
+    display: flex;
+    align-items: center;
+    gap: 28px;
+  }
+  html[data-calm][data-chrome][data-enter-style] .room__enter {
+    position: static;
+    transform: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    border: 0;
+    box-shadow: none;
+    text-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    font: var(--weight) 16px / 1 var(--font-text);
+    letter-spacing: 0.01em;
+    transition:
+      background-color var(--dur-1) var(--ease),
+      color var(--dur-1) var(--ease);
+  }
+  /* the arrow after Enter's words: it leans toward the room under a pointer */
+  html[data-calm] .room__enter::after {
+    content: '→';
+    display: inline-block;
+    transition: transform var(--dur-1) var(--ease);
+  }
+  @media (hover: hover) {
+    html[data-calm] .room__enter:hover::after {
+      transform: translateX(3px);
+    }
+  }
+  /* pill: Enter a filled pill (on the frame's band the ink with the ground's lightest step for its words; over the
+     island the light ink with the dark one), How this was made underlined words */
+  html[data-calm][data-doors='pill'][data-chrome][data-enter-style] .room__enter {
+    padding: 14px 22px 15px 26px;
+    border-radius: 999px;
+    background: var(--ink);
+    color: var(--g1);
+  }
+  @media (hover: hover) {
+    html[data-calm][data-doors='pill'][data-chrome][data-enter-style] .room__enter:hover {
+      background: color-mix(in oklab, var(--ink) 84%, var(--accent));
+    }
+  }
+  /* words: Enter in the display serif, a size up, underlined in the accent's way (the kit's links), How this was made
+     the same small words as with the pill */
+  html[data-calm][data-doors='words'][data-chrome][data-enter-style] .room__enter {
+    gap: 12px;
+    padding: 6px 0;
+    border-radius: 0;
+    background: none;
+    color: var(--link);
+    font: var(--weight-display) clamp(21px, 1.25vw, 24px) / 1.2 var(--font-display);
+    letter-spacing: 0;
+    text-decoration: none;
+  }
+  /* the underline under the words alone, not under the arrow beside them */
+  html[data-calm][data-doors='words'] .room__enter-words {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 6px;
+    text-decoration-color: var(--link-underline);
+    transition: text-decoration-color var(--dur-1) var(--ease);
+  }
+  @media (hover: hover) {
+    html[data-calm][data-doors='words'][data-chrome][data-enter-style] .room__enter:hover {
+      background: none;
+      color: var(--link-hover);
+    }
+    html[data-calm][data-doors='words'] .room__enter:hover .room__enter-words {
+      text-decoration-color: currentColor;
+    }
+  }
+  html[data-calm]:not([data-kit-off]) .words .room__about {
+    padding: 6px 0;
+    border-radius: 0;
+    background: none;
+    color: var(--ink-2, var(--ink-muted));
+    font: var(--weight) 15px / 1.4 var(--font-text);
+    letter-spacing: 0;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+    text-decoration-color: color-mix(in oklab, currentColor 40%, transparent);
+    transition: color var(--dur-1) var(--ease);
+  }
+  @media (hover: hover) {
+    html[data-calm]:not([data-kit-off]) .words .room__about:hover {
+      background: none;
+      color: var(--ink);
+    }
+  }
+  html[data-calm] .words .room__about:focus-visible,
+  html[data-calm] .room__enter:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 4px;
+  }
+
+  /* ---- framed (the default): the main site's band above the island (the Lamp wordmark and Photography, Projects,
+     About, the kit's own pieces: styles/photo-bars.css .photo-band), the island the page's picture under it, and the
+     photography section's bar under the island, the band's height (R10, October 23, 2026; Jack's fourth look: the lower bar cut to that height): the six islands at its left (components/IslandStrip.astro; ?switcher=ring
+     the "Other islands" control, IslandRing.astro), the room's glance line where the window has room for it, and the
+     doors at its right, How this was made then Enter. The same bar stands at the foot of every room
+     (components/RoomBar.astro), the way back to the island where Enter is here. Both on the kit's light ground (the
+     inline script sets data-ground="light" on <html>). Nothing is laid over the island but the keys, a toy's prompt and
+     the loading line; the arrows give way to the strip (the left and right keys still step). The island is drawn to
+     the whole window as before (the start views, the films and the descent are unchanged): the bars stand over its top
+     and foot, and go at Enter, so the descent and its cut fill the window as the room's arrival does. */
+  html[data-landing='framed'] {
+    --band-foot: var(--nav-h);
+  }
+  html[data-landing='framed'][data-chrome] {
+    --ink: var(--g12);
+    --ink-muted: var(--g11);
+  }
+  html[data-landing='framed'][data-chrome] .void {
+    text-shadow: none;
+  }
+  html[data-landing='framed'] .ident {
+    display: none;
+  }
+  html:not([data-landing='framed']) :is(.frame-band, .frame-foot, .strip__isles),
+  .frame-head {
+    display: none;
+  }
+  html[data-landing='framed'] .frame-band {
+    display: flex;
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 4;
+    /* the photographs' name size, as on the calm landings (html[data-calm]) and in the rooms' band */
+    --wordmark-size: 18px;
+  }
+  html[data-landing='framed'] .frame-foot {
+    display: block;
+    position: fixed;
+    inset: auto 0 0;
+    height: calc(var(--band-foot) + env(safe-area-inset-bottom, 0px));
+    background: var(--bg);
+    pointer-events: auto;
+  }
+  /* at Enter the bars go, and what stands on the foot's bar with them (the strip, its icons' grounds, the glance line),
+     so the descent fills the window; Back from the room brings them again (page.ts, pageshow) */
+  html[data-entering] :is(.frame-band, .frame-foot, .frame-head),
+  html[data-landing='framed'][data-entering] .strip {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 220ms ease;
+  }
+  /* over the island: the light inks, as on the rooms' grounds */
+  html[data-landing='framed'] :is(.keys, .foot, .waking) {
+    --ink: var(--over-ink);
+    --ink-muted: var(--over-ink-2, var(--over-ink));
+  }
+  html[data-landing='framed'] .prompts {
+    top: calc(var(--nav-h) + 18px);
+  }
+  /* the strip gives the switch to every island at once: the arrows over the picture go (the keys still step) */
+  html[data-landing='framed'] .arrow {
+    display: none;
+  }
+  /* the ring (?switcher=ring) opens over the lower left, where the keys stand: they step back while it is open */
+  html[data-ring-open] .keys {
+    opacity: 0 !important;
+    transition: opacity var(--dur-2) var(--ease);
+  }
+  html[data-landing='framed'] .strip__isles {
+    display: block;
+    flex: none;
+    min-width: 0;
+    pointer-events: auto;
+  }
+  html[data-landing='framed']:not([data-switcher='ring']) .strip__isles-ring,
+  html[data-landing='framed'][data-switcher='ring'] .strip__isles-strip {
+    display: none;
+  }
+  @media (min-width: 720px) {
+    html[data-landing='framed'] .strip {
+      position: absolute;
+      inset: auto 0 0;
+      box-sizing: border-box;
+      height: var(--band-foot);
+      padding: 0 var(--gutter);
+      display: flex;
+      align-items: center;
+      gap: var(--s-6);
+    }
+    html[data-landing='framed'] .words {
+      position: static;
+      flex: 1;
+      min-width: 0;
+      max-width: none;
+    }
+    html[data-landing='framed'] .room:not([hidden]) {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: var(--s-6);
+    }
+    html[data-landing='framed'] .room__head {
+      display: contents;
+    }
+    /* the island's name is the strip's (marked there) and Enter's own */
+    html[data-landing='framed'] .room__name {
+      display: none;
+    }
+    /* the glance line, quiet, beside the doors it belongs to (clear of the strip, so it is never read as the last
+       island's), where the window has room for it (Jack's 2000 px has) */
+    html[data-landing='framed'] .room__glance {
+      order: -1;
+      min-width: 0;
+      margin-left: auto;
+      overflow: hidden;
+      color: var(--ink-2, var(--ink-muted));
+      font: var(--weight) var(--t-label) / var(--lh-label) var(--font-text);
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    html[data-landing='framed'] .room__doors {
+      gap: var(--s-6);
+    }
+    /* How this was made first, Enter last at the bar's right edge */
+    html[data-landing='framed'] .room__doors .room__about {
+      order: -1;
+    }
+    /* Enter's pill a size down to sit in the band's height with air above and below it */
+    html[data-landing='framed'][data-doors='pill'][data-chrome][data-enter-style] .room__enter {
+      padding: 10px 18px 11px 22px;
+      font-size: 15px;
+    }
+    html[data-landing='framed'] .keys {
+      bottom: calc(var(--band-foot) + var(--edge));
+    }
+    html[data-landing='framed'] .foot {
+      top: calc(var(--nav-h) + 14px);
+    }
+    /* How this was made opens its panel over the picture, between the bars */
+    html[data-landing='framed'] .about-layer {
+      top: var(--nav-h);
+      bottom: var(--band-foot);
+    }
+    html[data-landing='framed'] .about-panel {
+      max-height: calc(100vh - var(--nav-h) - var(--band-foot));
+    }
+  }
+  @media (min-width: 720px) and (max-width: 1759px) {
+    html[data-landing='framed'] .room__glance {
+      display: none;
+    }
+  }
+  /* ---- Model 1 (October 24, 2026; html[data-isl='m1'], the default; ?isl=r10 the page as it was): on the framed
+     landing the island says where and when it is at its top left (the label), the door shows what is behind it (the
+     room's opener small, its name, its places) before Enter, and the keys are white caps with white words over the
+     island and nothing behind them. The label and the door are in every room's words (page.ts shows one room's at a
+     time and fades them with the switch; at Enter they go with the bar, html[data-entering] .strip). */
+  .room__label,
+  .room__door {
+    display: none;
+  }
+  /* white words over the island, as film subtitles are edged: a 1 px dark line round each glyph (four offsets, and
+     four lighter diagonals so the line holds at the curves) and a soft drop under it, on the glyphs alone, no field
+     behind them. Judged at 1:1 over Holy Cities' crowd and High places' wall */
+  html[data-isl='m1'] {
+    --glyph-edge:
+      1px 0 0 rgb(0 0 0 / 0.6),
+      -1px 0 0 rgb(0 0 0 / 0.6),
+      0 1px 0 rgb(0 0 0 / 0.6),
+      0 -1px 0 rgb(0 0 0 / 0.6),
+      1px 1px 0 rgb(0 0 0 / 0.4),
+      -1px 1px 0 rgb(0 0 0 / 0.4),
+      1px -1px 0 rgb(0 0 0 / 0.4),
+      -1px -1px 0 rgb(0 0 0 / 0.4),
+      0 1px 3px rgb(0 0 0 / 0.6);
+  }
+  html[data-landing='framed'][data-isl='m1'] .room__glance,
+  html[data-landing='framed'][data-isl='m1'] .room__enter-room {
+    display: none;
+  }
+  /* the label: fixed to the window under the band, on the gutter his name stands on; hierarchy by size and grey only.
+     Its ink is the island's (data-ink, LABEL_INK above): the kit's dark ink on a light sky, the white over-ink on a
+     dark one, each with its second step for the lines under the place */
+  html[data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label {
+    --l-ink: var(--g12);
+    --l-ink-2: color-mix(in srgb, var(--g12) 82%, transparent);
+    display: block;
+    position: fixed;
+    left: var(--gutter);
+    top: calc(var(--nav-h) + var(--s-5));
+    max-width: min(960px, calc(100vw - 2 * var(--gutter)));
+    color: var(--l-ink);
+    pointer-events: none;
+  }
+  /* white: each glyph edged (--glyph-edge), and nothing behind the words */
+  html[data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label[data-ink='light'] {
+    --l-ink: var(--over-ink);
+    --l-ink-2: var(--over-ink-2);
+    text-shadow: var(--glyph-edge);
+  }
+  /* over a busy ground the lines keep the place's ink; the place's size carries the hierarchy */
+  html[data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label[data-busy] {
+    --l-ink-2: var(--l-ink);
+  }
+  /* The label's words with nothing on their glyphs (October 28, 2026; ?labelink=edge is the edge above). ink, the
+     default: each label in the ink its island's ground holds bare (data-bare, LABEL_INK_BARE): white on Abisko's
+     night, the kit's dark ink everywhere else, High places' wall included. scrim: the white stays white, on a soft
+     shade that falls from the window's top left corner over the label's ground and out to nothing, with no edge to it */
+  html[data-labelink='ink'][data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label,
+  html:not([data-labelink])[data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label[data-treat='ink'],
+  html[data-labelink='scrim'][data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label,
+  html:not([data-labelink])[data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label[data-treat='scrim'] {
+    text-shadow: none;
+  }
+  html[data-labelink='ink'][data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label[data-bare='dark'],
+  html:not([data-labelink])[data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label[data-treat='ink'][data-bare='dark'] {
+    --l-ink: var(--g12);
+  }
+  html[data-labelink='ink'][data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label[data-bare='dark']:not([data-busy]),
+  html:not([data-labelink])[data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label[data-treat='ink'][data-bare='dark']:not([data-busy]) {
+    --l-ink-2: color-mix(in srgb, var(--g12) 82%, transparent);
+  }
+  @media (min-width: 720px) {
+    html[data-labelink='scrim'][data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label[data-ink='light']::before,
+    html:not([data-labelink])[data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label[data-treat='scrim'][data-ink='light']::before {
+      content: '';
+      position: fixed;
+      z-index: -1;
+      left: 0;
+      top: var(--nav-h);
+      width: min(1700px, 90vw);
+      height: 620px;
+      background: radial-gradient(ellipse 100% 100% at 0 0, rgb(0 0 0 / 0.5) 0%, rgb(0 0 0 / 0.4) 30%, rgb(0 0 0 / 0.18) 62%, rgb(0 0 0 / 0.05) 85%, transparent 100%);
+      pointer-events: none;
+    }
+  }
+  /* The three treatments for Jack's pick (October 29, 2026; docs/ideation/2026-10-29-islands-review-evening.verbatim.md: black is lost over ground and shadow; white fights the paler sky, and he disliked white with a black outline).
+     auto: nothing on the glyphs; white or the kit's dark ink, whichever holds better over the picture behind the label
+     at the moment (page/label-ink.ts reads it from the frame, data-auto), eased over the change; until the first read,
+     the ink its ground holds bare. All three from 720 px: a phone's label stands on its own band. Jack chose per island
+     that evening (LABEL_TREAT above): soft for Wyoming, auto for St Peter's; frost for none. */
+  @media (min-width: 720px) {
+    html[data-labelink='auto'][data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label,
+    html:not([data-labelink])[data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label[data-treat='auto'] {
+      text-shadow: none;
+      transition: color var(--dur-3) var(--ease);
+    }
+    html[data-labelink='auto'][data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label[data-bare='dark']:not([data-auto]),
+    html:not([data-labelink])[data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label[data-treat='auto'][data-bare='dark']:not([data-auto]),
+    html[data-labelink='auto'][data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label[data-auto='dark'],
+    html:not([data-labelink])[data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label[data-treat='auto'][data-auto='dark'] {
+      --l-ink: var(--g12);
+      --l-ink-2: color-mix(in srgb, var(--g12) 82%, transparent);
+    }
+    html[data-labelink='auto'][data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label[data-auto='light'],
+    html:not([data-labelink])[data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label[data-treat='auto'][data-auto='light'] {
+      --l-ink: var(--over-ink);
+      --l-ink-2: var(--over-ink-2);
+    }
+    html[data-labelink='auto'][data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label[data-busy],
+    html:not([data-labelink])[data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label[data-treat='auto'][data-busy] {
+      --l-ink-2: var(--l-ink);
+    }
+    /* frost: the ground behind the label blurred and lifted a little toward the ink's opposite (light under the dark
+       ink, dark under Abisko's white), in a veil that fades out to nothing on every side, so there is no edge or box;
+       the words bare on it */
+    html[data-labelink='frost'][data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label,
+    html:not([data-labelink])[data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label[data-treat='frost'] {
+      text-shadow: none;
+    }
+    html[data-labelink='frost'][data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label[data-bare='dark'],
+    html:not([data-labelink])[data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label[data-treat='frost'][data-bare='dark'] {
+      --l-ink: var(--g12);
+      --l-ink-2: color-mix(in srgb, var(--g12) 82%, transparent);
+    }
+    html[data-labelink='frost'][data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label::before,
+    html:not([data-labelink])[data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label[data-treat='frost']::before {
+      content: '';
+      position: absolute;
+      z-index: -1;
+      inset: -56px -96px -56px -72px;
+      background: rgb(255 255 255 / 0.3);
+      -webkit-backdrop-filter: blur(18px) saturate(1.05);
+      backdrop-filter: blur(18px) saturate(1.05);
+      -webkit-mask-image: radial-gradient(farthest-side, #000 52%, rgb(0 0 0 / 0.6) 74%, transparent 100%);
+      mask-image: radial-gradient(farthest-side, #000 52%, rgb(0 0 0 / 0.6) 74%, transparent 100%);
+      pointer-events: none;
+    }
+    html[data-labelink='frost'][data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label[data-bare='light']::before,
+    html:not([data-labelink])[data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label[data-treat='frost'][data-bare='light']::before {
+      background: rgb(0 0 0 / 0.22);
+    }
+    /* soft: white words, each glyph on a wide faint shadow and no line round it, as a title holds over film */
+    html[data-labelink='soft'][data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label,
+    html:not([data-labelink])[data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label[data-treat='soft'] {
+      --l-ink: var(--over-ink);
+      --l-ink-2: rgb(255 255 255 / 0.9);
+      text-shadow:
+        0 0 14px rgb(0 0 0 / 0.34),
+        0 0 32px rgb(0 0 0 / 0.26),
+        0 1px 4px rgb(0 0 0 / 0.22);
+    }
+  }
+  html[data-landing='framed'][data-isl='m1'] .room__label-place {
+    font: var(--weight-nav) var(--t-h2) / 1.12 var(--font-nav);
+    /* whole from a 1600 px window, smaller toward 1366 (the devices audit, October 28, call 11: at 1366 x 768 the
+       label took half the window's width and touched Holy Cities' domes) */
+    font-size: clamp(var(--t-h3), 2.25vw, var(--t-h2));
+    letter-spacing: var(--track-h);
+    text-wrap: balance;
+  }
+  html[data-landing='framed'][data-isl='m1'] .room__label-when,
+  html[data-landing='framed'][data-isl='m1'] .room__label-line {
+    color: var(--l-ink-2);
+    font: var(--weight) var(--t-small) / var(--lh-small) var(--font-text);
+    font-variant-numeric: lining-nums;
+  }
+  html[data-landing='framed'][data-isl='m1'] .room__label-when {
+    margin-top: var(--s-2);
+  }
+  html[data-landing='framed'][data-isl='m1'] .room__label-line {
+    margin-top: var(--s-1);
+    /* narrower under a 1660 px window, so at 1366 it ends short of Holy Cities' façade (call 11, above) */
+    max-width: min(31em, 28vw);
+    text-wrap: pretty;
+  }
+  /* the door: the opener at 78 x 52, the room's name in the nav's serif and its places under it in the sans, grey */
+  html[data-landing='framed'][data-isl='m1'] .room__door {
+    display: flex;
+    align-items: center;
+    gap: var(--s-4);
+    min-width: 0;
+    color: var(--ink);
+    text-decoration: none;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* 78 x 52 in the 64 px bar; a smaller bar (the band's height, --nav-h) keeps 6 px over and under it */
+  .room__door-pic {
+    flex: none;
+    display: block;
+    height: min(52px, calc(var(--band-foot, var(--nav-h)) - 12px));
+    aspect-ratio: 3 / 2;
+    overflow: hidden;
+    border-radius: 2px;
+    background: var(--g4);
+  }
+  .room__door-pic img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .room__door-words {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .room__door-name {
+    font: var(--weight-nav) var(--nav-size) / 1.25 var(--font-nav);
+    letter-spacing: var(--track-nav);
+    white-space: nowrap;
+  }
+  .room__door-places {
+    margin-top: 2px;
+    color: var(--ink-2, var(--ink-muted));
+    font: var(--weight) var(--t-label) / var(--lh-label) var(--font-text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* the bar's right end holds as much of the door as the window leaves it beside the strip (the words' box is a
+     container): all of it at his 2000 px; under about 780 px of room the places go (the strip names the island), under
+     500 the name too, the picture and Enter staying */
+  @media (min-width: 720px) {
+    html[data-landing='framed'][data-isl='m1'] .words {
+      container: door / inline-size;
+    }
+    html[data-landing='framed'][data-isl='m1'] .room__doors {
+      min-width: 0;
+    }
+    html[data-landing='framed'][data-isl='m1'] .room__door {
+      flex: 0 1 auto;
+    }
+    @container door (max-width: 779px) {
+      .room__door-places {
+        display: none;
+      }
+    }
+    @container door (max-width: 499px) {
+      .room__door-words {
+        display: none;
+      }
+    }
+  }
+  /* the toy's prompt (Abisko's Click the ice) stays at the window's top; under 1400 px its middle would meet the
+     label, so it stands at the right */
+  @media (min-width: 720px) and (max-width: 1399px) {
+    html[data-landing='framed'][data-isl='m1'] .prompts {
+      left: auto;
+      right: var(--gutter);
+      transform: none;
+    }
+  }
+  /* a pointer on the door is a pointer on Enter */
+  @media (hover: hover) {
+    html[data-landing='framed'][data-isl='m1'][data-doors='pill'][data-chrome][data-enter-style] .room:has(.room__door:hover) .room__enter {
+      background: color-mix(in oklab, var(--ink) 84%, var(--accent));
+    }
+    html[data-landing='framed'][data-isl='m1'] .room:has(.room__door:hover) .room__enter::after {
+      transform: translateX(3px);
+    }
+  }
+  /* the keys: white caps with the dark ink's letters, the words beside and under them white at full strength, nothing
+     behind them (no corner darkening, no plate); each cap keeps a hairline rim and a 1 px drop so it holds its edge
+     over a pale sky, and the words are edged on their glyphs alone (--glyph-edge) */
+  html[data-landing='framed'][data-isl='m1'][data-chrome] .keys::before {
+    content: none;
+  }
+  html[data-landing='framed'][data-isl='m1'] .keys {
+    max-width: none;
+  }
+  html[data-landing='framed'][data-isl='m1'] .keys kbd {
+    border: 1px solid rgb(0 0 0 / 0.16);
+    border-bottom-width: 1px;
+    background: var(--over-ink);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.38);
+    color: var(--g12);
+    font-size: var(--t-label);
+  }
+  html[data-landing='framed'][data-isl='m1'] .keys kbd[data-down] {
+    border-color: var(--g12);
+    background: var(--g12);
+    color: var(--over-ink);
+    box-shadow: none;
+  }
+  html[data-landing='framed'][data-isl='m1'][data-chrome] :is(.keys__ud p, .keys__more, .keys__how) {
+    color: var(--over-ink);
+    font-size: var(--t-small);
+    letter-spacing: 0.01em;
+    text-shadow: var(--glyph-edge);
+  }
+  html[data-landing='framed'][data-isl='m1'] .keys__more {
+    text-wrap: balance;
+  }
+  /* framed: a picture standing in for the island (a phone's still or film, fallback.ts) meets the band under it at its
+     edge, as a photograph meets its caption, instead of easing into the void */
+  html[data-landing='framed'] [data-fallback-picture] {
+    -webkit-mask-image: none !important;
+    mask-image: none !important;
+  }
+  /* a phone: the kit's band at the top (the wordmark and the three names); at the foot the six islands in a row, and
+     under them the current island's name with How this was made, and Enter at the right */
+  @media (max-width: 719px) {
+    html[data-landing='framed'] {
+      --band-foot: 132px;
+    }
+    html[data-landing='framed'] .strip {
+      display: flex;
+      flex-direction: column;
+      gap: var(--s-2);
+      min-height: calc(var(--band-foot) + env(safe-area-inset-bottom, 0px));
+      padding: var(--s-3) var(--gutter) calc(var(--s-3) + env(safe-area-inset-bottom, 0px));
+    }
+    html[data-landing='framed'] .words {
+      text-align: left;
+    }
+    html[data-landing='framed'][data-calm] .room:not([hidden]) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas: 'name enter' 'about enter';
+      align-items: center;
+      column-gap: var(--s-4);
+    }
+    html[data-landing='framed'] .room__head,
+    html[data-landing='framed'] .room__doors {
+      display: contents;
+    }
+    html[data-landing='framed'] .room__name {
+      grid-area: name;
+      align-self: end;
+      font-size: 22px;
+    }
+    html[data-landing='framed'] .room__doors .room__about {
+      grid-area: about;
+      align-self: start;
+      justify-self: start;
+      margin: 0;
+      padding: 2px 0;
+      font-size: var(--t-label);
+    }
+    html[data-landing='framed'][data-chrome][data-enter-style] .room__enter {
+      grid-area: enter;
+    }
+    html[data-landing='framed'] .room__glance,
+    html[data-landing='framed'] .room__dates {
+      display: none;
+    }
+    /* Model 1 on a phone: the opener beside the room's name and How this was made, Enter at the right; the label
+       a step smaller at the top left */
+    html[data-landing='framed'][data-isl='m1'][data-calm] .room:not([hidden]) {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      grid-template-areas: 'pic name enter' 'pic about enter';
+    }
+    html[data-landing='framed'][data-isl='m1'] .room__name,
+    html[data-landing='framed'][data-isl='m1'] .room__door-places {
+      display: none;
+    }
+    html[data-landing='framed'][data-isl='m1'] .room__door,
+    html[data-landing='framed'][data-isl='m1'] .room__door-words {
+      display: contents;
+    }
+    html[data-landing='framed'][data-isl='m1'] .room__door-pic {
+      grid-area: pic;
+    }
+    html[data-landing='framed'][data-isl='m1'] .room__door-name {
+      grid-area: name;
+      align-self: end;
+      font-size: 20px;
+    }
+    /* a phone: the tall framings fill their picture with the island, with no clear sky at its top left, so the label
+       leaves the picture for a ground of its own under the band, the band's light ground, in the kit's inks, and the
+       picture begins under it (fallback.ts box): the label and the island each whole, neither over the other. The
+       ground holds two lines of the place, and the label stands at its foot, over the picture as a caption is */
+    html[data-landing='framed'][data-isl='m1'] {
+      --label-band: 100px;
+    }
+    html[data-landing='framed'][data-isl='m1'] .frame-head {
+      display: block;
+      position: fixed;
+      inset: var(--nav-h) 0 auto;
+      height: var(--label-band);
+      background: var(--bg);
+    }
+    html[data-landing='framed'][data-isl='m1'] .room:not([hidden]) .room__label[data-ink] {
+      --l-ink: var(--g12);
+      --l-ink-2: var(--g11);
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      top: var(--nav-h);
+      height: var(--label-band);
+      padding-bottom: var(--s-3);
+      text-shadow: none;
+    }
+    /* Enter on a phone's picture (fallback.ts, openBox): the picture opens over the bars to the whole window from the
+       press, their grounds holding under it as it opens (their words go as before), so no void shows between */
+    html[data-landing='framed'][data-fb-door] #island {
+      z-index: 5;
+    }
+    html[data-landing='framed'][data-entering][data-fb-door] :is(.frame-band, .frame-foot, .frame-head) {
+      opacity: 1;
+    }
+    html[data-landing='framed'][data-entering][data-fb-door] .frame-band > * {
+      opacity: 0;
+      transition: opacity 220ms ease;
+    }
+    html[data-landing='framed'][data-isl='m1'] .room__label-place {
+      font-size: var(--t-h3);
+    }
+    html[data-landing='framed'][data-isl='m1'] .room__label-when {
+      font-size: var(--t-label);
+      line-height: var(--lh-label);
+    }
+    /* the place and the moment only: under the band of a phone the line on what is modelled covered a third of the
+       picture (How this was made, beside the door, says it at length) */
+    html[data-landing='framed'][data-isl='m1'] .room__label-line {
+      display: none;
+    }
+    /* the live line and the touch line: at the picture's foot, over the island where the keys stand on a computer,
+       clear of the label */
+    html[data-landing='framed'][data-isl='m1'] .foot {
+      top: auto;
+      bottom: calc(var(--band-foot) + env(safe-area-inset-bottom, 0px) + var(--s-3));
+    }
+    html[data-landing='framed'] .foot {
+      top: calc(var(--nav-h) + 10px);
+      text-shadow:
+        0 0 1px rgb(0 0 0 / 0.5),
+        0 1px 2px rgb(0 0 0 / 0.45),
+        0 0 12px rgb(0 0 0 / 0.42);
+    }
+  }
+
+  /* ---- open: the island to every edge, as round one had it, with no shade anywhere: his name alone at the top left,
+     and the room's words at the foot's middle as a caption under a picture (the name between the arrows, the glance
+     line, then the doors), each word carrying a soft glow of its own over whatever the island shows */
+  html[data-landing='open'] .ident {
+    text-shadow: 0 0 1px rgb(0 0 0 / 0.6), 0 1px 2px rgb(0 0 0 / 0.5), 0 0 12px rgb(0 0 0 / 0.5), 0 0 28px rgb(0 0 0 / 0.35);
+  }
+  html[data-landing='open'][data-chrome] .void {
+    --halo: 0 0 1px rgb(0 0 0 / 0.55), 0 1px 2px rgb(0 0 0 / 0.5), 0 0 12px rgb(0 0 0 / 0.45), 0 0 28px rgb(0 0 0 / 0.32);
+    text-shadow: var(--halo);
+  }
+  @media (min-width: 720px) {
+    html[data-landing='open'] .strip {
+      position: absolute;
+      left: 50%;
+      bottom: var(--edge);
+      transform: translateX(-50%);
+      display: grid;
+      grid-template-columns: auto auto auto;
+      align-items: start;
+      column-gap: 20px;
+    }
+    html[data-landing='open'] .words {
+      position: static;
+      width: max-content;
+      max-width: min(70vw, 900px);
+      text-align: center;
+    }
+    html[data-landing='open'] .arrow {
+      position: static;
+      /* centred on the name's line: its box is 1.05 x its size tall */
+      margin: calc(clamp(28px, 1.75vw, 34px) * 0.525 - 24px) 0 0;
+    }
+    html[data-landing='open'] .room:not([hidden]) {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    html[data-landing='open'] .room__head {
+      display: contents;
+    }
+    html[data-landing='open'] .room__name {
+      order: 1;
+      font-size: clamp(28px, 1.75vw, 34px);
+    }
+    html[data-landing='open'] .room__glance {
+      order: 2;
+      margin-top: 8px;
+    }
+    html[data-landing='open'] .room__doors {
+      order: 3;
+      margin-top: 20px;
+    }
+    /* over the island: the pill in the light ink with the void's dark for its words, the words dress in the light ink */
+    html[data-landing='open'][data-doors='pill'][data-chrome][data-enter-style] .room__enter {
+      background: var(--ink);
+      color: #0b0d10;
+      box-shadow:
+        0 1px 3px rgb(0 0 0 / 0.3),
+        0 8px 28px rgb(0 0 0 / 0.32);
+    }
+    html[data-landing='open'][data-doors='words'][data-chrome][data-enter-style] .room__enter {
+      color: var(--ink);
+      text-shadow: var(--halo);
+    }
+    html[data-landing='open'][data-doors='words'] .room__enter-words {
+      text-decoration-color: color-mix(in srgb, currentColor 55%, #090b0e);
+    }
+    html[data-landing='open']:not([data-kit-off]) .words .room__about {
+      color: var(--ink);
+      text-shadow: var(--halo);
+      text-decoration-color: color-mix(in srgb, currentColor 45%, #090b0e);
+    }
+  }
+  /* a narrower window (under 1280 px): the keys' line at the lower left would meet the words at the foot's middle, so
+     the caption stands at the lower right */
+  @media (min-width: 720px) and (max-width: 1279px) {
+    html[data-landing='open'] .strip {
+      left: auto;
+      right: calc(var(--edge-x) - 16px);
+      transform: none;
+    }
+    html[data-landing='open'] .words {
+      max-width: min(52vw, 600px);
+      text-align: right;
+    }
+    html[data-landing='open'] .room:not([hidden]) {
+      align-items: flex-end;
+    }
+  }
+  /* a phone, both calm landings: the caption's order (the name, its glance line, Enter, How this was made under it) */
+  @media (max-width: 719px) {
+    html[data-calm] .room:not([hidden]) {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    html[data-calm] .room__head {
+      display: contents;
+    }
+    html[data-calm] .room__glance {
+      order: 1;
+      margin-top: 4px;
+    }
+    html[data-calm] .room__doors {
+      order: 3;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 16px;
+    }
+    html[data-calm][data-chrome][data-enter-style] .room__enter {
+      padding: 12px 20px 13px 24px;
+      font-size: 15px;
+    }
+    html[data-calm][data-doors='words'][data-chrome][data-enter-style] .room__enter {
+      padding: 6px 0;
+      font-size: 21px;
+    }
+    html[data-landing='open'][data-doors='pill'][data-chrome][data-enter-style] .room__enter {
+      background: var(--ink);
+      color: #0b0d10;
+    }
+    html[data-landing='open'] .words .room__about {
+      color: var(--ink);
+    }
+  }
+  /* WebKit draws a see-through underline under several text shadows out of place (the B4 note at .foot__sources): over
+     the island, an opaque line */
+  @supports (font: -apple-system-body) {
+    html[data-landing='open'] :is(.words .room__about, .room__enter-words) {
+      text-decoration-color: color-mix(in srgb, currentColor 45%, #090b0e);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    #island,
+    .words {
+      transition: none;
+    }
+  }
+</style>

@@ -1,0 +1,701 @@
+{
+ "$comment": "sRGB as shown in the published cover (3200 px webp), median of each box (u0, v0, u1, v1). Measured from his photograph. The cliff face is in shade at his minute (sun 341.6 deg, 51 high, behind it): its gold is bounce light from the sunlit beach and sky.",
+ "colours": {
+  "stacks": {
+   "B lit, upper yellow tower": {
+    "srgb": [
+     130,
+     109,
+     96
+    ],
+    "hex": "#826d60",
+    "box": [
+     1225,
+     610,
+     1250,
+     640
+    ]
+   },
+   "B shaded, upper tower (left)": {
+    "srgb": [
+     114,
+     105,
+     93
+    ],
+    "hex": "#72695d",
+    "box": [
+     1168,
+     680,
+     1192,
+     780
+    ]
+   },
+   "B lit, middle yellow": {
+    "srgb": [
+     118,
+     106,
+     95
+    ],
+    "hex": "#766a5f",
+    "box": [
+     1240,
+     690,
+     1285,
+     780
+    ]
+   },
+   "B lit, pitted marker band": {
+    "srgb": [
+     99,
+     90,
+     81
+    ],
+    "hex": "#635a51",
+    "box": [
+     1250,
+     800,
+     1300,
+     828
+    ]
+   },
+   "B lit, grey lower": {
+    "srgb": [
+     94,
+     92,
+     87
+    ],
+    "hex": "#5e5c57",
+    "box": [
+     1250,
+     835,
+     1300,
+     880
+    ]
+   },
+   "B shaded, grey lower (left)": {
+    "srgb": [
+     92,
+     93,
+     93
+    ],
+    "hex": "#5c5d5d",
+    "box": [
+     1150,
+     835,
+     1185,
+     880
+    ]
+   },
+   "B wet foot": {
+    "srgb": [
+     24,
+     34,
+     51
+    ],
+    "hex": "#182233",
+    "box": [
+     1250,
+     922,
+     1300,
+     938
+    ]
+   },
+   "B notch interior": {
+    "srgb": [
+     37,
+     47,
+     60
+    ],
+    "hex": "#252f3c",
+    "box": [
+     1270,
+     900,
+     1320,
+     930
+    ]
+   },
+   "B cap": {
+    "srgb": [
+     109,
+     93,
+     87
+    ],
+    "hex": "#6d5d57",
+    "box": [
+     1195,
+     572,
+     1225,
+     595
+    ]
+   },
+   "C lit, upper yellow (right shoulder)": {
+    "srgb": [
+     138,
+     122,
+     116
+    ],
+    "hex": "#8a7a74",
+    "box": [
+     1570,
+     600,
+     1600,
+     640
+    ]
+   },
+   "C front, dark-streaked yellow": {
+    "srgb": [
+     99,
+     96,
+     88
+    ],
+    "hex": "#636058",
+    "box": [
+     1430,
+     640,
+     1500,
+     685
+    ]
+   },
+   "C front, notched band": {
+    "srgb": [
+     93,
+     91,
+     87
+    ],
+    "hex": "#5d5b57",
+    "box": [
+     1430,
+     700,
+     1500,
+     730
+    ]
+   },
+   "C front, pitted marker band": {
+    "srgb": [
+     116,
+     106,
+     94
+    ],
+    "hex": "#746a5e",
+    "box": [
+     1430,
+     740,
+     1500,
+     758
+    ]
+   },
+   "C front, cream-grey": {
+    "srgb": [
+     105,
+     107,
+     108
+    ],
+    "hex": "#696b6c",
+    "box": [
+     1430,
+     765,
+     1500,
+     798
+    ]
+   },
+   "C front, grey lower": {
+    "srgb": [
+     77,
+     92,
+     106
+    ],
+    "hex": "#4d5c6a",
+    "box": [
+     1450,
+     805,
+     1550,
+     830
+    ]
+   },
+   "C shaded foot (left undercut)": {
+    "srgb": [
+     48,
+     65,
+     84
+    ],
+    "hex": "#304154",
+    "box": [
+     1385,
+     805,
+     1420,
+     840
+    ]
+   },
+   "C wet foot": {
+    "srgb": [
+     59,
+     74,
+     94
+    ],
+    "hex": "#3b4a5e",
+    "box": [
+     1450,
+     838,
+     1550,
+     846
+    ]
+   },
+   "C cap": {
+    "srgb": [
+     109,
+     99,
+     98
+    ],
+    "hex": "#6d6362",
+    "box": [
+     1440,
+     552,
+     1520,
+     580
+    ]
+   },
+   "A lit side": {
+    "srgb": [
+     58,
+     73,
+     85
+    ],
+    "hex": "#3a4955",
+    "box": [
+     990,
+     760,
+     1030,
+     820
+    ]
+   },
+   "A shaded side": {
+    "srgb": [
+     44,
+     66,
+     81
+    ],
+    "hex": "#2c4251",
+    "box": [
+     960,
+     760,
+     985,
+     820
+    ]
+   },
+   "A upper block": {
+    "srgb": [
+     46,
+     53,
+     53
+    ],
+    "hex": "#2e3535",
+    "box": [
+     955,
+     668,
+     990,
+     700
+    ]
+   },
+   "D lit face": {
+    "srgb": [
+     65,
+     71,
+     77
+    ],
+    "hex": "#41474d",
+    "box": [
+     1400,
+     1010,
+     1470,
+     1050
+    ]
+   },
+   "D rubbly top": {
+    "srgb": [
+     85,
+     79,
+     76
+    ],
+    "hex": "#554f4c",
+    "box": [
+     1420,
+     960,
+     1500,
+     1000
+    ]
+   },
+   "D wet foot": {
+    "srgb": [
+     37,
+     44,
+     54
+    ],
+    "hex": "#252c36",
+    "box": [
+     1420,
+     1075,
+     1480,
+     1090
+    ]
+   },
+   "far pinnacle (1.4 km, haze)": {
+    "srgb": [
+     121,
+     127,
+     136
+    ],
+    "hex": "#797f88",
+    "box": [
+     1543,
+     548,
+     1565,
+     575
+    ]
+   }
+  },
+  "rubble": {
+   "E1 lit face": {
+    "srgb": [
+     111,
+     108,
+     109
+    ],
+    "hex": "#6f6c6d",
+    "box": [
+     700,
+     1290,
+     740,
+     1330
+    ]
+   },
+   "E1 shaded face": {
+    "srgb": [
+     87,
+     95,
+     108
+    ],
+    "hex": "#575f6c",
+    "box": [
+     650,
+     1320,
+     690,
+     1350
+    ]
+   },
+   "E1 wet base": {
+    "srgb": [
+     107,
+     112,
+     126
+    ],
+    "hex": "#6b707e",
+    "box": [
+     680,
+     1352,
+     760,
+     1360
+    ]
+   },
+   "E10 square block top": {
+    "srgb": [
+     215,
+     188,
+     156
+    ],
+    "hex": "#d7bc9c",
+    "box": [
+     900,
+     1298,
+     980,
+     1310
+    ]
+   },
+   "E10 square block shaded face": {
+    "srgb": [
+     96,
+     91,
+     93
+    ],
+    "hex": "#605b5d",
+    "box": [
+     893,
+     1315,
+     930,
+     1345
+    ]
+   },
+   "F flat rock": {
+    "srgb": [
+     162,
+     152,
+     149
+    ],
+    "hex": "#a29895",
+    "box": [
+     760,
+     1140,
+     880,
+     1158
+    ]
+   }
+  },
+  "cliff (all in the cliff's own shade, lit by the sky and the beach)": {
+   "cap, red-brown (Hesse Clay/soil)": {
+    "srgb": [
+     62,
+     52,
+     48
+    ],
+    "hex": "#3e3430",
+    "box": [
+     2150,
+     605,
+     2450,
+     640
+    ]
+   },
+   "upper gold face": {
+    "srgb": [
+     144,
+     105,
+     72
+    ],
+    "hex": "#906948",
+    "box": [
+     2400,
+     700,
+     2600,
+     1000
+    ]
+   },
+   "upper gold face near the promontory": {
+    "srgb": [
+     138,
+     102,
+     71
+    ],
+    "hex": "#8a6647",
+    "box": [
+     2050,
+     700,
+     2150,
+     1000
+    ]
+   },
+   "pale bed": {
+    "srgb": [
+     112,
+     81,
+     60
+    ],
+    "hex": "#70513c",
+    "box": [
+     2400,
+     1045,
+     2600,
+     1085
+    ]
+   },
+   "grey lower third": {
+    "srgb": [
+     51,
+     45,
+     43
+    ],
+    "hex": "#332d2b",
+    "box": [
+     2300,
+     1150,
+     2450,
+     1250
+    ]
+   },
+   "dark seep stain": {
+    "srgb": [
+     49,
+     45,
+     41
+    ],
+    "hex": "#312d29",
+    "box": [
+     2250,
+     830,
+     2320,
+     910
+    ]
+   },
+   "flowstone shawl": {
+    "srgb": [
+     80,
+     72,
+     73
+    ],
+    "hex": "#504849",
+    "box": [
+     2810,
+     1300,
+     2870,
+     1450
+    ]
+   },
+   "alcove interior (deep shade)": {
+    "srgb": [
+     44,
+     38,
+     35
+    ],
+    "hex": "#2c2623",
+    "box": [
+     2450,
+     1300,
+     2600,
+     1340
+    ]
+   }
+  },
+  "green": {
+   "cliff-foot slump, shaded": {
+    "srgb": [
+     17,
+     22,
+     23
+    ],
+    "hex": "#111617",
+    "box": [
+     2400,
+     1420,
+     2600,
+     1600
+    ]
+   },
+   "green on face ledge": {
+    "srgb": [
+     51,
+     50,
+     44
+    ],
+    "hex": "#33322c",
+    "box": [
+     2870,
+     1190,
+     2930,
+     1260
+    ]
+   },
+   "clifftop heath, sunlit shrub": {
+    "srgb": [
+     109,
+     106,
+     65
+    ],
+    "hex": "#6d6a41",
+    "box": [
+     2815,
+     597,
+     2860,
+     612
+    ]
+   },
+   "clifftop heath and bare soil, mixed": {
+    "srgb": [
+     88,
+     80,
+     65
+    ],
+    "hex": "#585041",
+    "box": [
+     2750,
+     420,
+     3100,
+     560
+    ]
+   },
+   "foreground grass, sunlit (vantage)": {
+    "srgb": [
+     164,
+     144,
+     74
+    ],
+    "hex": "#a4904a",
+    "box": [
+     2050,
+     2000,
+     2300,
+     2120
+    ]
+   },
+   "D top green": {
+    "srgb": [
+     104,
+     106,
+     92
+    ],
+    "hex": "#686a5c",
+    "box": [
+     1428,
+     946,
+     1452,
+     958
+    ]
+   }
+  },
+  "ground and water (context)": {
+   "sunlit dry sand": {
+    "srgb": [
+     245,
+     211,
+     181
+    ],
+    "hex": "#f5d3b5",
+    "box": [
+     1500,
+     1700,
+     1800,
+     1900
+    ]
+   },
+   "beach in the cliff's shadow": {
+    "srgb": [
+     73,
+     69,
+     78
+    ],
+    "hex": "#49454e",
+    "box": [
+     2250,
+     1750,
+     2500,
+     1850
+    ]
+   },
+   "wet sand": {
+    "srgb": [
+     199,
+     163,
+     151
+    ],
+    "hex": "#c7a397",
+    "box": [
+     1100,
+     1650,
+     1250,
+     1750
+    ]
+   },
+   "surf foam": {
+    "srgb": [
+     160,
+     176,
+     185
+    ],
+    "hex": "#a0b0b9",
+    "box": [
+     1150,
+     1150,
+     1300,
+     1200
+    ]
+   }
+  }
+ }
+}

@@ -1,0 +1,355 @@
+---
+// Lab: the way into Meteora and Meteora's ground, alone (High places room, pieces 3 and 4). A stretch of the room
+// laid out as the room lays it out (the rail, the column, 24 px in, the 12 px gutter): February's last three rows
+// on the lake's dark (plain CSS here: the water is another piece), the haze passage with its title
+// (_HighPlacesHaze.astro, _high-places-haze.ts), DSC_7821 the whole width of the column, then Meteora's rows on the
+// pale field with the same haze, thinned, staying behind them, and a label and a paragraph on the ground so the
+// ink can be judged. One module draws all of it (_high-places-haze.ts), mounted on the element that holds rail and
+// column alike, through the call the room will use. (The cloud shadows of the first pass are not used:
+// _high-places-shadow.ts and its shaders are left in place, unmounted.)
+// Debug: ?haze=<0..1> puts the page at that share of the passage and pins its clock, ?haze=back puts it beside
+// Meteora's first rows and pins the clock (&hazeat=<seconds> pins the clock alone), ?haze=still, ?haze=off;
+// ?tier=0..4 holds the governor.
+import { displayable, srcset, type Photo } from '../../lib/content';
+import { LAYOUT, PHOTO, SUBLINE, TITLE } from '../photography/high-places/_room';
+import record from '../../atmosphere/records/generated/high-places/meteora.json';
+import HighPlacesHaze from './_HighPlacesHaze.astro';
+import { lchToRgb } from './_high-places-haze';
+
+const shown = new Map(displayable().map((p) => [p.id, p]));
+const get = (id: string) => shown.get(id) as Photo;
+const largest = (p: Photo) => [...p.renditions.sizes].sort((a, b) => b.w - a.w)[0];
+const parts = LAYOUT.filter((p) => p.name);
+const here = new Set(['hallstatt-february', 'meteora']);
+
+const february: string[][] = [
+  [PHOTO.jack, PHOTO.shoreline],
+  [PHOTO.basin, PHOTO.dusk],
+  [PHOTO.boat, PHOTO.platform, PHOTO.group],
+];
+const opener = get(PHOTO.meteoraOpener);
+const meteora: string[][] = [[PHOTO.hazeRidge], [PHOTO.rockTall, PHOTO.landscape], [PHOTO.d7799, PHOTO.d7796], [PHOTO.d7783, PHOTO.jackMeteora]];
+const ar = (p: Photo) => p.width / p.height;
+/** a cell's share of the column, for the browser's choice of rendition */
+const sizes = (ids: string[], id: string) => {
+  const sum = ids.reduce((t, i) => t + ar(get(i)), 0);
+  return `(min-width: 960px) ${Math.round((76 * ar(get(id))) / sum)}vw, 100vw`;
+};
+
+// the lake's dark, from the record (February's boat frame: its water)
+const lake = lchToRgb(record.colours.lake.mid as [number, number, number]).map((v) => Math.round(v));
+
+// the record, in the units the page shows (modelled, not measured)
+const m = record.mean;
+const mph = (ms: number) => (ms * 2.23694).toFixed(0);
+const degF = (c: number) => ((c * 9) / 5 + 32).toFixed(0);
+const POINTS: Record<string, string> = { N: 'north', NNE: 'north-north-east', NE: 'north-east', ENE: 'east-north-east', E: 'east', ESE: 'east-south-east', SE: 'south-east', SSE: 'south-south-east', S: 'south', SSW: 'south-south-west', SW: 'south-west', WSW: 'west-south-west', W: 'west', WNW: 'west-north-west', NW: 'north-west', NNW: 'north-north-west' };
+const from = POINTS[m.wind10.from] ?? m.wind10.from;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="dark" />
+    <title>The way into Meteora, and its ground (lab)</title>
+  </head>
+  <body style={`background:rgb(${lake.join(' ')})`}>
+    <div class="room" data-meteora-host data-lake={lake.join(',')} style={`--lake:rgb(${lake.join(' ')})`}>
+      <aside class="rail">
+        <div class="rail__inner">
+          <h1 class="rail__title">{TITLE}</h1>
+          <p class="rail__places">{SUBLINE}</p>
+          <ol class="rail__parts">
+            {
+              parts.map((p) => (
+                <li>
+                  {here.has(p.id) ? <a href={`#${p.id}`}>{p.name}</a> : <span>{p.name}</span>}
+                  <span class="rail__dates">{p.dates}</span>
+                </li>
+              ))
+            }
+          </ol>
+          <div class="rail__lab">
+            <p>Lab: the way into Meteora, and the haze that stays behind its photographs.</p>
+            <p>
+              {`Modelled air over the viewpoint, 15:00 to 17:00 EEST on 4 May 2025, not measured (Open-Meteo, ECMWF IFS): ${degF(m.temp_c)} °F, ${Math.round(m.rh_pct)}% humidity, ${Math.round(m.cloud_pct)}% of the sky in cloud, wind at 33 ft ${mph(m.wind10.ms)} mph from the ${from}.`}
+            </p>
+            <p>The bank thins to the haze that dry air leaves, and that haze stays as the ground here, drifting and rising the way that wind blew: far faster than real haze at this scale.</p>
+          </div>
+        </div>
+      </aside>
+
+      <main class="col">
+        <section class="visit" id="hallstatt-february">
+          <h2 class="visit__label">Hallstatt · 24–25 February 2025</h2>
+          {
+            february.map((ids) => (
+              <div class="row">
+                {ids.map((id) => {
+                  const p = get(id);
+                  return (
+                    <figure class="cell" data-photo={p.id} style={`--ar:${ar(p).toFixed(4)}`}>
+                      <picture>
+                        <source type="image/avif" srcset={srcset(p, 'avif')} sizes={sizes(ids, id)} />
+                        <source type="image/webp" srcset={srcset(p, 'webp')} sizes={sizes(ids, id)} />
+                        <img src={largest(p).webp} width={p.width} height={p.height} alt={p.title ?? ''} loading="lazy" decoding="async" />
+                      </picture>
+                    </figure>
+                  );
+                })}
+              </div>
+            ))
+          }
+        </section>
+
+        <HighPlacesHaze />
+
+        <section class="visit visit--meteora" id="meteora">
+          <figure class="photo photo--screen" data-photo={opener.id}>
+            <picture>
+              <source type="image/avif" srcset={srcset(opener, 'avif')} sizes="(min-width: 960px) 83vw, 100vw" />
+              <source type="image/webp" srcset={srcset(opener, 'webp')} sizes="(min-width: 960px) 83vw, 100vw" />
+              <img src={largest(opener).webp} width={opener.width} height={opener.height} alt={opener.title ?? ''} decoding="async" />
+            </picture>
+          </figure>
+          {
+            meteora.map((ids) => (
+              <div class="row">
+                {ids.map((id) => {
+                  const p = get(id);
+                  return (
+                    <figure class="cell" data-photo={p.id} style={`--ar:${ar(p).toFixed(4)}`}>
+                      <picture>
+                        <source type="image/avif" srcset={srcset(p, 'avif')} sizes={sizes(ids, id)} />
+                        <source type="image/webp" srcset={srcset(p, 'webp')} sizes={sizes(ids, id)} />
+                        <img src={largest(p).webp} width={p.width} height={p.height} alt={p.title ?? ''} loading="lazy" decoding="async" />
+                      </picture>
+                    </figure>
+                  );
+                })}
+              </div>
+            ))
+          }
+          <div class="open">
+            <h2 class="visit__label visit__label--open">Meteora · 4 May 2025</h2>
+            <p class="open__draft">Draft text, not yet approved by Jack</p>
+            <p class="open__line">Cameras are not allowed inside the monasteries, and I respected that. Everything here is from outside.</p>
+            <p class="open__line">
+              {`The haze behind these photographs is drawn. It drifts the way the modelled wind blew over the rocks that afternoon: from the ${from}, at ${mph(m.wind10.ms)} mph.`}
+            </p>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script>
+      import { mount as mountHaze } from './_high-places-haze';
+      const host = document.querySelector<HTMLElement>('[data-meteora-host]');
+      const gap = host?.querySelector<HTMLElement>('[data-haze-gap]');
+      const section = document.getElementById('meteora');
+      if (host && gap && section) {
+        // one module, one canvas: the passage, the pale field under Meteora's section, and the haze that stays on it
+        const dark = (host.dataset.lake ?? '15,23,25').split(',').map(Number) as [number, number, number];
+        const haze = mountHaze(host, {
+          gap,
+          title: gap.querySelector<HTMLElement>('[data-haze-title]'),
+          pinned: '.rail__inner > *',
+          dark,
+          ground: section,
+          feedGovernor: true,
+        });
+        Object.assign(window, { __haze: haze });
+      }
+    </script>
+  </body>
+</html>
+
+<style is:global>
+  html,
+  body {
+    margin: 0;
+  }
+  html {
+    color-scheme: dark;
+    -webkit-text-size-adjust: 100%;
+  }
+  /* The room's own measures (components/room/Room.astro, high-places/_HighPlaces.astro), set down here so the lab
+     stands alone. Two sets of inks: pale on the lake's dark, and on Meteora's pale ground the dark inks the haze
+     module works out (--haze-ink, --haze-ink-muted: 4.5:1 on the field and on the thickest of the haze left on it).
+     Meteora's own blocks take the dark ones; a line of the pinned rail takes them when the passage says it stands
+     on the pale ground. */
+  .room {
+    --rail: clamp(260px, 24vw, 340px);
+    --ink: #f4f2ec;
+    --ink-muted: #c9d0d2;
+    position: relative;
+    display: grid;
+    grid-template-columns: var(--rail) minmax(0, 1fr);
+    min-height: 100vh;
+    background: var(--lake);
+    color: var(--ink);
+    font: 400 15px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+  .room > .rail,
+  .room > .col {
+    position: relative;
+    z-index: 1;
+    min-width: 0;
+  }
+  .room :is([data-haze-on='light'], .visit--meteora) {
+    --ink: var(--haze-ink, #10202c);
+    --ink-muted: var(--haze-ink-muted, #33444f);
+    color: var(--ink);
+  }
+  .rail__inner {
+    position: sticky;
+    top: 0;
+    box-sizing: border-box;
+    max-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 36px 28px 28px;
+  }
+  .rail__inner > * {
+    color: var(--ink);
+  }
+  .rail__title {
+    margin: 0;
+    font: 400 44px/1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    letter-spacing: -0.01em;
+  }
+  .rail__inner > .rail__places {
+    margin: 0;
+    font: italic 400 17px/1.2 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    color: var(--ink-muted);
+  }
+  .rail__parts {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 4px;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+  .rail__parts li {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 12px;
+  }
+  .rail__parts a {
+    color: inherit;
+    text-decoration: none;
+    border-bottom: 1px solid transparent;
+  }
+  .rail__parts a:hover,
+  .rail__parts a:focus-visible {
+    border-bottom-color: currentColor;
+  }
+  .rail__dates,
+  .rail__inner > .rail__lab {
+    color: var(--ink-muted);
+  }
+  .rail__lab {
+    display: grid;
+    gap: 6px;
+    margin-top: 10px;
+    font-size: 12px;
+    line-height: 1.45;
+    font-variant-numeric: tabular-nums;
+  }
+  .rail__lab p {
+    margin: 0;
+  }
+
+  .visit > * + * {
+    margin-top: 12px;
+  }
+  .photo,
+  .cell {
+    margin: 0;
+  }
+  .photo img,
+  .cell img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .row {
+    display: flex;
+    gap: 12px;
+    box-sizing: border-box;
+    padding: 0 24px;
+  }
+  .cell {
+    flex: var(--ar) 1 0%;
+    min-width: 0;
+  }
+  .visit__label {
+    margin: 0;
+    padding: 36px 24px 14px;
+    font: 400 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+  }
+  #hallstatt-february {
+    padding-bottom: 12px;
+  }
+
+  /* an open stretch of the ground under Meteora's rows, with a label and a paragraph on it: no box, no halo */
+  .open {
+    box-sizing: border-box;
+    min-height: 78vh;
+    padding: 9vh 24px 0;
+  }
+  .open .visit__label--open {
+    padding: 0 0 14px;
+  }
+  .open__draft {
+    display: inline-block;
+    margin: 0 0 14px;
+    padding: 3px 8px;
+    border: 1px dashed currentColor;
+    border-radius: 3px;
+    font: 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    color: var(--ink-muted);
+  }
+  .open__line {
+    max-width: 58ch;
+    margin: 0 0 0.7em;
+    font: 400 19px/1.6 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  }
+
+  @media (max-width: 959px) {
+    .room {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .rail__inner {
+      position: static;
+      padding: 28px 16px 16px;
+    }
+    .rail__title {
+      font-size: 34px;
+    }
+    .row {
+      flex-direction: column;
+      gap: 3rem;
+      padding: 0;
+    }
+    .visit > * + * {
+      margin-top: 3rem;
+    }
+    .visit__label,
+    .open {
+      padding-left: 16px;
+      padding-right: 16px;
+    }
+  }
+</style>

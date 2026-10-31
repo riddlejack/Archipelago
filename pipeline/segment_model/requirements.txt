@@ -1,0 +1,9 @@
+# The segmentation run's own environment (pipeline/segment_model/segment.sh); the
+# pipeline itself never imports torch. Pinned to the versions of the committed run.
+# pipeline/requirements.txt is installed alongside.
+torch==2.14.0
+transformers==5.17.0
+safetensors==0.8.0
+numpy==2.5.3
+tokenizers==0.23.2
+huggingface_hub==1.33.0

@@ -1,0 +1,239 @@
+---
+// The reading room's plan, small, in the rail while the library is in view: the room as the passage draws it, from
+// the architects' 1912 plan (_library-plan.ts: G, tables(), PLACES; east up, north to the left, the west door at the
+// foot), and where Jack stood for the photograph in view with the cone of his lens (read from each photograph against
+// that plan: approximate, as its About says). _Rail.astro moves it into the rail and shows it while the library is
+// across the middle of the screen; _library-rail.ts swings the cone to each photograph.
+// Its About is the drawing's account in the rail (Jack, October 3, Message 6, asked that it be visible): what the room is, what the plan is drawn from, what is on it and what is approximate, from the sources
+// in _library-plan.ts (the full account is the colophon's). _library-rail.ts opens it while the drawn plan at the
+// end of the section fills the screen and closes it again when the drawing goes; the visitor's summary works as ever.
+import { G, tables as roomTables } from './_library-plan';
+import { VIEWS, SUBJECTS } from './_library-views';
+import About from './_About.astro';
+
+const W = 280;
+const S = 92; // px per plan unit
+const CX = W / 2;
+const CY = S * 1.12 + 4;
+const HGT = Math.round(CY + S * 1.2 + 4); // room under the octagon for the reader's label
+const P = (x: number, y: number) => [CX + x * S, CY - y * S];
+const f = (n: number) => n.toFixed(1);
+const D = Math.PI / 180;
+const oct = (r: number) => {
+  // faces at 0°, 45°, ...: corners at 22.5° + k·45°, at r / cos 22.5°
+  const rc = r / Math.cos(Math.PI / 8);
+  return (
+    Array.from({ length: 8 }, (_, k) => {
+      const a = ((22.5 + k * 45) * Math.PI) / 180;
+      const [x, y] = P(rc * Math.cos(a), rc * Math.sin(a));
+      return `${k ? 'L' : 'M'}${f(x)} ${f(y)}`;
+    }).join('') + 'Z'
+  );
+};
+// the room's wall with its four doors (a gap in the middle of each main face)
+const wall = Array.from({ length: 8 }, (_, k) => {
+  const a = k * 45 * D;
+  const run = (t0: number, t1: number) => {
+    const p0 = P(Math.cos(a) - t0 * Math.sin(a), Math.sin(a) + t0 * Math.cos(a));
+    const p1 = P(Math.cos(a) - t1 * Math.sin(a), Math.sin(a) + t1 * Math.cos(a));
+    return `M${f(p0[0])} ${f(p0[1])}L${f(p1[0])} ${f(p1[1])}`;
+  };
+  const c = Math.tan(Math.PI / 8);
+  return k % 2 === 0 ? run(-c, -G.door) + run(G.door, c) : run(-c, c);
+}).join('');
+const spokes = Array.from({ length: 8 }, (_, k) => {
+  const a = ((22.5 + k * 45) * Math.PI) / 180;
+  const [x0, y0] = P(G.spokeIn * Math.cos(a), G.spokeIn * Math.sin(a));
+  const [x1, y1] = P(G.spokeOut * Math.cos(a), G.spokeOut * Math.sin(a));
+  return `M${f(x0)} ${f(y0)}L${f(x1)} ${f(y1)}`;
+}).join('');
+const tables = roomTables().map((t) => {
+  const [x, y] = P(t.x, t.y);
+  return { x: f(x), y: f(y), rot: f(-t.deg) };
+});
+const views = Object.fromEntries(Object.entries(VIEWS).map(([id, v]) => [id, { x: v.x, y: v.y, dir: v.dir, fov: v.fov, level: v.level }]));
+const geometry = { W, S, CX, CY };
+// the dome's span, the Library's figure (_library-plan.ts SOURCES 3; the 1912 sheet gives 113.8 ft across the flats)
+const DOME_M = 34.75;
+const domeFt = Math.round(DOME_M / 0.3048);
+// each label's place (plan units) and anchor: the reader's just outside the room under her table (past the west door,
+// clear of the desks), the sleeper's outside the north wall, above the room's north-east diagonal
+const LABEL: Record<string, { x: number; y: number; anchor: string }> = {
+  reader: { x: 0, y: -1.22, anchor: 'middle' },
+  sleeper: { x: -0.8, y: -0.94, anchor: 'end' },
+};
+const subj = Object.entries(SUBJECTS).map(([key, t]) => {
+  const [x, y] = P(t.x, t.y);
+  const l = LABEL[key];
+  const [lx, ly] = P(l.x, l.y);
+  // a hairline from the person to just above the label's near end
+  const ex = l.anchor === 'end' ? l.x - 0.03 : l.x;
+  const ey = l.y + 0.13;
+  const d = Math.hypot(ex - t.x, ey - t.y);
+  const [ax, ay] = P(t.x + ((ex - t.x) / d) * 0.04, t.y + ((ey - t.y) / d) * 0.04);
+  const [bx, by] = P(ex, ey);
+  return { x: f(x), y: f(y), lx: f(lx), ly: f(ly), label: t.label, anchor: l.anchor, leader: `M${f(ax)} ${f(ay)}L${f(bx)} ${f(by)}` };
+});
+---
+
+<figure class="lplan" data-au-plan data-geometry={JSON.stringify(geometry)} data-views={JSON.stringify(views)} hidden aria-label="Plan of the La Trobe Reading Room, with where I stood for the photograph in view (approximate)">
+  <figcaption class="lplan__head">The reading room</figcaption>
+  <svg viewBox={`0 0 ${W} ${HGT}`} role="img" aria-hidden="true">
+    <defs>
+      <clipPath id="lplan-room"><path d={oct(1.09)} /></clipPath>
+      <radialGradient id="lplan-fade" gradientUnits="userSpaceOnUse" cx="0" cy="0" r={S * 1.15} data-plan-fade>
+        <stop offset="0" stop-color="#f1e2c4" stop-opacity="0.32" />
+        <stop offset="1" stop-color="#f1e2c4" stop-opacity="0.02" />
+      </radialGradient>
+    </defs>
+    <path class="lplan__floor" d={oct(1)} />
+    <path class="lplan__wall" d={wall} />
+    <path class="lplan__gallery" d={oct(0.905)} />
+    <path class="lplan__desks" d={spokes} />
+    {tables.map((t) => <rect class="lplan__table" x={-G.tableHalfLen * S} y={-G.tableHalf * S} width={G.tableHalfLen * 2 * S} height={G.tableHalf * 2 * S} transform={`translate(${t.x} ${t.y}) rotate(${t.rot})`} />)}
+    <path class="lplan__dais" d={oct(G.dais)} />
+    <g clip-path="url(#lplan-room)">
+      <path class="lplan__cone" data-plan-cone d="" />
+    </g>
+    {subj.map((t) => (
+      <g class="lplan__subj">
+        <path class="lplan__leader" d={t.leader} />
+        <circle cx={t.x} cy={t.y} r="2.2" />
+        <text x={t.lx} y={t.ly} text-anchor={t.anchor}>{t.label}</text>
+      </g>
+    ))}
+    <circle class="lplan__dot" data-plan-dot cx={CX} cy={CY} r="3.4" />
+  </svg>
+  <About label="About this plan" class="lplan__about">
+    <p>
+      The La Trobe Reading Room, opened in 1913, as its architects drew it: Bates Peebles &amp; Smart's plan of the desks and chairs, June
+      1912, which State Library Victoria keeps. It is measured from that sheet and drawn again in code, nothing traced.
+    </p>
+    <p>
+      Eight long desks run out from the dais in the middle, with three tables of six between each pair. East is at the top, and the entrance
+      from Swanston Street is at the foot. The dome is {domeFt} feet ({DOME_M} m) across.
+    </p>
+    <p>
+      Approximate: where I stood (the dot, and the wedge my lens took in) and where the reader and the sleeper sat. I placed them from my
+      photographs.
+    </p>
+  </About>
+</figure>
+
+<style>
+  .lplan {
+    position: relative;
+    margin: 0;
+    display: grid;
+    gap: 8px;
+  }
+  .lplan__head {
+    font: var(--room-label-weight, 600) max(var(--room-label-min, 0px), 11px)/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+  }
+  .lplan > svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+  .lplan__floor {
+    fill: color-mix(in oklab, #0e1217 70%, transparent);
+    stroke: none;
+  }
+  .lplan__wall {
+    fill: none;
+    stroke: color-mix(in oklab, var(--ink) 34%, transparent);
+    stroke-width: 0.9;
+    stroke-linecap: square;
+  }
+  .lplan__leader {
+    fill: none;
+    stroke: var(--ink-muted);
+    stroke-opacity: 0.6;
+    stroke-width: 0.6;
+  }
+  .lplan__gallery {
+    fill: none;
+    stroke: color-mix(in oklab, var(--ink) 30%, transparent);
+    stroke-width: 0.7;
+    stroke-dasharray: 2 3;
+  }
+  .lplan__desks {
+    fill: none;
+    stroke: #d98a3e;
+    stroke-opacity: 0.85;
+    stroke-width: 6.2;
+    stroke-linecap: butt;
+  }
+  .lplan__table {
+    fill: none;
+    stroke: #d98a3e;
+    stroke-opacity: 0.55;
+    stroke-width: 0.9;
+  }
+  .lplan__dais {
+    fill: none;
+    stroke: #d98a3e;
+    stroke-opacity: 0.6;
+    stroke-width: 1;
+  }
+  .lplan__cone {
+    fill: url(#lplan-fade);
+    fill-opacity: 1;
+    stroke: #f1e2c4;
+    stroke-opacity: 0.4;
+    stroke-width: 0.7;
+    stroke-linejoin: round;
+  }
+  .lplan__dot {
+    fill: rgb(0 0 0 / 0.6);
+    stroke: var(--accent, #f1e2c4);
+    stroke-width: 1.6;
+  }
+  .lplan__dot[data-level='floor'] {
+    fill: var(--accent, #f1e2c4);
+    stroke: rgb(0 0 0 / 0.7);
+    stroke-width: 1.2;
+  }
+  .lplan__subj circle {
+    fill: #f1e2c4;
+    fill-opacity: 0.85;
+  }
+  /* (11 plan units: about 11.2 px in the rail at 2000 px) */
+  .lplan__subj text {
+    fill: var(--ink-muted);
+    font: italic 400 max(var(--room-label-min, 0px), 11px)/1 var(--serif, ui-serif, Georgia, serif);
+    letter-spacing: 0.01em;
+  }
+
+  /* The About's text comes in softly when it opens (by the drawing or by its summary) and fades before the drawing
+     closes it: nothing below it in the rail, so nothing moves. */
+  .lplan :global(.lplan__about[open] > .au-about__body) {
+    animation: lplan-about-in 520ms ease both;
+  }
+  .lplan :global(.lplan__about[data-closing] > .au-about__body) {
+    opacity: 0;
+    transition: opacity 240ms ease;
+  }
+  @keyframes lplan-about-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .lplan :global(.lplan__about[open] > .au-about__body) {
+      animation: none;
+    }
+  }
+
+  /* Below the pinned rail's width the rail is a header at the top of the page, not beside the photographs: the
+     instrument would read nothing in view there, so it steps out. */
+  @media (max-width: 959px) {
+    .lplan {
+      display: none;
+    }
+  }
+</style>

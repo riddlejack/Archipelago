@@ -1,0 +1,186 @@
+---
+// The head of the mountains section (slot `valley`): the arrival in the Blue Mountains as a full-screen scene. The fog
+// passage thins away onto the Jamison Valley filling the window (drawn by _mountains-valley.ts on the room's fixed sky
+// host; the scene here is only its spacer); once the fog has wholly gone the section's title comes up in the valley's
+// pale sky, in dark ink, with nothing behind it; the scene holds for most of a screen of scroll; then the title goes as
+// the light goes down on the valley into the section's dark backdrop, and the lead sentence with the replay's clock
+// line and its About comes straight up, the photographs right under it. What shows when is sceneAt() in
+// _mountains-valley.ts, from the scene's own rectangle; the numbers in the CSS below (170vh, 8vh) are SCENE's. This
+// component also starts the mountains layer (_mountains.ts) after first paint.
+import valley from '../../../atmosphere/records/generated/australia/valley.json';
+import { milesText } from '../../../components/ledger/units';
+import PassageTitle from './_PassageTitle.astro';
+import About from './_About.astro';
+
+const far = Math.max(...valley.dist[valley.dist.length - 1]) * 10;
+const about = `The ridges are computed from the Copernicus elevation model, looking south-west across the Jamison Valley from the cliff edge near Wentworth Falls. There are nine layers of skyline, the nearest under half a mile away and the farthest about ${milesText(far / 1000)}, drawn one and a half times their true height. The rain, the fog and the light follow the modelled record for that afternoon (ECMWF, through Open-Meteo). They replay on their own from 2 pm while the title is up, then keep to my photographs' own times toward dusk. Their shapes are drawn.`;
+---
+
+<div class="au-slot au-slot--valley valley" data-au-slot="valley">
+  <div class="valley__scene" data-valley-frame>
+    <div class="valley__titles">
+      <div class="vt" data-valley-title>
+        <PassageTitle
+          name="valley"
+          kicker="19 March 2026 · New South Wales"
+          title="The Blue Mountains"
+          lines={['These ridges are drawn live in JavaScript from Copernicus satellite elevation data.', 'The fog replays that afternoon’s hourly weather from\u00a0Open-Meteo.']}
+        />
+        <div class="vt__more">
+          <p class="vt__clock" data-valley-clock aria-live="off">
+            Replaying <span data-c-time>2:00 pm</span><span aria-hidden="true"> · </span><span data-c-rh>humidity 94%</span><span aria-hidden="true"> · </span><span data-c-word>light rain</span>
+          </p>
+          <About label="How?" class="vt__how"><p>{about}</p></About>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="valley__cap" data-valley-cap>
+    <p class="valley__lead">The Jamison Valley that afternoon: a third of an inch of rain between two and three, then fog.</p>
+    <p class="valley__clock" data-valley-clock aria-live="off">
+      Replaying&nbsp;<span data-c-time>4:28 pm</span><span aria-hidden="true"> · </span><span data-c-rh>humidity 89%</span><span aria-hidden="true"> · </span><span data-c-word>drizzle</span>
+    </p>
+    <About label="About this valley" class="valley__about"><p>{about}</p></About>
+  </div>
+</div>
+
+<script>
+  // The mountains layer mounts after first paint: nothing here delays the opener.
+  const start = () => import('./_mountains');
+  if ('requestIdleCallback' in window) (window as any).requestIdleCallback(start, { timeout: 1500 });
+  else setTimeout(start, 300);
+</script>
+
+<style>
+  /* Under the fog gap (z-index 1) in the page's stacking: the still fog bank (reduced motion, phones) runs on over the
+     scene's head and its soft foot lies over the still frame's top, so the frame needs no edge of its own there. (The
+     title and the lead only show once that bank has gone, and nothing of this slot reaches the photographs.) */
+  :global(.room[data-room='australia']) .valley.au-slot--valley {
+    height: auto;
+    box-sizing: border-box;
+    padding: 0;
+    z-index: 0;
+  }
+  /* The section's small date line: the title carries the date, so the line is for screen readers only (it would
+     otherwise sit on screen over the scene). */
+  :global(.room[data-room='australia'] #mountains > .visit__label) {
+    position: absolute !important;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  /* The scene: 1.7 screens of scroll with nothing in the column but the title (SCENE.height); the lead under it is low
+     on the screen as the title goes. */
+  .valley__scene {
+    position: relative;
+    height: 170vh;
+  }
+  /* The title's track: the scene; the title is pinned 8vh from the top of the screen (SCENE.titleTop), and is only
+     ever shown pinned (it comes up once the scene's top has reached the top of the screen). */
+  .valley__titles {
+    position: absolute;
+    inset: 0;
+    box-sizing: border-box;
+    padding: 0 24px;
+    pointer-events: none;
+  }
+  /* In the valley's pale sky, in dark ink: the afternoon sky behind it stays pale while the title is up (the replay
+     over the title runs 2 pm to 4:28 pm), so the letters need nothing behind them, not even a halo. The room's ink
+     variables are set here so the About and its focus ring take the same ink. */
+  .vt {
+    --ink: rgb(16 24 38);
+    --ink-muted: rgb(16 24 38);
+    position: sticky;
+    top: 8vh;
+    z-index: 3;
+    max-width: min(780px, 80%);
+    color: var(--ink);
+    pointer-events: none;
+  }
+  /* the shared title sits in this pinned block, so it is not pinned itself */
+  .vt :global(.au-passage-title) {
+    position: relative;
+    top: auto;
+    max-width: none;
+  }
+  .vt :global(.au-passage-title__body) {
+    color: var(--ink);
+    text-shadow: none;
+  }
+  .vt__more {
+    margin-top: 12px;
+    opacity: var(--pt-k, 1);
+    pointer-events: auto;
+  }
+  .vt .vt__more :global(.au-about > summary) {
+    font-size: 13px;
+    letter-spacing: 0.04em;
+    opacity: 1;
+  }
+  .vt .vt__more :global(.au-about__body) {
+    max-width: 52ch;
+    font-size: 13px;
+  }
+  .vt__clock {
+    margin: 0 0 4px;
+    font: 400 13px/1.5 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    letter-spacing: 0.01em;
+  }
+  /* The lines arrive one after another the first time the title is up (Abisko's title moment): a fade, no movement.
+     Without the script everything is simply there. */
+  .vt[data-wait] :global(.au-passage-title__line),
+  .vt[data-wait] .vt__more > * {
+    opacity: 0;
+  }
+  .vt[data-in] :global(.au-passage-title__line),
+  .vt[data-in] .vt__more > * {
+    opacity: 1;
+    transition: opacity 1100ms ease;
+  }
+  .vt[data-in] :global(.au-passage-title__line:nth-of-type(2)) {
+    transition-delay: 600ms;
+  }
+  .vt[data-in] :global(.au-passage-title__line:nth-of-type(3)) {
+    transition-delay: 1500ms;
+  }
+  .vt[data-in] .vt__more > * {
+    transition-delay: 2400ms;
+  }
+
+  .valley__cap {
+    position: relative;
+    box-sizing: border-box;
+    padding: 12px 24px 22px;
+    font: 400 12px/1.5 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    color: var(--ink-muted);
+    max-width: calc(72ch + 48px);
+  }
+  .valley__lead {
+    margin: 0 0 3px;
+    font: 400 14.5px/1.5 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
+    color: var(--ink);
+  }
+  .valley__clock {
+    margin: 0 0 4px;
+    font-size: 13.5px;
+    font-variant-numeric: var(--nums, tabular-nums);
+    letter-spacing: 0.01em;
+  }
+  @media (max-width: 959px) {
+    .valley__titles {
+      padding: 0;
+    }
+    .vt {
+      max-width: none;
+    }
+    .vt__more {
+      padding: 0 16px;
+    }
+    .valley__cap {
+      padding: 10px 16px 18px;
+    }
+  }
+</style>

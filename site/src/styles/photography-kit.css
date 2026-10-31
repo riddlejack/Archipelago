@@ -1,0 +1,242 @@
+/* The kit in the rooms (October 21, 2026): the main site's controls and links where the rooms have chrome, while each
+ * room's own ground, inks and words stay its own.
+ *
+ * Why the values are copied here and not read from styles/tokens.css: a room's sections carry data-ground="light" or
+ * "dark" of their own (components/room/Room.astro, read by room-client.ts), and tokens.css re-declares every role
+ * (--ink, --accent, the ramp, color-scheme) on any [data-ground] element, so loading it would re-ink every section of
+ * every room. The kit's values below are therefore its own, copied from tokens.css (the name each comes from beside
+ * it); if the kit changes them, they change here too. The islands page loads tokens.css itself (lab/islands.astro).
+ *
+ * Loaded by components/SiteBar.astro, which every room renders. What reads it:
+ *   the band's "Back to the island" (SiteBar.astro): --kit-button-*, by the ground the room stands on now
+ *   the photograph viewer's controls (Room.astro .viewer__controls): by the viewer's own ground
+ *   links: every link in a colophon (footer[aria-labelledby$='colophon-title'], every room's colophon) and in
+ *     anything marked data-kit-links (for an About panel or a disclosure with links): the accent as a word, a 1 px
+ *     underline at 40 % of it, 0.22em under the words, the room's full ink under a pointer
+ *   every room's ending (components/room/RoomEnd.astro): the Next room device (NextRoom.astro), its title a link in
+ *     the kit's display serif, its kicker in the text face at the one weight; "Back to the island" a link in the text
+ *     face at the nav's size
+ *   --serif and --sans on the room: the kit's display face (Spectral) and text face (Schibsted Grotesk) for every
+ *     serif and sans in the rooms (components/room/*, pages/photography/<room>/*): each declares its old system stack
+ *     as the variable's fallback (`var(--serif, ui-serif, ...)`), so ?kit=0, which leaves both unset, draws exactly
+ *     the faces the rooms had before the kit
+ *   --kit-t-small and --kit-lh-small: the kit's small size, for "How this room was made" (components/room/RoomAbout.astro)
+ *   the kit Figure's survey marks, for a room's About picture that is survey evidence (components/room/RoomAbout.astro)
+ * ?kit=0 (data-kit-off on <html>, set by components/Wordmark.astro) leaves all of it out: every rule here is under
+ * html:not([data-kit-off]). */
+
+.room {
+  --kit-font-display: 'Spectral', 'Kit Glyphs Serif', 'Kit Glyphs', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif; /* --font-display */
+  --kit-font-text: 'Schibsted Grotesk', 'Kit Glyphs', ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif; /* --font-text */
+  --kit-button-radius: 8px; /* --button-radius (--r-2) */
+  --kit-dur-1: 120ms; /* --dur-1 */
+  --kit-ease: cubic-bezier(0.2, 0.8, 0.2, 1); /* --ease */
+  --kit-underline-offset: 0.22em; /* --underline-offset */
+  --kit-t-small: 15px; /* --t-small */
+  --kit-lh-small: 24px; /* --lh-small */
+  /* the dark ground ([data-ground='dark']) */
+  --kit-dark-button-bg: #2c2a27; /* --g4 */
+  --kit-dark-button-bg-hover: #33312e; /* --g5 */
+  --kit-dark-button-ink: #efedec; /* --g12 */
+  --kit-dark-accent: #e9993c; /* --accent */
+  /* the light ground (:root, [data-ground='light']) */
+  --kit-light-button-bg: #f0ece9; /* --g4 */
+  --kit-light-button-bg-hover: #ebe7e4; /* --g5 */
+  --kit-light-button-ink: #1e1c1a; /* --g12 */
+  --kit-light-accent: #a36200; /* --accent */
+}
+/* tokens.css's phone sizes (max-width: 640px): --t-small 14 px, --lh-small 20 px */
+@media (max-width: 640px) {
+  .room {
+    --kit-t-small: 14px;
+    --kit-lh-small: 20px;
+  }
+}
+/* the rooms' type: every sans in the rooms reads --sans (the room's running text, captions and labels, the chapter
+   card, components/room/ChapterRail.astro, the wordmark's "/ Photography") and every serif reads --serif (titles,
+   place names, the caption's titles, the colophons' headings, the drawn instruments' labels), each with its old system
+   stack as the fallback; ?kit=0 leaves both unset, so each falls back to that stack */
+html:not([data-kit-off]) .room {
+  --sans: var(--kit-font-text);
+  --serif: var(--kit-font-display);
+  /* the rooms' figures: every `font-variant-numeric` that was tabular reads --nums. Schibsted Grotesk's tabular
+     figures set the full stop, comma, colon, semicolon and per cent a figure wide too (0.635 em against 0.26 to
+     0.28 em), so "41.90° N, 12.46° E" read "41 . 90° N , 12 . 46° E" and every comma in a caption opened up; the
+     face's own proportional figures, as the kit sets numbers in sentences (components/kit/Page.astro). ?kit=0 leaves
+     it unset, so each falls back to tabular-nums (the system face's tabular figures leave punctuation alone) */
+  --nums: normal;
+}
+/* the rooms' labels in the kit (October 23, 2026): nothing under 12 px, and the sans at the kit's one weight (tokens.css
+   --t-caption and --weight). Each small label, kicker, caption and readout in the rooms (components/room/*,
+   pages/photography/<room>/*, and the lab pieces a room mounts) declares its old size and weight as the fallbacks:
+   `font: var(--room-label-weight, 600) max(var(--room-label-min, 0px), 11px)/1 var(--sans, ...)`; a canvas reads the
+   two from the room. ?kit=0 and ?labels=old (data-labels-old, set by components/room/Room.astro) leave both unset, so
+   each draws at the size and weight it had. On <html>, so the viewer and anything else outside a room's own box
+   follow. */
+html:not([data-kit-off]):not([data-labels-old]) {
+  --room-label-min: 12px;
+  --room-label-weight: 400;
+}
+/* the rooms' prose in the kit's faces sets no lone last word: Spectral and Schibsted Grotesk wrap differently from the
+   system faces, and left Abisko's story ending on "green." alone, and the last words of its About this sky and its
+   colophon. The platform's pretty wrapping for those prose blocks, as RoomAbout.astro already asks for its own (the
+   stories, Abisko's About this sky, the colophons' definitions), and for the rail's photograph title (High places'
+   first left "sunrise" alone on its second line, in either face). Not on every paragraph: on a line with an inline
+   badge it pulls a word down beside the badge ("4 mph from the / W estimated"). Only the style longhand, so no
+   element's white-space or wrap mode changes, and no specificity, so a room's own text-wrap wins */
+:where(html:not([data-kit-off]) .room)
+  :where(.story-text p, .dial__aboutBody dd, footer[aria-labelledby$='colophon-title'] dd, .now__title) {
+  text-wrap-style: pretty;
+}
+/* the accent where the screen shows P3 (tokens.css section 6: --link is --accent-p3 there) */
+@supports (color: color(display-p3 0 0 0)) {
+  @media (color-gamut: p3) {
+    .room {
+      --kit-dark-accent: color(display-p3 0.869 0.614 0.31);
+      --kit-light-accent: color(display-p3 0.626 0.385 0.002);
+    }
+  }
+}
+
+/* by the ground the room stands on now: night (or a room with one ground) the dark ground's, day the light's */
+.room,
+.room .viewer {
+  --kit-button-bg: var(--kit-dark-button-bg);
+  --kit-button-bg-hover: var(--kit-dark-button-bg-hover);
+  --kit-button-ink: var(--kit-dark-button-ink);
+  --kit-link: var(--kit-dark-accent);
+}
+.room[data-ink='day'],
+.room .viewer[data-ground='light'] {
+  --kit-button-bg: var(--kit-light-button-bg);
+  --kit-button-bg-hover: var(--kit-light-button-bg-hover);
+  --kit-button-ink: var(--kit-light-button-ink);
+  --kit-link: var(--kit-light-accent);
+}
+.room[data-ink='day'] .viewer:not([data-ground='light']) {
+  --kit-button-bg: var(--kit-dark-button-bg);
+  --kit-button-bg-hover: var(--kit-dark-button-bg-hover);
+  --kit-button-ink: var(--kit-dark-button-ink);
+  --kit-link: var(--kit-dark-accent);
+}
+
+/* ---------------------------------------------------------------- the viewer's controls: the quiet filled button */
+html:not([data-kit-off]) .room .viewer__controls button {
+  border: 0;
+  border-radius: var(--kit-button-radius);
+  background: var(--kit-button-bg);
+  color: var(--kit-button-ink);
+  transition: background-color var(--kit-dur-1) var(--kit-ease);
+}
+@media (hover: hover) {
+  html:not([data-kit-off]) .room .viewer__controls button:hover {
+    background: var(--kit-button-bg-hover);
+  }
+}
+
+/* ---------------------------------------------------------------- links: the accent as a word */
+html:not([data-kit-off]) .room footer[aria-labelledby$='colophon-title'] a:not(.room-next, .room-next-head, .room-end__link),
+html:not([data-kit-off]) .room [data-kit-links] a {
+  color: var(--kit-link);
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: color-mix(in oklab, var(--kit-link) 40%, transparent);
+  text-underline-offset: var(--kit-underline-offset);
+  border-bottom-color: transparent;
+  transition:
+    color var(--kit-dur-1) var(--kit-ease),
+    text-decoration-color var(--kit-dur-1) var(--kit-ease);
+}
+html:not([data-kit-off]) .room footer[aria-labelledby$='colophon-title'] a:not(.room-next, .room-next-head, .room-end__link):focus-visible,
+html:not([data-kit-off]) .room [data-kit-links] a:focus-visible {
+  color: var(--ink);
+  text-decoration-color: currentColor;
+  border-bottom-color: transparent;
+}
+@media (hover: hover) {
+  html:not([data-kit-off]) .room footer[aria-labelledby$='colophon-title'] a:not(.room-next, .room-next-head, .room-end__link):hover,
+  html:not([data-kit-off]) .room [data-kit-links] a:hover {
+    color: var(--ink);
+    text-decoration-color: currentColor;
+    border-bottom-color: transparent;
+  }
+}
+
+/* ---------------------------------------------------------------- every room's ending (RoomEnd.astro): the Next room
+   device's title is the link's word, so the accent with the links' underline at rest and the room's full ink under a
+   pointer, in the kit's display serif at the size the room set; its kicker in the kit's text face at the one weight,
+   in the room's ink; "Back to the island" a link (the colophon's link rule above gives its inks), in the text face at
+   the nav's size (--nav-size, --t-small: 15 px, 14 px on a phone) */
+html:not([data-kit-off]) .room :is(.room-next, .room-next-head) .room-next__kicker {
+  font-family: var(--kit-font-text);
+  font-weight: 400;
+}
+html:not([data-kit-off]) .room :is(.room-next, .room-next-head) .room-next__title {
+  font-family: var(--kit-font-display);
+  color: var(--kit-link);
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: color-mix(in oklab, var(--kit-link) 40%, transparent);
+  text-underline-offset: var(--kit-underline-offset);
+  border-bottom-color: transparent;
+  transition:
+    color var(--kit-dur-1) var(--kit-ease),
+    text-decoration-color var(--kit-dur-1) var(--kit-ease);
+}
+html:not([data-kit-off]) .room :is(.room-next, .room-next-head):focus-visible .room-next__title {
+  color: var(--ink);
+  text-decoration-color: currentColor;
+  border-bottom-color: transparent;
+}
+@media (hover: hover) {
+  html:not([data-kit-off]) .room :is(.room-next, .room-next-head):hover .room-next__title {
+    color: var(--ink);
+    text-decoration-color: currentColor;
+    border-bottom-color: transparent;
+  }
+}
+html:not([data-kit-off]) .room .room-end__back a {
+  font-family: var(--kit-font-text);
+  font-size: 15px;
+  line-height: 24px;
+}
+@media (max-width: 640px) {
+  html:not([data-kit-off]) .room .room-end__back a {
+    font-size: 14px;
+    line-height: 20px;
+  }
+}
+/* Wyoming's colophon stands on the room's plain olive (wyoming/_Colophon.astro), which holds neither ground's accent
+   (rgb 111 106 85: the dark ground's 2.35:1, the light ground's 1.11:1): there a link is the room's light ink
+   (5.24:1) with the links' underline */
+.room .wy-colophon {
+  --kit-link: var(--ink);
+}
+
+/* ---------------------------------------------------------------- survey evidence: the kit Figure's registration marks
+   (components/kit/Figure.astro, .kit-figure__reg), copied with its values for components/room/RoomAbout.astro: a hairline
+   cross in a ring, 24 px (--s-5), inset 12 px (--s-3) at each corner, white under difference */
+html:not([data-kit-off]) .room .kit-figure__body--survey {
+  position: relative;
+}
+html:not([data-kit-off]) .room .kit-figure__reg {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  pointer-events: none;
+  mix-blend-mode: difference;
+  background:
+    linear-gradient(#fff, #fff) center / 1px 100% no-repeat,
+    linear-gradient(#fff, #fff) center / 100% 1px no-repeat;
+}
+html:not([data-kit-off]) .room .kit-figure__reg::after {
+  content: '';
+  position: absolute;
+  inset: 25%;
+  border: 1px solid #fff;
+  border-radius: 50%;
+}
+html:not([data-kit-off]) .room .kit-figure__reg--tl { top: 12px; left: 12px; }
+html:not([data-kit-off]) .room .kit-figure__reg--tr { top: 12px; right: 12px; }
+html:not([data-kit-off]) .room .kit-figure__reg--bl { bottom: 12px; left: 12px; }
+html:not([data-kit-off]) .room .kit-figure__reg--br { bottom: 12px; right: 12px; }

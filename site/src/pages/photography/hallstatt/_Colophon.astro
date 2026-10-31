@@ -1,0 +1,132 @@
+---
+// The room's colophon: how locations and times are shown, and every data source the
+// room draws on, with the notices their licences ask for. The notes that used to sit
+// under the map ("approximate", the terrain credit) live here.
+import { relief } from '../../../atmosphere/relief/regions';
+import { skyAttribution } from '../../../atmosphere/sky/data';
+import sources from '../../../atmosphere/sky/generated/sources.json';
+import { story } from '../../../components/ledger/stories';
+
+const OSM_NOTICE = '© OpenStreetMap contributors';
+const reliefLines = relief('hallstatt').data.attribution;
+const skyLines = [...skyAttribution, (sources as { plate_solving?: { notice?: string } }).plate_solving?.notice].filter(Boolean) as string[];
+const dataLines = [
+  ...new Map(
+    [...story('hallstatt-lake').shown, ...story('hallstatt-night').shown]
+      .filter((e) => !['jack', 'exif', 'dem'].includes(e.source))
+      .map((e) => [e.source_label, { label: e.source_label, url: e.source_url, licence: e.licence, notice: e.notice }]),
+  ).values(),
+];
+const split = (line: string) => line.split(OSM_NOTICE);
+---
+
+<footer class="colophon" aria-labelledby="colophon-title">
+  <h2 id="colophon-title">Colophon</h2>
+  <dl>
+    <div>
+      <dt>Where</dt>
+      <dd>
+        Verified: the photo's own GPS, or where Jack says he stood (the night frame, pinned at the Salzbergbahn's top
+        station). Approximate: the lake stack, placed by the GPS of the phone photo of the camera in the water. Area only:
+        the February camera photos, which carry no GPS, placed at the middle of the trip's GPS-tagged files, to within about
+        half a mile.
+      </dd>
+    </div>
+    <div>
+      <dt>When</dt>
+      <dd>
+        April times are the camera's clock as Jack corrected it. February times are what the camera wrote, marked unconfirmed
+        until a phone photo pins its clock. The route photo carries no time at all.
+      </dd>
+    </div>
+    <div>
+      <dt>Map</dt>
+      <dd>
+        {reliefLines.map((l) => (
+          <span class="colophon__line">
+            {split(l).map((part, i) => (
+              <>
+                {i > 0 && <a href="https://www.openstreetmap.org/copyright">{OSM_NOTICE}</a>}
+                {part}
+              </>
+            ))}
+            .
+          </span>
+        ))}
+        <span class="colophon__line">
+          Lake outline <a href="https://www.openstreetmap.org/copyright">{OSM_NOTICE}</a>, Open Database License.
+        </span>
+      </dd>
+    </div>
+    <div>
+      <dt>Sky</dt>
+      <dd>
+        {skyLines.map((l) => (
+          <span class="colophon__line">{l}.</span>
+        ))}
+      </dd>
+    </div>
+    <div>
+      <dt>Conditions</dt>
+      <dd>
+        {dataLines.map((d) => (
+          <span class="colophon__line">
+            {d.url ? <a href={d.url}>{d.label}</a> : d.label}
+            {d.licence && `, ${d.licence}`}
+            {d.notice && `. ${d.notice}`}.
+          </span>
+        ))}
+      </dd>
+    </div>
+  </dl>
+</footer>
+
+<style>
+  .colophon {
+    margin-top: 14vh;
+    padding: 28px 24px 56px;
+    border-top: 1px solid color-mix(in oklab, var(--ink, #ebe7e0) 14%, transparent);
+    color: var(--ink-muted, #a8a39a);
+    font: 400 12px/1.55 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+  }
+  h2 {
+    margin: 0 0 14px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  dl {
+    display: grid;
+    gap: 12px;
+    margin: 0;
+    max-width: 88ch;
+  }
+  dl div {
+    display: grid;
+    grid-template-columns: 7rem 1fr;
+    gap: 16px;
+  }
+  dt {
+    color: var(--ink, #ebe7e0);
+  }
+  dd {
+    margin: 0;
+  }
+  .colophon__line {
+    display: block;
+  }
+  a {
+    color: inherit;
+    text-underline-offset: 2px;
+  }
+  @media (max-width: 959px) {
+    .colophon {
+      padding: 24px 16px 48px;
+    }
+    dl div {
+      grid-template-columns: 1fr;
+      gap: 2px;
+    }
+  }
+</style>

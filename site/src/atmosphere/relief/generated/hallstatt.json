@@ -1,0 +1,729 @@
+{
+  "region": "hallstatt",
+  "name": "Hallstatt basin",
+  "trips": [
+    "hallstatt-feb",
+    "hallstatt-apr"
+  ],
+  "generator": "pipeline/terrain.py t1",
+  "inputs_key": "449098607758fa82b5e42f79035e71a9332b298b09bfb7b07e11810fe1030286",
+  "bbox": {
+    "south": 47.531,
+    "west": 13.595,
+    "north": 47.589,
+    "east": 13.725
+  },
+  "projection": {
+    "kind": "local equirectangular, north up, square pixels",
+    "west": 13.595,
+    "north": 47.589,
+    "south": 47.5309779,
+    "east": 13.725,
+    "m_per_deg_lon": 75257.686,
+    "m_per_deg_lat": 111181.758,
+    "cell_m": 6.1147,
+    "width_px": 1600,
+    "height_px": 1055,
+    "width_m": 9783.5,
+    "height_m": 6451.0
+  },
+  "dem": {
+    "min_m": 488.5,
+    "max_m": 1978.7,
+    "surface": "surface model (DSM): buildings and vegetation included",
+    "vertical_datum": "EGM2008 geoid",
+    "resolution": "1 arcsecond"
+  },
+  "hillshade": {
+    "algorithm": "Horn",
+    "azimuth_deg": 315.0,
+    "altitude_deg": 45.0,
+    "z_factor": 1.0,
+    "resample": "bicubic to square metre cells",
+    "monochrome": true,
+    "images": [
+      {
+        "file": "hallstatt.hillshade-1600.webp",
+        "width": 1600,
+        "height": 1055,
+        "sha256": "dc11b08347c165644e039251305269b187f52a2a100059840da73456c9ba0d0d"
+      },
+      {
+        "file": "hallstatt.hillshade-800.webp",
+        "width": 800,
+        "height": 528,
+        "sha256": "753acae2dbedd98c39883dac2dfcedd4b2000e8525ae53657708fc572a6e2823"
+      }
+    ],
+    "details": [
+      {
+        "name": "line",
+        "window": {
+          "x": 477.33,
+          "y": 399.05,
+          "w": 252.98,
+          "h": 316.23
+        },
+        "file": "hallstatt.detail-line.webp",
+        "width": 900,
+        "height": 1125,
+        "sha256": "9e27dec3f2a15dfc6849148f725687ab752dc86147d7d9d80b2aa3593d926fb5"
+      }
+    ]
+  },
+  "line": {
+    "name": "Salzbergbahn",
+    "kind": "funicular",
+    "osm_way": 3012119,
+    "osm_version": 12,
+    "osm_timestamp": "2024-10-30T18:29:29Z",
+    "osm_as_of": "2025-04-27T00:00:00Z",
+    "direction": "valley to top",
+    "lonlat": [
+      [
+        13.645091,
+        47.5563809
+      ],
+      [
+        13.6450166,
+        47.5565142
+      ],
+      [
+        13.6441496,
+        47.5581557
+      ],
+      [
+        13.6440483,
+        47.5582857
+      ],
+      [
+        13.6439763,
+        47.55843
+      ],
+      [
+        13.6439002,
+        47.5586313
+      ],
+      [
+        13.6430986,
+        47.560192
+      ],
+      [
+        13.64303,
+        47.5603337
+      ]
+    ],
+    "xy": [
+      [
+        616.5,
+        593.1
+      ],
+      [
+        615.59,
+        590.68
+      ],
+      [
+        604.92,
+        560.83
+      ],
+      [
+        603.67,
+        558.47
+      ],
+      [
+        602.79,
+        555.85
+      ],
+      [
+        601.85,
+        552.19
+      ],
+      [
+        591.98,
+        523.81
+      ],
+      [
+        591.14,
+        521.23
+      ]
+    ],
+    "extra": [
+      {
+        "osm_way": 81178718,
+        "osm_version": 3,
+        "lonlat": [
+          [
+            13.6441496,
+            47.5581557
+          ],
+          [
+            13.6441214,
+            47.5582748
+          ],
+          [
+            13.6440335,
+            47.5584627
+          ],
+          [
+            13.6439002,
+            47.5586313
+          ]
+        ],
+        "xy": [
+          [
+            604.92,
+            560.83
+          ],
+          [
+            604.57,
+            558.67
+          ],
+          [
+            603.49,
+            555.25
+          ],
+          [
+            601.85,
+            552.19
+          ]
+        ]
+      }
+    ],
+    "stations": [
+      {
+        "role": "valley",
+        "osm_node": 14313436,
+        "name": "Salzbergbahn Hallstatt",
+        "tags": {
+          "aerialway": "station",
+          "public_transport": "station"
+        },
+        "lon": 13.645091,
+        "lat": 47.5563809,
+        "ele_dem_m": 512.8
+      },
+      {
+        "role": "top",
+        "osm_node": 14313440,
+        "name": null,
+        "tags": {
+          "aerialway": "station",
+          "public_transport": "station"
+        },
+        "lon": 13.64303,
+        "lat": 47.5603337,
+        "ele_dem_m": 843.2
+      }
+    ],
+    "claim": "the funicular's track as mapped in OpenStreetMap; not a GPS track of anyone's climb"
+  },
+  "profile": {
+    "step_m": 5.0,
+    "sampling": "bilinear, DEM pixel centres",
+    "points": [
+      [
+        0.0,
+        512.8
+      ],
+      [
+        5.0,
+        513.9
+      ],
+      [
+        10.0,
+        515.2
+      ],
+      [
+        15.0,
+        516.6
+      ],
+      [
+        20.0,
+        518.2
+      ],
+      [
+        25.0,
+        520.1
+      ],
+      [
+        30.0,
+        522.3
+      ],
+      [
+        35.0,
+        525.0
+      ],
+      [
+        40.0,
+        528.8
+      ],
+      [
+        45.0,
+        532.5
+      ],
+      [
+        50.0,
+        536.3
+      ],
+      [
+        55.0,
+        540.1
+      ],
+      [
+        60.0,
+        543.8
+      ],
+      [
+        65.0,
+        547.6
+      ],
+      [
+        70.0,
+        551.3
+      ],
+      [
+        75.0,
+        555.1
+      ],
+      [
+        80.0,
+        558.8
+      ],
+      [
+        85.0,
+        562.4
+      ],
+      [
+        90.0,
+        566.0
+      ],
+      [
+        95.0,
+        569.4
+      ],
+      [
+        100.0,
+        572.7
+      ],
+      [
+        105.0,
+        575.9
+      ],
+      [
+        110.0,
+        579.1
+      ],
+      [
+        115.0,
+        582.3
+      ],
+      [
+        120.0,
+        585.3
+      ],
+      [
+        125.0,
+        588.4
+      ],
+      [
+        130.0,
+        591.4
+      ],
+      [
+        135.0,
+        594.6
+      ],
+      [
+        140.0,
+        598.2
+      ],
+      [
+        145.0,
+        602.0
+      ],
+      [
+        150.0,
+        606.2
+      ],
+      [
+        155.0,
+        610.3
+      ],
+      [
+        160.0,
+        614.4
+      ],
+      [
+        165.0,
+        618.4
+      ],
+      [
+        170.0,
+        621.8
+      ],
+      [
+        175.0,
+        625.2
+      ],
+      [
+        180.0,
+        628.6
+      ],
+      [
+        185.0,
+        631.9
+      ],
+      [
+        190.0,
+        635.3
+      ],
+      [
+        195.0,
+        638.7
+      ],
+      [
+        200.0,
+        642.6
+      ],
+      [
+        205.0,
+        647.1
+      ],
+      [
+        210.0,
+        651.6
+      ],
+      [
+        215.0,
+        656.0
+      ],
+      [
+        220.0,
+        660.5
+      ],
+      [
+        225.0,
+        664.8
+      ],
+      [
+        230.0,
+        669.0
+      ],
+      [
+        235.0,
+        672.9
+      ],
+      [
+        240.0,
+        676.6
+      ],
+      [
+        245.0,
+        680.4
+      ],
+      [
+        250.0,
+        684.2
+      ],
+      [
+        255.0,
+        688.1
+      ],
+      [
+        260.0,
+        692.1
+      ],
+      [
+        265.0,
+        696.0
+      ],
+      [
+        270.0,
+        699.7
+      ],
+      [
+        275.0,
+        703.5
+      ],
+      [
+        280.0,
+        707.4
+      ],
+      [
+        285.0,
+        711.2
+      ],
+      [
+        290.0,
+        715.0
+      ],
+      [
+        295.0,
+        718.7
+      ],
+      [
+        300.0,
+        722.8
+      ],
+      [
+        305.0,
+        727.0
+      ],
+      [
+        310.0,
+        731.1
+      ],
+      [
+        315.0,
+        735.2
+      ],
+      [
+        320.0,
+        739.2
+      ],
+      [
+        325.0,
+        743.2
+      ],
+      [
+        330.0,
+        747.1
+      ],
+      [
+        335.0,
+        751.7
+      ],
+      [
+        340.0,
+        756.7
+      ],
+      [
+        345.0,
+        761.7
+      ],
+      [
+        350.0,
+        766.8
+      ],
+      [
+        355.0,
+        771.9
+      ],
+      [
+        360.0,
+        777.0
+      ],
+      [
+        365.0,
+        782.1
+      ],
+      [
+        370.0,
+        787.1
+      ],
+      [
+        375.0,
+        792.2
+      ],
+      [
+        380.0,
+        797.4
+      ],
+      [
+        385.0,
+        802.7
+      ],
+      [
+        390.0,
+        808.0
+      ],
+      [
+        395.0,
+        813.3
+      ],
+      [
+        400.0,
+        817.5
+      ],
+      [
+        405.0,
+        821.5
+      ],
+      [
+        410.0,
+        825.3
+      ],
+      [
+        415.0,
+        829.0
+      ],
+      [
+        420.0,
+        832.5
+      ],
+      [
+        425.0,
+        835.9
+      ],
+      [
+        430.0,
+        838.3
+      ],
+      [
+        435.0,
+        840.0
+      ],
+      [
+        440.0,
+        841.3
+      ],
+      [
+        445.0,
+        842.4
+      ],
+      [
+        450.0,
+        843.1
+      ],
+      [
+        455.0,
+        843.6
+      ],
+      [
+        460.0,
+        843.7
+      ],
+      [
+        465.0,
+        843.3
+      ],
+      [
+        466.3,
+        843.2
+      ]
+    ],
+    "horizontal_m": 466.3,
+    "rise_m": 330.4,
+    "slope_length_m": 571.5,
+    "cumulative_gain_m": 330.9,
+    "mean_grade_pct": 70.9
+  },
+  "checks": {
+    "endpoints": [
+      {
+        "role": "valley",
+        "osm_node": 14313436,
+        "profile_m": 512.8,
+        "dem_nearest_pixel_m": 513.5,
+        "diff_m": -0.7,
+        "tolerance_m": 20.0,
+        "pass": true
+      },
+      {
+        "role": "top",
+        "osm_node": 14313440,
+        "profile_m": 843.2,
+        "dem_nearest_pixel_m": 843.7,
+        "diff_m": -0.5,
+        "tolerance_m": 20.0,
+        "pass": true
+      }
+    ],
+    "reference": [
+      {
+        "role": "valley",
+        "published_m": 513.0,
+        "dem_m": 512.8,
+        "diff_m": -0.2,
+        "tolerance_m": 20.0,
+        "pass": true,
+        "source": "Wikidata Q110063401 P2044 (revision 2498141398)"
+      },
+      {
+        "role": "top",
+        "published_m": 838.0,
+        "dem_m": 843.2,
+        "diff_m": 5.2,
+        "tolerance_m": 20.0,
+        "pass": true,
+        "source": "Wikidata Q110063401 P2044 (revision 2498141398)"
+      }
+    ],
+    "reference_coordinate_gap_m": [
+      7.1,
+      4.4
+    ]
+  },
+  "ledger": [
+    {
+      "id": "climb-metres",
+      "label": "Metres climbed",
+      "value": 330,
+      "unit": "m",
+      "source": "dem",
+      "estimated": false,
+      "exact_m": 330.4,
+      "rounding_m": 5,
+      "basis": "height of the Salzbergbahn funicular top station above its valley station, sampled from the Copernicus GLO-30 surface model at the ends of the OpenStreetMap line",
+      "reference": "published station elevations 513 and 838 m (Wikidata Q110063401) give 325 m"
+    },
+    {
+      "id": "track-metres",
+      "label": "Track length",
+      "value": 570,
+      "unit": "m",
+      "source": "dem",
+      "estimated": false,
+      "exact_m": 571.5,
+      "rounding_m": 5,
+      "basis": "length along the slope of the Salzbergbahn funicular line as mapped in OpenStreetMap, with heights sampled from the Copernicus GLO-30 surface model"
+    },
+    {
+      "id": "mean-grade",
+      "label": "Mean grade",
+      "value": 71,
+      "unit": "%",
+      "source": "dem",
+      "estimated": false,
+      "exact_pct": 70.9,
+      "basis": "rise over horizontal distance along the Salzbergbahn funicular line, same profile"
+    }
+  ],
+  "sources": [
+    {
+      "name": "Copernicus DEM GLO-30",
+      "use": "hillshade and elevation profile",
+      "url": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N47_00_E013_00_DEM/Copernicus_DSM_COG_10_N47_00_E013_00_DEM.tif",
+      "sha256": "0c5ae70d6d58212f8ecd001c0e1a88e374ea42457a16d8ca0ac971fc2c29c680",
+      "fetched_at": "2026-09-30T04:22:34Z",
+      "licence": "Copernicus DEM licence: GLO-30 is available worldwide free of charge to the general public",
+      "licence_url": "https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM",
+      "notice": "produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved"
+    },
+    {
+      "name": "OpenStreetMap",
+      "use": "Salzbergbahn line (way 3012119, version 12)",
+      "url": "https://www.openstreetmap.org/way/3012119",
+      "as_of": "2025-04-27T00:00:00Z",
+      "sha256": "df28c30b661cc6d6007737f687eed676f6528d12d9ca832ec59b2bc1ae332cf1",
+      "fetched_at": "2026-09-30T04:31:30Z",
+      "licence": "Open Database License 1.0 (ODbL)",
+      "licence_url": "https://www.openstreetmap.org/copyright",
+      "notice": "© OpenStreetMap contributors"
+    },
+    {
+      "name": "Wikidata",
+      "use": "published station elevations, used only to check the DEM",
+      "url": "https://www.wikidata.org/wiki/Special:EntityData/Q110063401.json",
+      "revision": 2498141398,
+      "sha256": "48bb68ca39efe1c7be7c267af3fc242b8551b2fd94134c80813702e3af50bbef",
+      "fetched_at": "2026-09-30T04:31:30Z",
+      "licence": "CC0 1.0 (Wikidata structured data)",
+      "licence_url": "https://www.wikidata.org/wiki/Wikidata:Licensing"
+    }
+  ],
+  "attribution": [
+    "Relief and elevations produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved",
+    "Salzbergbahn line © OpenStreetMap contributors, Open Database License 1.0 (ODbL)"
+  ]
+}

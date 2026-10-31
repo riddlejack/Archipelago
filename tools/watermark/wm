@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Riddlemark CLI, in the pipeline's own venv (pipeline/run.sh makes it on first use).
+set -euo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+root="$(cd "$here/../.." && pwd)"
+PIPELINE_MODULE=tools.watermark.wm exec "$root/pipeline/run.sh" "$@"

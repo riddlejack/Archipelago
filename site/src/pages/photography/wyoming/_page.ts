@@ -1,0 +1,552 @@
+// The Wyoming page's own script (_Wyoming.astro), October 9, 2026: the island's ground under the whole page
+// (lab/_wyoming-room.ts: his river bend photograph over the window, the clocked tilt with the page held, then the
+// ground drawn once into page-laid strips with wind and a pointer's gust), the rail's inks from that ground (_ink.ts),
+// the caterpillar's strip in its slot, and the rail's sun path.
+//
+// The old ground (_world*.ts, _brush.ts, _sage.ts, _ground-field.ts) is unhooked here and stays in the tree.
+//
+// The sun path (lab/_wyoming-day.ts, the first version's rail drawing) is shown at the hour of the photograph the rail's
+// caption names, and changes only when that photograph changes (and has stayed named for a moment, so a fling past a
+// row does not walk the sun through every frame in it). With no photograph named it holds where it is.
+// Switches: ?tilt=0 starts past the move (the photograph off, the page free on the ground; for checks that scroll by
+// script); ?ground=0 leaves the ground out (the photograph stays the first screen of a plain page); ?day=0 leaves the
+// sun path out; ?cat=0 the caterpillar; and the ground's own (lab/_wyoming-room.ts, head): ?top= ?trail=0 ?ppm= ...
+// (p-wyoming; phones report B2, October 16) The ground starts only where the room's pieces can run: a WebGPU adapter
+// AND device (lab/_wyoming-room.ts roomGpu), not `navigator.gpu` alone. Elsewhere (no adapter, no WebGPU, ?ground=0,
+// or the room failing on the way) the page is the PLAIN PAGE (`plainPage`): the photographs on the olive, the open
+// stretches the scenes would fill closed up (_Wyoming.astro, [data-wy-plain]). ?plain=old: as before (the room tried
+// in every browser, the stretches left open).
+import { createCaterpillar } from '../../lab/_wyoming-caterpillar';
+import { NO_WEBGPU, roomGpu, startRoom } from '../../lab/_wyoming-room';
+import { mountFilm } from '../../lab/_wyoming-room-film';
+import { setEvening } from '../../lab/_wyoming-room-night';
+import { createInks, DARK, LIGHT, lum, measure } from './_ink';
+import { mountEdge } from './_edge';
+import { BEND_POSE } from '../../../islands/wyoming/bend';
+
+/** how long the caption must name a photograph before the sun path goes to its hour, ms */
+const SETTLE_MS = 450;
+
+/** (p-wyoming) The page without its scenes: the open stretches (_room.ts OPEN), which hold nothing but the ground the
+ *  room draws, close up, so no whole screen of plain olive stands where a scene would have been (the ride's title and
+ *  the link to the next room stay, in the flow). ?plain=old: the stretches left open, as before. */
+function plainPage(root: HTMLElement, q: URLSearchParams): void {
+  root.dataset.wy = 'none';
+  if (q.get('plain') !== 'old') root.dataset.wyPlain = '1';
+}
+
+function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boolean, arrived?: Promise<void>): void {
+  const cover = document.getElementById('cover') as HTMLImageElement | null;
+  const figure = cover?.closest<HTMLElement>('figure') ?? null;
+  const rail = root.querySelector<HTMLElement>('.rail');
+  const scroll = root.querySelector<HTMLElement>('.scroll');
+  if (!cover || !scroll) return;
+  const desktop = matchMedia('(min-width: 960px)').matches;
+  const railW = desktop && rail ? rail.getBoundingClientRect().width : 0;
+  // the x-range the rail's words can stand in: its inner block's content box (the fixed rail, so window px)
+  const inner = rail?.querySelector<HTMLElement>('.rail__inner') ?? rail;
+  let words = { left: 28, right: Math.max(60, railW - 28) };
+  if (inner && railW > 0) { const r = inner.getBoundingClientRect(), cs = getComputedStyle(inner); words = { left: r.left + parseFloat(cs.paddingLeft), right: r.right - parseFloat(cs.paddingRight) }; }
+  const inks = rail && railW > 0 ? createInks(rail, document.querySelector<HTMLElement>('[data-chapter-rail]')) : null;
+  const col = scroll.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  // The first screen (seventh builder; he asked for the placement every other room uses): the
+  // photograph stands in the column, its left edge at the rail's right, on the page (it scrolls like any other); the
+  // rail stands on the page's plain ground tone (#wy-railground, the page's own colour). At the first scroll, if the
+  // scene is ready, `grow(true)` takes the photograph to the whole window: the figure is fixed over the window and
+  // moved right by the rail's width, the picture inside it placed where the column showed it, and both transforms run
+  // to none on the compositor (GROW ms); the move's clock starts after. `grow(false)` is the way back.
+  // (r10-wyroom) and the bar stands on the same tone: the panel's second layer is the band from the window's top to
+  // the photograph's (the site bar's 56 px), the whole width, so the strips drawn under the photograph (the river at
+  // the page's top) are not seen through the bar before the move; grow hides the panel with the rail's column.
+  const panel = document.getElementById('wy-railground');
+  // (review 10) and the site bar's shade (SiteBar.astro, over="scene") off while that tone stands under it: on at the
+  // grow to the whole window (the scene comes under the bar), off again at the way back. ?barground=old: always on.
+  const bar = document.querySelector<HTMLElement>('[data-sitebar]');
+  const shade = (on: boolean): void => { if (bar) bar.dataset.shade = on || q.get('barground') === 'old' ? 'on' : 'off'; };
+  shade(false);
+  const barH = figure?.parentElement ? Math.max(0, Math.round(figure.parentElement.getBoundingClientRect().top + window.scrollY)) : 0;
+  // (call 8c) where the column is capped short of the window's width and centred right of the rail (Room.astro,
+  // --col-x), the tone stands in the gaps either side of the photograph too: the first layer to the column's left edge
+  // (the rail's width elsewhere), a third over the gap at its right (none elsewhere)
+  const gapR = Math.max(0, document.documentElement.clientWidth - col.right);
+  if (panel) {
+    panel.style.setProperty('--wy-rail', `${railW > 0 ? col.left : 0}px`);
+    panel.style.setProperty('--wy-gap', `${gapR > 0.5 ? gapR : 0}px`);
+    panel.style.setProperty('--wy-bar', q.get('barground') === 'old' ? '0px' : `${barH}px`);
+    panel.hidden = railW <= 0;
+  }
+  const GROW = 500, EASE = 'cubic-bezier(0.45, 0, 0.2, 1)';
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // the rail's ground under its words on the first screen: the plain tone (rgb(111, 106, 85)), then the photograph
+  const plain = { top: 0, h: window.innerHeight, lo: 0.143, hi: 0.143, sl: 1, sd: 0, mean: [111, 106, 85] as [number, number, number] };
+  const coverBand = (full: boolean): void => {
+    if (!inks) return;
+    if (!full || !cover.naturalWidth) return inks.setCover(plain);
+    const W = window.innerWidth, H = window.innerHeight, s = Math.max(W / cover.naturalWidth, H / cover.naturalHeight);
+    const x0 = (W - cover.naturalWidth * s) / 2, y0 = (H - cover.naturalHeight * s) / 2;
+    inks.setCover(measure(cover, -x0 / s, -y0 / s, railW / s, H / s, 0, H) ?? plain);
+  };
+  coverBand(false);
+  let growRun = 0;
+  const anims: Animation[] = [];
+  const grow = async (full: boolean): Promise<void> => {
+    const run = ++growRun;
+    for (const a of anims.splice(0)) a.cancel();
+    if (!figure || railW <= 0 || !cover.naturalWidth) return;
+    const W = document.documentElement.clientWidth, H = document.documentElement.clientHeight, iw = cover.naturalWidth, ih = cover.naturalHeight;
+    // the column the photograph stands in: from the rail's right to the window's, or capped and centred between them
+    // on a wide window (call 8c: Room.astro, --col-x)
+    const c = scroll.getBoundingClientRect(), colL = c.left, colW = c.width;
+    const s0 = Math.max(W / iw, H / ih), s1 = Math.max(colW / iw, H / ih);
+    const x0 = (W - iw * s0) / 2, y0 = (H - ih * s0) / 2;
+    // where the column's block stands in the window (under the site bar, components/SiteBar.astro: 56 px down at the top)
+    const top0 = figure.parentElement ? Math.round(figure.parentElement.getBoundingClientRect().top) : 0;
+    // over the window, the picture laid out at its whole-window size; `rest` puts both where the column shows them
+    figure.style.cssText += `;position:fixed;left:0;top:0;width:${W}px;height:${H}px;right:auto;bottom:auto`;
+    cover.style.cssText += `;position:absolute;left:${x0}px;top:${y0}px;width:${iw * s0}px;height:${ih * s0}px;max-width:none;object-fit:fill;transform-origin:0 0`;
+    const restF = `translate(${colL}px, ${top0}px)`, restI = `translate(${(colW - iw * s1) / 2 - x0}px, ${(H - ih * s1) / 2 - y0}px) scale(${s1 / s0})`;
+    const frames = (rest: string): Keyframe[] => (full ? [{ transform: rest }, { transform: 'none' }] : [{ transform: 'none' }, { transform: rest }]);
+    // a column short of the window's right: at rest the window-wide figure would show the picture's crop in the gap
+    // beyond it (from 2560 x 1440 and narrower the figure's right edge is past the window's), so its clip is the
+    // column's there and opens to the window with the move
+    const clipR = W - colL - colW > 0.5 ? W - colW : 0;
+    const figFrames = (): Keyframe[] => {
+      const k = frames(restF);
+      if (clipR > 0) for (const f of k) f.clipPath = f.transform === 'none' ? 'inset(0px 0px 0px 0px)' : `inset(0px ${clipR}px 0px 0px)`;
+      return k;
+    };
+    if (!full && panel) panel.hidden = false;
+    shade(full);
+    if (full) coverBand(true);
+    if (!still) {
+      const opts: KeyframeAnimationOptions = { duration: GROW, easing: EASE, fill: 'both' };
+      anims.push(figure.animate(figFrames(), opts), cover.animate(frames(restI), opts));
+      await Promise.all(anims.map((a) => a.finished)).catch(() => undefined);
+      if (run !== growRun) return;
+    }
+    if (full) { for (const a of anims.splice(0)) a.cancel(); if (panel) panel.hidden = true; return; }
+    // back in the column: the layout's own place again (the same picture, the same pixels)
+    for (const k of ['position', 'left', 'top', 'width', 'height', 'right', 'bottom']) figure.style.removeProperty(k);
+    for (const k of ['position', 'left', 'top', 'width', 'height', 'max-width', 'object-fit', 'transform-origin']) cover.style.removeProperty(k);
+    for (const a of anims.splice(0)) a.cancel();
+    coverBand(false);
+  };
+  // The ground's height: the page down to the colophon (October 21, 2026: the room ends, as every room does, with its
+  // colophon and the way on, on the page's plain olive under the ground; ?end=old hides it and the ground is the whole
+  // page, as before). The ground's last window, where the ending tilts to the range, is the window above it.
+  const colophon = root.querySelector<HTMLElement>('#colophon');
+  const colTop = colophon && colophon.getClientRects().length ? Math.round(colophon.getBoundingClientRect().top + window.scrollY) : 0;
+  const height = colTop > 0 ? colTop : document.documentElement.scrollHeight;
+  const sections = (): Record<string, [number, number]> =>
+    Object.fromEntries([...root.querySelectorAll<HTMLElement>('section[data-visit]')].map((s) => { const r = s.getBoundingClientRect(); return [s.id, [Math.round(r.top + scrollY), Math.round(r.bottom + scrollY)]]; }));
+  Object.assign(window as unknown as Record<string, unknown>, { __wyRoom: { height, railW, words, column: [col.left, col.width], sections, heightNow: () => document.documentElement.scrollHeight } });
+  const skip = q.get('tilt') === '0';
+  // (wyend) The ground's edge over the olive: the sage goes into it as into a low haze over the ground's last few
+  // hundred px (_edge.ts), over the strips and the ending's picture alike, under the rail. ?wyedge=old: the straight
+  // line, as before; ?wyedge=lakes: the edge's first version.
+  const edge = colTop > 0 && q.get('wyedge') !== 'old' && root.parentElement
+    ? mountEdge({ foot: colTop, width: document.documentElement.clientWidth, height: window.innerHeight, words: railW > 0 ? words : undefined, parent: root.parentElement, before: root, look: q.get('wyedge') })
+    : null;
+  // the river ends where the bank's rows begin: the water's east edge, at the photographs' right edge (it runs
+  // obliquely: further left it ends sooner, under the fishing row), arrives just above the caterpillar's slot
+  const cat = scroll.querySelector<HTMLElement>('[data-slot="caterpillar"]');
+  const waterEnd = cat && desktop ? { x: col.right - 24, y: cat.getBoundingClientRect().top + scrollY - 24 } : undefined;
+  // the ordinary sage begins under the caterpillar photograph (the frame after the strip), a little past its middle:
+  // the open band the drawn caterpillar crosses holds the cleared bank and its few big shrubs, and nothing else
+  const catPhoto = cat?.nextElementSibling?.querySelector<HTMLElement>('img');
+  const sageLine = catPhoto && desktop ? ((r) => (r.height > 0 ? r.top + scrollY + r.height * 0.55 : undefined))(catPhoto.getBoundingClientRect()) : undefined;
+  // the ride's title, in the scene: its ink from the painted ground under its words. At its size 3:1 is the measure:
+  // the light ink keeps that on ground whose luminance is under 0.287, so light unless the ground's mean is over it
+  const titleEl = scroll.querySelector<HTMLElement>('[data-wy-title]');
+  const titleBox = (): { x: number; y: number; w: number; h: number } | null => { if (!titleEl) return null; const r = titleEl.getBoundingClientRect(); return r.width > 0 ? { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height } : null; };
+  const titleShare = new Map<number, [number, number, number]>();
+  const titleInk = (k: number, top: number, h: number, canvas: HTMLCanvasElement): void => {
+    const b = titleBox();
+    if (!titleEl || !b || top + h <= b.y || top >= b.y + b.h) return;
+    const y0 = Math.max(b.y, top), y1 = Math.min(b.y + b.h, top + h);
+    const m = measure(canvas, b.x * dpr, (y0 - top) * dpr, b.w * dpr, (y1 - y0) * dpr, y0, y1 - y0);
+    if (!m) return;
+    titleShare.set(k, [lum(m.mean[0], m.mean[1], m.mean[2]), m.hi, y1 - y0]);
+    let Y = 0, hi = 0, n = 0;
+    for (const [l, h97, w] of titleShare.values()) { Y += l * w; hi = Math.max(hi, h97); n += w; }
+    titleEl.dataset.wyInk = Y / n > 0.287 ? 'dark' : 'light';
+    Object.assign(window as unknown as Record<string, unknown>, { __wyTitle: { mean: Y / n, hi, ink: titleEl.dataset.wyInk } });
+  };
+  // the rail's block in the window (it is fixed): its words' x-range, from its first line's top to its last line's foot
+  const block = (): { x: number; y: number; w: number; h: number } | null => {
+    if (!inner || railW <= 0) return null;
+    let y0 = 1e9, y1 = -1e9;
+    for (const e of inner.querySelectorAll<HTMLElement>('h1, p, li, summary, svg, text')) { const r = e.getBoundingClientRect(); if (r.width > 0 && r.height > 0) { y0 = Math.min(y0, r.top); y1 = Math.max(y1, r.bottom); } }
+    if (y1 <= y0) return null;
+    return { x: words.left, y: y0, w: words.right - words.left, h: y1 - y0 };
+  };
+  // the evening (lab/_wyoming-room-night.ts): through the ride's last rows the day goes to the low sun, sunset, blue
+  // dusk, and it is night as #fire's open stretch arrives; the fire stands in that stretch, in the column's middle
+  {
+    const H = document.documentElement.clientHeight;
+    const open = scroll.querySelector<HTMLElement>('[data-slot="open-fire"]');
+    const r = open?.getBoundingClientRect();
+    if (r && r.height > 0 && desktop) {
+      const top = r.top + scrollY;
+      const fire = { x: col.left + col.width * 0.5, y: top + r.height * 0.6 };
+      // (tenth builder; at his third scroll he noted that all his photographs were taken by day) No night on the page. The ground
+      // is full day to the foot of the row that holds "Talking with a wrangler" (the last row before the fire's open
+      // stretch); from there the sun gets lower, and it is sunset a little above the fire and stays so to the foot.
+      // ?night=full: the evening as first built (low sun, sunset, dusk, night under the moon).
+      const talk = [...scroll.querySelectorAll<HTMLImageElement>('figure.photo img')].filter((i) => /talking with a wrangler/i.test(i.alt)).pop();
+      const from = talk ? talk.getBoundingClientRect().bottom + scrollY : top;
+      const to = Math.max(from + 0.4 * H, fire.y - 0.12 * H);
+      if (q.get('night') === 'full') setEvening({ stops: [top - 3.7 * H, top - 2.7 * H, top - 1.8 * H, top - 0.95 * H, top - 0.2 * H], fire, full: true });
+      else setEvening({ stops: [from, from + (to - from) * 0.5, to, to + 1e6, to + 2e6], fire });
+    } else setEvening(null);
+  }
+  root.dataset.wy = 'loading';
+  if (inks) window.addEventListener('scroll', inks.update, { passive: true });
+  // Under the ground's foot the rail stands on the plain olive, as on the first screen, where only the light ink holds
+  // (no dark ink reaches 4.5:1 on it): each of the rail's lines whose middle is under the ground's edge takes the light
+  // ink ([data-wy-foot-ink], _Wyoming.astro). The lines still over the ground keep the ink chosen from it: under the
+  // rail the strips carry the riders' track, pale dust down to the foot, where the dark ink holds. And going on
+  // down from the ending, its picture (laid on the page over the ground's last window, lab/_wyoming-room-ending.ts) goes
+  // up under the rail: a line over its land (from the far forest under the range down: the trees, the sage at sunset)
+  // takes the light ink too, which holds there and the dark does not; over its sky and the range the rail's ink stands.
+  // The line between is in his bend pose, where the ending ends (BEND_POSE: its horizon through the lens the window
+  // gives it, as the room's move does), 4.7 degrees over the horizon: measured on the held frame at 2000 x 1200 (rows
+  // over it hold the dark ink on 79 to 100 % of their pixels, rows under it the light on 69 to 100 %).
+  if (inner && railW > 0 && colTop > 0) {
+    // (and the chapter card's names, at the rail's foot in the same column: _Wyoming.astro)
+    const footLines = [...inner.querySelectorAll<HTMLElement>('h1, p, li, summary, .wy-rail__day'), ...document.querySelectorAll<HTMLElement>('.chapters__link')];
+    const inkEdge = edge?.inkEdge;
+    const islandEl = document.getElementById('island');
+    const LAND_DEG = 4.7;
+    const horizon = (): number => {
+      const H = window.innerHeight, f = BEND_POSE.focalPx * Math.max(window.innerWidth / BEND_POSE.width, H / BEND_POSE.height);
+      // (pitch under 0 looks down: the horizon above the middle); then up to where the land begins
+      return H / 2 + f * Math.tan((BEND_POSE.pitch * Math.PI) / 180) - f * Math.tan((LAND_DEG * Math.PI) / 180);
+    };
+    Object.assign(window as unknown as Record<string, unknown>, { __wyFootInk: { horizon } });
+    let any = false;
+    const footInk = (): void => {
+      // (wyend) the edge where the olive covers most of the rail's words' column, in the soft edge (_edge.ts)
+      const edge = (inkEdge ?? colTop) - window.scrollY;
+      const scene = islandEl && document.documentElement.dataset.wyEnding === 'on' ? islandEl.getBoundingClientRect() : null;
+      const sceneUp = scene && scene.top < 0.5 ? scene : null; // (held at the foot, or gone up the page)
+      if (edge > window.innerHeight && !sceneUp && !any) return;
+      any = false;
+      const hz = sceneUp ? sceneUp.top + horizon() : Infinity;
+      for (const e of footLines) {
+        const r = e.getBoundingClientRect();
+        const mid = (r.top + r.bottom) / 2;
+        // over the ending's picture (wherever it stands in the window): light only over its land
+        const overScene = scene !== null && scene.bottom > 0 && mid >= scene.top && mid < scene.bottom;
+        const light = r.height > 0 && (overScene ? sceneUp !== null && mid > hz : mid > edge);
+        if (light) { any = true; if (e.dataset.wyFootInk === undefined) e.dataset.wyFootInk = ''; } else if (e.dataset.wyFootInk !== undefined) delete e.dataset.wyFootInk;
+      }
+    };
+    footInk();
+    window.addEventListener('scroll', footInk, { passive: true });
+    new MutationObserver(footInk).observe(document.documentElement, { attributes: true, attributeFilter: ['data-wy-ending'] });
+  }
+  // (wyfilm) the first scroll's move as a film (lab/_wyoming-room-film.ts), fetched now while the photograph is up, laid
+  // beside the engine's window; null (the live move) where no film holds this window's part, or ?wyfilm=0
+  const islandEl = document.getElementById('island');
+  const film = islandEl?.parentElement && !skip ? mountFilm(islandEl.parentElement, { W: window.innerWidth, H: window.innerHeight, dpr: Math.min(window.devicePixelRatio || 1, 2), waterEnd }, q) : null;
+  Object.assign(window as unknown as Record<string, unknown>, { __wyFilm: film });
+  startRoom({
+    film,
+    v0: film?.v0,
+    rideEl: document.getElementById('wy-ground') as HTMLElement,
+    height,
+    boxes: false,
+    rail: railW > 0 ? words : undefined,
+    waterEnd,
+    sageLine,
+    // (r10-wymount) the room starts while the arrival's move is still running on the compositor (afterLaunch): a
+    // scroll kept from the arrival, or made in it, grows the photograph once the overlay has gone, not under it
+    grow: arrived ? async (full: boolean) => { await arrived; return grow(full); } : grow,
+    intent,
+    skipMove: skip,
+    // the photographs (opaque over the ground): the river's water is not painted under them
+    covers: () => [...scroll.querySelectorAll<HTMLElement>('figure.photo img')].map((i) => { const r = i.getBoundingClientRect(); return { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height }; }).filter((r) => r.w > 0 && r.h > 0),
+    // over the river: the ink by the water under the rail's words (and, only with ?calm=1, the dark slick under them, which he objected to)
+    onRiver: (river) => {
+      if (!inks) return;
+      let riverEnd = Infinity;
+      const lay = (): void => {
+        if (q.get('calm') !== '1') return;
+        if (window.scrollY > riverEnd) return;
+        const b = block();
+        river.setCalm(b ? [{ x: b.x - 14, y: b.y - 12, w: b.w + 28, h: b.h + 24 }] : []);
+      };
+      lay();
+      window.addEventListener('scroll', lay, { passive: true });
+      window.addEventListener('resize', lay);
+      new MutationObserver(lay).observe(rail as HTMLElement, { subtree: true, childList: true, characterData: true });
+      // the share of a window rectangle that stands over water (deeper than `deep`, m)
+      const wetShare = (x: number, y: number, w: number, h: number, deep = 0.1): number => {
+        let wet = 0, n = 0;
+        for (let j = 0; j <= 4; j++) for (let i = 0; i <= 4; i++) { n++; if (river.at(x + (w * i) / 4, window.scrollY + y + (h * j) / 4).depth > deep) wet++; }
+        return wet / n;
+      };
+      // where the waterline crosses the block, each line takes the ink of what is under it (light on the slicked
+      // water, dark on the bar and the bank); with the block all on water or all off it, the rail's one ink stands
+      const lines = (): HTMLElement[] => [...(inner as HTMLElement).querySelectorAll<HTMLElement>('h1, p, li, summary, .wy-rail__day')];
+      let own: HTMLElement[] = [];
+      const perLine = (mixed: boolean): void => {
+        for (const e of own) { e.style.removeProperty('--ink'); e.style.removeProperty('--ink-muted'); e.style.removeProperty('--accent'); }
+        own = [];
+        if (!mixed) return;
+        for (const e of lines()) {
+          const r = e.getBoundingClientRect();
+          if (r.width <= 0 || r.height <= 0) continue;
+          const k = wetShare(r.left, r.top, r.width, r.height) >= 0.5 ? LIGHT : DARK;
+          e.style.setProperty('--ink', k.ink); e.style.setProperty('--ink-muted', k.muted); e.style.setProperty('--accent', k.accent);
+          own.push(e);
+        }
+      };
+      // the chapter card's names, at the rail's foot below the block: over the river each takes the ink of what is
+      // under it, as a line does where the waterline crosses the block (the block can stand all on water while the
+      // foot stands on the bar); off the water the rail's one ink stands (_ink.ts gives it to the card). Water reads
+      // dark only where it is deep (1.2 to 1.6 m under the card at the bend, measured at 2000 x 1200): over the
+      // shallows the pale stones show through (0.2 to 0.4 m), and the dark ink holds there (NAME_DEEP)
+      const NAME_DEEP = 0.6;
+      const names = [...document.querySelectorAll<HTMLElement>('.chapters__link')];
+      const card = document.querySelector<HTMLElement>('[data-chapter-rail]');
+      let named = false;
+      const nameInks = (blockWet: number): void => {
+        const ws = names.map((a) => { const r = a.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? wetShare(r.left, r.top, r.width, r.height, NAME_DEEP) : 0; });
+        if (blockWet <= 0 && !ws.some((w) => w > 0)) {
+          if (named) {
+            for (const a of names) { a.style.removeProperty('--ink'); a.style.removeProperty('--ink-muted'); a.style.removeProperty('--accent'); delete a.dataset.nameInk; }
+            if (card && rail?.dataset.wyInk) card.dataset.names = rail.dataset.wyInk;
+          }
+          named = false;
+          return;
+        }
+        const sides = new Set<string>();
+        names.forEach((a, i) => {
+          const light = ws[i] >= 0.5;
+          const k = light ? LIGHT : DARK;
+          a.style.setProperty('--ink', k.ink); a.style.setProperty('--ink-muted', k.muted); a.style.setProperty('--accent', k.accent);
+          a.dataset.nameInk = '';
+          sides.add(light ? 'light' : 'dark');
+        });
+        // the card's breath of a veil toward the names' side, none where they stand on both (ChapterRail.astro)
+        if (card) card.dataset.names = sides.size === 1 ? [...sides][0] : 'none';
+        named = true;
+      };
+      inks.setWater(() => {
+        const b = block();
+        if (!b) return null;
+        const wet = wetShare(b.x, b.y, b.w, b.h);
+        perLine(wet > 0 && wet < 1);
+        nameInks(wet);
+        if (wet === 0) { if (riverEnd === Infinity && window.scrollY > 400) riverEnd = window.scrollY + 200; return null; }
+        return wet;
+      });
+    },
+    onState: (state, free) => {
+      root.dataset.wy = free ? 'free' : state;
+      // the photograph out of the layout once the page is on the ground, so the caption does not go on naming it
+      // (free: the page was scrolled before the scene was ready; the photograph stays where it is and scrolls)
+      if (figure && !free) figure.style.display = state === 'end' ? 'none' : '';
+      // past the move the page's own ground is under the bar and the rail (grow(true) has hidden the panel already;
+      // the reduced motion's cut and ?tilt=0 come here without it); a free page keeps it while the photograph is up
+      if (panel && state === 'end' && !free) panel.hidden = true;
+      if (free || state === 'end') shade(true);
+      inks?.onCover(state === 'cover' || state === 'loading');
+    },
+    // the rail's band: the pixels under its words' range only (the track lies there; the sage beside it is not under any word)
+    onPicture: (k, top, h, canvas) => { inks?.add(k, measure(canvas, words.left * dpr, 0, (words.right - words.left) * dpr, canvas.height, top, h)); titleInk(k, top, h, canvas); },
+  }).catch((e) => {
+    edge?.remove();
+    plainPage(root, q);
+    if ((e as Error)?.name === NO_WEBGPU) console.info((e as Error).message);
+    else console.error(e);
+  });
+}
+
+/** (October 12, 2026) Coming down from the island, Room.astro's arrival holds his photograph over the window and then
+ *  moves it into the cover's place in the column (850 ms on the animation clock). The island's mount and the first
+ *  strips are long tasks on the main thread: started at once, they left that move two frames (headless, 2000x1200
+ *  2x: the window still from 1.2 to 2.5 s after the room's load, then the photograph already in the column). So
+ *  the ground waits for the arrival's overlay to go (at most 4 s). Any other way in shows no overlay and waits for
+ *  nothing. ?arrivalWait=0: start at once, as before. */
+function afterArrival(q: URLSearchParams): Promise<void> {
+  const el = document.querySelector<HTMLElement>('[data-arrival]');
+  if (!el || el.hidden || q.get('arrivalWait') === '0') return Promise.resolve();
+  return new Promise((done) => {
+    const mo = new MutationObserver(() => { if (el.hidden) finish(); });
+    const timer = window.setTimeout(() => finish(), 4000);
+    const finish = (): void => { mo.disconnect(); window.clearTimeout(timer); done(); };
+    mo.observe(el, { attributes: true, attributeFilter: ['hidden'] });
+  });
+}
+
+/** (r10-wymount) The room starts as soon as the arrival's move is SET GOING on the compositor (Room.astro, COMPOSITED:
+ *  `data-arrival-launched`, about 0.1 to 0.3 s after the room's first frame, before the move's hold is out), not when
+ *  the overlay goes (some 1.5 s after the first frame): the island's mount, whose steps hold the page's thread for up
+ *  to a second, then runs under the arrival without stopping its move (the move's frames are the compositor's). A
+ *  way in with no overlay, or an arrival that is not composited (a fade, ?arrival=old's colour), waits as before.
+ *  ?wymount=old: the room waits for the overlay to go, as before (afterArrival). */
+function afterLaunch(q: URLSearchParams): Promise<void> {
+  const el = document.querySelector<HTMLElement>('[data-arrival]');
+  if (!el || el.hidden || el.dataset.arrivalMove !== 'compositor') return afterArrival(q);
+  return new Promise((done) => {
+    const ok = (): boolean => el.hidden || el.dataset.arrivalLaunched === '1';
+    if (ok()) return done();
+    const mo = new MutationObserver(() => { if (ok()) finish(); });
+    const timer = window.setTimeout(() => finish(), 4000);
+    const finish = (): void => { mo.disconnect(); window.clearTimeout(timer); done(); };
+    mo.observe(el, { attributes: true, attributeFilter: ['hidden', 'data-arrival-launched'] });
+  });
+}
+
+/** (r10-wyroom) While an arrival's overlay is up the page is held at its top: a wheel, a touch or a key that would
+ *  scroll is cancelled. Before, the page scrolled under the overlay (the photograph followed the cover up and the
+ *  rows came in on the plain olive, so to Jack the photographs appeared abruptly), and then the room's
+ *  start (lab/_wyoming-room.ts, scrollTo(0, 0)) threw it back to the top. Released once the room's own hold is on
+ *  (startRoom holds from its start, ?nearly=start). ?arrivalHold=0: not held, as before.
+ *  (r10-wyfast) A scroll down made while held is KEPT (`intent`) and handed to the room, which answers it as soon as it
+ *  starts (the photograph grows, the move plays once the scene is ready); before, it was lost, and the room sat on
+ *  its photograph until another scroll (headless: a scroll in the arrival's first 1.5 s never got its move).
+ *  ?wyfast=old: not kept. */
+function holdArrival(q: URLSearchParams): { release: () => void; intent: () => boolean } {
+  const el = document.querySelector<HTMLElement>('[data-arrival]');
+  let intent = false;
+  if (!el || el.hidden || q.get('arrivalHold') === '0') return { release: () => undefined, intent: () => false };
+  const keep = q.get('wyfast') !== 'old';
+  const KEYS = new Set(['ArrowDown', 'PageDown', 'End', 'ArrowUp', 'PageUp', 'Home', 'Space']), DOWN = new Set(['ArrowDown', 'PageDown', 'End']);
+  let touchY: number | null = null;
+  const stop = (e: Event): void => {
+    if (e instanceof WheelEvent && e.ctrlKey) return;
+    if (e.cancelable) e.preventDefault();
+    if (e instanceof WheelEvent && e.deltaY > 0) intent ||= keep;
+    if (typeof TouchEvent !== 'undefined' && e instanceof TouchEvent) { const y = e.touches[0]?.clientY ?? null; if (touchY !== null && y !== null && y - touchY < -8) intent ||= keep; touchY ??= y; }
+  };
+  const keys = (e: KeyboardEvent): void => {
+    if (e.metaKey || e.ctrlKey || e.altKey || !KEYS.has(e.code)) return;
+    e.preventDefault();
+    if (DOWN.has(e.code) || (e.code === 'Space' && !e.shiftKey)) intent ||= keep;
+  };
+  const top = (): void => { if (window.scrollY !== 0) window.scrollTo(0, 0); };
+  window.addEventListener('wheel', stop, { passive: false });
+  window.addEventListener('touchmove', stop, { passive: false });
+  window.addEventListener('keydown', keys);
+  window.addEventListener('scroll', top, { passive: true });
+  const release = (): void => {
+    window.removeEventListener('wheel', stop);
+    window.removeEventListener('touchmove', stop);
+    window.removeEventListener('keydown', keys);
+    window.removeEventListener('scroll', top);
+  };
+  return { release, intent: () => intent };
+}
+
+/** (r10-wyfast; Jack, review 10: a fast scroll outran the loading, and photographs went undrawn) The photographs ahead of the scroll are asked for and decoded before they
+ *  arrive, by the scroll's speed: within max(1.5 windows, 1.2 s of travel) ahead (and a window behind) each is fetched
+ *  at once (its loading lazy made eager), and within max(1.5 windows, 0.6 s of travel) decoded (img.decode()), so
+ *  Chrome does not meet it undecoded at the window's edge. And a row the staggered arrival (room-client.ts) still
+ *  holds back is let in at once (no fade, no rise) when a fast scroll (over 1,500 px/s) would bring it into the
+ *  window within 1.2 s, so a fast scroll never shows a photograph see-through (a fade begun ahead was overtaken: the
+ *  scroll speeds up through a fling). At an ordinary pace the arrival is as it was. ?wyfast=old: none of this. */
+function aheadOfScroll(root: HTMLElement): void {
+  const imgs = [...root.querySelectorAll<HTMLImageElement>('.scroll figure.photo img')];
+  const rows = [...root.querySelectorAll<HTMLElement>('[data-arrive-target]')];
+  const FAST = 1500, FETCH_S = 1.2, DECODE_S = 0.6;
+  // page boxes, measured once and again after a resize (the photographs hold their boxes from their aspect ratios)
+  let boxes: Map<HTMLElement, [number, number]> | null = null;
+  const box = (el: HTMLElement): [number, number] => {
+    boxes ??= new Map();
+    let b = boxes.get(el);
+    if (!b) { const r = el.getBoundingClientRect(); b = [r.top + window.scrollY, r.bottom + window.scrollY]; boxes.set(el, b); }
+    return b;
+  };
+  window.addEventListener('resize', () => { boxes = null; });
+  // (p-wyoming) and when the plain page closes up the open stretches (the boxes below them move up)
+  new MutationObserver(() => { boxes = null; }).observe(root, { attributes: true, attributeFilter: ['data-wy-plain'] });
+  const fetched = new WeakSet<HTMLImageElement>(), decoded = new WeakSet<HTMLImageElement>();
+  let lastY = window.scrollY, lastT = performance.now(), v = 0, queued = false;
+  const tick = (): void => {
+    queued = false;
+    const y = window.scrollY, t = performance.now(), dt = t - lastT;
+    if (dt > 0) { const now = ((y - lastY) / dt) * 1000; const a = Math.min(1, dt / 60); v = v + (now - v) * a; }
+    lastY = y; lastT = t;
+    const H = document.documentElement.clientHeight, sp = Math.abs(v), down = v >= 0;
+    const span = (s: number): [number, number] => { const d = Math.max(1.5 * H, sp * s); return down ? [y - H, y + H + d] : [y - d, y + 2 * H]; };
+    const [f0, f1] = span(FETCH_S), [d0, d1] = span(DECODE_S);
+    for (const img of imgs) {
+      if (decoded.has(img)) continue;
+      const [a, b] = box(img);
+      if (b < f0 || a > f1) continue;
+      if (!fetched.has(img)) { fetched.add(img); if (img.loading === 'lazy') img.loading = 'eager'; }
+      if (b >= d0 && a <= d1) { decoded.add(img); img.decode?.().catch(() => undefined); }
+    }
+    if (sp < FAST) return;
+    for (const el of rows) {
+      if (el.dataset.arrive !== 'pending') continue;
+      const [a, b] = box(el);
+      const dist = down ? a - (y + H) : y - b;
+      if (dist > sp * FETCH_S || (down ? b < y : a > y + H)) continue;
+      el.style.transition = 'none';
+      el.dataset.arrive = 'in';
+      void el.offsetWidth;
+      requestAnimationFrame(() => el.style.removeProperty('transition'));
+    }
+  };
+  window.addEventListener('scroll', () => { if (!queued) { queued = true; requestAnimationFrame(tick); } }, { passive: true });
+  queued = true;
+  requestAnimationFrame(tick); // the first rows under the first screen, before any scroll
+  Object.assign(window as unknown as Record<string, unknown>, { __wyAhead: { get v() { return v; } } });
+}
+
+export function mountWyoming(): void {
+  const q = new URLSearchParams(location.search);
+  const root = document.querySelector<HTMLElement>('.room[data-room="wyoming"]');
+  if (root && q.get('wyfast') !== 'old') aheadOfScroll(root);
+
+  const cat = document.querySelector<HTMLElement>('[data-slot="caterpillar"]');
+  if (cat && q.get('cat') !== '0') createCaterpillar(cat, { title: false, ghost: true });
+
+  // (after the caterpillar: its strip has its height, so the page's height is the layout's)
+  if (root && q.get('ground') !== '0') {
+    const hold = holdArrival(q);
+    // (p-wyoming) the probe runs beside the arrival's wait; the ground starts on a yes, the page is plain on a no
+    const can: Promise<boolean> = q.get('plain') === 'old' ? Promise.resolve(true) : roomGpu();
+    // (wyseam, October 29) the ground is laid from the page's places (the river's end, the sage, the fire, the seam),
+    // so it is measured once the page's fonts are in: a face that came later moved the rows under a ground already
+    // laid. At most 1.5 s.
+    const fonts: Promise<unknown> = Promise.race([document.fonts?.ready ?? Promise.resolve(), new Promise((r) => setTimeout(r, 1500))]);
+    const go = (arrived?: Promise<void>) => ([, ok]: [void, boolean, unknown]): void => {
+      if (ok) mountGround(root, q, hold.intent, arrived);
+      else plainPage(root, q);
+      hold.release();
+    };
+    if (q.get('wymount') === 'old') void Promise.all([afterArrival(q), can, fonts]).then(go());
+    else { const arrived = afterArrival(q); void Promise.all([afterLaunch(q), can, fonts]).then(go(arrived)); }
+  }
+  else if (root) plainPage(root, q);
+
+  const host = document.querySelector<HTMLElement>('[data-slot="rail-day"]');
+  const times = JSON.parse(document.querySelector('[data-wy-times]')?.textContent ?? '{}') as Record<string, number>;
+  if (!root || !host || q.get('day') === '0' || !matchMedia('(min-width: 960px)').matches) return;
+  import('../../lab/_wyoming-day')
+    .then(({ createDay }) => {
+      const first = times[root.dataset.active ?? ''] ?? Object.values(times)[0];
+      const day = createDay(host, { instant: first, draft: false });
+      let shown = first;
+      let timer = 0;
+      const sync = () => {
+        const ms = times[root.dataset.active ?? ''];
+        if (ms === undefined || ms === shown) return;
+        shown = ms;
+        day.setInstant(ms);
+      };
+      new MutationObserver(() => {
+        clearTimeout(timer);
+        timer = window.setTimeout(sync, SETTLE_MS);
+      }).observe(root, { attributes: true, attributeFilter: ['data-active'] });
+      Object.assign(window as unknown as Record<string, unknown>, { __wyDay: day });
+    })
+    .catch((e) => console.error(e));
+}

@@ -1,0 +1,219 @@
+---
+// The night-sky slot (SLOTS.nightSky): the gap between the opener and the desert. The star-trail story sits straight
+// under the opener (NIGHT_STORY_TOP_VH down): IMG_1617 first, the clip of the stack building beside it, then the words.
+// Under it, NIGHT_SKY_VH of open sky ([data-sts-night-open]): the drawn sky's title moment, the stars turning round the
+// pole, the dawn and the dunes down to the sand. The open sky above the dunes can be dragged ([data-sts-sky-drag]): the
+// sky turns with the pointer and the hour is read out beside it ([data-sts-sky-hour]); a quiet line says so once the
+// title has gone ([data-sts-sky-hint]). The ground (_ground.ts) paints the sky's colours from
+// _night-sky-field.ts; the drawn sky (_night-sky.ts) puts its one canvas in the host ([data-sts-slot="night-sky"], the
+// whole gap) and draws the trails and the dunes over that ground, faint behind the story.
+import RoomClip from '../../../components/room/RoomClip.astro';
+import Pic from './_Pic.astro';
+import Draft from './_Draft.astro';
+import clips from './_media/clips.json';
+import { CAMP } from './_records';
+import { STAR_NIGHT, NIGHT_SKY_VH, NIGHT_STORY_TOP_VH, PHOTO, STAR_CLIP, STAR_CLIP_POSTER, sandToSeaRoom } from './_room';
+import { TITLE_WINDOW } from './_night-sky-field';
+
+const MEDIA = import.meta.glob<string>('./_media/*.{mp4,jpg}', { eager: true, query: '?url', import: 'default' });
+const c = clips.clips.find((x) => x.id === STAR_CLIP)!;
+const room = sandToSeaRoom();
+// the brief's draft (docs/photography-run/rooms/sand-to-sea.md, "The two stories"), verbatim
+const DRAFT = 'The Sahara, south-east of Zagora, 3 April 2025. About 350 exposures of the sky over the camp, stacked. The clip is the stack as it builds.';
+const deg = (x: number, p: string, n: string) => `${Math.abs(x).toFixed(2)}° ${x >= 0 ? p : n}`;
+// the stack's frames: the time-lapse's last frame is frame 357 (frames-sand-to-sea.md); the night from phone GPS
+const ledger = ['357 frames', `the ${STAR_NIGHT}, from phone GPS`, `the camp, ${deg(CAMP.lat, 'N', 'S')}, ${deg(CAMP.lon, 'E', 'W')}`];
+const CELL = '(min-width: 960px) calc((100vw - 388px) * 0.33), 100vw';
+// (October 5: the drawn sky's title, its line and the drag are gone; the sky turns by itself and says nothing.)
+const TRACK_VH = Math.round((TITLE_WINDOW.out1 + 1.2) * 100);
+---
+
+<div class="sts-pass sts-pass--night" style={`--open:${NIGHT_SKY_VH}vh;--top:${NIGHT_STORY_TOP_VH}vh;--track:${TRACK_VH}vh`}>
+  <div class="sts-pass__host" data-sts-slot="night-sky" aria-hidden="true"></div>
+  <article class="sts-star" id="story-star-trail" aria-labelledby="sts-star-title">
+    <div class="sts-star__media">
+      <Pic id={PHOTO.starTrail} sizes={CELL} cameraClockNote={room.cameraClockNote} />
+      <div class="sts-star__clip" data-room-photo={PHOTO.starTrail} data-hover-photo={PHOTO.starTrail}>
+        <RoomClip src={MEDIA[`./_media/${c.file}`]} poster={MEDIA[`./_media/${STAR_CLIP_POSTER}`]} ar={c.width / c.height} label={`${c.caption}, a short muted clip`} caption={c.caption} />
+      </div>
+    </div>
+    <div class="sts-star__text" data-sts-ink>
+      <p class="sts-kicker">What it took</p>
+      <h2 class="sts-title" id="sts-star-title">The star trail</h2>
+      <Draft text={DRAFT} approved />
+      <p class="sts-ledger">{ledger.join(' · ')}</p>
+    </div>
+  </article>
+  <div class="sts-night__open" data-sts-night-open>
+  </div>
+</div>
+
+<script>
+  import './_night-sky';
+</script>
+
+<style>
+  .sts-pass--night {
+    position: relative;
+    box-sizing: border-box;
+    padding: var(--top) 0 0;
+  }
+  .sts-pass--night :global(.sts-night__canvas) {
+    position: absolute;
+    top: 0;
+    z-index: 0;
+    pointer-events: none;
+    will-change: transform;
+  }
+  .sts-night__open {
+    position: relative;
+    height: var(--open);
+  }
+  .sts-night__track {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: var(--track);
+    pointer-events: none;
+  }
+  /* the title in the sky: no shape behind it; its ink is the ground's (_ground.ts) */
+  .sts-night__title {
+    position: sticky;
+    z-index: 2;
+    top: 14vh;
+    box-sizing: border-box;
+    width: min(620px, 100%);
+    padding: 0 24px;
+    opacity: 0;
+    visibility: hidden;
+    color: var(--ink);
+  }
+  .sts-night__title:global(.is-held) {
+    position: fixed;
+    left: var(--sts-held-left, 0px);
+  }
+  .sts-night__heading {
+    margin: 0 0 16px;
+    font: 400 clamp(44px, 4.6vw, 76px) / 1.02 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
+    letter-spacing: -0.01em;
+  }
+  .sts-night__line {
+    margin: 0;
+    max-width: 44ch;
+    font: 400 18px/1.5 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
+  }
+  .sts-night__do {
+    margin-top: 12px;
+  }
+  /* the sky that can be turned: the open sky down to the dunes. A vertical pan still scrolls the page */
+  .sts-night__drag {
+    position: absolute;
+    inset: 0 0 50vh;
+    z-index: 1;
+    touch-action: pan-y;
+    cursor: grab;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .sts-night__drag:global(.is-dragging) {
+    cursor: grabbing;
+  }
+  /* the quiet line: at the head of the column from when the title has gone until the dawn comes up to it */
+  .sts-night__hintrack {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 60vh;
+    pointer-events: none;
+  }
+  .sts-night__hint {
+    position: sticky;
+    top: 30px;
+    margin: 0;
+    padding: 0 24px;
+    font: var(--room-label-weight, 500) 12px/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #ebe7e0;
+    opacity: 0;
+    transition: opacity 400ms ease;
+  }
+  .sts-night__hint:global(.is-on) {
+    opacity: 0.92;
+  }
+  /* the hour, beside the pointer while the sky is being turned: plain figures, nothing behind them */
+  .sts-night__hour {
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 3;
+    margin: 0;
+    font: var(--room-label-weight, 500) 13px/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    color: #ffffff;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 500ms ease;
+  }
+  .sts-night__hour:global(.is-on) {
+    opacity: 1;
+    transition-duration: 120ms;
+  }
+  @media (max-width: 959px), (prefers-reduced-motion: reduce) {
+    .sts-night__do,
+    .sts-night__hintrack,
+    .sts-night__drag {
+      display: none;
+    }
+  }
+  .sts-star {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 0 24px;
+  }
+  .sts-star__media {
+    flex: none;
+    display: flex;
+    gap: 12px;
+    width: calc((100% - 12px) * 0.66);
+  }
+  .sts-star__media > :global(*) {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .sts-star__clip :global(.clip) {
+    margin: 0;
+  }
+  .sts-star__text {
+    flex: 1 1 0;
+    min-width: 0;
+    display: grid;
+    gap: 16px;
+    padding: 4px 0 0 24px;
+    color: var(--ink);
+  }
+  @media (max-width: 959px) {
+    .sts-night__title {
+      top: 10vh;
+      padding: 0 16px;
+    }
+    .sts-star {
+      flex-direction: column;
+      padding: 0;
+    }
+    .sts-star__media {
+      width: 100%;
+      flex-direction: column;
+      gap: 3rem;
+    }
+    .sts-star__text {
+      padding: 24px 16px 0;
+    }
+  }
+</style>

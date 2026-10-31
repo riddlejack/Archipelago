@@ -1,0 +1,435 @@
+{
+ "$comment": "Written by pipeline/wyoming_treeline.py (its docstring is the method); do not edit by hand.",
+ "what": "Where he stood for the four 11 August 2025 frames on the sage flat: each eye solved from the first tree row in his photograph against the 2022 lidar surface (1 m bare earth plus the 0.5 m height model), the pose's heading, pitch, roll and lens kept from poses.json.",
+ "frame": "east, north, up metres from the ranch gate (record.json frame); up carries the Earth's curvature",
+ "creek_cut": "east 1220 to 1640, north -730 to -330 (creek.json cuts.wide): treeline and trail stand inside it; flat and moran do not",
+ "seats": {
+  "treeline": {
+   "id": "wyoming-20250811-007",
+   "title": "The flat, the tree line and the range",
+   "eye": {
+    "east_m": 1548.0,
+    "north_m": -660.0,
+    "ground_up_m": 30.27,
+    "eye_up_m": 32.67,
+    "eye_height_m": 2.4
+   },
+   "pose_kept": {
+    "heading_deg": 260.559,
+    "pitch_deg": 0.46,
+    "roll_deg": -2.074,
+    "focal_px": 2878.8,
+    "principal_point_px": [
+     1100.0,
+     733.5
+    ],
+    "from": "poses.json (the far skyline's solve)"
+   },
+   "residual": {
+    "mean_abs_px_capped": 10.24,
+    "cap_px": 40.0,
+    "median_abs_px": 7.88,
+    "within_10px": 0.601
+   },
+   "columns": {
+    "used": 138,
+    "measured": 275,
+    "of": 275,
+    "every_px": 16,
+    "rows_band": [
+     500,
+     1000
+    ],
+    "masks": []
+   },
+   "region": {
+    "what": "fine-grid eyes within 10 % of the best",
+    "count": 2,
+    "east_m": [
+     1544.0,
+     1548.0
+    ],
+    "north_m": [
+     -660.0,
+     -660.0
+    ]
+   },
+   "evidence": {
+    "tree_row_distance_m_percentiles_10_50_90": [
+     147.0,
+     391.0,
+     777.0
+    ],
+    "coarse": {
+     "east_m": 1540.0,
+     "north_m": -660.0,
+     "score_px": 12.14
+    },
+    "fine_seeds": [
+     {
+      "east_m": 1548.0,
+      "north_m": -660.0,
+      "score_px": 10.24
+     },
+     {
+      "east_m": 1548.0,
+      "north_m": -660.0,
+      "score_px": 10.24
+     },
+     {
+      "east_m": 1644.0,
+      "north_m": 620.0,
+      "score_px": 20.05
+     },
+     {
+      "east_m": 1584.0,
+      "north_m": -256.0,
+      "score_px": 19.25
+     }
+    ],
+    "skyline_eye": {
+     "east_m": 1800,
+     "north_m": -800,
+     "score_px": 36.57,
+     "moved_m": 288.0
+    },
+    "far_skyline": {
+     "columns": 1422,
+     "kept_pose_truncated_rms_px": 5.01,
+     "kept_pose_median_abs_px": 6.22,
+     "refit_heading_deg": 260.125,
+     "refit_pitch_deg": 0.51,
+     "refit_truncated_rms_px": 2.2,
+     "what": "his far skyline (the range, 20 km off) against the 10 m model's from this eye: with the pose's heading, pitch and roll kept, and with heading and pitch refitted here (roll and lens held); truncated at 6 px as the skyline solve is"
+    }
+   }
+  },
+  "trail": {
+   "id": "wyoming-20250811-008",
+   "title": "Two riders on the trail toward the trees",
+   "eye": {
+    "east_m": 1384.0,
+    "north_m": -600.0,
+    "ground_up_m": 26.4,
+    "eye_up_m": 28.8,
+    "eye_height_m": 2.4
+   },
+   "pose_kept": {
+    "heading_deg": 284.432,
+    "pitch_deg": -2.232,
+    "roll_deg": -0.513,
+    "focal_px": 2808.7,
+    "principal_point_px": [
+     1100.0,
+     733.5
+    ],
+    "from": "poses.json (the far skyline's solve)"
+   },
+   "residual": {
+    "mean_abs_px_capped": 20.16,
+    "cap_px": 40.0,
+    "median_abs_px": 16.87,
+    "within_10px": 0.413
+   },
+   "columns": {
+    "used": 138,
+    "measured": 275,
+    "of": 275,
+    "every_px": 16,
+    "rows_band": [
+     60,
+     1000
+    ],
+    "masks": []
+   },
+   "region": {
+    "what": "fine-grid eyes within 10 % of the best",
+    "count": 4,
+    "east_m": [
+     1380.0,
+     1392.0
+    ],
+    "north_m": [
+     -604.0,
+     -600.0
+    ]
+   },
+   "evidence": {
+    "tree_row_distance_m_percentiles_10_50_90": [
+     49.0,
+     191.0,
+     347.0
+    ],
+    "coarse": {
+     "east_m": 1380.0,
+     "north_m": -600.0,
+     "score_px": 21.24
+    },
+    "fine_seeds": [
+     {
+      "east_m": 1384.0,
+      "north_m": -600.0,
+      "score_px": 20.16
+     },
+     {
+      "east_m": 220.0,
+      "north_m": 340.0,
+      "score_px": 27.55
+     },
+     {
+      "east_m": 2252.0,
+      "north_m": 740.0,
+      "score_px": 27.68
+     },
+     {
+      "east_m": 1660.0,
+      "north_m": 600.0,
+      "score_px": 28.2
+     }
+    ],
+    "skyline_eye": {
+     "east_m": 900,
+     "north_m": -600,
+     "score_px": null,
+     "moved_m": 484.0
+    },
+    "far_skyline": {
+     "columns": 844,
+     "kept_pose_truncated_rms_px": 5.0,
+     "kept_pose_median_abs_px": 7.16,
+     "refit_heading_deg": 284.112,
+     "refit_pitch_deg": -2.362,
+     "refit_truncated_rms_px": 3.75,
+     "what": "his far skyline (the range, 20 km off) against the 10 m model's from this eye: with the pose's heading, pitch and roll kept, and with heading and pitch refitted here (roll and lens held); truncated at 6 px as the skyline solve is"
+    }
+   }
+  },
+  "flat": {
+   "id": "wyoming-20250811-010",
+   "title": "Two riders on the flat, the range ahead",
+   "eye": {
+    "east_m": 992.0,
+    "north_m": -480.0,
+    "ground_up_m": 19.54,
+    "eye_up_m": 21.94,
+    "eye_height_m": 2.4
+   },
+   "pose_kept": {
+    "heading_deg": 291.768,
+    "pitch_deg": 0.823,
+    "roll_deg": -1.061,
+    "focal_px": 2892.3,
+    "principal_point_px": [
+     1100.0,
+     733.5
+    ],
+    "from": "poses.json (the far skyline's solve)"
+   },
+   "residual": {
+    "mean_abs_px_capped": 7.77,
+    "cap_px": 40.0,
+    "median_abs_px": 5.95,
+    "within_10px": 0.717
+   },
+   "columns": {
+    "used": 113,
+    "measured": 225,
+    "of": 275,
+    "every_px": 16,
+    "rows_band": [
+     520,
+     1000
+    ],
+    "masks": [
+     {
+      "from": 856,
+      "to": 1030,
+      "why": "the far rider: white hat, head and shoulders"
+     },
+     {
+      "from": 1224,
+      "to": 1262,
+      "why": "the near rider's hat brim, left"
+     },
+     {
+      "from": 1456,
+      "to": 1640,
+      "why": "the near rider's hat crown and brim, right"
+     }
+    ]
+   },
+   "region": {
+    "what": "fine-grid eyes within 10 % of the best",
+    "count": 4,
+    "east_m": [
+     980.0,
+     992.0
+    ],
+    "north_m": [
+     -480.0,
+     -476.0
+    ]
+   },
+   "evidence": {
+    "tree_row_distance_m_percentiles_10_50_90": [
+     165.0,
+     1046.0,
+     1331.0
+    ],
+    "coarse": {
+     "east_m": 980.0,
+     "north_m": -480.0,
+     "score_px": 10.82
+    },
+    "fine_seeds": [
+     {
+      "east_m": 992.0,
+      "north_m": -480.0,
+      "score_px": 7.77
+     },
+     {
+      "east_m": 992.0,
+      "north_m": -480.0,
+      "score_px": 7.77
+     },
+     {
+      "east_m": 1020.0,
+      "north_m": -488.0,
+      "score_px": 14.06
+     },
+     {
+      "east_m": 896.0,
+      "north_m": -476.0,
+      "score_px": 13.91
+     }
+    ],
+    "skyline_eye": {
+     "east_m": 1350,
+     "north_m": -500,
+     "score_px": null,
+     "moved_m": 359.0
+    },
+    "far_skyline": {
+     "columns": 1759,
+     "kept_pose_truncated_rms_px": 4.41,
+     "kept_pose_median_abs_px": 4.27,
+     "refit_heading_deg": 291.991,
+     "refit_pitch_deg": 0.886,
+     "refit_truncated_rms_px": 3.08,
+     "what": "his far skyline (the range, 20 km off) against the 10 m model's from this eye: with the pose's heading, pitch and roll kept, and with heading and pitch refitted here (roll and lens held); truncated at 6 px as the skyline solve is"
+    }
+   }
+  },
+  "moran": {
+   "id": "wyoming-20250811-011",
+   "title": "Yellow brush, dust and Mount Moran",
+   "eye": {
+    "east_m": 644.0,
+    "north_m": -352.0,
+    "ground_up_m": 12.94,
+    "eye_up_m": 15.34,
+    "eye_height_m": 2.4
+   },
+   "pose_kept": {
+    "heading_deg": 281.615,
+    "pitch_deg": -2.365,
+    "roll_deg": -1.511,
+    "focal_px": 3673.2,
+    "principal_point_px": [
+     1256.2,
+     523.7
+    ],
+    "from": "poses.json (the far skyline's solve)"
+   },
+   "residual": {
+    "mean_abs_px_capped": 11.51,
+    "cap_px": 40.0,
+    "median_abs_px": 7.33,
+    "within_10px": 0.576
+   },
+   "columns": {
+    "used": 85,
+    "measured": 170,
+    "of": 275,
+    "every_px": 16,
+    "rows_band": [
+     250,
+     600
+    ],
+    "masks": [
+     {
+      "from": 1328,
+      "to": 1584,
+      "why": "the near rider's hat"
+     },
+     {
+      "from": 1616,
+      "to": 2200,
+      "why": "the willow leaves and the near rider at the right"
+     }
+    ]
+   },
+   "region": {
+    "what": "fine-grid eyes within 10 % of the best",
+    "count": 1,
+    "east_m": [
+     644.0,
+     644.0
+    ],
+    "north_m": [
+     -352.0,
+     -352.0
+    ]
+   },
+   "evidence": {
+    "tree_row_distance_m_percentiles_10_50_90": [
+     369.0,
+     602.0,
+     824.0
+    ],
+    "coarse": {
+     "east_m": 700.0,
+     "north_m": -520.0,
+     "score_px": 16.76
+    },
+    "fine_seeds": [
+     {
+      "east_m": 708.0,
+      "north_m": -520.0,
+      "score_px": 15.66
+     },
+     {
+      "east_m": 644.0,
+      "north_m": -352.0,
+      "score_px": 11.51
+     },
+     {
+      "east_m": 644.0,
+      "north_m": -352.0,
+      "score_px": 11.51
+     },
+     {
+      "east_m": 2116.0,
+      "north_m": 180.0,
+      "score_px": 18.07
+     }
+    ],
+    "skyline_eye": {
+     "east_m": 600,
+     "north_m": -300,
+     "score_px": null,
+     "moved_m": 68.0
+    },
+    "far_skyline": {
+     "columns": 2051,
+     "kept_pose_truncated_rms_px": 3.72,
+     "kept_pose_median_abs_px": 2.91,
+     "refit_heading_deg": 281.739,
+     "refit_pitch_deg": -2.378,
+     "refit_truncated_rms_px": 1.98,
+     "what": "his far skyline (the range, 20 km off) against the 10 m model's from this eye: with the pose's heading, pitch and roll kept, and with heading and pitch refitted here (roll and lens held); truncated at 6 px as the skyline solve is"
+    }
+   }
+  }
+ }
+}

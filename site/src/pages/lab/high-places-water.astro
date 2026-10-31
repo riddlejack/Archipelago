@@ -1,0 +1,405 @@
+---
+// Lab: the water ground, alone (High places room, piece 2). A stretch of the room laid out as the room lays it
+// out (the rail, the column, 24 px in, the 12 px gutter), so the ground can be judged beside the photographs:
+// the stack photograph, the lake story's words and figures, the two dawn rows, a screen of open water where
+// April turns to February, then three of February's rows. The ground is mounted through the call the room will
+// use (mount in _high-places-water.ts) on the element that holds rail and column alike.
+// ?season=feb starts at February. Debug: ?water=glass | rest | ring:<x>,<y>:<seconds> | wake[:<seconds>][@<y>],
+// &at=<seconds>, ?waterperf, ?density=<n>, ?tier=0..4 (see _high-places-water.ts); ?fade=<px> ends the water
+// softly at the page's top and foot, as the room will where it hands over to its neighbours.
+// The type takes its ink from the water under it: the blocks named in TYPE below are handed to the module, which
+// sets --ink and --ink-muted on each (dark on April's pale water, pale on February's dark).
+import { displayable, srcset, type Photo } from '../../lib/content';
+import LedgerLine from '../../components/ledger/LedgerLine.astro';
+import StoryText from '../../components/ledger/StoryText.astro';
+import { currentMode, story } from '../../components/ledger/stories';
+import { LAYOUT, PHOTO, SUBLINE, TITLE } from '../photography/high-places/_room';
+import water from '../../atmosphere/records/generated/high-places/water.json';
+
+const shown = new Map(displayable().map((p) => [p.id, p]));
+const get = (id: string) => shown.get(id) as Photo;
+const largest = (p: Photo) => [...p.renditions.sizes].sort((a, b) => b.w - a.w)[0];
+const mode = currentMode();
+const s = story('hallstatt-lake');
+const parts = LAYOUT.filter((p) => p.name);
+const here = new Set(['hallstatt', 'hallstatt-february']);
+
+const stack = get(PHOTO.stack);
+const dawn: string[][] = [[PHOTO.mistVillage], [PHOTO.ferry, PHOTO.rays]];
+const february: string[][] = [
+  [PHOTO.cliff, PHOTO.restaurant, PHOTO.slope, PHOTO.houses],
+  [PHOTO.jack, PHOTO.shoreline],
+  [PHOTO.basin, PHOTO.dusk],
+];
+const ar = (p: Photo) => p.width / p.height;
+/** a cell's share of the column, for the browser's choice of rendition */
+const sizes = (ids: string[], id: string) => {
+  const sum = ids.reduce((t, i) => t + ar(get(i)), 0);
+  return `(min-width: 960px) ${Math.round((76 * ar(get(id))) / sum)}vw, 100vw`;
+};
+
+// the record's hours, in the units the page shows (modelled, not measured)
+const mph = (ms: number) => (ms * 2.23694).toFixed(0);
+const degF = (c: number) => ((c * 9) / 5 + 32).toFixed(0);
+const h = water.hours;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="dark" />
+    <title>The water ground (lab)</title>
+  </head>
+  <body>
+    <div class="room" data-water-host>
+      <aside class="rail">
+        <div class="rail__inner">
+          <h1 class="rail__title">{TITLE}</h1>
+          <p class="rail__places">{SUBLINE}</p>
+          <ol class="rail__parts">
+            {
+              parts.map((p) => (
+                <li>
+                  {here.has(p.id) ? <a href={`#${p.id}`}>{p.name}</a> : <span>{p.name}</span>}
+                  <span class="rail__dates">{p.dates}</span>
+                </li>
+              ))
+            }
+          </ol>
+          <div class="rail__lab">
+            <p>Lab: the water ground, alone.</p>
+            <p>
+              Modelled wind over the lake, not measured (Open-Meteo, ECMWF IFS): {mph(h.april.wind_ms)} mph from the {h.april.wind_from} at 07:00 on 28 April 2025;
+              {mph(h.feb24.wind_ms)} and {mph(h.feb25.wind_ms)} mph at midday on 24 and 25 February.
+            </p>
+            <p>Modelled air at midday in February: {degF(h.feb24.temp_c)} and {degF(h.feb25.temp_c)} °F. Above freezing, so no frost is drawn.</p>
+          </div>
+        </div>
+      </aside>
+
+      <main class="col">
+        <section class="visit" id="hallstatt">
+          <figure class="photo photo--screen" data-photo={stack.id}>
+            <picture>
+              <source type="image/avif" srcset={srcset(stack, 'avif')} sizes="(min-width: 960px) 83vw, 100vw" />
+              <source type="image/webp" srcset={srcset(stack, 'webp')} sizes="(min-width: 960px) 83vw, 100vw" />
+              <img src={largest(stack).webp} width={stack.width} height={stack.height} alt={stack.title ?? ''} decoding="async" />
+            </picture>
+          </figure>
+
+          <article class="hs hs--head">
+            <header>
+              <p class="hs__kicker">What it took</p>
+              <h2 class="hs__title">{s.title}</h2>
+            </header>
+            <div class="hs__lead">
+              <StoryText story={s} mode={mode} />
+            </div>
+          </article>
+          <div class="hs hs--ledger">
+            <LedgerLine entries={s.shown} id="lake" label="The lake stack in figures" />
+          </div>
+
+          {
+            dawn.map((ids) => (
+              <div class="row">
+                {ids.map((id) => {
+                  const p = get(id);
+                  return (
+                    <figure class="cell" data-photo={p.id} style={`--ar:${ar(p).toFixed(4)}`}>
+                      <picture>
+                        <source type="image/avif" srcset={srcset(p, 'avif')} sizes={sizes(ids, id)} />
+                        <source type="image/webp" srcset={srcset(p, 'webp')} sizes={sizes(ids, id)} />
+                        <img src={largest(p).webp} width={p.width} height={p.height} alt={p.title ?? ''} loading="lazy" decoding="async" />
+                      </picture>
+                    </figure>
+                  );
+                })}
+              </div>
+            ))
+          }
+        </section>
+
+        <div class="open" data-announce>
+          <p class="open__draft">Draft text, not yet approved by Jack</p>
+          <h2 class="open__title">The lake, drawn in code</h2>
+          <p class="open__line">
+            Move across the water and it rings. Click to drop a stone. Hold still and it goes to glass, as it did for the sixty-eight frames.
+          </p>
+          <p class="open__line">
+            Its colours are the photographs' own. Its resting ripple is the modelled wind at 07:00 on 28 April 2025: {mph(h.april.wind_ms)} mph from the south-south-east.
+          </p>
+        </div>
+
+        <section class="visit" id="hallstatt-february">
+          <h2 class="visit__label">Hallstatt · 24–25 February 2025</h2>
+          {
+            february.map((ids) => (
+              <div class="row">
+                {ids.map((id) => {
+                  const p = get(id);
+                  return (
+                    <figure class="cell" data-photo={p.id} style={`--ar:${ar(p).toFixed(4)}`}>
+                      <picture>
+                        <source type="image/avif" srcset={srcset(p, 'avif')} sizes={sizes(ids, id)} />
+                        <source type="image/webp" srcset={srcset(p, 'webp')} sizes={sizes(ids, id)} />
+                        <img src={largest(p).webp} width={p.width} height={p.height} alt={p.title ?? ''} loading="lazy" decoding="async" />
+                      </picture>
+                    </figure>
+                  );
+                })}
+              </div>
+            ))
+          }
+        </section>
+      </main>
+    </div>
+
+    <script>
+      import { mount } from './_high-places-water';
+      const host = document.querySelector<HTMLElement>('[data-water-host]');
+      const feb = new URLSearchParams(location.search).get('season') === 'feb';
+      if (feb) {
+        history.scrollRestoration = 'manual';
+        const go = () => document.getElementById('hallstatt-february')?.scrollIntoView({ block: 'start', behavior: 'instant' as ScrollBehavior });
+        go();
+        window.addEventListener('load', go);
+      }
+      const fade = Number(new URLSearchParams(location.search).get('fade')) || 0;
+      // every block of type on the water: each takes its ink from the water under it
+      const TYPE =
+        '.rail__title, .rail__places, .rail__parts li, .rail__lab p, .hs__kicker, .hs__title, .story-text p, .lline__line, .lline__how, .visit__label, .open__draft, .open__title, .open__line';
+      if (host) (window as unknown as { __water: unknown }).__water = mount(host, { feedGovernor: true, fadeTop: fade, fadeBottom: fade, type: TYPE });
+    </script>
+  </body>
+</html>
+
+<style is:global>
+  html,
+  body {
+    margin: 0;
+    background: #131b1f;
+  }
+  html {
+    color-scheme: dark;
+    -webkit-text-size-adjust: 100%;
+  }
+  /* The room's own measures (components/room/Room.astro, high-places/_HighPlaces.astro), set down here so the lab
+     stands alone. The inks are the water's (WATER_INK in _high-places-water.ts): the module gives each block of
+     type the ink that holds 4.5:1 on every pixel the water paints under it, and marks it [data-water-ink]. */
+  .room {
+    --rail: clamp(260px, 24vw, 340px);
+    --ink: var(--water-ink, #f6f3ed);
+    --ink-muted: var(--water-ink-muted, #eeebe4);
+    position: relative;
+    display: grid;
+    grid-template-columns: var(--rail) minmax(0, 1fr);
+    min-height: 100vh;
+    color: var(--ink);
+    font: 400 15px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+  .room > .rail,
+  .room > .col {
+    position: relative;
+    z-index: 1;
+    min-width: 0;
+  }
+  :where([data-water-ink]) {
+    color: var(--ink);
+    --ledger-ink: var(--ink);
+    --ledger-muted: var(--ink-muted);
+  }
+  [data-water-ink='dark'] .lline__tip {
+    background: rgb(255 255 255 / 0.97);
+    box-shadow: 0 6px 24px rgb(0 0 0 / 0.12);
+  }
+  [data-water-ink] .story-text__badge,
+  .story-text__badge[data-water-ink] {
+    border-color: currentColor;
+    color: var(--ink-muted);
+  }
+  .rail__inner {
+    position: sticky;
+    top: 0;
+    box-sizing: border-box;
+    max-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 36px 28px 28px;
+  }
+  .rail__title {
+    margin: 0;
+    font: 400 44px/1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    letter-spacing: -0.01em;
+  }
+  .rail__places {
+    margin: 0;
+    font: italic 400 17px/1.2 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    color: var(--ink-muted);
+  }
+  .rail__parts {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 4px;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+  .rail__parts li {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 12px;
+  }
+  .rail__parts a {
+    color: inherit;
+    text-decoration: none;
+    border-bottom: 1px solid transparent;
+  }
+  .rail__parts a:hover,
+  .rail__parts a:focus-visible {
+    border-bottom-color: currentColor;
+  }
+  .rail__dates,
+  .rail__lab {
+    color: var(--ink-muted);
+  }
+  .rail__lab {
+    display: grid;
+    gap: 6px;
+    margin-top: 10px;
+    font-size: 12px;
+    line-height: 1.45;
+    font-variant-numeric: tabular-nums;
+  }
+  .rail__lab p {
+    margin: 0;
+  }
+
+  .visit > * + * {
+    margin-top: 12px;
+  }
+  .photo,
+  .cell {
+    margin: 0;
+  }
+  .photo img,
+  .cell img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .row {
+    display: flex;
+    gap: 12px;
+    box-sizing: border-box;
+    padding: 0 24px;
+  }
+  .cell {
+    flex: var(--ar) 1 0%;
+    min-width: 0;
+  }
+  .visit__label {
+    margin: 0;
+    padding: 36px 24px 14px;
+    font: 400 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+  }
+  #hallstatt-february {
+    padding-bottom: 46vh;
+  }
+
+  /* the lake story, as the room sets it (_StoryLake.astro) */
+  .hs {
+    box-sizing: border-box;
+    padding: 0 24px;
+    color: var(--ink);
+    --ledger-ink: var(--ink);
+    --ledger-muted: var(--ink-muted);
+  }
+  .visit > .hs--head {
+    margin-top: 72px;
+    display: grid;
+    gap: 28px;
+  }
+  .visit > .hs--ledger {
+    margin-top: 28px;
+    margin-bottom: 72px;
+  }
+  .hs__kicker {
+    margin: 0 0 6px;
+    font: 600 11px/1 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+  }
+  .hs__title {
+    margin: 0;
+    font: 400 34px/1.1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    letter-spacing: -0.01em;
+  }
+  .hs__lead {
+    max-width: 62ch;
+  }
+
+  /* a screen of open water between April and February, with the ground's own title in it: no box, no halo */
+  .open {
+    box-sizing: border-box;
+    min-height: 92vh;
+    padding: 30vh 24px 0;
+  }
+  .open__draft {
+    display: inline-block;
+    margin: 0 0 14px;
+    padding: 3px 8px;
+    border: 1px dashed currentColor;
+    border-radius: 3px;
+    font: 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    color: var(--ink-muted);
+  }
+  .open__title {
+    margin: 0 0 14px;
+    font: 400 44px/1.05 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    letter-spacing: -0.01em;
+  }
+  .open__line {
+    max-width: 52ch;
+    margin: 0 0 0.5em;
+    font: 400 19px/1.5 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  }
+
+  @media (max-width: 959px) {
+    .room {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .rail__inner {
+      position: static;
+      padding: 28px 16px 16px;
+    }
+    .rail__title {
+      font-size: 34px;
+    }
+    .row {
+      flex-direction: column;
+      gap: 3rem;
+      padding: 0;
+    }
+    .visit > * + * {
+      margin-top: 3rem;
+    }
+    .hs,
+    .visit__label,
+    .open {
+      padding-left: 16px;
+      padding-right: 16px;
+    }
+  }
+</style>

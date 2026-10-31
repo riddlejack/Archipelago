@@ -1,0 +1,91 @@
+---
+// Story B, under the night frame: the climb. Jack's approved words (the old Hallstatt room's story, id
+// "hallstatt-night", unchanged) between the route photograph and the two staircase clips, as one block: the
+// photograph on the column's left edge, the clips on its right edge, the words in the middle. The three pictures
+// are 9:16 at one height; as a row of their own, edge to edge, they stood over 900 px tall at 2000x1200 and the
+// 720 px clips were drawn at twice their pixels. The clips are muted, with no audio track, and play only if started.
+// Every word and number comes from the content set (stories/hallstatt-night.json).
+import StoryText from '../../../components/ledger/StoryText.astro';
+import { currentMode, story } from '../../../components/ledger/stories';
+import Pic from './_Pic.astro';
+import StairsClip from './_StairsClip.astro';
+import { PHOTO } from './_room';
+
+const mode = currentMode();
+const s = story('hallstatt-night');
+// a picture's cell is a fifth of the column, less the gutters
+const CELL = '(min-width: 960px) calc((100vw - 340px) * 0.2), 100vw';
+---
+
+{
+  s.visible && (
+    <article class="hs hs--climb" id="story-climb" data-story="hallstatt-night" aria-labelledby="story-climb-title">
+      <div class="hs__cell">
+        <Pic id={PHOTO.route} sizes={CELL} />
+      </div>
+      <div class="hs__words" data-room-photo={PHOTO.night}>
+        <header class="hs__head">
+          <p class="hs__kicker">What it took</p>
+          <h2 class="hs__title" id="story-climb-title">The climb</h2>
+        </header>
+        <div class="hs__lead">
+          <StoryText story={s} mode={mode} />
+        </div>
+      </div>
+      <div class="hs__cell">
+        <StairsClip file="media/hallstatt-stairs-up.mp4" />
+      </div>
+      <div class="hs__cell">
+        <StairsClip file="media/hallstatt-stairs-down.mp4" />
+      </div>
+    </article>
+  )
+}
+
+<style>
+  .hs {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 4fr) minmax(0, 2fr) minmax(0, 2fr);
+    gap: 12px;
+    align-items: start;
+    box-sizing: border-box;
+    padding: 0 24px;
+    color: var(--ink);
+    --ledger-ink: var(--ink);
+    --ledger-muted: var(--ink-muted);
+  }
+  .hs__words {
+    display: grid;
+    gap: 28px;
+    padding: 0 28px;
+  }
+  .hs__kicker {
+    margin: 0 0 6px;
+    font: var(--room-label-weight, 600) max(var(--room-label-min, 0px), 11px)/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+  }
+  .hs__title {
+    margin: 0;
+    font: 400 34px/1.1 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
+    letter-spacing: -0.01em;
+  }
+  .hs__lead {
+    max-width: 62ch;
+  }
+  .hs__cell {
+    min-width: 0;
+  }
+  @media (max-width: 959px) {
+    .hs {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 28px;
+      padding: 0 16px;
+    }
+    .hs__words {
+      order: -1;
+      padding: 0;
+    }
+  }
+</style>

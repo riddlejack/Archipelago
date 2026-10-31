@@ -1,0 +1,268 @@
+---
+// The High places colophon, in the pattern of the other rooms: where, when, what is drawn and from what (one short
+// entry per generated piece, from the "real" and "drawn" lists at the head of each lab module and of _night.ts; the
+// figures in them are read from the pieces' own records), and the sources, with the notices their licences ask for,
+// then a quiet link on. It stands on the night the climb leaves behind (_night.ts), in the night's pale inks.
+// The words are Jack's (2026-10-19, the wording page).
+import RoomAbout from '../../../components/room/RoomAbout.astro';
+import { relief } from '../../../atmosphere/relief/regions';
+import sources from '../../../atmosphere/sky/generated/sources.json';
+import { story } from '../../../components/ledger/stories';
+import { buildMode } from '../../../lib/content';
+import climb from '../../../atmosphere/records/generated/high-places/climb.json';
+import evening from '../../../atmosphere/records/generated/high-places/evening.json';
+import meteora from '../../../atmosphere/records/generated/high-places/meteora.json';
+import water from '../../../atmosphere/records/generated/high-places/water.json';
+
+const local = buildMode(process.env.PUBLISH) === 'local';
+// the figures the drawn pieces' entries quote, from the pieces' own records
+const COMPASS: Record<string, string> = {
+  N: 'north', NNE: 'north-north-east', NE: 'north-east', ENE: 'east-north-east',
+  E: 'east', ESE: 'east-south-east', SE: 'south-east', SSE: 'south-south-east',
+  S: 'south', SSW: 'south-south-west', SW: 'south-west', WSW: 'west-south-west',
+  W: 'west', WNW: 'west-north-west', NW: 'north-west', NNW: 'north-north-west',
+};
+const wind = water.hours.april;
+const windMph = (wind.wind_ms * 2.23694).toFixed(0);
+const windFrom = COMPASS[wind.wind_from] ?? wind.wind_from;
+const hazeRh = Math.round(meteora.mean.rh_pct);
+const sunFirst = evening.frames[0];
+const sunLast = evening.frames[evening.frames.length - 1];
+const sunset = evening.sun.events_local.sunset.slice(0, 5);
+// (to the nearest ten feet, as the scene's reading and the ledger show them)
+const feet = (ft: number) => (Math.round(ft / 10) * 10).toLocaleString('en-US');
+// the climb's notices that the lines above them do not already carry: the streets and the lake, the stars, the Milky Way
+const [, climbOsm, climbStars, climbMilkyWay] = climb.attribution as string[];
+const OSM_NOTICE = '© OpenStreetMap contributors';
+// the climb's height, track and grade are measured on this elevation model along this line
+const elevationLines = relief('hallstatt').data.attribution;
+// the night frame's pointing ("into Cygnus") is a plate solve; the notice carries its own full stop
+const plateSolve = (sources as { plate_solving?: { notice?: string } }).plate_solving?.notice?.replace(/\.\s*$/, '');
+const dataLines = [
+  ...new Map(
+    [...story('hallstatt-lake').shown, ...story('hallstatt-night').shown]
+      .filter((e) => !['jack', 'exif', 'dem'].includes(e.source))
+      .map((e) => [e.source_label, { label: e.source_label, url: e.source_url, licence: e.licence, notice: e.notice }]),
+  ).values(),
+];
+const split = (line: string) => line.split(OSM_NOTICE);
+// the old link at the foot, back to the old covers page (?end=old only; RoomEnd.astro ends the room now)
+const NEXT = { href: '/photography/', text: '← Photography' };
+// the way on to the next room and back to the island, under the colophon's body (RoomEnd.astro); the old place, at
+// its head (p-next, phones report R3), for ?end=old only
+import NextRoom from '../../../components/room/NextRoom.astro';
+import RoomEnd from '../../../components/room/RoomEnd.astro';
+---
+
+<footer class="hp-colophon" aria-labelledby="hp-colophon-title">
+  <NextRoom id="high-places" at="head" />
+  <RoomAbout id="high-places" />
+  <h2 id="hp-colophon-title">Colophon</h2>
+  <dl>
+    <div>
+      <dt>Where</dt>
+      <dd>
+        Hallstatt, on the Hallstätter See in Austria, and Meteora in Greece. Verified: a phone photograph's own GPS, or
+        where Jack says he stood (the night frame, pinned at the Salzbergbahn's top station). Approximate: the lake
+        stack and the frame of the mist taken minutes before it, placed by the GPS of the phone photograph of the
+        camera in the water. Area only: every other camera frame, which carries no GPS, placed at the middle of its
+        trip's GPS-tagged files, to within about half a mile.
+      </dd>
+    </div>
+    <div>
+      <dt>When</dt>
+      <dd>
+        24 and 25 February 2025; 27 and 28 April 2025; 4 May 2025. April times at Hallstatt are the camera's clock as
+        Jack corrected it. February times are what the camera wrote, marked unconfirmed until a phone photograph pins
+        its clock. Meteora's camera frames show their date and no time: the camera's clock was two hours behind
+        Greece, and that offset is not confirmed. The route photograph carries no time at all.
+      </dd>
+    </div>
+    {/* (the stack's entry: only where the stack is, ?stack=on since October 28, 2026) */}
+    <div data-hp-stack-only>
+      <dt>Hold still</dt>
+      <dd>
+        The 68 frames I took standing in the lake, in the order and at the pace the camera took them. Hold still and they
+        average as I stacked them: the first 2, 4, 8, 16 and 32, then all 68, then the finished photograph. Drawn: only
+        the blend from each frame to the next.
+      </dd>
+    </div>
+    <div>
+      <dt>The water</dt>
+      <dd>
+        Drawn in code: the ripple, the rings, the wakes and the stones. It gives back the sky over the lake and the dark
+        of the ridge across it, in the light of the sun's computed height on the morning of 28 April 2025; the sun clears
+        that ridge at 07:41. Under the photograph at its head it carries that photograph's own reflection on, computed from the
+        picture above the shoreline, until the reflection is complete. Its ripple follows
+        the modelled wind: {windMph} mph from the {windFrom} at 07:00 that morning.
+      </dd>
+    </div>
+    <div>
+      <dt>The haze</dt>
+      <dd>
+        Drawn in code. How thick it stands follows the modelled humidity over Meteora between 15:00 and 17:00 on 4 May
+        2025 ({hazeRh} percent), its drift the modelled wind, and the side it is lit from the sun's computed bearing at
+        16:30. Its colours are the far ridges and the sky of my photographs. The ridges and pillars standing in it are
+        outlines traced from my photographs of that afternoon.
+      </dd>
+    </div>
+    <div>
+      <dt>The rock</dt>
+      <dd>
+        A pen drawing made by a script from one of my photographs of 4 May 2025: the rock's edges, cracks, beds and
+        shading are placed by the photograph's own pixels; the monastery's main lines are set by hand from it.
+      </dd>
+    </div>
+    <div>
+      <dt>The section</dt>
+      <dd>
+        In the rail: the ground cut through where I stood, from the Copernicus elevation model, with the funicular's line
+        from OpenStreetMap. Hallstatt's is true to scale; Meteora's heights are drawn three times as tall as its
+        distances.
+      </dd>
+    </div>
+    <div>
+      <dt>The afternoon sky</dt>
+      <dd>
+        The ground behind the frames of 27 April 2025. The sun stands at its computed height for the time of each row of
+        photographs, {sunFirst.sun.geometric_alt_deg.toFixed(1)} degrees up at {sunFirst.local.slice(0, 5)} and{' '}
+        {sunLast.sun.geometric_alt_deg.toFixed(1)} at {sunLast.local.slice(0, 5)}, and sets at {sunset}. Its blues are
+        measured in the skies of my own frames, its last pink on the sunlit rock of the alpenglow frame. Drawn: the sun's
+        glow, the sky above the frames' own height, a row's time (the mean of its frames') and how far the sun drifts
+        sideways.
+      </dd>
+    </div>
+    <div>
+      <dt>The dusk and the climb</dt>
+      <dd>
+        Real: the sun's depth below the horizon through the dusk; every catalogued star's place and brightness for the
+        minute shown, from 23:22 to 00:42 on the night of 27 April 2025; the Milky Way's shape; the ridge and the slopes;
+        the streets and the lake's outline; the track and its two heights, {feet(climb.track.valley_ft)} and{' '}
+        {feet(climb.track.top_ft)} ft; the framing at the top, from the photograph's plate solve. Drawn: how fast I
+        climbed (the height runs evenly: I did not log it), where each lamp stands along its street, the faint stars
+        below the catalogue's limit, the staircase, the trees and the lake's ripple. The night behind the story and
+        this colophon is the top of that climb, held still.
+      </dd>
+    </div>
+    <div>
+      <dt>Elevation</dt>
+      <dd>
+        {elevationLines.map((l) => (
+          <span class="hp-colophon__line">
+            {split(l).map((part, i) => (
+              <>
+                {i > 0 && <a href="https://www.openstreetmap.org/copyright">{OSM_NOTICE}</a>}
+                {part}
+              </>
+            ))}
+            .
+          </span>
+        ))}
+        <span class="hp-colophon__line">The ridge, the slopes and both sections: Copernicus DEM GLO-30, one arcsecond, under the notice above.</span>
+        <span class="hp-colophon__line">
+          {split(`${climbOsm}.`).map((part, i) => (
+            <>
+              {i > 0 && <a href="https://www.openstreetmap.org/copyright">{OSM_NOTICE}</a>}
+              {part}
+            </>
+          ))}
+        </span>
+      </dd>
+    </div>
+    {
+      plateSolve && (
+        <div>
+          <dt>Sky</dt>
+          <dd>
+            <span class="hp-colophon__line">{plateSolve}.</span>
+            <span class="hp-colophon__line">{climbStars}.</span>
+            <span class="hp-colophon__line">{climbMilkyWay}.</span>
+          </dd>
+        </div>
+      )
+    }
+    <div>
+      <dt>Conditions</dt>
+      <dd>
+        {dataLines.map((d) => (
+          <span class="hp-colophon__line">
+            {d.url ? <a href={d.url}>{d.label}</a> : d.label}
+            {d.licence && `, ${d.licence}`}
+            {d.notice && `. ${d.notice}`}.
+          </span>
+        ))}
+      </dd>
+    </div>
+  </dl>
+  <p class="hp-colophon__next" data-room-end-old><a href={NEXT.href}>{NEXT.text}</a></p>
+  <RoomEnd id="high-places" />
+</footer>
+
+<style>
+  :global(:root:not([data-hp-stack='on'])) [data-hp-stack-only] {
+    display: none;
+  }
+  .hp-colophon {
+    margin-top: 14vh;
+    padding: 28px 24px 56px;
+    border-top: 1px solid color-mix(in oklab, var(--ink, #ebe7e0) 14%, transparent);
+    color: var(--ink-muted, #a8a39a);
+    font: 400 12px/1.55 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+  }
+  h2 {
+    margin: 0 0 14px;
+    font-size: max(var(--room-label-min, 0px), 11px);
+    font-weight: var(--room-label-weight, 600);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  .hp-colophon__draft {
+    display: inline-block;
+    margin: 0 0 14px;
+    padding: 3px 8px;
+    border: 1px dashed currentColor;
+    border-radius: 3px;
+  }
+  dl {
+    display: grid;
+    gap: 12px;
+    margin: 0;
+    max-width: 88ch;
+  }
+  dl div {
+    display: grid;
+    grid-template-columns: 7rem 1fr;
+    gap: 16px;
+  }
+  dt {
+    color: var(--ink, #ebe7e0);
+  }
+  dd {
+    margin: 0;
+  }
+  .hp-colophon__line {
+    display: block;
+  }
+  a {
+    color: inherit;
+    text-underline-offset: 2px;
+  }
+  .hp-colophon__next {
+    margin: 48px 0 0;
+    font: 400 16px/1.3 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
+  }
+  .hp-colophon__next a {
+    color: var(--ink, #ebe7e0);
+    text-decoration: none;
+    border-bottom: 1px solid color-mix(in oklab, var(--ink, #ebe7e0) 40%, transparent);
+  }
+  @media (max-width: 959px) {
+    .hp-colophon {
+      padding: 24px 16px 48px;
+    }
+    dl div {
+      grid-template-columns: 1fr;
+      gap: 2px;
+    }
+  }
+</style>

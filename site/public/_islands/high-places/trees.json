@@ -1,0 +1,21 @@
+{
+  "$comment": "Written by pipeline/island_high_places.py; do not edit by hand.",
+  "count": 117767,
+  "encoding": "float32-le, 7 per tree",
+  "fields": [
+    "x east of the origin, m",
+    "y north of the origin, m",
+    "ground above the lake, m",
+    "height, m",
+    "crown radius, m",
+    "broadleaf (1) or conifer (0)",
+    "seed 0..1"
+  ],
+  "origin_lat_lon": [
+    47.5622,
+    13.6493
+  ],
+  "stand_ins": [
+    "Where each tree stands and its height are the laser survey's (crown tops of the surface model over the terrain model). Its kind and crown width are drawn."
+  ]
+}

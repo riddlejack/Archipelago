@@ -1,0 +1,2200 @@
+[
+ {
+  "file": "site/public/photos/abisko-20250320-001/1440.webp",
+  "found": false,
+  "sig_z": 4.98,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250320-002/1440.webp",
+  "found": false,
+  "sig_z": 4.31,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250320-003/1440.webp",
+  "found": false,
+  "sig_z": 5.7,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250320-004/1440.webp",
+  "found": false,
+  "sig_z": 4.94,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250321-001/1440.webp",
+  "found": false,
+  "sig_z": 4.86,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250321-002/1440.webp",
+  "found": false,
+  "sig_z": 4.86,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250321-003/1440.webp",
+  "found": false,
+  "sig_z": 4.73,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250321-004/1440.webp",
+  "found": false,
+  "sig_z": 4.7,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250321-005/1440.webp",
+  "found": false,
+  "sig_z": 5.14,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250321-006/1440.webp",
+  "found": false,
+  "sig_z": 4.64,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250321-007/1440.webp",
+  "found": false,
+  "sig_z": 5.1,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250321-008/1440.webp",
+  "found": false,
+  "sig_z": 5.63,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250321-009/1440.webp",
+  "found": false,
+  "sig_z": 5.42,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250321-010/1440.webp",
+  "found": false,
+  "sig_z": 4.56,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250321-011/1440.webp",
+  "found": false,
+  "sig_z": 5.27,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250322-001/1440.webp",
+  "found": false,
+  "sig_z": 4.84,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250322-002/1440.webp",
+  "found": false,
+  "sig_z": 5.51,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250322-003/1440.webp",
+  "found": false,
+  "sig_z": 4.88,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250322-004/1440.webp",
+  "found": false,
+  "sig_z": 5.17,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250322-005/1440.webp",
+  "found": false,
+  "sig_z": 4.66,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250322-006/1440.webp",
+  "found": false,
+  "sig_z": 4.71,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250322-007/1440.webp",
+  "found": false,
+  "sig_z": 5.34,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250322-008/1440.webp",
+  "found": false,
+  "sig_z": 5.26,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250323-001/1440.webp",
+  "found": false,
+  "sig_z": 5.25,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250323-002/1440.webp",
+  "found": false,
+  "sig_z": 5.03,
+  "how": "sync",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250323-003/1440.webp",
+  "found": false,
+  "sig_z": 5.62,
+  "how": "sync",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250323-004/1440.webp",
+  "found": false,
+  "sig_z": 4.87,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250323-005/1440.webp",
+  "found": false,
+  "sig_z": 5.03,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250323-006/1440.webp",
+  "found": false,
+  "sig_z": 5.12,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250323-007/1440.webp",
+  "found": false,
+  "sig_z": 5.39,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250323-008/1440.webp",
+  "found": false,
+  "sig_z": 5.14,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250323-009/1440.webp",
+  "found": false,
+  "sig_z": 5.04,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250323-010/1440.webp",
+  "found": false,
+  "sig_z": 5.24,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250323-011/1440.webp",
+  "found": false,
+  "sig_z": 4.53,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250324-001/1440.webp",
+  "found": false,
+  "sig_z": 4.93,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250324-002/1440.webp",
+  "found": false,
+  "sig_z": 5.03,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250324-003/1440.webp",
+  "found": false,
+  "sig_z": 4.85,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250324-004/1440.webp",
+  "found": false,
+  "sig_z": 4.97,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250324-005/1440.webp",
+  "found": false,
+  "sig_z": 4.96,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250324-006/1440.webp",
+  "found": false,
+  "sig_z": 5.25,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250324-007/1440.webp",
+  "found": false,
+  "sig_z": 4.93,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250324-008/1440.webp",
+  "found": false,
+  "sig_z": 5.03,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250324-009/1440.webp",
+  "found": false,
+  "sig_z": 4.92,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250324-010/1440.webp",
+  "found": false,
+  "sig_z": 5.56,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250324-011/1440.webp",
+  "found": false,
+  "sig_z": 5.28,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250324-012/1440.webp",
+  "found": false,
+  "sig_z": 4.75,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250324-013/1440.webp",
+  "found": false,
+  "sig_z": 5.59,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250324-014/1440.webp",
+  "found": false,
+  "sig_z": 5.17,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250324-015/1440.webp",
+  "found": false,
+  "sig_z": 4.91,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250324-016/1440.webp",
+  "found": false,
+  "sig_z": 4.39,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250324-017/1440.webp",
+  "found": false,
+  "sig_z": 5.22,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250324-018/1440.webp",
+  "found": false,
+  "sig_z": 5.3,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/abisko-20250324-019/1440.webp",
+  "found": false,
+  "sig_z": 5.27,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/athens-meteora-20250504-001/1440.webp",
+  "found": false,
+  "sig_z": 4.8,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/athens-meteora-20250504-002/1440.webp",
+  "found": false,
+  "sig_z": 4.96,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/athens-meteora-20250504-003/1440.webp",
+  "found": false,
+  "sig_z": 5.36,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/athens-meteora-20250504-004/1440.webp",
+  "found": false,
+  "sig_z": 4.53,
+  "how": "sync",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/athens-meteora-20250504-005/1440.webp",
+  "found": false,
+  "sig_z": 5.08,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/athens-meteora-20250504-006/1440.webp",
+  "found": false,
+  "sig_z": 4.68,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/athens-meteora-20250504-007/1440.webp",
+  "found": false,
+  "sig_z": 5.5,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/athens-meteora-20250504-008/1440.webp",
+  "found": false,
+  "sig_z": 4.93,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/australia-20260316-001/1440.webp",
+  "found": false,
+  "sig_z": 4.77,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/australia-20260316-002/1440.webp",
+  "found": false,
+  "sig_z": 4.9,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/australia-20260316-003/1440.webp",
+  "found": false,
+  "sig_z": 5.12,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/australia-20260316-004/1440.webp",
+  "found": false,
+  "sig_z": 5.27,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/australia-20260316-005/1440.webp",
+  "found": false,
+  "sig_z": 4.65,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/australia-20260316-006/256.webp",
+  "found": false,
+  "sig_z": 4.88,
+  "how": "sync",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/australia-20260316-007/1440.webp",
+  "found": false,
+  "sig_z": 5.0,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/australia-20260316-008/1440.webp",
+  "found": false,
+  "sig_z": 5.6,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/australia-20260317-001/1440.webp",
+  "found": false,
+  "sig_z": 4.78,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/australia-20260317-002/1440.webp",
+  "found": false,
+  "sig_z": 5.05,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/australia-20260317-003/1440.webp",
+  "found": false,
+  "sig_z": 4.79,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/australia-20260317-004/1440.webp",
+  "found": false,
+  "sig_z": 5.29,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/australia-20260317-005/1440.webp",
+  "found": false,
+  "sig_z": 4.75,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/australia-20260317-006/1440.webp",
+  "found": false,
+  "sig_z": 4.67,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/australia-20260317-007/1440.webp",
+  "found": false,
+  "sig_z": 4.77,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/australia-20260317-008/1440.webp",
+  "found": false,
+  "sig_z": 4.91,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/australia-20260317-009/1440.webp",
+  "found": false,
+  "sig_z": 5.13,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/australia-20260317-010/1440.webp",
+  "found": false,
+  "sig_z": 4.88,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/australia-20260317-011/1440.webp",
+  "found": false,
+  "sig_z": 4.93,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/australia-20260317-012/1440.webp",
+  "found": false,
+  "sig_z": 5.24,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/australia-20260317-013/1440.webp",
+  "found": false,
+  "sig_z": 5.11,
+  "how": "sync",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/australia-20260317-014/1440.webp",
+  "found": false,
+  "sig_z": 5.39,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/australia-20260317-015/1440.webp",
+  "found": false,
+  "sig_z": 5.39,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/australia-20260317-016/1440.webp",
+  "found": false,
+  "sig_z": 5.41,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/australia-20260317-017/1440.webp",
+  "found": false,
+  "sig_z": 5.18,
+  "how": "sync",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/australia-20260317-018/1440.webp",
+  "found": false,
+  "sig_z": 4.91,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/australia-20260317-019/1440.webp",
+  "found": false,
+  "sig_z": 5.25,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/australia-20260317-020/1440.webp",
+  "found": false,
+  "sig_z": 5.35,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/australia-20260317-021/1440.webp",
+  "found": false,
+  "sig_z": 4.78,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/australia-20260317-022/1440.webp",
+  "found": false,
+  "sig_z": 4.98,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/australia-20260317-023/1440.webp",
+  "found": false,
+  "sig_z": 5.07,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/australia-20260317-024/1440.webp",
+  "found": false,
+  "sig_z": 4.84,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/australia-20260317-025/1440.webp",
+  "found": false,
+  "sig_z": 5.15,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/australia-20260319-001/1440.webp",
+  "found": false,
+  "sig_z": 5.04,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/australia-20260319-002/1440.webp",
+  "found": false,
+  "sig_z": 5.2,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/australia-20260319-003/1440.webp",
+  "found": false,
+  "sig_z": 5.64,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/australia-20260320-001/1440.webp",
+  "found": false,
+  "sig_z": 5.02,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/australia-20260320-002/1440.webp",
+  "found": false,
+  "sig_z": 5.21,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/australia-20260320-003/1440.webp",
+  "found": false,
+  "sig_z": 5.2,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/australia-20260320-004/1440.webp",
+  "found": false,
+  "sig_z": 5.22,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/australia-20260320-005/1440.webp",
+  "found": false,
+  "sig_z": 5.03,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/australia-20260320-006/1440.webp",
+  "found": false,
+  "sig_z": 4.97,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/australia-20260320-007/1440.webp",
+  "found": false,
+  "sig_z": 4.75,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/australia-20260320-008/1440.webp",
+  "found": false,
+  "sig_z": 5.42,
+  "how": "sync",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/barcelona-20250308-001/1440.webp",
+  "found": false,
+  "sig_z": 4.98,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/barcelona-20250309-001/1440.webp",
+  "found": false,
+  "sig_z": 4.89,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/barcelona-20250309-002/1440.webp",
+  "found": false,
+  "sig_z": 5.14,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/barcelona-20250310-001/1440.webp",
+  "found": false,
+  "sig_z": 5.16,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/barcelona-20250310-002/1440.webp",
+  "found": false,
+  "sig_z": 4.91,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/brussels-20250124-001/1440.webp",
+  "found": false,
+  "sig_z": 5.85,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/brussels-20250125-001/1440.webp",
+  "found": false,
+  "sig_z": 5.44,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/cinque-terre-20250411-001/1440.webp",
+  "found": false,
+  "sig_z": 5.26,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/cinque-terre-20250411-002/1440.webp",
+  "found": false,
+  "sig_z": 5.42,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/cinque-terre-20250411-003/1440.webp",
+  "found": false,
+  "sig_z": 4.8,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/cinque-terre-20250411-004/1440.webp",
+  "found": false,
+  "sig_z": 4.95,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/cinque-terre-20250411-005/1440.webp",
+  "found": false,
+  "sig_z": 4.98,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/cinque-terre-20250411-006/1440.webp",
+  "found": false,
+  "sig_z": 5.07,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/cinque-terre-20250411-007/1440.webp",
+  "found": false,
+  "sig_z": 5.46,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/cinque-terre-20250411-008/1440.webp",
+  "found": false,
+  "sig_z": 5.41,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/cinque-terre-20250411-009/1440.webp",
+  "found": false,
+  "sig_z": 5.69,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/cinque-terre-20250411-010/1440.webp",
+  "found": false,
+  "sig_z": 5.47,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/florence-20250215-001/1440.webp",
+  "found": false,
+  "sig_z": 5.53,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/florence-20250215-002/1440.webp",
+  "found": false,
+  "sig_z": 5.57,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/florence-20250215-003/1440.webp",
+  "found": false,
+  "sig_z": 5.19,
+  "how": "sync",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/florence-20250215-004/1440.webp",
+  "found": false,
+  "sig_z": 5.1,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/florence-20250215-005/1440.webp",
+  "found": false,
+  "sig_z": 4.66,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/florence-20250215-006/1440.webp",
+  "found": false,
+  "sig_z": 4.99,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/florence-20250215-007/1440.webp",
+  "found": false,
+  "sig_z": 5.24,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/florence-20250216-001/1440.webp",
+  "found": false,
+  "sig_z": 5.13,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/florence-20250216-002/1440.webp",
+  "found": false,
+  "sig_z": 4.91,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/florence-20250217-001/1440.webp",
+  "found": false,
+  "sig_z": 4.81,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/georgia-20250330-001/1440.webp",
+  "found": false,
+  "sig_z": 4.97,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/hallstatt-apr-20250427-001/1440.webp",
+  "found": false,
+  "sig_z": 5.37,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/hallstatt-apr-20250427-002/1242.webp",
+  "found": false,
+  "sig_z": 5.07,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/hallstatt-apr-20250427-003/1440.webp",
+  "found": false,
+  "sig_z": 4.7,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/hallstatt-apr-20250427-004/1440.webp",
+  "found": false,
+  "sig_z": 5.03,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/hallstatt-apr-20250427-005/1440.webp",
+  "found": false,
+  "sig_z": 4.81,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/hallstatt-apr-20250427-006/1440.webp",
+  "found": false,
+  "sig_z": 5.28,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/hallstatt-apr-20250427-007/1440.webp",
+  "found": false,
+  "sig_z": 5.24,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/hallstatt-apr-20250427-008/1440.webp",
+  "found": false,
+  "sig_z": 5.3,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/hallstatt-apr-20250427-009/1440.webp",
+  "found": false,
+  "sig_z": 4.7,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/hallstatt-apr-20250428-001/1440.webp",
+  "found": false,
+  "sig_z": 5.47,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/hallstatt-apr-20250428-002/1440.webp",
+  "found": false,
+  "sig_z": 5.11,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/hallstatt-apr-20250428-003/1440.webp",
+  "found": false,
+  "sig_z": 5.21,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/hallstatt-apr-20250428-004/1440.webp",
+  "found": false,
+  "sig_z": 5.7,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/hallstatt-apr-20250428-005/1440.webp",
+  "found": false,
+  "sig_z": 5.53,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/hallstatt-apr-20250428-006/1440.webp",
+  "found": false,
+  "sig_z": 5.07,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/hallstatt-feb-20250224-001/1440.webp",
+  "found": false,
+  "sig_z": 5.29,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/hallstatt-feb-20250224-002/1440.webp",
+  "found": false,
+  "sig_z": 5.5,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/hallstatt-feb-20250224-003/1440.webp",
+  "found": false,
+  "sig_z": 5.12,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/hallstatt-feb-20250224-004/1440.webp",
+  "found": false,
+  "sig_z": 4.92,
+  "how": "sync",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/hallstatt-feb-20250224-005/1440.webp",
+  "found": false,
+  "sig_z": 5.31,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/hallstatt-feb-20250224-006/1440.webp",
+  "found": false,
+  "sig_z": 6.3,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/hallstatt-feb-20250225-001/1440.webp",
+  "found": false,
+  "sig_z": 5.42,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/hallstatt-feb-20250225-002/1440.webp",
+  "found": false,
+  "sig_z": 5.2,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/hallstatt-feb-20250225-003/1440.webp",
+  "found": false,
+  "sig_z": 4.73,
+  "how": "sync",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/hallstatt-feb-20250225-004/1440.webp",
+  "found": false,
+  "sig_z": 4.84,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/hallstatt-feb-20250225-005/1440.webp",
+  "found": false,
+  "sig_z": 5.56,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/hallstatt-feb-20250225-006/1440.webp",
+  "found": false,
+  "sig_z": 4.66,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/hallstatt-feb-20250225-007/1440.webp",
+  "found": false,
+  "sig_z": 5.25,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/jerusalem-20250207-001/1440.webp",
+  "found": false,
+  "sig_z": 5.35,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/jerusalem-20250207-002/1440.webp",
+  "found": false,
+  "sig_z": 4.93,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/jerusalem-20250207-003/1440.webp",
+  "found": false,
+  "sig_z": 4.99,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/jerusalem-20250207-004/1440.webp",
+  "found": false,
+  "sig_z": 5.02,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/jerusalem-20250207-005/1440.webp",
+  "found": false,
+  "sig_z": 5.21,
+  "how": "sync",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/jerusalem-20250207-006/1440.webp",
+  "found": false,
+  "sig_z": 4.74,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/jerusalem-20250207-007/1440.webp",
+  "found": false,
+  "sig_z": 5.02,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/jerusalem-20250207-008/1440.webp",
+  "found": false,
+  "sig_z": 5.11,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/jerusalem-20250207-009/1440.webp",
+  "found": false,
+  "sig_z": 4.64,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/jerusalem-20250207-010/1440.webp",
+  "found": false,
+  "sig_z": 5.6,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/jerusalem-20250208-001/1440.webp",
+  "found": false,
+  "sig_z": 5.2,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/jerusalem-20250208-002/1440.webp",
+  "found": false,
+  "sig_z": 4.83,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/jerusalem-20250208-003/1440.webp",
+  "found": false,
+  "sig_z": 5.13,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/jerusalem-20250208-004/1440.webp",
+  "found": false,
+  "sig_z": 4.93,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/jerusalem-20250208-005/1440.webp",
+  "found": false,
+  "sig_z": 5.19,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/jerusalem-20250209-001/1440.webp",
+  "found": false,
+  "sig_z": 4.91,
+  "how": "sync",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/jerusalem-20250209-002/1440.webp",
+  "found": false,
+  "sig_z": 4.59,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/jerusalem-20250209-003/1440.webp",
+  "found": false,
+  "sig_z": 5.78,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/jerusalem-20250209-004/1440.webp",
+  "found": false,
+  "sig_z": 5.2,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/jerusalem-20250209-005/1440.webp",
+  "found": false,
+  "sig_z": 5.51,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/mallorca-20250405-001/1440.webp",
+  "found": false,
+  "sig_z": 4.92,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/mallorca-20250405-002/1440.webp",
+  "found": false,
+  "sig_z": 5.25,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/mallorca-20250405-003/1440.webp",
+  "found": false,
+  "sig_z": 4.64,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/mallorca-20250405-004/1242.webp",
+  "found": false,
+  "sig_z": 5.89,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/mallorca-20250406-001/1440.webp",
+  "found": false,
+  "sig_z": 5.15,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/mallorca-20250406-002/1440.webp",
+  "found": false,
+  "sig_z": 4.96,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/mallorca-20250406-003/1440.webp",
+  "found": false,
+  "sig_z": 4.89,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/mallorca-20250406-004/1440.webp",
+  "found": false,
+  "sig_z": 5.31,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/mallorca-20250406-005/1440.webp",
+  "found": false,
+  "sig_z": 4.71,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/mallorca-20250406-006/1440.webp",
+  "found": false,
+  "sig_z": 5.53,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/mallorca-20250406-007/1440.webp",
+  "found": false,
+  "sig_z": 4.89,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/mallorca-20250406-008/1440.webp",
+  "found": false,
+  "sig_z": 5.06,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/mallorca-20250406-009/1440.webp",
+  "found": false,
+  "sig_z": 4.59,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/mallorca-20250406-010/1440.webp",
+  "found": false,
+  "sig_z": 4.81,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/mallorca-20250406-011/1440.webp",
+  "found": false,
+  "sig_z": 5.21,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/mallorca-20250406-012/1440.webp",
+  "found": false,
+  "sig_z": 5.51,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/mallorca-20250406-013/1440.webp",
+  "found": false,
+  "sig_z": 5.26,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/mallorca-20250406-014/1440.webp",
+  "found": false,
+  "sig_z": 5.17,
+  "how": "sync",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/mallorca-20250406-015/1440.webp",
+  "found": false,
+  "sig_z": 4.93,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/mallorca-20250406-016/1440.webp",
+  "found": false,
+  "sig_z": 5.19,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/mallorca-20250406-017/1440.webp",
+  "found": false,
+  "sig_z": 4.71,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/mallorca-20250406-018/1440.webp",
+  "found": false,
+  "sig_z": 4.96,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/mallorca-20250407-001/1440.webp",
+  "found": false,
+  "sig_z": 5.15,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/mallorca-20250407-002/1440.webp",
+  "found": false,
+  "sig_z": 5.48,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/mallorca-20250407-003/1440.webp",
+  "found": false,
+  "sig_z": 4.93,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/mallorca-20250407-004/1440.webp",
+  "found": false,
+  "sig_z": 5.42,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/morocco-20250403-001/1440.webp",
+  "found": false,
+  "sig_z": 4.52,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/morocco-20250403-002/1440.webp",
+  "found": false,
+  "sig_z": 5.13,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/morocco-20250403-003/1440.webp",
+  "found": false,
+  "sig_z": 4.91,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/morocco-20250403-004/1440.webp",
+  "found": false,
+  "sig_z": 5.2,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/morocco-20250403-005/1440.webp",
+  "found": false,
+  "sig_z": 5.71,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/morocco-20250403-006/1440.webp",
+  "found": false,
+  "sig_z": 4.84,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/morocco-20250403-007/1440.webp",
+  "found": false,
+  "sig_z": 4.84,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/morocco-20250403-008/1440.webp",
+  "found": false,
+  "sig_z": 4.51,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/morocco-20250403-009/1440.webp",
+  "found": false,
+  "sig_z": 4.77,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/morocco-20250403-010/1440.webp",
+  "found": false,
+  "sig_z": 4.8,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/morocco-20250403-011/1440.webp",
+  "found": false,
+  "sig_z": 5.15,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/morocco-20250403-012/1440.webp",
+  "found": false,
+  "sig_z": 5.03,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/morocco-20250403-013/1440.webp",
+  "found": false,
+  "sig_z": 4.66,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/morocco-20250403-014/1440.webp",
+  "found": false,
+  "sig_z": 5.16,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/morocco-20250403-015/1440.webp",
+  "found": false,
+  "sig_z": 5.24,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/morocco-20250403-016/1440.webp",
+  "found": false,
+  "sig_z": 5.11,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/morocco-20250403-017/1440.webp",
+  "found": false,
+  "sig_z": 5.34,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/morocco-20250403-018/1440.webp",
+  "found": false,
+  "sig_z": 5.43,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/morocco-20250403-019/1440.webp",
+  "found": false,
+  "sig_z": 5.49,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/morocco-20250403-020/1440.webp",
+  "found": false,
+  "sig_z": 5.01,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/morocco-20250403-021/1440.webp",
+  "found": false,
+  "sig_z": 6.03,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/morocco-20250403-022/1440.webp",
+  "found": false,
+  "sig_z": 5.22,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/morocco-20250404-001/1440.webp",
+  "found": false,
+  "sig_z": 5.0,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/morocco-20250404-002/1440.webp",
+  "found": false,
+  "sig_z": 5.14,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/morocco-20250404-003/1440.webp",
+  "found": false,
+  "sig_z": 4.68,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/morocco-20250404-004/1440.webp",
+  "found": false,
+  "sig_z": 4.83,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/morocco-20250404-005/1440.webp",
+  "found": false,
+  "sig_z": 4.48,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/morocco-20250404-006/1440.webp",
+  "found": false,
+  "sig_z": 4.86,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/prague-20250201-001/1440.webp",
+  "found": false,
+  "sig_z": 4.66,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/rome-first-20250413-001/1440.webp",
+  "found": false,
+  "sig_z": 4.81,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/rome-first-20250413-002/1440.webp",
+  "found": false,
+  "sig_z": 4.73,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/rome-first-20250413-003/1440.webp",
+  "found": false,
+  "sig_z": 4.79,
+  "how": "sync",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/rome-first-20250413-004/1440.webp",
+  "found": false,
+  "sig_z": 5.3,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/rome-first-20250413-005/1440.webp",
+  "found": false,
+  "sig_z": 5.34,
+  "how": "sync",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/rome-first-20250413-006/1440.webp",
+  "found": false,
+  "sig_z": 5.13,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/rome-first-20250413-007/1440.webp",
+  "found": false,
+  "sig_z": 4.65,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/rome-first-20250413-008/1440.webp",
+  "found": false,
+  "sig_z": 5.0,
+  "how": "sync",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/rome-first-20250413-009/1440.webp",
+  "found": false,
+  "sig_z": 4.98,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/rome-first-20250413-010/1440.webp",
+  "found": false,
+  "sig_z": 4.84,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/rome-first-20250413-011/1440.webp",
+  "found": false,
+  "sig_z": 5.34,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/rome-first-20250413-012/1440.webp",
+  "found": false,
+  "sig_z": 4.79,
+  "how": "sync",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/rome-first-20250414-001/1440.webp",
+  "found": false,
+  "sig_z": 4.99,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/rome-first-20250414-002/1440.webp",
+  "found": false,
+  "sig_z": 5.01,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/rome-first-20250414-003/1440.webp",
+  "found": false,
+  "sig_z": 4.95,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/rome-first-20250414-004/1440.webp",
+  "found": false,
+  "sig_z": 4.97,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/rome-first-20250414-005/1440.webp",
+  "found": false,
+  "sig_z": 5.43,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/rome-first-20250414-006/1440.webp",
+  "found": false,
+  "sig_z": 4.79,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/rome-first-20250414-007/1440.webp",
+  "found": false,
+  "sig_z": 5.28,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/rome-second-20250421-001/1440.webp",
+  "found": false,
+  "sig_z": 4.93,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/rome-second-20250421-002/1440.webp",
+  "found": false,
+  "sig_z": 5.04,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/rome-second-20250421-003/1440.webp",
+  "found": false,
+  "sig_z": 5.1,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/rome-second-20250421-004/1440.webp",
+  "found": false,
+  "sig_z": 5.15,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/rome-second-20250421-005/1440.webp",
+  "found": false,
+  "sig_z": 4.92,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/vienna-20250203-001/1440.webp",
+  "found": false,
+  "sig_z": 4.6,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/vienna-20250331-001/1440.webp",
+  "found": false,
+  "sig_z": 5.1,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250808-001/1440.webp",
+  "found": false,
+  "sig_z": 5.01,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250808-002/1440.webp",
+  "found": false,
+  "sig_z": 5.52,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250808-003/1440.webp",
+  "found": false,
+  "sig_z": 4.75,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250808-004/1440.webp",
+  "found": false,
+  "sig_z": 5.33,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250808-005/1440.webp",
+  "found": false,
+  "sig_z": 5.39,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250808-006/1440.webp",
+  "found": false,
+  "sig_z": 4.97,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250809-001/1440.webp",
+  "found": false,
+  "sig_z": 5.13,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250809-002/1440.webp",
+  "found": false,
+  "sig_z": 5.21,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250809-003/1440.webp",
+  "found": false,
+  "sig_z": 4.99,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250809-004/1440.webp",
+  "found": false,
+  "sig_z": 4.53,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250809-005/1440.webp",
+  "found": false,
+  "sig_z": 4.67,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250809-006/1440.webp",
+  "found": false,
+  "sig_z": 5.29,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250809-007/1440.webp",
+  "found": false,
+  "sig_z": 4.84,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250809-008/1440.webp",
+  "found": false,
+  "sig_z": 5.25,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250809-009/1440.webp",
+  "found": false,
+  "sig_z": 5.18,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250809-010/1440.webp",
+  "found": false,
+  "sig_z": 5.06,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250809-011/1440.webp",
+  "found": false,
+  "sig_z": 4.76,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250809-012/1440.webp",
+  "found": false,
+  "sig_z": 4.95,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250809-013/1440.webp",
+  "found": false,
+  "sig_z": 4.78,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250809-014/1440.webp",
+  "found": false,
+  "sig_z": 5.19,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250809-015/1440.webp",
+  "found": false,
+  "sig_z": 4.83,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250809-016/1440.webp",
+  "found": false,
+  "sig_z": 4.87,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250809-017/1440.webp",
+  "found": false,
+  "sig_z": 4.8,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250809-018/1440.webp",
+  "found": false,
+  "sig_z": 5.19,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250809-019/1440.webp",
+  "found": false,
+  "sig_z": 5.16,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250811-001/1440.webp",
+  "found": false,
+  "sig_z": 4.8,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250811-002/1440.webp",
+  "found": false,
+  "sig_z": 5.73,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250811-003/1440.webp",
+  "found": false,
+  "sig_z": 4.83,
+  "how": "sync",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250811-004/1440.webp",
+  "found": false,
+  "sig_z": 5.12,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250811-005/1440.webp",
+  "found": false,
+  "sig_z": 5.32,
+  "how": "sync",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250811-006/1440.webp",
+  "found": false,
+  "sig_z": 5.5,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250811-007/1440.webp",
+  "found": false,
+  "sig_z": 5.24,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250811-008/1440.webp",
+  "found": false,
+  "sig_z": 4.99,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250811-009/1440.webp",
+  "found": false,
+  "sig_z": 4.6,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250811-010/1440.webp",
+  "found": false,
+  "sig_z": 4.72,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250811-011/1440.webp",
+  "found": false,
+  "sig_z": 4.73,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250811-012/1440.webp",
+  "found": false,
+  "sig_z": 4.64,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250811-013/1440.webp",
+  "found": false,
+  "sig_z": 5.07,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250811-014/1440.webp",
+  "found": false,
+  "sig_z": 4.66,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250811-015/1440.webp",
+  "found": false,
+  "sig_z": 5.13,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250811-016/1440.webp",
+  "found": false,
+  "sig_z": 5.22,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250811-017/1440.webp",
+  "found": false,
+  "sig_z": 4.84,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250811-018/1440.webp",
+  "found": false,
+  "sig_z": 4.85,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250811-019/1440.webp",
+  "found": false,
+  "sig_z": 5.0,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250811-020/1440.webp",
+  "found": false,
+  "sig_z": 5.11,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250811-021/1440.webp",
+  "found": false,
+  "sig_z": 5.34,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250811-022/1440.webp",
+  "found": false,
+  "sig_z": 4.76,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250811-023/1440.webp",
+  "found": false,
+  "sig_z": 4.7,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250811-024/1440.webp",
+  "found": false,
+  "sig_z": 5.01,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250811-025/1440.webp",
+  "found": false,
+  "sig_z": 5.07,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250811-026/1440.webp",
+  "found": false,
+  "sig_z": 5.0,
+  "how": "sweep",
+  "verified": false
+ },
+ {
+  "file": "site/public/photos/wyoming-20250813-001/1440.webp",
+  "found": false,
+  "sig_z": 4.88,
+  "how": "sweep",
+  "verified": false
+ }
+]

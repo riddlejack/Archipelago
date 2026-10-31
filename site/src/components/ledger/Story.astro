@@ -1,0 +1,66 @@
+---
+// A photo story (T6): the story's text, its What-It-Took ledger, the video slot and,
+// when the story names one, T8's basin relief with the funicular line. Built from
+// content/photography/stories/<id>.json by stories.ts; an invalid story or an
+// unsourced ledger entry throws StoryDataError and fails the build.
+//
+// Text: approved text is shown as is. Draft text is shown with a badge in a local
+// build and not at all in a publish build (PUBLISH=1), so drafted words are never
+// published as approved. A story whose photo may not be shown renders nothing.
+// Not placed in the room: a later task wires the story into the Hallstatt page.
+import Relief from '../../atmosphere/relief/Relief.astro';
+import type { BuildMode } from '../../lib/content';
+import Ledger from './Ledger.astro';
+import StoryText from './StoryText.astro';
+import StoryVideo from './StoryVideo.astro';
+import type { ResolvedStory } from './ledger';
+import { currentMode, story as loadStory } from './stories';
+
+interface Props {
+  /** Story id (file name in content/photography/stories/ without .json). */
+  id?: string;
+  /** An already resolved story; used instead of `id`. */
+  story?: ResolvedStory;
+  /** Build mode; defaults to the PUBLISH environment value. */
+  mode?: BuildMode;
+  /** Show the story's relief figure (default true). */
+  relief?: boolean;
+}
+
+const { id, story: given, mode = currentMode(), relief: showRelief = true } = Astro.props;
+if (!given && !id) throw new Error('Story needs an id or a resolved story');
+const s = given ?? loadStory(id as string);
+const videos = s.media.filter((m) => m.kind === 'climb-video' && m.url);
+const withRelief = showRelief && s.relief !== null;
+const titleId = `story-${s.id}`;
+---
+
+{
+  s.visible && (
+    <article class="story" data-story={s.id} aria-labelledby={titleId}>
+      <h2 class="story__title" id={titleId}>{s.title}</h2>
+      <StoryText story={s} mode={mode} />
+      <Ledger entries={s.shown} noticesShownElsewhere={withRelief ? ['dem'] : []} />
+      {videos.map((v) => (
+        <StoryVideo media={v} label={`${v.caption ?? 'Video'}: ${s.title}`} />
+      ))}
+      {withRelief && <Relief region={s.relief as string} sizes="(min-width: 900px) 760px, 100vw" />}
+    </article>
+  )
+}
+
+<style>
+  .story {
+    display: grid;
+    gap: 28px;
+    max-width: 760px;
+    color: var(--ledger-ink, #ebe7e0);
+    font: 16px/1.6 var(--sans, system-ui, -apple-system, sans-serif);
+  }
+  .story__title {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+  }
+</style>

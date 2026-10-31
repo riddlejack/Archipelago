@@ -1,0 +1,29 @@
+{
+  "_readme": [
+    "Manual camera clock offsets, read by pipeline/time.py. Only Jack fills this file; the pipeline and its agents never add, change or remove an entry.",
+    "An entry states that Jack has confirmed a camera's clock error for one trip, for example by comparing a frame against a known sunset. It applies to every selected frame from that camera model in that trip whose clock the pipeline could read and that has no GPS clock of its own, and it sets correction_source to 'manual'. It overrides the iPhone-anchor rule for those frames; the rule still runs and its result is printed beside it.",
+    "Fields, all required except make: trip (a trip id from trips.json), model (the camera model exactly as the 'time anchors' line prints it, e.g. 'NIKON D7500'), make (optional, e.g. 'NIKON CORPORATION'), offset_applied_s (whole seconds), basis (how the offset was confirmed; written to content.json, so no private detail), confirmed_by (must be 'Jack'), confirmed_on (YYYY-MM-DD).",
+    "offset_applied_s is the number of seconds to add to the corrected_local that content.json shows for those frames while their offset_applied_s is 0, to get the true local time. Example of the arithmetic only: shown 18:10:00, truly taken at 17:40:00 local, so offset_applied_s is -1800.",
+    "One entry per trip and model. An entry for an unknown trip, an iPhone, a duplicate, an unknown field, or a trip with two bodies of the same model fails the run. An empty 'offsets' list changes nothing."
+  ],
+  "offsets": [
+    {
+      "trip": "hallstatt-apr",
+      "model": "NIKON D7500",
+      "make": "NIKON CORPORATION",
+      "offset_applied_s": 0,
+      "basis": "Jack confirmed in chat on 2026-09-30 that the April 28 night frame was taken at about 00:42 CEST from the funicular top station; this matches the skyline-and-star fit (-1 to +3 min), so the shown corrected_local needs no further shift.",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "trip": "australia",
+      "model": "NIKON D7500",
+      "make": "NIKON CORPORATION",
+      "offset_applied_s": 0,
+      "basis": "The camera was set to Central European Time and wrote +01:00 on every frame; read through that tag (local = camera time + 10 h) its frames agree with companions' phone photographs of the same moments to within 11 s (the gull at Gibson Steps beach, 13:47, against IMG_1309's GPS time; Untitled-20 from a friend's shoulders, 15:26, against IMG_0934's phone clock); authorised by Jack in chat, October 1, 2026.",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    }
+  ]
+}

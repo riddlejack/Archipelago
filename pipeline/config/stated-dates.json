@@ -1,0 +1,218 @@
+{
+  "_readme": [
+    "Dates Jack states for files whose DateTimeOriginal is not a capture time (Lightroom iOS exports stamp their export time and strip the exposure; a recovered file may carry no EXIF at all). Read by pipeline/time.py apply_stated_dates after the baseline times. Not a clock offset: these photos get no time of day at all.",
+    "Fields: file (exactly as in selection.csv), date (YYYY-MM-DD, or YYYY-MM when only the month is known), basis (written to content.json), confirmed_by, confirmed_on."
+  ],
+  "files": [
+    {
+      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1384__2A2EF39E-8315-4E0C-B276-64FB2CFF7DF1.JPG",
+      "date": "2025-03",
+      "basis": "Lightroom iOS export with the capture time stripped; Jack: taken on the Abisko trip, March 2025",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1386__7C099AFB-C064-42D7-92C8-85F9D4FC7CDE.JPG",
+      "date": "2025-03",
+      "basis": "Lightroom iOS export with the capture time stripped; Jack: taken on the Abisko trip, March 2025",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1411__76B24AF6-750B-461F-9CEB-515290D7AEED.JPG",
+      "date": "2025-03",
+      "basis": "Lightroom iOS export with the capture time stripped; Jack: taken on the Abisko trip, March 2025",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "@exports/abisko/IMG_5384.JPG",
+      "date": "2025-03",
+      "basis": "Lightroom iOS export with the capture time stripped; Jack: taken on the Abisko trip, March 2025",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "@exports/abisko/abisko_white_dog_eyes_strip_v2.jpg",
+      "date": "2025-03-23",
+      "basis": "Lightroom export with the capture data stripped (the re-edit of IMG_1372; its 24 March stamp is the first export's); Jack: the dog day was 23 March 2025, the day of the phone photo IMG_1319",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-02"
+    },
+    {
+      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1373__CDA34624-1B84-4E3A-8089-91D07E187C9F.JPG",
+      "date": "2025-03-23",
+      "basis": "Lightroom iOS export with the capture time stripped; Jack: the dog day was 23 March 2025, the day of the phone photo IMG_1319",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1374__951EC4E8-B678-4712-9B6C-DD014F6C7742.JPG",
+      "date": "2025-03-23",
+      "basis": "Lightroom iOS export with the capture time stripped; Jack: the dog day was 23 March 2025, the day of the phone photo IMG_1319",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1375__2D2FCE31-18BF-4E1B-B678-D6D0094900B9.JPG",
+      "date": "2025-03-23",
+      "basis": "Lightroom iOS export with the capture time stripped; Jack: the dog day was 23 March 2025, the day of the phone photo IMG_1319",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1376__F43B1E49-4A86-4E32-9A4F-6AACA590542E.JPG",
+      "date": "2025-03-23",
+      "basis": "Lightroom iOS export with the capture time stripped; Jack: the dog day was 23 March 2025, the day of the phone photo IMG_1319",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1377__D8F2ABF3-552E-4B9B-A6E1-7E8BCB36A249.JPG",
+      "date": "2025-03-23",
+      "basis": "Lightroom iOS export with the capture time stripped; Jack: the dog day was 23 March 2025, the day of the phone photo IMG_1319",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1378__E7C1E3C3-0D92-41C0-9245-134E72E3A9C8.JPG",
+      "date": "2025-03-23",
+      "basis": "Lightroom iOS export with the capture time stripped; Jack: the dog day was 23 March 2025, the day of the phone photo IMG_1319",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1379__BF6DF806-5877-4B84-9045-191744FFDA50.JPG",
+      "date": "2025-03-23",
+      "basis": "Lightroom iOS export with the capture time stripped; Jack: the dog day was 23 March 2025, the day of the phone photo IMG_1319",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1380__84112C75-4AC6-44EB-B7BB-991F6445D016.JPG",
+      "date": "2025-03-23",
+      "basis": "Lightroom iOS export with the capture time stripped; Jack: the dog day was 23 March 2025, the day of the phone photo IMG_1319",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1381__EFEEF7D4-4F6B-4C0B-B50B-56D466B6DCE7.JPG",
+      "date": "2025-03-23",
+      "basis": "Lightroom iOS export with the capture time stripped; Jack: the dog day was 23 March 2025, the day of the phone photo IMG_1319",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1382__B24D255B-E7CA-43D6-89B4-15B2D5B58E76.JPG",
+      "date": "2025-03-23",
+      "basis": "Lightroom iOS export with the capture time stripped; Jack: the dog day was 23 March 2025, the day of the phone photo IMG_1319",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "@exports/australia/12apostlesbirdtracksinsand.jpg",
+      "date": "2026-03-17",
+      "basis": "Lightroom export with the capture time and exposure stripped (export-stamped 2026-03-20); Jack (Australia brief, approved 2026-10-01): taken at Gibson Steps beach on 17 March 2026",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/BlueMountainsLongExposure.jpg",
+      "date": "2026-03-19",
+      "basis": "Lightroom export with the capture time and exposure stripped (export-stamped 2026-03-20); Jack (Australia brief, approved 2026-10-01): taken in the Blue Mountains on 19 March 2026",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/BlueMountainsSoftRockLongExposure1.jpg",
+      "date": "2026-03-19",
+      "basis": "Lightroom export with the capture time and exposure stripped (export-stamped 2026-03-20); Jack (Australia brief, approved 2026-10-01): taken in the Blue Mountains on 19 March 2026",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/bluemountainssoftrocklongexposure2.jpg",
+      "date": "2026-03-19",
+      "basis": "Lightroom export with the capture time and exposure stripped (export-stamped 2026-03-20); Jack (Australia brief, approved 2026-10-01): taken in the Blue Mountains on 19 March 2026",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/bluemountainsfog.jpg",
+      "date": "2026-03-19",
+      "basis": "Lightroom export with the capture time and exposure stripped (export-stamped 2026-03-20); Jack (Australia brief, approved 2026-10-01): taken in the Blue Mountains on 19 March 2026",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/bluemountainszoomedlongexposure.jpg",
+      "date": "2026-03-19",
+      "basis": "Lightroom export with the capture time and exposure stripped (export-stamped 2026-03-20); Jack (Australia brief, approved 2026-10-01): taken in the Blue Mountains on 19 March 2026",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/bluemountainsfoggyrainbow.jpg",
+      "date": "2026-03-19",
+      "basis": "Lightroom export with the capture time and exposure stripped (export-stamped 2026-03-20); Jack (Australia brief, approved 2026-10-01): taken in the Blue Mountains on 19 March 2026",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/Untitled-34.jpg",
+      "date": "2026-03-19",
+      "basis": "Stacked export with no capture time or exposure; Jack (Australia brief, approved 2026-10-01): the mean of a few frames of the main Wentworth Falls on 19 March 2026; the March 20 on the file is an export stamp",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/IMG_8252__AA64B8A7.jpeg",
+      "date": "2026-03-17",
+      "basis": "A companion's shared-album photo kept by Apple Photos as a preview without EXIF; Jack (Australia brief, approved 2026-10-01): taken at Gibson Steps beach on 17 March 2026 while he photographed the gull",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/Untitled-6.png",
+      "date": "2026-03-16",
+      "basis": "Full-frame render of the frame behind Untitled-32, as shot; its DateTimeOriginal carries the sub-second and zone in one field the pipeline does not parse; Jack (Australia notes, 2026-10-01): the crowded reading room behind Untitled-32, 16 March 2026",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/Untitled-7.png",
+      "date": "2026-03-16",
+      "basis": "Full-frame render of the frame behind Untitled-30, as shot; its DateTimeOriginal carries the sub-second and zone in one field the pipeline does not parse; Jack (Australia notes, 2026-10-01): the crowded reading room behind Untitled-30, 16 March 2026",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/abisko/abisko_dogs_running_headon.jpg",
+      "date": "2025-03-23",
+      "basis": "Lightroom export with the capture data stripped; Jack: the dog day was 23 March 2025, the day of the phone photo IMG_1319",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/abisko/abisko_dark_dog_eyes_strip_v2.jpg",
+      "date": "2025-03-23",
+      "basis": "Lightroom export with the capture data stripped (the larger re-export of the dark dog's eyes strip; its 24 March stamp is an export stamp); Jack: the dog day was 23 March 2025, the day of the phone photo IMG_1319",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-02"
+    },
+    {
+      "file": "@exports/abisko/abisko_fishing_hole_wide_2_after_v2.jpg",
+      "date": "2025-03-21",
+      "basis": "Lightroom export whose capture time is the panorama's, copied to the sub-second, so it says nothing of when this frame was taken; Jack: the same scene at the fishing hole on 21 March 2025, shown with no time",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-02"
+    },
+    {
+      "file": "@exports/abisko/abisko_woman_under_aurora.jpg",
+      "date": "2025-03",
+      "basis": "Lightroom export with the capture data stripped; Jack: taken on the Abisko trip, March 2025",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    }
+  ]
+}

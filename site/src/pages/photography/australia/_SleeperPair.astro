@@ -1,0 +1,109 @@
+---
+// The one sleeper, as shot and as edited, in one cell: Untitled-30 (the edit) by default, and a quiet toggle to the
+// frame as shot (Untitled-7.png, the room full of readers). The two cannot be registered for a slider (the edit's
+// geometry and aspect ratio were reworked), so each is fitted whole into the cell and they cross-fade. The frame as
+// shot is a process photograph, not one of the gallery's: it has no caption of its own (the cell is the edit's in
+// the rail) and opens nothing; a click on the edit opens the viewer on the edit. Its title on the page is
+// "The room as shot" (set here; content.json's title for it is unchanged).
+import { content, srcset } from '../../../lib/content';
+import { PHOTO } from './_room';
+
+const edit = content.photos.find((p) => p.id === PHOTO.sleeper)!;
+const shot = content.photos.find((p) => p.id === PHOTO.sleeperFull)!;
+const largest = (p: typeof edit) => [...p.renditions.sizes].sort((a, b) => b.w - a.w)[0].webp;
+const sizes = '(min-width: 960px) 45vw, 100vw';
+---
+
+<figure class="sp" data-sleeper-pair data-room-photo={edit.id} data-state="edit" style={`aspect-ratio:${edit.width}/${edit.height}`}>
+  <a class="sp__open" href={largest(edit)} data-open={edit.id} aria-label={`${edit.title ?? 'The one sleeper'}, open full size`}>
+    <img class="sp__img sp__edit" srcset={srcset(edit, 'webp')} sizes={sizes} src={largest(edit)} alt={edit.title ?? ''} width={edit.width} height={edit.height} loading="lazy" decoding="async" />
+  </a>
+  <img class="sp__img sp__shot" srcset={srcset(shot, 'webp')} sizes={sizes} src={largest(shot)} alt="The room as shot, full of readers" width={shot.width} height={shot.height} loading="lazy" decoding="async" />
+  <div class="sp__toggle" role="group" aria-label="Show the frame as shot or the edit">
+    <button type="button" data-sp="shot" aria-pressed="false">As shot</button>
+    <button type="button" data-sp="edit" aria-pressed="true">The edit</button>
+  </div>
+</figure>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-sleeper-pair]').forEach((fig) => {
+    const btns = [...fig.querySelectorAll<HTMLButtonElement>('[data-sp]')];
+    const set = (s: string) => {
+      fig.dataset.state = s;
+      btns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.sp === s)));
+    };
+    btns.forEach((b) => b.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      set(b.dataset.sp!);
+    }));
+  });
+</script>
+
+<style>
+  .sp {
+    position: relative;
+    margin: 0;
+    width: 100%;
+    overflow: hidden;
+    background: #050505;
+  }
+  .sp__open {
+    position: absolute;
+    inset: 0;
+    display: block;
+  }
+  .sp__img {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    transition: opacity 420ms ease;
+  }
+  .sp__shot {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .sp[data-state='shot'] .sp__shot {
+    opacity: 1;
+  }
+  .sp[data-state='shot'] .sp__edit {
+    opacity: 0;
+  }
+  .sp__toggle {
+    position: absolute;
+    left: 10px;
+    bottom: 10px;
+    display: inline-flex;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 999px;
+    background: rgb(8 8 9 / 0.55);
+    backdrop-filter: blur(3px);
+  }
+  .sp__toggle button {
+    all: unset;
+    cursor: pointer;
+    padding: 4px 9px 3px;
+    border-radius: 999px;
+    font: var(--room-label-weight, 600) max(var(--room-label-min, 0px), 9.5px)/1.2 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: rgb(255 248 236 / 0.7);
+  }
+  .sp__toggle button[aria-pressed='true'] {
+    background: rgb(255 248 236 / 0.16);
+    color: rgb(255 248 236 / 0.95);
+  }
+  .sp__toggle button:focus-visible {
+    outline: 1.5px solid rgb(255 248 236 / 0.9);
+    outline-offset: 1px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .sp__img {
+      transition: none;
+    }
+  }
+</style>

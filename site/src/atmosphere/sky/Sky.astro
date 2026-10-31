@@ -1,0 +1,95 @@
+---
+// Computed sky (T7; vision section 3, "atmosphere from data"). Place it inside a
+// position: relative box that has the photograph's aspect ratio, before the
+// photograph, so the photograph sits on top. In frame mode the canvas covers
+// `extent` times that box, centred, and the catalogue is drawn through the plate
+// solve's own WCS: at the capture instant the drawn stars fall on the
+// photographed ones, and the drift after it is the Earth's rotation at the real
+// sidereal rate times `drift`. Stars below the horizon at that moment are not drawn.
+//
+// It renders nothing at all (no element) when the photo's clock was not corrected
+// (time.correction_source "none"), when the solve was made on another file, or
+// when there is no solve and mode="dome" was not asked for. A wrong sky is worse
+// than none. Decorative, so aria-hidden; under prefers-reduced-motion it holds the
+// capture instant.
+//
+// Sources, for a caption or the colophon: skyAttribution from ./data.
+import { skyAssets, skyFor } from './data';
+import type { SkyPhoto } from './sky';
+
+interface Props {
+  photo: SkyPhoto;
+  /** Canvas size as a multiple of the photograph's box (frame mode). */
+  extent?: number;
+  /** Multiple of real time for the drift; 0 holds the capture instant. */
+  drift?: number;
+  /** Star brightness and size, as a multiple of the catalogue rendering (default 1). */
+  gain?: number;
+  /** Milky Way strength, as a multiple (default 1). */
+  milkyWay?: number;
+  /** Milky Way colour, "r,g,b" (default a cool white). */
+  tint?: string;
+  /** Soft sky field behind the stars, two CSS colours (the photo's own sky tones), light to dark. */
+  field?: [string, string];
+  /** "dome": the whole sky over the place, zenith centred, for a corrected photo without a solve. */
+  mode?: 'frame' | 'dome';
+  class?: string;
+}
+
+const { photo, extent = 1.6, drift = 30, mode, class: className, gain = 1, milkyWay = 1, tint, field } = Astro.props;
+const decision = skyFor(photo, mode);
+const plan = decision.render ? decision.plan : null;
+const mw = skyAssets.milkyway;
+---
+
+{
+  plan && (
+    <div
+      class:list={['sky', className]}
+      data-sky
+      data-photo={plan.photo}
+      data-mode={plan.mode}
+      data-extent={plan.mode === 'frame' ? extent : 1}
+      data-drift={drift}
+      data-gain={gain}
+      data-mw-gain={milkyWay}
+      data-tint={tint}
+      data-stars={skyAssets.starsUrl}
+      data-milkyway={skyAssets.milkywayUrl}
+      data-mw-size={`${mw.width},${mw.height},${mw.stepDeg}`}
+      data-plan={JSON.stringify(plan)}
+      style={`--sky-extent: ${plan.mode === 'frame' ? extent : 1}${field ? `;--sky-field-1:${field[0]};--sky-field-2:${field[1]}` : ''}`}
+      data-field={field ? '' : undefined}
+      aria-hidden="true"
+    >
+      <canvas class="sky__canvas" />
+    </div>
+  )
+}
+
+<style>
+  .sky {
+    position: absolute;
+    left: calc(50% - var(--sky-extent) * 50%);
+    top: calc(50% - var(--sky-extent) * 50%);
+    width: calc(var(--sky-extent) * 100%);
+    height: calc(var(--sky-extent) * 100%);
+    pointer-events: none;
+    z-index: 0;
+  }
+  /* The photo's own sky tones as a soft field under the stars, so the sky reads as continuing. */
+  .sky[data-field] {
+    background: radial-gradient(ellipse 34% 30% at 50% 47%, var(--sky-field-1) 0%, var(--sky-field-2) 55%, transparent 100%);
+  }
+  .sky__canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+</style>
+
+<script>
+  import { startSky } from './sky-client';
+
+  for (const el of document.querySelectorAll<HTMLElement>('[data-sky]')) startSky(el);
+</script>

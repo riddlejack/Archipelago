@@ -1,0 +1,54 @@
+---
+// The Hallstatt room page (index.astro renders it).
+import Room from '../../../components/room/Room.astro';
+import SiteHead from '../../../components/SiteHead.astro';
+import { initialAmbient } from '../../../components/room/room';
+import { displayable } from '../../../lib/content';
+import StoryClimb from './_StoryClimb.astro';
+import StoryLake from './_StoryLake.astro';
+import StairsClip from './_StairsClip.astro';
+import NightLedger from './_NightLedger.astro';
+import Colophon from './_Colophon.astro';
+import { PHOTO, hallstattRoom } from './_room';
+
+const room = hallstattRoom();
+const first = displayable().filter((p) => p.id === PHOTO.stack);
+// The trips now hold the High places room's frames as well; this page keeps to its own fifteen
+// (October 4, 2026), so its map and rows stay as Jack approved them.
+const own = new Set<string>(Object.values(PHOTO));
+const photos = displayable().filter((p) => own.has(p.id));
+const amb = initialAmbient(room, first);
+const title = 'Hallstatt · Photography · Jack Riddle';
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <SiteHead />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content={amb.hex} />
+    <title>{title}</title>
+  </head>
+  <body style={`background:${amb.hex}`}>
+    <Room room={room} photos={photos}>
+      <StoryLake slot="story-lake" />
+      <StoryClimb slot="story-climb" />
+      <NightLedger slot="night-ledger" />
+      <Colophon slot="colophon" />
+      <StairsClip slot="stairs-up" file="media/hallstatt-stairs-up.mp4" />
+      <StairsClip slot="stairs-down" file="media/hallstatt-stairs-down.mp4" />
+    </Room>
+  </body>
+</html>
+
+<style is:global>
+  html,
+  body {
+    margin: 0;
+  }
+  html {
+    color-scheme: dark;
+    -webkit-text-size-adjust: 100%;
+  }
+</style>

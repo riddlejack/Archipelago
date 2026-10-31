@@ -1,0 +1,265 @@
+---
+// The room's two stories (_room.ts, RIDGE and FLAT). Each is one cell the full width of the column that holds the
+// finished photograph, shown first, and its process frame behind a quiet two-button toggle that names it (the
+// pattern of the Australia library's "As shot / The edit", _SleeperPair.astro): the process frame is never a
+// photograph of the gallery beside the finished one. It has no caption of its own (the cell is the finished
+// photograph's in the rail) and opens nothing. Under the cell, the words: a title, a one-line ledger from the
+// finished file's EXIF, and the draft paragraph under the draft banner (the pattern of the Sand to sea lighthouse).
+// The swap is a plain change of state: nothing here moves.
+//   part "horse":         IMG_3278, the cut-out on black, and DSC_8574, the frame it was cut from. The cell has the
+//                         frame's shape and the cut-out's own black; the cut-out stands at its right edge, where its
+//                         crop ends (on a phone the cell has the cut-out's shape)
+//   part "stretch":       IMG_3307 and the camera's frame of the grove (a stand-in; see _room.ts, stretchCamera)
+//   part "horse-words", "stretch-words": the words under each
+import { content, srcset, type Photo } from '../../../../lib/content';
+import { cameraOffsetTime, formatAperture, formatFocal, formatIso, formatShutter } from '../../../../components/room/room';
+import Draft from './Draft.astro';
+import { CAMERA_CLOCK, PHOTO } from './room';
+
+interface Props {
+  part: 'horse' | 'horse-words' | 'stretch' | 'stretch-words';
+}
+const { part } = Astro.props;
+
+const photo = (id: string): Photo => {
+  const p = content.photos.find((x) => x.id === id);
+  if (!p) throw new Error(`wyoming: no photo ${id}`);
+  return p;
+};
+const largest = (p: Photo) => [...p.renditions.sizes].sort((a, b) => b.w - a.w)[0].webp;
+const num = (p: Photo, k: string): number => (typeof p.exposure[k] === 'number' ? (p.exposure[k] as number) : NaN);
+
+/** "3:41 pm" from the pipeline's local time for a camera frame read through its own offset tag, or null. */
+const clock = (p: Photo): string | null => {
+  const t = cameraOffsetTime(p.time as any);
+  if (!t) return null;
+  const [h, m] = t.hhmm.split(':').map(Number);
+  return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
+};
+/** The one-line ledger: shutter, aperture, ISO, focal length and the corrected time, all from the file's EXIF. */
+const ledger = (p: Photo): string => {
+  const at = clock(p);
+  if (!at) throw new Error(`wyoming: ${p.id} has no camera time read through its offset`);
+  const parts = [formatShutter(num(p, 'shutter_s')), formatAperture(num(p, 'aperture')), formatIso(num(p, 'iso')), formatFocal(num(p, 'focal_mm'))];
+  if (parts.some((x) => x === null)) throw new Error(`wyoming: ${p.id} lacks exposure fields for its ledger`);
+  return [...parts, `${at} (${CAMERA_CLOCK})`].join(' · ');
+};
+
+const horse = photo(PHOTO.horse);
+const horseFrame = photo(PHOTO.horseFrame);
+const stretch = photo(PHOTO.stretch);
+const stretchCamera = photo(PHOTO.stretchCamera);
+
+// The horse: the cut-out and its frame are one exposure (the pipeline cross-links them as the same frame).
+for (const k of ['shutter_s', 'aperture', 'iso', 'focal_mm'])
+  if (num(horse, k) !== num(horseFrame, k)) throw new Error(`wyoming: the horse and its frame differ in ${k}`);
+if (horse.time.corrected_utc !== horseFrame.time.corrected_utc) throw new Error('wyoming: the horse and its frame differ in time');
+
+// Draft words (the task's, verbatim; not Jack's): shown under the draft banner in a local build only.
+const HORSE_DRAFT = 'The same frame twice: as I took it on the ridge, and cut out against black.';
+const STRETCH_DRAFT = 'The cottonwoods on the flat, as the camera saw them, and stretched into columns.';
+
+// The stretch's camera frame is not the frame the edit was made from (that one is not on this Mac): it is the next
+// frame on the card that is, taken this many seconds later, and its button says so.
+const SECONDS_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+const gap = Math.round((Date.parse(stretchCamera.time.corrected_utc) - Date.parse(stretch.time.corrected_utc)) / 1000);
+if (!(gap >= 2 && gap <= 12)) throw new Error(`wyoming: the stretch's camera frame is ${gap} s from the edit's; reword its button`);
+
+const ar = (p: Photo) => p.width / p.height;
+const COLUMN = '(min-width: 960px) calc(100vw - 308px), 100vw';
+const STORIES = {
+  horse: {
+    id: 'story-horse',
+    finished: horse,
+    process: horseFrame,
+    // the cell: the frame's shape; on a phone the cut-out's
+    cellAr: ar(horseFrame),
+    phoneAr: ar(horse),
+    // the cut-out is as tall as the cell, so this share of its width
+    finishedSizes: `(min-width: 960px) calc((100vw - 308px) * ${(ar(horse) / ar(horseFrame)).toFixed(3)}), 100vw`,
+    labels: { finished: 'The cut-out', process: 'The frame' },
+    group: 'Show the cut-out or the frame it was cut from',
+  },
+  stretch: {
+    id: 'story-stretch',
+    finished: stretch,
+    process: stretchCamera,
+    cellAr: ar(stretch),
+    phoneAr: ar(stretch),
+    finishedSizes: COLUMN,
+    labels: { finished: 'The edit', process: `As the camera saw it, ${SECONDS_WORDS[gap]} seconds later` },
+    group: 'Show the edit or the frame as the camera saw it',
+  },
+} as const;
+const s = part === 'horse' || part === 'stretch' ? STORIES[part] : null;
+---
+
+{
+  s && (
+    <figure
+      class={`wy-swap wy-swap--${part}`}
+      id={s.id}
+      data-wy-swap
+      data-room-photo={s.finished.id}
+      data-state="finished"
+      style={`--ar:${s.cellAr.toFixed(4)};--ar-phone:${s.phoneAr.toFixed(4)}`}
+    >
+      <picture class="wy-swap__pic wy-swap__pic--finished">
+        <source type="image/avif" srcset={srcset(s.finished, 'avif')} sizes={s.finishedSizes} />
+        <source type="image/webp" srcset={srcset(s.finished, 'webp')} sizes={s.finishedSizes} />
+        <img src={largest(s.finished)} width={s.finished.width} height={s.finished.height} alt={s.finished.title ?? ''} loading="lazy" decoding="async" />
+      </picture>
+      <picture class="wy-swap__pic wy-swap__pic--process">
+        <source type="image/avif" srcset={srcset(s.process, 'avif')} sizes={COLUMN} />
+        <source type="image/webp" srcset={srcset(s.process, 'webp')} sizes={COLUMN} />
+        <img src={largest(s.process)} width={s.process.width} height={s.process.height} alt={s.process.title ?? ''} loading="lazy" decoding="async" />
+      </picture>
+      <div class="wy-swap__toggle" role="group" aria-label={s.group}>
+        <button type="button" data-wy-show="finished" aria-pressed="true">{s.labels.finished}</button>
+        <button type="button" data-wy-show="process" aria-pressed="false">{s.labels.process}</button>
+      </div>
+    </figure>
+  )
+}
+{
+  part === 'horse-words' && (
+    <div class="wy-words" data-ground-text>
+      <h2 class="wy-words__title">The horse</h2>
+      <p class="wy-words__ledger">{ledger(horse)}</p>
+      <Draft text={HORSE_DRAFT} />
+    </div>
+  )
+}
+{
+  part === 'stretch-words' && (
+    <div class="wy-words" data-ground-text>
+      <h2 class="wy-words__title">The stretch</h2>
+      <p class="wy-words__ledger">{ledger(stretch)}</p>
+      <Draft text={STRETCH_DRAFT} />
+    </div>
+  )
+}
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-wy-swap]').forEach((fig) => {
+    const btns = [...fig.querySelectorAll<HTMLButtonElement>('[data-wy-show]')];
+    const set = (state: string) => {
+      fig.dataset.state = state;
+      btns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.wyShow === state)));
+    };
+    btns.forEach((b) => b.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      set(b.dataset.wyShow!);
+    }));
+  });
+</script>
+
+<style>
+  /* The cell: on the rows' edges (24 px in), each picture fitted whole into it. */
+  .wy-swap {
+    position: relative;
+    box-sizing: border-box;
+    margin: 0 24px;
+    aspect-ratio: var(--ar);
+    overflow: hidden;
+    background: #050505;
+  }
+  /* the cut-out's own black (its corners are rgb 1 1 3), so the cell and the photograph are one field */
+  .wy-swap--horse {
+    background: #010103;
+  }
+  .wy-swap__pic {
+    position: absolute;
+    inset: 0;
+    display: block;
+  }
+  .wy-swap__pic img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  /* the cut-out runs off its own right and bottom edges, so it stands at the cell's right edge */
+  .wy-swap--horse .wy-swap__pic--finished img {
+    object-position: right center;
+  }
+  .wy-swap__pic--process {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .wy-swap[data-state='process'] .wy-swap__pic--process {
+    opacity: 1;
+  }
+  .wy-swap[data-state='process'] .wy-swap__pic--finished {
+    opacity: 0;
+  }
+  .wy-swap__toggle {
+    position: absolute;
+    left: 10px;
+    bottom: 10px;
+    max-width: calc(100% - 20px);
+    box-sizing: border-box;
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 14px;
+    background: rgb(8 8 9 / 0.62);
+  }
+  .wy-swap__toggle button {
+    all: unset;
+    cursor: pointer;
+    padding: 4px 9px 3px;
+    border-radius: 999px;
+    font: 600 9.5px/1.3 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: rgb(255 248 236 / 0.72);
+  }
+  .wy-swap__toggle button[aria-pressed='true'] {
+    background: rgb(255 248 236 / 0.16);
+    color: rgb(255 248 236 / 0.96);
+  }
+  .wy-swap__toggle button:focus-visible {
+    outline: 1.5px solid rgb(255 248 236 / 0.9);
+    outline-offset: 1px;
+  }
+  /* The words under the cell, on the rows' left edge. They lie on the scene behind the page (the range, its trees,
+     the land), in the one ink the range gives for the sky; the range draws haze under them (_scene.ts). */
+  .wy-words {
+    --ink: var(--wy-ink);
+    --ink-muted: var(--wy-ink);
+    display: grid;
+    gap: 8px;
+    padding: 6px 24px 32px;
+  }
+  .wy-words :global(*) {
+    transition: color 0.4s ease;
+  }
+  .wy-words__title {
+    margin: 0;
+    font: 400 30px/1.1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    letter-spacing: -0.01em;
+    color: var(--ink);
+  }
+  .wy-words__ledger {
+    margin: 0;
+    font: 400 12px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.02em;
+    color: var(--ink-muted);
+  }
+  @media (max-width: 959px) {
+    .wy-swap {
+      margin: 0;
+      aspect-ratio: var(--ar-phone);
+    }
+    .wy-swap--horse .wy-swap__pic--finished img {
+      object-position: center;
+    }
+    .wy-words {
+      padding: 0 16px;
+    }
+  }
+</style>

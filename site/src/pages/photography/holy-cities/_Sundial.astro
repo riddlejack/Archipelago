@@ -1,0 +1,358 @@
+---
+// The Holy Cities rail's instrument: a horizontal sundial seen in plan, north up, in the rail's inks with one gold mark.
+// The gnomon at the centre is the obelisk in St Peter's Square, drawn from above; its shadow lies opposite the sun's
+// azimuth and is as long as the sun's height makes it, for the place and minute of the photograph in view (_sun.ts,
+// _sun-table.ts). The sun's own place is the gold disc on the ring. Under it, the photograph's place and corrected
+// local time, and the sun in plain words. _sundial.ts moves it; the lab page is /lab/holy-cities-sundial.
+//
+// What is drawn, and from what:
+// - The day's two lines, from the same calculation as the shadow: the heavier part of the ring is where the sun passes
+//   between sunrise and sunset on the photograph's day at its place; the fine curve across the dial is the path the
+//   tip of the shadow follows that day (straight at the equinoxes, bowed away from the sun in winter).
+// - The ring is a compass: ticks at the eight directions, north marked. Its radius stands for a shadow three times the
+//   gnomon's height (the sun 18.4° up). A lower sun's shadow runs off the dial and fades past the ring, with two small
+//   chevrons there; with the sun under the horizon there is no shadow and the sun's mark is hollow.
+// - The obelisk: an uninscribed Egyptian obelisk of red granite at the centre of the square, 25.5 m (84 ft) tall, 41 m
+//   (135 ft) to the top of its cross, set up there in 1586 (Wikipedia, "St. Peter's Square", Obelisk,
+//   https://en.wikipedia.org/wiki/St._Peter%27s_Square; "Vatican obelisk" gives the shaft as 25.3 m,
+//   https://en.wikipedia.org/wiki/Vatican_obelisk). Drawn as a tapering square shaft with its pyramidion: a square foot,
+//   a square top, the four edges between and the pyramidion's four ridges. Its proportions and its turn to the compass
+//   are schematic (no survey of the shaft's section was used); the pedestal, the lions and the cross are not drawn.
+// - It is a gnomon in fact: in 1817 a meridian line was laid in the square's paving, a strip of granite running north
+//   from the obelisk, with seven round stones marking where the tip of its shadow falls at noon as the sun enters each
+//   sign of the zodiac, the two end ones the solstices (Wikipedia as above, Paving; National Catholic Reporter, "Paving
+//   stones tell time in St. Peter's Square", https://www.ncronline.org/news/vatican/paving-stones-tell-time-st-peters-square,
+//   which names Filippo Luigi Gilii as its maker; Vatican Observatory, "Pope Benedict and the astronomers",
+//   https://www.vaticanobservatory.org/sacred-space-astronomy/%E2%93%9C-pope-benedict-and-the-astronomers/). The line
+//   and its seven marks are drawn here at computed places, not surveyed ones: the noon shadow of a gnomon at the
+//   obelisk's latitude (41.9022° N, OpenStreetMap way 799694267) for the sun's declination at the start of each sign
+//   (obliquity 23.44°), in the dial's scale. They show only for photographs taken in Rome; elsewhere the dial keeps the
+//   drawn obelisk as its gnomon and the words name the real place.
+// - The sun: the NOAA Solar Calculator's equations, checked against the US Naval Observatory (_sun.ts has both).
+//
+// No tooltips. "About this" opens inline in the rail's inks and moves nothing but the caption under it.
+// Debug: `?sundial=<photograph id>` pins the dial to one photograph; `?sundial-about=1` opens About this.
+import { noonAltitude } from './_sun';
+import { OBELISK, sunTable } from './_sun-table';
+import { GEO, dayLines, dialState, type SundialRow } from './_sundial';
+
+interface Props {
+  /** The photograph shown before any script runs (default: the room's first). */
+  photo?: string;
+  /** CSS length: the widest the dial is drawn (default 28vh, so the whole rail fits a short window). */
+  max?: string;
+  /** False on the lab page, which drives the dial itself. */
+  wire?: boolean;
+}
+const { photo, max, wire = true } = Astro.props;
+
+const rows: SundialRow[] = sunTable().map(({ id, place, when, words, azimuth, altitude, rome, still, lat, lon, date }) => ({ id, place, when, words, azimuth, altitude, rome, still, lat, lon, date }));
+const first = rows.find((r) => r.id === photo) ?? rows[0];
+const s = dialState(first.azimuth, first.altitude);
+const lines = dayLines(first.lat, first.lon, first.date);
+
+const { W, H, CX, CY, R, SCALE, OVER, FOOT, TOP } = GEO;
+const RAD = Math.PI / 180;
+const f = (n: number) => n.toFixed(2);
+const ticks = Array.from({ length: 8 }, (_, i) => {
+  const a = i * 45 * RAD;
+  const r0 = R - (i % 2 === 0 ? 7 : 3.5);
+  return { x1: f(CX + r0 * Math.sin(a)), y1: f(CY - r0 * Math.cos(a)), x2: f(CX + R * Math.sin(a)), y2: f(CY - R * Math.cos(a)), main: i % 2 === 0 };
+});
+// The square's seven noon marks: the sun's declination as it enters each sign (ecliptic longitude every 30°; the signs
+// pair up either side of the solstices), and the noon shadow's length for it, in gnomon heights.
+const OBLIQUITY = 23.44;
+const declinations = [90, 60, 30, 0, -30, -60, -90].map((lon) => Math.asin(Math.sin(OBLIQUITY * RAD) * Math.sin(lon * RAD)) / RAD);
+const marks = declinations.map((d) => CY - ((R / SCALE) / Math.tan(noonAltitude(OBELISK.lat, d) * RAD)));
+const local = (process.env.PUBLISH ?? '') !== '1';
+const sq = (h: number) => `M${f(CX - h)} ${f(CY - h)}H${f(CX + h)}V${f(CY + h)}H${f(CX - h)}Z`;
+const corners = [
+  [-1, -1],
+  [1, -1],
+  [1, 1],
+  [-1, 1],
+];
+const edges = corners.map(([x, y]) => `M${f(CX + x * FOOT)} ${f(CY + y * FOOT)}L${f(CX + x * TOP)} ${f(CY + y * TOP)}`).join('');
+const ridges = `M${f(CX - TOP)} ${f(CY - TOP)}L${f(CX + TOP)} ${f(CY + TOP)}M${f(CX + TOP)} ${f(CY - TOP)}L${f(CX - TOP)} ${f(CY + TOP)}`;
+const uid = `sd${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<figure
+  class="sundial"
+  data-sundial
+  data-wire={wire ? 'room' : 'none'}
+  data-photo={first.id}
+  data-az={first.azimuth}
+  data-alt={first.altitude}
+  data-rome={String(first.rome)}
+  data-still={String(first.still)}
+  data-sun={s.down ? 'down' : s.off ? 'low' : 'up'}
+  style={max ? `--sundial-max:${max}` : undefined}
+  aria-label="Sundial: the sun's direction and height for the place and minute of the photograph in view"
+>
+  <div class="sundial__dial">
+    <svg viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
+      <defs>
+        {/* Past the ring the shadow fades: it has run off the dial. In the shadow's own frame (it points north here). */}
+        <linearGradient id={uid} gradientUnits="userSpaceOnUse" x1={CX} y1={f(CY - R * 0.99)} x2={CX} y2={f(CY - R * OVER)}>
+          <stop offset="0" stop-color="currentColor" stop-opacity="1"></stop>
+          <stop offset="1" stop-color="currentColor" stop-opacity="0"></stop>
+        </linearGradient>
+      </defs>
+      <circle class="sundial__ring" cx={CX} cy={CY} r={R}></circle>
+      <path class="sundial__arc" data-sd-arc d={lines.arc}></path>
+      <path class="sundial__track" data-sd-track d={lines.track}></path>
+      {ticks.map((t) => <line class:list={['sundial__tick', t.main && 'sundial__tick--main']} x1={t.x1} y1={t.y1} x2={t.x2} y2={t.y2} />)}
+      <g class="sundial__meridian">
+        <line x1={CX} y1={f(CY - FOOT)} x2={CX} y2={f(marks[marks.length - 1])}></line>
+        {marks.map((y) => <circle cx={CX} cy={f(y)} r="1.5" />)}
+      </g>
+      <g class="sundial__shadow" data-sd-shadow transform={`rotate(${f(s.turn)} ${CX} ${CY})`} style={`opacity:${f(s.strength)}`}>
+        <polygon data-sd-shape points={s.points} fill={`url(#${uid})`} stroke={`url(#${uid})`}></polygon>
+        <g class="sundial__off" data-sd-off style={`opacity:${s.off && !s.down ? 1 : 0}`}>
+          <path d={`M${f(CX - 3.5)} ${f(CY - R - 5)}L${CX} ${f(CY - R - 8.5)}L${f(CX + 3.5)} ${f(CY - R - 5)}M${f(CX - 3.5)} ${f(CY - R - 10)}L${CX} ${f(CY - R - 13.5)}L${f(CX + 3.5)} ${f(CY - R - 10)}`}></path>
+        </g>
+      </g>
+      <g class="sundial__obelisk">
+        <path d={sq(FOOT)}></path>
+        <path d={sq(TOP)}></path>
+        <path d={edges}></path>
+        <path d={ridges}></path>
+      </g>
+      <circle class="sundial__sun" data-sd-sun cx={f(s.sunX)} cy={f(s.sunY)} r="4.4"></circle>
+    </svg>
+    <span class="sundial__north" aria-hidden="true">N</span>
+  </div>
+  <figcaption class="sundial__read" aria-live="off">
+    <p class="sundial__where"><span data-sd-place>{first.place}</span><span class="sundial__sep" aria-hidden="true"> · </span><span class="sundial__when" data-sd-when>{first.when}</span></p>
+    <p class="sundial__words" data-sd-words>{first.words}</p>
+  </figcaption>
+  <details class="sundial__about">
+    <summary><span>About this</span><svg class="sundial__chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 2 L7 5 L3 8"></path></svg></summary>
+    <p class="sundial__aboutBody">
+      The shadow lies where the sun would have thrown it at the place and minute of each photograph: I compute the sun's direction and height for it. The pointer is the obelisk in St Peter's Square, seen from above, and in Rome the dots north of it are the square's own noon marks, laid in 1817. My camera's clock is corrected from phone metadata.
+      {local && <span class="sundial__draft">Draft</span>}
+    </p>
+  </details>
+  <script type="application/json" is:inline data-sd-rows set:html={JSON.stringify(rows).replace(/</g, '\\u003c')} />
+</figure>
+
+<script>
+  import { mountSundial, type SundialRow } from './_sundial';
+
+  // In the room: the dial follows the photograph the room marks as in view (`data-active` on the room's root), read as
+  // an attribute; no scroll handler, no layout read. `?sundial=<photograph id>` pins one.
+  const root = document.querySelector<HTMLElement>('.room[data-room="holy-cities"]');
+  const fig = root?.querySelector<HTMLElement>('[data-sundial][data-wire="room"]');
+  const raw = fig?.querySelector('[data-sd-rows]')?.textContent;
+  if (root && fig && raw) {
+    const dial = mountSundial(fig, JSON.parse(raw) as SundialRow[]);
+    const pin = new URLSearchParams(location.search).get('sundial');
+    if (pin) dial.show(pin, { instant: true });
+    else {
+      // On a phone the rail is not pinned (it is read once, at the top, over the opener): the words stay the opener's.
+      const desk = window.matchMedia('(min-width: 960px)');
+      const opener = fig.dataset.photo ?? null;
+      let first = true;
+      const sync = () => {
+        dial.show(desk.matches ? (root.dataset.active ?? null) : opener, { instant: first || !desk.matches });
+        first = false;
+      };
+      new MutationObserver(sync).observe(root, { attributes: true, attributeFilter: ['data-active'] });
+      desk.addEventListener('change', sync);
+      sync();
+    }
+  }
+  // `?sundial-about=1` opens About this from load (for looking at it in a screenshot).
+  if (new URLSearchParams(location.search).get('sundial-about')) document.querySelectorAll<HTMLDetailsElement>('.sundial__about').forEach((d) => (d.open = true));
+  // About this: Escape closes it.
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    document.querySelectorAll<HTMLDetailsElement>('.sundial__about[open]').forEach((d) => (d.open = false));
+  });
+</script>
+
+<style is:global>
+  .sundial {
+    --sd-gold: #e6b450;
+    margin: 0;
+    display: grid;
+    gap: 6px;
+    color: var(--ink);
+  }
+  .sundial__dial {
+    position: relative;
+    width: min(100%, var(--sundial-max, 28vh));
+  }
+  .sundial__dial > svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+  /* Every line keeps its weight in CSS px whatever size the dial is drawn at: nothing under 1 px. */
+  .sundial__dial > svg * {
+    vector-effect: non-scaling-stroke;
+  }
+  .sundial__ring {
+    fill: none;
+    stroke: var(--ink-muted);
+    stroke-width: 1px;
+  }
+  .sundial__arc {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 2px;
+  }
+  .sundial__track {
+    fill: none;
+    stroke: var(--ink-muted);
+    stroke-width: 1px;
+  }
+  .sundial__tick {
+    stroke: var(--ink-muted);
+    stroke-width: 1px;
+  }
+  .sundial__tick--main {
+    stroke: var(--ink);
+    stroke-width: 1.25px;
+  }
+  .sundial__meridian line {
+    stroke: var(--ink-muted);
+    stroke-width: 1px;
+  }
+  .sundial__meridian circle {
+    fill: var(--ink);
+  }
+  .sundial[data-rome='false'] .sundial__meridian {
+    visibility: hidden;
+  }
+  .sundial__shadow {
+    color: var(--ink);
+  }
+  .sundial__shadow polygon {
+    fill-opacity: 0.34;
+    stroke-width: 1px;
+    stroke-linejoin: round;
+  }
+  .sundial__off path {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 1.25px;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .sundial__obelisk path {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 1.25px;
+    stroke-linejoin: miter;
+  }
+  .sundial__sun {
+    fill: var(--sd-gold);
+    stroke: var(--sd-gold);
+    stroke-width: 1.5px;
+  }
+  .sundial[data-sun='down'] .sundial__sun {
+    fill: none;
+  }
+  .sundial__north {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    font: 500 11px/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    letter-spacing: 0.08em;
+    color: var(--ink);
+  }
+  /* The words: two lines' worth of height held for the place and time (a long place wraps before its date, never
+     inside it), one for the sun, so nothing under the dial moves when they change or clear. */
+  .sundial__read {
+    font: 400 12px/1.45 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+  }
+  .sundial__read {
+    min-height: 4.35em;
+  }
+  .sundial__read p {
+    margin: 0;
+  }
+  .sundial__where {
+    color: var(--ink);
+  }
+  .sundial__where span {
+    display: inline-block;
+    white-space: pre;
+  }
+  .sundial__where [data-sd-place] {
+    white-space: normal;
+  }
+  .sundial__where:has([data-sd-place]:empty) .sundial__sep {
+    visibility: hidden;
+  }
+  .sundial__words {
+    min-height: 1.45em;
+    color: var(--ink-muted);
+  }
+  .sundial__where {
+    min-height: 1.45em;
+  }
+  .sundial__about {
+    font: 400 12px/1.5 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    color: var(--ink-muted);
+  }
+  .sundial__about summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 0;
+    cursor: pointer;
+    list-style: none;
+    font-size: 11.5px;
+    color: var(--ink);
+  }
+  .sundial__about summary::-webkit-details-marker {
+    display: none;
+  }
+  .sundial__about summary:focus-visible {
+    outline: 1px solid var(--ink-muted);
+    outline-offset: 3px;
+  }
+  .sundial__chev {
+    display: block;
+    flex: none;
+    width: 9px;
+    height: 9px;
+  }
+  .sundial__chev path {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.4;
+  }
+  .sundial__about[open] .sundial__chev {
+    transform: rotate(90deg);
+  }
+  .sundial__aboutBody {
+    margin: 4px 0 0;
+    max-width: 34em;
+  }
+  .sundial__draft {
+    margin-left: 6px;
+    font: 600 11px/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ink);
+  }
+  /* A short window (1280×720): with About this open the dial is drawn smaller, so the rail still fits and never scrolls. */
+  @media (max-height: 800px) {
+    .sundial:has(.sundial__about[open]) .sundial__dial {
+      width: min(100%, var(--sundial-max, 19vh));
+    }
+  }
+  /* Phones: the rail is not pinned; the words stay, the dial goes. */
+  @media (max-width: 959px) {
+    .sundial__dial,
+    .sundial__about {
+      display: none;
+    }
+  }
+</style>

@@ -1,0 +1,8 @@
+{
+  "_readme": "Viewpoints for pipeline/skyline.py --config pipeline/config/skyline-australia.json: the Australia room's valley band (the Jamison Valley from Wentworth Falls). Points as in records.json. The tiles are fetched (fetch); the skyline itself is built by the mountains stage.",
+  "room": "australia",
+  "out": "site/src/atmosphere/records/generated/australia/skyline.json",
+  "viewpoints": [
+    {"id": "wentworth-falls", "label": "Wentworth Falls, from Jack's phone photograph at the falls", "point": {"file": "@exports/australia/IMG_4263__00716431.heic", "note": "Jack's phone photo at Wentworth Falls"}, "landmarks": []}
+  ]
+}

@@ -1,0 +1,69 @@
+{
+  "$comment": "Written by pipeline/island_sand_to_sea_cape.py ground; do not edit by hand.",
+  "rect": {
+    "x0": -40.0,
+    "x1": 670.0,
+    "z0": 0.0,
+    "z1": 820.0,
+    "cell": 0.5,
+    "nx": 1421,
+    "nz": 1641
+  },
+  "order": "row j is z = j * cell from the front edge (image row 0 is z = 0); column i is x = x0 + i * cell; samples on the rectangle's edges",
+  "albedo": {
+    "file": "cape-albedo.webp",
+    "encoding": "sRGB albedo under the island's light (the flight's shading divided out)",
+    "gain": 0.6383,
+    "stoneAlbedo": 0.22
+  },
+  "cover": {
+    "file": "cape-cover.png",
+    "channels": {
+      "R": "maquis cover 0..1",
+      "G": "metres standing over the bare earth / 6 (relief)",
+      "B": "standing stone (walls) 0..1"
+    }
+  },
+  "tones": {
+    "file": "cape-tones.png",
+    "cell": 2.0,
+    "nx": 356,
+    "nz": 411,
+    "says": "two images side by side, each nx wide: the bare stone's colour (left) and the maquis' (right), sRGB, carried under each other"
+  },
+  "trees": {
+    "file": "cape-trees.json",
+    "count": 3446
+  },
+  "flightSun": {
+    "azimuth": 117.5,
+    "elevation": 59.8,
+    "time": "09:50 UTC",
+    "day": "2024-06-01",
+    "shadeToLit": 0.603
+  },
+  "skyShare": [
+    0.22419999539852142,
+    0.2590000033378601,
+    0.27639999985694885
+  ],
+  "capeFromX": 0.0,
+  "source": {
+    "dataset": "PNOA 2024 orthophoto of the Balearic Islands, 25 cm (IGN/CNIG and the Govern de les Illes Balears), IDEIB ImageServer imatges/PNOA_2024_BAL_22_25cm",
+    "flown": "30 May to 3 June 2024, near midday",
+    "grid": "0.25 m, RGB 8-bit, EPSG:25831 (ETRS89 / UTM 31N)",
+    "licence": "Creative Commons Attribution 4.0 International",
+    "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+    "notice": "Orto 2024 - www.scne.es",
+    "url": "https://ideib.caib.es/geoserveis/rest/services/imatges/PNOA_2024_BAL_22_25cm/ImageServer/exportImage?bbox=<xmin,ymin,xmax,ymax>&bboxSR=25831&imageSR=25831&size=1000,1000&format=tiff&pixelType=U8&interpolation=RSP_NearestNeighbor&f=image (250 m tiles, ortho/fetch.sh)"
+  },
+  "survey": {
+    "dataset": "PNOA-LiDAR third coverage: MDT50CM (bare earth) and MDS50CM (surface), MTN50 sheet 0645 (IGN/CNIG)",
+    "flown": "2024",
+    "grid": "0.5 m, float32, EPSG:3043 (ETRS89 / UTM 31N), orthometric metres",
+    "licence": "Creative Commons Attribution 4.0 International",
+    "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+    "notice": "MDT50cm-cob3 2022-2025 CC-BY 4.0 scne.es; MDS50cm-cob3 2022-2025 CC-BY 4.0 scne.es",
+    "source": "https://centrodedescargas.cnig.es/CentroDescargas/modelo-digital-terreno-mdt50cm"
+  }
+}

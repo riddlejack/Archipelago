@@ -1,0 +1,240 @@
+---
+// The room's locator map (T4). Draws the basemap's water and places in a fixed
+// 1000 x 1000 view that the SVG slices to its container, marks every photo's
+// position faintly, and puts one dot on the active photo. room-client.ts moves
+// the dot (every [data-map] on the page) when the photo in view changes. The dot
+// names its photo with data-map-photo, not data-photo, so nothing that looks for
+// the room's photographs can mistake it for one: the map takes no hover or focus.
+// The dot is only as exact as the data: an `area` location gets a halo and the
+// caption says "area only". Without a basemap it draws the dot and scale alone.
+import {
+  MAP_SIZE,
+  placeLabel,
+  project,
+  quietCorner,
+  ringsPath,
+  scaleBar,
+  waterLabelPoint,
+  type Basemap,
+  type MapView,
+} from './room';
+
+interface Point {
+  id: string;
+  x: number;
+  y: number;
+  note: string | null;
+  halo: number;
+}
+
+interface Props {
+  view: MapView;
+  points: Point[];
+  active: string;
+  basemap?: Basemap;
+  /** rail: the pinned map; mini: the viewer's; locator: a still map inside a story (its dot never moves). */
+  variant?: 'rail' | 'mini' | 'locator';
+  /** Accessible name for the map. */
+  label: string;
+}
+
+const { view, points, active, basemap, variant = 'rail', label } = Astro.props;
+const first = points.find((p) => p.id === active) ?? points[0];
+const avoid = points.map((p) => [p.x, p.y] as [number, number]);
+const water = (basemap?.water ?? []).map((w) => ({
+  name: w.name,
+  d: ringsPath(view, [...w.outer, ...w.inner]),
+  label: w.name ? waterLabelPoint(view, w, avoid) : null,
+}));
+const places = (basemap?.places ?? []).map((p) => ({ name: p.name, ...placeLabel(view, p.lon, p.lat, avoid) }));
+const bar = scaleBar(view);
+const busy = [
+  ...avoid,
+  ...(basemap?.water ?? []).flatMap((w) => w.outer.flat().map(([lon, lat]) => project(view, lon, lat))),
+  ...places.map((p) => [p.x, p.y] as [number, number]),
+];
+const [barX, barY] = quietCorner(bar.units, busy);
+---
+
+<figure class={`map map--${variant}`} data-map data-variant={variant}>
+  <svg
+    class="map__svg"
+    viewBox={`0 0 ${MAP_SIZE} ${MAP_SIZE}`}
+    preserveAspectRatio="xMidYMid slice"
+    role="img"
+    aria-label={label}
+  >
+    {water.map((w) => <path class="map__water" d={w.d} fill-rule="evenodd" />)}
+    {
+      variant !== 'mini' &&
+        water.map(
+          (w) =>
+            w.label && (
+              <text class="map__label map__label--water" x={w.label[0]} y={w.label[1]} text-anchor="middle">
+                {w.name}
+              </text>
+            ),
+        )
+    }
+    {
+      places.map((p) => (
+        <g class="map__place">
+          <rect x={p.x - 5} y={p.y - 5} width="10" height="10" />
+          {variant !== 'mini' && (
+            <text class="map__label" x={p.tx} y={p.ty} text-anchor={p.anchor} dominant-baseline="middle">
+              {p.name}
+            </text>
+          )}
+        </g>
+      ))
+    }
+    {points.map((p) => <circle class="map__mark" data-map-mark={p.id} cx={p.x} cy={p.y} r="6" />)}
+    {
+      first && (
+        <g class="map__dot" data-map-dot data-map-photo={first.id} style={`transform:translate(${first.x}px,${first.y}px)`}>
+          <circle class="map__halo" data-map-halo r={first.halo} />
+          <circle class="map__pulse" r="16" />
+          <circle class="map__core" r="9" />
+        </g>
+      )
+    }
+    <g class="map__scale" transform={`translate(${barX} ${barY})`}>
+      <path d={`M0 -10V0H${bar.units}V-10`} />
+      <text x={bar.units / 2} y="-22" text-anchor="middle">{bar.label}</text>
+    </g>
+  </svg>
+  <figcaption class="map__caption">
+    <span class="map__note" data-map-note>{first?.note ?? ''}</span>
+    {basemap && <span class="map__credit">Map data {basemap.source.attribution}</span>}
+  </figcaption>
+</figure>
+
+<style>
+  .map {
+    margin: 0;
+    color: var(--ink-muted);
+  }
+  .map__svg {
+    display: block;
+    width: 100%;
+    aspect-ratio: 4 / 5;
+    overflow: hidden;
+  }
+  .map--mini .map__svg {
+    aspect-ratio: 1 / 1;
+  }
+  .map--locator .map__svg {
+    aspect-ratio: 1 / 1;
+  }
+  .map__water {
+    fill: color-mix(in oklab, var(--ink) 7%, transparent);
+    stroke: color-mix(in oklab, var(--ink) 42%, transparent);
+    stroke-width: 1.2px;
+    vector-effect: non-scaling-stroke;
+    stroke-linejoin: round;
+  }
+  .map__label {
+    fill: var(--ink-muted);
+    font: 400 26px/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    letter-spacing: 0.06em;
+  }
+  .map__label--water {
+    font-style: italic;
+    font-family: var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
+    letter-spacing: 0.02em;
+  }
+  .map__place rect {
+    fill: var(--ink-muted);
+  }
+  .map__mark {
+    fill: none;
+    stroke: var(--ink-muted);
+    stroke-width: 1px;
+    vector-effect: non-scaling-stroke;
+    opacity: 0.7;
+  }
+  .map__halo {
+    fill: color-mix(in oklab, var(--ink) 10%, transparent);
+    stroke: color-mix(in oklab, var(--ink) 55%, transparent);
+    stroke-width: 1px;
+    stroke-dasharray: 3 4;
+    vector-effect: non-scaling-stroke;
+  }
+  .map__core {
+    fill: var(--ink);
+  }
+  .map__pulse {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 1.5px;
+    vector-effect: non-scaling-stroke;
+    opacity: 0;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  [data-pulse] .map__pulse {
+    opacity: 0.9;
+  }
+  .map__scale path {
+    fill: none;
+    stroke: var(--ink-muted);
+    stroke-width: 1.2px;
+    vector-effect: non-scaling-stroke;
+  }
+  .map__scale text {
+    fill: var(--ink-muted);
+    font: 400 24px/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+  }
+  .map__caption {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 8px;
+    font: 400 max(var(--room-label-min, 0px), 11px)/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    letter-spacing: 0.03em;
+  }
+  .map__note {
+    white-space: nowrap;
+  }
+  .map--mini .map__caption,
+  .map--mini .map__scale {
+    display: none;
+  }
+  /* Phones and tablets: the map is secondary, a small square beside the title. */
+  @media (max-width: 959px) {
+    .map--rail {
+      display: contents;
+    }
+    .map--rail .map__svg {
+      grid-area: map;
+      aspect-ratio: 1 / 1;
+    }
+    .map--rail .map__caption {
+      grid-area: cap;
+      margin-top: 2px;
+    }
+    .map--rail .map__label,
+    .map--rail .map__scale {
+      display: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .map__dot {
+      transition: transform 700ms cubic-bezier(0.2, 0.7, 0.2, 1);
+    }
+    [data-pulse] .map__pulse {
+      animation: map-pulse 1.6s ease-out infinite;
+    }
+  }
+  @keyframes map-pulse {
+    from {
+      transform: scale(1);
+      opacity: 0.9;
+    }
+    to {
+      transform: scale(2.6);
+      opacity: 0;
+    }
+  }
+</style>

@@ -1,0 +1,14 @@
+# Pinned for reproducible runs. Python 3.12+ (tested on 3.14).
+Pillow==12.3.0
+pillow-heif==1.8.0
+astronomy-engine==2.1.19
+jsonschema==4.26.0
+rfc3339-validator==0.1.4
+attrs==26.1.0
+jsonschema-specifications==2025.9.1
+referencing==0.37.0
+rpds-py==2026.6.3
+six==1.17.0
+shapely==2.2.0
+# the watermark (pipeline/watermark.py), used only with --watermark on
+numpy==2.5.3

@@ -1,0 +1,423 @@
+---
+// The room's pinned map drawn on terrain (Hallstatt, atmosphere variant "relief as
+// map"): the basin hillshade pipeline/terrain.py made from the Copernicus DEM,
+// cropped to the photos, with the lake's OSM outline as a flat tone, every photo's
+// position marked faintly and one dot on the photo in view. It speaks the same
+// data-map protocol as RoomMap (data-map-dot, data-map-halo, data-map-note), so
+// room-client.ts moves its dot the same way; the points it receives are in
+// hillshade pixels. The funicular (the room's one drawn line) and its profile wait,
+// undrawn, until an element marked data-map-focus="line" (the climb story) scrolls
+// into view: then the map zooms to the track, the line draws itself valley to top
+// and the profile beneath the map draws with it (room-client.ts sets data-focus and
+// data-drawn). Reduced motion: no zoom animation, the line and profile simply drawn.
+import { linePath, profileView, type ReliefLine, type ReliefProfile } from '../../atmosphere/relief/relief';
+import { feetText, scaleLabel, scaleStep } from '../ledger/units';
+import type { Basemap, ReliefProjection } from './room';
+
+interface Point {
+  id: string;
+  x: number;
+  y: number;
+  note: string | null;
+  halo: number;
+}
+
+interface Props {
+  projection: ReliefProjection;
+  /** Hillshade image URLs by width, narrowest first. */
+  images: { src: string; width: number }[];
+  window: { x: number; y: number; w: number; h: number };
+  points: Point[];
+  active: string;
+  basemap?: Basemap;
+  label: string;
+  /** Credit line for the terrain (shown in the page's colophon, not under the map). */
+  credit?: string;
+  /** The line to draw when the climb story is in view, and its profile. */
+  line?: ReliefLine | null;
+  profile?: ReliefProfile | null;
+  /** A sharper crop around the line, shown while the map is zoomed onto it. */
+  detail?: { src: string; window: { x: number; y: number; w: number; h: number } } | null;
+  /** Names written on the water (RoomConfig.mapLabels), one line per part. */
+  waterLabels?: { lon: number; lat: number; parts: { text: string; lang: string }[] }[];
+}
+
+const { projection: pr, images, window: win, points, active, basemap, label, line = null, profile = null, detail = null, waterLabels = [] } = Astro.props;
+const first = points.find((p) => p.id === active) ?? points[0];
+const px = (lon: number, lat: number): [number, number] => [
+  ((lon - pr.west) * pr.m_per_deg_lon) / pr.cell_m,
+  ((pr.north - lat) * pr.m_per_deg_lat) / pr.cell_m,
+];
+const r1 = (x: number) => Math.round(x * 10) / 10;
+const water = (basemap?.water ?? []).map((w) => ({
+  name: w.name,
+  d: [...w.outer, ...w.inner]
+    .map((ring) => ring.map(([lon, lat], i) => `${i ? 'L' : 'M'}${r1(px(lon, lat)[0])} ${r1(px(lon, lat)[1])}`).join('') + 'Z')
+    .join(''),
+}));
+const places = (basemap?.places ?? []).map((p) => ({ name: p.name, xy: px(p.lon, p.lat) }));
+const wlabels = waterLabels.map((l) => ({ parts: l.parts, xy: px(l.lon, l.lat) }));
+// Sizes in hillshade pixels, scaled to the window so the dot reads the same at any crop.
+const u = win.w / 280;
+const largest = images[images.length - 1];
+// A scale bar of a round imperial length (feet or miles, units.ts) near a fifth of the window.
+const mPerPx = pr.cell_m;
+const target = (win.w * mPerPx) / 5;
+const barM = scaleStep(target);
+const barPx = barM / mPerPx;
+// Elevations in feet, to the nearest ten (the model's own heights are good to a few metres).
+const ft = (m: number) => feetText(m, 10);
+
+// The zoom onto the track: a window of the map's aspect around the line (ZOOM times its extent),
+// inside the sharper detail crop. room-client.ts moves the viewBox between the two windows.
+const ZOOM = 3.6;
+let zoomWin: { x: number; y: number; w: number; h: number } | null = null;
+if (line) {
+  const xs = line.xy.map((q) => q[0]);
+  const ys = line.xy.map((q) => q[1]);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+  const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  const h2 = Math.max(Math.max(...ys) - Math.min(...ys), (Math.max(...xs) - Math.min(...xs)) / (win.w / win.h)) * ZOOM;
+  const w2 = h2 * (win.w / win.h);
+  zoomWin = { x: +(cx - w2 / 2).toFixed(1), y: +(cy - h2 / 2).toFixed(1), w: +w2.toFixed(1), h: +h2.toFixed(1) };
+}
+const prof = line && profile ? profileView(profile) : null;
+const [valley, top] = line ? line.stations : [];
+---
+
+<figure class="rmap" data-map data-variant="rail" data-map-kind="relief">
+  <svg
+    class="rmap__svg"
+    viewBox={`${win.x} ${win.y} ${win.w} ${win.h}`}
+    data-view={`${win.x} ${win.y} ${win.w} ${win.h}`}
+    data-zoom={zoomWin ? `${zoomWin.x} ${zoomWin.y} ${zoomWin.w} ${zoomWin.h}` : undefined}
+    style="--zk:1"
+    preserveAspectRatio="xMidYMid slice"
+    role="img"
+    aria-label={label}
+  >
+    <image class="rmap__shade" href={largest.src} x="0" y="0" width={pr.width_px} height={pr.height_px} preserveAspectRatio="none" />
+    {detail && <image class="rmap__detail" href={detail.src} x={detail.window.x} y={detail.window.y} width={detail.window.w} height={detail.window.h} preserveAspectRatio="none" />}
+    {water.map((w) => <path class="rmap__water" d={w.d} fill-rule="evenodd" />)}
+    {
+      wlabels.map((l) => (
+        <text class="rmap__wlabel" x={l.xy[0]} y={l.xy[1]} text-anchor="middle" style={`font-size:${(10 * u).toFixed(1)}px`}>
+          {l.parts.map((t, i) => (
+            <tspan x={l.xy[0]} dy={i ? `${1.25}em` : 0} lang={t.lang} class={i ? 'rmap__wlabel-alt' : undefined}>
+              {t.text}
+            </tspan>
+          ))}
+        </text>
+      ))
+    }
+    {
+      places.map((p) => (
+        <text class="rmap__label" x={p.xy[0] + 8 * u} y={p.xy[1] + 16 * u} text-anchor="start" style={`font-size:${(10.5 * u).toFixed(1)}px`}>
+          {p.name}
+        </text>
+      ))
+    }
+    {
+      line && (
+        <g class="rmap__line">
+          <path class="rmap__track" data-draw d={linePath(line.xy)} pathLength="1" style={`--sw:${(1.5 * u).toFixed(2)}`} />
+          {[line.xy[0], line.xy[line.xy.length - 1]].map(([x, y]) => (
+            <circle class="rmap__station" cx={x} cy={y} r={(2 * u).toFixed(2)} />
+          ))}
+        </g>
+      )
+    }
+    {points.map((p) => <circle class="rmap__mark" data-map-mark={p.id} cx={p.x} cy={p.y} r={(2.2 * u).toFixed(1)} />)}
+    {
+      first && (
+        <g class="rmap__dot" data-map-dot data-map-photo={first.id} style={`transform:translate(${first.x}px,${first.y}px)`}>
+          <circle class="rmap__halo" data-map-halo r={first.halo} />
+          <circle class="rmap__pulse" r={(7 * u).toFixed(1)} />
+          <circle class="rmap__ping" r={(7 * u).toFixed(1)} />
+          <circle class="rmap__core" r={(3.4 * u).toFixed(1)} />
+        </g>
+      )
+    }
+    <g class="rmap__scale" transform={`translate(${win.x + win.w * 0.08} ${win.y + win.h * 0.95})`}>
+      <path d={`M0 ${-3 * u}V0H${barPx}V${-3 * u}`} />
+      <text x={barPx / 2} y={-6 * u} text-anchor="middle" style={`font-size:${(9.5 * u).toFixed(1)}px`}>
+        {scaleLabel(barM)}
+      </text>
+    </g>
+  </svg>
+  {
+    prof && line && profile && valley && top && (
+      <div class="rmap__profile" aria-label={`Elevation profile of the ${line.name} ${line.kind}: ${ft(valley.ele_dem_m)} to ${ft(top.ele_dem_m)} over ${ft(profile.horizontal_m)}, at true scale`} role="img">
+        <svg viewBox={prof.viewBox} aria-hidden="true">
+          <path class="rmap__parea" d={prof.area} />
+          <path class="rmap__pline" data-draw d={prof.line} pathLength="1" stroke-width={(prof.width / 90).toFixed(2)} />
+        </svg>
+        <span class="rmap__pnum">{ft(valley.ele_dem_m)} to {ft(top.ele_dem_m)}, {ft(profile.horizontal_m)} across</span>
+      </div>
+    )
+  }
+</figure>
+
+<style>
+  .rmap {
+    margin: 0;
+    color: var(--ink-muted);
+  }
+  .rmap__svg {
+    display: block;
+    width: 100%;
+    aspect-ratio: 4 / 5;
+    overflow: hidden;
+    background: var(--ambient, #111);
+    border-radius: 2px;
+  }
+  .rmap__shade {
+    opacity: 0.62;
+    filter: grayscale(1) contrast(1.05);
+  }
+  .rmap__detail {
+    opacity: 0;
+    filter: grayscale(1) contrast(1.05);
+  }
+  .rmap[data-focus] .rmap__detail {
+    opacity: 0.62;
+  }
+  /* Zoomed in (--zk > 1), marks, dot, stations and labels keep their size on screen. */
+  .rmap__mark,
+  .rmap__core,
+  .rmap__pulse,
+  .rmap__station,
+  .rmap__label {
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  .rmap__mark,
+  .rmap__core,
+  .rmap__pulse,
+  .rmap__station,
+  .rmap__label {
+    transform: scale(calc(1 / var(--zk, 1)));
+  }
+  .rmap[data-focus] .rmap__label,
+  .rmap[data-focus] .rmap__scale {
+    opacity: 0;
+  }
+  .rmap__track {
+    fill: none;
+    stroke: #f1e4c8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: calc(var(--sw) / var(--zk, 1));
+  }
+  .rmap__station {
+    fill: #f1e4c8;
+    opacity: 0;
+  }
+  .rmap[data-drawn] .rmap__station {
+    opacity: 1;
+  }
+  /* The line and the profile: undrawn until the climb story arrives, then drawn for good. */
+  .rmap [data-draw] {
+    stroke-dasharray: 1 1;
+    stroke-dashoffset: 1;
+  }
+  .rmap[data-drawn] [data-draw] {
+    stroke-dashoffset: 0;
+  }
+  .rmap__profile {
+    display: grid;
+    grid-template-columns: 96px 1fr;
+    align-items: end;
+    gap: 10px;
+    margin-top: 8px;
+    opacity: 0;
+    font: 400 max(var(--room-label-min, 0px), 10.5px)/1.35 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    color: var(--ink-muted);
+  }
+  .rmap[data-focus] .rmap__profile {
+    opacity: 1;
+  }
+  .rmap__profile svg {
+    display: block;
+    width: 96px;
+    height: auto;
+  }
+  .rmap__parea {
+    fill: color-mix(in oklab, var(--ink) 10%, transparent);
+  }
+  .rmap__pline {
+    fill: none;
+    stroke: #f1e4c8;
+    stroke-linecap: round;
+  }
+  .rmap__water {
+    fill: color-mix(in oklab, var(--ambient, #111) 70%, #1d2a33);
+    fill-opacity: 0.8;
+    stroke: none;
+  }
+  .rmap__wlabel {
+    fill: color-mix(in oklab, var(--ink) 55%, transparent);
+    font-family: var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
+    font-style: italic;
+    letter-spacing: 0.04em;
+  }
+  .rmap[data-focus] .rmap__wlabel {
+    opacity: 0;
+  }
+  .rmap__label {
+    fill: var(--ink);
+    font-family: var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    letter-spacing: 0.06em;
+    paint-order: stroke;
+    stroke: rgb(0 0 0 / 0.55);
+    stroke-width: 3px;
+    vector-effect: non-scaling-stroke;
+  }
+  .rmap__mark {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 1px;
+    vector-effect: non-scaling-stroke;
+    opacity: 0.55;
+  }
+  .rmap__halo {
+    fill: color-mix(in oklab, var(--ink) 10%, transparent);
+    stroke: color-mix(in oklab, var(--ink) 60%, transparent);
+    stroke-width: 1px;
+    stroke-dasharray: 3 4;
+    vector-effect: non-scaling-stroke;
+  }
+  .rmap__core {
+    fill: var(--accent, var(--ink));
+    stroke: rgb(0 0 0 / 0.6);
+    stroke-width: 1.5px;
+    vector-effect: non-scaling-stroke;
+  }
+  .rmap__pulse {
+    fill: none;
+    stroke: var(--accent, var(--ink));
+    stroke-width: 1.5px;
+    vector-effect: non-scaling-stroke;
+    opacity: 0;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  [data-pulse] .rmap__pulse {
+    opacity: 0.9;
+  }
+  /* Hovering a photograph lights its place up, motion or not: a brighter dot and area. */
+  [data-pulse] .rmap__core {
+    stroke: var(--accent, var(--ink));
+    stroke-width: 3px;
+  }
+  [data-pulse] .rmap__halo {
+    fill: color-mix(in oklab, var(--accent, var(--ink)) 22%, transparent);
+    stroke: var(--accent, var(--ink));
+  }
+  .rmap__scale path {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 1.2px;
+    vector-effect: non-scaling-stroke;
+    opacity: 0.8;
+  }
+  .rmap__scale text {
+    fill: var(--ink);
+    font-family: var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    font-variant-numeric: var(--nums, tabular-nums);
+    opacity: 0.85;
+  }
+  .rmap__caption {
+    display: grid;
+    gap: 2px;
+    margin-top: 8px;
+    font: 400 max(var(--room-label-min, 0px), 11px)/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    letter-spacing: 0.03em;
+  }
+  .rmap__note {
+    min-height: 1.4em;
+    color: var(--ink);
+  }
+  .rmap__credit {
+    font-size: max(var(--room-label-min, 0px), 10px);
+    opacity: 0.8;
+  }
+  @media (max-width: 959px) {
+    .rmap {
+      display: contents;
+    }
+    .rmap__svg {
+      grid-area: map;
+      aspect-ratio: 1 / 1;
+    }
+    .rmap__caption {
+      grid-area: cap;
+      margin-top: 2px;
+    }
+    .rmap__label,
+    .rmap__scale {
+      display: none;
+    }
+    /* the water's names too, in the kit: in the 112 px thumbnail they are drawn about 4 px tall (the kit's floor is
+       12 px; ?kit=0 and ?labels=old keep them as they were) */
+    :global(html:not([data-kit-off]):not([data-labels-old])) .rmap__wlabel {
+      display: none;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .rmap__detail,
+    .rmap__label,
+    .rmap__scale {
+      transition: opacity 600ms ease;
+    }
+    .rmap[data-drawn] [data-draw] {
+      transition: stroke-dashoffset 2.6s cubic-bezier(0.45, 0, 0.25, 1) 500ms;
+    }
+    .rmap__profile {
+      transition: opacity 600ms ease;
+    }
+    .rmap__dot {
+      transition: transform 700ms cubic-bezier(0.2, 0.7, 0.2, 1);
+    }
+    .rmap__halo {
+      transition: r 700ms cubic-bezier(0.2, 0.7, 0.2, 1);
+    }
+    [data-pulse] .rmap__pulse {
+      animation: rmap-pulse 1.6s ease-out infinite;
+    }
+    .rmap__dot[data-ping] .rmap__ping {
+      animation: rmap-ping 800ms ease-out 1;
+    }
+  }
+  @keyframes rmap-pulse {
+    from {
+      transform: scale(calc(1 / var(--zk, 1)));
+      opacity: 0.9;
+    }
+    to {
+      transform: scale(calc(2.6 / var(--zk, 1)));
+      opacity: 0;
+    }
+  }
+  /* Every time the map takes a photo (hover, focus, scroll), the dot pings once, even when the
+     photo was taken where the last one was (the February frames share an area). */
+  .rmap__ping {
+    fill: none;
+    stroke: var(--accent, var(--ink));
+    stroke-width: 2px;
+    vector-effect: non-scaling-stroke;
+    opacity: 0;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  @keyframes rmap-ping {
+    from {
+      transform: scale(calc(0.6 / var(--zk, 1)));
+      opacity: 1;
+    }
+    to {
+      transform: scale(calc(3.4 / var(--zk, 1)));
+      opacity: 0;
+    }
+  }
+</style>

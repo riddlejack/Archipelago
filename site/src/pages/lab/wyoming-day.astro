@@ -1,0 +1,246 @@
+---
+// Lab: the Wyoming rail's instrument, the day, alone (_wyoming-day.ts). The rail as it will stand, three times: on the
+// room's pale sage day ground in the room's day inks; on a dusk blue (the range's own sky with the sun six degrees
+// down) in its night inks; and on the range's day sky as it is painted behind the rail in the room (a middle blue,
+// sampled from the room at 9:50 am, with the range's dark ink). Each is the room's rail: the title, the real _Rail.astro (sub-line, dates, parts,
+// the `rail-day` slot), and the caption of the photograph in view, with the rail's rules copied from Room.astro and
+// _Wyoming.astro (they are scoped there), so its height here is its height in the room. Pinned, at most the window's
+// height, and it would scroll if its content outgrew it: that is what the fit is measured against.
+// The buttons set each of the room's photographs' hours in turn (and the caption with them) and play the room's
+// replays through both instruments at the scene's pace.
+// Debug: ?day=2025-08-10T19:58 (local time) holds that instant; ?replay=sundown:0.5 holds that replay at that
+// fraction; ?play=sundown plays it from load; ?photo=3 the fourth photograph's hour; ?about=open.
+// window.__day: { days, set(ms, o), photo(i), play(name), hold(name, k), stop(), stats() }.
+// The instrument's words (the About, the small-caps lines) are drafts by the Wyoming thread; Jack has approved none.
+import { INK, INK_MUTED, exposureParts, groundPalette, signature, signatureText } from '../../components/room/room';
+import Rail from '../photography/wyoming/_first/Rail.astro';
+import { CAMERA_CLOCK, TITLE, TRIP, roomPhotos, roomTrips, wyomingRoom } from '../photography/wyoming/_first/room';
+
+const room = wyomingRoom();
+const photos = roomPhotos();
+const trip = roomTrips().find((t) => t.id === TRIP)!;
+// the day ground and its inks, as _Wyoming.astro takes them
+const lightIds = new Set(room.layout!.filter((s) => s.ground === 'light').flatMap((s) => s.items.flatMap((it) => (it.kind === 'photo' ? [it.id] : it.kind === 'row' ? it.cells.flatMap((c) => ('id' in c ? [c.id] : [])) : []))));
+const ground = groundPalette(photos.filter((p) => lightIds.has(p.id)), room.dayGround);
+const DUSK = '#293b66'; // _wyoming-range.ts, SOLAR_TOP at -6 degrees
+const SKY = '#9eb2cf'; // the range's sky behind the rail at 9:50 am on 9 August, sampled from the room
+const SKY_INK = '#101a2c'; // _wyoming-range.ts, INK_DARK
+const shots = photos.map((p) => ({
+  id: p.id,
+  title: p.title ?? p.place,
+  ms: Date.parse(p.time.corrected_utc),
+  sig: signatureText(signature(p, trip, CAMERA_CLOCK)),
+  exp: exposureParts(p, CAMERA_CLOCK).join(' · '),
+}));
+const rails = [
+  { name: 'sage', ink: 'day', style: `--ambient:${ground.day};--ink:${ground.dayInk};--wy-ink:${ground.dayInk};--ink-muted:${ground.dayInkMuted};--accent:${ground.dayAccent};background:${ground.dayHex}` },
+  { name: 'dusk', ink: 'night', style: `--ambient:${DUSK};--ink:${INK};--wy-ink:${INK};--ink-muted:${INK_MUTED};--accent:${INK};background:${DUSK}` },
+  { name: 'sky', ink: 'day', style: `--ambient:${SKY};--ink:${SKY_INK};--wy-ink:${SKY_INK};--ink-muted:${SKY_INK};--accent:${SKY_INK};background:${SKY}` },
+];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>The day (lab)</title>
+    <style is:global>
+      html, body { margin: 0; background: #12161f; }
+      body { font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif; color: #c9cfdb; }
+      .lab { --rail: clamp(260px, 24vw, 340px); display: grid; grid-template-columns: var(--rail) var(--rail) var(--rail) minmax(0, 1fr); min-height: 240vh; }
+
+      /* Room.astro's rail (scoped there), as it stands at 960 px and wider */
+      .room { min-width: 0; color: var(--ink); font: 400 14px/1.5 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif; }
+      .rail { min-width: 0; position: relative; z-index: 2; height: 100%; }
+      .rail__inner { position: sticky; top: 0; box-sizing: border-box; max-height: 100vh; overflow-y: auto; display: flex; flex-direction: column; gap: 20px; padding: 36px 28px 28px; }
+      .rail__title { margin: 0; font: 400 44px/1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; letter-spacing: -0.01em; }
+      .rail__visits { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+      .rail__now { display: grid; gap: 3px; min-height: 5.5em; font-size: 12px; line-height: 1.45; font-variant-numeric: tabular-nums; color: var(--ink-muted); }
+      .rail__now p { margin: 0; }
+      .now__title { font: 400 16px/1.25 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; color: var(--accent, var(--ink)); }
+      .now__exp { opacity: 0; }
+      .rail__instrument:empty { display: none; }
+      /* _Wyoming.astro's */
+      .room[data-room='wyoming'] .rail__visits { display: none; }
+      .room[data-room='wyoming'] .rail__instrument { display: block; }
+      .room[data-room='wyoming'] .rail__inner { gap: 14px; }
+
+      .panel { padding: 36px clamp(20px, 3vw, 56px) 80px; max-width: 74ch; }
+      .panel__in { position: sticky; top: 36px; }
+      .panel h2 { margin: 0 0 6px; font: 400 30px/1.1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; color: #eef1f6; }
+      .panel p { margin: 0 0 14px; }
+      .panel b { color: #eef1f6; font-weight: 600; }
+      .panel .small { margin: 18px 0 8px; font: 600 11px/1.4 ui-sans-serif, system-ui, sans-serif; letter-spacing: 0.14em; text-transform: uppercase; color: #8e97a8; }
+      .panel button { font: 500 12px/1.2 ui-sans-serif, system-ui, sans-serif; font-variant-numeric: tabular-nums; color: inherit; background: none; border: 1px solid #556079; border-radius: 999px; padding: 6px 11px; margin: 0 6px 7px 0; cursor: pointer; }
+      .panel button:hover { border-color: #c9cfdb; }
+      .panel button[aria-pressed='true'] { color: #12161f; background: #dfe4ee; border-color: #dfe4ee; }
+      .panel code { font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: #eef1f6; }
+      .panel .draft { display: inline-block; padding: 2px 7px; border: 1px dashed currentColor; border-radius: 3px; font-size: 11.5px; color: #8e97a8; }
+      @media (max-width: 959px) {
+        .lab { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+        .rail__inner { position: static; max-height: none; overflow: visible; padding: 20px 16px 0; }
+        .rail__title { font-size: 34px; }
+        .rail__now { display: none; }
+        .panel__in { position: static; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="lab">
+      {
+        rails.map((r) => (
+          <div class="room" data-room="wyoming" data-ink={r.ink} data-lab-rail={r.name} style={r.style}>
+            <aside class="rail" aria-label={`${TITLE}: the rail on the ${r.name} ground`}>
+              <div class="rail__inner">
+                <h1 class="rail__title">{TITLE}</h1>
+                <ol class="rail__visits"></ol>
+                <div class="rail__instrument" data-instrument="polar-dial">
+                  <Rail />
+                </div>
+                <div class="rail__now" data-room-now>
+                  <p class="now__title" data-now-title>{shots[0].title}</p>
+                  <p class="now__sig" data-now-sig>{shots[0].sig}</p>
+                  <p class="now__exp" data-now-exp>{shots[0].exp}</p>
+                </div>
+              </div>
+            </aside>
+          </div>
+        ))
+      }
+      <div class="panel">
+        <div class="panel__in">
+          <h2>The day</h2>
+          <p>
+            The rail's instrument for the Wyoming room, on the room's pale day ground, on a dusk blue, and on the range's
+            day sky as it stands behind the rail. The dot is the sun at the ranch gate at the hour of the photograph in
+            view; in a replay it follows the replayed clock.
+          </p>
+          <p><span class="draft">Draft text, not yet approved by Jack: the About's words and the small-caps lines.</span></p>
+          <p class="small">The photographs' hours</p>
+          <div data-lab-photos>
+            {shots.map((s, i) => <button type="button" data-lab-photo={i} aria-pressed="false">{s.title}</button>)}
+          </div>
+          <p class="small">Two minutes with no photograph (10 August)</p>
+          <div>
+            <button type="button" data-lab-at="2025-08-10T19:58">7:58 pm, the sun meets the ridge</button>
+            <button type="button" data-lab-at="2025-08-10T20:40">8:40 pm, after sunset</button>
+          </div>
+          <p class="small">Replays, at the scene's pace</p>
+          <div>
+            <button type="button" data-lab-play="sundown" aria-pressed="false">Play sundown, 7:15 to 9:08 pm</button>
+            <button type="button" data-lab-play="firstlight" aria-pressed="false">Play first light, 5:50 to 7:30 am</button>
+            <button type="button" data-lab-stop>Stop</button>
+          </div>
+          <p class="small">Now</p>
+          <p><code data-lab-now>&nbsp;</code></p>
+        </div>
+      </div>
+    </div>
+
+    <script type="application/json" id="lab-shots" set:html={JSON.stringify(shots)} />
+    <script>
+      import { createDay, type Day, type DayInstant } from './_wyoming-day';
+      import { LAPSES, localClock, localMs } from './_wyoming-range';
+
+      interface Shot { id: string; title: string; ms: number; sig: string; exp: string }
+      const shots: Shot[] = JSON.parse(document.getElementById('lab-shots')!.textContent!);
+      const rooms = [...document.querySelectorAll<HTMLElement>('[data-lab-rail]')];
+      const q = new URLSearchParams(location.search);
+      const REPLAYS = {
+        sundown: { lapse: LAPSES.sundown, label: 'Replaying sundown, 10 August' },
+        firstlight: { lapse: LAPSES.firstlight, label: 'Replaying first light, 9 August' },
+      } as const;
+      type ReplayName = keyof typeof REPLAYS;
+
+      const days: Day[] = rooms.map((r) => createDay(r.querySelector<HTMLElement>('[data-slot="rail-day"]')!));
+      const nowEl = document.querySelector<HTMLElement>('[data-lab-now]')!;
+      const photoButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-lab-photo]')];
+      const playButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-lab-play]')];
+      let last = shots[0].ms;
+      let raf = 0;
+
+      const set = (ms: number, o?: DayInstant) => {
+        for (const d of days) d.setInstant(ms, o);
+      };
+      const caption = (s: Shot | null) => {
+        for (const r of rooms) {
+          r.querySelector('[data-now-title]')!.textContent = s?.title ?? '';
+          r.querySelector('[data-now-sig]')!.textContent = s?.sig ?? '';
+          r.querySelector('[data-now-exp]')!.textContent = s?.exp ?? '';
+        }
+      };
+      const pressed = (photo: number, play: string | null) => {
+        photoButtons.forEach((b, i) => b.setAttribute('aria-pressed', String(i === photo)));
+        playButtons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.labPlay === play)));
+      };
+      const stop = () => {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      };
+      const photo = (i: number) => {
+        stop();
+        const s = shots[Math.max(0, Math.min(shots.length - 1, i))];
+        last = s.ms;
+        caption(s);
+        set(s.ms);
+        pressed(shots.indexOf(s), null);
+        nowEl.textContent = `${s.id} · ${localClock(s.ms)}`;
+      };
+      const at = (ms: number) => {
+        stop();
+        last = ms;
+        caption(null); // no photograph in view: the room's caption clears
+        set(ms, { label: 'At this hour' });
+        pressed(-1, null);
+        nowEl.textContent = `no photograph · ${localClock(ms)}`;
+      };
+      // a replay, fed every frame as the scene's onInstant feeds it; it loops as the scene's does
+      const play = (name: ReplayName) => {
+        stop();
+        const { lapse, label } = REPLAYS[name];
+        caption(null);
+        pressed(-1, name);
+        const t0 = performance.now();
+        const frame = (now: number) => {
+          const k = (((now - t0) / 1000) % lapse.seconds) / lapse.seconds;
+          const ms = lapse.from + (lapse.to - lapse.from) * k;
+          set(ms, { replay: label });
+          nowEl.textContent = `${name} replay · ${localClock(ms)}`;
+          raf = requestAnimationFrame(frame);
+        };
+        raf = requestAnimationFrame(frame);
+      };
+      const hold = (name: ReplayName, k: number) => {
+        stop();
+        const { lapse, label } = REPLAYS[name];
+        caption(null);
+        pressed(-1, name);
+        const ms = lapse.from + (lapse.to - lapse.from) * Math.min(1, Math.max(0, k));
+        set(ms, { replay: label });
+        nowEl.textContent = `${name} replay, held · ${localClock(ms)}`;
+      };
+
+      photoButtons.forEach((b, i) => b.addEventListener('click', () => photo(i)));
+      playButtons.forEach((b) => b.addEventListener('click', () => play(b.dataset.labPlay as ReplayName)));
+      document.querySelectorAll<HTMLButtonElement>('[data-lab-at]').forEach((b) => b.addEventListener('click', () => at(localMs(b.dataset.labAt!))));
+      document.querySelector('[data-lab-stop]')!.addEventListener('click', () => {
+        const i = shots.findIndex((s) => s.ms === last);
+        if (i >= 0) photo(i);
+        else at(last);
+      });
+
+      // debug parameters
+      const held = q.get('replay')?.match(/^(\w+):([\d.]+)$/);
+      const dayAt = q.get('day') ? localMs(q.get('day')!) : NaN;
+      if (Number.isFinite(dayAt)) at(dayAt);
+      else if (held && held[1] in REPLAYS) hold(held[1] as ReplayName, Number(held[2]));
+      else if (q.get('play') && q.get('play')! in REPLAYS) play(q.get('play') as ReplayName);
+      else photo(Number(q.get('photo') ?? 0) || 0);
+      if (q.get('about') === 'open') for (const r of rooms) r.querySelector<HTMLDetailsElement>('details')?.setAttribute('open', '');
+
+      Object.assign(window, { __day: { days, shots, set, photo, at, play, hold, stop, localMs, stats: () => days.map((d) => d.stats()) } });
+    </script>
+  </body>
+</html>

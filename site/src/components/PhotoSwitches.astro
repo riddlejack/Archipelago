@@ -1,0 +1,34 @@
+---
+// The photography navigation's review switches (R10, October 23, 2026), set on <html> before the first paint and kept
+// for the visit (sessionStorage), so the islands page and the rooms show the same option as the visitor moves between
+// them. A plain address gets the first of each.
+//   ?switcher=strip|ring   the six islands always in the bottom bar (IslandStrip.astro), or an "Other islands" control
+//                          that opens them as a ring (IslandRing.astro)
+//   ?crumb=drop|keep       his name alone in the band, Photography marked in the nav; or "/ Photography" after it
+//   ?back=bar|strip|island a room's way back to its island: with ?bars=r10, words at the bottom bar's right end, where
+//                          Enter stands on the islands page, or only the strip's current island (its words over it
+//                          under a pointer); island: in the room's band and rail, "<- <the island's place>" where they
+//                          say Photography (RoomNav.astro, room/Room.astro)
+//   ?bars=m1|r10           a room's frame (October 24, 2026): its own (the band in the room's ground and ink, the six
+//                          rooms in it, no bottom bar, nothing back on a scroll up; SiteBar.astro), or R10's two white
+//                          bars, as they were on October 23; on <html> as data-roomnav (data-bars is the band's state)
+// Rendered by lab/islands.astro and components/SiteBar.astro (every room).
+const SWITCHES = { switcher: ['strip', 'ring'], crumb: ['drop', 'keep'], back: ['bar', 'strip', 'island'], bars: ['m1', 'r10'] };
+/** where a switch's attribute is not data-<its name> */
+const ATTR = { bars: 'roomnav' };
+---
+
+<script is:inline define:vars={{ SWITCHES, ATTR }}>
+  (function () {
+    var q = new URLSearchParams(location.search);
+    for (var name in SWITCHES) {
+      var list = SWITCHES[name];
+      var v = q.get(name);
+      try {
+        if (list.indexOf(v) >= 0) sessionStorage.setItem('photo-' + name, v);
+        else v = sessionStorage.getItem('photo-' + name);
+      } catch (e) {}
+      document.documentElement.setAttribute('data-' + (ATTR[name] || name), list.indexOf(v) >= 0 ? v : list[0]);
+    }
+  })();
+</script>

@@ -1,0 +1,714 @@
+<title>Riddlemark</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Drop a photograph to read Jack Riddle's hidden signature out of its pixels.">
+<style>
+/* Layout: a darkroom bench. The photograph on the left, the developing tray on the right with the reading
+   under it, the photographs to try along the bottom. One dark world on purpose (a darkroom has no light mode). */
+:root {
+  --ground: #13110f;
+  --tray: #1b1714;
+  --paper: #ece4d6;
+  --muted: #a39887;
+  --rule: #2f2823;
+  --safelight: #e49b4c;
+  --serif: ui-serif, "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color-scheme: dark;
+}
+html, body { background: var(--ground); color: var(--paper); }
+body {
+  font: 15px/1.55 var(--sans);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 32px 56px;
+}
+.wrap { max-width: 1180px; margin: 0 auto; display: grid; gap: 30px; }
+header { display: grid; gap: 10px; }
+.eyebrow { font: 600 11px/1 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--safelight); }
+h1 { font: 500 clamp(30px, 4.2vw, 46px)/1.08 var(--serif); margin: 0; text-wrap: balance; }
+header p { margin: 0; max-width: 64ch; color: var(--muted); }
+.bench { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 26px; align-items: start; }
+@media (max-width: 860px) { .bench { grid-template-columns: minmax(0, 1fr); } }
+.label { font: 600 11px/1 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; }
+.photo { position: relative; background: var(--tray); border: 1px solid var(--rule); min-height: 220px; display: grid; place-items: center; overflow: hidden; }
+.photo canvas { display: block; max-width: 100%; height: auto; grid-area: 1 / 1; }
+.photo .empty { grid-area: 1 / 1; color: var(--muted); padding: 24px; text-align: center; }
+.tray { background: #0f0d0b; border: 1px solid var(--rule); aspect-ratio: 3 / 1; max-width: 100%; position: relative; overflow: hidden; }
+.tray canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tray .hint { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); padding: 16px; text-align: center; }
+.progress { height: 2px; background: var(--rule); margin-top: 10px; overflow: hidden; }
+.progress i { display: block; height: 100%; width: 0; background: var(--safelight); transition: width .12s linear; }
+.reading { display: grid; gap: 14px; margin-top: 18px; }
+.verdict { font: 500 26px/1.15 var(--serif); margin: 0; }
+.verdict.yes { color: var(--safelight); }
+.verdict.no { color: var(--paper); }
+dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 7px 20px; margin: 0; }
+dt { color: var(--muted); }
+dd { margin: 0; font-family: var(--mono); font-size: 13.5px; font-variant-numeric: tabular-nums; min-width: 0; overflow-wrap: anywhere; }
+.note { color: var(--muted); max-width: 62ch; margin: 0; }
+.controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+button, .file { font: 500 14px/1 var(--sans); color: var(--paper); background: transparent; border: 1px solid var(--muted); border-radius: 3px; padding: 10px 14px; cursor: pointer; }
+button:hover, .file:hover { border-color: var(--paper); }
+button:focus-visible, .file:focus-within, .sample:focus-visible { outline: 2px solid var(--safelight); outline-offset: 2px; }
+button.primary { border-color: var(--safelight); color: var(--safelight); }
+button[disabled] { opacity: .4; cursor: default; }
+.file input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.file { position: relative; }
+.samples { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.sample { display: grid; gap: 6px; text-align: left; padding: 0; border: 1px solid var(--rule); background: var(--tray); color: var(--paper); cursor: pointer; border-radius: 2px; overflow: hidden; }
+.sample img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; background: #0f0d0b; }
+.sample span { padding: 0 10px 10px; font-size: 13px; line-height: 1.35; color: var(--muted); }
+.sample b { display: block; color: var(--paper); font-weight: 500; font-size: 13px; margin-bottom: 2px; }
+.sample[aria-pressed="true"] { border-color: var(--safelight); }
+.sample .z { font-family: var(--mono); color: var(--safelight); }
+section.how { border-top: 1px solid var(--rule); padding-top: 22px; display: grid; gap: 10px; }
+section.how h2 { font: 500 21px/1.2 var(--serif); margin: 0; }
+section.how p { margin: 0; max-width: 66ch; color: var(--muted); }
+[hidden] { display: none !important; }
+.veil { position: fixed; inset: 0; display: none; place-items: center; background: color-mix(in srgb, var(--ground) 82%, transparent); border: 2px dashed var(--safelight); font: 500 28px var(--serif); color: var(--safelight); z-index: 9; }
+body.dragging .veil { display: grid; }
+@media (prefers-reduced-motion: reduce) { .progress i { transition: none; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Riddlemark</span>
+    <h1>Is this one of Jack's photographs?</h1>
+    <p>Every photograph on this site carries Jack's signature, written into the picture far too faintly to see. Drop one here (a download, a screenshot, a crop) and the page reads the signature back out of the pixels, in your browser. Nothing is uploaded.</p>
+  </header>
+
+  <div class="bench">
+    <div>
+      <p class="label">The photograph</p>
+      <div class="photo" id="photo"><div class="empty" id="photoEmpty">No photograph yet</div><canvas id="photoCanvas" hidden></canvas></div>
+      <div class="controls" style="margin-top:14px">
+        <label class="file"><input type="file" id="fileInput" accept="image/*" multiple>Choose photographs</label>
+        <span class="note">or drop them anywhere, or paste a screenshot</span>
+      </div>
+    </div>
+    <div>
+      <p class="label" id="trayLabel">The tray</p>
+      <div class="tray" id="tray"><canvas id="trayCanvas"></canvas><div class="hint" id="trayHint">The signature develops here</div></div>
+      <div class="progress" aria-hidden="true"><i id="bar"></i></div>
+      <div class="reading" aria-live="polite">
+        <p class="verdict" id="verdict"></p>
+        <dl id="facts"></dl>
+        <div class="controls">
+          <button id="stackBtn" class="primary" disabled>Stack the photographs read so far</button>
+          <button id="replayBtn" disabled>Develop again</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="samplesBlock" hidden>
+    <p class="label">Try one of his photographs</p>
+    <div class="samples" id="samples"></div>
+  </div>
+
+  <section class="how">
+    <h2>How it works</h2>
+    <p>The mark is a pattern of faint specks, each a change in brightness of about one level in 255, laid over the whole picture and stronger where the picture is busy. The pattern repeats in tiles of 60 by 20 specks. Cut the photograph into its tiles and stack them, and the specks that belong to the signature line up while the photograph itself averages away. That stack is what develops in the tray.</p>
+    <p>One photograph gives a faint signature, clear when the picture is large and busy, grainy when it is small or smooth. Stack several and it sharpens, because the signature adds up and the photographs do not.</p>
+    <p>The strength is how far the match stands above chance, in standard deviations; anything above 7 does not happen by accident. A second, private layer records which photograph it is and can only be read with Jack's key.</p>
+  </section>
+</div>
+<div class="veil" id="veil">Drop to read</div>
+
+<script id="riddlemark-core">
+// Riddlemark, the public signature layer: read the signature out of a luminance image.
+// A port of pipeline/watermark.py (public layer only; no key). Pure functions, no DOM.
+const PL = {"version":1,"name":"Jack Riddle","TW":60,"TH":20,"NC":160,"pn":"260332daece59df86ba402fb0b0a32d238eedec7f559b93fbfed369b9137adc86b4a92b221a7213086b8cc1baf1aa7242b664233f6bf4dda7b043d0278dfe96f93a839a78bb36b7b381bf10c2a466a2bba148734207f16b6afcf1cae5f94c8075f9649a7b21ef53bc61906e948110123c224ec1d2e06e295d03c453a914449e04ffe54a60e6b227f516dae8febab5367244366328823","sign":"00000000000000000000000000000000006001fc000000001e01fff000000007e07f0300000000f61f1c700000001ce1c18e000000038c103bc020000071c0e3f877e000061ffe7e07fc000007ffff06ffc00007fefff07fff0c01ffffcf9fffffc0fcffffdffffff01e1dffd8ff73f00783c00383e0000070f000300fe000067e0000003c00007f8000000000000000000000000000","sign_sha256":"210973dd58760260bafb5a6e1050d82bc69014fe0adc60d618058afaa5a986b7","z":{"fast":5.0,"trim":5.5,"search":7.0}};
+const TW = PL.TW, TH = PL.TH, NC = PL.NC, N = TW * TH;
+const Z_SURE = 20, SEARCH_LO = 0.75, SEARCH_HI = 1.8, SEARCH_STEP = 1.006;
+
+function hexBits(hex, n) {
+  const out = new Uint8Array(n);
+  for (let k = 0; k < n; k++) out[k] = (parseInt(hex.substr((k >> 3) * 2, 2), 16) >> (7 - (k & 7))) & 1;
+  return out;
+}
+const PN = new Float32Array(N), SIGN = new Float32Array(N), TPL = new Float32Array(N);
+{
+  const p = hexBits(PL.pn, N), s = hexBits(PL.sign, N);
+  for (let k = 0; k < N; k++) { PN[k] = p[k] ? -1 : 1; SIGN[k] = s[k] ? 1 : -1; TPL[k] = PN[k] * SIGN[k]; }
+}
+
+function lumaOf(rgba, W, H) {
+  const Y = new Float32Array(W * H);
+  for (let i = 0, j = 0; i < Y.length; i++, j += 4) Y[i] = 0.2126 * rgba[j] + 0.7152 * rgba[j + 1] + 0.0722 * rgba[j + 2];
+  return Y;
+}
+
+// Integral image; the area integral at real coordinates is exactly the bilinear blend of its corners.
+function integral(Y, W, H) {
+  const W1 = W + 1, I = new Float64Array(W1 * (H + 1));
+  for (let y = 0; y < H; y++) {
+    let row = 0;
+    for (let x = 0; x < W; x++) { row += Y[y * W + x]; I[(y + 1) * W1 + x + 1] = I[y * W1 + x + 1] + row; }
+  }
+  return { I, W, H };
+}
+function at(img, x, y) {
+  const { I, W, H } = img, W1 = W + 1;
+  x = x < 0 ? 0 : x > W ? W : x; y = y < 0 ? 0 : y > H ? H : y;
+  const xi = Math.min(Math.floor(x), W - 1), yi = Math.min(Math.floor(y), H - 1), u = x - xi, v = y - yi;
+  const a = I[yi * W1 + xi], b = I[yi * W1 + xi + 1], c = I[(yi + 1) * W1 + xi], d = I[(yi + 1) * W1 + xi + 1];
+  return a + u * (b - a) + v * (c - a) + u * v * (a - b - c + d);
+}
+function areaMean(img, x0, y0, x1, y1) {
+  const cx0 = Math.max(0, Math.min(img.W, x0)), cx1 = Math.max(0, Math.min(img.W, x1));
+  const cy0 = Math.max(0, Math.min(img.H, y0)), cy1 = Math.max(0, Math.min(img.H, y1));
+  if (cx1 - cx0 < 1e-6 || cy1 - cy0 < 1e-6) return 0;
+  return (at(img, cx1, cy1) - at(img, cx0, cy1) - at(img, cx1, cy0) + at(img, cx0, cy0)) / ((cx1 - cx0) * (cy1 - cy0));
+}
+
+function gridFor(W, H) {
+  const s = Math.sqrt(W * H) / NC;
+  return { s, sy: s, gx: Math.ceil(W / s), gy: Math.ceil(H / s), ox: 0, oy: 0, tx: 0, ty: 0 };
+}
+
+function chipMeans(img, g) {
+  const n = g.gx * g.gy, v = new Float32Array(n), cov = new Float32Array(n);
+  const cx = new Float32Array(g.gx), cy = new Float32Array(g.gy);
+  for (let i = 0; i < g.gx; i++) {
+    let c = 0;
+    for (let k = 0; k < 4; k++) { const x = g.ox + i * g.s + (k + 0.5) * g.s / 4; if (x >= 0 && x < img.W) c++; }
+    cx[i] = c / 4;
+  }
+  for (let j = 0; j < g.gy; j++) {
+    let c = 0;
+    for (let k = 0; k < 4; k++) { const y = g.oy + j * g.sy + (k + 0.5) * g.sy / 4; if (y >= 0 && y < img.H) c++; }
+    cy[j] = c / 4;
+  }
+  for (let j = 0; j < g.gy; j++) {
+    const y0 = g.oy + j * g.sy, y1 = y0 + g.sy;
+    for (let i = 0; i < g.gx; i++) {
+      const k = j * g.gx + i;
+      cov[k] = cx[i] * cy[j];
+      if (cov[k] > 0) { const x0 = g.ox + i * g.s; v[k] = areaMean(img, x0, y0, x0 + g.s, y1); }
+    }
+  }
+  return { v, cov };
+}
+
+function boxf(a, gx, gy, r) {
+  const t = new Float32Array(a.length), o = new Float32Array(a.length), k = 2 * r + 1;
+  for (let y = 0; y < gy; y++) for (let x = 0; x < gx; x++) {
+    let s = 0;
+    for (let d = -r; d <= r; d++) { const xx = x + d < 0 ? 0 : x + d >= gx ? gx - 1 : x + d; s += a[y * gx + xx]; }
+    t[y * gx + x] = s;
+  }
+  for (let y = 0; y < gy; y++) for (let x = 0; x < gx; x++) {
+    let s = 0;
+    for (let d = -r; d <= r; d++) { const yy = y + d < 0 ? 0 : y + d >= gy ? gy - 1 : y + d; s += t[yy * gx + x]; }
+    o[y * gx + x] = s / (k * k);
+  }
+  return o;
+}
+
+// Each chip less its eight neighbours' mean, over the local spread: the photograph mostly cancels.
+function whiten(v, cov, gx, gy) {
+  const n = v.length, b1 = boxf(v, gx, gy, 1), h = new Float32Array(n), w = new Float32Array(n), hw = new Float32Array(n);
+  for (let k = 0; k < n; k++) { h[k] = v[k] - (b1[k] * 9 - v[k]) / 8; w[k] = cov[k] > 0.75 ? 1 : 0; hw[k] = h[k] * h[k] * w[k]; }
+  const bh = boxf(hw, gx, gy, 2), bw = boxf(w, gx, gy, 2), z = new Float32Array(n);
+  for (let k = 0; k < n; k++) {
+    const sd = Math.sqrt(Math.max(bh[k], 0) / Math.max(bw[k], 1e-3)) + 0.04;
+    z[k] = Math.max(-3, Math.min(3, h[k] / sd)) * w[k];
+  }
+  return z;
+}
+
+function chipsOf(img, g) { const { v, cov } = chipMeans(img, g); return whiten(v, cov, g.gx, g.gy); }
+
+// Fold: the sum of z times the public pattern at each tile position. Its correlation with the signature,
+// over the chips' total energy, is the strength z.
+function fold(z, g) {
+  const F = new Float64Array(N), cnt = new Float64Array(N);
+  let e = 0;
+  for (let j = 0; j < g.gy; j++) {
+    const tj = ((j + g.ty) % TH) * TW;
+    for (let i = 0; i < g.gx; i++) {
+      const zz = z[j * g.gx + i];
+      if (!zz) continue;
+      const c = tj + (i + g.tx) % TW;
+      F[c] += zz * PN[c]; cnt[c] += 1; e += zz * zz;
+    }
+  }
+  // detrended, over the fold's own energy: a standard normal for any unmarked photograph, whatever
+  // its texture (see detrend and sig_strength in pipeline/watermark.py)
+  const D = despreadDetrended(F);
+  let st = 0, fe = 0;
+  for (let c = 0; c < N; c++) { st += D[c] * SIGN[c]; fe += D[c] * D[c]; }
+  return { F: D, cnt, energy: e, stat: st / Math.sqrt(fe + 1e-9) };
+}
+
+// The fold less its row and column means (long straight edges in a photograph pile up there).
+function detrend(Zt) {
+  const rm = new Float64Array(TH), cm = new Float64Array(TW), out = new Float64Array(N);
+  let all = 0;
+  for (let y = 0; y < TH; y++) for (let x = 0; x < TW; x++) { const v = Zt[y * TW + x]; rm[y] += v / TW; cm[x] += v / TH; all += v / N; }
+  for (let y = 0; y < TH; y++) for (let x = 0; x < TW; x++) out[y * TW + x] = Zt[y * TW + x] - rm[y] - cm[x] + all;
+  return out;
+}
+// A despread fold (sum of z * PN), detrended in the photograph's own terms, despread again.
+function despreadDetrended(F) {
+  const Zt = new Float64Array(N);
+  for (let c = 0; c < N; c++) Zt[c] = F[c] * PN[c];
+  const D = detrend(Zt);
+  for (let c = 0; c < N; c++) D[c] *= PN[c];
+  return D;
+}
+
+// Small real 2D DFTs over the tile, for the tile shift: C[d] = sum_c Zt[c] * template[c + d].
+const DFT = (() => {
+  const cr = new Float64Array(TW * TW), sr = new Float64Array(TW * TW), cc = new Float64Array(TH * TH), sc = new Float64Array(TH * TH);
+  for (let k = 0; k < TW; k++) for (let n = 0; n < TW; n++) { cr[k * TW + n] = Math.cos(2 * Math.PI * k * n / TW); sr[k * TW + n] = Math.sin(2 * Math.PI * k * n / TW); }
+  for (let k = 0; k < TH; k++) for (let n = 0; n < TH; n++) { cc[k * TH + n] = Math.cos(2 * Math.PI * k * n / TH); sc[k * TH + n] = Math.sin(2 * Math.PI * k * n / TH); }
+  function fwd(X) {
+    const R1 = new Float64Array(N), I1 = new Float64Array(N), R = new Float64Array(N), Im = new Float64Array(N);
+    for (let y = 0; y < TH; y++) for (let k = 0; k < TW; k++) {
+      let a = 0, b = 0;
+      for (let n = 0; n < TW; n++) { const x = X[y * TW + n]; a += x * cr[k * TW + n]; b -= x * sr[k * TW + n]; }
+      R1[y * TW + k] = a; I1[y * TW + k] = b;
+    }
+    for (let k = 0; k < TW; k++) for (let l = 0; l < TH; l++) {
+      let a = 0, b = 0;
+      for (let y = 0; y < TH; y++) {
+        const c = cc[l * TH + y], s = sc[l * TH + y], p = R1[y * TW + k], q = I1[y * TW + k];
+        a += p * c + q * s; b += q * c - p * s;
+      }
+      R[l * TW + k] = a; Im[l * TW + k] = b;
+    }
+    return [R, Im];
+  }
+  function invReal(R, Im) {
+    const AR = new Float64Array(N), AI = new Float64Array(N), out = new Float64Array(N);
+    for (let k = 0; k < TW; k++) for (let y = 0; y < TH; y++) {
+      let a = 0, b = 0;
+      for (let l = 0; l < TH; l++) {
+        const c = cc[l * TH + y], s = sc[l * TH + y], p = R[l * TW + k], q = Im[l * TW + k];
+        a += p * c - q * s; b += p * s + q * c;
+      }
+      AR[y * TW + k] = a; AI[y * TW + k] = b;
+    }
+    for (let y = 0; y < TH; y++) for (let n = 0; n < TW; n++) {
+      let a = 0;
+      for (let k = 0; k < TW; k++) a += AR[y * TW + k] * cr[k * TW + n] - AI[y * TW + k] * sr[k * TW + n];
+      out[y * TW + n] = a / N;
+    }
+    return out;
+  }
+  const T = fwd(TPL);
+  return { fwd, invReal, T };
+})();
+
+function offsetSearch(img, s, sy, phases) {
+  const gx = Math.ceil(img.W / s) + 1, gy = Math.ceil(img.H / sy) + 1;
+  let best = { stat: -1e9 };
+  for (let py = 0; py < phases; py++) for (let px = 0; px < phases; px++) {
+    const g = { s, sy, gx, gy, ox: -px * s / phases, oy: -py * sy / phases, tx: 0, ty: 0 };
+    const z = chipsOf(img, g);
+    const Zt = new Float64Array(N);
+    for (let j = 0; j < gy; j++) for (let i = 0; i < gx; i++) Zt[(j % TH) * TW + (i % TW)] += z[j * gx + i];
+    Zt.set(detrend(Zt));
+    let e = 0;
+    for (let k = 0; k < N; k++) e += Zt[k] * Zt[k];
+    const [zr, zi] = DFT.fwd(Zt), [tr, ti] = DFT.T, PR = new Float64Array(N), PI = new Float64Array(N);
+    for (let k = 0; k < N; k++) { PR[k] = zr[k] * tr[k] + zi[k] * ti[k]; PI[k] = zr[k] * ti[k] - zi[k] * tr[k]; }
+    const C = DFT.invReal(PR, PI);
+    let k = 0;
+    for (let q = 1; q < N; q++) if (C[q] > C[k]) k = q;
+    const stat = C[k] / Math.sqrt(e + 1e-9);
+    if (stat > best.stat) best = { stat, g: { ...g, tx: k % TW, ty: Math.floor(k / TW) } };
+  }
+  return best;
+}
+
+function refine(img, g, rounds = 3) {
+  let best = fold(chipsOf(img, g), g).stat, stepS = 0.002, stepO = 0.125;
+  for (let r = 0; r < rounds; r++) {
+    let improved = false;
+    for (const [f, d] of [["s", stepS], ["sy", stepS], ["ox", stepO], ["oy", stepO]]) for (const sg of [-1, 1]) {
+      const h = { ...g };
+      if (f === "s" || f === "sy") h[f] = g[f] * (1 + sg * d); else h[f] = g[f] + sg * d * (f === "ox" ? g.s : g.sy);
+      const st = fold(chipsOf(img, h), h).stat;
+      if (st > best) { best = st; g = h; improved = true; }
+    }
+    if (!improved) { stepS /= 2; stepO /= 2; }
+  }
+  return { stat: best, g };
+}
+
+// A screenshot's flat border: trim edge rows and columns of one colour.
+function contentBox(Y, W, H, tol = 1.2) {
+  const corner = [Y[0], Y[W - 1], Y[(H - 1) * W], Y[H * W - 1]].sort((a, b) => a - b);
+  const ref = (corner[1] + corner[2]) / 2;
+  const flatRow = y => { let s = 0, q = 0; for (let x = 0; x < W; x++) { const v = Y[y * W + x]; s += v; q += v * v; } const m = s / W; return Math.sqrt(Math.max(q / W - m * m, 0)) < tol && Math.abs(m - ref) < 3; };
+  const flatCol = x => { let s = 0, q = 0; for (let y = 0; y < H; y++) { const v = Y[y * W + x]; s += v; q += v * v; } const m = s / H; return Math.sqrt(Math.max(q / H - m * m, 0)) < tol && Math.abs(m - ref) < 3; };
+  let t = 0, b = 0, l = 0, r = 0;
+  while (t < H && flatRow(t)) t++;
+  while (b < H && flatRow(H - 1 - b)) b++;
+  while (l < W && flatCol(l)) l++;
+  while (r < W && flatCol(W - 1 - r)) r++;
+  if (t + b >= H - 16 || l + r >= W - 16) return [0, 0, W, H];
+  return [l, t, W - r, H - b];
+}
+
+function boxShrink(Y, W, H, w, h) {
+  const img = integral(Y, W, H), out = new Float32Array(w * h), fx = W / w, fy = H / h;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) out[y * w + x] = areaMean(img, x * fx, y * fy, (x + 1) * fx, (y + 1) * fy);
+  return out;
+}
+
+const tick = () => new Promise(r => (typeof requestAnimationFrame === "function" ? requestAnimationFrame(() => r()) : setTimeout(r, 0)));
+
+// Find the grid: as made (a rendition), inside a flat border (a screenshot), or by searching sizes and
+// offsets (a crop or a resize). Returns the strongest, with how it was found and its threshold.
+async function locate(Y, W, H, onProgress = () => {}) {
+  const full = integral(Y, W, H), cands = [];
+  const g0 = gridFor(W, H);
+  cands.push({ stat: fold(chipsOf(full, g0), g0).stat, g: g0, how: "fast", thr: PL.z.fast });
+  const done = () => cands.some(c => c.stat >= c.thr);
+  if (cands[0].stat < Z_SURE) {
+    const [x0, y0, x1, y1] = contentBox(Y, W, H);
+    if (x0 || y0 || x1 !== W || y1 !== H) {
+      const gt = { ...gridFor(x1 - x0, y1 - y0) };
+      gt.ox = x0; gt.oy = y0;
+      cands.push({ stat: fold(chipsOf(full, gt), gt).stat, g: gt, how: "trim", thr: PL.z.trim });
+    }
+  }
+  if (!done()) {
+    const f = Math.min(1, 4 / g0.s) > 0.95 ? 1 : 4 / g0.s;
+    const w = Math.max(8, Math.round(W * f)), h = Math.max(8, Math.round(H * f));
+    const work = f === 1 ? full : integral(boxShrink(Y, W, H, w, h), w, h), fs = w / W;
+    const found = [], s0 = g0.s * fs;
+    let n = 0;
+    const total = Math.ceil(Math.log(SEARCH_HI / SEARCH_LO) / Math.log(SEARCH_STEP));
+    for (let c = SEARCH_LO; c <= SEARCH_HI; c *= SEARCH_STEP) {
+      const r = offsetSearch(work, s0 * c, s0 * c, 2);
+      found.push(r);
+      if (++n % 6 === 0) { onProgress(n / total, c); await tick(); }
+    }
+    found.sort((a, b) => b.stat - a.stat);
+    const kept = [];
+    for (const r of found) {
+      if (kept.some(k => Math.abs(r.g.s / k.g.s - 1) < 0.003)) continue;
+      kept.push(r);
+      if (kept.length >= 3) break;
+    }
+    for (const r of kept) {
+      const rr = refine(work, r.g);
+      const g = rr.stat > r.stat ? rr.g : r.g;
+      cands.push({ stat: Math.max(rr.stat, r.stat), g: { ...g, s: g.s / fs, sy: g.sy / fs, ox: g.ox / fs, oy: g.oy / fs }, how: "search", thr: PL.z.search, trials: total * 4 * N });
+      await tick();
+    }
+  }
+  cands.sort((a, b) => b.stat - a.stat);
+  const pass = cands.filter(c => c.stat >= c.thr);
+  const best = pass[0] || cands[0];
+  return { ...best, found: pass.length > 0, image: full };
+}
+
+// Read: locate, then fold once more at the full image, keeping each tile repeat apart for the development.
+async function read(Y, W, H, onProgress) {
+  const loc = await locate(Y, W, H, onProgress);
+  const g = loc.g, z = chipsOf(loc.image, g);
+  const reps = new Map();
+  for (let j = 0; j < g.gy; j++) for (let i = 0; i < g.gx; i++) {
+    const zz = z[j * g.gx + i];
+    if (!zz) continue;
+    const key = Math.floor((j + g.ty) / TH) * 4096 + Math.floor((i + g.tx) / TW);
+    let r = reps.get(key);
+    if (!r) { r = { rj: Math.floor((j + g.ty) / TH), ri: Math.floor((i + g.tx) / TW), F: new Float32Array(N), n: 0 }; reps.set(key, r); }
+    const c = ((j + g.ty) % TH) * TW + (i + g.tx) % TW;
+    r.F[c] += zz * PN[c]; r.n++;
+  }
+  const fl = fold(z, g);
+  const sig = new Float32Array(N);
+  for (let c = 0; c < N; c++) sig[c] = fl.F[c] / Math.sqrt(Math.max(fl.cnt[c], 1));
+  return { stat: loc.stat, found: loc.found, how: loc.how, thr: loc.thr, trials: loc.trials || (loc.how === "trim" ? 2 : 1), g, sig, cnt: fl.cnt, reps: [...reps.values()], W, H };
+}
+
+// log10 of the chance that pure noise scores at least z somewhere among `trials` tries.
+function log10Chance(z, trials) {
+  if (z <= 0) return 0;
+  let lq;
+  if (z > 3) lq = (-z * z / 2 - Math.log(z * Math.sqrt(2 * Math.PI)) + Math.log(1 - 1 / (z * z) + 3 / z ** 4)) / Math.LN10;
+  else { const t = 1 / (1 + 0.2316419 * z), p = t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429)))); lq = Math.log10(Math.exp(-z * z / 2) / Math.sqrt(2 * Math.PI) * p); }
+  return Math.min(0, lq + Math.log10(trials));
+}
+
+function soften(a, sigma = 0.7) {
+  const k = [], r = 3;
+  let s = 0;
+  for (let d = -r; d <= r; d++) { const v = Math.exp(-0.5 * (d / sigma) ** 2); k.push(v); s += v; }
+  for (let i = 0; i < k.length; i++) k[i] /= s;
+  const t = new Float32Array(N), o = new Float32Array(N);
+  for (let y = 0; y < TH; y++) for (let x = 0; x < TW; x++) { let v = 0; for (let d = -r; d <= r; d++) v += k[d + r] * a[y * TW + ((x + d) % TW + TW) % TW]; t[y * TW + x] = v; }
+  for (let y = 0; y < TH; y++) for (let x = 0; x < TW; x++) { let v = 0; for (let d = -r; d <= r; d++) v += k[d + r] * t[(((y + d) % TH + TH) % TH) * TW + x]; o[y * TW + x] = v; }
+  return o;
+}
+
+if (typeof module !== "undefined") module.exports = { PL, TW, TH, N, PN, SIGN, gridFor, integral, chipsOf, fold, locate, read, log10Chance, soften, contentBox };
+</script>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const photoCanvas = $("photoCanvas"), trayCanvas = $("trayCanvas"), bar = $("bar");
+  const MAX_SIDE = 2400;
+  const reads = [];
+  let current = null, anim = 0, busy = false;
+
+  function setBar(p) { bar.style.width = `${Math.round(p * 100)}%`; }
+
+  async function lumaFromBlob(blob) {
+    const bmp = await createImageBitmap(blob);
+    const r = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height));
+    const W = Math.round(bmp.width * r), H = Math.round(bmp.height * r);
+    const c = document.createElement("canvas");
+    c.width = W; c.height = H;
+    const ctx = c.getContext("2d", { willReadFrequently: true });
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(bmp, 0, 0, W, H);
+    const Y = lumaOf(ctx.getImageData(0, 0, W, H).data, W, H);
+    return { Y, W, H, bmp };
+  }
+
+  function showPhoto(bmp) {
+    const dpr = window.devicePixelRatio || 1;
+    const box = $("photo").getBoundingClientRect();
+    const maxW = Math.max(200, box.width), maxH = Math.min(window.innerHeight * 0.62, 760);
+    const r = Math.min(maxW / bmp.width, maxH / bmp.height);
+    const cw = Math.round(bmp.width * r), ch = Math.round(bmp.height * r);
+    photoCanvas.width = Math.round(cw * dpr); photoCanvas.height = Math.round(ch * dpr);
+    photoCanvas.style.width = `${cw}px`;
+    photoCanvas.hidden = false; $("photoEmpty").hidden = true;
+    photoCanvas._bmp = bmp;
+    drawPhoto();
+  }
+
+  function drawPhoto(highlight) {
+    const bmp = photoCanvas._bmp;
+    if (!bmp) return;
+    const ctx = photoCanvas.getContext("2d");
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(bmp, 0, 0, photoCanvas.width, photoCanvas.height);
+    if (!highlight) return;
+    const { rd, upto, last } = highlight, k = photoCanvas.width / rd.W, g = rd.g;
+    ctx.save();
+    ctx.fillStyle = "rgba(19,17,15,0.55)";
+    ctx.fillRect(0, 0, photoCanvas.width, photoCanvas.height);
+    // the tiles read so far, lit through one clip (a clip per tile left hairline seams between them)
+    const rects = rd.reps.slice(0, upto).map(t => {
+      const x0 = Math.round((g.ox + (t.ri * TW - g.tx) * g.s) * k), y0 = Math.round((g.oy + (t.rj * TH - g.ty) * g.sy) * k);
+      const x1 = Math.round((g.ox + ((t.ri + 1) * TW - g.tx) * g.s) * k), y1 = Math.round((g.oy + ((t.rj + 1) * TH - g.ty) * g.sy) * k);
+      return [x0, y0, x1 - x0, y1 - y0];
+    });
+    ctx.save();
+    ctx.beginPath();
+    for (const [x, y, w, h] of rects) ctx.rect(x, y, w, h);
+    ctx.clip();
+    ctx.drawImage(bmp, 0, 0, photoCanvas.width, photoCanvas.height);
+    ctx.restore();
+    ctx.strokeStyle = "rgba(228,155,76,0.95)"; ctx.lineWidth = Math.max(1, photoCanvas.width / 500);
+    for (const [x, y, w, h] of rects.slice(last)) ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+    ctx.restore();
+  }
+
+  // The tray: the folded signature, softened, as warm light on dark. Upsampled smoothly, then drawn.
+  // gain < 1 dims a fold that found nothing: its noise, stretched to the full range, would look louder than it is
+  function paint(sig, lo, hi, gain = 1) {
+    const dpr = window.devicePixelRatio || 1, rect = $("tray").getBoundingClientRect();
+    const Wc = Math.max(1, Math.round(rect.width * dpr)), Hc = Math.max(1, Math.round(rect.height * dpr));
+    if (trayCanvas.width !== Wc || trayCanvas.height !== Hc) { trayCanvas.width = Wc; trayCanvas.height = Hc; }
+    const up = 4, w = TW * up, h = TH * up, img = new ImageData(w, h);
+    const cub = (p0, p1, p2, p3, t) => p1 + 0.5 * t * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3 + t * (3 * (p1 - p2) + p3 - p0)));
+    const val = (x, y) => sig[(((y % TH) + TH) % TH) * TW + (((x % TW) + TW) % TW)];
+    for (let Y = 0; Y < h; Y++) {
+      const fy = (Y + 0.5) / up - 0.5, y1 = Math.floor(fy), ty = fy - y1;
+      for (let X = 0; X < w; X++) {
+        const fx = (X + 0.5) / up - 0.5, x1 = Math.floor(fx), tx = fx - x1;
+        const rows = [-1, 0, 1, 2].map(d => cub(val(x1 - 1, y1 + d), val(x1, y1 + d), val(x1 + 1, y1 + d), val(x1 + 2, y1 + d), tx));
+        let b = (cub(rows[0], rows[1], rows[2], rows[3], ty) - lo) / (hi - lo);
+        b = b < 0 ? 0 : b > 1 ? 1 : b;
+        b = gain * b * b * (3 - 2 * b);  // an S-curve after the upsampling: edges read as ink, not glow
+        const o = (Y * w + X) * 4;
+        img.data[o] = 15 + 238 * b; img.data[o + 1] = 13 + 212 * b ** 1.12; img.data[o + 2] = 11 + 168 * b ** 1.35; img.data[o + 3] = 255;
+      }
+    }
+    const small = document.createElement("canvas");
+    small.width = w; small.height = h;
+    small.getContext("2d").putImageData(img, 0, 0);
+    const ctx = trayCanvas.getContext("2d");
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(small, 0, 0, Wc, Hc);
+    $("trayHint").hidden = true;
+  }
+
+  // Black up to the 54th percentile, full light from the 95th: the ink is a third of the tile, so the ground
+  // goes dark and the strokes light (the 4th to 99th left the ground a mottled brown that hid them).
+  function range(sig) {
+    const s = Float32Array.from(sig).sort();
+    return [s[Math.floor(0.54 * s.length)], s[Math.floor(0.95 * s.length)]];
+  }
+
+  // Development: the tile repeats pour into the tray one after another (each lit on the photograph as
+  // it goes), at the final exposure, so the signature climbs out of the grain the way a print comes up.
+  function develop(rd, done) {
+    cancelAnimationFrame(anim);
+    const final = soften(rd.sig), [lo, hi] = range(final);
+    const order = rd.reps.map((r, i) => i);
+    let seed = 7;
+    for (let i = order.length - 1; i > 0; i--) { seed = (seed * 16807) % 2147483647; const j = seed % (i + 1); [order[i], order[j]] = [order[j], order[i]]; }
+    rd.reps = order.map(i => rd.reps[i]);
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const dur = reduce ? 0 : Math.min(3200, 900 + rd.reps.length * 55), t0 = performance.now();
+    const acc = new Float32Array(N);
+    const norm = new Float32Array(N);
+    for (let c = 0; c < N; c++) norm[c] = 1 / Math.sqrt(Math.max(rd.cnt[c], 1));
+    let added = 0;
+    const step = now => {
+      const p = dur ? Math.min(1, (now - t0) / dur) : 1;
+      const want = Math.round(rd.reps.length * (1 - (1 - p) ** 1.6));
+      const last = added;
+      while (added < want) { const F = rd.reps[added].F; for (let c = 0; c < N; c++) acc[c] += F[c]; added++; }
+      const shown = new Float32Array(N);
+      const det = despreadDetrended(acc);
+      for (let c = 0; c < N; c++) shown[c] = det[c] * norm[c];
+      paint(soften(shown), lo, hi, rd.found ? 1 : 0.4);
+      drawPhoto({ rd, upto: added, last: Math.max(0, last - 1) });
+      if (p < 1) anim = requestAnimationFrame(step);
+      else { drawPhoto({ rd, upto: added, last: added }); if (done) done(); }
+    };
+    anim = requestAnimationFrame(step);
+  }
+
+  const HOW = {
+    fast: "on the grid as made: a download from the site, at any size",
+    trim: "inside a flat border: a screenshot",
+    search: "by searching sizes from 75% to 180%: cropped or resized",
+  };
+
+  function chance(rd) {
+    const l = log10Chance(rd.stat, rd.trials);
+    if (l > -3) return `about 1 in ${Math.max(1, Math.round(10 ** -l))}`;
+    return `less than 1 in 10^${Math.floor(-l)}`;
+  }
+
+  function report(rd, name) {
+    $("verdict").className = `verdict ${rd.found ? "yes" : "no"}`;
+    $("verdict").textContent = rd.found ? `Signed: ${PL.name}` : "No signature found";
+    const facts = [
+      ["Photograph", name],
+      ["Strength", `z = ${rd.stat.toFixed(1)}  (counts as found above ${rd.thr.toFixed(1)})`],
+      ["Odds of chance", chance(rd)],
+    ];
+    if (rd.found) {
+      facts.push(["Found", HOW[rd.how]]);
+      facts.push(["Tiles stacked", `${rd.reps.length}, specks ${rd.g.s.toFixed(1)} px apart`]);
+    } else {
+      facts.push(["Searched", "the grid as made, any flat border, and sizes from 75% to 180%"]);
+    }
+    $("facts").replaceChildren(...facts.flatMap(([k, v]) => { const dt = document.createElement("dt"), dd = document.createElement("dd"); dt.textContent = k; dd.textContent = v; return [dt, dd]; }));
+  }
+
+  async function readBlob(blob, name, sampleBtn) {
+    if (busy) return;
+    busy = true;
+    cancelAnimationFrame(anim);
+    document.querySelectorAll(".sample").forEach(b => b.setAttribute("aria-pressed", String(b === sampleBtn)));
+    $("trayLabel").textContent = "The tray";
+    $("verdict").className = "verdict"; $("verdict").textContent = "Reading…"; $("facts").replaceChildren();
+    $("replayBtn").disabled = true;
+    setBar(0.02);
+    try {
+      const { Y, W, H, bmp } = await lumaFromBlob(blob);
+      showPhoto(bmp);
+      await new Promise(r => setTimeout(r, 30));
+      const rd = await read(Y, W, H, p => setBar(0.05 + 0.9 * p));
+      setBar(1);
+      current = { rd, name };
+      reads.push({ name, stat: rd.stat, found: rd.found, sig: rd.sig });
+      if (sampleBtn) { const z = sampleBtn.querySelector(".z"); if (z) z.textContent = `z ${rd.stat.toFixed(1)}`; }
+      report(rd, name);
+      develop(rd, () => { $("replayBtn").disabled = false; });
+      const signed = reads.filter(r => r.found).length;
+      $("stackBtn").disabled = signed < 2;
+      $("stackBtn").textContent = signed < 2 ? "Stack the signed photographs read so far" : `Stack the ${signed} signed photographs read so far`;
+    } catch (e) {
+      $("verdict").className = "verdict no";
+      $("verdict").textContent = "That file could not be read as an image";
+      $("facts").replaceChildren();
+    } finally {
+      busy = false;
+      setTimeout(() => setBar(0), 400);
+    }
+  }
+
+  // The stack: each signed photograph's folded signature, weighted by its strength. The signature adds up;
+  // the photographs do not.
+  function stack() {
+    const signed = reads.filter(r => r.found);
+    if (signed.length < 2) return;
+    cancelAnimationFrame(anim);
+    const acc = new Float32Array(N);
+    let z2 = 0, i = 0;
+    $("trayLabel").textContent = `The tray: ${signed.length} photographs stacked`;
+    const one = () => {
+      const r = signed[i++];
+      let m = 0, q = 0;
+      for (let c = 0; c < N; c++) { m += r.sig[c]; q += r.sig[c] ** 2; }
+      const sd = Math.sqrt(Math.max(q / N - (m / N) ** 2, 1e-9));
+      for (let c = 0; c < N; c++) acc[c] += Math.max(r.stat, 0) * r.sig[c] / sd;
+      z2 += r.stat ** 2;
+      const s = soften(acc), [lo, hi] = range(s);
+      paint(s, lo, hi);
+      $("verdict").className = "verdict yes";
+      $("verdict").textContent = `Signed: ${PL.name}, ${i} photograph${i > 1 ? "s" : ""} stacked`;
+      $("facts").replaceChildren(...[["Combined strength", `z = ${Math.sqrt(z2).toFixed(1)}`], ["Photographs", signed.slice(0, i).map(r => r.name).join(", ")]].flatMap(([k, v]) => { const dt = document.createElement("dt"), dd = document.createElement("dd"); dt.textContent = k; dd.textContent = v; return [dt, dd]; }));
+      if (i < signed.length) setTimeout(one, matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 450);
+    };
+    one();
+  }
+
+  $("stackBtn").onclick = stack;
+  $("replayBtn").onclick = () => { if (current) { $("trayLabel").textContent = "The tray"; report(current.rd, current.name); develop(current.rd, () => {}); } };
+  $("fileInput").onchange = async e => { for (const f of e.target.files) await readBlob(f, f.name); e.target.value = ""; };
+  addEventListener("dragover", e => { e.preventDefault(); document.body.classList.add("dragging"); });
+  addEventListener("dragleave", e => { if (!e.relatedTarget) document.body.classList.remove("dragging"); });
+  addEventListener("drop", async e => {
+    e.preventDefault(); document.body.classList.remove("dragging");
+    for (const f of e.dataTransfer.files) if (f.type.startsWith("image/")) await readBlob(f, f.name);
+  });
+  addEventListener("paste", async e => {
+    for (const it of e.clipboardData.items) if (it.type.startsWith("image/")) { await readBlob(it.getAsFile(), "pasted image"); break; }
+  });
+  addEventListener("resize", () => { if (current && !busy) { const f = soften(current.rd.sig), [lo, hi] = range(f); paint(f, lo, hi, current.rd.found ? 1 : 0.4); } });
+
+  // Photographs to try, when the page is published with them (samples/manifest.json).
+  fetch("samples/manifest.json").then(r => (r.ok ? r.json() : null)).then(list => {
+    if (!list || !list.length) return;
+    $("samplesBlock").hidden = false;
+    for (const s of list) {
+      const b = document.createElement("button");
+      b.className = "sample"; b.type = "button"; b.setAttribute("aria-pressed", "false");
+      b.innerHTML = `<img alt="" loading="lazy"><span><b></b><em class="z"></em></span>`;
+      b.querySelector("img").src = `samples/${s.file}`;
+      b.querySelector("b").textContent = s.title;
+      b.onclick = async () => { const blob = await (await fetch(`samples/${s.file}`)).blob(); readBlob(blob, s.title, b); };
+      $("samples").append(b);
+    }
+    const all = document.createElement("button");
+    all.type = "button"; all.textContent = "Read them all, then stack";
+    all.onclick = async () => {
+      for (const b of document.querySelectorAll(".sample")) { b.click(); await new Promise(r => setTimeout(r, 120)); while (busy) await new Promise(r => setTimeout(r, 100)); await new Promise(r => setTimeout(r, 2600)); }
+      stack();
+    };
+    $("samplesBlock").append(Object.assign(document.createElement("div"), { className: "controls", style: "margin-top:14px" }));
+    $("samplesBlock").lastChild.append(all);
+    setTimeout(() => document.querySelector(".sample").click(), 500);
+  }).catch(() => {});
+})();
+</script>

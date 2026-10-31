@@ -1,0 +1,605 @@
+{
+  "$comment": "Written by pipeline/australia_records.py; do not edit by hand.",
+  "room": "australia",
+  "dataset": {
+    "name": "Astronomy Engine 2.1.19",
+    "doi_url": "https://github.com/cosinekitty/astronomy",
+    "licence": "MIT licence (the library; the results are computed here)",
+    "licence_url": "https://github.com/cosinekitty/astronomy/blob/master/LICENSE"
+  },
+  "horizon": "flat horizon, standard refraction; sunset is the upper limb at the horizon",
+  "coast": {
+    "day": "2026-03-17",
+    "tz": "Australia/Melbourne",
+    "photos": [
+      {
+        "id": "australia-20260317-001",
+        "title": "A silver gull on the sand",
+        "utc": "2026-03-17T02:47:26Z",
+        "local": "2026-03-17T13:47:26+11:00",
+        "time_source": "manual",
+        "place": {
+          "lat": -38.66899,
+          "lon": 143.11218,
+          "confidence": "derived"
+        },
+        "azimuth_deg": 355.28,
+        "altitude_deg": 52.63
+      },
+      {
+        "id": "australia-20260317-022",
+        "title": "Kneeling on the beach with the camera",
+        "utc": "2026-03-17T02:49:15Z",
+        "local": "2026-03-17T13:49:15+11:00",
+        "time_source": "none",
+        "place": {
+          "lat": -38.66925,
+          "lon": 143.11176,
+          "confidence": "derived"
+        },
+        "azimuth_deg": 354.53,
+        "altitude_deg": 52.6
+      },
+      {
+        "id": "australia-20260317-002",
+        "title": "The beach below the cliffs",
+        "utc": "2026-03-17T02:51:57Z",
+        "local": "2026-03-17T13:51:57+11:00",
+        "time_source": "manual",
+        "place": {
+          "lat": -38.66925,
+          "lon": 143.11176,
+          "confidence": "derived"
+        },
+        "azimuth_deg": 353.43,
+        "altitude_deg": 52.55
+      },
+      {
+        "id": "australia-20260317-003",
+        "title": "The Twelve Apostles in full sun",
+        "utc": "2026-03-17T03:21:33Z",
+        "local": "2026-03-17T14:21:33+11:00",
+        "time_source": "manual",
+        "place": {
+          "lat": -38.664,
+          "lon": 143.10405,
+          "confidence": "derived"
+        },
+        "azimuth_deg": 341.6,
+        "altitude_deg": 51.29
+      },
+      {
+        "id": "australia-20260317-004",
+        "title": "Cliffs in the spray haze",
+        "utc": "2026-03-17T03:27:01Z",
+        "local": "2026-03-17T14:27:01+11:00",
+        "time_source": "manual",
+        "place": {
+          "lat": -38.66423,
+          "lon": 143.10387,
+          "confidence": "derived"
+        },
+        "azimuth_deg": 339.5,
+        "altitude_deg": 50.94
+      },
+      {
+        "id": "australia-20260317-023",
+        "title": "At the lookout with the camera",
+        "utc": "2026-03-17T03:35:42Z",
+        "local": "2026-03-17T14:35:42+11:00",
+        "time_source": "gps-exif",
+        "place": {
+          "lat": -38.6642694444444,
+          "lon": 143.103836111111,
+          "confidence": "verified"
+        },
+        "azimuth_deg": 336.24,
+        "altitude_deg": 50.29
+      },
+      {
+        "id": "australia-20260317-005",
+        "title": "Surf along the cliffs",
+        "utc": "2026-03-17T03:48:16Z",
+        "local": "2026-03-17T14:48:16+11:00",
+        "time_source": "manual",
+        "place": {
+          "lat": -38.66574,
+          "lon": 143.10472,
+          "confidence": "derived"
+        },
+        "azimuth_deg": 331.67,
+        "altitude_deg": 49.21
+      },
+      {
+        "id": "australia-20260317-006",
+        "title": "The swell in ranks, a headland",
+        "utc": "2026-03-17T03:50:22Z",
+        "local": "2026-03-17T14:50:22+11:00",
+        "time_source": "manual",
+        "place": {
+          "lat": -38.66574,
+          "lon": 143.10472,
+          "confidence": "derived"
+        },
+        "azimuth_deg": 330.93,
+        "altitude_deg": 49.02
+      },
+      {
+        "id": "australia-20260317-007",
+        "title": "The swell in ranks",
+        "utc": "2026-03-17T03:54:51Z",
+        "local": "2026-03-17T14:54:51+11:00",
+        "time_source": "manual",
+        "place": {
+          "lat": -38.66574,
+          "lon": 143.10472,
+          "confidence": "derived"
+        },
+        "azimuth_deg": 329.36,
+        "altitude_deg": 48.58
+      },
+      {
+        "id": "australia-20260317-008",
+        "title": "The stacks along the coast",
+        "utc": "2026-03-17T03:58:04Z",
+        "local": "2026-03-17T14:58:04+11:00",
+        "time_source": "manual",
+        "place": {
+          "lat": -38.66,
+          "lon": 143.11,
+          "confidence": "area"
+        },
+        "azimuth_deg": 328.24,
+        "altitude_deg": 48.26
+      },
+      {
+        "id": "australia-20260317-009",
+        "title": "Two stacks in the turquoise sea",
+        "utc": "2026-03-17T04:26:32Z",
+        "local": "2026-03-17T15:26:32+11:00",
+        "time_source": "manual",
+        "place": {
+          "lat": -38.66,
+          "lon": 143.11,
+          "confidence": "area"
+        },
+        "azimuth_deg": 319.06,
+        "altitude_deg": 44.95
+      },
+      {
+        "id": "australia-20260317-024",
+        "title": "On a friend's shoulders",
+        "utc": "2026-03-17T04:26:40Z",
+        "local": "2026-03-17T15:26:40+11:00",
+        "time_source": "none",
+        "place": {
+          "lat": -38.66,
+          "lon": 143.11,
+          "confidence": "area"
+        },
+        "azimuth_deg": 319.02,
+        "altitude_deg": 44.94
+      },
+      {
+        "id": "australia-20260317-025",
+        "title": "On a friend's shoulders, taking the picture",
+        "utc": "2026-03-17T04:26:43Z",
+        "local": "2026-03-17T15:26:43+11:00",
+        "time_source": "none",
+        "place": {
+          "lat": -38.66,
+          "lon": 143.11,
+          "confidence": "area"
+        },
+        "azimuth_deg": 319.01,
+        "altitude_deg": 44.93
+      },
+      {
+        "id": "australia-20260317-010",
+        "title": "Two stacks from the clifftop heath",
+        "utc": "2026-03-17T04:29:35Z",
+        "local": "2026-03-17T15:29:35+11:00",
+        "time_source": "manual",
+        "place": {
+          "lat": -38.66,
+          "lon": 143.11,
+          "confidence": "area"
+        },
+        "azimuth_deg": 318.14,
+        "altitude_deg": 44.56
+      },
+      {
+        "id": "australia-20260317-011",
+        "title": "Surf in the notch",
+        "utc": "2026-03-17T04:36:34Z",
+        "local": "2026-03-17T15:36:34+11:00",
+        "time_source": "manual",
+        "place": {
+          "lat": -38.66,
+          "lon": 143.11,
+          "confidence": "area"
+        },
+        "azimuth_deg": 316.09,
+        "altitude_deg": 43.63
+      },
+      {
+        "id": "australia-20260317-012",
+        "title": "Surf in the notch",
+        "utc": "2026-03-17T04:36:47Z",
+        "local": "2026-03-17T15:36:47+11:00",
+        "time_source": "manual",
+        "place": {
+          "lat": -38.66,
+          "lon": 143.11,
+          "confidence": "area"
+        },
+        "azimuth_deg": 316.02,
+        "altitude_deg": 43.6
+      },
+      {
+        "id": "australia-20260317-013",
+        "title": "Surf in the notch",
+        "utc": "2026-03-17T04:36:52Z",
+        "local": "2026-03-17T15:36:52+11:00",
+        "time_source": "manual",
+        "place": {
+          "lat": -38.66,
+          "lon": 143.11,
+          "confidence": "area"
+        },
+        "azimuth_deg": 316.0,
+        "altitude_deg": 43.59
+      },
+      {
+        "id": "australia-20260317-014",
+        "title": "Surf in the notch",
+        "utc": "2026-03-17T04:36:56Z",
+        "local": "2026-03-17T15:36:56+11:00",
+        "time_source": "manual",
+        "place": {
+          "lat": -38.66,
+          "lon": 143.11,
+          "confidence": "area"
+        },
+        "azimuth_deg": 315.98,
+        "altitude_deg": 43.58
+      },
+      {
+        "id": "australia-20260317-015",
+        "title": "Blue water past a green headland",
+        "utc": "2026-03-17T04:42:19Z",
+        "local": "2026-03-17T15:42:19+11:00",
+        "time_source": "manual",
+        "place": {
+          "lat": -38.66,
+          "lon": 143.11,
+          "confidence": "area"
+        },
+        "azimuth_deg": 314.44,
+        "altitude_deg": 42.84
+      },
+      {
+        "id": "australia-20260317-016",
+        "title": "A turquoise cove under the cliffs",
+        "utc": "2026-03-17T04:53:31Z",
+        "local": "2026-03-17T15:53:31+11:00",
+        "time_source": "manual",
+        "place": {
+          "lat": -38.64833,
+          "lon": 143.06885,
+          "confidence": "derived"
+        },
+        "azimuth_deg": 311.39,
+        "altitude_deg": 41.27
+      },
+      {
+        "id": "australia-20260317-017",
+        "title": "Pink sand into turquoise",
+        "utc": "2026-03-17T04:57:22Z",
+        "local": "2026-03-17T15:57:22+11:00",
+        "time_source": "manual",
+        "place": {
+          "lat": -38.64833,
+          "lon": 143.06885,
+          "confidence": "derived"
+        },
+        "azimuth_deg": 310.36,
+        "altitude_deg": 40.7
+      },
+      {
+        "id": "australia-20260317-018",
+        "title": "Heath above the coast",
+        "utc": "2026-03-17T05:01:30Z",
+        "local": "2026-03-17T16:01:30+11:00",
+        "time_source": "manual",
+        "place": {
+          "lat": -38.64833,
+          "lon": 143.06885,
+          "confidence": "derived"
+        },
+        "azimuth_deg": 309.28,
+        "altitude_deg": 40.08
+      },
+      {
+        "id": "australia-20260317-019",
+        "title": "An arch in the sea",
+        "utc": "2026-03-17T05:05:49Z",
+        "local": "2026-03-17T16:05:49+11:00",
+        "time_source": "manual",
+        "place": {
+          "lat": -38.64833,
+          "lon": 143.06885,
+          "confidence": "derived"
+        },
+        "azimuth_deg": 308.16,
+        "altitude_deg": 39.42
+      },
+      {
+        "id": "australia-20260317-020",
+        "title": "A cove between the cliffs",
+        "utc": "2026-03-17T05:08:33Z",
+        "local": "2026-03-17T16:08:33+11:00",
+        "time_source": "manual",
+        "place": {
+          "lat": -38.64833,
+          "lon": 143.06885,
+          "confidence": "derived"
+        },
+        "azimuth_deg": 307.47,
+        "altitude_deg": 39.0
+      },
+      {
+        "id": "australia-20260317-021",
+        "title": "Late light and spray haze",
+        "utc": "2026-03-17T05:57:10Z",
+        "local": "2026-03-17T16:57:10+11:00",
+        "time_source": "manual",
+        "place": {
+          "lat": -38.66,
+          "lon": 143.11,
+          "confidence": "area"
+        },
+        "azimuth_deg": 296.33,
+        "altitude_deg": 30.9
+      }
+    ]
+  },
+  "mountains": {
+    "day": "2026-03-19",
+    "tz": "Australia/Sydney",
+    "point": {
+      "lat": -33.72735,
+      "lon": 150.37501,
+      "from": "the GPS of IMG_4263 (Jack's phone photo at Wentworth Falls, 16:28)"
+    },
+    "events_utc": {
+      "sunset": "2026-03-19T08:11:37Z",
+      "civil_dusk": "2026-03-19T08:36:28Z",
+      "nautical_dusk": "2026-03-19T09:05:30Z",
+      "astronomical_dusk": "2026-03-19T09:34:52Z"
+    },
+    "events_local": {
+      "sunset": "19:11",
+      "civil_dusk": "19:36",
+      "nautical_dusk": "20:05",
+      "astronomical_dusk": "20:34"
+    },
+    "track": [
+      {
+        "local": "14:00",
+        "altitude_deg": 54.56,
+        "azimuth_deg": 336.42
+      },
+      {
+        "local": "14:10",
+        "altitude_deg": 53.66,
+        "azimuth_deg": 332.44
+      },
+      {
+        "local": "14:20",
+        "altitude_deg": 52.64,
+        "azimuth_deg": 328.64
+      },
+      {
+        "local": "14:30",
+        "altitude_deg": 51.5,
+        "azimuth_deg": 325.02
+      },
+      {
+        "local": "14:40",
+        "altitude_deg": 50.25,
+        "azimuth_deg": 321.58
+      },
+      {
+        "local": "14:50",
+        "altitude_deg": 48.91,
+        "azimuth_deg": 318.33
+      },
+      {
+        "local": "15:00",
+        "altitude_deg": 47.49,
+        "azimuth_deg": 315.25
+      },
+      {
+        "local": "15:10",
+        "altitude_deg": 45.99,
+        "azimuth_deg": 312.33
+      },
+      {
+        "local": "15:20",
+        "altitude_deg": 44.41,
+        "azimuth_deg": 309.57
+      },
+      {
+        "local": "15:30",
+        "altitude_deg": 42.78,
+        "azimuth_deg": 306.96
+      },
+      {
+        "local": "15:40",
+        "altitude_deg": 41.09,
+        "azimuth_deg": 304.49
+      },
+      {
+        "local": "15:50",
+        "altitude_deg": 39.35,
+        "azimuth_deg": 302.13
+      },
+      {
+        "local": "16:00",
+        "altitude_deg": 37.57,
+        "azimuth_deg": 299.9
+      },
+      {
+        "local": "16:10",
+        "altitude_deg": 35.75,
+        "azimuth_deg": 297.77
+      },
+      {
+        "local": "16:20",
+        "altitude_deg": 33.89,
+        "azimuth_deg": 295.73
+      },
+      {
+        "local": "16:30",
+        "altitude_deg": 32.0,
+        "azimuth_deg": 293.78
+      },
+      {
+        "local": "16:40",
+        "altitude_deg": 30.08,
+        "azimuth_deg": 291.91
+      },
+      {
+        "local": "16:50",
+        "altitude_deg": 28.14,
+        "azimuth_deg": 290.11
+      },
+      {
+        "local": "17:00",
+        "altitude_deg": 26.18,
+        "azimuth_deg": 288.37
+      },
+      {
+        "local": "17:10",
+        "altitude_deg": 24.2,
+        "azimuth_deg": 286.69
+      },
+      {
+        "local": "17:20",
+        "altitude_deg": 22.2,
+        "azimuth_deg": 285.06
+      },
+      {
+        "local": "17:30",
+        "altitude_deg": 20.19,
+        "azimuth_deg": 283.48
+      },
+      {
+        "local": "17:40",
+        "altitude_deg": 18.16,
+        "azimuth_deg": 281.93
+      },
+      {
+        "local": "17:50",
+        "altitude_deg": 16.13,
+        "azimuth_deg": 280.42
+      },
+      {
+        "local": "18:00",
+        "altitude_deg": 14.08,
+        "azimuth_deg": 278.94
+      },
+      {
+        "local": "18:10",
+        "altitude_deg": 12.04,
+        "azimuth_deg": 277.49
+      },
+      {
+        "local": "18:20",
+        "altitude_deg": 9.98,
+        "azimuth_deg": 276.05
+      },
+      {
+        "local": "18:30",
+        "altitude_deg": 7.93,
+        "azimuth_deg": 274.64
+      },
+      {
+        "local": "18:40",
+        "altitude_deg": 5.89,
+        "azimuth_deg": 273.23
+      },
+      {
+        "local": "18:50",
+        "altitude_deg": 3.87,
+        "azimuth_deg": 271.84
+      },
+      {
+        "local": "19:00",
+        "altitude_deg": 1.9,
+        "azimuth_deg": 270.45
+      },
+      {
+        "local": "19:10",
+        "altitude_deg": 0.06,
+        "azimuth_deg": 269.06
+      },
+      {
+        "local": "19:20",
+        "altitude_deg": -1.94,
+        "azimuth_deg": 267.68
+      },
+      {
+        "local": "19:30",
+        "altitude_deg": -4.04,
+        "azimuth_deg": 266.28
+      },
+      {
+        "local": "19:40",
+        "altitude_deg": -6.13,
+        "azimuth_deg": 264.88
+      },
+      {
+        "local": "19:50",
+        "altitude_deg": -8.21,
+        "azimuth_deg": 263.47
+      },
+      {
+        "local": "20:00",
+        "altitude_deg": -10.29,
+        "azimuth_deg": 262.03
+      },
+      {
+        "local": "20:10",
+        "altitude_deg": -12.36,
+        "azimuth_deg": 260.58
+      },
+      {
+        "local": "20:20",
+        "altitude_deg": -14.43,
+        "azimuth_deg": 259.1
+      },
+      {
+        "local": "20:30",
+        "altitude_deg": -16.48,
+        "azimuth_deg": 257.6
+      },
+      {
+        "local": "20:40",
+        "altitude_deg": -18.52,
+        "azimuth_deg": 256.06
+      },
+      {
+        "local": "20:50",
+        "altitude_deg": -20.55,
+        "azimuth_deg": 254.48
+      },
+      {
+        "local": "21:00",
+        "altitude_deg": -22.56,
+        "azimuth_deg": 252.86
+      }
+    ]
+  }
+}

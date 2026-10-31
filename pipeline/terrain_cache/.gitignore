@@ -1,0 +1,4 @@
+# Raw source tiles as downloaded (large, re-fetchable by `python -m pipeline.terrain fetch`); not committed.
+source/
+# Natural Earth coastline as downloaded (1.6 MB, re-fetchable by `PIPELINE_MODULE=pipeline.coast pipeline/run.sh fetch`); its manifest is committed.
+coast/*.geojson

@@ -1,0 +1,69 @@
+{
+  "stage": "pipeline/sky.py (T7)",
+  "params_version": "s1",
+  "sources": {
+    "hyg": {
+      "name": "HYG star database v4.4 (Hipparcos, Yale Bright Star, Gliese)",
+      "url": "https://codeberg.org/astronexus/hyg/media/branch/main/data/hyg/CURRENT/hyg_v44.csv.gz",
+      "repo": "https://codeberg.org/astronexus/hyg",
+      "sha256": "00b349893b9a53106dd488d8371e8d2fa586043e500bb3cdb8bff3931682197d",
+      "file": "hyg_v44.csv.gz",
+      "licence": "CC BY-SA 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "notice": "Star positions and magnitudes: HYG database v4.4 (astronexus, codeberg.org/astronexus/hyg), CC BY-SA 4.0",
+      "bytes": 13636362,
+      "fetched_at": "2026-09-30T05:19:09Z"
+    },
+    "gaia": {
+      "name": "Gaia's sky in colour (ESA, Gaia Data Release 2, 25 April 2018), HI-RES JPG",
+      "url": "https://www.esa.int/var/esa/storage/images/esa_multimedia/images/2018/04/gaia_s_sky_in_colour2/17475368-10-eng-GB/Gaia_s_sky_in_colour.jpg",
+      "page": "https://www.esa.int/ESA_Multimedia/Images/2018/04/Gaia_s_sky_in_colour2",
+      "sha256": "47b0daff232d986251a380fe3db87e60144c0235f3f5492c24411687d01fbd36",
+      "file": "gaia_s_sky_in_colour.jpg",
+      "licence": "CC BY-SA 3.0 IGO (ESA offers it under that licence or the ESA Standard Licence)",
+      "licence_url": "https://creativecommons.org/licenses/by-sa/3.0/igo/",
+      "notice": "Milky Way brightness derived from ESA/Gaia/DPAC, CC BY-SA 3.0 IGO",
+      "projection": "Hammer-Aitoff, galactic coordinates, l = 0 at the centre, l increasing to the left",
+      "bytes": 2816946,
+      "fetched_at": "2026-09-30T05:19:09Z"
+    }
+  },
+  "derived": {
+    "stars": {
+      "file": "stars-v7.csv.gz",
+      "sha256": "6d7a997272edf8ffdff6b691d6f781d37a8d250b6c5c9dece1c9bbf48b5dc53a",
+      "count": 15597,
+      "mag_limit": 7.0,
+      "from": "hyg",
+      "what": "HYG v4.4 rows with V <= 7.0 (Sol excluded), J2000 positions as published (proper motion not applied), V magnitude, B-V colour index",
+      "licence": "CC BY-SA 4.0"
+    },
+    "milkyway": {
+      "file": "milkyway-j2000-0.5deg.png",
+      "sha256": "279dfea21bface0104059dadf3fc5bc5b2a1bbb3f163bc50ce3172c27e2686c6",
+      "from": "gaia",
+      "grid": {
+        "step_deg": 0.5,
+        "width": 720,
+        "height": 360,
+        "frame": "J2000 (ICRS) RA/Dec, plate carree",
+        "cell": "column i covers RA [i*step, (i+1)*step), row j covers Dec [90-(j+1)*step, 90-j*step]"
+      },
+      "values": "Gaia map luminance (Pillow L), Gaussian blur radius 1.5 px on the 4300 x 2708 map, mean of 3 x 3 bilinear samples per cell, |l| and |b| clamped to 179.5 and 89.5 degrees; linear stretch: 0 at the 5th percentile (25.58), 255 at the 99.9th (222.73)",
+      "ellipse_px": [
+        2149.5,
+        1354.0,
+        2000.0,
+        999.5
+      ],
+      "what": "integrated starlight from Gaia DR2 (1.7 billion stars) with its dust lanes; brightness only, not a photograph of the sky and not colour-calibrated",
+      "licence": "CC BY-SA 3.0 IGO (ESA offers it under that licence or the ESA Standard Licence)"
+    }
+  },
+  "solves": {
+    "hallstatt-apr-20250427-001": {
+      "file": "solves/hallstatt-apr-20250427-001.json",
+      "sha256": "31a369257023bcc608b34c4eeadecbc4ec755f73aacc5b83fa106f2e90fd38fb"
+    }
+  }
+}

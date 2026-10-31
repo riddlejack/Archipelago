@@ -1,0 +1,165 @@
+---
+// The homepage's one viewer: a photograph shown whole and never upscaled, with its own title and its place-and-date
+// line, arrows through the run that opened it (the covers, or the map's places in date order) and Close. The look is
+// the room's own viewer (components/room/Room.astro, .viewer); the ground is the photograph's (the homepage is dark
+// throughout). _page.ts fills and drives it (openPhoto), from the payload written here; with scripts off it never
+// opens, and a photograph in place is a plain link to its full-size file.
+import { INK, INK_MUTED } from '../../../components/room/room';
+import { scenes, viewerPayload } from './_stage-covers';
+
+const first = scenes()[0];
+// Safe inside <script type="application/json">: no "</script>" can survive.
+const json = JSON.stringify(viewerPayload()).replace(/</g, '\\u003c');
+---
+
+<dialog
+  class="viewer"
+  data-home-viewer
+  aria-label="Photograph viewer"
+  style={`--ambient:${first.ground};--accent:${first.accent};--ink:${INK};--ink-muted:${INK_MUTED}`}
+>
+  <div class="viewer__frame">
+    <picture>
+      <source type="image/avif" data-viewer-avif sizes="100vw" />
+      <source type="image/webp" data-viewer-webp sizes="100vw" />
+      <img data-viewer-img alt="" decoding="async" />
+    </picture>
+  </div>
+  <div class="viewer__meta">
+    <div class="viewer__text">
+      <p class="viewer__title" data-viewer-title></p>
+      <p class="viewer__sig" data-viewer-sig></p>
+    </div>
+    <a class="viewer__enter" data-viewer-enter hidden></a>
+  </div>
+  <div class="viewer__controls">
+    <button type="button" data-viewer-prev aria-label="Previous photograph">←</button>
+    <span class="viewer__count" data-viewer-count aria-live="polite"></span>
+    <button type="button" data-viewer-next aria-label="Next photograph">→</button>
+    <button type="button" data-viewer-close>Close</button>
+  </div>
+  <script type="application/json" is:inline data-viewer-payload set:html={json} />
+</dialog>
+
+<style>
+  /* Room.astro's viewer, value for value. */
+  .viewer {
+    box-sizing: border-box;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: var(--ambient);
+    color: var(--ink);
+    font: 400 14px/1.5 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+    overflow: hidden;
+  }
+  .viewer[open] {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .viewer::backdrop {
+    background: rgb(0 0 0 / 0.9);
+  }
+  .viewer__frame {
+    min-height: 0;
+    padding: 56px 24px 8px;
+  }
+  /* The photograph whole, in the middle of the frame, and never larger than its file (_page.ts caps the img's size
+     at its largest rendition's own pixels on this screen). */
+  .viewer__frame picture {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+  }
+  .viewer__frame img {
+    display: block;
+    flex: none;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    object-fit: contain;
+  }
+  .viewer__meta {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 20px;
+    padding: 10px 24px 20px;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-muted);
+  }
+  .viewer__text p {
+    margin: 0;
+  }
+  .viewer__title {
+    font: 400 17px/1.3 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    color: var(--ink);
+  }
+  .viewer__controls {
+    position: absolute;
+    top: 10px;
+    right: 12px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--ink-muted);
+  }
+  .viewer__controls button,
+  .viewer__enter {
+    appearance: none;
+    box-sizing: border-box;
+    min-width: 40px;
+    min-height: 36px;
+    padding: 6px 12px;
+    border: 1px solid color-mix(in oklab, var(--ink) 28%, transparent);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    cursor: pointer;
+  }
+  .viewer__enter {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    padding: 6px 16px;
+    text-decoration: none;
+  }
+  .viewer__enter[hidden],
+  .viewer__controls [hidden] {
+    display: none;
+  }
+  .viewer__count {
+    min-width: 3.5em;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  .viewer button:focus-visible,
+  .viewer__enter:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 3px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .viewer {
+      transition: background-color 900ms ease;
+    }
+  }
+  @media (max-width: 959px) {
+    .viewer__frame {
+      padding: 56px 0 8px;
+    }
+    .viewer__meta {
+      padding: 10px 16px 16px;
+    }
+  }
+</style>

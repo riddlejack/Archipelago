@@ -1,0 +1,47 @@
+---
+// Lab: the Australia room's water passage, alone. A black block stands in for the library, then the
+// passage (the sea the page scrolls over), then a block of the coast's flat sand ground. The water is
+// mounted through the same API the room uses (mountWater in _australia-water.ts).
+import { SAND_GROUND } from './_australia-water-palette';
+import { SEA_SCREENS } from './_australia-water';
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Water passage (lab)</title>
+    <style define:vars={{ ground: SAND_GROUND, sea: `${SEA_SCREENS * 100}vh` }}>
+      html, body { margin: 0; background: #000; }
+      body { font: 13px/1.5 ui-sans-serif, system-ui, sans-serif; }
+      .water-host { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+      .block { position: relative; z-index: 1; }
+      .library { height: 120vh; color: #6d6253; display: flex; align-items: flex-start; padding: 24px; box-sizing: border-box; }
+      .passage { height: var(--sea); }
+      .sand { height: 80vh; background: var(--ground); color: #6b5446; padding: 24px; box-sizing: border-box; }
+    </style>
+  </head>
+  <body>
+    <div class="water-host"></div>
+    <div class="block library">Lab: the water passage. The library would be here.</div>
+    <section class="block passage" aria-label="The sea, drawn"></section>
+    <div class="block sand">The coast would begin here, on this ground.</div>
+    <script>
+      import { mountWater, SEA_SCREENS } from './_australia-water';
+      const host = document.querySelector<HTMLElement>('.water-host')!;
+      const passage = document.querySelector<HTMLElement>('.passage')!;
+      const go = () => {
+        const water = mountWater(host, {
+          getPan: () => -passage.getBoundingClientRect().top / ((SEA_SCREENS - 1) * innerHeight),
+          getIris: () => Math.min(1, Math.max(0, (innerHeight / 2 - passage.getBoundingClientRect().top) / (innerHeight / 2))),
+        });
+        // pause when the passage is well off screen
+        const io = new IntersectionObserver(([e]) => water.setVisible(e.isIntersecting), { rootMargin: '50% 0px' });
+        io.observe(passage);
+      };
+      if (document.readyState === 'complete') requestAnimationFrame(go);
+      else addEventListener('load', () => requestAnimationFrame(go), { once: true });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,74 @@
+{
+  "region": "hallstatt",
+  "bbox": [
+    47.531,
+    13.595,
+    47.589,
+    13.725
+  ],
+  "dem": {
+    "file": "dem.tif",
+    "sha256": "55446622cf173ed5c3330290babb9edcc7151232d952b604f70d59fbaecfdfaa",
+    "grid": {
+      "lon0": 13.594166666666666,
+      "lat0": 47.59,
+      "dlon": 0.0002777777777777778,
+      "dlat": 0.0002777777777777778,
+      "width": 475,
+      "height": 217,
+      "pixel_is": "point"
+    },
+    "window_in_source": {
+      "col0": 2139,
+      "row0": 1476,
+      "width": 475,
+      "height": 217
+    },
+    "min_m": 488.51,
+    "max_m": 1978.72,
+    "source": {
+      "dataset": "Copernicus DEM GLO-30 Public (COP-DEM_GLO-30-DGED), AWS Open Data Cloud Optimized GeoTIFF",
+      "licence": "Copernicus DEM licence: GLO-30 is available worldwide free of charge to the general public",
+      "licence_url": "https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM",
+      "notice": "© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved",
+      "derived_notice": "produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved",
+      "surface": "surface model (DSM): buildings and vegetation included",
+      "vertical_datum": "EGM2008 geoid",
+      "tile": "Copernicus_DSM_COG_10_N47_00_E013_00_DEM",
+      "url": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N47_00_E013_00_DEM/Copernicus_DSM_COG_10_N47_00_E013_00_DEM.tif",
+      "bytes": 42214349,
+      "md5": "fedb4962ad9c86e030f34b2bd4687623",
+      "etag": "fedb4962ad9c86e030f34b2bd4687623",
+      "last_modified": "Mon, 09 May 2022 14:26:38 GMT",
+      "sha256": "0c5ae70d6d58212f8ecd001c0e1a88e374ea42457a16d8ca0ac971fc2c29c680",
+      "fetched_at": "2026-09-30T04:22:34Z"
+    }
+  },
+  "osm": {
+    "file": "osm.json",
+    "sha256": "df28c30b661cc6d6007737f687eed676f6528d12d9ca832ec59b2bc1ae332cf1",
+    "endpoint": "https://overpass-api.de/api/interpreter",
+    "query": "[out:json][timeout:60][date:\"2025-04-27T00:00:00Z\"];way(id:3012119,81178718)->.w;.w out meta geom;node(w.w);out meta;",
+    "as_of": "2025-04-27T00:00:00Z",
+    "timestamp_osm_base": "2026-09-30T04:29:51Z",
+    "fetched_at": "2026-09-30T04:31:30Z",
+    "way": {
+      "id": 3012119,
+      "version": 12,
+      "timestamp": "2024-10-30T18:29:29Z"
+    },
+    "licence": "Open Database License 1.0 (ODbL)",
+    "licence_url": "https://www.openstreetmap.org/copyright",
+    "notice": "© OpenStreetMap contributors"
+  },
+  "wikidata": {
+    "file": "wikidata.json",
+    "sha256": "48bb68ca39efe1c7be7c267af3fc242b8551b2fd94134c80813702e3af50bbef",
+    "qid": "Q110063401",
+    "url": "https://www.wikidata.org/wiki/Special:EntityData/Q110063401.json",
+    "lastrevid": 2498141398,
+    "fetched_at": "2026-09-30T04:31:30Z",
+    "licence": "CC0 1.0 (Wikidata structured data)",
+    "licence_url": "https://www.wikidata.org/wiki/Wikidata:Licensing"
+  }
+}

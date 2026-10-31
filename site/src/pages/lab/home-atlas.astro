@@ -1,0 +1,47 @@
+---
+// Lab: the photography homepage's atlas alone, as the page's second screen will show it (photography/_home/_Atlas.astro
+// and _atlas.ts; the relief and the coast are written by pipeline/home_atlas.py, the arithmetic is _atlas-proj.ts).
+// The map fills the window; the trips replay in date order on their own clock, each place's photograph opens as the
+// mark arrives, the 116-night bar keeps time, and the pointer takes over.
+//
+//   ?stop=<place id>   pins that place as the pointer would select it; nothing plays (ids: _home.ts PLACES)
+//   ?t=<seconds>       pins the replay at that time into its loop; nothing plays
+//   ?play=0            starts paused
+//   ?bare=1            the relief and the coast only; with &oval=1, the auroral oval over them and nothing else
+//   ?oval=0            no auroral oval;  ?oval=still  its still;  ?ovalt=<seconds>  its clock pinned
+//                      (photography/_home/_atlas-oval.ts; switches SHOW_OVAL and SHOW_POSTMARKS in _atlas.ts)
+//
+// A click on a photograph fires `home:open-photo` on document; with no viewer on this page, the last one is written
+// to the atlas's data-opened attribute so a check can read it.
+import Atlas from '../photography/_home/_Atlas.astro';
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#0b0d0d" />
+    <title>Atlas (lab)</title>
+  </head>
+  <body>
+    <Atlas />
+    <script is:inline>
+      (() => {
+        const atlas = document.getElementById('atlas');
+        if (new URLSearchParams(location.search).get('bare') === '1') atlas.setAttribute('data-bare', '');
+        document.addEventListener('home:open-photo', (e) => {
+          atlas.dataset.opened = `${e.detail.photo} ${e.detail.place}`;
+        });
+      })();
+    </script>
+    <style is:global>
+      html,
+      body {
+        margin: 0;
+        background: #0b0d0d;
+      }
+    </style>
+  </body>
+</html>

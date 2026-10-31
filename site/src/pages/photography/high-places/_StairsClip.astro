@@ -1,0 +1,15 @@
+---
+// One of the two staircase clips (the climb story's media), for a gallery row
+// beside the route photo. Muted, no audio track, plays only if started.
+import StoryVideo from '../../../components/ledger/StoryVideo.astro';
+import { story } from '../../../components/ledger/stories';
+
+interface Props {
+  file: string;
+}
+
+const { file } = Astro.props;
+const clip = story('hallstatt-night').media.find((m) => m.kind === 'climb-video' && m.file === file && m.url) ?? null;
+---
+
+<StoryVideo media={clip} label={`${clip?.caption ?? 'Clip'}: the staircase beside the Salzbergbahn`} />

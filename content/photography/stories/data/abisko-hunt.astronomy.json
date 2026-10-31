@@ -1,0 +1,40 @@
+{
+  "$comment": "Written by pipeline/conditions.py at build time from the content set; do not edit by hand.",
+  "story": "abisko-hunt",
+  "dataset": {
+    "name": "Astronomy Engine 2.1.19",
+    "doi_url": "https://github.com/cosinekitty/astronomy",
+    "licence": "MIT licence (the library; the results are computed here)",
+    "licence_short": "MIT",
+    "licence_url": "https://github.com/cosinekitty/astronomy/blob/master/LICENSE"
+  },
+  "ledger": [
+    {
+      "id": "arctic-circle",
+      "label": "North of the Arctic Circle",
+      "source": "astronomy",
+      "estimated": false,
+      "value": "68.35° N, 199 km north of the Arctic Circle",
+      "unit": "",
+      "latitude": 68.34744,
+      "circle_deg": 66.564,
+      "km": 198.9,
+      "detail": "the photo's GPS latitude; the Arctic Circle lies at 90° minus the mean obliquity of the ecliptic, 66.5640° N on 20 March 2025, and the distance is measured along the meridian on the WGS 84 ellipsoid",
+      "photo": "abisko-20250320-003"
+    },
+    {
+      "id": "moon",
+      "label": "Moon",
+      "value": "Last quarter",
+      "unit": "",
+      "source": "astronomy",
+      "estimated": false,
+      "detail": "66.2% lit, below the horizon; new moon fell at 11:58 CET on 29 March 2025, 207 hours after the frame",
+      "illuminated_fraction": 0.66156,
+      "phase_deg": 251.217,
+      "altitude_deg": -35.76,
+      "new_moon_utc": "2025-03-29T10:58:23Z",
+      "photo": "abisko-20250320-003"
+    }
+  ]
+}

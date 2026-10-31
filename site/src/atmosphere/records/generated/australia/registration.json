@@ -1,0 +1,336 @@
+{
+ "$comment": "Written by pipeline/register.py; do not edit by hand.",
+ "room": "australia",
+ "method": "SIFT features, ratio test 0.75, RANSAC homography (3 px at 2400 px), refined on the inliers; registered when RMS error <= 6.0 px and inliers >= 60",
+ "pairs": {
+  "library-32": {
+   "original": "@exports/australia/Untitled-6.png",
+   "edit": "@exports/australia/Untitled-32.jpg",
+   "registered": true,
+   "why_not": null,
+   "H": [
+    [
+     1.00400611,
+     0.03942401,
+     -153.04853402
+    ],
+    [
+     -0.04130248,
+     0.94997286,
+     120.77226766
+    ],
+    [
+     1.13e-06,
+     -2.46e-06,
+     1.0
+    ]
+   ],
+   "inliers": 1008,
+   "matches": 2243,
+   "rms_px": 2.42,
+   "covered": 0.98166,
+   "crop": {
+    "x": 140,
+    "y": 108,
+    "w": 5096,
+    "h": 3334
+   },
+   "kept": 0.8752,
+   "edge_correlation": 0.5017,
+   "width": 5447,
+   "height": 3564,
+   "sizes": [
+    {
+     "w": 960,
+     "h": 628,
+     "webp": "/derived/australia/library-32/original/960.webp",
+     "sha256": "1136b3d6d37f350e050d29156a13b9cfabbbad0b23bd4724494f0cbc83d50451"
+    },
+    {
+     "w": 1440,
+     "h": 942,
+     "webp": "/derived/australia/library-32/original/1440.webp",
+     "sha256": "4506f9ad9863cdc4d99df042a6f4a9685fde6bbac6bc1471225e2b0127f753cb"
+    },
+    {
+     "w": 2200,
+     "h": 1439,
+     "webp": "/derived/australia/library-32/original/2200.webp",
+     "sha256": "7c774d5dfafa9b7ee7f899b3cd81f01d9b564f03d6a46fa498bf4b4cbf05bf62"
+    }
+   ],
+   "edit_sizes": [
+    {
+     "w": 960,
+     "h": 628,
+     "webp": "/derived/australia/library-32/edit/960.webp",
+     "sha256": "005683c8fa198f197845d9b40efb642ccc115665dff0d12aae9b9d318e71589d"
+    },
+    {
+     "w": 1440,
+     "h": 942,
+     "webp": "/derived/australia/library-32/edit/1440.webp",
+     "sha256": "acfc6690436f2bc5bbf41269100f8cddcc8c38ca3d2cc1822900585740106c9c"
+    },
+    {
+     "w": 2200,
+     "h": 1439,
+     "webp": "/derived/australia/library-32/edit/2200.webp",
+     "sha256": "3d4d2f33192eee9f2cb7a3360f2d046f45079f93b7413c0bd16ed2b6ec53c34a"
+    }
+   ]
+  },
+  "library-30": {
+   "original": "@exports/australia/Untitled-7.png",
+   "edit": "@exports/australia/Untitled-30.jpg",
+   "registered": false,
+   "why_not": "the original covers too little of the edit's frame (the edit is a composite reaching past it)",
+   "H": [
+    [
+     0.52821739,
+     -0.13827247,
+     976.41572681
+    ],
+    [
+     0.00483635,
+     0.46089318,
+     -58.34740503
+    ],
+    [
+     -2.05e-06,
+     -5.37e-05,
+     1.0
+    ]
+   ],
+   "inliers": 700,
+   "matches": 1092,
+   "rms_px": 1.6,
+   "covered": 0.52652,
+   "crop": {
+    "x": 891,
+    "y": 420,
+    "w": 3111,
+    "h": 1633
+   },
+   "kept": 0.3787,
+   "edge_correlation": 0.767,
+   "width": 5055,
+   "height": 2654,
+   "sizes": [],
+   "edit_sizes": []
+  }
+ },
+ "flipbooks": {
+  "notch": {
+   "reference": "@exports/australia/Untitled-16.jpg",
+   "crop": {
+    "x": 79,
+    "y": 95,
+    "w": 3356,
+    "h": 1485
+   },
+   "frames": [
+    {
+     "file": "@exports/australia/Untitled-18.jpg",
+     "H": [
+      [
+       1.01155364,
+       0.00950434,
+       -279.26926089
+      ],
+      [
+       -0.02047988,
+       1.00541172,
+       94.49975243
+      ],
+      [
+       3.48e-06,
+       -8.86e-06,
+       1.0
+      ]
+     ],
+     "registered": true,
+     "inliers": 1214,
+     "matches": 1240,
+     "rms_px": 0.6,
+     "sizes": [
+      {
+       "w": 960,
+       "h": 425,
+       "webp": "/derived/australia/notch/Untitled-18/960.webp",
+       "sha256": "6380fa7df22155210e02f51537761fa75280c18fddf651531ac492e67493dc6d"
+      },
+      {
+       "w": 1440,
+       "h": 637,
+       "webp": "/derived/australia/notch/Untitled-18/1440.webp",
+       "sha256": "921ad8982ff81f6fff3c222fffcda6ab2bf8e097a4fcf30f2e6178bbaef5030d"
+      },
+      {
+       "w": 2200,
+       "h": 973,
+       "webp": "/derived/australia/notch/Untitled-18/2200.webp",
+       "sha256": "665f21bb8ddd6f72d8dc891a889c0c57f0ff4c14fccdc067ee621f0b2d1cfc07"
+      },
+      {
+       "w": 3200,
+       "h": 1416,
+       "webp": "/derived/australia/notch/Untitled-18/3200.webp",
+       "sha256": "d52675a0e140f530f0cedb2178bc35517f190d6d1579c394e53821b28190adb1"
+      }
+     ]
+    },
+    {
+     "file": "@exports/australia/Untitled-17.jpg",
+     "H": [
+      [
+       1.00385503,
+       0.0179748,
+       -111.37078246
+      ],
+      [
+       -0.00929689,
+       1.00028026,
+       96.93711047
+      ],
+      [
+       1.24e-06,
+       6.33e-06,
+       1.0
+      ]
+     ],
+     "registered": true,
+     "inliers": 1449,
+     "matches": 1482,
+     "rms_px": 0.48,
+     "sizes": [
+      {
+       "w": 960,
+       "h": 425,
+       "webp": "/derived/australia/notch/Untitled-17/960.webp",
+       "sha256": "fc45767d6885c33ab7558795d1320b226de3a60f316f68f3cf7506019d4e0f10"
+      },
+      {
+       "w": 1440,
+       "h": 637,
+       "webp": "/derived/australia/notch/Untitled-17/1440.webp",
+       "sha256": "4731f5187974f33b9c5a42e5fa5a63bfd661066b07a1b895685bb0b0c1e25a9c"
+      },
+      {
+       "w": 2200,
+       "h": 973,
+       "webp": "/derived/australia/notch/Untitled-17/2200.webp",
+       "sha256": "02270e1ff7246be3e5c533d71c18b83d3b1f0442fd2a30eed2bfba9cf0fafe82"
+      },
+      {
+       "w": 3200,
+       "h": 1416,
+       "webp": "/derived/australia/notch/Untitled-17/3200.webp",
+       "sha256": "a77265067215a633c2c809bac7fc50d242b69043495619bd28bb1845d5bebd08"
+      }
+     ]
+    },
+    {
+     "file": "@exports/australia/Untitled-16.jpg",
+     "H": [
+      [
+       1.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       1.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       1.0
+      ]
+     ],
+     "registered": true,
+     "inliers": null,
+     "matches": null,
+     "rms_px": 0.0,
+     "sizes": [
+      {
+       "w": 960,
+       "h": 425,
+       "webp": "/derived/australia/notch/Untitled-16/960.webp",
+       "sha256": "72d42d9e988c31e6c81daf1e4a987f2d1aef5f74642b63d9073dbf58739f2236"
+      },
+      {
+       "w": 1440,
+       "h": 637,
+       "webp": "/derived/australia/notch/Untitled-16/1440.webp",
+       "sha256": "5aa491a8dc58e795f7cc868de968e79422725022573e1536310b20ec98aa7d12"
+      },
+      {
+       "w": 2200,
+       "h": 973,
+       "webp": "/derived/australia/notch/Untitled-16/2200.webp",
+       "sha256": "948d853f3c4671e09588917494ff545de22e45d3578a5b2da7fe4971dd5f62df"
+      },
+      {
+       "w": 3200,
+       "h": 1416,
+       "webp": "/derived/australia/notch/Untitled-16/3200.webp",
+       "sha256": "85171831193d8eb3f45f3efbefddd872de30ad2acb1e783c23e0db210061cbfd"
+      }
+     ]
+    },
+    {
+     "file": "@exports/australia/Untitled-15.jpg",
+     "H": [
+      [
+       0.99667359,
+       -0.01958028,
+       81.0636895
+      ],
+      [
+       0.00409471,
+       0.99504491,
+       27.07131094
+      ],
+      [
+       -9.7e-07,
+       -1.056e-05,
+       1.0
+      ]
+     ],
+     "registered": true,
+     "inliers": 1067,
+     "matches": 1098,
+     "rms_px": 0.77,
+     "sizes": [
+      {
+       "w": 960,
+       "h": 425,
+       "webp": "/derived/australia/notch/Untitled-15/960.webp",
+       "sha256": "292e84f7d328a23cfd56da06dc5d833173838ea0f924acfd866118697cb9331c"
+      },
+      {
+       "w": 1440,
+       "h": 637,
+       "webp": "/derived/australia/notch/Untitled-15/1440.webp",
+       "sha256": "e72837458bc7e9466fb273dd5657360272b7852bab908c7fb2d83a9e70227c70"
+      },
+      {
+       "w": 2200,
+       "h": 973,
+       "webp": "/derived/australia/notch/Untitled-15/2200.webp",
+       "sha256": "8459d198d445a2d9532094e1c27b0fab1540d59c23c6ea307ec83cdc61370bb8"
+      },
+      {
+       "w": 3200,
+       "h": 1416,
+       "webp": "/derived/australia/notch/Untitled-15/3200.webp",
+       "sha256": "0e5f71147b16715b5d07d4a24f7ad65c57a32ba827898a6e5904ac1a7df4f701"
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

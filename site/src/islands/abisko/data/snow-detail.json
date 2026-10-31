@@ -1,0 +1,14 @@
+{
+ "$comment": "Written by pipeline/island_abisko_snow.py; do not edit by hand.",
+ "source": "Poly Haven snow_02 (Rob Tuytel), CC0, nor_gl and diff 2k",
+ "tile_m": 2.0,
+ "n": 1024,
+ "highpass_px": 10.0,
+ "span": [
+  0.40663,
+  0.41545,
+  0.09787
+ ],
+ "albedo_sd": 0.03262,
+ "decode": "slope = (LUT(blend) - 0.5) * 2 * span, x and y of the OpenGL normal over its z; B the same gives the albedo's log-luminance grain"
+}

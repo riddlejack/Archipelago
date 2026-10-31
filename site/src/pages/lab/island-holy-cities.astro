@@ -1,0 +1,107 @@
+---
+// Lab: the Holy Cities island (the Vatican: St Peter's and its square) on the shared island engine
+// (site/src/islands, manual in types.ts; the island is site/src/islands/holy-cities/def.ts). A bare page: the void
+// and the slab. The body never scrolls.
+//   ?hour=palm|evening|morning|noon   the island's hour: Palm Sunday at 10:15 under the record's deck (the default),
+//                                night one's evening and 09:30 morning, or the clear noon used to check the model
+//                                against the photograph from the dome
+//   ?only=dome,basilica,colonnade,square   build only these modules
+//   ?look=flat                   one dark tone on white, for silhouettes
+//   ?fronds=0                    leave out the palm fronds at the colonnade's foot (a click on the island is a gust
+//                                over them: islands/holy-cities/fronds.ts)
+// and the engine's own switches (?webgl, ?tier=0..4, ?rate=60, ?governor, ?orbit=a|b, ?aa=).
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="data:," />
+    <title>Island: Holy Cities (lab)</title>
+    <style is:global>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        overscroll-behavior: none;
+        background: #0b0d10;
+      }
+      #island {
+        position: fixed;
+        inset: 0;
+        overflow: hidden;
+        touch-action: none;
+        cursor: grab;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      #island:active {
+        cursor: grabbing;
+      }
+      .glance {
+        position: fixed;
+        left: 40px;
+        bottom: 34px;
+        z-index: 1;
+        margin: 0;
+        color: #d8d2c6;
+        font:
+          15px/1.4 ui-serif,
+          Georgia,
+          serif;
+        letter-spacing: 0.01em;
+        pointer-events: none;
+      }
+      /* on the palm hour's light void the words are dark */
+      .glance.day {
+        color: #34312c;
+      }
+      .glance.day small {
+        color: #5c5850;
+      }
+      .glance small {
+        display: block;
+        min-height: 1.4em;
+        margin-top: 4px;
+        color: #9a958b;
+        font-size: 13px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="island"></div>
+    <!-- Draft words, for Jack: the first line is the plan's; the second is this thread's. -->
+    <p class="glance" id="glance">The wind over the square on Palm Sunday, 13 April 2025.<small id="glance-wind"></small></p>
+    <script>
+      import { mountIsland } from '../../islands/index';
+      import { HOURS, holyCities, hourOf } from '../../islands/holy-cities/def';
+      import { windWords } from '../photography/holy-cities/_palms-wind';
+
+      const host = document.getElementById('island');
+      // the record's wind at the island's hour, in words (modelled: ERA5 through Open-Meteo)
+      const hour = hourOf(location.search);
+      const wind = windWords(HOURS[hour === 'noon' ? 'morning' : hour].utc);
+      // the palm hour stands on a day's void (def.ts PALM): the page's ground and words follow it
+      if (hour === 'palm') {
+        document.getElementById('glance')?.classList.add('day');
+        document.body.style.background = '#b4bcc3';
+      }
+      const line = document.getElementById('glance-wind');
+      if (line) line.textContent = `${wind.mph} mph from the ${wind.from}, gusts to ${wind.gustMph}, modelled. Click the square for a gust.`;
+      if (host)
+        mountIsland(host, holyCities(location.search))
+          .then((handle) => {
+            // a click on the island is a gust over the square (islands/holy-cities/fronds.ts)
+            handle.onPick((e) => {
+              if (e.type !== 'up' || !e.point) return;
+              (globalThis as { __holyCities?: { gust?: (p: { x: number; z: number }) => void } }).__holyCities?.gust?.(e.point);
+            });
+          })
+          .catch((e) => console.error(e));
+    </script>
+  </body>
+</html>

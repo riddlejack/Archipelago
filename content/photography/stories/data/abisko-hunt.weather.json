@@ -1,0 +1,46 @@
+{
+  "$comment": "Written by pipeline/conditions.py at build time from the content set; do not edit by hand.",
+  "story": "abisko-hunt",
+  "dataset": {
+    "name": "Open-Meteo Historical Weather API, ECMWF IFS model",
+    "api": "https://archive-api.open-meteo.com/v1/archive",
+    "model": "ecmwf_ifs",
+    "doi_url": "https://open-meteo.com/en/docs/historical-weather-api",
+    "licence": "Creative Commons Attribution 4.0 International (CC BY 4.0)",
+    "licence_short": "CC BY 4.0",
+    "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+    "notice": "Weather data by Open-Meteo.com (ECMWF IFS, CC BY 4.0)"
+  },
+  "ledger": [
+    {
+      "id": "air-temperature",
+      "label": "Air temperature",
+      "value": -6,
+      "unit": "°C",
+      "source": "open-meteo",
+      "estimated": true,
+      "exact_c": -6.1,
+      "detail": "modelled at the night-one site east of the village at 20:35 CET, not measured: hourly ECMWF IFS values of -6.1 and -6.1 °C around that minute, for a grid cell at 68.37° N 19.04° E adjusted to 388 m",
+      "instant_utc": "2025-03-20T19:35:05Z",
+      "point": {
+        "lat": 68.34744,
+        "lon": 18.96394
+      },
+      "grid": {
+        "lat": 68.365555,
+        "lon": 19.038462,
+        "elevation_m": 388.0
+      },
+      "hourly_c": [
+        -6.1,
+        -6.1
+      ],
+      "request": {
+        "url": "https://archive-api.open-meteo.com/v1/archive?latitude=68.34744&longitude=18.96394&start_date=2025-03-20&end_date=2025-03-20&hourly=temperature_2m&timezone=UTC&models=ecmwf_ifs",
+        "fetched_at": "2026-10-01T05:21:39+00:00",
+        "sha256": "a673044514736b66f131d2fe65940b572ee968a7d5861c860c21d7c5a701e300"
+      },
+      "photo": "abisko-20250320-003"
+    }
+  ]
+}

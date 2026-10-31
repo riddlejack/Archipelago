@@ -1,0 +1,69 @@
+---
+// Lab: Sand to sea, the dunes, alone. Jack's dune photograph (DSC_5107, April 3 2025) as living ground, the veil off the
+// crests and the streamers over the ripples; Jack worm-walks across the foreground leaving his tracks; one click plants
+// a thumper, the worm comes to it and breaches there once (after Denis Villeneuve's Dune films), taking Jack if he is
+// within its reach; the sand settles and it can be done again. Nothing follows the pointer; a click during the
+// sequence is ignored. The scene is mountDuneScene (_sand-to-sea-cast.ts); debug parameters are listed there and in
+// _sand-to-sea-dunes.ts (?seq=<seconds>&at=<u>,<v> holds any moment of the sequence).
+
+// The words on the scene are kept in one place: DUNE_WORDS in _sand-to-sea-cast.ts.
+import { DUNE_WORDS as WORDS } from './_sand-to-sea-cast';
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Sand to sea dunes (lab)</title>
+    <style is:global>
+      html, body { margin: 0; height: 100%; background: #e8eae4; overflow: hidden; }
+      .dunes { position: fixed; inset: 0; }
+      /* words over the scene: a prompt until the first click, and the credit; no box, shade or halo behind either;
+         each takes an ink computed from the photograph under it */
+      .do, .credit { position: fixed; z-index: 2; margin: 0; color: #25251f; pointer-events: none; }
+      .do { left: clamp(20px, 3.2vw, 64px); top: clamp(20px, 5.5vh, 66px); font: italic 400 20px/1.4 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; opacity: 1; transition: opacity 0.9s ease; }
+      .do.is-away { opacity: 0; }
+      .credit { right: 16px; bottom: 14px; max-width: 46vw; text-align: right; font: 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif; }
+      @media (prefers-reduced-motion: reduce) { .do { transition: none; } }
+      astro-dev-toolbar { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <div class="dunes" role="img" aria-label="Wind-rippled dunes in Morocco with sand blowing off the crests. A drawn figure of Jack worm-walks across the sand leaving tracks; click the sand to plant a thumper and a sandworm comes up there."></div>
+    <p class="do" data-announce data-do data-ink>{WORDS.todo}</p>
+    <p class="credit" data-ink>{WORDS.credit}</p>
+    <script>
+      import { mountDuneScene } from './_sand-to-sea-cast';
+      const host = document.querySelector<HTMLElement>('.dunes')!;
+      const todo = document.querySelector<HTMLElement>('[data-do]')!;
+      const q = new URLSearchParams(location.search);
+      const toy = mountDuneScene(host, {
+        // the prompt stays until a thumper has been planted
+        onThumper: () => { if (q.get('title') !== '1') todo.classList.add('is-away'); },
+      });
+      (window as unknown as { __toy?: unknown }).__toy = toy;
+      if (q.get('title') === '0') todo.classList.add('is-away');
+
+      // ink: each block of words takes a colour computed from the photograph's pixels under it
+      const ink = () => {
+        for (const el of document.querySelectorAll<HTMLElement>('[data-ink]')) {
+          const r = el.getBoundingClientRect();
+          const c = toy.colourUnder(r);
+          if (c) el.style.color = toy.inkOn(c);
+        }
+      };
+      toy.whenColours(ink);
+      addEventListener('resize', ink);
+
+      // (?ride=1, the old ride) the rider's spot; ?rider=1 marks it with a hairline of its height
+      const w = window as unknown as { __rider?: unknown };
+      const mark = q.get('rider') === '1' ? document.body.appendChild(document.createElement('div')) : null;
+      if (mark) mark.style.cssText = 'position:fixed;z-index:3;width:2px;background:#c00;pointer-events:none;transform-origin:50% 100%;';
+      toy.onRider((r) => {
+        w.__rider = r;
+        if (mark) { mark.style.display = r.visible ? 'block' : 'none'; mark.style.left = `${r.x - 1}px`; mark.style.top = `${r.y - r.heightPx}px`; mark.style.height = `${r.heightPx}px`; mark.style.transform = `rotate(${r.tilt}rad)`; }
+      });
+    </script>
+  </body>
+</html>

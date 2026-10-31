@@ -1,0 +1,105 @@
+---
+// Lab: the Australia room's trip map (_TripMap.astro), alone, in a 300 px column as it will sit in the rail: once on
+// the opener's sand ground with the day inks, once on the dark ground with the night inks (the library's). The
+// buttons move the dot through the API the room will use (setTripMapPlace in _trip-map.ts); ?place=melbourne|coast|
+// mountains sets where it starts.
+import TripMap from '../photography/australia/_TripMap.astro';
+import { australiaRoom } from '../photography/australia/_room';
+import { groundPalette, INK, INK_MUTED } from '../../components/room/room';
+
+const room = australiaRoom();
+const day = groundPalette([], room.dayGround);
+// The library's live night ground and accent as the room shows them (read off the page, October 2, 2026).
+const NIGHT_AMBIENT = 'oklch(0.0000 0.0040 45.00)';
+const NIGHT_ACCENT = 'oklch(0.8600 0.0300 45.00)';
+const dayVars = `--ambient:${day.day};--ink:${day.dayInk};--ink-muted:${day.dayInkMuted};--accent:${day.dayAccent}`;
+const nightVars = `--ambient:${NIGHT_AMBIENT};--ink:${INK};--ink-muted:${INK_MUTED};--accent:${NIGHT_ACCENT}`;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Trip map (lab)</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: #000;
+      }
+      body {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        min-height: 100vh;
+        font: 400 13px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif;
+      }
+      .panel {
+        background: var(--ambient);
+        color: var(--ink);
+        padding: 120px 0 80px 28px;
+      }
+      .col {
+        width: 300px;
+      }
+      .note {
+        margin: 0 0 18px;
+        color: var(--ink-muted);
+        font-size: 11px;
+      }
+      .controls {
+        position: fixed;
+        top: 16px;
+        left: 50%;
+        transform: translateX(-50%);
+        display: flex;
+        gap: 6px;
+        z-index: 5;
+      }
+      .controls button {
+        font: inherit;
+        font-size: 12px;
+        padding: 4px 10px;
+        border: 1px solid #8887;
+        border-radius: 3px;
+        background: #fffc;
+        cursor: pointer;
+      }
+      .controls button[aria-pressed='true'] {
+        background: #222;
+        color: #fff;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="controls" role="group" aria-label="Place">
+      <button type="button" data-go="melbourne">Melbourne</button>
+      <button type="button" data-go="coast">Twelve Apostles</button>
+      <button type="button" data-go="mountains">Blue Mountains</button>
+    </div>
+    <div class="panel room" data-room="australia" data-ink="day" style={dayVars}>
+      <div class="col">
+        <p class="note">The opener's sand ground, day inks</p>
+        <TripMap />
+      </div>
+    </div>
+    <div class="panel room" data-room="australia" data-ink="night" style={nightVars}>
+      <div class="col">
+        <p class="note">The dark ground, night inks</p>
+        <TripMap />
+      </div>
+    </div>
+    <script>
+      import { setTripMapPlace, TRIP_PLACES, type TripPlace } from '../photography/australia/_trip-map';
+      const buttons = [...document.querySelectorAll<HTMLButtonElement>('[data-go]')];
+      const go = (p: TripPlace) => {
+        setTripMapPlace(p);
+        buttons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.go === p)));
+      };
+      buttons.forEach((b) => b.addEventListener('click', () => go(b.dataset.go as TripPlace)));
+      const q = new URLSearchParams(location.search).get('place') as TripPlace | null;
+      go(q && TRIP_PLACES.includes(q) ? q : 'coast');
+    </script>
+  </body>
+</html>

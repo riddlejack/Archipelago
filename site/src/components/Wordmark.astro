@@ -1,0 +1,138 @@
+---
+// The wordmark (October 21, 2026): his name at the top left, the way home (a link to /) from every page of the
+// photography site: the islands page (lab/islands.astro, .ident) and every room's top band (SiteBar.astro). One slot,
+// so the kit's face, size, tracking and ink for the mark go in here and nowhere else.
+//
+// It reads the page's four variables: --serif (the name), --sans (what stands beside it), --ink (both) and --ink-muted
+// (the '/' between them). The islands page sets all four in its :root (and its words' treatments and inks change
+// --ink and --ink-muted there, chrome.ts and frame.ts); a room sets only its inks (Room.astro, its grounds by day and
+// by night), so there the faces fall back to the islands page's, written once below.
+//
+// Live text. data-clear on the mark: the islands page keeps a turning island clear of every [data-clear] box
+// (islands/page/frame.ts), and what stands in its top band must carry it. Beside the name, after a '/', where the
+// visitor is ("Photography", words.ts WHERE): a link where the page gives it an address (a room: the islands page at
+// its island), else plain words (the islands page itself, which shows them only with a words' treatment: its own
+// rule on .wordmark__where).
+//
+// The kit (October 21, 2026): the name as the main site sets it (components/kit/Wordmark.astro): since round three the
+// Lamp (styles/wordmark.css: Fraunces at --wordmark-size x 1.136, the i's dot in the accent), the full ink at rest and
+// under a pointer, where the dot grows and lights up instead. The islands page loads the kit and its names resolve
+// there; a room cannot load tokens.css (its sections carry a data-ground of their own, which the kit's ground
+// selectors would re-ink), so each name falls back to the kit's value, written below. fonts.css is imported here, so
+// every page with the mark has the faces.
+//
+// ?mark=edge and ?mark=gutter: data-mark-at, the edge the name and the words stand on. The islands page
+// (lab/islands.astro) and the rooms' band and rail (SiteBar.astro, room/Room.astro) are on the kit's --gutter, as
+// the main site is; ?mark=edge brings back their own edges (the islands page's, the rooms' 28 px).
+// ?kit=0: the photography pages' type and controls as they were before the kit (the islands page's variables, Enter,
+// the rooms' band, buttons and links): the switch is set here, the one slot every page has.
+// The review switches (lib/switches.ts, dev tools only) are set here too, before the mark is drawn.
+import '../styles/fonts.css';
+import WordmarkName from './WordmarkName.astro';
+import { DEV_TOOLS } from '../lib/devtools';
+import { SWITCH_SCRIPT } from '../lib/switches';
+
+interface Props {
+  /** What stands beside the name: its words, and its address where it is a link. */
+  where?: { text: string; href?: string };
+}
+const { where } = Astro.props;
+---
+
+{DEV_TOOLS && <script is:inline set:html={SWITCH_SCRIPT} />}
+<script is:inline>
+  (function () {
+    var q = new URLSearchParams(location.search);
+    if (q.get('kit') === '0') document.documentElement.setAttribute('data-kit-off', '');
+    var m = q.get('mark');
+    if (m === 'gutter' || m === 'edge') document.documentElement.setAttribute('data-mark-at', m);
+  })();
+</script>
+<span class="wordmark" data-clear>
+  <a class="wordmark__name jr-mark" href="/"><WordmarkName /></a>
+  {
+    where &&
+      (where.href ? (
+        <a class="wordmark__where" href={where.href}>
+          {where.text}
+        </a>
+      ) : (
+        <span class="wordmark__where">{where.text}</span>
+      ))
+  }
+</span>
+
+<style>
+  .wordmark {
+    /* the kit's sans for the words beside the mark (tokens.css --font-text); where the page has no kit (a room), its stack */
+    --wordmark-sans: var(--sans, var(--font-text, 'Schibsted Grotesk', 'Kit Glyphs', ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif));
+    display: inline-flex;
+    align-items: baseline;
+    white-space: nowrap;
+  }
+  /* the mark: its face, size and line box are styles/wordmark.css's (.jr-mark) */
+  .wordmark__name {
+    color: var(--ink);
+    text-decoration: none;
+    transition: color var(--dur-1, 120ms) var(--ease, cubic-bezier(0.2, 0.8, 0.2, 1));
+  }
+  /* beside it, as before: small capitals in the sans, after a muted '/' */
+  .wordmark__where {
+    font: 400 12px/1.4 var(--wordmark-sans);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ink);
+    text-decoration: none;
+    transition: color var(--dur-1, 120ms) var(--ease, cubic-bezier(0.2, 0.8, 0.2, 1));
+  }
+  .wordmark__where::before {
+    content: '/';
+    margin: 0 0.75em;
+    color: var(--ink-muted);
+  }
+  .wordmark__name:focus-visible,
+  .wordmark__where:focus-visible {
+    outline: 1px solid var(--ink);
+    outline-offset: 5px;
+    border-radius: 2px;
+  }
+  @media (hover: hover) {
+    a.wordmark__where:hover {
+      color: var(--ink-muted);
+    }
+    /* the lamp: the name keeps its ink, and the dot grows and lights up */
+    .wordmark__name:hover :global(.jr-mark__lamp)::before {
+      transform: scale(1.45);
+      background: var(--lamp-lit, #ef9410);
+    }
+  }
+  .wordmark__name :global(.jr-mark__lamp)::before {
+    transition:
+      transform var(--spring-snap-dur, 500ms) var(--spring-snap, cubic-bezier(0.2, 0.8, 0.2, 1)),
+      background-color var(--dur-1, 120ms) var(--ease, cubic-bezier(0.2, 0.8, 0.2, 1));
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .wordmark__name :global(.jr-mark__lamp)::before {
+      transition: background-color var(--dur-1, 120ms) var(--ease, cubic-bezier(0.2, 0.8, 0.2, 1));
+    }
+  }
+  /* ?kit=0: the words beside the mark in the islands page's sans, as before the kit */
+  :global(html[data-kit-off]) .wordmark {
+    --wordmark-sans: var(--sans, ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif);
+  }
+  :global(html[data-kit-off]) .wordmark__name,
+  :global(html[data-kit-off]) .wordmark__where {
+    transition: color 150ms ease;
+  }
+  /* a touch screen: the name a finger's height (44 px or more) without growing its type */
+  @media (hover: none) and (pointer: coarse) {
+    .wordmark__name {
+      position: relative;
+    }
+    .wordmark__name::after {
+      content: '';
+      position: absolute;
+      inset: -11px -6px;
+    }
+  }
+</style>

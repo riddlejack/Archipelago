@@ -1,0 +1,28 @@
+{
+  "$comment": "Written by pipeline/conditions.py at build time from the content set; do not edit by hand.",
+  "story": "hallstatt-lake",
+  "dataset": {
+    "name": "Astronomy Engine 2.1.19",
+    "doi_url": "https://github.com/cosinekitty/astronomy",
+    "licence": "MIT licence (the library; the results are computed here)",
+    "licence_short": "MIT",
+    "licence_url": "https://github.com/cosinekitty/astronomy/blob/master/LICENSE"
+  },
+  "ledger": [
+    {
+      "id": "sunrise",
+      "label": "Sunrise",
+      "value": "05:53",
+      "unit": "CEST",
+      "source": "astronomy",
+      "estimated": false,
+      "detail": "computed for 28 April 2025 over a flat horizon; the mountains around the lake keep the sun off the water for longer. The first frame came 69 minutes after it",
+      "instant_utc": "2025-04-28T03:53:15Z",
+      "point": {
+        "lat": 47.56419,
+        "lon": 13.65001
+      },
+      "photo": "hallstatt-apr-20250428-001"
+    }
+  ]
+}

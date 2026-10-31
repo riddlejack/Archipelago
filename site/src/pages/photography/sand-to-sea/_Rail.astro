@@ -1,0 +1,198 @@
+---
+// The Sand to sea rail, under the room's title (Room.astro): the places as links to their acts, the dates, and the
+// room's one instrument, the greening: the route from the dunes to Monterosso as five stops, each with its greenness
+// from orbit (MODIS NDVI, _records.ts) as a bar that fills from sand to green; Barcelona has no value yet and shows no
+// bar. The stop for the part of the room in view is marked (_ground.ts sets data-stop on the instrument). "About this"
+// opens inline in the rail's own inks; the rail is short enough at 900 px that opening it never makes the rail scroll.
+// The caption of the photograph in view is Room's, below this. Under the dune passage the caption slot will carry the
+// thumper's readout (the dunes passage's work).
+
+---
+
+<div class="sts-rail">
+  <p class="sts-rail__places" data-sts-ink>
+    <a href="#morocco">Morocco</a> · <a href="#mallorca">Mallorca</a> · <a href="#cinque-terre">Cinque Terre</a>
+  </p>
+  <p class="sts-rail__dates" data-sts-ink>2–11 April 2025</p>
+  <!-- October 5: the greening bars and their numbers are gone (Jack could not read them). What the rail holds beyond
+       the title, the places and the caption waits for the pass that makes the homepage and the rooms cohere; the
+       standing line ("Photographs by Jack Riddle. Everything else is drawn live in code.") will go here. -->
+  <!-- the dune passage's thumper readout, in the caption's place while no photograph is named there (_dunes.ts) -->
+  <p class="sts-rail__readout" data-sts-dunes-readout data-sts-ink></p>
+  <!-- the living sea's readout in the same place: the replayed wind off Formentor, the sun's height in the ending (_sea.ts) -->
+  <p class="sts-rail__readout" data-sts-sea-readout data-sts-ink></p>
+</div>
+
+<style is:global>
+  .room[data-room='sand-to-sea'] .sts-rail {
+    position: relative;
+    display: grid;
+    gap: 6px;
+  }
+  .room[data-room='sand-to-sea'] .sts-rail__readout {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(100% + 14px);
+    display: none;
+    min-height: 1.45em;
+    font: 400 12px/1.45 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    color: var(--ink);
+    pointer-events: none;
+  }
+  @media (max-width: 959px) {
+    .room[data-room='sand-to-sea'] .sts-rail__readout {
+      display: none;
+    }
+  }
+  .room[data-room='sand-to-sea'] .sts-rail p {
+    margin: 0;
+  }
+  .room[data-room='sand-to-sea'] .sts-rail__places {
+    font-size: 13px;
+    color: var(--ink);
+  }
+  .room[data-room='sand-to-sea'] .sts-rail__places a {
+    color: inherit;
+    text-decoration: none;
+    border-bottom: 1px solid transparent;
+  }
+  .room[data-room='sand-to-sea'] .sts-rail__places a:hover,
+  .room[data-room='sand-to-sea'] .sts-rail__places a:focus-visible {
+    border-bottom-color: currentColor;
+  }
+  .room[data-room='sand-to-sea'] .sts-rail__dates {
+    font-size: 13px;
+    font-variant-numeric: var(--nums, tabular-nums);
+    color: var(--ink-muted);
+  }
+  .room[data-room='sand-to-sea'] .sts-green {
+    margin-top: 18px;
+    color: var(--ink);
+  }
+  .room[data-room='sand-to-sea'] .sts-green__title {
+    margin: 0 0 10px;
+    font: var(--room-label-weight, 600) max(var(--room-label-min, 0px), 11px)/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+  }
+  .room[data-room='sand-to-sea'] .sts-green__stops {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 7px;
+  }
+  .room[data-room='sand-to-sea'] .sts-green__stop {
+    display: grid;
+    grid-template-columns: 7.2em minmax(0, 1fr) 2.6em;
+    align-items: center;
+    gap: 8px;
+    font: 400 12px/1.3 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    color: var(--ink-muted);
+    transition: color 300ms ease;
+  }
+  .room[data-room='sand-to-sea'] .sts-green__name {
+    position: relative;
+    padding-left: 12px;
+  }
+  /* the stop in view: its name in the ink, a dot before it */
+  .room[data-room='sand-to-sea'] .sts-green__name::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 50%;
+    width: 6px;
+    height: 6px;
+    margin-top: -3px;
+    border-radius: 50%;
+    background: currentColor;
+    opacity: 0;
+    transition: opacity 300ms ease;
+  }
+  .room[data-room='sand-to-sea'] .sts-green[data-stop='dunes'] [data-stop='dunes'],
+  .room[data-room='sand-to-sea'] .sts-green[data-stop='atlas'] [data-stop='atlas'],
+  .room[data-room='sand-to-sea'] .sts-green[data-stop='barcelona'] [data-stop='barcelona'],
+  .room[data-room='sand-to-sea'] .sts-green[data-stop='formentor'] [data-stop='formentor'],
+  .room[data-room='sand-to-sea'] .sts-green[data-stop='monterosso'] [data-stop='monterosso'] {
+    color: var(--ink);
+  }
+  .room[data-room='sand-to-sea'] .sts-green[data-stop='dunes'] [data-stop='dunes'] .sts-green__name::before,
+  .room[data-room='sand-to-sea'] .sts-green[data-stop='atlas'] [data-stop='atlas'] .sts-green__name::before,
+  .room[data-room='sand-to-sea'] .sts-green[data-stop='barcelona'] [data-stop='barcelona'] .sts-green__name::before,
+  .room[data-room='sand-to-sea'] .sts-green[data-stop='formentor'] [data-stop='formentor'] .sts-green__name::before,
+  .room[data-room='sand-to-sea'] .sts-green[data-stop='monterosso'] [data-stop='monterosso'] .sts-green__name::before {
+    opacity: 1;
+  }
+  /* the bar: a hairline track, filled from the sand of the dunes to the green of Monterosso up to the stop's value */
+  .room[data-room='sand-to-sea'] .sts-green__bar {
+    position: relative;
+    height: 6px;
+    border-radius: 3px;
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, currentColor 35%, transparent);
+    overflow: hidden;
+  }
+  .room[data-room='sand-to-sea'] .sts-green__bar--none {
+    box-shadow: none;
+  }
+  .room[data-room='sand-to-sea'] .sts-green__fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    /* --g: through the greening passage the bar empties over the dry sand and fills as its mark is reached (_ground.ts) */
+    width: calc(var(--v) * var(--g, 1) * 100%);
+    border-radius: 3px;
+    background: linear-gradient(to right, oklch(0.78 0.11 75), oklch(0.62 0.15 140));
+    background-size: calc(100% / max(var(--v) * var(--g, 1), 0.01)) 100%;
+  }
+  .room[data-room='sand-to-sea'] .sts-green__value {
+    text-align: right;
+  }
+  .room[data-room='sand-to-sea'] .sts-about {
+    margin-top: 10px;
+    font: 400 12px/1.5 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    color: var(--ink-muted);
+  }
+  .room[data-room='sand-to-sea'] .sts-about > summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 0;
+    cursor: pointer;
+    list-style: none;
+    font-size: max(var(--room-label-min, 0px), 11.5px);
+    color: var(--ink);
+  }
+  .room[data-room='sand-to-sea'] .sts-about > summary::-webkit-details-marker {
+    display: none;
+  }
+  .room[data-room='sand-to-sea'] .sts-about > summary:focus-visible {
+    outline: 1.5px solid color-mix(in oklab, var(--ink) 70%, transparent);
+    outline-offset: 2px;
+  }
+  .room[data-room='sand-to-sea'] .sts-about__chev {
+    display: block;
+    width: 9px;
+    height: 9px;
+    transition: transform 200ms ease;
+  }
+  .room[data-room='sand-to-sea'] .sts-about__chev path {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.4;
+  }
+  .room[data-room='sand-to-sea'] .sts-about[open] .sts-about__chev {
+    transform: rotate(90deg);
+  }
+  .room[data-room='sand-to-sea'] .sts-about__body p {
+    margin: 4px 0 0;
+    text-wrap: pretty;
+  }
+  .room[data-room='sand-to-sea'] .sts-draft-tag {
+    margin-left: 6px;
+    padding: 0 5px;
+    border: 1px dashed currentColor;
+    border-radius: 3px;
+    font-size: max(var(--room-label-min, 0px), 11px);
+  }
+</style>

@@ -1,0 +1,451 @@
+{
+  "photo": "hallstatt-apr-20250427-001",
+  "image_sha256": "3267b921c184e50237faa126e01d994bdf678c9040279658875bced817f83fcc",
+  "width": 5568,
+  "height": 3712,
+  "solver": {
+    "program": "astrometry.net solve-field",
+    "version": "0.97",
+    "command": "solve-field --config <work>/astrometry.cfg --dir <work>/out --overwrite --no-plots --scale-units arcsecperpix --scale-low 21.14 --scale-high 37.49 --downsample 4 --crpix-center --tweak-order 3 --objs 400 --cpulimit 300 <work>/hallstatt-apr-20250427-001.jpg",
+    "input": "a byte copy of the archive file named by content.json (sha256 above)",
+    "index_series": "astrometry.net 4200-series index files (built from 2MASS)",
+    "index_licence": "GPL-2.0 (http://data.astrometry.net/4200/LICENSE); 2MASS catalogue public domain",
+    "index_files": {
+      "index-4210.fits": "1e4e04320b7a188b6a8618060096d52b",
+      "index-4211.fits": "a1d1ef557482cf9f9003c74a5c6dad66",
+      "index-4212.fits": "ae1b8ea7628ffe109f3595ea566c4f6f",
+      "index-4213.fits": "2573d536f83596ebaf58ea4d30091e1b",
+      "index-4214.fits": "befdfa0ccf520f0113d54fe88a2721aa",
+      "index-4215.fits": "2ffdbb967d94ea7677bbf61cf126727b",
+      "index-4216.fits": "6aa8013950d0f69416c29b0e1f6678b3",
+      "index-4217.fits": "28877a3da074f948ceaec51e83231aa3",
+      "index-4218.fits": "4505d4005f19bdb6ca71fb3bb52e6adf",
+      "index-4219.fits": "4346ea1a93d9c39bdc07de8abdde4915"
+    },
+    "scale_hint": "EXIF 35 mm equivalent 45.0 mm: 28.2 arcsec/px, searched 21.1 to 37.5",
+    "position_hint": "none (blind)",
+    "seconds": 9.8
+  },
+  "solved_at": "2026-09-30T05:20:56Z",
+  "claim": "The solve fixes where the camera pointed on the sky, from the stars in the frame. It does not date the frame, and it says nothing about anything else in it (an aurora, a cloud).",
+  "attribution": [
+    "Plate solving: astrometry.net (Lang et al. 2010), index files built from 2MASS. This publication makes use of data products from the Two Micron All Sky Survey, which is a joint project of the University of Massachusetts and the Infrared Processing and Analysis Center/California Institute of Technology, funded by the National Aeronautics and Space Administration and the National Science Foundation."
+  ],
+  "solved": true,
+  "wcs": {
+    "ctype": [
+      "RA---TAN-SIP",
+      "DEC--TAN-SIP"
+    ],
+    "pixel_convention": "FITS: the first pixel's centre is (1, 1); x to the right, y down the JPEG",
+    "crval": [
+      314.113783588,
+      38.4125279108
+    ],
+    "crpix": [
+      2784.5,
+      1856.5
+    ],
+    "cd": [
+      [
+        -0.00554084745822,
+        0.00556316682467
+      ],
+      [
+        -0.00553313903463,
+        -0.00553311337386
+      ]
+    ],
+    "width": 5568,
+    "height": 3712,
+    "sip": {
+      "a": [
+        [
+          0,
+          2,
+          1.38230900373e-06
+        ],
+        [
+          0,
+          3,
+          1.99664016148e-09
+        ],
+        [
+          1,
+          1,
+          1.08729320639e-06
+        ],
+        [
+          1,
+          2,
+          4.57701579233e-09
+        ],
+        [
+          2,
+          0,
+          5.05394414303e-08
+        ],
+        [
+          2,
+          1,
+          1.14472981358e-09
+        ],
+        [
+          3,
+          0,
+          2.67999695874e-09
+        ]
+      ],
+      "b": [
+        [
+          0,
+          2,
+          1.15698261931e-06
+        ],
+        [
+          0,
+          3,
+          2.46800762551e-09
+        ],
+        [
+          1,
+          1,
+          6.03366246413e-08
+        ],
+        [
+          1,
+          2,
+          2.30264601671e-10
+        ],
+        [
+          2,
+          0,
+          2.61450716165e-07
+        ],
+        [
+          2,
+          1,
+          2.96026524397e-09
+        ],
+        [
+          3,
+          0,
+          2.16420491651e-10
+        ]
+      ],
+      "ap": [
+        [
+          0,
+          0,
+          -0.113984056312
+        ],
+        [
+          0,
+          1,
+          -0.000481555831055
+        ],
+        [
+          0,
+          2,
+          -1.24848385643e-06
+        ],
+        [
+          0,
+          3,
+          -1.76397698943e-09
+        ],
+        [
+          1,
+          0,
+          -0.000826117809077
+        ],
+        [
+          1,
+          1,
+          -9.4987712266e-07
+        ],
+        [
+          1,
+          2,
+          -4.06572661158e-09
+        ],
+        [
+          2,
+          0,
+          -1.30637895686e-08
+        ],
+        [
+          2,
+          1,
+          -9.04871101873e-10
+        ],
+        [
+          3,
+          0,
+          -2.40443267125e-09
+        ]
+      ],
+      "bp": [
+        [
+          0,
+          0,
+          -0.0964834324135
+        ],
+        [
+          0,
+          1,
+          -0.000522175226112
+        ],
+        [
+          0,
+          2,
+          -1.05753746634e-06
+        ],
+        [
+          0,
+          3,
+          -2.24425251471e-09
+        ],
+        [
+          1,
+          0,
+          -0.000128617135993
+        ],
+        [
+          1,
+          1,
+          -2.62359591232e-08
+        ],
+        [
+          1,
+          2,
+          -1.23795454502e-10
+        ],
+        [
+          2,
+          0,
+          -2.22304447762e-07
+        ],
+        [
+          2,
+          1,
+          -2.67416588742e-09
+        ],
+        [
+          3,
+          0,
+          -1.81068870331e-10
+        ]
+      ]
+    }
+  },
+  "summary": {
+    "ra_deg": 314.113784,
+    "dec_deg": 38.412528,
+    "fov_deg": [
+      42.451,
+      28.754
+    ],
+    "fov_meaning": "angle between the midpoints of opposite edges",
+    "scale_arcsec_per_px": 28.2181,
+    "orientation_deg": 134.9423,
+    "orientation_meaning": "astrometry.net's 'up is N degrees E of N', where up is +y in FITS pixels (toward the bottom of the JPEG)",
+    "parity": "neg",
+    "log_odds": 109.257,
+    "quad_index": 4217,
+    "verified_matches": 22,
+    "distractors": 84,
+    "conflicts": 0
+  },
+  "matched_stars": {
+    "what": "stars image2xy detected in the frame (field_x, field_y, FITS pixels) matched by the solver to 2MASS index stars (ra, dec, J2000); the WCS was tweaked to these",
+    "fields": [
+      "field_x",
+      "field_y",
+      "index_ra",
+      "index_dec"
+    ],
+    "rows": [
+      [
+        2394.538,
+        989.699,
+        310.358015,
+        45.280315
+      ],
+      [
+        3374.767,
+        2062.948,
+        311.552782,
+        33.97023
+      ],
+      [
+        2483.073,
+        2206.56,
+        318.697759,
+        38.045261
+      ],
+      [
+        3179.167,
+        1071.792,
+        305.557108,
+        40.256702
+      ],
+      [
+        111.019,
+        1647.827,
+        335.890215,
+        52.229164
+      ],
+      [
+        2651.414,
+        387.64,
+        303.407881,
+        46.741341
+      ],
+      [
+        4533.743,
+        1955.361,
+        303.942223,
+        27.814226
+      ],
+      [
+        298.326,
+        2233.909,
+        337.382593,
+        47.706879
+      ],
+      [
+        2144.727,
+        1494.285,
+        316.232743,
+        43.927784
+      ],
+      [
+        3474.544,
+        1713.145,
+        308.475809,
+        35.25087
+      ],
+      [
+        1169.842,
+        2940.571,
+        333.469724,
+        39.714882
+      ],
+      [
+        1502.42,
+        1770.747,
+        323.495164,
+        45.591885
+      ],
+      [
+        287.098,
+        2756.948,
+        340.128573,
+        44.276264
+      ],
+      [
+        4114.968,
+        953.153,
+        299.076633,
+        35.083405
+      ],
+      [
+        2157.944,
+        2904.794,
+        325.504516,
+        35.510193
+      ],
+      [
+        951.192,
+        2257.113,
+        331.508107,
+        45.014324
+      ],
+      [
+        2061.125,
+        2485.683,
+        323.694093,
+        38.534084
+      ],
+      [
+        5264.775,
+        315.362,
+        288.853638,
+        30.526415
+      ],
+      [
+        86.668,
+        3000.493,
+        343.008509,
+        43.312424
+      ],
+      [
+        1787.305,
+        1173.814,
+        316.65037,
+        47.648399
+      ],
+      [
+        2162.683,
+        482.818,
+        307.82834,
+        49.220299
+      ],
+      [
+        3948.567,
+        1767.848,
+        305.965121,
+        32.190159
+      ],
+      [
+        3760.812,
+        2756.809,
+        313.640188,
+        28.057619
+      ],
+      [
+        1723.063,
+        1226.799,
+        317.620147,
+        47.654869
+      ],
+      [
+        840.924,
+        2061.765,
+        331.318746,
+        46.744789
+      ],
+      [
+        1344.936,
+        1865.063,
+        325.534823,
+        45.765629
+      ],
+      [
+        3815.436,
+        559.385,
+        297.641707,
+        38.722313
+      ],
+      [
+        1577.562,
+        2091.906,
+        325.046304,
+        43.273891
+      ],
+      [
+        4368.955,
+        745.914,
+        296.159133,
+        34.414146
+      ],
+      [
+        591.789,
+        32.943,
+        318.196831,
+        60.09798
+      ]
+    ]
+  }
+}

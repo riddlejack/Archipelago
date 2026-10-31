@@ -1,0 +1,116 @@
+---
+// The mountains stage's colophon entries (Fog, Valley, Walk, Drawn), rendered inside _Colophon.astro's
+// list: what is modelled, what is computed, what is drawn, with sources and licences; imperial on screen, the metric
+// originals in the explanations.
+import valley from '../../../atmosphere/records/generated/australia/valley.json';
+import walk from '../../../atmosphere/records/generated/australia/walk.json';
+import { sun } from './_records';
+import { feetText, milesText } from '../../../components/ledger/units';
+import { ASTRONOMY_ENGINE, CC_BY, OPEN_METEO_ARCHIVE } from './_colophon-links';
+
+const v = valley.viewpoint;
+const far = Math.max(...valley.dist[valley.dist.length - 1]) * 10;
+const ml = sun.mountains.events_local;
+const t12 = (hhmm: string) => {
+  const [h, m] = hhmm.split(':').map(Number);
+  return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
+};
+const top = walk.frames[0];
+const low = walk.frames[walk.frames.length - 1];
+const hs = walk.points.map((p) => p.h);
+const tl = (utc: string) => new Date(utc).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'Australia/Sydney' }).replace(/[\s ]*([AP])M$/, (_, x) => ` ${x.toLowerCase()}m`);
+const osm = walk.dataset.osm;
+const fetched = osm.fetched_at.slice(0, 10);
+---
+
+<div class="mcol">
+  <dt>Fog</dt>
+  <dd>
+    The cloud bank between the coast and the mountains is a cloud bank drawn in code, not modelled: four layers of soft, folding noise,
+    lit from above, warm white from the spray haze of the coast's last photograph, Late light and spray haze, cooling to the blue-grey of
+    the valley fog in the photograph Fog in the valley. It is fixed to the page as you scroll and drifts on its own; the page's ground and
+    inks change once, under its full cover, and it breaks up onto the valley.
+  </dd>
+</div>
+<div class="mcol">
+  <dt>Valley</dt>
+  <dd>
+    <span class="mcol__line">
+      Computed: nine ridgelines from the <a href={valley.dataset.dem.licence_url}>Copernicus DEM GLO-30</a> (30 m cells; {valley.dataset.dem.notice}), seen from {v.name} in <a href={valley.dataset.osm.licence_url}>OpenStreetMap</a>,
+      on the cliff edge {feetText(v.m_from_first_frame, 10)} ({v.m_from_first_frame} m) from where Jack's phone placed his tripod at Weeping Rock.
+      Of the viewpoints within 2,000 ft of it, that one has the most open view over the valley (bearings {v.open_from}° to {v.open_to}°). For
+      each tenth of a degree of bearing, each band of distance (150 m to 60 km, about 500 ft to {milesText(far / 1000)}) keeps the highest
+      angle of its own land above an eye {(v.eye_m - v.ground_m).toFixed(1)} m over the ground, with the Earth's curvature and refraction
+      (k = 0.13) taken off. The heights are drawn one and a half times their true angle; the tree crowns along the crests are drawn.
+    </span>
+    <span class="mcol__line">
+      Modelled, replayed on its own clock from 2 pm under the title to 4:28 pm (the section's first photograph), and from there behind the
+      photographs at their own times, and on through the last beat to nautical dusk, when the sun is 12° down and the valley is night: the fog's depth, the visibility, the rain and the low cloud follow the hourly record
+      above (ECMWF IFS through <a href={OPEN_METEO_ARCHIVE}>Open-Meteo</a>, <a href={CC_BY}>CC BY 4.0</a>). The rules are drawing rules, not physics: the fog's top rises from about 1,250 ft to
+      2,700 ft above sea level (380 to 830 m) as the humidity climbs from 80% to 100% and the low cloud closes; visibility falls with humidity
+      and with rain (about 7 miles at a millimetre an hour). The sky dims by the sun's altitude, computed with <a href={ASTRONOMY_ENGINE}>Astronomy Engine</a> (sunset
+      {t12(ml.sunset)}, civil dusk {t12(ml.civil_dusk)}, nautical dusk {t12(ml.nautical_dusk)}). Colours sampled from the photograph Fog in the valley.
+    </span>
+  </dd>
+</div>
+<div class="mcol">
+  <dt>Walk</dt>
+  <dd>
+    Computed: the shortest way along OpenStreetMap's paths ({osm.notice}, <a href={osm.licence_url}>{osm.licence}</a>; Overpass API,
+    fetched {fetched}) between two of Jack's phone photographs placed by their own GPS: {tl(top.utc)} by Weeping Rock (within{' '}
+    {feetText(top.h_error_m)}) and {tl(low.utc)} on the National Pass ledge (within {feetText(low.h_error_m)}), {feetText(walk.length_m, 10)}{' '}
+    ({Math.round(walk.length_m)} m). Heights from the DEM on the clifftop; down the steps, whose cliff the 30 m cells cannot resolve, a
+    straight run to the last photograph's GPS altitude ({feetText(low.gps_alt_m, 10)}, {Math.round(low.gps_alt_m)} m), {feetText(Math.max(...hs) - Math.min(...hs), 10)}{' '}
+    down in all. A likely route, not a recorded track. Only the tripod photograph has a place on it; the others are placed by area.
+  </dd>
+</div>
+<div class="mcol">
+  <dt>Drawn</dt>
+  <dd>
+    The shoes, in ink and wash, on the steps about where Wentworth Falls, several frames averaged, was taken (approximate; Jack's memory). The section's ground: the wet rock
+    of The falls in long exposure and the fern frames' green held dark, darkening by the sun's computed altitude through the photographs with a corrected time
+    (Wentworth Falls in the rain at 5:01 pm, The falls in long exposure at 6:29 pm) to night after civil dusk.
+    <span class="mcol__line">
+      The water on the lens over five of these photographs is drawn, not photographed: Wentworth Falls, several frames averaged; The
+      falls in long exposure; A long exposure, falling water; The tripod standing in the stream; and A long exposure, closer in. They are
+      the frames from about when the rain set in and I was cleaning the lens constantly; the rest stay dry. Move the pointer over the water
+      to wipe it off; it comes back slowly. The checkbox in the rail, Water on the lens, takes it away for the rest of the visit.
+    </span>
+    <span class="mcol__line">
+      The gull on the coast is a silver gull, drawn in ink and wash after the gull photograph, A silver gull on the sand: how it sits, walks, preens, calls,
+      flies and lands is drawn, and so are its prints, after the tracks photograph; nothing it does is a record of that bird. Clicking it sends
+      it off; clicking the sand, or coming back into the strip while it is gone, tosses a little seed (drawn too), and it comes back for it and
+      eats it grain by grain. Left alone while gone, it comes back within about twelve seconds.
+    </span>
+  </dd>
+</div>
+
+<style>
+  .mcol {
+    display: grid;
+    grid-template-columns: 7rem 1fr;
+    gap: 16px;
+  }
+  dt {
+    color: var(--ink, #ebe7e0);
+  }
+  dd {
+    margin: 0;
+  }
+  .mcol__line {
+    display: block;
+  }
+  .mcol__line + .mcol__line {
+    margin-top: 6px;
+  }
+  a {
+    color: inherit;
+    text-underline-offset: 2px;
+  }
+  @media (max-width: 959px) {
+    .mcol {
+      grid-template-columns: 1fr;
+      gap: 2px;
+    }
+  }
+</style>

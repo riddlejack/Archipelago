@@ -1,0 +1,44 @@
+---
+// A story paragraph that Jack has not approved yet: shown in a local build under the site's draft badge (the words of
+// components/ledger/StoryText.astro), absent from a publish build.
+import { buildMode } from '../../../lib/content';
+
+interface Props {
+  text: string;
+  /** Jack approved the words (tools/wording): shown in every build, without the badge */
+  approved?: boolean;
+}
+const { text, approved = false } = Astro.props;
+const local = buildMode(process.env.PUBLISH) === 'local';
+---
+
+{
+  (local || approved) && (
+    <div class="sts-draft">
+      {!approved && <p class="sts-draft__badge" data-draft-badge>Draft text, not yet approved by Jack. Shown in local builds only.</p>}
+      <p class="sts-draft__text">{text}</p>
+    </div>
+  )
+}
+
+<style>
+  .sts-draft {
+    max-width: 58ch;
+    font: 400 19px/1.6 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
+    color: var(--ink);
+  }
+  .sts-draft p {
+    margin: 0 0 0.7em;
+  }
+  .sts-draft p:last-child {
+    margin-bottom: 0;
+  }
+  .sts-draft__badge {
+    display: inline-block;
+    padding: 3px 8px;
+    border: 1px dashed currentColor;
+    border-radius: 3px;
+    color: var(--ink-muted);
+    font: 12px/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+  }
+</style>

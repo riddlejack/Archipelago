@@ -1,0 +1,44 @@
+---
+// What every page's <head> shares (round nine, October 16, 2026, docs/photography-run/TODO-2026-10-15.md 5a, 5d).
+// Put it straight after the charset and viewport metas, before any script of the page's own:
+//   - in a production build (lib/devtools.ts DEV_TOOLS off), the first script: the address without its dev switches,
+//     before any module reads it;
+//   - the icon: the lighthouse's tower and lamp from the homepage photograph (October 22, 2026; the kit's crop,
+//     pages/lab/_kit/kit-images.py), public/favicon.svg (the 64 px picture inside an SVG), favicon-32.png and
+//     apple-touch-icon.png, for every page, the islands included (it replaced his initials on the void, a STAND-IN);
+//   - with a `share` (lib/share.ts): the description, the canonical address, and the share tags (Open Graph, and the
+//     large picture card for X), absolute against astro.config's `site`.
+import { DEV_TOOLS, STRIP_SCRIPT } from '../lib/devtools';
+import type { Share } from '../lib/share';
+
+interface Props {
+  share?: Share;
+}
+const { share } = Astro.props;
+const base = (import.meta.env.BASE_URL ?? '/').replace(/\/$/, '');
+const abs = (p: string) => (Astro.site ? new URL(`${base}${p}`, Astro.site).href : `${base}${p}`);
+const url = abs(Astro.url.pathname.replace(new RegExp(`^${base}`), ''));
+---
+
+{!DEV_TOOLS && <script is:inline set:html={STRIP_SCRIPT} />}
+<link rel="icon" href={`${base}/favicon.svg`} type="image/svg+xml" />
+<link rel="icon" href={`${base}/favicon-32.png`} sizes="32x32" type="image/png" />
+<link rel="apple-touch-icon" href={`${base}/apple-touch-icon.png`} />
+{
+  share && (
+    <>
+      <meta name="description" content={share.description} />
+      <link rel="canonical" href={url} />
+      <meta property="og:type" content="website" />
+      <meta property="og:site_name" content="Jack Riddle" />
+      <meta property="og:title" content={share.title} />
+      <meta property="og:description" content={share.description} />
+      <meta property="og:url" content={url} />
+      {share.image && <meta property="og:image" content={abs(share.image)} />}
+      {share.image && share.imageWidth && <meta property="og:image:width" content={String(share.imageWidth)} />}
+      {share.image && share.imageHeight && <meta property="og:image:height" content={String(share.imageHeight)} />}
+      {share.image && share.imageAlt && <meta property="og:image:alt" content={share.imageAlt} />}
+      <meta name="twitter:card" content={share.image ? 'summary_large_image' : 'summary'} />
+    </>
+  )
+}

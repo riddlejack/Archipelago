@@ -1,0 +1,321 @@
+---
+// The six islands as a ring (R10, October 23, 2026; Jack's fourth look asked for one word, Other Islands, that opens on hover into a ring of the spinning islands, like his mouse's ring of icons). ?switcher=ring (PhotoSwitches.astro);
+// the strip (IslandStrip.astro) is the default.
+//
+// In the bottom bar: the current island (its loop and its name, with the "you are here" marker) and "Other islands".
+// A pointer on the control, a click or a tap on it, or the keyboard (Enter, Space, the up arrow) opens the ring above
+// it: the six islands on light discs round a circle, each turning (the strip's loops, island-strip.ts), its name under
+// it; they travel out from the control on the band's spring and back. The pointer leaving the control and the ring
+// for a moment closes it, as do Escape, a click elsewhere and a choice. The arrow keys go round the ring. What each
+// island leads to is the strip's (IslandStrip.astro): on the islands page that island; in a room another room, or this
+// island for the current one. Reduced motion: the ring fades in place.
+import { ROOMS } from '../pages/photography/_home/_home';
+import { HIDDEN_ROOMS } from '../lib/live';
+import { ISLANDS_HREF, ISLES, ORDER, PLACE, ROOM_OF, type IslandId } from '../islands/page/words';
+
+interface Props {
+  current: IslandId;
+  mode: 'page' | 'room';
+}
+const { current, mode } = Astro.props;
+
+type Loops = { islands?: Record<string, { v?: string }>; film?: { v: string; order: string[]; tile: number[] } };
+const found = import.meta.glob<Loops>('../islands/page/nav-loops.json', { eager: true, import: 'default' });
+const loops: Loops = Object.values(found)[0] ?? {};
+const base = (import.meta.env.BASE_URL ?? '/').replace(/\/$/, '');
+// the six turns as one film, each island's tile its place in it (tools/ship/nav-turns.mjs)
+const turns = loops.film ? `${base}/_islands/nav/turns.mp4?v=${loops.film.v}` : undefined;
+const tileOf = (id: string) => loops.film?.order.indexOf(id) ?? -1;
+const fileOf = (id: string, name: string) => {
+  const v = loops.islands?.[id]?.v;
+  return `${base}/_islands/${id}/nav/${name}${v ? `?v=${v}` : ''}`;
+};
+const items = ORDER.filter((id) => !HIDDEN_ROOMS.includes(id) || id === current).map((id, i, all) => {
+  const r = ROOMS[ROOM_OF[id]];
+  const isHere = id === current;
+  const href = mode === 'page' || isHere ? `${ISLANDS_HREF}?island=${id}` : (r.href ?? `/photography/${id}/`);
+  // round the circle from the top, clockwise, in the islands' order
+  const a = -90 + (360 * i) / all.length;
+  // on the islands page the island's place (words.ts PLACE), the room's name kept for ?isl=r10; in a room the room's
+  const place = mode === 'page' ? PLACE[id] : undefined;
+  return { id, name: r.title, place, href, isHere, a, still: fileOf(id, 'turn.webp'), made: !!loops.islands?.[id] };
+});
+const here = items.find((it) => it.isHere) ?? items[0];
+// a still that fails to load leaves its disc to the film, never the browser's broken-image mark
+const DROP = "this.style.visibility='hidden'";
+---
+
+<div class="ring" data-ring data-mode={mode}>
+  <span class="ring__here" aria-hidden="true">
+    <span class="ring__here-turn">
+      {here.made && <img src={fileOf(here.id, 'turn-120.webp')} alt="" width="66" height="44" decoding="async" onerror={DROP} />}
+    </span>
+    <span class="ring__here-name">
+      {here.place ? (
+        <>
+          <span class="isles__place">{here.place}</span>
+          <span class="isles__theme">{here.name}</span>
+        </>
+      ) : (
+        here.name
+      )}
+    </span>
+  </span>
+  <button class="ring__open" type="button" aria-expanded="false" aria-controls={`ring-${mode}`} data-ring-open data-clear>
+    {ISLES.other}
+    <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 7.5 6 4l3.5 3.5" /></svg>
+  </button>
+  <nav class="ring__wheel" id={`ring-${mode}`} aria-label={ISLES.ring} data-ring-wheel data-isles data-play="always" data-turns={turns} hidden>
+    <ul data-ring-list>
+      {
+        items.map((it) => (
+          <li style={`--a:${it.a}deg`}>
+            <a class="ring__isle" href={it.href} data-isle={it.id} data-room-link={mode === 'page' ? it.id : undefined} aria-current={it.isHere ? 'true' : undefined} data-clear>
+              <span class="ring__turn" aria-hidden="true">
+                {it.made && <img src={it.still} alt="" width="120" height="80" decoding="async" onerror={DROP} />}
+                {it.made && tileOf(it.id) >= 0 && <canvas class="isles__film" width="240" height="160" data-tile={tileOf(it.id)} />}
+              </span>
+              <span class="ring__name">
+                {it.place ? (
+                  <>
+                    <span class="isles__place">{it.place}</span>
+                    <span class="isles__theme">{it.name}</span>
+                  </>
+                ) : (
+                  it.name
+                )}
+              </span>
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+  </nav>
+</div>
+
+<script>
+  import { wireRings } from './island-ring';
+  import { wireStrips } from './island-strip';
+  wireRings();
+  wireStrips();
+</script>
+
+<style>
+  /* the islands page's names (Model 1): the place, or with ?isl=r10 the room's name as before */
+  :global(html:not([data-isl='r10'])) .isles__theme,
+  :global(html[data-isl='r10']) .isles__place {
+    display: none;
+  }
+  .ring {
+    --ring-r: 168px;
+    --disc: 132px;
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--s-5);
+    font-family: var(--font-nav);
+    font-weight: var(--weight-nav);
+    font-size: var(--nav-size);
+    letter-spacing: var(--track-nav);
+    line-height: var(--lh-small);
+    color: var(--ink);
+  }
+  .ring__here {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s-2);
+    white-space: nowrap;
+  }
+  .ring__here-turn {
+    position: relative;
+    width: 66px;
+    height: 44px;
+    background: var(--bg);
+    isolation: isolate;
+  }
+  .ring__here-turn img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    mix-blend-mode: multiply;
+  }
+  .ring__here-name {
+    text-decoration: underline var(--marker-thickness) var(--marker);
+    text-underline-offset: calc(0.3em + var(--marker-gap));
+  }
+  .ring__open {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s-2);
+    min-height: 44px;
+    padding: 0 var(--s-1);
+    margin: 0 calc(-1 * var(--s-1));
+    border: 0;
+    background: none;
+    color: var(--ink-2);
+    font: inherit;
+    letter-spacing: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: color var(--dur-1) var(--ease);
+    -webkit-tap-highlight-color: transparent;
+  }
+  .ring__open svg {
+    width: 12px;
+    height: 12px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    transition: transform var(--dur-2) var(--ease);
+  }
+  .ring__open[aria-expanded='true'] {
+    color: var(--ink);
+  }
+  .ring__open[aria-expanded='true'] svg {
+    transform: rotate(180deg);
+  }
+  @media (hover: hover) {
+    .ring__open:hover {
+      color: var(--ink);
+    }
+  }
+  .ring__open:focus-visible,
+  .ring__isle:focus-visible {
+    outline: var(--focus-width) solid var(--focus-ring);
+    outline-offset: var(--focus-offset);
+    border-radius: var(--r-1);
+  }
+
+  /* the wheel: its middle above the control (island-ring.ts sets --cx, the middle's distance from the ring's left,
+     kept inside the window), the discs round it */
+  .ring__wheel {
+    position: absolute;
+    left: var(--cx, 50%);
+    bottom: calc(100% + var(--s-6) + var(--ring-r) + var(--disc) / 2);
+    width: 0;
+    height: 0;
+    z-index: 5;
+  }
+  .ring__wheel[hidden] {
+    display: block;
+    visibility: hidden;
+  }
+  .ring__wheel ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .ring__wheel li {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: var(--disc);
+    height: var(--disc);
+    margin: calc(var(--disc) / -2) 0 0 calc(var(--disc) / -2);
+    transform: rotate(var(--a)) translateX(var(--ring-r)) rotate(calc(-1 * var(--a)));
+    opacity: 1;
+    transition:
+      transform var(--spring-snap-dur) var(--spring-snap),
+      opacity var(--dur-2) var(--ease);
+  }
+  /* closed: every disc at the middle, small and gone */
+  .ring__wheel:not([data-open]) li {
+    transform: scale(0.4);
+    opacity: 0;
+    transition:
+      transform var(--dur-2) var(--ease),
+      opacity var(--dur-2) var(--ease);
+  }
+  .ring__isle {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    padding-top: var(--s-2);
+    border-radius: 50%;
+    background: var(--bg);
+    color: var(--ink);
+    text-decoration: none;
+    isolation: isolate;
+    box-shadow: 0 0 0 var(--hair) var(--rule);
+    transition: box-shadow var(--dur-1) var(--ease);
+    -webkit-tap-highlight-color: transparent;
+  }
+  @media (hover: hover) {
+    .ring__isle:hover {
+      box-shadow: 0 0 0 var(--stroke) var(--marker-lit);
+    }
+  }
+  .ring__turn {
+    position: relative;
+    width: 96px;
+    height: 64px;
+    background: var(--bg);
+    isolation: isolate;
+  }
+  .ring__turn img,
+  .ring__turn canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    mix-blend-mode: multiply;
+  }
+  .ring__turn canvas {
+    opacity: 0;
+    transition: opacity var(--dur-1) var(--ease);
+  }
+  .ring__turn canvas[data-on] {
+    opacity: 1;
+  }
+  .ring__turn img {
+    transition: opacity var(--dur-1) var(--ease);
+  }
+  .ring__turn:has(canvas[data-on]) img {
+    opacity: 0;
+  }
+  .ring__name {
+    margin-top: 2px;
+    font-size: var(--t-label);
+    line-height: var(--lh-label);
+    white-space: nowrap;
+  }
+  .ring__isle[aria-current] .ring__name {
+    text-decoration: underline var(--marker-thickness) var(--marker);
+    text-underline-offset: calc(0.3em + var(--marker-gap));
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ring__wheel li,
+    .ring__wheel:not([data-open]) li {
+      transition: opacity var(--dur-2) var(--ease);
+    }
+    .ring__wheel:not([data-open]) li {
+      transform: rotate(var(--a)) translateX(var(--ring-r)) rotate(calc(-1 * var(--a)));
+    }
+  }
+  /* a phone: the ring smaller, its middle over the window's middle (island-ring.ts) */
+  @media (max-width: 719px) {
+    .ring {
+      --ring-r: 118px;
+      --disc: 104px;
+      gap: var(--s-3);
+    }
+    .ring__here-turn {
+      width: 51px;
+      height: 34px;
+    }
+    /* the islands page's phone names the island beside Enter, under this row: the control alone here */
+    .ring[data-mode='page'] .ring__here {
+      display: none;
+    }
+    .ring__turn {
+      width: 78px;
+      height: 52px;
+    }
+  }
+</style>

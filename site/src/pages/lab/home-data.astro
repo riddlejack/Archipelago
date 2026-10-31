@@ -1,0 +1,382 @@
+---
+// Lab: everything the photography homepage's config (photography/_home/_home.ts) resolves to, laid out to be checked
+// by eye. No design: the seven stage covers with every resolved field beside them, the places, the trips out and
+// back, the numbers, and the 117 days as a strip of their kept frames' colours. Distances are computed in km and
+// shown in miles through the site's units helper.
+import { srcset, type Photo } from '../../lib/content';
+import { milesText } from '../../components/ledger/units';
+import { formatDate } from '../../components/room/room';
+import {
+  CHAINS,
+  COVERS,
+  DAY_COLOURS,
+  DAY_TRIPS,
+  GROUND_LIGHTNESS,
+  INTRO,
+  INTRO_APPROVED,
+  PLACES,
+  POSTCARDS,
+  ROOMS,
+  SHOW_STRAIGHT_LINE_TOTAL,
+  STAGE,
+  STAGE_AUTOPLAY,
+  STAGE_ORDER,
+  journeyNumbers,
+  place,
+} from '../photography/_home/_home';
+
+const n = journeyNumbers();
+const widths = (p: Photo) => p.renditions.sizes.map((s) => s.w).sort((a, b) => a - b);
+const largest = (p: Photo) => Math.max(...widths(p));
+// A cover must offer 3200 px, or the source's own width when the source is narrower.
+const coverWidthOk = (p: Photo) => largest(p) === Math.min(3200, p.width);
+const people = (p: Photo) => p.people ?? 'not set';
+const deg = (x: number) => `${Math.round(x)}°`;
+const coloured = DAY_COLOURS.filter((d) => d.length).length;
+const frames = DAY_COLOURS.reduce((t, d) => t + d.length, 0);
+const EXPECTED = { nights: 116, nightsAway: 49, nightsInVienna: 67, trips: 13, places: 18 };
+const numberRows: [string, number, number][] = [
+  ['nights in the semester', n.nights, EXPECTED.nights],
+  ['nights away', n.nightsAway, EXPECTED.nightsAway],
+  ['nights in Vienna', n.nightsInVienna, EXPECTED.nightsInVienna],
+  ['trips out and back', n.trips, EXPECTED.trips],
+  ['places', n.places, EXPECTED.places],
+];
+const switches: [string, string][] = [
+  ['INTRO', INTRO],
+  ['INTRO_APPROVED', String(INTRO_APPROVED)],
+  ['STAGE_AUTOPLAY', String(STAGE_AUTOPLAY)],
+  ['STAGE_ORDER', STAGE_ORDER.join(', ')],
+  ['SHOW_STRAIGHT_LINE_TOTAL', String(SHOW_STRAIGHT_LINE_TOTAL)],
+  ['GROUND_LIGHTNESS', String(GROUND_LIGHTNESS)],
+  ['COVERS', Object.entries(COVERS).map(([k, v]) => `${k}: ${v}`).join(' · ')],
+  ['POSTCARDS', Object.entries(POSTCARDS).map(([k, v]) => `${k}: ${v ?? 'dot'}`).join(' · ')],
+];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="dark" />
+    <title>Homepage data (lab)</title>
+  </head>
+  <body>
+    <main>
+      <h1>Photography homepage: the data</h1>
+      <p class="muted">Everything <code>_home.ts</code> resolves to. A check page, not a design.</p>
+
+      <h2 id="numbers">Numbers</h2>
+      <table>
+        <thead><tr><th>number</th><th class="num">computed</th><th class="num">expected</th><th></th></tr></thead>
+        <tbody>
+          {
+            numberRows.map(([label, got, want]) => (
+              <tr>
+                <td>{label}</td>
+                <td class="num">{got}</td>
+                <td class="num">{want}</td>
+                <td class={got === want ? 'ok' : 'bad'}>{got === want ? 'agrees' : 'DIFFERS'}</td>
+              </tr>
+            ))
+          }
+          <tr>
+            <td>the trips' straight lines, summed</td>
+            <td class="num">{milesText(n.totalKm)}</td>
+            <td class="num"></td>
+            <td class="muted">{n.totalKm.toFixed(1)} km on WGS84; straight lines, not the routes flown</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2 id="switches">Switches</h2>
+      <table>
+        <tbody>
+          {
+            switches.map(([k, v]) => (
+              <tr>
+                <td><code>{k}</code></td>
+                <td>{v}</td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+
+      <h2 id="rooms">Rooms</h2>
+      <table>
+        <thead><tr><th>id</th><th>title</th><th>ready</th><th>href</th><th>dates</th><th class="num">photographs</th><th>cover</th></tr></thead>
+        <tbody>
+          {
+            Object.values(ROOMS).map((r) => (
+              <tr>
+                <td><code>{r.id}</code></td>
+                <td>{r.title}</td>
+                <td class={r.ready ? 'ok' : 'muted'}>{String(r.ready)}</td>
+                <td>{r.href ?? 'null'}</td>
+                <td>{r.dates}</td>
+                <td class="num">{r.count ?? 'none'}</td>
+                <td><code>{r.cover}</code></td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+
+      <h2 id="stage">The stage: {STAGE.length} covers, in order</h2>
+      {
+        STAGE.map((c, i) => (
+          <section class="cover">
+            <picture>
+              <source type="image/avif" srcset={srcset(c.photo, 'avif')} sizes="1280px" />
+              <img src={c.photo.renditions.sizes[0].webp} srcset={srcset(c.photo, 'webp')} sizes="1280px" alt="" width={c.photo.width} height={c.photo.height} style={`background:${c.photo.renditions.lqip_hex}`} />
+            </picture>
+            <dl>
+              <dt>order</dt><dd>{i + 1}</dd>
+              <dt>id</dt><dd><code>{c.id}</code></dd>
+              <dt>title</dt><dd class="title">{c.title}</dd>
+              <dt>line</dt><dd>{c.line}</dd>
+              <dt>kind</dt><dd class={c.kind === 'door' ? 'ok' : ''}>{c.kind}</dd>
+              <dt>href</dt><dd>{c.href ?? 'null'}</dd>
+              <dt>room</dt><dd><code>{c.room}</code> ({ROOMS[c.room].title}, ready {String(ROOMS[c.room].ready)})</dd>
+              <dt>place</dt><dd><code>{c.place}</code> ({milesText(place(c.place).km)} from Vienna, bearing {deg(place(c.place).bearing)})</dd>
+              <dt>photo</dt><dd><code>{c.photo.id}</code></dd>
+              <dt>its own title</dt><dd>{c.photo.title ?? 'none'}</dd>
+              <dt>its own place</dt><dd>{c.photo.place}</dd>
+              <dt>source</dt><dd>{c.photo.width} × {c.photo.height}</dd>
+              <dt>renditions</dt><dd class={coverWidthOk(c.photo) ? 'ok' : 'bad'}>{widths(c.photo).join(', ')} {coverWidthOk(c.photo) ? '' : '(no 3200)'}</dd>
+              <dt>people</dt><dd class={c.photo.people ? '' : 'warn'}>{people(c.photo)}</dd>
+            </dl>
+          </section>
+        ))
+      }
+
+      <h2 id="places">Places: {PLACES.length} rows (Vienna, {n.places} of the semester, {PLACES.filter((p) => !p.semester).length} off it)</h2>
+      <table class="places">
+        <thead>
+          <tr><th>photograph</th><th>name</th><th>kind</th><th>dates</th><th class="num">nights</th><th class="num">from Vienna</th><th class="num">bearing</th><th>room and anchor</th><th>href</th><th>coordinates</th><th>on map</th></tr>
+        </thead>
+        <tbody>
+          {
+            PLACES.map((p) => (
+              <tr>
+                <td class="thumb">
+                  {p.photo ? (
+                    <>
+                      <img src={p.photo.renditions.sizes[0].webp} alt="" width={p.photo.width} height={p.photo.height} loading="lazy" />
+                      <span><code>{p.photo.id}</code><br />{p.photo.title ?? 'no title'}<br /><span class={p.photo.people ? 'muted' : 'warn'}>people: {people(p.photo)}</span></span>
+                    </>
+                  ) : (
+                    <span class="muted">none</span>
+                  )}
+                </td>
+                <td>{p.name}{p.country ? <span class="muted">, {p.country}</span> : ''}{p.base ? <span class="muted"> (the base)</span> : ''}</td>
+                <td class={p.kind === 'door' ? 'ok' : p.kind === 'dot' ? 'muted' : ''}>{p.kind}</td>
+                <td>{p.visits.map((v) => <div>{v.dates}</div>)}</td>
+                <td class="num">{p.visits.length > 1 ? `${p.visits.map((v) => v.nights).join(' + ')} = ${p.nights}` : p.nights}</td>
+                <td class="num">{p.base ? '' : milesText(p.km)}</td>
+                <td class="num">{p.base ? '' : deg(p.bearing)}</td>
+                <td>{p.room ? <code>{p.room}{p.anchor ? `#${p.anchor}` : ''}</code> : <span class="muted">no room</span>}</td>
+                <td>{p.href ?? <span class="muted">null</span>}</td>
+                <td class="muted">{p.lat.toFixed(2)}, {p.lon.toFixed(2)}<br />{p.coordsNote}</td>
+                <td>{String(p.showOnMap)}</td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+
+      <h2 id="trips">Trips out and back: {CHAINS.length}</h2>
+      <table>
+        <thead><tr><th class="num">#</th><th>dates</th><th class="num">nights</th><th>places</th><th>straight lines</th><th class="num">sum</th></tr></thead>
+        <tbody>
+          {
+            CHAINS.map((c, i) => (
+              <tr>
+                <td class="num">{i + 1}</td>
+                <td>{c.dates}</td>
+                <td class="num">{c.nights}</td>
+                <td>{c.places.map((id) => place(id).name).join(' → ')}</td>
+                <td class="muted">{c.legs.map((l) => milesText(l.km)).join(' + ')}</td>
+                <td class="num">{milesText(c.km)}</td>
+              </tr>
+            ))
+          }
+          <tr>
+            <td></td>
+            <td colspan="4">The sum of the trips' straight lines (a floor: straight lines, not the routes flown)</td>
+            <td class="num">{milesText(n.totalKm)}</td>
+          </tr>
+          {
+            DAY_TRIPS.map((d) => (
+              <tr class="muted">
+                <td></td>
+                <td>{formatDate(d.date)}</td>
+                <td class="num">0</td>
+                <td>Vienna → {place(d.place).name} → Vienna (a day trip: in no trip and no total)</td>
+                <td></td>
+                <td class="num">{milesText(d.km)} each way</td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+
+      <h2 id="days">The {DAY_COLOURS.length} days: {frames} kept frames on {coloured} days</h2>
+      <p class="muted">One column per day, 14 January to 10 May 2025 (index 0 to {DAY_COLOURS.length - 1}). Each kept frame is a stack of its colours by weight; a day's frames sit side by side. Empty: no kept frame that day.</p>
+      <div class="days">
+        {
+          DAY_COLOURS.map((day, i) => (
+            <div class="day" title={`day ${i}: ${day.length} frame${day.length === 1 ? '' : 's'}`}>
+              <div class="day__frames">
+                {day.map((frame) => (
+                  <div class="frame">
+                    {frame.map(([hex, w]) => (
+                      <i style={`background:${hex};flex:${w}`} />
+                    ))}
+                  </div>
+                ))}
+              </div>
+              <b>{i % 7 === 0 ? i : ''}</b>
+            </div>
+          ))
+        }
+      </div>
+    </main>
+  </body>
+</html>
+
+<style is:global>
+  html,
+  body {
+    margin: 0;
+    background: #0e0f0f;
+    color: #ebe7e0;
+    color-scheme: dark;
+  }
+</style>
+<style>
+  main {
+    max-width: 1900px;
+    margin: 0 auto;
+    padding: 32px 24px 96px;
+    font: 400 14px/1.45 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  h1 {
+    margin: 0 0 4px;
+    font: 400 32px/1.1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  }
+  h2 {
+    margin: 48px 0 12px;
+    padding-top: 12px;
+    border-top: 1px solid rgb(235 231 224 / 0.2);
+    font: 400 22px/1.2 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  }
+  code {
+    font: 400 12.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .muted {
+    color: #a8a39a;
+  }
+  .ok {
+    color: #7fd18b;
+  }
+  .warn {
+    color: #e0a52a;
+  }
+  .bad {
+    color: #ff6b62;
+    font-weight: 600;
+  }
+  table {
+    border-collapse: collapse;
+    width: 100%;
+  }
+  th,
+  td {
+    padding: 6px 12px 6px 0;
+    border-bottom: 1px solid rgb(235 231 224 / 0.1);
+    text-align: left;
+    vertical-align: top;
+  }
+  th {
+    color: #a8a39a;
+    font-weight: 400;
+  }
+  .num {
+    text-align: right;
+    white-space: nowrap;
+  }
+  .cover {
+    display: grid;
+    grid-template-columns: minmax(0, 1280px) minmax(320px, 1fr);
+    gap: 24px;
+    align-items: start;
+    margin: 0 0 32px;
+  }
+  .cover img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  dl {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 4px 16px;
+    margin: 0;
+  }
+  dt {
+    color: #a8a39a;
+  }
+  dd {
+    margin: 0;
+  }
+  dd.title {
+    font: 400 22px/1.2 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  }
+  .thumb {
+    display: flex;
+    gap: 10px;
+    min-width: 330px;
+  }
+  .thumb img {
+    display: block;
+    width: 150px;
+    height: auto;
+    flex: none;
+  }
+  .days {
+    display: flex;
+    gap: 2px;
+    align-items: stretch;
+  }
+  .day {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .day__frames {
+    display: flex;
+    gap: 1px;
+    height: 150px;
+    background: rgb(235 231 224 / 0.05);
+  }
+  .frame {
+    flex: 1 1 0;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .frame i {
+    display: block;
+    min-height: 0;
+  }
+  .day b {
+    display: block;
+    height: 16px;
+    color: #a8a39a;
+    font: 400 11px/16px ui-sans-serif, system-ui, sans-serif;
+  }
+</style>

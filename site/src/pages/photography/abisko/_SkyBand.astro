@@ -1,0 +1,620 @@
+---
+// A full screen of night sky in the Abisko room: the aurora drawn from the Abisko magnetometer plays here
+// over the skyline computed from the DEM (both drawn by _night.ts on the room's fixed sky layer, behind the
+// page, with the skyline held at one height on screen). The band itself is empty space over that sky.
+//
+// kind "loop": the opening of "The lights" (Jack, October 1), in two beats over the full-screen sky. Beat
+// one, the title: "The lights" and one block of text, held in the upper left for about a screen while the
+// sky replays the night of 20 March on its own. Beat two: the title leaves and the four-night scrubber rises
+// low on the screen with one line above it (drag, keys, play and pause, the storm button, the readout), for
+// about a screen of sky, skyline and scrubber alone; then the photographs. The beat is set from the scroll
+// by the script below (data-beat).
+// kind "ending": the room's last image; the storm night replays on a slow loop by itself, with one quiet
+// line low on the screen and a link back up to the scrubber.
+// Under reduced motion and on phones _night.ts draws one still frame into the band's own canvas instead,
+// the title and the scrubber are both simply there, and the scrubber's preset minutes redraw the still.
+import kp from '../../../atmosphere/records/generated/abisko/kp.json';
+import { content } from '../../../lib/content';
+import { G_MAX, M0, M1, NIGHT_KEYS, NL, RECORDS, clockOfG, dateOfG, fromG, gOf, loopOf, msOfG, signalOf, stormG, stormLoop, toG } from './_nights';
+import './_records';
+import { PHOTO } from './_room';
+
+interface Props {
+  kind: 'loop' | 'ending';
+  /** height of the band, vh */
+  vh?: number;
+}
+const { kind, vh = 180 } = Astro.props;
+
+const kpAt = (ms: number) => kp.series.filter((s) => Date.parse(s.start_utc) <= ms).at(-1);
+const dxAt = (g: number) => {
+  const p = fromG(g);
+  return Math.round(signalOf(p.night).dx[Math.round(p.m)]);
+};
+const fmtDx = (dx: number) => `ΔX ${dx > 0 ? '+' : dx < 0 ? '−' : ''}${Math.abs(dx)} nT`;
+const g0 = kind === 'loop' ? loopOf().enter : stormLoop().still;
+const readout = (g: number) => `${dateOfG(g)} · ${clockOfG(g)} CET · ${fmtDx(dxAt(g))} · Kp ${kpAt(msOfG(g))?.kp_thirds ?? ''}`;
+
+// --- the scrubber (the lights, beat two) ---
+// The trace: each night 19:00 to 04:00 CET, X less the night's quiet level, end to end; 1000 units wide.
+const SW = 1000;
+const SH = 100;
+const UP = 160;
+const DOWN = 960;
+const sy = (dx: number) => 8 + ((UP - Math.max(-DOWN, Math.min(UP, dx))) / (UP + DOWN)) * (SH - 16);
+const sx = (g: number) => (g / G_MAX) * SW;
+const pct = (g: number) => `${((g / G_MAX) * 100).toFixed(3)}%`;
+const traces = NIGHT_KEYS.map((n) => {
+  const s = signalOf(n);
+  let d = '';
+  for (let m = M0; m <= M1; m += 2) d += `${m === M0 ? 'M' : 'L'}${sx(toG(n, m)).toFixed(1)} ${sy(s.dx[Math.min(m, s.n - 1)]).toFixed(1)}`;
+  return d;
+});
+const nightLabels = NIGHT_KEYS.map((n, k) => ({ x: pct(k * NL + NL / 2), text: `${Number(n.slice(8))}–${Number(n.slice(8)) + 1} March` }));
+const zero = sy(0);
+const storm = stormG();
+const stormNight = '2025-03-21';
+const t0 = Date.parse(`${stormNight}T15:00:00Z`);
+const kpMax = kp.series.filter((s) => Date.parse(s.start_utc) >= t0 && Date.parse(s.start_utc) < t0 + 15 * 3600000).sort((a, b) => b.kp - a.kp)[0];
+// the storm's band on the trace: the three-hour Kp interval at its height
+const kpStart = kpMax ? Date.parse(kpMax.start_utc) : 0;
+const gAtMs = (ms: number) => {
+  const s = signalOf(stormNight);
+  return toG(stormNight, (ms - s.start) / 60000);
+};
+const stormBand = kpMax ? { x0: sx(gAtMs(kpStart)), x1: sx(gAtMs(kpStart + 3 * 3600000)) } : null;
+// the headlamp photographs, the only night frames with a real time: a tick each
+const lamps = content.photos.filter((p) => [PHOTO.dig, PHOTO.headlamps, PHOTO.red].includes(p.id as never) && p.time.correction_source !== 'none');
+const lampGs = [...new Set(lamps.map((p) => Math.round(gAtMsOn('2025-03-20', Date.parse(p.time.corrected_utc)))))];
+function gAtMsOn(night: string, ms: number) {
+  return toG(night, (ms - signalOf(night).start) / 60000);
+}
+const presets = [
+  { g: gOf('2025-03-20', '22:20'), label: '20 March, 22:20' },
+  { g: storm, label: `The storm, ${dateOfG(storm)}, ${clockOfG(storm)}` },
+  { g: gOf('2025-03-22', '23:30'), label: '22 March, 23:30' },
+  { g: gOf('2025-03-23', '01:40'), label: '24 March, 01:40' },
+];
+const stormText = kpMax ? `The strongest storm of the trip, Kp ${kpMax.kp_thirds}` : 'The strongest storm of the trip';
+void RECORDS;
+---
+
+<div class:list={['band', `band--${kind}`]} data-sky-band={kind} data-g0={g0} style={`--band:${vh}vh`}>
+  <canvas class="band__still" data-band-still aria-hidden="true"></canvas>
+  {
+    kind === 'loop' ? (
+      <>
+        {/* Beat one. The section's small label is hidden visually in its favour (the page's style): the big
+            title is the label for the eye, the h2 for a screen reader. */}
+        <div class="band__intro">
+          <div class="band__title" data-band-title>
+            <p class="band__name" aria-hidden="true">The lights</p>
+            <p class="band__say" style="--d:0">This sky is drawn live in your browser, in JavaScript. No&nbsp;video,&nbsp;no&nbsp;stock.</p>
+            <p class="band__say" style="--d:1">
+              Its stars stand where they stood over Abisko on the nights I was there. Its aurora follows the magnetic field recorded minute by minute at the observatory in the village.
+            </p>
+            <p class="band__how" style="--d:2">
+              <a href="#colophon-sky" data-band-how aria-expanded="false" aria-controls="dial-about">How?</a>
+            </p>
+          </div>
+        </div>
+        {/* Beat two: the scrubber, pinned low on the screen. */}
+        <div class="band__cap band__cap--scrub" data-band-cap id="lights-scrub">
+          <p class="band__say band__say--scrub">Drag the line: the magnetic field at Abisko across my four nights. The sky above replays it.</p>
+          <p class="band__line" data-band-read>{readout(g0)}</p>
+          <div class="scrub" data-scrub data-gmax={G_MAX} data-storm={storm}>
+            <div class="scrub__bar">
+              <button type="button" class="scrub__play" data-scrub-play aria-pressed="true" aria-label="Pause the replay">
+                <svg viewBox="0 0 12 12" aria-hidden="true"><path class="scrub__icon-pause" d="M3 2h2v8H3zM7 2h2v8H7z" /><path class="scrub__icon-play" d="M3 1.8 10 6 3 10.2z" /></svg>
+              </button>
+              <button type="button" class="scrub__storm" data-scrub-go={storm}>{stormText}</button>
+              <span class="scrub__presets" data-scrub-presets hidden>
+                {presets.map((p) => (
+                  <button type="button" class="scrub__preset" data-scrub-go={p.g}>{p.label}</button>
+                ))}
+              </span>
+            </div>
+            <div
+              class="scrub__track"
+              data-scrub-track
+              role="slider"
+              tabindex="0"
+              aria-label="Minute of the four nights to replay, 20 to 24 March 2025"
+              aria-valuemin="0"
+              aria-valuemax={G_MAX}
+              aria-valuenow={Math.round(g0)}
+              aria-valuetext={readout(g0)}
+            >
+              <svg viewBox={`0 0 ${SW} ${SH}`} preserveAspectRatio="none" aria-hidden="true">
+                {stormBand && <rect class="scrub__stormband" x={stormBand.x0.toFixed(1)} y="0" width={(stormBand.x1 - stormBand.x0).toFixed(1)} height={SH} />}
+                <line class="scrub__zero" x1="0" y1={zero.toFixed(1)} x2={SW} y2={zero.toFixed(1)} />
+                {traces.map((d) => <path class="scrub__line" d={d} />)}
+                {NIGHT_KEYS.slice(1).map((_, k) => <line class="scrub__night" x1={sx((k + 1) * NL).toFixed(1)} y1="0" x2={sx((k + 1) * NL).toFixed(1)} y2={SH} />)}
+                {lampGs.map((g) => <line class="scrub__lamp" x1={sx(g).toFixed(1)} y1="0" x2={sx(g).toFixed(1)} y2="7" />)}
+              </svg>
+              <span class="scrub__stormmark" style={`left:${pct(storm)}`} aria-hidden="true">storm</span>
+              <span class="scrub__handle" data-scrub-handle style={`left:${pct(g0)}`} aria-hidden="true"></span>
+            </div>
+            <div class="scrub__labels" aria-hidden="true">
+              {nightLabels.map((l) => <span style={`left:${l.x}`}>{l.text}</span>)}
+            </div>
+          </div>
+        </div>
+      </>
+    ) : (
+      <div class="band__cap band__cap--end" data-band-cap>
+        <p class="band__say band__say--end">The night of 21 March, the strongest storm of the trip, replaying.</p>
+        <p class="band__back"><a href="#lights-scrub" data-band-back>Drag the night yourself</a></p>
+      </div>
+    )
+  }
+</div>
+
+<script>
+  // The title: its lines arrive one after another the first time it comes into view (if it is already in
+  // view at load, it is simply there).
+  const title = document.querySelector<HTMLElement>('[data-band-title]');
+  if (title && 'IntersectionObserver' in window && title.getBoundingClientRect().top > window.innerHeight * 0.6) {
+    title.dataset.wait = '';
+    const io = new IntersectionObserver(
+      (es) => {
+        if (!es.some((e) => e.isIntersecting)) return;
+        title.dataset.in = '';
+        io.disconnect();
+      },
+      { rootMargin: '0px 0px -40% 0px', threshold: 0.2 },
+    );
+    io.observe(title);
+  }
+
+  // The beats of the lights band, from the scroll: 1 while the title holds, 2 once the band has scrolled
+  // BEAT2 of a screen past the top of the view (the title leaves, the scrubber rises). The band's place
+  // is read once per layout change, never per scroll event.
+  const BEAT2 = 0.55;
+  const band = document.querySelector<HTMLElement>('[data-sky-band="loop"]');
+  if (band) {
+    let top = 0;
+    let vh = 1;
+    const measure = () => {
+      top = band.getBoundingClientRect().top + window.scrollY;
+      vh = window.innerHeight;
+    };
+    const beat = () => {
+      const b = (window.scrollY - top) / vh < BEAT2 ? '1' : '2';
+      if (band.dataset.beat !== b) band.dataset.beat = b;
+    };
+    let queued = false;
+    const onScroll = () => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => {
+        queued = false;
+        beat();
+      });
+    };
+    measure();
+    beat();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', () => (measure(), beat()), { passive: true });
+    window.addEventListener('load', () => (measure(), beat()));
+    if ('ResizeObserver' in window) new ResizeObserver(() => (measure(), beat())).observe(document.body);
+  }
+
+  // "Drag the night yourself": back up to the scrubber, smoothly, to the middle of beat two.
+  document.querySelector<HTMLAnchorElement>('[data-band-back]')?.addEventListener('click', (e) => {
+    if (!band) return;
+    e.preventDefault();
+    const still = matchMedia('(prefers-reduced-motion: reduce), (max-width: 767px)').matches;
+    const y = band.getBoundingClientRect().top + window.scrollY + (still ? band.offsetHeight - window.innerHeight : window.innerHeight * 0.85);
+    window.scrollTo({ top: Math.max(0, y), behavior: still ? 'auto' : 'smooth' });
+    const track = band.querySelector<HTMLElement>('[data-scrub-track]');
+    // the slider takes the focus once the page is there, for the keyboard
+    window.setTimeout(() => track?.focus({ preventScroll: true }), still ? 0 : 1200);
+  });
+
+  // "How?" opens and closes About this sky in the rail (the panel's own summary and Escape close it too;
+  // _PolarDial.astro). Where the rail does not show it, the link goes to the colophon's Sky entry.
+  const how = document.querySelector<HTMLAnchorElement>('[data-band-how]');
+  const about = document.querySelector<HTMLDetailsElement>('.rail__instrument .dial__about');
+  if (how && about) {
+    const sync = () => {
+      how.setAttribute('aria-expanded', String(about.open));
+      how.textContent = about.open ? 'Close' : 'How?';
+    };
+    about.addEventListener('toggle', sync);
+    how.addEventListener('click', (e) => {
+      if (!about.offsetParent) return;
+      e.preventDefault();
+      if (about.open) {
+        about.open = false;
+        return;
+      }
+      about.open = true;
+      about.querySelector('summary')?.focus({ preventScroll: true });
+      // the panel unfolds inside the pinned rail, which makes room for it (_PolarDial.astro): neither the page
+      // nor the rail scrolls
+      about.animate?.([{ opacity: 0.4 }, { opacity: 1 }], { duration: 600, easing: 'ease-out' });
+    });
+  }
+</script>
+
+<style>
+  .band {
+    position: relative;
+    height: var(--band);
+    min-height: 480px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    pointer-events: none;
+  }
+  .band__still {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    display: none;
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 22%), linear-gradient(to right, transparent 0, #000 40px), linear-gradient(to left, transparent 0, #000 40px);
+    -webkit-mask-composite: source-in;
+    mask-image: linear-gradient(to bottom, transparent 0%, #000 22%), linear-gradient(to right, transparent 0, #000 40px), linear-gradient(to left, transparent 0, #000 40px);
+    mask-composite: intersect;
+  }
+  /* The caption rides low on the screen, over the land under the skyline, while the band fills the view. */
+  .band__cap {
+    position: sticky;
+    bottom: max(18px, 2.6vh);
+    margin: 0 24px max(18px, 2.6vh);
+    display: grid;
+    gap: 3px;
+    font: 400 max(var(--room-label-min, 0px), 11px)/1.45 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    color: var(--ink-muted);
+    text-shadow: 0 0 8px rgb(0 0 0 / 0.7);
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 500ms ease, visibility 0s linear 500ms;
+    pointer-events: auto;
+  }
+  .band__cap[data-on] {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 500ms ease, visibility 0s;
+  }
+  .band__cap p {
+    margin: 0;
+  }
+  .band__line {
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink);
+    opacity: 0.86;
+    min-height: 1.45em;
+  }
+
+  /* --- the lights band: its two beats --- */
+  /* The scrubber's caption is always laid out (sticky, low on the screen); the beat shows one or the other.
+     Under reduced motion and on phones (the stills) both are simply there. */
+  .band--loop .band__cap {
+    opacity: 1;
+    visibility: visible;
+  }
+  @media (prefers-reduced-motion: no-preference) and (min-width: 768px) {
+    .band--loop .band__title,
+    .band--loop .band__cap {
+      transition: opacity 600ms ease, transform 900ms cubic-bezier(0.2, 0.7, 0.2, 1), visibility 0s;
+    }
+    .band--loop[data-beat='2'] .band__title {
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 500ms ease, visibility 0s linear 500ms;
+    }
+    .band--loop[data-beat='1'] .band__cap {
+      opacity: 0;
+      visibility: hidden;
+      transform: translateY(18px);
+      transition: opacity 400ms ease, transform 400ms ease, visibility 0s linear 400ms;
+    }
+    .band--loop[data-beat='2'] .band__cap {
+      transition-delay: 200ms;
+    }
+  }
+  .band__say--scrub {
+    max-width: 44em;
+    font-size: clamp(16px, 1.15vw, 19px);
+    margin-bottom: 4px !important;
+    color: var(--ink);
+  }
+  /* the ending: one quiet line and the way back up */
+  .band__cap--end {
+    gap: 6px;
+  }
+  .band__back {
+    font: 400 12px/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    letter-spacing: 0.04em;
+  }
+  .band__back a {
+    color: var(--ink);
+    text-decoration: none;
+    border-bottom: 1px solid color-mix(in oklab, #8ff0b0 55%, transparent);
+    padding-bottom: 1px;
+  }
+  .band__back a:hover,
+  .band__back a:focus-visible {
+    color: #c9ffd9;
+    outline: none;
+  }
+
+  /* --- the title moment (the loop band) --- */
+  .band__intro {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: min(130vh, calc(var(--band) - 90vh));
+    pointer-events: none;
+  }
+  .band__title {
+    position: sticky;
+    top: clamp(var(--nav-h, 54px), 13vh, 150px);
+    box-sizing: border-box;
+    max-width: min(640px, 58%);
+    margin: 0 24px;
+    padding: 0;
+    color: var(--ink);
+    pointer-events: auto;
+    isolation: isolate;
+  }
+  /* a soft dark veil behind the words, feathered to nothing, so they hold 4.5:1 over a bright arc */
+  .band__title::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: -22% -30% -26% -18%;
+    background: radial-gradient(closest-side, rgb(1 7 5 / 0.62), rgb(1 7 5 / 0.38) 55%, rgb(1 7 5 / 0) 100%);
+    pointer-events: none;
+  }
+  .band__title p {
+    margin: 0;
+  }
+  .band__name {
+    font: 400 clamp(60px, 6.4vw, 104px)/0.95 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
+    letter-spacing: -0.01em;
+    margin-bottom: clamp(18px, 3vh, 30px) !important;
+    text-shadow: 0 0 24px rgb(0 0 0 / 0.55);
+  }
+  .band__say {
+    max-width: 30em;
+    font: 400 clamp(18px, 1.45vw, 22px)/1.42 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
+    text-shadow: 0 0 12px rgb(0 0 0 / 0.75), 0 0 2px rgb(0 0 0 / 0.6);
+  }
+  .band__say + .band__say {
+    margin-top: 0.6em !important;
+  }
+  .band__how {
+    margin-top: 1.1em !important;
+    font: 400 13px/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    letter-spacing: 0.04em;
+  }
+  .band__how a {
+    color: var(--ink);
+    text-decoration: none;
+    border-bottom: 1px solid color-mix(in oklab, #8ff0b0 60%, transparent);
+    padding-bottom: 1px;
+  }
+  .band__how a:hover,
+  .band__how a:focus-visible {
+    color: #c9ffd9;
+    outline: none;
+  }
+  /* the lines arrive one after another once the title is in view (the script below); a simple fade, no
+     movement, so it runs under reduced motion too. Without the script everything is simply there. */
+  .band__title[data-wait] :is(.band__name, .band__say, .band__how) {
+    opacity: 0;
+  }
+  .band__title[data-in] :is(.band__name, .band__say, .band__how) {
+    opacity: 1;
+    transition: opacity 1100ms ease;
+  }
+  .band__title[data-in] :is(.band__say, .band__how) {
+    transition-delay: calc(700ms + var(--d) * 900ms);
+  }
+  /* the ending's one quiet line */
+  .band__say--end {
+    max-width: 40em;
+    font-size: clamp(16px, 1.2vw, 19px);
+    color: var(--ink);
+  }
+  @media (max-width: 959px) {
+    .band__title {
+      max-width: none;
+      margin: 0 16px;
+    }
+  }
+
+  /* --- the scrubber --- */
+  .scrub {
+    margin-top: 8px;
+    display: grid;
+    gap: 6px;
+  }
+  .scrub__bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+  }
+  .scrub button {
+    font: inherit;
+    color: var(--ink);
+    background: none;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+  }
+  .scrub__play {
+    display: inline-grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    border: 1px solid color-mix(in oklab, var(--ink) 40%, transparent) !important;
+  }
+  .scrub__play[hidden] {
+    display: none;
+  }
+  .scrub__play svg {
+    width: 10px;
+    height: 10px;
+    fill: currentColor;
+  }
+  .scrub__play[aria-pressed='true'] .scrub__icon-play,
+  .scrub__play[aria-pressed='false'] .scrub__icon-pause {
+    display: none;
+  }
+  .scrub__storm,
+  .scrub__preset {
+    border-bottom: 1px solid color-mix(in oklab, #ff9fb8 55%, transparent) !important;
+    padding-bottom: 1px !important;
+  }
+  .scrub__storm:hover,
+  .scrub__preset:hover,
+  .scrub button:focus-visible {
+    color: #ffd6e0;
+    outline: none;
+  }
+  .scrub__presets {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+  }
+  .scrub__presets[hidden] {
+    display: none;
+  }
+  .scrub__track {
+    position: relative;
+    height: 76px;
+    cursor: ew-resize;
+    touch-action: pan-y;
+    outline: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .scrub__track:focus-visible {
+    box-shadow: 0 0 0 1px color-mix(in oklab, #8ff0b0 55%, transparent);
+    border-radius: 3px;
+  }
+  .scrub__track svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+  .scrub__line {
+    fill: none;
+    stroke: #f1e4c8;
+    stroke-opacity: 0.85;
+    stroke-width: 1.1;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+  }
+  .scrub__zero {
+    stroke: color-mix(in oklab, #f1e4c8 22%, transparent);
+    stroke-width: 0.7;
+    vector-effect: non-scaling-stroke;
+  }
+  .scrub__night {
+    stroke: color-mix(in oklab, #f1e4c8 34%, transparent);
+    stroke-width: 0.8;
+    vector-effect: non-scaling-stroke;
+  }
+  .scrub__lamp {
+    stroke: var(--accent, #f1e4c8);
+    stroke-width: 1.6;
+    vector-effect: non-scaling-stroke;
+  }
+  .scrub__stormband {
+    fill: #ff7aa0;
+    fill-opacity: 0.1;
+  }
+  .scrub__stormmark {
+    position: absolute;
+    top: -15px;
+    transform: translateX(-50%);
+    font-size: max(var(--room-label-min, 0px), 9.5px);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #ffb3c6;
+    opacity: 0.85;
+    pointer-events: none;
+  }
+  .scrub__handle {
+    position: absolute;
+    top: -4px;
+    bottom: -4px;
+    width: 0;
+    border-left: 1.5px solid #8ff0b0;
+    pointer-events: none;
+  }
+  .scrub__handle::after {
+    content: '';
+    position: absolute;
+    left: -6px;
+    bottom: -5px;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #8ff0b0;
+    box-shadow: 0 0 10px rgb(143 240 176 / 0.6);
+  }
+  .scrub__labels {
+    position: relative;
+    height: 1.45em;
+  }
+  .scrub__labels span {
+    position: absolute;
+    transform: translateX(-50%);
+    white-space: nowrap;
+  }
+  @media (max-width: 959px) {
+    .band__cap {
+      margin-left: 16px;
+      margin-right: 16px;
+    }
+  }
+  /* Stills (reduced motion, phones): a screen of sky, not a long run of it. */
+  @media (prefers-reduced-motion: reduce), (max-width: 767px) {
+    .band {
+      height: auto;
+      min-height: max(86vh, 520px);
+    }
+    .band--loop {
+      justify-content: space-between;
+      /* the title above, the scrubber below, and a screen of sky between them */
+      min-height: max(150vh, 980px);
+    }
+    .band__intro {
+      position: relative;
+      height: auto;
+      padding-top: clamp(48px, 10vh, 120px);
+      margin-bottom: 32px;
+    }
+    .band__title {
+      position: relative;
+      top: auto;
+    }
+    .band__cap {
+      position: relative;
+      bottom: auto;
+      opacity: 1;
+      visibility: visible;
+    }
+  }
+  @media (max-width: 767px) {
+    .scrub__track {
+      height: 64px;
+    }
+    .scrub__labels span {
+      font-size: max(var(--room-label-min, 0px), 9.5px);
+    }
+  }
+</style>

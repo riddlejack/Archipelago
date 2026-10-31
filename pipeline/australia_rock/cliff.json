@@ -1,0 +1,2220 @@
+{
+ "$comment": "cliff.py: the mainland cliff in the cover, from where it enters at the right edge (about 135 m from the vantage) to the\npromontory where it leaves the frame (about 250 m), as lines and features in world terms.\n\nPhoto lines are hand-traced on zoomed crops of the 3200 px cover (points below), densified every 4 px and cast from the\nsolved camera to the VCDEM 2021 'filled' surface. The survey's own brink and foot come from the 'filled' grid: at each 5 m\nstation along the photographed foot, a profile along the face's outward normal; brink = the landward end of the steep\n(>45 deg) part, foot = its seaward end. Where the photographed brink disagrees with the survey's, both are given.\nWrites cliff.json.",
+ "summary": {
+  "extent": "about 110 m of face, from the promontory where it leaves the frame (252 m from the vantage, -38.66282, 143.10163) east to where it leaves the frame's right edge (about 140 m from the vantage); the 35 m of cliff between that and the vantage are outside the frame",
+  "face_bearing": "the face looks 190-203 deg (SSW) along its western 80 m and 214-216 deg along the eastern 25 m; the bend at station 85 m (the slump's east end) reads 135 deg and is the traced line's kink, not a face",
+  "brink": "the photographed top of the limestone face is level at 43.1-44.5 m AHD (falls 1.4 m eastward); the survey's steep edge tops out at 44-54 m, 0.6-5.6 m landward: the survey merges the 2-3 m brown cap and the steep heath bank above it into the face (the 'slumped bank'). Use the photographed line for the limestone and put the bank above it",
+  "foot": "the face meets the beach at 3.5-4.9 m AHD; behind the slump (stations 50-85 m) the line given is the slump's foot on the beach, and the face's own foot is hidden",
+  "cap": "a dark red-brown band 2.0-2.9 m thick sits directly on the limestone (44.4 to 47 m) over the western 60 m, thinning to 0.6-0.8 m toward the vantage; above it a paler brown band at about 48-49.5 m, then the heath bank to 50-52 m. The whole brown bank is up to about 5 m (Gallagher: Hesse Clay 1-5 m). The bank above the brink is steep (7 m rise over 4-5 m) with a ragged soil-slip edge where the heath begins. Ray-cast heights, +-0.5 m",
+  "not_read": "how far the alcove's overhang reaches in (its back is in deep shade and the survey cannot hold an overhang); the face below the slump; anything on the face under 0.3 m (1 px is 4-6 cm here, but the webp's softness limits detail to about 0.3 m)"
+ },
+ "stations_every_5m_from_promontory": [
+  {
+   "station_m": 0.0,
+   "foot_lat_lon": [
+    -38.6628164,
+    143.101587
+   ],
+   "foot_m_ahd": 4.7,
+   "foot_kind": "face",
+   "face_bearing_deg": 196.5,
+   "photo_brink_lat_lon": [
+    -38.662752,
+    143.1016125
+   ],
+   "photo_brink_m_ahd": 44.5,
+   "photo_brink_px": [
+    2156,
+    646
+   ],
+   "survey_brink_lat_lon": [
+    -38.6627084,
+    143.1016278
+   ],
+   "survey_brink_m_ahd": 54.0,
+   "survey_foot_lat_lon": [
+    -38.6628207,
+    143.1015854
+   ],
+   "survey_foot_m_ahd": 3.6,
+   "photo_brink_offset_from_survey_brink_m": 5.0,
+   "range_from_vantage_m": 252.1
+  },
+  {
+   "station_m": 5.0,
+   "foot_lat_lon": [
+    -38.662829,
+    143.1016418
+   ],
+   "foot_m_ahd": 4.9,
+   "foot_kind": "face",
+   "face_bearing_deg": 199.1,
+   "photo_brink_lat_lon": [
+    -38.662757,
+    143.1016715
+   ],
+   "photo_brink_m_ahd": 44.5,
+   "photo_brink_px": [
+    2200,
+    647
+   ],
+   "survey_brink_lat_lon": [
+    -38.6627098,
+    143.1016943
+   ],
+   "survey_brink_m_ahd": 54.0,
+   "survey_foot_lat_lon": [
+    -38.6628375,
+    143.101638
+   ],
+   "survey_foot_m_ahd": 3.4,
+   "photo_brink_offset_from_survey_brink_m": 5.6,
+   "range_from_vantage_m": 247.3
+  },
+  {
+   "station_m": 10.0,
+   "foot_lat_lon": [
+    -38.6628418,
+    143.1016967
+   ],
+   "foot_m_ahd": 4.7,
+   "foot_kind": "face",
+   "face_bearing_deg": 198.8,
+   "photo_brink_lat_lon": [
+    -38.6627648,
+    143.1017292
+   ],
+   "photo_brink_m_ahd": 44.4,
+   "photo_brink_px": [
+    2240,
+    647
+   ],
+   "survey_brink_lat_lon": [
+    -38.662731,
+    143.1017449
+   ],
+   "survey_brink_m_ahd": 52.3,
+   "survey_foot_lat_lon": [
+    -38.6628418,
+    143.1016967
+   ],
+   "survey_foot_m_ahd": 4.1,
+   "photo_brink_offset_from_survey_brink_m": 4.0,
+   "range_from_vantage_m": 242.5
+  },
+  {
+   "station_m": 15.0,
+   "foot_lat_lon": [
+    -38.6628599,
+    143.101749
+   ],
+   "foot_m_ahd": 4.7,
+   "foot_kind": "face",
+   "face_bearing_deg": 201.4,
+   "photo_brink_lat_lon": [
+    -38.6627826,
+    143.1017914
+   ],
+   "photo_brink_m_ahd": 44.5,
+   "photo_brink_px": [
+    2268,
+    647
+   ],
+   "survey_brink_lat_lon": [
+    -38.6627508,
+    143.1018036
+   ],
+   "survey_brink_m_ahd": 51.4,
+   "survey_foot_lat_lon": [
+    -38.662864,
+    143.1017469
+   ],
+   "survey_foot_m_ahd": 3.3,
+   "photo_brink_offset_from_survey_brink_m": 3.7,
+   "range_from_vantage_m": 237.6
+  },
+  {
+   "station_m": 20.0,
+   "foot_lat_lon": [
+    -38.6628757,
+    143.1018023
+   ],
+   "foot_m_ahd": 4.6,
+   "foot_kind": "face",
+   "face_bearing_deg": 200.5,
+   "photo_brink_lat_lon": [
+    -38.6627905,
+    143.1018455
+   ],
+   "photo_brink_m_ahd": 44.5,
+   "photo_brink_px": [
+    2308,
+    648
+   ],
+   "survey_brink_lat_lon": [
+    -38.6627533,
+    143.1018606
+   ],
+   "survey_brink_m_ahd": 52.3,
+   "survey_foot_lat_lon": [
+    -38.6628799,
+    143.1018003
+   ],
+   "survey_foot_m_ahd": 4.0,
+   "photo_brink_offset_from_survey_brink_m": 4.3,
+   "range_from_vantage_m": 232.7
+  },
+  {
+   "station_m": 25.0,
+   "foot_lat_lon": [
+    -38.6628897,
+    143.1018565
+   ],
+   "foot_m_ahd": 4.3,
+   "foot_kind": "face",
+   "face_bearing_deg": 202.7,
+   "photo_brink_lat_lon": [
+    -38.6628019,
+    143.1019039
+   ],
+   "photo_brink_m_ahd": 44.4,
+   "photo_brink_px": [
+    2348,
+    648
+   ],
+   "survey_brink_lat_lon": [
+    -38.6627733,
+    143.1019184
+   ],
+   "survey_brink_m_ahd": 50.9,
+   "survey_foot_lat_lon": [
+    -38.6628856,
+    143.1018587
+   ],
+   "survey_foot_m_ahd": 4.9,
+   "photo_brink_offset_from_survey_brink_m": 3.4,
+   "range_from_vantage_m": 227.9
+  },
+  {
+   "station_m": 30.0,
+   "foot_lat_lon": [
+    -38.6629083,
+    143.1019086
+   ],
+   "foot_m_ahd": 4.6,
+   "foot_kind": "face",
+   "face_bearing_deg": 202.8,
+   "photo_brink_lat_lon": [
+    -38.662809,
+    143.1019633
+   ],
+   "photo_brink_m_ahd": 44.3,
+   "photo_brink_px": [
+    2400,
+    650
+   ],
+   "survey_brink_lat_lon": [
+    -38.6627755,
+    143.1019798
+   ],
+   "survey_brink_m_ahd": 51.5,
+   "survey_foot_lat_lon": [
+    -38.6629083,
+    143.1019086
+   ],
+   "survey_foot_m_ahd": 4.6,
+   "photo_brink_offset_from_survey_brink_m": 4.0,
+   "range_from_vantage_m": 223.0
+  },
+  {
+   "station_m": 35.0,
+   "foot_lat_lon": [
+    -38.6629271,
+    143.1019607
+   ],
+   "foot_m_ahd": 4.9,
+   "foot_kind": "face",
+   "face_bearing_deg": 200.2,
+   "photo_brink_lat_lon": [
+    -38.6628175,
+    143.1020125
+   ],
+   "photo_brink_m_ahd": 44.3,
+   "photo_brink_px": [
+    2440,
+    650
+   ],
+   "survey_brink_lat_lon": [
+    -38.6627792,
+    143.1020302
+   ],
+   "survey_brink_m_ahd": 51.9,
+   "survey_foot_lat_lon": [
+    -38.6629271,
+    143.1019607
+   ],
+   "survey_foot_m_ahd": 4.9,
+   "photo_brink_offset_from_survey_brink_m": 4.5,
+   "range_from_vantage_m": 218.0
+  },
+  {
+   "station_m": 40.0,
+   "foot_lat_lon": [
+    -38.6629395,
+    143.1020158
+   ],
+   "foot_m_ahd": 4.3,
+   "foot_kind": "face",
+   "face_bearing_deg": 196.6,
+   "photo_brink_lat_lon": [
+    -38.6628232,
+    143.1020616
+   ],
+   "photo_brink_m_ahd": 44.2,
+   "photo_brink_px": [
+    2488,
+    651
+   ],
+   "survey_brink_lat_lon": [
+    -38.6627971,
+    143.1020699
+   ],
+   "survey_brink_m_ahd": 50.5,
+   "survey_foot_lat_lon": [
+    -38.6629309,
+    143.1020191
+   ],
+   "survey_foot_m_ahd": 4.8,
+   "photo_brink_offset_from_survey_brink_m": 3.0,
+   "range_from_vantage_m": 213.2
+  },
+  {
+   "station_m": 45.0,
+   "foot_lat_lon": [
+    -38.6629526,
+    143.1020708
+   ],
+   "foot_m_ahd": 3.7,
+   "foot_kind": "face",
+   "face_bearing_deg": 200.7,
+   "photo_brink_lat_lon": [
+    -38.6628269,
+    143.1021328
+   ],
+   "photo_brink_m_ahd": 44.1,
+   "photo_brink_px": [
+    2572,
+    654
+   ],
+   "survey_brink_lat_lon": [
+    -38.6628177,
+    143.1021358
+   ],
+   "survey_brink_m_ahd": 49.2,
+   "survey_foot_lat_lon": [
+    -38.6629273,
+    143.102083
+   ],
+   "survey_foot_m_ahd": 4.8,
+   "photo_brink_offset_from_survey_brink_m": 1.0,
+   "range_from_vantage_m": 208.5
+  },
+  {
+   "station_m": 50.0,
+   "foot_lat_lon": [
+    -38.6629706,
+    143.1021235
+   ],
+   "foot_m_ahd": 3.7,
+   "foot_kind": "slump",
+   "face_bearing_deg": 200.4,
+   "photo_brink_lat_lon": [
+    -38.6628274,
+    143.1021912
+   ],
+   "photo_brink_m_ahd": 43.9,
+   "photo_brink_px": [
+    2652,
+    656
+   ],
+   "survey_brink_lat_lon": [
+    -38.6628185,
+    143.1021954
+   ],
+   "survey_brink_m_ahd": 49.6,
+   "survey_foot_lat_lon": [
+    -38.6629072,
+    143.1021534
+   ],
+   "survey_foot_m_ahd": 8.0,
+   "photo_brink_offset_from_survey_brink_m": 1.0,
+   "range_from_vantage_m": 203.5
+  },
+  {
+   "station_m": 55.0,
+   "foot_lat_lon": [
+    -38.662983,
+    143.1021786
+   ],
+   "foot_m_ahd": 3.8,
+   "foot_kind": "slump",
+   "face_bearing_deg": 195.2,
+   "photo_brink_lat_lon": [
+    -38.6628328,
+    143.1022299
+   ],
+   "photo_brink_m_ahd": 43.8,
+   "photo_brink_px": [
+    2696,
+    657
+   ],
+   "survey_brink_lat_lon": [
+    -38.6628178,
+    143.1022357
+   ],
+   "survey_brink_m_ahd": 49.9,
+   "survey_foot_lat_lon": [
+    -38.6629526,
+    143.1021891
+   ],
+   "survey_foot_m_ahd": 6.4,
+   "photo_brink_offset_from_survey_brink_m": 1.7,
+   "range_from_vantage_m": 198.8
+  },
+  {
+   "station_m": 60.0,
+   "foot_lat_lon": [
+    -38.6629933,
+    143.1022345
+   ],
+   "foot_m_ahd": 3.8,
+   "foot_kind": "slump",
+   "face_bearing_deg": 190.6,
+   "photo_brink_lat_lon": [
+    -38.6628416,
+    143.1022723
+   ],
+   "photo_brink_m_ahd": 43.8,
+   "photo_brink_px": [
+    2740,
+    658
+   ],
+   "survey_brink_lat_lon": [
+    -38.6628207,
+    143.1022759
+   ],
+   "survey_brink_m_ahd": 49.1,
+   "survey_foot_lat_lon": [
+    -38.6629712,
+    143.1022398
+   ],
+   "survey_foot_m_ahd": 5.4,
+   "photo_brink_offset_from_survey_brink_m": 2.3,
+   "range_from_vantage_m": 194.2
+  },
+  {
+   "station_m": 65.0,
+   "foot_lat_lon": [
+    -38.6630011,
+    143.1022911
+   ],
+   "foot_m_ahd": 3.6,
+   "foot_kind": "slump",
+   "face_bearing_deg": 191.9,
+   "photo_brink_lat_lon": [
+    -38.6628531,
+    143.1023322
+   ],
+   "photo_brink_m_ahd": 43.7,
+   "photo_brink_px": [
+    2808,
+    660
+   ],
+   "survey_brink_lat_lon": [
+    -38.6628425,
+    143.1023338
+   ],
+   "survey_brink_m_ahd": 48.1,
+   "survey_foot_lat_lon": [
+    -38.6629747,
+    143.1022982
+   ],
+   "survey_foot_m_ahd": 5.0,
+   "photo_brink_offset_from_survey_brink_m": 1.2,
+   "range_from_vantage_m": 189.6
+  },
+  {
+   "station_m": 70.0,
+   "foot_lat_lon": [
+    -38.663011,
+    143.1023472
+   ],
+   "foot_m_ahd": 3.5,
+   "foot_kind": "slump",
+   "face_bearing_deg": 193.2,
+   "photo_brink_lat_lon": [
+    -38.6628728,
+    143.1023828
+   ],
+   "photo_brink_m_ahd": 43.8,
+   "photo_brink_px": [
+    2844,
+    660
+   ],
+   "survey_brink_lat_lon": [
+    -38.6628619,
+    143.1023918
+   ],
+   "survey_brink_m_ahd": 48.2,
+   "survey_foot_lat_lon": [
+    -38.6629759,
+    143.1023577
+   ],
+   "survey_foot_m_ahd": 4.8,
+   "photo_brink_offset_from_survey_brink_m": 1.4,
+   "range_from_vantage_m": 185.1
+  },
+  {
+   "station_m": 75.0,
+   "foot_lat_lon": [
+    -38.6630216,
+    143.102403
+   ],
+   "foot_m_ahd": 3.5,
+   "foot_kind": "slump",
+   "face_bearing_deg": 189.3,
+   "photo_brink_lat_lon": [
+    -38.6628914,
+    143.1024305
+   ],
+   "photo_brink_m_ahd": 43.8,
+   "photo_brink_px": [
+    2880,
+    661
+   ],
+   "survey_brink_lat_lon": [
+    -38.6628838,
+    143.1024319
+   ],
+   "survey_brink_m_ahd": 47.0,
+   "survey_foot_lat_lon": [
+    -38.6629727,
+    143.1024132
+   ],
+   "survey_foot_m_ahd": 6.9,
+   "photo_brink_offset_from_survey_brink_m": 0.8,
+   "range_from_vantage_m": 180.5
+  },
+  {
+   "station_m": 80.0,
+   "foot_lat_lon": [
+    -38.6630242,
+    143.1024603
+   ],
+   "foot_m_ahd": 3.6,
+   "foot_kind": "slump",
+   "face_bearing_deg": 180.1,
+   "photo_brink_lat_lon": [
+    -38.6629005,
+    143.1024591
+   ],
+   "photo_brink_m_ahd": 43.8,
+   "photo_brink_px": [
+    2908,
+    662
+   ],
+   "survey_brink_lat_lon": [
+    -38.6628891,
+    143.1024606
+   ],
+   "survey_brink_m_ahd": 46.4,
+   "survey_foot_lat_lon": [
+    -38.6629567,
+    143.1024605
+   ],
+   "survey_foot_m_ahd": 8.8,
+   "photo_brink_offset_from_survey_brink_m": 1.3,
+   "range_from_vantage_m": 176.3
+  },
+  {
+   "station_m": 85.0,
+   "foot_lat_lon": [
+    -38.6630099,
+    143.1025132
+   ],
+   "foot_m_ahd": 3.5,
+   "foot_kind": "slump",
+   "face_bearing_deg": 135.2,
+   "photo_brink_lat_lon": [
+    -38.6628468,
+    143.1023079
+   ],
+   "photo_brink_m_ahd": 43.7,
+   "photo_brink_px": [
+    2784,
+    659
+   ],
+   "survey_brink_lat_lon": [
+    -38.6628212,
+    143.1022745
+   ],
+   "survey_brink_m_ahd": 49.0,
+   "survey_foot_lat_lon": [
+    -38.6629523,
+    143.1024404
+   ],
+   "survey_foot_m_ahd": 9.6,
+   "photo_brink_offset_from_survey_brink_m": 4.1,
+   "range_from_vantage_m": 173.7
+  },
+  {
+   "station_m": 90.0,
+   "foot_lat_lon": [
+    -38.6630142,
+    143.1025573
+   ],
+   "foot_m_ahd": 3.8,
+   "foot_kind": "face",
+   "face_bearing_deg": 214.2,
+   "photo_brink_lat_lon": [
+    -38.662955,
+    143.1026076
+   ],
+   "photo_brink_m_ahd": 43.1,
+   "photo_brink_px": [
+    3050,
+    688
+   ],
+   "survey_brink_lat_lon": [
+    -38.6629509,
+    143.1026122
+   ],
+   "survey_brink_m_ahd": 44.2,
+   "survey_foot_lat_lon": [
+    -38.663003,
+    143.102567
+   ],
+   "survey_foot_m_ahd": 5.1,
+   "photo_brink_offset_from_survey_brink_m": 0.6,
+   "range_from_vantage_m": 170.4
+  },
+  {
+   "station_m": 95.0,
+   "foot_lat_lon": [
+    -38.6630405,
+    143.102604
+   ],
+   "foot_m_ahd": 4.2,
+   "foot_kind": "face",
+   "face_bearing_deg": 215.7,
+   "photo_brink_lat_lon": [
+    -38.662979,
+    143.1026611
+   ],
+   "photo_brink_m_ahd": 43.2,
+   "photo_brink_px": [
+    3095,
+    689
+   ],
+   "survey_brink_lat_lon": [
+    -38.6629746,
+    143.1026642
+   ],
+   "survey_brink_m_ahd": 44.6,
+   "survey_foot_lat_lon": [
+    -38.6630405,
+    143.102604
+   ],
+   "survey_foot_m_ahd": 4.3,
+   "photo_brink_offset_from_survey_brink_m": 0.6,
+   "range_from_vantage_m": 165.5
+  },
+  {
+   "station_m": 100.0,
+   "foot_lat_lon": [
+    -38.6630671,
+    143.1026502
+   ],
+   "foot_m_ahd": 4.8,
+   "foot_kind": "face",
+   "face_bearing_deg": 215.8,
+   "photo_brink_lat_lon": [
+    -38.6629962,
+    143.1027172
+   ],
+   "photo_brink_m_ahd": 43.1,
+   "photo_brink_px": [
+    3174,
+    693
+   ],
+   "survey_brink_lat_lon": [
+    -38.6629831,
+    143.1027275
+   ],
+   "survey_brink_m_ahd": 45.4,
+   "survey_foot_lat_lon": [
+    -38.6630671,
+    143.1026502
+   ],
+   "survey_foot_m_ahd": 4.7,
+   "photo_brink_offset_from_survey_brink_m": 1.7,
+   "range_from_vantage_m": 160.5
+  },
+  {
+   "station_m": 105.0,
+   "foot_lat_lon": [
+    -38.663093,
+    143.1026972
+   ],
+   "foot_m_ahd": 4.9,
+   "foot_kind": "face",
+   "face_bearing_deg": 215.5,
+   "photo_brink_lat_lon": [
+    -38.6630001,
+    143.1027322
+   ],
+   "photo_brink_m_ahd": 43.1,
+   "photo_brink_px": [
+    3199,
+    695
+   ],
+   "survey_brink_lat_lon": [
+    -38.6629977,
+    143.102784
+   ],
+   "survey_brink_m_ahd": 45.3,
+   "survey_foot_lat_lon": [
+    -38.6630893,
+    143.1027005
+   ],
+   "survey_foot_m_ahd": 5.3,
+   "photo_brink_offset_from_survey_brink_m": 2.8,
+   "range_from_vantage_m": 155.5
+  }
+ ],
+ "features": [
+  {
+   "feature": "dark seep stain and recess, upper-left of the face",
+   "px_box": [
+    2230,
+    700,
+    2400,
+    1000
+   ],
+   "centre_lat_lon": [
+    -38.6628331,
+    143.1019358
+   ],
+   "centre_m_ahd": 34.4,
+   "top_m_ahd": 41.8,
+   "bottom_m_ahd": 27.0,
+   "along_face_extent_m": 27.9,
+   "range_m": 225.7,
+   "note": "dark grey-black seep stain spreading from a recess; the recess at (2240-2330, 820-920) is a shallow cave-like hollow"
+  },
+  {
+   "feature": "gully notching the brink",
+   "px_box": [
+    2935,
+    650,
+    2990,
+    800
+   ],
+   "centre_lat_lon": [
+    -38.66291,
+    143.1025033
+   ],
+   "centre_m_ahd": 41.5,
+   "top_m_ahd": 44.2,
+   "bottom_m_ahd": 38.8,
+   "along_face_extent_m": 8.4,
+   "range_m": 181.6,
+   "note": "a dark vertical cleft through the cap and top of the face; the brink steps down 1.5 m across it"
+  },
+  {
+   "feature": "pale bed and overhang (gold-to-grey change)",
+   "px_box": [
+    2280,
+    1035,
+    2900,
+    1110
+   ],
+   "centre_lat_lon": [
+    -38.6628554,
+    143.102202
+   ],
+   "centre_m_ahd": 25.3,
+   "top_m_ahd": 27.0,
+   "bottom_m_ahd": 23.7,
+   "along_face_extent_m": 51.3,
+   "range_m": 205.6,
+   "note": "pale cream bed 2-3 m thick with an overhang under it along most of the face"
+  },
+  {
+   "feature": "alcove: overhang and cave above the green slump",
+   "px_box": [
+    2250,
+    1150,
+    2760,
+    1340
+   ],
+   "centre_lat_lon": [
+    -38.6628679,
+    143.1021593
+   ],
+   "centre_m_ahd": 16.9,
+   "top_m_ahd": 21.2,
+   "bottom_m_ahd": 12.9,
+   "along_face_extent_m": 42.3,
+   "range_m": 207.7,
+   "note": "concave alcove in the lower third; its roof overhangs the slump; the back is in deep shade"
+  },
+  {
+   "feature": "green slump at the foot",
+   "px_box": [
+    2200,
+    1290,
+    2770,
+    1755
+   ],
+   "centre_lat_lon": [
+    -38.6629612,
+    143.1022962
+   ],
+   "centre_m_ahd": 7.3,
+   "top_m_ahd": 14.8,
+   "bottom_m_ahd": 3.2,
+   "along_face_extent_m": 61.6,
+   "range_m": 191.9,
+   "note": "dark green shrub mound on a talus slump, filling the alcove's mouth and spilling onto the beach"
+  },
+  {
+   "feature": "flowstone shawls and seep streaks",
+   "px_box": [
+    2780,
+    1150,
+    2920,
+    1650
+   ],
+   "centre_lat_lon": [
+    -38.6629551,
+    143.1025164
+   ],
+   "centre_m_ahd": 16.3,
+   "top_m_ahd": 25.2,
+   "bottom_m_ahd": 9.0,
+   "along_face_extent_m": 29.3,
+   "range_m": 177.4,
+   "note": "pale grey-white vertical streaks (tufa/flowstone) with dark seep lines in the lower third"
+  },
+  {
+   "feature": "green on face ledges, right",
+   "px_box": [
+    2855,
+    1165,
+    2950,
+    1280
+   ],
+   "centre_lat_lon": [
+    -38.6629781,
+    143.1025786
+   ],
+   "centre_m_ahd": 24.0,
+   "top_m_ahd": 25.6,
+   "bottom_m_ahd": 22.2,
+   "along_face_extent_m": 17.0,
+   "range_m": 171.7,
+   "note": "green clumps on ledges just under the overhang line"
+  },
+  {
+   "feature": "green on face ledges, far right",
+   "px_box": [
+    3080,
+    1195,
+    3165,
+    1270
+   ],
+   "centre_lat_lon": [
+    -38.6630412,
+    143.1027651
+   ],
+   "centre_m_ahd": 26.5,
+   "top_m_ahd": 27.7,
+   "bottom_m_ahd": 25.4,
+   "along_face_extent_m": 5.9,
+   "range_m": 154.9,
+   "note": "green clumps on a ledge"
+  },
+  {
+   "feature": "green ledges near the vantage",
+   "px_box": [
+    2880,
+    1480,
+    3200,
+    1950
+   ],
+   "centre_lat_lon": [
+    -38.6631106,
+    143.1028212
+   ],
+   "centre_m_ahd": 13.1,
+   "top_m_ahd": 18.5,
+   "bottom_m_ahd": 7.5,
+   "along_face_extent_m": 34.2,
+   "range_m": 146.1,
+   "note": "green shrubs on ledges and a lower slump on the near face"
+  },
+  {
+   "feature": "promontory foot overhang",
+   "px_box": [
+    2010,
+    1240,
+    2110,
+    1335
+   ],
+   "centre_lat_lon": [
+    -38.6628167,
+    143.1016318
+   ],
+   "centre_m_ahd": 7.2,
+   "top_m_ahd": 9.8,
+   "bottom_m_ahd": 5.0,
+   "along_face_extent_m": 23.9,
+   "range_m": 248.7,
+   "note": "the promontory's foot is undercut: shaded recesses and a notch at beach level"
+  },
+  {
+   "feature": "brown cap",
+   "px_box": [
+    2030,
+    596,
+    2900,
+    660
+   ],
+   "centre_lat_lon": [
+    -38.6628174,
+    143.102032
+   ],
+   "centre_m_ahd": 45.4,
+   "top_m_ahd": 46.9,
+   "bottom_m_ahd": 43.9,
+   "along_face_extent_m": 39.6,
+   "range_m": 219.9,
+   "note": "the red-brown Hesse Clay / soil cap above the limestone face"
+  }
+ ],
+ "cap": [
+  {
+   "u": 2100,
+   "cap_top_m_ahd": 47.5,
+   "cap_base_m_ahd": 44.7,
+   "thickness_m": 2.9
+  },
+  {
+   "u": 2300,
+   "cap_top_m_ahd": 46.9,
+   "cap_base_m_ahd": 44.5,
+   "thickness_m": 2.5
+  },
+  {
+   "u": 2500,
+   "cap_top_m_ahd": 46.2,
+   "cap_base_m_ahd": 44.2,
+   "thickness_m": 2.0
+  },
+  {
+   "u": 2700,
+   "cap_top_m_ahd": 44.6,
+   "cap_base_m_ahd": 43.8,
+   "thickness_m": 0.8
+  },
+  {
+   "u": 2900,
+   "cap_top_m_ahd": 44.4,
+   "cap_base_m_ahd": 43.8,
+   "thickness_m": 0.6
+  },
+  {
+   "u": 3100,
+   "cap_top_m_ahd": 43.8,
+   "cap_base_m_ahd": 43.2,
+   "thickness_m": 0.6
+  }
+ ],
+ "brink_line": [
+  {
+   "px": [
+    2072.0,
+    643.1
+   ],
+   "lat_lon": [
+    -38.6627342,
+    143.1014757
+   ],
+   "m_ahd": 44.74
+  },
+  {
+   "px": [
+    2092.0,
+    644.4
+   ],
+   "lat_lon": [
+    -38.6627396,
+    143.1015117
+   ],
+   "m_ahd": 44.66
+  },
+  {
+   "px": [
+    2112.0,
+    645.2
+   ],
+   "lat_lon": [
+    -38.662752,
+    143.1015609
+   ],
+   "m_ahd": 44.64
+  },
+  {
+   "px": [
+    2132.0,
+    645.6
+   ],
+   "lat_lon": [
+    -38.6627523,
+    143.1015853
+   ],
+   "m_ahd": 44.6
+  },
+  {
+   "px": [
+    2152.0,
+    646.0
+   ],
+   "lat_lon": [
+    -38.6627521,
+    143.101608
+   ],
+   "m_ahd": 44.56
+  },
+  {
+   "px": [
+    2172.0,
+    646.4
+   ],
+   "lat_lon": [
+    -38.6627526,
+    143.1016319
+   ],
+   "m_ahd": 44.52
+  },
+  {
+   "px": [
+    2192.0,
+    646.8
+   ],
+   "lat_lon": [
+    -38.6627551,
+    143.101659
+   ],
+   "m_ahd": 44.49
+  },
+  {
+   "px": [
+    2212.0,
+    647.1
+   ],
+   "lat_lon": [
+    -38.6627597,
+    143.1016896
+   ],
+   "m_ahd": 44.47
+  },
+  {
+   "px": [
+    2232.0,
+    647.3
+   ],
+   "lat_lon": [
+    -38.6627635,
+    143.1017183
+   ],
+   "m_ahd": 44.45
+  },
+  {
+   "px": [
+    2252.0,
+    647.5
+   ],
+   "lat_lon": [
+    -38.6627692,
+    143.1017499
+   ],
+   "m_ahd": 44.45
+  },
+  {
+   "px": [
+    2272.0,
+    647.7
+   ],
+   "lat_lon": [
+    -38.6627833,
+    143.1017966
+   ],
+   "m_ahd": 44.48
+  },
+  {
+   "px": [
+    2292.0,
+    647.9
+   ],
+   "lat_lon": [
+    -38.6627867,
+    143.1018228
+   ],
+   "m_ahd": 44.46
+  },
+  {
+   "px": [
+    2312.0,
+    648.2
+   ],
+   "lat_lon": [
+    -38.6627914,
+    143.101851
+   ],
+   "m_ahd": 44.45
+  },
+  {
+   "px": [
+    2332.0,
+    648.6
+   ],
+   "lat_lon": [
+    -38.6627969,
+    143.10188
+   ],
+   "m_ahd": 44.43
+  },
+  {
+   "px": [
+    2352.0,
+    649.0
+   ],
+   "lat_lon": [
+    -38.6628026,
+    143.1019088
+   ],
+   "m_ahd": 44.41
+  },
+  {
+   "px": [
+    2372.0,
+    649.4
+   ],
+   "lat_lon": [
+    -38.6628058,
+    143.1019328
+   ],
+   "m_ahd": 44.39
+  },
+  {
+   "px": [
+    2392.0,
+    649.8
+   ],
+   "lat_lon": [
+    -38.662808,
+    143.1019545
+   ],
+   "m_ahd": 44.36
+  },
+  {
+   "px": [
+    2412.0,
+    650.2
+   ],
+   "lat_lon": [
+    -38.6628112,
+    143.1019777
+   ],
+   "m_ahd": 44.33
+  },
+  {
+   "px": [
+    2432.0,
+    650.6
+   ],
+   "lat_lon": [
+    -38.6628156,
+    143.1020023
+   ],
+   "m_ahd": 44.31
+  },
+  {
+   "px": [
+    2452.0,
+    651.0
+   ],
+   "lat_lon": [
+    -38.6628196,
+    143.1020261
+   ],
+   "m_ahd": 44.29
+  },
+  {
+   "px": [
+    2472.0,
+    651.4
+   ],
+   "lat_lon": [
+    -38.6628218,
+    143.1020463
+   ],
+   "m_ahd": 44.26
+  },
+  {
+   "px": [
+    2492.0,
+    651.8
+   ],
+   "lat_lon": [
+    -38.6628235,
+    143.1020653
+   ],
+   "m_ahd": 44.23
+  },
+  {
+   "px": [
+    2512.0,
+    652.4
+   ],
+   "lat_lon": [
+    -38.6628248,
+    143.1020834
+   ],
+   "m_ahd": 44.19
+  },
+  {
+   "px": [
+    2532.0,
+    653.0
+   ],
+   "lat_lon": [
+    -38.6628256,
+    143.1021003
+   ],
+   "m_ahd": 44.15
+  },
+  {
+   "px": [
+    2552.0,
+    653.6
+   ],
+   "lat_lon": [
+    -38.6628263,
+    143.1021167
+   ],
+   "m_ahd": 44.11
+  },
+  {
+   "px": [
+    2572.0,
+    654.2
+   ],
+   "lat_lon": [
+    -38.6628269,
+    143.1021328
+   ],
+   "m_ahd": 44.06
+  },
+  {
+   "px": [
+    2592.0,
+    654.8
+   ],
+   "lat_lon": [
+    -38.6628264,
+    143.1021467
+   ],
+   "m_ahd": 44.01
+  },
+  {
+   "px": [
+    2612.0,
+    655.4
+   ],
+   "lat_lon": [
+    -38.6628259,
+    143.1021604
+   ],
+   "m_ahd": 43.96
+  },
+  {
+   "px": [
+    2632.0,
+    656.0
+   ],
+   "lat_lon": [
+    -38.6628264,
+    143.1021756
+   ],
+   "m_ahd": 43.92
+  },
+  {
+   "px": [
+    2652.0,
+    656.6
+   ],
+   "lat_lon": [
+    -38.6628274,
+    143.1021912
+   ],
+   "m_ahd": 43.88
+  },
+  {
+   "px": [
+    2672.0,
+    657.2
+   ],
+   "lat_lon": [
+    -38.6628293,
+    143.102208
+   ],
+   "m_ahd": 43.84
+  },
+  {
+   "px": [
+    2692.0,
+    657.8
+   ],
+   "lat_lon": [
+    -38.6628321,
+    143.1022261
+   ],
+   "m_ahd": 43.81
+  },
+  {
+   "px": [
+    2712.0,
+    658.2
+   ],
+   "lat_lon": [
+    -38.6628379,
+    143.1022484
+   ],
+   "m_ahd": 43.8
+  },
+  {
+   "px": [
+    2732.0,
+    658.6
+   ],
+   "lat_lon": [
+    -38.6628412,
+    143.1022665
+   ],
+   "m_ahd": 43.79
+  },
+  {
+   "px": [
+    2752.0,
+    659.0
+   ],
+   "lat_lon": [
+    -38.6628423,
+    143.102281
+   ],
+   "m_ahd": 43.76
+  },
+  {
+   "px": [
+    2772.0,
+    659.4
+   ],
+   "lat_lon": [
+    -38.6628447,
+    143.1022974
+   ],
+   "m_ahd": 43.73
+  },
+  {
+   "px": [
+    2792.0,
+    659.8
+   ],
+   "lat_lon": [
+    -38.662848,
+    143.1023147
+   ],
+   "m_ahd": 43.72
+  },
+  {
+   "px": [
+    2812.0,
+    660.2
+   ],
+   "lat_lon": [
+    -38.6628565,
+    143.1023397
+   ],
+   "m_ahd": 43.73
+  },
+  {
+   "px": [
+    2832.0,
+    660.6
+   ],
+   "lat_lon": [
+    -38.6628694,
+    143.1023708
+   ],
+   "m_ahd": 43.76
+  },
+  {
+   "px": [
+    2852.0,
+    661.0
+   ],
+   "lat_lon": [
+    -38.6628868,
+    143.1024081
+   ],
+   "m_ahd": 43.83
+  },
+  {
+   "px": [
+    2872.0,
+    661.4
+   ],
+   "lat_lon": [
+    -38.6628905,
+    143.1024248
+   ],
+   "m_ahd": 43.81
+  },
+  {
+   "px": [
+    2892.0,
+    661.8
+   ],
+   "lat_lon": [
+    -38.6628937,
+    143.1024405
+   ],
+   "m_ahd": 43.8
+  },
+  {
+   "px": [
+    2912.0,
+    663.1
+   ],
+   "lat_lon": [
+    -38.6629012,
+    143.1024622
+   ],
+   "m_ahd": 43.77
+  },
+  {
+   "px": [
+    2932.0,
+    665.0
+   ],
+   "lat_lon": [
+    -38.6629064,
+    143.1024804
+   ],
+   "m_ahd": 43.72
+  },
+  {
+   "px": [
+    2952.7,
+    673.9
+   ],
+   "lat_lon": [
+    -38.6629057,
+    143.1024903
+   ],
+   "m_ahd": 43.37
+  },
+  {
+   "px": [
+    2973.4,
+    682.9
+   ],
+   "lat_lon": [
+    -38.6629049,
+    143.1025002
+   ],
+   "m_ahd": 43.02
+  },
+  {
+   "px": [
+    2994.0,
+    689.9
+   ],
+   "lat_lon": [
+    -38.6629042,
+    143.1025097
+   ],
+   "m_ahd": 42.74
+  },
+  {
+   "px": [
+    3014.0,
+    689.2
+   ],
+   "lat_lon": [
+    -38.662906,
+    143.1025221
+   ],
+   "m_ahd": 42.77
+  },
+  {
+   "px": [
+    3034.0,
+    688.5
+   ],
+   "lat_lon": [
+    -38.6629097,
+    143.102537
+   ],
+   "m_ahd": 42.81
+  },
+  {
+   "px": [
+    3054.2,
+    688.2
+   ],
+   "lat_lon": [
+    -38.662956,
+    143.1026109
+   ],
+   "m_ahd": 43.11
+  },
+  {
+   "px": [
+    3075.0,
+    689.0
+   ],
+   "lat_lon": [
+    -38.6629651,
+    143.1026329
+   ],
+   "m_ahd": 43.13
+  },
+  {
+   "px": [
+    3095.8,
+    689.8
+   ],
+   "lat_lon": [
+    -38.662979,
+    143.1026611
+   ],
+   "m_ahd": 43.19
+  },
+  {
+   "px": [
+    3116.7,
+    690.7
+   ],
+   "lat_lon": [
+    -38.6629818,
+    143.1026738
+   ],
+   "m_ahd": 43.17
+  },
+  {
+   "px": [
+    3137.5,
+    691.5
+   ],
+   "lat_lon": [
+    -38.6629855,
+    143.1026876
+   ],
+   "m_ahd": 43.16
+  },
+  {
+   "px": [
+    3158.2,
+    692.5
+   ],
+   "lat_lon": [
+    -38.6629897,
+    143.1027019
+   ],
+   "m_ahd": 43.14
+  },
+  {
+   "px": [
+    3178.6,
+    693.8
+   ],
+   "lat_lon": [
+    -38.6629978,
+    143.102721
+   ],
+   "m_ahd": 43.15
+  },
+  {
+   "px": [
+    3199.0,
+    695.0
+   ],
+   "lat_lon": [
+    -38.6630001,
+    143.1027322
+   ],
+   "m_ahd": 43.12
+  }
+ ],
+ "foot_line": [
+  {
+   "px": [
+    2025.0,
+    1318.0
+   ],
+   "lat_lon": [
+    -38.6628164,
+    143.101587
+   ],
+   "m_ahd": 4.72
+  },
+  {
+   "px": [
+    2046.9,
+    1328.6
+   ],
+   "lat_lon": [
+    -38.6628282,
+    143.1016384
+   ],
+   "m_ahd": 4.93
+  },
+  {
+   "px": [
+    2068.0,
+    1344.0
+   ],
+   "lat_lon": [
+    -38.6628379,
+    143.1016832
+   ],
+   "m_ahd": 4.76
+  },
+  {
+   "px": [
+    2088.0,
+    1366.5
+   ],
+   "lat_lon": [
+    -38.6628603,
+    143.1017515
+   ],
+   "m_ahd": 4.7
+  },
+  {
+   "px": [
+    2108.3,
+    1387.5
+   ],
+   "lat_lon": [
+    -38.6628779,
+    143.1018091
+   ],
+   "m_ahd": 4.57
+  },
+  {
+   "px": [
+    2129.2,
+    1406.2
+   ],
+   "lat_lon": [
+    -38.662885,
+    143.1018454
+   ],
+   "m_ahd": 4.2
+  },
+  {
+   "px": [
+    2150.0,
+    1425.0
+   ],
+   "lat_lon": [
+    -38.6629165,
+    143.1019288
+   ],
+   "m_ahd": 4.85
+  },
+  {
+   "px": [
+    2170.8,
+    1445.8
+   ],
+   "lat_lon": [
+    -38.66293,
+    143.1019756
+   ],
+   "m_ahd": 4.69
+  },
+  {
+   "px": [
+    2191.7,
+    1466.7
+   ],
+   "lat_lon": [
+    -38.6629386,
+    143.1020119
+   ],
+   "m_ahd": 4.35
+  },
+  {
+   "px": [
+    2212.5,
+    1488.8
+   ],
+   "lat_lon": [
+    -38.6629463,
+    143.1020457
+   ],
+   "m_ahd": 3.94
+  },
+  {
+   "px": [
+    2233.3,
+    1511.7
+   ],
+   "lat_lon": [
+    -38.6629571,
+    143.1020848
+   ],
+   "m_ahd": 3.64
+  },
+  {
+   "px": [
+    2254.2,
+    1532.5
+   ],
+   "lat_lon": [
+    -38.6629727,
+    143.1021321
+   ],
+   "m_ahd": 3.69
+  },
+  {
+   "px": [
+    2275.0,
+    1545.0
+   ],
+   "lat_lon": [
+    -38.6629791,
+    143.1021617
+   ],
+   "m_ahd": 3.75
+  },
+  {
+   "px": [
+    2295.8,
+    1557.5
+   ],
+   "lat_lon": [
+    -38.6629856,
+    143.102191
+   ],
+   "m_ahd": 3.82
+  },
+  {
+   "px": [
+    2316.0,
+    1569.6
+   ],
+   "lat_lon": [
+    -38.6629903,
+    143.1022158
+   ],
+   "m_ahd": 3.81
+  },
+  {
+   "px": [
+    2336.0,
+    1581.6
+   ],
+   "lat_lon": [
+    -38.6629939,
+    143.1022381
+   ],
+   "m_ahd": 3.77
+  },
+  {
+   "px": [
+    2356.0,
+    1593.6
+   ],
+   "lat_lon": [
+    -38.6629965,
+    143.1022584
+   ],
+   "m_ahd": 3.69
+  },
+  {
+   "px": [
+    2376.0,
+    1605.6
+   ],
+   "lat_lon": [
+    -38.6629988,
+    143.1022774
+   ],
+   "m_ahd": 3.59
+  },
+  {
+   "px": [
+    2396.0,
+    1617.6
+   ],
+   "lat_lon": [
+    -38.6630025,
+    143.1022988
+   ],
+   "m_ahd": 3.57
+  },
+  {
+   "px": [
+    2416.0,
+    1629.6
+   ],
+   "lat_lon": [
+    -38.6630061,
+    143.1023196
+   ],
+   "m_ahd": 3.55
+  },
+  {
+   "px": [
+    2436.0,
+    1641.6
+   ],
+   "lat_lon": [
+    -38.6630097,
+    143.1023401
+   ],
+   "m_ahd": 3.53
+  },
+  {
+   "px": [
+    2456.0,
+    1653.6
+   ],
+   "lat_lon": [
+    -38.6630134,
+    143.1023602
+   ],
+   "m_ahd": 3.52
+  },
+  {
+   "px": [
+    2476.0,
+    1665.6
+   ],
+   "lat_lon": [
+    -38.6630174,
+    143.1023807
+   ],
+   "m_ahd": 3.53
+  },
+  {
+   "px": [
+    2496.0,
+    1677.6
+   ],
+   "lat_lon": [
+    -38.663021,
+    143.1024001
+   ],
+   "m_ahd": 3.52
+  },
+  {
+   "px": [
+    2516.0,
+    1686.4
+   ],
+   "lat_lon": [
+    -38.6630223,
+    143.1024154
+   ],
+   "m_ahd": 3.54
+  },
+  {
+   "px": [
+    2536.0,
+    1694.4
+   ],
+   "lat_lon": [
+    -38.663023,
+    143.1024294
+   ],
+   "m_ahd": 3.57
+  },
+  {
+   "px": [
+    2556.0,
+    1702.4
+   ],
+   "lat_lon": [
+    -38.6630236,
+    143.1024432
+   ],
+   "m_ahd": 3.59
+  },
+  {
+   "px": [
+    2576.0,
+    1710.4
+   ],
+   "lat_lon": [
+    -38.6630241,
+    143.1024564
+   ],
+   "m_ahd": 3.6
+  },
+  {
+   "px": [
+    2596.0,
+    1718.4
+   ],
+   "lat_lon": [
+    -38.6630245,
+    143.1024692
+   ],
+   "m_ahd": 3.61
+  },
+  {
+   "px": [
+    2616.0,
+    1724.0
+   ],
+   "lat_lon": [
+    -38.6630231,
+    143.1024791
+   ],
+   "m_ahd": 3.63
+  },
+  {
+   "px": [
+    2636.0,
+    1729.0
+   ],
+   "lat_lon": [
+    -38.6630208,
+    143.1024873
+   ],
+   "m_ahd": 3.63
+  },
+  {
+   "px": [
+    2656.0,
+    1734.0
+   ],
+   "lat_lon": [
+    -38.6630184,
+    143.1024954
+   ],
+   "m_ahd": 3.63
+  },
+  {
+   "px": [
+    2676.0,
+    1739.0
+   ],
+   "lat_lon": [
+    -38.6630157,
+    143.1025027
+   ],
+   "m_ahd": 3.6
+  },
+  {
+   "px": [
+    2696.0,
+    1744.0
+   ],
+   "lat_lon": [
+    -38.6630127,
+    143.1025094
+   ],
+   "m_ahd": 3.56
+  },
+  {
+   "px": [
+    2716.5,
+    1747.4
+   ],
+   "lat_lon": [
+    -38.6630085,
+    143.1025146
+   ],
+   "m_ahd": 3.54
+  },
+  {
+   "px": [
+    2737.1,
+    1750.3
+   ],
+   "lat_lon": [
+    -38.6630041,
+    143.1025194
+   ],
+   "m_ahd": 3.53
+  },
+  {
+   "px": [
+    2757.6,
+    1753.2
+   ],
+   "lat_lon": [
+    -38.6629997,
+    143.102524
+   ],
+   "m_ahd": 3.51
+  },
+  {
+   "px": [
+    2778.0,
+    1770.0
+   ],
+   "lat_lon": [
+    -38.6630134,
+    143.1025555
+   ],
+   "m_ahd": 3.81
+  },
+  {
+   "px": [
+    2798.0,
+    1807.5
+   ],
+   "lat_lon": [
+    -38.6630456,
+    143.1026136
+   ],
+   "m_ahd": 4.25
+  },
+  {
+   "px": [
+    2818.6,
+    1850.0
+   ],
+   "lat_lon": [
+    -38.6630819,
+    143.1026774
+   ],
+   "m_ahd": 4.82
+  },
+  {
+   "px": [
+    2840.0,
+    1900.0
+   ],
+   "lat_lon": [
+    -38.6631152,
+    143.1027357
+   ],
+   "m_ahd": 5.12
+  }
+ ],
+ "traced_px": {
+  "brink_top_of_limestone_face": [
+   [
+    2028,
+    640
+   ],
+   [
+    2100,
+    645
+   ],
+   [
+    2200,
+    647
+   ],
+   [
+    2300,
+    648
+   ],
+   [
+    2400,
+    650
+   ],
+   [
+    2500,
+    652
+   ],
+   [
+    2600,
+    655
+   ],
+   [
+    2700,
+    658
+   ],
+   [
+    2800,
+    660
+   ],
+   [
+    2900,
+    662
+   ],
+   [
+    2932,
+    665
+   ],
+   [
+    2990,
+    690
+   ],
+   [
+    3050,
+    688
+   ],
+   [
+    3100,
+    690
+   ],
+   [
+    3150,
+    692
+   ],
+   [
+    3199,
+    695
+   ]
+  ],
+  "cap_top_soil_slip_edge": [
+   [
+    2035,
+    625
+   ],
+   [
+    2100,
+    596
+   ],
+   [
+    2200,
+    598
+   ],
+   [
+    2300,
+    600
+   ],
+   [
+    2400,
+    605
+   ],
+   [
+    2500,
+    610
+   ],
+   [
+    2600,
+    625
+   ],
+   [
+    2700,
+    640
+   ],
+   [
+    2800,
+    643
+   ],
+   [
+    2900,
+    645
+   ],
+   [
+    3000,
+    670
+   ],
+   [
+    3100,
+    672
+   ],
+   [
+    3199,
+    675
+   ]
+  ],
+  "foot": [
+   [
+    2025,
+    1318,
+    "face"
+   ],
+   [
+    2060,
+    1335,
+    "face"
+   ],
+   [
+    2100,
+    1380,
+    "face"
+   ],
+   [
+    2150,
+    1425,
+    "face"
+   ],
+   [
+    2200,
+    1475,
+    "face"
+   ],
+   [
+    2250,
+    1530,
+    "slump"
+   ],
+   [
+    2300,
+    1560,
+    "slump"
+   ],
+   [
+    2400,
+    1620,
+    "slump"
+   ],
+   [
+    2500,
+    1680,
+    "slump"
+   ],
+   [
+    2600,
+    1720,
+    "slump"
+   ],
+   [
+    2700,
+    1745,
+    "slump"
+   ],
+   [
+    2770,
+    1755,
+    "face"
+   ],
+   [
+    2810,
+    1830,
+    "face"
+   ],
+   [
+    2840,
+    1900,
+    "face"
+   ]
+  ]
+ }
+}

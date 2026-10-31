@@ -1,0 +1,29 @@
+{
+  "_readme": [
+    "The Australia room's mountains section, read by pipeline/australia_mountains.py (CLI: fetch | build).",
+    "frames: Jack's phone photographs at Wentworth Falls whose own GPS places the walk (the staged read-only copies; their EXIF is read, nothing is typed). The first is the top of the walk (in the room as the tripod photograph), the last the lowest point the phone recorded.",
+    "osm: the Overpass query's box around the frames, and the path kinds the walk may use. The response is cached in terrain_cache/osm/ with its URL, query and fetch time.",
+    "valley: the viewpoint is chosen, not typed: of OpenStreetMap's viewpoints within max_m of the first frame, the one whose view over the valley (bearings view_from to view_to) is most open. bands: distance bands in metres, each drawn as its own ridge."
+  ],
+  "room": "australia",
+  "out_valley": "site/src/atmosphere/records/generated/australia/valley.json",
+  "out_walk": "site/src/atmosphere/records/generated/australia/walk.json",
+  "frames": [
+    {"file": "tools/triage/cache/sources/australia-photos/IMG_4263__00716431.heic", "photo": "australia-20260319-003", "note": "the tripod in the stream (in the room)"},
+    {"file": "tools/triage/cache/sources/australia-photos/IMG_4264__A79EECCC.heic", "note": "the tripod under the falls (not in the room)"},
+    {"file": "tools/triage/cache/sources/australia-photos/IMG_4265__F409F02B.jpeg", "note": "the tripod under the falls, eight seconds later (not in the room)"}
+  ],
+  "osm": {
+    "endpoint": "https://overpass-api.de/api/interpreter",
+    "bbox": [-33.7400, 150.3600, -33.7150, 150.3900],
+    "highways": ["footway", "path", "steps", "track"],
+    "cache": "terrain_cache/osm/australia-wentworth-falls.json"
+  },
+  "valley": {
+    "max_m": 600,
+    "view_from": 150,
+    "view_to": 290,
+    "step_deg": 0.1,
+    "bands": [[150, 800], [800, 2000], [2000, 4000], [4000, 7000], [7000, 11000], [11000, 17000], [17000, 26000], [26000, 40000], [40000, 60000]]
+  }
+}

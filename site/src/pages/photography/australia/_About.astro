@@ -1,0 +1,86 @@
+---
+// The room's one way to explain itself, as Abisko's rail does it: a small "About this ›" summary; opened, plain text
+// directly under it in the inks of whatever it sits on (no panel, no box, no border, no shadow), pushing what is below
+// it down. Used in the rail's instruments and in the page (the coast's lead, the valley). In the rail only one is open
+// at a time, and _Rail.astro makes room for it (see there).
+//
+// Use:   <About label="About this chart"><p>…</p></About>
+// Or the bare markup, styled by the same global classes:
+//   <details class="au-about" data-au-about>
+//     <summary><span>About this</span><svg class="au-about__chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 2 L7 5 L3 8" /></svg></summary>
+//     <div class="au-about__body"><p>…</p></div>
+//   </details>
+//
+// The room has no tooltips (October 2, 2026: _tips.ts removed); what a drawing needs explained goes in its About.
+interface Props {
+  label?: string;
+  class?: string;
+}
+const { label = 'About this', class: cls } = Astro.props;
+---
+
+<details class:list={['au-about', cls]} data-au-about>
+  <summary><span>{label}</span><svg class="au-about__chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 2 L7 5 L3 8"></path></svg></summary>
+  <div class="au-about__body"><slot /></div>
+</details>
+
+<style is:global>
+  .room[data-room='australia'] .au-about {
+    font: 400 12px/1.5 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    color: var(--ink-muted);
+  }
+  .room[data-room='australia'] .au-about > summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 0;
+    cursor: pointer;
+    list-style: none;
+    font-size: max(var(--room-label-min, 0px), 11.5px);
+    color: var(--ink);
+    opacity: 0.8;
+    border-radius: 2px;
+  }
+  .room[data-room='australia'] .au-about > summary:hover,
+  .room[data-room='australia'] .au-about[open] > summary {
+    opacity: 1;
+  }
+  .room[data-room='australia'] .au-about > summary::-webkit-details-marker {
+    display: none;
+  }
+  .room[data-room='australia'] .au-about > summary:focus-visible {
+    outline: 1.5px solid color-mix(in oklab, var(--ink) 70%, transparent);
+    outline-offset: 2px;
+  }
+  .room[data-room='australia'] .au-about__chev {
+    display: block;
+    flex: none;
+    width: 9px;
+    height: 9px;
+    transition: transform 200ms ease;
+  }
+  .room[data-room='australia'] .au-about__chev path {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.4;
+  }
+  .room[data-room='australia'] .au-about[open] .au-about__chev {
+    transform: rotate(90deg);
+  }
+  /* Opened: plain text, straight under the summary, on whatever ground is there. */
+  .room[data-room='australia'] .au-about__body {
+    margin: 4px 0 0;
+    padding: 0;
+    background: none;
+    border: 0;
+    box-shadow: none;
+    color: var(--ink-muted);
+    text-wrap: pretty;
+  }
+  .room[data-room='australia'] .au-about__body p {
+    margin: 0 0 6px;
+  }
+  .room[data-room='australia'] .au-about__body p:last-child {
+    margin-bottom: 0;
+  }
+</style>

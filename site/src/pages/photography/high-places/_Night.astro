@@ -1,0 +1,208 @@
+---
+// The dusk and the climb, in the room (the `climb` slot, at the head of #climb, under the open sky the afternoon
+// ends on): the lab's band (lab/_HighPlacesClimb.astro, lab/_high-places-climb.ts) as it is, the whole window wide,
+// over the rail's column too, its titles standing right of that column. Markup and styles; _night.ts mounts it.
+//
+// What the room adds to the lab's band, all of it in _night.ts and the styles below:
+//   - above it, the afternoon's sky (a ground the whole width of the room behind #hallstatt-evening: .hp-sky), whose
+//     last row is the dusk's first, so the stage's top edge is not seen coming up;
+//   - below its own stretch, the stage stays held in the window to the foot of the page as the night behind the
+//     Milky Way photograph, the ledger, the story and the colophon: the top of the climb, drawn once, under a veil
+//     (the lab's setRest). Nothing after the dusk stands on a page colour;
+//   - the rail: its lines go as the sky darkens and stay away while the dusk and the climb have the window; the
+//     room's title turns from the afternoon's dark to white under cover of that darkening; everything returns, in
+//     the night's pale ink, as the backdrop quietens. Through the climb the rail's section is told the height the
+//     scene shows.
+//
+// The titles' lines are drafts for Jack (the lab's own): shown, with their mark, in a local build only.
+import HighPlacesClimb from '../../lab/_HighPlacesClimb.astro';
+import { buildMode } from '../../../lib/content';
+import { SLOTS } from './_room';
+
+const local = buildMode(process.env.PUBLISH) === 'local';
+// The climb's stretch of the band, in screens (the lab's own is 3.1, for a climb of 45 s). The climb took 21 s from
+// October 5 (Jack: twice as fast), with the stage held for 1.2 screens of scroll, not 2.1. Since October 28, 2026 the
+// whole section runs twice as fast again (Jack asked for the whole section to run faster): the
+// climb takes 10.5 s (lab/_high-places-climb.ts, CLIMB_PACE), and the band is two thirds as long (CLIMB_SCROLL): the
+// stage is held for 0.8 of a screen and the dusk above it is 0.8 of a screen, not 1.2. (Half as long was tried: the
+// dusk's title lost its time on a fling, and the climb's was not up before its stretch was by on a page just loaded.)
+// ?climbpace=1x is the section as it was (the styles below and the lab module).
+const CLIMB_SCREENS = 1.8;
+const DUSK_SCREENS = 0.8;
+---
+
+<div class="hp-slot hp-night" data-slot={SLOTS.climb} data-night>
+  <HighPlacesClimb screens={CLIMB_SCREENS} dusk={DUSK_SCREENS} />
+</div>
+
+<style is:global>
+  /* past the page's foot (a trackpad's pull) the window shows the root's colour: while the night stands there, the
+     night's (the foot of the backdrop: its ridge under the veil), over the ambient the room writes on the root */
+  html[data-hp-night] {
+    background-color: #09080e !important;
+  }
+  /* --- the band ---------------------------------------------------------------------------------------------------- */
+  .room[data-room='high-places'] .visit > .hp-night {
+    /* (the band's run past its own stretch lies under what follows: it takes no room here) */
+    display: flow-root;
+    margin-top: 0;
+  }
+  .room[data-room='high-places'] .hp-night .climb {
+    /* how dark the veil over the backdrop stands once the page has run on: the night's type is pale on it */
+    --climb-veil: 0.74;
+    --climb-veil-colour: #04060d;
+  }
+  /* ?climbpace=1x (the root's flag, _HighPlaces.astro): the band as long as it was until October 28, 2026 */
+  :root[data-hp-climbpace='1x'] .room[data-room='high-places'] .hp-night .climb {
+    --climb-screens: 2.2 !important;
+    --dusk-screens: 1.2 !important;
+  }
+  @media (min-width: 960px) {
+    .room[data-room='high-places'] .hp-night .climb {
+      width: var(--hp-night-vw, 100vw);
+      margin-left: calc(-1 * var(--col-x));
+      /* the scene's titles stand on the column's edge (Room.astro, --col-x); the room's title keeps the left edge */
+      --climb-left: calc(var(--col-x) + 24px);
+    }
+  }
+
+  /* The climb's title, flung on past its stretch before it has had its time (_night.ts): at the top of the column, on a
+     clean card of the night's own dark, for the rest of that time, as the lake's titles are held on the water's pale.
+     In its own place, on the scene, there is no card. */
+  .room[data-room='high-places'] #climb > .hp-night__held {
+    position: fixed;
+    left: calc(var(--col-x) + 24px);
+    top: 30px;
+    z-index: 3;
+    margin: 0;
+    --climb-ink: #fff;
+    opacity: 0;
+    transition: opacity 400ms ease;
+    pointer-events: none;
+  }
+  .room[data-room='high-places'] #climb > .hp-night__held[data-on] {
+    opacity: 1;
+    transition: opacity 200ms ease;
+  }
+  .room[data-room='high-places'] .hp-night__held::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: -18px -24px -20px;
+    border-radius: 14px;
+    background: #0b0f1c;
+    box-shadow:
+      0 0 0 1px rgb(255 255 255 / 0.09),
+      0 12px 32px -12px rgb(0 0 0 / 0.6);
+  }
+  .room[data-room='high-places'] .hp-night__held .climb__title {
+    position: static;
+    max-width: min(620px, calc(100vw - var(--col-x) - 96px));
+  }
+
+  /* where the band is the lab's still, the sky's last colour lies a little way down over its top edge (_night.ts) */
+  .room[data-room='high-places'] .hp-night__lip {
+    display: none;
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 10vh;
+    pointer-events: none;
+  }
+  .room[data-room='high-places'] .hp-night[data-still-band] .hp-night__lip {
+    display: block;
+  }
+  @media (min-width: 960px) {
+    .room[data-room='high-places'] .hp-night__lip {
+      left: calc(-1 * var(--col-x));
+      width: var(--hp-night-vw, 100vw);
+    }
+  }
+
+  /* --- the afternoon's sky (_night.ts builds it into the room, under the rail and the column alike) ------------------ */
+  .room[data-room='high-places'] .hp-sky {
+    position: absolute;
+    left: 0;
+    width: 100%;
+    z-index: 0;
+    pointer-events: none;
+  }
+  .room[data-room='high-places'] .hp-sky__pane {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    height: 100lvh;
+    /* until the script has set it: a plain afternoon sky */
+    background: linear-gradient(to bottom, #64a0ff, #a2d3ff);
+    contain: layout paint style;
+  }
+  /* Meteora's pale field, going out over the sky's first half screen and more: anchored to the page */
+  .room[data-room='high-places'] .hp-sky__head {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 62vh;
+  }
+
+  /* --- the inks --------------------------------------------------------------------------------------------------------
+     The afternoon's type is dark on its sky; from the dusk on it is the night's pale. (The rail's blocks are given
+     theirs one by one by _night.ts, from the sky under each.) */
+  .room[data-room='high-places'] #hallstatt-evening {
+    --ink: #0b1118;
+    --ink-muted: #25303c;
+    /* open sky under the alpenglow photograph, in which the sun sets and the blue hour comes */
+    padding-bottom: 50vh;
+  }
+  .room[data-room='high-places'] :is(#climb, #colophon) {
+    --ink: #ebe7e0;
+    --ink-muted: #c6c2ba;
+  }
+  /* (#climb's own label stands on the blue hour, just above the stage) */
+  .room[data-room='high-places'] #climb > .visit__label {
+    color: #eef0f5;
+  }
+  .room[data-room='high-places'] #hallstatt-evening .sig__place,
+  .room[data-room='high-places'] .rail__now[data-eve-ink] .now__title {
+    color: var(--ink);
+  }
+  /* (the ledger's notices are a fixed grey: on the night they are ink) */
+  .room[data-room='high-places'] :is(#climb, #colophon) .ledger__notices {
+    color: var(--ink-muted);
+  }
+  .room[data-room='high-places'] #hallstatt-evening .sig__note {
+    border-color: color-mix(in oklab, var(--ink-muted) 55%, transparent);
+  }
+  /* The rail over this part of the page: each block's own fade (--eve-o, from _night.ts) beside the lake's
+     (_HighPlaces.astro's rule for the same blocks, restated with one more factor; these selectors outrank it). */
+  .room[data-room='high-places'] .rail .rail__title {
+    opacity: calc(var(--water-o, 1) * var(--hp-title-a, 1) * var(--eve-o, 1));
+  }
+  .room[data-room='high-places'] .rail :is(.hp-rail__places, .hp-rail__parts li, .rail__now) {
+    opacity: calc(var(--water-o, 1) * var(--hp-rail-o, 1) * var(--eve-o, 1));
+  }
+  /* (on a narrow page each photograph's caption stands under it, on the sky: it is given its ink as the rail's
+     blocks are, and is away while the sky under it is at the luminance neither ink holds on) */
+  .room[data-room='high-places'] #hallstatt-evening .photo__caption,
+  .room[data-room='high-places'] #sunset :is(.visit__label, .photo__caption)[data-eve-ink] {
+    opacity: var(--eve-o, 1);
+  }
+  /* (a block of the rail that is this part's changes ink at once: a change of tone, the night's pale to the
+     afternoon's dark after a fling, is not eased through a grey that reads on neither) */
+  .room[data-room='high-places'] .rail :is(.hp-rail__places, .rail__now)[data-eve-ink],
+  .room[data-room='high-places'] .rail [data-eve-ink] :is(.hp-rail__dates, p) {
+    transition: none;
+  }
+  .room[data-room='high-places'] [data-eve-ink='dark'] .lline__tip {
+    background: rgb(255 255 255 / 0.97);
+    box-shadow: 0 6px 24px rgb(0 0 0 / 0.12);
+  }
+  @media (max-width: 959px) {
+    /* (a narrow page's last photograph is a third of a screen high: more open sky under it, so the light still
+       takes about half a screen of scroll to go) */
+    .room[data-room='high-places'] #hallstatt-evening {
+      padding-bottom: 72vh;
+    }
+  }
+</style>

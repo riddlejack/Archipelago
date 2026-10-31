@@ -1,0 +1,153 @@
+---
+// The Holy Cities rail's place drawing (a pilot): for a city's sections, a still ink drawing of the place, standing at
+// the foot of the rail's column. The drawings, their sources and which one shows: _place.ts. Mounted in the rail's
+// `instrument` slot (_HolyCities.astro), but held to the window (position: fixed, the rail's own width less its
+// padding, 28 px up from the window's foot), so that it takes no room in the rail's flow: the title, the dates and the
+// caption stand where they stand in every section, and nothing in the rail moves when the drawing comes or goes. Its
+// script moves it out of the pinned column into the rail's aside (_place.ts mountPlaces): the column is translated
+// down while the site bar is back, and would then hold the drawing to itself, over the title, not to the window.
+// Desk only (960 px and wider, where the rail is pinned beside the photographs); on a phone it is not shown.
+// Debug: `?place=florence` pins one.
+//
+// Its inks: the drawing and its labels are set down twice, one copy exactly over the other (`data-hc-ink-layer`). The
+// second is not shown until a light and a dark ground meet behind the drawing: then the rail's inks (_inks.ts) give
+// each copy the ink of one side and cut each to its own side of the ground's line, so the drawing reads on both as a
+// block of the rail's text does. Nothing is laid behind it. With one ground behind it, and without the script, it is
+// the first copy alone in the rail's ink.
+import { PLACES } from './_place';
+const local = (process.env.PUBLISH ?? '') !== '1';
+/** The drawing's second copy: the same marks, its ids its own. */
+const over = (svg: string, ids: string[]) => ids.reduce((s, id) => s.replaceAll(id, `${id}-over`), svg);
+---
+
+{
+  PLACES.map((p) => (
+    <figure class="hc-place" data-hc-place-figure={p.id} role="img" aria-label={p.label}>
+      {[p.svg, over(p.svg, p.ids)].map((svg, k) => (
+        <span class:list={['hc-place__layer', k === 1 && 'hc-place__layer--over']} data-hc-ink-layer aria-hidden="true">
+          <svg viewBox={p.view.join(' ')} aria-hidden="true" set:html={svg} />
+          {p.labels.map((l) => (
+            <span class="hc-place__label" aria-hidden="true" style={`left:${(l.x * 100).toFixed(2)}%;top:${(l.y * 100).toFixed(2)}%`}>
+              {l.text}
+            </span>
+          ))}
+        </span>
+      ))}
+    </figure>
+  ))
+}
+
+<script>
+  import { mountPlaces } from './_place';
+
+  const root = document.querySelector<HTMLElement>('.room[data-room="holy-cities"]');
+  if (root) mountPlaces(root);
+</script>
+
+<style is:global>
+  .hc-place {
+    display: none;
+    margin: 0;
+    color: var(--ink);
+    pointer-events: none;
+  }
+  @media (min-width: 960px) {
+    .room[data-hc-place='florence'] .hc-place[data-hc-place-figure='florence'] {
+      display: block;
+      position: fixed;
+      left: var(--room-edge, 28px);
+      bottom: 28px;
+      z-index: 2;
+      /* the rail's column less its padding (Room.astro: --rail, the room's edge on the left and 28 px on the right),
+         and never taller than a quarter of a short window */
+      width: min(calc(var(--rail, 300px) - var(--room-edge, 28px) - 28px), 38vh);
+    }
+  }
+  /* The two copies: the first stands in the figure's flow and gives it its size; the second lies exactly over it and
+     is shown only while the drawing has two inks (_inks.ts sets `hc-ink-bands` on the figure, and on each copy its ink
+     and the part of the box it keeps). */
+  .hc-place__layer {
+    display: block;
+    position: relative;
+  }
+  .hc-place__layer--over {
+    display: none;
+    position: absolute;
+    inset: 0;
+  }
+  .hc-place.hc-ink-bands > .hc-place__layer--over {
+    display: block;
+  }
+  .hc-place svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+  /* Every line keeps its weight in CSS px whatever size it is drawn at: nothing under 1 px. */
+  .hc-place svg * {
+    vector-effect: non-scaling-stroke;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+  .hc-place__ground {
+    fill: none;
+    stroke: var(--ink-muted);
+    stroke-width: 1px;
+  }
+  /* Flat pale tone under a fine line: the church behind, the dome a little deeper, the tower in front the palest. */
+  .hc-place__mass {
+    fill: color-mix(in oklab, var(--ink) 9%, transparent);
+    stroke: var(--ink);
+    stroke-width: 1px;
+  }
+  .hc-place__dome {
+    fill: color-mix(in oklab, var(--ink) 16%, transparent);
+    stroke: var(--ink);
+    stroke-width: 1.2px;
+  }
+  .hc-place__tower {
+    fill: color-mix(in oklab, var(--ink) 5%, transparent);
+    stroke: var(--ink);
+    stroke-width: 1.1px;
+  }
+  .hc-place__fine,
+  .hc-place__fine * {
+    fill: none;
+    stroke: color-mix(in oklab, var(--ink) 62%, transparent);
+    stroke-width: 0.75px;
+  }
+  .hc-place__line,
+  .hc-place__line * {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 1px;
+  }
+  .hc-place__sight {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 1px;
+    stroke-dasharray: 1.5 3;
+  }
+  /* The one mark: gold, ringed in ink, so it holds on pale stone and on the sky. */
+  .hc-place__mark {
+    fill: #e6b450;
+    stroke: var(--ink);
+    stroke-width: 1.25px;
+  }
+  .hc-place__label {
+    position: absolute;
+    transform: translateY(-100%);
+    white-space: nowrap;
+    font: var(--room-label-weight, 500) 12px/1.2 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    color: var(--ink);
+  }
+  /* (stacked over the words, where the sky is clear) */
+  .hc-place__draft {
+    display: block;
+    margin: 0 0 3px;
+    font: var(--room-label-weight, 600) max(var(--room-label-min, 0px), 11px)/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+</style>

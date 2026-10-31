@@ -1,0 +1,52 @@
+---
+// The rail's one instrument in the room (the `section` place in _Rail.astro; decision 13): the section through
+// the ground where Jack stood (lab/_HighPlacesSection.astro, lab/_high-places-section.ts), at the rail's own width
+// (`fill`). Markup, the places it needs, and its styles in the rail; _section.ts runs it: the Hallstatt section
+// while a Hallstatt part is at the instrument, Meteora's in Meteora, the dot at the place of the photograph in
+// view, and the hook the climb scene drives the dot through.
+//
+// The places: each photograph's own, from the content set, for those the section can show. Only a place that is
+// known (`verified` or `derived`) and lies on one of the two cuts or at Hallstatt's shore is written here; an
+// "area only" frame has no dot, so it is not in the list.
+//
+// The heading, the labels' words and the About text are Jack's (2026-10-19, the wording page): no draft mark.
+import HighPlacesSection from '../../lab/_HighPlacesSection.astro';
+import { PARTS, resolvePoint } from '../../lab/_high-places-section';
+import { displayable } from '../../../lib/content';
+import { highPlacesRoom } from './_room';
+
+const trips = new Set(highPlacesRoom().trips);
+const places: Record<string, [number, number, string]> = {};
+for (const p of displayable()) {
+  if (!trips.has(p.trip)) continue;
+  const { lat, lon, confidence } = p.location;
+  if (PARTS.some((part) => resolvePoint(part, lat, lon, confidence))) places[p.id] = [lat, lon, confidence];
+}
+// (safe inside a script element: no "</script>" can survive)
+const json = JSON.stringify(places).replace(/</g, '\\u003c');
+---
+
+<HighPlacesSection fill draft={false} />
+<script type="application/json" is:inline data-hp-places set:html={json} />
+
+<style is:global>
+  /* The instrument is one piece between the parts' lines and the caption. It takes its inks and its fade from
+     those two neighbours (_section.ts writes them here), so on every ground of the room it reads as they do, and
+     it is away with them at every full-screen scene and while a change of ground passes under it. */
+  .room[data-room='high-places'] .hp-rail .hp-rail__section {
+    color: var(--ink);
+    opacity: var(--hp-inst-o, 1);
+  }
+  /* On a pale ground (a dark ink: _section.ts says so) the lab's thinned labels would fall under 4.5:1 on the
+     painted pixels (the water's pale and the haze are mid tones, and their dark inks only just hold whole); so would
+     the pale ink on the lake's slate water (October 7, 2026). There (data-ink-whole, _section.ts)
+     the heading, the heights and About are the ink itself, and the scale's two notes the muted ink, whole. On a
+     dark ground the instrument is as its lab has it. Its lines and hatching are not type and are not changed. */
+  .room[data-room='high-places'] .hp-rail__section[data-ink-whole] :is(.hps__what, .hps__mark:not([data-state='away']), .hps-about > summary) {
+    opacity: 1;
+  }
+  .room[data-room='high-places'] .hp-rail__section[data-ink-whole] .hps__note {
+    fill: var(--ink-muted);
+    fill-opacity: 1;
+  }
+</style>

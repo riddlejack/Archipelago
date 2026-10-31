@@ -1,0 +1,30 @@
+{
+  "$comment": "Written by pipeline/island_sand_to_sea.py; do not edit by hand.",
+  "name": "sand-to-sea/cb",
+  "says": "the outpost with the big hill",
+  "width": 411,
+  "height": 421,
+  "size_m": [
+    820.0,
+    840.0
+  ],
+  "cell_m": [
+    2.0,
+    2.0
+  ],
+  "encoding": "uint16-le",
+  "min_m": -57.094,
+  "max_m": 232.382,
+  "sea_level_m": 0,
+  "up_bearing_deg": 315.0,
+  "centre": {
+    "lat": 30.24,
+    "lon": -5.6
+  },
+  "centre_says": "the dunes' fix, where the slab's sun is computed; the slab is composed, so it has no one place on the ground",
+  "layout": "row 0 is the far edge (-z, facing up_bearing_deg); column 0 is the left edge (-x); samples on the border",
+  "far_edge": "z = W",
+  "left_edge": "x = 0",
+  "from": "the 0.5 m composed ground, low-passed by a tent four fine cells wide and sampled every 2 m (meta.json; the fine relief is in normal.png)",
+  "bin_sha256": "f0859513181488eabde5c2d353d62fef8f2747f188414223fe37ca7e471770eb"
+}

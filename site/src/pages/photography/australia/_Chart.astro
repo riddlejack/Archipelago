@@ -1,0 +1,251 @@
+---
+// The coast chart, in the rail while the coast is on screen (the rail's `chart` slot; _coast.ts moves it there and
+// drives it). A small chart strip of the shore from Gibson Steps to Loch Ard Gorge drawn from OpenStreetMap (the
+// coastline, the stacks and islets, the beaches; pipeline/australia_chart.py caches the query), land in a sand tone,
+// the sea pale turquoise, a scale bar in miles, a north arrow and the modelled swell's arrow from 217°. A dot sits
+// at the photograph in view where its place is known (hollow where the place is approximate; none where only the
+// area is). One About disclosure; no tooltips, and no line of figures (the ocean's title gives the swell's).
+import chart from '../../../atmosphere/records/generated/australia/chart.json';
+import { coast, sun } from './_records';
+import { KM_PER_MILE } from '../../../components/ledger/units';
+import About from './_About.astro';
+
+const W = 280;
+const H = 172;
+// the window: from past Loch Ard Gorge (west) to past Gibson Steps (east)
+const LON0 = 143.0545;
+const LON1 = 143.1215;
+const LAT_TOP = -38.6402;
+const COS = Math.cos((38.656 * Math.PI) / 180);
+const KX = 111.32 * COS; // km per degree of longitude here
+const KY = 110.57;
+const K = W / ((LON1 - LON0) * KX); // px per km
+const px = (lon: number, lat: number): [number, number] => [(lon - LON0) * KX * K, (LAT_TOP - lat) * KY * K];
+const f = (n: number) => n.toFixed(1);
+const path = (pts: number[][], close: boolean) =>
+  pts
+    .map(([lon, lat], i) => {
+      const [x, y] = px(lon, lat);
+      return `${i ? 'L' : 'M'}${f(x)} ${f(y)}`;
+    })
+    .join('') + (close ? 'Z' : '');
+// Land: the mainland coastline (OSM's coastline runs with the land on its left, here the north-east), closed
+// round the top of the window.
+const main = chart.coast[0] as number[][];
+const landD = path([...main, [LON1 + 0.2, -38.75], [LON1 + 0.2, LAT_TOP + 0.2], [LON0 - 0.2, LAT_TOP + 0.2], [LON0 - 0.2, main[0][1]]], true);
+const coastD = path(main, false);
+const isletD = chart.islets.map((i) => path(i.ring as number[][], true)).join('');
+const beachD = chart.beaches.filter((b) => b.ring.length > 2).map((b) => path(b.ring as number[][], true)).join('');
+const place = (name: string, kind?: string) => chart.places.find((p) => p.name === name && (!kind || p.kind === kind))!;
+const gibson = place('Gibson Steps');
+const loch = place('Loch Ard Gorge', 'bay');
+// The Twelve Apostles: the stacks' cluster (the unnamed islets east of the Razorback), labelled at its middle.
+const apostles = chart.islets.filter((i) => !i.name && i.ring[0][0] > 143.08);
+const apC = apostles.reduce((a, i) => [a[0] + i.ring[0][0] / apostles.length, a[1] + i.ring[0][1] / apostles.length], [0, 0]);
+const [gx, gy] = px(gibson.lon, gibson.lat);
+const [lx, ly] = px(loch.lon, loch.lat);
+const [ax, ay] = px(apC[0], apC[1]);
+
+// the scale bar: one mile
+const mi = KM_PER_MILE * K;
+// the swell: from 217° (the record's 2 pm hour), drawn travelling toward 37°
+const sea2 = coast.sea.hours.find((h) => h.utc === '2026-03-17T03:00:00Z')!;
+const from = sea2.swell_wave_direction as number;
+const toRad = ((from + 180) * Math.PI) / 180;
+const sx0 = 52;
+const sy0 = 104;
+const SL = 26;
+const sx1 = sx0 + Math.sin(toRad) * SL;
+const sy1 = sy0 - Math.cos(toRad) * SL;
+const ah = Math.atan2(sy1 - sy0, sx1 - sx0);
+const head = (a: number) => `${f(sx1 - 6 * Math.cos(ah + a))} ${f(sy1 - 6 * Math.sin(ah + a))}`;
+const ft = (m: number) => m / 0.3048;
+const swellFt = Math.round(ft(sea2.swell_wave_height as number) * 10) / 10;
+const period = sea2.swell_wave_period as number;
+const periodShown = Math.floor(period * 10) / 10; // 8.65 s as 8.6 s, as the ocean's title says it
+const compass16 = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+const fromWord = compass16[Math.round(from / 22.5) % 16];
+
+// photograph places for the dot: id → [x, y, kind] (kind: 'solid' a verified place, 'hollow' an approximate one)
+const places: Record<string, [number, number, string]> = {};
+for (const p of sun.coast.photos) {
+  const c = p.place?.confidence;
+  if (!p.place || (c !== 'verified' && c !== 'derived')) continue;
+  const [x, y] = px(p.place.lon, p.place.lat);
+  places[p.id] = [Math.round(x * 10) / 10, Math.round(y * 10) / 10, c === 'verified' ? 'solid' : 'hollow'];
+}
+const geo = { places };
+---
+
+<figure class="chart" data-chart data-geometry={JSON.stringify(geo)} hidden aria-label={`Chart of the coast from Gibson Steps to Loch Ard Gorge, with the swell that afternoon: ${swellFt} feet from the ${fromWord.toLowerCase()}, ${periodShown} seconds`}>
+  <p class="chart__what">The coast, 17 March</p>
+  <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-hidden="true">
+    <defs>
+      <clipPath id="chart-clip"><rect x="0" y="0" width={W} height={H} rx="3" /></clipPath>
+    </defs>
+    <g clip-path="url(#chart-clip)">
+      <rect class="chart__sea" x="0" y="0" width={W} height={H} />
+      <path class="chart__land" d={landD} />
+      <path class="chart__beach" d={beachD} />
+      <path class="chart__coast" d={coastD} />
+      <path class="chart__islet" d={isletD} />
+    </g>
+    <rect class="chart__frame" x="0.5" y="0.5" width={W - 1} height={H - 1} rx="3" />
+    <!-- labels: quiet, on the land side -->
+    <g class="chart__labels">
+      <circle class="chart__mark" cx={f(gx)} cy={f(gy)} r="1.6" />
+      <text class="chart__sea-label" x={f(gx - 9)} y={f(gy + 15)} text-anchor="end">Gibson Steps</text>
+      <line class="chart__lead" x1={f(gx - 8)} y1={f(gy + 8)} x2={f(gx - 2)} y2={f(gy + 2)} />
+      <text x={f(ax + 2)} y={f(ay - 22)} text-anchor="middle">Twelve Apostles</text>
+      <line class="chart__lead" x1={f(ax + 2)} y1={f(ay - 19)} x2={f(ax + 2)} y2={f(ay - 7)} />
+      <circle class="chart__mark" cx={f(lx)} cy={f(ly)} r="1.6" />
+      <text x={f(lx + 1)} y={f(ly - 9)} text-anchor="middle">Loch Ard Gorge</text>
+    </g>
+    <!-- north arrow -->
+    <g class="chart__north" transform={`translate(${W - 16} 18)`}>
+      <path d="M0 -10 L3.6 2 L0 -0.6 L-3.6 2 Z" />
+      <text x="0" y="12" text-anchor="middle">N</text>
+    </g>
+    <!-- scale bar: one mile -->
+    <g class="chart__scale" transform={`translate(12 ${H - 12})`}>
+      <path d={`M0 -3 V0 H${f(mi)} V-3`} />
+      <text x={f(mi / 2)} y="-4" text-anchor="middle">1 mi</text>
+    </g>
+    <!-- the swell -->
+    <g class="chart__swell">
+      <path class="chart__crest" d={`M${f(sx0 - 9 * Math.cos(toRad))} ${f(sy0 - 9 * Math.sin(toRad))} L${f(sx0 + 9 * Math.cos(toRad))} ${f(sy0 + 9 * Math.sin(toRad))}`} />
+      <path class="chart__crest" d={`M${f(sx0 + (sx1 - sx0) * 0.45 - 7 * Math.cos(toRad))} ${f(sy0 + (sy1 - sy0) * 0.45 - 7 * Math.sin(toRad))} L${f(sx0 + (sx1 - sx0) * 0.45 + 7 * Math.cos(toRad))} ${f(sy0 + (sy1 - sy0) * 0.45 + 7 * Math.sin(toRad))}`} />
+      <path class="chart__arrow" d={`M${f(sx0)} ${f(sy0)} L${f(sx1)} ${f(sy1)} M${head(0.45)} L${f(sx1)} ${f(sy1)} L${head(-0.45)}`} />
+      <text x={f(sx0 + 12)} y={f(sy0 + 14)}>swell</text>
+    </g>
+    <!-- the photograph in view -->
+    <g class="chart__dot" data-chart-dot style="opacity:0">
+      <circle class="chart__halo" r="7" />
+      <circle class="chart__pin" r="3.2" />
+    </g>
+  </svg>
+  <About label="About this chart" class="chart__about">
+    <p>
+      The shore from Gibson Steps to Loch Ard Gorge, north up, from OpenStreetMap; the bar is one mile. The dot is where the photograph in view
+      was taken: hollow where the place is approximate, missing where only the stretch of coast is known. The stacks offshore are limestone left
+      standing as the cliffs retreat. The arrow is where the swell came from, modelled for 2 pm.
+    </p>
+  </About>
+</figure>
+
+<style>
+  .chart {
+    position: relative;
+    margin: 0;
+    display: grid;
+    gap: 8px;
+  }
+  .chart > svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: hidden;
+  }
+  .chart__what {
+    margin: 0;
+    font: var(--room-label-weight, 600) max(var(--room-label-min, 0px), 11px)/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+  }
+  .chart__sea {
+    fill: #c9e2df;
+  }
+  .chart__land {
+    fill: #e2cdb0;
+  }
+  .chart__beach {
+    fill: #f1e1c6;
+  }
+  .chart__coast {
+    fill: none;
+    stroke: #7d6a55;
+    stroke-width: 0.7;
+    stroke-linejoin: round;
+    stroke-opacity: 0.75;
+  }
+  .chart__islet {
+    fill: #d8c2a2;
+    stroke: #7d6a55;
+    stroke-width: 0.55;
+    stroke-opacity: 0.8;
+  }
+  .chart__frame {
+    fill: none;
+    stroke: color-mix(in oklab, var(--ink) 22%, transparent);
+    stroke-width: 0.8;
+  }
+  /* (11 chart units: about 11.2 px in the rail at 2000 px; nothing smaller) */
+  .chart__labels text,
+  .chart__north text,
+  .chart__scale text,
+  .chart__swell text {
+    fill: var(--ink-muted);
+    font: 400 max(var(--room-label-min, 0px), 11px)/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    letter-spacing: 0.02em;
+  }
+  .chart__labels text {
+    fill: var(--ink);
+    opacity: 0.82;
+    paint-order: stroke;
+    stroke: rgb(236 222 200 / 0.8);
+    stroke-width: 2.5px;
+  }
+  .chart__labels .chart__sea-label {
+    stroke: rgb(205 228 225 / 0.85);
+  }
+  .chart__mark {
+    fill: var(--ink-muted);
+  }
+  .chart__lead {
+    stroke: var(--ink-muted);
+    stroke-width: 0.6;
+    stroke-opacity: 0.6;
+  }
+  .chart__north path {
+    fill: var(--ink-muted);
+  }
+  .chart__scale path {
+    fill: none;
+    stroke: var(--ink-muted);
+    stroke-width: 1;
+  }
+  .chart__swell .chart__arrow {
+    fill: none;
+    stroke: #2f6f78;
+    stroke-width: 1.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .chart__crest {
+    stroke: #2f6f78;
+    stroke-opacity: 0.45;
+    stroke-width: 0.8;
+    stroke-linecap: round;
+  }
+  .chart__swell text {
+    fill: #2f6f78;
+  }
+  .chart__dot {
+    transition: transform 700ms cubic-bezier(0.3, 0.7, 0.3, 1), opacity 400ms ease;
+  }
+  .chart__pin {
+    fill: var(--accent);
+    stroke: #fffaf2;
+    stroke-width: 1.2;
+  }
+  .chart__dot[data-kind='hollow'] .chart__pin {
+    fill: #fffaf2;
+    stroke: var(--accent);
+    stroke-width: 1.5;
+  }
+  .chart__halo {
+    fill: var(--accent);
+    opacity: 0.16;
+  }
+</style>

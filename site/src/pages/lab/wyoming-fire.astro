@@ -1,0 +1,74 @@
+---
+// Lab: the fire at the ranch (Wyoming room). The strip (_WyomingFire.astro, mounted through the same call the room
+// uses: mount in _wyoming-fire.ts) as it will sit in the room: in the photo column (a rail's width in from the left,
+// as Room.astro's grid sets it, 24 px gutters) on the dusk ground, between the first row of the branding photographs
+// (DSC_8480, 8483) and the second (DSC_8487, 8490), at the rows' width. The strokes are written by
+// pipeline/wyoming_fire.py into src/atmosphere/records/generated/wyoming/.
+// Debug: ?fire=<0..1> pins the drawing's progress, ?fire=done the finished drawing (burning), ?fire=stoke stoked
+// every few seconds, ?fireperf frame times (window.__fire.state()).
+import WyomingFire from './_WyomingFire.astro';
+const above = [
+  { id: 'wyoming-20250811-012', alt: 'The wrangler with the branding iron in his gloved hand while a man holds the boy’s boot for the brand', w: 5568, h: 3712 },
+  { id: 'wyoming-20250811-013', alt: 'A wrangler kneeling by the stone fire ring with the branding iron while a boy in one boot looks down', w: 5568, h: 3712 },
+];
+const below = [
+  { id: 'wyoming-20250811-014', alt: 'The wrangler kneeling at the fire ring with the iron, the boy’s boot on its side by the stones', w: 3712, h: 2475 },
+  { id: 'wyoming-20250811-015', alt: 'The wrangler bent over the fire ring, setting the brand on the boy’s boot, the benches and the trees behind', w: 5568, h: 3712 },
+];
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>The fire, drawn (lab)</title>
+    <style>
+      :root {
+        --dusk: oklch(0.2 0.04 60);
+        --rail: clamp(260px, 24vw, 340px);
+      }
+      html, body { margin: 0; background: var(--dusk); }
+      body { font: 13px/1.5 ui-sans-serif, system-ui, sans-serif; color: #d9d2c2; }
+      .page { display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); }
+      .rail { padding: 28px; color: #a99f8c; }
+      .column { min-width: 0; padding: 30vh 24px 60vh; }
+      .row { display: flex; gap: 12px; }
+      .row img { display: block; height: auto; min-width: 0; }
+      .gap { height: 12px; }
+      .note { max-width: 70ch; margin: 0 0 18px; }
+      @media (max-width: 959px) {
+        .page { grid-template-columns: minmax(0, 1fr); }
+        .rail { display: none; }
+        .column { padding: 16px; }
+        .row { flex-direction: column; }
+        .row img { width: 100% !important; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <aside class="rail">Lab: the fire, drawn, as it sits in the Wyoming room between the first two rows of the branding photographs. Scroll down.</aside>
+      <main class="column">
+        <div class="row">
+          {above.map((p) => (
+            <img src={`/photos/${p.id}/1440.webp`} srcset={`/photos/${p.id}/960.webp 960w, /photos/${p.id}/1440.webp 1440w, /photos/${p.id}/2200.webp 2200w`} sizes="(min-width: 960px) 50vw, 100vw" width={p.w} height={p.h} style={`width: calc((100% - 12px) * ${(p.w / p.h).toFixed(4)} / ${(above.reduce((a, q) => a + q.w / q.h, 0)).toFixed(4)})`} alt={p.alt} decoding="async" />
+          ))}
+        </div>
+        <div class="gap"></div>
+        <WyomingFire id="fire" />
+        <div class="gap"></div>
+        <div class="row">
+          {below.map((p) => (
+            <img src={`/photos/${p.id}/1440.webp`} srcset={`/photos/${p.id}/960.webp 960w, /photos/${p.id}/1440.webp 1440w, /photos/${p.id}/2200.webp 2200w`} sizes="(min-width: 960px) 50vw, 100vw" width={p.w} height={p.h} style={`width: calc((100% - 12px) * ${(p.w / p.h).toFixed(4)} / ${(below.reduce((a, q) => a + q.w / q.h, 0)).toFixed(4)})`} alt={p.alt} decoding="async" />
+          ))}
+        </div>
+      </main>
+    </div>
+    <script>
+      import { mount } from './_wyoming-fire';
+      const el = document.querySelector<HTMLElement>('[data-fire]');
+      if (el) (window as unknown as { __fire: unknown }).__fire = mount(el);
+    </script>
+  </body>
+</html>

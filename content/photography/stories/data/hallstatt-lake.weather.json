@@ -1,0 +1,46 @@
+{
+  "$comment": "Written by pipeline/conditions.py at build time from the content set; do not edit by hand.",
+  "story": "hallstatt-lake",
+  "dataset": {
+    "name": "Open-Meteo Historical Weather API, ECMWF IFS model",
+    "api": "https://archive-api.open-meteo.com/v1/archive",
+    "model": "ecmwf_ifs",
+    "doi_url": "https://open-meteo.com/en/docs/historical-weather-api",
+    "licence": "Creative Commons Attribution 4.0 International (CC BY 4.0)",
+    "licence_short": "CC BY 4.0",
+    "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+    "notice": "Weather data by Open-Meteo.com (ECMWF IFS, CC BY 4.0)"
+  },
+  "ledger": [
+    {
+      "id": "air-temperature",
+      "label": "Air temperature",
+      "value": 9,
+      "unit": "°C",
+      "source": "open-meteo",
+      "estimated": true,
+      "exact_c": 9.08,
+      "detail": "modelled at the lakeshore at 07:02 CEST, not measured: hourly ECMWF IFS values of 8.9 and 13.5 °C around that minute, for a grid cell at 47.63° N 13.64° E adjusted to 530 m",
+      "instant_utc": "2025-04-28T05:02:22Z",
+      "point": {
+        "lat": 47.56419,
+        "lon": 13.65001
+      },
+      "grid": {
+        "lat": 47.627415,
+        "lon": 13.640856,
+        "elevation_m": 530.0
+      },
+      "hourly_c": [
+        8.9,
+        13.5
+      ],
+      "request": {
+        "url": "https://archive-api.open-meteo.com/v1/archive?latitude=47.56419&longitude=13.65001&start_date=2025-04-28&end_date=2025-04-28&hourly=temperature_2m&timezone=UTC&models=ecmwf_ifs",
+        "fetched_at": "2026-09-30T21:03:38+00:00",
+        "sha256": "7317f4b8d9a0669866345ee7b89a841a35b51bc44a021bd325eb6dd3a99c29fb"
+      },
+      "photo": "hallstatt-apr-20250428-001"
+    }
+  ]
+}

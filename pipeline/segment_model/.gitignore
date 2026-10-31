@@ -1,0 +1,6 @@
+# Model weights (2.3 GB; `segment.sh fetch` downloads and checks them), the stage's venv,
+# and label maps (derived from the private photographs). No trailing slash, so a symlink
+# in their place is ignored too. composition.json and sample-check.json are committed.
+weights
+labels
+.venv

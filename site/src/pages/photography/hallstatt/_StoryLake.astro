@@ -1,0 +1,159 @@
+---
+// Story A, under the opening photograph: the lake stack. Jack's words with the
+// remembered frame count corrected to the counted one, the ledger, the stack
+// scrubber over the 68 frames, the setup photo fading into the result, and where he
+// stood. Every number comes from the content set (stories/hallstatt-lake.json and
+// the data pipeline/conditions.py computed beside it).
+import { displayable, type Photo } from '../../../lib/content';
+import LedgerLine from '../../../components/ledger/LedgerLine.astro';
+import StoryText from '../../../components/ledger/StoryText.astro';
+import { currentMode, story } from '../../../components/ledger/stories';
+import StackSequence from '../../../components/stack/StackSequence.astro';
+import { srcset } from '../../../lib/content';
+import { PHOTO } from './_room';
+
+const mode = currentMode();
+const s = story('hallstatt-lake');
+const shown = new Map(displayable().map((p) => [p.id, p]));
+const stack = shown.get(PHOTO.stack) as Photo & { stack?: any };
+const setup = shown.get(PHOTO.setup);
+// The row of two: the setup, and the stack building itself (it ends on the edited final); one height.
+const seq = stack?.stack?.sequence as { width: number; height: number; frames: number } | undefined;
+const cells = setup && seq
+  ? { setup: setup.width / setup.height, seq: seq.width / seq.height }
+  : null;
+const gapMin = setup && stack?.stack?.first_frame_local
+  ? Math.round((Date.parse(stack.stack.first_frame_local) - Date.parse(setup.time.corrected_utc)) / 60000)
+  : null;
+const largest = (p: Photo) => [...p.renditions.sizes].sort((a, b) => b.w - a.w)[0];
+const CELL = '(min-width: 960px) 52vw, 100vw';
+---
+
+{
+  s.visible && stack && (
+    <article class="hs" data-room-photo={PHOTO.stack} id="story-lake" data-story="hallstatt-lake" aria-labelledby="story-lake-title">
+      <header class="hs__head">
+        <p class="hs__kicker">What it took</p>
+        <h2 class="hs__title" id="story-lake-title">{s.title}</h2>
+      </header>
+      <div class="hs__lead">
+        <StoryText story={s} mode={mode} />
+      </div>
+      {cells && setup && (
+        <figure class="trio">
+          <div class="trio__row">
+            <div class="trio__cell" style={`--grow:${cells.setup.toFixed(4)}`} data-hover-photo={setup.id} tabindex="0">
+              <picture class="trio__pic" style={`aspect-ratio:${setup.width}/${setup.height}`}>
+                <source type="image/avif" srcset={srcset(setup, 'avif')} sizes={CELL} />
+                <source type="image/webp" srcset={srcset(setup, 'webp')} sizes={CELL} />
+                <img src={largest(setup).webp} width={setup.width} height={setup.height} alt={setup.title ?? 'The setup'} loading="lazy" decoding="async" />
+              </picture>
+            </div>
+            <div class="trio__cell" style={`--grow:${cells.seq.toFixed(4)}`} data-hover-photo={stack.id}>
+              <StackSequence photo={stack as any} sizes={CELL} />
+            </div>
+          </div>
+          <figcaption class="trio__caption">
+            The setup{gapMin !== null && gapMin > 0 ? `, ${gapMin} minutes before the first frame` : ''} · the {seq!.frames} frames averaged in the order they were taken, ending on the edited final
+          </figcaption>
+        </figure>
+      )}
+      <LedgerLine entries={s.shown} id="lake" label="The lake stack in figures" />
+
+    </article>
+  )
+}
+
+<style>
+  .hs {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+    padding: 12px 24px 0;
+    color: var(--ink);
+    --ledger-ink: var(--ink);
+    --ledger-muted: var(--ink-muted);
+  }
+  .hs__kicker {
+    margin: 0 0 6px;
+    font: 600 11px/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+  }
+  .hs__title {
+    margin: 0;
+    font: 400 34px/1.1 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
+    letter-spacing: -0.01em;
+  }
+  .hs__lead {
+    max-width: 62ch;
+  }
+  .trio {
+    margin: 0;
+  }
+  .trio__row {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .trio__cell {
+    flex: var(--grow) 1 0;
+    min-width: 0;
+  }
+  .trio__pic,
+  .trio__pic img {
+    display: block;
+    width: 100%;
+  }
+  .trio__pic img {
+    height: 100%;
+    object-fit: cover;
+  }
+  .trio__open {
+    display: block;
+    outline: none;
+  }
+  .trio__open:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 3px;
+  }
+  .trio__caption {
+    margin-top: 8px;
+    color: var(--ink-muted);
+    font: 400 12px/1.5 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+  }
+  .hs__pair {
+    display: grid;
+    grid-template-columns: minmax(0, 320px);
+    gap: 32px;
+    align-items: start;
+  }
+  .hs__where {
+    margin: 0;
+    color: var(--ink-muted);
+    font: 400 12px/1.5 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+  }
+  .hs__where figcaption {
+    margin-top: 10px;
+  }
+  .hs__where strong {
+    color: var(--ink);
+    font-weight: 500;
+  }
+  @media (max-width: 959px) {
+    .hs {
+      padding: 8px 16px 0;
+    }
+    .hs__pair {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .trio__row {
+      flex-direction: column;
+      gap: 16px;
+    }
+    .trio__cell {
+      width: 100%;
+    }
+  }
+</style>

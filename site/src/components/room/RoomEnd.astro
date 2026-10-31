@@ -1,0 +1,100 @@
+---
+// How every room ends (October 21, 2026: "we need consistent endings below the colophon between rooms", "we need the
+// nav system to feel cohesive"): under the colophon's body, the way on to the next room (NextRoom.astro: the kicker
+// and the next room's title, a plain link the room-to-room trip catches) and under it one quiet line back to the
+// islands page at this room's island (BACK, the site bar's own words, words.ts). The same device, order and words in
+// all six rooms; inside each colophon, so it takes that colophon's inks on that room's ground. Under it, since round two
+// (October 23, 2026), the standing line (words.ts STANDING, his sentence), which the islands page no longer carries:
+// the islands show no photographs, the rooms do.
+//
+// ?end=old (and Holy Cities' ?hcnext=scene): each room's ending as it was before October 21 (the next room at the head
+// of the colophon, the old links at its foot, Holy Cities' and Wyoming's links on their last scenes; Wyoming without
+// its colophon). Every old piece carries data-room-end-old and is hidden unless the switch is on; this device is
+// hidden while it is.
+import NextRoom from './NextRoom.astro';
+import { BACK, ISLANDS_HREF, STANDING, type IslandId } from '../../islands/page/words';
+
+interface Props {
+  /** the room this is the end of */
+  id: IslandId;
+}
+const { id } = Astro.props;
+---
+
+<script is:inline>
+  (() => {
+    try {
+      const q = new URLSearchParams(location.search);
+      if (q.get('end') === 'old' || q.get('hcnext') === 'scene') document.documentElement.dataset.roomEnd = 'old';
+      // the doors' dress (islands/page/chrome.ts DOORS; the islands page keeps the visit's choice in sessionStorage)
+      const d = q.get('doors') ?? sessionStorage.getItem('doors-switch');
+      document.documentElement.dataset.doors = d === 'words' ? 'words' : 'pill';
+    } catch {}
+  })();
+</script>
+<div class="room-end" data-room-end>
+  <NextRoom id={id} />
+  <p class="room-end__back"><a class="room-end__link" href={`${ISLANDS_HREF}?island=${id}`}><span>{BACK}</span></a></p>
+  <p class="room-end__standing">{STANDING}</p>
+</div>
+
+<style is:global>
+  html[data-room-end='old'] [data-room-end] {
+    display: none !important;
+  }
+  html:not([data-room-end='old']) [data-room-end-old] {
+    display: none !important;
+  }
+</style>
+<style>
+  /* A clear gap after the colophon's last entry; then the way on, and one line under it. Each link's box is at least
+     44 px tall (a touch target): the next room's by its padding (NextRoom.astro), this one's by its own. */
+  .room-end {
+    margin: 56px 0 0;
+  }
+  .room-end__back {
+    margin: 6px 0 0;
+  }
+  /* The way back (R10, October 23, 2026): the same quiet words as at the right end of the room's bottom bar
+     (RoomBar.astro, styles/photo-bars.css .photo-back), in the colophon's own ink: an arrow leaning back under a
+     pointer, the underline under the words coming in under a pointer. No pill or button (Jack, review 4: it read as a stock rounded-corner button). A finger's height (44 px). */
+  .room-end__back a {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    font: 400 15px/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    color: var(--ink, #ebe7e0);
+    text-decoration: none;
+  }
+  .room-end__back a::before {
+    content: '←';
+    display: inline-block;
+    transition: transform 150ms ease;
+  }
+  .room-end__back a > span {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 5px;
+    text-decoration-color: color-mix(in oklab, currentColor 40%, transparent);
+    transition: text-decoration-color 150ms ease;
+  }
+  @media (hover: hover) {
+    .room-end__back a:hover > span {
+      text-decoration-color: currentColor;
+    }
+    .room-end__back a:hover::before {
+      transform: translateX(-3px);
+    }
+  }
+  /* the standing line: one quiet sentence under the way back, in the colophon's ink a step back */
+  .room-end__standing {
+    margin: 22px 0 0;
+    font: 400 13px/1.5 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    color: color-mix(in oklab, var(--ink, #ebe7e0) 72%, transparent);
+  }
+  .room-end__back a:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 4px;
+  }
+</style>

@@ -1,0 +1,246 @@
+---
+// The Australia room's colophon (skeleton, October 1, 2026; its words Jack's, 2026-10-19, the wording page): what the room shows now, with its sources and
+// licences, measured and modelled kept apart. The later stages add their entries (the water, the plan, the fog,
+// the exposure band, the drawn things, the names) as they build them.
+import RoomAbout from '../../../components/room/RoomAbout.astro';
+import { coast, mountains, sun, registration } from './_records';
+import { evById, evMedians } from './_records';
+import { degF, fahrenheit, feetText, mph } from '../../../components/ledger/units';
+import MountainsColophon from './_MountainsColophon.astro';
+import CoastColophon from './_CoastColophon.astro';
+import tripmap from './_tripmap.json';
+import { CC_BY, OPEN_METEO_ARCHIVE, OSM, linkParts } from './_colophon-links';
+
+const r1 = (x: number) => Math.round(x * 10) / 10;
+const ft = (m: number) => r1(m / 0.3048);
+const inches = (mm: number) => Math.round((mm / 25.4) * 100) / 100;
+const at = (hours: { utc: string }[], utc: string) => hours.find((h) => h.utc === utc)!;
+const sea2 = at(coast.sea.hours, '2026-03-17T03:00:00Z') as (typeof coast.sea.hours)[number];
+const winds = coast.air.hours.map((h) => h.wind_speed_10m as number);
+const temps = coast.air.hours.map((h) => h.temperature_2m as number);
+const mh = mountains.hours;
+const wettest = [...mh].sort((a, b) => (b.precipitation as number) - (a.precipitation as number))[0];
+const localHour = (utc: string, tz: string) => new Date(utc).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: tz }).replace(/[\s\u202f]*([AP])M$/, (_, x) => ` ${x.toLowerCase()}m`);
+// Open-Meteo's precipitation is the total of the hour before its timestamp: "2 to 3 pm" for 3 pm.
+const hourSpan = (utc: string) => {
+  const parts = (t: number) => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', timeZone: 'Australia/Sydney' }).split(/[\s\u202f]+/);
+  const end = Date.parse(utc);
+  const [a] = parts(end - 3600000);
+  const [b, m] = parts(end);
+  return `${a} to ${b} ${m.toLowerCase()}`;
+};
+const firstSaturated = mh.find((h) => (h.relative_humidity_2m as number) >= 100);
+const ev = evMedians();
+const evAll = { opener: evById()['australia-20260317-003'] };
+const pair = registration.pairs['library-32'];
+const pair30 = registration.pairs['library-30'];
+const notch = registration.flipbooks.notch;
+const ml = sun.mountains.events_local;
+const sunRows = sun.coast.photos;
+const first = sunRows[0];
+const last = sunRows[sunRows.length - 1];
+// the trip map's sources, as its pipeline recorded them (one source of truth for the licence and the notice)
+const ne = tripmap.sources.find((s) => s.name.startsWith('Natural Earth'))!;
+const dem = tripmap.sources.find((s) => s.name.startsWith('Copernicus'))!;
+// the way on to the next room and back to the island, under the colophon's body (RoomEnd.astro); the old place, at
+// its head (p-next, phones report R3), for ?end=old only
+import NextRoom from '../../../components/room/NextRoom.astro';
+import RoomEnd from '../../../components/room/RoomEnd.astro';
+---
+
+<footer class="colophon" aria-labelledby="au-colophon-title">
+  <NextRoom id="australia" at="head" />
+  <RoomAbout id="australia" />
+  <h2 id="au-colophon-title">Colophon</h2>
+  <dl>
+    <div>
+      <dt>Where</dt>
+      <dd>
+Verified: Jack's phone photograph of the tripod in the stream at Wentworth Falls, and a companion's of Jack and two
+        friends at the Twelve Apostles lookout, by their own GPS. Approximate: the coast photographs taken within ten
+        minutes of a companion's phone fix, placed by that fix (Gibson Steps beach, the Twelve Apostles, Loch Ard Gorge),
+        and Jack kneeling on the beach, placed by the phone photograph taken 15 seconds later. Area only, to within about
+        half a mile: the library (State Library Victoria), the bird tracks and the photograph of Jack at the gull (Gibson
+        Steps beach), the mountain photographs (Wentworth Falls), each by a phone's fix at that place; and the coast
+        photographs between 3 and 3:45 pm and at 5 pm, which no phone fix brackets closely enough to name a place, at the
+        middle of the trip's phone fixes. The camera carries no GPS.
+      </dd>
+    </div>
+    <div>
+      <dt>Map</dt>
+      <dd>
+        The small map of the trip in the rail at the opener: the coast and the Victoria–New South Wales border from{' '}
+        <a href={ne.licence_url}>Natural Earth</a> 1:10m, {ne.licence}; the relief shaded from the <a href={dem.licence_url}>{dem.name}</a> elevation model at about{' '}
+        {feetText(tripmap.relief.cell_m, 100)}, its heights exaggerated {tripmap.relief.exaggeration} times, {dem.notice}. Drawn centred on
+        Melbourne (azimuthal equidistant), so a straight line from there is true to scale; the distance it gives is in a straight line over
+        the Earth, not the way travelled. The places are the photographs' own.
+      </dd>
+    </div>
+    <div>
+      <dt>When</dt>
+      <dd>
+The camera's clock was on Central European Time all trip and says so on every frame: local time is its time plus
+        ten hours. Read that way, its frames agree with companions' phone photographs of the same moments to within 11
+        seconds (the gull at Gibson Steps beach against the phone's GPS time, 1:47 pm; the two stacks in the turquoise sea, taken from a
+        friend's shoulders, against the phone's clock, 3:26 pm), and the camera frames show that corrected local time (Jack, October
+        1, 2026). Phone photographs show their own clock. The October 1 exports (the bird tracks and the Blue Mountains
+        photographs other than Wentworth Falls in the rain and The falls in long exposure) and the averaged falls were exported without their capture time or
+        exposure: they show the day only.
+      </dd>
+    </div>
+    <div>
+      <dt>Light</dt>
+      <dd>
+        Exposure value at ISO 100, from each photograph's own shutter, aperture and ISO: EV = log₂(N²/t) − log₂(ISO/100).
+        Derived from the EXIF, not measured on the spot. The medians: the reading room about EV {ev.library}, the coast
+        about EV {ev.coast}, about {Math.round((ev.coast ?? 0) - (ev.library ?? 0))} stops brighter than the reading room, and the falls about
+        EV {ev.mountains}. The brightest frame is the opener, at about EV {Math.round((evAll.opener ?? 0) * 2) / 2}. Photographs exported
+        without their exposure have none.
+      </dd>
+    </div>
+    <div>
+      <dt>Library</dt>
+      <dd>
+        <span class="colophon__line">
+          The comparison shows the reading room as shot (a frame nine seconds before the one Jack edited, full of readers)
+          under his edit, with one reader left. The frame as shot was mapped onto the edit's frame by matching features
+          that stand still in both (desks, lamps, shelves: {pair.inliers} of them, to {pair.rms_px} px RMS at full size) and
+          a perspective transform; both are cut to the box the frame as shot covers, {Math.round(pair.kept * 100)}% of the
+          edit. The one sleeper is a mirrored composite that reaches past its frame (the frame as shot covers {Math.round(pair30.covered * 100)}% of
+          it), so the two stand side by side instead.
+        </span>
+        <span class="colophon__line">The four-fold photographs are Jack's own compositions, mirrored from his frames.</span>
+        <span class="colophon__line">
+          The reading room's plan, at the end of the section, is measured from the architects' own drawing and redrawn in
+          code, nothing traced or copied: Bates Peebles &amp; Smart,{' '}
+          <a href="https://find.slv.vic.gov.au/discovery/fulldisplay?docid=alma9923370503607636&vid=61SLV_INST:SLV">Fittings in New Reading Room</a>,
+          contract drawing of 7 June 1912, scale 8 ft to 1 in (State Library Victoria, H2010.69/64; out of copyright, no
+          restrictions). Its scale checks against itself (the long desks are written 4 ft 3½ in wide and measure 4.3 ft) and
+          against the Library's figure for the dome, 114 ft (34.75 m) across: the drawing gives 113.8 ft across the
+          octagon's flats (<a href="https://guides.slv.vic.gov.au/slvhistory/dome">the dome</a>,{' '}
+          <a href="https://www.slv.vic.gov.au/visit/our-magnificent-spaces/la-trobe-reading-room">the room</a>; the Victorian
+          Heritage Register, H1497, gives 35.5 m). From it: eight long desks of 13 seats a side, three tables of six in each
+          wedge, the dais and its two flights of steps, the walls, doors, piers and windows. It is shown as the sheet is
+          drawn, east up; its north point turns to true north, the city grid lying about 20° west of it (Swanston Street,
+          <a href={OSM}>OpenStreetMap</a>). The 1913 lithographed plan of the room (H38840/15) gives the west door, from the Swanston Street
+          stair, as the entrance. Not from the drawings: the lamps on each desk and their colours (from Jack's photographs),
+          the shelving's depth and the galleries' line, which are indicative. The lamps come on as the visitor moves and by
+          themselves, outward from the dais, until the room is fully lit as Jack photographed it; their order and timing are
+          drawn. Where the two people sat and where Jack stood are read from the photographs against the plan (the dais's
+          steps fix which way each camera faced; the two gallery and floor views are fitted to features in the frames):
+          approximate, and which of two opposite sides of the room is Jack's account, not the photographs'.
+        </span>
+      </dd>
+    </div>
+    <div>
+      <dt>Sea</dt>
+      <dd>
+        <span class="colophon__line">
+          Modelled, not measured: the swell at the coast off Gibson Steps on 17 March 2026, from noon to 6 pm, was{' '}
+          {ft(sea2.swell_wave_height as number)} ft from {sea2.swell_wave_direction}° with a period of {sea2.swell_wave_period} s at 2 pm, steady
+          through the afternoon, with almost no wind sea. <a href={coast.sea.dataset.doi_url}>{coast.sea.dataset.name}</a>,{' '}
+          <a href={coast.sea.dataset.licence_url}>{coast.sea.dataset.licence}</a>; {coast.sea.dataset.notice}. Grid point {Math.abs(coast.sea.grid.lat).toFixed(2)}° S,{' '}
+          {coast.sea.grid.lon.toFixed(2)}° E (metric originals in the cached record: swell {sea2.swell_wave_height} m).
+        </span>
+        <span class="colophon__line">
+          The air at the coast, modelled: {Math.round(fahrenheit(Math.min(...temps)))} to {Math.round(fahrenheit(Math.max(...temps)))} °F, wind{' '}
+          {mph(Math.min(...winds))} to {mph(Math.max(...winds))} mph from the south-southwest to the south. {linkParts(coast.air.dataset.notice, { 'Open-Meteo.com': OPEN_METEO_ARCHIVE, 'CC BY 4.0': CC_BY }).map((p) => (p.href ? <a href={p.href}>{p.text}</a> : p.text))}.
+        </span>
+        <span class="colophon__line">
+          The four frames of the notch (taken over 22 seconds) were mapped onto one another the same way, on the rock, and
+          cut to the region all four cover ({Math.round(((notch.crop.w * notch.crop.h) / (3712 * 1580)) * 100)}% of the frame).
+        </span>
+        <span class="colophon__line">
+          The sea between the library and the coast is drawn, not filmed. The record sets its swell: one crest every{' '}
+          {sea2.swell_wave_period} s in real time, a height of {ft(sea2.swell_wave_height as number)} ft that sets how hard the crests shoal and
+          break, and the direction it came from, {sea2.swell_wave_direction}°, which is the top of the screen. Everything else is drawn: the
+          reef, the bars and the currents, the foam and its lace, the swash and the beach. Its colours are sampled from the photographs Pink sand into turquoise, Surf in
+          the notch, and The swell in ranks. It runs on its own clock; scrolling only carries the page over it. The
+          water under Water is the same modelled sea seen closer: a crest comes up the screen once every {sea2.swell_wave_period} s,
+          breaks and leaves its lace, and a click sends a surge to the point clicked.
+        </span>
+      </dd>
+    </div>
+    <div>
+      <dt>Sun</dt>
+      <dd>
+        Computed with <a href={sun.dataset.doi_url}>{sun.dataset.name}</a> for each timed coast photograph at its place:
+        from {Math.round(first.altitude_deg)}° high in the north at {localHour(first.utc, 'Australia/Melbourne')} to{' '}
+        {Math.round(last.altitude_deg)}° in the west-northwest at {localHour(last.utc, 'Australia/Melbourne')}. At Wentworth Falls on 19 March:
+        sunset {ml.sunset}, civil dusk {ml.civil_dusk}, nautical dusk {ml.nautical_dusk} (AEDT, flat horizon).
+        <span class="colophon__line">
+          The coast's photographs lie on the sand as if a quarter of an inch above it, each casting a soft warm shadow away
+          from the sun at its own minute and place: short and to the south at 1:47 pm, the sun {Math.round(first.altitude_deg)}° up in the north;
+          longer and to the east-southeast by 4:57 pm, the sun {Math.round(last.altitude_deg)}° up in the west-northwest. The direction and
+          the length (the height over the tangent of the sun's altitude) are computed; the softness is drawn. The bird tracks
+          and the photographs with no time of their own cast their group's median.
+        </span>
+      </dd>
+    </div>
+    <div>
+      <dt>Mountains</dt>
+      <dd>
+        Modelled, not measured, at the model's cell over Wentworth Falls ({Math.round(mountains.grid.elevation_m / 0.3048 / 10) * 10} ft):
+        the wettest hour that afternoon, {hourSpan(wettest.utc)}, brought {inches(wettest.precipitation as number)} in of rain, then drizzle;{' '}
+        {firstSaturated ? `the air reached 100% humidity by ${localHour(firstSaturated.utc, 'Australia/Sydney')}` : ''}, at{' '}
+        {degF(mh[mh.length - 1].temperature_2m as number)} late in the evening. {linkParts(mountains.dataset.notice, { 'Open-Meteo.com': OPEN_METEO_ARCHIVE, 'CC BY 4.0': CC_BY }).map((p) => (p.href ? <a href={p.href}>{p.text}</a> : p.text))}.
+      </dd>
+    </div>
+    <CoastColophon />
+    <MountainsColophon />
+  </dl>
+  <RoomEnd id="australia" />
+</footer>
+
+<style>
+  .colophon {
+    margin-top: 14vh;
+    padding: 28px 24px 56px;
+    border-top: 1px solid color-mix(in oklab, var(--ink, #ebe7e0) 14%, transparent);
+    color: var(--ink-muted, #a8a39a);
+    font: 400 12px/1.55 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+  }
+  h2 {
+    margin: 0 0 14px;
+    font-size: max(var(--room-label-min, 0px), 11px);
+    font-weight: var(--room-label-weight, 600);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  dl {
+    display: grid;
+    gap: 12px;
+    margin: 0;
+    max-width: 88ch;
+  }
+  dl div {
+    display: grid;
+    grid-template-columns: 7rem 1fr;
+    gap: 16px;
+  }
+  dt {
+    color: var(--ink, #ebe7e0);
+  }
+  dd {
+    margin: 0;
+  }
+  .colophon__line {
+    display: block;
+  }
+  .colophon__line + .colophon__line {
+    margin-top: 6px;
+  }
+  a {
+    color: inherit;
+    text-underline-offset: 2px;
+  }
+  @media (max-width: 959px) {
+    .colophon {
+      padding: 24px 16px 48px;
+    }
+    dl div {
+      grid-template-columns: 1fr;
+      gap: 2px;
+    }
+  }
+</style>

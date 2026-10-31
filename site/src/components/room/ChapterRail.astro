@@ -1,0 +1,415 @@
+---
+// A room's chapter card: a small fixed card at the left of the window listing the room's chapters in ten-pixel
+// capitals (after Ethan Wong's weddings page, docs/references/2026-10-21-photographer-sites-mechanics.md, section 4).
+// The chapter whose start has come up past a line 43% down the window is marked: its tick grows from 12 to 22 px and
+// takes the room's --accent, and its name the full ink. A click glides there: an eased scroll through the room, so its
+// passages play on the way and the signature pieces play where the visitor lands (chapter-rail.ts), and the card stays
+// on the landing until the visitor's next scroll, wheel, touch or key, wherever that is. It is shown from the room's
+// arrival, over its cover, before any chapter is marked (October 24, 2026; ?bars=r10 keeps it away over the room's
+// opener, as before). Otherwise the card is away over its passages (wherever a ground gap passes under the card, or the room has taken its own
+// rail away), once the room's foot has come into the window (and below it), and while something of the room's own
+// stands in its place (`avoid`); something that only stands at the card's foot place at times (`above`) has the card
+// stand above it instead. It is never shown under 1024 px wide or 520 px tall.
+//
+// Where it stands: in a room with a rail (Room.astro's left column), at the foot of the rail's column, its left edge
+// on the rail's 28 px margin, so it never covers the rail's caption, instrument or About. In a room without one,
+// vertically centred at the window's left edge, as Wong's. `?chapters=right` puts it at the right edge, centred;
+// `?chapters=left` at the left edge, centred; `?chapters=off` leaves it out. A room whose rail already lists its
+// chapters as links passes them as `list`: those links are marked and glide, and the card is not shown unless
+// `?chapters=card` (or a placement) asks for it.
+//
+// What it stands on: the ground under it, with no box. Its words are in the room's inks; behind them the ground is
+// frosted and veiled by a breath of white under a dark ink or of black under a light one (toward the words' contrast),
+// and frost and veil fade out over the card's last 24 px (a mask), so there is no edge where the card ends. Where it is
+// shown over a passage (only after a click: the passages paint their own grounds, which the room's inks are not chosen
+// for) the veil is stronger. `?cardfill=old` brings back the card on the room's ground colour with its rim (a box on a day ground, a faint
+// veil of the ink on a night one) and the marked name in the accent; `?cardstay=0` the card that goes as soon as a
+// glide lands where it would be away, and that is away while an `above` thing is shown.
+//
+// Where the room's own inks cannot read on what is behind the card (a scene that paints its own ground: Holy Cities'
+// Florence, holy-cities/_inks.ts; Sand to sea's dunes, sand-to-sea/_ground.ts), the room inks the card's names one by
+// one from what is painted behind each: it writes the name's ink on its link (--ink, --ink-muted and --accent, so the
+// tick takes it too) and marks the link data-name-ink, and says on the card which side its names stand on
+// (data-names: 'dark' for a dark ink, 'light' for a light one, 'none' for both). A name so inked changes ink at once,
+// as the ground under it does, and the veil holds the names' ink rather than the card's tone ('none': no veil, since a
+// veil toward one side's contrast is a veil against the other's).
+//
+// A room passes it in Room.astro's "chapters" slot (inside the room, so it takes the room's inks as they change with
+// the day and night grounds):
+//   <ChapterRail slot="chapters" chapters={[{ id: 'coast', label: 'The coast', anchor: '#coast' }, ...]} />
+export interface Chapter {
+  /** the chapter's name in the page (data-chapter) */
+  id: string;
+  /** what the card says (set in capitals by the card) */
+  label: string;
+  /** where the chapter starts: a CSS selector or an element id (its top crossing the line marks the chapter, and is
+   *  where a click glides to) */
+  anchor: string;
+  /** screens below the anchor's top where a click lands, when the chapter's first thing is a scene that only shows
+   *  itself a little way in (default 0) */
+  offset?: number;
+}
+
+interface Props {
+  chapters: Chapter[];
+  /** the room's opener: the card shows only once it has left the window (default: the room's first section) */
+  opener?: string;
+  /** the room's foot: the card goes once its top has come into the window, and stays away below it (default '#colophon') */
+  foot?: string;
+  /** things of the room's own that stand where the card stands at times (a selector): the card is away while any of
+   *  them is shown under it */
+  avoid?: string;
+  /** things of the room's own held to the window at the card's foot place at times (a selector): while one is shown
+   *  the card stands above it, 16 px clear of its top, and takes the ink the room gives it for the ground there where
+   *  that is not the room's own (Holy Cities' drawing of the place, at the rail's foot, inked by what is painted
+   *  behind it) */
+  above?: string;
+  /** where in an `above` thing its ink is read (a selector within it; default: the thing itself): the --ink of the
+   *  first match */
+  aboveInk?: string;
+  /** parts of the page the card is away over as over a ground gap though the room does not mark them as one (a
+   *  selector; the card's band of the window, the window's width): a scene that paints its own ground. Not while an
+   *  `above` thing is shown, which gives the card its ink there. (Holy Cities' Duomo, whose sky the room's day inks are
+   *  not chosen for.) */
+  passages?: string;
+  /** a line of the room's rail (a selector, within the rail) the card goes with: away while the room has faded it out,
+   *  and in its ink (High places takes its rail's lines away by their opacity, and inks them by the water under them) */
+  follow?: string;
+  /** a ground gap the card may stand over (a selector) while `overWhile` (a selector) is in the window: a chapter's
+   *  photographs that stand inside a passage (Sand to sea's greening and Barcelona's row); elsewhere in the passage
+   *  the card is away as over any gap */
+  over?: string;
+  overWhile?: string;
+  /** the room's own list of its chapters, as links in its rail (a selector): where a room has one, those links take
+   *  the mark and the glide and the card stays out of sight (`?chapters=card` brings it back). Each link's href is
+   *  matched to a chapter's anchor. High places lists its five parts at the head of its rail. */
+  list?: string;
+  /** the list's name for a screen reader */
+  label?: string;
+}
+
+const { chapters, opener, foot = '#colophon', avoid, above, aboveInk, passages, follow, list, over, overWhile, label = 'Chapters' } = Astro.props;
+if (chapters.length < 2 || chapters.length > 6) throw new Error(`ChapterRail: ${chapters.length} chapters; a card lists two to six`);
+/** an anchor as a link's address: an element id, or the chapter's id when the anchor is another kind of selector */
+const href = (c: Chapter) => (/^#[\w-]+$/.test(c.anchor) ? c.anchor : /^[\w-]+$/.test(c.anchor) ? `#${c.anchor}` : `#${c.id}`);
+---
+
+<nav class="chapters" data-chapter-rail data-opener={opener} data-foot={foot} data-avoid={avoid} data-above={above} data-above-ink={aboveInk} data-passages={passages} data-follow={follow} data-list={list} data-over={over} data-over-while={overWhile} aria-label={label}>
+  <ol class="chapters__list">
+    {
+      chapters.map((c) => (
+        <li>
+          <a class="chapters__link" href={href(c)} data-chapter={c.id} data-anchor={c.anchor} data-offset={c.offset ? String(c.offset) : undefined}>
+            <span class="chapters__tick" aria-hidden="true" />
+            <span class="chapters__label">{c.label}</span>
+          </a>
+        </li>
+      ))
+    }
+  </ol>
+</nav>
+
+<script>
+  import { mountChapterRail } from './chapter-rail';
+  for (const nav of document.querySelectorAll<HTMLElement>('[data-chapter-rail]')) mountChapterRail(nav);
+</script>
+
+<style>
+  .chapters {
+    /* The card's words stand 15 px down and 18 px in from its corner, as they always have; its box reaches --feather
+       further each way, and its frost and veil fade out over the box's outer 24 px (the mask), so there is no edge
+       where the card ends. */
+    --feather: 12px;
+    --fade: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent),
+      linear-gradient(to bottom, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+    position: fixed;
+    z-index: 10; /* over the rail (2) and the column (1), under the site bar (20) */
+    box-sizing: border-box;
+    margin: 0;
+    padding: calc(15px + var(--feather)) calc(18px + var(--feather));
+    border: 0;
+    /* What is behind it, frosted (6 px: enough to quiet the ripples, foam and grain under ten-pixel words; more smears
+       a coarse pattern, the marble's inlay, the palms, into a patch the shape of the card), under a breath of a veil
+       (below): on the room's own grounds the inks are chosen for the ground, and the card adds nothing a visitor reads
+       as a shape. */
+    background: transparent;
+    -webkit-backdrop-filter: blur(6px) saturate(1.1);
+    backdrop-filter: blur(6px) saturate(1.1);
+    -webkit-mask-image: var(--fade);
+    -webkit-mask-composite: source-in;
+    mask-image: var(--fade);
+    mask-composite: intersect;
+    color: var(--ink-muted);
+    font: 400 max(var(--room-label-min, 0px), 10px)/1 var(--sans, ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 0.55s ease,
+      visibility 0s linear 0.55s,
+      background-color 0.4s ease,
+      border-color 0.4s ease,
+      transform 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  /* The veil holds the ink (chapter-rail.ts, data-tone: the ink's own lightness): pale under a dark ink, dark under a
+     light one. A breath of it on the room's own grounds (8%, about what the old card's veil of the ink was on a night
+     ground, but toward the words' contrast rather than from it); more where the card is shown over a passage, which only
+     a click's landing does (data-passage): the passages paint their own grounds, which the room's inks are not chosen
+     for. Either way it fades out at the card's edge with the frost. */
+  .chapters[data-tone='dark']:not([data-fill='old'], [data-inked]) {
+    background: color-mix(in oklab, #fff 8%, transparent);
+  }
+  .chapters[data-tone='light']:not([data-fill='old'], [data-inked]) {
+    background: color-mix(in oklab, #000 8%, transparent);
+  }
+  .chapters[data-passage][data-tone='dark']:not([data-fill='old'], [data-inked]) {
+    background: color-mix(in oklab, #fff 28%, transparent);
+  }
+  .chapters[data-passage][data-tone='light']:not([data-fill='old'], [data-inked]) {
+    background: color-mix(in oklab, #000 28%, transparent);
+  }
+  /* The names a room inks itself, one by one (data-names, data-name-ink: see the head of this file). After the tone's
+     rules, which these replace while they stand. */
+  .chapters[data-names='dark']:not([data-fill='old'], [data-inked]) {
+    background: color-mix(in oklab, #fff 8%, transparent);
+  }
+  .chapters[data-names='light']:not([data-fill='old'], [data-inked]) {
+    background: color-mix(in oklab, #000 8%, transparent);
+  }
+  .chapters[data-passage][data-names='dark']:not([data-fill='old'], [data-inked]) {
+    background: color-mix(in oklab, #fff 28%, transparent);
+  }
+  .chapters[data-passage][data-names='light']:not([data-fill='old'], [data-inked]) {
+    background: color-mix(in oklab, #000 28%, transparent);
+  }
+  .chapters[data-names='none']:not([data-fill='old'], [data-inked]),
+  .chapters[data-passage][data-names='none']:not([data-fill='old'], [data-inked]) {
+    background: transparent;
+  }
+  /* ?cardfill=old: the card until October 23, 2026. On a day ground the site bar's material when it comes back over
+     the window (SiteBar.astro, .is-pinned): the room's ground, frosted. On a night ground the room's layers draw the
+     ground (the library's dark, the mountains' backdrop), which --ambient does not follow, so the card is a faint veil
+     of the ink over what is behind it. With a rim, and the marked name in the accent. */
+  .chapters[data-fill='old'] {
+    --feather: 0px;
+    -webkit-backdrop-filter: blur(14px) saturate(1.1);
+    backdrop-filter: blur(14px) saturate(1.1);
+    border: 1px solid color-mix(in oklab, var(--ink) 9%, transparent);
+    border-radius: 26px;
+    background: color-mix(in oklab, var(--ambient) 86%, transparent);
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  :global(.room[data-ink='night']) .chapters[data-fill='old'] {
+    background: color-mix(in oklab, var(--ink) 6%, transparent);
+  }
+  /* Following a rail's line, the card's ink is the line's, which the room chooses for the ground under the line; the
+     ground at the window's foot is not always the same (High places: the water turns pale at the foot while the lines
+     above are still on dark water, and the dusk is a deep blue at the foot under a pale sky). So the card carries a
+     fill that holds its ink: frosted pale under a dark ink, a dark veil under a light one (chapter-rail.ts, tone),
+     fading out at its edge as the card's own does (its rim and corners only with ?cardfill=old). */
+  :global(.room) .chapters[data-inked][data-tone='dark'] {
+    background: color-mix(in oklab, #fff 55%, transparent);
+  }
+  :global(.room) .chapters[data-inked][data-tone='light'] {
+    background: color-mix(in oklab, #000 50%, transparent);
+  }
+  /* in the ink of the rail's line it follows (chapter-rail.ts): it changes with the rail's own, over the same time */
+  .chapters[data-inked] {
+    transition:
+      opacity 0.55s ease,
+      visibility 0s linear 0.55s,
+      background-color 0.4s ease,
+      border-color 0.4s ease,
+      color 0.18s linear;
+  }
+  .chapters[data-inked][data-shown] {
+    transition:
+      opacity 0.55s ease,
+      visibility 0s,
+      background-color 0.4s ease,
+      border-color 0.4s ease,
+      color 0.18s linear;
+  }
+  .chapters[data-shown] {
+    opacity: 1;
+    visibility: visible;
+    transition:
+      opacity 0.55s ease,
+      visibility 0s,
+      background-color 0.4s ease,
+      border-color 0.4s ease;
+  }
+  /* During a glide it is kept away only over a passage, which the glide crosses in a fraction of a second: there it
+     goes at once and comes back quickly, and takes the new ground's fill and ink at once (chapter-rail.ts). */
+  .chapters[data-gliding] {
+    transition: none;
+  }
+  .chapters[data-gliding][data-shown] {
+    transition:
+      opacity 0.12s linear,
+      visibility 0s;
+  }
+  /* (raised or lowered for something of the room's own held at its place, it goes at once, moves, and comes back) */
+  .chapters[data-moving] {
+    opacity: 0 !important;
+    transition: none !important;
+  }
+  .chapters[data-gliding] .chapters__link {
+    transition: padding-right 0.35s ease;
+  }
+  /* at the foot of the rail's column (a room with a rail): the rail's own margins; raised by --chapters-lift while
+     something of the room's own is held there (`above`, chapter-rail.ts), and by --foot-lift while the photography
+     section's bottom bar is there (RoomBar.astro), on the bar's own clock */
+  .chapters[data-place='foot'] {
+    left: calc(var(--room-edge, 28px) - var(--feather));
+    bottom: calc(28px - var(--feather));
+    transform: translateY(calc(-1 * (var(--chapters-lift, 0px) + var(--foot-lift, 0px))));
+  }
+  .chapters[data-place='left'],
+  .chapters[data-place='right'] {
+    top: 50%;
+    transform: translateY(-50%);
+  }
+  .chapters[data-place='left'] {
+    left: calc(clamp(6px, 1vw, 22px) - var(--feather));
+  }
+  .chapters[data-place='right'] {
+    right: calc(clamp(6px, 1vw, 22px) - var(--feather));
+  }
+  .chapters__list {
+    display: grid;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  /* Each row is as wide marked or not (the tick's growth is taken from the space at its end), so the card never
+     changes width when the mark moves. The names not marked are in the muted ink drawn a little toward the ink (the
+     muted ink alone is chosen for the room's ground, which the window's foot does not always show). */
+  .chapters__link {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 24px;
+    padding-right: 10px;
+    color: color-mix(in oklab, var(--ink-muted) 60%, var(--ink));
+    text-decoration: none;
+    white-space: nowrap;
+    border-radius: 2px;
+    transition:
+      color 0.3s ease,
+      padding-right 0.35s ease;
+  }
+  .chapters[data-fill='old'] .chapters__link {
+    color: inherit;
+  }
+  /* a name the room inks itself changes ink at once (its tick's growth still eases) */
+  .chapters__link[data-name-ink],
+  .chapters[data-gliding] .chapters__link[data-name-ink] {
+    transition: padding-right 0.35s ease;
+  }
+  .chapters__tick {
+    flex: none;
+    width: 12px;
+    height: 1.5px;
+    background: currentColor;
+    opacity: 0.5;
+    transition:
+      width 0.35s ease,
+      opacity 0.3s ease;
+  }
+  /* The marked chapter: its name in the full ink (the accent, chosen for the room's ground, falls under 4.5:1 on the
+     dunes' painted sand and on Sand to sea's evening sea), its tick in the accent. */
+  .chapters__link[aria-current] {
+    padding-right: 0;
+    color: var(--ink);
+  }
+  .chapters__link[aria-current] .chapters__tick {
+    width: 22px;
+    opacity: 1;
+    background: var(--accent, currentColor);
+  }
+  .chapters[data-fill='old'] .chapters__link[aria-current] {
+    color: var(--accent, var(--ink));
+  }
+  .chapters[data-fill='old'] .chapters__link[aria-current] .chapters__tick {
+    background: currentColor;
+  }
+  /* The marked chapter's name stands a size up (the label grown from its left edge, so nothing in the list moves), and
+     a name under the pointer, or reached from the keyboard, takes the marked one's whole look: the full ink, the long
+     tick in the accent, the name a size up (October 23, second look: hovering The dunes or Barcelona should enlarge its name and tick as Morocco's does). */
+  .chapters__label {
+    display: inline-block;
+    transform-origin: 0 50%;
+    transition: transform 0.2s ease;
+  }
+  .chapters__link[aria-current] .chapters__label {
+    transform: scale(1.08);
+  }
+  @media (hover: hover) {
+    .chapters__link:hover {
+      padding-right: 0;
+      color: var(--ink);
+    }
+    .chapters[data-fill='old'] .chapters__link[aria-current]:hover {
+      color: var(--accent, var(--ink));
+    }
+    .chapters__link:hover .chapters__tick {
+      width: 22px;
+      opacity: 1;
+      background: var(--accent, currentColor);
+    }
+    .chapters__link:hover .chapters__label {
+      transform: scale(1.08);
+    }
+  }
+  .chapters__link:focus-visible {
+    padding-right: 0;
+    color: var(--ink);
+  }
+  .chapters__link:focus-visible .chapters__tick {
+    width: 22px;
+    opacity: 1;
+    background: var(--accent, currentColor);
+  }
+  .chapters__link:focus-visible .chapters__label {
+    transform: scale(1.08);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .chapters__label {
+      transition: none;
+    }
+  }
+  .chapters__link:focus-visible {
+    outline: 1px solid var(--ink);
+    outline-offset: 3px;
+  }
+  /* a chapter reached from the keyboard takes the focus (chapter-rail.ts), with no ring round the whole section */
+  :global([data-chapter-target]:focus) {
+    outline: none;
+  }
+  /* A room's own list of its chapters (`list`), kept up on a click's landing until the visitor's next scroll, wheel,
+     touch or key, where the room's passages would fade its lines (chapter-rail.ts marks each link and what holds it,
+     up to the list). */
+  :global([data-chapters-keep]) {
+    opacity: 1 !important;
+    visibility: visible !important;
+  }
+  @media (max-width: 1023px), (max-height: 519px) {
+    .chapters {
+      display: none;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .chapters,
+    .chapters[data-shown],
+    .chapters[data-inked],
+    .chapters[data-inked][data-shown],
+    .chapters__link,
+    .chapters__tick {
+      transition: none;
+    }
+  }
+</style>

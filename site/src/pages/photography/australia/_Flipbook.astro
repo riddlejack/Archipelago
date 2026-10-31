@@ -1,0 +1,251 @@
+---
+// The surf notch, four frames from one spot (Untitled-15 to -18), registered by pipeline/register.py so the rock
+// stands still and cut to the region all four cover. Order: one surge and drawback (17, 15, 16, 18).
+// (Coast stage, round four, after Jack's review: the slider was not intuitive.) A photograph that moves by itself: in
+// view it plays the four frames as a slow loop with soft crossfades (about 0.9 s a frame, a longer hold on the last,
+// then back to the first through a crossfade), so the surge rolls in and draws back. Four small ticks at its lower left
+// show which frame is up; hovering a tick (or the arrow keys, focused) holds that frame; the pointer resting on the
+// photograph pauses it where it is. A click opens the viewer as for any photograph. Reduced motion: the first frame,
+// the ticks still usable. The caption hangs below in the row gutter's space, out of the photographs' flow.
+import { content } from '../../../lib/content';
+import { NOTCH_ORDER, REG, notchAr } from './_room';
+
+const book = REG.flipbooks.notch;
+const byStem = new Map(book.frames.map((f) => [f.file.split('/').pop()!.replace(/\.[^.]+$/, ''), f]));
+const frames = NOTCH_ORDER.map((id) => {
+  const p = content.photos.find((x) => x.id === id)!;
+  const stem = p.file.split('/').pop()!.replace(/\.[^.]+$/, '');
+  const f = byStem.get(stem)!;
+  return { id, stem, sizes: f.sizes };
+});
+// The interval: the camera wrote 15:36:34.94 (Untitled-18), :47.35 (17), :52.22 (16) and :56.73 (15), corrected
+// local time; the four span 21.8 seconds, so the caption does not say "one second apart".
+const srcset = (s: { w: number; webp: string }[]) => s.map((x) => `${x.webp} ${x.w}w`).join(', ');
+const largest = (s: { w: number; webp: string }[]) => [...s].sort((a, b) => b.w - a.w)[0].webp;
+const still = 0; // reduced motion: the first frame
+---
+
+<figure class="flip" data-flipbook data-room-photo={frames[still].id} data-hover-photo={frames[still].id} data-still={still}>
+  <div
+    class="flip__stage"
+    style={`aspect-ratio:${notchAr.toFixed(4)}`}
+    tabindex="0"
+    role="img"
+    aria-roledescription="four frames, playing"
+    aria-label="Four frames of the same notch in the cliff, playing in a loop: the surf running in over the shelf and draining off it. Arrow keys hold one frame."
+  >
+    {
+      frames.map((f, i) => (
+        <img
+          class="flip__frame"
+          data-i={i}
+          src={largest(f.sizes)}
+          srcset={srcset(f.sizes)}
+          sizes="(min-width: 960px) calc(100vw - 388px), 100vw"
+          alt=""
+          loading="lazy"
+          decoding="async"
+          draggable="false"
+          style={`opacity:${i === still ? 1 : 0}`}
+        />
+      ))
+    }
+    <div class="flip__ticks" data-flip-ticks>
+      {frames.map((_, i) => <button type="button" class="flip__tick" data-tick={i} tabindex="-1" aria-label={`Hold frame ${i + 1} of 4`}><span></span></button>)}
+    </div>
+  </div>
+  <figcaption class="flip__cap">Four frames of the same notch, 22 seconds, playing.</figcaption>
+</figure>
+
+<script>
+  const REDUCE = window.matchMedia('(prefers-reduced-motion: reduce)');
+  // seconds each frame is up (the last a little longer), and the crossfade into the next at the end of its time
+  const HOLD = [0.9, 0.9, 0.9, 1.5];
+  const FADE = [0.38, 0.38, 0.38, 0.65];
+  document.querySelectorAll<HTMLElement>('[data-flipbook]').forEach((fig) => {
+    const stage = fig.querySelector<HTMLElement>('.flip__stage')!;
+    const imgs = [...fig.querySelectorAll<HTMLImageElement>('.flip__frame')];
+    const ticks = [...fig.querySelectorAll<HTMLElement>('[data-tick]')];
+    const n = imgs.length;
+    const total = HOLD.reduce((a, b) => a + b, 0);
+    let clock = 0; // seconds into the loop
+    let last = performance.now();
+    let inView = false;
+    let raf = 0;
+    let held: number | null = null; // a tick hovered, or a key pressed: that frame, held
+    let paused = false; // the pointer resting on the photograph
+    let shown = -1;
+    const frameAt = (t: number) => {
+      let u = ((t % total) + total) % total;
+      for (let i = 0; i < n; i++) {
+        if (u < HOLD[i]) {
+          const k = Math.max(0, (u - (HOLD[i] - FADE[i])) / FADE[i]);
+          return { a: i, b: (i + 1) % n, k: k * k * (3 - 2 * k) };
+        }
+        u -= HOLD[i];
+      }
+      return { a: 0, b: 1, k: 0 };
+    };
+    const startOf = (i: number) => HOLD.slice(0, i).reduce((a, b) => a + b, 0);
+    const draw = () => {
+      const f = held !== null ? { a: held, b: (held + 1) % n, k: 0 } : frameAt(clock);
+      imgs.forEach((im, i) => {
+        const o = i === f.a ? 1 : i === f.b ? f.k : 0;
+        const v = o.toFixed(3);
+        if (im.style.opacity !== v) im.style.opacity = v;
+        const z = i === f.b ? '2' : i === f.a ? '1' : '0';
+        if (im.style.zIndex !== z) im.style.zIndex = z;
+      });
+      const up = f.k > 0.5 ? f.b : f.a;
+      if (up !== shown) {
+        shown = up;
+        ticks.forEach((t, i) => (i === up ? (t.dataset.on = '') : delete t.dataset.on));
+      }
+    };
+    const tick = (now: number) => {
+      const dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      if (!REDUCE.matches && held === null && !paused) clock += dt;
+      draw();
+      raf = inView && !REDUCE.matches ? requestAnimationFrame(tick) : 0;
+    };
+    const start = () => {
+      if (!raf && inView && !REDUCE.matches) {
+        last = performance.now();
+        raf = requestAnimationFrame(tick);
+      } else draw();
+    };
+    new IntersectionObserver((es) => {
+      inView = es.some((e) => e.isIntersecting);
+      start();
+    }).observe(stage);
+    // resting on the photograph pauses it where it is; leaving lets it play on
+    stage.addEventListener('pointerenter', (e) => {
+      if (e.pointerType !== 'touch') paused = true;
+    });
+    stage.addEventListener('pointerleave', () => {
+      paused = false;
+      held = null;
+      start();
+    });
+    // a tick hovered holds its frame
+    ticks.forEach((t, i) => {
+      t.addEventListener('pointerenter', () => {
+        held = i;
+        clock = startOf(i);
+        draw();
+      });
+      t.addEventListener('pointerleave', () => {
+        held = null;
+        draw();
+      });
+      t.addEventListener('click', (e) => {
+        e.stopPropagation();
+        held = i;
+        clock = startOf(i);
+        draw();
+      });
+    });
+    // focused, the arrow keys hold a frame and step; leaving focus lets it play
+    stage.addEventListener('keydown', (e) => {
+      const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+      if (!step) return;
+      e.preventDefault();
+      held = (((held ?? shown) + step) % n + n) % n;
+      clock = startOf(held);
+      draw();
+    });
+    stage.addEventListener('blur', () => {
+      held = null;
+      start();
+    });
+    REDUCE.addEventListener('change', () => {
+      clock = 0;
+      start();
+    });
+    draw();
+  });
+</script>
+
+<style>
+  .flip {
+    position: relative;
+    margin: 0;
+    padding-bottom: 30px;
+  }
+  .flip__stage {
+    position: relative;
+    width: 100%;
+    overflow: hidden;
+    background: #1d5f6b;
+    outline: none;
+    cursor: zoom-in;
+  }
+  .flip__stage:focus-visible::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 4px rgb(0 0 0 / 0.4);
+  }
+  .flip__frame {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    pointer-events: none;
+  }
+  /* four small ticks at the lower left: which frame is up; hover one to hold it */
+  .flip__ticks {
+    position: absolute;
+    z-index: 4;
+    left: 10px;
+    bottom: 9px;
+    display: flex;
+    gap: 2px;
+  }
+  .flip__tick {
+    display: block;
+    width: 22px;
+    height: 16px;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+  }
+  .flip__tick span {
+    display: block;
+    margin: 7px 2px 0;
+    height: 2px;
+    border-radius: 1px;
+    background: rgb(255 255 255 / 0.5);
+    box-shadow: 0 0 3px rgb(0 0 0 / 0.45);
+    transition: background 0.3s ease, height 0.3s ease, margin 0.3s ease;
+  }
+  .flip__tick[data-on] span {
+    margin-top: 6px;
+    height: 3px;
+    background: rgb(255 255 255 / 0.95);
+  }
+  @media (max-width: 959px) {
+    .flip__cap {
+      padding: 0 16px;
+    }
+  }
+  .flip__cap {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    margin: 0;
+    font: 400 12px/1.5 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    letter-spacing: 0.02em;
+    color: var(--ink-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+</style>

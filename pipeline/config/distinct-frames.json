@@ -1,0 +1,64 @@
+{
+  "_readme": [
+    "Files the near-duplicate check (build.py resolve_near_duplicates) leaves alone. Either a new composition made from a camera frame, not a re-export of it: it carries the source frame's capture time and serial, so without this list the pipeline would treat it as a larger export of its source and drop the source. Or an export whose DateTimeOriginal is an export stamp shared with other exports, which identifies no frame.",
+    "Fields: file (exactly as in selection.csv), basis."
+  ],
+  "files": [
+    {
+      "file": "@exports/australia/biglibraryshot_plus_glow-Edit-Edit.jpg",
+      "basis": "Jack's four-fold mirrored composition of Untitled-32 (Australia brief, approved 2026-10-01)"
+    },
+    {
+      "file": "@exports/australia/lonelylibraryexpanded copy-2-Edit-Edit.jpg",
+      "basis": "Jack's four-fold mirrored composition of Untitled-30 (Australia brief, approved 2026-10-01)"
+    },
+    {
+      "file": "@exports/australia/12apostlesbirdtracksinsand.jpg",
+      "basis": "Lightroom export stamped 2026:03:20 19:54:28 like the other six October 1 additions, with no camera model or exposure: the stamp identifies no frame"
+    },
+    {
+      "file": "@exports/australia/BlueMountainsLongExposure.jpg",
+      "basis": "Lightroom export stamped 2026:03:20 19:54:28 like the other six October 1 additions, with no camera model or exposure: the stamp identifies no frame"
+    },
+    {
+      "file": "@exports/australia/BlueMountainsSoftRockLongExposure1.jpg",
+      "basis": "Lightroom export stamped 2026:03:20 19:54:28 like the other six October 1 additions, with no camera model or exposure: the stamp identifies no frame"
+    },
+    {
+      "file": "@exports/australia/bluemountainssoftrocklongexposure2.jpg",
+      "basis": "Lightroom export stamped 2026:03:20 19:54:28 like the other six October 1 additions, with no camera model or exposure: the stamp identifies no frame"
+    },
+    {
+      "file": "@exports/australia/bluemountainsfog.jpg",
+      "basis": "Lightroom export stamped 2026:03:20 19:54:28 like the other six October 1 additions, with no camera model or exposure: the stamp identifies no frame"
+    },
+    {
+      "file": "@exports/australia/bluemountainszoomedlongexposure.jpg",
+      "basis": "Lightroom export stamped 2026:03:20 19:54:28 like the other six October 1 additions, with no camera model or exposure: the stamp identifies no frame"
+    },
+    {
+      "file": "@exports/australia/bluemountainsfoggyrainbow.jpg",
+      "basis": "Lightroom export stamped 2026:03:20 19:54:28 like the other six October 1 additions, with no camera model or exposure: the stamp identifies no frame"
+    },
+    {
+      "file": "@exports/abisko/abisko_fishing_hole_wide_2_after_v2.jpg",
+      "basis": "Another photograph of the scene in abisko_fishing_hole_wide_1_before_v2.jpg (the woman looking up, the guide standing), exported on 2 October 2026 with the same crop; its export carries the same camera, serial and capture time to the sub-second as that file, so without this entry it would be dropped as a repeated export"
+    },
+    {
+      "file": "By Location/2025 Abroad/Spain - Mallorca/2025-04-06/LighthouseLongExposure__533EB6B0-CAB8-4E8C-8EEC-7817435FC30F.jpg",
+      "basis": "Jack's lighthouse composite of four 15 s frames (Lightroom Exports/stacks/mallorca-lighthouse), not a re-export of its first frame: it carries that frame's camera, serial and capture time to the sub-second at nearly the same aspect, so without this entry the composite would be dropped as a smaller export of 195211_Untitled-4-2.jpg"
+    },
+    {
+      "file": "By Location/2025 Abroad/Spain - Mallorca/2025-04-06/LighthouseLongExposure__5BF8AA72-107B-43F3-9090-327FF74CB7F3.jpeg",
+      "basis": "An earlier export of the same lighthouse composite (Lightroom 8.2, Windows), not a crop of its first frame 195211_Untitled-4-2.jpg, whose capture time it carries; listed so its record is left as it was"
+    },
+    {
+      "file": "By Location/2025 Wyoming/Wyoming - Moosehead Ranch - August 2025/2025-08-09/IMG_3248__CAF5E8E1-967A-470B-8C8A-BE706EF5229F.JPG",
+      "basis": "Jack's warmer grade of the caterpillar frame that IMG_3289 (the cooler grade, used by the room's first version) also holds: same frame and size, a different edit; Jack marked this one on the sort page (October 5, 2026), so both are kept"
+    },
+    {
+      "file": "@exports/wyoming/DSC_8633.jpg",
+      "basis": "Jack's own full-resolution export of the opener frame (his Downloads/Untitled-8.jpg, October 5, 2026; raw DSC_8633.NEF): the frame IMG_3276 also holds, with his own crop and grade; the Wyoming room's opener and cover, so both are kept"
+    }
+  ]
+}

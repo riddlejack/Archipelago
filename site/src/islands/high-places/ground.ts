@@ -1,0 +1,773 @@
+// The bowl's ground and its forest. The ground is the laser survey's bare earth (with the drawn bed under the
+// lake); the forest is a second surface standing on it, the survey's first return minus its bare earth, so every
+// crown is where a tree is. The rock's colours are read from the stack photograph; the meadows' and the forest's are
+// grass and leaf colours measured on his photographs (light.ts, GRASS and LEAF), and their sun side and shade come
+// from the light.
+import * as THREE from 'three/webgpu';
+import { attribute, cameraPosition, dot, exp, float, Fn, fwidth, If, max, min, mix, positionLocal, positionWorld, smoothstep, texture, vec2, vec3, vec4 } from 'three/tsl';
+import { loadTexture } from '../textures';
+import { BASE, drawnSurface, INLAY_BLEND, INLAY_STEP, MESH_STEP, meshStep, type Cut, type Inlay } from './cut';
+import { planedSection } from './cut-faces';
+import { coverOver, GRASS, GREENUP, LEAF, leafNode, srgb, type Env } from './light';
+import { forestRise } from './trees';
+
+// (MESH_STEP: how many height samples to a vertex of the drawn ground, now in cut.ts beside the inlay's)
+export { MESH_STEP };
+
+function grid(cut: Cut, y: (i: number) => number, step = 1) {
+  const { w, h, W, D } = cut;
+  const gw = (w - 1) / step + 1, gh = (h - 1) / step + 1;
+  const pos = new Float32Array(gw * gh * 3);
+  for (let j = 0, o = 0; j < gh; j++) {
+    const z = ((j * step) / (h - 1) - 0.5) * D;
+    for (let i = 0; i < gw; i++, o++) {
+      pos[o * 3] = ((i * step) / (w - 1) - 0.5) * W;
+      pos[o * 3 + 1] = y(j * step * w + i * step);
+      pos[o * 3 + 2] = z;
+    }
+  }
+  return { pos, gw, gh };
+}
+
+function quads(gw: number, gh: number, keep?: (i: number, j: number) => boolean) {
+  let n = 0;
+  for (let j = 0; j < gh - 1; j++) for (let i = 0; i < gw - 1; i++) if (!keep || keep(i, j)) n++;
+  const idx = new Uint32Array(n * 6);
+  for (let j = 0, t = 0; j < gh - 1; j++) {
+    for (let i = 0; i < gw - 1; i++) {
+      if (keep && !keep(i, j)) continue;
+      const a = j * gw + i, b = a + 1, c = a + gw, e = c + 1;
+      idx[t++] = a; idx[t++] = c; idx[t++] = b; idx[t++] = b; idx[t++] = c; idx[t++] = e;
+    }
+  }
+  return idx;
+}
+
+/** A height field's normals at the file's resolution as a texture (xyz * 0.5 + 0.5), row 0 the far edge. */
+function normalTexture(g: { w: number; h: number; W: number; D: number }, y: (i: number) => number) {
+  const { w, h, W, D } = g;
+  const dx = W / (w - 1), dz = D / (h - 1);
+  const px = new Uint8Array(w * h * 4);
+  for (let j = 0; j < h; j++) {
+    for (let i = 0; i < w; i++) {
+      const o = j * w + i;
+      const l = y(o - (i > 0 ? 1 : 0)), r = y(o + (i < w - 1 ? 1 : 0));
+      const u = y(o - (j > 0 ? w : 0)), dn = y(o + (j < h - 1 ? w : 0));
+      const nx = -(r - l) / ((i > 0 && i < w - 1 ? 2 : 1) * dx), nz = -(dn - u) / ((j > 0 && j < h - 1 ? 2 : 1) * dz);
+      const k = 1 / Math.hypot(nx, 1, nz);
+      px[o * 4] = Math.round((nx * k * 0.5 + 0.5) * 255);
+      px[o * 4 + 1] = Math.round((k * 0.5 + 0.5) * 255);
+      px[o * 4 + 2] = Math.round((nz * k * 0.5 + 0.5) * 255);
+      px[o * 4 + 3] = 255;
+    }
+  }
+  const t = new THREE.DataTexture(px, w, h, THREE.RGBAFormat, THREE.UnsignedByteType);
+  t.colorSpace = THREE.NoColorSpace;
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
+
+const GROUND_N = new WeakMap<Cut | Inlay, THREE.DataTexture>();
+/** The bare ground's facing at the file's resolution: made once for a cut (or its inlay), used by the ground and by
+ *  the forest on it. */
+function groundNormal(g: Cut | Inlay) {
+  let t = GROUND_N.get(g);
+  if (!t) GROUND_N.set(g, (t = normalTexture(g, (o) => g.ground[o])));
+  return t;
+}
+
+/** The inlay's share at a world position (TSL): 0 on its edge and outside, 1 from INLAY_BLEND metres in (as
+ *  Inlay.weight on the CPU). */
+export function inlayWeight(inl: Inlay, p: any) {
+  const [x0, z0, x1, z1] = inl.rect;
+  const d = min(min(p.x.sub(x0), float(x1).sub(p.x)), min(p.z.sub(z0), float(z1).sub(p.z)));
+  return smoothstep(0.0, INLAY_BLEND, d);
+}
+/** A world (x, z) node to the inlay's own 0..1 (as env.slabUv is to the cut's). */
+export function inlayUv(inl: Inlay, xz: any) {
+  const [x0, z0] = inl.rect;
+  return xz.sub(vec2(x0, z0)).div(vec2(inl.W, inl.D));
+}
+
+/** The cut's drawn mesh with the inlay's rectangle left out (its edges lie on the mesh's lattice): which quads of a
+ *  grid of gw x gh vertices, every `step`-th sample, are kept. */
+function outsideInlay(cut: Cut, step: number) {
+  const inl = cut.inlay;
+  if (!inl) return undefined;
+  const q = (cut.W / (cut.w - 1)) * step;
+  const [x0, z0, x1, z1] = inl.rect;
+  const i0 = Math.round((x0 + cut.W / 2) / q), i1 = Math.round((x1 + cut.W / 2) / q);
+  const j0 = Math.round((z0 + cut.D / 2) / q), j1 = Math.round((z1 + cut.D / 2) / q);
+  return (i: number, j: number) => i < i0 || i >= i1 || j < j0 || j >= j1;
+}
+
+/** The inlay's drawn grid with a skirt: `y` its vertex heights (gw x gh, every INLAY_STEP-th sample), `extra` a second
+ *  per-vertex value carried down the skirt (the canopy's lift), `keep` which quads. The skirt hangs `drop` metres
+ *  under the edge, both ways round, so that no sub-pixel crack between it and the cut's mesh lets the void through. */
+function inlayGeometry(inl: Inlay, y: Float32Array, o: { keep?: (i: number, j: number) => boolean; extra?: Float32Array; drop?: number; all?: boolean; skirt?: boolean } = {}) {
+  const { gw, gh } = inl.drawn;
+  const [x0, z0] = inl.rect;
+  const dx = (INLAY_STEP * inl.W) / (inl.w - 1), dz = (INLAY_STEP * inl.D) / (inl.h - 1);
+  const edge: number[] = [];
+  for (let i = 0; i < gw - 1; i++) edge.push(i); // far, left to right
+  for (let j = 0; j < gh - 1; j++) edge.push(j * gw + gw - 1); // right, far to near
+  for (let i = gw - 1; i > 0; i--) edge.push((gh - 1) * gw + i); // near, right to left
+  for (let j = gh - 1; j > 0; j--) edge.push(j * gw); // left, near to far
+  const n = gw * gh, m = edge.length;
+  const pos = new Float32Array((n + m) * 3);
+  const ex = o.extra ? new Float32Array(n + m) : null;
+  for (let j = 0, k = 0; j < gh; j++) {
+    for (let i = 0; i < gw; i++, k++) {
+      pos[k * 3] = x0 + i * dx;
+      pos[k * 3 + 1] = y[k];
+      pos[k * 3 + 2] = z0 + j * dz;
+      if (ex) ex[k] = o.extra![k];
+    }
+  }
+  const drop = o.drop ?? 4;
+  edge.forEach((v, e) => {
+    pos[(n + e) * 3] = pos[v * 3];
+    pos[(n + e) * 3 + 1] = pos[v * 3 + 1] - drop;
+    pos[(n + e) * 3 + 2] = pos[v * 3 + 2];
+    if (ex) ex[n + e] = ex[v];
+  });
+  const top = quads(gw, gh, o.keep);
+  const idx = new Uint32Array(top.length + m * 12);
+  idx.set(top);
+  let t = top.length;
+  for (let e = 0; e < m; e++) {
+    const a = edge[e], b = edge[(e + 1) % m], c = n + e, d = n + ((e + 1) % m);
+    if (o.skirt === false) continue;
+    if (o.keep && !o.all) {
+      // only under kept ground (the canopy): where a quad next to this stretch of edge is drawn
+      const ia = a % gw, ja = Math.floor(a / gw), ib = b % gw, jb = Math.floor(b / gw);
+      const qi = Math.min(Math.min(ia, ib), gw - 2), qj = Math.min(Math.min(ja, jb), gh - 2);
+      if (!o.keep(qi, qj)) continue;
+    }
+    idx[t++] = a; idx[t++] = c; idx[t++] = b; idx[t++] = b; idx[t++] = c; idx[t++] = d;
+    idx[t++] = a; idx[t++] = b; idx[t++] = c; idx[t++] = b; idx[t++] = d; idx[t++] = c;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  if (ex) geo.setAttribute('lift', new THREE.BufferAttribute(ex, 1));
+  geo.setIndex(new THREE.BufferAttribute(idx.subarray(0, t), 1));
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+// The shared CC0 ground sets (site/public/_islands/_textures, Poly Haven, credited in its manifest). Only their
+// relief of light and dark is taken, each divided by its own mean: the colours stay the photograph's.
+const SHARED = '/_islands/_textures';
+const SETS = { grass: ['leafy_grass', 0.2476, 2.0], cliff: ['marble_cliff_03', 0.2392, 5.748],
+  face: ['cliff_side', 0.114, 1.83], cobble: ['worn_rock_natural_01', 0.2928, 2.0], snow: ['snow_02', 0.38, 2.0] } as const;
+type SetName = keyof typeof SETS;
+
+// (loaded once for the page, not once a mount: nothing disposed these, and every remount or return to this
+// island on the islands page left another copy of each on the GPU; core thread, October 8)
+let SHARED_SETS: ReturnType<typeof loadShared> | null = null;
+function shared() {
+  return (SHARED_SETS ??= loadShared());
+}
+async function loadShared() {
+  const out = {} as Record<SetName, (uvNode: any) => any>;
+  await Promise.all((Object.keys(SETS) as SetName[]).map(async (k) => {
+    const [name, mean, tile] = SETS[k];
+    // (decoded off the main thread: an <img> is decoded inside the first frame that draws it; the core, October 8)
+    const t = await loadTexture(`${SHARED}/${name}/diff.webp`, { anisotropy: 8 });
+    out[k] = (uvNode: any) => dot(texture(t, uvNode.div(tile)).rgb, vec3(0.2126, 0.7152, 0.0722)).div(mean);
+  }));
+  return out;
+}
+
+/** The meadows are parcels, each grazed, cut and manured its own way, so each has its own tone. A baked tile of them
+ *  (made once for the page): a jittered grid of points, nearest wins (polygons, like parcels; a little longer one
+ *  way than the other), 512 texels over FIELD_M metres, each parcel three even random numbers: R its value, G from
+ *  lush green to dandelion yellow, B how late it greens. Sampled turned 23 degrees to the slab, under smooth noise
+ *  of other periods, so no repeat lines up in view. A lookup, not arithmetic. */
+const FIELD_M = 1400;
+let FIELDS: THREE.DataTexture | null = null;
+function fieldTile() {
+  if (FIELDS) return FIELDS;
+  const size = 512, cells = 24, cs = size / cells;
+  let seed = 4280428;
+  const rnd = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+  const pts = new Float32Array(cells * cells * 2), val = new Uint8Array(cells * cells * 4);
+  for (let i = 0; i < cells * cells; i++) {
+    pts[i * 2] = 0.08 + 0.84 * rnd();
+    pts[i * 2 + 1] = 0.08 + 0.84 * rnd();
+    for (let c = 0; c < 4; c++) val[i * 4 + c] = Math.round(rnd() * 255);
+  }
+  const px = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    const gy = (y + 0.5) / cs, cy = Math.floor(gy);
+    for (let x = 0; x < size; x++) {
+      const gx = (x + 0.5) / cs, cx = Math.floor(gx);
+      let best = 1e9, k = 0;
+      for (let dj = -1; dj <= 1; dj++) {
+        for (let di = -1; di <= 1; di++) {
+          const i = (cx + di + cells) % cells, j = (cy + dj + cells) % cells, q = j * cells + i;
+          const dx = cx + di + pts[q * 2] - gx, dy = (cy + dj + pts[q * 2 + 1] - gy) * 1.5;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < best) { best = d2; k = q; }
+        }
+      }
+      px.set(val.subarray(k * 4, k * 4 + 4), (y * size + x) * 4);
+    }
+  }
+  const t = new THREE.DataTexture(px, size, size, THREE.RGBAFormat, THREE.UnsignedByteType);
+  t.colorSpace = THREE.NoColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.needsUpdate = true;
+  return (FIELDS = t);
+}
+
+/** `?probe=meadow`: the ground drawn as a mask for measuring the meadows (R grass, G 0.5 in full sun, B 1). */
+const PROBE = typeof location === 'undefined' ? '' : new URLSearchParams(location.search).get('probe') ?? '';
+/** `?gate=0`: the ground's kinds (rock, meadow, yard, snow, the light's two rules, the floor's shade) made everywhere, not
+ *  only where they count (hp4-P), for comparing. */
+const GATE = typeof location === 'undefined' ? true : new URLSearchParams(location.search).get('gate') !== '0';
+
+/** Where a cap planed the ground off: the surface as the survey had it, in metres above the cap (negative below
+ *  it), on the height grid; null without a cap. `capped` bakes its cap into its own heights, so its unplaned
+ *  surface is the bowl's (the same grid); under `?cap=` it is the cut's own file. Null too if that cannot be read
+ *  (the planed faces then fall back to cut.planed, with no depth). */
+const ABOVE_CAP = new WeakMap<Cut, Promise<THREE.DataTexture | null>>();
+function aboveCap(cut: Cut) {
+  let t = ABOVE_CAP.get(cut);
+  if (!t) ABOVE_CAP.set(cut, (t = readAboveCap(cut)));
+  return t;
+}
+async function readAboveCap(cut: Cut): Promise<THREE.DataTexture | null> {
+  if (cut.cap === null) return null;
+  const src = cut.name === 'capped' ? 'bowl' : cut.name;
+  try {
+    const [doc, bin] = await Promise.all([
+      fetch(`${BASE}/${src}/heights.json`).then((r) => r.json() as Promise<{ width: number; height: number; min_m: number; max_m: number }>),
+      fetch(`${BASE}/${src}/heights.bin`).then((r) => r.arrayBuffer()),
+    ]);
+    if (doc.width !== cut.w || doc.height !== cut.h) return null;
+    const raw = new Uint16Array(bin), k = (doc.max_m - doc.min_m) / 65535, n = cut.w * cut.h;
+    const px = new Uint16Array(n);
+    for (let i = 0; i < n; i++) px[i] = THREE.DataUtils.toHalfFloat(Math.max(-60, doc.min_m + raw[i] * k - cut.cap));
+    const t = new THREE.DataTexture(px, cut.w, cut.h, THREE.RedFormat, THREE.HalfFloatType);
+    t.colorSpace = THREE.NoColorSpace;
+    t.magFilter = t.minFilter = THREE.LinearFilter;
+    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    t.needsUpdate = true;
+    return t;
+  } catch {
+    return null;
+  }
+}
+
+/** The drawn ground's tiles, across and down the slab. */
+const TILES: [number, number] = [8, 5];
+/** The layer of what lies wholly under the lake (the mirror leaves it out: def.ts, water.mirror.leaveOut). */
+export const UNDER_LAYER = 5;
+
+/** The bounding sphere of the vertices an index uses. */
+function sphereOf(pos: Float32Array, idx: Uint32Array) {
+  const box = new THREE.Box3();
+  const v = new THREE.Vector3();
+  for (let k = 0; k < idx.length; k++) box.expandByPoint(v.fromArray(pos, idx[k] * 3));
+  const sphere = new THREE.Sphere();
+  box.getBoundingSphere(sphere);
+  return sphere;
+}
+
+/** Quads (in steps of the drawn mesh) that lie wholly under deep enough water: every cover texel over the quad and one
+ *  round it holds a depth of at least 3/255 (cover.a; groundMaterial's `under` is 1 from 0.006), so bilinear reads
+ *  anywhere in the quad give `under` = 1 and the ground's colour there is the bed's alone. */
+function deepQuads(cut: Cut, step: number) {
+  const cov = cut.cover.image.data as Uint8Array;
+  const { w, h } = cut;
+  const gw = (w - 1) / step, gh = (h - 1) / step;
+  const deep = new Uint8Array(gw * gh);
+  for (let j = 0; j < gh; j++) {
+    for (let i = 0; i < gw; i++) {
+      let ok = 1;
+      for (let b = Math.max(0, j * step - 1); ok && b <= Math.min(h - 1, (j + 1) * step + 1); b++) {
+        for (let a = Math.max(0, i * step - 1); a <= Math.min(w - 1, (i + 1) * step + 1); a++) {
+          if (cov[(b * w + a) * 4 + 3] < 3) { ok = 0; break; }
+        }
+      }
+      deep[j * gw + i] = ok;
+    }
+  }
+  return (i: number, j: number) => deep[j * gw + i] === 1;
+}
+
+/** The inlay's quads (of its drawn grid) under deep enough water: its own cover and the cut's, over the quad and a
+ *  texel round it, both at 3/255 or more, so that the eased mix of the two in groundMaterial gives `under` = 1. */
+function deepInlayQuads(cut: Cut, inl: Inlay) {
+  const ci = inl.cover.image.data as Uint8Array, cc = cut.cover.image.data as Uint8Array;
+  const { gw, gh } = inl.drawn;
+  const [x0, z0] = inl.rect;
+  const cx = (x: number) => (x / cut.W + 0.5) * (cut.w - 1), cz = (z: number) => (z / cut.D + 0.5) * (cut.h - 1);
+  const deep = new Uint8Array((gw - 1) * (gh - 1));
+  for (let j = 0; j < gh - 1; j++) {
+    for (let i = 0; i < gw - 1; i++) {
+      let ok = 1;
+      for (let b = Math.max(0, j * INLAY_STEP - 1); ok && b <= Math.min(inl.h - 1, (j + 1) * INLAY_STEP + 1); b++) {
+        for (let a = Math.max(0, i * INLAY_STEP - 1); a <= Math.min(inl.w - 1, (i + 1) * INLAY_STEP + 1); a++) {
+          if (ci[(b * inl.w + a) * 4 + 3] < 3) { ok = 0; break; }
+        }
+      }
+      const xa = x0 + (i * INLAY_STEP * inl.W) / (inl.w - 1), xb = x0 + ((i + 1) * INLAY_STEP * inl.W) / (inl.w - 1);
+      const za = z0 + (j * INLAY_STEP * inl.D) / (inl.h - 1), zb = z0 + ((j + 1) * INLAY_STEP * inl.D) / (inl.h - 1);
+      for (let b = Math.max(0, Math.floor(cz(za)) - 1); ok && b <= Math.min(cut.h - 1, Math.ceil(cz(zb)) + 1); b++) {
+        for (let a = Math.max(0, Math.floor(cx(xa)) - 1); a <= Math.min(cut.w - 1, Math.ceil(cx(xb)) + 1); a++) {
+          if (cc[(b * cut.w + a) * 4 + 3] < 3) { ok = 0; break; }
+        }
+      }
+      deep[j * (gw - 1) + i] = ok;
+    }
+  }
+  return (i: number, j: number) => deep[j * (gw - 1) + i] === 1;
+}
+
+/** The lake bed's material: groundMaterial where `under` is 1 (deepQuads), the same expressions with the land's
+ *  layers left out (they are mixed in at a weight of 0 there: the bed's colour, no meadow, no cap). */
+function bedMaterial(cut: Cut, env: Env, inl: Inlay | null = null) {
+  const p = positionWorld;
+  const uvS = env.slabUv(p.xz);
+  let normalWorld: any = texture(groundNormal(cut), uvS).xyz.mul(2).sub(1).normalize();
+  let cov: any = texture(cut.cover, uvS);
+  let can: any = texture(cut.light, uvS).g;
+  if (inl) {
+    const k = inlayWeight(inl, p), uvI = inlayUv(inl, p.xz);
+    normalWorld = mix(normalWorld, texture(groundNormal(inl), uvI).xyz.mul(2).sub(1).normalize(), k).normalize();
+    cov = mix(cov, texture(inl.cover, uvI), k);
+    can = mix(can, texture(inl.light, uvI).g, k);
+  }
+  const rock = cov.r, wet = cov.a;
+  const bed = mix(srgb(0x9aa58f), srgb(0x55604f), smoothstep(0.0, 0.25, wet));
+  const steep = smoothstep(0.8, 0.62, normalWorld.y);
+  const rockAmt = max(smoothstep(0.25, 0.7, rock), steep.mul(float(1).sub(smoothstep(0.02, 0.1, can))));
+  const sunk = mix(float(1), float(0.12), smoothstep(0.0, 0.3, wet));
+  const shadeUnder = smoothstep(0.045, 0.16, can).mul(float(1).sub(rockAmt.mul(0.5)));
+  const inSun = env.shade(bed, normalWorld);
+  const inShade = env.foliage(vec3(LEAF.floor[0], LEAF.floor[1], LEAF.floor[2]), normalWorld, { ao: 0.45, sun: env.sunlit(p.xz).mul(0.12), sheen: 0.012 });
+  const mat = new THREE.MeshBasicNodeMaterial();
+  mat.colorNode = mix(inSun, inShade, shadeUnder.mul(0.85)).mul(sunk);
+  return mat;
+}
+
+export async function createGround(cut: Cut, env: Env, q: URLSearchParams = new URLSearchParams()) {
+  const tex = await shared();
+  const step = meshStep(cut.name);
+  const { pos, gw, gh } = grid(cut, (o) => cut.ground[o], step);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  // (with the village inlaid, its rectangle is left open here and drawn by the inlay's own mesh)
+  // The lake's bed is drawn by a material of its own (bedMaterial): where every cover texel round a quad says the
+  // water stands deeper than the bed's blend (`under` is 1 there), the ground's colour is the bed's whatever the land's
+  // layers say, so the land's two dozen reads are not paid under the lake (the water is drawn over it). ?lean=0
+  // draws it with the ground's own material, for comparing.
+  const out = outsideInlay(cut, step);
+  const deep = q.get('lean') === '0' ? null : deepQuads(cut, step);
+  const lean = q.get('lean') !== '0';
+  const mat = await groundMaterial(cut, env, tex, null, lean);
+  const group = new THREE.Group();
+  group.name = 'ground';
+  // ?tiles=on: in tiles (TILES), each with its own bounds, so the window's frustum and the mirror's leave out the
+  // tiles they cannot see. Not the default: from the tripod the mirror's pass lost far tiles that its window shows
+  // (the wall behind the reflected trees went to sky: 5% of the frame over 20 levels), so the mirror camera's
+  // culling is not to be trusted with tight bounds (CORE-REQUESTS, hp3-A3). One mesh until the core has looked.
+  const [tx, tz] = lean && q.get('tiles') === 'on' ? TILES : [1, 1];
+  for (let b = 0; b < tz; b++) {
+    for (let a = 0; a < tx; a++) {
+      const i0 = Math.floor(((gw - 1) * a) / tx), i1 = Math.floor(((gw - 1) * (a + 1)) / tx);
+      const j0 = Math.floor(((gh - 1) * b) / tz), j1 = Math.floor(((gh - 1) * (b + 1)) / tz);
+      const idx = quads(gw, gh, (i, j) => i >= i0 && i < i1 && j >= j0 && j < j1 && (!out || out(i, j)) && !deep?.(i, j));
+      if (!idx.length) continue;
+      const tile = new THREE.BufferGeometry();
+      tile.setAttribute('position', geo.getAttribute('position'));
+      tile.setIndex(new THREE.BufferAttribute(idx, 1));
+      tile.boundingSphere = sphereOf(pos, idx);
+      const mesh = new THREE.Mesh(tile, mat);
+      mesh.name = 'ground';
+      group.add(mesh);
+    }
+  }
+  if (deep) {
+    const bedGeo = new THREE.BufferGeometry();
+    bedGeo.setAttribute('position', geo.getAttribute('position'));
+    bedGeo.setIndex(new THREE.BufferAttribute(quads(gw, gh, (i, j) => (!out || out(i, j)) && deep(i, j)), 1));
+    bedGeo.computeBoundingSphere();
+    const bed = new THREE.Mesh(bedGeo, bedMaterial(cut, env));
+    bed.name = 'ground (the lake bed)';
+    // (all of it under the water: the mirror, clipped at the water's level, draws none of it, so it is kept out of
+    // the mirror's pass; the tripod's frame is the same to the pixel; ?bedmirror=1 puts it back)
+    if (q.get('bedmirror') !== '1') bed.layers.set(UNDER_LAYER);
+    group.add(bed);
+  }
+  if (!cut.inlay) return { object: group as THREE.Object3D, positions: pos };
+  // The village at its own detail: its 1 m heights drawn every second sample, eased into this mesh's own surface over
+  // INLAY_BLEND metres inside its edge (cut.ts), and its rasters eased in over the same band (groundMaterial)
+  const inl = cut.inlay;
+  const deepI = deep ? deepInlayQuads(cut, inl) : null;
+  const fine = new THREE.Mesh(inlayGeometry(inl, inl.drawn.y, deepI ? { keep: (i, j) => !deepI(i, j), all: true } : {}), await groundMaterial(cut, env, tex, inl, lean));
+  fine.name = 'ground (the village inlaid)';
+  group.add(fine);
+  if (deepI) {
+    const bedI = new THREE.Mesh(inlayGeometry(inl, inl.drawn.y, { keep: deepI, skirt: false }), bedMaterial(cut, env, inl));
+    bedI.name = 'ground (the lake bed, inlaid)';
+    if (q.get('bedmirror') !== '1') bedI.layers.set(UNDER_LAYER);
+    group.add(bedI);
+  }
+  return { object: group as THREE.Object3D, positions: pos };
+}
+
+/**
+ * The wall's rock and the forest's floor as his stack photograph has them from the tripod (round four, hp4-W,
+ * 9 October; 0428-001 beside the descent's last frame at 1:1). The wall's grey streaks were this ground showing
+ * between the trees: on steep ground with no surveyed canopy the cover is the rock (the pipeline's slope rule), and
+ * under the canopy the floor of a closed stand. Where our rock lay, his frame has a luminous blue-green grey in the
+ * shade (131,173,184 on the wall left of the church, 92,159,168 on the upper wall; ours 109,136,147 and 111,138,145)
+ * and a pale green-grey in the sun (169,187,170; ours a cream 189,182,164); where our floor lay (near black,
+ * 39,54,59) his is the forest's own colour. So:
+ * - `rock`: the limestone a little greener and paler (`albedo`, on the stone's own mix of beds, joints and water
+ *   streaks), and the sky's light on it in shade turned to his blue-green (`fill`, times the sky's own; the stack's
+ *   shade is lifted and teal throughout, as the forest's is, light.ts FOLIAGE);
+ * - `floor`: what shows between the trees of a stand is its own lower foliage and the young growth under it, the
+ *   stand's leaf colour (leafNode, by the cover's broadleaf share) in deep shade: little of the sky (`ao`), a fleck
+ *   of the sun (`sun`) and the sky off the leaves (`sheen`), not the bare litter it was.
+ */
+const ROCK = { albedo: [1.05, 1.2, 1.2], fill: [1.1, 1.5, 1.5] } as const;
+const FLOOR = { ao: 0.5, sun: 0.25, sheen: 0.03 } as const;
+
+/** The ground's material: the cut's rasters, and inside the inlay (`inl`) its own, eased in from its edge. */
+async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof loadShared>>, inl: Inlay | null, lean = true) {
+  const p = positionWorld;
+  const uvS = env.slabUv(p.xz);
+  // the ground's facing, from the survey at its own resolution (the mesh under it is coarser)
+  let normalWorld: any = texture(groundNormal(cut), uvS).xyz.mul(2).sub(1).normalize();
+  let cov: any = texture(cut.cover, uvS);
+  let can: any = texture(cut.light, uvS).g; // canopy height / 64 m
+  if (inl) {
+    const k = inlayWeight(inl, p), uvI = inlayUv(inl, p.xz);
+    normalWorld = mix(normalWorld, texture(groundNormal(inl), uvI).xyz.mul(2).sub(1).normalize(), k).normalize();
+    cov = mix(cov, texture(inl.cover, uvI), k);
+    can = mix(can, texture(inl.light, uvI).g, k);
+  }
+  // the cap's reads (async), before the body
+  let capPre: { above: any; section: any } | null = null;
+  if (cut.cap !== null && !inl) {
+    const capT = await aboveCap(cut);
+    const above = capT ? texture(capT, uvS).r : texture(cut.planed!, uvS).r.mul(8).sub(4);
+    const d = capT ? max(above, 0.0) : float(0);
+    // the same section as the cut faces (cut-faces.ts): the rind, the loose deposits and the rock of the cut's geology,
+    // as they lay at this depth under the surface the survey had; darker toward the heart of the mountain
+    const section = (await planedSection(cut, env, d)).mul(mix(float(1), float(0.72), smoothstep(0.0, 450.0, d)));
+    capPre = { above, section };
+  }
+  const mat = new THREE.MeshBasicNodeMaterial();
+  const body = (): any => {
+  // (lean: a read or a layer is made only where its weight in the colour is not 0: the reads that count only at
+  // middle distance (`mid`) or near (`close`), the detail sets on their own kind of ground (hp3-A3), and the rock's
+  // skin, the meadow, the yard, the old snow, the light's two rules and the floor's shade on theirs (hp4-P). Where a
+  // layer is skipped its weight is exactly 0, and the gate's edge lies where the weight already is, so the values are
+  // the same. Every value a gate shares with the rest is pinned (`pin`) before the first gate reads it, so it is made
+  // outside every branch.)
+  const pin = (n: any) => (lean ? n.toVar() : n);
+  const gated = (w: any, read: () => any, neutral: any) => {
+    if (!lean) return read();
+    const v = (typeof neutral === 'number' ? float(neutral) : neutral).toVar();
+    If(w, () => { v.assign(read()); });
+    return v;
+  };
+  // (the kinds' gates, hp4-P; ?gate=0 makes them everywhere, for comparing)
+  const layer = (w: any, read: () => any, neutral: any) => (GATE ? gated(w, read, neutral) : read());
+  const none = vec3(0, 0, 0);
+  normalWorld = pin(normalWorld);
+  cov = pin(cov);
+  can = pin(can);
+  const rock = cov.r, paved = cov.b, wet = cov.a;
+  const away = cameraPosition.sub(p).length();
+  const closeV = pin(float(1).sub(smoothstep(140.0, 520.0, away)));
+  const midV = pin(float(1).sub(smoothstep(700.0, 2200.0, away)));
+  const wide = pin(env.n(p.xz.mul(0.011)));
+  // how much of the ground here each kind is (the mixes below)
+  const steep = pin(smoothstep(0.8, 0.62, normalWorld.y));
+  const stoneK = pin(max(smoothstep(0.25, 0.7, rock), steep)); // the rock's skin under the soil
+  const canK = pin(smoothstep(0.02, 0.12, can));
+  const rockAmt = pin(max(smoothstep(0.25, 0.7, rock), steep.mul(float(1).sub(smoothstep(0.02, 0.1, can)))));
+  const yardAmt = pin(smoothstep(0.2, 0.5, paved));
+  const roadK = pin(smoothstep(0.72, 0.92, paved));
+  const under = pin(smoothstep(0.0, 0.006, wet));
+  const drift = wide.b;
+  const snow = pin(smoothstep(980.0, 1250.0, p.y.add(drift.mul(260.0))).mul(smoothstep(0.62, 0.86, normalWorld.y)).mul(float(1).sub(rock.mul(0.6))));
+  // how much of the ground here is the meadow's grass (what the ground's mixes below leave of it)
+  const grassShare = pin(float(1).sub(stoneK).mul(float(1).sub(canK))
+    .mul(float(1).sub(rockAmt)).mul(float(1).sub(yardAmt)).mul(float(1).sub(roadK))
+    .mul(float(1).sub(under)).mul(float(1).sub(snow)));
+  let planedK: any = float(0);
+  if (capPre) {
+    const aa = max(fwidth(capPre.above), float(0.02));
+    planedK = pin(smoothstep(aa.negate(), aa, capPre.above));
+  }
+  // under the forest the ground is in the trees' shade: the floor of a closed stand, lit by what sky gets down
+  // between the crowns and by a fleck or two of sun (the same rule as the leaves over it)
+  const shadeUnder = pin(smoothstep(0.045, 0.16, can).mul(float(1).sub(rockAmt.mul(0.5))).mul(float(1).sub(planedK)));
+  // Dachstein limestone: pale, in thick beds that lie nearly level, cut by joints, streaked dark where water
+  // runs down it and stained warm on the faces that weather. Its detail goes down to a hand's width.
+  const across = pin(p.x.add(p.z.mul(0.62)));
+  const bedY = pin(p.y.add(wide.r.mul(18.0).sub(9.0)).add(p.x.mul(0.06)));
+  const stone = layer(stoneK.greaterThan(0), () => {
+    const beds = env.n(vec2(across.mul(0.006), bedY.mul(0.16))).g;
+    const blotch = env.n(p.xz.mul(0.007).add(11.3)).g;
+    const run = smoothstep(0.52, 0.8, env.n(vec2(across.mul(0.07), p.y.mul(0.008))).b);
+    const thin = gated(midV.greaterThan(0), () => env.n(vec2(across.mul(0.03), bedY.mul(1.1))).b, 0);
+    const joints = gated(midV.greaterThan(0), () => env.n(vec2(across.mul(0.22), p.y.mul(0.035))).a, 0);
+    const fine = gated(closeV.greaterThan(0), () => env.n(vec2(across.mul(1.6), p.y.mul(1.6).add(p.z))).r, 0);
+    return mix(srgb(0x858d89), srgb(0xbfb8aa), smoothstep(0.25, 0.8, blotch))
+      .mul(mix(0.8, 1.04, smoothstep(0.25, 0.7, beds)))
+      .mul(mix(float(1), mix(0.86, 1.04, thin), midV))
+      .mul(mix(float(1), mix(0.74, 1.0, smoothstep(0.22, 0.4, joints)), midV))
+      .mul(mix(float(1), mix(0.9, 1.06, fine), closeV))
+      .mul(mix(float(1), float(0.6), run.mul(0.7)))
+      .mul(vec3(...ROCK.albedo));
+  }, none);
+  // Meadow and verge: the grass of the end of April (light.ts, GRASS), parcel by parcel (fieldTile), new green in
+  // the valley, greener or yellower field by field and damp or dry patch by patch, and last year's straw higher up
+  // where the new growth has not come yet (GREENUP); old snow lying in the hollows of the high ground (drawn: by
+  // height and slope, not surveyed). Its sun side and shade are the light's, as the forest's (below).
+  const blot = layer(grassShare.greaterThan(0).or(shadeUnder.greaterThan(0)), () => env.n(p.xz.mul(0.083).add(5.1)), vec4(0, 0, 0, 0));
+  const tuft = layer(grassShare.greaterThan(0).or(roadK.greaterThan(0)), () => env.n(p.xz.mul(0.9)).a, 0);
+  const v3 = (c: readonly number[]) => vec3(c[0], c[1], c[2]);
+  const meadow = layer(grassShare.greaterThan(0), () => {
+    const field = texture(fieldTile(), vec2(p.x.mul(0.9205).sub(p.z.mul(0.3907)), p.x.mul(0.3907).add(p.z.mul(0.9205))).div(FIELD_M));
+    const kindK = field.g.mul(0.7).add(blot.g.mul(0.3));
+    const blade = mix(mix(v3(GRASS.lush), v3(GRASS.spring), smoothstep(0.12, 0.5, kindK)), v3(GRASS.flush), smoothstep(0.6, 0.95, kindK).mul(0.5));
+    const late = field.b.sub(0.5).mul(GREENUP.jitter).add(wide.r.sub(0.5).mul(90.0));
+    const green = float(1).sub(smoothstep(GREENUP.band[0], GREENUP.band[1], p.y.add(late)));
+    return mix(v3(GRASS.straw), blade, green)
+      .mul(exp(field.r.sub(0.5).mul(0.32).add(blot.r.sub(0.5).mul(0.18))))
+      .mul(mix(0.88, 1.07, tuft));
+  }, none);
+  const grass = mix(meadow, vec3(0.86, 0.9, 0.94), snow);
+  const floor = srgb(0x3a4424); // under the trees
+  const road = mix(srgb(0x7d7a73), srgb(0x979389), tuft);
+  const yard = layer(yardAmt.greaterThan(0), () => {
+    const patch = wide.g.mul(0.4).add(env.n(p.xz.mul(0.05).add(3.7)).r.mul(0.6));
+    const grit = env.n(p.xz.mul(3.1)).b;
+    return mix(srgb(0x8f8a7c), srgb(0xb3ac9c), grit).mul(mix(0.85, 1.0, patch));
+  }, none);
+  const bed = mix(srgb(0x9aa58f), srgb(0x55604f), smoothstep(0.0, 0.25, wet)); // pale silt, darker with depth
+  // (on steep or rocky ground the trees stand in scree and the rock's own skin, not in a ring of meadow: a lime ring
+  // round every tree on the cliffs showed at 1:1 from the tripod)
+  const soil = mix(mix(grass, stone.mul(0.72), stoneK), floor, canK);
+  const lot = mix(mix(soil, stone, rockAmt), yard, yardAmt);
+  const land = mix(lot, road, roadK);
+  // detail to a hand's width, from the shared sets: blades and leaf litter, cobble and gravel, the cliff's own
+  // fracture read on whichever of its three faces the ground turns to
+  const nW = normalWorld.abs().pow(vec3(4, 4, 4));
+  const tri = pin(nW.div(nW.x.add(nW.y).add(nW.z)));
+  // a 2 m tile seen from two kilometres is a woven hatch, not stone: the fine sets fade out with distance and the
+  // beds, joints and streaks (which are metres across) carry the far rock
+  const cliffK = gated(midV.greaterThan(0).and(rockAmt.greaterThan(0)), () => mix(float(1), tex.cliff(p.zy).mul(tri.x).add(tex.cliff(p.xz).mul(tri.y)).add(tex.cliff(p.xy).mul(tri.z)), midV.mul(0.75)), 1);
+  const faceK = gated(closeV.greaterThan(0).and(rockAmt.greaterThan(0)), () => mix(float(1), tex.face(p.zy).mul(tri.x).add(tex.face(p.xy).mul(tri.z)).add(tri.y), closeV.mul(0.45)), 1);
+  const rockD = cliffK.mul(faceK);
+  const grassD = gated(closeV.greaterThan(0).and(rockAmt.lessThan(1)).and(yardAmt.lessThan(1)), () => mix(float(1), tex.grass(p.xz), closeV.mul(0.7)), 1);
+  const yardD = gated(closeV.greaterThan(0).and(yardAmt.greaterThan(0)), () => mix(float(1), tex.cobble(p.xz), closeV.mul(0.8)), 1);
+  const detail = mix(mix(grassD, rockD, rockAmt), yardD, yardAmt);
+  const snowK = pin(snow.mul(float(1).sub(rockAmt)));
+  const snowD = layer(snowK.greaterThan(0), () => tex.snow(p.xz), 0);
+  const surface = mix(land.mul(mix(detail, snowD, snowK)), bed, under);
+  // Where a cap planed the ground off, the top is a section through the mountain like the slab's sides (cut-faces.ts):
+  // no ground cover, snow or forest on it; its edge is where the survey's own surface crossed the cap (a smooth
+  // contour, not the height grid's cells); under that edge the rind of what lay on top there and the loose deposits,
+  // then the rock, its beds where the structure carries them, so they meet the faces' beds at the slab's edge.
+  let albedo: any = pin(surface);
+  if (capPre) {
+    const { section } = capPre;
+    if (lean) {
+      const k = planedK;
+      If(k.greaterThan(0), () => { albedo.assign(mix(albedo, section, k)); });
+    } else albedo = mix(surface, section, planedK);
+  }
+  // what light gets down through the water: none of it deep
+  const sunk = mix(float(1), float(0.12), smoothstep(0.0, 0.3, wet));
+  // The meadows are lit by the forest's rule (light.ts, foliage): the sun's colour through the morning's air by the
+  // facing, and as their blades stand up the low sun comes a long way round (wrap); the sky's fill in shade, and a
+  // little of the sky given back off the blades, most seen along the ground. That is what makes a meadow in shade at
+  // dawn a cool, muted green. The rest of the ground by the plain rule.
+  const grassK = pin(grassShare.mul(float(1).sub(planedK)));
+  const plain = layer(grassK.lessThan(1), () => env.shade(albedo, normalWorld, float(1), p.xz, mix(vec3(1, 1, 1), vec3(...ROCK.fill), rockAmt)), none);
+  const leafy = layer(grassK.greaterThan(0), () => env.foliage(albedo, normalWorld, { wrap: 0.5, sheen: 0.025 }), none);
+  const inSun = mix(plain, leafy, grassK);
+  // (the stand's own leaves in deep shade, not the litter: FLOOR)
+  const inShade = layer(shadeUnder.greaterThan(0), () => {
+    const understory = leafNode(cov.g, blot.a, p.y, normalWorld.y);
+    return env.foliage(understory, normalWorld, { ao: FLOOR.ao, sun: env.sunlit(p.xz).mul(FLOOR.sun), sheen: FLOOR.sheen });
+  }, none);
+  // (?probe=sun: R the sun's arrival here, G its facing, B the rock's share)
+  if (PROBE === 'sun') return vec3(env.sunlit(p.xz), max(dot(normalWorld, env.uSun as any), 0.0), rockAmt);
+  if (PROBE === 'meadow') return vec3(grassK.mul(float(1).sub(shadeUnder)), env.sunlit(p.xz).mul(smoothstep(0.04, 0.06, dot(normalWorld, env.uSun as any))).mul(0.5), 1);
+  return mix(inSun, inShade, shadeUnder.mul(0.85)).mul(sunk);
+  };
+  // (lean: built inside a function, so each pinned value is made on its stack before any gate reads it)
+  mat.colorNode = lean ? Fn(body)() : body();
+  return mat;
+}
+
+/** A box mean of radius r cells, twice (near enough a Gaussian), by running sums. */
+function blurred(a: Float32Array, w: number, h: number, r: number) {
+  let src = a;
+  for (let pass = 0; pass < 2; pass++) {
+    const row = new Float32Array(w * h), out = new Float32Array(w * h);
+    for (let j = 0; j < h; j++) {
+      let acc = 0;
+      for (let i = -r; i < w; i++) {
+        if (i + r < w) acc += src[j * w + i + r];
+        if (i - r - 1 >= 0) acc -= src[j * w + i - r - 1];
+        if (i >= 0) row[j * w + i] = acc / (Math.min(w - 1, i + r) - Math.max(0, i - r) + 1);
+      }
+    }
+    for (let i = 0; i < w; i++) {
+      let acc = 0;
+      for (let j = -r; j < h; j++) {
+        if (j + r < h) acc += row[(j + r) * w + i];
+        if (j - r - 1 >= 0) acc -= row[(j - r - 1) * w + i];
+        if (j >= 0) out[j * w + i] = acc / (Math.min(h - 1, j + r) - Math.max(0, j - r) + 1);
+      }
+    }
+    src = out;
+  }
+  return src;
+}
+
+/** The forest. Its shape is the survey's canopy (the surface model less the terrain model) as a hull, smoothed
+ *  over about nine metres: crown by crown a height field is a field of spikes when seen from the side. Its trees
+ *  are in the shading: every surveyed crown stamped at its place and height (the crown sheets), beech or spruce
+ *  (drawn), each with its own lit side under the low sun and the dark between it and its neighbours.
+ *  That is the forest from high above. Seen from the side a hull is melted wax, so there the trees themselves
+ *  stand (trees.ts) and this surface sinks nearly to the ground and darkens: it is then what shows
+ *  between the crowns, the forest's inside (`forestRise`, 0 from above to 1 from the side).
+ *  `skip(east, north)`: map points where something else draws the trees (the near field), left open. */
+export function createCanopy(cut: Cut, env: Env, o: { skip?: (e: number, n: number) => boolean } = {}) {
+  const { w, h } = cut;
+  const step = meshStep(cut.name);
+  const hull = blurred(cut.canopy, w, h, Math.max(1, Math.round(4.5 / cut.doc.cell_m[0])));
+  const { pos, gw, gh } = grid(cut, (i) => cut.ground[i] + hull[i] * 0.86, step);
+  const lift = new Float32Array(gw * gh);
+  for (let j = 0, k = 0; j < gh; j++) for (let i = 0; i < gw; i++, k++) lift[k] = hull[j * step * w + i * step];
+  const X = (i: number) => ((i * step) / (w - 1) - 0.5) * cut.W, Z = (j: number) => ((j * step) / (h - 1) - 0.5) * cut.D;
+  const has = (i: number, j: number) => hull[j * step * w + i * step] > 0.6;
+  const open = (i: number, j: number) => !!o.skip && o.skip(...cut.toMap(X(i), Z(j)));
+  // and open where a cap planed the ground off (the hull is blurred: it would hang over the planed face's edge)
+  const planedPx = cut.planed ? (cut.planed.image.data as Uint8Array) : null;
+  const planed = (i: number, j: number) => !!planedPx && planedPx[(j * step * w + i * step) * 4] > 127;
+  const bare = (i: number, j: number) => planed(i, j) || planed(i + 1, j) || planed(i, j + 1) || planed(i + 1, j + 1);
+  const out = outsideInlay(cut, step);
+  const idx = quads(gw, gh, (i, j) => (has(i, j) || has(i + 1, j) || has(i, j + 1) || has(i + 1, j + 1)) && !open(i, j) && !bare(i, j) && (!out || out(i, j)));
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('lift', new THREE.BufferAttribute(lift, 1));
+  geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  geo.computeBoundingSphere();
+  const mesh = new THREE.Mesh(geo, canopyMaterial(cut, env, null));
+  mesh.name = 'canopy';
+  const inl = cut.inlay;
+  if (!inl) return { object: mesh as THREE.Object3D };
+  // The village's forest at its own detail: its hull from its 1 m canopy, eased into the cut's hull (and the drawn
+  // ground under it into the cut's) over INLAY_BLEND metres inside the edge, so the two sheets meet edge to edge
+  const fh = blurred(inl.canopy, inl.w, inl.h, Math.max(1, Math.round(4.5 / inl.cell)));
+  const cw = (w - 1) / step + 1, ch = (h - 1) / step + 1;
+  const coarseLift = drawnSurface(cw, ch, -cut.W / 2, -cut.D / 2, cut.W, cut.D, (i, j) => lift[j * gw + i]);
+  const { gw: fw, gh: fhh, y: ground } = inl.drawn;
+  const [x0, z0] = inl.rect;
+  const dx = (INLAY_STEP * inl.W) / (inl.w - 1), dz = (INLAY_STEP * inl.D) / (inl.h - 1);
+  const fy = new Float32Array(fw * fhh), fl = new Float32Array(fw * fhh);
+  for (let j = 0, k = 0; j < fhh; j++) {
+    for (let i = 0; i < fw; i++, k++) {
+      const x = x0 + i * dx, z = z0 + j * dz, wk = inl.weight(x, z);
+      const own = fh[j * INLAY_STEP * inl.w + i * INLAY_STEP];
+      fl[k] = wk >= 1 ? own : coarseLift(x, z) * (1 - wk) + own * wk;
+      fy[k] = ground[k] + fl[k] * 0.86;
+    }
+  }
+  const fhas = (i: number, j: number) => fl[j * fw + i] > 0.6;
+  const fopen = (i: number, j: number) => !!o.skip && o.skip(...cut.toMap(x0 + i * dx, z0 + j * dz));
+  const fine = new THREE.Mesh(
+    inlayGeometry(inl, fy, { extra: fl, drop: 3, keep: (i, j) => (fhas(i, j) || fhas(i + 1, j) || fhas(i, j + 1) || fhas(i + 1, j + 1)) && !fopen(i, j) }),
+    canopyMaterial(cut, env, inl),
+  );
+  fine.name = 'canopy (the village inlaid)';
+  const group = new THREE.Group();
+  group.name = 'canopy';
+  group.add(mesh, fine);
+  return { object: group as THREE.Object3D };
+}
+
+/** The canopy's material: the cut's crowns and rasters, and inside the inlay (`inl`) its own, eased in from its edge. */
+function canopyMaterial(cut: Cut, env: Env, inl: Inlay | null) {
+  const p = positionWorld;
+  const uvS = env.slabUv(p.xz);
+  const kI = inl ? inlayWeight(inl, p) : null, uvI = inl ? inlayUv(inl, p.xz) : null;
+  /** a raster read from the cut's sheet, and inside the inlay from its own, eased in from its edge */
+  const both = (a: THREE.Texture, b: THREE.Texture | undefined | null) => (inl && b ? mix(texture(a, uvS), texture(b, uvI!), kI!) : texture(a, uvS));
+  const cov = both(cut.cover, inl?.cover);
+  const gn = both(groundNormal(cut), inl ? groundNormal(inl) : null).xyz.mul(2).sub(1);
+  const groundSlope = gn.xz.div(max(gn.y, 0.2));
+  const leafN = env.n(p.xz.mul(1.7));
+  // the ground's rise per metre, for the stand's own shade (env.sunDepth, as the standing trees have it)
+  const grad = gn.xz.negate().div(max(gn.y, 0.2));
+  const hullM = attribute('lift', 'float');
+  let albedo: any, n: any, depthIn: any, below: any;
+  if (cut.crown) {
+    const cn = both(cut.crown.normal, inl?.crown?.normal).xyz.mul(2).sub(1);
+    const ck = both(cut.crown.kind, inl?.crown?.kind);
+    const crownSlope = cn.xz.div(max(cn.y, 0.3)).mul(0.8);
+    // the slope carries the crowns: each takes the low sun on one side. A leaf's own facing breaks it a little.
+    const slope = groundSlope.add(crownSlope).add(vec2(leafN.r.sub(0.5), leafN.g.sub(0.5)).mul(0.35));
+    n = mix(vec3(slope.x, 1, slope.y).normalize(), vec3(0, 1, 0), 0.18).normalize();
+    // dark where a crown falls away to the gap beside it
+    // (gently: a hard rim round every crown reads as scales, not trees)
+    depthIn = mix(float(0.66), float(1.0), smoothstep(0.35, 0.9, cn.y));
+    // each crown its own leaf colour, by kind, by its seed (the same seed the standing tree has, so a crown keeps
+    // its colour through the fold) and by height (light.ts, leafNode); a leaf's grain over it
+    albedo = leafNode(ck.r, ck.g, p.y, gn.y).mul(mix(0.92, 1.06, leafN.b));
+    // how far under the stand's top this point of the crowns lies (the crowns' sheet against the hull)
+    below = max(hullM.mul(1.05).sub(ck.b.mul(64.0)), 0.0);
+  } else {
+    // the whole lake: no crowns at this scale; stands of beech and spruce, soft-edged, the tallest leaning spruce
+    const tall = texture(cut.light, uvS).g.mul(64.0);
+    const cell = env.n(p.xz.mul(0.16));
+    const kind = smoothstep(-0.3, 0.3, cov.g.sub(0.5).mul(1.6).add(cell.r.sub(0.5).mul(0.5)).sub(smoothstep(24.0, 36.0, tall).mul(0.3)));
+    const slope = groundSlope.add(vec2(leafN.r.sub(0.5), leafN.g.sub(0.5)).mul(0.5));
+    n = mix(vec3(slope.x, 1, slope.y).normalize(), vec3(0, 1, 0), 0.3).normalize();
+    depthIn = mix(float(0.7), float(1.0), cell.b);
+    albedo = leafNode(kind, cell.a, p.y, gn.y).mul(mix(0.92, 1.06, leafN.b));
+    below = mix(float(0.0), float(5.0), cell.g);
+  }
+  const mat = new THREE.MeshBasicNodeMaterial();
+  // The stand's own shade, as the standing trees have it (trees.ts) but averaged over the crowns seen from above:
+  // the tops take the low sun as far down as it gets between them, the gaps not.
+  const stand = max(smoothstep(below.sub(4.0), below.add(3.0), env.sunDepth(grad, 7.0)), 0.15);
+  const arrived = env.sunlit(p.xz);
+  const above = env.foliage(albedo, n, { ao: depthIn, sun: arrived.mul(stand), wrap: 0.5 }).mul(mix(0.82, 1.0, depthIn));
+  // Under standing trees this surface is the foliage lower in the canopy, between and behind the crowns that
+  // stand out of it: the same crowns' colours, little of the sky and a fleck of the sun on them.
+  const inside = env.foliage(albedo, n, { ao: depthIn.mul(0.42), sun: arrived.mul(0.18), sheen: 0.015 }).mul(mix(0.6, 1.0, depthIn));
+  mat.colorNode = mix(above, inside, forestRise);
+  // (0.86 of the canopy's height from above; under standing trees it lies down near the ground, a skin with no
+  // folds of its own to show against the slope: seen from the side the hull's smooth folds are the melted wax)
+  mat.positionNode = positionLocal.sub(vec3(0, attribute('lift', 'float').mul(0.8).sub(0.5).mul(forestRise), 0));
+  // The hull is the canopy smoothed over nine metres: it spreads a sheet over rock where single trees stand. From
+  // above nobody can tell; from the side that sheet is a skin on the cliff. As the trees rise it is let go, first
+  // where the survey's own canopy (2 m cells) is thin and at the last everywhere: under standing trees what
+  // shows between them is the ground in their shade (createGround), and the rock where they stand on rock.
+  const canopyM = both(cut.light, inl?.light).g.mul(64.0);
+  const need = mix(float(-2.0), float(70.0), forestRise.mul(forestRise)); // (the sheet holds heights to 64 m)
+  mat.opacityNode = smoothstep(need.sub(1.5), need.add(1.5), canopyM).mul(cut.planed ? smoothstep(0.6, 0.2, texture(cut.planed, uvS).r) : float(1));
+  mat.alphaTest = 0.5;
+  mat.alphaToCoverage = true;
+  coverOver(mat);
+  return mat;
+}

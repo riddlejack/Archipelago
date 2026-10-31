@@ -1,0 +1,187 @@
+---
+// Lab: the Wyoming room's range, alone. The sundown passage with its title; the other two replays; then a mock of
+// ground mode (a 360 px rail, two of Jack's photographs in a row, the range held at their hour behind them).
+// Everything is drawn by _wyoming-range.ts from the record pipeline/wyoming_range.py writes. The land under each is
+// the stretch, from the row of the part the replay belongs to (?land=soft for the plain floor it replaced); the
+// whole room's ground, with the stretch passage and the pulls, is /lab/wyoming-stretch/.
+// A title keeps one ink for its whole replay (LAPSES[name].title): on the land, light, inside a calm rectangle that
+// holds the ground under it dark enough at every minute; or dark, in the upper sky of the daylight replay.
+// Debug: ?t=2025-08-10T19:45 (local time, every range), ?lapse=sundown:0.6, ?land=flat, ?still, ?tier=0..4.
+// The words on this page are drafts by the Wyoming thread; Jack has approved none of them.
+const photos = [
+  { id: 'wyoming-20250811-009', alt: 'A wrangler on horseback points across the sage flat.' },
+  { id: 'wyoming-20250811-011', alt: 'Two riders through rabbitbrush toward Mount Moran in afternoon haze.' },
+];
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>The range (lab)</title>
+    <style is:global>
+      html, body { margin: 0; background: #0c1220; }
+      body { font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif; color: #c9cfdb; }
+      .passage { position: relative; height: 100vh; min-height: 560px; overflow: hidden; background: #b7c5dc; }
+      .passage canvas, .mock__ground canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+      .title { position: absolute; z-index: 3; left: clamp(20px, 4.2vw, 84px); width: fit-content; max-width: calc(100% - 2 * clamp(20px, 4.2vw, 84px)); pointer-events: none; }
+      .title { color: var(--range-ink-title, #f3efe6); }
+      .title--land { bottom: clamp(18px, 4.4vh, 56px); }
+      .title--sky { top: clamp(22px, 7vh, 84px); }
+      .title__kicker { margin: 0 0 10px; font: 600 11.5px/1.3 ui-sans-serif, system-ui, -apple-system, sans-serif; letter-spacing: 0.16em; text-transform: uppercase; }
+      .title__kicker [data-clock] { font-variant-numeric: tabular-nums; }
+      .title__heading { margin: 0 0 12px; font: 400 clamp(38px, 5.2vw, 76px) / 1.02 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; letter-spacing: -0.01em; }
+      .title__line { margin: 0; max-width: 78ch; font: 400 16px/1.5 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; }
+      .draft { position: absolute; z-index: 3; right: 14px; top: 12px; margin: 0; font: 600 10.5px/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: 0.14em; text-transform: uppercase; color: var(--range-ink-sky, #0f1828); opacity: 0.7; pointer-events: none; }
+      .note { margin: 0; padding: 22px clamp(20px, 4.2vw, 84px); max-width: 78ch; }
+      .note b { color: #eef1f6; font-weight: 600; }
+      .mock { position: relative; }
+      .mock__ground { position: sticky; top: 0; height: 100vh; margin-bottom: -100vh; overflow: hidden; background: #b7c5dc; }
+      .mock__body { position: relative; z-index: 1; display: grid; grid-template-columns: 360px 1fr; min-height: 190vh; }
+      .rail { position: sticky; top: 0; align-self: start; height: 100vh; box-sizing: border-box; padding: 64px 34px; color: var(--range-ink-sky, #0f1828); transition: color 0.5s linear; }
+      .rail h1 { margin: 0 0 6px; font: 400 44px/1.05 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; }
+      .rail p { margin: 0 0 12px; font: 400 15px/1.5 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; max-width: 30ch; }
+      .rail .small { font: 600 11px/1.4 ui-sans-serif, system-ui, sans-serif; letter-spacing: 0.14em; text-transform: uppercase; }
+      .rail button { font: 500 12px/1 ui-sans-serif, system-ui, sans-serif; color: inherit; background: none; border: 1px solid currentColor; border-radius: 999px; padding: 6px 10px; margin: 0 6px 6px 0; cursor: pointer; opacity: 0.85; }
+      .rail button[aria-pressed='true'] { opacity: 1; background: color-mix(in srgb, currentColor 14%, transparent); }
+      .column { padding: 64px 48px 0 0; }
+      .row { display: grid; grid-template-columns: 4860fr 4323fr; column-gap: 12px; }
+      .row img { display: block; width: 100%; height: auto; }
+      @media (max-height: 800px) {
+        .title--land { bottom: 14px; }
+        .title__heading { font-size: clamp(34px, 4.4vw, 56px); margin-bottom: 8px; }
+        .title__kicker { margin-bottom: 6px; }
+        .title__line { font-size: 15px; line-height: 1.4; max-width: none; }
+      }
+      @media (max-width: 959px) {
+        .title__heading { white-space: normal; }
+        .mock__body { grid-template-columns: 1fr; }
+        .rail { position: static; height: auto; padding: 28px 16px; }
+        .column { padding: 0 16px; }
+      }
+    </style>
+  </head>
+  <body>
+    <section class="passage" id="sundown" aria-label="The Teton skyline at sundown, drawn">
+      <canvas data-range="sundown" data-land="evening"></canvas>
+      <div class="title title--land" data-announce>
+        <p class="title__kicker">10 August 2025 · replay · <span data-clock>7:58 pm</span></p>
+        <h2 class="title__heading">The Tetons at sundown</h2>
+        <p class="title__line">Drawn in JavaScript from the U.S. Geological Survey’s elevation model, as the range stands from the ranch gate.</p>
+        <p class="title__line">The sun is where it was on 10 August 2025: it met Mount Moran’s ridge at 7:58 pm. Move the pointer along the skyline.</p>
+      </div>
+      <p class="draft">Draft words</p>
+    </section>
+
+    <p class="note"><b>Lab: the range.</b> Above, the sundown passage as the room would open its evening. Below, the other two replays, then the same scene held as a ground behind a page.</p>
+
+    <section class="passage" id="firstlight" aria-label="First light on the Teton skyline, drawn">
+      <canvas data-range="firstlight" data-land="river"></canvas>
+      <div class="title title--land" data-announce>
+        <p class="title__kicker">9 August 2025 · replay · <span data-clock>6:22 am</span></p>
+        <h2 class="title__heading">First light</h2>
+        <p class="title__line">The sun comes up behind the gate, and its light comes down the range from the summits as it clears the hills to the east. Cloud as the weather model has it for the hour.</p>
+      </div>
+      <p class="draft">Draft words</p>
+    </section>
+
+    <p class="note">11 August, 9:50 am to 3:45 pm, the day turning: the light crosses from the front-lit face of the morning to the back-lit haze of the afternoon.</p>
+
+    <section class="passage" id="afternoon" aria-label="The Teton skyline in afternoon haze, drawn">
+      <canvas data-range="afternoon" data-land="ridge"></canvas>
+      <div class="title title--sky" data-announce>
+        <p class="title__kicker">11 August 2025 · replay · <span data-clock>3:45 pm</span></p>
+        <h2 class="title__heading">The day turns</h2>
+        <p class="title__line">From 9:50 am to 3:45 pm: the sun comes over the gate and round behind the range, and its faces go from lit to their own shade, the air in front bright and blue. Cloud as the weather model has it for the hour.</p>
+      </div>
+      <p class="draft">Draft words</p>
+    </section>
+
+    <p class="note">Ground mode: the range held at one instant behind a page, the horizon fixed in the window. The buttons in the rail change the instant.</p>
+
+    <section class="mock" id="ground">
+      <div class="mock__ground"><canvas data-range-ground></canvas></div>
+      <div class="mock__body">
+        <aside class="rail">
+          <p class="small">Wyoming</p>
+          <h1>The flat</h1>
+          <p>A ranch below the Tetons. 11 August 2025, late afternoon.</p>
+          <p>Lab text, standing in for the room’s rail. The range behind is held at the hour of the photographs beside it.</p>
+          <p class="small" data-ground-clock></p>
+          <div data-ground-hours>
+            <button type="button" data-at="2025-08-09T09:50">9 Aug, 9:50 am</button>
+            <button type="button" data-at="2025-08-11T15:45">11 Aug, 3:45 pm</button>
+            <button type="button" data-at="2025-08-11T16:40" aria-pressed="true">11 Aug, 4:40 pm</button>
+            <button type="button" data-at="2025-08-10T19:40">10 Aug, 7:40 pm</button>
+            <button type="button" data-at="2025-08-10T20:40">10 Aug, 8:40 pm</button>
+          </div>
+        </aside>
+        <div class="column">
+          <div class="row">
+            {photos.map((p) => <img src={`/photos/${p.id}/1440.webp`} srcset={`/photos/${p.id}/1440.webp 1440w, /photos/${p.id}/2200.webp 2200w`} sizes="(max-width: 959px) 50vw, 800px" alt={p.alt} loading="lazy" decoding="async" />)}
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <script>
+      import { LAPSES, createRange, localClock, type LandPart, type LapseName } from './_wyoming-range';
+
+      const start = () => {
+        for (const canvas of document.querySelectorAll<HTMLCanvasElement>('canvas[data-range]')) {
+          const name = canvas.dataset.range as LapseName;
+          const clock = canvas.parentElement?.querySelector<HTMLElement>('[data-clock]');
+          let shown = '';
+          const range = createRange(canvas, {
+            mode: 'passage',
+            reportFrames: true,
+            land: canvas.dataset.land as LandPart,
+            onInstant: (ms) => {
+              const s = localClock(ms);
+              if (clock && s !== shown) clock.textContent = shown = s;
+            },
+          });
+          range.lapse(name);
+          // a title on the land stands in a calm rectangle that holds the ground dark enough for its light ink
+          const title = canvas.parentElement?.querySelector<HTMLElement>('.title--land');
+          const calm = () => {
+            if (!title) return;
+            const c = canvas.getBoundingClientRect();
+            const r = title.getBoundingClientRect();
+            range.setCalm(1, { x: r.left - c.left - 40, y: r.top - c.top - 24, w: r.width + 100, h: r.height + 120, feather: 150, ink: LAPSES[name].title.ink });
+          };
+          calm();
+          addEventListener('resize', calm);
+          (window as unknown as Record<string, unknown>)[`__range_${name}`] = range;
+        }
+        const groundCanvas = document.querySelector<HTMLCanvasElement>('canvas[data-range-ground]');
+        if (groundCanvas) {
+          const label = document.querySelector<HTMLElement>('[data-ground-clock]');
+          const rail = document.querySelector<HTMLElement>('.rail');
+          const ground = createRange(groundCanvas, {
+            mode: 'ground',
+            horizon: 0.6,
+            land: 'flat',
+            onInstant: (ms) => {
+              if (label) label.textContent = `Held at ${localClock(ms)}`;
+              // the rail takes the ground's sky ink
+              const ink = groundCanvas.parentElement?.style.getPropertyValue('--range-ink-sky');
+              if (rail && ink) rail.style.setProperty('--range-ink-sky', ink);
+            },
+          });
+          ground.setInstant('2025-08-11T16:40');
+          const buttons = [...document.querySelectorAll<HTMLButtonElement>('[data-ground-hours] button')];
+          for (const b of buttons)
+            b.addEventListener('click', () => {
+              ground.setInstant(b.dataset.at!);
+              for (const o of buttons) o.setAttribute('aria-pressed', String(o === b));
+            });
+          (window as unknown as Record<string, unknown>).__range_ground = ground;
+        }
+      };
+      if (document.readyState === 'loading') addEventListener('DOMContentLoaded', start, { once: true });
+      else start();
+    </script>
+  </body>
+</html>

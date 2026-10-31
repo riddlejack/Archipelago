@@ -1,0 +1,1454 @@
+{
+ "$comment": "Written by pipeline/wyoming_bend.py (its docstring is the manual); do not edit by hand.",
+ "what": "The river bend under the range (wyoming-20250808-001): the Snake River's bend where Jack stood on its east bluff on 8 August 2025 at 16:08 MDT, as a 700 x 700 m slab from the 2022 survey; the riverbed MODELLED",
+ "frame": "east, north, up metres from the ranch gate (record.json `frame`); up has the Earth's curvature in it",
+ "world": "x = north - n0, y = up, z = east - e0 of the cut's centre (cut.centre_en); +z the near (east) edge, -z the far (west) edge facing the range, +x the right (north) edge",
+ "cut": {
+  "rect_en": {
+   "west": -2130.0,
+   "east": -1430.0,
+   "south": 1080.0,
+   "north": 1780.0
+  },
+  "size_m": [
+   700.0,
+   700.0
+  ],
+  "size_what": "[across (x, north-south), deep (z, east-west)]",
+  "centre_en": [
+   -1780.0,
+   1430.0
+  ],
+  "lattice_rows": [
+   40,
+   1440
+  ],
+  "lattice_cols": [
+   40,
+   1440
+  ],
+  "world_from_en": "x = north - (1430), y = up, z = east - (-1780)",
+  "fix_en": [
+   -1627.0,
+   1380.0
+  ],
+  "fix_world": [
+   -50.0,
+   153.0
+  ],
+  "why": "his bluff 197 m inside the east edge and 300 m above the south edge, so the first view (low in the sage behind the bluff, facing west) stands on the slab; the bend, the bar, the floodplain's trees and the reach running off west-north-west inside it; the river in through the north edge and out through the west edge"
+ },
+ "lattice": {
+  "rect_en": {
+   "west": -2150.0,
+   "east": -1410.0,
+   "south": 1060.0,
+   "north": 1800.0
+  },
+  "cell_m": 0.5,
+  "width": 1481,
+  "height": 1481,
+  "geo": [
+   -2150.25,
+   0.0,
+   0.5,
+   1059.75,
+   0.5,
+   0.0
+  ],
+  "geo_what": "A GDAL geotransform (pixel corner origin) of a picture of this lattice, pixel (col, row) = sample (i, j):\neast = g0 + col g1 + row g2, north = g3 + col g4 + row g5 (sage/place.ts reads fields this way).",
+  "layout": "row j: east = rect.west + cell * j (row 0 the far, west edge); column i: north = rect.south + cell * i (column 0 the left, south edge); samples on the border"
+ },
+ "sheets": {
+  "ground": {
+   "file": "ground.json",
+   "url": "/_islands/wyoming/bend/ground.json",
+   "bin": "ground.bin",
+   "bytes": 4386722,
+   "min_m": -44.2342,
+   "max_m": -26.0207,
+   "says": "the lidar's surface over the cut and a 20 m margin, 0.5 m: bare earth, and over the river the DEM's hydro-flattened water surface (the flight day's, 23 September 2022); the island's heightfield is bed.bin"
+  },
+  "sage": {
+   "file": "sage.png",
+   "url": "/_islands/wyoming/bend/sage.png",
+   "bytes": 703454,
+   "sha256": "eb7172b46d31b2f2c8a6286e853209a96c9ba88067a035014180970c547c48d5",
+   "width": 1481,
+   "height": 1481,
+   "channels": 1,
+   "what": "sage cover 0..1 by height over the water: none on the meadow by the water (under 1.6 m), up to 0.55 of the stand on the floodplain's older ground (1.6 to 2.8 m), the whole stand on the terraces (over 4.5 m): the shrub-scale mottle of open ground in NAIP, at least half the full stand wherever the ground is open (the creek's SAGE_FLOOR: his frames show the brush closed to the bluff's lip); 0 on the floodplain, the bar, tracks and water; faded under a grove's closed canopy",
+   "values": "0..255 for 0..1",
+   "lattice": "the bend lattice (row 0 west, column 0 south)",
+   "geo": [
+    -2150.25,
+    0.0,
+    0.5,
+    1059.75,
+    0.5,
+    0.0
+   ]
+  },
+  "grass": {
+   "file": "grass.png",
+   "url": "/_islands/wyoming/bend/grass.png",
+   "bytes": 823779,
+   "sha256": "d754947e385987ec42a0b295563679e08c9d4ce3ec1b97c4b2307108095ac8c7",
+   "width": 1481,
+   "height": 1481,
+   "channels": 1,
+   "what": "dry grass, meadow and the floodplain's floor 0..1: what is left when sage, gravel, water and tracks are taken off",
+   "values": "0..255 for 0..1",
+   "lattice": "the bend lattice (row 0 west, column 0 south)",
+   "geo": [
+    -2150.25,
+    0.0,
+    0.5,
+    1059.75,
+    0.5,
+    0.0
+   ]
+  },
+  "gravel": {
+   "file": "gravel.png",
+   "url": "/_islands/wyoming/bend/gravel.png",
+   "bytes": 74002,
+   "sha256": "f09460acbbfba780fdd56869d913cb1c41dec59f1f961e79a9089b039c79cdd2",
+   "width": 1481,
+   "height": 1481,
+   "channels": 1,
+   "what": "THE BAR, the only gravel on the slab 0..1: bright, not green, no canopy, under 2.2 m over the water and within 80 m of it, in pieces of 50 m2 and more that reach the water (within 6 m); with the margin NAIP saw wet in July 2022 (2,709 cfs) that the lidar saw dry on 23 September 2022 (2,232 cfs, the flow at his minute)",
+   "values": "0..255 for 0..1",
+   "lattice": "the bend lattice (row 0 west, column 0 south)",
+   "geo": [
+    -2150.25,
+    0.0,
+    0.5,
+    1059.75,
+    0.5,
+    0.0
+   ]
+  },
+  "wet": {
+   "file": "wet.png",
+   "url": "/_islands/wyoming/bend/wet.png",
+   "bytes": 22229,
+   "sha256": "24d9f60fdbe3d04706608a632eb9c48b13f1cc773b19b18420595e591d3adea9",
+   "width": 1481,
+   "height": 1481,
+   "channels": 1,
+   "what": "the river 0..1: the DEM's hydro-flattened water (level across, falling only along the channel) beside NAIP's water: the water's edge on the lidar's day, at the flow of his minute (see water.record), softened over a metre",
+   "values": "0..255 for 0..1",
+   "lattice": "the bend lattice (row 0 west, column 0 south)",
+   "geo": [
+    -2150.25,
+    0.0,
+    0.5,
+    1059.75,
+    0.5,
+    0.0
+   ]
+  },
+  "willow": {
+   "file": "willow.png",
+   "url": "/_islands/wyoming/bend/willow.png",
+   "bytes": 48894,
+   "sha256": "31499f1f771c60b3837b17ca411081c905872dd989c038f383f825b9ab720056",
+   "width": 1481,
+   "height": 1481,
+   "channels": 1,
+   "what": "willow and tall shrub 0..1: the lidar height model 0.8 to 4 m, in leaf, not the skirt of a tree over 5 m",
+   "values": "0..255 for 0..1",
+   "lattice": "the bend lattice (row 0 west, column 0 south)",
+   "geo": [
+    -2150.25,
+    0.0,
+    0.5,
+    1059.75,
+    0.5,
+    0.0
+   ]
+  },
+  "tracks": {
+   "file": "tracks.png",
+   "url": "/_islands/wyoming/bend/tracks.png",
+   "bytes": 27125,
+   "sha256": "00156bb55baafdec62ab33fea5c043475afeaca131e19e2c1b04c99c9f9826bb",
+   "width": 1481,
+   "height": 1481,
+   "channels": 1,
+   "what": "tracks on the terraces 0..1: the creek's line score (narrow bright lines, at least 10 m long), one path wide",
+   "values": "0..255 for 0..1",
+   "lattice": "the bend lattice (row 0 west, column 0 south)",
+   "geo": [
+    -2150.25,
+    0.0,
+    0.5,
+    1059.75,
+    0.5,
+    0.0
+   ]
+  },
+  "bed": {
+   "file": "bed.json",
+   "url": "/_islands/wyoming/bend/bed.json",
+   "bin": "bed.bin",
+   "bytes": 4386722,
+   "says": "THE ISLAND'S HEIGHTFIELD: ground.bin with the river's MODELLED bed under its surface (water.depth)",
+   "rect_en": {
+    "west": -2150.0,
+    "east": -1410.0,
+    "south": 1060.0,
+    "north": 1800.0
+   },
+   "width": 1481,
+   "height": 1481,
+   "cell_m": 0.5,
+   "min_m": -46.6174,
+   "max_m": -26.0207,
+   "format": "the engine's heightfield (pipeline/island_heights.py)",
+   "island_heightfield": "yes: the island's ground is this (ISLANDS.md 9); ground.bin is the lidar's surface"
+  },
+  "surface0": {
+   "file": "surface0.json",
+   "url": "/_islands/wyoming/bend/surface0.json",
+   "bin": "surface0.bin",
+   "bytes": 574520,
+   "says": "the water's first state over its domain at 1 m: the lidar's water surface (the flight day's flow is his minute's), smoothed along the river and made to fall downstream; dry cells carry the bed (depth 0)",
+   "rect_en": {
+    "west": -2130.0,
+    "east": -1601.0,
+    "south": 1239.0,
+    "north": 1780.0
+   },
+   "width": 542,
+   "height": 530,
+   "cell_m": 1.0,
+   "min_m": -44.222,
+   "max_m": -28.9172,
+   "format": "the engine's heightfield (pipeline/island_heights.py)"
+  },
+  "channel_bed": {
+   "file": "channel-bed.json",
+   "url": "/_islands/wyoming/bend/channel-bed.json",
+   "bin": "channel-bed.bin",
+   "bytes": 574520,
+   "says": "bed.bin over the water's domain at 1 m (for the water's solver)",
+   "rect_en": {
+    "west": -2130.0,
+    "east": -1601.0,
+    "south": 1239.0,
+    "north": 1780.0
+   },
+   "width": 542,
+   "height": 530,
+   "cell_m": 1.0,
+   "min_m": -45.7295,
+   "max_m": -28.9172,
+   "format": "the engine's heightfield (pipeline/island_heights.py)"
+  },
+  "flow": {
+   "file": "flow.png",
+   "url": "/_islands/wyoming/bend/flow.png",
+   "bytes": 66097,
+   "sha256": "afb37570903b56794a08ffd9657fd259374eb5a3bcc7802f8faa89f2de71cc32",
+   "width": 542,
+   "height": 530,
+   "channels": 3,
+   "what": "over the water's domain (surface0's lattice at 1 m, row 0 west, column 0 south): R = 128 + 127 * east, G = 128 + 127 * north of the river's downstream direction (world +z, +x), B = the modelled depth over 4 m (0 dry)",
+   "geo": [
+    -2130.5,
+    0.0,
+    1.0,
+    1238.5,
+    1.0,
+    0.0
+   ]
+  },
+  "bank": {
+   "file": "bank.png",
+   "url": "/_islands/wyoming/bend/bank.png",
+   "bytes": 37878,
+   "sha256": "35bacef71edb76da5264836cd2d53c1afee12a7173537a26f7f825aee4be1a2e",
+   "width": 1481,
+   "height": 1481,
+   "channels": 1,
+   "what": "cut banks 0..1 (round three): ground steeper than about 33 degrees (slope 0.65 to 1.1 over 1 m) and more than a metre over the water: bare silt and outwash, no sage or grass (his frame's far bank on the left)",
+   "values": "0..255 for 0..1",
+   "lattice": "the bend lattice (row 0 west, column 0 south)",
+   "geo": [
+    -2150.25,
+    0.0,
+    0.5,
+    1059.75,
+    0.5,
+    0.0
+   ]
+  },
+  "meadow": {
+   "file": "meadow.png",
+   "url": "/_islands/wyoming/bend/meadow.png",
+   "bytes": 360110,
+   "sha256": "3c0a018a26d54aebe4bf248a7dc87afbd30368718314526bf32ff5b17fa9780c",
+   "width": 1481,
+   "height": 1481,
+   "channels": 1,
+   "what": "the floodplain's green meadow 0..1 (round three): the share of the ground's grass that is green, by height over the water (whole under 2 m, none over 3.2 m) and NAIP's greenness; his 8 August frame has the ground behind the bar green",
+   "values": "0..255 for 0..1",
+   "lattice": "the bend lattice (row 0 west, column 0 south)",
+   "geo": [
+    -2150.25,
+    0.0,
+    0.5,
+    1059.75,
+    0.5,
+    0.0
+   ]
+  },
+  "bar": {
+   "file": "bar.png",
+   "url": "/_islands/wyoming/bend/bar.png",
+   "bytes": 80404,
+   "sha256": "02d395647a03db8f24af0d47be9fe9b3214bfa0aef1d40e3aee2e8772848c498",
+   "width": 1481,
+   "height": 1481,
+   "channels": 1,
+   "what": "the height over the river's water on and round the bar (the gravel mask grown by 6 m), 0..2.54 m in 1 cm; 255 off the bar. The level: the rendered river's own (surface0 where its depth over channel-bed passes 1.5 cm), carried out from the nearest wet node",
+   "values": "0..254 cm over the water; 255 off the bar",
+   "lattice": "the bend lattice (row 0 west, column 0 south)",
+   "geo": [
+    -2150.25,
+    0.0,
+    0.5,
+    1059.75,
+    0.5,
+    0.0
+   ]
+  }
+ },
+ "checks": {
+  "heights": {
+   "what": "ten DEM posts inside the cut by the exact path (UTM -> NAD83 -> ECEF -> ENU) against the sheet read back, bilinear: error in metres",
+   "errors_m": [
+    -0.0032,
+    0.0011,
+    -0.0001,
+    -0.0103,
+    -0.0004,
+    -0.0016,
+    -0.0027,
+    -0.0004,
+    -0.0045,
+    0.0003
+   ],
+   "max_abs_m": 0.0103
+  }
+ },
+ "masks": {
+  "sources": [
+   {
+    "dataset": "USDA NAIP 2022, 0.6 m, four bands (red, green, blue, near infrared), flown 19 July 2022 (quarter quads wy_m_4311013_sw/nw and wy_m_4311012_*)",
+    "via": "Microsoft Planetary Computer, collection `naip`; pipeline/terrain_cache/source/wyoming-survey/naip.tif",
+    "licence": "public domain (USDA Farm Production and Conservation Business Center)"
+   },
+   {
+    "dataset": "USGS 3DEP lidar point cloud WY_GrandTetonNP_D22 (flown 23 September 2022), as a 0.5 m height model (highest return less the 1 m DEM): pipeline/terrain_cache/source/wyoming-survey/chm-0.5m.tif",
+    "licence": "public domain (U.S. Government work); credit: U.S. Geological Survey"
+   },
+   {
+    "dataset": "USGS 3D Elevation Program 1 m bare-earth DEM, project WY_GrandTetonNP_D22 (lidar flown 23 September 2022)",
+    "file": "pipeline/terrain_cache/source/wyoming-survey/dem-1m.tif (pipeline/wyoming_survey.py)",
+    "licence": "public domain (U.S. Government work); credit: U.S. Geological Survey",
+    "vertical": "NAVD88 (GEOID18), taken as ellipsoidal; NAD83(2011) taken as WGS84"
+   }
+  ],
+  "dates": "NAIP 19 July 2022 (2,709 cfs past the bend); lidar 23 September 2022 (2,232 cfs); his photograph 8 August 2025 (2,235 cfs). The bar and the water's edge are the lidar's: the same flow as his minute",
+  "stats": {
+   "wet_lidar_m2": 65113.25,
+   "wet_naip_m2": 71064.75,
+   "gravel_m2": 18677.5,
+   "bar_margin_m2": 5395.25,
+   "willow_m2": 5956.75,
+   "tracks_m2": 3679.25,
+   "sage_mean_on_terrace": 0.567,
+   "gravel_over_hand_2m_m2": 236.5,
+   "bank_m2": 1824.5,
+   "meadow_m2": 108738.75,
+   "naip_lean": {
+    "east_per_m": -0.0227,
+    "north_per_m": 0.0738,
+    "fit": [
+     {
+      "heights_m": [
+       8.0,
+       14.0
+      ],
+      "mean_height_m": 11.01,
+      "shift_east_m": -0.5,
+      "shift_north_m": 1.0,
+      "correlation": 0.205
+     },
+     {
+      "heights_m": [
+       14.0,
+       60.0
+      ],
+      "mean_height_m": 17.61,
+      "shift_east_m": 0.0,
+      "shift_north_m": 1.0,
+      "correlation": 0.164
+     }
+    ],
+    "what": "NAIP is not a true orthophoto: a tree's crown stands in it displaced from where the lidar has it, by an\namount proportional to its height (relief displacement, radially from the camera's nadir). Fitted here: the\nshift of the height model's tall cells (8 to 14 m and 14 m and over) that best matches NAIP's near infrared over\nvisible (high on crowns, low on shadow and ground), on the lattice, in 0.5 m steps; the lean is the shift over\nthe cells' mean height, the two classes' mean. Returns (east, north) metres per metre of height and the fit."
+   }
+  },
+  "frame": "docs/photography-run/islands/frames/wyoming-bend-2026-10-08-masks.jpg"
+ },
+ "water": {
+  "record": {
+   "name": "the Snake past the bend at 16:08 MDT on 8 August 2025 (MEASURED upstream, summed)",
+   "discharge_cfs": 2234.9,
+   "discharge_m3s": 63.29,
+   "derivation": "the instantaneous values (15 min, approved) of the three gauges whose water reaches the bend, each read at 16:08:21 between its 16:00 and 16:15 values: Snake near Moran 1970, Pacific Creek 40.9, Buffalo Fork above Lava Creek 224; sum 2235 cfs. Steady all afternoon (each gauge's 12:00 to 20:00 range below), so the hours the water takes to reach the bend do not matter. Not gauged: Lava Creek and the lower Buffalo Fork, and the 10 km of valley between the dam and the bend (small in August); the Moose gauge 25 km below, 2701 cfs, bounds it from above.",
+   "gauges": {
+    "13011000": {
+     "name": "SNAKE RIVER NEAR MORAN, WY",
+     "role": "the Snake below Jackson Lake Dam (joins: the river itself, 10 km above the bend)",
+     "at_16_08_cfs": 1970.0,
+     "bracket": [
+      [
+       "2025-08-08T17:00:00-05:00",
+       1970.0
+      ],
+      [
+       "2025-08-08T17:15:00-05:00",
+       1970.0
+      ]
+     ],
+     "afternoon_12_to_20_cfs": [
+      1970.0,
+      1980.0
+     ],
+     "approval": [
+      "A"
+     ],
+     "lat_lon": [
+      43.85851819,
+      -110.5866219
+     ],
+     "drainage_mi2": 807.0
+    },
+    "13011500": {
+     "name": "Pacific Creek at Moran, WY",
+     "role": "Pacific Creek, joins the Snake 1 km below the dam, above the bend",
+     "at_16_08_cfs": 40.9,
+     "bracket": [
+      [
+       "2025-08-08T17:00:00-05:00",
+       40.9
+      ],
+      [
+       "2025-08-08T17:15:00-05:00",
+       40.9
+      ]
+     ],
+     "afternoon_12_to_20_cfs": [
+      38.5,
+      44.4
+     ],
+     "approval": [
+      "A"
+     ],
+     "lat_lon": [
+      43.851111,
+      -110.516389
+     ],
+     "drainage_mi2": 169.0
+    },
+    "13011900": {
+     "name": "BUFFALO FORK AB LAVA CREEK, NR MORAN, WY",
+     "role": "Buffalo Fork above Lava Creek, joins the Snake by Moran, above the bend",
+     "at_16_08_cfs": 224.0,
+     "bracket": [
+      [
+       "2025-08-08T17:00:00-05:00",
+       224.0
+      ],
+      [
+       "2025-08-08T17:15:00-05:00",
+       224.0
+      ]
+     ],
+     "afternoon_12_to_20_cfs": [
+      221.0,
+      224.0
+     ],
+     "approval": [
+      "A"
+     ],
+     "lat_lon": [
+      43.83805556,
+      -110.4408333
+     ],
+     "drainage_mi2": 330.0
+    },
+    "13013650": {
+     "name": "SNAKE RIVER AT MOOSE, WY",
+     "role": "the Snake at Moose, 25 km below the bend (adds Spread, Ditch and Cottonwood Creeks): an upper bound",
+     "at_16_08_cfs": 2701.1,
+     "bracket": [
+      [
+       "2025-08-08T17:00:00-05:00",
+       2690.0
+      ],
+      [
+       "2025-08-08T17:15:00-05:00",
+       2710.0
+      ]
+     ],
+     "afternoon_12_to_20_cfs": [
+      2630.0,
+      2710.0
+     ],
+     "approval": [
+      "A"
+     ],
+     "lat_lon": [
+      43.65405556,
+      -110.7154722
+     ],
+     "drainage_mi2": 1674.0
+    }
+   },
+   "survey_days": {
+    "2022-07-19": {
+     "by_site_cfs": {
+      "13011000": 1940.0,
+      "13011500": 138.0,
+      "13011900": 631.0,
+      "13013650": 3340.0
+     },
+     "above_the_bend_cfs": 2709.0
+    },
+    "2022-09-23": {
+     "by_site_cfs": {
+      "13011000": 1950.0,
+      "13011500": 63.3,
+      "13011900": 219.0,
+      "13013650": 2570.0
+     },
+     "above_the_bend_cfs": 2232.3
+    },
+    "what": "the same three gauges' daily means on the survey's days: NAIP's (19 July 2022) and the lidar's (23 September 2022). The lidar flew at his minute's flow to within 0.2 %, so its water surface is the water surface he saw (by Manning, under a millimetre apart)"
+   },
+   "hydraulic_geometry_measured": {},
+   "sources": [
+    "USGS NWIS instantaneous and daily values (parameter 00060), sites 13011000,13011500,13011900,13013650: https://waterservices.usgs.gov/nwis/iv/ and https://waterservices.usgs.gov/nwis/dv/; site data {NWIS}/site/; USGS field measurements, api.waterdata.usgs.gov/ogcapi/v0 channel-measurements; public domain (U.S. Geological Survey); cached in pipeline/terrain_cache/source/wyoming-bend/usgs/"
+   ]
+  },
+  "domain": {
+   "en": {
+    "west": -2130.0,
+    "east": -1601.0,
+    "south": 1239.0,
+    "north": 1780.0
+   },
+   "world": [
+    -191.0,
+    -350.0,
+    350.0,
+    179.0
+   ],
+   "world_what": "[x0, z0, x1, z1], metres in the slab's world",
+   "size_m": [
+    541.0,
+    529.0
+   ],
+   "what": "the river inside the cut, padded 6 m, on whole metres (the bend fills most of the slab)"
+  },
+  "grid": {
+   "cell_m": 1.0,
+   "nx_nz": [
+    542,
+    530
+   ],
+   "what": "[nx along world x (north), nz along world z (east)], samples on the border (surface0.json)",
+   "cell_the_channel_needs": "1 m: the channel is 39 to 87 m wide (median 54 m), so 1 m gives 40 to 90 cells across and holds the bar's shelving edge and the pool under the bluff; 2 m (20 to 45 across) is the coarsest that keeps the section's shape"
+  },
+  "inflow": {
+   "edge": "north",
+   "world_edge": "+x",
+   "span_en": [
+    -1756.0,
+    -1607.5
+   ],
+   "span_world": [
+    24.0,
+    172.5
+   ],
+   "span_what": "along the edge: gate east (span_en) and world z (span_world)",
+   "threads_en": [
+    [
+     -1756.0,
+     -1708.5
+    ],
+    [
+     -1686.0,
+     -1663.5
+    ],
+    [
+     -1618.0,
+     -1607.5
+    ]
+   ],
+   "level_up_m": -42.643,
+   "discharge_m3s": 63.29,
+   "discharge_what": "the whole river: every thread enters through this edge"
+  },
+  "outflow": {
+   "edge": "west",
+   "world_edge": "-z",
+   "span_en": [
+    1448.5,
+    1517.5
+   ],
+   "span_world": [
+    18.5,
+    87.5
+   ],
+   "span_what": "along the edge: gate north (span_en) and world x (span_world)",
+   "threads_en": [
+    [
+     1448.5,
+     1517.5
+    ]
+   ],
+   "level_up_m": -44.191
+  },
+  "surface0": {
+   "bin": "surface0.bin",
+   "meta": "surface0.json",
+   "url": "/_islands/wyoming/bend/surface0.json",
+   "what": "the starting surface at his minute's flow: the lidar's water surface (23 September 2022 at 2232.3 cfs against his 2234.9), so no drawdown is needed: by Manning (d ~ Q^0.6) the two stages differ by under a millimetre",
+   "drawdown_m": 0.0
+  },
+  "channel_bed": {
+   "bin": "channel-bed.bin",
+   "meta": "channel-bed.json",
+   "url": "/_islands/wyoming/bend/channel-bed.json"
+  },
+  "manning": {
+   "n": 0.033,
+   "n_why": "Chow (1959), natural channels: clean, winding, some pools and shoals (0.033 to 0.045), its lowest",
+   "slope": 0.001372,
+   "slope_what": "the water's fall along the main centreline, 1.58 m over 1150 m (the hydro-flattened DEM's median per metre, smoothed over 40 m and falling downstream)",
+   "mean_depth_m_p10_50_90": [
+    0.79,
+    0.97,
+    1.09
+   ],
+   "velocity_ms_p10_50_90": [
+    1.04,
+    1.2,
+    1.29
+   ],
+   "check_sections": [
+    {
+     "s_m": 50,
+     "at_en": [
+      -1729,
+      1763
+     ],
+     "width_m": 65.0,
+     "max_depth_m": 1.34,
+     "mean_depth_m": 0.86,
+     "manning_m3s": 65.6
+    },
+    {
+     "s_m": 150,
+     "at_en": [
+      -1686,
+      1687
+     ],
+     "width_m": 62.0,
+     "max_depth_m": 1.36,
+     "mean_depth_m": 0.84,
+     "manning_m3s": 60.5
+    },
+    {
+     "s_m": 250,
+     "at_en": [
+      -1666,
+      1595
+     ],
+     "width_m": 57.2,
+     "max_depth_m": 1.3,
+     "mean_depth_m": 0.99,
+     "manning_m3s": 67.7
+    },
+    {
+     "s_m": 350,
+     "at_en": [
+      -1649,
+      1503
+     ],
+     "width_m": 67.2,
+     "max_depth_m": 1.27,
+     "mean_depth_m": 0.92,
+     "manning_m3s": 71.1
+    },
+    {
+     "s_m": 450,
+     "at_en": [
+      -1664,
+      1411
+     ],
+     "width_m": 47.8,
+     "max_depth_m": 1.56,
+     "mean_depth_m": 1.08,
+     "manning_m3s": 66.9
+    },
+    {
+     "s_m": 550,
+     "at_en": [
+      -1712,
+      1332
+     ],
+     "width_m": 50.0,
+     "max_depth_m": 1.53,
+     "mean_depth_m": 1.03,
+     "manning_m3s": 65.1
+    },
+    {
+     "s_m": 650,
+     "at_en": [
+      -1791,
+      1282
+     ],
+     "width_m": 54.8,
+     "max_depth_m": 1.49,
+     "mean_depth_m": 0.99,
+     "manning_m3s": 66.4
+    },
+    {
+     "s_m": 750,
+     "at_en": [
+      -1882,
+      1280
+     ],
+     "width_m": 58.5,
+     "max_depth_m": 1.58,
+     "mean_depth_m": 0.89,
+     "manning_m3s": 64.5
+    },
+    {
+     "s_m": 850,
+     "at_en": [
+      -1964,
+      1321
+     ],
+     "width_m": 82.0,
+     "max_depth_m": 1.12,
+     "mean_depth_m": 0.77,
+     "manning_m3s": 66.2
+    },
+    {
+     "s_m": 950,
+     "at_en": [
+      -2036,
+      1380
+     ],
+     "width_m": 78.0,
+     "max_depth_m": 1.03,
+     "mean_depth_m": 0.81,
+     "manning_m3s": 65.8
+    },
+    {
+     "s_m": 1050,
+     "at_en": [
+      -2102,
+      1451
+     ],
+     "width_m": 53.5,
+     "max_depth_m": 1.32,
+     "mean_depth_m": 1.01,
+     "manning_m3s": 65.7
+    },
+    {
+     "s_m": 1150,
+     "at_en": [
+      -2144,
+      1523
+     ],
+     "width_m": 12.8,
+     "max_depth_m": 0.16,
+     "mean_depth_m": 0.12,
+     "manning_m3s": 0.4
+    }
+   ],
+   "check_what": "Manning's discharge (d^(5/3) S^(1/2) / n per metre of width) through sections square to the main centreline every 100 m, against the measured discharge: the bed is scaled per metre of river to carry it, so the sections differ from it only by the smoothing and the braid",
+   "against_gauges": {}
+  },
+  "depth": {
+   "model": "THE RIVERBED IS MODELLED: the lidar returns the water's surface (the DEM is hydro-flattened over the river), so the bed under it is a model: each section deep enough to carry the discharge measured upstream at his minute (63.29 m3/s) by Manning (n 0.033) at the water's measured slope, over the lidar's width; across each section the bend's scour, h ~ exp(A n / r) toward the outside (Engelund 1974, Ikeda 1984; A = 4), times the banks' taper 1 - u^4. Deepest on the outside of the bend under his bluff, shelving up onto the bar on the inside. Nothing measured it.",
+   "width_m_p10_50_90": [
+    45.2,
+    54.1,
+    76.0
+   ],
+   "depth_m_max": 2.4,
+   "depth_m_p50_90_99_where_wet": [
+    1.02,
+    1.4,
+    1.74
+   ],
+   "by_his_bluff": {
+    "what": "the water within 60 m of his fix",
+    "deepest_m": 1.58,
+    "outside_half_p90_m": 1.55,
+    "inside_half_p90_m": 1.35
+   },
+   "bend_radius_m_at_tightest": 90.0,
+   "transverse_factor_A": 4.0,
+   "bank_taper_p": 4.0
+  },
+  "flow": {
+   "what": "flow.png: the main centreline's downstream tangent (from the north edge round the bend to the west edge)"
+  },
+  "stand_ins": [
+   "THE RIVERBED IS MODELLED: the lidar returns the water's surface (the DEM is hydro-flattened over the river), so the bed under it is a model: each section deep enough to carry the discharge measured upstream at his minute (63.29 m3/s) by Manning (n 0.033) at the water's measured slope, over the lidar's width; across each section the bend's scour, h ~ exp(A n / r) toward the outside (Engelund 1974, Ikeda 1984; A = 4), times the banks' taper 1 - u^4. Deepest on the outside of the bend under his bluff, shelving up onto the bar on the inside. Nothing measured it.",
+   "The water's edge, the bar and the channel are the lidar's of 23 September 2022, at his minute's flow to 0.2 %; the river moves its bars every spring, and he stood there on 8 August 2025."
+  ],
+  "frame": "docs/photography-run/islands/frames/wyoming-bend-2026-10-08-bed.jpg"
+ },
+ "trees": {
+  "file": "trees.bin",
+  "url": "/_islands/wyoming/bend/trees.bin",
+  "bytes": 191204,
+  "sha256": "b592137fd00944c234d52832f357851d1a392c95588a0008637e13302bfa4613",
+  "count": 3677,
+  "fields": [
+   "east",
+   "north",
+   "up",
+   "height",
+   "radius",
+   "base",
+   "class",
+   "conf",
+   "crown_east",
+   "crown_north",
+   "ndvi",
+   "nir_vis",
+   "returns"
+  ],
+  "encoding": "float32 little-endian, one row of the fields per crown, sorted by east then north (the creek's trees.bin layout)",
+  "field_what": "as creek.json trees.field_what (east, north: the top; up: the bare earth there; height; radius from the crown's area; base from the lidar's returns; class 0 conifer, 1 deciduous, 2 willow, 3 shrub; conf; crown centroid; NAIP ndvi and nir_vis; lidar returns in the crown)",
+  "area_en": {
+   "west": -2150.0,
+   "east": -1410.0,
+   "south": 1060.0,
+   "north": 1800.0
+  },
+  "method": "wyoming_creek.crown_table over this lattice (its docstring and creek.json trees.method)",
+  "rule": "pipeline/wyoming_treeclass.py classify (builder T's rule, fitted on his 007 and 008 tree rows, checked on 010: 0.849 agree): (class, confidence) per crown: 0 conifer, 1 cottonwood, 2 willow, 3 shrub (CLASSES), confidence 0..1. Over 4 m: s = 1.924 z(gfrac) + 1.107 z(first) + 1.463 z(fill) + 0.753 > 0 is a cottonwood.",
+  "counts": {
+   "all": {
+    "conifer": 1758,
+    "deciduous": 1251,
+    "willow": 470,
+    "shrub": 198
+   },
+   "in_cut": {
+    "conifer": 1518,
+    "deciduous": 1130,
+    "willow": 427,
+    "shrub": 183
+   }
+  },
+  "structure_medians_by_class_over_4m": {
+   "conifer": {
+    "radius_m": 2.49,
+    "height_over_radius": 5.72,
+    "top_fall": 0.23,
+    "returns_per_m2": 25.0,
+    "n": 1712
+   },
+   "deciduous": {
+    "radius_m": 1.64,
+    "height_over_radius": 6.89,
+    "top_fall": 0.156,
+    "returns_per_m2": 16.0,
+    "n": 1251
+   },
+   "rule_means_from_his_007_008": {
+    "radius_m": [
+     2.4,
+     1.5
+    ],
+    "height_over_radius": [
+     5.4,
+     7.0
+    ],
+    "top_fall": [
+     0.12,
+     0.16
+    ],
+    "returns_per_m2": [
+     31.0,
+     17.0
+    ]
+   }
+  },
+  "heights_m_percentiles_10_50_90": {
+   "conifer": [
+    5.7,
+    15.0,
+    22.8
+   ],
+   "deciduous": [
+    5.5,
+    12.1,
+    16.5
+   ],
+   "willow": [
+    2.0,
+    2.6,
+    3.7
+   ],
+   "shrub": [
+    2.0,
+    2.7,
+    3.7
+   ]
+  },
+  "checks": {
+   "mean_confidence_by_class": {
+    "conifer": 0.82,
+    "deciduous": 0.83,
+    "willow": 0.22,
+    "shrub": 0.16
+   },
+   "low_confidence_under_0.25_over_4m": 157,
+   "against_his_photograph": "see pose.tree_classes (the crowns on his frame's tree row, by class)"
+  },
+  "sources": [
+   {
+    "dataset": "USGS 3DEP lidar point cloud WY_GrandTetonNP_D22 (flown 23 September 2022), as a 0.5 m height model (highest return less the 1 m DEM): pipeline/terrain_cache/source/wyoming-survey/chm-0.5m.tif",
+    "licence": "public domain (U.S. Government work); credit: U.S. Geological Survey"
+   },
+   {
+    "dataset": "USDA NAIP 2022, 0.6 m, four bands (red, green, blue, near infrared), flown 19 July 2022 (quarter quads wy_m_4311013_sw/nw and wy_m_4311012_*)",
+    "via": "Microsoft Planetary Computer, collection `naip`; pipeline/terrain_cache/source/wyoming-survey/naip.tif",
+    "licence": "public domain (USDA Farm Production and Conservation Business Center)"
+   }
+  ]
+ },
+ "pose": {
+  "what": "his pose for 'The river bend under the range': the phone's fix refined. The camera (heading, pitch, roll, focal length) from the Tetons' skyline in his frame against the 3DEP 1/3 arc-second model (pipeline/wyoming_island_poses.py's fit, Cauchy-weighted LM); the eye from the first tree row in his frame against the 2022 lidar surface (the 0.5 m surface model, max-pooled to 1 m) seen from each candidate eye on the bluff's top, 4 m then 1 m grid, the camera re-fitted at the best (pipeline/wyoming_treeline.py's idea)",
+  "east": -1630.0,
+  "north": 1378.0,
+  "lat": 43.7999687,
+  "lon": -110.5605842,
+  "ground_navd88_m": 2050.08,
+  "eye_navd88_m": 2051.58,
+  "eye_over_ground_m": 1.5,
+  "ground_up_m": -30.777,
+  "eye_up_m": -29.277,
+  "eye_over_water_m": 13.68,
+  "from_fix_m": 3.6,
+  "from_fix_en_m": [
+   -3.0,
+   -2.0
+  ],
+  "heading_deg": 269.125,
+  "pitch_deg": 0.013,
+  "roll_deg": -0.781,
+  "heading_vs_compass_deg": 1.58,
+  "focal_px": 2257.98,
+  "focal_over_marked": 1.0177,
+  "hfov_deg": 70.643,
+  "vfov_deg": 43.463,
+  "image": {
+   "rendition": "/photos/wyoming-20250808-001/3200.webp",
+   "width": 3200,
+   "height": 1800,
+   "principal_point_px": [
+    1600.0,
+    900.0
+   ],
+   "full": [
+    8064,
+    4536
+   ],
+   "focal_px_full": 5690.1
+  },
+  "conventions": "as poses.json (heading of the optical axis from true north; pitch up positive; roll positive anticlockwise seen from behind)",
+  "residual": {
+   "skyline_columns": 1365,
+   "skyline_truncated_rms_px": 2.5,
+   "skyline_median_abs_px": 1.39,
+   "truncated_at_px": 8.8,
+   "tree_row_columns": 400,
+   "tree_row_mean_abs_px_capped_40": 8.27,
+   "tree_row_at_the_fix_px": 12.02,
+   "px_of": "the 3200 px rendition (2.52 px of his full frame each)"
+  },
+  "region": {
+   "what": "eyes on the 1 m grid whose tree-row score is within 10 % of the best",
+   "count": 2,
+   "east": [
+    -1630.0,
+    -1629.0
+   ],
+   "north": [
+    1378.0,
+    1378.0
+   ]
+  },
+  "tree_row_distance_m_p10_50_90": [
+   134.0,
+   330.0,
+   1832.0
+  ],
+  "true_north_from_frame_deg": -0.0139,
+  "camera_x": [
+   269.1248480085162,
+   0.012896112783363028,
+   -0.7809697609948997,
+   2257.9786475184724,
+   1600.0,
+   900.0
+  ]
+ },
+ "outline": {
+  "what": "the 2022 survey's water edges and bar projected through his pose into his frame of 8 August 2025; the bar's near edge measured in his frame (scanning up from the water) against the lidar's water edge",
+  "columns_compared": 36,
+  "of_columns": 122,
+  "photo_minus_lidar_rows_px_p10_50_90": [
+   -7.1,
+   -1.8,
+   0.3
+  ],
+  "by_column": [
+   [
+    760,
+    -6.5,
+    3.37
+   ],
+   [
+    820,
+    -8.6,
+    3.87
+   ],
+   [
+    840,
+    -7.3,
+    3.11
+   ],
+   [
+    860,
+    -6.9,
+    2.82
+   ],
+   [
+    880,
+    -6.5,
+    2.59
+   ],
+   [
+    900,
+    -9.6,
+    3.62
+   ],
+   [
+    920,
+    -7.4,
+    2.68
+   ],
+   [
+    960,
+    -3.7,
+    1.25
+   ],
+   [
+    980,
+    -5.5,
+    1.81
+   ],
+   [
+    1000,
+    -0.7,
+    0.24
+   ],
+   [
+    1020,
+    -1.6,
+    0.52
+   ],
+   [
+    1040,
+    -0.4,
+    0.12
+   ],
+   [
+    1060,
+    -2.1,
+    0.63
+   ],
+   [
+    1080,
+    -2.9,
+    0.83
+   ],
+   [
+    1100,
+    -2.2,
+    0.64
+   ],
+   [
+    1120,
+    -0.9,
+    0.24
+   ],
+   [
+    1140,
+    0.6,
+    -0.16
+   ],
+   [
+    1180,
+    -1.7,
+    0.45
+   ],
+   [
+    1200,
+    0.1,
+    -0.02
+   ],
+   [
+    1220,
+    2.4,
+    -0.6
+   ],
+   [
+    1300,
+    -1.7,
+    0.38
+   ],
+   [
+    1320,
+    -2.3,
+    0.53
+   ],
+   [
+    1440,
+    -5.7,
+    1.18
+   ],
+   [
+    1500,
+    -4.5,
+    0.89
+   ],
+   [
+    1520,
+    -5.9,
+    1.15
+   ],
+   [
+    1820,
+    -0.8,
+    0.14
+   ],
+   [
+    1840,
+    -1.8,
+    0.3
+   ],
+   [
+    1860,
+    -2.3,
+    0.38
+   ],
+   [
+    1880,
+    -0.3,
+    0.05
+   ],
+   [
+    1940,
+    1.1,
+    -0.18
+   ],
+   [
+    1960,
+    2.1,
+    -0.34
+   ],
+   [
+    2020,
+    -0.1,
+    0.01
+   ],
+   [
+    2040,
+    -0.7,
+    0.11
+   ],
+   [
+    2060,
+    -0.6,
+    0.09
+   ],
+   [
+    2080,
+    -1.7,
+    0.27
+   ],
+   [
+    2120,
+    -1.1,
+    0.16
+   ]
+  ],
+  "by_column_what": "[column of the 3200 px rendition, photo minus lidar row (px; negative: his edge stands higher in the frame, further out), metres along the line of sight on the water (positive: his edge further out)]",
+  "photo_minus_lidar_m_along_sight_p10_50_90": [
+   -0.09,
+   0.42,
+   2.97
+  ],
+  "at_the_edge": {
+   "range_m": 88.0,
+   "depression_deg": 9.03,
+   "metres_per_px_along_sight": 0.25
+  },
+  "verdict": "no plain change: his 2025 edge lies on the lidar's 2022 water edge (median 0.4 m along the line of sight); near the bar's downstream tip (columns 760 to 980, 250 to 300 m out) his edge stands 2 to 4 m further into the channel, about 7 px. The 2022 outline is kept; nothing is shaped from his frame",
+  "tree_classes_in_view": {
+   "what": "lidar crowns over 4 m within 700 m whose tops fall inside his frame (circles on the sheet)",
+   "conifer": 634,
+   "deciduous": 405,
+   "willow": 0,
+   "shrub": 0
+  },
+  "frame": "docs/photography-run/islands/frames/wyoming-bend-2026-10-08-outline.jpg"
+ },
+ "wind": {
+  "what": "the 10 m wind at his minute, 16:08:21 MDT on 8 August 2025, MODELLED: Open-Meteo's historical archive at his fix, the ECMWF IFS 9 km analysis (the record) and ERA5 (beside it), linear in the wind's east and north components between the 16:00 and 17:00 values; from_deg is where it comes from",
+  "models": {
+   "ecmwf_ifs": {
+    "grid_cell": [
+     43.83128,
+     -110.55977
+    ],
+    "cell_elevation_m": 2036.0,
+    "hours": {
+     "15:00": {
+      "speed_ms": 3.23,
+      "from_deg": 278,
+      "gusts_ms": 8.4,
+      "cloud_cover_pct": 0,
+      "temp_c": 18.1
+     },
+     "16:00": {
+      "speed_ms": 3.08,
+      "from_deg": 290,
+      "gusts_ms": 8.3,
+      "cloud_cover_pct": 0,
+      "temp_c": 18.2
+     },
+     "17:00": {
+      "speed_ms": 2.93,
+      "from_deg": 297,
+      "gusts_ms": 7.8,
+      "cloud_cover_pct": 1,
+      "temp_c": 18.1
+     }
+    },
+    "at_1608": {
+     "speed_ms": 3.056,
+     "from_deg": 290.9,
+     "toward_enu": [
+      0.934008,
+      -0.357253,
+      0.0
+     ]
+    },
+    "url": "https://archive-api.open-meteo.com/v1/archive?latitude=43.79999&longitude=-110.56055&start_date=2025-08-08&end_date=2025-08-08&hourly=wind_speed_10m%2Cwind_direction_10m%2Cwind_gusts_10m%2Ctemperature_2m%2Ccloud_cover&wind_speed_unit=ms&timezone=America%2FDenver&models=ecmwf_ifs",
+    "fetched_at": "2026-10-09T03:01:06+00:00",
+    "sha256": "046f63f30adea425b74ee5c6a45f856c7b9718ee109531500df653c4da2b3433"
+   },
+   "era5": {
+    "grid_cell": [
+     43.75,
+     -110.5
+    ],
+    "cell_elevation_m": 2036.0,
+    "hours": {
+     "15:00": {
+      "speed_ms": 4.69,
+      "from_deg": 277,
+      "gusts_ms": 14.8,
+      "cloud_cover_pct": 2,
+      "temp_c": 18.6
+     },
+     "16:00": {
+      "speed_ms": 4.58,
+      "from_deg": 281,
+      "gusts_ms": 14.5,
+      "cloud_cover_pct": 24,
+      "temp_c": 18.5
+     },
+     "17:00": {
+      "speed_ms": 4.36,
+      "from_deg": 280,
+      "gusts_ms": 13.9,
+      "cloud_cover_pct": 3,
+      "temp_c": 18.3
+     }
+    },
+    "at_1608": {
+     "speed_ms": 4.549,
+     "from_deg": 280.9,
+     "toward_enu": [
+      0.982069,
+      -0.188524,
+      0.0
+     ]
+    },
+    "url": "https://archive-api.open-meteo.com/v1/archive?latitude=43.79999&longitude=-110.56055&start_date=2025-08-08&end_date=2025-08-08&hourly=wind_speed_10m%2Cwind_direction_10m%2Cwind_gusts_10m%2Ctemperature_2m%2Ccloud_cover&wind_speed_unit=ms&timezone=America%2FDenver&models=era5",
+    "fetched_at": "2026-10-09T03:01:03+00:00",
+    "sha256": "65a8fe3d10d92fe22a97a0d8bb3023e92a0b799778d8ec34b71b1145884a006d"
+   }
+  },
+  "at_1608": {
+   "speed_ms": 3.056,
+   "from_deg": 290.9,
+   "toward_enu": [
+    0.934008,
+    -0.357253,
+    0.0
+   ],
+   "model": "ecmwf_ifs",
+   "gusts_ms": 8.23
+  },
+  "why_ifs": "the finer model: its 9 km cell lies over the valley floor 3.5 km north of the fix; ERA5's 0.25 degree cell (centre 43.75, -110.5) spans the valley and the hills east of it",
+  "licence": "Open-Meteo (CC BY 4.0) over ECMWF IFS and Copernicus ERA5 (Copernicus licence; contains modified Copernicus Climate Change Service information)"
+ },
+ "bar": {
+  "what": "the gravel bar's own sheet and its drift wood (round three, builder W2): bar.png (above); the drift wood's pieces picked by eye on his frame and back-projected through his pose onto the bar (bar cells within 3 m over the water), MODELLED as bleached logs of the diameters his frame shows",
+  "hand_on_bar_p5_25_50_75_95_m": [
+   -0.0,
+   0.33,
+   0.66,
+   1.01,
+   1.57
+  ],
+  "drift": [
+   {
+    "what": "a long bleached log on the upper bar, downstream half",
+    "ends_px": [
+     [
+      2500,
+      1309
+     ],
+     [
+      2840,
+      1320
+     ]
+    ],
+    "d_m": 0.14,
+    "centre_en_up": [
+     -1697.5,
+     1408.5,
+     -42.068
+    ],
+    "axis_en": [
+     0.4118,
+     0.9113
+    ],
+    "length_m": 11.15,
+    "dist_m": 74.1,
+    "miss_px": 3.2
+   },
+   {
+    "what": "a long bleached log on the upper bar, at the frame's right edge",
+    "ends_px": [
+     [
+      2945,
+      1330
+     ],
+     [
+      3199,
+      1342
+     ]
+    ],
+    "d_m": 0.16,
+    "centre_en_up": [
+     -1694.5,
+     1418.5,
+     -42.098
+    ],
+    "axis_en": [
+     0.5318,
+     0.8469
+    ],
+    "length_m": 8.57,
+    "dist_m": 76.2,
+    "miss_px": 3.2
+   },
+   {
+    "what": "a log on the bar's upstream head",
+    "ends_px": [
+     [
+      865,
+      1095
+     ],
+     [
+      985,
+      1110
+     ]
+    ],
+    "d_m": 0.3,
+    "centre_en_up": [
+     -1781.5,
+     1330.0,
+     -42.261
+    ],
+    "axis_en": [
+     -0.302,
+     0.9533
+    ],
+    "length_m": 8.45,
+    "dist_m": 158.9,
+    "miss_px": 0.8
+   },
+   {
+    "what": "the drift pile at the bar's upstream tip (its long axis)",
+    "ends_px": [
+     [
+      715,
+      1060
+     ],
+     [
+      830,
+      1068
+     ]
+    ],
+    "d_m": 0.45,
+    "centre_en_up": [
+     -1827.5,
+     1302.0,
+     -42.798
+    ],
+    "axis_en": [
+     -0.3591,
+     0.9333
+    ],
+    "length_m": 10.78,
+    "dist_m": 211.6,
+    "miss_px": 1.2
+   }
+  ]
+ }
+}

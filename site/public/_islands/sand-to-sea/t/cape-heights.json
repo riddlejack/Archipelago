@@ -1,0 +1,33 @@
+{
+  "$comment": "Written by pipeline/island_sand_to_sea.py (write_cape_heights); do not edit by hand.",
+  "name": "sand-to-sea/t/cape",
+  "rect": [
+    -146.0,
+    -336.0,
+    648.0,
+    360.0
+  ],
+  "near": 900.0,
+  "meta": {
+    "width": 1589,
+    "height": 1393,
+    "size_m": [
+      794.0,
+      696.0
+    ],
+    "min_m": -39.806,
+    "max_m": 232.493,
+    "sea_level_m": 0
+  },
+  "slabRect": {
+    "x0": 574,
+    "x1": 1368,
+    "z0": 0.0,
+    "z1": 696,
+    "cell": 0.5
+  },
+  "says": "the measured cape at the survey's 0.5 m (the composed ground before its 2 m low-pass), the lighthouse's terraces seated; the engine's detail window over the heights file (def.ts lays it; ?relief=0 leaves it out)",
+  "encoding": "uint16-le; metres = min_m + value / 65535 * (max_m - min_m), the heights file's metres",
+  "order": "the engine's: row 0 is the window's -z edge in the world, column 0 its -x edge; samples on the rect's edges",
+  "bin_sha256": "9544062ef88b4a4a83ef2549eb2c0c049a768110345d85c2d2c9bfdb998d8ccf"
+}

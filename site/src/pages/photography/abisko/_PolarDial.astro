@@ -1,0 +1,590 @@
+---
+// The Abisko room's night instrument, in the rail's `instrument` slot (it replaces the lake map by
+// night). A polar dial in the hand of Hallstatt's lines: the geographic pole at the centre, the
+// Arctic Circle, the coast north of 54° N (Natural Earth), Abisko's dot with its distance inside the
+// circle, and the auroral oval's equatorward edge, which _night.ts places for the replayed minute
+// from Kp (approximate). Under it, the four nights of the Abisko magnetometer as one thin line, the
+// night boundaries, a tick for each night photograph with a real time, and the minute the sky shows.
+import coast from '../../../atmosphere/records/generated/abisko/coast.json';
+import kp from '../../../atmosphere/records/generated/abisko/kp.json';
+import skyline from '../../../atmosphere/records/generated/abisko/skyline.json';
+import { content } from '../../../lib/content';
+import { M0, M1, NIGHT_KEYS, signalOf } from './_nights';
+import './_records';
+import { PHOTO } from './_room';
+import { miles, milesText } from '../../../components/ledger/units';
+
+const W = 280;
+const R = 112;
+const CX = W / 2;
+const CY = R + 14;
+const LAT_EDGE = 54;
+const abisko = skyline.viewpoints.find((v) => v.id === 'abisko')!;
+const LON0 = abisko.lon;
+// Arctic Circle for 2025: 90° minus the mean obliquity of the ecliptic (23.4362°, IAU 2006 at 2025.0).
+const ARCTIC = 90 - 23.4362;
+const KM_PER_DEG = 111.19;
+const insideKm = (abisko.lat - ARCTIC) * KM_PER_DEG;
+const insideMi = miles(insideKm);
+const proj = (lat: number, lon: number): [number, number] => {
+  const r = ((90 - lat) / (90 - LAT_EDGE)) * R;
+  const t = ((lon - LON0) * Math.PI) / 180;
+  return [CX + r * Math.sin(t), CY + r * Math.cos(t)];
+};
+const f = (n: number) => n.toFixed(1);
+const coastD = coast.lines
+  .map((ln) => ln.map(([lon, lat], i) => `${i ? 'L' : 'M'}${f(proj(lat, lon)[0])} ${f(proj(lat, lon)[1])}`).join(''))
+  .join('');
+const rArctic = ((90 - ARCTIC) / (90 - LAT_EDGE)) * R;
+const [ax, ay] = proj(abisko.lat, abisko.lon);
+
+// The trace: each night 19:00 to 04:00 CET (minutes 120 to 660 of the record), X less the night's baseline:
+// the same span as the ending's scrubber, so the two agree.
+const TRACE_Y = CY + R + 30;
+const TRACE_H = 46;
+const nights: string[] = [...NIGHT_KEYS];
+const GAP = 8;
+const NW = (W - GAP * (nights.length - 1)) / nights.length;
+const UP = 160;
+const DOWN = 960;
+const ty = (dx: number) => TRACE_Y + ((UP - Math.max(-DOWN, Math.min(UP, dx))) / (UP + DOWN)) * TRACE_H;
+const traces = nights.map((n, k) => {
+  const s = signalOf(n);
+  const x0 = k * (NW + GAP);
+  let d = '';
+  for (let m = M0; m <= M1; m += 3) d += `${m === M0 ? 'M' : 'L'}${f(x0 + ((m - M0) / (M1 - M0)) * NW)} ${f(ty(s.dx[Math.min(m, s.n - 1)]))}`;
+  return { night: n, x0, d, label: String(Number(n.slice(8))) };
+});
+// Night photographs with a corrected time of their own (the phone frames): a tick each.
+const nightIds: string[] = [PHOTO.dig, PHOTO.headlamps, PHOTO.red, PHOTO.snowmobiles, PHOTO.tree, PHOTO.signpost, PHOTO.cabinAurora, PHOTO.woman];
+const ticks = content.photos
+  .filter((p) => nightIds.includes(p.id) && p.time.correction_source !== 'none' && !(p as any).time?.stated_date)
+  .map((p) => {
+    const ms = Date.parse(p.time.corrected_utc);
+    const k = nights.findIndex((n) => {
+      const s = signalOf(n);
+      return ms >= s.start + M0 * 60000 && ms <= s.start + M1 * 60000;
+    });
+    if (k < 0) return null;
+    const m = (ms - signalOf(nights[k]).start) / 60000;
+    return { id: p.id, x: k * (NW + GAP) + ((m - M0) / (M1 - M0)) * NW };
+  })
+  .filter((t): t is { id: string; x: number } => t !== null);
+const tickXs = [...new Set(ticks.map((t) => Math.round(t.x * 2) / 2))];
+const geometry = { W, R, CX, CY, LAT_EDGE, LON0, NW, GAP, M0, M1, nights };
+const zero = ty(0);
+// The trip's strongest three hours on Kp (GFZ), for About this sky: over the four nights' spans.
+const tripKp = kp.series
+  .filter((x) => Date.parse(x.start_utc) >= Date.parse('2025-03-20T15:00:00Z') && Date.parse(x.start_utc) < Date.parse('2025-03-24T03:00:00Z'))
+  .sort((a, b) => b.kp - a.kp)[0];
+const tripKpNight = tripKp ? new Date(Date.parse(tripKp.start_utc) - 12 * 3600000 + 3600000).getUTCDate() : 21;
+---
+
+<figure class="dial" data-dial data-geometry={JSON.stringify(geometry)} aria-label={`Polar dial: Abisko ${insideMi} miles inside the Arctic Circle, with the auroral oval placed from Kp for the minute the sky shows, and the four nights of the Abisko magnetometer`}>
+  <svg viewBox={`0 0 ${W} ${TRACE_Y + TRACE_H + 22}`} role="img" aria-hidden="true">
+    <circle class="dial__rim" cx={CX} cy={CY} r={R} />
+    <path class="dial__coast" d={coastD} />
+    <circle class="dial__arctic" cx={CX} cy={CY} r={f(rArctic)} />
+    <text class="dial__label dial__label--arctic" x={CX} y={f(CY - rArctic - 4)} text-anchor="middle">Arctic Circle</text>
+    <path class="dial__ovalfill" data-dial-ovalfill d="" />
+    <path class="dial__oval" data-dial-oval d="" />
+    <path class="dial__hit" data-dial-ovalhit d="" tabindex="0" role="img" aria-label="The auroral oval" data-tip="The auroral oval: the ring around the magnetic pole where auroras happen, placed from Kp for the minute the sky shows (approximate)." />
+    <circle class="dial__pole" cx={CX} cy={CY} r="1.6" />
+    <g class="dial__abisko">
+      <line class="dial__lead" x1={f(ax)} y1={f(ay)} x2={f(ax)} y2={f(CY + rArctic)} />
+      <circle class="dial__dot" cx={f(ax)} cy={f(ay)} r="3" />
+      <text class="dial__label" x={f(ax + 7)} y={f(ay + 3.5)}>Abisko</text>
+      <text class="dial__label dial__label--muted dial__label--line" x={f(ax + 7)} y={f(ay + 15)}>{milesText(insideKm)} inside the circle</text>
+      {/* in the kit's labels (12 px on screen, larger in the dial's units) the line would run out of the dial: two lines */}
+      <text class="dial__label dial__label--muted dial__label--lines" x={f(ax + 7)} y={f(ay + 17)}><tspan x={f(ax + 7)}>{milesText(insideKm)} inside</tspan><tspan x={f(ax + 7)} dy="1.1em">the circle</tspan></text>
+    </g>
+    <text class="dial__label dial__label--muted dial__label--oval" data-dial-ovallabel x={CX} y={f(CY + R + 14)} text-anchor="middle">oval edge, approximate, from Kp</text>
+
+    <g class="dial__trace" tabindex="0" role="img" aria-label="The Abisko magnetometer, four nights" data-tip="The magnetic field measured every minute at the Abisko observatory, 19:00 to 04:00 each night; the deep dips are the aurora's currents overhead.">
+      <rect class="dial__hitbox" x="0" y={TRACE_Y - 8} width={W} height={TRACE_H + 12} />
+      <line class="dial__zero" x1="0" y1={f(zero)} x2={W} y2={f(zero)} />
+      {traces.map((t) => <path class="dial__line" d={t.d} />)}
+      {traces.slice(1).map((t) => <line class="dial__night" x1={f(t.x0 - GAP / 2)} y1={TRACE_Y - 4} x2={f(t.x0 - GAP / 2)} y2={TRACE_Y + TRACE_H + 4} />)}
+      {traces.map((t) => <text class="dial__label dial__label--muted" x={f(t.x0)} y={TRACE_Y + TRACE_H + 15}>{t.label}{t.night === nights[nights.length - 1] ? ' March' : ''}</text>)}
+      {tickXs.map((x) => <line class="dial__photo" x1={f(x)} y1={TRACE_Y - 7} x2={f(x)} y2={TRACE_Y - 1} />)}
+      <g class="dial__now" data-dial-now style="transform:translate(0px,0px)" data-tip="The minute the sky is showing.">
+        <line x1="0" y1={TRACE_Y - 3} x2="0" y2={TRACE_Y + TRACE_H + 3} />
+        <rect class="dial__hitbox" x="-5" y={TRACE_Y - 6} width="10" height={TRACE_H + 10} />
+      </g>
+    </g>
+  </svg>
+  <p class="dial__what" data-r-what aria-live="off">Replaying the night of 20 March</p>
+  <figcaption class="dial__read" data-dial-read>
+    <span data-r-clock>&nbsp;</span><span aria-hidden="true"> · </span><span class="dial__tip" tabindex="0" data-tip="ΔX: how far the northward part of the magnetic field at Abisko has moved from the evening's quiet level, in nanotesla; big negative swings mean the aurora is overhead.">ΔX</span> <span data-r-dx></span><span aria-hidden="true"> · </span><span class="dial__tip" tabindex="0" data-tip="Kp: a 0-to-9 scale of how disturbed Earth's magnetic field is, published every three hours by GFZ Potsdam; 5 and above is a geomagnetic storm.">Kp</span> <span data-r-kp></span><span aria-hidden="true"> · </span><span data-r-oval></span>
+  </figcaption>
+  <details class="dial__about" id="dial-about">
+    <summary><span>About this sky</span><svg class="dial__chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 2 L7 5 L3 8" /></svg></summary>
+    <dl class="dial__aboutBody">
+      <dt>The ring</dt>
+      <dd>The auroral oval, seen from above the pole: the band where auroras happen. Abisko sits right under it, {insideMi} miles inside the Arctic Circle.</dd>
+      <dt>Kp</dt>
+      <dd>How disturbed Earth's magnetic field is, from 0 to 9. Five and up is a geomagnetic storm; this trip peaked at {tripKp?.kp_thirds ?? '6−'}, on the night of {tripKpNight} March, and the ring swelled south to meet it.</dd>
+      <dt>The line</dt>
+      <dd>The field at the Abisko observatory, every minute of my four nights. Each deep dip is the aurora's electric current passing overhead. The short marks are the headlamp photographs, the only night frames with a real time.</dd>
+      <dt>How it was made</dt>
+      <dd>The observatory's public record, a star catalogue turned to this latitude and each minute, and the skyline from satellite elevation data, all drawn in code as you watch.</dd>
+      <dt>What is invented</dt>
+      <dd>The curtains' shapes. The record sets how bright and restless they are, never where they fold. Sources are in the colophon.</dd>
+    </dl>
+  </details>
+  <div class="dial__tipbox" data-dial-tipbox role="tooltip" hidden></div>
+</figure>
+
+<script>
+  // The rail's dates link to #visit-abisko (Room.astro's contract: a room with its own layout gives each visit's first
+  // photograph that id); here, the opener's photograph. Without it a click on the dates only added the hash.
+  const visitFirst = document.querySelector<HTMLElement>('.room[data-room="abisko"] .scroll figure[data-set="abisko"]');
+  if (visitFirst && !document.getElementById('visit-abisko')) visitFirst.id = 'visit-abisko';
+
+  // The dial's scale on screen, for its labels' size (--dial-k: its 280 units over its width in CSS px), read on a
+  // resize of the drawing, never on the scroll.
+  for (const svg of document.querySelectorAll<SVGSVGElement>('[data-dial] > svg')) {
+    const dial = svg.parentElement!;
+    const k = () => {
+      const w = svg.getBoundingClientRect().width;
+      if (w > 0) dial.style.setProperty('--dial-k', (Number(svg.viewBox.baseVal.width || 280) / w).toFixed(3));
+    };
+    if ('ResizeObserver' in window) new ResizeObserver(k).observe(svg);
+    k();
+  }
+
+  // One tooltip for the dial: hover or focus on the oval, the trace, the tick, "ΔX" or "Kp". Delegated
+  // from the document, so it holds whatever the room does with the rail's contents.
+  const tipOf = (t: EventTarget | null) => (t instanceof Element ? t.closest('[data-dial] [data-tip]') : null);
+  const show = (el: Element, x?: number, y?: number) => {
+    const dial = el.closest<HTMLElement>('[data-dial]');
+    const box = dial?.querySelector<HTMLElement>('[data-dial-tipbox]');
+    const tip = el.getAttribute('data-tip');
+    if (!dial || !box || !tip) return;
+    box.textContent = tip;
+    box.hidden = false;
+    const d = dial.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    box.style.top = `${Math.round((y ?? r.bottom) - d.top + 12)}px`;
+    box.style.left = `${Math.round(Math.max(0, Math.min(d.width - 260, (x ?? r.left) - d.left - 40)))}px`;
+  };
+  const hide = () => document.querySelectorAll<HTMLElement>('[data-dial-tipbox]').forEach((b) => (b.hidden = true));
+  document.addEventListener('pointermove', (e) => {
+    const t = tipOf(e.target);
+    // (not while the trace is dragged: the minute moving under the hand is the reading)
+    if (t && !t.closest('[data-dial][data-dragging]')) show(t, e.clientX, e.clientY);
+    else hide();
+  });
+  document.addEventListener('focusin', (e) => {
+    const t = tipOf(e.target);
+    if (t) show(t);
+    else hide();
+  });
+  document.addEventListener('focusout', hide);
+
+  // About this sky: Escape closes it; once closed (by its summary, by "How?" or by Escape) the rail scrolls
+  // back to its top, so the room's title is in view again (only ever needed where even the fold below does
+  // not fit the window).
+  const about = document.querySelector<HTMLDetailsElement>('.dial__about');
+
+  // Open, About this sky fits the window and the rail never scrolls (Jack objected when Australia's About made the rail scroll inside itself; JACKS-BAR row 32). On main it made the rail 1232 px
+  // tall. Two arrangements, chosen by measuring, so the choice holds when the words change:
+  // - data-about="aside": the photograph's caption under the dial steps aside, and the day's two lines (unseen by
+  //   night, but laid out) leave the layout; nothing else moves (a 1200 px window);
+  // - data-about="fold", where that is still too tall (a 900 px window): the room's title, its Sámi name and the
+  //   dates fold away above the dial too, and the text sets at 11 px with each heading run in to its paragraph;
+  // The kit's labels and text at 12 px (styles/photography-kit.css) are taller: before folding, the dial's drawing is
+  // drawn a little smaller where that is enough (to 0.85 of its width: a 1200 px window keeps the title), and where
+  // the fold is still too tall (a 900 px window) smaller again, never under 0.7 (data-about-small, --dial-shrink; its
+  // labels keep their 12 px on screen).
+  // The band's height over the rail (Room.astro: at the top of the page the rail sits that much lower, and with
+  // ?bars=r10 again whenever the band is brought back) is always counted, so the choice never changes as the band
+  // comes and goes; and the bottom bar's at the window's foot only where there is one (?bars=r10, RoomBar.astro).
+  // ?about=old: the rail as before October 16 (it scrolls while the panel is open; "How?" no longer scrolls it).
+  const inner = about?.closest<HTMLElement>('.rail__inner');
+  const room = about?.closest<HTMLElement>('.room');
+  if (about && inner && room && new URLSearchParams(location.search).get('about') !== 'old') {
+    const navH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--nav-h')) || 54;
+    const BAR = navH; // the band's height (SiteBar.astro sets --nav-h from the kit)
+    // px left between the open panel and the window's foot (16), over the bottom bar there where it is (RoomBar.astro)
+    const CLEAR = 16 + (document.querySelector('[data-roombar]') ? navH : 0);
+    // the panel stands in the pinned rail, which the page's scroll does not move: where the fold below lifts the summary,
+    // room-client.ts must not scroll the page to put it back (at 1440x900 that jumped the page 61 px and brought the
+    // site bar down; jack-review, October 16)
+    about.dataset.pageStays = '';
+    const folding = () => [...inner.children].filter((e): e is HTMLElement => e instanceof HTMLElement && e.matches('.rail__titles, .rail__title, .rail__visits'));
+    const fits = () => inner.scrollHeight - (parseFloat(getComputedStyle(inner).paddingBottom) || 0) + BAR + CLEAR <= window.innerHeight;
+    let settle = 0;
+    // once the title has unfolded, its pieces go back to their own heights
+    const unfolded = () => {
+      if (inner.dataset.about === 'fold') return;
+      inner.removeAttribute('data-folding');
+      for (const e of folding()) e.style.removeProperty('--fold-h');
+    };
+    const fit = () => {
+      const was = inner.dataset.about;
+      window.clearTimeout(settle);
+      if (!about.open) {
+        if (was === undefined) return;
+        delete inner.dataset.about;
+        inner.removeAttribute('data-about-over');
+        inner.removeAttribute('data-about-small');
+        if (inner.hasAttribute('data-folding')) settle = window.setTimeout(unfolded, 700);
+        return;
+      }
+      // the panel shows only with the dial (by night, from 960 px): elsewhere there is nothing to fit
+      if (!about.offsetParent) return;
+      // measured with the fold's transitions off; the pieces that fold animate from their own heights
+      inner.setAttribute('data-measure', '');
+      const hadFolding = inner.hasAttribute('data-folding');
+      for (const e of folding()) e.style.setProperty('--fold-h', `${e.scrollHeight}px`);
+      inner.setAttribute('data-folding', '');
+      inner.dataset.about = 'aside';
+      inner.removeAttribute('data-about-small');
+      const drawing = about.closest('[data-dial]')?.querySelector<SVGSVGElement>(':scope > svg');
+      /** the share of its width the dial's drawing would be drawn at to take away what is over */
+      const shrink = () => {
+        const h = drawing?.getBoundingClientRect().height ?? 0;
+        const overBy = inner.scrollHeight - (parseFloat(getComputedStyle(inner).paddingBottom) || 0) + BAR + CLEAR - window.innerHeight;
+        return h > 0 ? Math.floor(((h - overBy - 2) / h) * 100) / 100 : 0;
+      };
+      const smaller = (k: number) => {
+        inner.style.setProperty('--dial-shrink', k.toFixed(2));
+        inner.setAttribute('data-about-small', '');
+      };
+      let pick = 'aside';
+      if (!fits()) {
+        const k = shrink();
+        if (k >= 0.85) smaller(k);
+        else {
+          pick = 'fold';
+          inner.dataset.about = pick;
+          if (!fits()) smaller(Math.max(0.7, shrink()));
+        }
+      }
+      const small = inner.hasAttribute('data-about-small');
+      const over = !fits();
+      // back to the state the transitions start from, laid out, then the choice with the transitions on
+      if (was === undefined) delete inner.dataset.about;
+      else inner.dataset.about = was;
+      if (!hadFolding && pick !== 'fold') unfolded();
+      inner.removeAttribute('data-about-small');
+      void inner.offsetHeight;
+      inner.removeAttribute('data-measure');
+      inner.dataset.about = pick;
+      inner.toggleAttribute('data-about-small', small);
+      inner.toggleAttribute('data-about-over', over);
+      if (pick !== 'fold' && inner.hasAttribute('data-folding')) settle = window.setTimeout(unfolded, 700);
+    };
+    // a mutation observer's callback runs before the next frame is drawn, so the open panel never shows unfitted
+    new MutationObserver(fit).observe(about, { attributes: true, attributeFilter: ['open'] });
+    new MutationObserver(fit).observe(room, { attributes: true, attributeFilter: ['data-ink'] });
+    window.addEventListener('resize', () => about.open && fit(), { passive: true });
+  }
+  if (about) {
+    about.addEventListener('toggle', () => {
+      if (about.open) return;
+      const inner = about.closest<HTMLElement>('.rail__inner');
+      if (inner && inner.scrollTop > 0) inner.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || !about.open) return;
+      about.open = false;
+      const how = document.querySelector<HTMLElement>('[data-band-how]');
+      if (about.contains(document.activeElement) && how?.offsetParent) how.focus({ preventScroll: true });
+    });
+  }
+</script>
+
+<style>
+  .dial {
+    margin: 0;
+    display: grid;
+    gap: 4px;
+  }
+  .dial > svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+  .dial__rim {
+    fill: none;
+    stroke: color-mix(in oklab, #f1e4c8 22%, transparent);
+    stroke-width: 1;
+  }
+  .dial__coast {
+    fill: none;
+    stroke: color-mix(in oklab, #f1e4c8 42%, transparent);
+    stroke-width: 0.75;
+    stroke-linejoin: round;
+  }
+  .dial__arctic {
+    fill: none;
+    stroke: #f1e4c8;
+    stroke-opacity: 0.6;
+    stroke-width: 0.9;
+    stroke-dasharray: 2 3;
+  }
+  .dial__oval {
+    fill: none;
+    stroke: #8ff0b0;
+    stroke-opacity: 0.9;
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+  }
+  .dial__ovalfill {
+    fill: #5ee08f;
+    fill-opacity: 0.1;
+    fill-rule: evenodd;
+  }
+  .dial__pole {
+    fill: #f1e4c8;
+    opacity: 0.7;
+  }
+  .dial__dot {
+    fill: var(--accent, #f1e4c8);
+    stroke: rgb(0 0 0 / 0.6);
+    stroke-width: 1.2;
+  }
+  .dial__lead {
+    stroke: #f1e4c8;
+    stroke-opacity: 0.45;
+    stroke-width: 0.8;
+  }
+  /* The labels are in the dial's own units, which the rail draws at 0.7 to 0.9 of a CSS px (280 units across): the
+     kit's floor is scaled by --dial-k (280 over the dial's width on screen, set by the script below on a resize), so
+     a label is 12 px on screen at any width. */
+  .dial__label {
+    fill: var(--ink);
+    font: 400 max(calc(var(--room-label-min, 0px) * var(--dial-k, 1)), 9.5px)/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    letter-spacing: 0.02em;
+    paint-order: stroke;
+    stroke: rgb(0 0 0 / 0.55);
+    stroke-width: 3px;
+  }
+  .dial__label--muted {
+    fill: var(--ink-muted);
+  }
+  /* Abisko's distance inside the circle: one line at the old sizes (?kit=0, ?labels=old), two in the kit's */
+  .dial__label--lines {
+    display: none;
+  }
+  :global(html:not([data-kit-off]):not([data-labels-old])) .dial__label--line {
+    display: none;
+  }
+  :global(html:not([data-kit-off]):not([data-labels-old])) .dial__label--lines {
+    display: inline;
+  }
+  .dial__label--arctic {
+    font-size: max(calc(var(--room-label-min, 0px) * var(--dial-k, 1)), 8.5px);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    fill: var(--ink-muted);
+  }
+  .dial__zero {
+    stroke: color-mix(in oklab, #f1e4c8 18%, transparent);
+    stroke-width: 0.6;
+  }
+  .dial__line {
+    fill: none;
+    stroke: #f1e4c8;
+    stroke-opacity: 0.8;
+    stroke-width: 0.9;
+    stroke-linejoin: round;
+  }
+  .dial__night {
+    stroke: color-mix(in oklab, #f1e4c8 30%, transparent);
+    stroke-width: 0.6;
+  }
+  .dial__photo {
+    stroke: var(--accent, #f1e4c8);
+    stroke-width: 1.4;
+  }
+  .dial__now line {
+    stroke: #8ff0b0;
+    stroke-width: 1.4;
+  }
+  .dial {
+    position: relative;
+  }
+  /* the dial's tooltip and About text sit above the caption under it in the rail */
+  :global(.rail__instrument:has(.dial)) {
+    position: relative;
+    z-index: 3;
+  }
+  .dial__hit {
+    fill: none;
+    stroke: transparent;
+    stroke-width: 12;
+    pointer-events: stroke;
+    cursor: help;
+    outline: none;
+  }
+  .dial__hitbox {
+    fill: transparent;
+    cursor: help;
+  }
+  /* where the sky plays the scrubber's minute the trace is a second handle on it (_night.ts) */
+  .dial[data-hand] .dial__trace .dial__hitbox {
+    cursor: ew-resize;
+  }
+  .dial[data-hand] .dial__trace {
+    touch-action: none;
+  }
+  .dial__trace,
+  .dial__now {
+    outline: none;
+  }
+  .dial__hit:focus-visible,
+  .dial__trace:focus-visible .dial__hitbox {
+    stroke: color-mix(in oklab, #8ff0b0 50%, transparent);
+    stroke-width: 1;
+  }
+  .dial__tip {
+    border-bottom: 1px dotted color-mix(in oklab, var(--ink-muted) 70%, transparent);
+    cursor: help;
+    outline: none;
+  }
+  .dial__tip:focus-visible {
+    color: var(--ink);
+  }
+  .dial__tipbox {
+    position: absolute;
+    z-index: 5;
+    left: 0;
+    max-width: 260px;
+    padding: 7px 9px;
+    border-radius: 4px;
+    background: rgb(4 12 10 / 0.94);
+    color: #e9e2cf;
+    font: 400 max(var(--room-label-min, 0px), 11.5px)/1.45 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    box-shadow: 0 6px 22px rgb(0 0 0 / 0.4);
+    pointer-events: none;
+  }
+  .dial__about {
+    position: relative;
+    font: 400 max(var(--room-label-min, 0px), 11.5px)/1.5 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    color: var(--ink-muted);
+  }
+  .dial__about summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    list-style: none;
+    color: var(--ink);
+    opacity: 0.85;
+  }
+  .dial__about summary::-webkit-details-marker {
+    display: none;
+  }
+  .dial__chev {
+    display: block;
+    flex: none;
+    width: 9px;
+    height: 9px;
+    transition: transform 200ms ease;
+  }
+  .dial__chev path {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.4;
+  }
+  .dial__about[open] .dial__chev {
+    transform: rotate(90deg);
+  }
+  /* Opened, the text unfolds inside the pinned rail, which makes room for it (the script above, and the rules at
+     the end): the page itself, its height and its ground, do not move, and the rail does not scroll. */
+  .dial__aboutBody {
+    margin: 8px -10px 0;
+    padding: 10px 12px 4px;
+    border-radius: 6px;
+    background: rgb(3 10 9 / 0.93);
+    box-shadow: 0 10px 30px rgb(0 0 0 / 0.45);
+    color: #d8d2c2;
+  }
+  .dial__aboutBody dt {
+    margin: 0;
+    font: var(--room-label-weight, 600) max(var(--room-label-min, 0px), 9.5px)/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #8ff0b0;
+  }
+  .dial__aboutBody dd {
+    margin: 1px 0 8px;
+  }
+  /* What the dial and the clock under it are showing: the replay, in a few words. */
+  .dial__what {
+    margin: 2px 0 -2px;
+    /* (at the kit's 12 px it takes two lines in the rail: balanced, not one word on the second) */
+    text-wrap: balance;
+    font: var(--room-label-weight, 600) max(var(--room-label-min, 0px), 9.5px)/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+  }
+  .dial__read {
+    min-height: 1.45em;
+    font: 400 max(var(--room-label-min, 0px), 11px)/1.45 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    color: var(--ink-muted);
+  }
+  /* About this sky open (the script's data-about): the rail makes room for it where the dial shows, by night
+     from 960 px. Closed, none of this applies and the rail is as it was. */
+  @media (min-width: 960px) {
+    :global(.room[data-room='abisko'][data-ink='night'] .rail__inner[data-about]:not([data-about-over])) {
+      overflow-y: hidden;
+    }
+    /* aside: the caption, and the day's lines (unseen by night) */
+    :global(.room[data-room='abisko'][data-ink='night'] .rail__inner[data-about] > :is(.rail__now, .day-wind)) {
+      display: none;
+    }
+    /* fold: the title, the Sámi name and the dates fold up from their own heights (--fold-h) and take their
+       gaps with them, so the dial rises to the top of the rail */
+    :global(.room[data-room='abisko'][data-ink='night'] .rail__inner[data-folding] > :is(.rail__titles, .rail__title, .rail__visits)) {
+      max-height: var(--fold-h);
+      overflow: hidden;
+    }
+    :global(.room[data-room='abisko'][data-ink='night'] .rail__inner[data-about='fold'] > :is(.rail__titles, .rail__title, .rail__visits)) {
+      max-height: 0;
+      margin-bottom: -20px;
+      opacity: 0;
+      visibility: hidden;
+    }
+    /* and the text sets a little tighter: 11 px (the dial's reading line's size), each heading run in */
+    :global(.room[data-room='abisko'][data-ink='night'] .rail__inner[data-about='fold'] .dial__about) {
+      font-size: max(var(--room-label-min, 0px), 11px);
+      line-height: 1.45;
+    }
+    :global(.room[data-room='abisko'][data-ink='night'] .rail__inner[data-about='fold'] .dial__aboutBody) {
+      padding: 8px 12px 2px;
+    }
+    :global(.room[data-room='abisko'][data-ink='night'] .rail__inner[data-about='fold'] .dial__aboutBody dt) {
+      display: inline;
+      margin-right: 6px;
+    }
+    :global(.room[data-room='abisko'][data-ink='night'] .rail__inner[data-about='fold'] .dial__aboutBody dd) {
+      display: inline;
+      margin: 0;
+    }
+    :global(.room[data-room='abisko'][data-ink='night'] .rail__inner[data-about='fold'] .dial__aboutBody dd::after) {
+      content: '';
+      display: block;
+      height: 6px;
+    }
+    /* the dial's drawing smaller, where the text would not fit otherwise (the script measures by how much) */
+    :global(.room[data-room='abisko'][data-ink='night'] .rail__inner[data-about][data-about-small] .dial > svg) {
+      width: calc(100% * var(--dial-shrink, 1));
+      margin-inline: auto;
+    }
+  }
+  @media (min-width: 960px) and (prefers-reduced-motion: no-preference) {
+    :global(.room[data-room='abisko'][data-ink='night'] .rail__inner[data-folding]:not([data-measure]) > :is(.rail__titles, .rail__title, .rail__visits)) {
+      transition:
+        max-height 380ms cubic-bezier(0.2, 0.7, 0.2, 1),
+        margin-bottom 380ms cubic-bezier(0.2, 0.7, 0.2, 1),
+        opacity 260ms ease,
+        visibility 380ms;
+    }
+  }
+</style>

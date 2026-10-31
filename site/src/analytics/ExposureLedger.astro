@@ -1,0 +1,233 @@
+---
+// Exposure ledger (T16; vision section 4, item 16). The semester's exposure numbers,
+// each with the photographs it came from (by title and id, since titles repeat), its
+// source and its coverage. Every value is recomputed from the photos by analyticsFor()
+// before anything renders, and the build fails on any disagreement with content.json.
+//
+// Coverage. Every row says how many exposures it stands on. A row over incomplete data
+// says so in its label ("highest ISO among 12 of 13 exposures") and names each exposure
+// it lacks by title and id. A number that is withheld (a total with an exposure missing,
+// the latest local time without a corrected clock, the coldest and highest shoots) is
+// listed under the rows with its reason and the exposures it lacks, never shown as a
+// figure. An entry or withheld number this file has no words for stops the build rather
+// than vanishing from the page. The camera body is never read, so it cannot appear here.
+//
+// Props: `analytics` and `photos` default to content.json's (a preview or a planted
+// test passes both).
+import type { Photo } from '../lib/content';
+import { analyticsFor, countWord, coveredText, formatSeconds, gapText, titledId, type Coverage, type LedgerEntry } from './analytics';
+
+interface Props {
+  analytics?: unknown;
+  photos?: readonly Photo[];
+}
+
+const { a, photos } = analyticsFor(Astro.props.analytics, Astro.props.photos);
+const names = (e: LedgerEntry) => e.inputs.map((id) => titledId(id, photos)).join(' · ');
+const nPhotos = a.basis.photos.length;
+const inGroups = a.basis.same_frame.reduce((n, g) => n + g.length, 0);
+const cap = (t: string) => t[0].toUpperCase() + t.slice(1);
+const cropNote =
+  a.basis.same_frame.length === 1
+    ? `${cap(countWord(inGroups))} are crops of the same exposure.`
+    : a.basis.same_frame.length > 1
+      ? `${inGroups} are crops of ${a.basis.same_frame.length} exposures.`
+      : '';
+
+interface Row {
+  id: string;
+  figure: string;
+  label: string;
+  detail: string;
+  coverage: Coverage;
+  coverageText: string;
+  source: string;
+}
+/** A label scoped to its coverage when the row does not stand on every exposure. */
+const scoped = (label: string, c: Coverage) => (c.counted === c.of ? label : `${label} among ${coveredText(c, 'exposures')}`);
+/** "From all 13 exposures." or the gap, naming each exposure without the data. */
+const covered = (c: Coverage, what: string) => (c.counted === c.of ? `From ${coveredText(c, 'exposures')}.` : gapText(c, what, photos));
+
+const ROW: Record<string, (e: LedgerEntry) => Omit<Row, 'id' | 'coverage'>> = {
+  frames: (e) => ({
+    figure: String(e.value),
+    label: 'exposures',
+    detail: '',
+    coverageText: `Behind all ${nPhotos} photographs shown.${cropNote ? ` ${cropNote}` : ''}`,
+    source: 'Counted from the photographs',
+  }),
+  'shutter-open': (e) => ({
+    figure: formatSeconds(Number(e.value)),
+    label: 'with the shutter open',
+    detail: e.stacks_counted?.length
+      ? `Every frame of ${e.stacks_counted.length} stack${e.stacks_counted.length === 1 ? '' : 's'} included.`
+      : "One exposure per photograph. No stack's frames are on record yet, so none are counted.",
+    coverageText: covered(e.coverage, 'exposure time on record'),
+    source: 'Camera EXIF',
+  }),
+  'longest-exposure': (e) => ({
+    figure: formatSeconds(Number(e.value)),
+    label: scoped('longest single exposure', e.coverage),
+    detail: names(e),
+    coverageText: covered(e.coverage, 'shutter time on record'),
+    source: 'Camera EXIF',
+  }),
+  'highest-iso': (e) => ({
+    figure: String(e.value),
+    label: scoped('highest ISO', e.coverage),
+    detail: names(e),
+    coverageText: covered(e.coverage, 'ISO on record'),
+    source: 'Camera EXIF',
+  }),
+  'latest-local-time': (e) => ({
+    figure: String(e.value).slice(0, 5),
+    label: scoped('latest local time', e.coverage),
+    detail: names(e),
+    coverageText: covered(e.coverage, 'checked camera clock'),
+    source: 'Camera EXIF, clock corrected',
+  }),
+};
+const rows: Row[] = a.exposure_ledger.entries.map((e) => {
+  const make = ROW[e.id];
+  if (!make) throw new Error(`ExposureLedger: no words for ledger entry ${e.id}; add them before it can be shown`);
+  return { id: e.id, coverage: e.coverage, ...make(e) };
+});
+
+const WITHHELD: Record<string, (c: Coverage | undefined) => string> = {
+  'shutter-open': (c) => `The total time with the shutter open. ${gapText(c!, 'exposure time on record', photos)}`,
+  'longest-exposure': (c) => `The longest single exposure. ${gapText(c!, 'shutter time on record', photos)}`,
+  'highest-iso': (c) => `The highest ISO. ${gapText(c!, 'ISO on record', photos)}`,
+  'latest-local-time': (c) => `The latest local time. ${gapText(c!, 'checked camera clock', photos)}`,
+  'coldest-shoot': () => 'The coldest shoot, which needs the weather at capture.',
+  'highest-shoot': () => 'The highest shoot, which needs a verified position.',
+};
+const withheld = a.exposure_ledger.withheld.map((w) => {
+  const say = WITHHELD[w.id];
+  if (!say) throw new Error(`ExposureLedger: no words for withheld number ${w.id}; add them before it can be shown`);
+  return { id: w.id, reason: w.reason, coverage: w.coverage, text: say(w.coverage) };
+});
+---
+
+{
+  (rows.length > 0 || withheld.length > 0) && (
+    <section class="xl" aria-labelledby="exposure-ledger-heading" data-exposure-ledger>
+      <h2 class="xl__heading" id="exposure-ledger-heading">Exposure</h2>
+      <dl class="xl__list">
+        {rows.map((r) => (
+          <div class="xl__item" data-entry={r.id} data-counted={r.coverage.counted} data-of={r.coverage.of} data-missing={r.coverage.missing.join(' ')}>
+            <dt class="xl__label">{r.label}</dt>
+            <dd class="xl__figure">{r.figure}</dd>
+            {r.detail && <dd class="xl__detail">{r.detail}</dd>}
+            <dd class="xl__coverage">{r.coverageText}</dd>
+            <dd class="xl__source">{r.source}</dd>
+          </div>
+        ))}
+      </dl>
+      {
+        withheld.length > 0 && (
+          <div class="xl__withheld" data-withheld={withheld.map((w) => w.id).join(' ')}>
+            <p class="xl__note">Not shown yet:</p>
+            <ul class="xl__note-list">
+              {withheld.map((w) => (
+                <li data-withheld-id={w.id} data-reason={w.reason} data-missing={w.coverage?.missing.join(' ')}>
+                  {w.text}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )
+      }
+    </section>
+  )
+}
+
+<style>
+  .xl {
+    margin: 0;
+    color: var(--an-ink, #ebe7e0);
+    font: 400 14px/1.45 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+  }
+  .xl__heading {
+    margin: 0 0 18px;
+    font-size: 12px;
+    font-weight: 400;
+    letter-spacing: 0.02em;
+    color: var(--an-muted, #a8a39a);
+  }
+  .xl__list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+    gap: 22px 28px;
+    margin: 0;
+  }
+  .xl__item {
+    display: grid;
+    grid-template-areas:
+      'figure'
+      'label'
+      'detail'
+      'coverage'
+      'source';
+    align-content: start;
+    row-gap: 3px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(235, 231, 224, 0.14);
+  }
+  .xl__figure {
+    grid-area: figure;
+    margin: 0;
+    font: 400 44px/1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font-variant-numeric: tabular-nums lining-nums;
+    white-space: nowrap;
+  }
+  .xl__label {
+    grid-area: label;
+    margin: 4px 0 0;
+  }
+  .xl__detail,
+  .xl__coverage,
+  .xl__source {
+    margin: 0;
+    font-size: 12px;
+    color: var(--an-muted, #a8a39a);
+  }
+  .xl__detail {
+    grid-area: detail;
+  }
+  .xl__coverage {
+    grid-area: coverage;
+    font-size: 11.5px;
+    overflow-wrap: anywhere;
+  }
+  .xl__source {
+    grid-area: source;
+    font-size: 11.5px;
+    color: var(--an-faint, #8f8a82);
+  }
+  .xl__withheld {
+    margin: 20px 0 0;
+    max-width: 62ch;
+    font-size: 11.5px;
+    color: var(--an-faint, #8f8a82);
+  }
+  .xl__note {
+    margin: 0;
+  }
+  .xl__note-list {
+    margin: 4px 0 0;
+    padding-left: 1.1em;
+    overflow-wrap: anywhere;
+  }
+  .xl__note-list li + li {
+    margin-top: 3px;
+  }
+  @media (max-width: 560px) {
+    .xl__list {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px 16px;
+    }
+    .xl__figure {
+      font-size: 30px;
+    }
+  }
+</style>

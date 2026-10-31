@@ -1,0 +1,80 @@
+---
+// The rock, drawn, in the room (the `rock` slot): in Meteora's gallery, beside the photograph it is drawn from
+// (Jack, October 5, 2026: the photograph large at the left and its drawing at the right, drawn on scroll, within the gallery, no text).
+// The photograph at the row's left edge and the drawing at its right, one height, the drawing a little smaller than
+// its lab's. The lab's band (lab/_HighPlacesRock.astro, lab/_high-places-rock.ts) is used as it is, with its held
+// stage and its title switched off here: the stage is an ordinary box in the row. _meteora.ts runs it.
+// Until that day it was a band of its own under all of Meteora's rows, a screen high, with a title and two lines.
+import HighPlacesRock from '../../lab/_HighPlacesRock.astro';
+import Pic from './_Pic.astro';
+import { PHOTO, SLOTS } from './_room';
+---
+
+<div class="hp-slot hp-rock" data-slot={SLOTS.rock}>
+  <Pic id={PHOTO.rockTall} sizes="(min-width: 960px) 40vw, 100vw" />
+  <HighPlacesRock lines={[]} draft={false} />
+</div>
+
+<style is:global>
+  .room[data-room='high-places'] #meteora > .hp-rock {
+    /* the two fill the row, one gutter apart, as every other row of the gallery (Jack, October 5, 2026: no wide gap
+       between them); each as wide as its own shape asks, so they are one height */
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    box-sizing: border-box;
+    padding: 0 24px;
+  }
+  .room[data-room='high-places'] #meteora > .hp-rock .hp-pic {
+    flex: var(--ar) 1 0;
+    min-width: 0;
+  }
+  .room[data-room='high-places'] #meteora > .hp-rock .hp-pic__sig {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .room[data-room='high-places'] #meteora > .hp-rock .rock {
+    flex: calc(var(--rock-w) / var(--rock-h)) 1 0;
+    min-width: 0;
+    height: auto;
+    aspect-ratio: var(--rock-w) / var(--rock-h);
+    /* its sheet of paper: the pale field's own colour, so the pen lines do not stand on the drifting haze */
+    background: var(--haze-foot, #d7e8dc);
+  }
+  .room[data-room='high-places'] #meteora > .hp-rock .rock__stage {
+    position: relative;
+    top: auto;
+    height: 100%;
+    min-height: 0;
+    overflow: visible;
+  }
+  .room[data-room='high-places'] #meteora > .hp-rock .rock__sheet {
+    right: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+  }
+  .room[data-room='high-places'] #meteora > .hp-rock .rock__title {
+    display: none;
+  }
+  @media (max-width: 959px) {
+    .room[data-room='high-places'] #meteora > .hp-rock {
+      flex-direction: column;
+      gap: 3rem;
+      padding: 0;
+    }
+    .room[data-room='high-places'] #meteora > .hp-rock .hp-pic {
+      width: 100%;
+      height: auto;
+    }
+    .room[data-room='high-places'] #meteora > .hp-rock .rock {
+      width: 100%;
+      height: auto;
+      aspect-ratio: var(--rock-w) / var(--rock-h);
+    }
+  }
+</style>

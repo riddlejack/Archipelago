@@ -1,0 +1,67 @@
+---
+// The coast's lead line, on the sand at the head of the coast section, under the date divider and over no water: one
+// line saying the gull just below plays (Jack's request, October 2). It is true to
+// _gull.ts: a click on the sand drops seed where it lands and the gull goes to eat it; a click on the gull and it runs
+// and takes off. Where the gull is drawn still (below 768 px, reduced motion) clicking does nothing, so the line is
+// not shown there. What the sea above is and the record it keeps are the water title's (_WaterTitle.astro, "How?").
+// It also loads the coast's layer (_coast.ts: the water passage, the sand, the sun's shadows, the gull, the chart in
+// the rail) after first paint.
+---
+
+<div class="lead" data-coast-lead>
+  <p class="lead__text">Click the sand to feed the gull. Click the gull and he’s off.</p>
+</div>
+
+<script>
+  // The coast's layer mounts after first paint: nothing here delays the opener.
+  const start = () => import('./_coast');
+  if ('requestIdleCallback' in window) (window as any).requestIdleCallback(start, { timeout: 1500 });
+  else setTimeout(start, 300);
+</script>
+
+<style>
+  /* The coast comes up onto the sea's dry foot: its divider and this sentence sit just above where the last sheet of
+     swash draws back, with no empty stretch of sand between (the sea's beach is 0.5 of a screen above its foot and the
+     dry sand 0.3, at any SEA_SCREENS: _australia-passage.ts; this pulls the section up over that dry 0.3, less a
+     margin). */
+  /* Nothing in the water passage is interactive: its gap and its layer never take a click from the plan above */
+  :global(.room[data-room='australia'] [data-au-slot='water']),
+  :global(.room[data-room='australia'] .ground-gap:has([data-au-slot='water'])),
+  :global(.au-water) {
+    pointer-events: none;
+  }
+  :global(.room[data-room='australia'] #coast) {
+    margin-top: -26vh;
+  }
+  .lead {
+    position: relative;
+    box-sizing: border-box;
+    padding: 2px 24px 22px;
+    color: var(--ink-muted);
+    font: 400 12.5px/1.5 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+  }
+  .lead__text {
+    max-width: min(520px, 50%);
+    margin: 0;
+    color: color-mix(in oklab, var(--ink) 86%, transparent);
+    font-family: var(--serif, ui-serif, Georgia, serif);
+    font-size: 15px;
+    line-height: 1.45;
+    text-wrap: pretty;
+  }
+
+  @media (max-width: 959px) {
+    .lead {
+      padding: 2px 16px 18px;
+    }
+    .lead__text {
+      max-width: none;
+    }
+  }
+  /* the gull is drawn still here (_gull.ts): nothing to click */
+  @media (max-width: 767px), (prefers-reduced-motion: reduce) {
+    .lead__text {
+      display: none;
+    }
+  }
+</style>

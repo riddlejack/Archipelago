@@ -1,0 +1,67 @@
+---
+// Story B, from the route photo to the night frame: the climb. Jack's words (the
+// stairs and the dark only), the ledger, the Salzbergbahn line drawing itself on the
+// basin hillshade with its profile beneath, and the two staircase clips as an
+// optional, muted watch. Every number comes from the content set
+// (stories/hallstatt-night.json and the data beside it).
+import StoryText from '../../../components/ledger/StoryText.astro';
+import { currentMode, story } from '../../../components/ledger/stories';
+import { PHOTO } from './_room';
+
+const mode = currentMode();
+const s = story('hallstatt-night');
+---
+
+{
+  s.visible && (
+    <article class="hs" data-room-photo={PHOTO.night} data-map-focus="line" id="story-climb" data-story="hallstatt-night" aria-labelledby="story-climb-title">
+      <header class="hs__head">
+        <p class="hs__kicker">What it took</p>
+        <h2 class="hs__title" id="story-climb-title">The climb</h2>
+      </header>
+      <div class="hs__lead">
+        <StoryText story={s} mode={mode} />
+      </div>
+    </article>
+  )
+}
+
+<style>
+  .hs {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 44px;
+    padding: 12px 24px 0;
+    color: var(--ink);
+    --ledger-ink: var(--ink);
+    --ledger-muted: var(--ink-muted);
+  }
+  .hs__kicker {
+    margin: 0 0 6px;
+    font: 600 11px/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+  }
+  .hs__title {
+    margin: 0;
+    font: 400 34px/1.1 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
+    letter-spacing: -0.01em;
+  }
+  .hs__lead {
+    max-width: 62ch;
+  }
+  .hs__relief {
+    margin: 0 -24px;
+    --relief-opacity: 0.72;
+  }
+  @media (max-width: 959px) {
+    .hs {
+      padding: 8px 16px 0;
+    }
+
+    .hs__relief {
+      margin: 0 -16px;
+    }
+  }
+</style>

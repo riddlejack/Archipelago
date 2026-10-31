@@ -1,0 +1,50 @@
+// The intro flight's films: which rendition a window takes (flight28, October 28, 2026; page/intro.ts, THE FILM FOR
+// THIS WINDOW). Pure, so tools/page-checks/intro-cover.mjs runs the page's own choice over a list of windows (hence
+// the extension on the import: Node reads this file as it is).
+import { framedHeight } from '../widest.ts';
+
+export interface Film {
+  file: string;
+  codec: 'hevc' | 'avc';
+  /** the widest window aspect it serves (its own) */
+  aspect: number;
+  bucket: number;
+  w: number;
+  h: number;
+  fps: number;
+  bytes: number;
+  mime: string;
+  /** which recording it was cut from (masters) */
+  master: string;
+}
+
+/** A rendition drawn larger than this is too soft: the next size, else no film (1.12: his window's 2400 px on an
+ *  H.264-only browser takes the 2160 at 1.11x, a Pro Display XDR's 3184 the 2880 at 1.11x). */
+export const MAX_UP = 1.12;
+
+/** The film's frames a second for a refresh period: 72 on a 144 Hz screen, else 60. */
+export const fpsFor = (period: number): number => (Math.abs(1000 / period - 144) < 8 ? 72 : 60);
+
+/**
+ * The rendition a window takes (THE FILM FOR THIS WINDOW): `w`, `h` its CSS size, `dpr` its pixels, `fps` its film
+ * rate, `plays` whether this browser plays a codec string. Null when none fits. A window wider than 12:5 is the eye's
+ * 12:5 frame its width across, cropped top and bottom (../widest.ts): the film is fitted by that frame's height
+ * (intro.ts lays it so), so that height is what it must cover and 12:5 the widest it must be.
+ */
+export function chooseFilm(films: readonly Film[], w: number, h: number, dpr: number, fps: number, plays: (mime: string) => boolean): Film | null {
+  const fh = framedHeight(w, h);
+  const a = w / fh, need = fh * Math.min(dpr || 1, 2);
+  // the screen's rate first in either codec (an even cadence before a codec), then 60
+  const tries = (fps === 60 ? [60] : [fps, 60]).flatMap((rate) => (['hevc', 'avc'] as const).map((codec) => ({ rate, codec })));
+  for (const { rate, codec } of tries) {
+    const pool = films.filter((f) => f.codec === codec && f.fps === rate && f.aspect >= a - 1e-3 && plays(f.mime));
+    if (!pool.length) continue;
+    // the smallest that covers the canvas (the narrowest bucket at a tie), else the tallest within MAX_UP
+    const covers = pool.filter((f) => f.h >= need * 0.92).sort((x, y) => x.h - y.h || x.aspect - y.aspect);
+    if (covers.length) return covers[0];
+    const tallest = pool.sort((x, y) => y.h - x.h || x.aspect - y.aspect)[0];
+    if (tallest.h * MAX_UP >= need) return tallest;
+  }
+  return null;
+}
+

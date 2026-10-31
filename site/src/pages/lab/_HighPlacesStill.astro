@@ -1,0 +1,247 @@
+---
+// Hold still: the Hallstatt lake, full screen, as the 68 frames of the stack (High places room, piece 1).
+// Markup and styles only; `mount(el)` in _high-places-still.ts does the rest, and the header there says how.
+// The scene fills whatever box it is given (here one screen high) and crops the picture as a cover fit; the
+// module sets where the crop is held (--still-position, by the box's shape) and places the canvas to match.
+//
+// The title is in the scene with nothing behind it. Its ink is black and it stands on the lit mountainside at
+// the top left, the one part of the picture that is light in a single frame, in the mean and in the finished
+// photograph alike (measured on the painted pixels under each line at 2000x1200, 1440x900 and 1280x720: the
+// first percentile is 5.7:1 or better in every state), and it keeps to the left of the
+// church tower (--still-tower, set by the module). The counter is in the same ink on the pale water under
+// the far shore (--still-shore, set by the module): the one strip of water where an ink holds 4.5:1 through
+// every frame, the mean and the finished photograph. Below 960 px, where the scene is the still photograph,
+// it sits over the title as its kicker. Neither gets a backing.
+//
+// Over the finished photograph lies one more canvas (.still__reflect): the photograph's own water when the pointer
+// has stirred it, once the build is done (_high-places-reflect.ts places it on the picture's water and shows it only
+// while the water moves; at rest, and wherever the scene is the still photograph, it is not shown).
+//
+// The words are drafts for Jack (first person, from his approved story text); pass others as props.
+//
+// For a room (photography/high-places/_HoldStill.astro), all off by default:
+//   beside     the title and the counter in a box of their own after the scene, and the scene inside a frame
+//              (.still__frame), so the page can move the scene and keep the words where they are; mount() is then
+//              given that box (`over`). The scene's pictures are in one box (.still__layers) the page can fade as
+//              one over a ground of its own
+//   stillLine  a line that stands in for the last of `lines` where the scene is the still photograph (below 960 px,
+//              reduced motion, or the module's own fallback), since that line says what stopping does
+//   draft      the draft mark under the lines: small capitals in the title's own ink, nothing behind it
+import { STILL, anchor, countText } from './_high-places-still';
+
+interface Props {
+  name?: string;
+  lines?: string[];
+  beside?: boolean;
+  stillLine?: string;
+  draft?: boolean;
+}
+const {
+  name = 'Hold still',
+  lines = [
+    'These are the 68 frames I took standing in the lake, a quarter of a second each.',
+    'Stop moving and they average, the way I stacked them. The water goes to glass.',
+  ],
+  beside = false,
+  stillLine,
+  draft = false,
+} = Astro.props;
+const swap = stillLine && lines.length ? lines.length - 1 : -1;
+const at = anchor(2000 / 1200);
+const position = `${at.x * 100}% ${at.y * 100}%`;
+const finalSrc = `${STILL.base}/final.avif?v=${STILL.v}`;
+---
+
+{
+  beside ? (
+    <>
+      <div class="still__frame">
+        <section class="still" data-still="idle" aria-labelledby="still-name" style={`--still-position:${position}`}>
+          <div class="still__layers">
+            <img class="still__img" data-still-base alt="Hallstatt across the lake, 28 April 2025, a few minutes after seven in the morning" decoding="async" />
+            <canvas class="still__water" data-still-water aria-hidden="true" />
+            <img class="still__img still__final" data-still-final alt="" decoding="async" />
+            <canvas class="still__reflect" data-still-reflect aria-hidden="true" />
+            <noscript><img class="still__img" src={finalSrc} alt="Hallstatt across the lake, 28 April 2025" loading="lazy" /></noscript>
+          </div>
+        </section>
+      </div>
+      <div class="still__over" data-still-over data-still="idle">
+        <div class="still__title" data-still-title data-announce>
+          <h2 class="still__name" id="still-name">{name}</h2>
+          {lines.map((line, i) => <p class:list={['still__say', { 'still__say--live': i === swap }]}>{line}</p>)}
+          {swap >= 0 && <p class="still__say still__say--still">{stillLine}</p>}
+          {draft && <p class="still__draft" data-draft-badge>Draft words</p>}
+        </div>
+        <p class="still__count" data-still-count aria-hidden="true">{countText(STILL.frames)}</p>
+      </div>
+    </>
+  ) : (
+    <section class="still" data-still="idle" aria-labelledby="still-name" style={`--still-position:${position}`}>
+      <img class="still__img" data-still-base alt="Hallstatt across the lake, 28 April 2025, a few minutes after seven in the morning" decoding="async" />
+      <canvas class="still__water" data-still-water aria-hidden="true" />
+      <img class="still__img still__final" data-still-final alt="" decoding="async" />
+      <canvas class="still__reflect" data-still-reflect aria-hidden="true" />
+      <noscript><img class="still__img" src={finalSrc} alt="Hallstatt across the lake, 28 April 2025" loading="lazy" /></noscript>
+      <div class="still__over">
+        <div class="still__title" data-still-title data-announce>
+          <h2 class="still__name" id="still-name">{name}</h2>
+          {lines.map((line, i) => <p class:list={['still__say', { 'still__say--live': i === swap }]}>{line}</p>)}
+          {swap >= 0 && <p class="still__say still__say--still">{stillLine}</p>}
+          {draft && <p class="still__draft" data-draft-badge>Draft words</p>}
+        </div>
+        <p class="still__count" data-still-count aria-hidden="true">{countText(STILL.frames)}</p>
+      </div>
+    </section>
+  )
+}
+
+<style>
+  .still,
+  .still__over[data-still-over] {
+    /* where the title and the counter stand; a page that lays a rail over the scene's left moves the title */
+    --still-title-left: clamp(20px, 2.6vw, 52px);
+    --still-title-top: clamp(40px, 8vh, 100px);
+    /* the counter keeps its strip of pale water whatever the title does */
+    --still-count-left: clamp(20px, 2.6vw, 52px);
+    /* black: on the phone's crop the title stands on forest, and a tinted near-black fell just short there */
+    --still-ink: #000;
+  }
+  .still {
+    position: relative;
+    height: 100vh;
+    height: 100svh;
+    min-height: 420px;
+    overflow: hidden;
+    isolation: isolate;
+    /* the frames' own average, until the first image has painted */
+    background: #7b8480;
+  }
+  .still__layers {
+    position: absolute;
+    inset: 0;
+  }
+  .still__img {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: var(--still-position);
+    user-select: none;
+    -webkit-user-drag: none;
+  }
+  .still__img:not([src]) {
+    visibility: hidden;
+  }
+  .still__water {
+    position: absolute;
+    left: 0;
+    display: block;
+    width: 100%;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .still__final {
+    opacity: 0;
+    will-change: opacity;
+    pointer-events: none;
+  }
+  /* the finished photograph's water while it moves; its place is set by its module, and it is shown only then
+     (inherit, not visible: a stage the page has put away stays away) */
+  .still__reflect {
+    position: absolute;
+    display: block;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .still__reflect[data-on] {
+    visibility: inherit;
+  }
+  .still__over {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  .still__title {
+    position: absolute;
+    left: var(--still-title-left);
+    top: var(--still-title-top);
+    box-sizing: border-box;
+    /* never across the church tower: the module says where it stands in this box */
+    max-width: min(var(--still-title-max, 560px), calc(var(--still-tower, 100%) - var(--still-title-left) - 24px));
+    margin: 0;
+    color: var(--still-ink);
+  }
+  .still__name {
+    margin: 0 0 clamp(14px, 2.4vh, 26px);
+    font: 400 clamp(60px, 6.4vw, 104px) / 0.95 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
+    letter-spacing: -0.01em;
+  }
+  .still__say {
+    max-width: 30em;
+    margin: 0;
+    font: 400 clamp(18px, 1.45vw, 22px) / 1.42 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
+  }
+  .still__say + .still__say {
+    margin-top: 0.6em;
+  }
+  /* the line for the still photograph stands in for the one that says what stopping does */
+  .still__say--still {
+    display: none;
+  }
+  [data-still='still'] .still__say--live {
+    display: none;
+  }
+  [data-still='still'] .still__say--still {
+    display: block;
+  }
+  @media (max-width: 959px), (prefers-reduced-motion: reduce) {
+    .still__say--live {
+      display: none;
+    }
+    .still__say--still {
+      display: block;
+    }
+  }
+  .still__draft {
+    margin: 12px 0 0;
+    font: var(--room-label-weight, 600) max(var(--room-label-min, 0px), 10.5px)/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+  .still__count {
+    position: absolute;
+    left: var(--still-count-left);
+    top: var(--still-shore, 62%);
+    margin: 0;
+    color: var(--still-ink);
+    font: var(--room-label-weight, 600) 12px/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  @media (max-width: 959px) {
+    .still,
+    .still__over[data-still-over] {
+      --still-title-top: clamp(28px, 5vh, 56px);
+    }
+    .still__over {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      box-sizing: border-box;
+      padding: var(--still-title-top) var(--still-title-left) 0;
+    }
+    .still__title {
+      position: static;
+    }
+    /* the counter above the name, as its kicker: the village's roofs come up under the last line */
+    .still__count {
+      position: static;
+      order: -1;
+      margin-bottom: 14px;
+    }
+  }
+</style>

@@ -1,0 +1,28 @@
+node_modules/
+dist/
+.DS_Store
+*.tsbuildinfo
+
+# triage thumbnails and index (regenerated)
+tools/triage/cache/
+tools/triage/cache-build.log
+
+# island rasters over 1 MB (reproduced by pipeline/island_abisko.py)
+site/public/_islands/abisko/*.bin
+pipeline/terrain_cache/island-sand-to-sea/*50CM*.tif
+site/public/_islands/holy-cities/*.bin
+# the Australia stacks' baked meshes (reproduced by pipeline/australia_rock/bake_stacks.mjs)
+site/public/_islands/australia/stacks/*.bin
+# the seas' warm starts over 1 MB (reproduced by pipeline/water_warm.mjs; Wyoming's folder ignores its own .bin)
+site/public/_islands/australia/sea-*.bin
+# the islands page's fallback stills and films (reproduced by tools/ship/fallback-capture.mjs from a static build)
+site/public/_islands/*/fallback/
+
+# the Wyoming room's move as films (reproduced by tools/ship/wyfilm-capture.mjs from a static build)
+site/public/_islands/wyoming/film/
+
+# the islands' intro flights (reproduced by tools/ship/flight-capture.mjs --publish intro from a static build)
+site/public/_islands/*/intro/
+
+# Python bytecode caches (the kit's font scripts import each other)
+__pycache__/

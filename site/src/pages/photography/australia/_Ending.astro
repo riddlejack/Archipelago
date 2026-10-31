@@ -1,0 +1,101 @@
+---
+// The Australia room's ending (slot `ending`: _room.ts puts it last in the mountains section, a screen tall). No
+// photograph: the valley behind it goes to night as it comes up (the backdrop and the rain on the lens cover the
+// section to its foot, so they run on through it), and low in the photo column the shoes Jack left on the steps sit on
+// a step in the dark, the rail's mark drawn larger, with his line beside them. Then the colophon. _ending.ts draws the
+// shoes and brings them in; the night is _mountains-valley.ts's (ENDING), which under reduced motion and on phones
+// draws one still night into this beat's own canvas.
+//
+// The line is Jack's own (October 3), the same as the shoes' story in the rail's walk profile (_Profile.astro).
+import { SLOTS } from './_room';
+---
+
+<div class="au-slot au-slot--ending end" data-au-slot={SLOTS.ending.name} style={`height:${SLOTS.ending.vh}vh`}>
+  <canvas class="end__night" data-ending-night aria-hidden="true"></canvas>
+  <div class="end__close" data-ending-close>
+    <canvas class="end__shoes" data-ending-shoes role="img" aria-label="Ink drawing: a pair of trail shoes left on a step, one standing, the other tipped on its side against it, laces loose"></canvas>
+    <div class="end__words">
+      <p class="end__line">On the way down the steps I took my shoes off because they were soaked, and I never found them again. I walked out barefoot in the dark.</p>
+    </div>
+  </div>
+</div>
+
+<style>
+  /* One screen (its height is SLOTS.ending's, inline), straight after the last photograph; its close sits low in the
+     photo column, on the rows' left edge. */
+  :global(.room[data-room='australia']) .end.au-slot--ending {
+    --w: clamp(320px, 26vw, 520px);
+    position: relative;
+    box-sizing: border-box;
+    margin-top: 0;
+    padding: 0 24px 14vh;
+    display: flex;
+    align-items: flex-end;
+  }
+  /* the still night (reduced motion, phones): drawn and placed by the valley, the window wide, under the rail */
+  .end__night {
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: 100%;
+    display: none;
+    pointer-events: none;
+  }
+  .end__close {
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    gap: 28px;
+  }
+  .end__shoes {
+    display: block;
+    flex: none;
+    width: var(--w);
+    height: auto;
+    aspect-ratio: 3.1 / 1.22;
+  }
+  /* the line's last row rests about level with the step's top edge (0.44 of the drawing's height up from its foot) */
+  .end__words {
+    max-width: 27em;
+    padding-bottom: calc(var(--w) * 1.22 / 3.1 * 0.44 - 0.45em);
+    font-size: clamp(19px, 1.35vw, 26px);
+  }
+  .end__line {
+    margin: 0;
+    font: 400 1em/1.42 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
+    color: var(--ink);
+    text-wrap: pretty;
+  }
+
+  /* The arrival (_ending.ts sets data-wait only when it will run it): the shoes ease in, then the line. A fade, no
+     movement. */
+  @media (prefers-reduced-motion: no-preference) and (min-width: 960px) {
+    .end[data-wait] :is(.end__shoes, .end__words) {
+      opacity: 0;
+    }
+    .end[data-in] .end__shoes {
+      opacity: 1;
+      transition: opacity 1400ms ease;
+    }
+    .end[data-in] .end__words {
+      opacity: 1;
+      transition: opacity 1600ms ease 900ms;
+    }
+  }
+
+  @media (max-width: 959px) {
+    :global(.room[data-room='australia']) .end.au-slot--ending {
+      --w: min(320px, 78vw);
+      padding: 0 16px 12vh;
+    }
+    .end__close {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 14px;
+    }
+    .end__words {
+      padding-bottom: 0;
+      font-size: 19px;
+    }
+  }
+</style>

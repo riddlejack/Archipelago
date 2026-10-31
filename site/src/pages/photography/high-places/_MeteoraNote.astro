@@ -1,0 +1,44 @@
+---
+// Meteora's note, on the pale ground under its rows (the `meteora-note` slot): the line that says the haze behind
+// the photographs is drawn, and from what record. It is the haze lab's draft (lab/high-places-meteora.astro), under
+// the draft banner until Jack has read it, so it is in a local build only; the figures are the record's own
+// (records/generated/high-places/meteora.json: Open-Meteo's archive of ECMWF IFS, modelled, not measured).
+//
+// There is no "what it took" story for Meteora, because Jack has not told one (decision 4 in
+// mountains-decisions.md). His one sentence about it, that cameras are not allowed inside the monasteries, is said
+// once: in the title of the rock drawn below (_MeteoraRock.astro), where the lab has it.
+import Draft from './_Draft.astro';
+import record from '../../../atmosphere/records/generated/high-places/meteora.json';
+import { buildMode } from '../../../lib/content';
+
+const local = buildMode(process.env.PUBLISH) === 'local';
+const m = record.mean;
+const mph = (m.wind10.ms * 2.23694).toFixed(0);
+const POINTS: Record<string, string> = {
+  N: 'north', NNE: 'north-north-east', NE: 'north-east', ENE: 'east-north-east',
+  E: 'east', ESE: 'east-south-east', SE: 'south-east', SSE: 'south-south-east',
+  S: 'south', SSW: 'south-south-west', SW: 'south-west', WSW: 'west-south-west',
+  W: 'west', WNW: 'west-north-west', NW: 'north-west', NNW: 'north-north-west',
+};
+const from = POINTS[m.wind10.from] ?? m.wind10.from;
+const LINE = `The haze behind these photographs is drawn. It drifts the way the modelled wind blew over the rocks that afternoon: from the ${from}, at ${mph} mph.`;
+---
+
+{
+  local && (
+    <div class="hp-note" id="meteora-note">
+      <Draft text={LINE} />
+    </div>
+  )
+}
+
+<style>
+  .hp-note {
+    padding: 0 24px;
+  }
+  @media (max-width: 959px) {
+    .hp-note {
+      padding: 0 16px;
+    }
+  }
+</style>

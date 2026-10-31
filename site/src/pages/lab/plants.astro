@@ -1,0 +1,50 @@
+---
+// Lab: the plant kit's study page (site/src/islands/kit/plants/study.ts, whose head lists the switches): one species,
+// or a mix, on a plain 200 m square of soil under one sun and the drawn sky, a stand over the middle 120 m and one
+// plant alone at the centre with 4 m clear round it. On the island engine, so the capture tools work on it:
+//   node tools/page-checks/ladder.mjs 'http://127.0.0.1:<port>/lab/plants/?species=sagebrush&look=wyoming' <out> --at 0,0,0.5
+// A bare page: the sky and the slab; no scroll.
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="dark" />
+    <title>Plant study (lab)</title>
+    <style is:global>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        overscroll-behavior: none;
+        background: #0b0d10;
+      }
+      #island {
+        position: fixed;
+        inset: 0;
+        overflow: hidden;
+        touch-action: none;
+        cursor: grab;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      #island:active {
+        cursor: grabbing;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="island"></div>
+    <script>
+      import { mountIsland } from '../../islands/index';
+      import makeStudyDef from '../../islands/kit/plants/study';
+
+      const host = document.getElementById('island');
+      if (host) mountIsland(host, makeStudyDef()).catch((e) => console.error(e));
+    </script>
+  </body>
+</html>

@@ -1,0 +1,710 @@
+{
+  "_readme": [
+    "Manual photo locations, read by pipeline/geo.py after the GPS and sidecar rules. Only Jack's statements go here; an entry never replaces a file's own GPS.",
+    "Either a pin (lat, lon, confidence 'verified': Jack stated where he stood, and the point is a mapped feature), or from_file (confidence 'derived': the GPS of an iPhone photo in the same trip's folders, borrowed because Jack said the two were taken from the same spot).",
+    "Fields: file (archive-relative, exactly as in selection.csv), lat and lon or from_file, confidence, basis (written to content.json, so no private detail), confirmed_by ('Jack'), confirmed_on (YYYY-MM-DD).",
+    "An area (Australia, October 1, 2026): lat and lon with confidence 'area', for a photograph Jack placed by name (a building, a beach, a lookout, the Blue Mountains) but not to the spot; the point is a phone fix at that place, rounded to two decimals (about half a mile), and the page shows it as area only."
+  ],
+  "locations": [
+    {
+      "file": "By Location/2025 Abroad/Austria - Hallstatt - April/2025-04-27/DSC_7406__551CA55A-C621-4037-8A18-AA5AE9E8C2C3.jpg",
+      "lat": 47.5603337,
+      "lon": 13.64303,
+      "confidence": "verified",
+      "basis": "Jack: taken from the Salzbergbahn top station; pinned at the station's OpenStreetMap node 14313440",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "By Location/2025 Abroad/Austria - Hallstatt - April/2025-04-28/hallstattphotostack__FD0A3481-4774-4639-9F0B-C7A98DDFEB8E.jpg",
+      "from_file": "By Location/2025 Abroad/Austria - Hallstatt - April/2025-04-28/IMG_1917__BD77D8BC-BAA1-4F05-A60F-5024396DC6AA.HEIC",
+      "confidence": "derived",
+      "basis": "Jack: the setup photo IMG_1917 shows the camera on its tripod in the lake before the frames; its GPS stands in for the viewpoint",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "@exports/abisko/abisko_figure_on_frozen_lake_v2.jpg",
+      "from_file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-21/IMG_1294__AB13D295-5BA4-44FC-ABFC-98BCE01F8ADC.HEIC",
+      "confidence": "derived",
+      "basis": "Jack (Abisko brief, approved 2026-09-30): the ice-fishing frames were taken at the hole on Tornetr\u00e4sk where the phone photo IMG_1294 was taken; its GPS stands in for the viewpoint",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "@exports/abisko/abisko_lying_on_ice_by_hole_v2.jpg",
+      "from_file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-21/IMG_1294__AB13D295-5BA4-44FC-ABFC-98BCE01F8ADC.HEIC",
+      "confidence": "derived",
+      "basis": "Jack (Abisko brief, approved 2026-09-30): the ice-fishing frames were taken at the hole on Tornetr\u00e4sk where the phone photo IMG_1294 was taken; its GPS stands in for the viewpoint",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "@exports/abisko/abisko_fishing_hole_wide_1_before_v2.jpg",
+      "from_file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-21/IMG_1294__AB13D295-5BA4-44FC-ABFC-98BCE01F8ADC.HEIC",
+      "confidence": "derived",
+      "basis": "Jack (Abisko brief, approved 2026-09-30): the ice-fishing frames were taken at the hole on Tornetr\u00e4sk where the phone photo IMG_1294 was taken; its GPS stands in for the viewpoint",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "@exports/abisko/abisko_fishing_hole_wide_2_after_v2.jpg",
+      "from_file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-21/IMG_1294__AB13D295-5BA4-44FC-ABFC-98BCE01F8ADC.HEIC",
+      "confidence": "derived",
+      "basis": "Jack (Abisko brief, approved 2026-09-30; this frame added 2026-10-02, the same scene and crop as the panorama): the ice-fishing frames were taken at the hole on Tornetr\u00e4sk where the phone photo IMG_1294 was taken; its GPS stands in for the viewpoint",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-02"
+    },
+    {
+      "file": "@exports/abisko/abisko_arctic_char_v2.jpg",
+      "from_file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-21/IMG_1294__AB13D295-5BA4-44FC-ABFC-98BCE01F8ADC.HEIC",
+      "confidence": "derived",
+      "basis": "Jack (Abisko brief, approved 2026-09-30): the ice-fishing frames were taken at the hole on Tornetr\u00e4sk where the phone photo IMG_1294 was taken; its GPS stands in for the viewpoint",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "@exports/abisko/abisko_white_dog_eyes_strip_v2.jpg",
+      "from_file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-23/IMG_1319__9A66B15B-B6FE-43FA-9270-834936693724.HEIC",
+      "confidence": "derived",
+      "basis": "Jack (Abisko brief, approved 2026-09-30): the dog portraits were taken at the dog yard on the day of the phone photo IMG_1319; its GPS stands in for the viewpoint",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1373__CDA34624-1B84-4E3A-8089-91D07E187C9F.JPG",
+      "from_file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-23/IMG_1319__9A66B15B-B6FE-43FA-9270-834936693724.HEIC",
+      "confidence": "derived",
+      "basis": "Jack (Abisko brief, approved 2026-09-30): the dog portraits were taken at the dog yard on the day of the phone photo IMG_1319; its GPS stands in for the viewpoint",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1374__951EC4E8-B678-4712-9B6C-DD014F6C7742.JPG",
+      "from_file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-23/IMG_1319__9A66B15B-B6FE-43FA-9270-834936693724.HEIC",
+      "confidence": "derived",
+      "basis": "Jack (Abisko brief, approved 2026-09-30): the dog portraits were taken at the dog yard on the day of the phone photo IMG_1319; its GPS stands in for the viewpoint",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1375__2D2FCE31-18BF-4E1B-B678-D6D0094900B9.JPG",
+      "from_file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-23/IMG_1319__9A66B15B-B6FE-43FA-9270-834936693724.HEIC",
+      "confidence": "derived",
+      "basis": "Jack (Abisko brief, approved 2026-09-30): the dog portraits were taken at the dog yard on the day of the phone photo IMG_1319; its GPS stands in for the viewpoint",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1376__F43B1E49-4A86-4E32-9A4F-6AACA590542E.JPG",
+      "from_file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-23/IMG_1319__9A66B15B-B6FE-43FA-9270-834936693724.HEIC",
+      "confidence": "derived",
+      "basis": "Jack (Abisko brief, approved 2026-09-30): the dog portraits were taken at the dog yard on the day of the phone photo IMG_1319; its GPS stands in for the viewpoint",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1377__D8F2ABF3-552E-4B9B-A6E1-7E8BCB36A249.JPG",
+      "from_file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-23/IMG_1319__9A66B15B-B6FE-43FA-9270-834936693724.HEIC",
+      "confidence": "derived",
+      "basis": "Jack (Abisko brief, approved 2026-09-30): the dog portraits were taken at the dog yard on the day of the phone photo IMG_1319; its GPS stands in for the viewpoint",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1378__E7C1E3C3-0D92-41C0-9245-134E72E3A9C8.JPG",
+      "from_file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-23/IMG_1319__9A66B15B-B6FE-43FA-9270-834936693724.HEIC",
+      "confidence": "derived",
+      "basis": "Jack (Abisko brief, approved 2026-09-30): the dog portraits were taken at the dog yard on the day of the phone photo IMG_1319; its GPS stands in for the viewpoint",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1379__BF6DF806-5877-4B84-9045-191744FFDA50.JPG",
+      "from_file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-23/IMG_1319__9A66B15B-B6FE-43FA-9270-834936693724.HEIC",
+      "confidence": "derived",
+      "basis": "Jack (Abisko brief, approved 2026-09-30): the dog portraits were taken at the dog yard on the day of the phone photo IMG_1319; its GPS stands in for the viewpoint",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1380__84112C75-4AC6-44EB-B7BB-991F6445D016.JPG",
+      "from_file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-23/IMG_1319__9A66B15B-B6FE-43FA-9270-834936693724.HEIC",
+      "confidence": "derived",
+      "basis": "Jack (Abisko brief, approved 2026-09-30): the dog portraits were taken at the dog yard on the day of the phone photo IMG_1319; its GPS stands in for the viewpoint",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1381__EFEEF7D4-4F6B-4C0B-B50B-56D466B6DCE7.JPG",
+      "from_file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-23/IMG_1319__9A66B15B-B6FE-43FA-9270-834936693724.HEIC",
+      "confidence": "derived",
+      "basis": "Jack (Abisko brief, approved 2026-09-30): the dog portraits were taken at the dog yard on the day of the phone photo IMG_1319; its GPS stands in for the viewpoint",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-24/IMG_1382__B24D255B-E7CA-43D6-89B4-15B2D5B58E76.JPG",
+      "from_file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-23/IMG_1319__9A66B15B-B6FE-43FA-9270-834936693724.HEIC",
+      "confidence": "derived",
+      "basis": "Jack (Abisko brief, approved 2026-09-30): the dog portraits were taken at the dog yard on the day of the phone photo IMG_1319; its GPS stands in for the viewpoint",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-09-30"
+    },
+    {
+      "file": "@exports/australia/biglibraryshot_plus_glow-Edit-Edit.jpg",
+      "lat": -37.809911666666665,
+      "lon": 144.965775,
+      "confidence": "area",
+      "basis": "Jack (Australia brief, approved 2026-10-01): the library frames were taken in the La Trobe Reading Room, State Library Victoria; area from a companion's phone photo taken there at 16:57 (its Apple Photos location), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/Untitled-6.png",
+      "lat": -37.809911666666665,
+      "lon": 144.965775,
+      "confidence": "area",
+      "basis": "Jack (Australia brief, approved 2026-10-01): the library frames were taken in the La Trobe Reading Room, State Library Victoria; area from a companion's phone photo taken there at 16:57 (its Apple Photos location), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/Untitled-32.jpg",
+      "lat": -37.809911666666665,
+      "lon": 144.965775,
+      "confidence": "area",
+      "basis": "Jack (Australia brief, approved 2026-10-01): the library frames were taken in the La Trobe Reading Room, State Library Victoria; area from a companion's phone photo taken there at 16:57 (its Apple Photos location), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/Untitled-37.jpg",
+      "lat": -37.809911666666665,
+      "lon": 144.965775,
+      "confidence": "area",
+      "basis": "Jack (Australia brief, approved 2026-10-01): the library frames were taken in the La Trobe Reading Room, State Library Victoria; area from a companion's phone photo taken there at 16:57 (its Apple Photos location), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/Untitled-7.png",
+      "lat": -37.809911666666665,
+      "lon": 144.965775,
+      "confidence": "area",
+      "basis": "Jack (Australia brief, approved 2026-10-01): the library frames were taken in the La Trobe Reading Room, State Library Victoria; area from a companion's phone photo taken there at 16:57 (its Apple Photos location), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/Untitled-30.jpg",
+      "lat": -37.809911666666665,
+      "lon": 144.965775,
+      "confidence": "area",
+      "basis": "Jack (Australia brief, approved 2026-10-01): the library frames were taken in the La Trobe Reading Room, State Library Victoria; area from a companion's phone photo taken there at 16:57 (its Apple Photos location), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/lonelylibraryexpanded copy-2-Edit-Edit.jpg",
+      "lat": -37.809911666666665,
+      "lon": 144.965775,
+      "confidence": "area",
+      "basis": "Jack (Australia brief, approved 2026-10-01): the library frames were taken in the La Trobe Reading Room, State Library Victoria; area from a companion's phone photo taken there at 16:57 (its Apple Photos location), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/12apostlesbirdtracksinsand.jpg",
+      "lat": -38.66898666666667,
+      "lon": 143.11218333333332,
+      "confidence": "area",
+      "basis": "Jack (Australia brief, approved 2026-10-01): taken on Gibson Steps beach; area from the GPS of a companion's phone photo there at 13:47 (IMG_1309), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/IMG_8252__AA64B8A7.jpeg",
+      "lat": -38.66898666666667,
+      "lon": 143.11218333333332,
+      "confidence": "area",
+      "basis": "Jack (Australia brief, approved 2026-10-01): taken on Gibson Steps beach; area from the GPS of a companion's phone photo there at 13:47 (IMG_1309), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/Untitled-9.jpg",
+      "lat": -33.72735333333333,
+      "lon": 150.37501333333333,
+      "confidence": "area",
+      "basis": "Jack (Australia brief, approved 2026-10-01): taken at Wentworth Falls in the Blue Mountains on 19 March 2026; area from the GPS of Jack's phone photo at the falls at 16:28 (IMG_4263), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/Untitled-8.jpg",
+      "lat": -33.72735333333333,
+      "lon": 150.37501333333333,
+      "confidence": "area",
+      "basis": "Jack (Australia brief, approved 2026-10-01): taken at Wentworth Falls in the Blue Mountains on 19 March 2026; area from the GPS of Jack's phone photo at the falls at 16:28 (IMG_4263), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/Untitled-34.jpg",
+      "lat": -33.72735333333333,
+      "lon": 150.37501333333333,
+      "confidence": "area",
+      "basis": "Jack (Australia brief, approved 2026-10-01): taken at Wentworth Falls in the Blue Mountains on 19 March 2026; area from the GPS of Jack's phone photo at the falls at 16:28 (IMG_4263), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/bluemountainsfog.jpg",
+      "lat": -33.72735333333333,
+      "lon": 150.37501333333333,
+      "confidence": "area",
+      "basis": "Jack (Australia brief, approved 2026-10-01): taken in the Blue Mountains on 19 March 2026 (Jack does not remember the trails); area from the GPS of Jack's phone photo at Wentworth Falls (IMG_4263), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/bluemountainsfoggyrainbow.jpg",
+      "lat": -33.72735333333333,
+      "lon": 150.37501333333333,
+      "confidence": "area",
+      "basis": "Jack (Australia brief, approved 2026-10-01): taken in the Blue Mountains on 19 March 2026 (Jack does not remember the trails); area from the GPS of Jack's phone photo at Wentworth Falls (IMG_4263), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/BlueMountainsSoftRockLongExposure1.jpg",
+      "lat": -33.72735333333333,
+      "lon": 150.37501333333333,
+      "confidence": "area",
+      "basis": "Jack (Australia brief, approved 2026-10-01): taken in the Blue Mountains on 19 March 2026 (Jack does not remember the trails); area from the GPS of Jack's phone photo at Wentworth Falls (IMG_4263), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/bluemountainssoftrocklongexposure2.jpg",
+      "lat": -33.72735333333333,
+      "lon": 150.37501333333333,
+      "confidence": "area",
+      "basis": "Jack (Australia brief, approved 2026-10-01): taken in the Blue Mountains on 19 March 2026 (Jack does not remember the trails); area from the GPS of Jack's phone photo at Wentworth Falls (IMG_4263), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/BlueMountainsLongExposure.jpg",
+      "lat": -33.72735333333333,
+      "lon": 150.37501333333333,
+      "confidence": "area",
+      "basis": "Jack (Australia brief, approved 2026-10-01): taken in the Blue Mountains on 19 March 2026 (Jack does not remember the trails); area from the GPS of Jack's phone photo at Wentworth Falls (IMG_4263), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/bluemountainszoomedlongexposure.jpg",
+      "lat": -33.72735333333333,
+      "lon": 150.37501333333333,
+      "confidence": "area",
+      "basis": "Jack (Australia brief, approved 2026-10-01): taken in the Blue Mountains on 19 March 2026 (Jack does not remember the trails); area from the GPS of Jack's phone photo at Wentworth Falls (IMG_4263), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/abisko/abisko_dogs_running_headon.jpg",
+      "from_file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-23/IMG_1319__9A66B15B-B6FE-43FA-9270-834936693724.HEIC",
+      "confidence": "derived",
+      "basis": "Jack (October 1, 2026): taken at the dog yard on the dog day, like the other dog portraits; the GPS of the phone photo IMG_1319 stands in for the viewpoint",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/abisko/abisko_dark_dog_eyes_strip_v2.jpg",
+      "from_file": "By Location/2025 Abroad/Sweden - Abisko and Kiruna/2025-03-23/IMG_1319__9A66B15B-B6FE-43FA-9270-834936693724.HEIC",
+      "confidence": "derived",
+      "basis": "Jack (October 1, 2026): taken at the dog yard on the dog day, like the other dog portraits; the GPS of the phone photo IMG_1319 stands in for the viewpoint",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/australia/IMG_0860__5ADCC930.jpg",
+      "from_file": "@exports/australia/phone-references/IMG_8258__1450FCD1.jpeg",
+      "confidence": "derived",
+      "basis": "A companion's phone photograph on Gibson Steps beach 15 s later (13:49:30) stands in for the spot; per Jack in chat, October 1, 2026, the phone data place the photographs",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01"
+    },
+    {
+      "file": "@exports/rome-second/DSC_7205_camera.jpg",
+      "lat": 41.9021866666667,
+      "lon": 12.4541716666667,
+      "confidence": "area",
+      "basis": "Jack (October 3, 2026): on 21 April 2025 he went through security and was at St Peter's Basilica; area from his phone photograph under the dome on 14 April (IMG_1763's GPS), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
+    },
+    {
+      "file": "@exports/rome-second/DSC_7216_camera.jpg",
+      "lat": 41.9021866666667,
+      "lon": 12.4541716666667,
+      "confidence": "area",
+      "basis": "Jack (October 3, 2026): on 21 April 2025 he went through security and was at St Peter's Basilica; area from his phone photograph under the dome on 14 April (IMG_1763's GPS), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
+    },
+    {
+      "file": "@exports/rome-second/DSC_7217_camera.jpg",
+      "lat": 41.9021866666667,
+      "lon": 12.4541716666667,
+      "confidence": "area",
+      "basis": "Jack (October 3, 2026): on 21 April 2025 he went through security and was at St Peter's Basilica; area from his phone photograph under the dome on 14 April (IMG_1763's GPS), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
+    },
+    {
+      "file": "@exports/rome-second/DSC_7219_camera.jpg",
+      "lat": 41.9021866666667,
+      "lon": 12.4541716666667,
+      "confidence": "area",
+      "basis": "Jack (October 3, 2026): on 21 April 2025 he went through security and was at St Peter's Basilica; area from his phone photograph under the dome on 14 April (IMG_1763's GPS), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
+    },
+    {
+      "file": "@exports/rome-second/DSC_7229_camera.jpg",
+      "lat": 41.9021866666667,
+      "lon": 12.4541716666667,
+      "confidence": "area",
+      "basis": "Jack (October 3, 2026) was at St Peter's Basilica on 21 April 2025 and did not say where this frame was taken; the Vatican, area only, from his phone photograph under the dome on 14 April (IMG_1763's GPS), to two decimals",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
+    },
+    {
+      "file": "By Location/2025 Abroad/Israel - Jerusalem and Tel Aviv/2025-02-08/DSC_7346__1AB861B3-C59A-44BA-B59E-E25BD23427E7.jpeg",
+      "lat": 31.7783432,
+      "lon": 35.2297942,
+      "confidence": "area",
+      "basis": "The room brief puts this frame in the Church of the Holy Sepulchre, a part Jack approved (October 3, 2026); pinned at the church, OpenStreetMap way 1022672085, area only",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
+    },
+    {
+      "file": "By Location/2025 Abroad/Israel - Jerusalem and Tel Aviv/2025-02-07/DSC_7209-Enhanced-NR__400D19C5-2014-4428-A114-EEEB6640883F.jpeg",
+      "lat": 31.7783432,
+      "lon": 35.2297942,
+      "confidence": "area",
+      "basis": "The room brief puts this frame in the Church of the Holy Sepulchre, a part Jack approved (October 3, 2026); pinned at the church, OpenStreetMap way 1022672085, area only",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
+    },
+    {
+      "file": "By Location/2025 Abroad/Israel - Jerusalem and Tel Aviv/2025-02-07/DSC_7198-Enhanced-NR__8289FFAB-5962-496F-B841-72A5B45AF310.jpeg",
+      "lat": 31.7783432,
+      "lon": 35.2297942,
+      "confidence": "area",
+      "basis": "The room brief puts this frame in the Church of the Holy Sepulchre, a part Jack approved (October 3, 2026); pinned at the church, OpenStreetMap way 1022672085, area only",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
+    },
+    {
+      "file": "By Location/2025 Abroad/Israel - Jerusalem and Tel Aviv/2025-02-07/DSC_7192__DDAA6E19-60C2-4F55-9799-4EA0E3F18781.jpeg",
+      "lat": 31.7783432,
+      "lon": 35.2297942,
+      "confidence": "area",
+      "basis": "The room brief puts this frame in the Church of the Holy Sepulchre, a part Jack approved (October 3, 2026); pinned at the church, OpenStreetMap way 1022672085, area only",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
+    },
+    {
+      "file": "By Location/2025 Abroad/Israel - Jerusalem and Tel Aviv/2025-02-08/DSC_7419__2EEDE4D2-514B-4941-868C-63240EE0CD98.jpeg",
+      "lat": 31.7783432,
+      "lon": 35.2297942,
+      "confidence": "area",
+      "basis": "The room brief puts this frame in the Church of the Holy Sepulchre, a part Jack approved (October 3, 2026); pinned at the church, OpenStreetMap way 1022672085, area only",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
+    },
+    {
+      "file": "By Location/2025 Abroad/Israel - Jerusalem and Tel Aviv/2025-02-07/DSC_7157__4BFCB3A9-6375-45D0-A603-C06051713D25.jpeg",
+      "lat": 31.7763552,
+      "lon": 35.2339802,
+      "confidence": "area",
+      "basis": "The room brief puts this frame at the Western Wall, a part Jack approved (October 3, 2026); pinned at the Western Wall plaza, OpenStreetMap way 26492734, area only",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
+    },
+    {
+      "file": "By Location/2025 Abroad/Israel - Jerusalem and Tel Aviv/2025-02-09/DSC_7556__1CDAD57F-6C67-4964-8EC9-EA99281A06EA.jpeg",
+      "lat": 31.7763552,
+      "lon": 35.2339802,
+      "confidence": "area",
+      "basis": "The room brief puts this frame at the Western Wall, a part Jack approved (October 3, 2026); pinned at the Western Wall plaza, OpenStreetMap way 26492734, area only",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
+    },
+    {
+      "file": "By Location/2025 Abroad/Israel - Jerusalem and Tel Aviv/2025-02-07/DSC_7140__E42CE6F1-8C0F-41A5-AF52-B96CE282A816.jpeg",
+      "lat": 31.7763552,
+      "lon": 35.2339802,
+      "confidence": "area",
+      "basis": "The room brief puts this frame at the Western Wall, a part Jack approved (October 3, 2026); pinned at the Western Wall plaza, OpenStreetMap way 26492734, area only",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
+    },
+    {
+      "file": "By Location/2025 Abroad/Israel - Jerusalem and Tel Aviv/2025-02-07/DSC_7030__C0C76602-4C92-482B-B9E9-4ED14ECCB23A.jpeg",
+      "lat": 31.7763552,
+      "lon": 35.2339802,
+      "confidence": "area",
+      "basis": "The room brief puts this frame at the Western Wall, a part Jack approved (October 3, 2026); pinned at the Western Wall plaza, OpenStreetMap way 26492734, area only",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
+    },
+    {
+      "file": "By Location/2025 Abroad/Israel - Jerusalem and Tel Aviv/2025-02-07/DSC_7173__4B4FE980-7A06-4979-B172-0931AA393AA2.jpeg",
+      "lat": 31.7763552,
+      "lon": 35.2339802,
+      "confidence": "area",
+      "basis": "Jack (choices page, October 3, 2026): at the Western Wall; pinned at the Western Wall plaza, OpenStreetMap way 26492734, area only",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
+    },
+    {
+      "file": "By Location/2025 Abroad/Israel - Jerusalem and Tel Aviv/2025-02-09/DSC_7537__7F48489D-640F-4F23-80DE-BF2D20DDE299.jpeg",
+      "lat": 31.7797104,
+      "lon": 35.2339525,
+      "confidence": "area",
+      "basis": "Jack (choices page, October 3, 2026): the market in the Muslim Quarter; the centre of the bounds of OpenStreetMap relation 5862585, area only",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
+    },
+    {
+      "file": "@exports/rome-first/DSC_6992_camera.jpg",
+      "lat": 41.9022286,
+      "lon": 12.4573576,
+      "confidence": "area",
+      "basis": "Jack (October 3, 2026): Palm Sunday at the Vatican on his first Rome visit; the frame shows the Mass in St Peter's Square; pinned at the square, OpenStreetMap relation 10044166, area only",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
+    },
+    {
+      "file": "@exports/rome-first/DSC_6834_camera.jpg",
+      "lat": 41.9022286,
+      "lon": 12.4573576,
+      "confidence": "area",
+      "basis": "Jack (October 3, 2026): Palm Sunday at the Vatican on his first Rome visit; the frame shows the Mass in St Peter's Square; pinned at the square, OpenStreetMap relation 10044166, area only",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
+    },
+    {
+      "file": "@exports/rome-first/DSC_6838_camera.jpg",
+      "lat": 41.9022286,
+      "lon": 12.4573576,
+      "confidence": "area",
+      "basis": "Jack (October 3, 2026): Palm Sunday at the Vatican on his first Rome visit; the frame shows the Mass in St Peter's Square; pinned at the square, OpenStreetMap relation 10044166, area only",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
+    },
+    {
+      "file": "@exports/rome-first/DSC_6917_camera.jpg",
+      "lat": 41.9022286,
+      "lon": 12.4573576,
+      "confidence": "area",
+      "basis": "Jack (October 3, 2026): Palm Sunday at the Vatican on his first Rome visit; the frame shows the Mass in St Peter's Square; pinned at the square, OpenStreetMap relation 10044166, area only",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
+    },
+    {
+      "file": "@exports/rome-first/DSC_6943_camera.jpg",
+      "lat": 41.9022286,
+      "lon": 12.4573576,
+      "confidence": "area",
+      "basis": "Jack (October 3, 2026): Palm Sunday at the Vatican on his first Rome visit; the frame shows the Mass in St Peter's Square; pinned at the square, OpenStreetMap relation 10044166, area only",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
+    },
+    {
+      "file": "@exports/rome-first/DSC_6944_camera.jpg",
+      "lat": 41.9022286,
+      "lon": 12.4573576,
+      "confidence": "area",
+      "basis": "Jack (October 3, 2026): Palm Sunday at the Vatican on his first Rome visit; the frame shows the Mass in St Peter's Square; pinned at the square, OpenStreetMap relation 10044166, area only",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
+    },
+    {
+      "file": "By Location/2025 Abroad/Italy - Rome - April 12 to 14/2025-04-13/DSC_6925__22A0BB96-EB4D-4FB2-8D38-ECCDEC0E7127.jpg",
+      "lat": 41.9022286,
+      "lon": 12.4573576,
+      "confidence": "area",
+      "basis": "Jack (October 3, 2026): Palm Sunday at the Vatican on his first Rome visit; the frame shows the Mass in St Peter's Square; pinned at the square, OpenStreetMap relation 10044166, area only",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
+    },
+    {
+      "file": "By Location/2025 Abroad/Italy - Rome - April 12 to 14/2025-04-13/DSC_7038-2__12B02ECF-5C85-4F1F-A4AD-91AD6FC1FE08.jpg",
+      "lat": 41.9022286,
+      "lon": 12.4573576,
+      "confidence": "area",
+      "basis": "Jack (October 3, 2026): Palm Sunday at the Vatican on his first Rome visit; the frame shows the Mass in St Peter's Square; pinned at the square, OpenStreetMap relation 10044166, area only",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
+    },
+    {
+      "file": "@exports/rome-first/DSC_7086_camera.jpg",
+      "lat": 41.9022286,
+      "lon": 12.4573576,
+      "confidence": "area",
+      "basis": "Jack (October 3, 2026): Palm Sunday at the Vatican on his first Rome visit; the frame shows the Mass in St Peter's Square; pinned at the square, OpenStreetMap relation 10044166, area only",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
+    },
+    {
+      "file": "By Location/2025 Abroad/Italy - Rome - April 12 to 14/2025-04-13/DSC_7093__8A1E8250-F9B3-4C3D-A166-57F6F7020A46.jpg",
+      "lat": 41.9022286,
+      "lon": 12.4573576,
+      "confidence": "area",
+      "basis": "Jack (October 3, 2026): Palm Sunday at the Vatican on his first Rome visit; the frame shows the Mass in St Peter's Square; pinned at the square, OpenStreetMap relation 10044166, area only",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
+    },
+    {
+      "file": "@exports/rome-first/DSC_7143_camera.jpg",
+      "lat": 41.9021559,
+      "lon": 12.4533723,
+      "confidence": "area",
+      "basis": "Jack (October 3, 2026): on his first Rome visit he climbed St Peter's dome; the frame was taken inside it or from its top; pinned at the dome, OpenStreetMap way 117968816, area only",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
+    },
+    {
+      "file": "@exports/rome-first/DSC_7158_camera.jpg",
+      "lat": 41.9021559,
+      "lon": 12.4533723,
+      "confidence": "area",
+      "basis": "Jack (October 3, 2026): on his first Rome visit he climbed St Peter's dome; the frame was taken inside it or from its top; pinned at the dome, OpenStreetMap way 117968816, area only",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
+    },
+    {
+      "file": "@exports/rome-first/DSC_7159_camera.jpg",
+      "lat": 41.9021559,
+      "lon": 12.4533723,
+      "confidence": "area",
+      "basis": "Jack (October 3, 2026): on his first Rome visit he climbed St Peter's dome; the frame was taken inside it or from its top; pinned at the dome, OpenStreetMap way 117968816, area only",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
+    },
+    {
+      "file": "@exports/rome-first/DSC_7194_camera.jpg",
+      "lat": 41.9031489,
+      "lon": 12.450007,
+      "confidence": "area",
+      "basis": "Jack (choices page, October 3, 2026): taken from the Vatican Gardens; the gardens have no single OpenStreetMap object, so the point is the middle of its named gardens (ways 111978510, 112956297, 113159729, 120654784, 212488877), area only",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
+    },
+    {
+      "file": "@exports/rome-first/DSC_7201_camera.jpg",
+      "lat": 41.9065922,
+      "lon": 12.4540476,
+      "confidence": "area",
+      "basis": "Jack was at the Vatican on 14 April 2025 (October 3, 2026) and did not name this stair; it is the Vatican Museums' double-spiral stair by Giuseppe Momo (1932), identified from the frame: its octagonal skylight matches Wikimedia Commons File:0 Verri\u00e8re de l'escalier en double spirale - Mus\u00e9e du Vatican.JPG; pinned at OpenStreetMap node 8123195389, area only",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
+    },
+    {
+      "file": "@exports/rome-first/DSC_7117_camera.jpg",
+      "lat": 41.9011469,
+      "lon": 12.4643464,
+      "confidence": "area",
+      "basis": "Jack was in Rome on 13 April 2025 (October 3, 2026) and did not name this bridge; it is the Ponte Sant'Angelo, identified from the frame (five arches, statues on the piers, Castel Sant'Angelo at its north end) against Wikimedia Commons File:Sant'Angelo bridge, dusk, Rome, Italy.jpg, which shows its other face; seen from the next bridge downstream, OpenStreetMap way 25752479, about 630 feet away, area only",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
+    },
+    {
+      "file": "By Location/2025 Abroad/Italy - Florence/2025-02-15/DSC_7682__C7F0C1E3-27E0-45E0-A522-8E6B6FF8D7C3.jpeg",
+      "lat": 43.7728498,
+      "lon": 11.2556964,
+      "confidence": "area",
+      "basis": "Jack (choices page, October 3, 2026): in Florence he climbed the bell tower only, and this frame was taken from it; pinned at Giotto's bell tower, OpenStreetMap way 251650632, area only",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
+    },
+    {
+      "file": "By Location/2025 Abroad/Italy - Florence/2025-02-15/DSC_7666__9DCD7B74-FB9D-4FBF-B5E1-E83FE37DC19C.jpeg",
+      "lat": 43.7728498,
+      "lon": 11.2556964,
+      "confidence": "area",
+      "basis": "Jack (choices page, October 3, 2026): in Florence he climbed the bell tower only, and this frame was taken from it; pinned at Giotto's bell tower, OpenStreetMap way 251650632, area only",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
+    },
+    {
+      "file": "By Location/2025 Abroad/Italy - Florence/2025-02-15/DSC_7672__5F8F49DB-CC89-4EFC-814A-21F726A54FFA.jpeg",
+      "lat": 43.7728498,
+      "lon": 11.2556964,
+      "confidence": "area",
+      "basis": "Jack (choices page, October 3, 2026): in Florence he climbed the bell tower only, and this frame was taken from it; pinned at Giotto's bell tower, OpenStreetMap way 251650632, area only",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
+    },
+    {
+      "file": "By Location/2025 Abroad/Italy - Florence/2025-02-15/DSC_7703__60990077-A410-4EB8-9A3F-BAE329301611.jpeg",
+      "lat": 43.7731186,
+      "lon": 11.2565716,
+      "confidence": "area",
+      "basis": "Jack (choices page, October 3, 2026) climbed only the bell tower; this frame looks up at the cathedral from the ground, so it was taken in the Piazza del Duomo, OpenStreetMap relation 310421, area only",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
+    },
+    {
+      "file": "By Location/2025 Abroad/Italy - Florence/2025-02-15/DSC_7715__213F19D5-2AB3-4920-965E-96FCFE431BA4.jpeg",
+      "lat": 43.7731186,
+      "lon": 11.2565716,
+      "confidence": "area",
+      "basis": "Jack (choices page, October 3, 2026) climbed only the bell tower; this frame looks up at the cathedral from the ground, so it was taken in the Piazza del Duomo, OpenStreetMap relation 310421, area only",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
+    },
+    {
+      "file": "By Location/2025 Abroad/Austria - Vienna/2025-02-03/DSC_6727__337D6CEC-21D5-4FE3-A2F8-E9D457EE6FCA.JPG",
+      "lat": 48.2085804,
+      "lon": 16.3729832,
+      "confidence": "area",
+      "basis": "Jack (choices page, October 3, 2026) chose the busker outside the Stephansdom for this room; pinned at the Stephansplatz, OpenStreetMap relation 152813, area only",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
+    },
+    {
+      "file": "By Location/2025 Abroad/Austria - Vienna/2025-03-31/IMG_3393__8CEB9D85-1A40-454F-9C30-4F34FD696CFE.TIF",
+      "lat": 48.1925562,
+      "lon": 16.3811762,
+      "confidence": "area",
+      "basis": "Jack (October 3, 2026): the nun in the Belvedere; pinned at the Belvedere garden, OpenStreetMap relation 7000697, area only",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
+    },
+    {
+      "file": "@exports/mallorca/DSC_6721_camera.jpg",
+      "lat": 39.5659821,
+      "lon": 2.6490979,
+      "confidence": "area",
+      "basis": "Jack named it as the Mallorca cathedral (sort page, October 3, 2026); the cathedral is seen across the water of the Parc de la Mar, so the point is the park, OpenStreetMap relation 9958676, area only",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
+    },
+    {
+      "file": "By Location/2025 Abroad/Belgium - Brussels/2025-01-24/DSC_6267__412B4247-34CC-47D8-82F0-39120A76EABB.JPG",
+      "lat": 50.8478441,
+      "lon": 4.3600518,
+      "confidence": "area",
+      "basis": "Jack (choices page, October 3, 2026) chose the Brussels cathedral steps for this room; pinned at the Cathedral of St Michael and St Gudula, OpenStreetMap way 13431536, area only",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-03"
+    }
+  ]
+}

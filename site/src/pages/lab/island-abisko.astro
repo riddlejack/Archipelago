@@ -1,0 +1,156 @@
+---
+// Lab: the Abisko island on the shared island engine (site/src/islands, manual in types.ts; the island is
+// site/src/islands/abisko/def.ts). A bare page: the void, the slab under its aurora, and the island's one line
+// of words. The body never scrolls.
+//   ?cut=shore|shore60|fells   the true-scale shore (66 m), the 60 m shore of rounds one and two, or the shore with
+//                      the skyline squeezed onto its rim; grow|grow640|grow800, the 66 m shore as an inset in a slab
+//                      grown on its lake sides to 700, 640 or 800 m (round four; from data/grow*.json when written)
+//   ?snow=a|b          the snow's two looks
+//   ?g=<minutes>|brightest|quietest   where the record starts, replayed minutes along the four nights
+//   ?hold              hold the record there
+//   ?dogs=0            leave the sled team out (it crosses once on arrival and on a click on the ice)
+//   ?view=vantage|tree start at a free view (window.__abisko.vantage() and .tree() go there later)
+//   ?view=descend      run the descent 3 seconds after mount (window.__abisko.descend() and .ascend() later)
+//   ?arrival=cut|cloud Enter lined up on the cover photograph and cut to it, or round two's cloud bank closing over it
+//                      (the default is def.ts ARRIVAL; ?descent=literal is the engine's uncovered descent)
+// and the engine's own switches (?webgl, ?tier=0..4, ?rate=60, ?governor, ?orbit=a|b, ?aa=).
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="data:," />
+    <title>Island: Abisko (lab)</title>
+    <style is:global>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        overscroll-behavior: none;
+        background: #0b0d10;
+      }
+      #island {
+        position: fixed;
+        inset: 0;
+        overflow: hidden;
+        touch-action: none;
+        cursor: grab;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      #island:active {
+        cursor: grabbing;
+      }
+      .glance {
+        position: fixed;
+        left: 40px;
+        bottom: 34px;
+        z-index: 1;
+        margin: 0;
+        color: #cfd8d2;
+        font:
+          15px/1.4 ui-serif,
+          Georgia,
+          serif;
+        letter-spacing: 0.01em;
+        pointer-events: none;
+      }
+      .glance small {
+        display: block;
+        min-height: 1.4em;
+        margin-top: 4px;
+        color: #7f8c86;
+        font:
+          12px/1.4 ui-monospace,
+          Menlo,
+          monospace;
+        letter-spacing: 0;
+      }
+      /* the toy's prompt (the room's own words): in the void beside the lake, gone at the first click on the ice */
+      .call {
+        position: fixed;
+        left: 40px;
+        bottom: 96px;
+        margin: 0;
+        color: #e4ece7;
+        font: 28px/1.2 ui-serif, Georgia, serif;
+        letter-spacing: 0.005em;
+        opacity: 0;
+        transition: opacity 0.6s ease;
+        pointer-events: none;
+      }
+      .call[data-on] {
+        opacity: 0.94;
+      }
+      .call[data-gone] {
+        opacity: 0;
+        transition-duration: 0.3s;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="island"></div>
+    <p class="call" data-island-call data-announce>Click the ice</p>
+    <p class="glance">The aurora as recorded at Abisko, 20 to 24 March 2025.<small data-island-minute></small></p>
+    <script>
+      import { mountIsland } from '../../islands/index';
+      import { abiskoDef, type AbiskoChecks } from '../../islands/abisko/def';
+
+      const q = new URLSearchParams(location.search);
+      const host = document.getElementById('island');
+      const minute = document.querySelector<HTMLElement>('[data-island-minute]');
+
+      const gq = q.get('g');
+      const view = q.get('view');
+      const def = abiskoDef({
+        cut: (['fells', 'shore', 'shore60', 'shore100', 'grow', 'grow640', 'grow800'] as const).find((c) => c === q.get('cut')) ?? 'shore100',
+        snow: q.get('snow') === 'b' ? 'b' : 'a',
+        g: gq === 'brightest' || gq === 'quietest' ? gq : gq && !Number.isNaN(Number(gq)) ? Number(gq) : undefined,
+        hold: q.has('hold'),
+        view: view === 'vantage' || view === 'tree' ? view : undefined,
+        dogs: q.get('dogs') !== '0',
+        arrival: q.get('arrival') === 'cut' ? 'cut' : q.get('arrival') === 'cloud' ? 'cloud' : undefined,
+      });
+
+      if (host) {
+        mountIsland(host, def)
+          .then((handle) => {
+            const a = def.abisko;
+            const call = document.querySelector<HTMLElement>('[data-island-call]');
+            setTimeout(() => call?.setAttribute('data-on', ''), 1200);
+            handle.onPick((e) => {
+              if (e.type === 'up' && a.click(e.point)) call?.setAttribute('data-gone', '');
+            });
+            const checks: Pick<AbiskoChecks, 'setG' | 'label' | 'extremes' | 'vantage' | 'tree' | 'views' | 'lightMoves' | 'runDogs' | 'descend' | 'ascend' | 'covered' | 'descentState' | 'arrival'> = {
+              setG: (g, hold = true) => a.setG(g, hold),
+              label: a.label,
+              extremes: a.extremes,
+              vantage: a.vantage,
+              tree: a.tree,
+              views: a.views,
+              lightMoves: a.lightMoves,
+              runDogs: a.runDogs,
+              descend: a.descend,
+              ascend: a.ascend,
+              covered: a.covered,
+              descentState: a.descentState,
+              arrival: a.arrival,
+            };
+            if (view === 'descend') setTimeout(() => void a.descend(), 3000);
+            (window as unknown as { __abisko?: typeof checks }).__abisko = checks;
+            const say = (): void => {
+              if (minute) minute.textContent = a.label();
+            };
+            say();
+            setInterval(say, 500);
+          })
+          .catch((e) => console.error(e));
+      }
+    </script>
+  </body>
+</html>

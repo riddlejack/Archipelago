@@ -1,0 +1,208 @@
+---
+// Lab: Holy Cities, the street part of the room, second round. Four grounds seen looking down, each one real surface
+// under its real light: the Old City's paving under slats of sun, the river in Rome through sunset into dusk, winter
+// grass in Florence under the shadows of bare trees, the Belvedere's gravel under cloud. Module:
+// photography/holy-cities/_street.ts (what is drawn from what, and what is estimated, is in its header and its
+// modules'). This page stands in for the room: an empty rail column, the photograph column, a screen of pale marble
+// tone above (the stand-in for Florence's wall, marked), the way in's track with its title, each place's rows from the
+// site's own content with one band of open ground in Jerusalem and in Florence, the gaps the grounds change in, and
+// the sheet the grounds are painted into, lying under all of it.
+//   ?place=lane|rome|florence|vienna and ?way=<screens> scroll there, ?t=<s> pins the clock, ?photo=<id> the minute,
+//   ?dusk=0|1 the dusk, ?px=<n> the tiles' pixels per CSS pixel, ?tier=0..4.
+import { content, srcset } from '../../lib/content';
+import { PHOTO, HOLD, type PhotoName } from '../photography/holy-cities/_room';
+import { sunTable } from '../photography/holy-cities/_sun-table';
+import { STREET_WAY, STREET_GAPS, STREET_EDGES, STREET_DATED } from '../photography/holy-cities/_street';
+
+const byId = new Map(content.photos.map((p) => [p.id, p]));
+const held = new Set<string>(HOLD);
+const places: { id: string; rows: PhotoName[][]; band?: number }[] = [
+  { id: 'old-city', rows: [['twoMenAtStall', 'heartOfRoses'], ['greenCart', 'marketChildren', 'breadSeller', 'outOfGate'], ['tealRobe', 'handsRaised', 'blueScarf', 'policeman']], band: 0 },
+  { id: 'rome-street', rows: [['bridgeAtDusk', 'doorways']] },
+  { id: 'florence-street', rows: [['twoMenOnGrass', 'redCap'], ['accordion', 'riverWall', 'weddingCouple']], band: 0 },
+  { id: 'vienna', rows: [['nunAtBelvedere', 'busker']] },
+];
+const built = places.map((pl) => ({
+  ...pl,
+  rows: pl.rows.map((names) => {
+    const cells = names.filter((n) => !held.has(n)).map((n) => {
+      const p = byId.get(PHOTO[n])!;
+      const largest = [...p.renditions.sizes].sort((a, b) => b.w - a.w)[0];
+      return { id: p.id, alt: p.title ?? p.place, w: p.width, h: p.height, ar: p.width / p.height, hex: p.renditions.lqip_hex, srcset: srcset(p, 'webp'), src: largest.webp };
+    });
+    return { cells, sum: cells.reduce((a, c) => a + c.ar, 0), n: cells.length };
+  }),
+}));
+const sections = new Set(places.map((p) => p.id));
+const suns: Record<string, { utc: string; azimuth: number; altitude: number; section: string }> = {};
+for (const s of sunTable()) if (sections.has(s.section)) suns[s.id] = { utc: s.utc, azimuth: s.azimuth, altitude: s.altitude, section: s.section };
+// the title's dates, from the frames themselves: the earliest and latest months, and Florence's days
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const days = sunTable().filter((s) => sections.has(s.section)).map((s) => s.date).sort();
+const span = `${MONTHS[Number(days[0].slice(5, 7)) - 1]} to ${MONTHS[Number(days[days.length - 1].slice(5, 7)) - 1]} ${days[0].slice(0, 4)}`;
+const flo = sunTable().filter((s) => s.section === 'florence-street').map((s) => s.date).sort();
+const floLine = `${Number(flo[0].slice(8))} to ${Number(flo[flo.length - 1].slice(8))} ${MONTHS[Number(flo[0].slice(5, 7)) - 1]} ${flo[0].slice(0, 4)}`;
+const gaps: Record<string, number> = { 'rome-street': STREET_GAPS.rome, 'florence-street': STREET_GAPS.florence, vienna: STREET_GAPS.vienna };
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="light" />
+    <title>Holy Cities: the street (lab)</title>
+    <link rel="icon" href="data:," />
+    <style is:global>
+      html, body { margin: 0; background: rgb(236, 231, 220); } /* STREET_MARBLE */
+      body { font: 400 14px/1.5 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif; color: #14110e; }
+      astro-dev-toolbar { display: none !important; }
+      /* the sheet the grounds are painted into: under the street's sections, from the way in's top to the page's foot */
+      .street-ground { position: absolute; left: 0; right: 0; top: 110vh; bottom: 0; z-index: -1; pointer-events: none; }
+      .room { --rail: clamp(240px, 15vw, 300px); position: relative; z-index: 1; display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); }
+      .rail, .scroll { min-width: 0; }
+      .from { height: 110vh; box-sizing: border-box; padding: 24px; }
+      .from p { margin: 0 0 12px; max-width: 62em; font: 400 13px/1.55 ui-sans-serif, system-ui, -apple-system, sans-serif; color: #1c1915; }
+      .from p:first-child { font-weight: 600; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; }
+      .pass { position: relative; }
+      /* The title: pinned over the paving, dark ink straight on the stone; nothing behind it. */
+      .pt-track { position: absolute; inset: 0; box-sizing: border-box; padding: 0 24px; pointer-events: none; }
+      .pt {
+        position: sticky; top: clamp(40px, 9vh, 116px);
+        max-width: min(372px, 18.6vw);
+        color: #14110e;
+        opacity: var(--k, 0);
+        visibility: hidden;
+        transition: opacity 360ms ease, visibility 0s linear 360ms;
+      }
+      .pt[data-live] { visibility: visible; transition: opacity 360ms ease, visibility 0s; }
+      @media (prefers-reduced-motion: reduce) { .pt, .pt[data-live] { transition: none; } }
+      .pt__heading { margin: 0 0 14px; font: 400 clamp(38px, 3.5vw, 70px)/1.02 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; letter-spacing: -0.01em; }
+      .pt__kicker { margin: 0 0 16px; font: 600 13px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif; letter-spacing: 0.12em; text-transform: uppercase; }
+      .pt__line { margin: 0; font: 500 clamp(16px, 1.02vw, 20px)/1.45 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; }
+      .pt__line + .pt__line { margin-top: 0.55em; }
+      .row { display: flex; align-items: flex-start; gap: 12px; box-sizing: border-box; width: 100%; margin: 12px 0 0; padding: 0 24px; }
+      .row__cell { flex: var(--grow) 1 0; min-width: 0; margin: 0; }
+      .row__cell img { display: block; width: 100%; height: auto; }
+      .band { height: 62vh; margin-top: 12px; }
+      .gap { position: relative; }
+      .dated { position: absolute; left: 124px; margin: 0; font: 600 13px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif; letter-spacing: 0.1em; text-transform: uppercase; color: #14110e; }
+      .foot { height: 85vh; }
+      @media (max-width: 899px) {
+        .room { grid-template-columns: minmax(0, 1fr); }
+        .rail { display: none; }
+        .row, .pt-track { padding: 0 16px; }
+        .pt { max-width: 70vw; }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="room">
+      <div class="street-ground" data-street-ground data-suns={JSON.stringify(suns)} data-edges={JSON.stringify(STREET_EDGES)}></div>
+      <aside class="rail" aria-hidden="true"></aside>
+      <div class="scroll">
+        <div class="from">
+          <p>Stand-in: the pale marble of Florence's Duomo ends here (lab page only)</p>
+          <p>Lab colophon. The sun's direction and height are computed for each photograph's place and corrected minute (NOAA's solar equations, checked against the US Naval Observatory). The cloud over Jerusalem on 7 to 9 February 2025 and over Vienna on 31 March 2025 is modelled (ERA5 through Open-Meteo's archive), not measured. Rome's evening is the computed sun for 13 April 2025 from before sunset (19:49) to the end of civil dusk (20:18). The paving, the water, the grass and the gravel are drawn from the ground in my photographs below, paler than they were; the scale, the awnings and lamps, the trees, the puddles and which way each view faces are estimated.</p>
+        </div>
+        <section class="pass" id="street" aria-label="The street: the way down into the lane" style={`height:${STREET_WAY * 100}vh`}>
+          <div class="pt-track">
+            <div class="pt" data-announce data-street-title style="--k:0">
+              <h2 class="pt__heading">The street</h2>
+              <p class="pt__kicker">Jerusalem, Rome, Florence, Vienna · {span}</p>
+              <p class="pt__line">The light on these streets is drawn live in JavaScript, each place at the sun's height for the minute of my photographs there.</p>
+              <p class="pt__line">Move the pointer: the lamps' shadows swing and the dust stirs. Further down it rings the water, moves the branches' shadows and brings a patch of sun.</p>
+            </div>
+          </div>
+        </section>
+        {built.map((pl) => (
+          <>
+            {gaps[pl.id] && (
+              <div class="gap" data-gap={pl.id} style={`height:${gaps[pl.id] * 100}vh`} aria-hidden={pl.id === 'florence-street' ? undefined : 'true'}>
+                {pl.id === 'florence-street' && <p class="dated" style={`top:${STREET_DATED * 100}%`}>Back to February: Florence, {floLine}</p>}
+              </div>
+            )}
+            <section class="photos" id={pl.id}>
+              {pl.rows.map((r, i) => (
+                <>
+                  <div class="row" style={i === 0 ? 'margin-top:0' : undefined}>
+                    {r.cells.map((c) => (
+                      <figure class="row__cell" style={`--grow: ${c.ar}`} data-photo={c.id}>
+                        <img src={c.src} srcset={c.srcset} sizes={`(max-width: 899px) 100vw, ${Math.round((c.ar / r.sum) * 84)}vw`} width={c.w} height={c.h} alt={c.alt} style={`background:${c.hex}`} />
+                      </figure>
+                    ))}
+                  </div>
+                  {pl.band === i && <div class="band" data-band aria-hidden="true"></div>}
+                </>
+              ))}
+            </section>
+          </>
+        ))}
+        <div class="foot" aria-hidden="true"></div>
+      </div>
+    </main>
+    <script>
+      import { mountStreet, STREET_TITLE } from '../photography/holy-cities/_street';
+
+      const host = document.querySelector<HTMLElement>('[data-street-ground]')!;
+      const pass = document.querySelector<HTMLElement>('.pass')!;
+      const title = document.querySelector<HTMLElement>('[data-street-title]')!;
+      const gap = (id: string) => document.querySelector<HTMLElement>(`[data-gap="${id}"]`)!;
+      const gapRome = gap('rome-street'), gapFlorence = gap('florence-street'), gapVienna = gap('vienna');
+      const images = [...document.querySelectorAll<HTMLImageElement>('[data-photo] img')];
+      const rowEls = [...document.querySelectorAll<HTMLElement>('.row')];
+      const suns = JSON.parse(host.dataset.suns ?? '{}');
+
+      /** How far the top of the way in's track has come up from the window's foot, in screens. */
+      const way = () => (innerHeight - pass.getBoundingClientRect().top) / innerHeight;
+      const share = JSON.parse(host.dataset.edges ?? '{}');
+      /** Where a gap's change of ground is, in px below the sheet's top. */
+      const edge = (el: HTMLElement, k: number) => el.offsetTop - host.offsetTop + k * el.offsetHeight;
+      let titleOn = false;
+      // the photograph in view: the row nearest the window's middle, and within it the cell its passing has reached
+      // (the room's own caption logic takes this over when the scene is mounted there)
+      const photo = (): string | null => {
+        let best: string | null = null, bestD = Infinity;
+        for (const row of rowEls) {
+          const r = row.getBoundingClientRect();
+          if (r.bottom < innerHeight * 0.1 || r.top > innerHeight * 0.9) continue;
+          const mid = (r.top + r.bottom) / 2;
+          const d = Math.abs(mid - innerHeight / 2);
+          if (d < bestD) {
+            bestD = d;
+            const cells = [...row.querySelectorAll<HTMLElement>('[data-photo]')];
+            const along = Math.min(0.999, Math.max(0, (innerHeight * 0.9 - mid) / (innerHeight * 0.8)));
+            best = cells[Math.floor(along * cells.length)]?.dataset.photo ?? null;
+          }
+        }
+        return best;
+      };
+      const dated = document.querySelector<HTMLElement>('.dated');
+      const street = mountStreet(host, {
+        edges: () => ({ quay: edge(gapRome, share.rome), bank: edge(gapFlorence, share.florence), path: edge(gapVienna, share.vienna) }),
+        photo,
+        suns,
+        onInks: (inks) => { document.body.dataset.inks = inks; },
+        reportFrames: true,
+      });
+      (window as unknown as { __street: typeof street }).__street = street;
+
+      // the title: in or out by the scroll's place, never left half way; the fade runs on its own clock
+      const q = new URLSearchParams(location.search);
+      const setTitle = () => {
+        const s = way();
+        const on = !q.has('place') && s >= STREET_TITLE[0] && s <= STREET_TITLE[1];
+        if (on !== titleOn) {
+          titleOn = on;
+          title.style.setProperty('--k', on ? '1' : '0');
+          title.toggleAttribute('data-live', on);
+        }
+      };
+      setTitle();
+      addEventListener('scroll', setTitle, { passive: true });
+      addEventListener('resize', setTitle);
+      for (const im of images) if (!im.complete) im.addEventListener('load', () => street.render(), { once: true });
+      void dated;
+    </script>
+  </body>
+</html>

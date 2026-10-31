@@ -1,0 +1,220 @@
+{
+  "version": 0.6,
+  "generator": "Overpass API 0.7.62.11 87bfad18",
+  "osm3s": {
+    "timestamp_osm_base": "2026-09-30T04:29:51Z",
+    "copyright": "The data included in this document is from www.openstreetmap.org. The data is made available under ODbL."
+  },
+  "elements": [
+
+{
+  "type": "way",
+  "id": 3012119,
+  "timestamp": "2024-10-30T18:29:29Z",
+  "version": 12,
+  "changeset": 158554317,
+  "user": "makiwolf",
+  "uid": 11497792,
+  "bounds": {
+    "minlat": 47.5563809,
+    "minlon": 13.6430300,
+    "maxlat": 47.5603337,
+    "maxlon": 13.6450910
+  },
+  "nodes": [
+    14313436,
+    958304080,
+    945965532,
+    3956612253,
+    3956612254,
+    945965419,
+    958289707,
+    14313440
+  ],
+  "geometry": [
+    { "lat": 47.5563809, "lon": 13.6450910 },
+    { "lat": 47.5565142, "lon": 13.6450166 },
+    { "lat": 47.5581557, "lon": 13.6441496 },
+    { "lat": 47.5582857, "lon": 13.6440483 },
+    { "lat": 47.5584300, "lon": 13.6439763 },
+    { "lat": 47.5586313, "lon": 13.6439002 },
+    { "lat": 47.5601920, "lon": 13.6430986 },
+    { "lat": 47.5603337, "lon": 13.6430300 }
+  ],
+  "tags": {
+    "wikidata": "Q110063401",
+    "railway:traction": "cable",
+    "railway": "funicular",
+    "name": "Salzbergbahn",
+    "layer": "1",
+    "bridge": "yes",
+    "incline": "81%"
+  }
+},
+{
+  "type": "way",
+  "id": 81178718,
+  "timestamp": "2024-10-30T18:29:29Z",
+  "version": 3,
+  "changeset": 158554317,
+  "user": "makiwolf",
+  "uid": 11497792,
+  "bounds": {
+    "minlat": 47.5581557,
+    "minlon": 13.6439002,
+    "maxlat": 47.5586313,
+    "maxlon": 13.6441496
+  },
+  "nodes": [
+    945965532,
+    945965388,
+    945965521,
+    945965419
+  ],
+  "geometry": [
+    { "lat": 47.5581557, "lon": 13.6441496 },
+    { "lat": 47.5582748, "lon": 13.6441214 },
+    { "lat": 47.5584627, "lon": 13.6440335 },
+    { "lat": 47.5586313, "lon": 13.6439002 }
+  ],
+  "tags": {
+    "wikidata": "Q110063401",
+    "railway:traction": "cable",
+    "railway": "funicular",
+    "name": "Salzbergbahn",
+    "layer": "1",
+    "bridge": "yes",
+    "incline": "81%"
+  }
+},
+{
+  "type": "node",
+  "id": 14313436,
+  "lat": 47.5563809,
+  "lon": 13.6450910,
+  "timestamp": "2024-10-30T18:29:29Z",
+  "version": 12,
+  "changeset": 158554317,
+  "user": "makiwolf",
+  "uid": 11497792,
+  "tags": {
+    "aerialway": "station",
+    "wheelchair": "yes",
+    "public_transport": "station",
+    "addr:city": "Hallstatt",
+    "addr:country": "AT",
+    "addr:housenumber": "21",
+    "addr:postcode": "4830",
+    "addr:street": "Salzbergstraße",
+    "aerialway:access": "both",
+    "name": "Salzbergbahn Hallstatt"
+  }
+},
+{
+  "type": "node",
+  "id": 14313440,
+  "lat": 47.5603337,
+  "lon": 13.6430300,
+  "timestamp": "2024-10-30T18:29:29Z",
+  "version": 10,
+  "changeset": 158554317,
+  "user": "makiwolf",
+  "uid": 11497792,
+  "tags": {
+    "aerialway": "station",
+    "wheelchair": "yes",
+    "public_transport": "station",
+    "aerialway:access": "both"
+  }
+},
+{
+  "type": "node",
+  "id": 945965388,
+  "lat": 47.5582748,
+  "lon": 13.6441214,
+  "timestamp": "2017-05-11T07:51:37Z",
+  "version": 3,
+  "changeset": 48583781,
+  "user": "gosausee",
+  "uid": 110450
+},
+{
+  "type": "node",
+  "id": 945965419,
+  "lat": 47.5586313,
+  "lon": 13.6439002,
+  "timestamp": "2017-05-11T07:51:37Z",
+  "version": 3,
+  "changeset": 48583781,
+  "user": "gosausee",
+  "uid": 110450
+},
+{
+  "type": "node",
+  "id": 945965521,
+  "lat": 47.5584627,
+  "lon": 13.6440335,
+  "timestamp": "2017-05-11T07:51:37Z",
+  "version": 3,
+  "changeset": 48583781,
+  "user": "gosausee",
+  "uid": 110450
+},
+{
+  "type": "node",
+  "id": 945965532,
+  "lat": 47.5581557,
+  "lon": 13.6441496,
+  "timestamp": "2017-05-11T07:51:37Z",
+  "version": 3,
+  "changeset": 48583781,
+  "user": "gosausee",
+  "uid": 110450
+},
+{
+  "type": "node",
+  "id": 958289707,
+  "lat": 47.5601920,
+  "lon": 13.6430986,
+  "timestamp": "2016-10-17T14:11:47Z",
+  "version": 2,
+  "changeset": 42960706,
+  "user": "gosausee",
+  "uid": 110450
+},
+{
+  "type": "node",
+  "id": 958304080,
+  "lat": 47.5565142,
+  "lon": 13.6450166,
+  "timestamp": "2015-05-26T10:57:35Z",
+  "version": 2,
+  "changeset": 31468824,
+  "user": "tunnelbauer",
+  "uid": 47756
+},
+{
+  "type": "node",
+  "id": 3956612253,
+  "lat": 47.5582857,
+  "lon": 13.6440483,
+  "timestamp": "2017-05-11T07:51:38Z",
+  "version": 2,
+  "changeset": 48583781,
+  "user": "gosausee",
+  "uid": 110450
+},
+{
+  "type": "node",
+  "id": 3956612254,
+  "lat": 47.5584300,
+  "lon": 13.6439763,
+  "timestamp": "2017-05-11T07:51:38Z",
+  "version": 2,
+  "changeset": 48583781,
+  "user": "gosausee",
+  "uid": 110450
+}
+
+  ]
+}

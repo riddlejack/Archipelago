@@ -1,0 +1,186 @@
+---
+// Lab: Holy Cities, the scene that opens Florence (Brunelleschi's dome seen from the top of Giotto's bell tower through
+// the wire of its cage, on a February afternoon) and the ground of Florence's photographs (the cathedral's marble
+// cladding, a wall the photographs hang on). Module: photography/holy-cities/_duomo.ts (sources and what is
+// estimated are in its header). This page stands in for the room as it is from October 5, 2026: an empty rail column,
+// the photograph column, a screen of the room's plain day ground above (Rome's street, in the room), the scene's
+// track (DUOMO_SCREENS) with the title pinned in it, #florence's two rows and #florence-street's two rows from the
+// site's own content, then a plain dark stand-in for the room's gap into Elsewhere.
+//   ?t=<s> pins the clock, ?tier=0..4, ?calm=0..1 the marble's inlay. (The cage's wire is off: _duomo.ts, WIRE.)
+import { content, srcset } from '../../lib/content';
+import { PHOTO, type PhotoName } from '../photography/holy-cities/_room';
+import { sunOf } from '../photography/holy-cities/_sun-table';
+import { DUOMO_SCREENS } from '../photography/holy-cities/_duomo';
+
+const byId = new Map(content.photos.map((p) => [p.id, p]));
+const groups: { id: string; label: string | null; rows: PhotoName[][] }[] = [
+  { id: 'florence', label: null, rows: [['coupleInCage', 'domeFromAcross'], ['lantern', 'flank', 'duomoFacade']] },
+  { id: 'florence-street', label: 'Florence', rows: [['twoMenOnGrass', 'redCap'], ['accordion', 'riverWall', 'weddingCouple']] },
+];
+const built = groups.map((g) => ({
+  ...g,
+  rows: g.rows.map((names) => {
+    const cells = names.map((n) => {
+      const p = byId.get(PHOTO[n])!;
+      const largest = [...p.renditions.sizes].sort((a, b) => b.w - a.w)[0];
+      return { id: p.id, alt: p.title ?? p.place, w: p.width, h: p.height, ar: p.width / p.height, hex: p.renditions.lqip_hex, srcset: srcset(p, 'webp'), src: largest.webp };
+    });
+    return { cells, sum: cells.reduce((a, c) => a + c.ar, 0) };
+  }),
+}));
+const suns: Record<string, { utc: string; azimuth: number; altitude: number }> = {};
+for (const g of built) for (const r of g.rows) for (const c of r.cells) {
+  const s = sunOf(c.id);
+  if (s) suns[c.id] = { utc: s.utc, azimuth: s.azimuth, altitude: s.altitude };
+}
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="light" />
+    <title>Holy Cities: the Duomo, from the bell tower (lab)</title>
+    <link rel="icon" href="data:," />
+    <style is:global>
+      html, body { margin: 0; }
+      body { font: 400 14px/1.5 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif; color: #17120d; }
+      astro-dev-toolbar { display: none !important; }
+      /* the room's grid and its plain day ground (the room's dayGround), which the scene comes out of */
+      .room {
+        --ambient: oklch(0.885 0.028 82);
+        --rail: clamp(260px, 24vw, 340px);
+        position: relative;
+        overflow-x: clip;
+        display: grid; grid-template-columns: var(--rail) minmax(0, 1fr);
+        background: var(--ambient);
+      }
+      .duomo-ground { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+      .rail { position: relative; z-index: 2; min-width: 0; }
+      .scroll { position: relative; z-index: 1; min-width: 0; }
+      .scroll > * { position: relative; z-index: 1; }
+      /* as the room's sections: each of their children stacks over what is hung from the track */
+      section.visit { z-index: auto; }
+      section.visit > * { position: relative; z-index: 1; }
+      .from { height: 100vh; box-sizing: border-box; padding: 24px; }
+      .from p, .label { margin: 0; font: 600 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; }
+      .label { padding: 0 24px 16px; }
+      .pass { position: relative; z-index: 1; }
+      /* the title, as the room has it (.hc-title--duomo): pinned on the open sky left of the lantern, dark ink, nothing behind it */
+      .pt {
+        position: sticky; top: clamp(40px, 8vh, 104px);
+        margin: 0 24px;
+        max-width: min(590px, 33vw);
+        color: #10151b;
+        opacity: var(--k, 0);
+        visibility: hidden;
+        transition: opacity 380ms ease, visibility 0s linear 380ms;
+      }
+      .pt[data-live] { visibility: visible; transition: opacity 380ms ease, visibility 0s; }
+      @media (prefers-reduced-motion: reduce) { .pt, .pt[data-live] { transition: none; } }
+      .pt__kicker { margin: 0 0 14px; font: 600 13px/1.3 ui-sans-serif, system-ui, -apple-system, sans-serif; letter-spacing: 0.16em; text-transform: uppercase; }
+      .pt__heading { margin: 0 0 18px; font: 400 clamp(38px, 3.5vw, 70px)/1.02 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; letter-spacing: -0.01em; }
+      .pt__line { margin: 0; max-width: 34em; font: 500 clamp(17px, 1.05vw, 20px)/1.45 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; }
+      section.visit { padding: 0 0 120px; }
+      section.visit + section.visit { padding-top: 0; }
+      .row { display: flex; align-items: flex-start; gap: 12px; box-sizing: border-box; width: 100%; margin: 12px 0 0; padding: 0 24px; }
+      .pass + .row { margin-top: 108px; }
+      .row__cell { flex: var(--grow) 1 0; min-width: 0; margin: 0; }
+      .row__cell img { display: block; width: 100%; height: auto; }
+      .after { height: 100vh; background: #121619; }
+      @media (max-width: 959px) {
+        .room { grid-template-columns: minmax(0, 1fr); }
+        .rail { display: none; }
+        .row { padding: 0 16px; }
+        .pt { max-width: 80vw; margin: 0 16px; }
+      }
+      @media (max-width: 959px), (hover: none) { .ptr { display: none; } }
+    </style>
+  </head>
+  <body>
+    <main class="room">
+      <div class="duomo-ground" data-duomo-ground data-suns={JSON.stringify(suns)}></div>
+      <aside class="rail" aria-hidden="true"></aside>
+      <div class="scroll">
+        <div class="from"><p>Stand-in: the foot of Rome's street, on the room's plain day ground (lab page only)</p></div>
+        {built.map((g) => (
+          <section class="visit" id={g.id}>
+            {g.label && <p class="label">{g.label}</p>}
+            {g.id === 'florence' && (
+              <div class="pass" data-duomo-track style={`height:${DUOMO_SCREENS * 100}vh`}>
+                <div class="pt" data-duomo-title style="--k:0">
+                  <p class="pt__kicker">15 February 2025 · Florence</p>
+                  <h2 class="pt__heading">The Duomo, from the bell tower</h2>
+                </div>
+              </div>
+            )}
+            {g.rows.map((r) => (
+              <div class="row">
+                {r.cells.map((c) => (
+                  <figure class="row__cell" style={`--grow: ${c.ar}`} data-photo={c.id}>
+                    <img src={c.src} srcset={c.srcset} sizes={`(max-width: 959px) 100vw, ${Math.round((c.ar / r.sum) * 76)}vw`} width={c.w} height={c.h} alt={c.alt} style={`background:${c.hex}`} />
+                  </figure>
+                ))}
+              </div>
+            ))}
+          </section>
+        ))}
+        <div class="after"></div>
+      </div>
+    </main>
+    <script>
+      import { mountDuomo, DUOMO_TITLE_FROM, DUOMO_WALL_LEAD, type DuomoGeometry } from '../photography/holy-cities/_duomo';
+
+      const host = document.querySelector<HTMLElement>('[data-duomo-ground]')!;
+      const track = document.querySelector<HTMLElement>('[data-duomo-track]')!;
+      const street = document.querySelector<HTMLElement>('#florence-street')!;
+      const title = document.querySelector<HTMLElement>('[data-duomo-title]')!;
+      const images = [...document.querySelectorAll<HTMLImageElement>('[data-photo] img')];
+      const suns = JSON.parse(host.dataset.suns ?? '{}');
+      const desk = matchMedia('(min-width: 960px)');
+
+      let geo: DuomoGeometry = { trackTop: 0, trackLeft: 0, marbleTop: 0, marbleBottom: 0, rail: 0 };
+      let titleBottom = 0;
+      const read = () => {
+        const y = scrollY, t = track.getBoundingClientRect();
+        const first = Math.min(...images.map((im) => im.getBoundingClientRect().top)) + y;
+        geo = { trackTop: t.top + y, trackLeft: t.left, marbleTop: first - DUOMO_WALL_LEAD * innerHeight, marbleBottom: street.getBoundingClientRect().bottom + y, rail: desk.matches ? t.left : 0 };
+        titleBottom = (parseFloat(getComputedStyle(title).top) || 0) + title.getBoundingClientRect().height;
+      };
+      read();
+      const duomo = mountDuomo(host, {
+        track,
+        geometry: () => geo,
+        clear: () => images.map((im) => im.getBoundingClientRect()).filter((r) => r.bottom > 0 && r.top < innerHeight),
+        suns,
+        reportFrames: true,
+      });
+      (window as unknown as { __duomo: typeof duomo }).__duomo = duomo;
+
+      // the title: on from DUOMO_TITLE_FROM screens into the track until the cornice comes near its lines
+      let titleOn = false;
+      const setTitle = () => {
+        const s = (scrollY + innerHeight - geo.trackTop) / innerHeight;
+        const on = s >= DUOMO_TITLE_FROM && scrollY <= geo.marbleTop - titleBottom - 48;
+        if (on !== titleOn) {
+          titleOn = on;
+          title.style.setProperty('--k', on ? '1' : '0');
+          title.toggleAttribute('data-live', on);
+        }
+      };
+      const relayout = () => {
+        read();
+        duomo.relayout();
+        setTitle();
+      };
+      setTitle();
+      addEventListener('scroll', setTitle, { passive: true });
+      addEventListener('resize', relayout);
+      for (const im of images) if (!im.complete) im.addEventListener('load', relayout, { once: true });
+      // (the dev server lays its styles in after this script has first read the page)
+      addEventListener('load', relayout);
+      new ResizeObserver(relayout).observe(document.querySelector('.scroll')!);
+    </script>
+  </body>
+</html>

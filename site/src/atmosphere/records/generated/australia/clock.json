@@ -1,0 +1,52 @@
+{
+  "$comment": "Written by pipeline/australia_records.py; do not edit by hand.",
+  "room": "australia",
+  "camera": "NIKON D7500",
+  "camera_tag": "every D7500 frame of the trip carries OffsetTimeOriginal +01:00 (the camera set to Central European Time)",
+  "rule": "local time (AEDT, UTC+11) = camera time + 10 h; equivalently, the camera's own +01:00 tag already gives the right UTC, so the offset to apply is 0 s",
+  "checks": [
+    {
+      "camera_frame": "Untitled-29 (the gull)",
+      "camera_time": "2026-03-17 03:47:26 +01:00",
+      "utc": "02:47:26Z",
+      "phone": "IMG_1309, a companion's iPhone 17, GPS time 02:47:15Z on Gibson Steps beach",
+      "delta_s": 11,
+      "also": "IMG_8252, the same companion photographing Jack hunched over the camera at the gull, 13:47:59 local in Apple Photos (no EXIF in the local preview)"
+    },
+    {
+      "camera_frame": "Untitled-20",
+      "camera_time": "2026-03-17 05:26:32 +01:00",
+      "utc": "04:26:32Z",
+      "phone": "IMG_0934, a companion's iPhone 17 showing Jack on a friend's shoulders taking a photograph, 15:26:43 +11:00 (phone clock; no GPS in the shared copy)",
+      "delta_s": -11
+    },
+    {
+      "camera_frame": "Untitled-27 (the opener)",
+      "camera_time": "2026-03-17 04:21:33 +01:00",
+      "utc": "03:21:33Z",
+      "phone": "IMG_8260 and IMG_8261, GPS time 03:18:57Z and 03:19:02Z at the Twelve Apostles lookout",
+      "delta_s": null,
+      "note": "not the same moment: the camera frame is 2.5 minutes after the phone fixes at the lookout, which places it there but does not time it"
+    },
+    {
+      "camera_frame": "Untitled-10 (last coast frame)",
+      "camera_time": "2026-03-17 06:57:10 +01:00",
+      "utc": "05:57:10Z",
+      "phone": "IMG_0973, a companion's iPhone 17, 16:56:41 +11:00 (phone clock)",
+      "delta_s": 29,
+      "note": "the phone photograph is from the same stop, not of the same moment"
+    }
+  ],
+  "blue_mountains_day": "Jack's own phone frames at the falls carry GPS date and time 2026-03-19 05:28:38Z (IMG_4263) and 06:47:33Z (IMG_4264), at 33.727° S, 150.375° E: 4:28 pm and 5:47 pm AEDT on 19 March. The D7500 frames Untitled-9 and Untitled-8 read 2026-03-19 07:01 and 08:29 +01:00, i.e. 5:01 pm and 6:29 pm AEDT on 19 March. The Blue Mountains day is 19 March.",
+  "anchor_rule": "The pipeline's iPhone-anchor search (time.py) does not accept an offset for this trip: its best hypothesis, +32m49s with 15 anchors in 5 sessions, has a rival with 13 at +10m, short of the 2x the rule needs, because the companions' phones photographed through the whole afternoon. The checks above pair frames with phone photographs of the same moment by content, which the rule cannot. The manual entry overrides it for this trip.",
+  "proposed_entry": {
+    "trip": "australia",
+    "model": "NIKON D7500",
+    "make": "NIKON CORPORATION",
+    "offset_applied_s": 0,
+    "basis": "The camera was set to CET and wrote +01:00 on every frame; read through that tag its frames agree with the companions' phone photographs of the same moments to within 11 to 29 s (the gull, Gibson Steps beach; Untitled-20 and the shoulders photograph). Local time is the camera time plus ten hours.",
+    "confirmed_by": "Jack",
+    "confirmed_on": "2026-10-01",
+    "status": "written to clock-offsets.json on 2026-10-01: Jack told the orchestrator in chat to use the phone data to establish the times"
+  }
+}

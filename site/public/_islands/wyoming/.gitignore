@@ -1,0 +1,6 @@
+# Baked sheets are pipeline output (pipeline/wyoming_island.py); regenerate, do not commit.
+*.png
+*.webp
+*.bin
+# the strip's stills are the site's own (tools/ship/nav-loops.mjs), committed with their films
+!nav/*.webp

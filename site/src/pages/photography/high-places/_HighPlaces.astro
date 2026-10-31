@@ -1,0 +1,294 @@
+---
+// The High places room page (index.astro renders it): the scaffold the generated pieces are set into. The parts, rows
+// and slots are declared in _room.ts; the rail's lines are _Rail.astro. Each generated piece mounts in its named
+// slot without changing this page's structure: the slot's host is [data-slot="<name>"], empty and without height
+// until then.
+// Built so far: the lake act (#hallstatt and #hallstatt-february). Hold still fills the `hold-still` slot
+// (_HoldStill.astro) and the water ground lies under both sections from its foot (_lake.ts mounts the two lab pieces;
+// _WaterCall.astro is the water's own title). From Meteora on, the ground is still the plain live ambient.
+import Room from '../../../components/room/Room.astro';
+import ChapterRail from '../../../components/room/ChapterRail.astro';
+import SiteHead from '../../../components/SiteHead.astro';
+import { share } from '../../../lib/share';
+import { initialAmbient } from '../../../components/room/room';
+import { displayable } from '../../../lib/content';
+import StoryLake from './_StoryLake.astro';
+import HoldStill from './_HoldStill.astro';
+import StoryClimb from './_StoryClimb.astro';
+import NightLedger from './_NightLedger.astro';
+// Meteora (#meteora): the haze passage in the `mist` slot with the part's styles, and the drawn rock in the `rock`
+// slot (_meteora.ts mounts the two lab pieces; the rail's instrument is _RailSection.astro, run by _section.ts)
+import MeteoraMist from './_MeteoraMist.astro';
+import MeteoraRock from './_MeteoraRock.astro';
+import Rail from './_Rail.astro';
+import Colophon from './_Colophon.astro';
+// The afternoon of 27 April, the dusk and the climb, and the night to the foot of the page (#hallstatt-evening, #climb,
+// #colophon): the afternoon's title in the `evening-passage` slot, the lab's dusk-and-climb band in the `climb` slot
+// (_night.ts lays the afternoon's sky, mounts the band and holds its stage as the night behind what follows)
+import EveningCall from './_EveningCall.astro';
+import Night from './_Night.astro';
+import { CHAPTERS, FULL_SCREEN, OPENER_BAND, PHOTO, RAIL_LINE, SLOTS, TITLE, highPlacesRoom, roomPhotos } from './_room';
+
+const room = highPlacesRoom();
+const amb = initialAmbient(room, displayable().filter((p) => p.id === PHOTO.stack));
+const title = `${TITLE} · Photography · Jack Riddle`;
+// the full-screen photographs take the whole width of the column; every other block sits on the rows' edges
+const screenCss = `@media (min-width: 960px){${FULL_SCREEN.map((id) => `.room[data-room='high-places'] .visit > .photo[data-photo='${id}']`).join(',')}{padding:0}}`;
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <SiteHead share={share('high-places', title)} />
+    {/* the room is not painted until its arrival has been set (components/room/Room.astro, #arrival-ready) */}
+    <link rel="expect" href="#arrival-ready" blocking="render" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content={amb.hex} />
+    <title>{title}</title>
+    <style is:inline set:html={screenCss}></style>
+    {/* The room's switches of October 28, 2026, on the root before the first paint (the styles read them):
+        ?stack=on, the 68 frames building into the opening photograph (_HoldStill.astro, _lake.ts);
+        ?climbpace=1x, the dusk and the climb at their pace before (_Night.astro, lab/_high-places-climb.ts) */}
+    <script is:inline>
+      (function () {
+        var q = new URLSearchParams(location.search);
+        var r = document.documentElement;
+        if (q.get('stack') === 'on') r.dataset.hpStack = 'on';
+        if (q.get('climbpace') === '1x') r.dataset.hpClimbpace = '1x';
+      })();
+    </script>
+  </head>
+  <body style={`background:${amb.hex}`}>
+    <Room room={room} photos={roomPhotos()}>
+      <ChapterRail slot="chapters" chapters={CHAPTERS} opener={OPENER_BAND} foot="#colophon" follow={RAIL_LINE} list={RAIL_LINE} />
+      <HoldStill slot={SLOTS.holdStill} />
+      <MeteoraMist slot={SLOTS.mist} />
+      <MeteoraRock slot={SLOTS.rock} />
+      <EveningCall slot={SLOTS.eveningPassage} />
+      <Night slot={SLOTS.climb} />
+      <StoryLake slot="story-lake" />
+      <NightLedger slot="night-ledger" />
+      <StoryClimb slot="story-climb" />
+      <Rail slot="instrument" />
+      <Colophon slot="colophon" />
+    </Room>
+    <script>
+      import './_lake';
+      import './_meteora';
+      import './_section';
+      import './_night';
+    </script>
+  </body>
+</html>
+
+<style is:global>
+  html,
+  body {
+    margin: 0;
+  }
+  html {
+    color-scheme: dark;
+    -webkit-text-size-adjust: 100%;
+  }
+  /* The rail: the title, then this room's lines and (later) its instrument, then the caption. The visits list is
+     replaced by the room's own lines. */
+  .room[data-room='high-places'] .rail__visits {
+    display: none;
+  }
+  .room[data-room='high-places'] .rail__instrument {
+    display: block;
+  }
+  .room[data-room='high-places'] .rail__inner {
+    gap: 14px;
+  }
+
+  /* The column: every block on the rows' edges (24 px in), one 12 px gutter between neighbours. The full-screen
+     photographs span the whole column (the inline style above). A full-width photograph's signature is read in the
+     rail, as the rows' are. */
+  .room[data-room='high-places'] .visit > * + * {
+    margin-top: 12px;
+  }
+  @media (min-width: 960px) {
+    .room[data-room='high-places'] .visit > .photo {
+      box-sizing: border-box;
+      padding: 0 24px;
+    }
+    .room[data-room='high-places'] .visit > .photo .photo__stage {
+      width: 100%;
+    }
+    .room[data-room='high-places'] .visit > .photo .photo__caption {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      min-height: 0;
+      padding: 0;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    /* a row is as wide as the column whatever its height: never narrowed and centred */
+    .room[data-room='high-places'] .visit > .row {
+      width: 100%;
+    }
+  }
+  .room[data-room='high-places'] .visit {
+    padding-bottom: 12vh;
+  }
+  /* the labels over the Hallstatt parts in the same dark ink as Meteora's (Jack, October 5, 2026); the afternoon's
+     stands lower, where the lake's dark has gone out of the sky */
+  .room[data-room='high-places'] :is(#hallstatt-evening, #sunset) > h2.visit__label {
+    color: #0b1118;
+  }
+  .room[data-room='high-places'] #hallstatt-evening > h2.visit__label {
+    padding-top: 150px;
+  }
+  /* room under the alpenglow photograph for the pink to stay and the dusk to come down (Jack, October 5, 2026); two
+     thirds of a screen since October 28, 2026, when the dusk and the climb under it went twice as fast and two thirds
+     as long (_Night.astro), a whole screen with ?climbpace=1x */
+  .room[data-room='high-places'] #sunset {
+    padding-bottom: 67vh;
+  }
+  :root[data-hp-climbpace='1x'] .room[data-room='high-places'] #sunset {
+    padding-bottom: 100vh;
+  }
+  .room[data-room='high-places'] #colophon {
+    padding-bottom: 0;
+  }
+  /* a slot: no height and no gutter of its own until its piece is mounted */
+  .room[data-room='high-places'] .visit > .hp-slot:empty {
+    height: 0;
+    margin-top: 0;
+  }
+  /* the stories and the Meteora line stand clear of the rows above and below (the lake story has the water's own
+     title, in its open ground, under it) */
+  .room[data-room='high-places'] .visit > :is(.hs--lake, .hs--climb, .hp-note) {
+    margin-top: 72px;
+  }
+  /* The lake stack's story begins where the reflection under the Sixty-eight frames photograph is complete (Jack,
+     October 7, 2026, layout A: the finished reflection with open water to itself). How far that is under the band's
+     foot follows the photograph's scale and crop in the window: _lake.ts works it out with the layout. */
+  .room[data-room='high-places'] .visit > .hs--lake {
+    margin-top: var(--hp-reflect, 72px);
+  }
+  .room[data-room='high-places'] .visit > :is(.hs--climb, .hp-note) {
+    margin-bottom: 72px;
+  }
+  .room[data-room='high-places'] .visit > :is(.hs--climb, .hp-note):last-child {
+    margin-bottom: 0;
+  }
+  .room[data-room='high-places'] .visit > .night-ledger {
+    margin-top: 14px;
+  }
+
+  /* --- The lake act on its water (lab/_high-places-water.ts, mounted by _lake.ts) ---------------------------------
+     Open water under the dawn rows, where April's silver turns to February's blue-black over most of a screen; and
+     room under February's last row for the water to go out into the room's own ground. */
+  /* (the open water between April's rows and February's, 40vh until October 6, 2026, when Jack found the gap awkward) */
+  .room[data-room='high-places'] #hallstatt {
+    padding-bottom: 12px;
+  }
+  .room[data-room='high-places'] #hallstatt-february {
+    padding-bottom: 20vh;
+  }
+  /* The type on the water takes the ink the module gives each block: dark on April's pale water, pale on February's
+     dark (decision 25). No specificity: a block with a colour of its own keeps it, read from the block's inks. */
+  :where(.room[data-room='high-places'] [data-water-ink]) {
+    color: var(--ink);
+    --ledger-ink: var(--ink);
+    --ledger-muted: var(--ink-muted);
+  }
+  .room[data-room='high-places'] [data-water-ink='dark'] .lline__tip {
+    background: rgb(255 255 255 / 0.97);
+    box-shadow: 0 6px 24px rgb(0 0 0 / 0.12);
+  }
+  /* (the caption's title and a signature's place are tinted from their photograph: on the water they are ink) */
+  .room[data-room='high-places'] .rail__now[data-water-ink] .now__title,
+  .room[data-room='high-places'] [data-water-ink] .sig__place {
+    color: var(--ink);
+  }
+  .room[data-room='high-places'] [data-water-ink] .sig__note {
+    border-color: color-mix(in oklab, var(--ink-muted) 55%, transparent);
+  }
+  .room[data-room='high-places'] [data-water-ink] .story-text__badge {
+    border-color: currentColor;
+    color: var(--ink-muted);
+  }
+  /* (the ledger's notices are a fixed grey: on the water they are ink) */
+  .room[data-room='high-places'] [data-water-ink] .ledger__notices {
+    color: var(--ink-muted);
+  }
+  /* The rail over the lake act (_lake.ts). Its lines are away while the Hold still scene has the window
+     (--hp-rail-o, on the rail) and where the water turns from pale to dark under them (--water-o, on each block).
+     The room's title stays over the scene: the room's ink left of the picture's edge and the scene's black right
+     of it, cut where the edge is (--hp-split). The caption keeps one box whatever its lines, so the water reads
+     its place once. */
+  .room[data-room='high-places'] .rail__title {
+    --hp-title-ink: var(--ink);
+    background-image: linear-gradient(to right, var(--hp-title-ink) var(--hp-split, 100%), #000 var(--hp-split, 100%));
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    opacity: calc(var(--water-o, 1) * var(--hp-title-a, 1));
+  }
+  .room[data-room='high-places'] :is(.hp-rail__places, .hp-rail__parts li, .hp-rail__section, .rail__now) {
+    opacity: calc(var(--water-o, 1) * var(--hp-rail-o, 1));
+  }
+  /* (the rail's way out, components/room/Room.astro: away and inked with the rail's lines, here and in the evening,
+     _Night.astro's --eve-o; its own fade, once the band has gone, is Room.astro's) */
+  .room[data-room='high-places'] .rail .rail__out {
+    --rail-out-o: calc(var(--water-o, 1) * var(--hp-rail-o, 1) * var(--eve-o, 1));
+  }
+  /* Where the afternoon's light arrives on the water under the rail (lab/_high-places-dawn.ts, TURN_X), each line of
+     the rail and each piece of the instrument is in pure white or the room's black, by the water under its words
+     (data-water-turn-ink), and changes from the one to the other in place, over 180 ms: never by going away, never
+     long in the grey between. (The title's ink is in a gradient: --hp-title-ink is a colour, so it eases.) */
+  @property --hp-title-ink {
+    syntax: '<color>';
+    inherits: false;
+    initial-value: #f6f3ed;
+  }
+  .room[data-room='high-places'] .rail .rail__title[data-water-turn-ink] {
+    transition: --hp-title-ink 180ms linear;
+  }
+  .room[data-room='high-places'] .rail :is(.hp-rail__places, .hp-rail__parts li, .rail__now)[data-water-turn][data-water-turn-ink],
+  .room[data-room='high-places'] .rail [data-water-turn][data-water-turn-ink] :is(.hp-rail__parts a, .hp-rail__dates, .rail__now p),
+  .room[data-room='high-places'] .rail .hp-rail__section :is(.hps__sec > svg, .hps-about)[data-water-turn-ink],
+  .room[data-room='high-places'] .rail .hp-rail__section .hps-about[data-water-turn-ink] > summary {
+    transition: color 180ms linear;
+  }
+  .room[data-room='high-places'] .rail .hp-rail__section .hps__what[data-water-turn-ink] {
+    transition: opacity 180ms ease, color 180ms linear;
+  }
+  /* (the drawing's labels keep their own fades: a lit or an away mark, the climb's height) */
+  .room[data-room='high-places'] .rail .hp-rail__section .hps__sec > svg text[data-water-turn-ink] {
+    transition: opacity 160ms ease, color 180ms linear, fill 180ms linear;
+  }
+  .room[data-room='high-places'] .rail__now {
+    min-height: 7.5em;
+    align-content: start;
+  }
+  /* (under February's foot the rail's muted lines go from the water's pale ink back to the room's: eased, not cut) */
+  .room[data-room='high-places'] :is(.hp-rail__places, .hp-rail__dates, .rail__now, .rail__now p) {
+    transition: color 500ms ease;
+  }
+  @media (forced-colors: active) {
+    .room[data-room='high-places'] .rail__title {
+      background-image: none;
+      -webkit-text-fill-color: currentColor;
+    }
+  }
+  @media (max-width: 959px) {
+    .room[data-room='high-places'] .visit > * + * {
+      margin-top: 3rem;
+    }
+    .room[data-room='high-places'] .visit > .hp-slot:empty {
+      margin-top: 0;
+    }
+    .room[data-room='high-places'] .rail__instrument {
+      grid-column: 1 / -1;
+      padding-bottom: 8px;
+    }
+
+  }
+</style>

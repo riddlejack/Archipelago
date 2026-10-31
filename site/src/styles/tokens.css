@@ -1,0 +1,524 @@
+/* The kit: every value the site decides, in one place (kit-shell, October 21, 2026).
+ *
+ * Every main-site page (the homepage, About, the Projects index, every project page) and the kit's components
+ * import this file and never restate a value: a page says `color: var(--ink)` and `font: var(--weight) var(--t-body) /
+ * var(--lh-body) var(--font-text)`, never a hex or a px of its own. The specimen at /lab/kit/ renders this file.
+ *
+ * Three kits live here as variants of the same names, so a page re-skins by one attribute on <html>:
+ *   (none) or data-kit="paper"   the working kit, editorial (sections 1 and 2)
+ *   data-kit="field"             the cartographic stance (section 4)
+ *   data-kit="ledger"            the printed-report stance (section 5)
+ * Two grounds: light is the default everywhere a visitor reads. `data-ground="dark"` on <html> or on any element
+ * swaps the ramp, the accent and the roles under it (the islands page's void, a dark figure frame on the specimen);
+ * `data-ground="light"` brings the light ground back inside a dark one.
+ *
+ * The constants every kit keeps (.claude/skills/site-direction/SKILL.md): a serif for display, one sans at one
+ * weight for everything else, a mono for captions and data; a twelve-step grey ramp with a hue bias from the
+ * accent; one accent, sampled from the lighthouse photograph (mallorca-20250406-013), used only for the mark, the
+ * "you are here" marker, inline links, ::selection, one rule and figure accents; 1 px rules, 1.5 px strokes;
+ * springs for travel, 100 to 200 ms for colour and opacity; a light near-neutral ground.
+ *
+ * Names: --font-*, --weight; --t-* sizes with --lh-* line heights; --w-* widths (the figure ladder), --prose-max;
+ * --g1..--g12 the ramp; roles --bg, --ink, --rule, --fill; --accent; --hair, --stroke; --r-* radii; --s-* space;
+ * --dur-*, --ease*, --spring*; --fig-* the drawn-figure palette; --nav-*, --wordmark-*; --over-* inks over a
+ * photograph; --button-*; --marker-*, --press-scale and the --link-hover-bg role (round two's hover pass); --font-nav,
+ * --weight-nav, --track-nav (the nav's face, round three), --accent-lit and the roles --marker, --marker-lit,
+ * --lamp-fill, --lamp-lit (round three's hover colour).
+ * Added by the tokens builder: --font-label-caps (Ledger's small capitals), --accent-ink per ground,
+ * --fig-shadow-x (the hard shadow's offset; 0 where a kit draws no shadow), --fig-mark (survey and registration
+ * marks in figures), --fig-grid-fade (the inset fade at the graph paper's edges), --focus-ring, --focus-width,
+ * --focus-offset, --link-underline, --underline-offset, --underline-thickness; --accent-fill, --accent-fill-p3 and
+ * --accent-fill-ink: the accent where it carries no text (the travelling dot, the "you are here" marker, a figure's
+ * peak bar, a badge), held to the 3:1 a graphic needs instead of text's 4.5:1. Only Paper's differs from --accent:
+ * its amber darkens a long way to carry text, and a fill keeps more of the trail's light.
+ *
+ * Where the values come from:
+ *   colours  site/src/pages/lab/_kit/kit-colours.py samples five crops of the photograph (public/kit/sample-*.png,
+ *            boxes in public/kit/samples.json) and derives each kit's accent and ramps from them; it prints the
+ *            contrast of every role. Ramps take the lightness of Radix's neutral grey with steps 9 to 12 bent to
+ *            fixed contrasts and a small chroma at the accent's hue.
+ *   faces    site/src/styles/fonts.css (self-hosted latin subsets); licences in public/fonts/LICENCES.md.
+ *   measure  --w-prose and --t-body were measured together in the browser with the real faces: at 21 px in a
+ *            680 px column the longest line of a 250-word sample is 70 characters in Schibsted Grotesk, 74 in
+ *            Public Sans and 73 in Ledger Serif (each kit's prose face).
+ *
+ * Breakpoints are constants, not tokens: a media query cannot read a custom property. The kit has three, and a
+ * page uses these numbers as they are:
+ *   640  the phone: the figure ladder collapses (every figure fills the column, the film the window), VideoTile's
+ *        phone cut (phoneMax) and the next card's phone layout;
+ *   480  narrow phones: the band's gaps (between the wordmark and the nav, and between the nav's names) close a step;
+ *   374  the narrowest phones: they close one step more, so the three names still sit beside the wordmark.
+ * A page may add a query of its own for its own figure or grid (the Projects index's columns at 720 and 1280, the
+ * weeks grid's lines beside it at 1180), but no new general breakpoint. A value derived from tokens with calc()
+ * (calc(var(--w-prose) * 0.7)) needs no new token, and neither does 0.
+ *
+ * How the cascade is laid out, so that a ground can change anywhere on the page:
+ *   - constants (faces, sizes, space, motion) are declared once on :root, and per kit on html[data-kit];
+ *   - ground values (the ramp, the accent, the figure grid) on the ground's own selector, per kit;
+ *   - roles (--bg, --ink, --link, --fig-*) are var() references declared on `:root, [data-ground]`, so they
+ *     re-resolve on every element that changes the ground. Kits never declare a role except through the
+ *     `html[data-kit] , html[data-kit] [data-ground]` pair, which re-resolves the same way.
+ */
+
+/* ---------------------------------------------------------------- 1. Constants (Paper's, the default) */
+:root {
+  /* faces (self-hosted, styles/fonts.css; licences in public/fonts/LICENCES.md).
+     Paper: Spectral (Production Type) for display, Schibsted Grotesk for text, Geist Mono for captions and data. */
+  --font-display: 'Spectral', 'Kit Glyphs Serif', 'Kit Glyphs', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+  --font-text: 'Schibsted Grotesk', 'Kit Glyphs', ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+  --font-prose: var(--font-text); /* the article's running text (Ledger sets the serif) */
+  --font-mono: 'Geist Mono', 'Kit Glyphs', ui-monospace, 'SF Mono', Menlo, monospace;
+  --font-label-caps: var(--font-mono); /* labels: mono capitals in Paper and Field, the serif's small capitals in Ledger */
+  --weight: 400; /* the one weight */
+  --weight-display: 400;
+  --italic-face: var(--font-display); /* a single emphasised word drops into the serif italic */
+
+  /* type: sizes and the line height that goes with each (4 px steps). Nothing under 12 px. */
+  --t-caption: 12px;
+  --lh-caption: 16px;
+  --t-label: 13px;
+  --lh-label: 20px;
+  --t-small: 15px;
+  --lh-small: 24px;
+  --t-body: 21px;
+  --lh-body: 32px;
+  --t-lead: 25px;
+  --lh-lead: 36px;
+  --t-h3: 28px;
+  --lh-h3: 36px;
+  --t-h2: 36px;
+  --lh-h2: 44px;
+  --t-h1: 52px;
+  --lh-h1: 60px;
+  --t-display: clamp(44px, 4.6vw, 84px);
+  --lh-display: 1.04;
+  --track-display: -0.018em;
+  --track-h: -0.01em;
+  --track-label: 0.06em; /* uppercase mono labels and small capitals only */
+  --caption-max: 72ch; /* a caption's measure, in its own mono: at most 75 characters a line */
+  --prose-max: 680px; /* the prose column; at --t-body no line passes 75 characters in any kit's prose face */
+
+  /* widths: the figure ladder (π0: prose, chart, video, diagram) and the page */
+  --w-prose: 680px;
+  --w-chart: 960px;
+  --w-video: 1040px;
+  --w-diagram: 1280px;
+  --w-page: 1440px;
+  --gutter: clamp(16px, 4vw, 64px);
+
+  /* lines */
+  --hair: 1px;
+  --stroke: 1.5px;
+  --underline-offset: 0.22em; /* links: a hairline underline clear of the descenders */
+  --underline-thickness: var(--hair);
+  --focus-width: 2px; /* :focus-visible ring, in --focus-ring */
+  --focus-offset: 2px;
+
+  /* radii */
+  --r-1: 4px;
+  --r-2: 8px;
+  --r-3: 12px;
+  --r-4: 24px;
+  --r-round: 999px;
+
+  /* space, on an 8 px grid (4 for the smallest step) */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+  --s-8: 64px;
+  --s-9: 96px;
+  --s-10: 128px;
+  --section-gap: var(--s-9); /* between sections: clearly larger than any gap inside one */
+  --block-gap: var(--s-5); /* between blocks of prose */
+  --figure-gap: var(--s-7); /* above and below a figure */
+  --heading-above: var(--s-7); /* more above a heading than below */
+  --heading-below: var(--s-4);
+
+  /* motion: colour and opacity in 100 to 200 ms; anything that travels on a spring */
+  --dur-1: 120ms; /* feedback: hover fills, link colour */
+  --dur-2: 180ms; /* state: controls, tooltips */
+  --dur-3: 320ms; /* layout and overlays */
+  --dur-4: 600ms; /* one authored moment per page */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-out: cubic-bezier(0.23, 0.88, 0.26, 0.92);
+  --spring: linear(0, 0.1168, 0.3288, 0.5299, 0.6879, 0.8007, 0.8766, 0.9255, 0.9561, 0.9747, 0.9857, 0.9921, 0.9957, 0.9978, 0.9989, 0.9994, 0.9997, 0.9999, 1, 1, 1, 1, 1, 1, 1); /* stiffness 240, damping 30, over --spring-dur */
+  --spring-dur: 900ms;
+  --spring-soft: linear(0, 0.1504, 0.4652, 0.7841, 1.0182, 1.1417, 1.1707, 1.14, 1.0849, 1.0314, 0.9935, 0.9745, 0.971, 0.977, 0.9866, 0.9955, 1.0017, 1.0046, 1.0049, 1.0038, 1.0021, 1.0006, 0.9996, 0.9992, 0.9992, 0.9994, 0.9997, 0.9999, 1.0001, 1.0001, 1.0001, 1.0001, 1.0001); /* 150/12: a figure that is meant to be watched */
+  --spring-soft-dur: 1600ms;
+  --spring-snap: linear(0, 0.0785, 0.2459, 0.4332, 0.6038, 0.7424, 0.846, 0.918, 0.9646, 0.9922, 1.0067, 1.0129, 1.0141, 1.0127, 1.0102, 1.0076, 1.0052, 1.0034, 1.002, 1.001, 1.0004, 1.0001, 1, 1, 1, 1); /* stiffness 500, damping 36, over --spring-snap-dur: what travels under a pointer (the nav's marker, a link's highlight, a press) */
+  --spring-snap-dur: 500ms;
+
+  /* hover, focus and press (round two, October 23, 2026): the grammar the nav, the footer, links, the wordmark and
+     buttons share. Colour moves over --dur-1; anything that travels (the marker, the fill, a link's highlight, a
+     press) on --spring-snap. Only under (hover: hover), and travel drops under reduced motion */
+  --marker-thickness: var(--stroke); /* the "you are here" line under the nav's current page, and where it travels */
+  --marker-gap: 3px; /* from the bottom of the words' box (their descenders) down to the marker */
+  --press-scale: 0.97; /* a button under a press */
+
+  /* drawn figures: constants (the colours are roles, section 3) */
+  --fig-grid-size: 16px;
+  --fig-shadow-x: 3px; /* π0's hard offset shadow; Field and Ledger draw none */
+  --fig-stroke: var(--stroke);
+
+  /* chrome: the wordmark and the nav. The wordmark is the Lamp (styles/wordmark.css: Fraunces, the i's dot in the
+     accent), its size a multiple of --wordmark-size. The nav (round three): Fraunces again at a text optical size and a
+     medium weight, so the band speaks in the mark's own family; ?nav=2 and 3 (lib/switches.ts, dev tools only) set
+     its companions instead, below. Its own weight, a step above --weight: at 16 px beside the mark's 600 the one
+     weight reads thin. The band is 54 px (October 24, 2026: about 15% shorter than the 64 it was), the line of words
+     centred in it; everything that follows the band reads this */
+  --nav-h: 54px;
+  --wordmark-font: 'Mark Fraunces Lamp', 'Iowan Old Style', Georgia, serif;
+  --wordmark-size: 22px;
+  --wordmark-track: -0.01em;
+  --font-nav: 'Nav Fraunces', 'Kit Glyphs Serif', 'Kit Glyphs', 'Iowan Old Style', Georgia, serif;
+  --weight-nav: 500;
+  --track-nav: 0.004em;
+  --nav-size: 16px;
+
+  /* inks for words set over a photograph (the homepage's lighthouse): the same on every ground */
+  --over-ink: #ffffff;
+  --over-ink-2: rgb(255 255 255 / 0.74);
+  --over-rule: rgb(255 255 255 / 0.28);
+
+  /* a quiet filled button (never a thin outlined pill) */
+  --button-radius: var(--r-2);
+}
+
+/* the nav's companions (?nav=, dev tools only): 2 Jost (Indestructible Type's Futura revival, the geometric sans
+   Fraunces' 1970s models were set beside), 3 the kit's own sans at a medium weight */
+html[data-nav='2'] {
+  --font-nav: 'Nav Jost', var(--font-text);
+  --weight-nav: 500;
+  --track-nav: 0.012em;
+}
+html[data-nav='3'] {
+  --font-nav: var(--font-text);
+  --weight-nav: 500;
+  --track-nav: 0;
+  --nav-size: var(--t-small);
+}
+
+/* the phone: the column is the screen, so the reading sizes come down a step */
+@media (max-width: 640px) {
+  :root {
+    --nav-size: 15px;
+    --t-small: 14px;
+    --lh-small: 20px;
+    --t-body: 18px;
+    --lh-body: 28px;
+    --t-lead: 21px;
+    --lh-lead: 32px;
+    --t-h3: 23px;
+    --lh-h3: 32px;
+    --t-h2: 28px;
+    --lh-h2: 36px;
+    --t-h1: 36px;
+    --lh-h1: 44px;
+  }
+}
+
+/* narrow phones: the nav a step smaller again, so its three names sit beside the wordmark down to 360 px (Nav.astro
+   closes their gaps at the same breakpoints) */
+@media (max-width: 480px) {
+  :root {
+    --nav-size: 14px;
+  }
+}
+
+/* ---------------------------------------------------------------- 2. Paper's grounds */
+/* light: the lamp and the road's light trails; the ramp leans warm (OKLCH h 66, chroma at most 0.011) */
+:root,
+[data-ground='light'] {
+  color-scheme: light;
+  --g1: #fdfcfa;
+  --g2: #faf8f6;
+  --g3: #f5f3f0;
+  --g4: #f0ece9;
+  --g5: #ebe7e4;
+  --g6: #e5e1dd;
+  --g7: #dfdad6;
+  --g8: #ccc6c1;
+  --g9: #86807b;
+  --g10: #7d7772;
+  --g11: #6b6560;
+  --g12: #1e1c1a;
+  --bg-sheet: #ffffff; /* a card or figure sheet on the page */
+  /* the road's amber light trail (sampled #e9993c, OKLCH L 0.748), darkened to L 0.557 for 4.5:1 as link text on
+     --bg, --fig-bg and --bg-sheet; the P3 value keeps the sample's chroma where the screen can show it */
+  --accent: #a36200;
+  --accent-p3: color(display-p3 0.626 0.385 0.002);
+  --accent-ink: #ffffff; /* text on the accent (::selection) */
+  --accent-fill: #cc7e16; /* the same amber at L 0.663: 3.1:1 on --bg, 3.2:1 on --bg-sheet, for fills and marks */
+  --accent-fill-p3: color(display-p3 0.759 0.51 0.199);
+  --accent-fill-ink: var(--g12); /* a number on the fill: 5.3:1 */
+  /* the same amber lit: what answers a pointer (the nav's marker while it travels, the lamp's dot under a pointer),
+     a touch brighter and more saturated than the fill (OKLCH L 0.70, C 0.155; the P3 value C 0.172). 2.7:1 on --bg,
+     so nothing at rest is drawn in it: the "you are here" marker keeps the fill's 3.1:1 */
+  --accent-lit: #de8704;
+  --accent-lit-p3: color(display-p3 0.843 0.534 0.088);
+  --fig-accent-soft: #f2e0ce; /* 20% of the fill on the figure ground */
+  --link-hover-soft: #facf9e; /* an inline link's highlight under a pointer: the lit amber at L 0.88, C 0.08 (the ink on it 11.7:1) */
+  --link-hover-soft-p3: color(display-p3 0.98 0.809 0.59);
+  --fig-grid: rgb(60 40 20 / 0.075);
+  --fig-grid-dot: rgb(60 40 20 / 0.16);
+}
+
+/* dark: the islands page's void, a dark figure frame */
+[data-ground='dark'] {
+  color-scheme: dark;
+  --g1: #12110f;
+  --g2: #1b1917;
+  --g3: #242220;
+  --g4: #2c2a27;
+  --g5: #33312e;
+  --g6: #3c3a37;
+  --g7: #4b4745;
+  --g8: #635f5c;
+  --g9: #75726e;
+  --g10: #7e7b77;
+  --g11: #ada9a6;
+  --g12: #efedec;
+  --bg-sheet: var(--g2);
+  --accent: #e9993c; /* the trail's amber as sampled: 8.2:1 on the dark --bg */
+  --accent-p3: color(display-p3 0.869 0.614 0.31);
+  --accent-ink: var(--g1);
+  --accent-fill: var(--accent);
+  --accent-fill-p3: var(--accent-p3);
+  --accent-fill-ink: var(--g1);
+  --accent-lit: #fda43a; /* L 0.79, C 0.155 */
+  --accent-lit-p3: color(display-p3 0.93 0.65 0.31);
+  --fig-accent-soft: #423222;
+  --link-hover-soft: #523618;
+  --link-hover-soft-p3: var(--link-hover-soft);
+  --fig-grid: rgb(255 240 220 / 0.06);
+  --fig-grid-dot: rgb(255 240 220 / 0.14);
+}
+
+/* ---------------------------------------------------------------- 3. Roles: re-resolved wherever the ground changes */
+:root,
+[data-ground] {
+  --bg: var(--g1); /* the page */
+  --ink: var(--g12); /* text */
+  --ink-2: var(--g11); /* de-emphasis: dates, captions, names in sentences, links at rest in a list */
+  --ink-3: var(--g9); /* the quietest labels; never under 12 px, never anything a reader must read */
+  --rule: var(--g6); /* hairlines */
+  --rule-soft: var(--g4);
+  --fill: var(--g3); /* a quiet surface */
+  --fill-hover: var(--g4); /* its hover, one step */
+  --selection-bg: var(--accent);
+  --selection-ink: var(--accent-ink);
+  --link: var(--accent);
+  --link-hover: var(--ink);
+  --link-underline: color-mix(in oklab, var(--link) 40%, transparent); /* the underline at rest; the word's own colour on hover */
+  --focus-ring: var(--accent);
+  --link-hover-bg: var(--link-hover-soft, var(--fig-accent-soft)); /* a link's highlight under a pointer: the lit amber, softened */
+  --marker: var(--accent-fill); /* the nav's "you are here" line at rest */
+  --marker-lit: var(--accent-lit, var(--accent-fill)); /* and while it follows the pointer or the focus */
+  --lamp-fill: var(--accent-fill); /* the wordmark's dot */
+  --lamp-lit: var(--accent-lit, var(--accent-fill)); /* under a pointer, as it grows */
+
+  --fig-bg: var(--g2);
+  --fig-card-bg: var(--bg-sheet);
+  --fig-card-border: var(--g8);
+  --fig-shadow: var(--fig-shadow-x) var(--fig-shadow-x) 0 var(--fig-card-border);
+  --fig-grid-fade: inset 0 0 40px 15px var(--fig-bg), inset 0 0 50px var(--fig-bg); /* π0's fade at the paper's edges */
+  --fig-ink: var(--ink);
+  --fig-ink-2: var(--ink-2);
+  --fig-accent: var(--accent-fill);
+  --fig-mark: var(--ink-2); /* ticks, crosshairs, registration marks */
+
+  --button-bg: var(--g4);
+  --button-ink: var(--ink);
+  --button-bg-hover: var(--g5);
+}
+
+/* ---------------------------------------------------------------- 4. Field: the cartographic stance */
+html[data-kit='field'],
+html[data-kit='field'] [data-ground] {
+  /* Alegreya (Huerta Tipográfica), a calligraphic humanist serif whose italic is the hand of the water names on old
+     charts; Public Sans for text; JetBrains Mono for the survey's figures */
+  --font-display: 'Alegreya', 'Iowan Old Style', Georgia, serif;
+  --font-text: 'Public Sans', ui-sans-serif, system-ui, sans-serif;
+  --font-prose: var(--font-text);
+  --font-mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+  --font-label-caps: var(--font-mono);
+  --t-display: clamp(46px, 4.8vw, 88px);
+  --track-display: -0.008em;
+  --wordmark-size: 24px;
+  --fig-shadow-x: 0px; /* a survey sheet has no shadows */
+  --r-1: 2px;
+  --r-2: 4px;
+  --r-3: 6px;
+  --button-radius: var(--r-2);
+}
+
+/* light: the dusk; the ramp leans to the sky's blue (h 241) */
+html[data-kit='field'],
+html[data-kit='field'] [data-ground='light'] {
+  --accent-lit: var(--accent-fill); /* Paper's lit amber and soft highlight are its own; the other kits keep their fills */
+  --accent-lit-p3: var(--accent-fill-p3);
+  --link-hover-soft: var(--fig-accent-soft);
+  --link-hover-soft-p3: var(--fig-accent-soft);
+  --g1: #fafcfe;
+  --g2: #f5f9fb;
+  --g3: #eff4f8;
+  --g4: #e8eef3;
+  --g5: #e3e9ee;
+  --g6: #dce3e9;
+  --g7: #d4dce3;
+  --g8: #bfc9d0;
+  --g9: #78838b;
+  --g10: #6f7a81;
+  --g11: #5e676f;
+  --g12: #191d21;
+  --bg-sheet: #ffffff;
+  --accent: #326a90; /* the sky just above the horizon, as sampled: 5.7:1 on --bg, no adjustment */
+  --accent-p3: color(display-p3 0.252 0.411 0.552);
+  --accent-ink: #ffffff;
+  --accent-fill: var(--accent);
+  --accent-fill-p3: var(--accent-p3);
+  --accent-fill-ink: var(--accent-ink);
+  --fig-accent-soft: #d5e1ea;
+  --fig-mark: #cc7e16; /* the road's amber (#e9993c) darkened to 3:1 on the figure ground: survey stakes are painted */
+  --fig-grid: rgb(30 60 90 / 0.08);
+  --fig-grid-dot: rgb(30 60 90 / 0.18);
+}
+
+/* dark: the sea at night; the low steps carry the navy */
+html[data-kit='field'][data-ground='dark'],
+html[data-kit='field'] [data-ground='dark'] {
+  --accent-lit: var(--accent-fill); /* Paper's lit amber and soft highlight are its own; the other kits keep their fills */
+  --accent-lit-p3: var(--accent-fill-p3);
+  --link-hover-soft: var(--fig-accent-soft);
+  --link-hover-soft-p3: var(--fig-accent-soft);
+  --g1: #091219;
+  --g2: #101a22;
+  --g3: #18242c;
+  --g4: #1f2c35;
+  --g5: #25333d;
+  --g6: #2d3c47;
+  --g7: #3a4a56;
+  --g8: #516370;
+  --g9: #617583;
+  --g10: #6a7e8c;
+  --g11: #9bacb8;
+  --g12: #e6eef4;
+  --bg-sheet: var(--g2);
+  --accent: #5088b0; /* the sky lifted from L 0.504 to 0.604: 4.9:1 on the dark --bg (as sampled it gives 3.0:1) */
+  --accent-p3: color(display-p3 0.365 0.528 0.674);
+  --accent-ink: var(--g1);
+  --accent-fill: var(--accent);
+  --accent-fill-p3: var(--accent-p3);
+  --accent-fill-ink: var(--accent-ink);
+  --fig-accent-soft: #1d303e;
+  --fig-mark: #e9993c; /* the road's amber as sampled */
+  --fig-grid: rgb(200 225 255 / 0.06);
+  --fig-grid-dot: rgb(200 225 255 / 0.14);
+}
+
+/* ---------------------------------------------------------------- 5. Ledger: the printed-report stance */
+html[data-kit='ledger'],
+html[data-kit='ledger'] [data-ground] {
+  /* Ledger Serif: Charis 7.000 (SIL Global, the web sibling of the Charter the STL film was set in), subset with its
+     small capitals and renamed as the OFL requires; Source Sans 3 for the interface; Source Code Pro for data */
+  --font-display: 'Ledger Serif', 'Charis SIL', Charter, 'Iowan Old Style', Georgia, serif;
+  --font-text: 'Source Sans 3', ui-sans-serif, system-ui, sans-serif;
+  --font-prose: var(--font-display); /* prose in the text serif */
+  --font-mono: 'Source Code Pro', ui-monospace, Menlo, monospace;
+  --font-label-caps: var(--font-display); /* set with font-variant-caps: all-small-caps */
+  --t-display: clamp(40px, 4vw, 68px);
+  --track-display: -0.01em;
+  --track-label: 0.08em;
+  --wordmark-size: 21px;
+  --fig-shadow-x: 0px; /* a ledger rules; it does not shadow */
+  --fig-card-border: var(--g7);
+  --r-1: 2px;
+  --r-2: 3px;
+  --r-3: 4px;
+  --button-radius: var(--r-2);
+}
+
+/* light: near-neutral with a trace of the ink's blue (h 255, chroma at most 0.0045) */
+html[data-kit='ledger'],
+html[data-kit='ledger'] [data-ground='light'] {
+  --accent-lit: var(--accent-fill); /* Paper's lit amber and soft highlight are its own; the other kits keep their fills */
+  --accent-lit-p3: var(--accent-fill-p3);
+  --link-hover-soft: var(--fig-accent-soft);
+  --link-hover-soft-p3: var(--fig-accent-soft);
+  --g1: #fcfcfd;
+  --g2: #f7f8f9;
+  --g3: #f2f3f4;
+  --g4: #ecedef;
+  --g5: #e7e8ea;
+  --g6: #e1e2e4;
+  --g7: #dadbdd;
+  --g8: #c5c7ca;
+  --g9: #808184;
+  --g10: #77787b;
+  --g11: #646669;
+  --g12: #1c1c1e;
+  --bg-sheet: #ffffff;
+  /* the open sea (sampled #01234a, L 0.259) passes 4.5:1 as it is but sits too close to the ink to read as a link;
+     lifted to L 0.36, where it reads as navy beside --ink and still gives 10.6:1 */
+  --accent: #1c3e67;
+  --accent-p3: color(display-p3 0.142 0.239 0.392);
+  --accent-ink: #ffffff;
+  --accent-fill: var(--accent);
+  --accent-fill-p3: var(--accent-p3);
+  --accent-fill-ink: var(--accent-ink);
+  --fig-accent-soft: #d1d8e1;
+  --fig-grid: rgb(20 30 45 / 0.07);
+  --fig-grid-dot: rgb(20 30 45 / 0.15);
+}
+
+html[data-kit='ledger'][data-ground='dark'],
+html[data-kit='ledger'] [data-ground='dark'] {
+  --accent-lit: var(--accent-fill); /* Paper's lit amber and soft highlight are its own; the other kits keep their fills */
+  --accent-lit-p3: var(--accent-fill-p3);
+  --link-hover-soft: var(--fig-accent-soft);
+  --link-hover-soft-p3: var(--fig-accent-soft);
+  --g1: #101113;
+  --g2: #18191b;
+  --g3: #212224;
+  --g4: #292a2c;
+  --g5: #2f3134;
+  --g6: #383a3d;
+  --g7: #46484b;
+  --g8: #5e6063;
+  --g9: #707276;
+  --g10: #797c7f;
+  --g11: #a7aaac;
+  --g12: #ecedee;
+  --bg-sheet: var(--g2);
+  --accent: #6085b3; /* the sea lifted to L 0.607: 5.0:1 on the dark --bg */
+  --accent-p3: color(display-p3 0.406 0.516 0.686);
+  --accent-ink: var(--g1);
+  --accent-fill: var(--accent);
+  --accent-fill-p3: var(--accent-p3);
+  --accent-fill-ink: var(--accent-ink);
+  --fig-accent-soft: #272e39;
+  --fig-grid: rgb(220 230 245 / 0.06);
+  --fig-grid-dot: rgb(220 230 245 / 0.13);
+}
+
+/* ---------------------------------------------------------------- 6. The P3 accent where the screen has it */
+@supports (color: color(display-p3 0 0 0)) {
+  @media (color-gamut: p3) {
+    :root,
+    [data-ground] {
+      --link: var(--accent-p3);
+      --selection-bg: var(--accent-p3);
+      --fig-accent: var(--accent-fill-p3);
+      --focus-ring: var(--accent-p3);
+      --marker: var(--accent-fill-p3);
+      --marker-lit: var(--accent-lit-p3, var(--accent-fill-p3));
+      --lamp-fill: var(--accent-fill-p3);
+      --lamp-lit: var(--accent-lit-p3, var(--accent-fill-p3));
+      --link-hover-bg: var(--link-hover-soft-p3, var(--link-hover-soft, var(--fig-accent-soft)));
+    }
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "$comment": "Written by pipeline/wyoming_creek.py; do not edit by hand.",
+  "name": "wyoming/creek/surface0",
+  "says": "the still water surface over the channel's domain, the water's first state: the lowest ground within 2 m among the wet cells, smoothed over them (2 m); dry cells carry the bed (depth 0)",
+  "width": 109,
+  "height": 125,
+  "size_m": [
+    54.0,
+    62.0
+  ],
+  "cell_m": [
+    0.5,
+    0.5
+  ],
+  "encoding": "uint16-le",
+  "min_m": 26.994,
+  "max_m": 29.6715,
+  "step_m": 4.085695061067764e-05,
+  "sea_level_m": 0,
+  "datum": "up in the island's frame (record.json `frame`): the ranch gate's ground is 0; the Earth's curvature is in it (ground 1.4 km east of the gate stands 0.15 m lower than its height above the gate)",
+  "up_bearing_deg": 270.0,
+  "centre": {
+    "lat": 43.7843585,
+    "lon": -110.5203542
+  },
+  "centre_en_m": [
+    1609.0,
+    -357.0
+  ],
+  "rect_en_m": {
+    "west": 1578.0,
+    "east": 1640.0,
+    "south": -384.0,
+    "north": -330.0
+  },
+  "layout": "row 0 is the far edge (-z, facing up_bearing_deg: west); column 0 is the left edge (-x: south); samples on the border. Row j is east = rect.west + cell * j, column i is north = rect.south + cell * i",
+  "bin": "surface0.bin",
+  "bin_url": "/_islands/wyoming/creek/surface0.bin",
+  "bin_bytes": 27250,
+  "bin_sha256": "a1d10b90dc61c3aff8c61aad92b7bf0fd1bbd35e33840bea9e8d4b614731919b",
+  "sources": [
+    {
+      "dataset": "USGS 3D Elevation Program 1 m bare-earth DEM, project WY_GrandTetonNP_D22 (lidar flown 23 September 2022)",
+      "file": "pipeline/terrain_cache/source/wyoming-survey/dem-1m.tif (pipeline/wyoming_survey.py)",
+      "licence": "public domain (U.S. Government work); credit: U.S. Geological Survey",
+      "vertical": "NAVD88 (GEOID18), taken as ellipsoidal; NAD83(2011) taken as WGS84"
+    },
+    {
+      "dataset": "USDA NAIP 2022, 0.6 m, four bands (red, green, blue, near infrared), flown 19 July 2022 (quarter quads wy_m_4311013_sw/nw and wy_m_4311012_*)",
+      "via": "Microsoft Planetary Computer, collection `naip`; pipeline/terrain_cache/source/wyoming-survey/naip.tif",
+      "licence": "public domain (USDA Farm Production and Conservation Business Center)"
+    }
+  ],
+  "stand_ins": [
+    "The water's depth is MODELLED: 0.1 to 0.5 m at a thread's centre from its width (0.09 sqrt(width), a braided gravel channel's hydraulic geometry), a parabola across it; nothing measured it.",
+    "The threads are where NAIP saw water on 19 July 2022; Jack rode there on 11 August 2025 and the channels move with every spring flood."
+  ]
+}

@@ -1,0 +1,198 @@
+---
+// Lab: the Wyoming room's toy, alone. Jack's caterpillar (IMG_3289, 9 August 2025), drawn from the photograph, on a
+// twig under the room's river row, as it will sit in the room's `caterpillar` slot: the row of three at the column's
+// width, the strip 12 px below it at the same left and right edges, then another row (and a photograph above and
+// below those, so the strip can be scrolled off the screen either way).
+// Everything in the strip is made by _wyoming-caterpillar.ts (the rig and gait in -rig.ts, the drawing in -draw.ts).
+// Debug: ?cat=walk:0.35 | rear | act:1..3:0.5 | eat:0.5 | still, &catx=0.3, &catclock=manual (window.__cat.step(ms)).
+// The words in the strip are drafts by the Wyoming thread; Jack has approved none of them.
+//
+// The ground: pale sage, from IMG_3241 (the sagebrush the riders pass through): the lit tips of the brush there
+// run #b5aa91 to #beb19b; this is that colour taken half way to white.
+import { content } from '../../lib/content';
+
+const pick = (id: string) => {
+  const p = content.photos.find((x) => x.id === id);
+  if (!p) throw new Error(`wyoming-caterpillar lab: no photo ${id}`);
+  return p;
+};
+const ALT: Record<string, string> = {
+  'wyoming-20250808-001': 'A river bend under the whole Teton range.',
+  'wyoming-20250809-003': 'Three riders through sage toward Mount Moran.',
+  'wyoming-20250809-004': 'A wrangler with his horse by the river.',
+  'wyoming-20250809-005': 'A green caterpillar with yellow knobs on a brown twig, a chewed leaf below it.',
+  'wyoming-20250809-006': 'A rider on the river bluff.',
+  'wyoming-20250811-009': 'A wrangler on horseback points across the sage flat.',
+  'wyoming-20250811-011': 'Two riders through rabbitbrush toward Mount Moran in afternoon haze.',
+};
+const lead = pick('wyoming-20250808-001');
+const river = ['wyoming-20250809-004', 'wyoming-20250809-005', 'wyoming-20250809-006'].map(pick);
+const after = ['wyoming-20250811-009', 'wyoming-20250811-011'].map(pick);
+const tail = pick('wyoming-20250809-003');
+const srcset = (id: string) => `/photos/${id}/960.webp 960w, /photos/${id}/1440.webp 1440w, /photos/${id}/2200.webp 2200w`;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>The caterpillar (lab)</title>
+    <style is:global>
+      html,
+      body {
+        margin: 0;
+        background: #dbd6c6;
+      }
+      body {
+        font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, sans-serif;
+        color: #232a22;
+      }
+      /* the room's frame: the rail, then the photo column with the rows 24 px in and 12 px apart */
+      .lab {
+        --rail: clamp(260px, 24vw, 340px);
+        display: grid;
+        grid-template-columns: var(--rail) minmax(0, 1fr);
+      }
+      .lab__rail {
+        position: sticky;
+        top: 0;
+        align-self: start;
+        box-sizing: border-box;
+        padding: 36px 28px 28px;
+      }
+      .lab__rail h1 {
+        margin: 0 0 8px;
+        font: 400 44px/1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+        letter-spacing: -0.01em;
+      }
+      .lab__rail p {
+        margin: 0 0 10px;
+        max-width: 30ch;
+        font-size: 13px;
+        color: #4c5648;
+      }
+      .lab__rail a {
+        color: inherit;
+      }
+      .lab__col {
+        padding: 36px 0 30vh;
+      }
+      .lab__col > * + * {
+        margin-top: 12px;
+      }
+      .lab__full,
+      .lab__row,
+      .lab__strip {
+        box-sizing: border-box;
+        margin-left: 24px;
+        margin-right: 24px;
+      }
+      .lab__full img,
+      .lab__row img {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+      .lab__row {
+        display: flex;
+        gap: 12px;
+        align-items: flex-start;
+      }
+      .lab__row > * {
+        flex: var(--grow) 1 0;
+        min-width: 0;
+      }
+      .lab__strip {
+        position: relative;
+      }
+      .lab__draft {
+        position: absolute;
+        right: 0;
+        top: 4px;
+        z-index: 2;
+        margin: 0;
+        font: 600 10.5px/1 ui-sans-serif, system-ui, sans-serif;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        opacity: 0.6;
+        pointer-events: none;
+      }
+      .lab__note {
+        margin: 40px 24px 0 !important;
+        max-width: 70ch;
+        font-size: 13px;
+        color: #4c5648;
+      }
+      @media (max-width: 959px) {
+        .lab {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .lab__rail {
+          position: static;
+          padding: 20px 16px 4px;
+        }
+        .lab__col {
+          padding-top: 12px;
+        }
+        .lab__full,
+        .lab__row,
+        .lab__strip {
+          margin-left: 16px;
+          margin-right: 16px;
+        }
+        .lab__note {
+          margin: 28px 16px 0 !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="lab">
+      <aside class="lab__rail">
+        <h1>Wyoming</h1>
+        <p>Lab: the caterpillar, as it will sit under the river row.</p>
+        <p>
+          Pinned states: <a href="?cat=walk:0.35">mid-stride</a>, <a href="?cat=rear">reared</a>, <a href="?cat=act:1:0.5">act 1</a>, <a href="?cat=act:2:0.5">act 2</a>,{' '}
+          <a href="?cat=act:3:0.5">act 3</a>, <a href="?cat=eat:0.5">eating</a>, <a href="?cat=still">still</a>. <a href="?">Live</a>.
+        </p>
+      </aside>
+      <main class="lab__col">
+        <div class="lab__full">
+          <img src={`/photos/${lead.id}/1440.webp`} srcset={srcset(lead.id)} sizes="(max-width: 959px) 100vw, 76vw" width={lead.width} height={lead.height} alt={ALT[lead.id]} decoding="async" />
+        </div>
+        <div class="lab__row">
+          {river.map((p) => (
+            <div style={`--grow:${(p.width / p.height).toFixed(4)}`}>
+              <img src={`/photos/${p.id}/960.webp`} srcset={srcset(p.id)} sizes="(max-width: 959px) 34vw, 28vw" width={p.width} height={p.height} alt={ALT[p.id]} decoding="async" />
+            </div>
+          ))}
+        </div>
+        <div class="lab__strip">
+          <div data-caterpillar></div>
+          <p class="lab__draft">Draft words</p>
+        </div>
+        <div class="lab__row">
+          {after.map((p) => (
+            <div style={`--grow:${(p.width / p.height).toFixed(4)}`}>
+              <img src={`/photos/${p.id}/1440.webp`} srcset={srcset(p.id)} sizes="(max-width: 959px) 50vw, 40vw" width={p.width} height={p.height} alt={ALT[p.id]} loading="lazy" decoding="async" />
+            </div>
+          ))}
+        </div>
+        <div class="lab__full">
+          <img src={`/photos/${tail.id}/1440.webp`} srcset={srcset(tail.id)} sizes="(max-width: 959px) 100vw, 76vw" width={tail.width} height={tail.height} alt={ALT[tail.id]} loading="lazy" decoding="async" />
+        </div>
+        <p class="lab__note">
+          He is drawn on a canvas from Jack’s photograph of 9 August 2025 (the middle frame of the row above the strip): every colour is sampled from it. He walks on his own clock, the way he faces, and comes in
+          again at the right when he has left at the left. The page does not name his species; nobody has confirmed it.
+        </p>
+      </main>
+    </div>
+    <script>
+      import { createCaterpillar } from './_wyoming-caterpillar';
+      const host = document.querySelector<HTMLElement>('[data-caterpillar]');
+      if (host) createCaterpillar(host);
+    </script>
+  </body>
+</html>

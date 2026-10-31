@@ -1,0 +1,175 @@
+{
+ "$comment": "hp4-D's features for the tripod fit (fit.py). photo: [x, y] in the 2200 x 1384 rendition of hallstatt-apr-20250428-001. map: [east, north, height over the lake] (the model's constants); world: bowl-village world metres (read off the lab page by capture.mjs under round one's camera, 'from' the pixel there). normal: a line feature, the residual across it.",
+ "features": [
+  {
+   "name": "tower-ball",
+   "photo": [
+    1142,
+    62
+   ],
+   "map": [
+    10.0,
+    64.9,
+    47.3
+   ],
+   "says": "the gilt ball under the cross (heroes.ts: 47.1 to 47.5 m); across only: its height is the model's reading of this photograph under round one's camera (heroes.ts), so it would only return that camera",
+   "normal": [
+    1,
+    0
+   ]
+  },
+  {
+   "name": "nave-gable",
+   "photo": [
+    1052,
+    488
+   ],
+   "world": [
+    1266.73,
+    22.8,
+    216.14
+   ],
+   "from": [
+    1057,
+    479
+   ],
+   "says": "the Evangelical nave's north gable peak (ridge 22.8)"
+  },
+  {
+   "name": "tower-edge",
+   "photo": [
+    1196.5,
+    590
+   ],
+   "world": [
+    1267.03,
+    15.23,
+    206.46
+   ],
+   "from": [
+    1203,
+    590
+   ],
+   "normal": [
+    1,
+    0
+   ],
+   "says": "the tower's lit right edge"
+  },
+  {
+   "name": "white-gable",
+   "photo": [
+    1470,
+    524
+   ],
+   "world": [
+    1297.23,
+    17.64,
+    198.01
+   ],
+   "from": [
+    1488,
+    514
+   ],
+   "says": "the white hotel's gable peak"
+  },
+  {
+   "name": "white-eave",
+   "photo": [
+    1368,
+    625
+   ],
+   "world": [
+    1289.02,
+    12.94,
+    201.27
+   ],
+   "from": [
+    1386,
+    603
+   ],
+   "says": "the white hotel's left eave end"
+  },
+  {
+   "name": "maria-p10",
+   "photo": [
+    2000,
+    128
+   ],
+   "map": [
+    -21.8,
+    128.3,
+    35.7
+   ],
+   "says": "Maria am Berg: the choir's eave band at its south-east corner (ring p10, 0.5 m out, 0.22 down)"
+  },
+  {
+   "name": "maria-p11",
+   "photo": [
+    2077,
+    82
+   ],
+   "map": [
+    -19.8,
+    137.6,
+    35.7
+   ],
+   "says": "the choir's eave band at the east and north-east faces' corner (p11)"
+  },
+  {
+   "name": "maria-p12",
+   "photo": [
+    2150,
+    70
+   ],
+   "map": [
+    -22.0,
+    140.7,
+    35.7
+   ],
+   "says": "the eave band at the north-east face's end (p12)"
+  },
+  {
+   "name": "far-waterline",
+   "photo": [
+    100,
+    812.5
+   ],
+   "world": [
+    13.31,
+    0.0,
+    410.31
+   ],
+   "from": [
+    100,
+    804
+   ],
+   "normal": [
+    0,
+    1
+   ],
+   "says": "the far shore's waterline at the left (1.4 km)"
+  },
+  {
+   "name": "ridge",
+   "photo": [
+    175,
+    100
+   ],
+   "world": [
+    -1471.5,
+    688.56,
+    496.67
+   ],
+   "from": [
+    190,
+    100
+   ],
+   "normal": [
+    0.889,
+    0.458
+   ],
+   "says": "the near ridge's edge against the far wall, top left (2.9 km)"
+  }
+ ]
+}

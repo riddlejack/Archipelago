@@ -1,0 +1,294 @@
+---
+// The Abisko room's colophon: how locations and times are shown, and every source the room draws on,
+// with the notices their licences ask for. "Records" names the series the generated layers will draw
+// from (written by pipeline/records.py), even before anything draws them.
+import RoomAbout from '../../../components/room/RoomAbout.astro';
+import { relief } from '../../../atmosphere/relief/regions';
+import { story } from '../../../components/ledger/stories';
+import kp from '../../../atmosphere/records/generated/abisko/kp.json';
+import weather from '../../../atmosphere/records/generated/abisko/weather.json';
+import sun from '../../../atmosphere/records/generated/abisko/sun.json';
+import mag from '../../../atmosphere/records/generated/abisko/magnetometer-2025-03-20.json';
+import basemap from './_basemap.json';
+import skyline from '../../../atmosphere/records/generated/abisko/skyline.json';
+import coast from '../../../atmosphere/records/generated/abisko/coast.json';
+import starSources from '../../../atmosphere/sky/generated/sources.json';
+import { OVAL_CITE, DIPOLE_POLE } from '../../../atmosphere/aurora/geo';
+import { DEV_SCALE_NT, RATE_SCALE_NT_MIN, SMOOTH_SIGMA_MIN } from '../../../atmosphere/aurora/activity';
+import { CLOCK_CAP, LIGHT_RATE } from '../../../atmosphere/aurora/pacing';
+import { INCLINATION, SKY, clockOfG, dateOfG, loopOf, msOfG, stormG, stormLoop } from './_nights';
+import { sunAltAz } from '../../../atmosphere/aurora/geo';
+import { clockCET } from '../../../atmosphere/aurora/activity';
+import './_records';
+import { daySummary, yardClock } from './_weather';
+import { degF, fahrenheit, mph, milesText } from '../../../components/ledger/units';
+
+const OSM_NOTICE = '© OpenStreetMap contributors';
+const reliefLines = relief('abisko').data.attribution;
+const dataLines = [
+  ...new Map(
+    [...story('abisko-hunt').shown, ...story('abisko-lake').shown]
+      .filter((e) => !['jack', 'exif', 'dem'].includes(e.source))
+      .map((e) => [e.source_label, { label: e.source_label, url: e.source_url, licence: e.licence, notice: e.notice }]),
+  ).values(),
+];
+const st = mag.station;
+const lap = skyline.viewpoints[0].landmarks.find((l) => l.qid === 'Q734943');
+const fmtF = (c: number) => degF(c).replace(' °F', '');
+const days = daySummary();
+const anySnow = days.some((d) => d.snow > 0);
+// the dusk passage: the evening of 23 March at Abisko, from sunset into full night
+const abiskoView = skyline.viewpoints.find((v) => v.id === SKY.viewpoint)!;
+const sunAt = (ms: number) => sunAltAz(ms, abiskoView.lat, abiskoView.lon).alt;
+let sunsetMs = Date.parse('2025-03-23T16:00:00Z');
+while (sunAt(sunsetMs) > -0.833 && sunsetMs < Date.parse('2025-03-23T22:00:00Z')) sunsetMs += 60000;
+const stormL = stormLoop();
+// the view the sky is drawn for (it was the sky band's credit line on screen until October 1)
+const half = SKY.hfov / 2;
+const viewFrom = Math.round((((SKY.yaw - half) % 360) + 360) % 360);
+const viewTo = Math.round((SKY.yaw + half) % 360);
+const loop = loopOf();
+const storm = stormG();
+void msOfG;
+const views = skyline.viewpoints.filter((v) => v.id === SKY.viewpoint).map((v) => `${v.label} (${v.lat.toFixed(4)}° N, ${v.lon.toFixed(4)}° E, from ${v.from.replace(/ \(.*\)$/, '')})`);
+// the way on to the next room and back to the island, under the colophon's body (RoomEnd.astro); the old place, at
+// its head (p-next, phones report R3), for ?end=old only
+import NextRoom from '../../../components/room/NextRoom.astro';
+import RoomEnd from '../../../components/room/RoomEnd.astro';
+---
+
+<footer class="colophon" aria-labelledby="colophon-title">
+  <NextRoom id="abisko" at="head" />
+  <RoomAbout id="abisko" />
+  <h2 id="colophon-title">Colophon</h2>
+  <dl>
+    <div>
+      <dt>Where</dt>
+      <dd>
+        Verified: the phone photographs' own GPS (the headlamp frames of the first night, the guide at the ice hole, Jack
+        with the dog). Approximate: the camera frames at the ice hole, placed by the phone photo taken there, and the dog
+        portraits, placed by the phone photo from the dog yard that day. Area only: the aurora frames, the cabin, the
+        afternoon on the lake and the snowmobile frames, which carry no GPS, placed at the middle of the trip's
+        GPS-tagged files, to within about half a mile.
+      </dd>
+    </div>
+    <div>
+      <dt>When</dt>
+      <dd>
+        Phone photographs show their own clock, checked against their GPS time. Camera frames show what the camera
+        wrote, marked unconfirmed until Jack confirms its clock. The aurora frames, the signpost and the dog portraits
+        show only the month, or the day Jack gives for them, and no exposure. The cabin under the aurora was recovered
+        with no metadata at all.
+      </dd>
+    </div>
+    <div>
+      <dt>Map</dt>
+      <dd>
+        {reliefLines.map((l) => <span class="colophon__line">{l}.</span>)}
+        <span class="colophon__line">
+          Outline of {basemap.water[0]?.name} <a href="https://www.openstreetmap.org/copyright">{OSM_NOTICE}</a>, Open
+          Database License.
+        </span>
+      </dd>
+    </div>
+    <div id="colophon-sky" style="scroll-margin-top: 20vh">
+      <dt>Sky</dt>
+      <dd>
+        <span class="colophon__line">
+          The aurora follows the Abisko magnetometer, minute by minute: the record sets its strength and mood, while
+          its shapes are drawn. The X component's departure from the night's early-evening level (the median of 16:00
+          to 18:00 UTC) and its rate of change, smoothed over {SMOOTH_SIGMA_MIN} minutes and saturated at {DEV_SCALE_NT} nT
+          and {RATE_SCALE_NT_MIN} nT per minute, set how bright the curtains are, how sharp and quick the rays are, how
+          many curtains are lit (after astronomical dusk there is always at least a soft arc; in a storm the northern
+          arcs give way to curtains overhead and to the south), and how rich the colour is: the magenta-pink lower
+          border and the soft red tops appear only when the field is well disturbed. Where the curtains stand does not
+          follow the record: they are sheets of light about {milesText(106)} up on folded lines along magnetic east-west,
+          with occasional curls, whose folds and curls are set by the replayed minute itself (so a minute always
+          has the same curtains, and different hours look different), their rays along the field lines (inclination about{' '}
+          {INCLINATION}°, approximate) so that they converge towards the magnetic zenith, drawn through a wide lens
+          looking up. It is an illustration of that record, not a photograph or a model of the sky that night, and no
+          photograph in the room is tied to any minute of it; only the headlamp frames carry a real time (a mark on
+          the trace).
+        </span>
+        <span class="colophon__line">
+          Scrolling never moves the record. At the head of "The lights" the sky plays the night of 20 March on its
+          own, from {clockOfG(loop.from)} to {clockOfG(loop.to)} CET, entering at {clockOfG(loop.enter)}: quicker through
+          the quiet stretches, slower where the field is active, about five minutes a loop. Under it the visitor can
+          take the four-night trace, 19:00 to 04:00 CET each night, and set the minute; it plays on from wherever it
+          is let go, at a replayed minute a second, and the photographs below keep that minute in their gutters; the
+          strongest storm of the trip is marked ({dateOfG(storm)}, {clockOfG(storm)} CET, the night's most active
+          minute). While the trace is dragged the sky is the dragged minute, its character following within about a
+          fifth of a second; otherwise the clock on screen follows the minute at no more than {CLOCK_CAP} replayed
+          minutes a second, the aurora's character follows with a lag of a few seconds, and no curtain lights in
+          under {Math.round(1 / LIGHT_RATE)} seconds; a jump of more than an hour and a quarter (the storm button, a
+          loop coming round) cross-fades to the sky at the new minute. The rail's dial and clock replay the same
+          minute from the first screen of the room. The ending replays the storm night by itself, {clockOfG(stormL.from)}{' '}
+          to {clockOfG(stormL.to)} CET on {dateOfG(stormL.from)}, running into the three hours GFZ rated Kp 6− (from
+          01:00 CET), an hour of the record in about a hundred seconds: folded curtains with dark sky between them,
+          chosen by eye over the busier wash of light after 01:30 and the surge after 03:00.
+        </span>
+        <span class="colophon__line">
+          Skyline: computed from {skyline.dataset.tiles.length} Copernicus DEM GLO-30 tiles for {views.join(" and ")},
+          every {skyline.step_deg}° of bearing out to {milesText(60)}: the highest elevation angle of the terrain above the eye, with
+          the Earth's curvature and refraction taken off; far ridges (beyond {milesText(8)}) are drawn paler. The sky is
+          seen {SKY.seenFrom}, bearings {viewFrom}° to {viewTo}°. Lapporten ({lap?.name_se}), on the skyline at{' '}
+          {lap ? Math.round(lap.bearing_deg) : ''}°, {lap ? milesText(lap.distance_km) : ''} away, placed from{' '}
+          <a href={`https://www.wikidata.org/wiki/${lap?.qid}`}>Wikidata {lap?.qid}</a>. {skyline.dataset.notice}.
+        </span>
+        <span class="colophon__line">
+          Stars: the HYG catalogue to magnitude 4.6, placed for the minute shown at the viewpoint (the brightest come
+          out first as the sky darkens). {starSources.attribution[0]}. Twilight from the sun's altitude (NOAA solar
+          position approximation): between the day and the ending the page passes through the colours of a clear
+          twilight at Abisko on 23 March, from sunset ({clockCET(sunsetMs)} CET) into full night, where the ending's
+          storm night takes over; the scroll sets how far into that twilight the page is, and the colours themselves
+          are drawn, not measured. No aurora is drawn until the sun is five degrees down, and it reaches full
+          strength once the sun is fourteen degrees down. Outside that passage the sky is held at least twelve
+          degrees into the night: 19:00 and 04:00 at Abisko in March are nautical twilight, and the real colour would
+          turn the sky blue at every night's edge on the trace.
+        </span>
+        <span class="colophon__line">
+          Polar dial: coast from <a href={coast.dataset.licence_url}>{coast.dataset.name}</a> ({coast.dataset.licence}).
+          {coast.dataset.notice} The oval's equatorward edge is approximate, from Kp: the linear fits of the electron
+          boundary to Kp in {OVAL_CITE}, interpolated across the hours the paper does not cover, on a centred dipole
+          with its pole at about {DIPOLE_POLE.lat}° N, {Math.abs(DIPOLE_POLE.lon)}° W. The Arctic Circle at 66.564° N
+          (2025); Abisko's distance inside it is arithmetic from the GPS.
+        </span>
+      </dd>
+    </div>
+    <div>
+      <dt>Day</dt>
+      <dd>
+        <span class="colophon__line">
+          Recorded: the wind, the air temperature and the snowfall for each day photograph, from the hourly
+          {' '}{weather.dataset.name} at the photographs' places ({weather.estimated}), between the two model hours
+          around the photograph's time; the dog portraits, which carry no time, take the time of Jack's phone photograph
+          from the dog yard ({yardClock()}).{' '}
+          {days.map((d) => `${d.label}: ${fmtF(d.tMin)} to ${fmtF(d.tMax)} °F, wind ${mph(d.wMin)} to ${mph(d.wMax)} mph, ${d.snow > 0 ? `${Math.round((d.snow / 2.54) * 10) / 10} in of snow` : 'no snowfall'}`).join('; ')} (converted from the archive's °C, m/s and cm).
+        </span>
+        <span class="colophon__line">
+          Drawn: the flakes in the day section are an illustration.{' '}
+          {anySnow
+            ? 'Their density follows the recorded snowfall.'
+            : 'The archive records no snowfall in any hour of the three day shoots, so what drifts is spindrift, snow lifted off the lake, kept sparse.'}{' '}
+          They move at the bearing of the recorded wind at 33 ft (10 m) (seen from above, north up) and at a speed in proportion to
+          it, and there are more of them when it blew harder; the line in the sidebar gives the values for the photograph
+          in view. The frost at the screen's edges is drawn too; how far it reaches follows the recorded air
+          temperature: none at or above 32 °F, and below freezing about 50 px from each corner plus about 17 px for each degree Fahrenheit of frost on a wide screen (less on a phone's). The ice-fishing morning, at about {Math.round(fahrenheit(-3))} °F, is the only shoot that had any. The
+          crack that grows under a resting pointer on the day's white ground copies the pattern of the ice-crack photograph:
+          long straight fractures from one node, finer ones off them.
+        </span>
+        <span class="colophon__line">
+          The cloud bank between the first night and the day is drawn and records nothing: four layers of fractal noise,
+          folded by domain warping and lit from above by their own density, the far ones larger, paler and slower, the
+          near one finer, brighter and faster; each drifts sideways with the recorded wind's east-west part. The near
+          layer's body is the day ground's own white and its shade a cold blue from the day photographs' swatches; while
+          the ground is night, its thin edges take a little of the night's green-black. It rises only below the first
+          night's story and covers the screen before the ground turns to day. Under reduced motion and on phones it is a
+          still bank, drawn once.
+        </span>
+        <span class="colophon__line">
+          The sled team is drawn in code, in ink and wash: four pairs on a gangline, as the sledding clips from the
+          front of the sled count them, each dog modelled on one in the portraits and the photograph of the team
+          running; a basket sled with its brush bow, Jack in it with his camera, and the musher on the runners. Its
+          pace follows the scroll, not a record.
+        </span>
+      </dd>
+    </div>
+    <div>
+      <dt>Names</dt>
+      <dd>
+        <span class="colophon__line">
+          Northern Sámi names: Ábeskovvu, the name Abisko was made from, as the Institute for Language and Folklore
+          (Isof) gives it in{' '}
+          <a href="https://www.isof.se/namn/ortnamn/lar-dig-mer-om-ortnamn-i-sverige/ortnamn-pa-finska-meankieli-och-samiska/ortnamn-pa-samiska">Ortnamn på samiska</a>;
+          Duortnosjávri for Torneträsk, the Northern Sámi label of{' '}
+          <a href="https://www.wikidata.org/wiki/Q215818">Wikidata Q215818</a>.
+        </span>
+      </dd>
+    </div>
+    <div>
+      <dt>Conditions</dt>
+      <dd>
+        {dataLines.map((d) => (
+          <span class="colophon__line">
+            {d.url ? <a href={d.url}>{d.label}</a> : d.label}
+            {d.licence && `, ${d.licence}`}
+            {d.notice && `. ${d.notice}`}.
+          </span>
+        ))}
+        <span class="colophon__line">
+          Sunrise, sunset, day length and the moon: <a href={sun.dataset.doi_url}>{sun.dataset.name}</a>, computed for a
+          flat horizon.
+        </span>
+      </dd>
+    </div>
+    <div>
+      <dt>Records</dt>
+      <dd>
+        <span class="colophon__line">
+          Geomagnetic field: the one-minute record of the {st.name} observatory ({st.iaga}, {st.institute}),{' '}
+          {st.data_type}, from <a href={mag.dataset.doi_url}>INTERMAGNET</a> through the BGS Edinburgh Geomagnetic
+          Information Node. {mag.dataset.notice}
+        </span>
+        <span class="colophon__line">
+          <a href={kp.dataset.doi_url}>{kp.dataset.name}</a>, {kp.dataset.licence}.
+        </span>
+        <span class="colophon__line">
+          Hourly air temperature and wind at the photographs' places: {weather.dataset.name}, {weather.dataset.licence}.
+          {weather.dataset.notice}.
+        </span>
+      </dd>
+    </div>
+  </dl>
+  <RoomEnd id="abisko" />
+</footer>
+
+<style>
+  .colophon {
+    margin-top: 14vh;
+    padding: 28px 24px 56px;
+    border-top: 1px solid color-mix(in oklab, var(--ink, #ebe7e0) 14%, transparent);
+    color: var(--ink-muted, #a8a39a);
+    font: 400 12px/1.55 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+  }
+  h2 {
+    margin: 0 0 14px;
+    font-size: max(var(--room-label-min, 0px), 11px);
+    font-weight: var(--room-label-weight, 600);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  dl {
+    display: grid;
+    gap: 12px;
+    margin: 0;
+    max-width: 88ch;
+  }
+  dl div {
+    display: grid;
+    grid-template-columns: 7rem 1fr;
+    gap: 16px;
+  }
+  dt {
+    color: var(--ink, #ebe7e0);
+  }
+  dd {
+    margin: 0;
+  }
+  .colophon__line {
+    display: block;
+  }
+  a {
+    color: inherit;
+    text-underline-offset: 2px;
+  }
+  @media (max-width: 959px) {
+    .colophon {
+      padding: 24px 16px 48px;
+    }
+    dl div {
+      grid-template-columns: 1fr;
+      gap: 2px;
+    }
+  }
+</style>

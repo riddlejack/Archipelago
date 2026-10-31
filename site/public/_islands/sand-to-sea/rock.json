@@ -1,0 +1,13 @@
+{
+ "what": "Tileable limestone tile for the cape. rock.png: RGB tangent-space normal (x along the columns, y down the rows as ripples.png, z up), A height (0.5 the mean). rock-tone.png: sRGB tone to multiply a base colour by (128 unchanged)",
+ "method": "three generations of hashed cells, each inside the pieces of the one before (blocks on a wrapped grid, slabs with each block's own grain, cross-joints), every piece its own height and tilt; V-groove joints, some open; round solution pits at four sizes, ridged band-limited noise, runnels on a few faces, grain; grown at twice the size and averaged down; no photograph read",
+ "noPhotographRead": true,
+ "size": 1024,
+ "seed": 20250405,
+ "relief": 0.75,
+ "heightSpan": 0.0591,
+ "heightSpanNote": "tile widths between A = 0 and A = 1 (0.5 the mean, 0 and 1 the lowest and highest points): 0.25 m when a tile covers 4.2 m. The normals are the slopes of this height over a tile one unit wide, so they hold at whatever size the tile is laid",
+ "rmsSlope": 1.165,
+ "meanNormalXY": 0.438,
+ "blocksPerTile": "about 9 across, 6 down"
+}

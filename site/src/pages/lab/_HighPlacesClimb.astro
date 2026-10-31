@@ -1,0 +1,291 @@
+---
+// The dusk and the climb: the room's drawn evening and night (High places, pieces 6's end and 7). Markup and
+// styles only; `mount(el)` in _high-places-climb.ts does the rest, and its header says what is real and what
+// is drawn.
+//
+// One band, `dusk + screens` screens long, and inside it one stage, a screen high, that holds at the top of
+// the window while the band scrolls past (position: sticky; nothing reads the scroll to move it). The first
+// `dusk` screens are the dusk: the same canvas, the same place, the sun set by the scroll. The climb follows
+// with no seam (the `id` anchor is at its first line): the stage fills the window for 2.1 screens of scroll,
+// the title holds for the first half screen of that, takes a tenth to go, and the scene has the remaining
+// screen and a half to itself. On the stage: the canvas, the two titles (in the scene, nothing behind them:
+// the dusk's in white on the blue hour, the climb's white on the night), the reading low at the right,
+// and the three star names the pointer brings up. Under reduced motion and below 960 px the band is one
+// screen: the top of the climb, still, with its title; the dusk has no band there.
+//
+// A page that lays a rail over the scene's left edge moves the titles with --climb-left.
+// A page that runs the band on past its own stretch (setRest in _high-places-climb.ts; never on the lab page)
+// gets the stage held through that run as a still backdrop: --climb-rest is the run's length, --climb-settle
+// (0..1, from the scroll) how far the backdrop has quietened, --climb-veil (the page's) how dark the veil over
+// it is at the end, --climb-veil-colour its colour. With none of them set the band is as it was.
+// The words are drafts for Jack (first person, facts from the records); pass others as props.
+interface Props {
+  id?: string;
+  name?: string;
+  lines?: string[];
+  /** the climb's length in screens */
+  screens?: number;
+  duskName?: string;
+  duskLines?: string[];
+  /** the dusk's length in screens */
+  dusk?: number;
+  /** a draft mark under each title's lines: small capitals in the title's own ink, nothing behind it (off by default) */
+  draft?: boolean;
+}
+const {
+  id,
+  name = 'The climb',
+  // The two lines carry the climb's story (Jack, October 28, 2026: without commentary his friends would not follow what was going on or why the screen changed; the story card comes only after the night
+  // frame), and "the ridge is the real one" is reworked (his wording notes asked for help with it). Drafted from his
+  // approved story (content/photography/stories/hallstatt-night.json) on October 29, for his review.
+  lines = [
+    'This night is drawn live in JavaScript.',
+    'The funicular was closed, so I climbed the emergency stairs beside its track, 1,080 feet, from 23:22 to 00:42 on the night of 27 April 2025. The stars stand where they stood, over mountains drawn from satellite elevation data.',
+  ],
+  screens = 3.1,
+  duskName = 'Dusk, 27 April',
+  duskLines = ['The town’s streetlights wash the stars out of its sky, so that night I climbed above them. The sky here darkens by the sun’s real depth below the horizon that evening.'],
+  dusk = 1.2,
+  draft = false,
+} = Astro.props;
+---
+
+<section class="climb" data-climb="idle" aria-labelledby="climb-name" style={`--climb-screens:${screens};--dusk-screens:${dusk}`}>
+  <div class="climb__stage" data-climb-stage>
+    <canvas class="climb__canvas" data-climb-canvas aria-hidden="true"></canvas>
+    <div class="climb__dusk-title" data-dusk-title data-announce data-on="1">
+      <h2 class="climb__dusk-name">{duskName}</h2>
+      {duskLines.map((line) => <p class="climb__say">{line}</p>)}
+      {draft && <p class="climb__draft" data-draft-badge>Draft words</p>}
+    </div>
+    <div class="climb__title" data-climb-title data-announce data-on="0">
+      <h2 class="climb__name" id="climb-name">{name}</h2>
+      {lines.map((line) => <p class="climb__say">{line}</p>)}
+      {draft && <p class="climb__draft" data-draft-badge>Draft words</p>}
+    </div>
+    <p class="climb__read" data-climb-read aria-hidden="true">2,770 ft · 00:42 CEST</p>
+    <div class="climb__stars" aria-hidden="true">
+      <span data-climb-star="deneb">Deneb</span>
+      <span data-climb-star="sadr">Sadr</span>
+      <span data-climb-star="gienah">Gienah</span>
+    </div>
+  </div>
+  <div class="climb__dusk" data-climb-dusk aria-hidden="true"></div>
+  <div class="climb__night" id={id} aria-hidden="true"></div>
+</section>
+
+<style>
+  .climb {
+    --climb-left: clamp(20px, 2.6vw, 52px);
+    --climb-right: clamp(20px, 2.6vw, 52px);
+    --climb-ink: #fff;
+    --dusk-ink: #fff;
+    position: relative;
+    height: calc((var(--dusk-screens) + var(--climb-screens)) * 100vh + var(--climb-rest, 0px));
+    height: calc((var(--dusk-screens) + var(--climb-screens)) * 100svh + var(--climb-rest, 0px));
+    /* (a run past the band's own stretch lies under what follows it on the page) */
+    margin-bottom: calc(-1 * var(--climb-rest, 0px));
+    /* the night at the top, until the canvas has drawn: never an empty screen */
+    background: #0f1320;
+  }
+  .climb__stage {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    height: 100svh;
+    min-height: 420px;
+    overflow: hidden;
+    isolation: isolate;
+    background: linear-gradient(to bottom, #141828 0%, #1f263c 40%, #32364c 62%, #58504e 78%, #7c624e 86%, #15110e 87%, #0b0a09 100%);
+  }
+  .climb__canvas {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .climb[data-climb='idle'] .climb__canvas,
+  .climb[data-climb='none'] .climb__canvas {
+    visibility: hidden;
+  }
+  /* the dusk's share of the band, measured by the script; the climb's anchor at its foot */
+  .climb__dusk {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 1px;
+    height: calc(var(--dusk-screens) * 100vh);
+    height: calc(var(--dusk-screens) * 100svh);
+    pointer-events: none;
+  }
+  .climb__night {
+    position: absolute;
+    top: calc(var(--dusk-screens) * 100vh);
+    top: calc(var(--dusk-screens) * 100svh);
+    left: 0;
+    width: 1px;
+    height: 1px;
+    pointer-events: none;
+  }
+  .climb__title,
+  .climb__dusk-title {
+    position: absolute;
+    left: var(--climb-left);
+    margin: 0;
+    opacity: 1;
+    transition: opacity 500ms ease, visibility 0s;
+  }
+  .climb__title {
+    top: clamp(56px, 11vh, 132px);
+    max-width: min(620px, 52%);
+    color: var(--climb-ink);
+  }
+  /* the lead-in, not the event: the same face, two thirds the size, in white on the blue hour */
+  .climb__dusk-title {
+    top: clamp(40px, 7.5vh, 92px);
+    max-width: min(520px, 46%);
+    color: var(--dusk-ink);
+  }
+  .climb__title[data-on='0'],
+  .climb__dusk-title[data-on='0'] {
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 600ms ease, visibility 0s linear 600ms;
+  }
+  /* (going because the other is to come up: quickly, and the other waits for it, _high-places-climb.ts) */
+  .climb__title[data-on='0'][data-swap],
+  .climb__dusk-title[data-on='0'][data-swap] {
+    transition: opacity 250ms ease, visibility 0s linear 250ms;
+  }
+  .climb[data-notitle] .climb__title,
+  .climb[data-notitle] .climb__dusk-title {
+    display: none;
+  }
+  .climb__name {
+    margin: 0 0 clamp(16px, 2.6vh, 28px);
+    font: 400 clamp(60px, 6.4vw, 104px) / 0.95 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
+    letter-spacing: -0.01em;
+  }
+  .climb__dusk-name {
+    margin: 0 0 clamp(10px, 1.6vh, 18px);
+    font: 400 clamp(40px, 4.2vw, 68px) / 0.98 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
+    letter-spacing: -0.01em;
+  }
+  .climb__say {
+    max-width: 30em;
+    margin: 0;
+    font: 400 clamp(18px, 1.45vw, 22px) / 1.42 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
+  }
+  .climb__dusk-title .climb__say {
+    max-width: 24em;
+    font-size: clamp(17px, 1.3vw, 20px);
+  }
+  .climb__say + .climb__say {
+    margin-top: 0.6em;
+  }
+  .climb__draft {
+    margin: 12px 0 0;
+    font: var(--room-label-weight, 600) max(var(--room-label-min, 0px), 10.5px)/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+  /* low at the right: the staircase and its lit treads have the lower left */
+  .climb__read {
+    position: absolute;
+    right: var(--climb-right);
+    bottom: max(18px, 2.6vh);
+    margin: 0;
+    font: var(--room-label-weight, 500) 12px/1.45 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--climb-ink);
+    transition: opacity 700ms ease;
+    /* its numbers change as the page scrolls through the dusk: the change stays inside it */
+    contain: layout style;
+  }
+  .climb__read[data-turn] {
+    opacity: 0;
+    transition: opacity 400ms ease;
+  }
+  .climb__stars span {
+    position: absolute;
+    left: 0;
+    top: 0;
+    opacity: 0;
+    font: var(--room-label-weight, 500) max(var(--room-label-min, 0px), 11px)/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: #dfe7ff;
+    white-space: nowrap;
+    pointer-events: none;
+    will-change: transform, opacity;
+  }
+  /* No WebGL: the night's ground with the climb's title; the dusk has no band. */
+  .climb[data-climb='none'] {
+    height: calc(var(--climb-screens) * 100vh + var(--climb-rest, 0px));
+    height: calc(var(--climb-screens) * 100svh + var(--climb-rest, 0px));
+  }
+  .climb[data-climb='none'] .climb__dusk,
+  .climb[data-climb='none'] .climb__dusk-title {
+    display: none;
+  }
+  .climb[data-climb='none'] .climb__night {
+    top: 0;
+  }
+  /* The stage as a still backdrop (a page that runs the band on): a veil over the picture, by the scroll, and
+     the scene's own type away. */
+  .climb[data-climb-backdrop] .climb__stage::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--climb-veil-colour, #05070f);
+    opacity: calc(var(--climb-veil, 0) * var(--climb-settle, 0));
+    pointer-events: none;
+  }
+  .climb[data-climb-rest] .climb__stage :is(.climb__title, .climb__dusk-title, .climb__read, .climb__stars) {
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 400ms ease, visibility 0s linear 400ms;
+  }
+  /* Still: one screen, the top of the climb with its title. */
+  @media (prefers-reduced-motion: reduce), (max-width: 959px) {
+    .climb {
+      height: calc(100vh + var(--climb-rest, 0px));
+      height: calc(100svh + var(--climb-rest, 0px));
+      min-height: 420px;
+    }
+    .climb__stage {
+      position: relative;
+    }
+    /* (the still held as the backdrop: its title and reading go with the scroll, as the veil comes) */
+    .climb[data-climb-backdrop] .climb__stage {
+      position: sticky;
+    }
+    .climb[data-climb-rest] .climb__stage :is(.climb__title, .climb__read) {
+      opacity: calc(1 - var(--climb-settle, 0));
+      visibility: visible;
+      transition: none;
+    }
+    .climb__dusk,
+    .climb__dusk-title {
+      display: none;
+    }
+    .climb__night {
+      top: 0;
+    }
+    .climb__title {
+      max-width: none;
+      right: var(--climb-left);
+    }
+    .climb__title[data-on='0'] {
+      opacity: 1;
+      visibility: visible;
+    }
+  }
+  @media (max-width: 959px) {
+    .climb__name {
+      font-size: clamp(44px, 12vw, 72px);
+    }
+  }
+</style>

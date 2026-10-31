@@ -1,0 +1,495 @@
+---
+// The foot of the photography homepage (docs/photography-run/homepage.md, part 3): the seven covers of the stage
+// again, together and large, each one the way into its place; then, through the slot, the sources (_Sources.astro),
+// on the same ground. This is the plain index a room links back to (#index).
+//
+// The covers are shown whole, whatever the first screen does with them, in justified rows across the page: every
+// photograph in a row at one height, the row from margin to margin, each as wide as its own shape asks (a grid whose
+// columns are the photographs' aspect ratios as fr). Under each hangs its name and its place-and-date line; a door
+// also says how many photographs its room shows and carries "Enter" as a link. Nothing is drawn on a photograph.
+// The whole photograph is the target: a door goes to its room, a photograph in place opens the page's viewer on
+// that photograph (_index.ts: _page.ts openPhoto, by the photograph's id; there is one viewer).
+//
+// The ground is one field from the top of the section to the foot of the page, built from the first screen's own
+// grounds (_stage-covers.ts `scenes()`: each cover's field, its photograph's left-side colours by height, already
+// darkened and checked against the inks there; Abisko's flat ground): nothing here chooses a colour. Beside a row
+// the field shows that row's covers at the height they occur; between rows it passes from one row's last colours to
+// the next row's first. It is written as small images (a few dozen samples each way, computed in OKLab) that the
+// browser draws smoothly at the size of each part, because the parts follow the layout: a row is as tall as the
+// window is wide, a caption is as tall as its type.
+//
+// Under 960 px the first screen already stacks the seven covers, so the index is not shown again; the sources are.
+// Debug: ?ground=own | one shows the other ground (see GROUND).
+import { deflateSync } from 'node:zlib';
+import { srcset } from '../../../lib/content';
+import { oklchToSrgb } from '../../../lib/ambient';
+import { INK, INK_MUTED, contrast } from '../../../components/room/room';
+import { ROOMS } from './_home';
+import { ATLAS_FOOT } from './_atlas';
+import { scenes, type Scene } from './_stage-covers';
+
+// --- the switches ------------------------------------------------------------------------------------------------
+
+/** The rows, as how many covers each takes, in the stage's order: a pair, a three, a pair. */
+const ROWS = [2, 3, 2];
+/**
+ * The ground. 'own': across a row, each cover's own ground lies under and beside it, and the grounds pass into one
+ * another between the photographs. 'one': a single colour at each height, the mean of that row's covers.
+ */
+const GROUND: 'own' | 'one' = 'own';
+/** The rooms' side margin and their one gutter, px. */
+const MARGIN = 28;
+const GUTTER = 12;
+/** The section's top edge: the colour it starts from (the atlas's bottom row above it: _atlas.ts ATLAS_FOOT) and how far down it eases into the field, px. */
+const TOP = ATLAS_FOOT;
+const TOP_PX = 120;
+/** How much of a photograph's width, about its middle, lies on its own ground alone ('own'); the rest is the passage to its neighbour's. */
+const PLATEAU = 0.4;
+/** Samples across the page ('own') and down each part of the field. */
+const ACROSS = 32;
+const DOWN = { top: 16, photo: 48, caption: 12 };
+/** The least contrast of the muted ink on every sample of the ground. */
+const LEAST = 4.5;
+
+// --- the rows ----------------------------------------------------------------------------------------------------
+
+const list = scenes();
+if (ROWS.reduce((a, b) => a + b, 0) !== list.length) throw new Error(`photography homepage index: ROWS holds ${ROWS.reduce((a, b) => a + b, 0)} covers, the stage has ${list.length}`);
+
+type Lab = [number, number, number];
+const toLab = (hex: string): Lab => {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const v = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s];
+};
+const toBytes = ([l, a, b]: Lab): number[] => oklchToSrgb({ l, c: Math.hypot(a, b), h: ((Math.atan2(b, a) * 180) / Math.PI + 360) % 360 }).map((v) => Math.round(v * 255));
+const toHex = (rgb: number[]) => `#${rgb.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+const mix = (a: Lab, b: Lab, t: number): Lab => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const ease = (t: number) => t * t * (3 - 2 * t);
+
+interface Cell {
+  scene: Scene;
+  ar: number;
+  /** its share of the row's photographs' width */
+  share: number;
+  /** its left and right edges as shares of the page's width, at a 1,600 px window (the margins are fixed, so this moves by under 1% across windows) */
+  x0: number;
+  x1: number;
+  /** its ground from the top of the photograph to its bottom edge */
+  ground: Lab[];
+}
+const REF = 1600;
+let taken = 0;
+const rows = ROWS.map((n) => {
+  const group = list.slice(taken, (taken += n));
+  const ars = group.map((s) => s.cover.photo.width / s.cover.photo.height);
+  const sum = ars.reduce((a, b) => a + b, 0);
+  const gaps = 2 * MARGIN + (n - 1) * GUTTER;
+  let x = MARGIN;
+  const cells = group.map((scene, i): Cell => {
+    const w = ((REF - gaps) * ars[i]) / sum;
+    const cell = { scene, ar: ars[i], share: ars[i] / sum, x0: x / REF, x1: (x + w) / REF, ground: (scene.field?.stops ?? [[0, scene.groundHex]]).map(([, hex]) => toLab(hex as string)) };
+    x += w + GUTTER;
+    return cell;
+  });
+  return { gaps, cells };
+});
+type Row = (typeof rows)[number];
+
+// --- the ground --------------------------------------------------------------------------------------------------
+
+/** A cover's ground at a share of its photograph's height. */
+function groundAt(c: Cell, t: number): Lab {
+  const n = c.ground.length;
+  if (n === 1) return c.ground[0];
+  const u = Math.min(1, Math.max(0, t)) * (n - 1);
+  const i = Math.min(n - 2, Math.floor(u));
+  return mix(c.ground[i], c.ground[i + 1], u - i);
+}
+/** How much of each cover's ground a point across the page takes. */
+function shares(row: Row, x: number, mode: 'own' | 'one'): number[] {
+  const n = row.cells.length;
+  if (mode === 'one') return row.cells.map(() => 1 / n);
+  const w = row.cells.map(() => 0);
+  const mid = (c: Cell) => (c.x0 + c.x1) / 2;
+  const reach = (c: Cell) => (PLATEAU * (c.x1 - c.x0)) / 2;
+  for (let i = 0; i < n - 1; i++) {
+    const a = mid(row.cells[i]) + reach(row.cells[i]);
+    const b = mid(row.cells[i + 1]) - reach(row.cells[i + 1]);
+    if (x <= a) {
+      w[i] = 1;
+      return w;
+    }
+    if (x < b) {
+      const s = ease((x - a) / (b - a));
+      w[i] = 1 - s;
+      w[i + 1] = s;
+      return w;
+    }
+  }
+  w[n - 1] = 1;
+  return w;
+}
+/** The field beside a row, across the page, at a share of the row's height. */
+function across(row: Row, t: number, mode: 'own' | 'one'): Lab[] {
+  const cols = mode === 'one' ? 1 : ACROSS;
+  return Array.from({ length: cols }, (_, j) => {
+    const w = shares(row, (j + 0.5) / cols, mode);
+    const at: Lab = [0, 0, 0];
+    row.cells.forEach((c, i) => groundAt(c, t).forEach((v, k) => (at[k] += w[i] * v)));
+    return at;
+  });
+}
+
+// A PNG, 8-bit RGB, each line stored as its difference from the line above (the field changes slowly, so it packs small).
+const CRC = Array.from({ length: 256 }, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  return c >>> 0;
+});
+function chunk(type: string, data: Buffer): Buffer {
+  const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
+  let c = 0xffffffff;
+  for (const b of body) c = CRC[(c ^ b) & 0xff] ^ (c >>> 8);
+  const out = Buffer.alloc(body.length + 8);
+  out.writeUInt32BE(data.length, 0);
+  body.copy(out, 4);
+  out.writeUInt32BE((c ^ 0xffffffff) >>> 0, body.length + 4);
+  return out;
+}
+/** A part of the field as a CSS image; every sample is checked against the muted ink. */
+function image(what: string, grid: Lab[][]): string {
+  const [h, w] = [grid.length, grid[0].length];
+  const px = grid.map((line) => line.map(toBytes));
+  for (const line of px)
+    for (const rgb of line)
+      if (contrast(INK_MUTED, toHex(rgb)) < LEAST) throw new Error(`photography homepage index: ${what}: the muted ink ${INK_MUTED} is under ${LEAST}:1 on ${toHex(rgb)}`);
+  const raw = Buffer.alloc(h * (1 + w * 3));
+  px.forEach((line, y) => {
+    const o = y * (1 + w * 3);
+    raw[o] = y ? 2 : 0;
+    line.forEach((rgb, x) => rgb.forEach((v, k) => (raw[o + 1 + x * 3 + k] = (v - (y ? px[y - 1][x][k] : 0)) & 0xff)));
+  });
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(w, 0);
+  head.writeUInt32BE(h, 4);
+  head.set([8, 2, 0, 0, 0], 8);
+  const file = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
+  return `url(data:image/png;base64,${file.toString('base64')})`;
+}
+const steps = (n: number) => Array.from({ length: n }, (_, k) => k / (n - 1));
+
+/** The whole field in one mode: the top edge, each row beside its photographs, the passage under each row, and the foot. */
+function field(mode: 'own' | 'one') {
+  const last = rows[rows.length - 1];
+  const top = toLab(TOP);
+  const first = across(rows[0], 0, mode);
+  const foot = across(last, 1, mode);
+  return {
+    top: image(`${mode} ground, top edge`, steps(DOWN.top).map((v) => first.map((c) => mix(top, c, ease(v))))),
+    rows: rows.map((row, r) => {
+      const from = across(row, 1, mode);
+      // under the last row the field holds the colours that row ended on, down to the foot of the page
+      const to = r + 1 < rows.length ? across(rows[r + 1], 0, mode) : from;
+      return {
+        photo: image(`${mode} ground, row ${r + 1}`, steps(DOWN.photo).map((t) => across(row, t, mode))),
+        caption: image(`${mode} ground, under row ${r + 1}`, steps(DOWN.caption).map((v) => from.map((c, j) => mix(c, to[j], ease(v))))),
+      };
+    }),
+    foot: image(`${mode} ground, foot`, [foot]),
+    /** one colour for where an image has not been drawn yet: the middle of the foot */
+    flat: toHex(toBytes(foot.reduce((a, c) => [a[0] + c[0] / foot.length, a[1] + c[1] / foot.length, a[2] + c[2] / foot.length] as Lab, [0, 0, 0] as Lab))),
+  };
+}
+const own = field('own');
+const one = field('one');
+const both = (a: string, b: string) => `--own:${a};--one:${b}`;
+
+// --- the words ---------------------------------------------------------------------------------------------------
+
+const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+const word = (n: number) => WORDS[n] ?? String(n);
+const places = new Set(list.map((s) => s.cover.place)).size;
+const heading = `${word(list.length)} photographs, ${word(places)} places`.replace(/^./, (c) => c.toUpperCase());
+// A door leads to its room; a photograph in place opens large (with scripts off, its full-size file, as in a room).
+const hrefOf = (s: Scene) => (s.cover.kind === 'door' ? s.cover.href! : s.largest.webp);
+// What is laid out: the page less its margins and gutters, by the photograph's share of its row. (Under 960 px the index is not shown, and nothing loads.)
+const sizesOf = (row: Row, c: Cell) => `(min-width: 960px) calc((100vw - ${row.gaps}px) * ${c.share.toFixed(4)}), 1px`;
+// "place · dates": where the line has to wrap it wraps between the two, never inside the dates (as on the first screen).
+const lineParts = (line: string): [string, string] => {
+  const k = line.lastIndexOf(' · ');
+  return k < 0 ? ['', line] : [`${line.slice(0, k)} · `, line.slice(k + 3)];
+};
+const countOf = (s: Scene) => ROOMS[s.cover.room].count;
+---
+
+<div
+  class="foot"
+  data-home-foot
+  data-ground={GROUND}
+  style={`--ink:${INK};--ink-muted:${INK_MUTED};--margin:${MARGIN}px;--gutter:${GUTTER}px;--top:${TOP};--top-px:${TOP_PX}px;--flat:${GROUND === 'own' ? own.flat : one.flat};${both(own.foot, one.foot)}`}
+>
+  <section class="idx" id="index" data-home-index aria-labelledby="index-title">
+    <div class="idx__head idx__ground" style={both(own.top, one.top)}>
+      <h2 class="idx__label" id="index-title">{heading}</h2>
+    </div>
+    {
+      rows.map((row, r) => (
+        <div class="idx__row" data-index-row style={`grid-template-columns:${row.cells.map((c) => `minmax(0, ${c.ar.toFixed(4)}fr)`).join(' ')}`}>
+          <span class="idx__ground idx__ground--photo" aria-hidden="true" style={both(own.rows[r].photo, one.rows[r].photo)} />
+          <span class="idx__ground idx__ground--caption" aria-hidden="true" style={both(own.rows[r].caption, one.rows[r].caption)} />
+          {row.cells.map((c, i) => {
+            const s = c.scene;
+            const p = s.cover.photo;
+            const door = s.cover.kind === 'door';
+            const [where, dates] = lineParts(s.cover.line);
+            return (
+              <figure class="idx__cell" data-index={s.cover.id} data-kind={s.cover.kind} data-photo={p.id} style={`grid-column:${i + 1};--accent:${s.accent}`}>
+                <a class="idx__open" href={hrefOf(s)} data-open={door ? undefined : p.id} aria-label={door ? `Enter ${s.cover.title}` : `${s.alt}, open full size`}>
+                  <span class="idx__frame" style={`aspect-ratio:${p.width}/${p.height};background:${p.renditions.lqip_hex}`}>
+                    <picture>
+                      <source type="image/avif" srcset={srcset(p, 'avif')} sizes={sizesOf(row, c)} />
+                      <source type="image/webp" srcset={srcset(p, 'webp')} sizes={sizesOf(row, c)} />
+                      <img src={s.largest.webp} width={p.width} height={p.height} alt={s.alt} loading="lazy" decoding="async" />
+                    </picture>
+                  </span>
+                </a>
+                <figcaption class="idx__caption">
+                  <span class="idx__top">
+                    <span class="idx__name">{s.cover.title}</span>
+                    {door && countOf(s) !== null && <span class="idx__count">{countOf(s)} photographs</span>}
+                    {door && <a class="idx__enter" href={s.cover.href} aria-label={`Enter ${s.cover.title}`}>Enter</a>}
+                  </span>
+                  <span class="idx__line">{where}<span class="nb">{dates}</span></span>
+                </figcaption>
+              </figure>
+            );
+          })}
+        </div>
+      ))
+    }
+  </section>
+  <slot />
+</div>
+
+<script>
+  import { mountIndex } from './_index';
+  mountIndex();
+</script>
+
+<style>
+  /* The foot: the field's last colours, across, under whatever follows the index (the sources). */
+  .foot {
+    /* Every part of the field is drawn a pixel larger than its box: a browser rounds a stretched image's size to
+       whole pixels, and a box of a fractional height (a row's) would otherwise be left a hairline short. */
+    --fill: calc(100% + 1px) calc(100% + 1px);
+    position: relative;
+    background-color: var(--flat);
+    background-repeat: no-repeat;
+    background-size: var(--fill);
+    color: var(--ink);
+    font: 400 14px/1.5 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+    overflow-x: clip;
+  }
+  .idx__ground {
+    background-repeat: no-repeat;
+    background-size: var(--fill);
+  }
+  .foot[data-ground='own'],
+  .foot[data-ground='own'] .idx__ground {
+    background-image: var(--own);
+  }
+  .foot[data-ground='one'],
+  .foot[data-ground='one'] .idx__ground {
+    background-image: var(--one);
+  }
+
+  /* The top edge: from the dark of the map into the field over its whole height, the heading low in it. */
+  .idx__head {
+    box-sizing: border-box;
+    height: var(--top-px);
+    padding: calc(var(--top-px) - 44px) var(--margin) 0;
+  }
+  /* The rooms' small label (a colophon's heading, a story's kicker). */
+  .idx__label {
+    margin: 0;
+    font: 600 11px/16px ui-sans-serif, system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+  }
+
+  /* A justified row: the columns are the photographs' own shapes, so every photograph has one height and the row
+     runs from margin to margin. The second grid row is the captions' (each cell is a subgrid of both), so the
+     ground beside the photographs and the ground under them are each exactly as tall as what they lie behind. */
+  .idx__row {
+    display: grid;
+    grid-template-rows: auto auto;
+    column-gap: var(--gutter);
+    padding: 0 var(--margin);
+  }
+  .idx__ground--photo,
+  .idx__ground--caption {
+    grid-column: 1 / -1;
+    margin: 0 calc(-1 * var(--margin));
+  }
+  .idx__ground--photo {
+    grid-row: 1;
+  }
+  .idx__ground--caption {
+    grid-row: 2;
+  }
+  .idx__cell {
+    position: relative;
+    grid-row: 1 / span 2;
+    display: grid;
+    grid-template-rows: subgrid;
+    min-width: 0;
+    margin: 0;
+  }
+  .idx__open {
+    display: block;
+    color: inherit;
+    text-decoration: none;
+    outline: none;
+  }
+  .idx__frame {
+    display: block;
+    position: relative;
+    overflow: hidden;
+    width: 100%;
+  }
+  /* The room's focus mark on a photograph (RoomPhoto.astro). */
+  .idx__open:focus-visible .idx__frame::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    box-shadow:
+      inset 0 0 0 2px var(--ink),
+      inset 0 0 0 4px rgb(0 0 0 / 0.55);
+    pointer-events: none;
+  }
+  picture,
+  img {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  img {
+    object-fit: cover;
+  }
+
+  /* The caption hangs under its photograph, from its left edge, one gutter down: the name, then the place and the
+     dates. A door's count and its Enter follow its name (at the photograph's right edge they would read as the
+     next photograph's). */
+  .idx__caption {
+    align-self: start;
+    padding: var(--gutter) 0 44px;
+    font: 400 12px/16px ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.02em;
+    color: var(--ink-muted);
+  }
+  .idx__top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 14px;
+  }
+  .idx__name {
+    font: 400 22px/26px ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    letter-spacing: 0;
+    color: var(--ink);
+  }
+  .idx__count {
+    white-space: nowrap;
+  }
+  .idx__line {
+    display: block;
+  }
+  .nb {
+    white-space: nowrap;
+  }
+  /* The room's pill, as in the rail's list on the first screen. */
+  .idx__enter {
+    /* (its box is not to make the name's line taller) */
+    margin: -3px 0;
+    padding: 3px 10px;
+    border: 1px solid color-mix(in oklab, var(--ink) 28%, transparent);
+    border-radius: 999px;
+    color: var(--ink);
+    font: 400 11.5px/1 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.04em;
+    text-decoration: none;
+  }
+  .idx__enter:hover,
+  .idx__enter:focus-visible,
+  .idx__cell:has(.idx__open:hover) .idx__enter,
+  .idx__cell:has(.idx__open:focus-visible) .idx__enter {
+    background: color-mix(in oklab, var(--ink) 16%, transparent);
+  }
+  .idx__enter:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 3px;
+  }
+  /* The pointer on a photograph (or on its Enter), and the keyboard's focus: its name takes the cover's accent. */
+  .idx__cell:has(.idx__open:hover) .idx__name,
+  .idx__cell:has(.idx__open:focus-visible) .idx__name,
+  .idx__cell:has(.idx__enter:hover) .idx__name,
+  .idx__cell:has(.idx__enter:focus-visible) .idx__name {
+    color: var(--accent);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .idx__name,
+    .idx__enter {
+      transition:
+        color 400ms ease,
+        background-color 200ms ease;
+    }
+    /* The photograph zooms a little inside its frame, which keeps its size: nothing beside it moves. */
+    img {
+      transition: transform 700ms cubic-bezier(0.2, 0.7, 0.2, 1);
+    }
+    .idx__open:hover img,
+    .idx__open:focus-visible img,
+    .idx__cell:has(.idx__enter:hover) img,
+    .idx__cell:has(.idx__enter:focus-visible) img {
+      transform: scale(1.025);
+    }
+  }
+
+  /* A short or narrow window: the names a size down, as in the rail. */
+  @media (max-width: 1399px), (max-height: 799px) {
+    .idx__name {
+      font-size: 20px;
+      line-height: 24px;
+    }
+    .idx__caption {
+      padding-bottom: 36px;
+    }
+  }
+
+  /* Under 960 px the first screen stacks the seven covers: the index is not shown again. The foot keeps its top
+     edge, from the dark of the map into the field, for the sources; with no photographs beside it to answer to,
+     the field there is its one colour across. */
+  @media (max-width: 959px) {
+    .idx {
+      display: none;
+    }
+    .foot {
+      padding-top: 56px;
+    }
+    .foot[data-ground] {
+      background-image: linear-gradient(to bottom, var(--top) 0, color-mix(in srgb, var(--top) 90%, transparent) 20%, color-mix(in srgb, var(--top) 50%, transparent) 50%, color-mix(in srgb, var(--top) 10%, transparent) 80%, transparent 100%), var(--one);
+      background-size:
+        100% var(--top-px),
+        var(--fill);
+    }
+  }
+</style>

@@ -1,0 +1,533 @@
+---
+// The Holy Cities room page (index.astro renders it). The opener, then the room by city (_room.ts holds the order and
+// the rows): Rome and the Vatican, Florence, Jerusalem, Elsewhere, the ending and the colophon. Each city opens with
+// one drawn scene and its title (the scenes are _light.ts's; this page holds each one's track and words): the palms
+// of Palm Sunday, the Duomo from the bell tower, the candles of the Holy Sepulchre. Behind the photographs the ground
+// is quiet: Rome's sky and stone, Florence's marble, the Sepulchre's candlelit wall and the Wall's stone in daylight,
+// dark again for Elsewhere. The candles come back once, in the ending, with the link to the next room.
+import Room from '../../../components/room/Room.astro';
+import ChapterRail from '../../../components/room/ChapterRail.astro';
+import SiteHead from '../../../components/SiteHead.astro';
+import { share } from '../../../lib/share';
+import { initialAmbient, visitDates } from '../../../components/room/room';
+import { oklchToHex } from '../../../lib/ambient';
+import { content } from '../../../lib/content';
+import Colophon from './_Colophon.astro';
+// (The sundial, _Sundial.astro, left the rail on October 5, 2026: Jack could not read it. It stays in the tree with its lab page.)
+import Place from './_Place.astro';
+import { CARD_ABOVE, CARD_ABOVE_INK, CARD_PASSAGES, CHAPTERS, HOLD, OPENER, PHOTO, ROWS, SHOWN, STAND_INS, holyCitiesRoom, type RowGroup } from './_room';
+import { nextRoom } from '../../../lib/next-room';
+import { ENDING_HEIGHT, ENDING_LINK_TOP, PASSAGE_HEIGHT as LIGHTS_HEIGHT } from './_candles';
+import { HEAD_TRACK_CSS } from './_rome-head';
+import { SKY_FIRST, SKY_FIRST_URI } from './_rome-sky-first';
+import { DUOMO_SCREENS } from './_duomo';
+import { windWords } from './_palms-wind';
+import { sunOf } from './_sun-table';
+
+const room = holyCitiesRoom();
+/** The link to the next room, in Jack's order (lib/next-room.ts). */
+const { title: NEXT_ROOM_TITLE, href: NEXT_ROOM_HREF } = nextRoom('holy-cities');
+// Only the room's own photographs reach the room (its trips hold many more; the held one stays out of the payload too).
+const photos = content.photos.filter((p) => SHOWN.includes(p.id));
+const amb = initialAmbient(room, photos.filter((p) => p.id === OPENER));
+// The page is served on the opener's ground, so nothing else shows before the room's script runs: Rome's overcast
+// sky of that morning (SKY_HEX: the tone _rome-shaft.ts paints behind the opener, read off its pixels at the page's
+// top), or a fixed colour if the first section is ever given one again.
+const SKY_HEX = '#dfe5ec';
+const opener = room.layout?.[0]?.groundColor;
+const startHex = opener ? oklchToHex(opener) : room.layout?.[0]?.ground === 'light' ? SKY_HEX : amb.hex;
+const title = 'Holy Cities · Photography · Jack Riddle';
+
+// The rail's dates: for each section, the first and last local date of its photographs (a part: of all its
+// sections'), as the other rooms print a visit ("7–9 February 2025"); the colophon's, the whole room's, which is also
+// what a phone shows (its rail is not pinned: the dates are read once, at the top).
+const day = new Map(photos.map((p) => [p.id, p.time.corrected_local.slice(0, 10)]));
+const ids = (g: RowGroup) => g.rows.flat().filter((n) => !HOLD.includes(n)).map((n) => PHOTO[n]);
+const span = (list: string[]) => {
+  const d = list.map((id) => day.get(id)!).sort();
+  return visitDates({ start: d[0], end: d[d.length - 1] });
+};
+const dates: Record<string, string> = { room: span([...SHOWN]), colophon: span([...SHOWN]) };
+for (const part of ROWS) {
+  dates[part.anchor] = span([...ids(part), ...part.sections.flatMap(ids)]);
+  for (const sec of part.sections) dates[sec.anchor] = span(ids(sec));
+}
+// The sun for each of the Wall's and the Old City's photographs (its corrected minute), for the stone's light (_wall.ts).
+const wallSuns: Record<string, { azimuth: number; altitude: number }> = {};
+for (const sec of ROWS.flatMap((p) => p.sections).filter((g) => g.anchor === 'western-wall' || g.anchor === 'old-city'))
+  for (const id of ids(sec)) {
+    const sun = sunOf(id);
+    if (sun) wallSuns[id] = { azimuth: sun.azimuth, altitude: sun.altitude };
+  }
+// The corrected minute of each of Palm Sunday's photographs, for that hour's wind (_palms.ts), and the numbers the
+// passage's title says: the wind at the first of them.
+const palmSuns: Record<string, { utc: string }> = {};
+for (const sec of ROWS.flatMap((p) => p.sections).filter((g) => g.anchor === 'palm-sunday'))
+  for (const id of ids(sec)) {
+    const sun = sunOf(id);
+    if (sun) palmSuns[id] = { utc: sun.utc };
+  }
+const palmWind = windWords(palmSuns[PHOTO.cardinals].utc);
+// Florence: each photograph's corrected instant and sun, for the dome's light (_duomo.ts).
+const duomoSuns: Record<string, { utc: string; azimuth: number; altitude: number }> = {};
+for (const part of ROWS.filter((g) => g.anchor === 'florence'))
+  for (const id of [...ids(part), ...part.sections.flatMap(ids)]) {
+    const sun = sunOf(id);
+    if (sun) duomoSuns[id] = { utc: sun.utc, azimuth: sun.azimuth, altitude: sun.altitude };
+  }
+// A part with no rows of its own is its divider alone: it closes up onto its first section's sub-label.
+const heads = ROWS.filter((p) => p.rows.length === 0 && p.sections.length > 0).map((p) => `#${p.anchor}`);
+const headCss0 = heads.length ? `.room[data-room='holy-cities'] :is(${heads.join(', ')}){padding-bottom:0}` : '';
+// The first paint (October 9, 2026). The room's ground is the light sections' pale stone until Rome's canvases have
+// painted (about half a second at Jack's window), and the opener stood on that and then on the sky. So the sky as
+// Rome's shader paints it at its clock's zero is laid under those canvases as a picture (_rome-sky-first.ts), where
+// the shader puts it: in px about the window's middle, its horizon 0.64 of a window down. Once the canvases have
+// painted it is behind them and is never seen again.
+const skyCss = startHex === SKY_HEX
+  ? `.room[data-room='holy-cities']{background-image:url(${SKY_FIRST_URI}) !important;background-repeat:no-repeat !important;background-size:${SKY_FIRST.w}px ${SKY_FIRST.h}px !important;background-position:calc(50vw - ${SKY_FIRST.w / 2}px) calc(64vh - ${SKY_FIRST.horizon}px) !important}`
+  : '';
+const headCss = headCss0 + skyCss;
+// My wording on the page is marked as a draft until Jack approves it (as the sundial's is).
+const local = (process.env.PUBLISH ?? '') !== '1';
+// Development only: the rail's caption marks the frames still shown through the camera's own JPEG (Jack's to edit).
+const dev = import.meta.env.DEV;
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <SiteHead share={share('holy-cities', title)} />
+    {/* the room is not painted until its arrival has been set (components/room/Room.astro, #arrival-ready) */}
+    <link rel="expect" href="#arrival-ready" blocking="render" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content={startHex} />
+    <title>{title}</title>
+    {headCss && <style is:inline set:html={headCss} />}
+  </head>
+  <body style={`background:${startHex}`}>
+    <Room room={room} photos={photos}>
+      <ChapterRail slot="chapters" chapters={CHAPTERS} opener="#opener" foot="#ending" above={CARD_ABOVE} aboveInk={CARD_ABOVE_INK} passages={CARD_PASSAGES} />
+      {/* The rail under the title: the dates of the part in view; then, for Florence, the drawing of the place at the rail's foot (_Place.astro). */}
+      <p slot="instrument" class="hc-when" data-hc-when>{dates.opener}</p>
+      {/* For Florence's sections, a drawing of the place (_Place.astro, a pilot); the other places follow if Jack likes it. */}
+      <Place slot="instrument" />
+      {/* (The slots stand here in the order they were written; the room's order is _room.ts's: palms, duomo-pass, lights.)
+          Jerusalem opens on the candles of the Holy Sepulchre (the scene: _candles.ts through _light.ts): the nave
+          through an arch in the wall at the head of the #jerusalem section, moving with the page, then the wall to the
+          candles photograph; its title stands in the picture's dark and says that section's label and the Holy Sepulchre's. */}
+      <div slot="lights" class="hc-passage hc-passage--lights" data-hc-passage="lights" style={`height:${LIGHTS_HEIGHT}`}>
+        <div class="hc-title hc-title--candles" data-announce data-hc-title style="--pt-k:0; visibility:hidden">
+          <h2 class="hc-title__heading">Church of the Holy Sepulchre</h2>
+          <p class="hc-title__kicker">7 to 9 February 2025 · Jerusalem</p>
+          <p class="hc-title__line"><span class="hc-ptr">Click the dark to light a candle.</span><span class="hc-touch">Tap the dark to light a candle.</span></p>
+        </div>
+      </div>
+      {/* Rome opens the room, on the palms of Palm Sunday (the scene: _rome-shaft.ts and _rome-fronds.ts through
+          _light.ts): the whole of the #vatican section is its track, from the opener's foot to Palm Sunday's first
+          photograph (its height: _rome-head.ts); its title says that section's label and Palm Sunday's, and carries
+          the room's one sentence about a scene: the record that moves it. */}
+      <div slot="palms" class="hc-passage" data-hc-passage="palms" style={`height:${HEAD_TRACK_CSS}`}>
+        <div class="hc-title hc-title--day hc-title--palms" data-announce data-hc-title data-suns={JSON.stringify(palmSuns)} style="--pt-k:0; visibility:hidden">
+          <p class="hc-title__kicker">Rome and the Vatican · 13 April 2025 · St Peter’s Square</p>
+          <h2 class="hc-title__heading">Palm Sunday</h2>
+          <p class="hc-title__line">These palms move in that morning’s wind: about {palmWind.mph} mph from the {palmWind.from}, gusting to {palmWind.gustMph} (modelled).</p>
+          <p class="hc-title__line hc-ptr">Move through them. Click for a gust.</p>
+        </div>
+      </div>
+      {/* Florence opens on the Duomo seen from the bell tower (the scene: _duomo.ts through _light.ts): its track opens
+          the #florence section, and its title says that section's label. */}
+      <div slot="duomo-pass" class="hc-passage" data-hc-passage="duomo" style={`height:${DUOMO_SCREENS * 100}vh`}>
+        <div class="hc-title hc-title--day hc-title--duomo" data-announce data-hc-title data-suns={JSON.stringify(duomoSuns)} style="--pt-k:0; visibility:hidden">
+          <p class="hc-title__kicker">15 February 2025 · Florence</p>
+          <h2 class="hc-title__heading">The Duomo, from the bell tower</h2>
+        </div>
+      </div>
+      {/* The ending: the nave once more through the same arch (_candles.ts; its track's height and the link's place are
+          _candles-wall.ts's). The link to the next room that stood on the wall under its sill is the old ending, kept
+          only for ?hcnext=scene and ?end=old (components/room/RoomEnd.astro): the room now ends, as every room does,
+          with the way on under the colophon. */}
+      <div slot="ending" class="hc-ending" data-hc-ending data-slot="ending" style={`height:${ENDING_HEIGHT}`}>
+        <a class="hc-next" data-room-end-old href={NEXT_ROOM_HREF} style={`top:${ENDING_LINK_TOP}`}>
+          <span class="hc-next__kicker">Next room</span>
+          <span class="hc-next__title">{NEXT_ROOM_TITLE}</span>
+        </a>
+      </div>
+      <Colophon slot="colophon" photos={photos} />
+    </Room>
+    <script type="application/json" is:inline data-hc-dates set:html={JSON.stringify(dates).replace(/</g, '\\u003c')} />
+    <script type="application/json" is:inline data-hc-wall-suns set:html={JSON.stringify(wallSuns)} />
+    {dev && <script type="application/json" is:inline data-hc-standins set:html={JSON.stringify(STAND_INS)} />}
+    <script>
+      // The room's generated grounds and passages: which scene for which section is _light.ts's.
+      import './_light';
+      // The rail's inks, block by block, from what is painted behind each (the painted grounds say; _inks.ts).
+      import './_inks';
+
+      // The rail's dates are those of the section the caption's photograph sits in, so the two never disagree; with no
+      // caption, of the section across the middle of the screen. The sections' places are read once per layout change,
+      // never in the scroll handler.
+      const root = document.querySelector<HTMLElement>('.room[data-room="holy-cities"]');
+      const when = root?.querySelector<HTMLElement>('[data-hc-when]');
+      const datesRaw = document.querySelector('[data-hc-dates]')?.textContent;
+      if (root && when && datesRaw) {
+        const dates = JSON.parse(datesRaw) as Record<string, string>;
+        const sections = [...root.querySelectorAll<HTMLElement>('section[data-visit]')].filter((s) => dates[s.id]);
+        const sectionOf = new Map(
+          [...root.querySelectorAll<HTMLElement>('section[data-visit] figure[data-photo]')].map((f) => [f.dataset.photo!, f.closest('section')!.id]),
+        );
+        const desk = window.matchMedia('(min-width: 960px)');
+        let geo: { id: string; top: number }[] | null = null;
+        let shown = when.textContent ?? '';
+        let queued = false;
+        const update = () => {
+          queued = false;
+          if (!sections.length) return;
+          let id = desk.matches ? sectionOf.get(root.dataset.active ?? '') : 'room';
+          if (!id) {
+            if (!geo) {
+              const y = window.scrollY;
+              geo = sections.map((s) => ({ id: s.id, top: s.getBoundingClientRect().top + y }));
+            }
+            const mid = window.scrollY + window.innerHeight / 2;
+            id = geo[0].id;
+            for (const g of geo) if (g.top <= mid) id = g.id;
+          }
+          const text = dates[id];
+          if (text && text !== shown) {
+            shown = text;
+            when.textContent = text;
+          }
+        };
+        const queue = () => {
+          if (queued) return;
+          queued = true;
+          requestAnimationFrame(update);
+        };
+        const relayout = () => {
+          geo = null;
+          queue();
+        };
+        window.addEventListener('scroll', queue, { passive: true });
+        window.addEventListener('resize', relayout, { passive: true });
+        window.addEventListener('load', relayout);
+        if ('ResizeObserver' in window) new ResizeObserver(relayout).observe(root.querySelector('.scroll') ?? root);
+        new MutationObserver(queue).observe(root, { attributes: true, attributeFilter: ['data-active'] });
+        desk.addEventListener('change', queue);
+        queue();
+      }
+
+      // Development only (the payload is rendered by the dev server alone, and this branch is dropped from a build): a
+      // stand-in's caption says so.
+      const standRaw = import.meta.env.DEV ? document.querySelector('[data-hc-standins]')?.textContent : null;
+      const now = root?.querySelector<HTMLElement>('[data-room-now]');
+      if (import.meta.env.DEV && root && now && standRaw) {
+        const stand = new Set(JSON.parse(standRaw) as string[]);
+        const line = document.createElement('p');
+        line.className = 'hc-standin';
+        line.textContent = 'CAMERA JPEG · EDIT TO COME';
+        line.hidden = true;
+        now.append(line);
+        const sync = () => (line.hidden = !stand.has(root.dataset.active ?? ''));
+        new MutationObserver(sync).observe(root, { attributes: true, attributeFilter: ['data-active'] });
+        sync();
+      }
+    </script>
+  </body>
+</html>
+
+<style is:global>
+  html,
+  body {
+    margin: 0;
+  }
+  /* The band's other rooms a step quieter than its ink (components/RoomNav.astro): this room's muted ink is computed
+     for contrast on its grounds and comes out as dark as the ink, so the step is the ink drawn toward the ground */
+  .room[data-room='holy-cities'] {
+    --room-band-ink-2: color-mix(in oklab, var(--ink) 66%, var(--ambient)) !important;
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  /* The page ends at the colophon's foot. The grounds' canvases are laid in the page a margin taller than the window
+     and ride it, so at the foot they hung below the last section: the document grew by that margin, the scroll went
+     on, the canvas followed, without end. Nothing the room draws may lengthen the page. */
+  .room[data-room='holy-cities'] {
+    overflow-y: clip;
+  }
+  /* The rail: the title, then the dates of the part in view in place of the visits' list (the room's photographs come
+     from nine trips; the list would name them all), then the sundial, then the caption. */
+  .room[data-room='holy-cities'] .rail__visits {
+    display: none;
+  }
+  .room[data-room='holy-cities'] .hc-when {
+    margin: 0 0 12px;
+    font-size: 13px;
+    font-variant-numeric: var(--nums, tabular-nums);
+    color: var(--ink-muted);
+  }
+  .room[data-room='holy-cities'] .rail__now .hc-standin {
+    margin: 4px 0 0;
+    font: var(--room-label-weight, 600) max(var(--room-label-min, 0px), 11px)/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    letter-spacing: 0.1em;
+    color: var(--ink-muted);
+  }
+  .room[data-room='holy-cities'] .rail__now .hc-standin[hidden] {
+    display: none;
+  }
+  @media (max-width: 959px) {
+    .room[data-room='holy-cities'] .rail__instrument {
+      grid-area: visits;
+    }
+  }
+  /* A city's opening scene: the section that holds its track is closed up onto what is above and below it. The title
+     is pinned in the track while it passes (_titles.ts writes --pt-k for every title). */
+  .room[data-room='holy-cities'] .visit#jerusalem {
+    padding-bottom: 0;
+  }
+  .room[data-room='holy-cities'] .visit#opener {
+    padding-bottom: 0;
+  }
+  .room[data-room='holy-cities'] .hc-passage {
+    margin: 0;
+  }
+  .room[data-room='holy-cities'] .hc-title {
+    position: sticky;
+    top: clamp(40px, 7.5vh, 96px);
+    margin: 0 24px;
+    color: #f3efe6;
+    opacity: var(--pt-k, 1);
+    pointer-events: none;
+  }
+  /* On the Wall's sunlit stone the title is in the room's dark ink, and its lines keep to the long stone it stands on. */
+  .room[data-room='holy-cities'] .hc-title--day {
+    color: #17120d;
+    max-width: min(1040px, 62%);
+  }
+  .room[data-room='holy-cities'] .hc-title--day .hc-title__line {
+    font-weight: var(--room-label-weight, 500);
+  }
+  /* The Duomo's title stands on the open sky left of the lantern, in a darker blue-black ink, and keeps to that sky. */
+  .room[data-room='holy-cities'] .hc-title--duomo {
+    top: clamp(40px, 8vh, 104px);
+    max-width: min(590px, 33vw);
+    color: #10151b;
+  }
+  .room[data-room='holy-cities'] .hc-title--duomo .hc-title__heading {
+    font-size: clamp(38px, 3.5vw, 70px);
+    line-height: 1.02;
+  }
+  .room[data-room='holy-cities'] .hc-title--duomo .hc-title__line {
+    max-width: 34em;
+    font-size: clamp(17px, 1.05vw, 20px);
+  }
+  @media (max-width: 959px) {
+    .room[data-room='holy-cities'] .hc-title.hc-title--duomo {
+      max-width: 80vw;
+    }
+  }
+  /* The candles' title (Jack, October 5, 2026: level with the rail's Holy Cities title, and not covering the room): the
+     heading at the rail title's size and height (Room.astro: 44px/1, 36px down), pinned there while the scene is behind
+     it, the date and the click line small under it; straight on the scene, nothing behind it. It comes in with the
+     picture's top (until October 9, 2026 it stood 65vh lower, and its track with it: a margin that kept the room's
+     first screen, the opener's, clear of the scene; the track is under Florence's foot now); _candles.ts shows
+     it while the vault's dark is under it and puts it away on a click in the scene. */
+  .room[data-room='holy-cities'] .hc-passage--lights {
+    position: relative;
+  }
+  .room[data-room='holy-cities'] .hc-passage--lights > .hc-title--candles {
+    position: sticky;
+    top: 36px;
+    z-index: 3;
+    width: max-content;
+    max-width: calc(100% - 48px);
+    margin: 36px 24px 0;
+  }
+  /* The site bar brought back over the window (a scroll up) moves the rail down by its height (Room.astro); the
+     candles' title, at the rail title's height, goes down with it, on the same clock, so it is never under the bar
+     and stays in line with the room's title. */
+  @media (min-width: 960px) {
+    .room[data-room='holy-cities']:has(> .sitebar-slot .sitebar.is-shown) .hc-passage--lights > .hc-title--candles {
+      transform: translateY(var(--nav-h, 54px)); /* the band's height (SiteBar.astro sets --nav-h from the kit) */
+    }
+  }
+  @media (min-width: 960px) and (prefers-reduced-motion: no-preference) {
+    .room[data-room='holy-cities'] .hc-passage--lights > .hc-title--candles {
+      transition: transform 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
+    }
+  }
+  .room[data-room='holy-cities'] .hc-title--candles .hc-title__heading {
+    margin: 0 0 10px;
+    font-size: 44px;
+    line-height: 1;
+  }
+  .room[data-room='holy-cities'] .hc-title--candles .hc-title__kicker {
+    margin: 0 0 4px;
+    font-size: 12px;
+  }
+  .room[data-room='holy-cities'] .hc-title--candles .hc-title__line {
+    font-size: 16px;
+  }
+  @media (max-width: 959px) {
+    .room[data-room='holy-cities'] .hc-passage--lights > .hc-title--candles {
+      top: 6vh;
+      margin: 0 16px;
+    }
+    .room[data-room='holy-cities'] .hc-title--candles .hc-title__heading {
+      font-size: 32px;
+    }
+  }
+  /* The ending: the track of the arch the nave is seen through once more (its height is set on the element, from
+     _candles-wall.ts), and the link to the next room on the wall under the arch's sill (its top likewise). */
+  .room[data-room='holy-cities'] .visit > .hc-ending {
+    display: block;
+    position: relative;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+  .room[data-room='holy-cities'] .hc-next {
+    display: block;
+    position: absolute;
+    z-index: 1;
+    left: 18px;
+    width: max-content;
+    padding: 14px 6px;
+    text-decoration: none;
+    color: #f6f2ea;
+  }
+  @media (max-width: 959px) {
+    .room[data-room='holy-cities'] .hc-next {
+      left: 10px;
+    }
+  }
+  .room[data-room='holy-cities'] .hc-next__kicker {
+    display: block;
+    margin: 0 0 6px;
+    font: var(--room-label-weight, 600) 12px/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+  .room[data-room='holy-cities'] .hc-next__title {
+    display: block;
+    font: 400 clamp(28px, 2vw, 40px) / 1.1 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
+    border-bottom: 1px solid transparent;
+  }
+  .room[data-room='holy-cities'] .hc-next:hover .hc-next__title,
+  .room[data-room='holy-cities'] .hc-next:focus-visible .hc-next__title {
+    border-bottom-color: currentColor;
+  }
+  .room[data-room='holy-cities'] .hc-next:focus-visible {
+    outline: 2px solid #f6f2ea;
+    outline-offset: 8px;
+  }
+  /* Every title's opacity and visibility are _titles.ts's (--pt-k, written from script): the page says its stretch,
+     and once it could be read it stays for its minimum time while it is still pinned in its own track. */
+  /* The day inks, on stone rather than on the flat day ground: darker than the room's defaults, so the rail reads at
+     4.5:1 on the Wall's stone (the script sets --ink inline; these rules outrank it). The muted ink is nearly the
+     ink itself: on the Wall's darker stones the dates line read 3.8:1 in the lighter one. No halo behind the rail's
+     text while the ground changes: the passage's glare covers the change (_wall.ts). */
+  .room[data-room='holy-cities'][data-ink='day'] {
+    --ink: #17120d !important;
+    --ink-muted: #100c09 !important;
+    --accent: #2b1d0b !important;
+  }
+  .room[data-room='holy-cities'].room--grounds .rail {
+    text-shadow: none !important;
+  }
+  /* The chapter card stands on its own frosted ground, not on the stone: its chapters not marked take a muted ink the
+     stone could not hold, so the marked one (the ink) reads apart from them. */
+  .room[data-room='holy-cities'][data-ink='day'] .chapters {
+    --ink-muted: color-mix(in srgb, #17120d 62%, transparent);
+  }
+  /* The inks change at once under a passage's cover: never a crossfade through a mid tone. */
+  @media (prefers-reduced-motion: no-preference) {
+    .room[data-room='holy-cities'].room--grounds .rail {
+      transition: opacity 600ms ease;
+    }
+  }
+  .room[data-room='holy-cities'] .hc-title__kicker {
+    margin: 0 0 14px;
+    font: var(--room-label-weight, 600) 13px/1.3 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+  }
+  .room[data-room='holy-cities'] .hc-title__draft {
+    margin-left: 14px;
+    opacity: 0.75;
+  }
+  .room[data-room='holy-cities'] .hc-title__heading {
+    margin: 0 0 18px;
+    font: 400 clamp(40px, 4.6vw, 88px) / 1 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
+    letter-spacing: -0.01em;
+  }
+  .room[data-room='holy-cities'] .hc-title__line {
+    margin: 0;
+    max-width: 38em;
+    font: 400 clamp(18px, 1.15vw, 20px) / 1.45 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
+  }
+  .room[data-room='holy-cities'] .hc-title__line + .hc-title__line {
+    margin-top: 0.5em;
+  }
+  @media (max-width: 959px) {
+    .room[data-room='holy-cities'] .hc-title {
+      top: 6vh;
+      margin: 0 16px;
+    }
+  }
+  /* What a pointer does is said only where there is one, and only where the scene answers it: on a phone (under
+     960 px wide, where each scene shows its still) and on any screen that cannot hover, the lines marked hc-ptr are
+     not shown; where a finger does the same thing (lighting a candle, sending me up the next flight), hc-touch says
+     so in their place. */
+  .room[data-room='holy-cities'] .hc-touch {
+    display: none;
+  }
+  @media (max-width: 959px), (hover: none) {
+    .room[data-room='holy-cities'] .hc-ptr {
+      display: none;
+    }
+    .room[data-room='holy-cities'] .hc-touch {
+      display: inline;
+    }
+  }
+  /* A divider's own padding is the space above the photographs under it. */
+  .room[data-room='holy-cities'] .visit > .visit__label + * {
+    margin-top: 0;
+  }
+  @media (min-width: 960px) {
+    /* The photographs on a line of their own (the leads at full width, the candles) share the rows' edges and sit one
+       gutter from them; like the rows' photographs, their signature is read in the rail. The opener keeps its own.
+       (A margin, not padding: the figure's box is the photograph's, which is what the rail weighs as in view.) */
+    .room[data-room='holy-cities'] .visit:not(#opener) > .photo {
+      margin-left: 24px;
+      margin-right: 24px;
+    }
+    .room[data-room='holy-cities'] .visit:not(#opener) > .photo .photo__stage {
+      width: 100%;
+    }
+    .room[data-room='holy-cities'] .visit:not(#opener) > .photo .photo__caption {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      min-height: 0;
+      padding: 0;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    .room[data-room='holy-cities'] .visit > :is(.row, .photo) + :is(.row, .photo) {
+      margin-top: 12px;
+    }
+    /* The candles, the Holy Sepulchre's header: the full height of the screen at the column's left edge. Its own
+       edges are black, and so is the ground round it (the section's fixed ground, _room.ts). */
+    .room[data-room='holy-cities'] .visit#holy-sepulchre > .photo .photo__stage {
+      width: min(100%, calc(100vh * var(--ar)));
+      margin: 0;
+    }
+    /* The section's rows start at the column's left edge: the priest beside the candle procession, held at 96vh, ends
+       about 20 px short of the right edge at 2000×1200, on the black, rather than centred. */
+    .room[data-room='holy-cities'] .visit#holy-sepulchre > .row {
+      margin-left: 0;
+    }
+  }
+</style>

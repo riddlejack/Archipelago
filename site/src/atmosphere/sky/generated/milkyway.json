@@ -1,0 +1,17 @@
+{
+  "image": "milkyway.png",
+  "width": 720,
+  "height": 360,
+  "grid": {
+    "step_deg": 0.5,
+    "width": 720,
+    "height": 360,
+    "frame": "J2000 (ICRS) RA/Dec, plate carree",
+    "cell": "column i covers RA [i*step, (i+1)*step), row j covers Dec [90-(j+1)*step, 90-j*step]"
+  },
+  "values": "Gaia map luminance (Pillow L), Gaussian blur radius 1.5 px on the 4300 x 2708 map, mean of 3 x 3 bilinear samples per cell, |l| and |b| clamped to 179.5 and 89.5 degrees; linear stretch: 0 at the 5th percentile (25.58), 255 at the 99.9th (222.73)",
+  "what": "integrated starlight from Gaia DR2 (1.7 billion stars) with its dust lanes; brightness only, not a photograph of the sky and not colour-calibrated",
+  "licence": "CC BY-SA 3.0 IGO (ESA offers it under that licence or the ESA Standard Licence)",
+  "notice": "Milky Way brightness derived from ESA/Gaia/DPAC, CC BY-SA 3.0 IGO",
+  "source": "https://www.esa.int/ESA_Multimedia/Images/2018/04/Gaia_s_sky_in_colour2"
+}

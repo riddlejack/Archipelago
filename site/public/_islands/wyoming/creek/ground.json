@@ -1,0 +1,51 @@
+{
+  "$comment": "Written by pipeline/wyoming_creek.py; do not edit by hand.",
+  "name": "wyoming/creek/ground",
+  "says": "the bare earth over the wide cut and a 20 m margin, 0.5 m: the lidar's ground, and over the wet channels the surface the lidar saw there (water or the ground interpolated under it); the island's bed is bed.bin",
+  "width": 881,
+  "height": 921,
+  "size_m": [
+    440.0,
+    460.0
+  ],
+  "cell_m": [
+    0.5,
+    0.5
+  ],
+  "encoding": "uint16-le",
+  "min_m": 20.3546,
+  "max_m": 32.5053,
+  "step_m": 0.000185407456063544,
+  "sea_level_m": 0,
+  "datum": "up in the island's frame (record.json `frame`): the ranch gate's ground is 0; the Earth's curvature is in it (ground 1.4 km east of the gate stands 0.15 m lower than its height above the gate)",
+  "up_bearing_deg": 270.0,
+  "centre": {
+    "lat": 43.7828023,
+    "lon": -110.5225776
+  },
+  "centre_en_m": [
+    1430.0,
+    -530.0
+  ],
+  "rect_en_m": {
+    "west": 1200.0,
+    "east": 1660.0,
+    "south": -750.0,
+    "north": -310.0
+  },
+  "layout": "row 0 is the far edge (-z, facing up_bearing_deg: west); column 0 is the left edge (-x: south); samples on the border. Row j is east = rect.west + cell * j, column i is north = rect.south + cell * i",
+  "bin": "ground.bin",
+  "bin_url": "/_islands/wyoming/creek/ground.bin",
+  "bin_bytes": 1622802,
+  "bin_sha256": "ac1613d7b2c93bce76705dd161881aea842c051a5b7c1fa141a9b9b1615caa5d",
+  "sources": [
+    {
+      "dataset": "USGS 3D Elevation Program 1 m bare-earth DEM, project WY_GrandTetonNP_D22 (lidar flown 23 September 2022)",
+      "file": "pipeline/terrain_cache/source/wyoming-survey/dem-1m.tif (pipeline/wyoming_survey.py)",
+      "licence": "public domain (U.S. Government work); credit: U.S. Geological Survey",
+      "vertical": "NAVD88 (GEOID18), taken as ellipsoidal; NAD83(2011) taken as WGS84"
+    }
+  ],
+  "stand_ins": [],
+  "sampling": "an interpolating cubic spline (scipy map_coordinates, order 3) through the DEM's 1 m posts, each sample read where ground at its own height lands on the lattice (the .enu.json affine and height terms)"
+}

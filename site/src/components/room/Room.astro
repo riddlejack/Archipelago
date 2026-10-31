@@ -1,0 +1,1647 @@
+---
+// A destination room (T4; vision section 4, items 5 to 8). Everything comes from
+// the content set and the RoomConfig the page passes: the visits (trips), the
+// photos that may be shown (displayable() from lib/content), the layout, and the
+// map. The layout is one scroll of large photographs; by default grouped by visit
+// with any curated pairs after them, or in the order the config's layout gives,
+// with toggles, side-by-side duos and slots the page fills (stories). A rail holds
+// the title, the visits and a pinned map whose dot follows the photo in view: the
+// OSM basemap, or a relief region's hillshade. With map "none" there is no rail and
+// the photographs run edge to edge under a one-line header. Then a viewer. Nothing
+// sits over a photograph until the visitor hovers, focuses or taps it.
+import { buildMode, content, displayable, type Photo, type Trip } from '../../lib/content';
+import { ambientCss } from '../../lib/ambient';
+import { relief as reliefData } from '../../atmosphere/relief/regions';
+import Sky from '../../atmosphere/sky/Sky.astro';
+import RoomMap from './RoomMap.astro';
+import RoomPhoto from './RoomPhoto.astro';
+import RoomRelief from './RoomRelief.astro';
+import SiteBar from '../SiteBar.astro';
+import RoomBar from '../RoomBar.astro';
+import WordmarkName from '../WordmarkName.astro';
+import { ISLANDS_HREF, ORDER as ISLAND_ORDER, PLACE, WAY_BACK, type IslandId } from '../../islands/page/words';
+import Trip from '../Trip.astro';
+import {
+  INK,
+  INK_MUTED,
+  RoomConfigError,
+  exposureParts,
+  haloRadius,
+  initialAmbient,
+  locationNote,
+  mapView,
+  project,
+  reliefPoint,
+  reliefUnits,
+  reliefWindow,
+  roomLayout,
+  roomSets,
+  scrollOrder,
+  signature,
+  signatureText,
+  type ClientPhoto,
+  type RoomConfig,
+  type RoomItem,
+  type RoomPayload,
+  SMALL_CELL,
+  skyTones,
+  groundPalette,
+  type Ground,
+  photoSizes,
+} from './room';
+
+interface Props {
+  room: RoomConfig;
+  /** The photo records to draw from; default the content set. Always passed through displayable(). */
+  photos?: Photo[];
+  trips?: Trip[];
+}
+
+const { room, photos: source = content.photos, trips = content.trips } = Astro.props;
+const sets = roomSets(room, displayable(source), trips);
+if (!sets.length) throw new RoomConfigError(`room ${room.id}: no photograph may be shown, so there is no room`);
+const layout = roomLayout(room, sets);
+const all = new Map(sets.flatMap((s) => s.photos).map((p) => [p.id, p]));
+const order = scrollOrder(layout);
+// (RoomConfig.viewerAlso: photographs a slot draws, stepped through after the layout's own)
+for (const id of room.viewerAlso ?? []) {
+  if (!all.has(id)) throw new RoomConfigError(`room ${room.id}: viewerAlso names ${id}, which is not a photo this room may show`);
+  if (!order.includes(id)) order.push(id);
+}
+// Every photo of the room has a place on the map and in the payload (a story's setup photo too);
+// the viewer steps through the layout's photos only.
+const photos = [...order.map((id) => all.get(id)!), ...[...all.values()].filter((p) => !order.includes(p.id))];
+const setOf = new Map(sets.map((s) => [s.trip.id, s]));
+const tripOf = (p: Photo) => setOf.get(p.trip)!.trip;
+const mapKind = room.map ?? (room.basemap ? 'basemap' : 'none');
+const local = buildMode(process.env.PUBLISH) === 'local';
+
+// Map positions, in the map's own units: the basemap's 1000-unit view, or hillshade pixels.
+const round1 = (x: number) => Math.round(x * 10) / 10;
+const view = mapView(
+  photos.map((p) => p.location),
+  { radiusKm: room.mapRadiusKm, include: (room.basemap?.water ?? []).flatMap((w) => w.outer.flat()) },
+);
+let reliefMap: {
+  projection: any;
+  images: { src: string; width: number }[];
+  window: { x: number; y: number; w: number; h: number };
+  credit: string;
+  line: any;
+  profile: any;
+  detail: { src: string; window: { x: number; y: number; w: number; h: number } } | null;
+} | null = null;
+let points: { id: string; x: number; y: number; note: string | null; halo: number }[];
+if (mapKind === 'relief') {
+  if (!room.relief) throw new RoomConfigError(`room ${room.id}: map "relief" needs a relief region`);
+  const r = reliefData(room.relief);
+  const pr = r.data.projection as any;
+  const units = reliefUnits(pr);
+  points = photos.map((p) => {
+    const [x, y] = reliefPoint(pr, p.location.lon, p.location.lat);
+    return { id: p.id, x: round1(x), y: round1(y), note: locationNote(p.location), halo: haloRadius({ ...view, ...units }, p.location) };
+  });
+  reliefMap = {
+    projection: pr,
+    images: r.images.map((im) => ({ src: im.src, width: im.width })),
+    window: reliefWindow(pr, points.map((q) => [q.x, q.y] as const)),
+    credit: 'Relief: Copernicus GLO-30 · lake © OpenStreetMap contributors',
+    line: r.data.line,
+    profile: r.data.profile,
+    detail: r.details.find((d) => d.name === 'line') ?? null,
+  };
+} else {
+  points = photos.map((p) => {
+    const [x, y] = project(view, p.location.lon, p.location.lat);
+    return { id: p.id, x: round1(x), y: round1(y), note: locationNote(p.location), halo: haloRadius(view, p.location) };
+  });
+}
+const pointOf = new Map(points.map((q) => [q.id, q]));
+const sig = new Map(photos.map((p) => [p.id, signature(p, tripOf(p), room.cameraClockNote)]));
+const expo = new Map(photos.map((p) => [p.id, exposureParts(p, room.cameraClockNote).join(' · ')]));
+const amb = initialAmbient(room, photos);
+const wide = mapKind === 'none';
+const SIZES = photoSizes(room); // (wide: '100vw')
+// A cell of a row is a share of the column (less the row's padding and gaps): its sizes say so, so the
+// browser never fetches and decodes a 2200 px rendition for a 400 px cell. The rail is at least 260 px.
+const cellSizes = (share: number, gaps: number) =>
+  wide ? `calc((100vw - 48px - ${gaps}px) * ${share.toFixed(4)})` : `(min-width: 960px) calc((100vw - 308px - ${gaps}px) * ${share.toFixed(4)}), 100vw`;
+const alt = (p: Photo) => p.title ?? p.place;
+const mapLabel = `Map of ${room.basemap?.water[0]?.name ?? room.title} with the recorded location of the photograph in view`;
+const firstId = order[0];
+// The site bar (../SiteBar.astro) stands in flow over the room's own ground. A room named here draws a scene behind
+// the bar's 56 px on its first screen, so the bar's words take the islands page's light inks and halo there.
+const SCENE_UNDER_BAR: readonly string[] = ['wyoming'];
+// This room's island, where it has one: the band's room names and the rail's way out (.rail__out) lead back to it.
+const island = (ISLAND_ORDER as readonly string[]).includes(room.id) ? (room.id as IslandId) : null;
+const islandHref = island ? `${ISLANDS_HREF}?island=${island}` : ISLANDS_HREF;
+// (r10-wymount) The rooms whose arrival move runs on the compositor (the arrival's comment, below): a room that starts
+// long work on the page's thread at its first frame.
+const COMPOSITED: readonly string[] = ['wyoming'];
+
+// Slots the layout names (the page's stories), rendered here so they sit in the scroll.
+const slotNames = layout.flatMap((s) => [
+  ...(s.gap?.slot ? [s.gap.slot] : []),
+  ...s.items.flatMap((i) =>
+    i.kind === 'slot' ? [i.name] : i.kind === 'row' ? i.cells.flatMap((c) => ('slot' in c ? [c.slot] : 'under' in c && c.under && 'slot' in c.under ? [c.under.slot] : [])) : [],
+  ),
+]);
+// A row's cells: each grows by its aspect ratio (a small one by less), so all share one height.
+const rowCells = (it: Extract<RoomItem, { kind: 'row' }>) =>
+  it.cells.map((c) => {
+    const ar = 'id' in c ? all.get(c.id)!.width / all.get(c.id)!.height : c.ar;
+    const small = 'id' in c && !!c.small;
+    const under = 'id' in c ? c.under : undefined;
+    // A cell with a slot under its photo: as wide as the photo and the slot stacked, at one height.
+    // (a photograph under it, RowUnderPhoto: its own aspect)
+    const underAr = under ? ('id' in under ? all.get(under.id)!.width / all.get(under.id)!.height : under.ar) : 0;
+    const k = under ? 1 / (1 / ar + 1 / underAr) : ar;
+    return { c, ar, grow: ar * (small ? SMALL_CELL : 1), small, under, k };
+  });
+const ROW_GAP_PX = 12;
+const slotHtml: Record<string, string> = {};
+for (const n of slotNames) slotHtml[n] = Astro.slots.has(n) ? await Astro.slots.render(n) : '';
+
+// Grounds: a room whose sections declare dark or light (ground.ts). Each photo knows its section's ground;
+// the day ground comes from the photographs of the light sections.
+const hasGrounds = layout.some((sec) => sec.ground);
+const groundOf = new Map<string, Ground>();
+if (hasGrounds)
+  for (const sec of layout) {
+    if (!sec.ground) continue;
+    for (const it of sec.items) {
+      if (it.kind === 'photo') groundOf.set(it.id, sec.ground);
+      else if (it.kind === 'row') it.cells.forEach((c) => 'id' in c && (groundOf.set(c.id, sec.ground!), c.under && 'id' in c.under && groundOf.set(c.under.id, sec.ground!)));
+      else if (it.kind === 'duo' || it.kind === 'toggle') it.ids.forEach((id) => groundOf.set(id, sec.ground!));
+    }
+  }
+const grounds = hasGrounds ? { ...groundPalette(photos.filter((p) => groundOf.get(p.id) === 'light'), room.dayGround), ...(room.night ? { night: room.night } : {}) } : undefined;
+// A gap of about one viewport wherever the ground changes, for the whiteout or the blue hour.
+// A section's fixed colour (RoomSection.groundColor) gets one too where the colour changes, between dark sections.
+const gapBefore = new Map<string, { from: Ground; to: Ground; fromColor?: string; toColor?: string }>();
+const fixedCss = (sec: (typeof layout)[number] | undefined) => (sec?.groundColor ? ambientCss(sec.groundColor) : undefined);
+let prevGround: Ground | undefined;
+let prevSec: (typeof layout)[number] | undefined;
+for (const sec of layout) {
+  if (!sec.ground) continue;
+  if (sec.groundColor && sec.ground !== 'dark') throw new RoomConfigError(`room ${room.id}: section ${sec.id}: a fixed ground colour is for a dark section`);
+  if (prevGround && prevGround !== sec.ground) {
+    // (a dark section's fixed colour may give way to a light section: the whiteout then starts from that colour)
+    if (fixedCss(sec)) throw new RoomConfigError(`room ${room.id}: section ${sec.id}: a fixed ground colour may not follow a light section directly`);
+    gapBefore.set(sec.id, { from: prevGround, to: sec.ground });
+  } else if (prevGround && fixedCss(prevSec) !== fixedCss(sec)) gapBefore.set(sec.id, { from: 'dark', to: 'dark', fromColor: fixedCss(prevSec), toColor: fixedCss(sec) });
+  prevGround = sec.ground;
+  prevSec = sec;
+}
+// A room whose first section is light (the Australia opener on the sand) is served on its day ground with the day
+// inks, so nothing flashes dark before the script runs; one whose first section has a fixed colour, on that colour.
+const startsLight = !!grounds && layout.find((sec) => sec.ground)?.ground === 'light';
+const startColor = grounds ? fixedCss(layout.find((sec) => sec.ground)) : undefined;
+const sectionLabel = (sec: (typeof layout)[number]) => sec.label ?? (sec.trip ? setOf.get(sec.trip)?.label : undefined);
+
+const payload: RoomPayload = {
+  room: room.id,
+  map: mapKind,
+  ambient: room.ambient,
+  order,
+  photos: photos.map((p): ClientPhoto => {
+    const largest = [...p.renditions.sizes].sort((a, b) => b.w - a.w)[0];
+    const q = pointOf.get(p.id)!;
+    return {
+      id: p.id,
+      title: alt(p),
+      alt: alt(p),
+      set: p.trip,
+      width: p.width,
+      height: p.height,
+      lqip: p.renditions.lqip_hex,
+      avif: [...p.renditions.sizes].sort((a, b) => a.w - b.w).map((r) => `${r.avif} ${r.w}w`).join(', '),
+      webp: [...p.renditions.sizes].sort((a, b) => a.w - b.w).map((r) => `${r.webp} ${r.w}w`).join(', '),
+      src: largest.webp,
+      signature: signatureText(sig.get(p.id)!),
+      exposure: expo.get(p.id)!,
+      note: q.note,
+      halo: q.halo,
+      x: q.x,
+      y: q.y,
+      palette: p.palette,
+      ...(groundOf.has(p.id) ? { ground: groundOf.get(p.id) } : {}),
+    };
+  }),
+  ...(grounds ? { grounds } : {}),
+  ...(room.captionClears ? { captionClears: true } : {}),
+  ...(room.mapDotClears ? { mapDotClears: true } : {}),
+  ...(room.captionMinShare ? { captionMinShare: room.captionMinShare } : {}),
+};
+// Safe inside <script type="application/json">: no "</script>" can survive.
+const json = JSON.stringify(payload).replace(/</g, '\\u003c');
+const photoProps = (p: Photo, sizes = SIZES) => ({ photo: p, sig: sig.get(p.id)!, exposure: expo.get(p.id)!, sizes });
+const variants = local ? (room.variants ?? []) : [];
+---
+
+{/* ?labels=old: in the kit, the rooms' small labels at the sizes and weights they had before the kit's floor (12 px,
+    the one weight: styles/photography-kit.css --room-label-min, --room-label-weight), to compare that change alone.
+    Set on <html> before the room is painted. */}
+<script is:inline>
+  if (new URLSearchParams(location.search).get('labels') === 'old') document.documentElement.setAttribute('data-labels-old', '');
+</script>
+{
+  /* The arrival (docs/photography-run/islands/ISLANDS.md, sections 5 and 12). A visitor who came down from this
+     room's island finds the window showing exactly what the island's page showed last, from the first paint: the
+     islands page leaves a note in sessionStorage as it navigates (the room's path, the time, and either his
+     photograph as the island cut to it: its id, the source drawn, its crop's object-position and its mean tone; or
+     the cover's colour). His photograph: it covers the window as the island's page had it (object-fit: cover, the
+     same object-position) until the first screen's photographs are decoded; then, if the first screen shows the
+     same photograph (by id, a figure's data-photo), it moves from the window into that photograph's place and crop
+     (about 0.85 s, eased, the room's own photograph hidden under it until the last frame, then shown in the same
+     frame as the overlay goes); if the first screen shows another photograph, it fades away over 0.3 s (an
+     interim until the room's opener is that photograph: the id decides, so nothing changes here when it is). The
+     colour (Sand to sea's descent ends in the dark): it holds until the room's opener is in the page and decoded (not
+     the whole page: p-next, October 16), then clears over a second off the opener laid covering the window, which holds full screen and moves into its
+     place as a photograph does (October 16, Jack's review 9; `?arrival=old`: the colour clears over the room as it
+     is, as before). Any other way in (a link, a
+     reload, a note for another room or older than eight seconds, reduced motion): this element stays hidden and
+     nothing else here runs. A room may put its own incoming ground in the slot (under the photograph).
+     (r10-wymount) A room in COMPOSITED (Wyoming alone) has the move run on the compositor: the same frames (the
+     photograph's place and the clip at the same eased times, 48 keyframes), made as Web Animations of transform and
+     clip-path, set going as soon as the first screen is decoded with the hold as their delay. Chrome runs them while
+     the page's thread is busy, so the room may start its long loading at its first frame (Wyoming's island, 2.4 s of
+     steps up to 1.3 s long) without stopping the move; `data-arrival-launched` says when the move is set going (the
+     room waits for that, not for the overlay to go). `?wymount=old`: the move on the page's own frames, as before. */
+}
+{/* The overlay is the window's whole width (100vw), not the width beside a classic scrollbar (inset 0): on Windows the
+    islands page has none and the room has one, so his photograph was fitted again 17 px narrower at the cut, a 0.9%
+    pop (the devices audit, October 28); where scrollbars overlay the page (a Mac) the two are the same. */}
+<div data-arrival hidden aria-hidden="true" data-arrival-move={COMPOSITED.includes(room.id) ? 'compositor' : undefined} style="position:fixed;left:0;top:0;bottom:0;width:100vw;z-index:2147483000;pointer-events:none"><slot name="arrival" /></div>
+<script is:inline>
+  (() => {
+    const el = document.currentScript.previousElementSibling;
+    let note = null;
+    // (r10-wymount) `?wymount=old` on a COMPOSITED room is kept for the visit (`?wymount=new` undoes it), and put back
+    // on the address of a later arrival (Enter, a trip), so this script, the room's page and its island all read it
+    if (el && el.dataset.arrivalMove === 'compositor') {
+      try {
+        const u = new URL(location.href);
+        const w = u.searchParams.get('wymount');
+        if (w) sessionStorage.setItem('wymount-switch', w);
+        else if (sessionStorage.getItem('wymount-switch') === 'old') {
+          u.searchParams.set('wymount', 'old');
+          history.replaceState(history.state, '', u);
+        }
+      } catch {
+        /* no storage: the default */
+      }
+    }
+    // `?arrival=old` (here or on the islands page, kept for the visit; `?arrival=new` undoes it): a colour arrival
+    // clears over the room as it is, as before October 16 (below)
+    let old = false;
+    try {
+      const asked = new URLSearchParams(location.search).get('arrival');
+      if (asked) sessionStorage.setItem('island-arrival-switch', asked);
+      old = (asked ?? sessionStorage.getItem('island-arrival-switch')) === 'old';
+    } catch {
+      /* no storage: the default */
+    }
+    // (p-next) `?arrivalwait=old` (kept for the visit; `?arrivalwait=new` undoes it): a colour arrival's dark holds
+    // until the whole page is parsed and its scripts have run, as before October 16 (below)
+    let waitOld = false;
+    try {
+      const asked = new URLSearchParams(location.search).get('arrivalwait');
+      if (asked) sessionStorage.setItem('island-arrival-wait-switch', asked);
+      waitOld = (asked ?? sessionStorage.getItem('island-arrival-wait-switch')) === 'old';
+    } catch {
+      /* no storage: the default */
+    }
+    try {
+      note = JSON.parse(sessionStorage.getItem('island-arrival') || 'null');
+      sessionStorage.removeItem('island-arrival');
+    } catch {
+      return;
+    }
+    const slashed = (p) => String(p).replace(/\/?$/, '/');
+    if (!note || !el || slashed(note.path) !== slashed(location.pathname)) return;
+    if (!(Date.now() - note.t < 8000)) return;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const hex = (c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
+    const photo = typeof note.photo === 'string' && /^[\w-]+$/.test(note.photo) && typeof note.src === 'string' && /^\/[\w./-]+$/.test(note.src);
+    if (!photo && !hex(note.colour)) return;
+    const visible = (img) => {
+      const r = img.getBoundingClientRect();
+      return r.width > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
+    };
+    /** fn once the first screen's photographs are decoded (at most 3 s), two frames later */
+    const whenReady = (fn) => {
+      const go = () => {
+        const first = [...document.querySelectorAll('img')].filter((img) => !el.contains(img) && visible(img));
+        const shown = first.map((img) =>
+          (img.complete ? Promise.resolve() : new Promise((done) => ['load', 'error'].forEach((type) => img.addEventListener(type, done, { once: true })))).then(() =>
+            img.decode ? img.decode().catch(() => undefined) : undefined,
+          ),
+        );
+        Promise.race([Promise.all(shown), new Promise((done) => setTimeout(done, 3000))]).then(() => requestAnimationFrame(() => requestAnimationFrame(fn)));
+      };
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go, { once: true });
+      else go();
+    };
+    /** his photograph over the window as an <img> in the overlay, covering it at `pos` (object-position shares) */
+    const lay = (src, pos) => {
+      const shot = document.createElement('img');
+      shot.alt = '';
+      shot.decoding = 'sync';
+      shot.style.cssText = `position:absolute;left:0;top:0;width:100%;height:100%;max-width:none;max-height:none;object-fit:cover;object-position:${pos[0] * 100}% ${pos[1] * 100}%`;
+      shot.src = src;
+      return shot;
+    };
+    const done = (shot) => {
+      el.hidden = true;
+      el.removeAttribute('style');
+      el.style.cssText = 'position:fixed;left:0;top:0;bottom:0;width:100vw;z-index:2147483000;pointer-events:none';
+      shot.remove();
+    };
+    /** The photograph moves from covering the window (at `pos`) into the room's own `target` img's place and crop
+     *  (about 0.85 s, eased, the room's own photograph hidden under it until the last frame, then shown in the same
+     *  frame as the overlay goes), the room coming in round it as the overlay's clip closes onto that place. */
+    const moveInto = (target, shot, pos) => {
+      const box = el.getBoundingClientRect();
+      const W = box.width;
+      const H = box.height;
+      const iw = shot.naturalWidth || target.naturalWidth || 1;
+      const ih = shot.naturalHeight || target.naturalHeight || 1;
+      const s0 = Math.max(W / iw, H / ih);
+      const from = { x: (W - iw * s0) * pos[0], y: (H - ih * s0) * pos[1], w: iw * s0, h: ih * s0 };
+      /** where the room draws the whole photograph now (its img's box, object-fit and object-position), and the box */
+      const place = () => {
+        const b = target.getBoundingClientRect();
+        const cs = getComputedStyle(target);
+        const op = cs.objectPosition.split(' ').map((v) => (v.endsWith('%') ? parseFloat(v) / 100 : NaN));
+        const ox = Number.isFinite(op[0]) ? op[0] : 0.5;
+        const oy = Number.isFinite(op[1]) ? op[1] : 0.5;
+        let r = { x: b.left, y: b.top, w: b.width, h: b.height };
+        if (cs.objectFit === 'cover' || cs.objectFit === 'contain') {
+          const s = (cs.objectFit === 'cover' ? Math.max : Math.min)(b.width / iw, b.height / ih);
+          r = { x: b.left + (b.width - iw * s) * ox, y: b.top + (b.height - ih * s) * oy, w: iw * s, h: ih * s };
+        }
+        return { r, b };
+      };
+      const hidden = target.closest('.photo__frame') || target;
+      hidden.style.visibility = 'hidden';
+      el.style.background = 'transparent';
+      shot.style.objectFit = 'fill';
+      const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+      const t0 = performance.now();
+      const MS = 850;
+      const step = (now) => {
+        const k = Math.min(1, (now - t0) / MS);
+        const e = ease(k);
+        const { r, b } = place();
+        const at = (a, z) => a + (z - a) * e;
+        shot.style.left = `${at(from.x, r.x)}px`;
+        shot.style.top = `${at(from.y, r.y)}px`;
+        shot.style.width = `${at(from.w, r.w)}px`;
+        shot.style.height = `${at(from.h, r.h)}px`;
+        el.style.clipPath = `inset(${at(0, b.top)}px ${W - at(W, b.right)}px ${H - at(H, b.bottom)}px ${at(0, b.left)}px)`;
+        if (k < 1) {
+          requestAnimationFrame(step);
+          return;
+        }
+        // the room's own photograph and the overlay change places in one frame
+        hidden.style.visibility = '';
+        done(shot);
+      };
+      // the first step at once, in this task: no frame may show the photograph stretched (fill) to the window
+      step(t0);
+    };
+    /** (r10-wymount) The same move on the compositor, set going now to start `delay` ms from now: the places are
+     *  taken now (the room's first screen holds still under the overlay), and the photograph's place and the clip at
+     *  48 eased times become keyframes (linear between them), a transform on the photograph laid at its whole-window
+     *  size (so it is drawn at its largest and only made smaller) and a clip-path on the overlay. Until the delay is
+     *  out their first keyframes hold, which are the overlay as it stands. The room's own photograph is NOT hidden:
+     *  the moving photograph covers the clip at every time (its place runs from over the window to over the target's
+     *  box, the clip from the window to that box), so the room's is never seen under it until the last FADE ms, when
+     *  the moving photograph (drawn at its largest and made smaller by the compositor, a touch softer than the room's
+     *  own drawn at its size: 3 levels on average, headless) gives way to the room's at the same place, so the change
+     *  of drawing is not a snap at the end. Only for a photograph already decoded (the caller's check). */
+    const moveOnCompositor = (target, shot, pos, delay) => {
+      const box = el.getBoundingClientRect();
+      const W = box.width;
+      const H = box.height;
+      const iw = shot.naturalWidth || target.naturalWidth || 1;
+      const ih = shot.naturalHeight || target.naturalHeight || 1;
+      const s0 = Math.max(W / iw, H / ih);
+      const from = { x: (W - iw * s0) * pos[0], y: (H - ih * s0) * pos[1], w: iw * s0, h: ih * s0 };
+      const b = target.getBoundingClientRect();
+      const cs = getComputedStyle(target);
+      const op = cs.objectPosition.split(' ').map((v) => (v.endsWith('%') ? parseFloat(v) / 100 : NaN));
+      const ox = Number.isFinite(op[0]) ? op[0] : 0.5;
+      const oy = Number.isFinite(op[1]) ? op[1] : 0.5;
+      let r = { x: b.left, y: b.top, w: b.width, h: b.height };
+      if (cs.objectFit === 'cover' || cs.objectFit === 'contain') {
+        const s = (cs.objectFit === 'cover' ? Math.max : Math.min)(b.width / iw, b.height / ih);
+        r = { x: b.left + (b.width - iw * s) * ox, y: b.top + (b.height - ih * s) * oy, w: iw * s, h: ih * s };
+      }
+      el.style.background = 'transparent';
+      // laid at its whole-window place, filled: the same pixels as covering the window at `pos`
+      shot.style.cssText += `;object-fit:fill;left:${from.x}px;top:${from.y}px;width:${from.w}px;height:${from.h}px;transform-origin:0 0;will-change:transform`;
+      const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+      const N = 48;
+      const FADE = 120;
+      const kf = 1 - FADE / 850;
+      const moves = [];
+      const clips = [];
+      for (let i = 0; i <= N; i++) {
+        const k = i / N;
+        const e = ease(k);
+        const at = (a, z) => a + (z - a) * e;
+        const x = at(from.x, r.x), y = at(from.y, r.y), w = at(from.w, r.w), h = at(from.h, r.h);
+        moves.push({ offset: k, opacity: k <= kf ? 1 : Math.max(0, 1 - (k - kf) / (1 - kf)), transform: `translate(${x - from.x}px, ${y - from.y}px) scale(${w / from.w}, ${h / from.h})` });
+        clips.push({ offset: k, clipPath: `inset(${at(0, b.top)}px ${W - at(W, b.right)}px ${H - at(H, b.bottom)}px ${at(0, b.left)}px)` });
+      }
+      const opts = { duration: 850, delay, easing: 'linear', fill: 'both' };
+      const a = shot.animate(moves, opts);
+      const c = el.animate(clips, opts);
+      el.dataset.arrivalLaunched = '1';
+      a.finished.then(
+        () => {
+          a.cancel();
+          c.cancel();
+          delete el.dataset.arrivalLaunched;
+          done(shot);
+        },
+        () => undefined,
+      );
+    };
+    if (!photo) {
+      // The colour (Sand to sea: its descent ends in the night's dark, the window the cover colour exactly). It
+      // holds over the window until the room's opener (the largest photograph on its first screen) is in the page and
+      // decoded (below, p-next); then the opener is laid under it, covering the window as the island's descent framed it
+      // (centred: the descent's last pose puts the lamp where this puts it, sand-to-sea/descent-path.ts), the colour
+      // clears off it over a second, and it holds there full screen (UNVEILED_HOLD) before it moves into its place
+      // as the room comes in round it, the bar with it: as every other room's arrival, from the dark. Jack, review 9, about other rooms: the cover fills the screen first, then moves aside as the top bar takes over. `?arrival=old` (kept for the visit): the colour clears over
+      // the room as it is, as before October 16.
+      el.style.background = note.colour;
+      el.style.overflow = 'hidden';
+      el.hidden = false;
+      let gone = false;
+      const clear = () => {
+        if (gone) return;
+        gone = true;
+        el.style.transition = 'opacity 1000ms ease-in-out';
+        el.style.opacity = '0';
+        setTimeout(() => (el.hidden = true), 1100);
+      };
+      const pos = [0.5, 0.5];
+      const UNVEIL = 1000;
+      const UNVEILED_HOLD = 450;
+      /** the largest photograph on the first screen (and its share of the window), of those in the page so far;
+       *  `loaded`: of those already loaded */
+      const largest = (loaded) =>
+        [...document.querySelectorAll('[data-photo] img')]
+          .filter((img) => !el.contains(img) && visible(img) && (!loaded || img.naturalWidth > 0))
+          .map((img) => {
+            const r = img.getBoundingClientRect();
+            return { img, a: (Math.min(r.right, innerWidth) - Math.max(r.left, 0)) * (Math.min(r.bottom, innerHeight) - Math.max(r.top, 0)) };
+          })
+          .sort((p, q) => q.a - p.a)[0];
+      // It moves once the opener has been unveiled and held, and the first screen's photographs are decoded
+      // (whenReady), whichever is later.
+      let ready = false;
+      let laid = null;
+      let unveiled = false;
+      const move = () => {
+        if (gone || !laid || !ready || !unveiled) return;
+        gone = true;
+        moveInto(laid.opener, laid.shot, pos);
+      };
+      let laying = false;
+      const layOpener = (opener) => {
+        if (laying || gone) return;
+        laying = true;
+        const shot = lay(opener.currentSrc || opener.src, pos);
+        const veil = document.createElement('div');
+        veil.style.cssText = `position:absolute;inset:0;background:${note.colour}`;
+        (shot.decode ? shot.decode() : Promise.resolve()).then(
+          () => {
+            if (gone) return;
+            el.appendChild(shot);
+            el.appendChild(veil);
+            laid = { opener, shot };
+            requestAnimationFrame(() => {
+              // the overlay's clip set going (the whole window, so nothing moves yet) marks the designed clearing
+              // from its first frame, as the move's clip does (tools/page-checks/enter.mjs reads it: not a pop)
+              el.style.clipPath = `inset(0px 0px 0px 0px)`;
+              veil.style.transition = `opacity ${UNVEIL}ms ease-in-out`;
+              veil.style.opacity = '0';
+              setTimeout(() => {
+                veil.remove();
+                unveiled = true;
+                move();
+              }, UNVEIL + UNVEILED_HOLD);
+            });
+          },
+          () => clear(),
+        );
+      };
+      // (p-next, the phones report's R2, October 16) The opener is laid as soon as it is in the page, loaded and
+      // decoded, not once the whole page is: it comes early in the page (Sand to sea's a seventh of the way in), while
+      // the first-screen wait (whenReady) starts at DOMContentLoaded, when the room's module scripts have come and run
+      // (Sand to sea's eight: 0.4 to 0.6 s after its photograph had loaded at his window, longer on a phone), the
+      // plain dark of the report. Only its move into its place still waits for the first-screen wait, so the room's
+      // scripts have run before the move's frames, as before. The opener is the first photograph of the first screen
+      // to come in the page (on a phone a full-width 3:2 photograph is a third of the window, and still the opener).
+      // `?arrivalwait=old`: as before.
+      if (!old && !waitOld && document.readyState === 'loading') {
+        const watch = new MutationObserver(() => {
+          const first = largest(false);
+          if (!first) return;
+          watch.disconnect();
+          const img = first.img;
+          const go = () => {
+            if (img.naturalWidth > 0) layOpener(img);
+          };
+          if (img.complete) go();
+          else img.addEventListener('load', go, { once: true });
+        });
+        watch.observe(document.documentElement, { childList: true, subtree: true });
+        document.addEventListener('DOMContentLoaded', () => watch.disconnect(), { once: true });
+      }
+      whenReady(() => {
+        ready = true;
+        if (laying) return move();
+        const opener = old ? null : largest(true)?.img;
+        if (!opener) return clear();
+        layOpener(opener);
+      });
+      return;
+    }
+    // his photograph over the window, as the island's page left it
+    const pos = Array.isArray(note.position) && note.position.length === 2 && note.position.every((v) => Number.isFinite(v)) ? note.position : [0.5, 0.5];
+    el.style.background = hex(note.tone) ? note.tone : '#000';
+    el.style.overflow = 'hidden';
+    const shot = lay(note.src, pos);
+    el.appendChild(shot);
+    el.hidden = false;
+    // (October 30, the recorder's check 8: at 2560 x 1440 and 3840 x 2160 the room's first frame was his photograph's
+    // top third over the overlay's tone, whole a second later; pop 8.6 and 13.6 levels) A large photograph (3200 or 4096
+    // px) is still coming from the cache at the new page's first paint, and Chrome paints it as its bytes come, which
+    // also ends its paint holding (the island's page's last frame, the same photograph, kept on screen until the new
+    // page paints something). So while it is not whole the page paints nothing (at most PAINT_WAIT ms, under Chrome's
+    // half second of paint holding), and its first frame is the photograph decoded. ?arrivalwait=0: as before.
+    const PAINT_WAIT = 450;
+    if (!(shot.complete && shot.naturalWidth > 0) && shot.decode && new URLSearchParams(location.search).get('arrivalwait') !== '0') {
+      const root = document.documentElement;
+      root.style.visibility = 'hidden';
+      Promise.race([shot.decode().catch(() => undefined), new Promise((r) => setTimeout(r, PAINT_WAIT))]).then(() => { root.style.visibility = ''; });
+    }
+    // The photograph holds still over the window for HOLD ms from when the island's page showed it (note.t), so it
+    // reads as his photograph popping up before it moves into the room (a taste call: the director's, one number).
+    const HOLD = 700;
+    if (el.dataset.arrivalMove === 'compositor' && new URLSearchParams(location.search).get('wymount') !== 'old') {
+      whenReady(() => {
+        const target = [...document.querySelectorAll('[data-photo]')]
+          .filter((f) => f.getAttribute('data-photo') === note.photo)
+          .map((f) => f.querySelector('img'))
+          .find((img) => img && visible(img));
+        const wait = Math.max(0, Math.min(HOLD, note.t + HOLD - Date.now()));
+        if (target && shot.complete && shot.naturalWidth > 0) return moveOnCompositor(target, shot, pos, wait);
+        if (target) return setTimeout(() => moveInto(target, shot, pos), wait); // (not decoded: the page's own frames, and the room waits for the overlay to go)
+        setTimeout(() => {
+          el.style.transition = 'opacity 300ms ease-in-out';
+          el.style.opacity = '0';
+          setTimeout(() => done(shot), 350);
+        }, wait);
+      });
+      return;
+    }
+    whenReady(() => setTimeout(() => {
+      // the room's own photograph on its first screen, if it is the same one
+      const target = [...document.querySelectorAll('[data-photo]')]
+        .filter((f) => f.getAttribute('data-photo') === note.photo)
+        .map((f) => f.querySelector('img'))
+        .find((img) => img && visible(img));
+      if (!target) {
+        el.style.transition = 'opacity 300ms ease-in-out';
+        el.style.opacity = '0';
+        setTimeout(() => done(shot), 350);
+        return;
+      }
+      moveInto(target, shot, pos);
+    }, Math.max(0, Math.min(HOLD, note.t + HOLD - Date.now()))));
+  })();
+</script>
+{/* The marker each room's head waits for before its first paint (<link rel="expect" href="#arrival-ready"
+    blocking="render">): the arrival script above runs only once the head's stylesheets have loaded, and without the
+    wait a browser may paint one frame of the room's ground in between, a flash of it before his photograph
+    (tools/page-checks/enter.mjs: High places, one frame of the room's green 34 ms after the cut, in about a third of
+    runs). With it the first frame already holds the overlay. Browsers without rel=expect paint as before. */}
+<span id="arrival-ready" hidden></span>
+
+<div
+  class:list={['room', { 'room--wide': wide, 'room--grounds': hasGrounds }]}
+  data-room={room.id}
+  data-map-kind={mapKind}
+  data-ink={hasGrounds ? (startsLight ? 'day' : 'night') : undefined}
+  style={startsLight && grounds
+    ? `--ambient:${grounds.day};--accent:${grounds.dayAccent};--ink:${grounds.dayInk};--ink-muted:${grounds.dayInkMuted};--day-ground:${grounds.day};--rise:0;--day:1`
+    : `--ambient:${startColor ?? amb.css};--accent:${amb.accent};--ink:${INK};--ink-muted:${INK_MUTED}${grounds ? `;--day-ground:${grounds.day};--rise:0;--day:0` : ''}`}
+>
+  <SiteBar current={room.id} over={SCENE_UNDER_BAR.includes(room.id) ? 'scene' : 'ground'} />
+  {/* R10's bottom bar (../RoomBar.astro): the six islands and the way back to this room's island, only with ?bars=r10
+      (PhotoSwitches.astro has set data-roomnav by here); otherwise left in its template, so nothing of it loads */}
+  {
+    island && (
+      <>
+        <template data-roombar-r10>
+          <RoomBar current={island} />
+        </template>
+        <script is:inline>
+          (function () {
+            var t = document.currentScript && document.currentScript.previousElementSibling;
+            if (t && t.content && document.documentElement.getAttribute('data-roomnav') === 'r10') t.replaceWith(t.content);
+          })();
+        </script>
+      </>
+    )
+  }
+  {/* a link to another island's room plays that island's recorded Enter first (../Trip.astro, islands/page/trip.ts) */}
+  <Trip current={room.id} />
+  {/* A room's chapter card (ChapterRail.astro), fixed to the window: in here so it takes the room's inks. */}
+  <slot name="chapters" />
+  {
+    hasGrounds && (
+      <>
+        {/* The generated layers' screen-anchored host (layers.ts), and the whiteness that rises ahead of a day section. */}
+        <div class="room-sky" data-layer-sky aria-hidden="true" />
+        <div class="room-rise" aria-hidden="true" />
+      </>
+    )
+  }
+  {
+    !wide && (
+      <aside class="rail" aria-label={`${room.title}: visits and map`}>
+        <div class="rail__inner">
+          {/* the way out, once the band has scrolled away: his name and the way back to the island, in the rail's ink */}
+          {island && (
+            <p class="rail__out" data-rail-out>
+              <a class="rail__out-mark jr-mark" href="/">
+                <WordmarkName />
+              </a>
+              <span class="rail__out-dot" aria-hidden="true">
+                ·
+              </span>
+              <a class="rail__out-back" href={islandHref}>
+                <span class="rail__out-where">
+                  {'\u2190'} {WAY_BACK}
+                </span>
+                <span class="rail__out-place">
+                  {'\u2190'} {PLACE[island]}
+                </span>
+              </a>
+            </p>
+          )}
+          {room.titleNote ? (
+            <div class="rail__titles">
+              <h1 class="rail__title">{room.title}</h1>
+              <p class="rail__alt" lang={room.titleNote.lang}>{room.titleNote.text}</p>
+            </div>
+          ) : (
+            <h1 class="rail__title">{room.title}</h1>
+          )}
+          <ol class="rail__visits">
+            {sets.map((s) => (
+              <li>
+                <a href={`#${layout.find((x) => x.trip === s.trip.id)?.id ?? `visit-${s.trip.id}`}`}>{s.label}</a>
+              </li>
+            ))}
+          </ol>
+          {mapKind === 'blank' ? null : reliefMap ? (
+            <RoomRelief
+              projection={reliefMap.projection}
+              images={reliefMap.images}
+              window={reliefMap.window}
+              points={points}
+              active={firstId}
+              basemap={room.basemap}
+              label={`Shaded relief of the ${room.title} basin with the recorded location of the photograph in view`}
+              credit={reliefMap.credit}
+              line={reliefMap.line}
+              profile={reliefMap.profile}
+              detail={reliefMap.detail}
+              waterLabels={room.mapLabels}
+            />
+          ) : (
+            <RoomMap view={view} points={points} active={firstId} basemap={room.basemap} label={mapLabel} />
+          )}
+          {hasGrounds && (
+            <div class="rail__instrument" data-instrument="polar-dial">
+              <slot name="instrument" />
+            </div>
+          )}
+          <div class="rail__now" data-room-now aria-live="polite">
+            <p class="now__title" data-now-title>{alt(photos[0])}</p>
+            <p class="now__sig" data-now-sig>{signatureText(sig.get(photos[0].id)!)}</p>
+            <p class="now__exp" data-now-exp>{expo.get(photos[0].id)}</p>
+          </div>
+          {variants.length > 0 && (
+            <nav class="variants" aria-label="Compare versions of this room">
+              <span class="variants__label">Atmosphere</span>
+              {variants.map((v) => (
+                <a href={v.href} aria-current={v.current ? 'page' : undefined}>{v.label}</a>
+              ))}
+            </nav>
+          )}
+        </div>
+      </aside>
+    )
+  }
+
+  <div class="scroll">
+    {
+      wide && (
+        <header class="head">
+          <h1 class="head__title">{room.title}</h1>
+          <ol class="head__visits">
+            {sets.map((s) => (
+              <li>
+                <a href={`#${layout.find((x) => x.trip === s.trip.id)?.id ?? `visit-${s.trip.id}`}`}>{s.label}</a>
+              </li>
+            ))}
+          </ol>
+          {variants.length > 0 && (
+            <nav class="variants" aria-label="Compare versions of this room">
+              <span class="variants__label">Atmosphere</span>
+              {variants.map((v) => (
+                <a href={v.href} aria-current={v.current ? 'page' : undefined}>{v.label}</a>
+              ))}
+            </nav>
+          )}
+        </header>
+      )
+    }
+    {
+      layout.map((sec) => (
+        <>
+        {gapBefore.has(sec.id) && (
+          <div
+            class="ground-gap"
+            data-ground-gap
+            data-from={gapBefore.get(sec.id)!.from}
+            data-to={gapBefore.get(sec.id)!.to}
+            data-from-color={gapBefore.get(sec.id)!.fromColor}
+            data-to-color={gapBefore.get(sec.id)!.toColor}
+            data-dusk={sec.gap?.dusk && gapBefore.get(sec.id)!.from === 'light' && gapBefore.get(sec.id)!.to === 'dark' ? JSON.stringify(sec.gap.dusk) : undefined}
+            aria-hidden={sec.gap?.slot ? undefined : 'true'}
+            style={sec.gap?.vh !== undefined ? `--gap:${sec.gap.vh}vh` : undefined}
+          >
+            {sec.gap?.slot && <Fragment set:html={slotHtml[sec.gap.slot]} />}
+          </div>
+        )}
+        <section class="visit" id={sec.id} data-visit={sec.trip ?? sec.id} data-ground={sec.ground} data-ground-color={fixedCss(sec)} aria-label={sectionLabel(sec)}>
+          {hasGrounds && <div class="layer-slot" data-layer-slot={sec.id} aria-hidden="true" />}
+          {sectionLabel(sec) && <h2 class="visit__label">{sectionLabel(sec)}</h2>}
+          {sec.items.map((it, k) => {
+            if (it.kind === 'slot') return <Fragment set:html={slotHtml[it.name]} />;
+            if (it.kind === 'label') return <h3 class="visit__label visit__label--sub">{it.text}</h3>;
+            if (it.kind === 'photo') {
+              const p = all.get(it.id)!;
+              const first = it.id === firstId;
+              return it.size === 'sky' ? (
+                <RoomPhoto {...photoProps(p)} size="sky" arrive={!first} eager={first}>
+                  <Sky
+                    slot="behind"
+                    photo={p as any}
+                    extent={2.7}
+                    drift={8}
+                    gain={1.9}
+                    milkyWay={3.2}
+                    tint={skyTones(p.palette)?.tint}
+                    field={skyTones(p.palette)?.field}
+                    class="photo-sky"
+                  />
+                </RoomPhoto>
+              ) : (
+                <RoomPhoto {...photoProps(p)} size={it.size ?? 'full'} arrive={!first} eager={first} />
+              );
+            }
+            if (it.kind === 'row') {
+              const cells = rowCells(it);
+              const sum = cells.reduce((a, x) => a + x.grow, 0);
+              const maxvh = it.maxVh ? `;--maxvh:${it.maxVh}vh` : '';
+              if (cells.some((x) => x.under)) {
+                // Explicit widths from one row height H: H = (W - gaps + gap * sum(k of stacked cells)) / sum(k).
+                const ksum = cells.reduce((a, x) => a + x.k, 0);
+                const gku = cells.reduce((a, x) => a + (x.under ? x.k : 0), 0) * ROW_GAP_PX;
+                return (
+                  <div class="row-wrap" data-arrive-target>
+                    <div class="row row--stacked" style={`--ksum:${ksum.toFixed(4)};--gku:${gku.toFixed(2)}px;--gaps:${(cells.length - 1) * ROW_GAP_PX}px${maxvh}`}>
+                      {cells.map(({ c, k, under }) => (
+                        <div class:list={['row__cell', { 'row__cell--stack': !!under }]} style={`--k:${k.toFixed(4)}`}>
+                          {'id' in c ? <RoomPhoto {...photoProps(all.get(c.id)!, cellSizes(k / ksum, (cells.length - 1) * ROW_GAP_PX))} size="thumb" /> : <Fragment set:html={slotHtml[c.slot]} />}
+                          {under && <div class="row__under">{'id' in under ? <RoomPhoto {...photoProps(all.get(under.id)!, cellSizes(k / ksum, (cells.length - 1) * ROW_GAP_PX))} size="thumb" /> : <Fragment set:html={slotHtml[under.slot]} />}</div>}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              }
+              return (
+                <div class="row" data-arrive-target style={`--sum:${sum.toFixed(4)};--n:${cells.length}${maxvh}`}>
+                  {cells.map(({ c, ar, grow, small }) => (
+                    <div class:list={['row__cell', { 'row__cell--small': small }]} style={`--grow:${grow.toFixed(4)};--ar:${ar.toFixed(4)}`}>
+                      {'id' in c ? <RoomPhoto {...photoProps(all.get(c.id)!, cellSizes(grow / sum, (cells.length - 1) * ROW_GAP_PX))} size="thumb" /> : <Fragment set:html={slotHtml[c.slot]} />}
+                    </div>
+                  ))}
+                </div>
+              );
+            }
+            if (it.kind === 'duo') {
+              const [a, b] = it.ids.map((id) => all.get(id)!);
+              return (
+                <div class="duo" data-arrive-target style={`--ar-a:${(a.width / a.height).toFixed(4)};--ar-b:${(b.width / b.height).toFixed(4)}`}>
+                  <div class="duo__cell duo__cell--a">
+                    <RoomPhoto {...photoProps(a, cellSizes(a.width / a.height / (a.width / a.height + b.width / b.height), 14))} inDuo />
+                  </div>
+                  <div class="duo__cell duo__cell--b">
+                    <RoomPhoto {...photoProps(b, cellSizes(b.width / b.height / (a.width / a.height + b.width / b.height), 14))} inDuo />
+                  </div>
+                </div>
+              );
+            }
+            const [a, b] = it.ids.map((id) => all.get(id)!);
+            const hid = `pair-${room.id}-${sec.id}-${k}`;
+            return (
+              <div class="pair" data-pair={`${sec.id}-${k}`} data-arrive-target role="group" aria-labelledby={hid}>
+                <div class="pair__head">
+                  <h3 class="pair__title" id={hid}>{it.title}</h3>
+                  <div class="pair__toggle" role="group" aria-label="Visit">
+                    <button type="button" data-pair-pick="0" aria-pressed="true">
+                      {setOf.get(a.trip)!.short}
+                    </button>
+                    <button type="button" data-pair-pick="1" aria-pressed="false">
+                      {setOf.get(b.trip)!.short}
+                    </button>
+                  </div>
+                </div>
+                <div class="pair__stage" data-pair-stage>
+                  <RoomPhoto {...photoProps(a)} pairItem={0} shown />
+                  <RoomPhoto {...photoProps(b)} pairItem={1} shown={false} />
+                </div>
+              </div>
+            );
+          })}
+        </section>
+        </>
+      ))
+    }
+  </div>
+
+  <dialog class="viewer" data-viewer aria-label="Photograph viewer">
+    <div class="viewer__frame">
+      <picture>
+        <source type="image/avif" data-viewer-avif sizes="100vw" />
+        <source type="image/webp" data-viewer-webp sizes="100vw" />
+        <img data-viewer-img alt="" decoding="async" />
+      </picture>
+    </div>
+    <div class="viewer__meta">
+      <div class="viewer__text">
+        <p class="viewer__title" data-viewer-title></p>
+        <p class="viewer__sig" data-viewer-sig></p>
+        <p class="viewer__exposure" data-viewer-exposure></p>
+      </div>
+      {
+        mapKind === 'basemap' && (
+          <div class="viewer__map">
+            <RoomMap view={view} points={points} active={firstId} basemap={room.basemap} variant="mini" label={mapLabel} />
+          </div>
+        )
+      }
+    </div>
+    <div class="viewer__controls">
+      <button type="button" data-viewer-prev aria-label="Previous photograph">←</button>
+      <span class="viewer__count" data-viewer-count aria-live="polite"></span>
+      <button type="button" data-viewer-next aria-label="Next photograph">→</button>
+      <button type="button" data-viewer-close>Close</button>
+    </div>
+  </dialog>
+
+  <script type="application/json" is:inline data-room-payload set:html={json} />
+</div>
+
+<script>
+  import { mountRooms } from './room-client';
+  import { bootSound } from '../../sound/boot';
+  mountRooms();
+  // sound (sound/boot.ts): on by default, from the visitor's first click, key or tap; ?sound=off loads nothing
+  const soundRoom = document.querySelector<HTMLElement>('[data-room]')?.dataset.room;
+  if (soundRoom) void bootSound(soundRoom);
+</script>
+
+<style>
+  .room {
+    --rail: clamp(260px, 24vw, 340px);
+    /* the band's ground and inks (../SiteBar.astro): the room's own, as they are where the band stands. In flow the
+       band has no ground of its own (what the room paints shows through it); coming back over the window, on a phone,
+       it stands on --room-band-ground. A room whose ground is not --ambient (Wyoming) sets these itself. */
+    --room-band-ground: var(--ambient);
+    --room-band-ink: var(--ink);
+    --room-band-ink-2: var(--ink-muted);
+    display: grid;
+    grid-template-columns: var(--rail) minmax(0, 1fr);
+    min-height: 100vh;
+    background: var(--ambient);
+    color: var(--ink);
+    font: 400 14px/1.5 var(--sans, ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif);
+  }
+  .rail {
+    min-width: 0;
+  }
+  .rail__inner {
+    position: sticky;
+    top: 0;
+    box-sizing: border-box;
+    max-height: 100vh;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    /* (October 24, 2026) 46 px at the top: the band is 54 px, so the room's title stands where it stood under the 64 px
+       band (100 px down on arrival), and once the band has gone the top 46 px hold the way out (.rail__out). The 10 px
+       come off the foot (28 to 18), so the rail is no taller than before: at 1440x900 Australia's opened About fits */
+    padding: 46px 28px 18px var(--room-edge, 28px);
+  }
+  /* The way out, deep in the room: his name (the Lamp, small) and "<- Photography" (the nav's face), one quiet line at
+     the pinned rail's top, in the rail's own ink (it flips with the rail's where the ground changes). It takes the top
+     padding, so nothing in the rail moves when it comes, and it comes only once the band has scrolled out of the window
+     (../SiteBar.astro sets html[data-bars]), or the room has taken its cover to the whole window under it (Wyoming's
+     move, data-shade="on"): an opacity fade over 150 ms, no travel. Only where the rail is pinned.
+     A room that fades its rail's lines by script fades this one with them through --rail-out-o (High places). */
+  .rail > .rail__inner > .rail__out {
+    position: absolute;
+    top: 13px;
+    left: var(--room-edge, 28px);
+    right: 28px;
+    z-index: 1;
+    display: none;
+    align-items: baseline;
+    gap: 9px;
+    margin: 0;
+    color: var(--ink);
+    font: 500 14px/20px var(--font-nav, 'Nav Fraunces', 'Kit Glyphs Serif', 'Kit Glyphs', 'Iowan Old Style', Georgia, serif);
+    letter-spacing: 0.004em;
+    white-space: nowrap;
+    opacity: calc(var(--rail-out-shown, 0) * var(--rail-out-o, 1));
+    visibility: hidden;
+    transition:
+      opacity 150ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      visibility 0s linear 150ms;
+  }
+  @media (min-width: 960px) {
+    .rail > .rail__inner > .rail__out {
+      display: flex;
+    }
+    :global(html[data-bars='away']) .rail > .rail__inner > .rail__out,
+    .room:has(> :global(.sitebar-slot .sitebar[data-over='scene'][data-shade='on'])) .rail > .rail__inner > .rail__out {
+      --rail-out-shown: 1;
+      visibility: visible;
+      transition:
+        opacity 150ms cubic-bezier(0.2, 0.8, 0.2, 1),
+        visibility 0s;
+    }
+  }
+  /* the band comes back with ?bars=r10, and its own way out with it */
+  :global(html[data-roomnav='r10']) .rail > .rail__inner > .rail__out {
+    display: none;
+  }
+  .rail__out a {
+    color: inherit;
+    text-decoration: none;
+  }
+  .rail__out-mark.jr-mark {
+    --wordmark-size: 15px; /* the Lamp at 17 px */
+    line-height: 20px;
+  }
+  .rail__out-dot {
+    opacity: 0.6;
+  }
+  .rail__out-back {
+    opacity: 0.82;
+    text-decoration-line: underline !important;
+    text-decoration-thickness: 1px !important;
+    text-underline-offset: 4px;
+    text-decoration-color: transparent !important;
+    transition: text-decoration-color 120ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  @media (hover: hover) {
+    .rail__out-back:hover {
+      opacity: 1;
+      text-decoration-color: currentColor !important;
+    }
+  }
+  .rail__out :focus-visible {
+    outline: 1px solid currentColor;
+    outline-offset: 3px;
+    border-radius: 2px;
+  }
+  .rail__out-place,
+  :global(html[data-back='island']) .rail__out-where {
+    display: none;
+  }
+  :global(html[data-back='island']) .rail__out-place {
+    display: inline;
+  }
+
+  /* the rail's left edge on the kit's gutter, under the band's name (../SiteBar.astro); ?mark=edge and ?kit=0 keep 28 px */
+  :global(html:not([data-kit-off]):not([data-mark-at='edge'])) .room {
+    --room-edge: clamp(16px, 4vw, 64px);
+  }
+  /* The site bar brought back over the window (../SiteBar.astro, .is-shown) moves the pinned rail down by its height,
+     on the compositor and on the bar's own clock, so the room's title is never under it; a scroll down takes both back. */
+  @media (min-width: 960px) {
+    .room:has(> :global(.sitebar-slot .sitebar.is-shown)) .rail__inner {
+      transform: translateY(var(--nav-h, 54px)); /* the band's height (SiteBar.astro sets --nav-h from the kit) */
+    }
+  }
+  @media (min-width: 960px) and (prefers-reduced-motion: no-preference) {
+    .rail__inner {
+      transition: transform 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
+    }
+  }
+  .rail__title {
+    margin: 0;
+    font: 400 44px/1 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
+    letter-spacing: -0.01em;
+  }
+  .rail__alt {
+    margin: 8px 0 0;
+    font: italic 400 17px/1.2 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
+    color: var(--ink-muted);
+  }
+  .rail__visits {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    font-size: 13px;
+    font-variant-numeric: var(--nums, tabular-nums);
+    color: var(--ink-muted);
+  }
+  .rail__visits a {
+    color: inherit;
+    text-decoration: none;
+    border-bottom: 1px solid transparent;
+  }
+  .rail__visits a:hover,
+  .rail__visits a:focus-visible {
+    color: var(--ink);
+    border-bottom-color: currentColor;
+  }
+  .rail__now {
+    display: grid;
+    gap: 3px;
+    min-height: 5.5em;
+    font-size: 12px;
+    line-height: 1.45;
+    font-variant-numeric: var(--nums, tabular-nums);
+    color: var(--ink-muted);
+  }
+  .rail__now p {
+    margin: 0;
+  }
+  .now__title {
+    font: 400 16px/1.25 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
+    color: var(--accent, var(--ink));
+  }
+  .now__exp {
+    opacity: 0;
+  }
+  .rail__now[data-hover] .now__exp {
+    opacity: 1;
+  }
+  .scroll {
+    min-width: 0;
+  }
+  /* The column no wider than a 3:2 photograph the window's height, plus 64 px, and centred in what the rail leaves
+     (the devices audit, call 8c, October 29, 2026): every room widens its full-width photographs to the column, so on
+     a 21:9 or 32:9 window they ran 1.5 to 2.3 times the window's height. --col-x is the column's left edge: what a
+     room lays from the column's edge (a passage bled to the window's left, a title held over the column) takes it in
+     place of --rail, which stays the rail's own width. Only on a window at least 2.2 times as wide as it is tall (21:9
+     at about 2.4 to 2.7, 32:9 at 3.6): Jack's approval was for extra-wide screens, and a maximised 16:9 browser window,
+     its toolbars and taskbar off its height, is wider than 16:9 (1920 x 970, 2560 x 1310, 3840 x 2050: 1.87 to 2.05),
+     so a test on the height alone narrowed those (1580 to 1519 px, 2220 to 2029, 3500 to 3304). Every window under
+     2.2, his 2000 x 1200 among them, keeps its column, and --col-x is --rail there. The same gate is in
+     windowGuess (lab/_wyoming-room-film.ts). */
+  .room {
+    --col-x: var(--rail);
+  }
+  @media (min-width: 960px) and (min-aspect-ratio: 11/5) {
+    .room:not(.room--wide) {
+      --col-cap: calc(100vh * 1.5 + 64px);
+      --col-x: calc(var(--rail) + max(0px, (100vw - var(--rail) - var(--col-cap)) / 2));
+    }
+    .room:not(.room--wide) > .scroll {
+      max-width: var(--col-cap);
+      margin-left: calc(var(--col-x) - var(--rail));
+    }
+  }
+  .visit {
+    padding-bottom: 10vh;
+  }
+  .visit > :global(* + *) {
+    margin-top: 5rem;
+  }
+  /* Map "none": no rail, the photographs run edge to edge under a one-line header. */
+  .room--wide {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px 28px;
+    padding: 20px 24px 18px;
+  }
+  .head__title {
+    margin: 0;
+    font: 400 30px/1 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
+    letter-spacing: -0.01em;
+  }
+  .head__visits {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 18px;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    font-size: 13px;
+    font-variant-numeric: var(--nums, tabular-nums);
+    color: var(--ink-muted);
+  }
+  .head__visits a {
+    color: inherit;
+    text-decoration: none;
+    border-bottom: 1px solid transparent;
+  }
+  .head__visits a:hover,
+  .head__visits a:focus-visible {
+    color: var(--ink);
+    border-bottom-color: currentColor;
+  }
+  .room--wide .head + .visit > :global(.photo:first-child) {
+    margin-top: 0;
+  }
+  /* Local builds only: links between versions of the room, to compare atmospheres. */
+  .variants {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+    font: 400 max(var(--room-label-min, 0px), 11.5px)/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    letter-spacing: 0.04em;
+  }
+  .rail .variants {
+    margin: 4px 0 0;
+  }
+  .variants__label {
+    margin-right: 4px;
+    color: var(--ink-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    font-size: max(var(--room-label-min, 0px), 10px);
+  }
+  .variants a {
+    padding: 6px 11px;
+    border: 1px solid color-mix(in oklab, var(--ink) 28%, transparent);
+    border-radius: 999px;
+    color: var(--ink-muted);
+    text-decoration: none;
+  }
+  .variants a[aria-current='page'] {
+    background: color-mix(in oklab, var(--ink) 16%, transparent);
+    color: var(--ink);
+  }
+  /* A gallery row: cells share one height, each as wide as its aspect asks; never taller
+     than 72vh (the row narrows and centres instead). A small cell sits at the bottom. */
+  .row {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    box-sizing: border-box;
+    width: min(100%, calc(var(--maxvh, 72vh) * var(--sum) + (var(--n) - 1) * 12px + 48px));
+    margin-left: auto;
+    margin-right: auto;
+    padding: 0 24px;
+  }
+  .row__cell {
+    flex: var(--grow) 1 0;
+    min-width: 0;
+  }
+  .row__cell--small {
+    align-self: flex-end;
+  }
+  /* A row with a slot stacked under a photo: one height H for the row, explicit widths. */
+  .row-wrap {
+    container-type: inline-size;
+  }
+  .row--stacked {
+    --H: min(var(--maxvh, 72vh), calc((100cqw - 48px - var(--gaps) + var(--gku)) / var(--ksum)));
+    width: auto;
+    justify-content: center;
+  }
+  .row--stacked .row__cell {
+    flex: none;
+    width: calc(var(--H) * var(--k));
+  }
+  .row--stacked .row__cell--stack {
+    width: calc((var(--H) - 12px) * var(--k));
+  }
+  .row__under {
+    margin-top: 12px;
+  }
+  .visit > :global(.row-wrap + .row),
+  .visit > :global(.row + .row-wrap) {
+    margin-top: 12px;
+  }
+  .visit > :global(.row + .row) {
+    margin-top: 12px;
+  }
+  /* Two photos side by side at one height: each cell's width is proportional to its aspect. */
+  .duo {
+    display: flex;
+    gap: 14px;
+    align-items: flex-start;
+    padding: 0 24px;
+  }
+  .duo__cell {
+    min-width: 0;
+  }
+  .duo__cell--a {
+    flex: var(--ar-a) 1 0;
+  }
+  .duo__cell--b {
+    flex: var(--ar-b) 1 0;
+  }
+  /* The computed sky behind the night frame fades out into the room. */
+  .visit :global(.photo-sky) {
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 22%, #000 70%, transparent 100%);
+    mask-image: linear-gradient(to bottom, transparent 0%, #000 22%, #000 70%, transparent 100%);
+  }
+  /* The sky runs past the column, under the rail; nothing may widen the page. */
+  .room {
+    overflow-x: clip;
+  }
+  .rail {
+    position: relative;
+    z-index: 2;
+  }
+  .visit__label,
+  .pair__head {
+    margin: 0;
+    padding: 36px 24px 14px;
+  }
+  .visit__label {
+    font: 400 12px/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+  }
+  .pair {
+    padding-bottom: 0;
+  }
+  .pair__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 20px;
+  }
+  .pair__title {
+    margin: 0;
+    font: italic 400 22px/1.2 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
+  }
+  .pair__toggle {
+    display: inline-flex;
+    padding: 3px;
+    border: 1px solid color-mix(in oklab, var(--ink) 30%, transparent);
+    border-radius: 999px;
+  }
+  .pair__toggle button {
+    appearance: none;
+    min-height: 34px;
+    padding: 6px 16px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--ink-muted);
+    font: 400 12.5px/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    letter-spacing: 0.03em;
+    cursor: pointer;
+  }
+  .pair__toggle button[aria-pressed='true'] {
+    background: color-mix(in oklab, var(--ink) 16%, transparent);
+    color: var(--ink);
+  }
+  .pair__stage {
+    display: grid;
+  }
+  button:focus-visible,
+  .rail__visits a:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 3px;
+  }
+
+  .viewer {
+    box-sizing: border-box;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: var(--ambient);
+    color: var(--ink);
+    overflow: hidden;
+  }
+  .viewer[open] {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .viewer::backdrop {
+    background: rgb(0 0 0 / 0.9);
+  }
+  .viewer__frame {
+    min-height: 0;
+    padding: 56px 24px 8px;
+  }
+  .viewer__frame picture,
+  .viewer__frame img {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .viewer__frame img {
+    object-fit: contain;
+  }
+  .viewer__meta {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 20px;
+    padding: 10px 24px 20px;
+    font-size: 12px;
+    font-variant-numeric: var(--nums, tabular-nums);
+    color: var(--ink-muted);
+  }
+  .viewer__text p {
+    margin: 0;
+  }
+  .viewer__title {
+    font: 400 17px/1.3 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
+    color: var(--ink);
+  }
+  .viewer__map {
+    flex: 0 0 104px;
+    width: 104px;
+  }
+  .viewer__controls {
+    position: absolute;
+    top: 10px;
+    right: 12px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--ink-muted);
+  }
+  .viewer__controls button {
+    appearance: none;
+    min-width: 40px;
+    min-height: 36px;
+    padding: 6px 12px;
+    border: 1px solid color-mix(in oklab, var(--ink) 28%, transparent);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    cursor: pointer;
+  }
+  .viewer__count {
+    min-width: 3.5em;
+    text-align: center;
+    /* tabular in the kit too: "3 / 24" has none of the marks Schibsted Grotesk sets a figure wide, and the count
+       is centred, so its figures hold still as it steps */
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (max-width: 959px) {
+    .room {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .rail__inner {
+      position: static;
+      max-height: none;
+      overflow: visible;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 112px;
+      grid-template-areas:
+        'title map'
+        'visits map'
+        'cap cap';
+      align-items: start;
+      gap: 6px 16px;
+      padding: 20px 16px 0;
+    }
+    .rail__title {
+      grid-area: title;
+      font-size: 34px;
+    }
+    .rail__titles {
+      grid-area: title;
+    }
+    .rail__alt {
+      margin-top: 4px;
+      font-size: 15px;
+    }
+    .rail__visits {
+      grid-area: visits;
+    }
+    .rail__now {
+      display: none;
+    }
+    .visit__label,
+    .pair__head {
+      padding: 28px 16px 12px;
+    }
+    .head {
+      padding: 16px 16px 14px;
+    }
+    .duo,
+    .row {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 3rem;
+      padding: 0;
+      width: 100%;
+    }
+    .row__cell--small {
+      align-self: center;
+      width: 62%;
+    }
+    .row--stacked .row__cell,
+    .row--stacked .row__cell--stack {
+      width: 100%;
+    }
+    .row__under {
+      margin-top: 3rem;
+    }
+    .duo__cell {
+      width: 100%;
+    }
+    .viewer__frame {
+      padding: 56px 0 8px;
+    }
+    .viewer__meta {
+      padding: 10px 16px 16px;
+    }
+    .viewer__map {
+      flex-basis: 72px;
+      width: 72px;
+    }
+  }
+
+  /* Grounds (ground.ts): the generated layers' host and the rising whiteness sit behind everything;
+     the content above them. The rail flips its inks with the ground (room-client.ts sets data-ink). */
+  .room--grounds {
+    position: relative;
+  }
+  .room-sky,
+  .room-rise {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+  }
+  .room-rise {
+    background: linear-gradient(
+      to top,
+      var(--day-ground) 0%,
+      var(--day-ground) calc(var(--rise) * 55%),
+      color-mix(in oklab, var(--day-ground) 0%, transparent) calc(var(--rise) * 100%)
+    );
+    opacity: calc(var(--rise) * (1 - var(--day) * var(--day)));
+  }
+  .room--grounds .rail,
+  .room--grounds .scroll {
+    position: relative;
+    z-index: 1;
+  }
+  .room--grounds .rail {
+    z-index: 2;
+  }
+  .room--grounds .visit {
+    position: relative;
+  }
+  .room--grounds .visit > :global(*:not(.layer-slot)) {
+    position: relative;
+    z-index: 1;
+  }
+  .room--grounds .visit > :global(.layer-slot + *) {
+    margin-top: 0;
+  }
+  .layer-slot {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  .ground-gap {
+    position: relative;
+    z-index: 1;
+    height: var(--gap, 70vh);
+  }
+  .visit__label--sub {
+    padding-top: 8px;
+  }
+  .visit > :global(.visit__label--sub + *) {
+    margin-top: 0;
+  }
+  .visit > :global(.visit__label + .visit__label--sub) {
+    margin-top: 0;
+  }
+  .rail__instrument:empty {
+    display: none;
+  }
+  /* On the day ground: the photographs' own accents are light colours, so captions take the room's
+     dark accent; the map's water is a pale flat tone, its labels dark. */
+  .room[data-ink='day'] :global(.sig__place),
+  .viewer[data-ground='light'] :global(.sig__place) {
+    color: var(--accent);
+  }
+  .room[data-ink='day'] :global(.sig__note) {
+    border-color: color-mix(in oklab, var(--ink-muted) 55%, transparent);
+  }
+  /* While the ground is changing under the pinned rail, its text carries a soft halo of the
+     opposite tone, so it stays legible over the rising whiteness and the blue hour. */
+  .room--grounds[data-ground-phase='whiteout'] .rail,
+  .room--grounds[data-ground-phase='blue-hour'] .rail,
+  .room--grounds[data-rising] .rail {
+    text-shadow: 0 0 10px var(--halo, transparent), 0 0 3px var(--halo, transparent);
+  }
+  .room[data-ink='day'] :global(.rmap__water) {
+    fill: color-mix(in oklab, var(--ambient) 82%, #9fb4c6);
+    fill-opacity: 1;
+  }
+  .room[data-ink='day'] :global(.rmap__shade) {
+    opacity: 0.5;
+  }
+  .room[data-ink='day'] :global(.rmap__label) {
+    stroke: rgb(255 255 255 / 0.7);
+  }
+  .room[data-ink='day'] :global(.rmap__core) {
+    stroke: rgb(255 255 255 / 0.85);
+  }
+  /* By night the map steps back (the night instrument will take its place in the rail). */
+  .room--grounds[data-ground-phase='night'] :global(.rmap__svg) {
+    opacity: 0.55;
+  }
+  .room[data-ink='day'] :global(.lline__tip) {
+    background: rgb(255 255 255 / 0.97);
+    box-shadow: 0 6px 24px rgb(0 0 0 / 0.12);
+  }
+  .room[data-ink='day'] :global(.story-text__badge) {
+    border-color: #9a6a00;
+    color: #7a5200;
+  }
+  .viewer[data-ground='light']::backdrop {
+    background: rgb(240 244 248 / 0.92);
+  }
+
+  /* Motion. Everything below is off under prefers-reduced-motion: reduce, which
+     leaves every change at its end state. */
+  @media (prefers-reduced-motion: no-preference) {
+    :global(html) {
+      scroll-behavior: smooth;
+    }
+    .room:not(.room--grounds),
+    .viewer {
+      transition: background-color 900ms ease;
+    }
+    .room--grounds .rail,
+    .room--grounds :global(.rmap__svg) {
+      transition:
+        color 400ms ease,
+        opacity 600ms ease;
+    }
+    :global([data-arrive='pending']) {
+      opacity: 0;
+      transform: translateY(28px);
+    }
+    :global([data-arrive='in']) {
+      transition:
+        opacity 700ms ease,
+        transform 900ms cubic-bezier(0.2, 0.7, 0.2, 1);
+    }
+  }
+</style>

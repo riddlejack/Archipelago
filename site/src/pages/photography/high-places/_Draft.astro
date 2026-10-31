@@ -1,0 +1,42 @@
+---
+// Words Jack has not approved yet: shown in a local build under the site's draft badge (the words of
+// components/ledger/StoryText.astro), absent from a publish build. After sand-to-sea/_Draft.astro.
+import { buildMode } from '../../../lib/content';
+
+interface Props {
+  text: string;
+}
+const { text } = Astro.props;
+const local = buildMode(process.env.PUBLISH) === 'local';
+---
+
+{
+  local && (
+    <div class="hp-draft">
+      <p class="hp-draft__badge" data-draft-badge>Draft text, not yet approved by Jack. Shown in local builds only.</p>
+      <p class="hp-draft__text">{text}</p>
+    </div>
+  )
+}
+
+<style>
+  .hp-draft {
+    max-width: 58ch;
+    font: 400 19px/1.6 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
+    color: var(--ink);
+  }
+  .hp-draft p {
+    margin: 0 0 0.7em;
+  }
+  .hp-draft p:last-child {
+    margin-bottom: 0;
+  }
+  .hp-draft__badge {
+    display: inline-block;
+    padding: 3px 8px;
+    border: 1px dashed currentColor;
+    border-radius: 3px;
+    color: var(--ink-muted);
+    font: 12px/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+  }
+</style>

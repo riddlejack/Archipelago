@@ -1,0 +1,249 @@
+---
+// The Australia room page (index.astro renders it). The opener on the sand; the library on black; the water
+// passage onto the coast's sand; the fog passage into the Blue Mountains' dark. The grounds and rows are declared in
+// _room.ts. The generated layers (the water, the reading room's plan, the kaleidoscope, the gull, the shadows, the
+// fog, the valley, the rail's instruments) mount later in the named slots below, through
+// components/room/layers.ts, without changing this page's structure.
+import Room from '../../../components/room/Room.astro';
+import ChapterRail from '../../../components/room/ChapterRail.astro';
+import SiteHead from '../../../components/SiteHead.astro';
+import { share } from '../../../lib/share';
+import { groundPalette } from '../../../components/room/room';
+import { content } from '../../../lib/content';
+import Compare from './_Compare.astro';
+import Flipbook from './_Flipbook.astro';
+import Rail from './_Rail.astro';
+import Colophon from './_Colophon.astro';
+import LibraryPlan from './_LibraryPlan.astro';
+import PlanRail from './_PlanRail.astro';
+import LibraryEntry from './_LibraryEntry.astro';
+import SleeperPair from './_SleeperPair.astro';
+import Valley from './_Valley.astro';
+import Profile from './_Profile.astro';
+import CoastLead from './_CoastLead.astro';
+import WaterTitle from './_WaterTitle.astro';
+import Chart from './_Chart.astro';
+import Ambient from './_Ambient.astro';
+import Ending from './_Ending.astro';
+import { CHAPTERS, PHOTO, SLOTS, australiaRoom } from './_room';
+import { layerPayload } from './_records';
+
+const room = australiaRoom();
+const lightIds = new Set(room.layout!.filter((s) => s.ground === 'light').flatMap((s) => s.items.flatMap((it) => (it.kind === 'photo' ? [it.id] : it.kind === 'row' ? it.cells.flatMap((c) => ('id' in c ? [c.id] : [])) : []))));
+const ground = groundPalette(content.photos.filter((p) => lightIds.has(p.id)), room.dayGround);
+const title = 'Australia · Photography · Jack Riddle';
+// The library ledger: the readers in the frame as shot, counted by eye (Untitled-6: about 65 at the desks, besides
+// a few visitors standing at the back), and the frame's exposure. Two are left in the edit: the reader, and the
+// sleeper of the next row, whom Jack added at the back. A hover, focus or tap on the line swaps it for the note.
+const lone = content.photos.find((p) => p.id === PHOTO.lone)!;
+const shutter = Number(lone.exposure.shutter_s);
+const ledger = ['about 65 readers', 'two left in the edit', `1/${Math.round(1 / shutter)} s`, `f/${lone.exposure.aperture}`, `ISO ${lone.exposure.iso}`];
+const ledgerNote = 'Two: the reader, and a man in orange asleep at the back of the room. He is the sleeper in the photograph below. I added him here.';
+const payload = layerPayload();
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <SiteHead share={share('australia', title)} />
+    {/* the room is not painted until its arrival has been set (components/room/Room.astro, #arrival-ready) */}
+    <link rel="expect" href="#arrival-ready" blocking="render" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content={ground.dayHex} />
+    <title>{title}</title>
+  </head>
+  <body style={`background:${ground.dayHex}`}>
+    <Room room={room}>
+      <ChapterRail slot="chapters" chapters={CHAPTERS} opener="#opener" foot="#colophon" />
+      <LibraryPlan slot={SLOTS.libraryPlan.name} />
+      <LibraryEntry slot="library-entry" />
+      <SleeperPair slot="sleeper-pair" />
+      <Compare slot="compare-32" pair="library-32" photo={PHOTO.lone} alt={{ original: 'the reading room full of readers, as shot', edit: 'the reading room with one reader left' }} />
+      <p slot="ledger-library" class="au-ledger" data-room-photo={PHOTO.lone} tabindex="0">
+        <span class="au-ledger__line">{ledger[0]} · <span class="au-ledger__two">{ledger[1]}</span> · {ledger.slice(2).join(' · ')}</span>
+        <span class="au-ledger__note">{ledgerNote}</span>
+      </p>
+      <WaterTitle slot={SLOTS.water.name} />
+      <CoastLead slot="coast-lead" />
+      <div slot={SLOTS.gull.name} class="au-slot au-slot--gull" data-au-slot={SLOTS.gull.name} aria-hidden="true"></div>
+      <div slot="gull-cameo" class="au-slot au-slot--gull au-slot--gull-cameo" data-au-slot="gull-cameo" aria-hidden="true"></div>
+      <Flipbook slot="flipbook" />
+      <div slot={SLOTS.fog.name} class="au-slot au-slot--gap" data-au-slot={SLOTS.fog.name} aria-hidden="true"></div>
+      <Valley slot={SLOTS.valley.name} />
+      <Ending slot={SLOTS.ending.name} />
+      <Rail slot="instrument" />
+      <Profile slot="instrument" />
+      <PlanRail slot="instrument" />
+      <Chart slot="instrument" />
+      <Ambient slot="instrument" />
+      <Colophon slot="colophon" />
+    </Room>
+    <script type="application/json" is:inline data-australia-records set:html={JSON.stringify(payload).replace(/</g, '\\u003c')} />
+  </body>
+</html>
+
+<style is:global>
+  html,
+  body {
+    margin: 0;
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  /* The rail's instrument slot holds this room's panel at every width it has a rail. */
+  .room[data-room='australia'] .rail__instrument {
+    display: block;
+  }
+  /* The caption first, then the panel and the instruments under it, so a hover never moves the caption. */
+  @media (min-width: 960px) {
+    .room[data-room='australia'] .rail__now {
+      order: 1;
+    }
+    .room[data-room='australia'] .rail__instrument {
+      order: 2;
+    }
+  }
+  /* Named slots for the later stages: real heights now, so the scroll is as long as it will be. */
+  .room[data-room='australia'] .au-slot--plan {
+    height: 100vh;
+  }
+  .room[data-room='australia'] .au-slot--gap {
+    position: absolute;
+    inset: 0;
+  }
+  .room[data-room='australia'] .ground-gap {
+    position: relative;
+  }
+  .room[data-room='australia'] .au-slot--gull {
+    height: 160px;
+  }
+  .room[data-room='australia'] .au-slot--valley {
+    height: 80vh;
+  }
+  /* The full-width photographs, the flipbook and the bands share the rows' edges (24 px in) and sit one gutter
+     (12 px) from their neighbours; like the rows' photographs, their signature is read in the rail. */
+  @media (min-width: 960px) {
+    .room[data-room='australia'] :is(#library, #coast, #mountains) > .photo {
+      box-sizing: border-box;
+      padding: 0 24px;
+    }
+    .room[data-room='australia'] :is(#library, #coast, #mountains) > .photo .photo__stage {
+      width: 100%;
+    }
+    .room[data-room='australia'] :is(#library, #coast, #mountains) > .photo .photo__caption {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      min-height: 0;
+      padding: 0;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    .room[data-room='australia'] .flip {
+      margin-left: 24px;
+      margin-right: 24px;
+    }
+    .room[data-room='australia'] :is(#library, #coast, #mountains) > :is(.row, .row-wrap, .photo, .flip, .au-slot--exposure, .au-ledger) + :is(.row, .row-wrap, .photo, .flip, .au-slot--exposure, .au-ledger) {
+      margin-top: 12px;
+    }
+    /* (a component's script, rendered beside it in development, does not count as a neighbour) */
+    .room[data-room='australia'] :is(#library, #coast, #mountains) > :is(.row, .row-wrap, .photo, .flip, .au-slot--exposure, .au-ledger) + script + :is(.row, .row-wrap, .photo, .flip, .au-slot--exposure, .au-ledger) {
+      margin-top: 12px;
+    }
+    /* the flipbook keeps 30 px under it for its caption; the next row follows that */
+    .room[data-room='australia'] #coast > .flip + .row,
+    .room[data-room='australia'] #coast > .flip + script + .row {
+      margin-top: 0;
+    }
+  }
+  /* A sub-label (Sand, Water, The clifftop) after a row stands clear of it. */
+  .room[data-room='australia'] .visit > :is(.row, .row-wrap, .photo, .flip) + .visit__label--sub {
+    padding-top: 40px;
+  }
+  .room[data-room='australia'] .visit > .au-slot--gull + :is(.row, .photo) {
+    margin-top: 0;
+  }
+  /* The gull's cameo strip (_gull.ts), the head strip's height so the bird is drawn at the same size: its tallest pose
+     on the sand (the call, standing furthest back) stays a gutter clear of the row above. No cameo, no strip. */
+  .room[data-room='australia'] .visit > .au-slot--gull-cameo {
+    margin-top: 36px;
+  }
+  @media (max-width: 767px), (prefers-reduced-motion: reduce) {
+    .room[data-room='australia'] .visit > .au-slot--gull-cameo {
+      display: none;
+    }
+    .room[data-room='australia'] .visit > .au-slot--gull-cameo + .row {
+      margin-top: 12px;
+    }
+  }
+  .room[data-room='australia'] .visit > .au-slot--valley + .row {
+    margin-top: 0;
+  }
+  .room[data-room='australia'] .visit > .visit__label + * {
+    margin-top: 0;
+  }
+  .room[data-room='australia'] .visit > .au-slot--plan + .photo {
+    margin-top: 0;
+  }
+  /* The library ledger: one line under the comparison's row. Its note shares the line's one grid cell, so the line is
+     as tall as the taller of the two at every width and nothing below moves when they swap. A hover on either text
+     (the note takes the pointer only while it shows), a keyboard focus, or a tap on a touch screen fades the line out
+     and the note in, in place; a moment's delay first, so a pointer passing over does nothing. Both stay readable to a
+     screen reader (the note is transparent, not hidden). */
+  .room[data-room='australia'] .au-ledger {
+    display: grid;
+    justify-items: start;
+    margin: 0;
+    padding: 2px 24px 4px;
+    font: 400 12px/1.5 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    letter-spacing: 0.02em;
+    color: var(--ink-muted);
+    outline: none;
+  }
+  .room[data-room='australia'] .au-ledger > span {
+    grid-area: 1 / 1;
+  }
+  .room[data-room='australia'] .au-ledger__two {
+    text-decoration: underline dotted 1px;
+    text-decoration-color: color-mix(in oklab, currentColor 70%, transparent);
+    text-underline-offset: 3px;
+  }
+  .room[data-room='australia'] .au-ledger__line {
+    transition: opacity 220ms ease 120ms;
+  }
+  .room[data-room='australia'] .au-ledger__note {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 160ms ease;
+  }
+  .room[data-room='australia'] .au-ledger:is(:focus-visible, :has(> span:hover)) .au-ledger__line {
+    opacity: 0;
+    transition: opacity 160ms ease 80ms;
+  }
+  .room[data-room='australia'] .au-ledger:is(:focus-visible, :has(> span:hover)) .au-ledger__note {
+    opacity: 1;
+    pointer-events: auto;
+    transition: opacity 240ms ease 200ms;
+  }
+  @media (hover: none) {
+    .room[data-room='australia'] .au-ledger:focus .au-ledger__line {
+      opacity: 0;
+      transition: opacity 160ms ease;
+    }
+    .room[data-room='australia'] .au-ledger:focus .au-ledger__note {
+      opacity: 1;
+      pointer-events: auto;
+      transition: opacity 240ms ease 120ms;
+    }
+  }
+  @media (max-width: 959px) {
+    .room[data-room='australia'] .au-ledger {
+      padding: 0 16px;
+    }
+    .room[data-room='australia'] .au-slot--gull {
+      height: 96px;
+    }
+  }
+</style>

@@ -1,0 +1,218 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "jackriddle.com/content/photography/photo-schema.json",
+  "title": "Photography content set",
+  "description": "One content set drives every view: rooms, spoke map, scrubber, ledgers, sky, analytics, cards. Written by the build pipeline, reviewed by Jack via review.csv. Private records never enter this file.",
+  "type": "object",
+  "required": ["photos", "trips", "stories", "rooms", "generated_at"],
+  "properties": {
+    "generated_at": { "type": "string", "format": "date-time" },
+    "photos": { "type": "array", "items": { "$ref": "#/$defs/photo" } },
+    "trips": { "type": "array", "items": { "$ref": "#/$defs/trip" } },
+    "stories": { "type": "array", "items": { "$ref": "#/$defs/story" } },
+    "rooms": { "type": "array", "items": { "$ref": "#/$defs/room" } }
+  },
+  "$defs": {
+    "confidence": { "type": "string", "enum": ["verified", "derived", "area", "unknown"] },
+    "latlon": {
+      "type": "object",
+      "required": ["lat", "lon", "confidence", "source"],
+      "properties": {
+        "lat": { "type": "number", "minimum": -90, "maximum": 90 },
+        "lon": { "type": "number", "minimum": -180, "maximum": 180 },
+        "confidence": { "$ref": "#/$defs/confidence" },
+        "source": { "type": "string", "enum": ["exif", "iphone-sidecar", "trip-centroid", "manual", "plate-solve"] },
+        "sidecar_asset": { "type": "string", "description": "id of the iPhone photo whose GPS was borrowed, when source is iphone-sidecar" },
+        "sidecar_delta_s": { "type": "integer", "description": "seconds between the two captures" }
+      }
+    },
+    "time": {
+      "type": "object",
+      "required": ["camera_local", "corrected_utc", "corrected_local", "tz", "offset_applied_s", "correction_source"],
+      "properties": {
+        "camera_local": { "type": "string", "description": "as written by the camera, uncorrected" },
+        "corrected_utc": { "type": "string", "format": "date-time" },
+        "corrected_local": { "type": "string", "description": "ISO local time at the capture location" },
+        "tz": { "type": "string", "description": "IANA zone at the capture location, e.g. Europe/Vienna, Asia/Tbilisi" },
+        "offset_applied_s": { "type": "integer", "description": "camera clock correction; one value per camera per trip, derived from iPhone anchors" },
+        "correction_source": { "type": "string", "enum": ["iphone-anchor", "gps-exif", "manual", "none"] }
+      }
+    },
+    "exposure": {
+      "type": "object",
+      "properties": {
+        "shutter_s": { "type": "number" },
+        "aperture": { "type": "number" },
+        "iso": { "type": "integer" },
+        "focal_mm": { "type": "number" },
+        "focal_35mm": { "type": "number" },
+        "camera": { "type": "string", "description": "as recorded in EXIF; display only after Jack confirms the body" },
+        "lens": { "type": "string" },
+        "tripod_inferred": { "type": "boolean", "description": "true when shutter_s >= 0.5 or stack present" }
+      }
+    },
+    "swatch": {
+      "type": "object",
+      "required": ["hex", "weight"],
+      "properties": {
+        "hex": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "oklch": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+        "weight": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "composition": {
+      "type": "object",
+      "description": "fractions of pixels per ADE20K-style class, model-computed, sample-checked",
+      "properties": {
+        "model": { "type": "string" },
+        "sky": { "type": "number" }, "water": { "type": "number" }, "building": { "type": "number" },
+        "person": { "type": "number" }, "vegetation": { "type": "number" }, "sand": { "type": "number" },
+        "snow": { "type": "number" }, "mountain": { "type": "number" }, "road": { "type": "number" }, "other": { "type": "number" }
+      }
+    },
+    "stack": {
+      "type": "object",
+      "required": ["frames", "method"],
+      "properties": {
+        "frames": { "type": "integer", "minimum": 2 },
+        "method": { "type": "string", "enum": ["mean", "median", "lighten", "startrail", "hdr", "panorama", "focus", "other"] },
+        "tool": { "type": "string", "description": "e.g. StarStaX, Photoshop, Lightroom" },
+        "per_frame_shutter_s": { "type": "number" },
+        "total_exposure_s": { "type": "number" },
+        "span_s": { "type": "number", "description": "wall-clock span from first to last frame" },
+        "frames_available": { "type": "boolean", "description": "true only when the source frames are on disk" },
+        "intermediates": { "type": "array", "items": { "type": "object", "required": ["frames", "file"], "properties": { "frames": { "type": "integer" }, "file": { "type": "string" } } } },
+        "reconstructed": { "type": "boolean", "description": "true when intermediates are simulated rather than stacked from real frames; must be labelled on screen" }
+      }
+    },
+    "sky_context": {
+      "type": "object",
+      "description": "computed from corrected time and coordinates; display only for night or astro photos",
+      "properties": {
+        "sun_alt_deg": { "type": "number" },
+        "sunset_local": { "type": "string" },
+        "moon_phase": { "type": "number", "minimum": 0, "maximum": 1 },
+        "moon_alt_deg": { "type": "number" },
+        "moonset_local": { "type": "string" },
+        "kp": { "type": "number", "description": "geomagnetic index for that 3-hour window, from NOAA SWPC or GFZ" },
+        "bortle": { "type": "integer", "minimum": 1, "maximum": 9 },
+        "plate_solve": {
+          "type": "object",
+          "description": "from astrometry.net when the frame solves",
+          "properties": { "ra_deg": { "type": "number" }, "dec_deg": { "type": "number" }, "fov_deg": { "type": "number" }, "rotation_deg": { "type": "number" }, "solved": { "type": "boolean" } }
+        }
+      }
+    },
+    "weather": {
+      "type": "object",
+      "properties": {
+        "temp_c": { "type": "number" }, "cloud_pct": { "type": "number" }, "wind_kmh": { "type": "number" },
+        "source": { "type": "string", "const": "open-meteo-archive" }
+      }
+    },
+    "photo": {
+      "type": "object",
+      "required": ["id", "file", "trip", "place", "time", "location", "exposure", "palette", "curation", "renditions"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9-]+$", "description": "stable slug: <trip>-<yyyymmdd>-<seq>, e.g. hallstatt-feb-20250224-003" },
+        "file": { "type": "string", "description": "path to the reviewed final export, relative to the private archive; never a placeholder" },
+        "sha256": { "type": "string" },
+        "width": { "type": "integer" }, "height": { "type": "integer" },
+        "trip": { "type": "string", "description": "trip id" },
+        "place": { "type": "string", "description": "public-safe place name for display, e.g. Cap de Formentor" },
+        "title": { "type": "string" },
+        "time": { "$ref": "#/$defs/time" },
+        "location": { "$ref": "#/$defs/latlon" },
+        "heading_deg": { "type": "number", "description": "camera heading; from iPhone EXIF or horizon-matching against the terrain model" },
+        "heading_source": { "type": "string", "enum": ["exif", "horizon-match", "manual", "none"] },
+        "exposure": { "$ref": "#/$defs/exposure" },
+        "stack": { "$ref": "#/$defs/stack" },
+        "palette": { "type": "array", "items": { "$ref": "#/$defs/swatch" }, "minItems": 3, "maxItems": 6 },
+        "composition": { "$ref": "#/$defs/composition" },
+        "sky_context": { "$ref": "#/$defs/sky_context" },
+        "weather": { "$ref": "#/$defs/weather" },
+        "story": { "type": "string", "description": "story id when this photo has a What-It-Took ledger" },
+        "setup_photo": { "type": "string", "description": "id of the iPhone tripod/setup photo, when one exists" },
+        "original_raw": { "type": "string", "description": "path to the verified unedited source for a true before/after; absent means no slider" },
+        "pair": { "type": "object", "properties": { "with": { "type": "string" }, "kind": { "type": "string", "enum": ["same-place-two-visits", "day-night", "wide-tall"] } } },
+        "people": { "type": "string", "enum": ["none", "strangers", "friends-cleared", "friends-uncleared"], "description": "friends-uncleared must not be published" },
+        "curation": { "type": "string", "enum": ["candidate", "keep", "flagship", "reject"] },
+        "final_confirmed": { "type": "boolean", "description": "Jack confirmed this file is the real final version" },
+        "renditions": {
+          "type": "object",
+          "required": ["lqip_hex", "sizes"],
+          "properties": {
+            "lqip_hex": { "type": "string", "description": "dominant colour placeholder; never a blur" },
+            "sizes": { "type": "array", "items": { "type": "object", "required": ["w", "avif", "webp"], "properties": { "w": { "type": "integer" }, "avif": { "type": "string" }, "webp": { "type": "string" } } } },
+            "sha256": { "type": "object", "additionalProperties": { "type": "string", "pattern": "^[0-9a-f]{64}$" }, "description": "sha256 of each rendition file's bytes, keyed by its URL; written by the pipeline run that made the files from the photo's sha256 (G1). A PUBLISH=1 build refuses a photo whose files no longer hash to these" }
+          }
+        }
+      }
+    },
+    "leg": {
+      "type": "object",
+      "required": ["from", "to", "mode", "date", "status"],
+      "properties": {
+        "from": { "type": "string" }, "to": { "type": "string" },
+        "mode": { "type": "string", "enum": ["flight", "rail", "bus", "car", "ferry", "walk"] },
+        "date": { "type": "string" },
+        "status": { "type": "string", "enum": ["flown", "booked-unused", "estimated"], "description": "booked and flown stay separate" },
+        "distance_km": { "type": "number" }, "distance_source": { "type": "string", "enum": ["great-circle", "route", "estimated"] },
+        "duration_min": { "type": "integer" }, "duration_source": { "type": "string", "enum": ["record", "estimated"] }
+      }
+    },
+    "trip": {
+      "type": "object",
+      "required": ["id", "name", "start", "end", "nights", "centroid", "legs", "sequence"],
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "sequence": { "type": "integer", "description": "chronological order for the route replay" },
+        "start": { "type": "string" }, "end": { "type": "string" },
+        "nights": { "type": "integer" },
+        "base": { "type": "boolean", "description": "true only for Vienna" },
+        "centroid": { "$ref": "#/$defs/latlon" },
+        "legs": { "type": "array", "items": { "$ref": "#/$defs/leg" } },
+        "palette": { "type": "array", "items": { "$ref": "#/$defs/swatch" } },
+        "room": { "type": "string" },
+        "public_summary": { "type": "string", "description": "one sentence, public-safe, in Jack's words" }
+      }
+    },
+    "ledger_entry": {
+      "type": "object",
+      "required": ["label", "value", "unit", "source"],
+      "properties": {
+        "label": { "type": "string" }, "value": { "type": ["number", "string"] }, "unit": { "type": "string" },
+        "source": { "type": "string", "description": "exif | stack | dem | open-meteo | jack | video | estimated" },
+        "estimated": { "type": "boolean" }
+      }
+    },
+    "story": {
+      "type": "object",
+      "required": ["id", "title", "photos", "ledger", "text_status"],
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "photos": { "type": "array", "items": { "type": "string" } },
+        "ledger": { "type": "array", "items": { "$ref": "#/$defs/ledger_entry" } },
+        "media": { "type": "array", "items": { "type": "object", "required": ["kind", "file"], "properties": { "kind": { "type": "string", "enum": ["setup-photo", "climb-video", "failed-attempt", "frame-sample"] }, "file": { "type": "string" }, "caption": { "type": "string" } } } },
+        "text": { "type": "string", "description": "Jack's words; executors draft, Jack approves" },
+        "text_status": { "type": "string", "enum": ["draft", "approved"] },
+        "failure": { "type": "boolean", "description": "true for failure-shelf items" }
+      }
+    },
+    "room": {
+      "type": "object",
+      "required": ["id", "trip", "tier", "ambient", "atmosphere"],
+      "properties": {
+        "id": { "type": "string" }, "trip": { "type": "string" },
+        "tier": { "type": "integer", "minimum": 1, "maximum": 3 },
+        "ambient": { "type": "string", "enum": ["palette-live", "palette-fixed", "neutral"] },
+        "ambient_clamp": { "type": "object", "properties": { "max_l": { "type": "number", "default": 0.14 }, "max_c": { "type": "number", "default": 0.05 } }, "description": "OKLCH lightness and chroma ceilings so the photograph always wins" },
+        "atmosphere": { "type": "string", "enum": ["sky", "relief", "sketch", "none"] },
+        "anchor": { "type": "object", "properties": { "kind": { "type": "string", "enum": ["terrain-snap", "sketch-orbit", "procedural", "none"] }, "subject": { "type": "string" }, "poses": { "type": "array", "items": { "type": "string" } } } },
+        "pairs": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  }
+}

@@ -1,0 +1,56 @@
+---
+// Lab: the Wyoming island on the shared island engine (site/src/islands, manual in types.ts): the valley below
+// the Tetons, the range its far wall. The address's switches are listed at the head of islands/wyoming/def.ts
+// (?view=gate, ?cut=true, ?view=down&e=&n=&ppm=, ?t=, ...). A bare page: the void and the slab; no scroll.
+// Three cuts stand side by side for Jack to choose by looking: the bare address (the hill where the cover was taken,
+// the valley folded in), ?cut=true (the whole valley, 36 km), ?cut=flat (the museum diorama: the sage flat at the
+// ranch gate, the range a relief backdrop; islands/wyoming/flat.ts).
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="dark" />
+    <title>Island: Wyoming (lab)</title>
+    <style is:global>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        overscroll-behavior: none;
+        background: #0b0d10;
+      }
+      #island {
+        position: fixed;
+        inset: 0;
+        overflow: hidden;
+        touch-action: none;
+        cursor: grab;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      #island:active {
+        cursor: grabbing;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="island"></div>
+    <script>
+      import { mountIsland } from '../../islands/index';
+      import makeDef, { setPoses, setSheetsBase } from '../../islands/wyoming/def';
+
+      // where he stood, when the poses run has written it (the gate has a fallback in views.ts)
+      const poses = Object.values(import.meta.glob('../../islands/wyoming/data/poses.json', { eager: true, import: 'default' }))[0];
+      if (poses) setPoses(poses);
+      // the sheets are served from public/_islands/wyoming/ under the site's base
+      setSheetsBase(`${import.meta.env.BASE_URL.replace(/\/$/, '')}/_islands/wyoming/`);
+      const host = document.getElementById('island');
+      if (host) mountIsland(host, makeDef()).catch((e) => console.error(e));
+    </script>
+  </body>
+</html>

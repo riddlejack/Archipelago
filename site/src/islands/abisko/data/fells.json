@@ -1,0 +1,42 @@
+{
+ "$comment": "Written by pipeline/island_abisko.py; do not edit by hand.",
+ "cut": "fells",
+ "bin": "fells.bin",
+ "n": 513,
+ "size_m": 60.0,
+ "min_m": -0.01,
+ "max_m": 7.0297,
+ "lake_m": 340.5,
+ "site": {
+  "lat": 68.3544,
+  "lon": 18.84007,
+  "basis": "stand-in: the lake's shore nearest the phone-aurora spot (IMG_1315)"
+ },
+ "back_deg": 165.0,
+ "vantage": {
+  "x": 7.0,
+  "z": -6.0
+ },
+ "origin": {
+  "x": 0.0,
+  "z": 0.0,
+  "about": "where the 60 m cut's centre lies on this slab (x here = x there + origin x): what is drawn by place (drifts, the lake's snow) is laid in that frame, so it keeps its ground in every cut"
+ },
+ "near_m": 17.0,
+ "rim_km": 14.0,
+ "real_max_m": 1400.0,
+ "wind_from_deg": 278.0,
+ "wind_local_deg": -157.0,
+ "ice_share": 0.506,
+ "layout": "u16le height n*n, then rgba8 n*n: shore distance (x/32 m*127+128), sqrt scale, sqrt real elevation/real_max_m, snow depth m",
+ "drawn": "drifts, hummocks, the shore's ridge, the hollow at the tree, the snow on the ice, the shoreline's meander; the true-scale ground's rise is laid back to 0.45 of the DEM's; beyond 17 m of the tree the squeeze: every fell keeps the elevation angle it has from the tree, times 1.5; the first 2 km are smoothed to a single rise (their own relief is left out), no squeezed face stands steeper than 0.9 along its ray, crests are rounded over 0.2 m, land beyond open ice is left out, and toward a far shore the ground runs down to the ice from the true-scale ground's edge",
+ "dataset": {
+  "name": "Copernicus DEM GLO-30 Public (COP-DEM_GLO-30-DGED)",
+  "tiles": [
+   "Copernicus_DSM_COG_10_N68_00_E018_00_DEM",
+   "Copernicus_DSM_COG_10_N68_00_E019_00_DEM"
+  ],
+  "licence": "Copernicus DEM licence: GLO-30 is available worldwide free of charge to the general public",
+  "notice": "produced using Copernicus WorldDEM-30 (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved"
+ }
+}

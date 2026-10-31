@@ -1,0 +1,1217 @@
+{
+ "$comment": "Written by pipeline/wyoming_creek.py (its docstring is the manual); do not edit by hand.",
+ "what": "The Wyoming island's new slab: the sage flat by Spread Creek (Grand Teton National Park), where Jack rode on 11 August 2025, 16:34 to 16:47. Every sheet listed here is baked from the open survey (pipeline/wyoming_survey.py) by pipeline/wyoming_creek.py.",
+ "frame": "record.json `frame`: east, north, up metres from the ranch gate (the phone's GPS in IMG_2360), through WGS84 ECEF; up has the Earth's curvature in it",
+ "world": {
+  "x": "north - n0 (+x north, the right edge)",
+  "y": "up (the gate's ground is 0)",
+  "z": "east - e0 (-z west, the far edge, facing the range; +z east, the near edge)",
+  "e0_n0": "the cut's centre (cuts.<name>.centre_en)",
+  "up_bearing_deg": 270.0,
+  "as": "remap.ts (WORLD) and flat.ts: x = north' - n0, y = up', z = east' - e0"
+ },
+ "cuts": {
+  "wide": {
+   "rect_en": {
+    "west": 1220.0,
+    "east": 1640.0,
+    "south": -730.0,
+    "north": -330.0
+   },
+   "size_m": [
+    400.0,
+    420.0
+   ],
+   "size_what": "[across (x, north-south), deep (z, east-west)]",
+   "centre_en": [
+    1430.0,
+    -530.0
+   ],
+   "lattice_rows": [
+    40,
+    880
+   ],
+   "lattice_cols": [
+    40,
+    840
+   ],
+   "world_from_en": "x = north - (-530), y = up, z = east - (1430)"
+  },
+  "tight": {
+   "rect_en": {
+    "west": 1300.0,
+    "east": 1560.0,
+    "south": -680.0,
+    "north": -420.0
+   },
+   "size_m": [
+    260.0,
+    260.0
+   ],
+   "size_what": "[across (x, north-south), deep (z, east-west)]",
+   "centre_en": [
+    1430.0,
+    -550.0
+   ],
+   "lattice_rows": [
+    200,
+    720
+   ],
+   "lattice_cols": [
+    140,
+    660
+   ],
+   "world_from_en": "x = north - (-550), y = up, z = east - (1430)"
+  }
+ },
+ "lattice": {
+  "rect_en": {
+   "west": 1200.0,
+   "east": 1660.0,
+   "south": -750.0,
+   "north": -310.0
+  },
+  "cell_m": 0.5,
+  "width": 881,
+  "height": 921,
+  "geo": [
+   1199.75,
+   0.0,
+   0.5,
+   -750.25,
+   0.5,
+   0.0
+  ],
+  "geo_what": "A GDAL geotransform (pixel corner origin) of a picture of this lattice, pixel (col, row) = sample (i, j):\neast = g0 + col g1 + row g2, north = g3 + col g4 + row g5 (sage/place.ts reads fields this way).",
+  "layout": "row j: east = rect.west + cell * j (row 0 the far, west edge); column i: north = rect.south + cell * i (column 0 the left, south edge); samples on the border"
+ },
+ "extent": {
+  "why": "Second assembly (E4b, October 8): the first wide cut (east 1000-1420, north -600 to -200) read as a park (lawn, mixed forest, a grey stripe of creek) where his frames at this place are open sage running to a line of trees with the range over them. The cut moved 220 m east and 130 m south onto the open sage south of the creek's southern bars: the opening view, from the east-south-east, has the brush in front; the bars of the dry fan run along the north half toward the range; the tallest clump on 010's line of sight (about 1255, -465) and a strip of the conifer forest's edge stand on the west (range) side; the main braid of Spread Creek crosses the north-east corner (in through the north edge near east 1580 to 1640, out through the east edge near north -335 to -380), so a wet thread crosses two edges. 010's solved eye (1351, -500) is 130 m from the west edge and its region's open ground 75 m back along its line of sight is inside. The tight cut is the sage round that eye: the trail, scattered trees, the clump at the far edge, no water.",
+  "brief_eyes_en": {
+   "flat (brief)": [
+    1050.0,
+    -500.0
+   ],
+   "trail": [
+    900.0,
+    -600.0
+   ]
+  },
+  "poses_eyes": [
+   {
+    "slug": "flat",
+    "id": "wyoming-20250811-010",
+    "title": "Two riders on the flat, the range ahead",
+    "e": 1350.6,
+    "n": -500.0,
+    "heading": 291.768,
+    "hfov": 41.646
+   },
+   {
+    "slug": "moran",
+    "id": "wyoming-20250811-011",
+    "title": "Yellow brush, dust and Mount Moran",
+    "e": 600.2,
+    "n": -300.1,
+    "heading": 281.615,
+    "hfov": 33.291
+   },
+   {
+    "slug": "treeline",
+    "id": "wyoming-20250811-007",
+    "title": "The flat, the tree line and the range",
+    "e": 1800.8,
+    "n": -800.0,
+    "heading": 260.559,
+    "hfov": 41.825
+   },
+   {
+    "slug": "trail",
+    "id": "wyoming-20250811-008",
+    "title": "Two riders on the trail toward the trees",
+    "e": 900.4,
+    "n": -600.1,
+    "heading": 284.432,
+    "hfov": 42.774
+   }
+  ],
+  "eye_note": "The brief's flat eye (1050, -500) is poses.json's `flat` re-solved with the rays frame's focal length; poses.json's own `flat` is (1351, -500). Both are inside the wide cut. The eyes are good to 250 to 550 m along the line of sight (poses.json `uncertainty`), the trail's to 1.2 km.",
+  "scores": {
+   "chosen wide": {
+    "rect_en": {
+     "west": 1220.0,
+     "east": 1640.0,
+     "south": -730.0,
+     "north": -330.0
+    },
+    "wet_m2": 3002,
+    "gravel_percent": 39.4,
+    "creek_bed_percent": 57.5,
+    "north_60m_strip_mostly_bed_percent_of_its_length": 88.3,
+    "trees_over_4m_percent_west_half": 8.3,
+    "trees_over_4m_percent_east_half": 3.9,
+    "open_sage_percent_east_half": 37.6,
+    "eye_distance_m": {
+     "flat (brief)": 170,
+     "trail": 320,
+     "flat (poses.json)": 0,
+     "moran (poses.json)": 621,
+     "treeline (poses.json)": 175,
+     "trail (poses.json)": 320
+    }
+   },
+   "chosen tight": {
+    "rect_en": {
+     "west": 1300.0,
+     "east": 1560.0,
+     "south": -680.0,
+     "north": -420.0
+    },
+    "wet_m2": 688,
+    "gravel_percent": 34.5,
+    "creek_bed_percent": 53.0,
+    "north_60m_strip_mostly_bed_percent_of_its_length": 72.3,
+    "trees_over_4m_percent_west_half": 6.6,
+    "trees_over_4m_percent_east_half": 4.4,
+    "open_sage_percent_east_half": 44.7,
+    "eye_distance_m": {
+     "flat (brief)": 250,
+     "trail": 400,
+     "flat (poses.json)": 0,
+     "moran (poses.json)": 710,
+     "treeline (poses.json)": 269,
+     "trail (poses.json)": 400
+    }
+   },
+   "the first assembly's wide (a park: grove, conifer band, bars)": {
+    "rect_en": {
+     "west": 1000.0,
+     "east": 1420.0,
+     "south": -600.0,
+     "north": -200.0
+    },
+    "wet_m2": 3623,
+    "gravel_percent": 28.9,
+    "creek_bed_percent": 40.2,
+    "north_60m_strip_mostly_bed_percent_of_its_length": 68.1,
+    "trees_over_4m_percent_west_half": 17.0,
+    "trees_over_4m_percent_east_half": 9.6,
+    "open_sage_percent_east_half": 37.6,
+    "eye_distance_m": {
+     "flat (brief)": 0,
+     "trail": 100,
+     "flat (poses.json)": 0,
+     "moran (poses.json)": 400,
+     "treeline (poses.json)": 430,
+     "trail (poses.json)": 100
+    }
+   },
+   "the director's start (east 1250-1670, north -820 to -420; the braids clip one edge)": {
+    "rect_en": {
+     "west": 1250.0,
+     "east": 1670.0,
+     "south": -820.0,
+     "north": -420.0
+    },
+    "wet_m2": 1438,
+    "gravel_percent": 34.4,
+    "creek_bed_percent": 55.6,
+    "north_60m_strip_mostly_bed_percent_of_its_length": 72.4,
+    "trees_over_4m_percent_west_half": 5.5,
+    "trees_over_4m_percent_east_half": 4.0,
+    "open_sage_percent_east_half": 45.2,
+    "eye_distance_m": {
+     "flat (brief)": 200,
+     "trail": 350,
+     "flat (poses.json)": 0,
+     "moran (poses.json)": 661,
+     "treeline (poses.json)": 131,
+     "trail (poses.json)": 350
+    }
+   },
+   "the start 80 m north (the braids cross two edges; no forest edge on the west)": {
+    "rect_en": {
+     "west": 1250.0,
+     "east": 1670.0,
+     "south": -740.0,
+     "north": -340.0
+    },
+    "wet_m2": 3720,
+    "gravel_percent": 41.7,
+    "creek_bed_percent": 61.4,
+    "north_60m_strip_mostly_bed_percent_of_its_length": 95.7,
+    "trees_over_4m_percent_west_half": 6.9,
+    "trees_over_4m_percent_east_half": 3.9,
+    "open_sage_percent_east_half": 36.5,
+    "eye_distance_m": {
+     "flat (brief)": 200,
+     "trail": 350,
+     "flat (poses.json)": 0,
+     "moran (poses.json)": 651,
+     "treeline (poses.json)": 144,
+     "trail (poses.json)": 350
+    }
+   },
+   "30 m west of the chosen and 10 m south (the braid only clips the north-east corner)": {
+    "rect_en": {
+     "west": 1200.0,
+     "east": 1620.0,
+     "south": -740.0,
+     "north": -340.0
+    },
+    "wet_m2": 1882,
+    "gravel_percent": 37.3,
+    "creek_bed_percent": 55.3,
+    "north_60m_strip_mostly_bed_percent_of_its_length": 84.8,
+    "trees_over_4m_percent_west_half": 8.7,
+    "trees_over_4m_percent_east_half": 4.0,
+    "open_sage_percent_east_half": 39.8,
+    "eye_distance_m": {
+     "flat (brief)": 150,
+     "trail": 300,
+     "flat (poses.json)": 0,
+     "moran (poses.json)": 601,
+     "treeline (poses.json)": 190,
+     "trail (poses.json)": 300
+    }
+   }
+  },
+  "scores_what": "crude 1 m cover over the rectangle from NAIP (19 July 2022) and the lidar height model: wet = NDWI > 0.12, bright, low; gravel = bright, NDVI < 0.05, under 0.6 m; trees over 4 m; open sage = under 1.2 m, NDVI < 0.15, not wet or gravel. Only for choosing; the sheets use the masks step's finer cover",
+  "frame": "docs/photography-run/islands/frames/wyoming-creek-2026-10-08b-extent.jpg"
+ },
+ "sheets": {
+  "ground": {
+   "file": "ground.json",
+   "url": "/_islands/wyoming/creek/ground.json",
+   "bin": "ground.bin",
+   "bytes": 1622802,
+   "format": "the engine's heightfield (pipeline/island_heights.py): uint16 LE over min_m..max_m, samples on the border, row 0 the far (west) edge; on the lattice",
+   "why_this_format": "sheets.ts's 16-bit PNG (R high byte, G low) would hold it too, with this sheet's own u_min and step_m; the core asked for the engine's format for the bed and the water's first state, so every height sheet here is in it, on the one lattice",
+   "min_m": 20.3546,
+   "max_m": 32.5053,
+   "step_m": 0.000185407456063544
+  },
+  "sage": {
+   "file": "sage.png",
+   "url": "/_islands/wyoming/creek/sage.png",
+   "bytes": 351065,
+   "sha256": "5abca7b5c55952d68bf98a9a931fb5f8add2ff8b1e7960c184b00882849ecae4",
+   "width": 881,
+   "height": 921,
+   "channels": 1,
+   "what": "sage cover 0..1: the shrub-scale mottle of the open ground in NAIP (0.6 m does not resolve a single bush), greyer than lush grass, scaled so the most mottled tenth of open ground reads 1 and none reads 0.5 (his 11 August frames show the stand closed on all open ground); 0 on tracks, gravel, water and bare ground; under tree crowns (where NAIP shows them, leaning with height) and their shade, filled from the ground round them; faded out under a grove's closed canopy",
+   "values": "0..255 for 0..1",
+   "lattice": "the creek lattice (row 0 west, column 0 south)",
+   "geo": [
+    1199.75,
+    0.0,
+    0.5,
+    -750.25,
+    0.5,
+    0.0
+   ]
+  },
+  "tracks": {
+   "file": "tracks.png",
+   "url": "/_islands/wyoming/creek/tracks.png",
+   "bytes": 7072,
+   "sha256": "37cba816abfffde5c05cc57467188b5f8d6747dc1935364ac8e7bd21e90f6303",
+   "width": 881,
+   "height": 921,
+   "channels": 1,
+   "what": "tracks and trails 0..1: narrow bright lines on the open ground (a two-sided straight-line score on the white top-hat of NAIP brightness), pieces at least 10 m long and thin, thinned to their skeleton and widened to about 1.5 m (one hoof path)",
+   "values": "0..255 for 0..1",
+   "lattice": "the creek lattice (row 0 west, column 0 south)",
+   "geo": [
+    1199.75,
+    0.0,
+    0.5,
+    -750.25,
+    0.5,
+    0.0
+   ]
+  },
+  "grass": {
+   "file": "grass.png",
+   "url": "/_islands/wyoming/creek/grass.png",
+   "bytes": 366673,
+   "sha256": "62946a3f10946d87c5afa7b18883d64c5d20a9594280dee60dd63e98c7cf4a7c",
+   "width": 881,
+   "height": 921,
+   "channels": 1,
+   "what": "dry grass and meadow 0..1: what is left of the open ground when sage, bare ground, tracks, gravel and water are taken off (NAIP shows the July meadow green; his August frames show it straw)",
+   "values": "0..255 for 0..1",
+   "lattice": "the creek lattice (row 0 west, column 0 south)",
+   "geo": [
+    1199.75,
+    0.0,
+    0.5,
+    -750.25,
+    0.5,
+    0.0
+   ]
+  },
+  "gravel": {
+   "file": "gravel.png",
+   "url": "/_islands/wyoming/creek/gravel.png",
+   "bytes": 66847,
+   "sha256": "0951fa2d3bc656df0b515f73fcc3f717d881e6983fe3959dec73a79d1997510e",
+   "width": 881,
+   "height": 921,
+   "channels": 1,
+   "what": "gravel bar 0..1: bright, not green, under 0.6 m, inside the creek's bed (broad bright bare ground and the water, closed over at 10 m and filled, pieces over 1,500 m2); bars move year to year",
+   "values": "0..255 for 0..1",
+   "lattice": "the creek lattice (row 0 west, column 0 south)",
+   "geo": [
+    1199.75,
+    0.0,
+    0.5,
+    -750.25,
+    0.5,
+    0.0
+   ]
+  },
+  "wet": {
+   "file": "wet.png",
+   "url": "/_islands/wyoming/creek/wet.png",
+   "bytes": 8606,
+   "sha256": "9c47cc3e01e275307a30a114883e162e7afbcda36aca0a6489c1fd01567e7cef",
+   "width": 881,
+   "height": 921,
+   "channels": 1,
+   "what": "wet channel 0..1: NDWI (green over near infrared) over 0.12 to 0.22, bright, the water's brown-green (blue under red; tree shadows on gravel are bluer), pieces over 4 m2, near the bed; NAIP of 19 July 2022",
+   "values": "0..255 for 0..1",
+   "lattice": "the creek lattice (row 0 west, column 0 south)",
+   "geo": [
+    1199.75,
+    0.0,
+    0.5,
+    -750.25,
+    0.5,
+    0.0
+   ]
+  },
+  "willow": {
+   "file": "willow.png",
+   "url": "/_islands/wyoming/creek/willow.png",
+   "bytes": 7043,
+   "sha256": "d8fc2a3998f23d8de8c0ada7cc53740c5fa1ba1b7f7ec0982324d2f0cc3db046",
+   "width": 881,
+   "height": 921,
+   "channels": 1,
+   "what": "willow and tall shrub 0..1: the lidar height model 0.8 to 4 m, in leaf in NAIP (NDVI over 0.05), not the skirt of a tree over 5 m; the crowns themselves are in trees.bin",
+   "values": "0..255 for 0..1",
+   "lattice": "the creek lattice (row 0 west, column 0 south)",
+   "geo": [
+    1199.75,
+    0.0,
+    0.5,
+    -750.25,
+    0.5,
+    0.0
+   ]
+  },
+  "bed": {
+   "file": "bed.json",
+   "url": "/_islands/wyoming/creek/bed.json",
+   "bin": "bed.bin",
+   "bytes": 1622802,
+   "says": "the island's bed: ground.bin with the July 2022 threads cut down by their modelled depth",
+   "rect_en": {
+    "west": 1200.0,
+    "east": 1660.0,
+    "south": -750.0,
+    "north": -310.0
+   },
+   "width": 881,
+   "height": 921,
+   "min_m": 20.3546,
+   "max_m": 32.5053,
+   "format": "the engine's heightfield (pipeline/island_heights.py)",
+   "island_heightfield": "yes: the island's ground is this (ISLANDS.md 9: the raster is the bed, water included); ground.bin is the lidar's surface as surveyed"
+  },
+  "surface0": {
+   "file": "surface0.json",
+   "url": "/_islands/wyoming/creek/surface0.json",
+   "bin": "surface0.bin",
+   "bytes": 27250,
+   "says": "the still water surface over the channel's domain, the water's first state: the lowest ground within 2 m among the wet cells, smoothed over them (2 m); dry cells carry the bed (depth 0)",
+   "rect_en": {
+    "west": 1578.0,
+    "east": 1640.0,
+    "south": -384.0,
+    "north": -330.0
+   },
+   "width": 109,
+   "height": 125,
+   "min_m": 26.994,
+   "max_m": 29.6715,
+   "format": "the engine's heightfield (pipeline/island_heights.py)"
+  },
+  "channel_bed": {
+   "file": "channel-bed.json",
+   "url": "/_islands/wyoming/creek/channel-bed.json",
+   "bin": "channel-bed.bin",
+   "bytes": 27250,
+   "says": "bed.bin over the channel's domain only, on the same lattice (for the water's solver)",
+   "rect_en": {
+    "west": 1578.0,
+    "east": 1640.0,
+    "south": -384.0,
+    "north": -330.0
+   },
+   "width": 109,
+   "height": 125,
+   "min_m": 26.943,
+   "max_m": 29.6715,
+   "format": "the engine's heightfield (pipeline/island_heights.py)"
+  },
+  "flow": {
+   "file": "flow.png",
+   "url": "/_islands/wyoming/creek/flow.png",
+   "bytes": 9302,
+   "sha256": "53208a6c12e18641fe20bb116662f81567f338f0fad93b357436f93197a3ac11",
+   "width": 109,
+   "height": 125,
+   "channels": 3,
+   "what": "over the channel's domain (surface0's lattice, row 0 west, column 0 south): R = 128 + 127 * east, G = 128 + 127 * north of the flow's unit direction (world +z, +x), B = the modelled depth over 0.5 m (0 dry)",
+   "geo": [
+    1577.75,
+    0.0,
+    0.5,
+    -384.25,
+    0.5,
+    0.0
+   ]
+  }
+ },
+ "checks": {
+  "heights": {
+   "what": "Ten DEM posts inside the wide cut, carried into the frame by the exact path (UTM -> NAD83 lat/lon -> ECEF ->\nENU: wyoming_island.Frame), against the sheet read back from disk (bilinear between its samples).",
+   "points": [
+    {
+     "utm": [
+      538262.5,
+      4848007.5
+     ],
+     "dem_m": 2103.337,
+     "east": 1276.915,
+     "north": -381.919,
+     "up_exact": 22.7026,
+     "up_sheet": 22.6998,
+     "up_by_affine_terms": 22.7026,
+     "error_m": -0.0028
+    },
+    {
+     "utm": [
+      538540.5,
+      4847861.5
+     ],
+     "dem_m": 2109.45,
+     "east": 1554.299,
+     "north": -529.566,
+     "up_exact": 28.7442,
+     "up_sheet": 28.7435,
+     "up_by_affine_terms": 28.7442,
+     "error_m": -0.0006
+    },
+    {
+     "utm": [
+      538453.5,
+      4847821.5
+     ],
+     "dem_m": 2108.852,
+     "east": 1467.016,
+     "north": -569.11,
+     "up_exact": 28.1632,
+     "up_sheet": 28.1592,
+     "up_by_affine_terms": 28.1632,
+     "error_m": -0.0041
+    },
+    {
+     "utm": [
+      538504.5,
+      4848046.5
+     ],
+     "dem_m": 2107.482,
+     "east": 1519.301,
+     "north": -344.237,
+     "up_exact": 26.7975,
+     "up_sheet": 26.8024,
+     "up_by_affine_terms": 26.7975,
+     "error_m": 0.0049
+    },
+    {
+     "utm": [
+      538409.5,
+      4847999.5
+     ],
+     "dem_m": 2105.9,
+     "east": 1423.974,
+     "north": -390.741,
+     "up_exact": 25.234,
+     "up_sheet": 25.236,
+     "up_by_affine_terms": 25.234,
+     "error_m": 0.002
+    },
+    {
+     "utm": [
+      538374.5,
+      4847692.5
+     ],
+     "dem_m": 2106.422,
+     "east": 1387.244,
+     "north": -697.761,
+     "up_exact": 25.7378,
+     "up_sheet": 25.75,
+     "up_by_affine_terms": 25.7378,
+     "error_m": 0.0122
+    },
+    {
+     "utm": [
+      538435.5,
+      4848030.5
+     ],
+     "dem_m": 2105.684,
+     "east": 1450.164,
+     "north": -359.864,
+     "up_exact": 25.0146,
+     "up_sheet": 25.0227,
+     "up_by_affine_terms": 25.0146,
+     "error_m": 0.0081
+    },
+    {
+     "utm": [
+      538433.5,
+      4848006.5
+     ],
+     "dem_m": 2106.499,
+     "east": 1448.029,
+     "north": -383.87,
+     "up_exact": 25.8279,
+     "up_sheet": 25.8248,
+     "up_by_affine_terms": 25.8279,
+     "error_m": -0.0031
+    },
+    {
+     "utm": [
+      538522.5,
+      4847684.5
+     ],
+     "dem_m": 2109.548,
+     "east": 1535.303,
+     "north": -706.589,
+     "up_exact": 28.8295,
+     "up_sheet": 28.8455,
+     "up_by_affine_terms": 28.8295,
+     "error_m": 0.0161
+    },
+    {
+     "utm": [
+      538616.5,
+      4847812.5
+     ],
+     "dem_m": 2111.139,
+     "east": 1630.08,
+     "north": -579.022,
+     "up_exact": 30.4094,
+     "up_sheet": 30.4084,
+     "up_by_affine_terms": 30.4094,
+     "error_m": -0.001
+    }
+   ],
+   "max_abs_error_m": 0.0161,
+   "median_abs_error_m": 0.0036,
+   "curvature_terms_vs_exact_max_abs_m": 0.0
+  },
+  "readback": {
+   "heights": {
+    "what": "Ten DEM posts inside the wide cut, carried into the frame by the exact path (UTM -> NAD83 lat/lon -> ECEF ->\nENU: wyoming_island.Frame), against the sheet read back from disk (bilinear between its samples).",
+    "points": [
+     {
+      "utm": [
+       538262.5,
+       4848007.5
+      ],
+      "dem_m": 2103.337,
+      "east": 1276.915,
+      "north": -381.919,
+      "up_exact": 22.7026,
+      "up_sheet": 22.6998,
+      "up_by_affine_terms": 22.7026,
+      "error_m": -0.0028
+     },
+     {
+      "utm": [
+       538540.5,
+       4847861.5
+      ],
+      "dem_m": 2109.45,
+      "east": 1554.299,
+      "north": -529.566,
+      "up_exact": 28.7442,
+      "up_sheet": 28.7435,
+      "up_by_affine_terms": 28.7442,
+      "error_m": -0.0006
+     },
+     {
+      "utm": [
+       538453.5,
+       4847821.5
+      ],
+      "dem_m": 2108.852,
+      "east": 1467.016,
+      "north": -569.11,
+      "up_exact": 28.1632,
+      "up_sheet": 28.1592,
+      "up_by_affine_terms": 28.1632,
+      "error_m": -0.0041
+     },
+     {
+      "utm": [
+       538504.5,
+       4848046.5
+      ],
+      "dem_m": 2107.482,
+      "east": 1519.301,
+      "north": -344.237,
+      "up_exact": 26.7975,
+      "up_sheet": 26.8024,
+      "up_by_affine_terms": 26.7975,
+      "error_m": 0.0049
+     },
+     {
+      "utm": [
+       538409.5,
+       4847999.5
+      ],
+      "dem_m": 2105.9,
+      "east": 1423.974,
+      "north": -390.741,
+      "up_exact": 25.234,
+      "up_sheet": 25.236,
+      "up_by_affine_terms": 25.234,
+      "error_m": 0.002
+     },
+     {
+      "utm": [
+       538374.5,
+       4847692.5
+      ],
+      "dem_m": 2106.422,
+      "east": 1387.244,
+      "north": -697.761,
+      "up_exact": 25.7378,
+      "up_sheet": 25.75,
+      "up_by_affine_terms": 25.7378,
+      "error_m": 0.0122
+     },
+     {
+      "utm": [
+       538435.5,
+       4848030.5
+      ],
+      "dem_m": 2105.684,
+      "east": 1450.164,
+      "north": -359.864,
+      "up_exact": 25.0146,
+      "up_sheet": 25.0227,
+      "up_by_affine_terms": 25.0146,
+      "error_m": 0.0081
+     },
+     {
+      "utm": [
+       538433.5,
+       4848006.5
+      ],
+      "dem_m": 2106.499,
+      "east": 1448.029,
+      "north": -383.87,
+      "up_exact": 25.8279,
+      "up_sheet": 25.8248,
+      "up_by_affine_terms": 25.8279,
+      "error_m": -0.0031
+     },
+     {
+      "utm": [
+       538522.5,
+       4847684.5
+      ],
+      "dem_m": 2109.548,
+      "east": 1535.303,
+      "north": -706.589,
+      "up_exact": 28.8295,
+      "up_sheet": 28.8455,
+      "up_by_affine_terms": 28.8295,
+      "error_m": 0.0161
+     },
+     {
+      "utm": [
+       538616.5,
+       4847812.5
+      ],
+      "dem_m": 2111.139,
+      "east": 1630.08,
+      "north": -579.022,
+      "up_exact": 30.4094,
+      "up_sheet": 30.4084,
+      "up_by_affine_terms": 30.4094,
+      "error_m": -0.001
+     }
+    ],
+    "max_abs_error_m": 0.0161,
+    "median_abs_error_m": 0.0036,
+    "curvature_terms_vs_exact_max_abs_m": 0.0
+   },
+   "bed_vs_ground": {
+    "bed_above_ground_max_m": 0.0,
+    "cells_cut_more_than_1_cm": 11576,
+    "deepest_cut_m": 0.628
+   },
+   "channel_bed_is_bed_window_max_diff_m": 0.0002,
+   "surface0_minus_channel_bed_min_m": -0.0,
+   "quantisation_step_m": 0.000185,
+   "masks": {
+    "sage": {
+     "shape_ok": true,
+     "mean": 0.507
+    },
+    "tracks": {
+     "shape_ok": true,
+     "mean": 0.005
+    },
+    "grass": {
+     "shape_ok": true,
+     "mean": 0.193
+    },
+    "gravel": {
+     "shape_ok": true,
+     "mean": 0.237
+    },
+    "wet": {
+     "shape_ok": true,
+     "mean": 0.014
+    },
+    "willow": {
+     "shape_ok": true,
+     "mean": 0.002
+    }
+   },
+   "trees": {
+    "rows": 2125,
+    "matches_count": true,
+    "nan": 0
+   },
+   "files_match_their_records": {
+    "ground": true,
+    "sage": true,
+    "tracks": true,
+    "grass": true,
+    "gravel": true,
+    "wet": true,
+    "willow": true,
+    "bed": true,
+    "surface0": true,
+    "channel_bed": true,
+    "flow": true,
+    "trees": true
+   },
+   "bytes": {
+    "all_files": 4236806,
+    "a_cut_loads": 2604410,
+    "a_cut_loads_what": "bed, the water's two windows, flow, the trees and the six masks (not ground.bin)",
+    "files": {
+     "bed.bin": 1622802,
+     "bed.json": 2463,
+     "channel-bed.bin": 27250,
+     "channel-bed.json": 2477,
+     "flow.png": 9302,
+     "grass.png": 366673,
+     "gravel.png": 66847,
+     "ground.bin": 1622802,
+     "ground.json": 2085,
+     "sage.png": 351065,
+     "surface0.bin": 27250,
+     "surface0.json": 2569,
+     "tracks.png": 7072,
+     "trees.bin": 110500,
+     "wet.png": 8606,
+     "willow.png": 7043
+    }
+   }
+  }
+ },
+ "masks": {
+  "sources": [
+   {
+    "dataset": "USDA NAIP 2022, 0.6 m, four bands (red, green, blue, near infrared), flown 19 July 2022 (quarter quads wy_m_4311013_sw/nw and wy_m_4311012_*)",
+    "via": "Microsoft Planetary Computer, collection `naip`; pipeline/terrain_cache/source/wyoming-survey/naip.tif",
+    "licence": "public domain (USDA Farm Production and Conservation Business Center)"
+   },
+   {
+    "dataset": "USGS 3DEP lidar point cloud WY_GrandTetonNP_D22 (flown 23 September 2022), as a 0.5 m height model (highest return less the 1 m DEM): pipeline/terrain_cache/source/wyoming-survey/chm-0.5m.tif",
+    "licence": "public domain (U.S. Government work); credit: U.S. Geological Survey"
+   }
+  ],
+  "dates": "NAIP 19 July 2022; lidar 23 September 2022; his photographs 11 August 2025. The creek's channels and bars move with every spring flood, so the water and the gravel are where they were in July 2022, not where he saw them",
+  "partition": "on open ground sage + grass + tracks + gravel + wet + bare soil (not a sheet: the rest) is about 1; willow and the trees stand on it",
+  "stats": {
+   "mottle_calibration": [
+    0.016896169632673264,
+    0.05559752881526947
+   ],
+   "track_score_thresholds": [
+    3.836489677429199,
+    4.95231819152832
+   ],
+   "track_pieces": 30,
+   "track_m2": 360.75,
+   "naip_lean": {
+    "east_per_m": -0.3006,
+    "north_per_m": 0.0723,
+    "fit": [
+     {
+      "heights_m": [
+       8.0,
+       14.0
+      ],
+      "mean_height_m": 10.61,
+      "shift_east_m": -5.0,
+      "shift_north_m": 0.5,
+      "correlation": 0.253
+     },
+     {
+      "heights_m": [
+       14.0,
+       60.0
+      ],
+      "mean_height_m": 15.38,
+      "shift_east_m": -2.0,
+      "shift_north_m": 1.5,
+      "correlation": 0.115
+     }
+    ],
+    "what": "NAIP is not a true orthophoto: a tree's crown stands in it displaced from where the lidar has it, by an\namount proportional to its height (relief displacement, radially from the camera's nadir). Fitted here: the\nshift of the height model's tall cells (8 to 14 m and 14 m and over) that best matches NAIP's near infrared over\nvisible (high on crowns, low on shadow and ground), on the lattice, in 0.5 m steps; the lean is the shift over\nthe cells' mean height, the two classes' mean. Returns (east, north) metres per metre of height and the fit."
+   }
+  },
+  "frame": "docs/photography-run/islands/frames/wyoming-creek-2026-10-08b-masks.jpg"
+ },
+ "trees": {
+  "file": "trees.bin",
+  "url": "/_islands/wyoming/creek/trees.bin",
+  "bytes": 110500,
+  "sha256": "c58ccf282eeb14e6272bfb3c98e93c9bd04a3e4b07826cd247b8e5867dd81226",
+  "count": 2125,
+  "fields": [
+   "east",
+   "north",
+   "up",
+   "height",
+   "radius",
+   "base",
+   "class",
+   "conf",
+   "crown_east",
+   "crown_north",
+   "ndvi",
+   "nir_vis",
+   "returns"
+  ],
+  "encoding": "float32 little-endian, one row of the fields per crown, sorted by east then north",
+  "field_what": {
+   "east, north": "the top's place in the gate's frame (m); the stem stands there",
+   "up": "the bare earth at the top's place, `up` in the gate's frame (the same datum as ground.bin; read from the DEM so it holds off the lattice too)",
+   "height": "the top above the bare earth (m): the highest 0.5 m height-model cell in the crown",
+   "radius": "the crown's radius (m) from its area: sqrt(area / pi), the watershed basin trimmed to cells over a quarter of the top",
+   "base": "the crown's base above the bare earth (m): the 5th percentile of the lidar's non-ground returns over 0.5 m in the crown, in 0.25 m steps (wyoming_treeclass.point_features; where fewer than eight, a fraction of the height by class: conifer 0.1, deciduous 0.3, willow and shrub 0)",
+   "class": "0 conifer, 1 deciduous (a cottonwood: wyoming_treeclass), 2 willow, 3 shrub (see rule)",
+   "conf": "0..1, the class rule's margin",
+   "crown_east, crown_north": "the crown's centroid (a leaning or one-sided crown stands off its top)",
+   "ndvi, nir_vis": "NAIP over the upper crown: (NIR - red) / (NIR + red), NIR over the mean of red, green and blue",
+   "returns": "lidar returns in the crown"
+  },
+  "area_en": {
+   "west": 1050.0,
+   "east": 1660.0,
+   "south": -750.0,
+   "north": -310.0
+  },
+  "area_what": "the creek lattice (the wide cut plus 20 m) and 150 m more to the west, where the far edge looks into the grove",
+  "method": "tops: the 0.5 m height model (lidar flown 23 September 2022) smoothed by a 0.5 m Gaussian; a top is the highest point within a radius by its height (0.75 m for a shrub, 0.6 + 0.09 h for a tree\n(1.5 m at 10 m, 2.4 m at 20), at most 3.5 m.), at least 1.5 m; crowns: watershed of the smoothed model from the tops over cells of 0.8 m or more, each trimmed to a quarter of its top and to 2.2 times its window",
+  "rule": "pipeline/wyoming_treeclass.py's rule (its docstring): 0 conifer, 1 cottonwood (trees.bin's \"deciduous\"), 2 willow,\n3 shrub, and a confidence 0..1. Over 4 m it is the lidar's structure alone, fitted on the crowns his 007 and 008\nshow and checked on 010: s = 1.924 z(gfrac) + 1.107 z(first) + 1.463 z(fill) + 0.753 > 0 is a cottonwood (the\nground's share of the crown's returns, the first returns' share of its vegetation returns, its mean height over its\ntop). Under 4 m: NAIP-leafy (NIR at least 160, NIR / visible at least 1.4) willow; conifer-like and pointed (fall\nat least 0.15) a young conifer; else shrub.",
+  "counts": {
+   "all": {
+    "conifer": 139,
+    "deciduous": 1797,
+    "willow": 21,
+    "shrub": 168
+   },
+   "in_wide": {
+    "conifer": 43,
+    "deciduous": 802,
+    "willow": 9,
+    "shrub": 94
+   },
+   "in_tight": {
+    "conifer": 11,
+    "deciduous": 328,
+    "willow": 2,
+    "shrub": 23
+   }
+  },
+  "heights_m_percentiles_10_50_90": {
+   "conifer": [
+    4.5,
+    10.7,
+    16.4
+   ],
+   "deciduous": [
+    6.1,
+    10.9,
+    15.9
+   ],
+   "willow": [
+    2.5,
+    3.2,
+    3.5
+   ],
+   "shrub": [
+    2.3,
+    3.0,
+    3.7
+   ]
+  },
+  "checks": {
+   "isolated_blobs_2_to_40_m2_over_3_m": {
+    "one_top": 800,
+    "no_top": 7,
+    "more_than_one": 207,
+    "what": "height-model blobs over 3 m standing alone (2 to 40 m2): a lone tree in the sage should be exactly one crown"
+   },
+   "height_model_over_3_m_inside_a_crown": 0.971,
+   "mean_confidence_by_class": {
+    "conifer": 0.43,
+    "deciduous": 0.81,
+    "willow": 0.14,
+    "shrub": 0.18
+   },
+   "low_confidence_under_0.25": 246,
+   "how_sure": "positions and heights are measured (the lidar's 15 returns a square metre); crowns in the open are one to one with the height model's blobs (above); in the closed grove the watershed splits and joins crowns it cannot tell apart. The class over 4 m is the lidar's structure (pipeline/wyoming_treeclass.py), fitted on 119 crowns his 007 and 008 show and checked on 106 that 010 shows: 0.849 agree, 0.889 within 500 m (NAIP's colour could not tell the grove from the forest: round two, 17:10). Under 4 m the class has no reference. Species (spruce, fir or lodgepole) are not told apart"
+  },
+  "sources": [
+   {
+    "dataset": "USGS 3DEP lidar point cloud WY_GrandTetonNP_D22 (flown 23 September 2022), as a 0.5 m height model (highest return less the 1 m DEM): pipeline/terrain_cache/source/wyoming-survey/chm-0.5m.tif",
+    "licence": "public domain (U.S. Government work); credit: U.S. Geological Survey"
+   },
+   {
+    "dataset": "USDA NAIP 2022, 0.6 m, four bands (red, green, blue, near infrared), flown 19 July 2022 (quarter quads wy_m_4311013_sw/nw and wy_m_4311012_*)",
+    "via": "Microsoft Planetary Computer, collection `naip`; pipeline/terrain_cache/source/wyoming-survey/naip.tif",
+    "licence": "public domain (USDA Farm Production and Conservation Business Center)"
+   }
+  ]
+ },
+ "water": {
+  "record": {
+   "name": "Spread Creek's discharge on 11 August 2025 (MODELLED: the creek has had no gauge since 1993)",
+   "discharge_cfs": 26.0,
+   "discharge_m3s": 0.737,
+   "derivation": "Spread Creek near Moran (USGS 13012500) has daily flows for 62 August days, all in 1917 and 1918: mean 83.7 cfs. Pacific Creek at Moran (USGS 13011500), the next drainage north, has daily flows for those same Augusts (mean 131.2 cfs) and on 2025-08-11 (40.8 cfs, approval A). The two creeks' ratio in the same Augusts, 0.638, times Pacific Creek's flow that day: 40.8 x 83.7 / 131.2 = 26.0 cfs = 0.737 m3/s.",
+   "as_briefed": {
+    "discharge_cfs": 37.5,
+    "discharge_m3s": 1.062,
+    "formula": "Spread's August mean over Pacific's own long-term August mean (2511 days in 81 Augusts, 1917 to 2025: 91.1 cfs), times Pacific's 40.8 cfs: 83.7 x 40.8 / 91.1 = 37.5 cfs",
+    "why_not_used": "Spread's only Augusts (1917, 1918) were wet ones: Pacific ran 131 cfs in them against its long-term 91. Dividing by the long-term mean carries that wet year into 2025 and gives Spread 0.92 of Pacific's flow; the same Augusts give 0.64, and the drainage areas 0.71 (120 over 169 square miles; contributing 99 over 166: 0.60)"
+   },
+   "cross_check_by_drainage_area_cfs": 29.0,
+   "same_rule_on_the_survey_days": {
+    "2022-07-19": {
+     "pacific_cfs": 138.0,
+     "spread_modelled_cfs": 88.1,
+     "spread_modelled_m3s": 2.494,
+     "what": "NAIP, where the water threads are drawn from"
+    },
+    "2022-09-23": {
+     "pacific_cfs": 63.3,
+     "spread_modelled_cfs": 40.4,
+     "spread_modelled_m3s": 1.144,
+     "what": "the lidar flight, whose ground the bed is cut from"
+    }
+   },
+   "inputs": {
+    "13012500": {
+     "name": "SPREAD CREEK NEAR MORAN, WY",
+     "august_days": 62,
+     "august_years": [
+      "1917",
+      "1918"
+     ],
+     "august_mean_cfs": 83.69,
+     "aug_11_cfs": {
+      "1917": 100.0,
+      "1918": 74.0
+     },
+     "record": "1917-07-01 to 1993-07-08, 271 days",
+     "drainage_mi2": 120.0,
+     "where": "the gauge stood about 330 m north-north-east of the ranch gate, at the old highway crossing"
+    },
+    "13011500": {
+     "name": "Pacific Creek at Moran, WY",
+     "august_days": 2511,
+     "august_mean_cfs_all": 91.06,
+     "august_mean_cfs_same_years_as_spread": 131.16,
+     "2025-08-11": 40.8,
+     "approval": [
+      "A"
+     ],
+     "drainage_mi2": 169.0
+    }
+   },
+   "sources": [
+    "USGS NWIS daily values, discharge (00060, daily mean), sites 13012500 and 13011500: https://waterservices.usgs.gov/nwis/dv/?format=json&sites=<site>&parameterCd=00060&statCd=00003&startDT=1917-01-01&endDT=2025-12-31; site data https://waterservices.usgs.gov/nwis/site/?format=rdb&sites=13012500,13011500&siteOutput=expanded; public domain (U.S. Geological Survey); cached in pipeline/terrain_cache/source/wyoming-creek/"
+   ]
+  },
+  "domain_en": {
+   "west": 1578.0,
+   "east": 1640.0,
+   "south": -384.0,
+   "north": -330.0
+  },
+  "domain_lattice": {
+   "rows": [
+    756,
+    880
+   ],
+   "cols": [
+    732,
+    840
+   ],
+   "cell_m": 0.5
+  },
+  "domain_what": "the July 2022 threads inside the wide cut, padded 6 m; It is smaller than the 420 x 80 m strip the core expected: the creek crosses the slab's north-east corner at about 28 degrees",
+  "grid": [
+   109,
+   125
+  ],
+  "grid_what": "[nx along world x (north), nz along world z (east)]: samples at 0.5 m, on the border (surface0.json)",
+  "cuts": {
+   "wide": {
+    "domain_world": [
+     146.0,
+     148.0,
+     200.0,
+     210.0
+    ],
+    "domain_world_what": "[x0, z0, x1, z1], metres in this cut's world",
+    "inflow": {
+     "edge": "east",
+     "world_edge": "+z",
+     "span_en": [
+      -378.0,
+      -348.0
+     ],
+     "span_world": [
+      152.0,
+      182.0
+     ],
+     "span_what": "along the edge: gate north (span_en) and world x (span_world)",
+     "threads_en": [
+      [
+       -378.0,
+       -372.5
+      ],
+      [
+       -370.5,
+       -369.5
+      ],
+      [
+       -365.0,
+       -363.0
+      ],
+      [
+       -360.5,
+       -348.0
+      ]
+     ],
+     "discharge_m3s": 0.4913,
+     "share_of_creek": 0.667,
+     "share_what": "the wetted length the threads cross this edge with (23.0 m) over the braid band's whole wetted length on the same line, 150 m past the cut both ways (34.5 m; NAIP, 19 July 2022): the rest of the creek passes outside the slab"
+    },
+    "outflow": {
+     "edge": "north",
+     "world_edge": "+x",
+     "threads_en": [
+      [
+       1584.0,
+       1606.0
+      ],
+      [
+       1607.0,
+       1613.5
+      ],
+      [
+       1621.5,
+       1623.5
+      ]
+     ]
+    },
+    "levels_by_edge_m": {
+     "east": 28.269,
+     "north": 27.413
+    }
+   },
+   "tight": {
+    "no_water": true,
+    "edges_crossed": [],
+    "what": "the threads do not cross two edges of this cut: no water is drawn on it"
+   }
+  },
+  "flow": {
+   "bearing_deg": 293.1,
+   "valley_slope": 0.0174,
+   "what": "each wet cell's direction is its thread's axis (the structure tensor of the wet mask, coherence over 0.3) pointed down the ground's fall at 15 m; elsewhere the fall itself; flow.png holds it"
+  },
+  "depth": {
+   "model": "centre depth 0.09 sqrt(width) clipped to 0.1..0.5 m, a parabola across the thread, at least 0.02 m",
+   "thread_width_m_percentiles_10_50_90": [
+    2.0,
+    5.0,
+    13.34
+   ],
+   "centre_depth_m_percentiles_10_50_90": [
+    0.127,
+    0.201,
+    0.329
+   ],
+   "manning_check": {
+    "what": "what the modelled depths would carry across the wide cut's inflow edge at the valley's slope with Manning's n 0.035 (d^(5/3) S^(1/2) / n per metre of width): a sense check, not a calibration",
+    "m3s": 5.586,
+    "against_inflow_m3s": 0.4913
+   },
+   "first_state": {
+    "what": "surface0 carries the modelled flow, not July 2022's: the July surface drawn down uniformly over the cut bed until Manning's discharge across the wide cut's inflow edge equals its modelled inflow (the core asked, October 8); the bed is unchanged",
+    "drawdown_m": 0.1961,
+    "manning_m3s": 0.4913,
+    "wet_m2": 1549.5,
+    "july_wet_m2": 2894.0,
+    "depth_m_percentiles_50_90_max_where_wet": [
+     0.066,
+     0.143,
+     0.194
+    ]
+   }
+  },
+  "ground_under_water": {
+   "what": "ground.bin less the surface over the wet cells: where the lidar's ground (23 September 2022) stands against the July water (the lidar has no return from much of the water and its ground there is interpolated)",
+   "percentiles_5_50_95_m": [
+    0.008,
+    0.063,
+    0.151
+   ]
+  },
+  "stand_ins": [
+   "The water's depth is MODELLED: 0.1 to 0.5 m at a thread's centre from its width (0.09 sqrt(width), a braided gravel channel's hydraulic geometry), a parabola across it; nothing measured it.",
+   "The threads are where NAIP saw water on 19 July 2022; Jack rode there on 11 August 2025 and the channels move with every spring flood."
+  ],
+  "world": "x = north - n0, z = east - e0 of the cut (cuts.<name>.centre_en); y = up; +z the near (east) edge, +x the right (north) edge"
+ }
+}

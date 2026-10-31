@@ -1,0 +1,206 @@
+---
+// The library's drag comparison: the room as shot (the original, registered onto the edit's frame by
+// pipeline/register.py) on the left of the handle, Jack's edit on the right. Both are cut to the same box, so
+// nothing moves under the handle. The handle starts at the middle; pointer, touch (horizontal drags only, so
+// the page still scrolls) and keyboard (arrows, shift for larger steps, Home and End). Nothing reflows.
+import { REG } from './_room';
+
+interface Props {
+  pair: string;
+  /** the edit's photo id: the rail shows its caption while the comparison is in view or hovered */
+  photo: string;
+  alt: { original: string; edit: string };
+}
+const { pair, photo, alt } = Astro.props;
+const r = REG.pairs[pair];
+const srcset = (s: { w: number; webp: string }[]) => s.map((x) => `${x.webp} ${x.w}w`).join(', ');
+const largest = (s: { w: number; webp: string }[]) => [...s].sort((a, b) => b.w - a.w)[0].webp;
+const sizes = '(min-width: 960px) 45vw, 100vw';
+---
+
+<figure class="cmp" data-compare data-room-photo={photo} data-hover-photo={photo} style={`aspect-ratio:${r.crop.w}/${r.crop.h};--x:50%`}>
+  <img class="cmp__img cmp__edit" src={largest(r.edit_sizes)} srcset={srcset(r.edit_sizes)} sizes={sizes} alt={alt.edit} width={r.crop.w} height={r.crop.h} loading="lazy" decoding="async" draggable="false" />
+  <div class="cmp__orig" aria-hidden="true">
+    <img class="cmp__img" src={largest(r.sizes)} srcset={srcset(r.sizes)} sizes={sizes} alt="" width={r.crop.w} height={r.crop.h} loading="lazy" decoding="async" draggable="false" />
+  </div>
+  <span class="cmp__tag cmp__tag--l" aria-hidden="true">As shot</span>
+  <span class="cmp__tag cmp__tag--r" aria-hidden="true">Edited</span>
+  <div
+    class="cmp__handle"
+    role="slider"
+    tabindex="0"
+    aria-label={`Compare ${alt.original} with ${alt.edit}: the share of the frame shown as shot`}
+    aria-valuemin="0"
+    aria-valuemax="100"
+    aria-valuenow="50"
+    aria-valuetext="half as shot, half edited"
+  >
+    <span class="cmp__knob" aria-hidden="true"></span>
+  </div>
+</figure>
+
+<script>
+  const clamp = (x: number) => Math.min(100, Math.max(0, x));
+  document.querySelectorAll<HTMLElement>('[data-compare]').forEach((fig) => {
+    const handle = fig.querySelector<HTMLElement>('.cmp__handle')!;
+    let x = 50;
+    const set = (v: number) => {
+      x = clamp(v);
+      fig.style.setProperty('--x', `${x}%`);
+      handle.setAttribute('aria-valuenow', String(Math.round(x)));
+      handle.setAttribute('aria-valuetext', x <= 0 ? 'all edited' : x >= 100 ? 'all as shot' : `${Math.round(x)}% as shot`);
+    };
+    const at = (e: PointerEvent) => {
+      const r = fig.getBoundingClientRect();
+      return ((e.clientX - r.left) / r.width) * 100;
+    };
+    let drag: { id: number; x0: number; y0: number; on: boolean } | null = null;
+    fig.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, on: e.pointerType !== 'touch' };
+      if (drag.on) {
+        fig.setPointerCapture(e.pointerId);
+        set(at(e));
+        fig.dataset.dragging = '';
+      }
+    });
+    fig.addEventListener('pointermove', (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      if (!drag.on) {
+        // touch: take the gesture only when it is clearly sideways, so a vertical swipe still scrolls the page
+        const dx = Math.abs(e.clientX - drag.x0);
+        const dy = Math.abs(e.clientY - drag.y0);
+        if (dx < 6 && dy < 6) return;
+        if (dy > dx) {
+          drag = null;
+          return;
+        }
+        drag.on = true;
+        fig.setPointerCapture(e.pointerId);
+        fig.dataset.dragging = '';
+      }
+      set(at(e));
+    });
+    const end = (e: PointerEvent) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      if (!drag.on && e.type === 'pointerup') set(at(e)); // a tap moves the handle there
+      drag = null;
+      delete fig.dataset.dragging;
+    };
+    fig.addEventListener('pointerup', end);
+    fig.addEventListener('pointercancel', end);
+    handle.addEventListener('keydown', (e) => {
+      const step = e.shiftKey ? 10 : 2;
+      const to: Record<string, number> = { ArrowLeft: x - step, ArrowDown: x - step, ArrowRight: x + step, ArrowUp: x + step, Home: 0, End: 100, PageDown: x - 25, PageUp: x + 25 };
+      if (!(e.key in to)) return;
+      e.preventDefault();
+      set(to[e.key]);
+    });
+    set(50);
+  });
+</script>
+
+<style>
+  .cmp {
+    position: relative;
+    margin: 0;
+    width: 100%;
+    overflow: hidden;
+    background: #0b0907;
+    touch-action: pan-y;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: ew-resize;
+  }
+  .cmp__img {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    pointer-events: none;
+  }
+  .cmp__orig {
+    position: absolute;
+    inset: 0;
+    clip-path: inset(0 calc(100% - var(--x)) 0 0);
+  }
+  .cmp__handle {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: var(--x);
+    width: 44px;
+    margin-left: -22px;
+    outline: none;
+    cursor: ew-resize;
+  }
+  .cmp__handle::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 21.5px;
+    width: 1px;
+    background: rgb(255 248 236 / 0.85);
+    box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.35);
+  }
+  .cmp__knob {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 30px;
+    height: 30px;
+    margin: -15px 0 0 -15px;
+    border: 1px solid rgb(255 248 236 / 0.9);
+    border-radius: 50%;
+    background: rgb(20 14 8 / 0.45);
+    backdrop-filter: blur(2px);
+  }
+  .cmp__knob::before,
+  .cmp__knob::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    width: 0;
+    height: 0;
+    margin-top: -4px;
+    border: 4px solid transparent;
+  }
+  .cmp__knob::before {
+    left: 5px;
+    border-right-color: rgb(255 248 236 / 0.9);
+  }
+  .cmp__knob::after {
+    right: 5px;
+    border-left-color: rgb(255 248 236 / 0.9);
+  }
+  .cmp__handle:focus-visible .cmp__knob {
+    outline: 2px solid var(--ink, #fff);
+    outline-offset: 3px;
+  }
+  .cmp__tag {
+    position: absolute;
+    top: 10px;
+    font: var(--room-label-weight, 600) max(var(--room-label-min, 0px), 10px)/1 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: rgb(255 248 236 / 0.82);
+    text-shadow: 0 1px 3px rgb(0 0 0 / 0.6);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 240ms ease;
+  }
+  .cmp:hover .cmp__tag,
+  .cmp:focus-within .cmp__tag,
+  .cmp[data-dragging] .cmp__tag {
+    opacity: 1;
+  }
+  .cmp__tag--l {
+    left: 12px;
+  }
+  .cmp__tag--r {
+    right: 12px;
+  }
+</style>

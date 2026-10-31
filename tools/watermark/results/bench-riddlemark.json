@@ -1,0 +1,6902 @@
+{
+ "variant": {},
+ "cap": 0,
+ "results": [
+  {
+   "id": "wyoming-20250808-001",
+   "size": [
+    8064,
+    4536
+   ],
+   "methods": {
+    "riddlemark": {
+     "embed": {
+      "photo_id": "wyoming-20250808-001",
+      "psnr": 39.36,
+      "k": 0.5,
+      "scale": 1.0,
+      "sig_ok": 0.871,
+      "pay_ok": 1.0,
+      "gains": [
+       1.0,
+       1.29
+      ]
+     },
+     "embed_s": 2.2,
+     "psnr_full": 39.36,
+     "ssim_full": 0.99602,
+     "psnr_2200_pre_encode": 39.34,
+     "ssim_2200_pre_encode": 0.99178,
+     "psnr_2200_avif": 35.75,
+     "avif_vs_source_psnr": 36.79,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        270
+       ],
+       "found": true,
+       "sig_z": 21.42,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        270
+       ],
+       "found": true,
+       "sig_z": 22.3,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        540
+       ],
+       "found": true,
+       "sig_z": 23.03,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        540
+       ],
+       "found": true,
+       "sig_z": 22.85,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        810
+       ],
+       "found": true,
+       "sig_z": 23.74,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        810
+       ],
+       "found": true,
+       "sig_z": 23.71,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "site 2200 avif": {
+       "group": "site",
+       "size": [
+        2200,
+        1238
+       ],
+       "found": true,
+       "sig_z": 24.82,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "site 2200 webp": {
+       "group": "site",
+       "size": [
+        2200,
+        1238
+       ],
+       "found": true,
+       "sig_z": 24.09,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "site 3200 avif": {
+       "group": "site",
+       "size": [
+        3200,
+        1800
+       ],
+       "found": true,
+       "sig_z": 25.18,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.05
+      },
+      "site 3200 webp": {
+       "group": "site",
+       "size": [
+        3200,
+        1800
+       ],
+       "found": true,
+       "sig_z": 24.69,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.05
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        810
+       ],
+       "found": true,
+       "sig_z": 25.12,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1238
+       ],
+       "found": true,
+       "sig_z": 24.23,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        810
+       ],
+       "found": true,
+       "sig_z": 22.54,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1238
+       ],
+       "found": true,
+       "sig_z": 23.04,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        1146
+       ],
+       "found": true,
+       "sig_z": 24.74,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.06
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        809
+       ],
+       "found": true,
+       "sig_z": 24.76,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.04
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        584
+       ],
+       "found": true,
+       "sig_z": 24.59,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        737
+       ],
+       "found": true,
+       "sig_z": 21.47,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.73
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        681
+       ],
+       "found": true,
+       "sig_z": 20.13,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0123,
+       "s": 0.48
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        648
+       ],
+       "found": true,
+       "sig_z": 19.62,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0062,
+       "s": 0.66
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        608
+       ],
+       "found": true,
+       "sig_z": 23.7,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "found": true,
+       "sig_z": 21.88,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0062,
+       "s": 0.44
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1351
+       ],
+       "found": true,
+       "sig_z": 19.73,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0123,
+       "s": 0.62
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        566
+       ],
+       "found": true,
+       "sig_z": 22.86,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.52
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        810
+       ],
+       "found": true,
+       "sig_z": 23.59,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        810
+       ],
+       "found": true,
+       "sig_z": 23.88,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        810
+       ],
+       "found": true,
+       "sig_z": 22.74,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        180
+       ],
+       "found": true,
+       "sig_z": 19.96,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.43
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        762
+       ],
+       "found": false,
+       "sig_z": 6.01,
+       "how": "sweep",
+       "verified": false,
+       "via": "",
+       "ber": 0.463,
+       "s": 10.26
+      }
+     },
+     "total_s": 27.4
+    }
+   },
+   "null": {
+    "found": false,
+    "sig_z": 5.01,
+    "verified": false
+   },
+   "s": 38.2
+  },
+  {
+   "id": "wyoming-20250811-003",
+   "size": [
+    2160,
+    1215
+   ],
+   "methods": {
+    "riddlemark": {
+     "embed": {
+      "photo_id": "wyoming-20250811-003",
+      "psnr": 38.82,
+      "k": 0.5,
+      "scale": 1.0,
+      "sig_ok": 0.816,
+      "pay_ok": 1.0,
+      "gains": [
+       1.0,
+       1.24
+      ]
+     },
+     "embed_s": 0.2,
+     "psnr_full": 38.82,
+     "ssim_full": 0.99188,
+     "psnr_2200_pre_encode": 38.82,
+     "ssim_2200_pre_encode": 0.99188,
+     "psnr_2200_avif": 36.06,
+     "avif_vs_source_psnr": 36.55,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        270
+       ],
+       "found": true,
+       "sig_z": 19.89,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.51
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        270
+       ],
+       "found": true,
+       "sig_z": 19.98,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.53
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        540
+       ],
+       "found": true,
+       "sig_z": 21.85,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        540
+       ],
+       "found": true,
+       "sig_z": 21.67,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        810
+       ],
+       "found": true,
+       "sig_z": 22.78,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.05
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        810
+       ],
+       "found": true,
+       "sig_z": 22.59,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "site 2160 avif": {
+       "group": "site",
+       "size": [
+        2160,
+        1215
+       ],
+       "found": true,
+       "sig_z": 23.31,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.25
+      },
+      "site 2160 webp": {
+       "group": "site",
+       "size": [
+        2160,
+        1215
+       ],
+       "found": true,
+       "sig_z": 22.83,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.04
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        810
+       ],
+       "found": true,
+       "sig_z": 23.46,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2160,
+        1215
+       ],
+       "found": true,
+       "sig_z": 23.12,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.04
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        810
+       ],
+       "found": true,
+       "sig_z": 21.9,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2160,
+        1215
+       ],
+       "found": true,
+       "sig_z": 21.97,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.04
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        1146
+       ],
+       "found": true,
+       "sig_z": 23.33,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.08
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        809
+       ],
+       "found": true,
+       "sig_z": 23.31,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.05
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        583
+       ],
+       "found": true,
+       "sig_z": 23.19,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.05
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        737
+       ],
+       "found": true,
+       "sig_z": 19.9,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 1.04
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        681
+       ],
+       "found": true,
+       "sig_z": 20.12,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0062,
+       "s": 1.21
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        648
+       ],
+       "found": true,
+       "sig_z": 19.47,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0062,
+       "s": 1.09
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        608
+       ],
+       "found": true,
+       "sig_z": 22.88,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.05
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "found": true,
+       "sig_z": 20.03,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0123,
+       "s": 1.04
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1350
+       ],
+       "found": true,
+       "sig_z": 19.35,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0247,
+       "s": 1.14
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        566
+       ],
+       "found": true,
+       "sig_z": 22.12,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.7
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        810
+       ],
+       "found": true,
+       "sig_z": 22.48,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        810
+       ],
+       "found": true,
+       "sig_z": 22.55,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        810
+       ],
+       "found": true,
+       "sig_z": 22.15,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.04
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        180
+       ],
+       "found": true,
+       "sig_z": 19.04,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.61
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        762
+       ],
+       "found": false,
+       "sig_z": 5.32,
+       "how": "sweep",
+       "verified": false,
+       "via": "",
+       "ber": 0.4815,
+       "s": 9.77
+      }
+     },
+     "total_s": 20.7
+    }
+   },
+   "null": {
+    "found": false,
+    "sig_z": 4.83,
+    "verified": false
+   },
+   "s": 31.5
+  },
+  {
+   "id": "abisko-20250324-012",
+   "size": [
+    6048,
+    4024
+   ],
+   "methods": {
+    "riddlemark": {
+     "embed": {
+      "photo_id": "abisko-20250324-012",
+      "psnr": 42.48,
+      "k": 0.5,
+      "scale": 1.0,
+      "sig_ok": 0.91,
+      "pay_ok": 1.0,
+      "gains": [
+       1.0,
+       1.18
+      ]
+     },
+     "embed_s": 1.0,
+     "psnr_full": 42.48,
+     "ssim_full": 0.99596,
+     "psnr_2200_pre_encode": 42.53,
+     "ssim_2200_pre_encode": 0.99511,
+     "psnr_2200_avif": 37.36,
+     "avif_vs_source_psnr": 34.66,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        319
+       ],
+       "found": true,
+       "sig_z": 23.1,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        319
+       ],
+       "found": true,
+       "sig_z": 19.93,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0247,
+       "s": 0.61
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        639
+       ],
+       "found": true,
+       "sig_z": 25.95,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        639
+       ],
+       "found": true,
+       "sig_z": 25.03,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        958
+       ],
+       "found": true,
+       "sig_z": 26.47,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        958
+       ],
+       "found": true,
+       "sig_z": 26.11,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "site 2200 avif": {
+       "group": "site",
+       "size": [
+        2200,
+        1464
+       ],
+       "found": true,
+       "sig_z": 26.47,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "site 2200 webp": {
+       "group": "site",
+       "size": [
+        2200,
+        1464
+       ],
+       "found": true,
+       "sig_z": 26.53,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.04
+      },
+      "site 3200 avif": {
+       "group": "site",
+       "size": [
+        3200,
+        2129
+       ],
+       "found": true,
+       "sig_z": 26.54,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.07
+      },
+      "site 3200 webp": {
+       "group": "site",
+       "size": [
+        3200,
+        2129
+       ],
+       "found": true,
+       "sig_z": 26.54,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.15
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        958
+       ],
+       "found": true,
+       "sig_z": 26.58,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.04
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1464
+       ],
+       "found": true,
+       "sig_z": 26.38,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.04
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        958
+       ],
+       "found": true,
+       "sig_z": 25.25,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1464
+       ],
+       "found": true,
+       "sig_z": 25.5,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        1352
+       ],
+       "found": true,
+       "sig_z": 26.37,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.08
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        953
+       ],
+       "found": true,
+       "sig_z": 26.42,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.06
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        686
+       ],
+       "found": true,
+       "sig_z": 26.26,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.08
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        872
+       ],
+       "found": true,
+       "sig_z": 24.51,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 1.01
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        805
+       ],
+       "found": true,
+       "sig_z": 23.8,
+       "how": "sweep",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 3.09
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        766
+       ],
+       "found": true,
+       "sig_z": 23.09,
+       "how": "sweep",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 2.65
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        719
+       ],
+       "found": true,
+       "sig_z": 26.34,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "found": true,
+       "sig_z": 23.86,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.57
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1350
+       ],
+       "found": true,
+       "sig_z": 23.64,
+       "how": "sweep",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 2.61
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        566
+       ],
+       "found": true,
+       "sig_z": 24.46,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.54
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        958
+       ],
+       "found": true,
+       "sig_z": 26.08,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        958
+       ],
+       "found": true,
+       "sig_z": 26.29,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        958
+       ],
+       "found": true,
+       "sig_z": 25.75,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        213
+       ],
+       "found": true,
+       "sig_z": 20.13,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0185,
+       "s": 0.02
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        900
+       ],
+       "found": true,
+       "sig_z": 4.4,
+       "how": "forensic",
+       "verified": true,
+       "via": "known-ids",
+       "ber": 0.3025,
+       "s": 10.56
+      }
+     },
+     "total_s": 32.1
+    }
+   },
+   "null": {
+    "found": false,
+    "sig_z": 4.75,
+    "verified": false
+   },
+   "s": 43.4
+  },
+  {
+   "id": "abisko-20250322-007",
+   "size": [
+    5568,
+    3712
+   ],
+   "methods": {
+    "riddlemark": {
+     "embed": {
+      "photo_id": "abisko-20250322-007",
+      "psnr": 39.05,
+      "k": 0.5,
+      "scale": 1.0,
+      "sig_ok": 0.782,
+      "pay_ok": 1.0,
+      "gains": [
+       1.0,
+       1.33
+      ]
+     },
+     "embed_s": 0.8,
+     "psnr_full": 39.05,
+     "ssim_full": 0.98816,
+     "psnr_2200_pre_encode": 39.05,
+     "ssim_2200_pre_encode": 0.98605,
+     "psnr_2200_avif": 35.71,
+     "avif_vs_source_psnr": 33.88,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        320
+       ],
+       "found": true,
+       "sig_z": 20.84,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        320
+       ],
+       "found": true,
+       "sig_z": 20.88,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        640
+       ],
+       "found": true,
+       "sig_z": 21.41,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.04
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        640
+       ],
+       "found": true,
+       "sig_z": 21.01,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        960
+       ],
+       "found": true,
+       "sig_z": 21.56,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        960
+       ],
+       "found": true,
+       "sig_z": 21.42,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "site 2200 avif": {
+       "group": "site",
+       "size": [
+        2200,
+        1467
+       ],
+       "found": true,
+       "sig_z": 21.73,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.04
+      },
+      "site 2200 webp": {
+       "group": "site",
+       "size": [
+        2200,
+        1467
+       ],
+       "found": true,
+       "sig_z": 21.55,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.04
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        960
+       ],
+       "found": true,
+       "sig_z": 21.72,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1467
+       ],
+       "found": true,
+       "sig_z": 21.59,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.05
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        960
+       ],
+       "found": true,
+       "sig_z": 21.21,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1467
+       ],
+       "found": true,
+       "sig_z": 21.09,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        1355
+       ],
+       "found": true,
+       "sig_z": 21.66,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.08
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        955
+       ],
+       "found": true,
+       "sig_z": 21.64,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.06
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        688
+       ],
+       "found": true,
+       "sig_z": 21.61,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.06
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        874
+       ],
+       "found": true,
+       "sig_z": 20.4,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.65
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        807
+       ],
+       "found": true,
+       "sig_z": 19.36,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.83
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        768
+       ],
+       "found": true,
+       "sig_z": 18.85,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.9
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        720
+       ],
+       "found": true,
+       "sig_z": 21.63,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "found": true,
+       "sig_z": 19.2,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.66
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1350
+       ],
+       "found": true,
+       "sig_z": 17.39,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0123,
+       "s": 0.57
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        566
+       ],
+       "found": true,
+       "sig_z": 20.06,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.73
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        960
+       ],
+       "found": true,
+       "sig_z": 20.85,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        960
+       ],
+       "found": true,
+       "sig_z": 21.5,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        960
+       ],
+       "found": true,
+       "sig_z": 21.25,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        213
+       ],
+       "found": true,
+       "sig_z": 19.57,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.53
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        902
+       ],
+       "found": false,
+       "sig_z": 5.39,
+       "how": "sweep",
+       "verified": false,
+       "via": "",
+       "ber": 0.5494,
+       "s": 9.46
+      }
+     },
+     "total_s": 23.7
+    }
+   },
+   "null": {
+    "found": false,
+    "sig_z": 5.34,
+    "verified": false
+   },
+   "s": 34.3
+  },
+  {
+   "id": "abisko-20250324-002",
+   "size": [
+    4023,
+    6035
+   ],
+   "methods": {
+    "riddlemark": {
+     "embed": {
+      "photo_id": "abisko-20250324-002",
+      "psnr": 42.84,
+      "k": 0.5,
+      "scale": 1.0,
+      "sig_ok": 0.877,
+      "pay_ok": 1.0,
+      "gains": [
+       1.0,
+       1.25
+      ]
+     },
+     "embed_s": 1.0,
+     "psnr_full": 42.84,
+     "ssim_full": 0.99831,
+     "psnr_2200_pre_encode": 42.77,
+     "ssim_2200_pre_encode": 0.9968,
+     "psnr_2200_avif": 37.6,
+     "avif_vs_source_psnr": 35.57,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        720
+       ],
+       "found": true,
+       "sig_z": 24.56,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.04
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        720
+       ],
+       "found": true,
+       "sig_z": 23.3,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        1440
+       ],
+       "found": true,
+       "sig_z": 25.74,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        1440
+       ],
+       "found": true,
+       "sig_z": 25.38,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        2160
+       ],
+       "found": true,
+       "sig_z": 25.77,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.05
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        2160
+       ],
+       "found": true,
+       "sig_z": 25.69,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.04
+      },
+      "site 2200 avif": {
+       "group": "site",
+       "size": [
+        2200,
+        3300
+       ],
+       "found": true,
+       "sig_z": 25.84,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.06
+      },
+      "site 2200 webp": {
+       "group": "site",
+       "size": [
+        2200,
+        3300
+       ],
+       "found": true,
+       "sig_z": 25.84,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.13
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        2160
+       ],
+       "found": true,
+       "sig_z": 25.86,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.06
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2200,
+        3300
+       ],
+       "found": true,
+       "sig_z": 25.82,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.06
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        2160
+       ],
+       "found": true,
+       "sig_z": 25.48,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2200,
+        3300
+       ],
+       "found": true,
+       "sig_z": 25.55,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.1
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        3021
+       ],
+       "found": true,
+       "sig_z": 25.84,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.14
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        2121
+       ],
+       "found": true,
+       "sig_z": 25.86,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.08
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        1521
+       ],
+       "found": true,
+       "sig_z": 25.84,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.05
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        1966
+       ],
+       "found": true,
+       "sig_z": 23.2,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.93
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        1815
+       ],
+       "found": true,
+       "sig_z": 22.33,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.75
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        1728
+       ],
+       "found": true,
+       "sig_z": 21.98,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0062,
+       "s": 0.7
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1620
+       ],
+       "found": true,
+       "sig_z": 25.73,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "found": true,
+       "sig_z": 22.84,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.72
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1350
+       ],
+       "found": true,
+       "sig_z": 23.97,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.55
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        566
+       ],
+       "found": true,
+       "sig_z": 19.07,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0123,
+       "s": 0.63
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        2160
+       ],
+       "found": true,
+       "sig_z": 25.66,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        2160
+       ],
+       "found": true,
+       "sig_z": 25.72,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        2160
+       ],
+       "found": true,
+       "sig_z": 25.65,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        480
+       ],
+       "found": true,
+       "sig_z": 24.66,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.01
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        2030
+       ],
+       "found": false,
+       "sig_z": 5.54,
+       "how": "sync",
+       "verified": false,
+       "via": "",
+       "ber": 0.5309,
+       "s": 9.95
+      }
+     },
+     "total_s": 26.2
+    }
+   },
+   "null": {
+    "found": false,
+    "sig_z": 5.03,
+    "verified": false
+   },
+   "s": 37.5
+  },
+  {
+   "id": "hallstatt-apr-20250428-001",
+   "size": [
+    5390,
+    3390
+   ],
+   "methods": {
+    "riddlemark": {
+     "embed": {
+      "photo_id": "hallstatt-apr-20250428-001",
+      "psnr": 38.53,
+      "k": 0.5,
+      "scale": 1.0,
+      "sig_ok": 0.777,
+      "pay_ok": 1.0,
+      "gains": [
+       1.0,
+       1.36
+      ]
+     },
+     "embed_s": 0.8,
+     "psnr_full": 38.53,
+     "ssim_full": 0.9949,
+     "psnr_2200_pre_encode": 38.59,
+     "ssim_2200_pre_encode": 0.99132,
+     "psnr_2200_avif": 34.4,
+     "avif_vs_source_psnr": 30.88,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        302
+       ],
+       "found": true,
+       "sig_z": 19.3,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.57
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        302
+       ],
+       "found": true,
+       "sig_z": 20.06,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        604
+       ],
+       "found": true,
+       "sig_z": 20.99,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        604
+       ],
+       "found": true,
+       "sig_z": 20.77,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        906
+       ],
+       "found": true,
+       "sig_z": 21.61,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        906
+       ],
+       "found": true,
+       "sig_z": 21.4,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "site 2200 avif": {
+       "group": "site",
+       "size": [
+        2200,
+        1384
+       ],
+       "found": true,
+       "sig_z": 21.75,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "site 2200 webp": {
+       "group": "site",
+       "size": [
+        2200,
+        1384
+       ],
+       "found": true,
+       "sig_z": 21.58,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "site 3200 avif": {
+       "group": "site",
+       "size": [
+        3200,
+        2013
+       ],
+       "found": true,
+       "sig_z": 21.86,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.07
+      },
+      "site 3200 webp": {
+       "group": "site",
+       "size": [
+        3200,
+        2013
+       ],
+       "found": true,
+       "sig_z": 21.75,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.05
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        906
+       ],
+       "found": true,
+       "sig_z": 21.89,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1384
+       ],
+       "found": true,
+       "sig_z": 21.72,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        906
+       ],
+       "found": true,
+       "sig_z": 20.99,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1384
+       ],
+       "found": true,
+       "sig_z": 20.88,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        1279
+       ],
+       "found": true,
+       "sig_z": 21.87,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.07
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        902
+       ],
+       "found": true,
+       "sig_z": 21.88,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.05
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        650
+       ],
+       "found": true,
+       "sig_z": 21.73,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        825
+       ],
+       "found": true,
+       "sig_z": 20.51,
+       "how": "sweep",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 3.62
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        761
+       ],
+       "found": true,
+       "sig_z": 19.4,
+       "how": "sweep",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 2.73
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        724
+       ],
+       "found": true,
+       "sig_z": 18.53,
+       "how": "sweep",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0247,
+       "s": 2.72
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        679
+       ],
+       "found": true,
+       "sig_z": 21.25,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "found": true,
+       "sig_z": 18.43,
+       "how": "sweep",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0494,
+       "s": 2.91
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1350
+       ],
+       "found": true,
+       "sig_z": 16.69,
+       "how": "sweep",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0679,
+       "s": 2.88
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        566
+       ],
+       "found": true,
+       "sig_z": 20.0,
+       "how": "sweep",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0062,
+       "s": 3.28
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        906
+       ],
+       "found": true,
+       "sig_z": 21.18,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        906
+       ],
+       "found": true,
+       "sig_z": 21.35,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        906
+       ],
+       "found": true,
+       "sig_z": 21.17,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        201
+       ],
+       "found": true,
+       "sig_z": 17.79,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0062,
+       "s": 0.6
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        852
+       ],
+       "found": false,
+       "sig_z": 4.94,
+       "how": "sweep",
+       "verified": false,
+       "via": "",
+       "ber": 0.5123,
+       "s": 10.49
+      }
+     },
+     "total_s": 39.3
+    }
+   },
+   "null": {
+    "found": false,
+    "sig_z": 5.47,
+    "verified": false
+   },
+   "s": 50.5
+  },
+  {
+   "id": "hallstatt-feb-20250224-004",
+   "size": [
+    3712,
+    4758
+   ],
+   "methods": {
+    "riddlemark": {
+     "embed": {
+      "photo_id": "hallstatt-feb-20250224-004",
+      "psnr": 44.81,
+      "k": 0.5,
+      "scale": 1.0,
+      "sig_ok": 0.961,
+      "pay_ok": 1.0,
+      "gains": [
+       1.0,
+       1.1
+      ]
+     },
+     "embed_s": 0.8,
+     "psnr_full": 44.81,
+     "ssim_full": 0.99689,
+     "psnr_2200_pre_encode": 44.72,
+     "ssim_2200_pre_encode": 0.99594,
+     "psnr_2200_avif": 41.37,
+     "avif_vs_source_psnr": 40.42,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        615
+       ],
+       "found": true,
+       "sig_z": 8.8,
+       "how": "fast",
+       "verified": true,
+       "via": "known-ids",
+       "ber": 0.3086,
+       "s": 0.78
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        615
+       ],
+       "found": true,
+       "sig_z": 11.12,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.2407,
+       "s": 0.69
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        1231
+       ],
+       "found": true,
+       "sig_z": 19.58,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.037,
+       "s": 0.93
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        1231
+       ],
+       "found": true,
+       "sig_z": 18.22,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0309,
+       "s": 1.0
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        1846
+       ],
+       "found": true,
+       "sig_z": 24.81,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0062,
+       "s": 0.11
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        1846
+       ],
+       "found": true,
+       "sig_z": 22.56,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0062,
+       "s": 0.04
+      },
+      "site 2200 avif": {
+       "group": "site",
+       "size": [
+        2200,
+        2820
+       ],
+       "found": true,
+       "sig_z": 27.48,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.06
+      },
+      "site 2200 webp": {
+       "group": "site",
+       "size": [
+        2200,
+        2820
+       ],
+       "found": true,
+       "sig_z": 25.61,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.05
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        1846
+       ],
+       "found": true,
+       "sig_z": 28.11,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2200,
+        2820
+       ],
+       "found": true,
+       "sig_z": 26.62,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.05
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        1846
+       ],
+       "found": true,
+       "sig_z": 19.09,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0309,
+       "s": 0.77
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2200,
+        2820
+       ],
+       "found": true,
+       "sig_z": 23.16,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0062,
+       "s": 0.05
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        2585
+       ],
+       "found": true,
+       "sig_z": 27.4,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.1
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        1816
+       ],
+       "found": true,
+       "sig_z": 27.43,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.06
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        1303
+       ],
+       "found": true,
+       "sig_z": 27.39,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.04
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        1680
+       ],
+       "found": true,
+       "sig_z": 20.96,
+       "how": "sweep",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0123,
+       "s": 2.84
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        1550
+       ],
+       "found": true,
+       "sig_z": 20.15,
+       "how": "sweep",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0123,
+       "s": 2.76
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        1476
+       ],
+       "found": true,
+       "sig_z": 19.65,
+       "how": "sweep",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0494,
+       "s": 2.95
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1384
+       ],
+       "found": true,
+       "sig_z": 25.95,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "found": true,
+       "sig_z": 25.86,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.64
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1350
+       ],
+       "found": true,
+       "sig_z": 25.44,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.67
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        566
+       ],
+       "found": true,
+       "sig_z": 23.46,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0185,
+       "s": 0.69
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        1846
+       ],
+       "found": true,
+       "sig_z": 22.45,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0062,
+       "s": 0.03
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        1846
+       ],
+       "found": true,
+       "sig_z": 22.56,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0062,
+       "s": 0.03
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        1846
+       ],
+       "found": true,
+       "sig_z": 18.32,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0432,
+       "s": 0.61
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        410
+       ],
+       "found": true,
+       "sig_z": 13.69,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.1358,
+       "s": 0.7
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        1736
+       ],
+       "found": false,
+       "sig_z": 5.09,
+       "how": "sweep",
+       "verified": false,
+       "via": "",
+       "ber": 0.5247,
+       "s": 10.37
+      }
+     },
+     "total_s": 36.2
+    }
+   },
+   "null": {
+    "found": false,
+    "sig_z": 4.92,
+    "verified": false
+   },
+   "s": 47.5
+  },
+  {
+   "id": "rome-first-20250414-001",
+   "size": [
+    7911,
+    4309
+   ],
+   "methods": {
+    "riddlemark": {
+     "embed": {
+      "photo_id": "rome-first-20250414-001",
+      "psnr": 35.17,
+      "k": 0.5,
+      "scale": 1.0,
+      "sig_ok": 0.828,
+      "pay_ok": 1.0,
+      "gains": [
+       1.0,
+       1.36
+      ]
+     },
+     "embed_s": 2.0,
+     "psnr_full": 35.17,
+     "ssim_full": 0.99459,
+     "psnr_2200_pre_encode": 35.18,
+     "ssim_2200_pre_encode": 0.98727,
+     "psnr_2200_avif": 32.06,
+     "avif_vs_source_psnr": 31.76,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        261
+       ],
+       "found": true,
+       "sig_z": 21.91,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        261
+       ],
+       "found": true,
+       "sig_z": 22.33,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        523
+       ],
+       "found": true,
+       "sig_z": 23.12,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        523
+       ],
+       "found": true,
+       "sig_z": 23.16,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        784
+       ],
+       "found": true,
+       "sig_z": 23.31,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        784
+       ],
+       "found": true,
+       "sig_z": 23.32,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "site 2200 avif": {
+       "group": "site",
+       "size": [
+        2200,
+        1198
+       ],
+       "found": true,
+       "sig_z": 23.23,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "site 2200 webp": {
+       "group": "site",
+       "size": [
+        2200,
+        1198
+       ],
+       "found": true,
+       "sig_z": 23.25,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "site 3200 avif": {
+       "group": "site",
+       "size": [
+        3200,
+        1743
+       ],
+       "found": true,
+       "sig_z": 23.35,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.05
+      },
+      "site 3200 webp": {
+       "group": "site",
+       "size": [
+        3200,
+        1743
+       ],
+       "found": true,
+       "sig_z": 23.34,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.05
+      },
+      "site 3700 avif": {
+       "group": "site",
+       "size": [
+        3700,
+        2015
+       ],
+       "found": true,
+       "sig_z": 23.34,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.06
+      },
+      "site 3700 webp": {
+       "group": "site",
+       "size": [
+        3700,
+        2015
+       ],
+       "found": true,
+       "sig_z": 23.34,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.06
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        784
+       ],
+       "found": true,
+       "sig_z": 23.38,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1198
+       ],
+       "found": true,
+       "sig_z": 23.22,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        784
+       ],
+       "found": true,
+       "sig_z": 23.34,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1198
+       ],
+       "found": true,
+       "sig_z": 23.13,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        1110
+       ],
+       "found": true,
+       "sig_z": 23.26,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.07
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        783
+       ],
+       "found": true,
+       "sig_z": 23.19,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.04
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        566
+       ],
+       "found": true,
+       "sig_z": 23.19,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        713
+       ],
+       "found": true,
+       "sig_z": 21.44,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.68
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        659
+       ],
+       "found": true,
+       "sig_z": 21.51,
+       "how": "sweep",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 2.75
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        628
+       ],
+       "found": true,
+       "sig_z": 20.74,
+       "how": "sweep",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 2.74
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        588
+       ],
+       "found": true,
+       "sig_z": 23.06,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "found": true,
+       "sig_z": 19.13,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0123,
+       "s": 0.71
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1351
+       ],
+       "found": true,
+       "sig_z": 17.81,
+       "how": "sweep",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0309,
+       "s": 2.86
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        566
+       ],
+       "found": true,
+       "sig_z": 21.6,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.71
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        784
+       ],
+       "found": true,
+       "sig_z": 23.3,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        784
+       ],
+       "found": true,
+       "sig_z": 23.23,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        784
+       ],
+       "found": true,
+       "sig_z": 23.29,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        174
+       ],
+       "found": true,
+       "sig_z": 21.16,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0062,
+       "s": 0.02
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        736
+       ],
+       "found": false,
+       "sig_z": 5.38,
+       "how": "sweep",
+       "verified": false,
+       "via": "",
+       "ber": 0.5494,
+       "s": 10.35
+      }
+     },
+     "total_s": 35.3
+    }
+   },
+   "null": {
+    "found": false,
+    "sig_z": 4.99,
+    "verified": false
+   },
+   "s": 46.9
+  },
+  {
+   "id": "jerusalem-20250207-007",
+   "size": [
+    3712,
+    5568
+   ],
+   "methods": {
+    "riddlemark": {
+     "embed": {
+      "photo_id": "jerusalem-20250207-007",
+      "psnr": 46.05,
+      "k": 0.5,
+      "scale": 1.0,
+      "sig_ok": 0.898,
+      "pay_ok": 1.0,
+      "gains": [
+       1.0,
+       1.21
+      ]
+     },
+     "embed_s": 0.9,
+     "psnr_full": 46.05,
+     "ssim_full": 0.99566,
+     "psnr_2200_pre_encode": 45.95,
+     "ssim_2200_pre_encode": 0.99526,
+     "psnr_2200_avif": 39.99,
+     "avif_vs_source_psnr": 37.08,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        720
+       ],
+       "found": true,
+       "sig_z": 21.34,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0062,
+       "s": 0.02
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        720
+       ],
+       "found": true,
+       "sig_z": 17.83,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0679,
+       "s": 0.52
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        1440
+       ],
+       "found": true,
+       "sig_z": 25.21,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.04
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        1440
+       ],
+       "found": true,
+       "sig_z": 23.57,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        2160
+       ],
+       "found": true,
+       "sig_z": 25.73,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.07
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        2160
+       ],
+       "found": true,
+       "sig_z": 25.27,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.04
+      },
+      "site 2200 avif": {
+       "group": "site",
+       "size": [
+        2200,
+        3300
+       ],
+       "found": true,
+       "sig_z": 26.22,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.06
+      },
+      "site 2200 webp": {
+       "group": "site",
+       "size": [
+        2200,
+        3300
+       ],
+       "found": true,
+       "sig_z": 26.01,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.06
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        2160
+       ],
+       "found": true,
+       "sig_z": 26.26,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.04
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2200,
+        3300
+       ],
+       "found": true,
+       "sig_z": 25.98,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.07
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        2160
+       ],
+       "found": true,
+       "sig_z": 24.34,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.04
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2200,
+        3300
+       ],
+       "found": true,
+       "sig_z": 24.94,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.06
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        3021
+       ],
+       "found": true,
+       "sig_z": 26.14,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.13
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        2121
+       ],
+       "found": true,
+       "sig_z": 26.18,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.07
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        1521
+       ],
+       "found": true,
+       "sig_z": 26.11,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.08
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        1966
+       ],
+       "found": true,
+       "sig_z": 24.53,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.6
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        1815
+       ],
+       "found": true,
+       "sig_z": 23.95,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.84
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        1728
+       ],
+       "found": true,
+       "sig_z": 23.18,
+       "how": "sweep",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0123,
+       "s": 3.25
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1620
+       ],
+       "found": true,
+       "sig_z": 25.86,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "found": true,
+       "sig_z": 22.67,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.61
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1350
+       ],
+       "found": true,
+       "sig_z": 24.7,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.91
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        566
+       ],
+       "found": true,
+       "sig_z": 20.01,
+       "how": "sweep",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0062,
+       "s": 2.78
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        2160
+       ],
+       "found": true,
+       "sig_z": 25.28,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.04
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        2160
+       ],
+       "found": true,
+       "sig_z": 25.27,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.04
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        2160
+       ],
+       "found": true,
+       "sig_z": 24.91,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.04
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        480
+       ],
+       "found": true,
+       "sig_z": 21.07,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        2030
+       ],
+       "found": false,
+       "sig_z": 5.97,
+       "how": "sweep",
+       "verified": false,
+       "via": "",
+       "ber": 0.4815,
+       "s": 10.69
+      }
+     },
+     "total_s": 28.0
+    }
+   },
+   "null": {
+    "found": false,
+    "sig_z": 5.02,
+    "verified": false
+   },
+   "s": 39.3
+  },
+  {
+   "id": "morocco-20250403-002",
+   "size": [
+    5568,
+    2601
+   ],
+   "methods": {
+    "riddlemark": {
+     "embed": {
+      "photo_id": "morocco-20250403-002",
+      "psnr": 42.12,
+      "k": 0.5,
+      "scale": 1.0,
+      "sig_ok": 0.963,
+      "pay_ok": 1.0,
+      "gains": [
+       1.0,
+       1.08
+      ]
+     },
+     "embed_s": 0.7,
+     "psnr_full": 42.12,
+     "ssim_full": 0.9967,
+     "psnr_2200_pre_encode": 42.09,
+     "ssim_2200_pre_encode": 0.99443,
+     "psnr_2200_avif": 40.81,
+     "avif_vs_source_psnr": 42.26,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        224
+       ],
+       "found": true,
+       "sig_z": 21.91,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0185,
+       "s": 0.02
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        224
+       ],
+       "found": true,
+       "sig_z": 21.77,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0247,
+       "s": 0.02
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        448
+       ],
+       "found": true,
+       "sig_z": 23.9,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0185,
+       "s": 0.02
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        448
+       ],
+       "found": true,
+       "sig_z": 24.29,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0062,
+       "s": 0.02
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        673
+       ],
+       "found": true,
+       "sig_z": 25.16,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        673
+       ],
+       "found": true,
+       "sig_z": 25.44,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "site 2200 avif": {
+       "group": "site",
+       "size": [
+        2200,
+        1028
+       ],
+       "found": true,
+       "sig_z": 26.92,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "site 2200 webp": {
+       "group": "site",
+       "size": [
+        2200,
+        1028
+       ],
+       "found": true,
+       "sig_z": 26.11,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "site 3200 avif": {
+       "group": "site",
+       "size": [
+        3200,
+        1495
+       ],
+       "found": true,
+       "sig_z": 28.22,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.05
+      },
+      "site 3200 webp": {
+       "group": "site",
+       "size": [
+        3200,
+        1495
+       ],
+       "found": true,
+       "sig_z": 27.12,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.05
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        673
+       ],
+       "found": true,
+       "sig_z": 28.22,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1028
+       ],
+       "found": true,
+       "sig_z": 26.01,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        673
+       ],
+       "found": true,
+       "sig_z": 24.37,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0062,
+       "s": 0.02
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1028
+       ],
+       "found": true,
+       "sig_z": 24.16,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        956
+       ],
+       "found": true,
+       "sig_z": 27.01,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.05
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        675
+       ],
+       "found": true,
+       "sig_z": 26.89,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        488
+       ],
+       "found": true,
+       "sig_z": 26.98,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        613
+       ],
+       "found": true,
+       "sig_z": 18.29,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0247,
+       "s": 0.78
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        565
+       ],
+       "found": true,
+       "sig_z": 21.55,
+       "how": "sweep",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0185,
+       "s": 3.34
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        539
+       ],
+       "found": true,
+       "sig_z": 22.49,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0185,
+       "s": 0.72
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        505
+       ],
+       "found": true,
+       "sig_z": 25.35,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "found": true,
+       "sig_z": 24.32,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0062,
+       "s": 0.95
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1351
+       ],
+       "found": true,
+       "sig_z": 23.43,
+       "how": "sweep",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0247,
+       "s": 2.9
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        566
+       ],
+       "found": true,
+       "sig_z": 24.96,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0062,
+       "s": 0.86
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        673
+       ],
+       "found": true,
+       "sig_z": 25.28,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0062,
+       "s": 0.02
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        673
+       ],
+       "found": true,
+       "sig_z": 25.96,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        673
+       ],
+       "found": true,
+       "sig_z": 23.25,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        150
+       ],
+       "found": true,
+       "sig_z": 16.73,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0926,
+       "s": 0.55
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        633
+       ],
+       "found": true,
+       "sig_z": 7.2,
+       "how": "sweep",
+       "verified": false,
+       "via": "",
+       "ber": 0.4321,
+       "s": 10.66
+      }
+     },
+     "total_s": 25.1
+    }
+   },
+   "null": {
+    "found": false,
+    "sig_z": 5.13,
+    "verified": false
+   },
+   "s": 36.0
+  },
+  {
+   "id": "australia-20260317-009",
+   "size": [
+    5279,
+    2246
+   ],
+   "methods": {
+    "riddlemark": {
+     "embed": {
+      "photo_id": "australia-20260317-009",
+      "psnr": 38.96,
+      "k": 0.5,
+      "scale": 1.0,
+      "sig_ok": 0.816,
+      "pay_ok": 1.0,
+      "gains": [
+       1.0,
+       1.31
+      ]
+     },
+     "embed_s": 0.6,
+     "psnr_full": 38.96,
+     "ssim_full": 0.99535,
+     "psnr_2200_pre_encode": 38.95,
+     "ssim_2200_pre_encode": 0.9903,
+     "psnr_2200_avif": 35.17,
+     "avif_vs_source_psnr": 33.89,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        204
+       ],
+       "found": true,
+       "sig_z": 19.08,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.65
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        204
+       ],
+       "found": true,
+       "sig_z": 19.54,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.62
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        408
+       ],
+       "found": true,
+       "sig_z": 22.06,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        408
+       ],
+       "found": true,
+       "sig_z": 21.39,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        613
+       ],
+       "found": true,
+       "sig_z": 22.78,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        613
+       ],
+       "found": true,
+       "sig_z": 22.48,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "site 2200 avif": {
+       "group": "site",
+       "size": [
+        2200,
+        936
+       ],
+       "found": true,
+       "sig_z": 23.56,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "site 2200 webp": {
+       "group": "site",
+       "size": [
+        2200,
+        936
+       ],
+       "found": true,
+       "sig_z": 23.17,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        613
+       ],
+       "found": true,
+       "sig_z": 23.54,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2200,
+        936
+       ],
+       "found": true,
+       "sig_z": 23.36,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        613
+       ],
+       "found": true,
+       "sig_z": 21.57,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2200,
+        936
+       ],
+       "found": true,
+       "sig_z": 21.89,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        872
+       ],
+       "found": true,
+       "sig_z": 23.73,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.06
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        617
+       ],
+       "found": true,
+       "sig_z": 23.5,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.04
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        446
+       ],
+       "found": true,
+       "sig_z": 23.46,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        558
+       ],
+       "found": true,
+       "sig_z": 21.74,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.71
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        514
+       ],
+       "found": true,
+       "sig_z": 20.47,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.85
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        491
+       ],
+       "found": true,
+       "sig_z": 19.13,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0185,
+       "s": 0.66
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        459
+       ],
+       "found": true,
+       "sig_z": 22.93,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "found": true,
+       "sig_z": 15.93,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0864,
+       "s": 0.51
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1350
+       ],
+       "found": true,
+       "sig_z": 15.2,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.1235,
+       "s": 0.89
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        565
+       ],
+       "found": true,
+       "sig_z": 22.05,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.61
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        613
+       ],
+       "found": true,
+       "sig_z": 22.14,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        613
+       ],
+       "found": true,
+       "sig_z": 22.38,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        613
+       ],
+       "found": true,
+       "sig_z": 22.01,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        136
+       ],
+       "found": true,
+       "sig_z": 15.53,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0247,
+       "s": 0.59
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        577
+       ],
+       "found": false,
+       "sig_z": 6.47,
+       "how": "sweep",
+       "verified": false,
+       "via": "",
+       "ber": 0.4815,
+       "s": 10.39
+      }
+     },
+     "total_s": 20.0
+    }
+   },
+   "null": {
+    "found": false,
+    "sig_z": 5.13,
+    "verified": false
+   },
+   "s": 31.2
+  },
+  {
+   "id": "athens-meteora-20250504-001",
+   "size": [
+    5550,
+    2377
+   ],
+   "methods": {
+    "riddlemark": {
+     "embed": {
+      "photo_id": "athens-meteora-20250504-001",
+      "psnr": 38.52,
+      "k": 0.5,
+      "scale": 1.0,
+      "sig_ok": 0.84,
+      "pay_ok": 1.0,
+      "gains": [
+       1.0,
+       1.25
+      ]
+     },
+     "embed_s": 0.6,
+     "psnr_full": 38.52,
+     "ssim_full": 0.99344,
+     "psnr_2200_pre_encode": 38.5,
+     "ssim_2200_pre_encode": 0.98886,
+     "psnr_2200_avif": 35.21,
+     "avif_vs_source_psnr": 34.5,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        206
+       ],
+       "found": true,
+       "sig_z": 19.62,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.55
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        206
+       ],
+       "found": true,
+       "sig_z": 20.39,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        411
+       ],
+       "found": true,
+       "sig_z": 22.42,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        411
+       ],
+       "found": true,
+       "sig_z": 22.24,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        617
+       ],
+       "found": true,
+       "sig_z": 23.08,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        617
+       ],
+       "found": true,
+       "sig_z": 22.86,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "site 2200 avif": {
+       "group": "site",
+       "size": [
+        2200,
+        942
+       ],
+       "found": true,
+       "sig_z": 23.49,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "site 2200 webp": {
+       "group": "site",
+       "size": [
+        2200,
+        942
+       ],
+       "found": true,
+       "sig_z": 23.3,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "site 3200 avif": {
+       "group": "site",
+       "size": [
+        3200,
+        1371
+       ],
+       "found": true,
+       "sig_z": 23.78,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.04
+      },
+      "site 3200 webp": {
+       "group": "site",
+       "size": [
+        3200,
+        1371
+       ],
+       "found": true,
+       "sig_z": 23.53,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.04
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        617
+       ],
+       "found": true,
+       "sig_z": 23.67,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2200,
+        942
+       ],
+       "found": true,
+       "sig_z": 23.29,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        617
+       ],
+       "found": true,
+       "sig_z": 21.85,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2200,
+        942
+       ],
+       "found": true,
+       "sig_z": 22.2,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        877
+       ],
+       "found": true,
+       "sig_z": 23.49,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.06
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        620
+       ],
+       "found": true,
+       "sig_z": 23.35,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.04
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        449
+       ],
+       "found": true,
+       "sig_z": 23.33,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        562
+       ],
+       "found": true,
+       "sig_z": 22.13,
+       "how": "sweep",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 3.29
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        518
+       ],
+       "found": true,
+       "sig_z": 21.36,
+       "how": "sweep",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 3.0
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        493
+       ],
+       "found": true,
+       "sig_z": 21.28,
+       "how": "sweep",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 2.96
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        462
+       ],
+       "found": true,
+       "sig_z": 22.89,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "found": true,
+       "sig_z": 19.23,
+       "how": "sweep",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0247,
+       "s": 2.72
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1349
+       ],
+       "found": true,
+       "sig_z": 17.57,
+       "how": "sweep",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0556,
+       "s": 2.96
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        566
+       ],
+       "found": true,
+       "sig_z": 22.45,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.62
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        617
+       ],
+       "found": true,
+       "sig_z": 22.75,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        617
+       ],
+       "found": true,
+       "sig_z": 22.78,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        617
+       ],
+       "found": true,
+       "sig_z": 22.43,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        137
+       ],
+       "found": true,
+       "sig_z": 17.7,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.5
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        579
+       ],
+       "found": false,
+       "sig_z": 5.93,
+       "how": "sync",
+       "verified": false,
+       "via": "",
+       "ber": 0.5864,
+       "s": 11.02
+      }
+     },
+     "total_s": 32.0
+    }
+   },
+   "null": {
+    "found": false,
+    "sig_z": 4.8,
+    "verified": false
+   },
+   "s": 41.9
+  },
+  {
+   "id": "mallorca-20250406-001",
+   "size": [
+    5534,
+    3601
+   ],
+   "methods": {
+    "riddlemark": {
+     "embed": {
+      "photo_id": "mallorca-20250406-001",
+      "psnr": 40.78,
+      "k": 0.5,
+      "scale": 1.0,
+      "sig_ok": 0.877,
+      "pay_ok": 1.0,
+      "gains": [
+       1.0,
+       1.25
+      ]
+     },
+     "embed_s": 0.9,
+     "psnr_full": 40.78,
+     "ssim_full": 0.99722,
+     "psnr_2200_pre_encode": 40.77,
+     "ssim_2200_pre_encode": 0.99401,
+     "psnr_2200_avif": 36.62,
+     "avif_vs_source_psnr": 34.34,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        312
+       ],
+       "found": true,
+       "sig_z": 18.34,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0123,
+       "s": 0.58
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        312
+       ],
+       "found": true,
+       "sig_z": 17.66,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0432,
+       "s": 0.58
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        625
+       ],
+       "found": true,
+       "sig_z": 24.26,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.04
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        625
+       ],
+       "found": true,
+       "sig_z": 23.15,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.07
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        937
+       ],
+       "found": true,
+       "sig_z": 25.28,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        937
+       ],
+       "found": true,
+       "sig_z": 24.84,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "site 2200 avif": {
+       "group": "site",
+       "size": [
+        2200,
+        1432
+       ],
+       "found": true,
+       "sig_z": 25.69,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.04
+      },
+      "site 2200 webp": {
+       "group": "site",
+       "size": [
+        2200,
+        1432
+       ],
+       "found": true,
+       "sig_z": 25.75,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.04
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        937
+       ],
+       "found": true,
+       "sig_z": 25.76,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1432
+       ],
+       "found": true,
+       "sig_z": 25.52,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.04
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        937
+       ],
+       "found": true,
+       "sig_z": 23.52,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1432
+       ],
+       "found": true,
+       "sig_z": 23.98,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        1323
+       ],
+       "found": true,
+       "sig_z": 25.72,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.07
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        932
+       ],
+       "found": true,
+       "sig_z": 25.68,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.05
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        672
+       ],
+       "found": true,
+       "sig_z": 25.76,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        852
+       ],
+       "found": true,
+       "sig_z": 23.79,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.83
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        788
+       ],
+       "found": true,
+       "sig_z": 22.59,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0062,
+       "s": 0.69
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        749
+       ],
+       "found": true,
+       "sig_z": 21.52,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.57
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        703
+       ],
+       "found": true,
+       "sig_z": 25.58,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "found": true,
+       "sig_z": 22.84,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.65
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1350
+       ],
+       "found": true,
+       "sig_z": 18.96,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0309,
+       "s": 0.92
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        566
+       ],
+       "found": true,
+       "sig_z": 24.27,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.79
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        937
+       ],
+       "found": true,
+       "sig_z": 24.81,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        937
+       ],
+       "found": true,
+       "sig_z": 24.79,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        937
+       ],
+       "found": true,
+       "sig_z": 24.09,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        208
+       ],
+       "found": true,
+       "sig_z": 16.7,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.037,
+       "s": 0.53
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        881
+       ],
+       "found": false,
+       "sig_z": 5.63,
+       "how": "sweep",
+       "verified": false,
+       "via": "",
+       "ber": 0.5062,
+       "s": 11.33
+      }
+     },
+     "total_s": 22.5
+    }
+   },
+   "null": {
+    "found": false,
+    "sig_z": 5.15,
+    "verified": false
+   },
+   "s": 32.6
+  },
+  {
+   "id": "hallstatt-feb-20250225-007",
+   "size": [
+    4032,
+    3024
+   ],
+   "methods": {
+    "riddlemark": {
+     "embed": {
+      "photo_id": "hallstatt-feb-20250225-007",
+      "psnr": 38.97,
+      "k": 0.5,
+      "scale": 1.0,
+      "sig_ok": 0.766,
+      "pay_ok": 1.0,
+      "gains": [
+       1.0,
+       1.4
+      ]
+     },
+     "embed_s": 0.6,
+     "psnr_full": 38.97,
+     "ssim_full": 0.9938,
+     "psnr_2200_pre_encode": 38.94,
+     "ssim_2200_pre_encode": 0.9907,
+     "psnr_2200_avif": 36.57,
+     "avif_vs_source_psnr": 37.85,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        360
+       ],
+       "found": true,
+       "sig_z": 17.72,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.52
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        360
+       ],
+       "found": true,
+       "sig_z": 17.95,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.58
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        720
+       ],
+       "found": true,
+       "sig_z": 20.0,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        720
+       ],
+       "found": true,
+       "sig_z": 19.24,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.71
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        1080
+       ],
+       "found": true,
+       "sig_z": 20.3,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        1080
+       ],
+       "found": true,
+       "sig_z": 19.64,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.64
+      },
+      "site 2200 avif": {
+       "group": "site",
+       "size": [
+        2200,
+        1650
+       ],
+       "found": true,
+       "sig_z": 20.57,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.04
+      },
+      "site 2200 webp": {
+       "group": "site",
+       "size": [
+        2200,
+        1650
+       ],
+       "found": true,
+       "sig_z": 20.27,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.04
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        1080
+       ],
+       "found": true,
+       "sig_z": 20.49,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1650
+       ],
+       "found": true,
+       "sig_z": 20.49,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.04
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        1080
+       ],
+       "found": true,
+       "sig_z": 19.38,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.68
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1650
+       ],
+       "found": true,
+       "sig_z": 19.57,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.68
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        1521
+       ],
+       "found": true,
+       "sig_z": 20.53,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.09
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        1071
+       ],
+       "found": true,
+       "sig_z": 20.39,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.05
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        771
+       ],
+       "found": true,
+       "sig_z": 20.45,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.04
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        982
+       ],
+       "found": true,
+       "sig_z": 17.6,
+       "how": "sweep",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 3.24
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        907
+       ],
+       "found": true,
+       "sig_z": 16.71,
+       "how": "sweep",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0062,
+       "s": 3.39
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        864
+       ],
+       "found": true,
+       "sig_z": 15.44,
+       "how": "sweep",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0062,
+       "s": 3.35
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        810
+       ],
+       "found": true,
+       "sig_z": 20.45,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "found": true,
+       "sig_z": 17.83,
+       "how": "sweep",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 3.1
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1350
+       ],
+       "found": true,
+       "sig_z": 15.83,
+       "how": "sweep",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0247,
+       "s": 2.8
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        566
+       ],
+       "found": true,
+       "sig_z": 17.44,
+       "how": "sweep",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0062,
+       "s": 2.85
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        1080
+       ],
+       "found": true,
+       "sig_z": 19.35,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.79
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        1080
+       ],
+       "found": true,
+       "sig_z": 19.61,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.73
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        1080
+       ],
+       "found": true,
+       "sig_z": 19.38,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.64
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        240
+       ],
+       "found": true,
+       "sig_z": 17.2,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.54
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        1016
+       ],
+       "found": false,
+       "sig_z": 5.2,
+       "how": "sweep",
+       "verified": false,
+       "via": "",
+       "ber": 0.5062,
+       "s": 8.77
+      }
+     },
+     "total_s": 38.4
+    }
+   },
+   "null": {
+    "found": false,
+    "sig_z": 5.25,
+    "verified": false
+   },
+   "s": 46.8
+  },
+  {
+   "id": "australia-20260320-005",
+   "size": [
+    3840,
+    2560
+   ],
+   "methods": {
+    "riddlemark": {
+     "embed": {
+      "photo_id": "australia-20260320-005",
+      "psnr": 51.19,
+      "k": 0.5,
+      "scale": 1.0,
+      "sig_ok": 0.924,
+      "pay_ok": 1.0,
+      "gains": [
+       1.0,
+       1.17
+      ]
+     },
+     "embed_s": 0.5,
+     "psnr_full": 51.19,
+     "ssim_full": 0.99708,
+     "psnr_2200_pre_encode": 50.73,
+     "ssim_2200_pre_encode": 0.99619,
+     "psnr_2200_avif": 47.34,
+     "avif_vs_source_psnr": 43.97,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        320
+       ],
+       "found": true,
+       "sig_z": 7.75,
+       "how": "fast",
+       "verified": true,
+       "via": "known-ids",
+       "ber": 0.2778,
+       "s": 2.63
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        320
+       ],
+       "found": true,
+       "sig_z": 7.46,
+       "how": "sweep",
+       "verified": false,
+       "via": "",
+       "ber": 0.3519,
+       "s": 10.67
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        640
+       ],
+       "found": true,
+       "sig_z": 20.0,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0309,
+       "s": 0.78
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        640
+       ],
+       "found": true,
+       "sig_z": 16.65,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.1049,
+       "s": 0.89
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        960
+       ],
+       "found": true,
+       "sig_z": 24.62,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        960
+       ],
+       "found": true,
+       "sig_z": 22.73,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "site 2200 avif": {
+       "group": "site",
+       "size": [
+        2200,
+        1467
+       ],
+       "found": true,
+       "sig_z": 26.86,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.04
+      },
+      "site 2200 webp": {
+       "group": "site",
+       "size": [
+        2200,
+        1467
+       ],
+       "found": true,
+       "sig_z": 24.98,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.04
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        960
+       ],
+       "found": true,
+       "sig_z": 27.76,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1467
+       ],
+       "found": true,
+       "sig_z": 26.05,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.04
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        960
+       ],
+       "found": true,
+       "sig_z": 18.47,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0432,
+       "s": 0.7
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2200,
+        1467
+       ],
+       "found": true,
+       "sig_z": 18.35,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0432,
+       "s": 0.89
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        1355
+       ],
+       "found": true,
+       "sig_z": 26.73,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.07
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        955
+       ],
+       "found": true,
+       "sig_z": 26.67,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.04
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        688
+       ],
+       "found": true,
+       "sig_z": 26.71,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        874
+       ],
+       "found": true,
+       "sig_z": 21.4,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0062,
+       "s": 0.74
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        807
+       ],
+       "found": true,
+       "sig_z": 19.98,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0247,
+       "s": 0.69
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        768
+       ],
+       "found": true,
+       "sig_z": 19.35,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.037,
+       "s": 0.73
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        720
+       ],
+       "found": true,
+       "sig_z": 24.78,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "found": true,
+       "sig_z": 24.69,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.55
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1350
+       ],
+       "found": true,
+       "sig_z": 23.51,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0123,
+       "s": 0.65
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        566
+       ],
+       "found": true,
+       "sig_z": 23.79,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.7
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        960
+       ],
+       "found": true,
+       "sig_z": 22.61,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0062,
+       "s": 0.02
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        960
+       ],
+       "found": true,
+       "sig_z": 22.72,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        960
+       ],
+       "found": true,
+       "sig_z": 18.73,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0309,
+       "s": 0.51
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        213
+       ],
+       "found": true,
+       "sig_z": 9.61,
+       "how": "fast",
+       "verified": true,
+       "via": "known-ids",
+       "ber": 0.2963,
+       "s": 0.64
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        902
+       ],
+       "found": false,
+       "sig_z": 5.03,
+       "how": "sweep",
+       "verified": false,
+       "via": "",
+       "ber": 0.4877,
+       "s": 9.44
+      }
+     },
+     "total_s": 34.6
+    }
+   },
+   "null": {
+    "found": false,
+    "sig_z": 5.03,
+    "verified": false
+   },
+   "s": 42.5
+  },
+  {
+   "id": "morocco-20250403-017",
+   "size": [
+    5374,
+    1669
+   ],
+   "methods": {
+    "riddlemark": {
+     "embed": {
+      "photo_id": "morocco-20250403-017",
+      "psnr": 40.48,
+      "k": 0.5,
+      "scale": 1.0,
+      "sig_ok": 0.945,
+      "pay_ok": 1.0,
+      "gains": [
+       1.0,
+       1.1
+      ]
+     },
+     "embed_s": 0.5,
+     "psnr_full": 40.48,
+     "ssim_full": 0.99536,
+     "psnr_2200_pre_encode": 40.45,
+     "ssim_2200_pre_encode": 0.99203,
+     "psnr_2200_avif": 39.28,
+     "avif_vs_source_psnr": 40.48,
+     "rows": {
+      "site 480 avif": {
+       "group": "site",
+       "size": [
+        480,
+        149
+       ],
+       "found": true,
+       "sig_z": 18.92,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0247,
+       "s": 0.56
+      },
+      "site 480 webp": {
+       "group": "site",
+       "size": [
+        480,
+        149
+       ],
+       "found": true,
+       "sig_z": 20.8,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.037,
+       "s": 0.02
+      },
+      "site 960 avif": {
+       "group": "site",
+       "size": [
+        960,
+        298
+       ],
+       "found": true,
+       "sig_z": 21.68,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0309,
+       "s": 0.02
+      },
+      "site 960 webp": {
+       "group": "site",
+       "size": [
+        960,
+        298
+       ],
+       "found": true,
+       "sig_z": 22.37,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0062,
+       "s": 0.02
+      },
+      "site 1440 avif": {
+       "group": "site",
+       "size": [
+        1440,
+        447
+       ],
+       "found": true,
+       "sig_z": 23.27,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "site 1440 webp": {
+       "group": "site",
+       "size": [
+        1440,
+        447
+       ],
+       "found": true,
+       "sig_z": 24.11,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "site 2200 avif": {
+       "group": "site",
+       "size": [
+        2200,
+        683
+       ],
+       "found": true,
+       "sig_z": 25.78,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "site 2200 webp": {
+       "group": "site",
+       "size": [
+        2200,
+        683
+       ],
+       "found": true,
+       "sig_z": 25.23,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "site 3200 avif": {
+       "group": "site",
+       "size": [
+        3200,
+        994
+       ],
+       "found": true,
+       "sig_z": 27.14,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.04
+      },
+      "site 3200 webp": {
+       "group": "site",
+       "size": [
+        3200,
+        994
+       ],
+       "found": true,
+       "sig_z": 26.18,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.04
+      },
+      "jpeg q85 (mid)": {
+       "group": "encode",
+       "size": [
+        1440,
+        447
+       ],
+       "found": true,
+       "sig_z": 27.26,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "recompress jpeg q70 (big avif)": {
+       "group": "recompress",
+       "size": [
+        2200,
+        683
+       ],
+       "found": true,
+       "sig_z": 24.71,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "recompress jpeg q50 (mid webp)": {
+       "group": "recompress",
+       "size": [
+        1440,
+        447
+       ],
+       "found": true,
+       "sig_z": 23.27,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0062,
+       "s": 0.02
+      },
+      "recompress webp60 > jpeg60": {
+       "group": "recompress",
+       "size": [
+        2200,
+        683
+       ],
+       "found": true,
+       "sig_z": 22.91,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "screenshot 1000css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        2037,
+        642
+       ],
+       "found": true,
+       "sig_z": 25.83,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.04
+      },
+      "screenshot 700css @2x, P3": {
+       "group": "screenshot",
+       "size": [
+        1437,
+        456
+       ],
+       "found": true,
+       "sig_z": 25.57,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.03
+      },
+      "screenshot 1000css @1x, P3": {
+       "group": "screenshot",
+       "size": [
+        1037,
+        331
+       ],
+       "found": true,
+       "sig_z": 24.91,
+       "how": "trim",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0062,
+       "s": 0.03
+      },
+      "crop 5% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1325,
+        407
+       ],
+       "found": true,
+       "sig_z": 14.79,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.1173,
+       "s": 0.81
+      },
+      "crop 10% asym > jpeg85": {
+       "group": "crop",
+       "size": [
+        1224,
+        375
+       ],
+       "found": true,
+       "sig_z": 21.07,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0247,
+       "s": 0.64
+      },
+      "crop centre 80% > jpeg85": {
+       "group": "crop",
+       "size": [
+        1152,
+        357
+       ],
+       "found": true,
+       "sig_z": 17.19,
+       "how": "sync",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0802,
+       "s": 0.88
+      },
+      "instagram 1080 wide": {
+       "group": "instagram",
+       "size": [
+        1080,
+        335
+       ],
+       "found": true,
+       "sig_z": 23.9,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "instagram 1:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1080
+       ],
+       "found": true,
+       "sig_z": 8.89,
+       "how": "sweep",
+       "verified": true,
+       "via": "known-ids",
+       "ber": 0.2284,
+       "s": 3.06
+      },
+      "instagram 4:5 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        1351
+       ],
+       "found": false,
+       "sig_z": 4.41,
+       "how": "sweep",
+       "verified": false,
+       "via": "",
+       "ber": 0.5123,
+       "s": 10.84
+      },
+      "instagram 1.91:1 crop": {
+       "group": "instagram",
+       "size": [
+        1080,
+        565
+       ],
+       "found": true,
+       "sig_z": 23.83,
+       "how": "sweep",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0123,
+       "s": 2.64
+      },
+      "brightness +6%, contrast +10%": {
+       "group": "other",
+       "size": [
+        1440,
+        447
+       ],
+       "found": true,
+       "sig_z": 24.04,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "gaussian blur 1px (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        447
+       ],
+       "found": true,
+       "sig_z": 24.63,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0,
+       "s": 0.02
+      },
+      "noise sigma 3 (mid)": {
+       "group": "other",
+       "size": [
+        1440,
+        447
+       ],
+       "found": true,
+       "sig_z": 21.04,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.0062,
+       "s": 0.02
+      },
+      "downscale to 320 wide, jpeg80": {
+       "group": "other",
+       "size": [
+        320,
+        99
+       ],
+       "found": true,
+       "sig_z": 10.74,
+       "how": "fast",
+       "verified": true,
+       "via": "viterbi",
+       "ber": 0.1481,
+       "s": 0.74
+      },
+      "rotate 1 deg + crop": {
+       "group": "other",
+       "size": [
+        1354,
+        421
+       ],
+       "found": true,
+       "sig_z": 7.3,
+       "how": "sweep",
+       "verified": false,
+       "via": "",
+       "ber": 0.5062,
+       "s": 9.84
+      }
+     },
+     "total_s": 32.9
+    }
+   },
+   "null": {
+    "found": false,
+    "sig_z": 5.34,
+    "verified": false
+   },
+   "s": 40.9
+  }
+ ]
+}

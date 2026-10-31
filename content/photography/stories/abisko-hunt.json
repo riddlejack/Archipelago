@@ -1,0 +1,83 @@
+{
+  "$comment": "Story A of the Abisko room, the hunt (brief: docs/photography-run/rooms/abisko.md), under the snowmobile frame. The site resolves each ledger entry from its declared source at build time (site/src/components/ledger/stories.ts); pipeline/conditions.py computes the conditions this file asks for into data/abisko-hunt.*.json. The snowmobile frame's EXIF is stripped, so every figure is taken at the headlamp photos of the same night (IMG_1285, phone, GPS and clock).",
+  "id": "abisko-hunt",
+  "title": "The hunt",
+  "photos": [
+    "abisko-20250324-013",
+    "abisko-20250320-003",
+    "abisko-20250320-002",
+    "abisko-20250320-001"
+  ],
+  "text_status": "approved",
+  "text": "Abisko, 20 March 2025. A photography guide took us out by snowmobile, about three miles east of the village and clear of its lights. We dug a way through the snow by headlamp to reach the trees he wanted, and waited. Then the sky went green.",
+  "text_source": {
+    "file": "docs/ideation/2026-10-01-abisko-review.verbatim.md",
+    "selection": "The orchestrator's draft from Jack's statement of October 1, 2026 (a photography tour with a guide; snowmobiles to a spot outside Abisko; digging by headlamp to get through into the wooded area the guide wanted), pending his approval. The distance is the great-circle distance from the night-one GPS point (IMG_1285, 68.34744 N 18.96394 E) to Abisko village as Wikidata Q321471 places it (68.34935 N 18.83130 E): 5.45 km, 3.38 miles, rounded to about three."
+  },
+  "ledger": [
+    {
+      "id": "kp",
+      "label": "Kp index",
+      "source": "gfz-kp",
+      "from": {
+        "data": "abisko-hunt.kp",
+        "entry": "kp"
+      },
+      "inline": "Kp {value} that night"
+    },
+    {
+      "id": "air-temperature",
+      "label": "Air temperature",
+      "source": "open-meteo",
+      "from": {
+        "data": "abisko-hunt.weather",
+        "entry": "air-temperature"
+      },
+      "inline": "{value}"
+    },
+    {
+      "id": "arctic-circle",
+      "label": "North of the Arctic Circle",
+      "source": "astronomy",
+      "from": {
+        "data": "abisko-hunt.astronomy",
+        "entry": "arctic-circle"
+      },
+      "inline": "{value}"
+    },
+    {
+      "id": "moon",
+      "label": "Moon",
+      "source": "astronomy",
+      "from": {
+        "data": "abisko-hunt.astronomy",
+        "entry": "moon"
+      },
+      "inline": "{value}"
+    }
+  ],
+  "conditions": [
+    {
+      "id": "kp",
+      "kind": "kp",
+      "photo": "abisko-20250320-003"
+    },
+    {
+      "id": "air-temperature",
+      "kind": "air-temperature",
+      "photo": "abisko-20250320-003",
+      "at": "capture",
+      "place": "at the night-one site east of the village"
+    },
+    {
+      "id": "arctic-circle",
+      "kind": "arctic-circle",
+      "photo": "abisko-20250320-003"
+    },
+    {
+      "id": "moon",
+      "kind": "moon",
+      "photo": "abisko-20250320-003"
+    }
+  ]
+}

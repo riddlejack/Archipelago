@@ -1,0 +1,114 @@
+---
+// Local preview harness for a story (T6). Not a site page: it exists only when
+// src/components/ledger/preview/preview.mjs injects the route /_preview/story/<id>/
+// into a build or dev server. It shows the story's photograph, the story as the
+// Story component renders it, and, in a panel marked as a harness, what the
+// resolver withheld and which media files are absent, so a reviewer can see why a
+// line is missing without the component itself printing it.
+import Story from '../Story.astro';
+import { displayable, srcset } from '../../../lib/content';
+import { currentMode, story, storyIds } from '../stories';
+
+export function getStaticPaths() {
+  return storyIds().map((id) => ({ params: { id } }));
+}
+
+const { id } = Astro.params as { id: string };
+const s = story(id);
+const mode = currentMode();
+const photo = displayable().find((p) => s.photos.includes(p.id)) ?? null;
+const largest = photo ? [...photo.renditions.sizes].sort((a, b) => b.w - a.w)[0] : null;
+const absent = s.media.filter((m) => !m.url);
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="robots" content="noindex" />
+    <title>Story preview: {s.title}</title>
+  </head>
+  <body>
+    <p class="harness-note">Story preview harness ({mode} build). Not a site page.</p>
+    <main>
+      {
+        photo && largest && (
+          <figure class="photo" style={`background:${photo.renditions.lqip_hex};aspect-ratio:${photo.width}/${photo.height}`}>
+            <picture>
+              <source type="image/avif" srcset={srcset(photo, 'avif')} sizes="(min-width: 900px) 760px, 100vw" />
+              <img
+                src={largest.webp}
+                srcset={srcset(photo, 'webp')}
+                sizes="(min-width: 900px) 760px, 100vw"
+                width={photo.width}
+                height={photo.height}
+                alt={photo.title ?? photo.place}
+              />
+            </picture>
+          </figure>
+        )
+      }
+      <Story story={s} mode={mode} />
+    </main>
+    <aside class="harness" data-harness>
+      <h2>Harness: not rendered by the story</h2>
+      <dl>
+        <dt>Text status</dt>
+        <dd data-harness-text-status>{s.text_status}{s.text_status === 'draft' ? '; a publish build leaves the text out' : ''}</dd>
+        <dt>Withheld ledger entries</dt>
+        {s.withheld.length === 0 ? <dd>none</dd> : s.withheld.map((w) => <dd data-harness-withheld={w.id}>{w.label}: {w.message}</dd>)}
+        <dt>Media not found</dt>
+        {absent.length === 0 ? <dd>none</dd> : absent.map((m) => <dd data-harness-absent={m.kind}>{m.kind}: content/photography/stories/{m.file}</dd>)}
+      </dl>
+    </aside>
+  </body>
+</html>
+
+<style is:global>
+  html,
+  body {
+    margin: 0;
+    background: #0c0c0d;
+    color: #ebe7e0;
+    color-scheme: dark;
+    -webkit-text-size-adjust: 100%;
+  }
+</style>
+
+<style>
+  main {
+    display: grid;
+    gap: 32px;
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 24px 16px 48px;
+  }
+  .photo {
+    margin: 0;
+  }
+  .photo img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .harness-note,
+  .harness {
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 8px 16px;
+    color: #8f8a82;
+    font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .harness {
+    padding-bottom: 48px;
+    border-top: 1px dashed #3a3834;
+  }
+  .harness h2 {
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .harness dd {
+    margin: 0 0 6px 16px;
+  }
+</style>

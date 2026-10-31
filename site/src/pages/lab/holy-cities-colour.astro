@@ -1,0 +1,221 @@
+---
+// Lab: Holy Cities, the room's last part. The passage "Coloured light" (the Sagrada Família's stained-glass light on
+// a dark floor), the ground behind the two rows of "Elsewhere", and the room's ending with its link to the next room.
+// Module: photography/holy-cities/_colour.ts (what is drawn from what, the sources and what is estimated:
+// _colour-data.ts). This page stands in for the room: an empty rail column, the photograph column, a screen of pale
+// ground above (the stand-in for the street's last ground, marked), the passage's track with its title, the section's
+// label and two rows from the site's own content with one band of open ground between them, the ending's track with
+// the link, and a lab colophon. The scene is one canvas fixed to the window under all of it.
+//   ?p=0..1 scrolls to that share of the passage, ?end=0..1 of the ending; ?t=<s> pins the clock;
+//   ?photo=<id> pins the photograph in view; ?tier=0..4; ?cam=x,eye,yaw,pitch,z0.
+import { content, srcset } from '../../lib/content';
+import { PHOTO, ROWS, type PhotoName } from '../photography/holy-cities/_room';
+import { COLOUR_SCREENS, COLOUR_ENDING, NEXT_ROOM_TITLE, NEXT_ROOM_HREF, COLOUR_FRAMES } from '../photography/holy-cities/_colour';
+
+const byId = new Map(content.photos.map((p) => [p.id, p]));
+const part = ROWS.find((p) => p.anchor === 'elsewhere')!;
+const rows = part.rows.map((names: readonly PhotoName[]) => {
+  const cells = names.map((n) => {
+    const p = byId.get(PHOTO[n])!;
+    const largest = [...p.renditions.sizes].sort((a, b) => b.w - a.w)[0];
+    return { id: p.id, alt: p.title ?? p.place, w: p.width, h: p.height, ar: p.width / p.height, hex: p.renditions.lqip_hex, srcset: srcset(p, 'webp'), src: largest.webp };
+  });
+  return { cells, sum: cells.reduce((a, c) => a + c.ar, 0) };
+});
+// the title's place and date, from the two frames themselves
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const frames = Object.keys(COLOUR_FRAMES).map((id) => byId.get(id)!);
+const days = [...new Set(frames.map((p) => p.time.corrected_local.slice(0, 10)))];
+if (days.length !== 1 || new Set(frames.map((p) => p.place)).size !== 1) throw new Error('colour lab: the two frames no longer share a day and a place');
+const kicker = `${Number(days[0].slice(8))} ${MONTHS[Number(days[0].slice(5, 7)) - 1]} ${days[0].slice(0, 4)} · ${frames[0].place}`;
+const clock = (id: string) => byId.get(id)!.time.corrected_local.slice(11, 16).replace(/^0/, '');
+const minute = clock('barcelona-20250310-001');
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="dark" />
+    <title>Holy Cities: coloured light (lab)</title>
+    <link rel="icon" href="data:," />
+    <style is:global>
+      html { background: rgb(226, 224, 217); } /* DAYLIGHT, _colour-data.ts; on the root only, so the fixed scene shows over it */
+      body { margin: 0; }
+      body { font: 400 14px/1.5 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif; color: #ebe7e0; }
+      astro-dev-toolbar { display: none !important; }
+      /* the scene: fixed to the window, under everything */
+      .colour-ground { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+      .room { --rail: clamp(240px, 15vw, 300px); position: relative; z-index: 1; display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); }
+      .rail, .scroll { min-width: 0; }
+      .from { height: 110vh; box-sizing: border-box; padding: 24px; color: #1c1915; }
+      .from p { margin: 0 0 12px; max-width: 62em; font: 600 12px/1.55 ui-sans-serif, system-ui, -apple-system, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; }
+      .pass { position: relative; }
+      /* The title: pinned over the floor's dark, light ink straight on it; nothing behind it. */
+      .pt-track { position: absolute; inset: 0; box-sizing: border-box; padding: 0 24px; pointer-events: none; }
+      .pt {
+        position: sticky; top: clamp(40px, 8vh, 104px);
+        max-width: min(372px, 18.6vw);
+        color: #f3efe7;
+        opacity: var(--k, 0);
+        visibility: hidden;
+        transition: opacity 200ms ease, visibility 0s linear 200ms;
+      }
+      .pt[data-live] { visibility: visible; transition: opacity 200ms ease, visibility 0s; }
+      @media (prefers-reduced-motion: reduce) { .pt, .pt[data-live], .next, .next[data-live] { transition: none; } }
+      .pt__heading { margin: 0 0 14px; font: 400 clamp(38px, 3.5vw, 70px)/1.02 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; letter-spacing: -0.01em; }
+      .pt__kicker { margin: 0 0 16px; font: 600 13px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif; letter-spacing: 0.12em; text-transform: uppercase; }
+      .pt__line { margin: 0; font: 500 clamp(16px, 1.02vw, 20px)/1.45 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; }
+      .pt__line + .pt__line { margin-top: 0.55em; }
+      .label { margin: 0; padding: 0 24px 14px; font: 600 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif; letter-spacing: 0.14em; text-transform: uppercase; color: #ebe7e0; }
+      .row { display: flex; align-items: flex-start; gap: 12px; box-sizing: border-box; width: 100%; margin: 12px 0 0; padding: 0 24px; }
+      .row__cell { flex: var(--grow) 1 0; min-width: 0; margin: 0; }
+      .row__cell img { display: block; width: 100%; height: auto; }
+      .band { height: 62vh; margin-top: 12px; }
+      .ending { position: relative; }
+      .next-track { position: absolute; inset: 0; pointer-events: none; }
+      .next {
+        position: sticky; top: 58vh; display: block; width: max-content; margin-left: clamp(24px, 30vw, 620px); padding: 14px 6px;
+        pointer-events: auto; text-decoration: none; color: #f3efe7;
+        opacity: 0; visibility: hidden; transition: opacity 700ms ease, visibility 0s linear 700ms, color 300ms ease;
+      }
+      .next[data-live] { opacity: 1; visibility: visible; transition: opacity 700ms ease, visibility 0s, color 300ms ease; }
+      .next__kicker { display: block; margin: 0 0 6px; font: 600 11px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif; letter-spacing: 0.14em; text-transform: uppercase; }
+      .next__title { display: block; font: 400 clamp(26px, 1.9vw, 38px)/1.1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; border-bottom: 1px solid transparent; }
+      .next:focus-visible { outline: 2px solid #f6f2ea; outline-offset: 8px; }
+      .next:hover .next__title, .next:focus-visible .next__title { border-bottom-color: currentColor; }
+      .colophon { box-sizing: border-box; min-height: 70vh; padding: 28px 24px 56px; color: #a8a39a; font: 400 12px/1.55 ui-sans-serif, system-ui, -apple-system, sans-serif; }
+      .colophon p { margin: 0 0 10px; max-width: 88ch; }
+      .colophon p:first-child { font-weight: 600; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: #ebe7e0; }
+      @media (max-width: 899px) {
+        .room { grid-template-columns: minmax(0, 1fr); }
+        .rail { display: none; }
+        .row, .pt-track, .label { padding-left: 16px; padding-right: 16px; }
+        .pt { max-width: 78vw; }
+        .next { margin-left: 16px; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="colour-ground" data-colour-ground></div>
+    <main class="room">
+      <aside class="rail" aria-hidden="true"></aside>
+      <div class="scroll">
+        <div class="from">
+          <p>Stand-in: the street's last ground, pale gravel under cloud, ends here (lab page only)</p>
+        </div>
+        <section class="pass" id="colour" aria-label="Coloured light: the way in" style={`height:${COLOUR_SCREENS * 100}vh`}>
+          <div class="pt-track">
+            <div class="pt" data-announce data-colour-title style="--k:0">
+              <h2 class="pt__heading">Coloured light</h2>
+              <p class="pt__kicker">{kicker}</p>
+              <p class="pt__line">This light is drawn live in JavaScript in the colours of my two photographs of it, falling from the side the sun was on at {minute} that day.</p>
+              <p class="pt__line">Move the pointer: the light leans toward it, the dust stirs, and the stone brightens where it rests. Click a dark part of the floor to light a candle.</p>
+            </div>
+          </div>
+        </section>
+        <section class="photos" id="elsewhere">
+          <p class="label">Elsewhere</p>
+          {rows.map((r, i) => (
+            <>
+              <div class="row" style={i === 0 ? 'margin-top:0' : undefined}>
+                {r.cells.map((c) => (
+                  <figure class="row__cell" style={`--grow: ${c.ar}`} data-photo={c.id}>
+                    <img src={c.src} srcset={c.srcset} sizes={`(max-width: 899px) 100vw, ${Math.round((c.ar / r.sum) * 84)}vw`} width={c.w} height={c.h} alt={c.alt} style={`background:${c.hex}`} />
+                  </figure>
+                ))}
+              </div>
+              {i === 0 && <div class="band" data-band aria-hidden="true"></div>}
+            </>
+          ))}
+        </section>
+        <section class="ending" id="ending" aria-label="The ending" style={`height:${COLOUR_ENDING * 100}vh`}>
+          <div class="next-track">
+            <a class="next" href={NEXT_ROOM_HREF} data-colour-next>
+              <span class="next__kicker">Next room</span>
+              <span class="next__title">{NEXT_ROOM_TITLE}</span>
+            </a>
+          </div>
+        </section>
+        <footer class="colophon" data-no-candle>
+          <p>Lab colophon (stand-in for the room's)</p>
+          <p>The floor, the columns' feet and the light are drawn. The plan, the columns' form and which side's glass is warm come from the Sagrada Família's own booklet on its interior; the nave's direction from OpenStreetMap; the sun from NOAA's equations for the minute of each photograph; the cloud from ERA5 through Open-Meteo (modelled: overcast at 12:02 and 12:37). The windows' tracery, the columns' widths and the floor's slabs are estimated.</p>
+        </footer>
+      </div>
+    </main>
+    <script>
+      import { mountColour, COLOUR_SCREENS, COLOUR_TITLE, COLOUR_LINK_AT, COLOUR_LAST_AT } from '../photography/holy-cities/_colour';
+
+      const host = document.querySelector<HTMLElement>('[data-colour-ground]')!;
+      const pass = document.querySelector<HTMLElement>('.pass')!;
+      const ending = document.querySelector<HTMLElement>('.ending')!;
+      const title = document.querySelector<HTMLElement>('[data-colour-title]')!;
+      const next = document.querySelector<HTMLElement>('[data-colour-next]')!;
+      const rail = document.querySelector<HTMLElement>('.rail')!;
+      const band = document.querySelector<HTMLElement>('[data-band]')!;
+      const images = [...document.querySelectorAll<HTMLImageElement>('[data-photo] img')];
+      const rowEls = [...document.querySelectorAll<HTMLElement>('.row')];
+      // text standing on the ground: the candles keep clear of it as they do of the photographs
+      const texts = [...document.querySelectorAll<HTMLElement>('.colophon p, .label, [data-colour-next]')];
+      const q = new URLSearchParams(location.search);
+
+      /** How far the top of the passage's track has come up from the window's foot, in screens. */
+      const way = () => (innerHeight - pass.getBoundingClientRect().top) / innerHeight;
+      /** How far through the ending's track the page is: 0 as its top reaches the window's foot, 1 as its foot does, and on past it. */
+      const end = () => Math.max(0, (innerHeight - ending.getBoundingClientRect().top) / ending.offsetHeight);
+      // the photograph in view: the row nearest the window's middle and within it the cell its passing has reached;
+      // none while the band between the rows is nearer the middle, or while no row is in view (the room's own
+      // caption logic takes this over when the scene is mounted there)
+      const photo = (): string | null => {
+        let best: string | null = null, bestD = Infinity;
+        for (const row of rowEls) {
+          const r = row.getBoundingClientRect();
+          if (r.bottom < innerHeight * 0.1 || r.top > innerHeight * 0.9) continue;
+          const mid = (r.top + r.bottom) / 2;
+          const d = Math.abs(mid - innerHeight / 2);
+          if (d < bestD) {
+            bestD = d;
+            const cells = [...row.querySelectorAll<HTMLElement>('[data-photo]')];
+            const along = Math.min(0.999, Math.max(0, (innerHeight * 0.9 - mid) / (innerHeight * 0.8)));
+            best = cells[Math.floor(along * cells.length)]?.dataset.photo ?? null;
+          }
+        }
+        const b = band.getBoundingClientRect();
+        if (b.bottom > 0 && b.top < innerHeight && Math.abs((b.top + b.bottom) / 2 - innerHeight / 2) < bestD) return null;
+        return best;
+      };
+      const box = (el: Element) => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
+      const colour = mountColour(host, {
+        passage: way,
+        ending: end,
+        photo,
+        clear: () => [...images, ...texts].map(box).filter((r) => r.bottom > -40 && r.top < innerHeight + 40 && r.right > r.left),
+        link: () => (end() > COLOUR_LAST_AT - 0.05 ? box(next) : null),
+        rail: () => rail.getBoundingClientRect().width,
+        onInks: (inks) => { document.body.dataset.inks = inks; },
+        feedGovernor: true,
+      });
+      (window as unknown as { __colour: typeof colour }).__colour = colour;
+
+      // the title and the link: in or out by the scroll's place, never left half way; the fades run on their own clock
+      let titleOn = false, nextOn = false;
+      const set = () => {
+        const s = way();
+        const on = s >= COLOUR_TITLE[0] && s <= COLOUR_TITLE[1];
+        if (on !== titleOn) { titleOn = on; title.style.setProperty('--k', on ? '1' : '0'); title.toggleAttribute('data-live', on); }
+        const n = end() >= COLOUR_LINK_AT;
+        if (n !== nextOn) { nextOn = n; next.toggleAttribute('data-live', n); }
+      };
+      set();
+      addEventListener('scroll', set, { passive: true });
+      addEventListener('resize', set);
+      for (const im of images) if (!im.complete) im.addEventListener('load', () => colour.relayout(), { once: true });
+
+      // debug: ?p= and ?end= scroll to a share of the passage or of the ending
+      const go = (y: number) => requestAnimationFrame(() => scrollTo(0, Math.max(0, y)));
+      if (q.has('p')) go(pass.offsetTop - innerHeight + Number(q.get('p')) * COLOUR_SCREENS * innerHeight);
+      else if (q.has('end')) go(ending.offsetTop - innerHeight + Number(q.get('end')) * ending.offsetHeight);
+    </script>
+  </body>
+</html>

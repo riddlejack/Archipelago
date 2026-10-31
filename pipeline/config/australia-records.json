@@ -1,0 +1,123 @@
+{
+  "_readme": [
+    "The Australia room's records, read by pipeline/australia_records.py. Points as in records.json (a photo id, or a file's own EXIF GPS); no measured value is typed here. Hours are local.",
+    "coast.point: the GPS of a companion's phone photo on Gibson Steps beach at 13:47 (IMG_1309). mountains.point: the GPS of Jack's phone photo at Wentworth Falls at 16:28 (IMG_4263).",
+    "cloud.observations and cloud.finding are the investigation's notes (October 1, 2026), written by the foundation executor; the numbers they cite are in the fetched responses."
+  ],
+  "tz": "Australia/Melbourne",
+  "tz_mountains": "Australia/Sydney",
+  "coast": {
+    "day": "2026-03-17",
+    "from_h": 12,
+    "to_h": 18,
+    "point": {
+      "file": "@exports/australia/phone-references/IMG_1309__EC81C7E0.jpg",
+      "note": "a companion's phone photo on Gibson Steps beach, 13:47"
+    },
+    "tide_note": "No openly licensed tide prediction for Port Campbell was found: the Bureau of Meteorology's tide predictions are Crown copyright without an open licence, and its pages refuse scripted requests (HTTP 403). The modelled sea level (Open-Meteo Marine, sea_level_height_msl) is the only tide record."
+  },
+  "mountains": {
+    "day": "2026-03-19",
+    "from_h": 12,
+    "to_h": 22,
+    "point": {
+      "file": "@exports/australia/IMG_4263__00716431.heic",
+      "note": "Jack's phone photo at Wentworth Falls, 16:28"
+    }
+  },
+  "cloud": {
+    "archive_models": [
+      "ecmwf_ifs",
+      "era5",
+      "era5_seamless"
+    ],
+    "forecast_models": [
+      "ecmwf_ifs025",
+      "gfs_seamless",
+      "icon_seamless",
+      "jma_seamless",
+      "gem_seamless",
+      "meteofrance_seamless",
+      "bom_access_global"
+    ],
+    "satellite": [
+      {
+        "layer": "MODIS_Terra_CorrectedReflectance_TrueColor",
+        "pass": "Terra, morning pass (about 10:30 local solar time, near noon AEDT)",
+        "reading": "low cloud over the coast and inland around the photographs' point"
+      },
+      {
+        "layer": "VIIRS_SNPP_CorrectedReflectance_TrueColor",
+        "pass": "Suomi NPP, afternoon pass (about 13:30 local solar time, near 3 pm AEDT)",
+        "reading": "the coast clear; fair-weather cumulus in streets a few miles inland and offshore"
+      },
+      {
+        "layer": "VIIRS_NOAA20_CorrectedReflectance_TrueColor",
+        "pass": "NOAA-20, afternoon pass (near 3 pm AEDT)",
+        "reading": "the coast at Gibson Steps clear; cumulus inland, one small cloud just offshore to the west"
+      },
+      {
+        "layer": "VIIRS_NOAA21_CorrectedReflectance_TrueColor",
+        "pass": "NOAA-21, afternoon pass (near 3 pm AEDT)",
+        "reading": "the coast clear; cumulus inland"
+      },
+      {
+        "layer": "MODIS_Aqua_CorrectedReflectance_TrueColor",
+        "pass": "Aqua, afternoon pass",
+        "reading": "the coastal strip clear; cumulus inland to the east"
+      }
+    ],
+    "observations": "Bureau of Meteorology station observations (Warrnambool, Cape Otway) could not be read: bom.gov.au refuses scripted requests (HTTP 403), and its station data is Crown copyright rather than openly licensed. The companion phones' frames between 13:40 and 13:49 (GPS time 02:40 to 02:49 UTC) show a clear blue sky over Gibson Steps with small cumulus low on the horizon.",
+    "finding": "The 90 to 98% is all low cloud, and it comes from one model: ECMWF IFS (the Open-Meteo archive's default, a 9 km cell centred about 3 miles inland of the beach) keeps a sheet of morning stratus over its cell all afternoon, then drops it to 22% at 5 pm. Its own radiation does not agree with an overcast: direct sunlight 250 to 380 W/m² and the full hour of sunshine in every hour from noon to 6 pm. ERA5 gives 65 to 73% low cloud; ICON 47 to 85%; GFS, GEM, JMA and Météo-France 0 to 15% from 1 pm, with 730 to 830 W/m² of global radiation at 2 to 3 pm, which is clear-sky sunlight for the sun's height. The satellites settle it: the morning pass shows low cloud over the coast, the afternoon passes show the coastal strip clear with fair-weather cumulus streets a few miles inland. The morning stratus burned off before the photographs; the ECMWF cell, partly over land, kept it and also caught the inland cumulus. The photographs win: cloud is neither drawn nor stated."
+  },
+  "clock": {
+    "camera": "NIKON D7500",
+    "camera_tag": "every D7500 frame of the trip carries OffsetTimeOriginal +01:00 (the camera set to Central European Time)",
+    "rule": "local time (AEDT, UTC+11) = camera time + 10 h; equivalently, the camera's own +01:00 tag already gives the right UTC, so the offset to apply is 0 s",
+    "checks": [
+      {
+        "camera_frame": "Untitled-29 (the gull)",
+        "camera_time": "2026-03-17 03:47:26 +01:00",
+        "utc": "02:47:26Z",
+        "phone": "IMG_1309, a companion's iPhone 17, GPS time 02:47:15Z on Gibson Steps beach",
+        "delta_s": 11,
+        "also": "IMG_8252, the same companion photographing Jack hunched over the camera at the gull, 13:47:59 local in Apple Photos (no EXIF in the local preview)"
+      },
+      {
+        "camera_frame": "Untitled-20",
+        "camera_time": "2026-03-17 05:26:32 +01:00",
+        "utc": "04:26:32Z",
+        "phone": "IMG_0934, a companion's iPhone 17 showing Jack on a friend's shoulders taking a photograph, 15:26:43 +11:00 (phone clock; no GPS in the shared copy)",
+        "delta_s": -11
+      },
+      {
+        "camera_frame": "Untitled-27 (the opener)",
+        "camera_time": "2026-03-17 04:21:33 +01:00",
+        "utc": "03:21:33Z",
+        "phone": "IMG_8260 and IMG_8261, GPS time 03:18:57Z and 03:19:02Z at the Twelve Apostles lookout",
+        "delta_s": null,
+        "note": "not the same moment: the camera frame is 2.5 minutes after the phone fixes at the lookout, which places it there but does not time it"
+      },
+      {
+        "camera_frame": "Untitled-10 (last coast frame)",
+        "camera_time": "2026-03-17 06:57:10 +01:00",
+        "utc": "05:57:10Z",
+        "phone": "IMG_0973, a companion's iPhone 17, 16:56:41 +11:00 (phone clock)",
+        "delta_s": 29,
+        "note": "the phone photograph is from the same stop, not of the same moment"
+      }
+    ],
+    "blue_mountains_day": "Jack's own phone frames at the falls carry GPS date and time 2026-03-19 05:28:38Z (IMG_4263) and 06:47:33Z (IMG_4264), at 33.727° S, 150.375° E: 4:28 pm and 5:47 pm AEDT on 19 March. The D7500 frames Untitled-9 and Untitled-8 read 2026-03-19 07:01 and 08:29 +01:00, i.e. 5:01 pm and 6:29 pm AEDT on 19 March. The Blue Mountains day is 19 March.",
+    "anchor_rule": "The pipeline's iPhone-anchor search (time.py) does not accept an offset for this trip: its best hypothesis, +32m49s with 15 anchors in 5 sessions, has a rival with 13 at +10m, short of the 2x the rule needs, because the companions' phones photographed through the whole afternoon. The checks above pair frames with phone photographs of the same moment by content, which the rule cannot. The manual entry overrides it for this trip.",
+    "proposed_entry": {
+      "trip": "australia",
+      "model": "NIKON D7500",
+      "make": "NIKON CORPORATION",
+      "offset_applied_s": 0,
+      "basis": "The camera was set to CET and wrote +01:00 on every frame; read through that tag its frames agree with the companions' phone photographs of the same moments to within 11 to 29 s (the gull, Gibson Steps beach; Untitled-20 and the shoulders photograph). Local time is the camera time plus ten hours.",
+      "confirmed_by": "Jack",
+      "confirmed_on": "2026-10-01",
+      "status": "written to clock-offsets.json on 2026-10-01: Jack told the orchestrator in chat to use the phone data to establish the times"
+    }
+  }
+}
