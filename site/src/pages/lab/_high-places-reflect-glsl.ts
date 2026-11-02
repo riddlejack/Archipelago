@@ -547,19 +547,20 @@ const TRAIL = typeof location === 'undefined' || new URLSearchParams(location.se
 /** where the visitor's pointer rests (window px), while it is a mouse's and over the page */
 let rest: { x: number; y: number } | null = null;
 let restRaf = 0;
-/** The sound's cue (sound/cue.ts; nothing unless sound is on): the visitor's pointer moving over the water, at its
- *  speed in window px a second over the page (so a page scrolled under a resting pointer counts, as its line in the
- *  water does), and a stone where they press. Only the visitor's: the ghost's hand goes through oneGhost. */
+/** The sound's cue (sound/cue.ts; nothing unless sound is on): the visitor's pointer moving in the water, at its own
+ *  speed in window px a second, and a stone where they press. Only the pointer's own moves: a page scrolled under a
+ *  resting pointer draws its line in the water (above) but is not heard (Jack, November 2, 2026: "It's supposed to
+ *  line up with when your cursor is actually splashing around in the water"). Only the visitor's: the ghost's hand
+ *  goes through oneGhost. */
 let skimAt: { x: number; y: number; t: number } | null = null;
-const skim = (p: OnePoint | null, x: number, y: number, trail: boolean) => {
+const skim = (p: OnePoint | null, x: number, y: number) => {
   if (!p) {
     skimAt = null;
     return;
   }
   const t = performance.now();
-  const py = y + window.scrollY;
-  if (skimAt && t - skimAt.t < 150 && t > skimAt.t) cue('lake-skim', { speed: (Math.hypot(x - skimAt.x, py - skimAt.y) * 1000) / (t - skimAt.t), trail });
-  skimAt = { x, y: py, t };
+  if (skimAt && t - skimAt.t < 150 && t > skimAt.t) cue('lake-skim', { speed: (Math.hypot(x - skimAt.x, y - skimAt.y) * 1000) / (t - skimAt.t) });
+  skimAt = { x, y, t };
 };
 const onMove = (e: PointerEvent) => {
   if (e.screenX === sx && e.screenY === sy) return;
@@ -568,7 +569,7 @@ const onMove = (e: PointerEvent) => {
   rest = e.pointerType === 'mouse' ? { x: e.clientX, y: e.clientY } : null;
   const p = pointOf(e, false);
   if (step(mine, p, e.clientX, e.clientY)) found = true;
-  skim(p, e.clientX, e.clientY, false);
+  skim(p, e.clientX, e.clientY);
 };
 const onDown = (e: PointerEvent) => {
   if (e.button !== 0) return;
@@ -589,7 +590,6 @@ const scrolled = () => {
   if (!rest) return;
   const p = pointOf(pointerAt(rest.x, rest.y), false);
   if (step(mine, p, rest.x, rest.y)) found = true;
-  skim(p, rest.x, rest.y, true);
 };
 const onScroll = () => {
   if (!restRaf && rest) restRaf = requestAnimationFrame(scrolled);
