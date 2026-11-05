@@ -22,7 +22,8 @@ export const INTROS = {
   'high-places': { from: 'high-places 6403.41,2464.86,2956.71 h66.6 p-18.0 f30', to: 'high-places 1994.99,57.47,681.07 h64.7 p-1.1 f30', secs: 4 },
   // `via`: eyes the flight passes between his two, where his straight line between them would go through the island
   // (the path is a centripetal Catmull-Rom through every key: flight-path.mjs); his start and end stay as he gave them
-  'sand-to-sea': { from: 'sand-to-sea -1321.29,1293.07,-303.81 h-91.8 p-36.4 f30', to: 'sand-to-sea -302.51,219.86,-224.03 h-92.5 p-11.5 f30', secs: 4 },
+  // (its end his November 5 view, the same eye turned a little left and up: October 29's was 'h-92.5 p-11.5')
+  'sand-to-sea': { from: 'sand-to-sea -1321.29,1293.07,-303.81 h-91.8 p-36.4 f30', to: 'sand-to-sea -302.51,219.86,-224.03 h-93.8 p-9.3 f30', secs: 4 },
   abisko: { from: 'abisko -93.16,136.78,259.96 h-19.1 p-24.7 f32', to: 'abisko 4.99,2.87,54.91 h-2.9 p-9.1 f32', secs: 4 },
   // his straight line went through the headland's scanned rock beside his end view (cliff B, 2.45 to 2.9 s); bent west
   // through the gap between the stack and the headland's wall and down its west face, at least 6.6 m from any mesh
