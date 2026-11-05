@@ -7,8 +7,9 @@
 // 3. Each of the six islands and six rooms, reached by its address (no activation carried): the speaker shows on;
 //    before any gesture the context is made (when the page is idle) but suspended, and the place's recordings are
 //    already fetched; a scroll does not start it; the first click does. Then its sound, tapped at the mix's end and
-//    measured by ffmpeg (EBU R128): each bed at its main passages between -34 and -23 LUFS, a quiet passage between
-//    -42 and -28; the touches (Elevation's hand in the water, Holy Cities' candle) with a loudest momentary between
+//    measured by ffmpeg (EBU R128), with the pointer off the photographs (a room's sound follows the photograph it
+//    names, and the one under the pointer is named first): each bed at its main passages between -34 and -23 LUFS,
+//    a quiet passage between -42 and -28; the touches (Elevation's hand in the water, Holy Cities' candle) with a loudest momentary between
 //    -32 and -14, and Elevation silent while the pointer rests. A lost focus fades it out and back.
 // 4. The first touch is heard: Elevation reached by its address, the pointer moved over the water, and the first
 //    click on it (the gesture that starts the sound) drops a stone that is heard (the cue waited for the context).
@@ -37,7 +38,9 @@ const waitFor = async (expr, ms = 60000) => {
   while (Date.now() - t < ms) { if ((await ev(expr)) === true) return true; await sleep(250); }
   throw new Error(`timed out: ${expr}`);
 };
-const move = (x, y) => page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+let pointerAt = [0, 0];
+const move = (x, y) => { pointerAt = [x, y]; return page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }); };
+const onPhoto = () => ev(`!!document.elementFromPoint(${pointerAt[0]}, ${pointerAt[1]})?.closest('figure[data-photo]')`);
 const click = async (x, y) => {
   await move(x, y);
   await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
@@ -192,12 +195,28 @@ for (const p of PLACES) {
   await sleep(p.settle ?? 1500);
   for (const [what, sel, frac, kind] of p.at ?? []) {
     if (sel && !(await scrollTo(sel, frac))) { check(p.name, `${what}: ${sel} is on the page`, false); continue; }
-    await sleep(3500);
+    // The pointer is taken off the photographs before a passage is measured. A room names the photograph under the
+    // pointer (hover) over the largest in view, and its sound follows the named one: Abisko's day plays that
+    // photograph's recorded wind. The first click leaves the pointer near the top of the window, and after the jump
+    // to #day it rested on the calm photograph there (abisko-20250321-009, 0.84 m/s; the day at -36.2 LUFS) rather
+    // than the one in view (-010, 3.5 m/s; -26.0). Until November 5 the ice's call, held fixed on its card at the top
+    // after such a jump, stood under the pointer and hid the photograph from it; 1612e30e (Jack: the call must not
+    // follow the scroll) left the call in its own section. The pointer goes out of the window, as a visitor's does
+    // who came by a link: the page's own ground in Abisko's day is the ice, where a resting pointer cracks it (a
+    // dwell, heard in the capture).
+    await sleep(1200);
+    let moved = '';
+    if (await onPhoto()) {
+      await move(-5, -5);
+      moved = '; the pointer taken off a photograph, out of the window';
+    }
+    await sleep(2300);
     const L = await measure(6);
     const w = p.debug ? await ev(`window.${p.debug} && JSON.stringify(window.${p.debug}(), (k, v) => typeof v === 'number' ? Math.round(v * 100) / 100 : v)`) : '';
+    const named = await ev(`document.querySelector('.room[data-active]')?.dataset.active ?? ''`);
     levels.push([p.name, what, L]);
     const [lo, hi] = kind === 'quiet' ? [-42, -28] : [-34, -23];
-    check(p.name, `${what}: ${kind === 'quiet' ? 'quiet, under the main passages' : 'its bed plays at the common level'}`, L && L.I >= lo && L.I <= hi && L.peak < -1, `${fmt(L)}${w ? `; ${w}` : ''}`);
+    check(p.name, `${what}: ${kind === 'quiet' ? 'quiet, under the main passages' : 'its bed plays at the common level'}`, L && L.I >= lo && L.I <= hi && L.peak < -1, `${fmt(L)}${named ? `; ${named}` : ''}${moved}${w ? `; ${w}` : ''}`);
   }
   if (p.lake) {
     // Elevation: silent while the pointer rests; a hand moving through the water is heard
