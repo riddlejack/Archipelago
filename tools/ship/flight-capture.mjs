@@ -176,7 +176,12 @@ async function capture() {
     // the clock taken over; the island warmed at the first pose
     const set = (p) => `__island.setPose(${JSON.stringify({ eye: p.eye.map((x) => Math.round(x * 1e4) / 1e4), heading: Math.round(p.heading * 1e4) / 1e4, pitch: Math.round(p.pitch * 1e4) / 1e4, fov: Math.round(p.fov * 1e4) / 1e4 })})`;
     const stepMs = 1000 / FPS;
+    // the clock taken over, then one real frame drawn (a small screenshot), as fallback-capture.mjs's startClock
+    // (b16939a8): headless Chrome makes no frame until something asks, so the engine's animation frame asked for before
+    // the clock was taken waited for the first screenshot, the warm steps ran nothing, frame 0 was the frame drawn
+    // before the clock was taken and frame 1's step took the engine's capped 0.1 s of island time
     await page.ev('__fc.start()');
+    await page.send('Page.captureScreenshot', { format: 'jpeg', quality: 10, clip: { x: 0, y: 0, width: 8, height: 8, scale: 1 } });
     const [i0, i1] = SPLICE ?? [0, path.frames.length - 1];
     if (SPLICE && (path.frames.length !== WAS.frames.length || i1 >= path.frames.length)) throw new Error(`the path has ${path.frames.length} frames (the master ${WAS.frames.length}): ${i0}-${i1}?`);
     await page.ev(set(path.frames[i0]));
