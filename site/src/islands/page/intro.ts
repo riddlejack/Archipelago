@@ -5,9 +5,15 @@
 // frame by frame at max detail from a view of the whole island to the view live control starts from) opens on the
 // film's first frame (its sketch until the frame is decoded), in place of its poster, on every arrival (the address,
 // the strip, the arrows). The island loads and mounts unseen under it, at the film's last pose (endLine: page.ts puts
-// it in the def's start view), its rig locked. THE START: the film plays once the island's load estimate
-// (load-estimate.ts, from its measured profile in ./load-profiles.json) says what is left is no more than the flight,
-// or at once when the island is already up; so it ends as the island is ready. THE HAND-OVER at its last frame: the
+// it in the def's start view), its rig locked. THE START (November 5): the film plays once the island is up, its
+// build done, so nothing of the build runs under it. (Until then it played once the island's load estimate,
+// load-estimate.ts from ./load-profiles.json, said what was left was no more than the flight, so it ended as the island
+// was ready; `?introstart=estimate` keeps that. Measured headless at his window, cold, unthrottled, every island twice:
+// the island's shader modules and pipelines made under the film on the GPU process's main thread cost it 14 frames of
+// 240 on average and a 'waiting' stall of up to 0.1 s in 8 of 12 runs; started at up, 0.6 frames and no stall in 12.
+// The island also comes up sooner with no film decoding beside its build, so the flight's start at up added 1.1 s to the
+// time to the keys on average, 0.1 to 2.2 s.) Jack's rule, October 28: it starts "once we know that once the intro
+// flight ends, they will be able to move around on the island and it won't continue to load". THE HAND-OVER at its last frame: the
 // island's own clock and what it keeps with it set to the film's at that frame (handle.setClock: the ferry, the
 // morning's light), the eye set to the last pose exactly, one frame drawn, and the film's layer, holding its last
 // frame, fades out over the live canvas (XFADE_MS); then the rig is unlocked and the keys come up (the page's `live`).
@@ -21,8 +27,22 @@
 // process's main thread from the film's own frames. Measured headless at his window and 1440 x 900 (both at 2), cold,
 // every island (tools/page-checks/intro.mjs --watch 3000): the longest frame in the 3 s after the hand-over was over
 // half a second in 14 of 36 runs before (Abisko 0.8 to 2.8 s, Mallorca to 1.6, Australia to 1.7), and at most 0.33 s
-// in 60 runs after (median 50 ms). What still costs the film frames on a cold load is the island's own build under it
-// (its shader modules and pipelines made on the GPU process's main thread, 30 to 80 ms each).
+// in 60 runs after (median 50 ms). What then still cost the film frames on a cold load was the island's own build
+// under it (its shader modules and pipelines made on the GPU process's main thread, 30 to 80 ms each): THE START.
+// SLOW LINKS (November 5; Jack: "What if they're on crappy Wi-Fi?"). The film shares the link with the island's own
+// files, so every byte of it still to come holds the island up by that byte's time on the link; and a film that comes
+// after the island is given up at the island's arrival anyway (FILM_GRACE_MS), having slowed it down. So from PACE_MS
+// after it was asked for, while it cannot play through and the island is not up, what is left of it (the share not yet
+// buffered) over the link's rate since the arrival (every finished file's bytes and the film's so far) is the time it
+// would still cost; over FILM_COST_MS it is given up there and then: its first frame stays as a still (drawn into a
+// canvas in its place), its download stops, and the island comes up over the still as over a poster, at the film's
+// last pose. A fast link has the film through before PACE_MS and is never judged. Measured headless on a
+// Cloudflare-shaped server (tools/page-checks/tserve.mjs, one shared link, 40 ms) at his window, cold: at 25 Mbit/s the
+// keys came up at 7.3, 13.1, 11.6, 11.2, 5.5 and 9.7 s (Mallorca, Abisko, High places, Australia, Holy Cities, Wyoming)
+// where they came up at 8.2, 13.6, 18.1, 18.5, 5.9 and 12.0 (Abisko's 6.6 MB film still plays; the others' films had
+// come too late to play, or after the island and then held it 4 s more); at 10 Mbit/s 13.5, 16.2, 24.0, 19.9, 5.6 and
+// 20.0 s where they were 17.2, 23.3, 36.1, 27.5, 7.0 and 25.4. At 100 Mbit/s, 20 ms, all but Holy Cities' and Wyoming's
+// films (26 and 54 MB) play.
 // A key, a click or a drag on the island skips: straight to live if the island is up (SKIP_MS), else to the film's last
 // frame, held with the loading line until it is. The page's door (Enter, by key or by a click on the room's words) and
 // About's match take the island from the film the same way, at once (giveWay, November 3). A film that will not play
@@ -41,7 +61,8 @@
 // intro; the island comes up as before.
 //
 // Lab: `?introhold=<ms>` holds the film's last frame that long before the hand-over (tools/page-checks/intro.mjs
-// photographs it against the live island); `?introfilm=<file>` takes that film; `?introstart=now` plays at once.
+// photographs it against the live island); `?introfilm=<file>` takes that film; `?introstart=now` plays at once;
+// `?introstart=estimate` the start by the load estimate, as before November 5 (THE START).
 //
 // NOT PLAYED: under `?intro=0`; under reduced motion or save-data; on a phone (the page's picture stands in);
 // for an island with no intro; under automation (navigator.webdriver) unless `?intro=film` asks, so the page checks'
@@ -84,6 +105,10 @@ const SKIP_MS = 300;
 const FILM_GRACE_MS = 1000;
 /** How often the start rule looks at the estimate, ms. */
 const LOOK_MS = 100;
+/** SLOW LINKS: the film's cost is judged from this long after it was asked for, ms... */
+const PACE_MS = 1000;
+/** ...and given up when what is left of it would hold the island up longer than this, ms. */
+const FILM_COST_MS = 1500;
 /** Under the film, the island draws a frame this often, ms (UNDER THE FILM). */
 const UNDER_MS = 250;
 const PHONE = '(max-width: 719px)';
@@ -120,6 +145,7 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
   const holdMs = Math.max(0, Number(q.get('introhold')) || 0);
   const asked = q.get('introfilm');
   const now = q.get('introstart') === 'now';
+  const atUp = !now && q.get('introstart') !== 'estimate';
   const probe = document.createElement('video');
   const plays = (mime: string): boolean => probe.canPlayType(mime) !== '';
   // the display's period, measured once (a window moved to another screen keeps it for the visit)
@@ -151,6 +177,9 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
     timer: number;
     /** the island's loop paused under the film: the slow frames' timer (UNDER THE FILM), 0 when not */
     under: number;
+    /** when the film was asked for (the page's clock), and whether it was given up for its pace (SLOW LINKS) */
+    askedAt: number;
+    slow: boolean;
   } | null = null;
 
   /** The island's own loop again (the hand-over, a cancel). */
@@ -233,15 +262,57 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
     settle();
   };
 
-  /** THE START: the film plays once the estimate says the island will be ready by its end, or the island is up. */
+  /** SLOW LINKS: whether what is left of the film would hold the island up longer than FILM_COST_MS. */
+  const behind = (c: NonNullable<typeof cur>, v: HTMLVideoElement, t: number): boolean => {
+    if (t - c.askedAt < PACE_MS || !c.film || now) return false;
+    const have = v.buffered.length > 0 && Number.isFinite(v.duration) && v.duration > 0 ? Math.min(1, v.buffered.end(v.buffered.length - 1) / v.duration) : 0;
+    // the link's rate since the arrival: every file finished over the network, and the film's bytes so far
+    let net = have * c.film.bytes;
+    for (const f of performance.getEntriesByType('resource') as unknown as Fetched[]) if (f.responseEnd >= c.t0 && f.transferSize > 0) net += f.transferSize;
+    const rate = net / Math.max(0.05, (t - c.t0) / 1000);
+    return rate <= 0 || (((1 - have) * c.film.bytes) / rate) * 1000 > FILM_COST_MS;
+  };
+  /** SLOW LINKS: the film given up; its first frame stays as a still (once it is decoded, if it is not yet: the
+   *  island's sketch alone, blurred, would stand for the whole load) and its download stops. */
+  const giveUp = (c: NonNullable<typeof cur>, v: HTMLVideoElement): void => {
+    c.failed = c.slow = true;
+    clearInterval(c.timer);
+    v.preload = 'metadata';
+    const stop = (): void => {
+      if (cur !== c || c.video !== v || c.phase === 'live') return;
+      if (v.videoHeight > 0) {
+        const still = document.createElement('canvas');
+        const k = Math.min(1, (c.el.clientHeight * Math.min(devicePixelRatio || 1, 2)) / v.videoHeight);
+        still.width = Math.round(v.videoWidth * k);
+        still.height = Math.round(v.videoHeight * k);
+        still.getContext('2d')?.drawImage(v, 0, 0, still.width, still.height);
+        still.style.cssText = FILL;
+        frameAsTheEye(still);
+        c.el.appendChild(still);
+      }
+      c.video = null;
+      v.remove();
+      v.removeAttribute('src');
+      v.load();
+    };
+    if (v.readyState >= 2) stop();
+    else v.addEventListener('loadeddata', stop, { once: true });
+  };
+
+  /** THE START: the film plays once the island is up (under `?introstart=estimate`, once the estimate says the island
+   *  will be ready by its end, or the island is up). */
   const look = (): void => {
     const c = cur;
     if (!c || c.phase !== 'still' || !c.video || c.failed || c.skipped) return;
     const v = c.video;
     // (the film can play through: the browser's own estimate, or all of it here)
     const through = v.readyState >= 4 || (v.buffered.length > 0 && Number.isFinite(v.duration) && v.buffered.end(v.buffered.length - 1) >= v.duration - 0.05);
-    if (!through) return;
     const t = performance.now();
+    if (!through) {
+      if (!c.handle && behind(c, v, t)) giveUp(c, v);
+      return;
+    }
+    if (atUp && !c.handle) return;
     const profile = (PROFILES as unknown as Record<string, LoadProfile>)[c.id];
     let est: number | null = null;
     if (profile && !c.handle && !now) {
@@ -283,7 +354,7 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
       // over the canvas (the engine puts it in the host after this), which draws unseen under it until the hand-over
       el.style.cssText = `position:absolute;inset:0;z-index:1;pointer-events:none;background:#000${it.tiny ? ` url(${it.tiny}) center/cover` : ''}`;
       host.appendChild(el);
-      cur = { id, it, el, video: null, film: null, phase: 'still', ended: false, skipped: false, failed: false, handle: null, taken: false, live: null, t0: performance.now(), playedAt: null, endedAt: null, upAt: null, handedAt: null, estimate: null, stalls: 0, timer: 0, under: 0 };
+      cur = { id, it, el, video: null, film: null, phase: 'still', ended: false, skipped: false, failed: false, handle: null, taken: false, live: null, t0: performance.now(), playedAt: null, endedAt: null, upAt: null, handedAt: null, estimate: null, stalls: 0, timer: 0, under: 0, askedAt: 0, slow: false };
       const c = cur;
       setPhase('still');
       host.style.opacity = '1';
@@ -311,6 +382,7 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
         v.style.cssText = FILL;
         frameAsTheEye(v);
         v.src = url(id, film, it.v)!;
+        c.askedAt = performance.now();
         el.appendChild(v);
         c.video = v;
         v.addEventListener('ended', () => {
@@ -323,7 +395,7 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
           if (cur === c && c.phase === 'play') c.stalls++;
         });
         v.addEventListener('error', () => {
-          if (cur !== c) return;
+          if (cur !== c || c.video !== v) return;
           c.failed = true;
           clearInterval(c.timer);
           if (c.handle) void handOver(true);
@@ -405,7 +477,7 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
       const v = c.video;
       return {
         id: c.id, phase: c.phase, film: c.film ? { file: c.film.file, w: c.film.w, h: c.film.h, fps: c.film.fps, bytes: c.film.bytes } : null,
-        ended: c.ended, skipped: c.skipped, failed: c.failed, up: !!c.handle, taken: c.taken,
+        ended: c.ended, skipped: c.skipped, failed: c.failed, up: !!c.handle, taken: c.taken, slow: c.slow,
         // ms from the arrival
         playedMs: at(c.playedAt), endedMs: at(c.endedAt), upMs: at(c.upAt), handedMs: at(c.handedAt), estimate: c.estimate === null ? null : Math.round(c.estimate), stalls: c.stalls,
         time: v ? Math.round(v.currentTime * 1000) / 1000 : null,
