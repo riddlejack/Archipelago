@@ -580,6 +580,8 @@ export function startTrips(): void {
     // stalled five times and ran 7.1 s for its 4 (tools/page-checks/trip.mjs, October 13).
     let k = m.k;
     let down = false;
+    /** given up early for the link's pace (below) */
+    let slow = false;
     const playable = (): Promise<boolean> =>
       new Promise((done) => {
         const seen: [number, number][] = [];
@@ -617,6 +619,17 @@ export function startTrips(): void {
               seen.length = 0;
             }
           }
+          // (November 5; Jack: "What if they're on crappy Wi-Fi?") a film that, at the link's pace over the last 0.9 s
+          // or more (smaller already, or none smaller), would still not be playable by START_MS from the click,
+          // or of which nothing has come 1.5 s after it was asked for: the room plainly now, not after the poster and its
+          // pill have held the rest of START_MS (at 25 Mb/s, 40 ms, from the Wyoming room, whose own files still held
+          // the link, nothing of Abisko's, Mallorca's or Holy Cities' film had come when the poster went plainly at 4.0 s)
+          const paced = (down || !by || k === 0) && now - t1 >= 900;
+          const none = b === 0 && now - w.asked >= 1500;
+          if (now - w.asked >= DOWN_AFTER && (paced || none)) {
+            const comes = rate > 0 ? ((D - b) / rate - (D - v.currentTime) * 0.85) * 1000 : Infinity;
+            if (comes > START_MS - (now - t0)) return (slow = true), done(false), true;
+          }
           return false;
         };
         if (check()) return;
@@ -636,7 +649,7 @@ export function startTrips(): void {
     });
     const can = await Promise.race([Promise.all([ready, turned]).then(([r]) => r), sleep(START_MS).then(() => null)]);
     if (cancelled) return;
-    if (can !== true) return plain(can === null ? 'not playable in time' : 'the film failed');
+    if (can !== true) return plain(can === null ? 'not playable in time' : slow ? 'too slow a link' : 'the film failed');
 
     // the film's first frame, held, comes in over the poster (they differ by 3 to 8 levels: the sea and the sky have
     // moved on since the poster), and then it plays: the window turns to the island, then the descent goes
