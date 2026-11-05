@@ -267,7 +267,9 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
   const strip = document.querySelector<HTMLElement>('[data-strip]');
   /** Model 1 on a phone: the label's own ground under the band (islands.astro, .frame-head) */
   const head = document.querySelector<HTMLElement>('.frame-head');
-  const live = document.querySelector<HTMLButtonElement>('[data-live]');
+  // the button: data-live is also the strip's row's (island-strip.ts) and the page's own while an island is up (November 3:
+  // the row came first, so a click in the strip counted as "See it live" and the session skipped its pictures)
+  const live = document.querySelector<HTMLButtonElement>('button[data-live]');
   /** islands whose load or mount failed in this visit (and that have a picture) */
   const failed = new Set<string>();
   let choseLive = store.get(KEY_LIVE) === '1';
@@ -308,7 +310,11 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
     }
     return { top, w, h: bottom - top };
   };
-  const framingFor = (m: Made): Framing => {
+  /** The framing for this window; for a poster over a live load (`poster`), the poster itself where there is one and
+   *  the window is a computer's, so a resize keeps it (November 3: a resize under the poster swapped in the wide still
+   *  and stood it up as a stand-in; STATE-AUDIT-2026-11-03.md, 6). */
+  const framingFor = (m: Made, poster = false): Framing => {
+    if (poster && m.poster && !phone.matches) return 'poster';
     const b = box();
     const tall = b.w / b.h < TALL_BELOW;
     if (tall ? m.tall : m.wide) return tall ? 'tall' : 'wide';
@@ -448,12 +454,20 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
   const offer = (on: boolean): void => {
     if (live) live.hidden = !on;
   };
+  /** html[data-fallback] (islands.astro: no keys, prompts or controls line over a picture), from what is shown: a
+   *  picture standing in for the island, never the poster over its live load. Its one writer, called as a picture is
+   *  stood up (settle), as a live mount starts and as the island comes up over its poster (November 3: the reveal took
+   *  the poster down but left the attribute a resize had set, and the live island came up with no keys). */
+  const flag = (): void => {
+    if (shown && shown.reason !== 'poster') root.dataset.fallback = shown.video ? 'film' : 'still';
+    else delete root.dataset.fallback;
+  };
   /** Stand the picture up as the island's, for the page (its inks, its styles, the offer, the film). */
   const settle = (s: Shown, reason: Reason): void => {
     s.reason = reason;
     shown = s;
     inks(made[s.id]?.[s.framing]);
-    root.dataset.fallback = s.video ? 'film' : 'still';
+    flag();
     // a computer whose live island failed: the picture says so by its offer, so it never passes for an island that
     // ignores the hand (the offer then asks for the page again)
     offer(reason === 'phone' || reason === 'software' || reason === 'failed' || (reason === 'forced' && phone.matches));
@@ -480,11 +494,12 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
       const s = shown;
       const m = s && made[s.id];
       if (!s || !m || !host.contains(s.el) || descentEl || 'fbDoor' in root.dataset) return; // at the door the box is the door's
-      if (framingFor(m) === s.framing) {
+      const want = framingFor(m, s.reason === 'poster');
+      if (want === s.framing) {
         place(s.el);
         return;
       }
-      const next = picture(s.id, m, !!s.video);
+      const next = picture(s.id, m, !!s.video, want);
       void decoded(next.img, 8000).then(() => {
         if (shown !== s) return;
         s.el.replaceWith(next.el);
@@ -677,13 +692,14 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
      *  island's still while it loads (?poster=1, or going live from its picture). */
     beforeMount: (id: IslandId, o?: { poster?: boolean }): void => {
       void engine();
-      delete root.dataset.fallback;
       offer(false);
       if (shown && shown.id === id && host.contains(shown.el)) {
         shown.reason = 'poster';
+        flag();
         return;
       }
       shown = null;
+      flag();
       host.replaceChildren();
       const m = made[id];
       // (no poster under an intro flight: its own first frame stands there, intro.ts)
@@ -692,7 +708,7 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
         return;
       }
       // the poster where there is one and the window is a computer's; else the framing the window takes
-      const s = picture(id, m, false, m.poster && !phone.matches ? 'poster' : undefined);
+      const s = picture(id, m, false, framingFor(m, true));
       s.reason = 'poster';
       // the sketch drawn before the script ran (islands.astro) is for the address's island only: another island goes
       // over the void
@@ -709,6 +725,7 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
       const s = shown;
       if (!s || s.reason !== 'poster' || !canvas || !host.contains(s.el)) return false;
       shown = null;
+      flag();
       canvas.style.transition = 'none';
       canvas.style.opacity = '0';
       void canvas.offsetWidth;

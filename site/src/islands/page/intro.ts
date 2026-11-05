@@ -13,10 +13,11 @@
 // frame, fades out over the live canvas (XFADE_MS); then the rig is unlocked and the keys come up (the page's `live`).
 // Measured headless: the last frame against the live island, mean 2.4 levels (tools/page-checks/intro.mjs).
 // A key, a click or a drag on the island skips: straight to live if the island is up (SKIP_MS), else to the film's last
-// frame, held with the loading line until it is. A film that will not play leaves its first frame up while the island
-// loads, and the island comes up over it as over a poster. If the island is not up when the film ends, its last frame
-// holds with the loading line; if the island is up before its film can play through, the film has FILM_GRACE_MS, then
-// the island comes up without it.
+// frame, held with the loading line until it is. The page's door (Enter, by key or by a click on the room's words) and
+// About's match take the island from the film the same way, at once (giveWay, November 3). A film that will not play
+// leaves its first frame up while the island loads, and the island comes up over it as over a poster. If the island is
+// not up when the film ends, its last frame holds with the loading line; if the island is up before its film can play
+// through, the film has FILM_GRACE_MS, then the island comes up without it.
 //
 // THE FILM FOR THIS WINDOW (chooseFilm). Never stretched or letterboxed: a rendition at least as wide as the window,
 // fitted by its height (object-fit cover), so only its sides are cropped, as the live lens crops (a vertical field of
@@ -92,7 +93,10 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
   // on by default; under automation (navigator.webdriver: the page checks' and captures' headless Chrome) only when the
   // address asks (?intro=film), so their benches and recordings see the island as before
   const asks = q.get('intro') === 'film' || (q.get('intro') !== '0' && !navigator.webdriver);
-  const on = asks && !matchMedia('(prefers-reduced-motion: reduce)').matches && !matchMedia(PHONE).matches && !saveData;
+  // (November 5) not where the address names a view (?eye=, a copied line; ?start=def): the film ends on the start view,
+  // and its hand-over put the eye there, so a copied view link opened on the default view
+  const view = q.has('eye') || q.get('start') === 'def';
+  const on = asks && !view && !matchMedia('(prefers-reduced-motion: reduce)').matches && !matchMedia(PHONE).matches && !saveData;
   const of = (id: IslandId): Intro | null => (on ? ((INTROS as unknown as Record<string, Intro>)[id] ?? null) : null);
   // (a rendition over Pages' 25 MiB from the media host, lib/media.ts; with none in a published build it is passed
   // over for one under it)
@@ -119,6 +123,8 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
     skipped: boolean;
     failed: boolean;
     handle: IslandHandle | null;
+    /** the page has taken the island (giveWay): what is left of the hand-over writes neither its eye nor its lock */
+    taken: boolean;
     live: (() => void) | null;
     /** the arrival, ms (the page's clock) */
     t0: number;
@@ -167,7 +173,7 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
     const ms = fast ? SKIP_MS : XFADE_MS;
     c.el.style.transition = `opacity ${ms}ms ease-in-out`;
     c.el.style.opacity = '0';
-    h.ctx.rig.locked = false;
+    if (!c.taken) h.ctx.rig.locked = false; // (taken: the descent or the match holds the lock now; giveWay let it go)
     c.live?.();
     setTimeout(() => {
       c.el.remove();
@@ -253,7 +259,7 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
       // over the canvas (the engine puts it in the host after this), which draws unseen under it until the hand-over
       el.style.cssText = `position:absolute;inset:0;z-index:1;pointer-events:none;background:#000${it.tiny ? ` url(${it.tiny}) center/cover` : ''}`;
       host.appendChild(el);
-      cur = { id, it, el, video: null, film: null, phase: 'still', ended: false, skipped: false, failed: false, handle: null, live: null, t0: performance.now(), playedAt: null, endedAt: null, upAt: null, handedAt: null, estimate: null, stalls: 0, timer: 0 };
+      cur = { id, it, el, video: null, film: null, phase: 'still', ended: false, skipped: false, failed: false, handle: null, taken: false, live: null, t0: performance.now(), playedAt: null, endedAt: null, upAt: null, handedAt: null, estimate: null, stalls: 0, timer: 0 };
       const c = cur;
       setPhase('still');
       host.style.opacity = '1';
@@ -332,6 +338,23 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
       }
       return true;
     },
+    /**
+     * The page takes the island from the film (page.ts: Enter, by key or click; about.ts: the match), in the task that
+     * takes it: the film goes at once, as at a skip, and the island is handed over here, its eye at the film's last
+     * pose and its rig let go, so the descent (or the match) starts from there and finds the lock as live control
+     * would. What the hand-over still has to do after that (its frames, the film's layer out, the keys) writes neither
+     * the eye nor the lock. November 3: a click on Enter while the film played ran the descent unseen under it, and the
+     * hand-over at the film's end then set the pose (the camera back at the start view, the photograph gone) and let
+     * the lock go (STATE-AUDIT-2026-11-03.md, 1). Nothing while the island is not mounted: the door then goes straight
+     * to the room, and nothing else can take it.
+     */
+    giveWay(): void {
+      const c = cur;
+      if (!c || !c.handle || c.taken || c.handedAt !== null) return;
+      c.taken = true;
+      if (c.phase !== 'live') skip();
+      c.handle.ctx.rig.locked = false;
+    },
     /** The intro gone at once (the island switched or disposed). */
     cancel(): void {
       const c = cur;
@@ -352,7 +375,7 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
       const v = c.video;
       return {
         id: c.id, phase: c.phase, film: c.film ? { file: c.film.file, w: c.film.w, h: c.film.h, fps: c.film.fps, bytes: c.film.bytes } : null,
-        ended: c.ended, skipped: c.skipped, failed: c.failed, up: !!c.handle,
+        ended: c.ended, skipped: c.skipped, failed: c.failed, up: !!c.handle, taken: c.taken,
         // ms from the arrival
         playedMs: at(c.playedAt), endedMs: at(c.endedAt), upMs: at(c.upAt), handedMs: at(c.handedAt), estimate: c.estimate === null ? null : Math.round(c.estimate), stalls: c.stalls,
         time: v ? Math.round(v.currentTime * 1000) / 1000 : null,
