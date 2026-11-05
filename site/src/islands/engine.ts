@@ -248,11 +248,20 @@ async function mount(host: HTMLElement, def: IslandDef, q: URLSearchParams, sear
   preloadFirst(def.id, q, 'mount');
   const probe = probeDisplay();
   const governor = new IslandGovernor(search);
+  // what the build has put on the page and the window so far, taken off again if it fails
+  const undo: (() => void)[] = [];
   try {
-    return await build(host, def, q, probe, governor, startTier);
+    return await build(host, def, q, probe, governor, startTier, undo);
   } catch (e) {
     probe.stop();
     governor.dispose();
+    for (const fn of undo.reverse()) {
+      try {
+        fn();
+      } catch {
+        /* the rest still goes */
+      }
+    }
     throw e;
   }
 }
@@ -264,6 +273,7 @@ async function build(
   probe: ReturnType<typeof probeDisplay>,
   governor: IslandGovernor,
   startTier: StartTier | null,
+  undo: (() => void)[],
 ): Promise<IslandHandle> {
   // MAX DETAIL (detail.ts): offline captures only; each limit lifted says so where it is read
   const detailMax = maxDetail(q);
@@ -1581,13 +1591,15 @@ async function build(
   const onResize = (): void => {
     resize = true;
   };
+  /** the loop has been started once, at the reveal (below): a tab hidden and shown again during the build leaves it off */
+  let loopOn = false;
   const onVisibility = (): void => {
     // hidden: the loop stops; coming back, time starts again from here (no catch-up, no judged frames)
     last = 0;
     lastDrawn = 0;
     governor.reset();
     if (document.visibilityState === 'hidden') renderer.setAnimationLoop(null);
-    else {
+    else if (loopOn) {
       dirty = true;
       renderer.setAnimationLoop(tick);
     }
@@ -1766,6 +1778,12 @@ async function build(
   canvas.style.transition = 'opacity 0.5s ease-out';
   host.appendChild(canvas);
   rig.attach(canvas);
+  // (November 5) a mount that fails from here on (and is tried again) must not leave this rig's window keys on, which
+  // took WASD from the next island's rig for the visit
+  undo.push(() => {
+    rig.detach();
+    canvas.remove();
+  });
   await probe.enough();
   mark('probe');
   governor.prime(probe.stop());
@@ -1831,6 +1849,7 @@ async function build(
   lastCompile = compiled;
   void canvas.offsetWidth; // the transparent state must have been styled once for the fade to run
   canvas.style.opacity = '1';
+  loopOn = true;
   if (document.visibilityState !== 'hidden') renderer.setAnimationLoop(tick);
 
   // ---- checks
