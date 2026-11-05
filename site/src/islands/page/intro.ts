@@ -12,6 +12,17 @@
 // morning's light), the eye set to the last pose exactly, one frame drawn, and the film's layer, holding its last
 // frame, fades out over the live canvas (XFADE_MS); then the rig is unlocked and the keys come up (the page's `live`).
 // Measured headless: the last frame against the live island, mean 2.4 levels (tools/page-checks/intro.mjs).
+// UNDER THE FILM (November 5; Jack: Abisko "was smoother until... it stuttered once it transitioned over into the actual
+// island"). From its mount to the hand-over the island's loop is paused (handle.pause), and it draws one frame every
+// UNDER_MS (its late parts, chunks, textures and pipelines first seen, still come in under the film). Drawn at the screen's
+// rate unseen, its frames cost the GPU process more than a period each, and with nothing on screen waiting for them
+// nothing held the page back: at his window Abisko queued about 2 s of WebGPU work in the 4 s film, and the island froze
+// 2.0 to 2.2 s at the hand-over while the GPU process worked it off (Mallorca 0.47 s); the same work took the GPU
+// process's main thread from the film's own frames. Measured headless at his window and 1440 x 900 (both at 2), cold,
+// every island (tools/page-checks/intro.mjs --watch 3000): the longest frame in the 3 s after the hand-over was over
+// half a second in 14 of 36 runs before (Abisko 0.8 to 2.8 s, Mallorca to 1.6, Australia to 1.7), and at most 0.33 s
+// in 60 runs after (median 50 ms). What still costs the film frames on a cold load is the island's own build under it
+// (its shader modules and pipelines made on the GPU process's main thread, 30 to 80 ms each).
 // A key, a click or a drag on the island skips: straight to live if the island is up (SKIP_MS), else to the film's last
 // frame, held with the loading line until it is. The page's door (Enter, by key or by a click on the room's words) and
 // About's match take the island from the film the same way, at once (giveWay, November 3). A film that will not play
@@ -73,6 +84,8 @@ const SKIP_MS = 300;
 const FILM_GRACE_MS = 1000;
 /** How often the start rule looks at the estimate, ms. */
 const LOOK_MS = 100;
+/** Under the film, the island draws a frame this often, ms (UNDER THE FILM). */
+const UNDER_MS = 250;
 const PHONE = '(max-width: 719px)';
 const BASE = (import.meta.env.BASE_URL ?? '/').replace(/\/$/, '');
 const FILL = 'position:absolute;inset:0;width:100%;height:100%;max-width:none;display:block;object-fit:cover;object-position:50% 50%;pointer-events:none';
@@ -136,7 +149,17 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
     estimate: number | null;
     stalls: number;
     timer: number;
+    /** the island's loop paused under the film: the slow frames' timer (UNDER THE FILM), 0 when not */
+    under: number;
   } | null = null;
+
+  /** The island's own loop again (the hand-over, a cancel). */
+  const unhush = (c: NonNullable<typeof cur>): void => {
+    if (!c.under || !c.handle) return;
+    clearInterval(c.under);
+    c.under = 0;
+    c.handle.resume();
+  };
 
   const setPhase = (p: Phase): void => {
     if (!cur) return;
@@ -163,6 +186,7 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
     unwire();
     clearInterval(c.timer);
     const h = c.handle;
+    unhush(c);
     const m = c.film ? c.it.masters[c.film.master] : null;
     if (m && m.clock !== null) h.setClock(m.clock, m.state);
     h.setPose(c.it.end);
@@ -259,7 +283,7 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
       // over the canvas (the engine puts it in the host after this), which draws unseen under it until the hand-over
       el.style.cssText = `position:absolute;inset:0;z-index:1;pointer-events:none;background:#000${it.tiny ? ` url(${it.tiny}) center/cover` : ''}`;
       host.appendChild(el);
-      cur = { id, it, el, video: null, film: null, phase: 'still', ended: false, skipped: false, failed: false, handle: null, taken: false, live: null, t0: performance.now(), playedAt: null, endedAt: null, upAt: null, handedAt: null, estimate: null, stalls: 0, timer: 0 };
+      cur = { id, it, el, video: null, film: null, phase: 'still', ended: false, skipped: false, failed: false, handle: null, taken: false, live: null, t0: performance.now(), playedAt: null, endedAt: null, upAt: null, handedAt: null, estimate: null, stalls: 0, timer: 0, under: 0 };
       const c = cur;
       setPhase('still');
       host.style.opacity = '1';
@@ -321,6 +345,11 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
       c.upAt = performance.now();
       h.ctx.rig.locked = true;
       h.setPose(c.it.end);
+      // under the film until the hand-over: a frame every UNDER_MS, not every period (UNDER THE FILM)
+      if (!c.ended && !c.skipped && !c.failed) {
+        h.pause();
+        c.under = window.setInterval(() => h.ctx.requestFrame(), UNDER_MS);
+      }
       // the film over already, skipped, or never to play: hand over now; still waiting on its start: start it now, or, if
       // it cannot play through yet, give it FILM_GRACE_MS and then go live without it (waiting on the film would add the
       // wait the start rule is there to avoid)
@@ -361,6 +390,7 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
       if (!c) return;
       unwire();
       clearInterval(c.timer);
+      unhush(c);
       if (c.handle) c.handle.ctx.rig.locked = false;
       c.el.remove();
       c.video?.removeAttribute('src');
