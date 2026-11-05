@@ -83,3 +83,23 @@ reading-room plan with its desks and rail from above, without either from below)
 (narrow centred row, 30 px gap, upscaled image, overflowing rail panel, caption naming an off-screen photograph,
 8.6 MP canvas, a title shown for 80 px, a boxed title, a covered title, a band that changes with scroll direction,
 hard tonal steps) fails or warns on every one.
+
+## Arrivals
+
+`arrive.mjs` checks what a visitor sees when they reach a scene some way other than scrolling down from the top: a
+jump (the film recorder's scrollTo, Home, a scrollbar drag), a `#hash`, a resize while an island loads, a key pressed
+during a transition, Enter while the intro still plays. Written November 3, 2026 for the implicit-state audit
+(`docs/photography-run/STATE-AUDIT-2026-11-03.md`); `arrivals.json` holds a check for each fault it confirmed and each
+suspect fixed since, beside controls that arrive the ordinary way.
+
+    BASE=http://127.0.0.1:4397 node tools/page-checks/arrive.mjs [arrivals.json] [--only id,id] [--out <dir>]
+
+Serve a static build (`cd site && npx astro build --outDir <scratch>/dist`, then `node tools/page-checks/tserve.mjs
+<scratch>/dist 4397`), never the dev server. One line per check, PASS or FAIL with the assert that failed and the values
+read; exit 1 on any FAIL. Steps and request rules (delay or abort by URL) are listed at the top of the script. The intro
+is off under automation unless the address has `?intro=film`, so a check that should cross the intro must ask for it.
+On November 3 the ten fault checks failed and the five controls passed, twice. On November 5, with the fixes, all 33
+were run on a build from before them and on the fixed tree: each fault check failed before and passes after, and each
+control passed on both. A step that waits longer than its time limit fails its check, and the browser is started again
+for the next one (twice in those 66 runs a page stopped answering for over a minute and passed on rerun). A fix lands
+when its check passes and its control still does.
