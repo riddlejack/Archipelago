@@ -353,7 +353,11 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
       // past the move the page's own ground is under the bar and the rail (grow(true) has hidden the panel already;
       // the reduced motion's cut and ?tilt=0 come here without it); a free page keeps it while the photograph is up
       if (panel && state === 'end' && !free) panel.hidden = true;
+      // (November 3) the shade follows the state both ways: off at 'cover', as on a first load. A free page re-armed at
+      // its top (rearm: 'cover', the photograph in the column, the panel's tone under the bar) kept the shade its
+      // going free had set, and the bar's nav was gone on the cover. The ways down and up still leave it to grow.
       if (free || state === 'end') shade(true);
+      else if (state === 'cover') shade(false);
       inks?.onCover(state === 'cover' || state === 'loading');
     },
     // the rail's band: the pixels under its words' range only (the track lies there; the sage beside it is not under any word)

@@ -187,7 +187,12 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   const page = document.getElementById('page') as HTMLElement | null;
   const hud = document.getElementById('hud') as HTMLElement | null;
   history.scrollRestoration = 'manual';
-  window.scrollTo(0, 0);
+  // (November 5, Jack: "the hash only exists so a copied link lands there") an address that names a place below the
+  // first screen (the chapter card's /photography/wyoming/#fire) is kept: the page stays where the browser put it, and
+  // the room starts free (no move this time, the photograph in its place at the top), as a scroll before the scene is
+  // ready does; back at the top it re-arms to 'cover' (rearm). Any other arrival starts at the cover.
+  const hashed = location.hash.length > 1 && !!document.getElementById(decodeURIComponent(location.hash.slice(1))) && window.scrollY > 0;
+  if (!hashed) window.scrollTo(0, 0);
 
   let state: State = 'loading';
   let pending = false, prepping = false;
@@ -209,7 +214,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   // ?nearly=late: as the tenth builder left it (held from the warming's last steps, no hurrying).
   const NEARLY = q.get('nearly') === 'late' ? 'late' : q.get('nearly') === 'mount' ? 'mount' : 'start';
   const EARLY = NEARLY !== 'late';
-  let free = false, nearly = false, looping = false;
+  let free = hashed, nearly = false, looping = false;
   let growing: Promise<void> | null = null, riding: Promise<void> | null = null;
   const CALM = q.get('calm') === '1'; // the dark slick under the rail's words over the river (he objected to it): off unless asked for
   // the engine's window is shown for the move only (opacity as well: Chrome goes on presenting a fixed WebGPU canvas
