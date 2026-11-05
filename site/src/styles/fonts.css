@@ -122,6 +122,14 @@
   font-display: swap;
   src: url('/fonts/nav/Fraunces-Text-Medium.woff2') format('woff2');
 }
+/* the nav's weight since November 5, 2026 (Jack: "too small and too thin"): the same cut at 600 */
+@font-face {
+  font-family: 'Nav Fraunces';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/nav/Fraunces-Text-SemiBold.woff2') format('woff2');
+}
 @font-face {
   font-family: 'Nav Jost';
   font-style: normal;

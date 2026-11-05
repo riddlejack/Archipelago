@@ -175,9 +175,10 @@
   --wordmark-size: 22px;
   --wordmark-track: -0.01em;
   --font-nav: 'Nav Fraunces', 'Kit Glyphs Serif', 'Kit Glyphs', 'Iowan Old Style', Georgia, serif;
-  --weight-nav: 500;
+  /* November 5, 2026, Jack: "too small and too thin" beside the 22 px mark: 18 px at 600 (was 16 at 500) */
+  --weight-nav: 600;
   --track-nav: 0.004em;
-  --nav-size: 16px;
+  --nav-size: 18px;
 
   /* inks for words set over a photograph (the homepage's lighthouse): the same on every ground */
   --over-ink: #ffffff;
