@@ -39,8 +39,12 @@ export function chooseFilm(films: readonly Film[], w: number, h: number, dpr: nu
   for (const { rate, codec } of tries) {
     const pool = films.filter((f) => f.codec === codec && f.fps === rate && f.aspect >= a - 1e-3 && plays(f.mime));
     if (!pool.length) continue;
-    // the smallest that covers the canvas (the narrowest bucket at a tie), else the tallest within MAX_UP
-    const covers = pool.filter((f) => f.h >= need * 0.92).sort((x, y) => x.h - y.h || x.aspect - y.aspect);
+    // the fewest pixels that cover the canvas (the narrowest bucket whose height covers it), else the tallest within
+    // MAX_UP. (November 5: sorted by height alone, a 4:1 film 1920 tall came before a 16:9 one 2160 tall, so a MacBook
+    // Air's or Pro's window at 2x, a canvas 1580 to 2030 tall, took 7680 x 1920 of which it shows 40%: 14.7 million
+    // pixels a frame to decode where 8.3 cover it, and twice the bytes, Wyoming's 49 MB for 23. The 16:9 is taller, so
+    // no softer.)
+    const covers = pool.filter((f) => f.h >= need * 0.92).sort((x, y) => x.w * x.h - y.w * y.h || x.aspect - y.aspect);
     if (covers.length) return covers[0];
     const tallest = pool.sort((x, y) => y.h - x.h || x.aspect - y.aspect)[0];
     if (tallest.h * MAX_UP >= need) return tallest;
