@@ -418,8 +418,9 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
   let callTop = CALL_TOP_PX;
   /** the title is held at the top of the column (position: fixed) by the hold below */
   let callFixed = false;
-  /** a chapter glide ended with the title held over the page it had carried on past (updateCall, below) */
-  let glideCarried = false;
+  /** the page was carried in, not scrolled in: a chapter glide ended with the title held over the page it had carried
+   * on past, or the day was there at once (a reload, a link, a jump: daySignal); the title goes once its hold has run */
+  let carried = false;
   const placeCall = (st: LayerState) => {
     if (!call) return;
     call.toggleAttribute('data-still', still);
@@ -855,8 +856,13 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
     }
     const a = aOf(st);
     dayOn = dayLatch(a, dayOn, aOn);
-    // not seen yet (the page opened here, or came from far away): no fade to play
-    if (!near || dayP < 0) dayP = near ? (dayOn ? 1 : 0) : -1;
+    // not seen yet (the page opened here, or came from far away): no fade to play. November 5 (Jack): an arrival
+    // that finds the day already there is carried, as the chapter glide is: the title shows, holds, and goes, rather
+    // than standing on its card over the dogs until the visitor scrolls
+    if (!near || dayP < 0) {
+      dayP = near ? (dayOn ? 1 : 0) : -1;
+      if (dayP === 1) carried = true;
+    }
     else dayP = clamp01(dayP + (dayOn ? dt / DAY_IN_MS : -dt / DAY_OUT_MS));
     beat = dayP < 0 ? (a >= aOn ? 1 : 0) : smooth(dayP) * dayBound(a, aOn);
     return ground * beat;
@@ -904,7 +910,7 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
   const unfixCall = () => {
     if (!call || !callFixed) return;
     callFixed = false;
-    glideCarried = false;
+    carried = false;
     unfixAt = -1;
     Object.assign(call.style, { position: '', left: '', width: '', bottom: '', zIndex: '' });
     if (gapEl) gapEl.style.zIndex = '';
@@ -981,7 +987,7 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
         holdCall(st);
         callAt = callLastY = st.scrollY;
       } else if (callFixed && unfixAt < 0) {
-        if (glideCarried || callScrolledAway(st.scrollY - callAt, true, H)) dismissCall('scroll');
+        if (carried || callScrolledAway(st.scrollY - callAt, true, H)) dismissCall('scroll');
         else holdCall(st);
       }
       if (callO !== '1' && !callOut) {
@@ -991,7 +997,13 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
       setVis(true);
       return;
     }
-    const want = dayOn && st.ground.t > 0.5;
+    // November 3: it speaks of the ice, so at the day's far end it goes with the ice (iceGround), ahead of the snow:
+    // where the dusk has taken the ice it is neither shown nor held (landing in the gap above the ending, or coming
+    // up from the storm, held it on its card over the dusk at the snow's strength, where no click found ice and no
+    // scroll took it). `o` is its own signal: the day's, and the ice's share of it in the dusk.
+    const dusk = st.ground.phase === 'blue-hour' ? iceDusk(st.ground.t) : 1;
+    const o = day * dusk;
+    const want = dayOn && st.ground.t > 0.5 && dusk > 0;
     if (want) {
       if (!callWant) {
         callAt = callLastY = st.scrollY;
@@ -1001,18 +1013,20 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
       // the hold: no scroll dismisses the title until CALL_HOLD_MS after it is fully shown; meanwhile it is
       // kept on screen however far the page runs on, and "scrolling on" is measured from where the page is
       // when the hold ends
-      if (holdUntil < 0 && day >= 0.999) holdUntil = st.now + CALL_HOLD_MS;
+      if (holdUntil < 0 && o >= 0.999) holdUntil = st.now + CALL_HOLD_MS;
       const holding = holdUntil < 0 || st.now < holdUntil;
       if (holding) {
         callAt = callLastY = st.scrollY;
         callRest = true;
         callMoveT = st.now;
       } else {
-        if (glideCarried && callFixed) {
+        if (carried && callFixed) {
           callWant = false;
           dismissCall('scroll');
           return;
         }
+        // carried to where the title is in its own place: from here it is the visitor's scroll that takes it
+        carried = false;
         if (st.scrollY !== callLastY) callMoveT = st.now;
         else if (!callRest && st.now - callMoveT > CALL_REST_MS) {
           callRest = true;
@@ -1025,9 +1039,8 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
           return;
         }
       }
-    } else if (day <= 0.001) holdUntil = -1;
+    } else if (o <= 0.001) holdUntil = -1;
     callWant = want;
-    const o = day;
     const op = o >= 0.999 ? '1' : o <= 0.001 ? '0' : o.toFixed(3);
     if (op !== callO) {
       call.style.transition = 'none';
@@ -1046,7 +1059,7 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
   // takes it for good. A visitor's own scroll or fling keeps the rules above.
   addEventListener('chapterglide', (e) => {
     const phase = (e as CustomEvent<{ phase?: string }>).detail?.phase;
-    if (phase === 'start') glideCarried = false;
+    if (phase === 'start') carried = false;
     if (phase !== 'end' || !call || !ice) return;
     const g = gapEl?.getBoundingClientRect();
     if (!g) return;
@@ -1056,7 +1069,7 @@ function mountDay(hosts: LayerHosts, first: LayerState) {
     const home = pinned ? g.top <= callTop + 0.5 && g.bottom >= callTop + call.offsetHeight : g.bottom - (H * CALL_BOTTOM_VH) / 100 - call.offsetHeight >= callTop;
     if (callFixed) {
       if (home) unfixCall();
-      else glideCarried = true;
+      else carried = true;
     } else if (pinned && home && dayOn && callScrolled && !callGone) {
       callScrolled = callOut = false;
       holdUntil = -1;

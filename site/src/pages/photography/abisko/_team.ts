@@ -913,6 +913,7 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
       if (!heading) gone();
       const rr = measure();
       if (!headStart(st, rr, HEAD_STEPS)) return;
+      stillKey = '';
       run(st, 0, rr);
       ready = true;
       return;
@@ -930,6 +931,8 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
       run(st, 0, rr);
       return;
     }
+    // (November 5) a moving frame draws over the still: the next still (the governor back at 4) is drawn again
+    stillKey = '';
     clock += dt;
     if (pokeQ && ids.includes(pokeQ) && clock > nextPoke) {
       pokes.delete(pokeQ);
