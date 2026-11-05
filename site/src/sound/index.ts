@@ -67,12 +67,12 @@ export function startSound(page: string, make: SceneMaker): SoundController {
   let focused = document.hasFocus() && document.visibilityState === 'visible';
 
   const level = () => (wanted && focused ? LEVELS.master : 0);
-  const ramp = () => {
+  const ramp = (seconds = FADE) => {
     if (!ctx || !mix) return;
     const t = ctx.currentTime;
     mix.master.gain.cancelScheduledValues(t);
     mix.master.gain.setValueAtTime(mix.master.gain.value, t);
-    mix.master.gain.linearRampToValueAtTime(level(), t + FADE);
+    mix.master.gain.linearRampToValueAtTime(level(), t + seconds);
   };
 
   /** Make the context, the mix and the scene (once), and start or resume it. Inside a gesture it runs at once;
@@ -82,7 +82,9 @@ export function startSound(page: string, make: SceneMaker): SoundController {
       const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       ctx = new AC({ latencyHint: 'playback' });
       const c = ctx;
-      c.addEventListener('statechange', () => { if (c.state === 'running') { ramp(); flush(); } });
+      // running: the master comes up, at once when a touch is waiting (else the stone that started it plays under the
+      // fade), and the waiting cues play
+      c.addEventListener('statechange', () => { if (c.state === 'running') { ramp(queued.length ? 0.015 : FADE); flush(); } });
       mix = createMix(ctx, 'open', 0);
       scene = make(mix, env);
       for (const [k, v] of pending) scene.set?.(k, v);
