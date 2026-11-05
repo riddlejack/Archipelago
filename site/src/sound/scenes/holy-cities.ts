@@ -2,17 +2,18 @@
 // three's B, verbatim in docs/ideation/2026-10-29-sound-r3-title-picks-and-priorities.verbatim.md): a real match
 // struck once, its fuller flare, then a quiet flame, in the nave's long space.
 // November 5, 2026: the room no longer opens silent after the Vatican's island (Jack: "room to room, it's very
-// inconsistent"). The opener and the Vatican's palms carry on the island's quiet square, its far city and the air
-// in the fronds, fading as the page goes down to Rome; the colonnade and Florence stay quiet; the nave in Jerusalem
-// and the Holy Sepulchre have a low interior hush, the space the candles are lit in.
+// inconsistent"). The opener and the Vatican's palms carry on the island's square, fading as the page goes down to
+// Rome; the colonnade and Florence stay quiet; the nave in Jerusalem and the Holy Sepulchre have a low interior hush,
+// the space the candles are lit in. Later that day the square became a recording (the synthesized one was a band of
+// noise): a great paved piazza, its crowd's murmur and footsteps on the stone (VATICAN, below).
 //
 // The candles' own code cues it (holy-cities/_candles.ts) when the visitor's click lights one; the ghost pointer's
 // demonstration lights through another path and is silent.
-import { sage, square } from '../beds';
+import { square } from '../beds';
 import type { CueDetail } from '../cue';
 import type { Scene, SceneEnv } from '../index';
 import { placeMix, type Mix } from '../mix';
-import { recording } from '../recorded';
+import { fetchedLayer, recording } from '../recorded';
 import { playBuffer } from '../synth';
 import { every, shareOf } from './passages';
 
@@ -29,15 +30,27 @@ export function lightCandle(m: Mix, buf: AudioBuffer, at: number, pan: number, r
   playBuffer(m.ctx, buf, m.wet, at, { gain: CANDLE.wet, rate });
 }
 
-/** The beds' shares: the square as the Vatican's island has it, the nave's hush low (a quiet passage). */
-export const HOLY_MIX = { square: 1, fronds: 0.35, nave: 0.6 };
+/** The Vatican's square, on its island and at the top of the room (under /_sound/; source, author, licence and cut in
+ *  CREDITS.md): GammaSintesi's walk across Piazza San Marco in Venice (CC0), the nearest free recording to St Peter's
+ *  Square: a great paved piazza, its crowd's murmur and footsteps on the stone. A minute of it where no voice comes
+ *  near enough to make out (whisper.cpp hears no words in it), high-passed at 150 Hz (no rumble, as the synthesized
+ *  square had none), looped over 3 s. */
+export const VATICAN = { file: 'vatican-square-709658.m4a', fade: 3 };
+
+/** The beds' shares: the square as the Vatican's island has it (its level measured, tools/sound/samples.ts
+ *  level-holy-vatican), the nave's hush low (a quiet passage). */
+export const HOLY_MIX = { square: 0.66, nave: 0.6 };
+
+/** The Vatican's square as a layer: fetched, or handed in (a render; null leaves it silent). */
+export function vaticanSquare(m: Mix, buffer?: AudioBuffer | null) {
+  return fetchedLayer(m.ctx, VATICAN.file, m.beds, { buffer, rms: 0.1, fade: VATICAN.fade, offset: 0 });
+}
 
 /** The room's beds for the share of the window the Vatican's sections and the naves cover (0..1 each); shared by the
- *  room and the level renders. */
-export function holyBeds(m: Mix) {
+ *  room and the level renders, which hand the square's recording in (`square`). */
+export function holyBeds(m: Mix, o: { square?: AudioBuffer | null } = {}) {
   const c = m.ctx;
-  const sq = square(c, m.beds, { air: 0.5, seed: 86, level: 0 });
-  const fronds = sage(c, m.beds, { strength: 0.3, gustiness: 0.75, seed: 87, level: 0 });
+  const sq = vaticanSquare(m, o.square);
   const hush = square(c, m.beds, { air: 0, seed: 111, level: 0 });
   const last = { vatican: -1, nave: -1 };
   return {
@@ -46,10 +59,9 @@ export function holyBeds(m: Mix) {
       if (Math.abs(v - last.vatican) + Math.abs(n - last.nave) < 0.004) return;
       Object.assign(last, { vatican: v, nave: n });
       sq.set(v * HOLY_MIX.square, s);
-      fronds.set(v * HOLY_MIX.fronds, s);
       hush.set(n * HOLY_MIX.nave, s);
     },
-    stop(s = 1) { for (const b of [sq, fronds, hush]) b.stop(s); },
+    stop(s = 1) { for (const b of [sq, hush]) b.stop(s); },
   };
 }
 

@@ -7,10 +7,10 @@ import { brook, lakeEdge, rain, river, roomTone, sage, sand, snow, surf, wind } 
 import { createMix, placeMix, trimmed, type Mix, type SPACES } from '../../site/src/sound/mix';
 import { abiskoBeds, type DayKind } from '../../site/src/sound/scenes/abisko';
 import { abiskoIsland, australiaIsland, hallstattIsland, mallorcaIsland, vaticanIsland } from '../../site/src/sound/scenes/islands';
-import { ARRAKIS_FILES, ARRAKIS_PASSAGES, arrakisBeds } from '../../site/src/sound/scenes/arrakis';
+import { ARRAKIS_FILES, ARRAKIS_PASSAGES, arrakisBeds, type ArrakisBufs } from '../../site/src/sound/scenes/arrakis';
 import { australiaBeds } from '../../site/src/sound/scenes/australia';
 import { WYOMING_ROOM, WYOMING_SECTIONS } from '../../site/src/sound/scenes/wyoming-room';
-import { CANDLE, holyBeds, lightCandle } from '../../site/src/sound/scenes/holy-cities';
+import { CANDLE, holyBeds, lightCandle, VATICAN } from '../../site/src/sound/scenes/holy-cities';
 import { LAKE, lakeSound } from '../../site/src/sound/scenes/elevation';
 import { FIELD, fieldAt, WYOMING_SETS, wyomingBed, wyomingMix, type WyomingLayer } from '../../site/src/sound/scenes/wyoming';
 import { candleBuffer, dragVoice, dropBuffer, iceCrack, matchBuffer, stoneBuffer, thumpBuffer, thumperBuffer, wakeVoice, whoosh, worm, wormRise, type CandleKind, type CrackKind, type MatchKind, type ThumperKind, type WakeKind, type WormKind, type WormKind2 } from '../../site/src/sound/shots';
@@ -388,6 +388,9 @@ function levelSamples(): Sample[] {
     for (const [k, f] of Object.entries(WYOMING_SETS.a.files) as [WyomingLayer, string][]) b[k] = rec(f);
     return b;
   };
+  // Mallorca's island plays the Arrakis room's sea and wind (November 5, 2026: recordings)
+  const mallorcaFiles = [ARRAKIS_FILES.sea, ARRAKIS_FILES.wind];
+  const mallorcaBufs = () => ({ sea: rec(ARRAKIS_FILES.sea), wind: rec(ARRAKIS_FILES.wind) });
   const island = (id: string, make: (m: Mix) => { set(v: number, s?: number): void }, files?: string[]): Sample => ({
     id: `level-island-${id}`, seconds: 24, space: 'lake', files,
     build: (_c, m) => { placeMix(m, 'islands'); make(trimmed(m, `island-${id}`)).set(1, 0.8); },
@@ -402,11 +405,11 @@ function levelSamples(): Sample[] {
     }
   };
   return [
-    island('sand-to-sea', mallorcaIsland),
+    island('sand-to-sea', (m) => mallorcaIsland(m, mallorcaBufs()), mallorcaFiles),
     island('abisko', (m) => abiskoIsland(m, 'wind')),
     island('high-places', (m) => hallstattIsland(m, { lake: rec(LAKE.still) }), [LAKE.still]),
     island('australia', australiaIsland),
-    island('holy-cities', vaticanIsland),
+    island('holy-cities', (m) => vaticanIsland(m, { square: rec(VATICAN.file) }), [VATICAN.file]),
     {
       // Wyoming's start view: the island opens zoomed in, the eye 8.5 m over the sage 50 m from the river (east -1619.5,
       // north 1329.3, height -21.7: window.__wyomingSound.last() on the built page, November 5, 2026)
@@ -440,10 +443,10 @@ function levelSamples(): Sample[] {
     },
     {
       // the Enter rush at 6 s over Mallorca's island, its bed fading under it as the page fades it
-      id: 'level-touch-enter', seconds: 14, space: 'lake',
+      id: 'level-touch-enter', seconds: 14, space: 'lake', files: mallorcaFiles,
       build: (c, m) => {
         placeMix(m, 'islands');
-        const s = mallorcaIsland(trimmed(m, 'island-sand-to-sea'));
+        const s = mallorcaIsland(trimmed(m, 'island-sand-to-sea'), mallorcaBufs());
         s.set(1, 0.8);
         setAt(c, 6, () => s.set(0, 3.5 * 0.7));
         whoosh(c, m.fx, 6.02, { dur: 3.9, kind: 'air', peak: 0.62, gain: 1.4 });
@@ -493,15 +496,20 @@ function levelSamples(): Sample[] {
       id: 'level-touch-holy', seconds: 14, space: 'nave', files: [CANDLE.file],
       build: (_c, m) => {
         placeMix(m, 'holy-cities');
-        holyBeds(m).set({ nave: 1 }, 0.8);
+        holyBeds(m, { square: null }).set({ nave: 1 }, 0.8);
         [1, 5.4, 9.8].forEach((t, k) => lightCandle(m, rec(CANDLE.file), t, [-0.3, 0.25, 0][k], [1, 0.97, 1.03][k]));
       },
     },
-    { id: 'level-holy-vatican', seconds: 24, space: 'nave', build: (_c, m) => { placeMix(m, 'holy-cities'); holyBeds(m).set({ vatican: 1 }, 0.8); } },
-    { id: 'level-holy-nave', seconds: 24, space: 'nave', build: (_c, m) => { placeMix(m, 'holy-cities'); holyBeds(m).set({ nave: 1 }, 0.8); } },
+    { id: 'level-holy-vatican', seconds: 24, space: 'nave', files: [VATICAN.file], build: (_c, m) => { placeMix(m, 'holy-cities'); holyBeds(m, { square: rec(VATICAN.file) }).set({ vatican: 1 }, 0.8); } },
+    { id: 'level-holy-nave', seconds: 24, space: 'nave', build: (_c, m) => { placeMix(m, 'holy-cities'); holyBeds(m, { square: null }).set({ nave: 1 }, 0.8); } },
     ...ARRAKIS_PASSAGES.map((p): Sample => ({
-      id: `level-arrakis-${p}`, seconds: 24, space: 'open', files: [ARRAKIS_FILES.wash],
-      build: (_c, m) => { placeMix(m, 'sand-to-sea'); arrakisBeds(m, { wash: rec(ARRAKIS_FILES.wash) }).set({ [p]: 1 }, 0.8); },
+      id: `level-arrakis-${p}`, seconds: 24, space: 'open', files: Object.values(ARRAKIS_FILES),
+      build: (_c, m) => {
+        placeMix(m, 'sand-to-sea');
+        const bufs: ArrakisBufs = {};
+        for (const [k, f] of Object.entries(ARRAKIS_FILES) as [keyof typeof ARRAKIS_FILES, string][]) bufs[k] = rec(f);
+        arrakisBeds(m, bufs).set({ [p]: 1 }, 0.8);
+      },
     })),
     ...(['far', 'library', 'sea', 'rain'] as const).map((p): Sample => ({
       id: `level-australia-${p}`, seconds: 24, space: 'valley',

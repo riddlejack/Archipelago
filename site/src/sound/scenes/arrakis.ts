@@ -4,66 +4,79 @@
 // kind of noises for the Mallorca section" (the sandworm and the thumper are tabled: nothing here for them). Each of
 // those is a bed where its picture is, cross-fading with the scroll (passages.ts), in the page's order:
 // - the opener, the lighthouse at night: the sea far below the cape and a little wind (the island it was entered
-//   from, carried on);
+//   from, carried on: the same two recordings);
 // - the night sky over Zagora: the desert at night, still, almost silent;
 // - Morocco and the dunes, and the greening's dry sand: the desert, the wind's breeze and the grains' hiss (beds.ts
 //   sand);
-// - Barcelona's row in the greening's rain: rain on the ground and the standing water;
+// - Barcelona's row in the greening's rain: steady rain in Barcelona (a recording made there);
 // - the greening after it: the wind through the coming grass, and the braided wash's water running (a soft close
 //   stream, the Wyoming island's recording);
-// - the shallows at the passage's end and Mallorca: the beach, the surf at the water's edge and the sea's breeze;
-// - Cinque Terre: the same sea calmer and further off, lower again under the colophon.
+// - the shallows at the passage's end and Mallorca: the beach, the waves at the water's edge of a Mallorcan bay;
+// - Cinque Terre: the cape's sea calmer and further off, lower again under the colophon.
 // The worm, the thumper and the sea's own toys stay silent.
-import { type Bed, rain, sage, sand, surf, wind } from '../beds';
+// Later on November 5 the sea, the cape's wind and the rain became recordings (they had been noise through filters;
+// sources in site/public/_sound/CREDITS.md); the night, the desert's sand and the grass are still made here.
+import { type Bed, sage, sand, wind } from '../beds';
 import type { Scene, SceneEnv } from '../index';
 import { placeMix, type Mix } from '../mix';
-import { loopRecording, recording } from '../recorded';
+import { recordedLayer, recording } from '../recorded';
 import { every, middle, onPage, weightAt } from './passages';
 
 export type ArrakisPassage = 'cape' | 'night' | 'desert' | 'rain' | 'green' | 'beach' | 'calm';
-export type ArrakisLayer = 'capeSea' | 'capeAir' | 'nightAir' | 'sand' | 'rain' | 'grass' | 'wash' | 'beachSea' | 'beachAir' | 'calmSea';
+export type ArrakisLayer = 'capeSea' | 'capeAir' | 'nightAir' | 'sand' | 'rain' | 'grass' | 'wash' | 'beachSea' | 'calmSea';
 export const ARRAKIS_PASSAGES: ArrakisPassage[] = ['cape', 'night', 'desert', 'rain', 'green', 'beach', 'calm'];
 
-/** The recording the greening's wash plays (under /_sound/; CREDITS.md): kyles's close soft stream, CC0. */
-export const ARRAKIS_FILES = { wash: 'wy-wade-637960.m4a' };
+/** The recordings the room plays (under /_sound/; source, author, licence and cut of each in CREDITS.md), all CC0:
+ *  - wash: the greening's braided wash, kyles's close soft stream (the Wyoming island's);
+ *  - sea: the coast of Mallorca at night, pulswelle's Santa Ponsa coast, the waves breaking on its rocks: the cape's
+ *    sea from above it, Cinque Terre's further off, and Mallorca's island's (islands.ts);
+ *  - wind: bruno.auzet's strong sea wind through the brush of a coastal path (Porz Merrien, Brittany): the cape's
+ *    wind, and the island's;
+ *  - beach: SKrafft's waves close up in a Mallorcan bay, the water's edge;
+ *  - rain: Hal9000's rain in Barcelona, steady, no thunder or traffic standing out. */
+export const ARRAKIS_FILES = {
+  wash: 'wy-wade-637960.m4a',
+  sea: 'mallorca-sea-876663.m4a',
+  wind: 'cape-wind-706471.m4a',
+  beach: 'mallorca-beach-681374.m4a',
+  rain: 'bcn-rain-385734.m4a',
+};
+/** How the sea recording is heard: from the top of the cape (`above`, a low-pass in Hz, darker), and calmer and
+ *  further off at Cinque Terre (`far`); each recording's loop crossfaded over `fade` seconds. */
+export const ARRAKIS_SEA = { above: 2400, far: 1300, fade: 3 };
 
 /** Each passage's layers, at their shares of the layer's designed level: set by measuring each passage alone
  *  (tools/sound/samples.ts level-arrakis-*), the main passages near -28 LUFS short-term, the night quieter. */
 export const ARRAKIS_MIX: Record<ArrakisPassage, Partial<Record<ArrakisLayer, number>>> = {
-  cape: { capeSea: 0.68, capeAir: 0.38 },
+  cape: { capeSea: 0.44, capeAir: 0.245 },
   night: { nightAir: 1.8, sand: 0.26 },
   desert: { sand: 3.6 },
-  rain: { rain: 1.33 },
+  rain: { rain: 0.66 },
   green: { grass: 1.33, wash: 0.74 },
-  beach: { beachSea: 0.92, beachAir: 0.37 },
+  beach: { beachSea: 0.74 },
   calm: { calmSea: 0.8 },
 };
 
-export interface ArrakisBufs { wash: AudioBuffer | null }
+export type ArrakisBufs = Partial<Record<keyof typeof ARRAKIS_FILES, AudioBuffer | null>>;
 type Layer = Pick<Bed, 'set' | 'stop'>;
 
-/** A recording as a layer: looped, levelled, silent until set. */
-function recorded(m: Mix, buf: AudioBuffer, offset: number): Layer {
-  const c = m.ctx;
-  const l = loopRecording(c, buf, m.beds, { rms: 0.1, offset });
-  return {
-    set(v, s = 0.8) { l.out.gain.setTargetAtTime(v, c.currentTime, Math.max(0.01, s) / 3); },
-    stop(s = 1) { l.out.gain.setTargetAtTime(0, c.currentTime, Math.max(0.01, s) / 3); l.stop(c.currentTime + s + 0.1); },
-  };
+/** A recording as a layer: looped, levelled, silent until set; null until its file has arrived (the layer is made at
+ *  the next read after it does). */
+function recorded(m: Mix, buf: AudioBuffer | null | undefined, offset: number, lowpass?: number): Layer | null {
+  return buf ? recordedLayer(m.ctx, buf, m.beds, { rms: 0.1, offset, lowpass, fade: buf.duration > 40 ? ARRAKIS_SEA.fade : 1.5 }) : null;
 }
 
 /** Each layer made the first time a passage needs it (a visitor who never scrolls to the sea never makes it). */
 const MAKE: Record<ArrakisLayer, (m: Mix, b: ArrakisBufs) => Layer | null> = {
-  capeSea: (m) => surf(m.ctx, m.beds, { distance: 0.85, period: 5.9, seed: 91, level: 0 }),
-  capeAir: (m) => wind(m.ctx, m.beds, { strength: 0.3, brightness: 0.35, whistle: 0.08, gustiness: 0.55, seed: 92, level: 0 }),
+  capeSea: (m, b) => recorded(m, b.sea, 0, ARRAKIS_SEA.above),
+  capeAir: (m, b) => recorded(m, b.wind, 0),
   nightAir: (m) => wind(m.ctx, m.beds, { strength: 0.12, brightness: 0.18, whistle: 0, gustiness: 0.4, speed: 0.5, seed: 94, level: 0 }),
   sand: (m) => sand(m.ctx, m.beds, { wind: 0.5, seed: 93, level: 0 }),
-  rain: (m) => rain(m.ctx, m.beds, { heavy: 0.35, leaves: 0.25, seed: 96, level: 0 }),
+  rain: (m, b) => recorded(m, b.rain, 0),
   grass: (m) => sage(m.ctx, m.beds, { strength: 0.4, gustiness: 0.7, seed: 95, level: 0 }),
-  wash: (m, b) => (b.wash ? recorded(m, b.wash, 5) : null),
-  beachSea: (m) => surf(m.ctx, m.beds, { distance: 0.2, period: 5.9, seed: 97, level: 0 }),
-  beachAir: (m) => wind(m.ctx, m.beds, { strength: 0.25, brightness: 0.45, whistle: 0, gustiness: 0.5, seed: 98, level: 0 }),
-  calmSea: (m) => surf(m.ctx, m.beds, { distance: 0.6, period: 7, seed: 99, level: 0 }),
+  wash: (m, b) => recorded(m, b.wash, 5),
+  beachSea: (m, b) => recorded(m, b.beach, 0),
+  calmSea: (m, b) => recorded(m, b.sea, 30, ARRAKIS_SEA.far),
 };
 
 /** The room's beds for given passage weights (0..1 each). Shared by the room and the level renders. */
@@ -113,8 +126,11 @@ export function arrakisWeights(el: ArrakisMarks): Partial<Record<ArrakisPassage,
 export default function arrakisScene(m: Mix, _env: SceneEnv): Scene {
   m.setSpace('open');
   placeMix(m, 'sand-to-sea');
-  const bufs: ArrakisBufs = { wash: null };
-  void recording(m.ctx, ARRAKIS_FILES.wash).then((b) => { bufs.wash = b; });
+  // the opener's two recordings first (often already in the cache: the island it was entered from plays them), then
+  // the rest in the page's order
+  const bufs: ArrakisBufs = {};
+  const get = (k: keyof typeof ARRAKIS_FILES) => recording(m.ctx, ARRAKIS_FILES[k]).then((b) => { bufs[k] = b; });
+  void Promise.all([get('sea'), get('wind')]).then(() => Promise.all([get('rain'), get('wash'), get('beach')]));
   const beds = arrakisBeds(m, bufs);
   const q = (s: string) => document.querySelector(s);
   const el: ArrakisMarks = { opener: q('#opener'), sky: q('[data-sts-slot="night-sky"]'), pass: q('[data-sts-slot="greening"]'), bcn: q('.sts-bcn'), ct: q('#cinque-terre'), colophon: q('#colophon') };

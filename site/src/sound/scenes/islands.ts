@@ -4,20 +4,24 @@
 // (Jack: "there doesn't appear to be any audio for the Majorca room ... the audio when we were on the actual island
 // was not playing"); now every island has its ground of sound, each at the one level the page's beds share
 // (mix.ts PLACE), from the plan in docs/photography-run/SOUND-MAP-2026-10-29.md:
-// - Mallorca (Arrakis's island): the sea against the cape's cliffs, heard from above them, and the wind on the cape.
+// - Mallorca (Arrakis's island): the sea against the cape's rocks, heard from above them, and the wind on the cape:
+//   recordings since later that day (the coast of Mallorca at night, and a coastal path's wind through the brush).
 // - Hallstatt (Elevation's): the lake's edge, the room's own recording of still water lapping, and the dawn's air.
 // - Australia: the surf at the Twelve Apostles (his pick A, as in the room) and the wind on the heath.
-// - The Vatican (Holy Cities'): a quiet square, the city's far wash and the air over the paving.
+// - The Vatican (Holy Cities'): its square, a recording since later that day (a great paved piazza, its crowd's
+//   murmur and footsteps: the room's, holy-cities.ts VATICAN).
 //
 // The page's state is read off <html> (data-island, data-live, data-entering, data-explaining: page.ts and
 // explainer.ts write them), so the islands' code needs no wiring beyond the one cue.
-import { type Bed, sage, snow, square, surf, wind } from '../beds';
+import { type Bed, sage, snow, surf, wind } from '../beds';
 import type { CueDetail } from '../cue';
 import type { Scene, SceneEnv } from '../index';
 import { placeMix, trimmed, type Mix } from '../mix';
-import { loopRecording, recording } from '../recorded';
+import { fetchedLayer, loopRecording, recording, type Layer } from '../recorded';
 import { distantIce, iceCrack, whoosh, type CrackKind } from '../shots';
+import { ARRAKIS_FILES, ARRAKIS_SEA } from './arrakis';
 import { LAKE } from './elevation';
+import { HOLY_MIX, vaticanSquare } from './holy-cities';
 import { wyomingIsland } from './wyoming';
 
 export type IslandBedKind = 'wind' | 'still';
@@ -30,7 +34,7 @@ export const ISLANDS_DEFAULT = { abisko: 'wind' as IslandBedKind, enter: 'air' a
 export interface IslandSound { set(v: number, seconds?: number): void; stop(seconds?: number): void }
 
 /** Beds that move together, each at its own share of the island's level. */
-function together(beds: [Bed, number][]): IslandSound {
+function together(beds: [Layer, number][]): IslandSound {
   return {
     set(v, s = 1) { for (const [b, k] of beds) b.set(v * k, s); },
     stop(s = 1) { for (const [b] of beds) b.stop(s); },
@@ -54,15 +58,17 @@ export function abiskoIsland(m: Mix, kind: IslandBedKind = ISLANDS_DEFAULT.abisk
   };
 }
 
-/** Mallorca's island (the cape at dusk, Arrakis's island): the sea against the cliffs on the record's swell (1.36 m
- *  every 5.9 s), heard from the top of them, so darker and with more of the roar than from a beach; and the wind
- *  over the headland (8.4 m/s), steady with gusts. The surf is Australia's (Jack's pick A), from further off. */
-export function mallorcaIsland(m: Mix): IslandSound {
+/** Mallorca's island (the cape at dusk, Arrakis's island): the sea against the rocks (the record's swell, 1.36 m every
+ *  5.9 s), heard from the top of the cliffs, and the wind over the headland (8.4 m/s), steady with gusts. Recordings
+ *  since November 5, 2026, the same two the Arrakis room's cape plays (arrakis.ts ARRAKIS_SEA): the sea is the coast
+ *  of Mallorca itself, through a low-pass, darker as from above; the wind a coastal path's through the brush.
+ *  `bufs` hands them in (a render; null leaves one silent); without them the page fetches them. */
+export const MALLORCA = { sea: 0.71, wind: 0.355 };
+export function mallorcaIsland(m: Mix, bufs: { sea?: AudioBuffer | null; wind?: AudioBuffer | null } = {}): IslandSound {
   const c = m.ctx;
-  return together([
-    [surf(c, m.beds, { distance: 0.75, period: 5.9, seed: 81, fadeIn: 3 }), 1],
-    [wind(c, m.beds, { strength: 0.4, brightness: 0.45, whistle: 0.12, gustiness: 0.55, seed: 82, fadeIn: 3, level: 0.75 }), 0.75],
-  ]);
+  const sea = fetchedLayer(c, ARRAKIS_FILES.sea, m.beds, { buffer: bufs.sea, rms: 0.1, fade: ARRAKIS_SEA.fade, offset: 0, lowpass: ARRAKIS_SEA.above, fadeIn: 3 });
+  const air = fetchedLayer(c, ARRAKIS_FILES.wind, m.beds, { buffer: bufs.wind, rms: 0.1, fade: ARRAKIS_SEA.fade, offset: 0, fadeIn: 3 });
+  return together([[sea, MALLORCA.sea], [air, MALLORCA.wind]]);
 }
 
 /** Hallstatt's island (Elevation's): the lake's edge at dawn, the room's own recording of still water lapping (Lake
@@ -106,14 +112,10 @@ export function australiaIsland(m: Mix): IslandSound {
   ]);
 }
 
-/** The Vatican's island (Holy Cities'): a quiet square on a spring morning, the city far off and the air crossing the
- *  paving, and the palms' fronds stirring in the gusts (7 to 11 mph on the record). */
-export function vaticanIsland(m: Mix): IslandSound {
-  const c = m.ctx;
-  return together([
-    [square(c, m.beds, { air: 0.5, seed: 86, fadeIn: 3 }), 1],
-    [sage(c, m.beds, { strength: 0.3, gustiness: 0.75, seed: 87, fadeIn: 3, level: 0.35 }), 0.35],
-  ]);
+/** The Vatican's island (Holy Cities'): its square on a spring morning, the room's recording (holy-cities.ts VATICAN)
+ *  at the room's level. `square` hands it in (a render); without it the page fetches it. */
+export function vaticanIsland(m: Mix, o: { square?: AudioBuffer | null } = {}): IslandSound {
+  return together([[vaticanSquare(m, o.square), HOLY_MIX.square]]);
 }
 
 const BEDS: Record<string, (m: Mix, env: SceneEnv) => IslandSound> = {

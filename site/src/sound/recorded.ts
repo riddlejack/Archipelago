@@ -92,6 +92,55 @@ export function loopRecording(ctx: BaseAudioContext, buf: AudioBuffer, dest: Aud
   return { out, sources, stop(at = ctx.currentTime) { for (const s of sources) { try { s.stop(at); } catch {} } } };
 }
 
+/** A bed's layer, as beds.ts's beds are moved: set() a level, stop() to fade and let go. */
+export interface Layer { set(v: number, seconds?: number): void; stop(seconds?: number): void }
+export interface LayerOpts extends LoopOpts {
+  /** a gentle low-pass (Hz), for a place heard from further off (the sea from the top of a cliff) */
+  lowpass?: number;
+}
+
+/** A recording as a bed's layer (November 5, 2026: the Vatican's square, Mallorca's sea and wind, Barcelona's rain
+ *  play published recordings, not noise): looped and levelled (loopRecording), through `lowpass` if given, silent
+ *  until set. */
+export function recordedLayer(ctx: BaseAudioContext, buf: AudioBuffer, dest: AudioNode, o: LayerOpts = {}): Layer {
+  let into: AudioNode = dest;
+  let lp: BiquadFilterNode | null = null;
+  if (o.lowpass) {
+    lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.value = o.lowpass; lp.Q.value = 0.5;
+    lp.connect(dest);
+    into = lp;
+  }
+  const l = loopRecording(ctx, buf, into, o);
+  return {
+    set(v, s = 0.8) { l.out.gain.setTargetAtTime(v, ctx.currentTime, Math.max(0.01, s) / 3); },
+    stop(s = 1) {
+      l.out.gain.setTargetAtTime(0, ctx.currentTime, Math.max(0.01, s) / 3);
+      l.stop(ctx.currentTime + s + 0.1);
+      setTimeout(() => { try { l.out.disconnect(); lp?.disconnect(); } catch {} }, (s + 0.3) * 1000);
+    },
+  };
+}
+
+/** The same for a recording fetched by its name under /_sound/ (or handed in as `buffer`, a render's door; null
+ *  leaves it silent): a level set before it arrives is kept, and it comes in to that level over `fadeIn` seconds
+ *  when it does. */
+export function fetchedLayer(ctx: BaseAudioContext, name: string, dest: AudioNode, o: LayerOpts & { buffer?: AudioBuffer | null; fadeIn?: number } = {}): Layer {
+  let level = 0, stopped = false;
+  let layer: Layer | null = null;
+  const start = (b: AudioBuffer | null) => {
+    if (!b || stopped || layer) return;
+    layer = recordedLayer(ctx, b, dest, o);
+    layer.set(level, o.fadeIn ?? 1.5);
+  };
+  if (o.buffer !== undefined) start(o.buffer);
+  else void recording(ctx, name).then(start);
+  return {
+    set(v, s = 0.8) { level = v; layer?.set(v, s); },
+    stop(s = 1) { stopped = true; layer?.stop(s); },
+  };
+}
+
 /** The parts of a recording louder than `share` of its loudest 50 ms, joined with short crossfades and made
  *  seamless: the swishes of a hand-in-water recording without the pauses between them, for a voice that sounds
  *  whenever the visitor's hand moves. */

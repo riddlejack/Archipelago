@@ -160,11 +160,11 @@ if (!only || only.test('enter')) {
 // 3. the twelve places, each reached by its address
 const ISLAND = (id) => ({ name: `island ${id}`, url: `/lab/islands/?island=${id}`, ready: `document.documentElement.dataset.island === ${JSON.stringify(id)} && 'live' in document.documentElement.dataset`, at: [['start view', null, null, 'bed']] });
 const PLACES = [
-  { ...ISLAND('sand-to-sea') },
+  { ...ISLAND('sand-to-sea'), recordings: true },
   { ...ISLAND('abisko') },
   { ...ISLAND('high-places'), recordings: true },
   { ...ISLAND('australia') },
-  { ...ISLAND('holy-cities') },
+  { ...ISLAND('holy-cities'), recordings: true },
   { ...ISLAND('wyoming'), recordings: true, settle: 4000 },
   { name: 'room abisko', url: '/photography/abisko/', at: [['the night', null, null, 'quiet'], ['the day', '#day', 1.2, 'bed']] },
   { name: 'room elevation', url: '/photography/elevation/', recordings: true, lake: true },
