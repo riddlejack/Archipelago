@@ -76,10 +76,14 @@ class Governor {
     this.listeners.push(fn);
   }
 
-  /** Forget the current window (a hidden page, a pause in the animation). */
+  /** Forget the current window (a hidden page, a pause in the animation), and the runs of windows before it: a slow
+   *  window before a pause and one after it are not two in a row (November 5) */
   reset(): void {
     this.times.length = 0;
     this.winStart = 0;
+    this.slowRun = 0;
+    this.good = 0;
+    this.faster = 0;
   }
 
   /** One frame interval (ms) of the room's animation loop, at time `now` (ms). */

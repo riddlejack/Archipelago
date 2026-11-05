@@ -133,7 +133,14 @@ export function startSound(page: string, make: SceneMaker): SoundController {
   addEventListener('focus', refocus);
   document.addEventListener('visibilitychange', refocus);
   addEventListener('pagehide', () => { if (ctx) void ctx.suspend().catch(() => {}); });
-  addEventListener('pageshow', (e) => { if ((e as PageTransitionEvent).persisted) { focused = false; refocus(); } });
+  addEventListener('pageshow', (e) => {
+    if (!(e as PageTransitionEvent).persisted) return;
+    // (November 5) back from the back/forward cache: the choice may have been changed on another page meanwhile
+    try { wanted = sessionStorage.getItem(ON_KEY) !== '0'; } catch {}
+    show();
+    focused = false;
+    refocus();
+  });
 
   let cues = 0;
   onCue((name, detail) => {
