@@ -427,7 +427,10 @@ if (q !== 'off') {
     const railEls = [...room.querySelectorAll<HTMLElement>('.rail .rail__title, .rail .rail__now, .rail [data-sts-ink]')];
     rail = railEls.map((el) => {
       const r = el.getBoundingClientRect();
-      el.classList.remove('sts-under');
+      // (November 3) the block starts over with no key and no wet edge, so it starts with none of the classes they
+      // set: a crest's or a wet edge's split kept from before a resize was never taken off (frame() removes only what
+      // its block says it set), and the line kept a transparent fill over a stale picture far from any edge
+      el.classList.remove('sts-under', 'sts-split', 'sts-gsplit');
       return { el, top: desk ? r.top : r.top + Y, bottom: desk ? r.bottom : r.bottom + Y, left: r.left, sticky: desk, key: '', now: el.matches('.rail__now') };
     });
     if (!(ng && st && nightOpen)) dawn = null;
