@@ -100,6 +100,7 @@ read; exit 1 on any FAIL. Steps and request rules (delay or abort by URL) are li
 is off under automation unless the address has `?intro=film`, so a check that should cross the intro must ask for it.
 On November 3 the ten fault checks failed and the five controls passed, twice. On November 5, with the fixes, all 33
 were run on a build from before them and on the fixed tree: each fault check failed before and passes after, and each
-control passed on both. A step that waits longer than its time limit fails its check, and the browser is started again
-for the next one (twice in those 66 runs a page stopped answering for over a minute and passed on rerun). A fix lands
-when its check passes and its control still does.
+control passed on both. Each check gets a fresh headless Chrome. One Chrome kept for a whole run stopped answering, or
+its page crashed, after 19 to 27 checks, five times in four runs; short reruns never did. A step that waits longer than
+its time limit fails its check. The 33 take about 9 minutes. A fix lands when its check passes and its control still
+does.

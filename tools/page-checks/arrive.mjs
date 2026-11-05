@@ -31,8 +31,9 @@ const W = 2000, H = 1200;
 const checks = JSON.parse(readFileSync(file, 'utf8')).filter((c) => !only || only.includes(c.id));
 mkdirSync(out, { recursive: true });
 
-// One headless Chrome for the run, started again after a check whose page stopped answering (a step hung or the page
-// crashed: November 5, a renderer that hung under the intro film took every later DevTools call with it)
+// A fresh headless Chrome for each check (November 5: one Chrome kept for a whole run stopped answering, or its page
+// crashed, after 19 to 27 checks, five times in four runs, and every later DevTools call went with it; sixteen short
+// reruns of the same checks never did). A check also starts clean that way: no session storage, no cache.
 let page, close;
 let cur = null;
 let loaded = null;
@@ -56,7 +57,8 @@ const start = async () => {
   // pageshow (persisted after a back/forward cache restore) from the first script
   await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__arrive = { shows: [] }; addEventListener('pageshow', (e) => window.__arrive.shows.push(e.persisted ? 'persisted' : 'fresh'));` });
 };
-await start();
+// (cdp.mjs's launch adds its exit handlers to the process each time)
+process.setMaxListeners(0);
 /** p, or an error once ms have gone by without it */
 const within = (p, ms, what) => {
   let timer;
@@ -68,6 +70,7 @@ const ev = (x) => page.ev(x);
 const results = [];
 for (const c of checks) {
   cur = { id: c.id, what: c.what, values: {}, asserts: {}, errors: [], shots: [], net: c.net };
+  await start();
   const t0 = Date.now();
   try {
     await within((async () => {
@@ -123,9 +126,7 @@ for (const c of checks) {
       cur.shots.push(p);
     }
   }
-  const stuck = cur.errors.some((e) => / hung for |crashed/.test(e));
-  if (c.net && !stuck) await within(page.send('Fetch.disable'), 20000, 'Fetch.disable').catch(() => {});
-  if (stuck) { await close(); await start(); }
+  await close();
   delete cur.net;
   cur.ms = Date.now() - t0;
   const failed = Object.entries(cur.asserts).filter(([, ok]) => !ok).map(([k]) => k);
@@ -135,5 +136,4 @@ for (const c of checks) {
   if (!cur.pass || process.env.VERBOSE) console.log(`     ${JSON.stringify(cur.values).slice(0, 600)}`);
 }
 writeFileSync(join(out, 'results.json'), JSON.stringify(results, null, 1));
-await close();
 process.exit(results.every((r) => r.pass) ? 0 : 1);
