@@ -2,10 +2,16 @@
 // from the page's own input). Loaded only behind the switch (boot.ts).
 //
 // The rules (October 29, 2026):
-// - On by default (Jack, October 30, 2026), quiet, starting at the visitor's first click, key or tap on the page:
-//   browsers let no page start sound before one, and a scroll does not count. Nothing is made or fetched before it.
-//   The small speaker control shows it on; a click there turns it off for the visit (sessionStorage), so a room
-//   reached from an island keeps the choice. Each new page starts again at its own first click, key or tap.
+// - On by default (Jack, October 30, 2026), quiet, and started as early as the browser allows (Jack, November 5:
+//   "room to room, it's very inconsistent whether or not there's audio"). The context, the mix and the scene are made
+//   as soon as the page is idle after loading, so its recordings are fetched and decoded before the visitor touches
+//   anything. Chrome lets that context run at once when the visitor clicked on the page they came from on this site
+//   (the islands page's Enter, a link in the site bar: the activation is carried over a same-origin navigation,
+//   checked headless, tools/sound/default-check.mjs); any other arrival (an address typed, Safari) waits for the
+//   visitor's first click, key or tap on this page, since a scroll or a hover does not count. A cue made before the
+//   context runs (the click that starts it is often the touch itself: a stone in the lake) waits for it, up to a
+//   second. The small speaker control shows it on; a click there turns it off for the visit (sessionStorage), and
+//   nothing is made or fetched while it is off.
 // - Mostly quiet: the mix's levels (mix.ts) are low by design, with a limiter at the end.
 // - It fades out when the window loses focus or the tab hides, and back in when it returns.
 // - Under reduced motion, no transition sounds (the scenes skip them, as the pages skip the motion); beds and the
@@ -75,6 +81,8 @@ export function startSound(page: string, make: SceneMaker): SoundController {
     if (!ctx) {
       const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       ctx = new AC({ latencyHint: 'playback' });
+      const c = ctx;
+      c.addEventListener('statechange', () => { if (c.state === 'running') { ramp(); flush(); } });
       mix = createMix(ctx, 'open', 0);
       scene = make(mix, env);
       for (const [k, v] of pending) scene.set?.(k, v);
@@ -84,8 +92,8 @@ export function startSound(page: string, make: SceneMaker): SoundController {
     ramp();
   };
 
-  // the sound waits for this page's first click, key or tap (the browsers' rule); made inside it, the context starts
-  // at once. A page whose visitor has already acted on it (navigator.userActivation) starts now.
+  // the browsers' rule: a context runs once the visitor has clicked, pressed a key or tapped, on this page or (Chrome)
+  // on the page of this site they came from. Made or resumed inside such a gesture, it starts at once.
   const unlock = () => { if (wanted) ensure(); };
   for (const type of ['pointerdown', 'keydown', 'touchend']) addEventListener(type, unlock, { capture: true, passive: true });
   const acted = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation?.hasBeenActive;
@@ -115,7 +123,15 @@ export function startSound(page: string, make: SceneMaker): SoundController {
   show();
   injectStyle();
   (document.querySelector('[data-sound-slot]') ?? document.body).appendChild(button);
+  // A visitor who has acted already (navigator.userActivation: on this page, or carried from the last) hears it now;
+  // otherwise it is made once the page is idle, so the page's own loading comes first, and runs if the browser lets it.
   if (wanted && acted) ensure();
+  else if (wanted) {
+    const later = () => { if (wanted) ensure(); };
+    const ric = (window as Window & { requestIdleCallback?: (f: () => void, o: { timeout: number }) => number }).requestIdleCallback;
+    if (ric) ric(later, { timeout: 1500 });
+    else setTimeout(later, 600);
+  }
 
   // mute on blur, and on a hidden tab let the context sleep
   const refocus = () => {
@@ -143,8 +159,19 @@ export function startSound(page: string, make: SceneMaker): SoundController {
   });
 
   let cues = 0;
+  // cues made before the context runs, played when it does if they are under a second old (a few at most)
+  const queued: { name: string; detail: CueDetail; at: number }[] = [];
+  function flush() {
+    const now = performance.now();
+    for (const q of queued.splice(0)) if (now - q.at < 1000 && wanted && scene) { cues++; scene.cue?.(q.name, q.detail); }
+  }
   onCue((name, detail) => {
-    if (!wanted || !ctx || ctx.state !== 'running' || !scene) return;
+    if (!wanted) return;
+    if (!ctx || ctx.state !== 'running' || !scene) {
+      queued.push({ name, detail, at: performance.now() });
+      if (queued.length > 4) queued.shift();
+      return;
+    }
     cues++;
     scene.cue?.(name, detail);
   });
@@ -157,7 +184,7 @@ export function startSound(page: string, make: SceneMaker): SoundController {
     get on() { return wanted; },
   };
   (window as unknown as { __sound: unknown }).__sound = {
-    state: () => ({ page, wanted, focused, ctx: ctx?.state ?? null, time: ctx?.currentTime ?? 0, cues }),
+    state: () => ({ page, wanted, focused, ctx: ctx?.state ?? null, time: ctx?.currentTime ?? 0, cues, queued: queued.length }),
     mix: () => mix,
   };
   return api;
