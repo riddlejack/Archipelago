@@ -12,7 +12,7 @@ import { registerRoomLayer, type LayerState } from '../../components/room/layers
 import { type Bed, snow, wind } from '../beds';
 import type { CueDetail } from '../cue';
 import type { Scene, SceneEnv } from '../index';
-import type { Mix } from '../mix';
+import { placeMix, type Mix } from '../mix';
 import { distantIce, dragVoice, iceCrack, type CrackKind } from '../shots';
 
 export type DayKind = 'fine' | 'drift' | 'wind';
@@ -71,6 +71,7 @@ export function abiskoBeds(m: Mix, o: { day?: DayKind; startNight?: number } = {
 
 export default function abiskoScene(m: Mix, env: SceneEnv): Scene {
   m.setSpace('lake');
+  placeMix(m, 'abisko');
   const day = (env.picks.day as DayKind) ?? ABISKO_DEFAULT.day;
   const crack = (env.picks.crack as CrackKind) ?? ABISKO_DEFAULT.crack;
   const aurora = (env.picks.aurora as AuroraKind) ?? ABISKO_DEFAULT.aurora;

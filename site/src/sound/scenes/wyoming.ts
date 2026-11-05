@@ -77,11 +77,16 @@ export interface WyomingSet { files: Partial<Record<WyomingLayer, string>>; gain
 /** The recordings a set plays, by layer (file names under /_sound/; credits in CREDITS.md and the islands' colophon),
  *  and its levels where they differ from LAYER_LEVEL. Jack's pick of October 29, 2026 (round three, verbatim in
  *  docs/ideation/2026-10-29-sound-r3-title-picks-and-priorities.verbatim.md): A, a moderate creek and a soft close
- *  stream, meadowlarks in the sage, wind in poplar leaves. A layer whose file is missing stays silent. */
+ *  stream, meadowlarks in the sage, wind in poplar leaves. A layer whose file is missing stays silent.
+ *  November 5: the island's trim (mix.ts PLACE, 14 dB) brings its start view (zoomed in, 8.5 m over the sage, 50 m
+ *  from the river) from -43 to the other islands' -29 LUFS; the open wind from high up (`high`) is 3.5 dB up (0.2 to
+ *  0.3) so that zoomed all the way out, where it is the only layer, it is level with that too. Round three's flight
+ *  through the island then runs -29 (zoomed out, the sage, the cottonwoods) to -24 on the bank and -22 standing in
+ *  the river: the river still the loudest close to, as picked. */
 export const WYOMING_SETS: Record<string, WyomingSet> = {
   a: {
     files: { river: 'wy-river-264180.m4a', wade: 'wy-wade-637960.m4a', sage: 'wy-sage-503209.m4a', trees: 'wy-trees-17508.m4a', high: 'wy-high-135193.m4a' },
-    gains: { trees: 0.09 },
+    gains: { trees: 0.09, high: 0.3 },
   },
 };
 export const WYOMING_DEFAULT = 'a';

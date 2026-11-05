@@ -4,10 +4,13 @@
 // Where a moment has a scene (Abisko's room, its island) the candidate drives that scene with a made-up state (a
 // scroll through photographs of different winds, a drag, clicks), so it sounds as the room does.
 import { brook, lakeEdge, rain, river, roomTone, sage, sand, snow, surf, wind } from '../../site/src/sound/beds';
-import { createMix, type Mix, type SPACES } from '../../site/src/sound/mix';
+import { createMix, placeMix, trimmed, type Mix, type SPACES } from '../../site/src/sound/mix';
 import { abiskoBeds, type DayKind } from '../../site/src/sound/scenes/abisko';
-import { abiskoIsland } from '../../site/src/sound/scenes/islands';
-import { CANDLE, lightCandle } from '../../site/src/sound/scenes/holy-cities';
+import { abiskoIsland, australiaIsland, hallstattIsland, mallorcaIsland, vaticanIsland } from '../../site/src/sound/scenes/islands';
+import { ARRAKIS_FILES, ARRAKIS_PASSAGES, arrakisBeds } from '../../site/src/sound/scenes/arrakis';
+import { australiaBeds } from '../../site/src/sound/scenes/australia';
+import { WYOMING_ROOM, WYOMING_SECTIONS } from '../../site/src/sound/scenes/wyoming-room';
+import { CANDLE, holyBeds, lightCandle } from '../../site/src/sound/scenes/holy-cities';
 import { LAKE, lakeSound } from '../../site/src/sound/scenes/elevation';
 import { FIELD, fieldAt, WYOMING_SETS, wyomingBed, wyomingMix, type WyomingLayer } from '../../site/src/sound/scenes/wyoming';
 import { candleBuffer, dragVoice, dropBuffer, iceCrack, matchBuffer, stoneBuffer, thumpBuffer, thumperBuffer, wakeVoice, whoosh, worm, wormRise, type CandleKind, type CrackKind, type MatchKind, type ThumperKind, type WakeKind, type WormKind, type WormKind2 } from '../../site/src/sound/shots';
@@ -242,6 +245,11 @@ const S: Sample[] = [
       });
     },
   })),
+
+  // ---- Levels (November 5, 2026): every place's bed at the state a visitor mostly hears, and the touches over it,
+  // through the scenes' own code and each place's levels (mix.ts PLACE), rendered with site/public/_sound as the
+  // recordings: node tools/sound/render.mjs <out> '^level-' site/public/_sound
+  ...levelSamples(),
 ];
 
 /** Round three's Wyoming flight (46 s): the eye from the zoomed-out view down into the sage, across to the floodplain's
@@ -367,6 +375,143 @@ function candleShipped(id: string): Sample {
       [0.8, 5.2, 9.6].forEach((t, k) => lightCandle(m, rec(CANDLE.file), t, [-0.3, 0.25, 0][k], [1, 0.97, 1.03][k]));
     },
   };
+}
+
+/** The levels' renders (November 5, 2026): each place's bed alone at the state a visitor mostly hears (an island at
+ *  its start view, each room passage at its whole), 24 s, and the touches over a bed, through the places' levels
+ *  (mix.ts PLACE). render.mjs prints each one's short-term loudness after its first 4 s (median and loudest) and its
+ *  loudest momentary, the figures mix.ts PLACE is set from. */
+function levelSamples(): Sample[] {
+  const wyFiles = Object.values(WYOMING_SETS.a.files) as string[];
+  const wyBufs = () => {
+    const b: Partial<Record<WyomingLayer, AudioBuffer>> = {};
+    for (const [k, f] of Object.entries(WYOMING_SETS.a.files) as [WyomingLayer, string][]) b[k] = rec(f);
+    return b;
+  };
+  const island = (id: string, make: (m: Mix) => { set(v: number, s?: number): void }, files?: string[]): Sample => ({
+    id: `level-island-${id}`, seconds: 24, space: 'lake', files,
+    build: (_c, m) => { placeMix(m, 'islands'); make(trimmed(m, `island-${id}`)).set(1, 0.8); },
+  });
+  /** a hand moving through the water from t0 to t1 (Elevation's lake): its speed rising and falling, the lapping
+   *  under it, settling after (scenes/elevation.ts since bc53275d) */
+  const stroke = (lake: ReturnType<typeof lakeSound>, t0: number, t1: number) => {
+    for (let t = t0; t <= t1 + 0.6; t += 0.05) {
+      const u = (t - t0) / (t1 - t0), on = u >= 0 && u <= 1;
+      lake.skim(on ? Math.sin(Math.PI * u) ** 0.8 * (0.75 + 0.25 * Math.sin(u * 9)) : 0, t);
+      lake.water(on ? 1 : 0, t);
+    }
+  };
+  return [
+    island('sand-to-sea', mallorcaIsland),
+    island('abisko', (m) => abiskoIsland(m, 'wind')),
+    island('high-places', (m) => hallstattIsland(m, { lake: rec(LAKE.still) }), [LAKE.still]),
+    island('australia', australiaIsland),
+    island('holy-cities', vaticanIsland),
+    {
+      // Wyoming's start view: the island opens zoomed in, the eye 8.5 m over the sage 50 m from the river (east -1619.5,
+      // north 1329.3, height -21.7: window.__wyomingSound.last() on the built page, November 5, 2026)
+      id: 'level-island-wyoming', seconds: 24, space: 'lake', files: wyFiles, data: [FIELD.file],
+      build: (_c, m) => {
+        placeMix(m, 'islands');
+        const bed = wyomingBed(trimmed(m, 'island-wyoming'), wyBufs(), { fadeIn: 1.5, gains: WYOMING_SETS.a.gains });
+        const f = datas.get(FIELD.file)!;
+        bed.place(wyomingMix(fieldAt(f, -1619.5, 1329.27), -21.71), 0);
+      },
+    },
+    {
+      // and zoomed all the way out (FLIGHT's first stop, 300 m over it)
+      id: 'level-island-wyoming-high', seconds: 24, space: 'lake', files: wyFiles, data: [FIELD.file],
+      build: (_c, m) => {
+        placeMix(m, 'islands');
+        const bed = wyomingBed(trimmed(m, 'island-wyoming'), wyBufs(), { fadeIn: 1.5, gains: WYOMING_SETS.a.gains });
+        const f = datas.get(FIELD.file)!, p = fieldAt(f, FLIGHT[0].e, FLIGHT[0].n);
+        bed.place(wyomingMix(p, p.ground + (FLIGHT[0].h ?? 300)), 0);
+      },
+    },
+    {
+      // and round three's flight through it (zoomed out, the sage, the cottonwoods, the bank, the river, under it)
+      id: 'level-island-wyoming-flight', seconds: 46, space: 'lake', files: wyFiles, data: [FIELD.file],
+      build: (_c, m) => {
+        placeMix(m, 'islands');
+        const bed = wyomingBed(trimmed(m, 'island-wyoming'), wyBufs(), { fadeIn: 1.5, gains: WYOMING_SETS.a.gains });
+        const f = datas.get(FIELD.file)!;
+        for (let t = 0; t < 46; t += 0.1) { const p = flightAt(f, t); bed.place(wyomingMix(fieldAt(f, p.e, p.n), p.y), t); }
+      },
+    },
+    {
+      // the Enter rush at 6 s over Mallorca's island, its bed fading under it as the page fades it
+      id: 'level-touch-enter', seconds: 14, space: 'lake',
+      build: (c, m) => {
+        placeMix(m, 'islands');
+        const s = mallorcaIsland(trimmed(m, 'island-sand-to-sea'));
+        s.set(1, 0.8);
+        setAt(c, 6, () => s.set(0, 3.5 * 0.7));
+        whoosh(c, m.fx, 6.02, { dur: 3.9, kind: 'air', peak: 0.62, gain: 1.4 });
+      },
+    },
+    {
+      // two clicks on Abisko's island's ice (5 s, 9 s) over its wind
+      id: 'level-touch-island-ice', seconds: 14, space: 'lake',
+      build: (c, m) => {
+        placeMix(m, 'islands');
+        abiskoIsland(trimmed(m, 'island-abisko'), 'wind').set(1, 0.8);
+        [5, 9].forEach((t, k) => iceCrack(c, m.fx, m.wet, t, { kind: 'boom', strength: 0.85, pan: 0, seed: k + 3 }));
+      },
+    },
+    { id: 'level-abisko-day', seconds: 24, space: 'lake', build: (_c, m) => { placeMix(m, 'abisko'); abiskoBeds(m, { startNight: 0 }).set(0, 2.4, 0, 1); } },
+    { id: 'level-abisko-night', seconds: 24, space: 'lake', build: (_c, m) => { placeMix(m, 'abisko'); abiskoBeds(m, { startNight: 1 }).set(1, 1, 0, 1); } },
+    {
+      id: 'level-touch-abisko-ice', seconds: 14, space: 'lake',
+      build: (c, m) => {
+        placeMix(m, 'abisko');
+        abiskoBeds(m, { startNight: 0 }).set(0, 2.4, 0, 1);
+        [5, 9].forEach((t, k) => iceCrack(c, m.fx, m.wet, t, { kind: 'boom', strength: 0.7, pan: 0, seed: k + 3 }));
+      },
+    },
+    {
+      // Elevation has no bed (the water only under the hand): two strokes through the water and two stones
+      id: 'level-touch-elevation', seconds: 14, space: 'shore', files: [LAKE.still, LAKE.hand, LAKE.stone],
+      build: (_c, m) => {
+        placeMix(m, 'high-places');
+        const lake = lakeSound(m, { still: rec(LAKE.still), hand: rec(LAKE.hand), stone: rec(LAKE.stone) }, { offset: 0 });
+        stroke(lake, 1, 5);
+        stroke(lake, 8, 10.4);
+        lake.stone(-0.2, 6.4);
+        lake.stone(0.3, 12);
+      },
+    },
+    {
+      // one stone alone (the check's first touch is one)
+      id: 'level-touch-elevation-stone', seconds: 6, space: 'shore', files: [LAKE.still, LAKE.hand, LAKE.stone],
+      build: (_c, m) => {
+        placeMix(m, 'high-places');
+        lakeSound(m, { still: rec(LAKE.still), hand: rec(LAKE.hand), stone: rec(LAKE.stone) }, { offset: 0 }).stone(0, 1);
+      },
+    },
+    {
+      // Holy Cities: three candles lit in the nave, over its hush
+      id: 'level-touch-holy', seconds: 14, space: 'nave', files: [CANDLE.file],
+      build: (_c, m) => {
+        placeMix(m, 'holy-cities');
+        holyBeds(m).set({ nave: 1 }, 0.8);
+        [1, 5.4, 9.8].forEach((t, k) => lightCandle(m, rec(CANDLE.file), t, [-0.3, 0.25, 0][k], [1, 0.97, 1.03][k]));
+      },
+    },
+    { id: 'level-holy-vatican', seconds: 24, space: 'nave', build: (_c, m) => { placeMix(m, 'holy-cities'); holyBeds(m).set({ vatican: 1 }, 0.8); } },
+    { id: 'level-holy-nave', seconds: 24, space: 'nave', build: (_c, m) => { placeMix(m, 'holy-cities'); holyBeds(m).set({ nave: 1 }, 0.8); } },
+    ...ARRAKIS_PASSAGES.map((p): Sample => ({
+      id: `level-arrakis-${p}`, seconds: 24, space: 'open', files: [ARRAKIS_FILES.wash],
+      build: (_c, m) => { placeMix(m, 'sand-to-sea'); arrakisBeds(m, { wash: rec(ARRAKIS_FILES.wash) }).set({ [p]: 1 }, 0.8); },
+    })),
+    ...(['far', 'library', 'sea', 'rain'] as const).map((p): Sample => ({
+      id: `level-australia-${p}`, seconds: 24, space: 'valley',
+      build: (_c, m) => { placeMix(m, 'australia'); australiaBeds(m).set({ [p]: 1 }, 0.8); },
+    })),
+    ...WYOMING_SECTIONS.map((s): Sample => ({
+      id: `level-wyoming-${s}`, seconds: 24, space: 'valley', files: wyFiles,
+      build: (_c, m) => { placeMix(m, 'wyoming'); wyomingBed(m, wyBufs(), { fadeIn: 1.5, gains: WYOMING_SETS.a.gains }).place(WYOMING_ROOM[s], 0); },
+    })),
+  ];
 }
 
 /** Offline, "later" is a scheduled change: a suspend at that time, the change, and on. */

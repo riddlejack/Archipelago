@@ -11,7 +11,7 @@
 // noise"; until then the lapping played whenever the lake's sections were on screen).
 import type { CueDetail } from '../cue';
 import type { Scene, SceneEnv } from '../index';
-import type { Mix } from '../mix';
+import { placeMix, type Mix } from '../mix';
 import { loopRecording, recording, skimVoice } from '../recorded';
 import { playBuffer } from '../synth';
 
@@ -51,6 +51,7 @@ export function lakeSound(m: Mix, b: LakeBufs, o: { offset?: number } = {}) {
 
 export default function elevationScene(m: Mix, _env: SceneEnv): Scene {
   m.setSpace('shore');
+  placeMix(m, 'high-places');
   let lake: ReturnType<typeof lakeSound> | null = null;
   let stopped = false;
   void Promise.all([recording(m.ctx, LAKE.still), recording(m.ctx, LAKE.hand), recording(m.ctx, LAKE.stone)]).then(([still, hand, stone]) => {

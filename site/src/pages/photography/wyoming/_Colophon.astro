@@ -54,6 +54,14 @@ const RANGE: [string, Credit][] = [
 ];
 const SKY: [string, Credit][] = [['The clouds\' base', cred('Iowa Environmental Mesonet')]];
 const WIND: [string, Credit][] = [['The wind that moves the sage, modelled', cred('Open-Meteo historical weather API')]];
+// the room's sound (sound/scenes/wyoming-room.ts, November 5, 2026): the island's five recordings, one of them CC BY
+const SOUND: [string, Credit][] = [
+  ['The river', cred('Creek - Moderate Flow')],
+  ['The water close by', cred('water river stream creek close soft good detail')],
+  ['The sage, with meadowlarks', cred('Morning in Nebraska')],
+  ['The wind in the cottonwoods', cred('poplar.wind')],
+  ['The open wind', cred('Wind in the bush, Kitt Peak')],
+];
 const ends = (t: string): string => (/[.!?)]$/.test(t.trim()) ? t.trim() : `${t.trim()}.`);
 
 // ---- the river: the discharge at his minute, summed over the gauges upstream
@@ -155,6 +163,17 @@ const ASTRONOMY_ENGINE = 'https://github.com/cosinekitty/astronomy';
           <a href={WEATHER.docs}>{WEATHER.sourceName}</a>, Open-Meteo.com, <a href={WEATHER.licenceUrl}>CC BY 4.0</a>. Contains
           modified Copernicus Climate Change Service information.
         </span>
+      </dd>
+    </div>
+    <div>
+      <dt>Sound</dt>
+      <dd>
+        <span class="wy-colophon__line">Five recordings, each cut to a steady stretch and looped, mixed by the part of the room in view.</span>
+        {SOUND.map(([what, c]) => (
+          <span class="wy-colophon__line">
+            {what}: {c.workUrl ? <a href={c.workUrl}>{c.work}</a> : c.work}, {c.by}, {c.licenceUrl ? <a href={c.licenceUrl}>{c.licence}</a> : c.licence}.
+          </span>
+        ))}
       </dd>
     </div>
   </dl>

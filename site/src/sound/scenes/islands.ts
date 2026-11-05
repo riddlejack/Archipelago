@@ -1,21 +1,41 @@
-// The islands page in sound (the prototype, October 29, 2026): the awake island's own air, under the page; a click
-// on Abisko's ice cracks it (load.ts cues it); Enter's descent is a rush of air down to the vantage. Abisko has its
-// bed, and Wyoming its recordings mixed by where the eye is (wyoming.ts, round three's A, his pick); the others are
-// silent until Jack picks (docs/photography-run/SOUND-MAP-2026-10-29.md).
+// The islands page in sound: the awake island's own air, under the page; a click on Abisko's ice cracks it (load.ts
+// cues it); Enter's descent is a rush of air down to the vantage. Abisko has its bed and Wyoming its recordings mixed
+// by where the eye is (wyoming.ts, round three's A, his pick). The other four were silent until November 5, 2026
+// (Jack: "there doesn't appear to be any audio for the Majorca room ... the audio when we were on the actual island
+// was not playing"); now every island has its ground of sound, each at the one level the page's beds share
+// (mix.ts PLACE), from the plan in docs/photography-run/SOUND-MAP-2026-10-29.md:
+// - Mallorca (Arrakis's island): the sea against the cape's cliffs, heard from above them, and the wind on the cape.
+// - Hallstatt (Elevation's): the lake's edge, the room's own recording of still water lapping, and the dawn's air.
+// - Australia: the surf at the Twelve Apostles (his pick A, as in the room) and the wind on the heath.
+// - The Vatican (Holy Cities'): a quiet square, the city's far wash and the air over the paving.
 //
 // The page's state is read off <html> (data-island, data-live, data-entering, data-explaining: page.ts and
 // explainer.ts write them), so the islands' code needs no wiring beyond the one cue.
-import { type Bed, snow, wind } from '../beds';
+import { type Bed, sage, snow, square, surf, wind } from '../beds';
 import type { CueDetail } from '../cue';
 import type { Scene, SceneEnv } from '../index';
-import type { Mix } from '../mix';
+import { placeMix, trimmed, type Mix } from '../mix';
+import { loopRecording, recording } from '../recorded';
 import { distantIce, iceCrack, whoosh, type CrackKind } from '../shots';
+import { LAKE } from './elevation';
 import { wyomingIsland } from './wyoming';
 
 export type IslandBedKind = 'wind' | 'still';
 /** Jack's picks (October 29): Abisko's island A; the crack his room pick, B (he did not want the lake's sound). Enter
  *  had no pick from him, so my recommendation stands. */
 export const ISLANDS_DEFAULT = { abisko: 'wind' as IslandBedKind, enter: 'air' as 'air' | 'deep' | 'breath', crack: 'boom' as CrackKind };
+
+/** What the page asks of an island's sound: its level (1 awake, a third under the first-visit cards, 0 on the way
+ *  down), and to go. */
+export interface IslandSound { set(v: number, seconds?: number): void; stop(seconds?: number): void }
+
+/** Beds that move together, each at its own share of the island's level. */
+function together(beds: [Bed, number][]): IslandSound {
+  return {
+    set(v, s = 1) { for (const [b, k] of beds) b.set(v * k, s); },
+    stop(s = 1) { for (const [b] of beds) b.stop(s); },
+  };
+}
 
 /** Abisko's island: the wind over the frozen lake on the record's night (20 March, 3.7 to 4.7 m/s, the spindrift's
  *  streamers), the snow it carries, and the ice far out. `still` is the quieter night of the other three. */
@@ -34,14 +54,90 @@ export function abiskoIsland(m: Mix, kind: IslandBedKind = ISLANDS_DEFAULT.abisk
   };
 }
 
-type IslandSound = ReturnType<typeof abiskoIsland>;
+/** Mallorca's island (the cape at dusk, Arrakis's island): the sea against the cliffs on the record's swell (1.36 m
+ *  every 5.9 s), heard from the top of them, so darker and with more of the roar than from a beach; and the wind
+ *  over the headland (8.4 m/s), steady with gusts. The surf is Australia's (Jack's pick A), from further off. */
+export function mallorcaIsland(m: Mix): IslandSound {
+  const c = m.ctx;
+  return together([
+    [surf(c, m.beds, { distance: 0.75, period: 5.9, seed: 81, fadeIn: 3 }), 1],
+    [wind(c, m.beds, { strength: 0.4, brightness: 0.45, whistle: 0.12, gustiness: 0.55, seed: 82, fadeIn: 3, level: 0.75 }), 0.75],
+  ]);
+}
+
+/** Hallstatt's island (Elevation's): the lake's edge at dawn, the room's own recording of still water lapping (Lake
+ *  Pukaki, CC0; the room plays it only under the visitor's hand), here the island's ground, with the morning's air
+ *  barely moving over it. `lake` hands the recording in (a render); without it the page fetches it. */
+export const HALLSTATT = { lake: 0.32, air: 0.5 };
+export function hallstattIsland(m: Mix, o: { lake?: AudioBuffer | null } = {}): IslandSound {
+  const c = m.ctx;
+  let level = 1, stopped = false;
+  const air = wind(c, m.beds, { strength: 0.12, brightness: 0.25, whistle: 0, gustiness: 0.45, speed: 0.5, seed: 83, level: HALLSTATT.air });
+  let lake: ReturnType<typeof loopRecording> | null = null;
+  const start = (b: AudioBuffer | null) => {
+    if (!b || stopped) return;
+    lake = loopRecording(c, b, m.beds, { rms: 0.1, offset: 11 });
+    lake.out.gain.setValueAtTime(0, c.currentTime);
+    lake.out.gain.setTargetAtTime(HALLSTATT.lake * level, c.currentTime, 1);
+  };
+  if (o.lake !== undefined) start(o.lake);
+  else void recording(c, LAKE.still).then(start);
+  return {
+    set(v, s = 1) {
+      level = v;
+      air.set(v * HALLSTATT.air, s);
+      lake?.out.gain.setTargetAtTime(HALLSTATT.lake * v, c.currentTime, Math.max(0.01, s) / 3);
+    },
+    stop(s = 1) {
+      stopped = true;
+      air.stop(s);
+      if (lake) { lake.out.gain.setTargetAtTime(0, c.currentTime, Math.max(0.01, s) / 3); lake.stop(c.currentTime + s + 0.1); }
+    },
+  };
+}
+
+/** Australia's island: the surf below the Twelve Apostles on the record's swell (1.78 m every 8.65 s), Jack's pick A
+ *  heard from the island's height, and the wind on the heath (3 m/s), a breeze through low scrub. */
+export function australiaIsland(m: Mix): IslandSound {
+  const c = m.ctx;
+  return together([
+    [surf(c, m.beds, { distance: 0.5, period: 8.65, seed: 84, fadeIn: 3 }), 1],
+    [sage(c, m.beds, { strength: 0.25, gustiness: 0.6, seed: 85, fadeIn: 3, level: 0.55 }), 0.55],
+  ]);
+}
+
+/** The Vatican's island (Holy Cities'): a quiet square on a spring morning, the city far off and the air crossing the
+ *  paving, and the palms' fronds stirring in the gusts (7 to 11 mph on the record). */
+export function vaticanIsland(m: Mix): IslandSound {
+  const c = m.ctx;
+  return together([
+    [square(c, m.beds, { air: 0.5, seed: 86, fadeIn: 3 }), 1],
+    [sage(c, m.beds, { strength: 0.3, gustiness: 0.75, seed: 87, fadeIn: 3, level: 0.35 }), 0.35],
+  ]);
+}
+
 const BEDS: Record<string, (m: Mix, env: SceneEnv) => IslandSound> = {
+  'sand-to-sea': (m) => mallorcaIsland(m),
   abisko: (m, env) => abiskoIsland(m, (env.picks.abisko as IslandBedKind) ?? ISLANDS_DEFAULT.abisko),
+  'high-places': (m) => hallstattIsland(m),
+  australia: (m) => australiaIsland(m),
+  'holy-cities': (m) => vaticanIsland(m),
   wyoming: (m, env) => wyomingIsland(m, env),
 };
 
+/** An island's sound on its own trim (mix.ts PLACE, `island-<id>`), let go with it. */
+function islandSound(m: Mix, id: string, env: SceneEnv): IslandSound {
+  const tm = trimmed(m, `island-${id}`);
+  const s = BEDS[id](tm, env);
+  return {
+    set: (v, sec) => s.set(v, sec),
+    stop(sec = 1) { s.stop(sec); setTimeout(() => { try { tm.trim.disconnect(); } catch {} }, (sec + 0.6) * 1000); },
+  };
+}
+
 export default function islandsScene(m: Mix, env: SceneEnv): Scene {
   m.setSpace('lake');
+  placeMix(m, 'islands');
   const html = document.documentElement;
   let current: { id: string; s: IslandSound } | null = null;
   let entered = false;
@@ -51,7 +147,7 @@ export default function islandsScene(m: Mix, env: SceneEnv): Scene {
     const live = 'live' in html.dataset;
     const held = 'explaining' in html.dataset;
     if (current && current.id !== id) { current.s.stop(0.6); current = null; }
-    if (!current && live && BEDS[id]) current = { id, s: BEDS[id](m, env) };
+    if (!current && live && BEDS[id]) current = { id, s: islandSound(m, id, env) };
     if (current && !('entering' in html.dataset)) current.s.set(held ? 0.35 : 1, 0.8);
     if ('entering' in html.dataset && !entered) {
       entered = true;
