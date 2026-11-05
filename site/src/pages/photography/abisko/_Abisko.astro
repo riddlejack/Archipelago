@@ -239,13 +239,15 @@ const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.hole,
        day's signal: it comes in with the snow, the live ice and the rail, and goes at the first click or as
        soon as the visitor scrolls on.
      - Where the bank is still (reduced motion, phones: data-still) it is in the page, above the gap's foot.
-     Either way it takes no room in the gap's fixed height, so nothing moves when it goes. */
+     Either way it takes no room in the gap's fixed height, so nothing moves when it goes, and it never leaves the
+     gap: the gap's foot takes it up with the white page as the photographs come (November 5, Jack: "I don't want
+     it to chase you as you scroll"; the fixed hold on a card over the photographs is gone). */
   .room[data-room='abisko'] .icecall {
     position: sticky;
     /* CALL_TOP_PX (_arrival.ts), until _day.ts has measured the rail title's baseline */
     top: 27px;
     box-sizing: border-box;
-    /* as wide as its own lines (they are short and never wrap here), so the held card below fits them */
+    /* as wide as its own lines (they are short and never wrap here) */
     width: fit-content;
     max-width: min(620px, 80%);
     padding: 0 24px;
@@ -254,34 +256,11 @@ const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.hole,
     user-select: none;
     -webkit-user-select: none;
   }
-  /* While the hold keeps the title at the top of the column over the page (_day.ts: data-panel), it stands on
-     a card: the day ground's colour, fully opaque, fitted to the name and its two lines, with a hairline and a
-     light shadow at its edge, so nothing of the photographs or the words passing under it shows through and
-     it reads as a note laid on the page (Jack, October 3: the panel was translucent, and a wide band of it cut
-     across the photographs). In its own place on the open white there is no card. It fades with the title. */
-  .room[data-room='abisko'] .icecall::before {
-    content: '';
-    position: absolute;
-    inset: -16px 4px -15px 4px;
-    border-radius: 14px;
-    background: var(--day-ground);
-    box-shadow:
-      0 0 0 1px rgb(24 40 64 / 0.07),
-      0 1px 3px rgb(24 40 64 / 0.1),
-      0 10px 30px -8px rgb(24 40 64 / 0.3);
-    opacity: 0;
-    transition: opacity 220ms ease;
-    pointer-events: none;
-    z-index: -1;
-  }
-  .room[data-room='abisko'] .icecall[data-panel]::before {
-    opacity: 1;
-  }
   /* With the site bar back over the window (a scroll up, or a chapter glide up into the lake) the pinned rail comes
      down by the bar's height (Room.astro); the title, on the rail title's line, comes down with it rather than standing
-     under the bar. In the page (data-still) it stays where it is unless it is held at the top. */
+     under the bar. In the page (data-still) it stays where it is. */
   @media (min-width: 960px) {
-    .room[data-room='abisko']:has(> .sitebar-slot .sitebar.is-shown) .icecall:is(:not([data-still]), [data-panel]) {
+    .room[data-room='abisko']:has(> .sitebar-slot .sitebar.is-shown) .icecall:not([data-still]) {
       translate: 0 var(--nav-h, 54px); /* the band's height (SiteBar.astro sets --nav-h from the kit) */
     }
   }

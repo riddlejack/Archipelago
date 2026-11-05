@@ -25,9 +25,9 @@ export const CALL_TOP_PX = 27;
  * appeared: this many px from where the scroll came to rest, or, if the scroll that brought it in never
  * rested, this share of a screen past the place it appeared. A scroll counts as at rest after CALL_REST_MS. */
 export const CALL_CLICK_MS = 300;
-/** Once it is fully shown it stays at least this long, whatever the scroll (Jack, October 2, worried a fast scroll could skip it): no scroll dismisses it before then, and if the page runs on past
- * its place it is held at the top of the column (on an opaque card of the day ground, fitted to its lines:
- * _Abisko.astro). The page's scroll is never held. A click still dismisses it at once; leaving the day takes it as before. */
+/** Once it is fully shown no scroll dismisses it for this long (Jack, October 2, worried a fast scroll could skip it). It stays in its place meanwhile: until November 5, if the page ran on past its
+ * place it was held at the top of the column on a card over the photographs, and Jack: "I don't want it to chase you
+ * as you scroll". A click still dismisses it at once; leaving the day takes it as before. */
 export const CALL_HOLD_MS = 1800;
 export const CALL_SCROLL_MS = 400;
 export const CALL_REST_PX = 24;

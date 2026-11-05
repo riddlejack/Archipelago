@@ -118,26 +118,26 @@
   },
   {
     "id": "abisko-call-midday-jump",
-    "what": "a jump to the dogs (recorder, reload, hash): the call goes as after the chapter glide, not carded over the rows (Jack, November 5)",
+    "what": "a jump to the dogs (recorder, reload, hash): the call is not over the rows; it stays in the ice's section (Jack, November 5: \"I don't want it to chase you as you scroll\")",
     "steps": [
       {"goto":"/photography/abisko/?tier=0&ghost=off"},
       {"wait":3000},
       {"scrollTo":"document.querySelector('#day > .visit__label--sub:has(+ [data-team])').getBoundingClientRect().top + scrollY - 0.15 * innerHeight"},
       {"wait":8000},
-      {"eval":"(() => { const c = document.querySelector('[data-ice-call]'); return { op: c.style.opacity, pos: c.style.position, panel: c.hasAttribute('data-panel') }; })()","as":"call"},
+      {"eval":"(() => { const c = document.querySelector('[data-ice-call]'); const g = c.closest('.ground-gap'); const r = c.getBoundingClientRect(), b = g.getBoundingClientRect(); return { op: getComputedStyle(c).opacity, pos: getComputedStyle(c).position, panel: c.hasAttribute('data-panel'), top: Math.round(r.top), bottom: Math.round(r.bottom), gapTop: Math.round(b.top), gapBottom: Math.round(b.bottom) }; })()","as":"call"},
       {"shot":"jump"},
-      {"assert":"+getComputedStyle(document.querySelector('[data-ice-call]')).opacity < 0.05","as":"the call is gone 8 s after the jump"}
+      {"assert":"(() => { const c = document.querySelector('[data-ice-call]'); const g = c.closest('.ground-gap'); const r = c.getBoundingClientRect(), b = g.getBoundingClientRect(); const seen = +getComputedStyle(c).opacity > 0.05 && r.bottom > 0 && r.top < innerHeight; return getComputedStyle(c).position !== 'fixed' && !c.hasAttribute('data-panel') && (!seen || (r.top >= b.top - 1 && r.bottom <= b.bottom + 1)); })()","as":"the call is not over the rows 8 s after the jump"}
     ]
   },
   {
     "id": "abisko-call-glide-control",
-    "what": "control: the chapter card's glide to the dogs",
+    "what": "control: the chapter card's glide to the dogs: the call is not over the rows",
     "steps": [
       {"goto":"/photography/abisko/?tier=0&ghost=off"},
       {"wait":3000},
       {"click":"a.chapters__link[data-chapter=\"dogs\"]"},
       {"wait":5000},
-      {"assert":"+getComputedStyle(document.querySelector('[data-ice-call]')).opacity < 0.05","as":"the call is gone after the glide"}
+      {"assert":"(() => { const c = document.querySelector('[data-ice-call]'); const g = c.closest('.ground-gap'); const r = c.getBoundingClientRect(), b = g.getBoundingClientRect(); const seen = +getComputedStyle(c).opacity > 0.05 && r.bottom > 0 && r.top < innerHeight; return getComputedStyle(c).position !== 'fixed' && !c.hasAttribute('data-panel') && (!seen || (r.top >= b.top - 1 && r.bottom <= b.bottom + 1)); })()","as":"the call is not over the rows after the glide"}
     ]
   },
   {
@@ -154,6 +154,41 @@
       {"eval":"({ max: __callMax, y: scrollY, pos: document.querySelector('[data-ice-call]').style.position })","as":"end"},
       {"assert":"__callMax > 0.95","as":"the call came up"},
       {"assert":"+getComputedStyle(document.querySelector('[data-ice-call]')).opacity > 0.95","as":"still up while the visitor rests in the day"}
+    ]
+  },
+  {
+    "id": "abisko-call-fast-fling",
+    "what": "a fast fling down through the ice's section into the photographs: on every frame the call is in its section or unseen, never fixed over the page, never on a card (Jack, November 5: \"I want that text to only live where we intended it to live at the top of that ice section\")",
+    "steps": [
+      {"goto":"/photography/abisko/?tier=0&ghost=off"},
+      {"wait":3000},
+      {"scrollTo":"document.querySelector('[data-ice-call]').closest('.ground-gap').getBoundingClientRect().top + scrollY - 0.8 * innerHeight"},
+      {"wait":1500},
+      {"eval":"window.__callBad = []; window.__callSeen = 0; (function f() { const ok = (() => { const c = document.querySelector('[data-ice-call]'); const g = c.closest('.ground-gap'); const r = c.getBoundingClientRect(), b = g.getBoundingClientRect(); const seen = +getComputedStyle(c).opacity > 0.05 && r.bottom > 0 && r.top < innerHeight; return getComputedStyle(c).position !== 'fixed' && !c.hasAttribute('data-panel') && (!seen || (r.top >= b.top - 1 && r.bottom <= b.bottom + 1)); })(); const c = document.querySelector('[data-ice-call]'); if (+getComputedStyle(c).opacity > 0.05) __callSeen++; if (!ok && __callBad.length < 5) __callBad.push([(() => { const c = document.querySelector('[data-ice-call]'); const g = c.closest('.ground-gap'); const r = c.getBoundingClientRect(), b = g.getBoundingClientRect(); return { op: getComputedStyle(c).opacity, pos: getComputedStyle(c).position, panel: c.hasAttribute('data-panel'), top: Math.round(r.top), bottom: Math.round(r.bottom), gapTop: Math.round(b.top), gapBottom: Math.round(b.bottom) }; })(), Math.round(scrollY)]); requestAnimationFrame(f); })(), true"},
+      {"gesture":4000,"speed":6000},
+      {"wait":4000},
+      {"eval":"({ bad: __callBad, seenFrames: __callSeen, end: (() => { const c = document.querySelector('[data-ice-call]'); const g = c.closest('.ground-gap'); const r = c.getBoundingClientRect(), b = g.getBoundingClientRect(); return { op: getComputedStyle(c).opacity, pos: getComputedStyle(c).position, panel: c.hasAttribute('data-panel'), top: Math.round(r.top), bottom: Math.round(r.bottom), gapTop: Math.round(b.top), gapBottom: Math.round(b.bottom) }; })(), y: Math.round(scrollY) })","as":"fling"},
+      {"shot":"after"},
+      {"assert":"__callBad.length === 0","as":"on every frame the call is in its section or unseen"},
+      {"assert":"(() => { const c = document.querySelector('[data-ice-call]'); const g = c.closest('.ground-gap'); const r = c.getBoundingClientRect(), b = g.getBoundingClientRect(); const seen = +getComputedStyle(c).opacity > 0.05 && r.bottom > 0 && r.top < innerHeight; return getComputedStyle(c).position !== 'fixed' && !c.hasAttribute('data-panel') && (!seen || (r.top >= b.top - 1 && r.bottom <= b.bottom + 1)); })()","as":"4 s after the fling the call is not over the photographs"}
+    ]
+  },
+  {
+    "id": "abisko-call-fast-fling-reduced",
+    "what": "the same fling under reduced motion, where the call is in the page above the gap's foot: never held over the photographs",
+    "steps": [
+      {"media":"reduce"},
+      {"goto":"/photography/abisko/?tier=0&ghost=off"},
+      {"wait":3000},
+      {"scrollTo":"document.querySelector('[data-ice-call]').closest('.ground-gap').getBoundingClientRect().top + scrollY - 0.8 * innerHeight"},
+      {"wait":1500},
+      {"eval":"window.__callBad = []; window.__callSeen = 0; (function f() { const ok = (() => { const c = document.querySelector('[data-ice-call]'); const g = c.closest('.ground-gap'); const r = c.getBoundingClientRect(), b = g.getBoundingClientRect(); const seen = +getComputedStyle(c).opacity > 0.05 && r.bottom > 0 && r.top < innerHeight; return getComputedStyle(c).position !== 'fixed' && !c.hasAttribute('data-panel') && (!seen || (r.top >= b.top - 1 && r.bottom <= b.bottom + 1)); })(); const c = document.querySelector('[data-ice-call]'); if (+getComputedStyle(c).opacity > 0.05) __callSeen++; if (!ok && __callBad.length < 5) __callBad.push([(() => { const c = document.querySelector('[data-ice-call]'); const g = c.closest('.ground-gap'); const r = c.getBoundingClientRect(), b = g.getBoundingClientRect(); return { op: getComputedStyle(c).opacity, pos: getComputedStyle(c).position, panel: c.hasAttribute('data-panel'), top: Math.round(r.top), bottom: Math.round(r.bottom), gapTop: Math.round(b.top), gapBottom: Math.round(b.bottom) }; })(), Math.round(scrollY)]); requestAnimationFrame(f); })(), true"},
+      {"gesture":4000,"speed":6000},
+      {"wait":4000},
+      {"eval":"({ bad: __callBad, seenFrames: __callSeen, end: (() => { const c = document.querySelector('[data-ice-call]'); const g = c.closest('.ground-gap'); const r = c.getBoundingClientRect(), b = g.getBoundingClientRect(); return { op: getComputedStyle(c).opacity, pos: getComputedStyle(c).position, panel: c.hasAttribute('data-panel'), top: Math.round(r.top), bottom: Math.round(r.bottom), gapTop: Math.round(b.top), gapBottom: Math.round(b.bottom) }; })(), y: Math.round(scrollY) })","as":"fling"},
+      {"shot":"after"},
+      {"assert":"__callBad.length === 0","as":"on every frame the call is in its section or unseen"},
+      {"assert":"(() => { const c = document.querySelector('[data-ice-call]'); const g = c.closest('.ground-gap'); const r = c.getBoundingClientRect(), b = g.getBoundingClientRect(); const seen = +getComputedStyle(c).opacity > 0.05 && r.bottom > 0 && r.top < innerHeight; return getComputedStyle(c).position !== 'fixed' && !c.hasAttribute('data-panel') && (!seen || (r.top >= b.top - 1 && r.bottom <= b.bottom + 1)); })()","as":"4 s after the fling the call is not over the photographs"}
     ]
   },
   {

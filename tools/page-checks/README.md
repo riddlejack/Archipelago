@@ -102,5 +102,5 @@ On November 3 the ten fault checks failed and the five controls passed, twice. O
 were run on a build from before them and on the fixed tree: each fault check failed before and passes after, and each
 control passed on both. Each check gets a fresh headless Chrome. One Chrome kept for a whole run stopped answering, or
 its page crashed, after 19 to 27 checks, five times in four runs; short reruns never did. A step that waits longer than
-its time limit fails its check. The 33 take about 9 minutes. A fix lands when its check passes and its control still
+its time limit fails its check. The checks take about 10 minutes. A fix lands when its check passes and its control still
 does.
