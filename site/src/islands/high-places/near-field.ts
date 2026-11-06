@@ -9,6 +9,7 @@
 // used and said so in NAMED; `?near=survey` draws those at the survey's height instead.
 import * as THREE from 'three/webgpu';
 import { stairClears } from './water-stair';
+import { TRIPOD } from './descent';
 import { attribute, cameraPosition, cameraProjectionMatrix, float, fwidth, length, log2, max, mix, normalWorld, positionWorld, screenSize, smoothstep, texture, uv, vec2, vec3 } from 'three/tsl';
 import { BASE, type Cut } from './cut';
 import { coverOver, leafCoverage, leafOf, type Env } from './light';
@@ -211,6 +212,11 @@ export async function createNearField(cut: Cut, env: Env, q: URLSearchParams): P
     const L = inl.light.image.data as Uint8Array, C = inl.cover.image.data as Uint8Array;
     const [ix0, iz0, ix1, iz1] = inl.rect;
     const STEP = 2.4;
+    // full detail where he stands and looks along the bank; past NEAR the plants' far build (half the leaf cards, no
+    // fold: about a third of the triangles), which reads the same from a few metres off and keeps the opening's cost
+    // near what it was before the banks were planted (?bankshrubs=full builds every one at full detail)
+    const [tx, tz] = cut.fromMap(TRIPOD.map[0], TRIPOD.map[1]);
+    const NEAR = q.get('bankshrubs') === 'full' ? Infinity : 30;
     let k = 0;
     for (let gx = ix0 + 2; gx < ix1 - 2; gx += STEP) {
       for (let gz = iz0 + 2; gz < iz1 - 2; gz += STEP) {
@@ -230,7 +236,7 @@ export async function createNearField(cut: Cut, env: Env, q: URLSearchParams): P
         const h = 0.9 + hash(k * 2.3) * 2.3, r = 0.7 + hash(k * 4.1) * 0.9;
         if (stairClears(x, z, r)) continue;
         const kind: Kind = hash(k * 5.3) < 0.55 ? 'shrub' : 'hazel';
-        const plant: Plant = { kind, x, y, z, h, r, seed: hash(k * 9.1), lod: 0 };
+        const plant: Plant = { kind, x, y, z, h, r, seed: hash(k * 9.1), lod: Math.hypot(x - tx, z - tz) > NEAR ? 1 : 0 };
         if (kind === 'hazel') plant.leaf = leafOf(false, Math.round(hash(k * 6.6) * 255) / 255, y + 0.6 * h);
         const band = Math.floor((n - BOUNDS.n0) / BAND);
         if (!sinks.has(band)) sinks.set(band, makeSink());
@@ -264,7 +270,7 @@ export async function createNearField(cut: Cut, env: Env, q: URLSearchParams): P
       triangles += s[k].triangles;
     }
   }
-  group.userData.near = { trees: count, kinds, triangles, bounds: BOUNDS };
+  group.userData.near = { trees: count, banks, kinds, triangles, bounds: BOUNDS };
   group.userData.tex = { atlas };
   return { object: group };
 }
