@@ -19,11 +19,22 @@
 //   cliff foot's lee.
 // - THE WIND OF ALTITUDE (wind on rock, CC0): over 150 m above the ground. The intro flight starts in it, 911 m off
 //   the cape and 1.3 km up; every layer is the farther by the log of the way off the slab, 9 dB down at the start.
+// - UNDER THE WATER (November 6, zones-fixes; zones-medium.ts): the air's layers through the surface, 14 dB down and
+//   dark, no wind; the surf on the rocks as a low rumble from the nearest shore; and near the rocks the reef's crackle,
+//   the snapping shrimp of the Mediterranean's rocky shallows (synthesized: a constant fizz of tiny clicks over 2 kHz).
+// THE CEILING (zones-fixes; zones-medium.ts; Jack, November 5: "We wouldn't want it to be too loud that's annoying to
+//   someone listening on their computer"): the cliff foot measured -18 LUFS and the brink -21.6, 11 and 7 dB over the
+//   start view, out of the site's band (-34 to -23); now the sum is at most a few dB over the start view, the rise
+//   toward the edge kept.
+// COST (zones-fixes): the sixteen ways out are looked along four a tick, each keeping the shore point it found until its
+//   turn comes again (0.4 s; the levels glide over 0.3 s anyway), so a tick reads a quarter of the ground it read (its
+//   longest was 5.3 ms), at a jump or in a fast flight as well.
 import type { Mix } from '../mix';
 import { wind } from '../beds';
 import { airHz } from '../space';
 import { ARRAKIS_FILES } from './arrakis';
-import { bedded, clamp01, fall, looped, recordings, shorePoint, smooth, zoneAt, zoneAtNew, zoneSound, type ZoneState } from './zones';
+import { bedded, clamp01, fall, looped, recordings, shorePoint, smooth, zoneAt, zoneAtNew, zoneSound, type ZoneLayer, type ZoneState } from './zones';
+import { ceiling, mediumAt, mediumNew, muffle, powerDb } from './zones-medium';
 
 export const MALLORCA_FILES = { sea: ARRAKIS_FILES.sea, wash: 'mallorca-beach-681374.m4a', brush: ARRAKIS_FILES.wind, high: 'wy-high-135193.m4a' };
 
@@ -34,29 +45,69 @@ export const MZ = {
    *  as from above, ARRAKIS_SEA.above; at the brink's foot the whole band); behind the ground 9 dB down, a quarter of its highs */
   sea: 4.6, seaFall: { r0: 20, air: 40 }, hidden: 10 ** (-9 / 20), hiddenHz: 0.25, seaTop: 16000,
   wash: 0.55, brush: 0.55, air: 0.12, high: 0.3,
-  /** the ways out round the eye, and the farthest a way looks for water */
-  ways: 16, reach: 900,
+  /** the ways out round the eye, and the farthest a way looks for water; how many are looked along a tick */
+  ways: 16, reach: 900, perTick: 4,
+  /** under the water: the surf's rumble from the nearest shore (its falloff) and the reef's crackle near the rocks */
+  rumble: 0.5, rumbleHz: 380, rumbleR0: 20, reef: 0.05, reefNear: [30, 160] as [number, number],
+  /** the ceiling: the sum at most `cap` dB over the start view (`ref`, its power as the ceiling reads it), `knee` as it is.
+   *  Measured (zones-fixes-2, 06:12, the fake output): at ratio 3 and cap 5 the cliff foot read only 0.2 to 1.5 LUFS over
+   *  the start view (-28.4 to -27.2), the brink 2.5 to 4.6 (-26.1 to -24): the edges no longer loud, but the foot, in the
+   *  surf, barely louder than the hill (Jack: "The plants and the ocean and the wind and everything are equally loud
+   *  everywhere"). Ratio 2 and cap 7 give the foot about 2 dB more (measured: -26.4, 2.3 over the start view); the knee
+   *  at 1.5 keeps the brink half a dB under where ratio 2 alone put it (-23.6, too near the band's top). */
+  ceiling: { ref: -2.1, knee: 1.5, ratio: 2, cap: 7 },
   /** off the slab (the intro's flight): farDb down at farMax m off, nothing within farR0 */
   farDb: 9, farR0: 40, farMax: 900,
 };
 
-type Way = { d: number; x: number; z: number; hid: number };
+type Way = { d: number; x: number; z: number; hid: number; ok: boolean };
+const WINDS = new Set(['air', 'high']);
+const UNSCALED = new Set(['rumble', 'reef']);
+
+/** The reef's crackle: four seconds of snapping shrimp, tiny clicks at random (about 400 a second, each a 0.2 ms burst
+ *  of noise, their sizes spread over 30 dB), high-passed at 2 kHz by the scene's own filter; looped. */
+function crackle(c: BaseAudioContext): AudioBuffer {
+  const sr = c.sampleRate, n = Math.round(sr * 4), b = c.createBuffer(1, n, sr), d = b.getChannelData(0);
+  let seed = 7919;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let t = 0; t < n;) {
+    t += Math.max(1, Math.round(-Math.log(1 - rnd()) * sr / 400));
+    const a = 10 ** (-1.5 * rnd()), len = Math.round(sr * 0.0002 + rnd() * sr * 0.0003);
+    for (let k = 0; k < len && t + k < n; k++) d[(t + k) % n] += a * (rnd() * 2 - 1) * Math.exp(-k / (len / 3));
+  }
+  return b;
+}
 
 export function mallorcaZones(m: Mix, bufs: Partial<Record<keyof typeof MALLORCA_FILES, AudioBuffer | null>> = {}) {
   const c = m.ctx;
   return zoneSound(m, 'sand-to-sea', async (f, layer) => {
     const B = await recordings(c, MALLORCA_FILES, bufs);
     const seen = layer('sea'), hidden = layer('sea behind'), wash = layer('wash'), brush = layer('brush'), air = layer('air'), high = layer('high');
+    const rumble = layer('rumble'), reef = layer('reef');
+    const all: ZoneLayer[] = [seen, hidden, wash, brush, air, high, rumble, reef];
     looped(c, B.sea, seen, 0);
     looped(c, B.sea, hidden, 17);
     looped(c, B.wash, wash, 5);
     looped(c, B.brush, brush, 0);
     looped(c, B.high, high, 3);
+    looped(c, B.sea, rumble, 31);
+    {
+      const hp = c.createBiquadFilter();
+      hp.type = 'highpass'; hp.frequency.value = 2000; hp.Q.value = 0.5;
+      const src = c.createBufferSource();
+      src.buffer = crackle(c); src.loop = true;
+      src.connect(hp).connect(reef.input);
+      src.start();
+      reef.stops.push((at) => { try { src.stop(at); } catch {} });
+    }
     bedded(wind(c, air.input, { strength: 0.5, brightness: 0.4, whistle: 0.15, gustiness: 0.7, speed: 1.1, seed: 61, level: 1, fadeIn: 0.01 }), air);
     const lv = f.h.level ?? 0;
     const tmp = zoneAtNew();
     const shoreAt = (x: number, z: number) => zoneAt(f, x, z, tmp).shore;
-    const ways: Way[] = Array.from({ length: MZ.ways }, () => ({ d: 0, x: 0, z: 0, hid: 0 }));
+    const ways: Way[] = Array.from({ length: MZ.ways }, () => ({ d: 0, x: 0, z: 0, hid: 0, ok: false }));
+    let turn = 0, looked = 0;
+    const med = mediumNew();
+    let pw: [number, number] = [0, 0], startDb = 0;
     const sp: [number, number] = [0, 0];
     let seenD = 0, hidD = 0, nWet = 0;
     /** the water's edge along a way from (x, z) (stepping by the distance to it): the first water from the land, the
@@ -89,12 +140,24 @@ export function mallorcaZones(m: Mix, bufs: Partial<Record<keyof typeof MALLORCA
       let Pv = 0, Po = 0, vx = 0, vz = 0, ox = 0, oz = 0;
       seenD = 0; hidD = 0; nWet = 0;
       const inWater = at.shore <= 0;
+      // (four ways a tick, in turn, always: a way not yet looked along again keeps the shore point it found, a real
+      // point of the water's edge whose distance and bearing are taken afresh from the eye each tick, so a jump or a
+      // fast flight costs no more; the first ticks bring the sea in over 0.4 s, under the island's own fade-in)
+      const n = MZ.perTick;
+      looked = n;
+      for (let k = 0; k < n; k++) {
+        const i = (turn + k) % ways.length, w = ways[i], a = (i / ways.length) * Math.PI * 2, dx = Math.cos(a), dz = Math.sin(a);
+        w.ok = edgeAlong(e.x, e.z, dx, dz, inWater, w);
+        if (w.ok) w.hid = behind(s, w.x, w.z);
+      }
+      turn = (turn + n) % ways.length;
       for (let i = 0; i < ways.length; i++) {
-        const w = ways[i], a = (i / ways.length) * Math.PI * 2, dx = Math.cos(a), dz = Math.sin(a);
-        if (!edgeAlong(e.x, e.z, dx, dz, inWater, w)) { w.d = -1; continue; }
+        const w = ways[i];
+        if (!w.ok) { w.d = -1; continue; }
+        // (its bearing from the eye now, which a jump since it was found may have turned)
+        const hd = Math.hypot(w.x - e.x, w.z - e.z) || 1, dx = (w.x - e.x) / hd, dz = (w.z - e.z) / hd;
         nWet++;
         w.d = Math.max(1, Math.hypot(w.x - e.x, lv - e.y, w.z - e.z));
-        w.hid = behind(s, w.x, w.z);
         const p = fall(w.d, MZ.seaFall.r0, true) ** 2 / ways.length;
         const pv = p * (1 - w.hid), po = p * w.hid;
         Pv += pv; Po += po;
@@ -128,8 +191,26 @@ export function mallorcaZones(m: Mix, bufs: Partial<Record<keyof typeof MALLORCA
       high.placed = false;
       high.level = MZ.high * smooth(150, 700, h) * away;
       high.hz = 18000;
+      // UNDER THE WATER: the air's layers through the surface; the surf's rumble from the nearest shore; the reef
+      mediumAt(s, med);
+      muffle([seen, hidden, wash, brush, air, high], med, WINDS);
+      let near = Math.max(1, edge);
+      for (const w of ways) if (w.d > 0 && w.d < near) near = w.d;
+      rumble.placed = edge > 3; rumble.x = sp[0]; rumble.z = sp[1]; rumble.y = lv - 2;
+      rumble.level = MZ.rumble * med.under * fall(near, MZ.rumbleR0, true) * (1 - 0.8 * med.buried);
+      rumble.hz = MZ.rumbleHz;
+      reef.placed = false;
+      reef.level = MZ.reef * med.under * (1 - smooth(MZ.reefNear[0], MZ.reefNear[1], edge)) * (1 - med.buried);
+      reef.hz = 12000;
+      // THE CEILING: the sum a few dB over the start view at most
+      pw = ceiling(all, MZ.ceiling, UNSCALED);
+      startDb = powerDb(all, UNSCALED);
     };
-    return Object.assign(tick, { state: () => ({ sea: { ways: nWet, seen: ways.filter((w) => w.d > 0 && w.hid < 0.5).length, hidden: ways.filter((w) => w.d > 0 && w.hid >= 0.5).length, nearest: Math.round(Math.min(...ways.filter((w) => w.d > 0).map((w) => w.d), 1e4)) } }) });
+    return Object.assign(tick, { state: () => ({
+      under: { under: Math.round(med.under * 100) / 100, buried: Math.round(med.buried * 100) / 100, depth: Math.round(med.depth * 10) / 10 },
+      ceiling: { overStart: Math.round(pw[0] * 10) / 10, after: Math.round(pw[1] * 10) / 10, powerDb: Math.round(startDb * 10) / 10 },
+      looked,
+      sea: { ways: nWet, seen: ways.filter((w) => w.d > 0 && w.hid < 0.5).length, hidden: ways.filter((w) => w.d > 0 && w.hid >= 0.5).length, nearest: Math.round(Math.min(...ways.filter((w) => w.d > 0).map((w) => w.d), 1e4)) } }) });
   });
 }
 
