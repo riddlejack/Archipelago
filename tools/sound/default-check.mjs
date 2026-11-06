@@ -15,6 +15,10 @@
 // 4. The first touch is heard: Elevation reached by its address, the pointer moved over the water, and the first
 //    click on it (the gesture that starts the sound) drops a stone that is heard (the cue waited for the context).
 // 5. Reduced motion (it still starts), the speaker's "off" kept on the next page (nothing made there), ?sound=off.
+// The rooms' toys (November 5, night), checked within their places: Abisko's team hovered (each dog's voice for its act,
+// never the same take twice in a row, Jack's shutter 0.5 s on, a little over the bed; ?poke= silent); Australia's gull
+// (the ghost's toss silent, the visitor's corn ticking as it lands, the pecks, the wingbeats when clicked); Abisko's
+// island (a click on the ice sends the team barking, under the crack).
 // Prints a line a check, and a table of the places' levels.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -76,9 +80,11 @@ const startCapture = (s) => ev(`(() => {
     z.gain.value = 0;
     const L = [], R = [];
     let n = 0;
+    window.__c0 = null;
     const want = Math.round(${s} * c.sampleRate);
     await new Promise((done) => {
       sp.onaudioprocess = (e) => {
+        if (window.__c0 === null) window.__c0 = e.playbackTime;
         if (n >= want) return;
         L.push(new Float32Array(e.inputBuffer.getChannelData(0)));
         R.push(new Float32Array(e.inputBuffer.getChannelData(1)));
@@ -98,7 +104,7 @@ const startCapture = (s) => ev(`(() => {
     const bytes = new Uint8Array(pcm.buffer);
     let bin = '';
     for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-    return { sr: c.sampleRate, b64: btoa(bin) };
+    return { sr: c.sampleRate, b64: btoa(bin), c0: window.__c0 };
   })();
   return true;
 })()`);
@@ -117,8 +123,12 @@ const endCapture = async () => {
   const I = num(tail.match(/I:\s+(-?[\d.]+|-inf) LUFS/)?.[1]);
   const peak = num(tail.match(/Peak:\s+(-?[\d.]+|-inf) dBFS/)?.[1]);
   let M = -Infinity;
-  for (const m of out.matchAll(/t:\s*([\d.]+)\s+TARGET:[^M]*M:\s*(-?[\d.]+|-inf)/g)) if (Number(m[1]) >= 0.4) M = Math.max(M, num(m[2]));
-  return { I, M, peak };
+  const Ms = [];
+  for (const m of out.matchAll(/t:\s*([\d.]+)\s+TARGET:[^M]*M:\s*(-?[\d.]+|-inf)/g)) {
+    if (Number(m[1]) >= 0.4) M = Math.max(M, num(m[2]));
+    Ms.push([Number(m[1]), num(m[2])]);
+  }
+  return { I, M, peak, Ms, c0: r.c0 };
 };
 const measure = async (s) => { await startCapture(s); return endCapture(); };
 const fmt = (L) => (L ? `I ${L.I.toFixed(1)} LUFS, M max ${L.M.toFixed(1)}, peak ${L.peak.toFixed(1)} dBTP` : 'no capture');
@@ -158,20 +168,169 @@ if (!only || only.test('enter')) {
   } else check('enter → arrakis', 'an Enter link on the islands page', false);
 }
 
+// The rooms' toys (November 5, 2026, night; Jack: the gull's corn, pecks and wings, the sled dogs' barks and yips
+// when hovered, his camera's click): what the visitor sets going is heard, a little over the place's bed; what the
+// ghost or a debug address does is not. Each toy logs what it played (site/src/sound/takes.ts, window.__toySounds).
+const toyLog = () => ev(`window.__toySounds ? window.__toySounds() : []`);
+/** The loudest momentary (400 ms) over the toys' own stretches of a capture, from each one's scheduled time. */
+const toyM = (L, entries, span = 0.7) => {
+  let M = -Infinity;
+  for (const e of entries) {
+    const off = e.at - L.c0;
+    for (const [t, m] of L.Ms) if (t >= off + 0.1 && t <= off + span) M = Math.max(M, m);
+  }
+  return M;
+};
+/** Never the same take twice in a row of a kind. */
+const noRepeat = (entries) => {
+  const last = {};
+  for (const e of entries) {
+    if (last[e.kind] === e.take) return false;
+    last[e.kind] = e.take;
+  }
+  return true;
+};
+const TEAM_IDS = ['dog1', 'dog2', 'dog3', 'dog4', 'dog5', 'dog6', 'dog7', 'dog8', 'musher', 'jack'];
+
+/** Hover a figure of Abisko's team as a visitor does: over its button's box until the team says it was poked. */
+async function hoverFigure(id) {
+  const keys = await ev(`[...document.querySelectorAll('.team__key')].map((b) => { const r = b.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })`);
+  const k = keys[TEAM_IDS.indexOf(id)];
+  if (!k) return false;
+  for (let fy = 0.3; fy <= 0.8; fy += 0.1) for (let fx = 0.3; fx <= 0.7; fx += 0.1) {
+    await move(k[0] + k[2] * fx, k[1] + k[3] * fy);
+    await sleep(25);
+    if ((await ev(`window.__teamState().pokes.includes('${id}')`)) === true) return true;
+  }
+  return false;
+}
+
+async function teamChecks(p) {
+  // the team strip in the window's middle, the team left to stand in the column (it does when the page rests)
+  const toTeam = () => ev(`(() => { const e = document.querySelector('[data-team]'); scrollTo(0, e.getBoundingClientRect().top + scrollY - innerHeight * 0.45); })()`);
+  await toTeam();
+  await move(W * 0.5, H * 0.08);
+  await waitFor(`window.__teamState().phase === 'stand' && window.__teamState().speed < 0.05`, 30000).catch(() => {});
+  await sleep(1200);
+  const bed = await measure(4);
+  levels.push([p.name, 'the team standing (its bed)', bed]);
+  const n0 = (await toyLog()).length;
+  await startCapture(12);
+  const hit = {};
+  for (const id of ['dog6', 'dog8', 'jack', 'dog3', 'dog6']) {
+    hit[id] = (await hoverFigure(id)) || hit[id];
+    await sleep(1700);
+    await move(W * 0.5, H * 0.08);
+    await sleep(400);
+  }
+  const L = await endCapture();
+  const log = (await toyLog()).slice(n0);
+  const of = (dog, kind) => log.filter((e) => e.name === `dog:${dog}` && e.kind === kind);
+  check(p.name, 'the team: a dog hovered gives its act\'s voice (the barker two barks, the hopper a yip, the howler a howl)', of('dog6', 'bark').length >= 2 && of('dog8', 'yip').length >= 1 && of('dog3', 'howl').length >= 1, JSON.stringify({ hit, played: log.map((e) => `${e.name.replace('dog:', '')}/${e.kind}#${e.take}`) }));
+  check(p.name, 'the team: never the same take twice in a row of a kind', noRepeat(log), log.filter((e) => e.kind === 'bark').map((e) => e.take).join(','));
+  const shot = log.find((e) => e.name === 'jack');
+  check(p.name, 'Jack hovered: his shutter 0.5 s on, when the drawing\'s camera is up and its blades close', !!shot && shot.lead >= 0.4 && shot.lead <= 0.52, shot ? `scheduled ${shot.lead.toFixed(3)} s after the hover` : 'no shutter');
+  const M = toyM(L, log, 0.9);
+  levels.push([p.name, 'the team hovered (dogs, Jack)', { ...L, M }]);
+  check(p.name, 'the team heard a little over its bed (the toys\' loudest moment -32 to -19, mix.ts\'s range for the visitor\'s sounds, at least 3 dB over the bed\'s)', M >= -32 && M <= -19 && M - bed.M >= 3 && L.peak < -1, `${fmt({ ...L, M })}; ${(M - bed.M).toFixed(1)} dB over the bed's loudest moment`);
+  // a debug address's repeated pokes (?poke=) are the page's, not the visitor's: silent
+  await page.send('Page.navigate', { url: `${base}${p.url}?poke=dog6` });
+  await waitFor(`document.readyState === 'complete' && !!window.__sound`, 60000).catch(() => {});
+  await sleep(2500);
+  const [x, y] = await neutral();
+  await click(x, y);
+  await waitFor(`window.__sound.state().ctx === 'running'`, 5000).catch(() => {});
+  await toTeam();
+  await move(W * 0.5, H * 0.08);
+  await sleep(9000);
+  const pokes = await ev(`window.__teamState().pokes`);
+  check(p.name, '?poke=dog6 (its pokes repeat every 4 s): silent', (await toyLog()).length === 0, JSON.stringify({ played: (await toyLog()).length, ctx: ((await state()) || {}).ctx, pokes }));
+}
+
+async function gullChecks(p) {
+  const strip = '.au-slot--gull:not(.au-slot--gull-cameo)';
+  await ev(`(() => { const e = document.querySelector(${JSON.stringify(strip)}); scrollTo(0, e.getBoundingClientRect().top + scrollY - innerHeight * 0.5); })()`);
+  await move(W * 0.97, H * 0.05);
+  const n0 = (await toyLog()).length;
+  // the ghost's toss comes once the strip is whole in the window and the page rests; the bird forages after it
+  const ghosted = await waitFor(`window.__gull.log().some((l) => l.why === 'ghost')`, 15000).catch(() => false);
+  await sleep(4500);
+  const quiet = (await toyLog()).slice(n0);
+  check(p.name, 'the gull: the ghost\'s toss and the bird\'s forage after it are silent', ghosted && quiet.length === 0, JSON.stringify({ ghosted, played: quiet.length, mode: (await ev('window.__gull.state()')).mode }));
+  const bed = await measure(4);
+  levels.push([p.name, 'the gull\'s strip (its bed, the coast)', bed]);
+  // the visitor's toss: a click on the sand a little ahead of the bird; then the bird eating
+  const s = await ev(`(() => { const g = window.__gull.state(), r = document.querySelector('${strip} canvas').getBoundingClientRect(); return { box: g.box, left: r.left, top: r.top }; })()`);
+  const n1 = (await toyLog()).length;
+  await startCapture(16);
+  await click(Math.min(s.left + s.box.x1 + 110, W * 0.85), s.top + s.box.y1 - 4);
+  await move(W * 0.97, H * 0.05);
+  await waitFor(`window.__toySounds().slice(${n1}).some((e) => e.kind === 'peck')`, 14000).catch(() => {});
+  await sleep(600);
+  // the bird clicked: it runs and takes off
+  const g2 = await ev(`window.__gull.state()`);
+  const n2 = (await toyLog()).length;
+  await click(s.left + (g2.box.x0 + g2.box.x1) / 2, s.top + (g2.box.y0 + g2.box.y1) / 2);
+  await move(W * 0.97, H * 0.05);
+  const L = await endCapture();
+  const log = (await toyLog()).slice(n1);
+  const chips = log.filter((e) => e.kind === 'chip'), again = log.filter((e) => e.kind === 'chip-again');
+  const pecks = log.filter((e) => e.kind === 'peck'), wings = log.slice(n2 - n1).filter((e) => e.kind.startsWith('wing'));
+  check(p.name, 'the gull: corn thrown by a click ticks as it lands (one tick a chip, 5 to 7, lighter where a bounced one settles)', chips.length >= 5 && chips.length <= 7 && again.length <= chips.length, `${chips.length} chips, ${again.length} settling`);
+  check(p.name, 'the gull: it eats that corn, a peck heard for each grain taken', pecks.length >= 1, `${pecks.length} pecks`);
+  check(p.name, 'the gull: clicked, it runs and flies off, its wingbeats heard', wings.length >= 3, wings.map((e) => e.kind).join(' '));
+  check(p.name, 'the gull: never the same take twice in a row of a kind', noRepeat(log));
+  // (each toy's own level is set on offline renders, tools/sound/samples.ts level-toy-gull: the corn and the pecks
+  // about 5 dB under the coast's surf, the wingbeats 1 to 2 dB over it; live, under the surf's swell, they are checked
+  // not to rise over it)
+  const Mw = toyM(L, wings, 0.6);
+  levels.push([p.name, 'the gull: corn, pecks, wings (the capture)', L], [p.name, 'the gull: its wingbeats\' stretch', { ...L, M: Mw }]);
+  check(p.name, 'the gull: never over the surf\'s own loudest moment by more than 3 dB', L.M - bed.M <= 3 && L.peak < -1, `${fmt(L)}; ${(L.M - bed.M).toFixed(1)} dB over the bed's loudest moment (M ${bed.M.toFixed(1)}), the wingbeats' stretch ${(Mw - bed.M).toFixed(1)}`);
+}
+
+async function islandTeamCheck(p) {
+  // Abisko's island: a click on the ice sends the resting team (it gets up for 0.8 s, then trots out), barking. The
+  // click's own crack sounds with it, so the team is measured where the crack has died down and the burst has not yet
+  // faded (1.0 to 1.5 s after the click), against the same stretch after a click that cracks the ice alone (the team
+  // already under way).
+  await waitFor(`!!window.__dogs && window.__dogs.state().state === 'rest'`, 40000).catch(() => {});
+  await sleep(500);
+  const n0 = (await toyLog()).length;
+  const later = (L, t, a, b) => Math.max(...L.Ms.filter(([x]) => x >= t - L.c0 + a && x <= t - L.c0 + b).map(([, m]) => m), -Infinity);
+  await startCapture(4);
+  let at = null, t1 = 0;
+  for (const [fx, fy] of [[0.5, 0.75], [0.4, 0.8], [0.6, 0.8], [0.5, 0.88], [0.3, 0.7], [0.7, 0.7]]) {
+    await click(W * fx, H * fy);
+    t1 = (await state()).time;
+    await sleep(300);
+    if ((await toyLog()).length > n0) { at = [fx, fy]; break; }
+  }
+  const L = await endCapture();
+  const sent = (await toyLog()).slice(n0).find((e) => e.name === 'island-team' && e.kind.startsWith('start'));
+  let crack = null, t2 = 0;
+  if (at) { await startCapture(3); await click(W * at[0], H * at[1]); t2 = (await state()).time; crack = await endCapture(); }
+  const bed = levels.find(([w, x]) => w === p.name && x === 'start view')?.[2];
+  const Mt = sent ? later(L, sent.at, 1.0, 1.5) : -Infinity, Mc = crack ? later(crack, t2, 1.0, 1.5) : -Infinity;
+  levels.push([p.name, 'the ice clicked: crack and the team', L], [p.name, 'the team, 1 to 1.5 s on', { ...L, M: Mt }], [p.name, 'the crack alone, 1 to 1.5 s on', crack && { ...crack, M: Mc }]);
+  const ran = (await toyLog()).slice(n0).some((e) => e.name === 'island-team' && e.kind === 'run');
+  check(p.name, 'a click on the ice sends the team: barking and yipping as it gets up, then its paws and the sled\'s runners as it runs off', !!sent && ran, sent ? `${sent.kind}, gain ${sent.gain.toFixed(2)}; the run ${ran ? 'heard' : 'silent'}` : 'no team');
+  check(p.name, 'the team heard a little over the bed (-3 to 5 dB over its loudest moment; over the crack\'s tail by 3)', !!bed && Mt - bed.M >= -3 && Mt - bed.M <= 5 && Mt - Mc >= 3 && L.peak < -1, `team ${(Mt - (bed?.M ?? NaN)).toFixed(1)} dB over the bed, the crack's tail alone ${(Mc - (bed?.M ?? NaN)).toFixed(1)}; ${fmt(L)}`);
+}
+
 // 3. the twelve places, each reached by its address
 const ISLAND = (id) => ({ name: `island ${id}`, url: `/lab/islands/?island=${id}`, ready: `document.documentElement.dataset.island === ${JSON.stringify(id)} && 'live' in document.documentElement.dataset`, at: [['start view', null, null, 'bed']] });
 const PLACES = [
   { ...ISLAND('sand-to-sea'), recordings: true },
-  { ...ISLAND('abisko') },
+  { ...ISLAND('abisko'), team: true },
   { ...ISLAND('high-places'), recordings: true },
   { ...ISLAND('australia') },
   { ...ISLAND('holy-cities'), recordings: true },
   { ...ISLAND('wyoming'), recordings: true, settle: 4000 },
-  { name: 'room abisko', url: '/photography/abisko/', at: [['the night', null, null, 'quiet'], ['the day', '#day', 1.2, 'bed']] },
+  { name: 'room abisko', url: '/photography/abisko/', team: true, at: [['the night', null, null, 'quiet'], ['the day', '#day', 1.2, 'bed']] },
   { name: 'room elevation', url: '/photography/elevation/', recordings: true, lake: true },
   { name: 'room holy-cities', url: '/photography/holy-cities/', recordings: true, candle: true, at: [['the Vatican (opener)', null, null, 'bed'], ['the nave (Jerusalem)', '#jerusalem', 1, 'quiet']] },
   { name: 'room arrakis', url: '/photography/arrakis/', recordings: true, debug: '__arrakisSound', at: [['the cape (opener)', null, null, 'bed'], ['the desert', '#morocco', 1, 'bed'], ['the rain (Barcelona)', '.sts-bcn', 0.3, 'bed'], ['the greening', '.sts-bcn', 2.2, 'bed'], ['the beach (Mallorca)', '#mallorca', 0.8, 'bed'], ['Cinque Terre', '#cinque-terre', 0.8, 'bed']] },
-  { name: 'room australia', url: '/photography/australia/', debug: '__australiaSound', at: [['the Apostles (opener)', null, null, 'bed'], ['the library', '#library', 1, 'quiet'], ['the coast', '#coast', 1.5, 'bed'], ['the mountains', '#mountains', 1.5, 'bed']] },
+  { name: 'room australia', url: '/photography/australia/', gull: true, debug: '__australiaSound', at: [['the Apostles (opener)', null, null, 'bed'], ['the library', '#library', 1, 'quiet'], ['the coast', '#coast', 1.5, 'bed'], ['the mountains', '#mountains', 1.5, 'bed']] },
   { name: 'room wyoming', url: '/photography/wyoming/', recordings: true, settle: 3000, debug: '__wyomingRoomSound', at: [['the opener', null, null, 'bed'], ['the water', '#water', 0.8, 'bed'], ['the ride', '#ride', 0.8, 'bed'], ['the fire', '#fire', 0.6, 'quiet']] },
 ];
 for (const p of PLACES) {
@@ -259,6 +418,9 @@ for (const p of PLACES) {
     levels.push([p.name, 'a candle lit', L]);
     check(p.name, 'a candle lit in the nave: heard, a few dB over a bed', lit && L && L.M >= -32 && L.M <= -14 && L.peak < -1, fmt(L));
   }
+  if (p.team && p.url.startsWith('/photography/')) await teamChecks(p);
+  if (p.team && !p.url.startsWith('/photography/')) await islandTeamCheck(p);
+  if (p.gull) await gullChecks(p);
   // the window losing focus fades it out; coming back fades it in
   // (headless keeps its focus: the page is told it has lost it, as a real window's blur would)
   await ev(`(() => { document.hasFocus = () => false; window.dispatchEvent(new Event('blur')); })()`);

@@ -14,6 +14,46 @@ import type { CueDetail } from '../cue';
 import type { Scene, SceneEnv } from '../index';
 import { placeMix, type Mix } from '../mix';
 import { distantIce, dragVoice, iceCrack, type CrackKind } from '../shots';
+import { bank, logToy, type Bank, type BankSpec, type Played } from '../takes';
+
+/** The sled team's voices (November 5, 2026, night; Jack: "the sled dogs let them do some barks or some yips or If
+ *  you hover on them, maybe there's some behavior there"). All CC0, sources in CREDITS.md: barks, yips, the "woo" of
+ *  a curious dog and a whimper from Michelle Phillips's Alaskan huskies in their yard at Carcross, Yukon
+ *  (SoundsLikeYukon, f/795949) and a pack of Alaskan huskies (f/577651); a young husky's play barks and grumble
+ *  (exe2be, f/535458); huskies howling (simcotter, f/115357; ilmari_freesound, f/664639); a dog shaking itself
+ *  (JKata, f/619251; lukiacostello, f/479419) and panting (f/619251; PanFlutist, f/724909). */
+export const DOGS_BANK: BankSpec = {
+  file: 'abisko-dogs-bank.m4a',
+  takes: [['bark', 0.05, 0.35], ['bark', 0.7, 0.33], ['bark', 1.33, 0.35], ['bark', 1.98, 0.37], ['bark', 2.65, 0.34], ['bark', 3.29, 0.34], ['yip', 3.93, 0.34], ['yip', 4.57, 0.31], ['yip', 5.18, 0.32], ['yip', 5.8, 0.29], ['yip', 6.39, 0.31], ['whine', 7.0, 1.11], ['whine', 8.41, 0.93], ['whine', 9.64, 0.93], ['whine', 10.87, 0.86], ['whimper', 12.03, 0.6625], ['whimper', 12.9925, 0.43], ['whimper', 13.7225, 0.53], ['play', 14.5525, 0.71], ['play', 15.5625, 0.34], ['play', 16.2025, 0.35], ['play', 16.8525, 0.43], ['howl', 17.5825, 1.5662], ['howl', 19.4488, 1.46], ['howl', 21.2088, 1.56], ['howl', 23.0688, 1.56], ['shake', 24.9288, 0.9375], ['shake', 26.1663, 0.9086], ['pant', 27.3748, 1.96], ['pant', 29.6348, 1.96], ['pant', 31.8948, 1.9438]],
+};
+/** Jack's camera: two single releases of a Nikon D7100 (his is a D7500), organicmanpl's f/204324 (CC0). */
+export const SHUTTER_BANK: BankSpec = { file: 'abisko-shutter-204324.m4a', takes: [['shutter', 0.05, 0.27], ['shutter', 0.62, 0.2612]] };
+
+/** Each dog's act in the room's team (pages/photography/abisko/_team.ts DUR, drawn in _team/dog.ts) and its voice:
+ *  the bank's kind, when it sounds (seconds after the poke, where the drawing opens the mouth) and its level (dB).
+ *  - tilt (1.5 s): a curious "woo" as the head tilts (dog.ts, from 0.1 of the act);
+ *  - bow (1.7 s): a play bark or grumble as it goes down on its elbows;
+ *  - howl (2.3 s): the howl while the jaw is open, 0.15 to 0.9 of the act (0.35 to 2.1 s);
+ *  - shake (1.2 s): its ears and collar shaking;
+ *  - lick (1.4 s): a small whimper;
+ *  - bark (1.3 s): two barks, one each time the jaw snaps open (0.12 and 0.56 of the act: 0.16 and 0.73 s);
+ *  - pant (2.2 s): panting while the jaw pumps;
+ *  - hop (1.4 s): a yip on each hop (0.1 and 0.48 of the act: 0.14 and 0.67 s), the second smaller. */
+export const DOG_VOICES: Record<string, { kind: string; at: number[]; db: number[] }> = {
+  tilt: { kind: 'whine', at: [0.15], db: [-3] },
+  bow: { kind: 'play', at: [0.22], db: [-2] },
+  howl: { kind: 'howl', at: [0.35], db: [-2] },
+  shake: { kind: 'shake', at: [0.06], db: [0] },
+  lick: { kind: 'whimper', at: [0.3], db: [-5] },
+  bark: { kind: 'bark', at: [0.16, 0.73], db: [0, -2] },
+  pant: { kind: 'pant', at: [0.12], db: [-1] },
+  hop: { kind: 'yip', at: [0.14, 0.67], db: [-1, -5] },
+};
+/** The toys' levels on the fx bus (1 a take as cut), set by measuring them over the day's bed
+ *  (tools/sound/default-check.mjs: a voice's loudest moment a few dB over the bed's); their sends to the lake's
+ *  space; the shutter fires 0.5 s into Jack's 1.7 s act (_team.ts jack.shutter), the camera up. At most three dogs
+ *  sound at once; past that a dog acts in silence (a hand swept along the team pokes all eight in a second). */
+export const TEAM_SOUND = { dog: 1.5, dogWet: 0.12, shutter: 1.4, shutterWet: 0.04, shutterAt: 0.5, voices: 3 };
 
 export type DayKind = 'fine' | 'drift' | 'wind';
 export type AuroraKind = 'none' | 'air' | 'fizz';
@@ -69,6 +109,46 @@ export function abiskoBeds(m: Mix, o: { day?: DayKind; startNight?: number } = {
   };
 }
 
+/** The team's sounds (the room's scene, and a render handing its banks in): a dog's voice for its act, Jack's
+ *  shutter. `pan` -1..1. */
+export function teamSounds(m: Mix, o: { dogs?: AudioBuffer | null; shutter?: AudioBuffer | null } = {}) {
+  const c = m.ctx;
+  const dogs: Bank = bank(c, DOGS_BANK, o.dogs);
+  const shutter: Bank = bank(c, SHUTTER_BANK, o.shutter);
+  // each dog's voice still sounding (or to come): when it ends, and its takes, to stop if the dog is poked again
+  const sounding = new Map<string, { end: number; takes: Played[] }>();
+  return {
+    /** `age`: how long ago the poke was (s): a cue that waited for the context to run is still timed to its act */
+    dog(act: string, pan: number, dog = act, age = 0) {
+      const v = DOG_VOICES[act];
+      if (!v || !dogs.ready) return false;
+      const now = c.currentTime, t = now - Math.max(0, age);
+      for (const [k, s] of sounding) if (s.end < now) sounding.delete(k);
+      // poked again while its voice sounds (a click after the hover restarts the act): that voice gives way to the new
+      const was = sounding.get(dog);
+      if (was) { for (const p of was.takes) p.stop(); sounding.delete(dog); }
+      else if (sounding.size >= TEAM_SOUND.voices) return false;
+      const takes: Played[] = [];
+      let end = now;
+      v.at.forEach((at, k) => {
+        if (t + at < now - 0.05) return;
+        const gain = TEAM_SOUND.dog * 10 ** (v.db[k] / 20);
+        const r = dogs.play(v.kind, m.fx, Math.max(now, t + at), { gain, pan, wet: m.wet, wetGain: TEAM_SOUND.dogWet });
+        if (r) { takes.push(r); end = Math.max(end, r.end); logToy({ name: `dog:${dog}`, kind: v.kind, take: r.take, at: t + at, gain, lead: t + at - now }); }
+      });
+      if (takes.length) sounding.set(dog, { end, takes });
+      return takes.length > 0;
+    },
+    jack(pan: number, age = 0) {
+      const t = c.currentTime + TEAM_SOUND.shutterAt - Math.max(0, age);
+      if (t < c.currentTime - 0.05) return false;
+      const r = shutter.play('shutter', m.fx, Math.max(c.currentTime, t), { gain: TEAM_SOUND.shutter, pan, rate: 0.99 + 0.02 * Math.random(), wet: m.wet, wetGain: TEAM_SOUND.shutterWet });
+      if (r) logToy({ name: 'jack', kind: 'shutter', take: r.take, at: t, gain: TEAM_SOUND.shutter, lead: t - c.currentTime });
+      return !!r;
+    },
+  };
+}
+
 export default function abiskoScene(m: Mix, env: SceneEnv): Scene {
   m.setSpace('lake');
   placeMix(m, 'abisko');
@@ -77,6 +157,9 @@ export default function abiskoScene(m: Mix, env: SceneEnv): Scene {
   const aurora = (env.picks.aurora as AuroraKind) ?? ABISKO_DEFAULT.aurora;
   const beds = abiskoBeds(m, { day });
   const voice = aurora === 'none' ? null : dragVoice(m.ctx, m.fx, aurora, 7);
+  const team = teamSounds(m);
+  const ageOf = (d: CueDetail) => (d.t0 === undefined ? 0 : (performance.now() - Number(d.t0)) / 1000);
+  const panOf = (d: CueDetail) => Math.max(-0.8, Math.min(0.8, (Number(d.x ?? innerWidth / 2) / innerWidth) * 2 - 1));
 
   // the recorded wind for each day photograph, as the room bakes it for its drawn flakes
   let weather: Record<string, { w: number }> = {};
@@ -122,6 +205,12 @@ export default function abiskoScene(m: Mix, env: SceneEnv): Scene {
         idle = setTimeout(() => { voice.set(0); lastG = -1; }, 140);
       } else if (name === 'aurora-end' && voice) {
         voice.set(0); lastG = -1;
+      } else if (name === 'team-dog') {
+        // a dog the visitor poked (hover, click, key: _team.ts): its voice, timed to its act
+        team.dog(String(d.act), panOf(d), String(d.dog ?? d.act), ageOf(d));
+      } else if (name === 'team-jack') {
+        // Jack poked: his camera's shutter as the drawing's blades close
+        team.jack(panOf(d), ageOf(d));
       }
     },
     stop() { stopped = true; beds.stop(); voice?.stop(); },

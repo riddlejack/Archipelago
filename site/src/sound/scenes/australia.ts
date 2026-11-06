@@ -17,10 +17,12 @@
 // whispering in the Oval Room of the Bibliothèque nationale (a domed reading room, as the State Library's La Trobe
 // Reading Room is), a quiet university library's pages, pens and chairs, and one person typing, fainter still.
 import { rain, sage, surf } from '../beds';
+import type { CueDetail } from '../cue';
 import type { Scene, SceneEnv } from '../index';
 import { placeMix, type Mix } from '../mix';
 import { fetchedLayer } from '../recorded';
 import { biquad } from '../synth';
+import { bank, logToy, type BankSpec } from '../takes';
 import { every, middle, onPage, weightAt } from './passages';
 
 export type AustraliaPassage = 'far' | 'library' | 'sea' | 'rain';
@@ -68,6 +70,52 @@ export function australiaBeds(m: Mix, o: { library?: Partial<Record<LibraryLayer
   };
 }
 
+/** The gull on the sand (November 5, 2026, night; Jack: "the sound of you know corn kind of scattering if you threw
+ *  it, the sound of it pecking wouldn't be too loud ... the sound of its wings flapping as it flies"). All CC0, sources
+ *  in CREDITS.md: single seeds dropped on a table top (Wigglesworth, f/833732) and a bird pecking grain in a wooden
+ *  feeder (bruno.auzet, f/727299), both low-passed toward sand; a raven's wingbeats overhead (JamesOC, f/86883), each
+ *  beat alone. No call: the gull's long call comes on its own clock, not from the visitor's hand, and its drawing has
+ *  it silent. */
+export const GULL_BANK: BankSpec = {
+  file: 'australia-gull-bank.m4a',
+  takes: [['chip', 0.05, 0.09], ['chip', 0.44, 0.09], ['chip', 0.83, 0.09], ['chip', 1.22, 0.09], ['chip', 1.61, 0.09], ['peck', 2.0, 0.15], ['peck', 2.45, 0.0988], ['peck', 2.8488, 0.13], ['peck', 3.2788, 0.14], ['wing', 3.7188, 0.41], ['wing', 4.4288, 0.43], ['wing', 5.1588, 0.41], ['wing', 5.8688, 0.33], ['wing', 6.4988, 0.35], ['wing', 7.1488, 0.35]],
+};
+/** Their levels on the fx bus (1 a take as cut), measured over the coast's surf (tools/sound/default-check.mjs): a
+ *  chip's tick soft (the 5 to 7 of a toss a light patter), lighter again where it settles after a bounce; a peck soft;
+ *  a wingbeat at the strip a few dB over the surf, the hard beats of the take-off run and the landing's braking a
+ *  little louder, quieter and darker as it climbs away (the flight's scale `k`, 1 at the strip). */
+export const GULL_SOUND = { chip: 1.7, chipAgain: 0.45, peck: 1.9, wing: 1.55, wingHard: 1.75, wet: 0.03 };
+
+/** The gull's sounds (the room, and a render handing its bank in). `pan` -1..1; `age` how long ago it happened (s). */
+export function gullSounds(m: Mix, given?: AudioBuffer | null) {
+  const c = m.ctx;
+  const b = bank(c, GULL_BANK, given);
+  let burstAt = -1, burstN = 0;
+  const at = (age: number) => Math.max(c.currentTime, c.currentTime - age + 0.005);
+  return {
+    chip(pan: number, v: number, again: boolean, age = 0) {
+      const t = c.currentTime;
+      // a toss's 5 to 7 chips land within a tenth of a second, and those that bounce settle a tenth later: at most
+      // fourteen ticks a toss (a hammered click is not a hailstorm)
+      if (t - burstAt > 0.4) { burstAt = t; burstN = 0; }
+      if (++burstN > 14) return;
+      const k = Math.min(1, Math.max(0.35, v / 90));
+      const gain = GULL_SOUND.chip * k * (again ? GULL_SOUND.chipAgain : 1);
+      const r = b.play('chip', m.fx, at(age), { gain, pan, rate: 0.85 + 0.25 * Math.random(), lowpass: again ? 2200 : 3200 });
+      if (r) logToy({ name: 'gull', kind: again ? 'chip-again' : 'chip', take: r.take, at: at(age), gain });
+    },
+    peck(pan: number, age = 0) {
+      const r = b.play('peck', m.fx, at(age), { gain: GULL_SOUND.peck, pan, rate: 0.9 + 0.15 * Math.random(), lowpass: 2600 });
+      if (r) logToy({ name: 'gull', kind: 'peck', take: r.take, at: at(age), gain: GULL_SOUND.peck });
+    },
+    wing(pan: number, k: number, hard: boolean, age = 0) {
+      const gain = (hard ? GULL_SOUND.wingHard : GULL_SOUND.wing) * Math.max(0.08, k);
+      const r = b.play('wing', m.fx, at(age), { gain, pan, rate: (hard ? 1.02 : 0.9) + 0.08 * Math.random(), lowpass: 2500 + 9500 * k, wet: m.wet, wetGain: GULL_SOUND.wet });
+      if (r) logToy({ name: 'gull', kind: hard ? 'wing-hard' : 'wing', take: r.take, at: at(age), gain });
+    },
+  };
+}
+
 export interface AustraliaMarks { opener: Element | null; library: Element | null; colophon: Element | null; gaps: Element[] }
 
 /** The passages' weights for where the window's middle is. The gaps, in order: the way into the library (70vh), the
@@ -97,5 +145,20 @@ export default function australiaScene(m: Mix, _env: SceneEnv): Scene {
   let last: Partial<Record<AustraliaPassage, number>> = {};
   const stop = every(() => { last = australiaWeights(el); beds.set(last); }, 250);
   (window as unknown as { __australiaSound?: () => unknown }).__australiaSound = () => last;
-  return { stop() { stop(); beds.stop(0.5); } };
+  // the gull's toys: the visitor's corn landing, its pecks at that corn, its wings when the visitor sent it off
+  // (pages/photography/australia/_gull.ts cues them at the moment it draws them)
+  const gull = gullSounds(m);
+  const panOf = (d: CueDetail) => Math.max(-0.8, Math.min(0.8, (Number(d.x ?? innerWidth / 2) / innerWidth) * 2 - 1));
+  const ageOf = (d: CueDetail) => (d.t0 === undefined ? 0 : (performance.now() - Number(d.t0)) / 1000);
+  return {
+    cue(name: string, d: CueDetail) {
+      // a cue that waited for the context (the first click) more than a moment is let go: a tick late is wrong
+      const age = ageOf(d);
+      if (age > 0.25) return;
+      if (name === 'gull-chip') gull.chip(panOf(d), Number(d.v ?? 60), !!d.again, age);
+      else if (name === 'gull-peck') gull.peck(panOf(d), age);
+      else if (name === 'gull-wing') gull.wing(panOf(d), Number(d.k ?? 1), !!d.hard, age);
+    },
+    stop() { stop(); beds.stop(0.5); },
+  };
 }

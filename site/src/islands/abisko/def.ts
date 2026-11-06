@@ -102,6 +102,10 @@ export interface AbiskoChecks {
   lightMoves(): number;
   /** send the sled team across the ice; false if it is crossing, or left out */
   runDogs(): boolean;
+  /** Right after a click (click(), below): where the team that click sent stands from the eye, for its voices
+   *  (sound/team-start.ts): metres to the middle of the dogs and its side of the view (-1 left .. 1 right); null if the
+   *  click did not send it (already under way, left out, or the click missed the ice). */
+  teamSent(): { metres: number; pan: number } | null;
   /** a click on the island at a world point (the engine's pick): on the ice it sends the team. True if it
    *  landed on the ice; a click on land or in the void does nothing. */
   click(point: { x: number; y: number; z: number } | null): boolean;
@@ -212,9 +216,13 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
   let dogs: Dogs | null = null;
   let cracks: Crack | null = null;
   let door: Cover | null = null;
+  let sentAt = -Infinity;
   const runDogs = (): boolean => {
     const ok = dogs ? dogs.run() : false;
-    if (ok) askFrame();
+    if (ok) {
+      askFrame();
+      sentAt = performance.now();
+    }
     return ok;
   };
 
@@ -269,6 +277,19 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
     tree: () => show('tree'),
     lightMoves: () => lightMoves,
     runDogs,
+    teamSent() {
+      const huskies = dogs?.object.getObjectByName('abisko-huskies');
+      if (!live || !huskies || performance.now() - sentAt > 100) return null;
+      const mid = new Vector3(), p = new Vector3();
+      let n = 0;
+      for (const d of huskies.children) { d.getWorldPosition(p); mid.add(p); n++; }
+      if (!n) return null;
+      mid.divideScalar(n);
+      const cam = live.ctx.camera;
+      const metres = cam.position.distanceTo(mid);
+      const ndc = mid.clone().project(cam);
+      return { metres, pan: Math.max(-1, Math.min(1, ndc.z > 1 ? 0 : ndc.x)) };
+    },
     click(point) {
       if (!live || !point) return false;
       if (live.terrain.shoreAt(point.x, point.z) >= -0.5 || point.y <= -0.5) return false;

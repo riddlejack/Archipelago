@@ -35,6 +35,7 @@ import { placeMix, trimmed, type Mix } from '../mix';
 import { biquad, gainNode } from '../synth';
 import { fetchedLayer, loopRecording, recording, type Layer } from '../recorded';
 import { distantIce, iceCrack, whoosh, type CrackKind } from '../shots';
+import { prefetchTeamStart, teamStart } from '../team-start';
 import { ARRAKIS_FILES, ARRAKIS_SEA } from './arrakis';
 import { LAKE, SHORE } from './elevation';
 import { alongside } from './emitters';
@@ -253,6 +254,8 @@ export default function islandsScene(m: Mix, env: SceneEnv): Scene {
     if (current && current.id !== id) { current.s.stop(0.6); current = null; heard = false; unfollow(); }
     if (!current && (live || intro) && BEDS[id]) {
       current = { id, s: islandSound(m, id, env) };
+      // (Abisko's team gets up barking when the visitor's click sends it: its recording fetched now, not at the click)
+      if (id === 'abisko') prefetchTeamStart(m.ctx);
       // made under the film's still (its recordings fetched and decoded meanwhile), silent until the film plays
       if (!live) { current.s.far(1, 0.01); current.s.set(0, 0.01); }
     }
@@ -298,6 +301,11 @@ export default function islandsScene(m: Mix, env: SceneEnv): Scene {
   let crackAt = 0;
   return {
     cue(name: string, d: CueDetail) {
+      if (name === 'island-team') {
+        // Abisko's sled team sent by the visitor's click on the ice: its barks and yips as it gets up (team-start.ts)
+        teamStart(m.ctx, m.fx, Number(d.metres), Number(d.pan ?? 0), d.t0 === undefined ? 0 : (performance.now() - Number(d.t0)) / 1000);
+        return;
+      }
       if (name !== 'island-ice') return;
       const t = m.ctx.currentTime;
       if (t - crackAt < 0.15) return;

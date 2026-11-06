@@ -20,7 +20,9 @@
 // camera now and then.
 //
 // Pointer or keyboard: each dog answers with its own small act; the musher waves; Jack turns his camera
-// on you and the shutter blinks. Reduced motion and phones: the team standing, fitted to the width.
+// on you and the shutter blinks. With the sound on, each dog's act has its voice and Jack's shutter clicks (November 5,
+// 2026: sound/scenes/abisko.ts), from the visitor's own pokes only. Reduced motion and phones: the team standing,
+// fitted to the width.
 //
 // Debug: ?team=0.4 (place along the crossing, 0..1), ?team=0.4:0.25 (and the gait phase, held, at a
 // lope), ?team=0.4:0.25:120 (held at that speed, px/s), ?team=0.4:stand, ?team=0.4::120 (legs moving at
@@ -31,6 +33,7 @@ import type { LayerState } from '../../../components/room/layers';
 import { COATS, Dog, type Gait, type Life } from './_team/dog';
 import { type Pt, type RGBA, TAU, clamp01, grainTile, hash, lerp, parseColor, smooth, softDot } from './_team/ink';
 import { Sled, type JackPose, type MusherPose } from './_team/sled';
+import { cue } from '../../../sound/cue';
 
 /** Hip stations of the pairs, lead to wheel, in units (withers = 1) behind the lead dog's nose. */
 const PAIR_X = [-1.34, -3.36, -5.38, -7.4];
@@ -161,7 +164,7 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
       b.tabIndex = -1;
       b.addEventListener('focus', () => (focusId = id));
       b.addEventListener('blur', () => focusId === id && (focusId = null));
-      b.addEventListener('click', () => poke(id));
+      b.addEventListener('click', () => { if (poke(id)) voice(id, keyX(id)); });
       keys.set(id, b);
       keysBox.appendChild(b);
     }
@@ -217,11 +220,24 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
   const hitPaths = new Map<FigureId, Path2D>();
   const boxes = new Map<FigureId, { x0: number; y0: number; x1: number; y1: number }>();
 
-  const poke = (id: FigureId) => {
+  const poke = (id: FigureId): boolean => {
     const now = clock;
     const prev = pokes.get(id);
-    if (prev !== undefined && now - prev < 0.6 * (DUR[actOf(id)] ?? 1.5)) return;
+    if (prev !== undefined && now - prev < 0.6 * (DUR[actOf(id)] ?? 1.5)) return false;
     pokes.set(id, now);
+    return true;
+  };
+  /** The visitor's own poke (hover, click, key), voiced (sound/scenes/abisko.ts: a dog's voice for its act, Jack's
+   *  shutter as his camera's blades close; the musher is silent). Only these listeners call it: `?poke=`'s repeats
+   *  stay silent. `x` is where on the screen (px), for the sound's side. */
+  const voice = (id: FigureId, x: number) => {
+    if (id === 'musher') return;
+    if (id === 'jack') cue('team-jack', { x, t0: performance.now() });
+    else cue('team-dog', { act: actOf(id), dog: id, x, t0: performance.now() });
+  };
+  const keyX = (id: FigureId) => {
+    const r = keys.get(id)?.getBoundingClientRect();
+    return r ? r.left + r.width / 2 : innerWidth / 2;
   };
   const actOf = (id: FigureId): string => (id === 'musher' ? 'wave' : id === 'jack' ? 'jack' : COATS[Number(id.slice(3)) - 1].action);
 
@@ -281,7 +297,7 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
       if (id !== hoverId) {
         hoverId = id;
         cv.style.cursor = id ? 'pointer' : '';
-        if (id && e.pointerType === 'mouse') poke(id);
+        if (id && e.pointerType === 'mouse' && poke(id)) voice(id, e.clientX);
       }
     });
     cv.addEventListener('pointerleave', () => {
@@ -294,6 +310,7 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
       if (id) {
         pokes.delete(id);
         poke(id);
+        voice(id, e.clientX);
       }
     });
   }

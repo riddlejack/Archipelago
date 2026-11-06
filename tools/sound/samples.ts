@@ -5,10 +5,11 @@
 // scroll through photographs of different winds, a drag, clicks), so it sounds as the room does.
 import { brook, lakeEdge, rain, river, roomTone, sage, sand, snow, surf, wind } from '../../site/src/sound/beds';
 import { createMix, placeMix, trimmed, type Mix, type SPACES } from '../../site/src/sound/mix';
-import { abiskoBeds, type DayKind } from '../../site/src/sound/scenes/abisko';
+import { abiskoBeds, DOG_VOICES, DOGS_BANK, SHUTTER_BANK, teamSounds, type DayKind } from '../../site/src/sound/scenes/abisko';
 import { abiskoIsland, australiaIsland, hallstattIsland, mallorcaIsland, vaticanIsland } from '../../site/src/sound/scenes/islands';
 import { ARRAKIS_FILES, ARRAKIS_PASSAGES, arrakisBeds, type ArrakisBufs } from '../../site/src/sound/scenes/arrakis';
-import { australiaBeds, LIBRARY } from '../../site/src/sound/scenes/australia';
+import { australiaBeds, GULL_BANK, gullSounds, LIBRARY } from '../../site/src/sound/scenes/australia';
+import { TEAM_RUN, TEAM_START, teamStart } from '../../site/src/sound/team-start';
 import { WYOMING_ROOM, WYOMING_SECTIONS } from '../../site/src/sound/scenes/wyoming-room';
 import { CANDLE, holyBeds, lightCandle, VATICAN } from '../../site/src/sound/scenes/holy-cities';
 import { LAKE, lakeSound, SHORE } from '../../site/src/sound/scenes/elevation';
@@ -498,6 +499,39 @@ function levelSamples(): Sample[] {
         placeMix(m, 'holy-cities');
         holyBeds(m, { square: null }).set({ nave: 1 }, 0.8);
         [1, 5.4, 9.8].forEach((t, k) => lightCandle(m, rec(CANDLE.file), t, [-0.3, 0.25, 0][k], [1, 0.97, 1.03][k]));
+      },
+    },
+    // The rooms' toys alone (November 5, night), each at its level, for the loudness of each against its place's bed
+    // (level-abisko-day, level-australia-sea, and the island's start view): Abisko's dogs one act after another, then
+    // Jack's shutter; the gull's corn (a toss of six, two settling after a bounce), pecks, and a take-off's wingbeats
+    // (three hard at the run's 4.2 Hz, then four at the flight's 3.3 Hz, smaller as it climbs); the island's team sent
+    // from its start view (14 m).
+    {
+      id: 'level-toy-abisko-dogs', seconds: 22, space: 'lake', files: [DOGS_BANK.file, SHUTTER_BANK.file],
+      build: (c, m) => {
+        placeMix(m, 'abisko');
+        const team = teamSounds(m, { dogs: rec(DOGS_BANK.file), shutter: rec(SHUTTER_BANK.file) });
+        Object.keys(DOG_VOICES).forEach((act, k) => setAt(c, 0.5 + k * 2.4, () => team.dog(act, 0)));
+        setAt(c, 0.5 + 8 * 2.4, () => team.jack(0));
+      },
+    },
+    {
+      id: 'level-toy-gull', seconds: 9, space: 'valley', files: [GULL_BANK.file],
+      build: (c, m) => {
+        placeMix(m, 'australia');
+        const g = gullSounds(m, rec(GULL_BANK.file));
+        [0, 0.02, 0.035, 0.05, 0.07, 0.09].forEach((t, k) => setAt(c, 0.5 + t, () => g.chip(0, 85, false)));
+        [0.15, 0.19].forEach((t) => setAt(c, 0.5 + t, () => g.chip(0, 24, true)));
+        [2.5, 3.7].forEach((t) => setAt(c, t, () => g.peck(0)));
+        [0, 0.24, 0.48].forEach((t) => setAt(c, 5.5 + t, () => g.wing(0, 1, true)));
+        [0, 0.3, 0.6, 0.9].forEach((t, k) => setAt(c, 6.3 + t, () => g.wing(0, 1 - 0.2 * k, false)));
+      },
+    },
+    {
+      id: 'level-toy-island-team', seconds: 8, space: 'lake', files: [TEAM_START.file, TEAM_RUN.file],
+      build: (c, m) => {
+        placeMix(m, 'islands');
+        setAt(c, 1, () => teamStart(c, m.fx, 14, 0, 0, rec(TEAM_START.file), rec(TEAM_RUN.file)));
       },
     },
     { id: 'level-holy-vatican', seconds: 24, space: 'nave', files: [VATICAN.chant, VATICAN.crowd], build: (_c, m) => { placeMix(m, 'holy-cities'); holyBeds(m, { chant: rec(VATICAN.chant), crowd: rec(VATICAN.crowd) }).set({ vatican: 1 }, 0.8); } },
