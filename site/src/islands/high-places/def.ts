@@ -436,7 +436,10 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
         // with the trees fully up the canopy surface has let go everywhere (ground.ts): not drawn at all
         if (canopy && trees) canopy.visible = forestRise.value < 0.995;
         mist?.follow(ctx.camera);
-        farShore?.follow(ctx.camera);
+        if (farShore) {
+          const rs = ctx.rig.state();
+          if (farShore.follow(ctx.camera, ctx.descent > 0 || !rs.spawnEnded, rs.posed)) ctx.requestFrame();
+        }
         if (lake) {
           // the stand-in's mirror only when the camera looks along the water (within about 20 degrees of level)
           ctx.camera.getWorldDirection(gaze);

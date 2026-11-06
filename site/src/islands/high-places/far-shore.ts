@@ -21,14 +21,17 @@ interface FarDoc { x0: number; z0: number; cell: number; cols: number; rows: num
 
 export interface FarShore {
   object: THREE.Object3D;
-  /** the eye's place decides how much of the far shore stands */
-  follow(camera: THREE.Camera): void;
+  /** the eye's place decides how much of the far shore stands; `held`: not now (the start view, a descent). True
+   *  while it is coming in or going (the island asks for another frame: the fade is on a clock) */
+  follow(camera: THREE.Camera, held?: boolean, posed?: boolean): boolean;
 }
 
 /** eye height over the lake: all of it under LOW[0], none over LOW[1] */
 const LOW: [number, number] = [450, 700];
 /** metres outside the slab's footprint over which it goes as the eye leaves the slab */
 const OUT_M = 400;
+/** seconds the far shore takes to come in or go */
+const FADE_S = 1.5;
 /** metres from the slab's edge over which the far grid takes over from the slab's own edge */
 const EASE_M = 300;
 
@@ -210,7 +213,11 @@ export async function createFarShore(cut: Cut, env: Env, q: URLSearchParams): Pr
   const faceN = normalize(vec3(view.x.negate(), 0.5, view.z.negate()));
   const landR = env.foliage(vec3(...LEAF.spruce).mul(1.6), faceN, { ao: float(0.8), sun: float(0.5), wrap: 0.5 });
   // (darker than the land itself: the slab's mirror gives the shaded shore back near black-blue, 0 54 110 at the seam)
-  const landSeen = mix(landR.mul(0.45), env.skyAt(vec3(view.x, 0.02, view.z)).mul(0.5), 0.3);
+  // (and from low over the lake, a kilometre or two off, the slab's mirror gives back the hills' shaded faces darker
+  // still: the far lake read as a paler band beyond a line; ?farlake=old the skywalk's match alone)
+  const landSeen = q.get('farlake') === 'old'
+    ? mix(landR.mul(0.45), env.skyAt(vec3(view.x, 0.02, view.z)).mul(0.5), 0.3)
+    : mix(landR.mul(0.3), env.skyAt(vec3(view.x, 0.02, view.z)).mul(0.5), mix(float(0.12), float(0.3), smoothstep(0.05, 0.25, cosV)));
   const mirror = mix(vec3(0.006, 0.018, 0.022), mix(landSeen, env.skyAt(reflDir), skyK), fres);
   // (the shore a line across its 50 m triangles, not a 50 m blend of land into the mirror)
   const wetK = q.get('farfringe') === 'old' ? clamp(sd.z, 0, 1) : smoothstep(0.25, 0.75, sd.z);
@@ -222,16 +229,36 @@ export async function createFarShore(cut: Cut, env: Env, q: URLSearchParams): Pr
   mesh.visible = false;
   mesh.userData.far = { cols, rows, triangles: index.length / 3 };
   const eye = new THREE.Vector3();
+  // When it stands: the eye inside the slab's footprint (and OUT_M beyond it) and under LOW (with a margin either way
+  // so it does not flicker at the line), never in the start view (the opening's eye stands about 57 m up inside the
+  // footprint: flat pale polygons filled the gap at the lake's far end; the proxy's walk 3) and never during the
+  // descent to his tripod (where-i-stood's reviewer: as the eye came down the far ridges came up over the slab's wall
+  // half faded for a second; at the tripod it shows nothing). It comes and goes over FADE_S in time, not with the
+  // eye's height: faded by height it stood as flat sheets of the dome's colour while the eye hung at 520-600 m.
+  // `?farshore=always`: by the eye's place alone, faded by height, as before.
+  const always = q.get('farshore') === 'always';
+  let gate = 0, last = 0;
   return {
     object: mesh,
-    follow(camera) {
+    follow(camera, held = false, posed = false) {
+      const now = performance.now(), dt = last ? Math.min((now - last) / 1000, 0.1) : 0;
+      last = now;
       const p = mesh.parent ? mesh.parent.worldToLocal(eye.copy(camera.getWorldPosition(eye))) : camera.position;
       const out = Math.max(Math.abs(p.x) - fx1, Math.abs(p.z) - fz1, 0);
-      const inside = 1 - THREE.MathUtils.smoothstep(out, 0, OUT_M);
-      const low = 1 - THREE.MathUtils.smoothstep(p.y, LOW[0], LOW[1]);
-      const f = inside * low;
+      let f: number;
+      if (always) {
+        f = (1 - THREE.MathUtils.smoothstep(out, 0, OUT_M)) * (1 - THREE.MathUtils.smoothstep(p.y, LOW[0], LOW[1]));
+      } else {
+        const m = gate > 0.5 ? 1 : -1;   // the margin: once in, it holds a little further out and higher
+        const want = !held && out < OUT_M + m * 40 && p.y < (LOW[0] + LOW[1]) / 2 + m * 30;
+        // (a posed vantage, the checks' and the tripod's held frame, takes it at once: nothing moves to fade over)
+        if (posed) gate = want ? 1 : 0;
+        else gate = want ? Math.min(1, gate + dt / FADE_S) : Math.max(0, gate - dt / FADE_S);
+        f = gate * gate * (3 - 2 * gate);
+      }
       fade.value = f;
       mesh.visible = f > 0.002;
+      return !always && gate > 0 && gate < 1;
     },
   };
 }
