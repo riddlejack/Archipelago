@@ -20,8 +20,11 @@
 // - THE AIR (synthesized: the light onshore breeze): everywhere, a little stronger up on the clifftop, stronger at the
 //   brink where it comes up the cliff's face, and with height.
 // - THE WIND OF ALTITUDE (wind on rock, CC0, Wyoming's and Mallorca's): over 150 m above the ground. The intro flight
-//   starts in it, 660 m off the slab and 460 m up; every layer is the farther by the log of the way off the slab, and
-//   under the film the whole is never louder than the landing (below).
+//   starts in it, 660 m off the slab and 460 m up; the place's layers (the surf, the swash, the stacks, the heath) are the
+//   farther by the log of the way off the slab, the wind round the eye (the air and the wind of altitude) not, as it is
+//   where the eye is (November 6: with it distanced too, the film's first second was 21 dB under its landing, at -47
+//   LUFS: next to silent, against Jack's "it shouldn't start out completely dead silent"); and under the film the whole
+//   is never louder than the landing (below).
 import type { Mix } from '../mix';
 import { sage, surf, wind } from '../beds';
 import { airHz, ear, setEar } from '../space';
@@ -41,6 +44,9 @@ export const AZ = {
   swash: 0.7, heath: 0.6, air: 0.18, high: 0.3,
   /** the stacks: a boom's level at 10 m, heard to 150 m (then gone by 250), the swell's period */
   boom: 0.9, boomFall: { r0: 10, r1: 150, rMax: 250, air: 120 }, period: 8.65,
+  /** a boom's share under the film (the flight passes the beach's stack in its third second: a boom there was 4 to 7
+   *  dB over the landing, November 6; the layers' power cap holds their levels, not a boom's moment) */
+  filmBoom: 0.3,
   /** the ways out round the eye, and the farthest a way looks for water */
   ways: 16, reach: 900,
   /** off the slab (the intro's flight): farDb down at farMax m off, nothing within farR0 */
@@ -207,10 +213,10 @@ export function australiaZones(m: Mix, bufs: Partial<Record<keyof typeof AUSTRAL
       air.placed = false;
       // (at the brink the onshore wind comes up the cliff's face: stronger within 25 m of the edge on top)
       const edgeWind = 0.7 * (1 - smooth(0, 25, at.brink)) * smooth(20, 40, s.ground - lv);
-      air.level = AZ.air * (0.7 + 0.3 * smooth(15, 45, s.ground - lv) + edgeWind + 0.5 * smooth(10, 150, h)) * away;
+      air.level = AZ.air * (0.7 + 0.3 * smooth(15, 45, s.ground - lv) + edgeWind + 0.5 * smooth(10, 150, h));
       air.hz = 18000;
       high.placed = false;
-      high.level = AZ.high * smooth(150, 700, h) * away;
+      high.level = AZ.high * smooth(150, 700, h);
       high.hz = 18000;
     };
     // UNDER THE FILM (the intro's flight, heard from its camera: Jack, November 5, "the noise is quieter and it gets
@@ -234,6 +240,7 @@ export function australiaZones(m: Mix, bufs: Partial<Record<keyof typeof AUSTRAL
         }
       }
       lay(s, true);
+      if (filming) stack.level *= AZ.filmBoom;
       cap = 1;
       if (filming && ref > 0) { const pw = power(); if (pw > ref) { cap = Math.sqrt(ref / pw); for (const l of all) l.level *= cap; } }
     };
