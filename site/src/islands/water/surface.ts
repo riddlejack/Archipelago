@@ -881,6 +881,18 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
     return { y, wet: wet[4], eta: eta[4], slope, zC, lowest, ext, count };
   };
 
+  // STILL SHEET (November 6, his review, N57 on High places: "jagged triangles of water, kind of poking up out of
+  // nowhere ... pyramids of water"). A dry vertex stood at its ground (or half a metre under it), which on a beach is
+  // the water's own level to a few centimetres; on a steep bank it is metres over it. The lake's cells are 6.25 m, so
+  // the lattice's step is 12.5 m, and where the bank rises 9 m in 8 m from the water (below Gosaumuehlstrasse) the
+  // triangle from a wet vertex at the level to a dry one up the bank stood up to 4.6 m over the lake; the picture finds
+  // the lake under that triangle (its depth is the level less the ground at the pixel), so it drew the slanted triangle
+  // as water standing out of the lake. On still water (no swell, not a river) the level is one plane, so no dry
+  // vertex need stand over it: each stands no higher than the highest wet cell near it (the level itself while the
+  // lake is still; a stone's swash a few centimetres more). The sheet then meets the bank where the level does, cut
+  // there by the drawn ground and the picture alike. A sea's swash runs up its beaches over the still level, so a sea
+  // keeps the lift. ?stillsheet=lifted for before.
+  const stillSheet = !ctx.def.water?.swell && !solver.R && ctx.query.get('stillsheet') !== 'lifted';
   /** SHORE, the sheet's vertex (veil and light): where it stands. As `column`'s y, but no vertex within a lattice step
    *  of the water is tucked under the ground, and on a beach (ground a swash can reach, no wall) a vertex in or beside
    *  thin water stands at least SHEET_LIFT over its ground: the triangles between the lattice's vertices must never
@@ -888,18 +900,23 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
   const sheetY = (i: TslNode, j: TslNode, c: ReturnType<typeof column>): TslNode => {
     const near: TslNode = F(0).toVar();
     const low: TslNode = F(1e6).toVar();
+    const top: TslNode | null = stillSheet ? F(solver.level).toVar() : null;
     for (const [di, dj] of [[-2, -2], [0, -2], [2, -2], [-2, 0], [2, 0], [-2, 2], [0, 2], [2, 2], [-1, -1], [0, -1], [1, -1], [-1, 0], [0, 0], [1, 0], [-1, 1], [0, 1], [1, 1]]) {
       const at = ivec2(i.add(int(di)).clamp(int(0), int(nx - 1)), j.add(int(dj)).clamp(int(0), int(ny - 1)));
       const zk: TslNode = solver.B.load(at).r;
-      const w: TslNode = solver.H.load(at).x.sub(zk).greaterThan(WET);
+      const hk: TslNode = solver.H.load(at).x;
+      const w: TslNode = hk.sub(zk).greaterThan(WET);
       near.assign(max(near, select(w, F(1), F(0))));
       low.assign(min(low, select(w, zk, F(1e6))));
+      if (top) top.assign(max(top, select(w, hk, F(-1e6))));
     }
     const reach: TslNode | number = solver.R ? solver.stillAt(ivec2(i, j)).add(FILM_REACH) : solver.level + FILM_REACH;
     const beach: TslNode = near.greaterThan(0.5).and(c.zC.lessThan(reach)).and(c.zC.sub(low).lessThan(FILM_WALL));
     // a dry vertex a lattice step from the water with no wet cell beside it: at its ground, as the beach's own
     const base: TslNode = select(c.count.lessThan(0.5).and(near.greaterThan(0.5)), c.zC, c.y);
-    if (!fold) return select(beach, max(base, c.zC.add(SHEET_LIFT)), base);
+    // (STILL SHEET: a dry vertex no higher than the water near it)
+    const held = (y: TslNode): TslNode => (top ? select(c.wet.greaterThan(0.5), y, min(y, top)) : y);
+    if (!fold) return held(select(beach, max(base, c.zC.add(SHEET_LIFT)), base));
     // FOLD: the foam a swash leaves on the sand is drawn by this sheet now (there is no foam draw with its own), so a
     // dry vertex of a beach with foam in reach stands FILM_LIFT over its ground, as the foam's sheet stood (reach: every
     // cell a pixel of a triangle at this vertex can read through the B-spline, `stride` cells to the next vertex and
@@ -913,7 +930,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
         }
       }
     });
-    return select(beach, max(base, c.zC.add(SHEET_LIFT)), select(foamy.greaterThan(FOAM_SEEN), max(base, c.zC.add(FILM_LIFT)), base));
+    return held(select(beach, max(base, c.zC.add(SHEET_LIFT)), select(foamy.greaterThan(FOAM_SEEN), max(base, c.zC.add(FILM_LIFT)), base)));
   };
 
   // ---- what the picture reads of the sea (the head of this file): two textures, a texel a lattice vertex,
