@@ -135,7 +135,7 @@ function presentMark(): { show: () => Promise<number | null>; drop: () => void }
 }
 
 export function startPage(): void {
-  if (/[?&]diag(=|&|$)/.test(location.search)) void import('./diag').then((m) => m.startDiag()); // diag.ts: ?diag or ?diag=1
+  if (/[?&](diag|stats)(=|&|$)/.test(location.search)) void import('./diag').then((m) => m.startDiag()); // diag.ts: ?diag or ?diag=1, and ?stats=1 (the film's lines too)
   const host = document.getElementById('island');
   const words = document.querySelector<HTMLElement>('[data-words]');
   if (!host || !words) return;

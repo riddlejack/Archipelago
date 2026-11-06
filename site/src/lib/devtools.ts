@@ -22,8 +22,9 @@ export const DEV_TOOLS: boolean = typeof __DEV_TOOLS__ === 'undefined' ? true : 
  *  with no change here. */
 export const DEV_PARAM_RE = /debug|dbg|diag|fail|spy|demo|perf|probe|gputime|gpuload|^hud$|log$/i;
 
-/** Dev switches whose names say nothing: the cliff's lab switches (Sand to sea, round nine) and the plants' shade lab. */
-export const DEV_PARAMS: readonly string[] = ['gshadow', 'capek', 'streaks', 'streakdark', 'streakbroad', 'groundshade'];
+/** Dev switches whose names say nothing: the cliff's lab switches (Sand to sea, round nine), the plants' shade lab, and
+ *  the islands' readings with the intro film's (?stats=1, page/diag.ts, November 5). */
+export const DEV_PARAMS: readonly string[] = ['gshadow', 'capek', 'streaks', 'streakdark', 'streakbroad', 'groundshade', 'stats'];
 
 /** The first script of every page in a production build (SiteHead.astro), as source: the address without its dev
  *  switches, put back with replaceState so the page's own modules (deferred, run after it) never see them. */

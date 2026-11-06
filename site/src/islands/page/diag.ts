@@ -12,14 +12,52 @@
 //   median/p95 ms (and the GPU's, timed under ?diag); the last change
 // A "Copy readings" button under the lines copies all of it as one line of JSON, for a visitor to paste back to us
 // (a static host keeps no log).
+// ?stats=1 (November 5) shows the same and the intro film's lines (filmLines): what Jack's other laptop plays and drops.
 // ?diag=post shows the same and also sends it as JSON every 2 s to /__diag?<json> on the page's own server, where a
 // static server's log keeps the request line: how a check reads a phone simulator that has no DevTools.
 // Loaded only when asked (page.ts imports it on ?diag), so the page without it fetches and runs none of this.
 import type { IslandHandle, IslandInfo } from '../types';
 
 interface Win {
+  __intro?: { state(): FilmState | null };
   __island?: { handle: IslandHandle | null; info(): IslandInfo | null; n?: number };
   __islandsPage?: { state(): { wanted: string; awake: string | null; mounted: boolean; up: boolean; failed?: unknown } };
+}
+
+/** The intro film's state (intro.ts state()): the lines ?stats=1 adds. */
+interface FilmState {
+  id: string;
+  phase: string;
+  film: { file: string; w: number; h: number; fps: number; bytes: number } | null;
+  codec: string | null;
+  rung: number;
+  steps: number;
+  paced: number;
+  ladder: string[];
+  caps: ({ smooth: boolean; powerEfficient: boolean } | null)[];
+  quality: { totalVideoFrames: number; droppedVideoFrames: number } | null;
+  failed: boolean;
+  slow: boolean;
+  skipped: boolean;
+  playedMs: number | null;
+  handedMs: number | null;
+}
+
+/** ?stats=1 (November 5, speed): the intro film's lines. The film taken (its codec, size, rate and bytes), its rung on
+ *  the ladder (0: the film for this window; intro-pace.ts), what the browser says of decoding it (mediaCapabilities:
+ *  "hw" a hardware decoder, "smooth" Chrome's record of this size playing without drops here), its frames shown and
+ *  dropped so far, any steps down, and what became of it. */
+function filmLines(f: FilmState | null): string[] {
+  if (!f) return ['film: none on this island (or ?intro=0, reduced motion, a phone)'];
+  if (!f.film) return [`film: none fits this window${f.failed ? ' (failed)' : ''}`];
+  const k = f.caps[f.rung];
+  const q = f.quality;
+  const name = f.film.file.replace(/^intro-|\.mp4$/g, '');
+  return [
+    `film ${name} · ${f.codec ?? '?'} ${f.film.w}x${f.film.h}@${f.film.fps} · ${(f.film.bytes / 1e6).toFixed(1)} MB · rung ${f.rung}/${Math.max(0, f.ladder.length - 1)}`,
+    `decode ${k ? `${k.powerEfficient ? 'hw' : 'NOT hw'} · ${k.smooth ? 'smooth' : 'NOT smooth'}` : 'unknown'} · dropped ${q ? `${q.droppedVideoFrames}/${q.totalVideoFrames}` : '-'}${f.steps ? ` · stepped down ${f.steps}` : ''}${f.paced ? ` · lighter for the link ${f.paced}` : ''}`,
+    `film ${f.phase}${f.slow ? ' · given up (slow link)' : f.failed ? ' · not played' : ''}${f.skipped ? ' · skipped' : ''}${f.playedMs !== null ? ` · played at ${(f.playedMs / 1000).toFixed(1)} s` : ''}${f.handedMs !== null ? ` · live at ${(f.handedMs / 1000).toFixed(1)} s` : ''}`,
+  ];
 }
 
 /** WebGPU's adapter info (the DOM types here have no WebGPU). */
@@ -63,6 +101,9 @@ async function gpuAdapter(): Promise<{ info?: AdapterInfo } | null> {
 export function startDiag(): void {
   const w = window as unknown as Win;
   const post = new URLSearchParams(location.search).get('diag') === 'post';
+  const stats = new URLSearchParams(location.search).has('stats');
+  // the film's last state, kept: intro.ts's state() is null once the page has moved on from it
+  let film: FilmState | null = null;
   const el = document.createElement('pre');
   el.setAttribute('aria-hidden', 'true');
   el.style.cssText =
@@ -194,7 +235,14 @@ export function startDiag(): void {
     } catch (e) {
       note(`report(): ${String((e as Error)?.message ?? e)}`);
     }
-    readings = `{"page":${JSON.stringify(d)},"governor":${json || 'null'}}`;
+    if (stats) {
+      try {
+        film = w.__intro?.state() ?? (film && film.id === d.island ? film : null);
+      } catch (e) {
+        note(`intro: ${String((e as Error)?.message ?? e)}`);
+      }
+    }
+    readings = `{"page":${JSON.stringify(d)},"governor":${json || 'null'}${stats ? `,"film":${JSON.stringify(film)}` : ''}}`;
     el.textContent = [
       `${d.sys} · webgpu ${d.webgpu}`,
       `${d.backend ?? 'no island'}${d.handleLost ? ' (__island.handle lost)' : ''}${d.adapter ? ` · ${d.adapter}` : ''}`,
@@ -203,10 +251,12 @@ export function startDiag(): void {
       `${d.island ?? '-'} ${d.failed ? 'FAILED' : d.upS === null ? 'not up' : `up ${d.upS} s`} · t ${d.t} s`,
       `raf ${d.rafMed ?? '-'} med · ${d.rafWorst ?? '-'} worst ms (2 s)`,
       ...lines,
+      ...(stats ? filmLines(film) : []),
       ...(d.err ? [d.err] : []),
     ].join('\n');
     copy.style.top = `${el.offsetHeight + 4}px`;
-    if (post && shown++ % 4 === 0) void fetch(`/__diag?${encodeURIComponent(JSON.stringify(d))}`, { cache: 'no-store' }).catch(() => undefined);
+    // (under ?stats the whole readings, the governor's and the film's too: tools/page-checks/serve-lan.py keeps them)
+    if (post && shown++ % 4 === 0) void fetch(`/__diag?${encodeURIComponent(stats ? readings : JSON.stringify(d))}`, { cache: 'no-store' }).catch(() => undefined);
   };
 
   const loop = (t: number): void => {

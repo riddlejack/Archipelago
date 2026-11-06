@@ -43,8 +43,13 @@ const gpuIsland = opt('gpu-island', 'high-places');
 const GPUS = Number(opt('gpus', 1));
 const watch = opt('watch', '2500');
 const query = opt('query', '');
-// --variants 'a=&introfilm=x.mp4;b=&introunder=0': each island run once per variant (its query after --query) per load
-const variants = (opt('variants', '') || '=').split(';').map((v) => { const i = v.indexOf('='); return { name: v.slice(0, i), q: v.slice(i + 1) }; });
+// --variants 'a=&introfilm=x.mp4;b=&introunder=0;main=@http://127.0.0.1:4895': each island run once per variant (its
+// query after --query; '@<base>' another build's server, a query after a space) per load, in turns
+const variants = (opt('variants', '') || '=').split(';').map((v) => {
+  const i = v.indexOf('='), rest = v.slice(i + 1);
+  const m = /^@(\S+)\s*(.*)$/.exec(rest);
+  return { name: v.slice(0, i), q: m ? m[2] : rest, base: m ? m[1].replace(/\/$/, '') : base };
+});
 const label = opt('label', '');
 mkdirSync(out, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -113,7 +118,7 @@ const runOne = async (id, kind, rep, hogUp, va) => {
   const t0 = Date.now();
   // (spawned, not spawnSync: the sampler samples while it runs)
   const r = await new Promise((res) => {
-    const c = spawn('node', [join(HERE, 'intro.mjs'), id, dir, '--base', base, '--watch', watch, ...(qq ? ['--query', qq] : [])], { env: { ...process.env, ISLAND_QUIET_SELF: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const c = spawn('node', [join(HERE, 'intro.mjs'), id, dir, '--base', va.base, '--watch', watch, ...(qq ? ['--query', qq] : [])], { env: { ...process.env, ISLAND_QUIET_SELF: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
     let o = '';
     c.stdout.on('data', (d) => (o += d));
     c.stderr.on('data', (d) => (o += d));
@@ -128,7 +133,8 @@ const runOne = async (id, kind, rep, hogUp, va) => {
   const row = {
     label, kind: va.name ? `${kind} ${va.name}` : kind, rep, id, at: new Date(t0).toISOString(), secs: Math.round((Date.now() - t0) / 100) / 10,
     film: j?.state?.film?.file ?? null, played: !!p?.film, failed: j?.state?.failed ?? null, slow: j?.state?.slow ?? null, stepped: j?.state?.stepped ?? null,
-    dropped: p?.dropped ?? null, total: p?.total ?? null, skipped: p?.skipped ?? null, worstSkip: p?.worstSkip ?? null, worstGap: p?.worstGap ?? null,
+    // (every rung's count where the page keeps one, intro-pace.ts; else the film's own at its end)
+    dropped: p?.allTotal ? p.allDropped : (p?.dropped ?? null), total: p?.allTotal ? p.allTotal : (p?.total ?? null), steps: p?.steps ?? null, rung: p?.rung ?? null, skipped: p?.skipped ?? null, worstSkip: p?.worstSkip ?? null, worstGap: p?.worstGap ?? null,
     longGaps: p?.longGaps ?? null, stalls: p?.stallsAt?.length ?? null, handOverWorst: after.length ? Math.round(Math.max(...after)) : null,
     handOverOver50: after.filter((x) => x > 50).length, keysMs: j?.state?.handedMs ?? null, decoder: (j?.decoders ?? []).filter((d) => /DecoderName/.test(d)).join(' '),
     sys, hog: hogUp, problems: (j?.problems ?? []).slice(0, 2), exit: r.status,

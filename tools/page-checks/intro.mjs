@@ -47,15 +47,17 @@ const keepCache = argv.includes('--cache') || twice;
 // the film's frames as the compositor presents them, the page's animation frames and long animation frames (PLAYBACK)
 const RECORDER = `(() => {
   const r = (window.__introRec = { raf: [], vf: [], loaf: [], ev: [], hooked: null });
+  let vid = 0;
   const hook = (v) => {
     r.hooked = v;
+    const k = ++vid; // (a film stepped down to is another video: its frames are counted apart, intro-pace.ts)
     for (const e of ['play', 'playing', 'waiting', 'ended', 'stalled', 'canplaythrough']) v.addEventListener(e, () => {
       const q = v.getVideoPlaybackQuality ? v.getVideoPlaybackQuality() : null;
       r.ev.push([e, performance.now(), v.currentTime, q ? q.totalVideoFrames : null, q ? q.droppedVideoFrames : null]);
       try { performance.mark('intro:' + e); } catch {}
     });
     const cb = (now, m) => {
-      r.vf.push([now, m.expectedDisplayTime, m.presentedFrames, m.mediaTime, performance.now()]);
+      r.vf.push([now, m.expectedDisplayTime, m.presentedFrames, m.mediaTime, performance.now(), k]);
       if (r.hooked === v) v.requestVideoFrameCallback(cb);
     };
     v.requestVideoFrameCallback(cb);
@@ -113,8 +115,11 @@ async function playback(label) {
   // callback that comes late with every frame between presented is the page's main thread late, not the picture
   let skipped = 0, longGaps = 0, worstGap = 0, worstSkip = 0, lateCallbacks = 0;
   const gaps = [];
+  let swaps = 0;
   for (let i = 1; i < vf.length; i++) {
-    const dm = Math.round((vf[i][3] - vf[i - 1][3]) * fps), dp = vf[i][2] - vf[i - 1][2], dt = vf[i][0] - vf[i - 1][0];
+    const dm = Math.round((vf[i][3] - vf[i - 1][3]) * fps), dt = vf[i][0] - vf[i - 1][0];
+    // the step to a lighter film: its presented count starts again, so its first frame is one presented
+    const dp = vf[i][5] === vf[i - 1][5] ? vf[i][2] - vf[i - 1][2] : (swaps++, 1);
     const lost = Math.max(0, dm - dp);
     if (lost > 0) { skipped += lost; worstSkip = Math.max(worstSkip, lost); }
     else if (dm > 1 && dt > step * 1.5) lateCallbacks++;
@@ -132,8 +137,10 @@ async function playback(label) {
     stallsAt.push(`at film ${r.ev[i][2].toFixed(2)} s for ${back ? Math.round(back[1] - r.ev[i][1]) : '?'} ms`);
   }
   const endQ = r.ev.find((e) => e[0] === 'ended');
+  // every rung's frames (intro.ts state().quality: the films stepped down from and the one that ended)
+  const q = st?.quality ?? null;
   return {
-    label, film: st?.film?.file, fps, media, stallsAt, total: endQ?.[3] ?? null, dropped: endQ?.[4] ?? null, presented: vf.length ? vf[vf.length - 1][2] - vf[0][2] + 1 : 0, callbacks: vf.length, expected: Math.round(media * fps) + 1, skipped, worstSkip, lateCallbacks,
+    label, film: st?.film?.file, fps, media, swaps, rung: st?.rung ?? null, steps: st?.steps ?? null, allTotal: q?.totalVideoFrames ?? null, allDropped: q?.droppedVideoFrames ?? null, stallsAt, total: endQ?.[3] ?? null, dropped: endQ?.[4] ?? null, presented: vf.length ? vf[vf.length - 1][2] - vf[0][2] + 1 : 0, callbacks: vf.length, expected: Math.round(media * fps) + 1, skipped, worstSkip, lateCallbacks,
     vf: vf.map((f) => [Math.round((f[0] - playing) * 10) / 10, f[2], Math.round(f[3] * 1000) / 1000]),
     longGaps, gaps: gaps.slice(0, 12), worstGap: Math.round(worstGap * 10) / 10,
     rafOver25: rafD.filter((d) => d > 25).length, rafWorst: Math.round(Math.max(0, ...rafD)), rafN: rafD.length,
