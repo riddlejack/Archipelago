@@ -35,16 +35,19 @@ const FIT_A = {
 /** The low door (November 6; Jack's N53: "I set it up so that the legs were submerged in the water, and the camera
  *  was, the bottom of the camera was about level with the water. And I was leaning down to take the picture"). The
  *  same solve (pipeline/high_places_vantage: the ten features, camera model and priors) re-run by where-i-stood with
- *  the eye held 0.20 m over the lake: rms 6.935 px against fit A's 6.350, inside the fit's own 1-sigma of 1.14 m on the
- *  height, so the photograph cannot tell the two apart and his memory decides (orchestrator-4's ruling). Evidence:
- *  ~/Documents/ChatGPT/Portfolio/builds/where-i-stood-2026-11-06/spots/NOTES.md, "Hallstatt door refit". */
+ *  the eye held 0.20 m over the lake and a second, independent test added: the town's waterline at twelve columns
+ *  (where quays', the boat's and the boathouses' feet meet their reflections) against the island's shoreline. Pixels
+ *  in the 2200 rendition, features / waterline / overall: fit A (2.22 m) 6.35 / 17.6 / 12.5; this pose 7.84 / 2.72 /
+ *  6.19. With the waterline in and the height free the fit lands at 0.86 +- 0.2 m with Maria am Berg and -0.13 +- 0.19
+ *  without, so 2.22 is ruled out and his 0.2 m holds; the church tower's verticals give roll -0.11 (fit A had -1.25).
+ *  Evidence: ~/Documents/ChatGPT/Portfolio/builds/where-i-stood-2026-11-06/spots/NOTES.md, "Revised refit". */
 const LOW = {
-  map: [60.153, 265.267] as [number, number],
+  map: [59.34, 264.092] as [number, number],
   eye: 0.2,
-  heading: 193.231,
-  pitch: 2.334,
-  roll: -0.478,
-  photo: { id: 'hallstatt-apr-20250428-001', size: [2200, 1384] as [number, number], k: 2901.11, centre: [1100.06, 692.0] as [number, number] },
+  heading: 193.189,
+  pitch: 2.432,
+  roll: -0.181,
+  photo: { id: 'hallstatt-apr-20250428-001', size: [2200, 1384] as [number, number], k: 2901.6, centre: [1100.27, 691.97] as [number, number] },
 };
 
 export const TRIPOD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('door') === 'fitA' ? FIT_A : LOW;
