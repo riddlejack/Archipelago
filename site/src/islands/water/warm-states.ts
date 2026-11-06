@@ -12,13 +12,13 @@ export interface WarmEntry {
   portable?: string;
 }
 export const WARM_STATES: Record<string, WarmEntry> = {
-  "bd827932ef7f2bd3": {
+  "4bfdea46e5081ee1": {
     "island": "australia",
     "variant": "",
-    "url": "_islands/australia/sea-bd827932ef7f2bd3.bin",
-    "seconds": 90.008,
-    "bytes": 1291113,
-    "portable": "c4b30048163b40b1"
+    "url": "_islands/australia/sea-4bfdea46e5081ee1.bin",
+    "seconds": 74.008,
+    "bytes": 1367552,
+    "portable": "b5de4074142c58e5"
   },
   "1f38ba69cd8f6e61": {
     "island": "sand-to-sea",
