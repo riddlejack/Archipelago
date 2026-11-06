@@ -141,6 +141,17 @@ const STORY_UNDER = 24;
 /** the scene's frames come in over the photograph in half a second (the transition in _HoldStill.astro, and the
  *  scene's own release); back at the top, the stage is put away HIDE_MS after they have started to go */
 const HIDE_MS = 600;
+/** Where the water's reset fires (bead site-uka, a taste call for Jack; his ask of November 5: "if you scroll back
+ *  into the water, your existing ripples should go away"). `top` (the default, the bead's pick): when the stage is put
+ *  away at the very top, HIDE_MS after its frames start to go, out of sight (a wheel or fling "all the way up" landed
+ *  there every time). `near`: also once the picture has stayed within NEAR_GROW of its growth from the opener's place
+ *  for HIDE_MS (the faint ripples a visitor sees at y 65 to 110, the picture back in its frame, go then, on screen).
+ *  `now`: at the top with no grace, as the frames start to go. ?waterreset=top|near|now. */
+const RESET = (() => {
+  const v = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('waterreset');
+  return v === 'near' || v === 'now' ? v : 'top';
+})();
+const NEAR_GROW = 0.1;
 /** the afternoon's light begins to arrive this far above February's foot (in the open water under its last row,
  *  where the lake has come out of February's dark), and takes at least JOIN_MIN of a screen */
 const JOIN_ABOVE = 380;
@@ -377,6 +388,9 @@ function start(hosts: LayerHosts) {
   let hideT = 0;
   // the hold while the stack builds (see LOCK): when it was taken (0: it has not been), and where the page is kept
   let lockedSince = 0;
+  // (?waterreset=near: the stay near the top, and whether its reset has fired)
+  let nearT = 0;
+  let nearDone = false;
   const holdAt = () => Math.round(whole + LOCK * vh);
   const show = (on: boolean) => {
     if (on === shown) return;
@@ -393,6 +407,7 @@ function start(hosts: LayerHosts) {
       flag(band, 'data-in', false);
       still?.glass(true);
       lockedSince = 0;
+      if (RESET === 'now') oneCalm();
       hideT = window.setTimeout(() => {
         if (shown) return;
         flag(band, 'data-on', false);
@@ -434,6 +449,24 @@ function start(hosts: LayerHosts) {
     if (y > seen) seen = y;
     const yy = y - bandTop;
     show(yy > 0.5);
+    if (RESET === 'near' && mode === 'live') {
+      // (the picture nearly back in its frame, and kept there: the water still again; once a stay)
+      const near = yy > 0.5 && yy < NEAR_GROW * GROW * vh;
+      if (!near) {
+        clearTimeout(nearT);
+        nearT = 0;
+        if (yy >= NEAR_GROW * GROW * vh) nearDone = false;
+      } else if (!nearT && !nearDone) {
+        nearT = window.setTimeout(() => {
+          const z = window.scrollY - bandTop;
+          if (z > 0.5 && z < NEAR_GROW * GROW * vh) {
+            nearDone = true;
+            oneCalm();
+          }
+          nearT = 0;
+        }, HIDE_MS);
+      }
+    }
 
     // the scene's place: from the opener's to the window's
     let edge = F.x; // the picture's left edge in the window
