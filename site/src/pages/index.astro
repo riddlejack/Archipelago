@@ -1,51 +1,89 @@
 ---
-// Scaffold page (T0): proves the site renders a real photograph from the
-// pipeline's content set. It is not a design; the photography layouts are
-// later tasks. It shows the first displayable photo in content order.
-import { displayable, srcset } from '../lib/content';
-import SiteHead from '../components/SiteHead.astro';
-
-const photo = displayable()[0];
-if (!photo) throw new Error('content.json has no displayable photo; run pipeline/run.sh');
-const largest = [...photo.renditions.sizes].sort((a, b) => b.w - a.w)[0];
-const alt = photo.title ?? photo.place;
+// The homepage (round two, October 23, 2026), Hardman's shape on the kit: the band (the wordmark, the nav) on the
+// light ground, then the lighthouse at Cap de Formentor full-bleed under it, as Benjamin Hardman's banner is
+// (docs/references/2026-10-21-photographer-sites-mechanics.md, section 1), cropped from the top since round three so
+// the page under it starts inside the first screen (pages/_home/Lighthouse.astro). Nothing is set into the
+// photograph. On scroll: the headshot beside the bio (its links are the homepage's navigation), the Recently slot,
+// and the footer with the ways to reach him. Nothing moves on its own. Every word is in lib/home.ts; the pieces are in pages/_home/. Direction:
+// .claude/skills/site-direction/SKILL.md. The page's heading is his name, for a reader and a search, not shown: the
+// wordmark shows it.
+//
+// The scrolled block: one column on the chart rung (--w-chart), centred, its two tracks shared by the about block and
+// Recently (--home-col-1, --home-col-gap): the headshot and the dates on the first edge, the bio and the lines on the
+// second. With the gutter of the band and the footer that is three left edges. At 960 the bio sets in four lines
+// beside a 384 px picture, Hardman's proportion. A phone stacks the headshot over the bio.
+//
+// The bio's links preview where they go under a resting pointer (whimsy batch 2, November 6, 2026): pages/_home/Peeks.astro.
+import Page from '../components/kit/Page.astro';
+import Lighthouse from './_home/Lighthouse.astro';
+import Headshot from './_home/Headshot.astro';
+import Bio from './_home/Bio.astro';
+import Recently from './_home/Recently.astro';
+import Peeks from './_home/Peeks.astro';
+import { BIO, SHARE } from '../lib/home';
+import { OWNER, pageTitle } from '../lib/site';
 ---
 
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <SiteHead />
-    <title>Jack Riddle · Photography</title>
-    <style>
-      :root { color-scheme: dark; }
-      html, body { margin: 0; background: #0b0b0c; color: #cfcfcf; }
-      body { font: 14px/1.4 system-ui, -apple-system, sans-serif; }
-      figure { margin: 0; }
-      .frame { width: 100%; }
-      img { display: block; width: 100%; height: auto; }
-      figcaption { padding: 12px 16px; letter-spacing: 0.02em; }
-    </style>
-  </head>
-  <body>
-    <main>
-      <figure>
-        <div class="frame" style={`background:${photo.renditions.lqip_hex};aspect-ratio:${photo.width}/${photo.height}`}>
-          <picture>
-            <source type="image/avif" srcset={srcset(photo, 'avif')} sizes="100vw" />
-            <source type="image/webp" srcset={srcset(photo, 'webp')} sizes="100vw" />
-            <img
-              src={largest.webp}
-              width={photo.width}
-              height={photo.height}
-              alt={alt}
-              fetchpriority="high"
-              data-photo-id={photo.id}
-            />
-          </picture>
-        </div>
-        <figcaption>{photo.place}</figcaption>
-      </figure>
-    </main>
-  </body>
-</html>
+<Page title={pageTitle()} share={SHARE} hero="page">
+  <Lighthouse slot="hero" />
+
+  <div class="home">
+    <h1 class="home-name">{OWNER}</h1>
+    <div class="home-about">
+      <Headshot class="home-about__photo" sizes="(max-width: 640px) 60vw, 384px" />
+      <p class="home-about__bio"><Bio runs={BIO} /></p>
+      <Peeks />
+    </div>
+    <Recently />
+  </div>
+</Page>
+
+<style>
+  /* the page's heading: his name, for a reader and a search; the wordmark shows it */
+  .home-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  /* ------------------------------------------------ the scrolled block */
+  .home {
+    --home-col-1: 40%;
+    --home-col-gap: var(--s-7);
+    max-width: var(--w-chart);
+    margin-inline: auto;
+    padding-top: var(--section-gap); /* the side gutter is Page's <main>'s */
+  }
+  /* the bio links' previews stand in this box (pages/_home/Peeks.astro) */
+  .home-about {
+    position: relative;
+    display: grid;
+    grid-template-columns: var(--home-col-1) minmax(0, 1fr);
+    column-gap: var(--home-col-gap);
+    align-items: center;
+    margin-bottom: var(--section-gap);
+  }
+  .home-about__bio {
+    margin: 0;
+    font: var(--weight) var(--t-lead) / var(--lh-lead) var(--font-text);
+    color: var(--ink);
+    text-wrap: pretty;
+  }
+
+  /* a phone: the headshot over the bio */
+  @media (max-width: 640px) {
+    .home-about {
+      display: block;
+    }
+    .home-about :global(.home-about__photo) {
+      width: 60%;
+      margin-bottom: var(--s-6);
+    }
+  }
+</style>
