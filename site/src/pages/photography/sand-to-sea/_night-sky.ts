@@ -76,6 +76,20 @@ const MAX_POLAR_DEG = 64;
 const MARGIN = 0.06;
 const SEGS = Math.max(8, Math.ceil(ARC_DEG / 1.25));
 const RAIL_MIN_W = 960;
+/** ?sky=one (November 6 2026, site-m9z): the drawn sky and IMG_1617 as one sky. The pole is put on his Polaris (the
+ *  common centre of the photograph's trails, fitted from their directions: u 0.5214, v 0.0984 of the frame, the median
+ *  angle error under 1.3 degrees in every quarter of it), so every computed arc round the two panels is a circle about
+ *  the same point as his, at his scale there (his focal length is ONE_F of the frame's shown width: his pole stands
+ *  3,270 px of a 3,200 px wide rendition over his horizon, 30.37 degrees down); and the radial law opens out from that
+ *  scale (r = F tan p + K tan^6 p) so the horizon, 30.37 degrees from the pole, still falls on the page's own horizon
+ *  under the open sky. Any law about one pole keeps the trails concentric, so the arcs continue his trails' curvature at
+ *  the panels' edges whatever the scale. The arcs are his length (about 5 degrees, ONE_ARC_IN) near his pole and lengthen
+ *  to ARC_DEG in the open sky; the sky's clock is still while either panel is in the window (nothing moves beside his
+ *  photographs), and the ground round the panels takes his sky's tone (_night-sky-field.ts). */
+const ONE = q.get('sky') === 'one';
+const ONE_POLE: [number, number] = [0.5214, 0.0984];
+const ONE_F = 1.74;
+const ONE_ARC_IN = 5;
 /** The dunes' ripples and the sand blown off their crests (site-6bh); ?sand=pale draws them as before. */
 const FINE_DUNES = q.get('sand') !== 'pale';
 
@@ -109,6 +123,9 @@ uniform float uSinLat;
 uniform float uCosLat;
 uniform float uFade;
 uniform float uRail;      // canvas x where the rail ends: the trails are thinner under it, so its words read
+uniform float uK;         // ?sky=one: the radial law's opening, canvas px (r = uF tan p + uK tan^6 p); 0 the lens
+uniform vec3 uArcIn;      // ?sky=one: the arc near the pole (rad) and the radii it lengthens over to uArc (canvas px)
+uniform vec4 uText;       // ?sky=one: the story's words (canvas px x0, y0, x1, y1): the trails faint behind them only
 out float vS;
 flat out float vR;
 flat out float vL;
@@ -119,13 +136,15 @@ flat out float vTail;
 out float vI;
 out vec3 vCol;
 void main() {
-  float r = max(uF * aStar.x, 3.0);
+  float tp = aStar.x;
+  float r = max(uF * tp + uK * tp * tp * tp * tp * tp * tp, 3.0);
   float mag = aStar.z;
   float ang0 = aStar.y + uRot;
   // the dawn, by where the star's head is on the page: the trail shortens to a point
   float headY = uTop + (uPole.y - cos(ang0) * r) / uScale;
   float td = smoothstep(uDawn.x, uDawn.y, headY);
-  float L = uArc * r * (1.0 - smoothstep(0.0, 0.8, td));
+  float arc = uArcIn.x > 0.0 ? mix(uArcIn.x, uArc, smoothstep(uArcIn.y, uArcIn.z, r)) : uArc;
+  float L = arc * r * (1.0 - smoothstep(0.0, 0.8, td));
   float w = max(aStar.w * uWk, 1.0) * (1.0 + 1.5 * td) + 1.2 * uWk * td;
   float gk = 1.0 - smoothstep(2.5, 5.6, mag);
   float glowAmp = uGlow * 0.3 * gk;
@@ -140,6 +159,12 @@ void main() {
   // in from the blue hour, the brighter stars only and faint behind the story, whole in the open sky
   float open = smoothstep(uEnv.z, uEnv.w, y);
   float env = mix(uStory * smoothstep(uEnv.x, uEnv.y, y) * (1.0 - smoothstep(5.8, 7.6, mag)), 1.0, open);
+  if (uK > 0.0) {
+    // one sky: whole round the panels, faint behind the story's words only (as the whole story was)
+    vec2 dt = max(max(uText.xy - p, p - uText.zw), vec2(0.0));
+    float words = 1.0 - smoothstep(0.0, 90.0 * uScale, length(dt));
+    env = mix(mix(smoothstep(uEnv.x, uEnv.y, y), env, words), 1.0, open);
+  }
   // the dawn: the faint stars go first, from the horizon up
   float t = smoothstep(uDawn.x, uDawn.y, y);
   float lim = mix(12.2, 8.0, t);
@@ -149,6 +174,8 @@ void main() {
   // the air: dimmer and redder toward the horizon
   vec2 g = vec2(p.x - uPole.x, uPole.y - p.y) / uF;
   float sinAlt = (uSinLat + g.y * uCosLat) / sqrt(1.0 + dot(g, g));
+  // (one sky: from the star's own polar distance and its angle round the pole)
+  if (uK > 0.0) sinAlt = (uSinLat + tp * cos(ang) * uCosLat) / sqrt(1.0 + tp * tp);
   float altDeg = degrees(asin(clamp(sinAlt, -1.0, 1.0)));
   float X = altDeg > 0.0 ? 1.0 / (sin(radians(altDeg)) + 0.50572 * pow(altDeg + 6.07995, -1.6364)) : 40.0;
   float ext = pow(10.0, -0.4 * 0.2 * (X - 1.0));
@@ -161,6 +188,9 @@ void main() {
   vTail = 1.0 - smoothstep(0.0, 0.6, td);
   // (a point holds less light than a trail: the dawn's points are lifted so they still read)
   vI = max(aCol.a, td) * env * mix(ext, sqrt(ext), td) * uFade;
+  // (one sky: round his photograph the faint stars are lifted as his stack of 357 frames lifts them, so the arcs at
+  // the panels' edges are as many as his; the gain is gone by the open sky)
+  if (uArcIn.x > 0.0) vI = min(1.0, vI * mix(2.4, 1.0, smoothstep(uArcIn.y, uArcIn.z, r)));
   vCol = aCol.rgb * pow(vec3(1.0, 0.94, 0.82), vec3(min(X - 1.0, 6.0) * 0.35));
 }`;
 
@@ -246,6 +276,7 @@ uniform vec2 uAz;        // degrees east of north: where the glow begins (the ra
 uniform vec4 uUp;        // screens above the horizon: astronomical, nautical, civil dawn, sunrise
 uniform float uSinLat;
 uniform float uCosLat;
+uniform float uK;        // ?sky=one: the radial law's opening (the trails' own)
 out vec4 outColor;
 ${OKLAB_GLSL}
 void main() {
@@ -254,6 +285,16 @@ void main() {
   float up = (uH - y) / uVh;
   if (up < -0.01) discard;
   vec2 g = vec2(px.x - uPole.x, uPole.y - px.y) / uF;
+  if (uK > 0.0) {
+    // tan p from the radius, by Newton's steps on uF t + uK t^6 = rho
+    float rho = length(g) * uF;
+    float t = rho / uF;
+    for (int i = 0; i < 6; i++) {
+      float t5 = t * t * t * t * t;
+      t -= (uF * t + uK * t5 * t - rho) / (uF + 6.0 * uK * t5);
+    }
+    g *= t / max(length(g), 1e-6);
+  }
   float az = degrees(atan(g.x, uCosLat - g.y * uSinLat));
   // the dome: IMG_1617's glow (oklch 0.29 0.063 251), centred under the pole
   float dx = (px.x - uPole.x) / uScale / uVw;
@@ -519,9 +560,9 @@ class SkyGL {
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     gl.bindVertexArray(null);
     this.fieldTex = gl.createTexture()!;
-    for (const n of ['uView', 'uPole', 'uF', 'uRot', 'uArc', 'uScale', 'uWk', 'uGlow', 'uTop', 'uEnv', 'uStory', 'uDawn', 'uSinLat', 'uCosLat', 'uFade', 'uRail'])
+    for (const n of ['uView', 'uPole', 'uF', 'uRot', 'uArc', 'uScale', 'uWk', 'uGlow', 'uTop', 'uEnv', 'uStory', 'uDawn', 'uSinLat', 'uCosLat', 'uFade', 'uRail', 'uK', 'uArcIn', 'uText'])
       this.uT.set(n, gl.getUniformLocation(this.trail, n));
-    for (const n of ['uRect', 'uView', 'uPole', 'uF', 'uScale', 'uTop', 'uH', 'uVh', 'uVw', 'uAz', 'uUp', 'uSinLat', 'uCosLat'])
+    for (const n of ['uRect', 'uView', 'uPole', 'uF', 'uScale', 'uTop', 'uH', 'uVh', 'uVw', 'uAz', 'uUp', 'uSinLat', 'uCosLat', 'uK'])
       this.uL.set(n, gl.getUniformLocation(this.light, n));
     for (const n of ['uRect', 'uView', 'uScale', 'uTop', 'uH', 'uVh', 'uVw', 'uField', 'uFieldMap', 'uFieldN', 'uFront', 'uBack', 'uPeakU', 'uFine'])
       this.uD.set(n, gl.getUniformLocation(this.dune, n));
@@ -645,7 +686,17 @@ registerRoomLayer('sand-to-sea', {
     let desk = true;
     let ends: { top: Lab; sand: Lab } | null = null;
     let fieldKey = '';
-    const poleXOf = () => colLeft + (vw - colLeft) * 0.6;
+    // ?sky=one: his Polaris on the page, his scale, the law's opening and the story's words (page px), measured below
+    let one: { x: number; y: number; F: number; K: number; text: [number, number, number, number]; panels: [number, number]; arcR: [number, number] } | null = null;
+    const poleXOf = () => (one ? one.x : colLeft + (vw - colLeft) * 0.6);
+    /** tan p at a radius from the pole (CSS px), by the law in use */
+    const tanAt = (rho: number) => {
+      if (!G) return 0;
+      if (!one) return rho / G.F;
+      let t = rho / one.F;
+      for (let i = 0; i < 8; i++) t -= (one.F * t + one.K * t ** 6 - rho) / (one.F + 6 * one.K * t ** 5);
+      return t;
+    };
     const measure = () => {
       const Y = window.scrollY;
       const pr = pass.getBoundingClientRect();
@@ -658,6 +709,26 @@ registerRoomLayer('sand-to-sea', {
       desk = window.innerWidth >= RAIL_MIN_W;
       const was = G;
       G = nightGeom(pr.top + Y, pr.bottom + Y, sr.top + Y, or.top + Y, vh);
+      one = null;
+      const img = ONE && desk ? story.querySelector<HTMLElement>('.sts-star__media .photo__frame') : null;
+      if (img && G) {
+        const b = img.getBoundingClientRect();
+        const x = b.left + ONE_POLE[0] * b.width, y = b.top + Y + ONE_POLE[1] * b.height;
+        const F = ONE_F * b.width;
+        const tl = Math.tan(CAMP_LAT * DEG);
+        const D = G.horizon - y;
+        const K = Math.max(0, (D - F * tl) / tl ** 6);
+        const tx = story.querySelector('.sts-star__text')?.getBoundingClientRect();
+        const media = story.querySelector('.sts-star__media')?.getBoundingClientRect();
+        G = { ...G, poleY: y, F };
+        one = {
+          x, y, F, K,
+          text: tx ? [tx.left, tx.top + Y, tx.right, tx.bottom + Y] : [0, 0, 0, 0],
+          panels: media ? [media.top + Y, media.bottom + Y] : [b.top + Y, b.bottom + Y],
+          // the arcs are his length out to the panels' foot and ARC_DEG from half a screen into the open sky
+          arcR: [Math.max(b.height * (1 - ONE_POLE[1]), 1), Math.max(or.top + Y + 0.5 * vh - y, b.height + 1)],
+        };
+      }
       // the page's layout moved under the title (photographs arriving on a reload part way down): its hold starts over
       if (was && Math.abs(was.open - G.open) > 1) wholeAt = -1;
       canvas.style.left = `${-colLeft}px`;
@@ -765,7 +836,12 @@ registerRoomLayer('sand-to-sea', {
         glc.uniform1f(u('uVh'), G.vh);
         glc.uniform1f(u('uVw'), vw);
         // the bearing at the rail's edge on the horizon: the glow begins there (nothing under the rail)
-        const az0 = Math.atan2((colLeft + 8 - poleX) / G.F, 1 / cosLat) / DEG;
+        let az0 = Math.atan2((colLeft + 8 - poleX) / G.F, 1 / cosLat) / DEG;
+        if (one) {
+          const dx = colLeft + 8 - poleX, dy = G.horizon - G.poleY, rho = Math.hypot(dx, dy), t = tanAt(rho);
+          az0 = Math.atan2((t * dx) / rho, cosLat + ((t * dy) / rho) * sinLat) / DEG;
+        }
+        glc.uniform1f(u('uK'), one ? one.K * scale : 0);
         glc.uniform2f(u('uAz'), az0, az0 + 36);
         glc.uniform4f(u('uUp'), DAWN[0].up, DAWN[1].up, DAWN[2].up, DAWN[3].up);
         glc.uniform1f(u('uSinLat'), sinLat);
@@ -797,6 +873,9 @@ registerRoomLayer('sand-to-sea', {
         glc.uniform1f(u('uCosLat'), cosLat);
         glc.uniform1f(u('uFade'), fade);
         glc.uniform1f(u('uRail'), (desk ? colLeft : 0) * scale);
+        glc.uniform1f(u('uK'), one ? one.K * scale : 0);
+        glc.uniform3f(u('uArcIn'), one ? ONE_ARC_IN * DEG : 0, one ? one.arcR[0] * scale : 0, one ? one.arcR[1] * scale : 1);
+        if (one) glc.uniform4f(u('uText'), one.text[0] * scale, (one.text[1] - top) * scale, one.text[2] * scale, (one.text[3] - top) * scale);
         glc.bindVertexArray(sky.segVao);
         glc.drawArraysInstanced(glc.TRIANGLE_STRIP, 0, (SEGS + 1) * 2, n);
       }
@@ -970,7 +1049,9 @@ registerRoomLayer('sand-to-sea', {
       if (still) hours = stillHours;
       else if (pinned === null && !drag) {
         if (!wasOn && hours === stillHours) hours = HOURS0;
-        const dt = lastNow && wasOn ? Math.min(100, now - lastNow) / 1000 : 0;
+        // (one sky: still while his photographs are in the window)
+        const beside = one ? Y < one.panels[1] && Y + st.vh > one.panels[0] : false;
+        const dt = lastNow && wasOn && !beside ? Math.min(100, now - lastNow) / 1000 : 0;
         // the sky simply turns: no stop at dawn, no going back (one sidereal day on, the same stars are in the same place)
         hours += dt * CLOCK_RATE;
         if (hours >= HOURS_MIN + SIDEREAL_DAY_H) hours -= SIDEREAL_DAY_H;
