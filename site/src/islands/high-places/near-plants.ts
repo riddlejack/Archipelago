@@ -189,7 +189,7 @@ const square = (v: V3, d: V3): V3 => {
   return len(o) > 1e-4 ? norm(o) : norm(cross(d, Math.abs(d[1]) > 0.9 ? [1, 0, 0] : UP));
 };
 
-interface Spec {
+export interface Spec {
   /** where the crown begins, a share of the height */
   cb: [number, number];
   /** the crown's radius at a share of its own height (0 its foot, 1 its top), 0..1 */
@@ -215,7 +215,7 @@ interface Spec {
 }
 
 const dome = (t: number) => Math.sqrt(Math.max(0, 4 * t * (1 - t)));
-const SPECS: Record<Exclude<Kind, 'droop'>, Spec> = {
+export const SPECS: Record<Exclude<Kind, 'droop'>, Spec> = {
   // a park tree in its first leaf: lime or maple, a full round head from a short clear stem
   round: {
     cb: [0.2, 0.28], profile: (t) => dome(t ** 0.82) ** 0.8, radius: (h, r) => Math.min(r, h * 0.42),
@@ -279,7 +279,7 @@ const SPECS: Record<Exclude<Kind, 'droop'>, Spec> = {
 };
 
 /** A plant with a crown that can be drawn as an envelope: the broadleaves, the shrubs, thuja, yew. */
-function crowned(out: Sink, P: Plant, S: Spec) {
+export function crowned(out: Sink, P: Plant, S: Spec) {
   const r = mulberry(Math.floor(P.seed * 1e6) + 17);
   const far = P.lod === 1;
   const H = P.h, R = S.radius(P.h, P.r) * (0.94 + 0.12 * r());

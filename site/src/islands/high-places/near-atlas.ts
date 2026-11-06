@@ -305,6 +305,10 @@ export function leafAtlas(): THREE.DataTexture {
   return finish(pack(g.getImageData(0, 0, ATLAS_PX, ATLAS_PX).data, ATLAS_PX, 10), ATLAS_PX, false);
 }
 
+let SHARED: THREE.DataTexture | null = null;
+/** The foliage atlas, one for the page: the near field's trees and the forest's (forest.ts) read the same. */
+export const sharedLeafAtlas = () => (SHARED ??= leafAtlas());
+
 /** uv of a cell: [u0, v0, u1, v1], v0 at the edge the cluster grows from. */
 export function cellUv(cell: number): [number, number, number, number] {
   const pad = 4 / ATLAS_PX, s = 1 / ATLAS_GRID;

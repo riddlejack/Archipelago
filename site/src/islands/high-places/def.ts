@@ -26,6 +26,7 @@ import { createMist, type Mist } from './mist';
 import { createNearField, inNearField, setNearFabric } from './near-field';
 import { createTown } from './town';
 import { createTrees, forestRise, type Trees } from './trees';
+import { createForest, FOREST_LAYER } from './forest';
 import { createLake, createWaterWall } from './water-standin';
 
 export interface HighPlacesPlaces {
@@ -278,8 +279,9 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
           // detail along a row (the mean step from pixel to pixel, against the wall, church and row it mirrors); ours
           // kept 0.50 to 0.63 at 0.5, 0.45 to 0.55 at 0.35, 0.40 to 0.46 at 0.25. At 2 degrees 450 m out the houses
           // still stand over their reflections, windows and all. ?mirrorscale=1 draws it at the window's own pixels.
-          // The lake's bed (ground.ts, UNDER_LAYER) is wholly under the water and kept out of it.
-          mirror: { fade: [24, 34] as [number, number], scale: 0.35, leaveOut: [UNDER_LAYER] },
+          // The lake's bed (ground.ts, UNDER_LAYER) is wholly under the water and kept out of it; the grown trees
+          // (forest.ts, FOREST_LAYER) too, every tree is its far card there.
+          mirror: { fade: [24, 34] as [number, number], scale: 0.35, leaveOut: [UNDER_LAYER, FOREST_LAYER] },
           look: {
             wind: { speed: 1, from: 160 },
             absorption: [0.5, 0.11, 0.17],
@@ -343,10 +345,10 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
           return false;
         };
         setNearFabric(nearOn ? built : null);
-        // The trees first (trees.ts): they stand wherever the camera is lower than about 40 degrees, and in
-        // making them it is settled which crown is a spruce and which a beech; the canopy's sheet is restamped
-        // to agree, so a crown keeps its kind as the trees fold into the canopy under a camera overhead.
-        trees = name === 'lake' ? null : await createTrees(cut, env, { skipNear: nearOn });
+        // The trees first (trees.ts surveyForest): in making them it is settled which crown is a spruce and which
+        // a beech, and the canopy's sheet is restamped to agree. Grown trees near, their far cards beyond
+        // (forest.ts; November 6); `?forest3d=0` the cards before them (trees.ts).
+        trees = name === 'lake' ? null : q.get('forest3d') === '0' ? await createTrees(cut, env, { skipNear: nearOn }) : await createForest(cut, env, ctx, { skipNear: nearOn });
         canopy = createCanopy(cut, env, { skip: nearOn ? inNearField : undefined }).object;
         group.add(canopy);
         // (they are cards now, two triangles a tree, and the lake's mirror draws them too: under standing trees

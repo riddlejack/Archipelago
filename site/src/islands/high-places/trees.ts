@@ -23,7 +23,7 @@ import { CELL_H, CELL_W, ROWS, VARIANTS, paintRow, sheetLayout, type Box } from 
  *  only drawn where there are no trees (the lake cut). */
 export const forestRise = uniform(1);
 /** the least light a crown's lower part keeps in its stand's shade */
-const STAND_FLOOR = 0.12;
+export const STAND_FLOOR = 0.12;
 /** The wall's crowns as his stack photograph has them from the tripod (round four, hp4-W, 9 October): the
  *  director's "one even lemon yellow" against his sunlit yellow-green. Through the island's ACES curve a lit beech of
  *  LEAF's hue came out a pale lemon (the wall's lit third 219,210,106; his 241,221,74, which is red to green 1.7 in
@@ -31,7 +31,7 @@ const STAND_FLOOR = 0.12;
  *  brighter, toward his gold. And his conifers are green among them, where ours were olive bronze in the sun:
  *  the spruce and larch greener. Factors on the crown's leaf colour (light.ts leafOf), the forest's cards only (the
  *  near field's trees by the town keep theirs; his are green there), and only on leaves that are out. */
-const CROWN_TINT = { broadleaf: [1.4, 1.08, 1], conifer: [1, 1.35, 1.15] } as const;
+export const CROWN_TINT = { broadleaf: [1.4, 1.08, 1], conifer: [1, 1.35, 1.15] } as const;
 
 const hash = (n: number) => {
   const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
@@ -175,6 +175,22 @@ export interface Trees {
  *  every angle and distance (ISLANDS 12), the canopy surface (ground.ts) no longer drawn under them. */
 export async function createTrees(cut: Cut, env: Env, o: { skipNear?: boolean } = {}): Promise<Trees | null> {
   treeSheets(); // (painting while the survey loads)
+  const survey = await surveyForest(cut, o);
+  if (!survey) return null;
+  return standCards(cut, env, survey);
+}
+
+/** A tree of the forest as the survey and the fill have it (surveyForest). */
+export type ForestTree = { x: number; z: number; hgt: number; conifer: boolean; id: number; fill: boolean; seed: number; rad: number };
+/** What a tree is drawn with, four floats each: foot (x, ground - 0.3, z, the minute the sun has a fair part of it),
+ *  dims (the card's half width and height, which drawn tree, the minute the sun reaches its top), leaf (its leaf colour,
+ *  how far it stands above its neighbours), gnd (the ground's rise per metre along x and z, the stand's spacing). */
+export interface ForestAttrs { foot: Float32Array; dims: Float32Array; leaf: Float32Array; gnd: Float32Array }
+
+/** The forest's trees, each at its surveyed place and height, with the fill between them, nearest the tripod first;
+ *  which is a spruce and which a beech settled here (and the canopy's sheet restamped to agree); `attrsOf` what a
+ *  list of them is drawn with. The cards (createTrees) and the grown trees (forest.ts) both stand these. */
+export async function surveyForest(cut: Cut, o: { skipNear?: boolean } = {}): Promise<{ list: ForestTree[]; attrsOf: (list: ForestTree[]) => ForestAttrs } | null> {
   const res = await fetch(`${BASE}/trees.bin`);
   if (!res.ok) return null;
   const t = new Float32Array(await res.arrayBuffer());
@@ -227,7 +243,7 @@ export async function createTrees(cut: Cut, env: Env, o: { skipNear?: boolean } 
   const gx = Math.ceil(W / CELL), gz = Math.ceil(D / CELL);
   const near = new Int32Array(gx * gz).fill(-1);
   const cellOf = (x: number, z: number) => Math.min(gz - 1, Math.max(0, Math.floor((z + D / 2) / CELL))) * gx + Math.min(gx - 1, Math.max(0, Math.floor((x + W / 2) / CELL)));
-  type Tree = { x: number; z: number; hgt: number; conifer: boolean; id: number; fill: boolean; seed: number; rad: number };
+  type Tree = ForestTree;
   const all: Tree[] = [];
   for (const i of ids) {
     const [x, z] = cut.fromMap(t[i * 7], t[i * 7 + 1]);
@@ -271,10 +287,8 @@ export async function createTrees(cut: Cut, env: Env, o: { skipNear?: boolean } 
   // drawn after it before it is shaded. (From the orbit the order does not matter.)
   const v = cut.doc.places.vantage;
   all.sort((p, q) => Math.hypot(p.x - v.x, p.z - v.z) - Math.hypot(q.x - v.x, q.z - v.z));
-  /** one kind's trees as instances of its card */
-  const stand = (list: Tree[], geo: THREE.BufferGeometry, mat: THREE.Material) => {
+  const attrsOf = (list: Tree[]): ForestAttrs => {
     const count = list.length;
-    // (a pipeline takes eight vertex buffers: the card's two, the instance's matrix, and these four)
     const foot = new Float32Array(count * 4), dims = new Float32Array(count * 4);
     const leaf = new Float32Array(count * 4), gnd = new Float32Array(count * 4);
     list.forEach(({ x, z, hgt, conifer, id: i, fill, seed, rad }, k) => {
@@ -300,6 +314,20 @@ export async function createTrees(cut: Cut, env: Env, o: { skipNear?: boolean } 
       gnd[k * 4 + 1] = gz;
       gnd[k * 4 + 2] = Math.min(10, Math.max(4, 2 * rad));
     });
+    return { foot, dims, leaf, gnd };
+  };
+  return { list: all, attrsOf };
+}
+
+/** The forest as cards (the look before November 6): one card a tree, square to the camera. */
+async function standCards(cut: Cut, env: Env, survey: { list: ForestTree[]; attrsOf: (list: ForestTree[]) => ForestAttrs }): Promise<Trees> {
+  const all = survey.list;
+  type Tree = ForestTree;
+  /** one kind's trees as instances of its card */
+  const stand = (list: Tree[], geo: THREE.BufferGeometry, mat: THREE.Material) => {
+    const count = list.length;
+    // (a pipeline takes eight vertex buffers: the card's two, the instance's matrix, and these four)
+    const { foot, dims, leaf, gnd } = survey.attrsOf(list);
     geo.setAttribute('foot', new THREE.InstancedBufferAttribute(foot, 4));
     geo.setAttribute('dims', new THREE.InstancedBufferAttribute(dims, 4));
     geo.setAttribute('leaf', new THREE.InstancedBufferAttribute(leaf, 4));
