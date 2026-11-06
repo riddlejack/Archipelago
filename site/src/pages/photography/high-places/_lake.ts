@@ -145,7 +145,8 @@ const HIDE_MS = 600;
  *  into the water, your existing ripples should go away"). `top` (the default, the bead's pick): when the stage is put
  *  away at the very top, HIDE_MS after its frames start to go, out of sight (a wheel or fling "all the way up" landed
  *  there every time). `near`: also once the picture has stayed within NEAR_GROW of its growth from the opener's place
- *  for HIDE_MS (the faint ripples a visitor sees at y 65 to 110, the picture back in its frame, go then, on screen).
+ *  for HIDE_MS after the page last moved (the faint ripples a visitor sees at y 65 to 110, the picture back in its
+ *  frame, go then, on screen).
  *  `now`: at the top with no grace, as the frames start to go. ?waterreset=top|near|now. */
 const RESET = (() => {
   const v = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('waterreset');
@@ -390,6 +391,7 @@ function start(hosts: LayerHosts) {
   let lockedSince = 0;
   // (?waterreset=near: the stay near the top, and whether its reset has fired)
   let nearT = 0;
+  let nearY = NaN;
   let nearDone = false;
   const holdAt = () => Math.round(whole + LOCK * vh);
   const show = (on: boolean) => {
@@ -456,7 +458,10 @@ function start(hosts: LayerHosts) {
         clearTimeout(nearT);
         nearT = 0;
         if (yy >= NEAR_GROW * GROW * vh) nearDone = false;
-      } else if (!nearT && !nearDone) {
+      } else if (!nearDone && (!nearT || y !== nearY)) {
+        // (HIDE_MS after the page last moved there: a scroll still under way lays the resting pointer's trail)
+        nearY = y;
+        clearTimeout(nearT);
         nearT = window.setTimeout(() => {
           const z = window.scrollY - bandTop;
           if (z > 0.5 && z < NEAR_GROW * GROW * vh) {
