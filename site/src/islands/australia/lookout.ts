@@ -4,7 +4,7 @@
 // wasn't in the brush"; "it would be cool if we made this more lively, like having the exact spot where people
 // actually take pictures here"). The timber boardwalk from the foot of the steps along the brink to the viewpoint
 // and on east past the cut, its two viewing bays, the steps down to it from the clifftop's path, their balustrades,
-// and eight tourists. Where everything lies and why is pipeline/australia_lookout.py (its docstring is the manual),
+// and the people at its rails and on its paths. Where everything lies and why is pipeline/australia_lookout.py (its docstring is the manual),
 // from OpenStreetMap's ways and the cut's own heights, into lookout-walk.json; here it is built. Lookout cut only.
 //
 // WHAT IS DRAWN, in four draws (and three into the shadow map):
@@ -34,18 +34,13 @@
 // out from the main camera (`eye`, set every frame), so the shadow pass, which runs the same position node, casts
 // the same posts.
 //
-// THE PEOPLE. Eight of the Holy Cities crowd's MakeHuman figures (CC0; pipeline/holy_cities_people.py makes them,
-// pipeline/australia_lookout.py copies the eight into /_islands/australia/people.bin), dressed for a 21-degree March
-// afternoon on the clifftop (t-shirts and light jackets, jeans and chinos, a pair of shorts, caps, sunglasses: their
-// `look` in the JSON), standing where people stand to take this picture: two at the rail of his bay south of his spot
-// (none within 1.3 m of it: another session stands him there with his camera), four at the viewpoint's seaward rails,
-// one coming down the steps, one at the rail of the eastward leg. The crowd's `phone` pose (a phone up to film) for
-// four of them, `rest` for the other four; the crowd's sprigs and fronds are its own meshes and are not drawn here, so a
-// hand that held one is a hand at rest. Each figure is placed, turned and coloured on the CPU into one mesh a level of detail (near
-// about 1,500 triangles a figure, mid 400, low 150; one draw at a time, the level by the camera's distance to the
-// nearest of them), with the crowd's two idle motions as offsets (probe-crowd.ts's `moves`: the head turning and the
-// weight shifting, each on a rate of its own, no two in step), a cap where they wear one. Under the governor's
-// tiers 3 and 4 the levels come nearer.
+// THE PEOPLE (lookout-people.ts, its head the manual). Seven standing where people stand to take this picture (two at
+// the rail of his bay south of his spot, none within 1.3 m of it: another session stands him there with his camera;
+// four on the viewpoint's seaward rails, one at the rail of the eastward leg; three with a phone up), and five walking
+// the routes pipeline/australia_lookout.py lays (`walkers`): from the tunnel down the steps to the viewpoint and on
+// east, from the east back to the tunnel, and the loop by the connector, a photo at a rail on the way. Twelve MakeHuman
+// figures in MakeHuman's own clothes, hair and eyes (pipeline/australia_people.py; /_islands/australia/people/), each
+// on its own skeleton, posed every frame by IK, at three levels by its own distance.
 //
 // THE GROUND (def.ts): the clifftop's paths are drawn into the ground, pale gravel and asphalt, from footprint()'s
 // raster (the mainland texture's blue); and the heath keeps off the decks, the steps and the paths (keepOff, used by
@@ -59,13 +54,14 @@
 // and without ?lookout=0). Everything is built in def.build, before the island is up.
 //
 // Lab: ?lookout=0 leaves it all out (decks, people, the paths in the ground and the heath's keep-off); ?tourists=0 the
-// people only. window.__lookout: what was built and its triangles, feet() (each person's feet against the deck under
-// them, by a ray down) and vantage() (the deck's top under his eye, by the same ray the photographer's figure uses).
+// people only (?tourists=still, =busy and ?walkt=: lookout-people.ts). window.__lookout: what was built and its
+// triangles, people() (each person's level, place, phase and feet against the deck or ground under them, by a ray
+// down; feet() the same) and vantage() (the deck's top under his eye, by the same ray the photographer's figure uses).
 import { BufferAttribute, BufferGeometry, ClippingGroup, Color, Mesh, MeshStandardNodeMaterial, Raycaster, Vector2, Vector3 } from 'three/webgpu';
-import { attribute, clamp, float, floor, fract, fwidth, hash, length, max, mix, mx_noise_float, positionLocal, sin, smoothstep, step, uniform, vec2, vec3 } from 'three/tsl';
+import { attribute, clamp, float, floor, fract, fwidth, hash, length, max, mix, mx_noise_float, positionLocal, smoothstep, step, uniform, vec2, vec3 } from 'three/tsl';
 import type { IslandContext, TslNode } from '../types';
 import { filteredPulsePeriodic } from '../tsl-helpers';
-import { loadPeople, PART, type Figure } from '../holy-cities/people';
+import { buildPeople, type PeopleInfo, type StaticRec, type WalkersRec } from './lookout-people';
 import walkFile from './lookout-walk.json';
 import metaLookout from './lookout/heights.json';
 
@@ -81,16 +77,6 @@ interface DeckRec {
   re: V2[];
   treads?: [number, number, number][];
 }
-interface PersonRec {
-  fig: string;
-  where: string;
-  x: number;
-  y: number;
-  z: number;
-  yaw: number;
-  scale: number;
-  look: { top: string; shirt: string; hem: 'legs' | 'top'; legs: string; shoes: string; hair: number; skin: number; glasses?: boolean; cap?: string; shorts?: boolean };
-}
 interface WalkFile {
   vantage: V3;
   decks: DeckRec[];
@@ -99,12 +85,12 @@ interface WalkFile {
   piles: [number, number, number, number][];
   bearers: [number, number, number, number, number][];
   paths: { way: number; surface: string; width: number; pts: V2[] }[];
-  people: PersonRec[];
+  people: StaticRec[];
+  walkers: WalkersRec;
 }
 const WALK = walkFile as unknown as WalkFile;
 
 const BASE = `${((import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/').replace(/\/$/, '')}/_islands/australia`;
-const PEOPLE_URL = `${BASE}/people.bin`;
 
 /** The boards' albedos (sRGB): silvered and, a board in ten, less weathered (the head: WHAT IS DRAWN). */
 const SILVER = 0x8d8679;
@@ -118,9 +104,6 @@ const GAP = 0.005;
 const WIDEN = 1.25;
 const WIRE_FADE: [number, number] = [45, 110];
 const RAIL_FADE: [number, number] = [380, 650];
-/** The people's levels by the camera's distance to the nearest of them: near within, mid within, low within, else none. */
-const LEVELS = [40, 140, 520];
-const LEVELS_LOW_TIER = [20, 80, 320];
 
 // ---- which cut, and the switch
 
@@ -567,166 +550,6 @@ function thinMaterial(fade: [number, number]): MeshStandardNodeMaterial {
   return m;
 }
 
-// ---- the people
-
-/** sRGB hex as linear rgb. */
-function linHex(h: string): [number, number, number] {
-  return lin(h);
-}
-
-/** A cap in the figure's frame on its crown (`crown`, `up`, `fwd`): a dome and a peak. */
-function capInto(out: { pos: number[]; nor: number[]; col: number[] }, f: Figure, colour: [number, number, number], seg: number): void {
-  const C = f.crown, U = norm(f.up), F0 = norm(f.fwd);
-  const R = norm(cross(U, F0));
-  const F = norm(cross(R, U));
-  const base = add(C, scale(U, -0.07));
-  const rx = 0.098, ry = 0.085;
-  const dark: [number, number, number] = [colour[0] * 0.55, colour[1] * 0.55, colour[2] * 0.55];
-  const tri = (a: V3, b: V3, c: V3, col: [number, number, number], outward: V3) => {
-    let n = norm(cross(sub(b, a), sub(c, a)));
-    let pts = [a, b, c];
-    if (dot(n, outward) < 0) {
-      n = scale(n, -1);
-      pts = [a, c, b];
-    }
-    for (const p of pts) {
-      out.pos.push(...p);
-      out.nor.push(...n);
-      out.col.push(...col);
-    }
-  };
-  const rings = 4;
-  const pt = (i: number, j: number): V3 => {
-    const a = (i / seg) * Math.PI * 2, b = (j / rings) * (Math.PI / 2);
-    const h = Math.cos(b) * rx;
-    return add(add(base, scale(U, Math.sin(b) * ry)), add(scale(R, Math.cos(a) * h), scale(F, Math.sin(a) * h)));
-  };
-  for (let j = 0; j < rings; j++)
-    for (let i = 0; i < seg; i++) {
-      const p00 = pt(i, j), p10 = pt(i + 1, j), p01 = pt(i, j + 1), p11 = pt(i + 1, j + 1);
-      const mid = scale(add(p00, p11), 0.5);
-      const outward = sub(mid, base);
-      tri(p00, p10, p11, colour, outward);
-      if (j < rings - 1) tri(p00, p11, p01, colour, outward);
-    }
-  // the peak: a flat half-disc forward from the brow, a little down, both sides
-  const peakC = add(base, scale(F, rx * 0.6));
-  for (let i = 0; i < seg / 2; i++) {
-    const a0 = -Math.PI / 2 + (i / (seg / 2)) * Math.PI, a1 = -Math.PI / 2 + ((i + 1) / (seg / 2)) * Math.PI;
-    const e = (a: number): V3 => add(add(base, scale(U, -0.012)), add(scale(R, Math.sin(a) * rx * 0.95), scale(F, Math.cos(a) * rx * 1.65)));
-    const p0 = e(a0), p1 = e(a1);
-    tri(peakC, p0, p1, colour, U);
-    tri(peakC, p1, p0, dark, scale(U, -1));
-  }
-}
-
-/** One level of every person, placed, turned and coloured into one geometry (THE PEOPLE). */
-function peopleLevel(people: PersonRec[], figs: Map<string, Figure>, level: 'near' | 'mid' | 'low'): BufferGeometry {
-  const pos: number[] = [], nor: number[] = [], col: number[] = [], mT: number[] = [], mS: number[] = [], lk: number[] = [];
-  const idx: number[] = [];
-  let phase = 0.137;
-  for (const p of people) {
-    const f = figs.get(p.fig);
-    if (!f) continue;
-    const g = f[level];
-    const c = Math.cos(p.yaw), s = Math.sin(p.yaw), k = p.scale;
-    // (three's makeRotationY: +z forward turns to (sin yaw, cos yaw))
-    const turn = (x: number, y: number, z: number, sc: number): V3 => [(x * c + z * s) * sc, y * sc, (-x * s + z * c) * sc];
-    const L = p.look;
-    const skin = [0, 1, 2].map((i) => lin(0xe0bca6)[i] * (1 - L.skin) + lin(0x6b4636)[i] * L.skin) as [number, number, number];
-    const hc = L.hair;
-    const mixc = (a: number, b: number, t: number) => [0, 1, 2].map((i) => lin(a)[i] * (1 - t) + lin(b)[i] * t) as [number, number, number];
-    const sm = (a: number, b: number, x: number) => {
-      const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-      return t * t * (3 - 2 * t);
-    };
-    const hair = hc > 1.5 ? (skin.map((v) => v * 0.92) as [number, number, number]) : hc < 0.66 ? (() => {
-      const dark = mixc(0x120f0d, 0x3b2a20, sm(0, 0.33, hc));
-      const fair = lin(0x8a6c48);
-      const t = sm(0.4, 0.66, hc);
-      return [0, 1, 2].map((i) => dark[i] * (1 - t) + fair[i] * t) as [number, number, number];
-    })() : mixc(0x6c6965, 0xb4b0a8, sm(0.66, 1, hc));
-    const topC = linHex(L.top), shirtC = linHex(L.shirt), legsC = linHex(L.legs), shoesC = linHex(L.shoes);
-    const eyes = L.glasses ? lin(0x0b0b0c) : (skin.map((v) => v * 0.8) as [number, number, number]);
-    const knee = 0.3 * f.top;
-    const P = g.getAttribute('position'), N = g.getAttribute('normal'), PA = g.getAttribute('pa');
-    const MT = g.getAttribute('mT'), MS = g.getAttribute('mS');
-    const base = pos.length / 3;
-    for (let i = 0; i < P.count; i++) {
-      const [x, y, z] = turn(P.getX(i), P.getY(i), P.getZ(i), k);
-      pos.push(x + p.x, y + p.y, z + p.z);
-      const [nx, ny, nz] = turn(N.getX(i), N.getY(i), N.getZ(i), 1);
-      nor.push(nx, ny, nz);
-      const part = Math.round(PA.getX(i));
-      const occ = PA.getY(i) * 0.8 + 0.2;
-      let cc: [number, number, number];
-      if (part === PART.skin) cc = skin;
-      else if (part === PART.hair) cc = hair;
-      else if (part === PART.top) cc = topC;
-      else if (part === PART.legs) cc = L.shorts && P.getY(i) < knee ? skin : legsC;
-      else if (part === PART.shoes) cc = shoesC;
-      else if (part === PART.shirt) cc = shirtC;
-      else if (part === PART.hem) cc = L.hem === 'top' ? topC : legsC;
-      else if (part === PART.eyes) cc = eyes;
-      else cc = lin(0x232327);
-      const ao = occ * 0.35 + 0.65;
-      col.push(cc[0] * ao, cc[1] * ao, cc[2] * ao);
-      mT.push(...turn(MT.getX(i), MT.getY(i), MT.getZ(i), k));
-      mS.push(...turn(MS.getX(i), MS.getY(i), MS.getZ(i), k));
-      lk.push(phase, occ);
-    }
-    const I = g.getIndex()!;
-    for (let i = 0; i < I.count; i++) idx.push(base + I.getX(i));
-    // a cap, near and mid
-    if (L.cap && level !== 'low') {
-      const cap = { pos: [] as number[], nor: [] as number[], col: [] as number[] };
-      capInto(cap, f, linHex(L.cap), level === 'near' ? 12 : 6);
-      const mv = f.moves.crown;
-      const t = turn(mv[3], mv[4], mv[5], k), sh = turn(mv[6], mv[7], mv[8], k);
-      const b0 = pos.length / 3;
-      for (let i = 0; i < cap.pos.length / 3; i++) {
-        const [x, y, z] = turn(cap.pos[3 * i], cap.pos[3 * i + 1], cap.pos[3 * i + 2], k);
-        pos.push(x + p.x, y + p.y, z + p.z);
-        nor.push(...turn(cap.nor[3 * i], cap.nor[3 * i + 1], cap.nor[3 * i + 2], 1));
-        col.push(cap.col[3 * i], cap.col[3 * i + 1], cap.col[3 * i + 2]);
-        mT.push(...t);
-        mS.push(...sh);
-        lk.push(phase, 1);
-        idx.push(b0 + i);
-      }
-    }
-    phase = (phase + 0.618034) % 1;
-  }
-  const geo = new BufferGeometry();
-  geo.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
-  geo.setAttribute('normal', new BufferAttribute(new Float32Array(nor), 3));
-  geo.setAttribute('color', new BufferAttribute(new Float32Array(col), 3));
-  geo.setAttribute('mT', new BufferAttribute(new Float32Array(mT), 3));
-  geo.setAttribute('mS', new BufferAttribute(new Float32Array(mS), 3));
-  geo.setAttribute('lk', new BufferAttribute(new Float32Array(lk), 2));
-  geo.setIndex(new BufferAttribute(new Uint32Array(idx), 1));
-  geo.computeBoundingSphere();
-  return geo;
-}
-
-/** The people's material: each vertex's own colour; the head's turn and the weight's shift on each person's own
- *  rates (probe-crowd.ts `moves`, the same rates, the turn held to 0.6 of the crowd's: they are looking at the view). */
-function peopleMaterial(t: TslNode): MeshStandardNodeMaterial {
-  const m = new MeshStandardNodeMaterial({ roughness: 0.85, metalness: 0 });
-  const lk: TslNode = attribute('lk', 'vec2');
-  const ph = lk.x;
-  const turn = clamp(
-    sin(t.mul(ph.mul(0.17).add(0.19)).add(ph.mul(40))).mul(0.62).add(sin(t.mul(fract(ph.mul(7.3)).mul(0.06).add(0.07)).add(ph.mul(91))).mul(0.45)),
-    -1,
-    1,
-  ).mul(0.6);
-  const shift = sin(t.mul(fract(ph.mul(13.1)).mul(0.05).add(0.05)).add(ph.mul(57)));
-  m.positionNode = positionLocal.add(attribute('mT', 'vec3').mul(turn)).add(attribute('mS', 'vec3').mul(shift));
-  m.colorNode = attribute('color', 'vec3');
-  m.aoNode = lk.y;
-  return m;
-}
-
 // ---- the build
 
 export async function build(ctx: IslandContext): Promise<void> {
@@ -771,80 +594,26 @@ export async function build(ctx: IslandContext): Promise<void> {
     pxAt1m.value = (2 * Math.tan((c.fov * Math.PI) / 360)) / Math.max(1, size.y);
   });
 
-  // the people
-  const people = ctx.query.get('tourists') === '0' ? [] : WALK.people;
-  const levels: Mesh[] = [];
-  let lib = 0;
-  if (people.length) {
-    try {
-      const file = await loadPeople(PEOPLE_URL);
-      lib = file.bytes;
-      const figs = new Map(file.figures.map((f) => [f.name, f]));
-      const time = uniform(0);
-      const mat = peopleMaterial(time);
-      for (const lv of ['near', 'mid', 'low'] as const) {
-        const m = new Mesh(peopleLevel(people, figs, lv), mat);
-        m.name = `australia tourists (${lv})`;
-        m.castShadow = true;
-        m.receiveShadow = true;
-        m.renderOrder = ctx.order.ground;
-        m.visible = false;
-        levels.push(m);
-        group.add(m);
-      }
-      for (const f of file.figures) for (const g of [f.near, f.mid, f.low]) g.dispose();
-      for (const g of Object.values(file.far)) g.dispose();
-      const spots = people.map((p) => new Vector3(p.x, p.y + 0.9, p.z));
-      let reach = ctx.detailMax ? [200, 800, 1e9] : LEVELS;
-      if (ctx.detailMax) ctx.lifted('australia lookout tourists: the near figures within 200 m, the mid to 800 m, the low beyond (was 40, 140 and 520 m)');
-      const onTier = (t: number) => {
-        if (!ctx.detailMax) reach = t >= 3 ? LEVELS_LOW_TIER : LEVELS;
-      };
-      onTier(ctx.governor.tier);
-      ctx.onDispose(ctx.governor.onChange((t) => onTier(t)));
-      let shown = -1;
-      ctx.onFrame((_dt, t) => {
-        time.value = t;
-        let d = Infinity;
-        for (const s of spots) d = Math.min(d, s.distanceTo(cam));
-        // (the level shown keeps a tenth's give past its bound, so a camera resting on one does not flicker)
-        let want = reach.findIndex((r, i) => d < r * (i === shown ? 1.1 : 1));
-        if (want < 0) want = 3;
-        if (want !== shown) {
-          shown = want;
-          levels.forEach((m, i) => (m.visible = i === shown));
-        }
-      });
-      // the levels hidden until first sight are drawn once in the reveal's compile (MOUNTING)
-      ctx.forCompile(() => {
-        const was = levels.map((m) => m.visible);
-        for (const m of levels) m.visible = true;
-        return () => levels.forEach((m, i) => (m.visible = was[i]));
-      });
-    } catch (e) {
-      console.warn('australia lookout: the tourists did not load', e);
-    }
-  }
+  // the people (lookout-people.ts): loaded while the rest of the island mounts, the reveal held for them
+  let people: PeopleInfo | null = null;
+  ctx.hold(
+    buildPeople(ctx, group, deck, WALK.people, WALK.walkers, cam)
+      .then((info) => (people = info))
+      .catch((e) => console.warn('australia lookout: the people did not load', e)),
+  );
   ctx.shadows.invalidate();
 
   const tris = (g: BufferGeometry) => (g.getIndex()?.count ?? 0) / 3;
   if (typeof window !== 'undefined') {
     (window as unknown as { __lookout: unknown }).__lookout = {
       mountMs: Math.round(performance.now() - t0),
-      triangles: { deck: tris(deckGeo), rails: tris(railGeo), wires: tris(wireGeo), people: levels.map((m) => tris(m.geometry as BufferGeometry)) },
-      peopleBytes: lib,
+      triangles: { deck: tris(deckGeo), rails: tris(railGeo), wires: tris(wireGeo), get people() { return people?.triangles ?? null; } },
+      get peopleBytes() { return people?.bytes ?? 0; },
       decks: WALK.decks.map((d) => d.name),
-      /** each person's feet against the deck under them: the JSON's y, and the deck's top there by a ray down (the
-       *  way the photographer's figure is stood on it) */
-      feet: () => {
-        const ray = new Raycaster();
-        deck.updateMatrixWorld(true);
-        return WALK.people.map((p) => {
-          ray.set(new Vector3(p.x, p.y + 2, p.z), new Vector3(0, -1, 0));
-          const hit = ray.intersectObject(deck, false)[0];
-          return { fig: p.fig, where: p.where, feet: p.y, deck: hit ? +hit.point.y.toFixed(3) : null };
-        });
-      },
+      /** each person (lookout-people.ts): level, place, phase, and each foot's sole against the deck or the ground
+       *  under it by a ray down (the way the photographer's figure is stood on the deck) */
+      people: () => people?.people() ?? null,
+      feet: () => people?.people() ?? null,
       /** the deck's top under his vantage, by the same ray */
       vantage: () => {
         const ray = new Raycaster();
