@@ -4,17 +4,62 @@
 // components/Wordmark.astro), one line, and a link to the photography (the islands page, words.ts ISLANDS_HREF, which
 // moves to /photography/ at release).
 //
-// The only light in the void (whimsy batch 2, November 6, 2026; docs/SITE-WHIMSY-2026-11-05.md 7): the wordmark's
-// lamp keeps the Far de Formentor's real rhythm, four 0.2 s flashes 3.3 s apart every 20 s, from the moment the page
-// opens (styles/wordmark.css jr-lamp-formentor). Between the flashes the lamp is out, the accent at 45% (the glass
-// with no light behind it). CSS only, opacity on the lamp's ::after, which the compositor runs. Under reduced motion a
-// steady lamp, as on every other page.
+// The wordmark's lamp keeps the Far de Formentor's real rhythm (whimsy batch 2, November 6, 2026;
+// docs/SITE-WHIMSY-2026-11-05.md 7): four 0.2 s flashes 3.3 s apart every 20 s, from the moment the page opens
+// (styles/wordmark.css jr-lamp-formentor). Between the flashes the lamp is out, the accent at 45%. CSS only. Under
+// reduced motion a steady lamp, as on every other page.
+//
+// Since November 6, midday (site-notes; Jack, N14: "do something more fun with this. There's a way to add some whimsy
+// here on the off chance someone goes to 404"), three versions, the first the default:
+//   viewfinder  the view through his D7500 with no memory card: the readout blinks "-E-" (a Nikon's own word for it),
+//               the pointer is the focus point, and a click takes a picture anyway: the shutter blacks the frame for a
+//               moment and it comes back on one of his photographs (the photography homepage's covers, shuffled), its
+//               place and dates under it and a link to its room, and the readout shows the exposure it was really
+//               taken at. pages/_404/viewfinder.ts.
+//   beam        ?notfound=beam: the October page, and the lighthouse's beam sweeping the void from the wordmark's lamp,
+//               once past the page at each of the lamp's four flashes, then dark for the rest of the 20 s.
+//   still       ?notfound=still: the October page as it was.
+// The switch is read in a review build only (DEV_TOOLS); a production build shows the viewfinder.
 import SiteHead from '../components/SiteHead.astro';
 import Wordmark from '../components/Wordmark.astro';
 import { ISLANDS_HREF, OWNER, WHERE } from '../islands/page/words';
+import { DEV_TOOLS } from '../lib/devtools';
+import { STAGE } from './photography/_home/_home';
 
 // Jack's words (2026-10-19, the wording page)
 const LINE = 'There is nothing at this address.';
+// the viewfinder's words (site-notes, November 6; DRAFT, for Jack)
+const VF = {
+  hint: '-E- is what a Nikon shows with no memory card in it. Click the frame to take a picture anyway.',
+  hintTouch: '-E- is what a Nikon shows with no memory card in it. Tap the frame to take a picture anyway.',
+  press: 'Take a picture',
+  room: 'Go to the room',
+};
+
+/** a photograph's own exposure as the finder shows it: 1/250, 15" (seconds), F4.5, ISO 100; [] where the record has none */
+function readout(e: Record<string, string | number | boolean>): string[] {
+  const s = Number(e.shutter_s);
+  const f = Number(e.aperture);
+  const iso = Number(e.iso);
+  if (!(s > 0 && f > 0 && iso > 0)) return [];
+  const shutter = s >= 1 ? `${Math.round(s * 10) / 10}"` : `1/${Math.round(1 / s)}`;
+  return [shutter, `F${Math.round(f * 10) / 10}`, `ISO ${iso}`];
+}
+// the covers: their 960, 1440 and 2200 renditions (the frame is at most 1000 CSS px wide)
+const shots = STAGE.map((c) => {
+  const sizes = c.photo.renditions.sizes.filter((z) => z.w >= 960 && z.w <= 2200).sort((a, b) => a.w - b.w);
+  return {
+    srcset: sizes.map((z) => `${z.webp} ${z.w}w`).join(', '),
+    src: sizes[0].webp,
+    alt: c.photoTitle,
+    line: c.line,
+    title: VF.room,
+    href: c.href,
+    lqip: c.photo.renditions.lqip_hex,
+    readout: readout(c.photo.exposure),
+  };
+});
+const SWITCH = `(function(){try{var v=new URLSearchParams(location.search).get('notfound');if(v==='beam'||v==='still')document.documentElement.setAttribute('data-nf',v)}catch(e){}})();`;
 ---
 
 <!doctype html>
@@ -23,19 +68,66 @@ const LINE = 'There is nothing at this address.';
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <SiteHead />
+    {DEV_TOOLS && <script is:inline set:html={SWITCH} />}
     <meta name="robots" content="noindex" />
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#090b0e" />
     <title>Not found · {OWNER}</title>
   </head>
   <body>
+    <span class="beam" aria-hidden="true"><span class="beam__wedge"></span></span>
     <main>
       <p class="owner"><Wordmark /></p>
-      <p class="line">{LINE}</p>
+      <div class="vf" data-vf>
+        <button class="vf__frame" type="button" data-vf-shutter aria-label={VF.press}>
+          <img class="vf__photo" data-vf-photo alt="" sizes="(max-width: 1100px) 92vw, 1000px" decoding="async" />
+          <span class="vf__points" aria-hidden="true">
+            {Array.from({ length: 15 }, () => <span class="vf__point" />)}
+          </span>
+          <span class="vf__dark" aria-hidden="true"></span>
+        </button>
+        <p class="vf__readout" aria-hidden="true">
+          <span data-vf-x>1/250</span><span data-vf-x>F4.5</span><span data-vf-x>ISO 100</span><span class="vf__card">[<span class="vf__count" data-vf-count>-E-</span>]</span>
+        </p>
+        <p class="line">{LINE}</p>
+        <p class="vf__hint" data-vf-hint>
+          <span class="vf__hint--fine">{VF.hint}</span><span class="vf__hint--touch">{VF.hintTouch}</span>
+        </p>
+        <p class="vf__caption">
+          <span data-vf-line></span>
+          <a data-vf-room hidden></a>
+        </p>
+        <p class="vf__said" aria-live="polite" data-vf-said></p>
+      </div>
       <p class="go"><a href={ISLANDS_HREF}>{WHERE}</a></p>
     </main>
+    <script type="application/json" data-vf-shots set:html={JSON.stringify(shots)} />
   </body>
 </html>
+
+<script>
+  import { mountViewfinder } from './_404/viewfinder';
+  const root = document.querySelector<HTMLElement>('[data-vf]');
+  const mode = document.documentElement.getAttribute('data-nf');
+  if (root && !mode) mountViewfinder(root, JSON.parse(document.querySelector('[data-vf-shots]')!.textContent || '[]'));
+  // the beam's origin: the wordmark's lamp, and its turn set so it crosses the page's middle at each flash
+  if (mode === 'beam') {
+    const lamp = document.querySelector('.jr-mark__lamp');
+    const beam = document.querySelector<HTMLElement>('.beam');
+    const place = () => {
+      if (!lamp || !beam) return;
+      const r = lamp.getBoundingClientRect();
+      const x = r.left + r.width * 0.15;
+      const y = r.top + r.height * 0.3;
+      beam.style.setProperty('--lx', `${x}px`);
+      beam.style.setProperty('--ly', `${y}px`);
+      const a = (Math.atan2(innerHeight / 2 - y, innerWidth / 2 - x) * 180) / Math.PI + 90; // CSS: 0 up, clockwise
+      beam.style.setProperty('--a0', `${a.toFixed(1)}deg`);
+    };
+    place();
+    addEventListener('resize', place);
+  }
+</script>
 
 <style>
   :root {
@@ -44,8 +136,11 @@ const LINE = 'There is nothing at this address.';
     --ink-muted: #a8a39a;
     --serif: ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
     --sans: ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+    --mono: ui-monospace, 'SF Mono', Menlo, monospace;
     /* the lamp lit: the kit's --accent-lit on its dark grounds (styles/tokens.css), which this page does not load */
     --lamp-lit: #fda43a;
+    /* the viewfinder's readout: the green of a Nikon's finder display */
+    --readout: #bfe58a;
   }
   /* the lamp (see above): out between the flashes, the lit lamp laid over it for each one */
   @media (prefers-reduced-motion: no-preference) {
@@ -69,6 +164,8 @@ const LINE = 'There is nothing at this address.';
     font: 400 14px/1.5 var(--sans);
   }
   main {
+    position: relative;
+    z-index: 1;
     min-height: 100vh;
     min-height: 100dvh;
     box-sizing: border-box;
@@ -102,5 +199,255 @@ const LINE = 'There is nothing at this address.';
   a:focus-visible {
     outline: 1px solid var(--ink);
     outline-offset: 4px;
+  }
+
+  /* ------------------------------------------------ the viewfinder (the default) */
+  html:not([data-nf]) main {
+    max-width: none;
+    align-items: center;
+    gap: 0;
+  }
+  html:not([data-nf]) .owner {
+    position: absolute;
+    top: clamp(24px, 4vw, 56px);
+    left: clamp(24px, 4vw, 56px);
+  }
+  html:not([data-nf]) .go {
+    position: absolute;
+    top: clamp(24px, 4vw, 56px);
+    right: clamp(24px, 4vw, 56px);
+  }
+  html[data-nf] .vf__frame,
+  html[data-nf] .vf__readout,
+  html[data-nf] .vf__hint,
+  html[data-nf] .vf__caption {
+    display: none;
+  }
+  .vf {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: min(1000px, 92vw, calc((100dvh - 300px) * 1.5));
+  }
+  html[data-nf] .vf {
+    display: contents;
+  }
+  /* the frame: the finder's 3:2, black, the focus points faint on it; the button is the frame */
+  .vf__frame {
+    position: relative;
+    display: block;
+    width: 100%;
+    aspect-ratio: 3 / 2;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    border-radius: 3px;
+    background: #000;
+    box-shadow: 0 0 0 1px rgb(255 255 255 / 0.07);
+    cursor: crosshair;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .vf__frame:focus-visible {
+    outline: 1px solid var(--ink);
+    outline-offset: 4px;
+  }
+  .vf__photo {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0;
+  }
+  [data-shot] .vf__photo {
+    opacity: 1;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .vf__photo {
+      transition: opacity 200ms ease;
+    }
+  }
+  /* fifteen of the D7500's 51 points, its cross-type centre: three rows of five, as faint brackets */
+  .vf__points {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: clamp(14px, 3.2vw, 34px) clamp(22px, 5vw, 54px);
+    translate: -50% -50%;
+    pointer-events: none;
+    transition: opacity 200ms ease;
+  }
+  [data-shot] .vf__points {
+    opacity: 0;
+  }
+  .vf__point {
+    width: clamp(9px, 1.4vw, 14px);
+    aspect-ratio: 4 / 3;
+    border: 1px solid rgb(255 255 255 / 0.16);
+    border-radius: 1px;
+  }
+  /* the shutter: the frame dark for a moment */
+  .vf__dark {
+    position: absolute;
+    inset: 0;
+    background: #000;
+    opacity: 0;
+    pointer-events: none;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    [data-firing] .vf__dark {
+      opacity: 1;
+    }
+  }
+  /* the readout under the frame, in the finder's green: the exposure, and the card's frames ("-E-": no card) */
+  .vf__readout {
+    display: flex;
+    gap: 1.6em;
+    align-self: stretch;
+    justify-content: center;
+    margin-top: 10px;
+    font: 500 14px/1.4 var(--mono);
+    letter-spacing: 0.04em;
+    color: var(--readout);
+    font-variant-numeric: tabular-nums;
+  }
+  .vf__card {
+    margin-left: auto;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    html:not([data-nf]) .vf:not([data-shot]) .vf__count {
+      animation: vf-blink 1s steps(1) infinite;
+    }
+  }
+  @keyframes vf-blink {
+    50% {
+      opacity: 0;
+    }
+  }
+  html:not([data-nf]) .line {
+    align-self: stretch;
+    margin-top: 28px;
+  }
+  .vf__hint,
+  .vf__caption {
+    align-self: stretch;
+    margin-top: 10px;
+    font: 400 13px/1.5 var(--mono);
+    color: var(--ink-muted);
+  }
+  .vf__hint--touch {
+    display: none;
+  }
+  @media (hover: none) {
+    .vf__hint--fine {
+      display: none;
+    }
+    .vf__hint--touch {
+      display: inline;
+    }
+  }
+  .vf:not([data-shot]) .vf__caption {
+    display: none;
+  }
+  .vf__caption a {
+    margin-left: 1em;
+    white-space: nowrap;
+    border-bottom: 1px solid color-mix(in oklab, var(--ink) 42%, transparent);
+  }
+  .vf__caption a[hidden] {
+    display: none;
+  }
+  .vf__said {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  /* a phone: the frame the window's width, the wordmark and the way out above it in the flow */
+  @media (max-width: 640px) {
+    html:not([data-nf]) main {
+      justify-content: flex-start;
+      gap: 0;
+    }
+    html:not([data-nf]) .owner,
+    html:not([data-nf]) .go {
+      position: static;
+      align-self: flex-start;
+    }
+    html:not([data-nf]) .go {
+      margin-top: 28px;
+      order: 2;
+    }
+    .vf {
+      width: 100%;
+      margin-top: 28px;
+    }
+    .vf__readout {
+      gap: 1em;
+      font-size: 12px;
+    }
+  }
+
+  /* ------------------------------------------------ ?notfound=beam: the lighthouse's beam over the void */
+  .beam {
+    display: none;
+  }
+  html[data-nf='beam'] .beam {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    display: block;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  /* a narrow wedge of the lamp's light, turning about the lamp once every 3.3 s and crossing the page's middle at each
+     of the lamp's four flashes (0, 3.3, 6.6 and 9.9 s: the turn starts 60 degrees early, 0.55 s), then out for the
+     rest of the 20 s (the lamp's own keyframes' timing) */
+  .beam__wedge {
+    position: absolute;
+    left: var(--lx, 80px);
+    top: var(--ly, 60px);
+    width: 300vmax;
+    height: 300vmax;
+    margin: -150vmax 0 0 -150vmax;
+    background: conic-gradient(
+      from -7deg,
+      transparent 0deg,
+      rgb(253 164 58 / 0.05) 3deg,
+      rgb(253 200 140 / 0.16) 7deg,
+      rgb(253 164 58 / 0.05) 11deg,
+      transparent 14deg,
+      transparent 360deg
+    );
+    opacity: 0;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    html[data-nf='beam'] .beam__wedge {
+      animation:
+        beam-turn 3.3s linear -0.55s infinite,
+        beam-group 20s linear infinite;
+    }
+  }
+  @keyframes beam-turn {
+    from {
+      rotate: calc(var(--a0, 120deg) - 60deg);
+    }
+    to {
+      rotate: calc(var(--a0, 120deg) + 300deg);
+    }
+  }
+  @keyframes beam-group {
+    0%,
+    57% {
+      opacity: 1;
+    }
+    58%,
+    100% {
+      opacity: 0;
+    }
   }
 </style>
