@@ -18,7 +18,9 @@ import { recording } from './recorded';
 import { gainNode } from './synth';
 import { bank, logToy, type Bank, type BankSpec } from './takes';
 
-export const TEAM_START = { file: 'abisko-team-start-128240.m4a', gain: 0.57, r0: 20, rMax: 400, air: 120 };
+// gain 1.5 dB under the first cut's 0.57 (November 5, late): on the combined build the take-off stood 5.7 dB over the
+// island's bed, past default-check's 5
+export const TEAM_START = { file: 'abisko-team-start-128240.m4a', gain: 0.48, r0: 20, rMax: 400, air: 120 };
 export const TEAM_RUN: BankSpec & { runner: number; paw: number; ready: number; fade: number; paws: number } = {
   file: 'abisko-team-run-bank.m4a',
   takes: [['runner', 0.05, 4.01], ['paw', 4.36, 0.13], ['paw', 4.79, 0.13], ['paw', 5.22, 0.13], ['paw', 5.65, 0.13], ['paw', 6.08, 0.13], ['paw', 6.51, 0.13]],
