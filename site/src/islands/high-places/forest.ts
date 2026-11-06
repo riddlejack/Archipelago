@@ -295,6 +295,17 @@ export async function createForest(cut: Cut, env: Env, ctx: IslandContext | null
     const barkLit = env.foliage(albedo, facing, { ao: barkAo, sun: sun.mul(0.8), wrap: 0.3, sheen: 0 }).add(albedo.mul(env.ambient(vec3(0, 1, 0))).mul(barkAo.mul(0.12)));
     return mix(leafLit, barkLit, bark);
   };
+  /** lit, for a far card's pixel: the leaf's and the bark's terms blended first and the island's rule run once (lit
+   *  runs it for each and blends the results: twice the cost on every pixel of every far card, for the bark's few) */
+  const litOnce = (albedo: any, facing: any, high: any, open: any, bark: any, t: any, h: any) => {
+    const below = high.oneMinus().mul(h);
+    const stand = max(smoothstep(below.sub(t.y), below.add(t.y), t.x), STAND_FLOOR);
+    const reached = mix(t.z, t.w, smoothstep(0.3, 0.8, high));
+    const sun = reached.mul(stand).mul(mix(0.8, 1.0, open)).mul(mix(1, 0.8, bark));
+    const barkAo = mix(0.3, 0.75, open).mul(mix(0.5, 1.0, high));
+    const ao = mix(mix(0.5, 1.0, open), barkAo, bark);
+    return env.foliage(albedo, facing, { ao, sun, wrap: 0.6 }).add(albedo.mul(env.ambient(vec3(0, 1, 0))).mul(barkAo.mul(0.12).mul(bark)));
+  };
   // the wind: a slow lean of the crown, more toward the top (the morning is nearly still)
   const sway = (local: any) => {
     const t = env.uTime as any, ph = iMisc.y.mul(6.28);
@@ -449,7 +460,7 @@ export async function createForest(cut: Cut, env: Env, ctx: IslandContext | null
     const facing = normalize(turn(fac.xyz.mul(2).sub(1)));
     const bark = smoothstep(0.4, 0.6, look.g);
     const albedo = mix(vAlb.xyz, vBark.xyz, bark).mul(look.r.mul(TONE_MAX));
-    farMat.colorNode = lit(albedo, facing, look.b, fac.w, bark, vTree, vAlb.w).mul(mix(mix(INNER, 1.0, fac.w), 1, bark));
+    farMat.colorNode = litOnce(albedo, facing, look.b, fac.w, bark, vTree, vAlb.w).mul(mix(mix(INNER, 1.0, fac.w), 1, bark));
   }
   const quad = new THREE.InstancedBufferGeometry();
   // (x: -1 or 1 across; y: which row, 0 the foot, 1 the crown's widest, 2 the top)
@@ -463,6 +474,9 @@ export async function createForest(cut: Cut, env: Env, ctx: IslandContext | null
   const far = new THREE.Mesh(quad, farMat);
   far.frustumCulled = false;
   far.name = 'forest far';
+  // after the grown trees (nearest first): a far card's pixels behind a grown tree are then turned away by the depth
+  // test before they are shaded
+  far.renderOrder = 1;
 
   // ---- the grown draws: per tree, each level of its foliage, and its wood with and without boughs
   const leafBatches: Batch[][] = [], woodBatches: Batch[][] = [];
