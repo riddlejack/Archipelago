@@ -10,7 +10,8 @@
 //             feathered into it).
 //   the scene pins at the window's top while the foot of DSC_5106 is still in the window; it is whole (nothing over
 //   it but its own words) from when the photograph has left, at the slot's top, for WHOLE screens of scroll: a short
-//   hold, so that it is whole at more than one scroll position. Then it unpins and goes up with the page for one
+//   hold, so that it is whole at more than one scroll position (the toy is armed only then, and while it leaves:
+//   _dunes.ts, November 6 2026). Then it unpins and goes up with the page for one
 //   screen, its foot feathered into the Atlas's ground, and the Atlas's label follows straight under it.
 //   FADE_FROM, FADE_LEN and TAIL are 0 (kept because _sand.ts and _ground.ts place the sand by them: the Atlas's
 //   ground now begins at the slot's foot).
