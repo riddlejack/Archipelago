@@ -18,7 +18,7 @@ interface Flight { from: [number, number]; bearing: number; steps: number; rise:
 interface StairDoc {
   feet: [number, number];
   heading: number;
-  landing: { from: [number, number]; to: [number, number]; half: number; top: number };
+  landing: { from: [number, number]; to: [number, number]; half: number; top: number; poly?: [number, number][]; clear?: number };
   flights: Flight[];
   mid: { at: [number, number]; half: number; top: number; bearing: number };
   top: { at: [number, number]; y: number };
@@ -71,7 +71,10 @@ export async function createWaterStair(cut: Cut, env: Env, q: URLSearchParams): 
   const lb = (Math.atan2(L.to[0] - L.from[0], L.to[1] - L.from[1]) * 180) / Math.PI;
   const ll = Math.hypot(L.to[0] - L.from[0], L.to[1] - L.from[1]);
   const lf = frame(L.from, lb);
-  k.box(lf, ll / 2, 0, ll / 2 + 0.05, L.half, -1.2, L.top, PART.STONE, stone, [PART.PAVE, pave]);
+  // its corner on the camera's side cut square to his heading (stair.json `poly`, `clear` m ahead of his feet), so the
+  // tripod stands in the water half a metre clear of the stone (where-i-stood); `?landing=box` the whole box as before
+  if (L.poly && q.get('landing') !== 'box') k.prism(L.poly, -1.2, L.top, PART.STONE, stone, [PART.PAVE, pave], true, lf.a);
+  else k.box(lf, ll / 2, 0, ll / 2 + 0.05, L.half, -1.2, L.top, PART.STONE, stone, [PART.PAVE, pave]);
   for (let s = 0; s <= ll; s += 0.8) ring(...lf.at(s), L.half + 0.4);
   // the half landing
   const mf = frame(doc.mid.at, doc.mid.bearing);

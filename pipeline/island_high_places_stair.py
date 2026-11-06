@@ -27,6 +27,9 @@ LENS = (59.34, 264.092)    # the low door's eye (descent.ts LOW), map metres
 HEADING = 193.189
 FEET_BACK = 0.8            # his feet behind the lens, along his line of sight
 TOP = 0.30                 # the landing's top over the lake
+CLEAR = 0.30               # the landing's lake corner cut square to his line of sight this far ahead of his feet, so his
+                           # tripod (the column at the lens, its legs splayed round it) stands in the water 0.5 m clear
+                           # of the stone (where-i-stood, November 6: the box's corner held the column 4 cm inside it)
 RISE, TREAD = 0.18, 0.28   # a step
 HALF = 0.62                # a flight's half width
 MID = 1.4                  # the half landing's side
@@ -109,6 +112,26 @@ def design(ground_at, built_at, log=print):
     log(f"stair: landing {lt + 0.65:.1f} m at bearing {lb}, {steps} steps from {TOP:.2f} to {y_top:.2f} m, flights "
         f"{n2} and {n1}, mean gap to the survey's ground {err:.2f} m, {hit} samples in a house")
     bearing = lambda u: (math.degrees(math.atan2(u[0], u[1])) + 360) % 360
+    # the landing as it is built (water-stair.ts): the box from 0.05 m past its lake edge to 0.05 m past its root, its
+    # corner on the camera's side cut along a line square to his heading CLEAR ahead of his feet
+    ul = (root - lake_edge) / np.linalg.norm(root - lake_edge)
+    nl = np.array([ul[1], -ul[0]])
+    a0, a1 = lake_edge - 0.05 * ul, root + 0.05 * ul
+    ring = [a0 - 0.8 * nl, a1 - 0.8 * nl, a1 + 0.8 * nl, a0 + 0.8 * nl]
+    hd = _dir(HEADING)
+    h = lambda q: float(np.dot(q - feet, hd)) - CLEAR
+    poly = []
+    for i, p in enumerate(ring):
+        q = ring[(i + 1) % len(ring)]
+        if h(p) <= 0:
+            poly.append(p)
+        if (h(p) <= 0) != (h(q) <= 0):
+            poly.append(p + (q - p) * (h(p) / (h(p) - h(q))))
+    def seg_d(c, p, q):
+        t = min(max(np.dot(c - p, q - p) / np.dot(q - p, q - p), 0.0), 1.0)
+        return float(np.linalg.norm(c - (p + t * (q - p))))
+    clear = min(seg_d(lens, poly[i], poly[(i + 1) % len(poly)]) for i in range(len(poly)))
+    log(f"stair: the landing cut square to his heading {CLEAR:.2f} m ahead of his feet, the lens {clear:.2f} m from its stone")
     flights = []
     for (p0, u, n, y0) in ((root, u2, n2, TOP), (m1, u1, n1, y_mid)):
         flights.append({"from": [round(float(p0[0]), 3), round(float(p0[1]), 3)], "bearing": round(bearing(u), 2),
@@ -117,7 +140,8 @@ def design(ground_at, built_at, log=print):
         "$comment": "Written by pipeline/island_high_places_stair.py (designed on the survey, not surveyed); do not edit by hand.",
         "feet": [round(float(feet[0]), 3), round(float(feet[1]), 3)], "heading": HEADING,
         "landing": {"from": [round(float(lake_edge[0]), 3), round(float(lake_edge[1]), 3)],
-                    "to": [round(float(root[0]), 3), round(float(root[1]), 3)], "half": 0.8, "top": TOP},
+                    "to": [round(float(root[0]), 3), round(float(root[1]), 3)], "half": 0.8, "top": TOP,
+                    "poly": [[round(float(p[0]), 3), round(float(p[1]), 3)] for p in poly], "clear": CLEAR},
         "flights": flights,
         "mid": {"at": [round(float((m2[0] + m1[0]) / 2), 3), round(float((m2[1] + m1[1]) / 2), 3)],
                 "half": MID / 2 + 0.05, "top": round(y_mid, 3),
