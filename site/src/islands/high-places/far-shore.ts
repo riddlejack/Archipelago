@@ -94,6 +94,25 @@ export async function createFarShore(cut: Cut, env: Env, q: URLSearchParams): Pr
       }
     }
   }
+  // the shore's land vertices take their water neighbours' horizon (the highest at each bearing): the bake leaves the
+  // land's at 0, so across a shoreline's 50 m triangles the mirror's horizon fell to nothing and the water there gave
+  // back the sky, a pale stepped fringe along every far shore (the proxy's walk, the skywalk's view to Obertraun)
+  if (q.get('farfringe') !== 'old') {
+    const wet = (i: number) => bytes[i * STRIDE + 6] === 255;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const i = r * cols + c;
+        if (wet(i)) continue;
+        for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [-1, 1], [1, -1], [1, 1]]) {
+          const rr = r + dr, cc = c + dc;
+          if (rr < 0 || rr >= rows || cc < 0 || cc >= cols) continue;
+          const j = rr * cols + cc;
+          if (!wet(j)) continue;
+          for (let k = 0; k < AZ; k++) bytes[i * STRIDE + 8 + k] = Math.max(bytes[i * STRIDE + 8 + k], bytes[j * STRIDE + 8 + k]);
+        }
+      }
+    }
+  }
   // the cells outside the footprint (the grid's lines run along its edges, so a cell is wholly in or out)
   const index: number[] = [];
   for (let r = 0; r < rows - 1; r++) {
@@ -124,7 +143,10 @@ export async function createFarShore(cut: Cut, env: Env, q: URLSearchParams): Pr
   // the sun's arrival, as the slab's (light.ts sunlit): the bake's own sweep of the ridges over each vertex
   const v = cov.x.mul(255);
   const at = v.mul(SPAN_MIN / 254);
-  const sunK = smoothstep(at.sub(1.5), at.add(3.0), env.uMinute as any).mul(float(1).sub(step(254.5, v)));
+  // (over 16 minutes, not the slab's 4.5: the arrival is per 50 m vertex, so on the slab's few minutes a spur's crest
+  // came into the sun as a flat lit band with hard straight edges, painted down the Sarstein's side)
+  const oldLight = q.get('farlight') === 'old';
+  const sunK = smoothstep(at.sub(oldLight ? 1.5 : 6), at.add(oldLight ? 3.0 : 10), env.uMinute as any).mul(float(1).sub(step(254.5, v)));
   // the cover from the orthophoto; above the tree line (about 1,150 m over the lake) the forest gives way to
   // mountain pine and rock
   const nz = env.n(xz.mul(1 / 90));
@@ -151,12 +173,21 @@ export async function createFarShore(cut: Cut, env: Env, q: URLSearchParams): Pr
   // the orthophoto's detail (gullies, scree, rock bands, forest aisles), less on the snow
   const span = vec2((doc.detail_size?.[0] ?? 2) - 1, (doc.detail_size?.[1] ?? 2) - 1).mul(doc.detail_m ?? 1);
   const detail: any = detailTex ? texture(detailTex, xz.sub(vec2(x0, z0)).div(span)).r.mul(255 / 128) : float(1);
-  const plant = env.foliage(leaf.mul(forestK).add(grassC.mul(meadowK)).div(max(forestK.add(meadowK), 1e-3)), n, { ao: float(0.85), sun: sunK, wrap: 0.5, sheen: 0.025 });
+  // the crowns, as the slab's forest shows them from a kilometre or two: a crown's light top and the dark between
+  // crowns, about 7 m across, gone by 6 km (the 50 m grid alone drew the far forest as smooth green clay)
+  const dist = positionWorld.sub(cameraPosition).length();
+  const crowns = smoothstep(0.25, 0.75, env.n(xz.mul(1 / 7)).r);
+  const crownV = oldLight ? float(1) : mix(float(1), mix(float(0.7), float(1.16), crowns), forestK.mul(float(1).sub(smoothstep(2500, 6000, dist))));
+  const plant = env.foliage(leaf.mul(forestK).add(grassC.mul(meadowK)).div(max(forestK.add(meadowK), 1e-3)).mul(crownV), n, { ao: float(0.85), sun: sunK, wrap: oldLight ? 0.5 : 0.25, sheen: 0.025 });
   const lit = (albedo: any, fillMul: any) => albedo.mul((env.uSunColor as any).mul(max(dot(n, env.uSun as any), 0)).mul(sunK).add(env.ambient(n).mul(fillMul)));
   const stone = lit(rockC, vec3(1.1, 1.3, 1.3));
   const snowLit = lit(snowC, float(1));
   const plantK = forestK.add(meadowK).div(max(forestK.add(meadowK).add(bareK), 1e-3));
-  const land = mix(mix(stone, plant, plantK).mul(detail), snowLit.mul(mix(float(1), detail, 0.35)), snowK);
+  // (the light side of the detail on plants a third as strong: a road, a lift's cut or a forest track is a few metres
+  // of pale ground under the trees' edges, but a 12.5 m texel 1.7 times as bright made it a band of saturated yellow
+  // across the forest, 20 m wide, up the Sarstein and along the B166 at the water; rock keeps it whole)
+  const dPlant: any = q.get('fardetail') === 'full' ? detail : detail.sub(max(detail.sub(1), 0).mul(0.7));
+  const land = mix(mix(stone.mul(detail), plant.mul(dPlant), plantK), snowLit.mul(mix(float(1), detail, 0.35)), snowK);
   // the lake: a mirror (Schlick, water's 2 per cent head-on, over the deep lake's own colour) of the land below the
   // horizon baked at its vertex in the mirrored ray's bearing (far-horizon.bin) and of the dome above it, as the
   // slab's mirror gives back the town and the wall
@@ -181,7 +212,8 @@ export async function createFarShore(cut: Cut, env: Env, q: URLSearchParams): Pr
   // (darker than the land itself: the slab's mirror gives the shaded shore back near black-blue, 0 54 110 at the seam)
   const landSeen = mix(landR.mul(0.45), env.skyAt(vec3(view.x, 0.02, view.z)).mul(0.5), 0.3);
   const mirror = mix(vec3(0.006, 0.018, 0.022), mix(landSeen, env.skyAt(reflDir), skyK), fres);
-  const wetK = clamp(sd.z, 0, 1);
+  // (the shore a line across its 50 m triangles, not a 50 m blend of land into the mirror)
+  const wetK = q.get('farfringe') === 'old' ? clamp(sd.z, 0, 1) : smoothstep(0.25, 0.75, sd.z);
   // fading: into the dome's colour along the view, which is what stands behind it
   m.colorNode = mix(env.skyAt(view), mix(land, mirror, wetK), fade);
   const mesh = new THREE.Mesh(geo, m);
