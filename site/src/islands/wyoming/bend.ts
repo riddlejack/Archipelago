@@ -81,6 +81,7 @@ import { sceneSize } from '../renderer';
 import { createRiders, prefetchRiders } from './riders';
 import { touchOn } from '../touches/switch';
 import { createElk, prefetchElk } from './elk';
+import { createEagle, prefetchEagle } from './eagle';
 import { createDescentPath, type BendGround } from './descent-path';
 import trailDoc from './data/riders.json';
 /** the picture's size as the scene pass draws it (a governor step shrinks it, not the canvas: renderer.ts sceneSize) */
@@ -573,6 +574,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
     ground: async (ctx: IslandContext) => {
       if (touchOn(q, 'riders')) prefetchRiders();
       if (touchOn(q, 'elk')) prefetchElk();
+      if (touchOn(q, 'eagle')) prefetchEagle();
       mark('ground start');
       // THE PLANTS' LIBRARIES grow in workers from now, beside the ground (builder L; the same plants to the bit)
       {
@@ -1197,6 +1199,17 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         ctx.onDispose(ctx.governor.onFloor((on) => { elk.object.visible = !on; }));
         if (ctx.governor.floor) elk.object.visible = false;
         ctx.onDispose(() => { ctx.world.remove(elk.object); elk.dispose(); delete (window as unknown as { __elk?: unknown }).__elk; });
+      }
+      // ---- the bird of prey in his cover photograph, drawn as a bald eagle, over the bend (eagle.ts); Enter's cut lands it
+      // on his frame's bird. On unless ?eagle=off or ?touches=off; ?eaglecut=off leaves its clock alone at Enter
+      if (touchOn(q, 'eagle')) {
+        const eagle = createEagle({ ctx, light, e0: cut.e0, n0: cut.n0, frozen, descentSeconds: descent.seconds ?? 3.5, cut: q.get('eaglecut') !== 'off' });
+        ctx.hold(eagle.loaded);
+        ctx.world.add(eagle.object);
+        (window as unknown as { __eagle?: unknown }).__eagle = eagle;
+        ctx.onDispose(ctx.governor.onFloor((on) => { eagle.object.visible = !on; }));
+        if (ctx.governor.floor) eagle.object.visible = false;
+        ctx.onDispose(() => { ctx.world.remove(eagle.object); eagle.dispose(); delete (window as unknown as { __eagle?: unknown }).__eagle; });
       }
 
       // ---- every frame
