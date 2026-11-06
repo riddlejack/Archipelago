@@ -33,6 +33,7 @@ import { build as buildStacks, colliders as stackColliders, stackKitReady } from
 import { build as buildRubble, colliders as rubbleColliders } from './rubble';
 import { build as buildCliff, collidersFor as cliffCollidersFor, colliders as cliffColliders, rockReady as cliffRockReady } from './cliff';
 import { build as buildHeath, standCover } from './heath';
+import { CLOSED_FROM } from './heath/field';
 import { build as buildGull } from './gull';
 import { build as buildLookout, footprint as lookoutFootprint } from './lookout';
 import { water } from './water';
@@ -114,6 +115,29 @@ const STAND_FOOT = [0.012, 0.03];
 const STAND_K = 8;
 /** the heights (m) over which the heath layer's ground comes in (its `height`), which the stand keeps to */
 const HEATH_FROM: [number, number] = [9, 13];
+/**
+ * THE FLOOR UNDER THE CLOSED HEATH (November 6, builder australia-polish-heath; heath/field.ts THE CLOSED HEATH). Where
+ * the heath stands thick the ground between its crowns is not the red-brown soil of the tracks and the cap's slope:
+ * it is the canopy's own floor, leaf litter, fallen twigs and the shade of the crowns round it, grey-brown, darker and
+ * greener than the soil (his 010's foreground: no soil in the gaps of the beard-heath and daisy-bush, only their dark
+ * grey-brown inside). From 60 m up and from straight above, the gaps the drawn crowns leave in a drift were flecks of
+ * the soil's red (157,138,116 lit) through a green canopy. So where the stand's raster (the mainland texture's green:
+ * metres of crown, blurred over about 2 m; heath.ts standCover) says a drift stands, LITTER[0] to LITTER[1] metres of
+ * crown, the soil's albedo is taken toward LITTER_TINT times itself (its own grain kept), LITTER_MIX of the way.
+ * The open between the drifts is tussock grass, and the ground of a tussock grassland is its own thatch, dead blades
+ * and straw over the soil, not the soil: where the raster says grass stands (THATCH[0] to THATCH[1] metres of crown,
+ * about a tuft every half metre) the soil is first taken toward THATCH_TINT, a grey straw. Bare soil stays where
+ * nothing grows: the brink's slip scallops, the bare patches, the tracks, the cap's slope where the field leaves it
+ * open, and the paths' verges. Only with the closed heath (?heath=open has the soil everywhere, as before); lab:
+ * ?litter=0 neither, ?litter=nothatch the litter alone, ?litterTint= and ?thatchTint= three numbers, ?litterAt=a,b,
+ * ?thatchAt=a,b.
+ */
+const LITTER: [number, number] = [0.35, 1.1];
+const LITTER_TINT = [0.34, 0.45, 0.56];
+const LITTER_MIX = 0.9;
+const THATCH: [number, number] = [0.05, 0.22];
+const THATCH_TINT = [0.78, 1.12, 1.2];
+const THATCH_MIX = 0.85;
 
 function surface(ctx: IslandContext): GroundSpec {
   const b = ctx.query.get('set') === 'b';
@@ -137,6 +161,22 @@ function surface(ctx: IslandContext): GroundSpec {
   const sBody = qn('standBody', STAND_BODY);
   const sFoot = qn('standFoot', STAND_FOOT);
   const standDebug = ctx.query.has('standDebug');
+  const heathQ = ctx.query.get('heath') ?? 'kit';
+  const litterOn = ctx.query.get('litter') !== '0' && heathQ !== 'open' && heathQ !== 'old' && heathQ !== '0';
+  const lTint = qn('litterTint', LITTER_TINT);
+  const lAt = qn('litterAt', LITTER);
+  const tTint = qn('thatchTint', THATCH_TINT);
+  const tAt = qn('thatchAt', THATCH);
+  const thatchOn = ctx.query.get('litter') !== 'nothatch';
+  /** the closed heath's floor (THE FLOOR UNDER THE CLOSED HEATH, above): the soil, the grass's thatch, the shrubs' litter */
+  const litter = (g: GroundInputs, albedo: TslNode): TslNode => {
+    const c = mainlandAt(g).g;
+    // (the clifftop only, as the closed heath itself: heath/field.ts CLOSED_FROM; the terraces at the cliff's foot keep their soil)
+    let on = onMainland(g).mul(smoothstep(CLOSED_FROM[0], CLOSED_FROM[1], g.height));
+    if (walk) on = on.mul(float(1).sub(mainlandAt(g).b));
+    const grass = thatchOn ? mix(albedo, albedo.mul(vec3(tTint[0], tTint[1], tTint[2])), smoothstep(tAt[0] / COVER_FULL, tAt[1] / COVER_FULL, c).mul(on).mul(THATCH_MIX)) : albedo;
+    return mix(grass, albedo.mul(vec3(lTint[0], lTint[1], lTint[2])), smoothstep(lAt[0] / COVER_FULL, lAt[1] / COVER_FULL, c).mul(on).mul(LITTER_MIX));
+  };
   const stand = (g: GroundInputs, albedo: TslNode, pixel: { dx: TslNode; dy: TslNode; foot: TslNode }): TslNode => {
     // (on the heath layer's ground: the mainland over its height ramp, below; not the sand at the cliff's foot; and
     // not on the lookout's paths, where nothing grows: lookout.ts)
@@ -355,7 +395,16 @@ function surface(ctx: IslandContext): GroundSpec {
     ...(shade ? { direct: shade } : {}),
     // the heath seen low (above; ?stand=0 leaves it out, ?standK= scales its height), and the sand under the water
     // (round seven, sand.ts makeSubmerged; ?sand017=0 leaves it out)
-    ...(standOff && !submerged ? {} : { albedo: submerged ? (g, a, p) => submerged(g, standOff ? a : stand(g, a, p)) : stand }),
+    // (November 6: the closed heath's floor under both, def.ts THE FLOOR UNDER THE CLOSED HEATH; ?litter=0 without)
+    ...(standOff && !submerged && !litterOn
+      ? {}
+      : {
+          albedo: (g: GroundInputs, a: TslNode, p: { dx: TslNode; dy: TslNode; foot: TslNode }) => {
+            const floor = litterOn ? litter(g, a) : a;
+            const seen = standOff ? floor : stand(g, floor, p);
+            return submerged ? submerged(g, seen) : seen;
+          },
+        }),
     // The sand's relief at every distance (sand.ts): the drifts laid into the ground near the camera; the lumps, the wind
     // streaks and ripples and the swash marks in the shading only, each while it spans eight device pixels or more.
     // Not in the shadow's caster.
