@@ -709,7 +709,7 @@ function levelSamples(): Sample[] {
         if (!alone) australiaBeds(m, { library: { whispers: rec(LIBRARY.files.whispers), pages: rec(LIBRARY.files.pages), typing: rec(LIBRARY.files.typing) } }).set({ library: 1 }, 0.8);
         const L = lampSounds(m, rec(LAMP_BANK.file));
         [2, 2.45, 2.9, 3.55, 4.1, 4.4, 5.2].forEach((t, k) => setAt(c, t, () => L.click(-0.4 + 0.12 * k, t)));
-        for (let k = 0; k < 24; k++) { const t = 7.5 + k * 0.019; setAt(c, t, () => L.click(-0.6 + k * 0.05, t)); }
+        for (let k = 0; k < 24; k++) { const t = 7.5 + k * 0.034; setAt(c, t, () => L.click(-0.6 + k * 0.05, t)); }
       },
     })),
     ...[false, true].map((alone): Sample => ({

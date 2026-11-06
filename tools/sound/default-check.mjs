@@ -20,8 +20,8 @@
 // (the ghost's toss silent, the visitor's corn ticking as it lands, the pecks, the wingbeats when clicked); Abisko's
 // island (a click on the ice sends the team barking, under the crack). November 6: Abisko's room team set off by a scroll
 // from its stand (barks and yips, runners and paws, over the day's bed), the gull's caw as seed brings it back (alone,
-// the beds muted), the library's lamps clicking under a hand (spaced, capped, a few dB over the library; the room's
-// own filling silent), Abisko's whiteout without its rush; the gull's margin over the surf from its own stretches
+// the beds muted), the library's lamps clicking under a hand (a click a lamp, never two at once, a few dB over the
+// library; the room's own filling clicking softly, under the hand's), Abisko's whiteout without its rush; the gull's margin over the surf from its own stretches
 // against a 10 s bed (site-m4f).
 // The trip (November 6): from each room to another island's room by the site bar, the room's sound out within 150 ms,
 // the island's in at the common level and falling over the film's last third, back on Escape, the next room running.
@@ -367,25 +367,32 @@ async function gullChecks(p) {
 }
 
 /** The reading room's lamps (November 6, 2026; Jack, §10: "when you hover over the little lamps, there's little like
- *  lamp switch clicks that turn on one for each individual dot that you illuminate"): the room freshly opened, the
- *  plan in the window's middle, the pointer swept through it in rows. Each lamp the hand lights clicks, never closer
- *  than 75 ms, never more than 6 in half a second; the room's own filling of its lamps, with the pointer off the plan,
- *  is silent. Measured alone (the beds muted) against the library's bed over 10 s: a few dB over a quiet bed. */
+ *  lamp switch clicks that turn on one for each individual dot that you illuminate or that gets illuminated"; §10, of
+ *  the candles: "If I start spam clicking, it just goes silent instead of having a bunch of them play"). First with the
+ *  room's own filling off (?lampfill=c): the plan in the window's middle, the pointer swept through it in rows; every
+ *  lamp the hand lights clicks (as many clicks as lamps), never two at once (30 ms or more apart, the page paces the
+ *  lamps to them), measured alone (the beds muted) against the library's bed over 10 s: a few dB over a quiet bed.
+ *  Then as the room is by default (?lampfill=b): a touch of the hand lets the room fill itself, and its own lamps click
+ *  softly, measured alone over 8 s with the pointer off the plan: one soft click a lamp, and under the hand's. */
 async function lampChecks(p) {
-  await goto(base + p.url, `document.readyState === 'complete' && !!document.querySelector('.sound-toggle') && !!window.__plan`);
-  await sleep(2500);
-  const [x, y] = await neutral();
-  await click(x, y);
-  await waitFor(`window.__sound.state().ctx === 'running'`, 5000).catch(() => {});
   const plan = () => ev(`(() => { const r = window.__plan.canvas.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()`);
-  await move(-5, -5);
-  await scrollTo('#library', 1);
-  await sleep(600);
-  const [, t0, , h0] = await plan();
-  if (Math.abs(t0 + h0 / 2 - H / 2) > 40) { await ev(`scrollBy(0, ${Math.round(t0 + h0 / 2 - H / 2)})`); await sleep(600); }
-  await waitFor(`window.__plan.drawStart !== null`, 10000).catch(() => {});
-  await sleep(600);
+  const arrive = async (q) => {
+    await goto(base + p.url + q, `document.readyState === 'complete' && !!document.querySelector('.sound-toggle') && !!window.__plan`);
+    await sleep(2500);
+    const [x, y] = await neutral();
+    await click(x, y);
+    await waitFor(`window.__sound.state().ctx === 'running'`, 5000).catch(() => {});
+    await move(-5, -5);
+    await scrollTo('#library', 1);
+    await sleep(600);
+    const [, t0, , h0] = await plan();
+    if (Math.abs(t0 + h0 / 2 - H / 2) > 40) { await ev(`scrollBy(0, ${Math.round(t0 + h0 / 2 - H / 2)})`); await sleep(600); }
+    await waitFor(`window.__plan.drawStart !== null`, 10000).catch(() => {});
+    await sleep(600);
+  };
+  await arrive('?lampfill=c&ghost=off');
   const n0 = (await toyLog()).length;
+  const lit0 = await ev('window.__plan.handLit');
   await muteBeds(true);
   await startCapture(6);
   const [l, t, w, h] = await plan();
@@ -400,18 +407,34 @@ async function lampChecks(p) {
   await move(-5, -5);
   const A = await endCapture();
   await muteBeds(false);
-  const clicks = (await toyLog()).slice(n0).filter((e) => e.name === 'lamp');
-  const n1 = (await toyLog()).length;
+  const lit = (await ev('window.__plan.handLit')) - lit0;
+  const clicks = (await toyLog()).slice(n0).filter((e) => e.name === 'lamp' && e.kind === 'click');
   const bed = await measure(10);
-  const fill = (await toyLog()).slice(n1).filter((e) => e.name === 'lamp');
   const ats = clicks.map((e) => e.at).sort((a, b) => a - b);
   const gaps = ats.slice(1).map((a, i) => a - ats[i]);
   const most = Math.max(0, ...ats.map((a) => ats.filter((b) => b >= a && b < a + 0.5).length));
   const Ml = A ? toyM(A, clicks, 0.5) : -Infinity;
   levels.push([p.name, 'the library\'s bed, over 10 s', bed], [p.name, 'the lamps\' clicks, alone', A && { ...A, M: Ml }]);
-  check(p.name, 'the lamps: the hand swept through the plan, a click for lamps it lights, spaced (75 ms or more) and capped (6 in half a second)', clicks.length >= 3 && gaps.every((g) => g >= 0.074) && most <= 6, `${clicks.length} clicks; shortest gap ${gaps.length ? Math.round(Math.min(...gaps) * 1000) : '-'} ms; most in half a second ${most}`);
-  check(p.name, 'the lamps: the room lighting its own lamps is silent', fill.length === 0, `${fill.length} clicks with the pointer off the plan`);
+  check(p.name, 'the lamps: the hand swept through the plan, a click for every lamp it lights, never two at once (30 ms or more apart)', lit >= 20 && clicks.length === lit && gaps.every((g) => g >= 0.03), `${lit} lamps lit by the hand, ${clicks.length} clicks; shortest gap ${gaps.length ? Math.round(Math.min(...gaps) * 1000) : '-'} ms; most in half a second ${most}`);
   check(p.name, 'the lamps\' clicks: a few dB over the library (alone, between 6 dB under its median and 3 dB over its loudest moment)', Ml >= medM(bed) - 6 && Ml <= bed.M + 3 && A.peak < -1, `M ${Ml.toFixed(1)} alone; the bed's median ${medM(bed).toFixed(1)}, loudest ${bed.M.toFixed(1)}; peak ${A ? A.peak.toFixed(1) : '-'}`);
+  // the room's own lamps, as it is by default: a short touch lets it fill (3 s after), then the pointer off the plan
+  await arrive('?ghost=off');
+  const [l2, t2, w2, h2] = await plan();
+  for (let k = 0; k <= 6; k++) { await move(l2 + w2 * (0.45 + 0.02 * k), t2 + h2 * 0.3); await sleep(25); }
+  await move(-5, -5);
+  await waitFor(`window.__plan.roomStart !== null`, 8000).catch(() => {});
+  const n2 = (await toyLog()).length;
+  const on2 = await ev('window.__plan.S.filter((s) => s.on && s.t0 <= performance.now() / 1000).length');
+  await muteBeds(true);
+  await startCapture(8);
+  const B = await endCapture();
+  await muteBeds(false);
+  const on3 = await ev('window.__plan.S.filter((s) => s.on && s.t0 <= performance.now() / 1000).length');
+  const soft = (await toyLog()).slice(n2).filter((e) => e.name === 'lamp');
+  const Ms = B ? toyM(B, soft, 0.5) : -Infinity;
+  levels.push([p.name, 'the room\'s own lamps\' clicks, alone', B && { ...B, M: Ms }]);
+  check(p.name, 'the lamps: the room lighting its own lamps clicks once a lamp, softly (every one soft)', on3 - on2 >= 20 && Math.abs(soft.length - (on3 - on2)) <= 3 && soft.every((e) => e.kind === 'click-soft'), `${on3 - on2} lamps came on by themselves in 8 s, ${soft.length} clicks (${soft.filter((e) => e.kind === 'click-soft').length} soft)`);
+  check(p.name, 'the room\'s own lamps: under the hand\'s clicks (3 dB or more) and no louder than the library\'s loudest moment', Ms <= Ml - 3 && Ms <= bed.M && B.peak < -1, `M ${Ms.toFixed(1)} alone; the hand's ${Ml.toFixed(1)}; the bed's loudest ${bed.M.toFixed(1)}; peak ${B ? B.peak.toFixed(1) : '-'}`);
 }
 
 async function islandTeamCheck(p) {

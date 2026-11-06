@@ -143,30 +143,31 @@ export function gullSounds(m: Mix, given?: AudioBuffer | null, givenCaw?: AudioB
  *  cues it with the lamp's warm-up delay). All CC0, sources in CREDITS.md: a floor lamp's pull-chain switch (Filmscore,
  *  f/828772), the first click of three yanks, and three small lamp switches turned on (ftpalad, f/119920 to f/119922),
  *  the mains hum high-passed out. Quiet, in the room's space, a touch darker than close to (the plan is the room seen
- *  from above). A hand swept through the room lights many lamps in a moment, so the clicks are spaced at least `gap` s
- *  apart (and up to `jitter` more), a click that would then come more than `late` s after its lamp is let go (the lamp
- *  lights silently), at most `max` in any half second, and each is softer the more came just before it. */
+ *  from above). Every lamp clicks, none is dropped (November 6; Jack: "one for each individual dot that you illuminate or
+ *  that gets illuminated", and of the candles, "If I start spam clicking, it just goes silent instead of having a bunch
+ *  of them play"): the page paces the lamps themselves to the clicks (_library-passage.ts pacer: never two at once,
+ *  34 to 70 ms apart), so each click is played when its lamp comes on, each a little softer the more came in the half
+ *  second before it (to `floor` of its level: a sweep is a quick run of switches, not a louder one). The room lighting
+ *  itself, and the readers' lamps, click `soft`: quieter, darker and farther into the room's space. */
 export const LAMP_BANK: BankSpec = { file: 'australia-lamps-bank.m4a', takes: [['click', 0.05, 0.17], ['click', 0.52, 0.17], ['click', 0.99, 0.17], ['click', 1.46, 0.17], ['click', 1.93, 0.17], ['click', 2.4, 0.19]] };
-export const LAMP_SOUND = { gain: 1.6, lowpass: 7500, wet: 0.12, gap: 0.075, jitter: 0.04, late: 0.12, max: 6 };
+export const LAMP_SOUND = { gain: 1.6, lowpass: 7500, wet: 0.12, floor: 0.45, soft: { gain: 0.36, lowpass: 3800, wet: 0.24 } };
 
 export function lampSounds(m: Mix, given?: AudioBuffer | null) {
   const c = m.ctx;
   const b = bank(c, LAMP_BANK, given);
-  let next = 0;
   const recent: number[] = [];
   return {
-    /** a lamp coming on at `when` (the context's time), `pan` -1..1; false when it lights silently */
-    click(pan: number, when: number) {
-      const t = Math.max(when, next, c.currentTime);
-      if (t - when > LAMP_SOUND.late) return false;
+    /** a lamp coming on at `when` (the context's time), `pan` -1..1; `soft`: the room's own lamp, farther off */
+    click(pan: number, when: number, soft = false) {
+      const t = Math.max(when, c.currentTime);
       while (recent.length && recent[0] < t - 0.5) recent.shift();
-      if (recent.length >= LAMP_SOUND.max) return false;
-      const gain = LAMP_SOUND.gain / Math.sqrt(1 + recent.length / 2) * 10 ** (-2.5 * Math.random() / 20);
-      const r = b.play('click', m.fx, t, { gain, pan, rate: 0.93 + 0.14 * Math.random(), lowpass: LAMP_SOUND.lowpass, wet: m.wet, wetGain: LAMP_SOUND.wet });
+      const k = Math.max(LAMP_SOUND.floor, 1 / Math.sqrt(1 + recent.length / 3));
+      const v = soft ? LAMP_SOUND.soft : LAMP_SOUND;
+      const gain = LAMP_SOUND.gain * (soft ? LAMP_SOUND.soft.gain : 1) * k * 10 ** (-2.5 * Math.random() / 20);
+      const r = b.play('click', m.fx, t, { gain, pan, rate: 0.93 + 0.14 * Math.random(), lowpass: v.lowpass, wet: m.wet, wetGain: v.wet });
       if (!r) return false;
       recent.push(t);
-      next = t + LAMP_SOUND.gap + LAMP_SOUND.jitter * Math.random();
-      logToy({ name: 'lamp', kind: 'click', take: r.take, at: t, gain, lead: t - c.currentTime });
+      logToy({ name: 'lamp', kind: soft ? 'click-soft' : 'click', take: r.take, at: t, gain, lead: t - c.currentTime });
       return true;
     },
   };
@@ -218,7 +219,7 @@ export default function australiaScene(m: Mix, _env: SceneEnv): Scene {
       else if (name === 'gull-wing') gull.wing(panOf(d), Number(d.k ?? 1), !!d.hard, age);
       else if (name === 'gull-caw') gull.caw(panOf(d), Number(d.k ?? 0.6), age);
       // (the lamp comes on `delay` s after its cue: its warm-up's stagger by distance)
-      else if (name === 'au-lamp') lamps.click(panOf(d) * 0.7, m.ctx.currentTime + Math.max(0, Number(d.delay ?? 0) - age));
+      else if (name === 'au-lamp') lamps.click(panOf(d) * 0.7, m.ctx.currentTime + Math.max(0, Number(d.delay ?? 0) - age), !!d.soft);
     },
     stop() { stop(); beds.stop(0.5); },
   };
