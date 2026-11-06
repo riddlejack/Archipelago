@@ -5,6 +5,8 @@
 //
 //   ?nav=1|2|3   the nav's face (tokens.css --font-nav, components/kit/Nav.astro): 1 Fraunces at a text size (the
 //                default), 2 Jost, 3 Schibsted Grotesk, the kit's sans; data-nav on <html>.
+//   ?projects=a|b   the Projects index's four major projects (pages/projects/index.astro): a one at a time on a stage,
+//                b all four at once in uneven sizes; data-projects on <html>. ?projects=0 is today's lead and gallery.
 // Retired switches (their picks are the site): round two's ?mark=, ?hover=, ?home=, round three's ?j= (the
 // wordmark's J is the ball), and November 5's ?tiles=a|b|c (the Projects index's thumbnails: Jack picked one per
 // project that evening, and each record's `thumb` names its files, lib/projects.ts) and ?about= (short2 is the About
@@ -16,7 +18,8 @@
 // build shows the defaults and nothing else.
 
 export const NAVS = ['1', '2', '3'] as const;
+export const PROJECT_LAYOUTS = ['a', 'b'] as const;
 const RETIRED = ['mark', 'hover', 'home', 'j', 'tiles', 'about'];
 
 /** Before the first paint: read each switch from the address or from storage, and set it on <html>. */
-export const SWITCH_SCRIPT = `(function(){var h=document.documentElement,q=new URLSearchParams(location.search),S={nav:${JSON.stringify(NAVS)}};function st(k,v){try{if(v===null)localStorage.removeItem('jr-'+k);else localStorage.setItem('jr-'+k,v)}catch(e){}}function ld(k){try{return localStorage.getItem('jr-'+k)}catch(e){return null}}${JSON.stringify(RETIRED)}.forEach(function(k){st(k,null)});for(var k in S){var v=q.get(k);if(v==='0'||v==='default'){st(k,null);v=null}else if(v!==null&&S[k].indexOf(v)>=0){st(k,v)}else{v=ld(k);if(S[k].indexOf(v)<0)v=null}if(v!==null)h.setAttribute('data-'+k,v)}})();`;
+export const SWITCH_SCRIPT = `(function(){var h=document.documentElement,q=new URLSearchParams(location.search),S={nav:${JSON.stringify(NAVS)},projects:${JSON.stringify(PROJECT_LAYOUTS)}};function st(k,v){try{if(v===null)localStorage.removeItem('jr-'+k);else localStorage.setItem('jr-'+k,v)}catch(e){}}function ld(k){try{return localStorage.getItem('jr-'+k)}catch(e){return null}}${JSON.stringify(RETIRED)}.forEach(function(k){st(k,null)});for(var k in S){var v=q.get(k);if(v==='0'||v==='default'){st(k,null);v=null}else if(v!==null&&S[k].indexOf(v)>=0){st(k,v)}else{v=ld(k);if(S[k].indexOf(v)<0)v=null}if(v!==null)h.setAttribute('data-'+k,v)}})();`;
