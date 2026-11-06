@@ -351,7 +351,10 @@ export function startPage(): void {
           const canvas = host!.querySelector('canvas');
           // intro.ts: the canvas drawn unseen under the film until its last frame, then the keys come up
           introHeld = introOn && intro.reveal(NAV[target], h, () => {
-            if (handle === h) root.dataset.live = '';
+            if (handle !== h) return;
+            root.dataset.live = '';
+            // the arrows' next posters once the film has handed over, not under it (November 5, speed)
+            fb.warmPosters([NAV[(target + 1) % NAV.length], NAV[(target + NAV.length - 1) % NAV.length]]);
           });
           if (canvas && (introHeld || !fb.reveal(canvas))) {
             canvas.style.transition = 'none';
@@ -404,7 +407,7 @@ export function startPage(): void {
         up = true;
         if (!introHeld) root.dataset.live = ''; // the island answers the hand now: the key caps come up (islands.astro)
         window.dispatchEvent(new Event('islands:up')); // the strip's loops may load now (components/island-strip.ts)
-        fb.warmPosters([NAV[(target + 1) % NAV.length], NAV[(target + NAV.length - 1) % NAV.length]]); // the arrows' next
+        if (!introHeld) fb.warmPosters([NAV[(target + 1) % NAV.length], NAV[(target + NAV.length - 1) % NAV.length]]); // the arrows' next (under an intro: at its hand-over)
         showBits(target);
         await sleep(fadeMs());
       }
