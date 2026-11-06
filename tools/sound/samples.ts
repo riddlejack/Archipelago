@@ -283,8 +283,8 @@ function roomSamples(): Sample[] {
   // the chant on the same scroll: the label rising over the first photograph (19 to 23 s), out with the last row
   // (41 to 46 s), as scenes/elevation.ts meteoraChant
   const chantWalk = (t: number) => span(t, 19, 23, 41, 46);
-  const files = [SHORE.spring, METEORA.chant];
-  const shoreOf = (m: Mix) => shoreBeds(m, { birds: rec(SHORE.spring), chant: rec(METEORA.chant) });
+  const files = [SHORE.spring, SHORE.winter, METEORA.chant];
+  const shoreOf = (m: Mix) => shoreBeds(m, { birds: rec(SHORE.spring), winter: rec(SHORE.winter), chant: rec(METEORA.chant) });
   return [
     ...ELEVATION_PARTS.map((p): Sample => ({
       id: `level-elevation-${p}`, seconds: 24, space: 'shore', files,

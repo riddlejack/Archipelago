@@ -454,7 +454,7 @@ const PLACES = [
   { ...ISLAND('wyoming'), recordings: true, settle: 4000, pose: true, debug: '__soundZones' },
   { name: 'room abisko', url: '/photography/abisko/', team: true, whiteout: true, at: [['the night', null, null, 'quiet'], ['the day', '#day', 1.2, 'bed']] },
   // Meteora's part plays the monks' chant over its photographs (November 6): the label 0.6 of a screen above the middle
-  { name: 'room elevation', url: '/photography/elevation/', recordings: true, lake: true, debug: '__elevationSound', at: [['Meteora (the chant)', '#meteora > .visit__label--sub', 1.1, 'quiet']] },
+  { name: 'room elevation', url: '/photography/elevation/', recordings: true, lake: true, debug: '__elevationSound', at: [['February (the winter lake, no dawn chorus)', '#hallstatt-february', 0.5, 'quiet'], ['Meteora (the chant)', '#meteora > .visit__label--sub', 1.1, 'quiet']] },
   // Holy Cities, section by section (changed on purpose November 6, Jack's §10 of November 5): a bed in every part but
   // Elsewhere; the Sepulchre close to quiet (no wind); the dome, 21 April and the Old City quiet, further off
   { name: 'room holy-cities', url: '/photography/holy-cities/', recordings: true, candle: true, holy: true, debug: '__holySound', at: [['the Vatican (opener)', null, null, 'bed'], ['the palms (#vatican)', '#vatican', 0.78, 'bed'], ['14 April, the dome', '#st-peters-dome', 1.2, 'quiet'], ['21 April', '#april-21', 0.63, 'quiet'], ['Florence, the descent\'s foot', '[data-hc-passage="duomo"]', 2.3, 'bed'], ['the Holy Sepulchre (Jerusalem)', '#jerusalem', 1, 'quiet'], ['the Western Wall', '#western-wall', 0.7, 'bed'], ['the Old City', '#old-city', 0.88, 'quiet'], ['Elsewhere', '#elsewhere', 0.78, 'none']] },
