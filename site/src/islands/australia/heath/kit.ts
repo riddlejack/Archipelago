@@ -17,6 +17,7 @@ import { createPlants, leeYaw, placeFromRecords, warmLibrary, type LibrarySpec, 
 import type { IslandContext } from '../../types';
 import { CLOSED_FROM, KIND, PLANT, TUFT, ramp, type KeepOff, type Plants } from './field';
 import { HEATH_LIBRARY, TALL, speciesAt } from './species';
+import { shoulderOf } from '../cliff/bank';
 
 export interface HeathKit {
   plants: KitPlants;
@@ -76,6 +77,9 @@ export function warmKit(q: URLSearchParams): void {
  * the ground's height the kit asks for (a plant's foot, its shade's tilt) is the bank's within 0.75 m of a bank plant
  * and the heightfield's elsewhere.
  */
+/** (November 6, the shoulder: cliff/bank.ts) the bank's shrubs this many times the lip's height, 0.4 to 0.7 m. */
+export const BANK_TALL = 1.6;
+
 export interface BankClumps {
   asked: readonly number[];
 }
@@ -105,7 +109,7 @@ export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unk
   const ca = Math.cos(windYaw), sa = Math.sin(windYaw);
   let split = 0;
   /** one shrub record of field.ts as the kit's plants (pushed to `dst`) */
-  const shrub = (dst: PlantRecord[], x: number, z: number, R: number, kind: number, tint: number, d: number, steep: number): void => {
+  const shrub = (dst: PlantRecord[], x: number, z: number, R: number, kind: number, tint: number, d: number, steep: number, tallK = 1): void => {
     // the lobes' reach is about 1.15 of R (field.ts addShrub: lobes to 0.58 R out, each 0.5 to 0.7 R across)
     const W = 2 * R * 1.15;
     const n = W > SPLIT ? Math.ceil((W / 2.1) ** 2 * 0.75) : 1;
@@ -125,7 +129,7 @@ export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unk
       const rim = n === 1 ? 0 : Math.max(0, (edge * out - 0.6) / 0.6);
       const wk = n === 1 ? w : Math.max(0.6, w * (0.7 + 0.55 * own(e, nn, 9)) * (1 - 0.3 * rim));
       const lee = sp === 'beard-heath' && d > 50 && own(e, nn, 3) < 0.08 ? 1.7 : 1;
-      const h = (0.42 + 0.9 * ramp(12, 70, d)) * (0.78 + 0.44 * own(e, nn, 5)) * TALL[sp] * (1 - 0.25 * steep) * lee * (1 - 0.35 * rim);
+      const h = (0.42 + 0.9 * ramp(12, 70, d)) * (0.78 + 0.44 * own(e, nn, 5)) * TALL[sp] * (1 - 0.25 * steep) * lee * (1 - 0.35 * rim) * tallK;
       dst.push({ east: e, north: nn, species: sp, width: wk, height: Math.min(2.4, Math.max(0.3, Math.min(h, wk * 0.95))), yaw: leeYaw(from, (own(e, nn, 1) - 0.5) * 0.9), hue: tint * 2 - 1 });
     }
   };
@@ -150,6 +154,7 @@ export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unk
   // ---- the bank (above): its clumps as the kit's plants, each foot on the plane of its neighbours' feet
   const A = bankIn?.asked ?? [];
   const nA = Math.floor(A.length / 5);
+  const bankTall = shoulderOf(q) === 'open' ? 1 : BANK_TALL;
   const feet = new BankFeet(A, nA);
   const bankRecords: PlantRecord[] = [];
   let bankTufts = 0, bankLip = 0;
@@ -169,8 +174,9 @@ export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unk
       }
       bankTufts += bankRecords.length - before;
     } else {
-      // (the lip of the clifftop: d 0, steep 1)
-      shrub(bankRecords, x, z, size, kind, own(x, z, 71), 0, 1);
+      // (the lip of the clifftop: d 0, steep 1; with the shoulder (cliff/bank.ts) BANK_TALL as tall: on ground this
+      // steep an upright crown shows only its downhill half, so the lip's 0.3 m read as twigs on the slope)
+      shrub(bankRecords, x, z, size, kind, own(x, z, 71), 0, 1, bankTall);
     }
     // (and none carried more than 0.35 m downhill of its clump: a tuft or a split shrub's part spread past the lip)
     let kept = before;

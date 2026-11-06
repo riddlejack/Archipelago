@@ -43,6 +43,12 @@ export const ALBEDO = {
   cap: 0x6d5244,
   capTop: 0x7c5c48,
   bank: 0x7a6450,
+  // (November 6, the shoulder: cliff/bank.ts) his slip's red-brown soil (his cover: the soil pixels on the slip, median
+  // 86,69,60 as displayed) and the closed bank's floor between its plants: crowns over dark gaps (his near stretch's
+  // heath, median 69,74,49 as displayed)
+  slip: 0x9a6a52,
+  bankFloor: 0x3a3a2a,
+  bankCrown: 0x6a6e4c,
   green: 0x5a5c3a,
   shrub: 0x2c3320,
   talus: 0x7d7262,
@@ -140,7 +146,9 @@ const CHROMA = {
 export interface StainMap { texture: DataTexture; wall: number; s0: number; ds: number; ns: number; y0: number; dy: number; ny: number }
 /** (faces4) The face's occlusion as a texture (face.ts occMap): walls stacked `stride` rows apart, rows from y0 every dy. */
 export interface OccTex { texture: DataTexture; width: number; height: number; stride: number; y0: number; dy: number }
-export interface CliffTextures { bedDiff: Texture; bedNor: Texture; pitDiff: Texture; pitNor: Texture; soil: Texture; noise: DataTexture; relief: Texture; stain?: StainMap | null; occ?: OccTex | null; slot?: OccTex | null }
+/** (November 6, the shoulder) The bank's bare share per station (cliff/bank.ts bareTexture): a row per wall. */
+export interface BareTex { texture: DataTexture; width: number; rows: number }
+export interface CliffTextures { bedDiff: Texture; bedNor: Texture; pitDiff: Texture; pitNor: Texture; soil: Texture; noise: DataTexture; relief: Texture; stain?: StainMap | null; occ?: OccTex | null; slot?: OccTex | null; bare?: BareTex | null }
 
 export async function loadTextures(ctx: IslandContext): Promise<CliffTextures> {
   labSwitches(ctx);
@@ -690,7 +698,23 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     const heathy: N = smoothstep(0.38, 0.6, nX(2.2, wp.xz).r.mul(0.65).add(nX(0.7, wp.xz.add(7.1)).g.mul(0.35)));
     // (r5: the kit's plants now stand on the bank, so its paint is mostly their soil; ?bankGreen=0.85 the old paint)
     const bankGreen = Number(ctx.query.get('bankGreen') ?? 0.3);
-    const bankCol: N = mix(lin(ALBEDO.bank), lin(ALBEDO.green), heathy.mul(bankGreen));
+    let bankCol: N = mix(lin(ALBEDO.bank), lin(ALBEDO.green), heathy.mul(bankGreen));
+    // (November 6, the shoulder: cliff/bank.ts) where the bank is heath, its floor between the plants; where it has
+    // slipped, his slip's red-brown soil, a little of the old brown in it (?shoulder=open: the paint above)
+    if (tex.bare) {
+      const BT = tex.bare;
+      const bareK: N = texture(BT.texture, vec2(sAlong.add(0.5).div(BT.width), A.x.div(10000).floor().add(0.5).div(BT.rows))).r;
+      // (the floor carries the canopy where the drawn plants leave it, as the ground does under the stand seen low
+      // (def.ts): crowns a metre or so across, lit grey-green and olive over their dark gaps, not a lawn)
+      const crown: N = smoothstep(0.42, 0.62, nX(1.1, wp.xz.add(3.1)).r.mul(0.65).add(nX(0.42, wp.xz.add(9.7)).g.mul(0.35)));
+      const floorCol: N = mix(mix(lin(ALBEDO.bankFloor), lin(ALBEDO.bankCrown), crown), lin(ALBEDO.green), heathy.mul(0.3));
+      // (the slip's soil in rills down it, and darker over its foot, where his slip's lower metres over the cap are a
+      // band of dark clay)
+      const rill: N = smoothstep(0.35, 0.75, n2(1.4, 7, sAlong.add(5.3), y).g);
+      const foot: N = smoothstep(capTop.add(0.4), capTop.add(3.2), y);
+      const slipCol: N = mix(lin(ALBEDO.slip), lin(ALBEDO.bank), heathy.mul(0.35)).mul(mix(float(0.8), float(1.06), rill)).mul(mix(float(0.72), float(1), foot));
+      bankCol = mix(floorCol, slipCol, smoothstep(0.15, 0.85, bareK));
+    }
     const top: N = mix(capCol, bankCol, aboveCap);
     const albedo: N = mix(face, top, inCap).toVar();
     // ---- the talus: soil and rubble under the slump's shrubs, dark green where it is grown over

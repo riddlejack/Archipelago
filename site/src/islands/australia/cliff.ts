@@ -32,6 +32,7 @@ import { CHUNK_M, FACE_LAB, FIELD, RANGE, chunkGeometry, chunksOf, field, occMap
 import * as heath from './heath';
 import { fbm, ramp } from './heath/field';
 import { cliffMaterial, loadTextures, type StainMap } from './cliff/material';
+import { bankBare, bareShare, bareTexture, shoulderOf } from './cliff/bank';
 
 export { stripBounce } from './cliff/bounce';
 
@@ -65,7 +66,7 @@ interface Live {
   shown: number;
 }
 
-export const report: { chunks: number; triangles: number[]; levels: number[]; ms: number; built: number; plants: number } = { chunks: 0, triangles: [0, 0, 0], levels: [0, 0, 0], ms: 0, built: 0, plants: 0 };
+export const report: { chunks: number; triangles: number[]; levels: number[]; ms: number; built: number; plants: number; shoulder: string; bare: number[]; bankHeath: number } = { chunks: 0, triangles: [0, 0, 0], levels: [0, 0, 0], ms: 0, built: 0, plants: 0, shoulder: 'heath', bare: [], bankHeath: 0 };
 
 export async function build(ctx: IslandContext): Promise<void> {
   colliders.length = 0;
@@ -94,6 +95,13 @@ export async function build(ctx: IslandContext): Promise<void> {
   const walls = readWalls(meta, buf);
   tex.stain = stainTexture(meta, buf);
   ctx.onDispose(() => tex.stain?.texture.dispose());
+  // (November 6, the shoulder: cliff/bank.ts) where the bank is heath and where his slip, per station
+  const shoulder = shoulderOf(ctx.query);
+  const bare = walls.map((w) => bankBare(w, shoulder, cut));
+  tex.bare = bareTexture(walls, bare);
+  ctx.onDispose(() => tex.bare?.texture.dispose());
+  report.shoulder = shoulder;
+  report.bare = walls.map((w, j) => Math.round(bareShare(w, bare[j]) * 1000) / 1000);
   // (faces4) the occlusion per pixel (face.ts occMap)
   const om = occMap(walls);
   FACE_LAB.relOut = Number(ctx.query.get('cliffrel') ?? 1);
@@ -167,7 +175,7 @@ export async function build(ctx: IslandContext): Promise<void> {
     }
   }
   for (const c of collidersFor(cut)) colliders.push(c);
-  if (!flat) plants(ctx, walls);
+  if (!flat) plants(ctx, walls, bare);
   ctx.world.add(group);
   ctx.shadows.invalidate();
   report.chunks = live.length;
@@ -270,12 +278,12 @@ function stainTexture(meta: FaceMeta, buf: ArrayBuffer): StainMap | null {
  * Green on the face, through the heath's own plants (its plantClump, drawn with the cliff's lobes): the slump's dark
  * shrubs over the talus, wind-shorn heath over the bank above the cap, clumps on the ledges where his cover has them.
  * Nothing near the cut planes (the face lies on the bake's wall there and the heath's own plants take over).
+ * `bare` is each wall's bare share per station (cliff/bank.ts, the shoulder), or null (?shoulder=open).
  */
 const BANK_SEED = 20260317 + 880;
-function plants(ctx: IslandContext, walls: Wall[]): void {
-  const plant = (heath as unknown as Record<string, unknown>)['plant' + 'Clump'] as
-    | ((c: IslandContext, p: [number, number, number], size: number, kind: string, ownSeed?: number) => number)
-    | undefined;
+type Plant = (c: IslandContext, p: [number, number, number], size: number, kind: string, ownSeed?: number) => number;
+function plants(ctx: IslandContext, walls: Wall[], bare: (Float32Array | null)[]): void {
+  const plant = (heath as unknown as Record<string, unknown>)['plant' + 'Clump'] as Plant | undefined;
   if (!plant || ctx.query.get('heath') === '0') return;
   const heathQ = ctx.query.get('heath') ?? 'kit';
   const bankFrom = heathQ === 'open' || heathQ === 'old' ? 0.48 : 0.42;
@@ -288,7 +296,9 @@ function plants(ctx: IslandContext, walls: Wall[]): void {
   };
   const inSlab = (p: [number, number, number], m: number): boolean => Math.abs(p[0]) < ctx.slab.width / 2 - m && Math.abs(p[2]) < ctx.slab.depth / 2 - m;
   let count = 0;
-  for (const w of walls) {
+  let heathCount = 0;
+  for (const [wi, w] of walls.entries()) {
+    const B = bare[wi] ?? null;
     const marks = w.marks.filter((m) => m.kind === 'green');
     for (let s = 1; s < w.n - 1; s += 0.9 + rand() * 0.9) {
       if (field(w, s, FIELD.fade) > 0.3) continue;
@@ -319,12 +329,15 @@ function plants(ctx: IslandContext, walls: Wall[]): void {
         if (u <= ramp(0.48, 0.56, n)) {
           plant(ctx, [q.p[0] + nx * 0.15, q.p[1] - 0.1, q.p[2] + nz * 0.15], 0.6 + 0.7 * rand(), rand() < 0.78 ? 'shrub' : 'tussock');
           count++;
-        } else if (u <= ramp(bankFrom, bankFrom + 0.08, n)) {
+        } else if (!B && u <= ramp(bankFrom, bankFrom + 0.08, n)) {
           const h = (k: number): number => { const v = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453; return v - Math.floor(v); };
           plant(ctx, [q.p[0] + nx * 0.15, q.p[1] - 0.1, q.p[2] + nz * 0.15], 0.6 + 0.7 * h(1), h(2) < 0.78 ? 'shrub' : 'tussock', Math.floor(h(3) * 4294967296));
           count++;
         }
       }
+      // (the shoulder, cliff/bank.ts: with `bare` the clumps the closed heath added here (0.42 to 0.5) give way to the
+      // shoulder's heath below, grown on its own lattice; the clumps above, the stream's, stay as they were, so on his
+      // slip their drifts are the shrubs scattered on the soil)
       // the talus: the slump's dark shrubs over it, close together; only the slump's own cone (his cover's aprons
       // elsewhere along the foot are bare rubble and sand)
       if (talusTop > ground + 5) {
@@ -354,6 +367,67 @@ function plants(ctx: IslandContext, walls: Wall[]): void {
         }
       }
     }
+    if (B) {
+      const k = shoulderHeath(ctx, w, B, plant, inSlab);
+      count += k;
+      heathCount += k;
+    }
   }
   report.plants = count;
+  report.bankHeath = heathCount;
+}
+
+/** The shoulder's lattice: a candidate every SHOULDER_S along the wall and SHOULDER_Y up the bank, jittered. */
+const SHOULDER_S = 1.05;
+const SHOULDER_Y = 0.78;
+
+/**
+ * THE SHOULDER'S HEATH (November 6, builder australia-polish-bank; cliff/bank.ts says why). The bank closed with the
+ * clifftop's heath from the cap's top to its crest wherever it has not slipped: a clump every square metre or so of
+ * the bank (0.55 to 1 m, nine in ten wind-shorn shrubs, the rest tussock), nine tenths of them where the bank is
+ * heath, in patches; where it has slipped about one in four, larger, in loose drifts (with the stream's drifts above,
+ * the slip's scattered shrubs), and the slip's upper metre and a half grown over as his slip's crest is. Every draw from the clump's own
+ * place (and plantClump's own seed), so the clumps asked for before and after are the ones they were: the talus's
+ * and the ledges' under his start view among them.
+ */
+function shoulderHeath(ctx: IslandContext, w: Wall, B: Float32Array, plant: Plant, inSlab: (p: [number, number, number], m: number) => boolean): number {
+  const h = (a: number, b: number, k: number): number => {
+    const v = Math.sin(a * 12.9898 + b * 78.233 + k * 37.719 + w.index * 5.31) * 43758.5453;
+    return v - Math.floor(v);
+  };
+  const bareAt = (s: number): number => {
+    const i = Math.max(0, Math.min(w.n - 2, Math.floor(s)));
+    const f = Math.min(1, Math.max(0, s - i));
+    return B[i] * (1 - f) + B[i + 1] * f;
+  };
+  let count = 0;
+  for (let i = 1; i * SHOULDER_S < w.n - 1; i++) {
+    const s = i * SHOULDER_S + (h(i, 0.5, 1) - 0.5) * SHOULDER_S * 0.8;
+    if (field(w, s, FIELD.fade) > 0.3) continue;
+    const cap = field(w, s, FIELD.y_cap);
+    const hi = field(w, s, FIELD.y_hi);
+    if (hi - cap < 0.5) continue;
+    const nx = field(w, s, FIELD.nx);
+    const nz = field(w, s, FIELD.nz);
+    const b = bareAt(s);
+    for (let j = 0; ; j++) {
+      const y = cap + 0.25 + j * SHOULDER_Y + (h(i, j, 2) - 0.5) * SHOULDER_Y * 0.7;
+      if (y > hi - 0.15) break;
+      const q = pointAt(w, s, y);
+      if (!q.inside || q.kind !== 2 || !inSlab(q.p, 1.5)) continue;
+      const [x, z] = [q.p[0], q.p[2]];
+      // a slipped bank's crest is grown over (his slip's upper edge is heath)
+      const bb = b * (1 - 0.85 * ramp(hi - 1.9, hi - 0.7, y));
+      // patches: the closed bank is not a carpet (noise at about 6 m)
+      const patch = fbm(x, z, 6, BANK_SEED + 11);
+      // (on the slip, his grey-green shrubs scattered in loose drifts, a metre or two across: about one candidate in
+      // four, larger)
+      const p = (1 - bb) * (0.8 + 0.2 * ramp(0.3, 0.6, patch)) + bb * 0.26 * (0.25 + 1.5 * ramp(0.4, 0.7, fbm(x, z, 4.5, BANK_SEED + 12)));
+      if (h(x, z, 3) >= p) continue;
+      const size = (0.55 + 0.45 * h(x, z, 4)) * (1 + 0.35 * bb);
+      plant(ctx, [x + nx * 0.15, q.p[1] - 0.1, z + nz * 0.15], size, h(x, z, 5) < 0.9 ? 'shrub' : 'tussock', Math.floor(h(x, z, 6) * 4294967296));
+      count++;
+    }
+  }
+  return count;
 }
