@@ -456,6 +456,22 @@ const hours = Object.fromEntries(
   .room[data-room='wyoming'] .wy-cat__title[data-line][data-wy-ink='dark'] {
     color: #0b0c08;
   }
+  /* (the proxy, November 6) the fire's cue in the ink that holds on the evening's ground (_page.ts cueInk), with that
+     ink's ring where neither ink reaches 4.5:1 by itself; and the rail's inks change over 0.3 s, not in one frame */
+  .room[data-room='wyoming'] .wy-open__call[data-wy-ink='light'] {
+    color: #fdfbf3;
+  }
+  .room[data-room='wyoming'] .wy-open__call[data-wy-ink='light'][data-wy-halo] {
+    text-shadow: 0 0 1px rgb(13 21 25 / 0.9), 0 0 2px rgb(13 21 25 / 0.9), 0 0 4px rgb(13 21 25 / 0.8), 0 0 9px rgb(13 21 25 / 0.4);
+  }
+  .room[data-room='wyoming'] .wy-open__call[data-wy-ink='dark'][data-wy-halo] {
+    text-shadow: 0 0 1px rgb(238 234 222 / 0.94), 0 0 2px rgb(238 234 222 / 0.94), 0 0 4px rgb(238 234 222 / 0.94), 0 0 9px rgb(238 234 222 / 0.42);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .room[data-room='wyoming'] :is(.rail, .chapters) :is(h1, p, li, summary, a, span, time, text) {
+      transition: color 0.3s ease, text-shadow 0.3s ease, fill 0.3s ease;
+    }
+  }
   .room[data-room='wyoming'] .wy-cat__title[data-line][data-wy-halo] {
     text-shadow: 0 0 1px rgb(238 234 222 / 0.94), 0 0 2px rgb(238 234 222 / 0.94), 0 0 2px rgb(238 234 222 / 0.94), 0 0 4px rgb(238 234 222 / 0.94), 0 0 9px rgb(238 234 222 / 0.42);
   }

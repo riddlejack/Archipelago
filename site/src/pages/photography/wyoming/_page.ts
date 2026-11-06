@@ -321,7 +321,7 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
   // evening). The caterpillar's takes its ink from the painted ground under its words at 4.5:1 (at 16 px; the ride's
   // title, at 44 px, takes 3:1): of the light and the dark ink, the one that keeps more contrast on 97% of the pixels
   // (_ink.ts measure: the 3rd and 97th percentiles). Until a strip under it is drawn, the light ink (the plain olive's).
-  const cueEls = [...scroll.querySelectorAll<HTMLElement>('.wy-cat__title')];
+  const cueEls = [...scroll.querySelectorAll<HTMLElement>('.wy-cat__title, [data-wy-call]')];
   const cueSeen = new Map<HTMLElement, Map<number, [number, number]>>();
   const cueInk = (k: number, top: number, h: number, canvas: HTMLCanvasElement): void => {
     for (const el of cueEls) {
@@ -342,7 +342,11 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
       // (shot 13): the cue takes the rail's dark ink always, and where the ground under it is too dark for that ink
       // alone (under 4.5:1 on 97% of its pixels: the bush's shade), the dark ink's pale halo (_ink.ts DARK.halo), as the
       // rail's lines have over the river. ?wycue=old: the lighter or darker of the two inks, at 24 px, as before.
-      if (q.get('wycue') === 'old') el.dataset.wyInk = dark > light ? 'dark' : 'light';
+      // (the proxy, November 6) the fire's cue stands alone in the column's middle on the evening's brown ground, far from
+      // the rail: there it takes whichever ink holds better (the dark one was 1.66:1 there at 17 px), with that ink's
+      // halo where neither reaches 4.5:1. ?firecue=dark: the dark ink, as before
+      if (el.matches('[data-wy-call]')) { if (q.get('firecue') === 'dark') continue; const k = dark >= light ? 'dark' : 'light'; el.dataset.wyInk = k; if ((k === 'dark' ? dark : light) < 4.5) el.dataset.wyHalo = ''; else delete el.dataset.wyHalo; }
+      else if (q.get('wycue') === 'old') el.dataset.wyInk = dark > light ? 'dark' : 'light';
       else { el.dataset.wyInk = 'dark'; if (dark < 4.5) el.dataset.wyHalo = ''; else delete el.dataset.wyHalo; }
       Object.assign(window as unknown as Record<string, unknown>, { __wyCues: cueEls.map((e) => ({ ink: e.dataset.wyInk ?? '', text: e.textContent?.slice(0, 40) })), __wyCueKeeps: { light: +light.toFixed(2), dark: +dark.toFixed(2) } });
     }
@@ -597,7 +601,10 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
         // (site-gi44) the map's halo: one ink for the rail and the card's names while the column is over the river's
         // span: the light while the block's middle is over it, then the dark (the trail's), each ringed by its halo,
         // so a line still over the water or the stones holds by its ring and no line differs from the next
-        if (haloMode === 'map' && at.any) { perLine(false); nameInks(1, at.mid ? 'light' : 'dark'); return at.mid ? 1 : 0; }
+        // (the proxy, November 6) the light ink only while most of the block is over the water itself: its blue-black
+        // ring read as an outline over the bar's pale stones and the trail's dust (laptop scroll 1,600 to 1,950), his
+        // "I really don't like the white text with black outline" (2026-10-29). ?railflip=mid: at the span's middle, as before
+        if (haloMode === 'map' && at.any) { const lit = q.get('railflip') === 'mid' ? at.mid : at.mid && wetShare(b.x, b.y, b.w, b.h) >= 0.6; perLine(false); nameInks(1, lit ? 'light' : 'dark'); return lit ? 1 : 0; }
         const wet = wetShare(b.x, b.y, b.w, b.h);
         perLine(wet > 0 && wet < 1);
         nameInks(wet);
