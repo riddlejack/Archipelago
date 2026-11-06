@@ -31,8 +31,11 @@
 // While it lasts the dogs are busy: a poke on one is absorbed (they are all barking already); one on Jack waits for
 // his camera to be back up. On the run a poked dog barks, whatever its standing act.
 //
-// Pointer or keyboard: each dog answers with its own small act; the musher waves; Jack turns his camera
-// on you and the shutter blinks. With the sound on, each dog's act has its voice and Jack's shutter clicks (November 5,
+// Pointer or keyboard: each dog answers with its own small act; the musher waves; Jack, drawn with his own camera
+// (the Nikon D7500 and its 18-300, _team/sled.ts), turns it on you and fires, and the shutter hands you the frame he
+// took from the front of that sled: a print of his clip of 23 March, 14:30 (abisko-sled-1, the room's own), flashing
+// up above the team for about a second and gone (PRINT). It is drawn in the strip, which holds no photograph, so it
+// never covers one. With the sound on, each dog's act has its voice and Jack's shutter clicks (November 5,
 // 2026: sound/scenes/abisko.ts), from the visitor's own pokes only. Reduced motion and phones: the team standing,
 // fitted to the width.
 //
@@ -46,6 +49,11 @@ import { COATS, Dog, type Gait, type Life } from './_team/dog';
 import { type Pt, type RGBA, TAU, clamp01, grainTile, hash, lerp, parseColor, smooth, softDot } from './_team/ink';
 import { Sled, type JackPose, type MusherPose } from './_team/sled';
 import { cue } from '../../../sound/cue';
+// the frame from the front of the sled: the room's clip of 23 March 2025, 14:30 (pipeline/clips.py's poster of IMG_1333)
+import sledFrameUrl from './_media/abisko-sled-1.poster.jpg?url';
+
+/** The print Jack's shutter hands you: s from the shutter: up from the lens by `up`, held to `hold`, gone by `end`. */
+const PRINT = { up: 0.24, hold: 1.2, end: 1.55, ar: 16 / 9 };
 
 /** Hip stations of the pairs, lead to wheel, in units (withers = 1) behind the lead dog's nose. */
 const PAIR_X = [-1.34, -3.36, -5.38, -7.4];
@@ -166,8 +174,13 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
   const labelOf = (id: FigureId) =>
     id === 'musher' ? 'The musher on the runners: wave' : id === 'jack' ? 'Jack in the sled with his camera: take a picture' : `Sled dog, ${COATS[Number(id.slice(3)) - 1].label}: ${VERB[COATS[Number(id.slice(3)) - 1].action]}`;
   let keysBox: HTMLDivElement | null = null;
+  /** the frame from the sled, fetched once the team is live (the print, PRINT) */
+  let printImg: HTMLImageElement | null = null;
   const ensureKeys = () => {
     if (keysBox) return;
+    printImg = new Image();
+    printImg.decoding = 'async';
+    printImg.src = sledFrameUrl;
     if (!document.getElementById('team-keys-style')) {
       const s = document.createElement('style');
       s.id = 'team-keys-style';
@@ -249,6 +262,8 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
   let nextCamDown = 7;
   const musher: MusherPose = { lean: 0.3, bob: 0, pedal: -1, wave: -1, up: 0, shift: 0, look: 0 };
   const jack: JackPose = { cam: 1, pan: 0, turn: 0, shutter: -1 };
+  /** the print (PRINT): when the shutter fired (the team's clock; −1 none), from where (the lens) to where, strip px */
+  const print = { at: -1, x0: 0, y0: 0, x: 0, y: 0, w: 0, h: 0, want: false };
   const mats = new Map<FigureId, DOMMatrix>();
   const hitPaths = new Map<FigureId, Path2D>();
   const boxes = new Map<FigureId, { x0: number; y0: number; x1: number; y1: number }>();
@@ -723,7 +738,10 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
     jack.cam = still || dt === 0 ? camWant : lerp(jack.cam, camWant, 1 - Math.exp(-dt / 0.18));
     jack.pan = Math.sin(now * 0.7) * 0.8 * jack.cam;
     jack.turn = jt >= 0 ? smooth(jt / 0.15) * smooth((1 - jt) / 0.15) : 0;
+    const wasShut = jack.shutter;
     jack.shutter = jt >= 0 && jt * DUR.jack > 0.5 ? jt * DUR.jack - 0.5 : -1;
+    // the shutter fires: the print comes up from the lens (placed below, once the sled is drawn this frame)
+    if (jack.shutter >= 0 && wasShut < 0 && !still && paint) print.want = true;
     jack.grab = grabK;
     jack.swing = swing;
     jack.jolt = jolt;
@@ -849,6 +867,20 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
       mats.set('jack', sm);
       if (sled.musherHit) hitPaths.set('musher', sled.musherHit);
       if (sled.jackHit) hitPaths.set('jack', sled.jackHit);
+      if (print.want) {
+        // from the lens, to a place above the team (clear of every head) and inside the column
+        print.want = false;
+        const p = sm.transformPoint(new DOMPoint(sled.lens[0], sled.lens[1]));
+        print.x0 = p.x / dpr;
+        print.y0 = p.y / dpr;
+        print.h = Math.max(54, Math.min(H * 0.38, 1.5 * U));
+        print.w = print.h * PRINT.ar;
+        const b = Math.max(3, print.w * 0.035);
+        // (its left edge just behind the lens: ahead of him, clear of the musher behind)
+        print.x = Math.min(cr - print.w / 2 - b - 8, Math.max(cl + print.w / 2 + b + 8, print.x0 + print.w / 2 - 0.25 * U));
+        print.y = Math.max(print.h / 2 + b + 6, gy - 2.2 * U - print.h / 2 - b);
+        print.at = now;
+      }
       // near dogs, and their tugs over them
       for (const i of [6, 4, 2, 0]) {
         const m = dogMat(i);
@@ -981,6 +1013,46 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
       ctx.fill();
     }
     if (!paint) return;
+    // the print his shutter hands you (PRINT): out of the lens with a flash, up above the team, held, and gone
+    const tp = print.at >= 0 ? now - print.at : -1;
+    if (tp >= PRINT.end || still) print.at = -1;
+    else if (tp >= 0) {
+      const e = clamp01(tp / PRINT.up);
+      const go = 1 - (1 - e) ** 3;
+      const pop = e < 1 ? 1 + 0.08 * Math.sin(Math.PI * e) : 1;
+      const out = smooth((tp - PRINT.hold) / (PRINT.end - PRINT.hold));
+      const s = lerp(0.12, 1, go) * pop * (1 - 0.04 * out);
+      const x = lerp(print.x0, print.x, go);
+      const y = lerp(print.y0, print.y, go) - 2 * smooth((tp - PRINT.up) / 0.9) - 9 * out;
+      const a = smooth(tp / 0.05) * (1 - out);
+      // the flash at the lens
+      if (tp < 0.14) {
+        const k = tp / 0.14;
+        ctx.globalAlpha = 0.85 * (1 - k);
+        const rr = (0.16 + 0.3 * k) * U;
+        ctx.drawImage(puffImg, print.x0 - rr, print.y0 - rr, rr * 2, rr * 2);
+        ctx.globalAlpha = 1;
+      }
+      const b = Math.max(3, print.w * 0.035);
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(lerp(-0.22, -0.045, go) + 0.01 * out);
+      ctx.scale(s, s);
+      ctx.globalAlpha = a;
+      ctx.shadowColor = 'rgba(36,52,86,0.3)';
+      ctx.shadowBlur = 12 * dpr * s;
+      ctx.shadowOffsetY = 3 * dpr * s;
+      ctx.fillStyle = '#f8f6f1';
+      ctx.fillRect(-print.w / 2 - b, -print.h / 2 - b, print.w + 2 * b, print.h + 2 * b);
+      ctx.shadowColor = 'transparent';
+      if (printImg?.complete && printImg.naturalWidth) ctx.drawImage(printImg, -print.w / 2, -print.h / 2, print.w, print.h);
+      else {
+        ctx.fillStyle = '#c9d4e4';
+        ctx.fillRect(-print.w / 2, -print.h / 2, print.w, print.h);
+      }
+      ctx.restore();
+      ctx.globalAlpha = 1;
+    }
     ctx.restore();
 
     // --- the keys follow their figures ---
@@ -1028,7 +1100,7 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
       if (!lastSt) return;
       run({ ...lastSt, vh: window.innerHeight, vw: window.innerWidth }, 0, measure());
     },
-    state: () => ({ C, v, facing, speed: Math.abs(v) / U, idle, U, cl, cr, clock, ready, prints: prints.length, pokes: [...pokes.keys()], headMs, launch: launchAt >= 0 ? clock - launchAt : -1, flecks: flecks.length }),
+    state: () => ({ C, v, facing, speed: Math.abs(v) / U, idle, U, cl, cr, clock, ready, prints: prints.length, pokes: [...pokes.keys()], headMs, launch: launchAt >= 0 ? clock - launchAt : -1, flecks: flecks.length, print: print.at >= 0 ? { t: clock - print.at, x: print.x, y: print.y, w: print.w, h: print.h, H } : null }),
   };
   if (manual) (window as unknown as { __team: typeof api }).__team = api;
   // for checking the motion from outside (the captures read it): place, speed, facing
