@@ -37,6 +37,10 @@ export interface Evening {
   /** true: the whole evening to the night under the moon (as first built; the page's ?night=full). Otherwise the
    *  light stops at sunset (the third stop) and holds: none of his photographs is a night one */
   full?: boolean;
+  /** (site-u2c, November 6, 2026) a stretch of the page (CSS px, top and foot) where the evening is held at `stage`
+   *  at most (2 sunset, 1.5 half way to it from the low sun, 1 the low sun), reached over `ramp` px either side of
+   *  each end; the page lays it over the fire's rows of photographs (_page.ts, ?wysun=) */
+  cap?: { y0: number; y1: number; stage: number; ramp: number } | null;
 }
 let evening: Evening | null = null;
 /** The page says where the evening falls and where the fire stands (before the room starts). */
@@ -63,8 +67,15 @@ struct U {
   sun: vec4f,               // toward the sun on the ground: north, east; tan of its height; -
   moon: vec4f,              // the same for the moon; w: its shade's strength
   force: f32, wob: f32, p1: f32, p2: f32,
+  cap: vec4f,               // (site-u2c) the held stretch: top, foot (device px), the stage held at, the ramp
 };
 @group(0) @binding(0) var<uniform> u: U;
+// (site-u2c) the evening held at u.cap.z at most over the page's stretch u.cap.x to u.cap.y (ramped over u.cap.w)
+fn capped(y: f32, s: f32) -> f32 {
+  if (u.cap.w <= 0.0) { return s; }
+  let inside = smoothstep(u.cap.x - u.cap.w, u.cap.x + u.cap.w, y) * (1.0 - smoothstep(u.cap.y - u.cap.w, u.cap.y + u.cap.w, y));
+  return mix(s, min(s, u.cap.z), inside);
+}
 fn h1(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453); }
 fn vn(p: vec2f) -> f32 {
   let i = floor(p); let f = fract(p); let w = f * f * (3.0 - 2.0 * f);
@@ -106,7 +117,7 @@ fn shade(p: vec2f, hp: f32, L: vec2f, tanE: f32, reach: f32, n: i32) -> f32 {
   }
   return occ;
 }
-fn stage(y: f32) -> f32 {
+fn stage0(y: f32) -> f32 {
   if (u.force >= 0.0) { return u.force; }
   let a = u.stopsA;
   if (y <= a.x) { return 0.0; }
@@ -117,6 +128,7 @@ fn stage(y: f32) -> f32 {
   if (y < u.stopE) { return 3.0 + (y - a.w) / (u.stopE - a.w); }
   return 4.0;
 }
+fn stage(y: f32) -> f32 { return capped(y, stage0(y)); }
 // THE BAKE (once a strip, and again when a neighbour arrives; half the pixels each way): what does not change with
 // the clock. r: how much of the low sun's or the moon's light is blocked; g: the fire's light with no flicker (its
 // fall with distance, what blocks it, how the surface faces it), square-root coded; b: the charred bed and the
@@ -174,7 +186,7 @@ fn stage(y: f32) -> f32 {
 const LIGHT_FRAG = COMMON + /* wgsl */ `
 @group(0) @binding(1) var baked: texture_2d<f32>;
 @group(0) @binding(2) var samp: sampler;
-fn stage(y: f32) -> f32 {
+fn stage0(y: f32) -> f32 {
   if (u.force >= 0.0) { return u.force; }
   let a = u.stopsA;
   if (y <= a.x) { return 0.0; }
@@ -185,6 +197,7 @@ fn stage(y: f32) -> f32 {
   if (y < u.stopE) { return 3.0 + (y - a.w) / (u.stopE - a.w); }
   return 4.0;
 }
+fn stage(y: f32) -> f32 { return capped(y, stage0(y)); }
 @fragment fn f(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let G = pos.xy + u.origin;
   let s = stage(G.y);
@@ -367,12 +380,21 @@ export function mountNight(o: NightOptions) {
   const data = new Float32Array(UN);
   interface Held { ubuf: any; bind: any; addBind: any; h: any; up: any; dn: any; baked: any }
   const held = new Map<number, Held>();
-  const stageAt = (y: number): number => {
+  const CAP = ev!.cap && ev!.cap.ramp > 0 ? ev!.cap : null;
+  const sstep = (a: number, b: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const stage0 = (y: number): number => {
     if (FORCE >= 0) return FORCE;
     const s = ev!.stops;
     if (y <= s[0]) return 0;
     for (let i = 1; i < (FULL ? 5 : 3); i++) if (y < s[i]) return i - 1 + (y - s[i - 1]) / (s[i] - s[i - 1]);
     return FULL ? 4 : 2;
+  };
+  // (site-u2c) as the shaders' capped()
+  const stageAt = (y: number): number => {
+    const s = stage0(y);
+    if (!CAP || FORCE >= 0) return s;
+    const inside = sstep(CAP.y0 - CAP.ramp, CAP.y0 + CAP.ramp, y) * (1 - sstep(CAP.y1 - CAP.ramp, CAP.y1 + CAP.ramp, y));
+    return s + (Math.min(s, CAP.stage) - s) * inside;
   };
   // the fire's box on the page (CSS px): the bed, the flames over it, the sparks and the smoke above
   const box = fire ? { x0: fire.x - 2.6 * o.ppm, x1: fire.x + 2.2 * o.ppm, y0: fire.y - 5.4 * o.cosP * o.ppm, y1: fire.y + 0.6 * o.ppm } : null;
@@ -419,6 +441,7 @@ export function mountNight(o: NightOptions) {
     d[20] = sunD[0]; d[21] = sunD[1]; d[22] = Math.tan(SUN.alt * RAD); d[23] = 0;
     d[24] = moonD[0]; d[25] = moonD[1]; d[26] = Math.tan(MOON.alt * RAD); d[27] = 0.9;
     d[28] = FORCE; d[29] = 1; d[30] = FULL ? 0 : 1; d[31] = FIRE_SUN;
+    d[32] = (CAP?.y0 ?? 0) * o.dpr; d[33] = (CAP?.y1 ?? 0) * o.dpr; d[34] = CAP?.stage ?? 2; d[35] = FORCE >= 0 ? 0 : (CAP?.ramp ?? 0) * o.dpr;
     dev.queue.writeBuffer(Hh.ubuf, 0, d);
     const enc = dev.createCommandEncoder();
     if (rebake) {

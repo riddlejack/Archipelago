@@ -272,8 +272,22 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
       const talk = [...scroll.querySelectorAll<HTMLImageElement>('figure.photo img')].filter((i) => /talking with a wrangler/i.test(i.alt)).pop();
       const from = talk ? talk.getBoundingClientRect().bottom + scrollY : top;
       const to = Math.max(from + 0.4 * H, fire.y - 0.12 * H);
+      // (site-u2c, November 6, 2026; TASTE) THE SUNSET UNDER THE FIRE'S PHOTOGRAPHS. The sunset holds to the foot, so
+      // the ground beside and between the eight family photographs of the fire was its full, saturated orange. His
+      // bar for the ground under photographs: "it's not too bright, it's not there's not too much contrast, it's kind
+      // of desaturated" (2026-10-05-holy-cities-review-2:25). ?wysun=half (the default): over the fire's rows the light
+      // is held half way from the low sun to the sunset, full sunset in the open stretches either side (the fire's
+      // clearing, and the foot, where the ending's recording is graded to the sunset); ?wysun=open: the low sun under
+      // the rows, the sunset only in the open stretches; ?wysun=full: the sunset everywhere, as before. Each change
+      // is ramped over a quarter window either side of the rows' edges, by the page's place (no clock).
+      const rows = [...scroll.querySelectorAll<HTMLElement>('#fire figure.photo')].map((f) => f.getBoundingClientRect()).filter((b) => b.height > 0);
+      const sun = q.get('wysun') ?? 'half';
+      const cap = rows.length && (sun === 'half' || sun === 'open')
+        ? { y0: Math.min(...rows.map((b) => b.top)) + scrollY, y1: Math.max(...rows.map((b) => b.bottom)) + scrollY, stage: sun === 'open' ? 1 : 1.5, ramp: 0.25 * H }
+        : null;
+      Object.assign(window as unknown as Record<string, unknown>, { __wySun: { sun, cap } });
       if (q.get('night') === 'full') setEvening({ stops: [top - 3.7 * H, top - 2.7 * H, top - 1.8 * H, top - 0.95 * H, top - 0.2 * H], fire, full: true });
-      else setEvening({ stops: [from, from + (to - from) * 0.5, to, to + 1e6, to + 2e6], fire });
+      else setEvening({ stops: [from, from + (to - from) * 0.5, to, to + 1e6, to + 2e6], fire, cap });
     } else setEvening(null);
   }
   root.dataset.wy = 'loading';
