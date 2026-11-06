@@ -183,8 +183,16 @@ export function addBroadcast(ctx: IslandContext, dress: DressInfo, crowd: CrowdI
   // the intro's film waits for (2.8 s later; orchestrator-5's gate, November 6). Now it is drawn as the scene pass is
   // (no MRT, the same attachments: so the same shaders and pipelines, made once) under a pass of its own
   // (BROADCAST_PASS, three's passId), which keeps its render objects apart.
+  // AT THE SCENE PASS'S DEPTH. three keys a render context by the attachments, the MRT and how deep in render() calls
+  // the draw is, and the scene pass is drawn one call down (from inside the output's quad: RenderPipeline, then
+  // PassNode.updateBefore). Drawn from the top, the picture had a context of its own (in the materials' cache keys), so
+  // each material was built again for it, and each instanced mesh, whose matrices are a buffer named by its node's id,
+  // got shaders of its own: 85 more pipelines at the mount (cd7d5ce1: 293 against 208 with the screens dark). So the
+  // draw is made at SCENE_DEPTH (three's private _callDepth, set for the call and put back).
   target.texture.name = 'output';
   const BROADCAST_PASS = 'broadcast';
+  const SCENE_DEPTH = 1;
+  const depthOf = renderer as unknown as { _callDepth: number };
   // (a float depth texture, as the mirror's: under WebGL2 the multisampled depth is resolved into it, and it must be
   // the 32-bit float buffer renderer.ts makes for reversed-z)
   target.depthTexture = new DepthTexture(W, H);
@@ -401,7 +409,15 @@ export function addBroadcast(ctx: IslandContext, dress: DressInfo, crowd: CrowdI
         renderer.setRenderObjectFunction(((object: Object3D, sc: unknown, camera: unknown, geometry: unknown, material: unknown, group: unknown, lightsNode: unknown, clipping: unknown, passId: string | null) =>
           (base as unknown as (...a: unknown[]) => void).call(renderer, object, sc, camera, geometry, material, group, lightsNode, clipping, passId ? `${BROADCAST_PASS}-${passId}` : BROADCAST_PASS)) as never);
         renderer.autoClear = true;
-        const once = (): void => void renderer.render(scene, cam);
+        const once = (): void => {
+          const depth = depthOf._callDepth;
+          depthOf._callDepth = SCENE_DEPTH - 1;
+          try {
+            renderer.render(scene, cam);
+          } finally {
+            depthOf._callDepth = depth;
+          }
+        };
         // (the crowd's branches left out: their far cards are made for the island's far views, and under these
         // long lenses stood over the heads as big pale flags)
         if (crowd.staticView) crowd.staticView(all ? null : cam, once, noCrowd ? 'none' : false);
