@@ -170,10 +170,17 @@ const BEDS: Record<string, (m: Mix, env: SceneEnv) => IslandSound> = {
 /** THE ZONES (November 6, 2026; scenes/zones.ts): the islands whose beds are laid by where the eye is, from their
  *  fields (tools/sound/island-field.mjs), by default once each passes emitters-check's zones and default-check
  *  (Hallstatt's, Mallorca's and the Vatican's since November 6); ?zones=off plays the one-level bed as it was, for comparing. A zoned island hears
- *  its intro flight from the film's own camera, so FAR's distance is its own. */
+ *  its intro flight from the film's own camera, so FAR's distance is its own (but for FAR_FLIGHT's, below). */
 export const ZONED = new Set(['high-places', 'sand-to-sea', 'holy-cities', 'australia']);
 export const zoned = (env: SceneEnv, id: string) => ZONED.has(id) && !['off', '0'].includes(env.query.get('zones') ?? '');
 const silent: IslandSound = { set() {}, stop() {} };
+/** The zoned islands whose intro flight is still heard through FAR (its distance by the film's progress: a gain and a
+ *  low-pass over the island's sound at its start view) rather than from the film's own camera: the zones' switch apart
+ *  from the flight's, so an island whose flight Jack liked keeps it (sound-islands-2's advice, November 6). */
+export const FAR_FLIGHT = new Set<string>([]);
+/** Whether an island hears its intro flight from the film's own camera (its zones' field's flight): zoned, and not
+ *  one of FAR_FLIGHT. Its scene passes the same to zoneSound (filmEar). */
+export const filmEar = (env: SceneEnv, id: string) => zoned(env, id) && !FAR_FLIGHT.has(id);
 function withEmitters(env: SceneEnv, bed: () => IslandSound, things: () => IslandSound): IslandSound {
   const v = env.query.get('emitters');
   if (v === 'off' || v === '0') return bed();
@@ -210,8 +217,9 @@ export function islandSound(m: Mix, id: string, env: SceneEnv, make: (m: Mix, en
   into.connect(lp).connect(dist).connect(tm.trim);
   const s = make({ ...tm, beds: into }, env);
   const hz = FAR_HZ[id] ?? FAR.hz;
-  // (a zoned island hears its flight from the film's camera: its layers are far, high and dark as the eye is)
-  const own = zoned(env, id);
+  // (a zoned island hears its flight from the film's camera: its layers are far, high and dark as the eye is; one of
+  // FAR_FLIGHT is heard from its start view through FAR, as an island without zones)
+  const own = filmEar(env, id);
   // the wind of altitude, for the flights its bed alone would leave silent at their start (ALOFT)
   let aloft: Bed | null = ALOFT[id] && !own ? wind(c, tm.trim, { strength: 0.45, brightness: 0.3, whistle: 0.25, gustiness: 0.6, seed: 87, level: 0, fadeIn: 0.01 }) : null;
   // (the wind of altitude follows the island's level as the bed does, and its distance)
@@ -265,7 +273,7 @@ export default function islandsScene(m: Mix, env: SceneEnv): Scene {
   let flying = 0;
   const unfollow = () => { clearInterval(introTimer); introTimer = 0; flying++; overrideEar(null); };
   const fly = (id: string) => {
-    if (!zoned(env, id)) return;
+    if (!filmEar(env, id)) return;
     const mine = ++flying;
     void loadField(id).then((f) => {
       if (!f || mine !== flying) return;

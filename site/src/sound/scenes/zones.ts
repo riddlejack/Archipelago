@@ -115,7 +115,9 @@ const TAU = 0.3;
 
 /** An island's zones on its own mix (`m.beds` the island's input). `build` gets the field and a maker of layers and
  *  returns the tick (or null to stay silent). */
-export function zoneSound(m: Mix, id: string, build: (f: Field, layer: (name: string) => ZoneLayer) => Promise<((s: ZoneState) => void) | null>): IslandSound & { ready: Promise<void> } {
+/** `o.filmEar` false: the island's intro flight is heard through FAR from its start view (islands.ts FAR_FLIGHT), so
+ *  under the film the ear stays the island's own camera, not the film's first view. */
+export function zoneSound(m: Mix, id: string, build: (f: Field, layer: (name: string) => ZoneLayer) => Promise<((s: ZoneState) => void) | null>, o: { filmEar?: boolean } = {}): IslandSound & { ready: Promise<void> } {
   const c = m.ctx;
   const out = gainNode(c, 0);
   out.connect(m.beds);
@@ -143,7 +145,7 @@ export function zoneSound(m: Mix, id: string, build: (f: Field, layer: (name: st
     // (under the intro film's still, and as it starts before its camera is ridden, the island's own camera is at the
     // start view, but the film shows the flight's first: the eye is there, so the film starts from quiet)
     const ds = document.documentElement.dataset;
-    const filming = !('live' in ds) && (ds.intro === 'still' || ds.intro === 'play') && !earOverridden();
+    const filming = o.filmEar !== false && !('live' in ds) && (ds.intro === 'still' || ds.intro === 'play') && !earOverridden();
     if (filming || !earFromIsland(e)) {
       // before the island (or its film) gives an eye: the start view, the flight's last (the film's first under it)
       const p = flightEye(field, filming ? 0 : 1);
