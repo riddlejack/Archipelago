@@ -201,6 +201,8 @@ class Rig {
   readonly sphere = new Sphere(new Vector3(), 1.3);
   level = -1;
   phoneShown = true;
+  /** the phone's size as it comes out of the hand (0 to 1) */
+  phoneScale = 1;
 
   constructor(f: FigureFile, levels: Record<string, LevelGeo>, mat: MeshStandardNodeMaterial) {
     this.name = f.name;
@@ -288,7 +290,7 @@ class Rig {
       bone.quaternion.copy(this.Q[b]);
     }
     const ph = this.idx.phone;
-    if (ph !== undefined) this.bones[ph].scale.setScalar(this.phoneShown ? 1 : 1e-4);
+    if (ph !== undefined) this.bones[ph].scale.setScalar(this.phoneShown ? Math.max(1e-4, this.phoneScale) : 1e-4);
     this.sphere.center.copy(this.P[this.idx.pelvis]);
   }
 }
@@ -406,7 +408,8 @@ function solve(r: Rig, p: Pose): void {
   }
   const ph = I.phone;
   if (ph !== undefined) {
-    r.phoneShown = p.phone > 0.35;
+    r.phoneShown = p.phone > 0.15;
+    r.phoneScale = smooth((p.phone - 0.15) / 0.3);
     if (r.phoneShown) {
       r.P[ph].copy(phonePos);
       r.Q[ph].copy(phoneQ);

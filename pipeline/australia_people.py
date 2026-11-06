@@ -329,7 +329,8 @@ def suit_tile(name, mode, top_uv, diffuse, ao, normal):
         shade = np.ones((size, size))
         if ao:
             shade = shade * srgb_to_lin(load_image(ao, size)[..., 0]) ** 0.8
-        if normal:
+        if normal and mode != "top":
+            # (not on a tinted top: MakeHuman's logo is embossed in its normal map)
             shade = shade * shade_from_normal(normal, size)
         # and the weave: the diffuse's fine luminance (radius 2 against radius 10), faint
         L = lum(rgb)
@@ -343,7 +344,7 @@ def suit_tile(name, mode, top_uv, diffuse, ao, normal):
         srgb = a[..., :3]
         nb = box_blur(srgb, 18)
         off = np.abs(srgb - nb).max(-1)
-        logo = (box_blur((off > 0.09).astype(np.float32), 4) > 0.02) & mask
+        logo = (box_blur((off > 0.06).astype(np.float32), 5) > 0.02) & mask
         keep = (~logo & mask).astype(np.float64)
         r = 14
         for _ in range(3):
