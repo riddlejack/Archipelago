@@ -206,7 +206,7 @@ async function spot(ev, id, c, y, look, secs = 4) {
   return { I: L.I, M: L.M, z: await zonesOf(ev, id) };
 }
 const lay = (z, k) => z?.layers?.[k]?.g ?? 0;
-const ZONED_IDS = ['high-places'];
+const ZONED_IDS = ['high-places', 'sand-to-sea'];
 
 if (!only || only.test('zones-hallstatt')) {
   const id = 'high-places', F = fieldOf(id);
@@ -262,6 +262,53 @@ if (!only || only.test('zones-hallstatt')) {
   await b.close();
 }
 
+// Mallorca's cape (scenes/mallorca-zones.ts): the spots found in its field, their ground read from the island.
+const groundOf = (ev, cells) => ev(`(() => { const c = __island.handle.ctx; return ${JSON.stringify(cells.map((q) => [q.x, q.z]))}.map(([x, z]) => c.heightAt(x, z)); })()`);
+if (!only || only.test('zones-mallorca')) {
+  const id = 'sand-to-sea', F = fieldOf(id);
+  const old = await bedOf(id, '&zones=off');
+  const { b, ev } = await open(id, '&zones=on');
+  await sleep(4000);
+  const S0 = await measure(ev, 8), z0 = await zonesOf(ev, id);
+  console.log(`mallorca zones: start view ${r1(S0.I)} LUFS (the bed as it was ${r1(old)}); ${JSON.stringify(z0?.at)} ${JSON.stringify(z0?.sea)} ${JSON.stringify(z0?.layers)}`);
+  check('zones-mall', 'the start view as the bed was (within 2 dB)', Math.abs(S0.I - old) <= 2, `${r1(S0.I - old)} dB`);
+  // candidates by the field, then by their ground
+  const pick = async (want, score) => {
+    const cs = []; for (let j = 3; j < F.h.nz - 3; j += 2) for (let i = 3; i < F.h.nx - 3; i += 2) { const c = F.cell(i, j); if (want(c)) cs.push(c); }
+    const g = await groundOf(ev, cs); let top = null, sc = -Infinity;
+    cs.forEach((c, k) => { const v = score({ ...c, g: g[k] }); if (v != null && v > sc) { sc = v; top = { ...c, g: g[k] }; } });
+    return top;
+  };
+  const brink = await pick((c) => c.shore > 0 && c.shore < 150, (c) => (c.g > 100 ? -c.shore : null));
+  const hill = await pick((c) => c.shore > 120 && c.canopy > 0.6, (c) => (c.g > 120 ? c.shore + c.g : null));
+  const rock = await pick((c) => c.shore > 60 && c.canopy < 0.05, (c) => (c.g > 60 ? c.shore : null));
+  const foot = await pick((c) => c.shore > -8 && c.shore < 2, (c) => (c.g < 6 ? -Math.abs(c.shore + 2) : null));
+  const sea = F.best((c) => (c.shore < -150 ? -c.shore : null), 6);
+  const at = async (c, y, look) => { const r = await spot(ev, id, c, y, look); r.c = c; return r; };
+  const toSea = (c) => { const e = 4; const gx = F.cell(Math.round((c.x - F.h.x0) / F.h.cell) + 1, Math.round((c.z - F.h.z0) / F.h.cell)).shore - F.cell(Math.round((c.x - F.h.x0) / F.h.cell) - 1, Math.round((c.z - F.h.z0) / F.h.cell)).shore;
+    const gz = F.cell(Math.round((c.x - F.h.x0) / F.h.cell), Math.round((c.z - F.h.z0) / F.h.cell) + 1).shore - F.cell(Math.round((c.x - F.h.x0) / F.h.cell), Math.round((c.z - F.h.z0) / F.h.cell) - 1).shore; const l = Math.hypot(gx, gz) || 1; return [c.x - gx / l * 100 * e, 0, c.z - gz / l * 100 * e]; };
+  const H = await at(hill, 2), K = await at(rock, 2), Bk = await at(brink, 2, toSea(brink)), Ft = await at(foot, 2, toSea(foot)), O = await at(sea, 4);
+  const U = await at(hill, 900);
+  const sh = (r) => `${r1(r.I - S0.I)} dB; ${JSON.stringify({ c: [Math.round(r.c.x), Math.round(r.c.g ?? 0), Math.round(r.c.z)], sea: r.z?.sea, at: r.z?.at })}`;
+  check('zones-mall', 'on the hill in the maquis: the brush, the sea behind the brink (hidden over seen)', lay(H.z, 'brush') > 0.2 && lay(H.z, 'sea behind') > lay(H.z, 'sea'), `brush ${lay(H.z, 'brush')}, sea ${lay(H.z, 'sea')} / behind ${lay(H.z, 'sea behind')}; ${sh(H)}`);
+  check('zones-mall', 'in the maquis against on bare rock: the brush 2x or more', lay(H.z, 'brush') > 2 * lay(K.z, 'brush'), `${lay(H.z, 'brush')} against ${lay(K.z, 'brush')}; rock ${sh(K)}`);
+  check('zones-mall', 'at the brink, looking down: the surf in view, 3 dB or more over the hill', lay(Bk.z, 'sea') > lay(Bk.z, 'sea behind') && Bk.I - H.I >= 3, `${r1(Bk.I - H.I)} dB over the hill; sea ${lay(Bk.z, 'sea')} / behind ${lay(Bk.z, 'sea behind')}; ${sh(Bk)}`);
+  check('zones-mall', 'at the cliff foot: the wash close, the wind in the lee, louder than the hill', lay(Ft.z, 'wash') > 0.15 && lay(Ft.z, 'air') < lay(H.z, 'air') && Ft.I > H.I, `wash ${lay(Ft.z, 'wash')}, air ${lay(Ft.z, 'air')} (hill ${lay(H.z, 'air')}); ${sh(Ft)}`);
+  check('zones-mall', 'out on the open sea: no wash, the surf fainter than at the brink (6 dB or more)', lay(O.z, 'wash') < 0.01 && O.I < Bk.I - 6, `${r1(O.I - Bk.I)} dB from the brink; ${sh(O)}`);
+  check('zones-mall', '900 m up: the wind of altitude, the cape faint', lay(U.z, 'high') > 0.2 && lay(U.z, 'brush') < 0.01 && lay(U.z, 'wash') < 0.01, `high ${lay(U.z, 'high')}, brush ${lay(U.z, 'brush')}`);
+  // directional: at the brink, looking along the cliff, the surf from its side
+  {
+    const [tx, , tz] = toSea(brink), dx = tx - brink.x, dz = tz - brink.z, l = Math.hypot(dx, dz);
+    await pose(ev, [brink.x, brink.g + 2, brink.z], [brink.x - dz / l * 50, brink.g, brink.z + dx / l * 50], -4);
+    await sleep(2500);
+    const z = await zonesOf(ev, id);
+    check('zones-mall', 'at the brink, looking along the cliff: the surf from the sea\'s side (pan 0.4 or more)', Math.abs(z.layers.sea.pan) >= 0.4, `pan ${z.layers.sea.pan}`);
+  }
+  const zc = await zonesOf(ev, id);
+  if (zc) costs.push([`${id} zones`, zc.cost]);
+  await b.close();
+}
+
 // ---- THE INTRO FLIGHTS HEARD (Q8; November 6): a zoned island's film heard from its own camera (scenes/islands.ts
 // fly). The page opened with ?intro=film, the mix captured from the film's still (before it plays) to 3 s after live,
 // its momentary loudness (400 ms) read by ffmpeg each 0.1 s and laid on the page's clock: the flight's first second
@@ -311,7 +358,7 @@ window.__phases = []; document.addEventListener('readystatechange', () => { if (
   const over = (a, z) => { const v = Ms.filter(([t]) => t >= a && t < z).map(([, m]) => 10 ** (m / 10)); return v.length ? 10 * Math.log10(v.reduce((x, y) => x + y, 0) / v.length) : -70; };
   return { ...r, Ms, over };
 }
-for (const island of ['high-places']) {
+for (const island of ZONED_IDS) {
   if (only && !only.test(`intro-${island}`)) continue;
   const F = await flight(island);
   if (F.play == null || F.live == null) { check('intro', `${island}: the film played`, false, JSON.stringify({ play: F.play, live: F.live })); continue; }

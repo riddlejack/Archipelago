@@ -437,7 +437,7 @@ async function islandTeamCheck(p) {
 // 3. the twelve places, each reached by its address
 const ISLAND = (id) => ({ name: `island ${id}`, url: `/lab/islands/?island=${id}`, ready: `document.documentElement.dataset.island === ${JSON.stringify(id)} && 'live' in document.documentElement.dataset`, at: [['start view', null, null, 'bed']] });
 const PLACES = [
-  { ...ISLAND('sand-to-sea'), recordings: true },
+  { ...ISLAND('sand-to-sea'), recordings: true, pose: true, debug: '__soundZones' },
   { ...ISLAND('abisko'), team: true },
   { ...ISLAND('high-places'), recordings: true, pose: true, debug: '__soundZones' },
   { ...ISLAND('australia') },
