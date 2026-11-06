@@ -40,6 +40,9 @@ import { ARRAKIS_FILES, ARRAKIS_SEA } from './arrakis';
 import { LAKE, SHORE } from './elevation';
 import { alongside } from './emitters';
 import { hallstattBoat } from './hallstatt-boat';
+import { hallstattZones } from './hallstatt-zones';
+import { flightEye, loadField } from './zones';
+import { overrideEar, setEar } from '../space';
 import { HOLY_MIX, vaticanSquare } from './holy-cities';
 import { wyomingIsland } from './wyoming';
 import { wyomingEmitters } from './wyoming-emitters';
@@ -154,11 +157,17 @@ export function vaticanIsland(m: Mix, o: { chant?: AudioBuffer | null; crowd?: A
 const BEDS: Record<string, (m: Mix, env: SceneEnv) => IslandSound> = {
   'sand-to-sea': (m) => mallorcaIsland(m),
   abisko: (m, env) => abiskoIsland(m, (env.picks.abisko as IslandBedKind) ?? ISLANDS_DEFAULT.abisko),
-  'high-places': (m, env) => withEmitters(env, () => hallstattIsland(m), () => hallstattBoat(m)),
+  'high-places': (m, env) => withEmitters(env, () => zoned(env, 'high-places') ? hallstattZones(m, env) : hallstattIsland(m), () => hallstattBoat(m)),
   australia: (m) => australiaIsland(m),
   'holy-cities': (m) => vaticanIsland(m),
   wyoming: (m, env) => withEmitters(env, () => wyomingIsland(m, env), () => wyomingEmitters(m, env)),
 };
+/** THE ZONES (November 6, 2026; scenes/zones.ts): the islands whose beds are laid by where the eye is, from their
+ *  fields (tools/sound/island-field.mjs). ?zones=on lays them (opt-in until checked; then ?zones=off will play the
+ *  one-level bed as it was, for comparing). A zoned island hears its intro flight from the film's own camera, so FAR's distance is its own. */
+export const ZONED = new Set(['high-places']);
+// (opt-in with ?zones=on until each island's zones pass emitters-check and default-check; then the default)
+export const zoned = (env: SceneEnv, id: string) => ZONED.has(id) && env.query.get('zones') === 'on';
 function withEmitters(env: SceneEnv, bed: () => IslandSound, things: () => IslandSound): IslandSound {
   const v = env.query.get('emitters');
   if (v === 'off' || v === '0') return bed();
@@ -195,15 +204,17 @@ export function islandSound(m: Mix, id: string, env: SceneEnv, make: (m: Mix, en
   into.connect(lp).connect(dist).connect(tm.trim);
   const s = make({ ...tm, beds: into }, env);
   const hz = FAR_HZ[id] ?? FAR.hz;
+  // (a zoned island hears its flight from the film's camera: its layers are far, high and dark as the eye is)
+  const own = zoned(env, id);
   // the wind of altitude, for the flights its bed alone would leave silent at their start (ALOFT)
-  let aloft: Bed | null = ALOFT[id] ? wind(c, tm.trim, { strength: 0.45, brightness: 0.3, whistle: 0.25, gustiness: 0.6, seed: 87, level: 0, fadeIn: 0.01 }) : null;
+  let aloft: Bed | null = ALOFT[id] && !own ? wind(c, tm.trim, { strength: 0.45, brightness: 0.3, whistle: 0.25, gustiness: 0.6, seed: 87, level: 0, fadeIn: 0.01 }) : null;
   // (the wind of altitude follows the island's level as the bed does, and its distance)
   let level = 1, high = 0;
   const lift = (sec: number) => { if (aloft) aloft.set(ALOFT[id] * high * level, sec); };
   return {
     set: (v, sec = 1) => { s.set(v, sec); level = v; lift(sec); },
     far(d, sec = 0.15) {
-      const k = Math.max(0, Math.min(1, d)), t = c.currentTime, tau = Math.max(0.01, sec) / 3;
+      const k = own ? 0 : Math.max(0, Math.min(1, d)), t = c.currentTime, tau = Math.max(0.01, sec) / 3;
       dist.gain.cancelScheduledValues(t);
       dist.gain.setTargetAtTime(10 ** ((FAR.db * k) / 20), t, tau);
       lp.frequency.cancelScheduledValues(t);
@@ -244,7 +255,22 @@ export default function islandsScene(m: Mix, env: SceneEnv): Scene {
     const p = introProgress() ?? (performance.now() - wall) / 4000;
     current.s.far(farAt(p), 0.3);
   };
-  const unfollow = () => { clearInterval(introTimer); introTimer = 0; };
+  // (a zoned island's ear rides the film's camera while it plays: the field's flight at the film's progress)
+  let flying = 0;
+  const unfollow = () => { clearInterval(introTimer); introTimer = 0; flying++; overrideEar(null); };
+  const fly = (id: string) => {
+    if (!zoned(env, id)) return;
+    const mine = ++flying;
+    void loadField(id).then((f) => {
+      if (!f || mine !== flying) return;
+      overrideEar((e) => {
+        const q = flightEye(f, introProgress() ?? (performance.now() - wall) / 4000);
+        if (!q) return false;
+        setEar(e, q, q[3]);
+        return true;
+      });
+    });
+  };
 
   const sync = () => {
     const id = html.dataset.island ?? '';
@@ -264,6 +290,7 @@ export default function islandsScene(m: Mix, env: SceneEnv): Scene {
       wall = performance.now();
       current.s.far(farAt(introProgress() ?? 0), 0.05);
       unfollow();
+      fly(id);
       introTimer = window.setInterval(follow, 100);
     } else if (current && intro !== 'play' && (live || heard)) {
       // the flight landed, was skipped or held at its last frame (or there was none): near, over the hand-over
