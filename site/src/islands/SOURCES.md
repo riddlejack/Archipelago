@@ -243,3 +243,10 @@ On by default (`site/src/sound/scenes/australia-zones.ts`, laid by where the eye
 
 - "Waves Close-Up" by SKrafft (https://freesound.org/s/681374/), CC0 1.0: the swash at the waterline (Mallorca's, above).
 - "Wind in the bush, Kitt Peak" by felix.blume (https://freesound.org/s/135193/), CC0 1.0: the wind high over the island (Wyoming's, above).
+
+## Hallstatt and Mallorca islands, the sound's fixes (appended by the zones-fixes thread, November 6, 2026)
+
+Logged with the cuts in `site/public/_sound/CREDITS.md`.
+
+- Hallstatt: "Birds_at_Dawn_Central-Europe-Springtime" by kyuke (https://freesound.org/s/740989/), CC0 1.0: the dawn chorus in the trees and from the shores, in place of "Lake_Ambience_Forest_XY90" (a June afternoon whose leaves moved all through it). The bells ("civenna bell.wav", above) now strike each hour the island's morning passes, as many strokes as the hour.
+- Mallorca: the gulls' calls, from herring gulls (the yellow-legged gull's nearest kin; none of the yellow-legged under an open licence was found): "Herring Gull passing over roof" by genghisattenborough (https://freesound.org/s/744592/), "Herring Gull 1.wav" (https://freesound.org/s/538016/) and "Herring Gull 2.wav" (https://freesound.org/s/538015/) by Canardo55, all CC0 1.0; their wingbeats from "ravenflyby.aif" by JamesOC (https://freesound.org/s/86883/), CC0 1.0 (the Australia room's cut). Under the water, the reef's crackle is synthesized (no recording).

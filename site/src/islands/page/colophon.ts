@@ -279,6 +279,40 @@ export const COLOPHON: Group[] = [
         licenceUrl: CC0,
         changes: 'The waves on the rocks at the cliff foot, heard only near it: cut and looped.',
       },
+      // The gulls' calls (site/src/sound/scenes/mallorca-gulls.ts; November 6, 2026, zones-fixes): herring gulls, the
+      // yellow-legged gull's nearest kin, logged in site/public/_sound/CREDITS.md and SOURCES.md.
+      {
+        work: 'Herring Gull passing over roof',
+        workUrl: 'https://freesound.org/s/744592/',
+        by: 'genghisattenborough',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'Five flight calls cut, each played from the gull that gives it as it flies, a little lower in pitch.',
+      },
+      {
+        work: 'Herring Gull 1.wav',
+        workUrl: 'https://freesound.org/s/538016/',
+        by: 'Canardo55',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'A call and a long call cut, each played from the gull that gives it, a little lower in pitch.',
+      },
+      {
+        work: 'Herring Gull 2.wav',
+        workUrl: 'https://freesound.org/s/538015/',
+        by: 'Canardo55',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'Two calls, three mews and a long call cut, each played from the gull that gives it, a little lower in pitch.',
+      },
+      {
+        work: 'ravenflyby.aif',
+        workUrl: 'https://freesound.org/s/86883/',
+        by: 'JamesOC',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'Single wingbeats (the Australia room\'s cut), heard from a gull flying close by.',
+      },
     ],
     refs: [
       'NOAA\'s solar position formulas, for the records\' instants',
@@ -374,12 +408,12 @@ export const COLOPHON: Group[] = [
       // The island's ground of sound by where the eye is (site/src/sound/scenes/hallstatt-zones.ts; November 6, 2026),
       // logged in site/public/_sound/CREDITS.md and SOURCES.md.
       {
-        work: 'Lake_Ambience_Forest_XY90',
-        workUrl: 'https://freesound.org/s/814217/',
-        by: 'mk-audio',
+        work: 'Birds_at_Dawn_Central-Europe-Springtime',
+        workUrl: 'https://freesound.org/s/740989/',
+        by: 'kyuke',
         licence: 'CC0 1.0',
         licenceUrl: CC0,
-        changes: 'The shore\'s birds and leaves, all round in the trees and from the nearest shore over the water: its steadiest minute cut, high-passed and looped.',
+        changes: 'The dawn chorus, all round in the trees and from the nearest shore over the water, fainter the higher and the farther off: 90 s cut from it, high-passed and looped.',
       },
       {
         work: 'Dawn Chorus at a Lakeside Marina Germany',
@@ -403,7 +437,7 @@ export const COLOPHON: Group[] = [
         by: 'volivieri',
         licence: 'CC BY 4.0',
         licenceUrl: CC_BY,
-        changes: 'The hour struck at 07:00 from the lakefront\'s tower and Maria am Berg\'s, fainter and duller the farther off: the seven strokes cut, high-passed and made mono; the second tower\'s played a little lower and later.',
+        changes: 'The hour struck from the lakefront\'s tower and Maria am Berg\'s each time the island\'s morning passes one, fainter and duller the farther off: the seven strokes cut, high-passed and made mono, and laid as many as the hour; the second tower\'s played a little lower and later.',
       },
     ],
     refs: [
