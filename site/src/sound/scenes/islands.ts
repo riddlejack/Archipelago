@@ -36,17 +36,19 @@ import { biquad, gainNode } from '../synth';
 import { fetchedLayer, loopRecording, recording, type Layer } from '../recorded';
 import { distantIce, iceCrack, whoosh, type CrackKind } from '../shots';
 import { prefetchTeamStart, teamStart } from '../team-start';
+import { logToy } from '../takes';
 import { ARRAKIS_FILES, ARRAKIS_SEA } from './arrakis';
 import { LAKE, SHORE } from './elevation';
 import { alongside, switchedOff } from './emitters';
 import { hallstattBoat } from './hallstatt-boat';
+import { abiskoCrack, abiskoZones } from './abisko-zones';
 import { hallstattZones } from './hallstatt-zones';
 import { mallorcaGulls } from './mallorca-gulls';
 import { mallorcaZones } from './mallorca-zones';
 import { vaticanZones } from './vatican-zones';
 import { australiaZones } from './australia-zones';
 import { flightEye, loadField } from './zones';
-import { overrideEar, setEar } from '../space';
+import { ear, earFromIsland, overrideEar, setEar } from '../space';
 import { HOLY_MIX, vaticanSquare } from './holy-cities';
 import { wyomingIsland } from './wyoming';
 import { wyomingEmitters } from './wyoming-emitters';
@@ -159,9 +161,8 @@ export function vaticanIsland(m: Mix, o: { chant?: AudioBuffer | null; crowd?: A
  *  elk (wyoming-emitters.ts). ?emitters=off leaves them out (the bed as before); ?emitters=solo, for the checks
  *  (tools/sound/emitters-check.mjs), plays them without the bed, so their own level can be measured. */
 const BEDS: Record<string, (m: Mix, env: SceneEnv) => IslandSound> = {
-  // (Mallorca's gulls call from where they fly, as emitters: mallorca-gulls.ts; ?gullcalls=0 leaves them out)
   'sand-to-sea': (m, env) => withEmitters(env, () => zoned(env, 'sand-to-sea') ? mallorcaZones(m) : mallorcaIsland(m), () => (switchedOff(env.query, 'gullcalls') ? silent : mallorcaGulls(m))),
-  abisko: (m, env) => abiskoIsland(m, (env.picks.abisko as IslandBedKind) ?? ISLANDS_DEFAULT.abisko),
+  abisko: (m, env) => zoned(env, 'abisko') ? abiskoZones(m, (env.picks.abisko as IslandBedKind) ?? ISLANDS_DEFAULT.abisko, {}, { teamVoices: !['0', 'off'].includes(env.query.get('teamvoices') ?? '') && !['0', 'off'].includes(env.query.get('emitters') ?? '') }) : abiskoIsland(m, (env.picks.abisko as IslandBedKind) ?? ISLANDS_DEFAULT.abisko),
   'high-places': (m, env) => withEmitters(env, () => zoned(env, 'high-places') ? hallstattZones(m, env) : hallstattIsland(m), () => hallstattBoat(m)),
   australia: (m, env) => zoned(env, 'australia') ? australiaZones(m) : australiaIsland(m),
   'holy-cities': (m, env) => zoned(env, 'holy-cities') ? vaticanZones(m) : vaticanIsland(m),
@@ -171,13 +172,13 @@ const BEDS: Record<string, (m: Mix, env: SceneEnv) => IslandSound> = {
  *  fields (tools/sound/island-field.mjs), by default once each passes emitters-check's zones and default-check
  *  (Hallstatt's, Mallorca's and the Vatican's since November 6); ?zones=off plays the one-level bed as it was, for comparing. A zoned island hears
  *  its intro flight from the film's own camera, so FAR's distance is its own (but for FAR_FLIGHT's, below). */
-export const ZONED = new Set(['high-places', 'sand-to-sea', 'holy-cities', 'australia']);
+export const ZONED = new Set(['high-places', 'sand-to-sea', 'holy-cities', 'australia', 'abisko']);
 export const zoned = (env: SceneEnv, id: string) => ZONED.has(id) && !['off', '0'].includes(env.query.get('zones') ?? '');
 const silent: IslandSound = { set() {}, stop() {} };
 /** The zoned islands whose intro flight is still heard through FAR (its distance by the film's progress: a gain and a
  *  low-pass over the island's sound at its start view) rather than from the film's own camera: the zones' switch apart
  *  from the flight's, so an island whose flight Jack liked keeps it (sound-islands-2's advice, November 6). */
-export const FAR_FLIGHT = new Set<string>([]);
+export const FAR_FLIGHT = new Set<string>(['abisko']);
 /** Whether an island hears its intro flight from the film's own camera (its zones' field's flight): zoned, and not
  *  one of FAR_FLIGHT. Its scene passes the same to zoneSound (filmEar). */
 export const filmEar = (env: SceneEnv, id: string) => zoned(env, id) && !FAR_FLIGHT.has(id);
@@ -340,6 +341,7 @@ export default function islandsScene(m: Mix, env: SceneEnv): Scene {
   sync();
 
   let crackAt = 0;
+  const crackEar = ear();
   return {
     cue(name: string, d: CueDetail) {
       if (name === 'island-team') {
@@ -351,9 +353,16 @@ export default function islandsScene(m: Mix, env: SceneEnv): Scene {
       const t = m.ctx.currentTime;
       if (t - crackAt < 0.15) return;
       crackAt = t;
-      const pan = Math.max(-0.8, Math.min(0.8, (Number(d.x ?? innerWidth / 2) / innerWidth) * 2 - 1));
+      let pan = Math.max(-0.8, Math.min(0.8, (Number(d.x ?? innerWidth / 2) / innerWidth) * 2 - 1)), gain = 1;
+      // (zoned, the crack is heard from where the click landed: by its distance from the eye and its bearing;
+      // abisko-zones.ts CRACK)
+      if (zoned(env, 'abisko') && d.px !== undefined && earFromIsland(crackEar)) {
+        const at = abiskoCrack(crackEar, Number(d.px), Number(d.py), Number(d.pz));
+        pan = at.pan; gain = at.gain;
+        logToy({ name: 'island-ice', kind: `crack ${Math.round(at.d)} m, pan ${pan.toFixed(2)}`, take: 0, at: t, gain });
+      }
       const kind = (env.picks.crack as CrackKind) ?? ISLANDS_DEFAULT.crack;
-      iceCrack(m.ctx, m.fx, m.wet, t + 0.005, { kind, strength: 0.85, pan, seed: Math.floor(Math.random() * 1e6) });
+      iceCrack(m.ctx, m.fx, m.wet, t + 0.005, { kind, strength: 0.85, pan, gain, seed: Math.floor(Math.random() * 1e6) });
     },
     stop() { mo.disconnect(); unfollow(); clearInterval(descentTimer); current?.s.stop(0.3); },
   };

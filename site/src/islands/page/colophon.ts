@@ -153,6 +153,24 @@ export const COLOPHON: Group[] = [
         changes:
           'The lake\'s snow cover on Torneträsk on the grown cuts: band 4 converted to snow cover, the vehicle tracks and 25 m along every shore taken out and filled from the ice around them.',
       },
+      // The island's sound by where the eye is (site/src/sound/scenes/abisko-zones.ts; November 6, 2026), logged in
+      // site/public/_sound/CREDITS.md.
+      {
+        work: 'Wind in Pine Trees, Soft Rustle, Slaley Forest, ORTF Stereo',
+        workUrl: 'https://freesound.org/s/849627/',
+        by: 'Hear_it_use_it',
+        licence: 'CC BY 4.0',
+        licenceUrl: CC_BY,
+        changes: 'The wind in the pine at the vantage and in the shore\'s scrub pines, louder close to them and heard from where they stand: 64 s cut from it, high-passed and looped.',
+      },
+      {
+        work: 'Wind in the bush, Kitt Peak',
+        workUrl: 'https://freesound.org/s/135193/',
+        by: 'felix.blume',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'The open wind, heard high over the island: 40 s cut from it, high-passed and looped.',
+      },
     ],
     refs: [HEITZ_NEYRET],
   },

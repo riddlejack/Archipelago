@@ -242,6 +242,12 @@ On by default (`site/src/sound/scenes/mallorca-zones.ts`, laid by where the eye 
 On by default (`site/src/sound/scenes/australia-zones.ts`, laid by where the eye is over `site/public/_sound/australia-field.bin`; `?zones=off` plays the one-level bed as it was). The surf (Jack's pick A), the heath's breeze, the onshore air and the stacks' booms are synthesized.
 
 - "Waves Close-Up" by SKrafft (https://freesound.org/s/681374/), CC0 1.0: the swash at the waterline (Mallorca's, above).
+
+## Abisko island, the sound (appended by the sound-islands-b thread, November 6, 2026)
+
+On by default (`site/src/sound/scenes/abisko-zones.ts`, laid by where the eye is over `site/public/_sound/abisko-field.bin`; `?zones=off` plays the one-level bed as it was, `?teamvoices=0` leaves the resting team silent). Logged with the cuts in `site/public/_sound/CREDITS.md`. The wind, the snow and the far ice are synthesized (Jack's pick A); the team's voices are the room's (`abisko-dogs-bank.m4a`, credited above).
+
+- "Wind in Pine Trees, Soft Rustle, Slaley Forest, ORTF Stereo" by Hear_it_use_it (https://freesound.org/s/849627/), CC BY 4.0: the wind in the pine and the scrub pines. 64 s cut (96 to 160 s), high-passed at 100 Hz, peak to -1 dBFS, looped.
 - "Wind in the bush, Kitt Peak" by felix.blume (https://freesound.org/s/135193/), CC0 1.0: the wind high over the island (Wyoming's, above).
 
 ## Hallstatt and Mallorca islands, the sound's fixes (appended by the zones-fixes thread, November 6, 2026)

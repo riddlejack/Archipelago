@@ -24,7 +24,7 @@ export const LOAD: Record<IslandId, (q: URLSearchParams) => Promise<Woken>> = {
         handle.onPick((e) => {
           // (the crack's sound: sound/scenes/islands.ts, when the click landed on the ice)
           if (e.type === 'up' && def.abisko.click(e.point)) {
-            cue('island-ice', { x: e.client[0] });
+            cue('island-ice', { x: e.client[0], px: e.point?.x, py: e.point?.y, pz: e.point?.z });
             // the click sent the sled team: it gets up barking (sound/team-start.ts)
             const team = def.abisko.teamSent();
             if (team) cue('island-team', { metres: team.metres, pan: team.pan, t0: performance.now() });
