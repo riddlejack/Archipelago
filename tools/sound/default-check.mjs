@@ -18,7 +18,13 @@
 // The rooms' toys (November 5, night), checked within their places: Abisko's team hovered (each dog's voice for its act,
 // never the same take twice in a row, Jack's shutter 0.5 s on, a little over the bed; ?poke= silent); Australia's gull
 // (the ghost's toss silent, the visitor's corn ticking as it lands, the pecks, the wingbeats when clicked); Abisko's
-// island (a click on the ice sends the team barking, under the crack).
+// island (a click on the ice sends the team barking, under the crack). November 6: Abisko's room team set off by a scroll
+// from its stand (barks and yips, runners and paws, over the day's bed), the gull's caw as seed brings it back (alone,
+// the beds muted), the library's lamps clicking under a hand (spaced, capped, a few dB over the library; the room's
+// own filling silent), Abisko's whiteout without its rush; the gull's margin over the surf from its own stretches
+// against a 10 s bed (site-m4f).
+// The trip (November 6): from each room to another island's room by the site bar, the room's sound out within 150 ms,
+// the island's in at the common level and falling over the film's last third, back on Escape, the next room running.
 // Prints a line a check, and a table of the places' levels.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -56,6 +62,13 @@ const scroll = (dy) => page.send('Input.synthesizeScrollGesture', { x: W * 0.7, 
 const results = [];
 const check = (where, what, ok, detail = '') => { results.push(ok); console.log(`${ok ? 'ok  ' : 'FAIL'} ${where.padEnd(18)} ${what}${detail ? `  (${detail})` : ''}`); };
 const state = () => ev(`window.__sound ? window.__sound.state() : null`);
+/** Go to `url` and wait for its page (the old one marked first: a navigation to the address already open reloads it,
+ *  and a wait on the old page's globals would pass at once) */
+const goto = async (url, ready, ms = 120000) => {
+  await ev('window.__leaving = true');
+  await page.send('Page.navigate', { url });
+  await waitFor(`!window.__leaving && ${ready}`, ms).catch(() => {});
+};
 const fetched = () => ev(`performance.getEntriesByType('resource').filter((e) => e.name.includes('/_sound/')).length`);
 const speakerOn = () => ev(`(() => { const b = document.querySelector('.sound-toggle'); return b ? b.getAttribute('aria-pressed') : null; })()`);
 /** A point on the page's own ground: nothing a click would act on (a photograph, a link, a control, words). */
@@ -70,8 +83,8 @@ const neutral = () => ev(`(() => {
 
 /** Start tapping the mix's end (the limiter) for `s` seconds once the context runs: window.__cap resolves to the
  *  PCM (16-bit stereo, base64) and its rate. Started without awaiting, so the page can be played meanwhile. */
-const startCapture = (s) => ev(`(() => {
-  const m = window.__sound && window.__sound.mix();
+const startCapture = (s, mixOf = 'window.__sound && window.__sound.mix()') => ev(`(() => {
+  const m = ${mixOf};
   if (!m) { window.__cap = Promise.resolve(null); return false; }
   const c = m.ctx;
   window.__cap = (async () => {
@@ -190,6 +203,11 @@ const noRepeat = (entries) => {
   }
   return true;
 };
+/** The median momentary (400 ms) of a capture, from its first 0.4 s on. */
+const medM = (L) => { const v = L.Ms.filter(([t]) => t >= 0.4).map(([, m]) => m).sort((a, b) => a - b); return v.length ? v[v.length >> 1] : -Infinity; };
+/** The place's beds bus muted (or back), so a capture holds the visitor's sounds alone at the mix's end (their level
+ *  set against the bed's own capture, as emitters-check.mjs's ?emitters=solo does for the islands). */
+const muteBeds = (mute) => ev(`(() => { const m = window.__sound.mix(); if (${mute}) { if (m.__bedsWas === undefined) m.__bedsWas = m.beds.gain.value; m.beds.gain.value = 0; } else if (m.__bedsWas !== undefined) { m.beds.gain.value = m.__bedsWas; delete m.__bedsWas; } return m.beds.gain.value; })()`);
 const TEAM_IDS = ['dog1', 'dog2', 'dog3', 'dog4', 'dog5', 'dog6', 'dog7', 'dog8', 'musher', 'jack'];
 
 /** Hover a figure of Abisko's team as a visitor does: over its button's box until the team says it was poked. */
@@ -233,6 +251,27 @@ async function teamChecks(p) {
   const M = toyM(L, log, 0.9);
   levels.push([p.name, 'the team hovered (dogs, Jack)', { ...L, M }]);
   check(p.name, 'the team heard a little over its bed (the toys\' loudest moment -32 to -19, mix.ts\'s range for the visitor\'s sounds, at least 3 dB over the bed\'s)', M >= -32 && M <= -19 && M - bed.M >= 3 && L.peak < -1, `${fmt({ ...L, M })}; ${(M - bed.M).toFixed(1)} dB over the bed's loudest moment`);
+  // The visitor's scroll sets the standing team off (November 6, 2026; Jack, §9, on the island's: "once someone clicks
+  // the ice and the dogs take off, we need them to make noises like dogs barking or yipping"): the island's burst of
+  // barks and yips as it lunges, then its runners and paws across the strip (sound/team-start.ts roomTeamOff), heard as
+  // the team's hovered voices are: in mix.ts's range for the visitor's sounds and at least 3 dB over the strip's bed
+  // (measured over 9 s: the stand moves on by itself, silently, after 14 s), the burst over its first 1.6 s.
+  await toTeam();
+  await move(W * 0.5, H * 0.08);
+  await waitFor(`window.__teamState().phase === 'stand' && window.__teamState().speed < 0.05`, 30000).catch(() => {});
+  await sleep(600);
+  const bed9 = await measure(9);
+  levels.push([p.name, 'the team standing, over 9 s', bed9]);
+  const n4 = (await toyLog()).length;
+  await startCapture(7);
+  await scroll(60);
+  const T = await endCapture();
+  const off = (await toyLog()).slice(n4).filter((e) => e.name === 'room-team');
+  const burst = off.find((e) => e.kind === 'burst'), run = off.find((e) => e.kind === 'run');
+  const Mb = burst && T ? toyM(T, [burst], 1.6) : -Infinity;
+  levels.push([p.name, 'the take-off (its burst\'s 1.6 s)', T && { ...T, M: Mb }]);
+  check(p.name, 'the team set off by a scroll from its stand: barks and yips, then the runners and paws', !!burst && !!run, off.map((e) => `${e.kind} ${e.gain.toFixed(2)}`).join(', ') || `nothing played (${JSON.stringify(await ev('window.__teamState().phase'))})`);
+  check(p.name, 'the take-off heard as the team\'s other sounds are (its burst\'s loudest moment -32 to -19, at least 3 dB over the bed\'s over 9 s)', Mb >= -32 && Mb <= -19 && Mb - bed9.M >= 3 && T.peak < -1, `M ${Mb.toFixed(1)}, ${(Mb - bed9.M).toFixed(1)} dB over the bed (M ${bed9.M.toFixed(1)}); ${fmt(T)}`);
   // a debug address's repeated pokes (?poke=) are the page's, not the visitor's: silent
   await page.send('Page.navigate', { url: `${base}${p.url}?poke=dog6` });
   await waitFor(`document.readyState === 'complete' && !!window.__sound`, 60000).catch(() => {});
@@ -257,8 +296,10 @@ async function gullChecks(p) {
   await sleep(4500);
   const quiet = (await toyLog()).slice(n0);
   check(p.name, 'the gull: the ghost\'s toss and the bird\'s forage after it are silent', ghosted && quiet.length === 0, JSON.stringify({ ghosted, played: quiet.length, mode: (await ev('window.__gull.state()')).mode }));
-  const bed = await measure(4);
-  levels.push([p.name, 'the gull\'s strip (its bed, the coast)', bed]);
+  // (the bed over 10 s, longer than the surf's 7 s swell, so it holds a crest as the gull's 16 s capture does: over 4 s
+  // it often missed one, and the check compared a crest against a trough; site-m4f, November 6)
+  const bed = await measure(10);
+  levels.push([p.name, 'the gull\'s strip (its bed, the coast, 10 s)', bed]);
   // the visitor's toss: a click on the sand a little ahead of the bird; then the bird eating
   const s = await ev(`(() => { const g = window.__gull.state(), r = document.querySelector('${strip} canvas').getBoundingClientRect(); return { box: g.box, left: r.left, top: r.top }; })()`);
   const n1 = (await toyLog()).length;
@@ -283,9 +324,85 @@ async function gullChecks(p) {
   // (each toy's own level is set on offline renders, tools/sound/samples.ts level-toy-gull: the corn and the pecks
   // about 5 dB under the coast's surf, the wingbeats 1 to 2 dB over it; live, under the surf's swell, they are checked
   // not to rise over it)
-  const Mw = toyM(L, wings, 0.6);
-  levels.push([p.name, 'the gull: corn, pecks, wings (the capture)', L], [p.name, 'the gull: its wingbeats\' stretch', { ...L, M: Mw }]);
-  check(p.name, 'the gull: never over the surf\'s own loudest moment by more than 3 dB', L.M - bed.M <= 3 && L.peak < -1, `${fmt(L)}; ${(L.M - bed.M).toFixed(1)} dB over the bed's loudest moment (M ${bed.M.toFixed(1)}), the wingbeats' stretch ${(Mw - bed.M).toFixed(1)}`);
+  // (the gull's own stretches, from each sound's scheduled time: the whole capture's loudest moment is often the surf's
+  // own crest, which says nothing of the gull; site-m4f)
+  const Mw = toyM(L, wings, 0.6), Mg = toyM(L, log, 0.7);
+  levels.push([p.name, 'the gull: corn, pecks, wings (the capture)', L], [p.name, 'the gull: its own stretches', { ...L, M: Mg }], [p.name, 'the gull: its wingbeats\' stretch', { ...L, M: Mw }]);
+  const top = L.Ms.filter(([t]) => t >= 0.4).reduce((a, b) => (b[1] > a[1] ? b : a), [0, -Infinity]);
+  const nearTop = log.map((e) => [e.kind, e.at - L.c0 - top[0]]).filter(([, d]) => Math.abs(d) < 1).map(([k, d]) => `${k} ${d.toFixed(2)}`).join(', ');
+  check(p.name, 'the gull: never over the surf\'s own loudest moment by more than 3 dB', Mg - bed.M <= 3 && L.peak < -1, `its stretches' loudest M ${Mg.toFixed(1)}, ${(Mg - bed.M).toFixed(1)} dB over the bed's loudest moment (M ${bed.M.toFixed(1)}, over 10 s); the wingbeats' stretch ${(Mw - bed.M).toFixed(1)}; ${fmt(L)}, its loudest at ${top[0].toFixed(1)} s (the gull's sounds within 1 s of it: ${nearTop || 'none'})`);
+  // The caw (November 6, 2026; Jack, §10: "a little caw maybe as it comes back in when you throw more grain"): seed thrown
+  // while the bird is away brings it back, and it calls once as its glide comes into the window; its own flights stay
+  // silent. Measured alone (the beds muted): heard, under the surf's loudest moment, no more than 6 dB under its median.
+  // (by the capture's end it has come back by itself: it is sent off again, from the ground)
+  await waitFor(`['stand', 'forage', 'walk', 'sit', 'settle', 'scrape'].includes(window.__gull.state().mode)`, 15000).catch(() => {});
+  await sleep(500);
+  const g3 = await ev(`window.__gull.state()`);
+  await click(s.left + (g3.box.x0 + g3.box.x1) / 2, s.top + (g3.box.y0 + g3.box.y1) / 2);
+  await move(W * 0.97, H * 0.05);
+  await waitFor(`window.__gull.state().mode === 'away'`, 8000).catch(() => {});
+  await sleep(800);
+  const away = (await ev(`window.__gull.state()`)).mode;
+  const n3 = (await toyLog()).length;
+  await muteBeds(true);
+  await startCapture(10);
+  await click(Math.min(s.left + s.box.x1 + 110, W * 0.85), s.top + s.box.y1 - 4);
+  await move(W * 0.97, H * 0.05);
+  const C = await endCapture();
+  await muteBeds(false);
+  const caws = (await toyLog()).slice(n3).filter((e) => e.kind === 'caw');
+  const Mc = C ? toyM(C, caws, 0.8) : -Infinity;
+  levels.push([p.name, 'the gull\'s caw, alone', C && { ...C, M: Mc }]);
+  check(p.name, 'the gull: seed thrown while it is away brings it back, one call as it comes in', caws.length === 1, `${caws.length} calls (mode ${away} at the toss)${caws[0] ? `, gain ${caws[0].gain.toFixed(2)}` : ''}`);
+  check(p.name, 'the gull\'s caw: heard, under the surf\'s loudest moment, at most 6 dB under its median', Mc <= bed.M && Mc >= medM(bed) - 6 && C.peak < -1, `M ${Mc.toFixed(1)} alone; the bed's median ${medM(bed).toFixed(1)}, loudest ${bed.M.toFixed(1)}`);
+}
+
+/** The reading room's lamps (November 6, 2026; Jack, §10: "when you hover over the little lamps, there's little like
+ *  lamp switch clicks that turn on one for each individual dot that you illuminate"): the room freshly opened, the
+ *  plan in the window's middle, the pointer swept through it in rows. Each lamp the hand lights clicks, never closer
+ *  than 75 ms, never more than 6 in half a second; the room's own filling of its lamps, with the pointer off the plan,
+ *  is silent. Measured alone (the beds muted) against the library's bed over 10 s: a few dB over a quiet bed. */
+async function lampChecks(p) {
+  await goto(base + p.url, `document.readyState === 'complete' && !!document.querySelector('.sound-toggle') && !!window.__plan`);
+  await sleep(2500);
+  const [x, y] = await neutral();
+  await click(x, y);
+  await waitFor(`window.__sound.state().ctx === 'running'`, 5000).catch(() => {});
+  const plan = () => ev(`(() => { const r = window.__plan.canvas.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()`);
+  await move(-5, -5);
+  await scrollTo('#library', 1);
+  await sleep(600);
+  const [, t0, , h0] = await plan();
+  if (Math.abs(t0 + h0 / 2 - H / 2) > 40) { await ev(`scrollBy(0, ${Math.round(t0 + h0 / 2 - H / 2)})`); await sleep(600); }
+  await waitFor(`window.__plan.drawStart !== null`, 10000).catch(() => {});
+  await sleep(600);
+  const n0 = (await toyLog()).length;
+  await muteBeds(true);
+  await startCapture(6);
+  const [l, t, w, h] = await plan();
+  for (let row = 0; row < 5; row++) {
+    const fy = 0.2 + 0.15 * row;
+    for (let k = 0; k <= 24; k++) {
+      const fx = row % 2 ? 1 - k / 24 : k / 24;
+      await move(Math.max(2, Math.min(W - 2, l + w * (0.1 + 0.8 * fx))), Math.max(2, Math.min(H - 2, t + h * fy)));
+      await sleep(25);
+    }
+  }
+  await move(-5, -5);
+  const A = await endCapture();
+  await muteBeds(false);
+  const clicks = (await toyLog()).slice(n0).filter((e) => e.name === 'lamp');
+  const n1 = (await toyLog()).length;
+  const bed = await measure(10);
+  const fill = (await toyLog()).slice(n1).filter((e) => e.name === 'lamp');
+  const ats = clicks.map((e) => e.at).sort((a, b) => a - b);
+  const gaps = ats.slice(1).map((a, i) => a - ats[i]);
+  const most = Math.max(0, ...ats.map((a) => ats.filter((b) => b >= a && b < a + 0.5).length));
+  const Ml = A ? toyM(A, clicks, 0.5) : -Infinity;
+  levels.push([p.name, 'the library\'s bed, over 10 s', bed], [p.name, 'the lamps\' clicks, alone', A && { ...A, M: Ml }]);
+  check(p.name, 'the lamps: the hand swept through the plan, a click for lamps it lights, spaced (75 ms or more) and capped (6 in half a second)', clicks.length >= 3 && gaps.every((g) => g >= 0.074) && most <= 6, `${clicks.length} clicks; shortest gap ${gaps.length ? Math.round(Math.min(...gaps) * 1000) : '-'} ms; most in half a second ${most}`);
+  check(p.name, 'the lamps: the room lighting its own lamps is silent', fill.length === 0, `${fill.length} clicks with the pointer off the plan`);
+  check(p.name, 'the lamps\' clicks: a few dB over the library (alone, between 6 dB under its median and 3 dB over its loudest moment)', Ml >= medM(bed) - 6 && Ml <= bed.M + 3 && A.peak < -1, `M ${Ml.toFixed(1)} alone; the bed's median ${medM(bed).toFixed(1)}, loudest ${bed.M.toFixed(1)}; peak ${A ? A.peak.toFixed(1) : '-'}`);
 }
 
 async function islandTeamCheck(p) {
@@ -326,12 +443,12 @@ const PLACES = [
   { ...ISLAND('australia') },
   { ...ISLAND('holy-cities'), recordings: true },
   { ...ISLAND('wyoming'), recordings: true, settle: 4000 },
-  { name: 'room abisko', url: '/photography/abisko/', team: true, at: [['the night', null, null, 'quiet'], ['the day', '#day', 1.2, 'bed']] },
+  { name: 'room abisko', url: '/photography/abisko/', team: true, whiteout: true, at: [['the night', null, null, 'quiet'], ['the day', '#day', 1.2, 'bed']] },
   // Meteora's part plays the monks' chant over its photographs (November 6): the label 0.6 of a screen above the middle
   { name: 'room elevation', url: '/photography/elevation/', recordings: true, lake: true, debug: '__elevationSound', at: [['Meteora (the chant)', '#meteora > .visit__label--sub', 1.1, 'quiet']] },
   { name: 'room holy-cities', url: '/photography/holy-cities/', recordings: true, candle: true, at: [['the Vatican (opener)', null, null, 'bed'], ['the nave (Jerusalem)', '#jerusalem', 1, 'quiet']] },
   { name: 'room arrakis', url: '/photography/arrakis/', recordings: true, debug: '__arrakisSound', at: [['the cape (opener)', null, null, 'bed'], ['the desert', '#morocco', 1, 'bed'], ['the rain (Barcelona)', '.sts-bcn', 0.3, 'bed'], ['the greening', '.sts-bcn', 2.2, 'bed'], ['the beach (Mallorca)', '#mallorca', 0.8, 'bed'], ['Cinque Terre', '#cinque-terre', 0.8, 'bed']] },
-  { name: 'room australia', url: '/photography/australia/', gull: true, debug: '__australiaSound', at: [['the Apostles (opener)', null, null, 'bed'], ['the library', '#library', 1, 'quiet'], ['the coast', '#coast', 1.5, 'bed'], ['the mountains', '#mountains', 1.5, 'bed']] },
+  { name: 'room australia', url: '/photography/australia/', gull: true, lamps: true, debug: '__australiaSound', at: [['the Apostles (opener)', null, null, 'bed'], ['the library', '#library', 1, 'quiet'], ['the coast', '#coast', 1.5, 'bed'], ['the mountains', '#mountains', 1.5, 'bed']] },
   { name: 'room wyoming', url: '/photography/wyoming/', recordings: true, settle: 3000, debug: '__wyomingRoomSound', at: [['the opener', null, null, 'bed'], ['the water', '#water', 0.8, 'bed'], ['the ride', '#ride', 0.8, 'bed'], ['the fire', '#fire', 0.6, 'quiet']] },
 ];
 for (const p of PLACES) {
@@ -378,6 +495,20 @@ for (const p of PLACES) {
     levels.push([p.name, what, L]);
     const [lo, hi] = kind === 'quiet' ? [-42, -28] : [-34, -23];
     check(p.name, `${what}: ${kind === 'quiet' ? 'quiet, under the main passages' : 'its bed plays at the common level'}`, L && L.I >= lo && L.I <= hi && L.peak < -1, `${fmt(L)}${named ? `; ${named}` : ''}${moved}${w ? `; ${w}` : ''}`);
+  }
+  if (p.whiteout) {
+    // Abisko's whiteout (changed on purpose November 6, 2026; Jack, §10: "I do not like the automatic scrolling
+    // transition noise audio that plays. It's this big brush of air that doesn't really make sense ... It should match
+    // the room, it shouldn't be a default"): its rush of white wind, 12 dB over the night at the cloud's full cover, is
+    // gone; under the cloud the night's air and the day's snow cross as the ground does. At the gap's middle (the
+    // cloud's full cover), no louder than the day's bed.
+    await ev(`(() => { const e = document.querySelector('[data-ground-gap][data-to="light"]'); if (e) scrollTo(0, e.getBoundingClientRect().top + scrollY + e.offsetHeight / 2 - innerHeight / 2); })()`);
+    if (await onPhoto()) await move(-5, -5);
+    await sleep(3500);
+    const L = await measure(6);
+    const day = levels.find(([w, x]) => w === p.name && x === 'the day')?.[2];
+    levels.push([p.name, 'the whiteout (its cover full)', L]);
+    check(p.name, 'the whiteout: no rush of air, no louder than the day\'s bed', !!L && !!day && L.I >= -42 && L.I <= day.I + 1 && L.M <= day.M + 1 && L.peak < -1, `${fmt(L)}; the day ${day ? fmt(day) : 'not measured'}`);
   }
   if (p.lake) {
     // Elevation (changed on purpose, November 5, evening: Jack heard "a disproportionate amount of water noise" on a
@@ -428,6 +559,7 @@ for (const p of PLACES) {
   if (p.team && p.url.startsWith('/photography/')) await teamChecks(p);
   if (p.team && !p.url.startsWith('/photography/')) await islandTeamCheck(p);
   if (p.gull) await gullChecks(p);
+  if (p.lamps) await lampChecks(p);
   // the window losing focus fades it out; coming back fades it in
   // (headless keeps its focus: the page is told it has lost it, as a real window's blur would)
   await ev(`(() => { document.hasFocus = () => false; window.dispatchEvent(new Event('blur')); })()`);
@@ -455,6 +587,99 @@ async function findWater() {
   }
   return null;
 }
+
+// The trip heard (November 6, 2026; Jack, the night before, §10: "I pressed the Wyoming room the audio from Palm Sunday
+// keeps playing even as the intro film into Wyoming is playing but instead it should switch over and then there should
+// be whatever dedicated intro flight audio we have for Wyoming"). From each room a click on another island's room in
+// the site bar: the room's own sound out within 150 ms (its master at 0), the island's ground of sound in with the
+// poster at the common level (its own mix, tapped: sound/trip.ts) and falling over the film's last third, the room's
+// sound back as it was when the trip is cancelled (Escape), and the next room's own sound running when it opens.
+const TRIPS = [
+  ['room holy-cities', '/photography/holy-cities/', 'wyoming'],
+  ['room wyoming', '/photography/wyoming/', 'holy-cities'],
+  ['room abisko', '/photography/abisko/', 'australia'],
+  ['room australia', '/photography/australia/', 'sand-to-sea'],
+  ['room arrakis', '/photography/arrakis/', 'high-places'],
+  ['room elevation', '/photography/elevation/', 'abisko'],
+];
+async function tripCheck(name, url, to) {
+  const where = `trip ${name.replace('room ', '')}→${to}`;
+  await goto(base + url, `document.readyState === 'complete' && !!document.querySelector('.sound-toggle') && !!window.__trip`);
+  await sleep(2500);
+  const [x, y] = await neutral();
+  await click(x, y);
+  await waitFor(`window.__sound.state().ctx === 'running'`, 5000).catch(() => {});
+  await sleep(2500);
+  const href = await ev(`(() => { const d = JSON.parse(document.querySelector('[data-trips]').textContent); return d.islands.find((i) => i.id === ${JSON.stringify(to)}).href; })()`);
+  const linkBox = () => ev(`(() => {
+    const vis = (a) => { const r = a.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight ? r : null; };
+    const a = [...document.querySelectorAll('[data-sitebar] a[href="${href}"]')].find(vis);
+    if (a) { const r = a.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }
+    const s = document.querySelector('[data-sitebar-fold] summary');
+    if (!s || !vis(s)) return null;
+    const r = s.getBoundingClientRect();
+    return ['fold', r.left + r.width / 2, r.top + r.height / 2];
+  })()`);
+  let box = await linkBox();
+  if (box && box[0] === 'fold') { await click(box[1], box[2]); await sleep(400); box = await linkBox(); }
+  if (!box || box[0] === 'fold') { check(where, `a link to ${href} in the site bar`, false); return; }
+  // every 10 ms from the click: the room's master, whether a trip is under way; every 100 ms the trip's sound (its
+  // island, level and the film's progress), kept in the tab's sessionStorage to be read once the next room is open
+  const watch = () => ev(`(() => {
+    window.__tw = [];
+    sessionStorage.removeItem('__tripReads');
+    document.addEventListener('click', () => {
+      const t0 = performance.now();
+      const tick = () => { const s = window.__sound.state(); window.__tw.push([performance.now() - t0, s.master, s.tripping]); if (window.__tw.length < 120) setTimeout(tick, 10); };
+      tick();
+      const reads = [];
+      setInterval(() => { if (window.__tripSound) { reads.push(window.__tripSound()); sessionStorage.setItem('__tripReads', JSON.stringify(reads)); } }, 100);
+    }, { capture: true, once: true });
+  })()`);
+  const outIn = (tw) => { const z = tw.find(([, g]) => g !== null && g < 0.01); return z ? Math.round(z[0]) : null; };
+  // (the readings are the page's own, every 10 ms: a long task on the page at the click holds them back, and the gap
+  // before the first zero says so)
+  const before = (tw) => { const i = tw.findIndex(([, g]) => g !== null && g < 0.01); return i > 0 ? `; the reading before it at ${Math.round(tw[i - 1][0])} ms, ${tw[i - 1][1].toFixed(2)}` : ''; };
+  // first a trip cancelled: Escape half a second in, the room's sound back
+  await watch();
+  await click(box[0], box[1]);
+  await sleep(500);
+  const tw1 = await ev('window.__tw');
+  const ts1 = await ev(`window.__tripSound ? window.__tripSound() : null`);
+  await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await sleep(900);
+  const s1 = await state();
+  const tg1 = await ev(`window.__tripSound && window.__tripSound.mix ? window.__tripSound.mix().master.gain.value : null`);
+  const o1 = outIn(tw1);
+  check(where, 'the click: the room\'s sound out within 150 ms (its master at 0), a trip under way', o1 !== null && o1 <= 150 && tw1.some(([, , t]) => t), `master at 0 ${o1} ms after the click${before(tw1)}; ${ts1 ? `the trip's island ${ts1.id}` : 'no trip sound'}`);
+  check(where, 'Escape: the room\'s sound back, the island\'s gone', !!s1 && !s1.tripping && s1.master > 0.9 && (tg1 === null || tg1 < 0.01) && ts1?.id === to, JSON.stringify({ tripping: s1?.tripping, master: s1 && Math.round(s1.master * 100) / 100, tripMaster: tg1 === null ? null : Math.round(tg1 * 1000) / 1000 }));
+  // then the trip itself: the island's sound tapped over the poster and the film's first part, its level read until the
+  // browser goes to the room
+  await sleep(1500);
+  box = await linkBox();
+  if (!box || box[0] === 'fold') { check(where, `a link to ${href} in the site bar, again`, false); return; }
+  await watch();
+  await click(box[0], box[1]);
+  await waitFor(`!!(window.__tripSound && window.__tripSound.mix && window.__sound.state().tripping)`, 3000).catch(() => {});
+  await sleep(450);
+  let L = null;
+  await startCapture(1.6, 'window.__tripSound && window.__tripSound.mix()');
+  try { L = await endCapture(); } catch { L = null; }
+  const tw2 = await ev(`window.__tw`).catch(() => null);
+  const o2 = Array.isArray(tw2) ? outIn(tw2) : null;
+  levels.push([where, `${to}'s ground of sound over the poster`, L]);
+  check(where, `${to}'s ground of sound in with the poster at the common level (-34 to -23 LUFS)`, !!L && L.I >= -34 && L.I <= -23 && L.peak < -1, `${fmt(L)}; the room's master at 0 ${o2 ?? '?'} ms after the click`);
+  await waitFor(`!location.pathname.startsWith(${JSON.stringify(url)}) && document.readyState === 'complete'`, 30000).catch(() => {});
+  const reads = JSON.parse((await ev(`sessionStorage.getItem('__tripReads')`).catch(() => null)) || '[]');
+  const late = reads.filter((r) => r.p !== null && r.p >= 0.9), mid = reads.filter((r) => r.p !== null && r.p >= 0.2 && r.p <= 0.6);
+  check(where, 'the island\'s sound whole through the film\'s first part, falling over its last third', mid.length > 0 && mid.every((r) => r.level > 0.95) && late.length > 0 && late.every((r) => r.level < 0.35), `${reads.length} reads; mid-film level ${mid.map((r) => r.level).join(',') || 'none'}; past 0.9 ${late.map((r) => r.level).join(',') || 'none'}`);
+  await waitFor(`!location.pathname.startsWith(${JSON.stringify(url)}) && document.readyState === 'complete' && !!window.__sound`, 30000).catch(() => {});
+  await sleep(2500);
+  const s2 = await state().catch(() => null);
+  check(where, 'the next room opens with its own sound running', !!s2 && s2.ctx === 'running' && s2.master > 0.5 && !s2.tripping, JSON.stringify({ path: await ev('location.pathname').catch(() => '?'), page: s2?.page, ctx: s2?.ctx, master: s2 && Math.round(s2.master * 100) / 100 }));
+}
+for (const [name, url, to] of TRIPS) if (!only || only.test(`trip ${name}`)) await tripCheck(name, url, to);
 
 // 4. the first touch is heard: the click that starts the sound is a stone in the lake, heard whole (a stone alone
 //    renders at a loudest momentary of -36 LUFS, peak -10 dBTP: samples.ts level-touch-elevation-stone; before the
