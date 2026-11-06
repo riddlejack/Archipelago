@@ -363,7 +363,7 @@ function reversed(dir, count) {
 }
 
 const even = (x) => 2 * Math.round(x / 2);
-function encode(name, meta) {
+function encode(name, meta, prevFiles = null) {
   const dir = join(WORK, tagOf(name));
   const lead = Math.round(meta.geo.lead * FPS);
   const { pattern, count } = sequence(dir, meta.n, lead);
@@ -399,6 +399,9 @@ function encode(name, meta) {
     { codec: 'avc', w: even(Wd / 2), h: even(Hd / 2) },
   ];
   if (BIG) sizes.push({ codec: 'hevc', w: Wd, h: Hd, full: true });
+  // (November 6, bead site-9i5) a 2x arrival's half too (what a window at 1x plays, his Dell's): at CRF 32 its middle
+  // frames kept 65 % of the live picture's detail (the wide class, frame 24, against the frame at half: 22.5 to 34.5)
+  if (BIG && !ENDING && meta.dpr !== 1) sizes.push({ codec: 'hevc', w: even(Wd / 2), h: even(Hd / 2), full: true });
   // (--fill) the CRF each size settled at, where its reversed file starts
   const filled = {};
   /** the coarsest CRF each size took, either way (the full pair's test) */
@@ -407,6 +410,9 @@ function encode(name, meta) {
   // ending's foot, near lossless, now its last)
   const rseq = REV ? reversed(dir, count) : null;
   for (const [z, rev] of sizes.flatMap((z) => (REV ? [[z, false], [z, true]] : [[z, false]]))) {
+    // --only-full: the full pairs alone (the capped files as they are; their CRFs read from the data's files)
+    if (flag('only-full') && !z.full) { const was = (prevFiles ?? []).find((x) => !x.full && !!x.rev === rev && x.codec === z.codec && x.w === z.w && x.h === z.h); if (was) { files.push(was); if (!rev) coarsest[`${z.codec}-${z.w}x${z.h}`] = Math.max(coarsest[`${z.codec}-${z.w}x${z.h}`] ?? 0, was.crf); else coarsest[`${z.codec}-${z.w}x${z.h}`] = Math.max(coarsest[`${z.codec}-${z.w}x${z.h}`] ?? 0, was.crf); continue; } }
+    if (flag('only-full') && z.full) { const nm = `${tagOf(name)}-full-${rev ? 'rev-' : ''}${z.codec}-${z.h}.mp4`, was = (prevFiles ?? []).find((x) => x.file === nm); if (was && existsSync(join(OUT, nm))) { files.push(was); continue; } }
     if (z.full && (meta.dpr === 1 || !ENDING) && !(coarsest[`hevc-${z.w}x${z.h}`] > FULL_CRF)) continue;
     const file = `${tagOf(name)}-${z.full ? 'full-' : ''}${rev ? 'rev-' : ''}${z.codec}-${z.h}.mp4`;
     const out = join(OUT, file);
@@ -498,7 +504,7 @@ for (const name of names) {
   if (PROBE) { console.log(`${name}: probe in ${join(WORK, tagOf(name), 'meta.json')}`); continue; }
   // --no-encode: the frames and meta.json only (the GPU's part, under the timing lock); --no-capture encodes them after
   if (flag('no-encode')) { console.log(`${name}: captured, not encoded (${join(WORK, tagOf(name))})`); continue; }
-  const enc = encode(name, meta);
+  const enc = encode(name, meta, flag('only-full') ? data.films[name]?.files ?? null : null);
   const st = await still(name, meta);
   // (--fill) the ending's held first frame at full pixels: the player lays it over the hold (the half-pixel film's)
   const first = ENDING && FILL ? await still(name, meta, 'first') : undefined;
