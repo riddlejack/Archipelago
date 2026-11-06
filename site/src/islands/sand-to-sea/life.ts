@@ -43,6 +43,11 @@
 // spring evening's clothes. Each stands on a dark pad inside its outline (the shade under it). The parked
 // cars and the standing people cast their shadows into the island's maps (they do not move); the moving ones cast
 // none (a moving caster would redraw the maps: light.ts, the movers' map, fits a team, not a road).
+// The cars' paint, glass and lamp lenses are glossy (carLook): a clear coat reflects the sky, so a dark car shows its
+// shape by the sky on its roof, bonnet, shoulders and glass and not as a black slab (the island's environment is the
+// dome at a tenth of its strength, DAY.env, which the standard material's own reflection takes too faintly to show).
+// Added as light in the material: Schlick's fresnel of the dome over the horizon in the reflected direction and the
+// ground's light under it, with the sun (capeDaylight), the paint's own colour less what the coat takes.
 //
 // THE TIME-LAPSE (Jack: "when the animation plays, the time-lapse can play at the same speed, but it should be cars
 // zipping down because it was basically their headlights"). The descent (descent-seam.ts) is a time-lapse from the
@@ -69,8 +74,9 @@
 // `ride` seconds into his ride, both running on).
 import * as THREE from 'three/webgpu';
 import {
-  abs, attribute, bool, cameraPosition, clamp, cos, cross, float, floor, fract, ivec2, length, max, mix, normalLocal, normalize,
-  positionLocal, positionWorld, screenCoordinate, select, sin, smoothstep, sqrt, textureLoad, uniform, vec2, vec3,
+  abs, attribute, bool, cameraPosition, clamp, cos, cross, dot, float, floor, fract, ivec2, length, max, mix, normalLocal, normalView,
+  normalize, positionLocal, positionViewDirection, positionWorld, pow, reflectVector, screenCoordinate, select, sin, smoothstep, sqrt,
+  textureLoad, uniform, vec2, vec3,
 } from 'three/tsl';
 import type { IslandContext } from '../types';
 import { floorShedOn } from '../governor';
@@ -130,6 +136,10 @@ const FADE_MS = 900;
 const SOUND_N = 9, SOUND_K = 2;
 /** the cape's share of the sky's light and its warm bounce (road.ts, cape-ground.ts) */
 const SKY_SHARE = 0.7, BOUNCE: [number, number, number] = [0.1, 0.075, 0.04];
+/** what a car's gloss reflects under the horizon (THE LOOK): the ground, as the light the lit sand and stone throw back
+ *  up (def.ts DAY.bounce, the lower half of the island's environment), going over toward the horizon to the far land
+ *  and sea (this share of the sky at the horizon in that bearing) */
+const GROUND_SEEN: [number, number, number] = [0.2, 0.13, 0.07], FAR_SHARE = 0.55;
 
 const rng = (seed: number) => () => {
   seed = (seed + 0x6d2b79f5) | 0;
@@ -143,11 +153,13 @@ const ss = (a: number, b: number, x: number) => {
 };
 const lin = (c: [number, number, number]): [number, number, number] => c.map((v) => Math.pow(v / 255, 2.2)) as [number, number, number];
 
-/** A rental fleet in April (the share of each colour on Europe's new small cars; white, grey, black and silver are
- *  three in four), linear albedo */
+/** A rental fleet in April, as a Mallorca rental lot shows it (the shares by eye, not counted): a third white, silver
+ *  and grey about another third, a tenth black, then dark blue and red, and the odd colour (a light blue, an orange, a
+ *  sand, a pale green); linear albedo */
 const PAINTS: [number, [number, number, number]][] = [
-  [26, lin([226, 226, 222])], [15, lin([150, 154, 158])], [14, lin([82, 86, 90])], [12, lin([24, 25, 28])],
-  [8, lin([30, 52, 96])], [7, lin([150, 24, 22])], [5, lin([116, 146, 172])], [4, lin([178, 160, 128])], [3, lin([60, 90, 64])],
+  [34, lin([228, 228, 224])], [16, lin([160, 164, 168])], [14, lin([96, 100, 104])], [10, lin([24, 25, 28])],
+  [8, lin([28, 46, 88])], [7, lin([156, 22, 24])], [4, lin([112, 150, 182])], [2, lin([206, 92, 30])], [2, lin([186, 168, 136])],
+  [2, lin([150, 188, 168])],
 ];
 /** spring evening clothes: shirts and jackets, trousers, skin, hair (linear) */
 const SHIRTS = [[236, 234, 228], [32, 42, 66], [178, 46, 40], [196, 180, 150], [120, 160, 196], [28, 28, 30], [72, 104, 72], [222, 200, 90], [150, 150, 154], [210, 120, 140]].map((c) => lin(c as [number, number, number]));
@@ -650,16 +662,49 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
   const disposers: (() => void)[] = [() => tex.dispose()];
   let triangles = 0;
 
-  // -- a car's colours by part (paint from the instance)
+  // -- a car's colours by part (life-models.ts CAR; the paint from the instance): the paint, the glass, the tyres and
+  // the wheel wells, the head lamps, the tail lamps, the shade, the trim, the plate, its EU strip, the hubs
   const carColour = (paint: N, part: N): N =>
     select(part.lessThan(0.5), paint,
       select(part.lessThan(1.5), vec3(0.03, 0.038, 0.048),
         select(part.lessThan(2.5), vec3(0.025, 0.025, 0.027),
-          select(part.lessThan(3.5), vec3(0.6, 0.6, 0.56),
-            select(part.lessThan(4.5), vec3(0.32, 0.03, 0.02), vec3(0.008, 0.008, 0.008))))));
-  // (the glass a dark mirror of the sky: smooth and metal-like, so it takes the dome's light at a glance)
-  const carRough = (part: N): N => select(part.lessThan(0.5), float(0.38), select(part.lessThan(1.5), float(0.1), float(0.85)));
-  const carMetal = (part: N): N => select(part.lessThan(0.5), float(0.25), select(part.lessThan(1.5), float(0.7), float(0)));
+          select(part.lessThan(3.5), vec3(0.34, 0.35, 0.36),
+            select(part.lessThan(4.5), vec3(0.32, 0.03, 0.02),
+              select(part.lessThan(5.5), vec3(0.008, 0.008, 0.008),
+                select(part.lessThan(6.5), vec3(0.034, 0.035, 0.037),
+                  select(part.lessThan(7.5), vec3(0.75, 0.75, 0.73),
+                    select(part.lessThan(8.5), vec3(...lin([0, 51, 153])), vec3(0.55, 0.56, 0.57))))))))));
+  const carRough = (part: N): N =>
+    select(part.lessThan(0.5), float(0.35), select(part.lessThan(1.5), float(0.06), select(part.lessThan(2.5), float(0.9),
+      select(part.lessThan(4.5), float(0.25), select(part.lessThan(6.5), float(0.75), select(part.lessThan(8.5), float(0.45), float(0.35)))))));
+  const carMetal = (part: N): N => select(part.lessThan(0.5), float(0.1), select(part.greaterThan(8.5), float(0.3), float(0)));
+  /** the gloss's share of the light at a graze: the paint's clear coat, the glass, the lamps' lenses (none elsewhere) */
+  const carGloss = (part: N): N =>
+    select(part.lessThan(0.5), float(0.6), select(part.lessThan(1.5), float(0.9), select(part.lessThan(2.5), float(0), select(part.lessThan(4.5), float(0.6), float(0)))));
+  /**
+   * A car's material, the parked and the moving alike: its colours under the island's light (as `lit`: the cape's share
+   * of the sky, the warm bounce) and, on the glossy faces, the clear coat's reflection (THE LOOK): Schlick's fresnel (4
+   * per cent face on, up to the part's gloss at a graze) of what the reflected direction sees, the dome over the horizon
+   * (ctx.sky.at) and the ground under it (GROUND_SEEN), going with the sun as the bounce does (capeDaylight); the albedo
+   * under the coat less that share. Light added in the material, no pass of its own. Returns the light it adds.
+   */
+  const carLook = (m: THREE.MeshStandardNodeMaterial, paint: N, part: N): N => {
+    const albedo: N = carColour(paint, part);
+    const gloss: N = carGloss(part);
+    const facing: N = clamp(dot(normalView, positionViewDirection), 0, 1);
+    const F: N = select(gloss.greaterThan(0), float(0.04).add(gloss.sub(0.04).mul(pow(float(1).sub(facing), 5))), float(0));
+    const R: N = reflectVector;
+    const sky: N = ctx.sky.at(vec3(R.x, max(R.y, 0.02), R.z));
+    const below: N = mix(vec3(...GROUND_SEEN), sky.mul(FAR_SHARE), smoothstep(-0.35, 0, R.y));
+    const seen: N = mix(below, sky, smoothstep(-0.01, 0.03, R.y));
+    m.colorNode = albedo.mul(float(1).sub(F));
+    m.aoNode = float(SKY_SHARE);
+    m.roughnessNode = carRough(part);
+    m.metalnessNode = carMetal(part);
+    const own: N = albedo.mul(vec3(...BOUNCE)).mul(capeDaylight).add(seen.mul(F).mul(capeDaylight));
+    m.emissiveNode = own;
+    return own;
+  };
   const carBase = carGeometry();
   const carTris = carBase.getAttribute('position').count / 3;
   disposers.push(() => carBase.dispose());
@@ -671,10 +716,7 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     parked.forEach((p, i) => paint.set(p.paint, i * 3));
     g.setAttribute('aPaint', new THREE.InstancedBufferAttribute(paint, 3));
     const m = new THREE.MeshStandardNodeMaterial();
-    const part: N = attribute('part', 'float') as N;
-    lit(m, carColour(attribute('aPaint', 'vec3') as N, part));
-    m.roughnessNode = carRough(part);
-    m.metalnessNode = carMetal(part);
+    carLook(m, attribute('aPaint', 'vec3') as N, attribute('part', 'float') as N);
     m.maskNode = dissolve(uFade);
     m.maskShadowNode = bool(true);
     const mesh = new THREE.InstancedMesh(g, m, parked.length);
@@ -715,13 +757,11 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     const aM: N = attribute('aMover', 'vec4') as N;
     const { A, B } = moverAt(aM.x, uT.add(aM.z).div(aM.y), aM.w, true);
     const brake: N = B.y.toVarying('vCarBrake') as N;
-    lit(m, carColour(attribute('aPaint', 'vec3') as N, part));
-    m.roughnessNode = carRough(part);
-    m.metalnessNode = carMetal(part);
-    // the lamps: headlamps warm white and tail lamps red as the light goes (and the tail lamps bright on the brake)
+    const own: N = carLook(m, attribute('aPaint', 'vec3') as N, part);
+    // the lamps: headlamps warm white and tail lamps red as the light goes (and the tail lamps bright on the brake),
+    // over their lenses' own light (the coat's reflection by day, as on the parked cars)
     const isHead: N = part.greaterThan(2.5).and(part.lessThan(3.5)), isTail: N = part.greaterThan(3.5).and(part.lessThan(4.5));
-    m.emissiveNode = select(isHead, vec3(4.0, 3.5, 2.6).mul(uLamps), select(isTail, vec3(2.4, 0.12, 0.05).mul(uLamps.mul(0.6).add(brake.mul(1.6))),
-      carColour(attribute('aPaint', 'vec3') as N, part).mul(vec3(...BOUNCE)).mul(capeDaylight)));
+    m.emissiveNode = select(isHead, vec3(4.0, 3.5, 2.6).mul(uLamps).add(own), select(isTail, vec3(2.4, 0.12, 0.05).mul(uLamps.mul(0.6).add(brake.mul(1.6))).add(own), own));
     m.maskNode = dissolve(uFade.mul(float(1).sub(uGone))).and(onSlab());
     placeWith(m, () => {
       const s: N = A.x, off: N = A.y, th: N = A.z;

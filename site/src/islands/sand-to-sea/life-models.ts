@@ -1,19 +1,22 @@
 // Sand to sea island: the low-poly bodies of the cape's life (life.ts): a small hatchback, a person, a road bike with
 // its rider. Drawn here, no third-party model; flat-shaded faces and a part number on every vertex, which the
-// materials colour (a car's paint, glass, tyres and lamps; a person's trousers, shoes, shirt, skin and hair) per
-// instance. Their own frame: the ground at y 0, facing +z, +x to their left; metres. Each has a dark pad on the ground
-// inside its outline (the shade under it).
+// materials colour (a car's paint, glass, tyres, trim, lamps, plates and hubs; a person's trousers, shoes, shirt, skin
+// and hair) per instance. Their own frame: the ground at y 0, facing +z, +x to their left; metres. Each has a dark pad
+// on the ground inside its outline (the shade under it).
 // The bike is drawn double-sided (its tubes are not wound with care); the car and the people are closed and wound
 // outward.
 //
 // Sizes. The car is the small hatchback the island's rental fleet is mostly made of (a SEAT Ibiza or a VW Polo: 4.06
 // to 4.07 m long, 1.78 m wide, 1.44 to 1.45 m high, wheels 0.62 m across on a 2.56 m wheelbase; the makers' figures)
-// in about 180 triangles. A person is 1 m tall here (each is scaled to their own height) in about 150. The bike is a
-// road bike's (622 mm rims under 25 mm tyres: wheels 0.67 m across; a 1.0 m wheelbase) with its rider in about 400.
+// in about 800 triangles (THE CAR, at carGeometry). A person is 1 m tall here (each is scaled to their own height) in
+// about 150. The bike is a road bike's (622 mm rims under 25 mm tyres: wheels 0.67 m across; a 1.0 m wheelbase) with
+// its rider in about 400.
 import * as THREE from 'three/webgpu';
 
-/** The car's parts (the `part` attribute). */
-export const CAR = { paint: 0, glass: 1, black: 2, head: 3, tail: 4, shade: 5 } as const;
+/** The car's parts (the `part` attribute): the paint, the glass, the tyres and what is under the car and in its
+ *  wheel arches, the head lamps, the tail lamps, the shade pad, the dark plastic trim (the lower bumpers, the grilles,
+ *  the strip under the windscreen), the number plates, their EU strip, the hubs. */
+export const CAR = { paint: 0, glass: 1, black: 2, head: 3, tail: 4, shade: 5, trim: 6, plate: 7, euro: 8, hub: 9 } as const;
 /** A person's parts. */
 export const BODY = { legs: 0, shoes: 1, shirt: 2, skin: 3, hair: 4, shade: 5 } as const;
 /** The bike and rider's parts. */
@@ -23,6 +26,7 @@ export const BIKE = { frame: 0, tyre: 1, jersey: 2, shorts: 3, skin: 4, helmet: 
 export const CAR_SIZE = { length: 4.07, width: 1.78, height: 1.45, wheelR: 0.31, wheelbase: 2.56 } as const;
 
 type V3 = [number, number, number];
+type V2 = [number, number];
 
 /** A geometry being drawn: flat faces, each with its part and (for the jointed bodies) a joint. */
 class Drawer {
@@ -30,6 +34,10 @@ class Drawer {
   nrm: number[] = [];
   part: number[] = [];
   joint: number[] = [];
+  /** while set, a triangle of no area is left out (the car's loft, where an arch lifts two rows together) */
+  dropFlat = false;
+  /** the triangles drawn so far */
+  get count() { return this.pos.length / 9; }
   /** a convex planar polygon, wound counter-clockwise seen from outside */
   poly(pts: V3[], part: number, joint: [number, number, number, number] = [0, 0, 0, 0]) {
     for (let i = 1; i < pts.length - 1; i++) {
@@ -37,6 +45,7 @@ class Drawer {
       const a = pts[0], b = pts[i], c = pts[i + 1];
       const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
       const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      if (this.dropFlat && Math.hypot(n[0], n[1], n[2]) < 1e-8) continue;
       const m = Math.hypot(n[0], n[1], n[2]) || 1;
       for (const p of [a, b, c]) {
         this.pos.push(...p);
@@ -60,6 +69,30 @@ class Drawer {
   pad(hx: number, hz: number, y: number, part: number) {
     this.poly([[-hx, y, hz], [hx, y, hz], [hx, y, -hz], [-hx, y, -hz]], part);
   }
+  /** a convex polygon turned to face `out` (its winding taken from its normal, Newell's sum) */
+  face(pts: V3[], part: number, out: V3) {
+    let nx = 0, ny = 0, nz = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length];
+      nx += (a[1] - b[1]) * (a[2] + b[2]); ny += (a[2] - b[2]) * (a[0] + b[0]); nz += (a[0] - b[0]) * (a[1] + b[1]);
+    }
+    this.poly(nx * out[0] + ny * out[1] + nz * out[2] < 0 ? pts.slice().reverse() : pts, part);
+  }
+  /** a flat face laid out in two dimensions (`at` places a point of it): an outline with holes cut in it, triangulated
+   *  by three's ShapeUtils (the outline need not be convex), each triangle turned to face `out` */
+  planar(at: (p: V2) => V3, out: V3, outline: V2[], holes: V2[][], part: number) {
+    const v2 = (p: V2) => new THREE.Vector2(p[0], p[1]);
+    const all = [...outline, ...holes.flat()].map(at);
+    for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(outline.map(v2), holes.map((h) => h.map(v2)))) this.face([all[i], all[j], all[k]], part, out);
+  }
+  /** every triangle drawn since triangle `from` drawn again on the other side (x to -x), its winding turned */
+  mirror(from: number) {
+    const to = this.count;
+    for (let t = from; t < to; t++) {
+      const p = (k: number): V3 => [-this.pos[t * 9 + k * 3], this.pos[t * 9 + k * 3 + 1], this.pos[t * 9 + k * 3 + 2]];
+      this.poly([p(0), p(2), p(1)], this.part[t * 3]);
+    }
+  }
   geometry(jointed: boolean) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
@@ -71,57 +104,265 @@ class Drawer {
   }
 }
 
+/** a polygon (two dimensions) cut to the side of the line through `o` that `n` points to (Sutherland and Hodgman) */
+function clipHalf(poly: V2[], o: V2, n: V2): V2[] {
+  const side = (p: V2) => (p[0] - o[0]) * n[0] + (p[1] - o[1]) * n[1];
+  const out: V2[] = [];
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length], sa = side(a), sb = side(b);
+    if (sa >= 0) out.push(a);
+    if (sa >= 0 !== sb >= 0) {
+      const t = sa / (sa - sb);
+      out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+    }
+  }
+  return out;
+}
+
+/** a convex polygon drawn in from each of its edges by that edge's distance (Infinity: not from that edge) */
+function inset(poly: V2[], by: number[]): V2[] {
+  let area = 0;
+  poly.forEach((a, i) => { const b = poly[(i + 1) % poly.length]; area += a[0] * b[1] - b[0] * a[1]; });
+  let out = poly;
+  poly.forEach((a, i) => {
+    if (!Number.isFinite(by[i])) return;
+    const b = poly[(i + 1) % poly.length], ex = b[0] - a[0], ey = b[1] - a[1], m = Math.hypot(ex, ey);
+    const n: V2 = area > 0 ? [-ey / m, ex / m] : [ey / m, -ex / m];
+    out = clipHalf(out, [a[0] + n[0] * by[i], a[1] + n[1] * by[i]], n);
+  });
+  return out;
+}
+
+/** a number that goes straight between points (z, value) and stays level past the first and the last */
+function along(knots: V2[]) {
+  const k = knots.slice().sort((a, b) => a[0] - b[0]);
+  return (z: number) => {
+    if (z <= k[0][0]) return k[0][1];
+    for (let i = 1; i < k.length; i++) if (z <= k[i][0]) return k[i - 1][1] + ((z - k[i - 1][0]) / (k[i][0] - k[i - 1][0])) * (k[i][1] - k[i - 1][1]);
+    return k[k.length - 1][1];
+  };
+}
+
+/** An EU number plate (520 by 110 mm) centred across the car at height `y`, in an end's own plane (x, y): the hole it
+ *  is cut from, its white and its blue strip, a surround, the strip at the left as one faces it (`strip` +1: the car's left, as at
+ *  the tail; -1: its right, as at the nose). */
+function euPlate(y: number, strip: 1 | -1) {
+  const a = -0.26 * strip, b = 0.26 * strip, s = 0.215 * strip, lo = y - 0.055, hi = y + 0.055;
+  return {
+    hole: [[a, lo], [a, hi], [s, hi], [b, hi], [b, lo], [s, lo]] as V2[],
+    white: [[a, lo], [a, hi], [s, hi], [s, lo]] as V2[],
+    euro: [[s, lo], [s, hi], [b, hi], [b, lo]] as V2[],
+    /** a dark surround 1.5 cm wide (the plate's holder) */
+    frame: [[-0.275, lo - 0.015], [0.275, lo - 0.015], [0.275, hi + 0.015], [-0.275, hi + 0.015]] as V2[],
+  };
+}
+
 /**
- * The hatchback. The side's outline (z along, y up) is two convex pieces, the body under the waist and the glasshouse
- * over it, each pulled in toward the roof (the tumblehome); the windscreen and the hatch's glass are the glasshouse's
- * ends; a lamp pair at each end, the tyres as eight-sided drums, and a dark pad under it all (its shade on the road).
+ * THE CAR: a five-door hatchback of the rental fleet's size (a Polo, an Ibiza), drawn as a low-poly car is modelled:
+ * the body under the waist a loft of cross-sections, the glasshouse over it flat faces, and what sits on a face (a
+ * window, a lamp, a plate, a grille) cut into that face as a piece of it, so nothing lies over another face to fight it
+ * for the depth or to float off it.
+ *  - THE BODY. Cross-sections from the nose to the tail, five points a side: the lower edge (the bumpers' foot, the
+ *    sills), the rocker's top, the shoulder (0.89 m out, the widest line: 0.6 m up at the nose, rising to 0.84 at the
+ *    tail), the waist (the wings' top edge beside the bonnet, then the windows' sill, rising 7.5 cm from the
+ *    windscreen's foot to the hatch's) and the bonnet's crease 0.5 m out. Across them the bonnet (crowned 3.5 cm over
+ *    its edges, flat at the windscreen) and the floor. The last sections at the nose are drawn in by 3 and 12 cm and
+ *    at the tail by 7 (its corners rounded in plan), and each end closes on a flat face. The wheel arches are the
+ *    sections over each axle lifted to a circle of 0.37 m (six steps of 30 degrees; a tyre's top 4 cm under it).
+ *  - THE GLASSHOUSE. Each side one plane leaning in 0.38 m a metre (0.83 m out at the waist, 0.66 at the roof's edge),
+ *    the windscreen (raked 62 degrees) and the hatch's glass (42) each one plane across, the roof three strips (its
+ *    edges a 10 cm bevel). The windows are cut from the sides: the A pillar 6.5 cm along the windscreen's edge, the
+ *    roof's rail 4.5 cm, the B pillar 10 cm wide 0.6 m behind the screen's top, and the C pillar from the rear door
+ *    window's slanted edge to the hatch; the glass of the windscreen and of the hatch inside a frame of paint (the
+ *    pillars seen from the ends).
+ *  - THE ENDS. At the nose the headlamps in the upper corners and round onto the shoulders as far as the arches, a
+ *    grille between them under the bonnet's edge, a wide intake in the bumper with the number plate on it and a dark
+ *    lip under it. At the tail the tail lamps the same way round the corners, the plate on the tailgate between them,
+ *    and a dark strip along the bumper's foot. The plates are the EU's (euPlate).
+ *  - The door mirrors (their glass facing back), and the wheels: ten-sided tyres (a flat at the ground) 0.2 m wide,
+ *    each with a silver hub 0.41 m across (a 16-inch rim) set 1.5 cm into it.
+ * The dark parts: the lower bumpers, the grille and intake and the strip under the windscreen are plastic trim; the
+ * tyres, the floor and the wheel wells (the arches' faces, the tunnel over each wheel) are black.
  */
 export function carGeometry() {
   const d = new Drawer();
-  const L = CAR_SIZE.length / 2, HW = CAR_SIZE.width / 2;
-  // the body's half width at a height and a place along it: full to the waist, pulled in 0.17 m by the roof, and the
-  // nose and the tail rounded in by 0.13 m (a chamfer at each corner seen from above)
-  const hw = (y: number, z = 0) => (y <= 0.96 ? HW : HW - ((y - 0.96) / 0.49) * 0.17) - (Math.abs(z) > L - 0.1 ? 0.13 : 0);
-  const lower: [number, number][] = [[-L + 0.02, 0.32], [-L, 0.95], [0.98, 0.97], [L - 0.06, 0.8], [L, 0.36]];
-  const upper: [number, number][] = [[-L, 0.95], [-L + 0.3, 1.36], [-1.25, 1.45], [0.25, 1.45], [0.98, 0.97]];
-  const side = (outline: [number, number][], part: number) => {
-    // the two sides (+x left, -x right), and the skin between them edge by edge
-    d.poly(outline.map(([z, y]) => [hw(y, z), y, z] as V3), part);
-    d.poly(outline.slice().reverse().map(([z, y]) => [-hw(y, z), y, z] as V3), part);
+  d.dropFlat = true;
+  const L = CAR_SIZE.length / 2, HW = CAR_SIZE.width / 2, WR = CAR_SIZE.wheelR;
+  /** the axles (the front overhang 0.78 m, the rear 0.73) and the arches' radius */
+  const zF = 1.255, zR = zF - CAR_SIZE.wheelbase, RA = 0.37;
+  // the body's lines along it (z, metres up)
+  const sill = along([[L, 0.25], [1.91, 0.23], [1.76, 0.23], [1.625, 0.24], [-1.675, 0.24], [-1.8, 0.27], [-1.95, 0.28], [-L, 0.29]]);
+  const rocker = along([[L, 0.33], [1.91, 0.33], [1.76, 0.34], [1.625, 0.38], [-1.675, 0.38], [-1.8, 0.4], [-L, 0.4]]);
+  const crease = along([[L, 0.46], [1.76, 0.48], [1.4, 0.52], [-1.5, 0.56], [-L, 0.6]]);
+  const shoulder = along([[L, 0.6], [1.91, 0.61], [1.76, 0.63], [1.4, 0.72], [0.8, 0.78], [-1.5, 0.82], [-1.8, 0.84], [-L, 0.84]]);
+  const bonnet = along([[L, 0.74], [1.91, 0.77], [1.76, 0.8], [1.25, 0.885], [0.8, 0.955]]);
+  const crown = along([[L, 0.025], [1.91, 0.03], [1.76, 0.035], [1.25, 0.035], [0.885, 0.02], [0.8, 0]]);
+  // the glasshouse: the waist's two ends (z, y) at the windscreen's foot and the hatch glass's, the windscreen's and
+  // the hatch's lean (metres along per metre up), the sides' plane (x at a height)
+  const COWL: V2 = [0.8, 0.955], FOOT: V2 = [-1.95, 1.03];
+  const RAKE = 1.85, HRAKE = 0.892;
+  const xGH = (y: number) => 0.83 - 0.382 * (y - COWL[1]);
+  const waist = (z: number) => COWL[1] + ((COWL[0] - z) / (COWL[0] - FOOT[0])) * (FOOT[1] - COWL[1]);
+  const zScreen = (y: number) => COWL[0] - (y - COWL[1]) * RAKE;
+  const zHatch = (y: number) => FOOT[0] + (y - FOOT[1]) * HRAKE;
+
+  // -- the sections, nose to tail: where each stands, how far an arch lifts its lower edge, how far it is drawn in
+  type Section = { z: number; lift: number; inset: number };
+  const arch = (zc: number): Section[] => [
+    { z: zc + RA, lift: 0, inset: 0 },
+    ...Array.from({ length: 7 }, (_, k) => ({ z: zc + RA * Math.cos((k * Math.PI) / 6), lift: WR + RA * Math.sin((k * Math.PI) / 6), inset: 0 })),
+    { z: zc - RA, lift: 0, inset: 0 },
+  ];
+  const S: Section[] = [
+    { z: L, lift: 0, inset: 0.12 }, { z: 1.91, lift: 0, inset: 0.03 }, { z: 1.76, lift: 0, inset: 0 },
+    ...arch(zF), { z: COWL[0], lift: 0, inset: 0 }, ...arch(zR),
+    { z: -1.8, lift: 0, inset: 0 }, { z: FOOT[0], lift: 0, inset: 0 }, { z: -L, lift: 0, inset: 0.07 },
+  ];
+  /** a section's left half: the lower edge, the rocker's top, the door's crease, the shoulder, the waist, the bonnet's
+   *  crease */
+  const section = ({ z, lift, inset: dx }: Section): V3[] => {
+    const fore = z > COWL[0] + 1e-9, aft = z < FOOT[0] - 1e-9;
+    const y3 = fore ? bonnet(z) : aft ? 1.01 : waist(z);
+    const y4 = fore ? y3 + crown(z) : y3;
+    const x3 = fore ? 0.83 : xGH(aft ? FOOT[1] : y3);
+    return [
+      [0.845 - dx, Math.max(sill(z), lift), z], [0.862 - dx, Math.max(rocker(z), lift), z], [0.888 - dx, Math.max(crease(z), lift), z],
+      [HW - dx, shoulder(z), z], [x3 - dx, y3, z], [(z >= COWL[0] - 1e-9 ? 0.5 : 0.45) - dx, y4, z],
+    ];
   };
-  side(lower, CAR.paint);
-  side(upper, CAR.glass);
-  const skin = (a: [number, number], b: [number, number], part: number) =>
-    d.poly([[hw(a[1], a[0]), a[1], a[0]], [-hw(a[1], a[0]), a[1], a[0]], [-hw(b[1], b[0]), b[1], b[0]], [hw(b[1], b[0]), b[1], b[0]]], part);
-  // round the body: the tail, the bonnet, the nose, the floor
-  skin([-L + 0.02, 0.32], [-L, 0.95], CAR.paint);
-  skin([0.98, 0.97], [L - 0.06, 0.8], CAR.paint);
-  skin([L - 0.06, 0.8], [L, 0.36], CAR.paint);
-  skin([L, 0.36], [-L + 0.02, 0.32], CAR.black);
-  // round the glasshouse: the hatch's glass, the roof, the windscreen
-  skin([-L, 0.95], [-L + 0.3, 1.36], CAR.glass);
-  skin([-L + 0.3, 1.36], [-1.25, 1.45], CAR.paint);
-  skin([-1.25, 1.45], [0.25, 1.45], CAR.paint);
-  skin([0.25, 1.45], [0.98, 0.97], CAR.glass);
-  // the lamps, a centimetre proud of their faces: the headlamps on the nose's upper edge, the tail lamps high on the tail
-  for (const s of [-1, 1]) {
-    const x0 = s * 0.42, x1 = s * 0.7;
-    const [a, b] = s > 0 ? [x0, x1] : [x1, x0];
-    d.poly([[a, 0.66, L + 0.012], [b, 0.66, L + 0.012], [b, 0.78, L - 0.04], [a, 0.78, L - 0.04]], CAR.head);
-    d.poly([[b, 0.78, -L - 0.012], [a, 0.78, -L - 0.012], [a, 0.92, -L - 0.012], [b, 0.92, -L - 0.012]], CAR.tail);
+  const rings = S.map(section);
+  const span = (i: number) => {
+    const zm = (S[i].z + S[i + 1].z) / 2;
+    return {
+      zm, arch: S[i].lift > 0 || S[i + 1].lift > 0,
+      /** under the glasshouse (the bonnet's crease and the deck are not drawn) */
+      covered: zm < COWL[0] && zm > FOOT[0],
+      cowl: zm > COWL[0] && zm < zF - RA,
+    };
+  };
+
+  // ---- the left side (drawn again mirrored for the right)
+  const left = d.count;
+  // the body's sides: the rocker, the door under its crease and over it, the shoulder, the bonnet's edge
+  for (let i = 0; i + 1 < S.length; i++) {
+    const a = rings[i], b = rings[i + 1], s = span(i);
+    const parts = [
+      s.arch ? CAR.black : s.zm > zF + RA || s.zm < zR - RA ? CAR.trim : CAR.paint,
+      CAR.paint,
+      CAR.paint,
+      s.zm > 1.76 ? CAR.head : s.zm < -1.8 ? CAR.tail : CAR.paint,
+      s.cowl ? CAR.trim : CAR.paint,
+    ];
+    for (let k = 0; k < 5; k++) if (!(k === 4 && s.covered)) d.poly([a[k], b[k], b[k + 1], a[k + 1]], parts[k]);
   }
-  // the wheels: eight-sided drums at the corners, their faces outward
-  const R = CAR_SIZE.wheelR, wb = CAR_SIZE.wheelbase / 2;
-  for (const zc of [-wb, wb]) for (const s of [-1, 1]) {
-    const xo = s * (HW - 0.02), xi = s * (HW - 0.24);
-    const ring: [number, number][] = Array.from({ length: 8 }, (_, k) => [zc + R * Math.cos((k * Math.PI) / 4 + Math.PI / 8), R + R * Math.sin((k * Math.PI) / 4 + Math.PI / 8)]);
-    for (let k = 0; k < 8; k++) {
-      const [z0, y0] = ring[k], [z1, y1] = ring[(k + 1) % 8];
-      const q: V3[] = [[xo, y0, z0], [xo, y1, z1], [xi, y1, z1], [xi, y0, z0]];
-      d.poly(s > 0 ? q : q.slice().reverse(), CAR.black);
+  // the glasshouse's side: its outline (z, y) through every section's waist (no edge of the body's ends inside one of
+  // its), the windows cut from it
+  const B: V2 = [zScreen(1.39), 1.39], R1: V2 = [-0.75, 1.42], D: V2 = [zHatch(1.4), 1.4];
+  const hull: V2[] = [COWL, B, R1, D, FOOT];
+  const glass = inset(hull, [0.065, 0.045, 0.045, Infinity, 0.014]);
+  const frontWin = clipHalf(clipHalf(glass, [-0.615, 0], [1, 0]), [0.46, 0], [-1, 0]);
+  const cLine: V2 = [1 / Math.hypot(1, HRAKE), -HRAKE / Math.hypot(1, HRAKE)];
+  const rearWin = clipHalf(clipHalf(glass, [-0.715, 0], [-1, 0]), [-1.42, waist(-1.42)], cLine);
+  const waistAt: V2[] = [...new Set(S.map((s) => s.z))].filter((z) => z < COWL[0] - 1e-9 && z > FOOT[0] + 1e-9).sort((p, q) => p - q).map((z) => [z, waist(z)]);
+  const side = (p: V2): V3 => [xGH(p[1]), p[1], p[0]];
+  d.planar(side, [1, 0, 0], [...hull, ...waistAt], [frontWin, rearWin], CAR.paint);
+  d.planar(side, [1, 0, 0], frontWin, [], CAR.glass);
+  d.planar(side, [1, 0, 0], rearWin, [], CAR.glass);
+  // the roof's edge, a bevel up to its crown 0.55 m out
+  const edge: V3[] = [side(B), side(R1), side(D)];
+  const crownAt: V3[] = [[0.55, 1.415, zScreen(1.415)], [0.55, 1.445, R1[0]], [0.55, 1.425, zHatch(1.425)]];
+  for (let i = 0; i < 2; i++) d.face([edge[i], edge[i + 1], crownAt[i + 1], crownAt[i]], CAR.paint, [0.3, 1, 0]);
+  // the door mirror, on the door at the window's front corner: tapering forward, its glass facing back
+  {
+    const xi = xGH(1.09) - 0.02;
+    const back: V3[] = [[xi, 0.97, 0.42], [0.99, 0.98, 0.42], [0.99, 1.085, 0.42], [xi, 1.09, 0.42]];
+    const fore: V3[] = [[xi, 0.98, 0.56], [0.92, 0.99, 0.56], [0.92, 1.065, 0.56], [xi, 1.07, 0.56]];
+    const c = [...back, ...fore].reduce((m, p) => [m[0] + p[0] / 8, m[1] + p[1] / 8, m[2] + p[2] / 8], [0, 0, 0]);
+    d.face(back, CAR.glass, [0, 0, -1]);
+    d.face(fore, CAR.paint, [0, 0, 1]);
+    for (let k = 0; k < 4; k++) {
+      const q = [back[k], back[(k + 1) % 4], fore[(k + 1) % 4], fore[k]];
+      const m = q.reduce((s, p) => [s[0] + p[0] / 4, s[1] + p[1] / 4, s[2] + p[2] / 4], [0, 0, 0]);
+      d.face(q, CAR.paint, [m[0] - c[0], m[1] - c[1], m[2] - c[2]]);
     }
-    const face = ring.map(([z, y]) => [xo, y, z] as V3);
-    d.poly(s > 0 ? face.slice().reverse() : face, CAR.black);
+  }
+  // the wheels: ten-sided (a flat on the ground), the tyre's tread and its sidewall round the hub
+  {
+    const N = 10, RV = WR / Math.cos(Math.PI / N), RIM = 0.205, XO = HW - 0.05, XI = XO - 0.2;
+    for (const zc of [zF, zR]) {
+      const at = (r: number, k: number, x: number): V3 => {
+        const a = -Math.PI / 2 + Math.PI / N + (k * 2 * Math.PI) / N;
+        return [x, WR + r * Math.sin(a), zc + r * Math.cos(a)];
+      };
+      for (let k = 0; k < N; k++) {
+        const a = -Math.PI / 2 + (2 * Math.PI * (k + 1)) / N, out: V3 = [0, Math.sin(a), Math.cos(a)];
+        d.face([at(RV, k, XO), at(RV, k + 1, XO), at(RV, k + 1, XI), at(RV, k, XI)], CAR.black, out);
+        d.face([at(RV, k, XO), at(RV, k + 1, XO), at(RIM, k + 1, XO), at(RIM, k, XO)], CAR.black, [1, 0, 0]);
+      }
+      d.face(Array.from({ length: N }, (_, k) => at(RIM, k, XO)), CAR.hub, [1, 0, 0]);
+      d.face(Array.from({ length: N }, (_, k) => at(RV, k, XI)), CAR.black, [-1, 0, 0]);
+    }
+  }
+  d.mirror(left);
+
+  // ---- across: the bonnet and the tailgate's top, the floor (and the tunnels over the wheels)
+  const M = (p: V3): V3 => [-p[0], p[1], p[2]];
+  for (let i = 0; i + 1 < S.length; i++) {
+    const a = rings[i], b = rings[i + 1], s = span(i);
+    if (!s.covered) d.poly([a[5], b[5], M(b[5]), M(a[5])], s.cowl ? CAR.trim : CAR.paint);
+    d.poly([M(a[0]), M(b[0]), b[0], a[0]], CAR.black);
+  }
+  // the windscreen and the hatch's glass, each in a frame of paint; the roof's crown
+  const at = (y0: number, z0: number, dz: number) => {
+    const n = Math.hypot(1, dz);
+    return { at: (p: V2): V3 => [p[0], y0 + p[1] / n, z0 + (p[1] * dz) / n], s: (y: number) => (y - y0) * n };
+  };
+  const cowlRing = rings[S.findIndex((s) => s.z === COWL[0])], footRing = rings[S.findIndex((s) => s.z === FOOT[0])];
+  {
+    const w = at(COWL[1], COWL[0], -RAKE);
+    const frame: V2[] = [[xGH(COWL[1]), 0], [xGH(1.39), w.s(1.39)], [0.55, w.s(1.415)], [-0.55, w.s(1.415)], [-xGH(1.39), w.s(1.39)], [-xGH(COWL[1]), 0]];
+    const pane = inset(frame, [0.05, 0.03, 0.03, 0.03, 0.05, 0.015]);
+    d.planar(w.at, [0, 1, 1], [...frame, [-cowlRing[5][0], 0], [cowlRing[5][0], 0]], [pane], CAR.paint);
+    d.planar(w.at, [0, 1, 1], pane, [], CAR.glass);
+  }
+  {
+    const h = at(FOOT[1], FOOT[0], HRAKE);
+    const frame: V2[] = [[xGH(FOOT[1]), 0], [xGH(1.4), h.s(1.4)], [0.55, h.s(1.425)], [-0.55, h.s(1.425)], [-xGH(1.4), h.s(1.4)], [-xGH(FOOT[1]), 0]];
+    const pane = inset(frame, [0.075, 0.06, 0.06, 0.06, 0.075, 0.035]);
+    d.planar(h.at, [0, 1, -1], [...frame, [-footRing[5][0], 0], [footRing[5][0], 0]], [pane], CAR.paint);
+    d.planar(h.at, [0, 1, -1], pane, [], CAR.glass);
+  }
+  for (let i = 0; i < 2; i++) d.face([crownAt[i], crownAt[i + 1], M(crownAt[i + 1]), M(crownAt[i])], CAR.paint, [0, 1, 0]);
+
+  // ---- the ends, in their own planes (x, y)
+  const P = (p: V3): V2 => [p[0], p[1]], Q = (p: V3): V2 => [-p[0], p[1]];
+  {
+    // the nose: the lip, the bumper round the intake, the intake with the plate on it, the lamps and the grille
+    const f = rings[0], end = (p: V2): V3 => [p[0], p[1], L], out: V3 = [0, 0, 1];
+    const ib: V2 = [0.5, f[1][1]], it: V2 = [0.43, 0.53], lb: V2 = [0.4, f[3][1]];
+    const plate = euPlate(0.43, -1);
+    d.planar(end, out, [P(f[0]), P(f[1]), ib, [-ib[0], ib[1]], Q(f[1]), Q(f[0])], [], CAR.trim);
+    d.planar(end, out, [P(f[1]), P(f[2]), P(f[3]), lb, [-lb[0], lb[1]], Q(f[3]), Q(f[2]), Q(f[1]), [-ib[0], ib[1]], [-it[0], it[1]], it, ib], [], CAR.paint);
+    d.planar(end, out, [ib, it, [-it[0], it[1]], [-ib[0], ib[1]]], [plate.hole], CAR.trim);
+    d.planar(end, out, plate.white, [], CAR.plate);
+    d.planar(end, out, plate.euro, [], CAR.euro);
+    d.planar(end, out, [P(f[3]), P(f[4]), P(f[5]), lb], [], CAR.head);
+    d.planar(end, out, [Q(f[3]), [-lb[0], lb[1]], Q(f[5]), Q(f[4])], [], CAR.head);
+    d.planar(end, out, [lb, P(f[5]), Q(f[5]), [-lb[0], lb[1]]], [], CAR.trim);
+  }
+  {
+    // the tail: the bumper's dark foot, the bumper and the tailgate with the plate, the lamps and the panel between
+    const r = rings[rings.length - 1], end = (p: V2): V3 => [p[0], p[1], -L], out: V3 = [0, 0, -1];
+    const lb: V2 = [0.5, r[3][1]];
+    const plate = euPlate(0.755, 1);
+    d.planar(end, out, [P(r[0]), P(r[1]), Q(r[1]), Q(r[0])], [], CAR.trim);
+    d.planar(end, out, [P(r[1]), P(r[2]), P(r[3]), lb, [-lb[0], lb[1]], Q(r[3]), Q(r[2]), Q(r[1])], [plate.frame], CAR.paint);
+    d.planar(end, out, plate.frame, [plate.hole], CAR.trim);
+    d.planar(end, out, plate.white, [], CAR.plate);
+    d.planar(end, out, plate.euro, [], CAR.euro);
+    d.planar(end, out, [P(r[3]), P(r[4]), P(r[5]), lb], [], CAR.tail);
+    d.planar(end, out, [Q(r[3]), [-lb[0], lb[1]], Q(r[5]), Q(r[4])], [], CAR.tail);
+    d.planar(end, out, [lb, P(r[5]), Q(r[5]), [-lb[0], lb[1]]], [], CAR.paint);
   }
   // (inside its outline: seen from above the body covers it, from the side it is the dark under the car)
   d.pad(HW - 0.06, L - 0.1, 0.025, CAR.shade);
