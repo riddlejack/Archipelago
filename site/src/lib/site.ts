@@ -59,6 +59,9 @@ export const LABELS = {
   contact: 'Contact',
   external: '(opens in a new tab)',
   skip: 'Skip to content',
+  /** the footer's Email, once its address is copied: the word it rolls up to (seen), and what a screen reader hears */
+  copied: 'Copied',
+  copiedSaid: 'Email address copied',
 };
 
 /** The site's own address (astro.config `site`): a link to any other host is an outside link. */
