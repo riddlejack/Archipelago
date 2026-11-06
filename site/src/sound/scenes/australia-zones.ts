@@ -15,7 +15,9 @@
 // - THE SWASH (waves close up on the shore, CC0, the Mallorca island's wash): the run-up and its backwash within 30 m
 //   of the waterline and under 10 m up, from the nearest edge.
 // - THE STACKS: each stack whose foot is in the sea booms as a set reaches it, on the swell's period at its own phase
-//   (a low thud and the spray's hiss after it, synthesized), from where it stands, `10 -> 150 m, -6`, the nearest heard.
+//   (a low thud and the spray's hiss after it, synthesized), from where it stands, `10 -> 150 m, -9 dB a doubling`, the
+//   nearest heard (from November 6 -9, not -6: the stack 80 m from the start view boomed 6 to 9 dB over the surf there,
+//   and the start view came out 2 to 3 dB over the bed Jack picked; close by, a stack booms as before).
 // - THE HEATH (the bed's breeze in low scrub): by the clifftop's share round the eye, gone as the eye rises.
 // - THE AIR (synthesized: the light onshore breeze): everywhere, a little stronger up on the clifftop, stronger at the
 //   brink where it comes up the cliff's face, and with height.
@@ -186,7 +188,7 @@ export function australiaZones(m: Mix, bufs: Partial<Record<keyof typeof AUSTRAL
         stack.placed = true;
         stack.x = near.x - Math.cos(k) * near.r * 0.8; stack.z = near.z - Math.sin(k) * near.r * 0.8; stack.y = lv + 2;
         const hid = behind(s, stack.x, lv + 3, stack.z);
-        stack.level = AZ.boom * fall(nearD, r0) * (nearD > r1 ? 1 - smooth(r1, rMax, nearD) : 1) * (1 - 0.65 * hid) * away;
+        stack.level = AZ.boom * fall(nearD, r0) ** 1.5 * (nearD > r1 ? 1 - smooth(r1, rMax, nearD) : 1) * (1 - 0.65 * hid) * away;
         stack.hz = airHz(nearD, bair) * (1 - 0.6 * hid);
         // the next set to reach it (c's clock: the swell's period from its phase, a little early or late each time)
         const idx = Math.ceil((t + 0.25 - near.phase) / AZ.period);
