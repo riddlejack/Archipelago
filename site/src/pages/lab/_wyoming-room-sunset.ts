@@ -13,8 +13,8 @@
 //   the sky    the island draws his afternoon's measured sky (valley.ts makeBendSky: a clear profile by elevation from
 //              his frame, brighter toward the sun) and its cumulus at every hour. Here, where the scene's depth is the
 //              far plane: a sundown sky by the ray's elevation and its angle to the sun, the sun's aureole, and the
-//              island's cumulus kept (found by their colour against the blue: R / B) and lit from the low sun, their
-//              shaded bases toward mauve, their lit faces toward the sun's colour, darker as they stand against it.
+//              island's cumulus kept and lit from the low sun (THE CLOUDS, below: from the cumulus' own pass since
+//              N45; until then found by their colour against the blue, R / B).
 //   the sun    its disc at its true direction (0.53 degrees across; refracted altitude from astronomy-engine at the
 //              bend's bluff), hidden where the range's depth stands in front of it, so it touches the skyline where the
 //              island's range is.
@@ -27,8 +27,29 @@
 // Two passes over the river camera's canvas: a multiply (the land's key; the sky cleared) and an add (the sky, the
 // sun, the rays, the glow); and before them the rays' mask at a quarter of the pixels each way.
 //
+// THE CLOUDS (N45; Jack, November 6: "the clouds could definitely use some work. They don't really look like clouds.
+// They have a weird gray border around them... Some of the clouds are very strange"). They were found in the island's
+// finished picture by their colour against the blue (R / B) and recoloured by their brightness. That key is what drew
+// both faults: where a cloud's soft edge mixes with the blue, the key half-finds it and its brightness is the blue's,
+// so the edge came out as the darkest shade, a grey-mauve ring round every cloud (on the Dell's closing frame, 16.6%
+// of the edge pixels darker than both the sky and the cloud beside them by over 6 levels; the edge band 8.5 levels
+// darker on average than a soft edge, 33.6 at the 95th percentile); and near the sun, where the island's afternoon sky
+// grows pale and its low-sun clouds are bright-rimmed, the key and the "against the sun" recolouring left only lit
+// outlines, the thin stringy shapes over the range. Nothing in the island's cumulus, the grade or the film's encode
+// made them (the island's own frame under the same sun has neither). Now the pass reads the cumulus' own pass for the
+// frame (cumulus.ts pass(): premultiplied light and cover, read-only): the cover is exact, so a cloud lies on the
+// sundown sky as sky x (1 - cover) + its light (0.3% of the edge pixels darker than both sides; p95 under 2 levels),
+// and its light, which the island makes as lit x the sun's share + shade x the sky's, is split back into the two shares
+// (least squares on the two colours) and relit: the low sun's gold on what the island's sun lit (rolled off, so a lit
+// rim stays gold rather than white; on the silhouette's side toward the sun, all round where the sun stands right
+// behind a cloud), the evening sky's mauve on the shade (warmer toward the sun, cooler and dimmer away and overhead).
+// The clouds keep the island's shapes, its drift and its shading; the rays keep 0.85 of themselves off a cloud (the
+// air in front of it is far less than in front of the open sky). Where there is no cumulus pass (another sky), the old
+// key.
+//
 // Switches: ?sunset=1 (on) ?sunAlt= ?sunAz= (degrees: override the instant's) ?sunRays=1 (strength) ?sunKey=1 (the
-// land's warm key: 0 none) ?sunDebug=sky|mask|rays
+// land's warm key: 0 none) ?sunDebug=sky|mask|rays|cover|split ?sunClouds=gold (the default) | rose (a pinker light,
+// the minutes after) | old (the colour key, as recorded on the morning of November 6)
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { RiverCamera } from './_wyoming-room-river-camera';
@@ -53,12 +74,16 @@ struct U {
   size: vec4f,      // canvas w, h; mask w, h
   opt: vec4f,       // reversed depth, rays strength, key strength, debug
   sunUV: vec4f,     // the sun's place on the screen (uv, y down), w: 1 if in front of the camera
+  lit: vec4f,       // the cumulus' light colours (scene-linear): its sun's part and its sky's (cumulus.ts uLit, uShade)
+  shade: vec4f,
+  mode: vec4f,      // x: the clouds' light (0 the old colour key, 1 gold, 2 rose), y: 1 if the cumulus' pass is bound
 };
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var colour: texture_2d<f32>;
 @group(0) @binding(2) var sdepth: ${ms ? 'texture_depth_multisampled_2d' : 'texture_depth_2d'};
 @group(0) @binding(3) var mask: texture_2d<f32>;
 @group(0) @binding(4) var lin: sampler;
+@group(0) @binding(5) var cloudT: texture_2d<f32>;
 fn toLin(c: vec3f) -> vec3f { return select(pow((c + 0.055) / 1.055, vec3f(2.4)), c / 12.92, c <= vec3f(0.04045)); }
 fn toSrgb(c: vec3f) -> vec3f { let x = clamp(c, vec3f(0.0), vec3f(1.0)); return select(1.055 * pow(x, vec3f(1.0 / 2.4)) - 0.055, x * 12.92, x <= vec3f(0.0031308)); }
 fn depthAt(p: vec2i) -> f32 { return textureLoad(sdepth, p, 0); }
@@ -99,6 +124,33 @@ fn skyAt(dir: vec3f, g: f32) -> vec3f {
   c += vec3f(1.0, 0.66, 0.32) * halo;
   return c;
 }
+/** (N45, November 6) the cumulus' own pass at canvas pixel p: premultiplied light (scene-linear) and cover */
+fn passAt(p: vec2f) -> vec4f { return textureSampleLevel(cloudT, lin, p / u.size.xy, 0.0); }
+fn exact() -> bool { return u.mode.x > 0.5 && u.mode.y > 0.5; }
+/** the cloud's light split into the sun's share and the sky's: the pass' light is lit x sun + shade x sky (cumulus.ts
+ *  THE LIGHT), so the two shares are found by least squares on the two colours */
+fn split(L: vec3f) -> vec2f {
+  let A = u.lit.xyz; let B = u.shade.xyz;
+  let aa = dot(A, A); let ab = dot(A, B); let bb = dot(B, B);
+  let la = dot(L, A); let lb = dot(L, B);
+  let det = max(aa * bb - ab * ab, 1e-10);
+  return max(vec2f((la * bb - lb * ab) / det, (lb * aa - la * ab) / det), vec2f(0.0));
+}
+/** the cloud lit at sundown from its two shares: the low sun's colour on what the island's sun lit, the evening sky's
+ *  on its shade (warmer toward the sun, where the aureole lights it, cooler and dimmer away and overhead) */
+fn sundownCloud(st: vec2f, dir: vec3f, g: f32) -> vec3f {
+  let rose = u.mode.x > 1.5;
+  let sunC = select(vec3f(1.50, 0.72, 0.26), vec3f(1.50, 0.58, 0.36), rose);
+  let far = select(vec3f(0.15, 0.135, 0.215), vec3f(0.17, 0.12, 0.22), rose);
+  let near = select(vec3f(0.25, 0.165, 0.165), vec3f(0.27, 0.15, 0.185), rose);
+  let k = exp(-g / 0.6);
+  let up = mix(1.0, 0.72, smoothstep(10.0, 45.0, elev(dir)));
+  // the sun's share rolls off (a lit rim stays the sun's gold instead of going white), the sky's share is given more
+  // of its range (the island's: less toward the base and in the creases, ambBase 0.7 to ambTop 0.88)
+  let sunK = 1.2 * (1.0 - exp(-st.x * 1.2));
+  let skyK = pow(st.y / 0.88, 1.8);
+  return sunC * sunK + mix(far, near, k) * skyK * up;
+}
 `;
 
 const MASK_FRAG = (ms: boolean): string => COMMON(ms) + /* wgsl */ `
@@ -111,7 +163,8 @@ const MASK_FRAG = (ms: boolean): string => COMMON(ms) + /* wgsl */ `
     let d = depthAt(p);
     if (isSky(d)) {
       let c = toLin(textureLoad(colour, p, 0).rgb);
-      open += 1.0 - 0.92 * cloudOf(c, elev(rayDir(vec2f(p) + 0.5)));
+      let cover = select(cloudOf(c, elev(rayDir(vec2f(p) + 0.5))), clamp(passAt(vec2f(p) + 0.5).a, 0.0, 1.0), exact());
+      open += 1.0 - 0.92 * cover;
     }
   } }
   return vec4f(open / 4.0, 0.0, 0.0, 1.0);
@@ -163,10 +216,32 @@ const ADD_FRAG = (ms: boolean): string => COMMON(ms) + /* wgsl */ `
   let raysC = vec3f(1.0, 0.64, 0.32) * pow(rays, 1.4) * 3.2 * u.opt.y;
   if (u.opt.w == 1.0) { return vec4f(vec3f(textureLoad(mask, p / 4, 0).r), 1.0); }
   if (u.opt.w == 2.0) { return vec4f(toSrgb(raysC), 1.0); }
+  if ((u.opt.w == 4.0 || u.opt.w == 5.0) && !isSky(d)) { return vec4f(1.0, 0.0, 1.0, 1.0); }
   if (isSky(d)) {
     let e = toLin(textureLoad(colour, p, 0).rgb);
-    let cl = cloudOf(e, elev(dir));
+    var cl = cloudOf(e, elev(dir));
     var sky = skyAt(dir, g);
+    // (N45) the cumulus' own pass: its cover exact (no outline where a colour key half-found an edge) and its light
+    // split into the sun's share and the sky's, relit
+    let cp = passAt(q.xy);
+    if (exact()) {
+      let a = clamp(cp.a, 0.0, 1.0);
+      var st = split(cp.rgb / max(cp.a, 1e-4));
+      // the sun's share on the silhouette's side toward the sun: the island's light, worked out once a pixel, lights
+      // a cloud's whole rim when the sun is this low; the rim away from the sun is kept in the shade (the cover's
+      // slope on the screen is the silhouette's outward side), all of it where the sun stands right behind the cloud
+      let o = 5.0 * u.size.y / 1080.0;
+      let gr = vec2f(passAt(q.xy + vec2f(o, 0.0)).a - passAt(q.xy - vec2f(o, 0.0)).a, passAt(q.xy + vec2f(0.0, o)).a - passAt(q.xy - vec2f(0.0, o)).a);
+      let gl = length(gr);
+      let toSun = u.sunUV.xy * u.size.xy - q.xy;
+      let face = select(1.0, dot(-gr / max(gl, 1e-5), toSun / max(length(toSun), 1e-3)), gl > 1e-4 && u.sunUV.w > 0.5);
+      let keep = mix(1.0, mix(0.15 + 0.85 * smoothstep(-0.5, 0.6, face), 1.0, exp(-g / 0.12)), clamp(gl * 2.0, 0.0, 1.0));
+      st.x *= keep;
+      if (u.opt.w == 4.0) { return vec4f(vec3f(a), 1.0); }
+      if (u.opt.w == 5.0) { return vec4f(toSrgb(vec3f(st.x * 0.5, st.y * 0.5, 0.0) * a), 1.0); }
+      cl = a;
+      sky = sky * (1.0 - a) + sundownCloud(st, dir, g) * a;
+    } else {
     // the cumulus lit from the low sun: its own shading kept, from mauve in its shade to the sun's colour on its faces,
     // a silhouette with a bright rim as it stands against the sun
     let s = clamp((dot(e, vec3f(0.3, 0.5, 0.2)) - 0.18) / 0.62, 0.0, 1.0);
@@ -176,10 +251,13 @@ const ADD_FRAG = (ms: boolean): string => COMMON(ms) + /* wgsl */ `
     let against = exp(-g / 0.3);
     cloud = mix(cloud, vec3f(0.14, 0.09, 0.11) + vec3f(1.0, 0.66, 0.34) * smoothstep(0.85, 0.3, cl) * 0.9, against * 0.75);
     sky = mix(sky, cloud, cl);
+    }
     // the sun's disc (limb darkened), where the sky is open; the cloud dims it
     let r = g / u.sun.w;
     if (r < 1.0) { let limb = 0.45 + 0.55 * sqrt(1.0 - r * r); sky += vec3f(1.0, 0.84, 0.58) * 20.0 * limb * (1.0 - 0.95 * cl); }
-    add = sky + raysC * (1.0 - 0.6 * cl);
+    // the rays are the air's light between the eye and the sky; in front of a cloud there is far less of that air than in
+    // front of the open sky (the old key: 0.6 of them kept off the cloud; with the exact cover 0.85)
+    add = sky + raysC * (1.0 - select(0.6, 0.85, exact()) * cl);
   } else {
     // the air between the eye and the land, lit toward the sun: by distance, strongest in the sun's direction
     let dist = distAt(q.xy, d);
@@ -200,22 +278,37 @@ export interface Sunset {
   stat: { frames: number; ms: number; sunUV: number[] };
 }
 
+/** (N45) where the island's cumulus pass is: the engine's renderer (its backend holds the pass' GPU texture) and the
+ *  island's clouds (bend.ts __wyoming.clouds(): the cumulus, with pass()) */
+export interface SunsetSource { renderer: any; clouds: () => any }
+
 /** `sun`: toward the sun in the island's world frame (x north, y up, z east) */
-export function mountSunset(dev: any, format: string, q: URLSearchParams): Sunset {
+export function mountSunset(dev: any, format: string, q: URLSearchParams, src?: SunsetSource): Sunset {
   const num = (k: string, d: number): number => (q.has(k) && q.get(k) !== '' && Number.isFinite(Number(q.get(k))) ? Number(q.get(k)) : d);
   const az = num('sunAz', SUNSET.az) * RAD, alt = num('sunAlt', SUNSET.alt) * RAD;
   const sun = [Math.cos(alt) * Math.cos(az), Math.sin(alt), Math.cos(alt) * Math.sin(az)];
-  const debug = ({ mask: 1, rays: 2, sky: 3 } as Record<string, number>)[q.get('sunDebug') ?? ''] ?? 0;
+  const debug = ({ mask: 1, rays: 2, sky: 3, cover: 4, split: 5 } as Record<string, number>)[q.get('sunDebug') ?? ''] ?? 0;
+  // (N45) the clouds' light: ?sunClouds=gold (the default) | rose | old (the colour key of November 6's morning)
+  const mode = ({ old: 0, gold: 1, rose: 2 } as Record<string, number>)[q.get('sunClouds') ?? ''] ?? 1;
   const TU = (globalThis as any).GPUTextureUsage;
   const vert = dev.createShaderModule({ code: VERT });
   const pipes: Record<string, any> = {};
   const pipe = (name: string, ms: boolean, frag: string, fmt: string, blend?: any): any =>
     (pipes[`${name}${ms ? 'm' : ''}`] ??= dev.createRenderPipeline({ layout: 'auto', vertex: { module: vert, entryPoint: 'v' }, fragment: { module: dev.createShaderModule({ code: frag }), entryPoint: 'f', targets: [{ format: fmt, ...(blend ? { blend } : {}) }] }, primitive: { topology: 'triangle-list' } }));
-  const ubuf = dev.createBuffer({ size: 4 * (16 + 16 + 4 * 4), usage: (globalThis as any).GPUBufferUsage.UNIFORM | (globalThis as any).GPUBufferUsage.COPY_DST });
+  const ubuf = dev.createBuffer({ size: 4 * (16 + 16 + 7 * 4), usage: (globalThis as any).GPUBufferUsage.UNIFORM | (globalThis as any).GPUBufferUsage.COPY_DST });
   const samp = dev.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
   let maskT: any = null, mw = 0, mh = 0;
-  const stat = { frames: 0, ms: 0, sunUV: [0, 0, 0] };
-  const u = new Float32Array(16 + 16 + 16);
+  // the cumulus' pass where there is none (another sky, or the pass not yet drawn): a clear texel, and the colour key
+  const none = dev.createTexture({ size: [1, 1], format: 'rgba16float', usage: TU.TEXTURE_BINDING | TU.COPY_DST });
+  const cloudPass = (): { tex: any; lit: number[]; shade: number[] } | null => {
+    if (!src || mode === 0) return null;
+    const c = src.clouds?.();
+    const P = c && c.kind === 'cumulus' && typeof c.pass === 'function' ? c.pass() : null;
+    const g = P ? src.renderer?.backend?.get?.(P.texture)?.texture : null;
+    return g ? { tex: g, lit: P.lit, shade: P.shade } : null;
+  };
+  const stat = { frames: 0, ms: 0, sunUV: [0, 0, 0], exact: 0 };
+  const u = new Float32Array(16 + 16 + 28);
   return {
     stat,
     paint: (rc: RiverCamera): void => {
@@ -240,13 +333,16 @@ export function mountSunset(dev: any, format: string, q: URLSearchParams): Sunse
       u.set([w, h, mw, mh], 36);
       u.set([reversed ? 1 : 0, num('sunRays', 1), num('sunKey', 1), debug], 40);
       u.set([sx, sy, 0, front], 44);
+      const cp = cloudPass();
+      u.set([...(cp?.lit ?? [1, 1, 1]), 0], 48); u.set([...(cp?.shade ?? [0, 0, 1]), 0], 52); u.set([mode, cp ? 1 : 0, 0, 0], 56);
+      if (cp) stat.exact++;
       dev.queue.writeBuffer(ubuf, 0, u);
       const target = (rc.canvas.getContext('webgpu') as any).getCurrentTexture().createView();
       const dview = depth.createView({ aspect: 'depth-only' });
       const bind = (p: any, m: any): any => dev.createBindGroup({ layout: p.getBindGroupLayout(0), entries: [
         { binding: 0, resource: { buffer: ubuf } }, { binding: 1, resource: colour.createView() }, { binding: 2, resource: dview },
-        { binding: 3, resource: m.createView() }, { binding: 4, resource: samp },
-      ].filter((x) => p === pMask ? x.binding !== 3 && x.binding !== 4 : p === pKey ? x.binding === 0 || x.binding === 2 : true) });
+        { binding: 3, resource: m.createView() }, { binding: 4, resource: samp }, { binding: 5, resource: (cp ? cp.tex : none).createView() },
+      ].filter((x) => p === pMask ? x.binding !== 3 : p === pKey ? x.binding === 0 || x.binding === 2 : true) });
       const pMask = pipe('mask', ms, MASK_FRAG(ms), 'rgba8unorm');
       const pKey = pipe('key', ms, KEY_FRAG(ms), format, { color: { srcFactor: 'dst', dstFactor: 'zero', operation: 'add' }, alpha: { srcFactor: 'zero', dstFactor: 'one', operation: 'add' } });
       const pAdd = pipe('add', ms, ADD_FRAG(ms), format, { color: { srcFactor: 'one-minus-dst', dstFactor: 'one', operation: 'add' }, alpha: { srcFactor: 'zero', dstFactor: 'one', operation: 'add' } });

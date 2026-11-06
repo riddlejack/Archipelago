@@ -703,7 +703,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   // (sundown, November 6; bead site-r5l) ?sunset=1: the closing turn's sky, sun and rays laid over the river camera's
   // frame on the foot's path, in the same task (_wyoming-room-sunset.ts; the recorder's --sunset, with &sun= for the land)
   let sunset: Sunset | null = null, onFoot = false;
-  ctx.onFrame(() => { if (rc && inMove) { const c = rc; queueMicrotask(() => { if (mv) mv.frame(c); else c.draw(); if (onFoot && q.get('sunset') === '1') (sunset ??= mountSunset((river as any).device, (river as any).format, q)).paint(c); }); } if (onDrawn) { const f = onDrawn; onDrawn = null; queueMicrotask(f); } });
+  ctx.onFrame(() => { if (rc && inMove) { const c = rc; queueMicrotask(() => { if (mv) mv.frame(c); else c.draw(); if (onFoot && q.get('sunset') === '1') (sunset ??= mountSunset((river as any).device, (river as any).format, q, { renderer: ctx.renderer, clouds: () => wy.clouds?.() })).paint(c); }); } if (onDrawn) { const f = onDrawn; onDrawn = null; queueMicrotask(f); } });
   const drawOnce = (): Promise<void> => new Promise((res) => { onDrawn = res; ctx.requestFrame(); window.setTimeout(res, 500); });
   const device = (ctx.renderer as any).backend?.device as { queue: { onSubmittedWorkDone: () => Promise<void> } } | undefined;
   const gpuDone = (): Promise<void> => (device ? device.queue.onSubmittedWorkDone() : new Promise((r) => requestAnimationFrame(() => r())));
