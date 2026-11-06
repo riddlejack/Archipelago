@@ -124,7 +124,9 @@ if (!only || only.test('hallstatt')) {
   const deck = await measure(ev, 5);
   const s = await em();
   const on = Object.fromEntries(s.rows.map((r) => [r.name, r.on]));
-  check('hallstatt', 'on deck: the engine through the deck and the water along the hull, about 10 dB over the bed, the engine ruling (7 to 14)', s.boat.board === 1 && on['boat deck'] && on['boat hull'] && deck.I - bed >= 7 && deck.I - bed <= 14, `${r1(deck.I - bed)} dB; ${JSON.stringify(s.boat)}`);
+  // (November 6, Q9: about 12 dB over the lake's bed where the boat is, so about 15 over the start view's, which the zones'
+  // fixes left quieter than the lake)
+  check('hallstatt', 'on deck: the engine through the deck and the water along the hull, about 15 dB over the start view\'s bed, the engine ruling (11 to 18)', s.boat.board === 1 && on['boat deck'] && on['boat hull'] && deck.I - bed >= 11 && deck.I - bed <= 18, `${r1(deck.I - bed)} dB; ${JSON.stringify(s.boat)}`);
   await keepCost(ev, 'hallstatt boat');
   await b.close();
 }
