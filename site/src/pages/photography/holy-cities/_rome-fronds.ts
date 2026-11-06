@@ -77,6 +77,7 @@ import { ARM_X, coverKind, HEAD, headLayout, RAIL_M, type Head } from './_rome-h
 import { Z_RAIL_BACK, Z_RAIL_FRONT } from './_rome-shaft-glsl';
 import { announce, lite } from './_titles';
 import { ghost, glide, rest, openAt } from '../../../components/room/ghost';
+import { cue } from '../../../sound/cue';
 
 /** As _palms.ts: the way the view looks (north across the square), a frond's bend in a steady 10 mph, the photograph
  *  whose minute the scene is blown by before any is in view, the title's ramp. */
@@ -752,23 +753,37 @@ export function romeFronds(ctx: LightContext): LightHandle {
     if (ptr.on) { ptr.x = x; ptr.y = y + sy; ptr.at = clock(); }
     wake();
   };
-  const click = (x: number, y: number) => {
+  /** a gust from (x, y) (window px); true if the fronds answered it */
+  const click = (x: number, y: number): boolean => {
     sy = window.scrollY;
-    if (still() || pinT !== null || !live() || !answers(x, y + sy)) return;
+    if (still() || pinT !== null || !live() || !answers(x, y + sy)) return false;
     bursts.push({ x, y: y + sy, t: clock() });
     if (bursts.length > 4) bursts.shift();
     wake();
+    return true;
   };
   /** the visitor has stirred the fronds themselves (the ghost pointer then has nothing to show them) */
   let found = false;
-  const onMove = (e: PointerEvent) => { move(e.clientX, e.clientY); if (ptr.on) found = true; };
+  // (the sound's cues, sound/cue.ts: nothing unless sound is on. They come from the visitor's own pointer only: the
+  // ghost moves and clicks through move() and click(), and is silent.)
+  const sp = { x: 0, y: 0, t: 0 };
+  const onMove = (e: PointerEvent) => {
+    move(e.clientX, e.clientY);
+    if (!ptr.on) { sp.t = 0; return; }
+    found = true;
+    const t = e.timeStamp;
+    const dt = sp.t ? Math.max(4, t - sp.t) : 0;
+    const speed = dt && dt < 200 ? (Math.hypot(e.clientX - sp.x, e.clientY - sp.y) / dt) * 1000 : 0;
+    sp.x = e.clientX; sp.y = e.clientY; sp.t = t;
+    if (speed > 0) cue('fronds', { speed });
+  };
   const onLeave = () => { ptr.on = false; };
   const interactive = (t: Element | null) => !!t && !!t.closest('a, button, summary, input, [data-photo]');
   /** The title's scene: the sky and the stand under it, to where the first photograph is half way up the window. */
   const inScene = () => sy + VH > head.c1 - 0.2 * VH && sy < head.first - 0.5 * VH;
   const onClick = (e: MouseEvent) => {
     if (interactive(e.target as Element | null)) return;
-    click(e.clientX, e.clientY);
+    if (click(e.clientX, e.clientY)) cue('gust', { x: e.clientX });
     // a click in the scene takes the title away (under reduced motion and on a touch screen too, where no gust answers)
     sy = window.scrollY;
     if (!dismissed && inScene()) { dismissed = true; sayTitle(); }
