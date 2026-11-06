@@ -17,7 +17,9 @@
 // they scroll again or after a while. It leaves fully off the right edge and, after a pause, enters again
 // from fully off the left while the section is still in view. Standing, it comes alive: tails wag, a dog shakes off
 // snow, one sits, the leaders look back at the musher, one lies down if left long enough; Jack lowers his
-// camera now and then.
+// camera now and then. It moves on when the visitor scrolls, or ALONE_S after their last poke (hover, click or key;
+// a pointer resting on a figure holds it too): never in the middle of their play (November 6, 2026). A dog's act
+// under way when it moves on is brought to its end first, so no dog howls or sits into the run.
 //
 // Pointer or keyboard: each dog answers with its own small act; the musher waves; Jack turns his camera
 // on you and the shutter blinks. With the sound on, each dog's act has its voice and Jack's shutter clicks (November 5,
@@ -60,6 +62,8 @@ const BAND_UP = 2.1;
  * far off, in screens, the strip is when that begins. */
 const HEAD_STEPS = 40;
 const HEAD_NEAR = 1.5;
+/** A stand left alone this long (s), counted from its start or the visitor's last poke, moves on by itself. */
+const ALONE_S = 14;
 const VERB: Record<string, string> = { tilt: 'tilts its head', bow: 'play-bows', howl: 'howls', shake: 'shakes off the snow', lick: 'licks its nose', bark: 'barks', pant: 'pants and wags', hop: 'hops' };
 const DUR: Record<string, number> = { tilt: 1.5, bow: 1.7, howl: 2.3, shake: 1.2, lick: 1.4, bark: 1.3, pant: 2.2, hop: 1.4, wave: 1.9, jack: 1.7 };
 
@@ -196,6 +200,8 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
   let heading = false;
   let headMs = 0; // what the last head start cost, ms (window.__teamState)
   let standT = 0;
+  /** seconds standing since the stand began or the visitor's last poke (ALONE_S) */
+  let aloneT = 0;
   let stood = false;
   /** the run under way was set off by the visitor's scroll, and is heard (sound/scenes/abisko.ts 'team-off') */
   let runHeard = false;
@@ -227,7 +233,18 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
     const prev = pokes.get(id);
     if (prev !== undefined && now - prev < 0.6 * (DUR[actOf(id)] ?? 1.5)) return false;
     pokes.set(id, now);
+    // the visitor is playing: the stand's own clock starts again
+    aloneT = 0;
     return true;
+  };
+  /** The team moves on from a stand: each act under way is brought to its end (its last 15%, the envelope's fall), so
+   *  a dog that was howling, sitting up or bowing is back in its harness before the run starts (the proxy, November
+   *  6: the howler kept howling, head up, about 2 s into the trot). */
+  const endActs = () => {
+    for (const [id, p0] of pokes) {
+      const d = DUR[actOf(id)] ?? 1.5;
+      if ((clock - p0) / d < 0.85) pokes.set(id, clock - 0.85 * d);
+    }
   };
   /** The visitor's own poke (hover, click, key), voiced (sound/scenes/abisko.ts: a dog's voice for its act, Jack's
    *  shutter as his camera's blades close; the musher is silent). Only these listeners call it: `?poke=`'s repeats
@@ -503,6 +520,7 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
         if (!stood && sinceScroll > 0.9 && C > cl + third * 1.05 && C < cl + third * 1.8) {
           phase = 'stand';
           standT = 0;
+          aloneT = 0;
         }
         if (C - (TEAM_LEN / 2) * U > cr + 0.3 * U || C > endX) {
           runHeard = false;
@@ -514,10 +532,14 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
       }
       if (phase === 'stand') {
         want = 0;
-        if (v < 0.05 * U) standT += dt;
-        if ((sinceScroll < 0.15 && standT > 0.6) || standT > 14) {
+        if (v < 0.05 * U) {
+          standT += dt;
+          // the visitor's hand resting on a figure (or the keyboard's focus on one) holds it as a poke does
+          aloneT = hoverId || focusId ? 0 : aloneT + dt;
+        }
+        if ((sinceScroll < 0.15 && standT > 0.6) || aloneT > ALONE_S) {
           // (November 6, 2026) the visitor's scroll set it off: the dogs' barks and yips as they lunge, then the
-          // runners and paws across the strip, gone as the team leaves the column (its own move on after 14 s left
+          // runners and paws across the strip, gone as the team leaves the column (its own move on after ALONE_S left
           // alone is silent). `dur`: about how long the crossing takes at the trot, from a stand.
           if (sinceScroll < 0.15 && !pre) {
             const out = cr + (TEAM_LEN / 4) * U;
@@ -525,6 +547,7 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
             runHeard = true;
             cue('team-off', { x: r.left + C, x1: r.left + Math.min(cr, out), dur, t0: performance.now() });
           }
+          endActs();
           phase = 'run';
           stood = true;
         }
