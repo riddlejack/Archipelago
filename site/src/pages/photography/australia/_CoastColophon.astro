@@ -17,7 +17,7 @@ const islets = chart.islets.length;
   <dd>
     The coast's ground is the water passage's own dry sand, a quiet pale sand under the photographs. Its grain and wind
     ripples are drawn: asymmetric, braided, dying out and coming back, after the bird-tracks photograph. The record sets
-    only their bearing: their crests run across the wind modelled for 2 pm, from {air2.wind_direction_10m}° (the
+    only their bearing: their crests run across the wind modelled for 2 pm, from {air2.wind_direction_10m}° (the{' '}
     {from2}) at about {mph(air2.wind_speed_10m as number)} mph
     ({air2.wind_speed_10m} m/s; {linkParts(coast.air.dataset.notice, { 'Open-Meteo.com': OPEN_METEO_ARCHIVE, 'CC BY 4.0': CC_BY }).map((p) => (p.href ? <a href={p.href}>{p.text}</a> : p.text))}). Under Water the ground is that same modelled sea, seen closer
     (the Sea entry). Under The clifftop the ground is heath, drawn too: tussock grass laid over by that same modelled
