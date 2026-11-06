@@ -24,7 +24,8 @@
 //    pulls in beside the car park and stops. He leans into the bends (the lean of a turn at his speed). Once. He is
 //    one of the crowd's figures (life-rider.ts; since November 6, in place of a rider of boxes with a cube for a
 //    head): seated, the hands on the hoods, in a jersey, shorts and a helmet, his legs on the cranks by twelve frames
-//    of the rig mixed by the crank's angle, the cranks and pedals turned with them.
+//    of the rig mixed by the crank's angle, the cranks and pedals turned with them. The bike's wheels turn with the
+//    way he has come.
 //  - THE PARKED CARS: where OpenStreetMap has the parking (way 53922775, the car park, 28 places, the road's last 80 m
 //    and its spur along the house's south-west side; way 1033772604, a parking lane of 10 on the road's loop below it)
 //    and, as overflow, along the last hairpins' verges: half on the asphalt's edge and half on the verge, as cars
@@ -39,8 +40,8 @@
 // and baked into one float texture (the road's stations, and each mover's way along it four times a second); the
 // vertex stage plays it back from the clock, as the gulls do (../touches/gulls.ts): a held clock shows the same
 // moment, and each frame sends four numbers. The people's strolls and strides are worked out in the vertex stage from
-// their two ends. The cars and the cyclist about 32,000 triangles in four draws (the 34 cars 29,000 of them: a car is
-// about 860; the bike about 250, its rider about 2,000); the people in three more (THE PEOPLE).
+// their two ends. The cars and the cyclist about 35,000 triangles in four draws (the 34 cars 29,000 of them: a car is
+// about 860; the bike about 4,000, its rider about 2,000); the people in three more (THE PEOPLE).
 //
 // THE LOOK. Flat-shaded low-poly bodies under the island's own light (the standard material under its sun, fill and
 // dome, the cliffs' shadows on them; the cape's share of the sky and its warm bounce, as the road's), coloured per
@@ -933,7 +934,40 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
       const { p, t2, grade } = roadNode(s);
       const { F, X, Y } = frameOn(t2, grade, th, roll);
       const base0: N = vec3(p.x.add(t2.y.negate().mul(off)), p.y.sub(abs(off).min(2.75).mul(r.camber)).add(0.01), p.z.add(t2.x.mul(off)));
-      return { base0, F, X, Y, crank };
+      return { base0, F, X, Y, crank, s };
+    };
+    const base = bikeGeometry();
+    const g = new THREE.InstancedBufferGeometry();
+    for (const name of Object.keys(base.attributes)) g.setAttribute(name, base.attributes[name]);
+    g.instanceCount = 1;
+    const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide });
+    const part: N = attribute('part', 'float') as N;
+    const mesh = new THREE.Mesh(g, m);
+    mesh.name = 'cape life: moving cars';
+    m.name = mesh.name;
+    mesh.frustumCulled = false;
+    mesh.castShadow = false;
+    mesh.receiveShadow = true;
+    mesh.renderOrder = ctx.order.ground;
+    meshes.push(mesh);
+    moving.push(mesh);
+    triangles += carTris * carMovers.length;
+    disposers.push(() => { g.dispose(); m.dispose(); });
+  }
+
+  if (cyclistRow >= 0) {
+    // the cyclist: his ride from the texture; the bike (life-models.ts) with its cranks turned, and his rider, the
+    // crowd's figure on it (life-rider.ts), his legs on the cranks by the frames in his own texture
+    const row: N = float(movers[cyclistRow].row);
+    const nS: N = float(rideN);
+    /** the bike's place and frame on the road at the ride's time, and its crank's angle */
+    const rideFrame = () => {
+      const { A, B } = moverAt(row, uRide.div(rideN * TEX_DT), nS, false);
+      const s: N = A.x, off: N = A.y, th: N = A.z, crank: N = A.w, roll: N = B.x;
+      const { p, t2, grade } = roadNode(s);
+      const { F, X, Y } = frameOn(t2, grade, th, roll);
+      const base0: N = vec3(p.x.add(t2.y.negate().mul(off)), p.y.sub(abs(off).min(2.75).mul(r.camber)).add(0.01), p.z.add(t2.x.mul(off)));
+      return { base0, F, X, Y, crank, s };
     };
     const base = bikeGeometry();
     const g = new THREE.InstancedBufferGeometry();

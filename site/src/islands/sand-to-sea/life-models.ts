@@ -1,22 +1,26 @@
 // Sand to sea island: the low-poly bodies of the cape's life (life.ts): a small hatchback and a road bike (the people
 // and the bike's rider are the Holy Cities crowd's figures: life-people.ts, life-rider.ts). Drawn here, no third-party
-// model; flat-shaded faces and a part number on every vertex, which the materials colour (a car's paint, glass, tyres,
-// trim, lamps, plates and hubs; the bike's frame and tyres) per instance. Their own frame: the ground at y 0, facing +z,
-// +x to their left; metres. Each has a dark pad on the ground inside its outline (the shade under it).
-// The bike is drawn double-sided (its tubes are not wound with care); the car is closed and wound outward.
+// model; a part number on every vertex, which the materials colour (a car's paint, glass, tyres, trim, lamps, plates
+// and hubs; the bike's frame, tyres, alloy and tape) per instance. The car's faces are flat-shaded; the bike's tubes,
+// tyres and bars are round (smooth normals, since November 6: until then square tubes and twelve-sided wheels, which
+// read as boxes up close). Their own frame: the ground at y 0, facing +z, +x to their left; metres. Each has a dark
+// pad on the ground inside its outline (the shade under it). The bike is drawn double-sided, every triangle wound to
+// face its own normal; the car is closed and wound outward.
 //
 // Sizes. The car is the small hatchback the island's rental fleet is mostly made of (a SEAT Ibiza or a VW Polo: 4.06
 // to 4.07 m long, 1.78 m wide, 1.44 to 1.45 m high, wheels 0.62 m across on a 2.56 m wheelbase; the makers' figures)
 // in about 860 triangles (THE CAR, at carGeometry). The bike is a road bike's (622 mm rims under 25 mm tyres: wheels
-// 0.67 m across; a 1.0 m wheelbase) in about 250.
+// 0.67 m across; a 1.0 m wheelbase) in about 4,000: the tyres round in section, the rims, hubs and 24 spokes a wheel
+// (the wheels turn with the road, life.ts), round tubes, drop bars with hoods, a shaped saddle.
 import * as THREE from 'three/webgpu';
 
 /** The car's parts (the `part` attribute): the paint, the glass, the tyres and what is under the car and in its
  *  wheel arches, the head lamps, the tail lamps, the shade pad, the dark plastic trim (the lower bumpers, the grilles,
  *  the strip under the windscreen), the number plates, their EU strip, the hubs. */
 export const CAR = { paint: 0, glass: 1, black: 2, head: 3, tail: 4, shade: 5, trim: 6, plate: 7, euro: 8, hub: 9 } as const;
-/** The bike and rider's parts. */
-export const BIKE = { frame: 0, tyre: 1, jersey: 2, shorts: 3, skin: 4, helmet: 5, shoes: 6, shade: 7 } as const;
+/** The bike's parts: the frame (and fork and crank arms), the tyres, the alloy (rims, hubs, spokes, chainring, seatpost,
+ *  stem), the black of the bar tape, saddle, hoods and pedals, the shade pad. (Its rider is life-rider.ts's.) */
+export const BIKE = { frame: 0, tyre: 1, alloy: 2, tape: 3, shade: 7 } as const;
 
 /** The car's numbers (metres). */
 export const CAR_SIZE = { length: 4.07, width: 1.78, height: 1.45, wheelR: 0.31, wheelbase: 2.56 } as const;
@@ -375,61 +379,151 @@ export const BIKE_RIG = {
 
 /**
  * A road bike: the wheels, the frame, the bars, the saddle, the chainring, and the cranks and pedals that the vertex
- * stage turns (life.ts; joint = (side, 3 an arm / 4 a pedal, 0, 1)). Its rider is life-rider.ts's figure.
+ * stage turns (life.ts; joint = (side, 3 an arm / 4 a pedal, 0, 1)); the wheels' tyres, rims, hubs and spokes turn
+ * about their hubs (joint = (0, 5, the hub's z, 1)). Its rider is life-rider.ts's figure.
  */
 export function bikeGeometry() {
   const d = new Drawer();
   const B = BIKE_RIG;
-  /** a tube between two points of the bike's plane (z, y), square, `w` across */
-  const tube = (a: [number, number], b: [number, number], w: number, part: number, x = 0) => {
-    const dz = b[0] - a[0], dy = b[1] - a[1], m = Math.hypot(dz, dy) || 1;
-    const nz = (-dy / m) * (w / 2), ny = (dz / m) * (w / 2), h = w / 2;
-    const p = (q: [number, number], sx: number, sn: number): V3 => [x + sx * h, q[1] + ny * sn, q[0] + nz * sn];
-    const A = [p(a, 1, 1), p(a, -1, 1), p(a, -1, -1), p(a, 1, -1)], Bq = [p(b, 1, 1), p(b, -1, 1), p(b, -1, -1), p(b, 1, -1)];
-    for (let i = 0; i < 4; i++) {
-      const j = (i + 1) % 4;
-      d.poly([A[i], A[j], Bq[j], Bq[i]], part);
-    }
+  type J = [number, number, number, number];
+  const FIXED: J = [0, 0, 0, 0];
+  const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+  const mul = (a: V3, k: number): V3 => [a[0] * k, a[1] * k, a[2] * k];
+  const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const unit = (a: V3): V3 => mul(a, 1 / (Math.hypot(a[0], a[1], a[2]) || 1));
+  /** one triangle of a round surface: each corner its own normal, wound to face them */
+  const tri = (pa: V3, na: V3, pb: V3, nb: V3, pc: V3, nc: V3, part: number, j: J) => {
+    const f = cross(sub(pb, pa), sub(pc, pa));
+    const pts: [V3, V3][] = dot(f, add(add(na, nb), nc)) < 0 ? [[pa, na], [pc, nc], [pb, nb]] : [[pa, na], [pb, nb], [pc, nc]];
+    for (const [p, n] of pts) { d.pos.push(...p); d.nrm.push(...n); d.part.push(part); d.joint.push(...j); }
   };
-  // the wheels: twelve-sided rings, the tyre black over a pale rim's sidewall
-  for (const zc of [B.rearZ, B.frontZ]) {
-    const n = 12;
+  /** rings of `sides` round a path (each ring a centre, the two axes across it and its half-widths), joined */
+  const sweep = (rings: { c: V3; u: V3; v: V3; ru: number; rv: number }[], sides: number, part: number, j: J = FIXED) => {
+    const at = (r: (typeof rings)[number], k: number): [V3, V3] => {
+      const a = (k / sides) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+      const p = add(r.c, add(mul(r.u, ca * r.ru), mul(r.v, sa * r.rv)));
+      // the ellipse's normal
+      return [p, unit(add(mul(r.u, ca / r.ru), mul(r.v, sa / r.rv)))];
+    };
+    for (let i = 0; i + 1 < rings.length; i++)
+      for (let k = 0; k < sides; k++) {
+        const [p00, n00] = at(rings[i], k), [p01, n01] = at(rings[i], k + 1), [p10, n10] = at(rings[i + 1], k), [p11, n11] = at(rings[i + 1], k + 1);
+        tri(p00, n00, p01, n01, p11, n11, part, j);
+        tri(p00, n00, p11, n11, p10, n10, part, j);
+      }
+  };
+  /** a round tube along a path of points (its rings carried along without twisting), radius r or one a point */
+  const tube = (path: V3[], r: number | number[], part: number, sides = 10, j: J = FIXED) => {
+    const T = path.map((_, i) => unit(sub(path[Math.min(path.length - 1, i + 1)], path[Math.max(0, i - 1)])));
+    let u = unit(cross(T[0], Math.abs(T[0][0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]));
+    const rings = path.map((c, i) => {
+      u = unit(sub(u, mul(T[i], dot(T[i], u))));
+      const rr = typeof r === 'number' ? r : r[i];
+      return { c, u, v: cross(T[i], u), ru: rr, rv: rr };
+    });
+    sweep(rings, sides, part, j);
+  };
+  /** a path through control points, smoothed (Catmull-Rom, `n` steps a span) */
+  const smooth = (P: V3[], n: number): V3[] => {
+    const out: V3[] = [];
+    for (let i = 0; i + 1 < P.length; i++) {
+      const p0 = P[Math.max(0, i - 1)], p1 = P[i], p2 = P[i + 1], p3 = P[Math.min(P.length - 1, i + 2)];
+      for (let k = 0; k < n; k++) {
+        const t = k / n, t2 = t * t, t3 = t2 * t;
+        out.push([0, 1, 2].map((c) => 0.5 * (2 * p1[c] + (-p0[c] + p2[c]) * t + (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * t2 + (-p0[c] + 3 * p1[c] - 3 * p2[c] + p3[c]) * t3)) as V3);
+      }
+    }
+    out.push(P[P.length - 1]);
+    return out;
+  };
+  /** a flat disc in a plane x = const, both faces, centre (y, z) */
+  const disc = (x: number, cy: number, cz: number, r: number, n: number, part: number, j: J = FIXED) => {
     for (let i = 0; i < n; i++) {
       const a0 = (i / n) * Math.PI * 2, a1 = ((i + 1) / n) * Math.PI * 2;
-      const r0 = B.wheelR, r1 = B.wheelR - 0.045;
-      const P = (r: number, a: number, x: number): V3 => [x, B.wheelR + r * Math.sin(a), zc + r * Math.cos(a)];
-      for (const x of [0.013, -0.013]) d.poly(x > 0 ? [P(r1, a0, x), P(r0, a0, x), P(r0, a1, x), P(r1, a1, x)] : [P(r1, a1, x), P(r0, a1, x), P(r0, a0, x), P(r1, a0, x)], BIKE.tyre);
-      d.poly([P(r0, a0, 0.013), P(r0, a0, -0.013), P(r0, a1, -0.013), P(r0, a1, 0.013)], BIKE.tyre);
+      const c: V3 = [x, cy, cz], p0: V3 = [x, cy + r * Math.sin(a0), cz + r * Math.cos(a0)], p1: V3 = [x, cy + r * Math.sin(a1), cz + r * Math.cos(a1)];
+      tri(c, [1, 0, 0], p0, [1, 0, 0], p1, [1, 0, 0], part, j);
+      tri(c, [-1, 0, 0], p0, [-1, 0, 0], p1, [-1, 0, 0], part, j);
+    }
+  };
+  const X: V3 = [1, 0, 0];
+
+  // the wheels: a tyre round in section (25 mm) on an alloy rim, a hub with its flanges, 24 spokes (laced from the
+  // flanges, alternately left and right), all turned about the hub by the vertex stage
+  const tyreR = 0.0125, rimOut = B.wheelR - 2 * tyreR + 0.004, rimIn = rimOut - 0.026;
+  for (const [zc, hubW] of [[B.rearZ, 0.062], [B.frontZ, 0.048]] as const) {
+    const j: J = [0, 5, zc, 1];
+    const hub: V3 = [0, B.wheelR, zc];
+    const radial = (a: number): V3 => [0, Math.sin(a), Math.cos(a)];
+    const N = 40;
+    const tyreRings = [], rimRings = [];
+    for (let i = 0; i <= N; i++) {
+      const a = (i / N) * Math.PI * 2, rd = radial(a);
+      tyreRings.push({ c: add(hub, mul(rd, B.wheelR - tyreR)), u: rd, v: X, ru: tyreR, rv: tyreR * 0.95 });
+      rimRings.push({ c: add(hub, mul(rd, (rimOut + rimIn) / 2)), u: rd, v: X, ru: (rimOut - rimIn) / 2, rv: 0.0095 });
+    }
+    sweep(tyreRings, 6, BIKE.tyre, j);
+    sweep(rimRings, 4, BIKE.alloy, j);
+    // the hub's shell and flanges
+    tube([[-hubW, B.wheelR, zc], [hubW, B.wheelR, zc]], 0.011, BIKE.alloy, 8, j);
+    tube([[-0.024, B.wheelR, zc], [0.024, B.wheelR, zc]], 0.017, BIKE.alloy, 10, j);
+    for (const fx of [0.026, -0.026]) disc(fx, B.wheelR, zc, 0.024, 10, BIKE.alloy, j);
+    for (let k = 0; k < 24; k++) {
+      const side = k % 2 ? 1 : -1;
+      const a = (k / 24) * Math.PI * 2;
+      // tangent-laced: each spoke leaves the flange a little round from where it meets the rim
+      const from = add([side * 0.026, B.wheelR, zc], mul(radial(a + side * 0.5), 0.021));
+      const to = add(hub, mul(radial(a), rimIn + 0.002));
+      tube([from, to], 0.0011, BIKE.alloy, 3, j);
     }
   }
-  // the frame
-  const hub = (z: number): [number, number] => [z, B.wheelR];
-  const head: [number, number] = [0.37, 0.84], headLo: [number, number] = [0.4, 0.72], seat: [number, number] = [-0.11, 0.85];
-  tube(seat, head, 0.035, BIKE.frame);
-  tube(headLo, [B.bb[0], B.bb[1]], 0.045, BIKE.frame);
-  tube([B.bb[0], B.bb[1]], seat, 0.035, BIKE.frame);
-  for (const x of [0.04, -0.04]) {
-    tube([B.bb[0], B.bb[1]], hub(B.rearZ), 0.022, BIKE.frame, x);
-    tube(seat, hub(B.rearZ), 0.02, BIKE.frame, x);
-    tube(headLo, hub(B.frontZ), 0.025, BIKE.frame, x);
+  // the frame, round tubes: the top tube, the down tube, the seat tube, the head tube, the stays and the fork (the stays
+  // out to the hubs' ends), the bottom bracket's shell, the seatpost and the stem
+  const head: V3 = [0, 0.84, 0.37], headLo: V3 = [0, 0.72, 0.4], seat: V3 = [0, 0.85, -0.11], bb: V3 = [0, B.bb[1], B.bb[0]];
+  const rear = (x: number): V3 => [x, B.wheelR, B.rearZ], front = (x: number): V3 => [x, B.wheelR, B.frontZ];
+  tube([seat, head], 0.0175, BIKE.frame);
+  tube([headLo, bb], 0.0225, BIKE.frame);
+  tube([bb, seat], 0.0175, BIKE.frame);
+  tube([add(head, [0, 0.02, -0.006]), add(headLo, [0, -0.025, 0.006])], 0.019, BIKE.frame);
+  tube([[-0.036, bb[1], bb[2]], [0.036, bb[1], bb[2]]], 0.021, BIKE.frame);
+  for (const x of [1, -1]) {
+    tube(smooth([[x * 0.022, bb[1], bb[2] - 0.02], [x * 0.05, B.wheelR + 0.005, -0.25], [x * 0.064, B.wheelR, B.rearZ]], 3), 0.0105, BIKE.frame, 8);
+    tube([[x * 0.016, seat[1] - 0.02, seat[2] + 0.004], [x * 0.064, B.wheelR + 0.01, B.rearZ]], 0.008, BIKE.frame, 8);
+    // the fork's blades, raked forward at the end
+    tube(smooth([[x * 0.022, headLo[1] - 0.03, headLo[2] + 0.005], [x * 0.042, 0.5, 0.455], [x * 0.05, B.wheelR, B.frontZ]], 3), [0.013, 0.0115, 0.0105, 0.0095, 0.0085, 0.008, 0.0075], BIKE.frame, 8);
   }
-  tube(head, headLo, 0.04, BIKE.frame);
-  tube([0.36, 0.88], B.bars, 0.03, BIKE.tyre);
-  d.box([-0.21, B.bars[1] - 0.015, B.bars[0] - 0.015], [0.21, B.bars[1] + 0.015, B.bars[0] + 0.015], BIKE.tyre);
-  d.box([-0.06, B.saddle[1] - 0.03, B.saddle[0] - 0.12], [0.06, B.saddle[1] + 0.02, B.saddle[0] + 0.12], BIKE.tyre);
+  tube([[-0.028, headLo[1] - 0.025, headLo[2] + 0.004], [0.028, headLo[1] - 0.025, headLo[2] + 0.004]], 0.016, BIKE.frame, 8);
+  tube([add(seat, [0, -0.01, 0]), [0, 0.905, -0.128]], 0.0136, BIKE.alloy, 8);
+  tube([add(head, [0, 0.03, -0.004]), [0, 0.94, 0.43]], 0.016, BIKE.alloy, 8);
+  // the drop bars: the tops at the stem, out to the corners where his hands are, forward and down round the drops
+  // (taped), and the hoods on the front of the bends with the levers below them
+  const half: V3[] = [[0.0, 0.94, 0.43], [0.15, 0.94, 0.43], [0.195, 0.941, 0.442], [0.208, 0.943, 0.478], [0.208, 0.938, 0.515], [0.208, 0.905, 0.545],
+    [0.208, 0.855, 0.542], [0.208, 0.822, 0.512], [0.208, 0.812, 0.468], [0.208, 0.812, 0.432]];
+  const bar = [...half.slice(1).reverse().map((p) => [-p[0], p[1], p[2]] as V3), ...half];
+  tube(smooth(bar, 3), 0.0125, BIKE.tape, 8);
+  for (const x of [1, -1]) {
+    // the hood: a lofted body from the bar's bend forward to its horn
+    const hz = [0.482, 0.5, 0.522, 0.542, 0.556, 0.562], hy = [0.951, 0.957, 0.962, 0.966, 0.972, 0.974], hh = [0.014, 0.019, 0.022, 0.022, 0.017, 0.008], hw = [0.014, 0.016, 0.017, 0.016, 0.013, 0.006];
+    sweep(hz.map((z, i) => ({ c: [x * 0.208, hy[i], z] as V3, u: [0, 1, 0] as V3, v: X, ru: hh[i], rv: hw[i] })), 8, BIKE.tape);
+    // the lever's blade, down in front of the drop
+    tube(smooth([[x * 0.208, 0.955, 0.56], [x * 0.208, 0.905, 0.572], [x * 0.206, 0.85, 0.565]], 2), 0.007, BIKE.alloy, 6);
+  }
+  // the saddle: narrow at the nose, wide at the back, its top flatter than its sides
+  const sz = [-0.258, -0.25, -0.232, -0.2, -0.155, -0.11, -0.06, -0.02, -0.006], sw = [0.035, 0.058, 0.07, 0.066, 0.045, 0.028, 0.021, 0.017, 0.006], sh = [0.01, 0.018, 0.022, 0.022, 0.02, 0.018, 0.017, 0.015, 0.006];
+  sweep(sz.map((z, i) => ({ c: [0, 0.928 + (z > -0.2 ? (z + 0.2) * 0.02 : 0), z] as V3, u: [0, 1, 0] as V3, v: X, ru: sh[i], rv: sw[i] })), 12, BIKE.tape);
   // the cranks and pedals, turned by the vertex stage (life.ts: joint = (side, 3 the arm or 4 the pedal, 0, 1); an arm
   // is drawn along +z from the bottom bracket and turned about it, a pedal round its spindle and kept level); the
   // chainring on the right. (Until November 6 a rider of boxes sat here: the rider is life-rider.ts's figure now.)
-  d.poly(Array.from({ length: 12 }, (_, i) => [-0.055, B.bb[1] + Math.sin((i / 12) * Math.PI * 2) * 0.1, B.bb[0] + Math.cos((i / 12) * Math.PI * 2) * 0.1] as V3), BIKE.tyre);
-  d.poly(Array.from({ length: 12 }, (_, i) => [-0.055, B.bb[1] + Math.sin((-i / 12) * Math.PI * 2) * 0.1, B.bb[0] + Math.cos((-i / 12) * Math.PI * 2) * 0.1] as V3), BIKE.tyre);
+  disc(-0.055, B.bb[1], B.bb[0], 0.1, 36, BIKE.alloy);
   for (const side of [1, -1]) {
     const x0 = side * 0.068, x1 = side * 0.082;
     d.box([Math.min(x0, x1), -0.012, -0.02], [Math.max(x0, x1), 0.012, B.crank + 0.012], BIKE.frame, [side, 3, 0, 1]);
     const p0 = side * 0.085, p1 = side * 0.175;
-    d.box([Math.min(p0, p1), -0.011, -0.045], [Math.max(p0, p1), 0.011, 0.045], BIKE.tyre, [side, 4, 0, 1]);
+    d.box([Math.min(p0, p1), -0.011, -0.045], [Math.max(p0, p1), 0.011, 0.045], BIKE.tape, [side, 4, 0, 1]);
   }
   d.pad(0.04, 0.55, 0.02, BIKE.shade);
-  // every vertex not on a crank: joint (0, -1, 0, 0) (fixed); Drawer wrote [0, 0, 0, 0] for those, so mark them
+  // every vertex neither on a crank nor on a wheel: joint (0, -1, 0, 0) (fixed); [0, 0, 0, 0] was written for those
   const g = d.geometry(true);
   const j = g.getAttribute('joint') as THREE.BufferAttribute;
   for (let i = 0; i < j.count; i++) if (j.getW(i) === 0) j.setY(i, -1);
