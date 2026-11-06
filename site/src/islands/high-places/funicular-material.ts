@@ -14,8 +14,9 @@ import type { TslNode } from '../types';
 import { srgb, type Env } from './light';
 
 /** 0 paint, 1 galvanised steel, 2 grating, 3 glass, 4 concrete, 5 rail head, 6 a stair's tread, 7 dark (the inside
- *  of a station, a shadowed underside), 8 the skywalk's deck plate */
-export const PART = { PAINT: 0, STEEL: 1, GRATE: 2, GLASS: 3, CONCRETE: 4, RAIL: 5, STEP: 6, DARK: 7, PLATE: 8 } as const;
+ *  of a station, a shadowed underside), 8 the skywalk's deck plate, 9 corrugated sheet (the top station's roofs; its
+ *  ribs run along v, down the fall), 10 sawn timber (fences, a stair's edging) */
+export const PART = { PAINT: 0, STEEL: 1, GRATE: 2, GLASS: 3, CONCRETE: 4, RAIL: 5, STEP: 6, DARK: 7, PLATE: 8, SHEET: 9, TIMBER: 10 } as const;
 
 export function steelMaterial(env: Env, side: THREE.Side = THREE.DoubleSide) {
   const part = attribute('part', 'float');
@@ -46,7 +47,20 @@ export function steelMaterial(env: Env, side: THREE.Side = THREE.DoubleSide) {
   const seams = filteredPulsePeriodic(0, 0.012, u, 1.5).add(filteredPulsePeriodic(0, 0.012, v, 1.5));
   const plate = tint.mul(mix(0.93, 1.03, cloud)).mul(float(1).sub(clamp(seams, 0, 1).mul(0.3)));
 
+  // corrugated sheet: a rib every 177 mm across the fall (the shadowed flank of each a band of darker sheet), a lap
+  // every 2.5 m down it, weathering in streaks down the fall; the ribs grey to their mean once under ~3 pixels
+  const ribs = filteredPulsePeriodic(0, 0.075, u, 0.177);
+  const laps = filteredPulsePeriodic(0, 0.03, v, 2.5);
+  const streak = mx_noise_float(vec3(u.mul(2.2), v.mul(0.15), 0.5)).mul(0.5).add(0.5);
+  const sheet = tint.mul(mix(float(0.93), mix(1.04, 0.8, ribs), keep(0.5))).mul(float(1).sub(laps.mul(0.25)))
+    .mul(mix(0.9, 1.05, streak));
+  // sawn timber, weathered: its grain along u, a board's tone of its own
+  const grain = mx_noise_float(vec3(u.mul(0.6), v.mul(14), 1.5)).mul(0.5).add(0.5);
+  const timber = tint.mul(mix(float(1), mix(0.8, 1.1, grain), keep(0.08)));
+
   let albedo: TslNode = tint;
+  albedo = mix(albedo, sheet, is(PART.SHEET));
+  albedo = mix(albedo, timber, is(PART.TIMBER));
   albedo = mix(albedo, steel, is(PART.STEEL));
   albedo = mix(albedo, grate, is(PART.GRATE));
   albedo = mix(albedo, concrete, is(PART.CONCRETE));

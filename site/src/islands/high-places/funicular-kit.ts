@@ -11,15 +11,16 @@ export class SteelKit {
   b = new Build();
   get triangles() { return this.b.pos.length / 9; }
 
-  /** a flat convex face, turned to face `out` (a direction) if given; uv in metres along `uAxis` and across it */
-  face(pts: V3[], part: number, c: THREE.Color, out?: V3, uAxis?: V3) {
+  /** a flat convex face, turned to face `out` (a direction) if given; uv in metres along `uAxis` and across it, from
+   *  `origin` (its first point if none: give one where a pattern must run on across several faces) */
+  face(pts: V3[], part: number, c: THREE.Color, out?: V3, uAxis?: V3, origin?: V3) {
     if (pts.length < 3) return;
     let p = pts;
     if (out) {
       tmp.subVectors(p[1], p[0]).cross(tmp2.subVectors(p[2], p[0]));
       if (tmp.dot(out) < 0) p = [...p].reverse();
     }
-    this.b.face(p, part, c, uAxis);
+    this.b.face(p, part, c, uAxis, origin);
   }
 
   /** a box: centre `o`, unit axes ax (its length), ay (its height), az (its width), half sizes; closed */

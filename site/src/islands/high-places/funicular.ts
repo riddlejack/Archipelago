@@ -34,6 +34,7 @@ import type { Cut } from './cut';
 import type { Env } from './light';
 import { PART, steelMaterial } from './funicular-material';
 import { SteelKit, Y, type V3 } from './funicular-kit';
+import { buildBergstation, topStationLook } from './bergstation';
 
 export type FunicularMode = 'on' | 'parked' | 'off';
 let addressMode: FunicularMode | null = null;
@@ -164,7 +165,8 @@ export function inFunicularClearing(e: number, n: number, hgt = 20): boolean {
   if (s < -14 || s > LINE.plan + 28) return false;
   const d = loopOffset(s);
   const m = 1.5 + 1.85 + 0.17 * Math.max(0, hgt);
-  return c > -d - STAIR.off - STAIR.width / 2 - m && c < d + 1.0 + m + (s > 440 ? 4 : 0);
+  // (and round the top station, whose west wall stands 6 to 7 m off the axis: bergstation.ts)
+  return c > -d - STAIR.off - STAIR.width / 2 - m - (s > 445 ? 5.5 : 0) && c < d + 1.0 + m + (s > 440 ? 4 : 0);
 }
 
 const col = (hex: number) => new THREE.Color(hex);
@@ -364,9 +366,11 @@ export function createFunicular(cut: Cut, env: Env, q: URLSearchParams): Funicul
     kit.face([W(h1, cw - 0.5, railAt(h1) + 3.9), W(h1, ce + 0.5, railAt(h1) + 3.9), W(h1, ce + 0.5, ru), W(h1, cw - 0.5, ru)], PART.PAINT, C.roof, AL, RT);
   }
 
-  // ---- the top station: its OSM ring in concrete to the eaves at 335.3 (the survey's), a glazed top floor over the
-  // slope, a pitched roof to 338.4 along the line, the portal the track goes in by, and a dark inside behind it
-  {
+  // ---- the top station as it was (bergstation.ts); `?topstation=box`: its OSM ring in concrete to the eaves at 335.3
+  // (the survey's), a glazed top floor over the slope, a pitched roof to 338.4 along the line, the portal the track
+  // goes in by, and a dark inside behind it
+  if (topStationLook(q) === 'built') buildBergstation(kit, { W, groundAt, railAt, AL, RT });
+  else {
     const RING: [number, number][] = [[-475.82, -204.57], [-478.58, -204.20], [-480.19, -203.90], [-481.50, -201.99], [-480.80, -199.36], [-482.31, -194.54], [-480.43, -191.74], [-482.70, -185.45], [-474.13, -182.32], [-461.69, -220.80], [-466.70, -223.23], [-471.96, -226.14], [-477.73, -208.18], [-474.81, -207.39]];
     const EAVE = 335.3, RIDGE = 338.4, BAND: [number, number] = [331.6, 334.8];
     // the portal: 3.6 m wide on the line's axis, its head 4.4 m over the rail
@@ -426,9 +430,9 @@ export function createFunicular(cut: Cut, env: Env, q: URLSearchParams): Funicul
     for (const [s, out] of [[r0, -1], [r1, 1]] as [number, number][]) {
       kit.face([W(s, rw + 0.6, EAVE), W(s, re - 0.6, EAVE), W(s, rc, RIDGE - 0.1)], PART.CONCRETE, C.concrete, AL.clone().multiplyScalar(out));
     }
-    // the rails' plinths and the platform inside
-    for (let s = 447; s < LINE.plan; s += 1.5) footing(s, 0, railAt(s) - 0.27);
   }
+  // the rails' plinths inside the station
+  for (let s = 447; s < LINE.plan; s += 1.5) footing(s, 0, railAt(s) - 0.27);
 
   const stat = new THREE.Mesh(kit.geometry(), steelMaterial(env));
   stat.name = 'funicular: the line';
