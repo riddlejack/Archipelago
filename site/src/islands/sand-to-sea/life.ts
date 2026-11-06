@@ -35,7 +35,7 @@
 // and baked into one float texture (the road's stations, and each mover's way along it four times a second); the
 // vertex stage plays it back from the clock, as the gulls do (../touches/gulls.ts): a held clock shows the same
 // moment, and each frame sends four numbers. The people's strolls are worked out in the vertex stage from their two
-// ends. About 21,000 triangles in five draws.
+// ends. About 34,000 triangles in five draws (the 34 cars 29,000 of them: a car is about 860).
 //
 // THE LOOK. Flat-shaded low-poly bodies under the island's own light (the standard material under its sun, fill and
 // dome, the cliffs' shadows on them; the cape's share of the sky and its warm bounce, as the road's), coloured per
@@ -46,8 +46,9 @@
 // The cars' paint, glass and lamp lenses are glossy (carLook): a clear coat reflects the sky, so a dark car shows its
 // shape by the sky on its roof, bonnet, shoulders and glass and not as a black slab (the island's environment is the
 // dome at a tenth of its strength, DAY.env, which the standard material's own reflection takes too faintly to show).
-// Added as light in the material: Schlick's fresnel of the dome over the horizon in the reflected direction and the
-// ground's light under it, with the sun (capeDaylight), the paint's own colour less what the coat takes.
+// Added as light in the material: Schlick's fresnel of what the reflected direction sees (the dome over the horizon,
+// at half its colour; under it the far horizon, the land and the road), with the sun (capeDaylight), the paint's own
+// colour less what the coat takes. The fleet's paints are dealt in their shares (paintDealer).
 //
 // THE TIME-LAPSE (Jack: "when the animation plays, the time-lapse can play at the same speed, but it should be cars
 // zipping down because it was basically their headlights"). The descent (descent-seam.ts) is a time-lapse from the

@@ -8,7 +8,7 @@
 //
 // Sizes. The car is the small hatchback the island's rental fleet is mostly made of (a SEAT Ibiza or a VW Polo: 4.06
 // to 4.07 m long, 1.78 m wide, 1.44 to 1.45 m high, wheels 0.62 m across on a 2.56 m wheelbase; the makers' figures)
-// in about 800 triangles (THE CAR, at carGeometry). A person is 1 m tall here (each is scaled to their own height) in
+// in about 860 triangles (THE CAR, at carGeometry). A person is 1 m tall here (each is scaled to their own height) in
 // about 150. The bike is a road bike's (622 mm rims under 25 mm tyres: wheels 0.67 m across; a 1.0 m wheelbase) with
 // its rider in about 400.
 import * as THREE from 'three/webgpu';
@@ -162,25 +162,25 @@ function euPlate(y: number, strip: 1 | -1) {
  * the body under the waist a loft of cross-sections, the glasshouse over it flat faces, and what sits on a face (a
  * window, a lamp, a plate, a grille) cut into that face as a piece of it, so nothing lies over another face to fight it
  * for the depth or to float off it.
- *  - THE BODY. Cross-sections from the nose to the tail, five points a side: the lower edge (the bumpers' foot, the
- *    sills), the rocker's top, the shoulder (0.89 m out, the widest line: 0.6 m up at the nose, rising to 0.84 at the
- *    tail), the waist (the wings' top edge beside the bonnet, then the windows' sill, rising 7.5 cm from the
+ *  - THE BODY. Cross-sections from the nose to the tail, six points a side: the lower edge (the bumpers' foot, the
+ *    sills), the rocker's top, a crease along the doors (the door under it leaning in 2.6 cm to the rocker), the
+ *    shoulder (0.89 m out, the widest line: 0.6 m up at the nose, rising to 0.84 at the tail), the waist (the wings' top edge beside the bonnet, then the windows' sill, rising 7.5 cm from the
  *    windscreen's foot to the hatch's) and the bonnet's crease 0.5 m out. Across them the bonnet (crowned 3.5 cm over
  *    its edges, flat at the windscreen) and the floor. The last sections at the nose are drawn in by 3 and 12 cm and
  *    at the tail by 7 (its corners rounded in plan), and each end closes on a flat face. The wheel arches are the
  *    sections over each axle lifted to a circle of 0.37 m (six steps of 30 degrees; a tyre's top 4 cm under it).
  *  - THE GLASSHOUSE. Each side one plane leaning in 0.38 m a metre (0.83 m out at the waist, 0.66 at the roof's edge),
- *    the windscreen (raked 62 degrees) and the hatch's glass (42) each one plane across, the roof three strips (its
+ *    the windscreen (62 degrees from upright) and the hatch's glass (42) each one plane across, the roof three strips (its
  *    edges a 10 cm bevel). The windows are cut from the sides: the A pillar 6.5 cm along the windscreen's edge, the
  *    roof's rail 4.5 cm, the B pillar 10 cm wide 0.6 m behind the screen's top, and the C pillar from the rear door
  *    window's slanted edge to the hatch; the glass of the windscreen and of the hatch inside a frame of paint (the
  *    pillars seen from the ends).
- *  - THE ENDS. At the nose the headlamps in the upper corners and round onto the shoulders as far as the arches, a
+ *  - THE ENDS. At the nose the headlamps in the upper corners and round onto the shoulders for 0.27 m, a
  *    grille between them under the bonnet's edge, a wide intake in the bumper with the number plate on it and a dark
- *    lip under it. At the tail the tail lamps the same way round the corners, the plate on the tailgate between them,
- *    and a dark strip along the bumper's foot. The plates are the EU's (euPlate).
+ *    lip under it. At the tail the tail lamps the same way round the corners, the plate on the tailgate between them
+ *    in a dark surround, and a dark strip along the bumper's foot. The plates are the EU's (euPlate).
  *  - The door mirrors (their glass facing back), and the wheels: ten-sided tyres (a flat at the ground) 0.2 m wide,
- *    each with a silver hub 0.41 m across (a 16-inch rim) set 1.5 cm into it.
+ *    each with a silver hub 0.41 m across (a 16-inch rim) in the face of its sidewall.
  * The dark parts: the lower bumpers, the grille and intake and the strip under the windscreen are plastic trim; the
  * tyres, the floor and the wheel wells (the arches' faces, the tunnel over each wheel) are black.
  */
