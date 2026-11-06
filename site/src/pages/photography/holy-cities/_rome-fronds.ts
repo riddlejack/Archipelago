@@ -1067,6 +1067,8 @@ export function romeFronds(ctx: LightContext): LightHandle {
   const unghost = ghost({
     name: 'palms',
     el: track,
+    // (the fronds are drawn on the page: answers() takes page px)
+    frame: document.documentElement,
     where: () => {
       if (found || !moving()) return null;
       const w = window.innerWidth;

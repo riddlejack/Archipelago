@@ -1009,6 +1009,7 @@ export function createCaterpillar(host: HTMLElement, opts: CaterpillarOptions = 
     ? ghost({
         name: 'caterpillar',
         el: host,
+        frame: cv,
         where: () => {
           if (still || !visible || phase !== 'on' || act || eat || leaves.length) return null;
           const r = cv.getBoundingClientRect();

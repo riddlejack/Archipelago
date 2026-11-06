@@ -444,6 +444,7 @@ if (room && slot && stage && host && q.get('dunes') !== 'off') {
     ghost({
       name: 'thumper',
       el: stage,
+      frame: canvas,
       where: () => {
         if (!live || planted || lastState !== 'idle') return null;
         const P = place(window.scrollY);

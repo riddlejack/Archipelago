@@ -580,6 +580,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
   ghost({
     name: 'gull',
     el: slot,
+    frame: cv,
     where: () => {
       if (o.forceStill || tosses > 0 || at !== slot || mode === 'away' || mode === 'fly' || mode === 'run' || W < 1 || innerWidth < 768) return null;
       const r = cv.getBoundingClientRect();

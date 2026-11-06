@@ -104,3 +104,17 @@ control passed on both. Each check gets a fresh headless Chrome. One Chrome kept
 its page crashed, after 19 to 27 checks, five times in four runs; short reruns never did. A step that waits longer than
 its time limit fails its check. The checks take about 10 minutes. A fix lands when its check passes and its control still
 does.
+
+## The ghost pointer flung past
+
+`ghost-fling.mjs` (November 6, 2026) checks that a room's ghost pointer keeps its place on what it shows while the
+page is flung under it (Jack, November 5: flung past Abisko's aurora, the pointer stayed "in the bottom 10th of your
+screen ... hovering over the mailbox"). For each of the eight spots, in its own headless Chrome at 2000x1200 at 2, the
+room is stepped down until that ghost starts, then flung 1,680 px at 9,000 px/s with every frame recorded in the page.
+
+    BASE=http://127.0.0.1:4953 node tools/page-checks/ghost-fling.mjs [--out <dir>] [--only aurora,ice]
+
+A spot passes when its frame's move matches its artifact's (within 1 px: the line or canvas named in the script, or the
+page itself), the pointer is drawn there, and the visitor never ends it (`left` once its target leaves the window,
+`done`, or still running on an artifact still on screen). The candle's floor, seen through the arch, has no box: only
+its drawing is checked, and its frames are for looking. About 6 minutes.
