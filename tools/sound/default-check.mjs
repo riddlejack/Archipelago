@@ -770,7 +770,7 @@ for (const p of PLACES) {
   await sleep(600);
   const s2 = await state();
   const gOn = await ev(`window.__sound.mix().master.gain.value`);
-  check(p.name, 'focus lost fades it out, back fades it in', gOff < 0.01 && gOn > 0.9 && s2.ctx === 'running', JSON.stringify({ gOff: Math.round(gOff * 1000) / 1000, gOn: Math.round(gOn * 1000) / 1000, ctx: s2.ctx }));
+  check(p.name, 'focus lost fades it out, back fades it in', gOff < 0.01 && gOn > 0.9 && s2.ctx === 'running', JSON.stringify({ gOff: Math.round(gOff * 1000) / 1000, gOn: Math.round(gOn * 1000) / 1000, ctx: s2.ctx, wanted: s2.wanted, focused: s2.focused, tripping: s2.tripping, retries: s2.retries }));
 }
 
 /** Where the pointer is over Elevation's water: the page scrolled a screen down (the lake under the dawn's band; at

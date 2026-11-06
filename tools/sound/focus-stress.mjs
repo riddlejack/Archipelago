@@ -17,7 +17,7 @@ if (!base) throw new Error('usage: focus-stress.mjs <base-url> [cycles] [only]')
 const cycles = Number(cyclesArg ?? 12);
 const only = onlyArg ? new RegExp(onlyArg) : null;
 const W = 1440, H = 900;
-const places = ['/photography/arrakis/', '/photography/high-places/', '/photography/australia/', '/photography/holy-cities/', '/']
+const places = ['/photography/arrakis/', '/photography/high-places/', '/photography/australia/', '/photography/holy-cities/', '/lab/islands/?island=wyoming']
   .filter((u) => !only || only.test(u));
 const b = await launch({ width: W, height: H, dpr: 1, prefix: 'sound-focus-', args: ['--mute-audio', '--autoplay-policy=document-user-activation-required'] });
 const { page } = b;
@@ -38,7 +38,7 @@ const click = async (x, y) => {
   await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
 };
 const neutral = () => ev(`(() => {
-  const not = 'figure, img, picture, video, canvas[data-click], canvas, a, button, input, label, summary, p, h1, h2, h3, h4, li, nav, dialog, [role=dialog], [data-no-candle], .sound-toggle';
+  const not = 'figure, img, picture, video, canvas[data-click], a, button, input, label, summary, p, h1, h2, h3, h4, li, nav, dialog, [role=dialog], [data-no-candle], .sound-toggle';
   for (const [fx, fy] of [[0.06, 0.95], [0.5, 0.06], [0.96, 0.5], [0.06, 0.5], [0.5, 0.95], [0.3, 0.3], [0.7, 0.7]]) {
     const e = document.elementFromPoint(innerWidth * fx, innerHeight * fy);
     if (e && !e.closest(not)) return [innerWidth * fx, innerHeight * fy];
