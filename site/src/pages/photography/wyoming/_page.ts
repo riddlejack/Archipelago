@@ -22,8 +22,14 @@ import { mountFilm } from '../../lab/_wyoming-room-film';
 import { setEvening } from '../../lab/_wyoming-room-night';
 import { createInks, DARK, LIGHT, lum, measure } from './_ink';
 import { mountEdge } from './_edge';
+import { mountAir, type Air } from './_air';
 import { BEND_POSE } from '../../../islands/wyoming/bend';
 
+/** (site-jjr) the air over the river under the rail (_air.ts): its blur (px) and its veil (the day's pale, alpha) */
+const AIR_BLUR = 16, AIR_VEIL = 0.2;
+/** (site-jjr) water deeper than this (m) under the rail's words' column is the river's open water: the air comes in
+ *  where it shallows past it toward the bar, and ends AIR_PAST px past the last wet row (the trail holds from there) */
+const AIR_DEEP = 1.2, AIR_PAST = 90;
 /** how long the caption must name a photograph before the sun path goes to its hour, ms */
 const SETTLE_MS = 450;
 /** (site-t3z) the fire's cue under its foot, CSS px: the ring's front (0.8 m x 100 px/m x sin 45°, 57 px) and a gap */
@@ -366,6 +372,25 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
     onRiver: (river) => {
       if (!inks) return;
       let riverEnd = Infinity;
+      // (site-jjr, November 6, 2026) THE AIR OVER THE BAR (_air.ts): from where the water under the rail's words'
+      // column shallows past AIR_DEEP to just past its last wet row (the earliest and the latest across the column,
+      // the waterline runs obliquely), and every line over it takes the dark ink (a point under the air does not
+      // count as water, below). ?railair=0: none, as before.
+      let air: Air | null = null;
+      if (q.get('railair') !== '0' && root.parentElement) {
+        let y0 = Infinity, y1 = -Infinity;
+        for (let i = 0; i <= 6; i++) {
+          const x = words.left + ((words.right - words.left) * i) / 6;
+          let deepY = -Infinity, wetY = -Infinity;
+          for (let y = 0; y < 6000; y += 8) { const d = river.at(x, y).depth; if (d > AIR_DEEP) deepY = y; if (d > 0) wetY = y; }
+          if (wetY > 0) { y0 = Math.min(y0, deepY > 0 ? deepY : 0); y1 = Math.max(y1, wetY); }
+        }
+        if (Number.isFinite(y0) && Number.isFinite(y1) && y1 > y0) {
+          const n = (k: string, d: number): number => (q.has(k) && Number.isFinite(Number(q.get(k))) ? Number(q.get(k)) : d);
+          air = mountAir({ from: y0, to: y1 + AIR_PAST, right: railW, parent: root.parentElement, before: root, blur: n('railairBlur', AIR_BLUR), veil: n('railairVeil', AIR_VEIL) });
+          Object.assign(window as unknown as Record<string, unknown>, { __wyAir: { top: air.top, full: air.full, end: air.end, foot: air.foot } });
+        }
+      }
       const lay = (): void => {
         if (q.get('calm') !== '1') return;
         if (window.scrollY > riverEnd) return;
@@ -379,7 +404,7 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
       // the share of a window rectangle that stands over water (deeper than `deep`, m)
       const wetShare = (x: number, y: number, w: number, h: number, deep = 0.1): number => {
         let wet = 0, n = 0;
-        for (let j = 0; j <= 4; j++) for (let i = 0; i <= 4; i++) { n++; if (river.at(x + (w * i) / 4, window.scrollY + y + (h * j) / 4).depth > deep) wet++; }
+        for (let j = 0; j <= 4; j++) for (let i = 0; i <= 4; i++) { n++; const py = window.scrollY + y + (h * j) / 4; if (river.at(x + (w * i) / 4, py).depth > deep && !(air && air.cover(py) >= 0.5)) wet++; }
         return wet / n;
       };
       // where the waterline crosses the block, each line takes the ink of what is under it (light on the slicked
@@ -435,7 +460,11 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
         const wet = wetShare(b.x, b.y, b.w, b.h);
         perLine(wet > 0 && wet < 1);
         nameInks(wet);
-        if (wet === 0) { if (riverEnd === Infinity && window.scrollY > 400) riverEnd = window.scrollY + 200; return null; }
+        if (wet === 0) {
+          if (riverEnd === Infinity && window.scrollY > 400) riverEnd = window.scrollY + 200;
+          // (site-jjr) under the air: the dark ink, whatever the bands measured on the bar's cobbles say
+          return air && air.cover(window.scrollY + b.y + b.h / 2) > 0.05 ? 0 : null;
+        }
         return wet;
       });
     },
