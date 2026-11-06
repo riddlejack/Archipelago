@@ -358,7 +358,7 @@ function mount(room: HTMLElement, morocco: HTMLElement) {
           right: mo.x1 - 24,
         };
     }
-    railCalm = [...room.querySelectorAll<HTMLElement>('.rail .rail__title, .rail .rail__now, .rail [data-sts-ink]')]
+    railCalm = [...room.querySelectorAll<HTMLElement>('.rail .rail__out, .rail .rail__title, .rail .rail__now, .rail [data-sts-ink]')]
       .map((el) => {
         const r = el.getBoundingClientRect();
         return { box: desk ? { x0: r.left, y0: r.top, x1: r.right, y1: r.bottom } : doc(el), sticky: desk };

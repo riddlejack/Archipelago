@@ -424,7 +424,9 @@ if (q !== 'off') {
         if (r.height > 0) names.push({ a, top: r.top, bottom: r.bottom, left: r.left, right: r.right, key: '' });
       }
     }
-    const railEls = [...room.querySelectorAll<HTMLElement>('.rail .rail__title, .rail .rail__now, .rail [data-sts-ink]')];
+    // (November 6) the way out (.rail__out: his name and the way back) is one of the blocks: left to the rail's own
+    // ink it stayed the sand's dark under the dawn's purple sky (laptop 4300), where the title beside it went white
+    const railEls = [...room.querySelectorAll<HTMLElement>('.rail .rail__out, .rail .rail__title, .rail .rail__now, .rail [data-sts-ink]')];
     rail = railEls.map((el) => {
       const r = el.getBoundingClientRect();
       // (November 3) the block starts over with no key and no wet edge, so it starts with none of the classes they
