@@ -27,6 +27,7 @@ import cv2
 import numpy as np
 
 from . import island_high_places as hp
+from . import island_high_places_ortho as ortho
 from . import island_high_places_stair as stair
 
 #: metres from a building's footprint or a street's centreline that are wholly the town's fabric
@@ -40,6 +41,12 @@ STREET_NEAR_M = 30.0
 WALL_DEG = 58.0
 #: steep ground whose steep zone is wider than twice this is a rock face, not a wall
 WALL_HALF_M = 2.0
+#: a broad steep zone with less height than this inside the town is the town's masonry or a bank (Maria am Berg's
+#: terrace, the yards stepped up the slope), not the mountain's face; the face behind the upper town stands 66 m
+FACE_SPAN_M = 30.0
+#: a narrow steep bank more than this far under the wall's top is the bank's own planting, not masonry: a retaining
+#: wall holds a terrace a few metres; the 8-9 m bank below Gosaumühlstraße is bushes and ivy (0428-002)
+WALL_TALL_M = 3.0
 #: street widths (metres) by OSM class, for the raster
 WIDTH = {"primary": 7, "secondary": 6, "tertiary": 6, "residential": 5, "unclassified": 5, "service": 4,
          "living_street": 4, "pedestrian": 4, "footway": 2.5, "path": 2, "steps": 2, "track": 3, "cycleway": 2.5}
@@ -112,16 +119,48 @@ def bake(public: Path, log=print):
     fabric = cv2.GaussianBlur(fabric.astype(np.float32), (0, 0), 1.5)
     gy, gx = np.gradient(ground, cell)
     slope = np.degrees(np.arctan(np.hypot(gx, gy)))
+    # what the ground is covered with from above (basemap.at's orthophoto: island_high_places_ortho.py): green where
+    # there are leaves or grass, bare where there is stone. It overrules the survey's rock rule in the inlay (November
+    # 6, the proxy's walk: pale limestone left beside Maria am Berg and up the slope behind Gosaumühlstraße, where the
+    # photograph is gardens and wooded bank).
+    _, green, bare = ortho.cover(meta, log)
+    green = green.astype(np.float64)
     # a wall is narrow: the survey smears it over a metre or three between two flatter terraces. Steep ground wider
-    # than that is the mountain's own rock face standing among the houses (behind the upper town), and keeps the rock.
+    # than that is a rock face if it is tall (the mountain's face behind the upper town), the town's masonry or a bank
+    # if it is not (Maria am Berg's terrace, the yards stepped up the slope)
     sharp = (slope > WALL_DEG - 4).astype(np.uint8)
     inner = cv2.distanceTransform(sharp, cv2.DIST_L2, 5) * cell           # metres to the steep zone's edge
     half = cv2.dilate(inner, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7)))  # the zone's half width near here
-    face = np.clip((half - WALL_HALF_M) / 1.5, 0, 1) * sharp                # a broad face: rock
-    face = cv2.GaussianBlur(cv2.dilate(face.astype(np.float32), np.ones((3, 3), np.uint8)), (0, 0), 1.5)
-    fabric = fabric * (1 - np.clip(face * 1.5, 0, 1))
-    # a wall's face: steep and narrow, in the fabric, not under a roof (the house's own walls stand there)
-    wall = np.clip((slope - WALL_DEG) / 8.0, 0, 1) * np.clip(fabric * 2 - 1, 0, 1) * (built == 0)
+    face = np.clip((half - WALL_HALF_M) / 1.5, 0, 1) * sharp                # a broad face
+    nz, lab, _, _ = cv2.connectedComponentsWithStats(sharp, connectivity=8)
+    span = np.zeros(nz)
+    for i in range(1, nz):
+        k = lab == i
+        if k.sum() >= 4:
+            span[i] = ground[k].max() - ground[k].min()
+    tall = (span[lab] >= FACE_SPAN_M) & (sharp > 0)
+    face_mtn = face * tall                                                  # the mountain's own face: rock
+    face_town = face * ~tall                                                # the town's: masonry, or a bank where green
+    face_mtn = cv2.GaussianBlur(cv2.dilate(face_mtn.astype(np.float32), np.ones((3, 3), np.uint8)), (0, 0), 1.5)
+    face_town = cv2.GaussianBlur(cv2.dilate(face_town.astype(np.float32), np.ones((3, 3), np.uint8)), (0, 0), 1.0)
+    fabric = fabric * (1 - np.clip(face_mtn * 1.5, 0, 1) * (1 - green))
+    # outside the fabric too: where the rock rule would stand (cover R, or steep with no surveyed canopy) and the
+    # photograph is green, the ground is a bank (grass, scrub), not the cliff's bare skin
+    cov = cv2.imread(str(d / "cover.png"), cv2.IMREAD_COLOR)[..., 2].astype(np.float64) / 255
+    can = cv2.imread(str(d / "canopy.png"), cv2.IMREAD_GRAYSCALE).astype(np.float64) * 0.25
+    ruled = np.maximum(np.clip((cov - 0.25) / 0.45, 0, 1), (slope > 38) * (can < 2.0))
+    planted = cv2.GaussianBlur((ruled * np.clip((green - 0.35) / 0.3, 0, 1)).astype(np.float32), (0, 0), 1.5)
+    town_fab = fabric                                                       # masonry only in the town's own fabric
+    fabric = np.maximum(fabric, planted * (1 - face_mtn * (1 - green)))
+    # a wall's face: steep and narrow, in the fabric, not under a roof (the house's own walls stand there), and no
+    # more than WALL_TALL_M under its top: a retaining wall holds a terrace a few metres; a steep bank taller than that
+    # is the bank's own planting below the wall (the 8-9 m bank below Gosaumühlstraße: bushes and ivy, 0428-002; the
+    # orthophoto cannot see it, its 3-4 m lie under the road's edge from above)
+    top = cv2.dilate(ground.astype(np.float32), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
+    deep = np.clip((top - ground - WALL_TALL_M) / 1.5, 0, 1)
+    wall = np.clip((slope - WALL_DEG) / 8.0, 0, 1) * np.clip(town_fab * 2 - 1, 0, 1) * (built == 0) * (1 - deep)
+    # and the town's broad steep zones where the photograph is not green, whole: masonry (Maria am Berg's terrace)
+    wall = np.maximum(wall, face_town * np.clip(town_fab * 2 - 1, 0, 1) * (built == 0) * (1 - green))
     wall = cv2.GaussianBlur(wall.astype(np.float32), (0, 0), 0.7)
     code = np.where(wall > 0.02, 128 + wall * 127, fabric * 128)
     code[water] = 0
@@ -133,6 +172,8 @@ def bake(public: Path, log=print):
         f"not rock; 129-255 a wall's face (the fabric's ground steeper than {WALL_DEG:.0f} degrees, off the roofs)")
     (d / "heights.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n")
     steep = slope > 37
+    log(f"fabric: ortho green {np.mean(green > 0.5) * 100:.0f}% of the inlay; planted (rock rule overruled) "
+        f"{(planted > 0.5).sum()} m2; town faces {(face_town > 0.5).sum()} m2, mountain faces {(face_mtn > 0.5).sum()} m2")
     log(f"fabric: {(fabric > 0.5).mean() * 100:.0f}% of the inlay is the town's fabric; of its steep ground "
         f"(>37 deg, {(steep & (fabric > 0.5)).sum()} m2) {((wall > 0.5) & steep).sum()} m2 is wall")
     return out
