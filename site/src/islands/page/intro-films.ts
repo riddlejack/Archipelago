@@ -16,6 +16,9 @@ export interface Film {
   mime: string;
   /** which recording it was cut from (masters) */
   master: string;
+  /** a light copy of the rendition of its codec, bucket, size and master (CRF 31), for a link too slow for that one
+   *  only (intro.ts SLOW LINKS, liteOf): never the film for a window or a rung of the ladder */
+  lite?: boolean;
 }
 
 /** A rendition drawn larger than this is too soft: the next size, else no film (1.12: his window's 2400 px on an
@@ -37,7 +40,7 @@ export function chooseFilm(films: readonly Film[], w: number, h: number, dpr: nu
   // the screen's rate first in either codec (an even cadence before a codec), then 60
   const tries = (fps === 60 ? [60] : [fps, 60]).flatMap((rate) => (['hevc', 'avc'] as const).map((codec) => ({ rate, codec })));
   for (const { rate, codec } of tries) {
-    const pool = films.filter((f) => f.codec === codec && f.fps === rate && f.aspect >= a - 1e-3 && plays(f.mime));
+    const pool = films.filter((f) => !f.lite && f.codec === codec && f.fps === rate && f.aspect >= a - 1e-3 && plays(f.mime));
     if (!pool.length) continue;
     // the fewest pixels that cover the canvas (the narrowest bucket whose height covers it), else the tallest within
     // MAX_UP. (November 5: sorted by height alone, a 4:1 film 1920 tall came before a 16:9 one 2160 tall, so a MacBook
@@ -69,10 +72,14 @@ export function filmLadder(films: readonly Film[], w: number, h: number, dpr: nu
   const a = w / framedHeight(w, h);
   const px = (f: Film): number => f.w * f.h;
   const pool = films
-    .filter((f) => f.fps === top.fps && f.master === top.master && f.aspect >= a - 1e-3 && plays(f.mime) && px(f) < px(top))
+    .filter((f) => !f.lite && f.fps === top.fps && f.master === top.master && f.aspect >= a - 1e-3 && plays(f.mime) && px(f) < px(top))
     .sort((x, y) => y.h - x.h || px(x) - px(y) || +(x.codec !== top.codec) - +(y.codec !== top.codec));
   const out = [top];
   for (const f of pool) if (px(f) <= px(out[out.length - 1]) * (1 - RUNG_SAVES)) out.push(f);
   return out;
 }
 
+
+/** The light copy of `f` (Film.lite: the same codec, bucket, size, rate and master), or null. */
+export const liteOf = (films: readonly Film[], f: Film): Film | null =>
+  films.find((x) => x.lite && x.codec === f.codec && x.bucket === f.bucket && x.h === f.h && x.fps === f.fps && x.master === f.master) ?? null;

@@ -43,7 +43,8 @@
 // come too late to play, or after the island and then held it 4 s more); at 10 Mbit/s 13.5, 16.2, 24.0, 19.9, 5.6 and
 // 20.0 s where they were 17.2, 23.3, 36.1, 27.5, 7.0 and 25.4. At 100 Mbit/s, 20 ms, all but Holy Cities' and Wyoming's
 // films (26 and 54 MB) play. (November 5, speed: a film that would come too late gives way first to the lightest rung
-// of THE LADDER that would come in time, behind(), and is given up only where none would.)
+// of THE LADDER that would come in time, behind(), then to the lightest rung's light copy (November 6: intro-films.ts
+// liteOf, for a 1080p window's ladder of one), and is given up only where none would.)
 // THE FILM'S PACE (November 5, evening; Jack: "even if my Mac is under moderate load, it causes stuttering"). The film
 // is one rung of a ladder (intro-films.ts filmLadder: the film for this window, then each lighter one), and
 // intro-pace.ts decides the rung: the one this visit last settled on, past any the browser says it cannot decode
@@ -79,7 +80,7 @@
 import INTROS from './intros.json';
 import PROFILES from './load-profiles.json';
 import { remainingMs, type Fetched, type LoadProfile } from './load-estimate';
-import { filmLadder, fpsFor, type Film } from './intro-films';
+import { filmLadder, fpsFor, liteOf, type Film } from './intro-films';
 import { capsOf, saveRung, savedRung, startRung, stepTo, watchDrops, DROPS, STEP_LEFT_S, type Caps } from './intro-pace';
 import { frameAsTheEye } from '../widest';
 import { mediaHref } from '../../lib/media';
@@ -199,6 +200,8 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
     /** THE FILM'S PACE (intro-pace.ts): the films this window can take, the one playing, what the browser said of each,
      *  the steps down taken, the drop watch's stop, and the playback's count when the film was last seen */
     ladder: Film[];
+    /** SLOW LINKS' last resort: the lightest rung's light copy, if it has one (intro-films.ts liteOf) */
+    lite: Film | null;
     rung: number;
     caps: (Caps | null)[];
     steps: number;
@@ -459,10 +462,14 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
     // has played yet): Wyoming's 54 MB film at his window was given up on any link under about 300 Mbit/s, where its
     // 2160 (23 MB) or 1440 (9 MB) would play. Judged again from PACE_MS after it is asked for.
     const r = rate > 0 ? c.ladder.findIndex((f, k) => k > c.rung && (f.bytes / rate) * 1000 <= FILM_COST_MS) : -1;
-    const href = r > 0 ? url(c.id, c.ladder[r], c.it.v) : null;
-    if (!href) return true;
-    c.rung = r;
-    c.film = c.ladder[r];
+    // (November 6) where no rung would, the lightest rung's light copy (intro-films.ts liteOf): a 1080p window's ladder
+    // is one rung, its film 5 to 23 MB since the 1x renditions' CRF went down (flight-capture.mjs ONE_X)
+    const lite = c.lite && c.film !== c.lite && (c.lite.bytes / rate) * 1000 <= FILM_COST_MS ? c.lite : null;
+    const next = r > 0 ? c.ladder[r] : rate > 0 ? lite : null;
+    const href = next ? url(c.id, next, c.it.v) : null;
+    if (!next || !href) return true;
+    c.rung = r > 0 ? r : c.ladder.length - 1;
+    c.film = next;
     c.paced = (c.paced ?? 0) + 1;
     v.src = href;
     c.askedAt = t;
@@ -565,7 +572,7 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
       // over the canvas (the engine puts it in the host after this), which draws unseen under it until the hand-over
       el.style.cssText = `position:absolute;inset:0;z-index:1;pointer-events:none;background:#000${it.tiny ? ` url(${it.tiny}) center/cover` : ''}`;
       host.appendChild(el);
-      cur = { id, it, el, video: null, film: null, ladder: [], rung: 0, caps: [], steps: 0, heavies: 0, stepping: false, unwatch: null, seen: null, prior: { totalVideoFrames: 0, droppedVideoFrames: 0 }, phase: 'still', ended: false, skipped: false, failed: false, handle: null, taken: false, live: null, t0: performance.now(), playedAt: null, endedAt: null, upAt: null, handedAt: null, estimate: null, stalls: 0, timer: 0, under: 0, askedAt: 0, slow: false };
+      cur = { id, it, el, video: null, film: null, ladder: [], lite: null, rung: 0, caps: [], steps: 0, heavies: 0, stepping: false, unwatch: null, seen: null, prior: { totalVideoFrames: 0, droppedVideoFrames: 0 }, phase: 'still', ended: false, skipped: false, failed: false, handle: null, taken: false, live: null, t0: performance.now(), playedAt: null, endedAt: null, upAt: null, handedAt: null, estimate: null, stalls: 0, timer: 0, under: 0, askedAt: 0, slow: false };
       const c = cur;
       setPhase('still');
       host.style.opacity = '1';
@@ -580,6 +587,7 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
         const caps = pick ? [] : await Promise.all(ladder.map((f) => capsOf(f, it.s)));
         if (cur !== c) return;
         c.ladder = ladder;
+        c.lite = pick || !ladder.length ? null : liteOf(films, ladder[ladder.length - 1]);
         c.caps = caps;
         c.rung = pick ? 0 : startRung(caps, savedRung(q));
         const film = ladder[c.rung] ?? null;

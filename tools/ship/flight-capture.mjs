@@ -367,6 +367,16 @@ function encode(meta) {
         run(file, again, codec, w, h);
       }
       Object.assign(files[files.length - 1], { bucket: b, aspect: Math.round(a * 1e4) / 1e4, fps: meta.fps });
+      // LITE (November 6): the HEVC 1080s again at --hevc-crf, for a link too slow for the ONE_X one (page/intro.ts
+      // SLOW LINKS, intro-films.ts liteOf): a 1080p window's ladder is that one rung
+      if (codec === 'hevc' && h === 1080) {
+        const lite = hevc(w, h, hc);
+        lite[1] = crop + lite[1];
+        const i = lite.indexOf('-x265-params');
+        lite[i + 1] += `:${zone}`;
+        run(file.replace(/\.mp4$/, '-lite.mp4'), lite, codec, w, h);
+        Object.assign(files[files.length - 1], { bucket: b, aspect: Math.round(a * 1e4) / 1e4, fps: meta.fps, lite: true });
+      }
     }
   }
   return files;
@@ -409,7 +419,7 @@ async function publishRenditions(dirs) {
     for (const f of m.films.filter((x) => x.bucket)) {
       copyFileSync(join(d, f.file), join(dir, f.file));
       h.update(readFileSync(join(dir, f.file)));
-      films.push({ file: f.file, codec: f.codec, bucket: f.bucket, aspect: f.aspect, w: f.w, h: f.h, fps: f.fps, bytes: f.bytes, mime: f.mime, master: key });
+      films.push({ file: f.file, codec: f.codec, bucket: f.bucket, aspect: f.aspect, w: f.w, h: f.h, fps: f.fps, bytes: f.bytes, mime: f.mime, master: key, ...(f.lite ? { lite: true } : {}) });
     }
   }
   const m0 = metas[0];
