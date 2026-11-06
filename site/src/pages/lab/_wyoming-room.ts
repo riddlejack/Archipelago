@@ -36,6 +36,7 @@ import { mountEnding } from './_wyoming-room-ending';
 import { loadRiverField, mountRiver, RIVER_LOOK, type River, type RiverLook } from './_wyoming-room-river';
 import { mountRiverCamera, type RiverCamera } from './_wyoming-room-river-camera';
 import { mountMove, type Move } from './_wyoming-room-move';
+import { mountSunset, type Sunset } from './_wyoming-room-sunset';
 import type { Film } from './_wyoming-room-film';
 import { mountIsland } from '../../islands/index';
 import makeDef, { setPoses, setSheetsBase } from '../../islands/wyoming/def';
@@ -633,6 +634,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     return { A0: [eye[0] + f0[0] * d, eye[1] + f0[1] * d, eye[2] + f0[2] * d], A1: a1, d0: d, m0: focal0 / d, vc };
   };
   const setPath = (foot: boolean): void => {
+    onFoot = foot;
     Dc = foot && POLISH ? num('endD', 100) : D;
     if (!foot) { ({ A0, A1, d0, m0 } = pathTop); vcEnd = pathTop.vc; rollK = 1; return; }
     const p = footOf();
@@ -685,7 +687,10 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   // the room's river for the move's camera: painted over the engine's frame, in the frame's own task (rc.draw first, then whoever waits on the frame)
   let rc: RiverCamera | null = null;
   let mv: Move | null = null; // the far bank recorded at full pixels (_wyoming-room-move.ts)
-  ctx.onFrame(() => { if (rc && inMove) { const c = rc; queueMicrotask(() => (mv ? mv.frame(c) : c.draw())); } if (onDrawn) { const f = onDrawn; onDrawn = null; queueMicrotask(f); } });
+  // (sundown, November 6; bead site-r5l) ?sunset=1: the closing turn's sky, sun and rays laid over the river camera's
+  // frame on the foot's path, in the same task (_wyoming-room-sunset.ts; the recorder's --sunset, with &sun= for the land)
+  let sunset: Sunset | null = null, onFoot = false;
+  ctx.onFrame(() => { if (rc && inMove) { const c = rc; queueMicrotask(() => { if (mv) mv.frame(c); else c.draw(); if (onFoot && q.get('sunset') === '1') (sunset ??= mountSunset((river as any).device, (river as any).format, q)).paint(c); }); } if (onDrawn) { const f = onDrawn; onDrawn = null; queueMicrotask(f); } });
   const drawOnce = (): Promise<void> => new Promise((res) => { onDrawn = res; ctx.requestFrame(); window.setTimeout(res, 500); });
   const device = (ctx.renderer as any).backend?.device as { queue: { onSubmittedWorkDone: () => Promise<void> } } | undefined;
   const gpuDone = (): Promise<void> => (device ? device.queue.onSubmittedWorkDone() : new Promise((r) => requestAnimationFrame(() => r())));

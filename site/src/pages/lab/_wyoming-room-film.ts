@@ -517,9 +517,14 @@ export interface EndFilmData extends Omit<FilmData, 'ref'> {
   ref: { W: number; H: number; v0: number; foot: FootPath };
   /** (--fill) the held first frame at full pixels, laid over the half-pixel film's hold and the reversed film's end */
   first?: { avif: string; jpg: string };
+  /** (sundown, November 6) recorded at the sundown (tools/ship/wyfilm-capture.mjs --sunset): the ending's grade and glow
+   *  are in its frames (over the reference window's part), so the page lays none over it */
+  sunset?: { utc: string; az: number; alt: number; blend: [number, number] };
 }
 export interface EndFilm {
   name: string;
+  /** (sundown) its frames carry their own grade: the ending's veil and glow stay off over it */
+  graded?: boolean;
   ready: () => boolean;
   /** the tilt from its first frame (its lead: the first frame held for the ending's fade in); resolves at its end, the last frame standing, or when stopped */
   play: () => Promise<void>;
@@ -701,6 +706,7 @@ export async function mountEndFilm(host: HTMLElement, w: FilmWindow, foot: FootP
   const unhold = (): void => { held?.cancel(); held = null; if (fs) fs.style.opacity = '0'; };
   return {
     name: f.name,
+    graded: !!f.sunset,
     ready: () => ok && !failed,
     play: async () => {
       anim?.cancel();

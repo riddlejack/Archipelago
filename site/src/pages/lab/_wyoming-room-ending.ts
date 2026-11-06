@@ -327,7 +327,8 @@ export function mountEnding(api: EndingApi) {
     const f = film as EndFilm;
     const id = ++run;
     st.phase = 'up'; st.plays++; st.film = true; st.v = 1;
-    veil.style.display = 'block'; glow.style.display = 'block';
+    // (sundown, November 6) a film recorded at the sundown carries its own grade and glow (wyfilm-capture.mjs --sunset)
+    veil.style.display = f.graded ? 'none' : 'block'; glow.style.display = f.graded ? 'none' : 'block';
     if (copy) copy.style.display = '';
     if (!OLD) anchor(true);
     root.dataset.wyEnding = 'on';
