@@ -68,10 +68,12 @@
 //   (0.56 m), the row pitch (0.95 m), sectors of 16 by 12 with 2.4 and 3 m aisles; the share of seats taken (SEAT_TAKEN); who holds what; the frond's length when held (1.0 to 1.6 m) and how it is held;
 //   the sheen's colour and strength; the clear ring (inside the bollards, 27.5 m) and the aisles.
 import {
+  Box3,
   BufferAttribute,
   BufferGeometry,
   Color,
   DoubleSide,
+  Frustum,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
   InstancedInterleavedBuffer,
@@ -82,6 +84,7 @@ import {
   MeshStandardNodeMaterial,
   Quaternion,
   Vector3,
+  type Camera,
   type Material,
 } from 'three/webgpu';
 import {
@@ -960,6 +963,11 @@ export interface CrowdInfo {
   procession: ProcessionInfo;
   /** the camera as it stands (for holding a view still as a free vantage: the orbit's drift stops) */
   pose: () => { position: number[]; target: number[]; fov: number };
+  /** Once placed: run fn (a draw from a camera of the island's own: broadcast.ts) with the crowd as the static levels
+   *  draw it for `camera`, or for every cell with null (STATIC VIEW, in place()), its palms and olives left out if
+   *  `branches` is false (and everyone with 'none', lab), then everything as it was; nothing is gathered. Before the
+   *  people are placed fn runs as the crowd stands. */
+  staticView?: (camera: Camera | null, fn: () => void, branches?: boolean | 'none') => void;
 }
 
 /** Adds the probe's crowd (and its procession, probe-procession.ts) to the island. The people arrive with their file
@@ -1584,10 +1592,49 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
     offWarm();
     for (const s of sorted) for (const p of s.placed) if (p.dynamic) p.mesh.visible = p.geometry.instanceCount > 0;
   });
+  // STATIC VIEW (November 6, the screens' broadcast: broadcast.ts). A draw from another camera than the island's must
+  // not gather: the refilled levels hold what the island's camera sees (with its slack), so a second camera's gather
+  // would refill them twice a frame, and the next frame's gather would find its list changed and send it again. So for
+  // such a draw every cell in that camera's view (a box test of the cell, grown by CULL_R) is put at the distant level
+  // and every other out of view, in the cell states the static levels read (the distant people, the far chairs, palms
+  // and olives: the levels that hold every instance of their chunk), the refilled levels are left out, the static
+  // chunks with no cell in that view too, and after the draw the states and every mesh's visibility are put back as
+  // the island's camera had them. Nothing is gathered, refilled or sent but the states' one array (the static levels'
+  // draws send it on every frame anyway). With a null camera every cell is drawn (the reveal's compile). The palms' and
+  // olives' far cards are made to be seen from beyond LOW: under a long lens they stood over the heads as big pale
+  // flags, so a draw may leave them out (`branches` false; the broadcast does).
+  const viewStates = cellState.array as number[];
+  const keptStates = new Float32Array(viewStates.length);
+  const viewFrustum = new Frustum(), viewM = new Matrix4(), viewBox = new Box3();
+  const allPlaced = (): Placed[] => sorted.flatMap((s) => s.placed);
+  const branchKinds = new Set(sorted.filter((s) => s.kind.name === 'palms' || s.kind.name === 'olives').flatMap((s) => s.placed));
+  const staticView = (cam: Camera | null, fn: () => void, branches: boolean | 'none' = true): void => {
+    const placedNow = allPlaced();
+    const shown = placedNow.map((p) => p.mesh.visible);
+    for (let c = 0; c < viewStates.length; c++) keptStates[c] = viewStates[c];
+    if (cam) {
+      cam.updateMatrixWorld();
+      viewFrustum.setFromProjectionMatrix(viewM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), cam.coordinateSystem, cam.reversedDepth);
+    }
+    for (let c = 0; c < Math.min(nCells, keptStates.length); c++) {
+      const b = cellBox[c];
+      viewBox.min.set(b.x0 - CULL_R, b.y0 - CULL_R, b.z0 - CULL_R);
+      viewBox.max.set(b.x1 + CULL_R, b.y1 + CULL_R, b.z1 + CULL_R);
+      viewStates[c] = branches !== 'none' && (!cam || viewFrustum.intersectsBox(viewBox)) ? 0 : UNSEEN;
+    }
+    for (const p of placedNow) p.mesh.visible = !p.dynamic && branches !== 'none' && (branches || !branchKinds.has(p)) && p.cells!.some((c) => p.level.states.includes(viewStates[c]));
+    try {
+      fn();
+    } finally {
+      for (let c = 0; c < viewStates.length; c++) viewStates[c] = keptStates[c];
+      placedNow.forEach((p, k) => (p.mesh.visible = shown[k]));
+    }
+  };
   // for measuring: ?crowddebug lays the levels and their state on globalThis.__crowdDebug (fronds.ts lays the renderer)
   if (q.has('crowddebug')) (globalThis as unknown as { __crowdDebug?: unknown }).__crowdDebug = { renderer: ctx.renderer, world: ctx.world, scene: ctx.scene, shadows: ctx.shadows, sorted, state, refills: () => refills };
   const tris = (g: BufferGeometry) => (g.index ? g.index.count / 3 : 0);
   return {
+    staticView,
     palms,
     olives,
     hats,

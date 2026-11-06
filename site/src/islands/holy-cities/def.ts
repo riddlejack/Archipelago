@@ -24,6 +24,8 @@
 // and ?look=flat (one dark tone on white: silhouettes).
 // ?fronds=0 leaves out the palm fronds at the colonnade's foot and their wind (fronds.ts). ?wind=plain leaves the
 // hour's gusts off the paving (they are drawn there faintly as they cross: wind.ts, materials.ts).
+// ?screens=dark leaves the giant screens dark (the default, live, has them carry the Mass from the island's own
+// cameras: broadcast.ts).
 //
 // THE CAMERA (the engine's rig: the manual's CAMERA and ROUND TWO). The rig places the camera: a drag orbits, the
 // wheel zooms toward the point under the pointer and the orbit's centre travels there, a right-drag pans, and it can
@@ -50,6 +52,7 @@ import {
   MeshStandardNodeMaterial,
   PlaneGeometry,
   type Material,
+  type Object3D,
 } from 'three/webgpu';
 import { bearingToWorld, sunPosition } from '../sun';
 import type { CameraCollider, IslandContext, IslandDef } from '../types';
@@ -62,6 +65,8 @@ import { addJackChair } from './jack-chair';
 import { PART_VARIANTS, makeMaterials } from './materials';
 import { windTime } from './wind';
 import { windAt } from '../../pages/photography/holy-cities/_palms-wind';
+import type { CrowdInfo } from './probe-crowd';
+import type { DressInfo } from './square-dress';
 import type { MaterialId, Part } from './types';
 import { addVisit } from '../touches/visit';
 
@@ -564,7 +569,13 @@ export function holyCities(search = ''): IslandDef {
       // ?probe=fountains: the fountains in the wind (probe-fountains.ts)
       if (probes.includes('fountains')) probing.push(import('./probe-fountains').then((m) => void Object.assign(stats, { fountains: m.addFountains(ctx, HOURS[hour].utc) })));
       addVisit(ctx); // "Where I stood": the label over him, the visit to his eye (touches/visit.ts)
-      if (probing.length) return Promise.all(probing).then(() => undefined);
+      // with the crowd and the dressing, the giant screens carry the Mass live, filmed from the island's own cameras
+      // (broadcast.ts); ?screens=dark leaves them dark, as they were
+      return Promise.all(probing).then(() => {
+        const { crowd, dress, trees } = stats as HolyCitiesStats & { crowd?: CrowdInfo; dress?: DressInfo; trees?: { object?: Object3D } };
+        if (q.get('screens') === 'dark' || !crowd || !dress) return;
+        return import('./broadcast').then((m) => void Object.assign(stats, { broadcast: m.addBroadcast(ctx, dress, crowd, trees?.object ?? null) }));
+      });
     },
   };
 }

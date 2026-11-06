@@ -165,6 +165,13 @@ export interface ProcessionInfo {
   held: boolean;
   /** the head's place now, metres along the axis (negative west of the obelisk) */
   head: () => number;
+  /** rank r's place now (0 the head; PRIEST_RANKS the first of the cardinals): the world point between its two files at
+   *  their feet (for the screens' broadcast, broadcast.ts) */
+  rank: (r: number) => [number, number, number];
+  /** the rank of the first cardinals, the ranks in all, and the clock's period, seconds */
+  firstCardinal: number;
+  ranks: number;
+  period: number;
   triangles: { priest: number; cardinal: number };
 }
 
@@ -248,6 +255,18 @@ export function addProcession(ctx: IslandContext, _hour: string): ProcessionInfo
     clock: () => clock,
     held,
     head: () => at(firstFile, Math.min(firstFile.head + WALK * clock, firstFile.L[firstFile.L.length - 1]))[0],
+    rank: (r: number) => {
+      let pa = 0, ps = 0;
+      for (const f of files) {
+        const p = at(f, Math.min(f.head + WALK * clock - r * SPACING, f.L[f.L.length - 1] - r * SPACING));
+        pa += p[0] / 2;
+        ps += p[1] / 2;
+      }
+      return [WORLD_X0 - ps, floorAt(pa, ps), pa + WORLD_Z0];
+    },
+    firstCardinal: PRIEST_RANKS,
+    ranks: RANKS,
+    period: PERIOD,
     triangles: { priest: kinds[0].g.index!.count / 3, cardinal: kinds[1].g.index!.count / 3 },
   };
 }

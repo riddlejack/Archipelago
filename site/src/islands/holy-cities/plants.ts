@@ -123,6 +123,8 @@ export interface RomeTreesInfo {
   stands: Record<string, number>;
   clearance: Clearance;
   stats: () => ReturnType<Trees['stats']>;
+  /** every tree's draws (chosen for the island's camera: the screens' broadcast hides it for its own, broadcast.ts) */
+  object: THREE.Object3D;
 }
 
 /** Every stand on the plant kit: the trees grown, set down, swayed in the hour's wind, held for the reveal. */
@@ -218,7 +220,7 @@ export function addRomeTrees(ctx: IslandContext, stands: Stand[], utc = '2025-04
     if (!sun.equals(sd)) { sun.copy(sd); trees.setSun(sd.x, -sd.z, sd.y); share(); }
     trees.update(0, t, ctx.camera, sceneSize(ctx.renderer, drawn).y);
   });
-  const info: RomeTreesInfo = { stands: counts, clearance, stats: () => trees.stats() };
+  const info: RomeTreesInfo = { stands: counts, clearance, stats: () => trees.stats(), object: trees.object };
   if (typeof window !== 'undefined') (window as unknown as { __romeTrees?: unknown }).__romeTrees = { trees, info, place };
   return info;
 }

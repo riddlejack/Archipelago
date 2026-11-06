@@ -18,6 +18,8 @@
 //    the steps; heaps of olive branches about 1 m high behind them near the obelisk (-010).
 //  - The camera scaffold: galvanised tube, a platform with a two-rail guard, by the Braccio di Costantino (-003).
 //  - Two giant screens before the colonnade, and the grey press grandstand beside the north corridor (DSC_7159).
+//  - Two TV cameras on tripods, one on the scaffold's platform and one on the grandstand's top tier (TV_CAMERAS,
+//    November 6): the cameras the screens' broadcast is filmed from (broadcast.ts).
 //
 // ESTIMATED (not from a source): every placement off the axis (the screens', the scaffold's, the grandstand's, the
 // heaps' and the obelisk's olives), the strips' widths (1.25 m grass, 2.55 m paths, 3 m up the middle), the saplings'
@@ -31,7 +33,7 @@ import { mapTrees } from './context';
 import { F as FACADE_F, FWD as FACADE_FWD } from './facade';
 import { FACADE_TO_WORLD } from './materials';
 import { FLOOR_Y, SLAB } from './frame';
-import { Mesh, box, matMul, matRotY, matTranslate, type Mat4 } from './geom';
+import { Mesh, box, matMul, matRotY, matTranslate, tube, type Mat4 } from './geom';
 import { OVAL_HALF, PLATFORM, groundY, standY } from './levels';
 import { addTrees, type Kind, type Stand, type TreesInfo } from './trees';
 import { POT_RIM, addRomeTrees, type RomeTreesInfo } from './plants';
@@ -56,6 +58,82 @@ const sbox = (a0: number, a1: number, s0: number, s1: number, y0: number, y1: nu
 const at = (a: number, s: number, y: number, yaw = 0): Mat4 => matMul(matTranslate(X0 - s, y, a + Z0), matRotY(yaw * RAD));
 /** A piece placed (adds through a small mesh, so the winding pass runs over the piece only). */
 const put = (into: Mesh, o: Mesh, m: Mat4): void => void into.add(new Mesh().add(o, m));
+
+/** The two giant screens before the colonnade (DSC_7159), south of the axis first: where each stands (site metres, the
+ *  paving's height) and its turn, degrees, toward the axis and a little east, where the crowd stands. The face is
+ *  SCREEN_FACE in the screen's own frame (screenFrame): x across, to the right of someone facing it; y up; z out of the
+ *  face, toward them. ESTIMATED: as the header says. */
+export const SCREENS = [1, -1].map((sg) => {
+  const a = -40, s = sg * (OVAL_HALF.across - 17);
+  return { a, s, y: groundY(a, s), turn: sg > 0 ? 90 - 31 : -90 + 31 };
+});
+export const SCREEN_FACE = { x0: -4.5, x1: 4.5, y0: 3.1, y1: 8.0, z: 0.09 } as const;
+/** Screen k's own frame in the world (column-major). */
+export const screenFrame = (k: number): Mat4 => at(SCREENS[k].a, SCREENS[k].s, SCREENS[k].y, SCREENS[k].turn);
+
+/** THE TV CAMERAS (November 6, the screens' broadcast: broadcast.ts). At a papal Mass the giant screens carry the
+ *  Vatican's live pictures, from cameras round the square. Two stand here, each a modest broadcast camera (a box body,
+ *  a zoom lens with its hood, a viewfinder, a handle, a pan bar) on a fluid head and a tripod, at their true size in
+ *  plain materials: one on the camera scaffold by the Braccio di Costantino (his -003), in the platform's corner toward
+ *  the altar; one on the press grandstand's top tier (DSC_7159), toward the aisle. Each station: the head's pivot
+ *  (site along, south; the floor it stands on, world metres) and what it rests aimed at (world). The head turns to
+ *  its shot while that camera is on air (broadcast.ts); it casts no shadow (the slab's map is drawn once), the
+ *  tripod does. ESTIMATED: the stations, every size (a shoulder-height head, 1.3 m over the floor). */
+export const TV_CAMERAS = [
+  { a: -125 + 0.75, s: -40 - 0.75, floor: groundY(-125, -40) + 2.42, rest: [0, 10.5, ALTAR_A + Z0] as [number, number, number] },
+  { a: -93, s: -45.15, floor: groundY(-96, -38) + 4.0, rest: [0, 2.5, -93 + Z0] as [number, number, number] },
+];
+/** The head's pivot over the floor, and the lens's front in the head's own frame (x across, y up, z along the lens). */
+export const TV_HEAD = { pivot: 1.3, lens: [0, 0.12, 0.62] as [number, number, number] };
+export interface TvCamera {
+  /** the turning head (its matrix is set from position and rotation: rotation.y the heading, rotation.x the tilt down) */
+  head: ThreeMesh;
+  /** its pivot in the world */
+  pivot: [number, number, number];
+}
+
+/** The tripod of a TV camera standing on `floor` (world y) at the world point (x, z): three legs from the top plate to
+ *  feet 0.45 m out, a centre column, the fluid head's base. */
+function tripod(x: number, floor: number, z: number): Mesh {
+  const m = new Mesh(), top = floor + TV_HEAD.pivot - 0.1;
+  for (let k = 0; k < 3; k++) {
+    const a = (k * 2 * Math.PI) / 3 + 0.4;
+    m.add(tube([[x + 0.45 * Math.cos(a), floor, z + 0.45 * Math.sin(a)], [x + 0.06 * Math.cos(a), top, z + 0.06 * Math.sin(a)]], () => 0.014, 6, [Math.cos(a + 1.6), 0, Math.sin(a + 1.6)]));
+  }
+  m.add(tube([[x, top - 0.55, z], [x, top, z]], () => 0.022, 8, [1, 0, 0]));
+  m.add(box(x - 0.07, top, z - 0.07, x + 0.07, top + 0.06, z + 0.07));
+  return m;
+}
+
+/** A TV camera's head in its own frame (the pivot at the origin, the lens along +z): the body dark grey, the lens, its
+ *  hood and the viewfinder's eyecup black, as vertex colours. */
+function cameraHead(): BufferGeometry {
+  const body = new Mesh(), black = new Mesh();
+  body.add(box(-0.065, -0.04, -0.07, 0.065, 0.0, 0.07));
+  body.add(box(-0.075, 0.0, -0.3, 0.075, 0.25, 0.15));
+  body.add(box(-0.02, 0.25, -0.17, 0.02, 0.29, 0.06));
+  body.add(box(-0.14, 0.2, -0.02, -0.075, 0.27, 0.12));
+  body.add(tube([[0.05, -0.03, -0.1], [0.13, -0.12, -0.72]], () => 0.012, 6, [1, 0, 0]));
+  black.add(tube([[0, 0.12, 0.15], [0, 0.12, 0.5]], (k) => (k === 0 ? 0.05 : 0.056), 12, [0, 1, 0]));
+  black.add(box(-0.08, 0.04, 0.5, 0.08, 0.2, 0.62));
+  black.add(box(-0.13, 0.215, -0.07, -0.085, 0.255, -0.02));
+  const geo = new BufferGeometry(), parts = [[body, 0x2c2f33], [black, 0x101113]] as const;
+  const p: number[] = [], n: number[] = [], c: number[] = [], idx: number[] = [];
+  for (const [m, hex] of parts) {
+    m.finish();
+    const base = p.length / 3, col = [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255].map((v) => Math.pow(v, 2.2));
+    p.push(...m.p);
+    n.push(...m.n);
+    for (let k = 0; k < m.vertices; k++) c.push(...col);
+    idx.push(...m.i.map((i) => i + base));
+  }
+  geo.setAttribute('position', new BufferAttribute(new Float32Array(p), 3));
+  geo.setAttribute('normal', new BufferAttribute(new Float32Array(n), 3));
+  geo.setAttribute('color', new BufferAttribute(new Float32Array(c), 3));
+  geo.setIndex(new BufferAttribute(new Uint32Array(idx), 1));
+  geo.computeBoundingSphere();
+  return geo;
+}
 /** A plate lying on one run of the platform (levels.ts PLATFORM) between two souths, `t` thick: over a flight it lies
  *  on the nosings' plane, so no tread shows through. */
 function runPlate(r: (typeof PLATFORM.runs)[number], s0: number, s1: number, t: number): Mesh {
@@ -249,6 +327,8 @@ export interface DressInfo {
   pieces: Record<string, number>;
   /** The dressing's planted things (the olives in planters, the saplings, the shrubs, the heaps), for addSquareTrees. */
   stands: Stand[];
+  /** The TV cameras' heads, as TV_CAMERAS lists them (for the screens' broadcast, broadcast.ts). */
+  cameras: TvCamera[];
 }
 
 /** Every planted thing at once (trees.ts: one leaf sheet, two draws): the mapped trees round the square and in the
@@ -370,17 +450,33 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
     put(part('steel'), m, at(a, s, y));
   }
 
-  // two giant screens before the colonnade, turned toward the crowd
-  for (const sg of [1, -1]) {
-    const a = -40, s = sg * (OVAL_HALF.across - 17), y = g(a, s), m = new Mesh(), face = new Mesh();
+  // the TV cameras on their tripods: on the scaffold's platform and on the grandstand's top tier (TV_CAMERAS)
+  const headGeo = cameraHead(), headMat = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.15 });
+  const cameras: TvCamera[] = TV_CAMERAS.map((c, k) => {
+    const x = X0 - c.s, z = c.a + Z0;
+    part('frame').add(tripod(x, c.floor, z));
+    const head = new ThreeMesh(headGeo, headMat);
+    head.name = `dress.tvcam.${k}`;
+    head.castShadow = false;
+    head.receiveShadow = true;
+    const pivot: [number, number, number] = [x, c.floor + TV_HEAD.pivot, z];
+    head.position.set(...pivot);
+    head.rotation.order = 'YXZ';
+    const dx = c.rest[0] - x, dy = c.rest[1] - pivot[1], dz = c.rest[2] - z;
+    head.rotation.set(Math.atan2(-dy, Math.hypot(dx, dz)), Math.atan2(dx, dz), 0);
+    ctx.world.add(head);
+    return { head, pivot };
+  });
+
+  // two giant screens before the colonnade, turned toward the crowd (SCREENS, SCREEN_FACE)
+  SCREENS.forEach((sc, k) => {
+    const m = new Mesh(), face = new Mesh(), F = SCREEN_FACE;
     m.add(box(-4.7, 2.9, -0.25, 4.7, 8.2, 0.05));
     for (const x of [-2.6, 2.6]) m.add(box(x - 0.25, 0, -0.6, x + 0.25, 2.9, 0.1));
-    face.add(box(-4.5, 3.1, 0.05, 4.5, 8.0, 0.09));
-    // toward the axis and a little east, where the crowd stands
-    const turn = sg > 0 ? 90 - 31 : -90 + 31;
-    put(part('frame'), m, at(a, s, y, turn));
-    put(part('screen'), face, at(a, s, y, turn));
-  }
+    face.add(box(F.x0, F.y0, 0.05, F.x1, F.y1, F.z));
+    put(part('frame'), m, screenFrame(k));
+    put(part('screen'), face, screenFrame(k));
+  });
 
   // the grey press grandstand beside the north corridor, five tiers rising away from the axis
   {
@@ -426,12 +522,13 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
     pieces[k] = m.triangles;
     triangles += m.triangles;
   }
+  pieces.tvcam = (headGeo.index!.count / 3) * cameras.length;
   // the grass as blades over the strips (October 29: lawnShells)
   const lawn = lawnShells(ctx, strips.filter((st) => st[2] === 'grass').map(([s0, s1]) => [Math.min(s0, s1), Math.max(s0, s1)] as [number, number]));
   ctx.world.add(lawn.mesh);
   pieces.lawn = lawn.triangles;
   ctx.shadows.invalidate();
-  return { triangles, pieces, stands };
+  return { triangles, pieces, stands, cameras };
 }
 
 /** THE LAWN'S SHELLS (October 29, Jack at holy-cities -10.28,6.60,23.45 h-4.5 p-18.2: redo the lawn and shrubs seen here). The strips were a flat plate with blades painted in streaks, a green felt from
