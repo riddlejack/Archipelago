@@ -1240,9 +1240,9 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
       });
     }
     if (evening && SK_SHADE) {
-      // the night pass's march (_wyoming-room-night.ts, shade(): seven looks toward the low sun, at 0.11 m and each 1.85
-      // times further, a look shaded where the crown there stands over the ray): so a crown's long shade is seven copies
-      // of the part of it that stands over the ray at that distance, each moved down the page by it. Drawn on their
+      // the night pass's march (_wyoming-room-night.ts, shade(): looks toward the low sun a step apart that grows with
+      // the way, a look shaded where the crown there stands over the ray): so a crown's long shade is the part of it
+      // that stands over the ray at each distance, moved down the page by it. Drawn on their
       // own canvas and laid on the mask through a small blur (the march's smoothstep and the strips' 1:1 crowns give a
       // soft edge; hard ellipses read as ovals). A tuft under 0.25 m throws none.
       if (skShadeCv.width !== bw || skShadeCv.height !== bh) { skShadeCv.width = bw; skShadeCv.height = bh; }
@@ -1256,7 +1256,11 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
         if (s <= 0.05) continue;
         const tE = tanAt(s), vx = -sunNEp[0] * S, vy = (-sunNEp[1] * sinP + tE * cosP) * S;
         const R = crowns[i + 2], X = crowns[i], Yf = crowns[i + 1] + 0.5 * h * cosP * S; // the foot
-        for (let d = 0.11; d <= 7; d *= 1.85) {
+        // (wy-fire, November 6) the march is now unbroken (steps 0.08 + 0.05 d from 0.06 m; the strips' copies of a crown
+        // apart from it are gone), so the sketch's shade is the crown swept the whole way: ellipses no further apart
+        // than the crown's half width, at most a dozen
+        const dEnd = Math.min(7, (h * 0.98 - 0.08) / tE), Rm = R / S;
+        for (let d = 0.06; d <= dEnd; d += Math.max(Math.min(Math.max(0.08 + 0.05 * d, dEnd / 12), Rm), 0.04)) {
           const z = d * tE + 0.08;
           if (z >= h * 0.98) break;
           const f = Math.sqrt(1 - (z / h) * (z / h));

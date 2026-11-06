@@ -103,19 +103,72 @@ fn tall(s: vec2i) -> f32 {
   return v * v * HMAX;
 }
 // how much of the way from p (standing hp up) toward a light is blocked: L the way on the ground (north, east), the
-// ray rising tanE a metre (reach: metres marched at most)
-fn shade(p: vec2f, hp: f32, L: vec2f, tanE: f32, reach: f32, n: i32) -> f32 {
-  var occ = 0.0;
-  var d = 0.11;
-  for (var i = 0; i < n; i++) {
+// ray rising tanE a metre (reach: metres marched at most).
+// (wy-fire, November 6; the proxy at 1:1: "ragged stair-stepped sunset shade on bare ground, shade with no plant
+// beside it") The march was eight looks at 0.11 m and each 1.85 times the last (0.2, 0.38, 0.7, 1.3, 2.4, 4.4 m), so
+// past a metre and a half it stepped over a crown: a ground point was shaded only where one look fell inside a crown,
+// and every crown threw a train of copies of its own outline, 1.3, 2.4 and 4.4 m off, apart from it and from each
+// other. Now the looks are a step apart that grows with the way (a + b d: 9 cm at the foot, 0.4 m at 7 m), never wider
+// than the crowns tall enough to block the ray there (a crown is about as wide as it is tall, and at d it must stand
+// d tanE high), so a shade runs unbroken from its plant to its tip; the steps' start is set by a 2 x 2 order on the
+// bake's pixels (no grain, no banding the upsample can see). Two lines a little either side of the ray, parting as
+// they go, are averaged: the shade's edge softens with its length, as a low sun's does through a porous crown, and its
+// last third is lighter.
+fn shade(p: vec2f, hp: f32, L: vec2f, tanE: f32, reach: f32, sa: f32, sb: f32) -> f32 {
+  let t = vec2u(vec2i(p * 0.5)) & vec2u(1u);
+  let j = (f32(t.x * 2u + (t.y ^ t.x)) + 0.5) * 0.25;
+  let side = vec2f(-L.y, L.x * u.sinP); // a ground metre across the light's way, on the page
+  var oA = 0.0; var oB = 0.0;
+  var d = 0.06 + j * sa;
+  for (var i = 0; i < 64; i++) {
     if (d > reach) { break; }
     let z = hp + d * tanE;
-    let q = p + vec2f(L.x * d, L.y * d * u.sinP - d * tanE * u.cosP) * u.pxm;
-    let hs = tall(vec2i(q));
-    occ = max(occ, smoothstep(z + 0.02, z + 0.14, hs) * (1.0 - smoothstep(z + 0.8, z + 1.3, hs)));
-    d *= 1.85;
+    let w = 0.02 + 0.016 * d;
+    let c = p + vec2f(L.x * d, L.y * d * u.sinP - d * tanE * u.cosP) * u.pxm;
+    let fade = 1.0 - 0.38 * smoothstep(0.4 * reach, reach, d);
+    let hA = tall(vec2i(c + side * (w * u.pxm)));
+    let hB = tall(vec2i(c - side * (w * u.pxm)));
+    oA = max(oA, smoothstep(z + 0.02, z + 0.12, hA) * (1.0 - smoothstep(z + 0.8, z + 1.3, hA)) * fade);
+    oB = max(oB, smoothstep(z + 0.02, z + 0.12, hB) * (1.0 - smoothstep(z + 0.8, z + 1.3, hB)) * fade);
+    d += sa + sb * d;
   }
-  return occ;
+  return 0.5 * (oA + oB);
+}
+// THE RING'S STONES (wy-fire; the proxy: "stones that read as hollows"). Each was a dark disc on the ground with a
+// darker rim and the fire on its inner side: a hole. Now each is a rounded stone, half an ellipsoid on the ground,
+// found where the pixel's line of sight meets it (the parallel lens, pitched P: from the ground point the sight runs
+// up toward the eye, east and up), lit as the ground is (the low sun, its long light from up the page, and the sky):
+// its top and its sun side light, the side the lens sees (east, away from the sun) dark, and its own shade thrown on
+// the ground beyond it. gp: the pixel's ground point and c the stone's middle (north, east, metres from the fire's
+// foot); ax: its half sizes (north, east, up). Returns (cover 0..1, its light against the bare ground's, the fire on it, -)
+fn stone(gp: vec2f, c: vec2f, ax: vec3f, sun: vec3f, toFire: bool) -> vec4f {
+  let r0 = vec3f(gp.x - c.x, gp.y - c.y, 0.0);
+  let dv = vec3f(0.0, u.cosP, u.sinP); // the sight, from the ground toward the eye
+  let ia = 1.0 / (ax * ax);
+  let A = dot(dv * dv, ia); let B = 2.0 * dot(r0 * dv, ia); let C = dot(r0 * r0, ia) - 1.0;
+  let disc = B * B - 4.0 * A * C;
+  if (disc <= 0.0) { return vec4f(0.0); }
+  let s = (-B + sqrt(disc)) / (2.0 * A); // the nearer meeting, toward the eye
+  if (s < 0.0) { return vec4f(0.0); }
+  let P = r0 + dv * s;
+  let n = normalize(P * ia);
+  // the edge's antialiasing: how far inside the outline (the discriminant's root, in metres along the sight)
+  let cover = smoothstep(0.0, 0.012, sqrt(disc) / (2.0 * A));
+  let sunL = max(dot(n, sun), 0.0) / max(sun.z, 0.05);
+  let sky = 0.55 + 0.45 * n.z;
+  let lit = (0.36 * min(sunL, 3.0) + 0.64 * sky) * (0.78 + 0.5 * h1(c * 17.0)); // river stones: some pale, some dark
+  var fireF = 0.0;
+  if (toFire) { fireF = max(dot(n, normalize(vec3f(-(c.x + P.x), -(c.y + P.y), 0.45 - P.z))), 0.0); }
+  return vec4f(cover, lit, fireF, 0.0);
+}
+// the stone's shade on the ground: does the way from ground point gp toward the sun pass through it
+fn stoneShade(gp: vec2f, c: vec2f, ax: vec3f, sun: vec3f) -> f32 {
+  let r0 = vec3f(gp.x - c.x, gp.y - c.y, 0.0);
+  let ia = 1.0 / (ax * ax);
+  let A = dot(sun * sun, ia); let B = 2.0 * dot(r0 * sun, ia); let C = dot(r0 * r0, ia) - 1.0;
+  let disc = B * B - 4.0 * A * C;
+  if (disc <= 0.0 || (-B + sqrt(disc)) < 0.0) { return 0.0; }
+  return smoothstep(0.0, 0.03, sqrt(disc) / (2.0 * A));
 }
 fn stage0(y: f32) -> f32 {
   if (u.force >= 0.0) { return u.force; }
@@ -138,12 +191,14 @@ fn stage(y: f32) -> f32 { return capped(y, stage0(y)); }
   let G = p + u.origin;
   let s = stage(G.y);
   let hp = tall(vec2i(p));
-  var o = vec4f(0.0, 0.0, 1.0, 0.0);
+  // b: a multiplier on the day picture, coded at half (0.5 none), so a stone's lit top can be lighter than the ground
+  var o = vec4f(0.0, 0.0, 0.5, 0.0);
+  var tanE = 0.5;
   if (s > 0.05 && s < 2.05) {
-    let tanE = mix(0.5, u.sun.z, clamp(s, 0.0, 1.0)) * (1.0 - mix(0.6, 0.1, step(0.5, u.p1)) * clamp(s - 1.0, 0.0, 1.0));
-    o.r = shade(p, hp, u.sun.xy, tanE, 7.0, 8);
+    tanE = mix(0.5, u.sun.z, clamp(s, 0.0, 1.0)) * (1.0 - mix(0.6, 0.1, step(0.5, u.p1)) * clamp(s - 1.0, 0.0, 1.0));
+    o.r = shade(p, hp, u.sun.xy, tanE, 7.0, 0.08, 0.05);
   } else if (s > 3.05) {
-    o.r = shade(p, hp, u.moon.xy, u.moon.z, 5.0, 7);
+    o.r = shade(p, hp, u.moon.xy, u.moon.z, 5.0, 0.08, 0.05);
   }
   if (u.fireOn > 0.5) {
     let dn = (G.x - u.fire.x) / u.pxm;
@@ -154,28 +209,34 @@ fn stage(y: f32) -> f32 { return capped(y, stage0(y)); }
       let dist = sqrt(dg * dg + (hp - FH) * (hp - FH));
       var I = 1.0 / (1.0 + dist * dist / (u.fire.z * u.fire.z)) * (1.0 - smoothstep(0.55 * u.fire.w, u.fire.w, dg));
       var occ = 0.0;
-      if (dg > 0.9 && I > 0.004) { occ = shade(p, hp, -vec2f(dn, de) / dg, (FH - hp) / dg, dg - 0.7, 7); }
+      if (dg > 0.9 && I > 0.004) { occ = shade(p, hp, -vec2f(dn, de) / dg, (FH - hp) / dg, dg - 0.7, 0.12, 0.08); }
       // ground lit at a low angle takes less than a crown that faces the flame
       let face = mix(clamp(0.35 + FH / max(dist, 0.3), 0.0, 1.0), 1.0, smoothstep(0.05, 0.4, hp));
       o.g = sqrt(clamp(I * (1.0 - 0.93 * occ) * face, 0.0, 1.0));
       let ring = 0.66;
-      if (dg < 1.3 && hp < 0.05) {
-        o.b = mix(1.0, 0.35, (1.0 - smoothstep(0.35, ring, dg)) * 0.8);
+      if (dg < 2.2 && hp < 0.05) {
+        var mul = mix(1.0, 0.35, (1.0 - smoothstep(0.35, ring, dg)) * 0.8);
+        let sun3 = normalize(vec3f(u.sun.xy, tanE));
+        let gp = vec2f(dn, de);
+        var thrown = 0.0; var on = 0.0;
         for (var i = 0; i < 11; i++) {
           let a = f32(i) * 0.5712 + 0.3 * h1(vec2f(f32(i), 3.0));
           let rr = ring * (0.94 + 0.14 * h1(vec2f(f32(i), 9.0)));
           let c = vec2f(cos(a), sin(a)) * rr;
           let sz = 0.1 + 0.06 * h1(vec2f(f32(i), 5.0));
-          let q = (vec2f(dn, de) - c) / sz;
-          let l = length(q * vec2f(1.0, 1.25));
-          if (l < 1.6) {
-            let inward = dot(normalize(q + vec2f(1e-4)), -normalize(c));
-            let body = 1.0 - smoothstep(0.75, 1.0, l);
-            o.b = mix(o.b, 0.62 + 0.2 * h1(vec2f(f32(i), 1.0)), body);
-            o.a = max(o.a, body * (0.12 + 0.88 * max(inward, 0.0)) * 0.6);
-            o.b *= 1.0 - 0.55 * (1.0 - body) * (1.0 - smoothstep(1.0, 1.6, l)) * max(-inward, 0.0);
+          let ax = vec3f(sz, sz * 0.8, sz * (0.55 + 0.25 * h1(vec2f(f32(i), 7.0))));
+          if (length(gp - c) > 1.4) { continue; }
+          thrown = max(thrown, stoneShade(gp, c, ax, sun3));
+          let st = stone(gp, c, ax, sun3, true);
+          if (st.x > 0.0) {
+            // the stone's grey under the ground's tan: a little lighter than the earth where the sun or the sky finds it
+            mul = mix(mul, 0.92 * st.y, st.x);
+            o.a = max(o.a, st.x * st.z * 0.6);
+            on = max(on, st.x);
           }
         }
+        o.b = clamp(mul, 0.0, 1.98) * 0.5;
+        o.r = max(o.r, thrown * (1.0 - on));
       }
     }
   }
@@ -231,7 +292,7 @@ fn stage(y: f32) -> f32 { return capped(y, stage0(y)); }
     let breath = u.flick + u.wob * 0.16 * sin(u.time * 9.0 + dg * 2.3 + atan2(de, dn) * 2.0) * smoothstep(0.5, 3.0, dg);
     let nightK = fireK;
     M += vec3f(2.3, 1.02, 0.34) * b.g * b.g * breath * nightK;
-    M *= b.b;
+    M *= 2.0 * b.b;
     M += (vec3f(1.5, 0.75, 0.3) * u.flick + c4 * 0.5) * b.a * nightK;
   }
   return vec4f(clamp(M * 0.5, vec3f(0.0), vec3f(1.0)), 1.0);
@@ -445,7 +506,7 @@ export function mountNight(o: NightOptions) {
     dev.queue.writeBuffer(Hh.ubuf, 0, d);
     const enc = dev.createCommandEncoder();
     if (rebake) {
-      const bp = enc.beginRenderPass({ colorAttachments: [{ view: Hh.baked.createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 1, 0] }] });
+      const bp = enc.beginRenderPass({ colorAttachments: [{ view: Hh.baked.createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0.5, 0] }] });
       bp.setPipeline(bakePipe);
       bp.setBindGroup(0, dev.createBindGroup({ layout: bakePipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: Hh.ubuf } }, { binding: 1, resource: L.hgt.createView() }, { binding: 2, resource: up.createView() }, { binding: 3, resource: dn.createView() }] }));
       bp.draw(3); bp.end();
