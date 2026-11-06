@@ -14,10 +14,10 @@
 /** The gap before the day, in vh (was 138 until October 2: the first row came up under the thinning cloud). */
 export const GAP_VH = 185;
 /**
- * The ice's title (_Abisko.astro). Where the bank moves it is pinned at the top of the photograph column, its
- * name on the rail title's line (_day.ts measures the two baselines; CALL_TOP_PX is the fallback), from before
- * the day switches on until the gap's foot would push it out. Where the bank is still (reduced motion, phones)
- * it is in the page, this far above the gap's foot, in vh.
+ * The ice's title (_Abisko.astro). In the page, this far above the gap's foot, in vh (November 6: it was pinned at
+ * the top of the photograph column where the bank moves, and rode the window). At the day's beat (a = 1.86) it is
+ * about the middle of a clean white screen; from the lake's chapter link (a = 2.3) near its top. ?call=pinned keeps
+ * the old pin, its name on the rail title's line (_day.ts measures the two baselines; CALL_TOP_PX is the fallback).
  */
 export const CALL_BOTTOM_VH = 38;
 export const CALL_TOP_PX = 27;

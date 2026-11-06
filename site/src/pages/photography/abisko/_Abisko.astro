@@ -87,8 +87,8 @@ const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.hole,
       <SkyBand slot="sky-ending" kind="ending" vh={160} />
       <PolarDial slot="instrument" />
       <div slot="team" class="team" data-team aria-hidden="true"><canvas></canvas></div>
-      {/* The ice's title: in the cloud gap (whose height is its own, so the title takes no room), pinned at
-          the top of the column by its style below and shown by _day.ts with the snow, the frost, the live
+      {/* The ice's title: in the cloud gap (whose height is its own, so the title takes no room), in the page
+          above the gap's foot (its style below), and shown by _day.ts with the snow, the frost, the live
           ice and the rail. One wording is displayed at a time (the others are display: none, so a screen reader
           hears one): a pointer that can rest, a touch screen, or reduced motion, where only a click cracks it. */}
       <div slot="ice-call" class="icecall" data-ice-call style={`--call-bottom:${CALL_BOTTOM_VH}vh`}>
@@ -234,14 +234,16 @@ const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.hole,
      and higher, in line with the rail's "Abisko" and only slightly larger than it). The same serif as the
      rail's title, in the day's ink (_day.ts sets the ink: where the bank is still the title can be on white
      before the room's ink has turned).
-     - Where the bank moves it is pinned (sticky) at the top of the photograph column, its name on the rail
-       title's baseline (_day.ts measures the two and sets `top`), and _day.ts sets its opacity from the
-       day's signal: it comes in with the snow, the live ice and the rail, and goes at the first click or as
-       soon as the visitor scrolls on.
-     - Where the bank is still (reduced motion, phones: data-still) it is in the page, above the gap's foot.
+     - It is in the page (data-still), --call-bottom above the gap's foot, and scrolls with the page as any words do
+       (November 6, 2026; Jack, November 5: "I want that text to only live where we intended it to live at the top
+       of that ice section. I don't want it to chase you as you scroll."). Where the bank moves _day.ts sets its
+       opacity from the day's signal (it comes in with the snow, the live ice and the rail, on the clean white the
+       cloud leaves); where the bank is still (reduced motion, phones) it is simply there. It goes at the first click.
+     - ?call=pinned: as it was where the bank moves until November 6, pinned (sticky) at the top of the photograph
+       column, its name on the rail title's baseline (_day.ts measures the two and sets `top`), the first row rising
+       about 400 px under it, gone as soon as the visitor scrolled on.
      Either way it takes no room in the gap's fixed height, so nothing moves when it goes, and it never leaves the
-     gap: the gap's foot takes it up with the white page as the photographs come (November 5, Jack: "I don't want
-     it to chase you as you scroll"; the fixed hold on a card over the photographs is gone). */
+     gap. */
   .room[data-room='abisko'] .icecall {
     position: sticky;
     /* CALL_TOP_PX (_arrival.ts), until _day.ts has measured the rail title's baseline */

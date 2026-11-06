@@ -53,11 +53,11 @@ export const PHOTO = {
 /** The chapter card (components/room/ChapterRail.astro): the room's four parts, by night, by day and by night again.
  *  - The lights: from the sky band's top, where its title holds (beat one, _SkyBand.astro) over the night of 20 March.
  *  - The lake: from the top of the cloud gap, so the passage into the day is the lake's; a click lands 1.3 screens
- *    below it (a = 2.3 in _arrival.ts terms): past the day's beat, with the ice's title in its own place at the top of
- *    the white (it holds there until a = 2.73) and the day's labels and first row under it. Under reduced motion,
- *    where the title stands in the page 38 vh above the gap's foot, it is on the screen there too (until a = 2.38).
+ *    below it (a = 2.3 in _arrival.ts terms): past the day's beat, with the ice's title in its place in the page, 38 vh
+ *    above the gap's foot (_arrival.ts CALL_BOTTOM_VH; on the screen until a = 2.38), and the day's labels and first
+ *    row under it.
  *  - The dogs: from their label (the sled team's strip follows it); a click lands with the label 0.15 of a screen
- *    down, under where the ice's title is held if the glide has carried it past (_day.ts holdCall).
+ *    down, the ice's title long gone above it.
  *  - The storm: the ending, from its section's top: the storm night replaying over the whole screen. */
 export const CHAPTERS = [
   { id: 'lights', label: 'The lights', anchor: '#lights' },
