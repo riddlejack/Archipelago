@@ -61,15 +61,25 @@ export function createInks(rail: HTMLElement, card?: HTMLElement | null): { add:
   const bands = new Map<number, Band>();
   let cover: Band | null = null, covering = true, polarity: 'light' | 'dark' | '' = '';
   let water: (() => number | null) | null = null;
+  let ground = '';
   const state = { polarity: '' as string, lo: 0, hi: 0, light: 0, dark: 0, keeps: 0, keepsMuted: 0, shareLight: 0, shareDark: 0, deep: null as number | null, bands };
   const update = (): void => {
     // (not window.innerHeight: while the ground's strips are drawn lab/_wyoming-room.ts tells the engine the window is a
     // strip tall by answering for that property)
     const y0 = window.scrollY, y1 = y0 + document.documentElement.clientHeight;
     let lo = 1, hi = 0, n = 0, sl = 0, sd = 0;
+    const mean = [0, 0, 0];
     if (covering && cover) { lo = cover.lo; hi = cover.hi; sl = cover.sl; sd = cover.sd; n = 1; }
-    else for (const b of bands.values()) if (b.top < y1 && b.top + b.h > y0) { lo = Math.min(lo, b.lo); hi = Math.max(hi, b.hi); sl += b.sl; sd += b.sd; n++; }
+    else for (const b of bands.values()) if (b.top < y1 && b.top + b.h > y0) { lo = Math.min(lo, b.lo); hi = Math.max(hi, b.hi); sl += b.sl; sd += b.sd; n++; if (b.mean) for (let i = 0; i < 3; i++) mean[i] += b.mean[i]; }
     if (!n) return;
+    // (N43) the ground's own tone under the words, for the halo over the ride (_page.ts railHalo 'ride'): the band's
+    // mean, lifted a little toward the dust's highlights; the pale stone where the ground is too dark to ring the dark
+    // ink at 4.5:1
+    if (!(covering && cover)) {
+      const m = mean.map((c) => Math.round(Math.min(255, (c / n) * 1.06 + 6)));
+      const tone = lum(m[0], m[1], m[2]) >= 0.22 ? `rgb(${m[0]} ${m[1]} ${m[2]} / 0.92)` : DARK.halo;
+      if (tone !== ground) { ground = tone; for (const el of card ? [rail, card] : [rail]) el.style.setProperty('--wy-ground', tone); }
+    }
     sl /= n; sd /= n;
     const light = (LIGHT.ym + 0.05) / (hi + 0.05), dark = (lo + 0.05) / (DARK.ym + 0.05);
     let want = polarity;

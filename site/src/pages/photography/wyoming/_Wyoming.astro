@@ -312,6 +312,22 @@ const hours = Object.fromEntries(
     .room[data-room='wyoming'] :is(.rail, .chapters)[data-wy-halo] :not(svg, svg *) {
       text-shadow: 0 0 1px var(--wy-halo), 0 0 2px var(--wy-halo), 0 0 2px var(--wy-halo), 0 0 4px var(--wy-halo), 0 0 9px color-mix(in srgb, var(--wy-halo) 45%, transparent) !important;
     }
+    /* (N43, November 6, 2026) OVER THE RIDE (_page.ts railHalo 'ride'): his family rides the track under these words, so
+       the dark ink's ring is the trail's own tone (_ink.ts --wy-ground): unseen on the dust, a ring of dust round each
+       letter over a horse. The light ink (over a bush's shade) keeps no ring here. ?ridehalo=0: none. */
+    .room[data-room='wyoming'] .rail[data-wy-halo='ride'][data-wy-ink='dark'],
+    .room[data-room='wyoming'] .chapters[data-wy-halo='ride'][data-names='dark'] {
+      --wy-halo: var(--wy-ground, rgb(238 234 222 / 0.94)) !important;
+    }
+    .room[data-room='wyoming'] .rail[data-wy-halo='ride']:not([data-wy-ink='dark']),
+    .room[data-room='wyoming'] .rail[data-wy-halo='ride']:not([data-wy-ink='dark']) :not(svg, svg *),
+    .room[data-room='wyoming'] .chapters[data-wy-halo='ride']:not([data-names='dark']),
+    .room[data-room='wyoming'] .chapters[data-wy-halo='ride']:not([data-names='dark']) :not(svg, svg *) {
+      text-shadow: none !important;
+    }
+    .room[data-room='wyoming'] .rail[data-wy-halo='ride']:not([data-wy-ink='dark']) svg {
+      filter: none;
+    }
     /* (?railhalo=ground) each line its own ink: the title too (it takes the rail's colour, not its --ink, otherwise) */
     .room[data-room='wyoming'] .rail[data-wy-halo='ground'] h1 {
       color: var(--ink);

@@ -107,6 +107,39 @@ function armFamily(root: HTMLElement, q: URLSearchParams): void {
       .catch((e) => console.error(e));
   }, { rootMargin: '150% 0px 150% 0px' });
   io.observe(open);
+  // (N43, November 6, 2026) THE WORDS OVER THE RIDERS. The file rides the track under the rail's words, and a dark
+  // horse under a line of the dark ink took it to about 1:1 where it passed (the riders' helper, Dell, scroll 6,200:
+  // p3 6.5-9.4:1 without a rider, 1.0-1.4 with one; a rider under a line across the track's middle 49-63% of a pass).
+  // So while the ride is in the window the rail's words and the card's names carry the halo too, in the TRAIL'S OWN
+  // TONE (_ink.ts --wy-ground, the painted band under the words): on the dust it is the dust and does not show, over a
+  // horse it is a ring of dust round each letter. The card's frost and veil go there too (it blurred a rider passing
+  // under it). Light ink (over a bush's shade) keeps no halo here. ?ridehalo=0: neither, as before.
+  const ride = document.getElementById('ride');
+  if (ride && open === ride && q.get('ridehalo') !== '0') {
+    let on = false;
+    const look = (): void => {
+      const r = ride.getBoundingClientRect(), now = r.bottom > 0 && r.top < window.innerHeight;
+      if (now === on) return;
+      on = now;
+      railHalo('ride', on ? 'ride' : null);
+      cardOnOlive('ride', on);
+    };
+    look();
+    window.addEventListener('scroll', look, { passive: true });
+    window.addEventListener('resize', look);
+  }
+}
+
+/** (site-gi44, N43) the halo's reasons (the river's span, the ride): the rail and the card carry data-wy-halo while any
+ *  holds, the river's mode first (it chooses the inks over the water) */
+const haloWhy = new Map<string, string>();
+function railHalo(why: string, mode: string | null): void {
+  if (mode) haloWhy.set(why, mode); else haloWhy.delete(why);
+  const m = haloWhy.get('river') ?? haloWhy.get('ride');
+  for (const el of [document.querySelector<HTMLElement>('.room[data-room="wyoming"] .rail'), document.querySelector<HTMLElement>('[data-chapter-rail]')]) {
+    if (!el) continue;
+    if (m) el.dataset.wyHalo = m; else delete el.dataset.wyHalo;
+  }
 }
 
 /** (site-tjo, November 6) Closing the stretches moves all below them up the page, and Chrome's scroll anchoring did not
@@ -484,7 +517,7 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
       const setHalo = (on: boolean): void => {
         if (on === haloOn) return;
         haloOn = on;
-        for (const el of [rail, card]) if (el) { if (on) el.dataset.wyHalo = haloMode; else delete el.dataset.wyHalo; }
+        railHalo('river', on ? haloMode : null);
         cardOnOlive('river', on);
       };
       // any: some of the rail's column (its wordmark to its card) stands over the span; mid: the block's middle does
