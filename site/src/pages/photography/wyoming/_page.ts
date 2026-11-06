@@ -26,6 +26,8 @@ import { BEND_POSE } from '../../../islands/wyoming/bend';
 
 /** how long the caption must name a photograph before the sun path goes to its hour, ms */
 const SETTLE_MS = 450;
+/** (site-t3z) the fire's cue under its foot, CSS px: the ring's front (0.8 m x 100 px/m x sin 45°, 57 px) and a gap */
+const CALL_BELOW = 84;
 /** the sun path's heading over the fire's open stretch (site-676), where it shows the fire photographs' hour */
 const FIRE_LABEL = 'At the fire’s hour';
 
@@ -191,6 +193,33 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
     titleEl.dataset.wyInk = Y / n > 0.287 ? 'dark' : 'light';
     Object.assign(window as unknown as Record<string, unknown>, { __wyTitle: { mean: Y / n, hi, ink: titleEl.dataset.wyInk } });
   };
+  // (site-t3z, November 6, 2026) THE TOYS' CUES. Each "Click the ..." line stands in the page where its toy is, as in
+  // every room, never fixed to the window (Jack, N5:47: "I don't want it to chase you as you scroll"): the caterpillar's
+  // at his strip's upper left (lab/_wyoming-caterpillar.ts, title 'line'), the fire's under its ring (below, the
+  // evening). The caterpillar's takes its ink from the painted ground under its words at 4.5:1 (at 16 px; the ride's
+  // title, at 44 px, takes 3:1): of the light and the dark ink, the one that keeps more contrast on 97% of the pixels
+  // (_ink.ts measure: the 3rd and 97th percentiles). Until a strip under it is drawn, the light ink (the plain olive's).
+  const cueEls = [...scroll.querySelectorAll<HTMLElement>('.wy-cat__title')];
+  const cueSeen = new Map<HTMLElement, Map<number, [number, number]>>();
+  const cueInk = (k: number, top: number, h: number, canvas: HTMLCanvasElement): void => {
+    for (const el of cueEls) {
+      const r = el.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) continue;
+      const b = { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height };
+      if (top + h <= b.y || top >= b.y + b.h) continue;
+      const y0 = Math.max(b.y, top), y1 = Math.min(b.y + b.h, top + h);
+      const m = measure(canvas, b.x * dpr, (y0 - top) * dpr, b.w * dpr, (y1 - y0) * dpr, y0, y1 - y0);
+      if (!m) continue;
+      const seen = cueSeen.get(el) ?? new Map<number, [number, number]>();
+      seen.set(k, [m.lo, m.hi]);
+      cueSeen.set(el, seen);
+      let lo = 1, hi = 0;
+      for (const [l, u] of seen.values()) { lo = Math.min(lo, l); hi = Math.max(hi, u); }
+      const light = (LIGHT.y + 0.05) / (hi + 0.05), dark = (lo + 0.05) / (DARK.y + 0.05);
+      el.dataset.wyInk = dark > light ? 'dark' : 'light';
+      Object.assign(window as unknown as Record<string, unknown>, { __wyCues: cueEls.map((e) => ({ ink: e.dataset.wyInk ?? '', text: e.textContent?.slice(0, 40) })), __wyCueKeeps: { light: +light.toFixed(2), dark: +dark.toFixed(2) } });
+    }
+  };
   // the rail's block in the window (it is fixed): its words' x-range, from its first line's top to its last line's foot
   const block = (): { x: number; y: number; w: number; h: number } | null => {
     if (!inner || railW <= 0) return null;
@@ -208,6 +237,16 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
     if (r && r.height > 0 && desktop) {
       const top = r.top + scrollY;
       const fire = { x: col.left + col.width * 0.5, y: top + r.height * 0.6 };
+      // (site-t3z) the fire's cue, "Click the fire" (_Wyoming.astro [data-wy-call], the lab strip's words, as the lab's
+      // _WyomingFire.astro has them): centred under the ring of stones, on the clearing's bare ground (CALL_BELOW px
+      // under the fire's foot: the ring's 0.8 m at the room's 100 px a metre, seen at 45 degrees, and a gap), in the
+      // page, so it goes with the page; shown only where the fire is (never on the plain page or under 960 px)
+      const call = open?.querySelector<HTMLElement>('[data-wy-call]');
+      if (call && q.get('firecall') !== '0') {
+        call.style.left = `${fire.x - (r.left + scrollX)}px`;
+        call.style.top = `${fire.y - top + CALL_BELOW}px`;
+        call.dataset.on = '';
+      }
       // (tenth builder; at his third scroll he noted that all his photographs were taken by day) No night on the page. The ground
       // is full day to the foot of the row that holds "Talking with a wrangler" (the last row before the fire's open
       // stretch); from there the sun gets lower, and it is sunset a little above the fire and stays so to the foot.
@@ -379,7 +418,7 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
       inks?.onCover(state === 'cover' || state === 'loading');
     },
     // the rail's band: the pixels under its words' range only (the track lies there; the sage beside it is not under any word)
-    onPicture: (k, top, h, canvas) => { inks?.add(k, measure(canvas, words.left * dpr, 0, (words.right - words.left) * dpr, canvas.height, top, h)); titleInk(k, top, h, canvas); },
+    onPicture: (k, top, h, canvas) => { inks?.add(k, measure(canvas, words.left * dpr, 0, (words.right - words.left) * dpr, canvas.height, top, h)); titleInk(k, top, h, canvas); cueInk(k, top, h, canvas); },
   }).catch((e) => {
     edge?.remove();
     plainPage(root, q);
@@ -528,7 +567,9 @@ export function mountWyoming(): void {
   if (root && q.get('wyfast') !== 'old') aheadOfScroll(root);
 
   const cat = document.querySelector<HTMLElement>('[data-slot="caterpillar"]');
-  if (cat && q.get('cat') !== '0') createCaterpillar(cat, { title: false, ghost: true });
+  // (site-t3z) his line, the toy's cue, at the strip's upper left: "Click the twig ahead of him and a leaf grows for
+  // him. Click him and he dances." (lab/_wyoming-caterpillar.ts WORDS, Jack's words of 2026-10-19). ?catline=0: none.
+  if (cat && q.get('cat') !== '0') createCaterpillar(cat, { title: q.get('catline') === '0' ? false : 'line', ghost: true });
 
   // (after the caterpillar: its strip has its height, so the page's height is the layout's)
   if (root && q.get('ground') !== '0') {

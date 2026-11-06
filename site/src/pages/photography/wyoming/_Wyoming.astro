@@ -105,7 +105,10 @@ const hours = Object.fromEntries(
       </div>
       <div slot={SLOTS.breathA} class="wy-slot wy-open" data-slot={SLOTS.breathA} style={`height:${OPEN[SLOTS.breathA] * 100}vh`}></div>
       <div slot={SLOTS.breathB} class="wy-slot wy-open" data-slot={SLOTS.breathB} style={`height:${OPEN[SLOTS.breathB] * 100}vh`}></div>
-      <div slot={SLOTS.openFire} class="wy-slot wy-open" data-slot={SLOTS.openFire} style={`height:${OPEN[SLOTS.openFire] * 100}vh`}></div>
+      <div slot={SLOTS.openFire} class="wy-slot wy-open" data-slot={SLOTS.openFire} style={`height:${OPEN[SLOTS.openFire] * 100}vh`}>
+        {/* (site-t3z) the fire's cue, placed under its ring by _page.ts; the lab strip's words (_WyomingFire.astro) */}
+        <p class="wy-open__call" data-announce data-wy-call><span class="wy-fine">Click the fire</span><span class="wy-coarse">Tap the fire</span></p>
+      </div>
       <div slot={SLOTS.gatePen} class="wy-slot wy-gatepen-slot" data-slot={SLOTS.gatePen}><GatePen /></div>
       <div slot={SLOTS.foot} class="wy-slot wy-open wy-foot" data-slot={SLOTS.foot} style={`height:${OPEN[SLOTS.foot] * 100}vh`}>
         <a class="wy-next" data-room-end-old href={NEXT_ROOM_HREF}><span>Next</span>{NEXT_ROOM_TITLE}</a>
@@ -361,6 +364,60 @@ const hours = Object.fromEntries(
   }
   .room[data-room='wyoming'] .wy-open__title[data-wy-ink='dark'] {
     color: #0b0c08;
+  }
+  /* (site-t3z, November 6, 2026) The toys' cues, as every room has them (Jack: ""Click the bird or feed the bird,"
+     something like that, so they know that it's interactive.", 2026-10-02-australia-review-5:53), in the page where
+     each toy is, never fixed to the window (N5:47), no box, no shade: an ink from the ground under the words (_page.ts).
+     The caterpillar's line at his strip's upper left (lab/_wyoming-caterpillar.ts), the light ink until the ground
+     under it is measured; the fire's under its ring, on the clearing's sunlit bare ground, in the dark ink. */
+  /* At 24 px, large text, so 3:1 is the bar on the painted ground (_page.ts measures it), as for the ride's title; his
+     two sentences on two lines. */
+  .room[data-room='wyoming'] .wy-cat__title[data-line] {
+    color: #fdfbf3;
+  }
+  .room[data-room='wyoming'] .wy-cat__title[data-line] .wy-cat__say {
+    font: 400 24px/1.25 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
+    letter-spacing: -0.005em;
+    white-space: pre-line;
+  }
+  @media (max-width: 959px) {
+    .room[data-room='wyoming'] .wy-cat__title[data-line] .wy-cat__say {
+      font-size: 20px;
+    }
+  }
+  .room[data-room='wyoming'] .wy-cat__title[data-line][data-wy-ink='dark'] {
+    color: #0b0c08;
+  }
+  .room[data-room='wyoming'] .wy-open__call {
+    display: none;
+    position: absolute;
+    margin: 0;
+    transform: translateX(-50%);
+    font: 400 24px/1.25 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
+    letter-spacing: -0.005em;
+    white-space: nowrap;
+    color: #0b0c08;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .room[data-room='wyoming']:not([data-wy-plain]) .wy-open__call[data-on] {
+    display: block;
+  }
+  /* (the plain page closes its open stretches up: the fire's holds only its cue, and there is no fire there) */
+  .room[data-room='wyoming'][data-wy-plain] .wy-open[data-slot='open-fire'] {
+    display: none;
+  }
+  .room[data-room='wyoming'] .wy-open__call .wy-coarse {
+    display: none;
+  }
+  @media (hover: none) and (pointer: coarse) {
+    .room[data-room='wyoming'] .wy-open__call .wy-fine {
+      display: none;
+    }
+    .room[data-room='wyoming'] .wy-open__call .wy-coarse {
+      display: inline;
+    }
   }
   @media (max-width: 959px) {
     .room[data-room='wyoming'] .wy-open__title {
