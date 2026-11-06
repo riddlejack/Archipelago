@@ -75,7 +75,7 @@ const FULL_AREA = 250000, SMALL = 0.5;
 const FADE = 1.2;
 /** The LED wall's light against the scene's (its picture's) light, and how much of its colour it keeps (the rest its
  *  grey): a screen in daylight, under the stone's whites and a little washed. */
-const GAIN = 0.82, WASH = 0.86;
+const GAIN = 0.88, WASH = 0.86;
 /** An LED's radius, in the picture's pixels, and the footprints (texels a device pixel) over which the dots go to
  *  their mean: all dots under DOTS[0], none over DOTS[1]. */
 const LED_R = 0.36, DOTS = [0.2, 0.4] as const;
@@ -333,11 +333,13 @@ export function addBroadcast(ctx: IslandContext, dress: DressInfo, crowd: CrowdI
       } else if (follow) {
         const [hx, hy, hz] = proc.rank(0);
         // a little room ahead of them, toward the altar
-        target3.set(hx, hy + 1.4, hz - 2);
-        fov = 11 * (1 - 0.04 * s.u);
+        target3.set(hx, hy + 1.5, hz - 2);
+        fov = 8 * (1 - 0.04 * s.u);
       } else {
-        target3.set(0, 11.2, -13.4);
-        fov = 13 * (1 - 0.06 * s.u);
+        // the altar and its canopy filling the picture, the seated clergy at its sides (November 6: the 13 degree frame
+        // was half the sagrato's empty paving under it)
+        target3.set(0, 11.8, -13.4);
+        fov = 10 * (1 - 0.06 * s.u);
       }
       aimHead(heads[0], target3);
     } else {
