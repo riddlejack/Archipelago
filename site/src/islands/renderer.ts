@@ -800,6 +800,7 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
   let toneMaterial: NodeMaterial | null = null;
   let toneWanted: { rect: [number, number, number, number]; done: (t: Float32Array | null) => void } | null = null;
   let toneReading = false;
+  const toneWarm = typeof location === 'undefined' || new URLSearchParams(location.search).get('tonewarm') !== 'off';
 
   // ---- the depth read
   const pickUv = uniform(new Vector2(0.5, 0.5));
@@ -882,12 +883,9 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
       },
     );
   };
-  const readToneNow = (): void => {
-    if (!toneWanted || toneReading || gone || shot.w === 0 || frameId() !== shot.frame) return;
-    renderer.getDrawingBufferSize(drawingBuffer);
-    if (drawingBuffer.x !== shot.w || drawingBuffer.y !== shot.h) return;
-    const w = toneWanted;
-    toneWanted = null;
+  /** the tone read's target, quad and material, made once (at the reveal's compile unless ?tonewarm=off, else at the
+   *  first read) */
+  const ensureTone = (): { target: RenderTarget; quad: QuadMesh } => {
     if (!toneTarget || !toneQuad) {
       toneTarget ??= new RenderTarget(TONE_W, TONE_H, { type: FloatType, format: RGBAFormat, minFilter: NearestFilter, magFilter: NearestFilter, depthBuffer: false, stencilBuffer: false, generateMipmaps: false });
       toneTarget.texture.name = 'island tone read';
@@ -912,13 +910,22 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
       toneMaterial = m;
       toneQuad = new QuadMesh(m);
     }
+    return { target: toneTarget, quad: toneQuad };
+  };
+  const readToneNow = (): void => {
+    if (!toneWanted || toneReading || gone || shot.w === 0 || frameId() !== shot.frame) return;
+    renderer.getDrawingBufferSize(drawingBuffer);
+    if (drawingBuffer.x !== shot.w || drawingBuffer.y !== shot.h) return;
+    const w = toneWanted;
+    toneWanted = null;
+    const { target: toneT, quad: toneQ } = ensureTone();
     toneRect.value.set(...w.rect);
     const was = renderer.getRenderTarget();
-    renderer.setRenderTarget(toneTarget);
-    toneQuad.render(renderer);
+    renderer.setRenderTarget(toneT);
+    toneQ.render(renderer);
     renderer.setRenderTarget(was);
     toneReading = true;
-    renderer.readRenderTargetPixelsAsync(toneTarget, 0, 0, TONE_W, TONE_H).then(
+    renderer.readRenderTargetPixelsAsync(toneT, 0, 0, TONE_W, TONE_H).then(
       (raw) => {
         toneReading = false;
         // each row as read back may be padded past its points (WebGPU's 256-byte rows): its own points only
@@ -1003,6 +1010,15 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
         targets.tick(scale, frameId(), false);
         // before the first frame shown (the reveal's compile): the next tiers' targets made whole now (targets.ts)
         if (shot.frame === -1) targets.primeAll(scale);
+        // and the tone read's pipeline made with the rest (asynchronously, as these are), not at the page's first read
+        // after the intro's hand-over, where its compile held a frame (Mallorca, November 6: 100 to 217 ms)
+        if (toneWarm && !toneQuad) {
+          const tone = ensureTone();
+          const was = renderer.getRenderTarget();
+          renderer.setRenderTarget(tone.target);
+          tone.quad.render(renderer);
+          renderer.setRenderTarget(was);
+        }
       }
     } finally {
       delete (pipes as Partial<PipeCache>).updateForRender;
