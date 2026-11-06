@@ -135,6 +135,7 @@ import {
   textureLoad, uniform, uv, vec2, vec3,
 } from 'three/tsl';
 import type { IslandContext } from '../types';
+import { dropSource, soundSource } from '../touches/sources';
 import { lightOn, type Light } from './creek';
 import trailDoc from './data/riders.json';
 
@@ -263,6 +264,14 @@ const DRAWS: [string, string[]][] = [['horse', ['horse']], ['hair', ['hair']], [
  *  their index in DRAWS' rider; a file without the woman's (round seven's) has the one body for all */
 const MAN_ONLY = [0, 1, 3, 5];
 const WOMAN_FROM = 7;
+/** THE SOUND (November 5, 2026; Jack: "If I'm next to the horses, I'd hear the horses moving ... as they're walking
+ *  around the bend, I would expect them to get louder and then quieter as they kind of pass the original camera
+ *  spot"): each horse for the sound's hooves (touches/sources.ts 'riders'; site/src/sound/scenes/wyoming-emitters.ts),
+ *  written where place() puts it: its world place, on while it is on the slab and the riders are shown (the governor's
+ *  floor hides them), and v = [the walk clip's phase 0..1, its rate in cycles per island second]. The clip's four
+ *  hooves land at their phases of the cycle (the bake's: the near hind 0.85, near fore 0.10, off hind 0.35, off fore
+ *  0.60), so the sound lays each footfall on the audio clock ahead of the frame that draws it. */
+export const SOUND_K = 2;
 
 export interface Riders {
   object: Group;
@@ -293,6 +302,7 @@ export function createRiders(o: RidersOptions): Riders {
   const group = new ClippingGroup();
   group.name = 'wyoming riders';
   group.clippingPlanes = ctx.cutPlanes;
+  const heard = soundSource('riders', RIDERS.length, SOUND_K);
 
   // ---- the trail, as arc length
   const pts = (trailDoc as { points: number[][] }).points;
@@ -458,7 +468,12 @@ export function createRiders(o: RidersOptions): Riders {
         r.clip = (((s / stride + ((i * 0.37) % 1)) % 1) + 1) % 1;
         vp.copy(r.at).applyMatrix4(group.matrixWorld);
         r.slab = Math.abs(vp.x) < hx && Math.abs(vp.z) < hz;
+        // (THE SOUND: the world place, the clip's phase and its rate, d/dt of s over the stride)
+        heard.p[i * 3] = vp.x; heard.p[i * 3 + 1] = vp.y; heard.p[i * 3 + 2] = vp.z;
+        heard.v[i * SOUND_K] = r.clip;
+        heard.v[i * SOUND_K + 1] = (SPEED - 0.03 * Math.cos(time * 0.05 + i * 1.7)) / stride;
       }
+      heard.on[i] = r.slab && group.visible ? 1 : 0;
       if (!r.slab) continue;
       // the shadows: contact under the hooves, the body's thrown off by the sun from 1 m up, the rider's from 1.9 m
       for (const [hgt, len, wid, k] of SHADOWS) {
@@ -470,6 +485,8 @@ export function createRiders(o: RidersOptions): Riders {
       }
       onSlab++;
     }
+    heard.t = time;
+    heard.at = performance.now();
     shGeo.instanceCount = onSlab * SH_PER;
     shadows.visible = onSlab > 0;
     if (onSlab > 0) { sA.needsUpdate = true; sB.needsUpdate = true; sent += onSlab * SH_PER * 32; }
@@ -553,6 +570,7 @@ export function createRiders(o: RidersOptions): Riders {
     dispose: () => {
       offFrame();
       offCompile();
+      dropSource('riders');
       decal.dispose();
       shGeo.dispose();
       shadowMat.dispose();

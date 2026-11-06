@@ -82,6 +82,7 @@
 import * as THREE from 'three/webgpu';
 import { Fn, If, abs, cameraPosition, clamp, cos, dFdx, dFdy, dot, exp, float, fwidth, length, max, min, mix, normalize, positionLocal, positionWorld, pow, select, sin, smoothstep, sqrt, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import type { IslandContext, TslNode } from '../types';
+import { dropSource, soundSource } from '../touches/sources';
 import { touchOn } from '../touches/switch';
 import type { Cut } from './cut';
 import { SPAN_MIN, type Env } from './light';
@@ -117,6 +118,8 @@ const TRIM = THREE.MathUtils.degToRad(0.5);
 const N = 7;
 const STEP = 8;
 const BOW = 9.5;
+/** the sound's values a frame (mount, THE SOUND): speed, leg, the bow's world direction */
+const SOUND_K = 4;
 /** The wake's steepness (peak slope) by the boat at cruise; its fall with distance (as (X0 / (X0 + x))^0.6, x metres
  *  behind the bow); its life (fade from, gone by), seconds. */
 const SLOPE = 0.025;
@@ -758,6 +761,14 @@ export function createFerries(cut: Cut, env: Env, q: URLSearchParams, wake: Wake
         shadows.hall.set(hall.x, hall.z, hall.yaw);
         shadows.crossing.set(mesh.position.x, mesh.position.z, mesh.rotation.y);
       }
+      // THE SOUND (November 5, 2026; Jack: "if you got closer and closer to the boat, and you'd have to be pretty close
+      // to hear it ... you could kind of hear a boat hum or the engine hum. And then, if you got really close, it would
+      // sound like you were kind of standing on the boat as it was moving"): the crossing boat for the sound
+      // (touches/sources.ts 'ferry'; site/src/sound/scenes/hallstatt-boat.ts): its hull's centre in the world, and
+      // v = [its speed (m/s), its leg (0 out, 1 back, -1 at the Markt, -2 at the Bahnhof), the bow's world direction x,
+      // z], written as it is placed.
+      const heard = soundSource('ferry', 1, SOUND_K);
+      ctx.onDispose(() => dropSource('ferry'));
       ctx.onFrame((_dt, t) => {
         if (held !== null) { now = held; offset = held - t; }
         else now = t + offset;
@@ -768,6 +779,12 @@ export function createFerries(cut: Cut, env: Env, q: URLSearchParams, wake: Wake
         const st = place(now);
         feed(now, st);
         if (shadows) shadows.crossing.set(mesh.position.x, mesh.position.z, mesh.rotation.y);
+        const [bx, bz] = cut.bearing(st.bearing);
+        heard.p[0] = mesh.position.x; heard.p[1] = mesh.position.y; heard.p[2] = mesh.position.z;
+        heard.v[0] = st.speed; heard.v[1] = st.leg; heard.v[2] = bx; heard.v[3] = bz;
+        heard.on[0] = 1;
+        heard.t = now;
+        heard.at = performance.now();
       });
     },
   };
