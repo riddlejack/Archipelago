@@ -171,12 +171,12 @@ const BEDS: Record<string, (m: Mix, env: SceneEnv) => IslandSound> = {
 };
 /** THE ZONES (November 6, 2026; scenes/zones.ts): the islands whose beds are laid by where the eye is, from their
  *  fields (tools/sound/island-field.mjs), by default once each passes emitters-check's zones and default-check
- *  (Hallstatt's, Mallorca's and the Vatican's since November 6); ?zones=off plays the one-level bed as it was, for comparing. A zoned island hears
+ *  (Hallstatt's, Mallorca's, the Vatican's, Abisko's and Wyoming's since November 6); ?zones=off plays the one-level bed as it was, for comparing. A zoned island hears
  *  its intro flight from the film's own camera, so FAR's distance is its own (but for FAR_FLIGHT's, below). */
-export const ZONED = new Set(['high-places', 'sand-to-sea', 'holy-cities', 'australia', 'abisko']);
-/** Zoned only with ?zones=on, until its checks are measured (Wyoming's, November 6: sound-islands-b stopped at the
- *  context cap before measuring it; emitters-check zones-wyoming). */
-export const ZONES_OPT_IN = new Set(['wyoming']);
+export const ZONED = new Set(['high-places', 'sand-to-sea', 'holy-cities', 'australia', 'abisko', 'wyoming']);
+/** Zoned only with ?zones=on, until its checks are measured (none now: Wyoming's measured and on by default since
+ *  November 6, emitters-check zones-wyoming). */
+export const ZONES_OPT_IN = new Set<string>();
 export const zoned = (env: SceneEnv, id: string) => (ZONED.has(id) || (ZONES_OPT_IN.has(id) && env.query.get('zones') === 'on')) && !['off', '0'].includes(env.query.get('zones') ?? '');
 const silent: IslandSound = { set() {}, stop() {} };
 /** The zoned islands whose intro flight is still heard through FAR (its distance by the film's progress: a gain and a
