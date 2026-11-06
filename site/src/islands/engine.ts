@@ -171,6 +171,7 @@ function deviceInputs(renderer: unknown, canvas: HTMLCanvasElement, backend: 'we
     cores: nav.hardwareConcurrency || null,
     memory: nav.deviceMemory ?? null,
     fallback: asked === null && fallback,
+    touch: (navigator.maxTouchPoints || 0) > 1,
   };
 }
 

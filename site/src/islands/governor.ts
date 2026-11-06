@@ -60,8 +60,8 @@
 // the first draw (the adapter's string, the drawing buffer's pixels, cores and memory), conservatively: a software
 // renderer starts at the floor, an Intel or AMD integrated part or a small NVIDIA MX lower by its class and the pixels
 // (a start at tier 2 or the floor, FLOOR_AA_START, takes the floor's antialias from the first frame, made at the
-// reveal: those machines walk down to the floor, where the switch would cost a second of shader builds; part B), an Apple M-series base part over 3.5 MP at tier 1, anything
-// else at tier 0 as before. A mount's `startTier` (types.ts, MountOptions: a number or 'floor') wins over the rule;
+// reveal: those machines walk down to the floor, where the switch would cost a second of shader builds; part B), an Apple M-series base part over 3.5 MP at tier 1 (and Safari's
+// masked "Apple GPU" so on a Mac, as mobile on a touch screen), anything else at tier 0 as before. A mount's `startTier` (types.ts, MountOptions: a number or 'floor') wins over the rule;
 // ?starttier= (lab) wins over both; ?adapter=<string> (lab) puts a string in place of the browser's. Two very heavy
 // windows in a row (median over 2.2 times the 60 Hz budget) step by two tiers at once, two past four times (under
 // 15 fps) straight to the floor; inside the warm-up three such windows in a row are judged. A machine slower than 4 fps is judged: a
@@ -271,6 +271,9 @@ export interface DeviceInputs {
   memory: number | null;
   /** WebGPU's fallback adapter (software). */
   fallback?: boolean;
+  /** A touch screen (navigator.maxTouchPoints over 1). Read only where the adapter's name cannot tell a phone or a
+   *  tablet from a computer: Safari's "Apple GPU". */
+  touch?: boolean;
 }
 
 export interface StartDecision {
@@ -316,6 +319,15 @@ export function startTierFor(d: DeviceInputs): { tier: number; class: string; wh
   } else if (/apple m\d+/.test(a)) {
     if (/apple m\d+ (pro|max|ultra)/.test(a)) cls = 'strong';
     else return mp > 3.5 ? { tier: 1, class: 'apple-base', why: `an Apple M-series base part at ${px}: tier 1` } : { tier: 0, class: 'apple-base', why: `an Apple M-series base part at ${px}` };
+  } else if (/\bapple gpu\b|^apple( apple)*$/.test(a)) {
+    // Safari's name for every Apple part, on a Mac, an iPhone or an iPad alike: WebKit masks WebGL's renderer as
+    // "Apple GPU" and WebGPU's info says "apple" alone (WebKit 27.2: 'apple apple apple apple Apple GPU'). Read as
+    // unknown, every iPad and every Mac in Safari started at tier 0 (browsers, November 6; a phone's live island asks
+    // for the floor itself, page.ts). A touch screen is a phone or a tablet: mobile, as Android's are. A Mac is read as
+    // most Macs are, a base M-series part, since the name cannot tell an Air from a Max (a strong one climbs back to
+    // tier 0 after six comfortable windows).
+    if (d.touch) [base, cls] = [FLOOR_TIER, 'mobile'];
+    else return mp > 3.5 ? { tier: 1, class: 'apple-base', why: `Safari's Apple GPU, read as an M-series base part at ${px}: tier 1` } : { tier: 0, class: 'apple-base', why: `Safari's Apple GPU, read as an M-series base part at ${px}` };
   }
   if (base === null) return { tier: 0, class: cls, why: cls === 'unknown' ? 'not a part the rule knows: tier 0, as before' : 'a part the rule knows as strong: tier 0' };
   let tier = base;
