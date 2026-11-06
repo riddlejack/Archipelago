@@ -16,8 +16,11 @@
 // that band the trousers, the colour steps along the triangles' edges, zigzagging by up to 20 cm: a ragged hem seen
 // from a few metres. Here the colour round the hem is the jacket's above a level line and the trousers' below it, at
 // the mean height of that meeting on the figure (the band coloured as the trousers, a short jacket; or as the jacket,
-// a longer one), blended over 2.4 cm and so across the triangles; the vertices the figure splits there take one
-// colour, and the seam goes.
+// a longer one). The figure's triangles of the jacket, the band and the trousers that cross the line are cut along it
+// (hemCut), each piece taking its own side's colour, so the hem is an edge of the mesh, straight and sharp at any
+// distance. (Until November 6 the colours were blended over 2.4 cm by vertex, and so across whole triangles of 5 to
+// 10 cm: Jack's proxy saw every top smear into the trousers across the hips at 3 m.) Shorts end the same way, on a
+// level line across the knee.
 //
 // THE WALK (the strollers, from the `rest` figures). Each leg turns about its hip, its shin about its knee, its foot
 // about its ankle, all about the figure's own sideways axis; the weights are worked out here from the figure itself.
@@ -171,9 +174,97 @@ function hems(f: Figure) {
   hemsOf.set(f, h);
   return h;
 }
+/** The hem's level line for a look (the figure's frame), and the shorts' line across the knee. */
+const hemLine = (L: Look, f: Figure) => (L.hem === 'top' ? hems(f).hemLegs : hems(f).topHem);
+const kneeOf = (f: Figure) => 0.3 * f.top;
+
+/**
+ * A level's geometry with its triangles of the given parts that cross each level line cut along it (THE HEM): the
+ * piece on each side its own triangles, the corners on the line made twice, once a side, and given `nudge` (+1 for the
+ * piece above, -1 below; 0 off the lines), which the palette adds to the height as a hair, so a cut corner takes its
+ * own piece's colour. Position, normal, `pa` and the two idle motions (`mT`, `mS`) are interpolated along the cut edge.
+ * Cached by geometry and lines; read on the CPU only (the baking), never drawn.
+ */
+type Cut = { y: number; parts: number[] };
+const cutsOf = new WeakMap<THREE.BufferGeometry, Map<string, THREE.BufferGeometry>>();
+export function hemCut(g: THREE.BufferGeometry, cuts: Cut[]): THREE.BufferGeometry {
+  const key = cuts.map((c) => `${c.y.toFixed(5)}:${c.parts.join(',')}`).join('|');
+  let byKey = cutsOf.get(g);
+  if (!byKey) cutsOf.set(g, (byKey = new Map()));
+  const hit = byKey.get(key);
+  if (hit) return hit;
+  const names = ['position', 'normal', 'pa', 'mT', 'mS'].filter((n) => g.getAttribute(n));
+  const size = names.map((n) => g.getAttribute(n).itemSize);
+  const nv0 = g.getAttribute('position').count;
+  const data: number[][] = names.map(() => []);
+  const nudge: number[] = [];
+  for (let i = 0; i < nv0; i++) {
+    names.forEach((n, k) => {
+      const a = g.getAttribute(n);
+      for (let c = 0; c < size[k]; c++) data[k].push(a.getComponent(i, c));
+    });
+    nudge.push(0);
+  }
+  const Y = (i: number) => data[0][3 * i + 1];
+  const I0 = g.getIndex()!;
+  let tris: number[] = [];
+  for (let t = 0; t < I0.count; t++) tris.push(I0.getX(t));
+  for (const cut of cuts) {
+    const made = new Map<string, number>();
+    /** the corner on the line on edge a-b, for the piece on side s (made once an edge and side) */
+    const onLine = (a: number, b: number, s: number) => {
+      const [lo, hi] = Y(a) <= Y(b) ? [a, b] : [b, a];
+      const k = `${lo}_${hi}_${s}`;
+      let v = made.get(k);
+      if (v !== undefined) return v;
+      const t = (cut.y - Y(lo)) / (Y(hi) - Y(lo) || 1);
+      v = nudge.length;
+      names.forEach((_, k2) => {
+        const d = data[k2], n = size[k2];
+        for (let c = 0; c < n; c++) d.push(d[lo * n + c] + (d[hi * n + c] - d[lo * n + c]) * t);
+      });
+      // (the part is the edge's own: the crowd's figures split their vertices where the garment changes)
+      data[names.indexOf('pa')][v * 2] = data[names.indexOf('pa')][lo * 2];
+      const nn = data[1];
+      const l = Math.hypot(nn[3 * v], nn[3 * v + 1], nn[3 * v + 2]) || 1;
+      nn[3 * v] /= l; nn[3 * v + 1] /= l; nn[3 * v + 2] /= l;
+      data[0][3 * v + 1] = cut.y;
+      nudge.push(s);
+      made.set(k, v);
+      return v;
+    };
+    const out: number[] = [];
+    for (let t = 0; t < tris.length; t += 3) {
+      const v = [tris[t], tris[t + 1], tris[t + 2]];
+      const part = Math.round(data[names.indexOf('pa')][v[0] * 2]);
+      // a corner exactly on the line (or already cut onto it) counts on the side its nudge says, else above
+      const side = v.map((i) => (Y(i) > cut.y || (Y(i) === cut.y && nudge[i] >= 0) ? 1 : -1));
+      if (!cut.parts.includes(part) || (side[0] === side[1] && side[1] === side[2])) { out.push(...v); continue; }
+      // the corner alone on its side first, the order (so the winding) kept
+      const r = side[0] !== side[1] && side[0] !== side[2] ? 0 : side[1] !== side[0] && side[1] !== side[2] ? 1 : 2;
+      const a = v[r], b = v[(r + 1) % 3], c = v[(r + 2) % 3], sa = side[r];
+      const ab = onLine(a, b, sa), ac = onLine(a, c, sa);
+      const ab2 = onLine(a, b, -sa), ac2 = onLine(a, c, -sa);
+      out.push(a, ab, ac, ab2, b, c, ab2, c, ac2);
+    }
+    tris = out;
+  }
+  const res = new THREE.BufferGeometry();
+  names.forEach((n, k) => res.setAttribute(n, new THREE.BufferAttribute(new Float32Array(data[k]), size[k])));
+  res.setAttribute('nudge', new THREE.BufferAttribute(new Float32Array(nudge), 1));
+  res.setIndex(tris);
+  byKey.set(key, res);
+  return res;
+}
+/** A person's figure at a level with the hem (and the shorts' end) cut along their lines. */
+const cutFor = (g: THREE.BufferGeometry, L: Look, f: Figure) =>
+  hemCut(g, [{ y: hemLine(L, f), parts: [PART.top, PART.hem, PART.legs] }, ...(L.shorts ? [{ y: kneeOf(f), parts: [PART.legs] }] : [])]);
+/** the nudge a cut corner's height takes in the palette (m) */
+const HAIR = 1e-4;
 
 /** A person's colour for each part (linear), a function of the vertex's height: shorts bare under the knee; round the
- *  hem (13 cm either side of its line) the jacket above the line and the trousers below, whatever the garment. */
+ *  hem (13 cm either side of its line) the jacket above the line and the trousers below, whatever the garment. A vertex
+ *  hemCut put on a line passes its height nudged a hair to the side of the piece it belongs to. */
 function palette(L: Look, f: Figure) {
   const top = f.top;
   const skin = mixc(lin(0xe0bca6), lin(0x6b4636), L.skin);
@@ -184,10 +275,10 @@ function palette(L: Look, f: Figure) {
   const topC = lin(L.top), shirtC = lin(L.shirt), legsC = lin(L.legs), shoesC = lin(L.shoes);
   const eyes: V3 = L.glasses ? lin(0x0b0b0c) : [skin[0] * 0.8, skin[1] * 0.8, skin[2] * 0.8];
   const phone = lin(0x232327);
-  const knee = 0.3 * top;
-  const line = L.hem === 'top' ? hems(f).hemLegs : hems(f).topHem;
+  const knee = kneeOf(f);
+  const line = hemLine(L, f);
   return (part: number, y: number): V3 => {
-    if ((part === PART.top || part === PART.hem || part === PART.legs) && Math.abs(y - line) < 0.13) return mixc(legsC, topC, sm(line - 0.012, line + 0.012, y));
+    if ((part === PART.top || part === PART.hem || part === PART.legs) && Math.abs(y - line) < 0.13) return y >= line ? topC : legsC;
     if (part === PART.skin) return skin;
     if (part === PART.hair) return hair;
     if (part === PART.top) return topC;
@@ -390,19 +481,20 @@ export function standingLevel(list: Placed[], figs: Map<string, Figure>, far: Pe
   list.forEach((p, idx) => {
     const lv = levelOf(p, figs, far, level);
     if (!lv) return;
-    const { f, g, k } = lv;
+    const { f, k } = lv;
+    const g = lv.far ? lv.g : cutFor(lv.g, p.d.look, f);
     const c = Math.cos(p.heading), s = Math.sin(p.heading);
     const turn = (x: number, y: number, z: number, sc: number): V3 => [(x * c + z * s) * sc, y * sc, (-x * s + z * c) * sc];
     const colour = palette(p.d.look, f);
     const P = g.getAttribute('position'), N = g.getAttribute('normal'), PA = g.getAttribute('pa');
-    const MT = g.getAttribute('mT'), MS = g.getAttribute('mS');
+    const MT = g.getAttribute('mT'), MS = g.getAttribute('mS'), NU = g.getAttribute('nudge');
     const base = o.pos.length / 3;
     for (let i = 0; i < P.count; i++) {
       const [x, y, z] = turn(P.getX(i), P.getY(i), P.getZ(i), k);
       o.pos.push(x + p.x, y + p.y, z + p.z);
       o.nor.push(...turn(N.getX(i), N.getY(i), N.getZ(i), 1));
       const occ = PA.getY(i) * 0.8 + 0.2;
-      const cc = colour(Math.round(PA.getX(i)), P.getY(i)), ao = occ * 0.35 + 0.65;
+      const cc = colour(Math.round(PA.getX(i)), P.getY(i) + (NU ? NU.getX(i) * HAIR : 0)), ao = occ * 0.35 + 0.65;
       o.col.push(cc[0] * ao, cc[1] * ao, cc[2] * ao);
       o.extra.push(...turn(MT.getX(i), MT.getY(i), MT.getZ(i), k), ...turn(MS.getX(i), MS.getY(i), MS.getZ(i), k), phase, occ, idx);
     }
@@ -441,10 +533,11 @@ export function strollingLevel(list: Placed[], figs: Map<string, Figure>, far: P
   for (const p of list) {
     const lv = levelOf(p, figs, far, level);
     if (!lv || !p.walk) continue;
-    const { f, g, k } = lv;
+    const { f, k } = lv;
+    const g = lv.far ? lv.g : cutFor(lv.g, p.d.look, f);
     const rig = rigs.get(f.name)!;
     const colour = palette(p.d.look, f);
-    const P = g.getAttribute('position'), N = g.getAttribute('normal'), PA = g.getAttribute('pa');
+    const P = g.getAttribute('position'), N = g.getAttribute('normal'), PA = g.getAttribute('pa'), NU = g.getAttribute('nudge');
     const w = p.walk;
     const base = o.pos.length / 3;
     const ofLeg = (x: number) => (x < rig.mid ? 0 : 1);
@@ -472,7 +565,7 @@ export function strollingLevel(list: Placed[], figs: Map<string, Figure>, far: P
     for (let i = 0; i < P.count; i++) {
       const part = Math.round(PA.getX(i));
       const occ = PA.getY(i) * 0.8 + 0.2, ao = occ * 0.35 + 0.65;
-      const cc = colour(part, P.getY(i));
+      const cc = colour(part, P.getY(i) + (NU ? NU.getX(i) * HAIR : 0));
       push(P.getX(i), P.getY(i), P.getZ(i), N.getX(i), N.getY(i), N.getZ(i), [cc[0] * ao, cc[1] * ao, cc[2] * ao], occ, !lv.far, part === PART.skin);
     }
     const I = g.getIndex()!;
