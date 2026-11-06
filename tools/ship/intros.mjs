@@ -28,7 +28,7 @@ export const INTROS = {
   // his straight line went through the headland's scanned rock beside his end view (cliff B, 2.45 to 2.9 s); bent west
   // through the gap between the stack and the headland's wall and down its west face, at least 6.6 m from any mesh
   // until the last metres into his view (October 29, the draft's probe: flight-work/bend.mjs)
-  australia: { from: 'australia 908.81,461.24,718.99 h49.0 p-22.6 f32', via: ['australia 364.00,32.00,-96.00 h105.0 p-10.0 f32'], to: 'australia 366.53,11.75,-152.11 h120.6 p-6.4 f32', secs: 4 },
+  australia: { from: 'australia 871.31,461.24,763.99 h49.0 p-22.6 f32', via: ['australia 326.50,32.00,-51.00 h105.0 p-10.0 f32'], to: 'australia 329.03,11.75,-107.11 h120.6 p-6.4 f32', secs: 4 },
   'holy-cities': { from: 'holy-cities -20.01,418.18,744.52 h-0.6 p-29.9 f32', to: 'holy-cities 6.34,2.55,129.02 h9.7 p2.0 f32', secs: 4 },
   wyoming: { from: 'wyoming -44.31,617.51,953.56 h0.1 p-37.5 f32', to: 'wyoming -100.73,-21.71,160.50 h4.4 p-11.5 f32', secs: 4 },
 };

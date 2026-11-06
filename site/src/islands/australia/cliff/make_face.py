@@ -68,7 +68,7 @@ LOWER_LIGHT = 0.085
 SUN_AZ, SUN_ALT = 341.6, 51.3        # 17 March 2026 03:21:33 UTC at the cut's centre (sun.ts)
 M_LAT = 110950.0
 SHIFT_N, SHIFT_E = 1.47, 0.54        # GDA2020 = GDA94 + this, here
-EYE = np.array([399.05, 49.87, -161.76])   # his eye on the lookout cut (arrival.ts)
+EYE = np.array([361.55, 49.87, -116.76])   # his eye on the lookout cut (arrival.ts; the October cut's x 399.05, z -161.76)
 
 ROW_Y0, ROW_DY, ROW_TOP = -3.0, 0.25, 78.0
 STATION = ["x", "z", "nx", "nz", "y_lo", "y_hi", "y_ground", "y_brink", "y_cap", "shade_m", "wet_m", "photo",

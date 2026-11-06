@@ -13,7 +13,7 @@
 // cliff's shadow 76,76,88).
 //
 // Where he stood (pipeline/australia_vantage/solve.json): GDA94 -38.664013, 143.104053, the eye 49.87 m AHD, 1.45 m
-// over the survey's clifftop; on the lookout cut x 399.05, z -161.76 (arrival.ts).
+// over the survey's clifftop; on the lookout cut x 361.55, z -116.76 (arrival.ts VANTAGE).
 //
 // Two sets for Jack to choose between, by address:
 //   ?set=a (default)  scanned: bedded strata on the walls, heath from the air
@@ -336,9 +336,14 @@ function surface(ctx: IslandContext): GroundSpec {
 }
 
 // Two cuts of the same coast, by address (the extent is Jack's to choose):
-//   ?cut=lookout  (default) 850 x 400 m from where he stood (x 399, z -162, the clifftop behind him) past the thin
-//                 stack: all five rocks of his frame, the beach under the lookout; the sea edge 3 to 8.5 m deep (median
-//                 5 m), as measured. ?cut=coast is this cut too.
+//   ?cut=lookout  (default) 925 x 490 m from past where he stood (x 362, z -117) to past the thin stack: all five
+//                 rocks of his frame, the beach under the lookout; the sea edge 3 to 8.5 m deep (median 5 m), as
+//                 measured; inland to the clifftop paths and short of the Great Ocean Road. November 6 (Jack, November 5:
+//                 "expand out the island ... not the water on either side, but the land. Make it go further inland";
+//                 "there's no path from where I was standing. I wasn't in the brush"): the October cut, 850 x 400 m,
+//                 grown 90 m inland and 75 m past his lookout, its ground kept as it was (pipeline/island_australia.py
+//                 compose_lookout); every position on it is the October one less (37.5, -45) in x and z. The boardwalk,
+//                 its platforms and the people on them: lookout.ts. ?cut=coast is this cut too.
 //   ?cut=near     520 x 380 m round the cover's four stacks (round one's extent) on the same measured ground; the
 //                 sea edge 3 to 8 m deep.
 const CUT: 'lookout' | 'near' =
@@ -346,7 +351,7 @@ const CUT: 'lookout' | 'near' =
 const NEAR = CUT === 'near';
 // The lookout cut's opening view. The whole slab fitted to the window (1,295 m away) leaves the stacks and the
 // surf at 0.65 of their size in the near cut's opening (the director's rule: the signature as large as there), so the
-// orbit turns about the near cut's centre on the stacks (x -170, z 10 here) at the near cut's opening distance and
+// orbit turns about the near cut's centre on the stacks (x -207.5, z 55 here) at the near cut's opening distance and
 // angles (837 m, azimuth 24, elevation 25): the stacks and their surf exactly as large as on the near cut, the
 // lookout's end of the slab running out of the window on the right until the hand zooms out (to 2,000 m, where the
 // whole slab is in the window from every side).
@@ -359,7 +364,7 @@ const NEAR = CUT === 'near';
 //   ?hinterland=sea  the sea under the horizon at every bearing (ISLANDS 12, "blue all round"), as before
 const HINTERLAND = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('hinterland') : null;
 const SKY_MAP = HINTERLAND === 'sea' ? '/_islands/_sky/australia.png' : '/_islands/_sky/australia-hinterland.png';
-const LOOKOUT_CAMERA: IslandDef['camera'] = { azimuth: 24, elevation: 25, distance: 837, target: [-170, 17, 10], maxDistance: 2000 };
+const LOOKOUT_CAMERA: IslandDef['camera'] = { azimuth: 24, elevation: 25, distance: 837, target: [-207.5, 17, 55], maxDistance: 2000 };
 
 // The closest view is the closest view that holds (ISLANDS 9), by where the orbit's centre is, each measured at device
 // pixels beside his frames (australia-log.md, round three, builder 1): the sand (dry, wet, the swash) down to 2 m,
@@ -429,10 +434,12 @@ const def: IslandDef = {
   camera: CAMERA,
   surface,
   // square cells and a width that is a multiple of 16 (the checks' readback on WebGPU mishandles row padding at
-  // other widths; to fix in water/solver.ts): the near cut 832 x 608 cells of 0.625 m, the lookout cut 1088 x 512 of
-  // 0.78125 m (1.1 times the near cut's count)
+  // other widths; to fix in water/solver.ts): the near cut 832 x 608 cells of 0.625 m, the lookout cut 1184 x 492 of
+  // 0.78125 m (the October cut's 1088 x 512 over its whole slab, now 75 m longer for the sea past his lookout and,
+  // landward, only to z -139.4, 15.6 m inside the October far edge: the clifftop there is 9 m and more over the still
+  // level, the most landward ground under 4 m lies at z -122; 4.6% more cells than October's)
   // no wake under the pointer (his review 5: dropped for the time being)
-  water: { ...water, grid: NEAR ? [832, 608] : [1088, 512] },
+  water: { ...water, ...(NEAR ? { grid: [832, 608] } : { grid: [1184, 492], domain: [-462.5, -139.375, 462.5, 245] }) },
   // the stacks, then the round-two builders (stubs until each lands), in this order
   build: async (ctx) => {
     shore = ctx;
