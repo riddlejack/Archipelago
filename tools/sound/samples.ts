@@ -12,7 +12,7 @@ import { australiaBeds, GULL_BANK, gullSounds, LIBRARY } from '../../site/src/so
 import { TEAM_RUN, TEAM_START, teamStart } from '../../site/src/sound/team-start';
 import { WYOMING_ROOM, WYOMING_SECTIONS } from '../../site/src/sound/scenes/wyoming-room';
 import { CANDLE, holyBeds, lightCandle, VATICAN } from '../../site/src/sound/scenes/holy-cities';
-import { LAKE, lakeSound, SHORE } from '../../site/src/sound/scenes/elevation';
+import { ELEVATION_PARTS, ELEVATION_ROOM, elevationLevels, LAKE, lakeSound, METEORA, SHORE, shoreBeds } from '../../site/src/sound/scenes/elevation';
 import { FIELD, fieldAt, WYOMING_SETS, wyomingBed, wyomingMix, type WyomingLayer } from '../../site/src/sound/scenes/wyoming';
 import { candleBuffer, dragVoice, dropBuffer, iceCrack, matchBuffer, stoneBuffer, thumpBuffer, thumperBuffer, wakeVoice, whoosh, worm, wormRise, type CandleKind, type CrackKind, type MatchKind, type ThumperKind, type WakeKind, type WormKind, type WormKind2 } from '../../site/src/sound/shots';
 import { loopRecording, provide, provideData, skimVoice } from '../../site/src/sound/recorded';
@@ -251,7 +251,54 @@ const S: Sample[] = [
   // through the scenes' own code and each place's levels (mix.ts PLACE), rendered with site/public/_sound as the
   // recordings: node tools/sound/render.mjs <out> '^level-' site/public/_sound
   ...levelSamples(),
+  ...roomSamples(),
 ];
+
+/** An equal-power weight on a timeline: in from a to b, whole to c, out to d (seconds). */
+const span = (t: number, a: number, b: number, c: number, d: number) =>
+  t <= a || t >= d ? 0 : t < b ? Math.sin((Math.PI / 2) * (t - a) / (b - a)) : t <= c ? 1 : Math.sin((Math.PI / 2) * (d - t) / (d - c));
+/** fn(t) four times a second, as the rooms' scenes read the page (passages.ts every) */
+const poll = (c: BaseAudioContext, secs: number, fn: (t: number) => void) => { for (let t = 0; t <= secs; t += 0.25) setAt(c, t, () => fn(t)); };
+
+/** November 6, 2026 (Jack's listening of November 5, late night, verbatim §9): Elevation's shore by its parts and a
+ *  scroll through Meteora, and Arrakis's sand, at each passage alone and in a scroll from the desert's night into the
+ *  dunes, rendered before and after the change (clips in Portfolio/builds/sound-2026-11-06-rooms/clips/):
+ *  node tools/sound/render.mjs <out> '^(level-elevation|walk-|level-arrakis-(night|desert))' site/public/_sound
+ *  The walk through Meteora (60 s): the afternoon's last rows, the haze rising (12 to 20 s), Meteora's photographs
+ *  (from 20 s), the sunset from 44 s. */
+function roomSamples(): Sample[] {
+  const meteoraWalk = (t: number) => ({ 'hallstatt-evening': span(t, -1, -1, 6, 12), meteora: span(t, 6, 12, 44, 50), sunset: span(t, 44, 50, 99, 99) });
+  // the chant on the same scroll: the label rising over the first photograph (19 to 23 s), out with the last row
+  // (41 to 46 s), as scenes/elevation.ts meteoraChant
+  const chantWalk = (t: number) => span(t, 19, 23, 41, 46);
+  const files = [SHORE.spring, METEORA.chant];
+  const shoreOf = (m: Mix) => shoreBeds(m, { birds: rec(SHORE.spring), chant: rec(METEORA.chant) });
+  return [
+    ...ELEVATION_PARTS.map((p): Sample => ({
+      id: `level-elevation-${p}`, seconds: 24, space: 'shore', files,
+      build: (_c, m) => { placeMix(m, 'high-places'); shoreOf(m).set({ ...ELEVATION_ROOM[p], chant: p === 'meteora' ? 1 : 0 }, 0.8); },
+    })),
+    {
+      id: 'walk-elevation-meteora', seconds: 60, space: 'shore', files,
+      build: (c, m) => {
+        placeMix(m, 'high-places');
+        const shore = shoreOf(m);
+        poll(c, 60, (t) => shore.set({ ...elevationLevels(meteoraWalk(t)), chant: chantWalk(t) }));
+      },
+    },
+    {
+      // the desert's night (to 8 s) into the dunes (from 12 s), and on to the greening's rain (from 34 s)
+      id: 'walk-arrakis-desert', seconds: 40, space: 'open', files: Object.values(ARRAKIS_FILES),
+      build: (c, m) => {
+        placeMix(m, 'sand-to-sea');
+        const bufs: ArrakisBufs = {};
+        for (const [k, f] of Object.entries(ARRAKIS_FILES) as [keyof typeof ARRAKIS_FILES, string][]) bufs[k] = rec(f);
+        const beds = arrakisBeds(m, bufs);
+        poll(c, 40, (t) => beds.set({ night: span(t, -1, -1, 8, 12), desert: span(t, 8, 12, 30, 34), rain: span(t, 30, 34, 99, 99) }));
+      },
+    },
+  ];
+}
 
 /** Round three's Wyoming flight (46 s): the eye from the zoomed-out view down into the sage, across to the floodplain's
  *  trees, to the river's bank, into the water and under it, its place in the field mixed as the islands page mixes it

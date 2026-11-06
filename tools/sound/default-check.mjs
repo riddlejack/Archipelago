@@ -327,7 +327,8 @@ const PLACES = [
   { ...ISLAND('holy-cities'), recordings: true },
   { ...ISLAND('wyoming'), recordings: true, settle: 4000 },
   { name: 'room abisko', url: '/photography/abisko/', team: true, at: [['the night', null, null, 'quiet'], ['the day', '#day', 1.2, 'bed']] },
-  { name: 'room elevation', url: '/photography/elevation/', recordings: true, lake: true },
+  // Meteora's part plays the monks' chant over its photographs (November 6): the label 0.6 of a screen above the middle
+  { name: 'room elevation', url: '/photography/elevation/', recordings: true, lake: true, debug: '__elevationSound', at: [['Meteora (the chant)', '#meteora > .visit__label--sub', 1.1, 'quiet']] },
   { name: 'room holy-cities', url: '/photography/holy-cities/', recordings: true, candle: true, at: [['the Vatican (opener)', null, null, 'bed'], ['the nave (Jerusalem)', '#jerusalem', 1, 'quiet']] },
   { name: 'room arrakis', url: '/photography/arrakis/', recordings: true, debug: '__arrakisSound', at: [['the cape (opener)', null, null, 'bed'], ['the desert', '#morocco', 1, 'bed'], ['the rain (Barcelona)', '.sts-bcn', 0.3, 'bed'], ['the greening', '.sts-bcn', 2.2, 'bed'], ['the beach (Mallorca)', '#mallorca', 0.8, 'bed'], ['Cinque Terre', '#cinque-terre', 0.8, 'bed']] },
   { name: 'room australia', url: '/photography/australia/', gull: true, debug: '__australiaSound', at: [['the Apostles (opener)', null, null, 'bed'], ['the library', '#library', 1, 'quiet'], ['the coast', '#coast', 1.5, 'bed'], ['the mountains', '#mountains', 1.5, 'bed']] },
@@ -383,11 +384,16 @@ for (const p of PLACES) {
     // still lake and asked for "gentle environmental noise"): while the pointer rests, the shore's birds and air at
     // the common level, no water; a hand moving through the water and a stone are heard over them, but barely (at
     // most 6 dB over the bed's loudest moment). Until then the room was silent at rest and the hand was its only sound.
+    // Changed on purpose again November 6 (Jack, the night before: "the birds might be a little bit loud ... I also
+    // don't think leaves make sense"): the forest lake's leaves, most of the shore's loudness, are gone with its
+    // recording, and the spring birds that replace it sing 4 dB under the old ones, so the shore is a quiet bed now
+    // (about -37 LUFS at the dawn, offline), as the library's or Jerusalem's nave are; the water is as it was ("I'm happy
+    // with the water volume"), still at most 6 dB over the birds' loudest moment.
     await ev('scrollTo(0, innerHeight)');
     await sleep(2500);
     const rest = await measure(4);
     levels.push([p.name, 'the shore at rest (birds, air)', rest]);
-    check(p.name, 'the shore while the pointer rests: its bed at the common level', rest && rest.I >= -34 && rest.I <= -23 && rest.peak < -1, fmt(rest));
+    check(p.name, 'the shore while the pointer rests: quiet, under the main passages', rest && rest.I >= -42 && rest.I <= -28 && rest.peak < -1, fmt(rest));
     const water = await findWater();
     if (!water) check(p.name, 'water found under the pointer', false);
     else {

@@ -20,21 +20,38 @@
 // livelier; Meteora's dry air on the rock, the birds far; the sunset's quiet; the night's air alone, near silence.
 // The water is now barely there: the hand in it 6 dB down and the lapping under it 8 dB down, the stone 1.6 dB down,
 // so a drag or a stone is heard just over the birds (tools/sound/default-check.mjs: 0.5 to 6 dB).
+//
+// November 6 (Jack, the night before, verbatim §9 of docs/ideation/2026-11-05-launch-day-recording-and-site-review
+// .verbatim.md: "I'm happy with the water volume. I just think the birds might be a little bit loud ... I also don't
+// think leaves make sense ... It was spring"). The shore's recording was a June forest lake in a light breeze, its
+// leaves moving all through it; the room now plays a spring dawn chorus by a lake on a still morning (SHORE.spring),
+// its song 4 dB under the old birds'. The water is as it was. Hallstatt's island still plays the old recording
+// (SHORE.birds, islands.ts), which another thread is reworking.
+// And at Meteora ("why not some like monk ... whatever the monasteries sing ... At least for the section that actually
+// covers the monastery. Once we get back into Hallstatt again ... I don't know if it makes sense to keep the monk
+// noises going"): Byzantine chant, men's voices over their drone, as if heard from outside the walls (METEORA), from
+// the part's label over its first photograph to its last row, and gone before the sunset's. It is the place's own
+// sound, as the Vatican's chant is, not a score: the rule against music stands (SOUND-MAP-2026-10-29.md, 7).
 import type { CueDetail } from '../cue';
 import { wind } from '../beds';
 import type { Scene, SceneEnv } from '../index';
 import { placeMix, type Mix } from '../mix';
-import { fetchedLayer, loopRecording, recording, skimVoice } from '../recorded';
+import { fetchedLayer, loopRecording, recording, skimVoice, type Layer } from '../recorded';
 import { playBuffer } from '../synth';
-import { every, shareOf } from './passages';
+import { every, middle, onPage, shareOf, weightAt } from './passages';
 
 /** The recordings (under /_sound/; credits in CREDITS.md) and their levels: round three's C, the hand 6 dB and the lapping
  *  under it 8 dB down and the stone 1.6 dB down since November 5 ("a disproportionate amount of water noise"). */
 export const LAKE = { still: 'lake-still-528067.m4a', hand: 'lake-hand-431627.m4a', stone: 'lake-plip-178736.m4a', stillGain: 0.1, handRms: 0.1, stoneGain: 0.5 };
 
-/** The shore's birds and leaves (CC0; CREDITS.md), and each part's levels of them and of the air (1 a layer at its
- *  designed level, SHORE). */
-export const SHORE = { birds: 'hallstatt-birds-814217.m4a', birdsGain: 0.3, airGain: 0.5 };
+/** The shore's birds (CREDITS.md), and each part's levels of them and of the air (1 a layer at its designed level,
+ *  SHORE). `birds` is the forest lake with its leaves, which Hallstatt's island plays; the room plays `spring`, at
+ *  `birdsGain`: the dawn's part 4 dB under November 5's (tools/sound/samples.ts level-elevation-hallstatt). */
+export const SHORE = { birds: 'hallstatt-birds-814217.m4a', spring: 'hallstatt-spring-852696.m4a', birdsGain: 0.072, airGain: 0.5 };
+
+/** Meteora's chant (CC-BY; CREDITS.md): heard through the walls and across the rock, so dark (`lowpass`, Hz) and
+ *  low (`gain`, its level at the part's height, set by measuring: tools/sound/samples.ts level-elevation-meteora). */
+export const METEORA = { chant: 'meteora-chant-157294.m4a', gain: 0.16, lowpass: 1600, fade: 3 };
 export type ElevationPart = 'hallstatt' | 'hallstatt-february' | 'hallstatt-evening' | 'meteora' | 'sunset' | 'climb' | 'colophon';
 export const ELEVATION_ROOM: Record<ElevationPart, { birds: number; air: number }> = {
   hallstatt: { birds: 1, air: 0.2 },
@@ -61,20 +78,41 @@ export function elevationLevels(share: Partial<Record<ElevationPart, number>>) {
 }
 
 /** The room's ground: the birds (fetched, or handed in by a render as `birds`; null leaves them silent) and the air,
- *  barely moving. */
-export function shoreBeds(m: Mix, o: { birds?: AudioBuffer | null } = {}) {
+ *  barely moving; and Meteora's chant (`chant` 0..1), fetched the first time a level for it is given (the scene gives
+ *  one from two and a half screens above the part's photographs, so a visitor who stops at the lake never fetches it). */
+export function shoreBeds(m: Mix, o: { birds?: AudioBuffer | null; chant?: AudioBuffer | null } = {}) {
   const c = m.ctx;
-  const birds = fetchedLayer(c, SHORE.birds, m.beds, { buffer: o.birds, rms: 0.1, fade: 3, offset: 0, fadeIn: 2 });
+  const birds = fetchedLayer(c, SHORE.spring, m.beds, { buffer: o.birds, rms: 0.1, fade: 3, offset: 0, fadeIn: 2 });
   const air = wind(c, m.beds, { strength: 0.12, brightness: 0.25, whistle: 0, gustiness: 0.45, speed: 0.5, seed: 87, level: 0 });
-  let last = { birds: -1, air: -1 };
+  let chant: Layer | null = null;
+  let last = { birds: -1, air: -1, chant: -1 };
   return {
-    set(L: { birds: number; air: number }, s = 0.8) {
-      if (Math.abs(L.birds - last.birds) + Math.abs(L.air - last.air) < 0.004) return;
-      last = { ...L };
+    set(L: { birds: number; air: number; chant?: number }, s = 0.8) {
+      if (L.chant !== undefined && !chant) chant = fetchedLayer(c, METEORA.chant, m.beds, { buffer: o.chant, rms: 0.1, fade: METEORA.fade, lowpass: METEORA.lowpass, fadeIn: 2 });
+      const ch = L.chant ?? 0;
+      if (Math.abs(L.birds - last.birds) + Math.abs(L.air - last.air) + Math.abs(ch - last.chant) < 0.004) return;
+      last = { birds: L.birds, air: L.air, chant: ch };
       birds.set(L.birds * SHORE.birdsGain, s);
       air.set(L.air * SHORE.airGain, s);
+      chant?.set(ch * METEORA.gain, s);
     },
-    stop(s = 1) { birds.stop(s); air.stop(s); },
+    stop(s = 1) { birds.stop(s); air.stop(s); chant?.stop(s); },
+  };
+}
+
+export interface MeteoraMarks { label: Element | null; part: Element | null }
+
+/** The chant's weight (0..1) for where the window's middle is: in as the part's label rises from the window's foot to
+ *  above its middle (over the haze it is not heard), whole through the photographs, out as the last row passes the
+ *  middle, gone a tenth of a screen into the sunset. `near` is true from two and a half screens above, to fetch it in
+ *  time. */
+export function meteoraChant(el: MeteoraMarks): { w: number; near: boolean } {
+  const { y, vh } = middle();
+  const label = onPage(el.label), part = onPage(el.part);
+  if (!label || !part) return { w: 0, near: false };
+  return {
+    w: weightAt(y, { a: label.top - 0.5 * vh, b: label.top + 0.3 * vh, c: part.bottom - 0.6 * vh, d: part.bottom + 0.1 * vh }),
+    near: y > label.top - 2.5 * vh && y < part.bottom + vh,
   };
 }
 
@@ -122,11 +160,15 @@ export default function elevationScene(m: Mix, _env: SceneEnv): Scene {
   const shore = shoreBeds(m);
   const room = document.querySelector('.room[data-room="high-places"]') ?? document;
   const parts = ELEVATION_PARTS.map((id) => [id, room.querySelector(`#${id}`)] as const);
-  let last: ReturnType<typeof elevationLevels> | null = null;
+  const meteora: MeteoraMarks = { label: room.querySelector('#meteora > .visit__label--sub'), part: room.querySelector('#meteora') };
+  let last: (ReturnType<typeof elevationLevels> & { chant?: number }) | null = null;
+  let chantMade = false;
   const stopPoll = every(() => {
     const share: Partial<Record<ElevationPart, number>> = {};
     for (const [id, el] of parts) share[id] = shareOf(el);
-    last = elevationLevels(share);
+    const ch = meteoraChant(meteora);
+    chantMade ||= ch.near;
+    last = { ...elevationLevels(share), ...(chantMade ? { chant: ch.w } : {}) };
     shore.set(last);
   }, 250);
   (window as unknown as { __elevationSound?: () => unknown }).__elevationSound = () => last;

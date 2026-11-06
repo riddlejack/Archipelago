@@ -6,8 +6,8 @@
 // - the opener, the lighthouse at night: the sea far below the cape and a little wind (the island it was entered
 //   from, carried on: the same two recordings);
 // - the night sky over Zagora: the desert at night, still, almost silent;
-// - Morocco and the dunes, and the greening's dry sand: the desert, the wind's breeze and the grains' hiss (beds.ts
-//   sand);
+// - Morocco and the dunes, and the greening's dry sand: the desert, the wind's breeze and the grains' hiss (a
+//   recording since November 6, below);
 // - Barcelona's row in the greening's rain: steady rain in Barcelona (a recording made there);
 // - the greening after it: the wind through the coming grass, and the braided wash's water running (a soft close
 //   stream, the Wyoming island's recording);
@@ -15,8 +15,15 @@
 // - Cinque Terre: the cape's sea calmer and further off, lower again under the colophon.
 // The worm, the thumper and the sea's own toys stay silent.
 // Later on November 5 the sea, the cape's wind and the rain became recordings (they had been noise through filters;
-// sources in site/public/_sound/CREDITS.md); the night, the desert's sand and the grass are still made here.
-import { type Bed, sage, sand, wind } from '../beds';
+// sources in site/public/_sound/CREDITS.md); the night and the grass are still made here.
+// November 6 (Jack, the night before, verbatim §9 of docs/ideation/2026-11-05-launch-day-recording-and-site-review
+// .verbatim.md: "the sand sounds too much like maybe light hail or rain. It doesn't really sound like sand kind of
+// gliding along a dune ... a thin layer of the sand to kind of be getting blown around. Not overly aggressively, it's
+// not a sandstorm ... the same way spice scatters in Dune"): the sand is a recording now, wind-blown grains running
+// over a dune, only their hiss (above 1 kHz; the wind on the phone's microphone below it is cut away) with its gusts
+// evened, over the night's soft breeze. The synthesized sand (beds.ts sand) was grains drawn one by one, about 1400 a
+// second, and each was heard: a crackle (kurtosis 5.5 above 2.5 kHz, where a hiss is 3), the hail he heard.
+import { type Bed, sage, wind } from '../beds';
 import type { Scene, SceneEnv } from '../index';
 import { placeMix, type Mix } from '../mix';
 import { recordedLayer, recording } from '../recorded';
@@ -27,6 +34,7 @@ export type ArrakisLayer = 'capeSea' | 'capeAir' | 'nightAir' | 'sand' | 'rain' 
 export const ARRAKIS_PASSAGES: ArrakisPassage[] = ['cape', 'night', 'desert', 'rain', 'green', 'beach', 'calm'];
 
 /** The recordings the room plays (under /_sound/; source, author, licence and cut of each in CREDITS.md), all CC0:
+ *  - sand: Vrymaa's wind-blown sand running over a dune, its hiss;
  *  - wash: the greening's braided wash, kyles's close soft stream (the Wyoming island's);
  *  - sea: the coast of Mallorca at night, pulswelle's Santa Ponsa coast, the waves breaking on its rocks: the cape's
  *    sea from above it, Cinque Terre's further off, and Mallorca's island's (islands.ts);
@@ -35,6 +43,7 @@ export const ARRAKIS_PASSAGES: ArrakisPassage[] = ['cape', 'night', 'desert', 'r
  *  - beach: SKrafft's waves close up in a Mallorcan bay, the water's edge;
  *  - rain: Hal9000's rain in Barcelona, steady, no thunder or traffic standing out. */
 export const ARRAKIS_FILES = {
+  sand: 'arrakis-sand-825860.m4a',
   wash: 'wy-wade-637960.m4a',
   sea: 'mallorca-sea-876663.m4a',
   wind: 'cape-wind-706471.m4a',
@@ -49,8 +58,8 @@ export const ARRAKIS_SEA = { above: 2400, far: 1300, fade: 3 };
  *  (tools/sound/samples.ts level-arrakis-*), the main passages near -28 LUFS short-term, the night quieter. */
 export const ARRAKIS_MIX: Record<ArrakisPassage, Partial<Record<ArrakisLayer, number>>> = {
   cape: { capeSea: 0.44, capeAir: 0.245 },
-  night: { nightAir: 1.8, sand: 0.26 },
-  desert: { sand: 3.6 },
+  night: { nightAir: 1.8, sand: 0.1 },
+  desert: { sand: 0.6, nightAir: 1.8 },
   rain: { rain: 0.66 },
   green: { grass: 1.33, wash: 0.74 },
   beach: { beachSea: 0.74 },
@@ -71,7 +80,7 @@ const MAKE: Record<ArrakisLayer, (m: Mix, b: ArrakisBufs) => Layer | null> = {
   capeSea: (m, b) => recorded(m, b.sea, 0, ARRAKIS_SEA.above),
   capeAir: (m, b) => recorded(m, b.wind, 0),
   nightAir: (m) => wind(m.ctx, m.beds, { strength: 0.12, brightness: 0.18, whistle: 0, gustiness: 0.4, speed: 0.5, seed: 94, level: 0 }),
-  sand: (m) => sand(m.ctx, m.beds, { wind: 0.5, seed: 93, level: 0 }),
+  sand: (m, b) => recorded(m, b.sand, 0),
   rain: (m, b) => recorded(m, b.rain, 0),
   grass: (m) => sage(m.ctx, m.beds, { strength: 0.4, gustiness: 0.7, seed: 95, level: 0 }),
   wash: (m, b) => recorded(m, b.wash, 5),
@@ -130,7 +139,7 @@ export default function arrakisScene(m: Mix, _env: SceneEnv): Scene {
   // the rest in the page's order
   const bufs: ArrakisBufs = {};
   const get = (k: keyof typeof ARRAKIS_FILES) => recording(m.ctx, ARRAKIS_FILES[k]).then((b) => { bufs[k] = b; });
-  void Promise.all([get('sea'), get('wind')]).then(() => Promise.all([get('rain'), get('wash'), get('beach')]));
+  void Promise.all([get('sea'), get('wind')]).then(() => Promise.all([get('sand'), get('rain'), get('wash'), get('beach')]));
   const beds = arrakisBeds(m, bufs);
   const q = (s: string) => document.querySelector(s);
   const el: ArrakisMarks = { opener: q('#opener'), sky: q('[data-sts-slot="night-sky"]'), pass: q('[data-sts-slot="greening"]'), bcn: q('.sts-bcn'), ct: q('#cinque-terre'), colophon: q('#colophon') };
