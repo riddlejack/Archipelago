@@ -173,7 +173,14 @@ const BIG = (ENDING ? FILL : MAX) && !flag('no-big');
 const TD_MAX = Number(opt('tdmax', 3));
 
 const ROOM = (extra) => `${base}/photography/wyoming/?tier=0&arrivalWait=0${extra}`;
-const REC = MAX ? '&s=0&mtier=0&mtris=40000000&treeTris=40000000&tdetail=1&tilt=fine&detail=max' : '&s=0&mtier=0&mtris=6000000&tdetail=1&tilt=fine';
+// (November 6, rooms-fixes-a; bead site-9i5, the proxy: the arrival's meadow mid-tilt "a flat olive carpet") --max
+// also draws the island's short grass past the eye (bend.ts &grassReach, sage/materials.ts FAR GRASS, main d7786ea0,
+// October 30), which the room's mount leaves out of its strips (from above at 100 px a metre every tuft goes to the far
+// level). Measured at 2000 x 1200 at 2 on the desk film's path: the landing (s = 1) bit-identical with and without
+// (mean and largest difference 0 levels), s = 0.7 a mean 0.016 levels apart, so the films still land on the strips;
+// in the low part of the move the meadow's tufts are drawn as the island draws them. --grass 0: as before.
+const GRASS = MAX && opt('grass', '1') !== '0' ? '&grassReach=1' : '';
+const REC = (MAX ? '&s=0&mtier=0&mtris=40000000&treeTris=40000000&tdetail=1&tilt=fine&detail=max' : '&s=0&mtier=0&mtris=6000000&tdetail=1&tilt=fine') + GRASS;
 /** (--max) the trees' detail at the move's place s (1: the strips' own, at the first piece and the ending's foot) */
 const treeDetailAt = (s) => 1 + (TD_MAX - 1) * Math.pow(1 - s, 2);
 /** Everything but the engine's window hidden: the rail, the bar, the photograph, the page. */
