@@ -6,6 +6,7 @@
 import { content, srcset, type Photo } from '../../../lib/content';
 import { roomPhotos } from './_room';
 import { exposureParts, signature, signatureText } from '../../../components/room/room';
+import { frameBackground } from '../../../components/room/preview';
 
 interface Props {
   id: string;
@@ -19,10 +20,11 @@ const trip = content.trips.find((t) => t.id === p.trip)!;
 const sig = signatureText(signature(p, trip, cameraClockNote));
 const largest = [...p.renditions.sizes].sort((a, b) => b.w - a.w)[0];
 const alt = p.title ?? p.place;
+const frameBg = await frameBackground(p);
 ---
 
 <figure class="sts-pic" data-room-photo={p.id} data-hover-photo={p.id} tabindex="0" style={`--ar:${(p.width / p.height).toFixed(4)}`}>
-  <span class="sts-pic__frame photo__frame" style={`aspect-ratio:${p.width}/${p.height};background:${p.renditions.lqip_hex}`}>
+  <span class="sts-pic__frame photo__frame" style={`aspect-ratio:${p.width}/${p.height};background:${frameBg}`}>
     <picture>
       <source type="image/avif" srcset={srcset(p, 'avif')} sizes={sizes} />
       <source type="image/webp" srcset={srcset(p, 'webp')} sizes={sizes} />

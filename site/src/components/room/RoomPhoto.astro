@@ -10,6 +10,7 @@
 // that moves into it (and Sand to sea's arrival, which holds this file over the window, draws it at 1.02 there).
 import { srcset, type Photo } from '../../lib/content';
 import { photoAccent, type Signature } from './room';
+import { frameBackground } from './preview';
 
 interface Props {
   photo: Photo;
@@ -34,6 +35,8 @@ const behind = Astro.slots.has('behind');
 const largest = [...photo.renditions.sizes].sort((a, b) => b.w - a.w)[0];
 const alt = photo.title ?? photo.place;
 const inPair = pairItem !== undefined;
+// its blurred preview until the picture has loaded (preview.ts)
+const frameBg = await frameBackground(photo);
 ---
 
 <figure
@@ -52,7 +55,7 @@ const inPair = pairItem !== undefined;
   <a class="photo__open" href={largest.webp} data-open={photo.id} aria-label={`${alt}, open full size`}>
     <span
       class="photo__frame"
-      style={`aspect-ratio:${photo.width}/${photo.height};background:${photo.renditions.lqip_hex}`}
+      style={`aspect-ratio:${photo.width}/${photo.height};background:${frameBg}`}
     >
       <picture>
         <source type="image/avif" srcset={srcset(photo, 'avif', { cut: true })} sizes={sizes} />
