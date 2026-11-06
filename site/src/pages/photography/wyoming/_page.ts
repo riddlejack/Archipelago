@@ -32,7 +32,23 @@ const SETTLE_MS = 450;
  *  the link to the next room stay, in the flow). ?plain=old: the stretches left open, as before. */
 function plainPage(root: HTMLElement, q: URLSearchParams): void {
   root.dataset.wy = 'none';
-  if (q.get('plain') !== 'old') root.dataset.wyPlain = '1';
+  if (q.get('plain') !== 'old') keepPlace(root, () => void (root.dataset.wyPlain = '1'));
+}
+
+/** (site-tjo, November 6) Closing the stretches moves all below them up the page, and Chrome's scroll anchoring did not
+ *  follow, so a page that had already scrolled stayed where it was: /photography/wyoming/#fire (the chapter card's
+ *  copied link) went plain once the WebGPU probe gave up (4 s: a loaded Mac's GPU), after the browser had put the page
+ *  at the fire, and was left 2,176 px under it (arrive.mjs wyoming-hash). The window keeps what it shows: the address's
+ *  place where it is in the window, else the first photograph in it. At the top of the page nothing moves. */
+function keepPlace(root: HTMLElement, change: () => void): void {
+  if (window.scrollY <= 0) return change();
+  const seen = (e: Element | null): e is HTMLElement => { const r = e?.getBoundingClientRect(); return !!r && r.bottom > 0 && r.top < window.innerHeight; };
+  const named = location.hash.length > 1 ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null;
+  const el = seen(named) ? named : [...root.querySelectorAll('.scroll figure.photo')].find(seen) ?? null;
+  const before = el?.getBoundingClientRect().top ?? 0;
+  change();
+  const by = el ? el.getBoundingClientRect().top - before : 0;
+  if (Math.abs(by) >= 1) window.scrollBy({ top: by, behavior: 'instant' as ScrollBehavior });
 }
 
 function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boolean, arrived?: Promise<void>): void {
