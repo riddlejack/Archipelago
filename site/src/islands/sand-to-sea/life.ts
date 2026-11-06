@@ -678,9 +678,10 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     select(part.lessThan(0.5), float(0.35), select(part.lessThan(1.5), float(0.06), select(part.lessThan(2.5), float(0.9),
       select(part.lessThan(4.5), float(0.25), select(part.lessThan(6.5), float(0.75), select(part.lessThan(8.5), float(0.45), float(0.35)))))));
   const carMetal = (part: N): N => select(part.lessThan(0.5), float(0.1), select(part.greaterThan(8.5), float(0.3), float(0)));
-  /** the gloss's share of the light at a graze: the paint's clear coat, the glass, the lamps' lenses (none elsewhere) */
+  /** the gloss's share of the light at a graze: the paint's clear coat, the glass, the lamps' lenses (none elsewhere;
+   *  less than a mirror's whole at a graze, as a car's faces are flat here where a car's are curved) */
   const carGloss = (part: N): N =>
-    select(part.lessThan(0.5), float(0.6), select(part.lessThan(1.5), float(0.9), select(part.lessThan(2.5), float(0), select(part.lessThan(4.5), float(0.6), float(0)))));
+    select(part.lessThan(0.5), float(0.4), select(part.lessThan(1.5), float(0.8), select(part.lessThan(2.5), float(0), select(part.lessThan(4.5), float(0.4), float(0)))));
   /**
    * A car's material, the parked and the moving alike: its colours under the island's light (as `lit`: the cape's share
    * of the sky, the warm bounce) and, on the glossy faces, the clear coat's reflection (THE LOOK): Schlick's fresnel (4
@@ -691,20 +692,26 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
   const carLook = (m: THREE.MeshStandardNodeMaterial, paint: N, part: N): N => {
     const albedo: N = carColour(paint, part);
     const gloss: N = carGloss(part);
+    // (no branch round the normal: TSL makes a select an if, and the view normal, set where first used, would be set
+    // in the glossy parts' branch alone, leaving every other part unlit)
     const facing: N = clamp(dot(normalView, positionViewDirection), 0, 1);
-    const F: N = select(gloss.greaterThan(0), float(0.04).add(gloss.sub(0.04).mul(pow(float(1).sub(facing), 5))), float(0));
+    const F0: N = gloss.min(0.04);
+    const F: N = F0.add(gloss.sub(F0).mul(pow(float(1).sub(facing), 5)));
     const R: N = reflectVector;
-    const sky: N = ctx.sky.at(vec3(R.x, max(R.y, 0.02), R.z));
+    const dome: N = ctx.sky.at(vec3(R.x, max(R.y, 0.02), R.z));
+    const sky: N = mix(vec3(dot(dome, vec3(0.2126, 0.7152, 0.0722))), dome, COAT_SAT);
     const below: N = mix(vec3(...GROUND_SEEN), sky.mul(FAR_SHARE), smoothstep(-0.35, 0, R.y));
     const seen: N = mix(below, sky, smoothstep(-0.01, 0.03, R.y));
     m.colorNode = albedo.mul(float(1).sub(F));
     m.aoNode = float(SKY_SHARE);
     m.roughnessNode = carRough(part);
     m.metalnessNode = carMetal(part);
-    const own: N = albedo.mul(vec3(...BOUNCE)).mul(capeDaylight).add(seen.mul(F).mul(capeDaylight));
+    const own: N = albedo.mul(vec3(...BOUNCE)).mul(capeDaylight).add(seen.mul(F).mul(capeDaylight).mul(COAT));
     m.emissiveNode = own;
     return own;
   };
+  /** (for looking: ?carcoat= scales the coat's reflection, ?carsat= the share of the sky's colour it keeps) */
+  const COAT = Number(q.get('carcoat') ?? 1), COAT_SAT = Number(q.get('carsat') ?? 1);
   const carBase = carGeometry();
   const carTris = carBase.getAttribute('position').count / 3;
   disposers.push(() => carBase.dispose());
@@ -759,9 +766,10 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     const brake: N = B.y.toVarying('vCarBrake') as N;
     const own: N = carLook(m, attribute('aPaint', 'vec3') as N, part);
     // the lamps: headlamps warm white and tail lamps red as the light goes (and the tail lamps bright on the brake),
-    // over their lenses' own light (the coat's reflection by day, as on the parked cars)
+    // over their lenses' own light (the coat's reflection by day, as on the parked cars; added outside the select, so
+    // the reflection's nodes are not first set inside one of its branches)
     const isHead: N = part.greaterThan(2.5).and(part.lessThan(3.5)), isTail: N = part.greaterThan(3.5).and(part.lessThan(4.5));
-    m.emissiveNode = select(isHead, vec3(4.0, 3.5, 2.6).mul(uLamps).add(own), select(isTail, vec3(2.4, 0.12, 0.05).mul(uLamps.mul(0.6).add(brake.mul(1.6))).add(own), own));
+    m.emissiveNode = own.add(select(isHead, vec3(4.0, 3.5, 2.6).mul(uLamps), select(isTail, vec3(2.4, 0.12, 0.05).mul(uLamps.mul(0.6).add(brake.mul(1.6))), vec3(0))));
     m.maskNode = dissolve(uFade.mul(float(1).sub(uGone))).and(onSlab());
     placeWith(m, () => {
       const s: N = A.x, off: N = A.y, th: N = A.z;
