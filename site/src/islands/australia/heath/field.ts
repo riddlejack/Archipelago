@@ -437,7 +437,11 @@ export function siteToWorld(centre: { lat: number; lon: number }, upDeg: number,
   return [right, -fwd];
 }
 
-export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: Clearing[] = [], sites: SlumpSite[] = []): Plants {
+/** Where nothing is planted (the lookout's decks, steps and paths: ../lookout.ts keepOff): true when a plant of crown
+ *  radius r (metres) at (x, z) would reach onto them; `low` for the mats and tussocks, which may brush their edge. */
+export type KeepOff = (x: number, z: number, r: number, low: boolean) => boolean;
+
+export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: Clearing[] = [], sites: SlumpSite[] = [], keepOff: KeepOff | null = null): Plants {
   const t0 = performance.now();
   const g = readGround(hf);
   const { cell } = g;
@@ -535,6 +539,7 @@ export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: C
       const p = Math.min(0.97, (cover * shrubStep * shrubStep) / (Math.PI * R * R * 0.8));
       if (u > p) continue;
       if (!inSlab(px, pz, 0.2)) continue;
+      if (keepOff?.(px, pz, R * 1.2, false)) continue;
       const room = 0.5 + 0.12 * dr;
       if (taken(occ, px, pz, R) > room) {
         R *= 0.72;
@@ -567,6 +572,7 @@ export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: C
       const cover = 0.075 * st.v * (0.35 + 1.1 * st.e) * (0.4 + 1.2 * fbm(px, pz, 11, SEED + 21)) * (0.3 + 0.7 * drift(px, pz, st.e));
       if (u > (cover * cStep * cStep) / (Math.PI * R * R)) continue;
       if (!inSlab(px, pz, 0.2) || taken(occ, px, pz, R) > 0.12) continue;
+      if (keepOff?.(px, pz, R, false)) continue;
       const rv = R * (0.72 + 0.2 * rand());
       const y0 = heightAt(px, pz);
       heath.push(px, y0 + rv * 0.12, pz, rand() * 6.283 + 8 * KIND.CUSHION, R * (1.05 + 0.1 * rand()), R * (0.95 + 0.1 * rand()), rv, plantColour(KIND.CUSHION, rand(), rand() * 2 - 1));
@@ -597,6 +603,7 @@ export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: C
       const R = 0.35 + 0.6 * rand();
       if (u > (cover * mStep * mStep) / (Math.PI * R * R)) continue;
       if (!inSlab(px, pz, 0.2) || taken(occ, px, pz, R) > 0.45) continue;
+      if (keepOff?.(px, pz, R * 0.8, true)) continue;
       const kindT = rand();
       const n = 1 + Math.floor(rand() * 2.5);
       for (let k = 0; k < n; k++) {
@@ -636,6 +643,7 @@ export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: C
       const R = 0.2 + 0.12 * rand();
       if (u > (cover * tStep * tStep) / (Math.PI * R * R)) continue;
       if (!inSlab(px, pz, 0.2) || taken(occ, px, pz, R) > 0.0) continue;
+      if (keepOff?.(px, pz, R, true)) continue;
       const dead = Math.min(7, Math.floor((0.06 + 0.35 * rand() * rand() + 0.15 * st.e) * 8));
       tufts.push(px, heightAt(px, pz), pz, rand() * 6.283 + 8 * dead, h, h * (0.55 + 0.35 * rand()), 0.06 + 0.1 * st.e, plantColour(KIND.TUSSOCK, rand() * 0.6, rand() * 2 - 1));
       mark(occ, px, pz, R * 0.85);

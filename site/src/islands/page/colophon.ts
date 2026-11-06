@@ -422,6 +422,13 @@ export const COLOPHON: Group[] = [
         licenceUrl: CC0,
         changes: 'Its scanned face, cut into pieces for the cliffs and recoloured to Jack\'s photograph.',
       },
+      osm(
+        'Through the Overpass API: the lookout\'s timber boardwalk, its steps and the clifftop\'s paths (ways 633837268, 633837264, 31886945, 31886948, 31886946) and the viewpoint, laid on the survey\'s ground; the walk moved up to 3.5 m off its mapped line where the ground beneath is a bank, and the bay round Jack\'s spot set by his solved camera.',
+      ),
+      {
+        ...MAKEHUMAN_BASE,
+        changes: 'The tourists on the lookout: eight of the Holy Cities crowd\'s bodies, dressed again for a March afternoon on the clifftop.',
+      },
     ],
     refs: [
       'DEECA, EVC benchmarks for Coastal Tussock Grassland and Coastal Headland Scrub',

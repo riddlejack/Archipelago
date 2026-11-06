@@ -30,6 +30,7 @@ import { simpleLobes, sprigLobes } from './heath/lobes';
 import { Cells, Watch, gather } from './heath/stream';
 import { tuftLayer } from './heath/tussock';
 import { mountKit, warmKit, type HeathKit } from './heath/kit';
+import { keepOff as lookoutKeepOff } from './lookout';
 
 export { KIND } from './heath/field';
 
@@ -233,7 +234,9 @@ export async function build(ctx: IslandContext): Promise<void> {
         return { x, z, radius: s.radius };
       })
     : [];
-  const plants = grow(hf, { to: windTo, speed: WIND_SPEED }, ctx.water?.level ?? 0, clearings, sites);
+  // (and nothing on the lookout's boardwalk, its steps or the clifftop's paths: lookout.ts)
+  const keepOff = lookoutKeepOff(ctx);
+  const plants = grow(hf, { to: windTo, speed: WIND_SPEED }, ctx.water?.level ?? 0, clearings, sites, keepOff);
   const kitMode = mode === 'kit';
   const U = makeUniforms(windTo, WIND_SPEED);
   const sunNow = () => {
@@ -267,7 +270,7 @@ export async function build(ctx: IslandContext): Promise<void> {
   const bankTaken = { lobes: bankByKit ? store0.bank.count : 0, tufts: bankByKit ? store0.tufts.count : 0 };
   if (kitMode) {
     const up = ctx.def.heights?.meta.up_bearing_deg ?? ctx.def.extent?.upBearingDeg ?? 0;
-    kit = mountKit(ctx, plants, group, { windFrom: WIND_FROM, windSpeed: WIND_SPEED, upDeg: up }, bankByKit ? { asked: store0.asked.slice() } : undefined);
+    kit = mountKit(ctx, plants, group, { windFrom: WIND_FROM, windSpeed: WIND_SPEED, upDeg: up, keepOff }, bankByKit ? { asked: store0.asked.slice() } : undefined);
     const H = plants.heath, keep: number[] = [];
     for (let i = 0; i < H.count; i++) if (Math.floor(H.data[i * LOBE + 3] / 8) === KIND.MAT) keep.push(i);
     const data = new Float32Array(keep.length * LOBE);

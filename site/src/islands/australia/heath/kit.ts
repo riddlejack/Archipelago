@@ -15,7 +15,7 @@
 import { Vector3, type PerspectiveCamera, type Camera } from 'three/webgpu';
 import { createPlants, leeYaw, placeFromRecords, warmLibrary, type LibrarySpec, type PlantRecord, type Plants as KitPlants } from '../../kit/plants';
 import type { IslandContext } from '../../types';
-import { KIND, PLANT, TUFT, ramp, type Plants } from './field';
+import { KIND, PLANT, TUFT, ramp, type KeepOff, type Plants } from './field';
 import { HEATH_LIBRARY, TALL, speciesAt } from './species';
 
 export interface HeathKit {
@@ -80,7 +80,7 @@ export interface BankClumps {
   asked: readonly number[];
 }
 
-export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unknown): void }, opts: { windFrom: number; windSpeed: number; upDeg: number }, bankIn?: BankClumps): HeathKit {
+export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unknown): void }, opts: { windFrom: number; windSpeed: number; upDeg: number; keepOff?: KeepOff | null }, bankIn?: BankClumps): HeathKit {
   const hf = ctx.heightfield!;
   const q = ctx.query;
   const num = (k: string, d: number) => { const v = Number(q.get(k)); return q.has(k) && Number.isFinite(v) ? v : d; };
@@ -187,6 +187,14 @@ export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unk
     bounds[0] = Math.min(bounds[0], r.east - 1); bounds[2] = Math.max(bounds[2], r.east + 1);
     bounds[1] = Math.min(bounds[1], r.north - 1); bounds[3] = Math.max(bounds[3], r.north + 1);
     records.push(r);
+  }
+  // (the lookout's decks, steps and paths, ../lookout.ts: field.ts keeps its records off them; a split shrub's parts
+  // spread past its record's centre, so the parts are kept off again here, the low ones (grass, cushions) to the edge)
+  const keepOff = opts.keepOff;
+  if (keepOff) {
+    let kept = 0;
+    for (const r of records) if (!keepOff(r.east, -r.north, r.width / 2, r.species === 'poa' || r.species === 'cushion')) records[kept++] = r;
+    records.length = kept;
   }
   const library = kitLibrary(q);
   const placement = placeFromRecords(records, library, bounds);

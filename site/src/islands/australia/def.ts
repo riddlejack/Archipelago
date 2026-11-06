@@ -19,7 +19,7 @@
 //   ?set=a (default)  scanned: bedded strata on the walls, heath from the air
 //   ?set=b            smoother: pale worn rock with drawn beds only, a close leafy ground
 // (the sand is the same in both since round two: see the sand, below)
-import { DataTexture, LinearFilter, RGFormat, UnsignedByteType } from 'three/webgpu';
+import { DataTexture, LinearFilter, RGBAFormat, UnsignedByteType } from 'three/webgpu';
 import { cameraPosition, clamp, dot, exp, float, length, max, min, mix, normalize, smoothstep, sqrt, texture, vec3 } from 'three/tsl';
 import type { CameraCollider, GroundInputs, GroundLayer, GroundSpec, IslandContext, IslandDef, TslNode } from '../types';
 import metaLookout from './lookout/heights.json';
@@ -34,6 +34,7 @@ import { build as buildRubble, colliders as rubbleColliders } from './rubble';
 import { build as buildCliff, collidersFor as cliffCollidersFor, colliders as cliffColliders, rockReady as cliffRockReady } from './cliff';
 import { build as buildHeath, standCover } from './heath';
 import { build as buildGull } from './gull';
+import { build as buildLookout, footprint as lookoutFootprint } from './lookout';
 import { water } from './water';
 import { makeShore, makeSwashLines, sandRelief, wetSandMask, makeSandShade, farSand, SAND_R3, WET_OFF, makeWetness, lowSand, GRAZE_TILE, GRAZE_CONTRAST, GRAZE_RELIEF, SAND017, makeSubmerged } from './sand';
 
@@ -41,8 +42,10 @@ import { makeShore, makeSwashLines, sandRelief, wetSandMask, makeSandShade, farS
  * Which ground is the mainland (red): 255 where ground above 6 m is joined to the slab's far edge, 0 on the stacks
  * and the low ground. The heath grows on the mainland's top only; a stack's crown is bare rock.
  * Green (round five, builder stand): the heath's stand, metres of crown over the ground (heath.ts standCover) at
- * COVER_FULL to 255, filled once the heath has grown (build, below); 0 until then. One texture for both: the
- * ground's fragment stage is at WebGPU's sixteen sampled textures.
+ * COVER_FULL to 255, filled once the heath has grown (build, below); 0 until then.
+ * Blue (November 6, the lookout): the clifftop's paths, their coverage (lookout.ts footprint: OSM's ways at their
+ * widths, the verges soft), for the path layer below; 0 off the lookout cut. Alpha unused. One texture for all three:
+ * the ground's fragment stage is at WebGPU's sixteen sampled textures.
  */
 const mainlands = new WeakMap<IslandContext, DataTexture>();
 const COVER_FULL = 2;
@@ -61,9 +64,13 @@ function mainlandTexture(ctx: IslandContext): DataTexture {
     if (j > 0 && !mask[k - nx] && y[k - nx] > 6) { mask[k - nx] = 255; stack.push(k - nx); }
     if (j < nz - 1 && !mask[k + nx] && y[k + nx] > 6) { mask[k + nx] = 255; stack.push(k + nx); }
   }
-  const rg = new Uint8Array(nx * nz * 2);
-  for (let k = 0; k < mask.length; k++) rg[2 * k] = mask[k];
-  const t = new DataTexture(rg, nx, nz, RGFormat, UnsignedByteType);
+  const rgba = new Uint8Array(nx * nz * 4);
+  const paths = lookoutFootprint(ctx)?.paths;
+  for (let k = 0; k < mask.length; k++) {
+    rgba[4 * k] = mask[k];
+    if (paths) rgba[4 * k + 2] = paths[k];
+  }
+  const t = new DataTexture(rgba, nx, nz, RGBAFormat, UnsignedByteType);
   t.name = 'australia mainland';
   t.minFilter = t.magFilter = LinearFilter;
   t.needsUpdate = true;
@@ -75,8 +82,8 @@ function mainlandTexture(ctx: IslandContext): DataTexture {
 function fillStand(ctx: IslandContext): void {
   const t = mainlands.get(ctx), cover = standCover(ctx);
   if (!t || !cover) return;
-  const rg = t.image.data as Uint8Array;
-  for (let k = 0; k < cover.length; k++) rg[2 * k + 1] = Math.min(255, Math.round((cover[k] / COVER_FULL) * 255));
+  const rgba = t.image.data as Uint8Array;
+  for (let k = 0; k < cover.length; k++) rgba[4 * k + 1] = Math.min(255, Math.round((cover[k] / COVER_FULL) * 255));
   t.needsUpdate = true;
 }
 
@@ -120,6 +127,7 @@ function surface(ctx: IslandContext): GroundSpec {
   };
   const onMainland = (g: GroundInputs): TslNode => mainlandAt(g).r;
   const standOff = ctx.query.get('stand') === '0';
+  const walk = lookoutFootprint(ctx) !== null;
   const qn = (k: string, d: number[]): number[] => {
     const v = (ctx.query.get(k) ?? '').split(',').map(Number);
     return ctx.query.has(k) && v.length === d.length && v.every(Number.isFinite) ? v : d;
@@ -130,8 +138,10 @@ function surface(ctx: IslandContext): GroundSpec {
   const sFoot = qn('standFoot', STAND_FOOT);
   const standDebug = ctx.query.has('standDebug');
   const stand = (g: GroundInputs, albedo: TslNode, pixel: { dx: TslNode; dy: TslNode; foot: TslNode }): TslNode => {
-    // (on the heath layer's ground: the mainland over its height ramp, below; not the sand at the cliff's foot)
-    const coverH = mainlandAt(g).g.mul(COVER_FULL * standK).mul(onMainland(g)).mul(smoothstep(HEATH_FROM[0], HEATH_FROM[1], g.height));
+    // (on the heath layer's ground: the mainland over its height ramp, below; not the sand at the cliff's foot; and
+    // not on the lookout's paths, where nothing grows: lookout.ts)
+    let coverH = mainlandAt(g).g.mul(COVER_FULL * standK).mul(onMainland(g)).mul(smoothstep(HEATH_FROM[0], HEATH_FROM[1], g.height));
+    if (walk) coverH = coverH.mul(float(1).sub(mainlandAt(g).b));
     const sinG = clamp(dot(normalize(cameraPosition.sub(g.position)), g.normal), 0, 1);
     const cotG = sqrt(max(float(1).sub(sinG.mul(sinG)), 0)).div(max(sinG, 0.02));
     const cotRef = Math.sqrt(1 - standRef * standRef) / standRef;
@@ -310,9 +320,33 @@ function surface(ctx: IslandContext): GroundSpec {
     rind: { depth: 0.9, tint: 0x3f3a30 },
   };
 
+  // The clifftop's paths (November 6; lookout.ts, pipeline/australia_lookout.py): the asphalt path from the tunnel under
+  // the road to the top of the steps and its loop, and the path from the boardwalk inland, at OSM's widths (2.6 and
+  // 2.2 m), where the mainland texture's blue says, over the heath's soil. Both show pale in the aerial imagery, grey-
+  // buff against the heath's red-brown (crushed limestone and weathered asphalt), so one layer: the beach's grains at a
+  // tile of 1.1 m (no texture slot, as the sand's three layers share one set) read as fine pale gravel, calmed, greyed.
+  const path: GroundLayer = {
+    name: 'path',
+    texture: 'sand_03',
+    arm: false,
+    tile: 1.1,
+    coarse: 0,
+    close: 0.45,
+    relief: 0.55,
+    contrast: 0.65,
+    hue: 0.08,
+    roughness: 0.93,
+    tint: 0xbbb19e,
+    drift: 0xa89c88,
+    tone: 0.1,
+    mask: (g) => mainlandAt(g).b.mul(onMainland(g)),
+    rind: { depth: 0.12, tint: 0x9a917f },
+  };
+  const top = walk ? [heath, path] : [heath];
+
   const submerged = SAND017 ? makeSubmerged(water.level, seabed.tint as number, rockMask) : null;
   return {
-    layers: SAND_R3 || r2 ? [seabed, beach, swash, rock, heath] : [seabed, beach, beachFar, beachLow, swash, rock, heath],
+    layers: SAND_R3 || r2 ? [seabed, beach, swash, rock, ...top] : [seabed, beach, beachFar, beachLow, swash, rock, ...top],
     // The film: for the first seconds after the swash has drained, the sand under the last of its water is a
     // mirror (roughness 0.05: it takes the sky); then it is the wet band's matte (above). Not under water deeper
     // than a few centimetres, where the sea's own surface is the mirror.
@@ -451,6 +485,8 @@ const def: IslandDef = {
     await buildCliff(ctx);
     await buildHeath(ctx);
     fillStand(ctx);
+    // (November 6) the boardwalk, its bays, the steps and the people on them (lookout.ts); the heath above kept off them
+    await buildLookout(ctx);
     await buildGull(ctx);
     // (round seven) the scanned rock of the stacks and of the cliff, each laid in a worker while the rest mounted
     // (stacks/kit.ts, cliff/kit.ts)
