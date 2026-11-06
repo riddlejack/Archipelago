@@ -13,7 +13,11 @@
 // - THE CROWD'S WASH: the tens of thousands as one low sound (below 2 kHz), even over the crowded oval (the crowd's
 //   share over a 40 m ring round the eye), 6 dB down where none is near, and fading slowly with height (the design: high over the square, "the whole square's
 //   wash"): it is the flight's first sound, the loudspeakers silent past 600 m.
-// Off the slab (the intro's flight) every layer is the farther by the log of the way off.
+// - THE WIND OF ALTITUDE (wind on rock, CC0, as on Hallstatt's, Mallorca's and Australia's flights): over 150 m above
+//   the ground, round the eye. The flight starts in it, 420 m up and 600 m off the slab (November 6: with only the wash,
+//   its first second was 16 to 20 dB under its landing, at -43 to -45 LUFS, next to silent).
+// Off the slab (the intro's flight) every layer of the place is the farther by the log of the way off; the wind round
+// the eye is not.
 import type { Mix } from '../mix';
 import { loopRecording } from '../recorded';
 import { gainNode } from '../synth';
@@ -21,12 +25,12 @@ import { airHz } from '../space';
 import { VATICAN } from './holy-cities';
 import { clamp01, fall, looped, recordings, smooth, zoneAt, zoneAtNew, zoneSound, type ZoneLayer, type ZoneState } from './zones';
 
-export const VATICAN_FILES = { chant: VATICAN.chant, crowd: VATICAN.crowd };
+export const VATICAN_FILES = { chant: VATICAN.chant, crowd: VATICAN.crowd, high: 'wy-high-135193.m4a' };
 
 /** The layers' levels (a recording levelled to RMS 0.1, on the island's trim: mix.ts PLACE island-holy-cities), set by
  *  measuring the island (tools/sound/emitters-check.mjs, zones-vatican): the start view as the bed was. */
 export const VZ = {
-  chant: 1.45, near: 0.45, nearFloor: 0.08, wash: 0.22,
+  chant: 1.45, near: 0.45, nearFloor: 0.08, wash: 0.22, high: 0.3,
   /** the wash's reach: the crowd's share over a ring this far round the eye (the oval's crowd, not the stone at hand) */
   washRing: 40,
   /** the loudspeakers: where (the island's frame), and each one's share */
@@ -49,6 +53,8 @@ export function vaticanZones(m: Mix, bufs: Partial<Record<keyof typeof VATICAN_F
     const near = layer('crowd near'), wash = layer('crowd wash');
     looped(c, B.crowd, near, 20);
     looped(c, B.crowd, wash, 47);
+    const high = layer('high');
+    looped(c, B.high, high, 3);
     // one choir, three taps
     const taps: { l: ZoneLayer; at: number[]; share: number; dl: DelayNode }[] = [];
     if (B.chant) {
@@ -93,6 +99,10 @@ export function vaticanZones(m: Mix, bufs: Partial<Record<keyof typeof VATICAN_F
       // (from off the slab the whole crowded square is the wash, its distance in `away`)
       wash.level = VZ.wash * (at.off > 0 ? 1 : 0.5 + 0.5 * smooth(0.005, 0.06, wide)) / (1 + (h / 600) ** 2) * away;
       wash.hz = VZ.washHz;
+      // THE WIND OF ALTITUDE: round the eye, from 150 m up
+      high.placed = false;
+      high.level = VZ.high * smooth(150, 700, h);
+      high.hz = 18000;
     };
     return Object.assign(tick, { state: () => ({ pa: Object.fromEntries(taps.map((t, i) => [t.l.name, Math.round(lags[i] * 1000)])) }) });
   });
