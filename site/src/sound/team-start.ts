@@ -64,7 +64,8 @@ function teamRun(ctx: BaseAudioContext, into: AudioNode, t0: number, runBuf?: Au
  *  take-off is theirs, so it is heard as the island's is, with the island's recordings: the burst of barks and yips as
  *  the dogs lunge into their harness, and under it from a third of a second the runners' hiss and the paws, which go
  *  with the team across the window (`pan0` to `pan1` over `dur` s, its crossing at the trot) and fade as it leaves.
- *  Its own take-offs (the head start, its entry from the left, a stand left alone for 14 s) stay silent. Through `dest`
+ *  Its own entries (the head start, its entry from the left) stay silent; a stand left alone 14 s after the visitor's
+ *  last poke takes off barking too, as the drawing does (November 6: _team.ts LAUNCH, the dogs dig in barking). Through `dest`
  *  (the room's fx bus) at the room's level, as loud as the team's other sounds: live, its burst's loudest moment M -22.7
  *  where its hovered barks reach -21.7, over the strip's quiet bed (-37.5; tools/sound/default-check.mjs). Returns a stop
  *  (a quick fade: the strip scrolled out of view). */
