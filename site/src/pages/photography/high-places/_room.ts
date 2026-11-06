@@ -181,7 +181,10 @@ export const LAYOUT: Part[] = [
   // in its afternoon haze, the sun going down, the night. Dates are in the captions; they no longer divide the parts.
   // (the ids are the code's: #hallstatt-february is the rest of the lake part, on darker water, with no line in the
   // rail; #hallstatt-evening is the afternoon)
-  { id: 'hallstatt', name: 'The lake at dawn', items: LAKE },
+  // The lake part's line was "The lake at dawn" (builder's words) until November 6, 2026, and stayed marked through
+  // February's frames, a ferry crossing at dusk (bead site-qfe; Jack, October 5: "That is a sunrise, not a sunset").
+  // February is on the lake by his split of October 5, so the line names the lake, as the chapter card does.
+  { id: 'hallstatt', name: 'The lake', items: LAKE },
   { id: 'hallstatt-february', items: FEBRUARY },
   { id: 'hallstatt-evening', name: 'The afternoon', label: 'Hallstatt · 27 April 2025', items: AFTERNOON },
   { id: 'meteora', name: 'Meteora', label: 'Meteora · 4 May 2025', items: METEORA },
