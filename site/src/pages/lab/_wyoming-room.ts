@@ -133,8 +133,10 @@ export function roomGpu(): Promise<boolean> {
       return false;
     }
   })();
-  gpuAnswer = ask;
-  return (gpuProbe = Promise.race([ask, new Promise<boolean>((r) => setTimeout(() => r(false), 4000))]));
+  // ?wygpuDelay=MS (for checks): the answer held MS ms, as a loaded Mac's GPU gives it (7.5 s at load 122)
+  const hold = Number(new URLSearchParams(location.search).get('wygpuDelay') ?? 0);
+  gpuAnswer = hold > 0 ? ask.then((v) => new Promise<boolean>((r) => setTimeout(() => r(v), hold))) : ask;
+  return (gpuProbe = Promise.race([gpuAnswer, new Promise<boolean>((r) => setTimeout(() => r(false), 4000))]));
 }
 
 /** (site-b1ck, November 6, 2026) The probe's own answer, however late it comes. On a loaded Mac the adapter answered
