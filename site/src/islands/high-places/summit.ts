@@ -26,6 +26,8 @@ import type { Env } from './light';
 import { meshInfillMaterial, PART, steelMaterial } from './funicular-material';
 import { SteelKit, Y, type V3 } from './funicular-kit';
 import { Build, townMaterial } from './town-material';
+import { inFunicularClearing } from './funicular';
+import { buildSteps, createSummitGround, summitGroundOn } from './summit-ground';
 
 export function summitOn(q?: URLSearchParams): boolean {
   const v = (q ?? new URLSearchParams(typeof location === 'undefined' ? '' : location.search)).get('summit');
@@ -67,7 +69,7 @@ export function inSummitClearing(e: number, n: number, hgt = 20): boolean {
 
 const col = (hex: number) => new THREE.Color(hex);
 
-export function createSummit(cut: Cut, env: Env, q: URLSearchParams): { object: THREE.Object3D } | null {
+export async function createSummit(cut: Cut, env: Env, q: URLSearchParams): Promise<{ object: THREE.Object3D } | null> {
   if (!summitOn(q)) return null;
   const [cx, cz] = cut.fromMap(-470, -124);
   if (Math.abs(cx) > cut.W / 2 - 60 || Math.abs(cz) > cut.D / 2 - 60) return null;
@@ -290,6 +292,8 @@ export function createSummit(cut: Cut, env: Env, q: URLSearchParams): { object: 
     }
     kit.box(P(le, ln, top + 0.15), AX, Y, RX, 1.75, 0.15, 1.75, PART.PAINT, dark);
   }
+  // the stepped paths up the knoll and its fences, the walk's railing (summit-ground.ts; with the kept ground)
+  const steps = summitGroundOn(q) ? buildSteps(cut, kit) : { treads: 0, posts: 0 };
   const steelMesh = new THREE.Mesh(kit.geometry(), steelMaterial(env));
   steelMesh.name = 'skywalk and Panoramabrücke';
   group.add(steelMesh);
@@ -297,7 +301,10 @@ export function createSummit(cut: Cut, env: Env, q: URLSearchParams): { object: 
   mesh.name = 'skywalk wire mesh';
   mesh.renderOrder = 2;
   group.add(mesh);
-  group.userData.counts = { tower: b.pos.length / 9, steel: kit.triangles, mesh: infill.triangles };
+  // the kept ground round it all (summit-ground.ts; ?summitground=0)
+  const kept = await createSummitGround(cut, env, q, (e, n, h) => inSummitClearing(e, n, h) || inFunicularClearing(e, n, h));
+  if (kept) group.add(kept);
+  group.userData.counts = { tower: b.pos.length / 9, steel: kit.triangles, mesh: infill.triangles, ground: kept?.userData.triangles ?? 0, ...steps };
   if (typeof location !== 'undefined' && location.pathname.startsWith('/lab/')) (globalThis as any).__summit = { counts: () => group.userData.counts, rt, rtOf };
   return { object: group };
 }

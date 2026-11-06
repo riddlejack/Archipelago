@@ -399,7 +399,7 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
       const funicular = createFunicular(cut, env, q);
       if (funicular) { ctx.world.add(funicular.object); funicular.mount(ctx); }
       // at its top: the Rudolfsturm, the Welterbeblick skywalk, the Panoramabrücke (summit.ts; ?summit=off)
-      const summit = q.get('town') !== '0' ? createSummit(cut, env, q) : null;
+      const summit = q.get('town') !== '0' ? await createSummit(cut, env, q) : null;
       if (summit) ctx.world.add(summit.object);
       // the land and lake beyond the slab, from inside it and low (far-shore.ts; ?farshore=0 the slab's edge)
       farShore = await createFarShore(cut, env, q);
