@@ -120,6 +120,11 @@ const RAIL_HAZE = 0.52;
  *  tier 4) is repainted only every few dozen px of scroll and keeps the old way: pale throughout. Behind `?wing=new`
  *  (the room is one Jack approved: without the switch it is as it was, pale throughout, to the pixel). */
 const WING_NEW = typeof location !== 'undefined' && new URLSearchParams(location.search).get('wing') === 'new';
+/** THE FIRST SCREEN'S CORNERS (November 6, 2026; bead site-87j, a taste call for Jack). On the first screen the
+ *  wings' highest tips show faintly at both lower corners under the cover (his frame arriving; he approved this front
+ *  on October 9). `?wings=low` starts the wings WINGS_LOW px lower, so the first screen is the cover alone. Default:
+ *  as approved. */
+const WINGS_LOW = typeof location !== 'undefined' && new URLSearchParams(location.search).get('wings') === 'low' ? 120 : 0;
 const RAIL_PAD = 24;
 const RAIL_RAMP = 160;
 /** Over the title's columns the cover's blades end this much of the elevation's window above the line of its last
@@ -511,7 +516,7 @@ export function romeFronds(ctx: LightContext): LightHandle {
       const yc = head.c1 - head.rail, yt = -TOP;
       const toTitle = right ? W - words[1] - 0.03 * U : words[0] - 0.03 * U; // from its edge to the title's columns
       // (its highest tips keep under the line the cover is whole to: nothing of it shows while the window is wholly cover)
-      const y0 = Math.max(yc - 0.27 * U, head.cd - head.rail + 0.13 * U), y1 = yt + 0.32 * U;
+      const y0 = Math.max(yc - 0.27 * U, head.cd - head.rail + 0.13 * U) + WINGS_LOW, y1 = yt + 0.32 * U;
       const n = Math.max(3, Math.round((y1 - y0) / (0.045 * U)));
       const sgn = right ? -1 : 1;
       for (let i = 0; i < n; i++) {
