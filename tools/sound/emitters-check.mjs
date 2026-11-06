@@ -185,7 +185,7 @@ if (!only || only.test('wyoming')) {
 }
 
 // ---- THE ZONES (November 6, 2026; scenes/zones.ts and each island's <island>-zones.ts): each island's bed laid by where
-// the eye is. Its start view against the bed as it was (?zones=off, within 2 dB: default-check holds it to -34..-23);
+// the eye is (?zones=on). Its start view against the bed as it was (the default, within 2 dB: default-check holds it to -34..-23);
 // then the eye put in each zone (the spots found in the island's own field, site/public/_sound/<island>-field.bin) and
 // the bed measured there (emitters off), and each layer's level read (window.__soundZones()).
 const fieldOf = (id) => {
@@ -209,8 +209,9 @@ const lay = (z, k) => z?.layers?.[k]?.g ?? 0;
 
 if (!only || only.test('zones-hallstatt')) {
   const id = 'high-places', F = fieldOf(id);
-  const old = await bedOf(`${id}&zones=off`);
-  const { b, ev } = await open(id, '&emitters=off');
+  // (the zones are opt-in, ?zones=on, until they pass; the bed as it was is the default)
+  const old = await bedOf(id);
+  const { b, ev } = await open(id, '&emitters=off&zones=on');
   await sleep(4000);
   const S0 = await measure(ev, 8), z0 = await zonesOf(ev, id);
   console.log(`hallstatt zones: start view ${r1(S0.I)} LUFS (the bed as it was ${r1(old)}); ${JSON.stringify(z0?.at)}`);
