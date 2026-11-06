@@ -5,8 +5,9 @@
 // wind of 4 m/s over the frozen lake, light snow, the ice far out booming now and then. The island's bed (his pick A)
 // as layers (scenes/zones.ts; the field: tools/sound/island-field.mjs, 1 m cells, the ice 35% of the cut, the canopy from
 // the pine at the vantage and the shore's scrub), the same synthesized wind and snow at the start view, and:
-// - THE WIND (the bed's): everywhere, the stronger out on the open ice (the fetch: up to 2 dB 40 m out) and with height,
-//   a little down in the shelter of the pine and the scrub.
+// - THE WIND (the bed's): everywhere, the stronger out on the open ice (the fetch: up to 2 dB 40 m out), a little down
+//   in the shelter of the pine and the scrub, and giving way with height to the wind of altitude (the whole no louder
+//   zoomed out than at the start view).
 // - THE SNOW AND THE SPINDRIFT (the bed's): the hiss of snow carried over the crust and the flakes landing: a sound of
 //   the ground, so the closer the ear is to the snow the louder (lying in it, 2 dB over the start view's 2.9 m; 10 m up,
 //   9 dB under; gone by 40 m), and more of it over the glare ice than in the scrub.
@@ -130,7 +131,9 @@ export function abiskoZones(m: Mix, kind: Kind = 'wind', bufs: Partial<Record<ke
       spreadAround(canopy, e.x, e.z, h, AZ.pineRings, AZ.pineWays, sp);
       const shelter = sp.amp * (1 - smooth(4, 20, h));
       air.placed = false;
-      air.level = AZ.wind * (0.94 + 0.18 * smooth(0, 40, out)) * (1 + 0.3 * smooth(10, 120, h)) * (1 - 0.15 * shelter);
+      // (with height the ice's gusts give way to the wind of altitude, the whole a little under the start view: zoomed
+      // out over the slab the island is farther, as the intro flight's far start is quieter)
+      air.level = AZ.wind * (0.94 + 0.18 * smooth(0, 40, out)) * (1 - 0.35 * smooth(15, 160, h)) * (1 - 0.15 * shelter);
       air.hz = 18000;
       // the snow: a sound of the ground (off the slab, the way off is as high)
       const hs = Math.max(h, at.off * 0.7);
