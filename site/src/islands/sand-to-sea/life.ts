@@ -56,8 +56,9 @@
 // opened without the film (the lab, another island's arrow) it is there from the first frame.
 //
 // SOUND. The moving cars and the cyclist are one source in ../touches/sources.ts, 'cape-traffic': items 0 to 7 the
-// cars (five by default; ?cars=), 8 the cyclist, each with its speed (m/s) and heading (radians from +z toward +x), written in the frame hook only
-// while a sound listens; an item is on while it is on the island, shown and not dissolved by the descent.
+// cars (five by default; ?cars=), 8 the cyclist, each with its speed (m/s) and heading (radians from +z toward +x),
+// written in the frame hook only while a sound listens; an item is on while it is on the island, shown and not
+// dissolved by the descent.
 //
 // Switches: ?traffic=off (the cars, parked and moving, and the cyclist), ?people=off, or ?touches=off; ?cars=<n> moving
 // cars (0 to 8); ?cyclist=<s> starts the cyclist that many seconds into his ride, ?lifeAt=<s> puts the life's own clock
@@ -682,6 +683,7 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     mesh.instanceMatrix.needsUpdate = true;
     mesh.computeBoundingSphere();
     mesh.name = 'cape life: parked cars';
+    m.name = mesh.name;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.renderOrder = ctx.order.ground;
@@ -734,6 +736,7 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     });
     const mesh = new THREE.Mesh(g, m);
     mesh.name = 'cape life: moving cars';
+    m.name = mesh.name;
     mesh.frustumCulled = false;
     mesh.castShadow = false;
     mesh.receiveShadow = true;
@@ -797,6 +800,7 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     });
     const mesh = new THREE.Mesh(g, m);
     mesh.name = 'cape life: the cyclist';
+    m.name = mesh.name;
     mesh.frustumCulled = false;
     mesh.castShadow = false;
     mesh.receiveShadow = true;
@@ -849,6 +853,7 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
       mesh.instanceMatrix.needsUpdate = true;
       mesh.computeBoundingSphere();
       mesh.name = 'cape life: people standing';
+      m.name = mesh.name;
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mesh.renderOrder = ctx.order.ground;
@@ -899,6 +904,7 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
       });
       const mesh = new THREE.Mesh(g, m);
       mesh.name = 'cape life: people strolling';
+      m.name = mesh.name;
       mesh.frustumCulled = false;
       mesh.castShadow = false;
       mesh.receiveShadow = true;
