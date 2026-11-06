@@ -29,7 +29,7 @@
 // 960 px): the still scene as a block.
 // Debug: the scene's own (?seq=<s>&at=<u>,<v>, ?worm=, ?t=, ?jp=, ...), ?tier=0..4, ?dunes=off (the slot's ground
 // alone), ?thumpercall=old (the prompt where it stood until October 16), ?thumpercall=sky (its run out with the scene's
-// sky, as from October 16 to 24), ?thumperhold=on (flung past, the prompt held for its reading time over whatever
+// sky, as from October 16 to 24), ?secondthumper=wait (a second thumper only once the sand has healed), ?thumperhold=on (flung past, the prompt held for its reading time over whatever
 // comes). window.__stsDunes has the state.
 import { governor } from '../../../components/room/governor';
 import { mountDuneScene, DUNE_WORDS, inkOn } from '../../lab/_sand-to-sea-cast';
@@ -291,6 +291,9 @@ if (room && slot && stage && host && q.get('dunes') !== 'off') {
     startU: desk ? undefined : 0.42,
     pixelRatio: () => TIER_DPR[Math.min(4, gov.tier)],
     clearLeft: () => (pinnedLayout ? G.left + 12 : 0),
+    // a second thumper once the worm has dived, the sand's heal overlapping it (site-5y1, November 6 2026: it waited
+    // about 18 s, the heal included, with only the cursor saying so); ?secondthumper=wait, after the heal as before
+    thumperInHeal: q.get('secondthumper') !== 'wait',
     // a click before the scene is whole plants nothing (read afresh: the scroll may have moved since the last frame)
     claim: () => {
       const y = window.scrollY;
