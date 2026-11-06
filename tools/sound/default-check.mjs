@@ -257,13 +257,20 @@ async function teamChecks(p) {
   // the ice and the dogs take off, we need them to make noises like dogs barking or yipping"): the island's burst of
   // barks and yips as it lunges, then its runners and paws across the strip (sound/team-start.ts roomTeamOff), heard as
   // the team's hovered voices are: in mix.ts's range for the visitor's sounds and at least 3 dB over the strip's bed
-  // (measured over 9 s: the stand moves on by itself, silently, after 14 s), the burst over its first 1.6 s.
+  // (measured over 9 s), the burst over its first 1.6 s. The bed is measured with the stand held (site-m1j9, November 6):
+  // the pointer rests on the musher, who only waves and is silent, and a figure under the pointer holds the stand as a
+  // poke does (_team.ts ALONE_S counts from the last poke and not at all while a figure is hovered), so a loaded machine's
+  // 9 s can no longer outlast the stand's 14 s and leave the team running before the scroll; then the pointer leaves the
+  // strip and the scroll sets it off. Since the take-off's lunge (site-xw2) the burst comes at its first frame, as before.
   await toTeam();
   await move(W * 0.5, H * 0.08);
   await waitFor(`window.__teamState().phase === 'stand' && window.__teamState().speed < 0.05`, 30000).catch(() => {});
+  const held = await hoverFigure('musher');
   await sleep(600);
   const bed9 = await measure(9);
   levels.push([p.name, 'the team standing, over 9 s', bed9]);
+  await move(W * 0.5, H * 0.08);
+  const stoodThrough = await ev(`window.__teamState().phase`);
   const n4 = (await toyLog()).length;
   await startCapture(7);
   await scroll(60);
@@ -272,7 +279,7 @@ async function teamChecks(p) {
   const burst = off.find((e) => e.kind === 'burst'), run = off.find((e) => e.kind === 'run');
   const Mb = burst && T ? toyM(T, [burst], 1.6) : -Infinity;
   levels.push([p.name, 'the take-off (its burst\'s 1.6 s)', T && { ...T, M: Mb }]);
-  check(p.name, 'the team set off by a scroll from its stand: barks and yips, then the runners and paws', !!burst && !!run, off.map((e) => `${e.kind} ${e.gain.toFixed(2)}`).join(', ') || `nothing played (${JSON.stringify(await ev('window.__teamState().phase'))})`);
+  check(p.name, 'the team set off by a scroll from its stand: barks and yips, then the runners and paws', !!burst && !!run, `${off.map((e) => `${e.kind} ${e.gain.toFixed(2)}`).join(', ') || `nothing played (${JSON.stringify(await ev('window.__teamState().phase'))})`}; the stand held by the musher hovered: ${held}, still standing after the bed: ${stoodThrough === 'stand'}`);
   check(p.name, 'the take-off heard as the team\'s other sounds are (its burst\'s loudest moment -32 to -19, at least 3 dB over the bed\'s over 9 s)', Mb >= -32 && Mb <= -19 && Mb - bed9.M >= 3 && T.peak < -1, `M ${Mb.toFixed(1)}, ${(Mb - bed9.M).toFixed(1)} dB over the bed (M ${bed9.M.toFixed(1)}); ${fmt(T)}`);
   // a debug address's repeated pokes (?poke=) are the page's, not the visitor's: silent
   await page.send('Page.navigate', { url: `${base}${p.url}?poke=dog6` });
