@@ -75,6 +75,8 @@ const SIDE_FADE: [number, number] = [2.5, 2.0];
 const FOOT_W = 0.095;
 /** A stride (one step) as a share of the body's height, at 1.2 m/s (scaled by speed^0.45). */
 const STRIDE = 0.39;
+/** A tread or a landing is at most this long, metres (the walk's longest is 4.01): a longer one is a mis-projected span (Walker). */
+const TREAD_MAX = 6;
 /** The stance's share of two steps (a foot is down for this much of the gait's cycle): in steps, either side of its time. */
 const STANCE = 0.62;
 
@@ -470,18 +472,23 @@ class Walker {
       const tl = Math.hypot(tx, tz) || 1;
       return { x: lerp(a[0], b[0], f), z: lerp(a[1], b[1], f), y, tx: tx / tl, tz: tz / tl };
     };
-    const lo = route.treads.length ? Math.min(...route.treads.map((t) => t[0])) : 1e9;
-    const hi = route.treads.length ? Math.max(...route.treads.map((t) => t[1])) : -1e9;
+    const flight = route.treads.filter((q) => q[1] - q[0] <= TREAD_MAX);
+    const lo = flight.length ? Math.min(...flight.map((t) => t[0])) : 1e9;
+    const hi = flight.length ? Math.max(...flight.map((t) => t[1])) : -1e9;
     const sideAt = (t: number) => {
       const d = Math.max(lo - SIDE_FADE[0] - t, t - hi - SIDE_FADE[0], 0);
       return party.side[k] * clamp(d / SIDE_FADE[1], 0, 1);
     };
-    const treadAt = (t: number) => route.treads.find((q) => t >= q[0] - 1e-3 && t <= q[1] + 1e-3);
+    // (a tread is a step or a landing, 4 m at the most: lookout-walk.json's loop has one from 133 to 356 m, its two ends
+    // projected onto the two passes by the top of the steps, which held its walker 2.1 m over 75 m of the ground path,
+    // walking over the heath with his shadow 2 m off his feet; pipeline/australia_lookout.py now projects the far end
+    // beside the near one. Without it the route's own heights hold: the deck's at its stations, the ground's off them.)
+    const treadAt = (t: number) => flight.find((q) => t >= q[0] - 1e-3 && t <= q[1] + 1e-3);
     // the key arcs: the ends, the stops, each tread's middle (a landing longer than 1.2 m takes strides of its own)
     const stride = STRIDE * rig.height * Math.pow(party.speed / 1.2, 0.45);
     const keys = new Set<number>([0, total]);
     for (const q of route.stops) keys.add(q.s);
-    for (const [a, b] of route.treads) {
+    for (const [a, b] of flight) {
       if (b - a < 1.2) keys.add((a + b) / 2);
       else {
         keys.add(a + 0.35);

@@ -107,7 +107,7 @@ from pathlib import Path
 
 import numpy as np
 from shapely.geometry import LineString, Point, Polygon, box
-from shapely.ops import unary_union
+from shapely.ops import substring, unary_union
 
 from . import paths
 from .island_australia import CUTS, M_LAT, VANTAGE, to_slab
@@ -996,7 +996,12 @@ def plan_walkers(g, V, b1, walk2, b2, walk4, walk5, flight, path_list, n1, u1, n
         for s0, s1, y in flight.treads:
             a = np.array([np.interp(s0, flight.s, flight.P[:, 0]), np.interp(s0, flight.s, flight.P[:, 1])]) + np.array([np.interp(s0, flight.s, Nf[:, 0]), np.interp(s0, flight.s, Nf[:, 1])]) * STEPS_SIDE
             b = np.array([np.interp(s1, flight.s, flight.P[:, 0]), np.interp(s1, flight.s, flight.P[:, 1])]) + np.array([np.interp(s1, flight.s, Nf[:, 0]), np.interp(s1, flight.s, Nf[:, 1])]) * STEPS_SIDE
-            ra, rb = line.project(Point(*a)), line.project(Point(*b))
+            # the far end on the same pass as the near one: the loop passes the top of the steps again on its way back,
+            # and projected alone that end took the return (route 2's top tread spanned 133 to 356 m, 222 m of it at the
+            # landing's height, so its walker went 2 m over the ground path; November 6)
+            ra = line.project(Point(*a))
+            w0 = max(0.0, ra - 12.0)
+            rb = w0 + substring(line, w0, min(line.length, ra + 12.0)).project(Point(*b))
             if line.distance(Point(*a)) < 0.3 and line.distance(Point(*b)) < 0.3:
                 tr.append([round(min(ra, rb), 3), round(max(ra, rb), 3), round(float(y), 3)])
         tr.sort()
