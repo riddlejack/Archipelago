@@ -17,14 +17,22 @@
 //  - Crowd barriers: white panels with an X lattice (-010, DSC_7159) along the central aisle and across the foot of
 //    the steps; heaps of olive branches about 1 m high behind them near the obelisk (-010).
 //  - The camera scaffold: galvanised tube, a platform with a two-rail guard, by the Braccio di Costantino (-003).
-//  - Two giant screens before the colonnade, and the grey press grandstand beside the north corridor (DSC_7159).
-//  - Two TV cameras on tripods, one on the scaffold's platform and one on the grandstand's top tier (TV_CAMERAS,
+//  - Two giant screens before the colonnade (DSC_7159).
+//  - The grey stand of seats on the roof of the north corridor, the Braccio di Costantino, behind its balustrade and
+//    its saints (ROOF_STAND, November 6; DSC_7159 from the dome: rows of grey seats along the corridor, facing the
+//    square, rising toward the outer wall, the façade's attic figures in front of its western end). Until November 6
+//    it stood on the paving beside the corridor, 16 by 8 m in five 0.8 m tiers, with the seated crowd inside it
+//    (Jack: "the platform ... has swallowed the crowd; they're inside of the blocks"; "I don't know if the steps were
+//    that high and that wide").
+//  - Two TV cameras on tripods, one on the scaffold's platform and one on a riser by the roof stand (TV_CAMERAS,
 //    November 6): the cameras the screens' broadcast is filmed from (broadcast.ts).
 //
-// ESTIMATED (not from a source): every placement off the axis (the screens', the scaffold's, the grandstand's, the
+// ESTIMATED (not from a source): every placement off the axis (the screens', the scaffold's, the roof stand's, the
 // heaps' and the obelisk's olives), the strips' widths (1.25 m grass, 2.55 m paths, 3 m up the middle), the saplings'
-// spacing (3 m), the potted shrubs' places, the barriers' panel (2.5 by 1.1 m), the screens' size (9 by 5 m on a 3 m stand), the grandstand's
-// (16 by 8 m in five tiers to 4 m), the hanging's (4.1 by 6.2 m, read from -001 against the shafts).
+// spacing (3 m), the potted shrubs' places, the barriers' panel (2.5 by 1.1 m), the screens' size (9 by 5 m on a 3 m stand), the roof
+// stand's (ROOF_STAND: its reach along the corridor read off DSC_7159 against the saints' bays, about five of them from
+// the façade; its eight rows 0.9 m deep and 0.35 m apart, on a deck 1.2 m over the roof, read off its shadows and tubes), the hanging's (4.1 by 6.2 m, read from -001
+// against the shafts).
 import { BoxGeometry, BufferAttribute, BufferGeometry, DataTexture, DoubleSide, InstancedMesh, LatheGeometry, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh as ThreeMesh, MeshStandardNodeMaterial, PlaneGeometry, RGBAFormat, SRGBColorSpace, UnsignedByteType, Vector2 } from 'three/webgpu';
 import { abs, attribute, color, float, floor, fract, fwidth, hash, max, min, mix, mod, mx_noise_float, positionGeometry, positionWorld, sin, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
 import { windTime } from './wind';
@@ -34,7 +42,7 @@ import { F as FACADE_F, FWD as FACADE_FWD } from './facade';
 import { FACADE_TO_WORLD } from './materials';
 import { FLOOR_Y, SLAB } from './frame';
 import { Mesh, box, matMul, matRotY, matTranslate, tube, type Mat4 } from './geom';
-import { OVAL_HALF, PLATFORM, groundY, standY } from './levels';
+import { OVAL_HALF, PLATFORM, groundY, rampY, standY } from './levels';
 import { addTrees, type Kind, type Stand, type TreesInfo } from './trees';
 import { POT_RIM, addRomeTrees, type RomeTreesInfo } from './plants';
 
@@ -71,17 +79,92 @@ export const SCREEN_FACE = { x0: -4.5, x1: 4.5, y0: 3.1, y1: 8.0, z: 0.09 } as c
 /** Screen k's own frame in the world (column-major). */
 export const screenFrame = (k: number): Mat4 => at(SCREENS[k].a, SCREENS[k].s, SCREENS[k].y, SCREENS[k].turn);
 
+/** THE ROOF STAND (November 6; the header): rows of seats on the north corridor's roof, which stands 15.3 m over the
+ *  side ramp's paving and rakes with it (basilica-front.ts CORRIDOR, levels.ts RAMP). DSC_7159 (from the dome; crop
+ *  x 1000-1560, y 2380-2860) shows a scaffold grandstand: a blue-grey stepped deck raised on tubes off the roof (the
+ *  tubes open under its western end), about eight rows of light grey seats along the corridor facing the square, a
+ *  walkway of the roof's own tile between its front and the balustrade, its back against the outer edge, an aisle with
+ *  a stair between blocks. Raised, its front row sees the sagrato over the 1.7 m balustrade (a seated eye 2.4 m over
+ *  the roof, 3 m behind it, clears it by 0.2 m toward the altar), as a stand on the bare roof could not.
+ *  The corridor's inner face (toward the square) and outer face as metres south at a point along (the map's corners,
+ *  basilica-front.ts); the stand in blocks `block` m long with `aisle` m between them from `a0` (by the façade) east
+ *  to `a1`; `rows` rows from `front` m behind the inner face, each `tread` deep and `rise` over the one before, the
+ *  first `step` over the roof; seats `pitch` m apart along a row. */
+export const ROOF_STAND = { a0: -193, a1: -149, block: 8, aisle: 1, rows: 8, front: 2.4, tread: 0.9, rise: 0.35, step: 1.2, roof: 15.3, pitch: 0.55 } as const;
+const lineS = (a: number, a0: number, s0: number, a1: number, s1: number): number => s0 + ((a - a0) * (s1 - s0)) / (a1 - a0);
+/** The north corridor's faces as metres south (its inner face toward the square, its outer face). */
+export const corridorNorth = (a: number): { inner: number; outer: number } => ({ inner: lineS(a, -87.83, -49.55, -196, -54.47), outer: lineS(a, -87.64, -59.91, -196, -65.39) });
+/** The corridor's roof over the world's zero at a point along (it rakes with the ramp, unheld). */
+export const corridorRoofY = (a: number): number => rampY(a) + ROOF_STAND.roof;
+/** The stand's blocks: each [west, east] along (west the façade's end, the higher roof). */
+export const roofBlocks = (): [number, number][] => {
+  const R = ROOF_STAND, out: [number, number][] = [];
+  for (let b0 = R.a0; b0 + 2 < R.a1; b0 += R.block + R.aisle) out.push([b0, Math.min(R.a1, b0 + R.block)]);
+  return out;
+};
+/** Row r's tread of the block [west, east]: its top (world y; level along the block, set at its higher west end) and
+ *  its south edge (toward the square, set at the block's middle). */
+export const roofRow = (west: number, east: number, r: number): { y: number; s: number } => ({
+  y: corridorRoofY(west) + ROOF_STAND.step + r * ROOF_STAND.rise,
+  s: corridorNorth((west + east) / 2).inner - ROOF_STAND.front - r * ROOF_STAND.tread,
+});
+/** Every seat of the stand: its middle (site along, south), its tread's top (world y), and whether someone sits in it
+ *  (a fixed share, hashed from the seat, so the dressing and the crowd agree: the dressing draws the empty seats, the
+ *  crowd its people in theirs; probe-crowd.ts). ?roofstand=empty leaves every seat empty. ESTIMATED: the share (about
+ *  two in three; the guests and the press at a Mass the square has filled; DSC_7159, the day after, has it empty). */
+export const ROOF_TAKEN = typeof location !== 'undefined' && new URLSearchParams(location.search).get('roofstand') === 'empty' ? 0 : 0.65;
+export function roofSeats(): { a: number; s: number; y: number; taken: boolean }[] {
+  const R = ROOF_STAND, out: { a: number; s: number; y: number; taken: boolean }[] = [];
+  for (const [west, east] of roofBlocks()) {
+    const n = Math.floor((east - west - 0.5) / R.pitch), a0 = (west + east) / 2 - ((n - 1) * R.pitch) / 2;
+    for (let r = 0; r < R.rows; r++) {
+      const row = roofRow(west, east, r);
+      for (let i = 0; i < n; i++) {
+        const a = a0 + i * R.pitch;
+        const h = Math.sin(a * 12.9898 + r * 78.233) * 43758.5453;
+        out.push({ a, s: row.s - 0.55, y: row.y, taken: h - Math.floor(h) < ROOF_TAKEN });
+      }
+    }
+  }
+  return out;
+}
+/** The broadcast camera's riser on the roof's walkway, east of the stand, in the bay between two saints (their pairs
+ *  stand every 9.84 m along the balustrade, at -137.0 and -146.9; basilica-front.ts), so its lens clears the
+ *  balustrade and looks between the figures at any of its subjects: its middle (along, south) and its deck over the
+ *  roof. ESTIMATED: all of it (a common TV riser, 1.6 m square and 1.2 m high). */
+export const ROOF_RISER = { a: -142, s: corridorNorth(-142).inner - 1.1, half: 0.8, deck: 1.2 } as const;
+
+/** Where the crowd keeps clear of the dressing on the paving (probe-crowd.ts): oriented rectangles, site metres, about
+ *  a centre (a, s) turned `yaw` degrees as `at` turns things, half-sizes `hx` (the local x, north at yaw 0) and `hz`
+ *  (east). The scaffold's 3 by 3 m (with its tubes' feet), and each screen's frame on its legs. */
+export const DRESS_CLEAR: readonly { a: number; s: number; yaw: number; hx: number; hz: number }[] = [
+  { a: -125 + 1.5, s: -40 - 1.5, yaw: 0, hx: 1.75, hz: 1.75 },
+  ...SCREENS.map((sc) => ({ a: sc.a, s: sc.s, yaw: sc.turn, hx: 4.95, hz: 0.6 })),
+];
+/** Whether the paving point (a, s) is clear of the dressing by `pad` metres. */
+export function dressClear(a: number, s: number, pad: number): boolean {
+  for (const r of DRESS_CLEAR) {
+    // the point in the piece's own frame: world x is X0 - s, z is a + Z0, so the offset is (r.s - s, a - r.a)
+    const wx = r.s - s, wz = a - r.a, c = Math.cos(r.yaw * RAD), sn = Math.sin(r.yaw * RAD);
+    const lx = wx * c - wz * sn, lz = wx * sn + wz * c;
+    if (Math.abs(lx) < r.hx + pad && Math.abs(lz) < r.hz + pad) return false;
+  }
+  return true;
+}
+
 /** THE TV CAMERAS (November 6, the screens' broadcast: broadcast.ts). At a papal Mass the giant screens carry the
  *  Vatican's live pictures, from cameras round the square. Two stand here, each a modest broadcast camera (a box body,
  *  a zoom lens with its hood, a viewfinder, a handle, a pan bar) on a fluid head and a tripod, at their true size in
  *  plain materials: one on the camera scaffold by the Braccio di Costantino (his -003), in the platform's corner toward
- *  the altar; one on the press grandstand's top tier (DSC_7159), toward the aisle. Each station: the head's pivot
+ *  the altar; one on the top row of the stand on the north corridor's roof (DSC_7159; ROOF_STAND), toward the aisle.
+ *  Each station: the head's pivot
  *  (site along, south; the floor it stands on, world metres) and what it rests aimed at (world). The head turns to
  *  its shot while that camera is on air (broadcast.ts); it casts no shadow (the slab's map is drawn once), the
  *  tripod does. ESTIMATED: the stations, every size (a shoulder-height head, 1.3 m over the floor). */
 export const TV_CAMERAS = [
   { a: -125 + 0.75, s: -40 - 0.75, floor: groundY(-125, -40) + 2.42, rest: [0, 10.5, ALTAR_A + Z0] as [number, number, number] },
-  { a: -93, s: -45.15, floor: groundY(-96, -38) + 4.0, rest: [0, 2.5, -93 + Z0] as [number, number, number] },
+  // (on its riser on the north corridor's roof, beside the stand, toward the aisle: November 6, the stand moved there)
+  { a: ROOF_RISER.a, s: ROOF_RISER.s, floor: corridorRoofY(ROOF_RISER.a) + ROOF_RISER.deck, rest: [0, 2.5, -105 + Z0] as [number, number, number] },
 ];
 /** The head's pivot over the floor, and the lens's front in the head's own frame (x across, y up, z along the lens). */
 export const TV_HEAD = { pivot: 1.3, lens: [0, 0.12, 0.62] as [number, number, number] };
@@ -450,7 +533,7 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
     put(part('steel'), m, at(a, s, y));
   }
 
-  // the TV cameras on their tripods: on the scaffold's platform and on the grandstand's top tier (TV_CAMERAS)
+  // the TV cameras on their tripods: on the scaffold's platform and on the roof's riser (TV_CAMERAS)
   const headGeo = cameraHead(), headMat = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.15 });
   const cameras: TvCamera[] = TV_CAMERAS.map((c, k) => {
     const x = X0 - c.s, z = c.a + Z0;
@@ -478,11 +561,40 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
     put(part('screen'), face, screenFrame(k));
   });
 
-  // the grey press grandstand beside the north corridor, five tiers rising away from the axis
+  // the grey stand of seats on the north corridor's roof (ROOF_STAND), block by block: each row a grey tread stepped
+  // up toward the outer wall and a line of light seats at its back, facing the square. A block's mass reaches down to
+  // the roof at its lower, eastern end (the roof rakes 0.37 m over a block; the rest is inside the corridor's roof).
   {
-    const a0 = -88, a1 = -104, s0 = -38, y = g((a0 + a1) / 2, s0);
-    for (let k = 0; k < 5; k++) part('stand').add(sbox(a0, a1, s0 - 1.6 * k, s0 - 1.6 * (k + 1), y, y + 0.8 * (k + 1)));
-    part('stand').add(sbox(a0, a1, s0 - 7.9, s0 - 8.0, y + 4, y + 5.1));
+    const R = ROOF_STAND;
+    for (const [west, east] of roofBlocks()) {
+      const base = corridorRoofY(east) - 0.05;
+      for (let r = 0; r < R.rows; r++) {
+        const { y: top, s: s0 } = roofRow(west, east, r);
+        part('stand').add(sbox(east, west, s0, s0 - R.tread, base, top));
+      }
+      // a rail along its back, a post every 2 m
+      const last = roofRow(west, east, R.rows - 1), sBack = last.s - R.tread + 0.05;
+      part('steel').add(sbox(east, west, sBack, sBack - 0.05, last.y + 1.0, last.y + 1.05));
+      for (let a = west; a <= east + 0.01; a += (east - west) / 4) part('steel').add(sbox(a - 0.025, a + 0.025, sBack, sBack - 0.05, last.y, last.y + 1.0));
+    }
+    // the empty seats, one by one (a taken seat is the crowd's: its chair comes with its sitter, probe-crowd.ts): a
+    // light grey moulded pan and back, facing the square
+    for (const q of roofSeats()) {
+      if (q.taken) continue;
+      part('seat').add(sbox(q.a - 0.22, q.a + 0.22, q.s + 0.22, q.s - 0.2, q.y + 0.4, q.y + 0.45));
+      part('seat').add(sbox(q.a - 0.21, q.a + 0.21, q.s - 0.2, q.s - 0.25, q.y + 0.45, q.y + 0.82));
+    }
+    // the broadcast camera's riser on the walkway (ROOF_RISER), a deck on four legs with a rail on three sides
+    {
+      const K = ROOF_RISER, y0 = corridorRoofY(K.a) - 0.02, y1 = corridorRoofY(K.a) + K.deck;
+      part('stand').add(sbox(K.a - K.half, K.a + K.half, K.s + K.half, K.s - K.half, y1 - 0.12, y1));
+      for (const [da, ds] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
+        const a = K.a + da * (K.half - 0.05), s = K.s + ds * (K.half - 0.05);
+        part('steel').add(sbox(a - 0.03, a + 0.03, s - 0.03, s + 0.03, y0, y1 + 1.0));
+      }
+      part('steel').add(sbox(K.a - K.half, K.a + K.half, K.s - K.half + 0.02, K.s - K.half + 0.07, y1 + 0.95, y1 + 1.0));
+      for (const da of [-1, 1]) part('steel').add(sbox(K.a + da * K.half - 0.025, K.a + da * K.half + 0.025, K.s - K.half, K.s + K.half, y1 + 0.95, y1 + 1.0));
+    }
   }
 
   const MATS: Record<string, { color: number; roughness: number; metalness?: number; emissive?: number }> = {
@@ -496,7 +608,9 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
     steel: { color: 0xa2a6a8, roughness: 0.45, metalness: 0.65 },
     frame: { color: 0x1e2023, roughness: 0.6 },
     screen: { color: 0x10151c, roughness: 0.25, emissive: 0x1a2532 },
-    stand: { color: 0x8c8f92, roughness: 0.8 },
+    // the roof stand's deck blue-grey and its seats light grey, as DSC_7159 has them (its rails are the steel tube's)
+    stand: { color: 0x7d8792, roughness: 0.8 },
+    seat: { color: 0xc6c9cb, roughness: 0.6 },
   };
   const pieces: Record<string, number> = {};
   let triangles = 0;

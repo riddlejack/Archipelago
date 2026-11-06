@@ -12,12 +12,13 @@
 //          the steps (followed up them, and standing at the dais), and once the column standing up the steps;
 //   wide   high on the axis's line beyond the square's mouth (off the island, 28 m south of the axis so the obelisk
 //          stands right of the aisle and not over the altar), the square up to the sagrato and the façade, a slow push;
-//   close  the press grandstand's camera (TV_CAMERAS[1], DSC_7159's grandstand), a long lens on the cardinals in the
+//   close  the roof camera (TV_CAMERAS[1]: on its riser by the stand on the north corridor's roof, DSC_7159, 20 m up
+//          and 53 m north of the axis, looking between the saints over the balustrade), a long lens on the cardinals in the
 //          aisle (the first rank of them still on the paving), or on the head of the procession before they reach it,
 //          followed as they walk, a little room ahead of them.
 // What a shot holds is chosen as it comes on air and kept through it; its framing is then a smooth function of the
 // clock (a slow push, a follow at the column's walk: about a degree a second at most). No words, no logos. The camera
-// on air turns its head to its shot (the scaffold's and the grandstand's).
+// on air turns its head to its shot (the scaffold's and the roof's).
 //
 // THE PICTURE. PICTURE pixels (the screens' 9 by 4.9 m in proportion), scene-linear in a half-float target with four
 // samples and its mips, drawn with the frame's own lights and sky. Shown on each screen's face (a plane just over the
@@ -289,7 +290,7 @@ export function addBroadcast(ctx: IslandContext, dress: DressInfo, crowd: CrowdI
   /** Site along of rank r's middle now. */
   const along = (r: number): number => proc.rank(r)[2] - Z0;
   /** The close's subject for a shot that started with the column so: the first rank of cardinals on the aisle's paving
-   *  within the grandstand camera's reach (50 to 122 m west of the obelisk; it stands at 93), else the head, else the
+   *  within the roof camera's reach (50 to 122 m west of the obelisk; it stands at 142, 53 m north), else the head, else the
    *  last rank. */
   const subjectFor = (): number => {
     for (let r = proc.firstCardinal; r < proc.ranks; r += 3) {

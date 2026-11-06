@@ -129,7 +129,7 @@ import { AXIS_BEARING, SLAB, site } from './frame';
 import { buildFronds } from './fronds';
 import { Mesh, box, lathe, type V3 } from './geom';
 import { PLATFORM, groundY, standY } from './levels';
-import { ALTAR_A } from './square-dress';
+import { ALTAR_A, dressClear, roofSeats } from './square-dress';
 import { OVAL } from './published';
 import { FOUNTAINS } from './square';
 import { MAP_BOLLARDS, MAP_LAMPS } from './square-map';
@@ -267,7 +267,7 @@ function seatOk(a: number, s: number): boolean {
   const oval = inOval(a, s, MARGIN) && Math.hypot(a, s) > RING && awayFromFountains(a, s);
   // the straight square from the foot of the steps (levels.ts PLATFORM.east, surveyed) to the oval
   const retta = a <= -79 && a >= PLATFORM.east + 1 && s > northFace(a) + 3 && s < southFace(a) - 3;
-  return (oval || retta) && clear(a, s, 0.4) && awayFromJack(a, s);
+  return (oval || retta) && clear(a, s, 0.4) && dressClear(a, s, 0.45) && awayFromJack(a, s);
 }
 /** The standing crowd: a jittered hexagonal lattice HEX metres apart (about three people a square metre where every
  *  place is kept: shoulder to shoulder, as his -009 has them by the seats and the fountains), each place kept by the
@@ -486,7 +486,8 @@ export function layout(people = 0, seed = 413): { who: Who[]; seats: number; sea
       if (Math.hypot(ja - FOUNTAINS.maderno[0], js - FOUNTAINS.maderno[1]) < 8.5 || Math.hypot(ja - FOUNTAINS.bernini[0], js - FOUNTAINS.bernini[1]) < 8.5) continue;
       // the procession's aisle: up the axis to the steps, and east of the ring where the column waits
       if (Math.abs(js) < (ja < -2.5 ? AISLE : 2.4) && ja < 64) continue;
-      if (!clear(ja, js, 0.3)) continue;
+      // (and of the dressing on the paving: the scaffold, the screens' frames; square-dress.ts DRESS_CLEAR)
+      if (!clear(ja, js, 0.3) || !dressClear(ja, js, 0.35)) continue;
       let f: number;
       if (ja > -2.5) f = EAST(ja);
       else {
@@ -511,7 +512,16 @@ export function layout(people = 0, seed = 413): { who: Who[]; seats: number; sea
     who.push(dress({ a, s, y: groundY(a, s), yaw, pose: 0 }));
     standing++;
   }
-  return { who, seats: seats.length, seated, standing, clergy, phones };
+  // the guests and the press in the stand on the north corridor's roof (square-dress.ts ROOF_STAND): a chair and its
+  // sitter in each taken seat, facing the square (+s is the world's -x: yaw -90 degrees). Last, so the square's crowd
+  // draws the same lots as before the stand moved there.
+  const roof = roofSeats();
+  for (const q of roof) {
+    if (!q.taken) continue;
+    who.push(dress({ a: q.a, s: q.s, y: q.y, yaw: -Math.PI / 2, pose: 1 }));
+    seated++;
+  }
+  return { who, seats: seats.length + roof.length, seated, standing, clergy, phones };
 }
 
 // --- the chairs and the hats (the people themselves are people.ts's) -----------------------------------------------------
