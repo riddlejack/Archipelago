@@ -185,10 +185,12 @@ export function islandSound(m: Mix, id: string, env: SceneEnv, make: (m: Mix, en
   };
 }
 
-/** The intro's film, as far as it has played (0..1), or null when none is on the page. intro.ts lays the film as the
- *  one video in its layer (a div with data-intro); a film whose length is not known yet counts as at its start. */
+/** The intro's film, as far as it has played (0..1), or null when none is on the page. intro.ts lays the film in its
+ *  layer (a div with data-intro); while it steps down to a lighter film (THE STEP) two are there, the playing one
+ *  read. A film whose length is not known yet counts as at its start. */
 function introProgress(): number | null {
-  const v = document.querySelector<HTMLVideoElement>('div[data-intro] video');
+  const vs = Array.from(document.querySelectorAll<HTMLVideoElement>('div[data-intro] video'));
+  const v = vs.find((x) => !x.paused) ?? vs[0];
   if (!v) return null;
   return Number.isFinite(v.duration) && v.duration > 0 ? v.currentTime / v.duration : 0;
 }

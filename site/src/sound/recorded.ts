@@ -64,6 +64,17 @@ function seamless(ctx: BaseAudioContext, buf: AudioBuffer, fade: number): AudioB
   return out;
 }
 
+/** Make recordings' seamless loops ahead of loopRecording (which then finds them made), one recording a task, so a
+ *  set of them does not hold the page's main thread at once (November 5: Wyoming's five, made in one task when they
+ *  had decoded, held it about 260 ms, a freeze at the intro's hand-over). `fade` as loopRecording's. */
+export async function warmLoops(ctx: BaseAudioContext, bufs: (AudioBuffer | null | undefined)[], fade = 1.5): Promise<void> {
+  for (const b of bufs) {
+    if (!b) continue;
+    seamless(ctx, b, fade);
+    await new Promise((r) => setTimeout(r, 0));
+  }
+}
+
 export interface LoopOpts { rms?: number; fade?: number; offset?: number; rate?: number; when?: number }
 /** A recording as a bed's layer: looped seamlessly, levelled to `rms` (each recording arrives at one loudness, so the
  *  scene's mix alone sets how loud it is), from `offset` seconds in. Returns the source and its output gain (silent

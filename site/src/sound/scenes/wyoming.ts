@@ -14,7 +14,7 @@
 // The islands page polls the eye ten times a second (handle.pose()); the levels glide.
 import type { SceneEnv } from '../index';
 import type { Mix } from '../mix';
-import { loopRecording, recording, soundData } from '../recorded';
+import { loopRecording, recording, soundData, warmLoops } from '../recorded';
 import { gainNode } from '../synth';
 
 /** The field's lattice (wyoming_field.py): the cut's south-west corner, 4 m, 176 a side, five channels. */
@@ -157,10 +157,13 @@ export function wyomingIsland(m: Mix, env: SceneEnv) {
   void Promise.all([
     soundData(FIELD.file),
     ...(Object.entries(set) as [WyomingLayer, string][]).map(async ([k, f]) => [k, await recording(m.ctx, f)] as const),
-  ]).then(([field, ...recs]) => {
+  ]).then(async ([field, ...recs]) => {
     const bufs: Partial<Record<WyomingLayer, AudioBuffer>> = {};
     for (const [k, b] of recs as (readonly [WyomingLayer, AudioBuffer | null])[]) if (b) bufs[k] = b;
     if (stopped || !field || !Object.keys(bufs).length) return;
+    // the five loops made one a task (about 50 ms each), not 260 ms at once (recorded.ts warmLoops)
+    await warmLoops(m.ctx, Object.values(bufs));
+    if (stopped) return;
     const f = field as Uint8Array;
     bed = wyomingBed(m, bufs, { level, gains });
     // debug: window.__wyomingSound.last() is the eye's place in the field and the layers' levels at the last poll

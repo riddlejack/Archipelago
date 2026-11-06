@@ -8,7 +8,7 @@
 // - the fire and the foot: the evening's wind, quieter (no fire's crackle: no recording of one yet).
 import type { Scene, SceneEnv } from '../index';
 import { placeMix, type Mix } from '../mix';
-import { recording } from '../recorded';
+import { recording, warmLoops } from '../recorded';
 import { every, shareOf } from './passages';
 import { WYOMING_DEFAULT, WYOMING_SETS, wyomingBed, type Levels, type WyomingLayer } from './wyoming';
 
@@ -43,10 +43,13 @@ export default function wyomingRoomScene(m: Mix, env: SceneEnv): Scene {
   let bed: ReturnType<typeof wyomingBed> | null = null;
   let stopped = false, stopPoll = () => {};
   let last: Levels | null = null;
-  void Promise.all((Object.entries(files) as [WyomingLayer, string][]).map(async ([k, f]) => [k, await recording(m.ctx, f)] as const)).then((recs) => {
+  void Promise.all((Object.entries(files) as [WyomingLayer, string][]).map(async ([k, f]) => [k, await recording(m.ctx, f)] as const)).then(async (recs) => {
     const bufs: Partial<Record<WyomingLayer, AudioBuffer>> = {};
     for (const [k, b] of recs) if (b) bufs[k] = b;
     if (stopped || !Object.keys(bufs).length) return;
+    // the five loops made one a task, not all at once (recorded.ts warmLoops)
+    await warmLoops(m.ctx, Object.values(bufs));
+    if (stopped) return;
     bed = wyomingBed(m, bufs, { gains, fadeIn: 2, tau: 0.6 });
     const room = document.querySelector('.room[data-room="wyoming"]') ?? document;
     const els = WYOMING_SECTIONS.map((id) => [id, room.querySelector(`#${id}`)] as const);
