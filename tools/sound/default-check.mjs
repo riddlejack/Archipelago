@@ -458,7 +458,14 @@ async function findWater() {
 
 // 4. the first touch is heard: the click that starts the sound is a stone in the lake, heard whole (a stone alone
 //    renders at a loudest momentary of -36 LUFS, peak -10 dBTP: samples.ts level-touch-elevation-stone; before the
-//    master came up at once for a waiting touch, it played under the start's fade, at -38 and peak -26)
+//    master came up at once for a waiting touch, it played under the start's fade, at -38 and peak -26).
+//    Changed November 6: the check asked for a capture's peak over -20 dBTP, and from November 5's shore on that was
+//    the leafy shore's own (on 8818e993: M max -26.3, peak -16.3, three runs), whatever the stone did. With the shore
+//    quiet the stone sets the capture again, and it varies with how much of its onset lands in the tap, which joins the
+//    mix only once the context runs, a beat after the page has played the stone (seven runs on 1e48de2c's build: M max
+//    -35.0 to -38.5, peak -18.6 to -25.7, every one with the stone played). So the fade is checked where it is made:
+//    the master's gain 80 ms after the context runs is whole (it comes up in 15 ms for a waiting touch, over 0.35 s
+//    otherwise: about 0.23 by then), the stone was played (a cue), and the capture is heard (M over -40).
 if (!only || only.test('first touch')) {
   await page.send('Page.navigate', { url: `${base}/photography/elevation/` });
   await waitFor(`document.readyState === 'complete' && !!document.querySelector('.sound-toggle') && !!window.__sound && window.__sound.state().ctx === 'suspended'`, 60000).catch(() => {});
@@ -467,11 +474,13 @@ if (!only || only.test('first touch')) {
   const s0 = await state();
   if (!water) check('first touch', 'water found under the pointer', false);
   else {
+    await ev(`(() => { const m = window.__sound.mix(), c = m.ctx; window.__gainAt = new Promise((r) => { const f = () => { if (c.state === 'running') { c.removeEventListener('statechange', f); setTimeout(() => r(m.master.gain.value), 80); } }; c.addEventListener('statechange', f); }); return true; })()`);
     await startCapture(2);
     await click(water[0], water[1]);
     const L = await endCapture();
     const s1 = await state();
-    check('first touch', "Elevation's first click, a stone in the water, starts the sound and is heard", s0.ctx === 'suspended' && s1.ctx === 'running' && L && L.M > -40 && L.peak > -20, `${fmt(L)}; cues ${s1.cues}, before ${JSON.stringify({ ctx: s0.ctx, queued: s0.queued })}`);
+    const g = await ev('window.__gainAt');
+    check('first touch', "Elevation's first click, a stone in the water, starts the sound and is heard, the master up at once", s0.ctx === 'suspended' && s1.ctx === 'running' && s1.cues > 0 && g > 0.9 && L && L.M > -40, `${fmt(L)}; master ${Number(g).toFixed(2)} at 80 ms; cues ${s1.cues}, before ${JSON.stringify({ ctx: s0.ctx, queued: s0.queued })}`);
   }
 }
 
