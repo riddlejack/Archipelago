@@ -27,13 +27,14 @@ import { BEND_POSE } from '../../../islands/wyoming/bend';
 
 /** (site-jjr) the air over the river under the rail (_air.ts): its blur (px) and its veil (the day's pale, alpha) */
 const AIR_BLUR = 16, AIR_VEIL = 0.2;
-/** (site-jjr) water deeper than this (m) under the rail's words' column is the river's open water: the air comes in
- *  where it shallows past it toward the bar, and ends AIR_PAST px past the last wet row (the trail holds from there) */
-const AIR_DEEP = 1.2, AIR_PAST = 90;
-/** (site-jjr) the air is whole this far (px) above where the water shallows past AIR_DEEP: at 2000 x 1200 the top block
- *  ("Wyoming", the way back) stood in its fade at scroll 1,500 and fell to 2.4 to 3.3:1 (the lead's sweep); over the deep
- *  water above, the veiled blur holds the dark ink by itself. ?railairLead= */
-const AIR_LEAD = 240;
+/** (site-jjr) the air ends AIR_PAST px past the river's last wet row under the rail's words (the trail holds from there) */
+const AIR_PAST = 90;
+/** (site-jjr) the air is whole from this far (px) above the river's first wet row under the rail's words' column. With
+ *  the air whole only from where the water shallows past AIR_DEEP, the top block ("Wyoming", the way back) stood in
+ *  its fade over open water at 2000 x 1200, whose glints and dark (relative luminance 0.07 to 0.69 under one line)
+ *  no ink holds: 1.2 to 3.3:1 at scroll 1,200 to 1,500 (the lead's sweep). The fade now lies over the bank above the
+ *  river; over the whole river and the bar the veiled blur holds the dark ink. ?railairLead= */
+const AIR_LEAD = 40;
 /** how long the caption must name a photograph before the sun path goes to its hour, ms */
 const SETTLE_MS = 450;
 /** (site-t3z) the fire's cue under its foot, CSS px: the ring's front (0.8 m x 100 px/m x sin 45°, 57 px) and a gap */
@@ -377,7 +378,7 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
       if (!inks) return;
       let riverEnd = Infinity;
       // (site-jjr, November 6, 2026) THE AIR OVER THE BAR (_air.ts): from where the water under the rail's words'
-      // column shallows past AIR_DEEP to just past its last wet row (the earliest and the latest across the column,
+      // column first wets (less AIR_LEAD) to just past its last wet row (the earliest and the latest across the column,
       // the waterline runs obliquely), and every line over it takes the dark ink (a point under the air does not
       // count as water, below). ?railair=0: none, as before.
       let air: Air | null = null;
@@ -385,9 +386,9 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
         let y0 = Infinity, y1 = -Infinity;
         for (let i = 0; i <= 6; i++) {
           const x = words.left + ((words.right - words.left) * i) / 6;
-          let deepY = -Infinity, wetY = -Infinity;
-          for (let y = 0; y < 6000; y += 8) { const d = river.at(x, y).depth; if (d > AIR_DEEP) deepY = y; if (d > 0) wetY = y; }
-          if (wetY > 0) { y0 = Math.min(y0, deepY > 0 ? deepY : 0); y1 = Math.max(y1, wetY); }
+          let firstY = Infinity, wetY = -Infinity;
+          for (let y = 0; y < 6000; y += 8) { const d = river.at(x, y).depth; if (d > 0) { wetY = y; if (y < firstY) firstY = y; } }
+          if (wetY > 0) { y0 = Math.min(y0, firstY); y1 = Math.max(y1, wetY); }
         }
         if (Number.isFinite(y0) && Number.isFinite(y1) && y1 > y0) {
           const n = (k: string, d: number): number => (q.has(k) && Number.isFinite(Number(q.get(k))) ? Number(q.get(k)) : d);
