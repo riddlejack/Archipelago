@@ -225,10 +225,11 @@ function farIce(c: BaseAudioContext, f: Field, l: ZoneLayer, wet: AudioNode, eve
 }
 
 /** The visitor's crack heard from where the click landed (the design 1.3: `10 -> 400 m, -6`, floored so a far click
- *  still answers): the level by the distance from the ear (full within CRACK.r0, 20 m, the start view's ice at hand; -6 dB a
- *  doubling past it, never under CRACK.floorDb; up to nearDb over within `near` m), panned by its bearing off the view
- *  (it was by the click's place across the window). */
-export const CRACK = { r0: 20, floorDb: -14, near: 8, nearDb: 2 };
+ *  still answers): the level by the distance from the ear (full within CRACK.r0, 20 m, the start view's ice at hand, at
+ *  the level it always had; -6 dB a doubling past it, never under CRACK.floorDb; nearDb over within `near` m, 0 since
+ *  its 2 dB brought the crack's tail within 2 dB of the team it sends: default-check), panned by its bearing off the
+ *  view (it was by the click's place across the window). */
+export const CRACK = { r0: 20, floorDb: -14, near: 8, nearDb: 0 };
 export function abiskoCrack(e: Ear, x: number, y: number, z: number): { gain: number; pan: number; d: number } {
   const P: Placed = { d: 0, pan: 0, behind: 0 };
   placeAt(e, x, y, z, P);
