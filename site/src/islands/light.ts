@@ -173,7 +173,7 @@ export interface IslandLight {
   invalidate: () => void;
   /** This frame's moving casters (types.ts, LIGHT: ctx.shadows.moving), given each frame after update and before the
    *  scene's pass. */
-  moving: (list: readonly Object3D[]) => void;
+  moving: (list: readonly Object3D[], bias?: MovingBias) => void;
   /** Draw every near map in the next frame whatever the view, where it stands (engine.ts, the reveal's compile):
    *  its casters' shadow pipelines are made then, unseen, with the rest. A map not in force is drawn there and not
    *  read (its `on` is 0); one in force is drawn as it is. Three makes a caster's shadow shader once per map, not once
@@ -459,6 +459,11 @@ class Movers {
   readonly count = { slab: 0, near: 0, own: 0, moved: 0, reach: [0, 0, 0, 0, 0, 0], side: 0 };
 }
 
+/** The movers' own map's least depth bias and its normal bias, metres (types.ts, ctx.shadows.movingBias). */
+export interface MovingBias { depth: number; normal: number }
+/** a texel's depth bias, no normal bias: the map as Abisko's team has had it */
+const NO_BIAS: MovingBias = { depth: 0, normal: 0 };
+
 /** The movers' own map's size, texels: about a centimetre and a quarter a texel on a box round Abisko's team (24 m). */
 const MOVERS_SIZE = 2048; // NEAR_SIZE: a layer of the near maps' array
 
@@ -585,6 +590,8 @@ const SUN_GATE = typeof location === 'undefined' || new URLSearchParams(location
 const SEARCH_OFF = typeof location !== 'undefined' && new URLSearchParams(location.search).get('shadowsearch') === 'off';
 /** Lab: ?sunhoist=off takes the derivatives inside the gate's branch (the specks along the terminators, measured). */
 const HOIST_OFF = typeof location !== 'undefined' && new URLSearchParams(location.search).get('sunhoist') === 'off';
+/** Lab: ?ownlayer=old, the movers' own map as it was before November 6 (no shadow layer on its camera). */
+const OWN_OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('ownlayer') === 'old';
 function standardLit(m: unknown): boolean {
   const mat = m as { type?: string } | null;
   if (!mat || Object.prototype.hasOwnProperty.call(mat, 'setupLightingModel')) return false;
@@ -858,6 +865,12 @@ export function makeLight(
   ownShadow.needsUpdate = false;
   ownShadow.bias = 0;
   ownShadow.normalBias = 0;
+  // The shadow layer, as the sun's and the near maps' cameras have it. three draws a shadow camera that has only layer 0
+  // with the frame camera's layers instead (ShadowNode.updateShadow), and the frame's first draw that uses the sun need
+  // not be the eye's: on Australia it is likely the half water's camera, on HALF_LAYER alone, so the walkers (layer 0)
+  // were left out of their own map and cast nothing (australia-polish, November 6; seen: the deck's walkers shadowless,
+  // and with the layer their shadows on the boards; Abisko's team as it was, measured). Lab: ?ownlayer=old, as before.
+  if (!OWN_OLD) ownShadow.camera.layers.enable(SHADOW_LAYER);
   ownShadow.mapSize.set(MOVERS_SIZE, MOVERS_SIZE);
   const ownTexelM = uniform(1);
   const ownSteepest = uniform(0);
@@ -1177,6 +1190,8 @@ export function makeLight(
   /** its layer never drawn yet: the first draw of a layer comes out empty (fresh, above), so drawn again next frame */
   let ownFresh = true;
   let ownAgain = false;
+  /** the movers' own map's least depth bias and normal bias, metres: the island's (moving's second argument) */
+  let ownBias: MovingBias = NO_BIAS;
   const placeOwn = (b: Box3): void => {
     ownLight.target.position.set(0, centreY, 0);
     ownLight.position.set(0, centreY, 0).addScaledVector(direction, lightReach);
@@ -1196,7 +1211,9 @@ export function makeLight(
     cam.far = camFar;
     cam.updateProjectionMatrix();
     const range = camFar - camNear;
-    ownShadow.bias = tx / range;
+    // a texel's depth bias, or the island's floor if more, and its normal bias (ctx.shadows.movingBias, types.ts)
+    ownShadow.bias = Math.max(tx, ownBias.depth) / range;
+    ownShadow.normalBias = ownBias.normal;
     ownSteepest.value = (tx * 4) / range;
     ownTexelM.value = tx;
     ownShadow.updateMatrices(ownLight);
@@ -1209,7 +1226,8 @@ export function makeLight(
     sun.shadow.needsUpdate = true;
     for (const c of cascades) if (c.state.valid) c.shadow.needsUpdate = true;
   };
-  const moving = (list: readonly Object3D[]): void => {
+  const moving = (list: readonly Object3D[], bias?: MovingBias): void => {
+    ownBias = bias ?? NO_BIAS;
     if (list.length !== roots.length || list.some((o, i) => o !== roots[i])) {
       // a caster joined them or left: the slab's map is drawn whole, with or without them as below
       roots = list.slice();

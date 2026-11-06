@@ -1513,6 +1513,10 @@ export interface IslandContext {
     dynamic: boolean;
     /** Casters that move: on a frame where they moved, only the near maps they are in are redrawn while one holds them (LIGHT). Default []. */
     moving: Object3D[];
+    /** The moving casters' own map's least depth bias and its normal bias, metres (light.ts, placeOwn). Default a
+     *  texel's depth bias and no normal bias (Abisko's team). People seen close (Australia's walkers: their map's texel
+     *  about a millimetre) want about 2 cm of each, or their clothes stripe with their own shadow. */
+    movingBias?: { depth: number; normal: number };
     /** Redraw the shadow map on the next frame. */
     invalidate: () => void;
     /** Run fn (a draw of the scene from a camera of the island's own) with the slab's map alone read and no map
