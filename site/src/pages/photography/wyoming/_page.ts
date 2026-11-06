@@ -26,7 +26,7 @@ import { mountAir, type Air } from './_air';
 import { BEND_POSE } from '../../../islands/wyoming/bend';
 
 /** (site-jjr) the air over the river under the rail (_air.ts): its blur (px) and its veil (the day's pale, alpha) */
-const AIR_BLUR = 16, AIR_VEIL = 0.28;
+const AIR_BLUR = 16, AIR_VEIL = 0.3;
 // (the lead's sweeps, 2000x1200@2 and 1920x1080@1, scroll 600 to 2,200 by 100, the painted pixels with the words hidden)
 // veil 0.2: 4.2 to 4.4:1 on the body lines over the river (the blurred ground at relative luminance 0.18); 0.24: 4.45 to
 // 4.49 (0.19); 0.28 lifts it to about 0.21, clearing 4.5:1 for the dark ink. The column under the rail then reads as
