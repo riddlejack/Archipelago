@@ -18,6 +18,10 @@
 // ?heath=kit (round four, heath-kit): the shrubs, cushions and tussocks grown by the plant kit (heath/kit.ts, the
 // species in heath/species.ts) from the same field; the mats, the drapes and the slump stay as above.
 //
+// The closed heath (November 6; heath/field.ts THE CLOSED HEATH): the kit's field with the drifts closed over nine
+// tenths of the clifftop, the default. ?heath=open is the kit on round three's drifts, half the clifftop soil between
+// them (as before November 6); ?heath=old keeps round three's field too.
+//
 // For the cliff's and the stacks' builders: `plantClump(ctx, position, size, kind)` puts a clump on their own
 // meshes (a ledge, a stack's top), drawn with the cliff's lobes (never canopy).
 import { ClippingGroup, Vector3 } from 'three/webgpu';
@@ -37,9 +41,13 @@ export { KIND } from './heath/field';
 // (?heath=kit, round four, heath-cost: the kit's library, about a second of growing in its workers, begins as this
 // module loads, with the page's script, so it is grown by the time the build asks for it; build() warms it again,
 // which does nothing when it is already growing. When the kit is the default this belongs in the island's def.)
+/** ?heath= values the kit grows: the closed heath (kit, the default) and round three's drifts (open) */
+function isKit(v: string): boolean {
+  return v === 'kit' || v === 'open';
+}
 if (typeof location !== 'undefined') {
   const q = new URLSearchParams(location.search);
-  if ((q.get('heath') ?? 'kit') === 'kit') warmKit(q);   // the kit is the default (his review 5); ?heath=old the old heath
+  if (isKit(q.get('heath') ?? 'kit')) warmKit(q);   // the kit is the default (his review 5); ?heath=old the old heath
 }
 
 /** THE DETAIL RUNGS (governor.ts): the lobes' near and far distances times these at rung 0, 1 and 2 (build, below),
@@ -158,10 +166,12 @@ function bearing(ctx: IslandContext, deg: number): [number, number] {
  * ground under the clump's middle; the clump is built on that height (it does not read the heightfield), so call it
  * with points on your own surface. Safe to call before or after the heath's own build. Returns the records added.
  */
-export function plantClump(ctx: IslandContext, position: [number, number, number] | Vector3, size: number, kind: ClumpKind = 'shrub'): number {
+export function plantClump(ctx: IslandContext, position: [number, number, number] | Vector3, size: number, kind: ClumpKind = 'shrub', ownSeed?: number): number {
   const s = storeOf(ctx);
   const [x, y, z] = position instanceof Vector3 ? [position.x, position.y, position.z] : position;
-  let seed = (s.seed = (s.seed * 1103515245 + 12345) >>> 0);
+  // (`ownSeed`: the clump's own, and the store's sequence left where it was, so the clumps asked for after it are the
+  // ones they were; cliff.ts's bank under the closed heath, November 6)
+  let seed = ownSeed !== undefined ? ownSeed >>> 0 : (s.seed = (s.seed * 1103515245 + 12345) >>> 0);
   const rand = () => {
     seed = (seed + 0x6d2b79f5) >>> 0;
     let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
@@ -202,7 +212,10 @@ export function plantClump(ctx: IslandContext, position: [number, number, number
 }
 
 export async function build(ctx: IslandContext): Promise<void> {
-  const mode = ctx.query.get('heath') ?? 'kit';   // the kit by default (his review 5, October 9); ?heath=old the old heath
+  const asked = ctx.query.get('heath') ?? 'kit';   // the kit by default (his review 5, October 9); ?heath=old the old heath
+  // (?heath=open: the kit on round three's drifts; the closed heath otherwise, heath/field.ts)
+  const closed = asked === 'open' || asked === 'old' ? 0 : 1;
+  const mode = isKit(asked) ? 'kit' : asked;
   if (!ctx.heightfield || mode === '0') return;
   // (kit: its library begins growing in its workers now, beside the field's long task below; the yield lets the
   // workers start, which they cannot while the main thread is held)
@@ -236,7 +249,7 @@ export async function build(ctx: IslandContext): Promise<void> {
     : [];
   // (and nothing on the lookout's boardwalk, its steps or the clifftop's paths: lookout.ts)
   const keepOff = lookoutKeepOff(ctx);
-  const plants = grow(hf, { to: windTo, speed: WIND_SPEED }, ctx.water?.level ?? 0, clearings, sites, keepOff);
+  const plants = grow(hf, { to: windTo, speed: WIND_SPEED }, ctx.water?.level ?? 0, clearings, sites, keepOff, closed);
   const kitMode = mode === 'kit';
   const U = makeUniforms(windTo, WIND_SPEED);
   const sunNow = () => {
@@ -270,7 +283,7 @@ export async function build(ctx: IslandContext): Promise<void> {
   const bankTaken = { lobes: bankByKit ? store0.bank.count : 0, tufts: bankByKit ? store0.tufts.count : 0 };
   if (kitMode) {
     const up = ctx.def.heights?.meta.up_bearing_deg ?? ctx.def.extent?.upBearingDeg ?? 0;
-    kit = mountKit(ctx, plants, group, { windFrom: WIND_FROM, windSpeed: WIND_SPEED, upDeg: up, keepOff }, bankByKit ? { asked: store0.asked.slice() } : undefined);
+    kit = mountKit(ctx, plants, group, { windFrom: WIND_FROM, windSpeed: WIND_SPEED, upDeg: up, keepOff, closed }, bankByKit ? { asked: store0.asked.slice() } : undefined);
     const H = plants.heath, keep: number[] = [];
     for (let i = 0; i < H.count; i++) if (Math.floor(H.data[i * LOBE + 3] / 8) === KIND.MAT) keep.push(i);
     const data = new Float32Array(keep.length * LOBE);
@@ -509,6 +522,37 @@ export async function build(ctx: IslandContext): Promise<void> {
       bankCheck: kit ? () => kit!.bankCheck() : null,
       /** ?heath=kit, for checks: the kit's Plants (its uniforms, cuts, budget, debug switches) */
       kitPlants: kit ? () => kit!.plants : null,
+      /** lab (the closed heath, November 6): the share of the clifftop's top within [x0, z0, x1, z1] under the kit's
+       *  crowns (each a disc of `crown` of its width, 0.85 by default) at 0.25 m, by species, and the soil left */
+      coverIn: kit ? (x0: number, z0: number, x1: number, z1: number, crown = 0.85) => {
+        const res = 0.25, nx = Math.ceil((x1 - x0) / res), nz = Math.ceil((z1 - z0) / res);
+        const code = new Int8Array(nx * nz).fill(-1), top = new Float32Array(nx * nz), names: string[] = [];
+        for (const r of kit!.records) {
+          const x = r.east, z = -r.north, rad = (r.width / 2) * crown;
+          if (x + rad < x0 || x - rad > x1 || z + rad < z0 || z - rad > z1) continue;
+          const sp = r.species ?? '?';
+          let c = names.indexOf(sp);
+          if (c < 0) c = names.push(sp) - 1;
+          const h = r.height ?? r.width * 0.6;
+          for (let j = Math.max(0, Math.floor((z - rad - z0) / res)); j <= Math.min(nz - 1, Math.ceil((z + rad - z0) / res)); j++)
+            for (let i = Math.max(0, Math.floor((x - rad - x0) / res)); i <= Math.min(nx - 1, Math.ceil((x + rad - x0) / res)); i++) {
+              const dx = x0 + i * res - x, dz = z0 + j * res - z;
+              if (dx * dx + dz * dz <= rad * rad && h > top[j * nx + i]) { top[j * nx + i] = h; code[j * nx + i] = c; }
+            }
+        }
+        const T = plants.ground.top, hx = (hf.nx - 1) / hf.width, hz = (hf.nz - 1) / hf.depth;
+        const n = new Array(names.length + 1).fill(0);
+        let all = 0;
+        for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+          const x = x0 + i * res, z = z0 + j * res;
+          if (!T[Math.round((z + hf.depth / 2) * hz) * hf.nx + Math.round((x + hf.width / 2) * hx)]) continue;
+          if (keepOff?.(x, z, 0.01, false)) continue;
+          all++; n[code[j * nx + i] + 1]++;
+        }
+        const out: Record<string, number> = { m2: Math.round(all * res * res), soil: +(n[0] / all).toFixed(3) };
+        names.forEach((s, k) => (out[s] = +(n[k + 1] / all).toFixed(3)));
+        return out;
+      } : null,
       uniforms: { near: () => U.near.value, far: () => U.far.value },
       /** lab: the stand seen low's raster at a world point (metres of crown over the ground, the sample's height), and its mean and share over 0.1 m on the clifftop's top */
       stand: (x: number, z: number) => {

@@ -441,8 +441,34 @@ export function siteToWorld(centre: { lat: number; lon: number }, upDeg: number,
  *  radius r (metres) at (x, z) would reach onto them; `low` for the mats and tussocks, which may brush their edge. */
 export type KeepOff = (x: number, z: number, r: number, low: boolean) => boolean;
 
-export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: Clearing[] = [], sites: SlumpSite[] = [], keepOff: KeepOff | null = null): Plants {
+/** Metres up over which the closed heath comes in (grow's `closed`): the clifftop is 40 to 70 m up; the dune and the
+ *  talus terraces at the cliff's foot (his start view stands on one at 9 to 12 m, its tussocks and few shrubs as he
+ *  approved them) keep round three's field. */
+export const CLOSED_FROM: [number, number] = [22, 32];
+
+/**
+ * THE CLOSED HEATH (November 6, builder australia-polish-heath; Jack, October 9: "they look like a rock covered with a
+ * couple twigs"). Round three's drifts (heath3) covered about half the clifftop, with red-brown soil, a few tussocks
+ * and the cushion bush between them: from the boardwalk, from 60 m up and from straight above the clifftop read as
+ * soil with shrubs on it (measured on the grown cut, crowns at 0.85 of their width: soil 36% of the top, tussocks 19,
+ * dead shrubs 8, living shrubs 38). His frames read otherwise wherever the ground is flat: 018 inland, 009's
+ * foreground, 010 and the cover's clifftop (003, top right) are one canopy of grey-green, yellow-green and olive with
+ * grey dead crowns in it, no soil showing; only the cap's slumped seaward shoulder (003's left) and the slip scallops
+ * at the brink are red-brown with shrubs scattered on them. So with `closed` at 1 the drifts' threshold falls from
+ * 0.5 (+ 0.07 at the brink) to 0.37 (+ 0.05): about nine tenths of the ground is drift (the noise's quantiles,
+ * measured), and inland the drifts' shrubs are asked for at 3.4 times their share where they were 2.4; the open
+ * between is tussock more than soil inland, and the moss-and-lichen patches half as many there. What stays open: the
+ * slip's scallops at the brink, steep ground, the tracks and the paths (lookout.ts keeps the plants off those, and
+ * here only a shrub's middle is kept off, the kit trimming the plants it grows from it to the path's edge). Measured
+ * the same way: soil 12% of the top inland of 50 m and 16% from 6 to 20 m, tussocks 5 and 10, dead shrubs 11 and 5,
+ * living shrubs 72 and 69; the brink's first 6 m about as before (soil 45%, with the mats). The kit grows 105,000
+ * plants from it where it grew 111,000 (78,000 shrubs, 43,000 before; 27,000 tufts of grass, 67,000 before). 0 is
+ * round three's field exactly (?heath=open). Only the clifftop is closed: the field comes in over CLOSED_FROM metres
+ * up, so the dune and talus terraces at the cliff's foot, his start view's among them, are round three's field.
+ */
+export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: Clearing[] = [], sites: SlumpSite[] = [], keepOff: KeepOff | null = null, closed = 1): Plants {
   const t0 = performance.now();
+  const C = Math.min(1, Math.max(0, closed));
   const g = readGround(hf);
   const { cell } = g;
   const W = hf.width;
@@ -495,11 +521,16 @@ export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: C
     const p1 = Math.abs(fbm(x, z, 31, SEED + 5) - 0.5);
     const p2 = Math.abs(fbm(x + 300, z - 170, 47, SEED + 6) - 0.5);
     const path = ramp(0.006, 0.017, p1) * ramp(0.005, 0.014, p2);
-    const bare = ramp(0.67, 0.77, fbm(x, z, 8.5, SEED + 7));
-    const v = atEdge * path * (1 - 0.9 * bare);
     const e = 1 - ramp(0, 22, d);
+    // (the closed heath on the clifftop only: CLOSED_FROM)
+    const c = C * ramp(CLOSED_FROM[0], CLOSED_FROM[1], heightAt(x, z));
+    // (the closed heath: inland, the bare patches where the noise is over 0.72 rather than 0.67, about 6% of the
+    // ground in place of 12%; at the brink as before)
+    const bareAt = 0.05 * c * (1 - e);
+    const bare = ramp(0.67 + bareAt, 0.77 + bareAt, fbm(x, z, 8.5, SEED + 7));
+    const v = atEdge * path * (1 - 0.9 * bare);
     const steep = ramp(18, 42, s);
-    return { d, s, v, e, steep, margin };
+    return { d, s, v, e, steep, margin, c };
   };
 
   /** Drifts (round three, heath3): his scrub from the lookout is continuous low canopy in irregular clumps and drifts,
@@ -507,11 +538,12 @@ export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: C
    *  1 inside a drift, 0 in the open between; the outline a warped noise at about 14 and 5 m, so drifts merge and
    *  break irregularly; the open widens toward the brink. Shrubs grow only in drifts (a lone shrub on open ground was
    *  the pebble); the open is soil, grass in patches and the cushion bush. */
-  const drift = (x: number, z: number, e: number): number => {
+  const drift = (x: number, z: number, e: number, c: number): number => {
     const wx = (fbm(x, z, 9, SEED + 81) - 0.5) * 7;
     const wz = (fbm(x + 41, z - 23, 9, SEED + 82) - 0.5) * 7;
     const n = fbm(x + wx, z + wz, 14, SEED + 83) * 0.7 + fbm(x - wz, z + wx, 4.8, SEED + 84) * 0.3;
-    const t = 0.5 + 0.07 * e;
+    // (the closed heath, above: 0.37 + 0.05 at the brink, where round three's was 0.5 + 0.07)
+    const t = (0.5 + 0.07 * e) * (1 - c) + (0.37 + 0.05 * e) * c;
     return ramp(t - 0.035, t + 0.035, n);
   };
 
@@ -531,15 +563,19 @@ export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: C
       if (!st || st.v <= 0.01 || clear(px, pz) < 1) continue;
       const comm = fbm(px, pz, 42, SEED + 11) * 0.7 + fbm(px, pz, 13, SEED + 12) * 0.3;
       const clump = fbm(px, pz, 6.5, SEED + 13);
-      const dr = drift(px, pz, st.e);
-      // his heath (010, 018, the cover's clifftops) is closed within its drifts: shrubs touching and overlapping
-      const cover = st.v * (0.62 + 0.5 * ramp(0.2, 0.6, comm)) * (1 - 0.45 * st.steep) * (0.7 + 0.6 * clump) * 2.4 * dr;
+      const dr = drift(px, pz, st.e, st.c);
+      // his heath (010, 018, the cover's clifftops) is closed within its drifts: shrubs touching and overlapping (the
+      // closed heath: inland, 3.4 in place of 2.4, so the drifts' own gaps close too)
+      const cover = st.v * (0.62 + 0.5 * ramp(0.2, 0.6, comm)) * (1 - 0.45 * st.steep) * (0.7 + 0.6 * clump) * (2.4 + st.c * (1 - st.e)) * dr;
       const inland = 1 - st.e;
       let R = (0.75 + 1.1 * rand() * rand() + 0.55 * inland * rand()) * (1 - 0.12 * st.e) * (0.85 + 0.2 * dr);
       const p = Math.min(0.97, (cover * shrubStep * shrubStep) / (Math.PI * R * R * 0.8));
       if (u > p) continue;
       if (!inSlab(px, pz, 0.2)) continue;
-      if (keepOff?.(px, pz, R * 1.2, false)) continue;
+      // (the closed heath: only the shrub's middle is kept off the paths here, 0.3 of its crown; the kit keeps each of
+      // the plants it grows from the record off them (kit.ts), so the heath comes to the boardwalk's edge, as at the
+      // lookout, where at 1.2 of the crown a drift's big records left a bare band of a few metres along every path)
+      if (keepOff?.(px, pz, R * (1.2 - 0.9 * st.c), false)) continue;
       const room = 0.5 + 0.12 * dr;
       if (taken(occ, px, pz, R) > room) {
         R *= 0.72;
@@ -569,7 +605,7 @@ export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: C
       const st = site(px, pz);
       if (!st || st.v <= 0.01 || clear(px, pz) < 1) continue;
       const R = 0.16 + 0.32 * rand() * (0.6 + 0.4 * st.e);
-      const cover = 0.075 * st.v * (0.35 + 1.1 * st.e) * (0.4 + 1.2 * fbm(px, pz, 11, SEED + 21)) * (0.3 + 0.7 * drift(px, pz, st.e));
+      const cover = 0.075 * st.v * (0.35 + 1.1 * st.e) * (0.4 + 1.2 * fbm(px, pz, 11, SEED + 21)) * (0.3 + 0.7 * drift(px, pz, st.e, st.c));
       if (u > (cover * cStep * cStep) / (Math.PI * R * R)) continue;
       if (!inSlab(px, pz, 0.2) || taken(occ, px, pz, R) > 0.12) continue;
       if (keepOff?.(px, pz, R, false)) continue;
@@ -636,9 +672,12 @@ export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: C
       // grass to the brink where the slip has not taken the edge, and in the shrubs' gaps
       const v = Math.max(st.v, 0.55 * ramp(st.margin * 0.6, st.margin * 0.6 + 0.8, st.d) * ramp(0.006, 0.017, Math.abs(fbm(px, pz, 31, SEED + 5) - 0.5)));
       // (between the drifts the ground is mostly bare soil with grass in patches, barer toward the brink)
-      const open = 1 - drift(px, pz, st.e);
-      const bareSoil = open * ramp(0.4, 0.62, fbm(px, pz, 7, SEED + 85)) * (0.55 + 0.45 * st.e);
-      const cover = v * (0.6 + 0.45 * (1 - ramp(0.3, 0.7, comm)) + 0.3 * st.steep + 0.2 * st.e) * (0.7 + fbm(px, pz, 5, SEED + 23)) * (1 - 0.9 * bareSoil) * (0.35 + 0.65 * (1 - open));
+      const open = 1 - drift(px, pz, st.e, st.c);
+      // (the closed heath: inland the open between the drifts is grass more than soil, the soil's patches a third
+      // as many and the grass in them at 0.7 of a drift's, not 0.35; at the brink as before)
+      const inl = st.c * (1 - st.e);
+      const bareSoil = open * ramp(0.4, 0.62, fbm(px, pz, 7, SEED + 85)) * (0.55 + 0.45 * st.e) * (1 - 0.65 * inl);
+      const cover = v * (0.6 + 0.45 * (1 - ramp(0.3, 0.7, comm)) + 0.3 * st.steep + 0.2 * st.e) * (0.7 + fbm(px, pz, 5, SEED + 23)) * (1 - 0.9 * bareSoil) * (0.35 + 0.35 * inl + (0.65 - 0.35 * inl) * (1 - open));
       const h = (0.4 + 0.4 * rand() * (1 - 0.35 * st.e)) * (cl < 1 ? 0.75 : 1);
       const R = 0.2 + 0.12 * rand();
       if (u > (cover * tStep * tStep) / (Math.PI * R * R)) continue;

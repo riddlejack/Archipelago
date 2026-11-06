@@ -222,16 +222,19 @@ export const TALL: Record<string, number> = { 'beard-heath': 1.1, 'daisy-bush': 
  * among them): the ground is dealt in patches about PATCH metres across, one species to a patch, their outlines
  * warped by a noise; a third of the plants are dealt one by one, so a patch is mostly, not only, its species.
  * (Dealt plant by plant, as before heath-look-3, the species were so even that at 30 m the crowns read one green.)
+ * `closed` (field.ts THE CLOSED HEATH, November 6): at 1 the dead inland 13% of the shrubs, not 19% (the file's 8% of
+ * the ground, a fifth of the crowns in his close frames, where a fifth of a canopy half the ground showed the soil
+ * through their bare wood from above); 0 as before.
  */
 export const PATCH = 5;
-export function speciesAt(x: number, z: number, d: number, kind: number): string {
+export function speciesAt(x: number, z: number, d: number, kind: number, closed = 1): string {
   if (kind === KIND.CUSHION) return 'cushion';
   const inland = ramp(10, 40, d);
   const w: [string, number][] = [
     ['beard-heath', 0.42],
     ['daisy-bush', 0.2 + 0.15 * (1 - inland)],
     ['manuka', 0.15 * ramp(25, 45, d)],
-    ['dead', 0.06 + 0.14 * inland],
+    ['dead', 0.06 + (0.14 - 0.07 * closed) * inland],
     ['everlasting', 0.1],
   ];
   let sum = 0;

@@ -15,7 +15,7 @@
 import { Vector3, type PerspectiveCamera, type Camera } from 'three/webgpu';
 import { createPlants, leeYaw, placeFromRecords, warmLibrary, type LibrarySpec, type PlantRecord, type Plants as KitPlants } from '../../kit/plants';
 import type { IslandContext } from '../../types';
-import { KIND, PLANT, TUFT, ramp, type KeepOff, type Plants } from './field';
+import { CLOSED_FROM, KIND, PLANT, TUFT, ramp, type KeepOff, type Plants } from './field';
 import { HEATH_LIBRARY, TALL, speciesAt } from './species';
 
 export interface HeathKit {
@@ -80,7 +80,7 @@ export interface BankClumps {
   asked: readonly number[];
 }
 
-export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unknown): void }, opts: { windFrom: number; windSpeed: number; upDeg: number; keepOff?: KeepOff | null }, bankIn?: BankClumps): HeathKit {
+export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unknown): void }, opts: { windFrom: number; windSpeed: number; upDeg: number; keepOff?: KeepOff | null; closed?: number }, bankIn?: BankClumps): HeathKit {
   const hf = ctx.heightfield!;
   const q = ctx.query;
   const num = (k: string, d: number) => { const v = Number(q.get(k)); return q.has(k) && Number.isFinite(v) ? v : d; };
@@ -121,7 +121,7 @@ export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unk
       const along = Math.cos(a) * r * 1.25, across = Math.sin(a) * r * 0.85;
       // (yaw a turns +x to east cos a + north sin a: along the wind is (ca, sa) in (east, north))
       const e = x + along * ca - across * sa, nn = -z + along * sa + across * ca;
-      const sp = speciesAt(e, -nn, d, kind);
+      const sp = speciesAt(e, -nn, d, kind, (opts.closed ?? 1) * ramp(CLOSED_FROM[0], CLOSED_FROM[1], hf.heightAt(e, -nn)));
       const rim = n === 1 ? 0 : Math.max(0, (edge * out - 0.6) / 0.6);
       const wk = n === 1 ? w : Math.max(0.6, w * (0.7 + 0.55 * own(e, nn, 9)) * (1 - 0.3 * rim));
       const lee = sp === 'beard-heath' && d > 50 && own(e, nn, 3) < 0.08 ? 1.7 : 1;
