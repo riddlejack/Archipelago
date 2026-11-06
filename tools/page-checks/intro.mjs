@@ -274,7 +274,8 @@ try {
     await page.ev('__island.pause()');
   }
   if (skipAt === null) {
-    await sleep(700); // the fade (XFADE_MS 500) and a little
+    // the fade (intro.ts XFADE_MS 500; XFADE_1X_MS 1000 under 2 px a CSS px; ?introfade=) and a little
+    await sleep(((await page.ev('__intro.state() && __intro.state().fadeMs').catch(() => null)) ?? 500) + 200);
     const liveFile = await shot('live.jpg');
     const last = await page.ev('__intro.state()');
     const pose = await page.ev('__island.pose()');

@@ -108,6 +108,15 @@ interface Intro {
 
 /** The film's layer fading out over the live island at its last frame. */
 const XFADE_MS = 500;
+/** THE LONGER DISSOLVE (November 6, site-hpd). A window under 2 px a CSS px (his Dell, 1920 x 1080 at 1x) draws the
+ *  live island at a quarter of the Mac's pixels, so its last frame differs most from the film's (recorded at max detail
+ *  and scaled down): Wyoming's hand-over there measured 6.6 levels (64 x 38) against 4.7 at his Mac. There the film's
+ *  layer dissolves over XFADE_1X_MS, half the change a frame, so the sage settles into the live picture rather than
+ *  rearranging; and the moment the visitor moves (a key, a press, the wheel) what is left of it goes in XFADE_CUT_MS,
+ *  so a held frame never lies over a moving view. ?introfade=<ms> sets the fade at any window (?introfade=500 the
+ *  Dell as before). */
+const XFADE_1X_MS = 1000;
+const XFADE_CUT_MS = 150;
 /** ...and at a skip, from wherever the film was. */
 const SKIP_MS = 300;
 /** The island up and its film not yet able to play through: this long, ms, then live without it. */
@@ -155,6 +164,9 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
     return href ? `${href}?v=${v}` : null;
   };
   const holdMs = Math.max(0, Number(q.get('introhold')) || 0);
+  const fadeAsked = q.has('introfade') ? Math.max(0, Number(q.get('introfade')) || 0) : null;
+  const fadeFor = (): number => fadeAsked ?? ((window.devicePixelRatio || 1) < 2 ? XFADE_1X_MS : XFADE_MS);
+  let fadeMs: number | null = null;
   const drops = q.has('introdrops') ? Math.max(0, Number(q.get('introdrops')) || 0) : DROPS;
   const asked = q.get('introfilm');
   const now = q.get('introstart') === 'now';
@@ -353,9 +365,27 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
     await frame();
     await frame();
     c.handedAt = performance.now();
-    const ms = fast ? SKIP_MS : XFADE_MS;
+    const ms = fast ? SKIP_MS : fadeFor();
+    fadeMs = ms;
     c.el.style.transition = `opacity ${ms}ms ease-in-out`;
     c.el.style.opacity = '0';
+    // THE LONGER DISSOLVE: the visitor's first move takes what is left of the film's layer away in XFADE_CUT_MS
+    if (!fast && ms > XFADE_CUT_MS * 2) {
+      const el = c.el;
+      const evs = ['keydown', 'pointerdown', 'wheel'] as const;
+      const off = (): void => { for (const e of evs) window.removeEventListener(e, cut, true); };
+      const cut = (): void => {
+        off();
+        const o = getComputedStyle(el).opacity;
+        el.style.transition = 'none';
+        el.style.opacity = o;
+        void el.offsetWidth;
+        el.style.transition = `opacity ${XFADE_CUT_MS}ms ease-out`;
+        el.style.opacity = '0';
+      };
+      for (const e of evs) window.addEventListener(e, cut, { capture: true, passive: true });
+      setTimeout(off, ms);
+    }
     if (!c.taken) h.ctx.rig.locked = false; // (taken: the descent or the match holds the lock now; giveWay let it go)
     c.live?.();
     setTimeout(() => {
@@ -642,7 +672,7 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
         id: c.id, phase: c.phase, film: c.film ? { file: c.film.file, w: c.film.w, h: c.film.h, fps: c.film.fps, bytes: c.film.bytes } : null,
         ended: c.ended, skipped: c.skipped, failed: c.failed, up: !!c.handle, taken: c.taken, slow: c.slow,
         // ms from the arrival
-        playedMs: at(c.playedAt), endedMs: at(c.endedAt), upMs: at(c.upAt), handedMs: at(c.handedAt), estimate: c.estimate === null ? null : Math.round(c.estimate), stalls: c.stalls,
+        playedMs: at(c.playedAt), endedMs: at(c.endedAt), upMs: at(c.upAt), handedMs: at(c.handedAt), fadeMs, estimate: c.estimate === null ? null : Math.round(c.estimate), stalls: c.stalls,
         time: v ? Math.round(v.currentTime * 1000) / 1000 : null,
         quality: c.seen ?? (v && 'getVideoPlaybackQuality' in v ? count(c) : null),
         // THE FILM'S PACE: the rung played (0 the film for this window), the ladder, what the browser said of each, steps
