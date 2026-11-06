@@ -47,6 +47,7 @@ import { governor } from '../../../components/room/governor';
 import { apply, gmstDeg, julianDate, precessionMatrix, radecToVec, starColour, SIDEREAL_RATE } from '../../../atmosphere/sky/sky';
 import starsUrl from './_night-sky-stars.bin?url';
 import starsMeta from './_night-sky-stars.json';
+import { DESERT_RIPPLES } from './_sand-glsl';
 import { CAMP_LAT, CAMP_LON, DAWN, DUSK_GMT, PEAK_U, TITLE_WINDOW, backCrest, frontCrest, nightGeom, onNightEnds, skyLab, bodyLab, type Lab, type NightGeom } from './_night-sky-field';
 
 const q = new URLSearchParams(location.search);
@@ -338,7 +339,14 @@ uniform float uFront[65];
 uniform float uBack[65];
 uniform float uPeakU;
 uniform float uFine;       // 1 the dunes' ripples and blown sand (site-6bh), 0 as before (?sand=pale)
+uniform sampler2D uNoise;  // the sand canvas's noise (_sand.ts, the greening's), once it has been made
+uniform float uJoin;       // 1: the near dune's ripples are the ground's own field (DESERT_RIPPLES), 0: the dune's own
 out vec4 outColor;
+float sat(float x) { return clamp(x, 0.0, 1.0); }
+float ss(float a, float b, float x) { float t = sat((x - a) / (b - a)); return t * t * (3.0 - 2.0 * t); }
+vec4 nz(vec2 p, float f) { return texture(uNoise, p * (5.0 / 512.0) / f); }
+const vec2 LXY = vec2(0.7809, -0.6247);
+${DESERT_RIPPLES}
 float prof(float u, bool front) {
   float t = clamp(u, 0.0, 1.0) * 64.0;
   int i = int(min(floor(t), 63.0));
@@ -396,7 +404,38 @@ void main() {
   vec3 near = body;
   near.x += 0.045 * exp(-below / 5.0) * (1.0 - slip);
   near.x += 0.025 * exp(-below / (0.06 * uVh)) * (1.0 - slip);
-  if (uFine > 0.5) {
+  // the ground's own ripples on the face (uJoin): xy the lee's and the stoss's share, z the broad swell's shade, w its light
+  vec4 joinA = vec4(0.0);
+  vec3 joinSh = vec3(0.0);
+  float jFoot = 0.0;
+  if (uFine > 0.5 && uJoin > 0.5) {
+    // (November 6, Jack: "these lines aren't continuous. Like there's a kind of a gap, and the sand texture changes".
+    // The face carries the sand canvas's desert field itself (_sand-glsl.ts DESERT_RIPPLES), at the page's own place
+    // under the horizon, where the dune fades out over the ground, and drawn closer together up the face toward the
+    // crest, farther from the eye: one train of lines from the crest to the open sand, no band between.)
+    float xs = px.x / uScale;
+    float face = 1.0 - slip;
+    float dH = max(0.0, uH - y);
+    vec2 q = vec2(xs, y - 6.0 * dH * dH / uVh);
+    float H1 = duneA(q + LXY * 14.0), H0 = duneA(q - LXY * 14.0);
+    float swl = (H1 - H0) * 11.0;
+    float shadeS = ss(0.0, 0.3, -swl), litS = ss(0.0, 0.3, swl);
+    vec3 ra = rippleA(q, 0.5 * (H0 + H1));
+    // at the foot the sand canvas's own strengths (deep sand), so the two canvases draw one ground; up the face the
+    // dune's quieter ones, the crest's light and the slip face's shade as before
+    jFoot = 1.0 - ss(0.0, 0.09 * uVh, dH);
+    float rk = ra.z * face * mix(1.0, 0.55, shadeS * jFoot);
+    float mott = nz(q, 34.0).z - 0.5;
+    joinA.x = mix(0.3, 0.72, jFoot) * rk * ra.x;
+    joinA.y = mix(0.22, 0.6, jFoot) * rk * (1.0 - 0.6 * shadeS * jFoot) * ra.y;
+    joinA.z = (0.62 * shadeS + 0.05 * max(0.0, -mott)) * face * jFoot;
+    joinA.w = 0.22 * litS * face * jFoot;
+    joinSh = mix(SHADE_A, SWELL_A, shadeS * (1.0 - ra.x));
+    near.x += 0.035 * sun * exp(-below / (0.07 * uVh)) * face;
+    near.x -= 0.05 * smoothstep(0.1, 0.9, depth) * (1.0 - sun) * face * (1.0 - jFoot);
+    near.x -= 0.1 * slip;
+    near.yz *= 1.0 - 0.1 * slip;
+  } else if (uFine > 0.5) {
     // the windward face as DSC_5104 has it: lit toward the crest and the sun, falling into shade as it turns away
     // below; ripples across it (site-6bh), fine near the crest (farther from the eye) and wider apart toward the foot,
     // as on the photograph's dune: each a thin dark lee line with the lit face over it, drawn from the phase's own
@@ -436,6 +475,13 @@ void main() {
   lab = mix(lab, mix(vec3(0.74, 0.03, 0.07), rimLab, sun), plume * (1.0 - cover));
   float a = max(cover, plume) * fade;
   vec3 rgb = oklabToSrgb(lab);
+  if (uJoin > 0.5 && uFine > 0.5) {
+    // the ground's ripples and swells laid over the near dune as the sand canvas lays them over the ground (shade, then
+    // light), so at the foot the two are one picture
+    float k = cf * (1.0 - plume);
+    rgb = mix(rgb, joinSh, sat(joinA.x + joinA.z) * k);
+    rgb = mix(rgb, LIT_A, sat(joinA.y + joinA.w) * k);
+  }
   rgb += (hash(gl_FragCoord.xy) + hash(gl_FragCoord.yx + 17.0) - 1.0) / 255.0;
   outColor = vec4(clamp(rgb, 0.0, 1.0) * a, a);
 }`;
@@ -519,6 +565,8 @@ class SkyGL {
   starBuf: WebGLBuffer;
   colBuf: WebGLBuffer;
   fieldTex: WebGLTexture;
+  /** the sand canvas's noise (_sand.ts publishes it once made): the near dune draws the ground's ripples on it */
+  noiseTex: WebGLTexture | null = null;
   count = 0;
   fieldN = 1;
   fieldMap: [number, number] = [0, 1];
@@ -564,8 +612,25 @@ class SkyGL {
       this.uT.set(n, gl.getUniformLocation(this.trail, n));
     for (const n of ['uRect', 'uView', 'uPole', 'uF', 'uScale', 'uTop', 'uH', 'uVh', 'uVw', 'uAz', 'uUp', 'uSinLat', 'uCosLat', 'uK'])
       this.uL.set(n, gl.getUniformLocation(this.light, n));
-    for (const n of ['uRect', 'uView', 'uScale', 'uTop', 'uH', 'uVh', 'uVw', 'uField', 'uFieldMap', 'uFieldN', 'uFront', 'uBack', 'uPeakU', 'uFine'])
+    for (const n of ['uRect', 'uView', 'uScale', 'uTop', 'uH', 'uVh', 'uVw', 'uField', 'uFieldMap', 'uFieldN', 'uFront', 'uBack', 'uPeakU', 'uFine', 'uNoise', 'uJoin'])
       this.uD.set(n, gl.getUniformLocation(this.dune, n));
+  }
+
+  /** the noise texture, made from the sand canvas's bytes the first time they are there; null until then */
+  noise(): WebGLTexture | null {
+    if (this.noiseTex) return this.noiseTex;
+    const bytes = (window as unknown as { __stsNoise?: Uint8Array }).__stsNoise;
+    if (!bytes || bytes.length !== 512 * 512 * 4) return null;
+    const gl = this.gl;
+    const t = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 512, 512, 0, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    this.noiseTex = t;
+    return t;
   }
 
   program(vs: string, fs: string): WebGLProgram {
@@ -781,6 +846,8 @@ registerRoomLayer('sand-to-sea', {
     let lastNow = 0;
     let onScreen = false;
     let dirty = true;
+    // the sand canvas's noise has come: the near dune is drawn again with the ground's ripples on it
+    window.addEventListener('sts-noise', () => { dirty = true; });
     let lastDraw = 0;
     let lastTy = NaN;
     let lastHours = NaN;
@@ -901,6 +968,12 @@ registerRoomLayer('sand-to-sea', {
         glc.uniform1fv(u('uBack'), BACK);
         glc.uniform1f(u('uPeakU'), PEAK_U);
         glc.uniform1f(u('uFine'), FINE_DUNES ? 1 : 0);
+        const nzT = FINE_DUNES ? sky.noise() : null;
+        glc.activeTexture(glc.TEXTURE1);
+        glc.bindTexture(glc.TEXTURE_2D, nzT ?? sky.fieldTex);
+        glc.uniform1i(u('uNoise'), 1);
+        glc.uniform1f(u('uJoin'), nzT ? 1 : 0);
+        glc.activeTexture(glc.TEXTURE0);
         glc.bindVertexArray(sky.quadVao);
         glc.drawArrays(glc.TRIANGLE_STRIP, 0, 4);
       }

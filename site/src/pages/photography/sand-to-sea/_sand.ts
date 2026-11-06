@@ -169,7 +169,12 @@ function mount(room: HTMLElement, morocco: HTMLElement) {
     if (!noiseTex) {
       noiseTex = gl.createTexture()!;
       gl.bindTexture(gl.TEXTURE_2D, noiseTex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, NOISE, NOISE, 0, gl.RGBA, gl.UNSIGNED_BYTE, Uint8Array.from(noiseData, (v) => Math.round(v * 255)));
+      const bytes = Uint8Array.from(noiseData, (v) => Math.round(v * 255));
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, NOISE, NOISE, 0, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+      // the dawn's near dune draws the desert's ripples on the same noise (_night-sky.ts), so its lines run on into
+      // the ground's at the horizon
+      (window as unknown as { __stsNoise?: Uint8Array }).__stsNoise = bytes;
+      window.dispatchEvent(new Event('sts-noise'));
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
@@ -308,7 +313,12 @@ function mount(room: HTMLElement, morocco: HTMLElement) {
     const dBot = du ? du.y1 : mo.y1;
     // the desert: up from the horizon under the drawn dunes, gone as the ground pales to the dune scene's sky
     // (the ground turns to the sky tone from GROUND_FROM to the scene's track's top, at LEAD, beside DSC_5106)
-    A = [horizon + 12, horizon + 12 + 0.24 * VH, dTop + (GROUND_FROM - 0.04) * VH, dTop + (LEAD - 0.01) * VH];
+    // (with the desert's own ripples the sand is whole from just under the horizon, where the dawn's near dune hands
+    // its ripples over (_night-sky.ts DUNE_FS draws the same field and fades out from 16 to 48 px under the horizon):
+    // it came up over a quarter screen, so the ground under the dune's foot read as a band with no lines, November 6)
+    A = fineA
+      ? [horizon - 2, horizon + 30, dTop + (GROUND_FROM - 0.04) * VH, dTop + (LEAD - 0.01) * VH]
+      : [horizon + 12, horizon + 12 + 0.24 * VH, dTop + (GROUND_FROM - 0.04) * VH, dTop + (LEAD - 0.01) * VH];
     // the Atlas: from where the dune scene begins to dim, to the greening's top
     // (whole to the greening's top and a little under it, where the greening's own canvas covers it: one train of crests)
     B = du ? [dBot - FADE_FROM * VH, dBot - (FADE_FROM - 0.24) * VH, gTop + 0.05 * VH, gTop + 0.1 * VH] : [0, 0, 0, 0];
