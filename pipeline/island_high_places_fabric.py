@@ -41,6 +41,9 @@ STREET_NEAR_M = 30.0
 WALL_DEG = 58.0
 #: steep ground whose steep zone is wider than twice this is a rock face, not a wall
 WALL_HALF_M = 2.0
+#: the bed under his tripod: metres under the lake, flat out to the first radius, back to the survey by the second
+TRIPOD_BED = -0.40
+TRIPOD_R = (1.9, 3.0)
 #: a broad steep zone with less height than this inside the town is the town's masonry or a bank (Maria am Berg's
 #: terrace, the yards stepped up the slope), not the mountain's face; the face behind the upper town stands 66 m
 FACE_SPAN_M = 30.0
@@ -105,6 +108,19 @@ def bake(public: Path, log=print):
             for c in range(c0 - rr, c0 + rr + 1):
                 if 0 <= r < h and 0 <= c < w and math.hypot((r - r0) * cell, (c - c0) * cell) <= half + 0.5 * cell:
                     carved[r, c] = min(carved[r, c], y - 0.06)
+    # the water his tripod stands in (where-i-stood, November 6: the Befree's legs at their 54 degree stop need the bed
+    # about 0.35 m under the lake within 0.5 m of the column, and the survey's bed there rises from 0.33 m under the lens
+    # to 0.15 m on the bank's side; his IMG_1917 has the legs at a moderate angle in clear water): a shallow hollow,
+    # TRIPOD_BED deep out to TRIPOD_R[0] from the lens, easing back to the survey by TRIPOD_R[1] (wide enough that the
+    # ground's 2 m drawn vertices round the column are as deep), never raising the bed
+    le, ln = stair.LENS
+    for r in range(h):
+        for c in range(w):
+            dd = math.hypot(e0 + r * cell - le, n0 + c * cell - ln)
+            if dd < TRIPOD_R[1]:
+                t = min(max((dd - TRIPOD_R[0]) / (TRIPOD_R[1] - TRIPOD_R[0]), 0.0), 1.0)
+                s = t * t * (3 - 2 * t)
+                carved[r, c] = min(carved[r, c], TRIPOD_BED * (1 - s) + carved[r, c] * s)
     log(f"stair: carved {(carved < ground - 0.01).sum()} m2, deepest {np.max(ground - carved):.2f} m")
     (d / "stair.json").write_text(json.dumps(sdoc, indent=1) + "\n")
     ground = carved
