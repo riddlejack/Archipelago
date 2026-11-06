@@ -357,10 +357,13 @@ export function addBroadcast(ctx: IslandContext, dress: DressInfo, crowd: CrowdI
       // the subject is chosen as the shot comes on air, and kept through it
       if (subjectShot !== s.index) subject = subjectFor();
       const [x, y, z] = proc.rank(subject);
-      // their mitres and palms over the crowd, a little room ahead of them (they walk west, to -z): 4.4 m of height
+      // their mitres and palms over the crowd, a little room ahead of them (they walk west, to -z): 9 m of height, a few
+      // ranks of the column and the seats either side (at 4.4 m the seated crowd beside them filled the picture at the
+      // static view's distant level, rows of blocks with diamond heads a third of the picture high; the proxy's walk
+      // of f47b2af4, November 6)
       target3.set(x, y + 1.5, z - 1);
       aimHead(heads[1], target3);
-      fov = (2 * Math.atan(2.2 / eye.distanceTo(target3))) / RAD;
+      fov = (2 * Math.atan(4.5 / eye.distanceTo(target3))) / RAD;
     }
     if (labCam) {
       eye.set(labCam[0], labCam[1], labCam[2]);
