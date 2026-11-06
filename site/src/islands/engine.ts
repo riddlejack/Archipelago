@@ -1004,8 +1004,10 @@ async function build(
    *  at the true horizon. ?dip=off leaves it level. */
   const dipOn = q.get('dip') !== 'off';
   const horizonDip = (): number => {
-    if (!cut || !dipOn || descentP <= 0 || !flew) return 0;
-    const ramp = rig.lensRamp(descentP);
+    if (!dipOn) return 0;
+    // the descent's cut as before; else an island's own flight that lands on a photograph's frame (rig.frameRamp:
+    // Australia's lookout visit, which lays his photograph over the window at his eye)
+    const ramp = cut && descentP > 0 && flew ? rig.lensRamp(descentP) : rig.frameRamp;
     if (ramp <= 0) return 0;
     const h = camera.position.y - (def.water && q.get('water') !== 'off' ? def.water.level : 0);
     return h > 0 ? ((1.76 / 60) * Math.sqrt(h) * Math.PI * ramp) / 180 : 0;
