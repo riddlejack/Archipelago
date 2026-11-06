@@ -83,8 +83,10 @@ export const GULL_BANK: BankSpec = {
 /** Their levels on the fx bus (1 a take as cut), measured over the coast's surf (tools/sound/default-check.mjs): a
  *  chip's tick soft (the 5 to 7 of a toss a light patter), lighter again where it settles after a bounce; a peck soft;
  *  a wingbeat at the strip a few dB over the surf, the hard beats of the take-off run and the landing's braking a
- *  little louder, quieter and darker as it climbs away (the flight's scale `k`, 1 at the strip). */
-export const GULL_SOUND = { chip: 1.7, chipAgain: 0.45, peck: 1.9, wing: 1.55, wingHard: 1.75, wet: 0.03 };
+ *  little louder, quieter and darker as it climbs away (the flight's scale `k`, 1 at the strip). All 3 dB down from the
+ *  first cut (x0.7, November 5, late): on the combined build the gull's loudest moment stood 5.1 dB over the surf's,
+ *  past default-check's 3 dB. */
+export const GULL_SOUND = { chip: 1.19, chipAgain: 0.45, peck: 1.33, wing: 1.09, wingHard: 1.23, wet: 0.03 };
 
 /** The gull's sounds (the room, and a render handing its bank in). `pan` -1..1; `age` how long ago it happened (s). */
 export function gullSounds(m: Mix, given?: AudioBuffer | null) {
