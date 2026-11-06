@@ -469,7 +469,12 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
       }
       if (endOne) {
         if (endMode === 'ring') railHalo('end', onScene ? 'end' : null);
-        else if (railEl) { if (onScene) railEl.dataset.wyEndQuiet = ''; else delete railEl.dataset.wyEndQuiet; }
+        else if (railEl) {
+          // the chapter card goes quiet with the day block (the proxy's walk of e2ba807a, G2: at the hold it was there
+          // or not by a few pixels, by ChapterRail's own foot rule, and faded in over the reversed film)
+          const card = document.querySelector<HTMLElement>('.room[data-room="wyoming"] .chapters');
+          for (const el of [railEl, card]) if (el) { if (onScene) el.dataset.wyEndQuiet = ''; else delete el.dataset.wyEndQuiet; }
+        }
         if (onScene) any = true;
       }
     };

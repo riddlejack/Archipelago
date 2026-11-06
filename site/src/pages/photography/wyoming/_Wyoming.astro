@@ -403,6 +403,16 @@ const hours = Object.fromEntries(
     visibility: hidden;
     transition: opacity 0.6s ease, visibility 0s linear 0.6s;
   }
+  /* (the proxy's walk of e2ba807a, G2) the chapter card too: away over the ending's picture on every screen, whatever
+     ChapterRail's foot rule says a few pixels either side of the foot, and back as the page goes up */
+  html .room[data-room='wyoming'] .chapters[data-wy-end-quiet],
+  html .room[data-room='wyoming'] .chapters[data-wy-end-quiet][data-shown],
+  html .room[data-room='wyoming'] .chapters[data-wy-end-quiet][data-inked][data-shown] {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 0.6s ease, visibility 0s linear 0.6s;
+  }
   /* (?endink=ring, c0ce9f86) the ring only round the sun's path and the hour's lines, low
      in the sundown's sky and over the range, where the dark ink alone stood at 2.7 to 4.0:1; the name and the title over
      the bright upper sky hold without it (a pale ring there read as a glow); a line already under the picture, on the
