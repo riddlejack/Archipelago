@@ -37,6 +37,7 @@ const FIRE_LABEL = 'At the fire’s hour';
 function plainPage(root: HTMLElement, q: URLSearchParams): void {
   root.dataset.wy = 'none';
   if (q.get('plain') !== 'old') keepPlace(root, () => void (root.dataset.wyPlain = '1'));
+  cardOnOlive('page', true);
 }
 
 /** (site-tjo, November 6) Closing the stretches moves all below them up the page, and Chrome's scroll anchoring did not
@@ -53,6 +54,23 @@ function keepPlace(root: HTMLElement, change: () => void): void {
   change();
   const by = el ? el.getBoundingClientRect().top - before : 0;
   if (Math.abs(by) >= 1) window.scrollBy({ top: by, behavior: 'instant' as ScrollBehavior });
+}
+
+/** (site-cbt, November 6, 2026; TASTE) THE CHAPTER CARD ON THE PLAIN OLIVE. The card (ChapterRail.astro) frosts what is
+ *  behind it under a breath of a veil toward its words' contrast (8%), which on a picture adds nothing a visitor reads
+ *  as a shape; on the page's flat olive (the first screen's rail, the plain page, the colophon's ground under the
+ *  ground's foot) the frost has nothing to quiet and the veil is all there is: a darker patch with feathered edges
+ *  round the three names (the proxy, after "it's the ugly dark box with the shadow on it. There's no need for that.",
+ *  2026-10-02-australia-review-5:49). There the card has no veil and no frost ([data-wy-olive], _Wyoming.astro); the
+ *  light ink keeps 5.2:1 on the olive by itself. ?wycard=veil: the veil everywhere, as before. Reasons are kept
+ *  apart (the first screen, the plain page, the foot), and the card is on the olive while any holds. */
+const olive = new Set<string>();
+function cardOnOlive(why: string, on: boolean): void {
+  const card = document.querySelector<HTMLElement>('[data-chapter-rail]');
+  if (!card || new URLSearchParams(location.search).get('wycard') === 'veil') return;
+  if (on) olive.add(why); else olive.delete(why);
+  if (olive.size) card.dataset.wyOlive = [...olive].join(' ');
+  else delete card.dataset.wyOlive;
 }
 
 function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boolean, arrived?: Promise<void>): void {
@@ -302,6 +320,11 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
     };
     footInk();
     window.addEventListener('scroll', footInk, { passive: true });
+    // (site-cbt) under the ground's foot the card's names stand on the olive (each foot-inked): no veil there either
+    const cardNames = [...document.querySelectorAll<HTMLElement>('.chapters__link')];
+    const footCard = (): void => cardOnOlive('foot', cardNames.length > 0 && cardNames.every((e) => e.dataset.wyFootInk !== undefined));
+    footCard();
+    window.addEventListener('scroll', footCard, { passive: true });
     new MutationObserver(footInk).observe(document.documentElement, { attributes: true, attributeFilter: ['data-wy-ending'] });
   }
   // (wyfilm) the first scroll's move as a film (lab/_wyoming-room-film.ts), fetched now while the photograph is up, laid
@@ -416,6 +439,8 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
       if (free || state === 'end') shade(true);
       else if (state === 'cover') shade(false);
       inks?.onCover(state === 'cover' || state === 'loading');
+      // (site-cbt) the first screen: the card over the panel's plain olive (#wy-railground) until the move
+      cardOnOlive('cover', (state === 'cover' || state === 'loading') && !free);
     },
     // the rail's band: the pixels under its words' range only (the track lies there; the sage beside it is not under any word)
     onPicture: (k, top, h, canvas) => { inks?.add(k, measure(canvas, words.left * dpr, 0, (words.right - words.left) * dpr, canvas.height, top, h)); titleInk(k, top, h, canvas); cueInk(k, top, h, canvas); },
@@ -564,6 +589,8 @@ function aheadOfScroll(root: HTMLElement): void {
 export function mountWyoming(): void {
   const q = new URLSearchParams(location.search);
   const root = document.querySelector<HTMLElement>('.room[data-room="wyoming"]');
+  // (site-cbt) the card arrives over the first screen's olive: no veil from its first frame (?wycard=veil: as before)
+  cardOnOlive('cover', true);
   if (root && q.get('wyfast') !== 'old') aheadOfScroll(root);
 
   const cat = document.querySelector<HTMLElement>('[data-slot="caterpillar"]');

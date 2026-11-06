@@ -283,6 +283,12 @@ const hours = Object.fromEntries(
     html .room[data-room='wyoming'] .chapters:not([data-names]) {
       background: color-mix(in oklab, #000 8%, transparent);
     }
+    /* (site-cbt; TASTE, ?wycard=veil for the veil) on the plain olive no veil and no frost (_page.ts cardOnOlive) */
+    html .room[data-room='wyoming'] .chapters[data-wy-olive]:not([data-fill='old']) {
+      background: transparent !important;
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
   }
 
   /* The column: one 12 px gutter between everything, rows and full-width frames on the column's 24 px edges; the
