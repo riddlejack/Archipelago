@@ -273,6 +273,11 @@ export interface Gait {
   held: number | null;
   /** team acceleration, units/s² */
   acc: number;
+  /** the take-off from a stand (_team.ts LAUNCH), 0..1 each: dug in (low, leaning into the harness, the neck out, the
+   *  paws churning at `slip` units/s whatever the team's speed) and barking (the jaw snapping open, teeth bared) */
+  dig?: number;
+  slip?: number;
+  bark?: number;
 }
 
 /** The standing life of a dog: weights 0..1, eased by the team. */
@@ -359,6 +364,12 @@ export class Dog {
     // leaning into the pull: the body lower and longer at speed
     const crouch = 0.06 * lopeK * moveK + 0.012 * trK * moveK;
     let hip: Pt = [0.02 * flex - 0.02 * lopeK, -0.7 * c.size + crouch + dy];
+    // dug in at a take-off: down on the haunches and stretched forward into the harness, the front a little lower
+    const dig = g.dig ?? 0;
+    if (dig > 0) {
+      hip = [hip[0] - 0.035 * dig, hip[1] + 0.09 * dig * c.size];
+      pitch -= 0.07 * dig;
+    }
     // --- the standing life ---
     const still = 1 - moveK;
     const sit = life.sit * still;
@@ -403,7 +414,8 @@ export class Dog {
     this.prevHipY = hip[1];
 
     // --- the paws ---
-    const speed = g.speed;
+    // (dug in, the paws churn at the slip speed and slide back under a body that has hardly moved: digging)
+    const speed = Math.max(g.speed, g.slip ?? 0);
     const stanceLen = fEff > 0 ? (speed * g.beta) / Math.max(0.8, fEff) : 0;
     const liftH = (0.07 * walkK + 0.13 * trK + 0.2 * lopeK) * Math.max(0.35, moveK);
     const fold = 0.5 * walkK + 0.85 * trK + 1.15 * lopeK;
@@ -415,7 +427,7 @@ export class Dog {
       const ft = this.feet[i];
       const phi = fr(ph + g.offs[i]);
       const inStance = phi < g.beta;
-      const neutral = hind ? hipJ[0] + 0.02 - 0.05 * lopeK : shoulderJ[0] + 0.03 + 0.1 * lopeK;
+      const neutral = hind ? hipJ[0] + 0.02 - 0.05 * lopeK - 0.06 * dig : shoulderJ[0] + 0.03 + 0.1 * lopeK + 0.08 * dig;
       let ang: number;
       if (g.held !== null) {
         if (inStance) {
@@ -546,6 +558,25 @@ export class Dog {
       jaw = Math.max(jaw, 0.2 * env);
       tongue = Math.max(tongue, env);
     }
+    // the take-off: the neck out level and the head low into the pull, ears back; and the barking, every dog at its own
+    // rate, the jaw snapping open over bared teeth (his frames of the team at the start, IMG_1376 and the head-on four),
+    // the hand's marks by the muzzle on a few of them
+    let bare = 0;
+    if (dig > 0) {
+      neckA = lerp(neckA, -0.26, dig);
+      headA = lerp(headA, 0.06, dig);
+      earBack = lerp(earBack, 0.8, dig);
+    }
+    const barkL = g.bark ?? 0;
+    if (barkL > 0) {
+      const bp = t * TAU * (3.0 + 0.9 * hash(this.seed * 1.7)) + this.seed * 2.1;
+      const snap = Math.max(0, Math.sin(bp));
+      jaw = Math.max(jaw, (0.2 + 0.26 * snap) * barkL);
+      headA -= 0.06 * snap * barkL;
+      tongue = Math.min(tongue, 0.35);
+      bare = barkL;
+      if (hash(this.seed * 2.3) < 0.5) barkK = Math.max(barkK, barkL * (0.35 + 0.65 * snap));
+    }
     if (shake > 0) {
       headA += shake * 0.18 * Math.sin(shakeT * 1.1);
       jaw = Math.max(jaw, 0.08 * shake);
@@ -620,6 +651,7 @@ export class Dog {
       turn: this.headTurn,
       howlK,
       barkK,
+      bare,
       lickK,
       lickT: at,
       shake,
@@ -909,6 +941,16 @@ export class Dog {
     if (P.jaw > 0.04) {
       ctx.fillStyle = C(MOUTH);
       ctx.fill(smoothPath([Hd(0.13, 0.045), Hd(0.33, 0.03), J(0.31, 0.04), J(0.13, 0.06)]));
+      // bared: the gums along the upper jaw and the canines, upper and lower, white in the open mouth (drawn behind the
+      // head and the jaw, so only what shows below the lip and above the jaw's edge is seen)
+      if (P.bare > 0.15 && P.jaw > 0.1) {
+        ctx.fillStyle = C([176, 70, 84, 0.9]);
+        ctx.fill(smoothPath([Hd(0.17, 0.04), Hd(0.32, 0.028), Hd(0.315, 0.046), Hd(0.17, 0.056)]));
+        ctx.fillStyle = C([250, 247, 238, 1]);
+        ctx.fill(smoothPath([Hd(0.276, 0.03), Hd(0.302, 0.028), Hd(0.293, 0.068)]));
+        ctx.fill(smoothPath([Hd(0.21, 0.04), Hd(0.228, 0.039), Hd(0.222, 0.06)]));
+        ctx.fill(smoothPath([J(0.262, 0.038), J(0.286, 0.036), J(0.277, 0.006)]));
+      }
       if (P.tongue > 0.05) {
         ctx.fillStyle = C(PINK);
         const tg = P.tongue;

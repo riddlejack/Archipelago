@@ -43,6 +43,11 @@ export interface JackPose {
   turn: number;
   /** the shutter: seconds since it fired, or −1 */
   shutter: number;
+  /** the take-off's jolt (_team.ts LAUNCH): his hands off the camera onto the rail, 0..1; the camera hanging from its
+   *  strap at his chest, its swing (radians); thrown back in the seat, 0..1 */
+  grab?: number;
+  swing?: number;
+  jolt?: number;
 }
 
 export class Sled {
@@ -307,18 +312,28 @@ export class Sled {
     const cam = j.cam;
     const turn = j.turn;
     const hip: Pt = [-2.3, -0.46 + by];
-    const theta = 0.08 + 0.1 * cam + 0.04 * j.pan;
+    const grab = j.grab ?? 0;
+    const theta = 0.08 + 0.1 * cam + 0.04 * j.pan - 0.24 * (j.jolt ?? 0);
     const sh: Pt = [hip[0] + Math.sin(theta) * 0.8, hip[1] - Math.cos(theta) * 0.8];
     const headC: Pt = [sh[0] + 0.07 + 0.03 * cam, sh[1] - 0.25 - 0.01 * j.pan];
     // where the camera is: at his eye, or down in his lap
     const camEye: Pt = [headC[0] + 0.2, headC[1] + 0.005 + 0.03 * j.pan];
     const camLap: Pt = [hip[0] + 0.42, hip[1] - 0.3];
-    const camAt: Pt = [lerp(camLap[0], camEye[0], cam), lerp(camLap[1], camEye[1], cam)];
-    const camA = lerp(0.5, -0.06 * j.pan, cam);
+    let camAt: Pt = [lerp(camLap[0], camEye[0], cam), lerp(camLap[1], camEye[1], cam)];
+    let camA = lerp(0.5, -0.06 * j.pan, cam);
+    // the take-off: both hands go to the rail and the camera drops onto its strap, swinging at his chest
+    const neck: Pt = [sh[0] + 0.05, sh[1] - 0.04];
+    if (grab > 0) {
+      const sw = j.swing ?? 0;
+      const hang: Pt = [neck[0] + 0.05 + Math.sin(sw) * 0.26, neck[1] + Math.cos(sw) * 0.26];
+      camAt = [lerp(camAt[0], hang[0], grab), lerp(camAt[1], hang[1], grab)];
+      camA = lerp(camA, 0.25 - sw * 0.8, grab);
+    }
     const farC = (c: RGBA) => css(c, [242, 245, 248, 1], 0.3);
     // the far arm (behind): hand at the camera's grip
     const farSh: Pt = [sh[0] + 0.05, sh[1] - 0.02];
-    const gripF: Pt = turn > 0.5 ? [camAt[0] - 0.02, camAt[1] + 0.05] : [camAt[0] - 0.04, camAt[1] + 0.03];
+    let gripF: Pt = turn > 0.5 ? [camAt[0] - 0.02, camAt[1] + 0.05] : [camAt[0] - 0.04, camAt[1] + 0.03];
+    if (grab > 0) gripF = [lerp(gripF[0], -1.92, grab), lerp(gripF[1], S(-1.92, -0.76)[1], grab)];
     const elbowF = ik(farSh, gripF, 0.36, 0.34, 1);
     ctx.fillStyle = farC(BLUE);
     ctx.fill(smoothPath(limbOutline([farSh, elbowF, gripF], [0.065, 0.055, 0.04], [0.065, 0.055, 0.04])));
@@ -416,6 +431,17 @@ export class Sled {
       }
     }
 
+    // the strap, from his neck to the camera's lug, while it hangs or lies in his lap
+    const slack = Math.max(grab, 1 - smooth(cam / 0.6));
+    if (slack > 0.05 && !facing) {
+      const lug: Pt = [camAt[0] - 0.05 * Math.cos(camA) + 0.06 * Math.sin(camA), camAt[1] - 0.05 * Math.sin(camA) - 0.06 * Math.cos(camA)];
+      ctx.strokeStyle = C([18, 20, 26, 0.85 * slack]);
+      ctx.lineWidth = lw * 0.45;
+      ctx.beginPath();
+      ctx.moveTo(neck[0], neck[1]);
+      ctx.quadraticCurveTo((neck[0] + lug[0]) / 2 - 0.03, (neck[1] + lug[1]) / 2 + 0.04, lug[0], lug[1]);
+      ctx.stroke();
+    }
     // the camera: a dark body and lens in profile; turned to the viewer, its face with the lens round
     ctx.save();
     ctx.translate(camAt[0], camAt[1]);
@@ -462,7 +488,9 @@ export class Sled {
 
     // the near arm: the left hand under the lens
     const nsh: Pt = [sh[0] - 0.02, sh[1] + 0.04];
-    const lensHand: Pt = facing ? [camAt[0] - 0.05, camAt[1] + 0.07] : [camAt[0] + Math.cos(camA) * 0.14 - Math.sin(camA) * 0.06, camAt[1] + Math.sin(camA) * 0.14 + Math.cos(camA) * 0.06];
+    let lensHand: Pt = facing ? [camAt[0] - 0.05, camAt[1] + 0.07] : [camAt[0] + Math.cos(camA) * 0.14 - Math.sin(camA) * 0.06, camAt[1] + Math.sin(camA) * 0.14 + Math.cos(camA) * 0.06];
+    // (on the rail at the take-off: the near rail where it passes him)
+    if (grab > 0) lensHand = [lerp(lensHand[0], -1.78, grab), lerp(lensHand[1], S(-1.78, -0.62)[1], grab)];
     const elbowN = ik(nsh, lensHand, 0.36, 0.34, 1);
     const arm = limbOutline([nsh, elbowN, lensHand], [0.07, 0.06, 0.045], [0.075, 0.06, 0.045]);
     const armPath = smoothPath(arm);

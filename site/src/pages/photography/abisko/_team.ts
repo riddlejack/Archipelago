@@ -21,6 +21,16 @@
 // a pointer resting on a figure holds it too): never in the middle of their play (November 6, 2026). A dog's act
 // under way when it moves on is brought to its end first, so no dog howls or sits into the run.
 //
+// The take-off from a stand (November 6, 2026; Jack, October 1: "the animation needs a real kick in the ass"), on
+// its own clock (LAUNCH), as his clips and his frames of the team at the start show it: the dogs drop and dig in,
+// their paws churning and throwing snow, mouths open and teeth bared, barking; the gangline snaps taut and twangs;
+// then the lunge: the team bolts at a lope (about 0 to 370 px/s in under half a second on his laptop), the sled jerks
+// after it, the musher kicks twice, Jack is thrown back, grabs the rail and his camera swings on its strap; then
+// they settle into the trot and he brings the camera back up. The barks and yips are heard from its first frame
+// (sound/scenes/abisko.ts 'team-off'), whether the visitor's scroll set it off or the stand was left alone.
+// While it lasts the dogs are busy: a poke on one is absorbed (they are all barking already); one on Jack waits for
+// his camera to be back up. On the run a poked dog barks, whatever its standing act.
+//
 // Pointer or keyboard: each dog answers with its own small act; the musher waves; Jack turns his camera
 // on you and the shutter blinks. With the sound on, each dog's act has its voice and Jack's shutter clicks (November 5,
 // 2026: sound/scenes/abisko.ts), from the visitor's own pokes only. Reduced motion and phones: the team standing,
@@ -64,6 +74,13 @@ const HEAD_STEPS = 40;
 const HEAD_NEAR = 1.5;
 /** A stand left alone this long (s), counted from its start or the visitor's last poke, moves on by itself. */
 const ALONE_S = 14;
+/**
+ * The take-off from a stand, s from its start: dug in and barking until `dig` (the team creeping at `creep`
+ * withers/s while the paws churn at `slip`), then the lunge to `peak` (a lope) at `upAcc` withers/s², held to `hold`,
+ * then easing to the trot at `downAcc`; over by `end`. Jack grabs the rail from `grab` and has his camera up again
+ * by about `end`; the musher kicks at `kicks`.
+ */
+const LAUNCH = { dig: 0.26, creep: 0.3, slip: 4.8, peak: 5.4, upAcc: 13, hold: 0.95, downAcc: 1.7, end: 2.4, grab: 0.22, kicks: [0.27, 0.85] };
 const VERB: Record<string, string> = { tilt: 'tilts its head', bow: 'play-bows', howl: 'howls', shake: 'shakes off the snow', lick: 'licks its nose', bark: 'barks', pant: 'pants and wags', hop: 'hops' };
 const DUR: Record<string, number> = { tilt: 1.5, bow: 1.7, howl: 2.3, shake: 1.2, lick: 1.4, bark: 1.3, pant: 2.2, hop: 1.4, wave: 1.9, jack: 1.7 };
 
@@ -87,6 +104,8 @@ interface Puff {
   r: number;
   age: number;
   life: number;
+  /** the take-off's spray: a cloud of thrown snow, a shade darker so it reads on the white */
+  spray?: boolean;
 }
 interface Print {
   x: number;
@@ -129,6 +148,7 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
   const grain = grainTile();
   const grainPat = lctx.createPattern(grain, 'repeat');
   const puffImg = softDot([236, 242, 250]);
+  const sprayImg = softDot([196, 211, 232]);
   const shadowImg = softDot([92, 116, 160]);
 
   // the cast, lead pair to wheel pair, near dog then far dog
@@ -203,8 +223,13 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
   /** seconds standing since the stand began or the visitor's last poke (ALONE_S) */
   let aloneT = 0;
   let stood = false;
-  /** the run under way was set off by the visitor's scroll, and is heard (sound/scenes/abisko.ts 'team-off') */
+  /** the run under way was set off from a stand, and is heard (sound/scenes/abisko.ts 'team-off') */
   let runHeard = false;
+  /** the take-off from a stand (LAUNCH): when it began on the team's clock, or −1 */
+  let launchAt = -1;
+  /** Jack poked during it: his shot waits for his camera to be back up */
+  let jackWaits = false;
+  let kicked = 0;
   let sinceScroll = 99;
   let scrollV = 0;
   let lastScrollY = NaN;
@@ -228,11 +253,21 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
   const hitPaths = new Map<FigureId, Path2D>();
   const boxes = new Map<FigureId, { x0: number; y0: number; x1: number; y1: number }>();
 
+  /** a dog poked while the team runs barks, whatever its standing act */
+  const runAct = new Set<FigureId>();
+  const launching = () => launchAt >= 0 && clock - launchAt < LAUNCH.end;
   const poke = (id: FigureId): boolean => {
     const now = clock;
+    // the take-off: the dogs are dug in and barking already; Jack is holding on, his shot taken once the camera is up
+    if (launching() && !dbg) {
+      if (id === 'jack' && clock - launchAt < LAUNCH.end - 0.5) jackWaits = true;
+      if (id !== 'jack' || clock - launchAt < LAUNCH.end - 0.5) return false;
+    }
     const prev = pokes.get(id);
     if (prev !== undefined && now - prev < 0.6 * (DUR[actOf(id)] ?? 1.5)) return false;
     pokes.set(id, now);
+    if (id.startsWith('dog') && phase === 'run' && Math.abs(v) > 0.3 * U) runAct.add(id);
+    else runAct.delete(id);
     // the visitor is playing: the stand's own clock starts again
     aloneT = 0;
     return true;
@@ -252,13 +287,15 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
   const voice = (id: FigureId, x: number) => {
     if (id === 'musher') return;
     if (id === 'jack') cue('team-jack', { x, t0: performance.now() });
-    else cue('team-dog', { act: actOf(id), dog: id, x, t0: performance.now() });
+    else cue('team-dog', { act: actNow(id), dog: id, x, t0: performance.now() });
   };
   const keyX = (id: FigureId) => {
     const r = keys.get(id)?.getBoundingClientRect();
     return r ? r.left + r.width / 2 : innerWidth / 2;
   };
   const actOf = (id: FigureId): string => (id === 'musher' ? 'wave' : id === 'jack' ? 'jack' : COATS[Number(id.slice(3)) - 1].action);
+  /** the act a poke plays now: a dog's own, or a bark on the run */
+  const actNow = (id: FigureId): string => (runAct.has(id) ? 'bark' : actOf(id));
 
   const measure = () => {
     const r = strip.getBoundingClientRect();
@@ -327,25 +364,26 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
       const r = cv.getBoundingClientRect();
       const id = figureAt(e.clientX - r.left, e.clientY - r.top);
       if (id) {
-        pokes.delete(id);
-        poke(id);
-        voice(id, e.clientX);
+        if (!launching()) pokes.delete(id);
+        if (poke(id)) voice(id, e.clientX);
       }
     });
   }
 
   // --- the gait from the speed (units/s) ---
-  const gaitOf = (s: number, held: number | null): Gait => {
+  const gaitOf = (s0: number, held: number | null, lx: { dig: number; slip: number; bark: number } | null = null): Gait => {
+    // (dug in at a take-off, the legs go at the slip's pace in a scramble, whatever the team's own speed)
+    const s = Math.max(s0, lx?.slip ?? 0);
     const trotK = smooth((s - 1.4) / 0.9);
-    const lopeK = smooth((s - 4.4) / 1.3);
+    const lopeK = Math.max(smooth((s - 4.4) / 1.3), 0.85 * (lx?.dig ?? 0));
     const moveK = smooth(s / 0.25);
-    const f = s < 0.04 ? 0 : Math.min(2.5, Math.max(1.0, 0.95 + 0.3 * s));
+    const f = s < 0.04 ? 0 : Math.min(2.8, Math.max(1.0, 0.95 + 0.3 * s));
     const beta = lerp(lerp(0.66, 0.46, trotK), 0.3, lopeK);
     const walk = [0, 0.25, 0.5, 0.75];
     const trot = [0, 0.5, 0.5, 0.02];
     const lope = [0, 0.52, 0.08, 0.42];
     const offs = walk.map((w, i) => lerp(lerp(w, trot[i], trotK), lope[i], lopeK));
-    return { speed: s, f, beta, offs, trotK, lopeK, moveK, held, acc: acc / U };
+    return { speed: s0, f, beta, offs, trotK, lopeK, moveK, held, acc: acc / U, dig: lx?.dig ?? 0, slip: lx?.slip ?? 0, bark: lx?.bark ?? 0 };
   };
 
   // --- the standing life, scheduled per dog (seconds standing) ---
@@ -392,7 +430,7 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
   };
 
   // --- particles ---
-  const kick = (x: number, y: number, dir: number, n: number, strength: number, puff: boolean) => {
+  const kick = (x: number, y: number, dir: number, n: number, strength: number, puff: boolean, big = 1) => {
     for (let j = 0; j < n; j++) {
       const r = Math.random();
       flecks.push({
@@ -401,15 +439,15 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
         vx: -dir * (0.4 + Math.random() * 1.6) * U * strength,
         vy: -(0.8 + Math.random() * 1.8) * U * strength,
         g: 9 * U,
-        r: (0.012 + r * 0.02) * U,
+        r: (0.012 + r * 0.02) * U * big,
         age: 0,
-        life: 0.5 + Math.random() * 0.5,
+        life: (0.5 + Math.random() * 0.5) * (big > 1 ? 1.3 : 1),
         rest: y + (Math.random() - 0.3) * 0.04 * U,
         settled: false,
       });
     }
-    if (puff && puffs.length < 90)
-      puffs.push({ x, y: y - 0.06 * U, vx: -dir * (0.3 + Math.random() * 0.6) * U * strength, vy: -(0.15 + Math.random() * 0.3) * U, r: (0.1 + Math.random() * 0.08) * U, age: 0, life: 0.7 + Math.random() * 0.5 });
+    if (puff && puffs.length < 120)
+      puffs.push({ x, y: y - 0.06 * U, vx: -dir * (0.3 + Math.random() * 0.6) * U * strength * (big > 1 ? 1.6 : 1), vy: -(0.15 + Math.random() * 0.3) * U * (big > 1 ? 2 : 1), r: (0.1 + Math.random() * 0.08) * U * (big > 1 ? 1.5 : 1), age: 0, life: 0.7 + Math.random() * 0.5, spray: big > 1 });
   };
 
   /** Whether any of the team's band of the strip is on screen (the moving team's scale: the strip's height). */
@@ -418,6 +456,8 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
   const gone = () => {
     if (runHeard) cue('team-away');
     runHeard = false;
+    launchAt = -1;
+    jackWaits = false;
     phase = 'off';
     pauseT = 0.5;
     ahead = true;
@@ -514,8 +554,12 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
         }
       }
       let want = 0;
+      const lt = launchAt >= 0 ? clock - launchAt : -1;
+      if (lt >= LAUNCH.end) launchAt = -1;
       if (phase === 'run') {
         want = (TROT + (LOPE_MAX - TROT) * clamp01(scrollV / 2600)) * U;
+        // the take-off's own program: dug in, the lunge to a lope, then the trot
+        if (launchAt >= 0) want = (lt < LAUNCH.dig ? LAUNCH.creep : lt < LAUNCH.hold ? LAUNCH.peak : TROT) * U;
         const third = (cr - cl) / 3;
         if (!stood && sinceScroll > 0.9 && C > cl + third * 1.05 && C < cl + third * 1.8) {
           phase = 'stand';
@@ -538,23 +582,30 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
           aloneT = hoverId || focusId ? 0 : aloneT + dt;
         }
         if ((sinceScroll < 0.15 && standT > 0.6) || aloneT > ALONE_S) {
-          // (November 6, 2026) the visitor's scroll set it off: the dogs' barks and yips as they lunge, then the
-          // runners and paws across the strip, gone as the team leaves the column (its own move on after ALONE_S left
-          // alone is silent). `dur`: about how long the crossing takes at the trot, from a stand.
-          if (sinceScroll < 0.15 && !pre) {
+          // (November 6, 2026) the take-off (LAUNCH): the dogs' barks and yips from the first frame as they drop and
+          // dig in, then the runners and paws across the strip, gone as the team leaves the column; heard whether the
+          // visitor's scroll set it off or the stand was left alone (the drawing barks either way). `dur`: about how
+          // long the crossing takes, the lunge's lope then the trot.
+          if (!pre) {
             const out = cr + (TEAM_LEN / 4) * U;
-            const dur = Math.max(0, out - C) / (TROT * U) + 0.6;
+            const dur = Math.max(0, out - C - 1.6 * U) / (TROT * U) + 1.2;
             runHeard = true;
             cue('team-off', { x: r.left + C, x1: r.left + Math.min(cr, out), dur, t0: performance.now() });
           }
           endActs();
+          if (v < 0.05 * U && !pre) {
+            launchAt = clock;
+            jackWaits = false;
+            kicked = 0;
+          }
           phase = 'run';
           stood = true;
         }
       }
       if (phase !== 'off') {
         const dv = want - v;
-        const amax = (dv > 0 ? 2.2 : 2.0) * U;
+        const inLaunch = launchAt >= 0 && lt >= 0;
+        const amax = (inLaunch ? (dv > 0 ? (lt < LAUNCH.dig ? 3 : LAUNCH.upAcc) : LAUNCH.downAcc) : dv > 0 ? 2.2 : 2.0) * U;
         const nv = Math.max(0, v + Math.max(-amax * dt, Math.min(amax * dt, dv)));
         acc = (nv - v) / dt;
         v = nv;
@@ -574,7 +625,24 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
     idle = speed < 0.05 ? idle + dt : 0;
     if (still || dbg?.stand) idle = Math.max(idle, idleQ ?? (still ? 3.5 : 4));
     if (idleQ !== null && speed < 0.05) idle = Math.max(idle, idleQ);
-    const g = gaitOf(speed, held);
+    // the take-off's envelopes (LAUNCH), from its clock: dug in, barking, the line snapped taut and its twang, the sled's
+    // jerk after the dogs, Jack's grab and jolt and the camera's swing
+    const lt = launchAt >= 0 ? clock - launchAt : -1;
+    const lx = lt >= 0 && !still && !dbg
+      ? {
+          dig: smooth(lt / 0.07) * (1 - smooth((lt - 0.5) / 0.55)),
+          slip: LAUNCH.slip * smooth(lt / 0.07) * (1 - smooth((lt - LAUNCH.dig) / 0.35)),
+          bark: smooth(lt / 0.05) * (1 - smooth((lt - 0.95) / 0.5)),
+        }
+      : null;
+    const tautL = lt >= 0 ? smooth(lt / 0.09) : 0;
+    const twang = lt > 0.05 ? Math.exp(-(lt - 0.05) / 0.12) * Math.sin(TAU * 15 * (lt - 0.05)) : 0;
+    const lag = lt >= 0 ? -0.1 * Math.sin(Math.PI * clamp01((lt - LAUNCH.dig) / 0.3)) + 0.035 * Math.sin(Math.PI * clamp01((lt - LAUNCH.dig - 0.3) / 0.3)) : 0;
+    const jolt = lt >= 0 ? Math.sin(Math.PI * clamp01((lt - LAUNCH.dig + 0.02) / 0.5)) : 0;
+    const grabK = lt >= 0 ? smooth((lt - LAUNCH.grab) / 0.1) * (1 - smooth((lt - (LAUNCH.end - 0.75)) / 0.45)) : 0;
+    // (the camera on its strap swings out ahead of his chest as the sled jerks, and back, dying away)
+    const swing = lt > LAUNCH.grab ? smooth((lt - LAUNCH.grab) / 0.12) * (0.42 + 0.62 * Math.exp(-(lt - LAUNCH.grab) / 0.65) * Math.sin(TAU * 1.5 * (lt - LAUNCH.grab) + 0.4)) : 0;
+    const g = gaitOf(speed, held, lx);
     const t = clock;
 
     // --- the dogs' lives and acts ---
@@ -582,9 +650,9 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
       const L = lives[i];
       const T = lifeTargets(i, idle);
       const id = ids[i];
-      const k = still || dt === 0 ? 1 : 1 - Math.exp(-dt / 0.25);
+      const k = still || dt === 0 ? 1 : 1 - Math.exp(-dt / (lx ? 0.07 : 0.25));
       L.sit = lerp(L.sit, T.sit * (1 - g.moveK), k);
-      L.lie = lerp(L.lie, T.lie * (1 - g.moveK), still || dt === 0 ? 1 : 1 - Math.exp(-dt / 0.5));
+      L.lie = lerp(L.lie, T.lie * (1 - g.moveK), still || dt === 0 ? 1 : 1 - Math.exp(-dt / (lx ? 0.09 : 0.5)));
       L.look = still ? (i === 0 ? 1 : 0) : lerp(L.look, T.look * (1 - g.moveK), k);
       L.shake = still ? 0 : lerp(L.shake, T.shake * (1 - g.moveK), still ? 1 : 1 - Math.exp(-dt / 0.08));
       L.wag = lerp(L.wag, T.wag * (1 - g.moveK), k);
@@ -595,26 +663,33 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
         L.wag = 0;
       }
       const p0 = pokes.get(id);
-      const dur = DUR[COATS[i].action];
+      const a = runAct.has(id) ? 'bark' : COATS[i].action;
+      const dur = DUR[a];
       if (p0 !== undefined && t - p0 < dur) {
-        L.act = COATS[i].action;
+        L.act = a as Life['act'];
         L.actT = (t - p0) / dur;
       } else {
         L.act = null;
         if (p0 !== undefined) pokes.delete(id);
+        runAct.delete(id);
       }
     });
 
     // --- musher and Jack ---
     const now = t;
-    musher.lean = lerp(musher.lean, clamp01(0.2 + 0.45 * g.lopeK + 0.2 * g.trotK + Math.max(0, acc / U) * 0.06), dt > 0 ? 1 - Math.exp(-dt / 0.3) : 1);
+    musher.lean = lerp(musher.lean, clamp01(0.2 + 0.45 * g.lopeK + 0.2 * g.trotK + Math.max(0, acc / U) * 0.06 + 0.35 * (lx?.dig ?? 0)), dt > 0 ? 1 - Math.exp(-dt / (lx ? 0.12 : 0.3)) : 1);
     musher.up = lerp(musher.up, idle > 0.8 ? 1 : 0, dt > 0 ? 1 - Math.exp(-dt / 0.5) : 1);
     musher.bob = (0.012 * Math.sin(travel * 2.3) + 0.01 * Math.sin(travel * 5.1 + 1)) * g.moveK;
     musher.shift = Math.sin(now * 1.1) * 0.6 * g.moveK + Math.sin(now * 0.4) * 0.3 * (1 - g.moveK);
-    if (!still && !dbg && speed > 0.8 && speed < 4.6 && pedalT < 0 && now > nextPedal) pedalT = now;
+    if (!still && !dbg && speed > 0.8 && speed < 4.6 && pedalT < 0 && now > nextPedal && lt < 0) pedalT = now;
+    // the take-off: two quick kicks off the snow, at the lunge and as it lopes
+    if (lt >= 0 && kicked < LAUNCH.kicks.length && lt >= LAUNCH.kicks[kicked]) {
+      kicked++;
+      pedalT = now;
+    }
     musher.pedal = -1;
     if (pedalT >= 0) {
-      const p = (now - pedalT) / 0.8;
+      const p = (now - pedalT) / (lt >= 0 ? 0.52 : 0.8);
       if (p >= 1) {
         pedalT = -1;
         nextPedal = now + 2.2 + hash(now) * 2.5;
@@ -640,10 +715,19 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
     const jt = pj !== undefined && now - pj < DUR.jack ? (now - pj) / DUR.jack : -1;
     if (jt < 0 && pj !== undefined) pokes.delete('jack');
     if (jt >= 0) camWant = 1;
+    if (jackWaits && lt >= LAUNCH.end - 0.5) {
+      // poked while holding on: the camera is back up, and he takes the shot (heard, as it was the visitor's)
+      jackWaits = false;
+      if (poke('jack')) voice('jack', keyX('jack'));
+    }
     jack.cam = still || dt === 0 ? camWant : lerp(jack.cam, camWant, 1 - Math.exp(-dt / 0.18));
     jack.pan = Math.sin(now * 0.7) * 0.8 * jack.cam;
     jack.turn = jt >= 0 ? smooth(jt / 0.15) * smooth((1 - jt) / 0.15) : 0;
     jack.shutter = jt >= 0 && jt * DUR.jack > 0.5 ? jt * DUR.jack - 0.5 : -1;
+    jack.grab = grabK;
+    jack.swing = swing;
+    jack.jolt = jolt;
+    musher.bob += -0.035 * jolt;
 
     // --- draw (a step of the head start draws nothing: `paint`) ---
     const L = lctx;
@@ -690,7 +774,7 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
       shadow(tx(px + FAR_DX + 0.35), gy + FAR_DY * U, 1.3 * U, 0.12 * U, 0.16);
       shadow(tx(px + 0.35), gy + 0.02 * U, 1.35 * U, 0.14 * U, 0.2);
     });
-    shadow(tx(SLED_X - 1.9), gy, 4.2 * U, 0.2 * U, 0.2);
+    shadow(tx(SLED_X - 1.9 + lag), gy, 4.2 * U, 0.2 * U, 0.2);
 
     // --- the dogs' skeletons for this frame (this also moves the paws and the tails) ---
     const poses = dogs.map((d, i) => d.pose(g, lives[i], t + i * 0.37, dt));
@@ -719,12 +803,13 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
         if (dogs[i].hit) hitPaths.set(ids[i], dogs[i].hit!);
       }
       // the gangline and the tug lines: taut on the pull, slack standing
-      const taut = smooth(speed / 1.2);
+      // (the take-off snaps it taut at once, and it twangs)
+      const taut = Math.max(smooth(speed / 1.2), tautL);
       L.setTransform(base.scale(U, U).translate(0, gy / U));
       const red = `rgba(196,64,48,${(0.88).toFixed(2)})`;
       const gl: Pt[] = [];
-      const sagY = (a: Pt, b: Pt, k: number): Pt => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + (1 - taut) * 0.09 * k];
-      const bridle: Pt = [SLED_X + 0.12, -0.2];
+      const sagY = (a: Pt, b: Pt, k: number): Pt => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + ((1 - taut) * 0.09 + 0.045 * twang) * k];
+      const bridle: Pt = [SLED_X + 0.12 + lag, -0.2];
       gl.push(bridle);
       for (let p = 3; p >= 0; p--) {
         const tug: Pt = [PAIR_X[p] - 0.42, -0.5 + FAR_DY * 0.4];
@@ -750,14 +835,14 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
         const B: Pt = [PAIR_X[pair] - 0.42, -0.5 + FAR_DY * 0.4];
         L.beginPath();
         L.moveTo(A[0], A[1]);
-        L.quadraticCurveTo((A[0] + B[0]) / 2, (A[1] + B[1]) / 2 + (1 - taut) * 0.07, B[0], B[1]);
+        L.quadraticCurveTo((A[0] + B[0]) / 2, (A[1] + B[1]) / 2 + (1 - taut) * 0.07 + 0.03 * twang, B[0], B[1]);
         L.stroke();
       };
       L.lineWidth = lw * 0.9;
       L.strokeStyle = 'rgba(196,64,48,0.6)';
       [1, 3, 5, 7].forEach(tugLine);
       // the sled, Jack and the musher
-      const sm = base.translate(SLED_X * U, gy + lift('musher') * 0 * U).scale(U, U);
+      const sm = base.translate((SLED_X + lag) * U, gy + lift('musher') * 0 * U).scale(U, U);
       L.setTransform(sm);
       sled.draw(L, musher, jack, paper, lw, t);
       mats.set('musher', sm);
@@ -828,7 +913,11 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
         for (const e of d.events) {
           const wx = tx(hx + e.x * s);
           if (e.down && sp > 0.3 && !dbg) prints.push({ x: wx + facing * 0.02 * U, y: yg + 0.025 * U, t: now, far, hind: e.hind, dir: facing });
-          if (!e.down && sp > 1.3 && Math.random() < 0.6) kick(wx, yg, facing, sp > 4.4 ? 2 : 1, Math.min(1.3, sp / 5), sp > 3 && Math.random() < 0.5);
+          if (!e.down && lx && lx.dig > 0.2) {
+            // dug in: every paw that comes up throws snow back, the leaders most
+            const lead = pair === 0;
+            kick(wx, yg, facing, lead ? 8 : 3, (lead ? 1.55 : 1.15) * (0.6 + 0.4 * lx.dig), Math.random() < (lead ? 0.9 : 0.45), lead ? 1.9 : 1.5);
+          } else if (!e.down && sp > 1.3 && Math.random() < 0.6) kick(wx, yg, facing, sp > 4.4 ? 2 : 1, Math.min(1.3, sp / 5), sp > 3 && Math.random() < 0.5);
         }
         const P = poses[i];
         if (P.shake > 0.4 && Math.random() < dt * 40) {
@@ -861,8 +950,8 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
       if (!paint) continue;
       const k = p.age / p.life;
       const rr = p.r * (1 + k * 1.6);
-      ctx.globalAlpha = 0.45 * (1 - k) * smooth(k / 0.1);
-      ctx.drawImage(puffImg, p.x - rr, p.y - rr, rr * 2, rr * 2);
+      ctx.globalAlpha = (p.spray ? 0.6 : 0.45) * (1 - k) * smooth(k / 0.1);
+      ctx.drawImage(p.spray ? sprayImg : puffImg, p.x - rr, p.y - rr, rr * 2, rr * 2);
     }
     ctx.globalAlpha = 1;
     for (let i = flecks.length - 1; i >= 0; i--) {
@@ -885,8 +974,8 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
         continue;
       }
       if (!paint) continue;
-      const a = f.settled ? 0.4 * (1 - f.age / f.life) : 0.6;
-      ctx.fillStyle = `rgba(138,160,192,${a.toFixed(3)})`;
+      const a = f.settled ? 0.4 * (1 - f.age / f.life) : 0.68;
+      ctx.fillStyle = `rgba(128,152,188,${a.toFixed(3)})`;
       ctx.beginPath();
       ctx.arc(f.x, f.y, f.r, 0, TAU);
       ctx.fill();
@@ -939,7 +1028,7 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
       if (!lastSt) return;
       run({ ...lastSt, vh: window.innerHeight, vw: window.innerWidth }, 0, measure());
     },
-    state: () => ({ C, v, facing, speed: Math.abs(v) / U, idle, U, cl, cr, clock, ready, prints: prints.length, pokes: [...pokes.keys()], headMs }),
+    state: () => ({ C, v, facing, speed: Math.abs(v) / U, idle, U, cl, cr, clock, ready, prints: prints.length, pokes: [...pokes.keys()], headMs, launch: launchAt >= 0 ? clock - launchAt : -1, flecks: flecks.length }),
   };
   if (manual) (window as unknown as { __team: typeof api }).__team = api;
   // for checking the motion from outside (the captures read it): place, speed, facing

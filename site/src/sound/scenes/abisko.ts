@@ -234,7 +234,8 @@ export default function abiskoScene(m: Mix, env: SceneEnv): Scene {
         // Jack poked: his camera's shutter as the drawing's blades close
         team.jack(panOf(d), ageOf(d));
       } else if (name === 'team-off') {
-        // the visitor's scroll set the standing team off: barks and yips, then the runners and paws across the strip
+        // the standing team takes off (_team.ts LAUNCH: the visitor's scroll, or the stand left alone after their last
+        // poke): barks and yips from its first frame, as the dogs drop and dig in, then the runners and paws across the strip
         if (ageOf(d) > 0.5) return;
         off?.stop();
         const x1 = Number(d.x1 ?? d.x ?? innerWidth / 2);
