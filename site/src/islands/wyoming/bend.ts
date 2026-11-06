@@ -1203,7 +1203,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       // ---- the bird of prey in his cover photograph, drawn as a bald eagle, over the bend (eagle.ts); Enter's cut lands it
       // on his frame's bird. On unless ?eagle=off or ?touches=off; ?eaglecut=off leaves its clock alone at Enter
       if (touchOn(q, 'eagle')) {
-        const eagle = createEagle({ ctx, light, e0: cut.e0, n0: cut.n0, frozen, descentSeconds: descent.seconds ?? 3.5, cut: q.get('eaglecut') !== 'off' });
+        const eagle = createEagle({ ctx, light, e0: cut.e0, n0: cut.n0, frozen, descentSeconds: descent.seconds ?? 3.5, cut: q.get('eaglecut') !== 'off', start: q.get('eaglestart') !== '0' });
         ctx.hold(eagle.loaded);
         ctx.world.add(eagle.object);
         (window as unknown as { __eagle?: unknown }).__eagle = eagle;

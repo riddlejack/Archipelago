@@ -16,11 +16,14 @@
 // flapping cycle (two wing beats, 1.3 s of the file) from its glide frame (wings widest and flat, the hand's tips a
 // hair above the body) round to the same frame. The bird is the file at a 2.0 m span (an adult's 1.8 to 2.3 m).
 //
-// THE FLIGHT (data/eagle.json, MODELLED, 5 samples a second over a 153 s loop, in the bend's frame): A a thermal over the
+// THE FLIGHT (data/eagle.json, MODELLED, 5 samples a second over a 171 s loop, in the bend's frame): A a thermal over the
 // river's lower reach west of the bend's foot (left turns 15.8 m round at 11 m/s, banked 38, climbing 1.2 m/s from 35 m
 // to 66 m over the water, drifting down his minute's wind); P the peel-off from its top, rolled hard over, on round to
-// the left and down in a dive onto the reach; F low and fast up the river round the bend's foot, beating; D up the
-// river's middle 15 to 18 m over the water past his bluff, two short bouts of beats; C a turn over the north reach,
+// the left and down in a dive onto the reach; F low and fast up the river toward the bend's foot, beating; D a circle
+// and a quarter to the left 7 to 10 m over the water at the bend's foot, 84 to 129 m from the start view in the open
+// middle of it (November 6, so he finds it: before, the leg went straight up the river and passed nearest behind the
+// pine at the view's right), then up the river's middle 15 to 18 m over the water past his bluff, two short bouts of
+// beats; C a turn over the north reach,
 // beating up; B a long glide south-west over the floodplain inside the loop, down into the thermal's foot. Between the
 // samples the place is a Catmull-Rom curve (the samples are 2.2 m apart; straight lines would turn the bird in visible
 // steps in the thermal), the heading, bank and pitch are eased; the wings beat in bouts of whole cycles at 2.4 beats a
@@ -53,6 +56,7 @@ import {
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { faceDirection, float, normalize, normalWorld, positionWorld, texture, uv, vec3 } from 'three/tsl';
 import type { IslandContext } from '../types';
+import { dropSource, listening, soundSource } from '../touches/sources';
 import { lightOn, type Light } from './creek';
 import flight from './data/eagle.json';
 
@@ -93,6 +97,18 @@ const REACH = 1.6;
 const UNSEEN_PX = 3;
 /** the most its clock may run fast or slow while it is seen during a descent */
 const EASE = 0.35;
+/** THE START (November 6; Jack, that morning: "I did not notice a bald eagle over the bend"). From loop time 0 the
+ *  eagle was in the far thermal when the islands page hands over from the intro film (island time about 7 s: the
+ *  Wyoming masters' clock, page/intros.json, 6.9 to 7.2 s), and its one pass through the start view came 42 s later,
+ *  once in 153 s. Now the loop is at `u` at island time `t`: out of the view at the hand-over (the films were recorded
+ *  without it), and the photograph's own moment: at the hand-over it is peeling off the thermal's top just over the
+ *  view's top edge (`cut.t` is 26.0); 1.5 s later it drops into the top of the view and dives to the river, and from
+ *  about 20 s after the hand-over it circles low over the water and the bar in the open middle of the view for 20 s
+ *  (84 to 129 m off, 29 to 46 device px across at the Dell, against the water) before it goes up the river behind the
+ *  pine (from the hand-over pose, wyoming -100.73,-21.71,160.50 h4.4 p-11.5 f32: in the view from loop time 28.0 to
+ *  69.5, circling 48 to 67; out of it from 22.5 to 28.0; checked with __eagle.hold). Its calls: wyoming-emitters.ts
+ *  WY.eagleAt. */
+const START = { t: 7, u: 26.5 };
 const RAD = Math.PI / 180;
 
 export interface Eagle {
@@ -106,7 +122,7 @@ export interface Eagle {
   /** checks: set the eagle's clock so its loop time is u now (the clock runs on from there) */
   phase(u: number): void;
   /** checks: what is drawn; sentBytes the bones posed in the last frame; the last descent's retime */
-  stats(): { drawn: boolean; triangles: number; px: number; loopT: number; sentBytes: number; hookMs: number; cut: string; atCut: number | null; cutT: number };
+  stats(): { drawn: boolean; triangles: number; px: number; loopT: number; sentBytes: number; hookMs: number; cut: string; atCut: number | null; cutT: number; ndc: [number, number]; dist: number };
   dispose(): void;
 }
 
@@ -121,6 +137,8 @@ export interface EagleOptions {
   descentSeconds: number;
   /** ?eaglecut=off: leave the clock alone at Enter */
   cut: boolean;
+  /** the loop's start (START); false (?eaglestart=0) starts it at loop time 0, as before November 6 */
+  start: boolean;
 }
 
 /** the loop's sample k (wrapped) */
@@ -225,6 +243,8 @@ export function createEagle(o: EagleOptions): Eagle {
 
   // ---- the view
   const vp = new Vector3();
+  /** (checks) where it was last seen in the view (-1..1 across and up) and how far off (m) */
+  let ndcX = 0, ndcY = 0, seenDist = 0;
   /** the eagle's span on the screen in device px, or 0 out of the view */
   const seenPx = (p: Vector3): number => {
     const cam = ctx.camera;
@@ -232,13 +252,15 @@ export function createEagle(o: EagleOptions): Eagle {
     if (vp.z > REACH) return 0;
     const dist = Math.max(-vp.z, 0.01);
     const ty = (Math.tan((cam.fov * Math.PI) / 360) * 1.1) / cam.zoom, tx = ty * cam.aspect;
+    ndcX = (vp.x / (dist * tx)) * 1.1; ndcY = (vp.y / (dist * ty)) * 1.1; seenDist = dist;
     if (Math.abs(vp.y) > dist * ty + REACH * Math.hypot(1, ty) || Math.abs(vp.x) > dist * tx + REACH * Math.hypot(1, tx)) return 0;
     const H = (typeof window !== 'undefined' ? window.innerHeight * Math.min(window.devicePixelRatio || 1, 2) : 1080);
     return (F.span_m / dist) * (H / 2 / Math.tan((cam.fov * Math.PI) / 360)) * cam.zoom;
   };
 
-  // ---- the clock: the eagle's loop time is island time plus `off`
-  let off = 0;
+  // ---- the clock: the eagle's loop time is island time plus `off`, from a start that has it come up the river into
+  // the start view a few seconds after the islands page hands over from the intro film (START; ?eaglestart=0 as before)
+  let off = o.start ? START.u - START.t : 0;
   let held: number | null = null;
   let lastU = Number.NaN;
   let drawn = false;
@@ -278,6 +300,9 @@ export function createEagle(o: EagleOptions): Eagle {
     lastPT = t;
   };
 
+  const heard = soundSource('eagle', 1, 2), heardP = new Vector3();
+  heard.v[1] = L;
+  let heardAt = -1;
   let islandT = 0;
   const frame = (dt: number, t: number): void => {
     islandT = t;
@@ -290,6 +315,20 @@ export function createEagle(o: EagleOptions): Eagle {
     group.updateMatrixWorld();
     ctx.camera.updateMatrixWorld();
     pose(u);
+    // THE SOUND: its place and its loop time ten times a second while a sound listens (its calls: sound/scenes/
+    // wyoming-emitters.ts, laid at moments of its loop)
+    if (listening()) {
+      const now = performance.now();
+      if (now - heardAt >= 100) {
+        heardAt = now;
+        heardP.copy(at).applyMatrix4(group.matrixWorld);
+        heard.p[0] = heardP.x; heard.p[1] = heardP.y; heard.p[2] = heardP.z;
+        heard.v[0] = ((u % L) + L) % L;
+        heard.on[0] = group.visible ? 1 : 0;
+        heard.t = t;
+        heard.at = now;
+      }
+    }
     px = group.visible ? seenPx(at) : 0;
     const show = px > 0;
     if (show) {
@@ -328,9 +367,10 @@ export function createEagle(o: EagleOptions): Eagle {
       const hookMs = hookN ? Math.round((hookSum / hookN) * 1e4) / 1e4 : 0;
       hookSum = 0; hookN = 0;
       const lt = Number.isNaN(lastU) ? 0 : (((lastU % L) + L) % L);
-      return { drawn, triangles: drawn ? triangles : 0, px: Math.round(px * 10) / 10, loopT: Math.round(lt * 100) / 100, sentBytes: sent, hookMs, cut: cutNote, atCut: Number.isNaN(atCut) ? null : Math.round(atCut * 1000) / 1000, cutT: F.cut.t };
+      return { drawn, triangles: drawn ? triangles : 0, px: Math.round(px * 10) / 10, loopT: Math.round(lt * 100) / 100, sentBytes: sent, hookMs, cut: cutNote, atCut: Number.isNaN(atCut) ? null : Math.round(atCut * 1000) / 1000, cutT: F.cut.t, ndc: [Math.round(ndcX * 1000) / 1000, Math.round(ndcY * 1000) / 1000], dist: Math.round(seenDist) };
     },
     dispose: () => {
+      dropSource('eagle');
       offFrame();
       offCompile();
       mixer?.stopAllAction();

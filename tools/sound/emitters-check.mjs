@@ -189,6 +189,21 @@ if (!only || only.test('wyoming')) {
   }
 }
 
+// ---- Wyoming's eagle (November 6; islands/wyoming/eagle.ts START, sound/scenes/wyoming-emitters.ts WY.eagleAt): from
+// the start view, its clock set 1.5 s before its call in its circle over the water (loop time 51, 89 m off), a call is
+// heard over the bed at its loudest moment; and none from high over the bend (its reach is 500 m).
+if (!only || only.test('wyoming-eagle')) {
+  const bed = await bedOf('wyoming');
+  const { b, ev } = await open('wyoming', '&emitters=solo');
+  const st = () => ev(`window.__soundEmitters().wyoming`);
+  await sleep(3000);
+  await ev(`window.__eagle.phase(49.5)`);
+  const E = await measure(ev, 5);
+  const se = await st();
+  check('wyoming-eagle', 'the eagle circling over the water from the start view: its call over the bed (loudest moment 0 to +12 dB)', se.eagle.calls >= 1 && E.M - bed >= 0 && E.M - bed <= 12, `${r1(E.M - bed)} dB loudest, ${r1(E.I - bed)} dB over the 5 s; ${JSON.stringify(se.eagle)}`);
+  await b.close();
+}
+
 // ---- Q9 (November 6): each moving thing against the bed where it is heard, not the start view's (Jack, November 5,
 // late night: the boat "I can barely hear it even when I'm right next to it. The dominant sound when I put the person or
 // the camera inside of the boat is still the birds chirping"; the riders "Even when I zoom my camera into right beneath

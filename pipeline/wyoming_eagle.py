@@ -661,10 +661,14 @@ def path(side: str = "belly") -> dict:
         # P: the peel-off: on round to the left and down, a dive onto the river's lower reach, gathering speed
         ("P", [(-2010, 1256, 18), (-2004, 1228, 10), (-1972, 1240, ("w", 36)), (-1928, 1268, ("w", 22))], 15.0),
         # F: low and fast up the river round the bend's foot, beating, the bar on its left
-        ("F", [(-1870, 1272, ("w", 14)), (-1820, 1268, ("w", 14)), (-1772, 1286, ("w", 14)), (-1734, 1318, ("w", 15))], V_GLIDE),
-        # D: up the river's middle past his bluff, two short bouts of beats
-        ("D", [(-1700, 1362, ("w", 15)), (-1676, 1415, ("w", 15)), (-1660, 1475, ("w", 15)), (-1655, 1535, ("w", 16)),
-               (-1662, 1595, ("w", 18))], V_GLIDE - 0.5),
+        ("F", [(-1870, 1272, ("w", 14)), (-1820, 1268, ("w", 14)), (-1772, 1286, ("w", 14))], V_GLIDE),
+        # D: a lazy circle and a quarter to the left over the water at the bend's foot, 100 to 130 m off the start view
+        # and in the open middle of it, low over the water (7 to 10 m: hunting), against it (November 6; Jack, that morning: "I did not notice a bald
+        # eagle over the bend": before, the leg went straight on up the river and passed nearest behind the pine at the
+        # view's right), then up the river's middle past his bluff; two short bouts of beats
+        ("D", [(-1728, 1290, ("w", 10)), (-1706, 1310, ("w", 8)), (-1726, 1334, ("w", 7)), (-1750, 1314, ("w", 7)),
+               (-1730, 1292, ("w", 8)), (-1708, 1318, ("w", 10)), (-1700, 1362, ("w", 14)), (-1676, 1415, ("w", 15)),
+               (-1660, 1475, ("w", 15)), (-1655, 1535, ("w", 16)), (-1662, 1595, ("w", 18))], V_GLIDE - 1.5),
         # C: the turn over the north reach, beating up, to the west
         ("C", [(-1672, 1660, ("w", 24)), (-1700, 1712, -4), (-1748, 1732, 2), (-1794, 1710, 2)], V_GLIDE - 1.5),
         # B: a glide south-west over the floodplain inside the loop, down into the thermal's foot

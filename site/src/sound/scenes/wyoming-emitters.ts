@@ -38,8 +38,9 @@ export const WY_FILES = {
   graze: 'wy-elk-graze-365138.m4a',
   mews: 'wy-elk-mews-nps.m4a',
   bugle: 'wy-elk-bugle-nps.m4a',
+  eagle: 'wy-eagle-calls-nps.m4a',
 };
-export const WY_BANKS = { hooves: [0.3, 12], snorts: [1.4, 5], mews: [2.5, 3], bugle: [8.2, 3] } as const;
+export const WY_BANKS = { hooves: [0.3, 12], snorts: [1.4, 5], mews: [2.5, 3], bugle: [8.2, 3], eagle: [3.8, 4] } as const;
 
 /** Levels (dB, a bank's take at its peak of 0.9, a loop at RMS 0.1; on the island's trim, mix.ts PLACE island-wyoming)
  *  and falloffs, set by measuring the island (tools/sound/emitters-check.mjs). */
@@ -67,6 +68,18 @@ export const WY = {
   bugleNear: 150,
   bugleSettle: 3000,
   bugleEvery: 240000,
+  /** THE EAGLE (November 6; Jack: "I did not notice a bald eagle over the bend"): a bald eagle's call is a thin high
+   *  chitter, not the hawk's scream films give it. Heard at moments of its loop (islands/wyoming/eagle.ts writes its
+   *  place and loop time to 'eagle'): `at` (loop seconds) as it comes up the river into the start view, at the
+   *  thermal's top before the peel-off, over the north reach; and once soon after the eye comes within `near` m of
+   *  it, at most once in `every` ms. */
+  eagleCall: { r0: 15, rMax: 500, air: 200 } as Falloff,
+  eagleDb: -2,
+  /** (eagle.ts START: from the hand-over pose it is in the view from 28.0 to 69.5, circling over the water 48 to 67) as
+   *  it has dropped into the view's top (380 m off), twice in its circle (89 and 97 m), over the north reach */
+  eagleAt: [30, 51, 63.5, 105] as number[],
+  eagleNear: 60,
+  eagleEvery: 20000,
 };
 /** the walk clip's four footfalls, as phases of its cycle (riders.ts SOUND) */
 const BEATS = [0.1, 0.35, 0.6, 0.85];
@@ -86,8 +99,9 @@ export function wyomingEmitters(m: Mix, env: SceneEnv, bufs: Partial<Record<keyo
   const get = (k: keyof typeof WY_FILES) => (bufs[k] !== undefined ? Promise.resolve(bufs[k]!) : recording(c, WY_FILES[k]));
   const bugleOn = !switchedOff(env.query, 'elkbugle');
   return emitters(c, m.beds, 'wyoming', async () => {
-    const [hooves, snorts, graze, mews, bugle] = await Promise.all([get('hooves'), get('snorts'), get('graze'), get('mews'), get('bugle')]);
-    await warm(c, [graze], [[hooves, ...WY_BANKS.hooves], [snorts, ...WY_BANKS.snorts], [mews, ...WY_BANKS.mews], [bugle, ...WY_BANKS.bugle]]);
+    const [hooves, snorts, graze, mews, bugle, eagle] = await Promise.all([get('hooves'), get('snorts'), get('graze'), get('mews'), get('bugle'), get('eagle')]);
+    await warm(c, [graze], [[hooves, ...WY_BANKS.hooves], [snorts, ...WY_BANKS.snorts], [mews, ...WY_BANKS.mews], [bugle, ...WY_BANKS.bugle], [eagle, ...WY_BANKS.eagle]]);
+    const E = eagle ? bankOf(c, eagle, ...WY_BANKS.eagle) : [];
     const H = hooves ? bankOf(c, hooves, ...WY_BANKS.hooves) : [];
     const S = snorts ? bankOf(c, snorts, ...WY_BANKS.snorts) : [];
     const M = mews ? bankOf(c, mews, ...WY_BANKS.mews) : [];
@@ -103,6 +117,8 @@ export function wyomingEmitters(m: Mix, env: SceneEnv, bufs: Partial<Record<keyo
       const boutWas = new Float64Array(5).fill(-1);
       let nearSince = -1, lastBugle = -Infinity, bugles = 0, steps = 0, mewAt = performance.now() + rand(6000, 30000), mews = 0, amongWas = false;
       const elkStep = new Float64Array(5);
+      // the eagle: its loop time at the last tick, when the eye came near it, its last call, its calls
+      let eagleU = -1, eagleNearSince = -1, eagleLast = -Infinity, eagleCalls = 0, eagleD = Infinity;
       let lastState: Record<string, unknown> = {};
       return {
         tick(sp, now) {
@@ -181,9 +197,27 @@ export function wyomingEmitters(m: Mix, env: SceneEnv, bufs: Partial<Record<keyo
               if (k.on[i] && M.length && space.shot(M[(Math.random() * M.length) | 0], k.p[i * 3], k.p[i * 3 + 1] + 1.4, k.p[i * 3 + 2], WY.mew, t + 0.02, { gainDb: WY.mewDb + rand(-3, 1), rate: i === CALF ? rand(0.98, 1.04) : rand(0.84, 0.92) })) mews++;
             }
           }
+          // ---- the eagle
+          const g = readSource('eagle');
+          if (g && now - g.at < 1500 && g.on[0] && E.length) {
+            const u = g.v[0], L = g.v[1], x = g.p[0], y = g.p[1], z = g.p[2];
+            eagleD = Math.hypot(x - e.x, y - e.y, z - e.z);
+            let call = false;
+            if (eagleU >= 0 && L > 0) {
+              // a moment of the loop crossed since the last tick (a held or reset clock, a jump of 2 s or more, calls nothing)
+              const du = ((((u - eagleU) % L) + 1.5 * L) % L) - 0.5 * L;
+              if (du > 0 && du < 2) for (const m of WY.eagleAt) if ((((m - eagleU) % L) + L) % L <= du) call = true;
+            }
+            eagleU = u;
+            if (eagleD <= WY.eagleNear) { if (eagleNearSince < 0) eagleNearSince = now; } else eagleNearSince = -1;
+            if (eagleNearSince >= 0 && now - eagleNearSince >= 1500) call = true;
+            if (call && now - eagleLast >= (eagleNearSince >= 0 ? WY.eagleEvery : 8000)) {
+              if (space.shot(E[eagleCalls % E.length], x, y, z, WY.eagleCall, t + 0.03, { gainDb: WY.eagleDb + rand(-2, 1), rate: rand(0.97, 1.03) })) { eagleLast = now; eagleCalls++; }
+            }
+          } else { eagleU = -1; eagleD = Infinity; }
           const gtot = Math.sqrt(gsum);
           if (gnear < Infinity) { grazing.x = gx; grazing.y = gy; grazing.z = gz; grazing.d = gnear; grazing.level = gtot / Math.max(1e-4, falloff(gnear, WY.graze)); } else grazing.level = 0;
-          lastState = { riders: { t: r ? Math.round(r.t * 10) / 10 : null, heard: heardHorses, nearest: Math.round(nearest * 10) / 10 }, elk: { bull: Math.round(dBull * 10) / 10, grazing: Math.round(gtot * 1e3) / 1e3, steps, mews, bugles, bugleOn } };
+          lastState = { riders: { t: r ? Math.round(r.t * 10) / 10 : null, heard: heardHorses, nearest: Math.round(nearest * 10) / 10 }, elk: { bull: Math.round(dBull * 10) / 10, grazing: Math.round(gtot * 1e3) / 1e3, steps, mews, bugles, bugleOn }, eagle: { d: Math.round(eagleD * 10) / 10, u: Math.round(eagleU * 10) / 10, calls: eagleCalls } };
         },
         state: () => lastState,
       };
