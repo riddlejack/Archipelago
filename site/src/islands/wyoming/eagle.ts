@@ -100,15 +100,16 @@ const EASE = 0.35;
 /** THE START (November 6; Jack, that morning: "I did not notice a bald eagle over the bend"). From loop time 0 the
  *  eagle was in the far thermal when the islands page hands over from the intro film (island time about 7 s: the
  *  Wyoming masters' clock, page/intros.json, 6.9 to 7.2 s), and its one pass through the start view came 42 s later,
- *  once in 153 s. Now the loop is at `u` at island time `t`: out of the view at the hand-over (the films were recorded
- *  without it), and the photograph's own moment: at the hand-over it is peeling off the thermal's top just over the
- *  view's top edge (`cut.t` is 26.0); 1.5 s later it drops into the top of the view and dives to the river, and from
- *  about 20 s after the hand-over it circles low over the water and the bar in the open middle of the view for 20 s
- *  (84 to 129 m off, 29 to 46 device px across at the Dell, against the water) before it goes up the river behind the
- *  pine (from the hand-over pose, wyoming -100.73,-21.71,160.50 h4.4 p-11.5 f32: in the view from loop time 28.0 to
- *  69.5, circling 48 to 67; out of it from 22.5 to 28.0; checked with __eagle.hold). Its calls: wyoming-emitters.ts
- *  WY.eagleAt. */
-const START = { t: 7, u: 26.5 };
+ *  once in 153 s. Now the loop is at `u` at island time `t`: at the hand-over it is diving to the river against the
+ *  far bank (15 to 18 device px at the Dell, too small and dark there to be seen to appear, though the films were
+ *  recorded without it), and from about 7 s after the hand-over it circles low over the water and the bar in the open
+ *  middle of the view for 20 s (84 to 129 m off, 29 to 46 device px across at the Dell, against the water) before it
+ *  goes up the river behind the pine (from the hand-over pose, wyoming -100.73,-21.71,160.50 h4.4 p-11.5 f32: in the
+ *  view from loop time 28.0 to 69.5, circling 48 to 67; checked with __eagle.hold). (The first version, u 26.5, had it
+ *  drop in at the view's top 1.5 s after the hand-over, behind the title, then 13 to 28 px against the far bank's
+ *  cutbank and sage until about 21 s: the proxy's walk found nothing to see for those 21 s.) Its calls:
+ *  wyoming-emitters.ts WY.eagleAt, the first in its circle about 10 s after the hand-over. */
+const START = { t: 7, u: 41 };
 const RAD = Math.PI / 180;
 
 export interface Eagle {
@@ -122,7 +123,7 @@ export interface Eagle {
   /** checks: set the eagle's clock so its loop time is u now (the clock runs on from there) */
   phase(u: number): void;
   /** checks: what is drawn; sentBytes the bones posed in the last frame; the last descent's retime */
-  stats(): { drawn: boolean; triangles: number; px: number; loopT: number; sentBytes: number; hookMs: number; cut: string; atCut: number | null; cutT: number; ndc: [number, number]; dist: number };
+  stats(): { drawn: boolean; triangles: number; px: number; loopT: number; sentBytes: number; hookMs: number; cut: string; atCut: number | null; cutT: number; seenSetP: number | null; ndc: [number, number]; dist: number };
   dispose(): void;
 }
 
@@ -271,12 +272,14 @@ export function createEagle(o: EagleOptions): Eagle {
   let cutNote = 'no descent yet';
   /** the eagle's loop time on the descent's last frame (the frame the cut registers to his photograph), or NaN */
   let atCut = Number.NaN;
+  /** the descent's progress when its clock was last set while the eagle was seen (null: never; checks want 1) */
+  let seenSetP: number | null = null;
   const loopT = (t: number): number => held ?? (o.frozen ?? t) + off;
   const retime = (dt: number, t: number): void => {
     const p = ctx.descent;
     const descending = p > lastP && p > 0;
     if (descending) {
-      if (lastP === 0) rate = 1 / Math.max(0.5, o.descentSeconds);
+      if (lastP === 0) { rate = 1 / Math.max(0.5, o.descentSeconds); seenSetP = null; }
       else if (t > lastPT) rate = 0.5 * rate + 0.5 * ((p - lastP) / (t - lastPT));
       const remaining = p >= 1 ? 0 : (1 - p) / Math.max(rate, 1e-3);
       const want = F.cut.t - ((o.frozen ?? t) + remaining);
@@ -293,7 +296,14 @@ export function createEagle(o: EagleOptions): Eagle {
           const step = d * Math.min(1, dt / Math.max(remaining, dt));
           off += step;
           cutNote = `eased at p ${p.toFixed(3)}, ${(d - step).toFixed(3)} s to go`;
-        } else if (remaining <= Math.max(dt * 1.5, 0.02)) { off += d; cutNote = `set at the last frame (p ${p.toFixed(3)}) by ${d.toFixed(2)} s, seen at ${Math.round(pxNow)} px`; }
+        } else if (p >= 1) {
+          // only on the descent's last frame itself, the one registered to his photograph (November 6: set when the
+          // estimate of what was left fell under a frame and a half, it jumped 2 to 6 frames before the cut, by up to
+          // 750 CSS px while seen)
+          off += d;
+          seenSetP = p;
+          cutNote = `set at the last frame (p ${p.toFixed(3)}) by ${d.toFixed(2)} s, seen at ${Math.round(pxNow)} px`;
+        }
       } else if (p >= 1) cutNote = 'on the cut';
     }
     lastP = p;
@@ -367,7 +377,7 @@ export function createEagle(o: EagleOptions): Eagle {
       const hookMs = hookN ? Math.round((hookSum / hookN) * 1e4) / 1e4 : 0;
       hookSum = 0; hookN = 0;
       const lt = Number.isNaN(lastU) ? 0 : (((lastU % L) + L) % L);
-      return { drawn, triangles: drawn ? triangles : 0, px: Math.round(px * 10) / 10, loopT: Math.round(lt * 100) / 100, sentBytes: sent, hookMs, cut: cutNote, atCut: Number.isNaN(atCut) ? null : Math.round(atCut * 1000) / 1000, cutT: F.cut.t, ndc: [Math.round(ndcX * 1000) / 1000, Math.round(ndcY * 1000) / 1000], dist: Math.round(seenDist) };
+      return { drawn, triangles: drawn ? triangles : 0, px: Math.round(px * 10) / 10, loopT: Math.round(lt * 100) / 100, sentBytes: sent, hookMs, cut: cutNote, atCut: Number.isNaN(atCut) ? null : Math.round(atCut * 1000) / 1000, cutT: F.cut.t, seenSetP, ndc: [Math.round(ndcX * 1000) / 1000, Math.round(ndcY * 1000) / 1000], dist: Math.round(seenDist) };
     },
     dispose: () => {
       dropSource('eagle');

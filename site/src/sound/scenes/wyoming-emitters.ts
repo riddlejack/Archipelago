@@ -78,6 +78,9 @@ export const WY = {
   /** (eagle.ts START: from the hand-over pose it is in the view from 28.0 to 69.5, circling over the water 48 to 67) as
    *  it has dropped into the view's top (380 m off), twice in its circle (89 and 97 m), over the north reach */
   eagleAt: [30, 51, 63.5, 105] as number[],
+  /** each moment's gain over eagleDb: its two calls in the circle 4 dB up (November 6, the proxy's walk: +3.2 dB over
+   *  the bed at their loudest from 103 m, too faint to turn a head to it) */
+  eagleAtDb: [0, 4, 4, 0] as number[],
   eagleNear: 60,
   eagleEvery: 20000,
 };
@@ -202,17 +205,17 @@ export function wyomingEmitters(m: Mix, env: SceneEnv, bufs: Partial<Record<keyo
           if (g && now - g.at < 1500 && g.on[0] && E.length) {
             const u = g.v[0], L = g.v[1], x = g.p[0], y = g.p[1], z = g.p[2];
             eagleD = Math.hypot(x - e.x, y - e.y, z - e.z);
-            let call = false;
+            let call = false, callDb = 0;
             if (eagleU >= 0 && L > 0) {
               // a moment of the loop crossed since the last tick (a held or reset clock, a jump of 2 s or more, calls nothing)
               const du = ((((u - eagleU) % L) + 1.5 * L) % L) - 0.5 * L;
-              if (du > 0 && du < 2) for (const m of WY.eagleAt) if ((((m - eagleU) % L) + L) % L <= du) call = true;
+              if (du > 0 && du < 2) WY.eagleAt.forEach((m, k) => { if ((((m - eagleU) % L) + L) % L <= du) { call = true; callDb = WY.eagleAtDb[k] ?? 0; } });
             }
             eagleU = u;
             if (eagleD <= WY.eagleNear) { if (eagleNearSince < 0) eagleNearSince = now; } else eagleNearSince = -1;
             if (eagleNearSince >= 0 && now - eagleNearSince >= 1500) call = true;
             if (call && now - eagleLast >= (eagleNearSince >= 0 ? WY.eagleEvery : 8000)) {
-              if (space.shot(E[eagleCalls % E.length], x, y, z, WY.eagleCall, t + 0.03, { gainDb: WY.eagleDb + rand(-2, 1), rate: rand(0.97, 1.03) })) { eagleLast = now; eagleCalls++; }
+              if (space.shot(E[eagleCalls % E.length], x, y, z, WY.eagleCall, t + 0.03, { gainDb: WY.eagleDb + callDb + rand(-2, 1), rate: rand(0.97, 1.03) })) { eagleLast = now; eagleCalls++; }
             }
           } else { eagleU = -1; eagleD = Infinity; }
           const gtot = Math.sqrt(gsum);

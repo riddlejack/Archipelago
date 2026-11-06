@@ -6,7 +6,8 @@
 //   node tools/page-checks/eagle-cut.mjs <lab url> [starts, comma-separated seconds of its loop; default 12 spread]
 //   node tools/page-checks/eagle-cut.mjs 'http://127.0.0.1:4398/lab/island-wyoming/'
 //
-// Prints one line a start and a summary; exit 1 if any landing is off by more than 0.05 s of its loop (0.6 m).
+// Prints one line a start and a summary; exit 1 if any landing is off by more than 0.05 s of its loop (0.6 m), or if its
+// clock was set while it was seen before the descent's last frame (a visible jump).
 import { readFileSync } from 'node:fs';
 import { launch, setViewport, sleep } from './cdp.mjs';
 
@@ -27,6 +28,9 @@ try {
     if (ok === true) break;
     await sleep(500);
   }
+  // (the first descent of a page not yet ready is ignored: wait for the island as the other checks do)
+  await page.ev('__island.ready');
+  await sleep(2500);
   const L = await page.ev('(async () => { const r = await fetch("/_islands/wyoming/eagle.bin", { method: "HEAD" }); return r.ok; })()');
   if (L !== true) console.log('warning: eagle.bin HEAD not ok');
   const starts = list ? list.split(',').map(Number) : Array.from({ length: 12 }, (_, k) => Math.round(((k + 0.5) * loop) / 12 * 10) / 10);
@@ -43,9 +47,11 @@ try {
     }
     const b = JSON.parse(before);
     const off = st.atCut === null ? null : ((((st.atCut - st.cutT) % loop) + loop + loop / 2) % loop) - loop / 2;
-    const okc = off !== null && Math.abs(off) <= 0.05;
+    // and no jump while it is seen before the descent's last frame (its clock set while seen only at p 1)
+    const early = st.seenSetP !== null && st.seenSetP !== undefined && st.seenSetP < 1;
+    const okc = off !== null && Math.abs(off) <= 0.05 && !early;
     if (!okc) bad++;
-    console.log(`start ${s.toFixed(1)} s (seen at Enter: ${b.px} px): on the last frame ${st.atCut} vs ${st.cutT} (${off === null ? 'never' : off.toFixed(3) + ' s'}) ${okc ? 'ok' : 'OFF'}; ${st.cut}`);
+    console.log(`start ${s.toFixed(1)} s (seen at Enter: ${b.px} px): on the last frame ${st.atCut} vs ${st.cutT} (${off === null ? 'never' : off.toFixed(3) + ' s'})${early ? `, JUMPED while seen at p ${st.seenSetP}` : ''} ${okc ? 'ok' : 'OFF'}; ${st.cut}`);
     // let the lab's hold and ascent finish
     for (let i = 0; i < 60; i++) { await sleep(250); if ((await page.ev('JSON.stringify(__eagle.stats().atCut)')) === 'null') break; }
     await sleep(1500);
