@@ -232,9 +232,9 @@
     "steps": [
       {"media":"reduce"},
       {"goto":"/photography/wyoming/"},
-      {"waitFor":"document.querySelector('.room[data-room=\"wyoming\"]')?.dataset.wy === 'loading'","every":20},
+      {"waitFor":"document.querySelector('.room[data-room=\"wyoming\"]')?.dataset.wy === 'loading'","every":20,"timeout":60000},
       {"scrollTo":"1500"},
-      {"waitFor":"document.querySelector('.room[data-room=\"wyoming\"]')?.dataset.wy === 'free'"},
+      {"waitFor":"document.querySelector('.room[data-room=\"wyoming\"]')?.dataset.wy === 'free'","timeout":30000},
       {"scrollTo":"0"},
       {"wait":1000},
       {"eval":"({ wy: document.querySelector('.room[data-room=\"wyoming\"]').dataset.wy, shade: document.querySelector('[data-sitebar]')?.dataset.shade })","as":"atTop"},
