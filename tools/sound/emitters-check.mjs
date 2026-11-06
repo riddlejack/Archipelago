@@ -629,8 +629,7 @@ if ((!only || only.test('zones-abisko')) && existsSync(join(ROOT, 'site', 'publi
 if ((!only || only.test('zones-wyoming')) && existsSync(join(ROOT, 'site', 'public', '_sound', 'wyoming-field.bin'))) {
   const id = 'wyoming';
   const old = await bedOf(id, '&zones=off');
-  // (opt-in while unmeasured: islands.ts ZONES_OPT_IN)
-  const { b, ev } = await open(id, '&emitters=off&zones=on');
+  const { b, ev } = await open(id, '&emitters=off');
   await sleep(4000);
   const S0 = await measure(ev, 8), z0 = await zonesOf(ev, id);
   if (!z0) { console.log('wyoming zones: none on this build, skipped'); await b.close(); } else {
@@ -699,7 +698,7 @@ if ((!only || only.test('zones-wyoming')) && existsSync(join(ROOT, 'site', 'publ
   if (zc) costs.push([`${id} zones`, zc.cost]);
   await b.close();
   {
-    const q = await open(id, '&emitters=off&raven=0&zones=on');
+    const q = await open(id, '&emitters=off&raven=0');
     await sleep(60000);
     const z = await zonesOf(q.ev, id);
     check('zones-wyo', '?raven=0: no raven in a minute', z && z.croaks === 0, JSON.stringify(z?.next));
@@ -760,8 +759,7 @@ window.__phases = []; document.addEventListener('readystatechange', () => { if (
 }
 for (const island of ZONED_IDS) {
   if (only && !only.test(`intro-${island}`)) continue;
-  // (Wyoming opt-in while unmeasured: islands.ts ZONES_OPT_IN)
-  const F = await flight(island, island === 'wyoming' ? '&zones=on' : '');
+  const F = await flight(island);
   if (F.play == null || F.live == null) { check('intro', `${island}: the film played`, false, JSON.stringify({ play: F.play, live: F.live })); continue; }
   const first = F.over(F.play + 200, F.play + 1200), landing = F.over(F.live - 1000, F.live + 1000), mid = F.over(F.play + 1500, F.play + 2500);
   const curve = []; for (let a = F.play; a < F.live + 2000; a += 500) curve.push(Math.round(F.over(a, a + 500)));
