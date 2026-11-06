@@ -52,8 +52,10 @@ export interface SoundController {
 
 const ON_KEY = 'photo-sound-on';
 const FADE = 0.35;
-/** The room's sound out at a trip's click (s): at once, under 150 ms (Jack, November 6: "it should switch over") */
-const TRIP_OUT = 0.12;
+/** The room's sound out at a trip's click (s): at once, under 150 ms (Jack, November 6: "it should switch over"). At
+ *  0.12 its master came to zero 122 to 153 ms after the click on a review build with the Mac loaded (the observer and
+ *  the audio thread's lag on top); 0.1 keeps it under 150. trip.ts TRIP.out is the same. */
+const TRIP_OUT = 0.1;
 
 function picksOf(q: URLSearchParams): Record<string, string> {
   const out: Record<string, string> = {};

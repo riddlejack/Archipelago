@@ -17,7 +17,8 @@
 // at the mix of the photograph's river under the Tetons (the room's opener: the river far, the open wind), which is
 // where its descent ends.
 //
-// Debug: window.__tripSound() is the trip's island, its level and the film's progress at the last read.
+// Debug: window.__tripSound() is the trip's island, its level and the film's progress at the last read;
+// window.__tripSound.mix() its mix.
 import type { SceneEnv } from './index';
 import { createMix, LEVELS, placeMix, type Mix } from './mix';
 import { recording, warmLoops } from './recorded';
@@ -27,7 +28,7 @@ import { WYOMING_ROOM } from './scenes/wyoming-room';
 
 /** The room's own sound out over `out` s at the trip's click; the island's in over `in` s; the island's level once
  *  its film has played this share of its length starts to fall (`fall`), gone at its end. */
-export const TRIP = { out: 0.12, in: 0.45, fall: 0.65, poll: 100 };
+export const TRIP = { out: 0.1, in: 0.45, fall: 0.65, poll: 100 };
 
 /** Wyoming's island at the photograph's mix (the room's opener), its recordings fetched here. */
 function wyomingAtPhoto(m: Mix, env: SceneEnv): IslandSound {
@@ -95,7 +96,8 @@ export function tripSound(ctx: AudioContext, id: string, env: SceneEnv, level: n
     s.set(v, 0.25);
     last = { id, level: Math.round(v * 1000) / 1000, p: p === null ? null : Math.round(p * 1000) / 1000 };
   }, TRIP.poll);
-  (window as unknown as { __tripSound?: () => unknown }).__tripSound = () => last;
+  // (and its mix, for the checks to tap: tools/sound/default-check.mjs, the trip)
+  (window as unknown as { __tripSound?: unknown }).__tripSound = Object.assign(() => last, { mix: () => m });
   let stopped = false;
   return {
     level(v, seconds = 0.35) {
