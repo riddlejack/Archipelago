@@ -36,6 +36,7 @@ import { FOOT_VH as NIGHT_FOOT_VH, backCrest, fieldLab, frontCrest, nightGeom, p
 import { SCREENS as GREEN_SCREENS, WET_REACH, WET_U, greeningLab, wetEdgeU } from './_greening-field';
 import { GROUND_FROM as DUNES_GROUND_FROM, LEAD as DUNES_LEAD, dunesCardRange, dunesLab, dunesRailInk } from './_dunes-field';
 import { DEEP, deepAt, deepOn, desertPhotos, rowSpans } from './_desert-field';
+import { railStick, type RailStick } from './_rail-stick';
 import { MARKS as GREEN_MARKS, heldU, insertOf } from '../../lab/_sand-to-sea-greening';
 import { seaField } from './_sea-field';
 
@@ -168,6 +169,8 @@ if (q !== 'off') {
   let noise = '';
   // rail blocks: their place on the screen (sticky) or on the page (a phone), read on layout changes
   let rail: { el: HTMLElement; top: number; bottom: number; left: number; sticky: boolean; key: string; wet?: boolean; now?: boolean; under?: boolean }[] = [];
+  // the sticky rail's blocks are measured where they stood at the layout; this moves them to where they are (_rail-stick.ts)
+  let railAt: RailStick = () => 0;
   // The greening's wet edge under the rail (one change of ink): the sand is light above it and the wet ground dark
   // below it (the passage draws the edge as one line there, _greening-field.ts wetEdgeU), so a block it is crossing
   // takes both inks, each on its own side of the line. `top`..`bot`: the edge's reach under the rail, page y.
@@ -472,6 +475,7 @@ if (q !== 'off') {
       return { el, top: desk ? r.top : r.top + Y, bottom: desk ? r.bottom : r.bottom + Y, left: r.left, sticky: desk, key: '', now: el.matches('.rail__now') };
     });
     if (!(ng && st && nightOpen)) dawn = null;
+    railAt = desk ? railStick(room) : () => 0;
     if (dawn && desk && rail.length) splitImage(dawn, Math.ceil(Math.max(...railEls.map((el) => el.getBoundingClientRect().right))) + 8);
     else dawn = null;
     // the greening's stop by the part of the room across the middle of the screen
@@ -563,10 +567,14 @@ if (q !== 'off') {
     if (!room) return;
     const y = st.scrollY;
     cardInks(y);
+    const sh = railAt(y);
     for (const b of rail) {
-      const s0 = b.sticky ? (dawn && y + b.bottom > dawn.from && y + b.top < dawn.g.gapBot ? dawnInk(b, y + b.top, y + b.bottom, y) : inkFor(y + b.top, y + b.bottom)) : inkFor(b.top, b.bottom);
+      // a sticky block's window box at this scroll (bt..bb); a block in the page keeps its page box
+      const bt = b.sticky ? b.top + sh : b.top;
+      const bb = b.sticky ? b.bottom + sh : b.bottom;
+      const s0 = b.sticky ? (dawn && y + bb > dawn.from && y + bt < dawn.g.gapBot ? dawnInk(b, y + bt, y + bb, y, bt) : inkFor(y + bt, y + bb)) : inkFor(b.top, b.bottom);
       // over the dune scene (pinned under the rail): the ink from the photograph's pixels behind the block (_dunes.ts)
-      const dk = b.sticky ? dunesRailInk(b.top, b.bottom, b.left, y) : null;
+      const dk = b.sticky ? dunesRailInk(bt, bb, b.left, y) : null;
       const s = dk === 'black' ? BLACK : dk === 'white' ? WHITE : s0;
       // the caption clears in a passage: once the dune scene has come up under its place it is not shown (the scene's
       // crest crosses it there, sky above and shaded sand below: no one ink reads on both)
@@ -579,17 +587,17 @@ if (q !== 'off') {
         b.el.classList.remove('sts-split');
       }
       // the greening's wet edge crossing the block: black over the line, white under it
-      const w = !!wetEdge && b.sticky && y + b.bottom > wetEdge.top && y + b.top < wetEdge.bot;
+      const w = !!wetEdge && b.sticky && y + bb > wetEdge.top && y + bt < wetEdge.bot;
       if (w !== !!b.wet) {
         b.wet = w;
         b.el.classList.toggle('sts-gsplit', w);
         if (w) b.el.style.setProperty('--sts-sx', `${-b.left}px`);
       }
       if (w) {
-        const sy = wetEdge!.top - y - b.top;
+        const sy = wetEdge!.top - y - bt;
         b.el.style.setProperty('--sts-sy', `${sy}px`);
         b.el.style.setProperty('--sts-sg', `${sy + 1}px`);
-        paint(b.el, (y + b.top + y + b.bottom) / 2 < (wetEdge!.top + wetEdge!.bot) / 2 ? { ...BLACK, key: 'gsplit-b' } : { ...WHITE, key: 'gsplit-w' });
+        paint(b.el, (y + bt + y + bb) / 2 < (wetEdge!.top + wetEdge!.bot) / 2 ? { ...BLACK, key: 'gsplit-b' } : { ...WHITE, key: 'gsplit-w' });
       } else paint(b.el, s);
     }
     heldInk(y);
@@ -673,7 +681,7 @@ if (q !== 'off') {
   };
   const hexMix = (a: string, b: string, t: number) => `color-mix(in oklab, ${a}, ${b} ${Math.round(t * 16) * 6.25}%)`;
   /** A rail block's ink through the night sky's dawn (page y0..y1 behind it). */
-  const dawnInk = (b: (typeof rail)[number], y0: number, y1: number, scrollY: number): InkSet => {
+  const dawnInk = (b: (typeof rail)[number], y0: number, y1: number, scrollY: number, bt: number): InkSet => {
     const d = dawn!;
     if (y1 <= d.top) {
       // on the sky: the light inks, going to white as it lightens
@@ -702,7 +710,7 @@ if (q !== 'off') {
       el.classList.add('sts-split');
       el.style.setProperty('--sts-sx', `${-b.left}px`);
     }
-    const sy = d.top - scrollY - b.top;
+    const sy = d.top - scrollY - bt;
     el.style.setProperty('--sts-sy', `${sy}px`);
     el.style.setProperty('--sts-sg', `${sy + d.h - 1}px`);
     return (y0 + y1) / 2 < (d.top + d.bot) / 2 ? { ...WHITE, key: 'split' } : { ...BLACK, key: 'split' };

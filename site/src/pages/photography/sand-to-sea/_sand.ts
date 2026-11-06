@@ -30,6 +30,7 @@ import { FADE_FROM, GROUND_FROM, LEAD, TAIL } from './_dunes-field';
 import { FURROW, FUR_STAMP_FS, FUR_STEP_FS, FUR_VS, SAND_GRASS, sandFragmentShader } from './_sand-glsl';
 import { SAND_WIND, windOnPage } from './_sand-record';
 import { deepAt, deepOn, desertPhotos, rowSpans } from './_desert-field';
+import { railStick, type RailStick } from './_rail-stick';
 
 /** The growth level that gives the Atlas pass's cover (coverOf(0.22) = 0.175 of the open ground), measured on the
  *  drawn frames with ?sanddebug=7 (window.__sand.cover()). */
@@ -268,6 +269,8 @@ function mount(room: HTMLElement, morocco: HTMLElement) {
   let photos: Box[] = [];
   let pageCalm: Box[] = [];
   let railCalm: { box: Box; sticky: boolean }[] = [];
+  // (the sticky rail's boxes are where its words stood at the layout; this moves them to where they are: _rail-stick.ts)
+  let railAt: RailStick = () => 0;
   let call: { box: Box; natTop: number; stick: number; max: number; right: number } | null = null;
   /** how far the sand's words have travelled down their gap at this scroll position (px) */
   const callShift = (y: number) => (call ? Math.min(call.max, Math.max(0, y + call.stick - call.natTop)) : 0);
@@ -377,6 +380,7 @@ function mount(room: HTMLElement, morocco: HTMLElement) {
         return { box: desk ? { x0: r.left, y0: r.top, x1: r.right, y1: r.bottom } : doc(el), sticky: desk };
       })
       .filter((c) => c.box.y1 - c.box.y0 > 1);
+    railAt = desk ? railStick(room) : () => 0;
     size();
   };
 
@@ -636,7 +640,8 @@ function mount(room: HTMLElement, morocco: HTMLElement) {
       n++;
     };
     if (dbg.debug !== 7) {
-      for (const c of railCalm) put(c.sticky ? { x0: c.box.x0, y0: c.box.y0 + scrollNow, x1: c.box.x1, y1: c.box.y1 + scrollNow } : c.box);
+      const rs = scrollNow + railAt(scrollNow);
+      for (const c of railCalm) put(c.sticky ? { x0: c.box.x0, y0: c.box.y0 + rs, x1: c.box.x1, y1: c.box.y1 + rs } : c.box);
       for (const b of pageCalm) put(b);
       if (call) { const sh = callShift(scrollNow); put({ x0: call.box.x0, y0: call.box.y0 + sh, x1: call.box.x1, y1: call.box.y1 + sh }); }
     }
