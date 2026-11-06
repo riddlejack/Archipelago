@@ -27,6 +27,8 @@
 const OLIVE: [number, number, number] = [111, 106, 85];
 /** the share of the rail's words' column the olive must cover before its lines take the light ink */
 const OLIVE_INK = 0.7;
+/** (site-cta) how far past the ground's foot the canvas's olive reaches, CSS px */
+const FOOT_OVER = 6;
 
 export interface Edge {
   el: HTMLCanvasElement;
@@ -124,7 +126,17 @@ export function mountEdge(o: { foot: number; width: number; height: number; word
   }
   cv.setAttribute('aria-hidden', 'true');
   cv.id = 'wy-edge';
-  cv.style.cssText = `position:absolute;left:0;top:${top}px;width:100%;height:${FADE}px;display:block;pointer-events:none;z-index:2`;
+  // (site-cta, November 6, 2026) THE FOOT OVERLAPS. The ending's picture (lab/_wyoming-room-ending.ts: the recorded
+  // turn, or the live one) and the ground's strips end on the same row as this canvas's foot, the ground's foot, so a
+  // disagreement of a device pixel or two (the film's composited layer snapped apart from the page's, or the rows
+  // under the foot moved a pixel after it was measured) left the picture's last rows uncovered on the olive: on his
+  // laptop a dashed dark-and-gold hairline full width at y ~20,700 (the proxy; his "There's a clear line dividing the
+  // campfire.", 2026-10-29-wyoming-room-review:13, of an earlier seam). The canvas now reaches FOOT_OVER px past the
+  // foot in the olive itself (the page's own colour, so nothing is seen there), and whatever ends at the foot ends
+  // under it, for any recording. ?wycta=old: the canvas ending at the foot, as before.
+  const over = new URLSearchParams(location.search).get('wycta') === 'old' ? 0 : FOOT_OVER;
+  if (over > 0 && g) { const tail = document.createElement('canvas'); tail.width = cw; tail.height = ch; tail.getContext('2d')?.drawImage(cv, 0, 0); cv.height = ch + Math.ceil(over * R); g.drawImage(tail, 0, 0); g.fillStyle = `rgb(${OLIVE.join(',')})`; g.fillRect(0, ch, cw, cv.height - ch); }
+  cv.style.cssText = `position:absolute;left:0;top:${top}px;width:100%;height:${FADE + (over > 0 ? cv.height / R - ch / R : 0)}px;display:block;pointer-events:none;z-index:2`;
   o.parent.insertBefore(cv, o.before ?? null);
   const cover = (y: number, x0 = 0, x1 = o.width): number => {
     if (y < top) return 0;
