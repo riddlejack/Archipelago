@@ -186,6 +186,67 @@ if (!only || only.test('wyoming')) {
   }
 }
 
+// ---- Q9 (November 6): each moving thing against the bed where it is heard, not the start view's (Jack, November 5,
+// late night: the boat "I can barely hear it even when I'm right next to it. The dominant sound when I put the person or
+// the camera inside of the boat is still the birds chirping"; the riders "Even when I zoom my camera into right beneath
+// the hooves of the horses as they're walking, I can barely hear anything"; the elk "When I go right next to the elk and
+// they're eating, there's no sound of them eating or munching grass when they choose to. When they move, there's no
+// sound"). The same pose twice: the emitters alone (?emitters=solo) and the bed alone (?emitters=off, the zones where
+// the island has them).
+if (!only || only.test('q9')) {
+  const twice = async (island, extra, setup, secs = 6) => {
+    const out = {};
+    for (const [k, e] of [['solo', '&emitters=solo'], ['bed', '&emitters=off']]) {
+      const { b, ev } = await open(island, e + extra);
+      await sleep(2500);
+      const info = await setup(ev);
+      await sleep(2000);
+      out[k] = await measure(ev, secs);
+      out[k].info = info;
+      out[k].em = await ev(`window.__soundEmitters && window.__soundEmitters()`);
+      await b.close();
+    }
+    return out;
+  };
+  // the boat, on deck as it crosses (its clock held cruising)
+  {
+    const deck = async (ev) => {
+      await ev(`window.__ferry.hold(120)`); await sleep(400);
+      const p = await ev(`window.__ferry.world()`); await ev(`window.__ferry.hold(121)`); await sleep(300);
+      const q = await ev(`window.__ferry.world()`); await ev(`window.__ferry.hold(120)`);
+      const l = Math.hypot(q[0] - p[0], q[2] - p[2]), bx = (q[0] - p[0]) / l, bz = (q[2] - p[2]) / l;
+      await pose(ev, [p[0], 3, p[2]], [p[0] + bx * 10, 0, p[2] + bz * 10], -3);
+      return p.map(Math.round);
+    };
+    const r = await twice('high-places', '', deck);
+    check('q9', 'Hallstatt, on deck: the boat 6 dB or more over the bed there (the engine rules)', r.solo.I - r.bed.I >= 6, `boat ${r1(r.solo.I)}, bed ${r1(r.bed.I)} LUFS: ${r1(r.solo.I - r.bed.I)} dB at ${JSON.stringify(r.solo.info)}; ${JSON.stringify(r.solo.em?.['hallstatt boat']?.boat)}`);
+  }
+  // the riders: beside the file, and under a horse's hooves
+  {
+    let at = null;
+    const by = (dx, up) => async (ev) => {
+      if (!at) { for (let i = 0; i < 40 && !at; i++) { at = await ev(`(() => { for (const i of [2, 3, 1, 4, 0, 5]) { const p = window.__riders.where(i); if (p) return p.toArray(); } return null; })()`); if (!at) await sleep(250); } }
+      if (!at) return null;
+      await pose(ev, [at[0] + dx, at[1] + up, at[2] + 1], at, -12);
+      return at.map(Math.round);
+    };
+    const beside = await twice('wyoming', '&elkbugle=0', by(5, 2.2), 5);
+    at = null;
+    const under = await twice('wyoming', '&elkbugle=0', by(1.5, 0.8), 4);
+    check('q9', 'Wyoming, 5 m beside the riders: the hooves 3 dB or more over the bed there (clearly heard)', beside.solo.I - beside.bed.I >= 3, `hooves ${r1(beside.solo.I)}, bed ${r1(beside.bed.I)}: ${r1(beside.solo.I - beside.bed.I)} dB at ${JSON.stringify(beside.solo.info)}`);
+    check('q9', 'Wyoming, under a horse: the hooves 8 dB or more over the bed', under.solo.I - under.bed.I >= 8, `${r1(under.solo.I - under.bed.I)} dB; peak ${r1(under.solo.M)} against ${r1(under.bed.M)}`);
+  }
+  // the elk: beside a grazing cow, and beside the bull as he walks (his clock held in his walk)
+  {
+    const cow = async (ev) => { const k = await ev(`window.__elk.where(0).toArray()`); await pose(ev, [k[0] + 4, k[1] + 1.7, k[2]], k, -10); return k.map(Math.round); };
+    const g = await twice('wyoming', '&elkbugle=0', cow, 6);
+    check('q9', 'Wyoming, 4 m from a grazing cow: her chewing heard (no more than 3 dB under the bed there)', g.solo.I - g.bed.I >= -3, `grazing ${r1(g.solo.I)}, bed ${r1(g.bed.I)}: ${r1(g.solo.I - g.bed.I)} dB`);
+    const bull = async (ev) => { await ev(`window.__elk.hold(41)`); await sleep(300); const k = await ev(`window.__elk.where(4).toArray()`); await pose(ev, [k[0] + 5, k[1] + 1.7, k[2] + 2], k, -10); return k.map(Math.round); };
+    const w = await twice('wyoming', '&elkbugle=0', bull, 5);
+    check('q9', 'Wyoming, 5 m from the bull as he walks: his hooves heard (no more than 6 dB under the bed there)', w.solo.I - w.bed.I >= -6, `walking ${r1(w.solo.I)}, bed ${r1(w.bed.I)}: ${r1(w.solo.I - w.bed.I)} dB at ${JSON.stringify(w.solo.info)}`);
+  }
+}
+
 // ---- THE ZONES (November 6, 2026; scenes/zones.ts and each island's <island>-zones.ts): each island's bed laid by where
 // the eye is (the default; ?zones=off the bed as it was). Its start view against the bed as it was (within 2 dB: default-check holds it to -34..-23);
 // then the eye put in each zone (the spots found in the island's own field, site/public/_sound/<island>-field.bin) and
