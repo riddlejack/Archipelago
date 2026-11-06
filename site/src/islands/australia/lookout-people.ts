@@ -37,10 +37,9 @@
 // SHADOWS. The seven standing cast as still casters (the slab's and near maps; their idle head and weight shift is
 // not redrawn into them, a few centimetres). A walker casts while in front of the camera and within reach (CAST: three
 // times the nearest figure's distance, 20 to 150 m) as a moving caster (ctx.shadows.moving: the movers' own map, redrawn
-// on the frames they move). KNOWN (November 6): on Australia the movers' own map draws (window.__shadowMovers.own
-// counts) but no receiver shows it, so the walkers cast nothing yet; ?moving=off (every map whole on a frame they
-// moved) shows their shadows, at that cost. At his start view (the cove, the clifftop behind the camera) no walker
-// casts and none is drawn.
+// on the frames they move). Until November 6 that map was drawn without them (its camera took the half water's
+// layers: light.ts, the movers' own map's SHADOW_LAYER), so the walkers cast nothing; ?ownlayer=old shows it as it was.
+// At his start view (the cove, the clifftop behind the camera) no walker casts and none is drawn.
 //
 // Lab: ?tourists=0 none; ?tourists=still the seven at the rails only; ?tourists=busy two more parties on the routes;
 // ?walkt=<s> moves the walkers' clock on by s seconds (for a still of a moment). window.__lookout.people(): each
@@ -825,6 +824,12 @@ export function buildPeople(ctx: IslandContext, group: Group, deck: Mesh, static
     ctx.onDispose(ctx.governor.onChange((t) => onTier(t)));
     const LV = ['near', 'mid', 'low'] as const;
     let casting: Object3D[] = [];
+    // Their own map's bias (types.ts, ctx.shadows.movingBias): a walker close up is its own receiver at a texel of about
+    // a millimetre, and at that texel's bias alone its shirt, face and trousers came out striped. At 4 m on the deck
+    // (November 6): 1 cm of depth and normal bias left a trace at the collar, 2 cm none, the collar's shadow on the
+    // shoulder kept and the feet's shadows meeting the boards; depth alone (1.5 to 3 cm) dimmed the whole shirt. Lab:
+    // ?moverbias=0 a texel's, as Abisko's team has it.
+    if (ctx.query.get('moverbias') !== '0') ctx.shadows.movingBias = { depth: 0.02, normal: 0.02 };
     const others = () => ctx.shadows.moving.filter((o) => !rigs.some((q) => q.rig.root === o));
     const camDir = new Vector3();
     const frustum = new Frustum();
