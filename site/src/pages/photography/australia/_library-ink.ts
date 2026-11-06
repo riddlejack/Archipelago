@@ -65,7 +65,7 @@ export interface InkLayout {
   full: boolean;
 }
 
-export function makeInk(canvas: HTMLCanvasElement, lamps: Lamp[]) {
+export function makeInk(canvas: HTMLCanvasElement, lamps: Lamp[], taken: ReadonlySet<string> = new Set()) {
   const ctx = canvas.getContext('2d')!;
   let strokes: Stroke[] = [];
   let labels: Label[] = [];
@@ -348,7 +348,8 @@ export function makeInk(canvas: HTMLCanvasElement, lamps: Lamp[]) {
       for (let i = 0; i < G.seats; i++) {
         for (const s of [-1, 1]) {
           const h = R();
-          if (h < 0.06) continue;
+          // (a few chairs left out at random, but never one a reader sits in: _library-readers.ts)
+          if (h < 0.06 && !taken.has(`d${k}${s > 0 ? '+' : '-'}${i}`)) continue;
           const c: [number, number] = [G.seat0 + (i + 0.5) * G.seat + (h - 0.5) * 0.008, s * (W + 0.018 + h * 0.008)];
           chair(c, s, a, t + 0.55 + i * 0.014);
         }
@@ -378,7 +379,7 @@ export function makeInk(canvas: HTMLCanvasElement, lamps: Lamp[]) {
       for (const du of [-TL / 3, TL / 3]) seg(rot([rc + du, -TW], a), rot([rc + du, TW], a), 'hair', t + 0.25, t + 0.35);
       for (let i = 0; i < 3; i++)
         for (const s of [-1, 1]) {
-          if (R() < 0.12) continue;
+          if (R() < 0.12 && !taken.has(`t${tb.k}${tb.t}${s > 0 ? '+' : '-'}${i}`)) continue;
           chair([rc - TL + (i + 0.5) * ((2 * TL) / 3), s * (TW + 0.018)], s, a, t + 0.4 + i * 0.03);
         }
     }
