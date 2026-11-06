@@ -46,7 +46,7 @@
 // ?walkt=<s> moves the walkers' clock on by s seconds (for a still of a moment). window.__lookout.people(): each
 // figure's level, place and feet against the deck under them (a ray down), and its phase.
 import {
-  Bone, BufferAttribute, BufferGeometry, DoubleSide, Matrix4, Mesh, MeshStandardNodeMaterial, Object3D, Quaternion, Raycaster,
+  Bone, BufferAttribute, BufferGeometry, DoubleSide, Frustum, Matrix4, Mesh, MeshStandardNodeMaterial, Object3D, Quaternion, Raycaster,
   Skeleton, SkinnedMesh, Sphere, SRGBColorSpace, TextureLoader, Vector3, type Group, type Texture,
 } from 'three/webgpu';
 import { attribute, float, max, pow, step, texture, uv, vec3 } from 'three/tsl';
@@ -827,10 +827,15 @@ export function buildPeople(ctx: IslandContext, group: Group, deck: Mesh, static
     let casting: Object3D[] = [];
     const others = () => ctx.shadows.moving.filter((o) => !rigs.some((q) => q.rig.root === o));
     const camDir = new Vector3();
+    const frustum = new Frustum();
+    const viewM = new Matrix4();
+    const probe = new Sphere(new Vector3(), 4);
     let lastT = 0;
     const update = (dt: number, tAll: number) => {
       const t = tAll + clockShift;
       ctx.camera.getWorldDirection(camDir);
+      ctx.camera.updateMatrixWorld();
+      frustum.setFromProjectionMatrix(viewM.multiplyMatrices(ctx.camera.projectionMatrix, ctx.camera.matrixWorldInverse));
       // where each is, and its level
       let nearest = Infinity;
       for (const q of rigs) {
@@ -864,6 +869,12 @@ export function buildPeople(ctx: IslandContext, group: Group, deck: Mesh, static
           if (lv < 3) r.mesh.geometry = r.levels[LV[lv]].geo;
         }
         if (lv >= 3) continue;
+        // out of the view (a 4 m sphere round it, for a shadow falling into it): not posed this frame, its bones as
+        // they were (his start view: all of them behind the camera)
+        if (!frustum.intersectsSphere(probe.set(q.place, 4))) {
+          r.mesh.castShadow = !!q.stand;
+          continue;
+        }
         // its pose
         if (q.walk) {
           const w = q.walk;
