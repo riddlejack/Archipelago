@@ -31,6 +31,9 @@
 // evening's bed, up with the stoke, quieter under its rows, gone away from it; the act's sizzle once, at the iron's
 // contact; a strum each time the pointer comes onto a guitar, none while it moves on one or comes straight back;
 // ?firesound=0&brandsound=0&guitarsound=0 silent.
+// Wyoming's room, his family's horses (W1, November 6): their hooves heard at every landing drawn in the window, in step
+// with the frames, under the ride's bed; none with the file out of the window; a snort now and then; the wrangler's
+// horse snorting softly as he greets the pointer; ?famhooves=0 silent.
 // Prints a line a check, and a table of the places' levels.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -594,6 +597,153 @@ async function fireChecks(p) {
   check(p.name, '?firesound=0&brandsound=0&guitarsound=0: no crackle, no sizzle, no strum (the act and the strum still drawn and counted)', ds.level === 0 && heardOff.length === 0 && (await ev('window.__room.night.state.act.acts')) === 1 && (await ev('window.__room.night.state.strums')) >= 1, `crackle ${ds.level}; ${heardOff.length} sounds`);
 }
 
+// Wyoming's room, his family's horses (W1, November 6, 2026; Jack, of the island's riders the day before: "If there is
+// horse audio, it is very, very quiet. I can't hear the horses moving or the hooves moving."; site/src/sound/scenes/
+// wyoming-riders.ts). The room on its ground, the window over the ride, the file put in its upper half and let walk
+// (window.__family.put): every landing its frames draw in the window is heard, in step (each footfall's time on the
+// context's clock taken to the page's by getOutputTimestamp, against the page time of the frame that first draws the
+// hoof down, read from the riders' own sound source every frame); the hooves alone (the room's bed held at nothing)
+// under the ride's bed alone (the hooves held), their loudest moments about the bed's median; peaks under -3 dBTP. The
+// file walking just over the window, out of it: nothing laid, nothing heard. A snort now and then while it is in the
+// window. The pointer on the wrangler: he looks up and waves, and his horse's soft snort is heard. ?famhooves=0: none.
+const BEAT_Y = 65;
+async function ridersChecks(p) {
+  const open = async (q) => {
+    await goto(base + p.url + q, `document.readyState === 'complete' && !!document.querySelector('.sound-toggle')`, 180000);
+    const [x, y] = await neutral();
+    await click(x, y);
+    await waitFor(`window.__sound.state().ctx === 'running'`, 5000).catch(() => {});
+    await waitFor(`['cover', 'end', 'free'].includes(document.querySelector('.room').dataset.wy)`, 120000).catch(() => {});
+    for (let i = 0; i < 25; i++) {
+      if (await ev(`['end', 'free'].includes(document.querySelector('.room').dataset.wy)`)) break;
+      await page.send('Input.synthesizeScrollGesture', { x: W * 0.6, y: H * 0.5, yDistance: -600, speed: 3000, gestureSourceType: 'mouse' });
+      await sleep(2500);
+    }
+    await scrollTo('#ride', 0.8);
+    await waitFor(`!!window.__family && !!window.__wyRidersSound && window.__wyRidersSound().ready`, 90000).catch(() => {});
+    if (!(await ev(`!!window.__family`))) return false;
+    await ev(`window.__family.ready.then(() => true)`);
+    await move(-5, -5);
+    await sleep(1500);
+    return true;
+  };
+  const rs = () => ev(`window.__wyRidersSound()`);
+  /** the file's lead put at y (document px), and let walk (a frame drawn between: put() walks the file's clock 3 s on,
+   *  and a put(null) before the next frame stepped them 3 s back) */
+  const putAt = async (yExpr) => { await ev(`window.__family.put(${yExpr}).then(() => true)`); await sleep(150); await ev(`window.__family.put(null).then(() => true)`); await sleep(1000); };
+  const putIn = () => putAt('scrollY + innerHeight * 0.45');
+  const bedTo = async (v) => { await ev(`window.__wyomingRoomSound.bed(${v})`); await sleep(1300); };
+  /** the pointer on the wrangler (his picture, as the riders file finds him), moving a little, for `ms`: how far he
+   *  looked up (the most, 0..1) */
+  const onLead = async (ms) => {
+    const t = Date.now();
+    let look = 0;
+    for (let k = 0; Date.now() - t < ms; k++) {
+      const i = await ev(`window.__family.info()`);
+      if (!i || !i.look) { await sleep(60); continue; }
+      look = Math.max(look, i.look[0]);
+      if (i.lead) await move(i.lead[0] + Math.sin(k) * 6, i.lead[1] - 10 + Math.cos(k) * 4);
+      await sleep(60);
+    }
+    await move(-5, -5);
+    return look;
+  };
+  if (!(await open('').catch(() => false))) { check(p.name, 'his family: on the ride, its sound loaded', false); return; }
+  const snort0 = (await rs()).snorts, seen0 = Date.now();
+  // the ride's bed alone with the file in the window (the hooves and snorts held)
+  await putIn();
+  await ev(`window.__wyRidersSound.hold(true)`);
+  await sleep(400);
+  const bed = await measure(6);
+  await ev(`window.__wyRidersSound.hold(false)`);
+  // the passage: the bed and the hooves; the frames' landings recorded from the riders' source as each frame writes it
+  await putIn();
+  await ev(`(() => {
+    window.__drawn = []; window.__drawnOn = true; let last = null;
+    const B = [0.1, 0.35, 0.6, 0.85];
+    const f = () => {
+      const s = window.__wyRidersSound.src();
+      if (s && (!last || s.at !== last.at)) {
+        if (last) for (let i = 0; i < 6; i++) {
+          const a = last.v[i * 3], c = s.v[i * 3];
+          if (!s.on[i] || !last.on[i] || !(s.v[i * 3 + 1] > 0.05) || (c - a + 1) % 1 > 0.3) continue;
+          for (let b = 0; b < 4; b++) { const l = B[b]; if (a <= c ? l > a && l <= c : l > a || l <= c) window.__drawn.push({ i, b, t: s.at, y: s.p[i * 3 + 1] - ${BEAT_Y} - scrollY }); }
+        }
+        last = s;
+      }
+      if (window.__drawnOn) requestAnimationFrame(f);
+    };
+    requestAnimationFrame(f);
+  })()`);
+  const L = await measure(6);
+  const T = await ev(`(() => { window.__drawnOn = false; const c = window.__sound.mix().ctx; const o = c.getOutputTimestamp(); return { drawn: window.__drawn, laid: window.__wyRidersSound.laid(), ctx: o.contextTime, perf: o.performanceTime, vh: innerHeight }; })()`);
+  const inView = T.drawn.filter((d) => d.y > T.vh * 0.1 && d.y < T.vh * 0.9);
+  const errs = [];
+  for (const d of inView) {
+    let best = Infinity;
+    for (const e of T.laid) if (e.i === d.i && e.b === d.b) { const x = T.perf + (e.at - T.ctx) * 1000 - d.t; if (Math.abs(x) < Math.abs(best)) best = x; }
+    if (Math.abs(best) < 150) errs.push(best);
+  }
+  errs.sort((a, b) => a - b);
+  const q = (f) => (errs.length ? errs[Math.min(errs.length - 1, Math.floor(errs.length * f))] : NaN);
+  const med = q(0.5), lo = q(0.05), hi = q(0.95);
+  check(p.name, 'his family walking in the window: a footfall at every landing its frames draw there, in step (heard -15 to +50 ms from the frame that first draws the hoof down, 9 in 10; the median 0 to 35)', inView.length >= 8 && errs.length >= inView.length * 0.95 && med >= 0 && med <= 35 && lo >= -15 && hi <= 50, `${errs.length} of ${inView.length} landings in the window heard; error median ${med.toFixed(1)} ms, 5% ${lo.toFixed(1)}, 95% ${hi.toFixed(1)}, range ${errs.length ? `${errs[0].toFixed(1)} to ${errs[errs.length - 1].toFixed(1)}` : '-'}; ${T.laid.length} footfalls laid`);
+  // the hooves alone: the room's bed held at nothing
+  await putIn();
+  await bedTo(0);
+  const solo = await measure(6);
+  await bedTo(1);
+  const snorts = (await rs()).snorts - snort0, inS = (Date.now() - seen0) / 1000;
+  levels.push([p.name, 'the ride, the bed alone (the file in view, its sound held)', bed], [p.name, 'the ride, the bed and the hooves', L], [p.name, 'the ride, the hooves alone', solo]);
+  const dI = solo && bed ? solo.I - bed.I : NaN, dM = solo && bed ? solo.M - medM(bed) : NaN;
+  check(p.name, 'their hooves under the ride\'s bed: alone 2 to 9 LU under the bed alone, their loudest moment between 3 dB under the bed\'s median moment and 6 dB over it; the passage at the common level; peaks under -3 dBTP', !!solo && !!bed && !!L && dI <= -2 && dI >= -9 && dM >= -3 && dM <= 6 && L.I >= -34 && L.I <= -23 && L.peak < -3 && solo.peak < -3, `hooves ${fmt(solo)}; bed ${fmt(bed)}: ${dI.toFixed(1)} LU, their loudest ${dM.toFixed(1)} dB from the bed's median moment (${medM(bed).toFixed(1)}); the passage ${fmt(L)}, ${(L.I - bed.I).toFixed(1)} LU over the bed`);
+  check(p.name, 'a snort now and then while the file is in the window (1 to 3 in its first 25 s or so)', snorts >= 1 && snorts <= 3, `${snorts} in ${inS.toFixed(0)} s`);
+  // the file walking just over the window (its last horse an eighth of a window above it), out of it: nothing
+  const gap = await ev(`(() => { const r = window.__family.info().riders.filter(Boolean); const d = r.slice(1).map((x, k) => Math.abs(x.y - r[k].y)).sort((a, b) => a - b); return d.length ? d[d.length >> 1] : 389; })()`);
+  await ev(`scrollBy(0, Math.round(innerHeight * 2))`);
+  await sleep(800);
+  await bedTo(0);
+  await putAt(`scrollY - innerHeight * 0.12 - 5 * ${gap}`);
+  const walking = await ev(`(() => { const i = window.__family.info(); return i.running ? i.on.filter((s) => s !== null).length : 0; })()`);
+  const f0 = (await rs()).footfalls;
+  await startCapture(4);
+  await sleep(1500);
+  const r1 = await rs();
+  const off = await endCapture();
+  const f1 = (await rs()).footfalls;
+  await bedTo(1);
+  check(p.name, 'the file walking just over the window, out of it: no hooves (none laid, nothing heard)', r1.fresh && walking >= 4 && f1 === f0 && (!off || !(off.I > -60)), `${f1 - f0} footfalls; ${fmt(off)}; ${walking} riders on the path walking as it began, the source ${r1.fresh ? 'fresh' : 'stale'} at its middle`);
+  // the greeting: the pointer on the wrangler, the hooves held and the bed at nothing (his horse's snort alone)
+  await scrollTo('#ride', 0.8);
+  await sleep(800);
+  await ev(`window.__wyRidersSound.hold(true)`);
+  await bedTo(0);
+  await putAt('scrollY + innerHeight * 0.6');
+  const h0 = (await ev(`window.__wyRidersSound.hellos()`)).length;
+  await startCapture(4);
+  const look = await onLead(2500);
+  const G = await endCapture();
+  await ev(`window.__wyRidersSound.hold(false)`);
+  await bedTo(1);
+  const hl = (await ev(`window.__wyRidersSound.hellos()`)).slice(h0);
+  const hellos = hl.filter((e) => e.i === 0).length;
+  levels.push([p.name, 'the wrangler\'s greeting, his horse\'s snort alone', G]);
+  check(p.name, 'the pointer on the wrangler: he looks up and waves, and his horse\'s rings and soft snort are heard as it shakes its head (once; their loudest moment between the hooves\' loudest and 4 dB over the bed\'s loudest)', hellos === 1 && hl.length <= 2 && hl.every((e) => e.jingle >= 0) && look > 0.5 && !!G && !!solo && G.M >= solo.M && G.M <= bed.M + 4 && G.peak < -3, `${hellos} greeting(s) of his (${hl.map((e) => `rider ${e.i}, rings #${e.jingle}`).join('; ')}), his look ${look.toFixed(2)}; the rings and snort ${fmt(G)}; the hooves' loudest ${solo ? solo.M.toFixed(1) : '-'}, the bed's ${bed.M.toFixed(1)}`);
+  // ?famhooves=0
+  if (!(await open('?famhooves=0').catch(() => false))) { check(p.name, '?famhooves=0: his family on the ride', false); return; }
+  await bedTo(0);
+  await putAt('scrollY + innerHeight * 0.6');
+  const z0 = await rs();
+  await startCapture(4);
+  const L0 = (await ev(`window.__family.info()`)).lead;
+  const look0 = await onLead(2000);
+  const Z = await endCapture();
+  const z1 = await rs();
+  const walked = await ev(`window.__family.info().v[0]`);
+  await bedTo(1);
+  check(p.name, '?famhooves=0: no hooves, no snort, no greeting heard (the file still walks and the wrangler still looks up)', !z1.on && z1.footfalls === z0.footfalls && z1.snorts === z0.snorts && z1.hellos === z0.hellos && (!Z || !(Z.I > -60)) && walked > 0.5 && look0 > 0.3, `${fmt(Z)}; ${z1.footfalls - z0.footfalls} footfalls, ${z1.snorts - z0.snorts} snorts, ${z1.hellos - z0.hellos} greetings; his pace ${walked}, his look ${look0.toFixed(2)} (his picture at ${JSON.stringify(L0)})`);
+}
+
 async function islandTeamCheck(p) {
   // Abisko's island: a click on the ice sends the resting team (it gets up for 0.8 s, then trots out), barking. The
   // click's own crack sounds with it, so the team is measured where the crack has died down and the burst has not yet
@@ -649,7 +799,7 @@ const PLACES = [
   { name: 'room arrakis', url: '/photography/arrakis/', recordings: true, debug: '__arrakisSound', at: [['the cape (opener)', null, null, 'bed'], ['the desert', '#morocco', 1, 'bed'], ['the rain (Barcelona)', '.sts-bcn', 0.3, 'bed'], ['the greening', '.sts-bcn', 2.2, 'bed'], ['the beach (Mallorca)', '#mallorca', 0.8, 'bed'], ['Cinque Terre', '#cinque-terre', 0.8, 'bed']] },
   { name: 'room australia', url: '/photography/australia/', gull: true, lamps: true, debug: '__australiaSound', at: [['the Apostles (opener)', null, null, 'bed'], ['the library', '#library', 1, 'quiet'], ['the coast', '#coast', 1.5, 'bed'], ['the mountains', '#mountains', 1.5, 'bed']] },
   // (changed on purpose November 6, N40: the fire's crackle brings its open stretch to the common level; it was quiet)
-  { name: 'room wyoming', url: '/photography/wyoming/', recordings: true, settle: 3000, debug: '__wyomingRoomSound', fire: true, at: [['the opener', null, null, 'bed'], ['the water', '#water', 0.8, 'bed'], ['the ride', '#ride', 0.8, 'bed'], ['the fire', '#fire', 0.6, 'bed']] },
+  { name: 'room wyoming', url: '/photography/wyoming/', recordings: true, settle: 3000, debug: '__wyomingRoomSound', riders: true, fire: true, at: [['the opener', null, null, 'bed'], ['the water', '#water', 0.8, 'bed'], ['the ride', '#ride', 0.8, 'bed'], ['the fire', '#fire', 0.6, 'bed']] },
 ];
 for (const p of PLACES) {
   if (only && !only.test(p.name)) continue;
@@ -767,6 +917,7 @@ for (const p of PLACES) {
   if (p.team && !p.url.startsWith('/photography/')) await islandTeamCheck(p);
   if (p.gull) await gullChecks(p);
   if (p.lamps) await lampChecks(p);
+  if (p.riders) await ridersChecks(p);
   if (p.fire) await fireChecks(p);
   // the window losing focus fades it out; coming back fades it in
   // (headless keeps its focus: the page is told it has lost it, as a real window's blur would)
