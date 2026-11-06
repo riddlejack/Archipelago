@@ -22,6 +22,14 @@
 // which spaces and softens a sweep's clicks). The room lighting itself, ?plan=path and the harness's light() are
 // silent: their lamps are the page's doing, not the visitor's.
 //
+// The room lighting itself waits for the visitor (November 6, 2026; the proxy's review: "the room lights itself (all
+// 204 in ~18 s) before a reader gets to them"; Jack: "I think a lot of the work that we've put in will go unnoticed if
+// people don't know about the features"). ?lampfill= (a switch, logged for Jack): b, the default, holds the room at the
+// readers' lamps until the visitor's hand has lit its first lamps (the filling then begins HAND_LEAD s later, so it never
+// races the hand's first sweep) or until it has been on screen for HOLD_S, then fills as before; a, the filling straight
+// after the readers' lamps, as it was (all lit about 18 s after the drawing); c, the hand only (the room never fills
+// itself).
+//
 // Debug: ?plan=lamps:all | lamps:none | lamps:rest (pin the lamps: no filling), ?plan=fill:12 (the filling as
 // it stands 12 s after it began), ?plan=path (a pointer sweeps a slow line across the room on its own),
 // ?plan=still (the reduced-motion frame); window.__plan for the harness.
@@ -35,6 +43,21 @@ const REACH = 0.115; // plan units: how near the pointer a lamp lights
 const FLARE = 0.17; // plan units: how near the pointer a lit lamp flares
 const FILL = 21; // seconds: the room is fully lit about this long after the filling begins
 const PLAN_PX = 2.5e6; // at most this many pixels in each of the drawing's canvases
+const HOLD_S = 30; // seconds on screen (?lampfill=b): the room holds at the readers' lamps at most this long
+const HAND_LEAD = 3; // seconds (?lampfill=b): after the hand's first lamp, the room begins filling itself
+/** ?lampfill=: how the room lights itself (see the head of this file) */
+export type LampFill = 'a' | 'b' | 'c';
+export const lampFillMode = (v: string | null): LampFill => (v === 'a' || v === 'c' ? v : 'b');
+/** When the filling of the room's other lamps begins (seconds), given when the readers' lamps began (`fillStart`), the
+ *  hand's first lamp (`handAt`, null before it) and the clock (`t`); null while it is held. Pure, checked as code. */
+export function roomFillStart(mode: LampFill, fillStart: number | null, handAt: number | null, t: number): number | null {
+  if (fillStart === null || mode === 'c') return null;
+  if (mode === 'a') return fillStart;
+  const byHand = handAt === null ? Infinity : handAt + HAND_LEAD;
+  const byTime = fillStart + HOLD_S;
+  const at = Math.min(byHand, byTime);
+  return t >= at ? at : null;
+}
 
 interface LampState {
   on: boolean;
@@ -134,6 +157,12 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
   const pool = new Float32Array(N);
   const warm = new Float32Array(N);
   const debug = opts.debug ?? '';
+  const fillMode = debug.startsWith('fill:') ? 'a' : lampFillMode(new URLSearchParams(location.search).get('lampfill'));
+  // when the room's other lamps began filling (null while held), and the visitor's hand's first lamp
+  let roomStart: number | null = null;
+  let handAt: number | null = null;
+  /** lamps the visitor's own hand has lit this visit */
+  let handLit = 0;
   const still = opts.still || debug === 'still';
   const pinned = debug.startsWith('lamps:');
 
@@ -325,6 +354,10 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
       if (!s.on) {
         s.on = true;
         s.t0 = t + delay;
+        if (mine) {
+          handLit++;
+          if (handAt === null) handAt = t;
+        }
         // its switch, as it comes on (on the screen: the lamp's place across the window, for the side it is heard on)
         if (mine) cue('au-lamp', { x: docLeft + cx + lamps[i].x * apo, delay, t0: performance.now() });
       }
@@ -336,6 +369,9 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
   const restart = () => {
     drawStart = null;
     fillStart = null;
+    roomStart = null;
+    handAt = null;
+    handLit = 0;
     lastSeen = 0;
     for (const s of S) {
       s.on = false;
@@ -356,13 +392,17 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
     if (pointerPlan) near(pointerPlan[0], pointerPlan[1], t, REACH, mine);
     if (focused && focusIdx >= 0) near(lamps[focusIdx].x, lamps[focusIdx].y, t, REACH * 0.8, true);
     // the room lighting itself
+    // (the readers' lamps on the drawing's own clock; the rest once the room's filling has begun, ?lampfill=)
     if (!pinned && fillStart !== null) {
+      if (roomStart === null) roomStart = roomFillStart(fillMode, fillStart, handAt, t);
       const ft = t - fillStart;
+      const rt = roomStart === null ? -Infinity : t - roomStart;
       for (let i = 0; i < N; i++) {
         const s = S[i];
-        if (!s.on && ft >= s.fillAt) {
+        if (s.on) continue;
+        if (s.rest ? ft >= s.fillAt : rt >= s.fillAt) {
           s.on = true;
-          s.t0 = fillStart + s.fillAt;
+          s.t0 = (s.rest ? fillStart : roomStart!) + s.fillAt;
         }
       }
     }
@@ -404,7 +444,7 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
       pool[i] = p;
       warm[i] = w;
     }
-    const filling = !pinned && (fillStart === null || t - fillStart < FILL + 3);
+    const filling = !pinned && (fillStart === null || roomStart === null || t - roomStart < FILL + 3);
     return changing || filling;
   };
 
@@ -494,6 +534,8 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
         const away = t - lastSeen;
         if (drawStart !== null) drawStart += away;
         if (fillStart !== null) fillStart += away;
+        if (roomStart !== null) roomStart += away;
+        if (handAt !== null) handAt += away;
       }
       lastSeen = t;
       const dt = Math.min(0.1, t - lastT);
@@ -569,6 +611,13 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
     get fillStart() {
       return fillStart;
     },
+    get roomStart() {
+      return roomStart;
+    },
+    get handLit() {
+      return handLit;
+    },
+    fillMode,
     get drawStart() {
       return drawStart;
     },
