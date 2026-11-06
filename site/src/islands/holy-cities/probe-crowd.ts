@@ -267,7 +267,7 @@ function seatOk(a: number, s: number): boolean {
   const oval = inOval(a, s, MARGIN) && Math.hypot(a, s) > RING && awayFromFountains(a, s);
   // the straight square from the foot of the steps (levels.ts PLATFORM.east, surveyed) to the oval
   const retta = a <= -79 && a >= PLATFORM.east + 1 && s > northFace(a) + 3 && s < southFace(a) - 3;
-  return (oval || retta) && clear(a, s, 0.4) && dressClear(a, s, 0.45) && awayFromJack(a, s);
+  return (oval || retta) && clear(a, s, 0.4) && awayFromJack(a, s);
 }
 /** The standing crowd: a jittered hexagonal lattice HEX metres apart (about three people a square metre where every
  *  place is kept: shoulder to shoulder, as his -009 has them by the seats and the fountains), each place kept by the
@@ -356,6 +356,8 @@ export interface Who {
   wave: [number, number, number, number];
   /** a seat of the stand on the north corridor's roof: square-dress.ts draws the stand's own grey seat, so no chair */
   ownSeat?: boolean;
+  /** in the dressing's footprint (square-dress.ts DRESS_CLEAR): left out, its lots drawn (layout) */
+  gone?: boolean;
 }
 
 /** The bodies' shares (people.ts BODIES: men of about 22, 40, 60, 72, women of about 22, 35, 55, 70). ESTIMATED: a
@@ -488,8 +490,7 @@ export function layout(people = 0, seed = 413): { who: Who[]; seats: number; sea
       if (Math.hypot(ja - FOUNTAINS.maderno[0], js - FOUNTAINS.maderno[1]) < 8.5 || Math.hypot(ja - FOUNTAINS.bernini[0], js - FOUNTAINS.bernini[1]) < 8.5) continue;
       // the procession's aisle: up the axis to the steps, and east of the ring where the column waits
       if (Math.abs(js) < (ja < -2.5 ? AISLE : 2.4) && ja < 64) continue;
-      // (and of the dressing on the paving: the scaffold, the screens' frames; square-dress.ts DRESS_CLEAR)
-      if (!clear(ja, js, 0.3) || !dressClear(ja, js, 0.35)) continue;
+      if (!clear(ja, js, 0.3)) continue;
       let f: number;
       if (ja > -2.5) f = EAST(ja);
       else {
@@ -514,6 +515,18 @@ export function layout(people = 0, seed = 413): { who: Who[]; seats: number; sea
     who.push(dress({ a, s, y: groundY(a, s), yaw, pose: 0 }));
     standing++;
   }
+  // the dressing on the paving, the scaffold and the screens' frames (square-dress.ts DRESS_CLEAR): the seats and the
+  // people that fall in it are left out once every lot is drawn (`gone`), not passed over as the lots are drawn, so all
+  // the others sit and stand and are dressed as before it (the islands' films hold that crowd: passed over in the draw,
+  // the whole square's crowd was dealt again and jumped at the film's hand-over, orchestrator-5's gate, November 6)
+  let goneSeats = 0;
+  for (const w of who) {
+    if (dressClear(w.a, w.s, w.pose === 0 ? 0.35 : 0.45)) continue;
+    w.gone = true;
+    if (w.pose !== 0) goneSeats++;
+    if (w.pose === 1) seated--;
+    else if (w.pose === 0) standing--;
+  }
   // the guests and the press in the stand on the north corridor's roof (square-dress.ts ROOF_STAND): a sitter in each
   // taken seat, in the stand's own grey seat (square-dress.ts draws every one; no chair of the square's), facing the square (+s is the world's -x: yaw -90 degrees). Last, so the square's crowd
   // draws the same lots as before the stand moved there.
@@ -531,7 +544,7 @@ export function layout(people = 0, seed = 413): { who: Who[]; seats: number; sea
     who.push(dress({ a: pz - WORLD_Z0, s: WORLD_X0 - px, y: k.floor, yaw: Math.atan2(dx, dz), pose: 0, stance: 'rest', holds: 0, wave: [-1e4, 0, 0, 2] }));
     standing++;
   }
-  return { who, seats: seats.length + roof.length, seated, standing, clergy, phones };
+  return { who, seats: seats.length - goneSeats + roof.length, seated, standing, clergy, phones };
 }
 
 // --- the chairs and the hats (the people themselves are people.ts's) -----------------------------------------------------
@@ -1091,7 +1104,7 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
 
   // one value a cell that holds anyone (the cells are made here, before the materials, so the array is no longer than
   // that: three sends it to every static level's draw on every frame)
-  for (const w of plan.who) cellOf(wx(w.s), w.y, wz(w.a));
+  for (const w of plan.who) if (!w.gone) cellOf(wx(w.s), w.y, wz(w.a));
   const cellState = uniformArray(new Array(Math.max(1, cellBox.length)).fill(0), 'float');
   const figDistant = ownInstances(figureMaterial(cellState, 0, true, 0, true));
   // the far level is refilled like the nearer ones (it was one static mesh of everyone, whose 2.3 M triangles of
@@ -1163,7 +1176,7 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
   // how many people stand within a metre of each (the press that shades the lower body)
   const near = new Map<number, number>();
   const key2 = (a: number, s: number) => Math.floor(a) * 4096 + Math.floor(s + 2048);
-  for (const w of plan.who) if (w.pose !== 2) near.set(key2(w.a, w.s), (near.get(key2(w.a, w.s)) ?? 0) + 1);
+  for (const w of plan.who) if (w.pose !== 2 && !w.gone) near.set(key2(w.a, w.s), (near.get(key2(w.a, w.s)) ?? 0) + 1);
   const press = (w: Who) => {
     let n = 0;
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) n += near.get(key2(w.a + i, w.s + j)) ?? 0;
@@ -1193,14 +1206,23 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
     return F.copy(M).multiply(R2.makeBasis(Xa, Ya, Za).setPosition(o[0], o[1], o[2]));
   };
   let palms = 0, olives = 0, hats = 0, hoods = 0, packs = 0, bags = 0;
+  const figOf = (w: Who) => figIndex.get(`${BODIES[w.body]}-${w.stance}`) ?? figIndex.get(`${w.body < 4 ? 'm60' : 'w55'}-${w.stance}`) ?? figIndex.get(`${BODIES[w.body]}-seated`)!;
   for (const w of plan.who) {
+    if (w.gone) {
+      // (left out: its frond's or sprig's seven lots drawn all the same, so everyone after holds theirs as before)
+      if (w.pose !== 2 && w.holds) {
+        const g = lib.figures[figOf(w)];
+        if (g.hand && g.dir) for (let k = 0; k < 7; k++) rand();
+      }
+      continue;
+    }
     const x = wx(w.s), z = wz(w.a);
     const cell = cellOf(x, w.y, z);
     M.makeRotationY(w.yaw).scale(S.setScalar(w.scale)).setPosition(x, w.y, z);
     // every seat has its chair, taken or not (the roof stand's seats are its own: square-dress.ts)
     if (w.pose !== 0 && !w.ownSeat) push(kinds.chairs, M, cell, {});
     if (w.pose === 2) continue;
-    const fi = figIndex.get(`${BODIES[w.body]}-${w.stance}`) ?? figIndex.get(`${w.body < 4 ? 'm60' : 'w55'}-${w.stance}`) ?? figIndex.get(`${BODIES[w.body]}-seated`)!;
+    const fi = figOf(w);
     const f: Figure = lib.figures[fi];
     const c = Math.cos(w.yaw), sn = Math.sin(w.yaw);
     const look = {
@@ -1265,7 +1287,7 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
   // again, CHUNKS deep (eight chunks of about 5,000 people), so a chunk with no cell in view at its level's states is
   // left out (one mesh of everyone drew, and the vertex stage turned, every instance at every view)
   const weight = new Float64Array(nCells);
-  for (const w of plan.who) weight[cellOf(wx(w.s), w.y, wz(w.a))]++;
+  for (const w of plan.who) if (!w.gone) weight[cellOf(wx(w.s), w.y, wz(w.a))]++;
   const split = (cells: number[], depth: number): number[][] => {
     if (depth === 0 || cells.length < 2) return [cells];
     const cx = (c: number) => cellBox[c].x0, cz = (c: number) => cellBox[c].z0;
