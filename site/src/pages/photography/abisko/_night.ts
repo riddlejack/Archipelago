@@ -14,7 +14,9 @@
 // where the record is active, until the visitor takes the scrubber at the head of the section; from then on
 // the scrubber's minute plays on from wherever it is let go, through the four nights, and the photographs
 // below keep it in their gutters. Leaving the section freezes it; coming back carries on from there. In the
-// ending the storm night loops on its own (stormLoop), slowly; nothing there is in the visitor's hand. The minute on
+// ending the storm night loops on its own (stormLoop), slowly, and (November 6, 2026, ?endsky=drag, the default) a drag
+// across the ending's sky takes it in hand: the band's width is the whole night of 21 March, and let go it replays on
+// from there (endHand below). The minute on
 // screen follows its target calmly (pacing.ts: a damped clock with a top speed, the character low-passed,
 // each curtain lighting in no less than about two seconds). While the scrubber is dragged (or stepped with
 // the keys) the sky follows the dragged minute at once: the clock is the dragged minute, the character's time
@@ -506,6 +508,68 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
     dialTrace.addEventListener('lostpointercapture', release);
   }
 
+  // The ending's sky in the visitor's hand (?endsky=drag, the default; _SkyBand.astro). Until November 6, "Drag the night
+  // yourself" glided about 17,000 px back up through the whole room to the scrubber (the proxy; Jack on a trip: "the
+  // animation is really violent.", 2026-10-16-islands-review-10:7). Now the storm night itself takes the drag, where it
+  // is: across the band's width is the whole night of 21 March (19:00 to 04:00 CET), the sky following the hand at once
+  // as it follows the scrubber; let go, it replays on from there at the ending's slow rate, on to the night's end before
+  // it wraps to the storm's start. The arrow keys step it (Shift: an hour). Shown only where the sky is live (the band's
+  // data-end-hand); the still sky of reduced motion and phones keeps the link back up, which jumps there.
+  const endDrag = endBand?.querySelector<HTMLElement>('[data-band-drag]') ?? null;
+  const endNight = fromG(stormL.from).night;
+  const endFrom = toG(endNight, M0);
+  const endTo = toG(endNight, M1) - 1;
+  const endHand = { dragging: false, x0: 0, g0: 0, at: -1e9, touched: false };
+  const setEnd = (g: number) => {
+    stormG = Math.min(endTo, Math.max(endFrom, g));
+    endHand.at = performance.now();
+    endHand.touched = true;
+  };
+  const endAria = () => {
+    if (!endDrag) return;
+    endDrag.setAttribute('aria-valuenow', String(Math.round(stormG)));
+    endDrag.setAttribute('aria-valuetext', readoutText(read(stormG)));
+  };
+  if (endDrag) {
+    endDrag.setAttribute('aria-valuemin', String(Math.round(endFrom)));
+    endDrag.setAttribute('aria-valuemax', String(Math.round(endTo)));
+    endDrag.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || !endBand?.hasAttribute('data-end-hand')) return;
+      endHand.dragging = true;
+      endHand.x0 = e.clientX;
+      endHand.g0 = stormG;
+      endHand.at = performance.now();
+      endDrag.setPointerCapture(e.pointerId);
+      endDrag.dataset.dragging = '';
+      cue('aurora', { g: stormG });
+    });
+    endDrag.addEventListener('pointermove', (e) => {
+      if (!endHand.dragging) return;
+      const w = Math.max(1, endDrag.getBoundingClientRect().width);
+      setEnd(endHand.g0 + ((e.clientX - endHand.x0) / w) * (endTo - endFrom));
+      cue('aurora', { g: stormG });
+    });
+    const release = () => {
+      if (!endHand.dragging) return;
+      endHand.dragging = false;
+      delete endDrag.dataset.dragging;
+      cue('aurora-end');
+      endAria();
+    };
+    endDrag.addEventListener('pointerup', release);
+    endDrag.addEventListener('pointercancel', release);
+    endDrag.addEventListener('lostpointercapture', release);
+    endDrag.addEventListener('keydown', (e) => {
+      const big = e.shiftKey ? 60 : 10;
+      const step: Record<string, number> = { ArrowRight: big, ArrowUp: big, ArrowLeft: -big, ArrowDown: -big };
+      if (!(e.key in step)) return;
+      setEnd(stormG + step[e.key]);
+      cue('aurora', { g: stormG });
+      endAria();
+      e.preventDefault();
+    });
+  }
+
   // The ghost pointer (components/room/ghost.ts), once: the first time the scrubber's line is in the window, playing
   // and untouched, with the page at rest, a faint pointer takes its handle and drags it forward and back along the 20
   // March loop, so the sky above scrubs through those minutes as it does in the visitor's own hand ("Drag the line";
@@ -564,7 +628,7 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
   const whatText = (s: Sample, m: Mode, still: boolean) => {
     const night = `${Number(s.night.slice(8))} March`;
     const storm = s.night === '2025-03-21' ? ', the storm night' : '';
-    if (m === 'ending') return still ? `A minute of the night of ${night}${storm}` : `Replaying the night of ${night}${storm}`;
+    if (m === 'ending') return still ? `A minute of the night of ${night}${storm}` : endHand.dragging ? `Scrubbing the night of ${night}${storm}` : `Replaying the night of ${night}${storm}`;
     if (scrub.dragging) return `Scrubbing the night of ${night}${storm}`;
     if (still || !scrub.playing) return `Held at a minute of the night of ${night}${storm}`;
     return `Replaying the night of ${night}${storm}`;
@@ -908,6 +972,8 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
     const dt = lastNow ? Math.min(0.25, Math.max(0, (st.now - lastNow) / 1000)) : 0;
     lastNow = st.now;
     if (stillMode(st)) {
+      // (the still sky takes no drag: the ending keeps its link back up)
+      endBand?.removeAttribute('data-end-hand');
       loadStars();
       wasStill = true;
       drawStills(st);
@@ -993,11 +1059,13 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
         showHandle();
         setAria();
       }
-      // the ending's storm loop plays while it is shown
-      if (want === 'ending' && duskOn > 0) {
+      // the ending's storm loop plays while it is shown (and is not in the visitor's hand); taken in hand and let go,
+      // it plays on to the night's end before it wraps to the storm's start
+      if (want === 'ending' && duskOn > 0 && !endHand.dragging) {
         stormG += dt * STORM_RATE;
-        if (stormG > stormL.to) {
+        if (stormG > (endHand.touched ? endTo : stormL.to)) {
           stormG = stormL.from;
+          endHand.touched = false;
           jumpReq = true;
         }
       }
@@ -1005,7 +1073,8 @@ function mountNight(hosts: LayerHosts, first: LayerState) {
     const target = pinned ?? (want === 'loop' ? scrub.g : stormG);
     // the light on screen: a jump while nothing shows needs no cross-fade
     const shownGain = quiet * darkK * Math.max(lerp(behind, 1, full), 0);
-    const inHand = want === 'loop' && (scrub.dragging || st.now - nudgeAt < 900);
+    const inHand = (want === 'loop' && (scrub.dragging || st.now - nudgeAt < 900)) || (want === 'ending' && (endHand.dragging || performance.now() - endHand.at < 900));
+    if (endBand && !endBand.hasAttribute('data-end-hand')) endBand.setAttribute('data-end-hand', '');
     tsc += ((inHand ? DRAG_TAU : 1) - tsc) * (1 - Math.exp(-dt / (inHand ? 0.05 : 0.6)));
     let chJump = false;
     if (!started || pinned !== null) {

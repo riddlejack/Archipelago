@@ -10,7 +10,12 @@
 // about a screen of sky, skyline and scrubber alone; then the photographs. The beat is set from the scroll
 // by the script below (data-beat).
 // kind "ending": the room's last image; the storm night replays on a slow loop by itself, with one quiet
-// line low on the screen and a link back up to the scrubber.
+// line low on the screen. ?endsky= (November 6, 2026; the proxy: "Drag the night yourself" glided about 17,000 px back
+// up through the room; Jack on a trip: "the animation is really violent."):
+//   drag    (the default) the ending's own sky takes the drag where it is (_night.ts endHand): "Drag across the sky to
+//           replay it yourself", the cursor a hand; where the sky is still (reduced motion, phones) the link below.
+//   cut     the link back up to the scrubber, "Drag the night yourself", jumping there at once.
+//   rewind  that link as it was, gliding back up through the room.
 // Under reduced motion and on phones _night.ts draws one still frame into the band's own canvas instead,
 // the title and the scrubber are both simply there, and the scrubber's preset minutes redraw the still.
 import kp from '../../../atmosphere/records/generated/abisko/kp.json';
@@ -144,8 +149,10 @@ void RECORDS;
     ) : (
       <div class="band__cap band__cap--end" data-band-cap>
         <p class="band__say band__say--end">The night of 21 March, the strongest storm of the trip, replaying.</p>
-        <p class="band__back"><a href="#lights-scrub" data-band-back>Drag the night yourself</a></p>
+        <p class="band__back band__back--drag" aria-hidden="true">Drag across the sky to replay it yourself.</p>
+        <p class="band__back band__back--link"><a href="#lights-scrub" data-band-back>Drag the night yourself</a></p>
       </div>
+      <div class="band__drag" data-band-drag role="slider" tabindex="0" aria-label="The night of 21 March, replaying: drag across the sky, or use the arrow keys, to replay it yourself"></div>
     )
   }
 </div>
@@ -200,16 +207,21 @@ void RECORDS;
     if ('ResizeObserver' in window) new ResizeObserver(() => (measure(), beat())).observe(document.body);
   }
 
-  // "Drag the night yourself": back up to the scrubber, smoothly, to the middle of beat two.
+  // The ending's line (?endsky=, the head of this file): drag (the default) is the sky's own, _night.ts; the link back
+  // up to the scrubber's beat two jumps there (cut, and drag's fallback on a still sky) or glides (rewind).
+  const endBand = document.querySelector<HTMLElement>('[data-sky-band="ending"]');
+  const endSky = ((q) => (q === 'cut' || q === 'rewind' ? q : 'drag'))(new URLSearchParams(location.search).get('endsky'));
+  if (endBand) endBand.dataset.endsky = endSky;
   document.querySelector<HTMLAnchorElement>('[data-band-back]')?.addEventListener('click', (e) => {
     if (!band) return;
     e.preventDefault();
     const still = matchMedia('(prefers-reduced-motion: reduce), (max-width: 767px)').matches;
     const y = band.getBoundingClientRect().top + window.scrollY + (still ? band.offsetHeight - window.innerHeight : window.innerHeight * 0.85);
-    window.scrollTo({ top: Math.max(0, y), behavior: still ? 'auto' : 'smooth' });
+    const glide = endSky === 'rewind' && !still;
+    window.scrollTo({ top: Math.max(0, y), behavior: glide ? 'smooth' : ('instant' as ScrollBehavior) });
     const track = band.querySelector<HTMLElement>('[data-scrub-track]');
     // the slider takes the focus once the page is there, for the keyboard
-    window.setTimeout(() => track?.focus({ preventScroll: true }), still ? 0 : 1200);
+    window.setTimeout(() => track?.focus({ preventScroll: true }), glide ? 1200 : 0);
   });
 
   // "How?" opens and closes About this sky in the rail (the panel's own summary and Escape close it too;
@@ -327,6 +339,41 @@ void RECORDS;
   /* the ending: one quiet line and the way back up */
   .band__cap--end {
     gap: 6px;
+  }
+  /* The ending's sky in the hand (?endsky=drag, the default): a surface over the band, under its words, that takes a
+     sideways drag (a vertical swipe still scrolls the page); shown with its line only where the sky is live
+     (data-end-hand, _night.ts), else the link back up. */
+  .band__drag {
+    display: none;
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: auto;
+    cursor: grab;
+    touch-action: pan-y;
+    outline: none;
+  }
+  .band__drag[data-dragging] {
+    cursor: grabbing;
+  }
+  .band__drag:focus-visible {
+    box-shadow: inset 0 0 0 1.5px rgba(201, 255, 217, 0.45);
+  }
+  .band--ending .band__cap {
+    z-index: 1;
+  }
+  .band--ending[data-endsky='drag'][data-end-hand] .band__cap {
+    pointer-events: none;
+  }
+  .band__back--drag {
+    display: none;
+  }
+  .band--ending[data-endsky='drag'][data-end-hand] .band__drag,
+  .band--ending[data-endsky='drag'][data-end-hand] .band__back--drag {
+    display: block;
+  }
+  .band--ending[data-endsky='drag'][data-end-hand] .band__back--link {
+    display: none;
   }
   .band__back {
     font: 400 12px/1.4 var(--sans, ui-sans-serif, system-ui, -apple-system, sans-serif);
