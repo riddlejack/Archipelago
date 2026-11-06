@@ -274,9 +274,11 @@ function stainTexture(meta: FaceMeta, buf: ArrayBuffer): StainMap | null {
 const BANK_SEED = 20260317 + 880;
 function plants(ctx: IslandContext, walls: Wall[]): void {
   const plant = (heath as unknown as Record<string, unknown>)['plant' + 'Clump'] as
-    | ((c: IslandContext, p: [number, number, number], size: number, kind: string) => number)
+    | ((c: IslandContext, p: [number, number, number], size: number, kind: string, ownSeed?: number) => number)
     | undefined;
   if (!plant || ctx.query.get('heath') === '0') return;
+  const heathQ = ctx.query.get('heath') ?? 'kit';
+  const bankFrom = heathQ === 'open' || heathQ === 'old' ? 0.48 : 0.42;
   let seed = 20260317;
   const rand = (): number => {
     seed = (seed + 0x6d2b79f5) | 0;
@@ -308,9 +310,20 @@ function plants(ctx: IslandContext, walls: Wall[]): void {
         const wx = (fbm(x, z, 9, BANK_SEED + 1) - 0.5) * 7;
         const wz = (fbm(x + 41, z - 23, 9, BANK_SEED + 2) - 0.5) * 7;
         const n = fbm(x + wx, z + wz, 14, BANK_SEED + 3) * 0.7 + fbm(x - wz, z + wx, 4.8, BANK_SEED + 4) * 0.3;
-        if (rand() > ramp(0.48, 0.56, n)) continue;
-        plant(ctx, [q.p[0] + nx * 0.15, q.p[1] - 0.1, q.p[2] + nz * 0.15], 0.6 + 0.7 * rand(), rand() < 0.78 ? 'shrub' : 'tussock');
-        count++;
+        // (November 6, the closed heath, heath/field.ts: his cover's shoulder is green over its nearer half and red-brown
+        // with shrubs on it over the farther, where at 0.48 to 0.56 two fifths of the bank carried a clump and from the
+        // boardwalk the whole of it read as soil; 0.42 to 0.5 is about three fifths. ?heath=open as before. The clumps
+        // the lower threshold adds take their size and kind from their place, not from this stream, so every draw after
+        // them (the talus's and the ledges' clumps, in the cove under his start view) is the one it was.)
+        const u = rand();
+        if (u <= ramp(0.48, 0.56, n)) {
+          plant(ctx, [q.p[0] + nx * 0.15, q.p[1] - 0.1, q.p[2] + nz * 0.15], 0.6 + 0.7 * rand(), rand() < 0.78 ? 'shrub' : 'tussock');
+          count++;
+        } else if (u <= ramp(bankFrom, bankFrom + 0.08, n)) {
+          const h = (k: number): number => { const v = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453; return v - Math.floor(v); };
+          plant(ctx, [q.p[0] + nx * 0.15, q.p[1] - 0.1, q.p[2] + nz * 0.15], 0.6 + 0.7 * h(1), h(2) < 0.78 ? 'shrub' : 'tussock', Math.floor(h(3) * 4294967296));
+          count++;
+        }
       }
       // the talus: the slump's dark shrubs over it, close together; only the slump's own cone (his cover's aprons
       // elsewhere along the foot are bare rubble and sand)
