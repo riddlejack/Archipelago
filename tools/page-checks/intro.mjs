@@ -82,7 +82,7 @@ page.on((d) => {
   else if (d.method === 'Runtime.consoleAPICalled' && (d.params.type === 'error' || d.params.type === 'warning')) problems.push(`console.${d.params.type}: ` + (d.params.args ?? []).map((a) => a.value ?? a.description ?? '').join(' ').slice(0, 240));
 });
 // the films' fetches (CDP Network) and the players' properties (CDP Media)
-const nets = new Map(), decoders = [], mediaMsgs = [];
+const nets = new Map(), decoders = [], mediaMsgs = [], playerUrl = new Map();
 let navAt = null;
 page.on((d) => {
   const p = d.params;
@@ -91,7 +91,11 @@ page.on((d) => {
   else if (d.method === 'Network.loadingFinished' && nets.has(p.requestId)) Object.assign(nets.get(p.requestId), { t1: p.timestamp, bytes: p.encodedDataLength });
   else if (d.method === 'Network.loadingFailed' && nets.has(p.requestId)) Object.assign(nets.get(p.requestId), { t1: p.timestamp, failed: p.errorText });
   else if (d.method === 'Network.requestWillBeSent' && p.type === 'Document' && navAt === null) navAt = p.timestamp;
-  else if (d.method === 'Media.playerPropertiesChanged') for (const q of p.properties) { if (/kVideoDecoderName|kIsPlatformVideoDecoder|kVideoPlaybackRoughness|kVideoPlaybackFreezing/.test(q.name)) decoders.push(`${q.name}=${q.value}`); }
+  // (November 5, speed) each player's decoder with the player's address, so the film's is told from another video's
+  else if (d.method === 'Media.playerPropertiesChanged') for (const q of p.properties) {
+    if (/^kFrameUrl$|^url$|kUrl/i.test(q.name)) playerUrl.set(p.playerId, String(q.value).replace(/^.*\//, '').replace(/\?.*$/, ''));
+    if (/kVideoDecoderName|kIsPlatformVideoDecoder|kVideoPlaybackRoughness|kVideoPlaybackFreezing/.test(q.name)) decoders.push(`${playerUrl.get(p.playerId) ?? p.playerId.slice(-6)}: ${q.name}=${q.value}`);
+  }
   else if (d.method === 'Media.playerMessagesLogged') for (const m of p.messages) { if (m.level === 'error' || m.level === 'warning' || /drop|stall|underflow/i.test(m.message)) mediaMsgs.push(`${m.level}: ${m.message.slice(0, 160)}`); }
   else if (d.method === 'Media.playerErrorsRaised') for (const e of p.errors) mediaMsgs.push(`error: ${e.errorType} ${e.code}`);
 });
@@ -248,7 +252,7 @@ try {
       }
       writeFileSync(join(out, 'trace.json'), JSON.stringify({ traceEvents: traced }));
     }
-    writeFileSync(join(out, 'intro.json'), JSON.stringify({ url: url.slice(base.length), window: [W, H, DPR], state: st, after: { d, long, loaf }, plays: [p1], nets: [...nets.values()], problems }, null, 1));
+    writeFileSync(join(out, 'intro.json'), JSON.stringify({ url: url.slice(base.length), window: [W, H, DPR], state: st, after: { d, long, loaf }, plays: [p1], nets: [...nets.values()], decoders: [...new Set(decoders)], mediaMsgs, problems }, null, 1));
     if (problems.length) console.log(`problems: ${[...new Set(problems)].slice(0, 6).join(' | ')}`);
     await close();
     process.exit(0);
