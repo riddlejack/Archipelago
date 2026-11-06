@@ -11,7 +11,7 @@
 // from where the light was last put, because every move redraws the engine's shadow map.
 import { Group, MathUtils, Vector3, type Color, type Material, type Mesh, type Sprite, type Vector2 } from 'three/webgpu';
 import type { CameraCollider, IslandContext, IslandDef, IslandDescent, IslandHandle } from '../types';
-import { createAurora } from './aurora';
+import { createAurora, type AuroraKept } from './aurora';
 import { createBank } from './bank';
 import { createCrack, type Crack } from './crack';
 import fellsDoc from './data/fells.json';
@@ -590,6 +590,17 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
         door = null;
       });
 
+      // (November 6) the replayed minute, the three signals eased toward it and the aurora's own state step by dt, not by
+      // the island's clock: kept with it, so an intro film's last frame and the live island it hands over to show the
+      // same sky (page/intro.ts; before, the live island's night had run on from its own build, and the curtains, their
+      // ripple and the key light jumped at the hand-over)
+      ctx.onDispose(ctx.keepWithClock('abisko aurora', () => ({ g, intensity, restless, activity, aurora: aurora.kept() }), (v) => {
+        const k = v as { g: number; intensity: number; restless: number; activity: number; aurora: AuroraKept } | null;
+        if (!k || !Number.isFinite(k.g) || hold) return;
+        g = k.g;
+        if ([k.intensity, k.restless, k.activity].every(Number.isFinite)) ({ intensity, restless, activity } = k);
+        if (k.aurora) aurora.keep(k.aurora);
+      }));
       ctx.onFrame((dt, t) => {
         const now = moment(g);
         if (!hold) g = (g + dt * (RATE_QUIET + (RATE_ACTIVE - RATE_QUIET) * now.activity)) % SPAN_MIN;

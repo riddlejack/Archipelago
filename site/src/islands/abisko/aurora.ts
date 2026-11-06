@@ -30,6 +30,18 @@ export interface Aurora {
   light: THREE.Color;
   /** frees what the aurora holds outside the island's world (the target its light is added up in) */
   dispose(): void;
+  /** What steps by dt (the ripple's clock, each curtain's light, the key's direction), for the island to keep with its
+   *  clock (ctx.keepWithClock, def.ts): an intro film's last frame and the live island it hands over to then agree. */
+  kept(): AuroraKept;
+  /** Takes up a kept state (a curtain the record has and this tier draws: its light; others as they were). */
+  keep(v: AuroraKept): void;
+}
+
+/** The aurora's kept state: `lit` by the curtain's index in CURTAINS (a thin tier draws only those kept). */
+export interface AuroraKept {
+  rayT: number;
+  key: [number, number, number];
+  lit: Record<number, number>;
 }
 
 type Hung = CurtainDef & { keep?: boolean };
@@ -111,6 +123,8 @@ export function createAurora(env: Env, size: number, place?: AuroraPlace): Auror
     frame = { slab: place.slab / 60, rimTop: RIM_TOP_M * s, k, t: [ex - k * local[0], ey - k * local[1], ez - k * local[2]] };
   }
   const thin = env.tier >= 3;
+  // (each drawn curtain's index in CURTAINS, for the kept state)
+  const ids = CURTAINS.flatMap((c, i) => (!thin || c.keep ? [i] : []));
   const defs: CurtainDef[] = CURTAINS.filter((c) => !thin || c.keep).map((c) => ({
     ...c, x: c.x * s, z: c.z * s, len: c.len * s, bend: c.bend * s, fold: c.fold * s, foot: c.foot * s, height: c.height * s,
     curl: (c.curl ?? 0) / s, step: (c.step ?? 0.7) * s,
@@ -218,5 +232,23 @@ export function createAurora(env: Env, size: number, place?: AuroraPlace): Auror
     light.setRGB(Math.max(0, scene[0]) * k, Math.max(0, scene[1]) * k, Math.max(0, scene[2]) * k);
   }
 
-  return { object, update, keyDir, light, dispose: () => compose.dispose() };
+  const kept = (): AuroraKept => ({
+    rayT,
+    key: [keyDir.x, keyDir.y, keyDir.z],
+    lit: Object.fromEntries(ids.map((i, k) => [i, curtains.lit[k]])),
+  });
+  const keep = (v: AuroraKept): void => {
+    if (!v || !Number.isFinite(v.rayT)) return;
+    rayT = v.rayT;
+    if (v.key?.every(Number.isFinite)) keyDir.set(v.key[0], v.key[1], v.key[2]).normalize();
+    for (let k = 0; k < ids.length; k++) {
+      const l = v.lit?.[ids[k]];
+      if (Number.isFinite(l)) curtains.lit[k] = l;
+    }
+    curtains.uRayT.value = rayT;
+    // (the first frame's jump to the record's state would overwrite what was taken up)
+    started = true;
+  };
+
+  return { object, update, keyDir, light, dispose: () => compose.dispose(), kept, keep };
 }
