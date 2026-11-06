@@ -139,7 +139,8 @@ export function abiskoZones(m: Mix, kind: Kind = 'wind', bufs: Partial<Record<ke
       sn.hz = 18000;
       // the pine and the scrub: a spread source, from where they stand
       placeSpread(pine, e, sp);
-      pine.level = AZ.pine * sp.amp;
+      // (and fading with height: from 100 m up the needles are under the wind of altitude)
+      pine.level = AZ.pine * sp.amp * (1 - smooth(25, 100, h));
       pine.hz = airHz(sp.d, 60);
       high.placed = false;
       high.level = AZ.high * smooth(40, 260, Math.max(h, at.off));
@@ -221,10 +222,10 @@ function farIce(c: BaseAudioContext, f: Field, l: ZoneLayer, wet: AudioNode, eve
 }
 
 /** The visitor's crack heard from where the click landed (the design 1.3: `10 -> 400 m, -6`, floored so a far click
- *  still answers): the level by the distance from the ear (full within CRACK.r0, the start view's ice at hand; -6 dB a
+ *  still answers): the level by the distance from the ear (full within CRACK.r0, 20 m, the start view's ice at hand; -6 dB a
  *  doubling past it, never under CRACK.floorDb; up to nearDb over within `near` m), panned by its bearing off the view
  *  (it was by the click's place across the window). */
-export const CRACK = { r0: 25, floorDb: -14, near: 8, nearDb: 2 };
+export const CRACK = { r0: 20, floorDb: -14, near: 8, nearDb: 2 };
 export function abiskoCrack(e: Ear, x: number, y: number, z: number): { gain: number; pan: number; d: number } {
   const P: Placed = { d: 0, pan: 0, behind: 0 };
   placeAt(e, x, y, z, P);
