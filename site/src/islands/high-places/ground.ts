@@ -443,6 +443,8 @@ const FLOOR = { ao: 0.5, sun: 0.25, sheen: 0.03 } as const;
 
 /** The ground's material: the cut's rasters, and inside the inlay (`inl`) its own, eased in from its edge. */
 async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof loadShared>>, inl: Inlay | null, lean = true) {
+  // the town's own ground (cut.ts, fabric.png in the inlay's light texture's blue): 0 outside the town
+  let fab: any = float(0);
   const p = positionWorld;
   const uvS = env.slabUv(p.xz);
   // the ground's facing, from the survey at its own resolution (the mesh under it is coarser)
@@ -453,7 +455,9 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
     const k = inlayWeight(inl, p), uvI = inlayUv(inl, p.xz);
     normalWorld = mix(normalWorld, texture(groundNormal(inl), uvI).xyz.mul(2).sub(1).normalize(), k).normalize();
     cov = mix(cov, texture(inl.cover, uvI), k);
-    can = mix(can, texture(inl.light, uvI).g, k);
+    const lit = texture(inl.light, uvI);
+    can = mix(can, lit.g, k);
+    fab = lit.b.mul(k);
   }
   // the cap's reads (async), before the body
   let capPre: { above: any; section: any } | null = null;
@@ -493,11 +497,20 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   const midV = pin(float(1).sub(smoothstep(700.0, 2200.0, away)));
   const wide = pin(env.n(p.xz.mul(0.011)));
   // how much of the ground here each kind is (the mixes below)
-  const steep = pin(smoothstep(0.8, 0.62, normalWorld.y));
-  const stoneK = pin(max(smoothstep(0.25, 0.7, rock), steep)); // the rock's skin under the soil
+  // THE TOWN'S GROUND (November 6, Jack's N55, "the mountain is eating the town"): among the houses steep ground is a
+  // garden bank or a wall, not the mountain's bare rock (pipeline/island_high_places_fabric.py). `bank` 1 in the town's
+  // fabric, `wallK` 1 on a retaining wall's face; `?fabric=0` the rock rule everywhere as before.
+  fab = pin(fab);
+  const bank = pin(min(fab.mul(255 / 128), 1));
+  const wallK = pin(max(fab.sub(128 / 255).mul(255 / 127), 0));
+  const steepAll = pin(smoothstep(0.8, 0.62, normalWorld.y));
+  const steep = pin(steepAll.mul(float(1).sub(bank)));
+  const rockHere = pin(rock.mul(float(1).sub(bank)));
+  const stoneK = pin(max(smoothstep(0.25, 0.7, rockHere), steep)); // the rock's skin under the soil
   const canK = pin(smoothstep(0.02, 0.12, can));
-  const rockAmt = pin(max(smoothstep(0.25, 0.7, rock), steep.mul(float(1).sub(smoothstep(0.02, 0.1, can)))));
-  const yardAmt = pin(smoothstep(0.2, 0.5, paved));
+  const rockAmt = pin(max(smoothstep(0.25, 0.7, rockHere), steep.mul(float(1).sub(smoothstep(0.02, 0.1, can)))));
+  // (no gravel on a garden bank: the yard is the flat ground round a house)
+  const yardAmt = pin(smoothstep(0.2, 0.5, paved).mul(float(1).sub(steepAll.mul(bank))));
   const roadK = pin(smoothstep(0.72, 0.92, paved));
   const under = pin(smoothstep(0.0, 0.006, wet));
   const drift = wide.b;
@@ -563,7 +576,10 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   // round every tree on the cliffs showed at 1:1 from the tripod)
   const soil = mix(mix(grass, stone.mul(0.72), stoneK), floor, canK);
   const lot = mix(mix(soil, stone, rockAmt), yard, yardAmt);
-  const land = mix(lot, road, roadK);
+  // a bank in the town: the meadow darkened toward its scrub, ivy and bushes (his 0428-002: the bank by his tripod);
+  // a wall's face: the town's grey rubble limestone
+  const scrub = pin(steepAll.mul(bank).mul(float(1).sub(wallK)));
+  const land = mix(mix(mix(lot, lot.mul(vec3(0.62, 0.7, 0.55)), scrub.mul(0.75)), road, roadK), srgb(0x8c8a80), wallK.mul(0.9));
   // detail to a hand's width, from the shared sets: blades and leaf litter, cobble and gravel, the cliff's own
   // fracture read on whichever of its three faces the ground turns to
   const nW = normalWorld.abs().pow(vec3(4, 4, 4));
@@ -575,7 +591,8 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   const rockD = cliffK.mul(faceK);
   const grassD = gated(closeV.greaterThan(0).and(rockAmt.lessThan(1)).and(yardAmt.lessThan(1)), () => mix(float(1), tex.grass(p.xz), closeV.mul(0.7)), 1);
   const yardD = gated(closeV.greaterThan(0).and(yardAmt.greaterThan(0)), () => mix(float(1), tex.cobble(p.xz), closeV.mul(0.8)), 1);
-  const detail = mix(mix(grassD, rockD, rockAmt), yardD, yardAmt);
+  const wallD = gated(closeV.greaterThan(0).and(wallK.greaterThan(0)), () => mix(float(1), tex.cobble(p.zy).mul(tri.x).add(tex.cobble(p.xy).mul(tri.z)).add(tri.y), closeV.mul(0.85)), 1);
+  const detail = mix(mix(mix(grassD, rockD, rockAmt), yardD, yardAmt), wallD, wallK);
   const snowK = pin(snow.mul(float(1).sub(rockAmt)));
   const snowD = layer(snowK.greaterThan(0), () => tex.snow(p.xz), 0);
   const surface = mix(land.mul(mix(detail, snowD, snowK)), bed, under);

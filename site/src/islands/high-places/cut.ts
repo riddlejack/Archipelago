@@ -184,6 +184,12 @@ async function loadGrid(dir: string, q: URLSearchParams, capAsked: number | null
       return null;
     }
   };
+  // the town's own ground (pipeline/island_high_places_fabric.py; the village inlay only): where steep ground among the
+  // houses is a garden bank or a wall's face, not the mountain's rock. Into the light texture's blue, which was free.
+  // `?fabric=0` leaves it out (the rock rule everywhere, as before November 6).
+  const fab = (doc as { layers?: Record<string, string> }).layers?.['fabric.png'] && q.get('fabric') !== '0'
+    ? await pixels(`${dir}/fabric.png`).catch(() => null)
+    : null;
   const [crownN, crownK] = (doc as { crown_sheets?: unknown }).crown_sheets
     ? await Promise.all([sheet('crown-normal.webp'), sheet('crown-kind.webp')])
     : [null, null];
@@ -221,6 +227,7 @@ async function loadGrid(dir: string, q: URLSearchParams, capAsked: number | null
     coverPx[i * 4 + 3] = depth[i];
     lightPx[i * 4] = lit.data[i * 4];
     lightPx[i * 4 + 1] = Math.min(255, Math.round(c * 4));
+    if (fab) lightPx[i * 4 + 2] = fab.data[i * 4];
     lightPx[i * 4 + 3] = 255;
   }
   const tex = (px: Uint8Array) => {

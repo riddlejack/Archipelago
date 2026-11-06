@@ -1,0 +1,115 @@
+"""The town's own ground inside High places' village inlay: where the steep ground between the houses is a garden bank
+or a retaining wall, not the mountain's bare rock (Jack, November 6, N55: "the mountain is eating the town").
+
+Why. The survey's rock rule (island_high_places.py: steep ground with no canopy is bare rock) is right on the wall
+above the town and wrong inside it: round the houses the canopy is cleared (near_built, so a roof never reads as a
+tree), so every steep yard, garden bank and retaining wall between the houses came out as the cliffs' pale limestone,
+and from the water the town looked swallowed by its mountain. Hallstatt's steep ground among its houses is gardens and
+wooded banks (his setup photograph 0428-002: the bank by his tripod is bushes and ivy to the water) and masonry: the
+1 m terrain model smears every retaining wall and every house's lake wall into a ramp of 55 to 85 degrees.
+
+What. One 8-bit raster on the inlay's grid, `fabric.png` (grey; the island reads it into the inlay's light texture's
+blue channel, cut.ts), coded as one value so a single bilinear read carries both:
+    0           the mountain's own ground (the rock rule stands)
+    1..128      the town's fabric, rising to 128 within FABRIC_M of a building or a street: steep ground is a bank of
+                grass and scrub, never bare rock
+    129..255    masonry: the fabric's ground steeper than WALL_DEG, a retaining wall's face (the town's stone)
+Water is 0. The file is written beside the inlay's own (bowl-village/inlay/fabric.png); nothing else changes.
+
+    pipeline/.venv/bin/python -m pipeline.island_high_places_fabric [--public <site/public>]
+"""
+import argparse
+import json
+import math
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+from . import island_high_places as hp
+
+#: metres from a building's footprint or a street's centreline that are wholly the town's fabric
+FABRIC_M = 12.0
+#: and the fade beyond it to the mountain's own ground
+FADE_M = 8.0
+#: a street counts as the town's fabric within this many metres of a building
+STREET_NEAR_M = 30.0
+#: ground in the fabric steeper than this is a wall's face (a soil bank stands up to about 45-50 degrees; the survey
+#: smears a vertical wall into 60-85)
+WALL_DEG = 58.0
+#: steep ground whose steep zone is wider than twice this is a rock face, not a wall
+WALL_HALF_M = 2.0
+#: street widths (metres) by OSM class, for the raster
+WIDTH = {"primary": 7, "secondary": 6, "tertiary": 6, "residential": 5, "unclassified": 5, "service": 4,
+         "living_street": 4, "pedestrian": 4, "footway": 2.5, "path": 2, "steps": 2, "track": 3, "cycleway": 2.5}
+
+
+def bake(public: Path, log=print):
+    d = public / "_islands" / "high-places" / "bowl-village" / "inlay"
+    meta = json.loads((d / "heights.json").read_text())
+    w, h = meta["width"], meta["height"]
+    raw = np.fromfile(d / "heights.bin", dtype="<u2").reshape(h, w)
+    ground = meta["min_m"] + raw.astype(np.float64) * (meta["max_m"] - meta["min_m"]) / 65535
+    outer = json.loads((d.parent / "heights.json").read_text())["inlay"]
+    e0, n0 = outer["extent_map_m"]["east"][0], outer["extent_map_m"]["north"][0]
+    cell = meta["cell_m"][0]
+    # the inlay's grid: row r is map east e0 + r, column c is map north n0 + c (row 0 its far edge, -z; world
+    # x = north + 1200, z = east + 200 on bowl-village; samples on the border)
+    def px(e, n):
+        return np.stack([(np.asarray(n) - n0) / cell, (np.asarray(e) - e0) / cell], -1)
+
+    sub = 4
+    built = np.zeros((h, w), np.uint8)
+    street = np.zeros((h, w), np.uint8)
+    for el in hp.load_osm():
+        if el.get("type") != "way" or not el.get("geometry"):
+            continue
+        t = el.get("tags", {})
+        xy = np.array([hp.ll_to_xy(g["lat"], g["lon"]) for g in el["geometry"]])
+        p = px(xy[:, 0], xy[:, 1])
+        if not ((p[:, 0] > -50) & (p[:, 0] < w + 50) & (p[:, 1] > -50) & (p[:, 1] < h + 50)).any():
+            continue
+        q = np.round(p * (1 << sub)).astype(np.int32)[None]
+        if "building" in t and len(p) >= 4:
+            cv2.fillPoly(built, q, 255, shift=sub)
+        elif t.get("highway") in WIDTH and t.get("tunnel") not in ("yes", "building_passage"):
+            cv2.polylines(street, q, False, 255, max(1, int(round(WIDTH[t["highway"]] / cell))), shift=sub)
+    water = ground < 0.05
+    # a street is the town's only among its houses (the forest's tracks and the zigzag paths up the wall are not)
+    near = cv2.distanceTransform((built == 0).astype(np.uint8), cv2.DIST_L2, 5) * cell < STREET_NEAR_M
+    town = ((built > 0) | ((street > 0) & near)).astype(np.uint8)
+    dist = cv2.distanceTransform(1 - town, cv2.DIST_L2, 5) * cell
+    fabric = np.clip(1 - (dist - FABRIC_M) / FADE_M, 0, 1)
+    fabric = cv2.GaussianBlur(fabric.astype(np.float32), (0, 0), 1.5)
+    gy, gx = np.gradient(ground, cell)
+    slope = np.degrees(np.arctan(np.hypot(gx, gy)))
+    # a wall is narrow: the survey smears it over a metre or three between two flatter terraces. Steep ground wider
+    # than that is the mountain's own rock face standing among the houses (behind the upper town), and keeps the rock.
+    sharp = (slope > WALL_DEG - 4).astype(np.uint8)
+    inner = cv2.distanceTransform(sharp, cv2.DIST_L2, 5) * cell           # metres to the steep zone's edge
+    half = cv2.dilate(inner, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7)))  # the zone's half width near here
+    face = np.clip((half - WALL_HALF_M) / 1.5, 0, 1) * sharp                # a broad face: rock
+    face = cv2.GaussianBlur(cv2.dilate(face.astype(np.float32), np.ones((3, 3), np.uint8)), (0, 0), 1.5)
+    fabric = fabric * (1 - np.clip(face * 1.5, 0, 1))
+    # a wall's face: steep and narrow, in the fabric, not under a roof (the house's own walls stand there)
+    wall = np.clip((slope - WALL_DEG) / 8.0, 0, 1) * np.clip(fabric * 2 - 1, 0, 1) * (built == 0)
+    wall = cv2.GaussianBlur(wall.astype(np.float32), (0, 0), 0.7)
+    code = np.where(wall > 0.02, 128 + wall * 127, fabric * 128)
+    code[water] = 0
+    out = np.clip(np.round(code), 0, 255).astype(np.uint8)
+    cv2.imwrite(str(d / "fabric.png"), out)
+    meta.setdefault("layers", {})["fabric.png"] = (
+        "8-bit grey, same grid (pipeline/island_high_places_fabric.py): 0 the mountain's ground; 1-128 the town's "
+        f"fabric (within {FABRIC_M:.0f} m of a building or street, fading over {FADE_M:.0f} m): steep ground is a garden bank, "
+        f"not rock; 129-255 a wall's face (the fabric's ground steeper than {WALL_DEG:.0f} degrees, off the roofs)")
+    (d / "heights.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n")
+    steep = slope > 37
+    log(f"fabric: {(fabric > 0.5).mean() * 100:.0f}% of the inlay is the town's fabric; of its steep ground "
+        f"(>37 deg, {(steep & (fabric > 0.5)).sum()} m2) {((wall > 0.5) & steep).sum()} m2 is wall")
+    return out
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--public", default=str(Path(__file__).resolve().parent.parent / "site" / "public"))
+    bake(Path(ap.parse_args().public))
