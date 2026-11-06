@@ -4,7 +4,7 @@
 // grass and leaf colours measured on his photographs (light.ts, GRASS and LEAF), and their sun side and shade come
 // from the light.
 import * as THREE from 'three/webgpu';
-import { attribute, cameraPosition, dot, exp, float, Fn, fwidth, If, max, min, mix, positionLocal, positionWorld, smoothstep, texture, vec2, vec3, vec4 } from 'three/tsl';
+import { attribute, cameraPosition, dot, exp, float, Fn, fwidth, If, length, max, min, mix, positionLocal, positionWorld, smoothstep, texture, vec2, vec3, vec4 } from 'three/tsl';
 import { loadTexture } from '../textures';
 import { BASE, drawnSurface, INLAY_BLEND, INLAY_STEP, MESH_STEP, meshStep, type Cut, type Inlay } from './cut';
 import { planedSection } from './cut-faces';
@@ -230,6 +230,11 @@ const PROBE = typeof location === 'undefined' ? '' : new URLSearchParams(locatio
 /** `?gate=0`: the ground's kinds (rock, meadow, yard, snow, the light's two rules, the floor's shade) made everywhere, not
  *  only where they count (hp4-P), for comparing. */
 const GATE = typeof location === 'undefined' ? true : new URLSearchParams(location.search).get('gate') !== '0';
+/** `?rockSkin=`: the rock's skin up close (Jack, November 6, N58: "all of the cliffside, if you get close enough, it's
+ *  the same texture repeating itself over and over"). `stone` (the default): each detail set read twice, the second
+ *  copy turned and at another scale, the two shown patch by patch (groundMaterial); near, the stone's own grey
+ *  (ROCK_NEAR). `tiled`: one copy of each, the stack's blue-green at every distance, as it was. */
+const ROCK_SKIN = typeof location === 'undefined' ? 'stone' : new URLSearchParams(location.search).get('rockSkin') === 'tiled' ? 'tiled' : 'stone';
 /** `?understory=`: the forest floor's leaf colour. `smooth` (the default): its draws from smooth fields (light.ts,
  *  leafNode's `draws`); `banded`: a smooth field put through the crowns' fract draws, the contour rings of N59. */
 const UNDERSTORY = typeof location === 'undefined' ? 'smooth' : new URLSearchParams(location.search).get('understory') === 'banded' ? 'banded' : 'smooth';
@@ -442,7 +447,92 @@ export async function createGround(cut: Cut, env: Env, q: URLSearchParams = new 
  *   of the sun (`sun`) and the sky off the leaves (`sheen`), not the bare litter it was.
  */
 const ROCK = { albedo: [1.05, 1.2, 1.2], fill: [1.1, 1.5, 1.5] } as const;
+/** The rock near (`?rockSkin=stone`). ROCK is the wall as the stack has it from the tripod, two kilometres off
+ *  through the morning's air; flown up to, the same stone in his photographs is a plain grey limestone, the shade a
+ *  cool grey, not teal (0427-006 and -008: the faces left of the lake). So the stone's own grey within `haze[0]`
+ *  metres, ROCK's from `haze[1]` (the tripod's wall is 1.8 to 2.4 km off, so its frame is as it was), the air
+ *  between. `albedo` and `fill` as ROCK's, red raised against the dome's blue (in shade 111,117,120 where ROCK gave
+ *  73,126,137, a face 150 m off). */
+const ROCK_NEAR = { albedo: [1.1, 1.1, 1.08], fill: [2.1, 1.45, 1.3], haze: [250, 1600] } as const;
 const FLOOR = { ao: 0.5, sun: 0.25, sheen: 0.03 } as const;
+
+/**
+ * THE ROCK'S SKIN (?rockSkin=stone; Jack, November 6, N58): the relief of light and dark the shared sets give the
+ * rock, a multiplier about 1. One copy of a 5.7 m tile and a 1.8 m one over every face was a lattice at every
+ * distance: the 1.8 m tile 25 px a repeat from 180 m on his Dell, the 5.7 m one 15 to 20 px from 600 m to a kilometre
+ * and more, and on a face turned between two axes the two projections crossed. Now each set is read twice, the
+ * second copy mirrored, turned a little and at another scale (incommensurate with the first, so the pair never
+ * repeats), and a field that varies on every face (`patch`) says which copy shows where, in patches about a tile
+ * across, so no tile is seen beside itself. Where both show they are blended keeping their spread about 1 (the
+ * relief's contrast), not averaged flat. How broken the stone is changes patch by patch too. The faces' weights are
+ * sharper (the 8th power: one projection on almost any face, no cross-hatch) and a projection is read only where it
+ * shows, and of each pair the copy that shows. And a set is let go as its tile shrinks toward a dozen pixels
+ * (`shows`, by the pixel's own footprint, so on both his screens): a tile of a dozen pixels is a woven hatch however
+ * it is laid. As the cliff set goes, it is read at four times its size in its place (`WIDE`, its own pair and
+ * patches), so out to two kilometres the stone keeps a crack and block at a scale the eye takes for rock (alone, the
+ * beds, joints and streaks there were smooth bands). Two sets at a point at most: the fine and the cliff near, then
+ * the cliff or the wide, both only in the narrow band where one hands over.
+ */
+const WIDE = 4.1;
+function rockSkin(env: Env, tex: Awaited<ReturnType<typeof loadShared>>, g: { p: any; normalWorld: any; midV: any; closeV: any; rockAmt: any; pin: (n: any) => any; gated: (w: any, read: () => any, neutral: any) => any }) {
+  const { p, normalWorld, midV, closeV, rockAmt, pin, gated } = g;
+  const nS = normalWorld.abs().pow(vec3(8, 8, 8));
+  const tri8 = pin(nS.div(nS.x.add(nS.y).add(nS.z)));
+  // the metres a pixel spans here (fwidth of the position is about 1.4 of it on a face square to the eye, more on one
+  // seen aslant, where the tile is squeezed the same way), and how far each set shows by its tile's size in pixels
+  const perPx = pin(length(fwidth(p)).mul(0.71).max(1e-4));
+  const shows = (tile: number, lo = 12, hi = 28) => smoothstep(lo, hi, float(tile).div(perPx));
+  const showF = pin(shows(SETS.face[2]).mul(closeV));
+  // (the cliff set hands over to its wide read between 22 px a tile and 16, so few points read both)
+  const handC = pin(shows(SETS.cliff[2], 16, 22));
+  const showC = pin(handC.mul(midV));
+  const showW = pin(shows(SETS.cliff[2] * WIDE).mul(midV).mul(float(1).sub(max(showF, handC))));
+  // (the plan's x and z with the height folded in along a third line: on a sheer face as on level ground it varies
+  // both ways across the face)
+  const q3 = pin(vec2(p.x.add(p.y.mul(0.71)), p.z.sub(p.y.mul(0.53))));
+  // (the second copy mirrored, turned a little and scaled: its cracks and beds keep their lie, level and plumb; turned
+  // 37 degrees, its fine cracks crossed every face in straight diagonal scratches)
+  const turn = (uv: any, a: number, k: number, o: readonly [number, number]) => {
+    const c = Math.cos(a) * k, s = Math.sin(a) * k;
+    return vec2(uv.x.mul(-c).sub(uv.y.mul(s)).add(o[0]), uv.x.mul(-s).add(uv.y.mul(c)).add(o[1]));
+  };
+  /** a set's relief at one projection's uv: its first copy, and where `m` (0..1) says its second (mirrored, turned
+   *  `a`, scaled `k`, shifted `o` metres), the pair's spread kept; each copy read only where it shows */
+  const pair = (t: (uv: any) => any, uv: any, m: any, a: number, k: number, o: readonly [number, number]) => {
+    const A = gated(m.lessThan(0.998), () => t(uv), 1);
+    return gated(m.greaterThan(0.002), () => {
+      const wa = float(1).sub(m);
+      return A.sub(1).mul(wa).add(t(turn(uv, a, k, o)).sub(1).mul(m)).div(wa.mul(wa).add(m.mul(m)).sqrt()).add(1);
+    }, A);
+  };
+  /** the three projections, each read only where it shows; `top` false leaves the level one out (as 1) */
+  const faces = (f: (uv: any) => any, top = true) => {
+    const fx = gated(tri8.x.greaterThan(0.003), () => f(p.zy).mul(tri8.x), tri8.x);
+    const fy = top ? gated(tri8.y.greaterThan(0.003), () => f(p.xz).mul(tri8.y), tri8.y) : tri8.y;
+    const fz = gated(tri8.z.greaterThan(0.003), () => f(p.xy).mul(tri8.z), tri8.z);
+    return fx.add(fy).add(fz);
+  };
+  const cliffK = gated(showC.greaterThan(0).and(rockAmt.greaterThan(0)), () => {
+    // which copy where (cells of 9 m), and how broken the stone is, patch by patch
+    const patch = env.n(q3.div(9.0));
+    const rough = pin(mix(0.55, 1.3, smoothstep(0.25, 0.75, patch.b)));
+    const mC = smoothstep(0.38, 0.62, patch.r);
+    const k = min(showC.mul(0.75).mul(rough), 0.97);
+    // (the fine set's strata lie level: its second copy turned less; its patches smaller)
+    const faceK = gated(showF.greaterThan(0), () => {
+      const mF = smoothstep(0.38, 0.62, env.n(q3.div(3.3).add(7.7)).g);
+      return mix(float(1), faces((uv) => pair(tex.face, uv, mF, 0.07, 0.76, [0.7, 1.3]), false), showF.mul(0.45).mul(rough));
+    }, 1);
+    return mix(float(1), faces((uv) => pair(tex.cliff, uv, mC, 0.14, 0.73, [2.3, 4.1])), k).mul(faceK);
+  }, 1);
+  const wideK = gated(showW.greaterThan(0).and(rockAmt.greaterThan(0)), () => {
+    const patch = env.n(q3.div(37.0).add(3.3));
+    const mW = smoothstep(0.38, 0.62, patch.r);
+    const k = min(showW.mul(0.6).mul(mix(0.6, 1.25, smoothstep(0.25, 0.75, patch.b))), 0.95);
+    return mix(float(1), faces((uv) => pair((w: any) => tex.cliff(w.div(WIDE)), uv, mW, -0.1, 0.69, [9.1, 17.3])), k);
+  }, 1);
+  return cliffK.mul(wideK);
+}
 
 /** The ground's material: the cut's rasters, and inside the inlay (`inl`) its own, eased in from its edge. */
 async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof loadShared>>, inl: Inlay | null, lean = true) {
@@ -534,6 +624,11 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   // runs down it and stained warm on the faces that weather. Its detail goes down to a hand's width.
   const across = pin(p.x.add(p.z.mul(0.62)));
   const bedY = pin(p.y.add(wide.r.mul(18.0).sub(9.0)).add(p.x.mul(0.06)));
+  // the rock's colour: the stone's own grey near, the stack's blue-green through the air (ROCK_NEAR)
+  const SKIN = ROCK_SKIN === 'stone';
+  const hazeK = SKIN ? pin(smoothstep(ROCK_NEAR.haze[0], ROCK_NEAR.haze[1], away)) : float(1);
+  const rockAlb = SKIN ? pin(mix(vec3(...ROCK_NEAR.albedo), vec3(...ROCK.albedo), hazeK)) : vec3(...ROCK.albedo);
+  const rockFill = SKIN ? pin(mix(vec3(...ROCK_NEAR.fill), vec3(...ROCK.fill), hazeK)) : vec3(...ROCK.fill);
   const stone = layer(stoneK.greaterThan(0), () => {
     const beds = env.n(vec2(across.mul(0.006), bedY.mul(0.16))).g;
     const blotch = env.n(p.xz.mul(0.007).add(11.3)).g;
@@ -547,7 +642,7 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
       .mul(mix(float(1), mix(0.74, 1.0, smoothstep(0.22, 0.4, joints)), midV))
       .mul(mix(float(1), mix(0.9, 1.06, fine), closeV))
       .mul(mix(float(1), float(0.6), run.mul(0.7)))
-      .mul(vec3(...ROCK.albedo));
+      .mul(rockAlb);
   }, none);
   // Meadow and verge: the grass of the end of April (light.ts, GRASS), parcel by parcel (fieldTile), new green in
   // the valley, greener or yellower field by field and damp or dry patch by patch, and last year's straw higher up
@@ -589,9 +684,9 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   const tri = pin(nW.div(nW.x.add(nW.y).add(nW.z)));
   // a 2 m tile seen from two kilometres is a woven hatch, not stone: the fine sets fade out with distance and the
   // beds, joints and streaks (which are metres across) carry the far rock
-  const cliffK = gated(midV.greaterThan(0).and(rockAmt.greaterThan(0)), () => mix(float(1), tex.cliff(p.zy).mul(tri.x).add(tex.cliff(p.xz).mul(tri.y)).add(tex.cliff(p.xy).mul(tri.z)), midV.mul(0.75)), 1);
-  const faceK = gated(closeV.greaterThan(0).and(rockAmt.greaterThan(0)), () => mix(float(1), tex.face(p.zy).mul(tri.x).add(tex.face(p.xy).mul(tri.z)).add(tri.y), closeV.mul(0.45)), 1);
-  const rockD = cliffK.mul(faceK);
+  const rockD = SKIN ? rockSkin(env, tex, { p, normalWorld, midV, closeV, rockAmt, pin, gated })
+    : gated(midV.greaterThan(0).and(rockAmt.greaterThan(0)), () => mix(float(1), tex.cliff(p.zy).mul(tri.x).add(tex.cliff(p.xz).mul(tri.y)).add(tex.cliff(p.xy).mul(tri.z)), midV.mul(0.75)), 1)
+      .mul(gated(closeV.greaterThan(0).and(rockAmt.greaterThan(0)), () => mix(float(1), tex.face(p.zy).mul(tri.x).add(tex.face(p.xy).mul(tri.z)).add(tri.y), closeV.mul(0.45)), 1));
   const grassD = gated(closeV.greaterThan(0).and(rockAmt.lessThan(1)).and(yardAmt.lessThan(1)), () => mix(float(1), tex.grass(p.xz), closeV.mul(0.7)), 1);
   const yardD = gated(closeV.greaterThan(0).and(yardAmt.greaterThan(0)), () => mix(float(1), tex.cobble(p.xz), closeV.mul(0.8)), 1);
   const wallD = gated(closeV.greaterThan(0).and(wallK.greaterThan(0)), () => mix(float(1), tex.cobble(p.zy).mul(tri.x).add(tex.cobble(p.xy).mul(tri.z)).add(tri.y), closeV.mul(0.85)), 1);
@@ -618,7 +713,7 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   // little of the sky given back off the blades, most seen along the ground. That is what makes a meadow in shade at
   // dawn a cool, muted green. The rest of the ground by the plain rule.
   const grassK = pin(grassShare.mul(float(1).sub(planedK)));
-  const plain = layer(grassK.lessThan(1), () => env.shade(albedo, normalWorld, float(1), p.xz, mix(vec3(1, 1, 1), vec3(...ROCK.fill), rockAmt)), none);
+  const plain = layer(grassK.lessThan(1), () => env.shade(albedo, normalWorld, float(1), p.xz, mix(vec3(1, 1, 1), rockFill, rockAmt)), none);
   const leafy = layer(grassK.greaterThan(0), () => env.foliage(albedo, normalWorld, { wrap: 0.5, sheen: 0.025 }), none);
   const inSun = mix(plain, leafy, grassK);
   // (the stand's own leaves in deep shade, not the litter: FLOOR)
