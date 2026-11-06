@@ -44,7 +44,9 @@
 // 20.0 s where they were 17.2, 23.3, 36.1, 27.5, 7.0 and 25.4. At 100 Mbit/s, 20 ms, all but Holy Cities' and Wyoming's
 // films (26 and 54 MB) play. (November 5, speed: a film that would come too late gives way first to the lightest rung
 // of THE LADDER that would come in time, behind(), then to the lightest rung's light copy (November 6: intro-films.ts
-// liteOf, for a 1080p window's ladder of one), and is given up only where none would.)
+// liteFor, for a 1080p window's ladder of one), and is given up only where none would. November 6, site-a4j: no rung
+// lighter than THE FLOOR, intro-films.ts MAX_RUNG_UP, so a loaded Mac's misread link no longer steps his window down to
+// the 1080 drawn at 2.2x.)
 // THE FILM'S PACE (November 5, evening; Jack: "even if my Mac is under moderate load, it causes stuttering"). The film
 // is one rung of a ladder (intro-films.ts filmLadder: the film for this window, then each lighter one), and
 // intro-pace.ts decides the rung: the one this visit last settled on, past any the browser says it cannot decode
@@ -80,7 +82,7 @@
 import INTROS from './intros.json';
 import PROFILES from './load-profiles.json';
 import { remainingMs, type Fetched, type LoadProfile } from './load-estimate';
-import { filmLadder, fpsFor, liteOf, type Film } from './intro-films';
+import { filmLadder, fpsFor, liteFor, type Film } from './intro-films';
 import { capsOf, saveRung, savedRung, startRung, stepTo, watchDrops, DROPS, STEP_LEFT_S, type Caps } from './intro-pace';
 import { frameAsTheEye } from '../widest';
 import { mediaHref } from '../../lib/media';
@@ -587,7 +589,7 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
         const caps = pick ? [] : await Promise.all(ladder.map((f) => capsOf(f, it.s)));
         if (cur !== c) return;
         c.ladder = ladder;
-        c.lite = pick || !ladder.length ? null : liteOf(films, ladder[ladder.length - 1]);
+        c.lite = pick ? null : liteFor(films, ladder, innerWidth, innerHeight, devicePixelRatio);
         c.caps = caps;
         c.rung = pick ? 0 : startRung(caps, savedRung(q));
         const film = ladder[c.rung] ?? null;
