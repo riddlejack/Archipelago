@@ -112,6 +112,9 @@ const RIDERS: Dress[] = [
 ];
 const COUNT = RIDERS.length;
 const SPACING = 5.5, PHASES = 100, CROWN = 0.66, SHEEN = 0.08;
+/** (G1) the coat's sheen lobe: power 10 drew a soft disc on the black horse's rump; ?famsheen=old keeps it */
+const SHEEN_POW = 40;
+const OLD_SHEEN = typeof location !== 'undefined' && new URLSearchParams(location.search).get('famsheen') === 'old';
 const KEYS = ['cBody', 'cPoints', 'cSocks', 'cMane', 'rSkin', 'rShirt', 'rJeans', 'rBoots', 'rHat', 'rHair', 'flags', 'rOver', 'rPlaid', 'rOPlaid', 'flags2'] as const;
 type Key = (typeof KEYS)[number];
 const DRAWS: [string, string[]][] = [['horse', ['horse']], ['hair', ['hair']], ['tack', ['saddle', 'bridle']],
@@ -1331,7 +1334,11 @@ function makeMaterials(src: Record<string, SkinnedMesh>, bones: DataTexture, dre
     // a summer coat's sheen: a soft highlight of the sun on the hair, where the coat faces half way between the sun and the eye
     const vW = normalize(cameraPosition.sub(positionWorld)) as N;
     const hR = normalize(vec3(vW.z, vW.x, vW.y).add(sunR));
-    const sheen = pow(max(dot(nReal, hR), 0), 10).mul(max(dot(nReal, sunR), 0)).mul(SHEEN);
+    // (the proxy's walk of e2ba807a, G1) the lobe was broad (power 10): on the black horse a soft pale disc on the rump,
+    // read as a smudge. Tighter (power SHEEN_POW) and broken by the hair's own detail, as the sun on a black coat shows;
+    // ?famsheen=old: the broad lobe.
+    const sheenHair = OLD_SHEEN ? float(1) : mix(float(0.35), float(1), smoothstep(0.7, 1.3, detail));
+    const sheen = pow(max(dot(nReal, hR), 0), OLD_SHEEN ? 10 : SHEEN_POW).mul(max(dot(nReal, sunR), 0)).mul(SHEEN).mul(sheenHair);
     m.colorNode = occlude(max(a.mul(detail), vec3(0.01)).mul(light(nReal, float(1))).add(sunE.mul(sheen)));
     skinned(m, false);
     out.horse = m;
