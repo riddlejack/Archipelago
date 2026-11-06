@@ -253,6 +253,32 @@ export const COLOPHON: Group[] = [
         notice: 'Copyright SITIBSA',
         changes: 'Only six numbers kept, the isobaths\' median distances from the coast, to shape the modelled seabed off the cape; no geometry kept.',
       },
+      // The island's sound by where the eye is (site/src/sound/scenes/mallorca-zones.ts; November 6, 2026), logged in
+      // site/public/_sound/CREDITS.md and SOURCES.md.
+      {
+        work: 'Santa Ponsa Coast, Mallorca',
+        workUrl: 'https://freesound.org/s/876663/',
+        by: 'pulswelle',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'The sea on the cape\'s rocks, heard from the shore round the eye, duller the farther off and behind the brink: cut, high-passed and looped.',
+      },
+      {
+        work: 'strong wind on coastal path.wav',
+        workUrl: 'https://freesound.org/s/706471/',
+        by: 'bruno.auzet',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'The wind in the brush, louder close to the maquis and the pines: cut, high-passed and looped.',
+      },
+      {
+        work: 'Waves Close-Up',
+        workUrl: 'https://freesound.org/s/681374/',
+        by: 'SKrafft',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'The waves on the rocks at the cliff foot, heard only near it: cut and looped.',
+      },
     ],
     refs: [
       'NOAA\'s solar position formulas, for the records\' instants',

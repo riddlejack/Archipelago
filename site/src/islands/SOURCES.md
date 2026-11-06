@@ -224,3 +224,12 @@ On by default (`site/src/sound/scenes/hallstatt-zones.ts`, laid by where the eye
 - "Water lapping on lake Pukaki" by laughatlantic (https://freesound.org/s/528067/), CC0 1.0: the lapping at the waterline.
 - "Wind in the bush, Kitt Peak" by felix.blume (https://freesound.org/s/135193/), CC0 1.0: the wind high over the island (Wyoming's, above).
 - "civenna bell.wav" by volivieri (https://freesound.org/s/161187/), CC BY 4.0: the hour struck at 07:00 from the lakefront's tower and Maria am Berg's. The seven strokes cut, high-passed at 150 Hz, made mono; the second tower's a little lower and later.
+
+## Mallorca island, the sound (appended by the sound-islands thread, November 6, 2026)
+
+On by default (`site/src/sound/scenes/mallorca-zones.ts`, laid by where the eye is over `site/public/_sound/sand-to-sea-field.bin`; `?zones=off` plays the one-level bed as it was). Logged with the cuts in `site/public/_sound/CREDITS.md`.
+
+- "Santa Ponsa Coast, Mallorca" by pulswelle (https://freesound.org/s/876663/), CC0 1.0: the sea on the rocks, from the shore round the eye.
+- "strong wind on coastal path.wav" by bruno.auzet (https://freesound.org/s/706471/), CC0 1.0: the wind in the brush.
+- "Waves Close-Up" by SKrafft (https://freesound.org/s/681374/), CC0 1.0: the waves at the cliff foot.
+- "Wind in the bush, Kitt Peak" by felix.blume (https://freesound.org/s/135193/), CC0 1.0: the wind high over the cape (Wyoming's, above).

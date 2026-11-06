@@ -41,6 +41,7 @@ import { LAKE, SHORE } from './elevation';
 import { alongside } from './emitters';
 import { hallstattBoat } from './hallstatt-boat';
 import { hallstattZones } from './hallstatt-zones';
+import { mallorcaZones } from './mallorca-zones';
 import { flightEye, loadField } from './zones';
 import { overrideEar, setEar } from '../space';
 import { HOLY_MIX, vaticanSquare } from './holy-cities';
@@ -155,7 +156,7 @@ export function vaticanIsland(m: Mix, o: { chant?: AudioBuffer | null; crowd?: A
  *  elk (wyoming-emitters.ts). ?emitters=off leaves them out (the bed as before); ?emitters=solo, for the checks
  *  (tools/sound/emitters-check.mjs), plays them without the bed, so their own level can be measured. */
 const BEDS: Record<string, (m: Mix, env: SceneEnv) => IslandSound> = {
-  'sand-to-sea': (m) => mallorcaIsland(m),
+  'sand-to-sea': (m, env) => zoned(env, 'sand-to-sea') ? mallorcaZones(m) : mallorcaIsland(m),
   abisko: (m, env) => abiskoIsland(m, (env.picks.abisko as IslandBedKind) ?? ISLANDS_DEFAULT.abisko),
   'high-places': (m, env) => withEmitters(env, () => zoned(env, 'high-places') ? hallstattZones(m, env) : hallstattIsland(m), () => hallstattBoat(m)),
   australia: (m) => australiaIsland(m),
@@ -164,9 +165,9 @@ const BEDS: Record<string, (m: Mix, env: SceneEnv) => IslandSound> = {
 };
 /** THE ZONES (November 6, 2026; scenes/zones.ts): the islands whose beds are laid by where the eye is, from their
  *  fields (tools/sound/island-field.mjs), by default once each passes emitters-check's zones and default-check
- *  (Hallstatt's since November 6); ?zones=off plays the one-level bed as it was, for comparing. A zoned island hears
+ *  (Hallstatt's and Mallorca's since November 6); ?zones=off plays the one-level bed as it was, for comparing. A zoned island hears
  *  its intro flight from the film's own camera, so FAR's distance is its own. */
-export const ZONED = new Set(['high-places']);
+export const ZONED = new Set(['high-places', 'sand-to-sea']);
 export const zoned = (env: SceneEnv, id: string) => ZONED.has(id) && !['off', '0'].includes(env.query.get('zones') ?? '');
 function withEmitters(env: SceneEnv, bed: () => IslandSound, things: () => IslandSound): IslandSound {
   const v = env.query.get('emitters');
