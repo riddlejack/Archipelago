@@ -16,7 +16,8 @@ import type { IslandDescent } from '../types';
 import type { Cut } from './cut';
 import { createDescentPath } from './descent-path';
 
-export const TRIPOD = {
+/** Fit A (October 9): the solve with the eye's height free, 2.22 m over the lake (rms 6.35 px). `?door=fitA`. */
+const FIT_A = {
   /** metres east and north of the island's origin (fit.out.json q: world 1464.804, 259.313 on bowl-village) */
   map: [59.313, 264.804] as [number, number],
   /** metres over the lake's level (0); the y of the position, not over the ground (the bed is under it) */
@@ -30,6 +31,23 @@ export const TRIPOD = {
   roll: -1.251,
   photo: { id: 'hallstatt-apr-20250428-001', size: [2200, 1384] as [number, number], k: 2901.09, centre: [1100.09, 691.97] as [number, number] },
 };
+
+/** The low door (November 6; Jack's N53: "I set it up so that the legs were submerged in the water, and the camera
+ *  was, the bottom of the camera was about level with the water. And I was leaning down to take the picture"). The
+ *  same solve (pipeline/high_places_vantage: the ten features, camera model and priors) re-run by where-i-stood with
+ *  the eye held 0.20 m over the lake: rms 6.935 px against fit A's 6.350, inside the fit's own 1-sigma of 1.14 m on the
+ *  height, so the photograph cannot tell the two apart and his memory decides (orchestrator-4's ruling). Evidence:
+ *  ~/Documents/ChatGPT/Portfolio/builds/where-i-stood-2026-11-06/spots/NOTES.md, "Hallstatt door refit". */
+const LOW = {
+  map: [60.153, 265.267] as [number, number],
+  eye: 0.2,
+  heading: 193.231,
+  pitch: 2.334,
+  roll: -0.478,
+  photo: { id: 'hallstatt-apr-20250428-001', size: [2200, 1384] as [number, number], k: 2901.11, centre: [1100.06, 692.0] as [number, number] },
+};
+
+export const TRIPOD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('door') === 'fitA' ? FIT_A : LOW;
 
 /** The flight's length, seconds (judged in enter.mjs's strip). 5 from 10 October 2026 (4 before): the way out over
  *  the water and round is about twice the straight one, and the landing over the water takes about three of them. */
