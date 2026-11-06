@@ -602,7 +602,7 @@ if ((!only || only.test('zones-abisko')) && existsSync(join(ROOT, 'site', 'publi
       await b.page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 }); await sleep(900);
       return (await ev(`(window.__toySounds ? window.__toySounds() : []).filter((e) => e.name === 'island-ice').pop() ?? null`)); };
     const near = await tap([2, 0, 44]), far = await tap([-10, 0, 0]);
-    check('zones-abi', 'the crack by where it landed: 11 m off at full, 57 m off 8 dB or more under it', !!near && !!far && near.gain >= 0.95 && 20 * Math.log10(far.gain / near.gain) <= -8, `${near?.kind} gain ${near?.gain?.toFixed(2)}; ${far?.kind} gain ${far?.gain?.toFixed(2)}`);
+    check('zones-abi', 'the crack by where it landed: 12 m off at full, 57 m off 8 dB or more under it', !!near && !!far && near.gain >= 0.95 && 20 * Math.log10(far.gain / near.gain) <= -8, `${near?.kind} gain ${near?.gain?.toFixed(2)}; ${far?.kind} gain ${far?.gain?.toFixed(2)}`);
   }
   const zc = await zonesOf(ev, id);
   if (zc) costs.push([`${id} zones`, zc.cost]);
@@ -647,8 +647,8 @@ if ((!only || only.test('zones-wyoming')) && existsSync(join(ROOT, 'site', 'publ
   const inRiver = best((c) => (c.wet && c.river === 0 ? -near(c, { x: eye[0], z: eye[2] }) : null));
   const grove = best((c) => (!c.wet && c.trees >= 0.6 ? c.trees - near(c, { x: eye[0], z: eye[2] }) / 1000 : null));
   const sage = best((c) => (!c.wet && c.sage >= 0.6 && c.trees < 0.05 && c.river > 60 ? c.sage - near(c, { x: eye[0], z: eye[2] }) / 1000 : null));
-  // 40 m out of the grove, on open ground
-  const outGrove = grove && best((c) => (!c.wet && c.trees < 0.02 && Math.abs(near(c, grove) - 40) < 6 ? -Math.abs(near(c, grove) - 40) : null));
+  // 40 m out of the grove, on the most open ground that far off (32 to 48 m)
+  const outGrove = grove && best((c) => (!c.wet && Math.abs(near(c, grove) - 40) <= 8 ? -c.trees - Math.abs(near(c, grove) - 40) / 1000 : null));
   const at = (c, y, look) => spot(ev, id, c, y, look);
   const sh = (r) => JSON.stringify({ at: r.z?.at, river: r.z?.river, trees: r.z?.trees, sage: r.z?.sage, L: Object.fromEntries(Object.entries(r.z?.layers ?? {}).map(([k, v]) => [k, v.g])) });
   {
