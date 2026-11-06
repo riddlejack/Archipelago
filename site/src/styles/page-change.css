@@ -1,0 +1,40 @@
+/* The page change (whimsy-d, November 6, 2026; docs/SITE-WHIMSY-2026-11-05.md 1.7; lib/page-change.ts has the script
+ * and the whole story). Loaded by every kit page (components/kit/Page.astro) and the islands page
+ * (pages/lab/islands.astro), the pages that take part: a navigation between two of them is the browser's own
+ * cross-document view transition, any other a plain one. Reduced motion: none. */
+@view-transition {
+  navigation: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  @view-transition {
+    navigation: none;
+  }
+}
+/* the band (the wordmark and the nav) holds still; the nav's marker is named apart from it, so it travels */
+[data-vt-band] {
+  view-transition-name: kit-band;
+}
+.kit-nav .kit-glide__line {
+  view-transition-name: kit-marker;
+}
+/* the page under the band: a short crossfade */
+::view-transition-old(root),
+::view-transition-new(root),
+::view-transition-group(kit-band) {
+  animation-duration: var(--dur-1, 120ms);
+}
+/* what travels (the marker, a name into the title) goes on the spring that travels under a pointer */
+::view-transition-group(kit-marker),
+::view-transition-group(kit-title) {
+  animation-duration: var(--spring-snap-dur, 500ms);
+  animation-timing-function: var(--spring-snap, ease);
+}
+/* the name and the title scale by their line's height, kept in proportion, from their left edge (a tile's name box is
+   the tile's width, the title's its words'); they cross over in the first part of the travel */
+::view-transition-old(kit-title),
+::view-transition-new(kit-title) {
+  width: auto;
+  height: 100%;
+  animation-duration: var(--dur-2, 180ms);
+  animation-timing-function: var(--ease, ease);
+}
