@@ -460,9 +460,11 @@ export const CLOSED_FROM: [number, number] = [22, 32];
  * between is tussock more than soil inland, and the moss-and-lichen patches half as many there. What stays open: the
  * slip's scallops at the brink, steep ground, the tracks and the paths (lookout.ts keeps the plants off those, and
  * here only a shrub's middle is kept off, the kit trimming the plants it grows from it to the path's edge). Measured
- * the same way: soil 12% of the top inland of 50 m and 16% from 6 to 20 m, tussocks 5 and 10, dead shrubs 11 and 5,
- * living shrubs 72 and 69; the brink's first 6 m about as before (soil 45%, with the mats). The kit grows 105,000
- * plants from it where it grew 111,000 (78,000 shrubs, 43,000 before; 27,000 tufts of grass, 67,000 before). 0 is
+ * the same way (in the page, __heath.coverIn, paths left out): inland (x 150 to 300, z -240 to -160) soil 13% of the
+ * top, tussocks 6, dead 9, living shrubs 72; the October ground (x 0 to 150, z -150 to -60) soil 18%; the lookout's
+ * headland with its brink (x 340 to 440, z -125 to -55) 29%; from round three's field, about twice those. The kit
+ * grows 108,000 plants from it where it grew 114,000: 39,000 shrub records for 25,000, 27,000 tufts of grass for
+ * 68,000 (the tussocks' blades cost more than the shrubs' leaves: no pose measured slower). 0 is
  * round three's field exactly (?heath=open). Only the clifftop is closed: the field comes in over CLOSED_FROM metres
  * up, so the dune and talus terraces at the cliff's foot, his start view's among them, are round three's field.
  */

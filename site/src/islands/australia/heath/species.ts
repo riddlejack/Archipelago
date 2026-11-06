@@ -230,11 +230,19 @@ export const PATCH = 5;
 export function speciesAt(x: number, z: number, d: number, kind: number, closed = 1): string {
   if (kind === KIND.CUSHION) return 'cushion';
   const inland = ramp(10, 40, d);
+  // THE STANDS (the closed heath, November 6): from above his 018 is not one even mosaic but stands tens of metres
+  // across, a yellow-green of beard-heath here, a grey-green of daisy-bush there, darker manuka, a grey patch of dead
+  // crowns; the patches above are a few metres and from 60 m up they averaged to one tone. Inland, with `closed`, each
+  // weight is scaled by a slow noise of its own (38, 27 and 21 m; beard-heath and daisy-bush on one, opposed), between
+  // 0.3 and 1.0 of itself and 1.0 to 2.0, so the shares overall stay about the same (the field's measure: beard-heath
+  // 40% of the inland ground either way, daisy-bush 16 against 14, dead 8 against 11)
+  const K = closed * inland;
+  const a = K > 0 ? fbm(x, z, 38, 1741) : 0.5, b = K > 0 ? fbm(x + 211, z - 97, 27, 1743) : 0.5, c = K > 0 ? fbm(x - 157, z + 61, 21, 1747) : 0.5;
   const w: [string, number][] = [
-    ['beard-heath', 0.42],
-    ['daisy-bush', 0.2 + 0.15 * (1 - inland)],
-    ['manuka', 0.15 * ramp(25, 45, d)],
-    ['dead', 0.06 + (0.14 - 0.07 * closed) * inland],
+    ['beard-heath', 0.42 * (1 + K * (1.7 * ramp(0.4, 0.62, a) - 0.7))],
+    ['daisy-bush', (0.2 + 0.15 * (1 - inland)) * (1 + K * (1.7 * ramp(0.4, 0.62, 1 - a) - 0.7))],
+    ['manuka', 0.15 * ramp(25, 45, d) * (1 + K * (2.4 * ramp(0.5, 0.66, b) - 0.6))],
+    ['dead', (0.06 + (0.14 - 0.07 * closed) * inland) * (1 + K * (2 * ramp(0.52, 0.68, c) - 0.6))],
     ['everlasting', 0.1],
   ];
   let sum = 0;

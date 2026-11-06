@@ -19,8 +19,9 @@
 // species in heath/species.ts) from the same field; the mats, the drapes and the slump stay as above.
 //
 // The closed heath (November 6; heath/field.ts THE CLOSED HEATH): the kit's field with the drifts closed over nine
-// tenths of the clifftop, the default. ?heath=open is the kit on round three's drifts, half the clifftop soil between
-// them (as before November 6); ?heath=old keeps round three's field too.
+// tenths of the clifftop, the default. ?heath=half is the field half way between (the drifts' threshold, their
+// shrubs, the open's grass and the dead each half way), on the same floor. ?heath=open is the kit on round three's
+// drifts, half the clifftop soil between them (as before November 6); ?heath=old keeps round three's field too.
 //
 // For the cliff's and the stacks' builders: `plantClump(ctx, position, size, kind)` puts a clump on their own
 // meshes (a ledge, a stack's top), drawn with the cliff's lobes (never canopy).
@@ -41,9 +42,9 @@ export { KIND } from './heath/field';
 // (?heath=kit, round four, heath-cost: the kit's library, about a second of growing in its workers, begins as this
 // module loads, with the page's script, so it is grown by the time the build asks for it; build() warms it again,
 // which does nothing when it is already growing. When the kit is the default this belongs in the island's def.)
-/** ?heath= values the kit grows: the closed heath (kit, the default) and round three's drifts (open) */
+/** ?heath= values the kit grows: the closed heath (kit, the default), half closed (half) and round three's drifts (open) */
 function isKit(v: string): boolean {
-  return v === 'kit' || v === 'open';
+  return v === 'kit' || v === 'half' || v === 'open';
 }
 if (typeof location !== 'undefined') {
   const q = new URLSearchParams(location.search);
@@ -213,8 +214,9 @@ export function plantClump(ctx: IslandContext, position: [number, number, number
 
 export async function build(ctx: IslandContext): Promise<void> {
   const asked = ctx.query.get('heath') ?? 'kit';   // the kit by default (his review 5, October 9); ?heath=old the old heath
-  // (?heath=open: the kit on round three's drifts; the closed heath otherwise, heath/field.ts)
-  const closed = asked === 'open' || asked === 'old' ? 0 : 1;
+  // (?heath=open: the kit on round three's drifts; ?heath=half the field half way between, with the closed heath's
+  // floor; the closed heath otherwise, heath/field.ts)
+  const closed = asked === 'open' || asked === 'old' ? 0 : asked === 'half' ? 0.5 : 1;
   const mode = isKit(asked) ? 'kit' : asked;
   if (!ctx.heightfield || mode === '0') return;
   // (kit: its library begins growing in its workers now, beside the field's long task below; the yield lets the
