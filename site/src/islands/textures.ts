@@ -120,8 +120,19 @@ const waiting = new Map<string, { textures: Set<Texture>; preview: string }>();
 let revealed = false;
 let swapping = false;
 
+/** (November 5, speed) the swap's end, as the mark `island:maps-in`: the intro film starts after it (page/intro.ts THE
+ *  START), so Australia's 14 MB of maps are not fetched, decoded and uploaded in the film's first half second. */
+const mapsIn = (): void => {
+  try {
+    performance.mark('island:maps-in');
+  } catch {
+    /* no marks: the film starts at its cap */
+  }
+};
+
 function swapAll(): void {
-  if (swapping || waiting.size === 0) return;
+  if (swapping) return;
+  if (waiting.size === 0) return mapsIn();
   swapping = true;
   const jobs = [...waiting.keys()].map((url) => loadBitmap(url).then((bmp) => ({ url, bmp }), () => ({ url, bmp: null })));
   // put one address in place per animation frame, in the order they arrive, so no frame takes them all
@@ -151,6 +162,7 @@ function swapAll(): void {
     else {
       swapping = false;
       if (waiting.size) swapAll();
+      else mapsIn();
     }
   };
   requestAnimationFrame(step);

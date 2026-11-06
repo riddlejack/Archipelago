@@ -42,7 +42,15 @@
 // where they came up at 8.2, 13.6, 18.1, 18.5, 5.9 and 12.0 (Abisko's 6.6 MB film still plays; the others' films had
 // come too late to play, or after the island and then held it 4 s more); at 10 Mbit/s 13.5, 16.2, 24.0, 19.9, 5.6 and
 // 20.0 s where they were 17.2, 23.3, 36.1, 27.5, 7.0 and 25.4. At 100 Mbit/s, 20 ms, all but Holy Cities' and Wyoming's
-// films (26 and 54 MB) play.
+// films (26 and 54 MB) play. (November 5, speed: a film that would come too late gives way first to the lightest rung
+// of THE LADDER that would come in time, behind(), and is given up only where none would.)
+// THE FILM'S PACE (November 5, evening; Jack: "even if my Mac is under moderate load, it causes stuttering"). The film
+// is one rung of a ladder (intro-films.ts filmLadder: the film for this window, then each lighter one), and
+// intro-pace.ts decides the rung: the one this visit last settled on, past any the browser says it cannot decode
+// smoothly or in hardware (mediaCapabilities); while it plays, a half second of film with 4 frames dropped asks for the
+// next rung down, put a little ahead and shown in its place at that frame (the same recording, so the same pose), and
+// the visit's next film starts there. `?introrung=<n>` starts at that rung; `?introdrops=<n>` the drops that make a
+// half second heavy, 0 every one (lab).
 // A key, a click or a drag on the island skips: straight to live if the island is up (SKIP_MS), else to the film's last
 // frame, held with the loading line until it is. The page's door (Enter, by key or by a click on the room's words) and
 // About's match take the island from the film the same way, at once (giveWay, November 3). A film that will not play
@@ -70,7 +78,8 @@
 import INTROS from './intros.json';
 import PROFILES from './load-profiles.json';
 import { remainingMs, type Fetched, type LoadProfile } from './load-estimate';
-import { chooseFilm, fpsFor, type Film } from './intro-films';
+import { filmLadder, fpsFor, type Film } from './intro-films';
+import { capsOf, saveRung, savedRung, startRung, stepTo, watchDrops, DROPS, STEP_LEFT_S, type Caps } from './intro-pace';
 import { frameAsTheEye } from '../widest';
 import { mediaHref } from '../../lib/media';
 import type { IslandHandle } from '../types';
@@ -109,6 +118,8 @@ const LOOK_MS = 100;
 const PACE_MS = 1000;
 /** ...and given up when what is left of it would hold the island up longer than this, ms. */
 const FILM_COST_MS = 1500;
+/** THE START waits at most this long after the island is up for its full maps (textures.ts `island:maps-in`), ms. */
+const MAPS_MS = 1500;
 /** Under the film, the island draws a frame this often, ms (UNDER THE FILM). */
 const UNDER_MS = 250;
 const PHONE = '(max-width: 719px)';
@@ -124,6 +135,7 @@ async function displayPeriod(): Promise<number> {
   return d[Math.floor(d.length / 2)] || 1000 / 60;
 }
 type Phase = 'off' | 'still' | 'play' | 'hold' | 'end' | 'live';
+type Count = { totalVideoFrames: number; droppedVideoFrames: number };
 
 export function makeIntro(host: HTMLElement, q: URLSearchParams) {
   const root = document.documentElement;
@@ -143,6 +155,7 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
     return href ? `${href}?v=${v}` : null;
   };
   const holdMs = Math.max(0, Number(q.get('introhold')) || 0);
+  const drops = q.has('introdrops') ? Math.max(0, Number(q.get('introdrops')) || 0) : DROPS;
   const asked = q.get('introfilm');
   const now = q.get('introstart') === 'now';
   const atUp = !now && q.get('introstart') !== 'estimate';
@@ -150,6 +163,19 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
   const plays = (mime: string): boolean => probe.canPlayType(mime) !== '';
   // the display's period, measured once (a window moved to another screen keeps it for the visit)
   let period: Promise<number> | null = null;
+  // THE START's maps: when the engine last mounted and when its full maps were last all in (textures.ts)
+  let mountMark = -1;
+  let mapsMark = -2;
+  try {
+    new PerformanceObserver((l) => {
+      for (const e of l.getEntries()) {
+        if (e.name === 'island:mount') mountMark = e.startTime;
+        else if (e.name === 'island:maps-in') mapsMark = e.startTime;
+      }
+    }).observe({ type: 'mark', buffered: true });
+  } catch {
+    // no marks: the film waits MAPS_MS
+  }
 
   let cur: {
     id: IslandId;
@@ -157,6 +183,21 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
     el: HTMLDivElement;
     video: HTMLVideoElement | null;
     film: Film | null;
+    /** THE FILM'S PACE (intro-pace.ts): the films this window can take, the one playing, what the browser said of each,
+     *  the steps down taken, the drop watch's stop, and the playback's count when the film was last seen */
+    ladder: Film[];
+    rung: number;
+    caps: (Caps | null)[];
+    steps: number;
+    stepping: boolean;
+    unwatch: (() => void) | null;
+    seen: Count | null;
+    /** the frames of the films stepped down from */
+    prior: Count;
+    /** SLOW LINKS: times a lighter rung was asked for in place of one that would come too late */
+    paced?: number;
+    /** THE START: the island's full maps in and a frame drawn with them asked for */
+    warm?: boolean;
     phase: Phase;
     ended: boolean;
     skipped: boolean;
@@ -197,6 +238,93 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
     else root.dataset.intro = p;
   };
 
+  /** The film's frames so far, every rung it played (getVideoPlaybackQuality). */
+  const count = (c: NonNullable<typeof cur>): Count => {
+    const v = c.video;
+    const q = v && 'getVideoPlaybackQuality' in v ? v.getVideoPlaybackQuality() : { totalVideoFrames: 0, droppedVideoFrames: 0 };
+    return { totalVideoFrames: c.prior.totalVideoFrames + q.totalVideoFrames, droppedVideoFrames: c.prior.droppedVideoFrames + q.droppedVideoFrames };
+  };
+  /** ...kept for state() when the film goes. */
+  const keepCount = (c: NonNullable<typeof cur>): void => {
+    if (c.video) c.seen = count(c);
+  };
+  const unwatch = (c: NonNullable<typeof cur>): void => {
+    c.unwatch?.();
+    c.unwatch = null;
+  };
+
+  /** THE STEP (intro-pace.ts): a heavy window of the film playing; the visit's rung lowered, and the next film down
+   *  asked for and shown in its place where there is film enough left. */
+  const heavy = (c: NonNullable<typeof cur>): void => {
+    if (cur !== c || c.phase !== 'play' || c.stepping) return;
+    const next = c.ladder[c.rung + 1];
+    saveRung(Math.min(c.rung + 1, c.ladder.length - 1));
+    const v = c.video;
+    if (!next || !v || c.steps >= 2 || !Number.isFinite(v.duration) || v.duration - v.currentTime < STEP_LEFT_S) return;
+    const href = url(c.id, next, c.it.v);
+    if (!href) return;
+    c.stepping = true;
+    const v2 = filmVideo(href);
+    v2.style.opacity = '0';
+    c.el.appendChild(v2);
+    void stepTo(v, v2, next.fps).then((ok) => {
+      c.stepping = false;
+      if (cur !== c || c.video !== v || !ok) {
+        v2.remove();
+        v2.removeAttribute('src');
+        v2.load();
+        return;
+      }
+      c.prior = count(c);
+      unwatch(c);
+      wire(c, v2);
+      c.video = v2;
+      c.film = next;
+      c.rung++;
+      c.steps++;
+      c.unwatch = watchDrops(v2, () => heavy(c), drops);
+      v.remove();
+      v.removeAttribute('src');
+      v.load();
+    });
+  };
+
+  /** A film's video element, muted, inline, laid as the eye (frameAsTheEye), its address set. */
+  const filmVideo = (href: string): HTMLVideoElement => {
+    const v = document.createElement('video');
+    v.muted = v.defaultMuted = true;
+    v.playsInline = true;
+    v.preload = 'auto';
+    v.setAttribute('muted', '');
+    v.setAttribute('playsinline', '');
+    v.disablePictureInPicture = true;
+    // (its first frame up as soon as it is decoded, under the sketch's blur no more)
+    v.style.cssText = FILL;
+    frameAsTheEye(v);
+    v.src = href;
+    return v;
+  };
+  /** The film's ends, stalls and faults, while `v` is the film. */
+  const wire = (c: NonNullable<typeof cur>, v: HTMLVideoElement): void => {
+    v.addEventListener('ended', () => {
+      if (cur !== c || c.video !== v) return;
+      keepCount(c);
+      unwatch(c);
+      c.ended = true;
+      c.endedAt = performance.now();
+      settle();
+    });
+    v.addEventListener('waiting', () => {
+      if (cur === c && c.video === v && c.phase === 'play') c.stalls++;
+    });
+    v.addEventListener('error', () => {
+      if (cur !== c || c.video !== v) return;
+      c.failed = true;
+      clearInterval(c.timer);
+      if (c.handle) void handOver(true);
+    });
+  };
+
   const unwire = (): void => {
     window.removeEventListener('keydown', onKey, true);
     host.removeEventListener('pointerdown', onPress, true);
@@ -214,6 +342,8 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
     setPhase('live');
     unwire();
     clearInterval(c.timer);
+    if (!c.ended) keepCount(c);
+    unwatch(c);
     const h = c.handle;
     unhush(c);
     const m = c.film ? c.it.masters[c.film.master] : null;
@@ -268,9 +398,39 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
     const have = v.buffered.length > 0 && Number.isFinite(v.duration) && v.duration > 0 ? Math.min(1, v.buffered.end(v.buffered.length - 1) / v.duration) : 0;
     // the link's rate since the arrival: every file finished over the network, and the film's bytes so far
     let net = have * c.film.bytes;
-    for (const f of performance.getEntriesByType('resource') as unknown as Fetched[]) if (f.responseEnd >= c.t0 && f.transferSize > 0) net += f.transferSize;
-    const rate = net / Math.max(0.05, (t - c.t0) / 1000);
-    return rate <= 0 || (((1 - have) * c.film.bytes) / rate) * 1000 > FILM_COST_MS;
+    // (November 5, speed) and over only the time bytes were arriving (the union of each file's response), the larger:
+    // on a loaded machine the page's own slowness between requests read as a slow link, and Holy Cities' and Abisko's
+    // films were given up on a link of hundreds of Mbit/s (4 of 24 loaded runs)
+    let got = 0;
+    const spans: [number, number][] = [];
+    for (const f of performance.getEntriesByType('resource') as unknown as (Fetched & { responseStart?: number })[]) {
+      if (f.responseEnd < c.t0 || f.transferSize <= 0) continue;
+      net += f.transferSize;
+      got += f.transferSize;
+      spans.push([Math.max(c.t0, f.responseStart || f.startTime), f.responseEnd]);
+    }
+    spans.sort((a, b) => a[0] - b[0]);
+    let busy = 0;
+    let end = -Infinity;
+    for (const [a, b] of spans) {
+      if (b <= end) continue;
+      busy += b - Math.max(a, end);
+      end = b;
+    }
+    const rate = Math.max(net / Math.max(0.05, (t - c.t0) / 1000), busy > 50 ? got / (busy / 1000) : 0);
+    if (rate > 0 && (((1 - have) * c.film.bytes) / rate) * 1000 <= FILM_COST_MS) return false;
+    // (November 5, speed) a lighter rung of the ladder that would come in time takes its place, from its start (none
+    // has played yet): Wyoming's 54 MB film at his window was given up on any link under about 300 Mbit/s, where its
+    // 2160 (23 MB) or 1440 (9 MB) would play. Judged again from PACE_MS after it is asked for.
+    const r = rate > 0 ? c.ladder.findIndex((f, k) => k > c.rung && (f.bytes / rate) * 1000 <= FILM_COST_MS) : -1;
+    const href = r > 0 ? url(c.id, c.ladder[r], c.it.v) : null;
+    if (!href) return true;
+    c.rung = r;
+    c.film = c.ladder[r];
+    c.paced = (c.paced ?? 0) + 1;
+    v.src = href;
+    c.askedAt = t;
+    return false;
   };
   /** SLOW LINKS: the film given up; its first frame stays as a still (once it is decoded, if it is not yet: the
    *  island's sketch alone, blurred, would stand for the whole load) and its download stops. */
@@ -299,20 +459,34 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
     else v.addEventListener('loadeddata', stop, { once: true });
   };
 
+  /** The film can play through: the browser's own estimate, or all of it here. */
+  const playsThrough = (v: HTMLVideoElement): boolean =>
+    v.readyState >= 4 || (v.buffered.length > 0 && Number.isFinite(v.duration) && v.buffered.end(v.buffered.length - 1) >= v.duration - 0.05);
+
   /** THE START: the film plays once the island is up (under `?introstart=estimate`, once the estimate says the island
    *  will be ready by its end, or the island is up). */
   const look = (): void => {
     const c = cur;
     if (!c || c.phase !== 'still' || !c.video || c.failed || c.skipped) return;
     const v = c.video;
-    // (the film can play through: the browser's own estimate, or all of it here)
-    const through = v.readyState >= 4 || (v.buffered.length > 0 && Number.isFinite(v.duration) && v.buffered.end(v.buffered.length - 1) >= v.duration - 0.05);
+    const through = playsThrough(v);
     const t = performance.now();
     if (!through) {
       if (!c.handle && behind(c, v, t)) giveUp(c, v);
       return;
     }
     if (atUp && !c.handle) return;
+    // (November 5, speed) and once its full maps are in and drawn: "up" is the first frame drawn from the maps'
+    // previews (textures.ts), and the full maps were fetched, decoded and put in under the film's first half second
+    // (Australia 14 MB of WebP at +0.1 s, uploaded with their mips in the next frames); under load that cost the
+    // film 10 to 24 frames. Then one frame draws them (the uploads), and the film plays from the next look. At most
+    // MAPS_MS after the island is up.
+    if (atUp && c.handle && !now && !c.warm) {
+      if (mapsMark < mountMark && t - (c.upAt ?? t) < MAPS_MS) return;
+      c.warm = true;
+      c.handle.ctx.requestFrame();
+      return;
+    }
     const profile = (PROFILES as unknown as Record<string, LoadProfile>)[c.id];
     let est: number | null = null;
     if (profile && !c.handle && !now) {
@@ -326,6 +500,7 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
     clearInterval(c.timer);
     v.style.opacity = '1';
     setPhase('play');
+    c.unwatch = watchDrops(v, () => heavy(c), drops);
     v.play().catch(() => {
       // (will not play: its first frame stays up, and the island comes up over it as over a poster)
       c.failed = true;
@@ -354,16 +529,24 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
       // over the canvas (the engine puts it in the host after this), which draws unseen under it until the hand-over
       el.style.cssText = `position:absolute;inset:0;z-index:1;pointer-events:none;background:#000${it.tiny ? ` url(${it.tiny}) center/cover` : ''}`;
       host.appendChild(el);
-      cur = { id, it, el, video: null, film: null, phase: 'still', ended: false, skipped: false, failed: false, handle: null, taken: false, live: null, t0: performance.now(), playedAt: null, endedAt: null, upAt: null, handedAt: null, estimate: null, stalls: 0, timer: 0, under: 0, askedAt: 0, slow: false };
+      cur = { id, it, el, video: null, film: null, ladder: [], rung: 0, caps: [], steps: 0, stepping: false, unwatch: null, seen: null, prior: { totalVideoFrames: 0, droppedVideoFrames: 0 }, phase: 'still', ended: false, skipped: false, failed: false, handle: null, taken: false, live: null, t0: performance.now(), playedAt: null, endedAt: null, upAt: null, handedAt: null, estimate: null, stalls: 0, timer: 0, under: 0, askedAt: 0, slow: false };
       const c = cur;
       setPhase('still');
       host.style.opacity = '1';
       window.addEventListener('keydown', onKey, true);
       host.addEventListener('pointerdown', onPress, true);
-      void (period ??= displayPeriod()).then((p) => {
+      void (period ??= displayPeriod()).then(async (p) => {
         if (cur !== c) return;
         const films = it.films.filter((f) => url(id, f, it.v) !== null);
-        const film = (asked && films.find((f) => f.file === asked)) || chooseFilm(films, innerWidth, innerHeight, devicePixelRatio, fpsFor(p), plays);
+        // THE FILM'S PACE (intro-pace.ts): the ladder for this window, and the rung to start on
+        const pick = asked ? films.find((f) => f.file === asked) : null;
+        const ladder = pick ? [pick] : filmLadder(films, innerWidth, innerHeight, devicePixelRatio, fpsFor(p), plays);
+        const caps = pick ? [] : await Promise.all(ladder.map((f) => capsOf(f, it.s)));
+        if (cur !== c) return;
+        c.ladder = ladder;
+        c.caps = caps;
+        c.rung = pick ? 0 : startRung(caps, savedRung(q));
+        const film = ladder[c.rung] ?? null;
         c.film = film;
         if (!film) {
           // no rendition fits this window: no film; the island comes up as over a poster
@@ -371,35 +554,11 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
           if (c.handle) void handOver(true);
           return;
         }
-        const v = document.createElement('video');
-        v.muted = v.defaultMuted = true;
-        v.playsInline = true;
-        v.preload = 'auto';
-        v.setAttribute('muted', '');
-        v.setAttribute('playsinline', '');
-        v.disablePictureInPicture = true;
-        // (its first frame up as soon as it is decoded, under the sketch's blur no more)
-        v.style.cssText = FILL;
-        frameAsTheEye(v);
-        v.src = url(id, film, it.v)!;
+        const v = filmVideo(url(id, film, it.v)!);
         c.askedAt = performance.now();
         el.appendChild(v);
         c.video = v;
-        v.addEventListener('ended', () => {
-          if (cur !== c) return;
-          c.ended = true;
-          c.endedAt = performance.now();
-          settle();
-        });
-        v.addEventListener('waiting', () => {
-          if (cur === c && c.phase === 'play') c.stalls++;
-        });
-        v.addEventListener('error', () => {
-          if (cur !== c || c.video !== v) return;
-          c.failed = true;
-          clearInterval(c.timer);
-          if (c.handle) void handOver(true);
-        });
+        wire(c, v);
         c.timer = window.setInterval(look, LOOK_MS);
         look();
       });
@@ -420,7 +579,9 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
       // under the film until the hand-over: a frame every UNDER_MS, not every period (UNDER THE FILM)
       if (!c.ended && !c.skipped && !c.failed) {
         h.pause();
-        c.under = window.setInterval(() => h.ctx.requestFrame(), UNDER_MS);
+        // (?introunder=<ms>, lab: another period; 0, none drawn until the hand-over's)
+        const under = q.has('introunder') ? Number(q.get('introunder')) : UNDER_MS;
+        c.under = window.setInterval(() => h.ctx.requestFrame(), under > 0 ? under : 2 ** 30);
       }
       // the film over already, skipped, or never to play: hand over now; still waiting on its start: start it now, or, if
       // it cannot play through yet, give it FILM_GRACE_MS and then go live without it (waiting on the film would add the
@@ -430,7 +591,8 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
         look();
         if (c.phase === 'still') {
           setTimeout(() => {
-            if (cur !== c || c.phase !== 'still') return;
+            // (a film that can play through and waits on the island's maps, THE START, is not given up)
+            if (cur !== c || c.phase !== 'still' || (c.video && !c.failed && playsThrough(c.video))) return;
             c.failed = true;
             clearInterval(c.timer);
             void handOver(true);
@@ -462,6 +624,7 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
       if (!c) return;
       unwire();
       clearInterval(c.timer);
+      unwatch(c);
       unhush(c);
       if (c.handle) c.handle.ctx.rig.locked = false;
       c.el.remove();
@@ -481,7 +644,9 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
         // ms from the arrival
         playedMs: at(c.playedAt), endedMs: at(c.endedAt), upMs: at(c.upAt), handedMs: at(c.handedAt), estimate: c.estimate === null ? null : Math.round(c.estimate), stalls: c.stalls,
         time: v ? Math.round(v.currentTime * 1000) / 1000 : null,
-        quality: v && 'getVideoPlaybackQuality' in v ? (({ totalVideoFrames, droppedVideoFrames }) => ({ totalVideoFrames, droppedVideoFrames }))(v.getVideoPlaybackQuality()) : null,
+        quality: c.seen ?? (v && 'getVideoPlaybackQuality' in v ? count(c) : null),
+        // THE FILM'S PACE: the rung played (0 the film for this window), the ladder, what the browser said of each, steps
+        rung: c.rung, steps: c.steps, paced: c.paced ?? 0, ladder: c.ladder.map((f) => f.file), caps: c.caps, codec: c.film?.codec ?? null, mime: c.film?.mime ?? null,
       };
     },
   };

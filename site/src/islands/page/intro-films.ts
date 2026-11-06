@@ -52,3 +52,27 @@ export function chooseFilm(films: readonly Film[], w: number, h: number, dpr: nu
   return null;
 }
 
+/** A lighter rung saves at least this share of the pixels a frame of the one above it. */
+const RUNG_SAVES = 0.3;
+
+/**
+ * THE LADDER (November 5, speed; Jack: "even if my Mac is under moderate load, it causes stuttering"): the film for
+ * this window (chooseFilm) first, then each lighter one this window can take in its place, fewest pixels last. A rung
+ * is the same master at the same rate (a step down in the middle of the flight keeps the frame and the clock: the
+ * 16:9 and 8:3 buckets are cut from one recording, full height, so fitted by height they show the same picture), at
+ * least as wide as the window, playable here, with at least RUNG_SAVES fewer pixels than the rung above; at a height,
+ * the narrowest bucket, the top rung's codec first. Lighter rungs are drawn up past MAX_UP: softer, not stuttering.
+ */
+export function filmLadder(films: readonly Film[], w: number, h: number, dpr: number, fps: number, plays: (mime: string) => boolean): Film[] {
+  const top = chooseFilm(films, w, h, dpr, fps, plays);
+  if (!top) return [];
+  const a = w / framedHeight(w, h);
+  const px = (f: Film): number => f.w * f.h;
+  const pool = films
+    .filter((f) => f.fps === top.fps && f.master === top.master && f.aspect >= a - 1e-3 && plays(f.mime) && px(f) < px(top))
+    .sort((x, y) => y.h - x.h || px(x) - px(y) || +(x.codec !== top.codec) - +(y.codec !== top.codec));
+  const out = [top];
+  for (const f of pool) if (px(f) <= px(out[out.length - 1]) * (1 - RUNG_SAVES)) out.push(f);
+  return out;
+}
+
