@@ -442,13 +442,15 @@ export function deepOf(x: number, z: number, seed: number): number {
   return 1 - sstep(standCut() - STANDS.edge, standCut() + STANDS.edge, f);
 }
 /** deepOf as nodes (the island's noise texture, the same fields), for the canopy's sheet and the understory. */
-function deepNode(xz: any, seed: any) {
+function deepNode(xz: any, seed: any, draws?: any) {
   if (FOREST_TONE === 'even') return float(0);
   if (FOREST_TONE === 'deep') return float(DEEP_EVEN);
   const tex = (NOISE ??= noiseTexture());
+  // (the ragged edge: crown by crown from the crown's seed; on ground with no crowns of its own, from `draws`, leafNode)
+  const ragged = draws ? smoothstep(0.2, 0.8, draws.g) : fract(seed.mul(9.13).add(0.07));
   const f = texture(tex, xz.div(STANDS.cells[0] * 32)).r.mul(STANDS.weights[0])
     .add(texture(tex, xz.div(STANDS.cells[1] * 32)).a.mul(STANDS.weights[1]))
-    .add(fract(seed.mul(9.13).add(0.07)).sub(0.5).mul(STANDS.ragged));
+    .add(ragged.sub(0.5).mul(STANDS.ragged));
   return smoothstep(standCut() - STANDS.edge, standCut() + STANDS.edge, f).oneMinus();
 }
 /** The leaves' mean over the valley moves with the stands (`share` of the beech, about a quarter of the ground), so
@@ -488,20 +490,28 @@ export function leafOf(conifer: boolean, seed: number, y: number, up = 1, xz?: r
 }
 
 /** `leafOf` as nodes: `beech` 0..1 (the canopy sheet's kind), `seed` 0..1, `y` metres above the lake, `up` the
- *  ground's facing, its y. */
-export function leafNode(beech: any, seed: any, y: any, up: any = float(1), xz?: any) {
+ *  ground's facing, its y.
+ *  `draws`: for a surface with no crowns of its own (the forest's floor, ground.ts), four smooth fields 0..1 (vec4)
+ *  that take the place of the crown-by-crown draws. Those are `fract(seed * k)`, an even spread over crowns while the
+ *  seed is a crown's own (one value over the crown); a smooth field put through fract is a stack of contour lines,
+ *  and the floor between his trees was drawn in rings of yellow and deep green (Jack, November 6, N59: "it looks
+ *  kind of like a Van Gogh painting"). With `draws` each is the field itself, evened out (smoothstep 0.2 to 0.8): the
+ *  same spreads in soft patches, no lines. */
+export function leafNode(beech: any, seed: any, y: any, up: any = float(1), xz?: any, draws?: any) {
   const v3 = (c: readonly number[]) => vec3(c[0], c[1], c[2]);
   const j = seed.sub(0.5).mul(FLUSH.jitter);
-  const d = xz ? deepNode(xz, seed) : float(0);
+  const d = xz ? deepNode(xz, seed, draws) : float(0);
+  const u: any = draws ? smoothstep(0.2, 0.8, draws) : null;
   const inLeaf = FOREST_TONE === 'even' || !xz ? v3(LEAF.beech) : mix(v3(LEAF.beech), v3(DEEP.beech), d);
   const spruce = FOREST_TONE === 'even' || !xz ? v3(LEAF.spruce) : mix(v3(LEAF.spruce), v3(DEEP.spruce), d);
   const bee = mix(v3(LEAF.bare), inLeaf, smoothstep(FLUSH.beech[0], FLUSH.beech[1], y.add(j)).oneMinus());
   const lar = mix(v3(LEAF.bare), v3(LEAF.larch), smoothstep(FLUSH.larch[0], FLUSH.larch[1], y.add(j)).oneMinus());
-  const isLarch = step(fract(seed.mul(2.03).add(0.41)), smoothstep(0.55, 0.8, up).oneMinus().mul(0.36).add(0.1));
+  const larchK = smoothstep(0.55, 0.8, up).oneMinus().mul(0.36).add(0.1);
+  const isLarch = u ? smoothstep(u.a.sub(0.04), u.a.add(0.04), larchK) : step(fract(seed.mul(2.03).add(0.41)), larchK);
   const base = mix(mix(spruce, lar, isLarch), bee, beech);
-  const dv = fract(seed.mul(5.31).add(0.17)).mul(2).sub(1).mul(SPREAD[0]);
-  const dr = fract(seed.mul(3.17).add(0.61)).mul(2).sub(1).mul(SPREAD[1]);
-  const db = fract(seed.mul(7.73).add(0.29)).mul(2).sub(1).mul(SPREAD[2]);
+  const dv = (u ? u.r : fract(seed.mul(5.31).add(0.17))).mul(2).sub(1).mul(SPREAD[0]);
+  const dr = (u ? u.g : fract(seed.mul(3.17).add(0.61))).mul(2).sub(1).mul(SPREAD[1]);
+  const db = (u ? u.b : fract(seed.mul(7.73).add(0.29))).mul(2).sub(1).mul(SPREAD[2]);
   return base.mul(exp(dv)).mul(vec3(exp(dr), 1, exp(db)));
 }
 

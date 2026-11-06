@@ -230,6 +230,9 @@ const PROBE = typeof location === 'undefined' ? '' : new URLSearchParams(locatio
 /** `?gate=0`: the ground's kinds (rock, meadow, yard, snow, the light's two rules, the floor's shade) made everywhere, not
  *  only where they count (hp4-P), for comparing. */
 const GATE = typeof location === 'undefined' ? true : new URLSearchParams(location.search).get('gate') !== '0';
+/** `?understory=`: the forest floor's leaf colour. `smooth` (the default): its draws from smooth fields (light.ts,
+ *  leafNode's `draws`); `banded`: a smooth field put through the crowns' fract draws, the contour rings of N59. */
+const UNDERSTORY = typeof location === 'undefined' ? 'smooth' : new URLSearchParams(location.search).get('understory') === 'banded' ? 'banded' : 'smooth';
 
 /** Where a cap planed the ground off: the surface as the survey had it, in metres above the cap (negative below
  *  it), on the height grid; null without a cap. `capped` bakes its cap into its own heights, so its unplaned
@@ -620,7 +623,9 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   const inSun = mix(plain, leafy, grassK);
   // (the stand's own leaves in deep shade, not the litter: FLOOR)
   const inShade = layer(shadeUnder.greaterThan(0), () => {
-    const understory = leafNode(cov.g, blot.a, p.y, normalWorld.y, p.xz);
+    // (no crowns of its own here: its draws from the blots' smooth fields, not a smooth field through the crowns'
+    // fract draws, which drew N59's rings)
+    const understory = leafNode(cov.g, blot.a, p.y, normalWorld.y, p.xz, UNDERSTORY === 'smooth' ? blot : undefined);
     return env.foliage(understory, normalWorld, { ao: FLOOR.ao, sun: env.sunlit(p.xz).mul(FLOOR.sun), sheen: FLOOR.sheen });
   }, none);
   // (?probe=sun: R the sun's arrival here, G its facing, B the rock's share)
