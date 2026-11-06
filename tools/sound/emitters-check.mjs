@@ -669,9 +669,10 @@ if ((!only || only.test('zones-wyoming')) && existsSync(join(ROOT, 'site', 'publ
   check('zones-wyo', 'in a cottonwood grove: the leaves all round; 40 m out of it, still heard, from the grove\'s side', lay(G.z, 'trees') > 2 * lay(O.z, 'trees') && lay(O.z, 'trees') > 0.005 && (O.z.layers.trees.pan !== 0 || O.z.trees.side > 0.2), `grove ${lay(G.z, 'trees')} (side ${G.z.trees.side}), 40 m off ${lay(O.z, 'trees')} (side ${O.z.trees.side}, pan ${O.z.layers.trees.pan})`);
   // the bluff: the river behind its edge from back on the terrace, in view at the edge
   {
-    // (on the terrace farther from the water than the start view, 20 to 100 m farther, nearest the start view first)
-    const d0 = z0.river?.d ?? 50;
-    const bluff = cells.filter((c) => !c.wet && c.river >= d0 + 20 && c.river <= d0 + 100 && c.g > -15);
+    // (on the terrace, within 4 m of the cut's highest dry ground: the bend's bluff stands some 15 m over the river;
+    // farther from the water than the start view, 20 to 100 m farther; nearest the start view first)
+    const d0 = z0.river?.d ?? 50, top = Math.max(...cells.filter((c) => !c.wet).map((c) => c.g));
+    const bluff = cells.filter((c) => !c.wet && c.river >= d0 + 20 && c.river <= d0 + 100 && c.g > top - 4);
     let back = null; const tried = [];
     for (const c of bluff.sort((a, q) => near(a, { x: eye[0], z: eye[2] }) - near(q, { x: eye[0], z: eye[2] })).slice(0, 16)) {
       const r = await at(c, 1.7, null, 2);
