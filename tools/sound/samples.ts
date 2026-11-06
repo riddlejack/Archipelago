@@ -12,11 +12,12 @@ import { australiaBeds, CAW_BANK, GULL_BANK, gullSounds, LAMP_BANK, lampSounds, 
 import { roomTeamOff, TEAM_RUN, TEAM_START, teamStart } from '../../site/src/sound/team-start';
 import { TRIP } from '../../site/src/sound/trip';
 import { WYOMING_ROOM, WYOMING_SECTIONS } from '../../site/src/sound/scenes/wyoming-room';
-import { CANDLE, holyBeds, lightCandle, VATICAN } from '../../site/src/sound/scenes/holy-cities';
+import { CANDLE, candles, GUST_BANK, HOLY_FILES, HOLY_PASSAGES, HOLY_SHOTS, HOLY_TOUCH, holyBeds, lightCandle, playOnce, rustleOf, SEPULCHRE_LIFE, sepulchreSpace, VATICAN, type HolyBufs, type HolyPassage } from '../../site/src/sound/scenes/holy-cities';
 import { ELEVATION_PARTS, ELEVATION_ROOM, elevationLevels, LAKE, lakeSound, METEORA, SHORE, shoreBeds } from '../../site/src/sound/scenes/elevation';
 import { FIELD, fieldAt, WYOMING_SETS, wyomingBed, wyomingMix, type WyomingLayer } from '../../site/src/sound/scenes/wyoming';
 import { candleBuffer, dragVoice, dropBuffer, iceCrack, matchBuffer, stoneBuffer, thumpBuffer, thumperBuffer, wakeVoice, whoosh, worm, wormRise, type CandleKind, type CrackKind, type MatchKind, type ThumperKind, type WakeKind, type WormKind, type WormKind2 } from '../../site/src/sound/shots';
 import { loopRecording, provide, provideData, skimVoice } from '../../site/src/sound/recorded';
+import { bank } from '../../site/src/sound/takes';
 import { biquad, playBuffer, rng } from '../../site/src/sound/synth';
 
 /** `files`: the recordings a candidate plays (round three), read by render.mjs from the recordings directory and handed
@@ -29,6 +30,16 @@ const scrubAt = (t: number, secs: number) => ({ speed: Math.abs(Math.sin((Math.P
 
 /** Abisko's day, scrolled: four photographs' recorded winds in turn (m/s; 21 to 23 March ran 0.18 to 3.58). */
 const DAY_WINDS: [number, number][] = [[0, 0.3], [4.5, 2.4], [9, 3.6], [13.5, 1.0]];
+
+/** Holy Cities' recordings, all handed in; the room's mix, its Sepulchre's space, and its beds at given passages. */
+const HOLY_ALL = [...Object.values(HOLY_FILES), ...Object.values(HOLY_SHOTS), GUST_BANK.file, CANDLE.file, CANDLE.other];
+function holyRoom(m: Mix, w: Partial<Record<HolyPassage, number>>, descent = 0) {
+  placeMix(m, 'holy-cities');
+  const bufs: HolyBufs = {};
+  for (const [k, f] of Object.entries(HOLY_FILES) as [keyof typeof HOLY_FILES, string][]) bufs[k] = rec(f);
+  holyBeds(m, bufs).set(w, descent, 0.8);
+  return { wet: sepulchreSpace(m) };
+}
 
 const S: Sample[] = [
   // 1. Enter: the descent from an island to its room (Abisko's island under it, then the 3.5 s flight down)
@@ -541,12 +552,12 @@ function levelSamples(): Sample[] {
       },
     },
     {
-      // Holy Cities: three candles lit in the nave, over its hush
-      id: 'level-touch-holy', seconds: 14, space: 'nave', files: [CANDLE.file],
+      // Holy Cities: three candles lit in the Sepulchre, over its quiet (scenes/holy-cities.ts candles())
+      id: 'level-touch-holy', seconds: 14, files: HOLY_ALL,
       build: (_c, m) => {
-        placeMix(m, 'holy-cities');
-        holyBeds(m, { square: null }).set({ nave: 1 }, 0.8);
-        [1, 5.4, 9.8].forEach((t, k) => lightCandle(m, rec(CANDLE.file), t, [-0.3, 0.25, 0][k], [1, 0.97, 1.03][k]));
+        const bed = holyRoom(m, { sepulchre: 1 });
+        const lit = candles(m, { b: rec(CANDLE.file), a: rec(CANDLE.other) }, bed.wet);
+        [1, 5.4, 9.8].forEach((t, k) => lit.light(t, [0.3, 0.7, 0.5][k], { take: k === 1 ? 1 : 0, rate: [1, 0.97, 1.03][k] }));
       },
     },
     // The rooms' toys alone (November 5, night), each at its level, for the loudness of each against its place's bed
@@ -582,8 +593,78 @@ function levelSamples(): Sample[] {
         setAt(c, 1, () => teamStart(c, m.fx, 14, 0, 0, rec(TEAM_START.file), rec(TEAM_RUN.file)));
       },
     },
-    { id: 'level-holy-vatican', seconds: 24, space: 'nave', files: [VATICAN.chant, VATICAN.crowd], build: (_c, m) => { placeMix(m, 'holy-cities'); holyBeds(m, { chant: rec(VATICAN.chant), crowd: rec(VATICAN.crowd) }).set({ vatican: 1 }, 0.8); } },
-    { id: 'level-holy-nave', seconds: 24, space: 'nave', build: (_c, m) => { placeMix(m, 'holy-cities'); holyBeds(m, { chant: null, crowd: null }).set({ nave: 1 }, 0.8); } },
+    // Holy Cities, November 6: each passage's bed alone (the palms' over the square, as #vatican hears them; Florence
+    // at the top of the bell tower, half way down and at its foot), and its touches over the bed they sound in.
+    ...HOLY_PASSAGES.filter((p) => p !== 'elsewhere' && p !== 'palms').map((p): Sample => ({
+      id: `level-holy-${p}`, seconds: 24, files: HOLY_ALL, build: (_c, m) => { holyRoom(m, { [p]: 1 }); },
+    })),
+    { id: 'level-holy-palms', seconds: 24, files: HOLY_ALL, build: (_c, m) => { holyRoom(m, { square: 1, palms: 1 }); } },
+    ...([['top', 0], ['mid', 0.5], ['foot', 1]] as const).map(([k, d]): Sample => ({
+      id: `level-holy-florence-${k}`, seconds: 24, files: HOLY_ALL, build: (_c, m) => { holyRoom(m, { florence: 1 }, d); },
+    })),
+    {
+      // one candle lit at 5 s, and (below) ten within a second: ten should be a few people's, a few dB over one
+      id: 'level-toy-holy-candles-1', seconds: 12, files: HOLY_ALL,
+      build: (_c, m) => {
+        const bed = holyRoom(m, { sepulchre: 1 });
+        candles(m, { b: rec(CANDLE.file), a: rec(CANDLE.other) }, bed.wet).light(5, 0.5, { take: 0, rate: 1 });
+      },
+    },
+    {
+      id: 'level-toy-holy-candles-10', seconds: 12, files: HOLY_ALL,
+      build: (_c, m) => {
+        const bed = holyRoom(m, { sepulchre: 1 });
+        const lit = candles(m, { b: rec(CANDLE.file), a: rec(CANDLE.other) }, bed.wet);
+        const r = rng(7);
+        for (let k = 0; k < 10; k++) lit.light(5 + k * 0.1 + 0.03 * r(), 0.2 + 0.6 * r());
+      },
+    },
+    {
+      // the pointer through the fronds twice (5-7.5 s fast, 8.5-10.5 s slow), over the palms' wind and the square
+      id: 'level-toy-holy-rustle', seconds: 13, files: HOLY_ALL,
+      build: (c, m) => {
+        holyRoom(m, { square: 1, palms: 1 });
+        const v = skimVoice(c, m.fx, rec(HOLY_SHOTS.rustle), { rms: HOLY_TOUCH.rustleRms, share: 0.3, release: 0.35, offset: 0.2 });
+        const pass = (t0: number, t1: number, px: number) => {
+          for (let t = t0; t <= t1; t += 0.016) v.set(rustleOf(px * (0.6 + 0.4 * Math.sin((Math.PI * (t - t0)) / (t1 - t0)))), t);
+          v.set(0, t1 + 0.12);
+        };
+        pass(5, 7.5, 1600);
+        pass(8.5, 10.5, 500);
+      },
+    },
+    {
+      // two clicks' gusts among the fronds (5 s, 9 s)
+      id: 'level-toy-holy-gust', seconds: 15, files: HOLY_ALL,
+      build: (_c, m) => {
+        holyRoom(m, { square: 1, palms: 1 });
+        const g = bank(m.ctx, GUST_BANK, rec(GUST_BANK.file));
+        [5, 9].forEach((t, k) => g.play('gust', m.fx, t, { gain: HOLY_TOUCH.gust, pan: k ? 0.2 : -0.2, take: k }));
+      },
+    },
+    {
+      // St Peter's bells as the dome comes up, over the basilica; the Duomo's bell and a gull at the bell tower's top
+      id: 'level-toy-holy-bells', seconds: 12, files: HOLY_ALL,
+      build: (_c, m) => { holyRoom(m, { dome: 1 }); playOnce(m.ctx, rec(HOLY_SHOTS.bells), m.fx, 5, { gain: HOLY_TOUCH.bells }); },
+    },
+    {
+      id: 'level-toy-holy-duomo', seconds: 12, files: HOLY_ALL,
+      build: (_c, m) => { holyRoom(m, { florence: 1 }, 0); playOnce(m.ctx, rec(HOLY_SHOTS.duomoBell), m.fx, 5, { gain: HOLY_TOUCH.duomoBell }); },
+    },
+    {
+      id: 'level-toy-holy-gull', seconds: 18, files: HOLY_ALL,
+      build: (_c, m) => { holyRoom(m, { florence: 1 }, 0); playOnce(m.ctx, rec(HOLY_SHOTS.gull), m.fx, 5, { gain: HOLY_TOUCH.gull, lowpass: 12000 }); },
+    },
+    {
+      // the Sepulchre's own small sounds: someone's candle far off (5 s, 11 s), a camera's shutter (8.5 s)
+      id: 'level-toy-holy-life', seconds: 15, files: [...HOLY_ALL, SHUTTER_BANK.file],
+      build: (_c, m) => {
+        const bed = holyRoom(m, { sepulchre: 1 });
+        const L = SEPULCHRE_LIFE;
+        [[5, 0], [11, 1]].forEach(([t, k]) => playOnce(m.ctx, rec(k ? CANDLE.other : CANDLE.file), m.fx, t, { gain: L.candleGain, pan: k ? 0.6 : -0.5, rate: 0.97, lowpass: L.candleLowpass, wet: bed.wet, wetGain: 0.8 }));
+        bank(m.ctx, SHUTTER_BANK, rec(SHUTTER_BANK.file)).play('shutter', m.fx, 8.5, { gain: L.shutterGain, pan: 0.4, lowpass: L.shutterLowpass, wet: bed.wet, wetGain: 0.8, take: 0 });
+      },
+    },
     ...ARRAKIS_PASSAGES.map((p): Sample => ({
       id: `level-arrakis-${p}`, seconds: 24, space: 'open', files: Object.values(ARRAKIS_FILES),
       build: (_c, m) => {
