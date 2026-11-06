@@ -71,7 +71,7 @@ FRAMES = {
     "DSC_8667": ("wyoming-20250811-007", 2200, EXPORTS / "wyoming" / "DSC_8667_camera.jpg"),
     "DSC_8659": ("wyoming-20250811-006", 3200, EXPORTS / "wyoming" / "DSC_8659_camera.jpg"),
     "IMG_2375": ("wyoming-20250808-001", 3200,
-                 ARCHIVE / _WY / "2025-08-08" / "IMG_2375__EAFAA963-7E77-44C7-9A60-0CC98C877F83_edited.jpeg"),
+                 ARCHIVE / _WY / "2025-08-08" / "IMG_2375__EAFAA963-7E77-44C7-9A60-0CC98C877F83_lightroom-2026-11-06_16x9.jpg"),
 }
 
 # The key's numbers, per frame (colours 0..1, display values).
