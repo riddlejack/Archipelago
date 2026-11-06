@@ -29,15 +29,16 @@ export const BOAT_FILES = { outside: 'hallstatt-boat-703118.m4a', deck: 'hallsta
  *  island's bed, on board the deck and the water together about 10 dB over it, so the engine rules on board (Jack,
  *  November 5, late night, on the island as it was: "I can barely hear it even when I'm right next to it. The dominant
  *  sound when I put the person or the camera inside of the boat is still the birds chirping ... We might even need to
- *  double the current volume"; first set at the design's +6 and +4). */
+ *  double the current volume"; first set at the design's +6 and +4). On board 4 dB more from November 6, once the zones laid
+ *  the lake's water under the deck: measured there against the zoned bed it had come down to +5.2 dB (q9). */
 export const BOAT = {
   outside: { r0: 10, rMax: 250, air: 40 } as Falloff,
   outsideDb: 3,
   /** on board: in full within ON[0] metres of the hull, none past ON[1] (the design's 4 and 15 m, brought in: from 10 m
    *  off its side the boat is a boat going by, not a deck under the feet) */
   on: [2, 8] as [number, number],
-  deckDb: 1,
-  hullDb: -3,
+  deckDb: 5,
+  hullDb: 1,
   /** the outside hum's share left under the deck's on board */
   outsideOnBoard: 0.35,
   /** idle at a landing, and the engine's pitch there */

@@ -143,7 +143,8 @@ if (!only || only.test('wyoming')) {
     const s2 = await st();
     // S (3 s) through the pass: its first 12 s (the file round the bend, about 30 m off) against its last 8 (40 m off and going)
     const pass = median(L.S.filter(([t]) => t >= 3 && t <= 12).map((x) => x[1])), away = median(L.S.filter(([t]) => t >= 32).map((x) => x[1]));
-    check('wyoming', 'the riders from the start view as they pass: hooves under the bed (-14 to -4 dB)', pass - bed >= -14 && pass - bed <= -4, `${r1(pass - bed)} dB from island t ${t0}`);
+    // (the hooves 5 dB up from November 6, Q9: -8.5 dB as they passed before, -3.4 after)
+    check('wyoming', 'the riders from the start view as they pass: hooves under the bed (-10 to -1 dB)', pass - bed >= -10 && pass - bed <= -1, `${r1(pass - bed)} dB from island t ${t0}`);
     check('wyoming', '... and quieter as they walk off', away < pass - 1.5, `${r1(away - bed)} dB at the end, ${s2.riders.nearest} m`);
     const h = await ev(`(() => { for (const i of [2, 3, 1, 4, 0, 5]) { const p = window.__riders.where(i); if (p) return p.toArray(); } return null; })()`);
     if (h) {
@@ -241,9 +242,21 @@ if (!only || only.test('q9')) {
     const cow = async (ev) => { const k = await ev(`window.__elk.where(0).toArray()`); await pose(ev, [k[0] + 4, k[1] + 1.7, k[2]], k, -10); return k.map(Math.round); };
     const g = await twice('wyoming', '&elkbugle=0', cow, 6);
     check('q9', 'Wyoming, 4 m from a grazing cow: her chewing heard (no more than 3 dB under the bed there)', g.solo.I - g.bed.I >= -3, `grazing ${r1(g.solo.I)}, bed ${r1(g.bed.I)}: ${r1(g.solo.I - g.bed.I)} dB`);
-    const bull = async (ev) => { await ev(`window.__elk.hold(41)`); await sleep(300); const k = await ev(`window.__elk.where(4).toArray()`); await pose(ev, [k[0] + 5, k[1] + 1.7, k[2] + 2], k, -10); return k.map(Math.round); };
-    const w = await twice('wyoming', '&elkbugle=0', bull, 5);
-    check('q9', 'Wyoming, 5 m from the bull as he walks: his hooves heard (no more than 6 dB under the bed there)', w.solo.I - w.bed.I >= -6, `walking ${r1(w.solo.I)}, bed ${r1(w.bed.I)}: ${r1(w.solo.I - w.bed.I)} dB at ${JSON.stringify(w.solo.info)}`);
+    // the first cow walks from 158.3 s to 175.2 on the loop (data/elk.json: 7.4 s, 1.8 and 7.6, 13.6 m); her clock is
+    // stepped a tenth of a second every 100 ms from 158.6, as it runs (a clock held still stops the elk's sound source:
+    // elk.ts sends their places only when the time moves), and the eye stands 5 m off where she is at 162 s
+    const walking = async (ev) => {
+      await ev(`window.__elk.hold(162)`); await sleep(300);
+      const k = await ev(`window.__elk.where(0).toArray()`);
+      await ev(`(() => { let T = 158.6; clearInterval(window.__q9walk); window.__elk.hold(T); window.__q9walk = setInterval(() => window.__elk.hold(T += 0.1), 100); })()`);
+      await pose(ev, [k[0] + 4, k[1] + 1.7, k[2] + 3], k, -10);
+      return k.map(Math.round);
+    };
+    const w = await twice('wyoming', '&elkbugle=0', walking, 5);
+    // (the herd's other cows graze 5 to 10 m from her, so the emitters' whole has their chewing in it too: her steps are
+    // counted, and their loudest moments read against the bed's)
+    const steps = w.solo.em?.wyoming?.elk?.steps ?? 0;
+    check('q9', 'Wyoming, 5 m from a cow as she walks: her hooves heard (8 steps or more in the 5 s, the loudest moment 3 dB or more over the bed\'s)', steps >= 8 && w.solo.M - w.bed.M >= 3, `${steps} steps; walking ${r1(w.solo.I)}, bed ${r1(w.bed.I)}: ${r1(w.solo.I - w.bed.I)} dB, peak ${r1(w.solo.M - w.bed.M)} at ${JSON.stringify(w.solo.info)}; ${JSON.stringify(w.solo.em?.wyoming?.elk)}`);
   }
 }
 

@@ -45,12 +45,20 @@ export const WY_BANKS = { hooves: [0.3, 12], snorts: [1.4, 5], mews: [2.5, 3], b
  *  and falloffs, set by measuring the island (tools/sound/emitters-check.mjs). */
 export const WY = {
   hoof: { r0: 4, rMax: 120, air: 25 } as Falloff,
-  hoofDb: -7,
+  /** November 6, 5 dB up (Jack, after midnight on the 5th: "If there is horse audio, it is very, very quiet ... Even
+   *  when I zoom my camera into right beneath the hooves of the horses as they're walking, I can barely hear anything
+   *  ... definitely increase the sound of the horse hooves"; q9 had them +4.8 dB over the bed under a horse) */
+  hoofDb: -2,
   snort: { r0: 3, rMax: 50, air: 30 } as Falloff,
   snortDb: -6,
   graze: { r0: 2, rMax: 25, air: 30 } as Falloff,
-  grazeDb: -8,
-  elkHoofDb: -20,
+  /** 2 dB up November 6 ("When I go right next to the elk and they're eating, there's no sound of them eating"; q9 had
+   *  the chewing +1.2 dB over the bed 4 m from a cow) */
+  grazeDb: -6,
+  /** a walking elk's hooves ("When they move, there's no sound"): from November 6 a falloff of their own, heard to 60 m,
+   *  and 14 dB up; before, the grazing's 25 m and -20 dB, nothing 5 m off */
+  elkHoof: { r0: 3, rMax: 60, air: 25 } as Falloff,
+  elkHoofDb: -6,
   mew: { r0: 5, rMax: 150, air: 60 } as Falloff,
   mewDb: -14,
   bugle: { r0: 20, rMax: 1500, air: 150 } as Falloff,
@@ -93,7 +101,7 @@ export function wyomingEmitters(m: Mix, env: SceneEnv, bufs: Partial<Record<keyo
       const dist = new Float64Array(6);
       // the elk: their last bouts seen, when the eye came near the bull, the last bugle, the herd's next call, walking hooves
       const boutWas = new Float64Array(5).fill(-1);
-      let nearSince = -1, lastBugle = -Infinity, bugles = 0, mewAt = performance.now() + rand(6000, 30000), mews = 0, amongWas = false;
+      let nearSince = -1, lastBugle = -Infinity, bugles = 0, steps = 0, mewAt = performance.now() + rand(6000, 30000), mews = 0, amongWas = false;
       const elkStep = new Float64Array(5);
       let lastState: Record<string, unknown> = {};
       return {
@@ -148,7 +156,7 @@ export function wyomingEmitters(m: Mix, env: SceneEnv, bufs: Partial<Record<keyo
               } else if (kind === 2 && H.length && now >= elkStep[i]) {
                 // a walking elk's hooves: about 2.3 a second, a little irregular (not laid to its clip)
                 elkStep[i] = now + rand(330, 520);
-                space.shot(H[(Math.random() * H.length) | 0], x, y + 0.1, z, WY.graze, t + 0.02, { gainDb: WY.elkHoofDb + rand(-3, 1), rate: rand(1.05, 1.15) });
+                if (space.shot(H[(Math.random() * H.length) | 0], x, y + 0.1, z, WY.elkHoof, t + 0.02, { gainDb: WY.elkHoofDb + rand(-3, 1), rate: rand(1.05, 1.15) })) steps++;
               }
               if (i === BULL) {
                 dBull = d;
@@ -175,7 +183,7 @@ export function wyomingEmitters(m: Mix, env: SceneEnv, bufs: Partial<Record<keyo
           }
           const gtot = Math.sqrt(gsum);
           if (gnear < Infinity) { grazing.x = gx; grazing.y = gy; grazing.z = gz; grazing.d = gnear; grazing.level = gtot / Math.max(1e-4, falloff(gnear, WY.graze)); } else grazing.level = 0;
-          lastState = { riders: { t: r ? Math.round(r.t * 10) / 10 : null, heard: heardHorses, nearest: Math.round(nearest * 10) / 10 }, elk: { bull: Math.round(dBull * 10) / 10, grazing: Math.round(gtot * 1e3) / 1e3, mews, bugles, bugleOn } };
+          lastState = { riders: { t: r ? Math.round(r.t * 10) / 10 : null, heard: heardHorses, nearest: Math.round(nearest * 10) / 10 }, elk: { bull: Math.round(dBull * 10) / 10, grazing: Math.round(gtot * 1e3) / 1e3, steps, mews, bugles, bugleOn } };
         },
         state: () => lastState,
       };
