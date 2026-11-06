@@ -67,7 +67,10 @@ export default function wyomingRoomScene(m: Mix, env: SceneEnv): Scene {
       bed?.place(last);
     }, 250);
   });
-  (window as unknown as { __wyomingRoomSound?: () => unknown }).__wyomingRoomSound = () => last;
+  // debug: the levels at the last poll; .bed(v) sets the room's bed alone (the checks measure the fire's crackle alone)
+  const debug = () => last;
+  debug.bed = (v: number) => bed?.set(v, 0.1);
+  (window as unknown as { __wyomingRoomSound?: typeof debug }).__wyomingRoomSound = debug;
   return {
     cue(name, d) { fire.cue(name, d); },
     stop() { stopped = true; stopPoll(); bed?.stop(0.5); clearTimeout(fireLater); fire.stop(); },

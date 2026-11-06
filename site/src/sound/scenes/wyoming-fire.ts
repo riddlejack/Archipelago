@@ -5,7 +5,7 @@
 // iron in the coals, a guitar on two benches). Three sounds, all recordings (CREDITS.md, "The Wyoming room's fire"):
 // - THE CRACKLE: a small campfire recorded close (kyles, f/453784, CC0), looped, on the beds' bus. It is placed on the
 //   fire: whole while the fire's ring stands near the window's middle, falling away as the ring goes up or down the
-//   window and gone a window off, so it comes up through the fire's open stretch, where the fire burns alone; under
+//   window and gone 0.8 of a window off, so it comes up through the fire's open stretch, where the fire burns alone; under
 //   the fire's photograph rows it stays, quieter (FIRE_SOUND.rows); out of the fire's part, nothing. It follows the
 //   drawn fire's stoke (the room's own state: a pointer resting on the fire, a click, the iron drawn out): louder,
 //   brighter and a little quicker. Now and then a louder pop (lone pops of another campfire, HECKFRICKER, f/729395,
@@ -42,22 +42,24 @@ export const FIRE_BANK: BankSpec = {
 /** The fire's levels (the crackle's loop arrives at RMS 0.1, a take with its loudest 100 ms at -16 dBFS), set by
  *  measuring them over the room's bed at the fire (tools/sound/default-check.mjs, the room's fire checks):
  *  - crackle: its gain whole (the ring at the window's middle, unstoked); rows: the share of it under the fire's rows;
- *  - stoke: the crackle times (1 + stoke x this), the drawn fire's stoke 0..1 (a pointer on the fire 0.3 to 0.45, a
- *    click 0.8, the iron drawn out 0.9); hz: its low-pass from unstoked to stoked; rate: its speed stoked;
+ *  - stoke: the crackle times (1 + this x the square root of the drawn fire's stoke, 0..1: a pointer resting on the
+ *    fire 0.3, +3.5 dB; a click 0.8, +5.1; the iron drawn out 0.9, +5.3); hz: its low-pass from unstoked to stoked;
+ *    rate: its speed stoked;
  *  - pop: a pop's gain at the crackle's whole level; popEvery: the mean seconds between pops, unstoked and stoked;
  *  - sizzle, press: the brand's takes; strum: a guitar's; their sends into the valley's space. */
 export const FIRE_SOUND = {
-  crackle: 0.22, rows: 0.4, stoke: 0.6, hz: [7500, 14000], rate: 0.05,
+  crackle: 0.22, rows: 0.4, stoke: 0.9, hz: [7500, 14000], rate: 0.05,
   pop: 0.4, popStoke: 0.3, popEvery: [7, 1.6], popWet: 0.06,
   sizzle: 3.5, press: 1.9, brandWet: 0.04,
   strum: 2.6, strumWet: 0.1,
 };
 
-/** The crackle's place on the page: whole within 0.1 of a window of the window's middle, a cosine down to nothing a
- *  window off (half a window off, the ring at the window's foot or top: about -3.5 dB). */
+/** The crackle's place on the page: whole within 0.1 of a window of the window's middle, a cosine down to nothing 0.8
+ *  of a window off (half a window off, the ring at the window's foot or top: -4 dB; once the ring is out of the window
+ *  by a third of it, nothing but the rows' share). */
 export function nearFire(d: number): number {
-  const x = Math.max(0, Math.min(1, (Math.abs(d) - 0.1) / 0.9));
-  return Math.cos((Math.PI / 2) * x) ** 1.5;
+  const x = (Math.abs(d) - 0.1) / 0.7;
+  return x <= 0 ? 1 : x >= 1 ? 0 : Math.cos((Math.PI / 2) * x);
 }
 
 interface FireState { stoke: number; on: boolean; fire: { x: number; y: number } | null; pit: boolean }
@@ -103,9 +105,11 @@ export function wyomingFire(m: Mix, env: SceneEnv) {
     const near = fire ? nearFire((mid - fire.y) / vh) : 0;
     const r = rowsNow();
     const share = r ? clamp((Math.min(scrollY + vh, r[1]) - Math.max(scrollY, r[0])) / vh, 0, 1) : 0;
-    const stoke = clamp(st?.stoke ?? 0, 0, 1);
+    // the drawn stoke, heard at the fire only: the fire's clock runs only while its strips are drawn, so away from it
+    // the stoke stands where it was left
+    const stoke = clamp(st?.stoke ?? 0, 0, 1) * near;
     const whole = Math.max(near, FIRE_SOUND.rows * share);
-    const level = held || !crackleOn ? 0 : whole * (1 + FIRE_SOUND.stoke * stoke);
+    const level = held || !crackleOn ? 0 : whole * (1 + FIRE_SOUND.stoke * Math.sqrt(stoke));
     const t = c.currentTime;
     if (loop) {
       loop.out.gain.setTargetAtTime(FIRE_SOUND.crackle * level, t, 0.07);
