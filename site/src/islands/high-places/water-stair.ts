@@ -10,7 +10,7 @@
 import * as THREE from 'three/webgpu';
 import { col, frame, Kit, type M3 } from './boathouses-kit';
 import { edgeMaterial, PART } from './boathouses-material';
-import { BASE, type Cut } from './cut';
+import { banksOn, BASE, type Cut } from './cut';
 import { TRIPOD } from './descent';
 import type { Env } from './light';
 
@@ -53,6 +53,7 @@ export async function createWaterStair(cut: Cut, env: Env, q: URLSearchParams): 
   const res = await fetch(`${BASE}/bowl-village/inlay/stair.json`).catch(() => null);
   if (!res?.ok) return null;
   doc = (await res.json()) as StairDoc;
+  const banks = banksOn(q);
   const k = new Kit(cut);
   const stone = col(0xa9a69d), pave = col(0xa19e95), wallC = col(0x8f8c82), steel = col(0x8d9496);
   const ground = (e: number, n: number) => {
@@ -92,11 +93,38 @@ export async function createWaterStair(cut: Cut, env: Env, q: URLSearchParams): 
       const low = Math.min(ground(...ff.at(s, -f.half)), ground(...ff.at(s, f.half)), y - 0.15);
       k.box(ff, s, 0, f.tread / 2 + 0.005, f.half, low - SINK, y, PART.STONE, stone, [PART.PAVE, pave]);
       // the bank held back beside a cut step (both sides: where it stands over the tread)
-      for (const c of [-1, 1]) {
-        const g = ground(...ff.at(s, c * (f.half + 0.5)));
-        if (g > y + 0.12) k.box(ff, s, c * (f.half + 0.15), f.tread / 2 + 0.005, 0.15, y - 0.3, g + 0.12, PART.STONE, wallC, [PART.STONE, wallC]);
+      if (!banks) {
+        for (const c of [-1, 1]) {
+          const g = ground(...ff.at(s, c * (f.half + 0.5)));
+          if (g > y + 0.12) k.box(ff, s, c * (f.half + 0.15), f.tread / 2 + 0.005, 0.15, y - 0.3, g + 0.12, PART.STONE, wallC, [PART.STONE, wallC]);
+        }
       }
       ring(...ff.at(s), f.half + 0.45);
+    }
+    // (THE BANKS, cut.ts: the bank is drawn at 1 m here, and a block to each step stood out of it as a second stair
+    // beside the flight; one wall, its coping along the bank's line, smoothed over three steps)
+    if (banks) {
+      for (const c of [-1, 1]) {
+        const g = Array.from({ length: f.steps }, (_, i) => ground(...ff.at((i + 0.5) * f.tread, c * (f.half + 0.5))));
+        const y = (i: number) => f.y0 + (i + 1) * f.rise;
+        const sm = g.map((_, i) => Math.max(...g.slice(Math.max(0, i - 1), i + 2)) + 0.12);
+        const top = sm.map((_, i) => (sm[Math.max(0, i - 1)] + 2 * sm[i] + sm[Math.min(sm.length - 1, i + 1)]) / 4);
+        const need = g.map((v, i) => v > y(i) + 0.12);
+        const inA = c * f.half, outA = c * (f.half + 0.3);
+        const P = (s: number, a: number, h: number): M3 => [...ff.at(s, a), h] as M3;
+        for (let i = 0; i < f.steps; i++) {
+          if (!need[i]) continue;
+          const s0 = i * f.tread, s1 = (i + 1) * f.tread;
+          const t0 = i > 0 && need[i - 1] ? (top[i - 1] + top[i]) / 2 : top[i], t1 = i < f.steps - 1 && need[i + 1] ? (top[i] + top[i + 1]) / 2 : top[i];
+          const b0 = f.y0 + i * f.rise - 0.3, b1 = f.y0 + (i + 1) * f.rise - 0.3;
+          const inside = P((s0 + s1) / 2, c * (f.half + 0.15), (b0 + t0) / 2);
+          k.face([P(s0, inA, b0), P(s1, inA, b1), P(s1, inA, t1), P(s0, inA, t0)], PART.STONE, wallC, inside);
+          k.face([P(s0, outA, b0 - 0.4), P(s1, outA, b1 - 0.4), P(s1, outA, t1), P(s0, outA, t0)], PART.STONE, wallC, inside);
+          k.face([P(s0, inA, t0), P(s1, inA, t1), P(s1, outA, t1), P(s0, outA, t0)], PART.STONE, wallC, inside);
+          if (i === 0 || !need[i - 1]) k.face([P(s0, inA, b0), P(s0, outA, b0 - 0.4), P(s0, outA, t0), P(s0, inA, t0)], PART.STONE, wallC, inside);
+          if (i === f.steps - 1 || !need[i + 1]) k.face([P(s1, inA, b1), P(s1, outA, b1 - 0.4), P(s1, outA, t1), P(s1, inA, t1)], PART.STONE, wallC, inside);
+        }
+      }
     }
     // the railing's line along the nosings, on the open side, posts at the foot, the head and between
     const across = open * (f.half - 0.06);

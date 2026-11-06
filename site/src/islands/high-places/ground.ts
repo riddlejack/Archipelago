@@ -6,7 +6,7 @@
 import * as THREE from 'three/webgpu';
 import { attribute, cameraPosition, dot, exp, float, Fn, fwidth, If, length, max, min, mix, positionLocal, positionWorld, smoothstep, texture, vec2, vec3, vec4 } from 'three/tsl';
 import { loadTexture } from '../textures';
-import { BASE, drawnSurface, INLAY_BLEND, INLAY_STEP, MESH_STEP, meshStep, type Cut, type Inlay } from './cut';
+import { BASE, drawnSurface, INLAY_BLEND, INLAY_STEP, MESH_STEP, meshStep, type Cut, type FineTopology, type Inlay } from './cut';
 import { planedSection } from './cut-faces';
 import { coverOver, GRASS, GREENUP, LEAF, leafNode, srgb, type Env } from './light';
 import { forestRise } from './trees';
@@ -151,6 +151,51 @@ function inlayGeometry(inl: Inlay, y: Float32Array, o: { keep?: (i: number, j: n
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   if (ex) geo.setAttribute('lift', new THREE.BufferAttribute(ex, 1));
+  geo.setIndex(new THREE.BufferAttribute(idx.subarray(0, t), 1));
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+/** The inlay's ground as the banks draw it (cut.ts THE BANKS): every 1 m sample a vertex (only those the triangles
+ *  name are drawn), the triangles of the 2 m quads `keep` keeps, and the skirt hung under the whole edge as
+ *  inlayGeometry's (its edge vertices every metre: on the edge the inlay is the cut's drawn ground, straight between
+ *  its 4 m vertices, so the extra ones lie on the lines the 2 m ones drew). */
+function fineInlayGeometry(inl: Inlay, fine: FineTopology, o: { keep?: (i: number, j: number) => boolean; skirt?: boolean } = {}) {
+  const { w, h, y } = fine;
+  const [x0, z0] = inl.rect;
+  const dx = inl.W / (w - 1), dz = inl.D / (h - 1);
+  const edge: number[] = [];
+  for (let i = 0; i < w - 1; i++) edge.push(i);
+  for (let j = 0; j < h - 1; j++) edge.push(j * w + w - 1);
+  for (let i = w - 1; i > 0; i--) edge.push((h - 1) * w + i);
+  for (let j = h - 1; j > 0; j--) edge.push(j * w);
+  const n = w * h, m = edge.length;
+  const pos = new Float32Array((n + m) * 3);
+  for (let j = 0, k = 0; j < h; j++) {
+    for (let i = 0; i < w; i++, k++) {
+      pos[k * 3] = x0 + i * dx;
+      pos[k * 3 + 1] = y[k];
+      pos[k * 3 + 2] = z0 + j * dz;
+    }
+  }
+  edge.forEach((v, e) => {
+    pos[(n + e) * 3] = pos[v * 3];
+    pos[(n + e) * 3 + 1] = pos[v * 3 + 1] - 4;
+    pos[(n + e) * 3 + 2] = pos[v * 3 + 2];
+  });
+  const top = fine.indices(o.keep);
+  const idx = new Uint32Array(top.length + (o.skirt === false ? 0 : m * 12));
+  idx.set(top);
+  let t = top.length;
+  if (o.skirt !== false) {
+    for (let e = 0; e < m; e++) {
+      const a = edge[e], b = edge[(e + 1) % m], c = n + e, d = n + ((e + 1) % m);
+      idx[t++] = a; idx[t++] = c; idx[t++] = b; idx[t++] = b; idx[t++] = c; idx[t++] = d;
+      idx[t++] = a; idx[t++] = b; idx[t++] = c; idx[t++] = b; idx[t++] = d; idx[t++] = c;
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setIndex(new THREE.BufferAttribute(idx.subarray(0, t), 1));
   geo.computeBoundingSphere();
   return geo;
@@ -419,11 +464,16 @@ export async function createGround(cut: Cut, env: Env, q: URLSearchParams = new 
   // INLAY_BLEND metres inside its edge (cut.ts), and its rasters eased in over the same band (groundMaterial)
   const inl = cut.inlay;
   const deepI = deep ? deepInlayQuads(cut, inl) : null;
-  const fine = new THREE.Mesh(inlayGeometry(inl, inl.drawn.y, deepI ? { keep: (i, j) => !deepI(i, j), all: true } : {}), await groundMaterial(cut, env, tex, inl, lean));
+  // (the banks on: the fine topology, 1 m where the 2 m quads miss the survey; cut.ts THE BANKS)
+  const ft = inl.drawn.fine;
+  const landGeo = ft ? fineInlayGeometry(inl, ft, deepI ? { keep: (i, j) => !deepI(i, j) } : {})
+    : inlayGeometry(inl, inl.drawn.y, deepI ? { keep: (i, j) => !deepI(i, j), all: true } : {});
+  const fine = new THREE.Mesh(landGeo, await groundMaterial(cut, env, tex, inl, lean));
   fine.name = 'ground (the village inlaid)';
   group.add(fine);
   if (deepI) {
-    const bedI = new THREE.Mesh(inlayGeometry(inl, inl.drawn.y, { keep: deepI, skirt: false }), bedMaterial(cut, env, inl));
+    const bedGeoI = ft ? fineInlayGeometry(inl, ft, { keep: deepI, skirt: false }) : inlayGeometry(inl, inl.drawn.y, { keep: deepI, skirt: false });
+    const bedI = new THREE.Mesh(bedGeoI, bedMaterial(cut, env, inl));
     bedI.name = 'ground (the lake bed, inlaid)';
     if (q.get('bedmirror') !== '1') bedI.layers.set(UNDER_LAYER);
     group.add(bedI);

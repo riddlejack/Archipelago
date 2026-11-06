@@ -25,6 +25,123 @@ export const BASE = '/_islands/high-places';
  *  shading, which a normal texture carries at the file's resolution. The inlay's own grid is drawn at INLAY_STEP. */
 export const MESH_STEP: Record<string, number> = { 'bowl-village': 2, village: 2, 'village-wide': 2, town: 2, bowl: 2, capped: 2, lake: 2 };
 export const INLAY_STEP = 2;
+/** THE BANKS (November 6, N55 after the proxy's walk: grey teeth on the bank under Gosaumühlstraße by his stair, and
+ *  the houses' feet). The inlay's 2 m quads are drawn where they fit its 1 m survey and at 1 m where they do not: a
+ *  quad whose nine samples stand more than REFINE_M off its two triangles (split along whichever diagonal fits its
+ *  middle sample better) is drawn as four 1 m quads, each split along the diagonal whose ends differ least (the one
+ *  that runs along the contour), and a 2 m quad beside one is drawn as a fan round its own middle sample through its
+ *  split edges' midpoints, so no crack opens. The bank below the lane drops 8 to 9 m in 3 to 4 m along a line at 45
+ *  degrees to the grid: 2 m triangles split across that line bridged the lane's edge to the bank's foot, and the
+ *  lane's paving and the wall's code, read at the pixel's xz, lay on those bridging faces as grey teeth. About 2,900
+ *  of the 55,500 dry quads are refined (+about 30 k triangles). `?banks=0`: every quad at 2 m, split as before. */
+export const REFINE_M = 0.2;
+export const banksOn = (q: URLSearchParams) => q.get('banks') !== '0';
+
+/** The inlay's drawn surface where the banks are on: its 1 m vertex heights (eased into the cut's at its edge), and
+ *  per 2 m quad whether it is drawn at 1 m and which diagonal splits it. */
+export interface FineTopology {
+  /** vertices: every 1 m sample, w x h, row 0 the far edge */
+  w: number;
+  h: number;
+  y: Float32Array;
+  /** per 2 m quad (qw x qh): 1 drawn as four 1 m quads */
+  refined: Uint8Array;
+  /** per 2 m quad: 1 split from its first corner to its fourth (a-e), 0 from its second to its third (b-c) */
+  diag: Uint8Array;
+  qw: number;
+  qh: number;
+  /** triangles (vertex indices into the w x h grid) of the quads `keep` keeps (all by default) */
+  indices(keep?: (qi: number, qj: number) => boolean): Uint32Array;
+  /** the surface they draw, at grid coordinates (fx, fz in samples from the far left corner) */
+  at(fx: number, fz: number): number;
+}
+
+/** The fine topology of a 1 m grid (cut.ts THE BANKS): `y` its heights, w x h, both odd. */
+export function fineTopology(w: number, h: number, y: Float32Array, refineM = REFINE_M): FineTopology {
+  const qw = (w - 1) / 2, qh = (h - 1) / 2;
+  const refined = new Uint8Array(qw * qh), diag = new Uint8Array(qw * qh);
+  const Y = (i: number, j: number) => y[j * w + i];
+  for (let qj = 0; qj < qh; qj++) {
+    for (let qi = 0; qi < qw; qi++) {
+      const i = qi * 2, j = qj * 2;
+      const A = Y(i, j), B = Y(i + 2, j), C = Y(i, j + 2), E = Y(i + 2, j + 2), M = Y(i + 1, j + 1);
+      const offBC = Math.abs(M - (B + C) / 2), offAE = Math.abs(M - (A + E) / 2);
+      const ae = offAE < offBC ? 1 : 0;
+      diag[qj * qw + qi] = ae;
+      const mid = Math.max(Math.abs(Y(i + 1, j) - (A + B) / 2), Math.abs(Y(i + 1, j + 2) - (C + E) / 2),
+        Math.abs(Y(i, j + 1) - (A + C) / 2), Math.abs(Y(i + 2, j + 1) - (B + E) / 2), ae ? offAE : offBC);
+      refined[qj * qw + qi] = mid > refineM ? 1 : 0;
+    }
+  }
+  const R = (qi: number, qj: number) => qi >= 0 && qj >= 0 && qi < qw && qj < qh && refined[qj * qw + qi] === 1;
+  /** which of a quad's edges carry a midpoint: far (z = j), near (j + 2), left (i), right (i + 2) */
+  const splits = (qi: number, qj: number) => [R(qi, qj - 1), R(qi, qj + 1), R(qi - 1, qj), R(qi + 1, qj)];
+  const V = (i: number, j: number) => j * w + i;
+  /** the diagonal of a 1 m quad: along whichever pair of corners differs least */
+  const subAE = (i: number, j: number) => Math.abs(Y(i, j) - Y(i + 1, j + 1)) < Math.abs(Y(i + 1, j) - Y(i, j + 1));
+  const quadTris = (out: number[], a: number, b: number, c: number, e: number, ae: boolean) => {
+    // (counter-clockwise from above as ground.ts's quads: a c b, b c e; or a c e, a e b)
+    if (ae) out.push(a, c, e, a, e, b);
+    else out.push(a, c, b, b, c, e);
+  };
+  const quadOf = (out: number[], qi: number, qj: number) => {
+    const i = qi * 2, j = qj * 2;
+    if (R(qi, qj)) {
+      for (let b = 0; b < 2; b++) for (let a = 0; a < 2; a++) {
+        const ii = i + a, jj = j + b;
+        quadTris(out, V(ii, jj), V(ii + 1, jj), V(ii, jj + 1), V(ii + 1, jj + 1), subAE(ii, jj));
+      }
+      return;
+    }
+    const [far, near, left, right] = splits(qi, qj);
+    if (!far && !near && !left && !right) {
+      quadTris(out, V(i, j), V(i + 2, j), V(i, j + 2), V(i + 2, j + 2), diag[qj * qw + qi] === 1);
+      return;
+    }
+    // a fan round the middle sample, through the corners and the split edges' midpoints
+    const ring: number[] = [V(i, j)];
+    if (far) ring.push(V(i + 1, j));
+    ring.push(V(i + 2, j));
+    if (right) ring.push(V(i + 2, j + 1));
+    ring.push(V(i + 2, j + 2));
+    if (near) ring.push(V(i + 1, j + 2));
+    ring.push(V(i, j + 2));
+    if (left) ring.push(V(i, j + 1));
+    const m = V(i + 1, j + 1);
+    for (let k = 0; k < ring.length; k++) out.push(m, ring[(k + 1) % ring.length], ring[k]);
+  };
+  const indices = (keep?: (qi: number, qj: number) => boolean) => {
+    const out: number[] = [];
+    for (let qj = 0; qj < qh; qj++) for (let qi = 0; qi < qw; qi++) if (!keep || keep(qi, qj)) quadOf(out, qi, qj);
+    return Uint32Array.from(out);
+  };
+  const scratch: number[] = [];
+  /** the height at grid coordinates: the triangle of the quad's that holds the point (the one it is least outside of,
+   *  on an edge to within rounding), by its barycentric weights */
+  const at = (fx: number, fz: number) => {
+    const x = Math.min(w - 1.0001, Math.max(0, fx)), z = Math.min(h - 1.0001, Math.max(0, fz));
+    const qi = Math.min(qw - 1, Math.floor(x / 2)), qj = Math.min(qh - 1, Math.floor(z / 2));
+    scratch.length = 0;
+    quadOf(scratch, qi, qj);
+    let best = 0, bestIn = -Infinity;
+    for (let t = 0; t < scratch.length; t += 3) {
+      const p = scratch[t], q = scratch[t + 1], r = scratch[t + 2];
+      const px = p % w, pz = (p - px) / w, qx = q % w, qz = (q - qx) / w, rx = r % w, rz = (r - rx) / w;
+      const d = (qz - rz) * (px - rx) + (rx - qx) * (pz - rz);
+      const l1 = ((qz - rz) * (x - rx) + (rx - qx) * (z - rz)) / d;
+      const l2 = ((rz - pz) * (x - rx) + (px - rx) * (z - rz)) / d;
+      const l3 = 1 - l1 - l2;
+      const inside = Math.min(l1, l2, l3);
+      if (inside > bestIn) {
+        bestIn = inside;
+        best = l1 * y[p] + l2 * y[q] + l3 * y[r];
+        if (inside >= 0) break;
+      }
+    }
+    return best;
+  };
+  return { w, h, y, refined, diag, qw, qh, indices, at };
+}
 /** The drawn ground's step for a cut (MESH_STEP): 1, every sample, under MAX DETAIL (detail.ts). THE DETAIL RUNGS
  *  (governor.ts) leave it at MESH_STEP (October 29): the mesh is made once, and every sample on bowl-village is a second
  *  mesh of 4.4 M triangles and some 80 MB sent in one frame mid-visit, for the silhouettes alone (the light is baked
@@ -72,8 +189,14 @@ export interface Inlay {
   /** the inlay's own file at a world point, bilinear */
   fineAt(x: number, z: number): number;
   /** the drawn inlay's vertex heights (INLAY_STEP), already eased into the cut's drawn ground at the edge, and
-   *  the surface they draw */
-  drawn: { gw: number; gh: number; y: Float32Array; at(x: number, z: number): number };
+   *  the surface they draw; `fine` the 1 m topology the ground is drawn with when the banks are on (THE BANKS above;
+   *  null under `?banks=0`, when the surface is the 2 m grid's) */
+  drawn: { gw: number; gh: number; y: Float32Array; at(x: number, z: number): number; fine: FineTopology | null };
+  /** On the inlay's 1 m grid, half floats: R the ground as drawn (metres over the lake), G the signed distance to the
+   *  nearest street's edge (metres, negative on it; roads.png, pipeline/island_high_places_fabric.py; 99 where none
+   *  is baked). Null under `?banks=0`. Read by the ground (the streets' crisp edge) and the houses' walls (the ground
+   *  along them). */
+  surface: THREE.DataTexture | null;
 }
 
 /** The cut an address asks for (`?cut=`) when it names one, else `fallback`, else the default (`village`). */
@@ -187,8 +310,9 @@ async function loadGrid(dir: string, q: URLSearchParams, capAsked: number | null
   // the town's own ground (pipeline/island_high_places_fabric.py; the village inlay only): where steep ground among the
   // houses is a garden bank or a wall's face, not the mountain's rock. Into the light texture's blue, which was free.
   // `?fabric=0` leaves it out (the rock rule everywhere, as before November 6).
+  // (`?banks=0`: the fabric as it was baked before THE BANKS, with a wall's face along the top of every tall bank)
   const fab = (doc as { layers?: Record<string, string> }).layers?.['fabric.png'] && q.get('fabric') !== '0'
-    ? await pixels(`${dir}/fabric.png`).catch(() => null)
+    ? await (banksOn(q) ? Promise.reject() : pixels(`${dir}/fabric-0.png`)).catch(() => pixels(`${dir}/fabric.png`)).catch(() => null)
     : null;
   const [crownN, crownK] = (doc as { crown_sheets?: unknown }).crown_sheets
     ? await Promise.all([sheet('crown-normal.webp'), sheet('crown-kind.webp')])
@@ -275,23 +399,51 @@ export async function loadCut(name: CutName, q = new URLSearchParams(location.se
       const t = Math.min(1, d / INLAY_BLEND);
       return t * t * (3 - 2 * t);
     };
-    // the drawn inlay: every INLAY_STEP-th sample, eased into the cut's drawn surface at its edge
+    // the drawn inlay: every sample, eased into the cut's drawn surface at its edge; the 2 m grid every INLAY_STEP-th
+    const all = new Float32Array(f.w * f.h);
+    for (let j = 0; j < f.h; j++) {
+      for (let i = 0; i < f.w; i++) {
+        const x = x0 + (i / (f.w - 1)) * f.W, z = z0 + (j / (f.h - 1)) * f.D;
+        const k = weight(x, z);
+        const own = f.ground[j * f.w + i];
+        all[j * f.w + i] = k >= 1 ? own : coarseDrawn(x, z) * (1 - k) + own * k;
+      }
+    }
     const gw = (f.w - 1) / INLAY_STEP + 1, gh = (f.h - 1) / INLAY_STEP + 1;
     const y = new Float32Array(gw * gh);
-    for (let j = 0; j < gh; j++) {
-      for (let i = 0; i < gw; i++) {
-        const x = x0 + ((i * INLAY_STEP) / (f.w - 1)) * f.W, z = z0 + ((j * INLAY_STEP) / (f.h - 1)) * f.D;
-        const k = weight(x, z);
-        const own = f.ground[j * INLAY_STEP * f.w + i * INLAY_STEP];
-        y[j * gw + i] = k >= 1 ? own : coarseDrawn(x, z) * (1 - k) + own * k;
+    for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) y[j * gw + i] = all[j * INLAY_STEP * f.w + i * INLAY_STEP];
+    const banks = banksOn(q) && INLAY_STEP === 2 && (f.w - 1) % 2 === 0 && (f.h - 1) % 2 === 0;
+    const fine = banks ? fineTopology(f.w, f.h, all) : null;
+    const sx = (f.w - 1) / f.W, sz = (f.h - 1) / f.D;
+    const at = fine
+      ? (x: number, z: number) => fine.at((x - x0) * sx, (z - z0) * sz)
+      : drawnSurface(gw, gh, x0, z0, f.W, f.D, (i, j) => y[j * gw + i]);
+    // the surface texture: the drawn heights and the streets' signed distance (roads.png: 128 on the edge, 25 a metre)
+    let surface: THREE.DataTexture | null = null;
+    if (fine) {
+      const roadsBaked = (f.doc as { layers?: Record<string, string> }).layers?.['roads.png'];
+      const roads = roadsBaked ? await pixels(`${dir}/${ind.dir}/roads.png`).catch(() => null) : null;
+      const px = new Uint16Array(f.w * f.h * 4);
+      const half = THREE.DataUtils.toHalfFloat;
+      for (let o = 0; o < f.w * f.h; o++) {
+        px[o * 4] = half(all[o]);
+        px[o * 4 + 1] = half(roads ? (roads.data[o * 4] - 128) / 25 : 99);
+        px[o * 4 + 2] = 0;
+        px[o * 4 + 3] = half(1);
       }
+      surface = new THREE.DataTexture(px, f.w, f.h, THREE.RGBAFormat, THREE.HalfFloatType);
+      surface.colorSpace = THREE.NoColorSpace;
+      surface.magFilter = surface.minFilter = THREE.LinearFilter;
+      surface.wrapS = surface.wrapT = THREE.ClampToEdgeWrapping;
+      surface.needsUpdate = true;
     }
     inlay = {
       rect: ind.rect, w: f.w, h: f.h, W: f.W, D: f.D, cell: f.doc.cell_m[0],
       ground: f.ground, canopy: f.canopy, depth: f.depth, cover: f.cover, light: f.light, crown: f.crown,
       weight,
       fineAt: (x, z) => f.bilinear(x - x0, z - z0),
-      drawn: { gw, gh, y, at: drawnSurface(gw, gh, x0, z0, f.W, f.D, (i, j) => y[j * gw + i]) },
+      drawn: { gw, gh, y, at, fine },
+      surface,
     };
   }
   const heightAt = (x: number, z: number) => {
