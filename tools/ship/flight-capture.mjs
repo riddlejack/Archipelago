@@ -301,14 +301,19 @@ function encode(meta) {
     files.push({ file, codec, w, h, bytes, mime });
     console.log(`${file}: ${(bytes / 1e6).toFixed(2)} MB, ${((Date.now() - a) / 1000).toFixed(0)} s`);
   };
+  // KEYFRAMES (November 6): one, the first frame's IDR, in a film up to 12 s. A keyframe every 4 s (keyint fps * 4) put
+  // one on frame 240 of a 241-frame intro (288 of 289 at 72 fps): the last frame, held at the hand-over, an I-frame after
+  // the P- and B-frames before it (ffprobe pict_type I at 1 and 241), a small step in the picture just as it comes to rest
+  // (verify-october, site-r3-ha5). A longer film keeps a keyframe every 4 s for seeking.
+  const KEYINT = meta.frames.length <= meta.fps * 12 ? meta.frames.length + 1 : meta.fps * 4;
   const hevc = (w, h, crf, preset = 'slow') => [
     '-vf', `scale=${w}:${h}:flags=lanczos,format=rgb48le,lutrgb=r='${TONE}':g='${TONE}':b='${TONE}',scale=out_color_matrix=bt709:out_range=tv,format=yuv420p`,
-    '-c:v', 'libx265', '-preset', preset, '-crf', String(crf), '-tag:v', 'hvc1', '-x265-params', `log-level=error:keyint=${meta.fps * 4}:no-sao=1:psy-rd=2.5:psy-rdoq=4.0:aq-mode=3`,
+    '-c:v', 'libx265', '-preset', preset, '-crf', String(crf), '-tag:v', 'hvc1', '-x265-params', `log-level=error:keyint=${KEYINT}:no-sao=1:psy-rd=2.5:psy-rdoq=4.0:aq-mode=3`,
     '-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv',
   ];
   const avc = (w, h, crf) => [
     '-vf', `scale=${w}:${h}:flags=lanczos,format=rgb24,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p`,
-    '-c:v', 'libx264', '-preset', 'slower', '-crf', String(crf), '-profile:v', 'high', '-level:v', (avcLevel(w, h, meta.fps) / 10).toFixed(1), '-g', String(meta.fps * 4), '-pix_fmt', 'yuv420p',
+    '-c:v', 'libx264', '-preset', 'slower', '-crf', String(crf), '-profile:v', 'high', '-level:v', (avcLevel(w, h, meta.fps) / 10).toFixed(1), '-g', String(KEYINT), '-pix_fmt', 'yuv420p',
     '-bsf:v', 'h264_metadata=colour_primaries=1:transfer_characteristics=13:matrix_coefficients=1:video_full_range_flag=0',
     '-color_primaries', 'bt709', '-color_trc', 'iec61966-2-1', '-colorspace', 'bt709', '-color_range', 'tv',
   ];
