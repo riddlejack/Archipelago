@@ -134,7 +134,9 @@ if [[ $KIND == preview ]]; then
   echo "6. the password (wrangler pages dev, here)"
   node "$HERE/gate-check.mjs" "$O" "$PORT_B" "$ISLANDS_HREF"
 else
-  [[ ! -e "$F" ]] || { echo "a production deploy carries no function: $F" >&2; exit 1; }
+  # production carries /api/github and nothing else: never the preview's password
+  extra=$(cd "$F" && find . -type f ! -path ./api/github.js)
+  [[ -z "$extra" ]] || { echo "a production deploy carries only /api/github; also in $F:" >&2; echo "$extra" >&2; exit 1; }
 fi
 
 if (( DRY )); then
