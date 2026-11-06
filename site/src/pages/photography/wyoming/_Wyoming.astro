@@ -393,6 +393,16 @@ const hours = Object.fromEntries(
   .room[data-room='wyoming'] .rail h1[data-wy-foot-ink] {
     color: var(--ink);
   }
+  /* (the closing screen's one ink, _page.ts footInk 'end') the ring only round the sun's path and the hour's lines, low
+     in the sundown's sky and over the range, where the dark ink alone stood at 2.7 to 4.0:1; the name and the title over
+     the bright upper sky hold without it (a pale ring there read as a glow); a line already under the picture, on the
+     olive, keeps none */
+  .room[data-room='wyoming'] .rail[data-wy-halo='end'],
+  .room[data-room='wyoming'] .rail[data-wy-halo='end'] :not(.wy-rail__day, .wy-rail__day *),
+  .room[data-room='wyoming'] .rail[data-wy-halo='end'] [data-wy-foot-ink],
+  .room[data-room='wyoming'] .rail[data-wy-halo='end'] [data-wy-foot-ink] * {
+    text-shadow: none !important;
+  }
   /* on the plain page the foot held only that link: without it, nothing (the colophon follows the last row) */
   html:not([data-room-end='old']) .room[data-room='wyoming'][data-wy-plain] .wy-foot {
     display: none;

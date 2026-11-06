@@ -136,9 +136,12 @@ const haloWhy = new Map<string, string>();
 function railHalo(why: string, mode: string | null): void {
   if (mode) haloWhy.set(why, mode); else haloWhy.delete(why);
   const m = haloWhy.get('river') ?? haloWhy.get('ride');
-  for (const el of [document.querySelector<HTMLElement>('.room[data-room="wyoming"] .rail'), document.querySelector<HTMLElement>('[data-chapter-rail]')]) {
+  // (the closing screen's one ink, _page.ts footInk) the rail's alone: the card's names stand on the olive below it
+  const end = haloWhy.get('end');
+  for (const [i, el] of [document.querySelector<HTMLElement>('.room[data-room="wyoming"] .rail'), document.querySelector<HTMLElement>('[data-chapter-rail]')].entries()) {
     if (!el) continue;
-    if (m) el.dataset.wyHalo = m; else delete el.dataset.wyHalo;
+    const mm = m ?? (i === 0 ? end : undefined);
+    if (mm) el.dataset.wyHalo = mm; else delete el.dataset.wyHalo;
   }
 }
 
@@ -428,6 +431,14 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
     };
     Object.assign(window as unknown as Record<string, unknown>, { __wyFootInk: { horizon } });
     let any = false;
+    // (N42 at the closing screen, November 6) ONE INK over the ending's picture: the lines over its land took the light
+    // ink and those over its sky and range the dark, so the rail stood half white, half black at the closing screen (the
+    // white beside the black Jack did not like in shot 13), and at his laptop and Dell, where the whole block is over
+    // the range, the lowest lines' dark ink stood at 2.7 to 4.0:1 on the range's mauve. Now every line keeps the rail's
+    // ink (dark there), and the sun's path and the hour's lines (low in the sundown's sky, over the range and the trees)
+    // the glyph-tight ring of its pale tone ('end': the river's map-label ring; _Wyoming.astro). Under the picture, on
+    // the olive, the light ink as before. ?endink=split: as before.
+    const endOne = q.get('endink') !== 'split';
     const footInk = (): void => {
       // (wyend) the edge where the olive covers most of the rail's words' column, in the soft edge (_edge.ts)
       const edge = (inkEdge ?? colTop) - window.scrollY;
@@ -436,14 +447,17 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
       if (edge > window.innerHeight && !sceneUp && !any) return;
       any = false;
       const hz = sceneUp ? sceneUp.top + horizon() : Infinity;
+      let onScene = false;
       for (const e of footLines) {
         const r = e.getBoundingClientRect();
         const mid = (r.top + r.bottom) / 2;
-        // over the ending's picture (wherever it stands in the window): light only over its land
+        // over the ending's picture (wherever it stands in the window): light only over its land (?endink=split), else the rail's ink
         const overScene = scene !== null && scene.bottom > 0 && mid >= scene.top && mid < scene.bottom;
-        const light = r.height > 0 && (overScene ? sceneUp !== null && mid > hz : mid > edge);
+        if (overScene && r.height > 0) onScene = true;
+        const light = r.height > 0 && (overScene ? !endOne && sceneUp !== null && mid > hz : mid > edge);
         if (light) { any = true; if (e.dataset.wyFootInk === undefined) e.dataset.wyFootInk = ''; } else if (e.dataset.wyFootInk !== undefined) delete e.dataset.wyFootInk;
       }
+      if (endOne) { railHalo('end', onScene ? 'end' : null); if (onScene) any = true; }
     };
     footInk();
     window.addEventListener('scroll', footInk, { passive: true });
