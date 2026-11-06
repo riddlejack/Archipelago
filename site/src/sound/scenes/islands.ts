@@ -37,8 +37,11 @@ import { fetchedLayer, loopRecording, recording, type Layer } from '../recorded'
 import { distantIce, iceCrack, whoosh, type CrackKind } from '../shots';
 import { ARRAKIS_FILES, ARRAKIS_SEA } from './arrakis';
 import { LAKE, SHORE } from './elevation';
+import { alongside } from './emitters';
+import { hallstattBoat } from './hallstatt-boat';
 import { HOLY_MIX, vaticanSquare } from './holy-cities';
 import { wyomingIsland } from './wyoming';
+import { wyomingEmitters } from './wyoming-emitters';
 
 export type IslandBedKind = 'wind' | 'still';
 /** Jack's picks (October 29): Abisko's island A; the crack his room pick, B (he did not want the lake's sound). Enter
@@ -142,14 +145,25 @@ export function vaticanIsland(m: Mix, o: { chant?: AudioBuffer | null; crowd?: A
   return together([[vaticanSquare(m, o), HOLY_MIX.square]]);
 }
 
+/** THE EMITTERS (November 5, 2026, the islands' positional sound: space.ts, emitters.ts): things on an island that sound
+ *  from where they are, heard by the eye's distance to them, on the island's own mix (so the intro's distance and the
+ *  page's level take them as they take the bed). Hallstatt's crossing boat (hallstatt-boat.ts); Wyoming's riders and
+ *  elk (wyoming-emitters.ts). ?emitters=off leaves them out (the bed as before); ?emitters=solo, for the checks
+ *  (tools/sound/emitters-check.mjs), plays them without the bed, so their own level can be measured. */
 const BEDS: Record<string, (m: Mix, env: SceneEnv) => IslandSound> = {
   'sand-to-sea': (m) => mallorcaIsland(m),
   abisko: (m, env) => abiskoIsland(m, (env.picks.abisko as IslandBedKind) ?? ISLANDS_DEFAULT.abisko),
-  'high-places': (m) => hallstattIsland(m),
+  'high-places': (m, env) => withEmitters(env, () => hallstattIsland(m), () => hallstattBoat(m)),
   australia: (m) => australiaIsland(m),
   'holy-cities': (m) => vaticanIsland(m),
-  wyoming: (m, env) => wyomingIsland(m, env),
+  wyoming: (m, env) => withEmitters(env, () => wyomingIsland(m, env), () => wyomingEmitters(m, env)),
 };
+function withEmitters(env: SceneEnv, bed: () => IslandSound, things: () => IslandSound): IslandSound {
+  const v = env.query.get('emitters');
+  if (v === 'off' || v === '0') return bed();
+  if (v === 'solo') return things();
+  return alongside(bed(), things());
+}
 
 /** The intro's first view against its last, as heard: this much quieter, and the highs above this gone (air absorbs
  *  them over a kilometre or so of flight); the low-pass opens to FAR.open as the flight lands. On the renders

@@ -319,6 +319,32 @@ export const COLOPHON: Group[] = [
         changes:
           'The village\'s roofs, read as numbers only and never shown: each roof face\'s colour relit to a flat roof, its covering, and its roof windows.',
       },
+      // The crossing boat's sound (site/src/sound/scenes/hallstatt-boat.ts; November 5, 2026), three Freesound
+      // recordings, logged in site/public/_sound/CREDITS.md.
+      {
+        work: 'FerrySt.Lawrence.mp3',
+        workUrl: 'https://freesound.org/s/703118/',
+        by: 'Petermännchen',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'The crossing boat\'s engine heard across the water, quieter and duller the farther off: 24 s cut from it, made mono, high-passed and looped.',
+      },
+      {
+        work: 'boat Amazon ferry 2-deck diesel barge onboard wash2',
+        workUrl: 'https://freesound.org/s/450554/',
+        by: 'kyles',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'The engine through the deck, heard on board: 24 s cut from it, made mono, high-passed and looped.',
+      },
+      {
+        work: 'Sailing boat, bow wave (close perspective)',
+        workUrl: 'https://freesound.org/s/360631/',
+        by: 'Pfannkuchn',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'The water along the hull, heard on board with the boat\'s way: 21 s cut from it, made mono, high-passed and looped.',
+      },
     ],
     refs: [
       'NOAA\'s solar position formulas, with refraction, for 28 April 2025',
@@ -640,6 +666,40 @@ export const COLOPHON: Group[] = [
         licence: 'CC0 1.0',
         licenceUrl: CC0,
         changes: 'The open wind, heard from high over the island: 40 s cut from it, high-passed and looped.',
+      },
+      // The riders' and the elk's sounds (site/src/sound/scenes/wyoming-emitters.ts; November 5, 2026), logged in
+      // site/public/_sound/CREDITS.md: three Freesound recordings and three of Yellowstone's (public domain).
+      {
+        work: 'sfx-horse-steps-1.wav',
+        workUrl: 'https://freesound.org/s/159498/',
+        by: 'davilca',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'The riders\' hooves: twelve footfalls cut from it, each played as a horse\'s hoof lands.',
+      },
+      {
+        work: 'G38-16-Four Horse Snorts.wav and horse snort.wav',
+        workUrl: 'https://freesound.org/s/437111/',
+        by: 'craigsmith and bruno.auzet',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'A horse\'s snort now and then: five cut from the two recordings (the second, https://freesound.org/s/538697/).',
+      },
+      {
+        work: 'Horse Eating',
+        workUrl: 'https://freesound.org/s/365138/',
+        by: 'gibarroule',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'The elk grazing, grass torn and chewed, heard close: 25 s cut from it, high-passed and looped.',
+      },
+      {
+        work: 'Elk Calf; Elk Bugle One; Elk Bugle Two (Yellowstone sound library)',
+        workUrl: 'https://www.nps.gov/yell/learn/photosmultimedia/sounds-elk.htm',
+        by: 'NPS / Shan Burson; NPS / Neal Herbert',
+        licence: 'Public domain (US National Park Service)',
+        licenceUrl: 'https://www.nps.gov/aboutus/disclaimer.htm',
+        changes: 'The herd\'s soft calls, three cut from the calf\'s; and the bull\'s bugle, rare, three cut from the two bugles.',
       },
     ],
     refs: [
