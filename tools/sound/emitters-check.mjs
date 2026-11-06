@@ -208,7 +208,7 @@ async function spot(ev, id, c, y, look, secs = 4) {
   return { I: L.I, M: L.M, z: await zonesOf(ev, id) };
 }
 const lay = (z, k) => z?.layers?.[k]?.g ?? 0;
-const ZONED_IDS = ['high-places', 'sand-to-sea', 'holy-cities'];
+const ZONED_IDS = ['high-places', 'sand-to-sea', 'holy-cities', 'australia'];
 
 if (!only || only.test('zones-hallstatt')) {
   const id = 'high-places', F = fieldOf(id);
@@ -346,6 +346,59 @@ if ((!only || only.test('zones-vatican')) && existsSync(join(ROOT, 'site', 'publ
   }
 }
 
+// Australia's coast (scenes/australia-zones.ts): the spots found in its field, their ground read from the island.
+if ((!only || only.test('zones-australia')) && existsSync(join(ROOT, 'site', 'public', '_sound', 'australia-field.bin'))) {
+  const id = 'australia', F = fieldOf(id);
+  const old = await bedOf(id, '&zones=off');
+  const { b, ev } = await open(id, '&zones=on');
+  await sleep(4000);
+  const S0 = await measure(ev, 8), z0 = await zonesOf(ev, id);
+  console.log(`australia zones: start view ${r1(S0.I)} LUFS (the bed as it was ${r1(old)}); ${JSON.stringify(z0?.at)} ${JSON.stringify(z0?.surf)} ${JSON.stringify(z0?.layers)}`);
+  check('zones-aus', 'the start view as the bed was (within 2 dB)', Math.abs(S0.I - old) <= 2, `${r1(S0.I - old)} dB`);
+  const pick = async (want, score) => {
+    const cs = []; for (let j = 3; j < F.h.nz - 3; j += 2) for (let i = 3; i < F.h.nx - 3; i += 2) { const c = F.cell(i, j); if (want(c)) cs.push(c); }
+    const g = await groundOf(ev, cs); let top = null, sc = -Infinity;
+    cs.forEach((c, k) => { const v = score({ ...c, g: g[k] }); if (v != null && v > sc) { sc = v; top = { ...c, g: g[k] }; } });
+    return top;
+  };
+  const stacks = (F.h.places?.stacks ?? []);
+  const far = (c) => Math.min(...stacks.map(([x, , z, r]) => Math.hypot(c.x - x, c.z - z) - r), 1e4);
+  // the heath well back from the brink; the brink over the beach; the beach at the waterline, away from the stacks;
+  // the open sea; beside the biggest stack standing in the sea
+  const heathC = await pick((c) => c.shore > 100 && c.canopy > 0.9 && c.brink > 60, (c) => (c.g > 40 ? -Math.abs(c.brink - 80) : null));
+  const brink = await pick((c) => c.shore > 30 && c.shore < 120 && c.brink < 6, (c) => (c.g > 40 && far(c) > 120 ? -c.shore : null));
+  const water = await pick((c) => c.shore > 1 && c.shore < 10, (c) => (c.g < 4 && far(c) > 100 ? -Math.abs(c.shore - 4) - c.brink * 0.001 : null));
+  const sea = F.best((c) => (c.shore < -150 ? -Math.abs(c.shore + 200) : null), 6);
+  // (a stack in the sea: the water within a few metres of its foot somewhere round it, as australia-zones.ts has it)
+  const wetFoot = ([x, , z, r]) => Array.from({ length: 12 }, (_, a) => [x + Math.cos(a / 12 * 2 * Math.PI) * (r + 4), z + Math.sin(a / 12 * 2 * Math.PI) * (r + 4)])
+    .some(([px, pz]) => { const i = Math.round((px - F.h.x0) / F.h.cell), j = Math.round((pz - F.h.z0) / F.h.cell); return i >= 0 && j >= 0 && i < F.h.nx && j < F.h.nz && F.cell(i, j).shore < 0; });
+  const st = stacks.filter(wetFoot).sort((a, b2) => b2[3] - a[3])[0];
+  const at = async (c, y, look) => { const r = await spot(ev, id, c, y, look); r.c = c; return r; };
+  const toSea = (c) => { const i = Math.round((c.x - F.h.x0) / F.h.cell), j = Math.round((c.z - F.h.z0) / F.h.cell);
+    const gx = F.cell(i + 1, j).shore - F.cell(i - 1, j).shore, gz = F.cell(i, j + 1).shore - F.cell(i, j - 1).shore, l = Math.hypot(gx, gz) || 1; return [c.x - gx / l * 400, 0, c.z - gz / l * 400]; };
+  const Hh = await at(heathC, 1.7), Bk = await at(brink, 1.7, toSea(brink)), Wl = await at(water, 1.7, toSea(water)), O = await at(sea, 4);
+  const Sk = st ? await at({ x: st[0], z: st[2] + st[3] + 12 }, 2, [st[0], 0, st[2]]) : null;
+  const U = await at(heathC, 600);
+  const sh = (r) => `${r1(r.I - S0.I)} dB; ${JSON.stringify({ c: [Math.round(r.c.x), Math.round(r.c.g ?? 0), Math.round(r.c.z)], surf: r.z?.surf, at: r.z?.at })}`;
+  check('zones-aus', 'on the heath, 60 m or more back from the brink: the heath, the surf behind the cliff (hidden over seen)', lay(Hh.z, 'heath') > 0.3 && lay(Hh.z, 'surf behind') > lay(Hh.z, 'surf'), `heath ${lay(Hh.z, 'heath')}, surf ${lay(Hh.z, 'surf')} / behind ${lay(Hh.z, 'surf behind')}; ${sh(Hh)}`);
+  check('zones-aus', 'at the brink, looking down: the surf in view, 3 dB or more over the heath', lay(Bk.z, 'surf') > lay(Bk.z, 'surf behind') && Bk.I - Hh.I >= 3, `${r1(Bk.I - Hh.I)} dB over the heath; ${sh(Bk)}`);
+  check('zones-aus', 'at the waterline: the swash close, no heath, 3 dB or more over the start view', lay(Wl.z, 'swash') > 0.15 && lay(Wl.z, 'heath') < 0.01 && Wl.I - S0.I >= 3, `swash ${lay(Wl.z, 'swash')}; ${sh(Wl)}`);
+  check('zones-aus', 'out on the open sea, 200 m off: no swash, 6 dB or more under the waterline', lay(O.z, 'swash') < 0.01 && O.I < Wl.I - 6, `${r1(O.I - Wl.I)} dB from the waterline; ${sh(O)}`);
+  if (Sk) check('zones-aus', 'beside a stack in the sea: its booms (the stack layer up, a boom or more)', lay(Sk.z, 'stack') > 0.3 && (Sk.z?.stacks?.booms ?? 0) > 0, `stack ${lay(Sk.z, 'stack')} at ${Sk.z?.stacks?.d} m, ${JSON.stringify(Sk.z?.stacks)}; ${r1(Sk.I - S0.I)} dB from the start`);
+  check('zones-aus', '600 m up: the wind of altitude, the heath and the swash gone', lay(U.z, 'high') > 0.2 && lay(U.z, 'heath') < 0.01 && lay(U.z, 'swash') < 0.01, `high ${lay(U.z, 'high')}, heath ${lay(U.z, 'heath')}`);
+  // directional: at the waterline, looking along the beach, the surf from the sea's side
+  {
+    const [tx, , tz] = toSea(water), dx = tx - water.x, dz = tz - water.z, l = Math.hypot(dx, dz);
+    await pose(ev, [water.x, water.g + 1.7, water.z], [water.x - dz / l * 50, water.g, water.z + dx / l * 50], -4);
+    await sleep(2500);
+    const z = await zonesOf(ev, id);
+    check('zones-aus', 'at the waterline, looking along the beach: the surf from the sea\'s side (pan 0.4 or more)', Math.abs(z.layers.surf.pan) >= 0.4, `pan ${z.layers.surf.pan}`);
+  }
+  const zc = await zonesOf(ev, id);
+  if (zc) costs.push([`${id} zones`, zc.cost]);
+  await b.close();
+}
+
 // ---- THE INTRO FLIGHTS HEARD (Q8; November 6): a zoned island's film heard from its own camera (scenes/islands.ts
 // fly). The page opened with ?intro=film, the mix captured from the film's still (before it plays) to 3 s after live,
 // its momentary loudness (400 ms) read by ffmpeg each 0.1 s and laid on the page's clock: the flight's first second
@@ -406,6 +459,39 @@ for (const island of ZONED_IDS) {
   check('intro', `${island}: the flight's first second quieter than its landing (8 to 20 dB), not silent (over -55)`, landing - first >= 8 && landing - first <= 20 && first > -55, `first ${r1(first)}, middle ${r1(mid)}, landing ${r1(landing)} LUFS (M)`);
   check('intro', `${island}: it grows as it nears (the middle between)`, mid > first + 1 && mid < landing + 1, `${r1(mid - first)} dB over the first second`);
   if (F.z0?.layers?.high) check('intro', `${island}: at the film's start the wind of altitude over the valley's layers`, !!F.z0 && lay(F.z0, 'high') > lay(F.z0, 'chorus') && lay(F.z0, 'high') > lay(F.z0, 'gardens'), JSON.stringify(F.z0?.at));
+}
+
+// ---- THE DESCENT HEARD (Q8's Enter film; Jack, November 5, on Australia's: "there's no audio playing as we were on
+// the beach on Australia moving the camera from where we were to the entry point and we would need audio there as
+// well"): Enter pressed on the island, the room's page held back (its request paused), the island's sound read ten
+// times a second down the descent (scenes/islands.ts: it stays with the camera, its zones heard from where the camera
+// is, and goes only over the descent's last third, under the rush).
+if (!only || only.test('descent')) {
+  for (const island of ['australia']) {
+    const { b, ev } = await open(island);
+    await sleep(3500);
+    await b.page.send('Fetch.enable', { patterns: [{ urlPattern: '*/photography/*', requestStage: 'Request' }] });
+    const r = await ev(`(async () => {
+      const a = [...document.querySelectorAll('a[data-enter]')].find((e) => e.offsetParent);
+      if (!a) return null;
+      const rows = [], t0 = performance.now(), z = () => window.__soundZones && window.__soundZones()[${JSON.stringify(island)}];
+      a.click();
+      for (let i = 0; i < 70; i++) {
+        await new Promise((d) => setTimeout(d, 100));
+        const s = z(), p = window.__island?.handle?.ctx?.descent ?? null;
+        rows.push([Math.round(performance.now() - t0), p == null ? null : Math.round(p * 100) / 100, s ? s.level : null, s ? s.eye : null, s ? Object.values(s.layers).reduce((x, l) => x + l.g * l.g, 0) : null]);
+      }
+      return { entering: 'entering' in document.documentElement.dataset, rows };
+    })()`);
+    await b.close();
+    if (!r) { check('descent', `${island}: an Enter link on the page`, false); continue; }
+    const mid = r.rows.filter((x) => x[1] != null && x[3] && x[1] >= 0.15 && x[1] <= 0.55), end = r.rows.filter((x) => x[1] != null && x[3] && x[1] >= 0.97);
+    const moved = mid.length >= 2 && Math.hypot(...mid[mid.length - 1][3].map((v, i) => v - mid[0][3][i])) > 1;
+    console.log(`descent ${island}: ${JSON.stringify(r.rows.filter((_, i) => i % 5 === 0).map((x) => [x[0], x[1], x[2], x[3]]))}`);
+    if (!r.rows.some((x) => x[3])) { check('descent', `${island}: the zones heard down the descent`, false, 'no zones state'); continue; }
+    check('descent', `${island}: the island's sound stays through the descent's first half, heard from the camera as it moves`, mid.length >= 2 && mid.every((x) => x[2] >= 0.9) && moved, `${mid.length} reads, levels ${JSON.stringify(mid.map((x) => x[2]))}, the eye moved ${moved}`);
+    check('descent', `${island}: and goes by the descent's end`, end.length > 0 && end[end.length - 1][2] <= 0.2, JSON.stringify(end.slice(-2)));
+  }
 }
 
 // ---- the hand-over: long tasks from the film's start to 3 s after live, with the emitters and without

@@ -442,7 +442,7 @@ const PLACES = [
   { ...ISLAND('sand-to-sea'), recordings: true, pose: true, debug: '__soundZones' },
   { ...ISLAND('abisko'), team: true },
   { ...ISLAND('high-places'), recordings: true, pose: true, debug: '__soundZones' },
-  { ...ISLAND('australia') },
+  { ...ISLAND('australia'), recordings: true, pose: true, debug: '__soundZones' },
   { ...ISLAND('holy-cities'), recordings: true, pose: true, debug: '__soundZones' },
   { ...ISLAND('wyoming'), recordings: true, settle: 4000 },
   { name: 'room abisko', url: '/photography/abisko/', team: true, whiteout: true, at: [['the night', null, null, 'quiet'], ['the day', '#day', 1.2, 'bed']] },
