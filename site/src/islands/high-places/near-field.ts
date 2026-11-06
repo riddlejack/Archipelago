@@ -201,6 +201,46 @@ export async function createNearField(cut: Cut, env: Env, q: URLSearchParams): P
     kinds[kind] = (kinds[kind] ?? 0) + 1;
     count++;
   }
+  // THE TOWN'S BANKS (November 6, Jack's N55): the steep garden banks among the houses (fabric.png, in the inlay's
+  // light texture's blue: cut.ts) are scrub and hazel down to the water, as his 0428-002 has the bank by his tripod,
+  // not bare grass: about one shrub to 8 m2 of bank over 32 degrees, off yards, streets and the stair.
+  // `?bankshrubs=0` leaves them out.
+  const inl = cut.inlay;
+  let banks = 0;
+  if (inl && q.get('bankshrubs') !== '0') {
+    const L = inl.light.image.data as Uint8Array, C = inl.cover.image.data as Uint8Array;
+    const [ix0, iz0, ix1, iz1] = inl.rect;
+    const STEP = 2.4;
+    let k = 0;
+    for (let gx = ix0 + 2; gx < ix1 - 2; gx += STEP) {
+      for (let gz = iz0 + 2; gz < iz1 - 2; gz += STEP) {
+        k++;
+        const x = gx + (hash(k * 3.1) - 0.5) * STEP * 0.9, z = gz + (hash(k * 7.7) - 0.5) * STEP * 0.9;
+        const [e, n] = cut.toMap(x, z);
+        if (!inNearField(e, n)) continue;
+        const i = Math.round(((x - ix0) / (ix1 - ix0)) * (inl.w - 1)), j = Math.round(((z - iz0) / (iz1 - iz0)) * (inl.h - 1));
+        const o = (j * inl.w + i) * 4;
+        // the bank and a wall's soft edges (bushes over and under it), off yards and streets (cover's blue: a yard
+        // shows from about 60, ground.ts yardAmt)
+        if (L[o + 2] < 90 || L[o + 2] > 200 || C[o + 2] > 75) continue;
+        const y = groundAt(x, z);
+        if (y < 0.4) continue;
+        const sx = groundAt(x + 1, z) - groundAt(x - 1, z), sz = groundAt(x, z + 1) - groundAt(x, z - 1);
+        if (Math.hypot(sx, sz) / 2 < Math.tan((32 * Math.PI) / 180) || hash(k * 1.37) > 0.72) continue;
+        const h = 0.9 + hash(k * 2.3) * 2.3, r = 0.7 + hash(k * 4.1) * 0.9;
+        if (stairClears(x, z, r)) continue;
+        const kind: Kind = hash(k * 5.3) < 0.55 ? 'shrub' : 'hazel';
+        const plant: Plant = { kind, x, y, z, h, r, seed: hash(k * 9.1), lod: 0 };
+        if (kind === 'hazel') plant.leaf = leafOf(false, Math.round(hash(k * 6.6) * 255) / 255, y + 0.6 * h);
+        const band = Math.floor((n - BOUNDS.n0) / BAND);
+        if (!sinks.has(band)) sinks.set(band, makeSink());
+        grow(sinks.get(band)!, plant);
+        kinds[kind] = (kinds[kind] ?? 0) + 1;
+        banks++;
+        count++;
+      }
+    }
+  }
   const atlas = sharedLeafAtlas(); // one for the page, as the other per-mount textures here (core thread, October 8)
   const mats = {
     wood: woodMaterial(env),
