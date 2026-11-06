@@ -123,7 +123,11 @@ const ASTRONOMY_ENGINE = 'https://github.com/cosinekitty/astronomy';
     <div>
       <dt>Range</dt>
       <dd>
-        <span class="wy-colophon__line">Seen in the first scroll and at the foot of the ground.</span>
+        {/* (site-8px, November 6, 2026) Both camera moves are films (lab/_wyoming-room-film.ts), recorded from the room's own
+            code at full pixels (tools/ship/wyfilm-capture.mjs), which the standing line under the colophon
+            (RoomEnd.astro: "Everything else is drawn live in code.") does not say; Jack approved the recordings: "It
+            can be a pre-played recording of the 100% code version." (2026-10-29-wyoming-room-review:13) */}
+        <span class="wy-colophon__line">Seen in the two camera moves: down to the river at the first scroll, and back up to the range at the foot of the ground. Both moves are video recordings of this page's own code, rendered at full resolution; where no recording fits the window, the code draws them live.</span>
         {RANGE.map(([what, c]) => (
           <span class="wy-colophon__line">
             {what}: {c.workUrl ? <a href={c.workUrl}>{c.work}</a> : c.work}, {c.by}, {c.licenceUrl ? <a href={c.licenceUrl}>{c.licence}</a> : c.licence}.{c.notice && ` ${ends(c.notice)}`}
