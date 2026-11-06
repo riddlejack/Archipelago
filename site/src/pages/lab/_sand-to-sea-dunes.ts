@@ -599,6 +599,10 @@ export interface DunesOptions {
   /** words stand over this much of the host's left side (CSS px): the worm comes up, lies and rides to the right of it
    *  (the thumper stays where it was clicked) */
   clearLeft?: () => number;
+  /** true: once the worm has dived (the heal), a click plants the next thumper: it thumps at once, the sand under the
+   *  last one heals four times as fast, and the wormsign comes on time (TOY.approach after the click). Default false:
+   *  a click waits until the sand has healed (November 6 2026, the room passes true: site-5y1) */
+  thumperInHeal?: boolean;
 }
 /** A mark pressed into the sand. u, v: photo UV of a ground point; angle: radians over the ground (0 to screen right,
  * PI/2 away from us); length: feet (a foot about 1, a toe scuff about 0.4, a drag as long as it was dragged); age and
@@ -857,6 +861,8 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
     shownAt: -1,
     autoplayed: false,
     reducedFlash: -1,
+    // a thumper planted while the sand heals (opts.thumperInHeal): its sequence starts when the sand has healed
+    pending: null as { th: Thumper; pl: Place; at: number } | null,
   };
   const groundFromUv = (uv: [number, number]) => { const g = groundPoint(uv[0], uv[1]); return { g, G: groundXYZ(g.u, g.v, g.ft) }; };
 
@@ -865,6 +871,8 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
 
   /** a sequence is playing (from the thumper going in until the sand has healed): a click is ignored */
   const busy = () => sim.state !== 'idle';
+  /** a click now plants a thumper: idle, or (opts.thumperInHeal) the worm has dived and nothing is waiting */
+  const accepts = () => sim.state === 'idle' || (!!opts.thumperInHeal && sim.state === 'heal' && !sim.pending && !sim.rideThis);
   /** The decoy (Jack, October 29, 2026, of the ghost pointer's thumper: a fainter stake that thumps but brings no worm): a stake drawn at `alpha` of a real
    *  one, thumping its rings at `ring` of their strength for `thumps` beats, then gone as a stake that sank away goes.
    *  It starts no sequence: the scene stays idle, a click still plants the real thumper, and the worm is still the
@@ -880,7 +888,7 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
     return true;
   }
   function plantUv(uv: [number, number]): ThumperInfo | null {
-    if (!dbg.worm || busy() || sim.reducedFlash >= 0) return null;
+    if (!dbg.worm || !accepts() || sim.reducedFlash >= 0) return null;
     // words over the host's left side (opts.clearLeft): a click that would open the hole under them is moved right until
     // the hole's rim is clear of them. The click itself is moved: the thumper goes in there and the hole opens under it.
     {
@@ -908,6 +916,12 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
     for (const d of sim.thumpers) if (d.decoy && d.gone == null) d.gone = sim.t;
     sim.thumpers = [...sim.thumpers.filter((d) => d.decoy), th];
     sim.plantT = sim.t;
+    if (sim.state === 'heal') { // (opts.thumperInHeal) it thumps now; the sequence starts when the sand has healed
+      sim.pending = { th, pl, at: sim.t };
+      for (const f of listeners.thumper) f(info);
+      emitState();
+      return info;
+    }
     if (reduced) { // a single still breach frame that fades
       sim.place = pl; sim.reducedFlash = performance.now();
       for (const f of listeners.thumper) f(info);
@@ -1124,8 +1138,18 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
         setState('heal');
       }
     } else if (sim.state === 'heal') {
+      // (a thumper waiting: the sand heals, and the mound of the last one's going runs off, four times as fast)
+      if (sim.pending) { sim.healStart -= 3 * dt; sim.rideEnd -= 3 * dt; if (sim.depart) sim.depart.start -= 3 * dt; }
       departStep(t);
-      if (healed()) { sim.place = null; sim.thumpers = []; trail = []; sim.depart = null; sim.amp = 0; setState('idle'); }
+      if (healed()) {
+        const p = sim.pending;
+        sim.place = null; sim.thumpers = p ? sim.thumpers.filter((th) => th === p.th || th.decoy) : []; trail = []; sim.depart = null; sim.amp = 0; sim.pending = null;
+        if (p) {
+          startApproach(p.th, p.pl);
+          // the wormsign arrives when it would have, had it set off at the click
+          if (sim.path) sim.path.eta = Math.max(1.2, TOY.approach - (t - p.at));
+        } else setState('idle');
+      }
     }
     recordTrail();
   }
@@ -1457,7 +1481,7 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
     const ruv: [number, number] = [ridgeScr.u, ridgeScr.v];
     const el = sim.t - sim.phaseStart;
     return {
-      busy: busy(), seq: busy() ? sim.t - sim.plantT : 0,
+      busy: !accepts(), seq: busy() ? sim.t - sim.plantT : 0,
       state: sim.state,
       thumper: th ? { ...th.info } : null,
       etaLeft: sim.path ? Math.max(0, sim.path.start + sim.path.eta - sim.t) : 0,
@@ -2125,7 +2149,7 @@ export function mountDunes(host: HTMLElement, opts: DunesOptions = {}): DunesHan
   canvas.addEventListener('click', onClick);
   // the cursor says whether a click will do anything
   let cursorBusy = false;
-  const setCursor = () => { const b = busy(); if (b !== cursorBusy) { cursorBusy = b; canvas.style.cursor = b ? 'default' : 'crosshair'; } };
+  const setCursor = () => { const b = !accepts(); if (b !== cursorBusy) { cursorBusy = b; canvas.style.cursor = b ? 'default' : 'crosshair'; } };
 
   const io = new IntersectionObserver(([e]) => { onScreen = e.isIntersecting; if (onScreen) kick(true); });
   io.observe(canvas);
