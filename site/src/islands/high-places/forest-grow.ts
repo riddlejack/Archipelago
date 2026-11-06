@@ -197,8 +197,9 @@ function fir(out: Sink, H: number, R0: number, seed: number) {
 }
 
 /** Beech in the stand: near-plants' slope beech at forest size, with its larger, fewer cards (the far level's) and
- *  larger and fewer again: half the cards a square metre, each a third longer, so the crown covers what it did. */
-const FOREST_BEECH = { ...SPECS.beech, per: SPECS.beech.per * 0.55, size: [SPECS.beech.size[0] * 1.35, SPECS.beech.size[1] * 1.35] as [number, number] };
+ *  larger and fewer again: two fifths of the cards a square metre, each half again as long, so the crown covers what
+ *  it did. */
+const FOREST_BEECH = { ...SPECS.beech, per: SPECS.beech.per * 0.42, size: [SPECS.beech.size[0] * 1.55, SPECS.beech.size[1] * 1.55] as [number, number] };
 function beech(out: Sink, H: number, R0: number, seed: number) {
   const P: Plant = { kind: 'beech', x: 0, y: 0, z: 0, h: H, r: R0, seed, lod: 1, leaf: [1, 1, 1] };
   crowned(out, P, FOREST_BEECH);
