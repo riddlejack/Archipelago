@@ -62,6 +62,17 @@ const SOUND: [string, Credit][] = [
   ['The wind in the cottonwoods', cred('poplar.wind')],
   ['The open wind', cred('Wind in the bush, Kitt Peak')],
 ];
+// (N40, November 6, 2026) the fire's sounds (sound/scenes/wyoming-fire.ts): eight more recordings, one of them CC BY,
+// its source, author and licence as site/public/_sound/CREDITS.md has them
+const CC0: Pick<Credit, 'licence' | 'licenceUrl'> = { licence: 'CC0 1.0', licenceUrl: 'https://creativecommons.org/publicdomain/zero/1.0/' };
+const fs = (work: string, id: number, by: string, more: Partial<Credit> = CC0): Credit => ({ work, workUrl: `https://freesound.org/s/${id}/`, by, ...CC0, ...more });
+const FIRE: [string, Credit[]][] = [
+  ["The fire's crackle", [fs('campfire medium slight forest slap echo', 453784, 'kyles')]],
+  ['Its louder pops', [fs('Campfire 01', 729395, 'HECKFRICKER')]],
+  ['The brand on the boot', [fs('Hot Knife in Butter', 541034, 'Clearwavsound', { licence: 'CC BY 3.0', licenceUrl: 'https://creativecommons.org/licenses/by/3.0/', changes: 'cut, filtered and faded' }), fs('Leather Stress 1 (Short)', 501015, 'Crinkem')]],
+  ['One guitar', [fs('Acoustic Guitar Chords', 683953, 'eqavox')]],
+  ['The other', [fs('Acoustic Japan Guitar FG-151. G.', 420954, 'Black_River_Phonogram'), fs('guitar strum', 234738, 'FenrirFangs'), fs('AcousticGuitar-C-Chord', 315706, 'spitefuloctopus')]],
+];
 const ends = (t: string): string => (/[.!?)]$/.test(t.trim()) ? t.trim() : `${t.trim()}.`);
 
 // ---- the river: the discharge at his minute, summed over the gauges upstream
@@ -176,6 +187,14 @@ const ASTRONOMY_ENGINE = 'https://github.com/cosinekitty/astronomy';
         {SOUND.map(([what, c]) => (
           <span class="wy-colophon__line">
             {what}: {c.workUrl ? <a href={c.workUrl}>{c.work}</a> : c.work}, {c.by}, {c.licenceUrl ? <a href={c.licenceUrl}>{c.licence}</a> : c.licence}.
+          </span>
+        ))}
+        <span class="wy-colophon__line">At the fire, eight more: its crackle, looped; the brand and the guitars, played at a click or as the pointer comes onto them.</span>
+        {FIRE.map(([what, cs]) => (
+          <span class="wy-colophon__line">
+            {what}: {cs.map((c, i) => (
+              <>{i ? '; ' : ''}{c.workUrl ? <a href={c.workUrl}>{c.work}</a> : c.work}, {c.by}, {c.licenceUrl ? <a href={c.licenceUrl}>{c.licence}</a> : c.licence}{c.changes ? ` (${c.changes})` : ''}</>
+            ))}.
           </span>
         ))}
       </dd>

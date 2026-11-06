@@ -29,6 +29,8 @@
 // ?fire=0 ?fireX= ?fireY= (its place, page CSS px) ?fireT= (its clock held) ?stoke=0..1 (held) ?clear=2.4 (the clearing, m)
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { cue } from '../../sound/cue';
+
 export interface Evening {
   /** page y (CSS px) of the five stops: still day; the low sun; sunset; blue dusk; night */
   stops: [number, number, number, number, number];
@@ -781,7 +783,7 @@ export function mountNight(o: NightOptions) {
   const PIT = !!fire && q.get('fire') !== 'ring';
   const CLEAR = num('clear', PIT ? 5 : 2.4), REACH = num('fireReach', 13), R0 = num('fireR0', 2.2);
   const act = { t0: -1, busy: false, branded: false, brandAt: -1, acts: 0, t: -1 };
-  const state = { stoke: 0, hover: false, flick: 1, passes: 0, bakes: 0, propBakes: 0, propBytes: 0, on: !off, fire, stops: ev?.stops ?? null, pit: PIT, act };
+  const state = { stoke: 0, hover: false, flick: 1, passes: 0, bakes: 0, propBakes: 0, propBytes: 0, on: !off, fire, stops: ev?.stops ?? null, pit: PIT, act, guitar: -1, strums: 0 };
   /** Put the sage out of a clearing round the fire: the plants' records in the sage's instance buffers sunk under the
    *  ground (as the room's trail does), for the strip about to be drawn. The edge is ragged by each plant's own draw. */
   const clear = (k: number, sage: any, toPage: (xw: number, yw: number, zw: number) => [number, number]): number => {
@@ -1030,11 +1032,52 @@ export function mountNight(o: NightOptions) {
       if (PIT) return (Math.abs(dx) < 1.1 && dy < 0.85 && dy > -1.6) || Math.hypot(dx + 0.6, dy - 0.71) < 0.22;
       return Math.abs(dx) < 0.9 && dy < 0.7 && dy > -1.4;
     };
+    // (N40, November 6) THE GUITARS (the pit): a pointer coming onto either guitar strums it, in the room's sound
+    // (sound/scenes/wyoming-fire.ts), once each time it comes on and not again within GUITAR_COOL; a tap (touch) or a
+    // click on one strums it too. Each guitar's place and turn are PROPS's G1 and G2 (above), its box in its own frame
+    // as sdGuitar's: the body from 0.3 m behind its middle to the neck's foot, 0.24 m either side of its line (the
+    // body's 0.185 and a margin), the neck and head to 0.9 m, 0.1 m either side; the pointer taken to the height of the
+    // body's top (0.06 m over its seat's top) in the oblique picture, as the fire's own pointer is.
+    const GUITARS: [number, number, number, number][] = [[0.749, -3.223, 0.445, 3.25], [3.284, -0.893, 0.445, 1.66]];
+    const GUITAR_COOL = 800;
+    const onGuitar = (e: MouseEvent): number => {
+      if (!PIT) return -1;
+      const el = e.target as Element | null;
+      if (el && el.closest && el.closest('figure.photo, a, button, .rail')) return -1;
+      const n = (e.pageX - fire.x) / o.ppm, dy = (e.pageY - fire.y) / o.ppm;
+      for (let g = 0; g < GUITARS.length; g++) {
+        const [gn, ge, gz, a] = GUITARS[g];
+        const vn = n - gn, ve = (dy + (gz + 0.06) * o.cosP) / o.sinP - ge;
+        const qx = Math.cos(a) * vn + Math.sin(a) * ve, qy = -Math.sin(a) * vn + Math.cos(a) * ve;
+        if (qx > -0.36 && qx < 0.9 && Math.abs(qy) < (qx < 0.3 ? 0.24 : 0.1)) return g;
+      }
+      return -1;
+    };
+    const strumAt = [-1e9, -1e9];
+    const strum = (g: number): void => {
+      const now = performance.now();
+      if (now - strumAt[g] < GUITAR_COOL) return;
+      strumAt[g] = now; state.strums++;
+      cue('wy-guitar', { g, x: fire.x + GUITARS[g][0] * o.ppm - scrollX, t0: now });
+    };
+    let cursor = false;
     window.addEventListener('pointermove', (e) => {
       const on = e.pointerType !== 'touch' && onFire(e);
-      if (on !== state.hover) { state.hover = on; document.documentElement.style.cursor = on ? 'pointer' : ''; if (on) stokeTo = Math.max(stokeTo, 0.45); }
+      if (on !== state.hover) { state.hover = on; if (on) stokeTo = Math.max(stokeTo, 0.45); }
+      const g = e.pointerType !== 'touch' ? onGuitar(e) : -1;
+      if (g !== state.guitar) { state.guitar = g; if (g >= 0) strum(g); }
+      const want = on || g >= 0;
+      if (want !== cursor) { cursor = want; document.documentElement.style.cursor = want ? 'pointer' : ''; }
     }, { passive: true });
-    window.addEventListener('click', (e) => { if (!onFire(e)) return; if (!startAct()) stokeTo = Math.max(stokeTo, PIT ? 0.8 : 1.35); });
+    // (N40) the act's sound: the sizzle as the iron meets the leather (PRESS) and its fade as it lifts (the next key)
+    const LIFT = KEYS[4][0];
+    window.addEventListener('click', (e) => {
+      const g = onGuitar(e);
+      if (g >= 0) { strum(g); return; }
+      if (!onFire(e)) return;
+      if (startAct()) cue('wy-fire-act', { t0: act.t0, press: PRESS, lift: LIFT, x: fire.x - 0.6 * o.ppm - scrollX });
+      else stokeTo = Math.max(stokeTo, PIT ? 0.8 : 1.35);
+    });
   }
   return {
     clear, state, stageAt,

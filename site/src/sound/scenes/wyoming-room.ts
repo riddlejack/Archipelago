@@ -5,12 +5,14 @@
 // - the opener, the river under the Tetons: the river far, the open wind;
 // - the water: the river close by, the soft water round the stones, the sage and the cottonwoods;
 // - the ride: open sage in the wind, the river far behind;
-// - the fire and the foot: the evening's wind, quieter (no fire's crackle: no recording of one yet).
+// - the fire and the foot: the evening's wind, quieter; over it the fire's own sounds (wyoming-fire.ts, N40, November
+//   6): its crackle, placed on the drawn fire and quieter under its rows, the brand's sizzle and the guitars' strums.
 import type { Scene, SceneEnv } from '../index';
 import { placeMix, type Mix } from '../mix';
 import { recording, warmLoops } from '../recorded';
 import { every, shareOf } from './passages';
 import { WYOMING_DEFAULT, WYOMING_SETS, wyomingBed, type Levels, type WyomingLayer } from './wyoming';
+import { wyomingFire } from './wyoming-fire';
 
 export type WyomingSection = 'opener' | 'water' | 'ride' | 'fire' | 'colophon';
 /** Each section's levels (wyomingMix's terms: 1 a layer at its designed level; riverHz the river's highs). */
@@ -43,6 +45,9 @@ export default function wyomingRoomScene(m: Mix, env: SceneEnv): Scene {
   let bed: ReturnType<typeof wyomingBed> | null = null;
   let stopped = false, stopPoll = () => {};
   let last: Levels | null = null;
+  // the fire's sounds, loaded once the bed's loops are made (or after a few seconds, if they never come)
+  const fire = wyomingFire(m, env);
+  const fireLater = window.setTimeout(fire.begin, 6000);
   void Promise.all((Object.entries(files) as [WyomingLayer, string][]).map(async ([k, f]) => [k, await recording(m.ctx, f)] as const)).then(async (recs) => {
     const bufs: Partial<Record<WyomingLayer, AudioBuffer>> = {};
     for (const [k, b] of recs) if (b) bufs[k] = b;
@@ -51,6 +56,8 @@ export default function wyomingRoomScene(m: Mix, env: SceneEnv): Scene {
     await warmLoops(m.ctx, Object.values(bufs));
     if (stopped) return;
     bed = wyomingBed(m, bufs, { gains, fadeIn: 2, tau: 0.6 });
+    clearTimeout(fireLater);
+    fire.begin();
     const room = document.querySelector('.room[data-room="wyoming"]') ?? document;
     const els = WYOMING_SECTIONS.map((id) => [id, room.querySelector(`#${id}`)] as const);
     stopPoll = every(() => {
@@ -61,5 +68,8 @@ export default function wyomingRoomScene(m: Mix, env: SceneEnv): Scene {
     }, 250);
   });
   (window as unknown as { __wyomingRoomSound?: () => unknown }).__wyomingRoomSound = () => last;
-  return { stop() { stopped = true; stopPoll(); bed?.stop(0.5); } };
+  return {
+    cue(name, d) { fire.cue(name, d); },
+    stop() { stopped = true; stopPoll(); bed?.stop(0.5); clearTimeout(fireLater); fire.stop(); },
+  };
 }
