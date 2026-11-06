@@ -51,7 +51,7 @@
 // Lab: ?shot=altar|wide|close holds that camera on air, framed as its shot would be now; ?shotcam=px,py,pz,tx,ty,tz,fov
 // the picture from there; __holyCities.broadcast.png() is the picture itself.
 import { Color, CylinderGeometry, DataUtils, DepthTexture, FloatType, HalfFloatType, IcosahedronGeometry, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshStandardNodeMaterial, PerspectiveCamera, PlaneGeometry, RenderTarget, Vector2, Vector3, Vector4, type Object3D } from 'three/webgpu';
-import { Fn, dot, float, floor, fract, fwidth, length, max, mix, mrt, mx_noise_float, output, positionWorld, smoothstep, texture, uniform, uv, vec2, vec3 } from 'three/tsl';
+import { Fn, dot, float, floor, fract, fwidth, length, max, mix, mx_noise_float, positionWorld, smoothstep, texture, uniform, uv, vec2, vec3 } from 'three/tsl';
 import { sceneSize } from '../renderer';
 import type { IslandContext, TslNode } from '../types';
 import { POT_RIM } from './plants';
@@ -174,14 +174,17 @@ export function addBroadcast(ctx: IslandContext, dress: DressInfo, crowd: CrowdI
 
   // ---- the target: scene-linear, four samples, its mips made after each draw
   const target = new RenderTarget(W, H, { type: HalfFloatType, samples: 4, depthBuffer: true, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter });
-  // THE PICTURE'S OWN RENDER CONTEXT. three keys its render objects by (object, material, render context), and a
-  // render context by the target's attachments and the MRT in force, not by the camera: a target like the scene
-  // pass's (half float, four samples) shared the scene pass's render objects, so each picture swapped their camera,
-  // and one drawn before the slab's map was first drawn left them bound to a depth texture three then made again
-  // ("Destroyed texture used in a submit"). Drawn under an MRT of its own (the one output), the picture has its own
-  // render objects; the MRT names its attachment, so the texture is named 'output'.
+  // THE PICTURE'S OWN RENDER OBJECTS, THE SCENE PASS'S PIPELINES. three keys its render objects by (object, material,
+  // render context, pass), and a render context by the target's attachments and the MRT in force, not by the camera:
+  // a target like the scene pass's (half float, four samples) shared the scene pass's render objects, so each picture
+  // swapped their camera, and one drawn before the slab's map was first drawn left them bound to a depth texture three
+  // then made again ("Destroyed texture used in a submit"). First built, the picture was drawn under an MRT of its own,
+  // which gave it its own render objects but also its own shaders and pipelines: 119 more at the island's mount, which
+  // the intro's film waits for (2.8 s later; orchestrator-5's gate, November 6). Now it is drawn as the scene pass is
+  // (no MRT, the same attachments: so the same shaders and pipelines, made once) under a pass of its own
+  // (BROADCAST_PASS, three's passId), which keeps its render objects apart.
   target.texture.name = 'output';
-  const ownContext = mrt({ output });
+  const BROADCAST_PASS = 'broadcast';
   // (a float depth texture, as the mirror's: under WebGL2 the multisampled depth is resolved into it, and it must be
   // the 32-bit float buffer renderer.ts makes for reversed-z)
   target.depthTexture = new DepthTexture(W, H);
@@ -389,10 +392,14 @@ export function addBroadcast(ctx: IslandContext, dress: DressInfo, crowd: CrowdI
       if (trees) trees.visible = false;
       const wasTarget = renderer.getRenderTarget();
       const wasMRT = renderer.getMRT();
+      const wasFn = renderer.getRenderObjectFunction();
+      const base = wasFn ?? renderer.renderObject;
       const autoClear = renderer.autoClear;
       try {
         renderer.setRenderTarget(target);
-        renderer.setMRT(ownContext);
+        renderer.setMRT(null);
+        renderer.setRenderObjectFunction(((object: Object3D, sc: unknown, camera: unknown, geometry: unknown, material: unknown, group: unknown, lightsNode: unknown, clipping: unknown, passId: string | null) =>
+          (base as unknown as (...a: unknown[]) => void).call(renderer, object, sc, camera, geometry, material, group, lightsNode, clipping, passId ? `${BROADCAST_PASS}-${passId}` : BROADCAST_PASS)) as never);
         renderer.autoClear = true;
         const once = (): void => void renderer.render(scene, cam);
         // (the crowd's branches left out: their far cards are made for the island's far views, and under these
@@ -401,6 +408,7 @@ export function addBroadcast(ctx: IslandContext, dress: DressInfo, crowd: CrowdI
         else once();
       } finally {
         renderer.autoClear = autoClear;
+        renderer.setRenderObjectFunction(wasFn as never);
         renderer.setMRT(wasMRT);
         renderer.setRenderTarget(wasTarget);
         for (const p of planes) p.visible = true;
