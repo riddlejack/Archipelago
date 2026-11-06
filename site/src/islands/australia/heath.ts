@@ -36,6 +36,7 @@ import { Cells, Watch, gather } from './heath/stream';
 import { tuftLayer } from './heath/tussock';
 import { mountKit, warmKit, type HeathKit } from './heath/kit';
 import { keepOff as lookoutKeepOff } from './lookout';
+import { shoulderOf } from './cliff/bank';
 
 export { KIND } from './heath/field';
 
@@ -251,7 +252,10 @@ export async function build(ctx: IslandContext): Promise<void> {
     : [];
   // (and nothing on the lookout's boardwalk, its steps or the clifftop's paths: lookout.ts)
   const keepOff = lookoutKeepOff(ctx);
-  const plants = grow(hf, { to: windTo, speed: WIND_SPEED }, ctx.water?.level ?? 0, clearings, sites, keepOff, closed);
+  // (November 6, the shoulder: cliff/bank.ts; heath/field.ts THE LIP) the closed heath runs to the brink, closing
+  // toward it, unless ?shoulder=open
+  const lip = closed > 0 && shoulderOf(ctx.query) !== 'open' ? 1 : 0;
+  const plants = grow(hf, { to: windTo, speed: WIND_SPEED }, ctx.water?.level ?? 0, clearings, sites, keepOff, closed, lip);
   const kitMode = mode === 'kit';
   const U = makeUniforms(windTo, WIND_SPEED);
   const sunNow = () => {
