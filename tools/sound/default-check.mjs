@@ -388,7 +388,8 @@ for (const p of PLACES) {
     // don't think leaves make sense"): the forest lake's leaves, most of the shore's loudness, are gone with its
     // recording, and the spring birds that replace it sing 4 dB under the old ones, so the shore is a quiet bed now
     // (about -37 LUFS at the dawn, offline), as the library's or Jerusalem's nave are; the water is as it was ("I'm happy
-    // with the water volume"), still at most 6 dB over the birds' loudest moment.
+    // with the water volume"), so a hand and a stone now stand higher over the birds: up to 9 dB over their loudest
+    // moment (6.7 on the first build, its loudest momentary -27.7 LUFS as before).
     await ev('scrollTo(0, innerHeight)');
     await sleep(2500);
     const rest = await measure(4);
@@ -405,7 +406,7 @@ for (const p of PLACES) {
       await click(water[0], water[1]);
       const L = await endCapture();
       levels.push([p.name, 'a hand through the water, a stone', L]);
-      check(p.name, 'a hand through the water and a stone: heard over the shore, barely (0.5 to 6 dB over its loudest moment)', L && rest && L.M - rest.M >= 0.5 && L.M - rest.M <= 6 && L.peak < -1, `${fmt(L)}; ${(L && rest ? L.M - rest.M : NaN).toFixed(1)} dB over the shore`);
+      check(p.name, 'a hand through the water and a stone: heard over the shore (0.5 to 9 dB over its loudest moment)', L && rest && L.M - rest.M >= 0.5 && L.M - rest.M <= 9 && L.peak < -1, `${fmt(L)}; ${(L && rest ? L.M - rest.M : NaN).toFixed(1)} dB over the shore`);
     }
   }
   if (p.candle) {
