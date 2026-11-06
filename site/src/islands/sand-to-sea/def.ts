@@ -637,12 +637,13 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
       // the traffic, the cyclist, the parked cars and the people at the lighthouse (life.ts; Jack, November 5)
       if (capeOnly && road?.trails[0]) life = createCapeLife({ ctx, road: road.trails[0], doc: roadDoc, fromPlan, toPlan, sea: SEA });
       // the gulls on the updraft along the windward cliffs, one over the lighthouse (../touches/gulls.ts; ?gulls=on|<n> until Jack's look);
-      // eight since November 6 (five before; Jack, November 5: "Maybe if we could add a couple more birds")
+      // and three more since November 6 (Jack, November 5: "Maybe if we could add a couple more birds"), placed apart
+      // from the five so those fly as the intro film recorded them, and dissolving in with the life after its hand-over
       if (capeOnly) {
         const wf = meta.wind.formentor ?? meta.wind.dunes, w = bearingToWorld(wf.towardDeg, 0, up), sv = meta.lighthouse.survey;
         const tower: [number, number] = sv ? [sv.towerWorld[0], sv.towerWorld[2]] : [lx, lz];
         createGulls(ctx, {
-          species: YELLOW_LEGGED, count: 8, coast: { from: [-370, -215], to: [265, -178], seaward: [0, -1] },
+          species: YELLOW_LEGGED, count: 5, extra: { count: 3, ...(life ? { fade: life.fade } : {}) }, coast: { from: [-370, -215], to: [265, -178], seaward: [0, -1] },
           wind: { toward: [w[0], w[2]], speed: wf.mph * 0.44704 }, over: tower,
           obstacles: [{ x: tower[0], z: tower[1], r: 11, top: (sv ? sv.towerTopY : TERRACE_Y + LIGHTHOUSE.lampHeight + 3) - SEA }],
         });

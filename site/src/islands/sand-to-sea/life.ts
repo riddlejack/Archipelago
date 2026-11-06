@@ -104,6 +104,8 @@ export interface CapeLife {
    *  poking through the side of the lighthouse") */
   blocks: (x: number, z: number, r: number) => boolean;
   info: () => Record<string, unknown>;
+  /** the hand-over's dissolve, 0 to 1 (for the island's other new life: the extra gulls) */
+  fade: { value: number };
 }
 
 // ---- the numbers
@@ -519,7 +521,13 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
       const [x0, , z0] = o.fromPlan(0, 0, 0), [x1, , z1] = o.fromPlan(dx, 0, dz);
       return Math.atan2(x1 - x0, z1 - z0);
     };
-    const free = (p: Pt) => !inBuilding(p, 0.7) && !folk.some((f) => { const [fx, fz] = o.toPlan(f.x, f.z); return Math.hypot(fx - p[0], fz - p[1]) < 1.6; });
+    /** clear of the road (3.6 m from its centre: a car's lane and a margin) and of the parked cars */
+    const clearOfCars = (p: Pt) => {
+      const [x, , z] = o.fromPlan(p[0], 0, p[1]);
+      for (let k = 1400; k < r.n; k += 2) if (Math.hypot(r.x[k] - x, r.z[k] - z) < 3.6) return false;
+      return !parked.some((c) => Math.hypot(c.x - x, c.z - z) < 2.6);
+    };
+    const free = (p: Pt) => !inBuilding(p, 0.7) && clearOfCars(p) && !folk.some((f) => { const [fx, fz] = o.toPlan(f.x, f.z); return Math.hypot(fx - p[0], fz - p[1]) < 1.6; });
     // at the balustrades over the drops, looking out: the house's terrace and the walk below it
     for (const [name, count] of [['upper', 8], ['south-east walk', 5], ['south-east garden', 2]] as [string, number][]) {
       const t = TERRACES.find((x) => x.name === name);
@@ -559,7 +567,7 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
       if (!t) continue;
       const xs = t.poly.map((p) => p[0]), zs = t.poly.map((p) => p[1]);
       const box = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
-      const inside = (p: Pt) => inPoly(p, t.poly) && terraceAt(p)?.name === name && !inBuilding(p, 1.0);
+      const inside = (p: Pt) => inPoly(p, t.poly) && terraceAt(p)?.name === name && !inBuilding(p, 1.0) && clearOfCars(p);
       for (let k = 0, tries = 0; k < count && tries < 200; tries++) {
         const A: Pt = [box[0] + rand() * (box[1] - box[0]), box[2] + rand() * (box[3] - box[2])];
         const B: Pt = [box[0] + rand() * (box[1] - box[0]), box[2] + rand() * (box[3] - box[2])];
@@ -1061,6 +1069,7 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     };
   };
   const life: CapeLife = {
+    fade: uFade,
     blocks(x, z, rr) {
       if (blocksBuilding(o.toPlan(x, z), rr)) return true;
       return keep.some(([px, pz, pr]) => Math.hypot(px - x, pz - z) < pr + 0.6 * rr);
