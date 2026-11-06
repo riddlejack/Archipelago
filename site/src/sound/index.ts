@@ -53,9 +53,10 @@ export interface SoundController {
 const ON_KEY = 'photo-sound-on';
 const FADE = 0.35;
 /** The room's sound out at a trip's click (s): at once, under 150 ms (Jack, November 6: "it should switch over"). At
- *  0.12 its master came to zero 122 to 153 ms after the click on a review build with the Mac loaded (the observer and
- *  the audio thread's lag on top); 0.1 keeps it under 150. trip.ts TRIP.out is the same. */
-const TRIP_OUT = 0.1;
+ *  0.12, from the trip's layer, its master came to zero 122 to 173 ms after the click on a review build with the Mac
+ *  loaded (the trip's own work at the click, the observer and the audio thread's lag on top); at 0.1 from the click
+ *  itself (below), 96 to 157 ms: 0.08, still a fade, no click. trip.ts TRIP.out is the same. */
+const TRIP_OUT = 0.08;
 
 function picksOf(q: URLSearchParams): Record<string, string> {
   const out: Record<string, string> = {};
@@ -182,18 +183,47 @@ export function startSound(page: string, make: SceneMaker): SoundController {
 
   // THE TRIP: its layer (div.trip) is laid on the page at the click on another island's room; it goes if the trip is
   // cancelled (Escape) or when the page comes back from the cache; otherwise the browser goes to that room
+  let loading = false;
   function tripOn() {
     const id = (window as unknown as { __trip?: { state?: () => { trip?: { id?: string } | null } } }).__trip?.state?.().trip?.id;
-    if (tripping || !wanted || !ctx || !mix || !id) return;
-    tripping = true;
-    ramp(TRIP_OUT);
+    if (trip || loading || !wanted || !ctx || !mix || !id) return;
+    if (!tripping) { tripping = true; ramp(TRIP_OUT); }
+    loading = true;
     const c = ctx;
     void import('./trip').then(({ tripSound }) => {
+      loading = false;
       if (!tripping) return;
       trip = tripSound(c, id, env, wanted && focused ? 1 : 0);
-    }).catch(() => {});
+    }).catch(() => { loading = false; });
+  }
+  // The fade starts at the click itself, before the trip's own handler and the work it does at once (its layer, its
+  // film asked for): waiting for the layer, the room's master came to zero up to 173 ms after the click on a loaded Mac.
+  // A plain click on a link to another island's room (the rooms the trip knows, [data-trips]); the layer confirms it
+  // (tripOn), and if none comes (no film for this window: the plain link) the page is leaving anyway, or, if it stays,
+  // the room's sound comes back after half a second.
+  let early = 0;
+  const tripPaths = () => {
+    try {
+      const d = JSON.parse(document.querySelector('[data-trips]')?.textContent ?? '{}') as { islands?: { href: string }[] };
+      return (d.islands ?? []).map((i) => new URL(i.href, location.href).pathname);
+    } catch { return []; }
+  };
+  if (page !== 'islands') {
+    addEventListener('click', (e) => {
+      if (tripping || !wanted || !ctx || !mix || e.defaultPrevented) return;
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>('a[href]') : null;
+      if (!a || (a.target && a.target !== '_self') || a.hasAttribute('download')) return;
+      const to = new URL(a.href, location.href).pathname;
+      if (to === location.pathname || !tripPaths().includes(to)) return;
+      tripping = true;
+      ramp(TRIP_OUT);
+      clearTimeout(early);
+      early = window.setTimeout(() => { if (!trip && !loading && !document.querySelector('body > div.trip')) tripOff(); }, 500);
+    }, { capture: true });
   }
   function tripOff() {
+    clearTimeout(early);
     if (!tripping) return;
     tripping = false;
     trip?.stop();

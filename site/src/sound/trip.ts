@@ -28,7 +28,7 @@ import { WYOMING_ROOM } from './scenes/wyoming-room';
 
 /** The room's own sound out over `out` s at the trip's click; the island's in over `in` s; the island's level once
  *  its film has played this share of its length starts to fall (`fall`), gone at its end. */
-export const TRIP = { out: 0.1, in: 0.45, fall: 0.65, poll: 100 };
+export const TRIP = { out: 0.08, in: 0.45, fall: 0.65, poll: 100 };
 
 /** Wyoming's island at the photograph's mix (the room's opener), its recordings fetched here. */
 function wyomingAtPhoto(m: Mix, env: SceneEnv): IslandSound {
