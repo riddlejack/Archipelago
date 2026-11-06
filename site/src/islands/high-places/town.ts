@@ -10,7 +10,7 @@ import { townMaterial } from './town-material';
 interface Block { name: string; type: 'f32' | 'u16' | 'u8' | 'u32'; items: number; offset: number; count: number }
 interface TownDoc {
   layout: { blocks: Block[] };
-  buildings: { i: number; osm: number; centroid: [number, number]; first_index: number; index_count: number; seed: number; building?: string }[];
+  buildings: { i: number; osm: number; centroid: [number, number]; first_index: number; index_count: number; seed: number; building?: string; area?: number; eave?: number; ground?: number }[];
 }
 
 // his lakefront: rendered walls in white, cream, ochre, rose and a pale green; slate, grey shingle, a few red tiles
@@ -50,8 +50,35 @@ async function load(name: string, cut: Cut, opts: TownOptions): Promise<THREE.Bu
   const e = [ex - ox, ez - oz], n = [nx - ox, nz - oz];
   const c = new THREE.Color();
   let o = 0;
+  // THE BANKS (cut.ts): a house's storeys are counted from its floor, the ground along its walls where it is lowest
+  // (their lowest fifth), not from its wall's foot under the one lowest point (a corner over a lane below, the lake's
+  // edge): on a slope the windows were counted from a metre or more under the ground along the rest of the downhill
+  // wall. The wall's foot stays where it is, so it still reaches the lowest ground; nothing changes on level ground.
+  const floorAt = cut.inlay?.surface ? (bi: number, first: number, count: number) => {
+    let zmin = Infinity;
+    for (let k = 0; k < count; k++) zmin = Math.min(zmin, P[I[first + k] * 3 + 2]);
+    const gs: number[] = [];
+    for (let t = 0; t < count; t += 3) {
+      const vs = [I[first + t], I[first + t + 1], I[first + t + 2]];
+      if (![0, 1, 4].includes(PT[vs[0]])) continue;
+      const low = vs.filter((v) => Math.abs(P[v * 3 + 2] - zmin) < 0.02);
+      if (low.length !== 2) continue;
+      const [a, q] = low;
+      const ne = N[a * 3], nn = N[a * 3 + 1];
+      for (let s = 0.1; s < 1; s += 0.2) {
+        const e = P[a * 3] + (P[q * 3] - P[a * 3]) * s + ne * 0.3, n = P[a * 3 + 1] + (P[q * 3 + 1] - P[a * 3 + 1]) * s + nn * 0.3;
+        const [x, z] = cut.fromMap(e, n);
+        gs.push(cut.drawnAt(x, z));
+      }
+    }
+    if (gs.length < 4) return 0;
+    gs.sort((x, y) => x - y);
+    // (the wall's foot is WALL_SINK, 0.5 m, under the lowest ground)
+    return Math.min(4, Math.max(0, gs[Math.floor(gs.length * 0.2)] - (zmin + 0.5)));
+  } : null;
   for (const b of doc.buildings) {
     if (!inside[b.i]) continue;
+    const lift = floorAt ? floorAt(b.i, b.first_index, b.index_count) : 0;
     const wall = new THREE.Color(WALLS[Math.floor(rnd(b.seed, 1) * WALLS.length)]);
     const roof = new THREE.Color(ROOFS[Math.floor(rnd(b.seed, 2) * ROOFS.length)]);
     const wood = new THREE.Color(TIMBER[Math.floor(rnd(b.seed, 3) * TIMBER.length)]);
@@ -59,6 +86,10 @@ async function load(name: string, cut: Cut, opts: TownOptions): Promise<THREE.Bu
     // most gables here are boarded; some are rendered like the wall under them
     const boarded = rnd(b.seed, 5) < 0.7;
     const bare = !!opts.bare?.(b.osm);
+    // (THE BANKS: a small low building with no tag to say it is a house, under 20 m2 and its eave under 4 m over its
+    // lowest ground, is a timber hut, not a house with windows: on a slope one read as a house sunk to its sills, half
+    // its gable in the grass)
+    const hut = !!floorAt && (!b.building || b.building === 'yes') && (b.area ?? 99) < 20 && (b.eave ?? 99) - (b.ground ?? 0) < 4;
     // of the houses, about a third are boarded above the ground floor and a third carry galleries
     const big = b.index_count > 60;
     const h0 = !bare && big && rnd(b.seed, 6) < 0.34 ? 1 : 0, h1 = !bare && big && rnd(b.seed, 7) < 0.38 ? 1 : 0, h2 = rnd(b.seed, 8);
@@ -72,10 +103,11 @@ async function load(name: string, cut: Cut, opts: TownOptions): Promise<THREE.Bu
       nor[o * 3 + 1] = N[v * 3 + 2];
       nor[o * 3 + 2] = N[v * 3] * e[1] + N[v * 3 + 1] * n[1];
       uv[o * 2] = UV[v * 2];
-      uv[o * 2 + 1] = UV[v * 2 + 1];
+      uv[o * 2 + 1] = UV[v * 2 + 1] - (PT[v] === 0 || PT[v] === 1 || PT[v] === 4 ? lift : 0);
       let p = PT[v];
       if (p === 1 && !boarded) p = 6;
       if (p === 0 && bare) p = 6; // its windows are built (lakefront.ts), not painted
+      if (hut && (p === 0 || p === 1 || p === 6)) p = 4;
       part[o] = p;
       c.copy(p === 2 || p === 3 ? roof : p === 1 || p === 4 ? wood : wall).multiplyScalar(shade);
       tint[o * 3] = c.r; tint[o * 3 + 1] = c.g; tint[o * 3 + 2] = c.b;
@@ -103,7 +135,8 @@ export interface TownOptions {
 export async function createTown(cut: Cut, env: Env, o: TownOptions = {}): Promise<{ object: THREE.Object3D } | null> {
   // one-sided: every fitted building is closed and wound outward, so its faces turned away (an eave's soffit
   // seen from above, a fascia's back) are never drawn to fight the face in front of them for the depth
-  const mat = townMaterial(env, THREE.FrontSide);
+  const inl = cut.inlay;
+  const mat = townMaterial(env, THREE.FrontSide, inl?.surface ? { tex: inl.surface, x0: inl.rect[0], z0: inl.rect[1], W: inl.W, D: inl.D } : null);
   const group = new THREE.Group();
   group.name = 'town';
   // the 1 m window holds every building of the town and bowl cuts; the simpler far set is the whole lake's

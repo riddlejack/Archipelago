@@ -10,7 +10,7 @@
 // way; a shade given to each board, slate or block by its cell fades to the mean once the cells shrink under a
 // pixel. All of it is built outside any If(), as fwidth must be.
 import * as THREE from 'three/webgpu';
-import { abs, attribute, clamp, float, floor, fract, fwidth, max, mix, mx_noise_float, normalWorld, positionWorld, smoothstep, step, uv, vec2, vec3 } from 'three/tsl';
+import { abs, attribute, clamp, dFdx, dFdy, float, floor, fract, fwidth, max, min, mix, mx_noise_float, normalWorld, positionWorld, smoothstep, step, texture, uv, vec2, vec3 } from 'three/tsl';
 import { filteredPulsePeriodic, filteredStep } from '../tsl-helpers';
 import type { TslNode } from '../types';
 import { srgb, type Env } from './light';
@@ -41,7 +41,11 @@ export function cellContrast(share: TslNode): TslNode {
   return float(1).sub(smoothstep(0.3, 1.0, share));
 }
 
-export function townMaterial(env: Env, side: THREE.Side = THREE.DoubleSide) {
+/** The ground the houses stand in, for their walls (THE BANKS, cut.ts): a texture whose R is the ground's height as
+ *  drawn over a world rectangle (x0, z0, W, D). */
+export interface WallGround { tex: THREE.Texture; x0: number; z0: number; W: number; D: number }
+
+export function townMaterial(env: Env, side: THREE.Side = THREE.DoubleSide, ground: WallGround | null = null) {
   const part = attribute('part', 'float');
   const tint = attribute('tint', 'vec3');
   // the house's habit: x 0 rendered to the eaves, 1 boarded above the ground floor; y 1 a timber gallery to each
@@ -59,7 +63,32 @@ export function townMaterial(env: Env, side: THREE.Side = THREE.DoubleSide) {
   const cU = BAY / 2, cV = 1.55;
   const across = (lo: number, hi: number) => filteredPulsePeriodic(cU + lo, cU + hi, u, BAY);
   const up = (lo: number, hi: number) => filteredPulsePeriodic(cV + lo, cV + hi, v, STOREY);
-  const tall = filteredStep(1.2, v); // none in the plinth
+  let tall: TslNode = filteredStep(1.2, v); // none in the plinth
+  // THE BANKS (November 6, N55: "half houses ... buried in the mountainside"): a house on a slope has its wall's foot
+  // under its lowest ground (pipeline/island_high_places_town.py), so up its side walls and along the uphill one the
+  // ground rises across its storeys; no window is cut by the ground there. Each window is drawn only where the ground
+  // just outside the wall at its own middle and its two ends (the wall's direction from the pixel's derivatives: u is
+  // metres along it) stays 0.12 m or more under the window's lowest drawn edge, the whole window or none of it; and
+  // the damp at the wall's foot follows the ground line, not the foot.
+  let damp: TslNode = v;
+  if (ground) {
+    const P = positionWorld;
+    const g = (xz: TslNode) => texture(ground.tex, xz.sub(vec2(ground.x0, ground.z0)).div(vec2(ground.W, ground.D))).r;
+    const uvG = P.xz.sub(vec2(ground.x0, ground.z0)).div(vec2(ground.W, ground.D));
+    const inside = step(0.0, uvG.x).mul(step(uvG.x, 1.0)).mul(step(0.0, uvG.y)).mul(step(uvG.y, 1.0));
+    const dux = dFdx(u), duy = dFdy(u);
+    const T = dFdx(P.xz).mul(dux).add(dFdy(P.xz).mul(duy)).div(max(dux.mul(dux).add(duy.mul(duy)), float(1e-8)));
+    const tN = T.div(max(T.length(), float(1e-4)));
+    const out = normalWorld.xz.div(max(normalWorld.xz.length(), float(1e-4))).mul(0.5);
+    const mid = P.xz.add(tN.mul(floor(u.div(BAY)).mul(BAY).add(cU).sub(u))).add(out);
+    const reach = max(max(g(mid), g(mid.add(tN.mul(0.62)))), g(mid.sub(tN.mul(0.62))));
+    // (the window's lowest drawn edge: its frame's foot, or the plinth's top on the ground floor)
+    const base = P.y.sub(v);
+    const foot = max(P.y.sub(fract(v.div(STOREY)).mul(STOREY)).add(cV - 0.72), base.add(1.2));
+    const clear = mix(float(1), step(0.12, foot.sub(reach)), inside);
+    tall = tall.mul(clear);
+    damp = mix(v, max(min(v, P.y.sub(g(P.xz))), float(0)), inside);
+  }
   const upper = filteredStep(STOREY + 0.25, v).mul(habit.x);
   const glassBox = across(-0.46, 0.46).mul(up(-0.62, 0.62)).mul(tall);
   const frameBox = across(-0.56, 0.56).mul(up(-0.72, 0.72)).mul(tall);
@@ -75,7 +104,7 @@ export function townMaterial(env: Env, side: THREE.Side = THREE.DoubleSide) {
   const pane = mix(sky, vec3(0.75, 0.74, 0.7), bars);
   const grain = mx_noise_float(positionWorld.mul(vec3(2.2, 0.5, 2.2))).mul(0.5).add(0.5);
   const grainK = mix(float(0.5), grain, float(1).sub(smoothstep(0.08, 0.3, fw)));
-  const render = tint.mul(mix(0.9, 1.03, grainK)).mul(mix(0.82, 1.0, smoothstep(0.0, 1.6, v))); // damp at the foot
+  const render = tint.mul(mix(0.9, 1.03, grainK)).mul(mix(0.82, 1.0, smoothstep(0.0, 1.6, damp))); // damp at the foot
   // green or brown by the bay, louvres a hand apart
   const cell = floor(u.div(BAY)).add(floor(v.div(STOREY)).mul(7.0));
   const hue = mix(float(0.5), step(0.5, fract(cell.mul(0.37))), cellContrast(max(fu.div(BAY), fv.div(STOREY))));
