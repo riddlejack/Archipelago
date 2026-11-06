@@ -667,7 +667,37 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     const position: V3 = [A[0] - f[0] * c, A[1] - f[1] * c, A[2] - f[2] * c];
     return { position, target: [A[0] + f[0] * 600, A[1] + f[1] * 600, A[2] + f[2] * 600], fov: (2 * Math.atan(hh / c)) / RAD, roll: BEND_POSE.roll * (1 - v) * rollK, hh, k, c, pitch, eyeDist: k > 0 ? 1 / k : Infinity };
   };
+  // HIS SKY OVER THE MOVE (N47, November 6; Jack: "keep the island clouds the way that they are and then transition even
+  // if the clouds don't match up one to one"). His photograph's sky is his edit's, the island's the 8 August cumulus. The
+  // island draws his sky at infinity behind its world (islands/wyoming/his-sky.ts, by __wyoming.hisSky), so the
+  // photograph dissolves into a 3D frame with the same sky, and then, as the tilt takes the sky out of the window, his
+  // sky cross-fades to the island's on the move's clock: whole at his pose, gone by the time the window's top edge
+  // comes down to SKY_GONE degrees over the horizon (the range's skyline is 2 to 6). The way up is the same clock run
+  // backwards, so the same in reverse. A function of the camera's progress only (the film's recorder draws __room.at(v)
+  // frames). The closing turn's path (the foot) never shows it. ?skyfade=0 the plain hand-over.
+  const SKY_FADE = q.get('skyfade') !== '0';
+  const SKY_GONE = num('skyGone', 2);
+  const easeInv = (y: number): number => {
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (ease(m) < y) lo = m; else hi = m; }
+    return (lo + hi) / 2;
+  };
+  let skyGoneT = 0;
+  const hisSkyAt = (v: number): void => {
+    const hs = wy.hisSky;
+    if (!hs || !SKY_FADE) return;
+    if (onFoot || v >= 1) { hs.set(0); return; }
+    if (!skyGoneT) {
+      // the clock's time at which the window's top corner is SKY_GONE degrees over the horizon (poseAt: pitch and roll)
+      let vg = 1;
+      for (let k = 1; k <= 1000; k++) { const p = poseAt(k / 1000); if (p.pitch + Math.atan(p.hh / p.c) / RAD + Math.abs(p.roll) < SKY_GONE) { vg = k / 1000; break; } }
+      skyGoneT = Math.max(0.05, easeInv(vg));
+      note(`his sky: out of the window at progress ${vg.toFixed(3)}, ${(skyGoneT * SECS).toFixed(2)} s into the tilt`);
+    }
+    hs.set(1 - smooth(clamp01(easeInv(v) / skyGoneT)));
+  };
   const place = (v: number): void => {
+    hisSkyAt(v);
     if (v >= 1) placeRide(vcEnd);
     else {
       const p = poseAt(v);
