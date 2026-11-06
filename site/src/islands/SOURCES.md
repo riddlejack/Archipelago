@@ -284,3 +284,15 @@ On by default (`site/src/sound/scenes/wyoming-zones.ts`: the five recordings abo
   `pipeline/island_high_places_ortho.py` from `https://mapsneu.wien.gv.at/basemap/bmaporthofoto30cm/normal/google3857/`.
   Licence CC BY 4.0, "Datenquelle: basemap.at". Only a green/bare reading on the inlay's 1 m grid is kept; no
   photograph is drawn.
+
+## Hallstatt island, the far shore beyond the slab (appended by hallstatt-town-3, November 6, 2026)
+
+- **The land and lake round the slab** (`bowl-village/far.bin`, `far-cover.bin`, `far-horizon.bin`, `far-detail.webp`,
+  written by `pipeline/island_high_places_far.py`; drawn by `far-shore.ts` from inside the slab and low, `?farshore=0`
+  off): heights from Copernicus DEM GLO-30 (the tile already credited for the light's ridges: "produced using
+  Copernicus WorldDEM-30 (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018 provided under
+  COPERNICUS by the European Union and ESA") on a 50 m grid, 9 km north, south and east of the slab and 5 km west;
+  the sun's arrival swept over the same model with the island's own sun. What covers it (forest, meadow, bare) and the
+  light and dark of its gullies and rock bands: basemap.at's orthophoto `bmaporthofoto30cm` at Web Mercator zoom 13
+  (48 tiles, about 12.9 m a pixel), CC BY 4.0, "Datenquelle: basemap.at", read as numbers (shares of cover, and the
+  luminance over its 150 m mean as a texture of light and dark); no photograph's colour is drawn.

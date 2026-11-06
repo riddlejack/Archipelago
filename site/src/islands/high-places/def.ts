@@ -21,6 +21,7 @@ import { createHeroes } from './heroes';
 import { createFerries, createWake } from './ferry';
 import { createFunicular, funicularMode, FUNICULAR_OSM } from './funicular';
 import { createSummit, summitOn, SUMMIT_OSM } from './summit';
+import { createFarShore, type FarShore } from './far-shore';
 import { createLakefront, isModelled } from './lakefront';
 import { createMaria } from './maria';
 import { COVER_MIN, createEnv, SPAN_MIN, type Env } from './light';
@@ -215,6 +216,7 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
   let trees: Trees | null = null;
   let canopy: THREE.Object3D | null = null;
   let mist: Mist | null = null;
+  let farShore: FarShore | null = null;
 
   // the crossing ferry's wake, made before the def so the surface finds its hook (ferry.ts; null unless ?ferry=on)
   const wake = createWake(q, env);
@@ -399,6 +401,9 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
       // at its top: the Rudolfsturm, the Welterbeblick skywalk, the Panoramabrücke (summit.ts; ?summit=off)
       const summit = q.get('town') !== '0' ? createSummit(cut, env, q) : null;
       if (summit) ctx.world.add(summit.object);
+      // the land and lake beyond the slab, from inside it and low (far-shore.ts; ?farshore=0 the slab's edge)
+      farShore = await createFarShore(cut, env, q);
+      if (farShore) ctx.world.add(farShore.object);
       if (nearOn) {
         const near = await createNearField(cut, env, q);
         if (near) ctx.world.add(near.object);
@@ -427,6 +432,7 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
         // with the trees fully up the canopy surface has let go everywhere (ground.ts): not drawn at all
         if (canopy && trees) canopy.visible = forestRise.value < 0.995;
         mist?.follow(ctx.camera);
+        farShore?.follow(ctx.camera);
         if (lake) {
           // the stand-in's mirror only when the camera looks along the water (within about 20 degrees of level)
           ctx.camera.getWorldDirection(gaze);
