@@ -1,7 +1,8 @@
 ---
 // The Alcaraz toy's model sheet (alcaraz-toy, November 5, 2026): his poses and clips drawn frame by frame at tile size
 // and at four times it, so the drawing and the timing are judged in stills. Not linked, not indexed.
-//   ?clip=rise|sit|swing|jog|key  which strip (default key: the key poses); ?scale=1..4 (default 1: the tile's size)
+//   ?clip=rise|sit|swing|run|walk|turn|approach|shrug|key  which strip (default key: the key poses; jog = run);
+//   ?scale=1..4 (default 1: the tile's size)
 import '../../styles/fonts.css';
 import '../../styles/tokens.css';
 ---
@@ -43,7 +44,7 @@ import '../../styles/tokens.css';
     <div class="grid" id="grid"></div>
     <script>
       import { W, H, CHAIR_X, drawFigure, drawChair, drawChairProps, drawFloor, drawBall, C, toScene, solve, racketCentre, type Pose } from './_alcaraz-toy-draw';
-      import { LAZY, READY, EASY, RISE_DX, RISE_T, SIT_T, rise, sit, jog, forehand, contactAt, shrug } from './_alcaraz-toy-moves';
+      import { LAZY, READY, EASY, CARRY, SIT_START, SIT_DX, RISE_DX, RISE_T, SIT_T, TURN_T, RUN_L, WALK_L, rise, sit, run, walk, turn, forehand, contactAt, shrug } from './_alcaraz-toy-moves';
 
       const q = new URLSearchParams(location.search);
       const scale = +(q.get('scale') ?? 1);
@@ -105,8 +106,19 @@ import '../../styles/tokens.css';
         for (let t = 0; t <= RISE_T + 0.001; t += 1 / 15) seated(rise(t), `rise ${t.toFixed(3)}`);
       } else if (clip === 'sit') {
         for (let t = 0; t <= SIT_T + 0.001; t += 1 / 15) seated(sit(t), `sit ${t.toFixed(3)}`);
-      } else if (clip === 'jog') {
-        for (let i = 0; i < 12; i++) standing(jog((i / 12) * 2 * 104, 1, 'side'), 560, `jog ${i}/12`);
+      } else if (clip === 'jog' || clip === 'run') {
+        for (let i = 0; i < 12; i++) standing(run(i / 12, RUN_L, 1), 560, `run ${i}/12`, [1100, 300]);
+      } else if (clip === 'walk') {
+        for (let i = 0; i < 12; i++) standing(walk(i / 12, WALK_L, 1), 560, `walk ${i}/12`, [0, 300], -1);
+      } else if (clip === 'turn') {
+        for (let u = 0; u <= TURN_T + 0.001; u += 1 / 30) {
+          const r = turn(u, CARRY, CARRY);
+          standing(r.pose, 560, `turn ${u.toFixed(3)}`, [100, 360], r.flipped ? -1 : 1);
+        }
+        for (let u = 0; u <= TURN_T + 0.001; u += 2 / 30) {
+          const r = turn(u, CARRY, SIT_START);
+          standing(r.pose, CHAIR_X + SIT_DX, `turn to sit ${u.toFixed(3)}`, [900, 300], r.flipped ? 1 : -1);
+        }
       } else if (clip === 'swing') {
         for (let u = -0.5; u <= 0.9; u += 1 / 30) {
           const ax = 560;

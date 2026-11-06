@@ -115,6 +115,10 @@ export interface Pose {
   mouth: number;
   /** the back heel lifted onto its toes (degrees the foot pivots) */
   heelB: number;
+  /** a turn's middle (r4): the body square to the viewer, -1..1. Its size spreads the shoulders and hips sideways and
+   *  shortens the feet; its sign is the side the near shoulder goes to, so a pose and its mirror (moves.ts mirror) draw
+   *  the same picture facing the other way, and a turn flips which way he faces there without a jump. 0: side on. */
+  front: number;
 }
 
 export function lerpPose(a: Pose, b: Pose, k: number): Pose {
@@ -145,6 +149,8 @@ export const easeOut = (x: number) => 1 - (1 - clamp01(x)) ** 2;
 export const easeIn3 = (x: number) => clamp01(x) ** 3;
 export const easeOut3 = (x: number) => 1 - (1 - clamp01(x)) ** 3;
 const R = Math.PI / 180;
+/** degrees the head tips at full pitch (r4: 14, from 6, so looking up at the board or down at the floor reads) */
+const PITCH_DEG = 14;
 /** the direction of an angle in his frame (0 down, 90 forward, 180 up) */
 export const dir = (deg: number): P => [Math.sin(deg * R), -Math.cos(deg * R)];
 const add = (a: P, b: P): P => [a[0] + b[0], a[1] + b[1]];
@@ -188,6 +194,10 @@ export interface Skel {
   handF: P;
   handB: P;
   shoulderB: P;
+  /** the near shoulder (the spine's top, moved sideways in a turn's middle) and the hips */
+  shoulderF: P;
+  hipF: P;
+  hipB: P;
   racket: { grip: P; dir: P };
 }
 
@@ -211,17 +221,27 @@ export function solve(p: Pose): Skel {
   // legs: the ankles where the pose puts them, the knees forward
   const ankleF: P = [p.fF[0], p.fF[1]];
   const ankleB: P = [p.fB[0], p.fB[1]];
-  const hipF = add(pelvis, [3, 0]);
-  const hipB = add(pelvis, [-4, 1]);
-  const kneeF = ik(hipF, ankleF, B.thigh, B.shin, [1, 0.15]);
-  const kneeB = ik(hipB, ankleB, B.thigh, B.shin, [1, 0.15]);
+  // a turn's middle spreads the hips and shoulders sideways (the near side toward -front), square to the viewer
+  const fr = clamp(p.front, -1, 1);
+  const side = 1 - Math.abs(fr);
+  const hipF = add(pelvis, [3 * side - 11 * fr, 0]);
+  const hipB = add(pelvis, [-4 * side + 11 * fr, 1]);
+  // the knees bend forward; square to the viewer they bend toward him, so they sit on the line from hip to ankle
+  const knee = (hip: P, ankle: P) => {
+    const k = ik(hip, ankle, B.thigh, B.shin, [1, 0.15]);
+    const onLine = add(hip, mul(sub(ankle, hip), B.thigh / (B.thigh + B.shin)));
+    return side >= 1 ? k : add(onLine, mul(sub(k, onLine), side));
+  };
+  const kneeF = knee(hipF, ankleF);
+  const kneeB = knee(hipB, ankleB);
   // arms: the far shoulder sits a little behind the near one, further as the torso turns to the viewer
-  const shoulderB = add(shoulder, [-4 - 10 * p.twist, 2]);
-  const handF = add(shoulder, p.hF);
+  const shoulderF = add(shoulder, [-24 * fr, -2 * Math.abs(fr)]);
+  const shoulderB = add(shoulder, [(-4 - 10 * p.twist) * side + 24 * fr, 2]);
+  const handF = add(shoulderF, p.hF);
   const handB = add(shoulderB, p.hB);
-  const elbowF = ik(shoulder, handF, B.upper, B.fore, norm(p.eF));
+  const elbowF = ik(shoulderF, handF, B.upper, B.fore, norm(p.eF));
   const elbowB = ik(shoulderB, handB, B.upper, B.fore, norm(p.eB));
-  const s = { pelvis, shoulder, neck, head, headAng, spine, kneeF, kneeB, ankleF, ankleB, footF: p.fF[2], footB: p.fB[2], elbowF, elbowB, handF, handB, shoulderB } as Skel;
+  const s = { pelvis, shoulder, neck, head, headAng, spine, kneeF, kneeB, ankleF, ankleB, footF: p.fF[2], footB: p.fB[2], elbowF, elbowB, handF, handB, shoulderB, shoulderF, hipF, hipB } as Skel;
   const inHand = { grip: handF, dir: dir(p.rk) };
   const lap = lapRacket(s);
   const k = clamp01(p.lap);
@@ -303,7 +323,7 @@ function line(ctx: Ctx, w: number, color: string, pts: P[], close = false) {
 // ---- parts
 
 function legParts(s: Skel, near: boolean, p: Pose, heelLift: number): [Path2D, string][] {
-  const hip = near ? add(s.pelvis, [3, 0]) : add(s.pelvis, [-4, 1]);
+  const hip = near ? s.hipF : s.hipB;
   const knee = near ? s.kneeF : s.kneeB;
   const ankle = near ? s.ankleF : s.ankleB;
   const footAng = (near ? s.footF : s.footB) - heelLift;
@@ -326,20 +346,22 @@ function legParts(s: Skel, near: boolean, p: Pose, heelLift: number): [Path2D, s
   // the shoe: heel behind the ankle, toe ahead, the sole flat in the foot's own frame
   const fd = dir(90 + footAng); // the foot's forward
   const upv = perp(fd); // its up
-  const heel = add(add(ankle, mul(fd, -B.heel)), mul(upv, -B.ankle + 2));
-  const toe = add(add(ankle, mul(fd, B.toe)), mul(upv, -B.ankle + 4));
+  // seen from the front in a turn's middle the foot is short
+  const fs = 1 - 0.6 * Math.abs(clamp(p.front, -1, 1));
+  const heel = add(add(ankle, mul(fd, -B.heel * fs)), mul(upv, -B.ankle + 2));
+  const toe = add(add(ankle, mul(fd, B.toe * fs)), mul(upv, -B.ankle + 4));
   const shoe = new Path2D();
   closedCurve(
     shoe,
     [
       add(heel, mul(upv, 2)),
-      add(add(heel, mul(fd, 6)), mul(upv, -1.5)),
-      add(add(toe, mul(fd, -10)), mul(upv, -1.5)),
+      add(add(heel, mul(fd, 6 * fs)), mul(upv, -1.5)),
+      add(add(toe, mul(fd, -10 * fs)), mul(upv, -1.5)),
       add(toe, mul(upv, 3)),
-      add(add(toe, mul(fd, -14)), mul(upv, 14)),
-      add(add(ankle, mul(fd, 4)), mul(upv, 9)),
-      add(add(ankle, mul(fd, -8)), mul(upv, 10)),
-      add(add(heel, mul(fd, -1)), mul(upv, 10)),
+      add(add(toe, mul(fd, -14 * fs)), mul(upv, 14)),
+      add(add(ankle, mul(fd, 4 * fs)), mul(upv, 9)),
+      add(add(ankle, mul(fd, -8 * fs)), mul(upv, 10)),
+      add(add(heel, mul(fd, -1 * fs)), mul(upv, 10)),
     ],
     0.45,
   );
@@ -352,18 +374,19 @@ function legParts(s: Skel, near: boolean, p: Pose, heelLift: number): [Path2D, s
   ];
 }
 
-function shoeDetail(ctx: Ctx, ink: Ink, s: Skel, near: boolean, heelLift: number) {
+function shoeDetail(ctx: Ctx, ink: Ink, s: Skel, near: boolean, heelLift: number, front = 0) {
   const ankle = near ? s.ankleF : s.ankleB;
   const footAng = (near ? s.footF : s.footB) - heelLift;
   const fd = dir(90 + footAng);
   const upv = perp(fd);
-  const a = add(add(ankle, mul(fd, -BODY.heel + 3)), mul(upv, -BODY.ankle + 5.5));
-  const b = add(add(ankle, mul(fd, BODY.toe - 6)), mul(upv, -BODY.ankle + 6.5));
+  const fs = 1 - 0.6 * Math.abs(clamp(front, -1, 1));
+  const a = add(add(ankle, mul(fd, (-BODY.heel + 3) * fs)), mul(upv, -BODY.ankle + 5.5));
+  const b = add(add(ankle, mul(fd, (BODY.toe - 6) * fs)), mul(upv, -BODY.ankle + 6.5));
   line(ctx, ink.fine, C.sole, [a, b]);
 }
 
 function armParts(s: Skel, near: boolean, p: Pose): [Path2D, string][] {
-  const sh = near ? s.shoulder : s.shoulderB;
+  const sh = near ? s.shoulderF : s.shoulderB;
   const el = near ? s.elbowF : s.elbowB;
   const ha = near ? s.handF : s.handB;
   const skin = near ? C.skin : C.skinShade;
@@ -417,7 +440,8 @@ function torsoParts(s: Skel, p: Pose): [Path2D, string][] {
   const waist = new Path2D();
   const w0 = add(s.pelvis, mul(sp, -6));
   const w1 = add(s.pelvis, mul(sp, 16));
-  closedCurve(waist, [add(w0, mul(fw, 21)), add(w1, mul(fw, 22)), add(w1, mul(fw, -23)), add(w0, mul(fw, -22)), add(add(w0, mul(sp, -10)), mul(fw, -4)), add(add(w0, mul(sp, -10)), mul(fw, 6))], 0.5);
+  const af = Math.abs(clamp(p.front, -1, 1));
+  closedCurve(waist, [add(w0, mul(fw, 21)), add(w1, mul(fw, 22)), add(w1, mul(fw, -23 + af)), add(w0, mul(fw, -22 + af)), add(add(w0, mul(sp, -10)), mul(fw, -4 - af)), add(add(w0, mul(sp, -10)), mul(fw, 6 - af))], 0.5);
   const neck = new Path2D();
   capsule(neck, add(s.shoulder, mul(sp, -4)), add(s.neck, mul(dir(180 - s.headAng), B.neck)), 8.5, 8);
   return [
@@ -435,9 +459,11 @@ function torsoDetail(ctx: Ctx, ink: Ink, s: Skel, p: Pose) {
   const c = add(s.pelvis, mul(sp, BODY.torso * 0.985));
   // a V-ish collar line on the chest's front
   ctx.beginPath();
-  const a = add(c, mul(fw, 6 + 6 * p.twist));
-  const b = add(add(c, mul(sp, -13)), mul(fw, 12 + 6 * p.twist));
-  const d = add(add(c, mul(fw, 19)), mul(sp, -2));
+  // a turn's middle (square to the viewer): a V at the chest's middle
+  const af = Math.abs(clamp(p.front, -1, 1));
+  const a = add(c, mul(fw, lerp(6 + 6 * p.twist, -10, af)));
+  const b = add(add(c, mul(sp, -13)), mul(fw, lerp(12 + 6 * p.twist, 0, af)));
+  const d = add(add(c, mul(fw, lerp(19, 10, af))), mul(sp, -2));
   ctx.moveTo(a[0], a[1]);
   ctx.quadraticCurveTo(b[0], b[1], d[0], d[1]);
   ctx.strokeStyle = C.ink;
@@ -454,10 +480,14 @@ function headDraw(ctx: Ctx, ink: Ink, s: Skel, p: Pose, gaze: { yaw: number; pit
   const sy = Math.sin(ya);
   const side = sy >= 0 ? 1 : -1; // the side the face is on
   const back = -side;
+  // (r4) the same, continuous through the front view, for what would otherwise jump when the face passes square to
+  // the viewer (a turn, or the head following the pointer past him): sc the side, prof how far toward profile
+  const sc = clamp(sy / 0.3, -1, 1);
+  const prof = smooth(Math.abs(sy) / 0.5);
   const pitch = clamp(gaze.pitch, -1, 1);
   ctx.save();
   ctx.translate(hc[0], hc[1]);
-  ctx.rotate(-(s.headAng + pitch * 6) * R);
+  ctx.rotate(-(s.headAng + pitch * PITCH_DEG) * R);
   const rx = r * 0.92;
   const ry = r * 1.05;
   // a point on the head at angle a round it (0 square to the viewer) and height v (-1 chin .. 1 crown): its place and
@@ -484,11 +514,11 @@ function headDraw(ctx: Ctx, ink: Ink, s: Skel, p: Pose, gaze: { yaw: number; pit
     }
     closedCurve(headPath, pts, 0.5);
   }
-  // the hair's volume over the crown and the back, a little proud of the skull
+  // the hair's volume over the crown and the back, a little proud of the skull; seen from the front, a cap over the
+  // crown (the two blend, so the face passing square to the viewer moves the hair instead of flipping it)
   const tuft = new Path2D();
-  closedCurve(
-    tuft,
-    [
+  {
+    const profile: P[] = [
       [side * rx * 0.55, ry * 0.62],
       [side * rx * 0.1, ry + 4],
       [back * rx * 0.62, ry * 0.9],
@@ -496,27 +526,38 @@ function headDraw(ctx: Ctx, ink: Ink, s: Skel, p: Pose, gaze: { yaw: number; pit
       [back * (rx + 1.5), -ry * 0.28],
       [back * rx * 0.55, -ry * 0.1],
       [back * rx * 0.1, ry * 0.4],
-    ],
-    0.5,
-  );
-  // the ear: at 100 degrees from the face, on the side away from it
+    ];
+    const cap: P[] = [
+      [side * (rx + 2.5), ry * 0.25],
+      [side * rx * 0.72, ry * 0.82],
+      [0, ry + 4.5],
+      [back * rx * 0.72, ry * 0.82],
+      [back * (rx + 2.5), ry * 0.25],
+      [back * rx * 0.6, ry * 0.42],
+      [side * rx * 0.6, ry * 0.42],
+    ];
+    closedCurve(
+      tuft,
+      profile.map((q, i) => [lerp(cap[i][0], q[0], prof), lerp(cap[i][1], q[1], prof)] as P),
+      0.5,
+    );
+  }
+  // the ears: at 100 degrees either side of the face, each drawn while it is on the near half (one in profile, both
+  // seen from the front)
   const earA = ya - side * 100 * R;
   const ear = on(earA, -0.08);
-  const earVis = ear[2] > -0.35;
-  const earPath = new Path2D();
-  const ew = 5 + 2.5 * Math.abs(Math.cos(earA));
-  earPath.ellipse(ear[0], ear[1], ew, 9.8, 0, 0, Math.PI * 2);
+  const ears = [earA, ya + side * 100 * R].map((a) => ({ a, at: on(a, -0.08), w: 5 + 2.5 * Math.abs(Math.cos(a)) })).filter((e) => e.at[2] > -0.35);
   // the nose on the face's line, standing off the outline as the face turns to profile
   const nose = on(ya, -0.12);
   const out = Math.abs(sy);
   // a hook: down the bridge and round the tip, open toward the far cheek; past three-quarters it stands off the outline
   const nosePath = new Path2D();
   {
-    const nx = nose[0] + side * out * 5;
+    const nx = nose[0] + sc * out * 5;
     const ny = nose[1];
-    nosePath.moveTo(nx - side * 1.5, ny + 9);
-    nosePath.quadraticCurveTo(nx + side * (3 + out * 4), ny - 1, nx + side * (1 + out * 3), ny - 4.5);
-    nosePath.quadraticCurveTo(nx - side * 1, ny - 6.5, nx - side * 3.5, ny - 4);
+    nosePath.moveTo(nx - sc * 1.5, ny + 9);
+    nosePath.quadraticCurveTo(nx + sc * (3 + out * 4), ny - 1, nx + sc * (1 + out * 3), ny - 4.5);
+    nosePath.quadraticCurveTo(nx - sc * 1, ny - 6.5, nx - sc * 3.5, ny - 4);
   }
   // skull and hair's volume as one form
   group(ctx, ink, [
@@ -531,12 +572,13 @@ function headDraw(ctx: Ctx, ink: Ink, s: Skel, p: Pose, gaze: { yaw: number; pit
   ctx.fillStyle = C.hair;
   ctx.fillRect(-rx - 6, bandHi - 1, rx * 2 + 12, ry + 10);
   {
+    // behind the ear to the nape, narrowing to nothing as the face comes square to the viewer
     const ex = ear[0];
     const hb = new Path2D();
-    hb.moveTo(ex + side * 3, bandLo + 1);
-    hb.quadraticCurveTo(ex + side * 7, 2, ex + side * 2, -10);
-    hb.quadraticCurveTo(ex - back * 0 + back * 4, -ry * 0.55, back * (rx + 2), -ry * 0.5);
-    hb.lineTo(back * (rx + 8), bandHi + 4);
+    hb.moveTo(ex + sc * 3, bandLo + 1);
+    hb.quadraticCurveTo(ex + sc * 7, 2, ex + sc * 2, -10);
+    hb.quadraticCurveTo(ex - sc * 4, -ry * 0.55, lerp(ex, -sc * (rx + 2), prof), -ry * 0.5);
+    hb.lineTo(lerp(ex, -sc * (rx + 8), prof), bandHi + 4);
     hb.closePath();
     ctx.fill(hb);
   }
@@ -557,40 +599,49 @@ function headDraw(ctx: Ctx, ink: Ink, s: Skel, p: Pose, gaze: { yaw: number; pit
   ctx.strokeStyle = C.ink;
   ctx.lineWidth = ink.w;
   ctx.stroke(headPath);
-  if (earVis) {
+  for (const e of ears) {
+    const earPath = new Path2D();
+    earPath.ellipse(e.at[0], e.at[1], e.w, 9.8, 0, 0, Math.PI * 2);
     group(ctx, ink, [[earPath, C.skin]]);
+    // the inner fold, open toward the face
+    const toFace = e.at[0] <= 0 ? 1 : -1;
     ctx.beginPath();
-    ctx.ellipse(ear[0] + side * 1.2, ear[1], ew * 0.42, 5, 0, -Math.PI * 0.5, Math.PI * 0.5, side < 0);
+    ctx.ellipse(e.at[0] + toFace * 1.2, e.at[1], e.w * 0.42, 5, 0, -Math.PI * 0.5, Math.PI * 0.5, toFace < 0);
     ctx.strokeStyle = C.skinShade;
     ctx.lineWidth = ink.fine * 1.2;
     ctx.stroke();
   }
-  // the eyes: two dots round the face's line at +-26 degrees, each drawn while it faces the viewer. Each sits in a
-  // socket (not drawn) it moves inside toward what he looks at; the upper lid comes down over the socket.
+  // the eyes (r4): a small white round each pupil, so where he looks reads at tile size (the pupil sits against the
+  // white's edge toward what he looks at, the white showing on the other side). No ring round the white, which read as
+  // glasses: the upper lid's line gives the eye its shape. Two, round the face's line at +-26 degrees, each drawn while
+  // it faces the viewer; the upper lid comes down over the white.
   const look = gaze.look;
-  const lids = clamp01(p.lids);
+  // looking up, the lids lift with the eyes (under heavy lids it read as an eye-roll)
+  const lids = clamp01(p.lids - Math.max(0, -pitch) * 0.3);
   for (const k of [-1, 1]) {
     const ea = ya + k * 26 * R;
     const e = on(ea, 0.02);
     if (e[2] < 0.12) continue;
     const fore = clamp01((e[2] - 0.12) / 0.5);
-    const sw = 5.6 * (0.55 + 0.45 * e[2]);
-    const sh = 6.2;
+    const sw = 6.4 * (0.5 + 0.5 * e[2]); // the white's half-width, narrower as it turns away
+    const sh = 6.0;
     const ex = e[0];
     const ey = e[1] - pitch * 2.2;
-    let lx = sy * 1.6;
-    let ly = -pitch * 1.8;
-    if (look) {
-      const v = norm(sub(look, [ex, ey]));
-      lx = v[0] * 2.4;
-      ly = v[1] * 2.2;
-    }
-    const socket = new Path2D();
-    socket.ellipse(ex, ey, sw, sh, 0, 0, Math.PI * 2);
+    // the pupil: a dot, against the white's edge toward the look (the head's own frame, y up)
+    const pr = 3.4 * (sw / 6.4) + 0.4;
+    const pv = 3.9;
+    let v: P = [sy * 0.6, -pitch * 0.6];
+    if (look) v = norm(sub(look, [ex, ey]));
+    const lx = v[0] * Math.max(0, sw - pr * 0.8);
+    const ly = v[1] * (sh - pv * 0.75);
+    const white = new Path2D();
+    white.ellipse(ex, ey, sw, sh, 0, 0, Math.PI * 2);
     ctx.save();
-    ctx.clip(socket);
+    ctx.fillStyle = C.eyeWhite;
+    ctx.fill(white);
+    ctx.clip(white);
     ctx.beginPath();
-    ctx.ellipse(ex + lx * (sw / 5.6), ey + ly, 3.5 * (sw / 5.6), 4.4, 0, 0, Math.PI * 2);
+    ctx.ellipse(ex + lx, ey + ly, pr, pv, 0, 0, Math.PI * 2);
     ctx.fillStyle = C.ink;
     ctx.fill();
     const top = ey + sh;
@@ -602,16 +653,18 @@ function headDraw(ctx: Ctx, ink: Ink, s: Skel, p: Pose, gaze: { yaw: number; pit
       ctx.fill();
     }
     ctx.restore();
-    // the lid's edge: a short heavy line while the lid is down
-    if (lids > 0.12) {
-      ctx.beginPath();
-      ctx.moveTo(ex - sw * 0.95 - 0.5, yl + 0.6);
-      ctx.quadraticCurveTo(ex, yl - 1.4, ex + sw * 0.95 + 0.5, yl + 0.6);
-      ctx.strokeStyle = C.ink;
-      ctx.lineWidth = ink.fine * 1.6;
-      ctx.lineCap = 'round';
-      ctx.stroke();
-    }
+    // the upper lid's line, always: along the white's top, or the lid's edge where it is down
+    // open, it arches along the white's top; as the lid comes down its edge sags a little, as a lid over a ball does
+    ctx.beginPath();
+    const kl = smooth((lids - 0.04) / 0.16);
+    const yEnd = lerp(top - 3.2, yl + 0.6, kl);
+    const yMid = lerp(top + 1.8, yl - 1.4, kl);
+    ctx.moveTo(ex - sw - 0.8, yEnd);
+    ctx.quadraticCurveTo(ex, yMid, ex + sw + 0.8, yEnd);
+    ctx.strokeStyle = C.ink;
+    ctx.lineWidth = ink.fine * 1.7;
+    ctx.lineCap = 'round';
+    ctx.stroke();
     // the brow
     const by = ey + sh + 4.5 + p.brows * 3;
     ctx.beginPath();
@@ -629,7 +682,7 @@ function headDraw(ctx: Ctx, ink: Ink, s: Skel, p: Pose, gaze: { yaw: number; pit
   ctx.stroke(nosePath);
   // a cheek, warm, on the side toward us
   {
-    const ck = on(ya - side * 22 * R, -0.36);
+    const ck = on(ya - sc * 22 * R, -0.36);
     if (ck[2] > 0.3) {
       ctx.beginPath();
       ctx.ellipse(ck[0], ck[1], 6, 3.4, 0, 0, Math.PI * 2);
@@ -931,7 +984,7 @@ export function drawFigure(ctx: Ctx, ink: Ink, ax: number, f: 1 | -1, p: Pose, g
     const lx = (gaze.at[0] - ax) * f;
     const ly = FLOOR - gaze.at[1];
     const d = sub([lx, ly], s.head);
-    const a = (s.headAng + clamp(gaze.pitch, -1, 1) * 7) * R;
+    const a = (s.headAng + clamp(gaze.pitch, -1, 1) * PITCH_DEG) * R;
     // rotate by +a (the head is drawn rotated by -a)
     look = [d[0] * Math.cos(a) - d[1] * Math.sin(a), d[0] * Math.sin(a) + d[1] * Math.cos(a)];
   }
@@ -941,11 +994,11 @@ export function drawFigure(ctx: Ctx, ink: Ink, ax: number, f: 1 | -1, p: Pose, g
   if (p.rBack > 0.5) racketDraw(ctx, ink, s);
   group(ctx, ink, armParts(s, false, p));
   group(ctx, ink, legParts(s, false, p, heelB));
-  shoeDetail(ctx, ink, s, false, heelB);
+  shoeDetail(ctx, ink, s, false, heelB, p.front);
   group(ctx, ink, torsoParts(s, p));
   torsoDetail(ctx, ink, s, p);
   group(ctx, ink, legParts(s, true, p, 0));
-  shoeDetail(ctx, ink, s, true, 0);
+  shoeDetail(ctx, ink, s, true, 0, p.front);
   if (p.lap > 0.5 && p.rBack <= 0.5) racketDraw(ctx, ink, s);
   if (p.behind > 0.5) {
     group(ctx, ink, armParts(s, true, p));
