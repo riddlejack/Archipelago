@@ -302,7 +302,12 @@ export function audioTimeOf(ctx: BaseAudioContext, pagePerf: number, perfNow = p
 /** The eye from the islands page's handle (engine.ts pose(): the eye and the heading, degrees), into `e`; false
  *  without an island. */
 type Pose = { eye: [number, number, number]; heading: number };
+/** While an island's intro film plays, the ear is the film's camera (November 6: islands.ts sets it from the zones'
+ *  field, its flight at the film's progress), so the flight is heard from where it is; null otherwise. */
+let earOverride: ((e: Ear) => boolean) | null = null;
+export function overrideEar(fn: ((e: Ear) => boolean) | null): void { earOverride = fn; }
 export function earFromIsland(e: Ear): boolean {
+  if (earOverride && earOverride(e)) return true;
   const h = (window as unknown as { __island?: { handle?: { pose?: () => Pose | null } | null } }).__island?.handle;
   const p = h?.pose?.();
   if (!p) return false;
