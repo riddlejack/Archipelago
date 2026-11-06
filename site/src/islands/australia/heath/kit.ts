@@ -17,7 +17,7 @@ import { createPlants, leeYaw, placeFromRecords, warmLibrary, type LibrarySpec, 
 import type { IslandContext } from '../../types';
 import { CLOSED_FROM, KIND, PLANT, TUFT, ramp, type KeepOff, type Plants } from './field';
 import { HEATH_LIBRARY, TALL, speciesAt } from './species';
-import { shoulderOf } from '../cliff/bank';
+import { hisForeground, shoulderOf } from '../cliff/bank';
 
 export interface HeathKit {
   plants: KitPlants;
@@ -155,6 +155,7 @@ export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unk
   const A = bankIn?.asked ?? [];
   const nA = Math.floor(A.length / 5);
   const bankTall = shoulderOf(q) === 'open' ? 1 : BANK_TALL;
+  const lookoutCut = q.get('cut') !== 'near';
   const feet = new BankFeet(A, nA);
   const bankRecords: PlantRecord[] = [];
   let bankTufts = 0, bankLip = 0;
@@ -176,7 +177,7 @@ export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unk
     } else {
       // (the lip of the clifftop: d 0, steep 1; with the shoulder (cliff/bank.ts) BANK_TALL as tall: on ground this
       // steep an upright crown shows only its downhill half, so the lip's 0.3 m read as twigs on the slope)
-      shrub(bankRecords, x, z, size, kind, own(x, z, 71), 0, 1, bankTall);
+      shrub(bankRecords, x, z, size, kind, own(x, z, 71), 0, 1, lookoutCut && hisForeground(x, z) ? 1 : bankTall);
     }
     // (and none carried more than 0.35 m downhill of its clump: a tuft or a split shrub's part spread past the lip)
     let kept = before;

@@ -32,7 +32,7 @@ import { CHUNK_M, FACE_LAB, FIELD, RANGE, chunkGeometry, chunksOf, field, occMap
 import * as heath from './heath';
 import { fbm, ramp } from './heath/field';
 import { cliffMaterial, loadTextures, type StainMap } from './cliff/material';
-import { bankBare, bareShare, bareTexture, shoulderOf } from './cliff/bank';
+import { bankBare, bareShare, bareTexture, hisForeground, shoulderOf } from './cliff/bank';
 
 export { stripBounce } from './cliff/bounce';
 
@@ -175,7 +175,7 @@ export async function build(ctx: IslandContext): Promise<void> {
     }
   }
   for (const c of collidersFor(cut)) colliders.push(c);
-  if (!flat) plants(ctx, walls, bare);
+  if (!flat) plants(ctx, walls, bare, cut === 'lookout' ? hisForeground : null);
   ctx.world.add(group);
   ctx.shadows.invalidate();
   report.chunks = live.length;
@@ -282,7 +282,7 @@ function stainTexture(meta: FaceMeta, buf: ArrayBuffer): StainMap | null {
  */
 const BANK_SEED = 20260317 + 880;
 type Plant = (c: IslandContext, p: [number, number, number], size: number, kind: string, ownSeed?: number) => number;
-function plants(ctx: IslandContext, walls: Wall[], bare: (Float32Array | null)[]): void {
+function plants(ctx: IslandContext, walls: Wall[], bare: (Float32Array | null)[], keepClear: ((x: number, z: number) => boolean) | null): void {
   const plant = (heath as unknown as Record<string, unknown>)['plant' + 'Clump'] as Plant | undefined;
   if (!plant || ctx.query.get('heath') === '0') return;
   const heathQ = ctx.query.get('heath') ?? 'kit';
@@ -368,7 +368,7 @@ function plants(ctx: IslandContext, walls: Wall[], bare: (Float32Array | null)[]
       }
     }
     if (B) {
-      const k = shoulderHeath(ctx, w, B, plant, inSlab);
+      const k = shoulderHeath(ctx, w, B, plant, inSlab, keepClear);
       count += k;
       heathCount += k;
     }
@@ -388,9 +388,9 @@ const SHOULDER_Y = 0.78;
  * heath, in patches; where it has slipped about one in four, larger, in loose drifts (with the stream's drifts above,
  * the slip's scattered shrubs), and the slip's upper metre and a half grown over as his slip's crest is. Every draw from the clump's own
  * place (and plantClump's own seed), so the clumps asked for before and after are the ones they were: the talus's
- * and the ledges' under his start view among them.
+ * and the ledges' under his start view among them. None in his frame's lower left (`keepClear`).
  */
-function shoulderHeath(ctx: IslandContext, w: Wall, B: Float32Array, plant: Plant, inSlab: (p: [number, number, number], m: number) => boolean): number {
+function shoulderHeath(ctx: IslandContext, w: Wall, B: Float32Array, plant: Plant, inSlab: (p: [number, number, number], m: number) => boolean, keepClear: ((x: number, z: number) => boolean) | null): number {
   const h = (a: number, b: number, k: number): number => {
     const v = Math.sin(a * 12.9898 + b * 78.233 + k * 37.719 + w.index * 5.31) * 43758.5453;
     return v - Math.floor(v);
@@ -416,6 +416,8 @@ function shoulderHeath(ctx: IslandContext, w: Wall, B: Float32Array, plant: Plan
       const q = pointAt(w, s, y);
       if (!q.inside || q.kind !== 2 || !inSlab(q.p, 1.5)) continue;
       const [x, z] = [q.p[0], q.p[2]];
+      // (his frame's lower left: cliff/bank.ts hisForeground)
+      if (keepClear?.(x, z)) continue;
       // a slipped bank's crest is grown over (his slip's upper edge is heath)
       const bb = b * (1 - 0.85 * ramp(hi - 1.9, hi - 0.7, y));
       // patches: the closed bank is not a carpet (noise at about 6 m)

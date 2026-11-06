@@ -38,7 +38,7 @@ const HAND = 8;
 const HOLD = 30;
 /** His eye (arrival.ts VANTAGE), and how near it the model puts no slip: the lookout's headland, where visitors stand
  *  and look down its walls, is heath to its brink as his cover's foreground (his own ledge) is. */
-const EYE: [number, number] = [361.547, -116.763];
+export const EYE: [number, number] = [361.547, -116.763];
 const HOLD_EYE: [number, number] = [140, 180];
 
 function ramp(a: number, b: number, v: number): number {
@@ -97,6 +97,25 @@ export function bankBare(w: Wall, mode: Shoulder, cut: 'lookout' | 'near'): Floa
   // nothing bare where the face relaxes onto the bake's wall at the cut planes (no plants there either)
   for (let s = 0; s < n; s++) out[s] *= 1 - ramp(0.2, 0.6, field(w, s, FIELD.fade));
   return out;
+}
+
+/** His frame's lower left on the lookout cut: the headland's brink 12 to 20 m ahead of him and left of his line of
+ *  sight (his cover's lower left is the beach below it; the closer heath there stood into the frame's corner). The
+ *  shoulder's own clumps are kept off it, the bank's stream clumps keep the lip's height there (heath/kit.ts), and the
+ *  lip's heath is grass there (heath.ts FOREGROUND, a clearing). */
+export const FACING: [number, number] = [-0.9555, 0.2949];
+/** The same as a heath clearing (field.ts Clearing): from his eye, 20 degrees left of his line of sight, 24 either
+ *  side, 26 m out: only grass. */
+export const FOREGROUND = { x: EYE[0], z: EYE[1], radius: 0, facing: [-0.797, 0.604] as [number, number], reach: 26, half: 0.42 };
+export function hisForeground(x: number, z: number): boolean {
+  const dx = x - EYE[0];
+  const dz = z - EYE[1];
+  const d = Math.hypot(dx, dz);
+  if (d > 26 || d < 1) return false;
+  const ahead = (dx * FACING[0] + dz * FACING[1]) / d;
+  // (left of his line of sight: his right vector is (-fz, fx))
+  const right = (dx * -FACING[1] + dz * FACING[0]) / d;
+  return ahead > 0.5 && right < 0.1;
 }
 
 /** The bare share as a texture for the material: a row per wall, a texel per station (red, 0..255). */
