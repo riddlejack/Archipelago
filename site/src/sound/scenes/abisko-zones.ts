@@ -55,7 +55,7 @@ export const TEAM = {
 export const AZ = {
   wind: 1, snow: 0.8,
   /** the pine's sough standing in full canopy, and the spread's reach (m) */
-  pine: 1.1, pineRings: [2, 4, 7, 11, 16, 23, 32], pineWays: 12,
+  pine: 1.6, pineRings: [2, 4, 7, 11, 16, 23, 32], pineWays: 12,
   high: 0.3,
   /** the snow's ground: its level by the ear's height over the snow, 1 at the start view's 2.9 m */
   snowH: 6, snowAt: 2.9,
