@@ -480,7 +480,12 @@ for (const name of names) {
   const f = (ENDING ? ENDINGS : FILMS)[name];
   if (!f) { console.error(`no film ${name}`); process.exit(2); }
   const extra = { ...(f.crf ? { crf: f.crf } : {}), ...(f.endQ ? { endQ: f.endQ } : {}) };
-  const meta = flag('no-capture') ? { ...JSON.parse(readFileSync(join(WORK, tagOf(name), 'meta.json'), 'utf8')), ...extra }
+  // (--sunset) --sun-pass A|B: that pass's frames only (the GPU's part, one short run under a capture lock), then
+  // --no-capture --sunset blends the two passes' frames and encodes, outside it
+  const pass = SUN ? opt('sun-pass', '') : '';
+  if (pass) { await capture(name, f, `-${pass}`); console.log(`${name}: sundown pass ${pass} captured`); continue; }
+  const readMeta = (d) => JSON.parse(readFileSync(join(WORK, d, 'meta.json'), 'utf8'));
+  const meta = flag('no-capture') ? { ...(SUN && existsSync(join(WORK, `${tagOf(name)}-B`, 'meta.json')) ? await blendSunset(name, readMeta(`${tagOf(name)}-A`), readMeta(`${tagOf(name)}-B`)) : readMeta(tagOf(name))), ...extra }
     : SUN && !PROBE ? { ...(await blendSunset(name, await capture(name, f, '-A'), await capture(name, f, '-B'))), ...extra } : await capture(name, f);
   if (PROBE) { console.log(`${name}: probe in ${join(WORK, tagOf(name), 'meta.json')}`); continue; }
   // --no-encode: the frames and meta.json only (the GPU's part, under the timing lock); --no-capture encodes them after
