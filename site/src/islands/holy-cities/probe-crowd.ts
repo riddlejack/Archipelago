@@ -129,7 +129,7 @@ import { AXIS_BEARING, SLAB, site } from './frame';
 import { buildFronds } from './fronds';
 import { Mesh, box, lathe, type V3 } from './geom';
 import { PLATFORM, groundY, standY } from './levels';
-import { ALTAR_A, dressClear, roofSeats } from './square-dress';
+import { ALTAR_A, TV_CAMERAS, dressClear, roofSeats } from './square-dress';
 import { OVAL } from './published';
 import { FOUNTAINS } from './square';
 import { MAP_BOLLARDS, MAP_LAMPS } from './square-map';
@@ -520,6 +520,14 @@ export function layout(people = 0, seed = 413): { who: Who[]; seats: number; sea
     if (!q.taken) continue;
     who.push(dress({ a: q.a, s: q.s, y: q.y, yaw: -Math.PI / 2, pose: 1 }));
     seated++;
+  }
+  // a camera operator behind each TV camera (square-dress.ts TV_CAMERAS), facing where it rests aimed: on the scaffold's
+  // platform and on the roof's riser (Jack, November 6: "I like the cameraman positions")
+  for (const k of TV_CAMERAS) {
+    const cx = wx(k.s), cz = wz(k.a), dx = k.rest[0] - cx, dz = k.rest[2] - cz, h = Math.hypot(dx, dz) || 1;
+    const px = cx - (dx / h) * 0.62, pz = cz - (dz / h) * 0.62;
+    who.push(dress({ a: pz - WORLD_Z0, s: WORLD_X0 - px, y: k.floor, yaw: Math.atan2(dx, dz), pose: 0, stance: 'rest', holds: 0, wave: [-1e4, 0, 0, 2] }));
+    standing++;
   }
   return { who, seats: seats.length + roof.length, seated, standing, clergy, phones };
 }
