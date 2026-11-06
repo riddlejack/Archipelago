@@ -52,8 +52,9 @@ const STOP_PX = 16;
 const NIGHT: Lch = [0.175, 0.042, 262];
 // The room's sand beside the photographs (Jack, November 6, of the side sand: "the sand here is too light. It's not
 // yellow enough"; his bar is his own dune photographs, DSC_5104 and DSC_5106, lit faces oklch 0.70-0.74 0.10 69-72).
-// ?sidesand=gold (default): a lit dune's yellow taken a little light, so the photographs keep a quiet ground;
-// ?sidesand=honey: nearer the photographs' own lit sand; ?sidesand=pale: as before (0.865 0.05 72, near white).
+// ?sidesand=honey (the default since November 6, Jack's pick): nearer the photographs' own lit sand;
+// ?sidesand=gold: a lit dune's yellow taken a little light, so the photographs keep a quieter ground;
+// ?sidesand=pale: as before (0.865 0.05 72, near white).
 // lo/hi: the lightness a photograph's edge may pull the ground to; c: its most chroma; keep: how much of the sand's
 // own hue stays under a photograph's edge colour (so the sand stays yellow beside a pale sky).
 const SIDE_SANDS = {
@@ -62,7 +63,7 @@ const SIDE_SANDS = {
   pale: { g: [0.865, 0.05, 72] as Lch, lo: 0.85, hi: 0.935, c: 0.065, keep: 0 },
 };
 const sideKey = new URLSearchParams(location.search).get('sidesand');
-const SIDE = SIDE_SANDS[sideKey === 'honey' || sideKey === 'pale' ? sideKey : 'gold'];
+const SIDE = SIDE_SANDS[sideKey === 'gold' || sideKey === 'pale' ? sideKey : 'honey'];
 const SAND: Lch = SIDE.g;
 const SEA: Lch = [0.255, 0.068, 247];
 

@@ -84,7 +84,7 @@ function* bakeNoise(out: Float32Array): Generator<void, void, void> {
 interface Box { x0: number; y0: number; x1: number; y1: number }
 
 const qs = new URLSearchParams(location.search);
-/** the room's sand beside the photographs is yellow (_ground.ts: ?sidesand=gold, the default, or honey), not pale */
+/** the room's sand beside the photographs is yellow (_ground.ts: ?sidesand=honey, the default, or gold), not pale */
 const SIDE_YELLOW = qs.get('sidesand') !== 'pale';
 const room = document.querySelector<HTMLElement>('.room[data-room="sand-to-sea"]');
 const morocco = room?.querySelector<HTMLElement>('section#morocco') ?? null;
