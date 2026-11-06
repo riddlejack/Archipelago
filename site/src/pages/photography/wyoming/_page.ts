@@ -30,6 +30,10 @@ const AIR_BLUR = 16, AIR_VEIL = 0.2;
 /** (site-jjr) water deeper than this (m) under the rail's words' column is the river's open water: the air comes in
  *  where it shallows past it toward the bar, and ends AIR_PAST px past the last wet row (the trail holds from there) */
 const AIR_DEEP = 1.2, AIR_PAST = 90;
+/** (site-jjr) the air is whole this far (px) above where the water shallows past AIR_DEEP: at 2000 x 1200 the top block
+ *  ("Wyoming", the way back) stood in its fade at scroll 1,500 and fell to 2.4 to 3.3:1 (the lead's sweep); over the deep
+ *  water above, the veiled blur holds the dark ink by itself. ?railairLead= */
+const AIR_LEAD = 240;
 /** how long the caption must name a photograph before the sun path goes to its hour, ms */
 const SETTLE_MS = 450;
 /** (site-t3z) the fire's cue under its foot, CSS px: the ring's front (0.8 m x 100 px/m x sin 45°, 57 px) and a gap */
@@ -387,7 +391,7 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
         }
         if (Number.isFinite(y0) && Number.isFinite(y1) && y1 > y0) {
           const n = (k: string, d: number): number => (q.has(k) && Number.isFinite(Number(q.get(k))) ? Number(q.get(k)) : d);
-          air = mountAir({ from: y0, to: y1 + AIR_PAST, right: railW, parent: root.parentElement, before: root, blur: n('railairBlur', AIR_BLUR), veil: n('railairVeil', AIR_VEIL) });
+          air = mountAir({ from: Math.max(0, y0 - n('railairLead', AIR_LEAD)), to: y1 + AIR_PAST, right: railW, parent: root.parentElement, before: root, blur: n('railairBlur', AIR_BLUR), veil: n('railairVeil', AIR_VEIL) });
           Object.assign(window as unknown as Record<string, unknown>, { __wyAir: { top: air.top, full: air.full, end: air.end, foot: air.foot } });
         }
       }
