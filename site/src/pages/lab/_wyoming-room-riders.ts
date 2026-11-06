@@ -189,7 +189,7 @@ type TrailAt = (y: number) => { xl: number; xr: number; on: number };
  *  ride's lowest photograph by the track (by its left edge, inside its height), up the track's middle, and in under the
  *  photograph over the ride's head by its left edge. With the canvas's columns: from 110 px left of the line to the
  *  photographs' left edge (anything of a horse past it is under a photograph). Null where there is no track there. */
-function trackLine(rideEl: HTMLElement, trailAt: TrailAt | undefined): { pts: [number, number][]; x0: number; x1: number; top: number; bot: number } | null {
+function trackLine(rideEl: HTMLElement, trailAt: TrailAt | undefined): { pts: [number, number][]; x0: number; x1: number; hi: number; top: number; bot: number } | null {
   const ride = document.getElementById('ride');
   if (!ride || !trailAt) return null;
   const base = rideEl.getBoundingClientRect(), R = ride.getBoundingClientRect();
@@ -225,9 +225,9 @@ function trackLine(rideEl: HTMLElement, trailAt: TrailAt | undefined): { pts: [n
   // in under the photograph over the ride's head: up the track, then right across its edge
   const E: [number, number] = [above.l + 130, above.b - Math.min(330, above.h - 110)];
   for (let i = 0; i <= 24; i++) { const u = i / 24, e = u * u, y = y2 + (E[1] - y2) * u; pts.push([mid(y) + (E[0] - mid(y)) * e, y]); }
-  let lo = Infinity;
-  for (const [x, y] of pts) if (y < y1 && y > y2) lo = Math.min(lo, x);
-  return { pts, x0: Math.max(0, Math.floor(lo - 110)), x1: Math.ceil(edge), top: E[1], bot: S[1] };
+  let lo = Infinity, hi = 0;
+  for (const [x, y] of pts) if (y < y1 && y > y2) { lo = Math.min(lo, x); hi = Math.max(hi, x); }
+  return { pts, x0: Math.max(0, Math.floor(lo - 110)), x1: Math.ceil(edge), hi, top: E[1], bot: S[1] };
 }
 
 export function mountFamily(o: FamilyOptions): Family | null {
@@ -258,12 +258,21 @@ export function mountFamily(o: FamilyOptions): Family | null {
   // ---- the path, page px in the strips' frame
   const line = W >= 960 && q.get('famWhere') !== 'stretch' ? trackLine(rideEl, room.trailAt) : null;
   const TRACK = !!line;
+  // the sun at his minute (the island's): from the ground toward it, in this frame (the island's world axes: x north,
+  // z east), and where it lays the shadow of a point 2.4 m up (a hat): north (the page's right) and east (down it)
+  const sd = ctx.sunDirection as Vector3;
+  const sun = new Vector3(sd.x, Math.max(0.15, sd.y), sd.z).normalize();
+  const offN = (-sun.x * 2.4) / sun.y, offE = (-sun.z * 2.4) / sun.y;
+  // (track) the file's reach on the page: at least TOPR and BOTR, more where a low sun lays the shadows further
+  const topR = Math.max(TOPR, 215 + Math.max(0, -offE) * ppm * sinP), botR = Math.max(BOTR, 150 + Math.max(0, offE) * ppm * sinP * 0.6);
   let pathPx: [number, number][];
   let cx0: number, cw: number, ch: number, cyFix = 0;
   if (line) {
     pathPx = line.pts;
-    cx0 = line.x0; cw = line.x1 - line.x0;
-    ch = Math.ceil((COUNT - 1) * SPACING * ppm * sinP + TOPR + BOTR + SLACK);
+    // (and on right past the photographs' edge where a shadow on the track would reach further: under a photograph
+    // it is hidden, in an open stretch it lies on the sage)
+    cx0 = line.x0; cw = Math.max(line.x1, Math.ceil(line.hi + 45 + Math.max(0, offN) * ppm)) - line.x0;
+    ch = Math.ceil((COUNT - 1) * SPACING * ppm * sinP + topR + botR + SLACK);
   } else {
     // (stretch, as before) up the column from under the photograph below to under the row above, a gentle bend
     // west-north-west; clear of the title's box by a horse's width
@@ -368,9 +377,6 @@ export function mountFamily(o: FamilyOptions): Family | null {
   };
   lens();
 
-  // the sun at his minute (the island's): from the ground toward it, in this frame (the island's world axes)
-  const sd = ctx.sunDirection as Vector3;
-  const sun = new Vector3(sd.x, Math.max(0.15, sd.y), sd.z).normalize();
   const sunReal = vec3(sun.z, sun.x, sun.y); // (east, north, up), as the materials' normals are
   const U = {
     sunE: uniform(new Vector3(...SUN_E).multiplyScalar(num('famSun', 1))),
@@ -642,7 +648,7 @@ struct U { off: vec2f, lim: vec2f };
       if (r.s <= -2.5 || r.s >= LP + 2.5) continue;
       at(r.s, p0);
       const py = p0[1] * ppm * sinP;
-      a = Math.min(a, py - TOPR); b = Math.max(b, py + BOTR);
+      a = Math.min(a, py - topR); b = Math.max(b, py + botR);
     }
     return a < b ? [a, b] : null;
   };
@@ -804,9 +810,9 @@ struct U { off: vec2f, lim: vec2f };
     if (!overPath(wt)) return;
     if ((kind === 'scroll' || kind === 'still') && met && t - lastNear < REST) return;
     if (kind === 'cut' || reduce) putS(sAtY(wt + 0.3 * H()));
-    else if (dir >= 0 || kind === 'mount' || kind === 'still') putS(sAtY(wt + H() + 24 + TOPR));
+    else if (dir >= 0 || kind === 'mount' || kind === 'still') putS(sAtY(wt + H() + 24 + topR));
     else {
-      const sl = sAtY(wt - 24 - BOTR);
+      const sl = sAtY(wt - 24 - botR);
       if (sl > LP) return;
       putS(sl + (COUNT - 1) * SPACING);
     }
