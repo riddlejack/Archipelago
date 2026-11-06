@@ -62,7 +62,12 @@ function takesOf(c: BaseAudioContext, b: AudioBuffer, table: TakeTable): { kind:
 
 interface Voice { bird: number; src: AudioBufferSourceNode; g: GainNode; lp: BiquadFilterNode; pan: StereoPannerNode; end: number; kind: string }
 
-export function mallorcaGulls(m: Mix, given: { calls?: AudioBuffer | null; wings?: AudioBuffer | null } = {}): IslandSound & { ready: Promise<void> } {
+/** Another island's gulls on the same flight (November 6, sound-islands, site-uzig: Australia's silver gulls): their
+ *  own calls (a take table; a kind the table lacks is played from any of its takes) and pitch. */
+export interface GullVoice { calls: { file: string; takes: TakeTable }; rate: number }
+const MALLORCA_VOICE: GullVoice = { calls: GULL_CALLS, rate: GULLS.rate };
+
+export function mallorcaGulls(m: Mix, given: { calls?: AudioBuffer | null; wings?: AudioBuffer | null } = {}, voice: GullVoice = MALLORCA_VOICE): IslandSound & { ready: Promise<void> } {
   const c = m.ctx;
   // (the shell as emitters.ts's: an output under the island's level, a tick ten times a second off the frame; its
   // voices follow their birds, which the space's one-shots do not)
@@ -82,7 +87,8 @@ export function mallorcaGulls(m: Mix, given: { calls?: AudioBuffer | null; wings
   let birdsN = 5;
   const gap = () => birdsN * GULLS.every * rnd(GULLS.spread[0], GULLS.spread[1]);
   const pick = (kind: string) => {
-    const pool = calls.map((t, i) => [t, i] as const).filter(([t, i]) => t.kind === kind && i !== lastKind);
+    let pool = calls.map((t, i) => [t, i] as const).filter(([t, i]) => t.kind === kind && i !== lastKind);
+    if (!pool.length) pool = calls.map((t, i) => [t, i] as const).filter(([, i]) => i !== lastKind);
     const [t, i] = pool[Math.floor(Math.random() * pool.length)] ?? [calls[0], 0];
     lastKind = i;
     return t.buf;
@@ -103,7 +109,7 @@ export function mallorcaGulls(m: Mix, given: { calls?: AudioBuffer | null; wings
     const buf = pick(kind);
     const src = c.createBufferSource();
     src.buffer = buf;
-    src.playbackRate.value = GULLS.rate * (0.97 + 0.06 * Math.random());
+    src.playbackRate.value = voice.rate * (0.97 + 0.06 * Math.random());
     const lp = c.createBiquadFilter();
     lp.type = 'lowpass'; lp.Q.value = 0.5;
     const g = gainNode(c, 0), pan = c.createStereoPanner();
@@ -179,11 +185,11 @@ export function mallorcaGulls(m: Mix, given: { calls?: AudioBuffer | null; wings
     ticks++; sum += ms; worst = Math.max(worst, ms);
   };
   const ready = Promise.all([
-    given.calls !== undefined ? Promise.resolve(given.calls) : recording(c, GULL_CALLS.file),
+    given.calls !== undefined ? Promise.resolve(given.calls) : recording(c, voice.calls.file),
     given.wings !== undefined ? Promise.resolve(given.wings) : recording(c, GULL_BANK.file),
   ]).then(([cb, wb]) => {
     if (stopped) return;
-    calls = cb ? takesOf(c, cb, GULL_CALLS.takes) : [];
+    calls = cb ? takesOf(c, cb, voice.calls.takes) : [];
     wings = wb ? takesOf(c, wb, GULL_BANK.takes.filter(([k]) => k === 'wing')) : [];
     timer = window.setInterval(tick, 100);
   }).catch((err) => { console.warn('sound: Mallorca\'s gulls did not load', err); });
