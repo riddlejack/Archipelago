@@ -38,9 +38,10 @@ import { distantIce, iceCrack, whoosh, type CrackKind } from '../shots';
 import { prefetchTeamStart, teamStart } from '../team-start';
 import { ARRAKIS_FILES, ARRAKIS_SEA } from './arrakis';
 import { LAKE, SHORE } from './elevation';
-import { alongside } from './emitters';
+import { alongside, switchedOff } from './emitters';
 import { hallstattBoat } from './hallstatt-boat';
 import { hallstattZones } from './hallstatt-zones';
+import { mallorcaGulls } from './mallorca-gulls';
 import { mallorcaZones } from './mallorca-zones';
 import { vaticanZones } from './vatican-zones';
 import { australiaZones } from './australia-zones';
@@ -158,7 +159,8 @@ export function vaticanIsland(m: Mix, o: { chant?: AudioBuffer | null; crowd?: A
  *  elk (wyoming-emitters.ts). ?emitters=off leaves them out (the bed as before); ?emitters=solo, for the checks
  *  (tools/sound/emitters-check.mjs), plays them without the bed, so their own level can be measured. */
 const BEDS: Record<string, (m: Mix, env: SceneEnv) => IslandSound> = {
-  'sand-to-sea': (m, env) => zoned(env, 'sand-to-sea') ? mallorcaZones(m) : mallorcaIsland(m),
+  // (Mallorca's gulls call from where they fly, as emitters: mallorca-gulls.ts; ?gullcalls=0 leaves them out)
+  'sand-to-sea': (m, env) => withEmitters(env, () => zoned(env, 'sand-to-sea') ? mallorcaZones(m) : mallorcaIsland(m), () => (switchedOff(env.query, 'gullcalls') ? silent : mallorcaGulls(m))),
   abisko: (m, env) => abiskoIsland(m, (env.picks.abisko as IslandBedKind) ?? ISLANDS_DEFAULT.abisko),
   'high-places': (m, env) => withEmitters(env, () => zoned(env, 'high-places') ? hallstattZones(m, env) : hallstattIsland(m), () => hallstattBoat(m)),
   australia: (m, env) => zoned(env, 'australia') ? australiaZones(m) : australiaIsland(m),
@@ -171,6 +173,7 @@ const BEDS: Record<string, (m: Mix, env: SceneEnv) => IslandSound> = {
  *  its intro flight from the film's own camera, so FAR's distance is its own. */
 export const ZONED = new Set(['high-places', 'sand-to-sea', 'holy-cities', 'australia']);
 export const zoned = (env: SceneEnv, id: string) => ZONED.has(id) && !['off', '0'].includes(env.query.get('zones') ?? '');
+const silent: IslandSound = { set() {}, stop() {} };
 function withEmitters(env: SceneEnv, bed: () => IslandSound, things: () => IslandSound): IslandSound {
   const v = env.query.get('emitters');
   if (v === 'off' || v === '0') return bed();
