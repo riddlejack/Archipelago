@@ -271,6 +271,25 @@ export function mountEnding(api: EndingApi) {
   // picture goes down with the page).
   const TURN = q.get('endturn') !== '0' && !reduced;
   let turning = false;
+  // (site-d9i, November 6, 2026; TASTE) A FLING UP SKIPS THE TURN BACK. Going up off the ground's last window the turn
+  // back holds the page while it plays (2.2 s on its clock), and a fling's momentum is stopped dead under it: two
+  // up-flings from the colophon stood at the window's top for 1.5 to 2.5 s (the proxy, laptop). Jack: "You're stuck,
+  // held captive on the cover photo for a good solid second or two, even longer, 5 seconds plus"
+  // (2026-10-09-wyoming-room-review:67). So a scroll leaving the window upward faster than FLING px/s (a fling's;
+  // a wheel's notch or a slow drag is under 1,500) is not held: the finished picture goes down with the page and is
+  // put away once out of the window, as the way up was before the turn back (wyfilm-max); a slower scroll still gets
+  // the turn. The speed is the scroll's over its last events (at most 120 ms back). ?endfling=hold: the turn on every
+  // way up, as before; ?endfling=<px/s>: another threshold.
+  const FLING = q.get('endfling') === 'hold' ? Infinity : num('endfling', 2000);
+  let upY = window.scrollY, upT = performance.now(), upV = 0;
+  const upSpeed = (): number => {
+    const t = performance.now(), y = window.scrollY, dt = t - upT;
+    if (dt > 120) upV = 0;
+    else if (dt > 0) upV = Math.max(upV * 0.5, ((upY - y) / dt) * 1000);
+    upY = y; upT = t;
+    return upV;
+  };
+  const fstat = { flings: 0, turns: 0, lastV: 0 };
   const tiltBack = (id: number): Promise<void> => new Promise((res) => {
     const u0 = uOf(st.v), t0 = performance.now();
     let last = 0;
@@ -359,6 +378,7 @@ export function mountEnding(api: EndingApi) {
   };
   window.addEventListener('scroll', () => {
     askFilm();
+    const speedUp = upSpeed();
     if (NEW) {
       if (holding) return; // (held: the page is put back where it was; nothing moves)
       const y = window.scrollY, was = lastY, hit = reached();
@@ -373,7 +393,11 @@ export function mountEnding(api: EndingApi) {
       }
       // going up off the ground's last window: the tilt back (above)
       // (a film whose reversed file is not here yet: the picture goes down with the page, as before)
-      if (TURN && (st.phase === 'held' || st.phase === 'up') && (!st.film || film?.canBack()) && y < lastTop() - 2 && was >= lastTop() - 2) { void turnBack(); return; }
+      if (TURN && (st.phase === 'held' || st.phase === 'up') && (!st.film || film?.canBack()) && y < lastTop() - 2 && was >= lastTop() - 2) {
+        fstat.lastV = Math.round(speedUp);
+        if (speedUp <= FLING) { fstat.turns++; void turnBack(); return; }
+        fstat.flings++; // (site-d9i) a fling: no hold, the picture goes down with the page (below)
+      }
       if (st.phase === 'prep' || st.phase === 'back' || footSeen() || pastFoot()) return; // laid on the page: it goes with it, and plays on
       void away(++run); // the page has gone up off it
       return;
@@ -384,6 +408,6 @@ export function mountEnding(api: EndingApi) {
     else if (st.phase === 'leaving') slide(hit);
   }, { passive: true });
   askFilm();
-  Object.assign(st, { film: false, filmInfo: () => film?.info() ?? null, footTop: lastTop, play, leave, hold: hs, holding: () => holding, at: async (v: number) => { st.v = v; api.place(v); await api.drawOnce(); } });
+  Object.assign(st, { film: false, filmInfo: () => film?.info() ?? null, footTop: lastTop, play, leave, hold: hs, holding: () => holding, fling: fstat, at: async (v: number) => { st.v = v; api.place(v); await api.drawOnce(); } });
   return st;
 }
