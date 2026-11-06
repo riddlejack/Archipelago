@@ -36,7 +36,7 @@ export function emitters(ctx: BaseAudioContext, dest: AudioNode, name: string, l
   const space = createSpace(ctx, out, o);
   out.gain.setValueAtTime(0, ctx.currentTime);
   out.gain.setTargetAtTime(level, ctx.currentTime, 0.5);
-  let ticks = 0, sum = 0, worst = 0;
+  let ticks = 0, sum = 0, worst = 0, over2 = 0;
   listen(true);
   const tick = () => {
     const a = performance.now();
@@ -44,7 +44,7 @@ export function emitters(ctx: BaseAudioContext, dest: AudioNode, name: string, l
     set.tick(space, a);
     space.tick();
     const ms = performance.now() - a;
-    ticks++; sum += ms; worst = Math.max(worst, ms);
+    ticks++; sum += ms; worst = Math.max(worst, ms); if (ms > 2) over2++;
   };
   const ready = load().then((make) => {
     if (stopped) return;
@@ -55,7 +55,7 @@ export function emitters(ctx: BaseAudioContext, dest: AudioNode, name: string, l
   debug[name] = () => ({
     rows: space.rows().map((r) => ({ ...r, d: Math.round(r.d * 10) / 10, g: Math.round(r.g * 1e4) / 1e4 })),
     shots: space.shotsNow(),
-    cost: { ticks, meanMs: ticks ? Math.round((sum / ticks) * 1e4) / 1e4 : 0, worstMs: Math.round(worst * 1e3) / 1e3 },
+    cost: { ticks, meanMs: ticks ? Math.round((sum / ticks) * 1e4) / 1e4 : 0, worstMs: Math.round(worst * 1e3) / 1e3, over2 },
     level,
     ...(set?.state?.() ?? {}),
   });
