@@ -88,10 +88,22 @@ export const GULL_BANK: BankSpec = {
  *  past default-check's 3 dB. */
 export const GULL_SOUND = { chip: 1.19, chipAgain: 0.45, peck: 1.33, wing: 1.09, wingHard: 1.23, wet: 0.03 };
 
-/** The gull's sounds (the room, and a render handing its bank in). `pan` -1..1; `age` how long ago it happened (s). */
-export function gullSounds(m: Mix, given?: AudioBuffer | null) {
+/** The gull's call as it comes back in for more of the visitor's grain (November 6, 2026; Jack, the night before,
+ *  verbatim §10: "a little caw maybe as it comes back in when you throw more grain"): one short call as its return
+ *  glide comes into the window, only on a return the visitor's seed brought about (the room's rule: its own flights,
+ *  the cameo's and the fog's, stay silent, and so does the long call it gives standing, on its own clock). A
+ *  black-headed gull's (the silver gull's own genus, Chroicocephalus, the same harsh "kee-arr"), calling at the
+ *  Baltic's shore while it waited for almonds to be thrown (Fania_Katz, f/848876, CC0; CREDITS.md): four calls, its
+ *  shore's wind and waves high-passed and de-noised. `gain` on the fx bus, quieter and darker than near (the bird is
+ *  above the strip, coming down to it): a little over the coast's surf. */
+export const CAW_BANK: BankSpec = { file: 'australia-gull-caw-848876.m4a', takes: [['caw', 0.05, 0.47], ['caw', 0.82, 0.41], ['caw', 1.53, 0.55], ['caw', 2.38, 0.54]] };
+export const CAW_SOUND = { gain: 0.5, lowpass: 6500, wet: 0.08 };
+
+/** The gull's sounds (the room, and a render handing its banks in). `pan` -1..1; `age` how long ago it happened (s). */
+export function gullSounds(m: Mix, given?: AudioBuffer | null, givenCaw?: AudioBuffer | null) {
   const c = m.ctx;
   const b = bank(c, GULL_BANK, given);
+  const cb = bank(c, CAW_BANK, givenCaw);
   let burstAt = -1, burstN = 0;
   const at = (age: number) => Math.max(c.currentTime, c.currentTime - age + 0.005);
   return {
@@ -114,6 +126,48 @@ export function gullSounds(m: Mix, given?: AudioBuffer | null) {
       const gain = (hard ? GULL_SOUND.wingHard : GULL_SOUND.wing) * Math.max(0.08, k);
       const r = b.play('wing', m.fx, at(age), { gain, pan, rate: (hard ? 1.02 : 0.9) + 0.08 * Math.random(), lowpass: 2500 + 9500 * k, wet: m.wet, wetGain: GULL_SOUND.wet });
       if (r) logToy({ name: 'gull', kind: hard ? 'wing-hard' : 'wing', take: r.take, at: at(age), gain });
+    },
+    /** its call coming back in; `k` its flight's scale (1 at the strip: nearer is louder and brighter) */
+    caw(pan: number, k = 0.6, age = 0) {
+      const near = Math.max(0.3, Math.min(1, k));
+      const gain = CAW_SOUND.gain * near;
+      const r = cb.play('caw', m.fx, at(age), { gain, pan, rate: 1.04 + 0.08 * Math.random(), lowpass: CAW_SOUND.lowpass * (0.6 + 0.4 * near), wet: m.wet, wetGain: CAW_SOUND.wet });
+      if (r) logToy({ name: 'gull', kind: 'caw', take: r.take, at: at(age), gain });
+    },
+  };
+}
+
+/** The reading room's lamps (November 6, 2026; Jack, the night before, verbatim §10: "when you hover over the little
+ *  lamps, there's little like lamp switch clicks that turn on one for each individual dot that you illuminate"): each
+ *  lamp the visitor's hand lights clicks its switch as it comes on (pages/photography/australia/_library-passage.ts
+ *  cues it with the lamp's warm-up delay). All CC0, sources in CREDITS.md: a floor lamp's pull-chain switch (Filmscore,
+ *  f/828772), the first click of three yanks, and three small lamp switches turned on (ftpalad, f/119920 to f/119922),
+ *  the mains hum high-passed out. Quiet, in the room's space, a touch darker than close to (the plan is the room seen
+ *  from above). A hand swept through the room lights many lamps in a moment, so the clicks are spaced at least `gap` s
+ *  apart (and up to `jitter` more), a click that would then come more than `late` s after its lamp is let go (the lamp
+ *  lights silently), at most `max` in any half second, and each is softer the more came just before it. */
+export const LAMP_BANK: BankSpec = { file: 'australia-lamps-bank.m4a', takes: [['click', 0.05, 0.17], ['click', 0.52, 0.17], ['click', 0.99, 0.17], ['click', 1.46, 0.17], ['click', 1.93, 0.17], ['click', 2.4, 0.19]] };
+export const LAMP_SOUND = { gain: 0.5, lowpass: 7500, wet: 0.12, gap: 0.075, jitter: 0.04, late: 0.12, max: 6 };
+
+export function lampSounds(m: Mix, given?: AudioBuffer | null) {
+  const c = m.ctx;
+  const b = bank(c, LAMP_BANK, given);
+  let next = 0;
+  const recent: number[] = [];
+  return {
+    /** a lamp coming on at `when` (the context's time), `pan` -1..1; false when it lights silently */
+    click(pan: number, when: number) {
+      const t = Math.max(when, next, c.currentTime);
+      if (t - when > LAMP_SOUND.late) return false;
+      while (recent.length && recent[0] < t - 0.5) recent.shift();
+      if (recent.length >= LAMP_SOUND.max) return false;
+      const gain = LAMP_SOUND.gain / Math.sqrt(1 + recent.length / 2) * 10 ** (-2.5 * Math.random() / 20);
+      const r = b.play('click', m.fx, t, { gain, pan, rate: 0.93 + 0.14 * Math.random(), lowpass: LAMP_SOUND.lowpass, wet: m.wet, wetGain: LAMP_SOUND.wet });
+      if (!r) return false;
+      recent.push(t);
+      next = t + LAMP_SOUND.gap + LAMP_SOUND.jitter * Math.random();
+      logToy({ name: 'lamp', kind: 'click', take: r.take, at: t, gain, lead: t - c.currentTime });
+      return true;
     },
   };
 }
@@ -150,6 +204,8 @@ export default function australiaScene(m: Mix, _env: SceneEnv): Scene {
   // the gull's toys: the visitor's corn landing, its pecks at that corn, its wings when the visitor sent it off
   // (pages/photography/australia/_gull.ts cues them at the moment it draws them)
   const gull = gullSounds(m);
+  // the reading room's lamps the visitor's hand lights (pages/photography/australia/_library-passage.ts)
+  const lamps = lampSounds(m);
   const panOf = (d: CueDetail) => Math.max(-0.8, Math.min(0.8, (Number(d.x ?? innerWidth / 2) / innerWidth) * 2 - 1));
   const ageOf = (d: CueDetail) => (d.t0 === undefined ? 0 : (performance.now() - Number(d.t0)) / 1000);
   return {
@@ -160,6 +216,9 @@ export default function australiaScene(m: Mix, _env: SceneEnv): Scene {
       if (name === 'gull-chip') gull.chip(panOf(d), Number(d.v ?? 60), !!d.again, age);
       else if (name === 'gull-peck') gull.peck(panOf(d), age);
       else if (name === 'gull-wing') gull.wing(panOf(d), Number(d.k ?? 1), !!d.hard, age);
+      else if (name === 'gull-caw') gull.caw(panOf(d), Number(d.k ?? 0.6), age);
+      // (the lamp comes on `delay` s after its cue: its warm-up's stagger by distance)
+      else if (name === 'au-lamp') lamps.click(panOf(d) * 0.7, m.ctx.currentTime + Math.max(0, Number(d.delay ?? 0) - age));
     },
     stop() { stop(); beds.stop(0.5); },
   };

@@ -16,10 +16,17 @@
 // the drawing, after the room had lit, in a window of their own; leaving before then, or a frame missing that
 // window, left the plan without them. Jack, October 3: at times they never appeared.)
 //
+// With the sound on (November 6, 2026; Jack: "when you hover over the little lamps, there's little like lamp switch
+// clicks that turn on one for each individual dot that you illuminate"), each lamp the visitor's own hand lights (the
+// pointer, a finger, the keyboard's focus) clicks its switch as it comes on (sound/scenes/australia.ts lampSounds,
+// which spaces and softens a sweep's clicks). The room lighting itself, ?plan=path and the harness's light() are
+// silent: their lamps are the page's doing, not the visitor's.
+//
 // Debug: ?plan=lamps:all | lamps:none | lamps:rest (pin the lamps: no filling), ?plan=fill:12 (the filling as
 // it stands 12 s after it began), ?plan=path (a pointer sweeps a slow line across the room on its own),
 // ?plan=still (the reduced-motion frame); window.__plan for the harness.
 import type { LayerState } from '../../../components/room/layers';
+import { cue } from '../../../sound/cue';
 import { PlanRenderer, type Lamp } from './_library-plan';
 import { makeInk, DRAW_S } from './_library-ink';
 import { followIris, irisRangeNarrow, irisRangeWide, irisScrollProgress, type IrisFollow } from '../../lab/_australia-passage';
@@ -305,7 +312,8 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
   const path = debug === 'path';
   const pathStart = performance.now() / 1000;
 
-  const near = (px: number, py: number, t: number, reach: number) => {
+  /** Light the lamps within `reach` of a plan point; `mine`: the visitor's own hand lit them, so each clicks */
+  const near = (px: number, py: number, t: number, reach: number, mine = false) => {
     for (let i = 0; i < N; i++) {
       const dx = lamps[i].x - px;
       const dy = lamps[i].y - py;
@@ -317,6 +325,8 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
       if (!s.on) {
         s.on = true;
         s.t0 = t + delay;
+        // its switch, as it comes on (on the screen: the lamp's place across the window, for the side it is heard on)
+        if (mine) cue('au-lamp', { x: docLeft + cx + lamps[i].x * apo, delay, t0: performance.now() });
       }
     }
   };
@@ -342,9 +352,9 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
     dirty = true;
   };
 
-  const step = (t: number, pointerPlan: [number, number] | null, dt: number) => {
-    if (pointerPlan) near(pointerPlan[0], pointerPlan[1], t, REACH);
-    if (focused && focusIdx >= 0) near(lamps[focusIdx].x, lamps[focusIdx].y, t, REACH * 0.8);
+  const step = (t: number, pointerPlan: [number, number] | null, dt: number, mine = false) => {
+    if (pointerPlan) near(pointerPlan[0], pointerPlan[1], t, REACH, mine);
+    if (focused && focusIdx >= 0) near(lamps[focusIdx].x, lamps[focusIdx].y, t, REACH * 0.8, true);
     // the room lighting itself
     if (!pinned && fillStart !== null) {
       const ft = t - fillStart;
@@ -528,7 +538,7 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
         }
         if (fillStart === null && dt2 >= DRAW_S - 0.3 && !debug.startsWith('draw:')) fillStart = t;
       }
-      busy = step(t, pp, dt) || !!pp || focusVis > 0.01 || (drawStart !== null && t - drawStart < DRAW_S + 0.5);
+      busy = step(t, pp, dt, !!pp && !path) || !!pp || focusVis > 0.01 || (drawStart !== null && t - drawStart < DRAW_S + 0.5);
       // each desk's strip comes up with its lamps
       for (let k = 0; k < 8; k++) {
         let n = 0;

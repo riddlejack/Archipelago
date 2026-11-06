@@ -341,6 +341,9 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
   let flapPh = 0;
   /** the flight under way (or to come back) is the visitor's doing: its wingbeats are heard */
   let flightMine = false;
+  /** the return under way was brought on by the visitor's seed: it calls as it comes back in (`cawed`: it has) */
+  let seedCall = false;
+  let cawed = false;
   let lookSide = 1;
   const swing: { on: boolean; t: number; dur: number; from: V3; to: V3; yaw0: number; yaw1: number }[] = [
     { on: false, t: 0, dur: 0.3, from: [0, 0, 0], to: [0, 0, 0], yaw0: 0, yaw1: 0 },
@@ -503,8 +506,8 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
     tosses++;
     const fx = seedEffect(mode);
     if (fx.shortenAway) awayFor = Math.min(awayFor, modeT + awayTime(true, 0));
-    // seed the visitor threw while it is gone brings it back to them: its landing is heard
-    if (fx.shortenAway && mine) flightMine = true;
+    // seed the visitor threw while it is gone brings it back to them: its landing is heard, and its call as it comes in
+    if (fx.shortenAway && mine) flightMine = seedCall = true;
     if (fx.mode) setMode(fx.mode);
     if (fx.foraging) foraging = true;
   };
@@ -1009,7 +1012,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
           wantHand = -0.4;
           wantV = Math.max(0, 22 - (t - landedT) * 30);
           if (t - landedT > TIMED.landFold) {
-            flightMine = false;
+            flightMine = seedCall = false;
             setMode('stand');
             calm = 5;
             startAct('shuffle');
@@ -1196,6 +1199,14 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
     const top = (ph: number) => Math.floor((ph - Math.PI / 2 - 0.25) / TAU);
     if (flap > 0.3 && flightMine && !dbgMode && top(flapPh) > top(ph0) && fa.x > -60 && fa.x < vw + 60 && fa.y > -60 && fa.y < vh + 60) {
       cue('gull-wing', { x: fa.x, k: Math.min(1, fa.k), hard: mode === 'run' || mode === 'land' || (mode === 'fly' && modeT < 0.8) ? 1 : 0, t0: performance.now() });
+    }
+    // (November 6, 2026; Jack: "a little caw maybe as it comes back in when you throw more grain") once a return the
+    // visitor's seed brought on, its call as its glide comes into the window (`fa` is last frame's: a moment into the
+    // glide, so it is the glide's)
+    if (mode !== 'land') cawed = false;
+    else if (seedCall && !cawed && !dbgMode && modeT > 0.1 && fa.x > 0 && fa.x < vw && fa.y > 0 && fa.y < vh) {
+      cawed = true;
+      cue('gull-caw', { x: fa.x, k: Math.min(1, fa.k), t0: performance.now() });
     }
     const beat = Math.sin(flapPh);
     for (let i = 0; i < 2; i++) {
@@ -1762,7 +1773,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
   /** the cameo begins: the bird leaves its own strip unseen (or is already away from it) and comes to the cameo strip */
   const beginCameo = () => {
     why = 'cameo';
-    flightMine = false;
+    flightMine = seedCall = false;
     const wasPlaced = placed;
     placed = true;
     if (mode !== 'away') {
@@ -1822,7 +1833,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
           // ends the cameo, in setMode)
           why = 'fog';
           alarmFrom = null;
-          flightMine = false;
+          flightMine = seedCall = false;
           setMode('alarm');
         }
       }
