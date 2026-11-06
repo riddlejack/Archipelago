@@ -279,6 +279,10 @@ try {
     const liveFile = await shot('live.jpg');
     const last = await page.ev('__intro.state()');
     const pose = await page.ev('__island.pose()');
+    // (no held frame: the film did not end with the island up, given up for its pace or never played: nothing to measure
+    // the jump against, so the live frame stands in and the jump is reported as not measured)
+    const noHeld = !heldFile;
+    if (noHeld) heldFile = liveFile;
     // the jump
     const raw = async (f, w, h) => (await sharp(f).resize(w, h, { fit: 'fill' }).removeAlpha().raw().toBuffer());
     const mad = (a, b) => { let t = 0; for (let k = 0; k < a.length; k++) t += Math.abs(a[k] - b[k]); return t / a.length; };
@@ -303,7 +307,8 @@ try {
     };
     console.log(`${id} at ${W} x ${H} @${DPR}${opt('net') ? `, ${opt('net')} Mb/s` : ''}: ${Object.entries(seen).map(([k, v]) => `${k} ${(v / 1000).toFixed(2)} s`).join(', ')}`);
     console.log(`film ${last?.film ? `${last.film.file} (${last.film.w} x ${last.film.h}, ${last.film.fps} fps, ${(last.film.bytes / 1e6).toFixed(1)} MB)` : 'none'}; from the arrival: played ${last?.playedMs} ms (estimate then ${last?.estimate ?? '-'} ms), island up ${last?.upMs} ms, ended ${last?.endedMs} ms, handed over ${last?.handedMs} ms; stalls ${last?.stalls}; ${JSON.stringify(last?.quality)}; live pose ${JSON.stringify(pose?.line ?? pose)}`);
-    console.log(`jump held -> live: mean ${jump.mad64} levels at 64 x 38, ${jump.mad1000} at 1000 px, ${jump.over8} of pixels over 8; thirds ${jump.thirds.map((x) => `${x.held}/${x.live}`).join(', ')}`);
+    if (noHeld) console.log('jump: not measured (no held frame: the film did not end with the island up)');
+    else console.log(`jump held -> live: mean ${jump.mad64} levels at 64 x 38, ${jump.mad1000} at 1000 px, ${jump.over8} of pixels over 8; thirds ${jump.thirds.map((x) => `${x.held}/${x.live}`).join(', ')}`);
     const plays = [await playback('first')];
     console.log(fmtPlay(plays[0]));
     if (twice) {
@@ -326,7 +331,7 @@ try {
     if (decoders.length) console.log(`decoder: ${[...new Set(decoders)].join(', ')}`);
     if (mediaMsgs.length) console.log(`media: ${[...new Set(mediaMsgs)].slice(0, 8).join(' | ')}`);
     console.log(`films fetched:\n    ${fmtNet()}`);
-    writeFileSync(join(out, 'intro.json'), JSON.stringify({ url: url.slice(base.length), window: [W, H, DPR], net: opt('net') ?? null, seen, state: last, jump, plays, nets: [...nets.values()], decoders: [...new Set(decoders)], mediaMsgs, problems }, null, 1));
+    writeFileSync(join(out, 'intro.json'), JSON.stringify({ url: url.slice(base.length), window: [W, H, DPR], net: opt('net') ?? null, seen, state: last, jump: noHeld ? null : jump, plays, nets: [...nets.values()], decoders: [...new Set(decoders)], mediaMsgs, problems }, null, 1));
   } else {
     console.log(`${id} skip: ${Object.entries(seen).map(([k, v]) => `${k} ${(v / 1000).toFixed(2)} s`).join(', ')}; ${JSON.stringify(await page.ev('__intro.state()'))}`);
     writeFileSync(join(out, 'intro.json'), JSON.stringify({ url: url.slice(base.length), seen, problems }, null, 1));
