@@ -117,7 +117,10 @@ const FILMS = {
 /** (--ending) the ending's films: `ref` the reference window (its lens), `vc` the ground (m) its foot path stands on (the
  *  middle of its windows' last windows), `frame` sized to hold them (each window's foot from scripts/foot.mjs) */
 const ENDINGS = {
-  desk: { ref: [2000, 1200], vc: 258.95, frame: [2056, 1584], dpr: 2 }, // 2000 x 1200, 1920 x 1200
+  // (November 6, N45) his window's foot measured 256.655 (wyfilm-cover.mjs sweep --confirm at 2000 x 1200 at 2; the
+  // room's v0 there 98.6546, the class's recording 98.6566), 2.3 m nearer than this class's 258.95, so no ending held
+  // it and his laptop played the live tilt: recorded again on its own foot
+  desk: { ref: [2000, 1200], vc: 256.655, frame: [2056, 1584], dpr: 2 }, // 2000 x 1200, 1920 x 1200
   wide: { ref: [1920, 1080], vc: 258.899, frame: [2056, 1534], dpr: 2 }, // 1920 x 1080, 1920 x 950, 1900 x 1200, 2000 x 1100, 1800 x 1100
   imac: { ref: [2240, 1135], vc: 259.135, frame: [2300, 1364], dpr: 2 }, // 2240 x 1135, 2100 x 1200
   lap: { ref: [1728, 1117], vc: 258.118, frame: [1994, 1548], dpr: 2 }, // 1728 x 1117, 1728 x 995, 1680 x 1050, 1600 x 1000
