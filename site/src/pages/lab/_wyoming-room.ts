@@ -116,10 +116,11 @@ export interface RoomOptions {
  *  no. ?webgl (the engine's WebGL2 backend): no. The page (photography/wyoming/_page.ts) starts the room only on a yes,
  *  and is a plain page of the photographs otherwise. */
 let gpuProbe: Promise<boolean> | null = null;
+let gpuAnswer: Promise<boolean> | null = null;
 export function roomGpu(): Promise<boolean> {
   if (gpuProbe) return gpuProbe;
   const api = (navigator as any).gpu;
-  if (!api || new URLSearchParams(location.search).has('webgl')) return (gpuProbe = Promise.resolve(false));
+  if (!api || new URLSearchParams(location.search).has('webgl')) return (gpuProbe = gpuAnswer = Promise.resolve(false));
   const ask = (async (): Promise<boolean> => {
     try {
       const adapter = await api.requestAdapter({ powerPreference: 'high-performance' });
@@ -132,7 +133,17 @@ export function roomGpu(): Promise<boolean> {
       return false;
     }
   })();
+  gpuAnswer = ask;
   return (gpuProbe = Promise.race([ask, new Promise<boolean>((r) => setTimeout(() => r(false), 4000))]));
+}
+
+/** (site-b1ck, November 6, 2026) The probe's own answer, however late it comes. On a loaded Mac the adapter answered
+ *  after 7,468 ms (load 122, 22 headless Chromes), past the 4 s cap, and the page stayed plain for good though the
+ *  browser could run the room. The page (photography/wyoming/_page.ts lateYes) starts the room on a late yes while
+ *  the visitor is still at the page's top. */
+export function roomGpuAnswer(): Promise<boolean> {
+  if (!gpuAnswer) void roomGpu();
+  return gpuAnswer ?? Promise.resolve(false);
 }
 
 /** What startRoom throws when the engine came up on WebGL2 after all (a device the probe got and the engine did not):

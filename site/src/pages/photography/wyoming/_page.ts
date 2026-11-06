@@ -17,7 +17,7 @@
 // stretches the scenes would fill closed up (_Wyoming.astro, [data-wy-plain]). ?plain=old: as before (the room tried
 // in every browser, the stretches left open).
 import { createCaterpillar } from '../../lab/_wyoming-caterpillar';
-import { NO_WEBGPU, roomGpu, startRoom } from '../../lab/_wyoming-room';
+import { NO_WEBGPU, roomGpu, roomGpuAnswer, startRoom } from '../../lab/_wyoming-room';
 import { mountFilm } from '../../lab/_wyoming-room-film';
 import { setEvening } from '../../lab/_wyoming-room-night';
 import { createInks, DARK, LIGHT, lum, measure } from './_ink';
@@ -53,6 +53,21 @@ function plainPage(root: HTMLElement, q: URLSearchParams): void {
   root.dataset.wy = 'none';
   if (q.get('plain') !== 'old') keepPlace(root, () => void (root.dataset.wyPlain = '1'));
   cardOnOlive('page', true);
+}
+
+/** (site-b1ck, November 6, 2026) A LATE YES. The WebGPU probe that has not answered in 4 s is a no, so the page goes
+ *  plain rather than hold a visitor at its top; on a loaded Mac the yes came at 7.5 s and the room never started. If
+ *  the probe's own answer is a yes and the visitor is still at the page's top (nothing read yet, so nothing moves
+ *  under them), the plain page is undone and the room starts then; anywhere further down the page stays plain, as a
+ *  room swapped in under a reader would jump. ?lateyes=0: plain for good, as before. */
+function lateYes(root: HTMLElement, q: URLSearchParams): void {
+  void roomGpuAnswer().then((yes) => {
+    if (!yes || window.scrollY > 0 || root.dataset.wy !== 'none' || !root.dataset.wyPlain) return;
+    delete root.dataset.wyPlain;
+    cardOnOlive('page', false);
+    root.dataset.wyLate = '1';
+    mountGround(root, q, () => false, Promise.resolve());
+  });
 }
 
 /** (site-tjo, November 6) Closing the stretches moves all below them up the page, and Chrome's scroll anchoring did not
@@ -661,7 +676,7 @@ export function mountWyoming(): void {
     const fonts: Promise<unknown> = Promise.race([document.fonts?.ready ?? Promise.resolve(), new Promise((r) => setTimeout(r, 1500))]);
     const go = (arrived?: Promise<void>) => ([, ok]: [void, boolean, unknown]): void => {
       if (ok) mountGround(root, q, hold.intent, arrived);
-      else plainPage(root, q);
+      else { plainPage(root, q); if (q.get('plain') !== 'old' && q.get('lateyes') !== '0') lateYes(root, q); }
       hold.release();
     };
     if (q.get('wymount') === 'old') void Promise.all([afterArrival(q), can, fonts]).then(go());
