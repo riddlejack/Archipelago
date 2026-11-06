@@ -355,15 +355,15 @@ export function mountFamily(o: FamilyOptions): Family | null {
     outQuad.render(renderer);
   };
   const scene = new Scene();
-  // the lens: the room's (parallel, 45 degrees down, looking west); its frustum the canvas's, its place the canvas's
-  // place on the page (the camera slides along its own right and up as the canvas does)
+  // the lens: the room's (parallel, 45 degrees down, looking west); its frustum the canvas's, its place 100 m back
+  // along its ray from the canvas's top left on the ground (so the depths stay 100 m wherever the canvas is: a lens
+  // slid along its up alone put the ground more than 141 m down the page behind it)
   const cam = new OrthographicCamera(0, cw / ppm, 0, -ch / ppm, 0.1, 400);
-  const C0 = new Vector3(0, 100 * sinP, 100 * cosP), R1 = new Vector3(1, 0, 0), U1 = new Vector3(0, cosP, -sinP);
-  cam.position.copy(C0);
-  cam.up.copy(U1);
+  cam.position.set(0, 100 * sinP, 100 * cosP);
+  cam.up.set(0, cosP, -sinP);
   cam.lookAt(0, 0, 0);
   const lens = (): void => {
-    cam.position.copy(C0).addScaledVector(R1, cx0 / ppm).addScaledVector(U1, -cy / ppm);
+    cam.position.set(cx0 / ppm, 100 * sinP, cy / (ppm * sinP) + 100 * cosP);
     cam.updateMatrixWorld();
   };
   lens();
@@ -885,6 +885,7 @@ struct U { off: vec2f, lim: vec2f };
       if (t !== null) { putPass(t - 3); for (let i = 0; i < 60; i++) { now += 0.05; step(0.05); place(); kick(0.05); } }
       place(); lay(); draw();
       await device.queue.onSubmittedWorkDone();
+      wake();
     },
     put: async (y) => {
       await loaded;
@@ -892,7 +893,8 @@ struct U { off: vec2f, lim: vec2f };
       if (y !== null) { putS(sAtY(y - rideTop) - 3 * SPEED); for (let i = 0; i < 60; i++) { now += 0.05; step(0.05); place(); kick(0.05); } }
       place(); lay(); draw();
       await device.queue.onSubmittedWorkDone();
-      if (!held) wake();
+      // (the loop draws on while they are near, held or not: strips drawn after this are copied as they come)
+      wake();
     },
     bench: async (n = 60) => {
       await loaded;
