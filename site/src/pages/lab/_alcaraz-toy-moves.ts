@@ -137,24 +137,39 @@ export const READY: Pose = pose({
 /** Standing easy: the racket at his side. */
 export const EASY: Pose = pose({ lids: 0.2, brows: 0, mouth: -0.4 });
 
-/** The rise from LAZY (anchor the chair) to the run's first stride (anchor the chair + RISE_DX): 0.62 s. (r4: it
- *  springs out of the chair into the run, the far foot already coming through, instead of stopping in READY.) */
-export const RISE_T = 0.62;
+/** The rise from LAZY (anchor the chair) to the run's first stride (anchor the chair + RISE_DX): 0.56 s. (r4: it
+ *  springs out of the chair into the run, the far foot already coming through, instead of stopping in READY.)
+ *  (browsers, November 6: one motion through its keys, a spline, not an ease in and out of each: r4 came to rest in
+ *  the gather and again at the push, about 0.15 s crouched on the chair's edge before the first stride; and 0.06 s
+ *  quicker. He leaves it already moving, at riseSpeed(), which the run takes up.) */
+export const RISE_T = 0.56;
 export const RISE_DX = 92;
 /** where the run's cycle starts as he leaves the chair: the near foot under him, the far one coming through */
 export const RUN_PHI0 = 0.2;
 const shiftX = (p: Pose, dx: number): Pose => ({ ...p, px: p.px + dx, fF: [p.fF[0] + dx, p.fF[1], p.fF[2]], fB: [p.fB[0] + dx, p.fB[1], p.fB[2]] });
-export function rise(t: number): Pose {
-  // keys in the chair's frame; the run's first stride moved onto the chair's frame by RISE_DX
-  const go = shiftX(runAt(RUN_PHI0, 0), RISE_DX);
-  const keys: [number, Pose, (x: number) => number][] = [
-    [0, LAZY, smooth],
-    [0.12, NOTICE, easeOut],
-    [0.3, GATHER, smooth],
-    [0.44, PUSH, easeIn],
-    [RISE_T, go, easeOut],
+/** the rise's keys (the chair's frame) and how much of the last segment's pace it leaves with */
+const RISE_OUT = 0.5;
+function riseKeys(q: number): [number, Pose][] {
+  // the run's first stride, at the speed he leaves the chair with, moved onto the chair's frame by RISE_DX
+  const go = shiftX(runAt(RUN_PHI0, q), RISE_DX);
+  return [
+    [0, LAZY],
+    [0.1, NOTICE],
+    [0.25, GATHER],
+    [0.37, PUSH],
+    [RISE_T, go],
   ];
-  return keyed(keys, t);
+}
+/** his pelvis' speed along the floor as the rise hands over to the run (units/s; worked out on first use, since the
+ *  run's constants come later in this module). The stride's pelvis stands at the same place whatever its speed, so
+ *  this does not depend on the stride it ends in. */
+let riseV: number | null = null;
+export function riseSpeed(): number {
+  const dt = 1 / 240;
+  return (riseV ??= (splined(riseKeys(0), RISE_T, RISE_OUT).px - splined(riseKeys(0), RISE_T - dt, RISE_OUT).px) / dt);
+}
+export function rise(t: number): Pose {
+  return splined(riseKeys(clamp01(riseSpeed() / RUN_V)), t, RISE_OUT);
 }
 /** Standing in front of the chair, his back to it, about to let himself drop (anchor: chair + SIT_DX): where the
  *  turn at the chair ends and the sit starts. */
@@ -180,6 +195,65 @@ export function sit(t: number): Pose {
     ],
     t,
   );
+}
+
+/** a weighted sum of poses (the weights add to 1): every quantity summed, the racket's angle unwrapped about the
+ *  first pose's (so it turns the short way), the 0..1 switches held in 0..1 */
+function weigh(ps: Pose[], ws: number[]): Pose {
+  const o = {} as Record<string, unknown>;
+  const a0 = ps[0];
+  for (const key of Object.keys(a0) as (keyof Pose)[]) {
+    const x = a0[key] as unknown;
+    if (key === 'rk') {
+      let s = 0;
+      ps.forEach((p, i) => (s += ws[i] * (a0.rk + ((((p.rk - a0.rk) % 360) + 540) % 360) - 180)));
+      o.rk = s;
+    } else if (Array.isArray(x)) {
+      o[key] = (x as number[]).map((_, j) => ps.reduce((s, p, i) => s + ws[i] * (p[key] as number[])[j], 0));
+    } else o[key] = ps.reduce((s, p, i) => s + ws[i] * (p[key] as number), 0);
+  }
+  for (const key of ['lap', 'behind', 'rBack', 'two', 'lids'] as const) o[key] = clamp01(o[key] as number);
+  return o as unknown as Pose;
+}
+/** (browsers, November 6) Through the keys on one curve (a Catmull-Rom spline in time): at each key he is still
+ *  moving, from the one before toward the one after, so a key is a place he passes and not a place he stops. He
+ *  starts from rest; at the end he leaves at `out` times the last segment's own pace (0: at rest). */
+export function splined(keys: [number, Pose][], t: number, out = 0): Pose {
+  const n = keys.length - 1;
+  if (t <= keys[0][0]) return keys[0][1];
+  if (t >= keys[n][0]) return keys[n][1];
+  let i = 0;
+  while (keys[i + 1][0] < t) i++;
+  const [t0, p0] = keys[i];
+  const [t1, p1] = keys[i + 1];
+  const dt = t1 - t0;
+  const s = (t - t0) / dt;
+  const s2 = s * s;
+  const s3 = s2 * s;
+  const h00 = 2 * s3 - 3 * s2 + 1;
+  const h10 = s3 - 2 * s2 + s;
+  const h01 = -2 * s3 + 3 * s2;
+  const h11 = s3 - s2;
+  const ps: Pose[] = [p0, p1];
+  const ws = [h00, h01];
+  // the tangent at key i: (next - previous) over their time apart; none at the first key
+  if (i > 0) {
+    const a = (h10 * dt) / (t1 - keys[i - 1][0]);
+    ps.push(keys[i - 1][1]);
+    ws.push(-a);
+    ws[1] += a;
+  }
+  // at key i + 1: likewise, or at the end the segment's own pace times `out`
+  if (i + 1 < n) {
+    const b = (h11 * dt) / (keys[i + 2][0] - t0);
+    ps.push(keys[i + 2][1]);
+    ws.push(b);
+    ws[0] -= b;
+  } else if (out) {
+    ws[1] += h11 * out;
+    ws[0] -= h11 * out;
+  }
+  return weigh(ps, ws);
 }
 
 function keyed(keys: [number, Pose, (x: number) => number][], t: number): Pose {
@@ -416,16 +490,59 @@ export const PLANT: Pose = pose({
   nod: -2,
   fF: [52, BODY.ankle, 0],
   fB: [-44, BODY.ankle, 0],
-  hF: [-58, -46],
+  // (browsers, November 6) the hand further back and the racket's head a touch back of upright, so the strings stand
+  // behind his head (r4's [-58, -46] at 172 laid the frame over the back of his hair)
+  hF: [-70, -44],
   hB: [62, -50],
   eF: [-0.6, -0.8],
   eB: [0, -1],
-  rk: 172,
+  rk: 186,
   lids: 0.06,
   brows: -0.2,
   mouth: 0,
   heelB: 4,
 });
+/** (browsers, November 6) The take-back's low point: the racket hand dropped back past his hip, the racket's head
+ *  trailing back and up behind his back, the shoulders turning, the far hand coming out toward the ball. */
+export const TB_LOW: Pose = pose({
+  px: -4,
+  py: HIP - 18,
+  lean: 12,
+  twist: 0.28,
+  nod: -1,
+  fF: [40, BODY.ankle, 0],
+  fB: [-36, BODY.ankle, 0],
+  hF: [-40, -120],
+  hB: [44, -66],
+  eF: [-0.5, -1],
+  eB: [0.1, -1],
+  rk: 220,
+  lids: 0.08,
+  brows: -0.1,
+  mouth: 0,
+});
+/** how long before the plant the take-back starts (s) */
+export const TAKEBACK_T = 0.36;
+/**
+ * (browsers, November 6) The take-back as he runs in: his upper body from `from` (the run's carry, the racket up in
+ * front of him) to PLANT at u = 1, the racket hand dropping back past his hip and rising behind him, so the racket's
+ * head goes round below his face and comes up behind his head. r4 blended straight from the carry to PLANT: the hand
+ * rose across his chest with the racket upright, and its head swept across his face for about four frames at 60 Hz
+ * (three times as long when the ball dropped close to him). The racket turns after the hand: it drops with the hand
+ * first and swings back and up behind him once the hand is low. Checked over the run's whole cycle, the racket's head
+ * stays at least 17 units clear of his head (r4's blend: 33 units into it at its worst).
+ */
+export function takeBack(from: Pose, u: number): Pose {
+  const keys: [number, Pose][] = [
+    [0, from],
+    [0.4, TB_LOW],
+    [1, PLANT],
+  ];
+  const k = clamp01(u);
+  const p = splined(keys, k);
+  p.rk = splined(keys, k ** 1.8).rk;
+  return p;
+}
 /** the pose's lower body (pelvis and feet) from a, the rest from b */
 export function legsFrom(a: Pose, b: Pose): Pose {
   return { ...b, px: a.px, py: a.py, fF: a.fF, fB: a.fB, heelB: a.heelB, front: a.front };
