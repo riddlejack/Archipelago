@@ -737,7 +737,8 @@ async function flight(island, extra = '') {
 try { localStorage.setItem('islands-explainer-seen', '1') } catch (e) {}
 window.__phases = []; document.addEventListener('readystatechange', () => { if (window.__watching) return; window.__watching = true;
   new MutationObserver(() => { const h = document.documentElement; window.__phases.push([performance.now(), h.dataset.intro ?? '', 'live' in h.dataset]);
-    if (h.dataset.intro === 'play' && !window.__z0) setTimeout(() => { window.__z0 = window.__soundZones && window.__soundZones()[${JSON.stringify(island)}]; }, 300); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-intro', 'data-live'] }); });` });
+    if (h.dataset.intro === 'play' && !window.__z0) setTimeout(() => { window.__z0 = window.__soundZones && window.__soundZones()[${JSON.stringify(island)}]; }, 300);
+    if (h.dataset.intro === 'play' && !window.__zs) { const p0 = performance.now(); window.__zs = []; const iv = setInterval(() => { const z = window.__soundZones && window.__soundZones()[${JSON.stringify(island)}]; if (z) window.__zs.push([Math.round(performance.now() - p0), z.film?.cap ?? null, Object.fromEntries(Object.entries(z.layers).map(([n, l]) => [n, Math.round(l.g * 1000) / 1000]))]); if ('live' in h.dataset) clearInterval(iv); }, 250); } }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-intro', 'data-live'] }); });` });
   const ev = (x) => page.ev(x);
   await page.send('Page.navigate', { url: `${base}/lab/islands/?island=${island}&intro=film${extra}` });
   const t = Date.now();
@@ -758,7 +759,7 @@ window.__phases = []; document.addEventListener('readystatechange', () => { if (
     const bytes = new Uint8Array(pcm.buffer); let bin = '';
     for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
     const play = window.__phases.find((p) => p[1] === 'play'), live = window.__phases.find((p) => p[2]);
-    return { sr: C.sr, b64: btoa(bin), t0: C.t0, play: play ? play[0] : null, live: live ? live[0] : null, z0: window.__z0 ?? null }; })()`);
+    return { sr: C.sr, b64: btoa(bin), t0: C.t0, play: play ? play[0] : null, live: live ? live[0] : null, z0: window.__z0 ?? null, zs: window.__zs ?? [], film: window.__intro?.state() ?? null }; })()`);
   await b.close();
   const f = join(work, `flight-${caps++}.wav`);
   writeFileSync(f, wav(Buffer.from(r.b64, 'base64'), r.sr));
@@ -769,19 +770,27 @@ window.__phases = []; document.addEventListener('readystatechange', () => { if (
   // momentary loudness by the page's clock (ms)
   const Ms = [...out.matchAll(/t:\s*([\d.]+)\s+TARGET:[^M]*M:\s*(-?[\d.]+|-inf)/g)].map((m) => [r.t0 + Number(m[1]) * 1000 - 200, num(m[2])]);
   const over = (a, z) => { const v = Ms.filter(([t]) => t >= a && t < z).map(([, m]) => 10 ** (m / 10)); return v.length ? 10 * Math.log10(v.reduce((x, y) => x + y, 0) / v.length) : -70; };
-  return { ...r, Ms, over };
+  // the landing by its median (a stack's boom or a bell's stroke as the page goes live is a moment, not its level)
+  const median = (a, z) => { const v = Ms.filter(([t]) => t >= a && t < z).map(([, m]) => m).sort((x, y) => x - y); return v.length ? v[v.length >> 1] : -70; };
+  return { ...r, Ms, over, median };
 }
 for (const island of ZONED_IDS) {
   if (only && !only.test(`intro-${island}`)) continue;
   const F = await flight(island);
-  if (F.play == null || F.live == null) { check('intro', `${island}: the film played`, false, JSON.stringify({ play: F.play, live: F.live })); continue; }
-  const first = F.over(F.play + 200, F.play + 1200), landing = F.over(F.live - 1000, F.live + 1000), mid = F.over(F.play + 1500, F.play + 2500);
+  if (F.play == null || F.live == null) { check('intro', `${island}: the film played`, false, JSON.stringify({ play: F.play, live: F.live, film: F.film })); continue; }
+  const first = F.over(F.play + 200, F.play + 1200), landing = F.median(F.live - 1000, F.live + 1000), mid = F.over(F.play + 1500, F.play + 2500);
   const curve = []; for (let a = F.play; a < F.live + 2000; a += 500) curve.push(Math.round(F.over(a, a + 500)));
   console.log(`intro ${island}: film ${Math.round(F.live - F.play)} ms; by half-seconds from its start ${JSON.stringify(curve)} LUFS (M); the zones at 0.3 s ${JSON.stringify(F.z0?.layers)}`);
   check('intro', `${island}: the flight's first second quieter than its landing (8 to 20 dB), not silent (over -55)`, landing - first >= 8 && landing - first <= 20 && first > -55, `first ${r1(first)}, middle ${r1(mid)}, landing ${r1(landing)} LUFS (M)`);
   check('intro', `${island}: it grows as it nears (the middle between)`, mid > first + 1 && mid < landing + 1, `${r1(mid - first)} dB over the first second`);
+  // under the film never louder than the landing (scenes/<island>-zones.ts hold the layers to the start view's power while
+  // the page is not live): no half-second of the film over the landing by more than 3 dB; the zones' layers there
+  const halves = []; for (let a = F.play; a + 500 <= F.live; a += 500) halves.push([a, F.over(a, a + 500)]);
+  const loud = halves.reduce((x, y) => (y[1] > x[1] ? y : x), [F.play, -70]);
+  const zAt = F.zs.reduce((x, y) => (Math.abs(y[0] - (loud[0] - F.play + 250)) < Math.abs(x[0] - (loud[0] - F.play + 250)) ? y : x), F.zs[0] ?? [0, null, {}]);
+  check('intro', `${island}: under the film never louder than its landing (no half-second 3 dB or more over it)`, loud[1] - landing < 3, `loudest ${r1(loud[1])} at ${Math.round(loud[0] - F.play)} ms against the landing's ${r1(landing)}; the zones at ${zAt[0]} ms: cap ${zAt[1]}, ${JSON.stringify(zAt[2])}`);
   // (each island's own low layers: Mallorca has no chorus or gardens, and the line passed on nothing until November 6)
-  const VALLEY = { 'high-places': ['chorus', 'gardens'], 'sand-to-sea': ['sea', 'sea behind', 'brush', 'wash'] };
+  const VALLEY = { 'high-places': ['chorus', 'gardens'], 'sand-to-sea': ['sea', 'sea behind', 'brush', 'wash'], australia: ['surf', 'surf behind', 'swash', 'heath'], 'holy-cities': ['crowd wash', 'crowd near'] };
   if (VALLEY[island]) check('intro', `${island}: at the film's start the wind of altitude over the island's low layers (${VALLEY[island].join(', ')})`, !!F.z0 && VALLEY[island].every((k) => F.z0.layers?.[k] !== undefined && lay(F.z0, 'high') > lay(F.z0, k)), `${JSON.stringify(F.z0?.layers)} ${JSON.stringify(F.z0?.at)}`);
   // (Abisko's flight keeps FAR: heard from its start view, so no wind of altitude at its start)
   else if (F.z0?.layers?.high && island !== 'abisko') check('intro', `${island}: at the film's start the wind of altitude over the valley's layers`, !!F.z0 && Object.entries(F.z0.layers).every(([k, v]) => k === 'high' || k === 'air' || k === 'wind' || v.g < lay(F.z0, 'high')), JSON.stringify(F.z0?.at));
