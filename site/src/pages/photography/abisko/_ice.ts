@@ -391,7 +391,11 @@ export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<strin
   /** An impact at this window point, if it is ice. */
   const impact = (x: number, y: number) => {
     const docY = y + window.scrollY;
-    if (!isIce(x, y, docY, false) || iceK <= LIVE) return;
+    // (only while the day layer is giving the ice its strength this moment: before its frame() has run near the day,
+    // and far from it, `iceK` is its starting 1 and says nothing about the ice on screen. The proxy, November 6: 25
+    // clicks under the cloud bank on a fresh load made 27 fractures nothing drew, and the crack's cue sounded over the
+    // clouds. The ghost's own guard is the same: 34a166dd.)
+    if (!isIce(x, y, docY, false) || iceK <= LIVE || performance.now() - iceKAt > 300) return;
     if (!ghosting) net.clearGhosts();
     const g = net.click(x, docY);
     if (!ghosting) found = true;
