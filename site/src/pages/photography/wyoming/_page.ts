@@ -72,14 +72,15 @@ function lateYes(root: HTMLElement, q: URLSearchParams): void {
 
 /** (site-q7y, November 6, 2026; WOW) HIS FAMILY ON THE RIDE. Jack: "If we could have my family (my sister, my stepmom,
  *  my dad, the people who are prominently featured in the photographs), and then model out our horses and have us kind
- *  of walking through this area, I think that'd be awesome." (2026-10-08-islands-review-2:76). The island's riders walk
- *  the ride's open stretch single file through the room's sage, on their own clock (lab/_wyoming-room-riders.ts, its
- *  head says how). Mounted once the room is on its ground and the stretch is within a window and a half (riders.bin,
- *  1.3 MB, is fetched then). ?family=0: none. */
+ *  of walking through this area, I think that'd be awesome." (2026-10-08-islands-review-2:76). The island's riders ride
+ *  the track under the rail the ride's length single file (N43; the phone: the open stretch), on their own clock
+ *  (lab/_wyoming-room-riders.ts, its head says how). Mounted once the room is on its ground and the ride (the phone:
+ *  the stretch) is within a window and a half (riders.bin, 1.3 MB, is fetched then). ?family=0: none. */
 let familyArmed = false;
 function armFamily(root: HTMLElement, q: URLSearchParams): void {
   if (familyArmed || q.get('family') === '0') return;
-  const open = root.querySelector<HTMLElement>('[data-slot="open-ride"]');
+  // (N43) from 960 px up they ride the track the whole ride long, so the ride's part arms them; the phone's open stretch
+  const open = (window.innerWidth >= 960 && q.get('famWhere') !== 'stretch' ? document.getElementById('ride') : null) ?? root.querySelector<HTMLElement>('[data-slot="open-ride"]');
   if (!open || typeof IntersectionObserver === 'undefined') return;
   familyArmed = true;
   const io = new IntersectionObserver((es) => {
