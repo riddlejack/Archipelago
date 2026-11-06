@@ -46,6 +46,36 @@ const NIGHT_CSS = 'oklch(0.175 0.042 262)';
         if (v === 'one-two' || v === 'row') document.documentElement.dataset.stsBarcelona = v;
       })();
     </script>
+    {/* The captions' two notes, "(area only)" and "(camera clock corrected, unconfirmed)", stand in the colophon only
+        (November 6 2026, site-nfb: they were the first caption a visitor reads, the rail's on the opener; Jack, of
+        such a label: "I have no clue what that means"). Every caption's text loses them as it is written, the rail's,
+        the viewer's and the photographs' (their note spans are hidden below), before it is painted: the observer runs
+        before the parser yields to a frame. ?captionnotes=inline keeps them where they were. */}
+    <script is:inline>
+      (function () {
+        if (new URLSearchParams(location.search).get('captionnotes') === 'inline') return;
+        var root = document.documentElement;
+        root.dataset.stsCaptionNotes = 'colophon';
+        var HAS = / \((?:area only|camera clock corrected, unconfirmed)\)/;
+        var ALL = / \((?:area only|camera clock corrected, unconfirmed)\)/g;
+        var fix = function (t) {
+          if (HAS.test(t.data)) t.data = t.data.replace(ALL, '');
+        };
+        var walk = function (n) {
+          if (n.nodeType === 3) return fix(n);
+          if (n.nodeType !== 1) return;
+          var w = document.createTreeWalker(n, 4);
+          for (var t = w.nextNode(); t; t = w.nextNode()) fix(t);
+        };
+        new MutationObserver(function (ms) {
+          for (var i = 0; i < ms.length; i++) {
+            var m = ms[i];
+            if (m.type === 'characterData') fix(m.target);
+            else for (var j = 0; j < m.addedNodes.length; j++) walk(m.addedNodes[j]);
+          }
+        }).observe(root, { childList: true, subtree: true, characterData: true });
+      })();
+    </script>
   </head>
   <body style={`background:${NIGHT_CSS}`} data-day-ground={ground.dayHex}>
     <Room room={room} photos={roomPhotos()}>
@@ -82,6 +112,10 @@ const NIGHT_CSS = 'oklch(0.175 0.042 262)';
   /* The rail: the title, then this room's lines and instrument (the visits list is replaced by them), then the
      caption. No halo behind its text while the ground turns: its inks are computed from the ground (_ground.ts). */
   .room[data-room='sand-to-sea'] .rail__visits {
+    display: none;
+  }
+  /* the captions' notes in the colophon only (the head's script; ?captionnotes=inline keeps them) */
+  html[data-sts-caption-notes='colophon'] .room[data-room='sand-to-sea'] :is(.sig__note, .sig__plain) {
     display: none;
   }
   .room[data-room='sand-to-sea'] .rail__instrument {
