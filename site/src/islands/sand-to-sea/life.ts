@@ -72,8 +72,9 @@
 //    come and go (as much as half a metre; the map drawn again when they move).
 //  - The strollers: from the `rest` figures, all in one draw a level, each in its own frame, walked in the vertex stage
 //    (life-people.ts, THE WALK: the legs about the hips, the shins about the knees, the feet kept level, the body
-//    lowered by the stance leg's angle); their way 0.6 m clear of the walls, A to B and back in each way's own time
-//    at 1.25 m/s, up to pace and down over 0.8 s, a pause of 3 to 9 s and the turn at each end. Not in the shadow map
+//    lowered by the stance leg's angle); their way 0.6 m clear of the walls and 0.9 m of everyone standing, its ends
+//    1.4 m from the other strollers', A to B and back in each way's own time at 1.25 m/s, up to pace and down over
+//    0.8 s, a pause of 3 to 9 s and the turn at each end. Not in the shadow map
 //    (they move); a soft contact shadow under each and one thrown away from the sun (its length the body's height at
 //    the sun's elevation, at most 4 m, fading as the sun's direct light goes), wyoming/riders.ts's way, one instanced
 //    draw.
@@ -671,8 +672,13 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
       }
       placedAt[`viewpoint ${px}, ${pz}`] = [k, count];
     }
-    // strolling: up and down a terrace, a pause at either end, the way 0.6 m clear of the walls (more tries than the
-    // first figures had: the car park's strollers must find a way between the parked cars)
+    // strolling: up and down a terrace, a pause at either end, the way 0.6 m clear of the walls and 0.9 m of everyone
+    // standing (a stroller paused inside a standing woman on the upper terrace), its ends 1.4 m from the other
+    // strollers' (more tries than the first figures had: the car park's strollers must find a way between the parked
+    // cars)
+    const standing = folk.map((f) => o.toPlan(f.x, f.z));
+    const ends: Pt[] = [];
+    const clearOfFolk = (p: Pt) => standing.every(([fx, fz]) => Math.hypot(fx - p[0], fz - p[1]) >= 0.9);
     for (const [name, count] of [['upper', 4], ['south-east walk', 2], ['car park', 3]] as [string, number][]) {
       const t = TERRACES.find((x) => x.name === name);
       if (!t) continue;
@@ -688,8 +694,12 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
         let ok = true;
         for (let j = 0; j <= 12 && ok; j++) ok = inside([A[0] + ((B[0] - A[0]) * j) / 12, A[1] + ((B[1] - A[1]) * j) / 12]);
         const nj = Math.ceil(len / 0.5);
-        for (let j = 0; j <= nj && ok; j++) ok = clearOfWalls([A[0] + ((B[0] - A[0]) * j) / nj, A[1] + ((B[1] - A[1]) * j) / nj], 0.6);
-        if (!ok) continue;
+        for (let j = 0; j <= nj && ok; j++) {
+          const q: Pt = [A[0] + ((B[0] - A[0]) * j) / nj, A[1] + ((B[1] - A[1]) * j) / nj];
+          ok = clearOfWalls(q, 0.6) && clearOfFolk(q);
+        }
+        if (!ok || !ends.every((e) => Math.hypot(e[0] - A[0], e[1] - A[1]) >= 1.4 && Math.hypot(e[0] - B[0], e[1] - B[1]) >= 1.4)) continue;
+        ends.push(A, B);
         const ga = at(A[0], A[1]), gb = at(B[0], B[1]);
         const walk = len / 1.25, pause = 3 + rand() * 6;
         folk.push(dress({ x: ga.x, y: ga.y, z: ga.z, h: 0, heading: 0, walk: { bx: gb.x, bz: gb.z, period: 2 * (walk + pause), phase: rand() * 100 } }));
