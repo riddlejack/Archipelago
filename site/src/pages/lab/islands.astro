@@ -480,14 +480,17 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
     color: var(--ink);
     font: 400 14px/1.5 var(--sans);
   }
-  /* the poster's sketch (fallback.ts, THE POSTER): its 48 x 24 pixels blurred into the window, under the island's host */
+  /* the poster's sketch (fallback.ts, THE POSTER): its 48 x 24 pixels blurred into the window, under the island's host.
+     There from the first paint, with no fade (whimsy-d-2, November 6): the head's script sets it while the page is
+     parsed, but the browser has already styled the ground by then, so a fade ran from the void at the first frame and
+     every way in (the page change from a light page, a new tab) dipped to the dark ground for about half a second
+     before the sketch came up. */
   .poster-ground {
     position: fixed;
     inset: -60px;
     background: center / cover no-repeat;
     filter: blur(26px);
     opacity: 0;
-    transition: opacity var(--fade) ease-in-out;
     pointer-events: none;
   }
   html[data-poster-tiny] .poster-ground {
