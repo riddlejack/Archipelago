@@ -32,9 +32,10 @@
 // Debug: ?ground=off (no field: the room's own ambient), ?ground=flat (the three grounds without the photographs' colours).
 import { registerRoomLayer, type LayerHosts, type LayerState } from '../../../components/room/layers';
 import edgesDoc from './_edges.json';
-import { backCrest, fieldLab, frontCrest, nightGeom, publishNightEnds, type NightGeom } from './_night-sky-field';
+import { FOOT_VH as NIGHT_FOOT_VH, backCrest, fieldLab, frontCrest, nightGeom, publishNightEnds, type NightGeom } from './_night-sky-field';
 import { SCREENS as GREEN_SCREENS, WET_REACH, WET_U, greeningLab, wetEdgeU } from './_greening-field';
-import { GROUND_FROM as DUNES_GROUND_FROM, dunesCardRange, dunesLab, dunesRailInk } from './_dunes-field';
+import { GROUND_FROM as DUNES_GROUND_FROM, LEAD as DUNES_LEAD, dunesCardRange, dunesLab, dunesRailInk } from './_dunes-field';
+import { DEEP, deepAt, deepOn, desertPhotos, rowSpans } from './_desert-field';
 import { MARKS as GREEN_MARKS, heldU, insertOf } from '../../lab/_sand-to-sea-greening';
 import { seaField } from './_sea-field';
 
@@ -293,7 +294,21 @@ if (q !== 'off') {
     };
     // Mallorca, Cinque Terre and the colophon: the living sea's own ground under the rail (_sea-field.ts)
     const sea = q === 'flat' ? null : seaField(room);
+    // the desert's deep sand (_desert-field.ts): DSC_5106's colour where the sand stands alone, from the night sky's
+    // horizon to where the dune scene takes the window, by the distance from the rows of photographs (as the sand
+    // canvas has it, _sand.ts)
+    const moroccoSec = sec('morocco');
+    const vh = window.innerHeight;
+    const deep = deepOn() && q !== 'flat' && moroccoSec && ng && du
+      ? { spans: rowSpans(desertPhotos(moroccoSec)), top: ng.bottom - NIGHT_FOOT_VH * vh, bottom: du.top + (DUNES_LEAD - 0.01) * vh }
+      : null;
+    const deepLab = toLab(DEEP);
     const plain = (y: number): Lab => {
+      const c = plainPale(y);
+      const d = deep ? deepAt(y, deep.spans, deep.top, deep.bottom, vh) : 0;
+      return d > 0 ? mixLab(c, deepLab, d) : c;
+    };
+    const plainPale = (y: number): Lab => {
       const sv = sea?.(y);
       if (sv) return sv;
       const s = sections.find((x) => y >= x.top && y < x.bottom) ?? (y < (sections[0]?.top ?? 0) ? sections[0] : sections[sections.length - 1]);
@@ -397,8 +412,16 @@ if (q !== 'off') {
     // inks in the column: each section, and each text the slots hold, from the ground behind it
     for (const s of room.querySelectorAll<HTMLElement>('section[data-visit]')) {
       const r = doc(s);
-      // a section's ink is its own ground's: read inside it, clear of its edges' hand-overs
-      paint(s, inkFor(r.top + 40, Math.max(r.top + 41, r.bottom - 40)));
+      // a section's ink is its own ground's: read inside it, clear of its edges' hand-overs (and of the desert's deep
+      // sand at the head of #morocco: its labels there take the ink of the ground behind them, below)
+      let top = r.top + 40;
+      if (deep) while (top < r.bottom - 41 && deepAt(top, deep.spans, deep.top, deep.bottom, vh) > 0.02) top += STEP;
+      paint(s, inkFor(top, Math.max(top + 1, r.bottom - 40)));
+      if (deep && top > r.top + 40)
+        for (const el of s.querySelectorAll<HTMLElement>(':scope > .visit__label')) {
+          const b = doc(el);
+          if (b.top < top) paint(el, inkFor(b.top, b.bottom));
+        }
     }
     for (const el of room.querySelectorAll<HTMLElement>('.scroll [data-sts-ink]')) {
       if (el.closest('section[data-visit]') && !el.closest('.sts-pass')) continue; // takes its section's

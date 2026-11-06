@@ -76,6 +76,8 @@ const MAX_POLAR_DEG = 64;
 const MARGIN = 0.06;
 const SEGS = Math.max(8, Math.ceil(ARC_DEG / 1.25));
 const RAIL_MIN_W = 960;
+/** The dunes' ripples and the sand blown off their crests (site-6bh); ?sand=pale draws them as before. */
+const FINE_DUNES = q.get('sand') !== 'pale';
 
 const TIERS = [
   { magMax: 10.0, glow: true, devicePx: true, fps: 60 },
@@ -294,6 +296,7 @@ uniform float uFieldN;
 uniform float uFront[65];
 uniform float uBack[65];
 uniform float uPeakU;
+uniform float uFine;       // 1 the dunes' ripples and blown sand (site-6bh), 0 as before (?sand=pale)
 out vec4 outColor;
 float prof(float u, bool front) {
   float t = clamp(u, 0.0, 1.0) * 64.0;
@@ -306,6 +309,11 @@ vec3 field(float y, float row) {
   return texture(uField, vec2(x, row)).rgb;
 }
 ${OKLAB_GLSL}
+float vnoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
 void main() {
   vec2 px = vec2(gl_FragCoord.x, uView.y - gl_FragCoord.y);
   float y = uTop + px.y / uScale;
@@ -315,7 +323,17 @@ void main() {
   float cf = clamp((y - fy) * uScale + 0.5, 0.0, 1.0);
   float cb = clamp((y - by) * uScale + 0.5, 0.0, 1.0);
   float cover = max(cf, cb);
-  if (cover <= 0.0) discard;
+  // the sand blown off the crests (as over DSC_5104's and DSC_5106's): a soft warm haze just over each crest line,
+  // in plumes along it, thickest toward the near dune's peak, where the wind takes the most
+  float above = min(fy, by) - y;
+  float plume = 0.0;
+  if (uFine > 0.5 && above > -1.0) {
+    float xs = px.x / uScale;
+    float pl = vnoise(vec2(xs / 46.0 - above / 30.0, above / 22.0)) * 0.6 + vnoise(vec2(xs / 13.0 - above / 9.0, 7.0)) * 0.4;
+    float near = mix(0.35, 1.0, smoothstep(0.2, uPeakU, u) * (1.0 - smoothstep(uPeakU, uPeakU + 0.12, u)));
+    plume = exp(-max(0.0, above) / 14.0) * smoothstep(0.32, 0.8, pl) * near * 0.42;
+  }
+  if (cover <= 0.0 && plume <= 0.003) discard;
   vec3 sky = field(y, 0.25);
   vec3 body = field(y, 0.75);
   // the first light, stronger toward the sun's side (the right)
@@ -337,16 +355,45 @@ void main() {
   vec3 near = body;
   near.x += 0.045 * exp(-below / 5.0) * (1.0 - slip);
   near.x += 0.025 * exp(-below / (0.06 * uVh)) * (1.0 - slip);
-  float ph = log(1.0 + below / 6.0) * 9.0 + u * 3.0;
-  float rip = pow(0.5 + 0.5 * cos(ph), 8.0) * smoothstep(0.0, 0.05, depth) * (1.0 - smoothstep(0.55, 1.0, depth)) * (1.0 - slip);
-  near.x += 0.011 * rip;
-  near.x -= 0.075 * slip;
-  near.yz *= 1.0 - 0.15 * slip;
+  if (uFine > 0.5) {
+    // the windward face as DSC_5104 has it: lit toward the crest and the sun, falling into shade as it turns away
+    // below; ripples across it (site-6bh), fine near the crest (farther from the eye) and wider apart toward the foot,
+    // as on the photograph's dune: each a thin dark lee line with the lit face over it, drawn from the phase's own
+    // footprint so no line aliases
+    float xs = px.x / uScale;
+    float face = 1.0 - slip;
+    near.x += 0.035 * sun * exp(-below / (0.07 * uVh)) * face;
+    near.x -= 0.05 * smoothstep(0.1, 0.9, depth) * (1.0 - sun) * face;
+    float p0 = 1.7, p1 = 0.02;
+    float warp = 26.0 * (vnoise(vec2(xs / 210.0, below / 90.0)) - 0.5) + 6.0 * (vnoise(vec2(xs / 41.0, below / 23.0 + 9.0)) - 0.5);
+    float b2 = max(0.0, below + warp);
+    // (and across the face on a slant, as the wind laid them, steeper nearer the eye: not along the crest)
+    float th = log(1.0 + p1 * b2 / p0) / (p1 * p0) + 0.075 * (xs - uPeakU * uVw);
+    float w = fwidth(th);
+    float e = max(0.5 * w, 0.02);
+    float f = fract(th);
+    float lee = smoothstep(0.7 - e, 0.7 + e, f) * (1.0 - smoothstep(0.8, 1.0, f));
+    float lit = smoothstep(0.18, 0.64, f) * (1.0 - smoothstep(0.7 - e, 0.7 + e, f));
+    float seg = smoothstep(0.3, 0.75, vnoise(vec2(xs / 55.0, th * 1.3)));
+    float carry = (1.0 - smoothstep(0.22, 0.4, w)) * smoothstep(0.0, 0.08, depth) * face * (1.0 - smoothstep(0.92, 1.0, depth));
+    near.x += (0.03 * lit - 0.075 * lee * mix(0.3, 1.0, seg)) * carry * mix(0.55, 1.0, sun);
+    // the slip face past the crest, in the crest's shadow: darker, smooth (sand avalanches there; no ripples)
+    near.x -= 0.1 * slip;
+    near.yz *= 1.0 - 0.1 * slip;
+  } else {
+    float ph = log(1.0 + below / 6.0) * 9.0 + u * 3.0;
+    float rip = pow(0.5 + 0.5 * cos(ph), 8.0) * smoothstep(0.0, 0.05, depth) * (1.0 - smoothstep(0.55, 1.0, depth)) * (1.0 - slip);
+    near.x += 0.011 * rip;
+    near.x -= 0.075 * slip;
+    near.yz *= 1.0 - 0.15 * slip;
+  }
   // the rim: the crest line itself, lit
   near = mix(near, rimLab, 0.85 * sun * exp(-below / 2.6));
   vec3 lab = mix(back, near, cf);
   float fade = 1.0 - smoothstep(uH + 16.0, uH + 48.0, y);
-  float a = cover * fade;
+  // the plume over the crest: lit dust, the rim's colour toward the sun
+  lab = mix(lab, mix(vec3(0.74, 0.03, 0.07), rimLab, sun), plume * (1.0 - cover));
+  float a = max(cover, plume) * fade;
   vec3 rgb = oklabToSrgb(lab);
   rgb += (hash(gl_FragCoord.xy) + hash(gl_FragCoord.yx + 17.0) - 1.0) / 255.0;
   outColor = vec4(clamp(rgb, 0.0, 1.0) * a, a);
@@ -476,7 +523,7 @@ class SkyGL {
       this.uT.set(n, gl.getUniformLocation(this.trail, n));
     for (const n of ['uRect', 'uView', 'uPole', 'uF', 'uScale', 'uTop', 'uH', 'uVh', 'uVw', 'uAz', 'uUp', 'uSinLat', 'uCosLat'])
       this.uL.set(n, gl.getUniformLocation(this.light, n));
-    for (const n of ['uRect', 'uView', 'uScale', 'uTop', 'uH', 'uVh', 'uVw', 'uField', 'uFieldMap', 'uFieldN', 'uFront', 'uBack', 'uPeakU'])
+    for (const n of ['uRect', 'uView', 'uScale', 'uTop', 'uH', 'uVh', 'uVw', 'uField', 'uFieldMap', 'uFieldN', 'uFront', 'uBack', 'uPeakU', 'uFine'])
       this.uD.set(n, gl.getUniformLocation(this.dune, n));
   }
 
@@ -754,7 +801,7 @@ registerRoomLayer('sand-to-sea', {
         glc.drawArraysInstanced(glc.TRIANGLE_STRIP, 0, (SEGS + 1) * 2, n);
       }
       // the dunes, where their band is in the canvas
-      const b0 = G.horizon - 0.22 * G.vh;
+      const b0 = G.horizon - 0.26 * G.vh;
       const b1 = G.horizon + 50;
       if (ends && b1 > top && b0 < bottom) {
         const u = (k: string) => sky!.uD.get(k) ?? null;
@@ -774,6 +821,7 @@ registerRoomLayer('sand-to-sea', {
         glc.uniform1fv(u('uFront'), FRONT);
         glc.uniform1fv(u('uBack'), BACK);
         glc.uniform1f(u('uPeakU'), PEAK_U);
+        glc.uniform1f(u('uFine'), FINE_DUNES ? 1 : 0);
         glc.bindVertexArray(sky.quadVao);
         glc.drawArrays(glc.TRIANGLE_STRIP, 0, 4);
       }

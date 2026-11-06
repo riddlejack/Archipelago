@@ -112,6 +112,9 @@ uniform float uFurOn;
 uniform vec3 uPtr;          // the pointer on the page (x, y) and how much it counts, 0..1
 uniform float uGrassOn;
 uniform float uDebug;       // 2 sand only, 3 no veil, 4 no grass, 7 the cover mask, 8 the strength
+uniform float uFineA;       // 1 the desert's own ripples (DSC_5106's), 0 the greening's train there too (?sand=pale)
+uniform float uDeepW[33];   // how deep the desert's sand is (_desert-field.ts) at 33 rows evenly down the canvas
+uniform float uHorizon;     // page y of the night sky's horizon: the blown haze at the dunes' foot
 
 ${consts}
 
@@ -152,6 +155,56 @@ vec2 ripple(vec2 p, out vec4 a, out vec4 b) {
 }
 const vec3 LIGHT = vec3(0.6097, -0.4878, 0.6247);
 const vec2 LXY = vec2(0.7809, -0.6247);
+
+// ---------------------------------------------------------------- the desert's ripples (November 6 2026, site-6bh)
+// DSC_5106 at 1:1 on the laptop (its 3200 px rendition, shown at about one image pixel per device pixel): crests 12.3
+// px apart (6.3 CSS px), running about 17 degrees off level, each lee face a thin dark line two or three px wide with a
+// hard edge at the crest and a soft one in the trough, the stoss face lit up to the crest; the crests swing a few tens
+// of degrees over a few hundred px with the dune under them, and fork where two trains meet. Drawn from the phase in
+// cycles with its own footprint (fwidth), so a crest is as sharp as the canvas's pixels allow and never aliases.
+const float LAM_A = 6.3;
+const vec2 RA = vec2(0.292, -0.956);
+// the lee's shade and the stoss's light, and the dune's broad shade, from the same photograph (sRGB)
+const vec3 SHADE_A = vec3(0.400, 0.235, 0.080);
+const vec3 LIT_A = vec3(0.930, 0.760, 0.520);
+const vec3 SWELL_A = vec3(0.330, 0.190, 0.060);
+// the blown sand, in the photograph's colour where the sand is deep (its haze over the far crest)
+const vec3 HAZE_A = vec3(0.850, 0.660, 0.440);
+const vec2 CA = vec2(0.956, 0.292);  // along the crests
+float leeA(float ph, float e) {
+  float f = fract(ph);
+  return ss(0.70 - e, 0.70 + e, f) * (1.0 - ss(0.8, 1.0, f));
+}
+float litA(float ph, float e) {
+  float f = fract(ph);
+  return ss(0.3, 0.66, f) * (1.0 - ss(0.70 - e, 0.70 + e, f));
+}
+// the dune under the ripples: a slow height drawn out along the crests as the photograph's forms are, its ridges
+// sharp (where the noise crosses its middle) and its flanks round, at two scales
+float duneA(vec2 p) {
+  vec2 r = vec2(dot(p, CA) * 0.4, dot(p, RA));
+  float n1 = nz(r, 760.0).x, n2 = nz(r + 500.0, 300.0).y;
+  return 0.7 * (0.5 - abs(n1 - 0.5) * 2.2) + 0.3 * n2;
+}
+// the shade and the light of the desert's ripples at p, on the dune's height H (its contours bend the crests); two
+// trains, forking where the mask turns, each crest darker and fainter along its length; xy lee and lit, z how much of
+// the ripples this pixel can carry (none where a crest is narrower than about three pixels)
+vec3 rippleA(vec2 p, float H) {
+  vec4 a = nz(p, 1100.0);
+  vec4 b = nz(p + vec2(311.0, 157.0), 190.0);
+  float c = nz(p + vec2(73.0, 29.0), 46.0).y;
+  float s = dot(p, RA) + 420.0 * (a.x - 0.5) + 40.0 * (b.x - 0.5) + 9.0 * (c - 0.5) + 190.0 * (H - 0.5);
+  float th = s / LAM_A;
+  float thb = th + 0.5 + 1.4 * (a.y - 0.5);
+  float w = fwidth(th);
+  float e = max(0.5 * w, 0.02);
+  float m = ss(0.44, 0.56, 0.4 * a.z + 0.3 * b.z + 0.3 * nz(p + vec2(17.0, 91.0), 80.0).w);
+  // each crest's own run: darker and fainter along it (patches 60 px long and one crest across)
+  float seg = ss(0.28, 0.68, nz(vec2(dot(p, CA), s * 8.0), 60.0).z);
+  vec2 r = mix(vec2(leeA(th, e), litA(th, e)), vec2(leeA(thb, e), litA(thb, e)), m);
+  r.x *= mix(0.45, 1.0, seg);
+  return vec3(r, 1.0 - ss(0.22, 0.4, w));
+}
 
 // ---------------------------------------------------------------- where the sand is
 float band(vec4 r, float y, float wob) {
@@ -196,7 +249,10 @@ void main() {
   vec2 fc = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
   vec2 p = fc / uScale + vec2(0.0, uPan);
   float wob = 0.07 * uVH * (nz(vec2(p.x, 3.0), 400.0).x - 0.5);
-  float K = max(band(uA, p.y, wob), band(uB, p.y, wob));
+  float KA = band(uA, p.y, wob), KB = band(uB, p.y, wob);
+  float K = max(KA, KB);
+  // the desert's stretch has its own ripples (the Atlas's are the greening's train, so the two meet as one there)
+  bool desert = uFineA > 0.5 && KA >= KB;
   if (K <= 0.002) { outColor = vec4(0.0); return; }
   if (uDebug == 8.0) { outColor = vec4(K, 0.0, 0.0, 1.0); return; }
 
@@ -228,6 +284,47 @@ void main() {
     }
   }
 
+  vec3 pre;
+  float al;
+  float D = 0.0;
+  if (desert) {
+    // ---- the desert's sand (site-6bh): DSC_5106's ripples, shade and light, as deep as the sand is (D: 0 the room's
+    // pale sand beside a photograph, 1 the photograph's own where the sand stands alone)
+    float fi = clamp((p.y - uPan) / (uRes.y / uScale) * 32.0, 0.0, 32.0);
+    int i0 = int(min(floor(fi), 31.0));
+    D = mix(uDeepW[i0], uDeepW[i0 + 1], fi - float(i0));
+    // the dune under the ripples, lit from the upper right; its shaded faces hold the ripples at half their contrast,
+    // as the photograph's do
+    float H1 = duneA(p + LXY * 14.0), H0 = duneA(p - LXY * 14.0);
+    float sw = (H1 - H0) * 11.0;
+    float shadeS = ss(0.0, 0.3, -sw), litS = ss(0.0, 0.3, sw);
+    vec3 ra = rippleA(p, 0.5 * (H0 + H1));
+    // the blown haze at the dunes' foot: the first fifth of a screen under the horizon, the ripples coming out of it
+    float hz = (1.0 - ss(uHorizon + 0.02 * uVH, uHorizon + 0.28 * uVH, p.y)) * ss(uHorizon - 0.02 * uVH, uHorizon + 0.04 * uVH, p.y);
+    float open = 1.0 - calm;
+    float rk = ra.z * (1.0 - furE) * (1.0 - 0.75 * hz) * mix(1.0, 0.4, calm) * mix(1.0, 0.55, shadeS * D);
+    float kLee = mix(0.3, 0.72, D) * rk;
+    float kLit = mix(0.2, 0.6, D) * rk * (1.0 - 0.6 * shadeS);
+    float mott = nz(p, 34.0).z - 0.5;
+    // the furrow's slope, lit the same way
+    float mf = -dot(gF * mix(1.0, 0.55, calm), LIGHT.xy) / LIGHT.z;
+    float aS = kLee * ra.x + (mix(0.2, 0.62, D) * shadeS * open + 0.05 * max(0.0, -mott) + 0.035 * max(0.0, 0.5 - grain.x)) * (1.0 - hz)
+             + 0.3 * ss(0.0, 0.5, -mf) * furE;
+    float aL = kLit * ra.y + (mix(0.32, 0.22, D) * litS * mix(1.0, 0.5, calm) + 0.05 * max(0.0, grain.x - 0.5)) * (1.0 - hz)
+             + 0.34 * ss(0.0, 0.42, mf) * furE;
+    float Kf = max(K, furE * ss(0.0, 0.12, K));
+    aS = sat(aS * Kf);
+    aL = sat(aL * Kf);
+    vec3 sh = mix(SHADE, mix(SHADE_A, SWELL_A, shadeS * (1.0 - ra.x)), D);
+    vec3 li = mix(GLOW, LIT_A, D);
+    pre = sh * aS;
+    al = aS;
+    pre = pre * (1.0 - aL) + li * aL;
+    al = al * (1.0 - aL) + aL;
+    float aH = sat(0.5 * hz * D * K * (0.9 + 0.2 * grain.z));
+    pre = pre * (1.0 - aH) + HAZE_A * aH;
+    al = al * (1.0 - aH) + aH;
+  } else {
   // ---- the sand: ripples, stronger and fainter in patches, on slow swells
   vec4 na, nb;
   vec2 rp = ripple(pr, na, nb);
@@ -253,10 +350,11 @@ void main() {
   aS = sat(aS * Kf);
   aL = sat(aL * Kf);
   // premultiplied: the shade, then the light over it
-  vec3 pre = SHADE * aS;
-  float al = aS;
+  pre = SHADE * aS;
+  al = aS;
   pre = pre * (1.0 - aL) + GLOW * aL;
   al = al * (1.0 - aL) + aL;
+  }
 
   vec2 nr = vec2(-uWind.y, uWind.x);
   vec2 q = vec2(dot(p, uWind), dot(p, nr));
@@ -335,8 +433,8 @@ void main() {
     float kv = K * (1.0 - 0.85 * calm) * (1.0 - ss(uRipY - 0.42 * uVH, uRipY - 0.06 * uVH, p.y));
     float v = veil(q, E);
     if (uDebug == 9.0) { outColor = vec4(v, E, 0.0, 1.0); return; }
-    float aV = sat(VEIL_A * v * (0.92 + 0.16 * grain.y) * kv);
-    vec3 dust = mix(DUST, GLOW, v);
+    float aV = sat(VEIL_A * v * (0.92 + 0.16 * grain.y) * kv * (1.0 - 0.45 * D));
+    vec3 dust = mix(mix(DUST, GLOW, v), HAZE_A, 0.8 * D);
     pre = pre * (1.0 - aV) + dust * aV;
     al = al * (1.0 - aV) + aV;
   }
