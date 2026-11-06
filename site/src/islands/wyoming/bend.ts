@@ -70,6 +70,7 @@ import { GRAZE0, GRAZE1 } from './sage/materials';
 import { latticeGround } from './sage/lattice-ground';
 import { Terrain, loadSheets, type Coarse, type Derived, type Fine, type Sheets } from './sheets';
 import { makeHour, type Hour } from './sky';
+import { loadHisSky, type HisSky } from './his-sky';
 import { makeBendSky, makeValley, valleyStops, type Valley } from './valley';
 import { FAR_HAND, FAR_HAND_KEEP, FAR_HAND_PX, KIND_DETAIL, createTrees, warmTrees, type Trees } from './trees';
 import { barOver, loadFlow, riverMaterial, riverMesh } from './river';
@@ -423,6 +424,14 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
   // the cumulus
   const useCumulus = q.get('sky') !== 'deck';
   const shaftsOn = q.get('rays') === '1';
+  // HIS EDIT'S SKY (his-sky.ts; N47, November 6): the cumulus is the record and stays the island's sky; his sky is
+  // cross-faded in where the island hands over to his photograph (the Enter, below; the room's opening move,
+  // _wyoming-room.ts, through __wyoming.hisSky). ?skyfade=0 the plain hand-overs (no his sky at all); ?bendsky=his his
+  // sky on the whole island instead of the cumulus (to compare: no cumulus drawn, no cloud shadows)
+  const skyFade = q.get('skyfade') !== '0';
+  const bendHis = q.get('bendsky') === 'his';
+  let hisSky: HisSky | null = null;
+  let hisP: Promise<HisSky | null> | null = null;
   const dome = q.get('dome') !== '0';
   // ONE FRAME (the default; builder L, round three): build holds the first frame until the plants are whole for the
   // opening camera (see the ONE FRAME block). &hold=0 the old progressive fill, to compare
@@ -517,6 +526,25 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
     };
     descent.path = createDescentPath(groundForPath, () => ({ position: descent.position, target: descent.target }), descent.seconds ?? 3.5, q.get('wyenter') === 'old');
   }
+  // THE ENTER'S SKY (N47, November 6): the flight ends in a cut to his photograph, whose sky is his edit's, not the
+  // cumulus; over its last stretch (from progress ENTER_FADE, on the clock) his sky comes in over the cumulus (his-sky.ts),
+  // whole on the last frame, so the cut changes no cloud. ?enterfade=0 the plain cut; ?enterfade=<p> from progress p.
+  // The room's opening move sets its own amount (__wyoming.hisSky.set); the larger of the two is drawn.
+  let enterAmt = 0, enterAt = 0, roomAmt = 0;
+  const ENTER_FADE = q.get('enterfade') === '0' ? null : Math.min(0.95, Math.max(0, num('enterfade', 0.6)));
+  const setHisAmount = (): void => {
+    if (hisSky && !bendHis) hisSky.amount.value = Math.max(roomAmt, enterAmt);
+  };
+  if (descent.path && skyFade && !bendHis && ENTER_FADE !== null) {
+    const inner = descent.path, p0 = ENTER_FADE;
+    descent.path = (p, c, from) => {
+      const t = Math.min(1, Math.max(0, (p - p0) / (1 - p0)));
+      enterAmt = t * t * (3 - 2 * t);
+      enterAt = performance.now();
+      setHisAmount();
+      return inner(p, c, from);
+    };
+  }
 
   const def: IslandDef = {
     id: 'wyoming',
@@ -596,6 +624,13 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       };
       const barArg = q.get('bar') ?? 'cobble';
       const sheetsP = loadSheets(deps.sheetsBase);
+      // his sky's two files fetched beside the sheets (the default only needs it at a hand-over; ?skyfade=0 none)
+      if (rays && useCumulus && (skyFade || bendHis)) {
+        hisP = loadHisSky(base).catch((e) => {
+          console.warn('wyoming his sky: not loaded, the hand-overs are plain', e);
+          return null;
+        });
+      }
       const sdT = ctx.sunDirection;
       const terrainP = sheetsP.then((s) => deriveTerrain(s, [sdT.z, sdT.x, sdT.y], q.get('wymount') !== 'old' && q.get('terrain') !== 'main'));
       terrainP.catch(() => undefined); // (awaited below)
@@ -671,6 +706,17 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
           { ...CUMULUS, ...cuTune(q), centre, wind: [WIND.speed * tw[0], WIND.speed * tw[1]], scale: num('cloudScale', CUMULUS.scale), steps: num('cloudSteps', ctx.detailMax ? MAX_CLOUD_STEPS : CUMULUS.steps) },
         );
         timings['cumulus ms'] = Math.round(performance.now() - t0c);
+        if (bendHis) {
+          // ?bendsky=his: high streaky cloud throws no shadow that shows, so the cumulus' shadows on the slab and the
+          // range are taken off (the sun's whole share everywhere), and so are its clouds in what reads the sky's
+          // cheap twin (the far floor's dissolve); the river mirrors his sky (below)
+          const c = cumulus, h0 = c.hour;
+          c.hour = (U0, air0) => {
+            const h = h0(U0, air0), d = h.deck;
+            return { ...h, deck: (P: N): N => vec4(d(P).xyz, 1), layer: (): N => vec4(0, 0, 0, 0) };
+          };
+          hisSky = hisP ? await hisP : null;
+        }
         if (ctx.detailMax && !q.has('cloudSteps')) ctx.lifted(`wyoming cumulus: marched in ${MAX_CLOUD_STEPS} steps (was ${CUMULUS.steps})`);
         clouds = cumulus;
       } else if (rays) clouds = makeClouds({ ...CLOUDS });
@@ -820,8 +866,9 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
           const wg = riverMesh(pl, rect, cut.e0, cut.n0, meshH);
           if (wg) {
             const cum = cumulus;
-            const clear = cum ? (d: N): N => cum.clear(d) : skyFn;
-            const layer = cum && hour ? hour.layer : null;
+            const his = bendHis ? hisSky : null;
+            const clear = his ? (d: N): N => his.at(d).rgb : cum ? (d: N): N => cum.clear(d) : skyFn;
+            const layer = cum && hour && !his ? hour.layer : null;
             const fr = bend.sheets.flow;
             const surf = bend.water.domain.en;
             const rm = riverMaterial({ L: light, clear, layer, noise: w.textures.noise, T: tex, lat: LAT, flow: { tex: flow.tex, width: fr.width, height: fr.height, west: surf.west, south: surf.south, cell: bend.water.grid.cell_m }, e0: cut.e0, n0: cut.n0 });
@@ -881,6 +928,12 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
 
       const core = ctx.sky && ctx.sky.shown ? ctx.sky : null;
       const valley = valleyOf as Valley;
+      if (!hisSky && hisP) hisSky = await hisP;
+      if (hisSky) {
+        const h = hisSky;
+        ctx.onDispose(() => h.dispose());
+        if (bendHis) h.amount.value = 1;
+      }
       // ---- the hour's sky behind the world (the creek's: the deck and its shafts over the core's dome, the valley's
       // air under the horizon)
       const sky = new Mesh(new SphereGeometry(1, 64, 48), new MeshBasicNodeMaterial({ side: BackSide, depthWrite: false }));
@@ -896,6 +949,12 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         if (shaftsOn) {
           const m = float(1).div(max(dReal.z, 0.012));
           above = above.add(hour.shafts(dReal, min(m.mul(float(CLOUDS.deck).sub(Us.camReal.z)), 60000)));
+        }
+        // his sky over it by its amount (his-sky.ts: the hand-overs; 1 with ?bendsky=his)
+        const his = hisSky;
+        if (his) {
+          const h = his.at(dReal);
+          above = mix(above, h.rgb, h.a.mul(his.amount));
         }
         skyMat.colorNode = mix(valley.lower(dReal), above, up);
         skyMat.opacityNode = float(1);
@@ -1241,7 +1300,14 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         if (riverTime) riverTime.value = frozen ?? t;
         syncUniforms();
         // the cumulus' pass for this frame's camera (the rig has moved it), before the frame is drawn
-        if (cumulus && wantSky) cumulus.render(ctx.renderer, camera as PerspectiveCamera);
+        // (?bendsky=his: no cumulus drawn, but for the closing sundown's pass, ?sunset=1, which keeps its cumulus)
+        if (cumulus && wantSky && (!bendHis || q.get('sunset') === '1')) cumulus.render(ctx.renderer, camera as PerspectiveCamera);
+        // the Enter's sky let go once the flight is no longer asking for it (ended in the cut, or stopped)
+        if (enterAt && performance.now() - enterAt > 300) {
+          enterAt = 0;
+          enterAmt = 0;
+          setHisAmount();
+        }
         if (drive) drive.frame(dt, frozen ?? t);
         if (trees) trees.update(dt, frozen ?? t, camera, sceneSize(ctx.renderer, drawn).y);
         if (stones && !ctx.governor.floor) stones.update(camera);
@@ -1331,6 +1397,20 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         }),
         heightAt: H,
         clouds: () => clouds,
+        /** his edit's sky (his-sky.ts): the room's opening move sets how much of it the bend's sky shows (0 to 1) */
+        hisSky: hisSky
+          ? {
+              set: (v: number) => {
+                roomAmt = Math.min(1, Math.max(0, v));
+                setHisAmount();
+              },
+              get amount() {
+                return hisSky ? hisSky.amount.value : 0;
+              },
+              frame: hisSky.frame,
+              mode: bendHis ? 'his' : 'fade',
+            }
+          : null,
       };
     },
   };
