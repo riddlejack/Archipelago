@@ -76,9 +76,9 @@
 // `ride` seconds into his ride, both running on).
 import * as THREE from 'three/webgpu';
 import {
-  abs, asin, attribute, bool, cameraPosition, clamp, cos, cross, dot, float, floor, fract, ivec2, length, max, min, mix, normalLocal,
-  normalView, normalize, positionLocal, positionViewDirection, positionWorld, pow, reflectVector, screenCoordinate, select, sin,
-  smoothstep, sqrt, textureLoad, uniform, uv, vec2, vec3,
+  abs, asin, attribute, bool, cameraPosition, clamp, cos, cross, dot, float, floor, fract, int, ivec2, length, max,
+  min, mix, normalize, normalLocal, normalView, positionLocal, positionViewDirection, positionWorld, pow,
+  reflectVector, screenCoordinate, select, sin, smoothstep, sqrt, textureLoad, uniform, uniformArray, uv, vec2, vec3,
 } from 'three/tsl';
 import type { IslandContext } from '../types';
 import { floorShedOn } from '../governor';
@@ -562,6 +562,15 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
       return !parked.some((c) => Math.hypot(c.x - x, c.z - z) < 2.6);
     };
     const free = (p: Pt) => !inBuilding(p, 0.7) && clearOfCars(p) && !folk.some((f) => { const [fx, fz] = o.toPlan(f.x, f.z); return Math.hypot(fx - p[0], fz - p[1]) < 1.6; });
+    /** at least `m` from every terrace's walls (an edge dropping more than half a metre, from above or below), so a
+     *  figure stands clear of a balustrade's plinth or a wall rising beside it */
+    const clearOfWalls = (p: Pt, m: number) => TERRACES.every((t) => t.edges.every((e, i) => {
+      if (e.drop <= 0.5) return true;
+      const A = t.poly[i], B = t.poly[(i + 1) % t.poly.length];
+      const ex = B[0] - A[0], ez = B[1] - A[1], ll = ex * ex + ez * ez || 1;
+      const k = Math.max(0, Math.min(1, ((p[0] - A[0]) * ex + (p[1] - A[1]) * ez) / ll));
+      return Math.hypot(A[0] + ex * k - p[0], A[1] + ez * k - p[1]) >= m;
+    }));
     // at the balustrades over the drops, looking out: the house's terrace and the walk below it
     for (const [name, count] of [['upper', 8], ['south-east walk', 5], ['south-east garden', 2]] as [string, number][]) {
       const t = TERRACES.find((x) => x.name === name);
@@ -589,29 +598,32 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     // of the road stand in the maquis on the model, so not those), by the café's outdoor tables
     const spots: [number, number, number][] = [[-9.7, 15.1, 3], [-34.4, -32.6, 2], [1.6, 8.5, 3]];
     for (const [px, pz, count] of spots) {
-      for (let k = 0, tries = 0; k < count && tries < 30; tries++) {
+      for (let k = 0, tries = 0; k < count && tries < 60; tries++) {
         const p: Pt = [px + (rand() - 0.5) * 3, pz + (rand() - 0.5) * 3];
-        if (!free(p)) continue;
+        if (!free(p) || !clearOfWalls(p, 0.75)) continue;
         const g = at(p[0], p[1]);
         // facing out from the house, give or take
         folk.push(dress({ x: g.x, y: g.y, z: g.z, h: 0, heading: headingOf(p[0], p[1]) + (rand() - 0.5) * 1.6 }));
         k++;
       }
     }
-    // strolling: up and down a terrace, a pause at either end
+    // strolling: up and down a terrace, a pause at either end, the way 0.8 m clear of the walls (more tries than the
+    // first figures had: the car park's strollers must find a way between the parked cars)
     for (const [name, count] of [['upper', 4], ['south-east walk', 2], ['car park', 3]] as [string, number][]) {
       const t = TERRACES.find((x) => x.name === name);
       if (!t) continue;
       const xs = t.poly.map((p) => p[0]), zs = t.poly.map((p) => p[1]);
       const box = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
       const inside = (p: Pt) => inPoly(p, t.poly) && terraceAt(p)?.name === name && !inBuilding(p, 1.0) && clearOfCars(p);
-      for (let k = 0, tries = 0; k < count && tries < 200; tries++) {
+      for (let k = 0, tries = 0; k < count && tries < 800; tries++) {
         const A: Pt = [box[0] + rand() * (box[1] - box[0]), box[2] + rand() * (box[3] - box[2])];
         const B: Pt = [box[0] + rand() * (box[1] - box[0]), box[2] + rand() * (box[3] - box[2])];
         const len = Math.hypot(B[0] - A[0], B[1] - A[1]);
         if (len < 6 || len > 22) continue;
         let ok = true;
         for (let j = 0; j <= 12 && ok; j++) ok = inside([A[0] + ((B[0] - A[0]) * j) / 12, A[1] + ((B[1] - A[1]) * j) / 12]);
+        const nj = Math.ceil(len / 0.5);
+        for (let j = 0; j <= nj && ok; j++) ok = clearOfWalls([A[0] + ((B[0] - A[0]) * j) / nj, A[1] + ((B[1] - A[1]) * j) / nj], 0.8);
         if (!ok) continue;
         const ga = at(A[0], A[1]), gb = at(B[0], B[1]);
         const walk = len / 1.25, pause = 3 + rand() * 6;
@@ -895,6 +907,9 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
   const people$ = { triangles: { near: 0, mid: 0, low: 0, far: 0 } as Record<string, number>, draws: 0, ms: 0, bytes: 0, level: { standing: -1, strolling: -1 } };
   /** each one's place and clothes (the standing, and the strollers' two ends): for the baking, the levels and the lab */
   const placed: Placed[] = folk.map((p, i) => ({ x: p.x, y: p.y, z: p.z, heading: p.heading, walk: p.walk, d: dressed[i] }));
+  /** each one's lift off where they were placed: the people off the terraces stand on the island's ground, whose finer
+   *  heights (cdlod.ts's windows round the camera) arrive and leave after the build, by as much as half a metre */
+  const lift = folk.map(() => 0);
   /** a stroll's place, facing and pace at the life's time (the vertex stage's; strollAtCpu below is the lab's) */
   const strollAt = (a: N, b: N) => {
     const A2: N = a.xz, B2: N = b.xy, period: N = b.z;
@@ -932,11 +947,23 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
       // clock, not the life's (its time-lapse would spin them)
       if (standing.length) {
         const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.85, metalness: 0 });
-        const lk: N = attribute('lk', 'vec2') as N, ph: N = lk.x;
+        const lk: N = attribute('lk', 'vec3') as N, ph: N = lk.x;
+        // (the ground under those off the terraces, followed as its heights change)
+        const lifts = uniformArray(new Array(standing.length).fill(0), 'float');
+        const loose = placed.map((p, i) => ({ p, i })).filter(({ p }) => !p.walk).map((x, k) => ({ ...x, k })).filter(({ p }) => !terraceAt(o.toPlan(p.x, p.z)));
+        ctx.onFrame(() => {
+          let moved = false;
+          for (const { p, i, k } of loose) {
+            const d = ctx.heightAt(p.x, p.z) - p.y;
+            if (Math.abs(d - lift[i]) > 0.004) { lift[i] = d; (lifts.array as number[])[k] = d; moved = true; }
+          }
+          if (moved) ctx.shadows.invalidate();
+        });
         const turn: N = clamp(sin(uIdle.mul(ph.mul(0.17).add(0.19)).add(ph.mul(40))).mul(0.62)
           .add(sin(uIdle.mul(fract(ph.mul(7.3)).mul(0.06).add(0.07)).add(ph.mul(91))).mul(0.45)), -1, 1).mul(0.6);
         const shift: N = sin(uIdle.mul(fract(ph.mul(13.1)).mul(0.05).add(0.05)).add(ph.mul(57)));
-        m.positionNode = positionLocal.add((attribute('mT', 'vec3') as N).mul(turn)).add((attribute('mS', 'vec3') as N).mul(shift));
+        m.positionNode = positionLocal.add((attribute('mT', 'vec3') as N).mul(turn)).add((attribute('mS', 'vec3') as N).mul(shift))
+          .add(vec3(0, (lifts as N).element(int(lk.z)), 0));
         lit(m, attribute('color', 'vec3') as N);
         m.aoNode = float(SKY_SHARE).mul(lk.y);
         m.maskNode = dissolve(uFade);
@@ -1340,14 +1367,14 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     where,
     /** every person: where (a stroller's now), figure, clothes, the ground under them and how far from a wall */
     people: () => placed.map((p, i) => {
-      const now = p.walk ? strollAtCpu(p, lifeNow) : { at: [p.x, p.y, p.z], heading: p.heading, walking: false };
+      const now = p.walk ? strollAtCpu(p, lifeNow) : { at: [p.x, p.y + lift[i], p.z], heading: p.heading, walking: false };
       let wall = toWall(p.x, p.z);
       if (p.walk) for (let k = 0; k <= 20; k++) {
         const w = toWall(p.x + ((p.walk.bx - p.x) * k) / 20, p.z + ((p.walk.bz - p.z) * k) / 20);
         if (w !== null) wall = wall === null ? w : Math.min(wall, w);
       }
-      return { i, fig: `${p.d.body}-${p.d.pose}`, scale: Math.round(p.d.scale * 1000) / 1000, look: p.d.look, at: now.at, heading: now.heading, walking: now.walking,
-        walk: p.walk ?? null, ground: Math.round(groundAt(now.at[0], now.at[2]) * 1000) / 1000, y: p.y, terrace: terraceAt(o.toPlan(p.x, p.z))?.name ?? null, wall };
+      return { i, fig: `${p.d.body}-${p.d.pose}`, scale: Math.round(p.d.scale * 1000) / 1000, look: p.d.look, at: now.at, heading: now.heading, walking: now.walking, from: [p.x, p.y + (lift[i] ?? 0), p.z],
+        walk: p.walk ?? null, ground: Math.round(groundAt(now.at[0], now.at[2]) * 1000) / 1000, y: Math.round((p.y + lift[i]) * 1000) / 1000, terrace: terraceAt(o.toPlan(p.x, p.z))?.name ?? null, wall };
     }),
     lab(o: { life?: number; ride?: number }) { labNext = o; ctx.requestFrame(); },
     /** the movers at a life time and a ride time, worked out on the CPU without a frame (for the checks' sweeps) */

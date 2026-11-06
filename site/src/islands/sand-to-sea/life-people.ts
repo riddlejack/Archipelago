@@ -344,14 +344,14 @@ function geometryOf(o: Out, extra: { name: string; size: number; offset: number 
 /**
  * The standing people at one level, in world metres: `color` (linear, with the figure's occlusion in it), `mT` and
  * `mS` (the crowd's head turn and weight shift, turned and scaled with the figure) and `lk` (each person's own phase
- * for them, and the occlusion).
+ * for them, the occlusion, and the person's index in the list).
  */
 export function standingLevel(list: Placed[], figs: Map<string, Figure>, far: People['far'], level: Level): THREE.BufferGeometry {
   const o: Out = { pos: [], nor: [], col: [], extra: [], idx: [] };
   let phase = 0.137;
-  for (const p of list) {
+  list.forEach((p, idx) => {
     const lv = levelOf(p, figs, far, level);
-    if (!lv) continue;
+    if (!lv) return;
     const { f, g, k } = lv;
     const c = Math.cos(p.heading), s = Math.sin(p.heading);
     const turn = (x: number, y: number, z: number, sc: number): V3 => [(x * c + z * s) * sc, y * sc, (-x * s + z * c) * sc];
@@ -366,7 +366,7 @@ export function standingLevel(list: Placed[], figs: Map<string, Figure>, far: Pe
       const occ = PA.getY(i) * 0.8 + 0.2;
       const cc = colour(Math.round(PA.getX(i)), P.getY(i)), ao = occ * 0.35 + 0.65;
       o.col.push(cc[0] * ao, cc[1] * ao, cc[2] * ao);
-      o.extra.push(...turn(MT.getX(i), MT.getY(i), MT.getZ(i), k), ...turn(MS.getX(i), MS.getY(i), MS.getZ(i), k), phase, occ);
+      o.extra.push(...turn(MT.getX(i), MT.getY(i), MT.getZ(i), k), ...turn(MS.getX(i), MS.getY(i), MS.getZ(i), k), phase, occ, idx);
     }
     const I = g.getIndex()!;
     for (let i = 0; i < I.count; i++) o.idx.push(base + I.getX(i));
@@ -380,13 +380,13 @@ export function standingLevel(list: Placed[], figs: Map<string, Figure>, far: Pe
         o.pos.push(x + p.x, y + p.y, z + p.z);
         o.nor.push(...turn(cp.nor[3 * i], cp.nor[3 * i + 1], cp.nor[3 * i + 2], 1));
         o.col.push(cp.col[3 * i], cp.col[3 * i + 1], cp.col[3 * i + 2]);
-        o.extra.push(...t, ...sh, phase, 1);
+        o.extra.push(...t, ...sh, phase, 1, idx);
         o.idx.push(b0 + i);
       }
     }
     phase = (phase + 0.618034) % 1;
-  }
-  return geometryOf(o, [{ name: 'mT', size: 3, offset: 0 }, { name: 'mS', size: 3, offset: 3 }, { name: 'lk', size: 2, offset: 6 }], 8);
+  });
+  return geometryOf(o, [{ name: 'mT', size: 3, offset: 0 }, { name: 'mS', size: 3, offset: 3 }, { name: 'lk', size: 3, offset: 6 }], 9);
 }
 
 /**
