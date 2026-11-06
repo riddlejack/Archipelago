@@ -474,6 +474,15 @@ struct U { off: vec2f, lim: vec2f };
     }
     return colour;
   })();
+  /** (the shadows) dropped only where no strip is drawn yet: on the phone's arrival they lay on the plain olive before
+   *  the sage came, the riders themselves hidden (a shadow lies on the ground, so a crown does not hide it here) */
+  const unpainted = (colour: N): N => Fn(() => {
+    if (OCC) {
+      const o = (textureLoad(occTex, ivec2(screenCoordinate.xy.add(vec2(0, U.occOff)))) as N).x;
+      If(o.greaterThan(0.996), () => { Discard(); });
+    }
+    return colour;
+  })();
 
   // ---- the file: instances (iA: x, y, z, heading; iB: slope, the clip's phase, rider index, unused) and each rider's
   // pose (his look's yaw and pitch, his horse's toss and turn of the head, radians), a uniform array by rider
@@ -548,7 +557,7 @@ struct U { off: vec2f, lim: vec2f };
       if (n) (pose.pivot as any).value.copy(sum.divideScalar(n));
     }
     const made = makeMaterials(srcM, bones, dressT, light, occlude, pose, sunReal, U.sunE);
-    const shade = shadowMaterial(bones, dressT, srcM, sun, pose);
+    const shade = shadowMaterial(bones, dressT, srcM, sun, pose, unpainted);
     for (const [name, parts] of DRAWS) {
       const g = partGeometry(parts.filter((p) => srcM[p]).map((p) => srcM[p]), iA, iB);
       geos.push(g);
@@ -583,7 +592,7 @@ struct U { off: vec2f, lim: vec2f };
 
   let now = performance.now() / 1000;
   let goneAt = -1;
-  const att = Array.from({ length: COUNT }, () => ({ on: false, k: 0, yaw: 0, hy: 0, since: -1e9, greetAt: -1e9, tossAt: -1e9, from: -1e9, to: -1e9 }));
+  const att = Array.from({ length: COUNT }, () => ({ on: false, k: 0, yaw: 0, hy: 0, side: 0, since: -1e9, greetAt: -1e9, tossAt: -1e9, from: -1e9, to: -1e9 }));
   /** the walk */
   const step = (dt: number): void => {
     const t = now;
@@ -713,14 +722,21 @@ struct U { off: vec2f, lim: vec2f };
     }
     return best;
   };
-  /** the angle from rider i's heading to the pointer, on the ground (the page's right is north, down the page east) */
+  /** the angle from rider i's heading to the pointer, on the ground (the page's right is north, down the page east).
+   *  The pointer is most often on him or behind him (we see them from behind): then he looks back over the shoulder on
+   *  the side it is on, 70 degrees, kept until it is a quarter metre over to the other side (no flick from side to side
+   *  as it crosses his back) */
   const toPointer = (i: number): number => {
     const pp = pointerPage();
     if (!pp) return 0;
     const [sx, sy] = picture(i);
-    let a = Math.atan2((pp[0] - sx) / ppm, (pp[1] - sy) / (ppm * sinP)) - st[i].yaw;
+    const dx = (pp[0] - sx) / ppm, dz = (pp[1] - sy) / (ppm * sinP);
+    let a = Math.atan2(dx, dz) - st[i].yaw;
     a = Math.atan2(Math.sin(a), Math.cos(a));
-    return a;
+    if (Math.abs(a) < 100 * RAD) return a;
+    const side = Math.sin(a) * Math.hypot(dx, dz);
+    if (Math.abs(side) > 0.25 || att[i].side === 0) att[i].side = side >= 0 ? 1 : -1;
+    return att[i].side * 70 * RAD;
   };
   /** the horse's toss: the head up quick, down past its carriage, and settled, over 1.1 s (radians, up +) */
   const tossAt = (u: number): number => {
@@ -764,7 +780,7 @@ struct U { off: vec2f, lim: vec2f };
       // the nod: down and back up, once his head has come round
       const u = (t - A.greetAt - 0.3) / 0.55;
       const nod = u > 0 && u < 1 ? -0.2 * Math.sin(Math.PI * u) : 0;
-      const hyWant = on ? Math.max(-0.3, Math.min(0.3, A.yaw * 0.35)) : 0;
+      const hyWant = on ? Math.max(-0.2, Math.min(0.2, A.yaw * 0.25)) : 0;
       A.hy += (hyWant - A.hy) * Math.min(1, dt / 0.3);
       poses[i].set(A.yaw * A.k, (22 * RAD + nod) * A.k, tossAt(t - A.tossAt), A.hy);
     }
@@ -1168,13 +1184,13 @@ function skinner(bones: DataTexture, dress: DataTexture, fold: boolean, pose: Po
  *  the depth test, and the second fragments that passed darkened the shadow twice in a mottled pattern (it read as
  *  sage leaves inside a horse's shadow on bare dirt, phone, November 6). The first fragment marks the pixel, any
  *  other is refused. */
-function shadowMaterial(bones: DataTexture, dressT: DataTexture, srcM: Record<string, SkinnedMesh>, sun: Vector3, pose: Pose): { horse: MeshBasicNodeMaterial; rider: MeshBasicNodeMaterial } {
+function shadowMaterial(bones: DataTexture, dressT: DataTexture, srcM: Record<string, SkinnedMesh>, sun: Vector3, pose: Pose, unpainted: (c: N) => N): { horse: MeshBasicNodeMaterial; rider: MeshBasicNodeMaterial } {
   const twoBodies = !!srcM.rider_f;
   const make = (fold: boolean): MeshBasicNodeMaterial => {
     const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: DoubleSide });
     m.depthFunc = LessEqualDepth;
     m.stencilWrite = true; m.stencilRef = 1; m.stencilFunc = NotEqualStencilFunc; m.stencilZPass = ReplaceStencilOp;
-    m.colorNode = vec3(0, 0, 0);
+    m.colorNode = unpainted(vec3(0, 0, 0));
     m.opacityNode = float(SHADOW);
     const place = skinner(bones, dressT, fold, pose, sun);
     const mm = m as unknown as { setupPosition: (b: unknown) => unknown };
