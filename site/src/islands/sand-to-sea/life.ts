@@ -770,7 +770,7 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     const Y0: N = cross(F, X0);
     const X: N = X0.mul(cos(roll)).sub(Y0.mul(sin(roll))).toVar();
     const Y: N = Y0.mul(cos(roll)).add(X0.mul(sin(roll))).toVar();
-    return { F, X, Y };
+    return { F, X, Y, X0, Y0 };
   };
   /** drawn a little nearer than it stands, as the road is (road.ts NEAR), so the asphalt never covers its wheels */
   const nearer = (p: N): N => {
@@ -947,9 +947,9 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
       const stopW: N = float(1).sub(smoothstep(STOP_FOOT[1], STOP_FOOT[0], B.z));
       const roll: N = B.x.add(stopW.mul(STOPPED.lean));
       const { p, t2, grade } = roadNode(s);
-      const { F, X, Y } = frameOn(t2, grade, th, roll);
+      const { F, X, Y, X0, Y0 } = frameOn(t2, grade, th, roll);
       const base0: N = vec3(p.x.add(t2.y.negate().mul(off)), p.y.sub(abs(off).min(2.75).mul(r.camber)).add(0.01), p.z.add(t2.x.mul(off)));
-      return { base0, F, X, Y, crank, s, stopW };
+      return { base0, F, X, Y, X0, Y0, crank, s, stopW };
     };
     const base = bikeGeometry();
     const g = new THREE.InstancedBufferGeometry();
@@ -964,7 +964,7 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     m.roughnessNode = select(part.lessThan(0.5), float(0.35), select(part.lessThan(1.5), float(0.8), select(part.lessThan(2.5), float(0.4), float(0.75))));
     m.maskNode = dissolve(uFade.mul(float(1).sub(uGone))).and(onSlab());
     placeWith(m, () => {
-      const { base0, F, X, Y, crank, s } = rideFrame();
+      const { base0, F, X, Y, X0, Y0, crank, s } = rideFrame();
       // the cranks, in the bike's own plane (z along, y up): an arm turned about the bottom bracket, a pedal carried
       // round on its end and kept level; the wheels rolled about their hubs by the way come (a turn each 2 pi r)
       const j: N = attribute('joint', 'vec4') as N;
@@ -985,7 +985,10 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
       const lp: N = select(isArm.or(isPed).or(isWheel), vec3(v.x, zy.y, zy.x), v);
       const ln: N = select(isArm, vec3(n.x, sa.mul(n.z).add(ca.mul(n.y)), ca.mul(n.z).sub(sa.mul(n.y))),
         select(isWheel, vec3(n.x, n.y.mul(cw).sub(n.z.mul(sw)), n.z.mul(cw).add(n.y.mul(sw))), n));
-      const world: N = base0.add(X.mul(lp.x)).add(Y.mul(lp.y)).add(F.mul(lp.z));
+      // (the shade pad stays flat on the road when the bike leans, in a bend or onto his foot: a leaned pad's edge
+      // stood out of the asphalt as a black blade)
+      const pad: N = part.greaterThan(6.5);
+      const world: N = base0.add(select(pad, X0, X).mul(lp.x)).add(select(pad, Y0, Y).mul(lp.y)).add(F.mul(lp.z));
       positionLocal.assign(nearer(world));
       normalLocal.assign(X.mul(ln.x).add(Y.mul(ln.y)).add(F.mul(ln.z)));
     });
