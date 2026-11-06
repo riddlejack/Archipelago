@@ -25,6 +25,7 @@ import type { Scene, SceneEnv } from '../index';
 import { placeMix, type Mix } from '../mix';
 import { distantIce, dragVoice, iceCrack, type CrackKind } from '../shots';
 import { bank, logToy, type Bank, type BankSpec, type Played } from '../takes';
+import { prefetchTeamStart, roomTeamOff } from '../team-start';
 
 /** The sled team's voices (November 5, 2026, night; Jack: "the sled dogs let them do some barks or some yips or If
  *  you hover on them, maybe there's some behavior there"). All CC0, sources in CREDITS.md: barks, yips, the "woo" of
@@ -175,6 +176,10 @@ export default function abiskoScene(m: Mix, env: SceneEnv): Scene {
   const beds = abiskoBeds(m, { day, whiteout: (env.picks.whiteout as WhiteoutKind) ?? ABISKO_DEFAULT.whiteout });
   const voice = aurora === 'none' ? null : dragVoice(m.ctx, m.fx, aurora, 7);
   const team = teamSounds(m);
+  // the team's take-off when the visitor's scroll sets it off from a stand (team-start.ts roomTeamOff): the island's
+  // recordings, fetched now rather than at the take-off
+  prefetchTeamStart(m.ctx);
+  let off: { stop(): void } | null = null;
   const ageOf = (d: CueDetail) => (d.t0 === undefined ? 0 : (performance.now() - Number(d.t0)) / 1000);
   const panOf = (d: CueDetail) => Math.max(-0.8, Math.min(0.8, (Number(d.x ?? innerWidth / 2) / innerWidth) * 2 - 1));
 
@@ -228,6 +233,16 @@ export default function abiskoScene(m: Mix, env: SceneEnv): Scene {
       } else if (name === 'team-jack') {
         // Jack poked: his camera's shutter as the drawing's blades close
         team.jack(panOf(d), ageOf(d));
+      } else if (name === 'team-off') {
+        // the visitor's scroll set the standing team off: barks and yips, then the runners and paws across the strip
+        if (ageOf(d) > 0.5) return;
+        off?.stop();
+        const x1 = Number(d.x1 ?? d.x ?? innerWidth / 2);
+        off = roomTeamOff(m.ctx, m.fx, { pan0: panOf(d), pan1: panOf({ x: x1 }), dur: Number(d.dur ?? 4), age: ageOf(d) });
+      } else if (name === 'team-away') {
+        // the strip scrolled out of view under the run
+        off?.stop();
+        off = null;
       }
     },
     stop() { stopped = true; beds.stop(); voice?.stop(); },

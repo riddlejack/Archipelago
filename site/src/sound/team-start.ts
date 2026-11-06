@@ -56,6 +56,88 @@ function teamRun(ctx: BaseAudioContext, into: AudioNode, t0: number, runBuf?: Au
   setTimeout(() => { try { env.disconnect(); } catch {} }, (s + 6 - now) * 1000);
 }
 
+/** THE ROOM'S TEAM (November 6, 2026; Jack, the night before, verbatim §9 of docs/ideation/2026-11-05-launch-day-
+ *  recording-and-site-review.verbatim.md, on the island's: "once someone clicks the ice and the dogs take off, we need
+ *  them to make noises like dogs barking or yipping ... the sound of me getting like pulled by kind of dog footprints
+ *  as they run kind of on the ice and the sound of the sled"). The Abisko room's team stands in the middle of its strip
+ *  when the visitor stops scrolling, and their next scroll sets it off again (pages/photography/abisko/_team.ts): that
+ *  take-off is theirs, so it is heard as the island's is, with the island's recordings: the burst of barks and yips as
+ *  the dogs lunge into their harness, and under it from a third of a second the runners' hiss and the paws, which go
+ *  with the team across the window (`pan0` to `pan1` over `dur` s, its crossing at the trot) and fade as it leaves.
+ *  Its own take-offs (the head start, its entry from the left, a stand left alone for 14 s) stay silent. Through `dest`
+ *  (the room's fx bus) at the room's level, a little over the day's bed (tools/sound/default-check.mjs). Returns a stop
+ *  (a quick fade: the strip scrolled out of view). */
+export const ROOM_TEAM = { burst: 0.42, run: 0.75, runAt: 0.35, minDur: 2.5, maxDur: 7, fadeOut: 1.1 };
+export function roomTeamOff(ctx: BaseAudioContext, dest: AudioNode, o: { pan0: number; pan1: number; dur: number; age?: number }, given?: AudioBuffer | null, runBuf?: AudioBuffer | null): { stop(): void } {
+  const nodes: AudioNode[] = [];
+  const age = Math.max(0, o.age ?? 0);
+  const dur = Math.max(ROOM_TEAM.minDur, Math.min(ROOM_TEAM.maxDur, o.dur));
+  const t0 = ctx.currentTime - age;
+  const clampPan = (v: number) => Math.max(-0.8, Math.min(0.8, v));
+  // the side it is heard on, moving with the team
+  const p = ctx.createStereoPanner();
+  p.pan.setValueAtTime(clampPan(o.pan0), ctx.currentTime);
+  p.pan.linearRampToValueAtTime(clampPan(o.pan1), t0 + dur);
+  p.connect(dest);
+  const out = gainNode(ctx, 1);
+  out.connect(p);
+  nodes.push(out, p);
+  // the burst: as it gets up, a fade from 1.5 s (as cut for the island)
+  const burst = (buf: AudioBuffer | null) => {
+    const late = ctx.currentTime - t0;
+    if (!buf || late > 0.6) return;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const g = gainNode(ctx, ROOM_TEAM.burst);
+    src.connect(g).connect(out);
+    src.start(ctx.currentTime, Math.max(0, late));
+    nodes.push(src, g);
+    logToy({ name: 'room-team', kind: 'burst', take: 0, at: ctx.currentTime, gain: ROOM_TEAM.burst });
+  };
+  if (given !== undefined) burst(given);
+  else void recording(ctx, TEAM_START.file).then(burst);
+  // the run: runners and paws from runAt, whole over 0.3 s, held while it crosses, gone as it leaves
+  const b = runBuf !== undefined ? bank(ctx, TEAM_RUN, runBuf) : runBanks.get(ctx) ?? bank(ctx, TEAM_RUN);
+  if (!runBanks.has(ctx) && runBuf === undefined) runBanks.set(ctx, b);
+  const s = t0 + ROOM_TEAM.runAt, f = t0 + dur - ROOM_TEAM.fadeOut;
+  const env = gainNode(ctx, 0);
+  env.connect(out);
+  nodes.push(env);
+  env.gain.setValueAtTime(0, Math.max(ctx.currentTime, s));
+  env.gain.linearRampToValueAtTime(ROOM_TEAM.run, Math.max(ctx.currentTime, s) + 0.3);
+  env.gain.setTargetAtTime(0, Math.max(ctx.currentTime + 0.35, f), ROOM_TEAM.fadeOut / 3);
+  const runNow = () => {
+    if (!b.ready) return;
+    const now = ctx.currentTime;
+    const end = t0 + dur + 0.3;
+    // the runners' hiss, looped over its 4 s take as long as the crossing lasts
+    for (let at = Math.max(now, s); at < end; at += 3.8) b.play('runner', env, at, { gain: TEAM_RUN.runner, rate: 1 });
+    for (let t = s; t < end; t += 1 / TEAM_RUN.paws) {
+      const at = t + Math.random() / TEAM_RUN.paws;
+      if (at < now) continue;
+      b.play('paw', env, at, { gain: TEAM_RUN.paw * (0.6 + 0.4 * Math.random()), pan: (Math.random() - 0.5) * 0.5, rate: 1.5 + 0.4 * Math.random() });
+    }
+    logToy({ name: 'room-team', kind: 'run', take: 0, at: Math.max(now, s), gain: ROOM_TEAM.run, lead: dur });
+  };
+  runNow();
+  if (!b.ready) {
+    // (its file still on its way: the run joins when it comes, if the team is still crossing)
+    const wait = setInterval(() => { if (b.ready) { clearInterval(wait); if (ctx.currentTime < t0 + dur - 1) runNow(); } }, 100);
+    setTimeout(() => clearInterval(wait), dur * 1000);
+  }
+  const free = () => { for (const n of nodes) try { n.disconnect(); } catch {} };
+  const done = setTimeout(free, (dur + 3) * 1000);
+  return {
+    stop() {
+      const t = ctx.currentTime;
+      out.gain.cancelScheduledValues(t);
+      out.gain.setTargetAtTime(0, t, 0.08);
+      clearTimeout(done);
+      setTimeout(free, 600);
+    },
+  };
+}
+
 /** The burst for a team `metres` from the eye, `pan` across the view (-1..1); `age` how long ago the click was (s). */
 export function teamStart(ctx: BaseAudioContext, dest: AudioNode, metres: number, pan: number, age = 0, given?: AudioBuffer | null, runBuf?: AudioBuffer | null) {
   const d = Math.max(0, metres);

@@ -197,6 +197,8 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
   let headMs = 0; // what the last head start cost, ms (window.__teamState)
   let standT = 0;
   let stood = false;
+  /** the run under way was set off by the visitor's scroll, and is heard (sound/scenes/abisko.ts 'team-off') */
+  let runHeard = false;
   let sinceScroll = 99;
   let scrollV = 0;
   let lastScrollY = NaN;
@@ -397,6 +399,8 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
   const seenAt = (st: LayerState, r: DOMRect) => r.bottom > 0 && r.top + r.height * (1 - (0.16 + BAND_UP) * 0.245) < st.vh;
   /** The strip has gone out of view: the team is back beyond the left edge, and due a head start. */
   const gone = () => {
+    if (runHeard) cue('team-away');
+    runHeard = false;
     phase = 'off';
     pauseT = 0.5;
     ahead = true;
@@ -501,6 +505,7 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
           standT = 0;
         }
         if (C - (TEAM_LEN / 2) * U > cr + 0.3 * U || C > endX) {
+          runHeard = false;
           phase = 'off';
           pauseT = 2.6;
           C = startX;
@@ -511,6 +516,15 @@ export function mountTeam(room: HTMLElement, forceStill: boolean) {
         want = 0;
         if (v < 0.05 * U) standT += dt;
         if ((sinceScroll < 0.15 && standT > 0.6) || standT > 14) {
+          // (November 6, 2026) the visitor's scroll set it off: the dogs' barks and yips as they lunge, then the
+          // runners and paws across the strip, gone as the team leaves the column (its own move on after 14 s left
+          // alone is silent). `dur`: about how long the crossing takes at the trot, from a stand.
+          if (sinceScroll < 0.15 && !pre) {
+            const out = cr + (TEAM_LEN / 4) * U;
+            const dur = Math.max(0, out - C) / (TROT * U) + 0.6;
+            runHeard = true;
+            cue('team-off', { x: r.left + C, x1: r.left + Math.min(cr, out), dur, t0: performance.now() });
+          }
           phase = 'run';
           stood = true;
         }
