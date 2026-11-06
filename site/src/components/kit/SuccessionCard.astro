@@ -1,0 +1,186 @@
+---
+// The Succession card (whimsy batch 2, November 6, 2026; docs/SITE-WHIMSY-2026-11-05.md 2.3, 4.4 and 5.8): a drawn copy
+// of the flashcard in the Succession trivia prep loop (public/projects/succession-trivia-prep/thumb.jpg, the loop's
+// first frame), which reads "Mark Ravenhead’s dog" and turns over to "Blondie" before you have finished reading it.
+// That is Jack's story: he blurted out the answer before the host had finished the question, and it was his
+// opponent's only point (the project page). Built once, here, and used by the homepage bio's preview (whimsy-b,
+// pages/_home/Peeks.astro), the Succession tile and the Succession page (whimsy-a).
+//
+// Two modes:
+//   card   the card alone on the page's ground: the deck under it (six cards' edges, 1 px), the Succession tab and the
+//          card, sized by its container's width (2080:1310). The homepage's preview.
+//   frame  the card's face alone, laid in a 16:9 box exactly where the loop draws its top card, on the loop's own
+//          white, so it can be laid over the tile's or the figure's picture (the box the size of the picture) and
+//          the picture's deck and tab show round it. Its white covers the loop's printed words.
+// Every measure is the loop's, in its 2560 x 1440 pixels (--u is one of them): the card at 276, 256, 1885 x 887,
+// corners 36; the words centred, "Mark Ravenhead’s dog" in the display face at 170, "Blondie" in the figure accent at
+// 330; the tab from 386 to 1318 at its foot, 79 to 256 high, its word in mono at 124.
+//
+// How it turns: set data-flipped on the root (the element with data-scard) and the card's face turns over on
+// --spring-snap, as the loop's does (the card stays and its face turns, so the words squeeze to a line and open as
+// the answer); remove it and it turns back. data-instant on the root turns it with no travel (to put it back while
+// it is hidden). Under reduced motion it never turns: the face shows the question and the answer under it.
+// It is aria-hidden: the words around it say what it is.
+interface Props {
+  mode?: 'card' | 'frame';
+  class?: string;
+}
+const { mode = 'card', class: cls } = Astro.props;
+
+// the deck under the card, in the loop's pixels: the loop draws 21 cards, each 8.7 px right and 11.1 px down from the
+// one above; drawn small, six carry the same depth with their edges far enough apart to read
+const DECK = 6;
+const deck = Array.from({ length: DECK }, (_, i) => DECK - i).map((k) => ({ x: 276 + (183 * k) / DECK, y: 256 + (234 * k) / DECK }));
+// the tab: its slanted sides from the card's top edge up to a rounded top
+const TAB_FILL = 'M386 256L421 95Q424 79 440 79H1264Q1280 79 1283 95L1318 256Z';
+const TAB_EDGE = 'M386 256L421 95Q424 79 440 79H1264Q1280 79 1283 95L1318 256';
+---
+
+<div class:list={['scard', cls]} data-scard data-mode={mode} aria-hidden="true">
+  {
+    mode === 'card' && (
+      <svg class="scard__deck" viewBox="270 74 2080 1310" preserveAspectRatio="none" focusable="false">
+        {deck.map((d) => (
+          <rect x={d.x} y={d.y} width="1885" height="887" rx="36" />
+        ))}
+        <path class="scard__tab" d={TAB_FILL} />
+        <path class="scard__tab-edge" d={TAB_EDGE} />
+      </svg>
+    )
+  }
+  {mode === 'card' && <span class="scard__tab-word">Succession</span>}
+  <div class="scard__card">
+    <div class="scard__turn">
+      <span class="scard__face scard__face--q">
+        <span>Mark Ravenhead’s dog</span>
+        <span class="scard__both">Blondie</span>
+      </span>
+      <span class="scard__face scard__face--a">Blondie</span>
+    </div>
+  </div>
+</div>
+
+<style>
+  .scard {
+    /* the loop's pixel, and the corner the box starts at in them */
+    --u: calc(100cqw / 2080);
+    --ox: 270;
+    --oy: 74;
+    --scard-line: var(--g9);
+    container-type: inline-size;
+    position: relative;
+    aspect-ratio: 2080 / 1310;
+    width: 100%;
+    font-weight: var(--weight);
+  }
+  .scard[data-mode='frame'] {
+    --u: calc(100cqw / 2560);
+    --ox: 0;
+    --oy: 0;
+    aspect-ratio: 16 / 9;
+    pointer-events: none;
+  }
+  .scard__deck {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+  .scard__deck rect {
+    fill: var(--bg-sheet);
+    stroke: var(--scard-line);
+    stroke-width: var(--hair);
+    vector-effect: non-scaling-stroke;
+  }
+  .scard__tab {
+    fill: var(--g6);
+  }
+  .scard__tab-edge {
+    fill: none;
+    stroke: var(--scard-line);
+    stroke-width: var(--hair);
+    vector-effect: non-scaling-stroke;
+  }
+  .scard__tab-word {
+    position: absolute;
+    left: calc((405 - var(--ox)) * var(--u));
+    top: calc((79 - var(--oy)) * var(--u));
+    width: calc(894 * var(--u));
+    height: calc(177 * var(--u));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font: var(--weight) calc(124 * var(--u)) / 1 var(--font-mono);
+    color: var(--ink);
+  }
+  /* the card: the loop's white; on the page a 1 px edge, as the deck's */
+  .scard__card {
+    position: absolute;
+    left: calc((276 - var(--ox)) * var(--u));
+    top: calc((256 - var(--oy)) * var(--u));
+    width: calc(1885 * var(--u));
+    height: calc(887 * var(--u));
+    box-sizing: border-box;
+    border-radius: calc(36 * var(--u));
+    background: #fff;
+    perspective: calc(3000 * var(--u));
+  }
+  .scard[data-mode='card'] .scard__card {
+    border: var(--hair) solid var(--scard-line);
+  }
+  .scard__turn {
+    position: absolute;
+    inset: 0;
+    transform-style: preserve-3d;
+    transition: transform var(--spring-snap-dur) var(--spring-snap);
+  }
+  .scard[data-flipped] .scard__turn {
+    transform: rotateY(180deg);
+  }
+  .scard[data-instant] .scard__turn {
+    transition: none;
+  }
+  .scard__face {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    backface-visibility: hidden;
+    font-family: var(--font-display);
+    font-weight: var(--weight-display, 400);
+    line-height: 1;
+    white-space: nowrap;
+  }
+  .scard__face--q {
+    font-size: calc(170 * var(--u));
+    color: #1d1c18;
+  }
+  .scard__face--a {
+    transform: rotateY(180deg);
+    font-size: calc(330 * var(--u));
+    color: var(--fig-accent, #cc7e16);
+  }
+  /* the answer under the question, for reduced motion only */
+  .scard__both {
+    display: none;
+    margin-top: calc(60 * var(--u));
+    font-size: calc(220 * var(--u));
+    color: var(--fig-accent, #cc7e16);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .scard__turn,
+    .scard[data-flipped] .scard__turn {
+      transform: none;
+      transition: none;
+    }
+    .scard__face--a {
+      display: none;
+    }
+    .scard__both {
+      display: block;
+    }
+  }
+</style>
