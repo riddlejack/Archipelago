@@ -60,7 +60,13 @@ const {
     </div>
     <div class="climb__title" data-climb-title data-announce data-on="0">
       <h2 class="climb__name" id="climb-name">{name}</h2>
-      {lines.map((line) => <p class="climb__say">{line}</p>)}
+      {
+        // (in the room, "in JavaScript" reads "in code" unless ?drawnin=keep: the room's styles pick one, bead site-91n)
+        lines.map((line) => {
+          const [a, b] = line.split(' in JavaScript.');
+          return <p class="climb__say">{b === undefined ? line : <>{a} in <span class="hp-drawn">JavaScript</span><span class="hp-drawn-not">code</span>.{b}</>}</p>;
+        })
+      }
       {draft && <p class="climb__draft" data-draft-badge>Draft words</p>}
     </div>
     <p class="climb__read" data-climb-read aria-hidden="true">2,770 ft · 00:42 CEST</p>
@@ -74,6 +80,12 @@ const {
   <div class="climb__night" id={id} aria-hidden="true"></div>
 </section>
 
+<style is:global>
+  /* the lab's own wording: the room picks between the two (bead site-91n) */
+  .hp-drawn-not {
+    display: none;
+  }
+</style>
 <style>
   .climb {
     --climb-left: clamp(20px, 2.6vw, 52px);

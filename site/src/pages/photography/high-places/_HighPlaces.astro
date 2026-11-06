@@ -49,13 +49,17 @@ const screenCss = `@media (min-width: 960px){${FULL_SCREEN.map((id) => `.room[da
     <style is:inline set:html={screenCss}></style>
     {/* The room's switches of October 28, 2026, on the root before the first paint (the styles read them):
         ?stack=on, the 68 frames building into the opening photograph (_HoldStill.astro, _lake.ts);
-        ?climbpace=1x, the dusk and the climb at their pace before (_Night.astro, lab/_high-places-climb.ts) */}
+        ?climbpace=1x, the dusk and the climb at their pace before (_Night.astro, lab/_high-places-climb.ts);
+        ?drawnin=keep, the four "drawn in code / JavaScript" notices as approved on October 29 (bead site-91n, a taste
+        call: by default the afternoon's and Meteora's lines keep only their record, and the climb's says "code", the
+        standing line's term) */}
     <script is:inline>
       (function () {
         var q = new URLSearchParams(location.search);
         var r = document.documentElement;
         if (q.get('stack') === 'on') r.dataset.hpStack = 'on';
         if (q.get('climbpace') === '1x') r.dataset.hpClimbpace = '1x';
+        if (q.get('drawnin') === 'keep') r.dataset.hpDrawn = 'keep';
       })();
     </script>
   </head>
@@ -83,6 +87,20 @@ const screenCss = `@media (min-width: 960px){${FULL_SCREEN.map((id) => `.room[da
 </html>
 
 <style is:global>
+  /* the "drawn in code / JavaScript" notices (bead site-91n, a taste call): by default the afternoon's and Meteora's
+     lines keep only their record and the climb's says "code", the standing line's term; ?drawnin=keep, as approved */
+  .room[data-room='high-places'] .hp-drawn {
+    display: none;
+  }
+  .room[data-room='high-places'] .hp-drawn-not {
+    display: inline;
+  }
+  :root[data-hp-drawn='keep'] .room[data-room='high-places'] .hp-drawn {
+    display: inline;
+  }
+  :root[data-hp-drawn='keep'] .room[data-room='high-places'] .hp-drawn-not {
+    display: none;
+  }
   html,
   body {
     margin: 0;
