@@ -414,10 +414,11 @@ def uv_into(tile, uv):
 
 # ---- meshes ----------------------------------------------------------------------------------------------------------
 
-def mesh_of(o, ratio=1.0, protect=None):
+def mesh_of(o, ratio=1.0, protect=None, hems=False):
     """o's evaluated mesh (its masks applied; the rig at rest), decimated to ratio (protect: vertex-group names whose
-    weight keeps a vertex from the decimation), triangulated: (P n x 3 island frame, N, loops' uv m x 3 x 2, tris m x
-    3, weights {group: n})"""
+    weight keeps a vertex from the decimation; hems: the mesh's open edges kept too, so a garment's hems and cuffs stay
+    the lines MakeHuman drew), triangulated: (P n x 3 island frame, N, loops' uv m x 3 x 2, tris m x 3, weights
+    {group: n})"""
     dg = bpy.context.evaluated_depsgraph_get()
     me = bpy.data.meshes.new_from_object(o.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg)
     groups = [g.name for g in o.vertex_groups]
@@ -429,13 +430,26 @@ def mesh_of(o, ratio=1.0, protect=None):
         md = t.modifiers.new("dec", "DECIMATE")
         md.ratio = ratio
         md.use_collapse_triangulate = True
-        if protect:
+        if protect or hems:
             vg = t.vertex_groups.new(name="__keep")
-            idx = [groups.index(g) for g in protect if g in groups]
+            idx = [groups.index(g) for g in (protect or ()) if g in groups]
+            keep = np.zeros(len(me.vertices))
             for v in me.vertices:
-                w = sum(gr.weight for gr in v.groups if gr.group in idx)
-                if w > 0:
-                    vg.add([v.index], min(1.0, w), "REPLACE")
+                keep[v.index] = min(1.0, sum(gr.weight for gr in v.groups if gr.group in idx))
+            if hems:
+                # (November 6: the collapse took vertices off the open edges like any other. The body's open edges are
+                # where MPFB masks it under the clothes, so at a cuff the arm's last ring collapsed into slivers that
+                # stuck out through the sleeve, and a garment's own hems came out as zigzags; Jack's proxy saw a
+                # woman's sleeves end ragged at 3 m.) Each open edge's two vertices and the ring next to them are kept.
+                bm = bmesh.new()
+                bm.from_mesh(me)
+                rim = {v.index for e in bm.edges if e.is_boundary for v in e.verts}
+                ring = {w.index for v in bm.verts if v.index in rim for e in v.link_edges for w in e.verts}
+                bm.free()
+                for i in ring:
+                    keep[i] = 1.0
+            for i in np.nonzero(keep > 0)[0]:
+                vg.add([int(i)], float(keep[i]), "REPLACE")
             md.vertex_group = "__keep"
             md.invert_vertex_group = True
             md.vertex_group_factor = 1.0
@@ -740,7 +754,7 @@ def build_figure(name, F):
             r = keep[key]
             if r <= 0:
                 continue
-            P, Nn, uv, tris, W = mesh_of(o, r, protect=("head", "neck_01", "hand_l", "hand_r") if key == "body" and lv == "near" else None)
+            P, Nn, uv, tris, W = mesh_of(o, r, protect=("head", "neck_01", "hand_l", "hand_r") if key == "body" and lv == "near" else None, hems=key in ("suit", "body", "shoes"))
             counts[key] = len(tris)
             P[:, 1] -= floor
             J, Wt = weights_of(W, len(P), bones)
@@ -851,10 +865,16 @@ def top_faces_of(P, tris, heads):
     for r in np.unique(froot):
         sel = froot == r
         ys = fc[sel, 1]
-        if ys.min() > hip - 0.02:
+        # a shirt is its own loose part, over the trousers' waistband and reaching up the chest: the top whole. (Until
+        # November 6 a part reaching under hip - 0.02 was cut at hip + 0.04, and s-m40's shirt reaches hip - 0.025: its
+        # last 6 cm took the trousers' colour and, sharing vertices with the rest, faded navy into khaki over his
+        # waist.) The trousers, shorts and a belt stay under hip + 0.2; only a part that also reaches down the thighs
+        # (a long coat) is cut.
+        if ys.max() > hip + 0.2 and ys.min() > hip - 0.2:
             top[sel] = True
         elif ys.max() > hip + 0.25 and np.median(ys) > hip + 0.05:
             top[sel] = fc[sel, 1] > hip + 0.04
+        log(f"  suit part {int(sel.sum())} faces, y {ys.min() - hip:+.3f} to {ys.max() - hip:+.3f} m from the hips: {'top' if top[sel].all() else 'cut' if top[sel].any() else 'legs'}")
     return np.nonzero(top)[0]
 
 
