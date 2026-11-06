@@ -306,6 +306,8 @@ type Pose = { eye: [number, number, number]; heading: number };
  *  field, its flight at the film's progress), so the flight is heard from where it is; null otherwise. */
 let earOverride: ((e: Ear) => boolean) | null = null;
 export function overrideEar(fn: ((e: Ear) => boolean) | null): void { earOverride = fn; }
+/** Whether an override (the intro film's camera) holds the ear. */
+export const earOverridden = (): boolean => !!earOverride;
 export function earFromIsland(e: Ear): boolean {
   if (earOverride && earOverride(e)) return true;
   const h = (window as unknown as { __island?: { handle?: { pose?: () => Pose | null } | null } }).__island?.handle;

@@ -22,7 +22,7 @@
 import type { Mix } from '../mix';
 import { loopRecording, recording, soundData, warmLoops } from '../recorded';
 import { gainNode } from '../synth';
-import { ear, earFromIsland, placeAt, type Ear, type Placed } from '../space';
+import { ear, earFromIsland, earOverridden, placeAt, type Ear, type Placed } from '../space';
 import type { IslandSound } from './islands';
 
 export interface FieldHeader {
@@ -140,9 +140,13 @@ export function zoneSound(m: Mix, id: string, build: (f: Field, layer: (name: st
   const step = () => {
     if (!field || !tick || stopped) return;
     const a = performance.now();
-    if (!earFromIsland(e)) {
-      // before the island (or its film) gives an eye: the start view, the flight's last
-      const p = flightEye(field, 1);
+    // (under the intro film's still, and as it starts before its camera is ridden, the island's own camera is at the
+    // start view, but the film shows the flight's first: the eye is there, so the film starts from quiet)
+    const ds = document.documentElement.dataset;
+    const filming = !('live' in ds) && (ds.intro === 'still' || ds.intro === 'play') && !earOverridden();
+    if (filming || !earFromIsland(e)) {
+      // before the island (or its film) gives an eye: the start view, the flight's last (the film's first under it)
+      const p = flightEye(field, filming ? 0 : 1);
       if (!p) return;
       e.x = p[0]; e.y = p[1]; e.z = p[2];
       const hr = (p[3] * Math.PI) / 180;

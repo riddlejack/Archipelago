@@ -18,7 +18,7 @@
 // - THE AIR (synthesized: the sea wind, gusting): everywhere, stronger with height and on the open water, 0.4 in the
 //   cliff foot's lee.
 // - THE WIND OF ALTITUDE (wind on rock, CC0): over 150 m above the ground. The intro flight starts in it, 911 m off
-//   the cape and 1.3 km up; every layer is the farther by the log of the way off the slab, 12 dB down at the start.
+//   the cape and 1.3 km up; every layer is the farther by the log of the way off the slab, 9 dB down at the start.
 import type { Mix } from '../mix';
 import { wind } from '../beds';
 import { airHz } from '../space';
@@ -37,7 +37,7 @@ export const MZ = {
   /** the ways out round the eye, and the farthest a way looks for water */
   ways: 16, reach: 900,
   /** off the slab (the intro's flight): farDb down at farMax m off, nothing within farR0 */
-  farDb: 12, farR0: 40, farMax: 900,
+  farDb: 9, farR0: 40, farMax: 900,
 };
 
 type Way = { d: number; x: number; z: number; hid: number };
