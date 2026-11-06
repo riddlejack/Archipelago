@@ -620,35 +620,36 @@ function levelSamples(): Sample[] {
         }
       },
     })),
-    {
-      id: 'level-toy-lamps', seconds: 12, space: 'valley', files: [...Object.values(LIBRARY.files), LAMP_BANK.file],
+    // (each toy also alone, '-alone', to set its level: its own momentary loudness against the bed's render)
+    ...[false, true].map((alone): Sample => ({
+      id: `level-toy-lamps${alone ? '-alone' : ''}`, seconds: 12, space: 'valley', files: [...Object.values(LIBRARY.files), LAMP_BANK.file],
       build: (c, m) => {
         placeMix(m, 'australia');
-        australiaBeds(m, { library: { whispers: rec(LIBRARY.files.whispers), pages: rec(LIBRARY.files.pages), typing: rec(LIBRARY.files.typing) } }).set({ library: 1 }, 0.8);
+        if (!alone) australiaBeds(m, { library: { whispers: rec(LIBRARY.files.whispers), pages: rec(LIBRARY.files.pages), typing: rec(LIBRARY.files.typing) } }).set({ library: 1 }, 0.8);
         const L = lampSounds(m, rec(LAMP_BANK.file));
         [2, 2.45, 2.9, 3.55, 4.1, 4.4, 5.2].forEach((t, k) => setAt(c, t, () => L.click(-0.4 + 0.12 * k, t)));
         for (let k = 0; k < 24; k++) { const t = 7.5 + k * 0.019; setAt(c, t, () => L.click(-0.6 + k * 0.05, t)); }
       },
-    },
-    {
-      id: 'level-toy-gull-caw', seconds: 10, space: 'valley', files: [...Object.values(LIBRARY.files), GULL_BANK.file, CAW_BANK.file],
+    })),
+    ...[false, true].map((alone): Sample => ({
+      id: `level-toy-gull-caw${alone ? '-alone' : ''}`, seconds: 10, space: 'valley', files: [...Object.values(LIBRARY.files), GULL_BANK.file, CAW_BANK.file],
       build: (c, m) => {
         placeMix(m, 'australia');
-        australiaBeds(m, { library: { whispers: null, pages: null, typing: null } }).set({ sea: 1 }, 0.8);
+        if (!alone) australiaBeds(m, { library: { whispers: null, pages: null, typing: null } }).set({ sea: 1 }, 0.8);
         const g = gullSounds(m, rec(GULL_BANK.file), rec(CAW_BANK.file));
         setAt(c, 2.5, () => g.caw(0.3, 0.5));
         [0, 0.24].forEach((t) => setAt(c, 4.2 + t, () => g.wing(0.1, 1, true)));
         setAt(c, 7, () => g.caw(-0.2, 0.9));
       },
-    },
-    {
-      id: 'level-toy-abisko-team-off', seconds: 10, space: 'lake', files: [TEAM_START.file, TEAM_RUN.file],
+    })),
+    ...[false, true].map((alone): Sample => ({
+      id: `level-toy-abisko-team-off${alone ? '-alone' : ''}`, seconds: 10, space: 'lake', files: [TEAM_START.file, TEAM_RUN.file],
       build: (c, m) => {
         placeMix(m, 'abisko');
-        abiskoBeds(m, { startNight: 0 }).set(0, 2.4, 0, 1);
+        if (!alone) abiskoBeds(m, { startNight: 0 }).set(0, 2.4, 0, 1);
         setAt(c, 2, () => roomTeamOff(c, m.fx, { pan0: -0.1, pan1: 0.6, dur: 4.6 }, rec(TEAM_START.file), rec(TEAM_RUN.file)));
       },
-    },
+    })),
     {
       id: 'level-trip-holy-to-wyoming', seconds: 12, space: 'nave', files: [VATICAN.chant, VATICAN.crowd, ...wyFiles],
       build: (c, m) => {

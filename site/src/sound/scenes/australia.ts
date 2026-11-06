@@ -97,7 +97,7 @@ export const GULL_SOUND = { chip: 1.19, chipAgain: 0.45, peck: 1.33, wing: 1.09,
  *  shore's wind and waves high-passed and de-noised. `gain` on the fx bus, quieter and darker than near (the bird is
  *  above the strip, coming down to it): a little over the coast's surf. */
 export const CAW_BANK: BankSpec = { file: 'australia-gull-caw-848876.m4a', takes: [['caw', 0.05, 0.47], ['caw', 0.82, 0.41], ['caw', 1.53, 0.55], ['caw', 2.38, 0.54]] };
-export const CAW_SOUND = { gain: 0.5, lowpass: 6500, wet: 0.08 };
+export const CAW_SOUND = { gain: 1.15, lowpass: 6500, wet: 0.08 };
 
 /** The gull's sounds (the room, and a render handing its banks in). `pan` -1..1; `age` how long ago it happened (s). */
 export function gullSounds(m: Mix, given?: AudioBuffer | null, givenCaw?: AudioBuffer | null) {
@@ -147,7 +147,7 @@ export function gullSounds(m: Mix, given?: AudioBuffer | null, givenCaw?: AudioB
  *  apart (and up to `jitter` more), a click that would then come more than `late` s after its lamp is let go (the lamp
  *  lights silently), at most `max` in any half second, and each is softer the more came just before it. */
 export const LAMP_BANK: BankSpec = { file: 'australia-lamps-bank.m4a', takes: [['click', 0.05, 0.17], ['click', 0.52, 0.17], ['click', 0.99, 0.17], ['click', 1.46, 0.17], ['click', 1.93, 0.17], ['click', 2.4, 0.19]] };
-export const LAMP_SOUND = { gain: 0.5, lowpass: 7500, wet: 0.12, gap: 0.075, jitter: 0.04, late: 0.12, max: 6 };
+export const LAMP_SOUND = { gain: 1.6, lowpass: 7500, wet: 0.12, gap: 0.075, jitter: 0.04, late: 0.12, max: 6 };
 
 export function lampSounds(m: Mix, given?: AudioBuffer | null) {
   const c = m.ctx;
