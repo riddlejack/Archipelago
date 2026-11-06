@@ -30,21 +30,28 @@
 // the first touch; when the stage is well off the screen both are given back, and only the textures and the programs
 // stay. While the stage is just off the top of the window (its foot within the field's reach of it) and the lake
 // under it is stirred, the simulation is kept going without a picture, so the wake is there when the foot comes
-// back. Tier 0: the lake's 4 px cell. Tiers 1 and 2: a 6 px cell (the lake keeps its own 4: the two agree less
-// closely at the foot there). Tiers 3 and 4: no live water, and nothing is made for it. Where the governor is not
-// held by ?tier=, frames that run long while the water moves (a typical frame over 22 ms, two half-seconds running)
-// step this piece down the same way, on its own; the governor is not fed from here.
+// back. Tier 0: the lake's 4 px cell. Tiers 1 to 3: a 6 px cell (the lake keeps its own 4: the two agree less
+// closely at the foot there), and at tier 3 drawn in the frames the lake is drawn in (30 a second: oneDrawDue). Tier 4,
+// the stills: no live water, and nothing is made for it. Where the governor is not held by ?tier=, frames that run long
+// while the water moves (a typical frame over 22 ms, two half-seconds running) step this piece to the 6 px cell on its
+// own, once the water has come to rest; the governor is not fed from here.
+// The two waters never disagree (November 6, 2026, bead site-k8o): this water has no live water only where the lake
+// under its foot has none either, at the governor's stills. Until then the slow step could take it to none on its own
+// (tier 1 and one slow step, or tier 3): the photograph's water then stopped answering while the lake under the foot
+// still rippled, and the lake's rings ended at a straight line across the window at the foot (Jack, October 6, 2026:
+// "There are boundaries on the water, which we need to probably fix"). And the step went at once, mid-ripple, so the
+// photograph's ripples went flat at a stroke while the lake's ran on; it now waits for the water to rest.
 //
 // Debug: ?reflect=0 never mounts it. The shared numbers' switches are in the shared file (oneTune); ?rlod= here.
 // ?reflectperf measures the simulation's GPU time; ?reflectclock=manual stops its own clock: window.__reflectStep(ms)
 // then runs one frame that much later (for taking consecutive frames). state() on the handle says the rest.
 import { governor } from '../../components/room/governor';
 import { createWaterSim, WATER_SIM_GLSL, type WaterSim } from '../../components/room/water-sim';
-import { LAKE_WATER } from './_high-places-dawn';
+import { LAKE_WATER, TIER_FPS } from './_high-places-dawn';
 import { REFLECT } from './_high-places-reflect-data';
 import {
   ANSWER, FEATHER, ONE_BELOW, ONE_EDGE, ONE_LAST, ONE_WATER_GLSL, SHORE_TOP,
-  ONE_STEP, colToU, join, oneFoot, oneMap, oneShoreTexture, oneSteps, oneTune, oneUniforms, onFoot, rowToG, rowToV, setClock, setSynced, shoreRow, sinceTouch,
+  ONE_STEP, colToU, join, oneDrawDue, oneFoot, oneMap, oneShoreTexture, oneSteps, oneTune, oneUniforms, onFoot, rowToG, rowToV, setClock, setSynced, shoreRow, sinceTouch,
   type OneMap, type OnePoint,
 } from './_high-places-reflect-glsl';
 
@@ -139,9 +146,13 @@ export function mountReflect(o: ReflectOptions): ReflectHandle | null {
   let onScreen = false;
   /** on screen, or its foot so little above the window's top that the lake in the window is within its field */
   let near = false;
-  /** this piece's own steps down (frames that ran long while the water moved) */
-  let slow = 0;
-  const level = () => Math.min(2, (gov.tier >= 3 ? 2 : gov.tier >= 1 ? 1 : 0) + slow);
+  /** this piece's own step down (frames that ran long while the water moved): the 6 px cell, never none (?reflectslow=1
+   *  takes it from the start, for the checks) */
+  let slow = Q.get('reflectslow') === '1' ? 1 : 0;
+  /** the water's level: 0 the lake's cell, 1 the coarser one, 2 none (the governor's stills, where the lake is still) */
+  const level = () => (gov.tier >= 4 ? 2 : gov.tier >= 1 || slow > 0 ? 1 : 0);
+  /** drawn at the lake's own rate for the tier (TIER_FPS: 30 a second at tier 3), in the same frames as the lake */
+  const fps = () => (manual ? 0 : TIER_FPS[Math.min(4, gov.tier)]);
 
   // --- the context -------------------------------------------------------------------------------------------------------
   let gl: WebGL2RenderingContext | null = null;
@@ -454,8 +465,10 @@ export function mountReflect(o: ReflectOptions): ReflectHandle | null {
       const d = now - last;
       times.push(d);
       if (times.length > 900) times.shift();
-      // frames that run long while the water moves: a coarser grid, then none (not where a tier is held for a check)
-      if (gov.forced === null && !manual) {
+      // frames that run long while the water moves: the coarser grid, taken when the water next rests (a field is
+      // not carried from one grid to another, and the photograph's ripples going at a stroke while the lake's ran on
+      // was the two waters disagreeing); never none (not where a tier is held for a check)
+      if (gov.forced === null && !manual && !slow) {
         win.push(d);
         if (win.length >= 30) {
           const med = [...win].sort((a, b) => a - b)[15];
@@ -463,8 +476,7 @@ export function mountReflect(o: ReflectOptions): ReflectHandle | null {
           slowRun = med > 22 ? slowRun + 1 : 0;
           if (slowRun >= 2) {
             slowRun = 0;
-            slow = Math.min(2, slow + 1);
-            return sleep();
+            slow = 1;
           }
         }
       }
@@ -488,6 +500,8 @@ export function mountReflect(o: ReflectOptions): ReflectHandle | null {
     if (!big) size(true);
     if (!shown) shownAt = now - 1000 / 60;
     const share = Math.min(1, (now - shownAt) / SHOW_MS) * (gone > 0 ? 1 - gone / SHOW_MS : 1);
+    // (at a tier that draws the lake at a lower rate, in the frames the lake is drawn in; the first picture at once)
+    if (shown && !oneDrawDue(now, fps())) return wake();
     draw(share, now);
     if (!shown) {
       shown = true;
@@ -648,7 +662,7 @@ export function mountReflect(o: ReflectOptions): ReflectHandle | null {
       const sorted = [...times].sort((a, b) => a - b);
       const size = sim?.size ?? [0, 0];
       return {
-        awake, shown, enabled, onScreen, near, ready, more, lost, tier: gov.tier, level: level(), slow, cell, wakes,
+        awake, shown, enabled, onScreen, near, ready, more, lost, tier: gov.tier, level: level(), slow, cell, fps: fps(), simLevel, wakes,
         sinceTouch: Math.round(sinceTouch(now0())[0] * 1000), cameAfterMs: Math.round(cameAfter * 10) / 10,
         canvas: [canvas.width, canvas.height], mp: Math.round((canvas.width * canvas.height) / 1e4) / 100, own: rowsPerPx === 1 && canvas.width === W,
         css: [canvas.style.left, canvas.style.top, canvas.style.width, canvas.style.height],

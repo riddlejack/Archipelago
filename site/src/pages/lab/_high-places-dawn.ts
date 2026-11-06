@@ -97,7 +97,7 @@ import { governor } from '../../components/room/governor';
 import { createWaterSim, type WaterSim } from '../../components/room/water-sim';
 import { FRAG, MAX_RECTS, SPARK_SIZE, VERT, WAVE_AX, WAVE_AY, WAVE_LEVELS, WAVE_NX, WAVE_NY } from './_high-places-dawn-glsl';
 import { REFLECT } from './_high-places-reflect-data';
-import { ONE_ABOVE, ONE_EDGE, ONE_LAST, ONE_SHOWN, ONE_STEP, join, oneMap, oneShoreTexture, oneSteps, oneSynced, oneTune, oneUniforms, setFoot, sinceTouch, type OnePoint } from './_high-places-reflect-glsl';
+import { ONE_ABOVE, ONE_EDGE, ONE_LAST, ONE_SHOWN, ONE_STEP, join, oneDrawDue, oneMap, oneShoreTexture, oneSteps, oneSynced, oneTune, oneUniforms, setFoot, sinceTouch, type OnePoint } from './_high-places-reflect-glsl';
 
 // --- the camera -----------------------------------------------------------------------------------------------------
 /** the bearing the window's middle column looks along, and the bearings across the window */
@@ -180,7 +180,7 @@ const RAIL_FEATHER = 190;
 const WORD_FEATHER = 90;
 const MAX_BACKING_MP = 12;
 const TIER_SCALE = [1, 0.75, 0.6, 0.5, 0.6];
-const TIER_FPS = [0, 0, 0, 30, 0];
+export const TIER_FPS = [0, 0, 0, 30, 0];
 /** The canvas's px to one of the page's is a whole number of SCALE_STEPS'ths, p / q in lowest terms; the canvas is a
  *  whole q px high and is moved down its box q px at a time, so wherever it stands its rows fall on the same rows of
  *  the page. (Moved a px at a time at 1.5 or 1.2 of its px to one of the page's, a lower tier's, or at the 1.99 the
@@ -1391,7 +1391,6 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
   let raf = 0;
   let gainNow = 0;
   let last = 0;
-  let lastDraw = 0;
   let dirtyDraw = true;
   let visible = false;
   let dead = false;
@@ -1679,12 +1678,12 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
       stirUnder = false;
       if (sim && !st) stepSim(y, dt, now);
       const fps = TIER_FPS[Math.min(4, tier)];
-      const due = !fps || now - lastDraw >= 1000 / fps - 3;
+      // (decided once a frame for the one water: the photograph's, at the same rate, is drawn in the same frames)
+      const due = oneDrawDue(now, fps);
       if ((due && !st) || dirtyDraw) {
         const t0 = performance.now();
         if (draw(y, now)) {
           dirtyDraw = false;
-          lastDraw = now;
           if (perf) perfLog.push(performance.now() - t0);
         }
       }

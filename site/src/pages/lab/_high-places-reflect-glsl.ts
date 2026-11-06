@@ -414,6 +414,22 @@ export function oneSteps(now: number): number {
   return beatN;
 }
 
+/** Whether the one water is drawn in the frame at `now` (requestAnimationFrame's time, the same in both waters) at
+ *  `fps` a second (0: every frame). Decided once a frame, so where the governor's tier draws the lake at 30 a second
+ *  the photograph's water is drawn in the same frames: each deciding for itself, the two could be drawn a frame apart,
+ *  a shear along the foot (bead site-k8o). */
+let drawAt = -1e12;
+let drawNow = NaN;
+let drawDue = true;
+export function oneDrawDue(now: number, fps: number): boolean {
+  if (!fps) return true;
+  if (now === drawNow) return drawDue;
+  drawNow = now;
+  drawDue = now < drawAt || now - drawAt >= 1000 / fps - 3;
+  if (drawDue) drawAt = now;
+  return drawDue;
+}
+
 /** A pointer's path across the water: the visitor's, and the ghost pointer's (components/room/ghost.ts), each its
  *  own, so the two are never joined into one stroke. */
 interface Path {
