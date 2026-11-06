@@ -48,8 +48,10 @@ export const WZ = {
   hidden: 10 ** (-9 / 20), hiddenHz: 0.25,
   /** the spreads' rings (m) and bearings: the trees heard from 60 m, the sage's side from 30 */
   treeRings: [4, 8, 13, 19, 27, 37, 50, 64], sageRings: [3, 6, 10, 15, 22, 30], ways: 12,
-  /** the trees' spread against his pick's near level */
-  trees: 1,
+  /** the trees' spread against his pick's near level (which was silent past 15 m, so never heard from his start view):
+   *  twice it, so in a grove in the afternoon's gusts the cottonwoods' leaves are the loudest thing (at 1 the grove
+   *  was 3.5 dB under the start view in the listening tour) */
+  trees: 2,
   /** the grasshoppers: a take's level at 2 m (the bank's takes peak near 0 dBFS: a crackle close by is sharp), its
    *  falloff, how often (s, in full sage), and where (in sage of this share or more, under this height) */
   snap: 0.5, snapFall: { r0: 2, rMax: 30, air: 25 }, snapEvery: [6, 20], snapSage: 0.25, snapLow: 8,
