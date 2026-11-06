@@ -1,9 +1,19 @@
 // Abisko's room in sound (the prototype, October 29, 2026; the map: docs/photography-run/SOUND-MAP-2026-10-29.md).
 // The room's night has no snow and no wind on screen, so the night is near silence: the cold air barely moving, and
-// now and then the lake's ice booming from far out, as Torneträsk does on a cold night. The whiteout's cloud
-// rises as a white rush of wind; the day is the spindrift, its wind and hiss following each photograph's recorded
-// wind (the same values the drawn flakes follow, [data-abisko-day]); the visitor's clicks crack the ice; dragging
-// the aurora's scrubber is a soft sound of moving air. At dusk the day's wind falls away into the night again.
+// now and then the lake's ice booming from far out, as Torneträsk does on a cold night. Through the whiteout the
+// night gives way to the day as the ground does; the day is the spindrift, its wind and hiss following each
+// photograph's recorded wind (the same values the drawn flakes follow, [data-abisko-day]); the visitor's clicks
+// crack the ice; dragging the aurora's scrubber is a soft sound of moving air. At dusk the day's wind falls away into
+// the night again.
+//
+// November 6, 2026 (Jack, the night before, verbatim §10 of docs/ideation/2026-11-05-launch-day-recording-and-site-
+// review.verbatim.md: "I do not like the automatic scrolling transition noise audio that plays. It's this big brush of
+// air that doesn't really make sense ... We should kill that and have proper transitions when they actually are
+// applicable ... It should match the room, it shouldn't be a default"). The whiteout had its own rush, a strong white
+// wind and blown snow swelling to 12 dB over the night (4 to 5 over the day) at the cloud's full cover: the one
+// transition sound any room played on the scroll, the prototype's "whooshing of clouds for transitions" (October 29).
+// It is gone; the night's air and the day's snow cross under the cloud instead, with the ground's share of day.
+// ?soundpick=whiteout:rush hears the old rush, to compare.
 //
 // The room's state comes the way every layer's does (registerRoomLayer): the ground's share of day, the gap's
 // progress, the photograph in view. The visitor's input comes as cues from the room's own listeners (_ice.ts,
@@ -57,9 +67,11 @@ export const TEAM_SOUND = { dog: 1.5, dogWet: 0.12, shutter: 1.4, shutterWet: 0.
 
 export type DayKind = 'fine' | 'drift' | 'wind';
 export type AuroraKind = 'none' | 'air' | 'fizz';
+export type WhiteoutKind = 'none' | 'rush';
 /** Jack's picks from the review page's candidates (October 29: day C, crack B, aurora B; verbatim in
- *  docs/ideation/2026-10-29-voice-sound-and-film-versions.verbatim.md). The others stay for ?soundpick=. */
-export const ABISKO_DEFAULT = { day: 'wind' as DayKind, crack: 'boom' as CrackKind, aurora: 'air' as AuroraKind };
+ *  docs/ideation/2026-10-29-voice-sound-and-film-versions.verbatim.md). The others stay for ?soundpick=. The
+ *  whiteout's rush is off since November 6 (no default transition sound in a room). */
+export const ABISKO_DEFAULT = { day: 'wind' as DayKind, crack: 'boom' as CrackKind, aurora: 'air' as AuroraKind, whiteout: 'none' as WhiteoutKind };
 
 /** The day's three layers' weights by character: fine grains of snow, the drift's hiss, the wind's body. */
 const DAY_MIX: Record<DayKind, { fine: number; drift: number; wind: number }> = {
@@ -72,9 +84,12 @@ const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 
 /** The sound of the room for a given state, apart from the visitor's: the night's share, the day's wind (m/s, as
  *  recorded for the photograph in view), how far into the whiteout. Kept separate from the room so the review
- *  page's samples (tools/sound/samples.ts) drive it with made-up states and sound as the room does. */
-export function abiskoBeds(m: Mix, o: { day?: DayKind; startNight?: number } = {}) {
+ *  page's samples (tools/sound/samples.ts) drive it with made-up states and sound as the room does. `whiteout`
+ *  'rush' is the prototype's rush under the cloud (off by default since November 6): with 'none' the whiteout's
+ *  cover is not heard, the beds following the night's share alone. */
+export function abiskoBeds(m: Mix, o: { day?: DayKind; startNight?: number; whiteout?: WhiteoutKind } = {}) {
   const w8 = DAY_MIX[o.day ?? ABISKO_DEFAULT.day];
+  const rush = (o.whiteout ?? ABISKO_DEFAULT.whiteout) === 'rush';
   const c = m.ctx;
   const night0 = o.startNight ?? 1;
   const night = wind(c, m.beds, { strength: 0.2, brightness: 0.12, whistle: 0, gustiness: 0.45, speed: 0.5, seed: 21, level: night0 });
@@ -82,9 +97,9 @@ export function abiskoBeds(m: Mix, o: { day?: DayKind; startNight?: number } = {
   const fine = snow(c, m.beds, { density: 1, seed: 22, level: 0 });
   const drift = snow(c, m.beds, { density: 0.3, drift: 1, seed: 23, level: 0 });
   const air = wind(c, m.beds, { strength: 0.55, brightness: 0.45, whistle: 0.25, gustiness: 0.7, seed: 24, level: 0 });
-  const white = wind(c, m.beds, { strength: 0.9, brightness: 0.7, whistle: 0.15, gustiness: 0.3, speed: 1.6, seed: 25, level: 0 });
-  const whiteHiss = snow(c, m.beds, { density: 1.6, drift: 1.2, brightness: 0.8, seed: 26, level: 0 });
-  const beds: Bed[] = [night, fine, drift, air, white, whiteHiss];
+  const white = rush ? wind(c, m.beds, { strength: 0.9, brightness: 0.7, whistle: 0.15, gustiness: 0.3, speed: 1.6, seed: 25, level: 0 }) : null;
+  const whiteHiss = rush ? snow(c, m.beds, { density: 1.6, drift: 1.2, brightness: 0.8, seed: 26, level: 0 }) : null;
+  const beds: Bed[] = [night, fine, drift, air, ...(white && whiteHiss ? [white, whiteHiss] : [])];
   const last = { night: -1, day: 0, w: -1, white: -1 };
   return {
     /** night 0..1 (the ground's share of night), w the day's wind in m/s, whiteout 0..1 (the cloud's cover) */
@@ -96,12 +111,14 @@ export function abiskoBeds(m: Mix, o: { day?: DayKind; startNight?: number } = {
       const density = Math.min(1, 0.14 + w / 4.2);
       const windy = clamp01(w / 3.6) ** 1.2;
       const drifty = clamp01((w - 0.6) / 2.8);
-      night.set(nightShare * (1 - whiteout), seconds);
-      fine.set(day * (0.25 + 0.75 * density) * w8.fine * (1 - whiteout), seconds);
-      drift.set(day * drifty * w8.drift * (1 - whiteout), seconds);
-      air.set(day * (0.15 + 0.85 * windy) * w8.wind * (1 - whiteout), seconds);
-      white.set(whiteout ** 1.2, seconds * 0.5);
-      whiteHiss.set(whiteout ** 1.5 * 0.8, seconds * 0.5);
+      // (the rush, where it is asked for, takes the cloud's cover: the beds give way under it)
+      const under = rush ? 1 - whiteout : 1;
+      night.set(nightShare * under, seconds);
+      fine.set(day * (0.25 + 0.75 * density) * w8.fine * under, seconds);
+      drift.set(day * drifty * w8.drift * under, seconds);
+      air.set(day * (0.15 + 0.85 * windy) * w8.wind * under, seconds);
+      white?.set(whiteout ** 1.2, seconds * 0.5);
+      whiteHiss?.set(whiteout ** 1.5 * 0.8, seconds * 0.5);
       Object.assign(last, { night: nightShare, day, w, white: whiteout });
     },
     last,
@@ -155,7 +172,7 @@ export default function abiskoScene(m: Mix, env: SceneEnv): Scene {
   const day = (env.picks.day as DayKind) ?? ABISKO_DEFAULT.day;
   const crack = (env.picks.crack as CrackKind) ?? ABISKO_DEFAULT.crack;
   const aurora = (env.picks.aurora as AuroraKind) ?? ABISKO_DEFAULT.aurora;
-  const beds = abiskoBeds(m, { day });
+  const beds = abiskoBeds(m, { day, whiteout: (env.picks.whiteout as WhiteoutKind) ?? ABISKO_DEFAULT.whiteout });
   const voice = aurora === 'none' ? null : dragVoice(m.ctx, m.fx, aurora, 7);
   const team = teamSounds(m);
   const ageOf = (d: CueDetail) => (d.t0 === undefined ? 0 : (performance.now() - Number(d.t0)) / 1000);

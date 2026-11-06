@@ -17,6 +17,12 @@
 // - Under reduced motion, no transition sounds (the scenes skip them, as the pages skip the motion); beds and the
 //   visitor's own sounds stay.
 // - The visitor's sounds come only from their own input (cue.ts is called from DOM listeners, never the ghost).
+// - No default transition sound in a room (Jack, November 6, 2026, verbatim §10 of docs/ideation/2026-11-05-launch-
+//   day-recording-and-site-review.verbatim.md: "I do not like the automatic scrolling transition noise audio that
+//   plays. It's this big brush of air ... It should match the room, it shouldn't be a default"). A room's scene
+//   crosses its beds as the scroll goes from one part to the next; a sound made for a transition belongs to that
+//   room's own place and moment (a bell, say), and none plays for the scroll alone. (Abisko's whiteout rush, the
+//   only one, is gone: scenes/abisko.ts.)
 import { onCue, type CueDetail } from './cue';
 import { createMix, LEVELS, type Mix } from './mix';
 
