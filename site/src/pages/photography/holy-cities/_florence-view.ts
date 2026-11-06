@@ -85,6 +85,7 @@
 // again and leaves the near layer). Debug: ?t=<s> pins the clock, ?tier=0..4, ?fpx=<megapixels> the canvas's
 // budget, ?fgrid. window.__duomo.state() says what was drawn, the GPU's time for a frame and for each part of it.
 import { governor } from '../../../components/room/governor';
+import { bandStill } from './_band-still';
 import { FOCAL_PX, PX_PER_M, WALL_M, registerShaftGround } from './_elevator';
 import { ARC_OFF, ARC_R, DRUM_FOOT, EYE, LANTERN_TOP, PLATFORM, PLATFORM_R, R0, RANGE, SPRING, domeSpan, sunVector, type V3 } from './_duomo-model';
 import { buildFarMesh, galleryAt, NAVE, STRIDE, type FarMesh } from './_florence-mesh';
@@ -149,6 +150,8 @@ export const TITLE_PX = 500;
 
 const RENDER_PX = 12e6;
 const MARGIN = 0.1;
+/** The near layer's still under it (_band-still.ts, site-50o): its px to a CSS px by the governor's tier. */
+const STILL_PX = [0.4, 0.36, 0.32, 0.28, 0.28];
 /**
  * The far view in layers (the head's October 8 paragraph). Its two canvases are kept from FAR_KEEP of a window before
  * their stretch of the page can show; the far cathedral is painted FAR_REACH of a window under the gallery's edge (the
@@ -879,7 +882,7 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
    * shown, and nothing else is touched: prepare() does that once, so that the GPU's programs, the hills and the
    * gallery are all made while the page is idle and not in the first frame the visitor scrolls into.
    */
-  function frame(now: number, warmY?: number): void {
+  function frame(now: number, warmY?: number, bakeNear?: (src: HTMLCanvasElement | OffscreenCanvas, bandTop: number) => void): void {
     const warm = warmY !== undefined;
     if (!warm) {
       raf = 0;
@@ -905,6 +908,7 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
       if (shown && !warm) {
         shown = false;
         canvas.style.visibility = 'hidden';
+        nstill.show(null);
       }
       if (!warm) lastNow = 0;
       if (!held) park();
@@ -940,11 +944,15 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
       if (shown !== mine) {
         shown = mine;
         canvas.style.visibility = mine ? 'visible' : 'hidden';
+        if (!mine) nstill.show(null);
       }
       // (the canvas is laid on whole pixels of the page. The track's own top is not on one, 24,699.375 here; the browser
       // paints the holder at the nearest device pixel to it, and the canvas is moved from there)
       const dp = devicePixelRatio || 1;
-      if (mine && !rest) canvas.style.transform = `translate3d(0,${bandTop - Math.round(geo.trackTop * dp) / dp}px,0)`;
+      if (mine && !rest) {
+        canvas.style.transform = `translate3d(0,${bandTop - Math.round(geo.trackTop * dp) / dp}px,0)`;
+        nstill.show(bandTop, BH);
+      }
     }
 
     // which part of the frame the GPU's clock is on this time (one query at a time is all WebGL gives): the whole frame
@@ -1248,6 +1256,14 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
       }
       gl.bindVertexArray(null);
     };
+    if (warm && bakeNear) {
+      // (the near layer alone, for its still: the cladding, the gallery and the foot, clear wherever neither is)
+      wipe();
+      if (nearOn) paintNear();
+      close();
+      bakeNear(stage, bandTop);
+      return;
+    }
     if (!layered) {
       // one picture in one canvas, in painter's order
       begin('all');
@@ -1331,6 +1347,35 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
   const wake = () => {
     if (!raf) raf = requestAnimationFrame(frame);
   };
+  // ---- the near layer's still (site-50o): the cladding, the gallery and the foot at rest down the whole track, under
+  // the near layer, so a late frame shows the same marble past its edge, never the page's flat ground. (In layers
+  // only: with ?far=script the stage is the page's canvas itself.)
+  const nstill = split
+    ? bandStill({
+        name: 'florence',
+        parent: holder,
+        before: () => canvas,
+        span: () => (ready && W > 1 ? [geo.trackTop, end()] : null),
+        scale: () => STILL_PX[Math.min(4, gov.tier)],
+        tileH: () => Math.floor(0.5 * vh),
+        group: 2,
+        box: () => {
+          const dp = devicePixelRatio || 1;
+          return { left: -geo.trackLeft, width: W, docTop: Math.round(geo.trackTop * dp) / dp };
+        },
+        paint: (g, top, h) => {
+          if (!ready || parked || h > BH) return false;
+          let done = false;
+          frame(performance.now(), top - (BH - h) / 2 + Math.round(MARGIN * vh), (src, bt) => {
+            g.imageSmoothingEnabled = true;
+            g.imageSmoothingQuality = 'high';
+            g.drawImage(src, 0, (top - bt) * px, src.width, h * px, 0, 0, g.canvas.width, g.canvas.height);
+            done = true;
+          });
+          return done ? true : 'empty';
+        },
+      })
+    : { show() {}, dirty() {}, relayout() {}, info: () => ({ off: true }), destroy() {} };
   const render = () => {
     if (raf) cancelAnimationFrame(raf);
     raf = 0;
@@ -1341,6 +1386,7 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
     geo = o.layout();
     size();
     lastY = NaN;
+    nstill.relayout();
     wake();
   };
 
@@ -1459,6 +1505,7 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
       document.removeEventListener('visibilitychange', wake);
       rm.removeEventListener('change', render);
       unregister();
+      nstill.destroy();
       gl.getExtension('WEBGL_lose_context')?.loseContext();
       holder.remove();
     },
