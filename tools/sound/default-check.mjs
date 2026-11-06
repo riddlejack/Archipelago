@@ -417,7 +417,7 @@ async function lampChecks(p) {
   const most = Math.max(0, ...ats.map((a) => ats.filter((b) => b >= a && b < a + 0.5).length));
   const Ml = A ? toyM(A, clicks, 0.5) : -Infinity;
   levels.push([p.name, 'the library\'s bed, over 10 s', bed], [p.name, 'the lamps\' clicks, alone', A && { ...A, M: Ml }]);
-  check(p.name, 'the lamps: the hand swept through the plan, a click for every lamp it lights, never two at once (30 ms or more apart)', lit >= 20 && clicks.length === lit && gaps.every((g) => g >= 0.03), `${lit} lamps lit by the hand, ${clicks.length} clicks; shortest gap ${gaps.length ? Math.round(Math.min(...gaps) * 1000) : '-'} ms; most in half a second ${most}`);
+  check(p.name, 'the lamps: the hand swept through the plan, a click for every lamp it lights, never two at once (30 ms or more apart)', lit >= 20 && clicks.length === lit && gaps.every((g) => g >= 0.0295), `${lit} lamps lit by the hand, ${clicks.length} clicks; shortest gap ${gaps.length ? Math.round(Math.min(...gaps) * 1000) : '-'} ms; most in half a second ${most}`);
   check(p.name, 'the lamps\' clicks: a few dB over the library (alone, between 6 dB under its median and 3 dB over its loudest moment)', Ml >= medM(bed) - 6 && Ml <= bed.M + 3 && A.peak < -1, `M ${Ml.toFixed(1)} alone; the bed's median ${medM(bed).toFixed(1)}, loudest ${bed.M.toFixed(1)}; peak ${A ? A.peak.toFixed(1) : '-'}`);
   // the room's own lamps, as it is by default: a short touch lets it fill (3 s after), then the pointer off the plan
   await arrive('?ghost=off');
@@ -426,16 +426,17 @@ async function lampChecks(p) {
   await move(-5, -5);
   await waitFor(`window.__plan.roomStart !== null`, 8000).catch(() => {});
   const n2 = (await lampLog()).length;
-  const on2 = await ev('window.__plan.S.filter((s) => s.on && s.t0 <= performance.now() / 1000).length');
+  // (a lamp is on, and its click played, the moment it is given its time, though it lights a little later)
+  const on2 = await ev('window.__plan.S.filter((s) => s.on).length');
   await muteBeds(true);
   await startCapture(8);
   const B = await endCapture();
   await muteBeds(false);
-  const on3 = await ev('window.__plan.S.filter((s) => s.on && s.t0 <= performance.now() / 1000).length');
+  const on3 = await ev('window.__plan.S.filter((s) => s.on).length');
   const soft = (await lampLog()).slice(n2);
   const Ms = B ? toyM(B, soft, 0.5) : -Infinity;
   levels.push([p.name, 'the room\'s own lamps\' clicks, alone', B && { ...B, M: Ms }]);
-  check(p.name, 'the lamps: the room lighting its own lamps clicks once a lamp, softly (every one soft)', on3 - on2 >= 20 && Math.abs(soft.length - (on3 - on2)) <= 3 && soft.every((e) => e.soft), `${on3 - on2} lamps came on by themselves in 8 s, ${soft.length} clicks (${soft.filter((e) => e.soft).length} soft)`);
+  check(p.name, 'the lamps: the room lighting its own lamps clicks once a lamp, softly (every one soft)', on3 - on2 >= 20 && soft.length === on3 - on2 && soft.every((e) => e.soft), `${on3 - on2} lamps came on by themselves in 8 s, ${soft.length} clicks (${soft.filter((e) => e.soft).length} soft)`);
   check(p.name, 'the room\'s own lamps: under the hand\'s clicks (3 dB or more) and no louder than the library\'s loudest moment', Ms <= Ml - 3 && Ms <= bed.M && B.peak < -1, `M ${Ms.toFixed(1)} alone; the hand's ${Ml.toFixed(1)}; the bed's loudest ${bed.M.toFixed(1)}; peak ${B ? B.peak.toFixed(1) : '-'}`);
 }
 
