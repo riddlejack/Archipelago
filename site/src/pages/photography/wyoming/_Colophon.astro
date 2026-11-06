@@ -73,6 +73,13 @@ const FIRE: [string, Credit[]][] = [
   ['One guitar', [fs('Acoustic Guitar Chords', 683953, 'eqavox')]],
   ['The other', [fs('Acoustic Japan Guitar FG-151. G.', 420954, 'Black_River_Phonogram'), fs('guitar strum', 234738, 'FenrirFangs'), fs('AcousticGuitar-C-Chord', 315706, 'spitefuloctopus')]],
 ];
+// (W1, November 6, 2026) his family's horses on the ride (sound/scenes/wyoming-riders.ts): the island's hooves and snorts
+// and a bridle's rings, all CC0, as site/public/_sound/CREDITS.md has them
+const RIDE: [string, Credit[]][] = [
+  ['The hooves', [fs('sfx-horse-steps-1', 159498, 'davilca')]],
+  ['The snorts', [fs('G38-16-Four Horse Snorts', 437111, 'craigsmith'), fs('horse snort', 538697, 'bruno.auzet')]],
+  ["The bridle's rings", [fs('Bridle Movement, Foley for Running Horse', 870711, 'CHallSmith')]],
+];
 const ends = (t: string): string => (/[.!?)]$/.test(t.trim()) ? t.trim() : `${t.trim()}.`);
 
 // ---- the river: the discharge at his minute, summed over the gauges upstream
@@ -194,6 +201,14 @@ const ASTRONOMY_ENGINE = 'https://github.com/cosinekitty/astronomy';
           <span class="wy-colophon__line">
             {what}: {cs.map((c, i) => (
               <>{i ? '; ' : ''}{c.workUrl ? <a href={c.workUrl}>{c.work}</a> : c.work}, {c.by}, {c.licenceUrl ? <a href={c.licenceUrl}>{c.licence}</a> : c.licence}{c.changes ? ` (${c.changes})` : ''}</>
+            ))}.
+          </span>
+        ))}
+        <span class="wy-colophon__line">On the ride, four more: the horses walking and snorting as they pass, and a bridle's rings as a horse shakes its head at the pointer.</span>
+        {RIDE.map(([what, cs]) => (
+          <span class="wy-colophon__line">
+            {what}: {cs.map((c, i) => (
+              <>{i ? '; ' : ''}{c.workUrl ? <a href={c.workUrl}>{c.work}</a> : c.work}, {c.by}, {c.licenceUrl ? <a href={c.licenceUrl}>{c.licence}</a> : c.licence}</>
             ))}.
           </span>
         ))}
