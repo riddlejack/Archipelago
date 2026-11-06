@@ -128,6 +128,29 @@ export function cropOf(f: FilmData, w: FilmWindow, path = pathOf(w), refPath?: P
   });
 }
 
+/** (the hand-over, November 6, 2026) Where the ground plane y = yG seen in frame 0's window (CSS px) stands in frame j's
+ *  window: for each frame a 3 x 3 homography (row-major, window px to window px), the frames' own cameras through the
+ *  window's crops (cropOf); null where the plane cannot be inverted. */
+export function groundMaps(f: FilmData, crops: number[][], W: number, yG: number): (number[][] | null)[] {
+  const Fw = f.frame.W * f.dpr, Fh = f.frame.H * f.dpr;
+  const M = (j: number): number[][] => {
+    const c = f.cams[j], V = mul(c.proj, rigidInv(c.world)), [cx, cy, cw] = crops[j], s = W / cw;
+    // clip x, y, w of the plane's point (X, yG, Z) as a 3 x 3 on (X, Z, 1); then the film's px and the window's crop
+    const Q = [[V[0], V[8], V[4] * yG + V[12]], [V[1], V[9], V[5] * yG + V[13]], [V[3], V[11], V[7] * yG + V[15]]];
+    const K = [[(s * Fw) / 2, 0, s * (Fw / 2 - cx)], [0, (-s * Fh) / 2, s * (Fh / 2 - cy)], [0, 0, 1]];
+    return m3(K, Q);
+  };
+  const i0 = inv3(M(0));
+  return f.cams.map((_, j) => (i0 ? m3(M(j), i0) : null));
+}
+const m3 = (a: number[][], b: number[][]): number[][] => a.map((r) => [0, 1, 2].map((c) => r[0] * b[0][c] + r[1] * b[1][c] + r[2] * b[2][c]));
+const inv3 = (m: number[][]): number[][] | null => {
+  const [a, b, c] = m[0], [d, e, g] = m[1], [h, i, k] = m[2];
+  const A = e * k - g * i, B = -(d * k - g * h), C = d * i - e * h, det = a * A + b * B + c * C;
+  if (!Number.isFinite(det) || Math.abs(det) < 1e-12) return null;
+  return [[A / det, -(b * k - c * i) / det, (b * g - c * e) / det], [B / det, (a * k - c * h) / det, -(a * g - c * d) / det], [C / det, -(a * i - b * h) / det, (a * e - b * d) / det]];
+};
+
 export interface Film {
   name: string; v0: number;
   /** the whole file here and its first frame decoded */
@@ -526,8 +549,9 @@ export interface EndFilm {
   /** (sundown) its frames carry their own grade: the ending's veil and glow stay off over it */
   graded?: boolean;
   ready: () => boolean;
-  /** the tilt from its first frame (its lead: the first frame held for the ending's fade in); resolves at its end, the last frame standing, or when stopped */
-  play: () => Promise<void>;
+  /** the tilt from its first frame (its lead: the first frame held for the ending's fade in); resolves at its end, the last frame standing, or when stopped.
+   *  `onPage`: (the hand-over) called with false when the page's own picture over the film is half gone */
+  play: (onPage?: (page: boolean) => void) => Promise<void>;
   /** stopped where it stands (the way up began), and gone on from there (back at the foot) */
   pause: () => void;
   resume: () => Promise<void>;
@@ -541,9 +565,15 @@ export interface EndFilm {
   /** (wyfilm-max) the tilt back down: its reversed file is here */
   canBack: () => boolean;
   /** the tilt back from where it stands (its end, or where it was stopped) to the foot's first frame, the strips' own
-   *  view; resolves at its end, the layer still up (off() puts it away) */
-  back: () => Promise<void>;
+   *  view; resolves at its end, the layer still up (off() puts it away). `onPage`: called with true when the page's own
+   *  picture is half back over it */
+  back: (onPage?: (page: boolean) => void) => Promise<void>;
+  /** (the hand-over) whether the page's own picture lies over the film's ends */
+  page?: boolean;
 }
+/** (the hand-over) `page(above, into)`: the page's last window as it shows now, and `above` CSS px of ground over it,
+ *  drawn into `into` (the window's width at the film's dpr); false if the page has none to give */
+export interface EndFilmOpts { page?: (above: number, into: HTMLCanvasElement) => boolean }
 
 type EndPick = { f: EndFilmData; file: FilmData['files'][number]; crops: number[][]; k: number; back: boolean };
 /** The ending's film and file this window plays at its foot (`pick`; null where none holds its part: the live tilt
@@ -594,7 +624,7 @@ export function chooseEndFilm(w: FilmWindow, foot: FootPath, q: URLSearchParams,
 /** The ending's film for this window, or null (none holds its part, ?wyfilm=0 or ?endfilm=0, or a switch that changes the
  *  ending's path): the live tilt then. `host`: the engine's window (#island); the film's layer goes in it under the
  *  ending's grade. Fetched at once (the ending calls this as the page nears its foot). */
-export async function mountEndFilm(host: HTMLElement, w: FilmWindow, foot: FootPath, q: URLSearchParams): Promise<EndFilm | null> {
+export async function mountEndFilm(host: HTMLElement, w: FilmWindow, foot: FootPath, q: URLSearchParams, opts: EndFilmOpts = {}): Promise<EndFilm | null> {
   if (q.get('wyfilm') === '0' || q.get('endfilm') === '0') return null;
   for (const k of ['ppm', 'pitch', 'endSecs', 'endBack', 'endUp', 'endD', 'wypolish', 'wrap', 'edgeDz', 'mtier', 'footVc', 'filmW']) if (q.has(k)) return null;
   const data2 = (await import('./_wyoming-end-film.json')).default as any;
@@ -642,6 +672,45 @@ export async function mountEndFilm(host: HTMLElement, w: FilmWindow, foot: FootP
     fs.style.cssText = `position:absolute;left:0;top:0;width:${Fw}px;height:${f.frame.H * f.dpr}px;max-width:none;transform-origin:0 0;opacity:0;transform:${tf(0, 1)}`;
     layer.appendChild(fs);
   }
+  // (the hand-over, November 6, 2026; the proxy's F1 of c7cc34d7: the reversed film's last frame, then 150 ms later the
+  // page, "a bright strip a ninth of the window wide appears, the sage darker and crisper, every rail line flips";
+  // Jack: going back up over the recorded camera move did not reverse it)
+  // THE PAGE'S OWN PICTURE AT EITHER END. The film's first frame is the foot's path as the engine draws it (the
+  // recorder): no trail (the strips take the sage off the words' range and bake the dust, strip by strip, in page px),
+  // no evening (the strips' own pass, with the low sun's long shade), and the old ending's veil and glow baked in
+  // (wyfilm-capture.mjs --sunset, its A at frame 0), so it is not the page's last window, and the way back ended on it
+  // with the page put back in one frame. A recording cannot carry the page's: the trail's wander and the evening go by
+  // the page's px, and the page's height follows the window's. So the page's own last window (and AB px of ground
+  // above it), copied from its strips (EndFilmOpts.page), lies over the film: whole through the hold, carried with the
+  // ground as the camera tips up (the plane at the foot's height through each frame's own camera: a matrix3d a frame,
+  // keyed with the film's own transform on the compositor), and gone between the move's J0th and J1th frames, as the
+  // film's light comes in; the way back the same reversed, its pixels taken again from the strips each frame while it
+  // shows, so the film ends on the page as it is. ?endpage=0: none, the film's own frames at both ends (as before);
+  // ?endpageJ=2,26 (the move's frames over which it goes); ?endpageY= (the plane's height, m; default the foot's)
+  const PJ = (q.get('endpageJ') ?? '').split(',').map((x) => (x === '' ? NaN : Number(x)));
+  const J0 = Number.isFinite(PJ[0]) ? Math.max(0, PJ[0]) : 2;
+  let J1 = Math.max(J0 + 1, Number.isFinite(PJ[1]) ? PJ[1] : 26);
+  const AB = Math.ceil(w.H * 0.3);
+  const pg = el instanceof HTMLVideoElement && opts.page && q.get('endpage') !== '0' ? document.createElement('canvas') : null;
+  let pgKeys: Keyframe[] = [];
+  const pgAlpha = (j: number): number => { if (j <= J0) return 1; if (j >= J1) return 0; const t = (j - J0) / (J1 - J0); return 1 - t * t * (3 - 2 * t); };
+  if (pg) {
+    const yG = q.has('endpageY') && Number.isFinite(Number(q.get('endpageY'))) ? Number(q.get('endpageY')) : foot.A1[1];
+    const maps = groundMaps(f as unknown as FilmData, crops, w.W, yG);
+    const up: number[][] = [[1, 0, 0], [0, 1, -AB], [0, 0, 1]];
+    const T = (j: number): number[][] | null => { const Hm = maps[j]; return Hm ? m3(Hm, up) : null; };
+    // the picture's corners in front of the eye at every frame it shows (else it ends there)
+    for (let j = 1; j <= J1 && j < maps.length; j++) {
+      const t = T(j);
+      if (!t || ![[0, 0], [w.W, 0], [0, w.H + AB], [w.W, w.H + AB]].every(([x, y]) => t[2][0] * x + t[2][1] * y + t[2][2] > 0.05)) { J1 = Math.max(J0 + 1, j - 1); break; }
+    }
+    const css = (t: number[][]): string => `matrix3d(${[t[0][0], t[1][0], 0, t[2][0], t[0][1], t[1][1], 0, t[2][1], 0, 0, 1, 0, t[0][2], t[1][2], 0, t[2][2]].map((x) => +x.toPrecision(9)).join(', ')})`;
+    const t0 = T(0) ?? up;
+    pgKeys = Array.from({ length: f.frames }, (_, i) => { const j = Math.max(0, i - f.lead); return { transform: css(T(Math.min(j, J1)) ?? t0), opacity: pgAlpha(j) }; });
+    // (its top AB px are over the window at the start; feathered, should the ground over them come into it)
+    pg.style.cssText = `position:absolute;left:0;top:0;width:${w.W}px;height:${w.H + AB}px;max-width:none;transform-origin:0 0;opacity:0;visibility:hidden;will-change:transform,opacity;pointer-events:none;-webkit-mask-image:linear-gradient(to bottom, transparent 0, #000 ${Math.round(AB * 0.6)}px);mask-image:linear-gradient(to bottom, transparent 0, #000 ${Math.round(AB * 0.6)}px);transform:${css(t0)}`;
+    layer.appendChild(pg);
+  }
   host.appendChild(layer);
   let ok = false, failed = false, revOk = false, firstOk = false;
   const stat = { fetchMs: 0, bytes: 0, played: 0, error: '', backs: 0, revError: '', firstError: '' };
@@ -673,7 +742,7 @@ export async function mountEndFilm(host: HTMLElement, w: FilmWindow, foot: FootP
     failed = true; stat.error = String((e as Error)?.message ?? e); layer.remove();
     (window as any).__wyEndFilmError = `${file.file}: ${stat.error}`;
     // a full-pixel film that did not come (the media host out of reach): the capped films
-    if (file.full) { const q2 = new URLSearchParams(q); q2.set('filmfull', '0'); return mountEndFilm(host, w, foot, q2); }
+    if (file.full) { const q2 = new URLSearchParams(q); q2.set('filmfull', '0'); return mountEndFilm(host, w, foot, q2, opts); }
     return null;
   }
   if (rv && revFile) void (async () => {
@@ -705,11 +774,48 @@ export async function mountEndFilm(host: HTMLElement, w: FilmWindow, foot: FootP
     return held;
   };
   const unhold = (): void => { held?.cancel(); held = null; if (fs) fs.style.opacity = '0'; };
+  // (the hand-over) the page's picture: drawn from the page's strips, on the film's clock
+  let pgAnim: Animation | null = null, pgRaf = 0, pgHave = false, pgOn: ((page: boolean) => void) | undefined, pgWas = false;
+  const pgStat = { n: 0, ms: 0, worst: 0 };
+  const pgDraw = (): boolean => {
+    if (!pg || !opts.page) return false;
+    const a0 = performance.now();
+    try { if (opts.page(AB, pg)) pgHave = true; } catch { /* the film's own frame */ }
+    const ms = performance.now() - a0;
+    pgStat.n++; pgStat.ms += ms; pgStat.worst = Math.max(pgStat.worst, ms);
+    return pgHave;
+  };
+  /** each frame while it shows: its pixels the page's again (the wind goes on under it); `pgOn` told as it crosses half */
+  const pgFollow = (a: Animation, reversed: boolean): void => {
+    cancelAnimationFrame(pgRaf);
+    const tick = (): void => {
+      if (pgAnim !== a || a.playState === 'idle') return;
+      const i = (Number(a.currentTime ?? 0) / DUR) * (f.frames - 1), al = pgAlpha(Math.max(0, (reversed ? f.frames - 1 - i : i) - f.lead));
+      if (al > 0.002 && q.get('endpageLive') !== '0') pgDraw();
+      const now = al >= 0.5;
+      if (now !== pgWas) { pgWas = now; pgOn?.(now); }
+      if (a.playState === 'finished' || (!reversed && al <= 0)) return;
+      pgRaf = requestAnimationFrame(tick);
+    };
+    pgRaf = requestAnimationFrame(tick);
+  };
+  const pgStart = (reversed: boolean, onPage?: (page: boolean) => void): Animation | null => {
+    pgAnim?.cancel(); pgAnim = null; cancelAnimationFrame(pgRaf); pgOn = onPage;
+    if (!pg || !pgKeys.length || !pgDraw()) { if (pg) pg.style.visibility = 'hidden'; return null; }
+    pg.style.visibility = 'visible';
+    // (the page's picture is the window's at the start of the way down; the film's at the start of the way back)
+    pgWas = !reversed; onPage?.(pgWas);
+    pgAnim = pg.animate(reversed ? [...pgKeys].reverse() : pgKeys, { duration: DUR, easing: 'linear', fill: 'forwards' });
+    pgFollow(pgAnim, reversed);
+    return pgAnim;
+  };
+  const pgOff = (): void => { pgAnim?.cancel(); pgAnim = null; cancelAnimationFrame(pgRaf); if (pg) pg.style.visibility = 'hidden'; };
   return {
     name: f.name,
     graded: !!f.sunset,
+    page: !!pg,
     ready: () => ok && !failed,
-    play: async () => {
+    play: async (onPage) => {
       anim?.cancel();
       layer.style.visibility = 'visible';
       if (!v) { mode = 'end'; return; }
@@ -720,9 +826,11 @@ export async function mountEndFilm(host: HTMLElement, w: FilmWindow, foot: FootP
       const started = v.play();
       anim = v.animate([...Array(f.lead).fill(0).map(() => ({ transform: tf(0) })), ...crops.map((_, j) => ({ transform: tf(j) }))], { duration: DUR, easing: 'linear', fill: 'forwards' });
       const h = hold(false);
+      const pa = pgStart(false, onPage);
       try { await started; } catch { /* (refused: it ends below) */ }
       if (anim) anim.currentTime = v.currentTime * 1000;
       if (h) h.currentTime = v.currentTime * 1000;
+      if (pa) pa.currentTime = v.currentTime * 1000;
       await new Promise<void>((res) => {
         ended = res;
         const end = (): void => { v.removeEventListener('ended', end); if (mode === 'play') { mode = 'end'; stat.played++; v.style.transform = tf(crops.length - 1); } finish(); };
@@ -730,24 +838,26 @@ export async function mountEndFilm(host: HTMLElement, w: FilmWindow, foot: FootP
         window.setTimeout(() => { if (mode === 'play' && v.currentTime * 1000 >= DUR - 50) end(); }, DUR + 900);
       });
     },
-    pause: () => { if (mode !== 'play' || !v) return; mode = 'paused'; v.pause(); anim?.pause(); held?.pause(); finish(); },
+    pause: () => { if (mode !== 'play' || !v) return; mode = 'paused'; v.pause(); anim?.pause(); held?.pause(); pgAnim?.pause(); cancelAnimationFrame(pgRaf); finish(); },
     resume: async () => {
       if (mode !== 'paused' || !v) return;
       mode = 'play';
-      const started = v.play(); anim?.play(); held?.play();
+      const started = v.play(); anim?.play(); held?.play(); pgAnim?.play();
+      if (pgAnim) pgFollow(pgAnim, false);
       try { await started; } catch { /* */ }
       if (anim) anim.currentTime = v.currentTime * 1000;
       if (held) held.currentTime = v.currentTime * 1000;
+      if (pgAnim) pgAnim.currentTime = v.currentTime * 1000;
       await new Promise<void>((res) => {
         ended = res;
         const end = (): void => { v.removeEventListener('ended', end); if (mode === 'play') { mode = 'end'; stat.played++; v.style.transform = tf(crops.length - 1); } finish(); };
         v.addEventListener('ended', end);
       });
     },
-    cut: () => { anim?.cancel(); unhold(); layer.style.visibility = 'visible'; mode = 'end'; if (v) { v.style.transform = tf(crops.length - 1); try { v.currentTime = v.duration || DUR / 1000; } catch { /* */ } } },
-    off: () => { anim?.cancel(); anim = null; unhold(); finish(); if (v) { v.pause(); v.style.transform = tf(0); v.style.visibility = ''; try { v.currentTime = 0; } catch { /* */ } } if (rv) { rv.pause(); rv.style.visibility = 'hidden'; } layer.style.visibility = 'hidden'; mode = 'off'; },
+    cut: () => { anim?.cancel(); unhold(); pgOff(); layer.style.visibility = 'visible'; mode = 'end'; if (v) { v.style.transform = tf(crops.length - 1); try { v.currentTime = v.duration || DUR / 1000; } catch { /* */ } } },
+    off: () => { anim?.cancel(); anim = null; unhold(); pgOff(); finish(); if (v) { v.pause(); v.style.transform = tf(0); v.style.visibility = ''; try { v.currentTime = 0; } catch { /* */ } } if (rv) { rv.pause(); rv.style.visibility = 'hidden'; } layer.style.visibility = 'hidden'; mode = 'off'; },
     canBack: () => revOk && !failed,
-    back: async () => {
+    back: async (onPage) => {
       if (!rv || !revOk || !v) return;
       // where the tilt stands, mirrored: the reversed film's time (its end, or where the way up stopped it)
       const at = mode === 'end' || mode === 'off' ? DUR / 1000 : Math.min(DUR / 1000, v.currentTime);
@@ -759,17 +869,21 @@ export async function mountEndFilm(host: HTMLElement, w: FilmWindow, foot: FootP
       back.pause();
       const h = hold(true);
       h?.pause();
+      const pb = pgStart(true, onPage);
+      pb?.pause();
       rv.currentTime = Math.max(0, DUR / 1000 - at);
       back.currentTime = rv.currentTime * 1000;
       if (h) h.currentTime = back.currentTime;
+      if (pb) pb.currentTime = back.currentTime;
       await new Promise<void>((r) => { if (!rv.seeking) r(); else { rv.addEventListener('seeked', () => r(), { once: true }); window.setTimeout(r, 400); } });
       rv.style.visibility = 'visible'; v.style.visibility = 'hidden';
       layer.style.visibility = 'visible';
       const started = rv.play();
-      back.play(); h?.play();
+      back.play(); h?.play(); pb?.play();
       try { await started; } catch { /* (refused: it ends below) */ }
       back.currentTime = rv.currentTime * 1000;
       if (h) h.currentTime = back.currentTime;
+      if (pb) pb.currentTime = back.currentTime;
       await new Promise<void>((res) => {
         let gone = false;
         const end = (): void => { if (gone) return; gone = true; rv.removeEventListener('ended', end); res(); };
@@ -779,12 +893,13 @@ export async function mountEndFilm(host: HTMLElement, w: FilmWindow, foot: FootP
       stat.backs++;
       mode = 'off';
     },
-    info: () => ({ film: f.name, file: file.file, rev: revFile?.file ?? null, revReady: revOk, first: fs ? firstOk : null, full: !!file.full, codec: file.codec, w: file.w, h: file.h, mb: +(file.bytes / 1e6).toFixed(2), k: +pick!.k.toFixed(3), ready: ok, failed, mode, ...stat, t: v ? +v.currentTime.toFixed(3) : null, crop0: crops[0].map((x) => +x.toFixed(1)), crop1: crops[crops.length - 1].map((x) => +x.toFixed(1)) }),
+    info: () => ({ film: f.name, file: file.file, rev: revFile?.file ?? null, revReady: revOk, first: fs ? firstOk : null, full: !!file.full, codec: file.codec, w: file.w, h: file.h, mb: +(file.bytes / 1e6).toFixed(2), k: +pick!.k.toFixed(3), ready: ok, failed, mode, ...stat, t: v ? +v.currentTime.toFixed(3) : null, crop0: crops[0].map((x) => +x.toFixed(1)), crop1: crops[crops.length - 1].map((x) => +x.toFixed(1)), page: pg ? { have: pgHave, J0, J1, AB, on: pgAnim?.playState ?? null, draws: pgStat.n, msEach: +(pgStat.ms / Math.max(1, pgStat.n)).toFixed(2), msWorst: +pgStat.worst.toFixed(2) } : null }),
     at: async (j) => {
       anim?.cancel(); anim = null;
       if (!v) return;
       v.pause(); v.style.transform = tf(j - f.lead); v.currentTime = (j + 0.5) / f.fps;
       held?.cancel(); held = null; if (fs) fs.style.opacity = firstOk && j <= f.lead ? '1' : '0';
+      pgOff();
       await new Promise<void>((r) => { v.addEventListener('seeked', () => r(), { once: true }); window.setTimeout(r, 2000); });
       layer.style.visibility = 'visible'; mode = 'end';
     },

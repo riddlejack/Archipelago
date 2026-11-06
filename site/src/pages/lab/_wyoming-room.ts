@@ -1726,8 +1726,35 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   const scrolled = (): boolean => free || (!nearly && window.scrollY > 0);
   /** (wyfilm) the down move is the film's: the live move need not be made ready (the way up makes it ready itself) */
   function filmServes(): boolean { return !!film && (filming || filmed || film.ready()); }
+  // (the hand-over, November 6, 2026; the proxy's F1 of c7cc34d7) THE GROUND AS THE PAGE SHOWS IT, for the ending's
+  // film to begin and end on: the rows y0..y1 (the ground's CSS px) at the strips' device px, each strip in them painted
+  // now (the wind, the river, the evening: the same passes as every frame) and copied in this task, over its sketch
+  // block where a strip is not drawn yet. The trail, the evening's light and its long shade are the strips' alone (the
+  // recorder draws the foot's path, which has none of them), so only the page can give its own last window.
+  // `into`: the canvas to draw into (sized here), else one of the room's own
+  let picCv: HTMLCanvasElement | null = null;
+  const picture = (y0: number, y1: number, into?: HTMLCanvasElement): HTMLCanvasElement | null => {
+    const w = Math.round(W * dprE), h = Math.round((y1 - y0) * dprE);
+    if (w <= 0 || h <= 0) return null;
+    const cvs = into ?? (picCv ??= document.createElement('canvas'));
+    if (cvs.width !== w || cvs.height !== h) { cvs.width = w; cvs.height = h; }
+    const c = cvs.getContext('2d');
+    if (!c) return null;
+    c.clearRect(0, 0, w, h);
+    const k0 = Math.max(0, Math.floor(y0 / SH)), k1 = Math.min(N - 1, Math.ceil(y1 / SH) - 1);
+    let n = 0;
+    for (let k = k0; k <= k1; k++) {
+      const top = Math.round((k * SH - y0) * dprE), sh = Math.round(SH * dprE);
+      const p = pieces[k];
+      const cv = p?.state === 'done' ? wind.paintNow(k) : null;
+      if (cv && cv.width) { c.drawImage(cv, 0, 0, cv.width, cv.height, 0, top, w, sh); n++; continue; }
+      const b = blockOf(k);
+      if (b?.done) { const sy = Math.round((k - b.k0) * SH * SKETCH); c.drawImage(b.el, 0, sy, b.el.width, Math.round(SH * SKETCH), 0, top, w, sh); }
+    }
+    return n ? cvs : null;
+  };
   const ending = mountEnding({
-    host, q, setPath, setMode, place, drawOnce, ready: () => state === 'end' && !prepping, foot: footOf,
+    host, q, setPath, setMode, place, drawOnce, ready: () => state === 'end' && !prepping, foot: footOf, picture,
     // (endings) the ground's foot: the page goes on under it (the room's colophon), so the ending's window is the ground's
     end: () => total,
     pause: async () => { stopped = true; await settled(); },

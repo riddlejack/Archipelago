@@ -47,6 +47,8 @@ export interface EndingApi {
   foot?: () => FootPath;
   /** (endings) the ground's foot, document px: its last window is the ending's (default: the page's height) */
   end?: () => number;
+  /** (the hand-over) the ground's rows y0..y1 (document px) as the page shows them now, drawn into `into` */
+  picture?: (y0: number, y1: number, into?: HTMLCanvasElement) => HTMLCanvasElement | null;
 }
 const ease = (t: number): number => t * t * t * (t * (t * 6 - 15) + 10);
 const NIGHT = 'rgb(51, 68, 105)'; // the night stop's multiplier (0.2, 0.265, 0.41): ?night=full only
@@ -88,7 +90,7 @@ export function mountEnding(api: EndingApi) {
     if (window.scrollY < footEnd() - 6 * root.clientHeight) return;
     asked = true;
     void import('./_wyoming-room-film')
-      .then((m) => m.mountEndFilm(host, { W: window.innerWidth, H: window.innerHeight, dpr: Math.min(window.devicePixelRatio || 1, 2) }, api.foot!(), q))
+      .then((m) => m.mountEndFilm(host, { W: window.innerWidth, H: window.innerHeight, dpr: Math.min(window.devicePixelRatio || 1, 2) }, api.foot!(), q, { page: api.picture ? (above, into) => !!api.picture!(lastTop() - above, lastTop() + root.clientHeight, into) : undefined }))
       // (checks: __wyEndFilmDone once the answer is in, the film fetched and decoded or none; until then __wyEndFilm is unset)
       .then((f) => { film = f; (window as any).__wyEndFilm = f; (window as any).__wyEndFilmDone = true; })
       .catch((e) => { (window as any).__wyEndFilmDone = true; console.warn('the ending film:', e); });
@@ -316,7 +318,7 @@ export function mountEnding(api: EndingApi) {
     holdY = lastTop();
     window.scrollTo(0, holdY);
     st.phase = 'back';
-    if (st.film && film?.canBack()) await film.back();
+    if (st.film && film?.canBack()) await film.back((page) => { if (id === run) root.dataset.wyEnding = page ? 'page' : 'on'; });
     else if (!st.film) await tiltBack(id);
     st.backs++;
     if (id === run) await away(++run);
@@ -338,7 +340,9 @@ export function mountEnding(api: EndingApi) {
     const fade = host.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE * 1000, easing: 'linear' });
     if (cut) f.cut();
     if (held) holdFrom(performance.now());
-    const run2 = cut ? Promise.resolve() : f.play();
+    // (the hand-over) while the page's own picture lies over the film, the rail's ink is the page's ('page': not the
+    // ending's for _page.ts footInk), and the ending's from when it is half gone
+    const run2 = cut ? Promise.resolve() : f.play((page) => { if (id === run) root.dataset.wyEnding = page ? 'page' : 'on'; });
     void fade.finished.catch(() => undefined);
     await run2;
     if (id === run && st.phase === 'up') { st.phase = 'held'; st.v = 0; }
