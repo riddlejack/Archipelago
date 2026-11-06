@@ -518,7 +518,15 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
   // the barriers: both sides of the central aisle from the obelisk's ring to the steps, and across the foot of the steps
   const panel = barrier();
   for (const s of [-3.7, 3.7]) for (let a = -28; a > PLATFORM.east + 2.5 + 2.5; a -= 2.6) put(part('barrier'), panel, at(a - 2.5, s, g(a, s)));
-  for (const sg of [1, -1]) for (let s = 3.7; s < 52; s += 2.6) put(part('barrier'), panel, at(PLATFORM.east + 1.6, sg * (s + 2.5), g(PLATFORM.east + 1.6, sg * s), sg > 0 ? 90 : -90));
+  // (a panel that would cross the camera scaffold or a screen's frame (DRESS_CLEAR) is left out: the line stops at it)
+  const panelClear = (a: number, s0: number, s1: number): boolean => {
+    for (let k = 0; k <= 10; k++) if (!dressClear(a, s0 + ((s1 - s0) * k) / 10, 0.15)) return false;
+    return true;
+  };
+  for (const sg of [1, -1]) for (let s = 3.7; s < 52; s += 2.6) {
+    if (!panelClear(PLATFORM.east + 1.6, sg * s, sg * (s + 2.5))) continue;
+    put(part('barrier'), panel, at(PLATFORM.east + 1.6, sg * (s + 2.5), g(PLATFORM.east + 1.6, sg * s), sg > 0 ? 90 : -90));
+  }
   // olive branches heaped behind the barriers near the obelisk, about 1 m high (trees.ts 'heap')
   for (const [a, s] of [[-20, 9], [-20, -9], [-14, 17], [-14, -17], [14, 17], [14, -17], [20, 9], [20, -9]] as [number, number][]) stand('heap', a, s, g(a, s), 1, (a * 0.7 + s) % 6.28);
   // (the planted things are set down with the mapped trees, addSquareTrees)
@@ -577,10 +585,9 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
       part('steel').add(sbox(east, west, sBack, sBack - 0.05, last.y + 1.0, last.y + 1.05));
       for (let a = west; a <= east + 0.01; a += (east - west) / 4) part('steel').add(sbox(a - 0.025, a + 0.025, sBack, sBack - 0.05, last.y, last.y + 1.0));
     }
-    // the empty seats, one by one (a taken seat is the crowd's: its chair comes with its sitter, probe-crowd.ts): a
-    // light grey moulded pan and back, facing the square
+    // the seats, one by one, taken or not (DSC_7159: one light grey moulded seat throughout; a taken seat's sitter is
+    // the crowd's, probe-crowd.ts, with no chair of its own): a pan and a back, facing the square
     for (const q of roofSeats()) {
-      if (q.taken) continue;
       part('seat').add(sbox(q.a - 0.22, q.a + 0.22, q.s + 0.22, q.s - 0.2, q.y + 0.4, q.y + 0.45));
       part('seat').add(sbox(q.a - 0.21, q.a + 0.21, q.s - 0.2, q.s - 0.25, q.y + 0.45, q.y + 0.82));
     }

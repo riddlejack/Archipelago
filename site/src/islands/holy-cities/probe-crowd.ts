@@ -354,6 +354,8 @@ export interface Who {
   /** the procession (WAVE): where along its route, how far they raise, the raise they hold by themselves, and the
    *  person's own phase (plus 2 when they hold nothing to lift) */
   wave: [number, number, number, number];
+  /** a seat of the stand on the north corridor's roof: square-dress.ts draws the stand's own grey seat, so no chair */
+  ownSeat?: boolean;
 }
 
 /** The bodies' shares (people.ts BODIES: men of about 22, 40, 60, 72, women of about 22, 35, 55, 70). ESTIMATED: a
@@ -512,13 +514,13 @@ export function layout(people = 0, seed = 413): { who: Who[]; seats: number; sea
     who.push(dress({ a, s, y: groundY(a, s), yaw, pose: 0 }));
     standing++;
   }
-  // the guests and the press in the stand on the north corridor's roof (square-dress.ts ROOF_STAND): a chair and its
-  // sitter in each taken seat, facing the square (+s is the world's -x: yaw -90 degrees). Last, so the square's crowd
+  // the guests and the press in the stand on the north corridor's roof (square-dress.ts ROOF_STAND): a sitter in each
+  // taken seat, in the stand's own grey seat (square-dress.ts draws every one; no chair of the square's), facing the square (+s is the world's -x: yaw -90 degrees). Last, so the square's crowd
   // draws the same lots as before the stand moved there.
   const roof = roofSeats();
   for (const q of roof) {
     if (!q.taken) continue;
-    who.push(dress({ a: q.a, s: q.s, y: q.y, yaw: -Math.PI / 2, pose: 1 }));
+    who.push(dress({ a: q.a, s: q.s, y: q.y, yaw: -Math.PI / 2, pose: 1, ownSeat: true }));
     seated++;
   }
   // a camera operator behind each TV camera (square-dress.ts TV_CAMERAS), facing where it rests aimed: on the scaffold's
@@ -1195,8 +1197,8 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
     const x = wx(w.s), z = wz(w.a);
     const cell = cellOf(x, w.y, z);
     M.makeRotationY(w.yaw).scale(S.setScalar(w.scale)).setPosition(x, w.y, z);
-    // every seat has its chair, taken or not
-    if (w.pose !== 0) push(kinds.chairs, M, cell, {});
+    // every seat has its chair, taken or not (the roof stand's seats are its own: square-dress.ts)
+    if (w.pose !== 0 && !w.ownSeat) push(kinds.chairs, M, cell, {});
     if (w.pose === 2) continue;
     const fi = figIndex.get(`${BODIES[w.body]}-${w.stance}`) ?? figIndex.get(`${w.body < 4 ? 'm60' : 'w55'}-${w.stance}`) ?? figIndex.get(`${BODIES[w.body]}-seated`)!;
     const f: Figure = lib.figures[fi];
