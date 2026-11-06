@@ -26,6 +26,8 @@ import { BEND_POSE } from '../../../islands/wyoming/bend';
 
 /** how long the caption must name a photograph before the sun path goes to its hour, ms */
 const SETTLE_MS = 450;
+/** the sun path's heading over the fire's open stretch (site-676), where it shows the fire photographs' hour */
+const FIRE_LABEL = 'At the fire’s hour';
 
 /** (p-wyoming) The page without its scenes: the open stretches (_room.ts OPEN), which hold nothing but the ground the
  *  room draws, close up, so no whole screen of plain olive stands where a scene would have been (the ride's title and
@@ -556,16 +558,38 @@ export function mountWyoming(): void {
       const day = createDay(host, { instant: first, draft: false });
       let shown = first;
       let timer = 0;
-      const sync = () => {
-        const ms = times[root.dataset.active ?? ''];
-        if (ms === undefined || ms === shown) return;
-        shown = ms;
-        day.setInstant(ms);
+      // (site-676, November 6, 2026) THE FIRE'S HOUR. Through the fire's open stretch the ground goes to the sunset
+      // and the fire is lit (lab/_wyoming-room-night.ts), with no photograph in view, so the rail held the last one
+      // named, the ride's "Talking with a wrangler" (8 August, 3:44 pm, the sun 50° up) over the sunset light. While
+      // the window's middle is in that stretch the rail shows the hour of the first photograph under it, the fire's
+      // (DSC_8480, "Branding a boot": 10 August 2025, 7:31:44 pm MDT by its corrected time), under its own heading;
+      // the fire's rows then name their own. Jack: "the sun getting lower and then turning into sunset with that
+      // illumination on the sagebrush should kind of happen around the time we're getting to the campfire."
+      // (2026-10-09-wyoming-room-review:89) ?firehour=0: as before.
+      const fireOpen = q.get('firehour') === '0' ? null : root.querySelector<HTMLElement>('[data-slot="open-fire"]');
+      const fireIds = new Set([...root.querySelectorAll<HTMLElement>('#fire figure[data-photo]')].map((f) => f.dataset.photo ?? ''));
+      const fireFirst = root.querySelector<HTMLElement>('#fire figure[data-photo]')?.dataset.photo ?? '';
+      const fireMs = times[fireFirst];
+      const inFire = (): boolean => {
+        if (!fireOpen || fireMs === undefined || fireIds.has(root.dataset.active ?? '')) return false;
+        const r = fireOpen.getBoundingClientRect(), mid = document.documentElement.clientHeight / 2;
+        return r.height > 0 && r.top <= mid && r.bottom > mid;
       };
-      new MutationObserver(() => {
+      let fireShown = false;
+      const sync = () => {
+        const fire = inFire();
+        const ms = fire ? fireMs : times[root.dataset.active ?? ''];
+        if (ms === undefined || (ms === shown && fire === fireShown)) return;
+        shown = ms;
+        fireShown = fire;
+        day.setInstant(ms, fire ? { label: FIRE_LABEL } : undefined);
+      };
+      const later = (): void => {
         clearTimeout(timer);
         timer = window.setTimeout(sync, SETTLE_MS);
-      }).observe(root, { attributes: true, attributeFilter: ['data-active'] });
+      };
+      new MutationObserver(later).observe(root, { attributes: true, attributeFilter: ['data-active'] });
+      if (fireOpen) window.addEventListener('scroll', () => { if (inFire() !== fireShown) later(); }, { passive: true });
       Object.assign(window as unknown as Record<string, unknown>, { __wyDay: day });
     })
     .catch((e) => console.error(e));
