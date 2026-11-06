@@ -13,8 +13,11 @@
 //          white, so it can be laid over the tile's or the figure's picture (the box the size of the picture) and
 //          the picture's deck and tab show round it. Its white covers the loop's printed words.
 // Every measure is the loop's, in its 2560 x 1440 pixels (--u is one of them): the card at 276, 256, 1885 x 887,
-// corners 36; the words centred, "Mark Ravenhead’s dog" in the display face at 170, "Blondie" in the figure accent at
-// 330; the tab from 386 to 1318 at its foot, 79 to 256 high, its word in mono at 124.
+// corners 36; the words centred, "Mark Ravenhead’s dog" at 168, "Blondie" in the figure accent at 320; the tab from
+// 386 to 1318 at its foot, 79 to 256 high, its word at 132.
+// The type is the tiles' (November 6, the loop's thumb-tt; Portfolio/builds/tiles-type-2026-11-06/succession): the tab
+// and the question in Source Sans 3 400 (were the mono and the display face), the answer in Schibsted Grotesk 400
+// tracked -0.03 em, the face the tiles give their numbers (was the display face).
 //
 // How it turns: set data-flipped on the root (the element with data-scard) and the card's face turns over on
 // --spring-snap, as the loop's does (the card stays and its face turns, so the words squeeze to a line and open as
@@ -67,6 +70,9 @@ const TAB_EDGE = 'M386 256L421 95Q424 79 440 79H1264Q1280 79 1283 95L1318 256';
     --ox: 270;
     --oy: 74;
     --scard-line: var(--g9);
+    /* the tiles' faces (see above), with the kit's text face behind them */
+    --scard-text: 'Source Sans 3', var(--font-text);
+    --scard-num: 'Schibsted Grotesk', var(--font-text);
     container-type: inline-size;
     position: relative;
     aspect-ratio: 2080 / 1310;
@@ -111,7 +117,7 @@ const TAB_EDGE = 'M386 256L421 95Q424 79 440 79H1264Q1280 79 1283 95L1318 256';
     display: flex;
     align-items: center;
     justify-content: center;
-    font: var(--weight) calc(124 * var(--u)) / 1 var(--font-mono);
+    font: 400 calc(132 * var(--u)) / 1 var(--scard-text);
     color: var(--ink);
   }
   /* the card: the loop's white; on the page a 1 px edge, as the deck's */
@@ -149,25 +155,30 @@ const TAB_EDGE = 'M386 256L421 95Q424 79 440 79H1264Q1280 79 1283 95L1318 256';
     align-items: center;
     justify-content: center;
     backface-visibility: hidden;
-    font-family: var(--font-display);
-    font-weight: var(--weight-display, 400);
+    font-family: var(--scard-text);
+    font-weight: 400;
     line-height: 1;
     white-space: nowrap;
   }
   .scard__face--q {
-    font-size: calc(170 * var(--u));
+    font-size: calc(168 * var(--u));
+    letter-spacing: -0.005em;
     color: #1d1c18;
   }
   .scard__face--a {
     transform: rotateY(180deg);
-    font-size: calc(330 * var(--u));
+    font-family: var(--scard-num);
+    font-size: calc(320 * var(--u));
+    letter-spacing: -0.03em;
     color: var(--fig-accent, #cc7e16);
   }
   /* the answer under the question, for reduced motion only */
   .scard__both {
     display: none;
     margin-top: calc(60 * var(--u));
+    font-family: var(--scard-num);
     font-size: calc(220 * var(--u));
+    letter-spacing: -0.03em;
     color: var(--fig-accent, #cc7e16);
   }
   @media (prefers-reduced-motion: reduce) {
