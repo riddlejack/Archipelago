@@ -67,7 +67,8 @@
 //
 // Switches: ?family=0 off (the page's own switch, photography/wyoming/_page.ts); ?famWhere=stretch; ?famHello=file|halt;
 // ?famT=<s> hold the clock with the lead s seconds along (checks); ?famShadow=0; ?famOcc=0 (drawn over the sage, for
-// comparison); ?famDust=0; ?famSun=<k> the sun's strength on them; ?famSky=<k> the fill's.
+// comparison); ?famDust=0; ?famSun=<k> the sun's strength on them; ?famSky=<k> the fill's. Their sound (W1: the hooves,
+// a snort now and then, the greeting's rings and snort) is the room sound's, sound/scenes/wyoming-riders.ts (?famhooves=0).
 import {
   AnimationMixer, Color, DataTexture, DoubleSide, DynamicDrawUsage, FloatType, Group, InstancedBufferAttribute,
   InstancedBufferGeometry, LessEqualDepth, LinearSRGBColorSpace, Matrix4, NotEqualStencilFunc, ReplaceStencilOp, Mesh, MeshBasicNodeMaterial, HalfFloatType, NodeMaterial, NoToneMapping, QuadMesh, NearestFilter, NoColorSpace, OrthographicCamera, PlaneGeometry,
@@ -81,6 +82,8 @@ import {
   uniform, uniformArray, uv, vec2, vec3,
 } from 'three/tsl';
 import { partGeometry, RIDERS_URL, SPEED } from '../../islands/wyoming/riders';
+import { dropSource, soundSource } from '../../islands/touches/sources';
+import { cue } from '../../sound/cue';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
@@ -712,6 +715,23 @@ struct U { off: vec2f, lim: vec2f };
     dA.needsUpdate = true; dB.needsUpdate = true;
   };
 
+  // ---- THE SOUND (W1, November 6; sound/scenes/wyoming-riders.ts): each horse for the room's hooves, written as the
+  // island's riders.ts writes its own (islands/touches/sources.ts, here 'room-riders'): its ground point on the page
+  // (document CSS px: x, y), on while it is on the path and the loop draws it, and v = [the walk clip's phase, its rate
+  // in cycles a second (0 while the clock is held or stands), 1 on the open track or 0 under a photograph at the path's
+  // ends], with the frame's clock, so the sound lays each footfall at the clip's four beats ahead of the frame that
+  // draws it. The greeting is the visitor's (his pointer's): cue('wy-fam-hello') below, as the horse shakes its head.
+  const heard = soundSource('room-riders', COUNT, 3);
+  const hear = (walking: boolean): void => {
+    heard.t = now; heard.at = now * 1000;
+    for (let i = 0; i < COUNT; i++) {
+      const r = st[i];
+      heard.on[i] = r.on ? 1 : 0;
+      heard.p[i * 3] = r.x * ppm + rideLeft; heard.p[i * 3 + 1] = r.z * sinP * ppm + rideTop;
+      heard.v[i * 3] = r.clip; heard.v[i * 3 + 1] = walking ? r.v / stride : 0; heard.v[i * 3 + 2] = TRACK && r.x > dustEdge ? 0 : 1;
+    }
+  };
+
   // ---- the pointer (N44): the rider nearest it turns to it; nothing halts the file (but ?famHello=halt, the old toy)
   let pointer: { x: number; y: number; at: number; down: number } | null = null;
   const onPointer = (e: PointerEvent): void => {
@@ -789,6 +809,7 @@ struct U { off: vec2f, lim: vec2f };
         // others look up in turn, outward from him
         if (t - A.greetAt > 5) {
           A.greetAt = t; A.tossAt = t + 0.12;
+          cue('wy-fam-hello', { i, x: st[i].x * ppm + rideLeft - window.scrollX, y: picture(i)[1] + rideTop - window.scrollY, toss: 0.12, t0: t * 1000 });
           if (HELLO === 'file') for (let j = 0; j < COUNT; j++) if (j !== i && st[j].on) { att[j].from = t + 0.35 * Math.abs(j - i); att[j].to = att[j].from + 1.9; }
         }
       }
@@ -895,9 +916,10 @@ struct U { off: vec2f, lim: vec2f };
     if (near) { farFor = 0; lastNear = t; } else farFor += dt;
     // (REST runs from the last moment one of them was in the window itself)
     if (TRACK && near) { const f = span(), wt = winTop(); if (f && f[1] > wt && f[0] < wt + H()) lastSeen = t; }
-    if (!ready || farFor > 0.5) { running = false; if (ready) draw(); return; }
+    if (!ready || farFor > 0.5) { running = false; heard.on.fill(0); if (ready) draw(); return; }
     if (!held && !reduce) { toy(dt); step(dt); kick(dt); }
     draw();
+    hear(!held && !reduce);
     raf = requestAnimationFrame(tick);
   };
   function wake(): void { if (!running && ready) { running = true; farFor = 0; now = performance.now() / 1000; raf = requestAnimationFrame(tick); } }
@@ -1015,6 +1037,7 @@ struct U { off: vec2f, lim: vec2f };
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('chapterglide', onGlide);
       window.removeEventListener('hashchange', onHash);
+      dropSource('room-riders');
       for (const g of geos) g.dispose();
       for (const m of mats) m.dispose();
       for (const t of texs) t.dispose();
