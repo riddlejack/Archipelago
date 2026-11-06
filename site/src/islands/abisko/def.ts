@@ -24,6 +24,9 @@ import { createPine } from './pine';
 import { extremes, gOf, label, moment, SPAN_MIN, windAt } from './record';
 import { COVER_HEX, createCover, type Cover } from './descent';
 import { createDogs, prefetchTeam, type Dogs, type Pace } from './dogs';
+import { aroundLight } from './figures';
+import { createJackSled, prepareSeat, sledWay, type JackSled } from './jack-sled';
+import { photographerOn, spotOf } from '../touches/photographer';
 import { createScrub } from './scrub';
 import { mountShoreWood } from './shore-wood';
 import { createSpindrift } from './spindrift';
@@ -215,10 +218,11 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
   let lightMoves = 0;
   let dogs: Dogs | null = null;
   let cracks: Crack | null = null;
+  let story: JackSled | null = null;
   let door: Cover | null = null;
   let sentAt = -Infinity;
   const runDogs = (): boolean => {
-    const ok = dogs ? dogs.run() : false;
+    const ok = story ? story.click() : dogs ? dogs.run() : false;
     if (ok) {
       askFrame();
       sentAt = performance.now();
@@ -493,7 +497,12 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
       const foot = createTreeFoot(local, env, o.snow === 'b' ? 'b' : 'a', detail);
       const scrub = createScrub(local, env);
       const drift = createSpindrift(terrain, env, () => ctx.view.centre);
-      const team = o.dogs === false ? null : createDogs(terrain, env, pace);
+      // Jack and the sled (jack-sled.ts): with the photographer here, ?sled=stop (the default) has the team come round
+      // and pull up beside his spot on a route of its own; ?sled=swap keeps its line
+      const withHim = photographerOn(ctx.query, 'abisko');
+      const way = sledWay(typeof location === 'undefined' ? null : new URLSearchParams(location.search));
+      const spot = withHim ? spotOf('abisko', descent) : null;
+      const team = o.dogs === false ? null : createDogs(terrain, env, pace, spot && way === 'stop' ? { route: { near: [spot.x, spot.z] } } : {});
       // the team appears with the island, never after it (ISLANDS 12: the island arrives whole, at once)
       if (team) ctx.hold(team.loaded);
       // MAX DETAIL (detail.ts): the team owed until it has loaded (the reveal holds for it at most 8 s; a capture's
@@ -507,6 +516,17 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
         ctx.onDispose(ctx.pending(() => 1 - loaded));
       }
       dogs = team;
+      // the light from all round the people on the snow take (figures.ts), for Jack at his tripod on the shore
+      // (touches/photographer.ts): under the overhead aurora he was otherwise a black cutout beside the lit musher
+      if (team) ctx.world.userData.aroundLight = aroundLight(team.lamp);
+      // HIS SEAT. He is in one place at a time, his camera with him: in the basket, or at his tripod on the shore
+      // (touches/photographer.ts, driven by jack-sled.ts). ?sled=stop (the default): the team comes round and pulls up
+      // beside his spot, he gets off, sets up the tripod and takes the photograph; a click on the ice is the call to go.
+      // ?sled=swap: he changes places only while neither the sled nor his spot is in view. Without the photographer
+      // (?photographer=off, the recorders under live=1 or max detail) he rides, as in the intro film.
+      const legs = team && withHim ? prepareSeat(ctx.world, terrain.size / 2) : null;
+      story = team && legs ? createJackSled(ctx, terrain, team, way, legs) : null;
+      ctx.onDispose(() => { story = null; });
       const crack = createCrack(local, env, ctx.renderer);
       cracks = crack;
       const { x: vx, z: vz } = terrain.doc.vantage;
@@ -635,6 +655,8 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
             arrival = -1;
             team.run();
           }
+          // (where he is decides the basket before the team is laid out)
+          if (story) story.update(dt, t);
           team.update(dt, t);
           // its shadows move with it: only the near maps holding it are redrawn on a frame it moved (light.ts, Movers)
           ctx.shadows.moving = [team.object];

@@ -31,6 +31,8 @@ export interface SledMesh {
   triangles: number;
   /** where the drawn figures' triangles begin in the index (×3): the MakeHuman figures (figures.bin) replace them */
   people: number;
+  /** Jack's camera at his eye, as vertices [first, end): it goes with him when his seat empties (dogs.ts) */
+  camera: [number, number];
 }
 
 // the musher's head, and the way he looks (a little down, at his dogs)
@@ -312,6 +314,7 @@ export function sledMesh(): SledMesh {
 
   // Jack's camera at his right eye, as the MakeHuman figure holds it: a mid-size DSLR body with its prism and
   // grip, the eyecup, and a standard zoom with its ribbed ring, its hood and the dark glass in it
+  const camFrom = pos.length / 3;
   {
     const [ex, ey, ez] = SLED.eye;
     const CAM: RGB = [0.022, 0.022, 0.025];
@@ -325,6 +328,7 @@ export function sledMesh(): SledMesh {
     sweep(line([ex + 0.19, ly, ez], [ex + 0.236, ly, ez], 3), 0.084, 0.084, CAM, KIND.plastic, [0, 1, 0], { sq: 2, sides: 16, size: (t) => 1 + 0.12 * t, ends: false });
     sweep(line([ex + 0.2, ly, ez], [ex + 0.203, ly, ez]), 0.07, 0.07, LENS, KIND.lens, [0, 1, 0], { sq: 2, sides: 16 });
   }
+  const camTo = pos.length / 3;
   // the musher's headlamp on the front of his hood above the ruff (the posed musher's head: centre, up, forward
   // from pipeline/abisko_figures.py): a small black housing on its tilt bracket, the lens at its front, and the
   // elastic band round the hood; it sinks with his knees as his head does
@@ -515,5 +519,6 @@ export function sledMesh(): SledMesh {
   return {
     position, normal, color: new Float32Array(col), give: new Float32Array(give), shade: new Float32Array(shade),
     axis: new Float32Array(axes), kind: new Float32Array(kinds), index: new Uint16Array(idx), triangles: idx.length / 3, people,
+    camera: [camFrom, camTo],
   };
 }
