@@ -24,11 +24,67 @@
 // the answer); remove it and it turns back. data-instant on the root turns it with no travel (to put it back while
 // it is hidden). Under reduced motion it never turns: the face shows the question and the answer under it.
 // It is aria-hidden: the words around it say what it is.
+//
+// The act (`act`, pages-fixes succession-punchline, November 6, 2026; beads site-7wv and site-fs3): the punchline acted
+// out, for the Succession page's figure and the homepage's preview. The card is the host's question card, and Jack's
+// story plays on it (docs/ideation/2026-10-21-main-site-dictation.verbatim.md:72-74): the question's start reads on,
+// word by word at a reading pace, "Conservative media anchor Mark Ravenhead had a dog…" (his words: the question
+// "started out as" that); he cuts in, so the card turns over to "Blondie" (the dog's name, which he said "before the
+// next word") and back, his answer staying noted on the face under the start in the accent; the rest of the question
+// reads on, "…named Blondie, which was named after which fascist political figure?" (what the host "basically said",
+// so it is set as the question on the card, never quoted), its "Blondie" in the accent too; then the `point` line
+// shows ("the only other point he got off of me"). No score anywhere. The answer to the question is never shown.
+// The front's question is never quoted on the card as a transcript, and Hitler is not named on it (the question names
+// "which fascist political figure"; the page's words carry the rest).
+//   data-act        absent: the whole story at once (no script, reduced motion at rest; the final frame of the act).
+//                   'ready': the card blank, its point hidden (put on before a play, and while it is hidden).
+//                   'play': the act runs, from 'ready' (set 'ready', read a layout, set 'play' to play it again), and
+//                   holds its last frame, which is the whole story. CSS animations only: nothing runs at rest.
+//   data-act-paused the act waits where it is (the page pauses it off screen).
+//   data-act-style  'pop' (option): no turn; "Blondie" springs onto the face in place, and the rest follows sooner.
+// The point line sits in the picture's dark band right of the tab (frame), or under the card (card: the element after
+// the root, `.scard__point`). Under reduced motion a play crossfades instead of turning, and nothing rises.
 interface Props {
   mode?: 'card' | 'frame';
   class?: string;
+  /** play the punchline (see above) instead of the flashcard's question and answer */
+  act?: boolean;
+  /** the act's last line (the point going to his opponent): the page's words, or the homepage's */
+  point?: string;
 }
-const { mode = 'card', class: cls } = Astro.props;
+const { mode = 'card', class: cls, act = false, point } = Astro.props;
+
+// ---- the act's words and clock (ms from the play): each word shows at a reading pace, 70 ms plus 18 ms a letter
+// after the one before (about 4 words a second), so the start reads before he cuts in
+const Q1 = 'Conservative media anchor Mark Ravenhead had a dog…'.split(' ');
+const SAID = 'Blondie';
+const Q2 = '…named Blondie, which was named after which fascist political figure?'.split(' ');
+const pace = (w: string) => 70 + 18 * w.replace(/[^\p{L}]/gu, '').length;
+const clock = (words: string[], from: number) => {
+  let t = from;
+  return words.map((w) => {
+    const at = t;
+    t += pace(w);
+    return { w, at, echo: w.startsWith(SAID) };
+  });
+};
+const q1 = clock(Q1, 150); // a beat after the card shows
+const q1Read = q1[q1.length - 1].at + 120 + 330; // the last word in, and a moment to finish reading it
+const T_OVER = q1Read; // he cuts in: the face turns over to "Blondie"
+const T_BACK = T_OVER + 500 + 650; // the turn (--spring-snap-dur), "Blondie" held, and back
+const Q2_FLIP = T_BACK + 420; // the rest of the question, once the face has turned back
+const Q2_POP = T_OVER + 650; // (pop) once "Blondie" has sprung in
+const q2 = clock(Q2, 0);
+const q2Len = q2[q2.length - 1].at + 120;
+const PT_FLIP = Q2_FLIP + q2Len + 450; // the point, a moment after the question mark
+const PT_POP = Q2_POP + q2Len + 450;
+const ms = (n: number) => `${Math.round(n)}ms`;
+const actVars = act
+  ? `--t-over:${ms(T_OVER)};--t-back:${ms(T_BACK)};--q2-flip:${ms(Q2_FLIP)};--q2-pop:${ms(Q2_POP)};--pt-flip:${ms(PT_FLIP)};--pt-pop:${ms(PT_POP)}`
+  : undefined;
+const pointVars = `--pt-flip:${ms(PT_FLIP)};--pt-pop:${ms(PT_POP)}`;
+// what the card shows, for a screen reader (the card is aria-hidden)
+const spoken = `${Q1.join(' ')} I said “${SAID}.” ${Q2.join(' ')}${point ? ` ${point}` : ''}`;
 
 // the deck under the card, in the loop's pixels: the loop draws 21 cards, each 8.7 px right and 11.1 px down from the
 // one above; drawn small, six carry the same depth with their edges far enough apart to read
@@ -39,7 +95,7 @@ const TAB_FILL = 'M386 256L421 95Q424 79 440 79H1264Q1280 79 1283 95L1318 256Z';
 const TAB_EDGE = 'M386 256L421 95Q424 79 440 79H1264Q1280 79 1283 95L1318 256';
 ---
 
-<div class:list={['scard', cls]} data-scard data-mode={mode} aria-hidden="true">
+<div class:list={['scard', cls]} data-scard data-mode={mode} data-act-card={act ? '' : undefined} style={actVars} aria-hidden="true">
   {
     mode === 'card' && (
       <svg class="scard__deck" viewBox="270 74 2080 1310" preserveAspectRatio="none" focusable="false">
@@ -54,14 +110,36 @@ const TAB_EDGE = 'M386 256L421 95Q424 79 440 79H1264Q1280 79 1283 95L1318 256';
   {mode === 'card' && <span class="scard__tab-word">Succession</span>}
   <div class="scard__card">
     <div class="scard__turn">
-      <span class="scard__face scard__face--q">
-        <span>Mark Ravenhead’s dog</span>
-        <span class="scard__both">Blondie</span>
-      </span>
+      {
+        act ? (
+          <span class="scard__face scard__face--q scard__face--act">
+            <span class="scard__q">
+              {q1.map(({ w, at }, i) => [i ? ' ' : '', <span class="scard__w" style={`--t:${ms(at)}`}>{w}</span>])}
+            </span>
+            <span class="scard__said">{SAID}</span>
+            <span class="scard__q scard__q2">
+              {q2.map(({ w, at, echo }, i) => [
+                i ? ' ' : '',
+                <span class="scard__w" style={`--t:${ms(at)}`}>
+                  {echo ? [<span class="scard__echo">{SAID}</span>, w.slice(SAID.length)] : w}
+                </span>,
+              ])}
+            </span>
+          </span>
+        ) : (
+          <span class="scard__face scard__face--q">
+            <span>Mark Ravenhead’s dog</span>
+            <span class="scard__both">Blondie</span>
+          </span>
+        )
+      }
       <span class="scard__face scard__face--a">Blondie</span>
     </div>
   </div>
+  {act && mode === 'frame' && point && <span class="scard__point">{point}</span>}
 </div>
+{act && mode === 'card' && point && <span class="scard__point scard__point--below" style={pointVars} aria-hidden="true">{point}</span>}
+{act && <span class="scard__sr">{spoken}</span>}
 
 <style>
   .scard {
@@ -214,6 +292,194 @@ const TAB_EDGE = 'M386 256L421 95Q424 79 440 79H1264Q1280 79 1283 95L1318 256';
     }
     .scard__both {
       display: block;
+    }
+  }
+
+  /* ---- the act (see the head). The face: the question's start, his answer, the rest, left-aligned and set from the
+     top of the card's middle, the question at 96 of the loop's pixels (36 px on the Dell's 960 px figure) and never
+     under 12 px (the homepage's preview, a phone) */
+  .scard {
+    --q2: var(--q2-flip);
+    --pt: var(--pt-flip);
+  }
+  .scard[data-act-style='pop'] {
+    --q2: var(--q2-pop);
+    --pt: var(--pt-pop);
+  }
+  .scard[data-act-card] .scard__face--q {
+    align-items: flex-start;
+    gap: calc(22 * var(--u));
+    box-sizing: border-box;
+    padding: 0 calc(120 * var(--u));
+    translate: none;
+    font-family: var(--scard-text);
+    font-size: max(12px, calc(96 * var(--u)));
+    line-height: 1.25;
+    letter-spacing: 0;
+    white-space: normal;
+    text-align: left;
+    color: #1d1c18;
+  }
+  /* his answer, in the answer's face and the figure accent; the question's own "Blondie" in the text accent (it is
+     small, so it takes the accent that holds 4.5:1 on white) */
+  .scard__said {
+    display: block;
+    font-family: var(--scard-num);
+    font-size: max(20px, calc(200 * var(--u)));
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+    color: var(--fig-accent, #cc7e16);
+    transform-origin: 0 60%;
+  }
+  .scard__echo {
+    color: var(--accent, #a36200);
+  }
+  /* the point: in the picture's dark band right of the tab, in the tab's grey, its right edge on the card's (frame);
+     or under the card, as a caption (card) */
+  .scard__point {
+    font: var(--weight) var(--t-caption) / var(--lh-caption) var(--font-mono);
+  }
+  .scard[data-mode='frame'] .scard__point {
+    position: absolute;
+    right: calc(399 * var(--u));
+    bottom: calc(1204 * var(--u));
+    max-width: calc(783 * var(--u));
+    font-size: max(12px, calc(60 * var(--u)));
+    line-height: 1.2;
+    text-align: right;
+    text-wrap: balance;
+    color: #e5e2dd;
+  }
+  .scard__point--below {
+    display: block;
+    margin-top: var(--s-2);
+    color: var(--ink-2);
+    --pt: var(--pt-flip);
+  }
+  .scard[data-act-style='pop'] + .scard__point--below {
+    --pt: var(--pt-pop);
+  }
+  .scard__sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* 'ready': the card blank and its point hidden */
+  .scard[data-act='ready'] :is(.scard__w, .scard__said, .scard__point),
+  .scard[data-act='ready'] + .scard__point {
+    opacity: 0;
+  }
+  /* 'play': every word on its own clock; the rest of the question from --q2 */
+  .scard[data-act='play'] .scard__w {
+    animation: scard-in var(--dur-1) var(--ease-out) var(--t) both;
+  }
+  .scard[data-act='play'] .scard__q2 .scard__w {
+    animation-delay: calc(var(--q2) + var(--t));
+  }
+  /* he cuts in: the face turns over to "Blondie" and back, as the loop's does, and his answer is on the face as it
+     comes back */
+  .scard[data-act='play']:not([data-act-style='pop']) .scard__turn {
+    animation:
+      scard-over var(--spring-snap-dur) var(--spring-snap) var(--t-over) both,
+      scard-back var(--spring-snap-dur) var(--spring-snap) var(--t-back) forwards;
+  }
+  .scard[data-act='play']:not([data-act-style='pop']) .scard__said {
+    animation: scard-in 1ms linear var(--t-back) both;
+  }
+  /* (pop) no turn: "Blondie" springs onto the face where he said it */
+  .scard[data-act='play'][data-act-style='pop'] .scard__said {
+    animation:
+      scard-in var(--dur-1) var(--ease-out) var(--t-over) both,
+      scard-pop var(--spring-snap-dur) var(--spring-snap) var(--t-over) both;
+  }
+  /* the point: the tooltips' fade, with the last 4 px of rise on --spring-snap */
+  .scard[data-act='play'] .scard__point,
+  .scard[data-act='play'] + .scard__point {
+    animation:
+      scard-in var(--dur-2) var(--ease-out) var(--pt) both,
+      scard-rise var(--spring-snap-dur) var(--spring-snap) var(--pt) both;
+  }
+  .scard[data-act-paused] :is(.scard__turn, .scard__w, .scard__said, .scard__point),
+  .scard[data-act-paused] + .scard__point {
+    animation-play-state: paused;
+  }
+  @keyframes scard-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes scard-out {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes scard-over {
+    from {
+      transform: rotateY(0deg);
+    }
+    to {
+      transform: rotateY(180deg);
+    }
+  }
+  @keyframes scard-back {
+    from {
+      transform: rotateY(180deg);
+    }
+    to {
+      transform: rotateY(0deg);
+    }
+  }
+  @keyframes scard-pop {
+    from {
+      scale: 0.7;
+    }
+    to {
+      scale: 1;
+    }
+  }
+  @keyframes scard-rise {
+    from {
+      translate: 0 var(--s-1);
+    }
+    to {
+      translate: 0 0;
+    }
+  }
+  /* reduced motion: a play keeps its clock and drops its travel; the face crossfades to "Blondie" and back instead of
+     turning, nothing springs or rises */
+  @media (prefers-reduced-motion: reduce) {
+    /* the same selectors as the turn's above (a :not() counts), so these win */
+    .scard[data-act='play']:not([data-act-style='pop']) .scard__turn {
+      animation: none;
+    }
+    .scard[data-act='play'][data-act-style='pop'] .scard__said {
+      animation: scard-in var(--dur-2) var(--ease-out) var(--t-over) both;
+    }
+    .scard[data-act='play']:not([data-act-style='pop']) .scard__face--q {
+      animation:
+        scard-out var(--dur-2) var(--ease-out) var(--t-over) both,
+        scard-in var(--dur-2) var(--ease-out) var(--t-back) forwards;
+    }
+    .scard[data-act='play']:not([data-act-style='pop']) .scard__face--a {
+      display: flex;
+      transform: none;
+      animation:
+        scard-in var(--dur-2) var(--ease-out) var(--t-over) both,
+        scard-out var(--dur-2) var(--ease-out) var(--t-back) forwards;
+    }
+    .scard[data-act='play'] .scard__point,
+    .scard[data-act='play'] + .scard__point {
+      animation: scard-in var(--dur-2) var(--ease-out) var(--pt) both;
     }
   }
 </style>
