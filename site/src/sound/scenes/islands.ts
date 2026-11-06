@@ -12,15 +12,31 @@
 //   murmur and footsteps: the room's, holy-cities.ts VATICAN).
 //
 // The page's state is read off <html> (data-island, data-live, data-entering, data-explaining: page.ts and
-// explainer.ts write them), so the islands' code needs no wiring beyond the one cue.
+// explainer.ts write them; data-intro: intro.ts), so the islands' code needs no wiring beyond the one cue.
+//
+// THE INTRO FLIGHT (November 5, 2026, evening; Jack: "we need to make the intro flights also have audio. Presumably,
+// we would be farther away from the location, so ... the noise is quieter and it gets progressively louder until it
+// gets to the volume of the current version ... it shouldn't start out completely dead silent when the film is
+// playing and then randomly audio appears"). The island's own bed starts with its film (data-intro="play"), heard from
+// the film's first view: far, so quieter (FAR.db) and with its highs gone (FAR.hz: the air takes them first), and it
+// comes near with the film's own progress (its video's time over its length), eased as the flight is, to the island's
+// level as the flight lands; the hand-over (or a skip) takes it the rest of the way. While the film's first frame
+// waits for the island (data-intro="still") the bed is made and its recordings fetched, silent. A film that never
+// plays (given up on a slow link, none for this window) leaves the bed to come in at live, as before.
+// What the browser allows: the context runs at the film's start when the visitor came by a click on this site (the
+// activation carried over a same-origin navigation, Chrome) or switched islands on the page (the strip, the arrows: a
+// click). Arriving by an address typed or opened from another site, it waits for the first click or key on the page,
+// and on the island that first touch also skips the film: the film plays silent and the bed comes up at live, at the
+// island's level (index.ts).
 import { type Bed, sage, snow, surf, wind } from '../beds';
 import type { CueDetail } from '../cue';
 import type { Scene, SceneEnv } from '../index';
 import { placeMix, trimmed, type Mix } from '../mix';
+import { biquad, gainNode } from '../synth';
 import { fetchedLayer, loopRecording, recording, type Layer } from '../recorded';
 import { distantIce, iceCrack, whoosh, type CrackKind } from '../shots';
 import { ARRAKIS_FILES, ARRAKIS_SEA } from './arrakis';
-import { LAKE } from './elevation';
+import { LAKE, SHORE } from './elevation';
 import { HOLY_MIX, vaticanSquare } from './holy-cities';
 import { wyomingIsland } from './wyoming';
 
@@ -71,14 +87,19 @@ export function mallorcaIsland(m: Mix, bufs: { sea?: AudioBuffer | null; wind?: 
   return together([[sea, MALLORCA.sea], [air, MALLORCA.wind]]);
 }
 
-/** Hallstatt's island (Elevation's): the lake's edge at dawn, the room's own recording of still water lapping (Lake
- *  Pukaki, CC0; the room plays it only under the visitor's hand), here the island's ground, with the morning's air
- *  barely moving over it. `lake` hands the recording in (a render); without it the page fetches it. */
-export const HALLSTATT = { lake: 0.32, air: 0.5 };
-export function hallstattIsland(m: Mix, o: { lake?: AudioBuffer | null } = {}): IslandSound {
+/** Hallstatt's island (Elevation's): the still lake at dawn under the wooded slopes. Since November 5, evening (Jack,
+ *  on the room: "the water is basically still, so we kind of just need gentle environmental noise ... a little bit of
+ *  tree noise, very subtle birds chirping ... right now, there's a disproportionate amount of water noise"), the room's
+ *  shore: its birds and leaves (elevation.ts SHORE) and the morning's air barely moving, with the lake's lapping (Lake
+ *  Pukaki, CC0) far under them, where it had been the island's whole ground. `lake` and `birds` hand the recordings in
+ *  (a render); without them the page fetches them. */
+export const HALLSTATT = { lake: 0.1, air: 0.5, birds: 0.3 };
+export function hallstattIsland(m: Mix, o: { lake?: AudioBuffer | null; birds?: AudioBuffer | null } = {}): IslandSound {
   const c = m.ctx;
   let level = 1, stopped = false;
   const air = wind(c, m.beds, { strength: 0.12, brightness: 0.25, whistle: 0, gustiness: 0.45, speed: 0.5, seed: 83, level: HALLSTATT.air });
+  const birds = fetchedLayer(c, SHORE.birds, m.beds, { buffer: o.birds, rms: 0.1, fade: 3, offset: 20, fadeIn: 3 });
+  birds.set(HALLSTATT.birds, 0.01);
   let lake: ReturnType<typeof loopRecording> | null = null;
   const start = (b: AudioBuffer | null) => {
     if (!b || stopped) return;
@@ -92,11 +113,13 @@ export function hallstattIsland(m: Mix, o: { lake?: AudioBuffer | null } = {}): 
     set(v, s = 1) {
       level = v;
       air.set(v * HALLSTATT.air, s);
+      birds.set(v * HALLSTATT.birds, s);
       lake?.out.gain.setTargetAtTime(HALLSTATT.lake * v, c.currentTime, Math.max(0.01, s) / 3);
     },
     stop(s = 1) {
       stopped = true;
       air.stop(s);
+      birds.stop(s);
       if (lake) { lake.out.gain.setTargetAtTime(0, c.currentTime, Math.max(0.01, s) / 3); lake.stop(c.currentTime + s + 0.1); }
     },
   };
@@ -112,10 +135,11 @@ export function australiaIsland(m: Mix): IslandSound {
   ]);
 }
 
-/** The Vatican's island (Holy Cities'): its square on a spring morning, the room's recording (holy-cities.ts VATICAN)
- *  at the room's level. `square` hands it in (a render); without it the page fetches it. */
-export function vaticanIsland(m: Mix, o: { square?: AudioBuffer | null } = {}): IslandSound {
-  return together([[vaticanSquare(m, o.square), HOLY_MIX.square]]);
+/** The Vatican's island (Holy Cities'): its square on Palm Sunday morning, the room's (holy-cities.ts VATICAN: the
+ *  procession's chant through the square's loudspeakers, and its crowd) at the room's level. `chant` and `crowd` hand
+ *  them in (a render); without them the page fetches them. */
+export function vaticanIsland(m: Mix, o: { chant?: AudioBuffer | null; crowd?: AudioBuffer | null } = {}): IslandSound {
+  return together([[vaticanSquare(m, o), HOLY_MIX.square]]);
 }
 
 const BEDS: Record<string, (m: Mix, env: SceneEnv) => IslandSound> = {
@@ -127,30 +151,88 @@ const BEDS: Record<string, (m: Mix, env: SceneEnv) => IslandSound> = {
   wyoming: (m, env) => wyomingIsland(m, env),
 };
 
-/** An island's sound on its own trim (mix.ts PLACE, `island-<id>`), let go with it. */
-function islandSound(m: Mix, id: string, env: SceneEnv): IslandSound {
+/** The intro's first view against its last, as heard: this much quieter, and the highs above this gone (air absorbs
+ *  them over a kilometre or so of flight); the low-pass opens to FAR.open as the flight lands. On the renders
+ *  (tools/sound/samples.ts level-intro-*), a bed at its -28 LUFS sits about 14 dB lower from the first view. */
+export const FAR = { db: -13, hz: 1400, open: 20000 };
+
+/** How far the eye still is, 0..1 (1 the film's first view, 0 its last), at `p` of the film's length: the flight's
+ *  own ease (in and out), so the sound comes near as the picture does. */
+export const farAt = (p: number) => { const u = Math.max(0, Math.min(1, p)); return 1 - u * u * (3 - 2 * u); };
+
+/** An island's sound with its distance: `far(d)` sets how far it is heard from (0 near, as live; 1 the intro's first
+ *  view). */
+export interface DistantSound extends IslandSound { far(d: number, seconds?: number): void }
+
+/** An island's sound on its own trim (mix.ts PLACE, `island-<id>`), through its distance (FAR: a gain and a low-pass,
+ *  open while near), let go with it. `make` is the island's bed (a render hands its own in). */
+export function islandSound(m: Mix, id: string, env: SceneEnv, make: (m: Mix, env: SceneEnv) => IslandSound = BEDS[id]): DistantSound {
   const tm = trimmed(m, `island-${id}`);
-  const s = BEDS[id](tm, env);
+  const c = m.ctx;
+  const into = gainNode(c, 1), lp = biquad(c, 'lowpass', FAR.open, 0.5), dist = gainNode(c, 1);
+  into.connect(lp).connect(dist).connect(tm.trim);
+  const s = make({ ...tm, beds: into }, env);
   return {
     set: (v, sec) => s.set(v, sec),
-    stop(sec = 1) { s.stop(sec); setTimeout(() => { try { tm.trim.disconnect(); } catch {} }, (sec + 0.6) * 1000); },
+    far(d, sec = 0.15) {
+      const k = Math.max(0, Math.min(1, d)), t = c.currentTime, tau = Math.max(0.01, sec) / 3;
+      dist.gain.cancelScheduledValues(t);
+      dist.gain.setTargetAtTime(10 ** ((FAR.db * k) / 20), t, tau);
+      lp.frequency.cancelScheduledValues(t);
+      lp.frequency.setTargetAtTime(FAR.hz * (FAR.open / FAR.hz) ** (1 - k), t, tau);
+    },
+    stop(sec = 1) { s.stop(sec); setTimeout(() => { try { tm.trim.disconnect(); into.disconnect(); lp.disconnect(); dist.disconnect(); } catch {} }, (sec + 0.6) * 1000); },
   };
+}
+
+/** The intro's film, as far as it has played (0..1), or null when none is on the page. intro.ts lays the film as the
+ *  one video in its layer (a div with data-intro); a film whose length is not known yet counts as at its start. */
+function introProgress(): number | null {
+  const v = document.querySelector<HTMLVideoElement>('div[data-intro] video');
+  if (!v) return null;
+  return Number.isFinite(v.duration) && v.duration > 0 ? v.currentTime / v.duration : 0;
 }
 
 export default function islandsScene(m: Mix, env: SceneEnv): Scene {
   m.setSpace('lake');
   placeMix(m, 'islands');
   const html = document.documentElement;
-  let current: { id: string; s: IslandSound } | null = null;
+  let current: { id: string; s: DistantSound } | null = null;
   let entered = false;
+  // THE INTRO FLIGHT: the film's progress read ten times a second while it plays, the bed's distance gliding with it;
+  // `heard` from its film's start to live, `wall` the page's clock then (for a film whose video cannot be read: 4 s)
+  let introTimer = 0, wall = 0, heard = false;
+  const follow = () => {
+    if (!current) return;
+    const p = introProgress() ?? (performance.now() - wall) / 4000;
+    current.s.far(farAt(p), 0.3);
+  };
+  const unfollow = () => { clearInterval(introTimer); introTimer = 0; };
 
   const sync = () => {
     const id = html.dataset.island ?? '';
     const live = 'live' in html.dataset;
     const held = 'explaining' in html.dataset;
-    if (current && current.id !== id) { current.s.stop(0.6); current = null; }
-    if (!current && live && BEDS[id]) current = { id, s: islandSound(m, id, env) };
-    if (current && !('entering' in html.dataset)) current.s.set(held ? 0.35 : 1, 0.8);
+    const intro = html.dataset.intro ?? '';
+    if (current && current.id !== id) { current.s.stop(0.6); current = null; heard = false; unfollow(); }
+    if (!current && (live || intro) && BEDS[id]) {
+      current = { id, s: islandSound(m, id, env) };
+      // made under the film's still (its recordings fetched and decoded meanwhile), silent until the film plays
+      if (!live) { current.s.far(1, 0.01); current.s.set(0, 0.01); }
+    }
+    if (current && !live && intro === 'play' && !heard) {
+      heard = true;
+      wall = performance.now();
+      current.s.far(farAt(introProgress() ?? 0), 0.05);
+      unfollow();
+      introTimer = window.setInterval(follow, 100);
+    } else if (current && intro !== 'play' && (live || heard)) {
+      // the flight landed, was skipped or held at its last frame (or there was none): near, over the hand-over
+      unfollow();
+      current.s.far(0, heard ? 0.5 : 0.01);
+    }
+    if (live) heard = false;
+    if (current && !('entering' in html.dataset) && (live || heard)) current.s.set(held ? 0.35 : 1, 0.8);
     if ('entering' in html.dataset && !entered) {
       entered = true;
       const h = (window as unknown as { __island?: { handle?: { ctx?: { def?: { descent?: { seconds?: number } } } } } }).__island;
@@ -163,7 +245,7 @@ export default function islandsScene(m: Mix, env: SceneEnv): Scene {
     } else if (!('entering' in html.dataset)) entered = false;
   };
   const mo = new MutationObserver(sync);
-  mo.observe(html, { attributes: true, attributeFilter: ['data-island', 'data-live', 'data-entering', 'data-explaining'] });
+  mo.observe(html, { attributes: true, attributeFilter: ['data-island', 'data-live', 'data-entering', 'data-explaining', 'data-intro'] });
   sync();
 
   let crackAt = 0;
@@ -177,6 +259,6 @@ export default function islandsScene(m: Mix, env: SceneEnv): Scene {
       const kind = (env.picks.crack as CrackKind) ?? ISLANDS_DEFAULT.crack;
       iceCrack(m.ctx, m.fx, m.wet, t + 0.005, { kind, strength: 0.85, pan, seed: Math.floor(Math.random() * 1e6) });
     },
-    stop() { mo.disconnect(); current?.s.stop(0.3); },
+    stop() { mo.disconnect(); unfollow(); current?.s.stop(0.3); },
   };
 }

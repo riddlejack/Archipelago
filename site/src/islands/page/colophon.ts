@@ -451,6 +451,16 @@ export const COLOPHON: Group[] = [
         licenceUrl: CC0,
         changes: 'Looked at for the Apostolic Palace\'s plaster, windows and shutters; its colour carried to the palm morning; no pixels used.',
       },
+      // The island's sound (site/src/sound/scenes/holy-cities.ts VATICAN; November 5, 2026), logged in
+      // site/public/_sound/CREDITS.md: the broadcast's audio, used at Jack's call (not under a free licence).
+      {
+        work: '13 April 2025 Celebration of Palm Sunday | Cardinal Leonardo Sandri (Vatican News, YouTube)',
+        workUrl: 'https://www.youtube.com/watch?v=WDvWoWUmnX0',
+        by: 'Vatican Media',
+        licence: 'Licence not confirmed',
+        notice: '© Dicastero per la Comunicazione, Vatican Media',
+        changes: 'The square\'s sound: two minutes of the choir during the procession and 83 s of the crowd before the Mass, from the broadcast\'s audio, high-passed, the chant as the square\'s loudspeakers and colonnade gave it back (above 7.5 kHz gone, an echo), looped.',
+      },
     ],
     refs: [
       'The Vatican, "St. Peter\'s Basilica, augmented reality" (vatican.va): published dimensions',
@@ -621,7 +631,7 @@ export const COLOPHON: Group[] = [
         by: 'Danjocross',
         licence: 'CC0 1.0',
         licenceUrl: CC0,
-        changes: 'The sage, with meadowlarks: 40 s cut from it, high-passed and looped.',
+        changes: 'The sage, with meadowlarks: 40 s cut from it, high-passed, its insects\' chirping and buzz (3.3 to 7.2 kHz) taken down, and looped.',
       },
       {
         work: 'Wind in the bush, Kitt Peak',

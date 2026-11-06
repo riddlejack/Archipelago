@@ -10,7 +10,8 @@
 //    measured by ffmpeg (EBU R128), with the pointer off the photographs (a room's sound follows the photograph it
 //    names, and the one under the pointer is named first): each bed at its main passages between -34 and -23 LUFS,
 //    a quiet passage between -42 and -28; the touches (Elevation's hand in the water, Holy Cities' candle) with a loudest momentary between
-//    -32 and -14, and Elevation silent while the pointer rests. A lost focus fades it out and back.
+//    -32 and -14 (Elevation's hand and stone: 0.5 to 6 dB over its shore's bed, which plays while the pointer rests,
+//    since November 5, evening). A lost focus fades it out and back.
 // 4. The first touch is heard: Elevation reached by its address, the pointer moved over the water, and the first
 //    click on it (the gesture that starts the sound) drops a stone that is heard (the cue waited for the context).
 // 5. Reduced motion (it still starts), the speaker's "off" kept on the next page (nothing made there), ?sound=off.
@@ -219,9 +220,15 @@ for (const p of PLACES) {
     check(p.name, `${what}: ${kind === 'quiet' ? 'quiet, under the main passages' : 'its bed plays at the common level'}`, L && L.I >= lo && L.I <= hi && L.peak < -1, `${fmt(L)}${named ? `; ${named}` : ''}${moved}${w ? `; ${w}` : ''}`);
   }
   if (p.lake) {
-    // Elevation: silent while the pointer rests; a hand moving through the water is heard
-    const rest = await measure(3);
-    check(p.name, 'silent while the pointer rests (the water only under the hand)', rest && rest.I < -60, fmt(rest));
+    // Elevation (changed on purpose, November 5, evening: Jack heard "a disproportionate amount of water noise" on a
+    // still lake and asked for "gentle environmental noise"): while the pointer rests, the shore's birds and air at
+    // the common level, no water; a hand moving through the water and a stone are heard over them, but barely (at
+    // most 6 dB over the bed's loudest moment). Until then the room was silent at rest and the hand was its only sound.
+    await ev('scrollTo(0, innerHeight)');
+    await sleep(2500);
+    const rest = await measure(4);
+    levels.push([p.name, 'the shore at rest (birds, air)', rest]);
+    check(p.name, 'the shore while the pointer rests: its bed at the common level', rest && rest.I >= -34 && rest.I <= -23 && rest.peak < -1, fmt(rest));
     const water = await findWater();
     if (!water) check(p.name, 'water found under the pointer', false);
     else {
@@ -233,7 +240,7 @@ for (const p of PLACES) {
       await click(water[0], water[1]);
       const L = await endCapture();
       levels.push([p.name, 'a hand through the water, a stone', L]);
-      check(p.name, 'a hand through the water and a stone: heard, a few dB over a bed', L && L.M >= -32 && L.M <= -14 && L.peak < -1, fmt(L));
+      check(p.name, 'a hand through the water and a stone: heard over the shore, barely (0.5 to 6 dB over its loudest moment)', L && rest && L.M - rest.M >= 0.5 && L.M - rest.M <= 6 && L.peak < -1, `${fmt(L)}; ${(L && rest ? L.M - rest.M : NaN).toFixed(1)} dB over the shore`);
     }
   }
   if (p.candle) {

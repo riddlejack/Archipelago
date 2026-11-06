@@ -30,27 +30,42 @@ export function lightCandle(m: Mix, buf: AudioBuffer, at: number, pan: number, r
   playBuffer(m.ctx, buf, m.wet, at, { gain: CANDLE.wet, rate });
 }
 
-/** The Vatican's square, on its island and at the top of the room (under /_sound/; source, author, licence and cut in
- *  CREDITS.md): GammaSintesi's walk across Piazza San Marco in Venice (CC0), the nearest free recording to St Peter's
- *  Square: a great paved piazza, its crowd's murmur and footsteps on the stone. A minute of it where no voice comes
- *  near enough to make out (whisper.cpp hears no words in it), high-passed at 150 Hz (no rumble, as the synthesized
- *  square had none), looped over 3 s. */
-export const VATICAN = { file: 'vatican-square-709658.m4a', fade: 3 };
+/** The Vatican's square on Palm Sunday, 13 April 2025, on its island and in the room's Vatican and Palm Sunday parts
+ *  (Jack, November 5, evening: "the sound of birds is way too loud ... Sounds like we're at the beach ... find audio
+ *  of the actual broadcast of last year's Palm Sunday"). Until then it was a walk across Piazza San Marco in Venice,
+ *  whose gulls and pigeons were the "beach". Now it is the morning he photographed (his frames run 09:12 to 10:19,
+ *  the cardinals' procession; the Mass began at 10:00), from Vatican Media's broadcast of it (Vatican News on YouTube,
+ *  the international feed: no commentary; source and terms in CREDITS.md), in two layers:
+ *  - the procession: two minutes of the choir's chant as the clergy walked up from the obelisk ("Pueri Hebraeorum,
+ *    portantes ramos olivarum ... Hosanna in excelsis", with the psalm's verses), about when his cardinals passed;
+ *    as the square heard it, through the loudspeakers along the colonnade: its highs above 7.5 kHz gone, and the
+ *    colonnade's echo (0.23 and 0.41 s);
+ *  - the crowd: the square's own murmur from the same broadcast, the forty thousand waiting before the Mass began,
+ *    no voice near enough to make out (whisper.cpp hears no words in it).
+ *  Each high-passed (150 and 120 Hz), looped over 3 s. */
+export const VATICAN = { chant: 'vatican-palms-chant-2025.m4a', crowd: 'vatican-palms-crowd-2025.m4a', fade: 3, chantShare: 1, crowdShare: 0.55 };
 
 /** The beds' shares: the square as the Vatican's island has it (its level measured, tools/sound/samples.ts
  *  level-holy-vatican), the nave's hush low (a quiet passage). */
 export const HOLY_MIX = { square: 0.66, nave: 0.6 };
 
-/** The Vatican's square as a layer: fetched, or handed in (a render; null leaves it silent). */
-export function vaticanSquare(m: Mix, buffer?: AudioBuffer | null) {
-  return fetchedLayer(m.ctx, VATICAN.file, m.beds, { buffer, rms: 0.1, fade: VATICAN.fade, offset: 0 });
+/** The Vatican's square as a layer: its chant and its crowd, fetched, or handed in (a render; null leaves one
+ *  silent). */
+export function vaticanSquare(m: Mix, bufs: { chant?: AudioBuffer | null; crowd?: AudioBuffer | null } = {}) {
+  const o = { rms: 0.1, fade: VATICAN.fade };
+  const chant = fetchedLayer(m.ctx, VATICAN.chant, m.beds, { ...o, buffer: bufs.chant, offset: 0 });
+  const crowd = fetchedLayer(m.ctx, VATICAN.crowd, m.beds, { ...o, buffer: bufs.crowd, offset: 20 });
+  return {
+    set(v: number, s = 0.8) { chant.set(v * VATICAN.chantShare, s); crowd.set(v * VATICAN.crowdShare, s); },
+    stop(s = 1) { chant.stop(s); crowd.stop(s); },
+  };
 }
 
 /** The room's beds for the share of the window the Vatican's sections and the naves cover (0..1 each); shared by the
  *  room and the level renders, which hand the square's recording in (`square`). */
-export function holyBeds(m: Mix, o: { square?: AudioBuffer | null } = {}) {
+export function holyBeds(m: Mix, o: { chant?: AudioBuffer | null; crowd?: AudioBuffer | null } = {}) {
   const c = m.ctx;
-  const sq = vaticanSquare(m, o.square);
+  const sq = vaticanSquare(m, o);
   const hush = square(c, m.beds, { air: 0, seed: 111, level: 0 });
   const last = { vatican: -1, nave: -1 };
   return {
@@ -73,7 +88,9 @@ export default function holyCitiesScene(m: Mix, _env: SceneEnv): Scene {
   const beds = holyBeds(m);
   const room = document.querySelector('.room[data-room="holy-cities"]') ?? document;
   const el = (ids: string[]) => ids.map((id) => room.querySelector(`#${id}`));
-  const vatican = el(['opener', 'vatican']), naves = el(['jerusalem', 'holy-sepulchre']);
+  // (November 5, evening: Palm Sunday's own photographs, the procession, carry the square on; until then the square
+  // went silent at them)
+  const vatican = el(['opener', 'vatican', 'palm-sunday']), naves = el(['jerusalem', 'holy-sepulchre']);
   const sum = (els: (Element | null)[]) => Math.min(1, els.reduce((s, e) => s + shareOf(e), 0));
   const stopPoll = every(() => beds.set({ vatican: sum(vatican), nave: sum(naves) }), 250);
   const ends: number[] = []; // when each candle still sounding ends
