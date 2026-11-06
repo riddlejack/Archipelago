@@ -70,6 +70,44 @@ function lateYes(root: HTMLElement, q: URLSearchParams): void {
   });
 }
 
+/** (site-q7y, November 6, 2026; WOW) HIS FAMILY ON THE RIDE. Jack: "If we could have my family (my sister, my stepmom,
+ *  my dad, the people who are prominently featured in the photographs), and then model out our horses and have us kind
+ *  of walking through this area, I think that'd be awesome." (2026-10-08-islands-review-2:76). The island's riders walk
+ *  the ride's open stretch single file through the room's sage, on their own clock (lab/_wyoming-room-riders.ts, its
+ *  head says how). Mounted once the room is on its ground and the stretch is within a window and a half (riders.bin,
+ *  1.3 MB, is fetched then). ?family=0: none. */
+let familyArmed = false;
+function armFamily(root: HTMLElement, q: URLSearchParams): void {
+  if (familyArmed || q.get('family') === '0') return;
+  const open = root.querySelector<HTMLElement>('[data-slot="open-ride"]');
+  if (!open || typeof IntersectionObserver === 'undefined') return;
+  familyArmed = true;
+  const io = new IntersectionObserver((es) => {
+    if (!es.some((e) => e.isIntersecting)) return;
+    io.disconnect();
+    import('../../lab/_wyoming-room-riders')
+      .then(({ mountFamily }) => {
+        // the room's strips may still be coming: a few tries, half a second apart
+        let fam: ReturnType<typeof mountFamily> = null;
+        const go = (n: number): void => {
+          fam = mountFamily({ room: (window as unknown as { __room?: unknown }).__room, q });
+          if (fam || n <= 0) return;
+          window.setTimeout(() => go(n - 1), 500);
+        };
+        go(12);
+        // laid in page px for this window's width: a new width lays them again (the column and the stretch move)
+        let w = window.innerWidth, timer = 0;
+        window.addEventListener('resize', () => {
+          if (Math.abs(window.innerWidth - w) < 2) return;
+          clearTimeout(timer);
+          timer = window.setTimeout(() => { w = window.innerWidth; fam?.dispose(); fam = null; go(4); }, 600);
+        });
+      })
+      .catch((e) => console.error(e));
+  }, { rootMargin: '150% 0px 150% 0px' });
+  io.observe(open);
+}
+
 /** (site-tjo, November 6) Closing the stretches moves all below them up the page, and Chrome's scroll anchoring did not
  *  follow, so a page that had already scrolled stayed where it was: /photography/wyoming/#fire (the chapter card's
  *  copied link) went plain once the WebGPU probe gave up (4 s: a loaded Mac's GPU), after the browser had put the page
@@ -508,6 +546,7 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
       inks?.onCover(state === 'cover' || state === 'loading');
       // (site-cbt) the first screen: the card over the panel's plain olive (#wy-railground) until the move
       cardOnOlive('cover', (state === 'cover' || state === 'loading') && !free);
+      if (free || state === 'end') armFamily(root, q);
     },
     // the rail's band: the pixels under its words' range only (the track lies there; the sage beside it is not under any word)
     onPicture: (k, top, h, canvas) => { inks?.add(k, measure(canvas, words.left * dpr, 0, (words.right - words.left) * dpr, canvas.height, top, h)); titleInk(k, top, h, canvas); cueInk(k, top, h, canvas); },

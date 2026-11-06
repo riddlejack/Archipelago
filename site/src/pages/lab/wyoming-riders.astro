@@ -1,0 +1,19 @@
+---
+// Lab (Wyoming room, November 6, 2026; bead site-q7y): his family on horseback in the ride's open stretch, on the
+// room's own ground. The room's page itself (photography/wyoming/_Wyoming.astro) with the family mounted from here once
+// the room is ready; the module and its switches: _wyoming-room-riders.ts (head). Once the page mounts it itself
+// (?family=0 off there), this page mounts nothing more (mountFamily is once a page).
+// Checks: ?tilt=0 starts past the move; ?famT=<s> holds the file at s seconds into a pass.
+import Wyoming from '../photography/wyoming/_Wyoming.astro';
+---
+
+<Wyoming />
+<script>
+  import { mountFamily } from './_wyoming-room-riders';
+  const w = window as unknown as { __room?: { state?: string; pieces?: unknown[] } };
+  const go = (): void => {
+    if (w.__room?.pieces && w.__room.state === 'end') { mountFamily({ room: w.__room }); return; }
+    setTimeout(go, 250);
+  };
+  go();
+</script>
