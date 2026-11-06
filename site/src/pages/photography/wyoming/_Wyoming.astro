@@ -393,7 +393,17 @@ const hours = Object.fromEntries(
   .room[data-room='wyoming'] .rail h1[data-wy-foot-ink] {
     color: var(--ink);
   }
-  /* (the closing screen's one ink, _page.ts footInk 'end') the ring only round the sun's path and the hour's lines, low
+  /* (the closing screen, _page.ts footInk: endink 'quiet', the default) the day block fades out while the rail is over
+     the ending's picture, and comes back as the page goes back up */
+  .room[data-room='wyoming'] .rail .wy-rail__day {
+    transition: opacity 0.6s ease, visibility 0s linear 0s;
+  }
+  .room[data-room='wyoming'] .rail[data-wy-end-quiet] .wy-rail__day {
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.6s ease, visibility 0s linear 0.6s;
+  }
+  /* (?endink=ring, c0ce9f86) the ring only round the sun's path and the hour's lines, low
      in the sundown's sky and over the range, where the dark ink alone stood at 2.7 to 4.0:1; the name and the title over
      the bright upper sky hold without it (a pale ring there read as a glow); a line already under the picture, on the
      olive, keeps none */

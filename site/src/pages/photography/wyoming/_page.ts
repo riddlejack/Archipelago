@@ -114,6 +114,10 @@ function armFamily(root: HTMLElement, q: URLSearchParams): void {
   // TONE (_ink.ts --wy-ground, the painted band under the words): on the dust it is the dust and does not show, over a
   // horse it is a ring of dust round each letter. The card's frost and veil go there too (it blurred a rider passing
   // under it). Light ink (over a bush's shade) keeps no halo here. ?ridehalo=0: neither, as before.
+  // (the proxy's walk of c7cc34d7) The ring smudged his family: over the fourth rider's black horse a grey blotch of
+  // dust round the caption's letters, cutting into the riders. His family is the picture and a word a horse passes
+  // under for a moment is not, so the ring is off by default (the card's frost still goes along the ride). ?ridehalo=1: the ring.
+  const rideRing = q.get('ridehalo') === '1';
   const ride = document.getElementById('ride');
   if (ride && open === ride && q.get('ridehalo') !== '0') {
     let on = false;
@@ -121,7 +125,7 @@ function armFamily(root: HTMLElement, q: URLSearchParams): void {
       const r = ride.getBoundingClientRect(), now = r.bottom > 0 && r.top < window.innerHeight;
       if (now === on) return;
       on = now;
-      railHalo('ride', on ? 'ride' : null);
+      railHalo('ride', on && rideRing ? 'ride' : null);
       cardOnOlive('ride', on);
     };
     look();
@@ -435,10 +439,16 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
     // ink and those over its sky and range the dark, so the rail stood half white, half black at the closing screen (the
     // white beside the black Jack did not like in shot 13), and at his laptop and Dell, where the whole block is over
     // the range, the lowest lines' dark ink stood at 2.7 to 4.0:1 on the range's mauve. Now every line keeps the rail's
-    // ink (dark there), and the sun's path and the hour's lines (low in the sundown's sky, over the range and the trees)
-    // the glyph-tight ring of its pale tone ('end': the river's map-label ring; _Wyoming.astro). Under the picture, on
-    // the olive, the light ink as before. ?endink=split: as before.
-    const endOne = q.get('endink') !== 'split';
+    // ink (dark there). The day block (the sun's path, the peaks, the hour's lines: low in the sundown's sky, over the
+    // range and the trees, where no ink holds alone) goes quiet while the rail is over the picture: it fades out, as
+    // the closing screen is the picture's, and the hour it named was whichever photograph the way down last passed (10
+    // August 8:09 pm, the fire's 7:31 pm or 12 August 8:49 pm "Sun 4 degrees below the horizon" under a sun still over
+    // the range). (The proxy's walk of c7cc34d7: the pale ring round those lines, c0ce9f86, read as outlined letters at
+    // the Dell.) Under the picture, on the olive, the light ink as before. ?endink=ring: the ring and the day block
+    // kept; ?endink=split: as before (light lines over the land).
+    const endMode = q.get('endink') === 'split' ? 'split' : q.get('endink') === 'ring' ? 'ring' : 'quiet';
+    const endOne = endMode !== 'split';
+    const railEl = document.querySelector<HTMLElement>('.room[data-room="wyoming"] .rail');
     const footInk = (): void => {
       // (wyend) the edge where the olive covers most of the rail's words' column, in the soft edge (_edge.ts)
       const edge = (inkEdge ?? colTop) - window.scrollY;
@@ -457,7 +467,11 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
         const light = r.height > 0 && (overScene ? !endOne && sceneUp !== null && mid > hz : mid > edge);
         if (light) { any = true; if (e.dataset.wyFootInk === undefined) e.dataset.wyFootInk = ''; } else if (e.dataset.wyFootInk !== undefined) delete e.dataset.wyFootInk;
       }
-      if (endOne) { railHalo('end', onScene ? 'end' : null); if (onScene) any = true; }
+      if (endOne) {
+        if (endMode === 'ring') railHalo('end', onScene ? 'end' : null);
+        else if (railEl) { if (onScene) railEl.dataset.wyEndQuiet = ''; else delete railEl.dataset.wyEndQuiet; }
+        if (onScene) any = true;
+      }
     };
     footInk();
     window.addEventListener('scroll', footInk, { passive: true });
