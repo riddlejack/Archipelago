@@ -37,6 +37,7 @@ esac
 node scripts/validate-content.mjs >"$O/build.log" 2>&1 || { tail -20 "$O/build.log"; exit 1; }
 ASTRO_TELEMETRY_DISABLED=1 npx astro build >>"$O/build.log" 2>&1 || { tail -20 "$O/build.log"; exit 1; }
 node scripts/stage-renditions.mjs >>"$O/build.log" 2>&1 || { tail -20 "$O/build.log"; exit 1; }
+python3 -I "$M/tools/ship/clone-dist.py" public dist >>"$O/build.log" 2>&1 || true   # dist as clones of public (November 5)
 # a tab left open on the build before keeps working: its hashed code files are kept beside the new ones (else the
 # island's code answers 404 and the page stands on a picture that ignores the hand: Jack's Sand to sea, October 13)
 [[ -d "$O/dist/_astro" ]] && { cp -Rnc "$O/dist/_astro/" dist/_astro/ 2>/dev/null || true; }   # cp -n answers 1 when it skips one
