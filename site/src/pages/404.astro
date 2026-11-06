@@ -3,6 +3,12 @@
 // status 404 for any address it has no file for). The islands page's void, ink and faces; the wordmark (his name to /,
 // components/Wordmark.astro), one line, and a link to the photography (the islands page, words.ts ISLANDS_HREF, which
 // moves to /photography/ at release).
+//
+// The only light in the void (whimsy batch 2, November 6, 2026; docs/SITE-WHIMSY-2026-11-05.md 7): the wordmark's
+// lamp keeps the Far de Formentor's real rhythm, four 0.2 s flashes 3.3 s apart every 20 s, from the moment the page
+// opens (styles/wordmark.css jr-lamp-formentor). Between the flashes the lamp is out, the accent at 45% (the glass
+// with no light behind it). CSS only, opacity on the lamp's ::after, which the compositor runs. Under reduced motion a
+// steady lamp, as on every other page.
 import SiteHead from '../components/SiteHead.astro';
 import Wordmark from '../components/Wordmark.astro';
 import { ISLANDS_HREF, OWNER, WHERE } from '../islands/page/words';
@@ -38,6 +44,21 @@ const LINE = 'There is nothing at this address.';
     --ink-muted: #a8a39a;
     --serif: ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
     --sans: ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+    /* the lamp lit: the kit's --accent-lit on its dark grounds (styles/tokens.css), which this page does not load */
+    --lamp-lit: #fda43a;
+  }
+  /* the lamp (see above): out between the flashes, the lit lamp laid over it for each one */
+  @media (prefers-reduced-motion: no-preference) {
+    .owner :global(.jr-mark__lamp)::before {
+      background: color-mix(in oklab, var(--lamp-fill, #cc7e16) 45%, transparent);
+    }
+    .owner :global(.jr-mark__lamp)::after {
+      content: '';
+      background: var(--lamp-lit);
+      transform: scale(1.45);
+      opacity: 0;
+      animation: jr-lamp-formentor 20s linear infinite;
+    }
   }
   html,
   body {
