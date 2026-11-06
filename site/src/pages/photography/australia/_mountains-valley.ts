@@ -41,7 +41,8 @@
 // backdrop: the photographs follow on the section's ground); and one at night, drawn once with it and copied into the
 // closing beat's own canvas, filling the beat, its sky and its floor fading into the ground above and below.
 //
-// Debug: ?valley=17:40 holds the replay at that local time; ?valley=still draws the still frame.
+// Debug: ?valley=17:40 holds the replay at that local time; ?valley=still draws the still frame. Option: ?valleyreplay=reset
+// (the replay starts again from 2 pm when the title is come back to from below; site-jp8).
 import { minutesOf, sunAlt } from './_mountains-sun';
 import { governor } from '../../../components/room/governor';
 import { A_COVER, A_SWAP, DIS_START, clearAt } from './_mountains-fog';
@@ -847,6 +848,12 @@ export function mountValley(host: HTMLElement, data: ValleyData, opts: MountOpts
   const gov = governor();
   const q = new URLSearchParams(location.search).get('valley');
   const pinned = q && /^\d{1,2}:\d{2}$/.test(q) ? minutesOf(q) : null;
+  // (November 6, 2026, site-jp8) ?valleyreplay=reset: the replay over the title starts again from 2 pm whenever the scene
+  // is come back to from below, so the title's valley is the same picture from above and from below (the proxy's
+  // CATALOGUE 13). It is reset while the valley lies wholly behind the photographs (back 1), where the picture keeps
+  // the section's own minute, so the reset itself never shows; scrolling back up, the light walks back to 2 pm. By
+  // default the replay keeps its time, and from below the title shows the later afternoon it had reached.
+  const resetFromBelow = new URLSearchParams(location.search).get('valleyreplay') === 'reset';
   const forceStill = q === 'still';
   let still: boolean | null = null;
   let stillKey = '';
@@ -1025,6 +1032,7 @@ export function mountValley(host: HTMLElement, data: ValleyData, opts: MountOpts
       // the replay runs only while the title's valley can be seen: it starts when the bank first thins off it and
       // never carries time over from while it was off screen; the drift slows by half into the backdrop
       if (a >= DIS_START && now.back < 0.999) replayT += dt;
+      else if (resetFromBelow && now.back >= 0.999 && opts.sectionMinute() !== null) replayT = 0;
       driftT += dt * (1 - 0.5 * now.back);
       const tl = TIER_LOOK[Math.min(TIER_LOOK.length - 1, Math.max(0, gov.tier))];
       const dpr = Math.min(2, window.devicePixelRatio || 1, Math.sqrt(MAX_PIXELS / Math.max(1, st.vw * V))) * tl.scale;
