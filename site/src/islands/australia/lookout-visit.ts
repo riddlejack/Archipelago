@@ -57,6 +57,7 @@ import type { EyePose, FlightPose, Vantage, Bounds } from '../camera';
 import type { IslandContext } from '../types';
 import { WIDTHS as SHOT_WIDTHS, shotIndex } from '../shot-width';
 import { AXIS_TARGET, PHOTO, PHOTO_ROLL, VANTAGE } from './arrival';
+import { maxDetail } from '../detail';
 import walkFile from './lookout-walk.json';
 
 type V2 = [number, number];
@@ -163,7 +164,11 @@ function sight(h: number, p: number, out = new Vector3()): Vector3 {
 export function buildVisit(ctx: IslandContext): void {
   const q = ctx.query;
   const asked = q.get('visit');
-  const mode: Mode = MODES.includes(asked as Mode) ? (asked as Mode) : asked === '0' ? 'off' : DEFAULT_MODE;
+  // Never in a recorded picture unless asked for: the recorders (tools/ship/flight-capture.mjs, fallback-capture.mjs)
+  // load the live engine (live=1) or max detail and show every element under #island, so the label and the offer
+  // would be in the intro film, the poster and the loops (the photographer's rule, touches/photographer.ts).
+  const recording = q.get('live') === '1' || maxDetail(q);
+  const mode: Mode = MODES.includes(asked as Mode) ? (asked as Mode) : asked === '0' || recording ? 'off' : DEFAULT_MODE;
   if (mode === 'off') return;
   const deck = ctx.world.getObjectByName('lookout deck') as Mesh | undefined;
   const door = ctx.def.descent;
