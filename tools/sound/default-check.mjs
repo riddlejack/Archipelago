@@ -25,6 +25,8 @@
 // against a 10 s bed (site-m4f).
 // The trip (November 6): from each room to another island's room by the site bar, the room's sound out within 150 ms,
 // the island's in at the common level and falling over the film's last third, back on Escape, the next room running.
+// Holy Cities' room (November 6): a bed in each part but Elsewhere, which is silent; ten candles lit fast each heard, a
+// few dB over one; the palms' ghost silent, the visitor's pointer through the fronds rustling them and a click gusting.
 // Prints a line a check, and a table of the places' levels.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -446,7 +448,9 @@ const PLACES = [
   { name: 'room abisko', url: '/photography/abisko/', team: true, whiteout: true, at: [['the night', null, null, 'quiet'], ['the day', '#day', 1.2, 'bed']] },
   // Meteora's part plays the monks' chant over its photographs (November 6): the label 0.6 of a screen above the middle
   { name: 'room elevation', url: '/photography/elevation/', recordings: true, lake: true, debug: '__elevationSound', at: [['Meteora (the chant)', '#meteora > .visit__label--sub', 1.1, 'quiet']] },
-  { name: 'room holy-cities', url: '/photography/holy-cities/', recordings: true, candle: true, at: [['the Vatican (opener)', null, null, 'bed'], ['the nave (Jerusalem)', '#jerusalem', 1, 'quiet']] },
+  // Holy Cities, section by section (changed on purpose November 6, Jack's §10 of November 5): a bed in every part but
+  // Elsewhere; the Sepulchre close to quiet (no wind); the dome, 21 April and the Old City quiet, further off
+  { name: 'room holy-cities', url: '/photography/holy-cities/', recordings: true, candle: true, holy: true, debug: '__holySound', at: [['the Vatican (opener)', null, null, 'bed'], ['the palms (#vatican)', '#vatican', 0.78, 'bed'], ['14 April, the dome', '#st-peters-dome', 1.2, 'quiet'], ['21 April', '#april-21', 0.63, 'quiet'], ['Florence, the descent\'s foot', '[data-hc-passage="duomo"]', 2.3, 'bed'], ['the Holy Sepulchre (Jerusalem)', '#jerusalem', 1, 'quiet'], ['the Western Wall', '#western-wall', 0.7, 'bed'], ['the Old City', '#old-city', 0.88, 'quiet'], ['Elsewhere', '#elsewhere', 0.78, 'none']] },
   { name: 'room arrakis', url: '/photography/arrakis/', recordings: true, debug: '__arrakisSound', at: [['the cape (opener)', null, null, 'bed'], ['the desert', '#morocco', 1, 'bed'], ['the rain (Barcelona)', '.sts-bcn', 0.3, 'bed'], ['the greening', '.sts-bcn', 2.2, 'bed'], ['the beach (Mallorca)', '#mallorca', 0.8, 'bed'], ['Cinque Terre', '#cinque-terre', 0.8, 'bed']] },
   { name: 'room australia', url: '/photography/australia/', gull: true, lamps: true, debug: '__australiaSound', at: [['the Apostles (opener)', null, null, 'bed'], ['the library', '#library', 1, 'quiet'], ['the coast', '#coast', 1.5, 'bed'], ['the mountains', '#mountains', 1.5, 'bed']] },
   { name: 'room wyoming', url: '/photography/wyoming/', recordings: true, settle: 3000, debug: '__wyomingRoomSound', at: [['the opener', null, null, 'bed'], ['the water', '#water', 0.8, 'bed'], ['the ride', '#ride', 0.8, 'bed'], ['the fire', '#fire', 0.6, 'quiet']] },
@@ -497,6 +501,7 @@ for (const p of PLACES) {
     const w = p.debug ? await ev(`window.${p.debug} && JSON.stringify(window.${p.debug}(), (k, v) => typeof v === 'number' ? Math.round(v * 100) / 100 : v)`) : '';
     const named = await ev(`document.querySelector('.room[data-active]')?.dataset.active ?? ''`);
     levels.push([p.name, what, L]);
+    if (kind === 'none') { check(p.name, `${what}: silent`, !L || !(L.I > -60), `${fmt(L)}${w ? `; ${w}` : ''}`); continue; }
     const [lo, hi] = kind === 'quiet' ? [-42, -28] : [-34, -23];
     check(p.name, `${what}: ${kind === 'quiet' ? 'quiet, under the main passages' : 'its bed plays at the common level'}`, L && L.I >= lo && L.I <= hi && L.peak < -1, `${fmt(L)}${named ? `; ${named}` : ''}${moved}${w ? `; ${w}` : ''}`);
   }
@@ -559,7 +564,9 @@ for (const p of PLACES) {
     const L = await endCapture();
     levels.push([p.name, 'a candle lit', L]);
     check(p.name, 'a candle lit in the nave: heard, a few dB over a bed', lit && L && L.M >= -32 && L.M <= -14 && L.peak < -1, fmt(L));
+    if (p.holy) await holyCandles(p, L);
   }
+  if (p.holy) await holyPalms(p);
   if (p.team && p.url.startsWith('/photography/')) await teamChecks(p);
   if (p.team && !p.url.startsWith('/photography/')) await islandTeamCheck(p);
   if (p.gull) await gullChecks(p);
@@ -771,6 +778,65 @@ for (const [where, what, L] of levels) console.log(`  ${where.padEnd(18)} ${what
 const failed = results.filter((x) => !x).length;
 console.log(`${results.length - failed} of ${results.length} passed`);
 process.exit(failed ? 1 : 0);
+
+/** Holy Cities (November 6, Q3): ten candles lit fast along the nave's floor, each heard (a toy entry each, none cut
+ *  off by the next), together a few people's matches, not a loud chord (at most 6 dB over one at the loudest moment). */
+async function holyCandles(p, one) {
+  await sleep(5000);
+  const n0 = (await toyLog()).length;
+  await startCapture(4);
+  let lit = 0;
+  for (let k = 0; k < 24 && lit < 10; k++) {
+    await click(W * (0.2 + 0.6 * ((k * 0.37) % 1)), H * (0.66 + 0.24 * ((k * 0.61) % 1)));
+    if ((await ev(`window.__candles && window.__candles.info().lastClick`)) === 'lit') lit++;
+  }
+  const L = await endCapture();
+  const got = (await toyLog()).slice(n0).filter((e) => e.name === 'candle').length;
+  levels.push([p.name, `${lit} candles lit fast`, L]);
+  check(p.name, 'candles lit fast: every one heard, together a few dB over one', lit >= 6 && got === lit && L && one && L.M - one.M <= 6 && L.peak < -1, `${lit} lit, ${got} heard; ${fmt(L)}; ${(L && one ? L.M - one.M : NaN).toFixed(1)} dB over one`);
+}
+
+/** Holy Cities (November 6, Q4): the palms. Reached afresh with the pointer out of the window, the ghost pointer's
+ *  pass and gust are silent; then the visitor's pointer through the fronds rustles them and a click there gusts. */
+async function holyPalms(p) {
+  await page.send('Page.navigate', { url: base + p.url });
+  await waitFor(`document.readyState === 'complete' && !!document.querySelector('.sound-toggle') && !!window.__palms`, 120000).catch(() => {});
+  await sleep(2000);
+  // (off the photographs: a click on one opens it over the window)
+  const [x0, y0] = await neutral();
+  await click(x0, y0);
+  await waitFor(`window.__sound.state().ctx === 'running'`, 5000).catch(() => {});
+  // the fronds' tips a little over the window's middle (they hang below the opener), the page left at rest
+  await ev(`scrollTo(0, Math.max(0, window.__palms.state().head.tips - innerHeight * 0.55))`);
+  await move(-5, -5);
+  const n0 = (await toyLog()).length;
+  await waitFor(`!!window.__ghost && window.__ghost.log.some((e) => e.name === 'palms') && !window.__ghost.running()`, 25000).catch(() => {});
+  const g = await ev(`window.__ghost ? JSON.stringify(window.__ghost.log) : 'none'`);
+  const heard = (await toyLog()).slice(n0).filter((e) => e.name.startsWith('holy-rustle') || e.name.startsWith('holy-gust'));
+  // (should the ghost not play, its silence is by construction: it drives move() and click(), the cues are the
+  // DOM listeners')
+  if (g.includes('palms')) check(p.name, "the ghost's pass through the palms and its gust: silent", heard.length === 0, `ghost ${g.slice(0, 160)}; heard ${heard.length}`);
+  else console.log(`note ${p.name.padEnd(18)} the palms' ghost did not play here in 25 s (its silence not tested); heard ${heard.length}`);
+  // the visitor's pointer through the fronds' band, off the photographs, then clicks there until one gusts
+  let band = null;
+  const pts = await ev(`(() => { const s = window.__palms.state(), out = []; const a = s.head.tips - scrollY, z = Math.min(innerHeight - 4, s.head.rail - scrollY); for (let y = a + 20; y < z; y += 40) for (let x = innerWidth * 0.04; x < innerWidth * 0.96; x += innerWidth * 0.03) { const e = document.elementFromPoint(x, y); if (e && !e.closest('a, button, summary, input, [data-photo]')) out.push([x, y]); } return { out, a, z, sy: scrollY }; })()`).then((r) => { band = r; return r.out ?? []; });
+  const n1 = (await toyLog()).length;
+  await startCapture(6);
+  for (const [x, y] of pts.slice(0, 60)) { await move(x, y); await sleep(16); }
+  await sleep(400);
+  let gusted = false;
+  for (const [x, y] of pts.filter((_, i) => i % 5 === 2).slice(0, 12)) {
+    await click(x, y);
+    await sleep(250);
+    if ((await toyLog()).slice(n1).some((e) => e.name === 'holy-gust')) { gusted = true; break; }
+  }
+  await sleep(2000);
+  const L = await endCapture();
+  const mine = (await toyLog()).slice(n1);
+  const rustled = mine.some((e) => e.name === 'holy-rustle');
+  levels.push([p.name, 'the palms: a pass and a gust', L]);
+  check(p.name, 'the palms: the pointer through them rustles them, a click gusts', rustled && gusted && L && L.peak < -1, `${pts.length} open points (band ${JSON.stringify(band && [band.a, band.z, band.sy].map(Math.round))}); rustle ${rustled}, gust ${gusted}; ${fmt(L)}`);
+}
 
 function wav(pcm, sr) {
   const h = Buffer.alloc(44);
