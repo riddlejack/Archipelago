@@ -41,6 +41,11 @@ import SiteHead from '../../components/SiteHead.astro';
 import '../../styles/fonts.css';
 import '../../styles/tokens.css';
 import Wordmark from '../../components/Wordmark.astro';
+// the page change with the kit pages (lib/page-change.ts): the band holds still and the nav's marker travels to
+// Photography as the island comes up under it
+import { pageChangeScript } from '../../lib/page-change';
+import { DEV_TOOLS } from '../../lib/devtools';
+import '../../styles/page-change.css';
 import { share } from '../../lib/share';
 import { CONTROLS_TOUCH, DOOR, DOOR_LEAD, ENTER, FAULT, GLANCE, KEYS_MORE, LABEL, LABELS, LIVE, ORDER, OWNER, PROMPT, ROOM_CREDIT, ROOM_OF, SOURCES_HREF, SOURCES_LINK, STANDING, WAKING, WHERE } from '../../islands/page/words';
 import AboutPanels from '../../islands/page/AboutPanels.astro';
@@ -130,6 +135,8 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#090b0e" />
     <title>Photography · {OWNER}</title>
+    <link rel="expect" href="#frame-band" blocking="render" />
+    <script is:inline set:html={pageChangeScript(DEV_TOOLS)} />
     {/* ?enter=kit: Enter in the kit's dark quiet fill, for comparing with the light one (the kit rules at the end) */}
     <script is:inline>
       if (new URLSearchParams(location.search).get('enter') === 'kit') document.documentElement.setAttribute('data-enter-kit', '');
@@ -140,7 +147,7 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
     <div class="poster-ground" data-poster-ground aria-hidden="true"></div>
     <div id="island"></div>
     {/* framed (page/chrome.ts LANDINGS): the main site's band above the island, the kit's own wordmark and nav */}
-    <header class="frame-band photo-band" data-frame-band>
+    <header class="frame-band photo-band" id="frame-band" data-frame-band data-vt-band>
       <span class="photo-band__ident">
         <KitWordmark />
         {/* ?crumb=keep (components/PhotoSwitches.astro): where the visitor is, after his name */}
