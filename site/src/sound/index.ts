@@ -23,6 +23,9 @@
 //   crosses its beds as the scroll goes from one part to the next; a sound made for a transition belongs to that
 //   room's own place and moment (a bell, say), and none plays for the scroll alone. (Abisko's whiteout rush, the
 //   only one, is gone: scenes/abisko.ts.)
+// - A room's link to another island's room (THE TRIP, islands/page/trip.ts) plays that island's Enter in the room's
+//   own page: the room's sound goes at once (TRIP_OUT) and the island's comes in (trip.ts), and the room's comes back
+//   if the trip is cancelled.
 import { onCue, type CueDetail } from './cue';
 import { createMix, LEVELS, type Mix } from './mix';
 
@@ -49,6 +52,8 @@ export interface SoundController {
 
 const ON_KEY = 'photo-sound-on';
 const FADE = 0.35;
+/** The room's sound out at a trip's click (s): at once, under 150 ms (Jack, November 6: "it should switch over") */
+const TRIP_OUT = 0.12;
 
 function picksOf(q: URLSearchParams): Record<string, string> {
   const out: Record<string, string> = {};
@@ -71,8 +76,11 @@ export function startSound(page: string, make: SceneMaker): SoundController {
   let scene: Scene | null = null;
   const pending = new Map<string, unknown>();
   let focused = document.hasFocus() && document.visibilityState === 'visible';
+  // a trip under way (the room's sound out, the island's in: trip.ts)
+  let tripping = false;
+  let trip: import('./trip').TripSound | null = null;
 
-  const level = () => (wanted && focused ? LEVELS.master : 0);
+  const level = () => (wanted && focused && !tripping ? LEVELS.master : 0);
   const ramp = (seconds = FADE) => {
     if (!ctx || !mix) return;
     const t = ctx.currentTime;
@@ -121,6 +129,7 @@ export function startSound(page: string, make: SceneMaker): SoundController {
     wanted = !wanted;
     try { sessionStorage.setItem(ON_KEY, wanted ? '1' : '0'); } catch {}
     show();
+    trip?.level(wanted && focused ? 1 : 0);
     if (wanted) ensure();
     else if (ctx) {
       ramp();
@@ -146,6 +155,7 @@ export function startSound(page: string, make: SceneMaker): SoundController {
     const was = focused;
     focused = document.hasFocus() && document.visibilityState === 'visible';
     if (was === focused || !ctx) return;
+    trip?.level(wanted && focused ? 1 : 0);
     if (focused && wanted) { void ctx.resume().catch(() => {}); ramp(); }
     else {
       ramp();
@@ -159,12 +169,43 @@ export function startSound(page: string, make: SceneMaker): SoundController {
   addEventListener('pagehide', () => { if (ctx) void ctx.suspend().catch(() => {}); });
   addEventListener('pageshow', (e) => {
     if (!(e as PageTransitionEvent).persisted) return;
+    // back from the room a trip went to: this room as it was (the trip's layer is gone with it, trip.ts)
+    tripOff();
     // (November 5) back from the back/forward cache: the choice may have been changed on another page meanwhile
     try { wanted = sessionStorage.getItem(ON_KEY) !== '0'; } catch {}
     show();
     focused = false;
     refocus();
   });
+
+  // THE TRIP: its layer (div.trip) is laid on the page at the click on another island's room; it goes if the trip is
+  // cancelled (Escape) or when the page comes back from the cache; otherwise the browser goes to that room
+  function tripOn() {
+    const id = (window as unknown as { __trip?: { state?: () => { trip?: { id?: string } | null } } }).__trip?.state?.().trip?.id;
+    if (tripping || !wanted || !ctx || !mix || !id) return;
+    tripping = true;
+    ramp(TRIP_OUT);
+    const c = ctx;
+    void import('./trip').then(({ tripSound }) => {
+      if (!tripping) return;
+      trip = tripSound(c, id, env, wanted && focused ? 1 : 0);
+    }).catch(() => {});
+  }
+  function tripOff() {
+    if (!tripping) return;
+    tripping = false;
+    trip?.stop();
+    trip = null;
+    ramp();
+  }
+  if (page !== 'islands') {
+    new MutationObserver((recs) => {
+      for (const r of recs) {
+        for (const n of r.addedNodes) if (n instanceof HTMLElement && n.classList.contains('trip')) tripOn();
+        for (const n of r.removedNodes) if (n instanceof HTMLElement && n.classList.contains('trip')) tripOff();
+      }
+    }).observe(document.body, { childList: true });
+  }
 
   let cues = 0;
   // cues made before the context runs, played when it does if they are under a second old (a few at most)
@@ -192,7 +233,7 @@ export function startSound(page: string, make: SceneMaker): SoundController {
     get on() { return wanted; },
   };
   (window as unknown as { __sound: unknown }).__sound = {
-    state: () => ({ page, wanted, focused, ctx: ctx?.state ?? null, time: ctx?.currentTime ?? 0, cues, queued: queued.length }),
+    state: () => ({ page, wanted, focused, ctx: ctx?.state ?? null, time: ctx?.currentTime ?? 0, cues, queued: queued.length, tripping, master: mix ? mix.master.gain.value : null }),
     mix: () => mix,
   };
   return api;
