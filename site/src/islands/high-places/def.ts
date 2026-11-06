@@ -29,6 +29,7 @@ import { createMist, type Mist } from './mist';
 import { createNearField, inNearField, setNearFabric } from './near-field';
 import { createTown } from './town';
 import { createWaterStair } from './water-stair';
+import { createLaneRail } from './lane-rail';
 import { createTrees, forestRise, type Trees } from './trees';
 import { createForest, FOREST_LAYER } from './forest';
 import { createLake, createWaterWall } from './water-standin';
@@ -390,6 +391,9 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
         // the steps down the bank to the water at his tripod (water-stair.ts; ?stair=0)
         const stair = await createWaterStair(cut, env, q);
         if (stair) ctx.world.add(stair.object);
+        // Gosaumühlstraße's railing on its kerb along the top of the bank (lane-rail.ts; ?rail=0)
+        const rail = await createLaneRail(cut, env, q);
+        if (rail) ctx.world.add(rail.object);
       }
       // the ferries: the "Hallstatt" at its berth, a second on the crossing to the Bahnhof and back (ferry.ts; ?ferry=on)
       const ferries = createFerries(cut, env, q, wake);

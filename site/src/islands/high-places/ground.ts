@@ -588,6 +588,7 @@ function rockSkin(env: Env, tex: Awaited<ReturnType<typeof loadShared>>, g: { p:
 async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof loadShared>>, inl: Inlay | null, lean = true) {
   // the town's own ground (cut.ts, fabric.png in the inlay's light texture's blue): 0 outside the town
   let fab: any = float(0);
+  let roadSd: any = null, roadSdK: any = null;
   const p = positionWorld;
   const uvS = env.slabUv(p.xz);
   // the ground's facing, from the survey at its own resolution (the mesh under it is coarser)
@@ -601,6 +602,11 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
     const lit = texture(inl.light, uvI);
     can = mix(can, lit.g, k);
     fab = lit.b.mul(k);
+    // the streets' signed distance (cut.ts surface, G; THE BANKS), and how much of the inlay's say it has here
+    if (inl.surface) {
+      roadSd = texture(inl.surface, uvI).g;
+      roadSdK = k;
+    }
   }
   // the cap's reads (async), before the body
   let capPre: { above: any; section: any } | null = null;
@@ -656,7 +662,16 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   const yardAmt = pin(smoothstep(0.2, 0.5, paved).mul(float(1).sub(steepAll.mul(bank))));
   // (nor a road down a bank: the survey's road raster is the OSM line at its width, and where the lane runs along the
   // top of a bank (Gosaumühlstraße over his stair) it ran 3 to 5 m down the bank's face as a grey slope)
-  const roadK = pin(smoothstep(0.72, 0.92, paved).mul(float(1).sub(steepAll.mul(bank))));
+  let roadK = pin(smoothstep(0.72, 0.92, paved).mul(float(1).sub(steepAll.mul(bank))));
+  if (roadSd) {
+    // THE BANKS: in the village each street at its own width with a crisp edge (its signed distance read between the
+    // samples is exact to a few centimetres, where the raster's 1 m edge was a metre's grey blur), and never down a
+    // bank (the bake leaves it off ground over 45 degrees, so the lane's edge is the bank's top)
+    const sd = pin(roadSd);
+    const aa = max(fwidth(sd).mul(0.75), float(0.02));
+    const crisp = float(1).sub(smoothstep(aa.negate(), aa, sd)).mul(float(1).sub(steepAll.mul(bank).mul(0.5)));
+    roadK = pin(mix(roadK, crisp, roadSdK.mul(smoothstep(60.0, 40.0, sd))));
+  }
   const under = pin(smoothstep(0.0, 0.006, wet));
   const drift = wide.b;
   const snow = pin(smoothstep(980.0, 1250.0, p.y.add(drift.mul(260.0))).mul(smoothstep(0.62, 0.86, normalWorld.y)).mul(float(1).sub(rock.mul(0.6))));

@@ -53,6 +53,20 @@ WALL_TALL_M = 3.0
 #: street widths (metres) by OSM class, for the raster
 WIDTH = {"primary": 7, "secondary": 6, "tertiary": 6, "residential": 5, "unclassified": 5, "service": 4,
          "living_street": 4, "pedestrian": 4, "footway": 2.5, "path": 2, "steps": 2, "track": 3, "cycleway": 2.5}
+#: THE BANKS (November 6, after the proxy's walk). A steep bank whose relief within WALL_REACH_PX is more than this is
+#: planted whole: its top WALL_TALL_M are not a wall's face (the bank under Gosaumühlstraße by his stair, 8-9 m: the
+#: grey band along its top drew the teeth). A terrace's retaining wall stands a few metres.
+BANK_TALL_M = 6.0
+#: roads.png: each street's surface at its own width (OSM `width`, else the survey bake's ROAD_M by class), never on
+#: ground steeper than this (the lane's edge is the bank's top, not the OSM line's half width out over it), as a
+#: signed distance to its edge: 128 on the edge, ROAD_SCALE a metre, less on the street
+ROAD_STEEP_DEG = 45.0
+ROAD_SCALE = 25.0
+#: rails.json: Gosaumühlstraße's railing on its lake side, where the ground falls more than RAIL_DROP_M within 1.5 m
+#: of its edge (the Commons photographs of 17.05.2019 by Gosaumühlstraße 67-69 and 79: a galvanised railing on a low
+#: concrete kerb along the lane's lake side over the bank and its walls)
+RAIL_STREET = "Gosaumühlstraße"
+RAIL_DROP_M = 1.6
 
 
 def bake(public: Path, log=print):
@@ -76,6 +90,7 @@ def bake(public: Path, log=print):
     sub = 4
     built = np.zeros((h, w), np.uint8)
     street = np.zeros((h, w), np.uint8)
+    ways = []   # (pixel polyline, width in metres, name): the streets at their own widths, for roads.png and the rail
     for el in hp.load_osm():
         if el.get("type") != "way" or not el.get("geometry"):
             continue
@@ -89,6 +104,13 @@ def bake(public: Path, log=print):
             cv2.fillPoly(built, q, 255, shift=sub)
         elif t.get("highway") in WIDTH and t.get("tunnel") not in ("yes", "building_passage"):
             cv2.polylines(street, q, False, 255, max(1, int(round(WIDTH[t["highway"]] / cell))), shift=sub)
+        if "highway" in t and "building" not in t and t.get("tunnel") not in ("yes", "building_passage") and t.get("area") != "yes":
+            try:
+                wm = float(str(t.get("width", "")).replace(",", ".").split()[0])
+            except (ValueError, IndexError):
+                wm = hp.ROAD_M.get(t["highway"], 0.0)
+            if wm > 0:
+                ways.append((p, wm, t.get("name", "")))
     # the steps he went down to the water (island_high_places_stair.py): designed on the survey's ground, then carved
     def ground_at(e, n):
         r, c = (e - e0) / cell, (n - n0) / cell
@@ -123,6 +145,7 @@ def bake(public: Path, log=print):
                 carved[r, c] = min(carved[r, c], TRIPOD_BED * (1 - s) + carved[r, c] * s)
     log(f"stair: carved {(carved < ground - 0.01).sum()} m2, deepest {np.max(ground - carved):.2f} m")
     (d / "stair.json").write_text(json.dumps(sdoc, indent=1) + "\n")
+    survey = ground   # (uncarved: the streets' surface and the rail are read from the survey's own ground)
     ground = carved
     enc = np.clip(np.round((ground - meta["min_m"]) / (meta["max_m"] - meta["min_m"]) * 65535), 0, 65535).astype("<u2")
     enc.tofile(d / "heights.bin")
@@ -175,6 +198,13 @@ def bake(public: Path, log=print):
     top = cv2.dilate(ground.astype(np.float32), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
     deep = np.clip((top - ground - WALL_TALL_M) / 1.5, 0, 1)
     wall = np.clip((slope - WALL_DEG) / 8.0, 0, 1) * np.clip(town_fab * 2 - 1, 0, 1) * (built == 0) * (1 - deep)
+    # (and none at the top of a bank taller than BANK_TALL_M: it is planted from the lane to its foot)
+    bot = -cv2.dilate(-ground.astype(np.float32), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
+    tallbank = np.clip((top - bot - BANK_TALL_M) / 1.5, 0, 1)
+    walled = float((wall > 0.5).sum())
+    wall = wall * (1 - tallbank)
+    log(f"banks: {walled - (wall > 0.5).sum():.0f} of {walled:.0f} m2 of narrow wall face at the top of a bank taller "
+        f"than {BANK_TALL_M:.0f} m planted instead")
     # and the town's broad steep zones where the photograph is not green, whole: masonry (Maria am Berg's terrace)
     wall = np.maximum(wall, face_town * np.clip(town_fab * 2 - 1, 0, 1) * (built == 0) * (1 - green))
     wall = cv2.GaussianBlur(wall.astype(np.float32), (0, 0), 0.7)
@@ -182,6 +212,19 @@ def bake(public: Path, log=print):
     code[water] = 0
     out = np.clip(np.round(code), 0, 255).astype(np.uint8)
     cv2.imwrite(str(d / "fabric.png"), out)
+    # the streets' crisp edges, and the railing over the bank along Gosaumühlstraße
+    sdf, road4, ground4 = _roads(survey, ways, cell, log)
+    cv2.imwrite(str(d / "roads.png"), np.clip(np.round(128 + sdf * ROAD_SCALE), 0, 255).astype(np.uint8))
+    meta.setdefault("layers", {})["roads.png"] = (
+        "8-bit grey, same grid (pipeline/island_high_places_fabric.py): the signed distance to the nearest street's "
+        f"edge, 128 on it, {ROAD_SCALE:.0f} a metre, less on the street; each street at its OSM width (else the class's), "
+        f"never on ground steeper than {ROAD_STEEP_DEG:.0f} degrees")
+    rails = _rails(ways, road4, ground4, built, cell, sdoc, e0, n0, log)
+    (d / "rails.json").write_text(json.dumps({
+        "$comment": "Written by pipeline/island_high_places_fabric.py (the railing's line from the survey and OSM, "
+                    "not surveyed); do not edit by hand.",
+        "street": RAIL_STREET, "says": "runs of [east, north, y]: the lane's lake-side edge where the ground falls "
+        f"more than {RAIL_DROP_M} m within 1.5 m of it", "runs": rails}, indent=1) + "\n")
     meta.setdefault("layers", {})["fabric.png"] = (
         "8-bit grey, same grid (pipeline/island_high_places_fabric.py): 0 the mountain's ground; 1-128 the town's "
         f"fabric (within {FABRIC_M:.0f} m of a building or street, fading over {FADE_M:.0f} m): steep ground is a garden bank, "
@@ -193,6 +236,88 @@ def bake(public: Path, log=print):
     log(f"fabric: {(fabric > 0.5).mean() * 100:.0f}% of the inlay is the town's fabric; of its steep ground "
         f"(>37 deg, {(steep & (fabric > 0.5)).sum()} m2) {((wall > 0.5) & steep).sum()} m2 is wall")
     return out
+
+
+def _roads(ground, ways, cell, log, s=4):
+    """The streets' surface as a signed distance on the inlay's grid (metres, negative on a street), worked at 1/s of
+    a cell: each street drawn at its own width, cut back where the ground is steeper than ROAD_STEEP_DEG. Also
+    returns the fine mask and the fine ground (for the rail)."""
+    h, w = ground.shape
+    H4, W4 = s * (h - 1) + 1, s * (w - 1) + 1
+    mx = np.tile((np.arange(W4, dtype=np.float32) / s)[None], (H4, 1))
+    my = np.tile((np.arange(H4, dtype=np.float32) / s)[:, None], (1, W4))
+    g4 = cv2.remap(ground.astype(np.float32), mx, my, cv2.INTER_LINEAR)
+    g4 = cv2.GaussianBlur(g4, (0, 0), 1.5)
+    gy, gx = np.gradient(g4, cell / s)
+    steep = np.degrees(np.arctan(np.hypot(gx, gy))) > ROAD_STEEP_DEG
+    road = np.zeros((H4, W4), np.uint8)
+    for p, wm, _ in ways:
+        q = np.round(p * s * 4).astype(np.int32)[None]
+        cv2.polylines(road, q, False, 1, max(1, int(round(wm * s / cell))), lineType=cv2.LINE_8, shift=2)
+    cut = int(((road > 0) & steep).sum())
+    road[steep] = 0
+    din = cv2.distanceTransform(road, cv2.DIST_L2, 5)
+    dout = cv2.distanceTransform(1 - road, cv2.DIST_L2, 5)
+    sd = np.where(road > 0, -(din - 0.5), dout - 0.5) * (cell / s)
+    log(f"roads: {road.sum() * (cell / s) ** 2:.0f} m2 of street surface, {cut * (cell / s) ** 2:.0f} m2 left off ground "
+        f"steeper than {ROAD_STEEP_DEG:.0f} degrees")
+    return sd[::s, ::s].astype(np.float32), road, g4
+
+
+def _rails(ways, road4, g4, built, cell, sdoc, e0, n0, log, s=4):
+    """Gosaumühlstraße's lake-side edge where the ground falls away from it: runs of [east, north, y] (map metres)."""
+    H4, W4 = road4.shape
+    def at(a, c, r):   # a fine raster at 1 m pixel coordinates (c along north, r along east)
+        i, j = int(round(c * s)), int(round(r * s))
+        return a[min(max(j, 0), H4 - 1), min(max(i, 0), W4 - 1)]
+    head = np.array([(sdoc["top"]["at"][1] - n0) / cell, (sdoc["top"]["at"][0] - e0) / cell])
+    # (none beside a house: where a house below the lane stands against it, its roof is at the lane's level)
+    near_house = cv2.dilate((built > 0).astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
+    def by_house(c, r):
+        i, j = int(round(c)), int(round(r))
+        return bool(near_house[min(max(j, 0), near_house.shape[0] - 1), min(max(i, 0), near_house.shape[1] - 1)])
+    runs = []
+    for p, _, name in ways:
+        if name != RAIL_STREET:
+            continue
+        pts = []
+        for a, b in zip(p[:-1], p[1:]):
+            L = float(np.hypot(*(b - a))) * cell
+            if L < 1e-3:
+                continue
+            t = (b - a) / (L / cell)
+            nrm = np.array([-t[1], t[0]])
+            for u in np.arange(0, L, 0.5):
+                c0 = a + t * (u / cell)
+                if not at(road4, *c0):
+                    pts.append(None)
+                    continue
+                # the lake side: where the ground 4 m out is lower
+                side = nrm if at(g4, *(c0 + nrm * 4 / cell)) < at(g4, *(c0 - nrm * 4 / cell)) else -nrm
+                k = 0.0
+                while k < 6.0 and at(road4, *(c0 + side * (k + 0.05) / cell)):
+                    k += 0.05
+                edge = c0 + side * k / cell
+                ye = float(at(g4, *edge))
+                drop = ye - float(at(g4, *(edge + side * 1.5 / cell)))
+                if drop < RAIL_DROP_M or np.hypot(*(edge - head)) * cell < 1.4 or by_house(*(edge + side * 0.8 / cell)):
+                    pts.append(None)
+                    continue
+                pts.append((edge, ye))
+        run = []
+        for q in pts + [None]:
+            if q is not None and (not run or np.hypot(*(q[0] - run[-1][0])) * cell < 0.9):
+                run.append(q)
+                continue
+            if len(run) >= 7:
+                xy = np.array([r[0] for r in run])
+                k = 2   # a running mean over five samples: the edge is found to a quarter metre
+                sm = np.array([xy[max(0, i - k):i + k + 1].mean(0) for i in range(len(xy))])
+                runs.append([[round(float(e0 + c[1] * cell), 3), round(float(n0 + c[0] * cell), 3), round(r[1], 3)]
+                             for c, r in zip(sm, run)])
+            run = [q] if q is not None else []
+    log(f"rails: {len(runs)} runs along {RAIL_STREET}, {sum(len(r) for r in runs) * 0.5:.0f} m")
+    return runs
 
 
 if __name__ == "__main__":
