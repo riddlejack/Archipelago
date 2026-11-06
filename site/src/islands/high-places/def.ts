@@ -25,6 +25,7 @@ import { createFarShore, type FarShore } from './far-shore';
 import { createLakefront, isModelled } from './lakefront';
 import { createMaria } from './maria';
 import { COVER_MIN, createEnv, SPAN_MIN, type Env } from './light';
+import { createJackLanding } from './jack-landing';
 import { createMist, type Mist } from './mist';
 import { createNearField, inNearField, setNearFabric } from './near-field';
 import { createTown } from './town';
@@ -33,6 +34,7 @@ import { createLaneRail } from './lane-rail';
 import { createTrees, forestRise, type Trees } from './trees';
 import { createForest, FOREST_LAYER } from './forest';
 import { createLake, createWaterWall } from './water-standin';
+import { addVisit } from '../touches/visit';
 
 export interface HighPlacesPlaces {
   cut: Cut;
@@ -400,6 +402,8 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
       const ferries = createFerries(cut, env, q, wake);
       ctx.world.add(ferries.object);
       ferries.mount(ctx);
+      const jack = await createJackLanding(cut, env, q, ctx.def.descent); // Jack's landing (touches/photographer.ts), when he is on
+      if (jack) ctx.world.add(jack.object);
       // the Salzbergbahn, its cars on the line's cycle (funicular.ts; ?funicular=parked, ?funicular=off)
       const funicular = createFunicular(cut, env, q);
       if (funicular) { ctx.world.add(funicular.object); funicular.mount(ctx); }
@@ -410,7 +414,7 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
       farShore = await createFarShore(cut, env, q);
       if (farShore) ctx.world.add(farShore.object);
       if (nearOn) {
-        const near = await createNearField(cut, env, q);
+        const near = await createNearField(cut, env, q, jack?.clears);
         if (near) ctx.world.add(near.object);
       }
       // round one's stand-ins for the engine's water (?lake=standin)
@@ -502,6 +506,7 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
         }
         give();
       });
+      addVisit(ctx); // "Where I stood": the label over him, the visit to his eye (touches/visit.ts)
     },
   };
   return { def, places };

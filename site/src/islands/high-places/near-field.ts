@@ -162,7 +162,7 @@ function woodMaterial(env: Env) {
   return m;
 }
 
-export async function createNearField(cut: Cut, env: Env, q: URLSearchParams): Promise<{ object: THREE.Object3D } | null> {
+export async function createNearField(cut: Cut, env: Env, q: URLSearchParams, clears?: (x: number, z: number, r: number) => boolean): Promise<{ object: THREE.Object3D } | null> {
   const res = await fetch(`${BASE}/trees.bin`);
   if (!res.ok) return null;
   const t = new Float32Array(await res.arrayBuffer());
@@ -191,6 +191,7 @@ export async function createNearField(cut: Cut, env: Env, q: URLSearchParams): P
     const r = (useNamed && named.r) || t[i * 7 + 4];
     const kind = named.kind ?? kindOf(i, t[i * 7 + 2], h, t[i * 7 + 5]);
     if (stairClears(x, z, r)) continue; // the steps to the water at his tripod (water-stair.ts)
+    if (clears?.(x, z, r)) continue; // Jack's spot (jack-landing.ts), when he is on the island
     const lod: 0 | 1 = t[i * 7 + 2] > 13 ? 1 : 0;
     const plant: Plant = { kind, x, y, z, h, r, seed: t[i * 7 + 6] * 0.731 + hash(i) * 0.269, lod };
     // the slope's beech and hazel take the forest's leaf colour (light.ts, LEAF): the same beech as the trees

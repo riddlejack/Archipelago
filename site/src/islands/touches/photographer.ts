@@ -151,6 +151,7 @@ export const PLACES: Record<string, Place> = {
   // foot of the steps down the bank (high-places/water-stair.ts, the town's; jack-landing.ts hands his feet on it to
   // spotOf), 0.8 m behind the lens and 0.10 m over it, bent down to the camera's flipped-out screen; the tripod's legs
   // stand in the lake.
+  'high-places': { kit: 'tripod', lens: '30mm', ahead: 0.8 },
   // Australia, 17 March 2026, the Twelve Apostles from the lookout (australia-20260317-003): under the door's eye
   // (arrival.ts VANTAGE, solved from the four stacks), on the lookout's deck (lookout.ts, userData.stand) at its
   // seaward rail, where Jack marked it (November 5, "there's a little guard railing"). Camera in hand on the solved eye,
