@@ -1,0 +1,121 @@
+{
+  "note": "Where Jack stood for each island's photograph, and how high his camera's lens was over his feet. Written by the spots work (touches/photographer.ts PLACES and spotOf follow it); read by pipeline/photographer_figure.py, which poses each island's figure so his eye meets the viewfinder at lensAboveFeet (tripod) or holds the camera there (hand). Seeded November 6 from the doors' fitted eyes; picked from evidence the same night (status 'picked'): feet and heading are the runtime's world numbers (at.feet, at.heading), lensAboveFeet the lens over the surface his feet are on (negative where the lens is under his feet: Hallstatt); lensAhead, where given, the lens ahead of his feet along his heading (else 0.47 at a tripod, 0.28 in hand). Jack confirms or corrects them on the choices page (tools/choices photographer-spots).",
+  "islands": {
+    "sand-to-sea": {
+      "kit": "tripod",
+      "lensAboveFeet": 0.786,
+      "status": "picked",
+      "evidence": "The lens stays on the door's last pose (descent-path.ts end(): the lighthouse builder's solve from the frame's light trails, fitPx 5.44 of the 3200 frame). Its tolerance, re-scored with the solve's own road points and trail mask (wis-spots tools/s2s_tolerance.py) and the island's depths along the frame (the nearest ground in it is 162 m off, the bottom-left rock): a 1 m move across shifts the road's trails by a median 2.4 px at his 2000 px window and that rock by 8.5 px, 1 m along by 1.75 px, 1 m up or down moves the horizon against the lamp by 7.8 px. Within 1.5 m across, 1.75 m along and 0.4 m up or down (about 3 px added), the island's ground (the 0.5 m survey) gives no level footing at the lens's height: under the old spot his feet stood on 36 degrees and the tripod on 42 (plane fits, 0.35 and 0.5 m discs), and the flattest stance in reach is 28 under the tripod and 20 under his feet, 2.3 m off. So he stands on a ledge of the cape's limestone (sand-to-sea/jack-ledge.ts, only while he is on; ?s2sjack=slope leaves it out): two level beds, the upper under his feet (0 degrees; its top 0.786 m under the lens, the highest ground under his soles), the lower under the tripod (its top 1.27 m under the lens), the lower's lip 0.53 m past the lens toward the drop he remembers. The door's view is unchanged (the beds lie 53 degrees and more below its line of sight; the frames differ only in the switcher's thumbnails and wind). A 15 s exposure, f/4.5, 30 mm.",
+      "pose": "tripod",
+      "feet": [
+        -195.685,
+        176.424,
+        -207.078
+      ],
+      "heading": 87.34,
+      "on": "jack ledge",
+      "doorEye": [
+        -195.08,
+        177.21,
+        -207.05
+      ],
+      "lensOverTripodGround": 1.272
+    },
+    "abisko": {
+      "kit": "tripod",
+      "lensAboveFeet": 1.674,
+      "status": "picked",
+      "evidence": "Under the door's eye (def.ts PHOTO.eye over the grown cut's vantage), on open snow at the shore 10 m from the lone tree, footprints leading to him; nothing grows at his feet. The lens 1.674 m over the snow under his feet (measured on the island November 6): a tripod at standing height. The cover has no EXIF; its name IMG_1384 is in his iPhone's run (Hallstatt's setup photo is IMG_1917 a month later) and its view, 87 degrees across, is wider than the 18-300 reaches (66 at 18 mm): likely the phone on the tripod, not the D7500.",
+      "pose": "tripod",
+      "feet": [
+        6.79,
+        0.254,
+        1.126
+      ],
+      "heading": 166.55,
+      "on": "ground",
+      "doorEye": [
+        6.6,
+        1.928,
+        0.2
+      ]
+    },
+    "high-places": {
+      "kit": "tripod",
+      "lensAboveFeet": -0.1,
+      "status": "picked",
+      "evidence": "Jack, November 6: 'the legs were submerged in the water, and the camera was, the bottom of the camera was about level with the water. And I was leaning down to take the picture'; October 8: 'I went down like the steps all the way to the water. I had my tripod set up in the water'; his setup photograph IMG_1917 (06:41): the tripod's legs in clear shallow water, a concrete edge under him, a railing post at his right, the screen flipped out. The door's height, measured (wis-spots NOTES 'Hallstatt door refit'): fit.py's features alone cannot tell 2.22 m from 0.20 (rms 6.35 against 6.93 px of the 2200 frame; the fit's own 1-sigma on height 1.14 m). The town's waterline read off the cover at 12 columns (the quays', boat's and boathouses' feet on their reflection) against the island's shoreline rules 2.22 out (waterline rms 17.6 px, 38 at the near walls) and with the features gives 0.86 +- 0.20 m (Maria in) or -0.13 +- 0.19 (Maria out); his memory sits between, so the door is the refit at 0.20 m over the lake (map 59.340 E 264.092 N, heading 193.189, pitch 2.432, roll -0.181; all-residual rms 6.19 against fit A's 12.5). He stands on the stair's landing 0.30 m over the lake, 0.8 m behind the lens (water-stair.ts FEET_BACK), the lens 0.10 m under his feet: bent down over the camera's flipped-out screen; the tripod's legs stand in the lake on its bed.",
+      "pose": "tripod",
+      "feet": [
+        1464.871,
+        0.3,
+        259.523
+      ],
+      "heading": -103.189,
+      "on": "water stair landing (hallstatt-town water-stair.ts; jack-landing.ts stand-in without it)",
+      "doorEye": [
+        1464.092,
+        0.2,
+        259.34
+      ],
+      "lensAhead": 0.8
+    },
+    "australia": {
+      "kit": "hand",
+      "lensAboveFeet": 1.218,
+      "status": "picked",
+      "evidence": "Under the door's eye (arrival.ts VANTAGE, solved from the four stacks against VCDEM 2021, 8 px rms) on the lookout deck (lookout.ts 'lookout deck', userData.stand) at its seaward rail, where he marked it on November 5 (screenshots 3 and 4 of t_d70y3ana8r: 'Where I took the picture was probably like right here ... there's a little guard railing'); the phone sidecar's GPS (-38.664, 143.10405, 150 s apart) agrees. The solved eye is 1.22 m over the deck under his feet as he is placed; the lens is put on it, the figure framing on the camera's screen held before his chest (photographer_figure.py SCREEN_HOLD; measured on the island November 6: 0 mm off the eye).",
+      "pose": "hand",
+      "feet": [
+        361.914,
+        48.652,
+        -116.851
+      ],
+      "heading": -72.85,
+      "on": "lookout deck",
+      "doorEye": [
+        361.55,
+        49.87,
+        -116.76
+      ]
+    },
+    "holy-cities": {
+      "kit": "hand",
+      "lensAboveFeet": 2.19,
+      "status": "picked",
+      "evidence": "Under the door's eye (pipeline/holy_cities_vantage/fit.py: columns, astragals at 24.23 m and the sagrato's edge, 3.3 px rms), in the Palm Sunday seat sectors at 09:12. Every variant of the fit puts the lens 2.6 to 2.9 m over the surveyed paving (3.29 m there); holding it to 1.75 m costs 20 px on the columns, and the lens's distortion moves those points by about 3 px, so the height is the photograph's, not the fit's error. Nobody reaches 2.6 m from the paving; standing on one of the sectors' chairs (seat 0.455 m: holy-cities/jack-chair.ts adds one under him, only while he is on) with the camera raised over the crowd's heads it is 2.64: the lens 2.19 m over his feet, arms up, looking up at the screen. Fallback if the figure cannot raise it: on the chair, camera at his eye (1.62; the lens 0.55 m under the fit's).",
+      "pose": "overhead",
+      "feet": [
+        -25.351,
+        3.749,
+        38.641
+      ],
+      "heading": 152.14,
+      "on": "jack chair seat",
+      "doorEye": [
+        -25.217,
+        5.939,
+        38.462
+      ]
+    },
+    "wyoming": {
+      "kit": "hand",
+      "lensAboveFeet": 1.495,
+      "status": "picked",
+      "evidence": "The cover's camera (bend.json pose: the phone's EXIF fix 43.79999 -110.56055 and its compass 267.5, refined on the Tetons' skyline and the first tree row against the 2022 lidar; heading 269.1, 3.6 m from the fix), feet on the bluff's top in the sage, looking west across the bend to the range. The pose solver assumed the eye 1.50 m over the ground (it searched position, not height), so the height is not evidence: the cover was the phone (iPhone 16 Pro Max, 24 mm), held at about 1.5; the figure holds the D7500 at the solved eye, 1.495 m over his feet, framing on its screen held before his chest (measured on the island November 6: 2 mm off the eye). The sage keeps 0.6 m clear of his feet (wyoming/sage/place.ts clear, from PLACES' feet), only while he is on.",
+      "pose": "hand",
+      "feet": [
+        -52.013,
+        -30.77,
+        150.431
+      ],
+      "heading": -179.12,
+      "on": "ground",
+      "doorEye": [
+        -52,
+        -29.277,
+        150
+      ]
+    }
+  }
+}

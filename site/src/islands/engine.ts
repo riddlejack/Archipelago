@@ -19,6 +19,7 @@ import { makeSky, prefetchSkyMap, type Horizon, type SkyMapMeta, type WorldSky }
 import { forgetTextures, prefetchTextures } from './textures';
 import { maxDetail } from './detail';
 import { WIDTHS as SHOT_WIDTHS, shotIndex } from './shot-width';
+import { addPhotographer } from './touches/photographer';
 
 /** What the light is given as the moving casters while `ctx.shadows.dynamic` redraws every map whole. */
 const NO_MOVERS: readonly Object3D[] = [];
@@ -790,6 +791,9 @@ async function build(
 
   mark('water');
   if (def.build) await def.build(ctx);
+  // Jack at his camera where the door ends (touches/photographer.ts), held for so the reveal compiles him with the rest
+  const jack = addPhotographer(ctx);
+  if (jack) ctx.hold(jack);
   mark('build');
   // what the camera never enters, read once now that the island's meshes stand
   rig.colliders = (cam.colliders ?? []).map(resolveCollider).filter((c): c is RigCollider => c !== null);

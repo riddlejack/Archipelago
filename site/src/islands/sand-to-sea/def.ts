@@ -23,7 +23,7 @@ import { bearingToWorld } from '../sun';
 import type { DetailWindow, IslandContext, IslandDef } from '../types';
 import { createCrestPlumes, findBrinks } from './dust';
 import { SAND_SKY_SHARE } from './sand';
-import { type Layout, createGroundMaterial, layoutFolder, orientation, slabToWorld, worldToSlab } from './ground';
+import { type GroundOptions, type Layout, createGroundMaterial, layoutFolder, orientation, slabToWorld, worldToSlab } from './ground';
 import { type Arrival, createArrival, sandToSeaDescent } from './arrival';
 import { type CapeSheets, capeDaylight, loadCapeSheets } from './cape-ground';
 import { makeReliefShade } from './relief-shade';
@@ -33,6 +33,7 @@ import { type WormToy, createWormToy } from './worm';
 import { createRoad, fetchRoadDoc, roadOpenings } from './road';
 import { type CutTiles, createCapeCutFaces } from './cut-faces';
 import { YELLOW_LEGGED, createGulls } from '../touches/gulls';
+import { createJackLedge } from './jack-ledge';
 import { type CapeLife, blocksBuilding, createCapeLife } from './life';
 
 const ROOT = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/_islands/sand-to-sea`;
@@ -209,6 +210,8 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
   let noiseTile: THREE.Texture | null = null;
   /** the ground's material once made (with the cape's window the engine's patches wear it) */
   let groundMat: THREE.Material | null = null;
+  /** what it was made from, for a mesh that wears the same ground (Jack's ledge, jack-ledge.ts) */
+  let groundOpts: GroundOptions | null = null;
   /** the measured cape's ground from the orthophoto and the canopy, where the bake has written it */
   let capeSheets: CapeSheets | null = null;
   /** the ground's stone and noise tiles, for the cape alone's cut faces (cut-faces.ts) */
@@ -246,7 +249,7 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
     faceTiles = { stone: rockTile as THREE.Texture, tone: rockTone as THREE.Texture, noise: noise as THREE.Texture, cc0: stone === 'cc0' };
     ctx.onDispose(() => [masks, aux, normal, ripples, rockTile, rockTone, noise, cape?.albedo, cape?.cover, cape?.tones].forEach((t) => t?.dispose()));
     noiseTile = noise;
-    const material = createGroundMaterial({
+    const opts: GroundOptions = {
       layout, L, W, masks, aux, normal, ripples, rockTile, rockTone, noise, windTo, windMs, stone,
       // (the cape alone is all the measured cape: its greening and its limestone read as t's do past its cut)
       capeFromX: meta.composition.capeMeasuredFromX - (capeOnly ? 400 : 0),
@@ -254,7 +257,9 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
       sunDir: ctx.sunDirection.toArray() as [number, number, number], cape, paintRoads: !roadMesh, relShade,
       // (under the dome the sand keeps the sky light it had under the old fill of 0.5: the lift is for the stone)
       sandSkyShare: domed ? (SAND_SKY_SHARE * 0.5) / Number(q.get('fill') ?? DAY.fill) : undefined,
-    });
+    };
+    groundOpts = opts;
+    const material = createGroundMaterial(opts);
     sandUniforms = material.sandUniforms;
     groundFilled = material.ready;
     groundMat = material; // (build sets the cape's daylight on the patches that wear it: it was never set before; relief-2's fix)
@@ -659,6 +664,31 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
         })),
       };
       door.attach(seam);
+      // Jack's ledge (jack-ledge.ts): level rock under his feet and his tripod, when he is on the island
+      // (in the island's own ground, its sheets read at the same place, all but the normal sheet: a bed's level top lit
+      // as level; the engine's patches' material has the engine's positionNode, so the ledge has its own)
+      const ledgeGround = groundOpts ? () => {
+        const flat = new THREE.DataTexture(new Uint8Array([128, 255, 128, 255]), 1, 1);
+        flat.needsUpdate = true;
+        ctx.onDispose(() => flat.dispose());
+        return createGroundMaterial({ ...groundOpts!, normal: flat });
+      } : null;
+      const jackLedge = createJackLedge(ctx, door.spec as { position: [number, number, number]; target: [number, number, number] }, ledgeGround);
+      if (jackLedge) {
+        ctx.world.add(jackLedge.mesh);
+        // (its ground's uniforms follow the patches' as the descent moves the sun and the clock runs)
+        const own = (jackLedge.mesh.material as { sandUniforms?: Record<string, { value: any }> }).sandUniforms;
+        if (own && sandUniforms) {
+          jackLedge.mesh.onBeforeRender = () => {
+            for (const [k, u] of Object.entries(sandUniforms as Record<string, { value: any }>)) {
+              const v = own[k];
+              if (!v) continue;
+              if (v.value?.copy) v.value.copy(u.value);
+              else v.value = u.value;
+            }
+          };
+        }
+      }
       if (q.has('arrive') || q.has('arriveAt')) places.arrival = createArrival(seam);
 
       // the clock: `?t=` holds it (a capture wants the same frame twice)

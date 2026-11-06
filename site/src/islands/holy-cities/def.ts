@@ -58,6 +58,7 @@ import { AXIS_BEARING, DOME_ALONG, FLOOR_Y, ORIGIN, SLAB, bearing } from './fram
 import { addFronds } from './fronds';
 import { buildIsland } from './index';
 import { OVAL_HALF, groundY } from './levels';
+import { addJackChair } from './jack-chair';
 import { PART_VARIANTS, makeMaterials } from './materials';
 import { windTime } from './wind';
 import { windAt } from '../../pages/photography/holy-cities/_palms-wind';
@@ -554,6 +555,7 @@ export function holyCities(search = ''): IslandDef {
       const probes = (q.get('probe') ?? 'crowd').split(','), probing: Promise<void>[] = [];
       // a probe, ?probe=crowd (loaded only when asked for): the Palm Sunday crowd and procession (probe-crowd.ts)
       if (probes.includes('crowd')) probing.push(import('./probe-crowd').then((m) => void Object.assign(stats, { crowd: m.addCrowd(ctx, hour, HOURS[hour].utc) })));
+      addJackChair(ctx); // the chair Jack stood on for the photograph (jack-chair.ts), when he is on the island
       // with the crowd, the square dressed for the Mass: the altar's canopy, the ambo, the steps' lawns, the olive
       // trees, the hanging, the barriers, the screens, the scaffold, the grandstand (square-dress.ts)
       // trees, with or without the dressing (?probe=none keeps the mapped trees: square-dress.ts addSquareTrees)

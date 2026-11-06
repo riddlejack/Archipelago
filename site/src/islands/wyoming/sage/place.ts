@@ -51,6 +51,9 @@ export interface PlaceOptions {
   stand?: number;
   /** a factor on every shrub's crown radius (1: as the layers have it); the disc between crowns grows with it */
   crown?: number;
+  /** clearings, [east, north, metres]: no plant whose crown comes within that far of the point (where Jack stands for
+   *  his photograph, touches/photographer.ts, when he is on the island) */
+  clear?: [number, number, number][];
 }
 
 /** kinds of placed plant */
@@ -163,6 +166,7 @@ export function placeRows(f: FieldRasters, o: PlaceOptions, rows: [number, numbe
         }
       }
       if (hash2(gx, gy, s + 2) >= keep) continue;
+      if (o.clear && o.clear.some(([ce0, cn0, cr0]) => Math.hypot(e - ce0, n - cn0) - r < cr0)) continue;
       const q = (gy - gy0) * gw + (gx - gx0);
       ce[q] = e; cn[q] = n; cr[q] = r; crank[q] = hash2(gx, gy, s + 5); ck[q] = kind;
     }

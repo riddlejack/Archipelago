@@ -54,6 +54,7 @@
 import { BackSide, BufferAttribute, BufferGeometry, CustomBlending, Group, Mesh, MeshBasicNodeMaterial, OneFactor, OneMinusSrcAlphaFactor, PerspectiveCamera, SphereGeometry, Vector3, Vector2 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { IslandContext, IslandDef, IslandDescent } from '../types';
+import { photographerOn, spotOf } from '../touches/photographer';
 import bend from './data/bend.json';
 import { AIR, AIR_BEND, AIR_RAYS, makeAir } from './air';
 import { CLOUDS, makeClouds, type Clouds, type DeckClouds } from './clouds';
@@ -483,6 +484,10 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
     seconds: 3.5,
     photo: { id: BEND_POSE.photo as string, size: [BEND_POSE.width, BEND_POSE.height], k: BEND_POSE.focalPx, centre: BEND_POSE.principal },
   };
+  // Jack at his camera (touches/photographer.ts), when he is on the island: the sage keeps clear of his feet, placed
+  // from his spot (PLACES' feet) before the plants are prepared in workers, so nothing grows through his shins
+  const jackSpot = photographerOn(q, 'wyoming') ? spotOf('wyoming', descent) : null;
+  const jackClear: [number, number, number][] | undefined = jackSpot ? [[jackSpot.z + cut.e0, jackSpot.x + cut.n0, 0.6]] : undefined;
   // The island's own flight (descent-path.ts): since round ten the short way from the eye, over what stands in the
   // way, and down onto the tripod (Jack, October 16: round seven's, out over the river and back along his line of
   // sight, was too harsh; ?wyenter=old flies it). ?descentpath=engine flies the engine's straight flight, which
@@ -619,7 +624,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         prep = prepareSage({
           seed: 811,
           fields: { density: R0(pl.masks.sage), trail: R0(pl.masks.tracks), grass: R0(pl.masks.grass), rabbit: R0(pl.rabbit, 1), wet: R0(pl.masks.wet) },
-          place: { bounds: [rect.west + 0.6, rect.south + 0.6, rect.east - 0.6, rect.north - 0.6], stand: num('stand', SAGE_STAND), crown: num('crown', SAGE_CROWN) },
+          place: { bounds: [rect.west + 0.6, rect.south + 0.6, rect.east - 0.6, rect.north - 0.6], stand: num('stand', SAGE_STAND), crown: num('crown', SAGE_CROWN), clear: jackClear },
           bed: pl.bed, lattice: rect, fallback: bedMin,
           sun: [sd0.z, sd0.x, sd0.y],
         });
@@ -708,7 +713,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       if (q.get('sage') !== '0') {
         const t0p = performance.now();
         const bounds: [number, number, number, number] = [rect.west + 0.6, rect.south + 0.6, rect.east - 0.6, rect.north - 0.6];
-        placement = prep ? await prep.placement : placeFromField({ density: R(pl.masks.sage), trail: R(pl.masks.tracks), grass: R(pl.masks.grass), rabbit: R(pl.rabbit, 1), wet: R(pl.masks.wet) }, { bounds, stand: num('stand', SAGE_STAND), crown: num('crown', SAGE_CROWN) });
+        placement = prep ? await prep.placement : placeFromField({ density: R(pl.masks.sage), trail: R(pl.masks.tracks), grass: R(pl.masks.grass), rabbit: R(pl.rabbit, 1), wet: R(pl.masks.wet) }, { bounds, stand: num('stand', SAGE_STAND), crown: num('crown', SAGE_CROWN), clear: jackClear });
         timings['sage placed ms'] = Math.round(performance.now() - t0p);
         timings['sage plants'] = placement.count;
       }
