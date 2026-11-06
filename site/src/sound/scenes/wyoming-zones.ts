@@ -124,7 +124,8 @@ export function wyomingZones(m: Mix, env: SceneEnv, bufs: Partial<Record<Wyoming
     };
     const r = rng(1931);
     const P: Placed = { d: 0, pan: 0, behind: 0 };
-    let hid = 0, nextSnap = 0, snapEnd = 0, snapsHeard = 0, nextCroak = 0, croaks = 0;
+    const seen = { x: NaN, y: NaN, z: NaN };
+    let hid = 0, wl = 0, nextSnap = 0, snapEnd = 0, snapsHeard = 0, nextCroak = 0, croaks = 0;
     let fly: { x0: number; z0: number; x1: number; z1: number; y: number; t0: number; t1: number } | null = null;
     let last: { p: FieldPoint; L: ReturnType<typeof wyomingMix> } | null = null;
     const tick = (s: ZoneState) => {
@@ -134,11 +135,19 @@ export function wyomingZones(m: Mix, env: SceneEnv, bufs: Partial<Record<Wyoming
       const away = 10 ** (-(WZ.farDb * clamp01(Math.log(Math.max(s.at.off, WZ.farR0) / WZ.farR0) / Math.log(WZ.farMax / WZ.farR0))) / 20);
       const muffle = L.under > 0 ? 18000 - 17400 * L.under : 18000;
       const inWater = p.level != null;
+      // (the places round the eye, some 200 reads of the field, only when the eye has moved half a metre: most ticks it
+      // is still, and the reads' garbage made the tick's longest 7.6 ms)
+      const h = Math.max(0, e.y - p.ground);
+      const moved = !(Math.hypot(e.x - seen.x, e.y - seen.y, e.z - seen.z) <= 0.5);
+      if (moved) { seen.x = e.x; seen.y = e.y; seen.z = e.z; }
       // THE RIVER, from its nearest water (behind the bluff's edge, darker and down)
-      nearestWater(e.x, e.z, p.river, water);
-      const wl = inWater ? (p.level ?? 0) : (at(water.x, water.z).level ?? at(water.x, water.z).ground);
       const placedRiver = !inWater && p.river > 3;
-      hid = placedRiver ? hiddenFrom(s, water, wl) : 0;
+      if (moved) {
+        nearestWater(e.x, e.z, p.river, water);
+        const w = at(water.x, water.z);
+        wl = inWater ? (p.level ?? 0) : (w.level ?? w.ground);
+        hid = placedRiver ? hiddenFrom(s, water, wl) : 0;
+      }
       river.placed = placedRiver; river.x = water.x; river.z = water.z; river.y = wl;
       river.level = gainOf('river') * L.river * (1 - hid * (1 - WZ.hidden)) * away;
       river.hz = Math.min(muffle, L.riverHz * (1 - hid * (1 - WZ.hiddenHz)));
@@ -146,12 +155,11 @@ export function wyomingZones(m: Mix, env: SceneEnv, bufs: Partial<Record<Wyoming
       wade.level = gainOf('wade') * L.wade * (1 - hid * (1 - WZ.hidden)) * away;
       wade.hz = muffle;
       // THE COTTONWOODS AND THE SAGE, each a spread round the eye
-      const h = Math.max(0, e.y - p.ground);
-      spreadAround(treesAt, e.x, e.z, h, WZ.treeRings, WZ.ways, ts);
+      if (moved) spreadAround(treesAt, e.x, e.z, h, WZ.treeRings, WZ.ways, ts);
       placeSpread(trees, e, ts);
       trees.level = gainOf('trees') * Math.max(L.trees, WZ.trees * ts.amp * (1 - L.under)) * away;
       trees.hz = Math.min(muffle, airHz(ts.d, 80));
-      spreadAround(sageAt, e.x, e.z, h, WZ.sageRings, WZ.ways, ss);
+      if (moved) spreadAround(sageAt, e.x, e.z, h, WZ.sageRings, WZ.ways, ss);
       placeSpread(sage, e, ss);
       sage.level = gainOf('sage') * L.sage * away;
       sage.hz = muffle;
