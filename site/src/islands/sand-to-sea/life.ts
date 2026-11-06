@@ -67,7 +67,8 @@
 //
 // Switches: ?traffic=off (the cars, parked and moving, and the cyclist), ?people=off, or ?touches=off; ?cars=<n> moving
 // cars (0 to 8); ?cyclist=<s> starts the cyclist that many seconds into his ride, ?lifeAt=<s> puts the life's own clock
-// (the cars and the strollers) s ahead of the island's (for looking; ?t= holds both). At the governor's floor
+// (the cars and the strollers) s ahead of the island's (for looking; ?t= holds both); ?carcoat=<k> scales the cars'
+// coat reflection and ?carsat=<k> the share of the sky's colour in it (for looking). At the governor's floor
 // (?floorshed=touches) the moving ones stand down; the parked cars and the standing people stay. window.__capeLife (the
 // lab and the checks): info() (counts, the build's cost, where each mover is, the cyclist's ride), where() (each mover's
 // place and heading now), and lab({ life, ride }) (from the next frame the life's clock reads `life` and the cyclist is
@@ -136,10 +137,12 @@ const FADE_MS = 900;
 const SOUND_N = 9, SOUND_K = 2;
 /** the cape's share of the sky's light and its warm bounce (road.ts, cape-ground.ts) */
 const SKY_SHARE = 0.7, BOUNCE: [number, number, number] = [0.1, 0.075, 0.04];
-/** what a car's gloss reflects under the horizon (THE LOOK): the ground, as the light the lit sand and stone throw back
- *  up (def.ts DAY.bounce, the lower half of the island's environment), going over toward the horizon to the far land
- *  and sea (this share of the sky at the horizon in that bearing) */
-const GROUND_SEEN: [number, number, number] = [0.2, 0.13, 0.07], FAR_SHARE = 0.55;
+/** what a car's gloss reflects under the horizon (THE LOOK): steeply down, the road round it (road.ts ASPHALT under
+ *  the cape's sun and sky, about 0.4 of its albedo); nearer the horizon the land (def.ts DAY.bounce, the light the lit
+ *  sand and stone throw back up: the lower half of the island's environment); at the horizon the far land and sea
+ *  (this share of the sky at the horizon in that bearing) */
+const ROAD_SEEN: [number, number, number] = [0.086, 0.084, 0.075], LAND_SEEN: [number, number, number] = [0.2, 0.13, 0.07];
+const FAR_SHARE = 0.55;
 
 const rng = (seed: number) => () => {
   seed = (seed + 0x6d2b79f5) | 0;
@@ -167,10 +170,19 @@ const TROUSERS = [[52, 72, 108], [40, 44, 56], [196, 184, 160], [30, 30, 32], [9
 const SKINS = [[232, 196, 170], [214, 172, 140], [190, 142, 108], [150, 106, 76], [110, 76, 56]].map((c) => lin(c as [number, number, number]));
 const HAIRS = [[40, 30, 24], [20, 18, 18], [150, 116, 70], [176, 170, 160]].map((c) => lin(c as [number, number, number]));
 const pick = <T>(r: () => number, a: T[]) => a[Math.floor(r() * a.length) % a.length];
-const pickPaint = (r: () => number) => {
-  let x = r() * PAINTS.reduce((s, [w]) => s + w, 0);
-  for (const [w, c] of PAINTS) if ((x -= w) <= 0) return c;
-  return PAINTS[0][1];
+/** The fleet's paints dealt in their shares (a dealer an island): the n-th car takes the paint at fract(0.5 + n times
+ *  the golden ratio's fraction) along the shares' running total, so any run of cars holds each colour near its share
+ *  (drawn by chance, the seed gave the car park eleven grey cars of 29 and five white). It still takes one number of
+ *  the random stream a car, so whatever is placed after keeps its place. */
+const paintDealer = () => {
+  const total = PAINTS.reduce((s, [w]) => s + w, 0);
+  let n = 0;
+  return (r: () => number) => {
+    r();
+    let x = ((0.5 + n++ * 0.6180339887) % 1) * total;
+    for (const [w, c] of PAINTS) if ((x -= w) <= 0) return c;
+    return PAINTS[0][1];
+  };
 };
 
 // ---- the road as stations
@@ -411,6 +423,7 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     return Math.max(ctx.heightAt(x, z), t ? t.level - o.sea : -Infinity);
   };
   const rand = rng(20250406);
+  const pickPaint = paintDealer();
 
   // -- the moving cars and the cyclist, worked out and written into the texture: the road's stations (rows 0 and 1)
   // and two rows a mover
@@ -686,7 +699,7 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
    * A car's material, the parked and the moving alike: its colours under the island's light (as `lit`: the cape's share
    * of the sky, the warm bounce) and, on the glossy faces, the clear coat's reflection (THE LOOK): Schlick's fresnel (4
    * per cent face on, up to the part's gloss at a graze) of what the reflected direction sees, the dome over the horizon
-   * (ctx.sky.at) and the ground under it (GROUND_SEEN), going with the sun as the bounce does (capeDaylight); the albedo
+   * (ctx.sky.at) and the ground under it (ROAD_SEEN, LAND_SEEN), going with the sun as the bounce does (capeDaylight); the albedo
    * under the coat less that share. Light added in the material, no pass of its own. Returns the light it adds.
    */
   const carLook = (m: THREE.MeshStandardNodeMaterial, paint: N, part: N): N => {
@@ -700,7 +713,8 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     const R: N = reflectVector;
     const dome: N = ctx.sky.at(vec3(R.x, max(R.y, 0.02), R.z));
     const sky: N = mix(vec3(dot(dome, vec3(0.2126, 0.7152, 0.0722))), dome, COAT_SAT);
-    const below: N = mix(vec3(...GROUND_SEEN), sky.mul(FAR_SHARE), smoothstep(-0.35, 0, R.y));
+    const ground: N = mix(vec3(...ROAD_SEEN), vec3(...LAND_SEEN), smoothstep(-0.45, -0.15, R.y));
+    const below: N = mix(ground, sky.mul(FAR_SHARE), smoothstep(-0.12, 0, R.y));
     const seen: N = mix(below, sky, smoothstep(-0.01, 0.03, R.y));
     m.colorNode = albedo.mul(float(1).sub(F));
     m.aoNode = float(SKY_SHARE);
