@@ -89,8 +89,9 @@ export function mountEnding(api: EndingApi) {
     asked = true;
     void import('./_wyoming-room-film')
       .then((m) => m.mountEndFilm(host, { W: window.innerWidth, H: window.innerHeight, dpr: Math.min(window.devicePixelRatio || 1, 2) }, api.foot!(), q))
-      .then((f) => { film = f; (window as any).__wyEndFilm = f; })
-      .catch((e) => console.warn('the ending film:', e));
+      // (checks: __wyEndFilmDone once the answer is in, the film fetched and decoded or none; until then __wyEndFilm is unset)
+      .then((f) => { film = f; (window as any).__wyEndFilm = f; (window as any).__wyEndFilmDone = true; })
+      .catch((e) => { (window as any).__wyEndFilmDone = true; console.warn('the ending film:', e); });
   };
   const atFoot = (): boolean => Math.abs(window.scrollY - lastTop()) <= 2;
   /** below the ground's last window (into the colophon) */

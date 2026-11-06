@@ -671,6 +671,7 @@ export async function mountEndFilm(host: HTMLElement, w: FilmWindow, foot: FootP
     ok = true;
   } catch (e) {
     failed = true; stat.error = String((e as Error)?.message ?? e); layer.remove();
+    (window as any).__wyEndFilmError = `${file.file}: ${stat.error}`;
     // a full-pixel film that did not come (the media host out of reach): the capped films
     if (file.full) { const q2 = new URLSearchParams(q); q2.set('filmfull', '0'); return mountEndFilm(host, w, foot, q2); }
     return null;
