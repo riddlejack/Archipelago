@@ -305,7 +305,7 @@ export async function surveyForest(cut: Cut, o: { skipNear?: boolean } = {}): Pr
       dims[k * 4 + 3] = dawnTop;
       // its leaf colour (by kind, seed and the height of its crown), and how far it stands above its neighbours
       const gx = (cut.heightAt(x + 3, z) - cut.heightAt(x - 3, z)) / 6, gz = (cut.heightAt(x, z + 3) - cut.heightAt(x, z - 3)) / 6;
-      const [r, g, b] = leafOf(conifer, seed, gy + 0.6 * hgt, 1 / Math.hypot(gx, 1, gz));
+      const [r, g, b] = leafOf(conifer, seed, gy + 0.6 * hgt, 1 / Math.hypot(gx, 1, gz), [x, z]);
       let ring = 0;
       for (let a = 0; a < 8; a++) ring += canopyAt(x + 5 * Math.cos(a * 0.7854), z + 5 * Math.sin(a * 0.7854));
       leaf[k * 4] = r; leaf[k * 4 + 1] = g; leaf[k * 4 + 2] = b; leaf[k * 4 + 3] = Math.max(-8, Math.min(12, hgt - ring / 8));

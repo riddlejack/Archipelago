@@ -35,14 +35,36 @@ export const HIS = {
 /** Four fields of smooth noise in one small tiling texture (32 cells across): a lookup in place of arithmetic.
  *  The island's materials ask for dozens of octaves a pixel; computed, they cost a 4000 px frame its rate. */
 let NOISE: ReturnType<typeof noiseTexture> | null = null;
+/** The noise texture's lattices (32 x 32 values a channel, the same seed and order), for its twin on the CPU. */
+let LATTICE: Float32Array[] | null = null;
+function lattices(): Float32Array[] {
+  if (LATTICE) return LATTICE;
+  let seed = 20250428;
+  const rnd = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+  LATTICE = [];
+  for (let ch = 0; ch < 4; ch++) {
+    const lat = new Float32Array(32 * 32);
+    for (let i = 0; i < lat.length; i++) lat[i] = rnd();
+    LATTICE.push(lat);
+  }
+  return LATTICE;
+}
+/** `Env.n`'s channel `ch` on the CPU at a point in noise cells: the value the texture holds there (it is drawn at the
+ *  texels' corners, sampled at their centres: half a texel, 1/32 of a cell, apart), to within its 8 bits. */
+export function noiseAt(ch: number, u: number, v: number): number {
+  const lat = lattices()[ch];
+  const fx = u - 1 / 32, fy = v - 1 / 32;
+  const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0;
+  const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+  const w = (k: number) => ((k % 32) + 32) % 32;
+  const a = lat[w(y0) * 32 + w(x0)], b = lat[w(y0) * 32 + w(x0 + 1)], c = lat[w(y0 + 1) * 32 + w(x0)], e = lat[w(y0 + 1) * 32 + w(x0 + 1)];
+  return (a + (b - a) * sx) * (1 - sy) + (c + (e - c) * sx) * sy;
+}
 function noiseTexture() {
   const cells = 32, up = 16, size = cells * up;
   const px = new Uint8Array(size * size * 4);
-  let seed = 20250428;
-  const rnd = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
   for (let ch = 0; ch < 4; ch++) {
-    const lat = new Float32Array(cells * cells);
-    for (let i = 0; i < lat.length; i++) lat[i] = rnd();
+    const lat = lattices()[ch];
     for (let y = 0; y < size; y++) {
       const fy = y / up, y0 = Math.floor(fy), ty = fy - y0, sy = ty * ty * (3 - 2 * ty);
       for (let x = 0; x < size; x++) {
@@ -206,7 +228,7 @@ export function createEnv(cut: Cut): Env {
   let domeAlt = NaN;
   let litShare: number[] = [];
   let domeScale = 1;
-  const GROUND_ALBEDO = [0.115, 0.14, 0.05];
+  const GROUND_ALBEDO = groundAlbedo();
   const domeLight = (alt: number) => {
     if (!dome) return;
     domeAlt = alt;
@@ -374,6 +396,69 @@ const FLUSH = { beech: [380, 720], larch: [520, 880], jitter: 120 } as const;
 const fr = (v: number) => v - Math.floor(v);
 const sstep = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
+/**
+ * The forest's colour by stand (`?forestTone=`; Jack, 9 October, the review of round three: "it might be cool if
+ * there was a little bit more color variation in the trees because they all are the same kind of uniform yellow
+ * color. We could make them a little bit darker green ... If some of them had a little bit more of a forest green",
+ * and "big chunks of sections ... a little bit of color variation might be nice"; docs/ideation/2026-10-09-islands-
+ * review-3c.verbatim.md:27-29). A mountain forest is a patchwork of stands, each of one age and make-up: an old
+ * beech stand low and sheltered is a week further into leaf and a deeper green than the young beech of the clearings
+ * and the upper slopes, which are still the bright yellow-green of a first flush; a stand with fir and spruce through
+ * it reads darker still. So a share of the slopes (`share`, by area) takes `DEEP`'s leaves in patches of about a
+ * hundred metres (two of the island's noise fields, 120 m and 43 m cells), its edge ragged crown by crown (`ragged`,
+ * by the crown's own seed): the light stays as it is, so the morning still gilds the sunlit faces of both.
+ * - `stands` (the default): the patches;
+ * - `deep`: every beech `DEEP_EVEN` of the way to DEEP, no patches;
+ * - `even`: every crown as it was (LEAF alone), to compare.
+ */
+export type ForestTone = 'stands' | 'deep' | 'even';
+export const FOREST_TONE: ForestTone = (() => {
+  const v = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('forestTone');
+  return v === 'deep' || v === 'even' ? v : 'stands';
+})();
+/** A stand's deeper leaves (linear albedo, as LEAF; the forest's cards and grown trees warm a broadleaf that is out
+ *  by CROWN_TINT, trees.ts, so this is the colour before that): beech a week on, a forest green; the spruce among it
+ *  a step deeper. */
+export const DEEP = { beech: [0.048, 0.138, 0.03], spruce: [0.054, 0.08, 0.04] } as const;
+const STANDS = { cells: [120, 43], weights: [0.65, 0.35], share: 0.4, edge: 0.06, ragged: 0.22 } as const;
+const DEEP_EVEN = 0.75;
+/** The stand field's value below which a crown is DEEP's, so that `share` of the slopes is (the two fields' sum,
+ *  measured over the lattice). */
+let STAND_CUT = NaN;
+function standCut(): number {
+  if (Number.isFinite(STAND_CUT)) return STAND_CUT;
+  const vals: number[] = [];
+  for (let i = 0; i < 160; i++) for (let j = 0; j < 160; j++) vals.push(standField(i * 37.3 + 3.1, j * 37.3 + 7.7));
+  vals.sort((a, b) => a - b);
+  return (STAND_CUT = vals[Math.floor(STANDS.share * vals.length)]);
+}
+const standField = (x: number, z: number) =>
+  STANDS.weights[0] * noiseAt(0, x / STANDS.cells[0], z / STANDS.cells[0]) + STANDS.weights[1] * noiseAt(3, x / STANDS.cells[1], z / STANDS.cells[1]);
+/** 0..1: how far a crown at world x, z (its seed 0..1 for the ragged edge) takes its stand's deeper leaves. */
+export function deepOf(x: number, z: number, seed: number): number {
+  if (FOREST_TONE === 'even') return 0;
+  if (FOREST_TONE === 'deep') return DEEP_EVEN;
+  const f = standField(x, z) + (fr(seed * 9.13 + 0.07) - 0.5) * STANDS.ragged;
+  return 1 - sstep(standCut() - STANDS.edge, standCut() + STANDS.edge, f);
+}
+/** deepOf as nodes (the island's noise texture, the same fields), for the canopy's sheet and the understory. */
+function deepNode(xz: any, seed: any) {
+  if (FOREST_TONE === 'even') return float(0);
+  if (FOREST_TONE === 'deep') return float(DEEP_EVEN);
+  const tex = (NOISE ??= noiseTexture());
+  const f = texture(tex, xz.div(STANDS.cells[0] * 32)).r.mul(STANDS.weights[0])
+    .add(texture(tex, xz.div(STANDS.cells[1] * 32)).a.mul(STANDS.weights[1]))
+    .add(fract(seed.mul(9.13).add(0.07)).sub(0.5).mul(STANDS.ragged));
+  return smoothstep(standCut() - STANDS.edge, standCut() + STANDS.edge, f).oneMinus();
+}
+/** The leaves' mean over the valley moves with the stands (`share` of the beech, about a quarter of the ground), so
+ *  the ground's bounce (Env, GROUND_ALBEDO) follows it. */
+export function groundAlbedo(): [number, number, number] {
+  const base = [0.115, 0.14, 0.05];
+  const k = FOREST_TONE === 'even' ? 0 : 0.25 * (FOREST_TONE === 'deep' ? DEEP_EVEN : STANDS.share);
+  return [0, 1, 2].map((c) => base[c] + k * (DEEP.beech[c] - LEAF.beech[c])) as [number, number, number];
+}
+
 /** Of the conifers, the share that are larch: a tenth on gentle ground, rising to nearly half on the steep rocky
  *  slopes (larch is the pioneer of steep limestone; the pointed trees lit yellow on the rock behind the church in
  *  the stack and in -003 are larch). `up`: the ground's facing, its y. Drawn, as the kinds are: nobody surveyed it. */
@@ -382,15 +467,18 @@ const larchShare = (up: number) => 0.1 + 0.36 * sstep(0.8, 0.55, up);
 /** A crown's leaf colour (linear albedo) from its kind, its seed (0..1, the survey's per-crown seed as the canopy's
  *  sheet carries it), its height above the lake and the facing of the ground it stands on (its y). The same rule as
  *  `leafNode`, for the cards and the near field. */
-export function leafOf(conifer: boolean, seed: number, y: number, up = 1): [number, number, number] {
+export function leafOf(conifer: boolean, seed: number, y: number, up = 1, xz?: readonly [number, number]): [number, number, number] {
   const L = LEAF;
   const out = [0, 0, 0];
   const larch = conifer && fr(seed * 2.03 + 0.41) < larchShare(up);
   const j = (seed - 0.5) * FLUSH.jitter;
+  // (its stand: `xz`, where the crown stands; without it, as LEAF has it)
+  const d = xz ? deepOf(xz[0], xz[1], seed) : 0;
   for (let c = 0; c < 3; c++) {
-    const beech = L.bare[c] + (L.beech[c] - L.bare[c]) * (1 - sstep(FLUSH.beech[0], FLUSH.beech[1], y + j));
+    const inLeaf = L.beech[c] + (DEEP.beech[c] - L.beech[c]) * d;
+    const beech = L.bare[c] + (inLeaf - L.bare[c]) * (1 - sstep(FLUSH.beech[0], FLUSH.beech[1], y + j));
     const lar = L.bare[c] + (L.larch[c] - L.bare[c]) * (1 - sstep(FLUSH.larch[0], FLUSH.larch[1], y + j));
-    out[c] = conifer ? (larch ? lar : L.spruce[c]) : beech;
+    out[c] = conifer ? (larch ? lar : L.spruce[c] + (DEEP.spruce[c] - L.spruce[c]) * d) : beech;
   }
   const dv = (fr(seed * 5.31 + 0.17) * 2 - 1) * SPREAD[0];
   const dr = (fr(seed * 3.17 + 0.61) * 2 - 1) * SPREAD[1];
@@ -401,13 +489,16 @@ export function leafOf(conifer: boolean, seed: number, y: number, up = 1): [numb
 
 /** `leafOf` as nodes: `beech` 0..1 (the canopy sheet's kind), `seed` 0..1, `y` metres above the lake, `up` the
  *  ground's facing, its y. */
-export function leafNode(beech: any, seed: any, y: any, up: any = float(1)) {
+export function leafNode(beech: any, seed: any, y: any, up: any = float(1), xz?: any) {
   const v3 = (c: readonly number[]) => vec3(c[0], c[1], c[2]);
   const j = seed.sub(0.5).mul(FLUSH.jitter);
-  const bee = mix(v3(LEAF.bare), v3(LEAF.beech), smoothstep(FLUSH.beech[0], FLUSH.beech[1], y.add(j)).oneMinus());
+  const d = xz ? deepNode(xz, seed) : float(0);
+  const inLeaf = FOREST_TONE === 'even' || !xz ? v3(LEAF.beech) : mix(v3(LEAF.beech), v3(DEEP.beech), d);
+  const spruce = FOREST_TONE === 'even' || !xz ? v3(LEAF.spruce) : mix(v3(LEAF.spruce), v3(DEEP.spruce), d);
+  const bee = mix(v3(LEAF.bare), inLeaf, smoothstep(FLUSH.beech[0], FLUSH.beech[1], y.add(j)).oneMinus());
   const lar = mix(v3(LEAF.bare), v3(LEAF.larch), smoothstep(FLUSH.larch[0], FLUSH.larch[1], y.add(j)).oneMinus());
   const isLarch = step(fract(seed.mul(2.03).add(0.41)), smoothstep(0.55, 0.8, up).oneMinus().mul(0.36).add(0.1));
-  const base = mix(mix(v3(LEAF.spruce), lar, isLarch), bee, beech);
+  const base = mix(mix(spruce, lar, isLarch), bee, beech);
   const dv = fract(seed.mul(5.31).add(0.17)).mul(2).sub(1).mul(SPREAD[0]);
   const dr = fract(seed.mul(3.17).add(0.61)).mul(2).sub(1).mul(SPREAD[1]);
   const db = fract(seed.mul(7.73).add(0.29)).mul(2).sub(1).mul(SPREAD[2]);

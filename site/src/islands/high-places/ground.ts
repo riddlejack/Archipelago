@@ -620,7 +620,7 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   const inSun = mix(plain, leafy, grassK);
   // (the stand's own leaves in deep shade, not the litter: FLOOR)
   const inShade = layer(shadeUnder.greaterThan(0), () => {
-    const understory = leafNode(cov.g, blot.a, p.y, normalWorld.y);
+    const understory = leafNode(cov.g, blot.a, p.y, normalWorld.y, p.xz);
     return env.foliage(understory, normalWorld, { ao: FLOOR.ao, sun: env.sunlit(p.xz).mul(FLOOR.sun), sheen: FLOOR.sheen });
   }, none);
   // (?probe=sun: R the sun's arrival here, G its facing, B the rock's share)
@@ -749,7 +749,7 @@ function canopyMaterial(cut: Cut, env: Env, inl: Inlay | null) {
     depthIn = mix(float(0.66), float(1.0), smoothstep(0.35, 0.9, cn.y));
     // each crown its own leaf colour, by kind, by its seed (the same seed the standing tree has, so a crown keeps
     // its colour through the fold) and by height (light.ts, leafNode); a leaf's grain over it
-    albedo = leafNode(ck.r, ck.g, p.y, gn.y).mul(mix(0.92, 1.06, leafN.b));
+    albedo = leafNode(ck.r, ck.g, p.y, gn.y, p.xz).mul(mix(0.92, 1.06, leafN.b));
     // how far under the stand's top this point of the crowns lies (the crowns' sheet against the hull)
     below = max(hullM.mul(1.05).sub(ck.b.mul(64.0)), 0.0);
   } else {
@@ -760,7 +760,7 @@ function canopyMaterial(cut: Cut, env: Env, inl: Inlay | null) {
     const slope = groundSlope.add(vec2(leafN.r.sub(0.5), leafN.g.sub(0.5)).mul(0.5));
     n = mix(vec3(slope.x, 1, slope.y).normalize(), vec3(0, 1, 0), 0.3).normalize();
     depthIn = mix(float(0.7), float(1.0), cell.b);
-    albedo = leafNode(kind, cell.a, p.y, gn.y).mul(mix(0.92, 1.06, leafN.b));
+    albedo = leafNode(kind, cell.a, p.y, gn.y, p.xz).mul(mix(0.92, 1.06, leafN.b));
     below = mix(float(0.0), float(5.0), cell.g);
   }
   const mat = new THREE.MeshBasicNodeMaterial();
