@@ -159,15 +159,26 @@ function westCarAt(T: number): number {
  *  metres round (forest.ts: a beech 3.2 + 0.3 hgt across, the fill's 15 % wider), so the corridor widens with the
  *  trees beside it, 4.5 m of deck and 6 to 8 m each side of it under a 20 to 30 m forest, as the photographs have
  *  it (the line a clear strip up the forest from the town; boughs reaching the handrails close to). */
-export function inFunicularClearing(e: number, n: number, hgt = 20): boolean {
+export function inFunicularClearing(e: number, n: number, hgt = 20, foot?: number): boolean {
   if (funicularMode() === 'off') return false;
   const [s, c] = lineOf(e, n);
   if (s < -14 || s > LINE.plan + 28) return false;
   const d = loopOffset(s);
   const m = 1.5 + 1.85 + 0.17 * Math.max(0, hgt);
   // (and round the top station, whose west wall stands 6 to 7 m off the axis: bergstation.ts)
-  return c > -d - STAIR.off - STAIR.width / 2 - m - (s > 445 ? 5.5 : 0) && c < d + 1.0 + m + (s > 440 ? 4 : 0);
+  if (c > -d - STAIR.off - STAIR.width / 2 - m - (s > 445 ? 5.5 : 0) && c < d + 1.0 + m + (s > 440 ? 4 : 0)) return true;
+  // Below the station on its east side the slope falls away steeply, and the beech standing 13 to 20 m off the
+  // axis there, their feet 25 m under its floor, carry their tops up to its walls' height: seen along the east wall
+  // from the slope their highest leaves hung in front of the cream wall with no tree under them (the slope hides the
+  // rest; the proxy's walk 3). None whose crown comes within EAST_CLEAR of that wall, from the open front to the
+  // north end, and whose top (given its foot's height) rises past 4 m under the floor: the lower crowns stay, trees
+  // on the slope under the station (?stationtrees=old as before).
+  return s > 438 && s < 496 && c > 0 && c < 6.3 + EAST_CLEAR + 1.85 + 0.17 * Math.max(0, hgt) && (foot === undefined || foot + hgt > 327) && !stationTreesOld();
 }
+/** how far off the top station's east wall (c 5.2 to 6.3 m) a crown keeps */
+const EAST_CLEAR = 8;
+let treesOld: boolean | null = null;
+const stationTreesOld = () => (treesOld ??= typeof location !== 'undefined' && new URLSearchParams(location.search).get('stationtrees') === 'old');
 
 const col = (hex: number) => new THREE.Color(hex);
 const C = {

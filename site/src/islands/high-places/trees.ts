@@ -208,7 +208,7 @@ export async function surveyForest(cut: Cut, o: { skipNear?: boolean } = {}): Pr
     if (planedAt(x, z) > 0.2) continue;
     if (o.skipNear && inNearField(e, nn)) continue;
     // (none over the Salzbergbahn's trestle, its stair or its stations: funicular.ts)
-    if (inFunicularClearing(e, nn, t[i * 7 + 3]) || inSummitClearing(e, nn, t[i * 7 + 3])) continue;
+    if (inFunicularClearing(e, nn, t[i * 7 + 3], cut.drawnAt(x, z)) || inSummitClearing(e, nn, t[i * 7 + 3])) continue;
     ids.push(i);
   }
   if (!ids.length) return null;
@@ -284,7 +284,7 @@ export async function surveyForest(cut: Cut, o: { skipNear?: boolean } = {}): Pr
       }
       if (bd < 3.0) continue;
       if (o.skipNear && inNearField(...cut.toMap(x, z))) continue;
-      if (inFunicularClearing(...cut.toMap(x, z), hgt) || inSummitClearing(...cut.toMap(x, z), hgt)) continue;
+      if (inFunicularClearing(...cut.toMap(x, z), hgt, cut.drawnAt(x, z)) || inSummitClearing(...cut.toMap(x, z), hgt)) continue;
       all.push({ x, z, hgt, conifer: best >= 0 ? all[best].conifer : hgt > 24, id, fill: true, seed: hash(id * 0.77 + 0.13), rad: 3 });
     }
   }
