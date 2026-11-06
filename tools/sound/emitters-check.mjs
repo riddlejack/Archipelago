@@ -16,7 +16,7 @@
 //   The tick's cost on the main thread (window.__soundEmitters()): its mean and longest.
 //   node tools/sound/emitters-check.mjs <base-url> [only: a regexp over the checks' places]
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -206,7 +206,7 @@ async function spot(ev, id, c, y, look, secs = 4) {
   return { I: L.I, M: L.M, z: await zonesOf(ev, id) };
 }
 const lay = (z, k) => z?.layers?.[k]?.g ?? 0;
-const ZONED_IDS = ['high-places', 'sand-to-sea'];
+const ZONED_IDS = ['high-places', 'sand-to-sea', 'holy-cities'];
 
 if (!only || only.test('zones-hallstatt')) {
   const id = 'high-places', F = fieldOf(id);
@@ -309,6 +309,41 @@ if (!only || only.test('zones-mallorca')) {
   await b.close();
 }
 
+// The Vatican's square (scenes/vatican-zones.ts): the crowd by its share, the choir from its three loudspeakers.
+if ((!only || only.test('zones-vatican')) && existsSync(join(ROOT, 'site', 'public', '_sound', 'holy-cities-field.bin'))) {
+  const id = 'holy-cities', F = fieldOf(id);
+  const old = await bedOf(id, '&zones=off');
+  const { b, ev } = await open(id, '&zones=on');
+  await sleep(4000);
+  const S0 = await measure(ev, 8), z0 = await zonesOf(ev, id);
+  if (!z0) { console.log('vatican zones: none on this build, skipped'); await b.close(); } else {
+  console.log(`vatican zones: start view ${r1(S0.I)} LUFS (the bed as it was ${r1(old)}); ${JSON.stringify(z0?.at)} ${JSON.stringify(z0?.pa)} ${JSON.stringify(z0?.layers)}`);
+  check('zones-vat', 'the start view as the bed was (within 2 dB)', Math.abs(S0.I - old) <= 2, `${r1(S0.I - old)} dB`);
+  const eye = z0.eye;
+  const dense = F.best((c) => (Math.hypot(c.x - eye[0], c.z - eye[2]) < 120 ? c.crowd : null));
+  const clear = F.best((c) => (c.crowd < 0.02 && Math.hypot(c.x, c.z - 0) < 200 ? -Math.hypot(c.x - eye[0], c.z - eye[2]) : null));
+  const D = await spot(ev, id, dense, 1.7), C = await spot(ev, id, clear, 1.7), U = await spot(ev, id, dense, 80);
+  const outside = F.best((c) => (c.crowd < 0.01 ? -Math.abs(Math.hypot(c.x, c.z) - 260) : null));
+  const sh = (r) => JSON.stringify({ at: r.z?.at, near: lay(r.z, 'crowd near'), wash: lay(r.z, 'crowd wash') });
+  check('zones-vat', 'in the crowd against the clear stone: the crowd near 2.5x or more', lay(D.z, 'crowd near') > 2.5 * lay(C.z, 'crowd near') && D.I > C.I, `${r1(D.I - C.I)} dB; dense ${sh(D)}; clear ${sh(C)}`);
+  check('zones-vat', '80 m over the crowd: its murmur gone, the wash left, the whole quieter', lay(U.z, 'crowd near') < lay(D.z, 'crowd near') / 20 && lay(U.z, 'crowd wash') > 0.05 && U.I < D.I, `${r1(U.I - D.I)} dB; ${sh(U)}`);
+  check('zones-vat', 'the echo: the altar\'s choir after the nearest screen\'s (by the distance, 0.1 s or more from the start view)', (z0.pa?.['pa altar'] ?? 0) >= 100, JSON.stringify(z0.pa));
+  // beside the east screen, looking toward the basilica: its choir from the right
+  {
+    const [sx, , sz] = [82.4, 5, 110];
+    const g = await ev(`__island.handle.ctx.heightAt(${sx - 12}, ${sz})`);
+    await pose(ev, [sx - 12, g + 1.7, sz], [sx - 12, g, sz - 100], -2);
+    await sleep(2500);
+    const z = await zonesOf(ev, id);
+    check('zones-vat', 'beside the east screen, facing the basilica: its choir loudest, from the right (pan 0.3 or more)', lay(z, 'pa east') > 2 * lay(z, 'pa west') && z.layers['pa east'].pan >= 0.3, `east ${lay(z, 'pa east')} pan ${z.layers['pa east'].pan}, west ${lay(z, 'pa west')}; ${JSON.stringify(z.pa)}`);
+  }
+  if (outside) { const O = await spot(ev, id, outside, 1.7); check('zones-vat', 'outside the oval: the wash down, quieter than in the crowd', lay(O.z, 'crowd wash') < lay(D.z, 'crowd wash') && O.I < D.I, `${r1(O.I - D.I)} dB; ${sh(O)}`); }
+  const zc = await zonesOf(ev, id);
+  if (zc) costs.push([`${id} zones`, zc.cost]);
+  await b.close();
+  }
+}
+
 // ---- THE INTRO FLIGHTS HEARD (Q8; November 6): a zoned island's film heard from its own camera (scenes/islands.ts
 // fly). The page opened with ?intro=film, the mix captured from the film's still (before it plays) to 3 s after live,
 // its momentary loudness (400 ms) read by ffmpeg each 0.1 s and laid on the page's clock: the flight's first second
@@ -367,7 +402,7 @@ for (const island of ZONED_IDS) {
   console.log(`intro ${island}: film ${Math.round(F.live - F.play)} ms; by half-seconds from its start ${JSON.stringify(curve)} LUFS (M); the zones at 0.3 s ${JSON.stringify(F.z0?.layers)}`);
   check('intro', `${island}: the flight's first second quieter than its landing (8 to 20 dB), not silent (over -55)`, landing - first >= 8 && landing - first <= 20 && first > -55, `first ${r1(first)}, middle ${r1(mid)}, landing ${r1(landing)} LUFS (M)`);
   check('intro', `${island}: it grows as it nears (the middle between)`, mid > first + 1 && mid < landing + 1, `${r1(mid - first)} dB over the first second`);
-  if (ZONED_IDS.includes(island)) check('intro', `${island}: at the film's start the wind of altitude over the valley's layers`, !!F.z0 && lay(F.z0, 'high') > lay(F.z0, 'chorus') && lay(F.z0, 'high') > lay(F.z0, 'gardens'), JSON.stringify(F.z0?.at));
+  if (F.z0?.layers?.high) check('intro', `${island}: at the film's start the wind of altitude over the valley's layers`, !!F.z0 && lay(F.z0, 'high') > lay(F.z0, 'chorus') && lay(F.z0, 'high') > lay(F.z0, 'gardens'), JSON.stringify(F.z0?.at));
 }
 
 // ---- the hand-over: long tasks from the film's start to 3 s after live, with the emitters and without

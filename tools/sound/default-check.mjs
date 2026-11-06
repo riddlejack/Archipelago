@@ -443,7 +443,7 @@ const PLACES = [
   { ...ISLAND('abisko'), team: true },
   { ...ISLAND('high-places'), recordings: true, pose: true, debug: '__soundZones' },
   { ...ISLAND('australia') },
-  { ...ISLAND('holy-cities'), recordings: true },
+  { ...ISLAND('holy-cities'), recordings: true, pose: true, debug: '__soundZones' },
   { ...ISLAND('wyoming'), recordings: true, settle: 4000 },
   { name: 'room abisko', url: '/photography/abisko/', team: true, whiteout: true, at: [['the night', null, null, 'quiet'], ['the day', '#day', 1.2, 'bed']] },
   // Meteora's part plays the monks' chant over its photographs (November 6): the label 0.6 of a screen above the middle
