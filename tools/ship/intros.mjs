@@ -36,6 +36,14 @@ export const INTROS = {
 /** An island's keys in order: his start, any `via`, his end. */
 export const keysOf = (c) => [c.from, ...(c.via ?? []), c.to];
 
+/** THE DETAIL a flight is drawn at (November 6; Jack, November 5, on his 1080p monitor: "the bushes just look like
+ *  they're made of a different material entirely"): the live island's own, at the top of its detail rungs (governor.ts
+ *  THE DETAIL RUNGS: what an idle Mac's island climbs to; its shadow maps, its antialias), so the film hands over to
+ *  the island it shows. Until then max detail (detail.ts, flight-capture.mjs's default): every plant chosen as if the
+ *  picture were several times as tall and SMAA in place of MSAA, which drew Mallorca's maquis as a dark speckle without
+ *  its flowering shrubs and agaves, and made the films' foliage noise the encoder smeared. */
+const DETAIL = ['--detail', 'live', '--extra', '&detailrung=2'];
+
 /** The masters: their window (CSS px at 2: device px are twice) and the buckets they are cut into. */
 const MASTERS = [
   { name: 'm1', window: '3840x1440', buckets: '16,20,27' },
@@ -72,7 +80,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
       const made = join(out, 'meta.json'), was = existsSync(made) ? JSON.parse(readFileSync(made, 'utf8')) : null;
       if (!encodeOnly && !argv.includes('--again') && was?.films?.length && was.keys?.map((k) => k.line).join('|') === keysOf(c).join('|')) { console.log(`${id} ${m.name} at ${fps} fps: kept`); continue; }
       const args = ['tools/ship/flight-capture.mjs', '--base', base, '--island', id, ...keysOf(c).flatMap((k) => ['--key', k]), '--secs', String(c.secs), '--ramp', '0.3',
-        '--window', m.window, '--dpr', '2', '--fps', fps, '--warm', '3', '--sheet', '16', '--cols', '4', '--encode', 'renditions', '--buckets', m.buckets, '--name', 'intro', '--keep', '--out', out, ...(encodeOnly ? ['--no-capture'] : [])];
+        '--window', m.window, '--dpr', '2', '--fps', fps, '--warm', '3', '--sheet', '16', '--cols', '4', '--encode', 'renditions', '--buckets', m.buckets, '--name', 'intro', '--keep', '--out', out, ...DETAIL, ...(encodeOnly ? ['--no-capture'] : [])];
       console.log(`${id} ${m.name} at ${fps} fps`);
       const r = spawnSync('node', args, { cwd: ROOT, stdio: 'inherit' });
       if (r.status !== 0) { console.error(`${id} ${m.name} ${fps}: failed`); process.exit(1); }

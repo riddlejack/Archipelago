@@ -271,7 +271,8 @@ const BUCKETS = { 16: 16 / 9, 20: 2, 27: 8 / 3, 40: 4 };
 // (November 5, speed: HEVC at 1080 too, for 16:9 and 8:3, so a 1080p laptop with a hardware HEVC decoder takes 2 or 3.1
 // million pixels a frame instead of 3.7 or 5.5, and the ladder's lightest rung (intro-films.ts filmLadder) is a third the
 // bytes of H.264's; made for the six islands of October 30 from their 8:3 2880 renditions by
-// Portfolio/builds/speed-2026-11-05/tiers/encode-1080.sh)
+// Portfolio/builds/speed-2026-11-05/tiers/encode-1080.sh, a CRF 31 film encoded again at 31, smeared: since November 6
+// from the frames, as every rendition)
 const RENDITIONS = [
   ['hevc', 16, 2880], ['hevc', 16, 2160], ['hevc', 16, 1440], ['hevc', 16, 1080], ['avc', 16, 2160], ['avc', 16, 1440], ['avc', 16, 1080],
   // (20, 2:1, H.264 only: a 4K screen's window with the browser's bar is 1.87 to 1.98, past 16:9, and H.264's 8:3 stops at
@@ -328,7 +329,17 @@ function encode(meta) {
     // (CRF 31 and 26: at 26 and 23 the 4 s flight's 2880-high film was 25.7 MB, 51 Mbit/s, too heavy to come before the
     // island does. The last END_N frames, the one held at the hand-over and its two before, at QP END_Q: a longer zone
     // cost 8 MB at 5K, the sea moving in every frame of it)
+    // ONE TO ONE (November 6; Jack, November 5, on his 1080p monitor at 1x: "the video itself ... Certainly lower
+    // resolution ... looks somehow worse than the actual world itself"): the renditions 1440 high and under are what a 1x
+    // screen shows at about a film pixel a screen pixel (a 1080p window takes the 8:3 1080 at 0.9x, a 1440p one the 1440),
+    // where CRF 31's smear is a screen pixel wide, not half of one as at 2x. They are made at ONE_X: HEVC 22 at 1080 and
+    // under, 24 at 1440; H.264 21 and 22. Measured on Mallorca's 8:3 1080 from its frames (VMAF at the film's own size,
+    // against the same frames unencoded): HEVC CRF 31 85 (3.1 MB), 26 94 (7.0), 24 96 (9.7), 22 97.5 (13.3); H.264 26 87
+    // (6.2), 22 94 (11.2), 20 96 (15.1). The 2x tiers stay at --hevc-crf and --avc-crf: at 28 the 16:9 2880 is 26 MB
+    // (VMAF 89; 31's 83 at 14 MB), which a 100 Mbit/s link brings too late to play (page/intro.ts SLOW LINKS).
     const hc = Number(opt('hevc-crf', 31)), ac = Number(opt('avc-crf', 26));
+    const ONE_X = { hevc: [22, 24], avc: [21, 22] };
+    const crfOf = (codec, h) => (h > 1440 ? (codec === 'hevc' ? hc : ac) : ONE_X[codec][h <= 1080 ? 0 : 1]);
     const n = meta.frames.length, END_N = Math.min(n, 3), END_Q = 22;
     const zone = `zones=${n - END_N},${n - 1},q=${END_Q}`;
     const buckets = opt('buckets', '16,21,32').split(',').map(Number);
@@ -340,10 +351,21 @@ function encode(meta) {
       if (codec === 'avc' && !avcFits(w, h, meta.fps)) continue;
       const cw = even(Hd * a), x0 = even((Wd - cw) / 2);
       const crop = `crop=${cw}:${Hd}:${x0}:0,`;
-      const args = codec === 'hevc' ? hevc(w, h, hc) : avc(w, h, ac);
+      const args = codec === 'hevc' ? hevc(w, h, crfOf(codec, h)) : avc(w, h, crfOf(codec, h));
       args[1] = crop + args[1];
       if (codec === 'hevc') { const i = args.indexOf('-x265-params'); args[i + 1] += `:${zone}`; } else args.push('-x264-params', zone);
-      run(`${NAME}-${codec}-${b}-${h}-${meta.fps}.mp4`, args, codec, w, h);
+      const file = `${NAME}-${codec}-${b}-${h}-${meta.fps}.mp4`;
+      run(file, args, codec, w, h);
+      // (a ONE_X rendition over Pages' 25 MiB is made again 2 CRF higher until it is not: one over would be passed over
+      // for a lighter one where no media host serves it, lib/media.ts)
+      for (let crf = crfOf(codec, h) + 2; h <= 1440 && files[files.length - 1].bytes > 25 * 2 ** 20 && crf <= crfOf(codec, h) + 8; crf += 2) {
+        files.pop();
+        const again = codec === 'hevc' ? hevc(w, h, crf) : avc(w, h, crf);
+        again[1] = crop + again[1];
+        if (codec === 'hevc') { const i = again.indexOf('-x265-params'); again[i + 1] += `:${zone}`; } else again.push('-x264-params', zone);
+        console.log(`${file}: over 25 MiB, at CRF ${crf}`);
+        run(file, again, codec, w, h);
+      }
       Object.assign(files[files.length - 1], { bucket: b, aspect: Math.round(a * 1e4) / 1e4, fps: meta.fps });
     }
   }
