@@ -36,6 +36,7 @@ import { build as buildHeath, standCover } from './heath';
 import { CLOSED_FROM } from './heath/field';
 import { build as buildGull } from './gull';
 import { build as buildLookout, footprint as lookoutFootprint } from './lookout';
+import { buildVisit } from './lookout-visit';
 import { water } from './water';
 import { makeShore, makeSwashLines, sandRelief, wetSandMask, makeSandShade, farSand, SAND_R3, WET_OFF, makeWetness, lowSand, GRAZE_TILE, GRAZE_CONTRAST, GRAZE_RELIEF, SAND017, makeSubmerged } from './sand';
 
@@ -536,6 +537,8 @@ const def: IslandDef = {
     fillStand(ctx);
     // (November 6) the boardwalk, its bays, the steps and the people on them (lookout.ts); the heath above kept off them
     await buildLookout(ctx);
+    // (November 6) the way up to where he stood: the label, the warm boards, the visit (lookout-visit.ts)
+    buildVisit(ctx);
     await buildGull(ctx);
     // (round seven) the scanned rock of the stacks and of the cliff, each laid in a worker while the rest mounted
     // (stacks/kit.ts, cliff/kit.ts)
