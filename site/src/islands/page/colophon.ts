@@ -804,6 +804,24 @@ export const COLOPHON: Group[] = [
         licenceUrl: CC0,
         changes: 'The open wind, heard from high over the island: 40 s cut from it, high-passed and looped.',
       },
+      // The island by where the eye is (site/src/sound/scenes/wyoming-zones.ts; November 6, 2026), logged in
+      // site/public/_sound/CREDITS.md: the grasshoppers in the sage and a raven far off.
+      {
+        work: 'Grasshopper wing snaps clicks KAMLOOPS 100824.flac and Grasshopper wing clicks snaps hot BADLANDS AB 190818.flac',
+        workUrl: 'https://freesound.org/s/573934/',
+        by: 'TRP',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'A grasshopper flying up out of the sage now and then, near the eye: nine flights and snaps cut from the two (the second, https://freesound.org/s/573935/), high-passed.',
+      },
+      {
+        work: 'Common Raven - Yellowstone National Park',
+        workUrl: 'https://freesound.org/s/519591/',
+        by: 'Nivatius',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'A raven\'s croak far off every minute or few: four cut from it, high-passed.',
+      },
       // The riders' and the elk's sounds (site/src/sound/scenes/wyoming-emitters.ts; November 5, 2026), logged in
       // site/public/_sound/CREDITS.md: three Freesound recordings and three of Yellowstone's (public domain).
       {

@@ -40,6 +40,9 @@ const ISLANDS = {
   australia: { cell: 4, water: 'engine', canopy: [], canopyFrom: { minH: 25, maxSlope: 0.8 }, crowd: ['australia tourists (low)'], reach: 12, reach2: 12, drop: 15, mark: 1.5,
     places: { stacks: [['australia stacks'], 'clusters'] } },
   'holy-cities': { cell: 2, water: null, canopy: [], crowd: ['crowd.chairs.shadow', 'crowd'], reach: 8, reach2: 8, drop: 99, mark: 0.8 },
+  // Wyoming: its river, sage and trees are the bend's own field (wyoming_field.py, scenes/wyoming-zones.ts reads it);
+  // this one is the cut's lattice, its bluffs' brinks and the intro's flight
+  wyoming: { cell: 8, water: null, canopy: [], crowd: [], reach: 16, reach2: 16, drop: 12, mark: 2 },
 };
 
 const [base, ...asked] = process.argv.slice(2);
@@ -190,7 +193,7 @@ function marks(pts, F, rad) {
 
 for (const id of ids) {
   const cfg = ISLANDS[id];
-  if (!cfg) { console.warn(`${id}: no field (Wyoming has its own: wyoming_field.py)`); continue; }
+  if (!cfg) { console.warn(`${id}: no field`); continue; }
   const b = await launch({ width: 1440, height: 900, dpr: 1, prefix: 'field-', args: ['--mute-audio'] });
   const { page } = b;
   await page.send('Runtime.enable');

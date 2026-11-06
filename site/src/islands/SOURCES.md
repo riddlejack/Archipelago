@@ -256,3 +256,9 @@ Logged with the cuts in `site/public/_sound/CREDITS.md`.
 
 - Hallstatt: "Birds_at_Dawn_Central-Europe-Springtime" by kyuke (https://freesound.org/s/740989/), CC0 1.0: the dawn chorus in the trees and from the shores, in place of "Lake_Ambience_Forest_XY90" (a June afternoon whose leaves moved all through it). The bells ("civenna bell.wav", above) now strike each hour the island's morning passes, as many strokes as the hour.
 - Mallorca: the gulls' calls, from herring gulls (the yellow-legged gull's nearest kin; none of the yellow-legged under an open licence was found): "Herring Gull passing over roof" by genghisattenborough (https://freesound.org/s/744592/), "Herring Gull 1.wav" (https://freesound.org/s/538016/) and "Herring Gull 2.wav" (https://freesound.org/s/538015/) by Canardo55, all CC0 1.0; their wingbeats from "ravenflyby.aif" by JamesOC (https://freesound.org/s/86883/), CC0 1.0 (the Australia room's cut). Under the water, the reef's crackle is synthesized (no recording).
+## Wyoming island, the sound by where the eye is (appended by the sound-islands-b thread, November 6, 2026)
+
+On by default (`site/src/sound/scenes/wyoming-zones.ts`: the five recordings above from where they are, over the bend's field and `site/public/_sound/wyoming-field.bin`; `?zones=off` plays them as before, `?raven=0` leaves the raven out). Logged with the cuts in `site/public/_sound/CREDITS.md`.
+
+- "Grasshopper wing snaps clicks KAMLOOPS 100824.flac" (https://freesound.org/s/573934/) and "Grasshopper wing clicks snaps hot BADLANDS AB 190818.flac" (https://freesound.org/s/573935/) by TRP, CC0 1.0: a grasshopper flying up out of the sage near the eye. Nine takes cut, high-passed at 1.5 kHz.
+- "Common Raven - Yellowstone National Park" by Nivatius (https://freesound.org/s/519591/), CC0 1.0: a raven's croak far off now and then. Four takes cut, high-passed at 250 Hz.
