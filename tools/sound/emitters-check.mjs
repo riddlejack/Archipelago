@@ -82,8 +82,8 @@ async function measure(ev, s) {
 const median = (a) => { const s = a.filter(Number.isFinite).sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : -Infinity; };
 const look = (x, z, tx, tz) => (Math.atan2(-(tx - x), -(tz - z)) * 180) / Math.PI;
 const pose = (ev, eye, at, pitch = -5) => ev(`window.__island.handle.setPose(${JSON.stringify({ eye, heading: look(eye[0], eye[2], at[0], at[2]), pitch })})`);
-async function bedOf(island) {
-  const { b, ev } = await open(island, '&emitters=off');
+async function bedOf(island, extra = '') {
+  const { b, ev } = await open(island, '&emitters=off' + extra);
   await sleep(4000);
   const L = await measure(ev, 8);
   await b.close();
@@ -185,7 +185,7 @@ if (!only || only.test('wyoming')) {
 }
 
 // ---- THE ZONES (November 6, 2026; scenes/zones.ts and each island's <island>-zones.ts): each island's bed laid by where
-// the eye is (?zones=on). Its start view against the bed as it was (the default, within 2 dB: default-check holds it to -34..-23);
+// the eye is (the default; ?zones=off the bed as it was). Its start view against the bed as it was (within 2 dB: default-check holds it to -34..-23);
 // then the eye put in each zone (the spots found in the island's own field, site/public/_sound/<island>-field.bin) and
 // the bed measured there (emitters off), and each layer's level read (window.__soundZones()).
 const fieldOf = (id) => {
@@ -206,12 +206,13 @@ async function spot(ev, id, c, y, look, secs = 4) {
   return { I: L.I, M: L.M, z: await zonesOf(ev, id) };
 }
 const lay = (z, k) => z?.layers?.[k]?.g ?? 0;
+const ZONED_IDS = ['high-places'];
 
 if (!only || only.test('zones-hallstatt')) {
   const id = 'high-places', F = fieldOf(id);
-  // (the zones are opt-in, ?zones=on, until they pass; the bed as it was is the default)
-  const old = await bedOf(id);
-  const { b, ev } = await open(id, '&emitters=off&zones=on');
+  // (the bed as it was: ?zones=off)
+  const old = await bedOf(id, '&zones=off');
+  const { b, ev } = await open(id, '&emitters=off');
   await sleep(4000);
   const S0 = await measure(ev, 8), z0 = await zonesOf(ev, id);
   console.log(`hallstatt zones: start view ${r1(S0.I)} LUFS (the bed as it was ${r1(old)}); ${JSON.stringify(z0?.at)}`);
@@ -259,6 +260,67 @@ if (!only || only.test('zones-hallstatt')) {
   const zc = await zonesOf(ev, id);
   if (zc) costs.push([`${id} zones`, zc.cost]);
   await b.close();
+}
+
+// ---- THE INTRO FLIGHTS HEARD (Q8; November 6): a zoned island's film heard from its own camera (scenes/islands.ts
+// fly). The page opened with ?intro=film, the mix captured from the film's still (before it plays) to 3 s after live,
+// its momentary loudness (400 ms) read by ffmpeg each 0.1 s and laid on the page's clock: the flight's first second
+// against its landing (the last second of the film and the first after it). Jack, November 5: "farther away from the
+// location, so ... the noise is quieter and it gets progressively louder ... it shouldn't start out completely dead
+// silent". And the zones' layers at the film's start: the wind of altitude over the valley's.
+async function flight(island, extra = '') {
+  const b = await launch({ width: 1440, height: 900, dpr: 1, prefix: 'emitters-', args: ['--mute-audio', '--autoplay-policy=no-user-gesture-required'] });
+  const { page } = b;
+  await page.send('Runtime.enable');
+  await page.send('Page.enable');
+  await page.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('islands-explainer-seen', '1') } catch (e) {}
+window.__phases = []; document.addEventListener('readystatechange', () => { if (window.__watching) return; window.__watching = true;
+  new MutationObserver(() => { const h = document.documentElement; window.__phases.push([performance.now(), h.dataset.intro ?? '', 'live' in h.dataset]);
+    if (h.dataset.intro === 'play' && !window.__z0) setTimeout(() => { window.__z0 = window.__soundZones && window.__soundZones()[${JSON.stringify(island)}]; }, 300); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-intro', 'data-live'] }); });` });
+  const ev = (x) => page.ev(x);
+  await page.send('Page.navigate', { url: `${base}/lab/islands/?island=${island}&intro=film${extra}` });
+  const t = Date.now();
+  // the film's still, the sound running: capture from here
+  while (Date.now() - t < 120000 && (await ev(`!!window.__sound && window.__sound.state().ctx === 'running' && (document.documentElement.dataset.intro === 'still' || document.documentElement.dataset.intro === 'play')`)) !== true) await sleep(100);
+  await ev(`(() => { const m = window.__sound.mix(), c = m.ctx;
+    const sp = c.createScriptProcessor(4096, 2, 2), z = c.createGain(); z.gain.value = 0;
+    window.__cap = { L: [], R: [], t0: performance.now(), sr: c.sampleRate, sp };
+    sp.onaudioprocess = (e) => { window.__cap.L.push(new Float32Array(e.inputBuffer.getChannelData(0))); window.__cap.R.push(new Float32Array(e.inputBuffer.getChannelData(1))); };
+    m.out.connect(sp); sp.connect(z).connect(c.destination); })()`);
+  const t1 = Date.now();
+  while (Date.now() - t1 < 60000 && (await ev(`'live' in document.documentElement.dataset`)) !== true) await sleep(200);
+  await sleep(3000);
+  const r = await ev(`(() => { const C = window.__cap; C.sp.onaudioprocess = null; try { window.__sound.mix().out.disconnect(C.sp); } catch (e) {}
+    let n = 0; for (const a of C.L) n += a.length;
+    const pcm = new Int16Array(n * 2); let k = 0;
+    for (let i = 0; i < C.L.length; i++) for (let j = 0; j < C.L[i].length; j++) { pcm[k++] = Math.max(-1, Math.min(1, C.L[i][j])) * 32767; pcm[k++] = Math.max(-1, Math.min(1, C.R[i][j])) * 32767; }
+    const bytes = new Uint8Array(pcm.buffer); let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    const play = window.__phases.find((p) => p[1] === 'play'), live = window.__phases.find((p) => p[2]);
+    return { sr: C.sr, b64: btoa(bin), t0: C.t0, play: play ? play[0] : null, live: live ? live[0] : null, z0: window.__z0 ?? null }; })()`);
+  await b.close();
+  const f = join(work, `flight-${caps++}.wav`);
+  writeFileSync(f, wav(Buffer.from(r.b64, 'base64'), r.sr));
+  const out = spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-loglevel', 'verbose', '-i', f, '-af', 'ebur128=framelog=verbose', '-f', 'null', '-'], { encoding: 'utf8', maxBuffer: 1 << 26 }).stderr;
+  if (process.env.KEEP_FLIGHT) writeFileSync(join(process.env.KEEP_FLIGHT, `flight-${island}${extra.replace(/[^a-z0-9]+/gi, '-')}.wav`), readFileSync(f));
+  rmSync(f, { force: true });
+  const num = (x) => (x === '-inf' ? -70 : Math.max(-70, Number(x)));
+  // momentary loudness by the page's clock (ms)
+  const Ms = [...out.matchAll(/t:\s*([\d.]+)\s+TARGET:[^M]*M:\s*(-?[\d.]+|-inf)/g)].map((m) => [r.t0 + Number(m[1]) * 1000 - 200, num(m[2])]);
+  const over = (a, z) => { const v = Ms.filter(([t]) => t >= a && t < z).map(([, m]) => 10 ** (m / 10)); return v.length ? 10 * Math.log10(v.reduce((x, y) => x + y, 0) / v.length) : -70; };
+  return { ...r, Ms, over };
+}
+for (const island of ['high-places']) {
+  if (only && !only.test(`intro-${island}`)) continue;
+  const F = await flight(island);
+  if (F.play == null || F.live == null) { check('intro', `${island}: the film played`, false, JSON.stringify({ play: F.play, live: F.live })); continue; }
+  const first = F.over(F.play + 200, F.play + 1200), landing = F.over(F.live - 1000, F.live + 1000), mid = F.over(F.play + 1500, F.play + 2500);
+  const curve = []; for (let a = F.play; a < F.live + 2000; a += 500) curve.push(Math.round(F.over(a, a + 500)));
+  console.log(`intro ${island}: film ${Math.round(F.live - F.play)} ms; by half-seconds from its start ${JSON.stringify(curve)} LUFS (M); the zones at 0.3 s ${JSON.stringify(F.z0?.layers)}`);
+  check('intro', `${island}: the flight's first second quieter than its landing (8 to 20 dB), not silent (over -55)`, landing - first >= 8 && landing - first <= 20 && first > -55, `first ${r1(first)}, middle ${r1(mid)}, landing ${r1(landing)} LUFS (M)`);
+  check('intro', `${island}: it grows as it nears (the middle between)`, mid > first + 1 && mid < landing + 1, `${r1(mid - first)} dB over the first second`);
+  if (ZONED_IDS.includes(island)) check('intro', `${island}: at the film's start the wind of altitude over the valley's layers`, !!F.z0 && lay(F.z0, 'high') > lay(F.z0, 'chorus') && lay(F.z0, 'high') > lay(F.z0, 'gardens'), JSON.stringify(F.z0?.at));
 }
 
 // ---- the hand-over: long tasks from the film's start to 3 s after live, with the emitters and without

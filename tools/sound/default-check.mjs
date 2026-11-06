@@ -439,7 +439,7 @@ const ISLAND = (id) => ({ name: `island ${id}`, url: `/lab/islands/?island=${id}
 const PLACES = [
   { ...ISLAND('sand-to-sea'), recordings: true },
   { ...ISLAND('abisko'), team: true },
-  { ...ISLAND('high-places'), recordings: true },
+  { ...ISLAND('high-places'), recordings: true, pose: true, debug: '__soundZones' },
   { ...ISLAND('australia') },
   { ...ISLAND('holy-cities'), recordings: true },
   { ...ISLAND('wyoming'), recordings: true, settle: 4000 },
@@ -459,10 +459,14 @@ for (const p of PLACES) {
   check(p.name, 'speaker shows on, no switch in the address', (await speakerOn()) === 'true');
   const s0 = await state(), n0 = await fetched();
   check(p.name, 'before a gesture: made when idle, suspended' + (p.recordings ? ', its recordings fetched' : ''), s0 && s0.ctx === 'suspended' && (!p.recordings || n0 > 0), JSON.stringify({ ctx: s0 && s0.ctx, fetched: n0 }));
+  // (a zoned island is heard from where the eye is, and the scroll moves the island's camera: it goes back to the
+  // start view after, so the start view is what is measured)
+  const pose0 = p.pose ? await ev(`window.__island.handle.pose()`) : null;
   await scroll(H * 0.6);
   await sleep(1200);
   check(p.name, 'a scroll does not start it (the browsers do not count one)', ((await state()) || {}).ctx === 'suspended');
   await ev('scrollTo(0, 0)');
+  if (pose0) await ev(`window.__island.handle.setPose(${JSON.stringify(pose0)})`);
   await sleep(600);
   const [x, y] = await neutral();
   await click(x, y);
