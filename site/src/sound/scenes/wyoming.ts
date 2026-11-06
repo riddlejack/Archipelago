@@ -82,11 +82,18 @@ export interface WyomingSet { files: Partial<Record<WyomingLayer, string>>; gain
  *  from the river) from -43 to the other islands' -29 LUFS; the open wind from high up (`high`) is 3.5 dB up (0.2 to
  *  0.3) so that zoomed all the way out, where it is the only layer, it is level with that too. Round three's flight
  *  through the island then runs -29 (zoomed out, the sage, the cottonwoods) to -24 on the bank and -22 standing in
- *  the river: the river still the loudest close to, as picked. */
+ *  the river: the river still the loudest close to, as picked.
+ *  November 5, evening (Jack: "there actually might be crickets playing in the audio, which doesn't make sense because
+ *  I don't think the crickets are really going, especially that loud during the day"): there were. The sage's
+ *  recording, a Nebraska morning, carries insects' chirping and buzz (3.3 to 7.2 kHz, a steady band under the
+ *  meadowlarks), and the island is an August afternoon (16:41) and the room daytime to its sunset by the fire, with no
+ *  night on either. The sage is now the same 40 s with those bands taken down 20 to 25 dB (wy-sage-503209-day.m4a; the
+ *  cut in CREDITS.md); the meadowlarks and the wind in the grass stay, at the level they had (the insects were 2.7 dB
+ *  of the recording's RMS, and each recording is levelled by its RMS, so the layer's gain comes down by as much). */
 export const WYOMING_SETS: Record<string, WyomingSet> = {
   a: {
-    files: { river: 'wy-river-264180.m4a', wade: 'wy-wade-637960.m4a', sage: 'wy-sage-503209.m4a', trees: 'wy-trees-17508.m4a', high: 'wy-high-135193.m4a' },
-    gains: { trees: 0.09, high: 0.3 },
+    files: { river: 'wy-river-264180.m4a', wade: 'wy-wade-637960.m4a', sage: 'wy-sage-503209-day.m4a', trees: 'wy-trees-17508.m4a', high: 'wy-high-135193.m4a' },
+    gains: { trees: 0.09, high: 0.3, sage: 0.206 },
   },
 };
 export const WYOMING_DEFAULT = 'a';
