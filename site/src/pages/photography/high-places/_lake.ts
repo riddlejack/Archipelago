@@ -64,8 +64,10 @@
 // from the start (the lab's photograph-only mode, `photo`), its water answering the pointer as it did once the build
 // was done: no frames, no title, no counter, no hold on the wheel. From 960 px the band runs only as far as the picture
 // takes to grow to the window (_HoldStill.astro), so the stage starts to leave as it arrives at the window's size, and
-// the water carries its reflection on as before. Under reduced motion the picture comes in by opacity and leaves at
-// once. Below 960 px there is no scene block: the opening photograph is the water's head.
+// the water carries its reflection on as before. Back at the top, once the stage is put away, the water is still
+// again, the photograph's and the lake's (oneCalm; Jack, November 5, 2026: "in case someone wants to see it from
+// scratch"). Under reduced motion the picture comes in by opacity and leaves at once. Below 960 px there is no scene
+// block: the opening photograph is the water's head.
 //
 // No layout is read in a scroll handler: the places are read once after each change of layout (read()), and each
 // frame works from the scroll position alone. Debug: the lab pieces' own (?still=, ?water=, ?tier=, ?at=);
@@ -74,7 +76,7 @@ import { STILL, anchor, mount as mountStill, type StillHandle } from '../../lab/
 import { mount as mountDawn, reflectionRun, type AfternoonLight, type DawnHandle, type DawnHead, type EveningLight } from '../../lab/_high-places-dawn';
 import { registerRoomLayer, type LayerHosts } from '../../../components/room/layers';
 import { HELD_ZONE, heldTitle } from './_held';
-import { oneGhost } from '../../lab/_high-places-reflect-glsl';
+import { oneCalm, oneGhost } from '../../lab/_high-places-reflect-glsl';
 import { ghost, glide, rest, openAt, CONTROLS, WORDS } from '../../../components/room/ghost';
 
 const ROOM = 'high-places';
@@ -391,7 +393,15 @@ function start(hosts: LayerHosts) {
       flag(band, 'data-in', false);
       still?.glass(true);
       lockedSince = 0;
-      hideT = window.setTimeout(() => !shown && flag(band, 'data-on', false), mode === 'live' ? HIDE_MS : 0);
+      hideT = window.setTimeout(() => {
+        if (shown) return;
+        flag(band, 'data-on', false);
+        // The stage is put away and the opening photograph is the page's again: the water under it is still for the
+        // next way down, the photograph's and the lake's, every ripple the visitor left gone (Jack, November 5, 2026:
+        // "once it turns back into the photo ... if you scroll back into the water, your existing ripples should go
+        // away"). Out of sight here: the stage has gone, and the lake is a screen and more below.
+        oneCalm();
+      }, mode === 'live' ? HIDE_MS : 0);
     }
   };
 

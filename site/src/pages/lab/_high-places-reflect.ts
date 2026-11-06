@@ -556,6 +556,10 @@ export function mountReflect(o: ReflectOptions): ReflectHandle | null {
         touch();
         return true;
       },
+      calm() {
+        if (awake) sleep();
+        else if (viewed && gl && !lost) sim?.clear();
+      },
     },
     true,
   );

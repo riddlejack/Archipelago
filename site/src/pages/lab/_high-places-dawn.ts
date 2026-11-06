@@ -1381,6 +1381,10 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
       wake();
       return true;
     },
+    calm() {
+      stirUnder = false;
+      if (sim?.active) sim.clear();
+    },
   });
 
   // --- the frame -----------------------------------------------------------------------------------------------------------

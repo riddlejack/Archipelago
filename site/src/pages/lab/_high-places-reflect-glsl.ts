@@ -357,6 +357,8 @@ export interface OneWater {
    *  its own field (and says whether it did). */
   stroke(u0: number, v0: number, u1: number, v1: number, radius: number, depth: number): boolean;
   drop(u: number, v: number, radius: number, depth: number): boolean;
+  /** Still water again: every ripple on it gone at once (oneCalm). */
+  calm(): void;
 }
 let foot: OneFoot | null = null;
 const footFns = new Set<() => void>();
@@ -607,6 +609,20 @@ export const oneGhost = {
   /** the visitor has touched the water themselves */
   found: (): boolean => found,
 };
+
+/** The one water still again, on both sides of the foot: every ripple gone and the paths forgotten, as if it had never
+ *  been touched (Jack, November 5, 2026: once the page is back up at the photograph, "if you scroll back into the
+ *  water, your existing ripples should go away ... reset the water to be still again ... just in case someone wants
+ *  to see it from scratch and play with it again"). The room's lake calls it when the stage is put away at the top
+ *  (high-places/_lake.ts). The ghost pointer is not given back: it has shown the water once. */
+export function oneCalm(): void {
+  for (const w of waters) w.calm();
+  mine.last = null;
+  ghosts.last = null;
+  skimAt = null;
+  touchS = -1e12;
+  touchH = -1e12;
+}
 
 /** A water joins (the photograph's is asked first where the pointer is). Returns the way to leave. */
 export function join(w: OneWater, first = false): () => void {
