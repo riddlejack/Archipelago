@@ -6,8 +6,9 @@
 // the river's distance, the sage's and the trees' shares, the water's surface), and now each from where it is
 // (scenes/zones.ts; the cut's lattice and the intro's flight: tools/sound/island-field.mjs):
 // - THE RIVER: from the nearest of its water (the field's distance to it, down its slope), panned by its bearing; behind
-//   the bluff's edge (the line to it under the ground, the engine's heightAt) 9 dB down and a quarter of its highs, so
-//   stepping back from the edge of the bluff the river drops away and at the edge it opens. All round in the water.
+//   the bluff's edge (the lines to it and to the water past it under the ground, the engine's heightAt) 9 dB down and a
+//   quarter of its highs, so stepping back from the edge of the bluff the river drops away and at the edge it opens.
+//   All round in the water.
 // - THE WADING WATER: within a few metres of the water, from its edge.
 // - THE COTTONWOODS: the poplars' leaves as a spread source (the trees' share round the eye, each patch by its distance):
 //   all round in a grove, from the grove's side outside it, and heard from 60 m off, where his pick was silent past 15.
@@ -107,6 +108,20 @@ export function wyomingZones(m: Mix, env: SceneEnv, bufs: Partial<Record<Wyoming
       }
       return smooth(0.5, 4, worst);
     };
+    /** the river hidden from the eye: the nearest water behind the ground, and the water past it on the same bearing
+     *  (10, 25, 50 m on, while it is water) too, so from up on the bluff the far side of the river counts when the edge
+     *  hides the near bank's foot */
+    const hiddenFrom = (s: ZoneState, w: Way, wl: number): number => {
+      const e = s.ear, dx = w.x - e.x, dz = w.z - e.z, l = Math.hypot(dx, dz) || 1;
+      let worst = behind(s, w.x, wl + 0.3, w.z);
+      for (const k of [10, 25, 50]) {
+        if (worst <= 0) break;
+        const x = w.x + (dx / l) * k, z = w.z + (dz / l) * k, q = at(x, z);
+        if (q.level == null) break;
+        worst = Math.min(worst, behind(s, x, q.level + 0.3, z));
+      }
+      return worst;
+    };
     const r = rng(1931);
     const P: Placed = { d: 0, pan: 0, behind: 0 };
     let hid = 0, nextSnap = 0, snapEnd = 0, snapsHeard = 0, nextCroak = 0, croaks = 0;
@@ -123,7 +138,7 @@ export function wyomingZones(m: Mix, env: SceneEnv, bufs: Partial<Record<Wyoming
       nearestWater(e.x, e.z, p.river, water);
       const wl = inWater ? (p.level ?? 0) : (at(water.x, water.z).level ?? at(water.x, water.z).ground);
       const placedRiver = !inWater && p.river > 3;
-      hid = placedRiver ? behind(s, water.x, wl + 0.3, water.z) : 0;
+      hid = placedRiver ? hiddenFrom(s, water, wl) : 0;
       river.placed = placedRiver; river.x = water.x; river.z = water.z; river.y = wl;
       river.level = gainOf('river') * L.river * (1 - hid * (1 - WZ.hidden)) * away;
       river.hz = Math.min(muffle, L.riverHz * (1 - hid * (1 - WZ.hiddenHz)));
