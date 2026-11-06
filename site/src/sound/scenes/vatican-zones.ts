@@ -38,7 +38,7 @@ export const VZ = {
   paFall: { r0: 30, rMax: 600, air: 200 },
   washHz: 2000,
   /** off the slab (the intro's flight): farDb down at farMax m off, nothing within farR0 */
-  farDb: 8, farR0: 30, farMax: 1200,
+  farDb: 5, farR0: 30, farMax: 1200,
 };
 
 export function vaticanZones(m: Mix, bufs: Partial<Record<keyof typeof VATICAN_FILES, AudioBuffer | null>> = {}) {
