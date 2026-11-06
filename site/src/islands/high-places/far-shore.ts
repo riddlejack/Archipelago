@@ -11,7 +11,7 @@
 // grid, so the seam has no step. The light is plain: the sun on each face by its facing, the sky's light, forest
 // below the tree line, rock on the steep and the high ground, April's snow on the tops, the lake the sky's mirror;
 // the engine's air (scene.fogNode) greys and blues it with distance, as the morning's haze does the real ridges.
-// `?farshore=0` leaves it out (the slab's edge, as before).
+// `?farshore=0` leaves it out (the slab's edge, as before); by default only from the summit's heights (SUMMIT_BAND).
 import * as THREE from 'three/webgpu';
 import { abs, asin, atan, attribute, cameraPosition, clamp, dot, exp, float, floor, fract, max, mix, normalize, normalWorld, pow, positionWorld, smoothstep, step, texture, uniform, vec2, vec3 } from 'three/tsl';
 import { BASE, type Cut } from './cut';
@@ -32,6 +32,8 @@ export interface FarShore {
 const LOW: [number, number] = [450, 700];
 /** metres outside the slab's footprint over which it goes as the eye leaves the slab */
 const OUT_M = 400;
+/** the eye heights it stands at by default: the top station (331 m), the skywalk (342), the Rudolfsturm (~350) */
+const SUMMIT_BAND: [number, number] = [260, 430];
 /** seconds the far shore takes to come in or go */
 const FADE_S = 1.5;
 /** metres from the slab's edge over which the far grid takes over from the slab's own edge */
@@ -239,6 +241,12 @@ export async function createFarShore(cut: Cut, env: Env, q: URLSearchParams): Pr
   // eye's height: faded by height it stood as flat sheets of the dome's colour while the eye hung at 520-600 m.
   // `?farshore=always`: by the eye's place alone, faded by height, as before.
   const always = q.get('farshore') === 'always';
+  // Only from the summit's heights (SUMMIT_BAND), where it fills what the skywalk was built to look at: from the town,
+  // the lake, the tripod and the opening's eye its nearest kilometre of 50 m cells reads as a khaki tarp with
+  // straight-edged teal blocks, a hard yellow strip up a spur and its mirror in the lake, and from 520-600 m as a flat
+  // sheet (the proxy's walk 4); there the lake's far end stays the dome, as on main. `?farshore=low` from every height
+  // under 575 m, as before.
+  const band: [number, number] = q.get('farshore') === 'low' ? [-1e9, (LOW[0] + LOW[1]) / 2] : SUMMIT_BAND;
   let gate = 0, last = 0;
   return {
     object: mesh,
@@ -255,7 +263,7 @@ export async function createFarShore(cut: Cut, env: Env, q: URLSearchParams): Pr
         f = (1 - THREE.MathUtils.smoothstep(out, 0, OUT_M)) * (1 - THREE.MathUtils.smoothstep(p.y, LOW[0], LOW[1]));
       } else {
         const m = gate > 0.5 ? 1 : -1;   // the margin: once in, it holds a little further out and higher
-        const want = !held && out < OUT_M + m * 40 && p.y < (LOW[0] + LOW[1]) / 2 + m * 30;
+        const want = !held && out < OUT_M + m * 40 && p.y > band[0] - m * 20 && p.y < band[1] + m * 30;
         // (a posed vantage, the checks' and the tripod's held frame, takes it at once: nothing moves to fade over)
         if (posed) gate = want ? 1 : 0;
         else gate = want ? Math.min(1, gate + dt / FADE_S) : Math.max(0, gate - dt / FADE_S);
