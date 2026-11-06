@@ -24,7 +24,8 @@
 // hollow at the end of a short trail of tracks.
 //
 // Debug: ?gull=sit | walk | walk:0.4 (walking, from that share of the strip) | fly | takeoff | land | call | preen
-// | stretch | peck | look | scrape (repeating that act or state); &gullclock=manual (window.__gull.step(ms) advances
+// | stretch | peck | look | scrape (repeating that act or state); ?gullback=seed (a visitor's click no longer wins: uneaten
+// seed brings him straight back, as before November 6); &gullclock=manual (window.__gull.step(ms) advances
 // time for frame captures; window.__gull.act(name), .chase(x), .state(), .flight()).
 import type { LayerState } from '../../../components/room/layers';
 import { clamp01, grainTile, hash, lerp, smooth, softDot, TAU } from '../abisko/_team/ink';
@@ -135,6 +136,12 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
   const dbgMode = dbg?.split(':')[0] ?? null;
   const dbgArg = dbg?.split(':')[1];
   const manual = qs.get('gullclock') === 'manual';
+  // (November 6, 2026, site-4b2; Jack, October 1: "I feel like if you click him, he should fly away. There's no way to
+  // get him to leave once he comes back.") Sent off by the visitor (a click on him, a swipe, the hand cornering him),
+  // he keeps his usual absence, 6 to 11 s: the seed still lying on the sand does not call him straight back, and nor
+  // does the pointer coming back into the strip; seed thrown after he has gone still does (its 1.4 s). ?gullback=seed:
+  // as before, any uneaten seed brings him back at once and re-entering the strip tosses some.
+  const seedRecalls = qs.get('gullback') === 'seed';
   const grain = grainTile();
   const grainPat = ctx.createPattern(grain, 'repeat');
   const shadowDot = softDot([108, 82, 56]);
@@ -1318,8 +1325,9 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
       if (fa.done) {
         why = 'gone';
         setMode('away');
-        awayFor = awayTime(chips.some((c) => !c.eaten), hash(t));
-        tossedThisAbsence = false;
+        const sentOff = flightMine && !seedRecalls;
+        awayFor = awayTime(!sentOff && chips.some((c) => !c.eaten), hash(t));
+        tossedThisAbsence = sentOff;
         wasInStrip = true; // re-entry means leaving the strip and coming back
       }
     } else if (mode === 'land') {
