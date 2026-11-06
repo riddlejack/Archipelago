@@ -385,10 +385,14 @@ const STEP_CUT_HALF = 3;
  *  the hand-over from its last frame jumped 6.84 levels at the Dell (64 x 38; the Mac's 4.75). Now a window under 2 px a
  *  CSS px chooses the sage as if it were drawn at 2 (the factor on its level of detail: 2 at 1x, 1.33 at 1.5x, 1 at 2x
  *  and over), so the Dell's shrubs are the Mac's, at a fifth of the pixels. Whole at the pass's full scale (and under a
- *  boost, whose larger pass is what the lift chooses for), gone by SCREEN_LIFT_GONE of it: a governor step's smaller
- *  pass is STEPPED DOWN's. ?sagelift=0 as before (the canvas's pixels), ?sagelift=<k> that factor (lab). */
+ *  boost, whose larger pass is what the lift chooses for) and down to SCREEN_LIFT_WHOLE of it, eased out to none by
+ *  SCREEN_LIFT_GONE: a governor step's smaller pass is STEPPED DOWN's. Whole through tier 0's small step (0.8: the proxy
+ *  review, November 6, saw it thin the crowns again 4.5 s after the hand-over when it went at 0.75 to 1), mostly kept
+ *  at tier 1 (0.75: 1.8), gone at tier 1's small step (0.62). ?sagelift=0 as before (the canvas's pixels),
+ *  ?sagelift=<k> that factor (lab). */
 const SCREEN_LIFT_AT = 2;
-const SCREEN_LIFT_GONE = 0.75;
+const SCREEN_LIFT_WHOLE = 0.8;
+const SCREEN_LIFT_GONE = 0.62;
 /** The stepped-down far sage's paint (the ground phase, SATELLITE): the crowns' albedo and how much of the light their
  *  shade beside them takes, set so the field at his zoomed-out view at half scale has the mean colour of the cards'
  *  field at full scale (October 29: 128, 138, 132 against 131, 138, 133 in sRGB over the field west of the river;
@@ -1000,8 +1004,8 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         // (the grass's blades no narrower than a pixel of the pass, not of the canvas: sage/materials.ts FAR GRASS)
         const grassMin = Math.round((GRASS_MIN_PX / Math.max(k, 0.25)) * 100) / 100;
         if (grassReach && sage.uniforms.grassMinPx.value !== grassMin) sage.uniforms.grassMinPx.value = grassMin;
-        // THE SCREEN'S LIFT, whole at full scale, eased out by SCREEN_LIFT_GONE of it
-        const g = Math.min(1, Math.max(0, (k - SCREEN_LIFT_GONE) / (1 - SCREEN_LIFT_GONE)));
+        // THE SCREEN'S LIFT, whole down to SCREEN_LIFT_WHOLE of full scale, eased out by SCREEN_LIFT_GONE of it
+        const g = Math.min(1, Math.max(0, (k - SCREEN_LIFT_GONE) / (SCREEN_LIFT_WHOLE - SCREEN_LIFT_GONE)));
         const lift = 1 + (screenLiftAt() - 1) * g * g * (3 - 2 * g);
         if (Math.abs(lift - screenLift) > 0.004) {
           screenLift = lift;
