@@ -29,6 +29,30 @@ if (room && host && pass && new URLSearchParams(location.search).get('greening')
   // beside the rows, and the greening begins under them as it did. The page's other modules read the stretch from the
   // passage's box (data-ins: from and length in screens, and px; insertOf in the module).
   const cells = [...row.children] as HTMLElement[];
+  // The water comes up to the photographs' edges (Jack, November 6: "there's now gaps between the water and the
+  // photos"): the ground stands clear of it only under the frames and behind the label's words. ?bcnband=wide: the
+  // broad band of wet sand round the row and its label, as before.
+  const label = block.querySelector<HTMLElement>('.sts-bcn__label');
+  const wideBand = new URLSearchParams(location.search).get('bcnband') === 'wide';
+  const tightOf = (passTop: number, unit: number): GreeningLayout['tight'] => {
+    let x0 = Infinity, x1 = -Infinity;
+    for (const c of cells) {
+      const r = c.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2) continue;
+      x0 = Math.min(x0, r.left);
+      x1 = Math.max(x1, r.right);
+    }
+    if (!isFinite(x0)) return undefined;
+    let lb: [number, number, number, number] = [-9999, -9999, -9, -9];
+    if (label) {
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      const t = range.getBoundingClientRect();
+      const box = label.getBoundingClientRect();
+      if (t.width > 0) lb = [t.left, t.right, (t.top - passTop) / unit, (box.bottom - passTop) / unit];
+    }
+    return { x: [x0, x1], label: lb };
+  };
   let extra = -1;
   const measure = () => {
     const Y = window.scrollY;
@@ -58,6 +82,7 @@ if (room && host && pass && new URLSearchParams(location.search).get('greening')
       row: [(br.top - pr.top) / unit, foot],
       ins: ex > 0 ? [foot, ex / unit] : undefined,
       title: NO_TITLE,
+      tight: wideBand ? undefined : tightOf(pr.top, unit),
     };
   };
   measure();
