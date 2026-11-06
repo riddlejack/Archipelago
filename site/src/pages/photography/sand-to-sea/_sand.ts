@@ -84,6 +84,8 @@ function* bakeNoise(out: Float32Array): Generator<void, void, void> {
 interface Box { x0: number; y0: number; x1: number; y1: number }
 
 const qs = new URLSearchParams(location.search);
+/** the room's sand beside the photographs is yellow (_ground.ts: ?sidesand=gold, the default, or honey), not pale */
+const SIDE_YELLOW = qs.get('sidesand') !== 'pale';
 const room = document.querySelector<HTMLElement>('.room[data-room="sand-to-sea"]');
 const morocco = room?.querySelector<HTMLElement>('section#morocco') ?? null;
 
@@ -629,6 +631,7 @@ function mount(room: HTMLElement, morocco: HTMLElement) {
     gl.uniform1f(U(p, 'uGrow'), dbg.grow);
     gl.uniform1f(U(p, 'uDebug'), dbg.debug);
     gl.uniform1f(U(p, 'uFineA'), fineA ? 1 : 0);
+    gl.uniform1f(U(p, 'uSide'), SIDE_YELLOW ? 1 : 0);
     gl.uniform1f(U(p, 'uHorizon'), horizonY);
     for (let i = 0; i <= 32; i++) deepData[i] = fineA ? deepAt(pan + (i / 32) * CH, spans, horizonY, A[3], VH) : 0;
     gl.uniform1fv(U(p, 'uDeepW[0]'), deepData);

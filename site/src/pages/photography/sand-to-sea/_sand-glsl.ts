@@ -165,6 +165,7 @@ uniform float uDebug;       // 2 sand only, 3 no veil, 4 no grass, 7 the cover m
 uniform float uFineA;       // 1 the desert's own ripples (DSC_5106's), 0 the greening's train there too (?sand=pale)
 uniform float uDeepW[33];   // how deep the desert's sand is (_desert-field.ts) at 33 rows evenly down the canvas
 uniform float uHorizon;     // page y of the night sky's horizon: the blown haze at the dunes' foot
+uniform float uSide;        // 1 the room's sand beside the photographs is a lit dune's yellow (_ground.ts ?sidesand gold, honey), 0 pale
 
 ${consts}
 
@@ -175,6 +176,11 @@ const vec3 SHADE = vec3(0.565, 0.345, 0.130);
 const vec3 GLOW = vec3(1.0, 0.957, 0.868);
 const vec3 DUST = vec3(0.992, 0.925, 0.800);
 const float VEIL_A = 0.6;
+// the side sand's light and its blown sand when that sand is yellow (uSide; November 6): GLOW and DUST are near
+// white (oklch 0.97 0.03, 0.95 0.05), a pale glow on the old pale sand, but over the gold (0.80 0.085 78) they lifted
+// it to 0.83-0.89 and took half its colour (the proxy's sheet: oklch 0.85-0.87 C 0.05-0.065 beside the caravan). A lit
+// face of the same sand instead, oklch 0.90 0.085 80.
+const vec3 LIT_S = vec3(0.988, 0.849, 0.617);
 
 float sat(float x) { return clamp(x, 0.0, 1.0); }
 float ss(float a, float b, float x) { float t = sat((x - a) / (b - a)); return t * t * (3.0 - 2.0 * t); }
@@ -319,13 +325,17 @@ void main() {
     float mf = -dot(gF * mix(1.0, 0.55, calm), LIGHT.xy) / LIGHT.z;
     float aS = kLee * ra.x + (mix(0.2, 0.62, D) * shadeS * open + 0.05 * max(0.0, -mott) + 0.035 * max(0.0, 0.5 - grain.x)) * (1.0 - hz)
              + 0.3 * ss(0.0, 0.5, -mf) * furE;
-    float aL = kLit * ra.y + (mix(0.32, 0.22, D) * litS * mix(1.0, 0.5, calm) + 0.05 * max(0.0, grain.x - 0.5)) * (1.0 - hz)
+    // (on the yellow side sand the swells' light is 0.2, not 0.32, and calmer behind the rail's words: there the shade
+    // goes and the light stayed at half, so the sand behind the words was the palest in the room; dark ink reads on the
+    // gold without it, 10:1)
+    float sideL = mix(0.32, 0.2, uSide), sideC = mix(0.5, 0.25, uSide);
+    float aL = kLit * ra.y + (mix(sideL, 0.22, D) * litS * mix(1.0, sideC, calm) + 0.05 * max(0.0, grain.x - 0.5)) * (1.0 - hz)
              + 0.34 * ss(0.0, 0.42, mf) * furE;
     float Kf = max(K, furE * ss(0.0, 0.12, K));
     aS = sat(aS * Kf);
     aL = sat(aL * Kf);
     vec3 sh = mix(SHADE, mix(SHADE_A, SWELL_A, shadeS * (1.0 - ra.x)), D);
-    vec3 li = mix(GLOW, LIT_A, D);
+    vec3 li = mix(mix(GLOW, LIT_S, uSide), LIT_A, D);
     pre = sh * aS;
     al = aS;
     pre = pre * (1.0 - aL) + li * aL;
@@ -442,8 +452,10 @@ void main() {
     float kv = K * (1.0 - 0.85 * calm) * (1.0 - ss(uRipY - 0.42 * uVH, uRipY - 0.06 * uVH, p.y));
     float v = veil(q, E);
     if (uDebug == 9.0) { outColor = vec4(v, E, 0.0, 1.0); return; }
-    float aV = sat(VEIL_A * v * (0.92 + 0.16 * grain.y) * kv * (1.0 - 0.45 * D));
-    vec3 dust = mix(mix(DUST, GLOW, v), HAZE_A, 0.8 * D);
+    // (on the yellow side sand: the sand's own lit colour, a quarter fainter; desert only, the Atlas keeps its own)
+    float sy = desert ? uSide * (1.0 - D) : 0.0;
+    float aV = sat(VEIL_A * v * (0.92 + 0.16 * grain.y) * kv * (1.0 - 0.45 * D) * (1.0 - 0.25 * sy));
+    vec3 dust = mix(mix(mix(DUST, LIT_S, sy), mix(GLOW, LIT_S, sy), v), HAZE_A, 0.8 * D);
     pre = pre * (1.0 - aV) + dust * aV;
     al = al * (1.0 - aV) + aV;
   }
