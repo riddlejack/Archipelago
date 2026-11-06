@@ -378,6 +378,17 @@ const RUNG_EASE = 0.6;
  *  full scale the creek's, sagePx; eased between); the canvas's cut is that over the scale, never under sagePx.
  *  ?farcut=<from half scale down> (lab), ?farcut=off the cut as before (canvas pixels whatever the scale). */
 const STEP_CUT_HALF = 3;
+/** THE SCREEN'S LIFT (November 6, site-hpd). The sage is chosen on the canvas's device pixels, so a window drawn at one
+ *  pixel a CSS px (his Dell, 1920 x 1080 at 1x) chose it as if the picture were half as tall as his Mac's at 2x: each
+ *  shrub thinned to a few blades drawn large (dark, blotchy crowns, the path between them bare, a rabbitbrush's few
+ *  heads one big yellow patch), where the intro's film, recorded at max detail and scaled down, shows the shrubs whole;
+ *  the hand-over from its last frame jumped 6.84 levels at the Dell (64 x 38; the Mac's 4.75). Now a window under 2 px a
+ *  CSS px chooses the sage as if it were drawn at 2 (the factor on its level of detail: 2 at 1x, 1.33 at 1.5x, 1 at 2x
+ *  and over), so the Dell's shrubs are the Mac's, at a fifth of the pixels. Whole at the pass's full scale (and under a
+ *  boost, whose larger pass is what the lift chooses for), gone by SCREEN_LIFT_GONE of it: a governor step's smaller
+ *  pass is STEPPED DOWN's. ?sagelift=0 as before (the canvas's pixels), ?sagelift=<k> that factor (lab). */
+const SCREEN_LIFT_AT = 2;
+const SCREEN_LIFT_GONE = 0.75;
 /** The stepped-down far sage's paint (the ground phase, SATELLITE): the crowns' albedo and how much of the light their
  *  shade beside them takes, set so the field at his zoomed-out view at half scale has the mean colour of the cards'
  *  field at full scale (October 29: 128, 138, 132 against 131, 138, 133 in sRGB over the field west of the river;
@@ -930,6 +941,16 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       const grassReach = q.get('grassReach') !== '0';
       let sage: Sage | null = null;
       let drive: ReturnType<typeof driveSage> | null = null;
+      // (the sage's lift: the detail rung's (THE DETAIL RUNGS) times the screen's (THE SCREEN'S LIFT), set together)
+      const liftAsked = q.get('sagelift');
+      const screenLiftAt = (): number => {
+        if (liftAsked === '0') return 1;
+        if (liftAsked !== null && Number(liftAsked) > 0) return Number(liftAsked);
+        return SCREEN_LIFT_AT / Math.min(SCREEN_LIFT_AT, Math.max(1, window.devicePixelRatio || 1));
+      };
+      let rungSage = 1;
+      let screenLift = 1;
+      const liftSage = (renew = false): void => drive?.lift(Math.round(rungSage * screenLift * 1000) / 1000, renew);
       // MAX DETAIL (detail.ts): the sage and the trees chosen as if the picture were MAX_PLANTS times as tall (every cut,
       // hand-over and kept-blade count moves out that far), within budgets no view reaches, the sage chosen on every frame
       const maxed = ctx.detailMax;
@@ -979,6 +1000,13 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         // (the grass's blades no narrower than a pixel of the pass, not of the canvas: sage/materials.ts FAR GRASS)
         const grassMin = Math.round((GRASS_MIN_PX / Math.max(k, 0.25)) * 100) / 100;
         if (grassReach && sage.uniforms.grassMinPx.value !== grassMin) sage.uniforms.grassMinPx.value = grassMin;
+        // THE SCREEN'S LIFT, whole at full scale, eased out by SCREEN_LIFT_GONE of it
+        const g = Math.min(1, Math.max(0, (k - SCREEN_LIFT_GONE) / (1 - SCREEN_LIFT_GONE)));
+        const lift = 1 + (screenLiftAt() - 1) * g * g * (3 - 2 * g);
+        if (Math.abs(lift - screenLift) > 0.004) {
+          screenLift = lift;
+          liftSage();
+        }
         if (!stepCut) return;
         const e = Math.min(1, Math.max(0, (1 - k) / 0.5)), ease = e * e * (3 - 2 * e);
         const inPass = stepCut.full + (stepCut.half - stepCut.full) * ease;
@@ -1105,7 +1133,10 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
           if (ctx.governor.floor) return;
           const sTris = s ? s.budget.triangles : 0;
           if (s) s.budget.triangles = Math.round(base.sageTris * l.sageTris);
-          if (dr) dr.lift(l.sage, !!s && s.budget.triangles !== sTris);
+          if (dr) {
+            rungSage = l.sage;
+            liftSage(!!s && s.budget.triangles !== sTris);
+          }
           if (tr) {
             tr.debug.detail = base.trees * l.trees;
             // (FAR_HAND_PX moved with it: the far belt keeps its late handover, its blades, at the distance it had)
@@ -1269,7 +1300,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
           selection: drive ? drive.stats() : null,
           trees: trees ? { ...trees.stats(), library: undefined } : null,
           stones: stones ? stones.stats() : null,
-          rung: { level: ctx.governor.detail, lift: rungNow ? rungNow() : null, trees: trees ? { detail: trees.debug.detail, triangles: trees.budget.triangles, handKeep: trees.debug.handKeep } : null, sage: sage ? { detail: sage.debug.detail, triangles: sage.budget.triangles } : null },
+          rung: { level: ctx.governor.detail, lift: rungNow ? rungNow() : null, screenLift, trees: trees ? { detail: trees.debug.detail, triangles: trees.budget.triangles, handKeep: trees.debug.handKeep } : null, sage: sage ? { detail: sage.debug.detail, triangles: sage.budget.triangles } : null },
           timings,
           load: loadLog,
           time: frozen ?? islandTime,
