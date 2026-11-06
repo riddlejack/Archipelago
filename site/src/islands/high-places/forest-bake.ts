@@ -1,6 +1,8 @@
 // The forest's far trees, painted from the near ones (forest.ts): each grown tree (forest-grow.ts) is drawn from
 // GRID x GRID directions over the upper half of the sky, laid out hemi-octahedrally (the square [-1, 1]^2 folded
-// over the hemisphere: its centre straight down, its rim the horizon), into frames FRAME texels square. A far tree is
+// over the hemisphere: its centre straight down, its rim the horizon), into frames taller than wide (frameSize), each
+// filled by the tree as it sees it (its `fits`: a spruce seen from the side is tall and narrow, from above round, and
+// either way the frame's texels go to the tree, not to the square round it: November 6). A far tree is
 // one card turned to the eye that shows the four frames nearest its own direction, blended; so a tree seen from the
 // side is its spire or its head, seen from above its star or its dome, and the change between them is the one the
 // near tree makes. What a frame holds is what the near tree's cards carry, not a colour: `look` R the tone (a factor
@@ -46,17 +48,25 @@ export function frameFrame(box: number[]): { centre: [number, number, number]; h
   return { centre: [cx, cy, cz], half };
 }
 
+/** A frame's texels across and up: taller than wide, as a tree seen from the side is (the frames are fitted to the
+ *  tree as each sees it, `fits`, so a frame from above is filled too). */
+export const frameSize = (frame: number): [number, number] => [Math.round(frame * 0.625), Math.round(frame * 1.6)];
+
 /**
  * Paint one grown tree's frames. `atlas`: the near field's leaf atlas (RGBA, `atlasPx` square: R coverage, G light
- * and dark). `frame`: texels a frame. Returns two RGBA8 images GRID * frame square.
+ * and dark). `frame`: the frames' size (frameSize). Returns two RGBA8 images GRID * fw wide and GRID * fh tall, and
+ * each frame's fit: the middle (across, up) and half extents (across, up) of the tree seen from it, metres in the
+ * frame's own axes from frameFrame's centre.
  */
-export function bakeTree(g: Grown, atlas: Uint8Array, atlasPx: number, frame: number): { look: Uint8Array; facing: Uint8Array } {
-  const F = frame * SS, side = GRID * frame;
-  const { centre, half } = frameFrame(g.box);
-  const look = new Uint8Array(side * side * 4), facing = new Uint8Array(side * side * 4);
+export function bakeTree(g: Grown, atlas: Uint8Array, atlasPx: number, frame: number): { look: Uint8Array; facing: Uint8Array; fits: Float32Array } {
+  const [fw, fh] = frameSize(frame);
+  const FX = fw * SS, FY = fh * SS, sideW = GRID * fw, sideH = GRID * fh;
+  const { centre } = frameFrame(g.box);
+  const look = new Uint8Array(sideW * sideH * 4), facing = new Uint8Array(sideW * sideH * 4);
+  const fits = new Float32Array(GRID * GRID * 4);
   // per sample: depth, and what is there (tone, bark, high, nx, ny, nz, open)
-  const depth = new Float32Array(F * F);
-  const val = new Float32Array(F * F * 7);
+  const depth = new Float32Array(FX * FY);
+  const val = new Float32Array(FX * FY * 7);
   const height = g.box[4] - Math.min(0, g.box[1]);
   const L = g.leaf, LI = g.leafIndex, W = g.wood, WI = g.woodIndex;
   // a triangle's three corners in the frame: sample x, y, depth; and their seven values
@@ -67,15 +77,29 @@ export function bakeTree(g: Grown, atlas: Uint8Array, atlasPx: number, frame: nu
     for (let i = 0; i < GRID; i++) {
       const { dir, right, up } = frameBasis(i, j);
       depth.fill(-Infinity);
+      // the tree as this frame sees it, across and up, with a texel and a half to spare each side
+      let ax0 = Infinity, ax1 = -Infinity, ay0 = Infinity, ay1 = -Infinity;
+      const span = (A: Float32Array, stride: number) => {
+        for (let o = 0; o < A.length; o += stride) {
+          const qx = A[o] - centre[0], qy = A[o + 1] - centre[1], qz = A[o + 2] - centre[2];
+          const a = qx * right[0] + qy * right[1] + qz * right[2], b = qx * up[0] + qy * up[1] + qz * up[2];
+          if (a < ax0) ax0 = a; if (a > ax1) ax1 = a; if (b < ay0) ay0 = b; if (b > ay1) ay1 = b;
+        }
+      };
+      span(L, LEAF_STRIDE);
+      span(W, WOOD_STRIDE);
+      const hx = ((ax1 - ax0) / 2) * (1 + 3 / fw) + 0.05, hy = ((ay1 - ay0) / 2) * (1 + 3 / fh) + 0.05;
+      const cx = (ax0 + ax1) / 2, cy = (ay0 + ay1) / 2;
+      fits.set([cx, cy, hx, hy], (j * GRID + i) * 4);
       const toFrame = (px: number, py: number, pz: number, k: number) => {
         const qx = px - centre[0], qy = py - centre[1], qz = pz - centre[2];
-        sx[k] = ((qx * right[0] + qy * right[1] + qz * right[2]) / half * 0.5 + 0.5) * F;
-        sy[k] = ((qx * up[0] + qy * up[1] + qz * up[2]) / half * 0.5 + 0.5) * F;
+        sx[k] = (((qx * right[0] + qy * right[1] + qz * right[2]) - cx) / hx * 0.5 + 0.5) * FX;
+        sy[k] = (((qx * up[0] + qy * up[1] + qz * up[2]) - cy) / hy * 0.5 + 0.5) * FY;
         sz[k] = qx * dir[0] + qy * dir[1] + qz * dir[2];
       };
       const raster = (leaf: boolean) => {
-        const x0 = Math.max(0, Math.floor(Math.min(sx[0], sx[1], sx[2]))), x1 = Math.min(F - 1, Math.ceil(Math.max(sx[0], sx[1], sx[2])));
-        const y0 = Math.max(0, Math.floor(Math.min(sy[0], sy[1], sy[2]))), y1 = Math.min(F - 1, Math.ceil(Math.max(sy[0], sy[1], sy[2])));
+        const x0 = Math.max(0, Math.floor(Math.min(sx[0], sx[1], sx[2]))), x1 = Math.min(FX - 1, Math.ceil(Math.max(sx[0], sx[1], sx[2])));
+        const y0 = Math.max(0, Math.floor(Math.min(sy[0], sy[1], sy[2]))), y1 = Math.min(FY - 1, Math.ceil(Math.max(sy[0], sy[1], sy[2])));
         if (x0 > x1 || y0 > y1) return;
         const area = (sx[1] - sx[0]) * (sy[2] - sy[0]) - (sx[2] - sx[0]) * (sy[1] - sy[0]);
         if (Math.abs(area) < 1e-9) return;
@@ -89,7 +113,7 @@ export function bakeTree(g: Grown, atlas: Uint8Array, atlasPx: number, frame: nu
             const w2 = 1 - w0 - w1;
             if (w0 < 0 || w1 < 0 || w2 < 0) continue;
             const z = w0 * sz[0] + w1 * sz[1] + w2 * sz[2];
-            const s = y * F + x;
+            const s = y * FX + x;
             if (z <= depth[s]) continue;
             let shade = 1;
             if (leaf) {
@@ -130,19 +154,19 @@ export function bakeTree(g: Grown, atlas: Uint8Array, atlasPx: number, frame: nu
         raster(false);
       }
       // ---- down to texels: coverage the share of samples hit, the rest their mean
-      for (let ty = 0; ty < frame; ty++) {
-        for (let tx = 0; tx < frame; tx++) {
+      for (let ty = 0; ty < fh; ty++) {
+        for (let tx = 0; tx < fw; tx++) {
           let hit = 0;
           const acc = [0, 0, 0, 0, 0, 0, 0];
           for (let b = 0; b < SS; b++) {
             for (let a = 0; a < SS; a++) {
-              const s = (ty * SS + b) * F + tx * SS + a;
+              const s = (ty * SS + b) * FX + tx * SS + a;
               if (depth[s] === -Infinity) continue;
               hit++;
               for (let c = 0; c < 7; c++) acc[c] += val[s * 7 + c];
             }
           }
-          const p = ((j * frame + ty) * side + i * frame + tx) * 4;
+          const p = ((j * fh + ty) * sideW + i * fw + tx) * 4;
           if (!hit) continue;
           for (let c = 0; c < 7; c++) acc[c] /= hit;
           const nl = Math.hypot(acc[3], acc[4], acc[5]) || 1;
@@ -156,28 +180,28 @@ export function bakeTree(g: Grown, atlas: Uint8Array, atlasPx: number, frame: nu
           facing[p + 3] = Math.round(Math.min(1, Math.max(0, acc[6])) * 255);
         }
       }
-      dilate(look, facing, side, i * frame, j * frame, frame);
+      dilate(look, facing, sideW, i * fw, j * fh, fw, fh);
     }
   }
-  return { look, facing };
+  return { look, facing, fits };
 }
 
 /** Carry each frame's values past its edge into the uncovered texels (coverage stays 0), so a smaller mip of the
  *  frame does not average the tree's tone with nothing (near-atlas.ts does the same for the leaves). */
-function dilate(look: Uint8Array, facing: Uint8Array, side: number, x0: number, y0: number, n: number) {
-  let known = new Uint8Array(n * n);
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (look[((y0 + y) * side + x0 + x) * 4 + 3] > 0) known[y * n + x] = 1;
+function dilate(look: Uint8Array, facing: Uint8Array, side: number, x0: number, y0: number, n: number, m: number) {
+  let known = new Uint8Array(n * m);
+  for (let y = 0; y < m; y++) for (let x = 0; x < n; x++) if (look[((y0 + y) * side + x0 + x) * 4 + 3] > 0) known[y * n + x] = 1;
   for (let pass = 0; pass < 12; pass++) {
     const next = known.slice();
     let any = false;
-    for (let y = 0; y < n; y++) {
+    for (let y = 0; y < m; y++) {
       for (let x = 0; x < n; x++) {
         if (known[y * n + x]) continue;
         const acc = [0, 0, 0, 0, 0, 0, 0];
         let c = 0;
         for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
           const X = x + dx, Y = y + dy;
-          if (X < 0 || Y < 0 || X >= n || Y >= n || !known[Y * n + X]) continue;
+          if (X < 0 || Y < 0 || X >= n || Y >= m || !known[Y * n + X]) continue;
           const q = ((y0 + Y) * side + x0 + X) * 4;
           acc[0] += look[q]; acc[1] += look[q + 1]; acc[2] += look[q + 2];
           acc[3] += facing[q]; acc[4] += facing[q + 1]; acc[5] += facing[q + 2]; acc[6] += facing[q + 3];

@@ -29,35 +29,48 @@ import type { Cut } from './cut';
 import { growInstances } from '../kit/plants/batch';
 import { coverOver, leafCoverage, type Env } from './light';
 import { ATLAS_PX, sharedLeafAtlas } from './near-atlas';
-import { surveyForest, CROWN_TINT, STAND_FLOOR, type Trees } from './trees';
+import { surveyForest, CROWN_TINT, STAND_FLOOR, type ForestTree, type Trees } from './trees';
 import { growTree, LEAF_STRIDE, REF, SPECIES, VARIANTS, WOOD_STRIDE, type Grown, type Species } from './forest-grow';
-import { frameFrame, GRID, TONE_MAX } from './forest-bake';
+import { frameFrame, frameSize, GRID, TONE_MAX } from './forest-bake';
 
 /** The layer the grown trees are on: the lake's mirror leaves it out (def.ts water.mirror.leaveOut). */
 export const FOREST_LAYER = 6;
-/** Device px of a tree's height where its far card takes over: grown above HAND[1], the card under HAND[0]. */
+/** Px of a tree's height (CSS px: device px over the screen's pixel ratio) where its far card takes over: grown
+ *  above HAND[1], the card under HAND[0]. (Until November 6 in device px, so his 2x window grew every tree within
+ *  700 m: the far cards, fitted to the tree in frames taller than wide, hold up to twice the size they did.) */
 const HAND: [number, number] = [195, 230];
 /** Device px per metre (of the reference tree) at which every card is kept; under it `keep` falls with the square. */
 const FULL_PX = 44;
-/** the fewest of a tree's cards kept (as a share), and the most a card is grown */
-const KEEP_MIN = 0.03, GROW_MAX = 4.5;
+/** the fewest of a tree's cards kept (as a share), and the most a card is grown (the two go together: the crown keeps
+ *  its area). Until November 6 a twentieth of the cards each grown four and a half times: the crowns swelled past
+ *  their own outline in long shards, and the far cards beside them were the better trees. */
+const KEEP_MIN = 0.25, GROW_MAX = 2;
 /** the shares of cards the middle levels draw (each tree goes to the smallest that holds what it keeps) */
-const TIERS = [1, 0.42, 0.18, 0.075, 0.035];
-/** device px per metre at which a tree's boughs are drawn (under it, the stem alone) */
-const BOUGH_PX = 45;
+const TIERS = [1, 0.66, 0.44, 0.33];
+/** device px per metre at which a tree's boughs are drawn (under it, the stem alone): a bough two px across (at 45,
+ *  under one, they drew as dotted lines across the stand) */
+const BOUGH_PX = 90;
 /** and under this its stem is a plain post */
 const STEM_PX = 24;
 /** share of conifers that are silver fir (the rest spruce; nobody surveyed which) */
 const FIR_SHARE = 0.3;
 const CELL = 48;
+/** metres square of a block of far cards: each block one draw, culled whole outside the view (the lake's mirror
+ *  culls by its own), the nearer blocks drawn first */
+const FAR_BLOCK = 800;
+/** what each grown draw holds from the start (trees), so none grows while the island is shown: well over the most
+ *  any view has needed (window.__island ... userData.forest.peaks(), November 6: the hand-over, the benches' views,
+ *  low flights over the slopes) */
+const RESERVE = { leaf: [96, 192, 256, 512], wood: [192, 384, 1024] };
 /** the light kept deepest in a crown (the town square's leaves keep 0.46; the forest is seen from farther, where its
  *  crowns read as the cards' did at about this) */
 const INNER = 0.6;
 /** and a gain on the leaves: measured beside the cards at the opening, mid and close views, the grown forest's lit
  *  and shaded crowns were 7 to 12 per cent darker (the cards' sheets kept more of a crown open to the sky) */
 const GAIN = 1.18;
-/** texels of a far card's frame: finer on a large screen */
-const framePx = () => (typeof window !== 'undefined' && window.innerWidth * window.devicePixelRatio * window.innerHeight * window.devicePixelRatio > 2.2e6 ? 128 : 64);
+/** a far card's frames' size (forest-bake.ts frameSize): coarser on a small screen only (a 1080p one, his Dell, has
+ *  the fine ones since November 6: the coarse ones were four times magnified there at the hand-over) */
+const framePx = () => (typeof window !== 'undefined' && window.innerWidth * window.devicePixelRatio * window.innerHeight * window.devicePixelRatio < 1.2e6 ? 64 : 128);
 
 /** per tree: foot xyz, yaw | scale y, scale across, variant, broadleaf | leaf rgb, above | ground's rise x, z, spacing, dawn (all) | dawn (top), seed, -, - */
 const STRIDE = 20;
@@ -77,7 +90,7 @@ async function library(frame: number) {
   const grown = LIST.map(({ species, variant }) => growTree(species, variant));
   const atlas = sharedLeafAtlas().image.data as Uint8Array;
   const n = Math.max(2, Math.min(grown.length, (navigator.hardwareConcurrency || 4) - 2));
-  const out: { look: Uint8Array; facing: Uint8Array }[] = new Array(grown.length);
+  const out: { look: Uint8Array; facing: Uint8Array; fits: Float32Array }[] = new Array(grown.length);
   const jobs = grown.map((_, k) => k);
   await Promise.all(Array.from({ length: n }, async () => {
     let w: Worker | null = null;
@@ -98,18 +111,19 @@ async function library(frame: number) {
         ww.onmessage = (ev) => done(ev.data);
         ww.onerror = (ev) => { ev.preventDefault?.(); fail(new Error('forest-bake worker failed')); };
         ww.postMessage({ grown: grown[k] });
-      }).catch(async () => (await import('./forest-bake')).bakeTree(grown[k], atlas, ATLAS_PX, frame)) as { look: Uint8Array; facing: Uint8Array };
+      }).catch(async () => (await import('./forest-bake')).bakeTree(grown[k], atlas, ATLAS_PX, frame)) as { look: Uint8Array; facing: Uint8Array; fits: Float32Array };
     }
     w?.terminate();
   }));
   // the frames in one sheet each: the eight trees four across, two down
-  const side = GRID * frame, cols = 4, rows = Math.ceil(grown.length / cols);
-  const W = side * cols, H = side * rows;
+  const [fw, fh] = frameSize(frame);
+  const sideW = GRID * fw, sideH = GRID * fh, cols = 4, rows = Math.ceil(grown.length / cols);
+  const W = sideW * cols, H = sideH * rows;
   const sheet = (pick: (k: number) => Uint8Array) => {
     const px = new Uint8Array(W * H * 4);
     grown.forEach((_, k) => {
-      const src = pick(k), ox = (k % cols) * side, oy = Math.floor(k / cols) * side;
-      for (let y = 0; y < side; y++) px.set(src.subarray(y * side * 4, (y + 1) * side * 4), ((oy + y) * W + ox) * 4);
+      const src = pick(k), ox = (k % cols) * sideW, oy = Math.floor(k / cols) * sideH;
+      for (let y = 0; y < sideH; y++) px.set(src.subarray(y * sideW * 4, (y + 1) * sideW * 4), ((oy + y) * W + ox) * 4);
     });
     const t = new THREE.DataTexture(px, W, H, THREE.RGBAFormat, THREE.UnsignedByteType);
     t.colorSpace = THREE.NoColorSpace;
@@ -121,7 +135,7 @@ async function library(frame: number) {
     t.needsUpdate = true;
     return t;
   };
-  return { grown, look: sheet((k) => out[k].look), facing: sheet((k) => out[k].facing), cols, rows };
+  return { grown, look: sheet((k) => out[k].look), facing: sheet((k) => out[k].facing), fits: out.map((o) => o.fits), cols, rows, fw, fh };
 }
 
 /** One draw: a grown tree's foliage or wood at one level, its trees as instances (nearest first). */
@@ -129,7 +143,9 @@ class Batch {
   mesh: THREE.Mesh;
   data: Float32Array;
   count = 0;
-  private cap: number;
+  /** the most it has held (the lab's readout: window.__island ... userData.forest.peaks()) */
+  peak = 0;
+  cap: number;
   constructor(private readonly vbuf: THREE.InterleavedBuffer, private readonly attrs: [string, number, number][], private readonly index: THREE.BufferAttribute, private readonly range: number, material: THREE.Material, private readonly from = 0, cap = 64) {
     this.cap = cap;
     this.data = new Float32Array(cap * STRIDE);
@@ -166,6 +182,7 @@ class Batch {
   end() {
     const g = this.mesh.geometry as THREE.InstancedBufferGeometry;
     g.instanceCount = this.count;
+    this.peak = Math.max(this.peak, this.count);
     this.mesh.visible = this.count > 0;
     if (this.count > 0) {
       const buf = (g.getAttribute('iFoot') as THREE.InterleavedBufferAttribute).data;
@@ -181,7 +198,10 @@ export async function createForest(cut: Cut, env: Env, ctx: IslandContext | null
   const libP = library(frame);
   const survey = await surveyForest(cut, o);
   if (!survey) return null;
-  const { list } = survey;
+  // the trees block by block (FAR_BLOCK), each block's own in the survey's order (nearest the tripod first)
+  const bgx = Math.ceil(cut.W / FAR_BLOCK), bgz = Math.ceil(cut.D / FAR_BLOCK);
+  const blockOf = (q: ForestTree) => Math.min(bgz - 1, Math.max(0, Math.floor((q.z + cut.D / 2) / FAR_BLOCK))) * bgx + Math.min(bgx - 1, Math.max(0, Math.floor((q.x + cut.W / 2) / FAR_BLOCK)));
+  const list = survey.list.map((q, k) => ({ q, k, b: blockOf(q) })).sort((a, b) => a.b - b.b || a.k - b.k).map((e) => e.q);
   const n = list.length;
   const { foot, dims, leaf, gnd } = survey.attrsOf(list);
 
@@ -366,13 +386,15 @@ export async function createForest(cut: Cut, env: Env, ctx: IslandContext | null
   // ---- the far cards: every tree, one draw
   const farMat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   const uFrames = uniformArray(frames, 'vec4'), uBarks = uniformArray(barks, 'vec4'), uReach = uniformArray(reach, 'vec4');
+  /** every frame's fit (forest-bake.ts bakeTree): its middle and half extents across and up, a variant's GRID x GRID in turn */
+  const uFits = uniformArray(lib.fits.flatMap((f) => Array.from({ length: GRID * GRID }, (_, k) => new THREE.Vector4(f[k * 4], f[k * 4 + 1], f[k * 4 + 2], f[k * 4 + 3]))), 'vec4');
+  const { fw, fh } = lib;
   /** ?farframes=4: each pixel the four nearest frames blended (eight reads); by default one of them, chosen per pixel
    *  by their weights (two reads): the blend is then the eye's over neighbouring pixels */
   const blend4 = typeof location !== 'undefined' && new URLSearchParams(location.search).get('farframes') === '4';
   {
     const vi = iSize.z.toInt();
     const fr = uFrames.element(vi) as any;
-    const half = fr.w;
     const corner = positionGeometry.xy; // -1..1
     const centreW = iFoot.xyz.add(turn(fr.xyz.mul(scale3)));
     const toEye = cameraPosition.sub(centreW);
@@ -410,19 +432,20 @@ export async function createForest(cut: Cut, env: Env, ctx: IslandContext | null
     const g = vec2(ex, ey).mul(0.5).add(0.5).mul(GRID - 1);
     const g0 = clamp(nodeFloor(g), 0, GRID - 2);
     const wf = clamp(g.sub(g0), 0, 1);
-    // the card's corner in the grown tree's frame, seen in each frame (its across and up), as uv in the sheet
+    // the card's corner in the grown tree's frame, seen in each frame (its across and up, fitted to the tree as that
+    // frame sees it), as uv in the sheet
     const q = unturn(onCard.sub(centreW)).div(scale3);
-    const side = GRID * frame;
-    const tile = vec2(vi.mod(lib.cols).toFloat(), vi.div(lib.cols).toFloat()).mul(side);
-    const sheet = vec2(side * lib.cols, side * lib.rows);
+    const tile = vec2(vi.mod(lib.cols).toFloat().mul(GRID * fw), vi.div(lib.cols).toFloat().mul(GRID * fh));
+    const sheet = vec2(GRID * fw * lib.cols, GRID * fh * lib.rows);
     const uvIn = (fi: any) => {
+      const fit = uFits.element(vi.mul(GRID * GRID).add(fi.y.toInt().mul(GRID)).add(fi.x.toInt())) as any;
       const e = fi.div(GRID - 1).mul(2).sub(1);
       const tx = e.x.add(e.y).mul(0.5), tz = e.x.sub(e.y).mul(0.5);
       const d = normalize(vec3(tx, float(1).sub(abs(tx)).sub(abs(tz)), tz));
       const r = normalize(vec2(d.z, d.x.negate()));
       const rr = vec3(r.x, 0, r.y);
       const uu = cross(d, rr);
-      return vec2(dot(q, rr), dot(q, uu)).div(half).mul(0.5).add(0.5);
+      return vec2(dot(q, rr).sub(fit.x).div(fit.z), dot(q, uu).sub(fit.y).div(fit.w)).mul(0.5).add(0.5);
     };
     const f00 = g0, f10 = g0.add(vec2(1, 0)), f01 = g0.add(vec2(0, 1)), f11 = g0.add(vec2(1, 1));
     const vA = varying(vec4(uvIn(f00), uvIn(f10)), 'vFarA');
@@ -432,12 +455,12 @@ export async function createForest(cut: Cut, env: Env, ctx: IslandContext | null
     const vAlb = varying(vec4(iLeaf.xyz.mul(tintOf(iLeaf.xyz)).mul(GAIN), hWorld), 'vFarAlb');
     const vBark = varying(vec4((uBarks.element(vi) as any).xyz, share), 'vFarBark');
     const vTree = varying(perTree(), 'vFarTree');
-    const inSheet = (fi: any, uv: any) => tile.add(fi.add(clamp(uv, 1.5 / frame, 1 - 1.5 / frame)).mul(frame)).div(sheet);
+    const inSheet = (fi: any, uv: any) => tile.add(fi.add(clamp(uv, vec2(1.5 / fw, 1.5 / fh), vec2(1 - 1.5 / fw, 1 - 1.5 / fh))).mul(vec2(fw, fh))).div(sheet);
     const b0 = vW.xy;
     const u00 = inSheet(b0, vA.xy), u10 = inSheet(b0.add(vec2(1, 0)), vA.zw), u01 = inSheet(b0.add(vec2(0, 1)), vB.xy), u11 = inSheet(b0.add(vec2(1, 1)), vB.zw);
     // (the frames' texels on the screen, from the first frame's: the same for all four, and smooth where the chosen
     // frame changes from pixel to pixel)
-    const lod = max(log2(length(fwidth(vA.xy.mul(frame)))), 0);
+    const lod = max(log2(length(fwidth(vA.xy.mul(vec2(fw, fh))))), 0);
     let look: any, fac: any;
     if (blend4) {
       const w00 = vW.z.oneMinus().mul(vW.w.oneMinus()), w10 = vW.z.mul(vW.w.oneMinus()), w01 = vW.z.oneMinus().mul(vW.w), w11 = vW.z.mul(vW.w);
@@ -462,33 +485,52 @@ export async function createForest(cut: Cut, env: Env, ctx: IslandContext | null
     const albedo = mix(vAlb.xyz, vBark.xyz, bark).mul(look.r.mul(TONE_MAX));
     farMat.colorNode = litOnce(albedo, facing, look.b, fac.w, bark, vTree, vAlb.w).mul(mix(mix(INNER, 1.0, fac.w), 1, bark));
   }
-  const quad = new THREE.InstancedBufferGeometry();
   // (x: -1 or 1 across; y: which row, 0 the foot, 1 the crown's widest, 2 the top)
-  quad.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, 0, 1, 0, 0, -1, 1, 0, 1, 1, 0, -1, 2, 0, 1, 2, 0]), 3));
-  quad.setIndex([0, 1, 3, 0, 3, 2, 2, 3, 5, 2, 5, 4]);
-  {
-    const ib = new THREE.InstancedInterleavedBuffer(rows, STRIDE, 1);
-    ATTRS.forEach((name, k) => quad.setAttribute(name, new THREE.InterleavedBufferAttribute(ib, 4, k * 4)));
-    quad.instanceCount = n;
+  const corners = new THREE.BufferAttribute(new Float32Array([-1, 0, 0, 1, 0, 0, -1, 1, 0, 1, 1, 0, -1, 2, 0, 1, 2, 0]), 3);
+  const cornerIndex = new THREE.BufferAttribute(new Uint16Array([0, 1, 3, 0, 3, 2, 2, 3, 5, 2, 5, 4]), 1);
+  /** the far cards, a draw a block (the trees are in block order): each bounded, so the view (and the mirror's) culls
+   *  it whole, and drawn after the grown trees (nearest first: a far card's pixels behind a grown tree are turned away
+   *  by the depth test before they are shaded) and the nearer blocks before the farther (pick, below) */
+  const farBlocks: { mesh: THREE.Mesh; centre: THREE.Vector3 }[] = [];
+  for (let s0 = 0; s0 < n;) {
+    const b = blockOf(list[s0]);
+    let s1 = s0;
+    while (s1 < n && blockOf(list[s1]) === b) s1++;
+    const g = new THREE.InstancedBufferGeometry();
+    g.setAttribute('position', corners);
+    g.setIndex(cornerIndex);
+    const ib = new THREE.InstancedInterleavedBuffer(rows.subarray(s0 * STRIDE, s1 * STRIDE), STRIDE, 1);
+    ATTRS.forEach((name, k) => g.setAttribute(name, new THREE.InterleavedBufferAttribute(ib, 4, k * 4)));
+    g.instanceCount = s1 - s0;
+    // the block's trees and their cards (a card reaches its tree's height from the crown's middle)
+    const lo = new THREE.Vector3(Infinity, Infinity, Infinity), hi = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
+    let tallest = 0;
+    for (let k = s0; k < s1; k++) {
+      const o = k * STRIDE;
+      lo.set(Math.min(lo.x, rows[o]), Math.min(lo.y, rows[o + 1]), Math.min(lo.z, rows[o + 2]));
+      hi.set(Math.max(hi.x, rows[o]), Math.max(hi.y, rows[o + 1] + rows[o + 18]), Math.max(hi.z, rows[o + 2]));
+      tallest = Math.max(tallest, rows[o + 18]);
+    }
+    const centre = lo.clone().add(hi).multiplyScalar(0.5);
+    g.boundingSphere = new THREE.Sphere(centre, lo.distanceTo(hi) / 2 + tallest * 1.2);
+    const mesh = new THREE.Mesh(g, farMat);
+    mesh.name = 'forest far';
+    mesh.renderOrder = 1;
+    farBlocks.push({ mesh, centre });
+    s0 = s1;
   }
-  const far = new THREE.Mesh(quad, farMat);
-  far.frustumCulled = false;
-  far.name = 'forest far';
-  // after the grown trees (nearest first): a far card's pixels behind a grown tree are then turned away by the depth
-  // test before they are shaded
-  far.renderOrder = 1;
 
   // ---- the grown draws: per tree, each level of its foliage, and its wood with and without boughs
   const leafBatches: Batch[][] = [], woodBatches: Batch[][] = [];
   const group = new THREE.Group();
   group.name = 'trees';
-  group.add(far);
+  for (const b of farBlocks) group.add(b.mesh);
   lib.grown.forEach((g: Grown, v) => {
     const lb = new THREE.InterleavedBuffer(g.leaf, LEAF_STRIDE);
     const li = new THREE.BufferAttribute(g.leafIndex, 1);
     const la: [string, number, number][] = [['position', 3, 0], ['tone', 1, 3], ['uv', 2, 4], ['rankOpen', 2, 6], ['crown', 3, 8], ['cardFoot', 3, 11]];
-    leafBatches.push(TIERS.map((t) => {
-      const b = new Batch(lb, la, li, Math.max(6, Math.ceil(g.cards * t) * 6), leafMat);
+    leafBatches.push(TIERS.map((t, ti) => {
+      const b = new Batch(lb, la, li, Math.max(6, Math.ceil(g.cards * t) * 6), leafMat, 0, RESERVE.leaf[ti]);
       b.mesh.name = `forest ${g.species} ${g.variant} leaves ${t}`;
       group.add(b.mesh);
       return b;
@@ -497,7 +539,7 @@ export async function createForest(cut: Cut, env: Env, ctx: IslandContext | null
     const wi = new THREE.BufferAttribute(g.woodIndex, 1);
     const wa: [string, number, number][] = [['position', 3, 0], ['normal', 3, 3], ['uv', 2, 6], ['bark', 3, 8], ['open', 1, 11]];
     woodBatches.push(([[0, g.full], [0, g.stem], [g.full, g.lite]] as const).map(([from, range], k) => {
-      const b = new Batch(wb, wa, wi, range, woodMat, from);
+      const b = new Batch(wb, wa, wi, range, woodMat, from, RESERVE.wood[k]);
       b.mesh.name = `forest ${g.species} ${g.variant} wood ${['boughs', 'stem', 'post'][k]}`;
       group.add(b.mesh);
       return b;
@@ -506,7 +548,7 @@ export async function createForest(cut: Cut, env: Env, ctx: IslandContext | null
   const all = [...leafBatches.flat(), ...woodBatches.flat()];
   // lab, for weighing the parts: ?forestfar=0 no far cards, ?forestnear=0 no grown trees
   const lab = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
-  if (lab.get('forestfar') === '0') far.visible = false;
+  if (lab.get('forestfar') === '0') for (const b of farBlocks) b.mesh.visible = false;
   const nearOff = lab.get('forestnear') === '0';
 
   // ---- the picking
@@ -514,6 +556,9 @@ export async function createForest(cut: Cut, env: Env, ctx: IslandContext | null
   const PV = new THREE.Matrix4(), viewInv = new THREE.Matrix4();
   const planes = new Float32Array(16);
   let lastK = 0, lastSize = 0, picked = 0;
+  /** the governor's floor's share of the hand-over (THE FLOOR: half again, fewer grown trees) */
+  let floorK = 1;
+  const order = farBlocks.map((_, k) => k), blockD = new Float32Array(farBlocks.length);
   const cellsNear: number[] = [];
   const cellD = new Float32Array(gx * gz);
   const size = new THREE.Vector2();
@@ -523,10 +568,17 @@ export async function createForest(cut: Cut, env: Env, ctx: IslandContext | null
     const hPx = renderer ? renderer.getDrawingBufferSize(size).y * (ctx?.governor.spec.scale ?? 1) : (typeof window !== 'undefined' ? window.innerHeight * window.devicePixelRatio : 1200);
     const pxK = 0.5 * hPx * Math.abs(cam.projectionMatrix.elements[5]);
     uPxK.value = pxK;
+    // the hand-over in CSS px: the device's px over the screen's pixel ratio (a window moved to another screen too)
+    const handK = floorK * (typeof window !== 'undefined' ? Math.min(2, Math.max(1, window.devicePixelRatio || 1)) : 1);
+    if (uHandK.value !== handK) { uHandK.value = handK; force = true; }
     cam.getWorldPosition(camPos);
     cam.getWorldDirection(dir);
     if (!force && camPos.distanceTo(lastPos) < 1.5 && dir.dot(lastDir) > 0.9995 && Math.abs(pxK - lastK) < 1 && hPx === lastSize) return;
     lastPos.copy(camPos); lastDir.copy(dir); lastK = pxK; lastSize = hPx;
+    // the far blocks nearest first
+    for (let k = 0; k < farBlocks.length; k++) blockD[k] = farBlocks[k].centre.distanceToSquared(camPos);
+    order.sort((a, b) => blockD[a] - blockD[b]);
+    order.forEach((k, r) => { farBlocks[k].mesh.renderOrder = 1 + r / 1000; });
     // the view's side planes, widened by a cell, so a small turn needs no new pick
     cam.updateMatrixWorld();
     PV.multiplyMatrices(cam.projectionMatrix, viewInv.copy(cam.matrixWorld).invert());
@@ -579,7 +631,7 @@ export async function createForest(cut: Cut, env: Env, ctx: IslandContext | null
 
   // the floor's shed: fewer grown trees (no part hidden, so nothing for the reveal's compile to make)
   if (ctx) {
-    const shed = (on: boolean) => { uHandK.value = on ? 1.5 : 1; lastK = 0; };
+    const shed = (on: boolean) => { floorK = on ? 1.5 : 1; lastK = 0; };
     ctx.onDispose(ctx.governor.onFloor(shed));
     shed(ctx.governor.floor);
   }
@@ -596,7 +648,12 @@ export async function createForest(cut: Cut, env: Env, ctx: IslandContext | null
     });
   });
 
-  group.userData.forest = { trees: n, variants: V, frame, cards: lib.grown.map((g) => g.cards), picked: () => picked };
+  // (`crowns`: each tree's crown middle x, y, z and its height, metres, world; `kind(k)` its species: for whatever
+  // places things by the trees, the islands' positional sound among them)
+  group.userData.forest = {
+    trees: n, variants: V, frame, cards: lib.grown.map((g) => g.cards), crowns: at, kind: (k: number) => LIST[species[k]].species,
+    picked: () => picked, peaks: () => all.map((b) => [b.mesh.name, b.peak, b.cap]),
+  };
   return {
     object: group,
     count: n,

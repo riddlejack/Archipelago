@@ -154,7 +154,8 @@ function fir(out: Sink, H: number, R0: number, seed: number) {
   for (let k = 0; k <= 8; k++) { pts.push(axis(lerp(-0.9, H * 0.97, k / 8))); rad.push(k === 0 ? r0 * 1.45 : lerp(r0, 0.03, (k / 8) ** 0.85)); }
   out.wood.tube(pts, rad, 6, bark, 0.85, 0.55);
   const cb = H * lerp(0.3, 0.45, r()), cl = H - cb;
-  const whorls = Math.round(cl / 1.05);
+  // (the whorls a metre apart and the boughs between them: every 0.7 m a tier, so the crown is not a ladder of them)
+  const whorls = Math.round(cl / 0.7);
   for (let w = 0; w < whorls; w++) {
     const t = (w + 0.5 * r()) / whorls;
     const y = cb + t * cl * 0.96;
@@ -183,14 +184,18 @@ function fir(out: Sink, H: number, R0: number, seed: number) {
         const u = 0.12 + 0.88 * ((s + r() * 0.6) / sprays);
         const at = bezier(from, ctl, to, u);
         const sgn = s % 2 ? 1 : -1;
-        // a flat spray out to the side and forward, lying nearly level, its face up
+        // a flat spray out to the side and forward, its face up but tilted a third of the way to upright about its
+        // own length, the next the other way (lying level, a spray seen from the side was nothing, and a fir's crown a
+        // stem with sticks: November 6)
         const d = norm([side[0] * sgn * 0.85 + o3[0] * 0.55, (r() - 0.6) * 0.18, side[2] * sgn * 0.85 + o3[2] * 0.55]);
-        const face = square([(r() - 0.5) * 0.3, 1, (r() - 0.5) * 0.3], d);
-        const length = (0.85 + 0.55 * r()) * (0.7 + 0.4 * (1 - u)) * (0.8 + 0.35 * (1 - t)) * 1.2;
+        const perp = norm(cross([0, 1, 0], d));
+        const tilt = (0.6 + 0.4 * r()) * (s % 4 < 2 ? 1 : -1);
+        const face = square([perp[0] * tilt + (r() - 0.5) * 0.2, 1, perp[2] * tilt + (r() - 0.5) * 0.2], d);
+        const length = (0.85 + 0.55 * r()) * (0.7 + 0.4 * (1 - u)) * (0.8 + 0.35 * (1 - t)) * 1.35;
         const open = lerp(0.36, 1, u) * lerp(0.55, 1, t);
         const crown = norm([o3[0] * 0.55, 0.85, o3[2] * 0.55]);
         const tone = lerp(0.7, 0.98, r()) * lerp(0.84, 1.02, u);
-        out.leaf.card(at, d, face, length, length * 0.62, CARDS.spruce[0], crown, open, grey(tone), 0, r() > 0.5, shape, lerp(0.7, 1, u) * lerp(0.6, 1, t), grey(0.9));
+        out.leaf.card(at, d, face, length, length * 0.75, CARDS.spruce[0], crown, open, grey(tone), 0, r() > 0.5, shape, lerp(0.7, 1, u) * lerp(0.6, 1, t), grey(0.9));
       }
     }
   }
