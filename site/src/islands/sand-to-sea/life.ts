@@ -56,8 +56,8 @@
 // THE PEOPLE (November 6; the bar the Australia lookout's tourists, ../australia/lookout.ts THE PEOPLE). The Holy
 // Cities crowd's MakeHuman figures (CC0): pipeline/sand_to_sea_people.py copies sixteen of them, the eight bodies at
 // rest and with a phone held up, into /_islands/sand-to-sea/people.bin (840 KB), fetched here; the people are built
-// the moment it arrives (about 45 ms), and the reveal waits for it (ctx.hold), so nothing is made at the intro's
-// hand-over. life-people.ts dresses them (for 17 degrees and the wind at 7 pm in April: jackets and fleeces, jeans
+// the moment it arrives (45 to 140 ms in the headless checks), and the reveal waits for it (ctx.hold), so nothing is
+// made at the intro's hand-over. life-people.ts dresses them (for 17 degrees and the wind at 7 pm in April: jackets and fleeces, jeans
 // and chinos, three t-shirts, a pair of shorts, two caps, sunglasses on a third of them, from the island's seed after
 // every place is drawn) and bakes them the Australia lookout's way: every person placed, turned, scaled and coloured
 // on the CPU into one geometry a level of detail, near (about 1,500 triangles a figure), mid (400), low (150) and far
@@ -77,7 +77,8 @@
 //    (they move); a soft contact shadow under each and one thrown away from the sun (its length the body's height at
 //    the sun's elevation, at most 4 m, fading as the sun's direct light goes), wyoming/riders.ts's way, one instanced
 //    draw.
-// Twenty-eight people at the island's seed (the car park's three strollers find no way between its parked cars), about
+// Twenty-eight people at the island's seed (the car park's three strollers find no way between its parked cars, the
+// café's third no room: info().placedAt), about
 // 42,000 triangles near, 11,300 mid, 4,200 low, 1,600 far, in three draws (the standing, the strollers and their
 // shadows).
 //
@@ -1163,7 +1164,7 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
         const toTip: N = float(1).sub(uv().y);
         const direct: N = smoothstep(0.0, 0.1, uSun.y);
         sm.colorNode = vec3(0, 0, 0);
-        sm.opacityNode = ring.mul(select(contact, float(0.42), float(0.45).mul(direct).mul(float(1).sub(toTip.mul(0.55)))))
+        sm.opacityNode = ring.mul(select(contact, float(0.42), float(0.55).mul(direct).mul(float(1).sub(toTip.mul(0.6)))))
           .mul(uFade).mul(float(1).sub(uGone));
         placeWith(sm, () => {
           const a: N = attribute('sA', 'vec4') as N;
