@@ -1,0 +1,1092 @@
+// Sand to sea island: the cape alive (November 6; Jack, November 5, late night, reviewing Mallorca: "it would be
+// awesome if during the day ... there was the occasional car driving down the straight or down the windy road";
+// "cars were parked all over when I was there"; "there should definitely be people kind of standing in the
+// lighthouse area. It wasn't abandoned when I was there"; "the second that the person goes into the island, a cyclist
+// should start from maybe the very edge or the very top of the hill and start cycling down"; his words in
+// docs/ideation/2026-11-05-launch-day-recording-and-site-review.verbatim.md, section 9).
+//
+// WHAT. On the Ma-2210's last 1.7 km (road.ts's graded chain, a station a metre from the land cut to the lighthouse's
+// car park):
+//  - THE TRAFFIC: five small hatchbacks (life-models.ts) on one ten-minute cycle, each coming in over the land cut,
+//    down the climb, over the top (station 243, 201 m), down the hairpins and up the last rise to the lighthouse, where
+//    it finds the car park full and turns round in three moves at the road's end, and goes back the way it came and
+//    out over the cut; about three are on the island at a time, spaced two minutes apart so none catches another.
+//    They drive on the right, at a car's pace for each bend (the bend's radius from the road's own heading: at most
+//    2.2 m/s2 across, 41 km/h on the straights, 1.2 m/s2 up to speed and 1.8 down, so they slow to about 15 km/h for
+//    the hairpins), their brake lamps lit while they slow. A car that comes up behind the cyclist, another car going
+//    down or one turning round at the end drops in 10 to 12 m behind it and follows at its pace (on the last climb a
+//    queue forms behind him, as it does there), and makes the time up beyond the cut; the cyclist does the same behind a
+//    car. Worked out each frame on the CPU: a lag a mover, five numbers sent up only when one changes (THE FOLLOWING).
+//  - THE CYCLIST: one rider on a road bike, from the top of the hill (station 243) at the moment the visitor comes
+//    onto the island (the intro film's hand-over, or the island's first frame without one) down the hairpins at a
+//    cyclist's pace (to 45 km/h on the steep straights, about 16 km/h in the hairpins, freewheeling down and pedalling
+//    on the flat and the last climb at 15 to 20 km/h), about three and a half minutes to the lighthouse, where he
+//    pulls in beside the car park and stops. He leans into the bends (the lean of a turn at his speed). Once.
+//  - THE PARKED CARS: where OpenStreetMap has the parking (way 53922775, the car park, 28 places, the road's last 80 m
+//    and its spur along the house's south-west side; way 1033772604, a parking lane of 10 on the road's loop below it)
+//    and, as overflow, along the last hairpins' verges: half on the asphalt's edge and half on the verge, as cars
+//    park on that road, on the ground as it is there (each sits on its outer wheels' ground; a verge steeper than a
+//    car could stand on, a parapet, a terrace wall or the end's turning room is no place). Filled like a full
+//    evening: most of the car park and the lane, some of the verges.
+//  - THE PEOPLE: on the lighthouse's terraces (lighthouse-plan.json): at the balustrades of the house's terrace and the
+//    walk below it, looking out, at the viewpoints OpenStreetMap marks, by the café (node 4680436189, outdoor
+//    seating), and a few strolling up and down the terraces and stopping at either end.
+// All the motion is worked out once at the build, on the CPU (about a millisecond: the trips are stepped at 20 Hz),
+// and baked into one float texture (the road's stations, and each mover's way along it four times a second); the
+// vertex stage plays it back from the clock, as the gulls do (../touches/gulls.ts): a held clock shows the same
+// moment, and each frame sends four numbers. The people's strolls are worked out in the vertex stage from their two
+// ends. About 21,000 triangles in five draws.
+//
+// THE LOOK. Flat-shaded low-poly bodies under the island's own light (the standard material under its sun, fill and
+// dome, the cliffs' shadows on them; the cape's share of the sky and its warm bounce, as the road's), coloured per
+// instance: the cars mostly white, silver and grey as a rental fleet is, a few dark, a few colours; the people in a
+// spring evening's clothes. Each stands on a dark pad inside its outline (the shade under it). The parked
+// cars and the standing people cast their shadows into the island's maps (they do not move); the moving ones cast
+// none (a moving caster would redraw the maps: light.ts, the movers' map, fits a team, not a road).
+//
+// THE TIME-LAPSE (Jack: "when the animation plays, the time-lapse can play at the same speed, but it should be cars
+// zipping down because it was basically their headlights"). The descent (descent-seam.ts) is a time-lapse from the
+// evening to the night in 6.5 s; here the life's clock runs with it: from 0.18 to 0.5 of the descent four minutes go
+// by (to about 115 times as fast), the cars' headlamps and tail lamps come on as the sun goes, and the moving cars
+// and the strollers dissolve between 0.4 and 0.5, where the trails' zipping heads take over (descent-seam.ts, THE
+// ZIPPING CARS). The flight back plays it backwards.
+//
+// THE HAND-OVER. The intro film was recorded without any of this. At its hand-over (page/intro.ts: the rig unlocked)
+// all of it dissolves in over 0.9 s, on top of the film's own 0.5 s cross-fade, and the cyclist starts. On an island
+// opened without the film (the lab, another island's arrow) it is there from the first frame.
+//
+// SOUND. The moving cars and the cyclist are one source in ../touches/sources.ts, 'cape-traffic': items 0 to 7 the
+// cars (five by default; ?cars=), 8 the cyclist, each with its speed (m/s) and heading (radians from +z toward +x), written in the frame hook only
+// while a sound listens; an item is on while it is on the island, shown and not dissolved by the descent.
+//
+// Switches: ?traffic=off (the cars, parked and moving, and the cyclist), ?people=off, or ?touches=off; ?cars=<n> moving
+// cars (0 to 8); ?cyclist=<s> starts the cyclist that many seconds into his ride, ?lifeAt=<s> puts the life's own clock
+// (the cars and the strollers) s ahead of the island's (for looking; ?t= holds both). At the governor's floor
+// (?floorshed=touches) the moving ones stand down; the parked cars and the standing people stay. window.__capeLife (the
+// lab and the checks): info() (counts, the build's cost, where each mover is, the cyclist's ride), where() (each mover's
+// place and heading now), and lab({ life, ride }) (from the next frame the life's clock reads `life` and the cyclist is
+// `ride` seconds into his ride, both running on).
+import * as THREE from 'three/webgpu';
+import {
+  abs, attribute, bool, cameraPosition, clamp, cos, cross, float, floor, fract, ivec2, length, max, mix, normalLocal, normalize,
+  positionLocal, positionWorld, screenCoordinate, select, sin, smoothstep, sqrt, textureLoad, uniform, vec2, vec3,
+} from 'three/tsl';
+import type { IslandContext } from '../types';
+import { floorShedOn } from '../governor';
+import { touchOn } from '../touches/switch';
+import { dropSource, listening, soundSource } from '../touches/sources';
+import { capeDaylight } from './cape-ground';
+import type { RoadDoc } from './road';
+import { BIKE, BIKE_RIG, BODY, CAR, CAR_SIZE, bikeGeometry, carGeometry, personGeometry } from './life-models';
+import plan from './lighthouse-plan.json';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type N = any;
+
+export interface CapeLifeOptions {
+  ctx: IslandContext;
+  /** the road's chain in world metres (road.ts, `trails[0]`): road.json's stations, a metre apart from the land cut to
+   *  the car park, each step halved on its curve (the even points are road.json's own stations) */
+  road: [number, number, number][];
+  /** road.json (its parapets and camber); null on an older bake */
+  doc: RoadDoc | null;
+  /** lighthouse-plan.json's frame to the world: x, a height in the survey's metres, z (lighthouse.ts's group) */
+  fromPlan: (px: number, h: number, pz: number) => [number, number, number];
+  /** the world's x, z to the plan's */
+  toPlan: (x: number, z: number) => [number, number];
+  /** the survey's sea over the island's (def.ts SEA): a plan height less this is the island's */
+  sea: number;
+}
+
+export interface CapeLife {
+  /** what a tree or a shrub must keep out of (world metres, the crown's radius): the parked cars, the lighthouse's
+   *  house and annexes (a pine of the survey's stood in the house's south-west wall; Jack, November 5: "There's a tree
+   *  poking through the side of the lighthouse") */
+  blocks: (x: number, z: number, r: number) => boolean;
+  info: () => Record<string, unknown>;
+}
+
+// ---- the numbers
+/** the cycle every moving car keeps (s): one period for all, so their spacing holds for ever */
+const CYCLE = 600;
+/** where the cars turn round: the road's end along the house's south-west side (station), and their lanes' offset */
+const TURN_AT = 1668, LANE = 1.3;
+/** off the island: beyond the land cut (stations below 0 are the chain's first heading, straight on) */
+const OFF = -45;
+/** the cyclist: from the top of the hill (the chain's highest station) to where he pulls in, his line, and where he stops */
+const RIDE_FROM = 243, RIDE_TO = 1656, RIDER_LINE = 1.9, RIDER_STOP = 3.9;
+/** the texture's samples: four a second, at most a row's width */
+const TW = 2048, TEX_DT = 0.3;
+/** the step the trips are worked out at, s */
+const SIM_DT = 0.1;
+/** the time-lapse in the descent: how much of the life's time goes by from DESCENT_LAPSE[0] to [1] of it */
+const LAPSE_S = 240, DESCENT_LAPSE = [0.18, 0.5] as const, DESCENT_GONE = [0.4, 0.5] as const;
+/** the hand-over's dissolve, ms */
+const FADE_MS = 900;
+/** the sound's source (SOUND): eight cars' slots and the cyclist's, two values an item (speed, heading) */
+const SOUND_N = 9, SOUND_K = 2;
+/** the cape's share of the sky's light and its warm bounce (road.ts, cape-ground.ts) */
+const SKY_SHARE = 0.7, BOUNCE: [number, number, number] = [0.1, 0.075, 0.04];
+
+const rng = (seed: number) => () => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+const ss = (a: number, b: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+const lin = (c: [number, number, number]): [number, number, number] => c.map((v) => Math.pow(v / 255, 2.2)) as [number, number, number];
+
+/** A rental fleet in April (the share of each colour on Europe's new small cars; white, grey, black and silver are
+ *  three in four), linear albedo */
+const PAINTS: [number, [number, number, number]][] = [
+  [26, lin([226, 226, 222])], [15, lin([150, 154, 158])], [14, lin([82, 86, 90])], [12, lin([24, 25, 28])],
+  [8, lin([30, 52, 96])], [7, lin([150, 24, 22])], [5, lin([116, 146, 172])], [4, lin([178, 160, 128])], [3, lin([60, 90, 64])],
+];
+/** spring evening clothes: shirts and jackets, trousers, skin, hair (linear) */
+const SHIRTS = [[236, 234, 228], [32, 42, 66], [178, 46, 40], [196, 180, 150], [120, 160, 196], [28, 28, 30], [72, 104, 72], [222, 200, 90], [150, 150, 154], [210, 120, 140]].map((c) => lin(c as [number, number, number]));
+const TROUSERS = [[52, 72, 108], [40, 44, 56], [196, 184, 160], [30, 30, 32], [96, 98, 104], [70, 88, 120]].map((c) => lin(c as [number, number, number]));
+const SKINS = [[232, 196, 170], [214, 172, 140], [190, 142, 108], [150, 106, 76], [110, 76, 56]].map((c) => lin(c as [number, number, number]));
+const HAIRS = [[40, 30, 24], [20, 18, 18], [150, 116, 70], [176, 170, 160]].map((c) => lin(c as [number, number, number]));
+const pick = <T>(r: () => number, a: T[]) => a[Math.floor(r() * a.length) % a.length];
+const pickPaint = (r: () => number) => {
+  let x = r() * PAINTS.reduce((s, [w]) => s + w, 0);
+  for (const [w, c] of PAINTS) if ((x -= w) <= 0) return c;
+  return PAINTS[0][1];
+};
+
+// ---- the road as stations
+interface Road { n: number; x: Float32Array; y: Float32Array; z: Float32Array; tx: Float32Array; tz: Float32Array; grade: Float32Array; kappa: Float32Array; camber: number }
+
+function stationsOf(halved: [number, number, number][], camber: number): Road {
+  // road.json's stations (road.ts halves each step: its even points), so a station here is road.json's, parapets and all
+  const line = halved.filter((_, i) => i % 2 === 0);
+  const n = line.length;
+  const r: Road = {
+    n, camber, x: new Float32Array(n), y: new Float32Array(n), z: new Float32Array(n), tx: new Float32Array(n), tz: new Float32Array(n),
+    grade: new Float32Array(n), kappa: new Float32Array(n),
+  };
+  line.forEach(([x, y, z], i) => { r.x[i] = x; r.y[i] = y; r.z[i] = z; });
+  const head = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1);
+    const dx = r.x[b] - r.x[a], dz = r.z[b] - r.z[a], m = Math.hypot(dx, dz) || 1;
+    r.tx[i] = dx / m; r.tz[i] = dz / m;
+    r.grade[i] = (r.y[b] - r.y[a]) / m;
+    head[i] = Math.atan2(dz, dx);
+  }
+  for (let i = 0; i < n; i++) {
+    const a = Math.max(0, i - 4), b = Math.min(n - 1, i + 4);
+    let d = head[b] - head[a];
+    while (d > Math.PI) d -= 2 * Math.PI;
+    while (d < -Math.PI) d += 2 * Math.PI;
+    r.kappa[i] = b > a ? d / (b - a) : 0;
+  }
+  return r;
+}
+
+/** A station's place (s may run off either end: on along the end's heading) and its frame. */
+function roadAt(r: Road, s: number) {
+  const sc = Math.min(r.n - 1.001, Math.max(0, s)), j = Math.floor(sc), f = sc - j;
+  const L = (a: Float32Array) => a[j] + (a[j + 1] - a[j]) * f;
+  let tx = L(r.tx), tz = L(r.tz);
+  const m = Math.hypot(tx, tz) || 1;
+  tx /= m; tz /= m;
+  return { x: L(r.x) + tx * (s - sc), y: L(r.y), z: L(r.z) + tz * (s - sc), tx, tz, grade: L(r.grade), kappa: L(r.kappa) };
+}
+
+// ---- the trips (worked out once, at 10 Hz, into plain arrays)
+/** A trip's samples at SIM_DT: its station, its offset right of the chain's way, its heading from the chain's way
+ *  toward its left, the cyclist's crank, its lean, the brake lamps, its speed, and whether it is on the island. */
+class Track {
+  s: number[] = []; off: number[] = []; th: number[] = []; aux: number[] = []; roll: number[] = []; brake: number[] = []; v: number[] = []; vis: number[] = [];
+  get n() { return this.s.length; }
+  push(s: number, off: number, th: number, aux: number, roll: number, brake: number, v: number, vis = 1) {
+    this.s.push(s); this.off.push(off); this.th.push(th); this.aux.push(aux); this.roll.push(roll); this.brake.push(brake); this.v.push(v); this.vis.push(vis);
+  }
+}
+
+/** Each station's highest speed going one way (dir) toward `end` (where it stops; null: it runs on), a bend at most
+ *  `alat` across and `dec` to slow; stations from OFF to the chain's last. */
+function allowed(r: Road, lim: (k: number) => number, dir: 1 | -1, end: number | null, dec: number) {
+  const n = r.n - OFF, a = new Float32Array(n);
+  for (let k = OFF; k < r.n; k++) a[k - OFF] = lim(k);
+  if (dir > 0) {
+    if (end !== null) for (let k = Math.ceil(end); k < r.n; k++) a[k - OFF] = 0;
+    for (let k = r.n - 2; k >= OFF; k--) a[k - OFF] = Math.min(a[k - OFF], Math.sqrt(a[k + 1 - OFF] ** 2 + 2 * dec));
+  } else {
+    if (end !== null) for (let k = OFF; k <= Math.floor(end); k++) a[k - OFF] = 0;
+    for (let k = OFF + 1; k < r.n; k++) a[k - OFF] = Math.min(a[k - OFF], Math.sqrt(a[k - 1 - OFF] ** 2 + 2 * dec));
+  }
+  return (s: number) => {
+    const sc = Math.min(r.n - 1.001, Math.max(OFF, s)), k = Math.floor(sc), f = sc - k;
+    return a[k - OFF] + (a[Math.min(n - 1, k + 1 - OFF)] - a[k - OFF]) * f;
+  };
+}
+
+/** Driven from `from` to `to` (stations), starting at v0, stopping at `to` if `stop`: each step at SIM_DT to `emit`
+ *  (its station, speed and acceleration). */
+function drive(r: Road, from: number, to: number, v0: number, stop: boolean, lim: (k: number) => number, acc: number, dec: number, emit: (s: number, v: number, a: number) => void) {
+  const dir: 1 | -1 = to >= from ? 1 : -1;
+  const ok = allowed(r, lim, dir, stop ? to : null, dec);
+  let s = from, v = v0;
+  for (let guard = 0; guard < 20000; guard++) {
+    const nv = Math.min(v + acc * SIM_DT, Math.max(ok(s + dir * 0.5), stop ? 0.25 : 0.5));
+    const a = (nv - v) / SIM_DT;
+    v = nv;
+    s += dir * v * SIM_DT;
+    if (dir > 0 ? s >= to - (stop ? 0.06 : 0) : s <= to + (stop ? 0.06 : 0)) break;
+    emit(s, v, a);
+  }
+  if (stop) emit(to, 0, 0);
+}
+
+/**
+ * Three moves to turn round at the road's end (a bicycle model: 2.56 m between the axles, the wheels at 26.5 degrees,
+ * so a 5.1 m turn), in the road's own frame at the end: x along it, y to its left, the heading from it toward the
+ * left. Forward on full left lock until it faces 80 degrees across, back on full right lock to 145, forward on left
+ * lock to 180; then straight to the other lane.
+ */
+function threePointTurn() {
+  const out: { x: number; y: number; th: number }[] = [];
+  const R = CAR_SIZE.wheelbase / Math.tan((26.5 * Math.PI) / 180);
+  let x = 0, y = -LANE, th = 0;
+  const step = (v: number, steerLeft: boolean, until: (t: number) => boolean) => {
+    for (let g = 0; g < 2000 && !until(th); g++) {
+      const w = (v / R) * (steerLeft ? 1 : -1);
+      th += w * SIM_DT;
+      x += v * Math.cos(th) * SIM_DT;
+      y += v * Math.sin(th) * SIM_DT;
+      out.push({ x, y, th });
+    }
+  };
+  const hold = (secs: number) => { for (let k = 0; k < secs / SIM_DT; k++) out.push({ x, y, th }); };
+  hold(0.8);
+  step(1.6, true, (t) => t >= (80 * Math.PI) / 180);
+  hold(0.9);
+  step(-1.2, false, (t) => t >= (145 * Math.PI) / 180);
+  hold(0.9);
+  step(1.6, true, (t) => t >= Math.PI - 0.01);
+  th = Math.PI;
+  // straight on toward the cut, easing into the other lane
+  const y0 = y, m = Math.round(3 / SIM_DT);
+  for (let k = 1; k <= m; k++) {
+    x -= 1.6 * SIM_DT * (0.6 + k / m);
+    y = y0 + (LANE - y0) * ss(0, 1, k / m);
+    out.push({ x, y, th });
+  }
+  return out;
+}
+
+/** A car's round trip: in over the cut, down to the end, the turn, back out (the wait is the resampling's fill). */
+function carTrip(r: Road, sigma: number, kturn: { x: number; y: number; th: number }[]) {
+  const lim = (k: number) => {
+    if (k < 0) return 11.5 * sigma;
+    const kap = Math.abs(r.kappa[Math.min(r.n - 1, k)]);
+    return Math.min(11.5 * sigma, Math.sqrt((2.2 * sigma) / Math.max(kap, 1e-4)));
+  };
+  const T = new Track();
+  drive(r, OFF, TURN_AT, 11.5 * sigma, true, lim, 1.2, 1.8, (s, v, a) => T.push(s, LANE, 0, 0, 0, a < -0.35 || v < 0.3 ? 1 : 0, v));
+  for (const k of kturn) T.push(TURN_AT + k.x, -k.y, k.th, 0, 0, 0, 1.4);
+  drive(r, T.s[T.n - 1], OFF, 2.0, false, lim, 1.2, 1.8, (s, v, a) => T.push(s, -LANE, Math.PI, 0, 0, a < -0.35 ? 1 : 0, v));
+  return T;
+}
+
+/** The cyclist's ride: from the top of the hill to where he pulls in, then still. */
+function ride(r: Road) {
+  const at = (k: number, a: Float32Array) => a[Math.min(r.n - 1, Math.max(0, Math.floor(k)))];
+  const vmaxAt = (k: number) => {
+    const g = at(k, r.grade);
+    const byGrade = g < -0.02 ? Math.min(12.5, 7.2 + 70 * (-g - 0.02)) : g > 0.02 ? Math.max(4.2, 7.2 - 55 * (g - 0.02)) : 7.2;
+    return Math.min(byGrade, Math.sqrt(2.6 / Math.max(Math.abs(at(k, r.kappa)), 1e-4)));
+  };
+  const T = new Track();
+  let crank = 0;
+  drive(r, RIDE_FROM, RIDE_TO, 1.5, true, vmaxAt, 0.5, 2.0, (s, v, a) => {
+    const coasting = (at(s, r.grade) < -0.03 && v > 6) || a < -0.3;
+    if (!coasting) crank += ((v * SIM_DT) / 6.6) * Math.PI * 2;
+    // the last eleven metres: in to the side, slowing
+    const k = ss(RIDE_TO - 11, RIDE_TO, s);
+    const off = RIDER_LINE + (RIDER_STOP - RIDER_LINE) * k;
+    const th = -Math.atan2(((RIDER_STOP - RIDER_LINE) * 6 * k * (1 - k)) / 11, 1);
+    const lean = Math.max(-0.6, Math.min(0.6, Math.atan((v * v * -at(s, r.kappa)) / 9.81)));
+    T.push(s, off, th, crank, lean, 0, v);
+  });
+  return T;
+}
+
+/** A track resampled to the texture's rate over `period` into two rows of the texture's data (A: station, offset,
+ *  heading, crank; B: lean, brake, speed, on the island); past its end, `wait` (a car beyond the cut) or its last
+ *  sample, still. */
+function resampleInto(T: Track, period: number, n: number, data: Float32Array, rowA: number, wait: boolean) {
+  const a = rowA * TW * 4, b = a + TW * 4;
+  for (let i = 0; i < n; i++) {
+    const k = (i * period) / n / SIM_DT, k0 = Math.floor(k), w = k - k0;
+    const o = i * 4;
+    if (k0 + 1 < T.n) {
+      const L = (x: number[]) => x[k0] + (x[k0 + 1] - x[k0]) * w;
+      data[a + o] = L(T.s); data[a + o + 1] = L(T.off); data[a + o + 2] = L(T.th); data[a + o + 3] = L(T.aux);
+      data[b + o] = L(T.roll); data[b + o + 1] = Math.max(T.brake[k0], T.brake[k0 + 1]); data[b + o + 2] = L(T.v); data[b + o + 3] = T.vis[k0];
+    } else if (wait) {
+      data[a + o] = OFF; data[a + o + 1] = -LANE; data[a + o + 2] = Math.PI; data[a + o + 3] = 0;
+      data[b + o] = 0; data[b + o + 1] = 0; data[b + o + 2] = 0; data[b + o + 3] = 0;
+    } else {
+      const e = T.n - 1;
+      data[a + o] = T.s[e]; data[a + o + 1] = T.off[e]; data[a + o + 2] = T.th[e]; data[a + o + 3] = T.aux[e];
+      data[b + o] = 0; data[b + o + 1] = 0; data[b + o + 2] = 0; data[b + o + 3] = 1;
+    }
+  }
+}
+
+// ---- the lighthouse's plan: its terraces, its buildings
+type Pt = [number, number];
+const inPoly = (p: Pt, poly: Pt[]) => {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, zi] = poly[i], [xj, zj] = poly[j];
+    if (zi > p[1] !== zj > p[1] && p[0] < ((xj - xi) * (p[1] - zi)) / (zj - zi) + xi) inside = !inside;
+  }
+  return inside;
+};
+interface Rect { cx: number; cz: number; ux: number; uz: number; hu: number; hv: number }
+/** the house and its annexes as rectangles in the plan (their long axis' bearing offset from the plan's x) */
+const BUILDINGS: Rect[] = (() => {
+  const h = plan.house, a = (h.bearingOffsetDeg * Math.PI) / 180;
+  const out: Rect[] = [{ cx: h.cx, cz: h.cz, ux: Math.cos(a), uz: Math.sin(a), hu: h.half, hv: h.half }];
+  for (const x of plan.annexes as unknown as { cx: number; cz: number; long: number; short: number; longBearingOffsetDeg: number }[]) {
+    const b = (x.longBearingOffsetDeg * Math.PI) / 180;
+    out.push({ cx: x.cx, cz: x.cz, ux: Math.cos(b), uz: Math.sin(b), hu: x.long / 2, hv: x.short / 2 });
+  }
+  return out;
+})();
+/** a plan point within `margin` of the house or an annex */
+const inBuilding = (p: Pt, margin: number) => BUILDINGS.some((b) => {
+  const dx = p[0] - b.cx, dz = p[1] - b.cz;
+  const u = dx * b.ux + dz * b.uz, v = -dx * b.uz + dz * b.ux;
+  return Math.abs(u) < b.hu + margin && Math.abs(v) < b.hv + margin;
+});
+/** A crown of radius r (metres) whose trunk is at a plan point would stand in the lighthouse's walls (cape-trees.ts's
+ *  crowns are drawn up to about 1.15 times their radius: its trunk within 0.6 of it, and half a metre, of a wall). */
+export const blocksBuilding = (p: Pt, r: number) => inBuilding(p, 0.5 + 0.6 * r);
+const TERRACES = plan.terraces as unknown as { name: string; level: number; poly: Pt[]; edges: { drop: number; len: number }[] }[];
+/** the highest terrace over a plan point: its level (survey metres), or null */
+const terraceAt = (p: Pt) => {
+  let best: (typeof TERRACES)[number] | null = null;
+  for (const t of TERRACES) if (inPoly(p, t.poly) && (!best || t.level > best.level)) best = t;
+  return best;
+};
+
+// ---- the build
+export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
+  const { ctx } = o;
+  const q = ctx.query;
+  const traffic = touchOn(q, 'traffic'), people = touchOn(q, 'people');
+  if ((!traffic && !people) || o.road.length < 100) return null;
+  const t0 = performance.now();
+  const r = stationsOf(o.road, o.doc?.camber ?? 0);
+  const parapets = o.doc?.roads?.[0]?.parapets ?? { left: [], right: [] };
+  /** a wall stands past this side's edge (+1 the right of the chain's way, -1 its left) near station s */
+  const walled = (side: number, s: number, reach = 3) => (side > 0 ? parapets.right : parapets.left).some(([a, b]) => s + reach >= a && s - reach <= b);
+  /** the ground under a world point as the island draws it there: the engine's, or a terrace's top */
+  const groundAt = (x: number, z: number) => {
+    const t = terraceAt(o.toPlan(x, z));
+    return Math.max(ctx.heightAt(x, z), t ? t.level - o.sea : -Infinity);
+  };
+  const rand = rng(20250406);
+
+  // -- the moving cars and the cyclist, worked out and written into the texture: the road's stations (rows 0 and 1)
+  // and two rows a mover
+  const kturn = threePointTurn();
+  const nCars = traffic ? Math.max(0, Math.min(8, Math.round(Number(q.get('cars') ?? 5)))) : 0;
+  const NS = Math.min(TW, Math.ceil(CYCLE / TEX_DT));
+  const rideT = traffic ? ride(r) : null;
+  const rideSecs = rideT ? rideT.n * SIM_DT : 0;
+  const rideN = rideT ? Math.min(TW, Math.ceil((rideSecs + 2) / TEX_DT)) : 0;
+  const rows = 2 + 2 * (nCars + (rideT ? 1 : 0));
+  const data = new Float32Array(TW * rows * 4);
+  for (let i = 0; i < r.n; i++) {
+    data.set([r.x[i], r.y[i], r.z[i], 0], i * 4);
+    data.set([r.tx[i], r.tz[i], r.grade[i], r.kappa[i]], (TW + i) * 4);
+  }
+  const movers: { kind: 'car' | 'cyclist'; row: number; n: number; period: number; phase: number; paint: [number, number, number] }[] = [];
+  for (let i = 0; i < nCars; i++) {
+    const sigma = 0.9 + 0.2 * rand();
+    const trip = carTrip(r, sigma, kturn);
+    const dur = trip.n * SIM_DT;
+    if (dur > CYCLE - 30) console.warn(`cape life: a car's trip (${Math.round(dur)} s) leaves no wait in its cycle`);
+    const row = 2 + 2 * movers.length;
+    resampleInto(trip, CYCLE, NS, data, row, true);
+    // two minutes apart, a little uneven; a trip is about 405 s of the 600
+    const phase = (i * CYCLE) / Math.max(1, nCars) + (rand() - 0.5) * 30 + 60;
+    movers.push({ kind: 'car', row, n: NS, period: CYCLE, phase, paint: pickPaint(rand) });
+  }
+  if (rideT) {
+    const row = 2 + 2 * movers.length;
+    resampleInto(rideT, rideN * TEX_DT, rideN, data, row, false);
+    movers.push({ kind: 'cyclist', row, n: rideN, period: rideN * TEX_DT, phase: 0, paint: lin([30, 110, 200]) });
+  }
+  /** a mover's sample at a fraction of its row (wrapped, or held at the ends): station, offset, speed, on the island */
+  const sampleAt = (m: (typeof movers)[number], f: number, wrap: boolean) => {
+    const x = wrap ? (((f % 1) + 1) % 1) * m.n : Math.min(m.n - 1.001, Math.max(0, f * m.n));
+    const k0 = Math.floor(x), k1 = wrap ? (k0 + 1) % m.n : k0 + 1, w = x - k0;
+    const A = m.row * TW * 4, B = A + TW * 4;
+    const L = (base: number, c: number) => data[base + k0 * 4 + c] + (data[base + k1 * 4 + c] - data[base + k0 * 4 + c]) * w;
+    return { s: L(A, 0), off: L(A, 1), v: L(B, 2), vis: data[B + k0 * 4 + 3] > 0.5 && data[B + k1 * 4 + 3] > 0.5 };
+  };
+  const tex = new THREE.DataTexture(data, TW, rows, THREE.RGBAFormat, THREE.FloatType);
+  tex.minFilter = tex.magFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+
+  // -- the parked cars: along the car park and the lane, and over the last hairpins' verges
+  interface Parked { x: number; y: number; z: number; F: THREE.Vector3; X: THREE.Vector3; Y: THREE.Vector3; paint: [number, number, number] }
+  const parked: Parked[] = [];
+  // (the turn's sweep in the world: every sixth sample's place)
+  const kturnWorld: [number, number][] = [];
+  for (let i = 0; i < kturn.length; i += 6) {
+    const k = kturn[i], a = roadAt(r, TURN_AT + k.x);
+    const off = -k.y; // right of the chain's way
+    kturnWorld.push([a.x + -a.tz * off, a.z + a.tx * off]);
+  }
+  const STRETCHES: { from: number; to: number; fill: number }[] = [
+    { from: 1598, to: 1662, fill: 0.92 }, // the car park: the road's last stretch and its spur
+    { from: 1546, to: 1597, fill: 0.85 }, // the parking lane on the loop
+    { from: 1420, to: 1545, fill: 0.4 }, // the last hairpins' verges
+  ];
+  /** why each place along the stretches was not taken (the lab's info) */
+  const passed = { walled: 0, rider: 0, empty: 0, turn: 0, building: 0, terrace: 0, steep: 0 };
+  const tTrips = performance.now();
+  if (traffic) {
+    for (const st of STRETCHES) for (const side of [1, -1]) {
+      for (let s = st.from + rand() * 2; s <= st.to; s += 5.4 + rand() * 0.8) {
+        if (walled(side, s)) { passed.walled++; continue; }
+        if (side > 0 && s > RIDE_TO - 14 && s < RIDE_TO + 6) { passed.rider++; continue; } // where the cyclist pulls in
+        if (rand() > st.fill) { passed.empty++; continue; }
+        const a = roadAt(r, s);
+        const rx = -a.tz, rz = a.tx; // the chain's right
+        const o2 = side * (2.75 + CAR_SIZE.width / 2 - 0.27);
+        const cx = a.x + rx * o2, cz = a.z + rz * o2;
+        if (kturnWorld.some(([x, z]) => Math.hypot(x - cx, z - cz) < 4.2)) { passed.turn++; continue; }
+        // the wheels: the inner pair on the asphalt's edge, the outer on the verge; each corner's ground
+        const inner = a.y - r.camber * 2.6 + 0.01;
+        const outerOff = side * (2.75 + CAR_SIZE.width - 0.4);
+        let gOut = -Infinity, gLo = Infinity, ok = true, why: keyof typeof passed = 'steep';
+        for (const along of [-1.6, 0, 1.6]) {
+          const px = a.x + rx * outerOff + a.tx * along, pz = a.z + rz * outerOff + a.tz * along;
+          const g = groundAt(px, pz);
+          gOut = Math.max(gOut, g); gLo = Math.min(gLo, g);
+          const pp = o.toPlan(px, pz);
+          if (inBuilding(pp, 0.6)) { ok = false; why = 'building'; }
+          const t = terraceAt(pp);
+          if (t && Math.abs(t.level - o.sea - inner) > 0.35) { ok = false; why = 'terrace'; } // a terrace's wall
+        }
+        if (!ok || gOut - gLo > 0.4 || Math.abs(gOut - inner) > 0.45) { passed[why]++; continue; }
+        const y = (inner + gOut) / 2;
+        const roll = Math.atan2((gOut - inner) * side, CAR_SIZE.width - 0.2);
+        // facing the way the traffic on that side goes, now and then the other
+        const facing = (side > 0 ? 1 : -1) * (rand() < 0.15 ? -1 : 1);
+        const F = new THREE.Vector3(a.tx * facing, a.grade * facing, a.tz * facing).normalize();
+        let X = new THREE.Vector3(F.z, 0, -F.x).normalize();
+        let Y = new THREE.Vector3().crossVectors(F, X);
+        // the roll toward the verge (positive: the car's left down)
+        const rr = roll * facing;
+        const X2 = X.clone().multiplyScalar(Math.cos(rr)).addScaledVector(Y, -Math.sin(rr));
+        Y = Y.clone().multiplyScalar(Math.cos(rr)).addScaledVector(X, Math.sin(rr));
+        X = X2;
+        parked.push({ x: cx, y, z: cz, F, X, Y, paint: pickPaint(rand) });
+      }
+    }
+  }
+
+  const tSlots = performance.now();
+  // -- the people
+  interface Person { x: number; y: number; z: number; h: number; heading: number; height: number; shirt: number[]; legs: number[]; skin: number; hair: number; walk?: { bx: number; bz: number; period: number; phase: number } }
+  const folk: Person[] = [];
+  const dress = (p: Omit<Person, 'height' | 'shirt' | 'legs' | 'skin' | 'hair'>): Person => ({
+    ...p, height: 1.58 + rand() * 0.32, shirt: pick(rand, SHIRTS), legs: pick(rand, TROUSERS), skin: Math.floor(rand() * SKINS.length), hair: Math.floor(rand() * HAIRS.length),
+  });
+  if (people) {
+    const at = (px: number, pz: number) => {
+      const t = terraceAt([px, pz]);
+      const [x, , z] = o.fromPlan(px, 0, pz);
+      return { x, z, y: t ? t.level - o.sea : ctx.heightAt(x, z), terrace: t };
+    };
+    const headingOf = (dx: number, dz: number) => {
+      // a plan direction to the world's: the two frames differ by a turn about the vertical only
+      const [x0, , z0] = o.fromPlan(0, 0, 0), [x1, , z1] = o.fromPlan(dx, 0, dz);
+      return Math.atan2(x1 - x0, z1 - z0);
+    };
+    const free = (p: Pt) => !inBuilding(p, 0.7) && !folk.some((f) => { const [fx, fz] = o.toPlan(f.x, f.z); return Math.hypot(fx - p[0], fz - p[1]) < 1.6; });
+    // at the balustrades over the drops, looking out: the house's terrace and the walk below it
+    for (const [name, count] of [['upper', 8], ['south-east walk', 5], ['south-east garden', 2]] as [string, number][]) {
+      const t = TERRACES.find((x) => x.name === name);
+      if (!t) continue;
+      const edges = t.edges.map((e, i) => ({ e, i })).filter(({ e }) => e.drop > 0.8 && e.len > 2.2);
+      for (let k = 0, tries = 0; k < count && tries < 60 && edges.length; tries++) {
+        const { i } = edges[Math.floor(rand() * edges.length)];
+        const A = t.poly[i], B = t.poly[(i + 1) % t.poly.length];
+        const u = 0.15 + rand() * 0.7, ex = B[0] - A[0], ez = B[1] - A[1], m = Math.hypot(ex, ez);
+        let nx = -ez / m, nz = ex / m; // a normal; turned to point inside
+        const mid: Pt = [A[0] + ex * u, A[1] + ez * u];
+        if (!inPoly([mid[0] + nx * 0.5, mid[1] + nz * 0.5], t.poly)) { nx = -nx; nz = -nz; }
+        const p: Pt = [mid[0] + nx * 0.45, mid[1] + nz * 0.45];
+        if (!inPoly(p, t.poly) || !free(p)) continue;
+        const g = at(p[0], p[1]);
+        if (g.terrace?.name !== name) continue;
+        folk.push(dress({ x: g.x, y: g.y, z: g.z, h: 0, heading: headingOf(-nx, -nz) + (rand() - 0.5) * 0.6 }));
+        k++;
+      }
+    }
+    // at OpenStreetMap's viewpoints (plan metres; its west one, 474019776's platform, and the information board south
+    // of the road stand in the maquis on the model, so not those), by the café's outdoor tables
+    const spots: [number, number, number][] = [[-9.7, 15.1, 3], [-34.4, -32.6, 2], [1.6, 8.5, 3]];
+    for (const [px, pz, count] of spots) {
+      for (let k = 0, tries = 0; k < count && tries < 30; tries++) {
+        const p: Pt = [px + (rand() - 0.5) * 3, pz + (rand() - 0.5) * 3];
+        if (!free(p)) continue;
+        const g = at(p[0], p[1]);
+        // facing out from the house, give or take
+        folk.push(dress({ x: g.x, y: g.y, z: g.z, h: 0, heading: headingOf(p[0], p[1]) + (rand() - 0.5) * 1.6 }));
+        k++;
+      }
+    }
+    // strolling: up and down a terrace, a pause at either end
+    for (const [name, count] of [['upper', 4], ['south-east walk', 2], ['car park', 3]] as [string, number][]) {
+      const t = TERRACES.find((x) => x.name === name);
+      if (!t) continue;
+      const xs = t.poly.map((p) => p[0]), zs = t.poly.map((p) => p[1]);
+      const box = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+      const inside = (p: Pt) => inPoly(p, t.poly) && terraceAt(p)?.name === name && !inBuilding(p, 1.0);
+      for (let k = 0, tries = 0; k < count && tries < 200; tries++) {
+        const A: Pt = [box[0] + rand() * (box[1] - box[0]), box[2] + rand() * (box[3] - box[2])];
+        const B: Pt = [box[0] + rand() * (box[1] - box[0]), box[2] + rand() * (box[3] - box[2])];
+        const len = Math.hypot(B[0] - A[0], B[1] - A[1]);
+        if (len < 6 || len > 22) continue;
+        let ok = true;
+        for (let j = 0; j <= 12 && ok; j++) ok = inside([A[0] + ((B[0] - A[0]) * j) / 12, A[1] + ((B[1] - A[1]) * j) / 12]);
+        if (!ok) continue;
+        const ga = at(A[0], A[1]), gb = at(B[0], B[1]);
+        const walk = len / 1.25, pause = 3 + rand() * 6;
+        folk.push(dress({ x: ga.x, y: ga.y, z: ga.z, h: 0, heading: 0, walk: { bx: gb.x, bz: gb.z, period: 2 * (walk + pause), phase: rand() * 100 } }));
+        k++;
+      }
+    }
+  }
+
+  const tPeople = performance.now();
+  // ---- the drawing
+  const uT = uniform(0); // the life's own clock (the island's, with the descent's time-lapse)
+  const uRide = uniform(0); // the cyclist's time since he set off
+  const uFade = uniform(1); // the hand-over's dissolve
+  const uGone = uniform(0); // the movers' dissolve into the descent's trails
+  const uLamps = uniform(0); // the cars' lamps
+  const hx = ctx.slab.width / 2, hz = ctx.slab.depth / 2;
+  /** the hand-over's dissolve: a fixed screen pattern (interleaved gradient noise), each pixel in once */
+  const dissolve = (k: N): N => fract(fract(screenCoordinate.x.mul(0.06711056).add(screenCoordinate.y.mul(0.00583715))).mul(52.9829189)).lessThan(k);
+  const onSlab = (): N => abs(positionWorld.x).lessThan(hx).and(abs(positionWorld.z).lessThan(hz));
+
+  const load = (i: N, row: N): N => textureLoad(tex, ivec2(vec2(i.add(0.25), row.add(0.25))));
+  /** a mover's samples at its own time (a fraction of its row's n samples; wrapped or held) */
+  const moverAt = (row: N, ft: N, n: N, wrap: boolean) => {
+    const f: N = wrap ? fract(ft).mul(n) : clamp(ft.mul(n), 0, n.sub(1.001));
+    const i0: N = floor(f), w: N = f.sub(i0), i1: N = wrap ? i0.add(1).mod(n) : i0.add(1);
+    const A: N = mix(load(i0, row), load(i1, row), w).toVar();
+    const B: N = mix(load(i0, row.add(1)), load(i1, row.add(1)), w).toVar();
+    return { A, B };
+  };
+  /** the road at a station (on along the ends' heading past them) */
+  const roadNode = (s: N) => {
+    const sc: N = clamp(s, 0, r.n - 1.001), j: N = floor(sc), f: N = sc.sub(j);
+    const P: N = mix(load(j, float(0)), load(j.add(1), float(0)), f);
+    const T: N = mix(load(j, float(1)), load(j.add(1), float(1)), f);
+    const t2: N = normalize(T.xy).toVar();
+    const p: N = vec3(P.x.add(t2.x.mul(s.sub(sc))), P.y, P.z.add(t2.y.mul(s.sub(sc))));
+    return { p, t2, grade: T.z };
+  };
+  /** a body's frame from a place on the road: F forward (pitched with the road), X its left, Y up, rolled by `roll` */
+  const frameOn = (t2: N, grade: N, th: N, roll: N) => {
+    const left: N = vec2(t2.y, t2.x.negate());
+    const f2: N = t2.mul(cos(th)).add(left.mul(sin(th)));
+    const F: N = normalize(vec3(f2.x, grade.mul(cos(th)), f2.y)).toVar();
+    const X0: N = normalize(vec3(F.z, 0, F.x.negate()));
+    const Y0: N = cross(F, X0);
+    const X: N = X0.mul(cos(roll)).sub(Y0.mul(sin(roll))).toVar();
+    const Y: N = Y0.mul(cos(roll)).add(X0.mul(sin(roll))).toVar();
+    return { F, X, Y };
+  };
+  /** drawn a little nearer than it stands, as the road is (road.ts NEAR), so the asphalt never covers its wheels */
+  const nearer = (p: N): N => {
+    const toCam: N = cameraPosition.sub(p);
+    return p.add(normalize(toCam).mul(float(0.03).add(length(toCam).mul(0.0012))));
+  };
+  const lit = (m: THREE.MeshStandardNodeMaterial, albedo: N) => {
+    m.colorNode = albedo;
+    m.aoNode = float(SKY_SHARE);
+    m.emissiveNode = albedo.mul(vec3(...BOUNCE)).mul(capeDaylight);
+  };
+  /** wrap the material's position setup: `place` assigns positionLocal and normalLocal (the gulls' way) */
+  const placeWith = (m: THREE.Material, place: () => void) => {
+    const mm = m as unknown as { setupPosition: (b: unknown) => unknown };
+    const setup = mm.setupPosition.bind(m);
+    mm.setupPosition = (b: unknown) => {
+      place();
+      return setup(b);
+    };
+  };
+  const meshes: THREE.Object3D[] = [];
+  const moving: THREE.Object3D[] = [];
+  const disposers: (() => void)[] = [() => tex.dispose()];
+  let triangles = 0;
+
+  // -- a car's colours by part (paint from the instance)
+  const carColour = (paint: N, part: N): N =>
+    select(part.lessThan(0.5), paint,
+      select(part.lessThan(1.5), vec3(0.03, 0.038, 0.048),
+        select(part.lessThan(2.5), vec3(0.025, 0.025, 0.027),
+          select(part.lessThan(3.5), vec3(0.6, 0.6, 0.56),
+            select(part.lessThan(4.5), vec3(0.32, 0.03, 0.02), vec3(0.008, 0.008, 0.008))))));
+  // (the glass a dark mirror of the sky: smooth and metal-like, so it takes the dome's light at a glance)
+  const carRough = (part: N): N => select(part.lessThan(0.5), float(0.38), select(part.lessThan(1.5), float(0.1), float(0.85)));
+  const carMetal = (part: N): N => select(part.lessThan(0.5), float(0.25), select(part.lessThan(1.5), float(0.7), float(0)));
+  const carBase = carGeometry();
+  const carTris = carBase.getAttribute('position').count / 3;
+  disposers.push(() => carBase.dispose());
+
+  if (traffic && parked.length) {
+    // the parked cars: an instanced mesh, still, casting their shadows
+    const g = carBase.clone();
+    const paint = new Float32Array(parked.length * 3);
+    parked.forEach((p, i) => paint.set(p.paint, i * 3));
+    g.setAttribute('aPaint', new THREE.InstancedBufferAttribute(paint, 3));
+    const m = new THREE.MeshStandardNodeMaterial();
+    const part: N = attribute('part', 'float') as N;
+    lit(m, carColour(attribute('aPaint', 'vec3') as N, part));
+    m.roughnessNode = carRough(part);
+    m.metalnessNode = carMetal(part);
+    m.maskNode = dissolve(uFade);
+    m.maskShadowNode = bool(true);
+    const mesh = new THREE.InstancedMesh(g, m, parked.length);
+    const M = new THREE.Matrix4();
+    parked.forEach((p, i) => { M.makeBasis(p.X, p.Y, p.F).setPosition(p.x, p.y, p.z); mesh.setMatrixAt(i, M); });
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+    mesh.name = 'cape life: parked cars';
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.renderOrder = ctx.order.ground;
+    meshes.push(mesh);
+    triangles += carTris * parked.length;
+    disposers.push(() => { g.dispose(); m.dispose(); });
+  }
+
+  const carMovers = movers.filter((m) => m.kind === 'car');
+  /** the moving cars' instances: (row, period, phase less its lag, samples); rewritten when a lag changes */
+  const carInst = new Float32Array(Math.max(1, carMovers.length) * 4);
+  carMovers.forEach((m, i) => carInst.set([m.row, m.period, m.phase, m.n], i * 4));
+  let carAttr: THREE.InstancedBufferAttribute | null = null;
+  const cyclistRow = movers.findIndex((m) => m.kind === 'cyclist');
+  if (carMovers.length) {
+    // the moving cars: their way from the texture, placed in the vertex stage
+    const g = new THREE.InstancedBufferGeometry();
+    g.index = null;
+    for (const name of Object.keys(carBase.attributes)) g.setAttribute(name, carBase.attributes[name]);
+    const paint = new Float32Array(carMovers.length * 3);
+    carMovers.forEach((m, i) => paint.set(m.paint, i * 3));
+    carAttr = new THREE.InstancedBufferAttribute(carInst, 4);
+    carAttr.setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('aMover', carAttr);
+    g.setAttribute('aPaint', new THREE.InstancedBufferAttribute(paint, 3));
+    g.instanceCount = carMovers.length;
+    const m = new THREE.MeshStandardNodeMaterial();
+    const part: N = attribute('part', 'float') as N;
+    const aM: N = attribute('aMover', 'vec4') as N;
+    const { A, B } = moverAt(aM.x, uT.add(aM.z).div(aM.y), aM.w, true);
+    const brake: N = B.y.toVarying('vCarBrake') as N;
+    lit(m, carColour(attribute('aPaint', 'vec3') as N, part));
+    m.roughnessNode = carRough(part);
+    m.metalnessNode = carMetal(part);
+    // the lamps: headlamps warm white and tail lamps red as the light goes (and the tail lamps bright on the brake)
+    const isHead: N = part.greaterThan(2.5).and(part.lessThan(3.5)), isTail: N = part.greaterThan(3.5).and(part.lessThan(4.5));
+    m.emissiveNode = select(isHead, vec3(4.0, 3.5, 2.6).mul(uLamps), select(isTail, vec3(2.4, 0.12, 0.05).mul(uLamps.mul(0.6).add(brake.mul(1.6))),
+      carColour(attribute('aPaint', 'vec3') as N, part).mul(vec3(...BOUNCE)).mul(capeDaylight)));
+    m.maskNode = dissolve(uFade.mul(float(1).sub(uGone))).and(onSlab());
+    placeWith(m, () => {
+      const s: N = A.x, off: N = A.y, th: N = A.z;
+      const { p, t2, grade } = roadNode(s);
+      const o2: N = off;
+      const { F, X, Y } = frameOn(t2, grade, th, float(0));
+      const base: N = vec3(p.x.add(t2.y.negate().mul(o2)), p.y.sub(abs(o2).min(2.75).mul(r.camber)).add(0.01), p.z.add(t2.x.mul(o2)));
+      const v: N = positionLocal, n: N = normalLocal;
+      const world: N = base.add(X.mul(v.x)).add(Y.mul(v.y)).add(F.mul(v.z));
+      positionLocal.assign(select(B.w.greaterThan(0.5), nearer(world), vec3(0, -1e4, 0)));
+      normalLocal.assign(X.mul(n.x).add(Y.mul(n.y)).add(F.mul(n.z)));
+    });
+    const mesh = new THREE.Mesh(g, m);
+    mesh.name = 'cape life: moving cars';
+    mesh.frustumCulled = false;
+    mesh.castShadow = false;
+    mesh.receiveShadow = true;
+    mesh.renderOrder = ctx.order.ground;
+    meshes.push(mesh);
+    moving.push(mesh);
+    triangles += carTris * carMovers.length;
+    disposers.push(() => { g.dispose(); m.dispose(); });
+  }
+
+  if (cyclistRow >= 0) {
+    // the cyclist: his ride from the texture, his legs on the cranks (two bones, the knee found from their lengths)
+    const base: N = bikeGeometry();
+    const g = new THREE.InstancedBufferGeometry();
+    for (const name of Object.keys(base.attributes)) g.setAttribute(name, base.attributes[name]);
+    g.instanceCount = 1;
+    const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide });
+    const part: N = attribute('part', 'float') as N;
+    const colour: N = select(part.lessThan(0.5), vec3(...lin([210, 210, 214])),
+      select(part.lessThan(1.5), vec3(0.02, 0.02, 0.022),
+        select(part.lessThan(2.5), vec3(...lin([30, 110, 200])),
+          select(part.lessThan(3.5), vec3(0.015, 0.015, 0.018),
+            select(part.lessThan(4.5), vec3(...SKINS[1]),
+              select(part.lessThan(5.5), vec3(0.75, 0.75, 0.74), select(part.lessThan(6.5), vec3(0.7, 0.7, 0.7), vec3(0.008, 0.008, 0.008))))))));
+    lit(m, colour);
+    m.roughnessNode = select(part.lessThan(0.5), float(0.35), float(0.8));
+    m.maskNode = dissolve(uFade.mul(float(1).sub(uGone))).and(onSlab());
+    const row: N = float(movers[cyclistRow].row);
+    const nS: N = float(rideN);
+    const { A, B } = moverAt(row, uRide.div(rideN * TEX_DT), nS, false);
+    placeWith(m, () => {
+      const s: N = A.x, off: N = A.y, th: N = A.z, crank: N = A.w, roll: N = B.x;
+      const { p, t2, grade } = roadNode(s);
+      const { F, X, Y } = frameOn(t2, grade, th, roll);
+      const base0: N = vec3(p.x.add(t2.y.negate().mul(off)), p.y.sub(abs(off).min(2.75).mul(r.camber)).add(0.01), p.z.add(t2.x.mul(off)));
+      // the legs, in the bike's own plane (z along, y up): hip, pedal and knee
+      const j: N = attribute('joint', 'vec4') as N;
+      const side: N = j.x, seg: N = j.y, tt: N = j.z;
+      const a: N = crank.negate().add(select(side.lessThan(0), float(Math.PI), float(0)));
+      const pedal: N = vec2(float(BIKE_RIG.bb[0]).add(cos(a).mul(BIKE_RIG.crank)), float(BIKE_RIG.bb[1]).add(sin(a).mul(BIKE_RIG.crank)));
+      const hip: N = vec2(BIKE_RIG.hip[0], BIKE_RIG.hip[1]);
+      const D: N = pedal.sub(hip);
+      const d: N = length(D).min(BIKE_RIG.thigh + BIKE_RIG.shin - 0.01);
+      const Dn: N = normalize(D);
+      const along: N = float(BIKE_RIG.thigh ** 2 - BIKE_RIG.shin ** 2).add(d.mul(d)).div(d.mul(2));
+      const up: N = sqrt(max(float(BIKE_RIG.thigh ** 2).sub(along.mul(along)), 0));
+      const knee: N = hip.add(Dn.mul(along)).add(vec2(Dn.y.negate(), Dn.x).mul(up));
+      const from: N = select(seg.lessThan(0.5), hip, knee), to: N = select(seg.lessThan(0.5), knee, pedal);
+      const dir: N = normalize(to.sub(from)), nrm: N = vec2(dir.y.negate(), dir.x);
+      const v: N = positionLocal, n: N = normalLocal;
+      const legP: N = from.add(to.sub(from).mul(tt)).add(nrm.mul(v.z));
+      // (the shoe: flat on the pedal)
+      const shoeP: N = vec2(pedal.x.add(v.z), pedal.y.add(0.02));
+      const isLeg: N = seg.greaterThan(-0.5);
+      const yz: N = select(seg.greaterThan(1.5), shoeP, legP);
+      const lp: N = select(isLeg, vec3(v.x, yz.y, yz.x), v);
+      const ln: N = select(isLeg.and(seg.lessThan(1.5)), vec3(n.x, nrm.y.mul(n.z), nrm.x.mul(n.z)), n);
+      const world: N = base0.add(X.mul(lp.x)).add(Y.mul(lp.y)).add(F.mul(lp.z));
+      positionLocal.assign(nearer(world));
+      normalLocal.assign(X.mul(ln.x).add(Y.mul(ln.y)).add(F.mul(ln.z)));
+    });
+    const mesh = new THREE.Mesh(g, m);
+    mesh.name = 'cape life: the cyclist';
+    mesh.frustumCulled = false;
+    mesh.castShadow = false;
+    mesh.receiveShadow = true;
+    mesh.renderOrder = ctx.order.ground;
+    meshes.push(mesh);
+    moving.push(mesh);
+    triangles += base.getAttribute('position').count / 3;
+    disposers.push(() => { base.dispose(); g.dispose(); m.dispose(); });
+  }
+
+  if (folk.length) {
+    const base: N = personGeometry();
+    const pTris = base.getAttribute('position').count / 3;
+    disposers.push(() => base.dispose());
+    const look = (list: Person[], g: THREE.BufferGeometry) => {
+      // (the skin's and the hair's colours as one number, the hair's plus eight times the skin's: a strolling person's
+      // vertex takes eight buffers, WebGPU's least limit)
+      const a = new Float32Array(list.length * 4), b = new Float32Array(list.length * 4);
+      list.forEach((p, i) => { a.set([...p.shirt, p.height], i * 4); b.set([...p.legs, p.hair + 8 * p.skin], i * 4); });
+      g.setAttribute('aShirt', new THREE.InstancedBufferAttribute(a, 4));
+      g.setAttribute('aLegs', new THREE.InstancedBufferAttribute(b, 4));
+    };
+    const dressed = (m: THREE.MeshStandardNodeMaterial) => {
+      const part: N = attribute('part', 'float') as N, sh: N = attribute('aShirt', 'vec4') as N, lg: N = attribute('aLegs', 'vec4') as N;
+      const si: N = floor(lg.w.div(8)), hi: N = lg.w.sub(si.mul(8));
+      const hair: N = select(hi.lessThan(0.5), vec3(...HAIRS[0]), select(hi.lessThan(1.5), vec3(...HAIRS[1]), select(hi.lessThan(2.5), vec3(...HAIRS[2]), vec3(...HAIRS[3]))));
+      const skin: N = select(si.lessThan(0.5), vec3(...SKINS[0]), select(si.lessThan(1.5), vec3(...SKINS[1]), select(si.lessThan(2.5), vec3(...SKINS[2]), select(si.lessThan(3.5), vec3(...SKINS[3]), vec3(...SKINS[4])))));
+      const colour: N = select(part.lessThan(0.5), lg.xyz,
+        select(part.lessThan(1.5), vec3(0.04, 0.035, 0.03),
+          select(part.lessThan(2.5), sh.xyz,
+            select(part.lessThan(3.5), skin, select(part.lessThan(4.5), hair, vec3(0.008, 0.008, 0.008))))));
+      lit(m, colour);
+      m.roughness = 0.85;
+    };
+    const standing = folk.filter((p) => !p.walk), strolling = folk.filter((p) => p.walk);
+    if (standing.length) {
+      const g = base.clone();
+      look(standing, g);
+      const m = new THREE.MeshStandardNodeMaterial();
+      dressed(m);
+      m.maskNode = dissolve(uFade);
+      m.maskShadowNode = bool(true);
+      const mesh = new THREE.InstancedMesh(g, m, standing.length);
+      const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), up: N = new THREE.Vector3(0, 1, 0);
+      standing.forEach((p, i) => {
+        Q.setFromAxisAngle(up, p.heading);
+        M.compose(new THREE.Vector3(p.x, p.y, p.z), Q, new THREE.Vector3(p.height, p.height, p.height));
+        mesh.setMatrixAt(i, M);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
+      mesh.name = 'cape life: people standing';
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.renderOrder = ctx.order.ground;
+      meshes.push(mesh);
+      triangles += pTris * standing.length;
+      disposers.push(() => { g.dispose(); m.dispose(); });
+    }
+    if (strolling.length) {
+      const g = new THREE.InstancedBufferGeometry();
+      for (const name of Object.keys(base.attributes)) g.setAttribute(name, base.attributes[name]);
+      look(strolling, g);
+      const wa = new Float32Array(strolling.length * 4), wb = new Float32Array(strolling.length * 4);
+      strolling.forEach((p, i) => { wa.set([p.x, p.y, p.z, 0], i * 4); wb.set([p.walk!.bx, p.walk!.bz, p.walk!.period, p.walk!.phase], i * 4); });
+      g.setAttribute('aFrom', new THREE.InstancedBufferAttribute(wa, 4));
+      g.setAttribute('aTo', new THREE.InstancedBufferAttribute(wb, 4));
+      g.instanceCount = strolling.length;
+      const m = new THREE.MeshStandardNodeMaterial();
+      dressed(m);
+      m.maskNode = dissolve(uFade.mul(float(1).sub(uGone)));
+      placeWith(m, () => {
+        const a: N = attribute('aFrom', 'vec4') as N, b: N = attribute('aTo', 'vec4') as N, sh: N = attribute('aShirt', 'vec4') as N;
+        const A2: N = a.xz, B2: N = b.xy, period: N = b.z;
+        const L2: N = max(length(B2.sub(A2)), 0.1), Tw: N = L2.div(1.25), Tp: N = period.mul(0.5).sub(Tw);
+        const tau: N = fract(uT.add(b.w).div(period)).mul(period).toVar();
+        const out: N = tau.lessThan(Tw), atB: N = tau.lessThan(Tw.add(Tp)), back: N = tau.lessThan(Tw.mul(2).add(Tp));
+        const u: N = select(out, tau.div(Tw), select(atB, float(1), select(back, float(1).sub(tau.sub(Tw).sub(Tp).div(Tw)), float(0))));
+        const walking: N = select(out.or(atB.not().and(back)), float(1), float(0));
+        const dist: N = select(out, tau, tau.sub(Tw).sub(Tp)).mul(1.25);
+        // facing the way it goes; at each end it turns round over its first second and a half
+        const d: N = normalize(B2.sub(A2));
+        const turnB: N = smoothstep(0, 1.5, tau.sub(Tw)), turnA: N = smoothstep(0, 1.5, tau.sub(Tw.mul(2)).sub(Tp));
+        const ang: N = select(out, float(0), select(atB, turnB.mul(Math.PI), select(back, float(Math.PI), float(Math.PI).add(turnA.mul(Math.PI)))));
+        const fx: N = d.x.mul(cos(ang)).sub(d.y.mul(sin(ang))), fz: N = d.x.mul(sin(ang)).add(d.y.mul(cos(ang)));
+        const at: N = A2.add(B2.sub(A2).mul(u));
+        // the stride: legs and arms swinging about the hip and the shoulder
+        const j: N = attribute('joint', 'vec4') as N;
+        const swing: N = sin(dist.div(1.3).mul(Math.PI * 2)).mul(0.42).mul(walking);
+        const ja: N = select(j.y.lessThan(0.5), float(0), select(j.y.lessThan(1.5), j.z.mul(swing), j.z.mul(swing).mul(-0.75)));
+        const v: N = positionLocal, n: N = normalLocal;
+        const dy: N = v.y.sub(j.x);
+        const lp: N = vec3(v.x, j.x.add(dy.mul(cos(ja))).sub(v.z.mul(sin(ja))), dy.mul(sin(ja)).add(v.z.mul(cos(ja))));
+        const ln: N = vec3(n.x, n.y.mul(cos(ja)).sub(n.z.mul(sin(ja))), n.y.mul(sin(ja)).add(n.z.mul(cos(ja))));
+        const k: N = sh.w;
+        const F: N = vec3(fx, 0, fz), X: N = vec3(fz, 0, fx.negate());
+        const world: N = vec3(at.x, a.y, at.y).add(X.mul(lp.x.mul(k))).add(vec3(0, lp.y.mul(k), 0)).add(F.mul(lp.z.mul(k)));
+        positionLocal.assign(world);
+        normalLocal.assign(X.mul(ln.x).add(vec3(0, ln.y, 0)).add(F.mul(ln.z)));
+      });
+      const mesh = new THREE.Mesh(g, m);
+      mesh.name = 'cape life: people strolling';
+      mesh.frustumCulled = false;
+      mesh.castShadow = false;
+      mesh.receiveShadow = true;
+      mesh.renderOrder = ctx.order.ground;
+      meshes.push(mesh);
+      moving.push(mesh);
+      triangles += pTris * strolling.length;
+      disposers.push(() => { g.dispose(); m.dispose(); });
+    }
+  }
+  for (const mesh of meshes) ctx.world.add(mesh);
+  if (parked.length || folk.some((p) => !p.walk)) ctx.shadows.invalidate();
+  ctx.onDispose(() => disposers.forEach((fn) => fn()));
+
+  // ---- THE FLOOR: the moving ones stand down while the island is at its floor (governor.ts)
+  if (floorShedOn(q, 'touches')) {
+    const stand = (on: boolean): void => moving.forEach((mm) => (mm.visible = !on));
+    stand(ctx.governor.floor);
+    ctx.onDispose(ctx.governor.onFloor(stand));
+  }
+
+  // ---- the clock: the life's own time, the cyclist's start, the hand-over's dissolve, the descent
+  const heldLife = q.has('t') ? Number(q.get('t')) : null;
+  let lifeOff = Number(q.get('lifeAt') ?? 0), rideOff = Number(q.get('cyclist') ?? 0);
+  let labNext: { life?: number; ride?: number } | null = null;
+  let startT: number | null = null, startWall = 0, startFrame = 0, frames = 0, underFilm = false, lifeNow = 0, lastT = 0, lastLife = 0;
+  /** THE FOLLOWING's lags (s of each one's own schedule), the cyclist's ride before his, and the seconds cars have
+   *  spent held up (the lab's info) */
+  const lag = new Float64Array(carMovers.length);
+  let rideLag = 0, rideRaw = 0, held = 0;
+  const lapse = (p: number) => LAPSE_S * (p <= DESCENT_LAPSE[0] ? 0 : p >= DESCENT_LAPSE[1] ? 1 : (() => {
+    const x = (p - DESCENT_LAPSE[0]) / (DESCENT_LAPSE[1] - DESCENT_LAPSE[0]);
+    return x * x * x * (x * (x * 6 - 15) + 10);
+  })());
+  ctx.onFrame((_dt, t) => {
+    frames++;
+    const p = ctx.descent;
+    // the visitor comes onto the island: the first frame the rig is free. The intro film locks it right after the
+    // island's first frame and frees it at its hand-over; a lock that early starts it over, and the life dissolves in.
+    if (ctx.rig.locked && startT !== null && frames - startFrame < 12 && p === 0) {
+      startT = null;
+      underFilm = true;
+      uFade.value = 0;
+    }
+    if (startT === null && !ctx.rig.locked) {
+      startT = t;
+      startFrame = frames;
+      startWall = performance.now();
+    }
+    if (underFilm) uFade.value = startT === null ? 0 : Math.min(1, (performance.now() - startWall) / FADE_MS);
+    lastT = t;
+    if (labNext) {
+      if (labNext.life !== undefined) lifeOff = labNext.life - (heldLife ?? t) - lapse(p);
+      if (labNext.ride !== undefined && startT !== null) rideOff = labNext.ride - (t + lapse(p) - startT);
+      labNext = null;
+    }
+    lifeNow = (heldLife ?? t) + lifeOff + lapse(p);
+    uT.value = lifeNow;
+    rideRaw = startT === null ? 0 : Math.max(0, t + lapse(p) - startT + rideOff);
+    uRide.value = Math.max(0, rideRaw - rideLag);
+    uGone.value = ss(DESCENT_GONE[0], DESCENT_GONE[1], p);
+    // the lamps come on as the sun goes (and through the descent's dusk)
+    const el = (Math.asin(Math.max(-1, Math.min(1, ctx.sunDirection.y))) * 180) / Math.PI;
+    uLamps.value = Math.max(ss(3, -2, el), ss(0.25, 0.42, p));
+    follow(lifeNow - lastLife);
+    lastLife = lifeNow;
+  });
+
+  // ---- for the sound, and the lab
+  const carState = (i: number, at: number, lagged = lag[i]) => sampleAt(carMovers[i], (at + carMovers[i].phase - lagged) / carMovers[i].period, true);
+  const placeOf = (s: number, off: number, out: Float32Array | number[]) => {
+    const a = roadAt(r, s);
+    out[0] = a.x - a.tz * off; out[1] = a.y + 0.6; out[2] = a.z + a.tx * off;
+    return Math.abs(out[0]) < hx && Math.abs(out[2]) < hz;
+  };
+  function rideState(lagged = rideLag) {
+    return sampleAt(movers[cyclistRow], Math.max(0, rideRaw - lagged) / movers[cyclistRow].period, false);
+  }
+
+  // ---- THE FOLLOWING. The movers going down the right lane, front first: each keeps its gap behind the one ahead of it
+  // (a car going down or turning round at the end, or the cyclist on his way) by running that much behind its own
+  // schedule (its lag, in seconds of it); a car makes its lag up slowly as it drives (a twentieth of a second a second)
+  // and quickly beyond the cut (three tenths); the cyclist keeps his.
+  function follow(dt: number) {
+    if (!(dt > 0)) return;
+    dt = Math.min(dt, 600);
+    type M = { car: number; s: number; v: number; ahead: boolean; follows: boolean; gap: number; vis: boolean };
+    const list: M[] = [];
+    carMovers.forEach((_, i) => {
+      const c = carState(i, lifeNow);
+      const turning = c.s > TURN_AT - 2;
+      const down = c.off > 0.5 && !turning;
+      list.push({ car: i, s: c.s, v: c.v, ahead: c.vis && (down || turning), follows: c.vis && down, gap: 11, vis: c.vis });
+    });
+    if (rideT && startT !== null) {
+      const c = rideState();
+      const on = c.off < 3 && c.s < RIDE_TO - 1;
+      list.push({ car: -1, s: c.s, v: c.v, ahead: on, follows: on, gap: 7, vis: true });
+    }
+    list.sort((a, b) => b.s - a.s);
+    let changed = false;
+    for (let k = 0; k < list.length; k++) {
+      const m = list[k];
+      const get = (lg: number) => (m.car >= 0 ? carState(m.car, lifeNow, lg) : rideState(lg));
+      let lg = m.car >= 0 ? lag[m.car] : rideLag;
+      const leader = list.slice(0, k).reverse().find((x) => x.ahead && x.s > m.s);
+      const limit = leader && m.follows ? leader.s - (leader.car < 0 ? 10 : m.gap) : Infinity;
+      if (m.s > limit) {
+        for (let it = 0; it < 3 && m.s > limit; it++) {
+          lg += (m.s - limit) / Math.max(get(lg).v, 0.8);
+          m.s = get(lg).s;
+        }
+      } else if (lg > 0 && m.car >= 0) {
+        const less = Math.max(0, lg - dt * (m.vis ? 0.05 : 0.3));
+        const s2 = get(less).s;
+        if (!(m.follows && s2 > limit)) { lg = less; m.s = s2; }
+      }
+      if (m.car >= 0) { if (lag[m.car] !== lg) { lag[m.car] = lg; changed = true; } } else rideLag = lg;
+    }
+    if (changed && carAttr) {
+      carMovers.forEach((mm, i) => { carInst[i * 4 + 2] = mm.phase - lag[i]; });
+      carAttr.needsUpdate = true;
+    }
+    uRide.value = Math.max(0, rideRaw - rideLag);
+    held += list.filter((m) => m.car >= 0 && lag[m.car] > 0 && m.vis).length * dt;
+  }
+  const shown = () => uGone.value < 1 && !(ctx.governor.floor && floorShedOn(q, 'touches'));
+  const heard = soundSource('cape-traffic', SOUND_N, SOUND_K);
+  heard.on.fill(0);
+  ctx.onDispose(() => dropSource('cape-traffic'));
+  const sp = [0, 0, 0];
+  const hear = (k: number, c: { s: number; off: number; v: number; vis: boolean }, on: boolean) => {
+    const at = on && c.vis && placeOf(c.s, c.off, sp);
+    heard.on[k] = at ? 1 : 0;
+    if (!at) return;
+    heard.p[k * 3] = sp[0]; heard.p[k * 3 + 1] = sp[1]; heard.p[k * 3 + 2] = sp[2];
+    const a = roadAt(r, c.s), back = c.off < 0;
+    heard.v[k * SOUND_K] = c.v;
+    heard.v[k * SOUND_K + 1] = Math.atan2(back ? -a.tx : a.tx, back ? -a.tz : a.tz);
+  };
+  ctx.onFrame((_dt, t) => {
+    if (!listening()) return;
+    const on = shown();
+    carMovers.forEach((_, i) => hear(i, carState(i, lifeNow), on));
+    for (let i = carMovers.length; i < SOUND_N - 1; i++) heard.on[i] = 0;
+    if (rideT && startT !== null) hear(SOUND_N - 1, rideState(), on);
+    else heard.on[SOUND_N - 1] = 0;
+    heard.t = t;
+    heard.at = performance.now();
+  });
+
+  const buildMs = performance.now() - t0;
+  const keep: [number, number, number][] = parked.map((p) => [p.x, p.z, 2.5]);
+  /** each mover's place, its heading (radians from +z toward +x: the camera's yaw to look along it) and its speed */
+  const where = () => {
+    const one = (c: { s: number; off: number; v: number; vis: boolean }, back: boolean) => {
+      const out = [0, 0, 0];
+      placeOf(c.s, c.off, out);
+      const a = roadAt(r, c.s);
+      const fx = back ? -a.tx : a.tx, fz = back ? -a.tz : a.tz;
+      return { at: out, heading: Math.atan2(fx, fz), v: c.v, on: c.vis, s: c.s };
+    };
+    return {
+      lifeT: lifeNow,
+      cars: carMovers.map((_, i) => { const c = carState(i, lifeNow); return one(c, c.off < 0); }),
+      cyclist: rideT ? one(rideState(), false) : null,
+      ride: uRide.value,
+    };
+  };
+  const life: CapeLife = {
+    blocks(x, z, rr) {
+      if (blocksBuilding(o.toPlan(x, z), rr)) return true;
+      return keep.some(([px, pz, pr]) => Math.hypot(px - x, pz - z) < pr + 0.6 * rr);
+    },
+    info: () => ({
+      buildMs: Math.round(buildMs * 10) / 10, ms: { trips: Math.round(tTrips - t0), slots: Math.round(tSlots - tTrips), people: Math.round(tPeople - tSlots), drawing: Math.round(buildMs - (tPeople - t0)) }, passed,
+      triangles, draws: meshes.length,
+      movingCars: carMovers.length, parked: parked.length, people: folk.length, strolling: folk.filter((p) => p.walk).length,
+      cycle: CYCLE, rideSeconds: Math.round(rideSecs), started: startT, underFilm, fade: uFade.value, lifeT: lifeNow, lastT,
+      lags: [...lag].map((x) => Math.round(x * 10) / 10), rideLag: Math.round(rideLag * 10) / 10, heldSeconds: Math.round(held),
+      cyclist: rideT ? { ...rideState(), at: (() => { const out = [0, 0, 0]; const c = rideState(); placeOf(c.s, c.off, out); return out; })() } : null,
+      cars: carMovers.map((_, i) => { const c = carState(i, lifeNow); const out = [0, 0, 0]; placeOf(c.s, c.off, out); return { ...c, at: out }; }),
+    }),
+  };
+  (globalThis as any).__capeLife = Object.assign(Object.create(life), {
+    where,
+    lab(o: { life?: number; ride?: number }) { labNext = o; ctx.requestFrame(); },
+    /** the movers at a life time and a ride time, worked out on the CPU without a frame (for the checks' sweeps) */
+    probe(lifeT: number, rideT: number) {
+      const put = (c: { s: number; off: number; v: number; vis: boolean }) => { const out = [0, 0, 0]; placeOf(c.s, c.off, out); return { ...c, at: out }; };
+      return {
+        cars: carMovers.map((_, i) => put(carState(i, lifeT))),
+        cyclist: rideT >= 0 && cyclistRow >= 0 ? put(sampleAt(movers[cyclistRow], rideT / movers[cyclistRow].period, false)) : null,
+      };
+    },
+  });
+  return life;
+}
+

@@ -17,6 +17,12 @@
 //               As in his frame, each lane is several cars' streaks side by side (a white core in an amber
 //               glow), and the headlights wash the road and the rock beside it amber (a pool of light draped on
 //               the ground along the road), so the trails sit on the hairpins and do not float.
+//               THE ZIPPING CARS (November 6; Jack, November 5: "the time-lapse can play at the same speed, but it
+//               should be cars zipping down because it was basically their headlights"): behind each lane's head,
+//               cars zip along the lit lane as the time-lapse runs, each a bright lamp with a streak fading 90 m
+//               behind it, three to a lane at their own paces (each about 1.3 s for the road's 1.7 km, about 1,300
+//               m/s: the life's cars, life.ts, go from 1 to about 115 times as fast from 0.18 of the descent and
+//               dissolve into these from 0.4). The descent's length, its marks and its last frame are as before.
 //   the sea     the dusk's sea comes in over the island's own and round it out to the horizon (0.12 to 0.36);
 //               under it the island's sea (the engine's, def.ts) stays water and goes over to what stands behind
 //               it only late (0.18 to 0.34), so its crests and swash never stand above the dusk's sea and the slab's
@@ -201,6 +207,7 @@ export function createSeam(o: SeamOptions): Seam {
   // the headlamps throw on the road and the rock beside it
   const trailGlow = uniform(0);
   const head = uniform(0); // 0..1 of each line, from its start for the white lane and from its end for the red
+  const zip = uniform(0); // the zipping cars' clock: the descent's seconds since the trails began
   const trailMeshes: THREE.Mesh[] = [];
   if (o.roads?.length) {
     // each line resampled at 2 m (the draped light follows the ground between the survey's points)
@@ -270,7 +277,19 @@ export function createSeam(o: SeamOptions): Seam {
     const halo: TslNode = exp(glowX.mul(glowX).negate());
     const white: TslNode = vec3(1.0, 0.88, 0.66).mul(core).add(vec3(1.0, 0.46, 0.14).mul(halo).mul(0.35));
     const red: TslNode = vec3(0.95, 0.16, 0.06).mul(core.mul(0.7).add(halo.mul(0.3)));
-    lanes.colorNode = mix(white, red, which.y).mul(lit.add(tip)).mul(trailGlow);
+    // the zipping cars: (pace in laps of the line a second, phase) a lane; each a lamp at its head and a streak behind
+    const ZIP: [number, number][][] = [[[0.78, 0.05], [0.66, 0.41], [0.9, 0.73]], [[0.72, 0.22], [0.84, 0.58], [0.63, 0.9]]];
+    const tailU: TslNode = along.y.reciprocal().mul(90);
+    const zipLane = (cars: [number, number][]): TslNode => cars.reduce((sum: TslNode, [pace, ph]) => {
+      const at: TslNode = fract(zip.mul(pace).add(ph));
+      const behind: TslNode = at.sub(u);
+      const streak: TslNode = exp(behind.div(tailU).negate()).mul(smoothstep(-0.002, 0.0, behind.negate()).oneMinus());
+      const lamp: TslNode = exp(behind.div(tailU.mul(0.08)).pow(2).negate()).mul(1.8);
+      // only where the long exposure has already lit the lane (behind its head)
+      return sum.add(streak.add(lamp).mul(smoothstep(head.sub(soft), head, at).oneMinus()));
+    }, float(0) as TslNode);
+    const zips: TslNode = mix(zipLane(ZIP[0]), zipLane(ZIP[1]), which.y);
+    lanes.colorNode = mix(white, red, which.y).mul(lit.mul(0.6).add(tip).add(zips.mul(1.4))).mul(trailGlow);
     const acrossLanes: [number, number][] = [];
     for (const side of [-1, 1]) for (const m of [0.25, 0.55, 0.75, 0.95, 1.15, 1.35, 1.6, 1.9, 2.2]) acrossLanes.push([side * m, side < 0 ? 0 : 1]);
     acrossLanes.sort((a, b) => a[0] - b[0]);
@@ -447,6 +466,7 @@ export function createSeam(o: SeamOptions): Seam {
     o.lampGlow.value = on * Math.min(1, 0.22 + flash);
     trailGlow.value = ss(M.trails[0], M.trails[0] + 0.08, p) * 0.85;
     head.value = smoother((p - M.trails[0]) / (M.trails[1] - M.trails[0])) * 1.05;
+    zip.value = Math.max(0, p - M.trails[0]) * SECONDS;
     // nothing is drawn that shows nothing (each comes in from 0, so there is no step when it starts to be drawn)
     dome.visible = U.domeIn.value > 0 && dark < 1;
     seaSheet.visible = !farSea && U.seaIn.value > 0 && dark < 1;

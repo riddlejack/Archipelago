@@ -33,6 +33,7 @@ import { type WormToy, createWormToy } from './worm';
 import { createRoad, fetchRoadDoc, roadOpenings } from './road';
 import { type CutTiles, createCapeCutFaces } from './cut-faces';
 import { YELLOW_LEGGED, createGulls } from '../touches/gulls';
+import { type CapeLife, blocksBuilding, createCapeLife } from './life';
 
 const ROOT = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/_islands/sand-to-sea`;
 /** The island's minute: his dune photograph's own (DSC_5106, 16:43 GMT; the sun stands 25 degrees up), the director's
@@ -487,6 +488,12 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
       });
       if (LH.lampLocal) places.lamp.copy(lh.localToWorld(LH.lampLocal.clone()));
       else places.lamp.set(lx, GROUP_Y - SEA + LIGHTHOUSE.lampHeight, lz);
+      // lighthouse-plan.json's frame to the world and back (the group's own: x and z as made, a height in the survey's metres)
+      const v3 = new THREE.Vector3();
+      const fromPlan = (px: number, h: number, pz: number): [number, number, number] => lh.localToWorld(v3.set(px, h - GROUP_Y, pz)).toArray() as [number, number, number];
+      const toPlan = (x: number, z: number): [number, number] => { lh.worldToLocal(v3.set(x, 0, z)); return [v3.x, v3.z]; };
+      /** the cape's life (life.ts), made with the road below; the trees keep out of its parked cars */
+      let life: CapeLife | null = null;
 
       // the cape's pines and the maquis' shrubs near the camera, where the real place has them (cape-trees.ts)
       if (capeSheets && !q.has('notrees')) {
@@ -497,8 +504,15 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
           if (!doc || !places.ctx) return;
           const wf = meta.wind.formentor ?? meta.wind.dunes;
           const w = bearingToWorld(wf.towardDeg, 0, up);
+          // none in the lighthouse's walls (Jack, November 5: "There's a tree poking through the side of the lighthouse
+          // ... Front right corner": the survey's crowns at the house's south-west face and its corner, and the kiosk's
+          // roof read as a crown) nor in a parked car (life.ts)
+          const crowns = (doc.crowns as number[][]).filter((c) => {
+            const [wx, wz] = toWorld(c[0], c[1]);
+            return !(life ? life.blocks(wx, wz, c[3]) : blocksBuilding(toPlan(wx, wz), c[3]));
+          });
           const trees = createCapeTrees({
-            crowns: doc.crowns, toWorld, heightAt: ctx.heightAt, noise: noiseTile!, windTo: [w[0], w[2]], windMs: wf.mph * 0.44704,
+            crowns, toWorld, heightAt: ctx.heightAt, noise: noiseTile!, windTo: [w[0], w[2]], windMs: wf.mph * 0.44704,
             reach: q.has('reach') ? Number(q.get('reach')) : undefined, ctx,
           });
           trees.renderOrder = ctx.order.ground;
@@ -620,12 +634,15 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
 
       const road = roadMesh ? createRoad({ ctx, doc: roadDoc, metaRoads: meta.roads ?? [], toWorld }) : null;
       if (road) ctx.world.add(road.group);
-      // the gulls on the updraft along the windward cliffs, one over the lighthouse (../touches/gulls.ts; ?gulls=on|<n> until Jack's look)
+      // the traffic, the cyclist, the parked cars and the people at the lighthouse (life.ts; Jack, November 5)
+      if (capeOnly && road?.trails[0]) life = createCapeLife({ ctx, road: road.trails[0], doc: roadDoc, fromPlan, toPlan, sea: SEA });
+      // the gulls on the updraft along the windward cliffs, one over the lighthouse (../touches/gulls.ts; ?gulls=on|<n> until Jack's look);
+      // eight since November 6 (five before; Jack, November 5: "Maybe if we could add a couple more birds")
       if (capeOnly) {
         const wf = meta.wind.formentor ?? meta.wind.dunes, w = bearingToWorld(wf.towardDeg, 0, up), sv = meta.lighthouse.survey;
         const tower: [number, number] = sv ? [sv.towerWorld[0], sv.towerWorld[2]] : [lx, lz];
         createGulls(ctx, {
-          species: YELLOW_LEGGED, count: 5, coast: { from: [-370, -215], to: [265, -178], seaward: [0, -1] },
+          species: YELLOW_LEGGED, count: 8, coast: { from: [-370, -215], to: [265, -178], seaward: [0, -1] },
           wind: { toward: [w[0], w[2]], speed: wf.mph * 0.44704 }, over: tower,
           obstacles: [{ x: tower[0], z: tower[1], r: 11, top: (sv ? sv.towerTopY : TERRACE_Y + LIGHTHOUSE.lampHeight + 3) - SEA }],
         });
