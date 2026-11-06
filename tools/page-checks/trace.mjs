@@ -4,10 +4,11 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { CHROME } from './chrome-path.mjs';
 
 const [url, from = '2000', to = '10000'] = process.argv.slice(2);
 const PORT = 9333 + Math.floor(Math.random() * 400);
-const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', [
+const chrome = spawn(CHROME, [
   '--headless=new', `--remote-debugging-port=${PORT}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), 'trace-'))}`, '--window-size=2000,1200',
   '--force-device-scale-factor=2', '--use-angle=metal', '--enable-gpu', '--no-first-run', '--hide-scrollbars', 'about:blank',
 ], { stdio: 'ignore' });

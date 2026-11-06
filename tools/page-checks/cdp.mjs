@@ -7,8 +7,9 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { CHROME } from './chrome-path.mjs';
 
-export const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+export { CHROME };
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** The WebSocket the DevTools connections use (r9-trip, October 15): the site's own undici (8.x) where it is installed.

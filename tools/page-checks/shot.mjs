@@ -6,11 +6,12 @@ import { spawn, execFileSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { CHROME } from './chrome-path.mjs';
 
 const [url, prefix, list, settle = '1500', W = '2000', Hh = '1200'] = process.argv.slice(2);
 if (!url || !prefix || !list) { console.error('usage: node shot.mjs <url> <outPrefix> <y1,y2,...> [settleMs] [width] [height]'); process.exit(1); }
 const PORT = 9800 + Math.floor(Math.random() * 400);
-const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', [
+const chrome = spawn(CHROME, [
   '--headless=new', `--remote-debugging-port=${PORT}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), 'shot-'))}`,
   `--window-size=${W},${Hh}`, '--use-angle=metal', '--enable-gpu', '--no-first-run', '--hide-scrollbars', 'about:blank',
 ], { stdio: 'ignore' });
