@@ -451,7 +451,7 @@ const PLACES = [
   { ...ISLAND('high-places'), recordings: true, pose: true, debug: '__soundZones' },
   { ...ISLAND('australia'), recordings: true, pose: true, debug: '__soundZones' },
   { ...ISLAND('holy-cities'), recordings: true, pose: true, debug: '__soundZones' },
-  { ...ISLAND('wyoming'), recordings: true, settle: 4000 },
+  { ...ISLAND('wyoming'), recordings: true, settle: 4000, pose: true, debug: '__soundZones' },
   { name: 'room abisko', url: '/photography/abisko/', team: true, whiteout: true, at: [['the night', null, null, 'quiet'], ['the day', '#day', 1.2, 'bed']] },
   // Meteora's part plays the monks' chant over its photographs (November 6): the label 0.6 of a screen above the middle
   { name: 'room elevation', url: '/photography/elevation/', recordings: true, lake: true, debug: '__elevationSound', at: [['Meteora (the chant)', '#meteora > .visit__label--sub', 1.1, 'quiet']] },

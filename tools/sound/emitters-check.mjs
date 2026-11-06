@@ -269,7 +269,7 @@ async function spot(ev, id, c, y, look, secs = 4) {
   return { I: L.I, M: L.M, z: await zonesOf(ev, id) };
 }
 const lay = (z, k) => z?.layers?.[k]?.g ?? 0;
-const ZONED_IDS = ['high-places', 'sand-to-sea', 'holy-cities', 'australia', 'abisko'];
+const ZONED_IDS = ['high-places', 'sand-to-sea', 'holy-cities', 'australia', 'abisko', 'wyoming'];
 
 if (!only || only.test('zones-hallstatt')) {
   const id = 'high-places', F = fieldOf(id);
@@ -623,6 +623,88 @@ if ((!only || only.test('zones-abisko')) && existsSync(join(ROOT, 'site', 'publi
   }
 }
 
+// Wyoming's bend (scenes/wyoming-zones.ts): his pick's five layers by the bend's own field, now from where they are (the
+// river from its nearest water and behind the bluff's edge, the cottonwoods and the sage as spreads), the grasshoppers
+// in the sage and a raven far off. The spots from the bend's field (wyoming.ts fieldAt, through window.__wyomingSound).
+if ((!only || only.test('zones-wyoming')) && existsSync(join(ROOT, 'site', 'public', '_sound', 'wyoming-field.bin'))) {
+  const id = 'wyoming';
+  const old = await bedOf(id, '&zones=off');
+  // (opt-in while unmeasured: islands.ts ZONES_OPT_IN)
+  const { b, ev } = await open(id, '&emitters=off&zones=on');
+  await sleep(4000);
+  const S0 = await measure(ev, 8), z0 = await zonesOf(ev, id);
+  if (!z0) { console.log('wyoming zones: none on this build, skipped'); await b.close(); } else {
+  console.log(`wyoming zones: start view ${r1(S0.I)} LUFS (the bed as it was ${r1(old)}); ${JSON.stringify(z0.at)} ${JSON.stringify(z0.river)} ${JSON.stringify(z0.trees)} ${JSON.stringify(z0.layers)}`);
+  check('zones-wyo', 'the start view as the bed was (within 2 dB)', Math.abs(S0.I - old) <= 2, `${r1(S0.I - old)} dB`);
+  // the spots, from the bend's field over the cut (world x = north - 1430, z = east + 1780), every 8 m
+  const cells = await ev(`(() => { const W = window.__wyomingSound, c = __island.handle.ctx, out = [];
+    for (let x = -330; x <= 330; x += 8) for (let z = -330; z <= 330; z += 8) { const p = W.at(z - 1780, x + 1430); out.push({ x, z, river: p.river, sage: p.sage, trees: p.trees, wet: p.level != null, level: p.level, g: c.heightAt(x, z) }); }
+    return out; })()`);
+  const near = (a, q) => Math.hypot(a.x - q.x, a.z - q.z);
+  const best = (want) => { let top = null, sc = -Infinity; for (const c of cells) { const v = want(c); if (v != null && v > sc) { sc = v; top = c; } } return top; };
+  const eye = z0.eye;
+  const bank = best((c) => (!c.wet && c.river >= 4 && c.river <= 8 && c.g - (c.level ?? c.g) < 3 ? -near(c, { x: eye[0], z: eye[2] }) / 100 - c.trees : null));
+  const inRiver = best((c) => (c.wet && c.river === 0 ? -near(c, { x: eye[0], z: eye[2] }) : null));
+  const grove = best((c) => (!c.wet && c.trees >= 0.6 ? c.trees - near(c, { x: eye[0], z: eye[2] }) / 1000 : null));
+  const sage = best((c) => (!c.wet && c.sage >= 0.6 && c.trees < 0.05 && c.river > 60 ? c.sage - near(c, { x: eye[0], z: eye[2] }) / 1000 : null));
+  // 40 m out of the grove, on open ground
+  const outGrove = grove && best((c) => (!c.wet && c.trees < 0.02 && Math.abs(near(c, grove) - 40) < 6 ? -Math.abs(near(c, grove) - 40) : null));
+  const at = (c, y, look) => spot(ev, id, c, y, look);
+  const sh = (r) => JSON.stringify({ at: r.z?.at, river: r.z?.river, trees: r.z?.trees, sage: r.z?.sage, L: Object.fromEntries(Object.entries(r.z?.layers ?? {}).map(([k, v]) => [k, v.g])) });
+  {
+    // beside the river, looking along it (across its bearing): the river from its side
+    const z1 = await (async () => { const r = await at(bank, 1.7); return r; })();
+    const [wx, wz] = z1.z.river.at, dx = wx - bank.x, dz = wz - bank.z, l = Math.hypot(dx, dz) || 1;
+    const g = await ev(`__island.handle.ctx.heightAt(${bank.x}, ${bank.z})`);
+    await pose(ev, [bank.x, g + 1.7, bank.z], [bank.x - dz / l * 50, g, bank.z + dx / l * 50], -2);
+    await sleep(2500);
+    const z = await zonesOf(ev, id);
+    check('zones-wyo', 'on the bank, looking along the river: the river from its side (pan 0.4 or more), over the start view', Math.abs(z.layers.river.pan) >= 0.4 && z1.I > S0.I, `pan ${z.layers.river.pan}; ${r1(z1.I - S0.I)} dB; ${sh(z1)}`);
+  }
+  // (in the water: the eye over its surface, the bend's, not the bed under it)
+  await pose(ev, [inRiver.x, inRiver.level + 0.6, inRiver.z], [inRiver.x + 50, inRiver.level, inRiver.z - 50], -4);
+  await sleep(2200);
+  const R = { I: (await measure(ev, 4)).I, z: await zonesOf(ev, id) };
+  check('zones-wyo', 'standing in the river: the river all round (centred) and the wading water, the loudest place', R.z.layers.river.pan === 0 && lay(R.z, 'wade') > 0.1 && R.I > S0.I + 3, `${r1(R.I - S0.I)} dB; ${sh(R)}`);
+  const G = await at(grove, 1.7), O = await at(outGrove, 1.7, [grove.x, grove.g ?? 0, grove.z]);
+  check('zones-wyo', 'in a cottonwood grove: the leaves all round; 40 m out of it, still heard, from the grove\'s side', lay(G.z, 'trees') > 2 * lay(O.z, 'trees') && lay(O.z, 'trees') > 0.005 && (O.z.layers.trees.pan !== 0 || O.z.trees.side > 0.2), `grove ${lay(G.z, 'trees')} (side ${G.z.trees.side}), 40 m off ${lay(O.z, 'trees')} (side ${O.z.trees.side}, pan ${O.z.layers.trees.pan})`);
+  // the bluff: the river behind its edge from back on the terrace, in view at the edge
+  {
+    const bluff = cells.filter((c) => !c.wet && c.river >= 25 && c.river <= 90 && c.g > -15);
+    let back = null;
+    for (const c of bluff.sort((a, q) => near(a, { x: eye[0], z: eye[2] }) - near(q, { x: eye[0], z: eye[2] })).slice(0, 12)) {
+      const r = await at(c, 1.7, null, 2);
+      if (r.z.river.behind >= 0.5) { back = { c, r }; break; }
+    }
+    check('zones-wyo', 'back from the bluff\'s edge: the river behind the ground (9 dB down, darker)', !!back, back ? sh(back.r) : 'no spot on the terrace with the river hidden');
+  }
+  // the grasshoppers: in the sage, low down, within 40 s; none 60 m up
+  {
+    const g = await ev(`__island.handle.ctx.heightAt(${sage.x}, ${sage.z})`);
+    await pose(ev, [sage.x, g + 1.5, sage.z], [sage.x + 40, g, sage.z], -5);
+    const n0 = (await zonesOf(ev, id)).grasshoppers;
+    let z; for (let i = 0; i < 40; i++) { await sleep(1000); z = await zonesOf(ev, id); if (z.grasshoppers > n0) break; }
+    check('zones-wyo', 'in the sage, low: a grasshopper\'s wing snaps within 40 s, close (placed, within 30 m)', z.grasshoppers > n0, `${z.grasshoppers - n0} in the sage (share ${z.sage?.share}); layer ${JSON.stringify(z.layers.grasshoppers)}`);
+    await pose(ev, [sage.x, g + 60, sage.z], [sage.x + 40, g, sage.z], -30);
+    const n1 = (await zonesOf(ev, id)).grasshoppers;
+    await sleep(25000);
+    const z2 = await zonesOf(ev, id);
+    check('zones-wyo', '60 m over the sage: no grasshoppers in 25 s', z2.grasshoppers === n1, `${z2.grasshoppers - n1}`);
+    check('zones-wyo', 'a raven far off within the first minute (200 to 600 m off)', z2.croaks >= 1, `croaks ${z2.croaks}; next ${JSON.stringify(z2.next)}`);
+  }
+  const zc = await zonesOf(ev, id);
+  if (zc) costs.push([`${id} zones`, zc.cost]);
+  await b.close();
+  {
+    const q = await open(id, '&emitters=off&raven=0&zones=on');
+    await sleep(60000);
+    const z = await zonesOf(q.ev, id);
+    check('zones-wyo', '?raven=0: no raven in a minute', z && z.croaks === 0, JSON.stringify(z?.next));
+    await q.b.close();
+  }
+  }
+}
+
 // ---- THE INTRO FLIGHTS HEARD (Q8; November 6): a zoned island's film heard from its own camera (scenes/islands.ts
 // fly). The page opened with ?intro=film, the mix captured from the film's still (before it plays) to 3 s after live,
 // its momentary loudness (400 ms) read by ffmpeg each 0.1 s and laid on the page's clock: the flight's first second
@@ -675,7 +757,8 @@ window.__phases = []; document.addEventListener('readystatechange', () => { if (
 }
 for (const island of ZONED_IDS) {
   if (only && !only.test(`intro-${island}`)) continue;
-  const F = await flight(island);
+  // (Wyoming opt-in while unmeasured: islands.ts ZONES_OPT_IN)
+  const F = await flight(island, island === 'wyoming' ? '&zones=on' : '');
   if (F.play == null || F.live == null) { check('intro', `${island}: the film played`, false, JSON.stringify({ play: F.play, live: F.live })); continue; }
   const first = F.over(F.play + 200, F.play + 1200), landing = F.over(F.live - 1000, F.live + 1000), mid = F.over(F.play + 1500, F.play + 2500);
   const curve = []; for (let a = F.play; a < F.live + 2000; a += 500) curve.push(Math.round(F.over(a, a + 500)));
@@ -685,6 +768,8 @@ for (const island of ZONED_IDS) {
   // (each island's own low layers: Mallorca has no chorus or gardens, and the line passed on nothing until November 6)
   const VALLEY = { 'high-places': ['chorus', 'gardens'], 'sand-to-sea': ['sea', 'sea behind', 'brush', 'wash'] };
   if (VALLEY[island]) check('intro', `${island}: at the film's start the wind of altitude over the island's low layers (${VALLEY[island].join(', ')})`, !!F.z0 && VALLEY[island].every((k) => F.z0.layers?.[k] !== undefined && lay(F.z0, 'high') > lay(F.z0, k)), `${JSON.stringify(F.z0?.layers)} ${JSON.stringify(F.z0?.at)}`);
+  // (Abisko's flight keeps FAR: heard from its start view, so no wind of altitude at its start)
+  else if (F.z0?.layers?.high && island !== 'abisko') check('intro', `${island}: at the film's start the wind of altitude over the valley's layers`, !!F.z0 && Object.entries(F.z0.layers).every(([k, v]) => k === 'high' || k === 'air' || k === 'wind' || v.g < lay(F.z0, 'high')), JSON.stringify(F.z0?.at));
 }
 
 // ---- THE DESCENT HEARD (Q8's Enter film; Jack, November 5, on Australia's: "there's no audio playing as we were on
