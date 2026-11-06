@@ -76,9 +76,9 @@
 // `ride` seconds into his ride, both running on).
 import * as THREE from 'three/webgpu';
 import {
-  abs, attribute, bool, cameraPosition, clamp, cos, cross, dot, float, floor, fract, ivec2, length, max, mix, normalLocal, normalView,
-  normalize, positionLocal, positionViewDirection, positionWorld, pow, reflectVector, screenCoordinate, select, sin, smoothstep, sqrt,
-  textureLoad, uniform, vec2, vec3,
+  abs, asin, attribute, bool, cameraPosition, clamp, cos, cross, dot, float, floor, fract, ivec2, length, max, min, mix, normalLocal,
+  normalView, normalize, positionLocal, positionViewDirection, positionWorld, pow, reflectVector, screenCoordinate, select, sin,
+  smoothstep, sqrt, textureLoad, uniform, uv, vec2, vec3,
 } from 'three/tsl';
 import type { IslandContext } from '../types';
 import { floorShedOn } from '../governor';
@@ -86,7 +86,9 @@ import { touchOn } from '../touches/switch';
 import { dropSource, listening, soundSource } from '../touches/sources';
 import { capeDaylight } from './cape-ground';
 import type { RoadDoc } from './road';
-import { BIKE, BIKE_RIG, BODY, CAR, CAR_SIZE, bikeGeometry, carGeometry, personGeometry } from './life-models';
+import { BIKE, BIKE_RIG, CAR, CAR_SIZE, bikeGeometry, carGeometry } from './life-models';
+import { KNEE_BEND, LEVELS, STEP, dressFolk, rigOf, standingLevel, strollingLevel, trianglesOf, type Placed, type Rig } from './life-people';
+import { loadPeople } from '../holy-cities/people';
 import plan from './lighthouse-plan.json';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -136,6 +138,11 @@ const LAPSE_S = 240, DESCENT_LAPSE = [0.18, 0.5] as const, DESCENT_GONE = [0.4, 
 const FADE_MS = 900;
 /** the sound's source (SOUND): eight cars' slots and the cyclist's, two values an item (speed, heading) */
 const SOUND_N = 9, SOUND_K = 2;
+/** the people's figures (life-people.ts), their levels of detail by the camera's distance to the nearest of them (m:
+ *  near within, mid within, low within, else far; nearer at the governor's tiers 3 and 4), and the strollers' thrown
+ *  shadow's longest (m) */
+const PEOPLE_URL = `${((import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/').replace(/\/$/, '')}/_islands/sand-to-sea/people.bin`;
+const PEOPLE_LEVELS = [40, 140, 520], PEOPLE_LEVELS_LOW_TIER = [20, 80, 320], SHADOW_MAX = 4;
 /** the cape's share of the sky's light and its warm bounce (road.ts, cape-ground.ts) */
 const SKY_SHARE = 0.7, BOUNCE: [number, number, number] = [0.1, 0.075, 0.04];
 /** what a car's gloss reflects under the horizon (THE LOOK): steeply down, the road round it (road.ts ASPHALT under
@@ -165,12 +172,8 @@ const PAINTS: [number, [number, number, number]][] = [
   [8, lin([28, 46, 88])], [7, lin([156, 22, 24])], [4, lin([112, 150, 182])], [2, lin([206, 92, 30])], [2, lin([186, 168, 136])],
   [2, lin([150, 188, 168])],
 ];
-/** spring evening clothes: shirts and jackets, trousers, skin, hair (linear) */
-const SHIRTS = [[236, 234, 228], [32, 42, 66], [178, 46, 40], [196, 180, 150], [120, 160, 196], [28, 28, 30], [72, 104, 72], [222, 200, 90], [150, 150, 154], [210, 120, 140]].map((c) => lin(c as [number, number, number]));
-const TROUSERS = [[52, 72, 108], [40, 44, 56], [196, 184, 160], [30, 30, 32], [96, 98, 104], [70, 88, 120]].map((c) => lin(c as [number, number, number]));
+/** skin (linear; the cyclist's is the second) */
 const SKINS = [[232, 196, 170], [214, 172, 140], [190, 142, 108], [150, 106, 76], [110, 76, 56]].map((c) => lin(c as [number, number, number]));
-const HAIRS = [[40, 30, 24], [20, 18, 18], [150, 116, 70], [176, 170, 160]].map((c) => lin(c as [number, number, number]));
-const pick = <T>(r: () => number, a: T[]) => a[Math.floor(r() * a.length) % a.length];
 /** The fleet's paints dealt in their shares (a dealer an island): the n-th car takes the paint at fract(0.5 + n times
  *  the golden ratio's fraction) along the shares' running total, so any run of cars holds each colour near its share
  *  (drawn by chance, the seed gave the car park eleven grey cars of 29 and five white). It still takes one number of
@@ -399,7 +402,7 @@ const inBuilding = (p: Pt, margin: number) => BUILDINGS.some((b) => {
 /** A crown of radius r (metres) whose trunk is at a plan point would stand in the lighthouse's walls (cape-trees.ts's
  *  crowns are drawn up to about 1.15 times their radius: its trunk within 0.6 of it, and half a metre, of a wall). */
 export const blocksBuilding = (p: Pt, r: number) => inBuilding(p, 0.5 + 0.6 * r);
-const TERRACES = plan.terraces as unknown as { name: string; level: number; poly: Pt[]; edges: { drop: number; len: number }[] }[];
+const TERRACES = plan.terraces as unknown as { name: string; level: number; cap: string; poly: Pt[]; edges: { drop: number; len: number }[] }[];
 /** the highest terrace over a plan point: its level (survey metres), or null */
 const terraceAt = (p: Pt) => {
   let best: (typeof TERRACES)[number] | null = null;
@@ -532,11 +535,15 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
 
   const tSlots = performance.now();
   // -- the people
-  interface Person { x: number; y: number; z: number; h: number; heading: number; height: number; shirt: number[]; legs: number[]; skin: number; hair: number; walk?: { bx: number; bz: number; period: number; phase: number } }
+  interface Person { x: number; y: number; z: number; h: number; heading: number; u: number; walk?: { bx: number; bz: number; period: number; phase: number } }
   const folk: Person[] = [];
-  const dress = (p: Omit<Person, 'height' | 'shirt' | 'legs' | 'skin' | 'hair'>): Person => ({
-    ...p, height: 1.58 + rand() * 0.32, shirt: pick(rand, SHIRTS), legs: pick(rand, TROUSERS), skin: Math.floor(rand() * SKINS.length), hair: Math.floor(rand() * HAIRS.length),
-  });
+  const dress = (p: Omit<Person, 'u'>): Person => {
+    // (five draws, as the first figures' height and clothes took, so the places after them are drawn as they were; the
+    // first is the person's height within their body's, life-people.ts dressFolk)
+    const u = rand();
+    for (let k = 0; k < 4; k++) rand();
+    return { ...p, u };
+  };
   if (people) {
     const at = (px: number, pz: number) => {
       const t = terraceAt([px, pz]);
@@ -567,7 +574,10 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
         let nx = -ez / m, nz = ex / m; // a normal; turned to point inside
         const mid: Pt = [A[0] + ex * u, A[1] + ez * u];
         if (!inPoly([mid[0] + nx * 0.5, mid[1] + nz * 0.5], t.poly)) { nx = -nx; nz = -nz; }
-        const p: Pt = [mid[0] + nx * 0.45, mid[1] + nz * 0.45];
+        // their toes 3 cm short of the balustrade's plinth (0.30 m deep inside the edge; lighthouse.ts) or the parapet's
+        // coping over a cliff (0.53 m): a figure's toes are 0.33 m ahead of where it stands
+        const back = t.cap === 'balustrade' && t.edges[i].drop <= 6 ? 0.66 : 0.9;
+        const p: Pt = [mid[0] + nx * back, mid[1] + nz * back];
         if (!inPoly(p, t.poly) || !free(p)) continue;
         const g = at(p[0], p[1]);
         if (g.terrace?.name !== name) continue;
@@ -611,6 +621,8 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     }
   }
 
+  // their bodies, poses and clothes (life-people.ts), drawn after every place
+  const dressed = dressFolk(folk.map((p) => !p.walk), folk.map((p) => p.u), rand);
   const tPeople = performance.now();
   // ---- the drawing
   const uT = uniform(0); // the life's own clock (the island's, with the descent's time-lapse)
@@ -618,6 +630,8 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
   const uFade = uniform(1); // the hand-over's dissolve
   const uGone = uniform(0); // the movers' dissolve into the descent's trails
   const uLamps = uniform(0); // the cars' lamps
+  const uIdle = uniform(0); // the island's own clock (the standing people's idle motions)
+  const uSun = uniform(new THREE.Vector3(0, 1, 0)); // toward the sun (the strollers' shadows)
   const hx = ctx.slab.width / 2, hz = ctx.slab.depth / 2;
   /** the hand-over's dissolve: a fixed screen pattern (interleaved gradient noise), each pixel in once */
   const dissolve = (k: N): N => fract(fract(screenCoordinate.x.mul(0.06711056).add(screenCoordinate.y.mul(0.00583715))).mul(52.9829189)).lessThan(k);
@@ -877,112 +891,245 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     disposers.push(() => { base.dispose(); g.dispose(); m.dispose(); });
   }
 
+  // -- the people (THE PEOPLE): the crowd's figures, fetched; dressed and baked the moment they arrive, before the reveal
+  const people$ = { triangles: { near: 0, mid: 0, low: 0, far: 0 } as Record<string, number>, draws: 0, ms: 0, bytes: 0, level: { standing: -1, strolling: -1 } };
+  /** each one's place and clothes (the standing, and the strollers' two ends): for the baking, the levels and the lab */
+  const placed: Placed[] = folk.map((p, i) => ({ x: p.x, y: p.y, z: p.z, heading: p.heading, walk: p.walk, d: dressed[i] }));
+  /** a stroll's place, facing and pace at the life's time (the vertex stage's; strollAtCpu below is the lab's) */
+  const strollAt = (a: N, b: N) => {
+    const A2: N = a.xz, B2: N = b.xy, period: N = b.z;
+    const L2: N = max(length(B2.sub(A2)), 0.1), Tw: N = L2.div(1.25), Tp: N = period.mul(0.5).sub(Tw);
+    const tau: N = fract(uT.add(a.w).div(period)).mul(period).toVar();
+    const out: N = tau.lessThan(Tw), atB: N = tau.lessThan(Tw.add(Tp)), back: N = tau.lessThan(Tw.mul(2).add(Tp));
+    const walking: N = out.or(atB.not().and(back));
+    // each way in its own time (its length at 1.25 m/s), up to pace over its first 0.8 s and down over its last
+    const tc: N = clamp(select(out, tau, tau.sub(Tw).sub(Tp)), 0, Tw).toVar();
+    const ta: N = min(float(0.8), Tw.div(3)), vmax: N = L2.div(Tw.sub(ta)), acc: N = vmax.div(ta), tr: N = Tw.sub(tc);
+    const along: N = select(tc.lessThan(ta), acc.mul(0.5).mul(tc.mul(tc)),
+      select(tc.lessThan(Tw.sub(ta)), acc.mul(0.5).mul(ta.mul(ta)).add(vmax.mul(tc.sub(ta))), L2.sub(acc.mul(0.5).mul(tr.mul(tr)))));
+    const pace: N = select(walking, select(tc.lessThan(ta), acc.mul(tc), select(tc.lessThan(Tw.sub(ta)), vmax, acc.mul(tr))), float(0));
+    const f: N = clamp(along.div(L2), 0, 1);
+    const u: N = select(out, f, select(atB, float(1), select(back, float(1).sub(f), float(0))));
+    // facing the way it goes; at each end it turns round over its first second and a half
+    const d: N = normalize(B2.sub(A2));
+    const turnB: N = smoothstep(0, 1.5, tau.sub(Tw)), turnA: N = smoothstep(0, 1.5, tau.sub(Tw.mul(2)).sub(Tp));
+    const ang: N = select(out, float(0), select(atB, turnB.mul(Math.PI), select(back, float(Math.PI), float(Math.PI).add(turnA.mul(Math.PI)))));
+    const fx: N = d.x.mul(cos(ang)).sub(d.y.mul(sin(ang))), fz: N = d.x.mul(sin(ang)).add(d.y.mul(cos(ang)));
+    const at: N = A2.add(B2.sub(A2).mul(u)), F: N = vec3(fx, 0, fz), X: N = vec3(fz, 0, fx.negate()), env: N = clamp(pace.div(vmax), 0, 1);
+    return { at, F, X, dist: along, env };
+  };
   if (folk.length) {
-    const base: N = personGeometry();
-    const pTris = base.getAttribute('position').count / 3;
-    disposers.push(() => base.dispose());
-    const look = (list: Person[], g: THREE.BufferGeometry) => {
-      // (the skin's and the hair's colours as one number, the hair's plus eight times the skin's: a strolling person's
-      // vertex takes eight buffers, WebGPU's least limit)
-      const a = new Float32Array(list.length * 4), b = new Float32Array(list.length * 4);
-      list.forEach((p, i) => { a.set([...p.shirt, p.height], i * 4); b.set([...p.legs, p.hair + 8 * p.skin], i * 4); });
-      g.setAttribute('aShirt', new THREE.InstancedBufferAttribute(a, 4));
-      g.setAttribute('aLegs', new THREE.InstancedBufferAttribute(b, 4));
-    };
-    const dressed = (m: THREE.MeshStandardNodeMaterial) => {
-      const part: N = attribute('part', 'float') as N, sh: N = attribute('aShirt', 'vec4') as N, lg: N = attribute('aLegs', 'vec4') as N;
-      const si: N = floor(lg.w.div(8)), hi: N = lg.w.sub(si.mul(8));
-      const hair: N = select(hi.lessThan(0.5), vec3(...HAIRS[0]), select(hi.lessThan(1.5), vec3(...HAIRS[1]), select(hi.lessThan(2.5), vec3(...HAIRS[2]), vec3(...HAIRS[3]))));
-      const skin: N = select(si.lessThan(0.5), vec3(...SKINS[0]), select(si.lessThan(1.5), vec3(...SKINS[1]), select(si.lessThan(2.5), vec3(...SKINS[2]), select(si.lessThan(3.5), vec3(...SKINS[3]), vec3(...SKINS[4])))));
-      const colour: N = select(part.lessThan(0.5), lg.xyz,
-        select(part.lessThan(1.5), vec3(0.04, 0.035, 0.03),
-          select(part.lessThan(2.5), sh.xyz,
-            select(part.lessThan(3.5), skin, select(part.lessThan(4.5), hair, vec3(0.008, 0.008, 0.008))))));
-      lit(m, colour);
-      m.roughness = 0.85;
-    };
-    const standing = folk.filter((p) => !p.walk), strolling = folk.filter((p) => p.walk);
-    if (standing.length) {
-      const g = base.clone();
-      look(standing, g);
-      const m = new THREE.MeshStandardNodeMaterial();
-      dressed(m);
-      m.maskNode = dissolve(uFade);
-      m.maskShadowNode = bool(true);
-      const mesh = new THREE.InstancedMesh(g, m, standing.length);
-      const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), up: N = new THREE.Vector3(0, 1, 0);
-      standing.forEach((p, i) => {
-        Q.setFromAxisAngle(up, p.heading);
-        M.compose(new THREE.Vector3(p.x, p.y, p.z), Q, new THREE.Vector3(p.height, p.height, p.height));
-        mesh.setMatrixAt(i, M);
+    const ready = loadPeople(PEOPLE_URL).then((file) => {
+      const tb = performance.now();
+      people$.bytes = file.bytes;
+      const figs = new Map(file.figures.map((f) => [f.name, f]));
+      const rigs = new Map<string, Rig>();
+      for (const f of file.figures) if (f.pose === 'rest') rigs.set(f.name, rigOf(f));
+      const standing = placed.filter((p) => !p.walk), strolling = placed.filter((p) => p.walk);
+      const groups: THREE.Group[] = [], levelsOf: THREE.Mesh[][] = [], spots: Placed[][] = [];
+      // the standing: placed in world metres on the CPU; the crowd's head turn and weight shift on each one's own rates
+      // (the Australia lookout's: the turn held to 0.6 of the crowd's, they are looking at the view), on the island's
+      // clock, not the life's (its time-lapse would spin them)
+      if (standing.length) {
+        const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.85, metalness: 0 });
+        const lk: N = attribute('lk', 'vec2') as N, ph: N = lk.x;
+        const turn: N = clamp(sin(uIdle.mul(ph.mul(0.17).add(0.19)).add(ph.mul(40))).mul(0.62)
+          .add(sin(uIdle.mul(fract(ph.mul(7.3)).mul(0.06).add(0.07)).add(ph.mul(91))).mul(0.45)), -1, 1).mul(0.6);
+        const shift: N = sin(uIdle.mul(fract(ph.mul(13.1)).mul(0.05).add(0.05)).add(ph.mul(57)));
+        m.positionNode = positionLocal.add((attribute('mT', 'vec3') as N).mul(turn)).add((attribute('mS', 'vec3') as N).mul(shift));
+        lit(m, attribute('color', 'vec3') as N);
+        m.aoNode = float(SKY_SHARE).mul(lk.y);
+        m.maskNode = dissolve(uFade);
+        m.maskShadowNode = bool(true);
+        m.name = 'cape life: people standing';
+        const grp = new THREE.Group();
+        grp.name = m.name;
+        const lv = LEVELS.map((level) => {
+          const g = standingLevel(standing, figs, file.far, level);
+          people$.triangles[level] += trianglesOf(g);
+          const mesh = new THREE.Mesh(g, m);
+          mesh.name = `${m.name} (${level})`;
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          mesh.renderOrder = ctx.order.ground;
+          mesh.visible = false;
+          grp.add(mesh);
+          disposers.push(() => g.dispose());
+          return mesh;
+        });
+        disposers.push(() => m.dispose());
+        groups.push(grp);
+        levelsOf.push(lv);
+        spots.push(standing);
+        people$.draws += 1;
+      }
+      // the strollers: each in its own frame, walked here (life-people.ts, THE WALK); no shadow map (they move), their
+      // own soft shadows on the ground instead
+      if (strolling.length) {
+        const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.85, metalness: 0 });
+        lit(m, attribute('color', 'vec3') as N);
+        const j2: N = attribute('j2', 'vec4') as N;
+        m.aoNode = float(SKY_SHARE).mul(j2.w);
+        m.maskNode = dissolve(uFade.mul(float(1).sub(uGone)));
+        placeWith(m, () => {
+          const w0: N = attribute('w0', 'vec4') as N, w1: N = attribute('w1', 'vec4') as N;
+          const j0: N = attribute('j0', 'vec4') as N, j1: N = attribute('j1', 'vec4') as N;
+          const s = strollAt(w0, w1);
+          const La: N = j2.z;
+          const amp: N = asin(min(float(STEP / 2).div(max(La, 0.3)), 0.55)).mul(s.env);
+          // the left leg's place in its stride (0 its heel down, to 0.5 in stance, to 1 in swing); the right's half a
+          // stride on
+          const fL: N = fract(s.dist.div(STEP * 2).add(w1.w)).toVar();
+          const f: N = select(j0.x.lessThan(0), fract(fL.add(0.5)), fL);
+          const stance: N = f.lessThan(0.5);
+          const th: N = amp.mul(select(stance, float(1).sub(f.mul(4)), cos(f.sub(0.5).mul(Math.PI * 2)).negate())).add(j0.w);
+          const ka: N = select(stance, float(0), sin(f.sub(0.5).mul(Math.PI * 2))).mul(KNEE_BEND).mul(s.env);
+          const thV: N = abs(j0.x).mul(th), kaV: N = j0.y.mul(ka), alV: N = j0.z.mul(ka.sub(th));
+          /** (y, z) turned by `an` about c: + carries a point under c forward */
+          const rot = (p: N, c: N, an: N): N => {
+            const dd: N = p.sub(c), ca: N = cos(an), sa: N = sin(an);
+            return vec2(dd.x.mul(ca).add(dd.y.mul(sa)), dd.y.mul(ca).sub(dd.x.mul(sa))).add(c);
+          };
+          const v: N = positionLocal, n: N = normalLocal;
+          // the foot about its ankle (kept level), the shin about its knee, the leg about its hip
+          const p3: N = rot(rot(rot(vec2(v.y, v.z), j2.xy, alV), j1.zw, kaV.negate()), j1.xy, thV);
+          const nyz: N = rot(vec2(n.y, n.z), vec2(0, 0), alV.sub(kaV).add(thV));
+          // lowered by what the stance leg's angle takes off its height
+          const thSt: N = amp.mul(float(1).sub(fract(fL.mul(2)).mul(2)));
+          const bob: N = La.mul(float(1).sub(cos(thSt)));
+          const world: N = vec3(s.at.x, w0.y.sub(bob), s.at.y).add(s.X.mul(v.x)).add(vec3(0, p3.x, 0)).add(s.F.mul(p3.y));
+          positionLocal.assign(world);
+          normalLocal.assign(s.X.mul(n.x).add(vec3(0, nyz.x, 0)).add(s.F.mul(nyz.y)));
+        });
+        m.name = 'cape life: people strolling';
+        const grp = new THREE.Group();
+        grp.name = m.name;
+        const lv = LEVELS.map((level) => {
+          const g = strollingLevel(strolling, figs, file.far, level, rigs);
+          people$.triangles[level] += trianglesOf(g);
+          const mesh = new THREE.Mesh(g, m);
+          mesh.name = `${m.name} (${level})`;
+          mesh.frustumCulled = false;
+          mesh.castShadow = false;
+          mesh.receiveShadow = true;
+          mesh.renderOrder = ctx.order.ground;
+          mesh.visible = false;
+          grp.add(mesh);
+          disposers.push(() => g.dispose());
+          return mesh;
+        });
+        disposers.push(() => m.dispose());
+        // their shadows (wyoming/riders.ts's way): a soft contact shadow under the feet, and one thrown away from the
+        // sun, the body's height at the sun's elevation long (at most SHADOW_MAX), fading toward its end and as the
+        // sun's direct light goes; one instanced draw, two a stroller
+        const decal = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+        const sg = new THREE.InstancedBufferGeometry();
+        sg.index = decal.index;
+        sg.setAttribute('position', decal.attributes.position);
+        sg.setAttribute('uv', decal.attributes.uv);
+        const sA = new Float32Array(strolling.length * 8), sB = new Float32Array(strolling.length * 8), sC = new Float32Array(strolling.length * 8);
+        strolling.forEach((p, i) => {
+          const top = figs.get(`${p.d.body}-rest`)?.top ?? 1.7;
+          for (let k = 0; k < 2; k++) {
+            const o = (i * 2 + k) * 4;
+            sA.set([p.x, p.y, p.z, p.walk!.phase], o);
+            sB.set([p.walk!.bx, p.walk!.bz, p.walk!.period, 0], o);
+            sC.set([k, top * p.d.scale, 0, 0], o);
+          }
+        });
+        sg.setAttribute('sA', new THREE.InstancedBufferAttribute(sA, 4));
+        sg.setAttribute('sB', new THREE.InstancedBufferAttribute(sB, 4));
+        sg.setAttribute('sC', new THREE.InstancedBufferAttribute(sC, 4));
+        sg.instanceCount = strolling.length * 2;
+        const sm = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
+        sm.name = 'cape life: strollers shadows';
+        const sc: N = attribute('sC', 'vec4') as N;
+        const contact: N = sc.x.lessThan(0.5);
+        const ring: N = float(1).sub(smoothstep(0.3, 1.0, length(uv().sub(0.5).mul(2))));
+        const toTip: N = float(1).sub(uv().y);
+        const direct: N = smoothstep(0.0, 0.1, uSun.y);
+        sm.colorNode = vec3(0, 0, 0);
+        sm.opacityNode = ring.mul(select(contact, float(0.42), float(0.3).mul(direct).mul(float(1).sub(toTip.mul(0.7)))))
+          .mul(uFade).mul(float(1).sub(uGone));
+        placeWith(sm, () => {
+          const a: N = attribute('sA', 'vec4') as N;
+          const s = strollAt(a, attribute('sB', 'vec4') as N);
+          const sun2: N = vec2(uSun.x, uSun.z), across: N = max(length(sun2), 0.001);
+          const away: N = sun2.div(across).negate();
+          const len: N = clamp(sc.y.mul(across).div(max(uSun.y, 0.05)), 0.5, SHADOW_MAX);
+          const ax: N = select(contact, s.F.xz, away);
+          const wide: N = select(contact, float(0.44), float(0.5)), long: N = select(contact, float(0.64), len);
+          const c: N = select(contact, s.at, s.at.add(away.mul(len.mul(0.5).sub(0.08))));
+          const pl: N = positionLocal;
+          const xz: N = c.add(vec2(ax.y, ax.x.negate()).mul(pl.x.mul(wide))).add(ax.mul(pl.z.mul(long)));
+          positionLocal.assign(nearer(vec3(xz.x, a.y.add(0.03), xz.y)));
+        });
+        const shadows = new THREE.Mesh(sg, sm);
+        shadows.name = sm.name;
+        shadows.frustumCulled = false;
+        shadows.castShadow = false;
+        shadows.receiveShadow = false;
+        shadows.renderOrder = ctx.order.ground + 2;
+        grp.add(shadows);
+        disposers.push(() => { decal.dispose(); sg.dispose(); sm.dispose(); });
+        groups.push(grp);
+        levelsOf.push(lv);
+        spots.push(strolling);
+        moving.push(grp);
+        if (floorShedOn(q, 'touches')) grp.visible = !ctx.governor.floor;
+        people$.draws += 2;
+      }
+      for (const g of groups) ctx.world.add(g);
+      for (const f of file.figures) for (const g of [f.near, f.mid, f.low]) g.dispose();
+      for (const g of Object.values(file.far)) g.dispose();
+      triangles += people$.triangles.near;
+      if (standing.length) ctx.shadows.invalidate();
+
+      // one level a group at a time, by the camera's distance to the nearest of its people (the Australia lookout's
+      // levels; a tenth's give past a bound, so a camera resting on one does not flicker; far beyond the last)
+      let reach = ctx.detailMax ? [200, 800, 1e9] : PEOPLE_LEVELS;
+      if (ctx.detailMax) ctx.lifted('cape life people: the near figures within 200 m, the mid to 800 m, the low beyond (was 40, 140 and 520 m)');
+      const onTier = (t: number) => { if (!ctx.detailMax) reach = t >= 3 ? PEOPLE_LEVELS_LOW_TIER : PEOPLE_LEVELS; };
+      onTier(ctx.governor.tier);
+      ctx.onDispose(ctx.governor.onChange((t) => onTier(t)));
+      const shown = groups.map(() => -1);
+      const cam = new THREE.Vector3();
+      const nearest = (list: Placed[]) => {
+        let d = Infinity;
+        for (const p of list) {
+          // (a stroller anywhere on its way: the nearest point of it)
+          const ex = p.walk ? p.walk.bx - p.x : 0, ez = p.walk ? p.walk.bz - p.z : 0, ll = ex * ex + ez * ez;
+          const t = ll > 0 ? Math.max(0, Math.min(1, ((cam.x - p.x) * ex + (cam.z - p.z) * ez) / ll)) : 0;
+          d = Math.min(d, Math.hypot(p.x + ex * t - cam.x, p.y + 0.9 - cam.y, p.z + ez * t - cam.z));
+        }
+        return d;
+      };
+      ctx.onFrame(() => {
+        ctx.camera.getWorldPosition(cam);
+        groups.forEach((_, gi) => {
+          const d = nearest(spots[gi]);
+          let want = reach.findIndex((rr, i) => d < rr * (i === shown[gi] ? 1.1 : 1));
+          if (want < 0) want = 3;
+          if (want !== shown[gi]) {
+            shown[gi] = want;
+            levelsOf[gi].forEach((mm, i) => (mm.visible = i === want));
+          }
+        });
+        people$.level.standing = standing.length ? shown[0] : -1;
+        people$.level.strolling = strolling.length ? shown[groups.length - 1] : -1;
       });
-      mesh.instanceMatrix.needsUpdate = true;
-      mesh.computeBoundingSphere();
-      mesh.name = 'cape life: people standing';
-      m.name = mesh.name;
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      mesh.renderOrder = ctx.order.ground;
-      meshes.push(mesh);
-      triangles += pTris * standing.length;
-      disposers.push(() => { g.dispose(); m.dispose(); });
-    }
-    if (strolling.length) {
-      const g = new THREE.InstancedBufferGeometry();
-      for (const name of Object.keys(base.attributes)) g.setAttribute(name, base.attributes[name]);
-      look(strolling, g);
-      const wa = new Float32Array(strolling.length * 4), wb = new Float32Array(strolling.length * 4);
-      strolling.forEach((p, i) => { wa.set([p.x, p.y, p.z, 0], i * 4); wb.set([p.walk!.bx, p.walk!.bz, p.walk!.period, p.walk!.phase], i * 4); });
-      g.setAttribute('aFrom', new THREE.InstancedBufferAttribute(wa, 4));
-      g.setAttribute('aTo', new THREE.InstancedBufferAttribute(wb, 4));
-      g.instanceCount = strolling.length;
-      const m = new THREE.MeshStandardNodeMaterial();
-      dressed(m);
-      m.maskNode = dissolve(uFade.mul(float(1).sub(uGone)));
-      placeWith(m, () => {
-        const a: N = attribute('aFrom', 'vec4') as N, b: N = attribute('aTo', 'vec4') as N, sh: N = attribute('aShirt', 'vec4') as N;
-        const A2: N = a.xz, B2: N = b.xy, period: N = b.z;
-        const L2: N = max(length(B2.sub(A2)), 0.1), Tw: N = L2.div(1.25), Tp: N = period.mul(0.5).sub(Tw);
-        const tau: N = fract(uT.add(b.w).div(period)).mul(period).toVar();
-        const out: N = tau.lessThan(Tw), atB: N = tau.lessThan(Tw.add(Tp)), back: N = tau.lessThan(Tw.mul(2).add(Tp));
-        const u: N = select(out, tau.div(Tw), select(atB, float(1), select(back, float(1).sub(tau.sub(Tw).sub(Tp).div(Tw)), float(0))));
-        const walking: N = select(out.or(atB.not().and(back)), float(1), float(0));
-        const dist: N = select(out, tau, tau.sub(Tw).sub(Tp)).mul(1.25);
-        // facing the way it goes; at each end it turns round over its first second and a half
-        const d: N = normalize(B2.sub(A2));
-        const turnB: N = smoothstep(0, 1.5, tau.sub(Tw)), turnA: N = smoothstep(0, 1.5, tau.sub(Tw.mul(2)).sub(Tp));
-        const ang: N = select(out, float(0), select(atB, turnB.mul(Math.PI), select(back, float(Math.PI), float(Math.PI).add(turnA.mul(Math.PI)))));
-        const fx: N = d.x.mul(cos(ang)).sub(d.y.mul(sin(ang))), fz: N = d.x.mul(sin(ang)).add(d.y.mul(cos(ang)));
-        const at: N = A2.add(B2.sub(A2).mul(u));
-        // the stride: legs and arms swinging about the hip and the shoulder
-        const j: N = attribute('joint', 'vec4') as N;
-        const swing: N = sin(dist.div(1.3).mul(Math.PI * 2)).mul(0.42).mul(walking);
-        const ja: N = select(j.y.lessThan(0.5), float(0), select(j.y.lessThan(1.5), j.z.mul(swing), j.z.mul(swing).mul(-0.75)));
-        const v: N = positionLocal, n: N = normalLocal;
-        const dy: N = v.y.sub(j.x);
-        const lp: N = vec3(v.x, j.x.add(dy.mul(cos(ja))).sub(v.z.mul(sin(ja))), dy.mul(sin(ja)).add(v.z.mul(cos(ja))));
-        const ln: N = vec3(n.x, n.y.mul(cos(ja)).sub(n.z.mul(sin(ja))), n.y.mul(sin(ja)).add(n.z.mul(cos(ja))));
-        const k: N = sh.w;
-        const F: N = vec3(fx, 0, fz), X: N = vec3(fz, 0, fx.negate());
-        const world: N = vec3(at.x, a.y, at.y).add(X.mul(lp.x.mul(k))).add(vec3(0, lp.y.mul(k), 0)).add(F.mul(lp.z.mul(k)));
-        positionLocal.assign(world);
-        normalLocal.assign(X.mul(ln.x).add(vec3(0, ln.y, 0)).add(F.mul(ln.z)));
+      // the levels hidden until first sight are drawn once in the reveal's compile (types.ts, MOUNTING)
+      ctx.forCompile(() => {
+        const was = levelsOf.map((l) => l.map((mm) => mm.visible));
+        levelsOf.forEach((l) => l.forEach((mm) => (mm.visible = true)));
+        return () => levelsOf.forEach((l, gi) => l.forEach((mm, i) => (mm.visible = was[gi][i])));
       });
-      const mesh = new THREE.Mesh(g, m);
-      mesh.name = 'cape life: people strolling';
-      m.name = mesh.name;
-      mesh.frustumCulled = false;
-      mesh.castShadow = false;
-      mesh.receiveShadow = true;
-      mesh.renderOrder = ctx.order.ground;
-      meshes.push(mesh);
-      moving.push(mesh);
-      triangles += pTris * strolling.length;
-      disposers.push(() => { g.dispose(); m.dispose(); });
-    }
+      people$.ms = performance.now() - tb;
+    }).catch((e) => console.warn('cape life: the people did not load', e));
+    ctx.hold(ready);
   }
   for (const mesh of meshes) ctx.world.add(mesh);
-  if (parked.length || folk.some((p) => !p.walk)) ctx.shadows.invalidate();
+  if (parked.length) ctx.shadows.invalidate();
   ctx.onDispose(() => disposers.forEach((fn) => fn()));
 
   // ---- THE FLOOR: the moving ones stand down while the island is at its floor (governor.ts)
@@ -1029,6 +1176,8 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     }
     lifeNow = (heldLife ?? t) + lifeOff + lapse(p);
     uT.value = lifeNow;
+    uIdle.value = heldLife ?? t;
+    uSun.value.copy(ctx.sunDirection);
     rideRaw = startT === null ? 0 : Math.max(0, t + lapse(p) - startT + rideOff);
     uRide.value = Math.max(0, rideRaw - rideLag);
     uGone.value = ss(DESCENT_GONE[0], DESCENT_GONE[1], p);
@@ -1148,16 +1297,58 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     },
     info: () => ({
       buildMs: Math.round(buildMs * 10) / 10, ms: { trips: Math.round(tTrips - t0), slots: Math.round(tSlots - tTrips), people: Math.round(tPeople - tSlots), drawing: Math.round(buildMs - (tPeople - t0)) }, passed,
-      triangles, draws: meshes.length,
+      triangles, draws: meshes.length + people$.draws,
       movingCars: carMovers.length, parked: parked.length, people: folk.length, strolling: folk.filter((p) => p.walk).length,
+      figures: { triangles: people$.triangles, level: people$.level, draws: people$.draws, ms: Math.round(people$.ms * 10) / 10, bytes: people$.bytes },
       cycle: CYCLE, rideSeconds: Math.round(rideSecs), started: startT, underFilm, fade: uFade.value, lifeT: lifeNow, lastT,
       lags: [...lag].map((x) => Math.round(x * 10) / 10), rideLag: Math.round(rideLag * 10) / 10, heldSeconds: Math.round(held),
       cyclist: rideT ? { ...rideState(), at: (() => { const out = [0, 0, 0]; const c = rideState(); placeOf(c.s, c.off, out); return out; })() } : null,
       cars: carMovers.map((_, i) => { const c = carState(i, lifeNow); const out = [0, 0, 0]; placeOf(c.s, c.off, out); return { ...c, at: out }; }),
     }),
   };
+  /** a stroller's place and heading at a life time (the vertex stage's strollAt, on the CPU) */
+  const strollAtCpu = (p: Placed, t: number) => {
+    const w = p.walk!;
+    const L2 = Math.max(Math.hypot(w.bx - p.x, w.bz - p.z), 0.1), Tw = L2 / 1.25, Tp = w.period / 2 - Tw;
+    const tau = ((((t + w.phase) / w.period) % 1) + 1) % 1 * w.period;
+    const out = tau < Tw, atB = tau < Tw + Tp, back = tau < 2 * Tw + Tp;
+    const tc = Math.min(Tw, Math.max(0, out ? tau : tau - Tw - Tp));
+    const ta = Math.min(0.8, Tw / 3), vmax = L2 / (Tw - ta), acc = vmax / ta, tr = Tw - tc;
+    const along = tc < ta ? 0.5 * acc * tc * tc : tc < Tw - ta ? 0.5 * acc * ta * ta + vmax * (tc - ta) : L2 - 0.5 * acc * tr * tr;
+    const f = Math.min(1, Math.max(0, along / L2));
+    const u = out ? f : atB ? 1 : back ? 1 - f : 0;
+    const dx = (w.bx - p.x) / L2, dz = (w.bz - p.z) / L2;
+    const ang = out ? 0 : atB ? ss(0, 1.5, tau - Tw) * Math.PI : back ? Math.PI : Math.PI + ss(0, 1.5, tau - 2 * Tw - Tp) * Math.PI;
+    const fx = dx * Math.cos(ang) - dz * Math.sin(ang), fz = dx * Math.sin(ang) + dz * Math.cos(ang);
+    return { at: [p.x + (w.bx - p.x) * u, p.y, p.z + (w.bz - p.z) * u], heading: Math.atan2(fx, fz), walking: out || (!atB && back) };
+  };
+  /** how far a plan point is from the nearest walled edge (a drop of more than half a metre) of the terrace it is on */
+  const toWall = (x: number, z: number) => {
+    const pp = o.toPlan(x, z), t = terraceAt(pp);
+    if (!t) return null;
+    let best = Infinity;
+    t.edges.forEach((e, i) => {
+      if (e.drop <= 0.5) return;
+      const A = t.poly[i], B = t.poly[(i + 1) % t.poly.length];
+      const ex = B[0] - A[0], ez = B[1] - A[1], ll = ex * ex + ez * ez || 1;
+      const k = Math.max(0, Math.min(1, ((pp[0] - A[0]) * ex + (pp[1] - A[1]) * ez) / ll));
+      best = Math.min(best, Math.hypot(A[0] + ex * k - pp[0], A[1] + ez * k - pp[1]));
+    });
+    return Math.round(best * 100) / 100;
+  };
   (globalThis as any).__capeLife = Object.assign(Object.create(life), {
     where,
+    /** every person: where (a stroller's now), figure, clothes, the ground under them and how far from a wall */
+    people: () => placed.map((p, i) => {
+      const now = p.walk ? strollAtCpu(p, lifeNow) : { at: [p.x, p.y, p.z], heading: p.heading, walking: false };
+      let wall = toWall(p.x, p.z);
+      if (p.walk) for (let k = 0; k <= 20; k++) {
+        const w = toWall(p.x + ((p.walk.bx - p.x) * k) / 20, p.z + ((p.walk.bz - p.z) * k) / 20);
+        if (w !== null) wall = wall === null ? w : Math.min(wall, w);
+      }
+      return { i, fig: `${p.d.body}-${p.d.pose}`, scale: Math.round(p.d.scale * 1000) / 1000, look: p.d.look, at: now.at, heading: now.heading, walking: now.walking,
+        walk: p.walk ?? null, ground: Math.round(groundAt(now.at[0], now.at[2]) * 1000) / 1000, y: p.y, terrace: terraceAt(o.toPlan(p.x, p.z))?.name ?? null, wall };
+    }),
     lab(o: { life?: number; ride?: number }) { labNext = o; ctx.requestFrame(); },
     /** the movers at a life time and a ride time, worked out on the CPU without a frame (for the checks' sweeps) */
     probe(lifeT: number, rideT: number) {

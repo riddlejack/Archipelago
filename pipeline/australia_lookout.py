@@ -877,6 +877,54 @@ def place_people(g, V, b1, b2, walk4, flight, n1, u1, n2, u2, N2):
     return spots
 
 
+# kept for pipeline/sand_to_sea_people.py (Mallorca's people); Australia's own people come from australia_people.py since 69779165
+def subset_people(src, figs, out=PEOPLE_OUT, note="the Australia lookout's tourists copied out by pipeline/australia_lookout.py"):
+    """The figures named, copied out of the crowd's HCP2 file into one of their own (people.ts loadPeople reads both):
+    `out` the file written (the Australia lookout's by default; pipeline/sand_to_sea_people.py writes Mallorca's), `note`
+    what the header's source adds."""
+    buf = src.read_bytes()
+    if buf[:4] != b"HCP2":
+        raise SystemExit(f"{src}: not HCP2")
+    n = struct.unpack("<I", buf[4:8])[0]
+    head = json.loads(buf[8:8 + n])
+    base = 8 + n
+    by = {f["name"]: f for f in head["figures"]}
+    missing = [f for f in figs if f not in by]
+    if missing:
+        raise SystemExit(f"{src}: no figures {missing}")
+    blob = bytearray()
+    sizes = {"position": (6, "vertices"), "normal": (3, "vertices"), "part": (1, "vertices"), "ao": (1, "vertices"),
+             "morph": (18, "vertices"), "index": (6, "triangles")}
+
+    def copy(rec):
+        out = dict(rec)
+        for key, (per, count) in sizes.items():
+            nbytes = per * rec[count]
+            while len(blob) % 4:
+                blob.append(0)
+            out[key] = len(blob)
+            blob.extend(buf[base + rec[key]:base + rec[key] + nbytes])
+        return out
+
+    figures = []
+    for name in figs:
+        f = dict(by[name])
+        f["levels"] = {lv: copy(rec) for lv, rec in f["levels"].items()}
+        figures.append(f)
+    poses = sorted({by[f]["pose"] for f in figs})
+    far = {p: copy(head["far"][p]) for p in poses}
+    newhead = {k: v for k, v in head.items() if k not in ("figures", "far")}
+    newhead["source"] = head["source"] + "; " + note
+    newhead["figures"] = figures
+    newhead["far"] = far
+    hb = json.dumps(newhead, separators=(",", ":")).encode()
+    while (8 + len(hb)) % 4:
+        hb += b" "
+    out = Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_bytes(b"HCP2" + struct.pack("<I", len(hb)) + hb + bytes(blob))
+    log(f"wrote {out.relative_to(paths.REPO_ROOT)}: {len(figures)} figures, {out.stat().st_size // 1024} KB")
+
 
 # ---- the walkers -----------------------------------------------------------------------------------------------------
 # (Jack, November 5: "It wasn't abandoned when I was there"; "having the exact spot where people actually take

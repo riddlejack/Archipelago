@@ -1,24 +1,20 @@
-// Sand to sea island: the low-poly bodies of the cape's life (life.ts): a small hatchback, a person, a road bike with
-// its rider. Drawn here, no third-party model; flat-shaded faces and a part number on every vertex, which the
-// materials colour (a car's paint, glass, tyres, trim, lamps, plates and hubs; a person's trousers, shoes, shirt, skin
-// and hair) per instance. Their own frame: the ground at y 0, facing +z, +x to their left; metres. Each has a dark pad
-// on the ground inside its outline (the shade under it).
-// The bike is drawn double-sided (its tubes are not wound with care); the car and the people are closed and wound
-// outward.
+// Sand to sea island: the low-poly bodies of the cape's life (life.ts): a small hatchback and a road bike with its
+// rider (the people are the Holy Cities crowd's figures: life-people.ts). Drawn here, no third-party model; flat-shaded
+// faces and a part number on every vertex, which the materials colour (a car's paint, glass, tyres, trim, lamps, plates
+// and hubs; the rider's jersey, shorts, skin and helmet) per instance. Their own frame: the ground at y 0, facing +z,
+// +x to their left; metres. Each has a dark pad on the ground inside its outline (the shade under it).
+// The bike is drawn double-sided (its tubes are not wound with care); the car is closed and wound outward.
 //
 // Sizes. The car is the small hatchback the island's rental fleet is mostly made of (a SEAT Ibiza or a VW Polo: 4.06
 // to 4.07 m long, 1.78 m wide, 1.44 to 1.45 m high, wheels 0.62 m across on a 2.56 m wheelbase; the makers' figures)
-// in about 860 triangles (THE CAR, at carGeometry). A person is 1 m tall here (each is scaled to their own height) in
-// about 150. The bike is a road bike's (622 mm rims under 25 mm tyres: wheels 0.67 m across; a 1.0 m wheelbase) with
-// its rider in about 400.
+// in about 860 triangles (THE CAR, at carGeometry). The bike is a road bike's (622 mm rims under 25 mm tyres: wheels
+// 0.67 m across; a 1.0 m wheelbase) with its rider in about 400.
 import * as THREE from 'three/webgpu';
 
 /** The car's parts (the `part` attribute): the paint, the glass, the tyres and what is under the car and in its
  *  wheel arches, the head lamps, the tail lamps, the shade pad, the dark plastic trim (the lower bumpers, the grilles,
  *  the strip under the windscreen), the number plates, their EU strip, the hubs. */
 export const CAR = { paint: 0, glass: 1, black: 2, head: 3, tail: 4, shade: 5, trim: 6, plate: 7, euro: 8, hub: 9 } as const;
-/** A person's parts. */
-export const BODY = { legs: 0, shoes: 1, shirt: 2, skin: 3, hair: 4, shade: 5 } as const;
 /** The bike and rider's parts. */
 export const BIKE = { frame: 0, tyre: 1, jersey: 2, shorts: 3, skin: 4, helmet: 5, shoes: 6, shade: 7 } as const;
 
@@ -367,45 +363,6 @@ export function carGeometry() {
   // (inside its outline: seen from above the body covers it, from the side it is the dark under the car)
   d.pad(HW - 0.06, L - 0.1, 0.025, CAR.shade);
   return d.geometry(false);
-}
-
-/**
- * A person, 1 m tall (scaled to each one's height): legs and shoes jointed at the hip, the arms (sleeve and forearm)
- * at the shoulder, a torso a little narrower at the hips, the neck, the head and the hair over it. The joint
- * attribute: (pivot height, kind 1 a leg and 2 an arm, side +1 left and -1 right, 0).
- */
-export function personGeometry() {
-  const d = new Drawer();
-  const k = 1 / 1.75; // drawn at 1.75 m and scaled to 1
-  const s = (v: V3): V3 => [v[0] * k, v[1] * k, v[2] * k];
-  const hip = 0.93, shoulder = 1.44;
-  for (const side of [1, -1]) {
-    const leg: [number, number, number, number] = [hip * k, 1, side, 0];
-    const x0 = side * 0.025, x1 = side * 0.16;
-    const [xa, xb] = side > 0 ? [x0, x1] : [x1, x0];
-    d.box(s([xa, 0.07, -0.075]), s([xb, hip + 0.02, 0.075]), BODY.legs, leg);
-    d.box(s([xa, 0, -0.09]), s([xb, 0.07, 0.17]), BODY.shoes, leg);
-    const arm: [number, number, number, number] = [shoulder * k, 2, side, 0];
-    const a0 = side * 0.2, a1 = side * 0.285;
-    const [xc, xd] = side > 0 ? [a0, a1] : [a1, a0];
-    d.box(s([xc, 1.13, -0.05]), s([xd, shoulder + 0.03, 0.05]), BODY.shirt, arm);
-    d.box(s([xc, 0.8, -0.045]), s([xd, 1.13, 0.045]), BODY.skin, arm);
-  }
-  // the torso: wider at the shoulders than at the hips
-  const T: V3[] = [[0.17, 0.9, 0.11], [0.2, 1.47, 0.11]];
-  d.poly([s([-T[0][0], T[0][1], T[0][2]]), s([T[0][0], T[0][1], T[0][2]]), s([T[1][0], T[1][1], T[1][2]]), s([-T[1][0], T[1][1], T[1][2]])], BODY.shirt);
-  d.poly([s([T[0][0], T[0][1], -T[0][2]]), s([-T[0][0], T[0][1], -T[0][2]]), s([-T[1][0], T[1][1], -T[1][2]]), s([T[1][0], T[1][1], -T[1][2]])], BODY.shirt);
-  for (const side of [1, -1]) {
-    const q: V3[] = [[side * T[0][0], T[0][1], T[0][2]], [side * T[0][0], T[0][1], -T[0][2]], [side * T[1][0], T[1][1], -T[1][2]], [side * T[1][0], T[1][1], T[1][2]]];
-    d.poly((side > 0 ? q : q.slice().reverse()).map(s), BODY.shirt);
-  }
-  d.poly([s([-0.2, 1.47, 0.11]), s([0.2, 1.47, 0.11]), s([0.2, 1.47, -0.11]), s([-0.2, 1.47, -0.11])], BODY.shirt);
-  d.box(s([-0.05, 1.46, -0.05]), s([0.05, 1.53, 0.05]), BODY.skin);
-  d.box(s([-0.095, 1.52, -0.1]), s([0.095, 1.74, 0.115]), BODY.skin);
-  d.box(s([-0.105, 1.69, -0.115]), s([0.105, 1.77, 0.1]), BODY.hair);
-  d.box(s([-0.1, 1.55, -0.12]), s([0.1, 1.7, -0.08]), BODY.hair);
-  d.pad(0.13 * k, 0.13 * k, 0.012, BODY.shade);
-  return d.geometry(true);
 }
 
 /** The bike's numbers (metres, its own frame): the hubs, the bottom bracket, the saddle and the bars. */
