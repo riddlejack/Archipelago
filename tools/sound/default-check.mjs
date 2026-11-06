@@ -447,7 +447,7 @@ async function islandTeamCheck(p) {
 const ISLAND = (id) => ({ name: `island ${id}`, url: `/lab/islands/?island=${id}`, ready: `document.documentElement.dataset.island === ${JSON.stringify(id)} && 'live' in document.documentElement.dataset`, at: [['start view', null, null, 'bed']] });
 const PLACES = [
   { ...ISLAND('sand-to-sea'), recordings: true, pose: true, debug: '__soundZones' },
-  { ...ISLAND('abisko'), team: true },
+  { ...ISLAND('abisko'), team: true, pose: true, debug: '__soundZones' },
   { ...ISLAND('high-places'), recordings: true, pose: true, debug: '__soundZones' },
   { ...ISLAND('australia'), recordings: true, pose: true, debug: '__soundZones' },
   { ...ISLAND('holy-cities'), recordings: true, pose: true, debug: '__soundZones' },

@@ -269,7 +269,7 @@ async function spot(ev, id, c, y, look, secs = 4) {
   return { I: L.I, M: L.M, z: await zonesOf(ev, id) };
 }
 const lay = (z, k) => z?.layers?.[k]?.g ?? 0;
-const ZONED_IDS = ['high-places', 'sand-to-sea', 'holy-cities', 'australia'];
+const ZONED_IDS = ['high-places', 'sand-to-sea', 'holy-cities', 'australia', 'abisko'];
 
 if (!only || only.test('zones-hallstatt')) {
   const id = 'high-places', F = fieldOf(id);
@@ -553,6 +553,74 @@ if (!only || only.test('gulls-mallorca')) {
   const gc = await ev(`window.__soundGulls && window.__soundGulls().cost`);
   if (gc) costs.push(['mallorca gulls', gc]);
   await b.close();
+}
+
+// Abisko's shore (scenes/abisko-zones.ts): the pine, the open ice, the snow by the ear's height, the far ice from out on
+// the lake, the visitor's crack by where it landed. Its flight keeps FAR (islands.ts FAR_FLIGHT): see the intro checks.
+if ((!only || only.test('zones-abisko')) && existsSync(join(ROOT, 'site', 'public', '_sound', 'abisko-field.bin'))) {
+  const id = 'abisko', F = fieldOf(id);
+  const old = await bedOf(id, '&zones=off');
+  const { b, ev } = await open(id, '&emitters=off');
+  await sleep(4000);
+  const S0 = await measure(ev, 8), z0 = await zonesOf(ev, id);
+  if (!z0) { console.log('abisko zones: none on this build, skipped'); await b.close(); } else {
+  console.log(`abisko zones: start view ${r1(S0.I)} LUFS (the bed as it was ${r1(old)}); ${JSON.stringify(z0.at)} ${JSON.stringify(z0.pine)} ${JSON.stringify(z0.layers)}`);
+  check('zones-abi', 'the start view as the bed was (within 2 dB)', Math.abs(S0.I - old) <= 2, `${r1(S0.I - old)} dB`);
+  const pineAt = [10, 0, -9];
+  const under = F.cell(Math.round((pineAt[0] + 2.5 - F.h.x0) / F.h.cell), Math.round((pineAt[2] + 1 - F.h.z0) / F.h.cell));
+  const ice = F.best((c) => (c.shore < -30 && c.shore > -45 ? -Math.hypot(c.x - 5, c.z - 45) : null), 4);
+  const P = await spot(ev, id, under, 1.7, [pineAt[0], 3, pineAt[2]]);
+  const O = await spot(ev, id, ice, 1.7);
+  const low = await spot(ev, id, ice, 0.4), up = await spot(ev, id, ice, 10);
+  const U = await spot(ev, id, F.cell(50, 50), 160);
+  const sh = (r) => JSON.stringify({ at: r.z?.at, pine: r.z?.pine, wind: lay(r.z, 'wind'), snow: lay(r.z, 'snow') });
+  check('zones-abi', 'under the pine: its needles over the wind (the pine 4x the start view\'s or more), the whole 1 dB or more up on the start view', lay(P.z, 'pine') > 4 * Math.max(0.01, lay(z0, 'pine')) && lay(P.z, 'pine') > 0.3 && P.I > S0.I + 1, `pine ${lay(P.z, 'pine')} (start ${lay(z0, 'pine')}); ${r1(P.I - S0.I)} dB; ${sh(P)}`);
+  check('zones-abi', 'out on the open ice: the wind up, the pine far (under a quarter of under it)', lay(O.z, 'wind') > lay(P.z, 'wind') && lay(O.z, 'pine') < lay(P.z, 'pine') / 4, `wind ${lay(O.z, 'wind')} against ${lay(P.z, 'wind')} under the pine; ${sh(O)}`);
+  check('zones-abi', 'the snow by the ear\'s height: lying on the ice over standing, 10 m up 6 dB or more under 0.4 m', lay(low.z, 'snow') > lay(O.z, 'snow') && lay(up.z, 'snow') < lay(low.z, 'snow') / 2, `0.4 m ${lay(low.z, 'snow')}, 1.7 m ${lay(O.z, 'snow')}, 10 m ${lay(up.z, 'snow')}`);
+  check('zones-abi', '160 m over the slab: the wind of altitude, the snow and the pine faint', lay(U.z, 'high') > 0.15 && lay(U.z, 'snow') < lay(z0, 'snow') / 4 && lay(U.z, 'pine') < 0.02, `high ${lay(U.z, 'high')}, snow ${lay(U.z, 'snow')}, pine ${lay(U.z, 'pine')}`);
+  // directional: 9 m east of the pine, looking south: the pine on the right
+  {
+    const g = await ev(`__island.handle.ctx.heightAt(${pineAt[0] - 9}, ${pineAt[2]})`);
+    await pose(ev, [pineAt[0] - 9, g + 1.7, pineAt[2]], [pineAt[0] - 9, g, pineAt[2] + 50], -2);
+    await sleep(2500);
+    const z = await zonesOf(ev, id);
+    check('zones-abi', '9 m off the pine, it to the left: its needles from the left (pan -0.3 or less)', z.layers.pine.pan <= -0.3, `pan ${z.layers.pine.pan}; ${JSON.stringify(z.pine)}`);
+  }
+  // the far ice: booms from out on the lake, beyond the cut
+  {
+    let z; for (let i = 0; i < 60; i++) { z = await zonesOf(ev, id); if (z?.ice?.booms >= 1) break; await sleep(1000); }
+    check('zones-abi', 'the far ice booms from out on the lake (120 m or more off, from where the ice goes on)', z?.ice?.booms >= 1 && z.ice.last.d >= 100 && z.ice.ways > 0, JSON.stringify(z?.ice));
+  }
+  // the visitor's crack, by where it landed: a click on the ice at hand and one far out
+  {
+    await pose(ev, [5, 2.87, 54.9], [5, 0, 0], -9);
+    await sleep(1500);
+    const xy = (p) => ev(`(() => { const c = __island.handle.ctx.camera, v = c.position.clone().set(${p[0]}, ${p[1]}, ${p[2]}).project(c); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight, v.z]; })()`);
+    const tap = async (p) => { const [x, y] = await xy(p);
+      await b.page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+      await b.page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 }); await sleep(60);
+      await b.page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 }); await sleep(900);
+      return (await ev(`(window.__toySounds ? window.__toySounds() : []).filter((e) => e.name === 'island-ice').pop() ?? null`)); };
+    const near = await tap([2, 0, 44]), far = await tap([-10, 0, 0]);
+    check('zones-abi', 'the crack by where it landed: 11 m off at full, 57 m off 8 dB or more under it', !!near && !!far && near.gain >= 0.95 && 20 * Math.log10(far.gain / near.gain) <= -8, `${near?.kind} gain ${near?.gain?.toFixed(2)}; ${far?.kind} gain ${far?.gain?.toFixed(2)}`);
+  }
+  const zc = await zonesOf(ev, id);
+  if (zc) costs.push([`${id} zones`, zc.cost]);
+  await b.close();
+  // the resting team's voices (abisko-zones.ts TEAM): beside the team, its dogs' acts voiced from the dog
+  {
+    const q = await open(id, '');
+    await sleep(3000);
+    const d = await q.ev(`window.__dogs && window.__dogs.dogs()[4]`);
+    let z = null;
+    if (d) {
+      await pose(q.ev, [d[0] + 3, 1.2, d[2] + 2], [d[0], 0.4, d[2]], -10);
+      for (let i = 0; i < 50; i++) { await sleep(1000); z = await zonesOf(q.ev, id); if (z?.team?.heard >= 1) break; }
+    }
+    check('zones-abi', 'beside the resting team: a dog\'s act voiced from where it lies (a howl, a yawn, a shake or a grumble) within 50 s', z?.team?.heard >= 1, JSON.stringify({ team: z?.team, layer: z?.layers?.team, acts: await q.ev(`window.__dogs && window.__dogs.state().acts`) }));
+    await q.b.close();
+  }
+  }
 }
 
 // ---- THE INTRO FLIGHTS HEARD (Q8; November 6): a zoned island's film heard from its own camera (scenes/islands.ts
