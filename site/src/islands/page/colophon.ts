@@ -489,6 +489,24 @@ export const COLOPHON: Group[] = [
         ...MAKEHUMAN_BASE,
         changes: 'The tourists on the lookout: eight of the Holy Cities crowd\'s bodies, dressed again for a March afternoon on the clifftop.',
       },
+      // The island's sound by where the eye is (site/src/sound/scenes/australia-zones.ts; November 6, 2026): the surf
+      // and the heath's breeze are synthesized; these two recordings, shared with Mallorca's and Wyoming's islands.
+      {
+        work: 'Waves Close-Up',
+        workUrl: 'https://freesound.org/s/681374/',
+        by: 'SKrafft',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'The swash running up the beach and back, heard only near the waterline: cut and looped.',
+      },
+      {
+        work: 'Wind in the bush, Kitt Peak',
+        workUrl: 'https://freesound.org/s/135193/',
+        by: 'felix.blume',
+        licence: 'CC0 1.0',
+        licenceUrl: CC0,
+        changes: 'The open wind, heard high over the island and on the intro flight: 40 s cut from it, high-passed and looped.',
+      },
     ],
     refs: [
       'DEECA, EVC benchmarks for Coastal Tussock Grassland and Coastal Headland Scrub',

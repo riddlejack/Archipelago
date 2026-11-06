@@ -35,7 +35,10 @@ const ISLANDS = {
     places: { churches: [['churches'], 2], maria: [['maria am berg'], 1] } },
   'sand-to-sea': { cell: 4, water: 'engine', canopy: ['cape pines (kit)'], maquis: true, crowd: [], reach: 12, reach2: 20, drop: 18, mark: 1.5 },
   abisko: { cell: 1, water: 0.05, canopy: ['abisko-pine', 'abisko-scrub'], crowd: [], reach: 6, reach2: 6, drop: 99, mark: 1 },
-  australia: { cell: 4, water: 'engine', canopy: [], crowd: [], reach: 12, reach2: 20, drop: 15, mark: 1.5 },
+  // (the heath from the ground: its plants are grown near the eye only, and it covers the clifftop, heath/field.ts; the lookout's walkers, all of them at the far level; the
+  // stacks, each its centre, top and reach: their booms on the swell)
+  australia: { cell: 4, water: 'engine', canopy: [], canopyFrom: { minH: 25, maxSlope: 0.8 }, crowd: ['australia tourists (low)'], reach: 12, reach2: 12, drop: 15, mark: 1.5,
+    places: { stacks: [['australia stacks'], 'clusters'] } },
   'holy-cities': { cell: 2, water: null, canopy: [], crowd: ['crowd.chairs.shadow', 'crowd'], reach: 8, reach2: 8, drop: 99, mark: 0.8 },
 };
 
@@ -101,8 +104,27 @@ const inPage = (cfg) => `(async () => {
   for (const [name, [names, k]] of Object.entries(cfg.places ?? {})) {
     const v = [];
     c.scene.traverse((o) => { if (!o.isMesh || !names.includes(o.name)) return; const m = o.matrixWorld.elements, p = o.geometry.attributes.position;
-      for (let q = 0; q < p.count; q++) { const x = p.getX(q), y = p.getY(q), z = p.getZ(q); v.push([m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]]); } });
+      for (let q = 0; q < p.count; q += k === 'clusters' ? Math.max(1, Math.ceil(p.count / 80000)) : 1) { const x = p.getX(q), y = p.getY(q), z = p.getZ(q); v.push([m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]]); } });
     if (!v.length) continue;
+    // ('clusters': things apart from each other, as the stacks: cells of 6 m joined where they touch, each part's centre,
+    // its top and its reach, [x, top, z, r])
+    if (k === 'clusters') {
+      const S = 6, cellOf = new Map();
+      for (const p of v) { const key = Math.floor(p[0] / S) + ',' + Math.floor(p[2] / S); let a = cellOf.get(key); if (!a) cellOf.set(key, (a = [])); a.push(p); }
+      const seen = new Set(), out = [];
+      for (const key of cellOf.keys()) {
+        if (seen.has(key)) continue;
+        const q = [key], ps = []; seen.add(key);
+        while (q.length) { const kk = q.pop(); ps.push(...cellOf.get(kk)); const [i, j] = kk.split(',').map(Number);
+          for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) { const n2 = (i + di) + ',' + (j + dj); if (cellOf.has(n2) && !seen.has(n2)) { seen.add(n2); q.push(n2); } } }
+        if (ps.length < 50) continue;
+        const cx = ps.reduce((a, p) => a + p[0], 0) / ps.length, cz = ps.reduce((a, p) => a + p[2], 0) / ps.length;
+        const top = Math.max(...ps.map((p) => p[1])), r = Math.max(...ps.map((p) => Math.hypot(p[0] - cx, p[2] - cz)));
+        out.push([cx, top, cz, r].map((x) => Math.round(x * 10) / 10));
+      }
+      places[name] = out;
+      continue;
+    }
     let parts = [v];
     if (k === 2) {
       const sx = Math.max(...v.map((p) => p[0])) - Math.min(...v.map((p) => p[0])), sz = Math.max(...v.map((p) => p[2])) - Math.min(...v.map((p) => p[2]));
@@ -220,6 +242,15 @@ for (const id of ids) {
   const toBrink = hasBrink ? edt(brinkMark, nx, nz) : null;
   // (nothing grows on the water: marks there are a mesh's spare slots)
   const canM = marks(f32(r.canopy), r, cfg.mark);
+  // (a cover read from the ground instead, where an island grows its plants only near the eye: the cells this high over
+  // the water and no steeper)
+  if (cfg.canopyFrom) {
+    const { minH, maxSlope } = cfg.canopyFrom;
+    for (let j = 1; j < nz - 1; j++) for (let i = 1; i < nx - 1; i++) {
+      const k = j * nx + i, sl = Math.hypot(H[k + 1] - H[k - 1], H[k + nx] - H[k - nx]) / (2 * cell);
+      if (H[k] > (r.level ?? 0) + minH && sl < maxSlope) canM[k] = 1;
+    }
+  }
   for (let k = 0; k < N; k++) if (wet[k]) canM[k] = 0;
   const can = share(canM, nx, nz, Math.round(cfg.reach / cell));
   const crowdS = share(marks(f32(r.crowd), r, cfg.mark), nx, nz, Math.round(cfg.reach2 / cell));

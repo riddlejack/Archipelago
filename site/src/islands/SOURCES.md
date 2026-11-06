@@ -236,3 +236,10 @@ On by default (`site/src/sound/scenes/mallorca-zones.ts`, laid by where the eye 
 ## High places, the forest (appended by the forest's builder, November 6, 2026)
 
 - High places island, the forest's trees (`high-places/forest.ts`, `forest-grow.ts`, `forest-bake.ts`; November 6, 2026): no third-party model or texture. Each tree is grown in code by the near field's grower (`near-plants.ts`: stem, boughs or limbs, and foliage cards cut from the leaf atlas drawn in code at load, `near-atlas.ts`), from the species' published form: Norway spruce (Picea abies: whorled boughs falling from a straight stem, hanging branchlets), silver fir (Abies alba: level boughs with flat sprays, a blunt top, grey bark) and European beech (Fagus sylvatica, the near field's slope beech). The far trees are painted at load from the same grown trees (a software rasterizer in workers, hemi-octahedral layout). Where each tree stands and how tall is BEV's survey (credited above); which is a conifer and which a beech is drawn (trees.ts, as before), and which conifer is a fir (three in ten) is drawn too: nobody surveyed the species.
+
+## Australia island, the sound (appended by the sound-islands thread, November 6, 2026)
+
+On by default (`site/src/sound/scenes/australia-zones.ts`, laid by where the eye is over `site/public/_sound/australia-field.bin`; `?zones=off` plays the one-level bed as it was). The surf (Jack's pick A), the heath's breeze, the onshore air and the stacks' booms are synthesized.
+
+- "Waves Close-Up" by SKrafft (https://freesound.org/s/681374/), CC0 1.0: the swash at the waterline (Mallorca's, above).
+- "Wind in the bush, Kitt Peak" by felix.blume (https://freesound.org/s/135193/), CC0 1.0: the wind high over the island (Wyoming's, above).
