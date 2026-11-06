@@ -275,26 +275,33 @@ if (!only || only.test('zones-hallstatt')) {
   const id = 'high-places', F = fieldOf(id);
   // (the bed as it was: ?zones=off)
   const old = await bedOf(id, '&zones=off');
-  const { b, ev } = await open(id, '&emitters=off');
+  const { b, ev } = await open(id, '&emitters=off&bells=0');
   await sleep(4000);
-  const S0 = await measure(ev, 8), z0 = await zonesOf(ev, id);
-  console.log(`hallstatt zones: start view ${r1(S0.I)} LUFS (the bed as it was ${r1(old)}); ${JSON.stringify(z0?.at)}`);
-  check('zones-hall', 'the start view as the bed was (within 2 dB)', Math.abs(S0.I - old) <= 2, `${r1(S0.I - old)} dB`);
+  const S0 = await measure(ev, 8), z0 = await zonesOf(ev, id), pose0 = await ev(`window.__island.handle.pose()`);
+  // (the island's trim, after the ceiling: the layers' levels below are read in the design's units, before it; and a
+  // layer as the ceiling found it, before the ceiling turned the sum down: for comparing the air on the water and land)
+  const TR = 10 ** ((z0?.trimDb ?? 0) / 20);
+  const pre = (z, k) => lay(z, k) / (z?.ceiling ? 10 ** ((z.ceiling.after - z.ceiling.overStart) / 20) : 1);
+  console.log(`hallstatt zones: start view ${r1(S0.I)} LUFS (the bed as it was ${r1(old)}); ${JSON.stringify(z0?.at)} ${JSON.stringify(z0?.ceiling)} ${JSON.stringify(z0?.layers)}`);
+  // (November 6, zones-fixes: a few dB under the bed as it was, Jack's "the birds should be a little bit quieter")
+  check('zones-hall', 'the start view 1.5 to 6 dB under the bed as it was, inside the band (-34 to -23)', old - S0.I >= 1.5 && old - S0.I <= 6 && S0.I >= -34 && S0.I <= -23, `${r1(S0.I - old)} dB; ${r1(S0.I)} LUFS`);
   const town = F.best((c) => (c.shore > 30 && c.shore < 160 ? c.crowd : null));
   const edge = F.best((c) => (c.shore >= 0 && c.shore <= 12 && c.crowd > 0.05 ? -Math.abs(c.shore - 4) / 10 + c.crowd : null));
   const lake = F.best((c) => (c.shore < 0 ? -c.shore : null), 12);
   const forest = F.best((c) => (c.shore > 200 && c.crowd < 0.02 ? c.canopy - Math.abs(c.shore - 400) / 4000 : null));
   const peak = F.best((c) => (c.shore > 300 ? -c.canopy * 100 + c.shore / 100 + 0 : null));
-  const W = await spot(ev, id, edge, 1.6, [edge.x + 40, 0, edge.z + 40]);
-  const O = await spot(ev, id, lake, 5);
-  const T = await spot(ev, id, forest, 2);
+  // (8 s each: the dawn chorus swings by 3 dB or more between 4 s windows; zones-fixes-2's two runs read the waterline
+  // 3 dB apart on the same levels)
+  const W = await spot(ev, id, edge, 1.6, [edge.x + 40, 0, edge.z + 40], 8);
+  const O = await spot(ev, id, lake, 5, undefined, 8);
+  const T = await spot(ev, id, forest, 2, undefined, 8);
   const G = await spot(ev, id, town, 2);
   const U = await spot(ev, id, town, 900);
-  check('zones-hall', 'by the water in the town: the lapping (within 25 m of the edge), the bed up on the start view (0 to 8 dB)', lay(W.z, 'lap') > 0.05 && W.I - S0.I >= 0 && W.I - S0.I <= 8, `${r1(W.I - S0.I)} dB; lap ${lay(W.z, 'lap')}; ${JSON.stringify(W.z?.at)}`);
-  check('zones-hall', 'over the open lake: no lapping, the shores faint (4 to 14 dB under the start view... or under the edge)', lay(O.z, 'lap') === 0 && O.I < W.I - 6, `${r1(O.I - S0.I)} dB from the start view, ${r1(O.I - W.I)} from the edge; ${JSON.stringify(O.z?.at)}`);
-  check('zones-hall', 'in the forest: the chorus all round, louder than over the lake (6 dB or more), no lapping', lay(T.z, 'lap') === 0 && T.I - O.I >= 6 && lay(T.z, 'chorus') > lay(O.z, 'chorus') * 2, `${r1(T.I - O.I)} dB over the lake; ${JSON.stringify(T.z?.at)}`);
-  check('zones-hall', 'in the town: the gardens\' birds', lay(G.z, 'gardens') > 0.05, `gardens ${lay(G.z, 'gardens')}; ${JSON.stringify(G.z?.at)}`);
-  check('zones-hall', '900 m over the town: the wind of altitude, the valley faint', lay(U.z, 'high') > 0.2 && lay(U.z, 'chorus') < lay(G.z, 'chorus') / 3 && lay(U.z, 'gardens') < 0.01, `high ${lay(U.z, 'high')}, chorus ${lay(U.z, 'chorus')}`);
+  check('zones-hall', 'by the water in the town: the lapping (within 25 m of the edge), the bed up on the start view (0 to 6 dB), under -23', lay(W.z, 'lap') > 0.05 * TR && W.I - S0.I >= 0 && W.I - S0.I <= 6 && W.I <= -23, `${r1(W.I - S0.I)} dB, ${r1(W.I)} LUFS; lap ${lay(W.z, 'lap')} (chorus ${lay(W.z, 'chorus')}, gardens ${lay(W.z, 'gardens')}; trim ${r1(TR)}); ${JSON.stringify(W.z?.at)} ${JSON.stringify(W.z?.ceiling)}`);
+  check('zones-hall', 'over the open lake: no lapping, the shores faint (6 dB or more under the edge), the air a third of the land\'s', lay(O.z, 'lap') === 0 && O.I < W.I - 6 && pre(O.z, 'air') < pre(G.z, 'air') * 0.4, `${r1(O.I - S0.I)} dB from the start view, ${r1(O.I - W.I)} from the edge; air before the ceiling ${r1(pre(O.z, 'air') * 1000) / 1000} (town ${r1(pre(G.z, 'air') * 1000) / 1000}); ${JSON.stringify(O.z?.at)}`);
+  check('zones-hall', 'in the forest: the chorus all round, louder than over the lake (6 dB or more), no lapping, at most 6 dB over the start view and under -23', lay(T.z, 'lap') === 0 && T.I - O.I >= 6 && T.I - S0.I <= 6 && T.I <= -23 && lay(T.z, 'chorus') > lay(O.z, 'chorus') * 2, `${r1(T.I - O.I)} dB over the lake, ${r1(T.I - S0.I)} over the start view (${r1(T.I)} LUFS); ${JSON.stringify(T.z?.at)}`);
+  check('zones-hall', 'in the town: the gardens\' birds', lay(G.z, 'gardens') > 0.05 * TR, `gardens ${lay(G.z, 'gardens')}; ${JSON.stringify(G.z?.at)}`);
+  check('zones-hall', '900 m over the town: the wind of altitude, the valley faint', lay(U.z, 'high') > 0.2 * TR && lay(U.z, 'chorus') < lay(G.z, 'chorus') / 3 && lay(U.z, 'gardens') < 0.01 * TR, `high ${lay(U.z, 'high')}, chorus ${lay(U.z, 'chorus')}`);
   // directional: 60 m out on the water off the town's edge, looking along the shore: the chorus from one side
   {
     const out = F.best((c) => (c.shore < -50 && c.shore > -80 ? -Math.hypot(c.x - edge.x, c.z - edge.z) : null));
@@ -306,23 +313,56 @@ if (!only || only.test('zones-hallstatt')) {
     const z = await zonesOf(ev, id);
     check('zones-hall', '60 m out from the town, looking along the shore: the shore\'s chorus from its side (pan 0.4 or more)', Math.abs(z.layers.chorus.pan) >= 0.4, `pan ${z.layers.chorus.pan}; ${JSON.stringify(z.at)}`);
   }
-  // THE BELLS: the island's morning put a few seconds before 07:00 going back, the eye on the water off the town
+  // ONE HEIGHT CURVE (zones-fixes, site-r8a): 300 m up, 15 m over the water and 15 m over the land across the same edge,
+  // the chorus within 1.5 dB (until November 6 a 5 to 17 dB step: 700 m over the water, 120 m over the land)
   {
-    const hold = await ev(`(() => { const h = __island.handle; h.setClock(h.clock(), { 'high-places morning': [60.4, -1] }); return h.clockState()['high-places morning']; })()`);
-    const cap = measure(ev, 12);
-    await sleep(11000);
-    const L = await cap;
-    const z = await zonesOf(ev, id);
-    check('zones-hall', 'the bells: the morning past 07:00, the hour struck from both towers, once', z.bells?.rung === 1, `${JSON.stringify(z.bells)}; held ${JSON.stringify(hold)}; loudest ${r1(L.M - S0.I)} dB over the start view`);
-    await ev(`(() => { const h = __island.handle; h.setClock(h.clock(), { 'high-places morning': [59.5, 1] }); })()`);
+    const sh = F.best((c) => (Math.abs(c.shore) <= F.h.step && c.crowd < 0.05 ? c.canopy - Math.abs(c.shore) / 100 : null), 8);
+    const i = Math.round((sh.x - F.h.x0) / F.h.cell), j = Math.round((sh.z - F.h.z0) / F.h.cell);
+    const gx = F.cell(i + 1, j).shore - F.cell(i - 1, j).shore, gz = F.cell(i, j + 1).shore - F.cell(i, j - 1).shore, l = Math.hypot(gx, gz) || 1;
+    const lv = await ev(`__island.handle.ctx.water ? __island.handle.ctx.water.level : 0`);
+    const at = async (k) => { await pose(ev, [sh.x + gx / l * k, lv + 300, sh.z + gz / l * k], [sh.x + gx / l * k + 50, lv, sh.z + gz / l * k - 50], -10); await sleep(2200); return zonesOf(ev, id); };
+    const wet = await at(-15), dry = await at(15);
+    const step = 20 * Math.log10(Math.max(1e-6, lay(wet, 'chorus')) / Math.max(1e-6, lay(dry, 'chorus')));
+    check('zones-hall', '300 m up across the shore: the chorus within 1.5 dB over the water and over the land (one height curve)', Math.abs(step) <= 1.5, `${r1(step)} dB; water ${lay(wet, 'chorus')} ${JSON.stringify(wet?.at)}, land ${lay(dry, 'chorus')} ${JSON.stringify(dry?.at)}`);
+  }
+  // UNDER THE WATER (zones-fixes, site-x6a): 6 m under the open lake against 4 m over it: the air's layers 12 dB or more
+  // down and dark, no wind; the boat's propeller from across the lake
+  {
+    const lv = await ev(`__island.handle.ctx.water ? __island.handle.ctx.water.level : 0`);
+    await pose(ev, [lake.x, lv + 4, lake.z], [lake.x + 50, lv, lake.z - 50], -4);
+    await sleep(2200);
+    const A = await measure(ev, 4), za = await zonesOf(ev, id);
+    await pose(ev, [lake.x, lv - 6, lake.z], [lake.x + 50, lv - 6, lake.z - 50], -4);
     await sleep(2500);
-    const z2 = await zonesOf(ev, id);
-    check('zones-hall', 'the bells: not again on the morning\'s next pass', z2.bells?.rung === 1, `${JSON.stringify(z2.bells)}`);
+    const Ub = await measure(ev, 4), zu = await zonesOf(ev, id);
+    const dark = ['chorus', 'gardens', 'lap'].every((k) => (zu?.layers?.[k]?.hz ?? 0) <= 420);
+    const air = ['chorus', 'gardens', 'lap'].reduce((a, k) => a + lay(zu, k) ** 2, 0), air0 = ['chorus', 'gardens', 'lap'].reduce((a, k) => a + lay(za, k) ** 2, 0);
+    const down = 10 * Math.log10(Math.max(1e-12, air) / Math.max(1e-12, air0));
+    check('zones-hall', '6 m under the lake: the air\'s layers 12 dB or more down and under 420 Hz, no wind, the propeller heard', down <= -12 && dark && lay(zu, 'air') === 0 && lay(zu, 'high') === 0 && lay(zu, 'prop') > 0, `layers ${r1(down)} dB; ${r1(Ub.I - A.I)} dB as heard (${r1(A.I)} over, ${r1(Ub.I)} under); prop ${lay(zu, 'prop')}, deep ${lay(zu, 'deep')}; ${JSON.stringify(zu?.under)}`);
   }
   await keepCost(ev, id);
   const zc = await zonesOf(ev, id);
   if (zc) costs.push([`${id} zones`, zc.cost]);
   await b.close();
+  // THE BELLS (their own page, so the morning's own strokes, eight about 30 s after live, never fall in the spots'
+  // windows above; zones-fixes-2's run 4 read the open lake 2 dB up when they did). The stroke heard alone
+  // (?bellsolo=1: every other layer silent) from the start view against the bed's loudest moment there: over it, and at
+  // most 8 dB over the bed. The morning put just past 07:00 going back, 870 m across the lake from the lakefront tower.
+  {
+    const { b: bb, ev: be } = await open(id, '&emitters=off&bellsolo=1');
+    await sleep(3000);
+    const r0 = (await zonesOf(be, id))?.bells?.rung ?? 0;
+    const hold = await be(`(() => { const h = __island.handle; h.setClock(h.clock(), { 'high-places morning': [60.4, -1] }); return h.clockState()['high-places morning']; })()`);
+    const L = await measure(be, 12);
+    const z = await zonesOf(be, id);
+    const last = z?.bells?.struck?.[z.bells.struck.length - 1];
+    check('zones-hall', 'the bells: the morning past 07:00, seven strokes from both towers; from the start view a stroke over the bed\'s loudest moment, at most 8 dB over the bed', z?.bells?.rung === r0 + 1 && last?.strokes === 7 && L.M - S0.M >= 0.5 && L.M - S0.I <= 8, `${JSON.stringify(z?.bells)}; ${r0} before; held ${JSON.stringify(hold)}; the stroke alone ${r1(L.M)} LUFS (M): ${r1(L.M - S0.M)} dB over the bed's loudest moment (${r1(S0.M)}), ${r1(L.M - S0.I)} over the bed (${r1(S0.I)}); bells ${JSON.stringify([lay(z, 'bell lakefront'), lay(z, 'bell parish')])}`);
+    await be(`(() => { const h = __island.handle; h.setClock(h.clock(), { 'high-places morning': [59.5, 1] }); })()`);
+    await sleep(2500);
+    const z2 = await zonesOf(be, id);
+    check('zones-hall', 'the bells: not again within the minute (the morning back over 07:00)', z2?.bells?.rung === r0 + 1, `${JSON.stringify(z2?.bells)}`);
+    await bb.close();
+  }
 }
 
 // Mallorca's cape (scenes/mallorca-zones.ts): the spots found in its field, their ground read from the island.
@@ -333,7 +373,7 @@ if (!only || only.test('zones-mallorca')) {
   const { b, ev } = await open(id, '&zones=on');
   await sleep(4000);
   const S0 = await measure(ev, 8), z0 = await zonesOf(ev, id);
-  console.log(`mallorca zones: start view ${r1(S0.I)} LUFS (the bed as it was ${r1(old)}); ${JSON.stringify(z0?.at)} ${JSON.stringify(z0?.sea)} ${JSON.stringify(z0?.layers)}`);
+  console.log(`mallorca zones: start view ${r1(S0.I)} LUFS (the bed as it was ${r1(old)}); ${JSON.stringify(z0?.at)} ${JSON.stringify(z0?.sea)} ${JSON.stringify(z0?.ceiling)} ${JSON.stringify(z0?.layers)}`);
   check('zones-mall', 'the start view as the bed was (within 2 dB)', Math.abs(S0.I - old) <= 2, `${r1(S0.I - old)} dB`);
   // candidates by the field, then by their ground
   const pick = async (want, score) => {
@@ -355,8 +395,9 @@ if (!only || only.test('zones-mallorca')) {
   const sh = (r) => `${r1(r.I - S0.I)} dB; ${JSON.stringify({ c: [Math.round(r.c.x), Math.round(r.c.g ?? 0), Math.round(r.c.z)], sea: r.z?.sea, at: r.z?.at })}`;
   check('zones-mall', 'on the hill in the maquis: the brush, the sea behind the brink (hidden over seen)', lay(H.z, 'brush') > 0.2 && lay(H.z, 'sea behind') > lay(H.z, 'sea'), `brush ${lay(H.z, 'brush')}, sea ${lay(H.z, 'sea')} / behind ${lay(H.z, 'sea behind')}; ${sh(H)}`);
   check('zones-mall', 'in the maquis against on bare rock: the brush 2x or more', lay(H.z, 'brush') > 2 * lay(K.z, 'brush'), `${lay(H.z, 'brush')} against ${lay(K.z, 'brush')}; rock ${sh(K)}`);
-  check('zones-mall', 'at the brink, looking down: the surf in view, 3 dB or more over the hill', lay(Bk.z, 'sea') > lay(Bk.z, 'sea behind') && Bk.I - H.I >= 3, `${r1(Bk.I - H.I)} dB over the hill; sea ${lay(Bk.z, 'sea')} / behind ${lay(Bk.z, 'sea behind')}; ${sh(Bk)}`);
-  check('zones-mall', 'at the cliff foot: the wash close, the wind in the lee, louder than the hill', lay(Ft.z, 'wash') > 0.15 && lay(Ft.z, 'air') < lay(H.z, 'air') && Ft.I > H.I, `wash ${lay(Ft.z, 'wash')}, air ${lay(Ft.z, 'air')} (hill ${lay(H.z, 'air')}); ${sh(Ft)}`);
+  check('zones-mall', 'at the brink, looking down: the surf in view, 3 dB or more over the hill, under -23', lay(Bk.z, 'sea') > lay(Bk.z, 'sea behind') && Bk.I - H.I >= 3 && Bk.I <= -23, `${r1(Bk.I - H.I)} dB over the hill, ${r1(Bk.I)} LUFS; sea ${lay(Bk.z, 'sea')} / behind ${lay(Bk.z, 'sea behind')}; ${sh(Bk)}; ${JSON.stringify(Bk.z?.ceiling)}`);
+  // (zones-fixes, site-ayk: the foot was -18 LUFS, 11 dB over the start view; the ceiling holds it inside the band)
+  check('zones-mall', 'at the cliff foot: the wash close, the wind in the lee, louder than the hill, at most 6 dB over the start view and under -23', lay(Ft.z, 'wash') > 0.15 && lay(Ft.z, 'air') < lay(H.z, 'air') && Ft.I > H.I && Ft.I - S0.I <= 6 && Ft.I <= -23, `wash ${lay(Ft.z, 'wash')}, air ${lay(Ft.z, 'air')} (hill ${lay(H.z, 'air')}); ${r1(Ft.I)} LUFS; ${sh(Ft)}; ${JSON.stringify(Ft.z?.ceiling)}; ${JSON.stringify(Object.fromEntries(Object.entries(Ft.z?.layers ?? {}).filter(([, v]) => v.g > 0.005).map(([k, v]) => [k, [v.g, v.hz]])))}`);
   check('zones-mall', 'out on the open sea: no wash, the surf fainter than at the brink (6 dB or more)', lay(O.z, 'wash') < 0.01 && O.I < Bk.I - 6, `${r1(O.I - Bk.I)} dB from the brink; ${sh(O)}`);
   check('zones-mall', '900 m up: the wind of altitude, the cape faint', lay(U.z, 'high') > 0.2 && lay(U.z, 'brush') < 0.01 && lay(U.z, 'wash') < 0.01, `high ${lay(U.z, 'high')}, brush ${lay(U.z, 'brush')}`);
   // directional: at the brink, looking along the cliff, the surf from its side
@@ -366,6 +407,29 @@ if (!only || only.test('zones-mallorca')) {
     await sleep(2500);
     const z = await zonesOf(ev, id);
     check('zones-mall', 'at the brink, looking along the cliff: the surf from the sea\'s side (pan 0.4 or more)', Math.abs(z.layers.sea.pan) >= 0.4, `pan ${z.layers.sea.pan}`);
+  }
+  // UNDER THE WATER (zones-fixes, site-x6a): 6 m under the open sea against 4 m over it, and under by the cliff foot
+  {
+    const lv = await ev(`__island.handle.ctx.water ? __island.handle.ctx.water.level : 0`);
+    await pose(ev, [sea.x, lv + 4, sea.z], [sea.x + 50, lv, sea.z - 50], -4);
+    await sleep(2200);
+    const A = await measure(ev, 4), za = await zonesOf(ev, id);
+    await pose(ev, [sea.x, lv - 6, sea.z], [sea.x + 50, lv - 6, sea.z - 50], -4);
+    await sleep(2500);
+    const Ub = await measure(ev, 4), zu = await zonesOf(ev, id);
+    const AIR = ['sea', 'sea behind', 'wash', 'brush'];
+    const pw = (z) => AIR.reduce((a, k) => a + lay(z, k) ** 2, 0);
+    const down = 10 * Math.log10(Math.max(1e-12, pw(zu)) / Math.max(1e-12, pw(za)));
+    const dark = AIR.every((k) => (zu?.layers?.[k]?.hz ?? 0) <= 420);
+    check('zones-mall', '6 m under the open sea: the air\'s layers 12 dB or more down and under 420 Hz, no wind, the surf\'s rumble', down <= -12 && dark && lay(zu, 'air') === 0 && lay(zu, 'high') === 0 && lay(zu, 'rumble') > 0, `layers ${r1(down)} dB; ${r1(Ub.I - A.I)} dB as heard (${r1(A.I)} over, ${r1(Ub.I)} under); rumble ${lay(zu, 'rumble')}, reef ${lay(zu, 'reef')}; ${JSON.stringify(zu?.under)}`);
+    // (20 m out from the foot, 3 m down: the foot's own cell is rock just under the surface)
+    const ts = toSea(foot), tl = Math.hypot(ts[0] - foot.x, ts[2] - foot.z) || 1;
+    const fx = foot.x + (ts[0] - foot.x) / tl * 20, fz = foot.z + (ts[2] - foot.z) / tl * 20;
+    const fg = await ev(`__island.handle.ctx.heightAt(${fx}, ${fz})`);
+    await pose(ev, [fx, Math.min(lv - 3, fg + 1), fz], ts, -4);
+    await sleep(2500);
+    const zf = await zonesOf(ev, id);
+    check('zones-mall', 'under the water at the cliff foot: the reef\'s crackle and the surf\'s rumble close', lay(zf, 'reef') > 0.02 && lay(zf, 'rumble') > lay(zu, 'rumble'), `reef ${lay(zf, 'reef')}, rumble ${lay(zf, 'rumble')}; ${JSON.stringify(zf?.at)} ${JSON.stringify(zf?.under)}`);
   }
   const zc = await zonesOf(ev, id);
   if (zc) costs.push([`${id} zones`, zc.cost]);
@@ -460,6 +524,37 @@ if ((!only || only.test('zones-australia')) && existsSync(join(ROOT, 'site', 'pu
   await b.close();
 }
 
+// ---- MALLORCA'S GULLS (zones-fixes, site-ti2; scenes/mallorca-gulls.ts): the drawn gulls call from where they fly. Within
+// 40 s of live two calls or more; under the lighthouse's circling gull, a call as it nears; and against ?gullcalls=0
+// the start view's level as it was (within 1 dB over 20 s: the calls are now-and-then, not a bed).
+if (!only || only.test('gulls-mallorca')) {
+  const id = 'sand-to-sea';
+  const { b, ev } = await open(id, '');
+  const t0 = Date.now();
+  let g = null;
+  while (Date.now() - t0 < 40000) { g = await ev(`window.__soundGulls && window.__soundGulls()`); if (g?.heard >= 2) break; await sleep(1000); }
+  check('gulls-mall', 'within 40 s of live, two calls or more from the drawn gulls', (g?.heard ?? 0) >= 2, `${Math.round((Date.now() - t0) / 1000)} s; ${JSON.stringify(g)}`);
+  // the circling gull (the one whose beat is centred over the lighthouse): the eye on its loop's ground, below it
+  const P = await ev(`(() => { const G = window.__gulls, T = __island.handle.clock(); if (!G) return null; let best = null; for (let i = 0; i < G.paths.length; i++) { const p = G.paths[i]; const xs = p.points.map((q) => q[0]), zs = p.points.map((q) => q[2]); const span = Math.max(...xs) - Math.min(...xs) + Math.max(...zs) - Math.min(...zs); if (!best || span < best.span) best = { i, span, p: G.state(i, T).p, period: p.period }; } return best; })()`);
+  if (P) {
+    // (the eye put 12 m under where the bird will be in 6 s, and left there: it comes in from about 60 m)
+    let near = null;
+    for (let k = 0; k < 3 && !near; k++) {
+      const q = await ev(`(() => { const G = window.__gulls; return G.state(${P.i}, __island.handle.clock() + 6).p; })()`);
+      await pose(ev, [q[0], q[1] - 12, q[2] + 1], [q[0], q[1], q[2]], 40);
+      const t1 = Date.now();
+      while (Date.now() - t1 < 11000 && !near) {
+        await sleep(500);
+        near = (await ev(`window.__soundGulls()`)).calls.find((x) => x.why === 'nearing' && x.bird === P.i) ?? null;
+      }
+    }
+    check('gulls-mall', 'beside the lighthouse\'s circling gull: a call as it nears (within 45 m)', !!near, `${JSON.stringify(near)}; the bird ${P.i}, its loop ${Math.round(P.span)} m across`);
+  } else check('gulls-mall', 'the gulls on the island', false, 'no window.__gulls');
+  const gc = await ev(`window.__soundGulls && window.__soundGulls().cost`);
+  if (gc) costs.push(['mallorca gulls', gc]);
+  await b.close();
+}
+
 // ---- THE INTRO FLIGHTS HEARD (Q8; November 6): a zoned island's film heard from its own camera (scenes/islands.ts
 // fly). The page opened with ?intro=film, the mix captured from the film's still (before it plays) to 3 s after live,
 // its momentary loudness (400 ms) read by ffmpeg each 0.1 s and laid on the page's clock: the flight's first second
@@ -519,7 +614,9 @@ for (const island of ZONED_IDS) {
   console.log(`intro ${island}: film ${Math.round(F.live - F.play)} ms; by half-seconds from its start ${JSON.stringify(curve)} LUFS (M); the zones at 0.3 s ${JSON.stringify(F.z0?.layers)}`);
   check('intro', `${island}: the flight's first second quieter than its landing (8 to 20 dB), not silent (over -55)`, landing - first >= 8 && landing - first <= 20 && first > -55, `first ${r1(first)}, middle ${r1(mid)}, landing ${r1(landing)} LUFS (M)`);
   check('intro', `${island}: it grows as it nears (the middle between)`, mid > first + 1 && mid < landing + 1, `${r1(mid - first)} dB over the first second`);
-  if (F.z0?.layers?.high) check('intro', `${island}: at the film's start the wind of altitude over the valley's layers`, !!F.z0 && lay(F.z0, 'high') > lay(F.z0, 'chorus') && lay(F.z0, 'high') > lay(F.z0, 'gardens'), JSON.stringify(F.z0?.at));
+  // (each island's own low layers: Mallorca has no chorus or gardens, and the line passed on nothing until November 6)
+  const VALLEY = { 'high-places': ['chorus', 'gardens'], 'sand-to-sea': ['sea', 'sea behind', 'brush', 'wash'] };
+  if (VALLEY[island]) check('intro', `${island}: at the film's start the wind of altitude over the island's low layers (${VALLEY[island].join(', ')})`, !!F.z0 && VALLEY[island].every((k) => F.z0.layers?.[k] !== undefined && lay(F.z0, 'high') > lay(F.z0, k)), `${JSON.stringify(F.z0?.layers)} ${JSON.stringify(F.z0?.at)}`);
 }
 
 // ---- THE DESCENT HEARD (Q8's Enter film; Jack, November 5, on Australia's: "there's no audio playing as we were on
