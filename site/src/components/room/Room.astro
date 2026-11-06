@@ -586,11 +586,26 @@ const variants = local ? (room.variants ?? []) : [];
     // also ends its paint holding (the island's page's last frame, the same photograph, kept on screen until the new
     // page paints something). So while it is not whole the page paints nothing (at most PAINT_WAIT ms, under Chrome's
     // half second of paint holding), and its first frame is the photograph decoded. ?arrivalwait=0: as before.
+    // (November 6, verify-october) The page shows again once the photograph is loaded, not decoded: it is laid with
+    // decoding 'sync', so the first frame that shows it waits for its decode off the main thread and is whole. Waiting
+    // for decode() put the page back on the main thread after the room's own scripts: on a loaded Mac the photograph
+    // was loaded at 27 ms and decoded by about 120, but the page stayed hidden until 1.1 s, and the screen showed the
+    // room's blank ground from the end of paint holding (Wyoming to Australia, 2000 x 1200 at 2: pop 71 levels over
+    // 27 room frames). ?arrivalwait=decode (kept for the visit, as the switch above): as before; ?arrivalwait=0: no wait.
     const PAINT_WAIT = 450;
-    if (!(shot.complete && shot.naturalWidth > 0) && shot.decode && new URLSearchParams(location.search).get('arrivalwait') !== '0') {
+    let paintWait = new URLSearchParams(location.search).get('arrivalwait');
+    try {
+      paintWait ??= sessionStorage.getItem('island-arrival-wait-switch');
+    } catch {
+      /* no storage: the default */
+    }
+    if (!(shot.complete && shot.naturalWidth > 0) && shot.decode && paintWait !== '0') {
       const root = document.documentElement;
       root.style.visibility = 'hidden';
-      Promise.race([shot.decode().catch(() => undefined), new Promise((r) => setTimeout(r, PAINT_WAIT))]).then(() => { root.style.visibility = ''; });
+      const whole = paintWait === 'decode'
+        ? shot.decode().catch(() => undefined)
+        : new Promise((r) => { shot.addEventListener('load', r, { once: true }); shot.addEventListener('error', r, { once: true }); });
+      Promise.race([whole, new Promise((r) => setTimeout(r, PAINT_WAIT))]).then(() => { root.style.visibility = ''; });
     }
     // The photograph holds still over the window for HOLD ms from when the island's page showed it (note.t), so it
     // reads as his photograph popping up before it moves into the room (a taste call: the director's, one number).
