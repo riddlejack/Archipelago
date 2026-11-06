@@ -181,6 +181,28 @@ const TAB_EDGE = 'M386 256L421 95Q424 79 440 79H1264Q1280 79 1283 95L1318 256';
     letter-spacing: -0.03em;
     color: var(--fig-accent, #cc7e16);
   }
+  /* Frame mode lies over the loop's first frame, so it takes the loop's faces. Since November 6 the loop is thumb-tt,
+     in the tiles' type (tiles-type: Portfolio/builds/tiles-type-2026-11-06/succession/succession-trivia-prep.html):
+     the question in Source Sans 3 400 at 84 of the scene's 1280 px, tracked -0.005 em (centred by flex it stood 3 and
+     5 of these 2560 right of and below the loop's, measured against frame 0 at 2x); the answer in Schibsted Grotesk
+     400 at 160, tracked -0.03 em, its line box standing 4 px (8 of these 2560) above the card's middle. Without this
+     the drawn card's serif words swapped for the loop's sans ones at the hand-off (whimsy-c, November 6). The card
+     mode (the homepage's preview, on its own ground) keeps the display face. */
+  .scard[data-mode='frame'] .scard__face--q {
+    font-family: 'Source Sans 3', var(--font-text);
+    font-size: calc(168 * var(--u));
+    letter-spacing: -0.005em;
+    translate: calc(-3 * var(--u)) calc(-5 * var(--u));
+  }
+  .scard[data-mode='frame'] .scard__face--a,
+  .scard[data-mode='frame'] .scard__both {
+    font-family: 'Schibsted Grotesk', var(--font-text);
+    letter-spacing: -0.03em;
+  }
+  .scard[data-mode='frame'] .scard__face--a {
+    font-size: calc(320 * var(--u));
+    translate: 0 calc(-8 * var(--u));
+  }
   @media (prefers-reduced-motion: reduce) {
     .scard__turn,
     .scard[data-flipped] .scard__turn {
