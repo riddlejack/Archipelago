@@ -724,8 +724,11 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     m.emissiveNode = own;
     return own;
   };
-  /** (for looking: ?carcoat= scales the coat's reflection, ?carsat= the share of the sky's colour it keeps) */
-  const COAT = Number(q.get('carcoat') ?? 1), COAT_SAT = Number(q.get('carsat') ?? 1);
+  /** the coat's reflection (?carcoat= scales it, for looking) and the share of the sky's colour it keeps: the dome is
+   *  the clear sky alone, where a car's coat mirrors that sky broken by the land, the haze and the clouds round it, and
+   *  a flat face here takes one colour of it whole, so at the dome's full blue a black car read as a navy one (half;
+   *  ?carsat=1 all of it) */
+  const COAT = Number(q.get('carcoat') ?? 1), COAT_SAT = Number(q.get('carsat') ?? 0.5);
   const carBase = carGeometry();
   const carTris = carBase.getAttribute('position').count / 3;
   disposers.push(() => carBase.dispose());
