@@ -146,10 +146,14 @@ export interface Backdrop {
   amount: { value: number };
   /** What the island draws over the engine's backdrop (given the engine's node), or null for the engine's alone. */
   node: ((behind: TslNode) => TslNode) | null;
+  /** How much of the open sides' fade stands, 0 to 1 (a uniform, 1 by default: `ctx.water.openFade`). An island that
+   *  draws its own water past an open side takes it down while that water stands: there the slab's last metres went
+   *  to the dome's colour in front of the island's water, a pale line along the join (High places' far lake). */
+  open: { value: number };
 }
 
 export function makeBackdrop(): Backdrop {
-  return { amount: uniform(0) as unknown as { value: number }, node: null };
+  return { amount: uniform(0) as unknown as { value: number }, node: null, open: uniform(1) as unknown as { value: number } };
 }
 
 /** The colour behind the slab along this fragment's ray (read when the material is compiled). */
@@ -206,8 +210,9 @@ export function fadeToBackdrop(
 }
 
 /** The open sides' fade at a fragment: under a dome, 1 at an open side going to 0 OPEN_FADE metres in, times how
- *  low the eye looks at the water there; null without a dome or an open side (lab: ?openfade=off). */
-export function openFadeOf(ctx: IslandContext, solver: Solver): (() => TslNode) | null {
+ *  low the eye looks at the water there, times the backdrop's `open`; null without a dome or an open side (lab:
+ *  ?openfade=off). */
+export function openFadeOf(ctx: IslandContext, solver: Solver, b?: Backdrop | null): (() => TslNode) | null {
   const E = solver.edges;
   if (ctx.sky.shown === null || !(E.px || E.mx || E.pz || E.mz) || ctx.query.get('openfade') === 'off' || seaIsBox(ctx)) return null;
   const [OX, OZ] = solver.origin;
@@ -222,6 +227,7 @@ export function openFadeOf(ctx: IslandContext, solver: Solver): (() => TslNode) 
     if (E.pz) d = min(d, float(OZ + D).sub(p.y));
     if (E.mz) d = min(d, p.y.sub(OZ));
     const down: TslNode = normalize(positionWorld.sub(cameraPosition)).y.negate();
-    return float(1).sub(smoothstep(0, OPEN_FADE, d)).mul(float(1).sub(smoothstep(graze[0], graze[1], down)));
+    const t: TslNode = float(1).sub(smoothstep(0, OPEN_FADE, d)).mul(float(1).sub(smoothstep(graze[0], graze[1], down)));
+    return b ? t.mul(b.open as unknown as TslNode) : t;
   };
 }

@@ -1198,6 +1198,10 @@ export interface IslandWater {
    *  every frame it changes): 0 the sea as it is; 1 the surface, its foam and the cut walls drawn as `backdrop`
    *  along each pixel's ray, so the slab's sea and its square edge go into what surrounds them. */
   readonly toBackdrop: { value: number };
+  /** How much of the open sides' fade stands, 0 to 1 (1 by default; set `.value`): under a dome the slab's water
+   *  goes to the dome's colour over its last metres before an open side. An island drawing its own water past that
+   *  side takes it down while its water stands (backdrop.ts). */
+  readonly openFade: { value: number };
   /** The sea runs on past the slab to the horizon (`water.far`): an island drawing its own sea round the slab (a
    *  dusk's) leaves it under the horizon to this one, which goes over to `backdrop` with the slab's sea. */
   readonly far: boolean;

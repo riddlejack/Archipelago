@@ -1232,7 +1232,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
   };
 
   /** The open sides' fade (backdrop.ts, the open sides; lab: ?openfade=off). */
-  const openFade = openFadeOf(ctx, solver);
+  const openFade = openFadeOf(ctx, solver, backdrop);
 
   /**
    * One material of the surface. `part`: 'veil' multiplies the frame by the water's transmittance, 'light'

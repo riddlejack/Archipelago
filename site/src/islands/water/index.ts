@@ -1593,6 +1593,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
     stone: dropStone,
     push: pushWater,
     toBackdrop: backdrop.amount,
+    openFade: backdrop.open,
     far: seaIsFar(ctx),
     farMask: seaIsFar(ctx) ? (xz: TslNode) => seaCutMask(ctx, solver, xz) : null,
     get backdrop() {

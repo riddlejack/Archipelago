@@ -218,6 +218,7 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
   let canopy: THREE.Object3D | null = null;
   let mist: Mist | null = null;
   let farShore: FarShore | null = null;
+  const keepOpenFade = q.get('openfade') === 'far';
 
   // the crossing ferry's wake, made before the def so the surface finds its hook (ferry.ts; null unless ?ferry=on)
   const wake = createWake(q, env);
@@ -439,6 +440,9 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
         if (farShore) {
           const rs = ctx.rig.state();
           if (farShore.follow(ctx.camera, ctx.descent > 0 || !rs.spawnEnded, rs.posed)) ctx.requestFrame();
+          // the slab's lake runs on into the far lake while it stands: its last 60 m (the open sides' fade) no longer
+          // go to the dome's colour, a pale line along the join (the proxy's walk 3; ?openfade=far keeps the fade)
+          if (ctx.water && !keepOpenFade) ctx.water.openFade.value = 1 - farShore.shown;
         }
         if (lake) {
           // the stand-in's mirror only when the camera looks along the water (within about 20 degrees of level)

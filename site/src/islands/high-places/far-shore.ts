@@ -24,6 +24,8 @@ export interface FarShore {
   /** the eye's place decides how much of the far shore stands; `held`: not now (the start view, a descent). True
    *  while it is coming in or going (the island asks for another frame: the fade is on a clock) */
   follow(camera: THREE.Camera, held?: boolean, posed?: boolean): boolean;
+  /** how much of it stands now, 0 to 1 (follow's last word) */
+  readonly shown: number;
 }
 
 /** eye height over the lake: all of it under LOW[0], none over LOW[1] */
@@ -240,6 +242,9 @@ export async function createFarShore(cut: Cut, env: Env, q: URLSearchParams): Pr
   let gate = 0, last = 0;
   return {
     object: mesh,
+    get shown() {
+      return fade.value;
+    },
     follow(camera, held = false, posed = false) {
       const now = performance.now(), dt = last ? Math.min((now - last) / 1000, 0.1) : 0;
       last = now;
