@@ -156,10 +156,18 @@ export function lampSounds(m: Mix, given?: AudioBuffer | null) {
   const c = m.ctx;
   const b = bank(c, LAMP_BANK, given);
   const recent: number[] = [];
+  // every click played, for the checks (window.__lampClicks; the toys' own log keeps only the last 60)
+  const played: { at: number; soft: boolean }[] = [];
+  if (typeof window !== 'undefined') (window as unknown as { __lampClicks?: () => typeof played }).__lampClicks = () => played.slice();
+  // (the page paces its lamps 34 ms apart or more on its own clock; carried onto the context's, a frame's lateness can
+  // close two of them up, so no click is put within GAP of the last: later by a few ms, never dropped)
+  const GAP = 0.03;
+  let last = -1;
   return {
     /** a lamp coming on at `when` (the context's time), `pan` -1..1; `soft`: the room's own lamp, farther off */
     click(pan: number, when: number, soft = false) {
-      const t = Math.max(when, c.currentTime);
+      const t = Math.max(when, c.currentTime, last + GAP);
+      last = t;
       while (recent.length && recent[0] < t - 0.5) recent.shift();
       const k = Math.max(LAMP_SOUND.floor, 1 / Math.sqrt(1 + recent.length / 3));
       const v = soft ? LAMP_SOUND.soft : LAMP_SOUND;
@@ -167,6 +175,7 @@ export function lampSounds(m: Mix, given?: AudioBuffer | null) {
       const r = b.play('click', m.fx, t, { gain, pan, rate: 0.93 + 0.14 * Math.random(), lowpass: v.lowpass, wet: m.wet, wetGain: v.wet });
       if (!r) return false;
       recent.push(t);
+      if (played.length < 4000) played.push({ at: t, soft });
       logToy({ name: 'lamp', kind: soft ? 'click-soft' : 'click', take: r.take, at: t, gain, lead: t - c.currentTime });
       return true;
     },

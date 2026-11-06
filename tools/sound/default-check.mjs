@@ -391,7 +391,9 @@ async function lampChecks(p) {
     await sleep(600);
   };
   await arrive('?lampfill=c&ghost=off');
-  const n0 = (await toyLog()).length;
+  // (every click the lamps played: window.__lampClicks, from the scene; the toys' log keeps only the last 60)
+  const lampLog = () => ev(`window.__lampClicks ? window.__lampClicks() : []`);
+  const n0 = (await lampLog()).length;
   const lit0 = await ev('window.__plan.handLit');
   await muteBeds(true);
   await startCapture(6);
@@ -408,7 +410,7 @@ async function lampChecks(p) {
   const A = await endCapture();
   await muteBeds(false);
   const lit = (await ev('window.__plan.handLit')) - lit0;
-  const clicks = (await toyLog()).slice(n0).filter((e) => e.name === 'lamp' && e.kind === 'click');
+  const clicks = (await lampLog()).slice(n0).filter((e) => !e.soft);
   const bed = await measure(10);
   const ats = clicks.map((e) => e.at).sort((a, b) => a - b);
   const gaps = ats.slice(1).map((a, i) => a - ats[i]);
@@ -423,17 +425,17 @@ async function lampChecks(p) {
   for (let k = 0; k <= 6; k++) { await move(l2 + w2 * (0.45 + 0.02 * k), t2 + h2 * 0.3); await sleep(25); }
   await move(-5, -5);
   await waitFor(`window.__plan.roomStart !== null`, 8000).catch(() => {});
-  const n2 = (await toyLog()).length;
+  const n2 = (await lampLog()).length;
   const on2 = await ev('window.__plan.S.filter((s) => s.on && s.t0 <= performance.now() / 1000).length');
   await muteBeds(true);
   await startCapture(8);
   const B = await endCapture();
   await muteBeds(false);
   const on3 = await ev('window.__plan.S.filter((s) => s.on && s.t0 <= performance.now() / 1000).length');
-  const soft = (await toyLog()).slice(n2).filter((e) => e.name === 'lamp');
+  const soft = (await lampLog()).slice(n2);
   const Ms = B ? toyM(B, soft, 0.5) : -Infinity;
   levels.push([p.name, 'the room\'s own lamps\' clicks, alone', B && { ...B, M: Ms }]);
-  check(p.name, 'the lamps: the room lighting its own lamps clicks once a lamp, softly (every one soft)', on3 - on2 >= 20 && Math.abs(soft.length - (on3 - on2)) <= 3 && soft.every((e) => e.kind === 'click-soft'), `${on3 - on2} lamps came on by themselves in 8 s, ${soft.length} clicks (${soft.filter((e) => e.kind === 'click-soft').length} soft)`);
+  check(p.name, 'the lamps: the room lighting its own lamps clicks once a lamp, softly (every one soft)', on3 - on2 >= 20 && Math.abs(soft.length - (on3 - on2)) <= 3 && soft.every((e) => e.soft), `${on3 - on2} lamps came on by themselves in 8 s, ${soft.length} clicks (${soft.filter((e) => e.soft).length} soft)`);
   check(p.name, 'the room\'s own lamps: under the hand\'s clicks (3 dB or more) and no louder than the library\'s loudest moment', Ms <= Ml - 3 && Ms <= bed.M && B.peak < -1, `M ${Ms.toFixed(1)} alone; the hand's ${Ml.toFixed(1)}; the bed's loudest ${bed.M.toFixed(1)}; peak ${B ? B.peak.toFixed(1) : '-'}`);
 }
 

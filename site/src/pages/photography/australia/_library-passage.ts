@@ -410,7 +410,7 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
   const roomPace = pacer(0.06, 0.04);
   /** a lamp coming on at `t0` (s on the plan's clock, `t` now); `soft`: the room's own, heard farther off */
   const click = (i: number, t: number, t0: number, soft: boolean) =>
-    cue('au-lamp', { x: docLeft + cx + lamps[i].x * apo, delay: Math.max(0, t0 - t), t0: performance.now(), soft });
+    cue('au-lamp', { x: docLeft + cx + lamps[i].x * apo, delay: Math.max(0, t0 - performance.now() / 1000), t0: performance.now(), soft });
   const fresh: [number, number][] = [];
   /** Light the lamps within `reach` of a plan point; `who`: the visitor's own hand (counted, and clicks), the ghost's
    *  (clicks), or a silent hook */
