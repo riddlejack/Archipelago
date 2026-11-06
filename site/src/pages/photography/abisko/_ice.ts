@@ -37,7 +37,8 @@
 //   memory); the drawing is _ice/paint.ts (document-anchored tiles behind the page, windows of black ice,
 //   healing by frost, the veil under text).
 // - The ghost pointer (components/room/ghost.ts, at the foot of mountIce): once, a faint pointer rests on the ice
-//   and clicks, so the visitor sees that it is live; its click leaves the title up.
+//   and clicks, so the visitor sees that it is live; its click leaves the title up and makes no sound, and its
+//   cracks are a ghost's, at half strength and gone a few seconds after it.
 // - Reduced motion and the governor's still tier: a click or tap draws the finished fracture at once (it
 //   still meets the cracks already there) and the whole ice fades by CSS; no growth, no frames needed.
 //   Phones keep the growth (taps only; no hover).
@@ -353,6 +354,9 @@ export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<strin
   let stillNow = false;
   /** frame's `k`: the day ground with the cloud gone, 0..1 (the host's opacity; ice starts above 0.5) */
   let iceK = 1;
+  /** when frame() last gave it (the day layer calls frame() only near the day: before that, and far from it, `iceK`
+   *  says nothing about the ice on screen) */
+  let iceKAt = -1e9;
   let fading = false;
   let lastClick = { x: -1e9, y: -1e9, t: -1e9 };
   /** the opacity the host has been given */
@@ -388,6 +392,7 @@ export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<strin
   const impact = (x: number, y: number) => {
     const docY = y + window.scrollY;
     if (!isIce(x, y, docY, false) || iceK <= LIVE) return;
+    if (!ghosting) net.clearGhosts();
     const g = net.click(x, docY);
     if (!ghosting) found = true;
     // the crack's sound (sound/scenes/abisko.ts): the visitor's only, and fainter where the ice is cracked already
@@ -494,6 +499,7 @@ export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<strin
       }
     }
     iceK = k;
+    iceKAt = performance.now();
     if (still !== stillNow) {
       stillNow = still;
       if (!still && fading) {
@@ -526,6 +532,7 @@ export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<strin
           if (afterClick) dwellAt.since = now;
           else if (now - dwellAt.since > DWELL_MS) {
             if (!dwellG || dwellG.healAt >= 0 || Math.hypot(dwellG.x - ptr.x, dwellG.y - docY) > NEAR_PX) {
+              if (!ghosting) net.clearGhosts();
               dwellG = net.dwell(ptr.x, docY);
               if (!ghosting) found = true;
               if (!ghosting) cue('ice', { x: ptr.x, kind: 'dwell', strength: 0.5 });
@@ -537,6 +544,7 @@ export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<strin
       } else if (speed < TRAIL_SPEED && !ptr.control && isIce(ptr.x, ptr.y, docY, false)) {
         dwellAt = null;
         if (!trailG || trailG.healAt >= 0) {
+          if (!ghosting) net.clearGhosts();
           trailG = net.trail(ptr.x, docY);
           if (!ghosting) found = true;
           if (!ghosting) cue('ice', { x: ptr.x, kind: 'trail', strength: 0.4 });
@@ -682,23 +690,34 @@ export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<strin
   // --- the ghost pointer (components/room/ghost.ts): the ice shown to be live, once ----------------------------------------
   // The first time the ice is whole on screen and the page is at rest, a faint pointer comes in to a place of open
   // ice near the middle of the window, rests there while the cracks start under it (a dwell: DWELL_MS, then the
-  // fracture grows for as long as it stays), and clicks: black ice opens where it rests. Its fractures are the ice's
-  // own and stay; its click does not take the title away (`byGhost`), so "Click the ice" is still there for the
-  // visitor's own first click. Nothing is shown to a visitor who has already cracked the ice. Not under debug.
+  // fracture grows for as long as it stays), and clicks: black ice opens where it rests. Its click does not take the
+  // title away (`byGhost`), so "Click the ice" is still there for the visitor's own first click, and it makes no
+  // sound (only the visitor's own input does). Nothing is shown to a visitor who has already cracked the ice. Not
+  // under debug.
+  // Its fractures are a ghost's (Jack, November 5, 2026: "a ghost crack that kind of vanishes quicker than a normal
+  // crack from someone would, or maybe it's at like half opacity"): drawn at half strength and healed a couple of
+  // seconds after the pointer has gone (network.ts GHOST_LINGER, paint.ts GHOST_OPACITY), and healed at once when
+  // the visitor starts a fracture of their own. The pointer keeps its place on the ice as the page moves (`frame`:
+  // the ice is drawn on the page).
+  // "Whole on screen" is the day layer's own word for it, this frame: until that layer first calls frame() (it does
+  // only near the day) `iceK` is its starting 1, and the pointer used to play there, over the night above the cloud
+  // bank, where the ice is not drawn, and spend itself on nothing (Jack, November 5: "do we not have a ghost clicker
+  // for the ice in Abisco?").
   if (!debug) {
     const PLACES: [number, number][] = [[0.56, 0.5], [0.64, 0.42], [0.5, 0.62], [0.7, 0.56], [0.44, 0.44]];
     ghost({
       name: 'ice',
       el: room.querySelector('[data-ice-call]') ?? room,
+      frame: document.documentElement,
       where: () => {
-        if (found || stillNow || frozen || fading || iceK < 0.9) return null;
+        if (found || stillNow || frozen || fading || iceK < 0.9 || performance.now() - iceKAt > 300) return null;
         const w = window.innerWidth;
         const h = window.innerHeight;
         for (const [fx, fy] of PLACES) {
           const x = fx * w;
           const y = fy * h;
           const pts: [number, number][] = [[x + 0.12 * w, y + 0.17 * h], [x + 0.035 * w, y + 0.05 * h], [x, y]];
-          if (!pts.every(([px, py]) => isIce(px, py, py + window.scrollY, true) && openAt(px, py))) continue;
+          if (!pts.every(([px, py]) => isIce(px, py, py + window.scrollY, true) && (clipAt === null || py + window.scrollY > clipAt) && openAt(px, py))) continue;
           // in from below and to the right, a rest of two seconds as the cracks gather under it, the click, its black
           // ice opening
           return rest(rest([{ x: pts[0][0], y: pts[0][1], ms: 0 }, ...glide(pts, 320, 1000)], 3300), 4500, true);
@@ -706,18 +725,18 @@ export function mountIce(room: HTMLElement, sky: HTMLElement, lakeIds: Set<strin
         return null;
       },
       move: (x, y) => {
-        ghosting = true;
+        ghosting = net.ghosting = true;
         pointTo(x, y, false);
       },
       press: (x, y) => {
-        ghosting = true;
+        ghosting = net.ghosting = true;
         impact(x, y);
       },
       end: () => {
         ptr.on = false;
         dwellAt = null;
         dwellG = trailG = null;
-        ghosting = false;
+        ghosting = net.ghosting = false;
       },
     });
   }
