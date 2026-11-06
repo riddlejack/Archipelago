@@ -7,7 +7,11 @@
 //   node tools/page-checks/eagle-cut.mjs 'http://127.0.0.1:4398/lab/island-wyoming/'
 //
 // Prints one line a start and a summary; exit 1 if any landing is off by more than 0.05 s of its loop (0.6 m).
+import { readFileSync } from 'node:fs';
 import { launch, setViewport, sleep } from './cdp.mjs';
+
+// the loop's length from the bake (pipeline/wyoming_eagle.py writes it; 152.6 s before November 6, 171.2 s since)
+const loop = JSON.parse(readFileSync(new URL('../../site/src/islands/wyoming/data/eagle.json', import.meta.url), 'utf8')).loop_s;
 
 const [url, list] = process.argv.slice(2);
 if (!url) { console.error('usage: node tools/page-checks/eagle-cut.mjs <lab url> [starts]'); process.exit(2); }
@@ -25,7 +29,6 @@ try {
   }
   const L = await page.ev('(async () => { const r = await fetch("/_islands/wyoming/eagle.bin", { method: "HEAD" }); return r.ok; })()');
   if (L !== true) console.log('warning: eagle.bin HEAD not ok');
-  const loop = 152.6;
   const starts = list ? list.split(',').map(Number) : Array.from({ length: 12 }, (_, k) => Math.round(((k + 0.5) * loop) / 12 * 10) / 10);
   for (const s of starts) {
     await page.ev(`__eagle.phase(${s})`);
@@ -39,7 +42,7 @@ try {
       if (st.atCut !== null) break;
     }
     const b = JSON.parse(before);
-    const off = st.atCut === null ? null : ((((st.atCut - st.cutT) % 152.6) + 152.6 + 76.3) % 152.6) - 76.3;
+    const off = st.atCut === null ? null : ((((st.atCut - st.cutT) % loop) + loop + loop / 2) % loop) - loop / 2;
     const okc = off !== null && Math.abs(off) <= 0.05;
     if (!okc) bad++;
     console.log(`start ${s.toFixed(1)} s (seen at Enter: ${b.px} px): on the last frame ${st.atCut} vs ${st.cutT} (${off === null ? 'never' : off.toFixed(3) + ' s'}) ${okc ? 'ok' : 'OFF'}; ${st.cut}`);
