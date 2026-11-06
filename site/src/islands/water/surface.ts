@@ -291,6 +291,19 @@ const BLEND_OF: Record<Part, Draw> = { veil: 'multiply', light: 'add', whole: 'w
 const HALF_LAYER = 30;
 /** HALF: how much the read's contrast-adaptive sharpen adds after its Catmull-Rom (renderer.ts SHARPEN's). */
 const HALF_SHARPEN = 0.25;
+/**
+ * HALF, the mark (November 6, Australia; his review 6: "the way the water hits the sand is insane rn... its a jagged
+ * line", still there from his start view: at the Dell a regular sawtooth along the swash's edge, pale teeth 6 px wide
+ * every 12 px; at the laptop the same a CSS pixel high). The light's draw lays nothing where its water's coverage is 0
+ * (the sheet stands a few centimetres over the sand past the edge, SHEET_LIFT), so such a texel read (0, 0, 0, 1) in
+ * its target, as one it never reached does, and the read's EDGES (below) took it for the sheet's outline and filled it
+ * from its drawn neighbours: along every waterline on the sand the water's light came a half-resolution texel further
+ * out, whole, in its blocks, and with no veil under it (pale squares stepping along a sloped line once every 1 / slope
+ * texels). Now every texel the draw reaches carries this much light more, taken off again by the read, so a texel with
+ * no water is still a drawn one and only the sheet's true outline is filled. (In half floats 1e-4 is a normal number;
+ * on the water's own light it is under the format's step.) ?halfmark=0 as before.
+ */
+const HALF_MARK = 1e-4;
 /** HALF, EDGES: the twelve texels round the four nearest (offsets from the first of them), read along the outline. */
 const HALF_RING: readonly (readonly [number, number])[] = [
   [-1, -1], [0, -1], [1, -1], [2, -1], [-1, 0], [2, 0], [-1, 1], [2, 1], [-1, 2], [0, 2], [1, 2], [2, 2],
@@ -522,6 +535,8 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
   // of its own (`look.half`; only with the foam folded in and the `through` route)
   const halfAt = fold && route === 'through' ? Math.min(1, Math.max(0, ctx.def.water?.look?.half ?? 0)) : 0;
   const half = halfAt > 0 && halfAt < 1;
+  // HALF_MARK (lab: ?halfmark=0, the light's texels with no water read as never drawn, as before)
+  const halfMark = half && ctx.query.get('halfmark') !== '0';
   // AB (lab, ?auwater=ab on Australia): the light's draw both ways, and the wind sea's lean reads behind a uniform, so
   // one page can be timed both ways by turns (window.__auwater.set; the shared GPU's load drifts between page loads)
   const ab = half && ctx.query.get('auwater') === 'ab';
@@ -1375,6 +1390,8 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
             });
           }
         }
+        // (HALF_MARK: the light the draw added to mark its texels, taken off)
+        if (halfMark) return vec4(max(t.rgb.sub(HALF_MARK), vec3(0, 0, 0)), F(1).sub(t.a));
         return vec4(t.rgb, F(1).sub(t.a));
       })();
       material.blending = CustomBlending;
@@ -1940,6 +1957,14 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
         const out: TslNode = vec4((inner as (this: NodeMaterial, ...a: unknown[]) => TslNode).call(this, builder, outputNode)).toVar();
         const t: TslNode = openFade ? max(amount, openFade()) : amount;
         return vec4(out.rgb, out.a.mul(F(1).sub(t)));
+      } as unknown as NodeMaterial['setupOutput'];
+    }
+    if (halfDraw && part === 'light' && halfMark) {
+      // HALF, the mark: every texel this draw reaches is drawn, water or none (HALF_MARK; 'comp' takes it off)
+      const marked = material.setupOutput;
+      material.setupOutput = function (this: NodeMaterial, builder: unknown, outputNode: TslNode): TslNode {
+        const out: TslNode = vec4((marked as (this: NodeMaterial, ...a: unknown[]) => TslNode).call(this, builder, outputNode)).toVar();
+        return vec4(out.rgb.add(HALF_MARK), out.a);
       } as unknown as NodeMaterial['setupOutput'];
     }
     return material;
