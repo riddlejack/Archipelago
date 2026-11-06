@@ -50,11 +50,11 @@
 // its mixer posed only while it is drawn and its clock moves. A held clock (?t=, __eagle.hold) sends nothing after the
 // frame it is held. On by default; ?eagle=off (or ?touches=off) builds and fetches nothing.
 import {
-  AnimationMixer, ClippingGroup, DoubleSide, Group, LoopRepeat, Matrix4, MeshBasicNodeMaterial, Quaternion, Vector3,
+  AnimationMixer, ClippingGroup, DoubleSide, Group, LoopRepeat, Matrix4, MeshBasicNodeMaterial, Quaternion, Vector3, type Object3D,
   type AnimationAction, type Mesh, type SkinnedMesh, type Texture,
 } from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { faceDirection, float, normalize, normalWorld, positionWorld, texture, uv, vec3 } from 'three/tsl';
+import { cameraPosition, dot, faceDirection, float, mix, normalize, normalWorld, positionWorld, smoothstep, texture, uv, vec3 } from 'three/tsl';
 import type { IslandContext } from '../types';
 import { dropSource, listening, soundSource } from '../touches/sources';
 import { lightOn, type Light } from './creek';
@@ -110,6 +110,20 @@ const EASE = 0.35;
  *  cutbank and sage until about 21 s: the proxy's walk found nothing to see for those 21 s.) Its calls:
  *  wyoming-emitters.ts WY.eagleAt, the first in its circle about 10 s after the hand-over. */
 const START = { t: 7, u: 41 };
+/** THE LOOK (November 6, the proxy's walk at the Dell: "a big dark bird", its underside near-black, its hands' tips
+ *  curled up). 'brown' (?eaglelook=brown): the body's dark feathers a bald eagle's chocolate brown, lit a little from
+ *  the sky through and round the wing (a soaring bird's underside is seldom black against a bright overcast), and the
+ *  hands and primaries eased toward the file's rest pose in the glide, a flatter plank of a wing; 'dark' (?eaglelook=
+ *  dark): the file's feathers under the slab's light alone, as first built. */
+const LOOK: 'brown' | 'dark' = typeof location !== 'undefined' && new URLSearchParams(location.search).get('eaglelook') === 'dark' ? 'dark' : 'brown';
+/** how far the hands and primaries go to the rest pose in the glide (brown look), 0 to 1: the file's glide curls the
+ *  hands up, its rest pose hangs them down; between is a flat wing (lab: ?eagleflat=) */
+const FLAT = (() => { const v = typeof location !== 'undefined' ? Number(new URLSearchParams(location.search).get('eagleflat') ?? NaN) : NaN; return Number.isFinite(v) ? v : 0.3; })();
+/** the brown look is the eagle near (under this many metres, gone by 100 m more): at the cut (377 m) it is the file's
+ *  dark glide, the streak registered to his photograph's bird, which the brown look draws fainter and thinner */
+const LOOK_NEAR = 200;
+/** the outer wing bones that curl (the file's Bone07 to Bone18 of each wing: the forearm on, the hand and its feathers) */
+const CURL = /^Bone(0[7-9]|1[0-8])(\(mirrored\))?_/;
 const RAD = Math.PI / 180;
 
 export interface Eagle {
@@ -165,6 +179,8 @@ export function createEagle(o: EagleOptions): Eagle {
   let map: Texture | null = null;
   let triangles = 0;
   let cycleS = 1.3;
+  /** the curling bones and their rest pose (the brown look) */
+  const curl: { o: Object3D; rest: Quaternion }[] = [];
   let ready = false;
   /** the file's frame at the glide (columns forward, up, right) and its scale to the span */
   const fileBasis = new Matrix4();
@@ -195,6 +211,7 @@ export function createEagle(o: EagleOptions): Eagle {
     sm.renderOrder = ctx.order.ground + 3;
     root.add(scene);
     root.scale.setScalar(scale);
+    if (LOOK === 'brown') scene.traverse((o) => { if (CURL.test(o.name)) curl.push({ o, rest: o.quaternion.clone() }); });
     mixer = new AnimationMixer(scene);
     const clip = gltf.animations[0];
     cycleS = clip.duration;
@@ -347,6 +364,13 @@ export function createEagle(o: EagleOptions): Eagle {
         root.quaternion.copy(q);
         action.time = clipT;
         mixer.update(0);
+        if (curl.length) {
+          // the glide is the clip's first and last frame; between the beats' ends the hands go back to the file's
+          // (and the file's own glide from 200 to 300 m off: at the cut, 377 m, the streak in his photograph is its)
+          const edge = Math.min(clipT, cycleS - clipT), away = Math.min(1, Math.max(0, (at.distanceTo(ctx.camera.position) - LOOK_NEAR) / 100));
+          const k = FLAT * (1 - Math.min(1, Math.max(0, (edge - 0.04) / 0.16))) * (1 - away);
+          if (k > 0) for (const c of curl) c.o.quaternion.slerp(c.rest, k);
+        }
         sent = 86 * 64;
       }
       lastU = u;
@@ -403,7 +427,17 @@ function makeMaterial(L: Light, e0: number, n0: number, map: Texture | null): Me
   const T = (map ? texture(map, uv()) : vec3(0.2, 0.15, 0.1)) as N;
   // the air between the eye and the bird (air.ts): a few hundred metres off over the thermal, it is grey-blue, as his
   // photograph's bird is against the sky
-  m.colorNode = L.air.apply((map ? T.xyz : T).mul(lightOn(L, P, nReal, float(1))), P);
+  let albedo = (map ? T.xyz : T) as N, light = lightOn(L, P, nReal, float(1)) as N;
+  if (LOOK === 'brown') {
+    // the dark feathers (not the white head and tail) to a bald eagle's chocolate brown, a little warmer and lighter
+    const lum = dot(albedo, vec3(0.2126, 0.7152, 0.0722));
+    const near = float(1).sub(smoothstep(LOOK_NEAR, LOOK_NEAR + 100, positionWorld.distance(cameraPosition)));
+    const body = float(1).sub(smoothstep(0.22, 0.45, lum)).mul(near);
+    albedo = mix(albedo, albedo.mul(vec3(1.55, 1.3, 1.05)).add(vec3(0.03, 0.016, 0.006)), body) as N;
+    // the sky's light through and round the feathers, seen from below: a part of what the top side takes
+    light = light.add(lightOn(L, P, vec3(0, 0, 1), float(1)).mul(near.mul(0.16))) as N;
+  }
+  m.colorNode = L.air.apply(albedo.mul(light), P);
   if (map) m.opacityNode = T.w;
   return m;
 }
