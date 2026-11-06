@@ -604,7 +604,9 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   const rockAmt = pin(max(smoothstep(0.25, 0.7, rockHere), steep.mul(float(1).sub(smoothstep(0.02, 0.1, can)))));
   // (no gravel on a garden bank: the yard is the flat ground round a house)
   const yardAmt = pin(smoothstep(0.2, 0.5, paved).mul(float(1).sub(steepAll.mul(bank))));
-  const roadK = pin(smoothstep(0.72, 0.92, paved));
+  // (nor a road down a bank: the survey's road raster is the OSM line at its width, and where the lane runs along the
+  // top of a bank (Gosaumühlstraße over his stair) it ran 3 to 5 m down the bank's face as a grey slope)
+  const roadK = pin(smoothstep(0.72, 0.92, paved).mul(float(1).sub(steepAll.mul(bank))));
   const under = pin(smoothstep(0.0, 0.006, wet));
   const drift = wide.b;
   const snow = pin(smoothstep(980.0, 1250.0, p.y.add(drift.mul(260.0))).mul(smoothstep(0.62, 0.86, normalWorld.y)).mul(float(1).sub(rock.mul(0.6))));
