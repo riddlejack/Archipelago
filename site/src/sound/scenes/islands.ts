@@ -169,6 +169,13 @@ function withEmitters(env: SceneEnv, bed: () => IslandSound, things: () => Islan
  *  them over a kilometre or so of flight); the low-pass opens to FAR.open as the flight lands. On the renders
  *  (tools/sound/samples.ts level-intro-*), a bed at its -28 LUFS sits about 14 dB lower from the first view. */
 export const FAR = { db: -13, hz: 1400, open: 20000 };
+/** Hallstatt's flight (November 5, late night; Jack: no "quieter to louder environmental noise as it flies in on the
+ *  intro flight"). Its bed is birds and leaves, nearly all above 1.4 kHz, so through FAR's low-pass its 4.8 km flight
+ *  began at -44 LUFS and was heard only in its last two seconds, where Abisko's wind came through from the start. Its
+ *  low-pass opens from 3 kHz, and the wind of altitude (the design, 4.4: "Hallstatt's 2,465 m start is all wind") rides
+ *  over the flight's first part at ALOFT's level and goes as it comes down. */
+export const FAR_HZ: Record<string, number> = { 'high-places': 3000 };
+export const ALOFT: Record<string, number> = { 'high-places': 0.3 };
 
 /** How far the eye still is, 0..1 (1 the film's first view, 0 its last), at `p` of the film's length: the flight's
  *  own ease (in and out), so the sound comes near as the picture does. */
@@ -186,16 +193,29 @@ export function islandSound(m: Mix, id: string, env: SceneEnv, make: (m: Mix, en
   const into = gainNode(c, 1), lp = biquad(c, 'lowpass', FAR.open, 0.5), dist = gainNode(c, 1);
   into.connect(lp).connect(dist).connect(tm.trim);
   const s = make({ ...tm, beds: into }, env);
+  const hz = FAR_HZ[id] ?? FAR.hz;
+  // the wind of altitude, for the flights its bed alone would leave silent at their start (ALOFT)
+  let aloft: Bed | null = ALOFT[id] ? wind(c, tm.trim, { strength: 0.45, brightness: 0.3, whistle: 0.25, gustiness: 0.6, seed: 87, level: 0, fadeIn: 0.01 }) : null;
+  // (the wind of altitude follows the island's level as the bed does, and its distance)
+  let level = 1, high = 0;
+  const lift = (sec: number) => { if (aloft) aloft.set(ALOFT[id] * high * level, sec); };
   return {
-    set: (v, sec) => s.set(v, sec),
+    set: (v, sec = 1) => { s.set(v, sec); level = v; lift(sec); },
     far(d, sec = 0.15) {
       const k = Math.max(0, Math.min(1, d)), t = c.currentTime, tau = Math.max(0.01, sec) / 3;
       dist.gain.cancelScheduledValues(t);
       dist.gain.setTargetAtTime(10 ** ((FAR.db * k) / 20), t, tau);
       lp.frequency.cancelScheduledValues(t);
-      lp.frequency.setTargetAtTime(FAR.hz * (FAR.open / FAR.hz) ** (1 - k), t, tau);
+      lp.frequency.setTargetAtTime(hz * (FAR.open / hz) ** (1 - k), t, tau);
+      if (aloft) {
+        const u = Math.max(0, Math.min(1, (k - 0.05) / 0.6));
+        high = u * u * (3 - 2 * u);
+        lift(sec);
+        // landed: the wind of altitude is done with
+        if (k === 0) { const a = aloft; aloft = null; setTimeout(() => a.stop(0.5), sec * 1000 + 200); }
+      }
     },
-    stop(sec = 1) { s.stop(sec); setTimeout(() => { try { tm.trim.disconnect(); into.disconnect(); lp.disconnect(); dist.disconnect(); } catch {} }, (sec + 0.6) * 1000); },
+    stop(sec = 1) { s.stop(sec); aloft?.stop(sec); setTimeout(() => { try { tm.trim.disconnect(); into.disconnect(); lp.disconnect(); dist.disconnect(); } catch {} }, (sec + 0.6) * 1000); },
   };
 }
 
@@ -217,7 +237,7 @@ export default function islandsScene(m: Mix, env: SceneEnv): Scene {
   let entered = false;
   // THE INTRO FLIGHT: the film's progress read ten times a second while it plays, the bed's distance gliding with it;
   // `heard` from its film's start to live, `wall` the page's clock then (for a film whose video cannot be read: 4 s)
-  let introTimer = 0, wall = 0, heard = false;
+  let introTimer = 0, wall = 0, heard = false, descentTimer = 0;
   const follow = () => {
     if (!current) return;
     const p = introProgress() ?? (performance.now() - wall) / 4000;
@@ -251,14 +271,25 @@ export default function islandsScene(m: Mix, env: SceneEnv): Scene {
     if (current && !('entering' in html.dataset) && (live || heard)) current.s.set(held ? 0.35 : 1, 0.8);
     if ('entering' in html.dataset && !entered) {
       entered = true;
-      const h = (window as unknown as { __island?: { handle?: { ctx?: { def?: { descent?: { seconds?: number } } } } } }).__island;
+      const h = (window as unknown as { __island?: { handle?: { ctx?: { descent?: number; def?: { descent?: { seconds?: number } } } } } }).__island;
       const secs = h?.handle?.ctx?.def?.descent?.seconds ?? 3.5;
-      current?.s.set(0, secs * 0.7);
+      // THE DESCENT HEARD (November 5, late night; Jack, on Australia's: "there's no audio playing as we were on the
+      // beach on Australia moving the camera from where we were to the entry point and we would need audio there as
+      // well"). The island's sound stays with the camera down to the vantage, through R's dip home before it, and goes
+      // only as the cover closes, over the descent's last third (the engine's ctx.descent, read ten times a second),
+      // under the rush. Until then it faded over the first 70% of the descent from the press of Enter.
+      clearInterval(descentTimer);
+      const fall = () => {
+        const p = h?.handle?.ctx?.descent ?? 0, u = Math.max(0, Math.min(1, (p - 0.65) / 0.35));
+        current?.s.set(1 - u * u * (3 - 2 * u), 0.25);
+      };
+      fall();
+      descentTimer = window.setInterval(fall, 100);
       if (!env.reducedMotion) {
         const kind = (env.picks.enter as 'air' | 'deep' | 'breath') ?? ISLANDS_DEFAULT.enter;
         whoosh(m.ctx, m.fx, m.ctx.currentTime + 0.02, { dur: secs + 0.4, kind, peak: 0.62, gain: 1.4 });
       }
-    } else if (!('entering' in html.dataset)) entered = false;
+    } else if (!('entering' in html.dataset)) { entered = false; clearInterval(descentTimer); }
   };
   const mo = new MutationObserver(sync);
   mo.observe(html, { attributes: true, attributeFilter: ['data-island', 'data-live', 'data-entering', 'data-explaining', 'data-intro'] });
@@ -275,6 +306,6 @@ export default function islandsScene(m: Mix, env: SceneEnv): Scene {
       const kind = (env.picks.crack as CrackKind) ?? ISLANDS_DEFAULT.crack;
       iceCrack(m.ctx, m.fx, m.wet, t + 0.005, { kind, strength: 0.85, pan, seed: Math.floor(Math.random() * 1e6) });
     },
-    stop() { mo.disconnect(); unfollow(); current?.s.stop(0.3); },
+    stop() { mo.disconnect(); unfollow(); clearInterval(descentTimer); current?.s.stop(0.3); },
   };
 }

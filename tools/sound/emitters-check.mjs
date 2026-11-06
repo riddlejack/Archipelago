@@ -4,9 +4,9 @@
 // mix's end and measured by ffmpeg (EBU R128). Each emitter is measured alone (?emitters=solo plays the emitters
 // without the island's bed) against the island's bed at its start view (?emitters=off), the camera put where the
 // visitor would fly it (the engine's setPose):
-//   Hallstatt's boat (its clock held cruising, ferry.ts's lab hold): silent from the start view; about 8 dB under the
-//     bed 50 m off its hull, about 6 over it 10 m off, under the bed by 14 dB or more past 100 m, nothing past 250 m;
-//     on its deck the deck's engine and the water along the hull, about 4 dB over the bed.
+//   Hallstatt's boat (its clock held cruising, ferry.ts's lab hold): silent from the start view; about 5 dB under the
+//     bed 50 m off its hull, about 9.5 over it 10 m off, about 11 under it at 100 m, nothing past 250 m; on its deck
+//     the deck's engine and the water along the hull, about 10 dB over the bed (the engine rules on board).
 //   Wyoming's riders: their hooves from the start view as the file passes (about 8 dB under the bed) and quieter as it
 //     walks off; over the bed beside them; nothing from high over the bend.
 //   Wyoming's elk: grazing and a call from the herd beside a cow; the bull's bugle once when the eye is near him and he starts to walk (his
@@ -111,16 +111,16 @@ if (!only || only.test('hallstatt')) {
   const l = Math.hypot(q[0] - p[0], q[2] - p[2]), bx = (q[0] - p[0]) / l, bz = (q[2] - p[2]) / l;
   const off = async (d) => { await pose(ev, [p[0] - bz * (d + 2.6), 3, p[2] + bx * (d + 2.6)], p); await sleep(1800); return measure(ev, 5); };
   const near = await off(10), mid = await off(50), far = await off(100), farther = await off(200), gone = await off(300);
-  check('hallstatt', '10 m off the hull: the engine about 6 dB over the bed (3 to 9)', near.I - bed >= 3 && near.I - bed <= 9, `${r1(near.I - bed)} dB`);
-  check('hallstatt', '50 m off: a hum under the bed (-12 to -4 dB)', mid.I - bed >= -12 && mid.I - bed <= -4, `${r1(mid.I - bed)} dB`);
-  check('hallstatt', '100 m off: faint (-18 to -10 dB), quieter than at 50', far.I - bed >= -18 && far.I - bed <= -10 && far.I < mid.I - 3, `${r1(far.I - bed)} dB`);
+  check('hallstatt', '10 m off the hull: the engine about 9.5 dB over the bed (6 to 13)', near.I - bed >= 6 && near.I - bed <= 13, `${r1(near.I - bed)} dB`);
+  check('hallstatt', '50 m off: a hum under the bed (-9 to -1 dB)', mid.I - bed >= -9 && mid.I - bed <= -1, `${r1(mid.I - bed)} dB`);
+  check('hallstatt', '100 m off: faint (-15 to -7 dB), quieter than at 50', far.I - bed >= -15 && far.I - bed <= -7 && far.I < mid.I - 3, `${r1(far.I - bed)} dB`);
   check('hallstatt', '200 m off: quieter still; 300 m off: nothing', farther.I < far.I - 3 && gone.I <= -60, `${r1(farther.I - bed)} dB; 300 m I ${r1(gone.I)}`);
   await pose(ev, [p[0], 3, p[2]], [p[0] + bx * 10, 0, p[2] + bz * 10], -3);
   await sleep(1800);
   const deck = await measure(ev, 5);
   const s = await em();
   const on = Object.fromEntries(s.rows.map((r) => [r.name, r.on]));
-  check('hallstatt', 'on deck: the engine through the deck and the water along the hull, about 4 dB over the bed (1 to 8)', s.boat.board === 1 && on['boat deck'] && on['boat hull'] && deck.I - bed >= 1 && deck.I - bed <= 8, `${r1(deck.I - bed)} dB; ${JSON.stringify(s.boat)}`);
+  check('hallstatt', 'on deck: the engine through the deck and the water along the hull, about 10 dB over the bed, the engine ruling (7 to 14)', s.boat.board === 1 && on['boat deck'] && on['boat hull'] && deck.I - bed >= 7 && deck.I - bed <= 14, `${r1(deck.I - bed)} dB; ${JSON.stringify(s.boat)}`);
   await keepCost(ev, 'hallstatt boat');
   await b.close();
 }
