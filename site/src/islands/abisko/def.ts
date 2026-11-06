@@ -34,6 +34,7 @@ import { createTreeFoot } from './stems';
 import { createFarFell } from './far-fell';
 import { PHOTO } from './tree-trace';
 import { GROWN, leanFaces, loadGrown, loadTerrain, prefetchCut, type CutDoc, type CutName, type GrownDoc, type Terrain } from './terrain';
+import { addVisit } from '../touches/visit';
 
 export interface AbiskoOptions {
   /** the extent: the true-scale shore (66 m; 'shore60' the 60 m one of rounds one and two, 'shore100' the 100 m one of round five), or the shore with the
@@ -664,6 +665,7 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
       });
 
       if (o.view) show(o.view);
+      addVisit(ctx); // "Where I stood": the label over him, the visit to his eye (touches/visit.ts)
     },
   };
 }

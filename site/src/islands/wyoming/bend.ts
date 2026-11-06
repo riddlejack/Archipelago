@@ -85,6 +85,7 @@ import { createElk, prefetchElk } from './elk';
 import { createEagle, prefetchEagle } from './eagle';
 import { createDescentPath, type BendGround } from './descent-path';
 import trailDoc from './data/riders.json';
+import { addVisit } from '../touches/visit';
 /** the picture's size as the scene pass draws it (a governor step shrinks it, not the canvas: renderer.ts sceneSize) */
 const drawn = new Vector2();
 
@@ -857,6 +858,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
 
     build: async (ctx: IslandContext) => {
       mark('build start');
+      addVisit(ctx); // "Where I stood": the label over him, the visit to his eye (touches/visit.ts)
       const pl = place;
       const Us = U;
       const H = meshH;

@@ -34,6 +34,7 @@ import { createRoad, fetchRoadDoc, roadOpenings } from './road';
 import { type CutTiles, createCapeCutFaces } from './cut-faces';
 import { YELLOW_LEGGED, createGulls } from '../touches/gulls';
 import { createJackLedge } from './jack-ledge';
+import { addVisit } from '../touches/visit';
 import { type CapeLife, blocksBuilding, createCapeLife } from './life';
 
 const ROOT = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/_islands/sand-to-sea`;
@@ -700,6 +701,7 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
         if (sandUniforms) sandUniforms.time.value = now;
         if (plumes) plumes.plumeUniforms.time.value = now;
       });
+      addVisit(ctx); // "Where I stood": the label over him, the visit to his eye (touches/visit.ts)
     },
   };
   return { def, places };

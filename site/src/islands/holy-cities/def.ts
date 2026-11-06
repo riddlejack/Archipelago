@@ -63,6 +63,7 @@ import { PART_VARIANTS, makeMaterials } from './materials';
 import { windTime } from './wind';
 import { windAt } from '../../pages/photography/holy-cities/_palms-wind';
 import type { MaterialId, Part } from './types';
+import { addVisit } from '../touches/visit';
 
 export { SLAB };
 const WIDTH = SLAB.s1 - SLAB.s0;
@@ -562,6 +563,7 @@ export function holyCities(search = ''): IslandDef {
       probing.push(import('./square-dress').then((m) => { const dress = probes.includes('crowd') ? m.addSquareDress(ctx) : undefined; Object.assign(stats, { dress, trees: m.addSquareTrees(ctx, dress?.stands, HOURS[hour].utc) }); }));
       // ?probe=fountains: the fountains in the wind (probe-fountains.ts)
       if (probes.includes('fountains')) probing.push(import('./probe-fountains').then((m) => void Object.assign(stats, { fountains: m.addFountains(ctx, HOURS[hour].utc) })));
+      addVisit(ctx); // "Where I stood": the label over him, the visit to his eye (touches/visit.ts)
       if (probing.length) return Promise.all(probing).then(() => undefined);
     },
   };
