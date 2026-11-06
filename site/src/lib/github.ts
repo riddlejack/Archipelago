@@ -38,3 +38,9 @@ export function githubSquares(user: string): Promise<Squares | null> {
   })();
   return kept;
 }
+
+/** The line under the squares: his count for the weeks shown, in GitHub's own words for its graph ("5,655
+ *  contributions in the last year"), over the half year the footer shows (lib/github-calendar.ts WEEKS, 26). */
+export function contributionsLine(total: number): string {
+  return `${total.toLocaleString('en-US')} ${total === 1 ? 'contribution' : 'contributions'} in the last six months`;
+}
