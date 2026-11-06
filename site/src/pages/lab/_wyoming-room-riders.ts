@@ -48,17 +48,21 @@
 // on a cut (a hash jump, a jump of over 1.2 windows, a chapter card's glide: the window's whole picture changes) in
 // the window with the lead a third of the way down; on a scroll, just out of the window on the side it is heading
 // (below on the way down: they come up to meet you; above on the way up: you catch them up); on the first mount, and
-// for a reader who stays put once the last has gone in under the photograph, just under the window. Not again within
-// REST s of their being near (a reader of the ride meets them every half minute or so, not at every screen).
+// for a reader who stays put once the last has gone in under the photograph, just under the window, and never
+// higher than 0.75 of a window under the ride's head (coming down from the river he meets them coming up at "The
+// ride", not going in at its top). Not again within REST (10) s of one of them being in the window, but at once when the scroll
+// turns. On the way up, never a file whose lead is within 5.5 m of its end.
 // Reduced motion: they stand where they are met (in the window).
 //
 // THE TOY (N44, November 6). Jack: "the horses completely stop dead in their tracks when you hover over them or when
 // you click in a section ... it looked like they were just frozen, they weren't moving. So, we gotta fix that". They
 // never stop. The rider nearest the pointer (within 1.5 m of his picture, the pointer moved in the last 6 s, or a tap)
-// turns his head to it and looks up, with a nod as he first sees it; his horse tosses its head and turns it a little
-// toward the pointer, walking a step slower for a beat (0.78 of its pace at the least, 1.6 s); every horse keeps the
-// file's spacing. He looks while the pointer is near and moving (3.5 s on a still one), then back at the trail; one
-// greeting each 5 s. ?famHello=file: the whole file looks up in turn from him outward (0.35 s apart); ?famHello=halt:
+// turns his head to it and looks up, with a nod, and raises his right arm and waves (two waves, 2.1 s: the arm by its
+// dress kinds turned about his shoulder; at 60 px a horse a turn of the head alone did not read); his horse shakes its
+// head and turns it a little toward the pointer, walking a step slower for a beat (0.78 of its pace at the least,
+// 1.6 s); every horse keeps the file's spacing. He looks while the pointer is near and moving (3.5 s on a still one),
+// over the shoulder on its side when it is behind him, then back at the trail; one greeting each 5 s.
+// ?famHello=file: the whole file looks up in turn from him outward (0.35 s apart), he alone waving; ?famHello=halt:
 // the old toy (the file halts on the lead, for comparison).
 //
 // Switches: ?family=0 off (the page's own switch, photography/wyoming/_page.ts); ?famWhere=stretch; ?famHello=file|halt;
@@ -136,7 +140,7 @@ const TOPR = 250, BOTR = 220, SLACK = 140;
 /** (track) rows of the sage's heights kept beyond the canvas, so they are copied again only every few seconds, CSS px */
 const OCC_PAD = 520;
 /** (track) seconds after the file was last near the window before it is put again where a scrolling visitor meets it */
-const REST = 20;
+const REST = 10;
 /** the toy: how near the pointer must be to a rider's picture, metres; how long a still pointer is looked at, s */
 const REACH = 1.5, STILL = 3.5;
 
@@ -189,7 +193,7 @@ type TrailAt = (y: number) => { xl: number; xr: number; on: number };
  *  ride's lowest photograph by the track (by its left edge, inside its height), up the track's middle, and in under the
  *  photograph over the ride's head by its left edge. With the canvas's columns: from 110 px left of the line to the
  *  photographs' left edge (anything of a horse past it is under a photograph). Null where there is no track there. */
-function trackLine(rideEl: HTMLElement, trailAt: TrailAt | undefined): { pts: [number, number][]; x0: number; x1: number; hi: number; top: number; bot: number } | null {
+function trackLine(rideEl: HTMLElement, trailAt: TrailAt | undefined): { pts: [number, number][]; x0: number; x1: number; hi: number; top: number; bot: number; head: number } | null {
   const ride = document.getElementById('ride');
   if (!ride || !trailAt) return null;
   const base = rideEl.getBoundingClientRect(), R = ride.getBoundingClientRect();
@@ -227,7 +231,7 @@ function trackLine(rideEl: HTMLElement, trailAt: TrailAt | undefined): { pts: [n
   for (let i = 0; i <= 24; i++) { const u = i / 24, e = u * u, y = y2 + (E[1] - y2) * u; pts.push([mid(y) + (E[0] - mid(y)) * e, y]); }
   let lo = Infinity, hi = 0;
   for (const [x, y] of pts) if (y < y1 && y > y2) { lo = Math.min(lo, x); hi = Math.max(hi, x); }
-  return { pts, x0: Math.max(0, Math.floor(lo - 110)), x1: Math.ceil(edge), hi, top: E[1], bot: S[1] };
+  return { pts, x0: Math.max(0, Math.floor(lo - 110)), x1: Math.ceil(edge), hi, top: E[1], bot: S[1], head: top };
 }
 
 export function mountFamily(o: FamilyOptions): Family | null {
@@ -495,7 +499,8 @@ struct U { off: vec2f, lim: vec2f };
   const iA = new InstancedBufferAttribute(new Float32Array(COUNT * 4), 4).setUsage(DynamicDrawUsage);
   const iB = new InstancedBufferAttribute(new Float32Array(COUNT * 4), 4).setUsage(DynamicDrawUsage);
   const poses = Array.from({ length: COUNT }, () => new Vector4());
-  const pose: Pose = { arr: uniformArray(poses, 'vec4'), pivot: uniform(new Vector3()), neck: null };
+  const waves = Array.from({ length: COUNT }, () => new Vector4());
+  const pose: Pose = { arr: uniformArray(poses, 'vec4'), arr2: uniformArray(waves, 'vec4'), pivot: uniform(new Vector3()), neck: null, arm: null };
   const meshes: Mesh[] = [], geos: InstancedBufferGeometry[] = [], mats: MeshBasicNodeMaterial[] = [], texs: Texture[] = [];
   let stride = 0.91, triangles = 0, ready = false;
   const group = new Group();
@@ -551,6 +556,7 @@ struct U { off: vec2f, lim: vec2f };
     const srcM: Record<string, SkinnedMesh> = {};
     gltf.scene.traverse((m) => { if ((m as SkinnedMesh).isSkinnedMesh) srcM[m.name] = m as SkinnedMesh; });
     pose.neck = neckOf(srcM.horse);
+    pose.arm = armOf(srcM.rider);
     const bones = bakeWalk(gltf.scene, gltf.animations[0] as AnimationClip, unit, srcM.horse, srcM.rider);
     const dressT = dressTexture();
     texs.push(bones, dressT);
@@ -744,13 +750,17 @@ struct U { off: vec2f, lim: vec2f };
     if (Math.abs(side) > 0.25 || att[i].side === 0) att[i].side = side >= 0 ? 1 : -1;
     return att[i].side * 70 * RAD;
   };
-  /** the horse's toss: the head up quick, down past its carriage, and settled, over 1.1 s (radians, up +) */
-  const tossAt = (u: number): number => {
-    if (u <= 0 || u >= 1.1) return 0;
+  /** the horse's answer: a shake of the head (side to side, dying away over 0.9 s) and a little dip (seen from above
+   *  a toss upward foreshortened the head to a lump; a shake swings it across the dust) */
+  const shakeAt = (u: number): number => (u <= 0 || u >= 0.9 ? 0 : 0.3 * Math.sin(2 * Math.PI * 2.6 * u) * (1 - u / 0.9) ** 2);
+  const dipAt = (u: number): number => (u <= 0 || u >= 0.9 ? 0 : -0.12 * Math.sin((Math.PI * u) / 0.9));
+  /** the rider's wave: his right arm up beside him, two waves, and down (radians about his forward axis, up -) */
+  const waveAt = (u: number): number => {
+    if (u <= 0 || u >= 2.1) return 0;
     const sm = (x: number): number => x * x * (3 - 2 * x);
-    if (u < 0.24) return 0.34 * Math.sin((Math.PI / 2) * (u / 0.24));
-    if (u < 0.6) return 0.34 - 0.46 * sm((u - 0.24) / 0.36);
-    return -0.12 * (1 - sm((u - 0.6) / 0.5));
+    const up = u < 0.45 ? sm(u / 0.45) : u > 1.6 ? 1 - sm((u - 1.6) / 0.5) : 1;
+    const wag = u > 0.45 && u < 1.6 ? 0.28 * Math.sin(2 * Math.PI * 2.2 * (u - 0.45)) : 0;
+    return -(2.35 + wag) * up;
   };
   const toy = (dt: number): void => {
     const t = now;
@@ -788,7 +798,8 @@ struct U { off: vec2f, lim: vec2f };
       const nod = u > 0 && u < 1 ? -0.2 * Math.sin(Math.PI * u) : 0;
       const hyWant = on ? Math.max(-0.2, Math.min(0.2, A.yaw * 0.25)) : 0;
       A.hy += (hyWant - A.hy) * Math.min(1, dt / 0.3);
-      poses[i].set(A.yaw * A.k, (22 * RAD + nod) * A.k, tossAt(t - A.tossAt), A.hy);
+      poses[i].set(A.yaw * A.k, (22 * RAD + nod) * A.k, dipAt(t - A.tossAt), A.hy + shakeAt(t - A.tossAt));
+      waves[i].set(HELLO === 'turn' || on ? waveAt(t - A.greetAt - 0.2) : 0, 0, 0, 0);
     }
     attending = a;
   };
@@ -796,7 +807,10 @@ struct U { off: vec2f, lim: vec2f };
   window.addEventListener('pointerdown', onPointer, { passive: true });
 
   // ---- the loop: only while the file is near the window
-  let visible = false, running = false, raf = 0, frames = 0, drawMs = 0, farFor = 0, lastNear = -1e9, met = false, lastY = window.scrollY, dir = 1;
+  let visible = false, running = false, raf = 0, frames = 0, drawMs = 0, farFor = 0, lastNear = -1e9, met = false, lastY = window.scrollY, dir = 1, putDir = 0, lastSeen = -1e9;
+  /** (track) the ride's head (its open stretch's top) on the page: a file put ahead is put no higher than 0.75 of a
+   *  window under it, so a visitor coming down from the river meets them coming up at "The ride", not leaving */
+  const headY = line ? line.head : 0;
   const H = (): number => window.innerHeight;
   /** the window's top in the strips' frame */
   const winTop = (): number => window.scrollY - rideTop;
@@ -808,15 +822,17 @@ struct U { off: vec2f, lim: vec2f };
     const t = performance.now() / 1000;
     if (nearWin(wt)) { lastNear = t; wake(); return; }
     if (!overPath(wt)) return;
-    if ((kind === 'scroll' || kind === 'still') && met && t - lastNear < REST) return;
-    if (kind === 'cut' || reduce) putS(sAtY(wt + 0.3 * H()));
-    else if (dir >= 0 || kind === 'mount' || kind === 'still') putS(sAtY(wt + H() + 24 + topR));
+    // (not again within REST s of their being near, but at once when the scroll turns: he is heading somewhere new)
+    if ((kind === 'scroll' || kind === 'still') && met && t - lastSeen < REST && !(kind === 'scroll' && dir !== putDir)) return;
+    if (kind === 'cut' || reduce) putS(Math.min(sAtY(wt + 0.3 * H()), LP - SPACING));
+    else if (dir >= 0 || kind === 'mount' || kind === 'still') putS(Math.min(sAtY(Math.max(wt + H() + 24 + topR, headY + 0.75 * H())), LP - 2 * SPACING));
     else {
-      const sl = sAtY(wt - 24 - botR);
-      if (sl > LP) return;
-      putS(sl + (COUNT - 1) * SPACING);
+      // on the way up: the last just over the window (he catches them up), never a file whose lead is near its end
+      const s0 = sAtY(wt - 24 - botR) + (COUNT - 1) * SPACING;
+      if (s0 > LP - SPACING) return;
+      putS(s0);
     }
-    met = true; lastNear = t;
+    met = true; lastNear = t; lastSeen = t; putDir = dir;
     place(); lay();
     if (kind === 'cut') { draw(); }
     wake();
@@ -874,6 +890,8 @@ struct U { off: vec2f, lim: vec2f };
     // walking whenever they are near the window: the clock waits only while they are further
     const near = TRACK ? nearWin(winTop()) : visible;
     if (near) { farFor = 0; lastNear = t; } else farFor += dt;
+    // (REST runs from the last moment one of them was in the window itself)
+    if (TRACK && near) { const f = span(), wt = winTop(); if (f && f[1] > wt && f[0] < wt + H()) lastSeen = t; }
     if (!ready || farFor > 0.5) { running = false; if (ready) draw(); return; }
     if (!held && !reduce) { toy(dt); step(dt); kick(dt); }
     draw();
@@ -1030,6 +1048,33 @@ function neckOf(horse: SkinnedMesh | undefined): Pose['neck'] {
   return { pivot, up, lat, j0: n0, j1: hd };
 }
 
+/** A rider's right arm in the bind's frame, for the wave (N44): the rider's own vertices by COLOR_0's dress kind
+ *  (7 sleeve, 8 forearm, 0 skin), his right the model's -x (he faces +z, up +y), in the file's units: the shoulder the
+ *  mean of the sleeve's top on that side; the hand the skin on that side between the forearm's heights and forward of
+ *  the chest. Null where the file is not that. */
+function armOf(rider: SkinnedMesh | undefined): Pose['arm'] {
+  const g = rider?.geometry, pos = g?.attributes.position, col = g?.attributes.color;
+  if (!rider || !pos || !col) return null;
+  const B = rider.bindMatrix, v = new Vector3();
+  const to = (x: number, y: number, z: number): Vector3 => new Vector3(x, y, z).applyMatrix4(B);
+  // (the bind's matrix a scale and a shift, no turn: else the bounds below do not carry over)
+  const e = B.elements;
+  if (Math.abs(e[1]) + Math.abs(e[2]) + Math.abs(e[4]) + Math.abs(e[6]) + Math.abs(e[8]) + Math.abs(e[9]) > 1e-4 * Math.abs(e[0])) return null;
+  let n = 0, fy = -1e9, fx = 1e9, fz = -1e9, hy = 1e9;
+  const sum = new Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    const kind = Math.round(col.getX(i) * 16);
+    v.fromBufferAttribute(pos, i);
+    if (v.x > -1.0) continue;
+    if (kind === 7 && v.y > 22.8) { sum.add(v); n++; }
+    if (kind === 8) { fy = Math.max(fy, v.y); hy = Math.min(hy, v.y); fx = Math.min(fx, v.x); fz = Math.max(fz, v.z); }
+  }
+  if (n < 3 || fy < 0) return null;
+  const piv = sum.divideScalar(n);
+  const P = to(piv.x, piv.y, piv.z), X = to(-1.0, 0, 0), Y0 = to(0, hy - 1.2, 0), Y1 = to(0, fy - 0.4, 0), Z0 = to(0, 0, 3.8), R = to(1.4, 0, 0).sub(to(0, 0, 0));
+  return { pivot: P, xT: X.x, y0: Y0.y, y1: Y1.y, z0: Z0.z, r: R.length() };
+}
+
 // ---- COPIED from islands/wyoming/riders.ts bakeWalk (round eight's horse; the ?walk=old branch left out)
 function bakeWalk(scene: Group, clip: AnimationClip, unit: number, horse: SkinnedMesh, rider: SkinnedMesh | undefined): DataTexture {
   const root = new Group();
@@ -1101,7 +1146,12 @@ function dressTexture(): DataTexture {
 
 /** Each rider's pose (N44): `arr`, by rider, his look's yaw and pitch, his horse's toss and turn of the head (radians);
  *  `pivot`, a rider's neck in the bind's frame; `neck`, the horse's (neckOf). */
-interface Pose { arr: N; pivot: N; neck: { pivot: Vector3; up: Vector3; lat: Vector3; j0: number; j1: number } | null }
+interface Pose {
+  arr: N; arr2: N; pivot: N;
+  neck: { pivot: Vector3; up: Vector3; lat: Vector3; j0: number; j1: number } | null;
+  /** a rider's right arm in the bind's frame (armOf): its shoulder, the side's bound, the hand's box */
+  arm: { pivot: Vector3; xT: number; y0: number; y1: number; z0: number; r: number } | null;
+}
 /** v turned about the unit axis a by the angle whose cosine and sine are c and s (Rodrigues) */
 const turn = (v: N, a: N, c: N, s: N): N => v.mul(c).add(cross(a, v).mul(s)).add(a.mul(dot(a, v).mul(float(1).sub(c))));
 
@@ -1130,6 +1180,21 @@ function skinner(bones: DataTexture, dress: DataTexture, fold: boolean, pose: Po
       const cy1 = cos(hy), sy1 = sin(hy), ct = cos(ht), st = sin(ht);
       p = piv.add(turn(turn(p.sub(piv), up, cy1, sy1), lat, ct, st)).toVar();
       n = turn(turn(n, up, cy1, sy1), lat, ct, st).toVar();
+    }
+    if (fold && pose?.arm && PO) {
+      // the wave: his right arm (its sleeve and forearm by COLOR_0's dress kind, and his hand), turned about his
+      // shoulder round his forward axis, eased in over its first r from the shoulder (the sleeve's top stretches)
+      const am = pose.arm, C = attribute('color', 'vec4') as N, kind = C.x.mul(16).round();
+      const side = p.x.lessThan(am.xT);
+      const sleeve = kind.sub(7).abs().lessThan(0.5).or(kind.sub(8).abs().lessThan(0.5));
+      const hand = kind.lessThan(0.5).and(p.y.greaterThan(am.y0)).and(p.y.lessThan(am.y1)).and(p.z.greaterThan(am.z0));
+      const pv = vec3(am.pivot.x, am.pivot.y, am.pivot.z);
+      const rel = p.sub(pv);
+      const k = select(side.and(sleeve.or(hand)), float(1), float(0)).mul(smoothstep(0, am.r, length(rel)));
+      const th = (pose.arr2.element(int(B.z)) as N).x.mul(k);
+      const c = cos(th), sn = sin(th);
+      p = pv.add(vec3(rel.x.mul(c).sub(rel.y.mul(sn)), rel.x.mul(sn).add(rel.y.mul(c)), rel.z)).toVar();
+      n = vec3(n.x.mul(c).sub(n.y.mul(sn)), n.x.mul(sn).add(n.y.mul(c)), n.z).toVar();
     }
     if (fold && pose && PO) {
       // the look: about the neck, the head's share by its height over the seat; yaw about up, then pitch back
