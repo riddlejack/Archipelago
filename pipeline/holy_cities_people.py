@@ -45,8 +45,10 @@ hips over the saddle, the back leaned 40 degrees to the bars, the hands on the h
 as a rider (a short-sleeved jersey as the top, the shorts as the legs over the hips and thighs, the calves and the
 forearms bare). In place of the three motions it carries the legs on the cranks: RIDE_FRAMES offsets per vertex, the
 rig posed again with the pedals a twelfth of a turn on each time (frame 0 the mesh's own, the cranks level, the left
-pedal forward), which the island mixes by the crank's angle. Written as 'HCR1': HCP2's layout with the morph block
-RIDE_FRAMES x 3 int16 per vertex and no far level.
+pedal forward), which the island mixes by the crank's angle; and one frame more, `stop` (November 6): stopped, the
+right foot on its pedal with the cranks at frame STOP_FRAME's angle and the left foot down on the road beside the bike,
+the bike leaned STOP_LEAN to his left (the island leans it so as he stops, and mixes this frame in as the speed goes).
+Written as 'HCR1': HCP2's layout with the morph block RIDE_FRAMES + 1 x 3 int16 per vertex and no far level.
 
 THE FRAME. The island's: metres, y up, the figure facing +z with its right hand toward -x, its feet on y = 0.
 Seated figures sit on a chair whose seat is 0.455 m high and centred on the origin (the chair is the island's).
@@ -191,6 +193,19 @@ RIDE_FRAMES = 12
 BB, CRANK = (0.0, 0.28), 0.17
 # the ankle from the pedal's spindle (under the ball of the foot): back and up, the foot near level
 ANKLE_OFF = (-0.115, 0.075)
+# stopped: the cranks at frame 5 (150 degrees on: the right pedal forward and up, ready to push off), the bike leaned
+# 0.22 rad (13 degrees) to his left, his hips 2.5 cm to the saddle's left and 1.5 cm down, his left ankle 0.38 m out
+# from the bike's line and 0.088 m over the road (the ball of the foot down), a little ahead of the bottom bracket
+STOP_FRAME, STOP_LEAN = 5, 0.22
+STOP_ANKLE = (0.38, 0.088, 0.03)
+STOP_PELVIS = (0.025, -0.015, 0.0)
+STOP_FOOT = (0.12, -0.35, 1.0)
+
+
+def leaned(u, h, z):
+    """a point (u out to his left of the bike's line, h over the road, z along) in the bike's frame leaned STOP_LEAN"""
+    c, s = math.cos(STOP_LEAN), math.sin(STOP_LEAN)
+    return (u * c - h * s, u * s + h * c, z)
 
 
 def pedal(side, c):
@@ -208,7 +223,7 @@ def ride_pose(c):
     return dict(
         # the hips over the saddle, high enough that the leg is a little bent at the bottom of the stroke
         pelvis=lambda R: (0.0, BB[1] - CRANK + ANKLE_OFF[1] + 0.93 * (R["hipY"] - R["ankleY"]), -0.13),
-        lean=(0.0, 0.42), pitch=0.02, neck=(0.0, 1.0, 0.42), ride=True, holds=None, frames=[f"crank{k}" for k in range(RIDE_FRAMES)],
+        lean=(0.0, 0.42), pitch=0.02, neck=(0.0, 1.0, 0.42), ride=True, holds=None, frames=[f"crank{k}" for k in range(RIDE_FRAMES)] + ["stop"],
         ankle=dict(L=ride_ankle(1, c), R=ride_ankle(-1, c)),
         knee_pole=dict(L=(0.12, 0.25, 1), R=(-0.12, 0.25, 1)), foot=(0.04, -0.2, 1.0),
         wrist=dict(L=("abs", (0.2, 0.985, 0.4)), R=("abs", (-0.2, 0.985, 0.4))),
@@ -230,6 +245,14 @@ def variant(P, kind):
     if kind.startswith("crank"):
         c = 2 * math.pi * int(kind[5:]) / RIDE_FRAMES
         V["ankle"] = dict(L=ride_ankle(1, c), R=ride_ankle(-1, c))
+    elif kind == "stop":
+        c = 2 * math.pi * STOP_FRAME / RIDE_FRAMES
+        V["ankle"] = dict(L=lambda R: leaned(*STOP_ANKLE), R=ride_ankle(-1, c))
+        V["feet"] = dict(L=leaned(*STOP_FOOT))
+        V["knee_pole"] = dict(L=(0.35, 0.1, 1), R=P["knee_pole"]["R"])
+        # slid a little to the saddle's left edge and down onto it, so the leg reaches the road with the knee unlocked
+        pel = P["pelvis"]
+        V["pelvis"] = lambda R, pel=pel: tuple(a + b for a, b in zip(pel(R), STOP_PELVIS))
     elif kind == "raise":
         V.update(P["raise"])
     elif kind == "turn":
@@ -334,7 +357,11 @@ def pose(rig, P, stoop):
             aim(rig, f"{b}.{side}", ankle)
         out = 0.12 if side == "L" else -0.12
         fd = P.get("foot", (0.12, -0.45, 1.0))
-        aim(rig, f"foot.{side}", wh(rig, f"foot.{side}") + B(fd[0] if side == "L" else -fd[0], fd[1], fd[2]) if P.get("foot") else wh(rig, f"foot.{side}") + B(out, -0.45, 1.0))
+        own = (P.get("feet") or {}).get(side)
+        if own:
+            aim(rig, f"foot.{side}", wh(rig, f"foot.{side}") + B(*own))
+        else:
+            aim(rig, f"foot.{side}", wh(rig, f"foot.{side}") + B(fd[0] if side == "L" else -fd[0], fd[1], fd[2]) if P.get("foot") else wh(rig, f"foot.{side}") + B(out, -0.45, 1.0))
         sh = wh(rig, f"upperarm01.{side}")
         kind, off = P["wrist"][side]
         if kind == "sh":
@@ -879,7 +906,8 @@ def main():
         far=far,
     )
     if RIDE:
-        header.update(morphs=[f"crank{k}" for k in range(RIDE_FRAMES)], frames=RIDE_FRAMES, bb=list(BB), crank=CRANK,
+        header.update(morphs=[f"crank{k}" for k in range(RIDE_FRAMES)] + ["stop"], frames=RIDE_FRAMES + 1, bb=list(BB), crank=CRANK,
+                      stop=dict(frame=RIDE_FRAMES, crank=round(2 * math.pi * STOP_FRAME / RIDE_FRAMES, 6), lean=STOP_LEAN),
                       source=header["source"] + "; Mallorca's cyclist (THE RIDER)")
         header.pop("far")
     hb = json.dumps(header, separators=(",", ":")).encode()

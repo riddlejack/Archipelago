@@ -11,6 +11,12 @@
 // life.ts reads in the vertex stage by the crank's angle from the ride's texture, mixing the two frames either side:
 // a foot keeps to its pedal through the turn (the twelve frames' chords leave it 6 mm off the circle at most).
 //
+// THE STOP (November 6). A thirteenth frame: stopped, the right foot on its pedal with the cranks at frame 5's angle
+// (the right pedal forward and up), his hips slid to the saddle's left edge and his left foot down on the road beside
+// the bike, which leans 0.22 rad onto it (RIDER_STOP). Until then he pulled in at the lighthouse and sat on the bike
+// standing upright with both feet on the pedals, for as long as anyone stayed. life.ts turns his cranks to that angle
+// as he slows (from 3.5 to 1.6 m/s), then mixes this frame in and leans the bike as he slows from 1.6 to 0.4.
+//
 // THE HELMET. Made here on the figure's crown (its anchors: crown, up, forward): a shell longer than it is wide, low
 // over the brow and lower at the back, white with three dark vents along it and a dark rim.
 import * as THREE from 'three/webgpu';
@@ -22,8 +28,12 @@ export interface RiderLook { jersey: V3; shorts: V3; skin: V3; shoes: V3; hair: 
 
 export interface Rider {
   geometry: THREE.BufferGeometry;
-  /** RGBA float, width the figure's vertices, rows 0..frames-1 each frame's offsets, rows frames..2 frames-1 its normals */
+  /** RGBA float, width the figure's vertices, rows 0..k-1 each frame's offsets, rows k..2k-1 its normals */
   frames: THREE.DataTexture;
+  /** the frames in the file (RIDER_FRAMES of the cranks and the stopped one) */
+  k: number;
+  /** the stopped frame's row */
+  stopFrame: number;
   count: number;
   nv: number;
   triangles: number;
@@ -85,6 +95,9 @@ export async function loadRider(url: string, look: RiderLook): Promise<Rider> {
   const hn = dv.getUint32(4, true);
   const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, hn)));
   const base = 8 + hn, q = 1 / head.qpos, K: number = head.frames;
+  const stop = head.stop as { frame: number; crank: number; lean: number } | undefined;
+  if (!stop || K !== RIDER_FRAMES + 1 || stop.frame !== RIDER_FRAMES || Math.abs(stop.crank - RIDER_STOP.crank) > 1e-4 || Math.abs(stop.lean - RIDER_STOP.lean) > 1e-4)
+    throw new Error('rider.bin: its frames are not the twelve of the cranks and the stop this file expects');
   const fig = head.figures[0];
   const r = fig.levels.near;
   const nv: number = r.vertices;
@@ -168,8 +181,11 @@ export async function loadRider(url: string, look: RiderLook): Promise<Rider> {
   g.setAttribute('ro', new THREE.BufferAttribute(ro, 1));
   g.setIndex(new THREE.BufferAttribute(idx, 1));
   g.computeBoundingSphere();
-  return { geometry: g, frames, count, nv, triangles: idx.length / 3, bytes: buf.byteLength };
+  return { geometry: g, frames, k: K, stopFrame: stop.frame, count, nv, triangles: idx.length / 3, bytes: buf.byteLength };
 }
 
-/** The rider's frames (the file's RIDE_FRAMES). */
+/** The rider's frames of the cranks (the file's RIDE_FRAMES). */
 export const RIDER_FRAMES = 12;
+/** THE STOP: the cranks' angle in the stopped frame (frame 5 of 12) and the bike's lean to his left onto his foot, rad
+ *  (the pipeline's STOP_FRAME and STOP_LEAN; the file's own, checked as it loads) */
+export const RIDER_STOP = { crank: (2 * Math.PI * 5) / 12, lean: 0.22 } as const;
