@@ -18,7 +18,8 @@
 //   hour struck from the lakefront's Evangelical tower when the island's clock (the record of 06:00 to 08:30, out and
 //   back) passes 07:00, the parish church above answering, `20 -> 3000 m, -6 dB a doubling, air 200`; once a visit,
 //   and only once the island is live (the film's clock does not pass it). ?bells=0 leaves them out.
-// Off the slab (the intro's flight) every layer but the high wind is the farther by the way off.
+// Off the slab (the intro's flight) every layer is the farther by the way off, 12 dB down at the flight's first view and
+// nearer by the log of the distance; with the valley's fading by height, the high wind is heard first.
 import type { SceneEnv } from '../index';
 import type { Mix } from '../mix';
 import { wind } from '../beds';
@@ -40,6 +41,8 @@ export const HZ = {
   answer: 2.6, answerDb: -3, answerRate: 0.94,
   /** 07:00 on the island's morning (minutes after 06:00) */
   hour: 60,
+  /** off the slab (the intro's flight): farDb down at farMax m off, nothing within farR0 (the start view is 103 m off) */
+  farDb: 12, farR0: 150, farMax: 4800,
 };
 
 type Clock = { clockState?: () => Record<string, unknown> };
@@ -69,8 +72,11 @@ export function hallstattZones(m: Mix, env: SceneEnv, bufs: Partial<Record<keyof
     const tick = (s: ZoneState) => {
       const { at, h, ear: e } = s;
       const off = at.off;
-      // the way off the slab (the flight), as a point's falloff from 200 m
-      const away = fall(off, 200);
+      // the way off the slab (the flight's 4.8 km in): the whole island the farther, FAR_DB down at the flight's first
+      // view and evenly nearer by the log of the way off (so the flight comes in from quiet and grows all the way down,
+      // not all at once at the end; Jack, November 5: "the noise is quieter and it gets progressively louder"); the
+      // valley's layers fade with height besides, so the high wind is the flight's first sound
+      const away = 10 ** (-(HZ.farDb * clamp01(Math.log(Math.max(off, HZ.farR0) / HZ.farR0) / Math.log(HZ.farMax / HZ.farR0))) / 20);
       // OVER THE WATER, the shore's distance; on land, 0
       const out = Math.max(0, -at.shore);
       const lift = 1 / (1 + (h / 700) ** 2);
@@ -93,9 +99,9 @@ export function hallstattZones(m: Mix, env: SceneEnv, bufs: Partial<Record<keyof
       lap.level = HZ.lap * clamp01(1 - (edge - 3) / 22) * fall(Math.hypot(edge, h), 4, true) / (1 + (h / 12) ** 2);
       lap.hz = 18000;
       air.placed = false;
-      air.level = HZ.air * (0.85 + 0.3 * smooth(20, 400, h));
+      air.level = HZ.air * (0.85 + 0.3 * smooth(20, 400, h)) * away;
       high.placed = false;
-      high.level = HZ.high * Math.max(smooth(150, 900, h), smooth(500, 900, s.ground));
+      high.level = HZ.high * Math.max(smooth(150, 900, h), smooth(500, 900, s.ground)) * away;
       // THE BELLS: the island's morning past 07:00, once a visit, the island live
       const live = 'live' in document.documentElement.dataset;
       if (!live) liveSince = 0;

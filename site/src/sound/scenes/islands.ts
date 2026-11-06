@@ -163,11 +163,11 @@ const BEDS: Record<string, (m: Mix, env: SceneEnv) => IslandSound> = {
   wyoming: (m, env) => withEmitters(env, () => wyomingIsland(m, env), () => wyomingEmitters(m, env)),
 };
 /** THE ZONES (November 6, 2026; scenes/zones.ts): the islands whose beds are laid by where the eye is, from their
- *  fields (tools/sound/island-field.mjs). ?zones=on lays them (opt-in until checked; then ?zones=off will play the
- *  one-level bed as it was, for comparing). A zoned island hears its intro flight from the film's own camera, so FAR's distance is its own. */
+ *  fields (tools/sound/island-field.mjs), by default once each passes emitters-check's zones and default-check
+ *  (Hallstatt's since November 6); ?zones=off plays the one-level bed as it was, for comparing. A zoned island hears
+ *  its intro flight from the film's own camera, so FAR's distance is its own. */
 export const ZONED = new Set(['high-places']);
-// (opt-in with ?zones=on until each island's zones pass emitters-check and default-check; then the default)
-export const zoned = (env: SceneEnv, id: string) => ZONED.has(id) && env.query.get('zones') === 'on';
+export const zoned = (env: SceneEnv, id: string) => ZONED.has(id) && !['off', '0'].includes(env.query.get('zones') ?? '');
 function withEmitters(env: SceneEnv, bed: () => IslandSound, things: () => IslandSound): IslandSound {
   const v = env.query.get('emitters');
   if (v === 'off' || v === '0') return bed();
