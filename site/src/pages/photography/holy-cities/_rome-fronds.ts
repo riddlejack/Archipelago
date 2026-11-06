@@ -70,6 +70,7 @@
 //   window.__palms: state(), move(x, y), click(x, y), render().
 import { governor } from '../../../components/room/governor';
 import { bandStill } from './_band-still';
+import { heldFrond } from './_palms-held';
 import { FOCAL_PX, WALL_M } from './_elevator';
 import type { LightContext, LightHandle } from './_light';
 import { HAZE_BY_LAYER, makeFrond, pose, paint, rng, tint, BOX, type Frond, type Kind, type Pose } from './_palms-fronds';
@@ -784,6 +785,12 @@ export function romeFronds(ctx: LightContext): LightHandle {
 
   // --- the pointer ------------------------------------------------------------------------------------------------
   const ptr = { x: 0, y: 0, k: 0, on: false, at: 0 };
+  // THE RAISED FROND (_palms-held.ts, site-7xd): over the fronds the visitor's mouse pointer is a frond held up
+  const held = heldFrond({ allowed: () => moving() });
+  /** the pointer in the window, as it last moved; and whether it was over a link or a photograph's own element */
+  const client = { x: -1, y: -1, interactive: false };
+  /** the wind as the last picture was begun with it (the raised frond sways in it too) */
+  const windHeld = { mph: 0, gustMph: 0, lat: 0, dir: 1 };
   const bursts: { x: number; y: number; t: number }[] = [];
   const overPhoto = (x: number, y: number) => photos.some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom);
   /** Where the pointer may stir them (document px): among the fronds, off the photographs. */
@@ -811,6 +818,8 @@ export function romeFronds(ctx: LightContext): LightHandle {
   const sp = { x: 0, y: 0, t: 0 };
   const onMove = (e: PointerEvent) => {
     move(e.clientX, e.clientY);
+    client.x = e.clientX; client.y = e.clientY; client.interactive = interactive(e.target as Element | null);
+    held.at(e.clientX, e.clientY, ptr.on && !client.interactive);
     if (!ptr.on) { sp.t = 0; return; }
     found = true;
     const t = e.timeStamp;
@@ -819,13 +828,16 @@ export function romeFronds(ctx: LightContext): LightHandle {
     sp.x = e.clientX; sp.y = e.clientY; sp.t = t;
     if (speed > 0) cue('fronds', { speed });
   };
-  const onLeave = () => { ptr.on = false; };
+  const onLeave = () => { ptr.on = false; client.x = -1; held.at(0, 0, false); };
   const interactive = (t: Element | null) => !!t && !!t.closest('a, button, summary, input, [data-photo]');
   /** The title's scene: the sky and the stand under it, to where the first photograph is half way up the window. */
   const inScene = () => sy + VH > head.c1 - 0.2 * VH && sy < head.first - 0.5 * VH;
   const onClick = (e: MouseEvent) => {
     if (interactive(e.target as Element | null)) return;
-    if (click(e.clientX, e.clientY)) cue('gust', { x: e.clientX });
+    if (click(e.clientX, e.clientY)) {
+      cue('gust', { x: e.clientX });
+      held.wave();
+    }
     // a click in the scene takes the title away (under reduced motion and on a touch screen too, where no gust answers)
     sy = window.scrollY;
     if (!dismissed && inScene()) { dismissed = true; sayTitle(); }
@@ -913,6 +925,7 @@ export function romeFronds(ctx: LightContext): LightHandle {
     // (a caption coming is followed in about a tenth of a second, so its words are on pale fronds almost at once; one
     // going, over a third)
     railFoot += (railFootTo - railFoot) * (still() ? 1 : 1 - Math.exp(-dt / (railFootTo > railFoot ? 0.06 : 0.3)));
+    windHeld.mph = mph; windHeld.gustMph = gustMph; windHeld.lat = lat; windHeld.dir = lat >= 0 ? 1 : -1;
     return { top, t, lat, away, mph, gustMph, dir: lat >= 0 ? 1 : -1, clipTop: head.oc + 10 - top, clipBottom: Math.min(BH, skyline - top), paintBottom: Math.min(BH, skyline - top + SKY_PAD * VH), phase: 0, ms: 0, n: 0, frozen, sy };
   }
 
@@ -1086,11 +1099,24 @@ export function romeFronds(ctx: LightContext): LightHandle {
       else if (bands[front].whole) bstill.show(bands[front].top, BH);
     }
     allocate(near(1.6 * VH) && !document.hidden);
-    if (!on || W < 2) return;
+    if (!on || W < 2) {
+      held.at(0, 0, false);
+      return;
+    }
     const frozen = still() || pinT !== null;
     if (!job && (!frozen || !serves())) job = begin();
     if (job) paintPhase(job);
     if (bands[front].whole) skyClip(bands[front]);
+    // the raised frond: where the pointer is now on the page (the page may have moved under it), in the wind
+    if (client.x >= 0) held.at(client.x, client.y, !client.interactive && answers(client.x, client.y + sy));
+    if (held.shown()) {
+      const t = clock();
+      const bendAt = (v: number) => BEND_AT_10_MPH * (Math.max(0, v) / 10) ** 1.5;
+      const g0 = gustField(client.x * windHeld.dir, t);
+      const w = windHeld.mph + (windHeld.gustMph - windHeld.mph) * g0;
+      const osc = bendAt(windHeld.mph) * 0.42 * (0.4 + g0) * (0.7 * Math.sin(1.1 * t + 0.3) + 0.3 * Math.sin(1.9 * t + 1.7));
+      held.frame({ bend: 0.6 * (windHeld.lat * bendAt(w) + osc), t, gust: g0 });
+    }
     if (windMoved) { windMoved = false; bstill.dirty(-1e9, 1e9); }
     if (job || moving()) raf = requestAnimationFrame(tick);
     else lastTick = 0;
@@ -1155,7 +1181,7 @@ export function romeFronds(ctx: LightContext): LightHandle {
     click,
     moving: () => moving(),
     state: () => ({
-      bandStill: bstill.info(), megapixels: bands.flatMap((b) => b.strips.map((t) => (t.c.width * t.c.height) / 1e6)), pxPerCss: px, tier: gov.tier, still: still(), cover,
+      bandStill: bstill.info(), held: held.state(), megapixels: bands.flatMap((b) => b.strips.map((t) => (t.c.width * t.c.height) / 1e6)), pxPerCss: px, tier: gov.tier, still: still(), cover,
       railFoot, railFootTo, tinted: items.filter((i) => i.hz1 !== undefined).length,
       fronds: items.length, stand: items.filter((i) => i.set === 1).length, standUp, sides: [sideL, sideR], words, lifted, titleLift, titleFoot, painted, pictures, drawMs: cost, phases, period, head, stretch, dismissed,
       photo: aimed, mph: pinWind ?? now.speed * MPH, gustMph: now.gust * MPH, from: now.from, cloud: now.cloud, running: raf !== 0,
@@ -1209,6 +1235,7 @@ export function romeFronds(ctx: LightContext): LightHandle {
       removeEventListener('pointermove', onMove);
       document.documentElement.removeEventListener('pointerleave', onLeave);
       unghost();
+      held.destroy();
       bstill.destroy();
       layer.remove();
     },
