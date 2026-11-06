@@ -112,13 +112,15 @@ const EASE = 0.35;
 const START = { t: 7, u: 41 };
 /** THE LOOK (November 6, the proxy's walk at the Dell: "a big dark bird", its underside near-black, its hands' tips
  *  curled up). 'brown' (?eaglelook=brown): the body's dark feathers a bald eagle's chocolate brown, lit a little from
- *  the sky through and round the wing (a soaring bird's underside is seldom black against a bright overcast), and the
- *  hands and primaries eased toward the file's rest pose in the glide, a flatter plank of a wing; 'dark' (?eaglelook=
+ *  the sky through and round the wing (a soaring bird's underside is seldom black against a bright overcast), on the
+ *  file's own glide (FLAT 0); 'dark' (?eaglelook=
  *  dark): the file's feathers under the slab's light alone, as first built. */
 const LOOK: 'brown' | 'dark' = typeof location !== 'undefined' && new URLSearchParams(location.search).get('eaglelook') === 'dark' ? 'dark' : 'brown';
 /** how far the hands and primaries go to the rest pose in the glide (brown look), 0 to 1: the file's glide curls the
- *  hands up, its rest pose hangs them down; between is a flat wing (lab: ?eagleflat=) */
-const FLAT = (() => { const v = typeof location !== 'undefined' ? Number(new URLSearchParams(location.search).get('eagleflat') ?? NaN) : NaN; return Number.isFinite(v) ? v : 0.3; })();
+ *  hands up, its rest pose hangs them down (lab: ?eagleflat=). 0, the file's glide: the proxy's walk at the Dell found
+ *  0.3 a hand hanging from the wrist (a ∩ head-on, in 54 of 56 frames of the circle) and a 70 degree flick of the hand
+ *  at each beat's end; the pull stacks along the chain of bones, so a level wing needs a pose of its own, not this */
+const FLAT = (() => { const v = typeof location !== 'undefined' ? Number(new URLSearchParams(location.search).get('eagleflat') ?? NaN) : NaN; return Number.isFinite(v) ? v : 0; })();
 /** the brown look is the eagle near (under this many metres, gone by 100 m more): at the cut (377 m) it is the file's
  *  dark glide, the streak registered to his photograph's bird, which the brown look draws fainter and thinner */
 const LOOK_NEAR = 200;
@@ -211,7 +213,7 @@ export function createEagle(o: EagleOptions): Eagle {
     sm.renderOrder = ctx.order.ground + 3;
     root.add(scene);
     root.scale.setScalar(scale);
-    if (LOOK === 'brown') scene.traverse((o) => { if (CURL.test(o.name)) curl.push({ o, rest: o.quaternion.clone() }); });
+    if (LOOK === 'brown' && FLAT > 0) scene.traverse((o) => { if (CURL.test(o.name)) curl.push({ o, rest: o.quaternion.clone() }); });
     mixer = new AnimationMixer(scene);
     const clip = gltf.animations[0];
     cycleS = clip.duration;
