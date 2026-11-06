@@ -170,6 +170,14 @@ const FILL_HEVC = Number(opt('fill-hevc', 28)), FILL_AVC = Number(opt('fill-avc'
 // (October 30, the orchestrator: the same for the arrivals still capped) an arrival whose full-pixel HEVC file went
 // coarser than HEVC_CRF to fit (big at 34, uhd to 38, six to 37) gets the pair too, both ways at HEVC_CRF.
 const BIG = (ENDING ? FILL : MAX) && !flag('no-big');
+// (November 6, rooms-fixes-a, bead site-9i5) THE ARRIVAL'S FULL PAIR AT CRF 22. At the films' CRF 32 the move's middle
+// frames keep about half the detail the engine drew (the meadow by the bend at frame 24 of the desk film, 2000 x 1200
+// at 2, the standard deviation of the Laplacian over a 1000 x 360 crop: 42.8 drawn, 23.9 at CRF 32, 38.2 at CRF 22, the
+// film of October 30 19.4), under the 80 % of the live picture at which a film reads soft; at 22 it keeps 89 %. So every
+// arrival also has its full-pixel HEVC pair at --full-crf (22), whatever its capped file took (about 50 MB a way for
+// the desk class, past Pages' cap: served from the media host, lib/media.ts, as the endings' pairs are; the capped files
+// stay as the fallback). The endings' pairs as before, at HEVC_CRF.
+const FULL_CRF = Number(opt('full-crf', ENDING ? HEVC_CRF : 22));
 const TD_MAX = Number(opt('tdmax', 3));
 
 const ROOM = (extra) => `${base}/photography/wyoming/?tier=0&arrivalWait=0${extra}`;
@@ -399,7 +407,7 @@ function encode(name, meta) {
   // ending's foot, near lossless, now its last)
   const rseq = REV ? reversed(dir, count) : null;
   for (const [z, rev] of sizes.flatMap((z) => (REV ? [[z, false], [z, true]] : [[z, false]]))) {
-    if (z.full && (meta.dpr === 1 || !ENDING) && !(coarsest[`hevc-${z.w}x${z.h}`] > HEVC_CRF)) continue;
+    if (z.full && (meta.dpr === 1 || !ENDING) && !(coarsest[`hevc-${z.w}x${z.h}`] > FULL_CRF)) continue;
     const file = `${tagOf(name)}-${z.full ? 'full-' : ''}${rev ? 'rev-' : ''}${z.codec}-${z.h}.mp4`;
     const out = join(OUT, file);
     const mbs = Math.ceil(z.w / 16) * Math.ceil(z.h / 16);
@@ -415,7 +423,7 @@ function encode(name, meta) {
     const avcLevel = mbs <= 8704 ? '4.2' : mbs * FPS <= 983040 ? '5.1' : '5.2';
     // (wyfilm coverage) a file over MAX_BYTES (Cloudflare's 25 MiB a file, with a margin) is encoded again a step coarser
     const fill = ENDING && FILL && !z.full, key = `${z.codec}-${z.w}x${z.h}`;
-    let crf = z.full ? HEVC_CRF : fill ? (filled[key] ?? (z.codec === 'hevc' ? FILL_HEVC : FILL_AVC)) : z.codec === 'hevc' ? (meta.crf ?? HEVC_CRF) : (meta.avcCrf ?? AVC_CRF), bytes = 0;
+    let crf = z.full ? FULL_CRF : fill ? (filled[key] ?? (z.codec === 'hevc' ? FILL_HEVC : FILL_AVC)) : z.codec === 'hevc' ? (meta.crf ?? HEVC_CRF) : (meta.avcCrf ?? AVC_CRF), bytes = 0;
     const encodeAt = (c) => {
       const to = fill ? `${out}.crf${c}.mp4` : out;
       const args = ['-v', 'error', '-y', '-framerate', String(FPS), '-i', rev ? rseq : pattern, '-vf', vf(z.w, z.h)];
