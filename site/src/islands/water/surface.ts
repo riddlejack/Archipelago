@@ -315,6 +315,8 @@ export interface WaterSurface {
    *  the water's own edge at `ground` (the island's height there), and past it the memory of the cells the water has
    *  left (SHORE: the head of this file). No derivatives: a ground may read it inside a branch. */
   shoreAt: (xz: TslNode, ground: TslNode) => TslNode;
+  /** SHORE: (the water's depth, its mark's height) over a ground of height `ground` at the pixel (shoreEdgeAt). */
+  shoreEdgeAt: (xz: TslNode, ground: TslNode) => TslNode;
   /** The ground at a world (x, z): the island's heights at their full resolution, between their four samples (loads,
    *  no derivatives). The bed's bake (bedbake.ts) lays it into its alpha. */
   groundAt: (xz: TslNode) => TslNode;
@@ -1198,6 +1200,18 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
     const marked: TslNode = smoothstep(0, MARK_SOFT, t.w.add(solver.level).sub(ground));
     const memory: TslNode = max(smoothstep(EDGE_DEPTH, EDGE_DEPTH + 0.004, depth), mix(min(all.y, MARK_BEFORE), F(MARK_JUST), marked));
     return vec4(all.x, memory, all.z, all.w);
+  };
+
+  /** SHORE: the two edges shoreAt's memory is cut from, at the pixel of a ground of height `ground`: (the water's depth
+   *  there, the height of its high-water mark over the ground), metres; very negative far from any water. One read and
+   *  no derivatives, for a ground that averages the two edges over its pixel itself, with their own derivatives taken
+   *  outside any branch (australia/sand.ts, FILM_AA: the film's strip between them, from his start view, lay in single
+   *  bright pixels along the swash's edge). ?shoremark=off: the mark is the water's own level. */
+  const shoreEdgeAt = (xz: TslNode, ground: TslNode): TslNode => {
+    if (shoreOld) return vec2(-1, -1);
+    const t: TslNode = SH!.sample(latticeAt(xz)).toVar();
+    const depth: TslNode = shoreLevelOf(t).add(solver.level).sub(ground).toVar();
+    return vec2(depth, markOff ? depth : t.w.add(solver.level).sub(ground));
   };
 
   /** The open sides' fade (backdrop.ts, the open sides; lab: ?openfade=off). */
@@ -2465,6 +2479,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
   return {
     mesh,
     shoreAt,
+    shoreEdgeAt,
     groundAt,
     beforeScene,
     dispose: () => {

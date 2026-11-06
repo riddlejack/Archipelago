@@ -1166,6 +1166,10 @@ export interface IslandWater {
    *  water's own edge (the surface's level at the pixel against `ground`), and past it the memory of the cells the
    *  water has left, so a ground's wet band and film follow the water's edge and not the cells (round six). */
   shoreAt: (xz: TslNode, ground: TslNode) => TslNode;
+  /** The two edges shoreAt's memory is cut from, at the pixel of a ground of height `ground`: (the water's depth there,
+   *  the height of its high-water mark of the last moments over the ground), metres, very negative far from any water;
+   *  one read, no derivatives. For a ground that averages them over its pixel itself (water/surface.ts FOOTPRINT). */
+  shoreEdgeAt: (xz: TslNode, ground: TslNode) => TslNode;
   /** [nx, ny]. */
   grid: [number, number];
   /** The cell's side, metres. */
