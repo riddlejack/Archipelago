@@ -27,6 +27,7 @@ import cv2
 import numpy as np
 
 from . import island_high_places as hp
+from . import island_high_places_stair as stair
 
 #: metres from a building's footprint or a street's centreline that are wholly the town's fabric
 FABRIC_M = 12.0
@@ -48,7 +49,11 @@ def bake(public: Path, log=print):
     d = public / "_islands" / "high-places" / "bowl-village" / "inlay"
     meta = json.loads((d / "heights.json").read_text())
     w, h = meta["width"], meta["height"]
-    raw = np.fromfile(d / "heights.bin", dtype="<u2").reshape(h, w)
+    # the survey's own heights (kept the first time: the stair's carve below is made from them every time)
+    orig = d / "heights.orig.bin"
+    if not orig.exists():
+        orig.write_bytes((d / "heights.bin").read_bytes())
+    raw = np.fromfile(orig, dtype="<u2").reshape(h, w)
     ground = meta["min_m"] + raw.astype(np.float64) * (meta["max_m"] - meta["min_m"]) / 65535
     outer = json.loads((d.parent / "heights.json").read_text())["inlay"]
     e0, n0 = outer["extent_map_m"]["east"][0], outer["extent_map_m"]["north"][0]
@@ -74,6 +79,30 @@ def bake(public: Path, log=print):
             cv2.fillPoly(built, q, 255, shift=sub)
         elif t.get("highway") in WIDTH and t.get("tunnel") not in ("yes", "building_passage"):
             cv2.polylines(street, q, False, 255, max(1, int(round(WIDTH[t["highway"]] / cell))), shift=sub)
+    # the steps he went down to the water (island_high_places_stair.py): designed on the survey's ground, then carved
+    def ground_at(e, n):
+        r, c = (e - e0) / cell, (n - n0) / cell
+        r0, c0 = int(np.clip(math.floor(r), 0, h - 2)), int(np.clip(math.floor(c), 0, w - 2))
+        fr, fc = r - r0, c - c0
+        v = ground[r0:r0 + 2, c0:c0 + 2]
+        return float(v[0, 0] * (1 - fr) * (1 - fc) + v[0, 1] * (1 - fr) * fc + v[1, 0] * fr * (1 - fc) + v[1, 1] * fr * fc)
+    def built_at(e, n):
+        r, c = int(round((e - e0) / cell)), int(round((n - n0) / cell))
+        return bool(0 <= r < h and 0 <= c < w and built[r, c])
+    sdoc = stair.design(ground_at, built_at, log)
+    carved = ground.copy()
+    for e, n, y, half in stair.footprint(sdoc):
+        rr = int(math.ceil(half / cell)) + 1
+        r0, c0 = int(round((e - e0) / cell)), int(round((n - n0) / cell))
+        for r in range(r0 - rr, r0 + rr + 1):
+            for c in range(c0 - rr, c0 + rr + 1):
+                if 0 <= r < h and 0 <= c < w and math.hypot((r - r0) * cell, (c - c0) * cell) <= half + 0.5 * cell:
+                    carved[r, c] = min(carved[r, c], y - 0.06)
+    log(f"stair: carved {(carved < ground - 0.01).sum()} m2, deepest {np.max(ground - carved):.2f} m")
+    (d / "stair.json").write_text(json.dumps(sdoc, indent=1) + "\n")
+    ground = carved
+    enc = np.clip(np.round((ground - meta["min_m"]) / (meta["max_m"] - meta["min_m"]) * 65535), 0, 65535).astype("<u2")
+    enc.tofile(d / "heights.bin")
     water = ground < 0.05
     # a street is the town's only among its houses (the forest's tracks and the zigzag paths up the wall are not)
     near = cv2.distanceTransform((built == 0).astype(np.uint8), cv2.DIST_L2, 5) * cell < STREET_NEAR_M

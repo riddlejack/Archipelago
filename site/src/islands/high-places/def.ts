@@ -25,6 +25,7 @@ import { COVER_MIN, createEnv, SPAN_MIN, type Env } from './light';
 import { createMist, type Mist } from './mist';
 import { createNearField, inNearField, setNearFabric } from './near-field';
 import { createTown } from './town';
+import { createWaterStair } from './water-stair';
 import { createTrees, forestRise, type Trees } from './trees';
 import { createForest, FOREST_LAYER } from './forest';
 import { createLake, createWaterWall } from './water-standin';
@@ -378,6 +379,9 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
         if (maria) ctx.world.add(maria.object);
         const heroes = createHeroes(cut, env, { maria: !maria });
         if (heroes) ctx.world.add(heroes.object);
+        // the steps down the bank to the water at his tripod (water-stair.ts; ?stair=0)
+        const stair = await createWaterStair(cut, env, q);
+        if (stair) ctx.world.add(stair.object);
       }
       // the ferries: the "Hallstatt" at its berth, a second on the crossing to the Bahnhof and back (ferry.ts; ?ferry=on)
       const ferries = createFerries(cut, env, q, wake);

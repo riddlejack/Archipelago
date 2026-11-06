@@ -8,6 +8,7 @@
 // (kindOf). Where the photograph of April 2025 plainly contradicts the older survey, the photograph's height is
 // used and said so in NAMED; `?near=survey` draws those at the survey's height instead.
 import * as THREE from 'three/webgpu';
+import { stairClears } from './water-stair';
 import { attribute, cameraPosition, cameraProjectionMatrix, float, fwidth, length, log2, max, mix, normalWorld, positionWorld, screenSize, smoothstep, texture, uv, vec2, vec3 } from 'three/tsl';
 import { BASE, type Cut } from './cut';
 import { coverOver, leafCoverage, leafOf, type Env } from './light';
@@ -188,6 +189,7 @@ export async function createNearField(cut: Cut, env: Env, q: URLSearchParams): P
     const h = (useNamed && named.h) || t[i * 7 + 3];
     const r = (useNamed && named.r) || t[i * 7 + 4];
     const kind = named.kind ?? kindOf(i, t[i * 7 + 2], h, t[i * 7 + 5]);
+    if (stairClears(x, z, r)) continue; // the steps to the water at his tripod (water-stair.ts)
     const lod: 0 | 1 = t[i * 7 + 2] > 13 ? 1 : 0;
     const plant: Plant = { kind, x, y, z, h, r, seed: t[i * 7 + 6] * 0.731 + hash(i) * 0.269, lod };
     // the slope's beech and hazel take the forest's leaf colour (light.ts, LEAF): the same beech as the trees
