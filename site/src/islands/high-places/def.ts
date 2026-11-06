@@ -19,6 +19,8 @@ import { createCanopy, createGround, UNDER_LAYER } from './ground';
 import { createWatersEdge, isBoathouse } from './boathouses';
 import { createHeroes } from './heroes';
 import { createFerries, createWake } from './ferry';
+import { createFunicular, funicularMode, FUNICULAR_OSM } from './funicular';
+import { createSummit, summitOn, SUMMIT_OSM } from './summit';
 import { createLakefront, isModelled } from './lakefront';
 import { createMaria } from './maria';
 import { COVER_MIN, createEnv, SPAN_MIN, type Env } from './light';
@@ -371,7 +373,11 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
       places.ctx = ctx;
       if (q.get('town') !== '0') {
         const built = q.get('row') !== 'painted', edge = q.get('edge') !== '0';
-        const town = await createTown(cut, env, { bare: built ? isModelled : undefined, leaveOut: edge ? isBoathouse : undefined });
+        // (the Salzbergbahn's top station and the Rudolfsturm are built by hand, funicular.ts and summit.ts: the town
+        // leaves their fitted forms out)
+        const lineOn = funicularMode(q) !== 'off', topOn = summitOn(q);
+        const byHand = (osm: number) => (lineOn && FUNICULAR_OSM.has(osm)) || (topOn && SUMMIT_OSM.has(osm));
+        const town = await createTown(cut, env, { bare: built ? isModelled : undefined, leaveOut: (osm) => (edge && isBoathouse(osm)) || byHand(osm) });
         if (built) { const row = await createLakefront(cut, env, q); if (row) ctx.world.add(row.object); }
         if (edge) { const we = await createWatersEdge(cut, env, q); if (we) ctx.world.add(we.object); }
         if (town) ctx.world.add(town.object);
@@ -387,6 +393,12 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
       const ferries = createFerries(cut, env, q, wake);
       ctx.world.add(ferries.object);
       ferries.mount(ctx);
+      // the Salzbergbahn, its cars on the line's cycle (funicular.ts; ?funicular=parked, ?funicular=off)
+      const funicular = createFunicular(cut, env, q);
+      if (funicular) { ctx.world.add(funicular.object); funicular.mount(ctx); }
+      // at its top: the Rudolfsturm, the Welterbeblick skywalk, the Panoramabrücke (summit.ts; ?summit=off)
+      const summit = q.get('town') !== '0' ? createSummit(cut, env, q) : null;
+      if (summit) ctx.world.add(summit.object);
       if (nearOn) {
         const near = await createNearField(cut, env, q);
         if (near) ctx.world.add(near.object);
