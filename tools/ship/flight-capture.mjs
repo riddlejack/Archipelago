@@ -268,12 +268,16 @@ const even = (x) => 2 * Math.round(x / 2);
  *  (60, 120 and 240 Hz screens hold each frame 1, 2 or 4 refreshes) and 72 (144 Hz: 2 each; 60 fps there is 2, 3, 2,
  *  2, 3 and judders). intro-cover.mjs lists which windows take which. */
 const BUCKETS = { 16: 16 / 9, 20: 2, 27: 8 / 3, 40: 4 };
+// (November 5, speed: HEVC at 1080 too, for 16:9 and 8:3, so a 1080p laptop with a hardware HEVC decoder takes 2 or 3.1
+// million pixels a frame instead of 3.7 or 5.5, and the ladder's lightest rung (intro-films.ts filmLadder) is a third the
+// bytes of H.264's; made for the six islands of October 30 from their 8:3 2880 renditions by
+// Portfolio/builds/speed-2026-11-05/tiers/encode-1080.sh)
 const RENDITIONS = [
-  ['hevc', 16, 2880], ['hevc', 16, 2160], ['hevc', 16, 1440], ['avc', 16, 2160], ['avc', 16, 1440], ['avc', 16, 1080],
+  ['hevc', 16, 2880], ['hevc', 16, 2160], ['hevc', 16, 1440], ['hevc', 16, 1080], ['avc', 16, 2160], ['avc', 16, 1440], ['avc', 16, 1080],
   // (20, 2:1, H.264 only: a 4K screen's window with the browser's bar is 1.87 to 1.98, past 16:9, and H.264's 8:3 stops at
   // 1536 high; at 60 fps only, 72 being past level 5.2)
   ['avc', 20, 2048],
-  ['hevc', 27, 2880], ['hevc', 27, 2160], ['hevc', 27, 1440], ['avc', 27, 1440], ['avc', 27, 1080],
+  ['hevc', 27, 2880], ['hevc', 27, 2160], ['hevc', 27, 1440], ['hevc', 27, 1080], ['avc', 27, 1440], ['avc', 27, 1080],
   ['hevc', 40, 1920], ['hevc', 40, 1440], ['avc', 40, 1024],
 ];
 /** THE TONE (as wyfilm-capture.mjs's): Chrome on a Mac and the Mac's own video path show a BT.709 HEVC film as gamma
