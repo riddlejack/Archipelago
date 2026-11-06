@@ -30,25 +30,55 @@
 //    evening: most of the car park and the lane, some of the verges.
 //  - THE PEOPLE: on the lighthouse's terraces (lighthouse-plan.json): at the balustrades of the house's terrace and the
 //    walk below it, looking out, at the viewpoints OpenStreetMap marks, by the café (node 4680436189, outdoor
-//    seating), and a few strolling up and down the terraces and stopping at either end.
+//    seating), and a few strolling up and down the terraces and stopping at either end: the Holy Cities crowd's
+//    figures, dressed for the evening and walking (THE PEOPLE, below).
 // All the motion is worked out once at the build, on the CPU (about a millisecond: the trips are stepped at 20 Hz),
 // and baked into one float texture (the road's stations, and each mover's way along it four times a second); the
 // vertex stage plays it back from the clock, as the gulls do (../touches/gulls.ts): a held clock shows the same
-// moment, and each frame sends four numbers. The people's strolls are worked out in the vertex stage from their two
-// ends. About 34,000 triangles in five draws (the 34 cars 29,000 of them: a car is about 860).
+// moment, and each frame sends four numbers. The people's strolls and strides are worked out in the vertex stage from
+// their two ends. The cars and the cyclist about 30,000 triangles in three draws (the 34 cars 29,000 of them: a car is
+// about 860); the people in three more (THE PEOPLE).
 //
 // THE LOOK. Flat-shaded low-poly bodies under the island's own light (the standard material under its sun, fill and
 // dome, the cliffs' shadows on them; the cape's share of the sky and its warm bounce, as the road's), coloured per
-// instance: the cars mostly white, silver and grey as a rental fleet is, a few dark, a few colours; the people in a
-// spring evening's clothes. Each stands on a dark pad inside its outline (the shade under it). The parked
+// instance: the cars mostly white, silver and grey as a rental fleet is, a few dark, a few colours. Each stands on a
+// dark pad inside its outline (the shade under it). The people are under the same light (THE PEOPLE). The parked
 // cars and the standing people cast their shadows into the island's maps (they do not move); the moving ones cast
-// none (a moving caster would redraw the maps: light.ts, the movers' map, fits a team, not a road).
+// none (a moving caster would redraw the maps: light.ts, the movers' map, fits a team, not a road); the strollers lay
+// soft shadows of their own on the ground.
 // The cars' paint, glass and lamp lenses are glossy (carLook): a clear coat reflects the sky, so a dark car shows its
 // shape by the sky on its roof, bonnet, shoulders and glass and not as a black slab (the island's environment is the
 // dome at a tenth of its strength, DAY.env, which the standard material's own reflection takes too faintly to show).
 // Added as light in the material: Schlick's fresnel of what the reflected direction sees (the dome over the horizon,
 // at half its colour; under it the far horizon, the land and the road), with the sun (capeDaylight), the paint's own
 // colour less what the coat takes. The fleet's paints are dealt in their shares (paintDealer).
+//
+// THE PEOPLE (November 6; the bar the Australia lookout's tourists, ../australia/lookout.ts THE PEOPLE). The Holy
+// Cities crowd's MakeHuman figures (CC0): pipeline/sand_to_sea_people.py copies sixteen of them, the eight bodies at
+// rest and with a phone held up, into /_islands/sand-to-sea/people.bin (840 KB), fetched here; the people are built
+// the moment it arrives (about 45 ms), and the reveal waits for it (ctx.hold), so nothing is made at the intro's
+// hand-over. life-people.ts dresses them (for 17 degrees and the wind at 7 pm in April: jackets and fleeces, jeans
+// and chinos, three t-shirts, a pair of shorts, two caps, sunglasses on a third of them, from the island's seed after
+// every place is drawn) and bakes them the Australia lookout's way: every person placed, turned, scaled and coloured
+// on the CPU into one geometry a level of detail, near (about 1,500 triangles a figure), mid (400), low (150) and far
+// (the crowd's one shape a pose, 58), one level of each group drawn at a time by the camera's distance to the
+// nearest of its people (40, 140 and 520 m; 20, 80 and 320 at the governor's tiers 3 and 4; lifted under max detail),
+// every level drawn once in the reveal's compile. The bodies are spread over the eight; four in ten of those
+// standing hold a phone up to the sea or the lighthouse.
+//  - The standing: at the balustrades with their toes 3 cm short of the plinth (a parapet's coping over a cliff), at
+//    the viewpoints 0.7 m clear of every terrace wall; the crowd's head turn and weight shift on each one's own rates
+//    (on the island's clock: the descent's time-lapse would spin them); cast into the shadow map. The two on the open
+//    ground at OpenStreetMap's west viewpoint follow the ground's height as cdlod.ts's finer windows round the camera
+//    come and go (as much as half a metre; the map drawn again when they move).
+//  - The strollers: from the `rest` figures, all in one draw a level, each in its own frame, walked in the vertex stage
+//    (life-people.ts, THE WALK: the legs about the hips, the shins about the knees, the feet kept level, the body
+//    lowered by the stance leg's angle); their way 0.6 m clear of the walls, A to B and back in each way's own time
+//    at 1.25 m/s, up to pace and down over 0.8 s, a pause of 3 to 9 s and the turn at each end. Not in the shadow map
+//    (they move); a soft contact shadow under each and one thrown away from the sun (its length the body's height at
+//    the sun's elevation, at most 4 m, fading as the sun's direct light goes), wyoming/riders.ts's way, one instanced
+//    draw.
+// About 39,000 triangles near, 10,500 mid, 3,900 low, 1,500 far, in three draws (the standing, the strollers and
+// their shadows).
 //
 // THE TIME-LAPSE (Jack: "when the animation plays, the time-lapse can play at the same speed, but it should be cars
 // zipping down because it was basically their headlights"). The descent (descent-seam.ts) is a time-lapse from the
@@ -71,7 +101,9 @@
 // (the cars and the strollers) s ahead of the island's (for looking; ?t= holds both); ?carcoat=<k> scales the cars'
 // coat reflection and ?carsat=<k> the share of the sky's colour in it (for looking). At the governor's floor
 // (?floorshed=touches) the moving ones stand down; the parked cars and the standing people stay. window.__capeLife (the
-// lab and the checks): info() (counts, the build's cost, where each mover is, the cyclist's ride), where() (each mover's
+// lab and the checks): info() (counts, the build's cost, where each mover is, the cyclist's ride, how many people each
+// place took, the figures' triangles by level and the level shown), people() (each person: where now, figure, clothes,
+// the ground under them, how far from a wall), where() (each mover's
 // place and heading now), and lab({ life, ride }) (from the next frame the life's clock reads `life` and the cyclist is
 // `ride` seconds into his ride, both running on).
 import * as THREE from 'three/webgpu';
@@ -537,6 +569,8 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
   // -- the people
   interface Person { x: number; y: number; z: number; h: number; heading: number; u: number; walk?: { bx: number; bz: number; period: number; phase: number } }
   const folk: Person[] = [];
+  /** how many were placed where, of how many asked (the lab's info: a place may have no room) */
+  const placedAt: Record<string, [number, number]> = {};
   const dress = (p: Omit<Person, 'u'>): Person => {
     // (five draws, as the first figures' height and clothes took, so the places after them are drawn as they were; the
     // first is the person's height within their body's, life-people.ts dressFolk)
@@ -576,7 +610,8 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
       const t = TERRACES.find((x) => x.name === name);
       if (!t) continue;
       const edges = t.edges.map((e, i) => ({ e, i })).filter(({ e }) => e.drop > 0.8 && e.len > 2.2);
-      for (let k = 0, tries = 0; k < count && tries < 60 && edges.length; tries++) {
+      let k = 0;
+      for (let tries = 0; k < count && tries < 60 && edges.length; tries++) {
         const { i } = edges[Math.floor(rand() * edges.length)];
         const A = t.poly[i], B = t.poly[(i + 1) % t.poly.length];
         const u = 0.15 + rand() * 0.7, ex = B[0] - A[0], ez = B[1] - A[1], m = Math.hypot(ex, ez);
@@ -593,21 +628,24 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
         folk.push(dress({ x: g.x, y: g.y, z: g.z, h: 0, heading: headingOf(-nx, -nz) + (rand() - 0.5) * 0.6 }));
         k++;
       }
+      placedAt[`${name}, at the balustrades`] = [k, count];
     }
     // at OpenStreetMap's viewpoints (plan metres; its west one, 474019776's platform, and the information board south
     // of the road stand in the maquis on the model, so not those), by the café's outdoor tables
     const spots: [number, number, number][] = [[-9.7, 15.1, 3], [-34.4, -32.6, 2], [1.6, 8.5, 3]];
     for (const [px, pz, count] of spots) {
-      for (let k = 0, tries = 0; k < count && tries < 60; tries++) {
+      let k = 0;
+      for (let tries = 0; k < count && tries < 60; tries++) {
         const p: Pt = [px + (rand() - 0.5) * 3, pz + (rand() - 0.5) * 3];
-        if (!free(p) || !clearOfWalls(p, 0.75)) continue;
+        if (!free(p) || !clearOfWalls(p, 0.7)) continue;
         const g = at(p[0], p[1]);
         // facing out from the house, give or take
         folk.push(dress({ x: g.x, y: g.y, z: g.z, h: 0, heading: headingOf(p[0], p[1]) + (rand() - 0.5) * 1.6 }));
         k++;
       }
+      placedAt[`viewpoint ${px}, ${pz}`] = [k, count];
     }
-    // strolling: up and down a terrace, a pause at either end, the way 0.8 m clear of the walls (more tries than the
+    // strolling: up and down a terrace, a pause at either end, the way 0.6 m clear of the walls (more tries than the
     // first figures had: the car park's strollers must find a way between the parked cars)
     for (const [name, count] of [['upper', 4], ['south-east walk', 2], ['car park', 3]] as [string, number][]) {
       const t = TERRACES.find((x) => x.name === name);
@@ -615,7 +653,8 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
       const xs = t.poly.map((p) => p[0]), zs = t.poly.map((p) => p[1]);
       const box = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
       const inside = (p: Pt) => inPoly(p, t.poly) && terraceAt(p)?.name === name && !inBuilding(p, 1.0) && clearOfCars(p);
-      for (let k = 0, tries = 0; k < count && tries < 800; tries++) {
+      let k = 0;
+      for (let tries = 0; k < count && tries < 800; tries++) {
         const A: Pt = [box[0] + rand() * (box[1] - box[0]), box[2] + rand() * (box[3] - box[2])];
         const B: Pt = [box[0] + rand() * (box[1] - box[0]), box[2] + rand() * (box[3] - box[2])];
         const len = Math.hypot(B[0] - A[0], B[1] - A[1]);
@@ -623,13 +662,14 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
         let ok = true;
         for (let j = 0; j <= 12 && ok; j++) ok = inside([A[0] + ((B[0] - A[0]) * j) / 12, A[1] + ((B[1] - A[1]) * j) / 12]);
         const nj = Math.ceil(len / 0.5);
-        for (let j = 0; j <= nj && ok; j++) ok = clearOfWalls([A[0] + ((B[0] - A[0]) * j) / nj, A[1] + ((B[1] - A[1]) * j) / nj], 0.8);
+        for (let j = 0; j <= nj && ok; j++) ok = clearOfWalls([A[0] + ((B[0] - A[0]) * j) / nj, A[1] + ((B[1] - A[1]) * j) / nj], 0.6);
         if (!ok) continue;
         const ga = at(A[0], A[1]), gb = at(B[0], B[1]);
         const walk = len / 1.25, pause = 3 + rand() * 6;
         folk.push(dress({ x: ga.x, y: ga.y, z: ga.z, h: 0, heading: 0, walk: { bx: gb.x, bz: gb.z, period: 2 * (walk + pause), phase: rand() * 100 } }));
         k++;
       }
+      placedAt[`${name}, strolling`] = [k, count];
     }
   }
 
@@ -1326,7 +1366,7 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
       buildMs: Math.round(buildMs * 10) / 10, ms: { trips: Math.round(tTrips - t0), slots: Math.round(tSlots - tTrips), people: Math.round(tPeople - tSlots), drawing: Math.round(buildMs - (tPeople - t0)) }, passed,
       triangles, draws: meshes.length + people$.draws,
       movingCars: carMovers.length, parked: parked.length, people: folk.length, strolling: folk.filter((p) => p.walk).length,
-      figures: { triangles: people$.triangles, level: people$.level, draws: people$.draws, ms: Math.round(people$.ms * 10) / 10, bytes: people$.bytes },
+      placedAt, figures: { triangles: people$.triangles, level: people$.level, draws: people$.draws, ms: Math.round(people$.ms * 10) / 10, bytes: people$.bytes },
       cycle: CYCLE, rideSeconds: Math.round(rideSecs), started: startT, underFilm, fade: uFade.value, lifeT: lifeNow, lastT,
       lags: [...lag].map((x) => Math.round(x * 10) / 10), rideLag: Math.round(rideLag * 10) / 10, heldSeconds: Math.round(held),
       cyclist: rideT ? { ...rideState(), at: (() => { const out = [0, 0, 0]; const c = rideState(); placeOf(c.s, c.off, out); return out; })() } : null,
