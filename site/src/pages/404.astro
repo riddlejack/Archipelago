@@ -381,6 +381,15 @@ const SWITCH = `(function(){try{var v=new URLSearchParams(location.search).get('
     font: 400 13px/1.5 var(--mono);
     color: var(--ink-muted);
   }
+  /* the hint and the caption keep their boxes while hidden, so the centred frame never moves when a shot shows or
+     hides them (the proxy measured it hopping 15 px on every shot) */
+  .vf__hint[hidden] {
+    display: block;
+    visibility: hidden;
+  }
+  .vf__caption {
+    min-height: 1.5em;
+  }
   .vf__hint--touch {
     display: none;
   }
@@ -393,7 +402,7 @@ const SWITCH = `(function(){try{var v=new URLSearchParams(location.search).get('
     }
   }
   .vf:not([data-shot]) .vf__caption {
-    display: none;
+    visibility: hidden;
   }
   .vf__caption a {
     margin-left: 1em;
