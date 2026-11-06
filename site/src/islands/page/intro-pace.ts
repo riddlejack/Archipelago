@@ -25,6 +25,8 @@ export const STEP_LEFT_S = 1.2;
 /** The lighter film is put this far ahead of the playing one, s (a seek in a 4 s film with one key frame decodes from
  *  its start: at 1440 high, 60 frames in about 0.1 s on this Mac). */
 export const LEAD_S = 0.5;
+/** Film frames before the step's frame at which the lighter film is set playing (negative: after it). */
+const PLAY_LEAD = -1;
 const KEY = 'intro-rung';
 
 export interface Caps {
@@ -121,12 +123,13 @@ export async function stepTo(old: HTMLVideoElement, next: HTMLVideoElement, fps:
     next.currentTime = at;
     if (!(await once(next, 'seeked', 1500))) return false;
     if (old.currentTime > at - 1 / fps) continue; // the seek came too late: once more, further ahead
-    // the frame `old` shows before `at`: then `next` plays from `at` and is shown on its first presented frame
+    // `old` PLAY_LEAD frames short of `at` (negative: past it): then `next` plays from `at`. Measured at his window with
+    // ?introdrops=0, the picture stepped ahead by PLAY_LEAD plus 2 frames (1.5: 3 to 4; 3.5: 5 to 6), so -1 for one
     // (a playing film stalled on the way: `next` is shown at the deadline anyway, a little ahead of it)
     const deadline = performance.now() + (at - old.currentTime) * 1000 + 800;
     await new Promise<void>((res) => {
       const tick = (): void => {
-        if (old.ended || old.paused || old.currentTime >= at - 1.5 / fps || performance.now() > deadline) res();
+        if (old.ended || old.paused || old.currentTime >= at - PLAY_LEAD / fps || performance.now() > deadline) res();
         else requestAnimationFrame(tick);
       };
       tick();
