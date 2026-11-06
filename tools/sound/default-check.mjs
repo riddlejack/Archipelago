@@ -27,6 +27,10 @@
 // the island's in at the common level and falling over the film's last third, back on Escape, the next room running.
 // Holy Cities' room (November 6): a bed in each part but Elsewhere, which is silent; ten candles lit fast each heard, a
 // few dB over one; the palms' ghost silent, the visitor's pointer through the fronds rustling them and a click gusting.
+// Wyoming's room, the fire (N40, November 6): its crackle on the drawn fire at the common level, a few dB over the
+// evening's bed, up with the stoke, quieter under its rows, gone away from it; the act's sizzle once, at the iron's
+// contact; a strum each time the pointer comes onto a guitar, none while it moves on one or comes straight back;
+// ?firesound=0&brandsound=0&guitarsound=0 silent.
 // Prints a line a check, and a table of the places' levels.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -440,6 +444,156 @@ async function lampChecks(p) {
   check(p.name, 'the room\'s own lamps: under the hand\'s clicks (3 dB or more) and no louder than the library\'s loudest moment', Ms <= Ml - 3 && Ms <= bed.M && B.peak < -1, `M ${Ms.toFixed(1)} alone; the hand's ${Ml.toFixed(1)}; the bed's loudest ${bed.M.toFixed(1)}; peak ${B ? B.peak.toFixed(1) : '-'}`);
 }
 
+// Wyoming's room, the fire (N40, November 6, 2026; Jack: "We need some fire crackling noises ... something for the
+// noise the boot would make when it's getting branded ... maybe guitars strumming when you hover over them";
+// site/src/sound/scenes/wyoming-fire.ts). The room on its ground (a wheel past the cover), the drawn fire's ring at the
+// window's middle, the pointer off it: the crackle over the evening's bed (the crackle held silent for the bed alone,
+// window.__wyFireSound.hold), up with the stoke while the pointer rests on the fire, quieter under the fire's
+// photograph rows, gone over the ride. Then, the beds muted: a click on the fire is one act and one sizzle, heard at the
+// iron's contact (the act's PRESS, 1.85 s after the click: its scheduled time on the context's clock, taken to the
+// page's clock by getOutputTimestamp), a click while it runs only stokes; each guitar strummed as the pointer comes
+// onto it, not while it moves on it, not when it comes straight back, again after the cool-down, the two guitars with
+// their own takes. Last, the three switches off: nothing.
+const FIRE_GUITARS = [[0.749, -3.223, 0.445, 3.25], [3.284, -0.893, 0.445, 1.66]];
+async function fireChecks(p) {
+  const fireUp = `!!(window.__room && window.__room.night && window.__room.night.state && window.__room.night.state.fire && window.__wyFireSound && window.__wyFireSound().ready && (window.__wyFireSound().bank || !window.__wyFireSound().on))`;
+  const open = async (q) => {
+    await goto(base + p.url + q, `document.readyState === 'complete' && !!document.querySelector('.sound-toggle') && ${fireUp}`, 180000);
+    const [x, y] = await neutral();
+    await click(x, y);
+    await waitFor(`window.__sound.state().ctx === 'running'`, 5000).catch(() => {});
+    await waitFor(`['cover', 'end', 'free'].includes(document.querySelector('.room').dataset.wy)`, 120000).catch(() => {});
+    // (the move waits for the room to be ready: a wheel every 2.5 s until it is on its ground)
+    for (let i = 0; i < 25; i++) {
+      if (await ev(`['end', 'free'].includes(document.querySelector('.room').dataset.wy)`)) break;
+      await page.send('Input.synthesizeScrollGesture', { x: W * 0.6, y: H * 0.5, yDistance: -600, speed: 3000, gestureSourceType: 'mouse' });
+      await sleep(2500);
+    }
+    return ev(`(() => { const i = window.__room.info(); return { ppm: i.ppm, pitch: i.PITCH, fire: window.__room.night.state.fire, SH: i.SH }; })()`);
+  };
+  const g = await open('').catch(() => null);
+  if (!g || !g.fire) { check(p.name, 'the fire: drawn, its sound loaded', false, JSON.stringify(g)); return; }
+  const sinP = Math.sin((g.pitch * Math.PI) / 180), cosP = Math.cos((g.pitch * Math.PI) / 180);
+  const gAt = (k, qx, qy) => { const [gn, ge, gz, a] = FIRE_GUITARS[k]; const c = Math.cos(a), s = Math.sin(a); return [g.fire.x + (gn + c * qx - s * qy) * g.ppm, g.fire.y + ((ge + s * qx + c * qy) * sinP - (gz + 0.06) * cosP) * g.ppm]; };
+  const fireDbg = () => ev(`window.__wyFireSound()`);
+  const toFire = async () => {
+    await ev(`scrollTo(0, ${Math.round(g.fire.y - H / 2)})`);
+    await waitFor(`window.__room.night.state.passes > 5 && !/[.+]/.test(window.__room.info().states.slice(Math.max(0, Math.floor(scrollY / ${g.SH}) - 1), Math.floor((scrollY + innerHeight) / ${g.SH}) + 1))`, 90000).catch(() => {});
+    await sleep(1500);
+  };
+  const viewY = async (y) => [y[0] - (await ev('scrollX')), y[1] - (await ev('scrollY'))];
+  await toFire();
+  await move(-5, -5);
+  await sleep(2500);
+  const L = await measure(6);
+  const d0 = await fireDbg();
+  await ev(`window.__wyFireSound.hold(true)`);
+  await sleep(1200);
+  const bed = await measure(6);
+  await ev(`window.__wyFireSound.hold(false)`);
+  levels.push([p.name, 'the fire\'s ring, the evening alone', bed], [p.name, 'the fire\'s ring, its crackle on the evening', L]);
+  check(p.name, 'the fire\'s crackle at its ring: the passage at the common level, 3 to 14 dB over the evening\'s bed alone', !!L && !!bed && L.I >= -34 && L.I <= -23 && L.I - bed.I >= 3 && L.I - bed.I <= 14 && L.peak < -1, `${fmt(L)}; the bed alone ${fmt(bed)}; ${(L.I - bed.I).toFixed(1)} dB; crackle ${d0.level.toFixed(2)}`);
+  // the pointer resting on the fire: its stoke, and the crackle with it
+  const fc = await viewY([g.fire.x, g.fire.y - 0.3 * g.ppm]);
+  await move(fc[0], fc[1]);
+  await sleep(1200);
+  const Lh = await measure(4);
+  const dh = await fireDbg();
+  // off the fire within the window (a move out of the window leaves the page's pointer where it was, on the fire)
+  const [nx, ny] = await neutral();
+  await move(nx, ny);
+  levels.push([p.name, 'the pointer resting on the fire', Lh]);
+  check(p.name, 'the pointer resting on the fire stokes it: the crackle 1 to 6 dB up', !!Lh && dh.stoke >= 0.2 && Lh.I - L.I >= 1 && Lh.I - L.I <= 6 && Lh.peak < -1, `${fmt(Lh)}; ${(Lh.I - L.I).toFixed(1)} dB over the unstoked ring; stoke ${dh.stoke.toFixed(2)}`);
+  // under the fire's rows, and over the ride
+  const rows = await ev(`(() => { const r = [...document.querySelectorAll('#fire figure.photo')].map((f) => f.getBoundingClientRect()).filter((b) => b.height > 0); return r.length ? [Math.min(...r.map((b) => b.top)) + scrollY, Math.max(...r.map((b) => b.bottom)) + scrollY] : null; })()`);
+  if (rows) {
+    // two thirds of the way down the rows, the ring well out of the window
+    await ev(`scrollTo(0, ${Math.round(rows[0] + (rows[1] - rows[0]) * 0.67 - H / 2)})`);
+    if (await onPhoto()) await move(-5, -5);
+    await sleep(3500);
+    const Lr = await measure(6);
+    const dr = await fireDbg();
+    // the crackle alone, the room's bed held at nothing (wyoming-room.ts's debug), here and at the ring
+    await ev(`window.__wyomingRoomSound.bed(0)`);
+    await sleep(1200);
+    const ownR = await measure(6);
+    await toFire();
+    await move(nx, ny);
+    // (the stoke left from the pointer's rest falls back over a few seconds once the fire is drawn again)
+    await sleep(5000);
+    const own = await measure(6);
+    await ev(`window.__wyomingRoomSound.bed(1)`);
+    const drop = own && ownR ? own.I - ownR.I : NaN;
+    levels.push([p.name, 'under the fire\'s rows', Lr], [p.name, 'the crackle alone at the ring', own], [p.name, 'the crackle alone under the rows', ownR]);
+    const dOwn = await fireDbg();
+    check(p.name, 'under the fire\'s rows the crackle stays, quieter (its rows\' share, unstoked): alone, 5 to 12 dB under its level at the ring; the passage under the ring\'s', !!Lr && dr.level > 0 && dr.near === 0 && dr.stoke === 0 && dOwn.stoke < 0.02 && drop >= 5 && drop <= 12 && Lr.I < L.I && Lr.peak < -1, `${fmt(Lr)}; the crackle alone ${fmt(own)} at the ring, ${fmt(ownR)} under the rows: ${drop.toFixed(1)} dB; crackle ${dr.level.toFixed(2)} (near ${dr.near.toFixed(2)})`);
+  } else check(p.name, 'the fire\'s rows on the page', false);
+  await ev(`scrollTo(0, ${Math.round(g.fire.y - 2.6 * H)})`);
+  await sleep(2000);
+  const dw = await fireDbg();
+  check(p.name, 'over the ride, before the fire: no crackle', dw.level === 0, `crackle ${dw.level}`);
+  // the act, the beds muted
+  await toFire();
+  await muteBeds(true);
+  const n0 = (await toyLog()).length;
+  await startCapture(6);
+  await sleep(300);
+  const bc = await viewY([g.fire.x, g.fire.y - 0.25 * g.ppm]);
+  await click(bc[0], bc[1]);
+  const t = await ev(`(() => { const a = window.__room.night.state.act; const c = window.__sound.mix().ctx; const o = c.getOutputTimestamp(); return { t0: a.t0, ctx: o.contextTime, perf: o.performanceTime }; })()`);
+  await sleep(600);
+  await click(bc[0], bc[1]);
+  const A = await endCapture();
+  await muteBeds(false);
+  const acts = await ev(`window.__room.night.state.act.acts`);
+  const sz = (await toyLog()).slice(n0).filter((e) => e.name === 'fire-brand');
+  const heard = sz[0] ? t.perf + (sz[0].at - t.ctx) * 1000 : NaN;
+  const off = heard - (t.t0 + 1850);
+  const Ms = A && sz[0] ? toyM(A, sz, 0.9) : -Infinity;
+  levels.push([p.name, 'the brand\'s sizzle, alone', A && { ...A, M: Ms }]);
+  check(p.name, 'a click on the fire: one act and one sizzle, at the iron\'s contact (within 40 ms of 1.85 s on); a second click while it runs only stokes', acts === 1 && sz.length === 1 && Math.abs(off) <= 40, `${acts} act(s), ${sz.length} sizzle(s); heard ${Number.isFinite(off) ? off.toFixed(0) : '-'} ms from the contact`);
+  check(p.name, 'the sizzle a little over the fire\'s passage (its loudest moment between 6 dB under the passage\'s median and 4 dB over its loudest)', Ms >= medM(L) - 6 && Ms <= L.M + 4 && A.peak < -1, `M ${Ms.toFixed(1)} alone; the passage's median ${medM(L).toFixed(1)}, loudest ${L.M.toFixed(1)}; peak ${A ? A.peak.toFixed(1) : '-'}`);
+  // the guitars, the beds muted
+  await sleep(2500);
+  await muteBeds(true);
+  const n1 = (await toyLog()).length;
+  await startCapture(15);
+  for (const k of [0, 1]) {
+    // its body's middle, and a point off it across its line (0.6 m), clear of its neck
+    const c = await viewY(gAt(k, -0.11, 0)), out = await viewY(gAt(k, -0.11, 0.6));
+    await move(out[0], out[1]); await sleep(300);
+    // on, straight off and back (within the cool-down), then moving on it
+    await move(c[0], c[1]); await sleep(60);
+    await move(out[0], out[1]); await sleep(60);
+    await move(c[0], c[1]);
+    for (let i = 0; i < 10; i++) { await move(c[0] + Math.sin(i) * 10, c[1] + Math.cos(i) * 5); await sleep(40); }
+    await move(out[0], out[1]); await sleep(1100);
+    await move(c[0], c[1]); await sleep(2400);
+    await move(out[0], out[1]); await sleep(300);
+  }
+  const Gc = await endCapture();
+  await muteBeds(false);
+  const strums = (await toyLog()).slice(n1).filter((e) => e.name.startsWith('guitar:'));
+  const by = (k) => strums.filter((e) => e.name === `guitar:${k}`);
+  const Mg = Gc ? toyM(Gc, strums, 1.2) : -Infinity;
+  levels.push([p.name, 'a guitar strummed, alone', Gc && { ...Gc, M: Mg }]);
+  check(p.name, 'each guitar strummed as the pointer comes onto it (twice each: on, and on again after the cool-down; not while it moves on it, not straight back), with its own takes', by(0).length === 2 && by(1).length === 2 && by(0).every((e) => e.kind === 'g1') && by(1).every((e) => e.kind === 'g2') && noRepeat(strums), `${by(0).length} + ${by(1).length} strums: ${strums.map((e) => `${e.kind}#${e.take}`).join(' ')}`);
+  check(p.name, 'a strum a little over the fire\'s passage (its loudest moment between 6 dB under the passage\'s median and 5 dB over its loudest)', Mg >= medM(L) - 6 && Mg <= L.M + 5 && Gc.peak < -1, `M ${Mg.toFixed(1)} alone; the passage's median ${medM(L).toFixed(1)}, loudest ${L.M.toFixed(1)}; peak ${Gc ? Gc.peak.toFixed(1) : '-'}`);
+  // the switches off
+  const g2 = await open('?firesound=0&brandsound=0&guitarsound=0').catch(() => null);
+  if (!g2 || !g2.fire) { check(p.name, '?firesound=0&brandsound=0&guitarsound=0: the fire drawn', false); return; }
+  Object.assign(g, g2);
+  await toFire();
+  const n2 = (await toyLog()).length;
+  const bc2 = await viewY([g.fire.x, g.fire.y - 0.25 * g.ppm]);
+  await click(bc2[0], bc2[1]);
+  const c0 = await viewY(gAt(0, -0.11, 0)), o0 = await viewY(gAt(0, -0.11, 0.6));
+  await move(o0[0], o0[1]); await sleep(200); await move(c0[0], c0[1]); await sleep(2500);
+  const ds = await fireDbg();
+  const heardOff = (await toyLog()).slice(n2).filter((e) => /^(fire-|guitar:)/.test(e.name));
+  check(p.name, '?firesound=0&brandsound=0&guitarsound=0: no crackle, no sizzle, no strum (the act and the strum still drawn and counted)', ds.level === 0 && heardOff.length === 0 && (await ev('window.__room.night.state.act.acts')) === 1 && (await ev('window.__room.night.state.strums')) >= 1, `crackle ${ds.level}; ${heardOff.length} sounds`);
+}
+
 async function islandTeamCheck(p) {
   // Abisko's island: a click on the ice sends the resting team (it gets up for 0.8 s, then trots out), barking. The
   // click's own crack sounds with it, so the team is measured where the crack has died down and the burst has not yet
@@ -486,7 +640,8 @@ const PLACES = [
   { name: 'room holy-cities', url: '/photography/holy-cities/', recordings: true, candle: true, holy: true, debug: '__holySound', at: [['the Vatican (opener)', null, null, 'bed'], ['the palms (#vatican)', '#vatican', 0.78, 'bed'], ['14 April, the dome', '#st-peters-dome', 1.2, 'quiet'], ['21 April', '#april-21', 0.63, 'quiet'], ['Florence, the descent\'s foot', '[data-hc-passage="duomo"]', 2.3, 'bed'], ['the Holy Sepulchre (Jerusalem)', '#jerusalem', 1, 'quiet'], ['the Western Wall', '#western-wall', 0.7, 'bed'], ['the Old City', '#old-city', 0.88, 'quiet'], ['Elsewhere', '#elsewhere', 0.78, 'none']] },
   { name: 'room arrakis', url: '/photography/arrakis/', recordings: true, debug: '__arrakisSound', at: [['the cape (opener)', null, null, 'bed'], ['the desert', '#morocco', 1, 'bed'], ['the rain (Barcelona)', '.sts-bcn', 0.3, 'bed'], ['the greening', '.sts-bcn', 2.2, 'bed'], ['the beach (Mallorca)', '#mallorca', 0.8, 'bed'], ['Cinque Terre', '#cinque-terre', 0.8, 'bed']] },
   { name: 'room australia', url: '/photography/australia/', gull: true, lamps: true, debug: '__australiaSound', at: [['the Apostles (opener)', null, null, 'bed'], ['the library', '#library', 1, 'quiet'], ['the coast', '#coast', 1.5, 'bed'], ['the mountains', '#mountains', 1.5, 'bed']] },
-  { name: 'room wyoming', url: '/photography/wyoming/', recordings: true, settle: 3000, debug: '__wyomingRoomSound', at: [['the opener', null, null, 'bed'], ['the water', '#water', 0.8, 'bed'], ['the ride', '#ride', 0.8, 'bed'], ['the fire', '#fire', 0.6, 'quiet']] },
+  // (changed on purpose November 6, N40: the fire's crackle brings its open stretch to the common level; it was quiet)
+  { name: 'room wyoming', url: '/photography/wyoming/', recordings: true, settle: 3000, debug: '__wyomingRoomSound', fire: true, at: [['the opener', null, null, 'bed'], ['the water', '#water', 0.8, 'bed'], ['the ride', '#ride', 0.8, 'bed'], ['the fire', '#fire', 0.6, 'bed']] },
 ];
 for (const p of PLACES) {
   if (only && !only.test(p.name)) continue;
@@ -604,6 +759,7 @@ for (const p of PLACES) {
   if (p.team && !p.url.startsWith('/photography/')) await islandTeamCheck(p);
   if (p.gull) await gullChecks(p);
   if (p.lamps) await lampChecks(p);
+  if (p.fire) await fireChecks(p);
   // the window losing focus fades it out; coming back fades it in
   // (headless keeps its focus: the page is told it has lost it, as a real window's blur would)
   await ev(`(() => { document.hasFocus = () => false; window.dispatchEvent(new Event('blur')); })()`);
