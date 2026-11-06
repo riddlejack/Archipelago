@@ -77,8 +77,9 @@
 //    (they move); a soft contact shadow under each and one thrown away from the sun (its length the body's height at
 //    the sun's elevation, at most 4 m, fading as the sun's direct light goes), wyoming/riders.ts's way, one instanced
 //    draw.
-// About 39,000 triangles near, 10,500 mid, 3,900 low, 1,500 far, in three draws (the standing, the strollers and
-// their shadows).
+// Twenty-eight people at the island's seed (the car park's three strollers find no way between its parked cars), about
+// 42,000 triangles near, 11,300 mid, 4,200 low, 1,600 far, in three draws (the standing, the strollers and their
+// shadows).
 //
 // THE TIME-LAPSE (Jack: "when the animation plays, the time-lapse can play at the same speed, but it should be cars
 // zipping down because it was basically their headlights"). The descent (descent-seam.ts) is a time-lapse from the
@@ -174,7 +175,7 @@ const SOUND_N = 9, SOUND_K = 2;
  *  near within, mid within, low within, else far; nearer at the governor's tiers 3 and 4), and the strollers' thrown
  *  shadow's longest (m) */
 const PEOPLE_URL = `${((import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/').replace(/\/$/, '')}/_islands/sand-to-sea/people.bin`;
-const PEOPLE_LEVELS = [40, 140, 520], PEOPLE_LEVELS_LOW_TIER = [20, 80, 320], SHADOW_MAX = 4;
+const PEOPLE_LEVELS = [40, 140, 520], PEOPLE_LEVELS_LOW_TIER = [20, 80, 320], SHADOW_MAX = 7;
 /** the cape's share of the sky's light and its warm bounce (road.ts, cape-ground.ts) */
 const SKY_SHARE = 0.7, BOUNCE: [number, number, number] = [0.1, 0.075, 0.04];
 /** what a car's gloss reflects under the horizon (THE LOOK): steeply down, the road round it (road.ts ASPHALT under
@@ -435,6 +436,36 @@ const inBuilding = (p: Pt, margin: number) => BUILDINGS.some((b) => {
  *  crowns are drawn up to about 1.15 times their radius: its trunk within 0.6 of it, and half a metre, of a wall). */
 export const blocksBuilding = (p: Pt, r: number) => inBuilding(p, 0.5 + 0.6 * r);
 const TERRACES = plan.terraces as unknown as { name: string; level: number; cap: string; poly: Pt[]; edges: { drop: number; len: number }[] }[];
+/** a plan point on (or within `margin` of) a flight of the steps between the terraces, its stringers included
+ *  (lighthouse.ts: from 0.2 m before its foot to 0.3 m past its head, its width and 0.32 m each side) */
+const onStairs = (p: Pt, margin: number) => ((plan as unknown as { stairs?: { from: number[]; to: number[]; width?: number }[] }).stairs ?? []).some((sw) => {
+  const [lx, lz] = sw.from[2] <= sw.to[2] ? sw.from : sw.to, [hx, hz] = sw.from[2] <= sw.to[2] ? sw.to : sw.from;
+  const run = Math.hypot(hx - lx, hz - lz);
+  if (run < 0.5) return false;
+  const ux = (hx - lx) / run, uz = (hz - lz) / run, dx = p[0] - lx, dz = p[1] - lz;
+  const u = dx * ux + dz * uz, v = -dx * uz + dz * ux;
+  return u > -0.2 - margin && u < run + 0.3 + margin && Math.abs(v) < (sw.width ?? 2.2) / 2 + 0.32 + margin;
+});
+/** the terraces' walls (an edge dropping more than half a metre), as plan segments */
+const WALLS: [Pt, Pt][] = TERRACES.flatMap((t) => t.edges.map((e, i) => (e.drop > 0.5 ? [t.poly[i], t.poly[(i + 1) % t.poly.length]] as [Pt, Pt] : null)).filter((w): w is [Pt, Pt] => w !== null));
+/** a plan point's distance from a segment */
+const segDist = (p: Pt, A: Pt, B: Pt) => {
+  const ex = B[0] - A[0], ez = B[1] - A[1], ll = ex * ex + ez * ez || 1;
+  const k = Math.max(0, Math.min(1, ((p[0] - A[0]) * ex + (p[1] - A[1]) * ez) / ll));
+  return Math.hypot(A[0] + ex * k - p[0], A[1] + ez * k - p[1]);
+};
+/** how far from a plan point along a unit direction before a terrace's wall (Infinity: none) */
+const toWallAlong = (p: Pt, d: Pt) => {
+  let best = Infinity;
+  for (const [A, B] of WALLS) {
+    const ex = B[0] - A[0], ez = B[1] - A[1], den = d[0] * ez - d[1] * ex;
+    if (Math.abs(den) < 1e-9) continue;
+    const wx = A[0] - p[0], wz = A[1] - p[1];
+    const t = (wx * ez - wz * ex) / den, u = (wx * d[1] - wz * d[0]) / den;
+    if (t > 0 && u >= 0 && u <= 1) best = Math.min(best, t);
+  }
+  return best;
+};
 /** the highest terrace over a plan point: its level (survey metres), or null */
 const terraceAt = (p: Pt) => {
   let best: (typeof TERRACES)[number] | null = null;
@@ -595,16 +626,10 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
       for (let k = 1400; k < r.n; k += 2) if (Math.hypot(r.x[k] - x, r.z[k] - z) < 3.6) return false;
       return !parked.some((c) => Math.hypot(c.x - x, c.z - z) < 2.6);
     };
-    const free = (p: Pt) => !inBuilding(p, 0.7) && clearOfCars(p) && !folk.some((f) => { const [fx, fz] = o.toPlan(f.x, f.z); return Math.hypot(fx - p[0], fz - p[1]) < 1.6; });
+    const free = (p: Pt) => !inBuilding(p, 0.7) && !onStairs(p, 0.35) && clearOfCars(p) && !folk.some((f) => { const [fx, fz] = o.toPlan(f.x, f.z); return Math.hypot(fx - p[0], fz - p[1]) < 1.6; });
     /** at least `m` from every terrace's walls (an edge dropping more than half a metre, from above or below), so a
      *  figure stands clear of a balustrade's plinth or a wall rising beside it */
-    const clearOfWalls = (p: Pt, m: number) => TERRACES.every((t) => t.edges.every((e, i) => {
-      if (e.drop <= 0.5) return true;
-      const A = t.poly[i], B = t.poly[(i + 1) % t.poly.length];
-      const ex = B[0] - A[0], ez = B[1] - A[1], ll = ex * ex + ez * ez || 1;
-      const k = Math.max(0, Math.min(1, ((p[0] - A[0]) * ex + (p[1] - A[1]) * ez) / ll));
-      return Math.hypot(A[0] + ex * k - p[0], A[1] + ez * k - p[1]) >= m;
-    }));
+    const clearOfWalls = (p: Pt, m: number) => WALLS.every(([A, B]) => segDist(p, A, B) >= m);
     // at the balustrades over the drops, looking out: the house's terrace and the walk below it
     for (const [name, count] of [['upper', 8], ['south-east walk', 5], ['south-east garden', 2]] as [string, number][]) {
       const t = TERRACES.find((x) => x.name === name);
@@ -652,7 +677,7 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
       if (!t) continue;
       const xs = t.poly.map((p) => p[0]), zs = t.poly.map((p) => p[1]);
       const box = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
-      const inside = (p: Pt) => inPoly(p, t.poly) && terraceAt(p)?.name === name && !inBuilding(p, 1.0) && clearOfCars(p);
+      const inside = (p: Pt) => inPoly(p, t.poly) && terraceAt(p)?.name === name && !inBuilding(p, 1.0) && !onStairs(p, 0.4) && clearOfCars(p);
       let k = 0;
       for (let tries = 0; k < count && tries < 800; tries++) {
         const A: Pt = [box[0] + rand() * (box[1] - box[0]), box[2] + rand() * (box[3] - box[2])];
@@ -1087,8 +1112,9 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
         });
         disposers.push(() => m.dispose());
         // their shadows (wyoming/riders.ts's way): a soft contact shadow under the feet, and one thrown away from the
-        // sun, the body's height at the sun's elevation long (at most SHADOW_MAX), fading toward its end and as the
-        // sun's direct light goes; one instanced draw, two a stroller
+        // sun, the body's height at the sun's elevation long (at most SHADOW_MAX, and short of the first terrace wall
+        // it would cross from anywhere on the way: sC.z, worked out again when the sun moves), fading toward its end
+        // and as the sun's direct light goes; one instanced draw, two a stroller
         const decal = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
         const sg = new THREE.InstancedBufferGeometry();
         sg.index = decal.index;
@@ -1106,26 +1132,47 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
         });
         sg.setAttribute('sA', new THREE.InstancedBufferAttribute(sA, 4));
         sg.setAttribute('sB', new THREE.InstancedBufferAttribute(sB, 4));
-        sg.setAttribute('sC', new THREE.InstancedBufferAttribute(sC, 4));
+        const sCa = new THREE.InstancedBufferAttribute(sC, 4);
+        sg.setAttribute('sC', sCa);
+        const sunWas = new THREE.Vector3();
+        const reachAway = () => {
+          const d = ctx.sunDirection, h = Math.hypot(d.x, d.z);
+          if (h < 1e-3 || sunWas.dot(d) > 0.99996) return;
+          sunWas.copy(d);
+          const ax = -d.x / h, az = -d.z / h;
+          strolling.forEach((p, i) => {
+            const [x0, z0] = o.toPlan(p.x, p.z), [x1, z1] = o.toPlan(p.x + ax, p.z + az);
+            const dir: Pt = [x1 - x0, z1 - z0];
+            let free = Infinity;
+            for (let k = 0; k <= 8; k++) {
+              const u = k / 8;
+              free = Math.min(free, toWallAlong(o.toPlan(p.x + (p.walk!.bx - p.x) * u, p.z + (p.walk!.bz - p.z) * u), dir));
+            }
+            sC[(i * 2 + 1) * 4 + 2] = Math.min(SHADOW_MAX, free - 0.15);
+          });
+          sCa.needsUpdate = true;
+        };
+        reachAway();
+        ctx.onFrame(reachAway);
         sg.instanceCount = strolling.length * 2;
         const sm = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
         sm.name = 'cape life: strollers shadows';
         const sc: N = attribute('sC', 'vec4') as N;
         const contact: N = sc.x.lessThan(0.5);
-        const ring: N = float(1).sub(smoothstep(0.3, 1.0, length(uv().sub(0.5).mul(2))));
+        const ring: N = float(1).sub(smoothstep(select(contact, float(0.3), float(0.45)), 1.0, length(uv().sub(0.5).mul(2))));
         const toTip: N = float(1).sub(uv().y);
         const direct: N = smoothstep(0.0, 0.1, uSun.y);
         sm.colorNode = vec3(0, 0, 0);
-        sm.opacityNode = ring.mul(select(contact, float(0.42), float(0.3).mul(direct).mul(float(1).sub(toTip.mul(0.7)))))
+        sm.opacityNode = ring.mul(select(contact, float(0.42), float(0.45).mul(direct).mul(float(1).sub(toTip.mul(0.55)))))
           .mul(uFade).mul(float(1).sub(uGone));
         placeWith(sm, () => {
           const a: N = attribute('sA', 'vec4') as N;
           const s = strollAt(a, attribute('sB', 'vec4') as N);
           const sun2: N = vec2(uSun.x, uSun.z), across: N = max(length(sun2), 0.001);
           const away: N = sun2.div(across).negate();
-          const len: N = clamp(sc.y.mul(across).div(max(uSun.y, 0.05)), 0.5, SHADOW_MAX);
+          const len: N = max(min(sc.y.mul(across).div(max(uSun.y, 0.05)), sc.z), 0.3);
           const ax: N = select(contact, s.F.xz, away);
-          const wide: N = select(contact, float(0.44), float(0.5)), long: N = select(contact, float(0.64), len);
+          const wide: N = select(contact, float(0.44), float(0.46)), long: N = select(contact, float(0.64), len);
           const c: N = select(contact, s.at, s.at.add(away.mul(len.mul(0.5).sub(0.08))));
           const pl: N = positionLocal;
           const xz: N = c.add(vec2(ax.y, ax.x.negate()).mul(pl.x.mul(wide))).add(ax.mul(pl.z.mul(long)));

@@ -12,6 +12,13 @@
 // Each body's hair as its age has it (the older men grey or bald, the women of 55 dark or greying). All of it drawn
 // from the island's seed (life.ts `rand`), after the placing, so the places are as they were.
 //
+// THE HEM. The crowd's figures give each triangle one garment, so where the jacket meets the band over the hips, and
+// that band the trousers, the colour steps along the triangles' edges, zigzagging by up to 20 cm: a ragged hem seen
+// from a few metres. Here the colour round the hem is the jacket's above a level line and the trousers' below it, at
+// the mean height of that meeting on the figure (the band coloured as the trousers, a short jacket; or as the jacket,
+// a longer one), blended over 2.4 cm and so across the triangles; the vertices the figure splits there take one
+// colour, and the seam goes.
+//
 // THE WALK (the strollers, from the `rest` figures). Each leg turns about its hip, its shin about its knee, its foot
 // about its ankle, all about the figure's own sideways axis; the weights are worked out here from the figure itself.
 // The crotch is found as the highest cut under which the figure's welded surface falls into two pieces (the legs: at
@@ -138,8 +145,37 @@ const sm = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
-/** A person's colour for each part (linear); `legs` is a function of the vertex's height (shorts: bare under the knee). */
-function palette(L: Look, top: number) {
+/**
+ * Where a figure's garments meet: the mean height of the vertices its levels split between the jacket and the band
+ * over the hips (`topHem`) and between that band and the trousers (`hemLegs`). The crowd's figures take each triangle's
+ * garment whole, so those meetings zigzag up and down the triangles' edges by as much as 20 cm (a ragged hem close to);
+ * the palette draws the hem as a level line there instead, across the triangles (THE HEM, in the head).
+ */
+const hemsOf = new WeakMap<Figure, { topHem: number; hemLegs: number }>();
+function hems(f: Figure) {
+  let h = hemsOf.get(f);
+  if (h) return h;
+  const P = f.near.getAttribute('position'), PA = f.near.getAttribute('pa');
+  const at = new Map<string, Set<number>>(), ys = new Map<string, number>();
+  for (let i = 0; i < P.count; i++) {
+    const k = `${Math.round(P.getX(i) * 1e4)},${Math.round(P.getY(i) * 1e4)},${Math.round(P.getZ(i) * 1e4)}`;
+    if (!at.has(k)) { at.set(k, new Set()); ys.set(k, P.getY(i)); }
+    at.get(k)!.add(Math.round(PA.getX(i)));
+  }
+  const mean = (a: number, b: number, fallback: number) => {
+    let s = 0, n = 0;
+    for (const [k, parts] of at) if (parts.has(a) && parts.has(b)) { s += ys.get(k)!; n++; }
+    return n ? s / n : fallback;
+  };
+  h = { topHem: mean(PART.top, PART.hem, 0.52 * f.top), hemLegs: mean(PART.hem, PART.legs, 0.445 * f.top) };
+  hemsOf.set(f, h);
+  return h;
+}
+
+/** A person's colour for each part (linear), a function of the vertex's height: shorts bare under the knee; round the
+ *  hem (13 cm either side of its line) the jacket above the line and the trousers below, whatever the garment. */
+function palette(L: Look, f: Figure) {
+  const top = f.top;
   const skin = mixc(lin(0xe0bca6), lin(0x6b4636), L.skin);
   const hc = L.hair;
   const hair: V3 = hc > 1.5 ? [skin[0] * 0.92, skin[1] * 0.92, skin[2] * 0.92]
@@ -149,7 +185,9 @@ function palette(L: Look, top: number) {
   const eyes: V3 = L.glasses ? lin(0x0b0b0c) : [skin[0] * 0.8, skin[1] * 0.8, skin[2] * 0.8];
   const phone = lin(0x232327);
   const knee = 0.3 * top;
+  const line = L.hem === 'top' ? hems(f).hemLegs : hems(f).topHem;
   return (part: number, y: number): V3 => {
+    if ((part === PART.top || part === PART.hem || part === PART.legs) && Math.abs(y - line) < 0.13) return mixc(legsC, topC, sm(line - 0.012, line + 0.012, y));
     if (part === PART.skin) return skin;
     if (part === PART.hair) return hair;
     if (part === PART.top) return topC;
@@ -355,7 +393,7 @@ export function standingLevel(list: Placed[], figs: Map<string, Figure>, far: Pe
     const { f, g, k } = lv;
     const c = Math.cos(p.heading), s = Math.sin(p.heading);
     const turn = (x: number, y: number, z: number, sc: number): V3 => [(x * c + z * s) * sc, y * sc, (-x * s + z * c) * sc];
-    const colour = palette(p.d.look, f.top);
+    const colour = palette(p.d.look, f);
     const P = g.getAttribute('position'), N = g.getAttribute('normal'), PA = g.getAttribute('pa');
     const MT = g.getAttribute('mT'), MS = g.getAttribute('mS');
     const base = o.pos.length / 3;
@@ -405,7 +443,7 @@ export function strollingLevel(list: Placed[], figs: Map<string, Figure>, far: P
     if (!lv || !p.walk) continue;
     const { f, g, k } = lv;
     const rig = rigs.get(f.name)!;
-    const colour = palette(p.d.look, f.top);
+    const colour = palette(p.d.look, f);
     const P = g.getAttribute('position'), N = g.getAttribute('normal'), PA = g.getAttribute('pa');
     const w = p.walk;
     const base = o.pos.length / 3;
