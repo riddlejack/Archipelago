@@ -137,3 +137,24 @@
     opacity: 1;
   }
 }
+
+/* The islands page's corner lamp keeps time with the island's lighthouse (whimsy-d, November 6, 2026;
+ * docs/SITE-WHIMSY-2026-11-05.md 3.1). While the Sand to sea island is up and answers the hand (islands/page/page.ts
+ * sets data-island and data-live on <html>), the lamp on his name in the corner is the Far de Formentor's own light:
+ * out between the flashes (the accent at 45%, the glass with no light behind it, as on the 404) and the lit lamp laid
+ * over it for each of the four 0.2 s flashes, 3.3 s apart, every 20 s (jr-lamp-formentor, the real rhythm). The island
+ * draws its lantern by day unlit and lights it only on the way down to the room (sand-to-sea/descent-seam.ts), so the
+ * corner runs the published character on its own, from the moment the island wakes: the first flash as it comes up.
+ * Every other island, a pointer on the mark (it lights and grows as everywhere) and reduced motion: the steady lamp.
+ * Opacity on a 5 px dot, so the compositor runs it; under two flashes a second, far inside WCAG 2.3.1. */
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-island='sand-to-sea'][data-live] .jr-mark:not(:hover) .jr-mark__lamp::before {
+    background: color-mix(in oklab, var(--lamp-fill, #cc7e16) 45%, transparent);
+  }
+  :root[data-island='sand-to-sea'][data-live] .jr-mark:not(:hover) .jr-mark__lamp::after {
+    content: '';
+    background: var(--lamp-lit, #fda43a);
+    opacity: 0;
+    animation: jr-lamp-formentor 20s linear infinite;
+  }
+}
