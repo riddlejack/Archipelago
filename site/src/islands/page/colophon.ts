@@ -755,6 +755,15 @@ export const COLOPHON: Group[] = [
         changes: 'A rigged bull elk: its body, head, eyes and antlers and four of its clips; its colour maps packed into one atlas.',
       },
       {
+        work: 'animated EAGLE',
+        workUrl: 'https://sketchfab.com/3d-models/animated-eagle-8fb150270adb45aa9653e857f3fa351b',
+        by: 'Asim3d',
+        licence: 'CC BY 4.0',
+        licenceUrl: CC_BY,
+        notice: '"animated EAGLE" by Asim3d, licensed under CC BY 4.0.',
+        changes: 'A rigged bald eagle: its mesh, rig and one cycle of its flapping clip; its colour map as WebP.',
+      },
+      {
         work: 'Bark Willow 02',
         workUrl: 'https://polyhaven.com/a/bark_willow_02',
         by: 'Charlotte Baglioni',

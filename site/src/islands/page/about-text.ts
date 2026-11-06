@@ -523,6 +523,12 @@ const wyoming: AboutPanel = {
       href: 'https://sketchfab.com/3d-models/realistic-animated-elk-3d-model-787834f9caa2474d9f1814b807c072d7',
     },
     {
+      what: 'The eagle over the river',
+      from: '“animated EAGLE” by Asim3d (Sketchfab)',
+      licence: CC_BY,
+      href: 'https://sketchfab.com/3d-models/animated-eagle-8fb150270adb45aa9653e857f3fa351b',
+    },
+    {
       what: 'The riders’ bodies and clothes',
       from: 'MakeHuman hm08 base mesh (MakeHuman community) and the MakeHuman system assets pack (Data Collection AB, Joel Palmius and Jonas Hauquier)',
       licence: 'CC0 1.0',
