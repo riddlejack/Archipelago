@@ -40,6 +40,12 @@
 // on the frames they move). Until November 6 that map was drawn without them (its camera took the half water's
 // layers: light.ts, the movers' own map's SHADOW_LAYER), so the walkers cast nothing; ?ownlayer=old shows it as it was.
 // At his start view (the cove, the clifftop behind the camera) no walker casts and none is drawn.
+// Their own acne (November 6): the standing seven cast into the slab's and the near maps, whose bias is a texel's
+// depth (the finest near map's texel is 1 cm) and no normal bias, so close up their skin and their white shirts took
+// their own shadow in a lattice of diamonds wherever the sun met them aslant (the shadow acne of a curved receiver;
+// it was on main as well). The material reads every map SELF_OFFSET (2 cm) out along the surface's normal
+// (receivedShadowPositionNode, scoped to the figures; the walkers' own map had 2 cm of normal bias for the same
+// stripes, which the material now gives, so its own normal bias is 0). Lab: ?figshadow=old as it was.
 //
 // Lab: ?tourists=0 none; ?tourists=still the seven at the rails only; ?tourists=busy two more parties on the routes;
 // ?walkt=<s> moves the walkers' clock on by s seconds (for a still of a moment). window.__lookout.people(): each
@@ -48,7 +54,7 @@ import {
   Bone, BufferAttribute, BufferGeometry, DoubleSide, Frustum, Matrix4, Mesh, MeshStandardNodeMaterial, Object3D, Quaternion, Raycaster,
   Skeleton, SkinnedMesh, Sphere, SRGBColorSpace, TextureLoader, Vector3, type Group, type Texture,
 } from 'three/webgpu';
-import { attribute, float, max, pow, step, texture, uv, vec3 } from 'three/tsl';
+import { attribute, float, max, normalWorld, positionWorld, pow, step, texture, uv, vec3 } from 'three/tsl';
 import type { IslandContext } from '../types';
 
 type V2 = [number, number];
@@ -161,8 +167,12 @@ async function loadFile(url: string): Promise<{ figures: FigureFile[]; geos: Map
   return { figures: head.figures, geos, bytes, atlas: head.atlas.file };
 }
 
-/** The one material (THE FIGURES): texel x tint x 2, roughness the tint's alpha, alpha cut through coverage, the screen lit. */
-function peopleMaterial(atlas: Texture): MeshStandardNodeMaterial {
+/** How far out along its normal a figure's surface reads the sun's shadow maps, metres (SHADOWS: their own acne). */
+const SELF_OFFSET = 0.02;
+
+/** The one material (THE FIGURES): texel x tint x 2, roughness the tint's alpha, alpha cut through coverage, the screen
+ *  lit; the shadows read SELF_OFFSET out from the surface unless `oldShadow` (SHADOWS). */
+function peopleMaterial(atlas: Texture, oldShadow: boolean): MeshStandardNodeMaterial {
   const m = new MeshStandardNodeMaterial({ side: DoubleSide, metalness: 0 });
   const tx = texture(atlas, uv());
   const tint = attribute('tint', 'vec4');
@@ -175,6 +185,7 @@ function peopleMaterial(atlas: Texture): MeshStandardNodeMaterial {
   m.opacityNode = tx.w;
   m.alphaTest = 0.5;
   m.alphaToCoverage = true;
+  if (!oldShadow) (m as unknown as { receivedShadowPositionNode: unknown }).receivedShadowPositionNode = positionWorld.add(normalWorld.mul(SELF_OFFSET));
   return m;
 }
 
@@ -787,7 +798,7 @@ export function buildPeople(ctx: IslandContext, group: Group, deck: Mesh, static
     atlas.colorSpace = SRGBColorSpace;
     atlas.anisotropy = 8;
     atlas.generateMipmaps = true;
-    const mat = peopleMaterial(atlas);
+    const mat = peopleMaterial(atlas, ctx.query.get('figshadow') === 'old');
     const byName = new Map(file.figures.map((f) => [f.name, f]));
     const holder = new Object3D();
     holder.name = 'australia tourists';
@@ -836,7 +847,8 @@ export function buildPeople(ctx: IslandContext, group: Group, deck: Mesh, static
     // (November 6): 1 cm of depth and normal bias left a trace at the collar, 2 cm none, the collar's shadow on the
     // shoulder kept and the feet's shadows meeting the boards; depth alone (1.5 to 3 cm) dimmed the whole shirt. Lab:
     // ?moverbias=0 a texel's, as Abisko's team has it.
-    if (ctx.query.get('moverbias') !== '0') ctx.shadows.movingBias = { depth: 0.02, normal: 0.02 };
+    // (Their normal bias now comes from the material, SELF_OFFSET, the same 2 cm, in every map: SHADOWS.)
+    if (ctx.query.get('moverbias') !== '0') ctx.shadows.movingBias = { depth: 0.02, normal: ctx.query.get('figshadow') === 'old' ? 0.02 : 0 };
     const others = () => ctx.shadows.moving.filter((o) => !rigs.some((q) => q.rig.root === o));
     const camDir = new Vector3();
     const frustum = new Frustum();
