@@ -30,11 +30,19 @@
 // after the readers' lamps, as it was (all lit about 18 s after the drawing); c, the hand only (the room never fills
 // itself).
 //
+// Once, the ghost pointer (components/room/ghost.ts; the room's second spot after the gull's, November 6, 2026, for
+// the proxy's "nothing says the lamps answer the hand"): the first time the drawing fills the screen with only the
+// readers' lamps lit and the page at rest, a faint pointer comes in beside one long desk on the right of the dais and
+// runs out along it, and that desk's lamps come on one after another under it (its reach is the desk's own, GHOST_REACH,
+// so nothing else lights). Its lamps are not the visitor's: they do not count as the hand having moved (?lampfill=b).
+// Nothing is shown to a visitor whose hand has already lit a lamp.
+//
 // Debug: ?plan=lamps:all | lamps:none | lamps:rest (pin the lamps: no filling), ?plan=fill:12 (the filling as
 // it stands 12 s after it began), ?plan=path (a pointer sweeps a slow line across the room on its own),
 // ?plan=still (the reduced-motion frame); window.__plan for the harness.
 import type { LayerState } from '../../../components/room/layers';
 import { cue } from '../../../sound/cue';
+import { ghost, glide, rest, openAt, type GhostStep } from '../../../components/room/ghost';
 import { PlanRenderer, type Lamp } from './_library-plan';
 import { makeInk, DRAW_S } from './_library-ink';
 import { followIris, irisRangeNarrow, irisRangeWide, irisScrollProgress, type IrisFollow } from '../../lab/_australia-passage';
@@ -43,6 +51,7 @@ const REACH = 0.115; // plan units: how near the pointer a lamp lights
 const FLARE = 0.17; // plan units: how near the pointer a lit lamp flares
 const FILL = 21; // seconds: the room is fully lit about this long after the filling begins
 const PLAN_PX = 2.5e6; // at most this many pixels in each of the drawing's canvases
+const GHOST_REACH = 0.05; // plan units: the ghost pointer's reach, a long desk's two rows of shades and no more
 const HOLD_S = 30; // seconds on screen (?lampfill=b): the room holds at the readers' lamps at most this long
 const HAND_LEAD = 3; // seconds (?lampfill=b): after the hand's first lamp, the room begins filling itself
 /** ?lampfill=: how the room lights itself (see the head of this file) */
@@ -249,6 +258,8 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
 
   // --- input ---
   let touch: [number, number] | null = null;
+  /** the ghost pointer, window px, while it runs */
+  let ghostPtr: [number, number] | null = null;
   let focusIdx = -1;
   let focusVis = 0;
   let focused = false;
@@ -388,8 +399,8 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
     dirty = true;
   };
 
-  const step = (t: number, pointerPlan: [number, number] | null, dt: number, mine = false) => {
-    if (pointerPlan) near(pointerPlan[0], pointerPlan[1], t, REACH, mine);
+  const step = (t: number, pointerPlan: [number, number] | null, dt: number, mine = false, reach = REACH) => {
+    if (pointerPlan) near(pointerPlan[0], pointerPlan[1], t, reach, mine);
     if (focused && focusIdx >= 0) near(lamps[focusIdx].x, lamps[focusIdx].y, t, REACH * 0.8, true);
     // the room lighting itself
     // (the readers' lamps on the drawing's own clock; the rest once the room's filling has begun, ?lampfill=)
@@ -486,6 +497,52 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
     }
   }).observe(host);
 
+  // --- the ghost pointer: once, a desk's lamps shown to answer the hand ---
+  let ghostReady = false;
+  if (!still) {
+    ghost({
+      name: 'lamps',
+      el: host,
+      frame: canvas,
+      where: () => {
+        if (!ghostReady || handLit > 0 || !alive || pinned || path) return null;
+        const r = canvas.getBoundingClientRect();
+        if (r.top < -2 || r.bottom > innerHeight + 2) return null;
+        // the long desks right of the dais (screen right: east up, so the desks at 22.5°, -22.5°, 67.5°, -67.5°), the one
+        // with fewest lamps lit whose run is clear of the words
+        let best: GhostStep[] | null = null;
+        let bestLit = Infinity;
+        for (const k of [0, 7, 1, 6]) {
+          const a = (22.5 + k * 45) * (Math.PI / 180);
+          const at = (u: number, off: number): [number, number] => {
+            const x = Math.cos(a) * u - Math.sin(a) * off;
+            const y = Math.sin(a) * u + Math.cos(a) * off;
+            return [r.left + cx + x * apo, r.top + cy - y * apo];
+          };
+          const lit = deskLamps[k].filter((i) => S[i].on).length;
+          if (lit >= bestLit || lit > 4) continue;
+          // in from beside the desk's inner end, then out along its spine to its far end
+          const side = k === 0 || k === 1 ? 1 : -1;
+          const pts = [at(0.3, side * 0.2), at(0.3, 0), at(0.6, 0), at(0.9, 0)];
+          if (!pts.every(([x, y]) => openAt(x, y, 'a, button, summary, input, select, textarea, label, dialog, p, h1, h2, h3, li, figcaption'))) continue;
+          bestLit = lit;
+          // a breath at the desk's end, out along it at about a lamp every 0.2 s, a breath at its far end
+          const inn = rest([{ x: pts[0][0], y: pts[0][1], ms: 0 }, ...glide(pts.slice(0, 2), 250, 650)], 1100);
+          best = rest([...inn, ...glide(pts.slice(1), 1100, 2200).slice(1)], 3900);
+        }
+        return best;
+      },
+      move: (x, y) => {
+        ghostPtr = [x, y];
+        kick();
+      },
+      end: () => {
+        ghostPtr = null;
+        kick();
+      },
+    });
+  }
+
   const api = {
     frame(st: LayerState) {
       const slotTop = docTop - st.scrollY;
@@ -558,7 +615,8 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
         return;
       }
       let pp: [number, number] | null = null;
-      const ptr = touch ? { x: touch[0], y: touch[1] } : st.pointer;
+      const ptr = touch ? { x: touch[0], y: touch[1] } : ghostPtr ? { x: ghostPtr[0], y: ghostPtr[1] } : st.pointer;
+      const byGhost = !touch && !!ghostPtr;
       if (ptr) {
         const x = ptr.x - docLeft;
         const y = ptr.y - top;
@@ -580,7 +638,8 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
         }
         if (fillStart === null && dt2 >= DRAW_S - 0.3 && !debug.startsWith('draw:')) fillStart = t;
       }
-      busy = step(t, pp, dt, !!pp && !path) || !!pp || focusVis > 0.01 || (drawStart !== null && t - drawStart < DRAW_S + 0.5);
+      ghostReady = fillStart !== null && t - fillStart > 2.2 && opCur > 0.98 && Math.abs(top) < 2;
+      busy = step(t, pp, dt, !!pp && !path && !byGhost, byGhost ? GHOST_REACH : REACH) || !!pp || focusVis > 0.01 || (drawStart !== null && t - drawStart < DRAW_S + 0.5);
       // each desk's strip comes up with its lamps
       for (let k = 0; k < 8; k++) {
         let n = 0;
