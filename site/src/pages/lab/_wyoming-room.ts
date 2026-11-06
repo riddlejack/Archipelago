@@ -889,12 +889,25 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
    *  whether it stands on the track's line */
   const treesAt: { x: number; y0: number; y1: number; r: number; tall: number; on: boolean }[] = [];
   /** the track at page y: its two edges (CSS px) and how much of it is there (0 above its start, 1 from 2 m on) */
+  // (site-dnt, November 6, 2026) A TRAIL, NOT A SIDEBAR. Jack: "I think you're right about the band kind of reading
+  // more like a tan sidebar than a trail. ... We should fix it" (2026-10-09-wyoming-room-review:31). The band's two
+  // shoulders wandered 10 px about lines 22 px outside the words, so it ran down the page as one even stripe the
+  // rail's width, its right edge parallel to the photographs' column. The words' range (and 12 px either side) stays
+  // worn earth, where the dark ink holds; the right shoulder now swings out into the field and back, up to about 210 px
+  // past the rail over a few hundred to a couple of thousand px of page (sines of unlike lengths: no stretch repeats),
+  // and the left one a little off the window's edge, so in the open stretches, where the field is seen whole, the band
+  // reads as a track worn through the sage, wider where the riders spread, the sage standing on its shoulders (a plant
+  // is still taken out only where its crown or shade would reach the words). Under the photographs' rows it is unseen.
+  // ?trailwander=0: the even band, as before.
+  const WANDER = num('trailwander', 1);
   const trailAt = (y: number): { xl: number; xr: number; on: number } => {
     const t = y - yTrail;
     const on = trailOn ? smooth(clamp01(t / 200)) : 0;
     const wl = 5 * Math.sin(t / 173 + 4.1) + 3 * Math.sin(t / 61 + 0.4) + 2 * Math.sin(t / 397 + 1.9);
     const wr = 5 * Math.sin(t / 211 + 1.0) + 3 * Math.sin(t / 79 + 2.9) + 2 * Math.sin(t / 467 + 0.3);
-    return { xl: rail.left - 22 + wl, xr: rail.right + 22 + wr, on };
+    const out = WANDER * Math.max(0, 120 * Math.sin(t / 1270 + 0.7) + 70 * Math.sin(t / 523 + 2.2) + 30 * Math.sin(t / 211 + 5.1) - 10);
+    const back = WANDER * Math.max(0, 20 * Math.sin(t / 911 + 1.3) + 8 * Math.sin(t / 287 + 0.2));
+    return { xl: Math.min(rail.left - 12, rail.left - 22 + wl - back), xr: Math.max(rail.right + 12, rail.right + 22 + wr + out), on };
   };
   /** the trees along the page (one look with a lens over the whole stretch): none is moved or cut; one that stands
    *  on the track's line is reported (__room.treesAt, `on`) */
