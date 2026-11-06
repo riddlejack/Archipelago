@@ -42,6 +42,7 @@ import { alongside } from './emitters';
 import { hallstattBoat } from './hallstatt-boat';
 import { hallstattZones } from './hallstatt-zones';
 import { mallorcaZones } from './mallorca-zones';
+import { vaticanZones } from './vatican-zones';
 import { flightEye, loadField } from './zones';
 import { overrideEar, setEar } from '../space';
 import { HOLY_MIX, vaticanSquare } from './holy-cities';
@@ -160,14 +161,14 @@ const BEDS: Record<string, (m: Mix, env: SceneEnv) => IslandSound> = {
   abisko: (m, env) => abiskoIsland(m, (env.picks.abisko as IslandBedKind) ?? ISLANDS_DEFAULT.abisko),
   'high-places': (m, env) => withEmitters(env, () => zoned(env, 'high-places') ? hallstattZones(m, env) : hallstattIsland(m), () => hallstattBoat(m)),
   australia: (m) => australiaIsland(m),
-  'holy-cities': (m) => vaticanIsland(m),
+  'holy-cities': (m, env) => zoned(env, 'holy-cities') ? vaticanZones(m) : vaticanIsland(m),
   wyoming: (m, env) => withEmitters(env, () => wyomingIsland(m, env), () => wyomingEmitters(m, env)),
 };
 /** THE ZONES (November 6, 2026; scenes/zones.ts): the islands whose beds are laid by where the eye is, from their
  *  fields (tools/sound/island-field.mjs), by default once each passes emitters-check's zones and default-check
- *  (Hallstatt's and Mallorca's since November 6); ?zones=off plays the one-level bed as it was, for comparing. A zoned island hears
+ *  (Hallstatt's, Mallorca's and the Vatican's since November 6); ?zones=off plays the one-level bed as it was, for comparing. A zoned island hears
  *  its intro flight from the film's own camera, so FAR's distance is its own. */
-export const ZONED = new Set(['high-places', 'sand-to-sea']);
+export const ZONED = new Set(['high-places', 'sand-to-sea', 'holy-cities']);
 export const zoned = (env: SceneEnv, id: string) => ZONED.has(id) && !['off', '0'].includes(env.query.get('zones') ?? '');
 function withEmitters(env: SceneEnv, bed: () => IslandSound, things: () => IslandSound): IslandSound {
   const v = env.query.get('emitters');
