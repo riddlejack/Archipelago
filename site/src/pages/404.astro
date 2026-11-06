@@ -16,6 +16,10 @@
 //               moment and it comes back on one of his photographs (the photography homepage's covers, shuffled), its
 //               place and dates under it and a link to its room, and the readout shows the exposure it was really
 //               taken at. pages/_404/viewfinder.ts.
+//               Since the afternoon the frame is never black: it holds one of the photographs out of focus, as the
+//               scene looks through the lens, and a pointer on it is a half-press that focuses it (the October-noon
+//               black frame is ?notfound=dark).
+//   dark        ?notfound=dark: the viewfinder as it was at noon, black until a click lights it on a photograph.
 //   beam        ?notfound=beam: the October page, and the lighthouse's beam sweeping the void from the wordmark's lamp,
 //               once past the page at each of the lamp's four flashes, then dark for the rest of the 20 s.
 //   still       ?notfound=still: the October page as it was.
@@ -36,8 +40,10 @@ const VF = {
   room: 'Go to the room',
 };
 
-/** a photograph's own exposure as the finder shows it: 1/250, 15" (seconds), F4.5, ISO 100; [] where the record has none */
+/** a photograph's own exposure as the finder shows it: 1/250, 15" (seconds), F4.5, ISO 100; [] where the record has
+ * none, and [] for a photograph made on another camera (his iPhone's 1/7752 F1.8 is not a D7500's reading) */
 function readout(e: Record<string, string | number | boolean>): string[] {
+  if (String(e.camera ?? '').toUpperCase() !== 'NIKON D7500') return [];
   const s = Number(e.shutter_s);
   const f = Number(e.aperture);
   const iso = Number(e.iso);
@@ -59,7 +65,7 @@ const shots = STAGE.map((c) => {
     readout: readout(c.photo.exposure),
   };
 });
-const SWITCH = `(function(){try{var v=new URLSearchParams(location.search).get('notfound');if(v==='beam'||v==='still')document.documentElement.setAttribute('data-nf',v)}catch(e){}})();`;
+const SWITCH = `(function(){try{var v=new URLSearchParams(location.search).get('notfound');if(v==='beam'||v==='still')document.documentElement.setAttribute('data-nf',v);if(v==='dark')document.documentElement.setAttribute('data-vfmode','dark')}catch(e){}})();`;
 ---
 
 <!doctype html>
@@ -87,7 +93,7 @@ const SWITCH = `(function(){try{var v=new URLSearchParams(location.search).get('
           <span class="vf__dark" aria-hidden="true"></span>
         </button>
         <p class="vf__readout" aria-hidden="true">
-          <span data-vf-x>1/250</span><span data-vf-x>F4.5</span><span data-vf-x>ISO 100</span><span class="vf__card">[<span class="vf__count" data-vf-count>-E-</span>]</span>
+          <span class="vf__af" data-vf-af>●</span><span data-vf-x>1/250</span><span data-vf-x>F4.5</span><span data-vf-x>ISO 100</span><span class="vf__card">[<span class="vf__count" data-vf-count>-E-</span>]</span>
         </p>
         <p class="line">{LINE}</p>
         <p class="vf__hint" data-vf-hint>
@@ -109,7 +115,9 @@ const SWITCH = `(function(){try{var v=new URLSearchParams(location.search).get('
   import { mountViewfinder } from './_404/viewfinder';
   const root = document.querySelector<HTMLElement>('[data-vf]');
   const mode = document.documentElement.getAttribute('data-nf');
-  if (root && !mode) mountViewfinder(root, JSON.parse(document.querySelector('[data-vf-shots]')!.textContent || '[]'));
+  const vfMode = document.documentElement.getAttribute('data-vfmode') === 'dark' ? 'dark' : 'focus';
+  if (root) root.setAttribute('data-mode', vfMode);
+  if (root && !mode) mountViewfinder(root, JSON.parse(document.querySelector('[data-vf-shots]')!.textContent || '[]'), vfMode);
   // the beam's origin: the wordmark's lamp, and its turn set so it crosses the page's middle at each flash
   if (mode === 'beam') {
     const lamp = document.querySelector('.jr-mark__lamp');
@@ -280,8 +288,43 @@ const SWITCH = `(function(){try{var v=new URLSearchParams(location.search).get('
     pointer-events: none;
     transition: opacity 200ms ease;
   }
-  [data-shot] .vf__points {
+  .vf:not([data-mode='focus'])[data-shot] .vf__points {
     opacity: 0;
+  }
+  /* focus (the default): the scene is always in the frame, out of focus until a half-press (viewfinder.ts) */
+  .vf[data-mode='focus'] .vf__photo {
+    opacity: 1;
+    filter: blur(13px);
+    transform: scale(1.035);
+    will-change: filter, transform;
+  }
+  /* the points as a finder's overlay draws them over a scene: thin and dark, lighting red when the camera focuses */
+  .vf[data-mode='focus'] .vf__point {
+    border-color: rgb(0 0 0 / 0.42);
+    box-shadow: 0 0 0 1px rgb(255 255 255 / 0.1);
+  }
+  .vf[data-mode='focus'] .vf__point.is-lit {
+    animation: vf-lit 420ms ease-out;
+  }
+  @keyframes vf-lit {
+    0%,
+    45% {
+      border-color: #ff4a36;
+      box-shadow:
+        0 0 0 1px rgb(255 74 54 / 0.55),
+        0 0 8px rgb(255 74 54 / 0.6);
+    }
+  }
+  /* the in-focus dot at the readout's left, on while the camera holds focus */
+  .vf__af {
+    display: none;
+  }
+  .vf[data-mode='focus'] .vf__af {
+    display: inline;
+    visibility: hidden;
+  }
+  .vf[data-mode='focus'] .vf__af[data-on] {
+    visibility: visible;
   }
   .vf__point {
     width: clamp(9px, 1.4vw, 14px);
