@@ -49,7 +49,8 @@
 // intro-pace.ts decides the rung: the one this visit last settled on, past any the browser says it cannot decode
 // smoothly or in hardware (mediaCapabilities); while it plays, a half second of film with 4 frames dropped asks for the
 // next rung down, put a little ahead and shown in its place at that frame (the same recording, so the same pose), and
-// the visit's next film starts there. `?introrung=<n>` starts at that rung; `?introdrops=<n>` the drops that make a
+// the visit's next film starts there (and one rung up after a film that played to its end with none heavy, November
+// 6). `?introrung=<n>` starts at that rung; `?introdrops=<n>` the drops that make a
 // half second heavy, 0 every one (lab).
 // A key, a click or a drag on the island skips: straight to live if the island is up (SKIP_MS), else to the film's last
 // frame, held with the loading line until it is. The page's door (Enter, by key or by a click on the room's words) and
@@ -201,6 +202,8 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
     rung: number;
     caps: (Caps | null)[];
     steps: number;
+    /** heavy windows seen while it played (none to its end: the visit's rung goes up one) */
+    heavies: number;
     stepping: boolean;
     unwatch: (() => void) | null;
     seen: Count | null;
@@ -269,6 +272,7 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
    *  asked for and shown in its place where there is film enough left. */
   const heavy = (c: NonNullable<typeof cur>): void => {
     if (cur !== c || c.phase !== 'play' || c.stepping) return;
+    c.heavies++;
     const next = c.ladder[c.rung + 1];
     saveRung(Math.min(c.rung + 1, c.ladder.length - 1));
     const v = c.video;
@@ -322,6 +326,8 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
       if (cur !== c || c.video !== v) return;
       keepCount(c);
       unwatch(c);
+      // played to its end with no heavy window: the visit's next film one rung up (THE RUNG TO START ON)
+      if (!c.skipped && !c.heavies && c.playedAt !== null) saveRung(Math.max(0, c.rung - 1));
       c.ended = true;
       c.endedAt = performance.now();
       settle();
@@ -559,7 +565,7 @@ export function makeIntro(host: HTMLElement, q: URLSearchParams) {
       // over the canvas (the engine puts it in the host after this), which draws unseen under it until the hand-over
       el.style.cssText = `position:absolute;inset:0;z-index:1;pointer-events:none;background:#000${it.tiny ? ` url(${it.tiny}) center/cover` : ''}`;
       host.appendChild(el);
-      cur = { id, it, el, video: null, film: null, ladder: [], rung: 0, caps: [], steps: 0, stepping: false, unwatch: null, seen: null, prior: { totalVideoFrames: 0, droppedVideoFrames: 0 }, phase: 'still', ended: false, skipped: false, failed: false, handle: null, taken: false, live: null, t0: performance.now(), playedAt: null, endedAt: null, upAt: null, handedAt: null, estimate: null, stalls: 0, timer: 0, under: 0, askedAt: 0, slow: false };
+      cur = { id, it, el, video: null, film: null, ladder: [], rung: 0, caps: [], steps: 0, heavies: 0, stepping: false, unwatch: null, seen: null, prior: { totalVideoFrames: 0, droppedVideoFrames: 0 }, phase: 'still', ended: false, skipped: false, failed: false, handle: null, taken: false, live: null, t0: performance.now(), playedAt: null, endedAt: null, upAt: null, handedAt: null, estimate: null, stalls: 0, timer: 0, under: 0, askedAt: 0, slow: false };
       const c = cur;
       setPhase('still');
       host.style.opacity = '1';

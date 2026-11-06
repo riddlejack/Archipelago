@@ -5,7 +5,10 @@
 // holds what decides the rung and what steps down it:
 //
 //   THE RUNG TO START ON. The rung this visit last settled on (sessionStorage, so the next island after a film that
-//   dropped frames starts lighter), then past any rung the browser says it cannot decode smoothly or only in software
+//   dropped frames starts lighter; and one rung up again after a film that played to its end with none heavy: November
+//   6, until then it only went down, so one loaded moment kept every later film of the tab's visit, reloads too, on a
+//   lighter rung, at his window the 1440 drawn 1.67x or the 1080 2.22x on an idle Mac), then past any rung the browser
+//   says it cannot decode smoothly or only in software
 //   (navigator.mediaCapabilities.decodingInfo: `smooth` is Chrome's own record of this codec, size and rate dropping
 //   frames on this machine before; `powerEfficient` is a hardware decoder), while a lighter rung it can is there. A
 //   browser with no hardware decoder for any rung starts on the lightest.
