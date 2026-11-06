@@ -1,14 +1,14 @@
-// Sand to sea island: the low-poly bodies of the cape's life (life.ts): a small hatchback and a road bike with its
-// rider (the people are the Holy Cities crowd's figures: life-people.ts). Drawn here, no third-party model; flat-shaded
-// faces and a part number on every vertex, which the materials colour (a car's paint, glass, tyres, trim, lamps, plates
-// and hubs; the rider's jersey, shorts, skin and helmet) per instance. Their own frame: the ground at y 0, facing +z,
+// Sand to sea island: the low-poly bodies of the cape's life (life.ts): a small hatchback and a road bike (the people
+// and the bike's rider are the Holy Cities crowd's figures: life-people.ts, life-rider.ts). Drawn here, no third-party
+// model; flat-shaded faces and a part number on every vertex, which the materials colour (a car's paint, glass, tyres,
+// trim, lamps, plates and hubs; the bike's frame and tyres) per instance. Their own frame: the ground at y 0, facing +z,
 // +x to their left; metres. Each has a dark pad on the ground inside its outline (the shade under it).
 // The bike is drawn double-sided (its tubes are not wound with care); the car is closed and wound outward.
 //
 // Sizes. The car is the small hatchback the island's rental fleet is mostly made of (a SEAT Ibiza or a VW Polo: 4.06
 // to 4.07 m long, 1.78 m wide, 1.44 to 1.45 m high, wheels 0.62 m across on a 2.56 m wheelbase; the makers' figures)
 // in about 860 triangles (THE CAR, at carGeometry). The bike is a road bike's (622 mm rims under 25 mm tyres: wheels
-// 0.67 m across; a 1.0 m wheelbase) with its rider in about 400.
+// 0.67 m across; a 1.0 m wheelbase) in about 250.
 import * as THREE from 'three/webgpu';
 
 /** The car's parts (the `part` attribute): the paint, the glass, the tyres and what is under the car and in its
@@ -374,10 +374,8 @@ export const BIKE_RIG = {
 } as const;
 
 /**
- * A road bike and its rider in a racing crouch. The legs are drawn by the vertex stage (life.ts): each a thigh and a
- * shin between the hip, the knee and the pedal, the knee found from the two lengths; here each leg segment is a box
- * along its unit length, with joint = (side, segment 0 thigh / 1 shin, t along 0..1, 1) and its position the offsets
- * across (x, and the sagittal normal in z). Everything else is fixed.
+ * A road bike: the wheels, the frame, the bars, the saddle, the chainring, and the cranks and pedals that the vertex
+ * stage turns (life.ts; joint = (side, 3 an arm / 4 a pedal, 0, 1)). Its rider is life-rider.ts's figure.
  */
 export function bikeGeometry() {
   const d = new Drawer();
@@ -419,61 +417,19 @@ export function bikeGeometry() {
   tube([0.36, 0.88], B.bars, 0.03, BIKE.tyre);
   d.box([-0.21, B.bars[1] - 0.015, B.bars[0] - 0.015], [0.21, B.bars[1] + 0.015, B.bars[0] + 0.015], BIKE.tyre);
   d.box([-0.06, B.saddle[1] - 0.03, B.saddle[0] - 0.12], [0.06, B.saddle[1] + 0.02, B.saddle[0] + 0.12], BIKE.tyre);
-  // the rider: hips on the saddle, the back bent low to the bars, the arms down to the hoods, the helmet
-  const hip = B.hip, sh = B.shoulder;
-  const torso = (a: [number, number], b: [number, number], wA: number, wB: number, depth: number) => {
-    const dz = b[0] - a[0], dy = b[1] - a[1], m = Math.hypot(dz, dy);
-    const nz = (-dy / m) * depth, ny = (dz / m) * depth;
-    const c = (q: [number, number], w: number, sx: number, sn: number): V3 => [sx * w, q[1] + ny * sn, q[0] + nz * sn];
-    const A = [c(a, wA, 1, 1), c(a, wA, -1, 1), c(a, wA, -1, -1), c(a, wA, 1, -1)];
-    const Bq = [c(b, wB, 1, 1), c(b, wB, -1, 1), c(b, wB, -1, -1), c(b, wB, 1, -1)];
-    for (let i = 0; i < 4; i++) {
-      const j = (i + 1) % 4;
-      d.poly([A[j], A[i], Bq[i], Bq[j]], BIKE.jersey);
-    }
-    d.poly([Bq[0], Bq[1], Bq[2], Bq[3]].reverse(), BIKE.jersey);
-  };
-  torso(hip, sh, 0.16, 0.19, 0.11);
-  d.box([-0.15, hip[1] - 0.06, hip[0] - 0.12], [0.15, hip[1] + 0.08, hip[0] + 0.1], BIKE.shorts);
-  for (const x of [1, -1]) {
-    tube(sh, [0.33, 1.06], 0.075, BIKE.jersey, x * 0.19);
-    tube([0.33, 1.06], [B.bars[0], B.bars[1] + 0.03], 0.06, BIKE.skin, x * 0.2);
-  }
-  d.box([-0.075, sh[1] + 0.02, sh[0] + 0.03], [0.075, sh[1] + 0.2, sh[0] + 0.22], BIKE.skin);
-  d.box([-0.09, sh[1] + 0.12, sh[0] + 0.0], [0.09, sh[1] + 0.25, sh[0] + 0.26], BIKE.helmet);
-  // the legs: a unit box per segment, placed by the vertex stage (joint: side, segment, t, 1)
-  for (const side of [1, -1]) for (const seg of [0, 1]) {
-    const w = seg === 0 ? 0.07 : 0.055, x = side * 0.1;
-    const part = seg === 0 ? BIKE.shorts : BIKE.skin;
-    const corner = (t: number, sx: number, sn: number): [V3, [number, number, number, number]] => [[x + sx * w, 0, sn * w], [side, seg, t, 1]];
-    const faces: [number, number, number, number][] = [[1, 1, -1, 1], [-1, 1, -1, -1], [-1, -1, 1, -1], [1, -1, 1, 1]];
-    for (const [sxa, sna, sxb, snb] of faces) {
-      const q = [corner(0, sxa, sna), corner(0, sxb, snb), corner(1, sxb, snb), corner(1, sxa, sna)];
-      // (the normal is the vertex stage's to turn; the face's own outward one in the leg's frame)
-      const nx = (sxa + sxb) / 2, nz = (sna + snb) / 2, m = Math.hypot(nx, nz) || 1;
-      for (const tri of [[0, 1, 2], [0, 2, 3]]) for (const i of tri) {
-        d.pos.push(...q[i][0]);
-        d.nrm.push(nx / m, 0, nz / m);
-        d.part.push(part);
-        d.joint.push(...q[i][1]);
-      }
-    }
-    // the shoe on the pedal end of the shin
-    if (seg === 1) {
-      const q: [V3, [number, number, number, number]][] = [
-        [[x - 0.045, 0, -0.06], [side, 2, 1, 1]], [[x + 0.045, 0, -0.06], [side, 2, 1, 1]],
-        [[x + 0.045, 0, 0.16], [side, 2, 1, 1]], [[x - 0.045, 0, 0.16], [side, 2, 1, 1]],
-      ];
-      for (const tri of [[0, 2, 1], [0, 3, 2], [0, 1, 2], [0, 2, 3]]) for (const i of tri) {
-        d.pos.push(...q[i][0]);
-        d.nrm.push(0, 1, 0);
-        d.part.push(BIKE.shoes);
-        d.joint.push(...q[i][1]);
-      }
-    }
+  // the cranks and pedals, turned by the vertex stage (life.ts: joint = (side, 3 the arm or 4 the pedal, 0, 1); an arm
+  // is drawn along +z from the bottom bracket and turned about it, a pedal round its spindle and kept level); the
+  // chainring on the right. (Until November 6 a rider of boxes sat here: the rider is life-rider.ts's figure now.)
+  d.poly(Array.from({ length: 12 }, (_, i) => [-0.055, B.bb[1] + Math.sin((i / 12) * Math.PI * 2) * 0.1, B.bb[0] + Math.cos((i / 12) * Math.PI * 2) * 0.1] as V3), BIKE.tyre);
+  d.poly(Array.from({ length: 12 }, (_, i) => [-0.055, B.bb[1] + Math.sin((-i / 12) * Math.PI * 2) * 0.1, B.bb[0] + Math.cos((-i / 12) * Math.PI * 2) * 0.1] as V3), BIKE.tyre);
+  for (const side of [1, -1]) {
+    const x0 = side * 0.068, x1 = side * 0.082;
+    d.box([Math.min(x0, x1), -0.012, -0.02], [Math.max(x0, x1), 0.012, B.crank + 0.012], BIKE.frame, [side, 3, 0, 1]);
+    const p0 = side * 0.085, p1 = side * 0.175;
+    d.box([Math.min(p0, p1), -0.011, -0.045], [Math.max(p0, p1), 0.011, 0.045], BIKE.tyre, [side, 4, 0, 1]);
   }
   d.pad(0.04, 0.55, 0.02, BIKE.shade);
-  // every vertex not on a leg: joint (0, -1, 0, 0) (fixed); Drawer wrote [0, 0, 0, 0] for those, so mark them
+  // every vertex not on a crank: joint (0, -1, 0, 0) (fixed); Drawer wrote [0, 0, 0, 0] for those, so mark them
   const g = d.geometry(true);
   const j = g.getAttribute('joint') as THREE.BufferAttribute;
   for (let i = 0; i < j.count; i++) if (j.getW(i) === 0) j.setY(i, -1);

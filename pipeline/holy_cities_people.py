@@ -38,6 +38,16 @@ a sprig in the other hand; seated on a plastic chair with a sprig in the lap; se
    to the other leg (seated: a lean to the side).
 The island colours each figure from the crowd's palette (people.ts); nothing here is a colour.
 
+THE RIDER (November 6; RIDE_OUT=<file>): Mallorca's cyclist (site/src/islands/sand-to-sea/life.ts, THE CYCLIST), one
+of these bodies (m40) in a pose of its own, `ride`, never in the crowd's file: seated on the road bike that
+life-models.ts draws (its frame: the ground at y 0, facing +z, the bottom bracket at z 0, y 0.28, cranks 0.17 m), the
+hips over the saddle, the back leaned 40 degrees to the bars, the hands on the hoods, the feet on the pedals; dressed
+as a rider (a short-sleeved jersey as the top, the shorts as the legs over the hips and thighs, the calves and the
+forearms bare). In place of the three motions it carries the legs on the cranks: RIDE_FRAMES offsets per vertex, the
+rig posed again with the pedals a twelfth of a turn on each time (frame 0 the mesh's own, the cranks level, the left
+pedal forward), which the island mixes by the crank's angle. Written as 'HCR1': HCP2's layout with the morph block
+RIDE_FRAMES x 3 int16 per vertex and no far level.
+
 THE FRAME. The island's: metres, y up, the figure facing +z with its right hand toward -x, its feet on y = 0.
 Seated figures sit on a chair whose seat is 0.455 m high and centred on the origin (the chair is the island's).
 
@@ -176,14 +186,51 @@ POSES = {
         holds_up=(0.0, 1.0, -0.12),
     ),
 }
+# THE RIDER: the bike's numbers (life-models.ts BIKE_RIG) and the pose's
+RIDE_FRAMES = 12
+BB, CRANK = (0.0, 0.28), 0.17
+# the ankle from the pedal's spindle (under the ball of the foot): back and up, the foot near level
+ANKLE_OFF = (-0.115, 0.075)
+
+
+def pedal(side, c):
+    """the pedal (z, y) of a side (+1 left, -1 right) at crank angle c, as life.ts turns them"""
+    a = -c + (math.pi if side < 0 else 0.0)
+    return BB[0] + math.cos(a) * CRANK, BB[1] + math.sin(a) * CRANK
+
+
+def ride_ankle(side, c):
+    z, y = pedal(side, c)
+    return lambda R: (0.105 * side, y + ANKLE_OFF[1], z + ANKLE_OFF[0])
+
+
+def ride_pose(c):
+    return dict(
+        # the hips over the saddle, high enough that the leg is a little bent at the bottom of the stroke
+        pelvis=lambda R: (0.0, BB[1] - CRANK + ANKLE_OFF[1] + 0.93 * (R["hipY"] - R["ankleY"]), -0.13),
+        lean=(0.0, 0.42), pitch=0.02, neck=(0.0, 1.0, 0.42), ride=True, holds=None, frames=[f"crank{k}" for k in range(RIDE_FRAMES)],
+        ankle=dict(L=ride_ankle(1, c), R=ride_ankle(-1, c)),
+        knee_pole=dict(L=(0.12, 0.25, 1), R=(-0.12, 0.25, 1)), foot=(0.04, -0.2, 1.0),
+        wrist=dict(L=("abs", (0.2, 0.985, 0.4)), R=("abs", (-0.2, 0.985, 0.4))),
+        elbow_pole=dict(L=(1, -0.7, -0.3), R=(-1, -0.7, -0.3)), curl=dict(L=62, R=62),
+    )
+
+
 # who is built in which pose (folding a palm is rare: two bodies)
 ONLY_BODIES = {"fold": ("m60", "w55")}
+RIDE = bool(os.environ.get("RIDE_OUT"))
+if RIDE:
+    POSES = {"ride": ride_pose(0.0)}
+    ONLY_BODIES = {"ride": ("m40",)}
 
 
 def variant(P, kind):
     """the pose for a motion: raised, the head turned, or the weight shifted"""
     V = dict(P)
-    if kind == "raise":
+    if kind.startswith("crank"):
+        c = 2 * math.pi * int(kind[5:]) / RIDE_FRAMES
+        V["ankle"] = dict(L=ride_ankle(1, c), R=ride_ankle(-1, c))
+    elif kind == "raise":
         V.update(P["raise"])
     elif kind == "turn":
         V["yaw"] = 0.5
@@ -268,7 +315,7 @@ def pose(rig, P, stoop):
     tdir = B(lx, torso_len, lz).normalized()
     for b in ["spine05", "spine04", "spine03", "spine02", "spine01"]:
         aim(rig, b, wh(rig, b) + tdir)
-    head_t = wh(rig, "neck01") + B(0, 1.0, 0.18 * stoop / 0.035 if stoop else 0.04).normalized() * neck_len
+    head_t = wh(rig, "neck01") + (B(*P["neck"]) if P.get("neck") else B(0, 1.0, 0.18 * stoop / 0.035 if stoop else 0.04)).normalized() * neck_len
     for b in ["neck01", "neck02", "neck03"]:
         aim(rig, b, head_t)
     p = P["pitch"]
@@ -286,7 +333,8 @@ def pose(rig, P, stoop):
         for b in ("lowerleg01", "lowerleg02"):
             aim(rig, f"{b}.{side}", ankle)
         out = 0.12 if side == "L" else -0.12
-        aim(rig, f"foot.{side}", wh(rig, f"foot.{side}") + B(out, -0.45, 1.0))
+        fd = P.get("foot", (0.12, -0.45, 1.0))
+        aim(rig, f"foot.{side}", wh(rig, f"foot.{side}") + B(fd[0] if side == "L" else -fd[0], fd[1], fd[2]) if P.get("foot") else wh(rig, f"foot.{side}") + B(out, -0.45, 1.0))
         sh = wh(rig, f"upperarm01.{side}")
         kind, off = P["wrist"][side]
         if kind == "sh":
@@ -308,6 +356,14 @@ def pose(rig, P, stoop):
 
 
 def region_of_bone(bone):
+    if RIDE:
+        # the rider: a short-sleeved jersey, shorts over the hips and thighs, the calves and forearms bare
+        for prefixes, r in ((("foot", "toe"), "shoes"), (("lowerleg",), "skin"), (("upperleg", "pelvis"), "legs"),
+                            (("root", "spine", "breast", "clavicle", "shoulder", "upperarm"), "top"),
+                            (("lowerarm", "wrist", "finger", "metacarpal"), "skin"), (("neck",), "neck")):
+            if bone.startswith(prefixes):
+                return r
+        return "head"
     for prefixes, r in (
         (("foot", "toe"), "shoes"),
         (("upperleg01",), "hem"),
@@ -396,7 +452,8 @@ def build(bname, pname):
     stoop = body_d["stoop"]
     # the motions' bones first (the rig is posed again for each), then the pose itself, last, for the mesh
     mats = {}
-    for kind in MORPHS:
+    kinds = P.get("frames") or MORPHS
+    for kind in kinds:
         reset(rig, loc0)
         pose(rig, variant(P, kind), stoop)
         mats[kind] = bone_mats(rig)
@@ -405,7 +462,7 @@ def build(bname, pname):
     reset(rig, loc0)
     pose(rig, P, stoop)
     base = bone_mats(rig)
-    D = {k: {b: m @ base[b].inverted() for b, m in mats[k].items()} for k in MORPHS}
+    D = {k: {b: m @ base[b].inverted() for b, m in mats[k].items()} for k in kinds}
     # the head's frame: up along the head bone, forward toward the eyes
     hb, ht = wh(rig, "head"), wt(rig, "head")
     up = (ht - hb).normalized()
@@ -437,7 +494,7 @@ def build(bname, pname):
         """where a point (Blender world) goes under each motion: the bone weights of the body's nearest vertex"""
         w = wts[kd_body.find(pt)[1]]
         out = []
-        for k in MORPHS:
+        for k in kinds:
             q = Vector((0.0, 0.0, 0.0))
             for bn, x in w:
                 q += (D[k][bn] @ pt) * x
@@ -562,7 +619,7 @@ def build(bname, pname):
 
     levels = {}
     for lv, target in TARGETS.items():
-        if lv == "far" and bname != ONLY_BODIES.get(pname, (FAR_BODY,))[0]:
+        if lv == "far" and (P.get("ride") or bname != ONLY_BODIES.get(pname, (FAR_BODY,))[0]):
             continue
         if lv == "far":
             levels[lv] = bake_far(fig, rig_pts, srcs)
@@ -574,7 +631,7 @@ def build(bname, pname):
             dm = cp.modifiers.new("dec", "DECIMATE")
             dm.ratio = min(1.0, target / max(1, sum(len(p.vertices) - 2 for p in cp.data.polygons)))
             bpy.ops.object.modifier_apply(modifier="dec")
-            levels[lv] = bake(cp, srcs, occluders)
+            levels[lv] = bake(cp, srcs, occluders, part_of=rider_hems(cp, rig, tup, srcs) if P.get("ride") else None)
             bpy.data.objects.remove(cp)
         # the motions, per vertex
         pos = levels[lv][0]
@@ -586,6 +643,62 @@ def build(bname, pname):
     top = max(v.co.z for v in fig.data.vertices)
     print(f"FIGURE {bname}/{pname}: {', '.join(f'{k} {len(v[4]) // 3} tris' for k, v in levels.items())}, top {top:.3f}", flush=True)
     return levels, anchors, top
+
+
+def rider_hems(obj, rig, tup, srcs):
+    """THE RIDER's hems: the jersey's over the waist, square to the back; each short sleeve's and each leg of the shorts'
+    square to the bone; the collar square to the neck. Each garment taken whole from the nearest of the dressed parts would end on the triangles'
+    edges in a zigzag of 3 to 5 cm; here the level's mesh is cut along each hem's plane (near it only) and the pieces
+    take the garment of their side. Returns bake()'s part_of."""
+    hips = (wh(rig, "upperleg01.L") + wh(rig, "upperleg01.R")) / 2
+    planes = [dict(co=hips + tup * 0.11, no=tup.copy(), reach=0.32, pair=("top", "legs"), kinds=("top", "legs", "shirt"), side=0)]
+    for sd, sx in (("L", 1), ("R", -1)):
+        hip, knee = wh(rig, f"upperleg01.{sd}"), wh(rig, f"lowerleg01.{sd}")
+        d = (knee - hip).normalized()
+        planes.append(dict(co=knee - d * 0.1, no=-d, reach=0.13, pair=("legs", "skin"), kinds=("legs", "skin"), side=sx,
+                           limb=((knee - d * 0.12, knee, wh(rig, f"foot.{sd}")), 0.13)))
+        sh, el = wh(rig, f"upperarm01.{sd}"), wh(rig, f"lowerarm01.{sd}")
+        d = (el - sh).normalized()
+        planes.append(dict(co=sh + (el - sh) * 0.55, no=-d, reach=0.1, pair=("top", "skin"), kinds=("top", "skin"), side=sx,
+                           limb=((sh + (el - sh) * 0.15, el, wh(rig, f"wrist.{sd}")), 0.11)))
+    # the collar: square to the neck at its base, round the neck only (the jersey zipped to it)
+    nb, hd = wh(rig, "neck01"), wh(rig, "head")
+    d = (hd - nb).normalized()
+    planes.append(dict(co=nb + d * 0.03, no=d, reach=0.1, pair=("skin", "top"), kinds=("top", "shirt", "skin"), side=0,
+                       limb=((nb - d * 0.04, hd), 0.13)))
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    for pl in planes:
+        near = [f for f in bm.faces if (f.calc_center_median() - pl["co"]).length < pl["reach"] + 0.05]
+        geom = list({v for f in near for v in f.verts}) + list({e for f in near for e in f.edges}) + near
+        bmesh.ops.bisect_plane(bm, geom=geom, plane_co=pl["co"], plane_no=pl["no"], dist=1e-5)
+    bm.to_mesh(obj.data)
+    bm.free()
+
+    def on_limb(c, limb):
+        """within r of the limb's bones (a polyline through its joints, so a bent knee or elbow is inside it; the hem's
+        side decided by the plane)"""
+        pts, r = limb
+        for a, b in zip(pts, pts[1:]):
+            ab = b - a
+            t = max(0.0, min(1.0, (c - a).dot(ab) / max(ab.dot(ab), 1e-9)))
+            if (c - (a + ab * t)).length < r:
+                return True
+        return False
+
+    def part_of(c):
+        best, r = 1e9, "top"
+        for tree, freg in srcs:
+            hit = tree.find_nearest(c, 0.12)
+            if hit[0] is not None and hit[3] < best:
+                best, r = hit[3], freg[hit[2]]
+        for pl in planes:
+            # (Blender's x is the island's: the left side +x)
+            near = on_limb(c, pl["limb"]) if pl.get("limb") else (c - pl["co"]).length < pl["reach"]
+            if r in pl["kinds"] and near and (pl["side"] == 0 or c.x * pl["side"] > 0):
+                r = pl["pair"][0] if (c - pl["co"]).dot(pl["no"]) > 0 else pl["pair"][1]
+        return r
+    return part_of
 
 
 def hand_point(rig, sd):
@@ -765,15 +878,19 @@ def main():
         figures=figures,
         far=far,
     )
+    if RIDE:
+        header.update(morphs=[f"crank{k}" for k in range(RIDE_FRAMES)], frames=RIDE_FRAMES, bb=list(BB), crank=CRANK,
+                      source=header["source"] + "; Mallorca's cyclist (THE RIDER)")
+        header.pop("far")
     hb = json.dumps(header, separators=(",", ":")).encode()
     hb += b" " * ((4 - len(hb) % 4) % 4)
-    with open(OUT, "wb") as fh:
-        fh.write(b"HCP2")
+    with open(os.environ.get("RIDE_OUT") or OUT, "wb") as fh:
+        fh.write(b"HCR1" if RIDE else b"HCP2")
         fh.write(struct.pack("<I", len(hb)))
         fh.write(hb)
         for b in blobs:
             fh.write(b)
-    print(f"WROTE {OUT}: {len(figures)} figures, {8 + len(hb) + offset} bytes, {time.time() - t0:.0f} s")
+    print(f"WROTE {os.environ.get('RIDE_OUT') or OUT}: {len(figures)} figures, {8 + len(hb) + offset} bytes, {time.time() - t0:.0f} s")
     if SHEET:
         sheet(header, b"".join(blobs), SHEET)
 

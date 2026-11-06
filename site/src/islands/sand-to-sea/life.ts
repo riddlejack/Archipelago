@@ -21,7 +21,10 @@
 //    onto the island (the intro film's hand-over, or the island's first frame without one) down the hairpins at a
 //    cyclist's pace (to 45 km/h on the steep straights, about 16 km/h in the hairpins, freewheeling down and pedalling
 //    on the flat and the last climb at 15 to 20 km/h), about three and a half minutes to the lighthouse, where he
-//    pulls in beside the car park and stops. He leans into the bends (the lean of a turn at his speed). Once.
+//    pulls in beside the car park and stops. He leans into the bends (the lean of a turn at his speed). Once. He is
+//    one of the crowd's figures (life-rider.ts; since November 6, in place of a rider of boxes with a cube for a
+//    head): seated, the hands on the hoods, in a jersey, shorts and a helmet, his legs on the cranks by twelve frames
+//    of the rig mixed by the crank's angle, the cranks and pedals turned with them.
 //  - THE PARKED CARS: where OpenStreetMap has the parking (way 53922775, the car park, 28 places, the road's last 80 m
 //    and its spur along the house's south-west side; way 1033772604, a parking lane of 10 on the road's loop below it)
 //    and, as overflow, along the last hairpins' verges: half on the asphalt's edge and half on the verge, as cars
@@ -36,8 +39,8 @@
 // and baked into one float texture (the road's stations, and each mover's way along it four times a second); the
 // vertex stage plays it back from the clock, as the gulls do (../touches/gulls.ts): a held clock shows the same
 // moment, and each frame sends four numbers. The people's strolls and strides are worked out in the vertex stage from
-// their two ends. The cars and the cyclist about 30,000 triangles in three draws (the 34 cars 29,000 of them: a car is
-// about 860); the people in three more (THE PEOPLE).
+// their two ends. The cars and the cyclist about 32,000 triangles in four draws (the 34 cars 29,000 of them: a car is
+// about 860; the bike about 250, its rider about 2,000); the people in three more (THE PEOPLE).
 //
 // THE LOOK. Flat-shaded low-poly bodies under the island's own light (the standard material under its sun, fill and
 // dome, the cliffs' shadows on them; the cape's share of the sky and its warm bounce, as the road's), coloured per
@@ -121,7 +124,8 @@ import { touchOn } from '../touches/switch';
 import { dropSource, listening, soundSource } from '../touches/sources';
 import { capeDaylight } from './cape-ground';
 import type { RoadDoc } from './road';
-import { BIKE, BIKE_RIG, CAR, CAR_SIZE, bikeGeometry, carGeometry } from './life-models';
+import { BIKE_RIG, CAR, CAR_SIZE, bikeGeometry, carGeometry } from './life-models';
+import { RIDER_FRAMES, loadRider, type RiderLook } from './life-rider';
 import { KNEE_BEND, LEVELS, STEP, dressFolk, rigOf, standingLevel, strollingLevel, trianglesOf, type Placed, type Rig } from './life-people';
 import { loadPeople } from '../holy-cities/people';
 import plan from './lighthouse-plan.json';
@@ -177,6 +181,7 @@ const SOUND_N = 9, SOUND_K = 2;
  *  near within, mid within, low within, else far; nearer at the governor's tiers 3 and 4), and the strollers' thrown
  *  shadow's longest (m) */
 const PEOPLE_URL = `${((import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/').replace(/\/$/, '')}/_islands/sand-to-sea/people.bin`;
+const RIDER_URL = `${((import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/').replace(/\/$/, '')}/_islands/sand-to-sea/rider.bin`;
 const PEOPLE_LEVELS = [40, 140, 520], PEOPLE_LEVELS_LOW_TIER = [20, 80, 320], SHADOW_MAX = 7;
 /** the cape's share of the sky's light and its warm bounce (road.ts, cape-ground.ts) */
 const SKY_SHARE = 0.7, BOUNCE: [number, number, number] = [0.1, 0.075, 0.04];
@@ -777,6 +782,7 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
   const moving: THREE.Object3D[] = [];
   const disposers: (() => void)[] = [() => tex.dispose()];
   let triangles = 0;
+  let riderBytes = 0;
 
   // -- a car's colours by part (life-models.ts CAR; the paint from the instance): the paint, the glass, the tyres and
   // the wheel wells, the head lamps, the tail lamps, the shade, the trim, the plate, its EU strip, the hubs
@@ -916,52 +922,45 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
   }
 
   if (cyclistRow >= 0) {
-    // the cyclist: his ride from the texture, his legs on the cranks (two bones, the knee found from their lengths)
-    const base: N = bikeGeometry();
+    // the cyclist: his ride from the texture; the bike (life-models.ts) with its cranks turned, and his rider, the
+    // crowd's figure on it (life-rider.ts), his legs on the cranks by the frames in his own texture
+    const row: N = float(movers[cyclistRow].row);
+    const nS: N = float(rideN);
+    /** the bike's place and frame on the road at the ride's time, and its crank's angle */
+    const rideFrame = () => {
+      const { A, B } = moverAt(row, uRide.div(rideN * TEX_DT), nS, false);
+      const s: N = A.x, off: N = A.y, th: N = A.z, crank: N = A.w, roll: N = B.x;
+      const { p, t2, grade } = roadNode(s);
+      const { F, X, Y } = frameOn(t2, grade, th, roll);
+      const base0: N = vec3(p.x.add(t2.y.negate().mul(off)), p.y.sub(abs(off).min(2.75).mul(r.camber)).add(0.01), p.z.add(t2.x.mul(off)));
+      return { base0, F, X, Y, crank };
+    };
+    const base = bikeGeometry();
     const g = new THREE.InstancedBufferGeometry();
     for (const name of Object.keys(base.attributes)) g.setAttribute(name, base.attributes[name]);
     g.instanceCount = 1;
     const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide });
     const part: N = attribute('part', 'float') as N;
-    const colour: N = select(part.lessThan(0.5), vec3(...lin([210, 210, 214])),
-      select(part.lessThan(1.5), vec3(0.02, 0.02, 0.022),
-        select(part.lessThan(2.5), vec3(...lin([30, 110, 200])),
-          select(part.lessThan(3.5), vec3(0.015, 0.015, 0.018),
-            select(part.lessThan(4.5), vec3(...SKINS[1]),
-              select(part.lessThan(5.5), vec3(0.75, 0.75, 0.74), select(part.lessThan(6.5), vec3(0.7, 0.7, 0.7), vec3(0.008, 0.008, 0.008))))))));
+    const colour: N = select(part.lessThan(0.5), vec3(...lin([210, 210, 214])), select(part.lessThan(1.5), vec3(0.02, 0.02, 0.022), vec3(0.008, 0.008, 0.008)));
     lit(m, colour);
     m.roughnessNode = select(part.lessThan(0.5), float(0.35), float(0.8));
     m.maskNode = dissolve(uFade.mul(float(1).sub(uGone))).and(onSlab());
-    const row: N = float(movers[cyclistRow].row);
-    const nS: N = float(rideN);
-    const { A, B } = moverAt(row, uRide.div(rideN * TEX_DT), nS, false);
     placeWith(m, () => {
-      const s: N = A.x, off: N = A.y, th: N = A.z, crank: N = A.w, roll: N = B.x;
-      const { p, t2, grade } = roadNode(s);
-      const { F, X, Y } = frameOn(t2, grade, th, roll);
-      const base0: N = vec3(p.x.add(t2.y.negate().mul(off)), p.y.sub(abs(off).min(2.75).mul(r.camber)).add(0.01), p.z.add(t2.x.mul(off)));
-      // the legs, in the bike's own plane (z along, y up): hip, pedal and knee
+      const { base0, F, X, Y, crank } = rideFrame();
+      // the cranks, in the bike's own plane (z along, y up): an arm turned about the bottom bracket, a pedal carried
+      // round on its end and kept level
       const j: N = attribute('joint', 'vec4') as N;
-      const side: N = j.x, seg: N = j.y, tt: N = j.z;
+      const side: N = j.x, seg: N = j.y;
       const a: N = crank.negate().add(select(side.lessThan(0), float(Math.PI), float(0)));
-      const pedal: N = vec2(float(BIKE_RIG.bb[0]).add(cos(a).mul(BIKE_RIG.crank)), float(BIKE_RIG.bb[1]).add(sin(a).mul(BIKE_RIG.crank)));
-      const hip: N = vec2(BIKE_RIG.hip[0], BIKE_RIG.hip[1]);
-      const D: N = pedal.sub(hip);
-      const d: N = length(D).min(BIKE_RIG.thigh + BIKE_RIG.shin - 0.01);
-      const Dn: N = normalize(D);
-      const along: N = float(BIKE_RIG.thigh ** 2 - BIKE_RIG.shin ** 2).add(d.mul(d)).div(d.mul(2));
-      const up: N = sqrt(max(float(BIKE_RIG.thigh ** 2).sub(along.mul(along)), 0));
-      const knee: N = hip.add(Dn.mul(along)).add(vec2(Dn.y.negate(), Dn.x).mul(up));
-      const from: N = select(seg.lessThan(0.5), hip, knee), to: N = select(seg.lessThan(0.5), knee, pedal);
-      const dir: N = normalize(to.sub(from)), nrm: N = vec2(dir.y.negate(), dir.x);
+      const ca: N = cos(a), sa: N = sin(a);
       const v: N = positionLocal, n: N = normalLocal;
-      const legP: N = from.add(to.sub(from).mul(tt)).add(nrm.mul(v.z));
-      // (the shoe: flat on the pedal)
-      const shoeP: N = vec2(pedal.x.add(v.z), pedal.y.add(0.02));
-      const isLeg: N = seg.greaterThan(-0.5);
-      const yz: N = select(seg.greaterThan(1.5), shoeP, legP);
-      const lp: N = select(isLeg, vec3(v.x, yz.y, yz.x), v);
-      const ln: N = select(isLeg.and(seg.lessThan(1.5)), vec3(n.x, nrm.y.mul(n.z), nrm.x.mul(n.z)), n);
+      const bb: N = vec2(BIKE_RIG.bb[0], BIKE_RIG.bb[1]);
+      const isArm: N = seg.greaterThan(2.5).and(seg.lessThan(3.5)), isPed: N = seg.greaterThan(3.5);
+      const armZY: N = bb.add(vec2(ca.mul(v.z).sub(sa.mul(v.y)), sa.mul(v.z).add(ca.mul(v.y))));
+      const pedZY: N = bb.add(vec2(ca, sa).mul(BIKE_RIG.crank)).add(vec2(v.z, v.y));
+      const zy: N = select(isArm, armZY, pedZY);
+      const lp: N = select(isArm.or(isPed), vec3(v.x, zy.y, zy.x), v);
+      const ln: N = select(isArm, vec3(n.x, sa.mul(n.z).add(ca.mul(n.y)), ca.mul(n.z).sub(sa.mul(n.y))), n);
       const world: N = base0.add(X.mul(lp.x)).add(Y.mul(lp.y)).add(F.mul(lp.z));
       positionLocal.assign(nearer(world));
       normalLocal.assign(X.mul(ln.x).add(Y.mul(ln.y)).add(F.mul(ln.z)));
@@ -977,6 +976,49 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     moving.push(mesh);
     triangles += base.getAttribute('position').count / 3;
     disposers.push(() => { base.dispose(); g.dispose(); m.dispose(); });
+
+    // his rider (life-rider.ts): in the crowd's colours, a blue jersey, black shorts, white shoes and a white helmet
+    const skin = lin([224, 188, 166]).map((c, i) => c * 0.72 + lin([107, 70, 54])[i] * 0.28) as [number, number, number];
+    const look: RiderLook = {
+      jersey: lin([30, 110, 200]), shorts: [0.015, 0.015, 0.018], skin, shoes: [0.7, 0.7, 0.7], hair: lin([42, 31, 24]),
+      helmet: [0.75, 0.75, 0.74], trim: [0.03, 0.03, 0.034],
+    };
+    const rider = loadRider(RIDER_URL, look).then((rd) => {
+      const rm = new THREE.MeshStandardNodeMaterial({ roughness: 0.82, metalness: 0 });
+      lit(rm, attribute('rc', 'vec3') as N);
+      rm.aoNode = float(SKY_SHARE).mul(attribute('ro', 'float') as N);
+      rm.maskNode = dissolve(uFade.mul(float(1).sub(uGone))).and(onSlab());
+      placeWith(rm, () => {
+        const { base0, F, X, Y, crank } = rideFrame();
+        // the legs: the two frames either side of the crank's angle, mixed (the helmet, rv -1, is fixed)
+        const rv: N = attribute('rv', 'float') as N;
+        const has: N = rv.greaterThan(-0.5);
+        const col: N = max(rv, 0).add(0.25);
+        const fk: N = fract(crank.div(Math.PI * 2)).mul(RIDER_FRAMES);
+        const k0: N = floor(fk), w: N = fk.sub(k0), k1: N = k0.add(1).mod(RIDER_FRAMES);
+        const at = (k: N): N => textureLoad(rd.frames, ivec2(vec2(col, k.add(0.25))));
+        const off: N = (mix(at(k0), at(k1), w) as N).xyz;
+        const nn: N = normalize((mix(at(k0.add(RIDER_FRAMES)), at(k1.add(RIDER_FRAMES)), w) as N).xyz);
+        const lp: N = select(has, positionLocal.add(off), positionLocal);
+        const ln: N = select(has, nn, normalLocal);
+        const world: N = base0.add(X.mul(lp.x)).add(Y.mul(lp.y)).add(F.mul(lp.z));
+        positionLocal.assign(nearer(world));
+        normalLocal.assign(X.mul(ln.x).add(Y.mul(ln.y)).add(F.mul(ln.z)));
+      });
+      const rmesh = new THREE.Mesh(rd.geometry, rm);
+      rmesh.name = 'cape life: the cyclist\'s rider';
+      rm.name = rmesh.name;
+      rmesh.frustumCulled = false;
+      rmesh.castShadow = false;
+      rmesh.receiveShadow = true;
+      rmesh.renderOrder = ctx.order.ground;
+      ctx.world.add(rmesh);
+      moving.push(rmesh);
+      triangles += rd.triangles;
+      riderBytes = rd.bytes;
+      disposers.push(() => { ctx.world.remove(rmesh); rd.geometry.dispose(); rd.frames.dispose(); rm.dispose(); });
+    }).catch((e) => console.warn('cape life: the rider did not load', e));
+    ctx.hold(rider);
   }
 
   // -- the people (THE PEOPLE): the crowd's figures, fetched; dressed and baked the moment they arrive, before the reveal
@@ -1424,7 +1466,7 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
       buildMs: Math.round(buildMs * 10) / 10, ms: { trips: Math.round(tTrips - t0), slots: Math.round(tSlots - tTrips), people: Math.round(tPeople - tSlots), drawing: Math.round(buildMs - (tPeople - t0)) }, passed,
       triangles, draws: meshes.length + people$.draws,
       movingCars: carMovers.length, parked: parked.length, people: folk.length, strolling: folk.filter((p) => p.walk).length,
-      placedAt, figures: { triangles: people$.triangles, level: people$.level, draws: people$.draws, ms: Math.round(people$.ms * 10) / 10, bytes: people$.bytes },
+      placedAt, figures: { triangles: people$.triangles, level: people$.level, draws: people$.draws, ms: Math.round(people$.ms * 10) / 10, bytes: people$.bytes }, rider: { bytes: riderBytes, frames: RIDER_FRAMES },
       cycle: CYCLE, rideSeconds: Math.round(rideSecs), started: startT, underFilm, fade: uFade.value, lifeT: lifeNow, lastT,
       lags: [...lag].map((x) => Math.round(x * 10) / 10), rideLag: Math.round(rideLag * 10) / 10, heldSeconds: Math.round(held),
       cyclist: rideT ? { ...rideState(), at: (() => { const out = [0, 0, 0]; const c = rideState(); placeOf(c.s, c.off, out); return out; })() } : null,
