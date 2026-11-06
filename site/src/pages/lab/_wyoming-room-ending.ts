@@ -318,13 +318,15 @@ export function mountEnding(api: EndingApi) {
     holdY = lastTop();
     window.scrollTo(0, holdY);
     st.phase = 'back';
-    if (st.film && film?.canBack()) await film.back((page) => { if (id === run) root.dataset.wyEnding = page ? 'page' : 'on'; });
+    if (st.film && film?.canBack()) await film.back(pageInk);
     else if (!st.film) await tiltBack(id);
     st.backs++;
     if (id === run) await away(++run);
     holdOff();
     turning = false;
   };
+  /** (the hand-over) the rail's ink by whose picture is under it, while the ending is up (put away: '') */
+  const pageInk = (page: boolean): void => { if (root.dataset.wyEnding) root.dataset.wyEnding = page ? 'page' : 'on'; };
   /** (wyend) `cut`: its last frame at once (reduced motion, or laid as the page comes up onto it); `held`: the hold is on */
   const playFilm = async (cut = reduced, held = false): Promise<void> => {
     const f = film as EndFilm;
@@ -342,7 +344,7 @@ export function mountEnding(api: EndingApi) {
     if (held) holdFrom(performance.now());
     // (the hand-over) while the page's own picture lies over the film, the rail's ink is the page's ('page': not the
     // ending's for _page.ts footInk), and the ending's from when it is half gone
-    const run2 = cut ? Promise.resolve() : f.play((page) => { if (id === run) root.dataset.wyEnding = page ? 'page' : 'on'; });
+    const run2 = cut ? Promise.resolve() : f.play(pageInk);
     void fade.finished.catch(() => undefined);
     await run2;
     if (id === run && st.phase === 'up') { st.phase = 'held'; st.v = 0; }
