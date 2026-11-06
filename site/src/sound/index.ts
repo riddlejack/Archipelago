@@ -101,15 +101,36 @@ export function startSound(page: string, make: SceneMaker): SoundController {
       const c = ctx;
       // running: the master comes up, at once when a touch is waiting (else the stone that started it plays under the
       // fade), and the waiting cues play
-      c.addEventListener('statechange', () => { if (c.state === 'running') { ramp(queued.length ? 0.015 : FADE); flush(); } });
+      c.addEventListener('statechange', () => { if (c.state === 'running') { clearTimeout(retry); ramp(queued.length ? 0.015 : FADE); flush(); } });
       mix = createMix(ctx, 'open', 0);
       scene = make(mix, env);
       for (const [k, v] of pending) scene.set?.(k, v);
       pending.clear();
     }
-    if (ctx.state === 'suspended' && wanted && focused) void ctx.resume().catch(() => {});
+    if (ctx.state === 'suspended' && wanted && focused) wake();
     ramp();
   };
+
+  /** Resume the context, and if it is still suspended a second later, try again, every second while the visitor wants
+   *  it on, the window has its focus and no trip is under way (bead site-fqa8). A resume made outside a gesture (the
+   *  focus coming back, the page made at idle) can fail or be lost: under load on November 6 the window's focus came
+   *  back, the context's resume() came to nothing and it stayed suspended, the room silent, until the next click. A
+   *  page the visitor has not acted on yet is left to its first click (unlock, below): the browser lets it run only
+   *  then, so trying again before is no use. */
+  let retry = 0;
+  const wake = () => {
+    clearTimeout(retry);
+    if (!ctx || ctx.state !== 'suspended' || !wanted || !focused || tripping) return;
+    void ctx.resume().catch(() => {});
+    if (!activated()) return;
+    retry = window.setTimeout(() => {
+      if (!ctx || ctx.state !== 'suspended' || !wanted || !focused || tripping) return;
+      retries++;
+      wake();
+    }, 1000);
+  };
+  let retries = 0;
+  const activated = () => (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation?.hasBeenActive ?? true;
 
   // the browsers' rule: a context runs once the visitor has clicked, pressed a key or tapped, on this page or (Chrome)
   // on the page of this site they came from. Made or resumed inside such a gesture, it starts at once.
@@ -159,7 +180,7 @@ export function startSound(page: string, make: SceneMaker): SoundController {
     focused = document.hasFocus() && document.visibilityState === 'visible';
     if (was === focused || !ctx) return;
     trip?.level(wanted && focused ? 1 : 0);
-    if (focused && wanted) { void ctx.resume().catch(() => {}); ramp(); }
+    if (focused && wanted) { wake(); ramp(); }
     else {
       ramp();
       const c = ctx;
@@ -228,6 +249,7 @@ export function startSound(page: string, make: SceneMaker): SoundController {
     tripping = false;
     trip?.stop();
     trip = null;
+    if (ctx?.state === 'suspended' && wanted && focused) wake();
     ramp();
   }
   if (page !== 'islands') {
@@ -265,7 +287,7 @@ export function startSound(page: string, make: SceneMaker): SoundController {
     get on() { return wanted; },
   };
   (window as unknown as { __sound: unknown }).__sound = {
-    state: () => ({ page, wanted, focused, ctx: ctx?.state ?? null, time: ctx?.currentTime ?? 0, cues, queued: queued.length, tripping, master: mix ? mix.master.gain.value : null }),
+    state: () => ({ page, wanted, focused, ctx: ctx?.state ?? null, time: ctx?.currentTime ?? 0, cues, queued: queued.length, tripping, master: mix ? mix.master.gain.value : null, retries }),
     mix: () => mix,
   };
   return api;
