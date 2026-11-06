@@ -23,8 +23,10 @@
 // that is where the ground under the words reaches relative luminance 0.2, between the dark ink's 4.5:1 floor, 0.24,
 // and the light's, 0.17). ?wyedge=old: no edge (the straight line, as before).
 
-/** the page's plain olive (_Wyoming.astro, html and body) */
-const OLIVE: [number, number, number] = [111, 106, 85];
+import { frameRGB } from './_ink';
+
+/** the page's plain ground, the frame's colour (_Wyoming.astro --wy-frame, html and body; it was the olive) */
+const OLIVE: [number, number, number] = typeof document === 'undefined' ? [96, 110, 87] : frameRGB();
 /** the share of the rail's words' column the olive must cover before its lines take the light ink */
 const OLIVE_INK = 0.7;
 /** (site-cta) how far past the ground's foot the canvas's olive reaches, CSS px */

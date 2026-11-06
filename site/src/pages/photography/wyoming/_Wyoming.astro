@@ -68,6 +68,8 @@ const hours = Object.fromEntries(
     <link rel="expect" href="#arrival-ready" blocking="render" />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content={ground.dayHex} />
+    {/* (site-z6x7) the frame's colour, chosen before the first paint: ?wyframe=blue|green|olive (sage by default) */}
+    <script is:inline>(() => { const v = new URLSearchParams(location.search).get('wyframe'); if (v) document.documentElement.dataset.wyframe = v; })();</script>
     <title>{title}</title>
   </head>
   <body>
@@ -145,22 +147,40 @@ const hours = Object.fromEntries(
   }
   /* The ground is a picture the page carries: nothing flat behind the room but this, seen only where a strip is not
      yet drawn. The hold needs scrolls by script to land at once (the shell's smooth scrolling is for anchors). */
+  /* (site-z6x7, November 6, 2026) THE FRAME'S COLOUR: the rail and the bar on the first screen, the page's plain ground
+     at its foot and under the colophon. His "I also don't love the color, like the brown taupe color at the top. You
+     know, like in the navigation bar. ... Maybe like a blue or a green or like a sage green could be good." Each keeps
+     the rail's light inks at 4.5:1 or more (relative luminance at most 0.148; the olive was 0.143):
+     sage (the default) #606e57, the sagebrush's grey-green in shade, 0.143; blue #50677a, the river's slate under
+     cloud, 0.128; green #4f6249, the lodgepoles' dark green, 0.109; olive #6f6a55, as before. ?wyframe=blue|green|olive */
+  html {
+    --wy-frame: #606e57;
+  }
+  html[data-wyframe='blue'] {
+    --wy-frame: #50677a;
+  }
+  html[data-wyframe='green'] {
+    --wy-frame: #4f6249;
+  }
+  html[data-wyframe='olive'] {
+    --wy-frame: #6f6a55;
+  }
   html {
     -webkit-text-size-adjust: 100%;
-    background-color: #6f6a55 !important;
+    background-color: var(--wy-frame) !important;
     scroll-behavior: auto !important;
     overscroll-behavior: none;
   }
   body {
     position: relative;
-    background: #6f6a55;
+    background: var(--wy-frame);
   }
   /* (!important: in a built page the shell's own rule for .room comes later at the same weight) */
   .room[data-room='wyoming'] {
     background: transparent !important;
     /* the band's ground and inks (components/SiteBar.astro): the page's plain olive, which the band stands on at the
        top (#wy-railground), and the rail's light inks there (_ink.ts LIGHT) */
-    --room-band-ground: #6f6a55 !important;
+    --room-band-ground: var(--wy-frame) !important;
     --room-band-ink: #fdfbf3 !important;
     --room-band-ink-2: #f1ede0 !important;
   }
@@ -203,9 +223,9 @@ const hours = Object.fromEntries(
     width: 100%;
     height: 100vh;
     background:
-      linear-gradient(#6f6a55, #6f6a55) 0 0 / var(--wy-rail, 0px) 100% no-repeat,
-      linear-gradient(#6f6a55, #6f6a55) 0 0 / 100% var(--wy-bar, 56px) no-repeat,
-      linear-gradient(#6f6a55, #6f6a55) 100% 0 / var(--wy-gap, 0px) 100% no-repeat;
+      linear-gradient(var(--wy-frame), var(--wy-frame)) 0 0 / var(--wy-rail, 0px) 100% no-repeat,
+      linear-gradient(var(--wy-frame), var(--wy-frame)) 0 0 / 100% var(--wy-bar, 56px) no-repeat,
+      linear-gradient(var(--wy-frame), var(--wy-frame)) 100% 0 / var(--wy-gap, 0px) 100% no-repeat;
     pointer-events: none;
     z-index: 0;
   }
@@ -273,12 +293,31 @@ const hours = Object.fromEntries(
       --ink: #fdfbf3;
       --ink-muted: #f1ede0;
       --accent: #fbf3d6;
+      --wy-halo: rgb(13 21 25 / 0.94);
     }
     /* the chapter card the same, with the breath of a veil toward that ink, until _ink.ts gives it the rail's choice */
     .room[data-room='wyoming'] .chapters {
       --ink: #fdfbf3;
       --ink-muted: #f1ede0;
       --accent: #fbf3d6;
+      --wy-halo: rgb(13 21 25 / 0.94);
+    }
+    /* (site-gi44, November 6, 2026) THE HALO, in place of the air's paler column ("There shouldn't be this bar
+       separating it off"): while the rail's block stands over the river (_page.ts sets data-wy-halo on the rail and the
+       card), a ring of the ink's halo tone (_ink.ts: the river's blue-black round the light ink, the bar's pale stone
+       round the dark) lies close round every letter and every stroke of the sun's path, as a map's labels have over its
+       imagery: on the water it is the water's own tone, on the bar's stones it is what the words stand on. No box: the
+       ring follows the glyphs, 1 to 4 px, with a breath to 9 px. The card's frost and veil are off there (cardOnOlive). */
+    .room[data-room='wyoming'] :is(.rail, .chapters)[data-wy-halo],
+    .room[data-room='wyoming'] :is(.rail, .chapters)[data-wy-halo] :not(svg, svg *) {
+      text-shadow: 0 0 1px var(--wy-halo), 0 0 2px var(--wy-halo), 0 0 2px var(--wy-halo), 0 0 4px var(--wy-halo), 0 0 9px color-mix(in srgb, var(--wy-halo) 45%, transparent) !important;
+    }
+    /* (?railhalo=ground) each line its own ink: the title too (it takes the rail's colour, not its --ink, otherwise) */
+    .room[data-room='wyoming'] .rail[data-wy-halo='ground'] h1 {
+      color: var(--ink);
+    }
+    .room[data-room='wyoming'] .rail[data-wy-halo] svg {
+      filter: drop-shadow(0 0 0.75px var(--wy-halo)) drop-shadow(0 0 1.5px var(--wy-halo)) drop-shadow(0 0 4px color-mix(in srgb, var(--wy-halo) 50%, transparent));
     }
     html .room[data-room='wyoming'] .chapters:not([data-names]) {
       background: color-mix(in oklab, #000 8%, transparent);
@@ -376,31 +415,41 @@ const hours = Object.fromEntries(
      each toy is, never fixed to the window (N5:47), no box, no shade: an ink from the ground under the words (_page.ts).
      The caterpillar's line at his strip's upper left (lab/_wyoming-caterpillar.ts), the light ink until the ground
      under it is measured; the fire's under its ring, on the clearing's sunlit bare ground, in the dark ink. */
-  /* At 24 px, large text, so 3:1 is the bar on the painted ground (_page.ts measures it), as for the ride's title; his
-     two sentences on two lines. */
+  /* (site-ra46, November 6, 2026) His "I also don't like the look of this text right now. It's too big. ... Also, the
+     white is kind of jarring because the text on the left side is black." (shot 13). Both cues at 17 px (the rail's
+     captions are 15 to 16 px; 24 px stood out as a heading), in the rail's dark ink, with its pale halo where the
+     ground under the words is the bush's shade (_page.ts cueInk); his two sentences still on two lines.
+     ?wycue=old: 24 px, the lighter or darker ink, as before. */
   .room[data-room='wyoming'] .wy-cat__title[data-line] {
     color: #fdfbf3;
   }
   .room[data-room='wyoming'] .wy-cat__title[data-line] .wy-cat__say {
-    font: 400 24px/1.25 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
-    letter-spacing: -0.005em;
+    font: 400 17px/1.4 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
+    letter-spacing: 0;
     white-space: pre-line;
+  }
+  html[data-wycue='old'] .room[data-room='wyoming'] :is(.wy-cat__title[data-line] .wy-cat__say, .wy-open__call) {
+    font-size: 24px;
+    line-height: 1.25;
   }
   @media (max-width: 959px) {
     .room[data-room='wyoming'] .wy-cat__title[data-line] .wy-cat__say {
-      font-size: 20px;
+      font-size: 16px;
     }
   }
   .room[data-room='wyoming'] .wy-cat__title[data-line][data-wy-ink='dark'] {
     color: #0b0c08;
+  }
+  .room[data-room='wyoming'] .wy-cat__title[data-line][data-wy-halo] {
+    text-shadow: 0 0 1px rgb(238 234 222 / 0.94), 0 0 2px rgb(238 234 222 / 0.94), 0 0 2px rgb(238 234 222 / 0.94), 0 0 4px rgb(238 234 222 / 0.94), 0 0 9px rgb(238 234 222 / 0.42);
   }
   .room[data-room='wyoming'] .wy-open__call {
     display: none;
     position: absolute;
     margin: 0;
     transform: translateX(-50%);
-    font: 400 24px/1.25 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
-    letter-spacing: -0.005em;
+    font: 400 17px/1.4 var(--serif, ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif);
+    letter-spacing: 0;
     white-space: nowrap;
     color: #0b0c08;
     pointer-events: none;

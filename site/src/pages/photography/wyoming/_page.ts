@@ -20,7 +20,7 @@ import { createCaterpillar } from '../../lab/_wyoming-caterpillar';
 import { NO_WEBGPU, roomGpu, roomGpuAnswer, startRoom } from '../../lab/_wyoming-room';
 import { mountFilm } from '../../lab/_wyoming-room-film';
 import { setEvening } from '../../lab/_wyoming-room-night';
-import { createInks, DARK, LIGHT, lum, measure } from './_ink';
+import { createInks, DARK, frameRGB, LIGHT, lum, measure } from './_ink';
 import { mountEdge } from './_edge';
 import { mountAir, type Air } from './_air';
 import { BEND_POSE } from '../../../islands/wyoming/bend';
@@ -145,6 +145,7 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
   const cover = document.getElementById('cover') as HTMLImageElement | null;
   const figure = cover?.closest<HTMLElement>('figure') ?? null;
   const rail = root.querySelector<HTMLElement>('.rail');
+  if (q.get('wycue') === 'old') document.documentElement.dataset.wycue = 'old';
   const scroll = root.querySelector<HTMLElement>('.scroll');
   if (!cover || !scroll) return;
   const desktop = matchMedia('(min-width: 960px)').matches;
@@ -185,7 +186,8 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
   const GROW = 500, EASE = 'cubic-bezier(0.45, 0, 0.2, 1)';
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   // the rail's ground under its words on the first screen: the plain tone (rgb(111, 106, 85)), then the photograph
-  const plain = { top: 0, h: window.innerHeight, lo: 0.143, hi: 0.143, sl: 1, sd: 0, mean: [111, 106, 85] as [number, number, number] };
+  const frame = frameRGB(), frameY = lum(frame[0], frame[1], frame[2]);
+  const plain = { top: 0, h: window.innerHeight, lo: frameY, hi: frameY, sl: 1, sd: 0, mean: frame };
   const coverBand = (full: boolean): void => {
     if (!inks) return;
     if (!full || !cover.naturalWidth) return inks.setCover(plain);
@@ -302,7 +304,12 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
       let lo = 1, hi = 0;
       for (const [l, u] of seen.values()) { lo = Math.min(lo, l); hi = Math.max(hi, u); }
       const light = (LIGHT.y + 0.05) / (hi + 0.05), dark = (lo + 0.05) / (DARK.y + 0.05);
-      el.dataset.wyInk = dark > light ? 'dark' : 'light';
+      // (site-ra46, November 6, 2026) his "the white is kind of jarring because the text on the left side is black"
+      // (shot 13): the cue takes the rail's dark ink always, and where the ground under it is too dark for that ink
+      // alone (under 4.5:1 on 97% of its pixels: the bush's shade), the dark ink's pale halo (_ink.ts DARK.halo), as the
+      // rail's lines have over the river. ?wycue=old: the lighter or darker of the two inks, at 24 px, as before.
+      if (q.get('wycue') === 'old') el.dataset.wyInk = dark > light ? 'dark' : 'light';
+      else { el.dataset.wyInk = 'dark'; if (dark < 4.5) el.dataset.wyHalo = ''; else delete el.dataset.wyHalo; }
       Object.assign(window as unknown as Record<string, unknown>, { __wyCues: cueEls.map((e) => ({ ink: e.dataset.wyInk ?? '', text: e.textContent?.slice(0, 40) })), __wyCueKeeps: { light: +light.toFixed(2), dark: +dark.toFixed(2) } });
     }
   };
@@ -438,8 +445,21 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
       // column first wets (less AIR_LEAD) to just past its last wet row (the earliest and the latest across the column,
       // the waterline runs obliquely), and every line over it takes the dark ink (a point under the air does not
       // count as water, below). ?railair=0: none, as before.
+      // (site-gi44, November 6, 2026) NO AIR BY DEFAULT. His review of the air: "the left side of the bar is a lighter
+      // color. And that even also happens during the river transition and on the actual river, which we need to fix.
+      // We need it to just be in front of the water. There shouldn't be this bar separating it off." (2026-11-06-
+      // morning-review, shots 11 and 12). So the rail's words stand straight on the water, and hold by their ink and a
+      // halo instead: over the river's span (where the air was) every line takes the light ink, as on the cover's
+      // olive just above, ringed close by the river's deep blue-black (_ink.ts LIGHT.halo; _Wyoming.astro
+      // [data-wy-halo]), as a map's labels stand on its imagery: on the water the ring is the water's own tone and
+      // hardly shows, on the bar's pale stones it is what the words stand on. One ink for the whole block, so no line
+      // turns black beside a white one (his N42: "the white is kind of jarring because the text on the left side is
+      // black"). ?railhalo=ground: each line the ink of what is under it (light on the water, dark on the bar and the
+      // bank), its halo the opposite tone; ?railhalo=0: neither, as before the air; ?railair=1: the air, as this morning.
+      const haloMode = q.get('railair') === '1' ? '0' : (q.get('railhalo') ?? 'map');
       let air: Air | null = null;
-      if (q.get('railair') !== '0' && root.parentElement) {
+      let span: { from: number; to: number } | null = null;
+      if (root.parentElement && (q.get('railair') === '1' || haloMode !== '0')) {
         let y0 = Infinity, y1 = -Infinity;
         for (let i = 0; i <= 6; i++) {
           const x = words.left + ((words.right - words.left) * i) / 6;
@@ -449,10 +469,29 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
         }
         if (Number.isFinite(y0) && Number.isFinite(y1) && y1 > y0) {
           const n = (k: string, d: number): number => (q.has(k) && Number.isFinite(Number(q.get(k))) ? Number(q.get(k)) : d);
-          air = mountAir({ from: Math.max(0, y0 - n('railairLead', AIR_LEAD)), to: y1 + AIR_PAST, right: railW, parent: root.parentElement, before: root, blur: n('railairBlur', AIR_BLUR), veil: n('railairVeil', AIR_VEIL) });
-          Object.assign(window as unknown as Record<string, unknown>, { __wyAir: { top: air.top, full: air.full, end: air.end, foot: air.foot } });
+          span = { from: Math.max(0, y0 - n('railairLead', AIR_LEAD)), to: y1 + AIR_PAST };
+          if (q.get('railair') === '1') {
+            air = mountAir({ from: span.from, to: span.to, right: railW, parent: root.parentElement, before: root, blur: n('railairBlur', AIR_BLUR), veil: n('railairVeil', AIR_VEIL) });
+            Object.assign(window as unknown as Record<string, unknown>, { __wyAir: { top: air.top, full: air.full, end: air.end, foot: air.foot } });
+          }
+          Object.assign(window as unknown as Record<string, unknown>, { __wyHaloSpan: { ...span, mode: haloMode } });
         }
       }
+      // the halo is on while any of the block stands over the river's span (document y), the card with it: and the
+      // card's frost and veil go there, as on the plain olive (cardOnOlive), since over the water they made a paler box
+      let haloOn = false;
+      const setHalo = (on: boolean): void => {
+        if (on === haloOn) return;
+        haloOn = on;
+        for (const el of [rail, card]) if (el) { if (on) el.dataset.wyHalo = haloMode; else delete el.dataset.wyHalo; }
+        cardOnOlive('river', on);
+      };
+      // any: some of the rail's column (its wordmark to its card) stands over the span; mid: the block's middle does
+      const overSpan = (b: { y: number; h: number }): { any: boolean; mid: boolean } => {
+        if (!span) return { any: false, mid: false };
+        const m = window.scrollY + b.y + b.h / 2;
+        return { any: window.scrollY < span.to && window.scrollY + window.innerHeight > span.from, mid: m >= span.from && m <= span.to };
+      };
       const lay = (): void => {
         if (q.get('calm') !== '1') return;
         if (window.scrollY > riverEnd) return;
@@ -474,14 +513,14 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
       const lines = (): HTMLElement[] => [...(inner as HTMLElement).querySelectorAll<HTMLElement>('h1, p, li, summary, .wy-rail__day')];
       let own: HTMLElement[] = [];
       const perLine = (mixed: boolean): void => {
-        for (const e of own) { e.style.removeProperty('--ink'); e.style.removeProperty('--ink-muted'); e.style.removeProperty('--accent'); }
+        for (const e of own) { e.style.removeProperty('--ink'); e.style.removeProperty('--ink-muted'); e.style.removeProperty('--accent'); e.style.removeProperty('--wy-halo'); }
         own = [];
         if (!mixed) return;
         for (const e of lines()) {
           const r = e.getBoundingClientRect();
           if (r.width <= 0 || r.height <= 0) continue;
           const k = wetShare(r.left, r.top, r.width, r.height) >= 0.5 ? LIGHT : DARK;
-          e.style.setProperty('--ink', k.ink); e.style.setProperty('--ink-muted', k.muted); e.style.setProperty('--accent', k.accent);
+          e.style.setProperty('--ink', k.ink); e.style.setProperty('--ink-muted', k.muted); e.style.setProperty('--accent', k.accent); e.style.setProperty('--wy-halo', k.halo);
           own.push(e);
         }
       };
@@ -494,11 +533,11 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
       const names = [...document.querySelectorAll<HTMLElement>('.chapters__link')];
       const card = document.querySelector<HTMLElement>('[data-chapter-rail]');
       let named = false;
-      const nameInks = (blockWet: number): void => {
-        const ws = names.map((a) => { const r = a.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? wetShare(r.left, r.top, r.width, r.height, NAME_DEEP) : 0; });
+      const nameInks = (blockWet: number, force?: 'light' | 'dark'): void => {
+        const ws = names.map((a) => { if (force) return force === 'light' ? 1 : 0; const r = a.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? wetShare(r.left, r.top, r.width, r.height, NAME_DEEP) : 0; });
         if (blockWet <= 0 && !ws.some((w) => w > 0)) {
           if (named) {
-            for (const a of names) { a.style.removeProperty('--ink'); a.style.removeProperty('--ink-muted'); a.style.removeProperty('--accent'); delete a.dataset.nameInk; }
+            for (const a of names) { a.style.removeProperty('--ink'); a.style.removeProperty('--ink-muted'); a.style.removeProperty('--accent'); a.style.removeProperty('--wy-halo'); delete a.dataset.nameInk; }
             if (card && rail?.dataset.wyInk) card.dataset.names = rail.dataset.wyInk;
           }
           named = false;
@@ -508,7 +547,7 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
         names.forEach((a, i) => {
           const light = ws[i] >= 0.5;
           const k = light ? LIGHT : DARK;
-          a.style.setProperty('--ink', k.ink); a.style.setProperty('--ink-muted', k.muted); a.style.setProperty('--accent', k.accent);
+          a.style.setProperty('--ink', k.ink); a.style.setProperty('--ink-muted', k.muted); a.style.setProperty('--accent', k.accent); a.style.setProperty('--wy-halo', k.halo);
           a.dataset.nameInk = '';
           sides.add(light ? 'light' : 'dark');
         });
@@ -518,7 +557,13 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
       };
       inks.setWater(() => {
         const b = block();
-        if (!b) return null;
+        if (!b) { setHalo(false); return null; }
+        const at = overSpan(b);
+        setHalo(at.any);
+        // (site-gi44) the map's halo: one ink for the rail and the card's names while the column is over the river's
+        // span: the light while the block's middle is over it, then the dark (the trail's), each ringed by its halo,
+        // so a line still over the water or the stones holds by its ring and no line differs from the next
+        if (haloMode === 'map' && at.any) { perLine(false); nameInks(1, at.mid ? 'light' : 'dark'); return at.mid ? 1 : 0; }
         const wet = wetShare(b.x, b.y, b.w, b.h);
         perLine(wet > 0 && wet < 1);
         nameInks(wet);
