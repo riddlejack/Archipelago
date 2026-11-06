@@ -129,7 +129,7 @@ import { AXIS_BEARING, SLAB, site } from './frame';
 import { buildFronds } from './fronds';
 import { Mesh, box, lathe, type V3 } from './geom';
 import { PLATFORM, groundY, standY } from './levels';
-import { ALTAR_A, TV_CAMERAS, dressClear, roofSeats } from './square-dress';
+import { ALTAR_A, TV_CAMERAS, crowdClear, roofSeats } from './square-dress';
 import { OVAL } from './published';
 import { FOUNTAINS } from './square';
 import { MAP_BOLLARDS, MAP_LAMPS } from './square-map';
@@ -515,13 +515,14 @@ export function layout(people = 0, seed = 413): { who: Who[]; seats: number; sea
     who.push(dress({ a, s, y: groundY(a, s), yaw, pose: 0 }));
     standing++;
   }
-  // the dressing on the paving, the scaffold and the screens' frames (square-dress.ts DRESS_CLEAR): the seats and the
+  // the dressing on the paving, the scaffold, the screens' frames, the olives' planters and the barriers' lines
+  // (square-dress.ts DRESS_CLEAR, crowdClear): the seats and the
   // people that fall in it are left out once every lot is drawn (`gone`), not passed over as the lots are drawn, so all
   // the others sit and stand and are dressed as before it (the islands' films hold that crowd: passed over in the draw,
   // the whole square's crowd was dealt again and jumped at the film's hand-over, orchestrator-5's gate, November 6)
   let goneSeats = 0;
   for (const w of who) {
-    if (dressClear(w.a, w.s, w.pose === 0 ? 0.35 : 0.45)) continue;
+    if (crowdClear(w.a, w.s, w.pose === 0 ? 0.35 : 0.45)) continue;
     w.gone = true;
     if (w.pose !== 0) goneSeats++;
     if (w.pose === 1) seated--;

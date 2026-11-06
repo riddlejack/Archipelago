@@ -134,22 +134,54 @@ export function roofSeats(): { a: number; s: number; y: number; taken: boolean }
  *  roof. ESTIMATED: all of it (a common TV riser, 1.6 m square and 1.2 m high). */
 export const ROOF_RISER = { a: -142, s: corridorNorth(-142).inner - 1.1, half: 0.8, deck: 1.2 } as const;
 
+/** The olive trees' stone planters, 1.7 m square (addSquareDress): by Peter and Paul at the foot of the steps, and round
+ *  the obelisk, 16 m out; (along, south, yaw degrees). */
+export const OLIVE_PLANTERS: readonly [number, number, number][] = [
+  ...([[-123.0, 27.5], [-123.0, 38.6], [-123.0, -27.5], [-123.0, -38.6]] as [number, number][]),
+  ...[45, 135, 225, 315].map((deg) => [16 * Math.cos(deg * RAD), 16 * Math.sin(deg * RAD)] as [number, number]),
+].map(([a, s], k) => [a, s, k * 37] as [number, number, number]);
+
 /** Where the crowd keeps clear of the dressing on the paving (probe-crowd.ts): oriented rectangles, site metres, about
  *  a centre (a, s) turned `yaw` degrees as `at` turns things, half-sizes `hx` (the local x, north at yaw 0) and `hz`
- *  (east). The scaffold's 3 by 3 m (with its tubes' feet), and each screen's frame on its legs. */
+ *  (east). The scaffold's 3 by 3 m (with its tubes' feet), each screen's frame on its legs, and the olives' stone
+ *  planters (OLIVE_PLANTERS: four of them stood among the first rows of seats, the chairs and their sitters sunk in the
+ *  boxes; the proxy's walk of f47b2af4, November 6). */
 export const DRESS_CLEAR: readonly { a: number; s: number; yaw: number; hx: number; hz: number }[] = [
   { a: -125 + 1.5, s: -40 - 1.5, yaw: 0, hx: 1.75, hz: 1.75 },
   ...SCREENS.map((sc) => ({ a: sc.a, s: sc.s, yaw: sc.turn, hx: 4.95, hz: 0.6 })),
+  ...OLIVE_PLANTERS.map(([a, s, yaw]) => ({ a, s, yaw, hx: 0.85, hz: 0.85 })),
 ];
-/** Whether the paving point (a, s) is clear of the dressing by `pad` metres. */
-export function dressClear(a: number, s: number, pad: number): boolean {
-  for (const r of DRESS_CLEAR) {
+/** THE BARRIERS' LINES (crowd barriers: barrier(), set down in addSquareDress): both sides of the central aisle, and
+ *  across the foot of the steps, as rectangles like DRESS_CLEAR's over each line's panels and their feet (0.32 m either
+ *  side). The crowd keeps clear of them by less than of the dressing (crowdClear). Until November 6 the steps' line
+ *  stood 1.6 m off the steps' foot, through the first row (the proxy's walk: shins through the X panels, a man astride
+ *  a rail); now 0.6 m off it, between the steps and the first row's feet. ESTIMATED: both lines' places. */
+export const AISLE_BARRIER_S = 3.7;
+export const STEPS_BARRIER_A = PLATFORM.east + 0.6;
+// (the lines' ends: the aisle's last panel ends 4.5 m off the steps' foot, the steps' line 53 m out)
+const AISLE_BARRIER_A: [number, number] = [PLATFORM.east + 4.5, -28];
+const STEPS_BARRIER_S: [number, number] = [3.7, 53];
+const BARRIER_CLEAR: readonly { a: number; s: number; yaw: number; hx: number; hz: number }[] = [-1, 1].flatMap((sg) => [
+  { a: STEPS_BARRIER_A, s: (sg * (STEPS_BARRIER_S[0] + STEPS_BARRIER_S[1])) / 2, yaw: 0, hx: (STEPS_BARRIER_S[1] - STEPS_BARRIER_S[0]) / 2, hz: 0.32 },
+]);
+const inRects = (rects: readonly { a: number; s: number; yaw: number; hx: number; hz: number }[], a: number, s: number, pad: number): boolean => {
+  for (const r of rects) {
     // the point in the piece's own frame: world x is X0 - s, z is a + Z0, so the offset is (r.s - s, a - r.a)
     const wx = r.s - s, wz = a - r.a, c = Math.cos(r.yaw * RAD), sn = Math.sin(r.yaw * RAD);
     const lx = wx * c - wz * sn, lz = wx * sn + wz * c;
-    if (Math.abs(lx) < r.hx + pad && Math.abs(lz) < r.hz + pad) return false;
+    if (Math.abs(lx) < r.hx + pad && Math.abs(lz) < r.hz + pad) return true;
   }
-  return true;
+  return false;
+};
+/** Whether a person (or a seat) at (a, s) keeps clear of the dressing by `pad` metres and of the barriers' lines by
+ *  BARRIER_PAD (probe-crowd.ts: those that do not are left out once every lot is drawn). */
+const BARRIER_PAD = 0.22;
+export function crowdClear(a: number, s: number, pad: number): boolean {
+  return dressClear(a, s, pad) && !inRects(BARRIER_CLEAR, a, s, Math.min(pad, BARRIER_PAD));
+}
+/** Whether the paving point (a, s) is clear of the dressing by `pad` metres. */
+export function dressClear(a: number, s: number, pad: number): boolean {
+  return !inRects(DRESS_CLEAR, a, s, pad);
 }
 
 /** THE TV CAMERAS (November 6, the screens' broadcast: broadcast.ts). At a papal Mass the giant screens carry the
@@ -503,11 +535,9 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
     stand('shrub', AA - 0.3, AS + sg * 1.55, st(AA - 0.3, AS + sg * 1.55), 0.95, 2 + sg);
   }
   // olive trees by Peter and Paul at the foot of the steps, and round the obelisk, each in its stone planter
-  const olives: [number, number][] = [[-123.0, 27.5], [-123.0, 38.6], [-123.0, -27.5], [-123.0, -38.6]];
-  for (const deg of [45, 135, 225, 315]) olives.push([16 * Math.cos(deg * RAD), 16 * Math.sin(deg * RAD)]);
-  olives.forEach(([a, s], k) => {
+  OLIVE_PLANTERS.forEach(([a, s, yaw], k) => {
     const y = g(a, s);
-    put(part('planter'), box(-0.85, 0, -0.85, 0.85, 0.75, 0.85), at(a, s, y, k * 37));
+    put(part('planter'), box(-0.85, 0, -0.85, 0.85, 0.75, 0.85), at(a, s, y, yaw));
     stand('olive', a, s, y + 0.62, 5.2 + 0.25 * (k % 3), k * 0.65);
   });
   // the red hanging from the central loggia's balcony rail (facade.ts: 18.45 m, its balcony 1.2 m out), 4.1 by 6.2 m,
@@ -517,15 +547,17 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
 
   // the barriers: both sides of the central aisle from the obelisk's ring to the steps, and across the foot of the steps
   const panel = barrier();
-  for (const s of [-3.7, 3.7]) for (let a = -28; a > PLATFORM.east + 2.5 + 2.5; a -= 2.6) put(part('barrier'), panel, at(a - 2.5, s, g(a, s)));
-  // (a panel that would cross the camera scaffold or a screen's frame (DRESS_CLEAR) is left out: the line stops at it)
+  // (THE BARRIERS' LINES: AISLE_BARRIER_S, STEPS_BARRIER_A)
+  for (const s of [-AISLE_BARRIER_S, AISLE_BARRIER_S]) for (let a = AISLE_BARRIER_A[1]; a > PLATFORM.east + 2.5 + 2.5; a -= 2.6) put(part('barrier'), panel, at(a - 2.5, s, g(a, s)));
+  // (a panel that would cross the camera scaffold or a screen's frame (DRESS_CLEAR) is left out: the line stops at it;
+  // its feet 0.32 m either side of its rails)
   const panelClear = (a: number, s0: number, s1: number): boolean => {
-    for (let k = 0; k <= 10; k++) if (!dressClear(a, s0 + ((s1 - s0) * k) / 10, 0.15)) return false;
+    for (let k = 0; k <= 10; k++) if (!dressClear(a, s0 + ((s1 - s0) * k) / 10, 0.35)) return false;
     return true;
   };
-  for (const sg of [1, -1]) for (let s = 3.7; s < 52; s += 2.6) {
-    if (!panelClear(PLATFORM.east + 1.6, sg * s, sg * (s + 2.5))) continue;
-    put(part('barrier'), panel, at(PLATFORM.east + 1.6, sg * (s + 2.5), g(PLATFORM.east + 1.6, sg * s), sg > 0 ? 90 : -90));
+  for (const sg of [1, -1]) for (let s = STEPS_BARRIER_S[0]; s < 52; s += 2.6) {
+    if (!panelClear(STEPS_BARRIER_A, sg * s, sg * (s + 2.5))) continue;
+    put(part('barrier'), panel, at(STEPS_BARRIER_A, sg * (s + 2.5), g(STEPS_BARRIER_A, sg * s), sg > 0 ? 90 : -90));
   }
   // olive branches heaped behind the barriers near the obelisk, about 1 m high (trees.ts 'heap')
   for (const [a, s] of [[-20, 9], [-20, -9], [-14, 17], [-14, -17], [14, 17], [14, -17], [20, 9], [20, -9]] as [number, number][]) stand('heap', a, s, g(a, s), 1, (a * 0.7 + s) % 6.28);
