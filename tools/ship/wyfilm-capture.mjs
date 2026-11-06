@@ -205,9 +205,64 @@ const sig = (x) => Number(x.toPrecision(7));
 // <work>/<name>[-end]-probe/meta.json
 const PROBE = flag('probe');
 const tagOf = (name) => `${ENDING ? `${name}-end` : name}${MAX ? '-max' : ''}${PROBE ? '-probe' : ''}`;
-async function capture(name, f0) {
+// (--sunset, with --ending; November 6, rooms-fixes-a, bead site-r5l) THE CLOSING TURN AT SUNDOWN. The turn used to end
+// on the island's afternoon under a CSS grade (the ending's veil and glow: a sepia multiply and a warm screen, no sun).
+// Now each frame is recorded twice on the same path: A as before (the strips' afternoon, which the veil and glow
+// match at the hand-over), and B under the island's own sun at 7:58 pm on 10 August 2025 (&sun=, the address bend.ts
+// reads; the sun on the Teton skyline, as the rail's day computes it) with the room's sundown laid over it (&sunset=1:
+// lab/_wyoming-room-sunset.ts, the sky, the sun's disc where the range does not hide it, the rays, the land's key).
+// A gets the veil and glow baked in over the reference window's part (the frame's middle; the same gradients the page
+// laid over the film, so the hand-over is unchanged), and the film is A turning into B over SUN_BLEND of the turn's
+// time (smoothstep), the light going down as the camera comes up to the range. Its data says `sunset`, so the page
+// lays no veil over it (_wyoming-room-ending.ts). --sun-blend 0.1,0.62 --sun-utc <iso>
+const SUN = ENDING && flag('sunset');
+const SUN_UTC = opt('sun-utc', '2025-08-11T01:58:00Z');
+const SUN_BLEND = opt('sun-blend', '0.1,0.62').split(',').map(Number);
+// the ending's veil and glow (_wyoming-room-ending.ts SUNSET and the glow's gradient), stops [at, r, g, b(, a)]
+const VEIL = [[0, 255, 170, 110], [0.3, 255, 196, 132], [0.46, 214, 150, 104], [1, 232, 176, 120]];
+const GLOW = [[0, 255, 150, 92, 0.3], [0.33, 255, 158, 96, 0.46], [0.41, 255, 150, 90, 0.16], [0.48, 255, 150, 90, 0]];
+const stopAt = (S, t) => { if (t <= S[0][0]) return S[0].slice(1); for (let k = 1; k < S.length; k++) if (t <= S[k][0]) { const a = S[k - 1], b = S[k], u = (t - a[0]) / (b[0] - a[0]); return a.slice(1).map((v, j) => v + (b[j + 1] - v) * u); } return S[S.length - 1].slice(1); };
+/** A's frames graded as the page graded them, turned into B's: the film's frames in the class's own folder */
+async function blendSunset(name, mA, mB) {
+  const dir = join(WORK, tagOf(name)), dA = `${dir}-A`, dB = `${dir}-B`;
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  const Wd = mA.frame.W * mA.dpr, Hd = mA.frame.H * mA.dpr, rh = mA.ref.H * mA.dpr, top = (Hd - rh) / 2;
+  for (let i = 0; i < mA.cams.length; i++) if (Math.abs(mA.cams[i].world[12] - mB.cams[i].world[12]) > 0.01 || Math.abs(mA.cams[i].world[14] - mB.cams[i].world[14]) > 0.01) throw new Error(`${name}: frame ${i}: the sundown's camera is not the afternoon's`);
+  // per row: the veil's multiplier and the glow's screen (alpha times colour), 0..1
+  const vm = new Float32Array(Hd * 3), gs = new Float32Array(Hd * 3);
+  for (let y = 0; y < Hd; y++) {
+    const t = Math.min(1, Math.max(0, (y + 0.5 - top) / rh));
+    const v = stopAt(VEIL, t), g = stopAt(GLOW, t);
+    for (let c = 0; c < 3; c++) { vm[y * 3 + c] = v[c] / 255; gs[y * 3 + c] = (g[3] * g[c]) / 255; }
+  }
+  const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  for (let i = 0; i <= mA.n; i++) {
+    const f = `f${String(i).padStart(4, '0')}.jpg`;
+    const w = sm(SUN_BLEND[0], SUN_BLEND[1], i / mA.n);
+    const A = await sharp(join(dA, f)).removeAlpha().raw().toBuffer();
+    const B = w > 0 ? await sharp(join(dB, f)).removeAlpha().raw().toBuffer() : null;
+    const out = Buffer.allocUnsafe(Wd * Hd * 3);
+    for (let y = 0, o = 0; y < Hd; y++) {
+      const m0 = vm[y * 3], m1 = vm[y * 3 + 1], m2 = vm[y * 3 + 2], g0 = gs[y * 3], g1 = gs[y * 3 + 1], g2 = gs[y * 3 + 2];
+      for (let x = 0; x < Wd; x++, o += 3) {
+        let r = (A[o] / 255) * m0, gg = (A[o + 1] / 255) * m1, b = (A[o + 2] / 255) * m2;
+        r += g0 * (1 - r); gg += g1 * (1 - gg); b += g2 * (1 - b);
+        if (B) { r = r * (1 - w) + (B[o] / 255) * w; gg = gg * (1 - w) + (B[o + 1] / 255) * w; b = b * (1 - w) + (B[o + 2] / 255) * w; }
+        out[o] = Math.round(r * 255); out[o + 1] = Math.round(gg * 255); out[o + 2] = Math.round(b * 255);
+      }
+    }
+    await sharp(out, { raw: { width: Wd, height: Hd, channels: 3 } }).jpeg({ quality: 95, chromaSubsampling: '4:4:4' }).toFile(join(dir, f));
+    if (i % 20 === 0) console.log(`${name}: sundown frame ${i} / ${mA.n} (B ${w.toFixed(3)})`);
+  }
+  const meta = { ...mA, sunset: { utc: SUN_UTC, az: 286.2, alt: 5.3, blend: SUN_BLEND } };
+  writeFileSync(join(dir, 'meta.json'), JSON.stringify(meta));
+  if (!flag('keep')) { rmSync(dA, { recursive: true, force: true }); rmSync(dB, { recursive: true, force: true }); }
+  return meta;
+}
+async function capture(name, f0, variant = '') {
   const f = PROBE ? { ...f0, frame: f0.ref, dpr: 1 } : f0;
-  const dir = join(WORK, tagOf(name));
+  const dir = join(WORK, tagOf(name) + variant);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   const [fw, fh] = f.frame;
@@ -224,7 +279,7 @@ async function capture(name, f0) {
       console.log(`${name}: v0 ${v0.toFixed(3)} at ${f.ref.join(' x ')}`);
     }
     await page.send('Emulation.setDeviceMetricsOverride', { width: fw, height: fh, deviceScaleFactor: f.dpr, mobile: !!f.mobile });
-    await page.send('Page.navigate', { url: ROOM(`${REC}&filmW=${f.ref[0]}&filmH=${f.ref[1]}&v0=${v0}${ENDING ? `&footVc=${f.vc}&ending=0` : ''}`) });
+    await page.send('Page.navigate', { url: ROOM(`${REC}&filmW=${f.ref[0]}&filmH=${f.ref[1]}&v0=${v0}${ENDING ? `&footVc=${f.vc}&ending=0` : ''}${variant === '-B' ? `&sunset=1&sun=${SUN_UTC}` : ''}`) });
     if (!(await waitFor(page, `window.__room?.state === 'cover' && !!window.__room.film`, 90000))) throw new Error(`${name}: the room never came ready`);
     await evaluate(page, `(() => { const s = document.createElement('style'); s.textContent = ${JSON.stringify(HIDE)}; document.head.appendChild(s); return 1; })()`);
     // (wyfilm coverage, October 28) THE FRAME TAKEN IN ITS OWN TASK. The frame is read from the canvas itself: an
@@ -424,7 +479,9 @@ data.films ??= {};
 for (const name of names) {
   const f = (ENDING ? ENDINGS : FILMS)[name];
   if (!f) { console.error(`no film ${name}`); process.exit(2); }
-  const meta = flag('no-capture') ? { ...JSON.parse(readFileSync(join(WORK, tagOf(name), 'meta.json'), 'utf8')), ...(f.crf ? { crf: f.crf } : {}), ...(f.endQ ? { endQ: f.endQ } : {}) } : await capture(name, f);
+  const extra = { ...(f.crf ? { crf: f.crf } : {}), ...(f.endQ ? { endQ: f.endQ } : {}) };
+  const meta = flag('no-capture') ? { ...JSON.parse(readFileSync(join(WORK, tagOf(name), 'meta.json'), 'utf8')), ...extra }
+    : SUN && !PROBE ? { ...(await blendSunset(name, await capture(name, f, '-A'), await capture(name, f, '-B'))), ...extra } : await capture(name, f);
   if (PROBE) { console.log(`${name}: probe in ${join(WORK, tagOf(name), 'meta.json')}`); continue; }
   // --no-encode: the frames and meta.json only (the GPU's part, under the timing lock); --no-capture encodes them after
   if (flag('no-encode')) { console.log(`${name}: captured, not encoded (${join(WORK, tagOf(name))})`); continue; }
