@@ -1,7 +1,7 @@
 ---
 // The Succession card (whimsy batch 2, November 6, 2026; docs/SITE-WHIMSY-2026-11-05.md 2.3, 4.4 and 5.8): a drawn copy
 // of the flashcard in the Succession trivia prep loop (public/projects/succession-trivia-prep/thumb.jpg, the loop's
-// first frame), which reads "Mark Ravenhead’s dog" and turns over to "Blondie" before you have finished reading it.
+// first frame), which reads "Mark Ravenhead’s dog" and turns over to "Blondi" before you have finished reading it.
 // That is Jack's story: he blurted out the answer before the host had finished the question, and it was his
 // opponent's only point (the project page). Built once, here, and used by the homepage bio's preview (whimsy-b,
 // pages/_home/Peeks.astro), the Succession tile and the Succession page (whimsy-a).
@@ -13,7 +13,7 @@
 //          white, so it can be laid over the tile's or the figure's picture (the box the size of the picture) and
 //          the picture's deck and tab show round it. Its white covers the loop's printed words.
 // Every measure is the loop's, in its 2560 x 1440 pixels (--u is one of them): the card at 276, 256, 1885 x 887,
-// corners 36; the words centred, "Mark Ravenhead’s dog" at 168, "Blondie" in the figure accent at 320; the tab from
+// corners 36; the words centred, "Mark Ravenhead’s dog" at 168, "Blondi" in the figure accent at 320; the tab from
 // 386 to 1318 at its foot, 79 to 256 high, its word at 132.
 // The type is the tiles' (November 6, the loop's thumb-tt; Portfolio/builds/tiles-type-2026-11-06/succession): the tab
 // and the question in Source Sans 3 400 (were the mono and the display face), the answer in Schibsted Grotesk 400
@@ -29,10 +29,10 @@
 // out, for the Succession page's figure and the homepage's preview. The card is the host's question card, and Jack's
 // story plays on it (docs/ideation/2026-10-21-main-site-dictation.verbatim.md:72-74): the question's start reads on,
 // word by word at a reading pace, "Conservative media anchor Mark Ravenhead had a dog…" (his words: the question
-// "started out as" that); he cuts in, so the card turns over to "Blondie" (the dog's name, which he said "before the
+// "started out as" that); he cuts in, so the card turns over to "Blondi" (the dog's name, which he said "before the
 // next word") and back, his answer staying noted on the face under the start in the accent; the rest of the question
-// reads on, "…named Blondie, which was named after which fascist political figure?" (what the host "basically said",
-// so it is set as the question on the card, never quoted), its "Blondie" in the accent too; then the `point` line
+// reads on, "…named Blondi, which was named after which fascist political figure?" (what the host "basically said",
+// so it is set as the question on the card, never quoted), its "Blondi" in the accent too; then the `point` line
 // shows ("the only other point he got off of me"). No score anywhere. The answer to the question is never shown.
 // The front's question is never quoted on the card as a transcript, and Hitler is not named on it (the question names
 // "which fascist political figure"; the page's words carry the rest).
@@ -41,7 +41,7 @@
 //                   'play': the act runs, from 'ready' (set 'ready', read a layout, set 'play' to play it again), and
 //                   holds its last frame, which is the whole story. CSS animations only: nothing runs at rest.
 //   data-act-paused the act waits where it is (the page pauses it off screen).
-//   data-act-style  'pop' (option): no turn; "Blondie" springs onto the face in place, and the rest follows sooner.
+//   data-act-style  'pop' (option): no turn; "Blondi" springs onto the face in place, and the rest follows sooner.
 // The point line sits in the picture's dark band right of the tab (frame), or under the card (card: the element after
 // the root, `.scard__point`). Under reduced motion a play crossfades instead of turning, and nothing rises.
 interface Props {
@@ -57,8 +57,10 @@ const { mode = 'card', class: cls, act = false, point } = Astro.props;
 // ---- the act's words and clock (ms from the play): each word shows at a reading pace, 70 ms plus 18 ms a letter
 // after the one before (about 4 words a second), so the start reads before he cuts in
 const Q1 = 'Conservative media anchor Mark Ravenhead had a dog…'.split(' ');
-const SAID = 'Blondie';
-const Q2 = '…named Blondie, which was named after which fascist political figure?'.split(' ');
+// "Blondi", as the post spells it on screen at 0:56 ("named his German Shepherd, Blondi, after whose dog?"); was "Blondie"
+// until November 6 (site-notes-2)
+const SAID = 'Blondi';
+const Q2 = '…named Blondi, which was named after which fascist political figure?'.split(' ');
 const pace = (w: string) => 70 + 18 * w.replace(/[^\p{L}]/gu, '').length;
 const clock = (words: string[], from: number) => {
   let t = from;
@@ -70,10 +72,10 @@ const clock = (words: string[], from: number) => {
 };
 const q1 = clock(Q1, 150); // a beat after the card shows
 const q1Read = q1[q1.length - 1].at + 120 + 330; // the last word in, and a moment to finish reading it
-const T_OVER = q1Read; // he cuts in: the face turns over to "Blondie"
-const T_BACK = T_OVER + 500 + 650; // the turn (--spring-snap-dur), "Blondie" held, and back
+const T_OVER = q1Read; // he cuts in: the face turns over to "Blondi"
+const T_BACK = T_OVER + 500 + 650; // the turn (--spring-snap-dur), "Blondi" held, and back
 const Q2_FLIP = T_BACK + 420; // the rest of the question, once the face has turned back
-const Q2_POP = T_OVER + 650; // (pop) once "Blondie" has sprung in
+const Q2_POP = T_OVER + 650; // (pop) once "Blondi" has sprung in
 const q2 = clock(Q2, 0);
 const q2Len = q2[q2.length - 1].at + 120;
 const PT_FLIP = Q2_FLIP + q2Len + 450; // the point, a moment after the question mark
@@ -129,11 +131,11 @@ const TAB_EDGE = 'M386 256L421 95Q424 79 440 79H1264Q1280 79 1283 95L1318 256';
         ) : (
           <span class="scard__face scard__face--q">
             <span>Mark Ravenhead’s dog</span>
-            <span class="scard__both">Blondie</span>
+            <span class="scard__both">Blondi</span>
           </span>
         )
       }
-      <span class="scard__face scard__face--a">Blondie</span>
+      <span class="scard__face scard__face--a">Blondi</span>
     </div>
   </div>
   {act && mode === 'frame' && point && <span class="scard__point">{point}</span>}
@@ -320,7 +322,7 @@ const TAB_EDGE = 'M386 256L421 95Q424 79 440 79H1264Q1280 79 1283 95L1318 256';
     text-align: left;
     color: #1d1c18;
   }
-  /* his answer, in the answer's face and the figure accent; the question's own "Blondie" in the text accent (it is
+  /* his answer, in the answer's face and the figure accent; the question's own "Blondi" in the text accent (it is
      small, so it takes the accent that holds 4.5:1 on white) */
   .scard__said {
     display: block;
@@ -380,7 +382,7 @@ const TAB_EDGE = 'M386 256L421 95Q424 79 440 79H1264Q1280 79 1283 95L1318 256';
   .scard[data-act='play'] .scard__q2 .scard__w {
     animation-delay: calc(var(--q2) + var(--t));
   }
-  /* he cuts in: the face turns over to "Blondie" and back, as the loop's does, and his answer is on the face as it
+  /* he cuts in: the face turns over to "Blondi" and back, as the loop's does, and his answer is on the face as it
      comes back */
   .scard[data-act='play']:not([data-act-style='pop']) .scard__turn {
     animation:
@@ -390,7 +392,7 @@ const TAB_EDGE = 'M386 256L421 95Q424 79 440 79H1264Q1280 79 1283 95L1318 256';
   .scard[data-act='play']:not([data-act-style='pop']) .scard__said {
     animation: scard-in 1ms linear var(--t-back) both;
   }
-  /* (pop) no turn: "Blondie" springs onto the face where he said it */
+  /* (pop) no turn: "Blondi" springs onto the face where he said it */
   .scard[data-act='play'][data-act-style='pop'] .scard__said {
     animation:
       scard-in var(--dur-1) var(--ease-out) var(--t-over) both,
@@ -455,7 +457,7 @@ const TAB_EDGE = 'M386 256L421 95Q424 79 440 79H1264Q1280 79 1283 95L1318 256';
       translate: 0 0;
     }
   }
-  /* reduced motion: a play keeps its clock and drops its travel; the face crossfades to "Blondie" and back instead of
+  /* reduced motion: a play keeps its clock and drops its travel; the face crossfades to "Blondi" and back instead of
      turning, nothing springs or rises */
   @media (prefers-reduced-motion: reduce) {
     /* the same selectors as the turn's above (a :not() counts), so these win */
