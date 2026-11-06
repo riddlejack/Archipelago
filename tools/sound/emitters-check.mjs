@@ -21,6 +21,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launch, sleep } from '../page-checks/cdp.mjs';
+import { NO_DEVICE } from './no-device.mjs';
 
 const [base, onlyArg] = process.argv.slice(2);
 if (!base) throw new Error('usage: emitters-check.mjs <base-url> [only]');
@@ -38,7 +39,8 @@ async function open(island, extra = '') {
   await page.send('Runtime.enable');
   await page.send('Page.enable');
   await page.send('Emulation.setFocusEmulationEnabled', { enabled: true });
-  await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('islands-explainer-seen', '1') } catch (e) {}
+  await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `${NO_DEVICE}
+try { localStorage.setItem('islands-explainer-seen', '1') } catch (e) {}
 window.__long = []; try { new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__long.push([e.startTime, e.duration]); }).observe({ type: 'longtask', buffered: true }); } catch (e) {}
 window.__phases = []; document.addEventListener('readystatechange', () => { if (window.__watching) return; window.__watching = true;
   new MutationObserver(() => { const h = document.documentElement; window.__phases.push([performance.now(), h.dataset.intro ?? '', 'live' in h.dataset]); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-intro', 'data-live'] }); });` });
@@ -356,7 +358,8 @@ async function flight(island, extra = '') {
   await page.send('Runtime.enable');
   await page.send('Page.enable');
   await page.send('Emulation.setFocusEmulationEnabled', { enabled: true });
-  await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('islands-explainer-seen', '1') } catch (e) {}
+  await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `${NO_DEVICE}
+try { localStorage.setItem('islands-explainer-seen', '1') } catch (e) {}
 window.__phases = []; document.addEventListener('readystatechange', () => { if (window.__watching) return; window.__watching = true;
   new MutationObserver(() => { const h = document.documentElement; window.__phases.push([performance.now(), h.dataset.intro ?? '', 'live' in h.dataset]);
     if (h.dataset.intro === 'play' && !window.__z0) setTimeout(() => { window.__z0 = window.__soundZones && window.__soundZones()[${JSON.stringify(island)}]; }, 300); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-intro', 'data-live'] }); });` });
