@@ -6,10 +6,11 @@
 import { brook, lakeEdge, rain, river, roomTone, sage, sand, snow, surf, wind } from '../../site/src/sound/beds';
 import { createMix, placeMix, trimmed, type Mix, type SPACES } from '../../site/src/sound/mix';
 import { abiskoBeds, DOG_VOICES, DOGS_BANK, SHUTTER_BANK, teamSounds, type DayKind } from '../../site/src/sound/scenes/abisko';
-import { abiskoIsland, australiaIsland, hallstattIsland, mallorcaIsland, vaticanIsland } from '../../site/src/sound/scenes/islands';
+import { abiskoIsland, australiaIsland, hallstattIsland, islandSound, mallorcaIsland, vaticanIsland } from '../../site/src/sound/scenes/islands';
 import { ARRAKIS_FILES, ARRAKIS_PASSAGES, arrakisBeds, type ArrakisBufs } from '../../site/src/sound/scenes/arrakis';
-import { australiaBeds, GULL_BANK, gullSounds, LIBRARY } from '../../site/src/sound/scenes/australia';
-import { TEAM_RUN, TEAM_START, teamStart } from '../../site/src/sound/team-start';
+import { australiaBeds, CAW_BANK, GULL_BANK, gullSounds, LAMP_BANK, lampSounds, LIBRARY } from '../../site/src/sound/scenes/australia';
+import { roomTeamOff, TEAM_RUN, TEAM_START, teamStart } from '../../site/src/sound/team-start';
+import { TRIP } from '../../site/src/sound/trip';
 import { WYOMING_ROOM, WYOMING_SECTIONS } from '../../site/src/sound/scenes/wyoming-room';
 import { CANDLE, holyBeds, lightCandle, VATICAN } from '../../site/src/sound/scenes/holy-cities';
 import { ELEVATION_PARTS, ELEVATION_ROOM, elevationLevels, LAKE, lakeSound, METEORA, SHORE, shoreBeds } from '../../site/src/sound/scenes/elevation';
@@ -600,6 +601,81 @@ function levelSamples(): Sample[] {
       id: `level-wyoming-${s}`, seconds: 24, space: 'valley', files: wyFiles,
       build: (_c, m) => { placeMix(m, 'wyoming'); wyomingBed(m, wyBufs(), { fadeIn: 1.5, gains: WYOMING_SETS.a.gains }).place(WYOMING_ROOM[s], 0); },
     })),
+    // November 6 (the sound-rooms thread; Jack's §9 and §10). Abisko's whiteout scrolled through in 10 s, the night
+    // into the day, with the prototype's rush (off since) and without it; the reading room's lamps lit by a hand, slowly
+    // and then in one quick sweep through a desk (24 lamps in 0.45 s: the clicks spaced and capped); the gull's call as
+    // it comes back in for more grain, over the coast's surf; the Abisko room's team set off from a stand by a scroll,
+    // over the day's bed; and a trip from Holy Cities' Vatican to Wyoming: the square until the click at 3 s, the room
+    // out in 0.12 s, Wyoming's island in (its river under the Tetons) with the poster, its 4 s descent from 3.7 s, gone
+    // over the descent's last third.
+    ...(['rush', 'none'] as const).map((kind): Sample => ({
+      id: `level-abisko-whiteout-${kind}`, seconds: 16, space: 'lake',
+      build: (c, m) => {
+        placeMix(m, 'abisko');
+        const b = abiskoBeds(m, { startNight: 1, whiteout: kind });
+        b.set(1, 2.4, 0, 0.5);
+        for (let t = 2; t <= 12.01; t += 0.1) {
+          const p = (t - 2) / 10, k = p * p * (3 - 2 * p);
+          setAt(c, t, () => b.set(1 - k, 2.4, Math.sin(Math.PI * p) ** 0.8));
+        }
+      },
+    })),
+    {
+      id: 'level-toy-lamps', seconds: 12, space: 'valley', files: [...Object.values(LIBRARY.files), LAMP_BANK.file],
+      build: (c, m) => {
+        placeMix(m, 'australia');
+        australiaBeds(m, { library: { whispers: rec(LIBRARY.files.whispers), pages: rec(LIBRARY.files.pages), typing: rec(LIBRARY.files.typing) } }).set({ library: 1 }, 0.8);
+        const L = lampSounds(m, rec(LAMP_BANK.file));
+        [2, 2.45, 2.9, 3.55, 4.1, 4.4, 5.2].forEach((t, k) => setAt(c, t, () => L.click(-0.4 + 0.12 * k, t)));
+        for (let k = 0; k < 24; k++) { const t = 7.5 + k * 0.019; setAt(c, t, () => L.click(-0.6 + k * 0.05, t)); }
+      },
+    },
+    {
+      id: 'level-toy-gull-caw', seconds: 10, space: 'valley', files: [...Object.values(LIBRARY.files), GULL_BANK.file, CAW_BANK.file],
+      build: (c, m) => {
+        placeMix(m, 'australia');
+        australiaBeds(m, { library: { whispers: null, pages: null, typing: null } }).set({ sea: 1 }, 0.8);
+        const g = gullSounds(m, rec(GULL_BANK.file), rec(CAW_BANK.file));
+        setAt(c, 2.5, () => g.caw(0.3, 0.5));
+        [0, 0.24].forEach((t) => setAt(c, 4.2 + t, () => g.wing(0.1, 1, true)));
+        setAt(c, 7, () => g.caw(-0.2, 0.9));
+      },
+    },
+    {
+      id: 'level-toy-abisko-team-off', seconds: 10, space: 'lake', files: [TEAM_START.file, TEAM_RUN.file],
+      build: (c, m) => {
+        placeMix(m, 'abisko');
+        abiskoBeds(m, { startNight: 0 }).set(0, 2.4, 0, 1);
+        setAt(c, 2, () => roomTeamOff(c, m.fx, { pan0: -0.1, pan1: 0.6, dur: 4.6 }, rec(TEAM_START.file), rec(TEAM_RUN.file)));
+      },
+    },
+    {
+      id: 'level-trip-holy-to-wyoming', seconds: 12, space: 'nave', files: [VATICAN.chant, VATICAN.crowd, ...wyFiles],
+      build: (c, m) => {
+        placeMix(m, 'holy-cities');
+        holyBeds(m, { chant: rec(VATICAN.chant), crowd: rec(VATICAN.crowd) }).set({ vatican: 1 }, 0.8);
+        const click = 3, film = 3.7, D = 4;
+        setAt(c, click, () => { m.master.gain.setValueAtTime(m.master.gain.value, click); m.master.gain.linearRampToValueAtTime(0, click + TRIP.out); });
+        const m2 = createMix(c, 'lake', 0);
+        placeMix(m2, 'islands');
+        const env = { reducedMotion: false, query: new URLSearchParams(''), picks: {} };
+        const isl = islandSound(m2, 'wyoming', env, (mm) => {
+          const bed = wyomingBed(mm, wyBufs(), { gains: WYOMING_SETS.a.gains, fadeIn: 0.01, tau: 0.4 });
+          bed.place(WYOMING_ROOM.opener, 0);
+          return bed;
+        });
+        isl.far(0, 0.01);
+        isl.set(1, 0.05);
+        m2.master.gain.setValueAtTime(0, click);
+        m2.master.gain.linearRampToValueAtTime(1, click + TRIP.in);
+        for (let t = film; t <= film + D + 0.01; t += 0.1) {
+          const p = (t - film) / D, u = Math.max(0, Math.min(1, (p - TRIP.fall) / (1 - TRIP.fall)));
+          setAt(c, t, () => isl.set(1 - u * u * (3 - 2 * u), 0.25));
+        }
+        m2.master.gain.setValueAtTime(1, 11.4);
+        m2.master.gain.linearRampToValueAtTime(0, 11.95);
+      },
+    },
   ];
 }
 
