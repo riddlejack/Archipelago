@@ -1108,7 +1108,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         // where they thin out the meadow beyond is their colour (Jack, October 29: grass drew only in a ring close around the viewer); ?grassTint=0 the straw tufts as before
         const Tm = T;
         const meadowTint = Tm && q.get('meadow') !== '0' && q.get('grassTint') !== '0' ? { share: (en: N): N => texture(Tm.b, latUv(en, LAT)).level(0).b, colour: MEADOW_TUFT } : undefined;
-        sage = createSage({ heightAt: H, placement, look: 'a', wind: WIND, sun: toSun, bounds, minPx: sagePx, grassPx: q.has('grassPx') ? num('grassPx', VIEW.grassPx) : q.has('sagePx') ? undefined : VIEW.grassPx, triangles: tris, groundShade: true, ground: shadeGround, prepared: prep ?? undefined, grassTint: meadowTint, grassWhole: q.has('grassWhole') ? num('grassWhole', 0.4) : undefined, grassReach });
+        sage = createSage({ heightAt: H, placement, look: 'a', wind: WIND, sun: toSun, bounds, minPx: sagePx, grassPx: q.has('grassPx') ? num('grassPx', VIEW.grassPx) : q.has('sagePx') ? undefined : VIEW.grassPx, triangles: tris, groundShade: true, ground: shadeGround, prepared: prep ?? undefined, grassTint: meadowTint, grassWhole: q.has('grassWhole') ? num('grassWhole', 0.4) : undefined, grassReach, drift: q.get('drifttufts') === '0' ? null : driftShadeMade });
         ctx.hold(sage.ready);
         sage.uniforms.grazeK.value = num('graze', GRAZE_BEND);
         sage.object.rotation.y = -Math.PI / 2;
