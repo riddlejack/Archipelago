@@ -288,9 +288,9 @@ export function createCarpet(o: CarpetOptions): Carpet {
       uTime.value = time;
       uPx.value = pxPerRad;
       // a governor step's smaller pass (STEPPED DOWN) draws the carpet less far, down to the near ring alone at 0.62 of
-      // the canvas, and none under half (site-s0w0)
+      // the canvas and below (site-s0w0; the proxy's site-mkcc: a tier-2 laptop kept no grass at all), none under 0.35
       const s = Math.min(1, Math.max(0, (passScale - 0.62) / (0.8 - 0.62)));
-      on = passScale < 0.5 ? 0 : 1;
+      on = passScale < 0.35 ? 0 : 1;
       const end0 = RINGS[0].band[3] * scaleR, endAll = RINGS[RINGS.length - 1].band[3] * scaleR;
       const endNow = end0 + (endAll - end0) * s * s * (3 - 2 * s);
       camera.updateMatrixWorld();
