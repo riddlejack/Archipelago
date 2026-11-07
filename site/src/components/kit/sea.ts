@@ -132,9 +132,9 @@ void main(){
     float age = uTime - q.z;
     if (age < 0.0 || age > ${DROP_LIFE.toFixed(2)}) continue;
     // the ring in the sea's plane round the drop: wide by its depth and flattened by perspective (d / F), as the eye
-    // sees a ring on water; but never smaller than one 70 art px below the horizon, nor flatter than 1 in 6, so out
+    // sees a ring on water; but never smaller than one 95 art px below the horizon, nor flatter than 1 in 6, so out
     // toward the horizon a ring still spans rows enough to read (Jack: "It doesn't work far off in the water")
-    float S = max(q.y, 70.0);
+    float S = max(q.y, 95.0);
     float A = max(q.y / uF, 0.17);
     float rho = length(vec2((x - q.x) / uU / S, (d - q.y) / (S * A)));
     float front = 0.06 + 0.8 * age;            // the ring's radius, in the sea's plane (camera heights)
