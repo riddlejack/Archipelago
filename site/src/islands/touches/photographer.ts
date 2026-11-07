@@ -138,8 +138,10 @@ export const PLACES: Record<string, Place> = {
   'sand-to-sea': { kit: 'tripod', lens: '30mm' },
   // Abisko, March 2025, the aurora over the lone tree (abisko-20250324-012, no EXIF): under the door's eye (def.ts
   // PHOTO.eye), on the open snow of the shore, looking up 19 degrees into the curtains; footprints lead to him. The lens
-  // 1.68 m over the snow, a tripod at standing height. (The file's name, IMG_1384, is in his phone's run, and its view,
-  // 87 degrees across, is wider than the 18-300 reaches: likely the phone on the tripod.)
+  // 1.68 m over the snow, a tripod at standing height. (Not the phone, November 7: the archive original, IMG_1384, is
+  // 6048 x 4024, a 24 MP full-frame size, and its stars, matched to a catalogue (102 of the 150 brightest, 0.59 px),
+  // give a 14 mm lens, 102.5 degrees across, where the island's door assumes 87: abisko/tree-trace.ts ?pine=photo.
+  // Neither is his D7500 with the 18-300 (5568 x 3712, 18 mm = 27 mm full-frame at its widest); asked of him.)
   abisko: { kit: 'tripod', lens: '18-300' },
   // Hallstatt, 28 April 2025, the stack photograph (hallstatt-apr-20250428-001, 07:03, 30 mm): his setup photograph
   // IMG_1917 (06:41) shows the tripod standing in clear shallow water, a concrete edge under him and a railing post at
