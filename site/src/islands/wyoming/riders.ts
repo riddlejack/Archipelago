@@ -350,6 +350,8 @@ export interface RideStory {
   jack(horse: Matrix4, seat: Vector3): boolean;
   /** Jack's horse at the end, in the world (the same frame) */
   jackAtEnd(horse: Matrix4): boolean;
+  /** Jack's horse at story seconds t, in the world (the same frame; the visit's ride with them, jack-ride.ts) */
+  jackAt(t: number, horse: Matrix4): boolean;
   /** his rider in the file's draw: 1 drawn .. 0 out (a screen door between) */
   setJack(shown: number): void;
   /** any horse (its sphere) in the eye's view now; or, end: where the file stands at the end */
@@ -685,6 +687,12 @@ export function createRiders(o: RidersOptions): Riders {
     jackAtEnd: (horse) => {
       if (!ready) return false;
       const { yaw, pitch } = endStation(JACK, vEnd);
+      frameOf(vEnd, yaw, pitch, horse);
+      return true;
+    },
+    jackAt: (t, horse) => {
+      if (!ready) return false;
+      const { yaw, pitch } = endStation(JACK, vEnd, t);
       frameOf(vEnd, yaw, pitch, horse);
       return true;
     },

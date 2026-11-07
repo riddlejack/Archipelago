@@ -129,6 +129,13 @@ const W_TURN_MIN = 0.35;
 const W_TURN_MAX = 0.6;
 const W_WAIT = 4;
 const ON_S = 1.8;
+/** THE RIDE (visit-story.ts ride; M25, November 7 evening: a click mid-ride with the file in view jumped it, "speeds up
+ *  the horses and then they kind of teleport"): where the story was in the eye's view in the last few seconds and is
+ *  more than W_WAIT from the watch's opening, nothing is jumped: the flight goes to an eye beside the file, the visit
+ *  rides with it at the story's own pace, and over the last RIDE_BLEND story seconds before the watch's opening the
+ *  eye eases onto the watch's stop; the watch as ever from there. A hand on the way gives the eye back (the visit
+ *  ends, the ride goes on; a hurry would be the speed-up he saw). ?visitride=off: jumped unseen as before. */
+const RIDE_BLEND = 4;
 /** The label: shown from this far off and no nearer than this to his eye (at the stop he is right there), m. */
 const LABEL_FAR = 1500;
 const LABEL_NEAR = 9;
@@ -208,6 +215,10 @@ export interface VisitSite {
   /** At most this share of the half-height under the middle of the frame his head sits at the stop: the stop's view
    *  is dipped further where his view climbs (Abisko's aurora, the Vatican's façade), so he is in the frame with it. */
   frameHim?: number;
+  /** The label, and the hover's warm light, only within this many metres of him (LABEL_FAR elsewhere): where he is
+   *  lost in a crowd further off, a chip over him would float over no one you can make out (the Vatican's start view,
+   *  95 m out over the pilgrims: the proxy review of November 7); the offer at the lower right is the way in there. */
+  labelFar?: number;
 }
 
 /** Each island's stop and light (the build's evidence: where-i-stood-2026-11-06/visit/NOTES.md). Australia's is its
@@ -222,7 +233,7 @@ export const SITES: Record<string, VisitSite> = {
   // Its houses, churches and boathouses (town.ts, lakefront.ts, heroes.ts, maria.ts, boathouses.ts) hide the label.
   'high-places': { stop: [4.2, 0.9, 0.4], dip: 4, turn: 8, over: 1.6, drop: 1.5, warm: { stand: true, ground: true, r: 2.2, light: 0.6 }, hide: true, ownPath: true, hotR: 4, frameHim: 0.8, tops: /^(town|lakefront|churches|maria am berg|water's edge)$/ },
   // The Vatican: over the crowd's heads behind him (he stands in the aisle with his camera raised over his head).
-  'holy-cities': { stop: [3.2, -0.9, 0.45], dip: 4, turn: 8, over: 2.6, drop: 1.5, warm: { stand: true, ground: true, r: 1.8, light: 0.8 }, hide: true, ownPath: true, hotR: 3, frameHim: 0.5 },
+  'holy-cities': { stop: [3.2, -0.9, 0.45], dip: 4, turn: 8, over: 2.6, drop: 1.5, warm: { stand: true, ground: true, r: 1.8, light: 0.8 }, hide: true, ownPath: true, hotR: 3, frameHim: 0.5, labelFar: 35 },
   // Wyoming: in the sage on the bluff, behind him and to his right.
   wyoming: { stop: [2.9, -0.8, 0.5], dip: 3, turn: 8, over: 1.6, drop: 1.5, warm: { ground: true, r: 2.4, light: 0.6 }, hide: true, ownPath: true , frameHim: 0.5 },
 };
@@ -1055,6 +1066,8 @@ export function addVisit(ctx: IslandContext, site: VisitSite | undefined = SITES
   let hidden = false;
   let wTurn = W_TURN_MAX;
   let wClock = 0;
+  /** THE RIDE: this visit rides with the story to the watch (RIDE_BLEND) */
+  let riding = false;
   let noHold = false;
   /** after the turn down to him: the hold (the story put him there on the way) or the eye the visitor's */
   let turnThen: 'stand' | 'free' = 'free';
@@ -1217,8 +1230,37 @@ export function addVisit(ctx: IslandContext, site: VisitSite | undefined = SITES
   };
   /** At the watch's stop: the watch (the story there, or on its own way there within W_WAIT); else on to the stop
    *  behind him along his line of sight and the step at once (the story put at its end in it unseen, as before). */
+  /** THE RIDE: the eye beside the file at the watch's story seconds, easing onto the watch's stop before its opening */
+  const setRide = (): void => {
+    const w = watch!;
+    const a = w.ride!(wClock), b = w.view();
+    const k = ease((wClock - (w.from - RIDE_BLEND)) / RIDE_BLEND);
+    // (the eye swung round the watch's own point on a level arc, its distance and height eased, so it goes round the
+    // file to the watch's side rather than over it; the view eased from the file's way onto the watch's point)
+    const c = b.target;
+    const ra = Math.hypot(a.eye[0] - c[0], a.eye[2] - c[2]), rb = Math.hypot(b.eye[0] - c[0], b.eye[2] - c[2]);
+    const ta = Math.atan2(a.eye[2] - c[2], a.eye[0] - c[0]), tb = Math.atan2(b.eye[2] - c[2], b.eye[0] - c[0]);
+    const th = ta + Math.atan2(Math.sin(tb - ta), Math.cos(tb - ta)) * k, rr = ra + (rb - ra) * k;
+    // (a little higher on the way round, over the riders' heads)
+    const eye: V3 = [c[0] + Math.cos(th) * rr, a.eye[1] + (b.eye[1] - a.eye[1]) * k + 2 * Math.sin(Math.PI * k), c[2] + Math.sin(th) * rr];
+    wEye.fromArray(eye);
+    // (looking from where the eye is at the point eased from the ride's onto the watch's)
+    const [h, p] = facing(wEye, new Vector3(a.target[0] + (c[0] - a.target[0]) * k, a.target[1] + (c[1] - a.target[1]) * k, a.target[2] + (c[2] - a.target[2]) * k));
+    rig.setPose({ eye, heading: h / RAD, pitch: p / RAD, fov: a.fov + (b.fov - a.fov) * k });
+  };
   const arriveWatch = (): void => {
     const w = watch!;
+    if (riding) {
+      // (the story on its own clock all the way: led from where it is, no jump)
+      wClock = w.clock();
+      wLeading = true;
+      w.lead(wClock, true);
+      lock(true);
+      setRide();
+      t = 0;
+      phase = 'watch';
+      return;
+    }
     const v = w.view();
     wEye.fromArray(v.eye);
     const [h, p] = facing(wEye, new Vector3(...v.target));
@@ -1280,6 +1322,7 @@ export function addVisit(ctx: IslandContext, site: VisitSite | undefined = SITES
     story = site.him ? null : visitStoryOf(ctx);
     const storyAway = !!story && story.away();
     watch = storyAway && story!.watch && !cuts && q.get('visitwatch') !== 'off' ? story!.watch : null;
+    riding = !!watch && !!watch.ride && !!watch.recent?.() && watch.clock() < watch.from - W_WAIT && q.get('visitride') !== 'off';
     hidden = false;
     noHold = false;
     turnThen = 'free';
@@ -1299,10 +1342,13 @@ export function addVisit(ctx: IslandContext, site: VisitSite | undefined = SITES
     setHot(false);
     const here = new Vector3(...now.eye);
     if (watch) {
-      const v = watch.view();
-      const far = here.distanceTo(new Vector3(...v.eye));
+      // (riding: the eye beside the file where it will be as the flight lands, the story on its own clock meanwhile)
+      const v0 = riding ? watch.ride!(watch.clock() + FLY_S) : watch.view();
+      const far = here.distanceTo(new Vector3(...v0.eye));
       const base = far < NEAR_START ? undefined : ownPath();
       legS = far < NEAR_START ? FLY_NEAR_S : base ? (door.seconds ?? FLY_S) : Math.min(FLY_S, door.seconds ?? FLY_S);
+      const v = riding ? watch.ride!(watch.clock() + legS) : v0;
+      if (riding) wTurn = W_TURN_MIN;
       rig.beginFlight({ position: v.eye, target: v.target, fov: v.fov, ...(base ? { path: watchPath(base, v) } : {}) }, legS, ctx.heightAt);
       phase = 'fly';
       ctx.requestFrame();
@@ -1362,6 +1408,7 @@ export function addVisit(ctx: IslandContext, site: VisitSite | undefined = SITES
   const end = (): void => {
     letStoryGo();
     watch = null;
+    riding = false;
     away = false;
     phase = 'idle';
     pre = null;
@@ -1374,6 +1421,7 @@ export function addVisit(ctx: IslandContext, site: VisitSite | undefined = SITES
   const abort = (): void => {
     letStoryGo();
     watch = null;
+    riding = false;
     away = false;
     if (ctx.descent > 0 || (rig.locked && !iLocked)) iLocked = false;
     phase = 'idle';
@@ -1391,6 +1439,10 @@ export function addVisit(ctx: IslandContext, site: VisitSite | undefined = SITES
     } else if (phase === 'fly' || phase === 'stand' || phase === 'turn' || phase === 'return') {
       // the eye is theirs where it is (a flight's last frame on this leg has no photograph's crop: the pose is exact)
       if (rig.flying) rig.setPose(rig.pose());
+      end();
+    } else if (phase === 'watch' && riding && watch && wClock < watch.from) {
+      // (riding with the file: the eye theirs where it is, the ride goes on)
+      rig.setPose(rig.pose());
       end();
     } else if (phase === 'step' || phase === 'photo' || phase === 'back' || phase === 'watch' || phase === 'onward') {
       speed = HURRY;
@@ -1518,6 +1570,7 @@ export function addVisit(ctx: IslandContext, site: VisitSite | undefined = SITES
   const hotTest = site.hot ?? hotGround;
   /** What a pointer at a client point is over: him, the ground or the stand near him, or nothing. */
   const hitAt = (cx: number, cy: number): 'him' | 'deck' | null => {
+    if (camera.position.distanceTo(him.feet) > labelFar) return null;
     rayAt(cx, cy);
     const { o, d } = ray;
     // him: a ray against an upright cylinder about him (and his tripod), from under his feet to over his head
@@ -1600,8 +1653,14 @@ export function addVisit(ctx: IslandContext, site: VisitSite | undefined = SITES
 
   // ---- the label's place
   const anchor = new Vector3();
+  // (?labelreach=all: as before November 7, every island's label from LABEL_FAR, over the door's eye)
+  const reachAll = q.get('labelreach') === 'all';
+  const labelFar = reachAll ? LABEL_FAR : (site.labelFar ?? LABEL_FAR);
   const placeAnchor = (): void => {
-    anchor.set(him.feet.x, Math.max(him.feet.y + ANCHOR_UP, site.him ? -Infinity : D.eye.y + ANCHOR_OVER_LENS), him.feet.z);
+    // over his camera as his figure holds it (him.top: a quarter metre over his lens), else over the door's eye: the
+    // Vatican's figure holds the camera 0.46 m under the door's fitted eye, and the chip hung 0.8 m over it
+    const over = site.him ? -Infinity : figure() && !reachAll ? him.top + ANCHOR_OVER_LENS - 0.25 : D.eye.y + ANCHOR_OVER_LENS;
+    anchor.set(him.feet.x, Math.max(him.feet.y + ANCHOR_UP, over), him.feet.z);
   };
   placeAnchor();
   const ndc = new Vector3();
@@ -1612,7 +1671,7 @@ export function addVisit(ctx: IslandContext, site: VisitSite | undefined = SITES
   const labelAt = (): [number, number] | null => {
     const camAt = camera.position;
     const dist = camAt.distanceTo(anchor);
-    if (dist < LABEL_NEAR || dist > LABEL_FAR) return null;
+    if (dist < LABEL_NEAR || dist > labelFar) return null;
     toSpot.subVectors(anchor, camAt).divideScalar(dist);
     // behind the eye: not shown (E22, November 7). The islands draw with a reversed depth buffer (renderer.ts), whose
     // projection gives a point behind the eye a small negative depth (about -0.001 to -0.06, inside the old -1..1 test),
@@ -1707,7 +1766,7 @@ export function addVisit(ctx: IslandContext, site: VisitSite | undefined = SITES
       if (phase === 'fly') {
         const p = Math.min(1, t / legS);
         rig.fly(p);
-        if (watch) flyWatch(p);
+        if (watch && !riding) flyWatch(p);
         else if (story && away && !hidden) hidden = story.hide();
         if (p >= 1) {
           if (watch) arriveWatch();
@@ -1735,6 +1794,7 @@ export function addVisit(ctx: IslandContext, site: VisitSite | undefined = SITES
         if (w && wLeading) {
           wClock += dt * speed;
           w.lead(wClock, phase === 'watch');
+          if (riding && phase === 'watch') setRide();
           if (wClock >= w.done() + 0.05) {
             letStoryGo();
             wLeading = false;

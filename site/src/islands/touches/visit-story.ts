@@ -39,6 +39,13 @@ export interface StoryWatch {
   /** the visit leads the story's clock (story seconds, each frame) until null, when the island's clock takes it on
    *  from there; `held`: the eye is held on the watch by the visit's lock (he may still change places out of view) */
   lead(at: number | null, held?: boolean): void;
+  /** THE RIDE (November 7 evening, M25: a click mid-ride jumped the file the visitor had just seen, "speeds up the
+   *  horses and then they kind of teleport"): the story was in the eye's view within the last few seconds, so it is
+   *  not to be jumped */
+  recent?(): boolean;
+  /** an eye beside the story at story seconds `at` (the file riding, him in it), which the visit rides with at the
+   *  story's own pace until the watch's opening, and then eases onto the watch's own stop */
+  ride?(at: number): { eye: V3; target: V3; fov: number };
 }
 
 const stories = new WeakMap<object, VisitStory>();

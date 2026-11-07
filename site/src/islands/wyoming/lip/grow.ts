@@ -39,6 +39,8 @@ export interface LipInput {
   parts?: boolean;
   /** the face's soil in the bluff's bare hue (&lip=bare) */
   bareFace?: boolean;
+  /** the face flat, as before round eight's ERODED (&lip=flat) */
+  flatFace?: boolean;
   /** the sage's colours as before his cover's (E21, ?flora=old; sage/palette.ts) */
   floraOld?: boolean;
 }
@@ -78,6 +80,13 @@ const FRAME_FOOT = 0.4;
 /** ...and its left edge is the bearing 235.4 from his eye: the face past it (to 222) is outside his frame */
 const FRAME_LEFT = 235.4;
 const LIP_DISTANCE = 7.2;
+/** round eight's corner (ERODED, below): how far its end curls back from the face, metres, at t down the face (0 its
+ *  top, under the sod, to 1 its foot) */
+const CORNER_CURL = 0.45;
+const cornerCurl = (t: number): number => {
+  const a = Math.max(0, Math.min(1, (t - 0.02) / 0.1));
+  return CORNER_CURL * a * a * (3 - 2 * a) * (0.7 + 0.3 * Math.sin(t * 5));
+};
 /**
  * The thistle heads, his frame (3200 px): x, y of the head's middle, its width in px, and what it is (0 bud, 1 open,
  * 2 gone to seed); and which stem carries it. Read by eye on the 1:1 crop of his bottom middle.
@@ -199,6 +208,135 @@ export function growLip(I: LipInput): LipOutput {
    * the bluff's own bare soil and cover (BARE, COVER), so from the far bank and along the crest it reads as the
    * bluff's lip, not a block on it.
    */
+  /**
+   * ERODED (round eight, November 7; the proxy review of the lane where-i-stood: "the sage-topped bank at his feet is
+   * a brown rectangular block with a flat vertical face, like a planter"; the cover's lower left has an earthen bank
+   * with the sage hanging over it). The face toward his eye, as round three laid it, was one vertical sheet on a
+   * circle round his eye: from his eye a cutbank in shade, from beside him a board. Here every point of it is moved
+   * only along its own ray from his eye (so his frame, and Enter's last frame, see the same pixels): the sod and root
+   * mat at the top overhang toward him (OVER), the soil under it is cut back (UNDER), the face is fluted by runnels
+   * where rain ran down it (FLUTE) and lumpy between them (LUMP), never in front of where it was below its upper third
+   * (the talus lies there); a strip of sod joins the overhang to the level top behind it. Its soil darker in the
+   * runnels and banded by level (the river's old beds), its root mat dark. &lip=flat: the flat face as before.
+   */
+  const eroded = (grid: V3[][], ib: number, db: number): void => {
+    const RE = rng(I.seed ^ 0x51e7);
+    const OVER = 0.22, UNDER = 0.2, FLUTE = 0.22, LUMP = 0.12, LOBE = 0.22, ROWS = 16;
+    const cols = ib + 2;
+    const L = LIP_DISTANCE;
+    // runnels: their places along the face (metres from its far end), widths and depths, drawn once
+    const runs: [number, number, number][] = [];
+    const span = (B1 + 0.8 - B0) * RAD * L;
+    for (let x = 0.15; x < span; x += 0.28 + 0.5 * RE()) runs.push([x, 0.1 + 0.16 * RE(), 0.5 + 0.5 * RE()]);
+    const lumpF = (x: number, y: number) => Math.sin(x * 5.1 + Math.sin(y * 3.7) * 1.3) * 0.5 + Math.sin(x * 11.3 + y * 6.1 + 1.7) * 0.3 + Math.sin(y * 13.7 - x * 2.3) * 0.2;
+    /** a point's move along its ray (horizontal metres, + away from his eye), and how deep in a runnel it lies (0..1) */
+    const moveAt = (c: number, t: number, z: number): [number, number] => {
+      const x = c * db * RAD * L;
+      // (nothing moves at either end of the face, where it meets the corner's side and sinks into the talus)
+      const ends = smooth(0, 4, c) * smooth(0, 4, ib + 1 - c);
+      let groove = 0;
+      for (const [rx, w, d] of runs) { const u = (x - rx) / w; if (Math.abs(u) < 1) groove = Math.max(groove, d * (0.5 + 0.5 * Math.cos(u * Math.PI))); }
+      const mid = smooth(0.06, 0.25, t) * (1 - smooth(0.8, 1, t));
+      const over = -OVER * (1 - smooth(0, 0.09, t)) * (0.75 + 0.25 * Math.sin(x * 3.1 + 0.4));
+      const under = UNDER * smooth(0.07, 0.16, t) * (1 - smooth(0.3, 0.55, t));
+      const flute = FLUTE * groove * mid;
+      const lump = LUMP * (0.5 + 0.5 * lumpF(x, z)) * mid;
+      // (slumped lobes a metre or two across: where the face has fallen away, and where it still stands proud)
+      const lobe = LOBE * (0.5 + 0.5 * Math.sin(x * 2.3 + 1.1 + Math.sin(x * 0.9) * 1.5)) * smooth(0.12, 0.4, t) * (1 - smooth(0.85, 1, t));
+      // (the corner curls back from its last couple of degrees, under the sod: a rounded, fallen-away end, not a
+      // square one; the corner's side goes back with it, CORNER_CURL)
+      const curl = cornerCurl(t) * (1 - smooth(0, 7, ib + 1 - c)) ** 1.5;
+      return [(over + under + flute + lump + lobe) * ends + curl, groove * mid];
+    };
+    const P: V3[][] = [], G: number[][] = [], T: number[][] = [], D: number[][] = [];
+    for (let c = 0; c < cols && c <= grid.length - 1; c++) {
+      const top = grid[c][0];
+      const bot = groundAt(top[0], top[1]) - 0.4;
+      const row: V3[] = [], gr: number[] = [], tr: number[] = [], dr2: number[] = [];
+      for (let s2 = 0; s2 <= ROWS; s2++) {
+        const t = s2 / ROWS;
+        const p: V3 = [top[0], top[1], top[2] + (bot - top[2]) * t];
+        const [d, g] = moveAt(c, t, p[2]);
+        const k = (L + d) / L;
+        row.push([E + (p[0] - E) * k, N + (p[1] - N) * k, U + (p[2] - U) * k]);
+        gr.push(g); tr.push(t); dr2.push(t < 0.1 ? 0 : d);
+      }
+      P.push(row); G.push(gr); T.push(tr); D.push(dr2);
+    }
+    const nC = P.length;
+    // smooth normals from the grid, turned toward his eye
+    const nrm = (c: number, s2: number): V3 => {
+      const a = P[Math.min(nC - 1, c + 1)][s2], b = P[Math.max(0, c - 1)][s2];
+      const u = P[c][Math.min(ROWS, s2 + 1)], v = P[c][Math.max(0, s2 - 1)];
+      let n = norm(cross([a[0] - b[0], a[1] - b[1], a[2] - b[2]], [u[0] - v[0], u[1] - v[1], u[2] - v[2]]));
+      const q = P[c][s2];
+      if (dot(n, [E - q[0], N - q[1], 0]) < 0) n = [-n[0], -n[1], -n[2]];
+      return n;
+    };
+    // the soil: the root mat dark at the top, bands by level, darker in the runnels and toward the foot
+    const tint = (c: number, s2: number): V3 => {
+      const t = T[c][s2], z = P[c][s2][2], g = G[c][s2];
+      const band = 1 + 0.16 * Math.sin(z * 11 + Math.sin(z * 3.3) * 2) + 0.07 * Math.sin(z * 29);
+      // (what stands proud of the face is the fresher, paler soil; what has fallen back, and the runnels, darker)
+      const proud = Math.max(0.65, Math.min(1.35, 1 - 1.6 * D[c][s2]));
+      // (silt washed down the face in streaks, paler, between the runnels)
+      const x = c * db * RAD * LIP_DISTANCE;
+      const streak = 0.5 + 0.5 * Math.sin(x * 7.3 + Math.sin(x * 2.1) * 2.4 + z * 0.8);
+      const k = (t < 0.07 ? 0.5 : 1) * band * proud * (1 - 0.3 * g) * (0.82 + 0.38 * streak * smooth(0.1, 0.3, t)) * (0.9 + 0.16 * RE());
+      return mixv(soil, soilDark, Math.min(1, 0.15 + t * 0.85)).map((v) => v * k) as V3;
+    };
+    const N2: V3[][] = P.map((row, c) => row.map((_, s2) => nrm(c, s2)));
+    const C2: V3[][] = P.map((row, c) => row.map((_, s2) => tint(c, s2)));
+    const topSod = (p: V3): V3 => topC.map((v) => v * (0.55 + 0.15 * RE())) as V3;
+    for (let c = 0; c + 1 < nC; c++) {
+      const a0 = grid[c][0], b0 = grid[c + 1][0];
+      // (as the flat face: none where the bank stands under 0.45 m over the ground at both ends)
+      if (a0[2] - (groundAt(a0[0], a0[1]) - 0.4) < 0.45 && b0[2] - (groundAt(b0[0], b0[1]) - 0.4) < 0.45) continue;
+      for (let s2 = 0; s2 < ROWS; s2++) {
+        const p0 = P[c][s2], q0 = P[c + 1][s2], q1 = P[c + 1][s2 + 1], p1 = P[c][s2 + 1];
+        bank.v(p0, N2[c][s2], C2[c][s2]); bank.v(q0, N2[c + 1][s2], C2[c + 1][s2]); bank.v(q1, N2[c + 1][s2 + 1], C2[c + 1][s2 + 1]);
+        bank.v(p0, N2[c][s2], C2[c][s2]); bank.v(q1, N2[c + 1][s2 + 1], C2[c + 1][s2 + 1]); bank.v(p1, N2[c][s2 + 1], C2[c][s2 + 1]);
+      }
+      // the sod's top: from the overhang's edge back to the level top where it was
+      const s0 = P[c][0], s1 = P[c + 1][0];
+      let n = norm(cross([s1[0] - s0[0], s1[1] - s0[1], s1[2] - s0[2]], [a0[0] - s0[0], a0[1] - s0[1], a0[2] - s0[2]]));
+      if (n[2] < 0) n = [-n[0], -n[1], -n[2]];
+      const ca = topSod(s0), cb = topSod(s1);
+      bank.v(s0, n, ca); bank.v(s1, n, cb); bank.v(b0, n, cb);
+      bank.v(s0, n, ca); bank.v(b0, n, cb); bank.v(a0, n, ca);
+    }
+    // ROOTS: the sage's and the grass's, hanging from the sod over the face (the cover's dead twigs and roots over its
+    // cutbank), each a thin strand of two crossed ribbons, seen from both sides
+    // (dead sage twigs among them, as hang over the cover's cutbank: dark on its dark face at his eye, as there)
+    const rootC = lin(56, 43, 35), twigC = lin(72, 64, 57);
+    for (let c = 2; c + 2 < nC; c++) {
+      if (RE() > 0.55) continue;
+      const a0 = grid[c][0];
+      if (a0[2] - (groundAt(a0[0], a0[1]) - 0.4) < 0.6) continue;
+      const o = P[c][0];
+      const len = 0.12 + 0.45 * RE() ** 1.5, w = 0.004 + 0.006 * RE(), ph = RE() * 6.28, fq = 9 + 8 * RE();
+      const out = norm([E - o[0], N - o[1], 0]);
+      const bend = (RE() - 0.3) * 0.12, sway = (RE() - 0.5) * 0.1;
+      const across = norm(cross(out, [0, 0, 1]));
+      const wig = (u: number) => sway * u + 0.025 * u * Math.sin(u * fq + ph);
+      const at2 = (u: number): V3 => [o[0] + out[0] * (bend * u * u - 0.01) + across[0] * wig(u), o[1] + out[1] * (bend * u * u - 0.01) + across[1] * wig(u), o[2] - len * u];
+      const col = (RE() < 0.4 ? twigC : rootC).map((v) => v * (0.6 + 0.5 * RE())) as V3;
+      const SEG = 7;
+      for (const side of [across, out]) {
+        const nn = norm(cross(side, [0, 0, 1]));
+        for (let k = 0; k < SEG; k++) {
+          const u0 = k / SEG, u1 = (k + 1) / SEG;
+          const w0 = w * (1 - 0.7 * u0), w1 = w * (1 - 0.7 * u1);
+          const A = at2(u0), B = at2(u1);
+          const p0: V3 = add(A, side, -w0), p1: V3 = add(A, side, w0), q0: V3 = add(B, side, -w1), q1: V3 = add(B, side, w1);
+          for (const n of [nn, [-nn[0], -nn[1], -nn[2]] as V3]) {
+            bank.v(p0, n, col); bank.v(p1, n, col); bank.v(q1, n, col);
+            bank.v(p0, n, col); bank.v(q1, n, col); bank.v(q0, n, col);
+          }
+        }
+      }
+    }
+  };
   const bluff = (grid: V3[][], ib: number, db: number, dr: number): void => {
     const L = LIP_DISTANCE;
     const bS = B0 + ib * db;
@@ -259,16 +397,32 @@ export function growLip(I: LipInput): LipOutput {
     const sideTop = (r: number) => { const x = Math.max(0, Math.min(nr2 - 1e-6, (r - L) / dr)); const k = Math.floor(x), t = x - k; return edge[k][2] * (1 - t) + edge[k + 1][2] * t; };
     const hS = (r: number) => Math.min(zLim(r), sideTop(r));
     {
-      const n: V3 = [Math.cos(bS * RAD), -Math.sin(bS * RAD), 0];
+      const n0: V3 = [Math.cos(bS * RAD), -Math.sin(bS * RAD), 0];
+      // (round eight, unless &lip=flat: the side carved back into the bank, behind the face from his eye, by a
+      // wobbling few centimetres to a quarter metre, so from beside him it is a broken earth face, not a board)
+      const carve = (p: V3, t: number): V3 => {
+        if (I.flatFace) return p;
+        let de = p[0] - E, dn = p[1] - N, r = Math.hypot(de, dn);
+        // (its front edge back along its own ray with the face's curled end)
+        const back = 0.92 * cornerCurl(t);
+        if (r - L < back && r > 1e-6) { const k = (L + back) / r; de *= k; dn *= k; r = L + back; }
+        const u = r - L;
+        if (u <= 0) return p;
+        const lat = smooth(0, 0.35, u) * smooth(0, 0.2, t) * (0.13 + 0.07 * Math.sin(u * 4.1 + p[2] * 7.3) + 0.05 * Math.sin(p[2] * 13 + u * 2.3));
+        const [e, nn] = at(bearingOf([de, dn, 0]) - lat / (r * RAD), r);
+        return [e, nn, p[2]];
+      };
       for (let k = 0; k < nr2; k++) {
         const P = edge[k], Q = edge[k + 1], rp = L + k * dr, rq = rp + dr;
         const pb = hS(rp) - 0.45, qb = hS(rq) - 0.45;
         if (P[2] - hS(rp) < 0.01 && Q[2] - hS(rq) < 0.01) continue;
-        const steps = 3;
+        const steps = I.flatFace ? 3 : 6;
         for (let s = 0; s < steps; s++) {
           const t0 = s / steps, t1 = (s + 1) / steps;
-          const P0: V3 = [P[0], P[1], P[2] + (pb - P[2]) * t0], P1: V3 = [P[0], P[1], P[2] + (pb - P[2]) * t1];
-          const Q0: V3 = [Q[0], Q[1], Q[2] + (qb - Q[2]) * t0], Q1: V3 = [Q[0], Q[1], Q[2] + (qb - Q[2]) * t1];
+          const P0: V3 = carve([P[0], P[1], P[2] + (pb - P[2]) * t0], t0), P1: V3 = carve([P[0], P[1], P[2] + (pb - P[2]) * t1], t1);
+          const Q0: V3 = carve([Q[0], Q[1], Q[2] + (qb - Q[2]) * t0], t0), Q1: V3 = carve([Q[0], Q[1], Q[2] + (qb - Q[2]) * t1], t1);
+          let n = n0;
+          if (!I.flatFace) { n = norm(cross([Q1[0] - P0[0], Q1[1] - P0[1], Q1[2] - P0[2]], [Q0[0] - P1[0], Q0[1] - P1[1], Q0[2] - P1[2]])); if (dot(n, n0) < 0) n = [-n[0], -n[1], -n[2]]; }
           // the root mat under the sod, then bare soil darkening down the cut
           // (the face's soil, as the corner's drop it meets carries it: a cut in shade from every side that sees it)
           const col = (t: number): V3 => { const k = t < 0.15 ? 0.6 : 1; return mixv(mixv(soil, soilDark, 0.3), soilDark, Math.min(1, t)).map((v) => v * k) as V3; };
@@ -371,10 +525,13 @@ export function growLip(I: LipInput): LipOutput {
         bank.v(P0, nn, c0); bank.v(Q1, nn, c1); bank.v(P1, nn, c1);
       }
     };
+    // (round eight lays its own face, ERODED below; the flat one stays under &lip=flat and &lip=old)
+    const flatFace = !!I.old || !!I.flatFace;
     for (let i = 0; i < nb; i++) {
       const a = grid[i][0], b = grid[i + 1][0];
-      face(a, b, a[2], b[2], I.old || i <= ib);
+      face(a, b, a[2], b[2], I.old || (flatFace && i <= ib));
     }
+    if (!flatFace) eroded(grid, ib, db);
     // the corner's side toward the river: from the face's end straight away from the eye
     for (let k = 0; k < nr; k++) {
       const a = grid[ib][k], b = grid[ib][k + 1];
