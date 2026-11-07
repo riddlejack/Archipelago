@@ -656,6 +656,29 @@ function driftBark(noise: Texture, uvA: N, nTrue: N, nWorld: N, warm: N, mPx: N,
   return mix(silver, bark, patch).mul(float(1).sub(knotE.mul(0.6)));
 }
 
+/**
+ * (site-6ya6) Where the drift wood lies, as circles (east, north, radius) for the sage's placement to keep clear: a log
+ * a row of circles along its axis, its radius and a hand more; the pile one circle over its spread. Sized as driftWood
+ * sizes them (`old`: round two's sizes, ?driftwood=old).
+ */
+export function driftClear(pieces: DriftPiece[], old: boolean): [number, number, number][] {
+  const out: [number, number, number][] = [];
+  for (const pc of pieces) {
+    const len = pc.length_m * (old ? 1 : DRIFT_LEN_K);
+    const d = old ? pc.d_m : Math.max(pc.d_m, len / DRIFT_SLENDER);
+    const [ce, cn] = pc.centre_en_up;
+    if (/pile/.test(pc.what)) {
+      out.push([ce, cn, len * 0.62]);
+      continue;
+    }
+    const al = Math.hypot(pc.axis_en[0], pc.axis_en[1]) || 1;
+    const ax = pc.axis_en[0] / al, an = pc.axis_en[1] / al;
+    const r = d / 2 + 0.12, step = Math.max(0.15, r * 0.8);
+    for (let t = -len / 2; t <= len / 2 + 1e-6; t += step) out.push([ce + ax * t, cn + an * t, r]);
+  }
+  return out;
+}
+
 export function driftWood(pieces: DriftPiece[], L: Light, ground: (e: number, n: number) => number, e0: number, n0: number, noise: Texture, avg = DRIFT_AVG): Mesh {
   const B: LogBuf = { pos: [], nor: [], uvs: [], tone: [], rad: [], idx: [], cap: [], capN: [] };
   const { pos, nor, uvs, tone, rad, idx, cap, capN } = B;

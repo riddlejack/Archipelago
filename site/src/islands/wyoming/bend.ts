@@ -77,7 +77,7 @@ import { FAR_HAND, FAR_HAND_KEEP, FAR_HAND_PX, KIND_DETAIL, TREE_PASS_LIFT, crea
 import { setFlora as setTreeFlora } from './trees/materials';
 import { setFlora as setSageFlora } from './sage/palette';
 import { barOver, loadFlow, riverMaterial, riverMesh } from './river';
-import { barCobbles, driftWood, loadBarSheet, shoreHand, type DriftPiece } from './bar';
+import { barCobbles, driftClear, driftWood, loadBarSheet, shoreHand, type DriftPiece } from './bar';
 import { driftShade, type DriftShade } from './drift-shade';
 import { FADE_PX, MAX_FADE_PX, PEB_FADE, createCobbles, type Cobbles } from './cobbles';
 import { downVantage, poseVantage, type Pose, type Vantage } from './views';
@@ -530,7 +530,12 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
   // Jack at his camera (touches/photographer.ts), when he is on the island: the sage keeps clear of his feet, placed
   // from his spot (PLACES' feet) before the plants are prepared in workers, so nothing grows through his shins
   const jackSpot = photographerOn(q, 'wyoming') ? spotOf('wyoming', descent) : null;
-  const jackClear: [number, number, number][] | undefined = jackSpot ? [[jackSpot.z + cut.e0, jackSpot.x + cut.n0, 0.6]] : undefined;
+  const jackClear0: [number, number, number][] = jackSpot ? [[jackSpot.z + cut.e0, jackSpot.x + cut.n0, 0.6]] : [];
+  // (site-6ya6) and the drift wood's footprint: no tuft or shrub grows up through a log (bar.ts driftClear); ?logclear=0 as before
+  const driftPieces = (bend as { bar?: { drift?: DriftPiece[] } }).bar?.drift;
+  const wantsOldWood = q.get('drift') === 'old' || q.get('driftwood') === 'old';
+  const logClear = driftPieces && q.get('drift') !== '0' && q.get('logclear') !== '0' ? driftClear(driftPieces, wantsOldWood) : [];
+  const jackClear: [number, number, number][] | undefined = jackClear0.length || logClear.length ? [...jackClear0, ...logClear] : undefined;
   // The island's own flight (descent-path.ts): since round ten the short way from the eye, over what stands in the
   // way, and down onto the tripod (Jack, October 16: round seven's, out over the river and back along his line of
   // sight, was too harsh; ?wyenter=old flies it). ?descentpath=engine flies the engine's straight flight, which

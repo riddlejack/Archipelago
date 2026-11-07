@@ -165,7 +165,20 @@ export function createCarpet(o: CarpetOptions): Carpet {
     const wBase = float(ring.width).mul(mix(float(0.7), float(1.3), h2.y));
     const px = wBase.mul(uPx).div(dist);
     const widen = max(float(1), float(MIN_PX).div(max(px, 0.05)));
-    const keep = dens.mul(ringShare).div(widen).mul(mix(float(0.75), float(1.15), pn.r));
+    // (site-6ya6) none under a drift log or in the crevice at its foot: the drift shade's contact share at the root
+    let underLog: N = float(0);
+    if (o.drift) {
+      const D = o.drift;
+      let uvD: N = vec2(0, 0), anyD: N = float(0);
+      D.tiles.forEach(([oe, on], i) => {
+        const l = rootEN.sub(vec2(oe, on)).div(D.side);
+        const inside = step(0, l.x).mul(step(l.x, 1)).mul(step(0, l.y)).mul(step(l.y, 1));
+        uvD = mix(uvD, vec2(l.x.add(i).div(D.cols), l.y), inside);
+        anyD = max(anyD, inside);
+      });
+      underLog = texture(D.tex, clamp(uvD, 0, 1)).level(0).g.mul(anyD);
+    }
+    const keep = dens.mul(ringShare).div(widen).mul(mix(float(0.75), float(1.15), pn.r)).mul(float(1).sub(smoothstep(0.18, 0.34, underLog)));
     // (a blade comes and goes by growing from its root and sinking back over the last eighth of its share, not by
     // popping: the rings' fades and the widening move every blade's share as the eye moves)
     const shown = clamp(keep.sub(h3.x).div(0.12), 0, 1);

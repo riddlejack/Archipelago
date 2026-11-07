@@ -127,6 +127,8 @@ export function placeRows(f: FieldRasters, o: PlaceOptions, rows: [number, numbe
   const c2 = (e: number, n: number) => smooth(0.18, 0.62, valueNoise(e / 14 + 51, n / 14 + 29, seed + 75) * 0.7 + valueNoise(e / 5.5 + 3, n / 5.5 + 8, seed + 76) * 0.3);
   const rabbitPatch = (e: number, n: number) => smooth(0.45, 0.8, valueNoise(e / 6.5 + 9, n / 6.5 + 77, seed + 73) * 0.7 + valueNoise(e / 2.3, n / 2.3, seed + 74) * 0.3);
 
+  // (the circles to keep clear, boxed, so a long list costs a candidate nothing away from them)
+  const clearBox = o.clear && o.clear.length ? o.clear.reduce((b, [ce0, cn0, cr0]) => [Math.min(b[0], ce0 - cr0), Math.min(b[1], cn0 - cr0), Math.max(b[2], ce0 + cr0), Math.max(b[3], cn0 + cr0)], [Infinity, Infinity, -Infinity, -Infinity]) : null;
   const E: number[] = [], Nn: number[] = [], Rr: number[] = [], K: number[] = [], Hh: number[] = [], Rk: number[] = [], Ly: number[] = [], Gy: number[] = [];
   // the crowns that stood, in a hash of 2 m buckets, for the layers below to keep clear of
   const BUCKET = 2, bw = Math.ceil((E1 - E0) / BUCKET) + 1, bh = Math.ceil((N1 - N0) / BUCKET) + 1;
@@ -166,7 +168,7 @@ export function placeRows(f: FieldRasters, o: PlaceOptions, rows: [number, numbe
         }
       }
       if (hash2(gx, gy, s + 2) >= keep) continue;
-      if (o.clear && o.clear.some(([ce0, cn0, cr0]) => Math.hypot(e - ce0, n - cn0) - r < cr0)) continue;
+      if (clearBox && e > clearBox[0] - r && e < clearBox[2] + r && n > clearBox[1] - r && n < clearBox[3] + r && o.clear!.some(([ce0, cn0, cr0]) => Math.hypot(e - ce0, n - cn0) - r < cr0)) continue;
       const q = (gy - gy0) * gw + (gx - gx0);
       ce[q] = e; cn[q] = n; cr[q] = r; crank[q] = hash2(gx, gy, s + 5); ck[q] = kind;
     }
