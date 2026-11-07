@@ -848,8 +848,8 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         parts.push(...c.meshes);
         if (ctx.detailMax) ctx.lifted('wyoming bar stones: stood up twice as far out, each level of detail at half the size on screen');
       }
-      // the drift wood his frame shows on the bar (bend.json bar.drift, MODELLED); &drift=0 takes it off
-      if (q.get('drift') !== '0' && (bend as { bar?: { drift?: DriftPiece[] } }).bar?.drift) parts.push(driftWood((bend as unknown as { bar: { drift: DriftPiece[] } }).bar.drift, light, (e, n) => H1(e, n), cut.e0, cut.n0, w.textures.noise));
+      // the drift wood his frame shows on the bar (bend.json bar.drift, MODELLED); &drift=0 takes it off, &driftavg= (0 to 1) how far a thin log is shaded as its average (bar.ts DRIFT_AVG)
+      if (q.get('drift') !== '0' && (bend as { bar?: { drift?: DriftPiece[] } }).bar?.drift) parts.push(driftWood((bend as unknown as { bar: { drift: DriftPiece[] } }).bar.drift, light, (e, n) => H1(e, n), cut.e0, cut.n0, w.textures.noise, q.has('driftavg') ? Number(q.get('driftavg')) : undefined));
       if (q.get('still') !== '0' && q.get('water') !== 'engine') {
         const skyFn = core ? valley.behind : hour ? hour.dome : (d: N): N => air.sky(d);
         // the river (river.ts): the stand-in's surface, its ripples carried by the flow, its edge the bed's own

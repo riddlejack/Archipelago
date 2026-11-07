@@ -35,7 +35,7 @@ import { c3, hash, latUv, lightOn, loadMask, type Lattice, type Light, type Plac
 export { BAR, COBBLE, LARGE, PEBBLE, type Lat };
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const { Fn, If, attribute, clamp, dFdx, dFdy, dot, float, floor, fract, length, max, min, mix, normalize, positionLocal, property, smoothstep, sqrt, step, texture, vec2, vec3, vec4 } = TSL as any;
+const { Fn, If, attribute, clamp, dFdx, dFdy, dot, float, floor, fract, length, max, min, mix, modelViewMatrix, normalGeometry, normalize, positionGeometry, positionLocal, property, screenSize, smoothstep, sqrt, step, texture, uniform, varying, vec2, vec3, vec4 } = TSL as any;
 type N = any;
 
 /** bar.png (the height over the water on the bar, 1 cm a level, 255 off the bar) as a filtered texture. */
@@ -371,8 +371,9 @@ export interface DriftPiece {
   d_m: number;
 }
 
-/** A tapered log along a gently bent axis, lying on the ground (sunk a fifth of its diameter), as triangles. */
-function logInto(pos: number[], nor: number[], uvs: number[], tone: number[], tn: number, idx: number[], c: [number, number], ax: [number, number], len: number, dia: number, ground: (e: number, n: number) => number, e0: number, n0: number, seed: number): void {
+/** A tapered log along a gently bent axis, lying on the ground (sunk a fifth of its diameter), as triangles; `rad` takes
+ *  each ring's radius (the width kept on screen: driftWood). */
+function logInto(pos: number[], nor: number[], uvs: number[], tone: number[], rad: number[], tn: number, idx: number[], c: [number, number], ax: [number, number], len: number, dia: number, ground: (e: number, n: number) => number, e0: number, n0: number, seed: number): void {
   const SEG = Math.max(6, Math.round(len / 0.6));
   const SIDES = 10;
   const side: [number, number] = [-ax[1], ax[0]];
@@ -399,6 +400,7 @@ function logInto(pos: number[], nor: number[], uvs: number[], tone: number[], tn
       nor.push(nn, nz, ne);
       uvs.push(k / SIDES, along);
       tone.push(tn);
+      rad.push(r);
     }
   }
   for (let i = 0; i < SEG; i++)
@@ -409,18 +411,38 @@ function logInto(pos: number[], nor: number[], uvs: number[], tone: number[], tn
     }
 }
 
+/** The drift wood's least width on screen (device px of the scene's picture). A log on the bar seen from the start view
+ *  is 14 to 45 cm across 150 to 260 m off, a third of a pixel to a pixel and a half at the Dell: drawn at its own width
+ *  it fell between the samples and broke into dashes and stair-steps, near-black where a shaded underside was all a
+ *  sample caught (the eagle's proxy walk, November 6; bead site-8o4a). Under this width a log is drawn this wide and
+ *  as much fainter (its opacity its own width over this one), so it reads as a line of its true weight, unbroken, as
+ *  a camera's pixels average it; nearer than that it is drawn as it is. */
+export const DRIFT_MIN_PX = 1.6;
+
 /** The drift wood (bend.json bar.drift) as one mesh, bleached and lit as the ground is. */
-export function driftWood(pieces: DriftPiece[], L: Light, ground: (e: number, n: number) => number, e0: number, n0: number, noise: Texture): Mesh {
+/** How far a thin log's shading goes to its average (driftWood's `far`, 0 its own shading at every size); the lab's
+ *  ?driftavg= (0 to 1) to compare. */
+export const DRIFT_AVG = 0.5;
+/** The bar's light thrown back onto the drift wood's undersides, of the sun's (its gravel and sand, about 0.4 of it, seen by
+ *  half the sky an underside has). */
+export const DRIFT_BOUNCE = 0.2;
+
+export function driftWood(pieces: DriftPiece[], L: Light, ground: (e: number, n: number) => number, e0: number, n0: number, noise: Texture, avg = DRIFT_AVG): Mesh {
   const pos: number[] = [];
   const nor: number[] = [];
   const uvs: number[] = [];
   const tone: number[] = [];
+  const rad: number[] = [];
+  const warm: number[] = [];
   const idx: number[] = [];
   pieces.forEach((pc, i) => {
     const c: [number, number] = [pc.centre_en_up[0], pc.centre_en_up[1]];
     const ax: [number, number] = [pc.axis_en[0], pc.axis_en[1]];
-    // (his frame: the near logs on the upper bar silver-grey, the head's log and the pile darker, wet and old)
-    const tn = /pile|head/.test(pc.what) ? 0.55 : 1;
+    // (his frame: the near logs on the upper bar silver-grey, the head's log and the pile darker, wet and old, a
+    // rusty brown with pale ends and root wads, not black)
+    const old = /pile|head/.test(pc.what);
+    const tn = old ? 0.72 : 1;
+    const n0v = pos.length / 3;
     if (/pile/.test(pc.what)) {
       // the pile: a few pieces crossed over its middle, along and athwart its long axis
       const parts = [
@@ -435,28 +457,60 @@ export function driftWood(pieces: DriftPiece[], L: Light, ground: (e: number, n:
         const sa = Math.sin(turn);
         const a2: [number, number] = [ax[0] * ca - ax[1] * sa, ax[0] * sa + ax[1] * ca];
         const cc: [number, number] = [c[0] + ax[0] * da - ax[1] * ds, c[1] + ax[1] * da + ax[0] * ds];
-        logInto(pos, nor, uvs, tone, tn * (0.85 + 0.1 * j), idx, cc, a2, pc.length_m * lf, pc.d_m * df, (e, n) => ground(e, n) + (j > 1 ? pc.d_m * 0.5 * (j - 1) : 0), e0, n0, i * 5 + j + 0.37);
+        logInto(pos, nor, uvs, tone, rad, tn * (0.85 + 0.1 * j), idx, cc, a2, pc.length_m * lf, pc.d_m * df, (e, n) => ground(e, n) + (j > 1 ? pc.d_m * 0.5 * (j - 1) : 0), e0, n0, i * 5 + j + 0.37);
       });
-    } else logInto(pos, nor, uvs, tone, tn, idx, c, ax, pc.length_m, pc.d_m, ground, e0, n0, i + 0.61);
+    } else logInto(pos, nor, uvs, tone, rad, tn, idx, c, ax, pc.length_m, pc.d_m, ground, e0, n0, i + 0.61);
+    for (let k = n0v; k < pos.length / 3; k++) warm.push(old ? 1 : 0);
   });
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
   g.setAttribute('normal', new BufferAttribute(new Float32Array(nor), 3));
   g.setAttribute('uv', new BufferAttribute(new Float32Array(uvs), 2));
   g.setAttribute('tone', new BufferAttribute(new Float32Array(tone), 1));
+  g.setAttribute('rad', new BufferAttribute(new Float32Array(rad), 1));
+  g.setAttribute('warm', new BufferAttribute(new Float32Array(warm), 1));
   g.setIndex(idx);
   const m = new MeshBasicNodeMaterial();
   m.name = 'wyoming bend drift wood';
+  // the width kept on screen (DRIFT_MIN_PX): each ring pushed out along its own normal to half that width where its
+  // radius is less, by its depth in view and the picture's height in pixels (screenSize: the scene's own target, so
+  // the governor's scale is counted); `uLens` 2 tan(fov / 2), the camera's, set at each draw
+  const uLens = uniform(1);
+  const r = attribute('rad', 'float');
+  const depth = max(modelViewMatrix.mul(vec4(positionGeometry, 1)).z.negate(), float(0.05));
+  const rKept = max(r, depth.mul(uLens).div(screenSize.y).mul(DRIFT_MIN_PX * 0.5));
+  m.positionNode = positionGeometry.add(normalGeometry.mul(rKept.sub(r)));
+  const cover = varying(r.div(rKept), 'v_driftCover');
+  m.opacityNode = cover;
+  m.transparent = true;
+  // a thin log is shaded as its average: lit top, shaded underside and the grain's streaks fall within
+  // two or three pixels there, and drawn apart they step and dash along it (the lit and the dark side taking turns as
+  // the line crosses the pixel rows); so its normal turns toward the sky and its streaks even out as it thins (`far`:
+  // all its average at DRIFT_MIN_PX across, its own shading again from 4 px)
+  const acrossPx = varying(r.mul(2).mul(screenSize.y).div(depth.mul(uLens)), 'v_driftPx');
+  const far = float(1).sub(smoothstep(float(DRIFT_MIN_PX), float(4), acrossPx)).mul(Math.max(0, Math.min(1, avg)));
   const P = vec3(positionLocal.z.add(e0), positionLocal.x.add(n0), positionLocal.y);
   const nl = attribute('normal', 'vec3');
-  const nReal = normalize(vec3(nl.z, nl.x, nl.y));
+  const nTrue = normalize(vec3(nl.z, nl.x, nl.y));
+  const nReal = normalize(mix(nTrue, vec3(0, 0, 1), far));
   const uvA = attribute('uv', 'vec2');
-  // bleached cottonwood: silver-grey, its checks and grain running along it, the underside darker with the bar's dust
+  // bleached cottonwood: silver-grey, its checks and grain running along it, the underside darker with the bar's dust;
+  // the pile and the head's log a weathered brown (his frame: lit tops 158 to 180 of 255 beside a bar of 140 to 175, the
+  // shaded undersides 60 to 85)
   const streak = texture(noise, vec2(uvA.x.mul(1.7), uvA.y.mul(0.07))).r;
   const fine = texture(noise, vec2(uvA.x.mul(5.3), uvA.y.mul(0.9))).g;
-  const alb = c3([0.36, 0.34, 0.31]).mul(float(0.7).add(streak.mul(0.35)).add(fine.mul(0.15))).mul(mix(float(0.7), float(1), smoothstep(-0.6, 0.2, nReal.z)));
-  m.colorNode = alb.mul(attribute('tone', 'float')).mul(lightOn(L, P, nReal, float(1)));
+  const wood = mix(c3([0.5, 0.48, 0.44]), c3([0.34, 0.29, 0.25]), attribute('warm', 'float'));
+  const grain = mix(float(0.7).add(streak.mul(0.35)).add(fine.mul(0.15)), float(0.95), far);
+  const alb = wood.mul(grain).mul(mix(float(0.7), float(1), smoothstep(-0.6, 0.2, nReal.z)));
+  // and the sunlit bar's light thrown back up into the shaded sides and undersides (his frame: undersides 60 to 85 of
+  // 255 beside lit tops of 158 to 180; with the hemisphere's fill alone they fell to 5 to 30, near black, on the pile's
+  // raised pieces: the proxy's walk of 61538ade); DRIFT_BOUNCE of the sun's light, all of it facing down, half sideways
+  const bounce = L.U.sunE.mul(DRIFT_BOUNCE / Math.PI).mul(float(0.5).sub(nTrue.z.mul(0.5)));
+  m.colorNode = alb.mul(attribute('tone', 'float')).mul(lightOn(L, P, nReal, float(1)).add(bounce));
   const mesh = new Mesh(g, m);
   mesh.name = 'wyoming bend drift wood (modelled from his frame)';
+  mesh.onBeforeRender = (_r: unknown, _s: unknown, camera: { projectionMatrix: { elements: number[] } }) => {
+    uLens.value = 2 / camera.projectionMatrix.elements[5];
+  };
   return mesh;
 }
