@@ -713,9 +713,13 @@ function rubble(env: Env, p: any, nrm: any) {
     const age = mix(1.0, 0.78, smoothstep(0.5, 0.8, run)).mul(mix(1.0, 0.82, smoothstep(0.55, 0.78, blot)));
     // (the joints a soft shade, not a drawn net: at a hard black they read as a crazy-paved terrace on a face seen from
     // above, the 1 m ground drawing a wall as a slope)
-    const face = mix(mean, mix(mean.mul(0.62), stone, joint), sharp).mul(age);
-    // moss and ivy over an old garden wall, in patches a metre or two across, thicker toward its foot
-    const moss = smoothstep(0.52, 0.7, env.n(vec2(u.mul(0.45), p.y.mul(0.6)).add(7.1)).r.add(blot.sub(0.5).mul(0.3)));
+    // (the stones only within about 20 m: farther, seen from above, any pattern of cells on a face the 1 m ground draws
+    // as a slope read as paving lying on the grass, the proxy's walks of 05:35 and 06:00; there the face is a darker,
+    // more overgrown stone, as a wall's face in its own shade reads)
+    const nearK = float(1).sub(smoothstep(12.0, 26.0, length(cameraPosition.sub(p))));
+    const face = mix(mean.mul(0.74), mix(mean.mul(0.62), stone, joint), min(sharp, nearK)).mul(age);
+    // moss and ivy over an old garden wall, in patches a metre or two across, thicker toward its foot and from afar
+    const moss = smoothstep(mix(float(0.42), float(0.52), nearK), 0.7, env.n(vec2(u.mul(0.45), p.y.mul(0.6)).add(7.1)).r.add(blot.sub(0.5).mul(0.3)));
     return mix(face, srgb(0x4d5a2e).mul(mix(0.8, 1.1, blot)), moss.mul(0.85));
   };
   return mix(stoneAt(k0), stoneAt(k0.add(1).mod(4.0)), smoothstep(0.42, 0.58, f));
@@ -943,7 +947,7 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   // (and the face ends in a ragged sharp line, eaten into its own edge, never reaching past it: a notch hung under the
   // churchyard's balustrade at E5 where it reached)
   const wallK = pin(WALL_FACE && MASONRY
-    ? gated(wallK0.greaterThan(0), () => smoothstep(0.45, 0.6, wallK0.sub(env.n(vec2(p.x.add(p.z), p.y).mul(3.1).add(p.xz.mul(0.53))).g.mul(0.28))), 0)
+    ? gated(wallK0.greaterThan(0), () => smoothstep(0.4, 0.62, wallK0.sub(env.n(vec2(p.x.add(p.z), p.y).mul(5.3).add(p.xz.mul(0.71))).g.mul(0.16))), 0)
     : wallK0);
   const steep = pin(steepAll.mul(float(1).sub(bank)));
   const rockHere = pin(rock.mul(float(1).sub(bank)));
@@ -986,7 +990,9 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
       if (WALL_FACE) roadK = pin(roadK.mul(float(1).sub(wallK)));
       // (THE PATHS' EDGES, the proxy's third walk: "a brown smeared track down the steep edge": a lane's surface is
       // level across, so none of it on ground drawn steeper than about 45 degrees, where its raster ran down the bank)
-      if (PATH_EDGE) roadK = pin(roadK.mul(float(1).sub(smoothstep(0.76, 0.64, normalWorld.y))));
+      // (paths only, not the asphalt lanes: along Gosaumühlstraße the cut followed the 1 m ground's steepness in a zigzag
+      // against the grass, the proxy's walk of 06:00)
+      if (PATH_EDGE) roadK = pin(roadK.mul(float(1).sub(smoothstep(0.76, 0.64, normalWorld.y).mul(float(1).sub(kindShare(surf.b, 2))))));
     } else if (LANE_YARD && inl?.surface) {
       // Within the excess the yard is the one just past it (the paving round the houses, at most 150/255: a raster
       // road there reads as no more), found a metre past the excess along the street's distance; past the excess the
@@ -1210,7 +1216,7 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   // (THE WALLS' STONES: a wall's grey stays grey in whatever light it stands: in the mountain's shadow the teal sky alone
   // lit it to a saturated blue rubble, his E5, the faces behind the houses under Maria am Berg; in the morning sun it
   // went beige. Its shaded colour is taken most of the way to its own brightness)
-  if (WALL_FACE && MASONRY) return mix(shaded, vec3(0.97, 1.0, 1.03).mul(dot(shaded, vec3(0.2126, 0.7152, 0.0722)) as any), wallK.mul(0.7));
+  if (WALL_FACE && MASONRY) return mix(shaded, vec3(0.97, 1.0, 1.03).mul(dot(shaded as any, vec3(0.2126, 0.7152, 0.0722)) as any), wallK.mul(0.7));
   return shaded;
   };
   // (lean: built inside a function, so each pinned value is made on its stack before any gate reads it)
