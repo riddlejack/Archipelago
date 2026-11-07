@@ -455,6 +455,14 @@ const BARE_EDGE_M = 1.0;
 const DECK_BAND_KEPT = _lq.get('deckband') === 'back';
 /** lab: `?deckplants=pave` the restored decks paved over the survey's plants too (the first round two) */
 const DECK_PAVE_PLANTS = _lq.get('deckplants') === 'pave';
+/** E14 round four (night of November 6-7): `?deckcut=band` round three's cut, where a lower terrace's deck stopped at a
+ *  higher terrace's outline even where that terrace's own deck was cut back, and the band took a metre round each end of
+ *  an edge as well (the sawtooth and the slivers of rock at the walk's wall feet, the proxy walk), and a bed was left
+ *  round every crown of the survey's, its ground metres down or its plant not drawn (the hole under the balcony's corner) */
+const DECK_CUT_BAND = _lq.get('deckcut') === 'band';
+/** a bed in the paving only where the ground under the crown is within this of the deck (metres): below it the plant
+ *  stood on the slope before the terrace was built, and it is paved over */
+const BED_DEEP_M = 0.45;
 /** E11's findings (night of November 6-7): `?wallfoot=old` the terrace walls' feet capped at 4.5 m down, as before;
  *  `?stairtop=old` the stairs' top step in the upper deck's plane, as before. */
 const WALL_FOOT_OLD = _lq.get('wallfoot') === 'old';
@@ -466,7 +474,9 @@ const DOOR_ON_END: Record<string, { end: 1 | -1; sill: number }> = { part9: { en
 const ANNEX_DOOR_OLD = _lq.get('annexdoor') === 'old';
 const STAIR_TOP_OLD = _lq.get('stairtop') === 'old';
 
-export function createLighthouse(_footDepth = 3, open: Record<string, [number, number, number][]> = {}, crowns: [number, number, number][] = []) {
+/** `crowns`: the survey's crowns near the complex in the plan's frame, [x, z, radius, the ground's height under it in the
+ *  survey's metres (or NaN)], those the trees will draw (none in a building). */
+export function createLighthouse(_footDepth = 3, open: Record<string, [number, number, number][]> = {}, crowns: [number, number, number, number?][] = []) {
   const g = new THREE.Group();
   g.name = 'Far de Formentor';
   const lamp = uniform(0);
@@ -809,15 +819,13 @@ export function createLighthouse(_footDepth = 3, open: Record<string, [number, n
     wallAlong(bucket('rubble'), [[x0, z0, level - 0.02, level + 0.78], [x1, z1, level - 0.02, level + 0.78]], 0.45, right);
     wallAlong(bucket('stone'), [[x0 + ox * 0.04, z0 + oz * 0.04, level + 0.78, level + 0.88], [x1 + ox * 0.04, z1 + oz * 0.04, level + 0.78, level + 0.88]], 0.53, right);
   };
-  plan.terraces.forEach((t) => {
-    const poly = t.poly as number[][];
+  // each terrace's outline against the higher ones, first for all of them: a lower terrace's deck needs to know where a
+  // higher one's own deck is cut back (E14 round four)
+  const tinfo = plan.terraces.map((t, tk) => {
+    const poly = polys[tk];
     const level = t.level;
     const higher = plan.terraces.map((u, k) => (u.level > level + 0.3 ? k : -1)).filter((k) => k >= 0);
     const underHigher = (x: number, z: number) => higher.some((k) => inside(polys[k], x, z));
-    // the deck: the polygon, triangulated (the car park in two: its asphalt west of CAR_PARK_ASPHALT_TO_X, flags east)
-    const decks: [number[][], string][] = t.paving === 'asphalt'
-      ? [[clipX(poly, CAR_PARK_ASPHALT_TO_X, true), 'asphalt'], [clipX(poly, CAR_PARK_ASPHALT_TO_X, false), 'flags']]
-      : [[poly, t.paving === 'gravel' ? 'gravel' : 'flags']];
     // the polygon's orientation in the plan's frame (the walls' faces go outward), and which of its edges get no wall
     // of their own because a higher terrace already stands on them
     const n = poly.length;
@@ -835,6 +843,7 @@ export function createLighthouse(_footDepth = 3, open: Record<string, [number, n
       return underHigher(mx + ox * 0.8, mz + oz * 0.8) || underHigher(mx - ox * 0.3, mz - oz * 0.3);
     };
     const bare = t.edges.map((_e, i) => leftToHigher(i));
+    /** within BARE_EDGE_M of an edge left to a higher terrace (round three's band, with a metre round each end) */
     const nearBare = (x: number, z: number) => {
       for (let i = 0; i < n; i++) {
         if (!bare[i]) continue;
@@ -846,6 +855,39 @@ export function createLighthouse(_footDepth = 3, open: Record<string, [number, n
       }
       return false;
     };
+    /** the strip between an edge left to a higher terrace and that terrace's own outline, a metre or less apart: within
+     *  BARE_EDGE_M of the edge with the higher terrace just past the point, away from the edge. Only there would a deck
+     *  stand in the air (the walk's flags past the upper terrace's wall); in front of a higher wall it stays. */
+    const sliver = (x: number, z: number) => {
+      for (let i = 0; i < n; i++) {
+        if (!bare[i]) continue;
+        const [x0, z0] = poly[i], [x1, z1] = poly[(i + 1) % n];
+        const dx = x1 - x0, dz = z1 - z0, L2 = dx * dx + dz * dz;
+        if (L2 < 0.0025) continue;
+        const f = Math.max(0, Math.min(1, ((x - x0) * dx + (z - z0) * dz) / L2));
+        const cx = x0 + f * dx, cz = z0 + f * dz, d = Math.hypot(x - cx, z - cz);
+        if (d >= BARE_EDGE_M) continue;
+        // away from the edge: from its nearest point through this one (the edge's inward normal on it)
+        const L = Math.sqrt(L2);
+        const ux = d > 0.02 ? (x - cx) / d : (dz / L) * outSign, uz = d > 0.02 ? (z - cz) / d : (-dx / L) * outSign;
+        for (const s of [0.15, 0.4, 0.7, 1.0]) if (s + d <= BARE_EDGE_M + 0.35 && underHigher(x + ux * s, z + uz * s)) return true;
+      }
+      return false;
+    };
+    return { higher, underHigher, outSign, leftToHigher, bare, nearBare, sliver };
+  });
+  plan.terraces.forEach((t, tk) => {
+    const poly = t.poly as number[][];
+    const level = t.level;
+    const { higher, underHigher, outSign, leftToHigher, nearBare, sliver } = tinfo[tk];
+    const n = poly.length;
+    /** under a higher terrace's deck as drawn: in its outline and not in the strip it leaves past its own edge (there
+     *  this terrace's deck goes on to the higher wall's foot, where round three left a sawtooth gap of rock) */
+    const covered = (x: number, z: number) => higher.some((k) => inside(polys[k], x, z) && !tinfo[k].sliver(x, z));
+    // the deck: the polygon, triangulated (the car park in two: its asphalt west of CAR_PARK_ASPHALT_TO_X, flags east)
+    const decks: [number[][], string][] = t.paving === 'asphalt'
+      ? [[clipX(poly, CAR_PARK_ASPHALT_TO_X, true), 'asphalt'], [clipX(poly, CAR_PARK_ASPHALT_TO_X, false), 'flags']]
+      : [[poly, t.paving === 'gravel' ? 'gravel' : 'flags']];
     for (const [dp, paving] of decks) {
       if (dp.length < 3) continue;
       const tris = THREE.ShapeUtils.triangulateShape(dp.map(([x, z]) => new THREE.Vector2(x, z)), []);
@@ -882,13 +924,22 @@ export function createLighthouse(_footDepth = 3, open: Record<string, [number, n
         (DECK_DEBUG && back ? bucket('debugDeck') : deck).triOut(A, Bv, C, [pa[0], pa[1]], [pb[0], pb[1]], [pc[0], pc[1]], [0, 1, 0]);
         if (paving !== 'gravel') pave(pa, pb, pc);
       };
-      const backOut = (x: number, z: number) => underHigher(x, z) || nearBare(x, z);
+      const backOut = DECK_CUT_BAND
+        ? (x: number, z: number) => underHigher(x, z) || nearBare(x, z)
+        : (x: number, z: number) => covered(x, z) || sliver(x, z);
+      // (round four: a bed only round a crown whose ground is at the deck, give or take; one metres down stood on the
+      // slope under where the terrace was built, and a bed there was a pit of rock: the hole under the balcony's corner)
+      const beds = DECK_CUT_BAND ? crowns : crowns.filter((c) => !((c[3] ?? NaN) < level - BED_DEEP_M));
+      if (DECK_DEBUG) {
+        const inDeck = (cs: typeof crowns) => cs.filter(([x, z]) => inside(dp, x, z) && !underHigher(x, z)).length;
+        ((globalThis as any).__deckBeds ??= []).push(`${t.name} ${paving}: crowns ${inDeck(crowns)}, beds ${inDeck(beds)}`);
+      }
       // (and what it dropped stays out round the survey's plants: their ground is a bed in the paving, as on the 2024
       // orthophoto, where main's holes showed them; within three quarters of a crown's radius, under its leaves)
       const bed = (r: number) => 0.75 * r + 0.15;
-      const nearCrown = (x: number, z: number) => crowns.some(([cx, cz, r]) => (x - cx) ** 2 + (z - cz) ** 2 < bed(r) ** 2);
+      const nearCrown = (x: number, z: number) => beds.some(([cx, cz, r]) => (x - cx) ** 2 + (z - cz) ** 2 < bed(r) ** 2);
       /** a bed's circle touches the triangle (its samples can miss a small one) */
-      const touchesBed = (pa: number[], pb: number[], pc: number[]) => crowns.some(([cx, cz, r]) => {
+      const touchesBed = (pa: number[], pb: number[], pc: number[]) => beds.some(([cx, cz, r]) => {
         const rr = bed(r);
         const sd = (ax: number, az: number, bx: number, bz: number) => (bx - ax) * (cz - az) - (bz - az) * (cx - ax);
         const s0 = sd(pa[0], pa[1], pb[0], pb[1]), s1 = sd(pb[0], pb[1], pc[0], pc[1]), s2 = sd(pc[0], pc[1], pa[0], pa[1]);

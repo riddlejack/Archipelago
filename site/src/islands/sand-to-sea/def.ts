@@ -513,11 +513,13 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
       planOf.rotation.y = ((up - 315) * Math.PI) / 180;
       planOf.updateMatrixWorld(true);
       const pv = new THREE.Vector3();
+      // (with the ground's height under each, in the survey's metres, and none the trees leave out for a building: a bed
+      // only round a plant that is drawn, at the deck's level; E14 round four)
       const crownsPlan = (capeTreesDoc?.crowns ?? []).map((c) => {
         const [wx, wz] = toWorld(c[0], c[1]);
         planOf.worldToLocal(pv.set(wx, 0, wz));
-        return [pv.x, pv.z, c[3]] as [number, number, number];
-      }).filter(([x, z]) => Math.abs(x) < 60 && Math.abs(z) < 60);
+        return [pv.x, pv.z, c[3], ctx.heightAt(wx, wz) + SEA] as [number, number, number, number];
+      }).filter(([x, z, r]) => Math.abs(x) < 60 && Math.abs(z) < 60 && (q.get('deckcut') === 'band' || !blocksBuilding([x, z], r)));
       const lh = createLighthouse(Math.max(3, GROUP_Y - SEA - ctx.heightAt(lx, lz) + 4), roadMesh ? roadOpenings(roadDoc) : {}, crownsPlan);
       lh.position.set(lx, GROUP_Y - SEA, lz);
       lh.rotation.y = ((up - 315) * Math.PI) / 180; // the model's +x is bearing 45, as layout A's world x is
