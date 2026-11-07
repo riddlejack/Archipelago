@@ -221,8 +221,8 @@ void main(){
     // the row's line: its place, a little jitter, the ripples' lift
     float disp = R * 0.38 * sp;
     float lineD = dr + disp;
-    float nearW = uWeight * smoothstep(0.45, 1.0, dn);   // the near third, as the morning's print drew it
-    float width = (0.33 + 0.52 * dn + 0.3 * nearW) * (0.85 + 0.3 * hr.y);
+    float nearW = uWeight * smoothstep(0.4, 0.95, dn);   // the near third, as the morning's print drew it
+    float width = (0.33 + 0.52 * dn + 0.42 * nearW) * (0.85 + 0.3 * hr.y);
     // nothing of this row's can reach: its strokes stand within 0.3 of a gap of its line (jitter and wobble), each
     // at most half its width and half a device pixel beyond
     if (abs(d - lineD) > 0.3 * sp + 0.5 * width * 1.8 + 0.5 / pxa) continue;
@@ -253,7 +253,7 @@ void main(){
                            + 0.38 * sin(Zs * 23.0 - Xs * 4.1 - uTime * 0.8 + 1.7));
     float swAmp = smoothstep(18.0, 70.0, dr);
     // the far rows thin out over the top 5 px, so the sea's edge is strokes, not a line
-    float p = (mix(0.86, 0.46, sqrt(min(dn, 1.0))) + 0.4 * nearW) * smoothstep(0.0, 5.0, dr) * mix(1.0, 0.25 + 1.05 * sw, swAmp)
+    float p = (mix(0.86, 0.46, sqrt(min(dn, 1.0))) + 0.75 * nearW) * smoothstep(0.0, 5.0, dr) * mix(1.0, 0.25 + 1.05 * sw, swAmp)
             * (1.0 - 0.9 * uQuiet * F2.y) * (1.0 - 0.9 * uQuiet * smoothstep(0.08, 0.4, -R)) + 0.5 * gl;
     for (int k = 0; k <= 1; k++){
       float c = c0 + float(k) * cb;
@@ -261,7 +261,7 @@ void main(){
       if (h.x > p) continue;
       float cx = (c + 0.3 + 0.4 * h.y) * cell;
       float breath = 0.5 + 0.5 * sin(uTime * (0.35 + 0.35 * h.w) + h.x * 40.0 + hr.w * 6.0);
-      float hl = cell * (0.2 + 0.24 * h.z + 0.14 * nearW) * (0.45 + 0.55 * breath) * (1.0 + 0.9 * max(R, 0.0) + 1.2 * gl)
+      float hl = cell * (0.2 + 0.24 * h.z + 0.24 * nearW) * (0.45 + 0.55 * breath) * (1.0 + 0.9 * max(R, 0.0) + 1.2 * gl)
                * mix(1.0, 0.6 + 0.6 * sw, swAmp);
       hl = min(hl, 0.62 * cell);
       float sx = (xr - cx) / hl;
@@ -271,7 +271,7 @@ void main(){
       float hw = 0.5 * width * taper * pxa;                // half the stroke's width, device px
       float dy = abs(d - y) * pxa;
       float cov = max(0.0, min(dy + 0.5, hw) - max(dy - 0.5, -hw));
-      acc = max(acc, cov * min(1.0, 0.58 + 0.34 * h.w + 0.08 * nearW + 0.3 * gl));
+      acc = max(acc, cov * min(1.0, 0.58 + 0.34 * h.w + 0.12 * nearW + 0.3 * gl));
     }
   }
   acc *= fade;
