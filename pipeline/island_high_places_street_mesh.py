@@ -225,6 +225,87 @@ def _dead_ends(s, ways, cands):
     return out
 
 
+#: THE SETTS IN ROWS (bake): each vertex's place along its edge and its joint, for the rows of setts; the period
+SETT_ROWS = True
+ALONG_P = 12.8
+#: a triangle counts for a frame when a corner is within this of its line (the gutter is 0.34 m, the band 0.35 m)
+ALONG_NEAR_M = 0.6
+
+
+def _along_frame(lines):
+    """Segments of polylines with each one's start's distance along its own line, and a tree of them."""
+    A, B, C0 = [], [], []
+    for c in lines:
+        c = np.asarray(c, np.float64)[:, :2]
+        if len(c) < 2:
+            continue
+        cum = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(c, axis=0).T))])
+        A.append(c[:-1]); B.append(c[1:]); C0.append(cum[:-1])
+    if not A:
+        return None
+    A, B, C0 = np.concatenate(A), np.concatenate(B), np.concatenate(C0)
+    return A, B, C0, STRtree(shapely.linestrings(np.stack([A, B], 1)))
+
+
+def _along_on(fr, P, k, clamp):
+    A, B, C0, _ = fr
+    d = B[k] - A[k]
+    L = np.maximum(np.hypot(d[:, 0], d[:, 1]), 1e-9)
+    t = ((P - A[k]) * d).sum(1) / (L * L)
+    if clamp:
+        t = np.clip(t, 0, 1)
+    return C0[k] + t * L
+
+
+def _sett_rows(V, Y, kind, trim, edge, joint, I, rings, jlines, log):
+    """THE SETTS IN ROWS: (V, Y, kind, trim, edge, joint, I) with the corners some triangles need of their own appended,
+    and per vertex its place along its edge and along its joint (uint16, 0..2 * ALONG_P)."""
+    P = ALONG_P
+    out = {}
+    need_any = np.zeros(len(I), bool)
+    for name, lines, dist_cm, ok_v in (("e", rings, edge, trim > 0), ("j", jlines, joint, kind == 2)):
+        fr = _along_frame(lines)
+        if fr is None:
+            out[name] = (np.zeros(len(V)), np.zeros((len(I), 3)), np.zeros(len(I), bool))
+            continue
+        k = fr[3].query_nearest(shapely.points(V), all_matches=False)[1]
+        va = _along_on(fr, V, k, True) % P
+        rel = (dist_cm[I].min(1) < ALONG_NEAR_M * 100) & ok_v[I].any(1)
+        ca = np.zeros((len(I), 3))
+        need = np.zeros(len(I), bool)
+        if rel.any():
+            T = I[rel]
+            kc = fr[3].query_nearest(shapely.points(V[T].mean(1)), all_matches=False)[1]
+            c = np.stack([_along_on(fr, V[T[:, j]], kc, False) for j in range(3)], 1) % P
+            c = c[:, :1] + ((c - c[:, :1] + P / 2) % P - P / 2)
+            c = np.where(c.min(1, keepdims=True) < 0, c + P, c)
+            ca[rel] = c
+            need[rel] = (np.abs(c - va[T]) > 0.02).any(1)
+        out[name] = (va, ca, need)
+        need_any |= need
+    va_e, ca_e, ne = out["e"]
+    va_j, ca_j, nj = out["j"]
+    a_e, a_j = va_e.copy(), va_j.copy()
+    idx = np.nonzero(need_any)[0]
+    if len(idx):
+        corners = I[idx].reshape(-1)
+        base = len(V)
+        V = np.concatenate([V, V[corners]])
+        Y = np.concatenate([Y, Y[corners]])
+        kind = np.concatenate([kind, kind[corners]])
+        trim = np.concatenate([trim, trim[corners]])
+        edge = np.concatenate([edge, edge[corners]])
+        joint = np.concatenate([joint, joint[corners]])
+        a_e = np.concatenate([a_e, np.where(ne[idx][:, None], ca_e[idx], va_e[I[idx]]).reshape(-1)])
+        a_j = np.concatenate([a_j, np.where(nj[idx][:, None], ca_j[idx], va_j[I[idx]]).reshape(-1)])
+        I = I.copy()
+        I[idx] = (base + np.arange(len(corners))).reshape(-1, 3).astype(np.uint32)
+    log(f"street mesh: the setts in rows: {int(ne.sum())} triangles by a gutter and {int(nj.sum())} by a joint read on "
+        f"their own segment ({len(idx) * 3} corners of their own)")
+    q = lambda a: np.clip(np.round(a / (2 * P) * 65535), 0, 65535).astype(np.uint16)
+    return V, Y, kind, trim, edge, joint, I, q(a_e), q(a_j)
+
+
 def _cohesive(s, cands, d_house):
     """One paving a street (THE MATERIALS, ONE A STREET): the material code for each candidate."""
     tagged = {}
@@ -660,6 +741,16 @@ def bake(s, st, ground):
     stree = STRtree(segs)
     _, dist = stree.query_nearest(pts, return_distance=True, all_matches=False)
     edge = np.clip(np.round(dist * 100), 0, 255).astype(np.uint8)
+    # ---- THE SETTS IN ROWS (the orchestrator's pick for Jack, Nov 7: the gutters' and the joints' setts as Hallstatt's
+    # small square setts laid in rows along the edge, not the squares' irregular stones): each vertex's place along its
+    # nearest edge and along its nearest joint, metres modulo ALONG_P (street-mesh.ts lays rows of setts on (along, edge)
+    # and on (along, joint)). A triangle by a gutter or a joint band whose corners' places disagree (at a bend, where a
+    # ring closes, where the period wraps) gets corners of its own, read on the one segment nearest its middle, so no
+    # row of setts is torn across a triangle.
+    if SETT_ROWS:
+        V, Y, kind, trim, edge, joint, I, a_e, a_j = _sett_rows(
+            V, Y, kind, trim, edge, joint, I, rings, [np.asarray(g.coords) for g in shapely.get_parts(joints)
+                                                    if g.geom_type == "LineString"] if not joints.is_empty else [], log)
     # ---- the ground fitted under it
     G = ground.copy()
     L = np.concatenate(lat_inside, 0) if lat_inside else np.zeros((0, 2))
@@ -878,6 +969,8 @@ def bake(s, st, ground):
     pos = np.concatenate([V, Y[:, None]], -1).astype(np.float32)
     blobs = [("position", pos), ("ring", RG), ("index", I.astype(np.uint32)), ("ring_offset", np.array(offsets, np.uint32)),
              ("kind", kind), ("trim", trim), ("edge", edge), ("joint", joint)]
+    if SETT_ROWS:
+        blobs += [("along_e", a_e), ("along_j", a_j)]
     head, off, out = {}, 0, []
     for name, a in blobs:
         b = np.ascontiguousarray(a).tobytes()
@@ -896,7 +989,9 @@ def bake(s, st, ground):
                 "(1 an old-town lane's asphalt with a sett gutter along its edge), edge (v) uint8 (cm to the paving's "
                 "edge, 255 at most), joint (v) uint8 (cm to a joint between two pavings, 255 at most; each paving's triangles "
                 "have their own vertices); ring (p, 4) float32 east, north, y, 1 against a house (each ring closed, the paving on its left); ring_offset "
-                "(r + 1) uint32",
+                "(r + 1) uint32; along_e, along_j (v) uint16 (metres along the nearest edge, along the nearest joint, modulo "
+                f"{ALONG_P} m, scaled 0..65535 over 0..{2 * ALONG_P} m: the rows of setts)",
+        "along_p": ALONG_P,
         "spot": {"at": list(streets.SPOT), "m": SPOT_M}, "sink_m": SINK_M,
         "vertices": int(len(V)), "triangles": int(len(I)), "rings": len(rings), "area_m2": round(area, 1),
         "arrays": head}, indent=1) + "\n")

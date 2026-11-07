@@ -1023,6 +1023,30 @@ export function paving(env: Env, p: any, kind: any, closeV: any, gated: (w: any,
     .add(gravel.mul(kindShare(kind, 3))).add(earth.mul(kindShare(kind, 4)));
 }
 
+/** THE SETTS IN ROWS (the orchestrator's pick for Jack, November 7: a gutter's and a joint's setts as Hallstatt's small
+ *  square setts laid in rows, not the squares' irregular stones): granite setts 10 cm square (Kleinpflaster) in rows
+ *  along a line, `u` metres along it and `v` metres out from it (street-mesh.ts: an edge's gutter, a joint's band), each
+ *  row's joints half a stone on from the last, each stone its own shade in a mortar joint a centimetre wide, grey to
+ *  the stones' mean as a stone comes under a pixel or two. The period `u` wraps at is a whole number of stones. */
+export const SETT_M = 0.1;
+export function settRows(env: Env, u: any, v: any, p: any) {
+  const S = SETT_M;
+  const vr = v.div(S), row = floor(vr);
+  const a = u.div(S).add(row.mul(0.5)), col = floor(a);
+  const fa = fract(a), fv = fract(vr);
+  const ja = min(fa, float(1).sub(fa)).mul(S), jv = min(fv, float(1).sub(fv)).mul(S);
+  const fw = max(fwidth(a), fwidth(vr));
+  const sharp = float(1).sub(smoothstep(0.22, 0.55, fw));
+  const joint = smoothstep(0.003, 0.009, min(ja, jv));
+  const id = cellHash(vec2(col, row));
+  // (each stone a little domed: its middle lighter than its arrises)
+  const dome = mix(float(0.93), float(1.03), smoothstep(0.0, 0.035, min(ja, jv)));
+  const blot = env.n(p.xz.mul(0.13).add(7.7));
+  const stone = mix(srgb(0x86837c), srgb(0xa8a398), id).mul(mix(0.96, 1.03, blot.b)).mul(dome);
+  const mean = mix(srgb(0x86837c), srgb(0xa8a398), 0.5).mul(0.92);
+  return mix(mean, mix(srgb(0x64615a), stone, joint), sharp);
+}
+
 /** The paving's detail up close (THE STREETS' MATERIALS): asphalt's fine grain, the gravel's and earth's stones, the
  *  slabs' and setts' own stone a little; never the meadow's blades (the old road read them) */
 function pavingDetail(env: Env, tex: Awaited<ReturnType<typeof loadShared>>, p: any, kind: any, closeV: any) {

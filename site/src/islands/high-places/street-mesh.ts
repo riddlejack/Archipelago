@@ -18,11 +18,11 @@
 // `?streetmesh=0`: the streets painted on the ground as before (cut.ts reads heights-seated.bin, the ground before it was
 // fitted under the streets).
 import * as THREE from 'three/webgpu';
-import { attribute, cameraPosition, float, Fn, max, mix, normalWorld, positionWorld, smoothstep } from 'three/tsl';
+import { attribute, cameraPosition, float, Fn, fwidth, max, mix, normalWorld, positionWorld, smoothstep } from 'three/tsl';
 import { col, Kit, type M3 } from './boathouses-kit';
 import { edgeMaterial, PART } from './boathouses-material';
 import type { Cut } from './cut';
-import { paving } from './ground';
+import { paving, settRows } from './ground';
 import type { Env } from './light';
 import { DEV_TOOLS } from '../../lib/devtools';
 import type { StreetMeshData } from './street-mesh-data';
@@ -47,12 +47,42 @@ const JOINTS = typeof location === 'undefined' || new URLSearchParams(location.s
  *  with a concrete cap (Commons, Gosaumühlstraße 73, Kirchenstiege, Morton-Weg, 17.05.2019). On the downhill side the
  *  street's edge is a concrete kerb and its railing, not a stone wall. `?streetedge=old`: the beige stone both sides. */
 const EDGE_OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('streetedge') === 'old';
+/** THE SETTS IN ROWS (ground.ts settRows): the gutters' and the joints' bands three rows of square setts laid along the
+ *  edge or the joint (the bake's along_e, along_j); `?streetsett=old` the squares' irregular stones, as before */
+const SETT_OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('streetsett') === 'old';
+const ROWS_W = 0.3;
 
-function streetMaterial(env: Env) {
+function streetMaterial(env: Env, rows: boolean) {
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.FrontSide });
   // (inside a Fn: the setts' cells assign their nearest stone)
-  mat.colorNode = Fn(() => streetColour(env))();
+  mat.colorNode = Fn(() => (rows ? streetColourRows(env) : streetColour(env)))();
   return mat;
+}
+
+/** The surface with THE SETTS IN ROWS: the street's own paving, and in its gutter and its joint band rows of square
+ *  setts on the edge's or the joint's own line. */
+function streetColourRows(env: Env) {
+  const p = positionWorld;
+  const kind = attribute('kind', 'float');
+  const trim = attribute('trim', 'float');
+  const edge = attribute('edge', 'float');
+  const joint = attribute('joint', 'float');
+  const ae = attribute('alongE', 'float');
+  const aj = attribute('alongJ', 'float');
+  const away = cameraPosition.sub(p).length();
+  const closeV = float(1).sub(smoothstep(140.0, 520.0, away));
+  // three rows exactly, cut on the row's line (a pixel's softening)
+  const upTo = (d: any) => { const w = max(fwidth(d).mul(0.75), float(0.003)); return float(1).sub(smoothstep(float(ROWS_W).sub(w), float(ROWS_W).add(w), d)); };
+  const gutter = trim.mul(upTo(edge));
+  const band = JOINTS ? smoothstep(1.5, 1.9, kind).mul(upTo(joint)) : float(0);
+  const onBand = band.greaterThan(gutter);
+  const setts = settRows(env, onBand.select(aj, ae), onBand.select(joint, edge), p);
+  const own = paving(env, p, kind, closeV, (_w, read) => read());
+  const alb = mix(own, setts, max(gutter, band))
+    // (the grime of the water's run along an edge, and the wheels' polish down the middle of a lane)
+    .mul(mix(float(0.84), float(1), smoothstep(0.0, 0.35, edge)))
+    .mul(mix(float(1), float(1.05), smoothstep(0.8, 1.6, edge).mul(float(1).sub(gutter))));
+  return env.shade(alb, normalWorld, float(1), p.xz);
 }
 
 function streetColour(env: Env) {
@@ -104,10 +134,17 @@ export function createStreetMesh(cut: Cut, env: Env, data: StreetMeshData): Stre
   g.setAttribute('trim', new THREE.BufferAttribute(Float32Array.from(data.trim), 1));
   g.setAttribute('edge', new THREE.BufferAttribute(Float32Array.from(data.edge, (c) => c / 100), 1));
   g.setAttribute('joint', new THREE.BufferAttribute(Float32Array.from(data.joint, (c) => c / 100), 1));
+  const rows = !SETT_OLD && !!data.alongE && !!data.alongJ;
+  if (rows) {
+    g.setAttribute('alongE', new THREE.BufferAttribute(data.alongE!, 1));
+    g.setAttribute('alongJ', new THREE.BufferAttribute(data.alongJ!, 1));
+  }
   g.setIndex(new THREE.BufferAttribute(idx, 1));
-  g.computeVertexNormals();
+  // (the vertex normals: each vertex the area-weighted mean of every triangle round its place in its own paving, so
+  // the corners THE SETTS IN ROWS gave some triangles of their own shade as their neighbours do)
+  g.setAttribute('normal', new THREE.BufferAttribute(sharedNormals(pos, idx, data.kind), 3));
   g.computeBoundingSphere();
-  const surface = new THREE.Mesh(g, streetMaterial(env));
+  const surface = new THREE.Mesh(g, streetMaterial(env, rows));
   surface.name = 'street surface';
   surface.receiveShadow = true;
   group.add(surface);
@@ -241,6 +278,32 @@ export function createStreetMesh(cut: Cut, env: Env, data: StreetMeshData): Stre
   const out = { ...stats, vertices: n, triangles: idx.length / 3, edgeTriangles: k.triangles };
   if (DEV_TOOLS) (window as unknown as { __streetMesh?: object }).__streetMesh = out;
   return { object: group, stats: out };
+}
+
+function sharedNormals(pos: Float32Array, idx: Uint32Array, kind: Uint8Array): Float32Array {
+  const n = pos.length / 3;
+  const group = new Int32Array(n);
+  const key = new Map<string, number>();
+  for (let v = 0; v < n; v++) {
+    const k = `${Math.round(pos[v * 3] * 1000)},${Math.round(pos[v * 3 + 2] * 1000)},${kind[v]}`;
+    let gI = key.get(k);
+    if (gI === undefined) { gI = key.size; key.set(k, gI); }
+    group[v] = gI;
+  }
+  const acc = new Float64Array(key.size * 3);
+  for (let t = 0; t < idx.length; t += 3) {
+    const a = idx[t] * 3, b = idx[t + 1] * 3, c = idx[t + 2] * 3;
+    const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2];
+    const vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    for (const v of [idx[t], idx[t + 1], idx[t + 2]]) { const q = group[v] * 3; acc[q] += nx; acc[q + 1] += ny; acc[q + 2] += nz; }
+  }
+  const out = new Float32Array(n * 3);
+  for (let v = 0; v < n; v++) {
+    const q = group[v] * 3, L = Math.hypot(acc[q], acc[q + 1], acc[q + 2]) || 1;
+    out[v * 3] = acc[q] / L; out[v * 3 + 1] = acc[q + 1] / L; out[v * 3 + 2] = acc[q + 2] / L;
+  }
+  return out;
 }
 
 function norm(v: [number, number]): [number, number] {

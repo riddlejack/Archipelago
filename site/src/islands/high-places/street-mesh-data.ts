@@ -18,6 +18,10 @@ export interface StreetMeshData {
   /** east, north, y, against a house; each ring closed, the paving on its left */
   ring: Float32Array;
   ringOffset: Uint32Array;
+  /** metres along the nearest edge and the nearest joint (the rows of setts), modulo `alongP`; null when not baked */
+  alongE: Float32Array | null;
+  alongJ: Float32Array | null;
+  alongP: number;
   spot: { at: [number, number]; m: number };
 }
 
@@ -33,10 +37,13 @@ export async function loadStreetMesh(dir: string, layers: string[], q: URLSearch
     const f32 = (k: string) => new Float32Array(bin, A[k].offset, A[k].bytes / 4);
     const u32 = (k: string) => new Uint32Array(bin, A[k].offset, A[k].bytes / 4);
     const u8 = (k: string) => new Uint8Array(bin, A[k].offset, A[k].bytes);
+    const P = (doc.along_p as number) ?? 0;
+    const along = (k: string) => (A[k] ? Float32Array.from(new Uint16Array(bin, A[k].offset, A[k].bytes / 2), (u) => (u / 65535) * 2 * P) : null);
     return {
       position: f32('position'), index: u32('index'), kind: u8('kind'), trim: u8('trim'), edge: u8('edge'),
       joint: A.joint ? u8('joint') : new Uint8Array(A.position.bytes / 12).fill(255),
       ring: f32('ring'), ringOffset: u32('ring_offset'), spot: doc.spot,
+      alongE: along('along_e'), alongJ: along('along_j'), alongP: P,
     };
   } catch {
     return null;
