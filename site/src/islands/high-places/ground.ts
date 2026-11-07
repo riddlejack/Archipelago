@@ -622,12 +622,12 @@ const APRON_LIGHT = WALL_FACE ? 0.88 : 1.22;
  *  nearest of four directions 45 degrees apart, the next blended in over a narrow band between them (one plane per
  *  face, not three read through each other). Fades to the stone's mean where a stone is under a few pixels. */
 function masonry(env: Env, p: any, nrm: any) {
-  const SV = 0.3; // a course's height, metres
+  const SV = 0.24; // a course's height, metres
   // (a face and the one looking the other way share their plane: the direction folded to [0, 180) degrees, so the
   // stones run on across the fold)
   const a = atan(nrm.z, nrm.x).div(Math.PI / 4).add(8.0).mod(4.0);
   const k0 = floor(a), f = fract(a);
-  const dark = srgb(0x4f4d49), light = srgb(0x7d7a72);
+  const dark = srgb(0x50514f), light = srgb(0x7c7d79);
   const stoneAt = (k: any) => {
     const t = k.mul(Math.PI / 4);
     // (along the face: square to its facing)
@@ -635,7 +635,7 @@ function masonry(env: Env, p: any, nrm: any) {
     const v = p.y.div(SV), row = floor(v);
     const rh = cellHash(vec2(row, k.mul(17)));
     // the course's stones: on average 0.35 to 0.75 m long, each joint moved by up to a third of that
-    const L = mix(0.35, 0.75, fract(rh.mul(7.3)));
+    const L = mix(0.26, 0.6, fract(rh.mul(7.3)));
     const sU = u.div(L).add(rh.mul(5.1)), c = floor(sU), tU = fract(sU);
     const jit = (cc: any) => fract(cellHash(vec2(cc, row.add(977))).mul(31.7)).sub(0.5).mul(0.66);
     const jc = jit(c), jn = jit(c.add(1));
@@ -643,7 +643,7 @@ function masonry(env: Env, p: any, nrm: any) {
     const du = min(abs(tU.sub(jc)), abs(tU.sub(jn).sub(1))).mul(L);
     // (its top and bottom joints lifted or dropped a little, stone by stone)
     const sh = cellHash(vec2(id0, row.add(311)));
-    const vj = v.add(sh.sub(0.5).mul(0.28));
+    const vj = v.add(sh.sub(0.5).mul(0.4));
     const dv = min(fract(vj), float(1).sub(fract(vj))).mul(SV);
     const fw = max(fwidth(u), fwidth(p.y));
     const sharp = float(1).sub(smoothstep(0.03, 0.1, fw));
@@ -807,9 +807,10 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   // (THE TERRACES' WALLS: the fabric's mask whole where the ground as drawn stands steeper than about 50 degrees, as the
   // 1 m survey smears an upright wall, and nothing on a low step or a bank: the seats mark every step over 0.4 m, and on
   // the 1 m grid a half-metre step drew a grey band zigzagging along a house's foot, his E1; a 40 degree slope in stone
-  // read as crazy paving)
+  // read as crazy paving; the bake writes the broad steep zones among the houses at 0.3 at most, a garden bank here, not
+  // a wall: the proxy's second walk, "whole hillsides between houses clad in wall")
   const wallMask = max(fab.sub(128 / 255).mul(255 / 127), 0);
-  const wallK = pin(WALL_FACE ? smoothstep(0.08, 0.35, wallMask).mul(smoothstep(0.68, 0.52, normalWorld.y)) : wallMask);
+  const wallK = pin(WALL_FACE ? smoothstep(0.35, 0.6, wallMask).mul(smoothstep(0.68, 0.52, normalWorld.y)) : wallMask);
   const steep = pin(steepAll.mul(float(1).sub(bank)));
   const rockHere = pin(rock.mul(float(1).sub(bank)));
   const stoneK = pin(max(smoothstep(0.25, 0.7, rockHere), steep)); // the rock's skin under the soil
@@ -938,7 +939,9 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   const lot = mix(mix(soil, stone, rockAmt), yard, yardAmt);
   // a bank in the town: the meadow darkened toward its scrub, ivy and bushes (his 0428-002: the bank by his tripod);
   // a wall's face: the town's grey rubble limestone
-  const scrub = pin(steepAll.mul(bank).mul(float(1).sub(wallK)));
+  // (THE TERRACES' WALLS: a seat's or a street's low step, too gentle for a wall's face, is the meadow's own grass, not
+  // the bank's ivy and earth: on the E1 school's apron edge those drew a dashed row of blue-teal blotches)
+  const scrub = pin(steepAll.mul(bank).mul(float(1).sub(wallK)).mul(WALL_FACE ? float(1).sub(smoothstep(0.35, 0.6, wallMask).mul(float(1).sub(wallK))) : float(1)));
   // detail to a hand's width, from the shared sets: blades and leaf litter, cobble and gravel, the cliff's own
   // fracture read on whichever of its three faces the ground turns to
   const nW = normalWorld.abs().pow(vec3(4, 4, 4));
@@ -958,8 +961,11 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   };
   const scrubbed = BANK_FACE
     ? layer(scrub.greaterThan(0), () => {
-        const flat = lotP.mul(vec3(0.62, 0.7, 0.55));
         const big = face(0.6), mid = face(1.5), small = face(3.4);
+        // (THE TERRACES' WALLS: on a face steeper than about 45 degrees the meadow's own colour, read by plan position, ran
+        // down it in vertical stripes; there its grass is one colour of the meadow's, varied on the face itself)
+        const faceGrass = mix(v3(GRASS.lush), v3(GRASS.spring), smoothstep(0.25, 0.75, big.g)).mul(mix(0.9, 1.06, mid.r));
+        const flat = (WALL_FACE ? mix(lotP, faceGrass, smoothstep(0.75, 0.6, normalWorld.y)) : lotP).mul(vec3(0.62, 0.7, 0.55));
         // the grass itself, tuft by tuft lighter or darker and drier or greener (a hand's breadth to a metre)
         const tone = mix(0.86, 1.1, smoothstep(0.15, 0.85, mid.a)).mul(mix(0.93, 1.06, small.r));
         const dry = smoothstep(0.55, 0.85, mid.b.add(small.g.sub(0.5).mul(0.3))).mul(0.45);
@@ -978,7 +984,7 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
       }, none)
     : lotP.mul(vec3(0.62, 0.7, 0.55));
   // (THE TERRACES' WALLS: the face's own coursed stone, whole; before, a flat grey over 90 % with the cobble tile)
-  const wallAlb = WALL_FACE ? layer(wallK.greaterThan(0), () => masonry(env, p, normalWorld), none) : srgb(0x8c8a80);
+  const wallAlb = WALL_FACE ? layer(wallK.greaterThan(0), () => gated(closeV.greaterThan(0), () => mix(srgb(0x666764), masonry(env, p, normalWorld), closeV), srgb(0x666764)), none) : srgb(0x8c8a80);
   const land = mix(mix(mix(lotP, scrubbed, scrub.mul(0.75)), road, roadK), wallAlb, WALL_FACE ? wallK : wallK.mul(0.9));
   // a 2 m tile seen from two kilometres is a woven hatch, not stone: the fine sets fade out with distance and the
   // beds, joints and streaks (which are metres across) carry the far rock

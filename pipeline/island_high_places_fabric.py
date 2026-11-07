@@ -53,6 +53,9 @@ FACE_SPAN_M = 30.0
 #: a narrow steep bank more than this far under the wall's top is the bank's own planting, not masonry: a retaining
 #: wall holds a terrace a few metres; the 8-9 m bank below Gosaumühlstraße is bushes and ivy (0428-002)
 WALL_TALL_M = 3.0
+#: the town's broad steep zones (not green on the photograph) are written at most this much of a wall's face: ground.ts
+#: draws masonry only over 0.35 (a garden bank under), so a whole steep hillside is not clad in stone
+BROAD_WALL = 0.3
 #: street widths (metres) by OSM class, for the raster
 WIDTH = {"primary": 7, "secondary": 6, "tertiary": 6, "residential": 5, "unclassified": 5, "service": 4,
          "living_street": 4, "pedestrian": 4, "footway": 2.5, "path": 2, "steps": 2, "track": 3, "cycleway": 2.5}
@@ -224,7 +227,10 @@ def bake(public: Path, log=print):
     # orthophoto cannot see it, its 3-4 m lie under the road's edge from above)
     top = cv2.dilate(ground.astype(np.float32), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
     deep = np.clip((top - ground - WALL_TALL_M) / 1.5, 0, 1)
-    wall = np.clip((slope - WALL_DEG) / 8.0, 0, 1) * np.clip(town_fab * 2 - 1, 0, 1) * (built == 0) * (1 - deep)
+    # (THE TERRACES' WALLS, November 7, the proxy's second walk: "whole hillsides between houses clad in wall": a wall
+    # is narrow, so steep ground in a broad steep zone is not one; and the broad zones below are written at BROAD_WALL
+    # at most, which ground.ts draws as a garden bank and `?wallface=old` faintly as before)
+    wall = np.clip((slope - WALL_DEG) / 8.0, 0, 1) * np.clip(town_fab * 2 - 1, 0, 1) * (built == 0) * (1 - deep) * (1 - face)
     # (and none at the top of a bank taller than BANK_TALL_M: it is planted from the lane to its foot)
     bot = -cv2.dilate(-ground.astype(np.float32), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
     tallbank = np.clip((top - bot - BANK_TALL_M) / 1.5, 0, 1)
@@ -233,7 +239,7 @@ def bake(public: Path, log=print):
     log(f"banks: {walled - (wall > 0.5).sum():.0f} of {walled:.0f} m2 of narrow wall face at the top of a bank taller "
         f"than {BANK_TALL_M:.0f} m planted instead")
     # and the town's broad steep zones where the photograph is not green, whole: masonry (Maria am Berg's terrace)
-    wall = np.maximum(wall, face_town * np.clip(town_fab * 2 - 1, 0, 1) * (built == 0) * (1 - green))
+    wall = np.maximum(wall, BROAD_WALL * face_town * np.clip(town_fab * 2 - 1, 0, 1) * (built == 0) * (1 - green))
     # (and the steps the streets and the seats made: a retaining wall's face, wherever they stand)
     wall = np.maximum(wall, seat_wall * (built == 0))
     wall = cv2.GaussianBlur(wall.astype(np.float32), (0, 0), 0.7)
