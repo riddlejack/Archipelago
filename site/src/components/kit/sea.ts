@@ -568,25 +568,38 @@ export function mountSea(canvas: HTMLCanvasElement, o: SeaOptions): () => void {
       return [lo, hi, gl.checkFramebufferStatus(gl.FRAMEBUFFER), gl.getError()];
     })(),
   });
-  // for the checks: the GPU's time for one frame, calm and with ripples (n frames each, every one finished)
-  (canvas as HTMLCanvasElement & { seaBench?: (n: number) => object }).seaBench = (n: number) => {
+  // for the checks: the time for one frame of the sea, calm and with ripples: n frames each, every one waited for
+  // (a 1-pixel read), the median and 90th percentile of their times; and the GPU's own time where the browser offers
+  // a timer (EXT_disjoint_timer_query_webgl2)
+  (canvas as HTMLCanvasElement & { seaBench?: (n: number) => Promise<object> }).seaBench = async (n: number) => {
     const t = now();
-    const timeIt = (rip: boolean) => {
+    const tq = gl.getExtension('EXT_disjoint_timer_query_webgl2') as { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null;
+    const pix = new Uint8Array(4);
+    const run = async (rip: boolean) => {
       const keep = lastDropAt;
-      if (rip) lastDropAt = t;
-      else lastDropAt = -1e9;
-      const pix = new Uint8Array(4);
+      lastDropAt = rip ? t : -1e9;
+      const ms: number[] = [];
+      const gpu: number[] = [];
       gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pix);
-      const a = performance.now();
       for (let i = 0; i < n; i++) {
+        const q = tq ? gl.createQuery() : null;
+        if (q && tq) gl.beginQuery(tq.TIME_ELAPSED_EXT, q);
+        const a = performance.now();
         draw(t + i / 60);
-        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pix); // waits for the frame
+        if (q && tq) gl.endQuery(tq.TIME_ELAPSED_EXT);
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pix);
+        ms.push(performance.now() - a);
+        if (q && tq) {
+          for (let k = 0; k < 50 && !gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE); k++) await new Promise((r) => setTimeout(r, 1));
+          if (gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE) && !gl.getParameter(tq.GPU_DISJOINT_EXT)) gpu.push(gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6);
+          gl.deleteQuery(q);
+        }
       }
-      const ms = (performance.now() - a) / n;
       lastDropAt = keep;
-      return +ms.toFixed(3);
+      const q = (a: number[], f: number) => (a.length ? +[...a].sort((x, y) => x - y)[Math.floor(a.length * f)].toFixed(3) : null);
+      return { median: q(ms, 0.5), p90: q(ms, 0.9), gpuMedian: q(gpu, 0.5), gpuP90: q(gpu, 0.9) };
     };
-    return { calmMs: timeIt(false), ripplesMs: timeIt(true), size: [canvas.width, canvas.height] };
+    return { calm: await run(false), ripples: await run(true), size: [canvas.width, canvas.height], timer: !!tq };
   };
   o.pointerHost.addEventListener('pointermove', onMove, { passive: true });
   o.pointerHost.addEventListener('pointerdown', onDown, { passive: true });

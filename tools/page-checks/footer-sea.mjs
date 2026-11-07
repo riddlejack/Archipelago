@@ -5,7 +5,7 @@
 //
 // For the page at <url>: frame intervals for 3 s at the top (the first view: the sea is not mounted there), then at the
 // foot for 3 s with the sea alone, then 3 s with the pointer drawing across the sea (ripples); the sea's own state
-// (canvas size, rows, drops); the GPU's time for one frame of the sea, calm and with ripples (seaBench: 120 frames,
+// (canvas size, rows, drops); the GPU's time for one frame of the sea, calm and with ripples (seaBench: 150 frames,
 // each finished, on the page's own canvas); captures of the footer at rest and mid-ripple; console errors.
 // Prints one JSON line. Run it on main's build and a branch's build in turn, on a quiet machine, to compare.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -84,7 +84,7 @@ try {
   }
   step('state and bench');
   const after = await p.ev(`(() => { const c = [...document.querySelectorAll('.kit-foot canvas[data-sea-canvas]')].find((c) => getComputedStyle(c).display !== 'none'); return c?.seaState?.() ?? null; })()`);
-  const bench = await p.ev(`(() => { const c = [...document.querySelectorAll('.kit-foot canvas[data-sea-canvas]')].find((c) => getComputedStyle(c).display !== 'none'); return c?.seaBench?.(120) ?? null; })()`);
+  const bench = await p.ev(`(() => { const c = [...document.querySelectorAll('.kit-foot canvas[data-sea-canvas]')].find((c) => getComputedStyle(c).display !== 'none'); return c?.seaBench?.(150) ?? null; })()`);
   console.log(JSON.stringify({ url, window: [W, H, DPR], top, calm, ripples, geo, after, bench, errors }));
 } finally {
   await b.close();
