@@ -42,7 +42,7 @@ export interface CapeSheets {
 
 /** The scree's gravel bed (site-1ust, the proxy of November 7: "stones on bare mud with no gravel between"): a metre a
  *  texel over the cover sheet's rect, 0 until scree.ts writes what its worker found (scree-core.ts). One for the
- *  sheets, so the ledge's ground reads the same. ?scree=0 or ?screebed=0: none. */
+ *  sheets, so the ledge's ground reads the same. Only under ?screebed=1 (SCREE_BED). */
 export function screeBed(sheets: CapeSheets): THREE.DataTexture {
   if (sheets.bed) return sheets.bed;
   const [w, h] = bedSize(sheets.meta.rect);
@@ -116,8 +116,11 @@ export interface CapeOptions {
 const LEAF_LIT = [0.06, 0.075, 0.035] as const;
 
 const _q = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
-/** the scree's gravel bed is laid (screeBed) */
-export const SCREE_BED = _q.get('scree') !== '0' && _q.get('screebed') !== '0';
+/** the scree's gravel bed is laid (screeBed). Off by default since the proxy's second walk of November 7 (site-0xt8):
+ *  its 3.5 cm chip cells read from close by as flat polygon tiles with grout, a patio ("the hexagon thing is back"),
+ *  and at the cliff's foot as a pale paved patch with an edge. The stones lie on the cape's own ground; `?screebed=1`
+ *  lays the bed as it was. */
+export const SCREE_BED = _q.get('scree') !== '0' && _q.get('screebed') === '1';
 /** E15 (night of November 6-7, his "medium distance close ... the realism really does fall off a cliff"): the bare
  *  stone's relief is the rock's detail (rock-detail.ts), laid from the side as well as from above and hex-tiled, at
  *  these sizes and strengths, in place of the photographed cliff tile laid from above at 2.4 m: on the cape's 35 to 55
