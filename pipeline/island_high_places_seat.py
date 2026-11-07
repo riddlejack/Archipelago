@@ -236,6 +236,9 @@ def seat(s, st):
     din = distance_transform_edt(lab > 0) * s.cell
     band = inside & (din <= 1.0) & np.isfinite(nb) & (nb > Fc)
     tin = np.where(band, np.maximum(Fc, nb), tin)
+    # (a cut_only house's own ground is never raised either: cells just inside the Rudolfsturm's terrace front, filled to
+    # its floor where the survey lay within 1.5 m under it, drew the ground outside the wall up in spikes to its top)
+    tin = np.where(inside & co, np.minimum(g0, Fc), tin)
     out = g0.copy()
     out = np.where(act, t, out)
     # (a hand-built plan is seated whole, over a street through it: the Rudolfsturm's terrace is an OSM footway, and the
