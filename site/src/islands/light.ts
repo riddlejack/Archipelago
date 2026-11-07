@@ -525,8 +525,19 @@ class SlabShadowNode extends ShadowNode {
   constructor(light: Light, shadow: LightShadow, private readonly movers: Movers) {
     super(light, shadow);
   }
+  /** three's own step with the map's height its true size (THE SLAB'S RESIZES: the stored height carries the count) */
+  private square<T>(step: () => T): T {
+    const ms = (this as unknown as { shadow: LightShadow }).shadow.mapSize;
+    const y = ms.y;
+    ms.y = Math.round(ms.x);
+    try {
+      return step();
+    } finally {
+      ms.y = y;
+    }
+  }
   renderShadow(frame: NodeFrame): void {
-    const draw = (): void => (ShadowNode.prototype as unknown as { renderShadow: (f: NodeFrame) => void }).renderShadow.call(this, frame);
+    const draw = (): void => this.square(() => (ShadowNode.prototype as unknown as { renderShadow: (f: NodeFrame) => void }).renderShadow.call(this, frame));
     const m = this.movers;
     m.count.slab++;
     if (m.exclude && m.set.size > 0) drawKept(frame, (o) => !m.set.has(o), draw);
@@ -537,7 +548,7 @@ class SlabShadowNode extends ShadowNode {
   }
   setupRenderTarget(shadow: LightShadow, builder: NodeBuilder) {
     if (!this.target) {
-      this.target = (ShadowNode.prototype as unknown as { setupRenderTarget: (s: LightShadow, b: NodeBuilder) => { shadowMap: RenderTarget; depthTexture: DepthTexture } }).setupRenderTarget.call(this, shadow, builder);
+      this.target = this.square(() => (ShadowNode.prototype as unknown as { setupRenderTarget: (s: LightShadow, b: NodeBuilder) => { shadowMap: RenderTarget; depthTexture: DepthTexture } }).setupRenderTarget.call(this, shadow, builder));
       if (typeof location === 'undefined' || new URLSearchParams(location.search).get('slabmap') !== 'rgba') {
         this.target.shadowMap.texture.format = RedFormat;
         this.target.shadowMap.texture.type = UnsignedByteType;
@@ -590,6 +601,21 @@ const SUN_GATE = typeof location === 'undefined' || new URLSearchParams(location
 const SEARCH_OFF = typeof location !== 'undefined' && new URLSearchParams(location.search).get('shadowsearch') === 'off';
 /** Lab: ?sunhoist=off takes the derivatives inside the gate's branch (the specks along the terminators, measured). */
 const HOIST_OFF = typeof location !== 'undefined' && new URLSearchParams(location.search).get('sunhoist') === 'off';
+/**
+ * THE SLAB'S RESIZES (site-vbat, November 7: Jack's "the site just freaked out" over Mallorca). Each change of the slab
+ * map's size (the governor's tiers: 1024 at tier 3, 4096, 8192 at the most detail) makes its render target again, and
+ * three destroys the old depth texture. three gives a render object a full update (its bind groups checked against
+ * the textures they hold) only when the light's map size differs from the size that object last drew with
+ * (NodeMaterialObserver.getLightsData: width and height), so an object out of view while the size went 1024 -> 4096 ->
+ * 1024 came back "unchanged" and drew with its old bind group: "Destroyed texture [ShadowDepthTexture] used in a
+ * submit" on every frame (each frame refused, the canvas stale) until the size changed again. Measured on main: the
+ * Formentor lighthouse's balusters, 15 frames; turned round over a tier change and back, 151; his flight, 12 s. So the
+ * map's stored height carries a count of its resizes as a fraction (size + count / 4096), which three compares and
+ * never draws with (SlabShadowNode draws and builds at the true size): every resize is new to every object, and each
+ * takes its full update on its next draw, whatever size it last saw. The sizes per tier are as they were.
+ * Lab: ?slabgen=off, without the count (the fault, for checking it).
+ */
+const SLAB_GEN_OFF = typeof location !== 'undefined' && new URLSearchParams(location.search).get('slabgen') === 'off';
 /** Lab: ?ownlayer=old, the movers' own map as it was before November 6 (no shadow layer on its camera). */
 const OWN_OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('ownlayer') === 'old';
 function standardLit(m: unknown): boolean {
@@ -905,6 +931,8 @@ export function makeLight(
   const direction = new Vector3(0, 1, 0);
   const placed = new Vector3();
   let placedSize = 0;
+  /** THE SLAB'S RESIZES: how many times the slab map has changed size (SlabShadowNode) */
+  let slabResizes = 0;
   const x = new Vector3();
   const y = new Vector3();
   const up = new Vector3(0, 1, 0);
@@ -965,7 +993,9 @@ export function makeLight(
     lightReach = reach;
     camNear = cam.near;
     camFar = cam.far;
-    sun.shadow.mapSize.set(mapSize, mapSize);
+    // (THE SLAB'S RESIZES, below: each change of size counted in the map's height, a fraction three never draws with)
+    if (Math.round(sun.shadow.mapSize.x) !== mapSize && sun.shadow.mapSize.x > 0 && !SLAB_GEN_OFF) slabResizes++;
+    sun.shadow.mapSize.set(mapSize, mapSize + slabResizes / 4096);
     texel.value.set(1 / mapSize, 1 / mapSize);
     // Back faces are what the map holds, so lit faces have no caster near them and need no lift. A receiver
     // that touches the back face shadowing it (the foot of a cliff) is pushed a texel deeper so the join is
