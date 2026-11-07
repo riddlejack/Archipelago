@@ -66,6 +66,8 @@ from mathutils import Vector
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 OUT = ARGS[0] if ARGS else "people"
 ONLY = [s for s in os.environ.get("PEOPLE_ONLY", "").split(",") if s]
+# PEOPLE_OLD=glasses,cap,capfit: build a piece as it was before November 6's night (the island's ?figures=old file)
+OLD = {s for s in os.environ.get("PEOPLE_OLD", "").split(",") if s}
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 PACK = os.path.join(HERE, "terrain_cache", "source", "makehuman-system-assets", "pack")
@@ -135,6 +137,10 @@ KEEP = {
     "mid": dict(body=0.11, suit=0.22, hair=0.22, shoes=0.14, eyes=0.0, brows=0.0, lashes=0.0, extra=1.0),
     "low": dict(body=0.035, suit=0.07, hair=0.07, shoes=0.05, eyes=0.0, brows=0.0, lashes=0.0, extra=0.0),
 }
+# the body's vertex groups the near level's decimation leaves whole: the face and the hands (and its vertices within
+# EDGE_KEEP of the suit's open edges: build_figure)
+PROTECT = ("head", "neck_01", "hand_l", "hand_r")
+EDGE_KEEP = 0.05
 # roughness by piece
 ROUGH = dict(body=0.62, suit=0.92, hair=0.48, shoes=0.7, eyes=0.12, brows=0.9, lashes=0.9)
 HAIR_TILE = dict(long01=512, ponytail01=512, bob01=512, bob02=512, short01=512, short02=512, short03=512, short04=512)
@@ -419,10 +425,11 @@ def uv_into(tile, uv):
 
 # ---- meshes ----------------------------------------------------------------------------------------------------------
 
-def mesh_of(o, ratio=1.0, protect=None, hems=False):
+def mesh_of(o, ratio=1.0, protect=None, hems=False, near=None):
     """o's evaluated mesh (its masks applied; the rig at rest), decimated to ratio (protect: vertex-group names whose
     weight keeps a vertex from the decimation; hems: the mesh's open edges kept too, so a garment's hems and cuffs stay
-    the lines MakeHuman drew), triangulated: (P n x 3 island frame, N, loops' uv m x 3 x 2, tris m x 3, weights
+    the lines MakeHuman drew; near: (points n x 3 island frame, r): the vertices within r of any of them kept too),
+    triangulated: (P n x 3 island frame, N, loops' uv m x 3 x 2, tris m x 3, weights
     {group: n})"""
     dg = bpy.context.evaluated_depsgraph_get()
     me = bpy.data.meshes.new_from_object(o.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg)
@@ -435,7 +442,7 @@ def mesh_of(o, ratio=1.0, protect=None, hems=False):
         md = t.modifiers.new("dec", "DECIMATE")
         md.ratio = ratio
         md.use_collapse_triangulate = True
-        if protect or hems:
+        if protect or hems or near is not None:
             vg = t.vertex_groups.new(name="__keep")
             idx = [groups.index(g) for g in (protect or ()) if g in groups]
             keep = np.zeros(len(me.vertices))
@@ -453,6 +460,12 @@ def mesh_of(o, ratio=1.0, protect=None, hems=False):
                 bm.free()
                 for i in ring:
                     keep[i] = 1.0
+            if near is not None:
+                Q, rr = near
+                V = np.array([T(v.co) for v in me.vertices])
+                for k in range(0, len(Q), 64):
+                    d = np.linalg.norm(V[:, None, :] - Q[None, k:k + 64, :], axis=2).min(1)
+                    keep[d < rr] = 1.0
             for i in np.nonzero(keep > 0)[0]:
                 vg.add([int(i)], float(keep[i]), "REPLACE")
             md.vertex_group = "__keep"
@@ -562,30 +575,47 @@ class Tris:
         self.tri(a, c, d, out)
 
 
-def smooth_normals(t, P0=None):
-    """vertex normals averaged over coincident points (for curved shells)"""
+def smooth_normals(t, P0=None, crease=None):
+    """vertex normals averaged over coincident points (for curved shells); crease (a cosine): only over the faces
+    within that angle of a corner's own, so a fold keeps its edge"""
     P = np.array(t.P)
-    N = np.array(t.N)
+    N0 = np.array(t.N)
+    N = N0.copy()
     key = {}
     for i, p in enumerate(P):
         key.setdefault(tuple(np.round(p, 5)), []).append(i)
     for ids in key.values():
-        n = N[ids].sum(0)
-        N[ids] = n / (np.linalg.norm(n) + 1e-12)
+        if crease is None:
+            n = N0[ids].sum(0)
+            N[ids] = n / (np.linalg.norm(n) + 1e-12)
+            continue
+        F = N0[ids]
+        for k, i in enumerate(ids):
+            n = F[F @ F[k] > crease].sum(0)
+            N[i] = n / (np.linalg.norm(n) + 1e-12)
     return N
 
 
-def sunglasses(eyeL, eyeR, head_fwd, ear_half):
+def sunglasses(eyeL, eyeR, head_fwd, ear_half, skin=None):
     """lenses and a frame before the eyes (island frame; eyeL at +x): two rounded lenses wrapping a little round the
-    face, a rim round each, a bridge over the nose and the temples back to the ears; the lenses' normals smooth"""
+    face, a rim round each, a bridge over the nose and the temples back to the ears; the lenses' normals smooth.
+    (November 6, night: the lenses' centres were the eyes' own, 19 mm before them, so a lens's inner 8 mm and its rim
+    were inside the nose's sides and the bridge, bowed 4 mm up into a '^' and only it clear of the skin, floated alone
+    on the brow between two lenses that seemed to stop short of it: Jack's proxy, s-w35 and s-w22 at 1.2 m. A frame's
+    centres are wider than the eyes' (a 50 mm lens and a 16-18 mm bridge): the lenses now sit 5 mm wider each, the
+    bridge is a bar from rim to rim a third of the way up, arched a little up and forward, and the pair comes forward
+    until every point of it near the nose is 2 mm clear of the skin (skin: the body's vertices at rest, island frame;
+    at most 8 mm). PEOPLE_OLD=glasses as it was.)"""
     lens, frame = Tris(), Tris()
     up = np.array([0.0, 1.0, 0.0])
     f = head_fwd / np.linalg.norm(head_fwd)
     seg = 24
+    old = "glasses" in OLD
+    spread = 0.0 if old else 0.005
     inner_top = {}
     outer = {}
     for E, side in ((eyeL, 1), (eyeR, -1)):
-        c = E + f * 0.019 + up * 0.003
+        c = E + f * 0.019 + up * 0.003 + np.array([side * spread, 0.0, 0.0])
         w, h = 0.0245, 0.0185
         ring, rim = [], []
         for k in range(seg):
@@ -608,17 +638,54 @@ def sunglasses(eyeL, eyeR, head_fwd, ear_half):
             d = lens.P[i] - c
             n = f + d * 6.0
             lens.N[i] = n / np.linalg.norm(n)
-        inner_top[side] = c + np.array([-side * w * 0.95, h * 0.55, 0.0])
+        if old:
+            inner_top[side] = c + np.array([-side * w * 0.95, h * 0.55, 0.0])
+        else:
+            # the rim's middle on the nose's side, 30 degrees above level
+            k = round((math.pi - math.radians(30) if side == 1 else math.radians(30)) / (2 * math.pi) * seg) % seg
+            inner_top[side] = (ring[k] + rim[k]) / 2
         outer[side] = c + np.array([side * w * 1.05, h * 0.35, 0.0])
-    # the bridge over the nose, a little bowed up
-    a, b = inner_top[1], inner_top[-1]
-    mid = (a + b) / 2 + up * 0.004 + f * 0.002
-    for p0, p1 in ((a, mid), (mid, b)):
-        frame.quad(p0 - up * 0.0018, p1 - up * 0.0018, p1 + up * 0.0018, p0 + up * 0.0018, f)
+    if old:
+        # the bridge over the nose, a little bowed up
+        a, b = inner_top[1], inner_top[-1]
+        mid = (a + b) / 2 + up * 0.004 + f * 0.002
+        for p0, p1 in ((a, mid), (mid, b)):
+            frame.quad(p0 - up * 0.0018, p1 - up * 0.0018, p1 + up * 0.0018, p0 + up * 0.0018, f)
+    else:
+        # the bridge: a bar 2.4 mm tall and 2 mm deep along a curve from rim to rim, 1.5 mm up and 1.5 mm forward at
+        # its middle
+        a, b = inner_top[1], inner_top[-1]
+        m = (a + b) / 2 + up * 0.003 + f * 0.003
+        path = [(1 - u) ** 2 * a + 2 * (1 - u) * u * m + u ** 2 * b for u in np.linspace(0, 1, 9)]
+        hh, dd = 0.0012, 0.002
+        for p0, p1 in zip(path[:-1], path[1:]):
+            frame.quad(p0 - up * hh, p1 - up * hh, p1 + up * hh, p0 + up * hh, f)
+            frame.quad(p0 + up * hh, p1 + up * hh, p1 + up * hh - f * dd, p0 + up * hh - f * dd, up)
+            frame.quad(p0 - up * hh, p1 - up * hh, p1 - up * hh - f * dd, p0 - up * hh - f * dd, -up)
+            frame.quad(p0 - up * hh - f * dd, p1 - up * hh - f * dd, p1 + up * hh - f * dd, p0 + up * hh - f * dd, -f)
+    hinge0 = {s_: outer[s_].copy() for s_ in (1, -1)}
+    if not old and skin is not None:
+        # forward until the pair clears the nose by 2 mm
+        S = np.asarray(skin)
+        mid = (eyeL + eyeR) / 2
+        S = S[(np.abs(S[:, 0] - mid[0]) < 0.03) & (np.abs(S[:, 1] - mid[1]) < 0.035) & (S[:, 2] > mid[2] - 0.005)]
+        need = 0.0
+        for Q in (lens.P, frame.P):
+            for q in Q:
+                if abs(q[0] - mid[0]) > 0.02:
+                    continue
+                near = S[(np.abs(S[:, 0] - q[0]) < 0.0025) & (np.abs(S[:, 1] - q[1]) < 0.0025)]
+                if len(near):
+                    need = max(need, float(near[:, 2].max()) + 0.002 - float(q[2]))
+        dz = min(need, 0.008)
+        lens.P = [q + f * dz for q in lens.P]
+        frame.P = [q + f * dz for q in frame.P]
+        outer = {s_: outer[s_] + f * dz for s_ in (1, -1)}
+        log(f"  glasses forward {dz * 1000:.1f} mm (needed {need * 1000:.1f})")
     # the temples, from the lenses' outer edges back over the ears
     for side in (1, -1):
         hinge = outer[side]
-        ear = np.array([side * ear_half, hinge[1] - 0.004, hinge[2] - 0.095])
+        ear = np.array([side * ear_half, hinge[1] - 0.004, hinge0[side][2] - 0.095])
         sv = np.array([side, 0.0, 0.0])
         frame.quad(hinge, ear, ear + up * 0.0035, hinge + up * 0.0035, sv)
     return lens, frame
@@ -643,10 +710,15 @@ def cap_mesh(centre, rx, ry, rz, fwd, peak_len):
             p00, p10, p01, p11 = pt(i, j), pt(i + 1, j), pt(i, j + 1), pt(i + 1, j + 1)
             out = (p00 + p11) / 2 - centre
             t.quad(p00, p10, p11, p01, out)
-    # a band inside (so the dome reads from below as cloth, not a void)
+    # a band inside (so the dome reads from below as cloth, not a void); its top edge drawn in with the dome's curve
+    # (until November 6's night it stood straight up and its top 2 mm out through the dome, a pale stripe round the cap)
     for i in range(seg):
         p0, p1 = pt(i, 0), pt(i + 1, 0)
-        t.quad(p0, p1, p1 + up * 0.02, p0 + up * 0.02, centre - (p0 + p1) / 2)
+        if "cap" in OLD:
+            q0, q1 = p0 + up * 0.02, p1 + up * 0.02
+        else:
+            q0, q1 = (pt(i, 0) - centre) * 0.96 + centre + up * 0.02, (pt(i + 1, 0) - centre) * 0.96 + centre + up * 0.02
+        t.quad(p0, p1, q1, q0, centre - (p0 + p1) / 2)
     # the peak
     base = centre + up * 0.004
     for i in range(12):
@@ -656,9 +728,25 @@ def cap_mesh(centre, rx, ry, rz, fwd, peak_len):
         e1 = base + r * (math.sin(a1) * rx * 0.98) + f * (rz * 0.92 + math.cos(a1) * peak_len) - up * (0.018 * math.cos(a1))
         s0 = base + r * (math.sin(a0) * rx * 0.98) + f * (math.cos(a0) * rz * 0.92)
         s1 = base + r * (math.sin(a1) * rx * 0.98) + f * (math.cos(a1) * rz * 0.92)
+        if "cap" in OLD:
+            t.quad(s0, s1, e1, e0, up)
+            t.quad(s0, e0, e1, s1, -up)
+            continue
+        # (November 6, night: the peak's top and underside were one surface twice, and the smoothing averaged their
+        # normals to nothing, so from the front the peak read as a black band cut by tan slashes, Jack's proxy on
+        # s-m60's cap at 1.2 m. Now the underside is 2.5 mm under the top with its front edge closed, and the smoothing
+        # stops at a fold: cap_normals.)
+        th = up * 0.0025
         t.quad(s0, s1, e1, e0, up)
-        t.quad(s0, e0, e1, s1, -up)
+        t.quad(s0 - th, e0 - th, e1 - th, s1 - th, -up)
+        t.quad(e0, e1, e1 - th, e0 - th, e0 + e1 - s0 - s1)
     return t
+
+
+def cap_normals(t):
+    """the cap's normals: smooth over the dome, a fold at the peak's edges and the band's (PEOPLE_OLD=cap: smooth over
+    every coincident point, as until November 6's night)"""
+    return smooth_normals(t) if "cap" in OLD else smooth_normals(t, crease=0.5)
 
 
 def phone_mesh():
@@ -749,6 +837,52 @@ def build_figure(name, F):
     top_y = max(float(sc[:, 1].max()), float(Ph[Ph[:, 1] > eyeL[1]][:, 1].max()) if len(Ph) else 0)
     ear_half = float(np.abs(sc[:, 0]).max())
 
+    # the cap's dome (an ellipsoid's upper half from the brow line, centre (0, cy, cz), radii rx, ry up, rz)
+    capd = None
+    if F.get("cap"):
+        cy = eyeL[1] + 0.035
+        cz = float(sc[:, 2].mean()) - 0.004
+        rx = float(np.abs(sc[:, 0]).max()) + 0.012
+        rz = (float(sc[:, 2].max()) - float(sc[:, 2].min())) / 2 + 0.012
+        ry = top_y - cy + 0.012
+        def scalp_out(cz, rx, ry, rz):
+            # how far out of the dome the scalp's points above the rim reach (1: on it)
+            sa = np.clip((sc[:, 2] - cz) / rz, -1, 1)
+            over = sc[:, 1] > cy - 0.025 * np.maximum(0.0, -sa)
+            Q = sc[over]
+            if "capfit" in OLD:
+                e = np.sqrt((Q[:, 0] / rx) ** 2 + (np.maximum(0.0, Q[:, 1] - cy) / ry) ** 2 + ((Q[:, 2] - cz) / rz) ** 2)
+            else:
+                e = dome_e(Q, (cy, cz, rx, ry, rz))[0]
+            return float(e.max()) if len(e) else 0.0
+        log(f"  cap: scalp out to {scalp_out(cz, rx, ry, rz):.3f} of the dome (cz {cz:.3f}, rx {rx:.3f}, ry {ry:.3f}, rz {rz:.3f})")
+        if "capfit" not in OLD:
+            # (the dome centred on the scalp's own depth, and grown until the scalp is 6 per cent inside it: until
+            # November 6's night it sat on the scalp points' mean depth, toward the face, and the back of s-m60's head
+            # stood through it, hidden only by his hair until his hair was drawn in under the cap)
+            cz = (float(sc[:, 2].max()) + float(sc[:, 2].min())) / 2
+            g = scalp_out(cz, rx, ry, rz) / 0.94
+            if g > 1:
+                rx, ry, rz = rx * g, ry * g, rz * g
+            log(f"  cap fitted: scalp out to {scalp_out(cz, rx, ry, rz):.3f} (cz {cz:.3f}, grown {max(g, 1):.3f})")
+        capd = (cy, cz, rx, ry, rz)
+
+    # (November 6, night: with the face alone kept, the near level's collapse joined the neck's last kept ring to the
+    # shoulders' 6 cm away in long flat triangles that cut across the trapezius's curve and stood out through s-m60's
+    # shirt behind his collar, a skin-coloured hole there from his front right at 1.3 m: Jack's proxy. The body is
+    # kept whole within EDGE_KEEP of the suit's open edges, the collar, the cuffs and the hems, where it meets the
+    # cloth. PEOPLE_OLD=collar as it was.)
+    suit_rim = None
+    if "collar" not in OLD:
+        Psu, _, _, Tsu, _ = mesh_of(parts["suit"])
+        ec = {}
+        for t in Tsu:
+            for a_, b_ in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])):
+                k_ = (min(a_, b_), max(a_, b_))
+                ec[k_] = ec.get(k_, 0) + 1
+        rimv = sorted({v for e_, c_ in ec.items() if c_ == 1 for v in e_})
+        suit_rim = (Psu[rimv], EDGE_KEEP)
+
     levels = {}
     tile_flat = flat_tile()
     tile_screen = screen_tile()
@@ -759,9 +893,12 @@ def build_figure(name, F):
             r = keep[key]
             if r <= 0:
                 continue
-            P, Nn, uv, tris, W = mesh_of(o, r, protect=("head", "neck_01", "hand_l", "hand_r") if key == "body" and lv == "near" else None, hems=key in ("suit", "body", "shoes"))
+            P, Nn, uv, tris, W = mesh_of(o, r, protect=PROTECT if key == "body" and lv == "near" else None, hems=key in ("suit", "body", "shoes"),
+                                         near=suit_rim if key == "body" and lv == "near" and suit_rim is not None else None)
             counts[key] = len(tris)
             P[:, 1] -= floor
+            if key == "hair" and capd is not None and "capfit" not in OLD and F["hair"].startswith("short"):
+                P = hair_under_cap(P, capd)
             J, Wt = weights_of(W, len(P), bones)
             tx = tex_of(o)
             rough = ROUGH[key]
@@ -803,7 +940,7 @@ def build_figure(name, F):
             hb = bones.index("head")
             def put(t, tint, bone, uvs=None, smooth=False):
                 P = np.array(t.P)
-                Nn = smooth_normals(t) if smooth else np.array(t.N)
+                Nn = (smooth(t) if callable(smooth) else smooth_normals(t)) if smooth else np.array(t.N)
                 tris = np.array(t.I)
                 J = np.zeros((len(P), 4), dtype=np.int64)
                 J[:, 0] = bone
@@ -811,16 +948,12 @@ def build_figure(name, F):
                 Wt[:, 0] = 1
                 pc.add(P, Nn, flatuv(len(tris)) if uvs is None else uvs, tris, J, Wt, tint, tile_flat if uvs is None else tile_screen)
             if F.get("glasses") and lv != "low":
-                lens, frame = sunglasses(eyeL, eyeR, fwd, ear_half + 0.004)
+                lens, frame = sunglasses(eyeL, eyeR, fwd, ear_half + 0.004, skin=Pb)
                 put(lens, np.r_[hexrgb("#141a1c"), 0.05], hb)
                 put(frame, np.r_[hexrgb("#151515"), 0.35], hb)
             if F.get("cap"):
-                cy = eyeL[1] + 0.035
-                cz = float(sc[:, 2].mean()) - 0.004
-                rx = float(np.abs(sc[:, 0]).max()) + 0.012
-                rz = (float(sc[:, 2].max()) - float(sc[:, 2].min())) / 2 + 0.012
-                ry = top_y - cy + 0.012
-                put(cap_mesh(np.array([0.0, cy, cz]), rx, ry, rz, fwd, 0.075), np.r_[hexrgb(F["cap"]), 0.85], hb, smooth=True)
+                cy, cz, rx, ry, rz = capd
+                put(cap_mesh(np.array([0.0, cy, cz]), rx, ry, rz, fwd, 0.075), np.r_[hexrgb(F["cap"]), 0.85], hb, smooth=cap_normals)
             if lv == "near" or lv == "mid":
                 body, screen = phone_mesh()
                 ph = bones.index("phone")
@@ -845,6 +978,47 @@ def build_figure(name, F):
         if o not in before:
             bpy.data.objects.remove(o, do_unlink=True)
     return out
+
+
+def dome_e(P, capd, dip_back=0.025):
+    """each point's place against a cap's dome as cap_mesh draws it (1: on it), and the dome's sag there: the rim dips
+    dip_back at the back and the dip fades to nothing at the crown, so the dome's back is lower than the ellipsoid's
+    by up to that much. (November 6, night: hair and scalp measured against the bare ellipsoid were drawn to 0.95 of
+    it where the sagging dome is 0.92, and s-m60's hair showed through his cap's crown at the back, both screens.)"""
+    cy, cz, rx, ry, rz = capd
+    x, y, z = P[:, 0], P[:, 1], P[:, 2]
+    h = np.hypot(x / rx, (z - cz) / rz)
+    back = np.maximum(0.0, -((z - cz) / rz) / np.maximum(h, 1e-9))
+    dip = -dip_back * back
+    for _ in range(6):
+        b = np.arctan2(np.maximum(0.0, y - dip - cy) / ry, h)
+        dip = -dip_back * back * (1 - b / (math.pi / 2))
+    return np.hypot(h, np.maximum(0.0, y - dip - cy) / ry), dip
+
+
+def hair_under_cap(P, capd, inside=0.95, fade=0.015):
+    """short hair kept inside a cap's dome: a strand's point above the cap's rim and out past `inside` of the dome is
+    drawn in toward its centre to `inside`, and less so over the `fade` metres under the rim, so the hair under the
+    rim still shows. (November 6, night: the dome is the scalp's size and 12 mm more, and s-m60's short grey hair
+    stood through its crown and its back from the side at 1.2 m: Jack's proxy. Short hair only; a ponytail keeps its
+    shape. PEOPLE_OLD=capfit as it was.)"""
+    cy, cz, rx, ry, rz = capd
+    P = P.copy()
+    x, y, z = P[:, 0], P[:, 1], P[:, 2]
+    # the rim's height round the head: it dips 25 mm at the back (cap_mesh)
+    sa = np.clip((z - cz) / rz, -1, 1)
+    rim = cy - 0.025 * np.maximum(0.0, -sa)
+    # measured against the dome as drawn, its back sagging with the rim's dip (dome_e)
+    e, dip = dome_e(P, capd)
+    Y = y - dip
+    t = np.clip((y - (rim - fade)) / fade, 0, 1)
+    k = np.where(e > inside, inside / np.maximum(e, 1e-9), 1.0)
+    k = 1 + (k - 1) * t
+    P[:, 0] = x * k
+    P[:, 1] = np.where(Y > cy, cy + (Y - cy) * k + dip, y)
+    P[:, 2] = cz + (z - cz) * k
+    log(f"  hair under the cap: {int(((k < 0.999)).sum())} of {len(P)} points drawn in")
+    return P
 
 
 def top_faces_of(P, tris, heads):

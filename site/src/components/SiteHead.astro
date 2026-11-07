@@ -6,9 +6,11 @@
 //   - the icon: the lighthouse's tower and lamp from the homepage photograph (October 22, 2026; the kit's crop,
 //     pages/lab/_kit/kit-images.py), public/favicon.svg (the 64 px picture inside an SVG), favicon-32.png and
 //     apple-touch-icon.png, for every page, the islands included (it replaced his initials on the void, a STAND-IN);
+//   - where REVIEW_BOARD is on, Jack's review switchboard (ReviewBoard.astro, review/board.ts: never in a PUBLISH=1 build);
 //   - with a `share` (lib/share.ts): the description, the canonical address, and the share tags (Open Graph, and the
 //     large picture card for X), absolute against astro.config's `site`.
-import { DEV_TOOLS, STRIP_SCRIPT } from '../lib/devtools';
+import { DEV_TOOLS, REVIEW_BOARD, STRIP_SCRIPT } from '../lib/devtools';
+import ReviewBoard from './ReviewBoard.astro';
 import type { Share } from '../lib/share';
 
 interface Props {
@@ -21,6 +23,7 @@ const url = abs(Astro.url.pathname.replace(new RegExp(`^${base}`), ''));
 ---
 
 {!DEV_TOOLS && <script is:inline set:html={STRIP_SCRIPT} />}
+{REVIEW_BOARD && <ReviewBoard />}
 <link rel="icon" href={`${base}/favicon.svg`} type="image/svg+xml" />
 <link rel="icon" href={`${base}/favicon-32.png`} sizes="32x32" type="image/png" />
 <link rel="apple-touch-icon" href={`${base}/apple-touch-icon.png`} />

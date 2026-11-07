@@ -37,6 +37,7 @@ import { createForest, FOREST_LAYER } from './forest';
 import { createLake, createWaterWall } from './water-standin';
 import { addVisit } from '../touches/visit';
 import { DEV_TOOLS } from '../../lib/devtools';
+import { carryOnReload } from '../../review/live';
 
 export interface HighPlacesPlaces {
   cut: Cut;
@@ -181,6 +182,12 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
   let dir = 1;
   env.setMinute(minute);
   const v = cut.doc.places.vantage;
+  // Jack's review switchboard (review/live.ts): a reload into the same view keeps the morning at its minute, held there
+  // (?hold), so a change and its before are lit alike, while this island is the one mounted
+  carryOnReload(() => {
+    const on = (window as unknown as { __island?: { handle?: { ctx?: unknown } | null } }).__island?.handle?.ctx;
+    return on && on === places.ctx ? { minute: minute.toFixed(1), hold: '1' } : {};
+  });
   const places: HighPlacesPlaces = {
     cut, env, ctx: null,
     pagePull: name === 'bowl-village' && q.get('open') !== 'whole' && !q.has('opendist') ? PAGE_PULL : 1,
