@@ -73,6 +73,9 @@ WALL_FACE_M = 1.2      # a seat's step lower than this is not marked a wall's fa
 NEW_STEP = True        # a step face only where the seat made the step (False: wherever steep beside moved ground, as before)
 NEW_STEP_M = 0.3       # ... more than this further off its neighbour than the survey's
 CUT_ONLY = True        # HAND's `cut_only` honoured (False: terraced like any house, as before)
+#: ground left as the survey has it within a radius of these lines (map east, north): Maria am Berg's terrace wall
+#: (maria.ts terrace T), 14 m
+KEEP_LINES = [([(-25.0, 124.5), (-23.2, 124.95), (-19.95, 127.85), (-18.65, 138.0), (-17.9, 147.0), (-21.6, 147.7)], 14.0)]
 STAIR_CLEAR_M = 1.5    # the ground kept as it is round his stair's treads and landing
 SPOT_CLEAR_M = 15.0    # and round his spot: the bank, the lane's railing and the houses by his stair as they were (his where-I-stood view)
 
@@ -216,6 +219,17 @@ def seat(s, st):
         rad = int(np.ceil((half + STAIR_CLEAR_M) / s.cell)) + 1
         a0, a1, b0, b1 = max(0, r0 - rad), min(h, r0 + rad + 1), max(0, c0 - rad), min(w, c0 + rad + 1)
         keep[a0:a1, b0:b1] |= np.hypot(E[a0:a1, b0:b1] - e, N[a0:a1, b0:b1] - n_) <= half + STAIR_CLEAR_M
+    # (and the ground before Maria am Berg's terrace wall, KEEP_LINES: the aprons of the houses below it cut 2 to 3 m into
+    # the slope at its foot, and the wall, built down into the ground, hung under its balustrade in two V teeth from his
+    # E5 view, the proxy's walks of 06:00 to 06:40; main and ?streets=0 have it as a smooth drape)
+    for line, rad in KEEP_LINES:
+        L = np.asarray(line, float)
+        dmin = np.full(E.shape, np.inf)
+        for (ea, na), (eb, nb) in zip(L[:-1], L[1:]):
+            de, dn = eb - ea, nb - na
+            t = np.clip(((E - ea) * de + (N - na) * dn) / max(de * de + dn * dn, 1e-9), 0, 1)
+            dmin = np.minimum(dmin, np.hypot(E - ea - de * t, N - na - dn * t))
+        keep |= dmin < rad
     stair_keep = keep & ~lake & ~((street > 0.5) if street is not None else np.zeros_like(keep))
     # the apron's level at each cell round a house
     r = g0 - Fc
