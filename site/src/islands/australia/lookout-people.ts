@@ -45,7 +45,10 @@
 // their own shadow in a lattice of diamonds wherever the sun met them aslant (the shadow acne of a curved receiver;
 // it was on main as well). The material reads every map SELF_OFFSET (2 cm) out along the surface's normal
 // (receivedShadowPositionNode, scoped to the figures; the walkers' own map had 2 cm of normal bias for the same
-// stripes, which the material now gives, so its own normal bias is 0). Lab: ?figshadow=old as it was.
+// stripes, which the material now gives, so its own normal bias is 0). Lab: ?figshadow=old as it was. That evening
+// 2 cm still left rippled bands down s-m40's khaki trousers at 3 m, from the front and three quarters, in the near
+// map; 3.5 cm fewer, 5 cm none (a slope-scaled 2 to 6 cm by 1 - N.L left them too): SELF_OFFSET is 5 cm.
+// Lab: ?figoffset=<m> (?figoffset=0.02 as it was).
 // The chinos (November 6, evening): s-m40's and w-m30's khaki trousers (male_casualsuit06 tinted whole) wore jagged
 // dark-grey stains down both thighs and in the crotch at 3 m, the atlas's fill for MakeHuman's logo run over the
 // jeans' texture (pipeline/australia_people.py suit_tile: now only over the shirt). Lab: ?suitfill=old the old atlas
@@ -172,11 +175,11 @@ async function loadFile(url: string): Promise<{ figures: FigureFile[]; geos: Map
 }
 
 /** How far out along its normal a figure's surface reads the sun's shadow maps, metres (SHADOWS: their own acne). */
-const SELF_OFFSET = 0.02;
+const SELF_OFFSET = 0.05;
 
 /** The one material (THE FIGURES): texel x tint x 2, roughness the tint's alpha, alpha cut through coverage, the screen
  *  lit; the shadows read SELF_OFFSET out from the surface unless `oldShadow` (SHADOWS). */
-function peopleMaterial(atlas: Texture, oldShadow: boolean): MeshStandardNodeMaterial {
+function peopleMaterial(atlas: Texture, oldShadow: boolean, fixedOffset: number | null): MeshStandardNodeMaterial {
   const m = new MeshStandardNodeMaterial({ side: DoubleSide, metalness: 0 });
   const tx = texture(atlas, uv());
   const tint = attribute('tint', 'vec4');
@@ -189,7 +192,8 @@ function peopleMaterial(atlas: Texture, oldShadow: boolean): MeshStandardNodeMat
   m.opacityNode = tx.w;
   m.alphaTest = 0.5;
   m.alphaToCoverage = true;
-  if (!oldShadow) (m as unknown as { receivedShadowPositionNode: unknown }).receivedShadowPositionNode = positionWorld.add(normalWorld.mul(SELF_OFFSET));
+  const offset = float(fixedOffset ?? SELF_OFFSET);
+  if (!oldShadow) (m as unknown as { receivedShadowPositionNode: unknown }).receivedShadowPositionNode = positionWorld.add(normalWorld.mul(offset));
   return m;
 }
 
@@ -802,7 +806,8 @@ export function buildPeople(ctx: IslandContext, group: Group, deck: Mesh, static
     atlas.colorSpace = SRGBColorSpace;
     atlas.anisotropy = 8;
     atlas.generateMipmaps = true;
-    const mat = peopleMaterial(atlas, ctx.query.get('figshadow') === 'old');
+    const fo = Number(ctx.query.get('figoffset'));
+    const mat = peopleMaterial(atlas, ctx.query.get('figshadow') === 'old', ctx.query.has('figoffset') && Number.isFinite(fo) ? fo : null);
     const byName = new Map(file.figures.map((f) => [f.name, f]));
     const holder = new Object3D();
     holder.name = 'australia tourists';
@@ -851,7 +856,7 @@ export function buildPeople(ctx: IslandContext, group: Group, deck: Mesh, static
     // (November 6): 1 cm of depth and normal bias left a trace at the collar, 2 cm none, the collar's shadow on the
     // shoulder kept and the feet's shadows meeting the boards; depth alone (1.5 to 3 cm) dimmed the whole shirt. Lab:
     // ?moverbias=0 a texel's, as Abisko's team has it.
-    // (Their normal bias now comes from the material, SELF_OFFSET, the same 2 cm, in every map: SHADOWS.)
+    // (Their normal bias now comes from the material, SELF_OFFSET, in every map: SHADOWS.)
     if (ctx.query.get('moverbias') !== '0') ctx.shadows.movingBias = { depth: 0.02, normal: ctx.query.get('figshadow') === 'old' ? 0.02 : 0 };
     const others = () => ctx.shadows.moving.filter((o) => !rigs.some((q) => q.rig.root === o));
     const camDir = new Vector3();
