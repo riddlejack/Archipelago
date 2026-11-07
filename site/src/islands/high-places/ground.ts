@@ -4,11 +4,12 @@
 // grass and leaf colours measured on his photographs (light.ts, GRASS and LEAF), and their sun side and shade come
 // from the light.
 import * as THREE from 'three/webgpu';
-import { abs, atan, attribute, cameraPosition, clamp, cos, cross, dFdx, dFdy, dot, exp, float, floor, Fn, fract, fwidth, hash, If, length, max, min, mix, positionLocal, positionWorld, select, sin, smoothstep, sqrt, step, texture, vec2, vec3, vec4 } from 'three/tsl';
+import { abs, atan, attribute, cameraPosition, clamp, cos, cross, dFdx, dFdy, dot, exp, float, floor, Fn, fract, fwidth, hash, If, length, max, min, mix, positionLocal, positionWorld, pow, select, sin, smoothstep, sqrt, step, texture, vec2, vec3, vec4 } from 'three/tsl';
 import { loadTexture } from '../textures';
 import { BASE, drawnSurface, INLAY_BLEND, INLAY_STEP, MESH_STEP, meshStep, type Cut, type FineTopology, type Inlay } from './cut';
 import { planedSection } from './cut-faces';
 import { coverOver, GRASS, GREENUP, LEAF, leafNode, srgb, type Env } from './light';
+import { hash2, hexTaps } from '../abisko/stochastic';
 import { CLIFF, forestRise, SHEER } from './trees';
 
 // (MESH_STEP: how many height samples to a vertex of the drawn ground, now in cut.ts beside the inlay's)
@@ -240,12 +241,14 @@ function shared() {
   return (SHARED_SETS ??= loadShared());
 }
 async function loadShared() {
-  const out = {} as Record<SetName, (uvNode: any) => any>;
+  const out = {} as Record<SetName, (uvNode: any) => any> & { raw: Record<SetName, THREE.Texture> };
+  out.raw = {} as Record<SetName, THREE.Texture>;
   await Promise.all((Object.keys(SETS) as SetName[]).map(async (k) => {
     const [name, mean, tile] = SETS[k];
     // (decoded off the main thread: an <img> is decoded inside the first frame that draws it; the core, October 8)
     const t = await loadTexture(`${SHARED}/${name}/diff.webp`, { anisotropy: 8 });
     out[k] = (uvNode: any) => dot(texture(t, uvNode.div(tile)).rgb, vec3(0.2126, 0.7152, 0.0722)).div(mean);
+    out.raw[k] = t;
   }));
   return out;
 }
@@ -315,12 +318,19 @@ const FLOOR_NEAR: [number, number] = [60, 180];
 const FLOOR_NEAR_ON = typeof location === 'undefined' || new URLSearchParams(location.search).get('floornear') !== 'off';
 /** `?gate=0`: the ground's kinds (rock, meadow, yard, snow, the light's two rules, the floor's shade) made everywhere, not
  *  only where they count (hp4-P), for comparing. */
+/** (lab: `?stonelab=beds,thin,joints,run,blotch,skin,light` leaves those of the stone's terms out, for finding a pattern) */
+const STONE_LAB = typeof location === 'undefined' ? [] : (new URLSearchParams(location.search).get('stonelab') ?? '').split(',');
 const GATE = typeof location === 'undefined' ? true : new URLSearchParams(location.search).get('gate') !== '0';
 /** `?rockSkin=`: the rock's skin up close (Jack, November 6, N58: "all of the cliffside, if you get close enough, it's
- *  the same texture repeating itself over and over"). `stone` (the default): each detail set read twice, the second
- *  copy turned and at another scale, the two shown patch by patch (groundMaterial); near, the stone's own grey
- *  (ROCK_NEAR). `tiled`: one copy of each, the stack's blue-green at every distance, as it was. */
-const ROCK_SKIN = typeof location === 'undefined' ? 'stone' : new URLSearchParams(location.search).get('rockSkin') === 'tiled' ? 'tiled' : 'stone';
+ *  the same texture repeating itself over and over"). `hex` (the default since November 7, his M15: "the rock's
+ *  repeating texture repeats identically everywhere"): every detail set read hex-stochastically (rockSkin, hexLum), and
+ *  toned by the survey's own curvature. `stone`: each detail set read twice, the second copy turned and at another
+ *  scale, the two shown patch by patch (the night of November 6; at 350 m its 5.7 m tile still stood in a grid); near,
+ *  the stone's own grey (ROCK_NEAR). `tiled`: one copy of each, the stack's blue-green at every distance. */
+const ROCK_SKIN: 'hex' | 'stone' | 'tiled' = (() => {
+  const v = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('rockSkin');
+  return v === 'tiled' ? 'tiled' : v === 'stone' ? 'stone' : 'hex';
+})();
 /** `?understory=`: the forest floor's leaf colour. `smooth` (the default): its draws from smooth fields (light.ts,
  *  leafNode's `draws`); `banded`: a smooth field put through the crowns' fract draws, the contour rings of N59. */
 const UNDERSTORY = typeof location === 'undefined' ? 'smooth' : new URLSearchParams(location.search).get('understory') === 'banded' ? 'banded' : 'smooth';
@@ -608,6 +618,37 @@ const FLOOR = { ao: 0.5, sun: 0.25, sheen: 0.03 } as const;
  * the cliff or the wide, both only in the narrow band where one hands over.
  */
 const WIDE = 4.1;
+const LUM = vec3(0.2126, 0.7152, 0.0722);
+/** THE ROCK'S SKIN, hex (November 7, his M15, bead site-0u06 with the night's E8, site-h22j): a set's relief of light and
+ *  dark (its luminance over its mean, about 1) read hex-stochastically (Heitz and Neyret; Mikkelsen's hex-tiling, as
+ *  rock-detail.ts and the sand's): the plane cut into cells about a tile across, each reading the tile shifted, turned
+ *  up to 17 degrees and mirrored by its own hash, so no copy of the tile stands beside itself and no grid can be found;
+ *  the three nearest cells blended with weights to the 5th (most of a cell is one read; a read under 4% is skipped)
+ *  and their spread kept (a blend of two does not go flat); the lattice warped by a quarter cell, so no cell's edge
+ *  runs straight (no hexagons). `uv`, `gx`, `gy` in tiles: the plane's position and its change across a pixel, so
+ *  every read filters as the straight one would (no seams at the cells' edges). */
+function hexLum(env: Env, t: THREE.Texture, mean: number, uv: any, gx: any, gy: any, salt: number) {
+  const warp = vec2(env.n(uv.mul(1.3).add(salt)).r, env.n(uv.mul(1.3).add(salt + 5.1)).g).sub(0.5).mul(0.55);
+  const T = hexTaps(uv.add(warp));
+  const w = T.w.map((x: any) => pow(max(x, 0.0), 5));
+  const sum = w[0].add(w[1]).add(w[2]).max(1e-6);
+  const acc = float(0).toVar(), w2 = float(0).toVar();
+  for (let i = 0; i < 3; i++) {
+    const wi = w[i].div(sum).toVar();
+    If(wi.greaterThan(0.04), () => {
+      const h = hash2(T.ids[i], salt);
+      const a = h.x.sub(0.5).mul(0.6);
+      const m = select(h.y.greaterThan(0.5), float(-1), float(1));
+      const c = cos(a), sn = sin(a);
+      const rot = (v: any) => (vec2 as any)(c.mul(v.x.mul(m)).sub(sn.mul(v.y)), sn.mul(v.x.mul(m)).add(c.mul(v.y)));
+      const tap = texture(t, rot(uv).add(h.mul(7.31))).grad(rot(gx), rot(gy));
+      acc.addAssign(dot(tap.rgb, LUM).div(mean).sub(1).mul(wi));
+      w2.addAssign(wi.mul(wi));
+    });
+  }
+  return acc.div(w2.max(1e-6).sqrt()).add(1);
+}
+
 /** THE SHEER FACES' SHRUBS: what grows on a sheer face where the survey says something does, read on the face's own
  *  plane (`u` along it, `v` up it, metres): a shrub in some cells of 2.8 by 2.2 m (`dens` of them), each 0.45 to 1.2 m
  *  across its height and wider than tall, its foot flat on the ledge it holds to, its edge ragged leaf by leaf, and
@@ -651,14 +692,15 @@ function shrubs(env: Env, u: any, v: any, dens: any, perPx: any) {
 
 /** The three planes' weights for a read on the ground's faces (x: the zy plane, y: the plan, z: the xy plane): by the
  *  normal texture's facing to the power `k`, and with THE FACES' OWN PLANES a plane left out where the drawn triangle
- *  (`geo`, its own facing from the position's derivatives) is turned edge-on to it, under about 12 to 27 degrees. */
+ *  (`geo`, its own facing from the position's derivatives) is turned edge-on to it, under about 7 to 19 degrees. */
 function planeWeights(nTex: any, geo: any, k: number) {
   const nK = nTex.abs().pow(vec3(k, k, k));
-  const w = FACE_READ ? nK.mul(smoothstep(0.2, 0.45, geo.abs())).add(geo.abs().pow(vec3(k, k, k)).mul(0.002)) : nK;
+  const w = FACE_READ ? nK.mul(smoothstep(0.12, 0.32, geo.abs())).add(geo.abs().pow(vec3(k, k, k)).mul(0.002)) : nK;
   return w.div(w.x.add(w.y).add(w.z));
 }
-function rockSkin(env: Env, tex: Awaited<ReturnType<typeof loadShared>>, g: { p: any; normalWorld: any; geoN: any; midV: any; closeV: any; rockAmt: any; pin: (n: any) => any; gated: (w: any, read: () => any, neutral: any) => any }) {
-  const { p, normalWorld, geoN, midV, closeV, rockAmt, pin, gated } = g;
+function rockSkin(env: Env, tex: Awaited<ReturnType<typeof loadShared>>, g: { p: any; normalWorld: any; geoN: any; dpx: any; dpy: any; curv: any; midV: any; closeV: any; rockAmt: any; pin: (n: any) => any; gated: (w: any, read: () => any, neutral: any) => any }) {
+  const { p, normalWorld, geoN, dpx, dpy, curv, midV, closeV, rockAmt, pin, gated } = g;
+  const HEX = ROCK_SKIN === 'hex';
   const tri8 = pin(planeWeights(normalWorld, geoN, 8));
   // the metres a pixel spans here (fwidth of the position is about 1.4 of it on a face square to the eye, more on one
   // seen aslant, where the tile is squeezed the same way), and how far each set shows by its tile's size in pixels
@@ -694,6 +736,33 @@ function rockSkin(env: Env, tex: Awaited<ReturnType<typeof loadShared>>, g: { p:
     const fz = gated(tri8.z.greaterThan(0.003), () => f(p.xy).mul(tri8.z), tri8.z);
     return fx.add(fy).add(fz);
   };
+  /** (hex) the three projections as `faces`, each with its position's change across the pixel */
+  const facesH = (f: (uv: any, gx: any, gy: any) => any, top = true) => {
+    const fx = gated(tri8.x.greaterThan(0.003), () => f(p.zy, dpx.zy, dpy.zy).mul(tri8.x), tri8.x);
+    const fy = top ? gated(tri8.y.greaterThan(0.003), () => f(p.xz, dpx.xz, dpy.xz).mul(tri8.y), tri8.y) : tri8.y;
+    const fz = gated(tri8.z.greaterThan(0.003), () => f(p.xy, dpx.xy, dpy.xy).mul(tri8.z), tri8.z);
+    return fx.add(fy).add(fz);
+  };
+  /** (hex) a set at `scale` times its own tile, read hex-stochastically on a plane */
+  const hset = (k: SetName, scale: number, salt: number) => {
+    const tile = SETS[k][2] * scale;
+    return (uv: any, gx: any, gy: any) => hexLum(env, tex.raw[k], SETS[k][1], uv.div(tile), gx.div(tile), gy.div(tile), salt);
+  };
+  if (HEX) {
+    // how broken the stone is, patch by patch and by the mountain's own shape: more on a rib, less in a gully's
+    // smoothed and water-worn floor
+    const rough = pin(mix(0.55, 1.3, smoothstep(0.25, 0.75, env.n(q3.div(9.0)).b)).mul(mix(1.15, 0.8, smoothstep(-0.2, 0.7, curv))));
+    const cliffH = gated(showC.greaterThan(0).and(rockAmt.greaterThan(0)), () => {
+      const k = min(showC.mul(0.75).mul(rough), 0.97);
+      const faceK = gated(showF.greaterThan(0), () => mix(float(1), facesH(hset('face', 1, 23), false), showF.mul(0.45).mul(rough)), 1);
+      return mix(float(1), facesH(hset('cliff', 1, 11)), k).mul(faceK);
+    }, 1);
+    const wideH = gated(showW.greaterThan(0).and(rockAmt.greaterThan(0)), () => {
+      const k = min(showW.mul(0.6).mul(rough), 0.95);
+      return mix(float(1), facesH(hset('cliff', WIDE, 37)), k);
+    }, 1);
+    return cliffH.mul(wideH);
+  }
   const cliffK = gated(showC.greaterThan(0).and(rockAmt.greaterThan(0)), () => {
     // which copy where (cells of 9 m), and how broken the stone is, patch by patch
     const patch = env.n(q3.div(9.0));
@@ -1014,7 +1083,8 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   const bank = pin(min(fab.mul(255 / 128), 1));
   const steepAll = pin(smoothstep(0.8, 0.62, normalWorld.y));
   // (THE FACES' OWN PLANES: the drawn triangle's own facing, made here, outside every branch, as derivatives must be)
-  const geoN = pin(cross(dFdx(p), dFdy(p)).normalize());
+  const dpx = pin(dFdx(p)), dpy = pin(dFdy(p));
+  const geoN = pin(cross(dpx, dpy).normalize());
   // (the metres a pixel spans here: fwidth of the position is about 1.4 of it on a face square to the eye)
   const perPx = pin(length(fwidth(p)).mul(0.71).max(1e-4));
   // THE SHEER FACES: how sheer the face is (outside the town's fabric, where steep ground is a bank or a wall), and the
@@ -1127,23 +1197,43 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
     return vec4(s.x.mul(sheer), s.y.mul(sheer), s.z, s.w);
   }, vec4(0, 0, 0, 0)) : vec4(0, 0, 0, 0);
   // the rock's colour: the stone's own grey near, the stack's blue-green through the air (ROCK_NEAR)
-  const SKIN = ROCK_SKIN === 'stone';
+  const SKIN = ROCK_SKIN !== 'tiled';
+  // THE ROCK'S SKIN, hex: the mountain's own shape where the stone shows: + in a hollow (a gully, a couloir), - on a rib,
+  // from the bare ground's facing 4 m either way (the divergence of its level part, about minus the curvature), so
+  // the water's runs gather in the gullies and the ribs weather pale, as the survey has them, nowhere twice
+  const curv = ROCK_SKIN === 'hex' ? layer(stoneK.greaterThan(0), () => {
+    const nAt = (dx: number, dz: number) => texture(groundNormal(cut), env.slabUv(p.xz.add(vec2(dx, dz)))).xyz.mul(2).sub(1);
+    const div = nAt(4, 0).x.sub(nAt(-4, 0).x).add(nAt(0, 4).z.sub(nAt(0, -4).z)).div(8);
+    return clamp(div.mul(-6), -1, 1);
+  }, 0) : float(0);
   const hazeK = SKIN ? pin(smoothstep(ROCK_NEAR.haze[0], ROCK_NEAR.haze[1], away)) : float(1);
   const rockAlb = SKIN ? pin(mix(vec3(...ROCK_NEAR.albedo), vec3(...ROCK.albedo), hazeK)) : vec3(...ROCK.albedo);
   const rockFill = SKIN ? pin(mix(vec3(...ROCK_NEAR.fill), vec3(...ROCK.fill), hazeK)) : vec3(...ROCK.fill);
   const stone = layer(stoneK.greaterThan(0), () => {
-    const beds = env.n(vec2(across.mul(0.006), bedY.mul(0.16))).g;
+    // (hex: the beds and joints are value noise stretched six times along the strata, and its lattice lines, flat across,
+    // ruled the wall in a plaid of straight lines 6 m and 4.5 m apart from the tripod: the beds now each its own
+    // thickness (their height warped, two scales blended) and the joints wander as they climb)
+    const HX = ROCK_SKIN === 'hex';
+    const bedV = HX ? bedY.mul(0.16).add(env.n(vec2(across.mul(0.004), bedY.mul(0.031)).add(2.2)).r.sub(0.5).mul(1.6)) : bedY.mul(0.16);
+    const beds = HX ? mix(env.n(vec2(across.mul(0.006), bedV)).g, env.n(vec2(across.mul(0.0047).add(13.1), bedV.mul(1.37).add(5.5))).b, 0.45)
+      : env.n(vec2(across.mul(0.006), bedY.mul(0.16))).g;
+    const jAcross = HX ? across.add(env.n(vec2(across.mul(0.02), p.y.mul(0.013)).add(8.8)).g.sub(0.5).mul(9.0)) : across;
     const blotch = env.n(p.xz.mul(0.007).add(11.3)).g;
-    const run = smoothstep(0.52, 0.8, env.n(vec2(across.mul(0.07), p.y.mul(0.008))).b);
+    // (hex: the water's runs gather in the gullies and thin out on the ribs, by the survey's own curvature)
+    const runAt = env.n(vec2(across.mul(0.07), p.y.mul(0.008))).b;
+    const run = ROCK_SKIN === 'hex' ? smoothstep(mix(0.62, 0.42, smoothstep(-0.3, 0.6, curv)), 0.82, runAt) : smoothstep(0.52, 0.8, runAt);
     const thin = gated(midV.greaterThan(0), () => env.n(vec2(across.mul(0.03), bedY.mul(1.1))).b, 0);
-    const joints = gated(midV.greaterThan(0), () => env.n(vec2(across.mul(0.22), p.y.mul(0.035))).a, 0);
+    const joints = gated(midV.greaterThan(0), () => env.n(vec2(jAcross.mul(0.22), p.y.mul(0.035))).a, 0);
     const fine = gated(closeV.greaterThan(0), () => env.n(vec2(across.mul(1.6), p.y.mul(1.6).add(p.z))).r, 0);
-    return mix(srgb(0x858d89), srgb(0xbfb8aa), smoothstep(0.25, 0.8, blotch))
-      .mul(mix(0.8, 1.04, smoothstep(0.25, 0.7, beds)))
-      .mul(mix(float(1), mix(0.86, 1.04, thin), midV))
-      .mul(mix(float(1), mix(0.74, 1.0, smoothstep(0.22, 0.4, joints)), midV))
+    const L = (k: string) => !STONE_LAB.includes(k);
+    return mix(srgb(0x858d89), srgb(0xbfb8aa), smoothstep(0.25, 0.8, L('blotch') ? blotch : float(0.5)))
+      .mul(L('beds') ? mix(0.8, 1.04, smoothstep(0.25, 0.7, beds)) : float(0.92))
+      .mul(L('thin') ? mix(float(1), mix(0.86, 1.04, thin), midV) : float(1))
+      .mul(L('joints') ? mix(float(1), mix(0.74, 1.0, smoothstep(0.22, 0.4, joints)), midV) : float(1))
       .mul(mix(float(1), mix(0.9, 1.06, fine), closeV))
-      .mul(mix(float(1), float(0.6), run.mul(0.7)))
+      .mul(L('run') ? mix(float(1), float(0.6), run.mul(0.7)) : float(1))
+      // (hex: a gully's floor damp and a little greener, a rib weathered paler)
+      .mul(ROCK_SKIN === 'hex' ? mix(vec3(1.05, 1.05, 1.04), vec3(0.88, 0.92, 0.9), smoothstep(-0.5, 0.8, curv)) : vec3(1, 1, 1))
       .mul(rockAlb);
   }, none);
   // Meadow and verge: the grass of the end of April (light.ts, GRASS), parcel by parcel (fieldTile), new green in
@@ -1229,7 +1319,7 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   const land = mix(mix(mix(lotP, scrubbed, scrub.mul(0.75)), road, roadK), wallAlb, WALL_FACE ? wallK : wallK.mul(0.9));
   // a 2 m tile seen from two kilometres is a woven hatch, not stone: the fine sets fade out with distance and the
   // beds, joints and streaks (which are metres across) carry the far rock
-  const rockD = SKIN ? rockSkin(env, tex, { p, normalWorld, geoN, midV, closeV, rockAmt, pin, gated })
+  const rockD = SKIN ? rockSkin(env, tex, { p, normalWorld, geoN, dpx, dpy, curv, midV, closeV, rockAmt, pin, gated })
     : gated(midV.greaterThan(0).and(rockAmt.greaterThan(0)), () => mix(float(1), tex.cliff(p.zy).mul(tri.x).add(tex.cliff(p.xz).mul(tri.y)).add(tex.cliff(p.xy).mul(tri.z)), midV.mul(0.75)), 1)
       .mul(gated(closeV.greaterThan(0).and(rockAmt.greaterThan(0)), () => mix(float(1), tex.face(p.zy).mul(tri.x).add(tex.face(p.xy).mul(tri.z)).add(tri.y), closeV.mul(0.45)), 1));
   // (on steep ground the blades are read on the face's own planes, not by plan position: down a bank they were streaks)
