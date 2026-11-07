@@ -72,7 +72,7 @@ import { Terrain, loadSheets, type Coarse, type Derived, type Fine, type Sheets 
 import { makeHour, type Hour } from './sky';
 import { loadHisSky, type HisSky } from './his-sky';
 import { makeBendSky, makeValley, valleyStops, type Valley } from './valley';
-import { FAR_HAND, FAR_HAND_KEEP, FAR_HAND_PX, KIND_DETAIL, createTrees, warmTrees, type Trees } from './trees';
+import { FAR_HAND, FAR_HAND_KEEP, FAR_HAND_PX, KIND_DETAIL, TREE_PASS_LIFT, createTrees, warmTrees, type Trees } from './trees';
 import { barOver, loadFlow, riverMaterial, riverMesh } from './river';
 import { barCobbles, driftWood, loadBarSheet, shoreHand, type DriftPiece } from './bar';
 import { driftShade, type DriftShade } from './drift-shade';
@@ -1134,7 +1134,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
           list.push({ east: e, north: n, class: tb[k + 6], height: Math.max(1.5, tb[k + 3]), radius: tb[k + 4], up: tb[k + 2], yawDeg: ((k * 0.618034) % 1) * 360 });
         }
         timings['trees placed'] = list.length;
-        trees = createTrees({ heightAt: H, density: () => 0, wind: WIND, sun: toSun, bounds: [rect.west, rect.south, rect.east, rect.north], place: list, triangles: q.has('treeTris') || !maxed ? num('treeTris', VIEW.treeTris) : MAX_PLANT_TRIS, handGrow: q.get('fartrees') === 'old' ? undefined : FAR_HAND, handPx: q.get('fartrees') === 'all' ? undefined : FAR_HAND_PX, handKeep: q.has('handKeep') || !maxed ? num('handKeep', FAR_HAND_KEEP) : 1, kindDetail: maxed ? undefined : { willow: num('willowDetail', KIND_DETAIL.willow ?? 1), cottonwood: num('cottonwoodDetail', KIND_DETAIL.cottonwood ?? 1) }, ground: shadeGround });
+        trees = createTrees({ heightAt: H, density: () => 0, wind: WIND, sun: toSun, bounds: [rect.west, rect.south, rect.east, rect.north], place: list, triangles: q.has('treeTris') || !maxed ? num('treeTris', VIEW.treeTris) : MAX_PLANT_TRIS, handGrow: q.get('fartrees') === 'old' ? undefined : FAR_HAND, handPx: q.get('fartrees') === 'all' ? undefined : FAR_HAND_PX, handKeep: q.has('handKeep') || !maxed ? num('handKeep', FAR_HAND_KEEP) : 1, kindDetail: maxed ? undefined : { willow: num('willowDetail', KIND_DETAIL.willow ?? 1), cottonwood: num('cottonwoodDetail', KIND_DETAIL.cottonwood ?? 1) }, passLift: maxed || q.get('treelod') === 'old' ? undefined : TREE_PASS_LIFT, ground: shadeGround });
         if (maxed) {
           trees.debug.detail = MAX_PLANTS;
           ctx.lifted(`wyoming trees: chosen as if the picture were ${MAX_PLANTS}x as tall, every blade the far belt asks kept, within ${MAX_PLANT_TRIS / 1e6}M triangles (was 1x, ${FAR_HAND_KEEP} of the far belt's blades, within ${VIEW.treeTris / 1e3}k)`);
