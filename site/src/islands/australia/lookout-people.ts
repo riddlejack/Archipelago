@@ -53,6 +53,16 @@
 // dark-grey stains down both thighs and in the crotch at 3 m, the atlas's fill for MakeHuman's logo run over the
 // jeans' texture (pipeline/australia_people.py suit_tile: now only over the shirt). Lab: ?suitfill=old the old atlas
 // (atlas-suitfill-old.webp).
+// Up close (November 6, night; pipeline/australia_people.py, figures.bin rebuilt): the four sunglasses' lenses sat on
+// the eyes' own centres, their inner parts inside the nose, and only the bridge's '^' showed, floating on the brow
+// between them (s-w35 and s-w22 at 1.2 m): now 5 mm wider each, a bar of a bridge from rim to rim, the pair brought
+// forward clear of the nose. The caps' peaks (s-m60's, w-w25's, s-m40's) read as a black band cut by tan slashes from
+// the front, their top and underside one surface with their normals averaged to nothing: now two surfaces 2.5 mm
+// apart, smoothed only over the dome. s-m60's short grey hair stood through his cap's crown and back: short hair under
+// a cap is drawn inside its dome, the dome centred on the scalp's depth (it had sat 35 mm forward, the back of his
+// head standing through it) and measured as drawn, its back sagging with the rim's dip. s-m60's shirt showed skin
+// behind the collar, the near body's decimation fanning across the trapezius: the body is kept whole within 5 cm
+// of the suit's open edges. Lab: ?figures=old the file as it was (figures-old.bin, all four at once).
 //
 // Lab: ?tourists=0 none; ?tourists=still the seven at the rails only; ?tourists=busy two more parties on the routes;
 // ?walkt=<s> moves the walkers' clock on by s seconds (for a still of a moment). window.__lookout.people(): each
@@ -802,7 +812,7 @@ export function buildPeople(ctx: IslandContext, group: Group, deck: Mesh, static
     // two more parties: the loop's walker again, half a period on, and the east walker the other way round its period
     for (const q of walkers.parties.slice(1, 3)) parties.push({ ...q, start: q.start + q.period / 2 });
   }
-  return Promise.all([loadFile(`${BASE}/figures.bin`), new TextureLoader().loadAsync(`${BASE}/${ctx.query.get('suitfill') === 'old' ? 'atlas-suitfill-old' : 'atlas'}.webp`)]).then(([file, atlas]) => {
+  return Promise.all([loadFile(`${BASE}/${ctx.query.get('figures') === 'old' ? 'figures-old' : 'figures'}.bin`), new TextureLoader().loadAsync(`${BASE}/${ctx.query.get('suitfill') === 'old' ? 'atlas-suitfill-old' : 'atlas'}.webp`)]).then(([file, atlas]) => {
     atlas.colorSpace = SRGBColorSpace;
     atlas.anisotropy = 8;
     atlas.generateMipmaps = true;
