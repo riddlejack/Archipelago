@@ -278,6 +278,14 @@ export function ledgeTufts(): PlantRecord[] {
       out.push({ east: px, north: -pz, species, width, yaw: r() * Math.PI * 2, hue: (r() - 0.5) * 0.08, value: 0.55 + r() * 0.45 });
     }
   }
+  // and the grass each goat grazes at its start (A stands on the brink's stone, past the outline): three small tussocks
+  // where its muzzle reaches, half a metre ahead
+  for (const g of LEDGE_GOATS) {
+    for (let i = 0; i < 3; i++) {
+      const a = g.heading + (i - 1) * 0.5, d = 0.42 + 0.1 * i;
+      out.push({ east: g.x + Math.cos(a) * d, north: -(g.z + Math.sin(a) * d), species: 'carritx', width: 0.24 + r() * 0.12, yaw: r() * Math.PI * 2, hue: (r() - 0.5) * 0.08, value: 0.6 + r() * 0.3 });
+    }
+  }
   return out;
 }
 
