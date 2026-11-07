@@ -167,6 +167,17 @@ VERGE_MAX_M = 0.6
 #: changed with where the edge crossed each cell, the stepped lower edge. Only filled, never cut; never under a house.
 #: False: as before.
 FALL_VERGE = True
+#: THE JOINTS SQUARED OFF (F6, the proxy's walk of November 7: "at H8a the asphalt enters the Marktplatz in two
+#: right-angle notches"): a tooth of one paving into another (what an opening of TOOTH_R_M takes off it), under
+#: TOOTH_M2 and bordered more by the other paving than by its own, goes to the other; the joint then runs across the
+#: street, not round the square's corners. 0: as before.
+TOOTH_R_M = 1.6
+TOOTH_M2 = 25.0
+#: (and setts yield to the road they meet: where an asphalt way's centre line lies outside a square's area or a setts
+#: lane's width, the way's own width is asphalt, so the joint runs along the road's edge and across a lane where it
+#: enters, not round a square's jogs or a lane's flat end 1.5 m into the road; F6's notches at the Marktplatz were a
+#: setts lane's end in the road beside the square. False: the higher rank wins wherever two overlap, as before)
+SQUARE_YIELDS = True
 FALL_MIN_M = 0.14
 FALL_MAX_M = 0.5
 FALL_HOUSE_M = 2.5
@@ -422,6 +433,7 @@ def bake(s, st, ground):
     dead = _dead_ends(s, ways, cands)
     codes_c = _cohesive(s, cands, d_house) if COHESIVE else [c["code"] for c in cands]
     geoms, ranks, codes, trims, cut_out = [], [], [], [], list(pre_cut)
+    lines_ = []
     unpaint = []
     for c, code in zip(cands, codes_c):
         wy, xy, i = c["wy"], c["xy"], c["i"]
@@ -451,6 +463,7 @@ def bake(s, st, ground):
         say(i, f"mesh code {code} ({info[i]['kind']}){' trimmed' if i in dead else ''}")
         mid = wy["p"][len(wy["p"]) // 2]
         geoms.append(g)
+        lines_.append(None if wy["area"] else ((dead.get(i) or LineString(xy)), wy["lw"], c["stair"]))
         ranks.append(c["rank"] - (20 if c["stair"] else 0))
         codes.append(streets.SETTS if wy["area"] else code)
         trims.append(1 if (code == streets.ASPHALT and streets._old_town(s, *mid)) else 0)
@@ -458,9 +471,32 @@ def bake(s, st, ground):
         xy = _map(s, pl)
         if len(xy) >= 2 and np.hypot(*(xy[-1] - xy[0])) > 0.5:
             geoms.append(LineString(xy).buffer(streets.DRIVE_W / 2, cap_style="flat"))
+            lines_.append(None)
             ranks.append(-1)
             codes.append(streets.ASPHALT)
             trims.append(0)
+    # (SQUARE_YIELDS: each square's area less the width of every way whose line runs outside it beside it)
+    if SQUARE_YIELDS:
+        ltree = STRtree(geoms)
+        yielded = 0
+        for j, g in enumerate(geoms):
+            if codes[j] != streets.SETTS or g.is_empty:
+                continue
+            cut_ = []
+            for q in ltree.query(g, predicate="intersects"):
+                if q == j or lines_[q] is None or lines_[q][2] or codes[q] == codes[j]:
+                    continue
+                ln, lw, _ = lines_[q]
+                out_ = ln.difference(g)
+                if out_.is_empty:
+                    continue
+                cut_.append(out_.buffer(lw / 2, cap_style="flat", join_style="round", quad_segs=4))
+            if cut_:
+                g2 = shapely.make_valid(g.difference(shapely.union_all(cut_)))
+                if not g2.is_empty and abs(g2.area - g.area) > 0.05:
+                    geoms[j] = g2
+                    yielded += 1
+        log(f"street mesh: {yielded} squares and setts lanes yield to the roads beside them")
     # ---- the street's height: the levelled ground on the streets, carried out to the edge by its nearest street cell
     on = (street > 0.5) & (s.built == 0)
     H = np.where(on, ground, np.nan)
@@ -616,6 +652,25 @@ def bake(s, st, ground):
                 reg[k] = reg[k].difference(pc)
                 reg[k2] = shapely.union_all([reg[k2], pc])
     reg = {k: r for k, r in reg.items() if not r.is_empty}
+    teeth = 0
+    if TOOTH_R_M > 0 and len(reg) > 1:
+        for k in list(reg):
+            body = reg[k].buffer(-TOOTH_R_M, join_style="mitre").buffer(TOOTH_R_M, join_style="mitre").intersection(reg[k])
+            for pc in _polys(reg[k].difference(body)):
+                if pc.area < 0.05 or pc.area > TOOTH_M2:
+                    continue
+                ring_ = pc.boundary.buffer(0.08)
+                own = ring_.intersection(body).area
+                sh = {k2: ring_.intersection(r).area for k2, r in reg.items() if k2 != k}
+                if not sh:
+                    continue
+                k2 = max(sh, key=sh.get)
+                if sh[k2] > own and sh[k2] > 0:
+                    reg[k] = reg[k].difference(pc)
+                    reg[k2] = shapely.union_all([reg[k2], pc])
+                    teeth += 1
+        reg = {k: shapely.make_valid(r) for k, r in reg.items() if not r.is_empty}
+    log(f"street mesh: {teeth} teeth of one paving into another given to the other")
     log("street mesh: pavings " + ", ".join(f"{['setts', 'slabs', 'asphalt', 'gravel', 'earth'][k]} {r.area:.0f} m2" for k, r in sorted(reg.items())))
     # ---- the surface: each paving cut by the 1 m lattice, each cell's piece triangulated
     tris, tri_k = [], []
