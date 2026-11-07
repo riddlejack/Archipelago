@@ -281,6 +281,9 @@ const RASTER_EXCESS = 1.5;
 /** THE BANK'S FACE (hallstatt-fixes, November 6): ivy, tufts and earth on a town bank up close, its grass read on the
  *  face's planes (?bankface=old: one darker tone of the meadow, its grass by plan position, as before). */
 const BANK_FACE = typeof location === 'undefined' || new URLSearchParams(location.search).get('bankface') !== 'old';
+/** THE BANK'S FACE: its ivy and earth patches fade out between these distances, metres. */
+const FACE_PATCH: [number, number] = [35, 90];
+const BANK_IVY = typeof location !== 'undefined' && new URLSearchParams(location.search).get('bankface') === 'ivy';
 /** FLOOR NEAR (hallstatt-fixes, November 6): the stand's floor up close, litter and young growth, fading out between
  *  these distances, metres (?floornear=off: the stand's one leaf colour at every distance, as before). */
 const FLOOR_NEAR: [number, number] = [60, 180];
@@ -795,13 +798,20 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   const scrubbed = BANK_FACE
     ? layer(scrub.greaterThan(0), () => {
         const flat = lotP.mul(vec3(0.62, 0.7, 0.55));
-        const big = face(0.6), small = face(2.6);
-        const ivy = smoothstep(0.48, 0.6, big.g.add(small.r.sub(0.5).mul(0.3)));
-        const earth = smoothstep(0.62, 0.72, big.b.add(small.g.sub(0.5).mul(0.35))).mul(smoothstep(0.6, 0.35, normalWorld.y)).mul(float(1).sub(ivy));
-        const tufts = mix(0.78, 1.2, smoothstep(0.2, 0.8, small.a));
-        const grassy = flat.mul(tufts).mul(mix(0.88, 1.1, big.r));
-        const leaves = lotP.mul(vec3(0.3, 0.44, 0.3)).mul(mix(0.75, 1.15, smoothstep(0.2, 0.8, small.b)));
-        const bare = mix(flat, srgb(0x5e5a44), 0.6).mul(mix(0.8, 1.05, small.r));
+        const big = face(0.6), mid = face(1.5), small = face(3.4);
+        // the grass itself, tuft by tuft lighter or darker and drier or greener (a hand's breadth to a metre)
+        const tone = mix(0.86, 1.1, smoothstep(0.15, 0.85, mid.a)).mul(mix(0.93, 1.06, small.r));
+        const dry = smoothstep(0.55, 0.85, mid.b.add(small.g.sub(0.5).mul(0.3))).mul(0.45);
+        const grassy = mix(flat, flat.mul(vec3(1.12, 1.06, 0.82)), dry).mul(tone);
+        // ivy and bramble in soft patches, a deeper and less blue green of their own with their leaves' grain, and
+        // bare earth where the face is steepest; these patches go by FACE_PATCH (at 30 to 80 m their blotches read
+        // as camouflage, the proxy's walk 1), the tufts by the middle distance
+        const patchK = float(1).sub(smoothstep(FACE_PATCH[0], FACE_PATCH[1], away));
+        // (?bankface=ivy: the ivy darker and its edges harder, the earth whole, for Jack to weigh against the quiet one)
+        const ivy = (BANK_IVY ? smoothstep(0.48, 0.62, big.g.add(small.b.sub(0.5).mul(0.35))) : smoothstep(0.5, 0.78, big.g.add(small.b.sub(0.5).mul(0.35))).mul(0.85)).mul(patchK);
+        const leaves = flat.mul(BANK_IVY ? vec3(0.5, 0.66, 0.44) : vec3(0.6, 0.74, 0.52)).mul(mix(0.82, 1.08, smoothstep(0.2, 0.8, small.a)));
+        const earth = smoothstep(0.58, 0.74, big.b.add(mid.r.sub(0.5).mul(0.3))).mul(smoothstep(0.62, 0.42, normalWorld.y)).mul(float(1).sub(ivy)).mul(BANK_IVY ? 1 : 0.8).mul(patchK);
+        const bare = mix(flat, srgb(0x6a5e45), 0.55).mul(mix(0.85, 1.05, small.r));
         const near = mix(mix(grassy, leaves, ivy), bare, earth);
         return mix(flat, near, closeV);
       }, none)
