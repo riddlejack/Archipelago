@@ -1017,6 +1017,12 @@ FUNI_C = (-2.25, 0.95)
 #: its lower hall (ST.s1 467), where the cars stop; it stopped 22 m short of the line's end, and the deck went into the
 #: earth as it entered the station (his review of the branch, H12)
 FUNI_TOP_S = 467.0
+#: THE TOP STATION'S HALL (F1, the proxy's walk of November 7: the hall "a flat black void"; built since, bergstation.ts
+#: hall()): inside its walls (plan s from its portal to where the upper hall begins; across, its lower hall's west wall
+#: to its east wall, as bergstation.ts ST) the ground under its floors: under the gallery west of the track
+#: (ST.floor 331.04) and under the car's stepped platform east of it (railAt + 0.35); the 1 m ground drawn through
+#: them in grass teeth
+HALL = {"s0": 450.6, "s1": 466.6, "floor": 331.04, "track_west": 2.3}   # (the portal 2.3 m wide west of the axis: F2's stair)
 
 
 def _funicular_table():
@@ -1031,7 +1037,7 @@ def _funicular_table():
 
 
 def funicular_cut(s, G):
-    """The ground cut under the funicular's deck (THE FUNICULAR'S CUT); returns (G, refine line [e0, n0, e1, n1, half])."""
+    """The ground cut under the funicular's deck (THE FUNICULAR'S CUT); returns (G, refine lines [[e0, n0, e1, n1, half]])."""
     line, loop, rail = _funicular_table()
     b = math.radians(line["bearing"])
     UA, UR = np.array([math.sin(b), math.cos(b)]), np.array([math.cos(b), -math.sin(b)])
@@ -1068,8 +1074,20 @@ def funicular_cut(s, G):
     sub = G[r0:r1, c0:c1]
     cut = np.where(k, sub - want, 0)
     sub[k] = want[k]
+    # (the top station's hall: the ground under its floors)
+    west = -6.3 + (sv - 449.6) / (467 - 449.6) * 0.6 + 0.2
+    east = 5.2 + (sv - 449.6) / (490.5 - 449.6) * 1.1 - 0.2
+    inh = (sv > HALL["s0"]) & (sv < HALL["s1"]) & (cv > west) & (cv < east)
+    under = np.where(cv < -HALL["track_west"], HALL["floor"] - 0.25, rail_at(np.clip(sv, 0, line["plan"])) - 0.6)
+    kh = inh & (sub > under)
+    sub[kh] = under[kh]
     s.log(f"funicular: the ground cut under its deck on {int(k.sum())} lattice points (deepest {cut.max():.2f} m, "
-          f"{int((cut > 0.3).sum())} more than 0.3 m)")
+          f"{int((cut > 0.3).sum())} more than 0.3 m); under the top station's hall floors on {int(kh.sum())}")
     a = np.array([line["e"], line["n"]]) + UA * 15
     z = np.array([line["e"], line["n"]]) + UA * (line["plan"] - 15)
-    return G, [round(float(a[0]), 2), round(float(a[1]), 2), round(float(z[0]), 2), round(float(z[1]), 2), 6.0]
+    # (and the top station's hall drawn at 1 m too: in 2 m triangles the ground outside its walls sloped in over its
+    # gallery's floor in grass teeth)
+    ha = np.array([line["e"], line["n"]]) + UA * (HALL["s0"] - 1.5)
+    hz = np.array([line["e"], line["n"]]) + UA * (HALL["s1"] + 0.5)
+    return G, [[round(float(v), 2) for v in (*a, *z)] + [6.0],
+               [round(float(v), 2) for v in (*ha, *hz)] + [6.5]]

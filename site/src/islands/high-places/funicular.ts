@@ -34,7 +34,7 @@ import type { Cut } from './cut';
 import type { Env } from './light';
 import { PART, steelMaterial } from './funicular-material';
 import { SteelKit, Y, type V3 } from './funicular-kit';
-import { buildBergstation, topStationLook } from './bergstation';
+import { buildBergstation, STAIR_IN, STAIR_TOP_OLD, stairTopS, topStationLook } from './bergstation';
 
 export type FunicularMode = 'on' | 'parked' | 'off';
 let addressMode: FunicularMode | null = null;
@@ -125,7 +125,7 @@ function planAtSlope(p: number): number {
  *  west pier): it stopped at 447, in the grass short of the station (the proxy's walk of Nov 7, 14:30);
  *  `?funistair=old` as before. */
 const FUNI_STAIR_OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('funistair') === 'old';
-const STAIR = { drop: 0.55, s0: 18, s1: FUNI_STAIR_OLD ? 447 : 449.5, off: 1.56, width: 1.05, rise: 0.2 };
+const STAIR = { drop: STAIR_IN.drop, s0: 18, s1: FUNI_STAIR_OLD ? 447 : STAIR_IN.s, off: 1.56, width: 1.05, rise: 0.2 };
 /** The cars' stops, metres of rope: the bottom one inside the valley hall; the top one so the two meet at the loop. */
 const LOOP_MID = slopeAt((LOOP.s0 + LOOP.s1) / 2);
 const STOP = { bottom: 6.0, top: 2 * LOOP_MID - 6.0 };
@@ -216,7 +216,11 @@ export function createFunicular(cut: Cut, env: Env, q: URLSearchParams): Funicul
   const o0 = W(0, 0, 0);
   const AL = W(1, 0, 0).sub(o0).normalize(), RT = W(0, 1, 0).sub(o0).normalize();
   const west = (s: number) => -loopOffset(s), east = (s: number) => loopOffset(s);
-  const stairY = (s: number) => railAt(s) - STAIR.drop;
+  // (F2, bergstation.ts STAIR_IN: past the portal's mouth the stair goes on into the hall at a stair's pitch, to the
+  // gallery's floor; `?stairtop=old` stops it at the mouth)
+  const inHall = !FUNI_STAIR_OLD && !STAIR_TOP_OLD && topStationLook(q) === 'built';
+  const yMouth = railAt(STAIR.s1) - STAIR.drop, sTop = inHall ? stairTopS(railAt) : STAIR.s1;
+  const stairY = (s: number) => (s <= STAIR.s1 ? railAt(s) - STAIR.drop : Math.min(STAIR_IN.floor, yMouth + (s - STAIR.s1) * STAIR_IN.pitch));
   const stairC = (s: number) => west(s) - STAIR.off;
 
   const kit = new SteelKit();
@@ -250,9 +254,14 @@ export function createFunicular(cut: Cut, env: Env, q: URLSearchParams): Funicul
   }
 
   // ---- the emergency staircase on the west side: level treads of grating, a stringer each side, handrails
-  const s0 = STAIR.s0, s1 = STAIR.s1;
+  const s0 = STAIR.s0, s1 = sTop;
   let treads = 0;
   {
+    /** a member along the stair, broken where it turns up into the hall */
+    const srun = (c: (s: number) => number, y: (s: number) => number, w: number, h: number, part: number, k: THREE.Color) => {
+      run(s0, STAIR.s1, c, y, w, h, part, k);
+      if (s1 > STAIR.s1 + 0.01) run(STAIR.s1, s1, c, y, w, h, part, k);
+    };
     const y0 = stairY(s0), y1 = stairY(s1);
     // the plan metre at which the nosing line reaches a height (it only climbs)
     let sPrev = s0;
@@ -270,20 +279,38 @@ export function createFunicular(cut: Cut, env: Env, q: URLSearchParams): Funicul
       treads++;
     }
     for (const side of [-STAIR.width / 2 - 0.04, STAIR.width / 2 + 0.04]) {
-      run(s0, s1, (s) => stairC(s) + side, (s) => stairY(s) - 0.2, 0.08, 0.4, PART.STEEL, C.frame);
+      srun((s) => stairC(s) + side, (s) => stairY(s) - 0.2, 0.08, 0.4, PART.STEEL, C.frame);
     }
     // handrails: posts every 1.8 m of plan, a top rail at 1 m and a knee rail at 0.5 m over the nosings
     for (const side of [-STAIR.width / 2 - 0.06, STAIR.width / 2 + 0.06]) {
       const c = (s: number) => stairC(s) + side;
       for (let s = s0 + 0.4; s < s1; s += 1.8) block(s, c(s), stairY(s) - 0.05, 0.045, 1.1, 0.045, PART.STEEL, C.galv);
-      run(s0, s1, c, (s) => stairY(s) + 1.03, 0.05, 0.05, PART.STEEL, C.galv);
-      run(s0, s1, c, (s) => stairY(s) + 0.52, 0.035, 0.035, PART.STEEL, C.galv);
+      srun(c, (s) => stairY(s) + 1.03, 0.05, 0.05, PART.STEEL, C.galv);
+      srun(c, (s) => stairY(s) + 0.52, 0.035, 0.035, PART.STEEL, C.galv);
     }
     // and along the east edge of the deck
     const ce = (s: number) => east(s) + 0.98;
-    for (let s = s0 + 1.3; s < s1; s += 1.8) block(s, ce(s), railAt(s) - 0.45, 0.045, 1.42, 0.045, PART.STEEL, C.galv);
-    run(s0, s1, ce, (s) => railAt(s) + 0.95, 0.05, 0.05, PART.STEEL, C.galv);
-    run(s0, s1, ce, (s) => railAt(s) + 0.45, 0.035, 0.035, PART.STEEL, C.galv);
+    for (let s = s0 + 1.3; s < STAIR.s1; s += 1.8) block(s, ce(s), railAt(s) - 0.45, 0.045, 1.42, 0.045, PART.STEEL, C.galv);
+    run(s0, STAIR.s1, ce, (s) => railAt(s) + 0.95, 0.05, 0.05, PART.STEEL, C.galv);
+    run(s0, STAIR.s1, ce, (s) => railAt(s) + 0.45, 0.035, 0.035, PART.STEEL, C.galv);
+    if (inHall) {
+      // the landing at the gallery's floor, out west to the gallery's edge (bergstation.ts leaves its railing open
+      // there); the east handrail round it; the stair's stringers on posts down to the hall's pit
+      const cW = -STAIR_IN.west, cE = stairC(s1) + STAIR.width / 2 + 0.04, L = STAIR_IN.landing;
+      block(s1 + L / 2, (cW + cE) / 2, STAIR_IN.floor - 0.05, L, 0.05, cE - cW, PART.STEP, C.grate);
+      block(s1 + L / 2, (cW + cE) / 2, STAIR_IN.floor - 0.3, L, 0.25, 0.08, PART.STEEL, C.frame);
+      const cr = stairC(s1) + STAIR.width / 2 + 0.06, top = STAIR_IN.floor;
+      for (const s of [s1 + 0.05, s1 + L - 0.05]) block(s, cr, top - 0.05, 0.045, 1.1, 0.045, PART.STEEL, C.galv);
+      kit.beam(W(s1, cr, top + 1.03), W(s1 + L, cr, top + 1.03), 0.05, 0.05, PART.STEEL, C.galv, RT);
+      kit.beam(W(s1 + L, cr, top + 1.03), W(s1 + L, cW + 0.05, top + 1.03), 0.05, 0.05, PART.STEEL, C.galv, AL);
+      kit.beam(W(s1 + L, cr, top + 0.52), W(s1 + L, cW + 0.05, top + 0.52), 0.035, 0.035, PART.STEEL, C.galv, AL);
+      for (let s = STAIR.s1 + 1.5; s < s1; s += 2.0) {
+        for (const side of [-STAIR.width / 2 - 0.04, STAIR.width / 2 + 0.04]) {
+          const pit = railAt(s) - 0.45, y = stairY(s) - 0.4;
+          if (y - pit > 0.2) block(s, stairC(s) + side, pit, 0.08, y - pit, 0.08, PART.STEEL, C.frame);
+        }
+      }
+    }
   }
 
   // ---- the bents: every 6 m of plan, a cap under the girders and the stair's stringers, a column under each edge
