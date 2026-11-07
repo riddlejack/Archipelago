@@ -231,7 +231,10 @@ export async function loadHisSky(base: string, opts: HisSkyOptions = {}): Promis
       const base = out;
       out = Fn(() => {
         const o = vec3(base).toVar('wyHisHigh');
-        If(HIGH_AB.greaterThan(0.5), () => {
+        // (and only over ~8.9 degrees: under that the layer's alpha is 0, smoothstep(0.16, 0.5, d.z) in hiAt, so the
+        // five reads a pixel are skipped where it would add nothing; straight up the layer costs 1.35 ms at his
+        // window, 2000 x 1200 at 2, same-page A/B, 8 pairs)
+        If(HIGH_AB.greaterThan(0.5).and(d.z.greaterThan(0.155)), () => {
           hiCache.delete(d);
           o.assign(mix(o, hi.colour(d), hi.alpha(d)));
           hiCache.delete(d);
