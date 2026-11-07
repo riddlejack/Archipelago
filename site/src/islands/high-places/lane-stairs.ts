@@ -143,6 +143,17 @@ export async function createLaneStairs(cut: Cut, env: Env, q: URLSearchParams): 
           foot.push(gOut);
           open[si].push(!need[i] && top - fall > DROP);
         }
+        // (one wall along the flight, not a row of blocks: gaps of one or two elements between walls closed, a lone
+        // element's wall left out where its tread was not trimmed at the bank)
+        const trim = W.map((w) => w[si] < run.half - 0.15);
+        for (let i = 1; i < n - 1; i++) {
+          if (need[i]) continue;
+          if (need[i - 1] && (need[i + 1] || (i + 2 < n && need[i + 2]))) need[i] = true;
+        }
+        for (let i = 0; i < n; i++) {
+          if (need[i] && !trim[i] && !(i > 0 && need[i - 1]) && !(i < n - 1 && need[i + 1])) need[i] = false;
+        }
+        for (let i = 0; i < n; i++) if (need[i]) open[si][i] = false;
         // the coping along the bank's line: the most of three, then smoothed (water-stair.ts's banks)
         const sm = bank.map((_, i) => Math.max(...bank.slice(Math.max(0, i - 1), i + 2)));
         const cap = sm.map((_, i) => (sm[Math.max(0, i - 1)] + 2 * sm[i] + sm[Math.min(n - 1, i + 1)]) / 4);
