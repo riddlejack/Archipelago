@@ -627,15 +627,15 @@ const LUM = vec3(0.2126, 0.7152, 0.0722);
  *  and their spread kept (a blend of two does not go flat); the lattice warped by a quarter cell, so no cell's edge
  *  runs straight (no hexagons). `uv`, `gx`, `gy` in tiles: the plane's position and its change across a pixel, so
  *  every read filters as the straight one would (no seams at the cells' edges). */
-function hexLum(env: Env, t: THREE.Texture, mean: number, uv: any, gx: any, gy: any, salt: number) {
-  const warp = vec2(env.n(uv.mul(1.3).add(salt)).r, env.n(uv.mul(1.3).add(salt + 5.1)).g).sub(0.5).mul(0.55);
+function hexLum(env: Env, t: THREE.Texture, mean: number, uv: any, gx: any, gy: any, salt: number, sharp = 5, skip = 0.04) {
+  const warp = env.n(uv.mul(1.3).add(salt)).rg.sub(0.5).mul(0.55);
   const T = hexTaps(uv.add(warp));
-  const w = T.w.map((x: any) => pow(max(x, 0.0), 5));
+  const w = T.w.map((x: any) => pow(max(x, 0.0), sharp));
   const sum = w[0].add(w[1]).add(w[2]).max(1e-6);
   const acc = float(0).toVar(), w2 = float(0).toVar();
   for (let i = 0; i < 3; i++) {
     const wi = w[i].div(sum).toVar();
-    If(wi.greaterThan(0.04), () => {
+    If(wi.greaterThan(skip), () => {
       const h = hash2(T.ids[i], salt);
       const a = h.x.sub(0.5).mul(0.6);
       const m = select(h.y.greaterThan(0.5), float(-1), float(1));
@@ -738,15 +738,16 @@ function rockSkin(env: Env, tex: Awaited<ReturnType<typeof loadShared>>, g: { p:
   };
   /** (hex) the three projections as `faces`, each with its position's change across the pixel */
   const facesH = (f: (uv: any, gx: any, gy: any) => any, top = true) => {
-    const fx = gated(tri8.x.greaterThan(0.003), () => f(p.zy, dpx.zy, dpy.zy).mul(tri8.x), tri8.x);
-    const fy = top ? gated(tri8.y.greaterThan(0.003), () => f(p.xz, dpx.xz, dpy.xz).mul(tri8.y), tri8.y) : tri8.y;
-    const fz = gated(tri8.z.greaterThan(0.003), () => f(p.xy, dpx.xy, dpy.xy).mul(tri8.z), tri8.z);
+    // (a plane under 3% of the blend is left at its mean: its share of the relief is lost in the others')
+    const fx = gated(tri8.x.greaterThan(0.03), () => f(p.zy, dpx.zy, dpy.zy).mul(tri8.x), tri8.x);
+    const fy = top ? gated(tri8.y.greaterThan(0.03), () => f(p.xz, dpx.xz, dpy.xz).mul(tri8.y), tri8.y) : tri8.y;
+    const fz = gated(tri8.z.greaterThan(0.03), () => f(p.xy, dpx.xy, dpy.xy).mul(tri8.z), tri8.z);
     return fx.add(fy).add(fz);
   };
   /** (hex) a set at `scale` times its own tile, read hex-stochastically on a plane */
-  const hset = (k: SetName, scale: number, salt: number) => {
+  const hset = (k: SetName, scale: number, salt: number, sharp = 5, skip = 0.04) => {
     const tile = SETS[k][2] * scale;
-    return (uv: any, gx: any, gy: any) => hexLum(env, tex.raw[k], SETS[k][1], uv.div(tile), gx.div(tile), gy.div(tile), salt);
+    return (uv: any, gx: any, gy: any) => hexLum(env, tex.raw[k], SETS[k][1], uv.div(tile), gx.div(tile), gy.div(tile), salt, sharp, skip);
   };
   if (HEX) {
     // how broken the stone is, patch by patch and by the mountain's own shape: more on a rib, less in a gully's
@@ -759,7 +760,8 @@ function rockSkin(env: Env, tex: Awaited<ReturnType<typeof loadShared>>, g: { p:
     }, 1);
     const wideH = gated(showW.greaterThan(0).and(rockAmt.greaterThan(0)), () => {
       const k = min(showW.mul(0.6).mul(rough), 0.95);
-      return mix(float(1), facesH(hset('cliff', WIDE, 37)), k);
+      // (far: the cells' blend sharper, so most of a cell is one read)
+      return mix(float(1), facesH(hset('cliff', WIDE, 37, 8, 0.07)), k);
     }, 1);
     return cliffH.mul(wideH);
   }
@@ -1191,19 +1193,28 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
     // (how many cells hold a shrub, by the survey's canopy: 0 to 13 m)
     const dens = mix(0.3, 0.8, smoothstep(0.015, 0.2, canRaw));
     const w8 = planeWeights(normalWorld, geoN, 8);
-    const sx = gated(w8.x.greaterThan(0.003), () => shrubs(env, p.z, bedY, dens, perPx), vec4(0, 0, 0, 0));
-    const sz = gated(w8.z.greaterThan(0.003), () => shrubs(env, p.x, bedY, dens, perPx), vec4(0, 0, 0, 0));
+    // (far, where a shrub is under two pixels, only their mean: shrubs' own far term, without its nine cells)
+    const near = perPx.lessThan(0.6);
+    const sx = gated(w8.x.greaterThan(0.003).and(near), () => shrubs(env, p.z, bedY, dens, perPx), vec4(0, 0, 0, 0));
+    const sz = gated(w8.z.greaterThan(0.003).and(near), () => shrubs(env, p.x, bedY, dens, perPx), vec4(0, 0, 0, 0));
     const s = sx.mul(w8.x).add(sz.mul(w8.z)).div(max(w8.x.add(w8.z), 1e-4));
-    return vec4(s.x.mul(sheer), s.y.mul(sheer), s.z, s.w);
+    const farMean = gated(near.not(), () => {
+      const clump = smoothstep(0.52, 0.72, env.n(vec2(p.x.add(p.z).mul(0.035), bedY.mul(0.05)).add(7.3)).g);
+      return vec4(dens.mul(clump).mul(0.3), dens.mul(clump).mul(0.12), 0.5, 0.6);
+    }, vec4(0, 0, 0, 0));
+    const sAll = select(near, s, farMean) as any;
+    return vec4(sAll.x.mul(sheer), sAll.y.mul(sheer), sAll.z, sAll.w);
   }, vec4(0, 0, 0, 0)) : vec4(0, 0, 0, 0);
   // the rock's colour: the stone's own grey near, the stack's blue-green through the air (ROCK_NEAR)
   const SKIN = ROCK_SKIN !== 'tiled';
   // THE ROCK'S SKIN, hex: the mountain's own shape where the stone shows: + in a hollow (a gully, a couloir), - on a rib,
   // from the bare ground's facing 4 m either way (the divergence of its level part, about minus the curvature), so
   // the water's runs gather in the gullies and the ribs weather pale, as the survey has them, nowhere twice
-  const curv = ROCK_SKIN === 'hex' ? layer(stoneK.greaterThan(0), () => {
+  const curv = ROCK_SKIN === 'hex' ? layer(stoneK.greaterThan(0).and(rockAmt.greaterThan(0.02)), () => {
+    // (two reads: each 4 m on against the facing here, read once already for the ground)
     const nAt = (dx: number, dz: number) => texture(groundNormal(cut), env.slabUv(p.xz.add(vec2(dx, dz)))).xyz.mul(2).sub(1);
-    const div = nAt(4, 0).x.sub(nAt(-4, 0).x).add(nAt(0, 4).z.sub(nAt(0, -4).z)).div(8);
+    const n0 = texture(groundNormal(cut), uvS).xyz.mul(2).sub(1);
+    const div = nAt(4, 0).x.sub(n0.x).add(nAt(0, 4).z.sub(n0.z)).div(4);
     return clamp(div.mul(-6), -1, 1);
   }, 0) : float(0);
   const hazeK = SKIN ? pin(smoothstep(ROCK_NEAR.haze[0], ROCK_NEAR.haze[1], away)) : float(1);
