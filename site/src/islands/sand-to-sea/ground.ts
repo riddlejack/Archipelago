@@ -11,6 +11,7 @@ import {
 } from 'three/tsl';
 import { type CapeSheets, capeDaylight, capeInside, capeSurface } from './cape-ground';
 import { ANISO, FP_OLD } from '../footprint';
+import type { RockTile } from '../rock-detail';
 import { CLIFF2_OLD, CLIFF_OLD, CLIFF_SHADE_OLD, rockSurface } from './rock';
 import { type RippleDirections, SAND_BOUNCE, SAND_SKY_SHARE, SHEEN, noiseTaps, rippleDirectionSheet, sandSurface } from './sand';
 
@@ -84,6 +85,8 @@ export interface GroundOptions {
   /** how upright the drawn ground is, from the cape's detail window's own heights (drawn-up.ts); left out, the normal
    *  sheet's reading everywhere */
   drawnUp?: { up: any; k: any } | null;
+  /** the rock's detail tile and the governor's tier for it (rock-detail.ts; E13); left out, none */
+  rockDetail?: { tile: RockTile; tier: any } | null;
 }
 
 /**
@@ -231,7 +234,7 @@ export function createGroundMaterial(o: GroundOptions) {
   // own weight (aux.b) steps where the measured ground begins, which would draw a ruled edge down a cliff.
   const limestone = smoothstep(o.capeFromX - 330, o.capeFromX + 60, xs.add(turn));
   const rock = rockSurface({
-    tile: o.rockTile, tone: o.rockTone, noise: o.noise, macroNormal, limestone, upright: CLIFF_OLD ? undefined : upright, broad: CLIFF_OLD ? undefined : broadK, vegetation: M.g, green, damp, dusting, grain, sunDir: o.sunDir, stone: o.stone,
+    tile: o.rockTile, tone: o.rockTone, noise: o.noise, macroNormal, limestone, detail: o.rockDetail ?? null, upright: CLIFF_OLD ? undefined : upright, broad: CLIFF_OLD ? undefined : broadK, vegetation: M.g, green, damp, dusting, grain, sunDir: o.sunDir, stone: o.stone,
     // (the faces' streaks gather where the relief takes the sky away: its gullies, where the water runs)
     gully: o.relShade ? saturate(float(1).sub(o.relShade.sky).mul(2.5)) : undefined,
     shows: float(1).sub(sandK).mul(float(1).sub(capeK)), // (under the cape's own ground the stone is not worked out at all)
