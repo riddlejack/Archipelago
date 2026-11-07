@@ -330,12 +330,12 @@ const GRAVEL_OLD = typeof location !== 'undefined' && new URLSearchParams(locati
  *  glaze up close and cost about 2 ms at his window (the proxy walk, night of November 6-7) */
 const GRAVEL_WORLEY = typeof location !== 'undefined' && new URLSearchParams(location.search).get('gravel') === 'worley';
 
-/** The gravel's stones, drawn once on the CPU into a tile GRAVEL_TILE_M across that repeats seamlessly: loose rounded
- *  pebbles 1 to 3 cm long, pale limestone cream, grey and tan, a few darker, scattered over each other with a soft
+/** The gravel's stones, drawn once on the CPU into a tile GRAVEL_TILE_M across that repeats seamlessly (1024 px, about
+ *  0.9 mm a pixel): loose rounded pebbles 1 to 3 cm long, pale limestone cream, grey and tan, a few darker, scattered over each other with a soft
  *  contact shadow under each and dark fines showing between; each lit at its crown and darker at its rim (light from
  *  above, so the sun's side does not matter). Stored as each channel's multiplier of the tile's mean (0.5 is 1x), so the
  *  material keeps its own tone and mottle; far off the mipmaps take it to the mean, so nothing shimmers. */
-const GRAVEL_TILE_M = 0.6, GRAVEL_TILE_PX = 1024;
+const GRAVEL_TILE_M = 0.9, GRAVEL_TILE_PX = 1024;
 let gravelTileTex: THREE.DataTexture | null = null;
 function gravelTile() {
   if (gravelTileTex) return gravelTileTex;
@@ -405,9 +405,10 @@ function gravelTile() {
   return (gravelTileTex = t);
 }
 
-/** The garden's gravel: its tone mottled at 10 cm and 2 m, and up close the stones themselves (gravelTile): two reads
- *  of the tile, the second turned 37 degrees and shifted, each taking over where the 2 m mottle says (the higher stone at the seam), so
- *  its 0.6 m repeat does not line up across the garden. */
+/** The garden's gravel: its tone mottled at 10 cm and 2 m, and up close the stones themselves (gravelTile): one read
+ *  of the tile, turned 37 degrees off the terraces' lines so its 0.9 m repeat does not run along a wall (round five's two
+ *  reads, blended where the 2 m mottle said, left seams through the pebbles and, from the corner, a network of curved
+ *  borders metres across: the proxy walk). */
 function gravelMaterial() {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.97 });
   const c = st();
@@ -431,12 +432,9 @@ function gravelMaterial() {
     return m;
   }
   const tile = gravelTile();
-  const ca = Math.cos(0.65), sa = Math.sin(0.65), k2 = 1 / GRAVEL_TILE_M;
-  const t1 = texture(tile, c.div(GRAVEL_TILE_M)).rgb;
-  const t2 = texture(tile, vec2(c.x.mul(ca).sub(c.y.mul(sa)).mul(k2).add(0.31), c.x.mul(sa).add(c.y.mul(ca)).mul(k2).add(0.17))).rgb;
-  // (where they meet, the higher stone wins, the brighter of the two: the seam runs round the pebbles, not through them)
-  const pickB = smoothstep(-0.03, 0.03, b.sub(0.5).mul(90).add(t2.g.sub(t1.g)));
-  m.colorNode = base.mul(mix(t1, t2, pickB).mul(2));
+  const ca = Math.cos(0.65), sa = Math.sin(0.65), k = 1 / GRAVEL_TILE_M;
+  const t1 = texture(tile, vec2(c.x.mul(ca).sub(c.y.mul(sa)).mul(k), c.x.mul(sa).add(c.y.mul(ca)).mul(k))).rgb;
+  m.colorNode = base.mul(t1.mul(2));
   return m;
 }
 
