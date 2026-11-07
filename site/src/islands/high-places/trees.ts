@@ -190,6 +190,52 @@ export type ForestTree = { x: number; z: number; hgt: number; conifer: boolean; 
  *  how far it stands above its neighbours), gnd (the ground's rise per metre along x and z, the stand's spacing). */
 export interface ForestAttrs { foot: Float32Array; dims: Float32Array; leaf: Float32Array; gnd: Float32Array }
 
+/** THE SHEER FACES (November 7, his M16: "this is a completely sheer cliff, and there are trees that are ...
+ *  literally floating in the air"). The survey's canopy (its surface less its ground) records growth on the faces of
+ *  the wall, much of it the two models' disagreement on a face of 70 to 80 degrees, and a tree was stood at every
+ *  crown and every 6 m of it, its foot at the ground's height at its middle, its trunk upright beside a face. Now no
+ *  tree stands where the ground at its foot is steeper than SHEER_TREE degrees unless a ledge (ground under LEDGE_TREE
+ *  degrees) lies within LEDGE_REACH metres, and then it stands on that ledge (the proxy's walk of 13:00: a larch on a 52 degree
+ *  ledge stood on bare rock; now 48 within 2 m); and every tree's foot is seated on the
+ *  ground as drawn (cut.drawnAt: the mesh, not the survey's bilinear heights) at the lowest point under its trunk, so
+ *  no side of a trunk stands off a slope. The ground draws a face over SHEER (ground.ts, degrees, eased between the
+ *  two) as rock with its growth on the ledges. `?cliff=old` as before, both. */
+export const CLIFF = typeof location === 'undefined' || new URLSearchParams(location.search).get('cliff') !== 'old';
+export const SHEER: [number, number] = [58, 68];
+const SHEER_TREE = 60, LEDGE_TREE = 48, LEDGE_REACH = 2.0;
+/** The ground's slope at a point, degrees (the survey's heights, 1.5 m either way: about as smooth as the facing the
+ *  ground is shaded by, ground.ts normalTexture). */
+function slopeAt(cut: Cut, x: number, z: number) {
+  const gx = (cut.heightAt(x + 1.5, z) - cut.heightAt(x - 1.5, z)) / 3, gz = (cut.heightAt(x, z + 1.5) - cut.heightAt(x, z - 1.5)) / 3;
+  return (Math.atan(Math.hypot(gx, gz)) * 180) / Math.PI;
+}
+/** Where a tree at (x, z) stands under THE SHEER FACES: there, on the gentlest ledge within reach, or nowhere (null). */
+function standOn(cut: Cut, x: number, z: number): [number, number] | null {
+  if (!CLIFF || slopeAt(cut, x, z) <= SHEER_TREE) return [x, z];
+  let best: [number, number] | null = null, bs = LEDGE_TREE;
+  for (const r of [LEDGE_REACH * 0.5, LEDGE_REACH]) {
+    for (let a = 0; a < 8; a++) {
+      const px = x + r * Math.cos(a * 0.7854 + r), pz = z + r * Math.sin(a * 0.7854 + r), s = slopeAt(cut, px, pz);
+      if (s < bs) { bs = s; best = [px, pz]; }
+    }
+  }
+  return best;
+}
+/** A tree's foot under THE SHEER FACES: the drawn ground's lowest point under its trunk (radius by its height). */
+function seatAt(cut: Cut, x: number, z: number, hgt: number) {
+  if (!CLIFF) return cut.heightAt(x, z);
+  const r = 0.15 + 0.013 * hgt;
+  const y0 = cut.drawnAt(x, z);
+  let y = y0;
+  for (let a = 0; a < 6; a++) y = Math.min(y, cut.drawnAt(x + r * Math.cos(a * 1.0472), z + r * Math.sin(a * 1.0472)));
+  // (never more than a 60 degree slope's fall across the trunk: at a cliff's lip the ground a trunk's width off is the
+  // face below, and the foot went down it, the trunks hanging under a stand in a curtain: the proxy's walk of 13:00)
+  return Math.max(y, y0 - r * 1.73);
+}
+/** How many trees THE SHEER FACES took off the faces and moved onto a ledge, the last time the forest was read. */
+export const sheerCount = { off: 0, moved: 0, kept: 0 };
+if (typeof window !== 'undefined') (window as unknown as { __sheerCount: typeof sheerCount }).__sheerCount = sheerCount;
+
 /** The forest's trees, each at its surveyed place and height, with the fill between them, nearest the tripod first;
  *  which is a spruce and which a beech settled here (and the canopy's sheet restamped to agree); `attrsOf` what a
  *  list of them is drawn with. The cards (createTrees) and the grown trees (forest.ts) both stand these. */
@@ -202,15 +248,24 @@ export async function surveyForest(cut: Cut, o: { skipNear?: boolean } = {}): Pr
   // planed face, nor on its edge)
   const planedAt = planedReader(cut);
   const ids: number[] = [];
+  // (where each stands: its surveyed place, or under THE SHEER FACES the ledge it was moved to)
+  const at = new Map<number, [number, number]>();
+  sheerCount.off = sheerCount.moved = sheerCount.kept = 0;
   for (let i = 0; i < n; i++) {
     const e = t[i * 7], nn = t[i * 7 + 1];
-    const [x, z] = cut.fromMap(e, nn);
-    if (Math.abs(x) > cut.W / 2 - 1 || Math.abs(z) > cut.D / 2 - 1) continue;
-    if (planedAt(x, z) > 0.2) continue;
+    const [x0, z0] = cut.fromMap(e, nn);
+    if (Math.abs(x0) > cut.W / 2 - 1 || Math.abs(z0) > cut.D / 2 - 1) continue;
+    if (planedAt(x0, z0) > 0.2) continue;
     if (o.skipNear && inNearField(e, nn)) continue;
     // (none over the Salzbergbahn's trestle, its stair or its stations: funicular.ts)
-    if (inFunicularClearing(e, nn, t[i * 7 + 3], cut.drawnAt(x, z)) || inSummitClearing(e, nn, t[i * 7 + 3])) continue;
-    if (onStreet(cut, x, z)) continue; // (none in a street: street-mesh.ts)
+    if (inFunicularClearing(e, nn, t[i * 7 + 3], cut.drawnAt(x0, z0)) || inSummitClearing(e, nn, t[i * 7 + 3])) continue;
+    if (onStreet(cut, x0, z0)) continue; // (none in a street: street-mesh.ts)
+    const on = standOn(cut, x0, z0);
+    if (!on) { sheerCount.off++; continue; }
+    if ((on[0] !== x0 || on[1] !== z0) && onStreet(cut, on[0], on[1])) { sheerCount.off++; continue; }
+    if (on[0] !== x0 || on[1] !== z0) sheerCount.moved++;
+    else sheerCount.kept++;
+    at.set(i, on);
     ids.push(i);
   }
   if (!ids.length) return null;
@@ -252,7 +307,7 @@ export async function surveyForest(cut: Cut, o: { skipNear?: boolean } = {}): Pr
   type Tree = ForestTree;
   const all: Tree[] = [];
   for (const i of ids) {
-    const [x, z] = cut.fromMap(t[i * 7], t[i * 7 + 1]);
+    const [x, z] = at.get(i)!;
     const hgt = t[i * 7 + 3], gy = cut.heightAt(x, z), s2 = hash(i * 3 + 1);
     // how fast the crown falls away from its top: the survey's canopy on a ring three metres out
     let ring = 0;
@@ -268,9 +323,12 @@ export async function surveyForest(cut: Cut, o: { skipNear?: boolean } = {}): Pr
   for (let jz = 0; jz * STEP < D - 2; jz++) {
     for (let ix = 0; ix * STEP < W - 2; ix++) {
       const id = 1e6 + jz * 4099 + ix;
-      const x = -W / 2 + 1 + (ix + 0.15 + 0.7 * hash(id * 1.7)) * STEP, z = -D / 2 + 1 + (jz + 0.15 + 0.7 * hash(id * 2.3 + 9)) * STEP;
-      const hgt = canopyAt(x, z);
-      if (hgt < 5 || planedAt(x, z) > 0.2) continue;
+      const x0 = -W / 2 + 1 + (ix + 0.15 + 0.7 * hash(id * 1.7)) * STEP, z0 = -D / 2 + 1 + (jz + 0.15 + 0.7 * hash(id * 2.3 + 9)) * STEP;
+      const hgt = canopyAt(x0, z0);
+      if (hgt < 5 || planedAt(x0, z0) > 0.2) continue;
+      const on = standOn(cut, x0, z0);
+      if (!on) { sheerCount.off++; continue; }
+      const [x, z] = on;
       // not where a surveyed top already stands, and of the nearest top's kind
       const ci = Math.floor((x + W / 2) / CELL), cj = Math.floor((z + D / 2) / CELL);
       let best = -1, bd = 1e9;
@@ -301,13 +359,13 @@ export async function surveyForest(cut: Cut, o: { skipNear?: boolean } = {}): Pr
     const leaf = new Float32Array(count * 4), gnd = new Float32Array(count * 4);
     list.forEach(({ x, z, hgt, conifer, id: i, fill, seed, rad }, k) => {
       const s = hash(i * 1.37 + 0.5), s3 = hash(i * 7 + 5);
-      const gy = cut.heightAt(x, z);
+      const gy = cut.heightAt(x, z), seat = seatAt(cut, x, z, hgt);
       // a spruce is a third as wide as it is tall, a forest beech two fifths; young trees are stockier
       const wide = (conifer ? 2.6 + 0.24 * hgt : 3.2 + 0.3 * hgt) * (0.85 + 0.3 * s) * (fill ? 1.15 : 1);
       const drawn = (conifer ? 0.34 : 0.44) * hgt; // the crown's width in the sheet, for a card half as wide as tall
       const wk = Math.min(conifer ? 1.3 : 1.6, Math.max(0.7, wide / drawn));
       const [dawnTop, dawnAll] = dawnOf(x, z);
-      foot[k * 4] = x; foot[k * 4 + 1] = gy - 0.3; foot[k * 4 + 2] = z; foot[k * 4 + 3] = dawnAll;
+      foot[k * 4] = x; foot[k * 4 + 1] = seat - 0.3; foot[k * 4 + 2] = z; foot[k * 4 + 3] = dawnAll;
       dims[k * 4] = hgt * 0.5 * wk; dims[k * 4 + 1] = hgt * 1.03;
       dims[k * 4 + 2] = (conifer ? 0 : 4) + Math.floor(s3 * 4) + (s > 0.5 ? 8 : 0); // which drawn tree; +8: mirrored
       dims[k * 4 + 3] = dawnTop;

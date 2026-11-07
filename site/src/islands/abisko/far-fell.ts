@@ -11,7 +11,7 @@ import * as THREE from 'three/webgpu';
 import { attribute, clamp, float, fwidth, interleavedGradientNoise, mix, mx_noise_float, screenCoordinate, sin, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
 import { beforeAces } from './aurora-maths';
 import type { Terrain } from './terrain';
-import { ray } from './tree-trace';
+import { pineAt, ray } from './tree-trace';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -71,7 +71,7 @@ export interface FarFell {
 
 export function createFarFell(terrain: Terrain): FarFell | null {
   if (!fellWanted()) return null;
-  const { x: vx, z: vz } = terrain.doc.vantage;
+  const { x: vx, z: vz } = pineAt(terrain.doc.vantage);
   const vy = terrain.heightAt(vx, vz);
   const from = ray(0, 0).from;
   const eyeW = new THREE.Vector3(vx + from[0], vy + from[1], vz + from[2]);

@@ -32,7 +32,7 @@ import { mountShoreWood } from './shore-wood';
 import { createSpindrift } from './spindrift';
 import { createTreeFoot } from './stems';
 import { createFarFell } from './far-fell';
-import { PHOTO } from './tree-trace';
+import { PHOTO, pineAt } from './tree-trace';
 import { GROWN, leanFaces, loadGrown, loadTerrain, prefetchCut, type CutDoc, type CutName, type GrownDoc, type Terrain } from './terrain';
 import { addVisit } from '../touches/visit';
 
@@ -357,7 +357,7 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
         const t = live?.terrain;
         if (!t) return {};
         const sd = t.shoreAt(x, z);
-        const { x: px, z: pz } = t.doc.vantage;
+        const { x: px, z: pz } = pineAt(t.doc.vantage);
         // the bank and the shore: 1 m; the ice and the team on it: 1.5 m; the pine and the open snow: 2 m
         if (Math.abs(sd) < 2) return { minDistance: 1 };
         if (sd < 0) return { minDistance: 1.5 };
@@ -410,7 +410,8 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
       top.name = 'abisko ground';
 
       const h = (x: number, z: number): number => terrain.heightAt(x, z);
-      const { x: vx, z: vz } = terrain.doc.vantage;
+      // (the pine's foot under the lens, tree-trace.ts THE LENS: the door's eye, its foot plus PHOTO.eye, stays put)
+      const { x: vx, z: vz } = pineAt(terrain.doc.vantage);
       const foot = h(vx, vz);
       live = {
         ctx,
@@ -487,7 +488,7 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
       onInset.name = 'abisko inset';
       onInset.position.set(at[0], 0, at[1]);
       const eye = new Vector3();
-      const v0 = terrain.doc.vantage;
+      const v0 = pineAt(terrain.doc.vantage);
       const aurora = createAurora(env, local.size, frameBound
         ? { slab: terrain.size, at, eye: [v0.x + PHOTO.eye[0], terrain.heightAt(v0.x, v0.z) + PHOTO.eye[1], v0.z + PHOTO.eye[2]] }
         : undefined);
@@ -530,7 +531,7 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
       ctx.onDispose(() => { story = null; });
       const crack = createCrack(local, env, ctx.renderer);
       cracks = crack;
-      const { x: vx, z: vz } = terrain.doc.vantage;
+      const { x: vx, z: vz } = pineAt(terrain.doc.vantage);
       pine.object.position.set(vx, terrain.heightAt(vx, vz), vz);
       const py = terrain.heightAt(vx, vz);
       colliders.length = 0;

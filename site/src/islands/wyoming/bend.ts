@@ -86,6 +86,7 @@ import { farAir } from './world';
 import { makeLip } from './lip';
 import { sceneSize } from '../renderer';
 import { createRiders, prefetchRiders } from './riders';
+import { createJackRide } from './jack-ride';
 import { touchOn } from '../touches/switch';
 import { createElk, prefetchElk } from './elk';
 import { createEagle, prefetchEagle } from './eagle';
@@ -176,6 +177,9 @@ function setFlora(old: boolean): void {
  * the cards stand to the slab's far edge. &graze=8 the old cut.
  */
 const GRAZE_BEND = 4;
+/** metres of water over the drawn ground at a lidar crown's foot beyond which the crown is left out (M21: a crown in
+ *  the river; a bank tree's foot at the water's edge, under a few centimetres of the surface's last cell, stays) */
+const WET_FOOT = 0.1;
 
 /** (r10-wymount) The page's thread let go for a moment between the ground's long steps, so a scroll (or a frame)
  *  waiting on it gets in. */
@@ -1201,19 +1205,32 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       Us.nearOn.value = q.get('near') === '0' ? 0 : 1;
 
       // ---- the trees: every crown of trees.bin inside the cut (bend.json trees.fields; class 0 spruce, 1 cottonwood,
-      // 2 and 3 willow clumps)
+      // 2 and 3 willow clumps), but for a crown whose foot the river covers (Jack, November 7, M21: "there are some
+      // trees in the water", at 'wyoming 128.62,-36.75,107.01 h-55.4 p-9.5 f40' and 'wyoming 205.73,-36.36,84.36
+      // h-74.7 p-6.5 f40': spruces and a willow clump standing metres out in the channel, where none of his frames
+      // shows a tree). The lidar's crowns were read off the canopy model, the river is the modelled stage over the
+      // modelled bed, and where the two disagree a crown stands in open water: a crown whose foot has more than
+      // WET_FOOT of water over the drawn ground (the still water's surface, surface0, against the ground the island
+      // draws) is left out. ?rivertrees=keep keeps them, as before.
       let trees: Trees | null = null;
       if (q.get('trees') !== '0') {
         const F = bend.trees.fields.length;
         const list: { east: number; north: number; class: number; height: number; radius: number; up: number; yawDeg: number }[] = [];
         const tb = pl.trees;
+        const keepWet = q.get('rivertrees') === 'keep';
+        let wet = 0;
         for (let k = 0; k + F <= tb.length; k += F) {
           const e = tb[k];
           const n = tb[k + 1];
           if (e < rect.west || e > rect.east || n < rect.south || n > rect.north) continue;
+          if (!keepWet && sampleSheet(pl.surface, e, n) - H(e, n) > WET_FOOT) {
+            wet++;
+            continue;
+          }
           list.push({ east: e, north: n, class: tb[k + 6], height: Math.max(1.5, tb[k + 3]), radius: tb[k + 4], up: tb[k + 2], yawDeg: ((k * 0.618034) % 1) * 360 });
         }
         timings['trees placed'] = list.length;
+        timings['trees left out of the water'] = wet;
         trees = createTrees({ heightAt: H, density: () => 0, wind: WIND, sun: toSun, bounds: [rect.west, rect.south, rect.east, rect.north], place: list, triangles: q.has('treeTris') || !maxed ? num('treeTris', VIEW.treeTris) : MAX_PLANT_TRIS, handGrow: q.get('fartrees') === 'old' ? undefined : FAR_HAND, handPx: q.get('fartrees') === 'all' ? undefined : FAR_HAND_PX, handKeep: q.has('handKeep') || !maxed ? num('handKeep', FAR_HAND_KEEP) : 1, kindDetail: maxed ? undefined : { willow: num('willowDetail', KIND_DETAIL.willow ?? 1), cottonwood: num('cottonwoodDetail', KIND_DETAIL.cottonwood ?? 1) }, passLift: maxed || q.get('treelod') === 'old' ? undefined : { ...TREE_PASS_LIFT, triangles: num('treelifttris', TREE_PASS_LIFT.triangles) }, trunkFloor: q.get('trunkfloor') === '0' ? undefined : TRUNK_FLOOR, ground: shadeGround });
         if (maxed) {
           trees.debug.detail = MAX_PLANTS;
@@ -1352,7 +1369,14 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
 
       // ---- his family's trail ride along the river (riders.ts); on unless ?riders=off or ?touches=off
       if (touchOn(q, 'riders')) {
-        const riders = createRiders({ ctx, light, heightAt: H, e0: cut.e0, n0: cut.n0, frozen });
+        // (THE STORY, the default with him on the island: the file turns back and halts at his spot, and he gets off
+        // his horse and goes to his camera, jack-ride.ts; ?ride=loop the loop as before)
+        const rideStory = photographerOn(q, 'wyoming') && q.get('ride') !== 'loop';
+        const riders = createRiders({ ctx, light, heightAt: H, e0: cut.e0, n0: cut.n0, frozen, story: rideStory });
+        if (riders.story) {
+          const jack = createJackRide(ctx, riders.story);
+          ctx.onDispose(ctx.onFrame((dt) => jack.update(dt)));
+        }
         ctx.hold(riders.loaded);
         ctx.world.add(riders.object);
         (window as unknown as { __riders?: unknown }).__riders = riders;

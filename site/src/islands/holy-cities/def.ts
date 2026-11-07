@@ -561,7 +561,7 @@ export function holyCities(search = ''): IslandDef {
       const probes = (q.get('probe') ?? 'crowd').split(','), probing: Promise<void>[] = [];
       // a probe, ?probe=crowd (loaded only when asked for): the Palm Sunday crowd and procession (probe-crowd.ts)
       if (probes.includes('crowd')) probing.push(import('./probe-crowd').then((m) => void Object.assign(stats, { crowd: m.addCrowd(ctx, hour, HOURS[hour].utc) })));
-      addJackChair(ctx); // the chair Jack stood on for the photograph (jack-chair.ts), when he is on the island
+      addJackChair(ctx); // ?chair=on: the chair under Jack as November 6 had it (jack-chair.ts); by default none: he stands on the paving
       // with the crowd, the square dressed for the Mass: the altar's canopy, the ambo, the steps' lawns, the olive
       // trees, the hanging, the barriers, the screens, the scaffold, the roof stand (square-dress.ts)
       // trees, with or without the dressing (?probe=none keeps the mapped trees: square-dress.ts addSquareTrees)

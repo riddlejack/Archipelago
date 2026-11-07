@@ -22,7 +22,7 @@ import { GAB, clickAt, iceFields, iceSection, iceSurface, liveTops, releaseIce, 
 
 export { iceCracks } from './ice';
 import { cellDepth, farCamera, farGround, frameOf, TILE_STRIDES, tileGround, tileStride, type Outer, type Terrain } from './terrain';
-import { LAMP, LAMP_AIM } from './tree-trace';
+import { LAMP, LAMP_AIM, PHOTO, pineAt } from './tree-trace';
 import { createOuter } from './outer';
 
 export interface Ground {
@@ -75,8 +75,8 @@ export const grazeTint = (tint: N, nSnow: N, view: N): N =>
   tint.mul(mix(vec3(1), v3(GRAZE_FILTER), float(1).sub(smoothstep(0.04, 0.22, clamp(dot(nSnow, view), 0, 1))).mul(0.9)
     // (lying snow only: a wall of snow seen edge-on, the bank's face, is not a field seen far off, and green there reads as moss)
     .mul(smoothstep(0.75, 0.93, nSnow.y))));
-/** his trail: where he stood, from the pine's foot (def.ts views.vantage), and a pace */
-const TRAIL_FROM = [-3.4, 9.2];
+/** his trail: where he stood, from the pine's foot (def.ts views.vantage; tree-trace.ts THE LENS), and a pace */
+const TRAIL_FROM = [PHOTO.eye[0], PHOTO.eye[2]];
 const PACE = 0.72;
 
 /** a relief field as a texture: mipmapped, so its fine relief fades with distance by itself */
@@ -403,7 +403,7 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
   const nearM = (terrain.doc as { near_m?: number | null }).near_m ?? null;
   const fells = terrain.doc.cut === 'fells';
   // his lamp in the world: the pine stands at the vantage on the ground, unturned (def.ts)
-  const { x: vx0, z: vz0 } = terrain.doc.vantage;
+  const { x: vx0, z: vz0 } = pineAt(terrain.doc.vantage);
   const pineY = terrain.heightAt(vx0, vz0);
   const lampAt = [vx0 + LAMP[0], pineY + LAMP[1], vz0 + LAMP[2]];
   const aim = [vx0 + LAMP_AIM[0] - lampAt[0], pineY + LAMP_AIM[1] - lampAt[1], vz0 + LAMP_AIM[2] - lampAt[2]];
@@ -430,7 +430,7 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
     // larger cut has the same snow where the two overlap: terrain.ts CutDoc.origin)
     const xzF = xz.sub(vec2(...frameOf(terrain.doc).origin)).toVar();
     const R: N = O ? outerRasters(O, xz) : rasters(terrain, xz);
-    const toPine = xz.sub(vec2(terrain.doc.vantage.x, terrain.doc.vantage.z));
+    const toPine = xz.sub(vec2(vx0, vz0));
     const atScale = smoothstep(0.2, 0.8, R.scale);
     const near = (nearM === null ? atScale : max(atScale, float(1).sub(smoothstep(nearM, nearM + 6.5, length(toPine))))).toVar();
     // the split: hard at the shoreline, a pixel wide
@@ -553,8 +553,8 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
     // stands in plates, tilted out, their broken edges bright, dark cracks between them; and in front of it the
     // snow his boot kicked out lies in lumps. Lumps of broken crust lie thinly over the rest of the snow too.
     // Drawn where it is seen (a pixel under 1.5 cm), by the nearest pace's own numbers: a hole or two a pixel.
-    const tA = vec2(terrain.doc.vantage.x + TRAIL_FROM[0], terrain.doc.vantage.z + TRAIL_FROM[1]);
-    const tB = vec2(terrain.doc.vantage.x, terrain.doc.vantage.z);
+    const tA = vec2(vx0 + TRAIL_FROM[0], vz0 + TRAIL_FROM[1]);
+    const tB = vec2(vx0, vz0);
     const tL = Math.hypot(TRAIL_FROM[0], TRAIL_FROM[1]) - 0.55;
     const tD = tB.sub(tA).normalize();
     const tP = vec2(tD.y.negate(), tD.x);
