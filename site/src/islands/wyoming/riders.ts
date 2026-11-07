@@ -319,8 +319,15 @@ export interface RideStory {
   setJack(shown: number): void;
   /** any horse (its sphere) in the eye's view now; or, end: where the file stands at the end */
   seen(end?: boolean): boolean;
+  /** any horse in the eye's view where the file is at story seconds t */
+  seenAt(t: number): boolean;
   /** the story at its end at once, or at story seconds `at` if later (the jump under the door: jack-ride.ts) */
   jumpToEnd(at?: number): void;
+  /** the story at story seconds `at` at once, earlier or later (the visit's cut nobody sees: jack-ride.ts hide) */
+  jumpTo(at: number): void;
+  /** the visit leads the story's clock: at story seconds `at` (each frame), until null, when the island's clock takes
+   *  it on from there */
+  lead(at: number | null): void;
 }
 
 export interface RidersOptions {
@@ -378,6 +385,8 @@ export function createRiders(o: RidersOptions): Riders {
   const path: StoryPath | null = o.story ? storyPath(at, s0, SPEED, SPACING, COUNT) : null;
   const storyEnd = path ? path.tHalt + STAND_AT + STAND_S + 0.05 : 0;
   let jumpBy = 0;
+  /** the visit's lead on the story's clock (story.lead), or null */
+  let led: number | null = null;
   /** rider i's path metres and the walk's own clock at story seconds t */
   const along = (t: number, i: number): number => path!.lead(t) - i * SPACING - 0.6 * Math.sin(path!.tau(t) * 0.05 + i * 1.7);
   /** each horse's walk phase as it halts (THE STAND), once the clip's stride is known */
@@ -580,7 +589,7 @@ export function createRiders(o: RidersOptions): Riders {
     door.value = k * k * (3 - 2 * k);
     islandT = held ?? o.frozen ?? t;
     if (!ready) return;
-    const time = islandT + jumpBy;
+    const time = led ?? islandT + jumpBy;
     const moved = time !== lastTime;
     sent = 0;
     group.updateMatrixWorld();
@@ -607,9 +616,9 @@ export function createRiders(o: RidersOptions): Riders {
     qY.setFromAxisAngle(AY, yaw).multiply(qX.setFromAxisAngle(AX, -pitch));
     return out.compose(p, qY, ONE).premultiply(group.matrixWorld);
   };
-  /** rider i's station at the story's end (place, heading, slope), as place() would put it */
-  const endStation = (i: number, out: Vector3): { yaw: number; pitch: number } => {
-    const s = along(storyEnd, i);
+  /** rider i's station at story seconds t (the story's end unless given: place, heading, slope), as place() puts it */
+  const endStation = (i: number, out: Vector3, t = storyEnd): { yaw: number; pitch: number } => {
+    const s = along(t, i);
     path!.at(s, p0); path!.at(s - 1.1, p1); path!.at(s + 1.1, p2);
     const hb = ground(p1[0], p1[1]), hf = ground(p2[0], p2[1]);
     const dx = p2[1] - p1[1], dz = p2[0] - p1[0];
@@ -619,7 +628,7 @@ export function createRiders(o: RidersOptions): Riders {
   const story: RideStory | null = path ? {
     path,
     end: storyEnd,
-    clock: () => islandT + jumpBy,
+    clock: () => led ?? islandT + jumpBy,
     jack: (horse, seat) => {
       const r = st[JACK];
       if (!ready || !boneData || !seatBind || !r.on) return false;
@@ -653,8 +662,29 @@ export function createRiders(o: RidersOptions): Riders {
       }
       return false;
     },
+    seenAt: (t) => {
+      ctx.camera.updateMatrixWorld();
+      for (let i = 0; i < COUNT; i++) {
+        endStation(i, vEnd, t);
+        if (inView(vEnd)) return true;
+      }
+      return false;
+    },
     jumpToEnd: (to = storyEnd) => {
       jumpBy = Math.max(jumpBy, Math.max(storyEnd, to) - islandT);
+      if (led !== null) led = Math.max(led, storyEnd, to);
+      ctx.requestFrame();
+    },
+    jumpTo: (to) => {
+      jumpBy = to - islandT;
+      if (led !== null) led = to;
+      ctx.requestFrame();
+    },
+    lead: (to) => {
+      if (to === null) {
+        if (led !== null) jumpBy = led - islandT;
+        led = null;
+      } else led = to;
       ctx.requestFrame();
     },
   } : null;

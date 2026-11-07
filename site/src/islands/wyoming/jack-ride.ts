@@ -19,10 +19,16 @@
 // ?t= and __riders.hold show him where the story has him then; an address that opens past the halt (?t=120) has him
 // in the saddle's place from the first frame (nothing of the file's rider was seen).
 //
-// THE DOOR AND THE VISIT. Enter's descent and the "Where I stood" visit end at his camera's eye. If the story is not
-// at its end when the eye comes within JUMP_NEAR of his eye under a descent or a locked flight, and none of it is in
-// view (the file where it is and where it stands at the end, him where he is), it is at its end at once: the file
-// standing, him at his camera (story.jumpToEnd): a cut nobody sees, as Abisko's sled's.
+// THE DOOR AND THE VISIT. Enter's descent and the "Where I stood" visit end at his camera's eye. Enter: on the first
+// frame of the descent with none of the story in view (the file where it is and where it stands at the end, him where
+// he is and his spot), it is at its end at once: the file standing, him at his camera (hide): a cut nobody sees, as
+// Abisko's sled's; failing that, when the eye comes within JUMP_NEAR of his eye with none of it in view. The visit
+// (touches/visit.ts, touches/visit-story.ts) watches the ending instead (November 7, his words: "the horses should
+// come along, I should get off the horse, take the picture"; "I like the idea that I get off and I walk over"): on the
+// first frame of its flight with none of the story in view, the story is put WATCH_LEAD seconds before the halt in step
+// with the flight, which lands on THE WATCH's stop (WATCH below: behind him and to his right, up over the sage,
+// looking along the crest at his horse's halt and his spot), and the visit leads the story's clock from there through
+// his getting off and his walk to his camera, then flies on over his shoulder.
 //
 // THE FILM. The intro film was recorded with the file and without him: he rides in it, and does here until the swap,
 // which waits for the rig to be let go, so the film's last frame is the island's first.
@@ -32,6 +38,7 @@
 import { Frustum, Matrix4, Quaternion, Vector3 } from 'three/webgpu';
 import type { IslandContext } from '../types';
 import type { Photographer, PhotographerDrive } from '../touches/photographer';
+import { setVisitStory } from '../touches/visit-story';
 import type { RideStory } from './riders';
 
 /** story seconds after the halt before he gets off */
@@ -54,6 +61,15 @@ const WAIT_SEEN = 4;
 const SEAT_UP = 0.1;
 /** the jump under the door: the eye within this of his eye */
 const JUMP_NEAR = 3;
+/** THE WATCH: the story's seconds before the halt at which the visit lands; its stop, from his feet in his own frame
+ *  (metres behind him along his heading, to his right, up), the height it keeps over the ground, and its fov (frames
+ *  of November 7, the visit-fix worker's cand/: the file comes up the crest toward it, a rider passing close at the
+ *  left, his horse halts mid-frame with its near side to the eye, he gets off, walks right to his spot by the bank
+ *  and raises the camera in profile, the cut bank at the right) */
+const WATCH_LEAD = 2.5;
+const WATCH: [number, number, number] = [3.1, 8.77, 4.47];
+const WATCH_OVER = 2.5;
+const WATCH_FOV = 38;
 
 export interface JackRide {
   update(dt: number): void;
@@ -103,6 +119,8 @@ export function createJackRide(ctx: IslandContext, story: RideStory): JackRide {
   let seated = false, first = true, unlocked = 0, seenFor = 0, seatedAt = -1;
   let atCamera = false, shown = 0;
   let tOffNow = tOff, tWalkNow = tWalk;
+  /** the visit holds the eye on its watch (the swap may happen under its lock, out of view, as when unlocked) */
+  let watching = false;
   const rideOf = (p: Photographer): { D: number; hips: number[] } | null => (p.figure as { ride?: { D: number; hips: number[] } }).ride ?? null;
   const frameAt = (ride: { D: number; hips: number[] } | null, lift: number): void => {
     const h = ride?.hips ?? [-0.62, seat.y, 0];
@@ -138,37 +156,53 @@ export function createJackRide(ctx: IslandContext, story: RideStory): JackRide {
       pose[`walk${(i + 1) % 4}`] = (pose[`walk${(i + 1) % 4}`] ?? 0) + walking * f;
     }
   };
-  /** story seconds at which he is at his camera (for the jump: from where his horse stands at the end) */
-  const endT = (p: Photographer): number => {
+  /** story seconds at which he is at his camera (for the jump: from where his horse stands at the end); `raise`: at
+   *  which he starts to lift it to his eye there */
+  const endT = (p: Photographer, raise = false): number => {
     if (!story.jackAtEnd(endHorse)) return story.end;
     hold.copy(horse);
     horse.copy(endHorse);
     frameAt(rideOf(p), 1);
-    const T = tWalkNow + walkOf(p).T + UP + 0.1;
+    const T = (rideOf(p) ? tWalkNow : Math.max(tOff, seatedAt) + CROSS) + walkOf(p).T + (raise ? 0 : UP + 0.1);
     horse.copy(hold);
     return T;
+  };
+
+  /** THE HIDE: the story at story seconds `to` (its end, him at his camera, if not given) at once, if none of it is
+   *  in view: the file where it is and where it will be, him where he is, and his spot where the end has him at it */
+  const spotW = new Vector3();
+  const hide = (p: Photographer, at?: number): boolean => {
+    const to = at ?? Math.max(story.end, endT(p));
+    if (story.seen() || story.seenAt(to)) return false;
+    feetW.setFromMatrixPosition(bodyW);
+    feetW.y += 0.9;
+    if (seated && shown > 0 && inView(feetW, 1.4)) return false;
+    // (his spot: not once the eye is at his under the door or the visit's step, where all of him is behind it)
+    spotW.set(...p.at.eye);
+    const atEye = (ctx.descent > 0 || ctx.rig.locked) && ctx.camera.position.distanceTo(spotW) < JUMP_NEAR;
+    spotW.set(p.at.feet[0], p.at.feet[1] + 0.9, p.at.feet[2]);
+    if (to >= tWalk && !atEye && inView(spotW, 1.4)) return false;
+    story.jumpTo(to);
+    seated = true;
+    seatedAt = -1;
+    tOffNow = tOff;
+    tWalkNow = tWalk;
+    return true;
   };
 
   const update = (dt: number): void => {
     const p = findHim();
     if (!p) { story.setJack(1); return; }
-    if (ctx.rig.locked || ctx.descent > 0) unlocked = 0;
+    if ((ctx.rig.locked && !watching) || ctx.descent > 0) unlocked = 0;
     else unlocked += dt;
     if (!story.jack(horse, seat)) return;
     const ride = rideOf(p);
 
-    // ---- the jump under the door: the eye arriving at his under a descent or a locked flight
+    // ---- the jump under the door: Enter's descent, on its first frame with none of the story in view; a locked
+    // flight (the visit's step, when its flight could not) as the eye comes to his
     v.set(...p.at.eye);
-    const arriving = (ctx.descent > 0 || ctx.rig.locked) && ctx.camera.position.distanceTo(v) < JUMP_NEAR;
-    if (arriving && !atCamera) {
-      feetW.setFromMatrixPosition(bodyW);
-      feetW.y += 0.9;
-      if (!story.seen() && !story.seen(true) && !(shown > 0 && inView(feetW, 1.4))) {
-        story.jumpToEnd(Math.max(story.end, endT(p)));
-        if (!seated) { seated = true; seatedAt = -1; }
-        story.jack(horse, seat);
-      }
-    }
+    const arriving = ctx.descent > 0 || (ctx.rig.locked && !watching && ctx.camera.position.distanceTo(v) < JUMP_NEAR);
+    if (arriving && !atCamera && story.clock() < endT(p) && hide(p)) story.jack(horse, seat);
     const T = story.clock();
 
     // ---- the swap: the photographer's figure takes his place in the saddle where his horse is out of view (never
@@ -237,6 +271,39 @@ export function createJackRide(ctx: IslandContext, story: RideStory): JackRide {
     feetW.setFromMatrixPosition(bodyW);
     drive.feet = [feetW.x, p.groundAt(feetW.x, feetW.z), feetW.z];
   };
+
+  // ---- for the visit (touches/visit-story.ts)
+  setVisitStory(ctx, {
+    away: () => { const p = findHim(); return !!p && story.clock() < endT(p) - 0.05; },
+    hide: (at) => { const p = findHim(); return !!p && hide(p, at); },
+    watch: {
+      clock: () => story.clock(),
+      from: story.path.tHalt - WATCH_LEAD,
+      done: () => { const p = findHim(); return p ? endT(p) : story.end; },
+      raise: () => { const p = findHim(); return p ? endT(p, true) : story.end; },
+      view: () => {
+        const p = findHim();
+        const r = p?.root.matrixWorld ?? new Matrix4();
+        const e = r.elements;
+        // (his frame: +z his heading, +x his left; the stop behind him, to his right, up)
+        const fx = e[8], fz = e[10], lx = e[0], lz = e[2];
+        const fl = Math.hypot(fx, fz) || 1, ll = Math.hypot(lx, lz) || 1;
+        const f0 = p?.at.feet ?? [0, 0, 0];
+        const ex = f0[0] - (fx / fl) * WATCH[0] - (lx / ll) * WATCH[1];
+        const ez = f0[2] - (fz / fl) * WATCH[0] - (lz / ll) * WATCH[1];
+        const g = p ? p.groundAt(ex, ez) : 0;
+        const ey = Math.max(f0[1] + WATCH[2], g + WATCH_OVER);
+        // (looking at the middle between his horse where it halts and his spot, a metre up)
+        const tx = new Vector3(f0[0], f0[1] + 1, f0[2]);
+        if (story.jackAtEnd(endHorse)) { w.setFromMatrixPosition(endHorse); tx.x = (tx.x + w.x) / 2; tx.z = (tx.z + w.z) / 2; }
+        return { eye: [ex, ey, ez], target: tx.toArray() as [number, number, number], fov: WATCH_FOV };
+      },
+      lead: (at, held = false) => {
+        story.lead(at);
+        watching = at !== null && held;
+      },
+    },
+  });
 
   // for the checks: window.__ride
   if (typeof window !== 'undefined') {
