@@ -162,9 +162,9 @@ const UNIT = 1 / 0.27;
  * His 009 has no line anywhere on it: the turf is two thirds green, the rest dry stems, red earth and pale stones of a
  * hand's size to a metre, and the stone of the lip is broken blocks with grass in their joints. So every edge here is
  * the noise's: the ledge's own (its mask blurred 1.5 m, broken by patches of a metre and a half metre), the stone's
- * (where it steepens past about 50 degrees, along the lip and under the face, broken the same way and opened along a
- * net of joints a metre apart with grass and earth in them), and the turf's stones and earth (a tenth and a fifth of
- * it, in patches of a decimetre to two metres). (Until the evening of November 7 these thresholds were set for taps of
+ * (where it steepens past about 50 degrees, along the lip and under the face, broken the same way), and the turf's
+ * earth and grit (a fifth and a twentieth of it, in patches of a few centimetres to two metres); its stones and the
+ * lip's blocks are stones (createLedgeRocks). (Until the evening of November 7 these thresholds were set for taps of
  * -1 to 1: the clumps, the earth and the stones hardly ever showed and the turf was one dark green, its edge the
  * slope's smooth contour.)
  */
