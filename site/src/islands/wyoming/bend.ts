@@ -73,6 +73,8 @@ import { makeHour, type Hour } from './sky';
 import { loadHisSky, type HisSky } from './his-sky';
 import { makeBendSky, makeValley, valleyStops, type Valley } from './valley';
 import { FAR_HAND, FAR_HAND_KEEP, FAR_HAND_PX, KIND_DETAIL, TREE_PASS_LIFT, createTrees, warmTrees, type Trees } from './trees';
+import { setFlora as setTreeFlora } from './trees/materials';
+import { setFlora as setSageFlora } from './sage/palette';
 import { barOver, loadFlow, riverMaterial, riverMesh } from './river';
 import { barCobbles, driftWood, loadBarSheet, shoreHand, type DriftPiece } from './bar';
 import { driftShade, type DriftShade } from './drift-shade';
@@ -135,14 +137,33 @@ export const BEND_POSE: Pose = {
  * frame's sunlit green floodplain (sRGB 106, 109, 52) over the render's straw there at his pose (166, 153, 108), the
  * bar matching between the two. Laid on the ground's colour by the bake's `meadow` mask.
  */
-const MEADOW = [0.38, 0.48, 0.23] as const;
+const MEADOW_OLD = [0.38, 0.48, 0.23] as const;
+/**
+ * (E21, bead site-npg5; Jack's night review, November 6: the flora toward his cover.) His cover's sunlit floodplain in
+ * front of the willows (wyoming-20250808-001 at 2200 px, [880,735,1070,790]) reads mean (97,110,55), brightest 40%
+ * (141,158,78): a bright yellow-green, green over red by 1.12. The island's meadow beside the bar (wyoming_146.51,
+ * -37.50,182.72 h-66.2 p-12.0 f31.6, sunlit) read mean (113,110,63), brightest 40% (131,128,84): as bright, but khaki,
+ * red over green. Per channel in linear light x (1.1, 1.41, 1.1) on the old, most of the way to his (blue kept: at
+ * his pose the far meadow is short of blue already, mean (78,81,30) against his (97,110,55)). ?flora=old
+ * MEADOW_OLD, as before. The ground, the grass carpet and the tufts all take it from here.
+ */
+const MEADOW_NEW = [0.42, 0.68, 0.25] as const;
+const MEADOW: [number, number, number] = [...MEADOW_NEW];
 /**
  * The same on the tufts of grass that stand on the meadow (sage, SageOptions.grassTint; their seed heads keep their
  * straw), 1.3 times the ground's: a sunlit blade over the meadow's mean, which has its shade and soil in it. Drawn
  * straw over the meadow's green, the tufts a few metres from the eye stood out from it as a pale ring that ended
  * where they were thinned away (Jack, October 29: grass drew only in a ring close around the viewer).
  */
-const MEADOW_TUFT = [MEADOW[0] * 1.3, MEADOW[1] * 1.3, MEADOW[2] * 1.3] as const;
+const MEADOW_TUFT: [number, number, number] = [MEADOW[0] * 1.3, MEADOW[1] * 1.3, MEADOW[2] * 1.3];
+/** THE FLORA (E21): his cover's colours on the meadow (MEADOW), the sage's leaves (sage/palette.ts) and the trees
+ *  (trees/materials.ts), or with ?flora=old all as before. Set before anything is built. */
+function setFlora(old: boolean): void {
+  const m = old ? MEADOW_OLD : MEADOW_NEW;
+  for (let i = 0; i < 3; i++) { MEADOW[i] = m[i]; MEADOW_TUFT[i] = m[i] * 1.3; }
+  setSageFlora(old);
+  setTreeFlora(old);
+}
 
 /**
  * The sage's far cards' cut where the sight line grazes the ground, as a factor on its 1.5 device px a metre (sage/
@@ -412,6 +433,7 @@ export interface BendDeps {
 
 export function makeBendDef(search: string, deps: BendDeps): IslandDef {
   const q = new URLSearchParams(search);
+  setFlora(q.get('flora') === 'old');
   const num = (k: string, d: number): number => {
     const v = q.get(k);
     return v !== null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : d;

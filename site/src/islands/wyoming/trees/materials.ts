@@ -46,6 +46,38 @@ export const PALETTE = {
   cottonFar: lin(84, 98, 58), willowFar: lin(104, 116, 84),
 };
 
+/**
+ * HIS COVER'S TREES (E21, bead site-npg5; Jack's night review, November 6: colour the flora toward his cover
+ * photograph, wyoming-20250808-001 at 2200 px). There the cottonwoods and willows over the bar are light lime to mid
+ * green and the spruce dark blue-green; the island's were darker, duller and yellower. Measured (sRGB, brightest 40% /
+ * mean of each box):
+ *   his crowns lit [1270,620,1330,700] (84,98,60), willows [1140,715,1185,745] (93,111,56), [1600,740,1700,790] (105,122,72)
+ *   his spruce [1510,550,1540,650] mean (59,74,69), [1730,560,1770,660] (36,42,44): green and blue nearly even
+ *   the island under the cottonwoods (wyoming_42.26,-13.36,173.65 h19.4 p-10.3 f31.6): broadleaf crowns lit (71,79,45),
+ *   spruce mean (31,38,24), lit (51,60,40)
+ * Moved part of the way, per channel in linear light: the broadleaf x (1.25, 1.45, 1.4) (the cottonwoods; the willows
+ * x (1.3, 1.5, 1.3)), the spruce's needles x (1.1, 1.25, 1.5) (x 1.8 on blue turned the near spruce teal). The
+ * sprays' leaf atlas (atlas.ts, drawn in a worker) is scaled in the material by SPRAY_GAIN rather than redrawn.
+ * ?flora=old: the colours above (setFlora, called by the bend before anything is built).
+ */
+const FLORA = {
+  needleIn: lin(61, 74, 62), needleOut: lin(107, 122, 97),
+  leafFoot: lin(96, 135, 67), leafTip: lin(142, 180, 96),
+  cottonFar: lin(94, 117, 69), willowFar: lin(118, 140, 95),
+};
+/** per channel, linear: on the leaf atlas's cottonwood and willow tiles in sprayMaterial */
+export const SPRAY_GAIN = { cotton: [1.25, 1.45, 1.4] as [number, number, number], willow: [1.3, 1.5, 1.3] as [number, number, number] };
+const SPRAY_NEW = { cotton: SPRAY_GAIN.cotton, willow: SPRAY_GAIN.willow }, SPRAY_OLD = { cotton: [1, 1, 1] as [number, number, number], willow: [1, 1, 1] as [number, number, number] };
+/** the trees' palette as it was before E21 (?flora=old) */
+export const PALETTE_OLD = { ...PALETTE };
+const PALETTE_NEW = { ...PALETTE, ...FLORA };
+Object.assign(PALETTE, FLORA);
+/** Old (true) or his cover's (false) tree colours, in place in PALETTE and SPRAY_GAIN: called before any material is made. */
+export function setFlora(old: boolean): void {
+  Object.assign(PALETTE, old ? PALETTE_OLD : PALETTE_NEW);
+  Object.assign(SPRAY_GAIN, old ? SPRAY_OLD : SPRAY_NEW);
+}
+
 export interface TreeUniforms {
   time: any;
   /** xy: the unit direction the wind blows towards (x east, y south); z: its speed, m/s */
@@ -541,11 +573,13 @@ export function sprayMaterial(lib: Library, U: TreeUniforms, turn = false): THRE
   const sunReach = max(pow(through, mix(1.6, 0.55, sunSide)).mul(mix(0.75, 1, facing)).mul(mix(float(1), smoothstep(0.08, 0.7, hfrac), crowd.mul(0.8))), 0.2);
   const skyReach = mix(0.6, 1, sky).mul(mix(0.85, 1, facing)).mul(mix(float(1), mix(0.6, 1, hfrac), crowd));
   const tint = value.mul(leanC);
-  m.colorNode = leaf.rgb.mul(tint.mul(sunReach).toVarying('vSprayShade'));
+  // his cover's lime crowns (E21, SPRAY_GAIN; 1 with ?flora=old)
+  const gain = mix(vec3(...SPRAY_GAIN.cotton), vec3(...SPRAY_GAIN.willow), wil).toVarying('vSprayGain');
+  m.colorNode = leaf.rgb.mul(gain).mul(tint.mul(sunReach).toVarying('vSprayShade'));
   m.aoNode = skyReach.div(sunReach).toVarying('vSpraySky');
   // into the light: what comes through a lit leaf
   const back = smoothstep(0.05, 0.85, dot(eye, U.sun).negate()).mul(sunReach);
-  (m as unknown as { emissiveNode: unknown }).emissiveNode = leaf.rgb.mul(tint).mul(vec3(1.0, 1.08, 0.55)).mul(U.transmit).mul(back.toVarying('vSprayBack'));
+  (m as unknown as { emissiveNode: unknown }).emissiveNode = leaf.rgb.mul(gain).mul(tint).mul(vec3(1.0, 1.08, 0.55)).mul(U.transmit).mul(back.toVarying('vSprayBack'));
   return m;
 }
 

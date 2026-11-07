@@ -17,7 +17,7 @@
 // bud, open purple and gone to seed, each head where his is (HIS_HEADS, back-projected through his pose).
 import { grow } from '../sage/grow';
 import { BLADE_FLOATS, WOOD_FLOATS, SAGE_STALK, INNER_LEAF, DRY_LEAF } from '../sage/types';
-import { PALETTE } from '../sage/palette';
+import { PALETTE, PALETTE_OLD } from '../sage/palette';
 
 type V3 = [number, number, number];
 export interface LipInput {
@@ -39,6 +39,8 @@ export interface LipInput {
   parts?: boolean;
   /** the face's soil in the bluff's bare hue (&lip=bare) */
   bareFace?: boolean;
+  /** the sage's colours as before his cover's (E21, ?flora=old; sage/palette.ts) */
+  floraOld?: boolean;
 }
 export interface Part {
   position: Float32Array;
@@ -474,7 +476,7 @@ export function growLip(I: LipInput): LipOutput {
   }
   setFoot();
   // the blades as triangles: colour by kind and the blade's own light and sky, the normal the crown's leaning on the leaf's
-  const P = PALETTE;
+  const P = I.floraOld ? PALETTE_OLD : PALETTE;
   const sunAo = (sky: number) => 0.5 + 0.5 * sky;
   /** his crown is warmer than the flat's sage (his frame's crown median 99, 91, 71) */
   const warm: V3 = [1.3, 1.18, 1.05];
