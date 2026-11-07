@@ -94,6 +94,11 @@
 // loop above, exactly as before. THE STAND: a halted horse's walk is held at the phase it stopped on, and the leg
 // that was off the ground then is set down over STAND_S (each lifted leg's bones from its own mid-stance), so it
 // stands square on all four; two rows of the bone texture a horse (the phase held, and stood), after the walk's.
+// THE IDLE (November 7; the proxy review: "the horses are just statues once they stop"): stood, each horse lowers its
+// head and neck a little and turns it, and swishes its tail, on a cycle of its own (IDLE_S, out of phase with the
+// others), its rider swaying with it; four more rows a horse (the tail out, the stand again, the head down, the head
+// down with the tail out), only the neck's and the tail's bones turned about their roots and the rider's crown moved,
+// so no hoof moves; the shader blends them as it blends the walk's rows (idleRow below).
 // The sound's footfalls go with the walk's rate (THE SOUND), nothing while the file stands.
 //
 // ENTER'S FLIGHT (round seven: pressed while the file passes his vantage, then about t 120 to 160 s of each loop, now
@@ -244,8 +249,38 @@ const T_SEEN = 21;
 const SPACING = 5.5;
 /** metres the file is away off the slab between passes */
 const AWAY = 70;
-/** phases of the walk's cycle baked (rows of the bone texture; after them, THE STAND's two rows a horse) */
+/** phases of the walk's cycle baked (rows of the bone texture; after them, THE STAND's rows a horse: the phase held,
+ *  stood, and THE IDLE's: the tail out, stood again, the head down, the head down and the tail out) */
 const PHASES = 100;
+const STAND_ROWS = 6;
+/** THE IDLE: each horse's cycle (s) and its wait before the first; the neck's nod and turn and the tail's swing
+ *  (degrees), and the rider's sway with them (m at the crown: across, forward) */
+const IDLE_S = [11.2, 12.6, 10.6, 13.1, 11.8, 12.2];
+const IDLE_WAIT = [0.9, 3.4, 2.1, 0.3, 4.2, 1.6];
+const IDLE_NOD = 9;
+const IDLE_TURN = 7;
+const IDLE_TAIL = 15;
+const IDLE_SWAY: [number, number] = [0.018, 0.012];
+/** THE IDLE's place in a horse's stand rows (1 stood, 2 the tail out, 3 stood again, 4 the head down, 5 the head down
+ *  and the tail out; between them the shader's blend) at u seconds after its stand: a swish, a rest, the head down,
+ *  a swish with it down, the head up, a rest */
+function idleRow(i: number, u: number): number {
+  const T = IDLE_S[i % IDLE_S.length];
+  const v = u - IDLE_WAIT[i % IDLE_WAIT.length];
+  if (v <= 0) return 1;
+  const t = v % T;
+  const e = (a: number, b: number): number => { const x = Math.min(1, Math.max(0, (t - a) / (b - a))); return x * x * (3 - 2 * x); };
+  if (t < 1.0) return 1;
+  if (t < 1.8) return 1 + 0.999 * e(1.0, 1.8);
+  if (t < 2.7) return 1 + 0.999 * (1 - e(1.8, 2.7));
+  if (t < 3.6) return 1;
+  if (t < 6.0) return 3 + 0.999 * e(3.6, 6.0);
+  if (t < 6.8) return 3.999;
+  if (t < 7.5) return 4 + 0.999 * e(6.8, 7.5);
+  if (t < 8.3) return 4 + 0.999 * (1 - e(7.5, 8.3));
+  if (t < 10.3) return 3 + 0.999 * (1 - e(8.3, 10.3));
+  return 1;
+}
 /** seconds over which a halted horse sets its lifted leg down (THE STAND), from STAND_AT after the halt */
 const STAND_AT = 0.15;
 const STAND_S = 0.7;
@@ -453,6 +488,8 @@ export function createRiders(o: RidersOptions): Riders {
   let seatBone = 0, boneCount = 0;
   let boneData: Float32Array | null = null;
   let seatBind: Vector3 | null = null;
+  /** THE IDLE baked (the file's skeleton has a neck, a tail and a pelvis; ?idle=off: the stand held still) */
+  let idle = false;
   /** his rider drawn (1) .. out (0) */
   let jackShown = 1;
   const loaded = takeFile().then((buf) => new GLTFLoader().parseAsync(buf, '/_islands/wyoming/')).then((gltf) => {
@@ -468,6 +505,7 @@ export function createRiders(o: RidersOptions): Riders {
     boneData = bones.data;
     boneCount = bones.bones;
     seatBind = bones.seatAt;
+    idle = bones.idle && QUERY?.get('idle') !== 'off';
     const dress = dressTexture();
     textures.push(bones.tex, dress);
     const mats = makeMaterials(light, e0, n0, src, bones.tex, dress, door);
@@ -539,8 +577,11 @@ export function createRiders(o: RidersOptions): Riders {
         r.pitch = Math.atan2(hf - hb, Math.hypot(dx, dz));
         // the walk on the ground covered: clip seconds = metres / the clip's stride per clip second
         r.clip = (((s / stride + ((i * 0.37) % 1)) % 1) + 1) % 1;
-        // (halted: the stand's rows, PHASES + 2i blended toward the next by the stand)
-        if (path && time > path.tHalt) r.clip = (PHASES + 2 * i + standK) / PHASES;
+        // (halted: the stand's rows, PHASES + STAND_ROWS i blended toward the next by the stand; then THE IDLE)
+        if (path && time > path.tHalt) {
+          const u = time - path.tHalt - STAND_AT - STAND_S;
+          r.clip = (PHASES + STAND_ROWS * i + (u > 0 && idle ? idleRow(i, u) : standK)) / PHASES;
+        }
         vp.copy(r.at).applyMatrix4(group.matrixWorld);
         r.slab = Math.abs(vp.x) < hx && Math.abs(vp.z) < hz;
         // (THE SOUND: the world place, the clip's phase and its rate, d/dt of s over the stride)
@@ -754,7 +795,7 @@ export function createRiders(o: RidersOptions): Riders {
  *  three columns' fourth values (unread by the skinning) carry the rider's upper body's displacement at the crown on
  *  that phase, the same in every bone's: the seat's roll and pitch about their mean over the cycle, countered, so the
  *  body above the seat stays upright while the seat goes with the horse's back; ?walk=old, the sway until round eight. */
-function bakeWalk(scene: Group, clip: AnimationClip, unit: number, horse: SkinnedMesh, rider: SkinnedMesh | undefined, old: boolean, halts: number[]): { tex: DataTexture; bones: number; data: Float32Array; seat: number; seatAt: Vector3 | null } {
+function bakeWalk(scene: Group, clip: AnimationClip, unit: number, horse: SkinnedMesh, rider: SkinnedMesh | undefined, old: boolean, halts: number[]): { tex: DataTexture; bones: number; data: Float32Array; seat: number; seatAt: Vector3 | null; idle: boolean } {
   const root = new Group();
   root.add(scene);
   scene.scale.setScalar(unit);
@@ -762,7 +803,7 @@ function bakeWalk(scene: Group, clip: AnimationClip, unit: number, horse: Skinne
   mixer.clipAction(clip).play();
   const sk = horse.skeleton;
   const nb = sk.bones.length;
-  const rows = PHASES + 2 * halts.length;
+  const rows = PHASES + STAND_ROWS * halts.length;
   const data = new Float32Array(nb * 16 * rows);
   // (THE STAND: the hooves, the four lowest of the bones with no bone below them, and each one's leg, the bones up
   // from it to where the skeleton branches; each hoof's height on every phase)
@@ -823,6 +864,70 @@ function bakeWalk(scene: Group, clip: AnimationClip, unit: number, horse: Skinne
     }
     for (let b = 0; b < nb; b++) { const at = (k * nb + b) * 16; data[at + 3] = dx; data[at + 7] = 0; data[at + 11] = dz; }
   }
+  // THE IDLE's rows after a horse's stood row B (B + 1 .. B + 4: the tail out, stood, the head down, the head down and
+  // the tail out): each bone of the neck (or the tail) turned with the neck's root about its joint, as the stood row
+  // has it, in the horse's frame there (forward from the pelvis to the neck's root, level; up; across)
+  const subtree = (re: RegExp): { set: number[]; root: number } | null => {
+    const set = sk.bones.map((b, k) => (re.test(b.name) ? k : -1)).filter((k) => k >= 0);
+    const root = set.find((k) => !set.includes(sk.bones.indexOf(sk.bones[k].parent as Bone)));
+    return set.length && root !== undefined ? { set, root } : null;
+  };
+  const neckSet = subtree(/neck|head/i), tailSet = subtree(/tail/i);
+  const pelvisAt = sk.bones.findIndex((b) => /pelvis/i.test(b.name));
+  const idleOn = !!neckSet && !!tailSet && pelvisAt >= 0 && halts.length > 0;
+  const bindAt = sk.boneInverses.map((m) => new Vector3().setFromMatrixPosition(new Matrix4().copy(m).invert()));
+  const mT = new Matrix4(), mG = new Matrix4(), mR = new Matrix4(), vA = new Vector3(), vB = new Vector3();
+  /** joint b's place in the row at `at` (its bind place by the bone's matrix, the crown columns out of it) */
+  const jointAt = (at: number, b: number, out: Vector3): Vector3 => {
+    mT.fromArray(data, at + b * 16);
+    mT.elements[3] = mT.elements[7] = mT.elements[11] = 0;
+    return out.copy(bindAt[b]).applyMatrix4(mT);
+  };
+  /** the bones of `set` in the row at `at` turned by `deg` about `axis` through joint `root` (as the row has it) */
+  const turn = (at: number, sub: { set: number[]; root: number }, axis: Vector3, deg: number): void => {
+    jointAt(at, sub.root, vA);
+    mG.makeTranslation(vA.x, vA.y, vA.z).multiply(mR.makeRotationAxis(axis, (deg * Math.PI) / 180)).multiply(mT.makeTranslation(-vA.x, -vA.y, -vA.z));
+    for (const b of sub.set) {
+      const o = at + b * 16;
+      const c3 = data[o + 3], c7 = data[o + 7], c11 = data[o + 11];
+      mT.fromArray(data, o);
+      mT.elements[3] = mT.elements[7] = mT.elements[11] = 0;
+      mT.premultiply(mG).toArray(data, o);
+      data[o + 3] = c3; data[o + 7] = c7; data[o + 11] = c11;
+    }
+  };
+  /** the rider's crown moved by (across, forward) in a row: every bone's crown columns, as the walk's sway is */
+  const sway = (at: number, dx: number, dz: number): void => {
+    for (let b = 0; b < nb; b++) { data[at + b * 16 + 3] += dx; data[at + b * 16 + 11] += dz; }
+  };
+  const idleRows = (d: Float32Array, B: number, row: number, i: number): void => {
+    for (let k = 1; k <= 4; k++) d.copyWithin(B + k * row, B, B + row);
+    if (!idleOn) return;
+    // (the horse's frame in the stood row: forward, level; up; across)
+    jointAt(B, pelvisAt, vA);
+    jointAt(B, neckSet!.root, vB);
+    const fwd = new Vector3(vB.x - vA.x, 0, vB.z - vA.z).normalize();
+    const up = new Vector3(0, 1, 0);
+    const across = new Vector3().crossVectors(up, fwd).normalize();
+    // (the nod's sign: the head's joint lower)
+    const head = neckSet!.set[neckSet!.set.length - 1];
+    const y0 = jointAt(B, head, vA).y;
+    const T = B + row, H = B + 3 * row, HT = B + 4 * row;
+    turn(H, neckSet!, across, IDLE_NOD);
+    const nod = jointAt(H, head, vA).y < y0 ? 1 : -1;
+    if (nod < 0) { d.copyWithin(H, B, B + row); turn(H, neckSet!, across, -IDLE_NOD); }
+    const side = i % 2 ? 1 : -1;
+    turn(H, neckSet!, up, side * IDLE_TURN);
+    d.copyWithin(HT, H, H + row);
+    turn(T, tailSet!, fwd, -side * IDLE_TAIL);
+    turn(HT, tailSet!, fwd, side * IDLE_TAIL);
+    // (the rider: a little across with the swish, forward with the head)
+    const sx = across.x * IDLE_SWAY[0] * side, sz = across.z * IDLE_SWAY[0] * side;
+    const fx = fwd.x * IDLE_SWAY[1], fz = fwd.z * IDLE_SWAY[1];
+    sway(T, sx, sz);
+    sway(H, fx, fz);
+    sway(HT, fx - sx, fz - sz);
+  };
   // THE STAND: for each halted horse, its phase as the shader blends it (row A), and the same with each leg that is
   // off the ground there (its hoof over 2 cm above its lowest) at its own mid-stance, the middle of its planted run
   // (row B)
@@ -839,7 +944,7 @@ function bakeWalk(scene: Group, clip: AnimationClip, unit: number, horse: Skinne
   });
   halts.forEach((p, i) => {
     const f = p * PHASES, r0 = Math.floor(f) % PHASES, r1 = (r0 + 1) % PHASES, w = f - Math.floor(f);
-    const A = (PHASES + 2 * i) * row, B = A + row;
+    const A = (PHASES + STAND_ROWS * i) * row, B = A + row;
     for (let e = 0; e < row; e++) data[A + e] = data[r0 * row + e] * (1 - w) + data[r1 * row + e] * w;
     data.copyWithin(B, A, A + row);
     hoofY.forEach((y, j) => {
@@ -851,6 +956,7 @@ function bakeWalk(scene: Group, clip: AnimationClip, unit: number, horse: Skinne
         data[B + b * 16 + e] = data[mid[j].at * row + b * 16 + e];
       }
     });
+    idleRows(data, B, row, i);
   });
   // his seat's point in the bind (the story: jack-ride.ts): the middle of the rider's figure where its hips sit on the
   // saddle, the vertices the seat's bone carries 0.06 to 0.16 m over its lowest, within 0.16 m of the middle
@@ -886,7 +992,7 @@ function bakeWalk(scene: Group, clip: AnimationClip, unit: number, horse: Skinne
   tex.minFilter = tex.magFilter = NearestFilter;
   tex.generateMipmaps = false;
   tex.needsUpdate = true;
-  return { tex, bones: nb, data, seat, seatAt };
+  return { tex, bones: nb, data, seat, seatAt, idle: idleOn };
 }
 
 /** Every rider's coat and dress (linear), a row per rider, a texel per KEYS entry. */
