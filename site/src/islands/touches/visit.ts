@@ -208,6 +208,10 @@ export interface VisitSite {
   /** At most this share of the half-height under the middle of the frame his head sits at the stop: the stop's view
    *  is dipped further where his view climbs (Abisko's aurora, the Vatican's façade), so he is in the frame with it. */
   frameHim?: number;
+  /** The label, and the hover's warm light, only within this many metres of him (LABEL_FAR elsewhere): where he is
+   *  lost in a crowd further off, a chip over him would float over no one you can make out (the Vatican's start view,
+   *  95 m out over the pilgrims: the proxy review of November 7); the offer at the lower right is the way in there. */
+  labelFar?: number;
 }
 
 /** Each island's stop and light (the build's evidence: where-i-stood-2026-11-06/visit/NOTES.md). Australia's is its
@@ -222,7 +226,7 @@ export const SITES: Record<string, VisitSite> = {
   // Its houses, churches and boathouses (town.ts, lakefront.ts, heroes.ts, maria.ts, boathouses.ts) hide the label.
   'high-places': { stop: [4.2, 0.9, 0.4], dip: 4, turn: 8, over: 1.6, drop: 1.5, warm: { stand: true, ground: true, r: 2.2, light: 0.6 }, hide: true, ownPath: true, hotR: 4, frameHim: 0.8, tops: /^(town|lakefront|churches|maria am berg|water's edge)$/ },
   // The Vatican: over the crowd's heads behind him (he stands in the aisle with his camera raised over his head).
-  'holy-cities': { stop: [3.2, -0.9, 0.45], dip: 4, turn: 8, over: 2.6, drop: 1.5, warm: { stand: true, ground: true, r: 1.8, light: 0.8 }, hide: true, ownPath: true, hotR: 3, frameHim: 0.5 },
+  'holy-cities': { stop: [3.2, -0.9, 0.45], dip: 4, turn: 8, over: 2.6, drop: 1.5, warm: { stand: true, ground: true, r: 1.8, light: 0.8 }, hide: true, ownPath: true, hotR: 3, frameHim: 0.5, labelFar: 35 },
   // Wyoming: in the sage on the bluff, behind him and to his right.
   wyoming: { stop: [2.9, -0.8, 0.5], dip: 3, turn: 8, over: 1.6, drop: 1.5, warm: { ground: true, r: 2.4, light: 0.6 }, hide: true, ownPath: true , frameHim: 0.5 },
 };
@@ -1518,6 +1522,7 @@ export function addVisit(ctx: IslandContext, site: VisitSite | undefined = SITES
   const hotTest = site.hot ?? hotGround;
   /** What a pointer at a client point is over: him, the ground or the stand near him, or nothing. */
   const hitAt = (cx: number, cy: number): 'him' | 'deck' | null => {
+    if (camera.position.distanceTo(him.feet) > labelFar) return null;
     rayAt(cx, cy);
     const { o, d } = ray;
     // him: a ray against an upright cylinder about him (and his tripod), from under his feet to over his head
@@ -1600,8 +1605,14 @@ export function addVisit(ctx: IslandContext, site: VisitSite | undefined = SITES
 
   // ---- the label's place
   const anchor = new Vector3();
+  // (?labelreach=all: as before November 7, every island's label from LABEL_FAR, over the door's eye)
+  const reachAll = q.get('labelreach') === 'all';
+  const labelFar = reachAll ? LABEL_FAR : (site.labelFar ?? LABEL_FAR);
   const placeAnchor = (): void => {
-    anchor.set(him.feet.x, Math.max(him.feet.y + ANCHOR_UP, site.him ? -Infinity : D.eye.y + ANCHOR_OVER_LENS), him.feet.z);
+    // over his camera as his figure holds it (him.top: a quarter metre over his lens), else over the door's eye: the
+    // Vatican's figure holds the camera 0.46 m under the door's fitted eye, and the chip hung 0.8 m over it
+    const over = site.him ? -Infinity : figure() && !reachAll ? him.top + ANCHOR_OVER_LENS - 0.25 : D.eye.y + ANCHOR_OVER_LENS;
+    anchor.set(him.feet.x, Math.max(him.feet.y + ANCHOR_UP, over), him.feet.z);
   };
   placeAnchor();
   const ndc = new Vector3();
@@ -1612,7 +1623,7 @@ export function addVisit(ctx: IslandContext, site: VisitSite | undefined = SITES
   const labelAt = (): [number, number] | null => {
     const camAt = camera.position;
     const dist = camAt.distanceTo(anchor);
-    if (dist < LABEL_NEAR || dist > LABEL_FAR) return null;
+    if (dist < LABEL_NEAR || dist > labelFar) return null;
     toSpot.subVectors(anchor, camAt).divideScalar(dist);
     // behind the eye: not shown (E22, November 7). The islands draw with a reversed depth buffer (renderer.ts), whose
     // projection gives a point behind the eye a small negative depth (about -0.001 to -0.06, inside the old -1..1 test),
