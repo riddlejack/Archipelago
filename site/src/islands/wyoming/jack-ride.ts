@@ -72,9 +72,24 @@ const JUMP_NEAR = 3;
  *  left, his horse halts mid-frame with its near side to the eye, he gets off, walks right to his spot by the bank
  *  and raises the camera in profile, the cut bank at the right) */
 const WATCH_LEAD = 2.5;
+/** THE RIDE (visit-story.ts ride): the file seen within RECENT_MS of the click is ridden with, not jumped; the eye
+ *  RIDE_BACK metres behind his horse's way, RIDE_SIDE inland of it (away from the bank, behind where he will stand),
+ *  RIDE_UP over its ground (and at least RIDE_CLEAR over the ground under the eye), looking RIDE_AHEAD ahead of him a
+ *  little over his saddle; his horse's place and way smoothed over RIDE_SMOOTH story seconds either side, so the eye
+ *  swings round the file's turn instead of whipping */
+const RECENT_MS = 10000;
+const RIDE_BACK = 8;
+const RIDE_SIDE = 8;
+const RIDE_UP = 7;
+const RIDE_CLEAR = 5;
+const RIDE_AHEAD = 2.5;
+const RIDE_SMOOTH = 3;
+const RIDE_FOV = 40;
 const WATCH: [number, number, number] = [3.1, 8.77, 4.47];
 const WATCH_OVER = 2.5;
 const WATCH_FOV = 38;
+
+type V3 = [number, number, number];
 
 export interface JackRide {
   update(dt: number): void;
@@ -106,6 +121,40 @@ export function createJackRide(ctx: IslandContext, story: RideStory): JackRide {
     sphere.center.copy(v);
     sphere.radius = r;
     return frustum.intersectsSphere(sphere as never);
+  };
+
+  // ---- THE RIDE: when the file was last in the eye's view (ms), and the eye beside it at a story time
+  let seenMs = -Infinity;
+  const hA = new Matrix4(), hP = new Vector3(), cP = new Vector3(), dP = new Vector3(), qP = new Vector3();
+  const horseAt = (t: number, out: Vector3): Vector3 => { story.jackAt(Math.max(0, t), hA); return out.setFromMatrixPosition(hA); };
+  const rideView = (at: number): { eye: V3; target: V3; fov: number } => {
+    const p = findHim();
+    // (his horse's place, smoothed, and its way over the same span; the way held as it was where the file stands)
+    cP.set(0, 0, 0);
+    for (let k = -RIDE_SMOOTH; k <= RIDE_SMOOTH; k++) cP.add(horseAt(at + k, hP));
+    cP.divideScalar(2 * RIDE_SMOOTH + 1);
+    // (its way: the unit tangents over the same span summed, so it turns with the file round the turn, where its place
+    // a few seconds either side is the same spot)
+    const tw = Math.min(at, story.path.tHalt - 0.5);
+    dP.set(0, 0, 0);
+    for (let k = -RIDE_SMOOTH; k <= RIDE_SMOOTH; k += 0.5) {
+      const tk = Math.min(tw + k, story.path.tHalt - 0.5);
+      horseAt(tk + 0.25, hP).sub(horseAt(tk - 0.25, qP));
+      hP.y = 0;
+      const l = hP.length();
+      if (l > 1e-4) dP.addScaledVector(hP, 1 / l);
+    }
+    if (dP.lengthSq() < 1e-6) { story.jackAt(at, hA); dP.set(hA.elements[8], 0, hA.elements[10]); }
+    dP.normalize();
+    // (inland: behind where he will stand, away from the river)
+    const e = p?.root.matrixWorld.elements;
+    const bx = e ? -e[8] : 0, bz = e ? -e[10] : 1, bl = Math.hypot(bx, bz) || 1;
+    // (inland less as the file itself heads inland, round its turn: else behind it and inland were one place, over it)
+    const side = RIDE_SIDE * (1 - Math.max(0, (dP.x * bx + dP.z * bz) / bl));
+    const ex = cP.x - dP.x * RIDE_BACK + (bx / bl) * side, ez = cP.z - dP.z * RIDE_BACK + (bz / bl) * side;
+    const g = p ? p.groundAt(ex, ez) : cP.y;
+    const ey = Math.max(cP.y + RIDE_UP, g + RIDE_CLEAR);
+    return { eye: [ex, ey, ez], target: [cP.x + dP.x * RIDE_AHEAD, cP.y + 1.3, cP.z + dP.z * RIDE_AHEAD], fov: RIDE_FOV };
   };
 
   // ---- the story's times (story seconds)
@@ -208,6 +257,7 @@ export function createJackRide(ctx: IslandContext, story: RideStory): JackRide {
   const update = (dt: number): void => {
     const p = findHim();
     if (!p) { story.setJack(1); return; }
+    if (ctx.descent === 0 && story.seen()) seenMs = performance.now();
     if ((ctx.rig.locked && !watching) || ctx.descent > 0) unlocked = 0;
     else unlocked += dt;
     if (!story.jack(horse, seat)) return;
@@ -334,6 +384,8 @@ export function createJackRide(ctx: IslandContext, story: RideStory): JackRide {
         story.lead(at);
         watching = at !== null && held;
       },
+      recent: () => performance.now() - seenMs < RECENT_MS,
+      ride: (at) => rideView(at),
     },
   });
 
