@@ -599,6 +599,19 @@ const variants = local ? (room.variants ?? []) : [];
     } catch {
       /* no storage: the default */
     }
+    // (site-notes-4, November 6, evening, bead site-yjtd) A room's first frame came before his photograph was decoded:
+    // Chrome ends its paint holding at the new page's first frame, contentful or not, so the island's last frame gave
+    // way to one frame of flat colour (the hidden page's ground, Wyoming's sage, or with no wait the overlay's tone)
+    // and his photograph a frame or two later (Enter into Wyoming: first paint 36-68 ms, first contentful 88-156, in
+    // 4 of 7 runs on a build and 7 of 7 on the dev server). The room's head now holds the island's last frame itself
+    // (components/room/ArrivalHold.astro: the browser's view transition, the island's frame held over the room) until
+    // it is told here that the photograph is decoded, at most its ceiling (the head's script made the promise, as the
+    // browser may reveal the page before this script has run).
+    try {
+      window.__arrivalWhole?.(shot.decode ? shot.decode().catch(() => undefined) : undefined);
+    } catch {
+      /* the hold ends at its ceiling */
+    }
     if (!(shot.complete && shot.naturalWidth > 0) && shot.decode && paintWait !== '0') {
       const root = document.documentElement;
       root.style.visibility = 'hidden';

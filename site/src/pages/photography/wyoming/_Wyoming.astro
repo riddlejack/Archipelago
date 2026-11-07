@@ -18,6 +18,7 @@
 import Room from '../../../components/room/Room.astro';
 import ChapterRail from '../../../components/room/ChapterRail.astro';
 import SiteHead from '../../../components/SiteHead.astro';
+import ArrivalHold from '../../../components/room/ArrivalHold.astro';
 import { share } from '../../../lib/share';
 import { groundPalette } from '../../../components/room/room';
 import WyomingCast from '../../lab/_WyomingCast.astro';
@@ -66,6 +67,8 @@ const hours = Object.fromEntries(
     <SiteHead share={share('wyoming', title)} />
     {/* the room is not painted until its arrival has been set (components/room/Room.astro, #arrival-ready) */}
     <link rel="expect" href="#arrival-ready" blocking="render" />
+    {/* the island's last frame held over the room until his photograph is decoded (site-yjtd) */}
+    <ArrivalHold />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content={ground.dayHex} />
     {/* (site-z6x7) the frame's colour, chosen before the first paint: ?wyframe=blue|green|olive (sage by default) */}

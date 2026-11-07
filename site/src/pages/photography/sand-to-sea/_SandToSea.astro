@@ -6,6 +6,7 @@
 import Room from '../../../components/room/Room.astro';
 import ChapterRail from '../../../components/room/ChapterRail.astro';
 import SiteHead from '../../../components/SiteHead.astro';
+import ArrivalHold from '../../../components/room/ArrivalHold.astro';
 import { share } from '../../../lib/share';
 import { groundPalette } from '../../../components/room/room';
 import { content } from '../../../lib/content';
@@ -36,6 +37,8 @@ const NIGHT_CSS = 'oklch(0.175 0.042 262)';
     <SiteHead share={share('sand-to-sea', title)} />
     {/* the room is not painted until its arrival has been set (components/room/Room.astro, #arrival-ready) */}
     <link rel="expect" href="#arrival-ready" blocking="render" />
+    {/* the island's last frame held over the room until his photograph is decoded (site-yjtd) */}
+    <ArrivalHold />
     <meta name="color-scheme" content="dark light" />
     <meta name="theme-color" content={NIGHT_CSS} />
     <title>{title}</title>

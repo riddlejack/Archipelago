@@ -22,8 +22,10 @@
 // a transition the old page began towards one is cut short by the browser ("ViewTransition opt-in disabled") after the
 // old page has been captured, so one frame of flat colour showed between the island's last picture and the room's first
 // (Wyoming's Enter, the Wyoming lane's proxy, 3 of 3 runs; site-notes-4, November 6, evening, bead site-yjtd). pageswap
-// skips the transition for those, and the navigation is a plain one: the browser holds the island's last frame until
-// the room's first paint, as under reduced motion.
+// skips the transition for those, and the navigation is a plain one, as under reduced motion; except an island's
+// arrival in its room (the islands page's note for that room in sessionStorage, written just before it navigates):
+// that room opts in for the one navigation (components/room/ArrivalHold.astro) to hold the island's last frame until
+// his photograph is decoded, so the transition runs with nothing named (the whole window, held, then cut).
 //
 // With the dev tools on, ?pagechange=off (kept for the session) turns it off, to compare with a plain navigation.
 //
@@ -37,12 +39,13 @@ function path(u){try{return new URL(u,location.href).pathname;}catch(e){return '
 function nameTo(p){var a=document.querySelectorAll('a[href]');for(var i=0;i<a.length;i++){if(path(a[i].getAttribute('href'))!==p)continue;var n=a[i].querySelector(NAMES);if(seen(n))return n;}return null;}
 function title(){var h=document.querySelector('.kit-hero__title');return seen(h)?h:null;}
 function still(){var band=document.querySelector('[data-vt-band]');if(band&&!seen(band)){nm(band,'none');nm(document.querySelector('.kit-nav [data-glide-line]'),'none');}}
+function arriving(p){try{var n=JSON.parse(sessionStorage.getItem('island-arrival')||'null'),sl=function(q){return String(q).replace(/\/?$/,'/');};return !!n&&typeof n.photo==='string'&&sl(n.path)===sl(p)&&Date.now()-n.t<8000;}catch(e){return false;}}
 function mark(){try{sessionStorage.setItem('vt-title','1');}catch(e){}}
 function marked(){try{var m=sessionStorage.getItem('vt-title')==='1';sessionStorage.removeItem('vt-title');return m;}catch(e){return false;}}
 addEventListener('click',function(e){var a=e.target&&e.target.closest?e.target.closest('a[href]'):null;clicked=a;},true);
 addEventListener('pageswap',function(e){if(!e.viewTransition)return;if(off()){e.viewTransition.skipTransition();return;}clear();still();
 var to=e.activation&&e.activation.entry?path(e.activation.entry.url):'',back=e.activation&&e.activation.navigationType==='traverse';
-if(OUT.test(to)){e.viewTransition.skipTransition();return;}
+if(OUT.test(to)){clear();if(!arriving(to))e.viewTransition.skipTransition();return;}
 var n=clicked&&path(clicked.getAttribute('href'))===to?clicked.querySelector(NAMES):null;if(!n&&!back&&to)n=nameTo(to);
 if(seen(n)){nm(n,'kit-title');mark();}else if(back){var t=title();if(t){nm(t,'kit-title');mark();}}});
 addEventListener('pagereveal',function(e){if(!e.viewTransition)return;if(off()){e.viewTransition.skipTransition();return;}clear();

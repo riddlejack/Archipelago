@@ -8,6 +8,7 @@
 import Room from '../../../components/room/Room.astro';
 import ChapterRail from '../../../components/room/ChapterRail.astro';
 import SiteHead from '../../../components/SiteHead.astro';
+import ArrivalHold from '../../../components/room/ArrivalHold.astro';
 import { share } from '../../../lib/share';
 import { initialAmbient, visitDates } from '../../../components/room/room';
 import { oklchToHex } from '../../../lib/ambient';
@@ -100,6 +101,8 @@ const dev = import.meta.env.DEV;
     <SiteHead share={share('holy-cities', title)} />
     {/* the room is not painted until its arrival has been set (components/room/Room.astro, #arrival-ready) */}
     <link rel="expect" href="#arrival-ready" blocking="render" />
+    {/* the island's last frame held over the room until his photograph is decoded (site-yjtd) */}
+    <ArrivalHold />
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content={startHex} />
     <title>{title}</title>
