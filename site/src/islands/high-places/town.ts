@@ -18,6 +18,39 @@ const WALLS = [0xe9e4da, 0xe2dccf, 0xdcd6c6, 0xe6d6a6, 0xe3c98a, 0xd8b56a, 0xdcb
 const ROOFS = [0x55524e, 0x4a4744, 0x3f4244, 0x5b5348, 0x6a5c4c, 0x4c4f50, 0x7a4b3d, 0x5d5a55, 0x675f54];
 const TIMBER = [0x5b4634, 0x4a3a2c, 0x6b5440, 0x3f3229];
 
+// THE TOWERS ON A BANK (his H2, November 7 afternoon: "a house still buried in the mountain"): a small house the survey
+// showed no roof for, drawn over a cliff's foot, stood as a tower to over its uphill ground (the Hallstatt Nord bus
+// shelter 11 m, four storeys); the seat's bake (pipeline/island_high_places_seat.py) writes the metres it comes down to
+// the height its footprint carries over its lowest ground (seats.json `lowered`), and cuts its bank back to its floor.
+// Its roof and its walls' tops come down by that; `?tallhuts=old` as before.
+const TALLHUTS_OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('tallhuts') === 'old';
+
+/** the seat's file for this cut's inlay (its floors, feet and lowered towers), or null where the inlay is not seated */
+function seatsOf(cut: Cut) {
+  return cut.inlay && (cut.inlay.heights === 'heights.bin' || cut.inlay.heights === 'heights-seated.bin') && cut.inlay.layers.includes('seats.json')
+    ? fetch(`${cut.inlay.dir}/seats.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null) as Promise<{ floors?: Record<string, number>; feet?: Record<string, number>; lowered?: Record<string, number> } | null>
+    : Promise.resolve(null);
+}
+
+/** THE TOWERS ON A BANK for a builder that reads buildings.bin itself (lakefront.ts): each lowered house's roof and
+ *  walls' tops brought down in the file's own positions (everything over its walls' foot), in place */
+export async function lowerTowers(cut: Cut, P: Float32Array, I: Uint32Array, buildings: { osm: number; first_index: number; index_count: number; eave?: number; ridge?: number }[]): Promise<void> {
+  if (TALLHUTS_OLD) return;
+  const low = (await seatsOf(cut))?.lowered;
+  if (!low) return;
+  for (const b of buildings) {
+    const drop = low[String(b.osm)];
+    if (!drop) continue;
+    const vs = new Set<number>();
+    for (let k = 0; k < b.index_count; k++) vs.add(I[b.first_index + k]);
+    let zmin = Infinity;
+    for (const v of vs) zmin = Math.min(zmin, P[v * 3 + 2]);
+    for (const v of vs) if (P[v * 3 + 2] > zmin + 0.2) P[v * 3 + 2] -= drop;
+    if (b.eave !== undefined) b.eave -= drop;
+    if (b.ridge !== undefined) b.ridge -= drop;
+  }
+}
+
 const rnd = (seed: number, k: number) => {
   let x = (seed ^ (k * 0x9e3779b9)) >>> 0;
   x = Math.imul(x ^ (x >>> 16), 0x85ebca6b) >>> 0;
@@ -63,11 +96,10 @@ async function load(name: string, cut: Cut, opts: TownOptions): Promise<THREE.Bu
   // it, nor in an inlay without the file: the floor is read off the drawn ground as before.)
   // (`feet`: THE STREETS BUILT, street-mesh.ts: where the paving runs to a house's wall below the wall's foot, the wall
   // goes down to it; only with the streets' mesh drawn)
-  const seatDoc = cut.inlay && (cut.inlay.heights === 'heights.bin' || cut.inlay.heights === 'heights-seated.bin') && cut.inlay.layers.includes('seats.json')
-    ? await fetch(`${cut.inlay.dir}/seats.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null) as { floors?: Record<string, number>; feet?: Record<string, number> } | null
-    : null;
+  const seatDoc = await seatsOf(cut);
   const seats = seatDoc?.floors ?? null;
   const feet = cut.inlay?.streets ? seatDoc?.feet ?? null : null;
+  const lowered = TALLHUTS_OLD ? null : seatDoc?.lowered ?? null;
   const floorAt = cut.inlay?.surface ? (bi: number, first: number, count: number, osm: number) => {
     let zmin = Infinity;
     for (let k = 0; k < count; k++) zmin = Math.min(zmin, P[I[first + k] * 3 + 2]);
@@ -130,13 +162,16 @@ async function load(name: string, cut: Cut, opts: TownOptions): Promise<THREE.Bu
     // (THE BANKS: a small low building with no tag to say it is a house, under 20 m2 and its eave under 4 m over its
     // lowest ground, is a timber hut, not a house with windows: on a slope one read as a house sunk to its sills, half
     // its gable in the grass)
-    const hut = !!floorAt && (!b.building || b.building === 'yes') && (b.area ?? 99) < 20 && (b.eave ?? 99) - (b.ground ?? 0) < 4;
+    const drop = lowered?.[String(b.osm)] ?? 0;
+    const hut = !!floorAt && (!b.building || b.building === 'yes') && (b.area ?? 99) < 20 && (b.eave ?? 99) - drop - (b.ground ?? 0) < 4;
     // of the houses, about a third are boarded above the ground floor and a third carry galleries
     const big = b.index_count > 60;
     const h0 = !bare && big && rnd(b.seed, 6) < 0.34 ? 1 : 0, h1 = !bare && big && rnd(b.seed, 7) < 0.38 ? 1 : 0, h2 = rnd(b.seed, 8);
     for (let k = 0; k < b.index_count; k++, o++) {
       const v = I[b.first_index + k];
-      const dz = sink(v);
+      // (THE TOWERS ON A BANK: everything over the walls' foot comes down; a wall's texture with it)
+      const dl = drop && P[v * 3 + 2] > zmin + 0.2 ? drop : 0;
+      const dz = sink(v) + dl;
       const px = P[v * 3], py = P[v * 3 + 1], pz = P[v * 3 + 2] - dz;
       pos[o * 3] = ox + px * e[0] + py * n[0];
       pos[o * 3 + 1] = pz;
@@ -145,7 +180,7 @@ async function load(name: string, cut: Cut, opts: TownOptions): Promise<THREE.Bu
       nor[o * 3 + 1] = N[v * 3 + 2];
       nor[o * 3 + 2] = N[v * 3] * e[1] + N[v * 3 + 1] * n[1];
       uv[o * 2] = UV[v * 2];
-      uv[o * 2 + 1] = UV[v * 2 + 1] - (PT[v] === 0 || PT[v] === 1 || PT[v] === 4 ? lift : 0) - dz;
+      uv[o * 2 + 1] = UV[v * 2 + 1] - (PT[v] === 0 || PT[v] === 1 || PT[v] === 4 ? lift + dl : 0) - (dz - dl);
       let p = PT[v];
       if (p === 1 && !boarded) p = 6;
       if (p === 0 && bare) p = 6; // its windows are built (lakefront.ts), not painted
