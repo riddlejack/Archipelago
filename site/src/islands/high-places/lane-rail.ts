@@ -55,6 +55,8 @@ export async function createLaneRail(cut: Cut, env: Env, q: URLSearchParams): Pr
     });
     // the kerb: a low concrete edge beam, one piece along the run, its top KERB_UP over the lane; on the bank's side its
     // face goes down to the bank or at most LIP under the lane (a steeper fall is the planted bank's, under the lip)
+    // (its top is paved as the lane is; its faces are PLAIN, the concrete's own mottle on the face: the paving's
+    // grain is read by plan position, so on an upright face it ran in vertical streaks, the proxy's walk 4)
     const LIP = 0.55;
     const kerbAt = (i: number) => {
       const o = inner(i, 0.0), w = inner(i, KERB_W);
@@ -64,15 +66,15 @@ export async function createLaneRail(cut: Cut, env: Env, q: URLSearchParams): Pr
     for (let i = 1; i < P.length; i++) {
       const a = kerbAt(i - 1), b = kerbAt(i);
       const inside: M3 = [(a.o[0] + b.w[0]) / 2, (a.o[1] + b.w[1]) / 2, (a.t + a.under) / 2];
-      k.face([[a.o[0], a.o[1], a.low], [b.o[0], b.o[1], b.low], [b.o[0], b.o[1], b.t], [a.o[0], a.o[1], a.t]], PART.PAVE, concrete, inside);
+      k.face([[a.o[0], a.o[1], a.low], [b.o[0], b.o[1], b.low], [b.o[0], b.o[1], b.t], [a.o[0], a.o[1], a.t]], PART.PLAIN, concrete, inside);
       k.face([[a.o[0], a.o[1], a.t], [b.o[0], b.o[1], b.t], [b.w[0], b.w[1], b.t], [a.w[0], a.w[1], a.t]], PART.PAVE, concrete, inside);
-      k.face([[a.w[0], a.w[1], a.under], [b.w[0], b.w[1], b.under], [b.w[0], b.w[1], b.t], [a.w[0], a.w[1], a.t]], PART.PAVE, concrete, inside);
-      k.face([[a.o[0], a.o[1], a.low], [b.o[0], b.o[1], b.low], [b.w[0], b.w[1], b.under], [a.w[0], a.w[1], a.under]], PART.PAVE, concrete, inside);
+      k.face([[a.w[0], a.w[1], a.under], [b.w[0], b.w[1], b.under], [b.w[0], b.w[1], b.t], [a.w[0], a.w[1], a.t]], PART.PLAIN, concrete, inside);
+      k.face([[a.o[0], a.o[1], a.low], [b.o[0], b.o[1], b.low], [b.w[0], b.w[1], b.under], [a.w[0], a.w[1], a.under]], PART.PLAIN, concrete, inside);
     }
     for (const i of [0, P.length - 1]) {
       const e = kerbAt(i), j = i === 0 ? 1 : P.length - 2, f = kerbAt(j);
       const inside: M3 = [(e.o[0] + f.w[0]) / 2, (e.o[1] + f.w[1]) / 2, (e.t + e.under) / 2];
-      k.face([[e.o[0], e.o[1], e.low], [e.w[0], e.w[1], e.under], [e.w[0], e.w[1], e.t], [e.o[0], e.o[1], e.t]], PART.PAVE, concrete, inside);
+      k.face([[e.o[0], e.o[1], e.low], [e.w[0], e.w[1], e.under], [e.w[0], e.w[1], e.t], [e.o[0], e.o[1], e.t]], PART.PLAIN, concrete, inside);
     }
     // the railing: posts, a top rail and a foot rail, bars between
     let run_ = 0;
