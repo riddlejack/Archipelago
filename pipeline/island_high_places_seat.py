@@ -53,6 +53,11 @@ HAND = {
     # track's portal and the lower floors stand down the slope on their own walls
     81178717: {"name": "the top station", "floor": 331.0},
 }
+# the buildings modelled by hand on the ground as drawn, with their own terraces and walls, and not seated: the
+# Rudolfsturm (summit.ts: its terrace's paving at 344.6 m on its stone wall; seated at its ring's 345.7 m the apron
+# buried the terrace a metre deep, drew a grass crest over the house's lowest windows from his E4 and a stepped face
+# under the terrace, the proxy's walk of November 7)
+UNSEATED = {131561797}
 STAIR_CLEAR_M = 1.5    # the ground kept as it is round his stair's treads and landing
 SPOT_CLEAR_M = 15.0    # and round his spot: the bank, the lane's railing and the houses by his stair as they were (his where-I-stood view)
 
@@ -159,7 +164,7 @@ def seat(s, st):
     ids = [None]
     for el, p in s.houses:
         b = {**B_all.get(el["id"], {}), **HAND[el["id"]]} if el["id"] in HAND else B_all.get(el["id"])
-        if b is None or b.get("eave") is None:
+        if b is None or b.get("eave") is None or el["id"] in UNSEATED:
             continue
         B.append(b)
         ids.append(el["id"])
