@@ -361,6 +361,7 @@ function lookOf(l: WaterLook | undefined) {
     milk: new Color(l?.milk ?? 0xa9d2d0),
     lace: l?.lace?.tiles ?? ([32, 11, 3.6] as [number, number, number]),
     warp: l?.lace?.warp ?? 0.7,
+    thinRough: l?.thinRough ?? THIN_ROUGH,
   };
 }
 
@@ -1803,7 +1804,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       const across: TslNode = min(dot(sdx, sdx).add(dot(sdy, sdy)).mul(0.5), 0.09);
       // (SHORE: water a few millimetres deep lies over the sand's own grains and is no mirror: rough until a few
       // centimetres, so a swash's film seen low is a sheen, not a sheet of sky)
-      const grains: TslNode = shoreOld ? F(0) : F(THIN_ROUGH).mul(F(1).sub(smoothstep(EDGE_DEPTH, 0.03, h)));
+      const grains: TslNode = shoreOld || look.thinRough <= 0 ? F(0) : F(look.thinRough).mul(F(1).sub(smoothstep(EDGE_DEPTH, 0.03, h)));
       const a2: TslNode = clamp(F(POLISH).add(lost).add(across).add(grains), POLISH, 0.25).toVar();
 
       // ---- the mirror: mean Fresnel over the slopes inside the pixel (Bruneton's fit), the sky where the mirror points

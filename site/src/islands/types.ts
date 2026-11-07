@@ -1061,6 +1061,11 @@ export interface WaterLook {
   lace?: { tiles?: [number, number, number]; warp?: number };
   /** Water that foam lies on or has just left: what its bubbles send back, as an albedo (sRGB). Default 0xa9d2d0. */
   milk?: ColorRepresentation;
+  /** SHORE: the roughness (GGX alpha squared) of water a few millimetres deep, gone by 3 cm (surface.ts THIN_ROUGH,
+   *  the default 0.12): a swash's film over sand is a sheen, not a sheet of sky. A still lake that meets a bank, not
+   *  a beach, gives 0: there the rough edge drew its mirror's streak and lifted ray off the bank's reflection and
+   *  onto the sky, a blue hairline along every waterline (High places, November 6). */
+  thinRough?: number;
   /** The island's own slopes on the surface (a boat's wake): given the world (x, z), a node of
    *  vec3(dh/dx, dh/dz, white), white 0 to 1. The island owns its uniforms. Called once per surface pixel, in the
    *  light pass only (outside any If); the slopes join the swell's and the ripples' before the mirror, the sky,
