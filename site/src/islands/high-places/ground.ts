@@ -309,6 +309,14 @@ const RASTER_EXCESS = 1.5;
 /** THE BANK'S FACE (hallstatt-fixes, November 6): ivy, tufts and earth on a town bank up close, its grass read on the
  *  face's planes (?bankface=old: one darker tone of the meadow, its grass by plan position, as before). */
 const BANK_FACE = typeof location === 'undefined' || new URLSearchParams(location.search).get('bankface') !== 'old';
+/** THE MEADOW'S TUFTS (his review of the hallstatt-town branch, H5: "probably same thing with the grass texture", low
+ *  resolution beside the new paving). The blades' texture is fine (a 2 m tile at well under a millimetre a pixel) but
+ *  from 20 to 60 m its blades are under a pixel and grey out, and the meadow's own patches are metres across, so a lawn
+ *  read as a smooth blur between them. Within GRASS_TUFT_M of the eye the grass is now lighter and darker tuft by tuft,
+ *  a hand or two across, as a cut lawn in late April is (tried: clumps half a metre to a metre across, which read as
+ *  camouflage blotches). `?grass=old` as before. */
+const GRASS_TUFTS = typeof location === 'undefined' || new URLSearchParams(location.search).get('grass') !== 'old';
+const GRASS_TUFT_M = [45, 110] as const;
 /** THE BANK'S FACE: its ivy and earth patches fade out between these distances, metres. */
 const FACE_PATCH: [number, number] = [35, 90];
 const BANK_IVY = typeof location !== 'undefined' && new URLSearchParams(location.search).get('bankface') === 'ivy';
@@ -1416,7 +1424,17 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
         return flatRead;
       }
     : () => tex.grass(p.xz);
-  const grassD = gated(closeV.greaterThan(0).and(rockAmt.lessThan(1)).and(yardAmt.lessThan(1)).and(kindK ? roadK.lessThan(1) : true), () => mix(float(1), grassAt(), closeV.mul(0.7)), 1);
+  const grassD = gated(closeV.greaterThan(0).and(rockAmt.lessThan(1)).and(yardAmt.lessThan(1)).and(kindK ? roadK.lessThan(1) : true), () => {
+    const blades = mix(float(1), grassAt(), closeV.mul(0.7));
+    if (!GRASS_TUFTS) return blades;
+    // (THE MEADOW'S TUFTS: on the meadow's flat ground only, by the eye; a steep bank keeps its own faces' reads)
+    const tuftK = float(1).sub(smoothstep(GRASS_TUFT_M[0], GRASS_TUFT_M[1], away)).mul(smoothstep(0.8, 0.92, normalWorld.y));
+    return gated(tuftK.greaterThan(0), () => {
+      const tuft = env.n(p.xz.mul(16.0).add(17.1)), hand = env.n(p.xz.mul(37.0).add(5.3));
+      const k = mix(float(0.91), float(1.08), smoothstep(0.25, 0.75, tuft.r)).mul(mix(float(0.94), float(1.05), smoothstep(0.3, 0.7, hand.g)));
+      return blades.mul(mix(float(1), k, tuftK));
+    }, blades);
+  }, 1);
   const yardD = gated(closeV.greaterThan(0).and(yardAmt.greaterThan(0)), () => mix(float(1), tex.cobble(p.xz), closeV.mul(0.8)), 1);
   const wallD = WALL_FACE ? float(1) : gated(closeV.greaterThan(0).and(wallK.greaterThan(0)), () => mix(float(1), tex.cobble(p.zy).mul(tri.x).add(tex.cobble(p.xy).mul(tri.z)).add(tri.y), closeV.mul(0.85)), 1);
   // (with the streets' materials a street's detail is its own paving's, no longer the meadow's blades)
