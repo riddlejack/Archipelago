@@ -113,17 +113,39 @@ export const roofRow = (west: number, east: number, r: number): { y: number; s: 
  *  (a fixed share, hashed from the seat, so the dressing and the crowd agree: the dressing draws the empty seats, the
  *  crowd its people in theirs; probe-crowd.ts). ?roofstand=empty leaves every seat empty. ESTIMATED: the share (about
  *  two in three; the guests and the press at a Mass the square has filled; DSC_7159, the day after, has it empty). */
-export const ROOF_TAKEN = typeof location !== 'undefined' && new URLSearchParams(location.search).get('roofstand') === 'empty' ? 0 : 0.65;
+const ROOF_MODE = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('roofstand') : null;
+export const ROOF_TAKEN = ROOF_MODE === 'empty' ? 0 : 0.65;
+/** WHO SITS WHERE THEY SEE (bead site-1mk9, November 7; Jack, his handoff of November 6: "people being up in the
+ *  rafters here with no view"). From above the façade's north end the stand's west block read as people packed in a
+ *  trench, and it is one: a ray from each seated eye (1.15 m over its tread) to the altar (the dais's top + 1.2 m),
+ *  against the island's own buildings (sf-checks seatrays.mjs, 520 seats), found the façade's north-east corner in
+ *  the way of nearly every seat of the westmost block (82 seats; the corner in plan on the altar's line through
+ *  ROOF_SIGHT, so a seat west of that line sees the façade's flank), and the balustrade's pedestal in the way of each
+ *  other block's three westmost front seats (12). Those seats are left empty, and the westmost block whole (most of
+ *  it sees nothing: a section nobody was given); every other seat is taken at the share as before. ?roofstand=full: every seat at the share, as it was (the trench full); ?roofstand=empty: none. */
+const ROOF_SIGHT: [number, number] = [-183.1, -50.0];
+/** Whether the seat (site along, south; its row, and its place in the row from the block's west end) sees the altar. */
+export const roofSeatSees = (a: number, s: number, r: number, i: number): boolean => {
+  const [ca, cs] = ROOF_SIGHT, A = ALTAR_A;
+  // (the seat east of the altar's line through the façade's corner: the turn from the corner's way to the seat's)
+  if ((ca - A) * s - cs * (a - A) < 0) return false;
+  return !(r === 0 && i < 3);
+};
 export function roofSeats(): { a: number; s: number; y: number; taken: boolean }[] {
   const R = ROOF_STAND, out: { a: number; s: number; y: number; taken: boolean }[] = [];
   for (const [west, east] of roofBlocks()) {
     const n = Math.floor((east - west - 0.5) / R.pitch), a0 = (west + east) / 2 - ((n - 1) * R.pitch) / 2;
+    // (a block most of whose seats see nothing is left empty whole, as a section nobody was given: the westmost)
+    let seeing = 0;
+    for (let r = 0; r < R.rows; r++) for (let i = 0; i < n; i++) if (roofSeatSees(a0 + i * R.pitch, roofRow(west, east, r).s - 0.55, r, i)) seeing++;
+    const open = seeing >= 0.5 * n * R.rows;
     for (let r = 0; r < R.rows; r++) {
       const row = roofRow(west, east, r);
       for (let i = 0; i < n; i++) {
         const a = a0 + i * R.pitch;
         const h = Math.sin(a * 12.9898 + r * 78.233) * 43758.5453;
-        out.push({ a, s: row.s - 0.55, y: row.y, taken: h - Math.floor(h) < ROOF_TAKEN });
+        const sees = ROOF_MODE === 'full' || (open && roofSeatSees(a, row.s - 0.55, r, i));
+        out.push({ a, s: row.s - 0.55, y: row.y, taken: sees && h - Math.floor(h) < ROOF_TAKEN });
       }
     }
   }
