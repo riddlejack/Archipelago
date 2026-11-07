@@ -56,6 +56,9 @@ WALL_TALL_M = 3.0
 #: the town's broad steep zones (not green on the photograph) are written at most this much of a wall's face: ground.ts
 #: draws masonry only over 0.35 (a garden bank under), so a whole steep hillside is not clad in stone
 BROAD_WALL = 0.3
+#: steep or rock-ruled ground within this many metres of a house is its garden or bank, never the mountain's bare rock
+#: (eased out over 5 m more; 0: the photograph's green alone decides, as before)
+HOUSE_GARDEN_M = 10.0
 #: street widths (metres) by OSM class, for the raster
 WIDTH = {"primary": 7, "secondary": 6, "tertiary": 6, "residential": 5, "unclassified": 5, "service": 4,
          "living_street": 4, "pedestrian": 4, "footway": 2.5, "path": 2, "steps": 2, "track": 3, "cycleway": 2.5}
@@ -212,13 +215,20 @@ def bake(public: Path, log=print):
     face_town = face * ~tall                                                # the town's: masonry, or a bank where green
     face_mtn = cv2.GaussianBlur(cv2.dilate(face_mtn.astype(np.float32), np.ones((3, 3), np.uint8)), (0, 0), 1.5)
     face_town = cv2.GaussianBlur(cv2.dilate(face_town.astype(np.float32), np.ones((3, 3), np.uint8)), (0, 0), 1.0)
+    # (GARDENS BY THE HOUSES, November 7, the proxy's third walk, his E5: blue-grey rubble on the slopes beside the house
+    # left of Maria am Berg and right of the church: within HOUSE_GARDEN_M of a house the steep ground is its garden or
+    # bank whatever the steep zone it belongs to and whatever the photograph's colour under the trees' shade; the
+    # mountain's bare face and the rock rule hold only farther out. 0: as before)
+    dh = cv2.distanceTransform((built == 0).astype(np.uint8), cv2.DIST_L2, 5) * cell
+    by_house = np.clip(1 - (dh - HOUSE_GARDEN_M) / 5.0, 0, 1) if HOUSE_GARDEN_M > 0 else np.zeros_like(dh)
+    face_mtn = face_mtn * (1 - by_house)
     fabric = fabric * (1 - np.clip(face_mtn * 1.5, 0, 1) * (1 - green))
     # outside the fabric too: where the rock rule would stand (cover R, or steep with no surveyed canopy) and the
     # photograph is green, the ground is a bank (grass, scrub), not the cliff's bare skin
     cov = cv2.imread(str(d / "cover.png"), cv2.IMREAD_COLOR)[..., 2].astype(np.float64) / 255
     can = cv2.imread(str(d / "canopy.png"), cv2.IMREAD_GRAYSCALE).astype(np.float64) * 0.25
     ruled = np.maximum(np.clip((cov - 0.25) / 0.45, 0, 1), (slope > 38) * (can < 2.0))
-    planted = cv2.GaussianBlur((ruled * np.clip((green - 0.35) / 0.3, 0, 1)).astype(np.float32), (0, 0), 1.5)
+    planted = cv2.GaussianBlur((ruled * np.maximum(np.clip((green - 0.35) / 0.3, 0, 1), by_house)).astype(np.float32), (0, 0), 1.5)
     town_fab = fabric                                                       # masonry only in the town's own fabric
     fabric = np.maximum(fabric, planted * (1 - face_mtn * (1 - green)))
     # a wall's face: steep and narrow, in the fabric, not under a roof (the house's own walls stand there), and no
@@ -241,7 +251,10 @@ def bake(public: Path, log=print):
     # and the town's broad steep zones where the photograph is not green, whole: masonry (Maria am Berg's terrace)
     wall = np.maximum(wall, BROAD_WALL * face_town * np.clip(town_fab * 2 - 1, 0, 1) * (built == 0) * (1 - green))
     # (and the steps the streets and the seats made: a retaining wall's face, wherever they stand)
+    narrow_m2 = int((wall > 0.5).sum() * cell * cell)
     wall = np.maximum(wall, seat_wall * (built == 0))
+    log(f"walls: {narrow_m2} m2 from the steep narrow rule and the broad zones, {int((seat_wall * (built == 0) > 0.5).sum() * cell * cell)} m2 "
+        f"of the seats' and streets' steps, {int((wall > 0.5).sum() * cell * cell)} m2 together")
     wall = cv2.GaussianBlur(wall.astype(np.float32), (0, 0), 0.7)
     code = np.where(wall > 0.02, 128 + wall * 127, fabric * 128)
     code[water] = 0

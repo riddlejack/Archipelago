@@ -64,6 +64,11 @@ HAND = {
     131561797: {"name": "Rudolfsturm", "floor": 344.5, "frame": [-483.19, -127.97, 41.8], "cut_only": True,
                 "plan": [[0, 0], [16.4, 0], [16.4, 5.7], [26.0, 5.7], [26.0, 20.5], [6.0, 20.5], [6.0, 11.7], [0, 11.7]]},
 }
+EASE_SMOOTH = True     # the ease and the step past an apron by the footprint's distance (False: by the apron mask's, as before)
+STEP_RAMP_M = 1.5      # a step past an apron drawn as a ramp this wide (EASE_SMOOTH)
+WALL_FACE_M = 1.2      # a seat's step lower than this is not marked a wall's face (0: every step, as before)
+NEW_STEP = True        # a step face only where the seat made the step (False: wherever steep beside moved ground, as before)
+NEW_STEP_M = 0.3       # ... more than this further off its neighbour than the survey's
 CUT_ONLY = True        # HAND's `cut_only` honoured (False: terraced like any house, as before)
 STAIR_CLEAR_M = 1.5    # the ground kept as it is round his stair's treads and landing
 SPOT_CLEAR_M = 15.0    # and round his spot: the bank, the lane's railing and the houses by his stair as they were (his where-I-stood view)
@@ -244,13 +249,26 @@ def seat(s, st):
     dr = dr * s.cell
     nd = delta[ind2[0], ind2[1]]
     ease = np.clip(1 - dr / EASE_M, 0, 1)
+    if EASE_SMOOTH:
+        # (the ease by the footprint's own distance, not by the apron mask's: that mask is a staircase of whole cells,
+        # and a small difference eased off its edge drew the staircase in the ground, a zigzag of little faces along
+        # every apron whose north-facing ones went blue in the sky's light: the dashed blue-teal blotches along the
+        # E1 school's foot, the proxy's walks two and three)
+        ease = np.where(dist > APRON_M, np.clip(1 - (dist - APRON_M) / EASE_M, 0, 1), ease)
     ease = ease * ease * (3 - 2 * ease)
     soft = (~act) & (dr > 0) & (np.abs(nd) <= STEP_M) & have & ~keep & ~inside
     out = np.where(soft, g0 + nd * ease, out)
     # (a step stands over two cells, half in the first past the apron: a one-cell step lying across the grid was drawn
     # as a saw of triangles)
     half = (~act) & (dr > 0) & (dr <= 1.01 * s.cell) & (np.abs(nd) > STEP_M) & have & ~keep & ~inside
-    out = np.where(half, g0 + nd * 0.5, out)
+    if EASE_SMOOTH:
+        # (and a step past the apron as a ramp by the footprint's own distance over STEP_RAMP_M, not half a cell past the
+        # mask's staircase edge: the step then jogged a cell every few cells along a wall at a slant to the grid, and the
+        # jogs' little faces, turned from the sun, drew a dashed blue line in front of the E1 school, the proxy's third walk)
+        ramp = (~act) & (dr > 0) & (np.abs(nd) > STEP_M) & have & ~keep & ~inside & (dist > APRON_M) & (dist < APRON_M + STEP_RAMP_M)
+        out = np.where(ramp, g0 + nd * np.clip(1 - (dist - APRON_M) / STEP_RAMP_M, 0, 1), out)
+    else:
+        out = np.where(half, g0 + nd * 0.5, out)
     out = np.where((g0 >= 0.05) & (out < 0.06), np.maximum(g0, 0.06), out)
     # never under a wall's foot (buildings.bin: each wing's walls stand from 0.5 m under that wing's lowest ground) within
     # a metre and a half of it: an apron cut to the house's floor left a higher wing's foot standing over the ground,
@@ -264,7 +282,20 @@ def seat(s, st):
     up = np.zeros_like(out)
     for dy, dx in ((0, 1), (1, 0), (0, -1), (-1, 0)):
         up = np.maximum(up, np.abs(np.roll(out, (dy, dx), (0, 1)) - out))
-    wall = (up > STEP_M) & near_moved & (lab == 0) & (out >= 0.05)
+    # (THE SEATS' WALLS, November 7, the proxy's third walk: "the central slope between the houses is still stone": a
+    # wall is a step the seat made, where its ground stands more than NEW_STEP_M further off its neighbour than the
+    # survey's did; before, any ground steeper than about 22 degrees within a metre of a moved cell, so in the old town,
+    # where the aprons and their eases touch, whole slopes between the houses were marked wall and drawn in stone)
+    up0 = np.zeros_like(g0)
+    for dy, dx in ((0, 1), (1, 0), (0, -1), (-1, 0)):
+        up0 = np.maximum(up0, np.abs(np.roll(g0, (dy, dx), (0, 1)) - g0))
+    made = (up > up0 + NEW_STEP_M) if NEW_STEP else np.ones_like(up, bool)
+    wall = (up > STEP_M) & made & near_moved & (lab == 0) & (out >= 0.05)
+    # (and a stone face only on a step of WALL_FACE_M or more: a lower one, drawn over two cells, is a grass bank's slope
+    # however it is marked, and its mark only drew stone in patches where the 1 m ground happened to stand steep)
+    low = wall & (up < WALL_FACE_M)
+    log(f"seat: step faces {int(wall.sum())} m2, of them under {WALL_FACE_M} m {int(low.sum())} m2" + (" (left to the bank)" if WALL_FACE_M > 0 else ""))
+    wall = wall & ~low
     n = len(B) - 1
     seated = int(np.isfinite(F[1:]).sum())
     cut = (g0 - out)[act | (inside & ~keep)]
