@@ -19,8 +19,8 @@
 //
 // Cheap by construction: one draw a frame from a single shader (two when ripples are out: their field is drawn first
 // into a small texture, one texel per 2 CSS px of a row); at most 2 device px a CSS px; no drawing while the footer is
-// off screen or the tab hidden; the calm sea redrawn 30 times a second (it moves a few px a second), every frame only
-// while ripples run. Under reduced motion one still frame and no ripples. The canvas lies in the page and scrolls with
+// off screen or the tab hidden; the calm sea redrawn 30 times a second (it moves a few px a second), 60 while ripples
+// run; a pixel reads two rows and two strokes in each, and most leave after the first test. Under reduced motion one still frame and no ripples. The canvas lies in the page and scrolls with
 // it (nothing here reads the scroll).
 //
 // Two shapes: 'print' (under the lighthouse's art, the land given by the art's skyline, so no stroke falls under the
@@ -202,7 +202,9 @@ void main(){
     float disp = R * 0.38 * sp;
     float lineD = dr + disp;
     float width = (0.33 + 0.52 * dn) * (0.85 + 0.3 * hr.y);
-    if (abs(d - lineD) > 0.5 * sp + 1.0 + width) continue;
+    // nothing of this row's can reach: its strokes stand within 0.3 of a gap of its line (jitter and wobble), each
+    // at most half its width and half a device pixel beyond
+    if (abs(d - lineD) > 0.3 * sp + 0.5 * width * 1.8 + 0.5 / pxa) continue;
     // a ripple's crest: the row's own line drawn along it, swelling where the crest is high, so a ring reads as the
     // broken arcs an engraver draws round a dropped stone
     float crest = smoothstep(0.2, 0.7, R);
@@ -470,8 +472,9 @@ export function mountSea(canvas: HTMLCanvasElement, o: SeaOptions): () => void {
     raf = 0;
     if (!running) return;
     const t = now();
-    // the calm sea moves a few px a second: 30 frames a second carry it; ripples get every frame
-    if (t - lastDraw >= 1 / 31 || t - lastDropAt < DROP_LIFE + 0.1) {
+    // the calm sea moves a few px a second: 30 frames a second carry it; ripples 60 (on a 120 Hz screen, every other)
+    const rip = t - lastDropAt < DROP_LIFE + 0.1;
+    if (t - lastDraw >= (rip ? 1 / 61 : 1 / 31)) {
       lastDraw = t;
       draw(t);
     }
