@@ -118,7 +118,7 @@
 // out is clear of them is the trail car; every other parked car leaves as above, earlier (starts from 0.03 to 0.38,
 // all over the land cut by 0.49). At 0.49 the trail car's lamps come on (its brake lamps lit as it starts), it pulls
 // out on its own clock (ten times as fast) and then speeds up by the 2.5th power of the time since, over the cut at
-// 0.84. Its lamps draw the long exposure (descent-seam.ts: its lane lit from where it came into it down to it), and
+// 0.78, so the whole trail holds before the dark closes. Its lamps draw the long exposure (descent-seam.ts: its lane lit from where it came into it down to it), and
 // where it stood its red flare stays, as the exposure kept its brake lamps (the red bloom by the house in 20250406-013).
 // `?trail=old`: none of this (every car leaves by 0.72, the trails as before). info().leaving.trail has its numbers.
 //
@@ -234,7 +234,7 @@ const LEAVE_P = [0.03, 0.46] as const, LEAVE_R0 = 16;
  *  two stay in the car park, and where it stood its red flare stays (the long exposure kept its brake lamps as it
  *  started: the red bloom by the house in his photograph 20250406-013) */
 const LEAVE_P_TRAIL = [0.03, 0.38] as const, LEAVE_OFF_TRAIL = 0.49, LEAVE_OFF_OLD = 0.72;
-const TRAIL_P = [0.49, 0.84] as const, TRAIL_R = 10, TRAIL_POW = 2.5, CAR_PARK_FROM = 1598, STAYS = 2;
+const TRAIL_P = [0.49, 0.78] as const, TRAIL_R = 10, TRAIL_POW = 2.5, CAR_PARK_FROM = 1598, STAYS = 2;
 /** THE TRAIL CAR's red flare where it stood (`?tailglow=` for looking; 0 none) */
 const TAIL_GLOW = Number(typeof location !== 'undefined' ? new URLSearchParams(location.search).get('tailglow') ?? 1 : 1);
 /** the sound's source (SOUND): eight cars' slots and the cyclist's, two values an item (speed, heading) */

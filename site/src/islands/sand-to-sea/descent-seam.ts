@@ -26,7 +26,7 @@
 //               THE TRAIL CAR (November 7, Jack: "it was a car in that long exposure that created those lights on the
 //               trail"): with life.ts's trail car (and not `?trail=old`) the trails are one car's: its lane lit from
 //               where it came into it down to the car, white in an amber glow (his frame has no red lane), drawn as it
-//               drives down from the car park (0.49 to 0.84); no zipping cars, no heads of their own.
+//               drives down from the car park (0.49 to 0.78); no zipping cars, no heads of their own.
 //   the sea     the dusk's sea comes in over the island's own and round it out to the horizon (0.12 to 0.36);
 //               under it the island's sea (the engine's, def.ts) stays water and goes over to what stands behind
 //               it only late (0.18 to 0.34), so its crests and swash never stand above the dusk's sea and the slab's
