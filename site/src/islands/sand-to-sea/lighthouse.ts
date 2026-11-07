@@ -323,12 +323,33 @@ function flagsMaterial() {
   return m;
 }
 
+/** `?gravel=old` the garden's gravel as one mottled tone, as before (the proxy walk, night of November 6-7: "flat grey") */
+const GRAVEL_OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('gravel') === 'old';
+
+/** The garden's gravel: its tone mottled at 10 cm and 2 m, and up close the stones themselves, about 27 to the metre
+ *  (3.5 cm), each a little lighter at its crown, darker gaps between them (Worley's F2 less F1), their tones apart; where
+ *  a pixel covers more than a centimetre or so the stones fade to their mean, so nothing shimmers further off. */
 function gravelMaterial() {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.97 });
   const c = st();
   const g = mx_noise_float(vec3(c.x.mul(9), c.y.mul(9), 0.5)).mul(0.5).add(0.5);
   const b = mx_noise_float(vec3(c.x.mul(0.5), c.y.mul(0.5), 6.5)).mul(0.5).add(0.5);
-  m.colorNode = mix(color(0xa69c88), color(0xcfc5b0), g.mul(0.5).add(b.mul(0.5)));
+  const base = mix(color(0xa69c88), color(0xcfc5b0), g.mul(0.5).add(b.mul(0.5)));
+  if (GRAVEL_OLD) {
+    m.colorNode = base;
+    return m;
+  }
+  const P = 27;
+  const w = mx_worley_noise_vec2(vec3(c.x.mul(P), c.y.mul(P), 0.0));
+  const grit = mx_worley_noise_vec2(vec3(c.x.mul(P * 2.3), c.y.mul(P * 2.3), 3.0));
+  // (soft shadowed hollows where three stones meet more than lines between two: the gap widened and its contrast held
+  // down, a finer grit in it; each stone domed, its crown lit)
+  const gap = smoothstep(0.02, 0.32, w.y.sub(w.x)).mul(0.7).add(smoothstep(0.0, 0.25, grit.y.sub(grit.x)).mul(0.3));
+  const crown = smoothstep(0.9, 0.0, w.x);
+  const tone = mx_noise_float(vec3(c.x.mul(P * 0.55), c.y.mul(P * 0.55), 2.5)).mul(0.5).add(0.5);
+  const near = smoothstep(0.035, 0.014, fwidth(c.x).add(fwidth(c.y)));
+  const stones = base.mul(mix(float(0.7), float(1.03), gap)).mul(mix(float(0.84), float(1.12), crown)).mul(mix(float(0.8), float(1.18), tone));
+  m.colorNode = mix(base.mul(0.96), stones, near);
   return m;
 }
 
