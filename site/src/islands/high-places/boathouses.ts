@@ -342,6 +342,16 @@ function shoreline(g: Ground, paved: Ground, n0: number, n1: number): Shore[] {
   return out;
 }
 
+/** THE QUAY'S EDGE (the proxy's walk of Nov 7 at 14:30, his H4 view: the quay's asphalt kept the old gravel's lobed
+ *  outline, out to wherever the ground came up to its top, as far as 12 m over a boathouse's low forecourt, and met the
+ *  lawn with no kerb). Now a promenade QUAY_W wide behind the coping, its inland edge parallel to the wall, narrowed
+ *  (eased) only where the bank behind stands over the quay's top nearer than that; along that edge a concrete kerb's
+ *  face down to the ground where it is lower, a stone face up to it where it is higher, and the streets' grime along
+ *  the edge (street-mesh.ts). `?quayedge=old`: out to where the ground came up, then down into it, as before. */
+const QUAY_OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('quayedge') === 'old';
+const QUAY_W = 2.4;
+const KERB_C = col(0xa29f97);
+
 // Where the photograph shows a quay and the cover raster a lawn: the ferry's berth under the church (map northings).
 const NAMED_QUAY: [number, number][] = [[100, 133]];
 // And where his tripod photograph shows the bank as it grew, stones and ivy under the trees: left alone.
@@ -388,6 +398,13 @@ function quay(k: Kit, g: Ground, S: Shore[], stops: Rect[]): [number, number][] 
       v.reach = t;
     }
     for (let p = 0; p < 2; p++) for (let i = i0 + 1; i < i1; i++) S[i].reach = (S[i - 1].reach + 2 * S[i].reach + S[i + 1].reach) / 4;
+    if (!QUAY_OLD) {
+      // (THE QUAY'S EDGE: the promenade's width, no wider than the bank allows within three metres either side, eased)
+      const want = S.slice(i0, i1 + 1).map((v) => Math.min(QUAY_W + 0.42, v.reach));
+      const lo = want.map((_, m) => Math.min(...want.slice(Math.max(0, m - 3), m + 4)));
+      for (let p = 0; p < 4; p++) for (let m = 1; m < lo.length - 1; m++) lo[m] = Math.min(lo[m], (lo[m - 1] + 2 * lo[m] + lo[m + 1]) / 4);
+      lo.forEach((r, m) => { S[i0 + m].reach = Math.max(1.0, r); });
+    }
     const P = (j: number, out: number, y: number) => k.p(S[j].e + S[j].ne * out, S[j].n + S[j].nn * out, y);
     const N = (j: number) => k.p(S[j].ne, S[j].nn, 0).sub(o).normalize();
     const dip = (j: number) => {
@@ -414,13 +431,33 @@ function quay(k: Kit, g: Ground, S: Shore[], stops: Rect[]): [number, number][] 
       }
       // the quay behind it, out to where the ground comes up to it, then down into the ground
       const white = col(0xffffff);
-      k.quad([P(i, -0.42, t0), P(j, -0.42, t1), P(j, -S[j].reach, t1), P(i, -S[i].reach, t0)], [up, up, up, up], [[0, 0], [1, 0], [1, 1], [0, 1]], PART.PAVE, white);
-      k.quad([P(i, -S[i].reach, t0), P(j, -S[j].reach, t1), dip(j), dip(i)], [up, up, up, up], [[0, 0], [1, 0], [1, 1], [0, 1]], PART.PAVE, white);
+      if (QUAY_OLD) {
+        k.quad([P(i, -0.42, t0), P(j, -0.42, t1), P(j, -S[j].reach, t1), P(i, -S[i].reach, t0)], [up, up, up, up], [[0, 0], [1, 0], [1, 1], [0, 1]], PART.PAVE, white);
+        k.quad([P(i, -S[i].reach, t0), P(j, -S[j].reach, t1), dip(j), dip(i)], [up, up, up, up], [[0, 0], [1, 0], [1, 1], [0, 1]], PART.PAVE, white);
+        continue;
+      }
+      // (THE QUAY'S EDGE: its top, uv v the metres to the inland edge for the edge's grime; then that edge's face)
+      const ri = S[i].reach, rj = S[j].reach;
+      k.quad([P(i, -0.42, t0), P(j, -0.42, t1), P(j, -rj, t1), P(i, -ri, t0)], [up, up, up, up], [[0, ri - 0.42], [1, rj - 0.42], [1, 0], [0, 0]], PART.PAVE, white);
+      const at = (m: number, d: number): M3 => [S[m].e - S[m].ne * d, S[m].n - S[m].nn * d, 0];
+      const gi = g(...(at(i, ri + 0.15).slice(0, 2) as M2)), gj = g(...(at(j, rj + 0.15).slice(0, 2) as M2));
+      const quaySide: M3 = [(S[i].e + S[j].e) / 2 - (S[i].ne + S[j].ne) / 2 * ((ri + rj) / 2 - 0.4), (S[i].n + S[j].n) / 2 - (S[i].nn + S[j].nn) / 2 * ((ri + rj) / 2 - 0.4), (t0 + t1) / 2 - 0.1];
+      const E = (m: number, r: number, y: number): M3 => { const q = at(m, r); q[2] = y; return q; };
+      // down to the ground where it is lower (a kerb's face), up to it where it is higher (a low wall of the stone)
+      const footI = Math.min(gi, t0) - 0.25, footJ = Math.min(gj, t1) - 0.25;
+      k.habit = [0.45, 99, 0.41];
+      k.face([E(i, ri, footI), E(j, rj, footJ), E(j, rj, t1), E(i, ri, t0)], PART.PLAIN, KERB_C, quaySide);
+      if (Math.max(gi - t0, gj - t1) > 0.06) {
+        const capI = Math.max(gi, t0) + 0.04, capJ = Math.max(gj, t1) + 0.04;
+        k.face([E(i, ri, t0 - 0.02), E(j, rj, t1 - 0.02), E(j, rj, capJ), E(i, ri, capI)], PART.STONE, STONE_C, quaySide);
+        k.face([E(i, ri, capI), E(j, rj, capJ), E(j, rj + 0.35, capJ), E(i, ri + 0.35, capI)], PART.PLAIN, KERB_C, [quaySide[0], quaySide[1], Math.min(capI, capJ) - 0.4]);
+      }
+      k.habit = [0.5, 99, 0.37];
     }
     // where a run ends the wall turns in to the bank
     for (const [j, back] of [[i0, i0 + 2], [i1, i1 - 2]]) {
       const v = S[j], w = S[back];
-      const far: M2 = [v.e - v.ne * (v.reach + 0.9), v.n - v.nn * (v.reach + 0.9)];
+      const far: M2 = QUAY_OLD ? [v.e - v.ne * (v.reach + 0.9), v.n - v.nn * (v.reach + 0.9)] : [v.e - v.ne * v.reach, v.n - v.nn * v.reach];
       k.face([[v.e + v.ne * 0.1, v.n + v.nn * 0.1, -0.9], [v.e + v.ne * 0.07, v.n + v.nn * 0.07, v.top], [far[0], far[1], v.top], [far[0], far[1], -0.9]], PART.STONE, STONE_C, [w.e - w.ne * 2, w.n - w.nn * 2, 0]);
     }
   }

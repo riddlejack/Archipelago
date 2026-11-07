@@ -20,6 +20,7 @@ import { cellContrast, filteredRampPeriodic } from './town-material';
 
 /** the quay's top as the yard's gravel (before his review of the hallstatt-town branch, H4); default the road's asphalt */
 const QUAY_GRAVEL = typeof location !== 'undefined' && new URLSearchParams(location.search).get('quay') === 'gravel';
+const QUAY_EDGE_OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('quayedge') === 'old' ? 1 : 0;
 
 /** 1 upright boards, 2 shingle, 4 corrugated sheet, 5 dressed stone, 6 plain, 7 planks lying along u, 8 round
  *  timber, 10 the quay's paving, 11 glass, 12 the pebbles under the water at the wall's foot */
@@ -164,7 +165,9 @@ export function edgeMaterial(env: Env) {
   albedo = mix(albedo, stone, is(PART.STONE));
   albedo = mix(albedo, planks, is(PART.PLANK));
   albedo = mix(albedo, pile, is(PART.PILE));
-  albedo = mix(albedo, pave, is(PART.PAVE));
+  // (THE QUAY'S EDGE, boathouses.ts: the grime of the water's run along its inland edge, as the streets' own; uv v is
+  // the metres to it, 0 under `?quayedge=old`'s far quads, where it reads as before)
+  albedo = mix(albedo, QUAY_GRAVEL ? pave : pave.mul(mix(float(0.84), float(1), max(smoothstep(0.0, 0.35, m.y), float(QUAY_EDGE_OLD)))), is(PART.PAVE));
   // the waterline: everything that stands in the lake is dark and a little green for a hand or two above it
   const lap = p.y.add(env.n(p.xz.mul(2.3)).r.mul(0.14));
   const wet = float(1).sub(smoothstep(0.03, 0.3, lap));
