@@ -65,7 +65,7 @@ export interface FineTopology {
 }
 
 /** The fine topology of a 1 m grid (cut.ts THE BANKS): `y` its heights, w x h, both odd. */
-export function fineTopology(w: number, h: number, y: Float32Array, refineM = REFINE_M): FineTopology {
+export function fineTopology(w: number, h: number, y: Float32Array, refineM = REFINE_M, where?: (qi: number, qj: number) => boolean): FineTopology {
   const qw = (w - 1) / 2, qh = (h - 1) / 2;
   const refined = new Uint8Array(qw * qh), diag = new Uint8Array(qw * qh);
   const Y = (i: number, j: number) => y[j * w + i];
@@ -78,7 +78,7 @@ export function fineTopology(w: number, h: number, y: Float32Array, refineM = RE
       diag[qj * qw + qi] = ae;
       const mid = Math.max(Math.abs(Y(i + 1, j) - (A + B) / 2), Math.abs(Y(i + 1, j + 2) - (C + E) / 2),
         Math.abs(Y(i, j + 1) - (A + C) / 2), Math.abs(Y(i + 2, j + 1) - (B + E) / 2), ae ? offAE : offBC);
-      refined[qj * qw + qi] = mid > refineM ? 1 : 0;
+      refined[qj * qw + qi] = mid > refineM && (!where || where(qi, qj)) ? 1 : 0;
     }
   }
   const R = (qi: number, qj: number) => qi >= 0 && qj >= 0 && qi < qw && qj < qh && refined[qj * qw + qi] === 1;
@@ -436,7 +436,19 @@ export async function loadCut(name: CutName, q = new URLSearchParams(location.se
     const y = new Float32Array(gw * gh);
     for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) y[j * gw + i] = all[j * INLAY_STEP * f.w + i * INLAY_STEP];
     const banks = banksOn(q) && INLAY_STEP === 2 && (f.w - 1) % 2 === 0 && (f.h - 1) % 2 === 0;
-    const fine = banks ? fineTopology(f.w, f.h, all) : null;
+    // (THE TOWN'S OWN DETAIL, November 7: the whole town inlaid at 1 m drew the mountain's rough wall round it at 1 m too,
+    // 7.8 M triangles at the opening against main's 5.0 M, and as many at tier 3. A 2 m quad is refined to its 1 m samples
+    // only in the town's fabric (the light texture's blue: within reach of a house or a street, its banks and walls),
+    // where the seats' steps, the levelled streets and the houses' terraces are; the mountain keeps its 2 m quads.
+    // `?refine=all` refines everywhere, as before.)
+    const lightPx = (f.light.image as { data?: Uint8Array }).data;
+    const fabricAt = lightPx && q.get('refine') !== 'all'
+      ? (qi: number, qj: number) => {
+          for (let b = 0; b <= 2; b++) for (let a = 0; a <= 2; a++) if (lightPx[((qj * 2 + b) * f.w + qi * 2 + a) * 4 + 2] > 0) return true;
+          return false;
+        }
+      : undefined;
+    const fine = banks ? fineTopology(f.w, f.h, all, REFINE_M, fabricAt) : null;
     const sx = (f.w - 1) / f.W, sz = (f.h - 1) / f.D;
     const at = fine
       ? (x: number, z: number) => fine.at((x - x0) * sx, (z - z0) * sz)
