@@ -1157,9 +1157,7 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
         return flatRead;
       }
     : () => tex.grass(p.xz);
-  // (the blades' tile read on a bank's steep face stretched down it in streaks, the proxy's walk of 06:48 over the old
-  // town: there the face's own grass, ivy and earth carry it and the blades fade out)
-  const grassD = gated(closeV.greaterThan(0).and(rockAmt.lessThan(1)).and(yardAmt.lessThan(1)).and(kindK ? roadK.lessThan(1) : true), () => mix(float(1), grassAt(), closeV.mul(0.7).mul(WALL_STONE ? float(1) : float(1).sub(scrub.mul(0.9)))), 1);
+  const grassD = gated(closeV.greaterThan(0).and(rockAmt.lessThan(1)).and(yardAmt.lessThan(1)).and(kindK ? roadK.lessThan(1) : true), () => mix(float(1), grassAt(), closeV.mul(0.7)), 1);
   const yardD = gated(closeV.greaterThan(0).and(yardAmt.greaterThan(0)), () => mix(float(1), tex.cobble(p.xz), closeV.mul(0.8)), 1);
   const wallD = WALL_FACE ? float(1) : gated(closeV.greaterThan(0).and(wallK.greaterThan(0)), () => mix(float(1), tex.cobble(p.zy).mul(tri.x).add(tex.cobble(p.xy).mul(tri.z)).add(tri.y), closeV.mul(0.85)), 1);
   // (with the streets' materials a street's detail is its own paving's, no longer the meadow's blades)
