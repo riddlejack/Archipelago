@@ -24,7 +24,9 @@
 // stands out of the wind as a transient does, so the hooves are noticed at a level under it (the levels below,
 // measured: tools/sound/default-check.mjs, the room's ride). Its recordings come after the room's bed is made, and
 // the code that lays them with them (none of it on the way to the room's first sound).
-// Switches: ?famhooves=0 (none of it), ?famhooves=quiet (5 dB down), ?famhooves=loud (5 dB up).
+// Switches: ?famhooves=0 (none of it), ?famhooves=quiet (5 dB down: the level as first built), ?famhooves=loud (5 dB up).
+// (the proxy's walk of 9ff66332, H1) The default is 5 dB over the level first built: there they sat 6.3 LU under the
+// ride's bed and added 0.9 LU to the passage, under the wind, against his "I can't hear the horses".
 import type { CueDetail } from '../cue';
 import type { SceneEnv } from '../index';
 import type { Mix } from '../mix';
@@ -77,7 +79,7 @@ export function wyomingRiders(m: Mix, env: SceneEnv) {
   const q = env.query;
   const mode = q.get('famhooves');
   const on = mode !== '0' && q.get('family') !== '0';
-  const trim = mode === 'quiet' ? db(-5) : mode === 'loud' ? db(5) : 1;
+  const trim = mode === 'quiet' ? 1 : mode === 'loud' ? db(10) : db(5);
   let H: AudioBuffer[] = [], S: AudioBuffer[] = [];
   let tack: Bank | null = null;
   let src0: Sources | null = null, sp: SpaceM | null = null;
