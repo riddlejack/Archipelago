@@ -200,6 +200,7 @@ def seat(s, st):
     # never on a street, in the lake, or by his stair and spot
     street = st.get("street")
     keep = (g0 < 0.05) | (s.survey < 0.05)
+    lake = keep.copy()
     if street is not None:
         keep |= street > 0.5
     # (his stair: its treads and landing with STAIR_CLEAR_M to spare, and his spot in the water; the houses beside the
@@ -212,6 +213,7 @@ def seat(s, st):
         rad = int(np.ceil((half + STAIR_CLEAR_M) / s.cell)) + 1
         a0, a1, b0, b1 = max(0, r0 - rad), min(h, r0 + rad + 1), max(0, c0 - rad), min(w, c0 + rad + 1)
         keep[a0:a1, b0:b1] |= np.hypot(E[a0:a1, b0:b1] - e, N[a0:a1, b0:b1] - n_) <= half + STAIR_CLEAR_M
+    stair_keep = keep & ~lake & ~((street > 0.5) if street is not None else np.zeros_like(keep))
     # the apron's level at each cell round a house
     r = g0 - Fc
     eave = np.array([np.nan] + [b["eave"] for b in B[1:]])[owner]
@@ -220,6 +222,10 @@ def seat(s, st):
     k = np.minimum(k, np.maximum(kmax, 0))
     co = np.array([False] + [bool(b.get("cut_only")) for b in B[1:]])[owner] if CUT_ONLY else np.zeros(owner.shape, bool)
     k = np.where(co, 0, k)
+    # (a cut_only house's apron, and its ease and step back to the survey, go over the footways round it too: by the
+    # Rudolfsturm's south-west end the summit's footway, held at the survey, stood a grass hump 1.5 m over its floor
+    # against its wall to its ground-floor windows, the proxy's walk of 05:35; his stair's treads and the lake are kept)
+    keep = keep & ~(co & ~lake & ~stair_keep)
     lvl = np.where(k > 0, Fc + k * STOREY - TERRACE_UNDER, Fc)
     apron = have & (dist > 0) & (dist <= APRON_M) & ~keep
     # (a cut_only house's apron is never filled either: in front of the Rudolfsturm's terrace a fill to its floor buried
