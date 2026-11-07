@@ -23,11 +23,16 @@
 // run; a pixel reads two rows and two strokes in each, and most leave after the first test. Under reduced motion one still frame and no ripples. The canvas lies in the page and scrolls with
 // it (nothing here reads the scroll).
 //
+// The near third of the print's sea keeps the morning's weight (bold, long, paper-white strokes; options.weight 0 is the
+// first build's lighter, even sea). The lamp's group of four, when it plays, glints on the water beside the cape in
+// its amber (the footer sends 'print:flash').
+//
 // Two shapes: 'print' (under the lighthouse's art, the land given by the art's skyline, so no stroke falls under the
 // rock) and 'sliver' (the homepage's band: a strip of the near sea, the words on a calm patch of it).
 
 export interface SeaArt {
   art_css: [number, number];
+  lamp_from_bottom_centre_css?: [number, number];
   horizon_from_bottom_css: number;
   skyline_css?: number[];
   skyline_step_css?: number;
@@ -44,6 +49,12 @@ export interface SeaOptions {
   still?: boolean;
   /** the sliver: how far below the horizon its top edge is, art px (negative: the horizon is in it) */
   sliverD0?: number;
+  /** the near sea's weight: 1 (default) bold near strokes as the morning's print had them; 0 the even, lighter sea
+   *  of the first build (?sea=light) */
+  weight?: number;
+  /** the lamp's flashes glint on the water (the footer sends 'print:flash' on pointerHost when the lamp's group
+   *  starts); false for ?glint=0 */
+  glint?: boolean;
   /** told once the first frame is drawn, or that the sea can't be drawn here */
   onState?: (s: 'live' | 'failed') => void;
 }
@@ -107,13 +118,14 @@ const FIELD = `${COMMON}
 uniform vec4 uDrops[${MAX_DROPS}]; // x, z in the sea's plane; start time; strength
 uniform int uNDrops;
 uniform float uRow0;   // the first row this texture holds
+uniform float uF;      // the rings' perspective (FP on the print; flatter on the sliver, so a ring fits its 54 px)
 out vec4 o;
 void main(){
   float x = (gl_FragCoord.x - 0.5) * 2.0 + 1.0;  // CSS px
   float row = uRow0 + floor(gl_FragCoord.y);
   float d = rowD(row + 0.5);
   float X = ((x - uSize.x * 0.5) / uU) / d;
-  float Z = FP / d;
+  float Z = uF / d;
   float r = 0.0;
   float calm = 0.0;
   for (int i = 0; i < ${MAX_DROPS}; i++){
@@ -129,7 +141,8 @@ void main(){
     float env = 1.55 * exp(-age * 0.72) * smoothstep(0.0, 0.1, age) / (1.0 + 0.45 * front);
     r += q.w * env * pack * cos(k * 26.0);
     // inside the ring the water lies flatter for a moment: fewer strokes, so the ring reads against it
-    calm += min(q.w, 1.0) * exp(-age * 1.0) * smoothstep(0.0, 0.08, age) * smoothstep(0.0, -0.1, k);
+    // (the strongest ring's, not their sum: a wake of overlapping rings must not empty the water)
+    calm = max(calm, min(q.w, 1.0) * exp(-age * 1.0) * smoothstep(0.0, 0.08, age) * smoothstep(0.0, -0.1, k));
   }
   // near the horizon a ring would be finer than the rows: let it go there
   float far = smoothstep(14.0, 46.0, d);
@@ -149,6 +162,11 @@ uniform float uRowN;
 uniform float uFieldW;
 uniform vec4 uCalm;      // the words' box, CSS px (x0, y0, x1, y1); x1 < x0 for none
 uniform vec3 uPaper;
+uniform float uQuiet;    // how much a ring calms the water inside it and in its troughs (1 print, less on the sliver)
+uniform float uWeight;   // the near sea's weight (1 the morning's bold near strokes, 0 the first build's)
+uniform float uGlint;    // the lamp's flash on the water now, 0..1
+uniform float uLampX;    // the lamp, CSS px across the canvas
+uniform vec3 uLampRGB;   // its amber
 out vec4 o;
 // the land at xa: (its skyline, the highest skyline within 7 art px), art px above the art's foot
 vec2 sky(float xa){
@@ -185,6 +203,8 @@ void main(){
     fade *= mix(0.12, 1.0, smoothstep(2.0, 22.0, length(q * vec2(0.6, 1.6))));
   }
   float pxa = uU * uDpr;   // device px an art px
+  // the lamp's flash on the water: strongest beside the cape and far out, where its light lies along the sea
+  float gl = uGlint * exp(-abs(px.x - uLampX) / (0.2 * uSize.x + 80.0)) * (1.0 - 0.75 * smoothstep(0.0, 0.8, d / SEA_D));
   float v = rowV(d);
   int n = int(floor(v));
   int nb = fract(v) < 0.5 ? -1 : 1;  // a row's line strays at most 0.7 of a gap from its middle: this row and the
@@ -201,7 +221,8 @@ void main(){
     // the row's line: its place, a little jitter, the ripples' lift
     float disp = R * 0.38 * sp;
     float lineD = dr + disp;
-    float width = (0.33 + 0.52 * dn) * (0.85 + 0.3 * hr.y);
+    float nearW = uWeight * smoothstep(0.45, 1.0, dn);   // the near third, as the morning's print drew it
+    float width = (0.33 + 0.52 * dn + 0.3 * nearW) * (0.85 + 0.3 * hr.y);
     // nothing of this row's can reach: its strokes stand within 0.3 of a gap of its line (jitter and wobble), each
     // at most half its width and half a device pixel beyond
     if (abs(d - lineD) > 0.3 * sp + 0.5 * width * 1.8 + 0.5 / pxa) continue;
@@ -232,15 +253,16 @@ void main(){
                            + 0.38 * sin(Zs * 23.0 - Xs * 4.1 - uTime * 0.8 + 1.7));
     float swAmp = smoothstep(18.0, 70.0, dr);
     // the far rows thin out over the top 5 px, so the sea's edge is strokes, not a line
-    float p = mix(0.86, 0.46, sqrt(min(dn, 1.0))) * smoothstep(0.0, 5.0, dr) * mix(1.0, 0.25 + 1.05 * sw, swAmp)
-            * (1.0 - 0.9 * F2.y) * (1.0 - 0.9 * smoothstep(0.08, 0.4, -R));
+    float p = (mix(0.86, 0.46, sqrt(min(dn, 1.0))) + 0.4 * nearW) * smoothstep(0.0, 5.0, dr) * mix(1.0, 0.25 + 1.05 * sw, swAmp)
+            * (1.0 - 0.9 * uQuiet * F2.y) * (1.0 - 0.9 * uQuiet * smoothstep(0.08, 0.4, -R)) + 0.5 * gl;
     for (int k = 0; k <= 1; k++){
       float c = c0 + float(k) * cb;
       vec4 h = hash4(r, int(c));
       if (h.x > p) continue;
       float cx = (c + 0.3 + 0.4 * h.y) * cell;
       float breath = 0.5 + 0.5 * sin(uTime * (0.35 + 0.35 * h.w) + h.x * 40.0 + hr.w * 6.0);
-      float hl = cell * (0.2 + 0.24 * h.z) * (0.45 + 0.55 * breath) * (1.0 + 0.9 * max(R, 0.0)) * mix(1.0, 0.6 + 0.6 * sw, swAmp);
+      float hl = cell * (0.2 + 0.24 * h.z + 0.14 * nearW) * (0.45 + 0.55 * breath) * (1.0 + 0.9 * max(R, 0.0) + 1.2 * gl)
+               * mix(1.0, 0.6 + 0.6 * sw, swAmp);
       hl = min(hl, 0.62 * cell);
       float sx = (xr - cx) / hl;
       if (abs(sx) >= 1.0) continue;
@@ -249,11 +271,11 @@ void main(){
       float hw = 0.5 * width * taper * pxa;                // half the stroke's width, device px
       float dy = abs(d - y) * pxa;
       float cov = max(0.0, min(dy + 0.5, hw) - max(dy - 0.5, -hw));
-      acc = max(acc, cov * (0.58 + 0.34 * h.w));
+      acc = max(acc, cov * min(1.0, 0.58 + 0.34 * h.w + 0.08 * nearW + 0.3 * gl));
     }
   }
   acc *= fade;
-  o = vec4(uPaper * acc, acc);
+  o = vec4(mix(uPaper, uLampRGB, 0.55 * min(gl * 1.6, 1.0)) * acc, acc);
 }`;
 
 function compile(gl: WebGL2RenderingContext, vs: string, fs: string) {
@@ -277,9 +299,9 @@ function compile(gl: WebGL2RenderingContext, vs: string, fs: string) {
   return { prog, u };
 }
 
-function paperRGB(el: Element) {
+function inkRGB(el: Element, css = 'var(--print-paper, #fdfcfa)') {
   const probe = document.createElement('span');
-  probe.style.color = 'var(--print-paper, #fdfcfa)';
+  probe.style.color = css;
   el.appendChild(probe);
   const m = getComputedStyle(probe).color.match(/[\d.]+/g)?.map(Number) ?? [253, 252, 250];
   probe.remove();
@@ -334,7 +356,12 @@ export function mountSea(canvas: HTMLCanvasElement, o: SeaOptions): () => void {
   let row0 = 0;
   let rowN = 1;
 
-  const paper = paperRGB(canvas);
+  const paper = inkRGB(canvas);
+  const lampRGB = inkRGB(canvas, 'var(--lamp-lit, #f2a83b)');
+  const sliver = o.mode === 'sliver';
+  // a ring's perspective: the print's; on the sliver flatter, so it reads inside 54 px
+  const fRing = sliver ? 1000 : F;
+  const weight = o.weight ?? 1;
   let w = 0;
   let h = 0;
   let dpr = 1;
@@ -402,13 +429,31 @@ export function mountSea(canvas: HTMLCanvasElement, o: SeaOptions): () => void {
         slot = i;
       }
     }
-    drops.set([(cx - w / 2) / u / d, F / d, t, strength], slot * 4);
+    drops.set([(cx - w / 2) / u / d, fRing / d, t, strength], slot * 4);
     nDrops = Math.max(nDrops, slot + 1);
     lastDropAt = t;
     kick();
     return true;
   };
 
+  // the lamp's group of four (Footer.astro: 0.2 s flashes 3.3 s apart, the light's real character): each lights the
+  // water beside the cape for a moment, rising in 40 ms and going in about half a second
+  let flashAt = -1e9;
+  const FLASH_SPAN = 10.6;
+  const glintAt = (t: number) => {
+    if (o.glint === false || t < flashAt || t > flashAt + FLASH_SPAN) return 0;
+    let g = 0;
+    for (let k = 0; k < 4; k++) {
+      const x = t - flashAt - (0.1 + 3.3 * k);
+      g = Math.max(g, x < -0.04 ? 0 : x < 0 ? (x + 0.04) / 0.04 : x < 0.1 ? 1 : Math.exp(-(x - 0.1) / 0.18));
+    }
+    return g;
+  };
+  const onFlash = () => {
+    if (still()) return;
+    flashAt = now();
+    kick();
+  };
   let running = false;
   let inView = false;
   let raf = 0;
@@ -418,6 +463,7 @@ export function mountSea(canvas: HTMLCanvasElement, o: SeaOptions): () => void {
 
   const draw = (t: number) => {
     const ripples = t - lastDropAt < DROP_LIFE + 0.1;
+    const g = glintAt(t);
     gl.disable(gl.BLEND);
     if (ripples) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
@@ -433,6 +479,7 @@ export function mountSea(canvas: HTMLCanvasElement, o: SeaOptions): () => void {
       gl.uniform4fv(U.uDrops, drops);
       gl.uniform1i(U.uNDrops, nDrops);
       gl.uniform1f(U.uRow0, row0);
+      gl.uniform1f(U.uF, fRing);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     }
@@ -459,6 +506,11 @@ export function mountSea(canvas: HTMLCanvasElement, o: SeaOptions): () => void {
     if (c && c.width > 0) gl.uniform4f(U.uCalm, c.left - cr.left, c.top - cr.top, c.right - cr.left, c.bottom - cr.top);
     else gl.uniform4f(U.uCalm, 0, 0, -1, 0);
     gl.uniform3f(U.uPaper, paper[0], paper[1], paper[2]);
+    gl.uniform1f(U.uQuiet, sliver ? 0.35 : 1);
+    gl.uniform1f(U.uWeight, weight);
+    gl.uniform1f(U.uGlint, g);
+    gl.uniform1f(U.uLampX, w / 2 + (o.art.lamp_from_bottom_centre_css?.[0] ?? 0) * u);
+    gl.uniform3f(U.uLampRGB, lampRGB[0], lampRGB[1], lampRGB[2]);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -473,7 +525,7 @@ export function mountSea(canvas: HTMLCanvasElement, o: SeaOptions): () => void {
     if (!running) return;
     const t = now();
     // the calm sea moves a few px a second: 30 frames a second carry it; ripples 60 (on a 120 Hz screen, every other)
-    const rip = t - lastDropAt < DROP_LIFE + 0.1;
+    const rip = t - lastDropAt < DROP_LIFE + 0.1 || (t > flashAt && t < flashAt + FLASH_SPAN);
     if (t - lastDraw >= (rip ? 1 / 61 : 1 / 31)) {
       lastDraw = t;
       draw(t);
@@ -554,7 +606,7 @@ export function mountSea(canvas: HTMLCanvasElement, o: SeaOptions): () => void {
     }
     const tt = performance.now();
     const dist = Math.hypot(x - px0, y - py0);
-    if (!(dist >= 26)) {
+    if (!(dist >= (sliver ? 120 : 34))) {
       if (Number.isNaN(px0)) [px0, py0, pt0] = [x, y, tt];
       return;
     }
@@ -624,6 +676,7 @@ export function mountSea(canvas: HTMLCanvasElement, o: SeaOptions): () => void {
   o.pointerHost.addEventListener('pointermove', onMove, { passive: true });
   o.pointerHost.addEventListener('pointerdown', onDown, { passive: true });
   o.pointerHost.addEventListener('pointerleave', onLeave, { passive: true });
+  o.pointerHost.addEventListener('print:flash', onFlash);
 
   // the GPU let the canvas go: stop, and let the footer draw its plain horizon instead
   const lost = (e: Event) => {
@@ -647,6 +700,7 @@ export function mountSea(canvas: HTMLCanvasElement, o: SeaOptions): () => void {
     o.pointerHost.removeEventListener('pointermove', onMove);
     o.pointerHost.removeEventListener('pointerdown', onDown);
     o.pointerHost.removeEventListener('pointerleave', onLeave);
+    o.pointerHost.removeEventListener('print:flash', onFlash);
     canvas.removeEventListener('webglcontextlost', lost);
     gl.getExtension('WEBGL_lose_context')?.loseContext();
   };

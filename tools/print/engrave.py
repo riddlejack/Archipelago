@@ -324,6 +324,20 @@ def engrave_formentor(sc, photos: Path, rng: np.random.Generator):
     if sc.get('fill', True):
         has = land.any(axis=0)
         first = np.where(has, land.argmax(axis=0), h)
+        # a cleft narrower than a near-sea stroke (40 art px) between two shoulders of land reads as a hole, not as sea
+        # (the proxy's walk, November 7: the V between the far-left peak and the cape, in his red box): close the
+        # skyline over it, columns with land only, so a real channel down to the foot stays open
+        top = np.where(has, first, h).astype(np.float32)
+        height = (h - top)[None, :]
+        k = np.ones((1, 41), np.uint8)
+        closed = cv2.erode(cv2.dilate(height, k), k)[0]
+        # the fill's top a saddle, not a ruled shelf: the closing smoothed and let down 3 px, roughened, and never
+        # above or below what was there where nothing was filled
+        sm = cv2.GaussianBlur(closed[None, :], (0, 0), 7.0)[0] - 3.0
+        rough = np.convolve(np.random.default_rng(sc['seed'] + 9).normal(0, 1, w + 8), np.ones(5) / 5, 'same')[4 : 4 + w]
+        closed = np.where(closed > height[0] + 0.5, np.maximum(height[0], sm + 1.2 * rough), height[0])
+        closed = np.where(has, closed, 0)
+        first = np.where(has, h - closed, h).astype(int)
         full = (yy >= first[None, :]) | (house & (yy > hz))
         # the column fill leaves ruler-straight walls where a column's first land pixel is a step below its
         # neighbour's: round them as the mask above was rounded
