@@ -112,7 +112,35 @@ export interface TreesOptions {
    * absent): its blades, wood, handover and shade chosen as if it stood that many times nearer. KIND_DETAIL.
    */
   kindDetail?: Partial<Record<Kind, number>>;
+  /** THE PASS'S LIFT (TREE_PASS_LIFT): more detail while the scene pass is drawn at (near) full scale, given up as a
+   *  governor step shrinks it. Absent: none. */
+  passLift?: PassLift;
 }
+
+/** THE PASS'S LIFT: factors on the trees' level of detail (debug.detail, and handPx with it), their triangle budget and
+ *  how much of the way from handKeep to all of the far belt's blades, whole while the scene pass is drawn at `whole` of
+ *  the canvas's pixels or more, eased out (smoothstep) to none at `gone`. */
+export interface PassLift {
+  detail: number;
+  triangles: number;
+  keep: number;
+  whole: number;
+  gone: number;
+}
+
+/** THE PASS'S LIFT for the bend (E18, November 7; Jack's night review: "trees and brush look low quality ... Measure it
+ *  before you blame performance"). Measured at his eye line over the river bend's grove (wyoming 42.26,-13.36,173.65
+ *  h19.4 p-10.3 f31.6, his window 2000 x 1200 at 2x, tier 0): the cause was the level of detail, not load. The 600k
+ *  budget was spent (foliage 516k of the 517k left), and 362 of the 404 conifers in view drew their needles at 8 times
+ *  their size or more (max detail: 4), stacks of blobs, the cottonwoods' far sprays cut from clump tiles (grow 1.7 to
+ *  3.4 and over: blotches). The governor's tier 1 (0.75 of the pixels) took a little more (s x 0.75), but tier 0 looked
+ *  the same: the budget held it. The detail rungs that would lift it (bend.ts THE DETAIL RUNGS) are taken only with
+ *  room under 16.7 ms, which his window never has (25 ms there), so he never saw them. This is rung one's lift (1.4 on
+ *  the detail, 1.7 on the budget, all the far belt's blades) as the default while the pass is whole: +1.4 ms at his
+ *  window (25.1 to 26.5 ms median, interleaved in one page, eight rounds; the trees 636k to 1.06M triangles), against
+ *  rung two's +2.8. Whole down to tier 0's small step (0.8), mostly kept at tier 1 (0.75), gone at its small step
+ *  (0.62), as the sage's screen lift (bend.ts THE SCREEN'S LIFT). The rungs multiply on it. ?treelod=old as before. */
+export const TREE_PASS_LIFT: PassLift = { detail: 1.4, triangles: 1.7, keep: 1, whole: 0.8, gone: 0.62 };
 
 /** round seven's handover for the bend (TreesOptions.handGrow): a blade drawn 26 to 40 times its size, which at the
  *  bend's first view (2400 device px high) is about 5.6 to 3.6 px a metre, 750 to 1150 m: past the slab's far edge */
@@ -140,6 +168,8 @@ export interface TreesStats {
   draws: number;
   /** the budget's factor on every blade count this frame (1: within budget as it is) */
   g: number;
+  /** THE PASS'S LIFT this frame: the scene pass's scale it was read from and how much of the lift is in force (0..1) */
+  lift: { scale: number; w: number } | null;
   cells: number;
   pending: number;
   updateMs: number;
@@ -158,7 +188,7 @@ export interface Trees {
   /** the triangle budget (TreesOptions.triangles), which a mount may change between updates (the bend's detail rungs) */
   budget: { triangles: number };
   /** detail: a factor on every tree's size on screen as the level of detail sees it. nearest: metres from a point to the nearest tree worked out so far. */
-  debug: { detail: number; nearest(east: number, north: number): number; bladesK: number; handGrow: [number, number] | null; handPx: [number, number] | null; handKeep: number; kindDetail: Partial<Record<Kind, number>>; library(): unknown };
+  debug: { detail: number; nearest(east: number, north: number): number; bladesK: number; handGrow: [number, number] | null; handPx: [number, number] | null; handKeep: number; kindDetail: Partial<Record<Kind, number>>; passLift: PassLift | null; library(): unknown };
   /** Every draw shown (empty ones draw nothing) until the next update, so that a mount's compile makes their pipelines
    *  now and a zoom never makes one on sight (round three, builder L). */
   forCompile(): void;
@@ -389,7 +419,7 @@ export function createTrees(o: TreesOptions): Trees {
   let vCell: Cell[] = [], vOff = new Int32Array(1024), vS = new Float32Array(1024), want = new Float32Array(1024), all = new Float32Array(1024), rel = new Float32Array(1024);
   /** the trees of this selection nearest first: a key (size on screen, then the tree's number) sorted natively */
   let near1st = new Float64Array(1024);
-  const stat: TreesStats = { ready: false, trees: 0, triangles: { foliage: 0, wood: 0, tubes: 0, shade: 0, total: 0 }, draws: 0, g: 1, cells: 0, pending: 0, updateMs: 0, library: null };
+  const stat: TreesStats = { ready: false, trees: 0, triangles: { foliage: 0, wood: 0, tubes: 0, shade: 0, total: 0 }, draws: 0, g: 1, lift: null, cells: 0, pending: 0, updateMs: 0, library: null };
 
   /** forCompile: every draw shown until the next update */
   let showing = false;
@@ -409,14 +439,22 @@ export function createTrees(o: TreesOptions): Trees {
     view.copy(camera.matrixWorld).invert();
     PV.multiplyMatrices(camera.projectionMatrix, view).multiply(object.matrixWorld);
     const e = PV.elements;
-    const budget = allowed.triangles;
-    let key = hPx + '|' + debug.detail + '|' + debug.bladesK + '|' + debug.handGrow + '|' + debug.handPx + '|' + debug.handKeep + '|' + JSON.stringify(debug.kindDetail) + '|' + sunStamp + '|' + budget;
+    // THE PASS'S LIFT: read from the scene pass's height over the canvas's (a governor step shrinks the pass, not the
+    // canvas: renderer.ts sceneSize); whole where either is not known yet
+    const pl = debug.passLift;
+    const passScale = viewportHeightPx !== undefined && viewportPx > 0 ? viewportHeightPx / viewportPx : 1;
+    const lw = pl ? (() => { const u = Math.min(1, Math.max(0, (passScale - pl.gone) / Math.max(1e-6, pl.whole - pl.gone))); return u * u * (3 - 2 * u); })() : 0;
+    const liftD = pl ? Math.pow(pl.detail, lw) : 1;
+    stat.lift = pl ? { scale: Math.round(passScale * 1000) / 1000, w: Math.round(lw * 1000) / 1000 } : null;
+    const budget = Math.round(allowed.triangles * (pl ? Math.pow(pl.triangles, lw) : 1));
+    const detailNow = debug.detail * liftD;
+    let key = hPx + '|' + lw + '|' + JSON.stringify(pl) + '|' + debug.detail + '|' + debug.bladesK + '|' + debug.handGrow + '|' + debug.handPx + '|' + debug.handKeep + '|' + JSON.stringify(debug.kindDetail) + '|' + sunStamp + '|' + budget;
     for (let i = 0; i < 16; i++) key += '|' + e[i].toPrecision(9);
     if (key === lastKey && stat.pending === 0) { stat.updateMs = performance.now() - t0; return; }
     lastKey = key;
 
     const worldScale = Math.hypot(object.matrixWorld.elements[0], object.matrixWorld.elements[1], object.matrixWorld.elements[2]);
-    const pxK = 0.5 * hPx * Math.abs(camera.projectionMatrix.elements[5]) * worldScale * debug.detail;
+    const pxK = 0.5 * hPx * Math.abs(camera.projectionMatrix.elements[5]) * worldScale * detailNow;
     U.pxK.value = pxK;
     const ortho = camera.projectionMatrix.elements[15] === 1;
     for (let k = 0; k < 4; k++) {
@@ -593,7 +631,10 @@ export function createTrees(o: TreesOptions): Trees {
     // they shrink away while its clumps come in at their own size, the two areas summing to the crown's; past farAt
     // the clumps alone, thinned the same way the blades are (every prefix the whole crown) down to FEW_CLUMPS.
     const farOf = (i: number) => L.trees[vCell[i].trees[vOff[i] + P_TREE]];
-    const hg = debug.handGrow, hp = debug.handPx, hk = debug.handKeep;
+    // (the pass's lift moves handPx with the detail, as the rungs do, so the far belt keeps its late handover where it
+    // was, and takes the far belt that much of the way to all its blades)
+    const hg = debug.handGrow, hp: [number, number] | null = debug.handPx && liftD !== 1 ? [debug.handPx[0] * liftD, debug.handPx[1] * liftD] : debug.handPx;
+    const hk = debug.handKeep + (1 - debug.handKeep) * (pl ? pl.keep * lw : 0);
     // where the late handover holds (0..1, by size on screen: TreesOptions.handPx), and the share of its blades kept there
     const lateOf = (i: number): number => {
       if (!hg) return 0;
@@ -709,6 +750,8 @@ export function createTrees(o: TreesOptions): Trees {
     handKeep: o.handKeep ?? 1,
     /** a kind's factor on its size for its level of detail (TreesOptions.kindDetail): settable, for a check */
     kindDetail: { ...(o.kindDetail ?? {}) } as Partial<Record<Kind, number>>,
+    /** THE PASS'S LIFT in force (TreesOptions.passLift; null none): settable, for a same-page check */
+    passLift: (o.passLift ?? null) as PassLift | null,
     /** (a check) each library tree's kind, blade count, clump count and farAt */
     library: () => (lib ? lib.trees.map((t) => [t.params.kind, t.bladeCount, t.farCount, +t.farAt.toFixed(2)]) : null),
     nearest(east: number, north: number): number {

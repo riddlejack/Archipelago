@@ -25,8 +25,11 @@ import {
 import * as THREE from 'three/webgpu';
 import { noiseTaps, tapWhere } from './sand';
 import { pixelFoot } from '../footprint';
+import { type RockTile, bend, rockDetail } from '../rock-detail';
 
 export interface RockOptions {
+  /** the rock's detail (rock-detail.ts, E13): its tile and the governor's tier uniform; left out, none */
+  detail?: { tile: RockTile; tier: any } | null;
   /** how upright the drawn ground is (ground.ts): nothing is painted growing where it is a face, whatever the normals say */
   upright?: any;
   /** 0 where the ground about (some 8 m) is a cliff, 1 where it is gentle (ground.ts) */
@@ -73,6 +76,18 @@ const _q = typeof location === 'undefined' ? new URLSearchParams() : new URLSear
 /** Lab: `?cliffgate=old` puts the cape's sheets and the stone's plants back on the ground's normals alone, with the
  *  sheets' old band (round eight, ground.ts: the black blotches on the sea cliffs) */
 export const CLIFF_OLD = _q.get('cliffgate') === 'old';
+/** The rock's detail (E13): metres a tile at its two sizes, the RMS slope wanted at each, the hollows' darkening at
+ *  each, and its share on the stone's gentle ground. Lab: ?rdsizes=a,b ?rdslope=a,b ?rdcav=a,b ?rdgentle=k */
+const _nums = (k: string, d: [number, number]): [number, number] => {
+  const v = (_q.get(k) ?? '').split(',').map(Number);
+  return v.length === 2 && v.every(Number.isFinite) ? [v[0], v[1]] : d;
+};
+const DETAIL = {
+  sizes: _nums('rdsizes', [1.4, 6.5]),
+  slope: _nums('rdslope', [0.36, 0.3]),
+  cavity: _nums('rdcav', [0.38, 0.34]),
+  gentle: Number(_q.get('rdgentle') ?? 0),
+};
 /** `?cliffshade=old`: the stone's face colour, beds, streaks and the faces' warm bounce on the normal's own slope, as
  *  before round nine (r9-cliff: the grey smudges on the cape's faces, Jack's review of October 15); and the cape's
  *  sheets laid on the orthophoto's black shore (ground.ts) */
@@ -277,7 +292,18 @@ export function rockSurface(o: RockOptions) {
       const jointSeen = smoothstep(1.0, 3.0, float(0.9).div(footprint));
       const joint = float(1).sub(smoothstep(0.0, 0.09, bedAt).mul(smoothstep(1.0, 0.88, bedAt))).mul(open).mul(faceC).mul(jointSeen).mul(RDBG.has('nojoint') ? 0 : 1).mul(bedsK);
       const ledge = smoothstep(0.09, 0.2, bedAt).mul(smoothstep(0.34, 0.2, bedAt)).mul(open).mul(faceC).mul(jointSeen).mul(RDBG.has('nojoint') ? 0 : 1).mul(bedsK); // the lip
-      const n = normalize(N.add(slope.mul(0.85)).add(vec3(0, ledge.mul(0.5), 0)));
+      const n0 = normalize(N.add(slope.mul(0.85)).add(vec3(0, ledge.mul(0.5), 0)));
+      // The detail (E13, night of November 6-7; rock-detail.ts): the cliff set's own relief at 1.4 and 6.5 m, hex-tiled
+      // and turned, so no copy of it lines up; on the faces only (ground.ts's measure, which takes in the ledges on a
+      // cliff), where his eye found the stone smooth; the gentle stone keeps its own worn tile. It bends the normal and darkens the hollows; the ledge under him (jack-ledge.ts) wears this
+      // material too, so the faces round it now carry relief of the same kind.
+      const det = o.detail ? rockDetail({
+        p, n: N, dpx: reachX, dpy: reachY, tile: o.detail.tile, tier: o.detail.tier, salt: 5,
+        sizes: DETAIL.sizes, slope: DETAIL.slope, cavity: DETAIL.cavity,
+        // (and none under the sea, where the water hides it: the sea bed's faces were most of its cost from the orbit)
+        shows: shows.mul(mix(float(DETAIL.gentle), float(1), faceC)).mul(smoothstep(-2.5, -0.5, p.y)),
+      }) : null;
+      const n = det ? bend(n0, det.grad) : n0;
 
       // colour
       const slow = noise.solid(p, 38, 38, 0.57, 0.09).mul(0.5).add(0.5);
@@ -365,7 +391,7 @@ export function rockSurface(o: RockOptions) {
         .mul(float(1).sub(onFace.mul(0.1).mul(float(1).sub(scrubSeen))));
       // (the scrub on the ledges is the maquis' dark olive, not near black: at 0.022 it read as holes and black marks down
       // the cliff at 1:1. With the grown tile it stays as it was.)
-      const faceColor = mix(rockColor, cc0 ? vec3(0.052, 0.068, 0.034) : vec3(0.022, 0.027, 0.017), scrubDots.mul(scrubSeen));
+      const faceColor = mix(det ? rockColor.mul(det.tone) : rockColor, cc0 ? vec3(0.052, 0.068, 0.034) : vec3(0.022, 0.027, 0.017), scrubDots.mul(scrubSeen));
 
       // What grows, in the order it comes along the arc: dry grass, a thin straw sward in tussocks that knits and turns
       // olive as the ground greens; scrub, which begins as single tufts beside the dunes, is cushions across the

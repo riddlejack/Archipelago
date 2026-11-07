@@ -36,7 +36,7 @@ import { driftShadeAt, type DriftShade } from './drift-shade';
 export { BAR, COBBLE, LARGE, PEBBLE, type Lat };
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const { Fn, If, attribute, clamp, dFdx, dFdy, dot, float, floor, fract, length, max, min, mix, modelViewMatrix, normalGeometry, normalize, positionGeometry, positionLocal, property, screenSize, select, sin, smoothstep, sqrt, step, texture, uniform, varying, vec2, vec3, vec4 } = TSL as any;
+const { Fn, If, abs, attribute, cameraPosition, positionWorld, clamp, dFdx, dFdy, dot, float, floor, fract, length, max, min, mix, modelViewMatrix, normalGeometry, normalize, positionGeometry, positionLocal, property, screenSize, select, sin, smoothstep, sqrt, step, texture, uniform, varying, vec2, vec3, vec4 } = TSL as any;
 type N = any;
 
 /** bar.png (the height over the water on the bar, 1 cm a level, 255 off the bar) as a filtered texture. */
@@ -390,7 +390,7 @@ interface LogBuf { pos: number[]; nor: number[]; uvs: number[]; tone: number[]; 
  *  each ring's radius (the width kept on screen: driftWood). (site-t2l4) `rest`, given each ring's place and radius
  *  (east, north, r), gives the heights its axis rests at (null: on the ground, as before); `line` takes each ring's
  *  (east, north, axis height, r), for the pieces laid over it. Both ends are closed with end grain (`cap`). */
-function logInto(B: LogBuf, tn: number, c: [number, number], ax: [number, number], len: number, dia: number, ground: (e: number, n: number) => number, e0: number, n0: number, seed: number, rest?: (pts: [number, number, number][]) => number[] | null, line?: number[][], old = false, sides = 16): void {
+function logInto(B: LogBuf, tn: number, c: [number, number], ax: [number, number], len: number, dia: number, ground: (e: number, n: number) => number, e0: number, n0: number, seed: number, rest?: (pts: [number, number, number][]) => number[] | null, line?: number[][], old = false, sides = 16, wrap = 1, worn = false): void {
   const { pos, nor, uvs, tone, rad, idx, cap, capN } = B;
   const SEG = Math.max(6, Math.round(len / 0.6));
   // (site-t2l4, round two) 16 sides: at 10 the end grain's discs read as decagons up close (the proxy's 2.8 m look);
@@ -405,7 +405,9 @@ function logInto(B: LogBuf, tn: number, c: [number, number], ax: [number, number
     const along = (s - 0.5) * len;
     const off = bend * (1 - (2 * s - 1) ** 2);
     // the butt thicker than the top; a little swelling and pinching
-    rings.push([c[0] + ax[0] * along + side[0] * off, c[1] + ax[1] * along + side[1] * off, (dia / 2) * (1.15 - 0.45 * s) * (1 + 0.06 * Math.sin(s * 19 + seed))]);
+    // (E20) `worn`: the two end rings drawn in, the ends worn round and tapered as a river leaves them
+    const wornK = worn && (i === 0 || i === SEG) ? 0.8 : 1;
+    rings.push([c[0] + ax[0] * along + side[0] * off, c[1] + ax[1] * along + side[1] * off, (dia / 2) * (1.15 - 0.45 * s) * (1 + 0.06 * Math.sin(s * 19 + seed)) * wornK]);
   }
   const lifted = rest?.(rings) ?? null;
   const ups: number[] = [];
@@ -426,7 +428,8 @@ function logInto(B: LogBuf, tn: number, c: [number, number], ax: [number, number
       const nz = sa;
       pos.push(n + nn * r - n0, up + nz * r, e + ne * r - e0);
       nor.push(nn, nz, ne);
-      uvs.push(k / SIDES, along);
+      // (E20) `wrap`: whole tiles of the bark's noise round the log (seamless), about one each 35 cm of its girth
+      uvs.push((k / SIDES) * wrap, along);
       tone.push(tn);
       rad.push(r);
       cap.push(0);
@@ -594,6 +597,87 @@ export const DRIFT_BOUNCE = 0.3;
 export const DRIFT_SIDES = 24;
 /** The width on screen (device px) from which a log has its own shading again (driftWood's `far`). */
 export const DRIFT_FAR_PX = 4;
+/** (E20) Each piece's length, of the length back-projected from his frame. Jack, November 6: the logs were "enormous"
+ *  next to the elk and read as "chopsticks": 8.5 to 11 m long (3.5 to 4.6 times a bull elk's 2.4 m) and 0.14 to 0.16 m
+ *  across, 55 to 80 times as long as thick. Cottonwood drift on the Snake's gravel bars runs 3 to 10 m and 0.2 to 0.6 m
+ *  across; at 0.6 they are 5 to 6.7 m, two to three elk long, the pile's pieces 2.3 to 5.8 m. ?driftwood=old: as frame. */
+export const DRIFT_LEN_K = 0.6;
+/** (E20) A log at most this many times as long as it is thick (its diameter raised to its length over this): 24, a
+ *  log of 6.7 m 0.28 m across; the head's log (0.3 m) and the pile (0.45 m) are thicker already. */
+export const DRIFT_SLENDER = 24;
+
+/** (E20) Weathered cottonwood drift (Jack, November 6: the logs read as "chopsticks", they "need bark and texture"):
+ *  silver-grey wood, its bark mostly gone, with long weathering streaks and dark fissures along the grain, remnant
+ *  patches of darker furrowed bark (more of it underneath, where the gravel kept it), and a few dark knots. `uvA` is
+ *  (whole noise tiles round the log, metres along it), `mPx` the metres one pixel spans on the log: each detail goes
+ *  to its own mean as it shrinks under a couple of pixels (fissures from 6 mm a pixel, gone by 2.5 cm; the bark's
+ *  furrows 1.2 to 4 cm; knots 1 to 3 cm), and all of it where the log is shaded as its average (`far`), so the
+ *  wood's mean is the same at every distance (near round two's: 0.48 of the silver logs, 0.33 of the warm). */
+function driftBark(noise: Texture, uvA: N, nTrue: N, nWorld: N, warm: N, mPx: N, far: N): N {
+  // the drawn detail kept where the bark faces the eye: toward the silhouette the girth runs off in a pixel, the
+  // pixel quads' derivatives straddle the edge, and the fissures and furrows stepped along it as dark stair-steps
+  const facing = smoothstep(0.2, 0.5, abs(dot(normalize(cameraPosition.sub(positionWorld)), nWorld)));
+  const keep = (a: number, b: number): N => float(1).sub(smoothstep(float(a), float(b), mPx)).mul(float(1).sub(far)).mul(facing);
+  // and by the noise's own texels a pixel (512 a tile) at a sample's scale (kx round, ky along): toward a log's
+  // silhouette its girth is foreshortened many times over what its depth says, the mipmap averages the noise to its
+  // middle there, and the fissures' mid-value isoline lit up as a dark staircase along every top edge
+  const dux = length(vec2(dFdx(uvA.x), dFdy(uvA.x))), duy = length(vec2(dFdx(uvA.y), dFdy(uvA.y)));
+  const keepT = (kx: number, ky: number): N => float(1).sub(smoothstep(12, 40, max(dux.mul(kx), duy.mul(ky)).mul(512)));
+  // long weathering streaks: a tile round the log's 35 cm of girth, 8 m along it
+  const streak = texture(noise, vec2(uvA.x, uvA.y.mul(0.125))).r;
+  // fissures: the mid-value isoline of a noise stretched about 12 to 1 along the log, wavy cracks 0.5 to 2 m long and a
+  // few mm wide, drawn a pixel soft (the isoline's own screen width); about 12% of the wood in them
+  const fq = texture(noise, vec2(uvA.x.mul(2), uvA.y.mul(0.17))).g;
+  const fw = length(vec2(dFdx(fq), dFdy(fq))).add(1e-4);
+  const fiss = float(1).sub(smoothstep(float(0.018).sub(fw), float(0.018).add(fw), fq.sub(0.5).abs()));
+  const fissE = mix(float(0.12), fiss, keep(0.006, 0.025).mul(keepT(2, 0.17)));
+  // remnant bark: patches a couple of metres long, more on the underside; its furrows deeper, wider and denser
+  const bq = texture(noise, vec2(uvA.x, uvA.y.mul(0.05)).add(vec2(0.37, 0.61))).g;
+  const patch = smoothstep(0.57, 0.63, bq.sub(nTrue.z.mul(0.05)));
+  const fb = texture(noise, vec2(uvA.x.mul(3), uvA.y.mul(0.35)).add(vec2(0.5, 0.21))).r;
+  const fbw = length(vec2(dFdx(fb), dFdy(fb))).add(1e-4);
+  const furrow = float(1).sub(smoothstep(float(0.05).sub(fbw), float(0.05).add(fbw), fb.sub(0.5).abs()));
+  const furrowE = mix(float(0.33), furrow, keep(0.012, 0.04).mul(keepT(3, 0.35)));
+  // knots: one cell in a tile round and 1.3 m along, a fifth of the cells with a knot 3 to 5 cm across, longer along
+  // the log, its core dark and a darker halo where the grain bends round it
+  const g = vec2(uvA.x, uvA.y.div(1.3));
+  const cell = floor(g);
+  const h = fract(sin(dot(cell, vec2(12.9898, 78.233))).mul(43758.5453));
+  const h2 = fract(h.mul(17.31));
+  const lp = fract(g).sub(0.5).sub(vec2(h2.sub(0.5), h.sub(0.5)).mul(0.5));
+  const kd = length(vec2(lp.x.mul(0.35), lp.y.mul(1.3 * 0.55)));
+  const knot = float(1).sub(smoothstep(0.016, 0.028, kd)).mul(0.6).add(float(1).sub(smoothstep(0.03, 0.06, kd)).mul(0.25)).mul(step(0.8, h));
+  const knotE = knot.mul(keep(0.01, 0.03)).mul(float(1).sub(smoothstep(0.01, 0.03, max(dux, duy.div(1.3)))));
+  const silverBase = mix(c3([0.57, 0.55, 0.51]), c3([0.39, 0.33, 0.285]), warm);
+  const barkBase = mix(c3([0.31, 0.28, 0.25]), c3([0.25, 0.2, 0.17]), warm);
+  const streakK = mix(float(0.82).add(streak.mul(0.36)), float(1), far);
+  const silver = silverBase.mul(streakK).mul(float(1).sub(fissE.mul(0.55)));
+  const bark = barkBase.mul(mix(float(0.85).add(streak.mul(0.3)), float(1), far)).mul(float(1).sub(furrowE.mul(0.5)));
+  return mix(silver, bark, patch).mul(float(1).sub(knotE.mul(0.6)));
+}
+
+/**
+ * (site-6ya6) Where the drift wood lies, as circles (east, north, radius) for the sage's placement to keep clear: a log
+ * a row of circles along its axis, its radius and a hand more; the pile one circle over its spread. Sized as driftWood
+ * sizes them (`old`: round two's sizes, ?driftwood=old).
+ */
+export function driftClear(pieces: DriftPiece[], old: boolean): [number, number, number][] {
+  const out: [number, number, number][] = [];
+  for (const pc of pieces) {
+    const len = pc.length_m * (old ? 1 : DRIFT_LEN_K);
+    const d = old ? pc.d_m : Math.max(pc.d_m, len / DRIFT_SLENDER);
+    const [ce, cn] = pc.centre_en_up;
+    if (/pile/.test(pc.what)) {
+      out.push([ce, cn, len * 0.62]);
+      continue;
+    }
+    const al = Math.hypot(pc.axis_en[0], pc.axis_en[1]) || 1;
+    const ax = pc.axis_en[0] / al, an = pc.axis_en[1] / al;
+    const r = d / 2 + 0.12, step = Math.max(0.15, r * 0.8);
+    for (let t = -len / 2; t <= len / 2 + 1e-6; t += step) out.push([ce + ax * t, cn + an * t, r]);
+  }
+  return out;
+}
 
 export function driftWood(pieces: DriftPiece[], L: Light, ground: (e: number, n: number) => number, e0: number, n0: number, noise: Texture, avg = DRIFT_AVG): Mesh {
   const B: LogBuf = { pos: [], nor: [], uvs: [], tone: [], rad: [], idx: [], cap: [], capN: [] };
@@ -605,6 +689,11 @@ export function driftWood(pieces: DriftPiece[], L: Light, ground: (e: number, n:
   // (round two) the lab's ?driftbounce= and ?driftfar= (the width in px from which a log has its own shading again)
   const num = (k: string, d: number): number => (qs.has(k) && Number.isFinite(Number(qs.get(k))) ? Number(qs.get(k)) : d);
   const bounceK = OLD ? 0.2 : num('driftbounce', DRIFT_BOUNCE), farPx = OLD ? 4 : num('driftfar', DRIFT_FAR_PX);
+  // (E20) ?driftwood=old: round two's sizes (as back-projected from his frame) and its plain streaked grey, as before
+  const OLDWOOD = OLD || qs.get('driftwood') === 'old';
+  const lenK = OLDWOOD ? 1 : DRIFT_LEN_K;
+  // whole tiles of the bark's noise round a log of diameter d (about one each 35 cm of girth)
+  const wrapOf = (d: number): number => (OLDWOOD ? 1 : Math.max(1, Math.round((Math.PI * d) / 0.35)));
   // (site-mjek) the sides round each log (?driftshade=0: 16, as before; ?driftsides= the lab's)
   const sides = Math.max(6, Math.round(num('driftsides', qs.get('driftshade') === '0' ? 16 : DRIFT_SIDES)));
   // every log's axis, (east, north, height, radius) per ring, for its shade on the bar (drift-shade.ts)
@@ -625,6 +714,9 @@ export function driftWood(pieces: DriftPiece[], L: Light, ground: (e: number, n:
     const old = /pile|head/.test(pc.what);
     const tn = old ? 0.72 : 1;
     const n0v = pos.length / 3;
+    // (E20) its size: shortened to DRIFT_LEN_K about its centre, no more than DRIFT_SLENDER times as long as thick
+    const lenM = pc.length_m * lenK;
+    const dM = OLDWOOD ? pc.d_m : Math.max(pc.d_m, lenM / DRIFT_SLENDER);
     if (/pile/.test(pc.what)) {
       // the pile: a few pieces crossed over its middle, along and athwart its long axis
       const parts = [
@@ -642,26 +734,27 @@ export function driftWood(pieces: DriftPiece[], L: Light, ground: (e: number, n:
         const ca = Math.cos(turn);
         const sa = Math.sin(turn);
         const a2: [number, number] = [ax[0] * ca - ax[1] * sa, ax[0] * sa + ax[1] * ca];
-        const cc: [number, number] = [c[0] + ax[0] * da - ax[1] * ds, c[1] + ax[1] * da + ax[0] * ds];
+        // (E20) the pile's layout drawn in with its pieces' lengths
+        const cc: [number, number] = [c[0] + (ax[0] * da - ax[1] * ds) * lenK, c[1] + (ax[1] * da + ax[0] * ds) * lenK];
         const line: number[][] = [];
         if (OLD) logInto(B, tn * (0.85 + 0.1 * j), cc, a2, pc.length_m * lf, pc.d_m * df, (e, n) => ground(e, n) + (j > 1 ? pc.d_m * 0.5 * (j - 1) : 0), e0, n0, i * 5 + j + 0.37, undefined, line, true);
         else {
           const v0 = pos.length / 3;
-          logInto(B, tn * (0.85 + 0.1 * j), cc, a2, pc.length_m * lf, pc.d_m * df, ground, e0, n0, i * 5 + j + 0.37, j > 0 ? restOver(lines, ground) : undefined, line, false, sides);
+          logInto(B, tn * (0.85 + 0.1 * j), cc, a2, lenM * lf, dM * df, ground, e0, n0, i * 5 + j + 0.37, j > 0 ? restOver(lines, ground) : undefined, line, false, sides, wrapOf(dM * df), !OLDWOOD);
           own(v0);
           allLines.push(line);
         }
         // how far each piece's axis stands over where it would rest (for checks: the mesh's userData.rest)
         const { h } = restsUnder(lines, ground, line.map(([e, n, , r]) => [e, n, r] as [number, number, number]));
         const lift = line.map(([, , z, r], k) => z - h[k] - 0.04 * r);
-        rest.push({ piece: j + 1, len: +(pc.length_m * lf).toFixed(2), maxLift: +Math.max(...lift).toFixed(3), resting: +(lift.filter((v) => v < 0.02).length / lift.length).toFixed(2) });
+        rest.push({ piece: j + 1, len: +(lenM * lf).toFixed(2), maxLift: +Math.max(...lift).toFixed(3), resting: +(lift.filter((v) => v < 0.02).length / lift.length).toFixed(2) });
         lines.push(line);
         pileLines.push(line.map((v) => v.map((x) => +x.toFixed(3))));
       });
     } else {
       const line: number[][] = [];
       const v0 = pos.length / 3;
-      logInto(B, tn, c, ax, pc.length_m, pc.d_m, ground, e0, n0, i + 0.61, undefined, line, OLD, sides);
+      logInto(B, tn, c, ax, lenM, dM, ground, e0, n0, i + 0.61, undefined, line, OLD, sides, wrapOf(dM), !OLDWOOD);
       own(v0);
       allLines.push(line);
     }
@@ -714,7 +807,8 @@ export function driftWood(pieces: DriftPiece[], L: Light, ground: (e: number, n:
   const fine = texture(noise, vec2(uvA.x.mul(5.3), uvA.y.mul(0.9))).g;
   const wood = mix(c3([0.5, 0.48, 0.44]), c3([0.34, 0.29, 0.25]), attribute('warm', 'vec2').x);
   const grain = mix(float(0.7).add(streak.mul(0.35)).add(fine.mul(0.15)), float(0.95), far);
-  const albBark = wood.mul(grain).mul(mix(float(0.7), float(1), smoothstep(-0.6, 0.2, nReal.z)));
+  const underK = mix(float(0.7), float(1), smoothstep(-0.6, 0.2, nReal.z));
+  const albBark = OLDWOOD ? wood.mul(grain).mul(underK) : driftBark(noise, uvA, nTrue, normalize(nlC), attribute('warm', 'vec2').x, varying(depth.mul(uLens).div(screenSize.y), 'v_driftMpx'), far).mul(underK);
   // (site-t2l4) end grain: paler than the bark (his frame: the pile's "pale ends"), its rings a centimetre apart and
   // faint, its weathered rim darker; one even tone where the log is thin on screen
   const rho = length(uvA), rings = sin(rho.mul(r.mul(628))).mul(0.5).add(0.5);

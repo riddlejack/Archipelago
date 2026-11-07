@@ -59,12 +59,13 @@ import bend from './data/bend.json';
 import { AIR, AIR_BEND, AIR_RAYS, makeAir } from './air';
 import { CLOUDS, makeClouds, type Clouds, type DeckClouds } from './clouds';
 import { CUMULUS, makeCumulus, type Cumulus } from './cumulus';
-import { SAGE_CROWN, SAGE_STAND, blur, cutMaterial, driveSage, groundMaterial, latUv, latticeMesh, loadMask, loadPlace, placeTextures, sampleSheet, waterFaces, waterMaterial, type Lattice, type Light, type Place, type PlaceTextures } from './creek';
+import { SAGE_CROWN, SAGE_STAND, blur, cutMaterial, driveSage, groundMaterial, latUv, latticeMesh, loadMask, loadPlace, placeTextures, sampleSheet, TONE, waterFaces, waterMaterial, type Lattice, type Light, type Place, type PlaceTextures } from './creek';
 import { groundMap } from './earth';
 import { mountWorld, type FarWorld } from './far';
 import { makeUniforms, type GroundUniforms } from './ground';
 import { trueCut, type Rect } from './remap';
-import { createSage, placeFromField, prepareSage, warmSage, type Placement, type PreparedSage, type Raster, type Sage } from './sage';
+import { createSage, placeFromField, prepareSage, sampler, warmSage, type Placement, type PreparedSage, type Raster, type Sage } from './sage';
+import { createCarpet, type Carpet } from './grass-carpet';
 import { GRASS_MIN_PX } from './sage/lod';
 import { GRAZE0, GRAZE1 } from './sage/materials';
 import { latticeGround } from './sage/lattice-ground';
@@ -72,9 +73,11 @@ import { Terrain, loadSheets, type Coarse, type Derived, type Fine, type Sheets 
 import { makeHour, type Hour } from './sky';
 import { loadHisSky, type HisSky } from './his-sky';
 import { makeBendSky, makeValley, valleyStops, type Valley } from './valley';
-import { FAR_HAND, FAR_HAND_KEEP, FAR_HAND_PX, KIND_DETAIL, createTrees, warmTrees, type Trees } from './trees';
+import { FAR_HAND, FAR_HAND_KEEP, FAR_HAND_PX, KIND_DETAIL, TREE_PASS_LIFT, createTrees, warmTrees, type Trees } from './trees';
+import { setFlora as setTreeFlora } from './trees/materials';
+import { setFlora as setSageFlora } from './sage/palette';
 import { barOver, loadFlow, riverMaterial, riverMesh } from './river';
-import { barCobbles, driftWood, loadBarSheet, shoreHand, type DriftPiece } from './bar';
+import { barCobbles, driftClear, driftWood, loadBarSheet, shoreHand, type DriftPiece } from './bar';
 import { driftShade, type DriftShade } from './drift-shade';
 import { FADE_PX, MAX_FADE_PX, PEB_FADE, createCobbles, type Cobbles } from './cobbles';
 import { downVantage, poseVantage, type Pose, type Vantage } from './views';
@@ -135,14 +138,33 @@ export const BEND_POSE: Pose = {
  * frame's sunlit green floodplain (sRGB 106, 109, 52) over the render's straw there at his pose (166, 153, 108), the
  * bar matching between the two. Laid on the ground's colour by the bake's `meadow` mask.
  */
-const MEADOW = [0.38, 0.48, 0.23] as const;
+const MEADOW_OLD = [0.38, 0.48, 0.23] as const;
+/**
+ * (E21, bead site-npg5; Jack's night review, November 6: the flora toward his cover.) His cover's sunlit floodplain in
+ * front of the willows (wyoming-20250808-001 at 2200 px, [880,735,1070,790]) reads mean (97,110,55), brightest 40%
+ * (141,158,78): a bright yellow-green, green over red by 1.12. The island's meadow beside the bar (wyoming_146.51,
+ * -37.50,182.72 h-66.2 p-12.0 f31.6, sunlit) read mean (113,110,63), brightest 40% (131,128,84): as bright, but khaki,
+ * red over green. Per channel in linear light x (1.1, 1.41, 1.1) on the old, most of the way to his (blue kept: at
+ * his pose the far meadow is short of blue already, mean (78,81,30) against his (97,110,55)). ?flora=old
+ * MEADOW_OLD, as before. The ground, the grass carpet and the tufts all take it from here.
+ */
+const MEADOW_NEW = [0.42, 0.68, 0.25] as const;
+const MEADOW: [number, number, number] = [...MEADOW_NEW];
 /**
  * The same on the tufts of grass that stand on the meadow (sage, SageOptions.grassTint; their seed heads keep their
  * straw), 1.3 times the ground's: a sunlit blade over the meadow's mean, which has its shade and soil in it. Drawn
  * straw over the meadow's green, the tufts a few metres from the eye stood out from it as a pale ring that ended
  * where they were thinned away (Jack, October 29: grass drew only in a ring close around the viewer).
  */
-const MEADOW_TUFT = [MEADOW[0] * 1.3, MEADOW[1] * 1.3, MEADOW[2] * 1.3] as const;
+const MEADOW_TUFT: [number, number, number] = [MEADOW[0] * 1.3, MEADOW[1] * 1.3, MEADOW[2] * 1.3];
+/** THE FLORA (E21): his cover's colours on the meadow (MEADOW), the sage's leaves (sage/palette.ts) and the trees
+ *  (trees/materials.ts), or with ?flora=old all as before. Set before anything is built. */
+function setFlora(old: boolean): void {
+  const m = old ? MEADOW_OLD : MEADOW_NEW;
+  for (let i = 0; i < 3; i++) { MEADOW[i] = m[i]; MEADOW_TUFT[i] = m[i] * 1.3; }
+  setSageFlora(old);
+  setTreeFlora(old);
+}
 
 /**
  * The sage's far cards' cut where the sight line grazes the ground, as a factor on its 1.5 device px a metre (sage/
@@ -412,6 +434,7 @@ export interface BendDeps {
 
 export function makeBendDef(search: string, deps: BendDeps): IslandDef {
   const q = new URLSearchParams(search);
+  setFlora(q.get('flora') === 'old');
   const num = (k: string, d: number): number => {
     const v = q.get(k);
     return v !== null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : d;
@@ -429,8 +452,13 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
   // cross-faded in where the island hands over to his photograph (the Enter, below; the room's opening move,
   // _wyoming-room.ts, through __wyoming.hisSky). ?skyfade=0 the plain hand-overs (no his sky at all); ?bendsky=his his
   // sky on the whole island instead of the cumulus (to compare: no cumulus drawn, no cloud shadows)
+  // E19 (Jack's night review, November 6: "I like the MySky replacement version more. I really do"): HIS SKY IS THE
+  // ISLAND'S DEFAULT now, with the high layer over the extension (his-sky.ts). ?bendsky=cumulus the 8 August cumulus as
+  // before (with the hand-overs' cross-fades). The room keeps the cumulus (_wyoming-room.ts sets bendsky=cumulus: its
+  // arrival films were recorded with it). Until the Wyoming intro is recorded again, its film (the cumulus) hands over
+  // to his sky inside the film's own 0.5 s dissolve.
   const skyFade = q.get('skyfade') !== '0';
-  const bendHis = q.get('bendsky') === 'his';
+  const bendHis = q.get('bendsky') !== 'cumulus' && !(q.get('skyfade') === '0' && !q.has('bendsky'));
   let hisSky: HisSky | null = null;
   let hisP: Promise<HisSky | null> | null = null;
   const dome = q.get('dome') !== '0';
@@ -468,6 +496,10 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
   let cobbles: Cobbles | null = null;
   const stonesArg = q.get('stones3d');
   let placement: Placement | null = null;
+  /** the drift wood's shade (drift-shade.ts), for the grass carpet's blades in it (site-3mi0) */
+  let driftShadeMade: DriftShade | null = null;
+  /** where the grass carpet stands, 0..1, on the CPU (the bake's meadow and grass, none on gravel, a trail's tread, wet) */
+  let carpetDensity: ((e: number, n: number) => number) | null = null;
   // the sage's library, placement, cells and far blocks, made ready in workers beside the ground (sage/prepare.ts)
   let prep: PreparedSage | null = null;
   // the river's ripples' clock (river.ts), set each frame
@@ -498,7 +530,12 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
   // Jack at his camera (touches/photographer.ts), when he is on the island: the sage keeps clear of his feet, placed
   // from his spot (PLACES' feet) before the plants are prepared in workers, so nothing grows through his shins
   const jackSpot = photographerOn(q, 'wyoming') ? spotOf('wyoming', descent) : null;
-  const jackClear: [number, number, number][] | undefined = jackSpot ? [[jackSpot.z + cut.e0, jackSpot.x + cut.n0, 0.6]] : undefined;
+  const jackClear0: [number, number, number][] = jackSpot ? [[jackSpot.z + cut.e0, jackSpot.x + cut.n0, 0.6]] : [];
+  // (site-6ya6) and the drift wood's footprint: no tuft or shrub grows up through a log (bar.ts driftClear); ?logclear=0 as before
+  const driftPieces = (bend as { bar?: { drift?: DriftPiece[] } }).bar?.drift;
+  const wantsOldWood = q.get('drift') === 'old' || q.get('driftwood') === 'old';
+  const logClear = driftPieces && q.get('drift') !== '0' && q.get('logclear') !== '0' ? driftClear(driftPieces, wantsOldWood) : [];
+  const jackClear: [number, number, number][] | undefined = jackClear0.length || logClear.length ? [...jackClear0, ...logClear] : undefined;
   // The island's own flight (descent-path.ts): since round ten the short way from the eye, over what stands in the
   // way, and down onto the tripod (Jack, October 16: round seven's, out over the river and back along his line of
   // sight, was too harsh; ?wyenter=old flies it). ?descentpath=engine flies the engine's straight flight, which
@@ -627,7 +664,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       const sheetsP = loadSheets(deps.sheetsBase);
       // his sky's two files fetched beside the sheets (the default only needs it at a hand-over; ?skyfade=0 none)
       if (rays && useCumulus && (skyFade || bendHis)) {
-        hisP = loadHisSky(base).catch((e) => {
+        hisP = loadHisSky(base, { highCover: q.get('hisup') === '0' ? 0 : q.has('hisupcover') ? num('hisupcover', 0.62) : undefined, wind: [bend.wind.at_1608.toward_enu[0], bend.wind.at_1608.toward_enu[1]] }).catch((e) => {
           console.warn('wyoming his sky: not loaded, the hand-overs are plain', e);
           return null;
         });
@@ -758,6 +795,10 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       });
       const geo = LAT.geo as [number, number, number, number, number, number];
       const R = (data: ArrayLike<number>, scale = 255): Raster => ({ data, width: LAT.width, height: LAT.height, scale, geo });
+      {
+        const sMeadow = sampler(R(pl.meadow)), sGrass = sampler(R(pl.masks.grass)), sGravel = sampler(R(pl.masks.gravel)), sTrack = sampler(R(pl.masks.tracks)), sWet = sampler(R(pl.masks.wet));
+        carpetDensity = (e, n) => Math.min(1, Math.max(sMeadow(e, n), sGrass(e, n) * 0.75) / 0.4) * (sGravel(e, n) > 0.55 ? 0 : 1) * (sTrack(e, n) > 0.7 ? 0 : 1) * (sWet(e, n) > 0.65 ? 0 : 1);
+      }
       if (q.get('sage') !== '0') {
         const t0p = performance.now();
         const bounds: [number, number, number, number] = [rect.west + 0.6, rect.south + 0.6, rect.east - 0.6, rect.north - 0.6];
@@ -772,13 +813,29 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       await yieldMain();
       const group = new Group();
       group.name = 'wyoming bend';
-      const gm = groundMaterial(w.textures.noise, tex, light, cut.e0, cut.n0, { near: nearOn, map: gmap, lat: LAT });
+      // (E16) the open ground lit from the bed's slope over 4 m (creek.ts THE WIDE SLOPE); ?groundslope=1m as before;
+      // the pixel's footprint from the sight line, not the facets (creek.ts THE FOOTPRINT); ?groundfoot=screen as before
+      const gm = groundMaterial(w.textures.noise, tex, light, cut.e0, cut.n0, { near: nearOn, map: gmap, lat: LAT, wide: q.get('groundslope') === '1m' ? 0 : num('groundwide', 4), foot: q.get('groundfoot') === 'screen' ? 'screen' : 'sight' });
       gm.name = 'wyoming bend ground';
       // the floodplain's meadow green, as his frame has it behind the bar (MEADOW; the bake's meadow mask)
       if (q.get('meadow') !== '0') {
         const pEN = vec3(positionLocal.z.add(cut.e0), positionLocal.x.add(cut.n0), positionLocal.y).toVarying('wyBendP').xy;
         const share = texture(tex.b, latUv(pEN, LAT)).b;
         gm.colorNode = (gm.colorNode as N).mul(mix(vec3(1, 1, 1), vec3(MEADOW[0], MEADOW[1], MEADOW[2]), share));
+        // THE SWARD'S GRAIN (E17: "Grass doesn't really look like grass"; the meadow under the cottonwoods was flat
+        // green paint past the near earth's few metres). Its tussocks, darker hollows and paler tops at a third of a
+        // metre to a few metres, from the noise tile at three turned scales, by the meadow's share: the tile's own mips
+        // average it to nothing where it is under a pixel, so the far meadow keeps its colour and nothing sparkles.
+        // ?swardgrain=0 the plain green as before
+        if (q.get('swardgrain') !== '0') {
+          const nz = w.textures.noise;
+          const a1 = texture(nz, pEN.div(2.3).add(vec2(0.41, 0.13)));
+          const a2 = texture(nz, vec2(pEN.x.mul(0.83).add(pEN.y.mul(0.56)), pEN.y.mul(0.83).sub(pEN.x.mul(0.56))).div(0.9).add(vec2(0.07, 0.59)));
+          const a3 = texture(nz, vec2(pEN.x.mul(0.6).sub(pEN.y.mul(0.8)), pEN.y.mul(0.6).add(pEN.x.mul(0.8))).div(7.3).add(vec2(0.77, 0.37)));
+          const g = a1.r.sub(0.5).mul(0.55).add(a2.g.sub(0.5).mul(0.5)).add(a3.b.sub(0.5).mul(0.45));
+          const amt = smoothstep(0.05, 0.5, share).mul(num('swardgrain', 0.7));
+          gm.colorNode = (gm.colorNode as N).mul(float(1).add(g.mul(amt))).mul(mix(vec3(1, 1, 1), vec3(1.06, 1.03, 0.86), clamp(g.mul(2.5), 0, 1).mul(amt)));
+        }
       }
       // the bar: river cobble grown stone by stone from its lie and its height over the water (bar.ts, round three,
       // builder W2); &bar=mottle builder W's mottled paint (river.ts barOver), &bar=paint the ground's own
@@ -794,6 +851,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       if (driftMesh && barHand && q.get('driftshade') !== '0') {
         const lines = driftMesh.userData.allLines as number[][][];
         const ds = (driftShadeOn = lines.length ? driftShade(lines, [sd.z, sd.x, sd.y], (e, n) => H1(e, n)) : null);
+        driftShadeMade = ds;
         if (ds) {
           ctx.onDispose(() => ds.tex.dispose());
           timings['drift shade ms'] = ds.ms;
@@ -859,6 +917,8 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
           // (the sage's shade on the stones, as placed, for this sun)
           plants: q.get('stonePlants') === '0' ? null : { sun: [ctx.sunDirection.z, ctx.sunDirection.x, ctx.sunDirection.y], shrubs: placement },
           drift: driftShadeOn,
+          // (E23) the frame's tile scans kept to the bar and, under the room's narrow lens, to the ground in view (cobbles.ts span)
+          scan: q.get('stonescan') === 'old' ? 'old' : null,
         }));
         ctx.onDispose(() => c.dispose());
         parts.push(...c.meshes);
@@ -1053,7 +1113,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         // where they thin out the meadow beyond is their colour (Jack, October 29: grass drew only in a ring close around the viewer); ?grassTint=0 the straw tufts as before
         const Tm = T;
         const meadowTint = Tm && q.get('meadow') !== '0' && q.get('grassTint') !== '0' ? { share: (en: N): N => texture(Tm.b, latUv(en, LAT)).level(0).b, colour: MEADOW_TUFT } : undefined;
-        sage = createSage({ heightAt: H, placement, look: 'a', wind: WIND, sun: toSun, bounds, minPx: sagePx, grassPx: q.has('grassPx') ? num('grassPx', VIEW.grassPx) : q.has('sagePx') ? undefined : VIEW.grassPx, triangles: tris, groundShade: true, ground: shadeGround, prepared: prep ?? undefined, grassTint: meadowTint, grassWhole: q.has('grassWhole') ? num('grassWhole', 0.4) : undefined, grassReach });
+        sage = createSage({ heightAt: H, placement, look: 'a', wind: WIND, sun: toSun, bounds, minPx: sagePx, grassPx: q.has('grassPx') ? num('grassPx', VIEW.grassPx) : q.has('sagePx') ? undefined : VIEW.grassPx, triangles: tris, groundShade: true, ground: shadeGround, prepared: prep ?? undefined, grassTint: meadowTint, grassWhole: q.has('grassWhole') ? num('grassWhole', 0.4) : undefined, grassReach, drift: q.get('drifttufts') === '0' ? null : driftShadeMade });
         ctx.hold(sage.ready);
         sage.uniforms.grazeK.value = num('graze', GRAZE_BEND);
         sage.object.rotation.y = -Math.PI / 2;
@@ -1067,6 +1127,24 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
           ctx.world.remove(s.object);
           s.dispose();
         });
+      }
+      // THE GRASS CARPET (E16/E17, grass-carpet.ts): a sward of blades about the eye wherever the meadow or the grass
+      // is, under the plants' shade; ?carpet=0 none, as before
+      let carpet: Carpet | null = null;
+      if (T && carpetDensity && q.get('carpet') !== '0' && q.get('sage') !== '0') {
+        const toward = ((WIND.fromDeg + 180) * Math.PI) / 180;
+        carpet = createCarpet({
+          T, lat: LAT, L: light, noise: world!.textures.noise, e0: cut.e0, n0: cut.n0, heightAt: H, drift: driftShadeMade,
+          density: carpetDensity,
+          meadow: q.get('meadow') === '0' ? [1, 1, 1] : MEADOW, straw: TONE.straw, strawGreen: TONE.strawGreen,
+          wind: { east: Math.sin(toward), north: Math.cos(toward), speed: WIND.speed },
+          reach: q.has('carpetreach') ? num('carpetreach', 100) : undefined,
+          k: q.has('carpetk') ? num('carpetk', 1) : undefined,
+          debug: q.get('carpetdbg') === '1',
+        });
+        ctx.world.add(carpet.object);
+        const c = carpet;
+        ctx.onDispose(() => { ctx.world.remove(c.object); c.dispose(); });
       }
       Us.sageOn.value = sage ? 1 : 0;
       Us.sageCut.value = sagePx;
@@ -1125,7 +1203,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
           list.push({ east: e, north: n, class: tb[k + 6], height: Math.max(1.5, tb[k + 3]), radius: tb[k + 4], up: tb[k + 2], yawDeg: ((k * 0.618034) % 1) * 360 });
         }
         timings['trees placed'] = list.length;
-        trees = createTrees({ heightAt: H, density: () => 0, wind: WIND, sun: toSun, bounds: [rect.west, rect.south, rect.east, rect.north], place: list, triangles: q.has('treeTris') || !maxed ? num('treeTris', VIEW.treeTris) : MAX_PLANT_TRIS, handGrow: q.get('fartrees') === 'old' ? undefined : FAR_HAND, handPx: q.get('fartrees') === 'all' ? undefined : FAR_HAND_PX, handKeep: q.has('handKeep') || !maxed ? num('handKeep', FAR_HAND_KEEP) : 1, kindDetail: maxed ? undefined : { willow: num('willowDetail', KIND_DETAIL.willow ?? 1), cottonwood: num('cottonwoodDetail', KIND_DETAIL.cottonwood ?? 1) }, ground: shadeGround });
+        trees = createTrees({ heightAt: H, density: () => 0, wind: WIND, sun: toSun, bounds: [rect.west, rect.south, rect.east, rect.north], place: list, triangles: q.has('treeTris') || !maxed ? num('treeTris', VIEW.treeTris) : MAX_PLANT_TRIS, handGrow: q.get('fartrees') === 'old' ? undefined : FAR_HAND, handPx: q.get('fartrees') === 'all' ? undefined : FAR_HAND_PX, handKeep: q.has('handKeep') || !maxed ? num('handKeep', FAR_HAND_KEEP) : 1, kindDetail: maxed ? undefined : { willow: num('willowDetail', KIND_DETAIL.willow ?? 1), cottonwood: num('cottonwoodDetail', KIND_DETAIL.cottonwood ?? 1) }, passLift: maxed || q.get('treelod') === 'old' ? undefined : TREE_PASS_LIFT, ground: shadeGround });
         if (maxed) {
           trees.debug.detail = MAX_PLANTS;
           ctx.lifted(`wyoming trees: chosen as if the picture were ${MAX_PLANTS}x as tall, every blade the far belt asks kept, within ${MAX_PLANT_TRIS / 1e6}M triangles (was 1x, ${FAR_HAND_KEEP} of the far belt's blades, within ${VIEW.treeTris / 1e3}k)`);
@@ -1325,6 +1403,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         }
         if (drive) drive.frame(dt, frozen ?? t);
         if (trees) trees.update(dt, frozen ?? t, camera, sceneSize(ctx.renderer, drawn).y);
+        if (carpet) carpet.update(camera, Us.pxPerRad.value, Math.min(1, sceneSize(ctx.renderer, drawn).y / Math.max(1, ctx.renderer.getDrawingBufferSize(canvasPx).y)), frozen ?? t);
         if (stones && !ctx.governor.floor) stones.update(camera);
         sky.visible = wantSky;
         if (wantSky) {
@@ -1386,6 +1465,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       (window as unknown as { __wyoming?: unknown }).__wyoming = {
         sage,
         trees,
+        carpet,
         camera,
         timings,
         load: loadLog,
@@ -1404,6 +1484,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
           sage: sage ? { ...sage.stats(), library: undefined } : null,
           selection: drive ? drive.stats() : null,
           trees: trees ? { ...trees.stats(), library: undefined } : null,
+          carpet: carpet ? carpet.stats() : null,
           stones: stones ? stones.stats() : null,
           rung: { level: ctx.governor.detail, lift: rungNow ? rungNow() : null, screenLift, trees: trees ? { detail: trees.debug.detail, triangles: trees.budget.triangles, handKeep: trees.debug.handKeep } : null, sage: sage ? { detail: sage.debug.detail, triangles: sage.budget.triangles } : null },
           timings,

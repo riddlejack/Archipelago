@@ -11,6 +11,7 @@ import {
 } from 'three/tsl';
 import { type CapeSheets, capeDaylight, capeInside, capeSurface } from './cape-ground';
 import { ANISO, FP_OLD } from '../footprint';
+import type { RockTile } from '../rock-detail';
 import { CLIFF2_OLD, CLIFF_OLD, CLIFF_SHADE_OLD, rockSurface } from './rock';
 import { type RippleDirections, SAND_BOUNCE, SAND_SKY_SHARE, SHEEN, noiseTaps, rippleDirectionSheet, sandSurface } from './sand';
 
@@ -81,6 +82,11 @@ export interface GroundOptions {
   /** the cape's shading from its own 0.5 m relief (relief-shade.ts): the sun's light and the sky's kept, 1 off the
    *  detail window; left out (?relshade=0, ?relief=0), nothing is read */
   relShade?: { sun: any; sky: any } | null;
+  /** how upright the drawn ground is, from the cape's detail window's own heights (drawn-up.ts); left out, the normal
+   *  sheet's reading everywhere */
+  drawnUp?: { up: any; k: any } | null;
+  /** the rock's detail tile and the governor's tier for it (rock-detail.ts; E13); left out, none */
+  rockDetail?: { tile: RockTile; tier: any } | null;
 }
 
 /**
@@ -128,6 +134,16 @@ const _ff = (_gq.get('facefill') ?? '').split(',').map(Number);
  *  (the warm light a face turned from the sun takes back, a share of its colour), ?faceskykeep= (the sky's share kept
  *  there), ?facefillto= (the incidence it is gone by), ?faceflat= (the share of the sun's light on a ramp), ?faceflatto=
  *  (the incidence the ramp is whole by); ?gdbg=ndl (the sun's incidence, red lit, green turned away), ?gdbg=fshade */
+/** Night of November 6 (E12, Jack: "the ground textures have the clear kind of hexagons"): how upright the ground is
+ *  was the steeper of the mesh's normal and the drawn triangle's own (round eight), and the triangle's is one value
+ *  over each triangle, so on the cape's middling slopes (35 to 55 degrees) the cape's sheets came and went triangle by
+ *  triangle and drew the mesh's triangulation as a patchwork of pale and dark diamonds. Now the second reading is the
+ *  drawn ground's own normal a metre across: on the cape's detail window, the window's heights (drawn-up.ts), which
+ *  know the lighthouse's seated terraces; elsewhere the half-metre sheet's normal read a size down. Both are smooth
+ *  across the triangles. `?capegate=old` the triangles' reading, as before; `?capegate=sheet` the sheet's alone (E12's
+ *  first fix, which called a levelled terrace under the precinct's stair a face: E14's view). */
+const CAPE_GATE = _gq.get('capegate');
+const CAPE_GATE_OLD = CAPE_GATE === 'old';
 const FACE_FILL_OLD = CLIFF2_OLD || _gq.get('facefill') === 'old';
 const FACE_FILL: [number, number, number] = _ff.length === 3 && _ff.every(Number.isFinite) ? (_ff as [number, number, number]) : [0.22, 0.2, 0.165];
 const FACE_SKY_KEEP = Number(_gq.get('faceskykeep') ?? 0.7);
@@ -193,7 +209,13 @@ export function createGroundMaterial(o: GroundOptions) {
   // size, and there the orthophoto is the aerial photograph's own shade and its bushes' dark crowns, which drew
   // near-black blotches round every plant standing on a ledge. (?cliffgate=old: as before)
   const facet = normalize(cross(dFdx(p), dFdy(p)));
-  const upright = min(normalWorldGeometry.y, abs(facet.y));
+  // (E12: the sheet's normal a size down, smooth across the triangles; ?capegate=old the triangle's own, which steps)
+  const sheetUp = normalize(texture(sheet(o.normal), uvS).bias(float(1)).xyz.mul(2).sub(1)).y;
+  // (the window's reading only where the two disagree, which is where the terraces were seated: elsewhere they are the
+  // same ground, and the sheet's is the smoother of the two)
+  const drawnUp = o.drawnUp && CAPE_GATE !== 'sheet'
+    ? mix(sheetUp, o.drawnUp.up, o.drawnUp.k.mul(smoothstep(0.1, 0.25, abs(o.drawnUp.up.sub(sheetUp))))) : sheetUp;
+  const upright = CAPE_GATE_OLD ? min(normalWorldGeometry.y, abs(facet.y)) : min(normalWorldGeometry.y, drawnUp);
   // the ground's slope over about 8 m (the half-metre sheet's normal read four sizes down): a ledge on a cliff is
   // steep ground at that size, a slope on the cape's tops is not
   const broadK = smoothstep(0.7, 0.85, normalize(texture(sheet(o.normal), uvS).level(float(4)).xyz.mul(2).sub(1)).y);
@@ -212,7 +234,7 @@ export function createGroundMaterial(o: GroundOptions) {
   // own weight (aux.b) steps where the measured ground begins, which would draw a ruled edge down a cliff.
   const limestone = smoothstep(o.capeFromX - 330, o.capeFromX + 60, xs.add(turn));
   const rock = rockSurface({
-    tile: o.rockTile, tone: o.rockTone, noise: o.noise, macroNormal, limestone, upright: CLIFF_OLD ? undefined : upright, broad: CLIFF_OLD ? undefined : broadK, vegetation: M.g, green, damp, dusting, grain, sunDir: o.sunDir, stone: o.stone,
+    tile: o.rockTile, tone: o.rockTone, noise: o.noise, macroNormal, limestone, detail: o.rockDetail ?? null, upright: CLIFF_OLD ? undefined : upright, broad: CLIFF_OLD ? undefined : broadK, vegetation: M.g, green, damp, dusting, grain, sunDir: o.sunDir, stone: o.stone,
     // (the faces' streaks gather where the relief takes the sky away: its gullies, where the water runs)
     gully: o.relShade ? saturate(float(1).sub(o.relShade.sky).mul(2.5)) : undefined,
     shows: float(1).sub(sandK).mul(float(1).sub(capeK)), // (under the cape's own ground the stone is not worked out at all)
@@ -324,7 +346,7 @@ export function createGroundMaterial(o: GroundOptions) {
   if (GDBG && !GSET.has('grey') && !GSET.has('flatn') && !GSET.has('facetn')) {
     const v: any = GDBG === 'albedo' ? color : GDBG === 'capek' ? vec3(capeK) : GDBG === 'ao' ? vec3(m.aoNode as any)
       : GDBG === 'rock' ? rock.color : GDBG === 'cape' ? (cape ? cape.color : vec3(1, 0, 1)) : GDBG === 'term' ? vec3(terminator)
-      : GDBG === 'kept' ? vec3(kept) : GDBG === 'up' ? vec3(upright) : GDBG === 'nyf' ? vec3(abs(facet.y)) : GDBG === 'ny' ? vec3(normalWorldGeometry.y)
+      : GDBG === 'kept' ? vec3(kept) : GDBG === 'up' ? vec3(upright) : GDBG === 'nyf' ? vec3(abs(facet.y)) : GDBG === 'dup' ? vec3(drawnUp) : GDBG === 'dupk' ? vec3(o.drawnUp ? o.drawnUp.k : float(0)) : GDBG === 'ny' ? vec3(normalWorldGeometry.y)
       : GDBG === 'nys' ? vec3(normalWorld.y) : GDBG === 'macro' ? vec3(macroNormal.y) : GDBG === 'emis' ? (m.emissiveNode as any)
       : GDBG === 'sandk' ? vec3(sandK) : GDBG === 'wet' ? vec3(wet) : GDBG === 'kerb' ? vec3(kerb) : GDBG === 'road' ? vec3(road)
       : GDBG === 'dusting' ? vec3(dusting) : GDBG === 'mixc' ? rockColor : GDBG === 'face' ? vec3(rock.face) : GDBG === 'ndl' ? vec3(saturate(dot(normal, sand.uniforms.sun)), saturate(dot(normal, sand.uniforms.sun).negate()), 0)

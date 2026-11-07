@@ -423,6 +423,9 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   // room's mount: from above at the room's 100 px a metre every tuft was handed to the far level and not drawn, and the
   // room's ground is kept as he approved it that day. ?grassReach=1 draws them.
   if (!sp.has('grassReach')) sp.set('grassReach', '0');
+  // (E19, November 7) the island draws his sky by default now (islands/wyoming/bend.ts); the room keeps the 8 August
+  // cumulus with its hand-over's cross-fade, as its arrival films were recorded. ?bendsky=his the island's way.
+  if (!sp.has('bendsky')) sp.set('bendsky', 'cumulus');
   const search = `?${sp.toString()}`;
   // (r10-wymount) The river's field (_wyoming-room-river.ts loadRiverField: three sheets and the flow fetched, the
   // level and flow carried over the banks, the bed's lattice) is started with the loading, beside the island's mount

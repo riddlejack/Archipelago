@@ -27,6 +27,8 @@ import { type GroundOptions, type Layout, createGroundMaterial, layoutFolder, or
 import { type Arrival, createArrival, sandToSeaDescent } from './arrival';
 import { type CapeSheets, capeDaylight, loadCapeSheets } from './cape-ground';
 import { makeReliefShade } from './relief-shade';
+import { makeDrawnUp } from './drawn-up';
+import { detailTierUniform, loadRockTile, rockDetailTier } from '../rock-detail';
 import { createCapeTrees } from './cape-trees';
 import { LIGHTHOUSE, createLighthouse } from './lighthouse';
 import { type WormToy, createWormToy } from './worm';
@@ -181,6 +183,10 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
   // at the walls' feet and nothing on the faces, not yet a clear gain over today's (s2s-rock, round five).
   const relShade = relief && (q.get('relshade') === '1' || q.get('relshade') === 'r4')
     ? makeReliefShade(relief.name, relief.rect as [number, number, number, number], relief.meta.width, relief.meta.height, q) : null;
+  // how upright the drawn ground is, from the window's own heights when it lands (drawn-up.ts; E12, night of Nov 6)
+  const drawnUp = relief && q.get('capegate') !== 'sheet' && q.get('capegate') !== 'old'
+    ? makeDrawnUp(relief.name, relief.rect as [number, number, number, number], relief.meta.width, relief.meta.height) : null;
+  let rockDetailOpt: { tile: import('../rock-detail').RockTile; tier: any } | null = null;
   const { L, W } = meta.size;
   /** The cape alone (Jack's fifth review, October 9; `?extent=c|cb`): the dunes, the valley, the worm, the crest
    * plumes and the sand's own sheets are not loaded (their code stays for t). */
@@ -236,6 +242,10 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
 
   /** The ground's material (ground.ts), for either way the ground is drawn (`groundMaterial` or `ground` below). */
   const groundMaterial = async (ctx: IslandContext): Promise<THREE.Material> => {
+    // The rock's detail (E13, night of November 6-7; rock-detail.ts): the cliff set's height and slopes, hex-tiled, on the
+    // stone everywhere it shows and most on the faces. ?rockdetail=0 none, as before; ?rockdetail=b its cheap tier at any tier.
+    const detailMode = q.get('rockdetail');
+    const detailP = detailMode === '0' || stone === 'grown' ? Promise.resolve(null) : loadRockTile('marble_cliff_03');
     const [masks, aux, normal, ripples, rockTile, rockTone, noise, cape] = await Promise.all([
       load(`${dir}/masks.png`), load(`${dir}/aux.png`), load(`${dir}/normal.png`),
       // (the grown ripples serve only the worm's sand: none on the cape alone)
@@ -247,6 +257,17 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
       loadData(`${ROOT}/noise.png`), q.get('cape') === 'painted' ? Promise.resolve(null) : loadCapeSheets(dir),
     ]);
     capeSheets = cape;
+    const detailTile = await detailP;
+    if (detailTile) {
+      ctx.onDispose(() => detailTile.tex.dispose());
+      const tierU = detailTierUniform();
+      const setTier = (t: number) => { tierU.value = detailMode === 'b' ? Math.min(0.5, rockDetailTier(t)) || 0.5 : rockDetailTier(t); };
+      setTier(ctx.governor.tier);
+      ctx.onDispose(ctx.governor.onChange((t: number) => setTier(t)));
+      rockDetailOpt = { tile: detailTile, tier: tierU };
+      // (lab: the tier's uniform, so a bench can take the detail away and back in one page: 1 A, 0.5 B, 0 none)
+      (globalThis as any).__rockDetailTier = tierU;
+    }
     faceTiles = { stone: rockTile as THREE.Texture, tone: rockTone as THREE.Texture, noise: noise as THREE.Texture, cc0: stone === 'cc0' };
     ctx.onDispose(() => [masks, aux, normal, ripples, rockTile, rockTone, noise, cape?.albedo, cape?.cover, cape?.tones].forEach((t) => t?.dispose()));
     noiseTile = noise;
@@ -255,7 +276,7 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
       // (the cape alone is all the measured cape: its greening and its limestone read as t's do past its cut)
       capeFromX: meta.composition.capeMeasuredFromX - (capeOnly ? 400 : 0),
       duneToX: layout === 't' && !capeOnly ? meta.composition.duneField!.toX : undefined, sand: capeOnly ? false : undefined,
-      sunDir: ctx.sunDirection.toArray() as [number, number, number], cape, paintRoads: !roadMesh, relShade,
+      sunDir: ctx.sunDirection.toArray() as [number, number, number], cape, paintRoads: !roadMesh, relShade, drawnUp, rockDetail: rockDetailOpt,
       // (under the dome the sand keeps the sky light it had under the old fill of 0.5: the lift is for the stone)
       sandSkyShare: domed ? (SAND_SKY_SHARE * 0.5) / Number(q.get('fill') ?? DAY.fill) : undefined,
     };
@@ -432,6 +453,8 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
       ctx0 = ctx;
       relShade?.attach(ctx);
       (globalThis as any).__relShade = relShade;
+      drawnUp?.attach(ctx);
+      (globalThis as any).__drawnUp = drawnUp;
       // the engine's patches wear the ground's material: the cape's daylight is set as they are drawn
       if (relief && groundMat) {
         const set = daylight(ctx);

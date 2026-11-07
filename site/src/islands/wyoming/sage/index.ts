@@ -19,6 +19,7 @@
 // Nothing here knows the islands engine. An island mounted with another frame turns `object`; a point's size on
 // screen is taken through the object's own world matrix, so a turned or scaled mount needs nothing else.
 import * as THREE from 'three/webgpu';
+import type { DriftShade } from '../drift-shade';
 import { CELL, Field, PLACED, P_E, P_HUE, P_N, P_PLANT, P_RADIUS, P_SCALE, P_SLOPE_E, P_SLOPE_N, P_STALKS, P_UP, P_VAL, P_YAW, type Cell, type Look, type Trail } from './field';
 import { MAX_BLADES, MAX_WOOD } from './grow';
 import { buildLibrary, type Library } from './library';
@@ -78,6 +79,8 @@ export interface SageOptions {
   grassWhole?: number;
   /** false: the grass's pixels handed to the far level as a shrub's are, where it has none (before October 30) */
   grassReach?: boolean;
+  /** (site-3mi0) the drift wood's shade on the bar (drift-shade.ts): plants standing in it are darkened by it */
+  drift?: DriftShade | null;
 }
 
 export interface SageStats {
@@ -327,7 +330,7 @@ export function createSage(o: SageOptions): Sage {
       blocks = pc.blocks;
       stat.prepared = { placeMs: pc.placeMs, cellsMs: pc.cellsMs, cells: pc.cells.size, blocks: pc.blocks.length, at: P!.timings };
     }
-    const leaf = leafMaterial(l, U, o.grassTint ?? null, o.grassReach !== false), bark = woodMaterial(l, U), under = shadeMaterial(l, U, 0.03, false, ground);
+    const leaf = leafMaterial(l, U, o.grassTint ?? null, o.grassReach !== false, o.drift ?? null), bark = woodMaterial(l, U), under = shadeMaterial(l, U, 0.03, false, ground);
     materials.push(leaf, bark, under);
     leaves = leafSizes.map((n) => new Batch(leafBase, n * 3, leaf, NAMES));
     wood = woodSizes.map((n) => new Batch(woodBase, n * 6, bark, NAMES));

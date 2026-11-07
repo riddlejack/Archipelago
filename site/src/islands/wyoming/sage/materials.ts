@@ -17,12 +17,13 @@ import { PALETTE } from './palette';
 import { swayOffset } from './sway';
 import { groundKeep, laid, sunStrip, type GroundSource } from '../../kit/plants/ground-shade';
 import { GRASS_MIN_PX } from './lod';
+import { driftShadeAt, type DriftShade } from '../drift-shade';
 import { DRY_LEAF, GRASS_BLADE, GRASS_SEED, INNER_LEAF, RABBIT_FLOWER, RABBIT_LEAF, SAGE_LEAF, SAGE_STALK } from './types';
 
 // TSL's published types are narrower than its nodes: the graph is checked by running it on both backends.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const {
-  Fn, If, abs, atan, attribute, cameraPosition, screenCoordinate, cameraProjectionMatrix, cameraWorldMatrix, clamp, cos, cross, dot, float, floor, fract, fwidth, ivec2, length, max, min, mix,
+  Fn, If, abs, atan, attribute, cameraPosition, screenCoordinate, cameraProjectionMatrix, cameraWorldMatrix, clamp, cos, cross, dFdx, dFdy, dot, float, floor, fract, fwidth, ivec2, length, max, min, mix,
   modelViewMatrix, modelWorldMatrixInverse, mx_noise_float, normalize, positionGeometry, pow, select, sin, smoothstep, sqrt, texture, textureLoad,
   step, transformDirection, uniform, vec2, vec3, vec4,
 } = TSL as any;
@@ -184,7 +185,7 @@ export interface GrassTint { share: (en: any) => any; colour: readonly [number, 
  * Instance attributes: iPos (the plant's foot in the sage's frame, its yaw), iLod (first row, blades kept, how much
  * larger each kept blade is drawn and the narrowest leaf this view can show (one number: lod.ts packLod), the plant's scale), iTint (hue -1..1, value -1..1, share of stalks, the plant's height).
  */
-export function leafMaterial(lib: Library, U: SageUniforms, grassTint: GrassTint | null = null, grassReach = true): THREE.MeshLambertNodeMaterial {
+export function leafMaterial(lib: Library, U: SageUniforms, grassTint: GrassTint | null = null, grassReach = true, drift: DriftShade | null = null): THREE.MeshLambertNodeMaterial {
   // blades are single sheets: both faces are drawn, and both go into a shadow map whichever face an engine draws there
   const m = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide, shadowSide: THREE.DoubleSide });
   const slot = positionGeometry.x, corner = positionGeometry.y;
@@ -273,6 +274,16 @@ export function leafMaterial(lib: Library, U: SageUniforms, grassTint: GrassTint
   const flutter = bladeN.mul(tremble).mul(free).mul(len).mul(U.wind.z.mul(0.012)).mul(float(1).sub(stalk.mul(0.7))).mul(U.sway);
   const placed = still.add(swayOffset(U)(still, iPos.xyz, iTint.w, flex)).add(flutter);
   m.positionNode = placed;
+  // (site-3mi0) the drift wood's shade (drift-shade.ts, the bar's map of its sun shadow and contact shade on the
+  // ground) on a plant standing in it: each point read where the sun's ray through it meets the ground (its height
+  // over its foot carried back along the sun), in real (east, north): the sage's frame is x east, z south
+  const driftG = drift
+    ? (() => {
+        const hAbove = max(placed.y.sub(iPos.y), 0);
+        const g = placed.xz.sub(U.sun.xz.mul(hAbove.div(max(U.sun.y, 0.2))));
+        return vec2(g.x, g.y.negate()).toVarying('vSageDriftG');
+      })()
+    : null;
 
   // ---- shade and colour, worked out per vertex
   const eye = towardsEye(still);
@@ -423,6 +434,13 @@ export function leafMaterial(lib: Library, U: SageUniforms, grassTint: GrassTint
   // (each leaf of a card has its own lightness, as each blade of a spray has)
   m.colorNode = albedo.mul(warm).mul(sunReach).toVarying('vSageColour').mul(mix(float(1), own.mul(0.36).add(0.82), cut));
   m.aoNode = skyReach.div(sunReach).toVarying('vSageSky');
+  if (driftG) {
+    // the sun's share (direct light) through the colour, the sky's (the indirect, through ao) as its own
+    const ds = driftShadeAt(drift!, driftG, dFdx(driftG), dFdy(driftG));
+    const sunK = max(ds.x, 0.04);
+    m.colorNode = (m.colorNode as any).mul(sunK);
+    m.aoNode = (m.aoNode as any).mul(ds.y).div(sunK);
+  }
   return m;
 }
 

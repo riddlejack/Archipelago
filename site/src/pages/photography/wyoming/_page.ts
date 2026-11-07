@@ -187,6 +187,8 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
   const figure = cover?.closest<HTMLElement>('figure') ?? null;
   const rail = root.querySelector<HTMLElement>('.rail');
   if (q.get('wycue') === 'old') document.documentElement.dataset.wycue = 'old';
+  // (E25) a blur behind the words where their rings stood (_Wyoming.astro); ?wyhalo=ring: the rings, as before
+  if (q.get('wyhalo') === 'ring') document.documentElement.dataset.wyhalo = 'ring';
   const scroll = root.querySelector<HTMLElement>('.scroll');
   if (!cover || !scroll) return;
   const desktop = matchMedia('(min-width: 960px)').matches;
@@ -555,7 +557,8 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
         if (on === haloOn) return;
         haloOn = on;
         railHalo('river', on ? haloMode : null);
-        cardOnOlive('river', on);
+        // (E25) the card keeps its frost over the river (a blur in place of its names' rings); ?wyhalo=ring: as before
+        if (q.get('wyhalo') === 'ring') cardOnOlive('river', on);
       };
       // any: some of the rail's column (its wordmark to its card) stands over the span; mid: the block's middle does
       const overSpan = (b: { y: number; h: number }): { any: boolean; mid: boolean } => {
