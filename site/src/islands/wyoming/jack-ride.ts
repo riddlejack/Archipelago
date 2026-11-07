@@ -43,9 +43,13 @@ import type { RideStory } from './riders';
 
 /** story seconds after the halt before he gets off */
 const SETTLE = 1.2;
-/** the dismount: seconds from one pose to the next (astride, lift, over, reach, down, raise: RIDE in the pipeline;
- *  `reach` the poses worker's of November 7, 22d3c77d: the right foot reaching for the ground; 3.5 s in all, as before) */
-const KEYS: [string, number][] = [['astride', 0], ['lift', 0.85], ['over', 0.75], ['reach', 0.65], ['down', 0.55], ['raise', 0.7]];
+/** the dismount: seconds from one pose to the next (astride, lift, swing, over, clear, reach, down, raise: RIDE in the
+ *  pipeline; `reach` the poses worker's of November 7, 22d3c77d: the right foot reaching for the ground; `swing` and
+ *  `clear` that evening's, the middles of the right leg's arcs up over the croup and down past it; 3.5 s in all, as
+ *  before). ?dismount=keys: the old five keys, each pair joined half straight and half eased (files without swing and
+ *  clear do the same). */
+const KEYS_ARC: [string, number][] = [['astride', 0], ['lift', 0.85], ['swing', 0.38], ['over', 0.37], ['clear', 0.33], ['reach', 0.32], ['down', 0.55], ['raise', 0.7]];
+const KEYS_OLD: [string, number][] = [['astride', 0], ['lift', 0.85], ['over', 0.75], ['reach', 0.65], ['down', 0.55], ['raise', 0.7]];
 /** his walk to his spot: pace (m/s) and step (m: the file's walk keys, ride_feet half x 2), the turns at either end */
 const PACE = 0.9;
 const STEP = 0.56;
@@ -87,7 +91,7 @@ export function createJackRide(ctx: IslandContext, story: RideStory): JackRide {
     const p = (globalThis as unknown as { __photographer?: Photographer }).__photographer;
     let o = p?.root as { parent?: unknown } | undefined;
     while (o && o !== ctx.world) o = o.parent as { parent?: unknown } | undefined;
-    if (p && o === ctx.world) ph = p;
+    if (p && o === ctx.world) { ph = p; keysFor(p); }
     return ph;
   };
   const drive: PhotographerDrive = { shown: 0, body: new Matrix4(), kit: new Matrix4(), fold: 0, pose: {}, screen: 1, feet: [0, 0, 0], away: true };
@@ -106,7 +110,17 @@ export function createJackRide(ctx: IslandContext, story: RideStory): JackRide {
 
   // ---- the story's times (story seconds)
   const tOff = story.path.tHalt + SETTLE;
-  const dismount = KEYS.reduce((s, [, d]) => s + d, 0);
+  // (the arc's keys where his file has them; read when he is first found, KEYS until then)
+  let KEYS = KEYS_OLD;
+  let arcs = false;
+  const keysFor = (p: Photographer): void => {
+    const m = (p.figure as { motions?: string[] }).motions ?? [];
+    arcs = ctx.query.get('dismount') !== 'keys' && m.includes('swing') && m.includes('clear');
+    KEYS = arcs ? KEYS_ARC : KEYS_OLD;
+  };
+  /** the keys' times from the first (s) */
+  const keyAt = (k: number): number => { let t = 0; for (let i = 1; i <= k; i++) t += KEYS[i][1]; return t; };
+  const dismount = KEYS_OLD.reduce((s, [, d]) => s + d, 0);
   const tWalk = tOff + dismount;
 
   const horse = new Matrix4(), seat = new Vector3(), endHorse = new Matrix4(), hold = new Matrix4();
@@ -237,14 +251,29 @@ export function createJackRide(ctx: IslandContext, story: RideStory): JackRide {
       const u = T - tOffNow;
       let at = 0, k = 0;
       while (k < KEYS.length - 1 && u > at + KEYS[k + 1][1]) { at += KEYS[k + 1][1]; k++; }
-      // (half linear, half eased: he no longer stops dead at every key)
       const lin = k < KEYS.length - 1 ? Math.min(1, Math.max(0, (u - at) / KEYS[k + 1][1])) : 1;
-      const f = 0.5 * (lin + ease(lin));
-      frameAt(ride, k > 0 ? 1 : f);
-      bodyW.copy(frameF);
-      const a = KEYS[k][0], b = KEYS[Math.min(k + 1, KEYS.length - 1)][0];
-      pose[a] = 1 - f;
-      pose[b] = (pose[b] ?? 0) + f;
+      if (arcs && k < KEYS.length - 1) {
+        // THE ARCS: the keys joined by a curve through them (a Hermite segment a pair, each key's tangent the line
+        // from the key before to the key after over their time apart; at rest at astride and at raise), so he moves
+        // without a stop or a turn at any key: weights over four keys that sum to one (the morph targets are deltas
+        // from his base, so their blend is the same curve through his poses)
+        const n = KEYS.length - 1, d = KEYS[k + 1][1], s2 = lin, s3 = s2 * s2 * s2, sq = s2 * s2;
+        const h00 = 2 * s3 - 3 * sq + 1, h10 = s3 - 2 * sq + s2, h01 = -2 * s3 + 3 * sq, h11 = s3 - sq;
+        const a = k > 0 ? (h10 * d) / (keyAt(k + 1) - keyAt(k - 1)) : 0;
+        const b = k + 1 < n ? (h11 * d) / (keyAt(k + 2) - keyAt(k)) : 0;
+        const put = (i: number, w: number): void => { const nm = KEYS[Math.max(0, Math.min(n, i))][0]; pose[nm] = (pose[nm] ?? 0) + w; };
+        put(k - 1, -a); put(k, h00 - b); put(k + 1, h01 + a); put(k + 2, b);
+        frameAt(ride, k > 0 ? 1 : ease(lin));
+        bodyW.copy(frameF);
+      } else {
+        // (half linear, half eased: he no longer stops dead at every key)
+        const f = 0.5 * (lin + ease(lin));
+        frameAt(ride, k > 0 ? 1 : f);
+        bodyW.copy(frameF);
+        const a = KEYS[k][0], b = KEYS[Math.min(k + 1, KEYS.length - 1)][0];
+        pose[a] = 1 - f;
+        pose[b] = (pose[b] ?? 0) + f;
+      }
     } else {
       // (without the ride's poses he is down beside his horse, by the screen door, from the halt)
       frameAt(ride, 1);

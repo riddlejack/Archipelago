@@ -963,8 +963,15 @@ RIDE = dict(
     # its knee's pole (frame), the foot's pitch (toe down +) and its turn as a share of the yaw
     lift=dict(hips=(-0.45, 0.12, 1.66), yaw=-0.2, tilt=0.45, spine=(0.12, 0.08, 0.04), bow=0.3,
               l=("stir", (0.3, -1.0, 0.1), -0.1, 0.5), r=((-0.86, 0.48, 1.42), (-0.3, 0.3, -1.0), 0.6, 1.0)),
+    # (swing and clear, November 7 evening, the follow-up "the dismount reads linear close up": the morph targets
+    # blend in straight lines, so from lift to over and from over to reach the right foot went along chords, the second
+    # through the croup's edge; a key at each arc's middle, the rest of the body halfway, puts it on the arc)
+    swing=dict(hips=(-0.41, 0.12, 1.66), yaw=-0.45, tilt=0.45, spine=(0.12, 0.08, 0.04), bow=0.33,
+               l=("stir", (0.25, -1.0, 0.15), -0.1, 0.5), r=((-0.76, 0.74, 1.74), (0.0, 0.45, -0.95), 0.6, 1.0)),
     over=dict(hips=(-0.38, 0.12, 1.64), yaw=-0.7, tilt=0.45, spine=(0.12, 0.08, 0.04), bow=0.35,
               l=("stir", (0.2, -1.0, 0.2), -0.1, 0.5), r=((-0.48, 0.76, 1.84), (0.3, 0.5, -0.8), 0.6, 1.0)),
+    clear=dict(hips=(-0.30, 0.13, 1.56), yaw=-0.88, tilt=0.36, spine=(0.10, 0.065, 0.035), bow=0.4,
+               l=("stir", (-0.15, -1.0, 0.1), -0.1, 0.5), r=((-0.15, 0.64, 1.40), (-0.25, 0.0, -0.4), 0.55, 1.0)),
     reach=dict(hips=(-0.20, 0.14, 1.42), yaw=-1.05, tilt=0.25, spine=(0.08, 0.05, 0.03), bow=0.45,
                l=("stir", (-0.5, -1.0, 0.0), -0.1, 0.5), r=((-0.03, 0.34, 0.58), (-0.8, -0.5, 0.1), 0.5, 1.0)),
     down=dict(hips=(-0.13, 0.12, 0.93), yaw=-1.0, tilt=0.12, spine=(0.06, 0.04, 0.02), bow=0.25,
@@ -977,7 +984,7 @@ RIDE = dict(
     # `hang` degrees
     hang=62, chest=0.17,
 )
-RIDE_MOTIONS = tuple((m, {"ride": m}, "base") for m in ("astride", "lift", "over", "reach", "down")) + tuple(
+RIDE_MOTIONS = tuple((m, {"ride": m}, "base") for m in ("astride", "lift", "swing", "over", "clear", "reach", "down")) + tuple(
     (f"walk{k}", {"raise": 1, "walk": k}, "raise") for k in range(4))
 
 
@@ -2480,7 +2487,7 @@ def build_figure(island, styles=("clay",), log=print):
     armatures(objs, True)
     hidden = None
     poses_ = dict(poses, open={b.name: Matrix.Identity(4) for b in P.pb})
-    for name in ("open", "base", "raise") + (("astride", "over", "reach", "down") if of.get("story") == "ride" else ("sit", "perch", "stoop") if of.get("story") else ()):
+    for name in ("open", "base", "raise") + (("astride", "lift", "swing", "over", "clear", "reach", "down") if of.get("story") == "ride" else ("sit", "perch", "stoop") if of.get("story") else ()):
         # (the unposed figure too, arms out: in a pose the arms and the head can stand in front of what is seen)
         apply_pose(P, poses_[name])
         posed = {k: taken(parts[k]) for k in rest}
