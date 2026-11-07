@@ -125,6 +125,8 @@ export function createJackRide(ctx: IslandContext, story: RideStory): JackRide {
 
   // ---- THE RIDE: when the file was last in the eye's view (ms), and the eye beside it at a story time
   let seenMs = -Infinity;
+  const ra = Number(ctx.query.get('rideat') ?? NaN);
+  let rideAt: number | null = Number.isFinite(ra) && ra >= 0 ? ra : null;
   const hA = new Matrix4(), hP = new Vector3(), cP = new Vector3(), dP = new Vector3(), qP = new Vector3();
   const horseAt = (t: number, out: Vector3): Vector3 => { story.jackAt(Math.max(0, t), hA); return out.setFromMatrixPosition(hA); };
   const rideView = (at: number): { eye: V3; target: V3; fov: number } => {
@@ -258,6 +260,9 @@ export function createJackRide(ctx: IslandContext, story: RideStory): JackRide {
     const p = findHim();
     if (!p) { story.setJack(1); return; }
     if (ctx.descent === 0 && story.seen()) seenMs = performance.now();
+    // (?rideat=<s>, for his review: the story at that second once, on the island's own clock from there, so a click on
+    // Where I stood meets the ride at that point; ?t= holds the clock instead)
+    if (rideAt !== null && story.jack(horse, seat)) { story.jumpTo(rideAt); rideAt = null; }
     if ((ctx.rig.locked && !watching) || ctx.descent > 0) unlocked = 0;
     else unlocked += dt;
     if (!story.jack(horse, seat)) return;
