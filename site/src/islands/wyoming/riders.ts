@@ -650,6 +650,12 @@ export function createRiders(o: RidersOptions): Riders {
     setJack: (v) => {
       if (v === jackShown) return;
       jackShown = v;
+      // (this frame's draw too: the file's hook runs before jack-ride's, so without it the file's rider and his figure
+      // were both in the saddle for a frame, or one frame of neither; a capture held on ?t= showed it)
+      if (ready && Number.isFinite(lastTime)) {
+        place(lastTime);
+        if (slots.length > 0) fill(slots.length);
+      }
       lastSig = -1;
       lastTime = Number.NaN;
       ctx.requestFrame();

@@ -43,8 +43,9 @@ import type { RideStory } from './riders';
 
 /** story seconds after the halt before he gets off */
 const SETTLE = 1.2;
-/** the dismount: seconds from one pose to the next (astride, lift, over, down, raise: RIDE in the pipeline) */
-const KEYS: [string, number][] = [['astride', 0], ['lift', 0.95], ['over', 0.8], ['down', 0.85], ['raise', 0.9]];
+/** the dismount: seconds from one pose to the next (astride, lift, over, reach, down, raise: RIDE in the pipeline;
+ *  `reach` the poses worker's of November 7, 22d3c77d: the right foot reaching for the ground; 3.5 s in all, as before) */
+const KEYS: [string, number][] = [['astride', 0], ['lift', 0.85], ['over', 0.75], ['reach', 0.65], ['down', 0.55], ['raise', 0.7]];
 /** his walk to his spot: pace (m/s) and step (m: the file's walk keys, ride_feet half x 2), the turns at either end */
 const PACE = 0.9;
 const STEP = 0.56;
@@ -236,7 +237,9 @@ export function createJackRide(ctx: IslandContext, story: RideStory): JackRide {
       const u = T - tOffNow;
       let at = 0, k = 0;
       while (k < KEYS.length - 1 && u > at + KEYS[k + 1][1]) { at += KEYS[k + 1][1]; k++; }
-      const f = k < KEYS.length - 1 ? ease((u - at) / KEYS[k + 1][1]) : 1;
+      // (half linear, half eased: he no longer stops dead at every key)
+      const lin = k < KEYS.length - 1 ? Math.min(1, Math.max(0, (u - at) / KEYS[k + 1][1])) : 1;
+      const f = 0.5 * (lin + ease(lin));
       frameAt(ride, k > 0 ? 1 : f);
       bodyW.copy(frameF);
       const a = KEYS[k][0], b = KEYS[Math.min(k + 1, KEYS.length - 1)][0];
