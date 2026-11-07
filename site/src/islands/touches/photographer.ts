@@ -472,7 +472,7 @@ export interface Photographer {
   /** his file's motions and the camera's frame in each (his frame: feet at the origin, +z ahead): at the tripod all
    *  the camera as placed, but for the poses that carry it or bend to it (Abisko's story: the drive sets the kit by
    *  them, so it is in his hands) */
-  readonly figure: { motions: string[]; camera: Record<string, Frame> };
+  readonly figure: { motions: string[]; camera: Record<string, Frame>; ride?: { D: number; hips: number[] } };
   /** the ground he and his kit stand on where no stand is (setGround's, else ctx.heightAt): for the checks */
   readonly groundAt: (x: number, z: number) => number;
   /** his body and his kit as the drive moves them (each a Group in the root, at identity where he stands as placed) */
@@ -1283,7 +1283,7 @@ function build(ctx: IslandContext, place: Place, figScene: Group, kitScene: Grou
     drive: null,
     tripod: heights,
     parts: { body: bodyGroup, kit: kitGroup },
-    figure: { motions: names, camera: extras.camera },
+    figure: { motions: names, camera: extras.camera, ride: (extras as { ride?: { D: number; hips: number[] } }).ride },
     settle: false,
     screenAt: () => {
       const scr = cameraHolder.getObjectByName('screen') as Mesh | undefined;

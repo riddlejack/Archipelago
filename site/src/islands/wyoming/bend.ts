@@ -86,6 +86,7 @@ import { farAir } from './world';
 import { makeLip } from './lip';
 import { sceneSize } from '../renderer';
 import { createRiders, prefetchRiders } from './riders';
+import { createJackRide } from './jack-ride';
 import { touchOn } from '../touches/switch';
 import { createElk, prefetchElk } from './elk';
 import { createEagle, prefetchEagle } from './eagle';
@@ -1368,7 +1369,14 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
 
       // ---- his family's trail ride along the river (riders.ts); on unless ?riders=off or ?touches=off
       if (touchOn(q, 'riders')) {
-        const riders = createRiders({ ctx, light, heightAt: H, e0: cut.e0, n0: cut.n0, frozen });
+        // (THE STORY, the default with him on the island: the file turns back and halts at his spot, and he gets off
+        // his horse and goes to his camera, jack-ride.ts; ?ride=loop the loop as before)
+        const rideStory = photographerOn(q, 'wyoming') && q.get('ride') !== 'loop';
+        const riders = createRiders({ ctx, light, heightAt: H, e0: cut.e0, n0: cut.n0, frozen, story: rideStory });
+        if (riders.story) {
+          const jack = createJackRide(ctx, riders.story);
+          ctx.onDispose(ctx.onFrame((dt) => jack.update(dt)));
+        }
         ctx.hold(riders.loaded);
         ctx.world.add(riders.object);
         (window as unknown as { __riders?: unknown }).__riders = riders;
