@@ -46,7 +46,7 @@
 // colour the darks of his frame and the rail do not move as it clears, and what comes up out of the dark is his
 // sky, his lamp and his trails.
 import * as THREE from 'three/webgpu';
-import { attribute, cameraPosition, exp, float, fract, mix, positionWorld, sin, smoothstep, uniform, vec3 } from 'three/tsl';
+import { attribute, cameraPosition, exp, float, fract, mix, normalize, positionLocal, positionWorld, sin, smoothstep, uniform, vec3 } from 'three/tsl';
 import { beforeToneMapping } from '../renderer';
 import type { IslandContext, TslNode } from '../types';
 import { createBeam } from './lighthouse';
@@ -66,6 +66,10 @@ const DUSK_FILL = Number(new URLSearchParams(location.search).get('duskFill') ??
 const TRAIL_LIT = Number(new URLSearchParams(location.search).get('traillit') ?? 1.8);
 /** its lamps' light on the road and the rock beside it (`?trailpool=` for looking) */
 const TRAIL_POOL = Number(new URLSearchParams(location.search).get('trailpool') ?? 1.0);
+/** the top of the trail's glare past the crest (`?trailglare=` for looking, 0 none) */
+const TRAIL_GLARE = Number(new URLSearchParams(location.search).get('trailglare') ?? 1.4);
+/** how far nearer the eye the glare is drawn, metres (`?trailglarepull=` for looking) */
+const GLARE_PULL = Number(new URLSearchParams(location.search).get('trailglarepull') ?? 60);
 
 export const MARKS = {
   lightEnd: 0.86, // the sun is at the record's dusk (it crosses the horizon near 0.6)
@@ -224,7 +228,7 @@ export function createSeam(o: SeamOptions): Seam {
   /** THE TRAIL CAR: its place along the road's first line (0 at its start, the land cut; 1 the car park's end), where
    *  it came into its lane, and its lamps' glow on the road coming in over its first 10 m */
   const one = !!o.trailCar && ctx.query.get('trail') !== 'old';
-  const headU = uniform(0), topU = uniform(0), tipK = uniform(0);
+  const headU = uniform(0), topU = uniform(0), tipK = uniform(0), glareU = uniform(0);
   /** a station of the road's first line as its share of the line's length (stations under 0 run on past its start) */
   let stationU = (_s: number) => 0;
   let lineTotal = 1;
@@ -240,9 +244,9 @@ export function createSeam(o: SeamOptions): Seam {
       return out;
     });
     /** a ribbon along every line: `across` offsets (m) from the centreline, each vertex given (offset, lane), its
-     *  run along the line (0..1, metres in all) and its height from `y` */
+     *  run along the line (0..1, metres in all), its height from `y` and how far that is over the ground (`lift`) */
     const ribbon = (across: [number, number][], y: (p: [number, number, number], x: number, z: number) => number, which = lines) => {
-      const pos: number[] = [], lane: number[] = [], run: number[] = [], idx: number[] = [];
+      const pos: number[] = [], lane: number[] = [], run: number[] = [], lift: number[] = [], rise: number[] = [], idx: number[] = [];
       const k = across.length;
       for (const line of which) {
         const base = pos.length / 3;
@@ -255,7 +259,10 @@ export function createSeam(o: SeamOptions): Seam {
           const px = -dz / n, pz = dx / n;
           for (const [off, l] of across) {
             const x = line[i][0] + px * off, z = line[i][2] + pz * off;
-            pos.push(x, y(line[i], x, z), z);
+            const yy = y(line[i], x, z);
+            pos.push(x, yy, z);
+            lift.push(Math.max(0, yy - 0.35 - ctx.heightAt(x, z)));
+            rise.push(yy - line[i][1]);
             lane.push(off, l);
             run.push(cum[i] / total, total);
           }
@@ -269,6 +276,8 @@ export function createSeam(o: SeamOptions): Seam {
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       g.setAttribute('lane', new THREE.Float32BufferAttribute(lane, 2));
       g.setAttribute('run', new THREE.Float32BufferAttribute(run, 2));
+      g.setAttribute('lift', new THREE.Float32BufferAttribute(lift, 1));
+      g.setAttribute('rise', new THREE.Float32BufferAttribute(rise, 1));
       g.setIndex(idx);
       return g;
     };
@@ -323,11 +332,33 @@ export function createSeam(o: SeamOptions): Seam {
       t.visible = false;
       ctx.world.add(t);
       trailMeshes.push(t);
+      // its glare past the crest: from the descent's end the first stretch below the car park runs behind the crest's
+      // lip and its scrub, where his photograph (fifteen seconds) has the light unbroken from the red flare to the
+      // first bend, the lamps' glare over the lip; the top 90 m of the lit lane drawn again, softer and wider, each
+      // vertex 60 m nearer the eye along its own line of sight (the same place on the screen; the lip and its scrub
+      // no longer in front of it, the hill's bulk still)
+      const glare = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+      const topStretch: TslNode = smoothstep(glareU, glareU.add(along.y.reciprocal().mul(30)), along.x);
+      glare.colorNode = white.mul(0.55).add(vec3(1.0, 0.5, 0.18).mul(halo).mul(0.5)).mul(span).mul(topStretch).mul(TRAIL_GLARE).mul(trailGlow);
+      glare.positionNode = positionLocal.add(normalize(cameraPosition.sub(positionLocal)).mul(GLARE_PULL));
+      const tg = new THREE.Mesh(t.geometry, glare);
+      tg.name = 'descent trails: the trail car\'s glare past the crest';
+      tg.renderOrder = ctx.order.afterWater;
+      tg.visible = false;
+      tg.frustumCulled = false;
+      ctx.world.add(tg);
+      trailMeshes.push(tg);
       const pool = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
       const fall: TslNode = which.x.abs().div(3.4);
       const ahead: TslNode = along.y.reciprocal().mul(20);
       const poolLit: TslNode = smoothstep(headU.sub(ahead), headU, along.x).mul(float(1).sub(smoothstep(topU.sub(e), topU.add(e), along.x)));
-      pool.colorNode = vec3(1.0, 0.3, 0.04).mul(exp(fall.mul(fall).negate())).mul(TRAIL_POOL).mul(poolLit.max(tip.mul(0.5))).mul(trailGlow);
+      // (none where the ribbon leaves the ground: past the road's edge over a drop it is held at the road's height, and
+      // that flat sheet hung over the wall below the middle hairpin read as a hard peach shape with teeth where the
+      // rock rose through it; the light lies on what is there, the road and the rock at its height)
+      // (and only up to about three metres of the rock over the road: the ribbon draped between its points up a wall
+      // cut in and out of the rock's bumps, hard peach shapes with teeth on the wall over the hairpin below)
+      const onGround: TslNode = float(1).sub(smoothstep(0.25, 1.2, attribute('lift', 'float'))).mul(float(1).sub(smoothstep(1.0, 3.2, attribute('rise', 'float'))));
+      pool.colorNode = vec3(1.0, 0.3, 0.04).mul(exp(fall.mul(fall).negate())).mul(TRAIL_POOL).mul(poolLit.max(tip.mul(0.5))).mul(trailGlow).mul(onGround);
       const ground = new THREE.Mesh(ribbon(acrossPool, poolY, [lines[0]]), pool);
       ground.name = 'descent trails, their light on the ground';
       ground.renderOrder = ctx.order.afterWater;
@@ -551,6 +582,7 @@ export function createSeam(o: SeamOptions): Seam {
       const c = o.trailCar!.at(p);
       headU.value = stationU(c.s);
       topU.value = stationU(c.laneS);
+      glareU.value = stationU(c.laneS - 90);
       tipK.value = ss(0, 10, (topU.value - headU.value) * lineTotal);
       trailGlow.value = c.going ? 0.85 : 0;
     } else {

@@ -274,6 +274,8 @@ const PAINTS: [number, [number, number, number]][] = [
   [8, lin([28, 46, 88])], [7, lin([156, 22, 24])], [4, lin([112, 150, 182])], [2, lin([206, 92, 30])], [2, lin([186, 168, 136])],
   [2, lin([150, 188, 168])],
 ];
+/** the two cars that stay in the car park: a white and a silver (his photograph 20250406-013) */
+const STAY_PAINTS: [number, number, number][] = [PAINTS[0][1], PAINTS[1][1]];
 /** skin (linear; the cyclist's is the second) */
 const SKINS = [[232, 196, 170], [214, 172, 140], [190, 142, 108], [150, 106, 76], [110, 76, 56]].map((c) => lin(c as [number, number, number]));
 /** The fleet's paints dealt in their shares (a dealer an island): the n-th car takes the paint at fract(0.5 + n times
@@ -1309,7 +1311,8 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     // 0.35, so the glint spreads to a sheen)
     const upK: N = smoothstep(0.55, 0.92, normalWorld.y);
     const sideK: N = CAR_OLD || CAR_SIDE_OLD ? float(1) : mix(float(0.32), float(1), upK);
-    const isPaint: N = select(part.lessThan(0.5), float(1), float(0));
+    // (the lamps' lenses too: the tail lamp's side face, turned to the low sun, was the brightest thing on a dark car)
+    const isPaint: N = select(part.lessThan(0.5).or(part.greaterThan(2.5).and(part.lessThan(4.5))), float(1), float(0));
     const seen0: N = CAR_OLD ? seenPaint : select(isPane, mix(mix(vec3(...LAND_SEEN).mul(1.6), sky.mul(0.8), smoothstep(-0.3, -0.05, R.y)), sky, smoothstep(-0.05, 0.03, R.y)), seenPaint);
     const seen: N = mix(seen0.mul(sideK), seen0, select(isPane, float(1), float(0)));
     m.colorNode = albedo.mul(float(1).sub(F));
@@ -1448,6 +1451,8 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     // (the plan landed: each car's start, and its trip in the texture)
     onLeavePlanned = () => {
       parked.forEach((_, i) => { inst[i * 16 + 3] = leave.start[i]; inst[i * 16 + 14] = i === trail.car ? 1 : 0; });
+      // (the two that stay are his photograph's two pale cars by the house: a white and a silver)
+      if (trailOn) trail.stays.forEach((i, k) => { parked[i].paint = STAY_PAINTS[k % 2]; inst.set(STAY_PAINTS[k % 2], i * 16 + 10); });
       ib.needsUpdate = true;
       ltex.needsUpdate = true;
       ctx.requestFrame();
