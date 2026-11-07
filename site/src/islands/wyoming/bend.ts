@@ -817,6 +817,20 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         const pEN = vec3(positionLocal.z.add(cut.e0), positionLocal.x.add(cut.n0), positionLocal.y).toVarying('wyBendP').xy;
         const share = texture(tex.b, latUv(pEN, LAT)).b;
         gm.colorNode = (gm.colorNode as N).mul(mix(vec3(1, 1, 1), vec3(MEADOW[0], MEADOW[1], MEADOW[2]), share));
+        // THE SWARD'S GRAIN (E17: "Grass doesn't really look like grass"; the meadow under the cottonwoods was flat
+        // green paint past the near earth's few metres). Its tussocks, darker hollows and paler tops at a third of a
+        // metre to a few metres, from the noise tile at three turned scales, by the meadow's share: the tile's own mips
+        // average it to nothing where it is under a pixel, so the far meadow keeps its colour and nothing sparkles.
+        // ?swardgrain=0 the plain green as before
+        if (q.get('swardgrain') !== '0') {
+          const nz = w.textures.noise;
+          const a1 = texture(nz, pEN.div(2.3).add(vec2(0.41, 0.13)));
+          const a2 = texture(nz, vec2(pEN.x.mul(0.83).add(pEN.y.mul(0.56)), pEN.y.mul(0.83).sub(pEN.x.mul(0.56))).div(0.9).add(vec2(0.07, 0.59)));
+          const a3 = texture(nz, vec2(pEN.x.mul(0.6).sub(pEN.y.mul(0.8)), pEN.y.mul(0.6).add(pEN.x.mul(0.8))).div(7.3).add(vec2(0.77, 0.37)));
+          const g = a1.r.sub(0.5).mul(0.55).add(a2.g.sub(0.5).mul(0.5)).add(a3.b.sub(0.5).mul(0.45));
+          const amt = smoothstep(0.05, 0.5, share).mul(num('swardgrain', 0.7));
+          gm.colorNode = (gm.colorNode as N).mul(float(1).add(g.mul(amt))).mul(mix(vec3(1, 1, 1), vec3(1.06, 1.03, 0.86), clamp(g.mul(2.5), 0, 1).mul(amt)));
+        }
       }
       // the bar: river cobble grown stone by stone from its lie and its height over the water (bar.ts, round three,
       // builder W2); &bar=mottle builder W's mottled paint (river.ts barOver), &bar=paint the ground's own
