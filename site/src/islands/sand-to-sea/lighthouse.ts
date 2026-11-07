@@ -442,9 +442,17 @@ const uncrossed = (cuts: [number, number, number][], i: number): [number, number
  *  terrace name, the spans of its edges the road runs across, [edge, from, to] as fractions along the edge (road.json,
  *  pipeline/island_sand_to_sea_road.py): no wall or parapet is built on them, so the road runs into the car park at
  *  its level instead of into a wall; an edge beside the road keeps its wall (round six). */
-/** E14 (night of November 6-7): `?deckcut=old` keeps or drops a deck's triangles whole by their centroid, as before. */
+/** E14 (night of November 6-7): `?deckcut=old` keeps or drops a deck's triangles whole by their centroid, as before;
+ *  `?deckcut=strip` the first fix, without the band along the edges left to a higher terrace. */
 const _lq = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
 const DECK_CUT_OLD = _lq.get('deckcut') === 'old';
+const DECK_CUT_STRIP = _lq.get('deckcut') === 'strip';
+/** lab: `?deckdbg` draws in red the deck from the triangles the old cut dropped */
+const DECK_DEBUG = _lq.has('deckdbg');
+/** no deck this near a terrace's own edge that a higher terrace's wall stands on (metres) */
+const BARE_EDGE_M = 1.0;
+/** lab: `?deckband=back` that band only on what the old cut dropped (the west wall's shelf stays, as on main) */
+const DECK_BAND_KEPT = _lq.get('deckband') === 'back';
 /** E11's findings (night of November 6-7): `?wallfoot=old` the terrace walls' feet capped at 4.5 m down, as before;
  *  `?stairtop=old` the stairs' top step in the upper deck's plane, as before. */
 const WALL_FOOT_OLD = _lq.get('wallfoot') === 'old';
@@ -458,6 +466,7 @@ export function createLighthouse(_footDepth = 3, open: Record<string, [number, n
   const B: Record<string, Builder> = {};
   const bucket = (k: string) => (B[k] ??= new Builder());
   const mats: Record<string, THREE.Material> = {
+    ...(DECK_DEBUG ? { debugDeck: new THREE.MeshBasicNodeMaterial({ color: 0xff2020 }) } : {}),
     render: renderMaterial(),
     tower: renderMaterial(0xe6e2d8, true),
     ashlar: ashlarMaterial(),
@@ -748,6 +757,27 @@ export function createLighthouse(_footDepth = 3, open: Record<string, [number, n
     return c;
   };
   const balusters: THREE.Matrix4[] = [];
+  // where the decks are hard paving (asphalt, flags), on a half-metre grid of the plan's frame: no shrub of the survey's
+  // grows up through them (E14, night of November 6-7: what the old cut dropped came back over the maquis it had
+  // left showing, and their flowers stood up through the car park's asphalt)
+  const PAVED_R = 48, PAVED_STEP = 0.5, PAVED_N = Math.round((2 * PAVED_R) / PAVED_STEP);
+  const paved = new Uint8Array(PAVED_N * PAVED_N);
+  const pave = (pa: number[], pb: number[], pc: number[]) => {
+    const x0 = Math.min(pa[0], pb[0], pc[0]), x1 = Math.max(pa[0], pb[0], pc[0]), z0 = Math.min(pa[1], pb[1], pc[1]), z1 = Math.max(pa[1], pb[1], pc[1]);
+    const i0 = Math.max(0, Math.ceil((x0 + PAVED_R) / PAVED_STEP - 0.5)), i1 = Math.min(PAVED_N - 1, Math.floor((x1 + PAVED_R) / PAVED_STEP - 0.5));
+    const j0 = Math.max(0, Math.ceil((z0 + PAVED_R) / PAVED_STEP - 0.5)), j1 = Math.min(PAVED_N - 1, Math.floor((z1 + PAVED_R) / PAVED_STEP - 0.5));
+    const side = (ax: number, az: number, bx: number, bz: number, x: number, z: number) => (bx - ax) * (z - az) - (bz - az) * (x - ax);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const x = (i + 0.5) * PAVED_STEP - PAVED_R, z = (j + 0.5) * PAVED_STEP - PAVED_R;
+      const a = side(pa[0], pa[1], pb[0], pb[1], x, z), b = side(pb[0], pb[1], pc[0], pc[1], x, z), c = side(pc[0], pc[1], pa[0], pa[1], x, z);
+      if ((a >= 0 && b >= 0 && c >= 0) || (a <= 0 && b <= 0 && c <= 0)) paved[j * PAVED_N + i] = 1;
+    }
+  };
+  /** a plan point on hard paving (a deck of asphalt or flags) */
+  const pavedAt = (x: number, z: number) => {
+    const i = Math.floor((x + PAVED_R) / PAVED_STEP), j = Math.floor((z + PAVED_R) / PAVED_STEP);
+    return i >= 0 && j >= 0 && i < PAVED_N && j < PAVED_N && paved[j * PAVED_N + i] === 1;
+  };
   /** A stone balustrade on the edge x0,z0 to x1,z1 at `level`, its outside toward (ox, oz): plinth, balusters every
    *  0.24 m, a handrail; a pier at the start when `pier`. */
   const balustrade = (x0: number, z0: number, x1: number, z1: number, level: number, ox: number, oz: number, right: boolean, pier: boolean) => {
@@ -776,57 +806,86 @@ export function createLighthouse(_footDepth = 3, open: Record<string, [number, n
     const decks: [number[][], string][] = t.paving === 'asphalt'
       ? [[clipX(poly, CAR_PARK_ASPHALT_TO_X, true), 'asphalt'], [clipX(poly, CAR_PARK_ASPHALT_TO_X, false), 'flags']]
       : [[poly, t.paving === 'gravel' ? 'gravel' : 'flags']];
-    for (const [dp, paving] of decks) {
-      if (dp.length < 3) continue;
-      const tris = THREE.ShapeUtils.triangulateShape(dp.map(([x, z]) => new THREE.Vector2(x, z)), []);
-      const deck = bucket(paving);
-      // keep the deck's triangles that are not under a higher terrace (they would only be hidden in it). A triangle
-      // that is partly under one is cut in four until its pieces are under a metre or wholly in or out (night of
-      // November 6-7, E14: the polygon's long slivers were kept or dropped whole by their centroid, and a dropped one
-      // left a hole in the south-east garden's gravel two metres deep, under the stair's foot; ?deckcut=old as before)
-      const keep = (pa: number[], pb: number[], pc: number[], depth: number) => {
-        const mx = (pa[0] + pb[0] + pc[0]) / 3, mz = (pa[1] + pb[1] + pc[1]) / 3;
-        const inC = underHigher(mx, mz);
-        const straddles = !DECK_CUT_OLD
-          && (underHigher(pa[0], pa[1]) !== inC || underHigher(pb[0], pb[1]) !== inC || underHigher(pc[0], pc[1]) !== inC
-            || underHigher((pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2) !== inC || underHigher((pb[0] + pc[0]) / 2, (pb[1] + pc[1]) / 2) !== inC
-            || underHigher((pc[0] + pa[0]) / 2, (pc[1] + pa[1]) / 2) !== inC);
-        const big = depth < 7 && Math.max(Math.hypot(pb[0] - pa[0], pb[1] - pa[1]), Math.hypot(pc[0] - pb[0], pc[1] - pb[1]), Math.hypot(pa[0] - pc[0], pa[1] - pc[1])) > 0.6;
-        // (a piece still across the higher terrace's edge at the smallest size is kept: it runs under that terrace's
-        // wall, out of sight, where a dropped one left a notch of ground beside the wall)
-        if (straddles && big) {
-          const ab = [(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2], bc = [(pb[0] + pc[0]) / 2, (pb[1] + pc[1]) / 2], ca = [(pc[0] + pa[0]) / 2, (pc[1] + pa[1]) / 2];
-          keep(pa, ab, ca, depth + 1);
-          keep(ab, pb, bc, depth + 1);
-          keep(ca, bc, pc, depth + 1);
-          keep(ab, bc, ca, depth + 1);
-          return;
-        }
-        if (inC && !straddles) return;
-        const A: V3 = [pa[0], level, pa[1]], Bv: V3 = [pb[0], level, pb[1]], C: V3 = [pc[0], level, pc[1]];
-        deck.triOut(A, Bv, C, [pa[0], pa[1]], [pb[0], pb[1]], [pc[0], pc[1]], [0, 1, 0]);
-      };
-      for (const [a, b, c] of tris) keep(dp[a], dp[b], dp[c], 0);
-    }
-    // the walls and what stands on them, edge by edge
+    // the polygon's orientation in the plan's frame (the walls' faces go outward), and which of its edges get no wall
+    // of their own because a higher terrace already stands on them
     const n = poly.length;
-    // orientation of the polygon in the plan's frame: the faces go outward
     let area = 0;
     for (let i = 0; i < n; i++) {
       const [x0, z0] = poly[i], [x1, z1] = poly[(i + 1) % n];
       area += x0 * z1 - x1 * z0;
     }
+    const outSign = area < 0 ? 1 : -1;
+    const leftToHigher = (i: number) => {
+      const [ex0, ez0] = poly[i], [ex1, ez1] = poly[(i + 1) % n];
+      const L = Math.hypot(ex1 - ex0, ez1 - ez0) || 1;
+      const ox = (-(ez1 - ez0) / L) * outSign, oz = ((ex1 - ex0) / L) * outSign;
+      const mx = (ex0 + ex1) / 2, mz = (ez0 + ez1) / 2;
+      return underHigher(mx + ox * 0.8, mz + oz * 0.8) || underHigher(mx - ox * 0.3, mz - oz * 0.3);
+    };
+    const bare = t.edges.map((_e, i) => leftToHigher(i));
+    const nearBare = (x: number, z: number) => {
+      for (let i = 0; i < n; i++) {
+        if (!bare[i]) continue;
+        const [x0, z0] = poly[i], [x1, z1] = poly[(i + 1) % n];
+        const dx = x1 - x0, dz = z1 - z0, L2 = dx * dx + dz * dz;
+        if (L2 < 0.0025) continue;
+        const f = Math.max(0, Math.min(1, ((x - x0) * dx + (z - z0) * dz) / L2));
+        if (Math.hypot(x - x0 - f * dx, z - z0 - f * dz) < BARE_EDGE_M) return true;
+      }
+      return false;
+    };
+    for (const [dp, paving] of decks) {
+      if (dp.length < 3) continue;
+      const tris = THREE.ShapeUtils.triangulateShape(dp.map(([x, z]) => new THREE.Vector2(x, z)), []);
+      const deck = bucket(paving);
+      // keep the deck's triangles that are not under a higher terrace (they would only be hidden in it). A triangle
+      // that is partly under one is cut in four until its pieces are under 0.6 m or wholly in or out (night of
+      // November 6-7, E14: the polygon's long slivers were kept or dropped whole by their centroid, and a dropped one
+      // left a hole in the south-east garden's gravel two metres deep, under the stair's foot; ?deckcut=old as before).
+      // And no deck within a metre of the terrace's own edges left to a higher terrace's wall: there, between two
+      // terraces' outlines drawn a metre apart, it stood in the air with no wall under it (a grey blade across the
+      // upper terrace's wall, a strip of paving past the walk's wall, a shelf on the west wall over the sea;
+      // ?deckcut=strip the pit filled without this, as it came first).
+      const keep = (pa: number[], pb: number[], pc: number[], depth: number, out: (x: number, z: number) => boolean, back: boolean) => {
+        const mx = (pa[0] + pb[0] + pc[0]) / 3, mz = (pa[1] + pb[1] + pc[1]) / 3;
+        const inC = out(mx, mz);
+        const straddles = !DECK_CUT_OLD
+          && (out(pa[0], pa[1]) !== inC || out(pb[0], pb[1]) !== inC || out(pc[0], pc[1]) !== inC
+            || out((pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2) !== inC || out((pb[0] + pc[0]) / 2, (pb[1] + pc[1]) / 2) !== inC
+            || out((pc[0] + pa[0]) / 2, (pc[1] + pa[1]) / 2) !== inC);
+        const big = depth < 7 && Math.max(Math.hypot(pb[0] - pa[0], pb[1] - pa[1]), Math.hypot(pc[0] - pb[0], pc[1] - pb[1]), Math.hypot(pa[0] - pc[0], pa[1] - pc[1])) > 0.6;
+        // (a piece still across the higher terrace's edge at the smallest size is kept: it runs under that terrace's
+        // wall, out of sight, where a dropped one left a notch of ground beside the wall)
+        if (straddles && big) {
+          const ab = [(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2], bc = [(pb[0] + pc[0]) / 2, (pb[1] + pc[1]) / 2], ca = [(pc[0] + pa[0]) / 2, (pc[1] + pa[1]) / 2];
+          keep(pa, ab, ca, depth + 1, out, back);
+          keep(ab, pb, bc, depth + 1, out, back);
+          keep(ca, bc, pc, depth + 1, out, back);
+          keep(ab, bc, ca, depth + 1, out, back);
+          return;
+        }
+        if (inC && !straddles) return;
+        const A: V3 = [pa[0], level, pa[1]], Bv: V3 = [pb[0], level, pb[1]], C: V3 = [pc[0], level, pc[1]];
+        (DECK_DEBUG && back ? bucket('debugDeck') : deck).triOut(A, Bv, C, [pa[0], pa[1]], [pb[0], pb[1]], [pc[0], pc[1]], [0, 1, 0]);
+        if (paving !== 'gravel') pave(pa, pb, pc);
+      };
+      const backOut = (x: number, z: number) => underHigher(x, z) || nearBare(x, z);
+      for (const [a, b, c] of tris) {
+        const pa = dp[a], pb = dp[b], pc = dp[c];
+        const dropped = underHigher((pa[0] + pb[0] + pc[0]) / 3, (pa[1] + pb[1] + pc[1]) / 3);
+        keep(pa, pb, pc, 0, DECK_CUT_OLD || DECK_CUT_STRIP || (!dropped && DECK_BAND_KEPT) ? underHigher : backOut, dropped);
+      }
+    }
+    // the walls and what stands on them, edge by edge
     t.edges.forEach((e, i) => {
       const [ex0, ez0] = poly[i], [ex1, ez1] = poly[(i + 1) % n];
-      const mx = (ex0 + ex1) / 2, mz = (ez0 + ez1) / 2;
       const L = Math.hypot(ex1 - ex0, ez1 - ez0);
       if (L < 0.05) return;
       // outward normal: for a polygon anticlockwise in (x, z) seen from above (area < 0 in this frame, where z is x
       // turned clockwise) the outside is on the right of travel
       const rx = -(ez1 - ez0) / L, rz = (ex1 - ex0) / L;
-      const outSign = area < 0 ? 1 : -1;
       const ox = rx * outSign, oz = rz * outSign;
-      if (underHigher(mx + ox * 0.8, mz + oz * 0.8) || underHigher(mx - ox * 0.3, mz - oz * 0.3)) return;
+      if (leftToHigher(i)) return;
       const wall = e.drop > 0.5;
       // (night of November 6-7, E11's collision check: capped at 4.5 m the walls over the sea cliff stood with their feet
       // 5 to 7.6 m over the rock, a gap under each seen from the sea and from the walk; now down to the ground the plan
@@ -909,7 +968,7 @@ export function createLighthouse(_footDepth = 3, open: Record<string, [number, n
     inst.name = 'lighthouse balusters';
     g.add(inst);
   }
-  return Object.assign(g, { lamp, doorGlow, lampHeight: LIGHTHOUSE.lampHeight, light: FORMENTOR_LIGHT, lampLocal: LIGHTHOUSE.lampLocal.clone() });
+  return Object.assign(g, { lamp, doorGlow, pavedAt, lampHeight: LIGHTHOUSE.lampHeight, light: FORMENTOR_LIGHT, lampLocal: LIGHTHOUSE.lampLocal.clone() });
 }
 
 /**

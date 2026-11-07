@@ -538,6 +538,8 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
           // roof read as a crown) nor in a parked car (life.ts)
           const crowns = (doc.crowns as number[][]).filter((c) => {
             const [wx, wz] = toWorld(c[0], c[1]);
+            // (nor up through the terraces' asphalt and flags: E14, night of November 6-7; ?deckcut=old as before)
+            if (q.get('deckcut') !== 'old' && lh.pavedAt(...toPlan(wx, wz))) return false;
             return !(life ? life.blocks(wx, wz, c[3]) : blocksBuilding(toPlan(wx, wz), c[3]));
           });
           const trees = createCapeTrees({
