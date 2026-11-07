@@ -989,6 +989,9 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   // (?probe=sun: R the sun's arrival here, G its facing, B the rock's share)
   // (?probe=road: R the road's share, G the yard's, B the meadow's)
   if (PROBE === 'road') return vec3(roadK, yardAmt, grassShare);
+  // (?probe=paving: R the paving's kind / 4 (0 setts, 0.25 slabs, 0.5 asphalt, 0.75 gravel, 1 earth), G the forecourt's
+  // share, B the street's)
+  if (PROBE === 'paving') return vec3(kindK ? kindK.div(4) : float(0), apronOnly, roadK);
   // (?probe=bank: R the town's bank, G steep ground, B the bank's scrub)
   if (PROBE === 'bank') return vec3(bank, steepAll, scrub);
   if (PROBE === 'sun') return vec3(env.sunlit(p.xz), max(dot(normalWorld, env.uSun as any), 0.0), rockAmt);
