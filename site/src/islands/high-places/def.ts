@@ -31,6 +31,7 @@ import { createNearField, inNearField, setNearFabric } from './near-field';
 import { createTown } from './town';
 import { createWaterStair } from './water-stair';
 import { createLaneRail } from './lane-rail';
+import { createLaneStairs } from './lane-stairs';
 import { createTrees, forestRise, type Trees } from './trees';
 import { createForest, FOREST_LAYER } from './forest';
 import { createLake, createWaterWall } from './water-standin';
@@ -409,6 +410,9 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
         // Gosaumühlstraße's railing on its kerb along the top of the bank (lane-rail.ts; ?rail=0)
         const rail = await createLaneRail(cut, env, q);
         if (rail) ctx.world.add(rail.object);
+        // every other stair in the town in stone, on the levelling's own profiles (lane-stairs.ts; ?stairs=0)
+        const stairs = await createLaneStairs(cut, env, q);
+        if (stairs) ctx.world.add(stairs.object);
       }
       // the ferries: the "Hallstatt" at its berth, a second on the crossing to the Bahnhof and back (ferry.ts; ?ferry=on)
       const ferries = createFerries(cut, env, q, wake);
