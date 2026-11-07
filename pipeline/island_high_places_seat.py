@@ -45,6 +45,14 @@ LOW_M = 1.5        # ground down to this under the floor is filled to it (a terr
 CUT_MAX_M = 8.0    # never cut more than this (a house in a deeper cutting keeps its ground; Hallstatt's back walls stand to ~8 m)
 SNAP_M = 1.45      # a floor moved by up to half a storey to meet its street at a storey line
 TERRACE_UNDER = 0.10   # a terrace above the floor lies this far under its storey line (a door's sill)
+# the buildings modelled by hand (not in buildings.json, or built elsewhere): their floors as the island builds them
+# (merged over its buildings.json entry where it has one)
+HAND = {
+    348584798: {"name": "St Michael's chapel", "floor": 25.75, "ground": 25.6, "eave": 33.65},   # maria.ts chapel(): walls from 25.6
+    # the Salzbergbahn's top station (bergstation.ts): its top floor's slab at 331.0 opens onto the plaza (his E4); the
+    # track's portal and the lower floors stand down the slope on their own walls
+    81178717: {"name": "the top station", "floor": 331.0},
+}
 STAIR_CLEAR_M = 1.5    # the ground kept as it is round his stair's treads and landing
 SPOT_CLEAR_M = 5.0     # and round his spot
 
@@ -68,6 +76,9 @@ def _floors(s, lab, owner, dist, st, B):
         b = B[k]
         if b is None:
             continue
+        if "floor" in b:
+            F[k] = b["floor"]
+            continue
         v = vals[starts[k]:starts[k + 1]]
         if len(v) < 4:
             continue
@@ -85,7 +96,7 @@ def _floors(s, lab, owner, dist, st, B):
         starts = np.searchsorted(rr, np.arange(n + 2))
         for k in range(1, n + 1):
             v = lv[starts[k]:starts[k + 1]]
-            if len(v) < 3 or not np.isfinite(F[k]):
+            if len(v) < 3 or not np.isfinite(F[k]) or "floor" in B[k]:
                 continue
             L = float(np.median(v))
             kk = round((L - F[k]) / STOREY)
@@ -109,7 +120,7 @@ def seat(s, st):
     B = [None]
     ids = [None]
     for el, p in s.houses:
-        b = B_all.get(el["id"])
+        b = {**B_all.get(el["id"], {}), **HAND[el["id"]]} if el["id"] in HAND else B_all.get(el["id"])
         if b is None or b.get("eave") is None:
             continue
         B.append(b)
@@ -150,7 +161,9 @@ def seat(s, st):
     t = np.where(act, lvl, np.nan)
     # inside the footprint: level at F, its edge band at the apron's level beside it
     inside = have & (lab > 0)
-    tin = np.where(inside, Fc, np.nan)
+    # (filled to F only where its ground is within LOW_M under it, as the apron: a hand-built station stands its walls
+    # on the drawn ground, and a deep fill inside lifted their feet off the ground outside)
+    tin = np.where(inside, np.where(g0 >= Fc - LOW_M, Fc, g0), np.nan)
     ring_t = np.where(act, lvl, -np.inf).astype(np.float32)
     nb = cv2.dilate(ring_t, np.ones((3, 3), np.uint8))
     din = distance_transform_edt(lab > 0) * s.cell
@@ -168,6 +181,10 @@ def seat(s, st):
     ease = ease * ease * (3 - 2 * ease)
     soft = (~act) & (dr > 0) & (np.abs(nd) <= STEP_M) & have & ~keep & ~inside
     out = np.where(soft, g0 + nd * ease, out)
+    # (a step stands over two cells, half in the first past the apron: a one-cell step lying across the grid was drawn
+    # as a saw of triangles)
+    half = (~act) & (dr > 0) & (dr <= 1.01 * s.cell) & (np.abs(nd) > STEP_M) & have & ~keep & ~inside
+    out = np.where(half, g0 + nd * 0.5, out)
     out = np.where((g0 >= 0.05) & (out < 0.06), np.maximum(g0, 0.06), out)
     # the steps: a cell at the apron's edge beside one past it that stands more than STEP_M off
     moved = np.abs(out - g0) > 0.05
