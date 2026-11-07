@@ -207,13 +207,12 @@ const SIM_DT = 0.1;
 const LAPSE_S = 240, DESCENT_LAPSE = [0.18, 0.5] as const, DESCENT_GONE = [0.4, 0.5] as const;
 /** the hand-over's dissolve, ms */
 const FADE_MS = 900;
-/** THE LEAVING (M8, Jack's review of November 7): the parked cars' drive-off in the descent. Each starts at its own
- *  progress between these two (the lowest on the road first, the car park last), and from its start its own clock runs
- *  LEAVE_R0 * tau + LEAVE_C * tau^3 life seconds at tau real seconds (12 times as fast as it pulls out, about 50 a
- *  second in, 160 two seconds in), so each pull-out and turn reads and then the car zips off down the road with the
- *  time-lapse and out over the land cut before the night's dark closes (0.84). No car's outline crosses another's
- *  while both are seen as cars (under LEAVE_SEEN m/s on the screen): a start waits (the order, below). */
-const LEAVE_P = [0.03, 0.4] as const, LEAVE_R0 = 12, LEAVE_C = 14, LEAVE_SEEN = 45;
+/** THE LEAVING (M8, Jack's review of November 7): the parked cars' drive-off in the descent. The cars start one by one
+ *  between these two progresses, all on one clock (leaveClock): LEAVE_R0 times as fast as life through the departures,
+ *  then faster by the cube of the time since, so each pull-out reads and then they all zip off down the road with the
+ *  time-lapse, keeping their order and gaps, and are over the land cut by 0.72, before the night's dark closes. Their
+ *  starts are worked out in the life's seconds so that no car's outline crosses another's, leaving or parked. */
+const LEAVE_P = [0.03, 0.46] as const, LEAVE_R0 = 16;
 /** the sound's source (SOUND): eight cars' slots and the cyclist's, two values an item (speed, heading) */
 const SOUND_N = 9, SOUND_K = 2;
 /** the people's figures (life-people.ts), their levels of detail by the camera's distance to the nearest of them (m:
@@ -784,36 +783,49 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
   // -- THE LEAVING (M8): each parked car's trip out (leaveTrip) and its start in the descent (the order, below). Its
   // own random stream, so nothing else on the island moves. `?carsleave=old`: they stay through the descent, as before.
   const leaveOn = traffic && parked.length > 0 && q.get('carsleave') !== 'old';
-  const leave = { order: [] as number[], start: new Float32Array(parked.length), offAt: new Float32Array(parked.length), waited: 0, close: 0, rows: 0, forced: [] as number[], viaEnd: 0, backFirst: 0 };
+  /** (lab) the screen speed under which a leaving car counts (m/s), and the margins round a leaving and a parked car */
+  const LEAVE_SEEN = Number(q.get('leaveseen') ?? Infinity), GROW_GO = Number(q.get('leavegrow') ?? 0.3), GROW_STILL = Number(q.get('leavestill') ?? 0.1);
+  const leave = { order: [] as number[], start: new Float32Array(parked.length), offAt: new Float32Array(parked.length), waited: 0, close: 0, rows: 0, forced: [] as number[], viaEnd: 0, backFirst: 0, audit: [] as number[] };
   let leaveData: Float32Array | null = null;
+  let leaveC = 0, leaveT1 = 0;
+  /** THE LEAVING's one clock (life seconds) at a descent's progress, and back */
+  const leaveClock = (pp: number) => { const t = pp * DESCENT_SECONDS; return LEAVE_R0 * t + (t > leaveT1 ? leaveC * (t - leaveT1) ** 3 : 0); };
+  const leaveP = (L: number) => { let a = 0, b = 2; for (let k = 0; k < 40; k++) { const m = (a + b) / 2; if (leaveClock(m) < L) a = m; else b = m; } return Math.round(a * 1000) / 1000; };
   if (leaveOn) {
     const lr = rng(20251107);
     // each car's ways out: in its place's way (pullOut or a turn where it stood), and for one facing up with room to
     // the road's end, up to the end and round there (taken when its own turn would cross a parked car)
-    const sig = parked.map(() => 0.95 + 0.15 * lr());
+    // (one pace for all, so on the lane down no car gains on the one in front)
+    const sig = parked.map(() => 1);
     const ways = parked.map((c, i) => [leaveTrip(r, c.s, c.o, c.up, sig[i]), ...(c.up && c.s < TURN_AT - 8 ? [leaveTrip(r, c.s, c.o, true, sig[i], true)] : []),
       leaveTrip(r, c.s, c.o, c.up, sig[i], false, 1.5)]);
     const way = new Int8Array(parked.length);
-    const lam = (tau: number) => tau * (LEAVE_R0 + LEAVE_C * tau * tau);
+    // (worked out in the life's seconds: every leaving car on the one clock, ONE CLOCK below)
+    const lam = (tau: number) => tau;
     // each trip's world centre at its own real seconds, 1/60 s apart, until it is beyond the cut
-    const HZ = 60;
+    const HZ = 1 / SIM_DT;
     const pathOf = (T: Track) => {
-      const xs: number[] = [], zs: number[] = [], fx: number[] = [], fz: number[] = [], on: boolean[] = [], moved: boolean[] = [];
-      for (let m = 0; m < 6 * HZ; m++) {
+      const xs: number[] = [], zs: number[] = [], fx: number[] = [], fz: number[] = [], on: boolean[] = [], moved: boolean[] = [], fast: number[] = [];
+      for (let m = 0; m < T.n; m++) {
         const k = Math.min(T.n - 1, lam(m / HZ) / SIM_DT), k0 = Math.floor(k), k1 = Math.min(T.n - 1, k0 + 1), w = k - k0;
         const sv = T.s[k0] + (T.s[k1] - T.s[k0]) * w, ov = T.off[k0] + (T.off[k1] - T.off[k0]) * w, th = T.th[k0] + (T.th[k1] - T.th[k0]) * w;
         const a = roadAt(r, sv);
         // (a car only counts while it is off its place and slow enough to be seen as a car: under LEAVE_SEEN m/s on
         // the screen's clock; faster, the time-lapse has it past in a frame or two, as the lanes' streaks are, and in
         // its lane, clear of the verges)
-        const seen = (T.v[k0] + (T.v[k1] - T.v[k0]) * w) * (LEAVE_R0 + 3 * LEAVE_C * (m / HZ) ** 2);
+        const seen = T.v[k0] + (T.v[k1] - T.v[k0]) * w;
         xs.push(a.x - a.tz * ov); zs.push(a.z + a.tx * ov);
         fx.push(a.tx * Math.cos(th) + a.tz * Math.sin(th)); fz.push(a.tz * Math.cos(th) - a.tx * Math.sin(th));
         moved.push(T.aux[k0] > 0.5);
         on.push(sv > 0 && T.aux[k0] > 0.5 && seen < LEAVE_SEEN);
+        fast.push(seen);
         if (k0 >= T.n - 1) break;
       }
-      return { xs, zs, fx, fz, on, moved };
+      // (checked only until it is 60 m down the road from its place: from there every car keeps the one pace on the
+      // one clock, so none gains on another)
+      let nCheck = xs.length;
+      for (let m = 0; m < T.n; m++) if (T.s[m] < T.s[0] - 60) { nCheck = m; break; }
+      return { xs, zs, fx, fz, on, moved, fast, nCheck };
     };
     const wayPaths = ways.map((w) => w.map(pathOf));
     const paths = wayPaths.map((w) => w[0]);
@@ -837,13 +849,13 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     const pending = parked.map((_, i) => i);
     for (let i = pending.length - 1; i > 0; i--) { const k = Math.floor(lr() * (i + 1)); [pending[i], pending[k]] = [pending[k], pending[i]]; }
     const order: number[] = [];
-    const span = (LEAVE_P[1] - LEAVE_P[0]) * DESCENT_SECONDS, step = 1 / 40, every = span / Math.max(1, parked.length - 1);
+    const span = (LEAVE_P[1] - LEAVE_P[0]) * DESCENT_SECONDS * LEAVE_R0, step = 0.2, every = span / Math.max(1, parked.length - 1);
     const startS = new Float64Array(parked.length).fill(Infinity);
     const pf = parked.map((c) => { const m = Math.hypot(c.F.x, c.F.z) || 1; return [c.F.x / m, c.F.z / m]; });
     /** -1: over a leaving car; else how many of its samples lie over a parked car */
     const clash = (i: number, t0: number, P = paths[i]) => {
       let hits = 0;
-      for (let m = 0; m < P.xs.length; m++) {
+      for (let m = 0; m < P.nCheck; m++) {
         if (!P.on[m]) continue;
         const t = t0 + m / HZ;
         for (let j = 0; j < parked.length; j++) {
@@ -851,16 +863,16 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
           const Q = paths[j], mj = Math.round((t - startS[j]) * HZ);
           if (startS[j] > t || !Q.moved[Math.min(mj, Q.xs.length - 1)]) {
             const c = parked[j];
-            if (overlap(P.xs[m], P.zs[m], P.fx[m], P.fz[m], c.x, c.z, pf[j][0], pf[j][1], 0.1)) hits++;
+            if (overlap(P.xs[m], P.zs[m], P.fx[m], P.fz[m], c.x, c.z, pf[j][0], pf[j][1], GROW_STILL)) hits++;
             continue;
           }
           if (mj < 0 || mj >= Q.xs.length || !Q.on[mj]) continue;
-          if (overlap(P.xs[m], P.zs[m], P.fx[m], P.fz[m], Q.xs[mj], Q.zs[mj], Q.fx[mj], Q.fz[mj], 0.3)) return -1;
+          if (overlap(P.xs[m], P.zs[m], P.fx[m], P.fz[m], Q.xs[mj], Q.zs[mj], Q.fx[mj], Q.fz[mj], GROW_GO)) return -1;
         }
       }
       return hits;
     };
-    let t0 = LEAVE_P[0] * DESCENT_SECONDS, stuck = 0;
+    let t0 = LEAVE_P[0] * DESCENT_SECONDS * LEAVE_R0, stuck = 0;
     for (let guard = 0; pending.length && guard < 4000; guard++) {
       // (a car's own way first; the other where that one is not clear and it is)
       const pick = new Int8Array(pending.length);
@@ -885,12 +897,41 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
       way[i] = pick[k]; paths[i] = wayPaths[i][pick[k]];
       pending.splice(k, 1);
       startS[i] = t0;
-      leave.start[i] = t0 / DESCENT_SECONDS;
-      leave.offAt[i] = (t0 + paths[i].xs.length / HZ) / DESCENT_SECONDS;
+      leave.start[i] = t0;
+      leave.offAt[i] = t0 + paths[i].xs.length / HZ;
       order.push(i);
       t0 += every * (0.6 + 0.8 * lr());
     }
     leave.order = order;
+    // ONE CLOCK: every leaving car runs on the one time-lapse, LEAVE_R0 times as fast through the departures (to
+    // LEAVE_P[1] of the descent) and then quicker by the cube of the time since, so that the last car is over the cut
+    // by 0.72; the cars keep their order and their gaps on the lane, as traffic does, only faster
+    {
+      const t1 = LEAVE_P[1] * DESCENT_SECONDS, tEnd = 0.72 * DESCENT_SECONDS, need = Math.max(...leave.offAt) + 2;
+      leaveC = Math.max(0, (need - LEAVE_R0 * tEnd) / (tEnd - t1) ** 3);
+      leaveT1 = t1;
+    }
+    // THE AUDIT: every pair of cars, leaving or still in its place, 120 times a second of the descent, outlines as
+    // they are drawn (no margin, no speed let off): the frames in which any two cross (info().leaving.audit)
+    {
+      const T1 = Math.max(...leave.offAt);
+      const at = (i: number, t: number) => {
+        const P = paths[i], m = Math.round((t - startS[i]) * HZ);
+        if (m < 0 || !P.moved[Math.min(Math.max(m, 0), P.xs.length - 1)]) return [parked[i].x, parked[i].z, pf[i][0], pf[i][1], 1];
+        if (m >= P.xs.length) return null;
+        return [P.xs[m], P.zs[m], P.fx[m], P.fz[m], 0];
+      };
+      for (let f = 0; f < T1 * HZ; f++) {
+        const t = f / HZ;
+        const now = parked.map((_, i) => at(i, t));
+        let hit = false;
+        for (let a = 0; a < now.length && !hit; a++) for (let b = a + 1; b < now.length && !hit; b++) {
+          const A = now[a], B = now[b];
+          if (!A || !B || (A[4] && B[4])) continue;
+          if (overlap(A[0], A[1], A[2], A[3], B[0], B[1], B[2], B[3], 0)) { hit = true; leave.audit.push(t); }
+        }
+      }
+    }
     leave.viaEnd = way.filter((w, i) => w === 1 && ways[i].length === 3).length;
     leave.backFirst = way.filter((w, i) => w === ways[i].length - 1).length;
     // the trips into rows of their own texture (A: station, offset, heading, how far from its place; B: -, brake, speed, on)
@@ -1022,6 +1063,11 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
   const uRide = uniform(0); // the cyclist's time since he set off
   const uFade = uniform(1); // the hand-over's dissolve
   const uGone = uniform(0); // the movers' dissolve into the descent's trails
+  /** the moving cars' own: with THE LEAVING on, they go in the descent's first half second (0 to 0.08), before the
+   *  first parked car pulls out, so the road in the descent is the leaving cars' alone (their departures are worked
+   *  out against each other, and the traffic's places at a descent depend on the moment Enter is pressed: the proxy
+   *  of November 7 saw leaving cars run through the traffic); without it, with the trails, as before */
+  const uCarsGone = uniform(0);
   const uLamps = uniform(0); // the cars' lamps
   const uIdle = uniform(0); // the island's own clock (the standing people's idle motions)
   const uSun = uniform(new THREE.Vector3(0, 1, 0)); // toward the sun (the strollers' shadows)
@@ -1199,11 +1245,11 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
   const carTris = carBase.getAttribute('position').count / 3;
   disposers.push(() => carBase.dispose());
 
-  const uLeave = uniform(0); // the descent's progress (THE LEAVING)
+  const uLeave = uniform(0); // THE LEAVING's one clock (life seconds) at the descent's progress
   let leaveHeld: number | null = null;
   if (traffic && parked.length && leaveData) {
     // the parked cars, and THE LEAVING (M8): each car stands in its place (its own frame: the verge's tilt) until its
-    // start in the descent, then takes its trip from the texture on its own clock (LEAVE_R0, LEAVE_C), going from its
+    // start on THE LEAVING's one clock (leaveClock), then takes its trip from the texture, going from its
     // place's frame to the road's over its first 1.2 m, its lamps lit. One draw; the same place written for the shadow
     // pass (castShadowPositionNode), so the island's maps, drawn once while they stand and every frame of the descent
     // (descent-seam.ts: the shadow follows the sun), have each car where it is.
@@ -1237,9 +1283,8 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     const m = new THREE.MeshStandardNodeMaterial();
     const part: N = attribute('part', 'float') as N;
     const aAt: N = attribute('aAt', 'vec4') as N;
-    const tau: N = max(uLeave.sub(aAt.w), 0).mul(DESCENT_SECONDS);
     const going: N = uLeave.greaterThan(aAt.w);
-    const lamT: N = tau.mul(float(LEAVE_R0).add(tau.mul(tau).mul(LEAVE_C)));
+    const lamT: N = max(uLeave.sub(aAt.w), 0);
     const row: N = float(2).mul(attribute('aLeaveRow', 'float') as N);
     const fi: N = clamp(lamT.div(TEX_DT), 0, TW - 1.001);
     const j0: N = floor(fi), wj: N = fi.sub(j0);
@@ -1340,7 +1385,7 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     // the reflection's nodes are not first set inside one of its branches)
     const isHead: N = part.greaterThan(2.5).and(part.lessThan(3.5)), isTail: N = part.greaterThan(3.5).and(part.lessThan(4.5));
     m.emissiveNode = own.add(select(isHead, vec3(4.0, 3.5, 2.6).mul(uLamps), select(isTail, vec3(2.4, 0.12, 0.05).mul(uLamps.mul(0.6).add(brake.mul(1.6))), vec3(0))));
-    m.maskNode = dissolve(uFade.mul(float(1).sub(uGone))).and(onSlab());
+    m.maskNode = dissolve(uFade.mul(float(1).sub(uCarsGone))).and(onSlab());
     const moverPose = () => {
       const s: N = A.x, off: N = A.y, th: N = A.z;
       const { p, t2, grade } = roadNode(s);
@@ -1356,7 +1401,7 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
       normalLocal.assign(nrm);
     });
     if (!CAR_OLD) moving.push(carShade("cape life: the moving cars' shade", { aMover: carAttr! }, carMovers.length,
-      () => select(B.w.greaterThan(0.5), moverPose().world, vec3(0, -1e4, 0)), dissolve(uFade.mul(float(1).sub(uGone))).and(onSlab())));
+      () => select(B.w.greaterThan(0.5), moverPose().world, vec3(0, -1e4, 0)), dissolve(uFade.mul(float(1).sub(uCarsGone))).and(onSlab())));
     const mesh = new THREE.Mesh(g, m);
     mesh.name = 'cape life: moving cars';
     m.name = mesh.name;
@@ -1848,7 +1893,8 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     rideRaw = startT === null ? 0 : Math.max(0, t + lapse(p) - startT + rideOff);
     uRide.value = Math.max(0, rideRaw - rideLag);
     uGone.value = ss(DESCENT_GONE[0], DESCENT_GONE[1], p);
-    uLeave.value = leaveHeld ?? p;
+    uLeave.value = leaveClock(leaveHeld ?? p);
+    uCarsGone.value = leaveOn ? Math.max(ss(0, 0.08, p), leaveHeld !== null && leaveHeld > 0 ? 1 : 0) : uGone.value;
     // the lamps come on as the sun goes (and through the descent's dusk)
     const el = (Math.asin(Math.max(-1, Math.min(1, ctx.sunDirection.y))) * 180) / Math.PI;
     uLamps.value = Math.max(ss(3, -2, el), ss(0.25, 0.42, p));
@@ -1967,10 +2013,9 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
       buildMs: Math.round(buildMs * 10) / 10, ms: { trips: Math.round(tTrips - t0), slots: Math.round(tSlots - tTrips), people: Math.round(tPeople - tSlots), drawing: Math.round(buildMs - (tPeople - t0)) }, passed,
       triangles, draws: meshes.length + people$.draws,
       leaving: leaveOn ? {
-        first: Math.round(Math.min(...leave.start) * 1000) / 1000, last: Math.round(Math.max(...leave.start) * 1000) / 1000,
-        allOffBy: Math.round(Math.max(...leave.offAt) * 1000) / 1000, waited: leave.waited, overParked: leave.close, viaEnd: leave.viaEnd, backFirst: leave.backFirst,
-        forced: leave.forced.map((i) => ({ i, s: Math.round(parked[i].s), side: Math.sign(parked[i].o), up: parked[i].up, at: [parked[i].x, parked[i].z].map((v) => Math.round(v * 10) / 10), start: Math.round(leave.start[i] * 1000) / 1000 })),
-        starts: leave.order.map((i) => Math.round(leave.start[i] * 1000) / 1000),
+        first: leaveP(Math.min(...leave.start)), last: leaveP(Math.max(...leave.start)), allOffBy: leaveP(Math.max(...leave.offAt)), waited: leave.waited, overParked: leave.close, viaEnd: leave.viaEnd, backFirst: leave.backFirst, audit: { frames: leave.audit.length, at: leave.audit.slice(0, 12).map(leaveP) },
+        forced: leave.forced.map((i) => ({ i, s: Math.round(parked[i].s), side: Math.sign(parked[i].o), up: parked[i].up, at: [parked[i].x, parked[i].z].map((v) => Math.round(v * 10) / 10), start: leaveP(leave.start[i]) })),
+        starts: leave.order.map((i) => leaveP(leave.start[i])),
       } : null,
       movingCars: carMovers.length, parked: parked.length, people: folk.length, strolling: folk.filter((p) => p.walk).length,
       placedAt, figures: { triangles: people$.triangles, level: people$.level, draws: people$.draws, ms: Math.round(people$.ms * 10) / 10, bytes: people$.bytes }, rider: { bytes: riderBytes, frames: RIDER_FRAMES },
@@ -2025,7 +2070,7 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     }),
     lab(o: { life?: number; ride?: number }) { labNext = o; ctx.requestFrame(); },
     /** THE LEAVING held at a descent's progress (for looking from anywhere; null: the descent's own) */
-    leaveAt(pp: number | null) { leaveHeld = pp; uLeave.value = pp ?? ctx.descent; ctx.shadows.invalidate(); ctx.requestFrame(); },
+    leaveAt(pp: number | null) { leaveHeld = pp; uLeave.value = leaveClock(pp ?? ctx.descent); ctx.shadows.invalidate(); ctx.requestFrame(); },
     /** the movers at a life time and a ride time, worked out on the CPU without a frame (for the checks' sweeps) */
     probe(lifeT: number, rideT: number) {
       const put = (c: { s: number; off: number; v: number; vis: boolean }) => { const out = [0, 0, 0]; placeOf(c.s, c.off, out); return { ...c, at: out }; };
