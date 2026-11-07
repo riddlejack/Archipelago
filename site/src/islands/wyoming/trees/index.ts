@@ -157,8 +157,13 @@ export const TRUNK_FLOOR = { px: 0.12, k: 28, minPx: 0.5 };
 /*  (wyoming-ground-3, November 7, the frame-time split: the lift measured +0.8 ms at the first view, +0.45 over the
  *  meadow, +1.15 over the grove, the largest of the night's costs; its far belt's keep cost nothing measurable.) Its
  *  budget is 1.4 now where it was 1.7: the budget is met from the far trees inward, so the grove's near and middle trees
- *  keep the lift's detail and the far belt gives back the rest. Lab ?treelifttris=1.7 as it landed. */
-export const TREE_PASS_LIFT: PassLift = { detail: 1.4, triangles: 1.4, keep: 1, whole: 0.8, gone: 0.62 };
+ *  keep the lift's detail and the far belt gives back the rest. Lab ?treelifttris=1.7 as it landed.
+ *  (wyoming-ground-4, the confirmation bench, landed main against the main before tonight's Wyoming work, his window
+ *  at tier 0, interleaved loads: the first view still +2.4 ms, +11.7%, over the 10% bar; the meadow +0.4, the grove
+ *  noisy.) 1.2 now: at the first view the trees 863k to 742k triangles (512k without the lift), over the grove 877k to
+ *  757k (636k), the first view -0.5 ms in one page (3 pairs, 0..0.8); the grove's crowns and the first view's far
+ *  belt look the same as at 1.4 (scratchpad wyg-trim/look). ?treelifttris=1.4 as this morning. */
+export const TREE_PASS_LIFT: PassLift = { detail: 1.4, triangles: 1.2, keep: 1, whole: 0.8, gone: 0.62 };
 
 /** round seven's handover for the bend (TreesOptions.handGrow): a blade drawn 26 to 40 times its size, which at the
  *  bend's first view (2400 device px high) is about 5.6 to 3.6 px a metre, 750 to 1150 m: past the slab's far edge */
