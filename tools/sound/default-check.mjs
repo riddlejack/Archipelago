@@ -602,6 +602,11 @@ async function islandTeamCheck(p) {
   await waitFor(`!!window.__dogs && window.__dogs.state().state === 'rest'`, 40000).catch(() => {});
   await sleep(500);
   const n0 = (await toyLog()).length;
+  // the crack's seed pinned (islands.ts, window.__iceSeed) for both clicks: Jack's crack, the boom, rings 3.2 s and a
+  // new one each click, so its tail still sounds at 1.0 to 1.5 s and, unpinned, it decided the line (November 6, bead
+  // site-jtgx: on main the "team" there read 4.2 dB over the bed and the crack alone 3.0; at 0.75 the team's gain, 4.5
+  // and 4.3; with the short snap 1.0 and 0.7)
+  await ev(`window.__iceSeed = ${Number(process.env.ICE_SEED ?? 4242)}`);
   const later = (L, t, a, b) => Math.max(...L.Ms.filter(([x]) => x >= t - L.c0 + a && x <= t - L.c0 + b).map(([, m]) => m), -Infinity);
   await startCapture(4);
   let at = null, t1 = 0;
@@ -615,12 +620,15 @@ async function islandTeamCheck(p) {
   const sent = (await toyLog()).slice(n0).find((e) => e.name === 'island-team' && e.kind.startsWith('start'));
   let crack = null, t2 = 0;
   if (at) { await startCapture(3); await click(W * at[0], H * at[1]); t2 = (await state()).time; crack = await endCapture(); }
+  await ev('delete window.__iceSeed');
   const bed = levels.find(([w, x]) => w === p.name && x === 'start view')?.[2];
   const Mt = sent ? later(L, sent.at, 1.0, 1.5) : -Infinity, Mc = crack ? later(crack, t2, 1.0, 1.5) : -Infinity;
   levels.push([p.name, 'the ice clicked: crack and the team', L], [p.name, 'the team, 1 to 1.5 s on', { ...L, M: Mt }], [p.name, 'the crack alone, 1 to 1.5 s on', crack && { ...crack, M: Mc }]);
   const ran = (await toyLog()).slice(n0).some((e) => e.name === 'island-team' && e.kind === 'run');
   check(p.name, 'a click on the ice sends the team: barking and yipping as it gets up, then its paws and the sled\'s runners as it runs off', !!sent && ran, sent ? `${sent.kind}, gain ${sent.gain.toFixed(2)}; the run ${ran ? 'heard' : 'silent'}` : 'no team');
-  check(p.name, 'the team heard a little over the bed (-3 to 5 dB over its loudest moment; over the crack\'s tail by 3)', !!bed && Mt - bed.M >= -3 && Mt - bed.M <= 5 && Mt - Mc >= 3 && L.peak < -1, `team ${(Mt - (bed?.M ?? NaN)).toFixed(1)} dB over the bed, the crack's tail alone ${(Mc - (bed?.M ?? NaN)).toFixed(1)}; ${fmt(L)}`);
+  // the team's barks over the same crack's tail (the click that sends it 0.8 to 1.0 dB over the crack alone on main, three
+  // seeds; Jack, November 6: the dogs as built, N27), the two together no more than 7 dB over the bed (4.6 to 5.5)
+  check(p.name, 'the team heard over the crack it comes with (0.4 dB or more over the same crack alone, 1 to 1.5 s on; the two no more than 7 dB over the bed)', !!bed && Mt - Mc >= 0.4 && Mt - bed.M >= -3 && Mt - bed.M <= 7 && L.peak < -1, `team ${(Mt - Mc).toFixed(1)} dB over the crack alone; with it ${(Mt - (bed?.M ?? NaN)).toFixed(1)} dB over the bed, the crack alone ${(Mc - (bed?.M ?? NaN)).toFixed(1)}; ${fmt(L)}`);
 }
 
 // 3. the twelve places, each reached by its address

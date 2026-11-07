@@ -366,7 +366,10 @@ export default function islandsScene(m: Mix, env: SceneEnv): Scene {
         logToy({ name: 'island-ice', kind: `crack ${Math.round(at.d)} m, pan ${pan.toFixed(2)}`, take: 0, at: t, gain });
       }
       const kind = (env.picks.crack as CrackKind) ?? ISLANDS_DEFAULT.crack;
-      iceCrack(m.ctx, m.fx, m.wet, t + 0.005, { kind, strength: 0.85, pan, gain, seed: Math.floor(Math.random() * 1e6) });
+      // (a new crack each click; the checks may pin its seed, window.__iceSeed, so that default-check hears the crack
+      // that sends the team and the crack alone with the same tail)
+      const seed = (window as { __iceSeed?: number }).__iceSeed ?? Math.floor(Math.random() * 1e6);
+      iceCrack(m.ctx, m.fx, m.wet, t + 0.005, { kind, strength: 0.85, pan, gain, seed });
     },
     stop() { mo.disconnect(); unfollow(); clearInterval(descentTimer); current?.s.stop(0.3); },
   };
