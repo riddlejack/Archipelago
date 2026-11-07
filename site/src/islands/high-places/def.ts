@@ -11,7 +11,7 @@
 // one's stand-in back, water-standin.ts, for comparing). Stand-ins on this island, by name: the lake's bed, which
 // trees are broadleaved, and the high snow are drawn (site/src/islands/SOURCES.md).
 import * as THREE from 'three/webgpu';
-import type { IslandContext, IslandDef } from '../types';
+import type { CameraCollider, IslandContext, IslandDef } from '../types';
 import { BASE, cutFrom, loadCut, type Cut, type CutName } from './cut';
 import { createCutFaces } from './cut-faces';
 import { cropFov, highPlacesDescent, tripodCamera } from './descent';
@@ -209,7 +209,7 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
       const [tx, tz] = cut.fromMap(10.0, 64.9);
       const a = Math.atan2(tx - x, -(tz - z)) - THREE.MathUtils.degToRad(0.85);
       const t = Math.tan(THREE.MathUtils.degToRad(v.pitch_deg));
-      return { position: [x, v.eye_m, z], target: [x + Math.sin(a) * 200, v.eye_m + t * 200, z - Math.cos(a) * 200], fov: v.fov_v_deg };
+  return { position: [x, v.eye_m, z], target: [x + Math.sin(a) * 200, v.eye_m + t * 200, z - Math.cos(a) * 200], fov: v.fov_v_deg };
     },
   };
   const size = Math.max(cut.W, cut.D);
@@ -462,6 +462,27 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
         if (ctx.governor.floor) m.object.visible = false;
       }
 
+      // THE ROOFS UNDER THE EYE (the proxy's walk of Nov 7, the "crack in the lawn" below his H8b lane): the near plane
+      // follows the eye's height over the ground (half of it, camera.ts), so an eye a few metres over a roof that stands
+      // 20 m over the ground cut the roof away and looked into the Evangelical church: its lawn floor and a wall's edge,
+      // a black sliver. Every house's and both churches' boxes (the meshes' per-building pieces, the collision check's)
+      // go to the camera's colliders, which keep the near plane clear of them. `?roofnear=old`: the ground alone.
+      // (the boxes are many, ~20,000: the camera is given only those within ROOF_REACH of the eye, from a grid, as its
+      // colliders are read; the near plane's ceiling is 20 m, half of 40, so none farther can lower it)
+      if (q.get('roofnear') !== 'old') {
+        const roofs: CameraCollider[] = [];
+        addRoofColliders(ctx.world, roofs);
+        const nearby = roofsNear(roofs);
+        const rig = ctx.rig as unknown as { colliders: unknown[] };
+        let own = rig.colliders ?? [];
+        Object.defineProperty(rig, 'colliders', {
+          configurable: true,
+          get: () => { const p = ctx.camera.position; const r = nearby(p.x, p.z); return own.length ? [...own, ...r] : r; },
+          set: (v: unknown[]) => { own = v; },
+        });
+        if (DEV_TOOLS) (window as unknown as { __roofColliders?: () => number[] }).__roofColliders = () => [roofs.length, nearby(ctx.camera.position.x, ctx.camera.position.z).length];
+      }
+
       const gaze = new THREE.Vector3();
       const give = () => {
         trees?.follow(ctx.camera);
@@ -537,4 +558,72 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
     },
   };
   return { def, places };
+}
+
+/** THE ROOFS UNDER THE EYE: the boxes within ROOF_REACH of a point (map-free world x, z), from a grid of ROOF_GRID m
+ *  buckets, the last answer kept while the point stays in its bucket. */
+const ROOF_GRID = 32, ROOF_REACH = 80;
+function roofsNear(boxes: CameraCollider[]): (x: number, z: number) => CameraCollider[] {
+  const grid = new Map<string, number[]>();
+  boxes.forEach((c, i) => {
+    const b = (c as { box: number[] }).box;
+    for (let gx = Math.floor(b[0] / ROOF_GRID); gx <= Math.floor(b[3] / ROOF_GRID); gx++) {
+      for (let gz = Math.floor(b[2] / ROOF_GRID); gz <= Math.floor(b[5] / ROOF_GRID); gz++) {
+        const k = `${gx},${gz}`;
+        const l = grid.get(k);
+        if (l) l.push(i); else grid.set(k, [i]);
+      }
+    }
+  });
+  let lastKey = '', last: CameraCollider[] = [];
+  const span = Math.ceil(ROOF_REACH / ROOF_GRID);
+  return (x, z) => {
+    const cx = Math.floor(x / ROOF_GRID), cz = Math.floor(z / ROOF_GRID), key = `${cx},${cz}`;
+    if (key === lastKey) return last;
+    const seen = new Set<number>();
+    for (let gx = cx - span; gx <= cx + span; gx++) for (let gz = cz - span; gz <= cz + span; gz++) grid.get(`${gx},${gz}`)?.forEach((i) => seen.add(i));
+    lastKey = key;
+    last = [...seen].map((i) => boxes[i]);
+    return last;
+  };
+}
+
+/** THE ROOFS UNDER THE EYE: per building piece (geometry.userData.pieces: vertex ranges of a non-indexed mesh, as
+ *  town.ts and heroes.ts mark them for the collision check), a box per ROOF_CELL-metre column of it that its triangles
+ *  reach, from their lowest to their highest point there (a church's nave and its tower apart), in world metres. */
+const ROOF_CELL = 4;
+function addRoofColliders(world: THREE.Object3D, out: CameraCollider[]) {
+  world.updateMatrixWorld(true);
+  const v = new THREE.Vector3();
+  world.traverse((o) => {
+    const m = o as THREE.Mesh;
+    const pieces = m.isMesh ? (m.geometry?.userData?.pieces as { start: number; count: number }[] | undefined) : undefined;
+    const pos = m.geometry?.getAttribute('position');
+    if (!pieces || !pos || m.geometry.index) return;
+    const P = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld); P[i * 3] = v.x; P[i * 3 + 1] = v.y; P[i * 3 + 2] = v.z; }
+    for (const pc of pieces) {
+      const cells = new Map<string, number[]>();
+      const t0 = pc.start - (pc.start % 3);
+      for (let t = t0; t + 2 < Math.min(pc.start + pc.count, pos.count); t += 3) {
+        let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+        for (let k = t; k < t + 3; k++) {
+          x0 = Math.min(x0, P[k * 3]); x1 = Math.max(x1, P[k * 3]);
+          y0 = Math.min(y0, P[k * 3 + 1]); y1 = Math.max(y1, P[k * 3 + 1]);
+          z0 = Math.min(z0, P[k * 3 + 2]); z1 = Math.max(z1, P[k * 3 + 2]);
+        }
+        for (let cx = Math.floor(x0 / ROOF_CELL); cx <= Math.floor(x1 / ROOF_CELL); cx++) {
+          for (let cz = Math.floor(z0 / ROOF_CELL); cz <= Math.floor(z1 / ROOF_CELL); cz++) {
+            const key = `${cx},${cz}`;
+            const b = cells.get(key);
+            const bx0 = Math.max(x0, cx * ROOF_CELL), bx1 = Math.min(x1, (cx + 1) * ROOF_CELL);
+            const bz0 = Math.max(z0, cz * ROOF_CELL), bz1 = Math.min(z1, (cz + 1) * ROOF_CELL);
+            if (!b) cells.set(key, [bx0, y0, bz0, bx1, y1, bz1]);
+            else { b[0] = Math.min(b[0], bx0); b[1] = Math.min(b[1], y0); b[2] = Math.min(b[2], bz0); b[3] = Math.max(b[3], bx1); b[4] = Math.max(b[4], y1); b[5] = Math.max(b[5], bz1); }
+          }
+        }
+      }
+      for (const b of cells.values()) out.push({ box: b as [number, number, number, number, number, number] });
+    }
+  });
 }
