@@ -278,10 +278,10 @@ async function pixels(url: string): Promise<{ data: Uint8ClampedArray; w: number
 }
 
 /** One grid's files (a cut's, or its inlay's) as the island reads them. */
-async function loadGrid(dir: string, q: URLSearchParams, capAsked: number | null) {
+async function loadGrid(dir: string, q: URLSearchParams, capAsked: number | null, heights = 'heights.bin') {
   const [doc, bin, can, cov, dep, lit] = await Promise.all([
     fetch(`${dir}/heights.json`).then((r) => r.json() as Promise<CutDoc>),
-    fetch(`${dir}/heights.bin`).then((r) => r.arrayBuffer()),
+    fetch(`${dir}/${heights}`).then((r) => (r.ok ? r : fetch(`${dir}/heights.bin`))).then((r) => r.arrayBuffer()),
     pixels(`${dir}/canopy.png`),
     pixels(`${dir}/cover.png`),
     pixels(`${dir}/depth.png`),
@@ -394,7 +394,11 @@ export async function loadCut(name: CutName, q = new URLSearchParams(location.se
   const ind = q.get('inlay') === 'village' && docs.inlay_village ? docs.inlay_village : docs.inlay;
   let inlay: Inlay | undefined;
   if (ind && q.get('inlay') !== '0') {
-    const f = await loadGrid(`${dir}/${ind.dir}`, q, null);
+    // the town's ground before its streets were levelled (`?streets=0`: the survey with the water stair's carve alone),
+    // or before its houses were seated (`?seat=0`: the streets levelled, the houses' ground as the survey has it)
+    // (pipeline/island_high_places_fabric.py writes both beside heights.bin; the island's own inlay has neither)
+    const before = q.get('streets') === '0' ? 'heights-plain.bin' : q.get('seat') === '0' ? 'heights-streets.bin' : 'heights.bin';
+    const f = await loadGrid(`${dir}/${ind.dir}`, q, null, before);
     const [x0, z0, x1, z1] = ind.rect;
     const weight = (x: number, z: number) => {
       const d = Math.min(x - x0, x1 - x, z - z0, z1 - z);

@@ -21,6 +21,7 @@ Water is 0. The file is written beside the inlay's own (bowl-village/inlay/fabri
 import argparse
 import json
 import math
+from types import SimpleNamespace
 from pathlib import Path
 
 import cv2
@@ -29,6 +30,8 @@ import numpy as np
 from . import island_high_places as hp
 from . import island_high_places_ortho as ortho
 from . import island_high_places_stair as stair
+from . import island_high_places_streets as streets
+from . import island_high_places_seat as seat
 
 #: metres from a building's footprint or a street's centreline that are wholly the town's fabric
 FABRIC_M = 12.0
@@ -91,6 +94,8 @@ def bake(public: Path, log=print):
     built = np.zeros((h, w), np.uint8)
     street = np.zeros((h, w), np.uint8)
     ways = []   # (pixel polyline, width in metres, name): the streets at their own widths, for roads.png and the rail
+    osm_ways = []    # (OSM element, pixel polyline): every highway in reach, tunnels and areas too (streets.grade)
+    houses = []      # (OSM element, pixel polygon): every building in reach (seat.seat)
     for el in hp.load_osm():
         if el.get("type") != "way" or not el.get("geometry"):
             continue
@@ -102,6 +107,9 @@ def bake(public: Path, log=print):
         q = np.round(p * (1 << sub)).astype(np.int32)[None]
         if "building" in t and len(p) >= 4:
             cv2.fillPoly(built, q, 255, shift=sub)
+            houses.append((el, p))
+        if "highway" in t and "building" not in t:
+            osm_ways.append((el, p))
         elif t.get("highway") in WIDTH and t.get("tunnel") not in ("yes", "building_passage"):
             cv2.polylines(street, q, False, 255, max(1, int(round(WIDTH[t["highway"]] / cell))), shift=sub)
         if "highway" in t and "building" not in t and t.get("tunnel") not in ("yes", "building_passage") and t.get("area") != "yes":
@@ -146,9 +154,24 @@ def bake(public: Path, log=print):
     log(f"stair: carved {(carved < ground - 0.01).sum()} m2, deepest {np.max(ground - carved):.2f} m")
     (d / "stair.json").write_text(json.dumps(sdoc, indent=1) + "\n")
     survey = ground   # (uncarved: the streets' surface and the rail are read from the survey's own ground)
+    # THE STREETS AND THE SEATS (November 7, his night review E1-E5: the houses "sunk into the ground", no streets
+    # between them): the streets levelled first (island_high_places_streets.py), then every house's ground seated on
+    # its floor round it (island_high_places_seat.py), each from the carved survey on every run. The ground before
+    # each goes beside heights.bin for the island's switches (cut.ts: `?streets=0` heights-plain.bin, the stair's carve
+    # alone; `?seat=0` heights-streets.bin, the streets without the seats).
+    plain = carved
+    shape = SimpleNamespace(ground=carved, survey=survey, built=built, cell=cell, e0=e0, n0=n0, w=w, h=h, d=d,
+                            meta=meta, ways=osm_ways, houses=houses, stair=sdoc, log=log)
+    st = streets.grade(shape)
+    graded = st.get("ground", carved)
+    shape.ground = graded
+    carved = seat.seat(shape, st)
     ground = carved
-    enc = np.clip(np.round((ground - meta["min_m"]) / (meta["max_m"] - meta["min_m"]) * 65535), 0, 65535).astype("<u2")
-    enc.tofile(d / "heights.bin")
+    def enc(g):
+        return np.clip(np.round((g - meta["min_m"]) / (meta["max_m"] - meta["min_m"]) * 65535), 0, 65535).astype("<u2")
+    enc(ground).tofile(d / "heights.bin")
+    enc(plain).tofile(d / "heights-plain.bin")
+    enc(graded).tofile(d / "heights-streets.bin")
     water = ground < 0.05
     # a street is the town's only among its houses (the forest's tracks and the zigzag paths up the wall are not)
     near = cv2.distanceTransform((built == 0).astype(np.uint8), cv2.DIST_L2, 5) * cell < STREET_NEAR_M
@@ -213,7 +236,7 @@ def bake(public: Path, log=print):
     out = np.clip(np.round(code), 0, 255).astype(np.uint8)
     cv2.imwrite(str(d / "fabric.png"), out)
     # the streets' crisp edges, and the railing over the bank along Gosaumühlstraße
-    sdf, road4, ground4 = _roads(survey, ways, cell, log)
+    sdf, road4, ground4 = _roads(graded, ways, cell, log)
     cv2.imwrite(str(d / "roads.png"), np.clip(np.round(128 + sdf * ROAD_SCALE), 0, 255).astype(np.uint8))
     meta.setdefault("layers", {})["roads.png"] = (
         "8-bit grey, same grid (pipeline/island_high_places_fabric.py): the signed distance to the nearest street's "
