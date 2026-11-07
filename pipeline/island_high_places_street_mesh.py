@@ -572,7 +572,7 @@ def bake(s, st, ground):
     T = np.concatenate(tris, 0)                       # (t, 3, 2) map metres
     TK = np.concatenate(tri_k, 0).astype(np.int64)
     # (a triangle whose corners all lie on an edge or a joint, across a narrow lane's cell, read its gutter or joint
-    # band as wholly setts, a row of teeth along the lane: such triangles are split at their middle, twice over, so the
+    # band as wholly setts, a row of teeth along the lane: such triangles are split at their middle, up to four times, so the
     # bands' distance is read where it is; his H8b view)
     def _segtree(lines):
         sg = []
@@ -587,7 +587,7 @@ def bake(s, st, ground):
     def _dist(tr, P):
         return tr.query_nearest(shapely.points(P), return_distance=True, all_matches=False)[1] if tr is not None else np.full(len(P), 9.0)
     split = 0
-    for _ in range(2):
+    for _ in range(4):
         C = T.mean(1)
         bad = np.zeros(len(T), bool)
         for tr in (btree, jtree):
@@ -595,7 +595,7 @@ def bake(s, st, ground):
                 continue
             dv = _dist(tr, T.reshape(-1, 2)).reshape(-1, 3)
             dc = _dist(tr, C)
-            bad |= (np.abs(dc - dv.mean(1)) > 0.1) & (np.minimum(dc, dv.mean(1)) < 0.7)
+            bad |= (np.abs(dc - dv.mean(1)) > 0.05) & (np.minimum(dc, dv.mean(1)) < 0.7)
         if not bad.any():
             break
         Tb, Cb = T[bad], C[bad]
