@@ -105,10 +105,14 @@ function outsideInlay(cut: Cut, step: number) {
 /** The inlay's drawn grid with a skirt: `y` its vertex heights (gw x gh, every INLAY_STEP-th sample), `extra` a second
  *  per-vertex value carried down the skirt (the canopy's lift), `keep` which quads. The skirt hangs `drop` metres
  *  under the edge, both ways round, so that no sub-pixel crack between it and the cut's mesh lets the void through. */
-function inlayGeometry(inl: Inlay, y: Float32Array, o: { keep?: (i: number, j: number) => boolean; extra?: Float32Array; drop?: number; all?: boolean; skirt?: boolean } = {}) {
-  const { gw, gh } = inl.drawn;
+function inlayGeometry(inl: Inlay, y: Float32Array, o: { keep?: (i: number, j: number) => boolean; extra?: Float32Array; drop?: number; all?: boolean; skirt?: boolean; stride?: number } = {}) {
+  // (`stride`: every stride-th vertex of the drawn grid each way, its quads that much larger: the canopy's hull at the
+  // cut's own 4 m; the grid's edges lie on the cut's lattice, so the two still meet vertex to vertex)
+  const S = o.stride ?? 1, GW = inl.drawn.gw;
+  const gw = (inl.drawn.gw - 1) / S + 1, gh = (inl.drawn.gh - 1) / S + 1;
+  const src = (k: number) => (S === 1 ? k : Math.floor(k / gw) * S * GW + (k % gw) * S);
   const [x0, z0] = inl.rect;
-  const dx = (INLAY_STEP * inl.W) / (inl.w - 1), dz = (INLAY_STEP * inl.D) / (inl.h - 1);
+  const dx = (S * INLAY_STEP * inl.W) / (inl.w - 1), dz = (S * INLAY_STEP * inl.D) / (inl.h - 1);
   const edge: number[] = [];
   for (let i = 0; i < gw - 1; i++) edge.push(i); // far, left to right
   for (let j = 0; j < gh - 1; j++) edge.push(j * gw + gw - 1); // right, far to near
@@ -120,9 +124,9 @@ function inlayGeometry(inl: Inlay, y: Float32Array, o: { keep?: (i: number, j: n
   for (let j = 0, k = 0; j < gh; j++) {
     for (let i = 0; i < gw; i++, k++) {
       pos[k * 3] = x0 + i * dx;
-      pos[k * 3 + 1] = y[k];
+      pos[k * 3 + 1] = y[src(k)];
       pos[k * 3 + 2] = z0 + j * dz;
-      if (ex) ex[k] = o.extra![k];
+      if (ex) ex[k] = o.extra![src(k)];
     }
   }
   const drop = o.drop ?? 4;
@@ -1154,8 +1158,12 @@ export function createCanopy(cut: Cut, env: Env, o: { skip?: (e: number, n: numb
   }
   const fhas = (i: number, j: number) => fl[j * fw + i] > 0.6;
   const fopen = (i: number, j: number) => !!o.skip && o.skip(...cut.toMap(x0 + i * dx, z0 + j * dz));
+  // (THE TOWN'S OWN DETAIL, November 7: the hull, blurred over 4.5 m, drawn at the cut's 4 m, not every 2 m: over the whole
+  // town's inlay, mostly forest, it was 0.9 M triangles against main's 0.08 M; `?canopystep=2` as before)
+  const CS = (typeof location !== 'undefined' && new URLSearchParams(location.search).get('canopystep') === '2') || (fw - 1) % 2 !== 0 || (fhh - 1) % 2 !== 0 ? 1 : 2;
+  const keepC = (i: number, j: number) => (fhas(i, j) || fhas(i + 1, j) || fhas(i, j + 1) || fhas(i + 1, j + 1)) && !fopen(i, j);
   const fine = new THREE.Mesh(
-    inlayGeometry(inl, fy, { extra: fl, drop: 3, keep: (i, j) => (fhas(i, j) || fhas(i + 1, j) || fhas(i, j + 1) || fhas(i + 1, j + 1)) && !fopen(i, j) }),
+    inlayGeometry(inl, fy, { extra: fl, drop: 3, stride: CS, keep: CS === 1 ? keepC : (i, j) => keepC(2 * i, 2 * j) || keepC(2 * i + 1, 2 * j) || keepC(2 * i, 2 * j + 1) || keepC(2 * i + 1, 2 * j + 1) }),
     canopyMaterial(cut, env, inl),
   );
   fine.name = 'canopy (the village inlaid)';
