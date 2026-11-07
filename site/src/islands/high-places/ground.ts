@@ -338,6 +338,12 @@ const WALL_FACE = typeof location === 'undefined' || new URLSearchParams(locatio
  *  fade, as before. */
 const MASONRY = typeof location === 'undefined' || new URLSearchParams(location.search).get('masonry') !== 'courses';
 const MASONRY_CELLS = typeof location !== 'undefined' && new URLSearchParams(location.search).get('masonry') === 'cells';
+/** WALL STONE OFF BY DEFAULT (the proxy's walk of 06:45: on the 1 m ground a wall is a 60-70 degree slope, and any
+ *  stone drawn on it, coursed, in cells or plain, read from above as paving or as grey stains in the grass, "kind of
+ *  everywhere", his E12): the seats' and streets' step faces are the town's garden bank (its grass on the face, ivy and
+ *  earth up close) until the walls are built as meshes. `?masonry=stone` the grey stone of 06:35, `?masonry=cells` with
+ *  its cells near, `?masonry=courses` as before. */
+const WALL_STONE = typeof location !== 'undefined' && ['stone', 'cells', 'courses'].includes(new URLSearchParams(location.search).get('masonry') ?? '');
 /** THE LANES' ASPHALT NEAR (paving's asphalt): repairs, aggregate and cracks within the near distance; `?asphalt=flat`
  *  the two-tone grey alone, as before. */
 /** THE PATHS' EDGES (groundMaterial): no street surface down a steep edge; `?pathedge=old` as before. */
@@ -950,7 +956,7 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   // (THE WALLS' STONES: stone only where the face as drawn stands near upright, steeper than about 60 degrees: on the
   // 40-55 degree slopes the 1 m ground makes of a smeared wall the stones read as paving lying on the grass, the
   // proxy's third walk; there the face is the bank's)
-  const wallK0 = WALL_FACE ? smoothstep(0.35, 0.6, wallMask).mul(MASONRY ? smoothstep(0.56, 0.46, normalWorld.y) : smoothstep(0.68, 0.52, normalWorld.y)) : wallMask;
+  const wallK0 = !WALL_STONE ? float(0) : WALL_FACE ? smoothstep(0.35, 0.6, wallMask).mul(MASONRY ? smoothstep(0.56, 0.46, normalWorld.y) : smoothstep(0.68, 0.52, normalWorld.y)) : wallMask;
   // (and the face ends in a ragged sharp line, eaten into its own edge, never reaching past it: a notch hung under the
   // churchyard's balustrade at E5 where it reached)
   const wallK = pin(WALL_FACE && MASONRY
@@ -1091,7 +1097,7 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   // a wall's face: the town's grey rubble limestone
   // (THE TERRACES' WALLS: a seat's or a street's low step, too gentle for a wall's face, is the meadow's own grass, not
   // the bank's ivy and earth: on the E1 school's apron edge those drew a dashed row of blue-teal blotches)
-  const scrub = pin(steepAll.mul(bank).mul(float(1).sub(wallK)).mul(WALL_FACE ? float(1).sub(smoothstep(0.35, 0.6, wallMask).mul(float(1).sub(wallK))) : float(1)));
+  const scrub = pin(!WALL_STONE ? steepAll.mul(bank) : steepAll.mul(bank).mul(float(1).sub(wallK)).mul(WALL_FACE ? float(1).sub(smoothstep(0.35, 0.6, wallMask).mul(float(1).sub(wallK))) : float(1)));
   // detail to a hand's width, from the shared sets: blades and leaf litter, cobble and gravel, the cliff's own
   // fracture read on whichever of its three faces the ground turns to
   const nW = normalWorld.abs().pow(vec3(4, 4, 4));
