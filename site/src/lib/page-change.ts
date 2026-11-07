@@ -18,11 +18,18 @@
 // run it; a browser without the Navigation API's activation (Safari) gets the band and the crossfade without the
 // title's travel back; any other browser a plain navigation. Reduced motion: no transition (the stylesheet).
 //
+// A page that takes no part is never a page change's end: the photography rooms (and /photography/) do not opt in, and
+// a transition the old page began towards one is cut short by the browser ("ViewTransition opt-in disabled") after the
+// old page has been captured, so one frame of flat colour showed between the island's last picture and the room's first
+// (Wyoming's Enter, the Wyoming lane's proxy, 3 of 3 runs; site-notes-4, November 6, evening, bead site-yjtd). pageswap
+// skips the transition for those, and the navigation is a plain one: the browser holds the island's last frame until
+// the room's first paint, as under reduced motion.
+//
 // With the dev tools on, ?pagechange=off (kept for the session) turns it off, to compare with a plain navigation.
 //
 // The script is plain ES5 in a string, run inline in the head of each page that takes part, before its first paint.
 
-const CORE = String.raw`var named=[],NAMES='.kit-pt__name,.kit-next__name',clicked=null;
+const CORE = String.raw`var OUT=/\/photography\//,named=[],NAMES='.kit-pt__name,.kit-next__name',clicked=null;
 function nm(el,n){if(el){el.style.viewTransitionName=n;named.push(el);}}
 function clear(){for(var i=0;i<named.length;i++)named[i].style.viewTransitionName='';named=[];}
 function seen(el){if(!el||!el.getClientRects().length)return false;var r=el.getBoundingClientRect();if(r.bottom<=0||r.top>=innerHeight||r.right<=0||r.left>=innerWidth)return false;return !el.checkVisibility||el.checkVisibility({opacityProperty:true,visibilityProperty:true});}
@@ -35,6 +42,7 @@ function marked(){try{var m=sessionStorage.getItem('vt-title')==='1';sessionStor
 addEventListener('click',function(e){var a=e.target&&e.target.closest?e.target.closest('a[href]'):null;clicked=a;},true);
 addEventListener('pageswap',function(e){if(!e.viewTransition)return;if(off()){e.viewTransition.skipTransition();return;}clear();still();
 var to=e.activation&&e.activation.entry?path(e.activation.entry.url):'',back=e.activation&&e.activation.navigationType==='traverse';
+if(OUT.test(to)){e.viewTransition.skipTransition();return;}
 var n=clicked&&path(clicked.getAttribute('href'))===to?clicked.querySelector(NAMES):null;if(!n&&!back&&to)n=nameTo(to);
 if(seen(n)){nm(n,'kit-title');mark();}else if(back){var t=title();if(t){nm(t,'kit-title');mark();}}});
 addEventListener('pagereveal',function(e){if(!e.viewTransition)return;if(off()){e.viewTransition.skipTransition();return;}clear();
