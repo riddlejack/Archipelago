@@ -14,6 +14,8 @@ import math
 
 import cv2
 import numpy as np
+from scipy.ndimage import gaussian_filter1d, map_coordinates, median_filter
+from scipy.spatial import cKDTree
 
 from . import island_high_places as hp
 
@@ -262,6 +264,212 @@ def _paving(s, ways, street, owner, drives, d_house):
     return rgb, code, field, dmask
 
 
+# ---- THE LEVELLING (his E2: "There aren't roads or streets connecting the houses", "You literally cannot walk between
+# these houses. They're melted into the cliff"). The 1 m survey smears the retaining wall on one side of a lane and the
+# house wall on the other into a ramp through it: Gosaumühlstraße lay 29 % across, the Morton-Weg 55-58 %, the
+# Kirchenweg 76 %. A lane is level across; along it the survey's own profile, smoothed; a stair where it is too steep
+# to walk, in flights and landings; past its edge the ground as surveyed, so a big difference is a step (a wall's face:
+# the fabric bake draws ground that steep as masonry), not a ramp.
+#: metres between the profile's samples along a way
+DS = 0.5
+#: the profile along a way: a running median over MEDIAN_M, then a Gaussian of SMOOTH_M
+MEDIAN_M = 5.0
+SMOOTH_M = 3.0
+#: a way steeper than this (p90 of its grade over STEEP_WIN_M) is a stair, as is every highway=steps
+STAIR_GRADE = 0.18
+STEEP_WIN_M = 6.0
+#: a stair's riser where step_count is not tagged, and its flights: a landing LANDING_M long every FLIGHT steps
+RISER = 0.17
+TREAD_MIN = 0.26
+FLIGHT = 12
+LANDING_M = 1.5
+#: a lower way meets a higher at the junction's height, eased back to its own over JOIN_M
+JOIN_M = 8.0
+#: beside a street: the ground within the shoulder is eased to the street's level where the survey there differs by
+#: no more than WALL_STEP_M; beyond that the step stands where the street ends (a wall, not a ramp)
+SHOULDER = {"secondary": 1.5, "primary": 1.5, "tertiary": 1.5, "residential": 1.0, "unclassified": 1.0,
+            "living_street": 0.5, "service": 0.75, "pedestrian": 0.5, "track": 0.75, "footway": 0.5, "path": 0.5,
+            "steps": 0.5, "cycleway": 0.75}
+WALL_STEP_M = 0.4
+#: the most a street's level moves the ground, either way (a larger difference is the survey's own fault or a way
+#: the bake should not level: left as it is)
+MAX_MOVE_M = 3.0
+#: only the town's streets are levelled: within TOWN_M[0] of a building, easing out by TOWN_M[1] (the forest's tracks
+#: and the paths up the wall keep the survey)
+TOWN_M = (40.0, 60.0)
+#: the water stair: no change within PROTECT_M[0] of his spot (map east, north), easing in by PROTECT_M[1]
+SPOT = (59.34, 264.09)
+PROTECT_M = (15.0, 25.0)
+
+
+def _densify(p, cell):
+    """A pixel polyline sampled every DS metres: (points (n, 2) col/row, arc length (n,) metres)."""
+    pts, us = [p[0]], [0.0]
+    for a, b in zip(p[:-1], p[1:]):
+        L = float(np.hypot(*(b - a))) * cell
+        if L < 1e-6:
+            continue
+        k = max(1, int(math.ceil(L / DS)))
+        for j in range(1, k + 1):
+            pts.append(a + (b - a) * j / k)
+            us.append(us[-1] + L / k)
+    return np.array(pts), np.array(us)
+
+
+def _at(g, pts):
+    return map_coordinates(g, [pts[:, 1], pts[:, 0]], order=1, mode="nearest")
+
+
+def _smooth(z, n):
+    if len(z) < 3:
+        return np.full_like(z, z.mean())
+    m = max(1, int(round(MEDIAN_M / DS)) | 1)
+    zm = median_filter(z, size=min(m, len(z) | 1 if len(z) % 2 else len(z) - 1), mode="nearest")
+    return gaussian_filter1d(zm, SMOOTH_M / DS, mode="nearest")
+
+
+def _stair(z, u, steps_tag):
+    """A stair's profile: the smoothed profile cut into flights of FLIGHT steps, each at one pitch, with a flat landing
+    LANDING_M long between them (where the flight's length allows). It keeps the profile's shape at the flights' scale
+    (a stair up and over a rise stays one), so it never strays from the ground by more than a flight's bend."""
+    L = u[-1]
+    tv = float(np.abs(np.diff(z)).sum())
+    if L < 2 or tv < 0.5:
+        return z, 0
+    try:
+        n = int(steps_tag)
+    except (TypeError, ValueError):
+        n = max(2, int(round(tv / RISER)))
+    riser = tv / n
+    climb = np.concatenate([[0], np.cumsum(np.abs(np.diff(z)))])
+    nf = max(1, int(math.ceil(n / FLIGHT)))
+    # the landings' middles: where the climb crosses each flight's share
+    knots = [float(np.interp(tv * k / nf, climb, u)) for k in range(1, nf)]
+    half = LANDING_M / 2
+    # (a landing only where the flights either side keep a tread of TREAD_MIN)
+    keep = []
+    prev = 0.0
+    for k, uk in enumerate(knots):
+        nxt = knots[k + 1] if k + 1 < len(knots) else L
+        if uk - half - prev >= FLIGHT * TREAD_MIN * 0.8 and nxt - uk - half >= FLIGHT * TREAD_MIN * 0.8:
+            keep.append(uk)
+            prev = uk + half
+    # the profile: flat on each landing (at the ground's height at its middle), straight between
+    xs, ys = [0.0], [float(z[0])]
+    for uk in keep:
+        zk = float(np.interp(uk, u, z))
+        xs += [uk - half, uk + half]
+        ys += [zk, zk]
+    xs.append(float(L))
+    ys.append(float(z[-1]))
+    return np.interp(u, xs, ys), n
+
+
+def level(s, ways, street, owner, RANK, log, d_house=None):
+    """The streets' levels: per way a profile along it, level across it; returns (level h x w NaN off the streets,
+    per-way info)."""
+    h, w = s.h, s.w
+    lev = np.full((h, w), np.nan, np.float64)
+    order = sorted(range(len(ways)), key=lambda i: -RANK[ways[i]["cls"]])
+    info = {}
+    gs = s.ground
+    smooth_sq = cv2.GaussianBlur(gs.astype(np.float32), (0, 0), 3.0).astype(np.float64)
+    for i in order:
+        wy = ways[i]
+        own = owner == i
+        if not own.any():
+            continue
+        rr, cc = np.nonzero(own)
+        if wy["area"]:
+            lev[rr, cc] = smooth_sq[rr, cc]
+            info[i] = dict(kind="square")
+            continue
+        if wy["held"]:
+            lev[rr, cc] = gs[rr, cc]
+            info[i] = dict(kind="held")
+            continue
+        pts, u = _densify(wy["p"], s.cell)
+        if len(pts) < 2:
+            lev[rr, cc] = gs[rr, cc]
+            continue
+        z0 = _at(gs, pts)
+        z = _smooth(z0, len(z0))
+        # steep enough for a stair: p90 of the grade over STEEP_WIN_M
+        k = max(1, int(round(STEEP_WIN_M / DS)))
+        if len(z) > k:
+            gr = np.abs(z[k:] - z[:-k]) / (u[k:] - u[:-k])
+            p90 = float(np.percentile(gr, 90))
+        else:
+            p90 = abs(z[-1] - z[0]) / max(u[-1], 1e-3)
+        kind = "ramp"
+        nsteps = 0
+        in_town = d_house is None or float(np.median(d_house[np.clip(np.round(pts[:, 1]).astype(int), 0, h - 1), np.clip(np.round(pts[:, 0]).astype(int), 0, w - 1)])) < TOWN_M[0]
+        if in_town and (wy["cls"] == "steps" or (p90 > STAIR_GRADE and wy["cls"] in ("footway", "path", "track", "pedestrian"))):
+            z, nsteps = _stair(z, u, wy["tags"].get("step_count"))
+            kind = "stair" if nsteps else "ramp*"
+        # junctions: where this way's centreline runs in a higher way's surface, it takes that way's level there
+        pi = np.clip(np.round(pts).astype(int), [0, 0], [w - 1, h - 1])
+        held_lv = lev[pi[:, 1], pi[:, 0]]
+        anc = np.nonzero(np.isfinite(held_lv) & (owner[pi[:, 1], pi[:, 0]] != i))[0]
+        if len(anc):
+            delta = held_lv[anc] - z[anc]
+            # nearest anchor by arc length, tapered over JOIN_M
+            j = np.searchsorted(u[anc], u)
+            j0, j1 = np.clip(j - 1, 0, len(anc) - 1), np.clip(j, 0, len(anc) - 1)
+            d0, d1 = np.abs(u - u[anc][j0]), np.abs(u - u[anc][j1])
+            near = np.where(d0 <= d1, j0, j1)
+            dist = np.minimum(d0, d1)
+            z = z + delta[near] * np.clip(1 - dist / JOIN_M, 0, 1)
+        tree = cKDTree(pts)
+        _, nn = tree.query(np.stack([cc, rr], -1).astype(np.float64))
+        lev[rr, cc] = z[nn]
+        info[i] = dict(kind=kind, p90=p90, steps=nsteps, L=float(u[-1]))
+    return lev, info
+
+
+def apply(s, ways, street, owner, lev, log, d_house=None):
+    """The graded ground: the streets at their level, the shoulders eased in where the step is small, a wall step where
+    it is not; never under a roof, in the lake, or by his stair."""
+    h, w = s.h, s.w
+    plain = s.ground
+    on = np.isfinite(lev)
+    # the level spread to every cell of the street's coverage and the cells beside it: the nearest owned cell's
+    d, lab = cv2.distanceTransformWithLabels((~on).astype(np.uint8), cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
+    zr, zc = np.nonzero(on)
+    lut_lv = np.zeros(lab.max() + 1)
+    lut_lv[lab[zr, zc]] = lev[zr, zc]
+    lut_sh = np.zeros(lab.max() + 1)
+    sh_cls = np.array([SHOULDER.get(wy["cls"], 0.5) for wy in ways])
+    lut_sh[lab[zr, zc]] = sh_cls[owner[zr, zc]]
+    near_lv = lut_lv[lab]
+    near_sh = lut_sh[lab]
+    d = d * s.cell
+    move = near_lv - plain
+    ok = np.abs(move) <= MAX_MOVE_M
+    # on the street (its coverage), and over the shoulder where the step is small
+    cov = np.clip(street * 4, 0, 1)
+    sh = np.clip(1 - d / np.maximum(near_sh, 1e-3), 0, 1) * (np.abs(move) <= WALL_STEP_M) * (d > 0)
+    wgt = np.where(on, 1.0, np.maximum(cov, sh * sh * (3 - 2 * sh)))
+    wgt *= ok
+    # never under a roof or in the lake
+    wgt[(s.built > 0) | (plain < 0.05)] = 0
+    # his stair and spot
+    rr, cc = np.mgrid[0:h, 0:w]
+    de = s.e0 + rr * s.cell - SPOT[0]
+    dn = s.n0 + cc * s.cell - SPOT[1]
+    dd = np.hypot(de, dn)
+    t = np.clip((dd - PROTECT_M[0]) / (PROTECT_M[1] - PROTECT_M[0]), 0, 1)
+    prot = t * t * (3 - 2 * t)
+    wgt *= prot
+    if d_house is not None:
+        t = np.clip((d_house - TOWN_M[0]) / (TOWN_M[1] - TOWN_M[0]), 0, 1)
+        wgt *= 1 - t * t * (3 - 2 * t)
+    g = plain + move * wgt
+    # (never into the lake)
+    g = np.where((wgt > 0) & (plain >= 0.05) & (g < 0.06), np.maximum(plain, 0.06), g)
+    return g, wgt, near_lv, d
+
+
 def grade(s):
     """The streets levelled into the inlay's ground. `s` (fabric.bake's SimpleNamespace): ground (the stair's carve of
     the survey, metres over the lake, h x w, row r map east e0 + r * cell, column c map north n0 + c * cell), survey (the
@@ -282,9 +490,27 @@ def grade(s):
         "4 fine gravel, 5 earth, 6 stairs; G the paved ground beside the streets (the aprons between a house and its "
         f"street, the drives, the squares) as a signed distance, 128 on its edge, {PAVE_SCALE:.0f} a metre, "
         "less on it")
-    # (the drives are streets for the seat pass: a house's floor meets its drive)
+    lev, info = level(s, ways, street, owner, RANK, s.log, d_house)
+    ground, wgt, near_lv, dist = apply(s, ways, street, owner, lev, s.log, d_house)
+    # (the drives are streets for the seat pass: a house's floor meets its drive; on Lahn's flat ground they keep the
+    # survey's height)
     street = np.maximum(street, ((dmask > 0) & (s.built == 0) & (s.ground >= 0.05)).astype(np.float32))
-    ground = s.ground
-    level = np.where(street > 0, ground, np.nan).astype(np.float32)
-    s.log(f"streets: {len(ways)} ways, {(street > 0.5).sum()} m2 of street surface (not yet levelled)")
-    return {"ground": ground, "street": street, "level": level, "owner": owner, "material": code}
+    level_out = np.where(street > 0, ground, np.nan).astype(np.float32)
+    kinds = {}
+    for v in info.values():
+        kinds[v["kind"]] = kinds.get(v["kind"], 0) + 1
+    moved = np.abs(ground - s.ground)
+    on = street > 0.5
+    # a wall step: a cell beside a street whose ground stands more than WALL_STEP_M off the street's level
+    beside = (cv2.dilate(on.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0) & ~on & (s.built == 0) & (s.ground >= 0.05)
+    # (beside a street that was levelled, off the ground the level did not reach; `new` where the survey's own step there
+    # was under WALL_STEP_M)
+    lev_on = cv2.dilate((on & (wgt > 0.99)).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    steps = beside & lev_on & (np.abs(ground - near_lv) > WALL_STEP_M)
+    new = steps & (np.abs(s.ground - near_lv) <= WALL_STEP_M + 0.3)
+    s.log(f"streets: {len(ways)} ways, {int(on.sum())} m2 of street surface; levelled {kinds.get('ramp', 0)} as ramps, "
+          f"{kinds.get('stair', 0)} as stairs, {kinds.get('square', 0)} squares, {kinds.get('held', 0)} held (bridges, "
+          f"raised); the ground moved on {int((moved > 0.1).sum())} m2 (on the streets median {np.median(moved[on]):.2f} m, "
+          f"p90 {np.percentile(moved[on], 90):.2f}, max {moved[on].max():.2f}); beside them {int(steps.sum())} m2 stand more than "
+          f"{WALL_STEP_M} m off the street's level (a wall step), {int(new.sum())} m2 of them made by the levelling")
+    return {"ground": ground, "street": street, "level": level_out, "owner": owner, "material": code}
