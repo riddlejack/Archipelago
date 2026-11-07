@@ -40,7 +40,8 @@ import type { IslandContext } from '../types';
 import { mapTrees } from './context';
 import { F as FACADE_F, FWD as FACADE_FWD } from './facade';
 import { FACADE_TO_WORLD } from './materials';
-import { FLOOR_Y, SLAB } from './frame';
+import { FLOOR_Y, SLAB, site } from './frame';
+import { MAP_BOLLARDS } from './square-map';
 import { Mesh, box, matMul, matRotY, matTranslate, tube, type Mat4 } from './geom';
 import { OVAL_HALF, PLATFORM, groundY, rampY, standY } from './levels';
 import { addTrees, type Kind, type Stand, type TreesInfo } from './trees';
@@ -547,13 +548,28 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
 
   // the barriers: both sides of the central aisle from the obelisk's ring to the steps, and across the foot of the steps
   const panel = barrier();
-  // (THE BARRIERS' LINES: AISLE_BARRIER_S, STEPS_BARRIER_A)
-  for (const s of [-AISLE_BARRIER_S, AISLE_BARRIER_S]) for (let a = AISLE_BARRIER_A[1]; a > PLATFORM.east + 2.5 + 2.5; a -= 2.6) put(part('barrier'), panel, at(a - 2.5, s, g(a, s)));
+  // (THE BARRIERS' LINES: AISLE_BARRIER_S, STEPS_BARRIER_A.) A panel that would cross a travertine bollard (the arc of
+  // them before the steps, OpenStreetMap's: square-map.ts, 0.26 m round) is left out, so the line stops at the post
+  // (the proxy's walk of 70455679: the steps' line moved through two of them, and the aisle's had always run through one)
+  const [ax, az] = site(1, 0), [sx, sz] = site(0, 1);
+  const posts: [number, number][] = [];
+  for (let k = 0; k < MAP_BOLLARDS.length; k += 2) posts.push([MAP_BOLLARDS[k] * ax + MAP_BOLLARDS[k + 1] * az, MAP_BOLLARDS[k] * sx + MAP_BOLLARDS[k + 1] * sz]);
+  // (a panel from (a0, s0) to (a1, s1), along a or along s: a post within 0.35 m of its ends along it, or 0.6 m of it
+  // across (its feet 0.32 m out, the post 0.26 m round), is in its way)
+  const clearOfPosts = (a0: number, a1: number, s0: number, s1: number): boolean => {
+    const ma = a0 === a1 ? 0.6 : 0.35, ms = s0 === s1 ? 0.6 : 0.35;
+    return !posts.some(([pa, ps]) => pa > Math.min(a0, a1) - ma && pa < Math.max(a0, a1) + ma && ps > Math.min(s0, s1) - ms && ps < Math.max(s0, s1) + ms);
+  };
+  // the aisle's two lines end together, at the first panel either would set across a post (the arc before the steps)
+  for (let a = AISLE_BARRIER_A[1]; a > PLATFORM.east + 2.5 + 2.5; a -= 2.6) {
+    if (!clearOfPosts(a - 2.5, a, -AISLE_BARRIER_S, -AISLE_BARRIER_S) || !clearOfPosts(a - 2.5, a, AISLE_BARRIER_S, AISLE_BARRIER_S)) break;
+    for (const s of [-AISLE_BARRIER_S, AISLE_BARRIER_S]) put(part('barrier'), panel, at(a - 2.5, s, g(a, s)));
+  }
   // (a panel that would cross the camera scaffold or a screen's frame (DRESS_CLEAR) is left out: the line stops at it;
   // its feet 0.32 m either side of its rails)
   const panelClear = (a: number, s0: number, s1: number): boolean => {
     for (let k = 0; k <= 10; k++) if (!dressClear(a, s0 + ((s1 - s0) * k) / 10, 0.35)) return false;
-    return true;
+    return clearOfPosts(a, a, s0, s1);
   };
   for (const sg of [1, -1]) for (let s = STEPS_BARRIER_S[0]; s < 52; s += 2.6) {
     if (!panelClear(STEPS_BARRIER_A, sg * s, sg * (s + 2.5))) continue;
