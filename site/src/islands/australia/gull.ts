@@ -17,7 +17,10 @@
 //     and offsets, read bilinearly at its full size as the ground's vertex stage reads it), faded as the ground
 //     fades them (cdlod.ts: whole while a device pixel is under 2.5/144 m, gone past 2.5/72 m). If the engine's
 //     noise or the beach's drifts change, this copy must change with them.
-// On by default (touches/switch.ts); ?gulls=off (or ?touches=off) leaves them out; ?gulls=<n> sets how many fly.
+//   - each step the two on the sand take prints a track where the foot lands, kept and fading slowly (the whimsy lane,
+//     November 7; bead site-lklw; ../touches/gull-tracks.ts, from his frames -001 and -002 of this beach).
+// On by default (touches/switch.ts); ?gulls=off (or ?touches=off) leaves them out; ?gulls=<n> sets how many fly;
+// ?gulltracks=0 leaves the footprints out.
 import { SILVER, createGulls } from '../touches/gulls';
 import type { IslandContext } from '../types';
 
@@ -92,7 +95,8 @@ export function build(ctx: IslandContext): void {
     surf: 1,
     coast: { from: [-417.5, -105], to: [202.5, -105], seaward: [0, 1] },
     wind: { toward: [Math.sin(TOWARD), -Math.cos(TOWARD)], speed: 2.96 },
-    standing: { spots: [[8.5, -63], [12, -61.2]], drift: { at: makeDrift(ctx), fade: [2.5 / 144, 2.5 / 72] }, period: 150 },
+    standing: { spots: [[8.5, -63], [12, -61.2]], drift: { at: makeDrift(ctx), fade: [2.5 / 144, 2.5 / 72] }, period: 150,
+      tracks: !['0', 'off'].includes(ctx.query.get('gulltracks') ?? '') },
     seed: 3121,
   });
 }
