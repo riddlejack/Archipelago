@@ -564,6 +564,9 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
           });
           const trees = createCapeTrees({
             crowns, toWorld, heightAt: ctx.heightAt, noise: noiseTile!, windTo: [w[0], w[2]], windMs: wf.mph * 0.44704,
+            // (no maquis plant on the terraces' asphalt and flags: E14's restored decks, night of November 6-7;
+            // ?maquispave=old as before)
+            keepPlant: q.get('deckcut') === 'old' || q.get('maquispave') === 'old' ? undefined : (px: number, pz: number) => { const [a, b] = toPlan(px, pz); return !lh.pavedAt(a, b); },
             reach: q.has('reach') ? Number(q.get('reach')) : undefined, ctx,
           });
           trees.renderOrder = ctx.order.ground;

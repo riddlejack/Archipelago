@@ -220,11 +220,15 @@ export interface MaquisKit {
  * opening view's cells and far blocks laid, every near draw shown once for the compile, so nothing pops in after the
  * island appears.
  */
-export function mountKitMaquis(crowns: MaquisCrown[], o: { heightAt: (x: number, z: number) => number; windTo: [number, number]; windMs: number }, ctx: IslandContext, parent: THREE.Object3D): MaquisKit {
+export function mountKitMaquis(crowns: MaquisCrown[], o: { heightAt: (x: number, z: number) => number; windTo: [number, number]; windMs: number; keep?: (x: number, z: number) => boolean }, ctx: IslandContext, parent: THREE.Object3D): MaquisKit {
   const t0 = performance.now();
   const [wx, wz] = o.windTo;
   const fromDeg = (((Math.atan2(-wx, wz) * 180) / Math.PI) + 360) % 360;
-  const { records, bySpecies } = maquisRecords(crowns, fromDeg);
+  const made = maquisRecords(crowns, fromDeg);
+  const { bySpecies } = made;
+  // (none where `keep` says no: a crown kept at the edge of the lighthouse's paving scattered its tufts and cushions on
+  // the flags, the proxy walk of November 7)
+  const records = o.keep ? made.records.filter((r) => o.keep!(r.east, -r.north)) : made.records;
   let e0 = Infinity, n0 = Infinity, e1 = -Infinity, n1 = -Infinity;
   for (const r of records) { e0 = Math.min(e0, r.east); n0 = Math.min(n0, r.north); e1 = Math.max(e1, r.east); n1 = Math.max(n1, r.north); }
   const bounds: [number, number, number, number] = records.length ? [e0 - 2, n0 - 2, e1 + 2, n1 + 2] : [0, 0, 0, 0];

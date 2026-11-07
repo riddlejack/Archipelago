@@ -64,6 +64,8 @@ export interface CapeTreesOptions {
   reach?: number;
   /** the island's context: the kit's pines (?trees=kit) take its sun, hold the reveal and are compiled with it */
   ctx?: IslandContext;
+  /** where a kit maquis plant may stand (world x, z): none on the lighthouse's paving */
+  keepPlant?: (x: number, z: number) => boolean;
 }
 
 /** A survey "tree" that is not one: over 10 m with a crown of 2.25 m or less (cliff edges or masts, the spec) */
@@ -419,7 +421,7 @@ export function createCapeTrees(o: CapeTreesOptions) {
       shrubCrowns.push({ x, z, r: c[3], h: c[2], rgb: [c[5] ?? 82, c[6] ?? 88, c[7] ?? 83], scrub });
     }
   }
-  const maquis = plantsKit ? mountKitMaquis(shrubCrowns, { heightAt: o.heightAt, windTo: o.windTo, windMs: o.windMs }, o.ctx!, group) : null;
+  const maquis = plantsKit ? mountKitMaquis(shrubCrowns, { heightAt: o.heightAt, windTo: o.windTo, windMs: o.windMs, keep: o.keepPlant }, o.ctx!, group) : null;
   // (?trees=kit: the kit's pines in place of today's, placed from the same crowns)
   const kit = TREES === 'kit' && o.ctx ? mountKitPines(o, o.ctx, group, shrubScrub) : null;
   if (!kit) build(pines, pineGeo, pineMat, true);
