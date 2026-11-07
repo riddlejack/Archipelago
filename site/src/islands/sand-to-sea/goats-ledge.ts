@@ -141,50 +141,83 @@ export function ledgeMask(): THREE.DataTexture {
   return t;
 }
 
-/** linear albedos from his photograph's ledge (009, sRGB as exposed: grass 64 81 57 median, 89 105 79 lit, 45 62 40
- *  in shade; the earth 141 111 78; the lit stone 211 194 180; the lichen 216 144 74), taken down to albedos the
- *  island's evening light gives back at about those values */
-const GRASS = vec3(0.15, 0.2, 0.085), GRASS_DARK = vec3(0.07, 0.1, 0.045), GRASS_DRY = vec3(0.26, 0.24, 0.15);
-const EARTH = vec3(0.27, 0.15, 0.08), STONE = vec3(0.66, 0.58, 0.48), LICHEN = vec3(0.7, 0.27, 0.05);
+/** linear albedos from his photograph's ledge (009, sRGB as exposed, measured over the turf in the middle of his frame:
+ *  all of it 71 77 59; two thirds green, 53 64 48; a fifth dry stems and earth, 102 90 71; a tenth pale stone, 177 170
+ *  151; the lichen 158 116 84 to 216 144 74; the lit stone at the lip 200 186 172), taken down to albedos the island's
+ *  evening light gives back at about those values (the lane's turfstats.py against a capture from his camera) */
+const GRASS = vec3(0.165, 0.205, 0.1), GRASS_DARK = vec3(0.075, 0.1, 0.054), GRASS_LIT = vec3(0.26, 0.27, 0.13);
+const GRASS_DRY = vec3(0.31, 0.26, 0.15), EARTH = vec3(0.25, 0.155, 0.085), STONE = vec3(0.66, 0.6, 0.5), LICHEN = vec3(0.7, 0.29, 0.06);
+/** the noise tile's taps spread about 0.27 either side (noise.json `std`): times this, about one */
+const UNIT = 1 / 0.27;
 
 /**
- * The ledge's ground for ground.ts: its weight `k` (0 off the ledge), and its colour and roughness there. `macroNormal`
- * is the ground's normal (world); the stone shows where it steepens past about 50 degrees, along the lip and at the
- * foot of the face above.
+ * The ledge's ground for ground.ts: its weight `k` (0 off the ledge), and its colour, normal and roughness there.
+ * `macroNormal` is the ground's normal (world); `rock` and `rockNormal` the cliff's stone there (rock.ts), which the
+ * ledge's own stone is made of, so where the ledge gives way to the cliff the stone runs on.
+ *
+ * His 009 has no line anywhere on it: the turf is two thirds green, the rest dry stems, red earth and pale stones of a
+ * hand's size to a metre, and the stone of the lip is broken blocks with grass in their joints. So every edge here is
+ * the noise's: the ledge's own (its mask blurred 1.5 m, broken by patches of a metre and a half metre), the stone's
+ * (where it steepens past about 50 degrees, along the lip and under the face, broken the same way and opened along a
+ * net of joints a metre apart with grass and earth in them), and the turf's stones and earth (a tenth and a fifth of
+ * it, in patches of a decimetre to two metres). (Until the evening of November 7 these thresholds were set for taps of
+ * -1 to 1: the clumps, the earth and the stones hardly ever showed and the turf was one dark green, its edge the
+ * slope's smooth contour.)
  */
-export function ledgeSurface(o: { noise: THREE.Texture; macroNormal: any }) {
+export function ledgeSurface(o: { noise: THREE.Texture; macroNormal: any; rock: any; rockNormal: any }) {
   const p = positionWorld;
   const M = texture(ledgeMask(), vec2(p.x.sub(RECT.x0).div(RECT.x1 - RECT.x0), p.z.sub(RECT.z0).div(RECT.z1 - RECT.z0)));
   const noise = noiseTaps(o.noise);
-  const n1 = noise.at(p.x.div(0.45), p.z.div(0.45), 0.13, 0.71);   // tussocks and stones, under half a metre
-  const n2 = noise.at(p.x.div(1.9), p.z.div(1.9), 0.57, 0.29);     // clumps of a metre or two
-  const n0 = noise.at(p.x.div(0.12), p.z.div(0.12), 0.91, 0.37);   // blades and grit
+  // (each about -2 to 2)
+  const n0 = noise.at(p.x.div(0.11), p.z.div(0.11), 0.91, 0.37).mul(UNIT);  // blades, grit and chips, a decimetre
+  const n1 = noise.at(p.x.div(0.4), p.z.div(0.4), 0.13, 0.71).mul(UNIT);    // tussocks and stones, under half a metre
+  const n2 = noise.at(p.x.div(1.7), p.z.div(1.7), 0.57, 0.29).mul(UNIT);    // clumps and patches of a metre or two
+  const n3 = noise.at(p.x.div(5.3), p.z.div(5.3), 0.33, 0.83).mul(UNIT);    // drifts across the ledge
+  // (solid noise for the stone: a map's noise would run down its steeper faces in streaks)
   const nb = mx_noise_float(p.mul(0.35)), nc = mx_noise_float(p.mul(3.3)), nd = mx_noise_float(p.mul(9.1));
-  // its edge broken by the clumps, not a drawn line
-  const k = smoothstep(0.2, 0.6, M.r.add(n2.x.mul(0.22)).add(n1.y.mul(0.12))).mul(smoothstep(0.42, 0.56, o.macroNormal.y));
+  const grain = mx_noise_float(p.mul(31.0));
   const up = o.macroNormal.y;
-  // the stone: past about 50 degrees (up 0.64), at the lip (beds of rock facing the sea) and under the face
-  const steep = smoothstep(0.7, 0.58, up);
-  const stone = smoothstep(0.45, 0.72, steep.add(M.g.mul(0.8)).add(M.b.mul(0.55)).add(n2.y.mul(0.28)).add(n1.z.mul(0.2))
-    .add(smoothstep(0.55, 0.75, n2.w.mul(0.6).add(n1.x.mul(0.4))).mul(0.5)));
-  // the turf: greens in clumps, darker in their hearts and between, dry stems and red earth in the gaps
-  const clump = smoothstep(-0.25, 0.45, n1.x.mul(0.6).add(n2.z.mul(0.5)));
+  // the ledge: its mask, broken by patches; and none on the sheer (past about 70 degrees), over a ramp the noise moves
+  const k = smoothstep(0.12, 0.62, M.r.add(n2.x.mul(0.09)).add(n1.y.mul(0.06)).add(n0.w.mul(0.025)))
+    .mul(smoothstep(0.2, 0.42, up.add(n1.z.mul(0.035))));
+  // the stone: past about 50 degrees, at the lip (beds of rock facing the sea) and under the face, in patches, with
+  // tongues of the turf into it (his 009's lip is a quarter green between its blocks)
+  const steep = smoothstep(0.8, 0.56, up);
+  const field = steep.mul(0.62).add(M.g.mul(0.4)).add(M.b.mul(0.5))
+    .add(n2.y.mul(0.15)).add(n1.z.mul(0.1)).add(n0.x.mul(0.04)).sub(0.06);
+  const stone = smoothstep(0.44, 0.58, field);
+  // ---- the turf: greens in clumps, lit and olive on their tops, dark in their hearts and between
+  const clump = smoothstep(-1.4, 1.4, n1.x.mul(0.55).add(n2.z.mul(0.55)).add(n3.x.mul(0.45)));
   let turf: any = mix(GRASS_DARK, GRASS, clump);
-  turf = mix(turf, GRASS_DRY, smoothstep(0.35, 0.75, n0.y.mul(0.5).add(n2.w.mul(0.4))).mul(0.45));
-  turf = mix(turf, EARTH, smoothstep(0.42, 0.7, n1.w.mul(0.6).add(n2.x.mul(0.35)).sub(clump.mul(0.3))).mul(0.85));
-  turf = turf.mul(float(1).add(n0.x.mul(0.18)));
-  // the small stones in it everywhere (his 009: pale chips of a hand's size and less between the tussocks)
-  const chips = smoothstep(0.52, 0.66, n0.z.mul(0.7).add(n1.w.mul(0.45)));
-  turf = mix(turf, STONE.mul(float(0.8).add(n0.y.mul(0.15))), chips.mul(0.85));
-  // the stone: pale limestone, greyer in its joints, orange lichen on what faces up and out
-  // (solid noise: a map's noise would run down the steeper stone in streaks)
-  const lichen = smoothstep(0.05, 0.4, nb.mul(0.5).add(nc.mul(0.45)).add(nd.mul(0.3))).mul(smoothstep(0.1, 0.7, up.add(0.25)));
-  let rock: any = STONE.mul(float(0.72).add(nc.mul(0.12)).add(nd.mul(0.08)));
-  rock = mix(rock, vec3(0.2, 0.19, 0.17), smoothstep(0.3, 0.65, nd.mul(0.6).add(nc.mul(0.5))).mul(0.4)); // grey weathering, grit
+  turf = mix(turf, GRASS_LIT, smoothstep(0.4, 1.5, n1.y.mul(0.5).add(n2.z.mul(0.4)).add(n0.y.mul(0.3))).mul(0.85));
+  // dry stems and red earth in about a fifth of it, more where the drifts are thin, ragged at the decimetre
+  const bare = n1.w.mul(0.45).add(n2.x.mul(0.6)).add(n0.z.mul(0.4)).add(n3.y.mul(0.35)).sub(clump.mul(0.3));
+  turf = mix(turf, GRASS_DRY, smoothstep(0.2, 0.75, bare).mul(0.9));
+  turf = mix(turf, EARTH, smoothstep(0.95, 1.4, bare.add(n0.w.mul(0.3))).mul(0.85));
+  // blades, their shade and grit at a few centimetres (his turf's local contrast at the decimetre is twice a paint's)
+  turf = turf.mul(float(1).add(n0.x.mul(0.13)).add(grain.mul(0.6)));
+  // grit: pale chips of a few centimetres in about a twentieth of it, each lit on its own rounded top (the field's
+  // slope, read at two more points 2 cm off, leans the normal), a dark rim of earth round it. (The stones a hand's size
+  // and up are stones: createLedgeRocks.)
+  const gritAt = (q: any) => noise.at(q.x.div(0.06), q.z.div(0.06), 0.47, 0.19).x.mul(UNIT);
+  const g0 = gritAt(p);
+  const grit = smoothstep(1.65, 1.9, g0.add(n1.w.mul(0.35)));
+  const lean = vec3(gritAt(p.add(vec3(0.02, 0, 0))).sub(g0), 0, gritAt(p.add(vec3(0, 0, 0.02))).sub(g0))
+    .mul(smoothstep(1.3, 1.8, g0)).mul(-0.5);
+  turf = turf.mul(float(1).sub(smoothstep(1.2, 1.55, g0.add(n1.w.mul(0.35))).mul(float(1).sub(grit)).mul(0.3)));
+  turf = mix(turf, STONE.mul(float(0.62).add(n0.y.mul(0.06))), grit.mul(0.7));
+  // ---- the stone: the cliff's own (rock.ts, its cracks and beds), paler where the ledge lifts it to his 009's lit
+  // 200 186 172, greyer in its pits, darker where its blocks stand apart, orange lichen on what faces up and out
+  // (in rosettes with crisp rims: a finer octave at 4 cm on the patches, over a narrow step, so up close they have edges)
+  const lichen = smoothstep(0.17, 0.27, nb.mul(0.5).add(nc.mul(0.45)).add(nd.mul(0.3)).add(grain.mul(0.12))).mul(smoothstep(0.1, 0.7, up.add(0.25)));
+  let rock: any = mix(o.rock, STONE, 0.45).mul(float(0.9).add(nc.mul(0.1)).add(nd.mul(0.07)));
+  rock = mix(rock, vec3(0.2, 0.19, 0.17), smoothstep(0.3, 0.65, nd.mul(0.6).add(nc.mul(0.5))).mul(0.35)); // grey weathering, grit
   rock = mix(rock, LICHEN, lichen.mul(0.8));
+  rock = rock.mul(float(1).sub(smoothstep(0.6, 1.6, n1.x.add(n0.y.mul(0.5))).mul(0.18)));
   const color = mix(turf, rock, stone);
-  // a small lean of the normal by the clumps (the tussocks stand; the stone's joints are rock.ts's affair)
-  const normal = normalize(o.macroNormal.add(vec3(n1.x.sub(n1.y), 0, n1.z.sub(n1.w)).mul(0.18).mul(float(1).sub(stone))));
+  // the normal: the turf's leans by its tussocks and its stones; the stone's the cliff's own
+  const turfN = normalize(o.macroNormal.add(vec3(n1.x.sub(n1.y), 0, n1.z.sub(n1.w)).mul(0.04)).add(lean.mul(grit)));
+  const normal = normalize(mix(turfN, o.rockNormal, stone));
   return { k, color, normal, roughness: mix(float(0.95), float(0.88), stone), stone, grass: k.mul(float(1).sub(stone)) };
 }
 
@@ -196,24 +229,29 @@ function rng(seed: number) {
 
 /**
  * The ledge's grass and small plants for the cape's plant kit (records in the kit's frame: east = world x, north =
- * -world z): carritx tussocks thick over the turf (about one a square metre, half to one metre across), Helichrysum
- * among them, spiny cushions here and there; none on the lip's stone or within a metre of the outline.
+ * -world z): carritx tussocks over the turf (about one in a square metre and a half, most under half a metre across:
+ * his 009 has them as spiky rosettes standing out of a short turf), Helichrysum among them, spiny cushions here and
+ * there; fewer toward the lip, where they grow in the stone's joints, and none within 0.35 m of the outline. (Until
+ * the evening of November 7, three a square metre, a third of them up to a metre across: at his evening sun, 12
+ * degrees up, their shadows lay over nearly all the turf, and they cost 0.1 M triangles.)
  */
 export function ledgeTufts(): PlantRecord[] {
   const r = rng(9006232);
   const out: PlantRecord[] = [];
   const { lip, foot } = edges(Math.round((RECT.x1 - RECT.x0) / CELL));
   const col = (x: number) => Math.min(lip.length - 1, Math.max(0, Math.floor((x - RECT.x0) / CELL)));
-  for (let x = RECT.x0; x < RECT.x1; x += 0.55) {
-    for (let z = RECT.z0; z < RECT.z1; z += 0.55) {
-      const px = x + (r() - 0.5) * 0.55, pz = z + (r() - 0.5) * 0.55;
+  const STEP = 0.8;
+  for (let x = RECT.x0; x < RECT.x1; x += STEP) {
+    for (let z = RECT.z0; z < RECT.z1; z += STEP) {
+      const px = x + (r() - 0.5) * STEP, pz = z + (r() - 0.5) * STEP;
       if (!inside(px, pz)) continue;
       const c = col(px), dl = pz - lip[c], df = foot[c] - pz;
-      if (!(dl > 1.0) || !(df > 0.7)) continue;
+      if (!(dl > 0.35) || !(df > 0.5)) continue;
       const u = r();
-      if (u < 0.08) continue;
-      const species = u < 0.72 ? 'carritx' : u < 0.9 ? 'helichrysum' : 'spiny-cushion';
-      const width = species === 'carritx' ? (r() < 0.3 ? 0.6 + r() * 0.45 : 0.28 + r() * 0.25) : species === 'helichrysum' ? 0.3 + r() * 0.25 : 0.3 + r() * 0.25;
+      // (a share left bare, more of it near the lip's stone)
+      if (u < 0.2 + 0.4 * Math.max(0, 1 - dl / 3)) continue;
+      const species = u < 0.74 ? 'carritx' : u < 0.9 ? 'helichrysum' : 'spiny-cushion';
+      const width = species === 'carritx' ? (r() < 0.15 ? 0.55 + r() * 0.3 : 0.25 + r() * 0.22) : 0.25 + r() * 0.25;
       // (the kit's value jitter, -1 to 1, at its bright end: the ledge's grass is lit green in his 009, 64 81 57 to 89 105 79)
       out.push({ east: px, north: -pz, species, width, yaw: r() * Math.PI * 2, hue: (r() - 0.5) * 0.08, value: 0.55 + r() * 0.45 });
     }
@@ -239,16 +277,20 @@ export function ledgeCrowns(toSlab: (x: number, z: number) => [number, number]):
 }
 
 /**
- * The ledge's rocks: bedded limestone blocks along its lip facing the sea and scattered over its turf, seated in the
- * ground (`heightAt`), pale where lit with orange lichen over their tops. One instanced mesh of a few shapes' worth
- * (each block a noisy, flattened box, turned and sized by its own numbers).
+ * The ledge's rocks: bedded limestone blocks heaped along its lip facing the sea and scattered over its turf, and the
+ * turf's stones (his 009: a tenth of it pale stone, a hand's size to half a metre), seated in the ground (`heightAt`),
+ * pale where lit with orange lichen over their tops, lying with the slope. Three instanced meshes, one material: the
+ * big blocks (320 triangles each), the smaller blocks and the turf's larger stones (80), its small stones (20); each a
+ * noisy, flattened icosphere cut into facets, turned and sized by its own numbers. (Until the evening of November 7 the
+ * blocks were 1,280 triangles each, half as many, stood up from steep ground like fins, and the turf's stones were
+ * painted on it: a hundredth of it, against his 009's tenth.)
  */
-export function createLedgeRocks(ctx: IslandContext): THREE.InstancedMesh {
+export function createLedgeRocks(ctx: IslandContext): THREE.Group {
   const r = rng(6232);
   // a few shapes of broken, bedded limestone: an icosphere flattened, cut by planes into flat facets (as the stone
   // splits along its beds and joints) and roughened; each block picks one and its own size and turn
-  const shape = (seed: number) => {
-    const g = new THREE.IcosahedronGeometry(0.5, 3);
+  const shape = (seed: number, detail: number) => {
+    const g = new THREE.IcosahedronGeometry(0.5, detail);
     const rr = rng(seed);
     const cuts = Array.from({ length: 5 }, () => {
       const n = new THREE.Vector3(rr() - 0.5, (rr() - 0.5) * 0.6, rr() - 0.5).normalize();
@@ -267,29 +309,47 @@ export function createLedgeRocks(ctx: IslandContext): THREE.InstancedMesh {
     g.computeVertexNormals();
     return g;
   };
-  const geo = shape(11);
-  geo.deleteAttribute('uv');
+  const geos = [shape(11, 2), shape(5, 1), shape(23, 0)];
+  for (const g of geos) g.deleteAttribute('uv');
   const { lip } = edges(Math.round((RECT.x1 - RECT.x0) / CELL));
   type B = { x: number; z: number; w: number; h: number; d: number; yaw: number; sink: number };
-  const blocks: B[] = [];
-  // along the lip: blocks of half a metre to a metre and a quarter, facing the sea, in twos and threes
-  for (let x = RECT.x0 + 4; x < RECT.x1 - 3; x += 0.35 + r() * 0.9) {
+  // (by size: over 0.8 m, over 0.17 m, the rest)
+  const lists: B[][] = [[], [], []];
+  const put = (b: B) => lists[b.w > 0.8 ? 0 : b.w > 0.17 ? 1 : 2].push(b);
+  // (a goat's round, goats.ts: up to a metre ahead of where it stands and back, turning 0.8 m to one side; kept off it by
+  // d from the line it walks)
+  const clear = (x: number, z: number, d: number) => !LEDGE_GOATS.some((g) => {
+    const ux = Math.cos(g.heading), uz = Math.sin(g.heading);
+    const t = Math.max(0, Math.min(1.1, (x - g.x) * ux + (z - g.z) * uz));
+    return Math.hypot(g.x + ux * t - x, g.z + uz * t - z) < d;
+  });
+  // along the lip: bedded blocks of half a metre to a metre and a half, tabular, heaped two and three deep over its
+  // band (from 2.8 m seaward of the outline to 1.6 m in), with smaller ones between
+  for (let x = RECT.x0 + 4; x < RECT.x1 - 3; x += 0.12 + r() * 0.3) {
     const c = Math.min(lip.length - 1, Math.floor((x - RECT.x0) / CELL));
     if (Number.isNaN(lip[c])) continue;
-    const z = lip[c] - 2.6 + r() * 3.6;
-    if (LEDGE_GOATS.some((g) => Math.hypot(g.x - x, g.z - z) < 1.8)) continue;
-    const w = 0.7 + r() * 1.1;
-    blocks.push({ x, z, w, h: w * (0.5 + r() * 0.35), d: w * (0.6 + r() * 0.5), yaw: r() * Math.PI * 2, sink: 0.4 });
+    const z = lip[c] - 2.8 + r() * 4.4;
+    // (none where a goat grazes or walks its round)
+    if (!clear(x, z, 1.5)) continue;
+    const w = r() < 0.55 ? 0.55 + r() * 1.0 : 0.22 + r() * 0.35;
+    put({ x, z, w, h: w * (0.32 + r() * 0.25), d: w * (0.6 + r() * 0.5), yaw: r() * Math.PI * 2, sink: 0.35 });
   }
-  // over the turf: smaller stones, and a few bigger slabs breaking through
+  // over the turf: a few slabs of the bed breaking through, flat-lying
   for (let n = 0; n < 160; n++) {
     const x = RECT.x0 + r() * (RECT.x1 - RECT.x0), z = RECT.z0 + r() * (RECT.z1 - RECT.z0);
-    if (!inside(x, z)) continue;
-    // (none where a goat grazes)
-    if (LEDGE_GOATS.some((g) => Math.hypot(g.x - x, g.z - z) < 1.8)) continue;
-    const big = r() < 0.2, w = big ? 0.5 + r() * 0.6 : 0.12 + r() * 0.25;
-    // (the big ones flat-lying slabs of the bed, the small ones chips)
-    blocks.push({ x, z, w, h: w * (big ? 0.25 + r() * 0.2 : 0.4 + r() * 0.3), d: w * (0.6 + r() * 0.5), yaw: r() * Math.PI * 2, sink: big ? 0.35 : 0.3 });
+    if (!inside(x, z) || !clear(x, z, 1.5) || r() > 0.3) continue;
+    const w = 0.5 + r() * 0.7;
+    put({ x, z, w, h: w * (0.22 + r() * 0.2), d: w * (0.6 + r() * 0.5), yaw: r() * Math.PI * 2, sink: 0.35 });
+  }
+  // and the turf's stones, a hand's size to half a metre (most small), about four a square metre, more toward the lip
+  for (let n = 0; n < 9000; n++) {
+    const x = RECT.x0 + r() * (RECT.x1 - RECT.x0), z = RECT.z0 + r() * (RECT.z1 - RECT.z0);
+    if (!inside(x, z) || !clear(x, z, 0.9)) continue;
+    const c = Math.min(lip.length - 1, Math.floor((x - RECT.x0) / CELL));
+    const dl = z - lip[c];
+    if (r() > 0.55 + 0.45 * Math.max(0, 1 - dl / 4)) continue;
+    const w = 0.07 + Math.pow(r(), 2.4) * 0.42;
+    put({ x, z, w, h: w * (0.4 + r() * 0.3), d: w * (0.6 + r() * 0.5), yaw: r() * Math.PI * 2, sink: 0.35 });
   }
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0 });
   const p = positionWorld;
@@ -297,18 +357,20 @@ export function createLedgeRocks(ctx: IslandContext): THREE.InstancedMesh {
   // the limestone (his lit 211 194 180), greyer and darker in its pits, and the lichen in orange rosettes on what faces
   // up (and some down the sea side), with a little black lichen in streaks
   const base = STONE.mul(float(0.85).add(nf.mul(0.1)).add(ng.mul(0.08)));
-  const lichenOn = smoothstep(0.0, 0.35, nb.mul(0.7).add(nf.mul(0.4)).add(nr.mul(0.2))).mul(smoothstep(-0.5, 0.4, normalWorld.y));
+  const lichenOn = smoothstep(0.12, 0.24, nb.mul(0.7).add(nf.mul(0.4)).add(nr.mul(0.25))).mul(smoothstep(-0.5, 0.4, normalWorld.y));
   const black = smoothstep(0.45, 0.7, abs(ng)).mul(0.25);
   mat.colorNode = mix(mix(base, LICHEN, lichenOn.mul(0.8)), vec3(0.06, 0.06, 0.055), black);
-  const mesh = new THREE.InstancedMesh(geo, mat, blocks.length);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), t = new THREE.Vector3();
-  const seat = () => {
-    blocks.forEach((b, i) => {
-      // seated on the slope: tilted to the ground under it (its fall over a metre), sunk into it
+  const meshes = geos.map((g, i) => new THREE.InstancedMesh(g, mat, lists[i].length));
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), qy = new THREE.Quaternion(), sc = new THREE.Vector3(), t = new THREE.Vector3();
+  const UP = new THREE.Vector3(0, 1, 0), nrm = new THREE.Vector3();
+  const seatAll = (list: B[], mesh: THREE.InstancedMesh) => {
+    list.forEach((b, i) => {
+      // seated on the slope: lying with the ground under it (its fall over a metre, most of it), sunk into it
       const y0 = ctx.heightAt(b.x, b.z);
       const gx = (ctx.heightAt(b.x + 0.5, b.z) - ctx.heightAt(b.x - 0.5, b.z)), gz = (ctx.heightAt(b.x, b.z + 0.5) - ctx.heightAt(b.x, b.z - 0.5));
-      e.set(Math.atan(gz) * 0.35, b.yaw, -Math.atan(gx) * 0.35, 'YXZ');
-      q.setFromEuler(e);
+      // (turned about the vertical first, then leant toward the ground's normal in the world's frame)
+      nrm.set(-gx, 1, -gz).normalize().lerp(UP, 0.25).normalize();
+      q.setFromUnitVectors(UP, nrm).multiply(qy.setFromAxisAngle(UP, b.yaw));
       // (none on the sheer face past the lip: a block there would hang on nothing)
       const sheer = Math.hypot(gx, gz) > 3.2;
       sc.set(b.w, b.h, b.d).multiplyScalar(sheer ? 0 : 1);
@@ -319,6 +381,7 @@ export function createLedgeRocks(ctx: IslandContext): THREE.InstancedMesh {
     mesh.instanceMatrix.needsUpdate = true;
     mesh.computeBoundingSphere();
   };
+  const seat = () => meshes.forEach((x, i) => seatAll(lists[i], x));
   seat();
   // the cape's half-metre window lands in heightAt once the camera comes near (def.ts, `relief`): seated again on it
   const probe = () => ctx.heightAt(-188, -245) + ctx.heightAt(-172, -243) + ctx.heightAt(-204, -246);
@@ -331,9 +394,9 @@ export function createLedgeRocks(ctx: IslandContext): THREE.InstancedMesh {
     if (Math.abs(now - last) > 0.02) { last = now; seat(); ctx.shadows.invalidate(); }
   });
   ctx.onDispose(stop);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  mesh.name = 'goats ledge rocks';
-  ctx.onDispose(() => { geo.dispose(); mat.dispose(); });
-  return mesh;
+  const group = new THREE.Group();
+  group.name = 'goats ledge rocks';
+  meshes.forEach((x, i) => { x.castShadow = true; x.receiveShadow = true; x.name = `goats ledge stones ${['big', 'mid', 'small'][i]}`; group.add(x); });
+  ctx.onDispose(() => { for (const g of geos) g.dispose(); mat.dispose(); });
+  return group;
 }

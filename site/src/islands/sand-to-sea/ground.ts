@@ -254,7 +254,7 @@ export function createGroundMaterial(o: GroundOptions) {
 
   let color: any = mix(rockColor, sand.color, sandK);
   // the goats' ledge (goats-ledge.ts): its turf, its stone and lichen, where the cape's gate called it cliff
-  const ledge = o.ledge ? ledgeSurface({ noise: o.noise, macroNormal }) : null;
+  const ledge = o.ledge ? ledgeSurface({ noise: o.noise, macroNormal, rock: rockColor, rockNormal }) : null;
   if (ledge) color = mix(color, ledge.color, ledge.k);
   color = color.mul(mix(float(1), float(0.56), saturate(wet.mul(1.15)))); // wet sand and wet stone are darker
   color = mix(color, vec3(0.2, 0.195, 0.19), road);
