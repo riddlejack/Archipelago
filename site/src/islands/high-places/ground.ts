@@ -4,7 +4,7 @@
 // grass and leaf colours measured on his photographs (light.ts, GRASS and LEAF), and their sun side and shade come
 // from the light.
 import * as THREE from 'three/webgpu';
-import { attribute, cameraPosition, clamp, dot, exp, float, Fn, fwidth, If, length, max, min, mix, positionLocal, positionWorld, smoothstep, texture, vec2, vec3, vec4 } from 'three/tsl';
+import { attribute, cameraPosition, clamp, dot, exp, float, Fn, fwidth, If, length, max, min, mix, positionLocal, positionWorld, select, smoothstep, sqrt, texture, vec2, vec3, vec4 } from 'three/tsl';
 import { loadTexture } from '../textures';
 import { BASE, drawnSurface, INLAY_BLEND, INLAY_STEP, MESH_STEP, meshStep, type Cut, type FineTopology, type Inlay } from './cut';
 import { planedSection } from './cut-faces';
@@ -278,6 +278,9 @@ const LANE_YARD = typeof location === 'undefined' || new URLSearchParams(locatio
 /** How far past a street's own edge the cover's raster road runs at most, metres (pipeline/island_high_places.py
  *  ROAD_M's class widths, drawn a whole cell thick and antialiased, against roads.png's own widths). */
 const RASTER_EXCESS = 1.5;
+/** THE BANK'S FACE (hallstatt-fixes, November 6): ivy, tufts and earth on a town bank up close, its grass read on the
+ *  face's planes (?bankface=old: one darker tone of the meadow, its grass by plan position, as before). */
+const BANK_FACE = typeof location === 'undefined' || new URLSearchParams(location.search).get('bankface') !== 'old';
 /** `?gate=0`: the ground's kinds (rock, meadow, yard, snow, the light's two rules, the floor's shade) made everywhere, not
  *  only where they count (hp4-P), for comparing. */
 const GATE = typeof location === 'undefined' ? true : new URLSearchParams(location.search).get('gate') !== '0';
@@ -768,17 +771,46 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   // a bank in the town: the meadow darkened toward its scrub, ivy and bushes (his 0428-002: the bank by his tripod);
   // a wall's face: the town's grey rubble limestone
   const scrub = pin(steepAll.mul(bank).mul(float(1).sub(wallK)));
-  const land = mix(mix(mix(lot, lot.mul(vec3(0.62, 0.7, 0.55)), scrub.mul(0.75)), road, roadK), srgb(0x8c8a80), wallK.mul(0.9));
   // detail to a hand's width, from the shared sets: blades and leaf litter, cobble and gravel, the cliff's own
   // fracture read on whichever of its three faces the ground turns to
   const nW = normalWorld.abs().pow(vec3(4, 4, 4));
   const tri = pin(nW.div(nW.x.add(nW.y).add(nW.z)));
+  // THE BANK'S FACE (hallstatt-fixes, November 6; the proxy's "banks flat featureless teal up close"): a bank in the
+  // town was its meadow darkened by one tone, and its patterns, read by plan position, ran down the face as streaks.
+  // Up close it is now ivy and bramble in patches a metre or two across, the meadow's grass between them lighter or
+  // darker tuft by tuft, and bare earth where the slope is steepest, all read on the face itself (the three planes,
+  // as the rock's). Gone by the middle distance, so the opening and the descent's far views are as they were;
+  // ?bankface=old for before.
+  const lotP = pin(lot);
+  const scrubbed = BANK_FACE
+    ? layer(scrub.greaterThan(0), () => {
+        const flat = lotP.mul(vec3(0.62, 0.7, 0.55));
+        // (the three planes' noises blended with their spread kept: an even blend of two halves the spread, and the
+        // patches went to a flat middle on every face between two planes)
+        const spread = float(1).div(sqrt(dot(tri, tri)));
+        const face = (s: number) => env.n(p.zy.mul(s)).mul(tri.x).add(env.n(p.xz.mul(s)).mul(tri.y)).add(env.n(p.xy.mul(s)).mul(tri.z)).sub(0.5).mul(spread).add(0.5);
+        const big = face(0.6), small = face(2.6);
+        const ivy = smoothstep(0.48, 0.6, big.g.add(small.r.sub(0.5).mul(0.3)));
+        const earth = smoothstep(0.62, 0.72, big.b.add(small.g.sub(0.5).mul(0.35))).mul(smoothstep(0.6, 0.35, normalWorld.y)).mul(float(1).sub(ivy));
+        const tufts = mix(0.78, 1.2, smoothstep(0.2, 0.8, small.a));
+        const grassy = flat.mul(tufts).mul(mix(0.88, 1.1, big.r));
+        const leaves = lotP.mul(vec3(0.3, 0.44, 0.3)).mul(mix(0.75, 1.15, smoothstep(0.2, 0.8, small.b)));
+        const bare = mix(flat, srgb(0x5e5a44), 0.6).mul(mix(0.8, 1.05, small.r));
+        const near = mix(mix(grassy, leaves, ivy), bare, earth);
+        return mix(flat, near, closeV);
+      }, none)
+    : lotP.mul(vec3(0.62, 0.7, 0.55));
+  const land = mix(mix(mix(lotP, scrubbed, scrub.mul(0.75)), road, roadK), srgb(0x8c8a80), wallK.mul(0.9));
   // a 2 m tile seen from two kilometres is a woven hatch, not stone: the fine sets fade out with distance and the
   // beds, joints and streaks (which are metres across) carry the far rock
   const rockD = SKIN ? rockSkin(env, tex, { p, normalWorld, midV, closeV, rockAmt, pin, gated })
     : gated(midV.greaterThan(0).and(rockAmt.greaterThan(0)), () => mix(float(1), tex.cliff(p.zy).mul(tri.x).add(tex.cliff(p.xz).mul(tri.y)).add(tex.cliff(p.xy).mul(tri.z)), midV.mul(0.75)), 1)
       .mul(gated(closeV.greaterThan(0).and(rockAmt.greaterThan(0)), () => mix(float(1), tex.face(p.zy).mul(tri.x).add(tex.face(p.xy).mul(tri.z)).add(tri.y), closeV.mul(0.45)), 1));
-  const grassD = gated(closeV.greaterThan(0).and(rockAmt.lessThan(1)).and(yardAmt.lessThan(1)), () => mix(float(1), tex.grass(p.xz), closeV.mul(0.7)), 1);
+  // (on steep ground the blades are read on the face's own planes, not by plan position: down a bank they were streaks)
+  const grassAt = BANK_FACE
+    ? () => select(tri.y.greaterThan(0.97), tex.grass(p.xz), tex.grass(p.zy).mul(tri.x).add(tex.grass(p.xz).mul(tri.y)).add(tex.grass(p.xy).mul(tri.z)))
+    : () => tex.grass(p.xz);
+  const grassD = gated(closeV.greaterThan(0).and(rockAmt.lessThan(1)).and(yardAmt.lessThan(1)), () => mix(float(1), grassAt(), closeV.mul(0.7)), 1);
   const yardD = gated(closeV.greaterThan(0).and(yardAmt.greaterThan(0)), () => mix(float(1), tex.cobble(p.xz), closeV.mul(0.8)), 1);
   const wallD = gated(closeV.greaterThan(0).and(wallK.greaterThan(0)), () => mix(float(1), tex.cobble(p.zy).mul(tri.x).add(tex.cobble(p.xy).mul(tri.z)).add(tri.y), closeV.mul(0.85)), 1);
   const detail = mix(mix(mix(grassD, rockD, rockAmt), yardD, yardAmt), wallD, wallK);
@@ -817,6 +849,8 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   // (?probe=sun: R the sun's arrival here, G its facing, B the rock's share)
   // (?probe=road: R the road's share, G the yard's, B the meadow's)
   if (PROBE === 'road') return vec3(roadK, yardAmt, grassShare);
+  // (?probe=bank: R the town's bank, G steep ground, B the bank's scrub)
+  if (PROBE === 'bank') return vec3(bank, steepAll, scrub);
   if (PROBE === 'sun') return vec3(env.sunlit(p.xz), max(dot(normalWorld, env.uSun as any), 0.0), rockAmt);
   if (PROBE === 'meadow') return vec3(grassK.mul(float(1).sub(shadeUnder)), env.sunlit(p.xz).mul(smoothstep(0.04, 0.06, dot(normalWorld, env.uSun as any))).mul(0.5), 1);
   return mix(inSun, inShade, shadeUnder.mul(0.85)).mul(sunk);
