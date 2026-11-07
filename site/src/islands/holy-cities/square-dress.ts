@@ -199,6 +199,23 @@ export const TV_CAMERAS = [
   // (on its riser on the north corridor's roof, beside the stand, toward the aisle: November 6, the stand moved there)
   { a: ROOF_RISER.a, s: ROOF_RISER.s, floor: corridorRoofY(ROOF_RISER.a) + ROOF_RISER.deck, rest: [0, 2.5, -105 + Z0] as [number, number, number] },
 ];
+/** THE CAMCORDER AT THE ALTAR (bead site-sxih, November 7; Jack, his handoff of November 6: "Where are the cameramen,
+ *  though? I remember them being out in the crowd somewhere"): his -008 (Francis at the altar, from the square) has a
+ *  third operator at its right edge, a man in a dark suit with a professional camcorder at his eye, standing on the
+ *  dais beyond the altar's north end and filming Francis behind it. Here: a standing figure (probe-crowd.ts layout, its
+ *  `phone` stance, the hands up at the face) at `a`, `s` on the dais's top (DAIS_TOP over the sagrato at the altar),
+ *  facing `aim` (site along, south: the chair's place behind the altar's middle), and the camcorder in his hands
+ *  (addSquareDress: a dark body with its handle, a lens and its hood, the eyecup at his right eye), `hand` in his own
+ *  frame (x his left, y up from his feet, z ahead). ESTIMATED: from -008 against the altar's 3.7 m front (his place
+ *  about 1.2 m beyond its north end, level with the chair), the camcorder's size (a shoulder camcorder's 34 cm). */
+export const DAIS_TOP = 0.51;
+export const ALTAR_CAMCORDER = { a: ALTAR_A - 0.6, s: -3.05, aim: [ALTAR_A - 1.3, -0.4] as [number, number], hand: [-0.07, 1.6, 0.27] as [number, number, number] };
+/** The camcorder operator's feet (world y) and heading (radians, +z toward +x), and the world point he films. */
+export const camcorderPlace = (): { y: number; yaw: number; aim: [number, number, number] } => {
+  const C = ALTAR_CAMCORDER, y = standY(ALTAR_A, 0) + DAIS_TOP;
+  const dx = -(C.aim[1] - C.s), dz = C.aim[0] - C.a;
+  return { y, yaw: Math.atan2(dx, dz), aim: [X0 - C.aim[1], y + 1.25, C.aim[0] + Z0] };
+};
 /** The head's pivot over the floor, and the lens's front in the head's own frame (x across, y up, z along the lens). */
 export const TV_HEAD = { pivot: 1.3, lens: [0, 0.12, 0.62] as [number, number, number] };
 export interface TvCamera {
@@ -495,7 +512,7 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
   part('soffit').add(sbox(C.east - 0.15, C.west + 0.15, -C.half + 0.15, C.half - 0.15, Y + C.clear - 0.03, Y + C.clear));
   for (const a of [C.east - 0.2, C.west + 0.2]) for (const s of [-C.half + 0.2, -C.half / 3, C.half / 3, C.half - 0.2]) part('white').add(sbox(a - 0.11, a + 0.11, s - 0.11, s + 0.11, st(a, s) - 0.1, Y + C.clear));
   for (let k = 0; k < 3; k++) part('dais').add(sbox(C.east - 0.8 - 0.35 * k, C.west + 0.4, -6.4 + 0.35 * k, 6.4 - 0.35 * k, Y - 0.6, Y + 0.17 * (k + 1)));
-  const D = Y + 0.51;
+  const D = Y + DAIS_TOP;
   part('wood').add(sbox(ALTAR_A + 0.65, ALTAR_A - 0.65, -1.85, 1.85, D, D + 0.98));
   part('white').add(sbox(ALTAR_A + 0.7, ALTAR_A - 0.7, -1.95, 1.95, D + 0.98, D + 1.02));
   // the ambo, south of the altar at the sagrato's front edge (his -001, far left), its gilt panels toward the square
@@ -606,6 +623,44 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
     ctx.world.add(head);
     return { head, pivot };
   });
+
+  // the camcorder in the hands of the operator by the altar (ALTAR_CAMCORDER; probe-crowd.ts places him)
+  {
+    const C = ALTAR_CAMCORDER, P = camcorderPlace();
+    const body = new Mesh(), black = new Mesh();
+    body.add(box(-0.055, -0.07, -0.17, 0.055, 0.07, 0.1));
+    body.add(box(-0.012, 0.07, -0.13, 0.012, 0.1, 0.05));
+    body.add(box(-0.03, 0.095, -0.13, 0.03, 0.11, 0.05));
+    black.add(tube([[0, 0.0, 0.1], [0, 0.0, 0.2]], (k) => (k === 0 ? 0.035 : 0.04), 12, [0, 1, 0]));
+    black.add(box(-0.05, -0.04, 0.2, 0.05, 0.045, 0.24));
+    black.add(box(0.03, 0.02, -0.21, 0.07, 0.06, -0.15));
+    const geo = new BufferGeometry(), p: number[] = [], n: number[] = [], c: number[] = [], idx: number[] = [];
+    for (const [m, hex] of [[body, 0x2a2c30], [black, 0x101113]] as const) {
+      m.finish();
+      const base = p.length / 3, col = [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255].map((v) => Math.pow(v, 2.2));
+      p.push(...m.p);
+      n.push(...m.n);
+      for (let k = 0; k < m.vertices; k++) c.push(...col);
+      idx.push(...m.i.map((i) => i + base));
+    }
+    geo.setAttribute('position', new BufferAttribute(new Float32Array(p), 3));
+    geo.setAttribute('normal', new BufferAttribute(new Float32Array(n), 3));
+    geo.setAttribute('color', new BufferAttribute(new Float32Array(c), 3));
+    geo.setIndex(new BufferAttribute(new Uint32Array(idx), 1));
+    geo.computeBoundingSphere();
+    const cam = new ThreeMesh(geo, headMat);
+    cam.name = 'dress.camcorder';
+    cam.castShadow = false;
+    cam.receiveShadow = true;
+    // (in his frame: x his left, so his right hand is at -x; turned by his heading)
+    const [hx, hy, hz] = C.hand, sn = Math.sin(P.yaw), cs = Math.cos(P.yaw);
+    const fx = X0 - C.s, fz = C.a + Z0;
+    cam.position.set(fx + hx * cs + hz * sn, P.y + hy, fz - hx * sn + hz * cs);
+    cam.rotation.order = 'YXZ';
+    const dx = P.aim[0] - cam.position.x, dy = P.aim[1] - cam.position.y, dz = P.aim[2] - cam.position.z;
+    cam.rotation.set(Math.atan2(-dy, Math.hypot(dx, dz)), Math.atan2(dx, dz), 0);
+    ctx.world.add(cam);
+  }
 
   // two giant screens before the colonnade, turned toward the crowd (SCREENS, SCREEN_FACE)
   SCREENS.forEach((sc, k) => {
