@@ -146,7 +146,7 @@
 import * as THREE from 'three/webgpu';
 import {
   abs, asin, attribute, bool, cameraPosition, clamp, cos, cross, dot, float, floor, fract, int, ivec2, length, max,
-  min, mix, normalize, normalLocal, normalView, positionLocal, positionViewDirection, positionWorld, pow,
+  min, mix, normalize, normalLocal, normalView, normalWorld, positionLocal, positionViewDirection, positionWorld, pow,
   reflectVector, screenCoordinate, select, sin, smoothstep, sqrt, textureLoad, uniform, uniformArray, uv, vec2, vec3,
 } from 'three/tsl';
 import type { IslandContext } from '../types';
@@ -156,7 +156,7 @@ import { dropSource, listening, soundSource } from '../touches/sources';
 import { capeDaylight } from './cape-ground';
 import { SECONDS as DESCENT_SECONDS } from './descent-seam';
 import type { RoadDoc } from './road';
-import { BIKE_RIG, CAR, CAR_SIZE, bikeGeometry, carGeometry } from './life-models';
+import { BIKE_RIG, CAR, CAR_SIZE, bikeGeometry, carGeometry, type CarModel } from './life-models';
 import { RIDER_FRAMES, RIDER_STOP as STOPPED, loadRider, type RiderLook } from './life-rider';
 import { KNEE_BEND, LEVELS, STEP, dressFolk, rigOf, standingLevel, strollingLevel, trianglesOf, type Placed, type Rig } from './life-people';
 import { loadPeople } from '../holy-cities/people';
@@ -1299,10 +1299,22 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     // what stands beyond it, the hillside and the far sky, not the road under it, so it takes the sky's reflection down
     // to 17 degrees under the horizon; under the paint's it read as a black slot between the pillar and the window)
     const isPane: N = part.greaterThan(0.5).and(part.lessThan(1.5));
-    const seen: N = CAR_OLD ? seenPaint : select(isPane, mix(mix(vec3(...LAND_SEEN).mul(1.6), sky.mul(0.8), smoothstep(-0.3, -0.05, R.y)), sky, smoothstep(-0.05, 0.03, R.y)), seenPaint);
+    // (site-8ud4, the proxy of November 7: a dark car's pillars, beltline and window band took the sky near white and
+    // read white-topped. A car's side, near upright, mirrors the far land and sea and the haze over them, broken, not
+    // the clear sky: the paint's reflection on a face turned less than about 55 degrees up, the shoulder over the door
+    // and the pillars round the glass as well as the door, is about a third of the sky's; the bonnet and the roof keep
+    // it whole. ?carside=old as before)
+    // (and the low sun's glint: a car's shoulder is curved and takes the sun as a streak, where the flat face here took
+    // it whole and the band over the door read white with the coat off; the paint on such a face rougher, 0.62 for
+    // 0.35, so the glint spreads to a sheen)
+    const upK: N = smoothstep(0.55, 0.92, normalWorld.y);
+    const sideK: N = CAR_OLD || CAR_SIDE_OLD ? float(1) : mix(float(0.32), float(1), upK);
+    const isPaint: N = select(part.lessThan(0.5), float(1), float(0));
+    const seen0: N = CAR_OLD ? seenPaint : select(isPane, mix(mix(vec3(...LAND_SEEN).mul(1.6), sky.mul(0.8), smoothstep(-0.3, -0.05, R.y)), sky, smoothstep(-0.05, 0.03, R.y)), seenPaint);
+    const seen: N = mix(seen0.mul(sideK), seen0, select(isPane, float(1), float(0)));
     m.colorNode = albedo.mul(float(1).sub(F));
     m.aoNode = float(SKY_SHARE);
-    m.roughnessNode = carRough(part);
+    m.roughnessNode = CAR_OLD || CAR_SIDE_OLD ? carRough(part) : mix(carRough(part), mix(float(0.62), float(0.35), upK), isPaint);
     m.metalnessNode = carMetal(part);
     const own: N = albedo.mul(vec3(...BOUNCE)).mul(capeDaylight).add(seen.mul(F).mul(capeDaylight).mul(COAT));
     m.emissiveNode = own;
@@ -1315,8 +1327,19 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
   const COAT = Number(q.get('carcoat') ?? 1), COAT_SAT = Number(q.get('carsat') ?? 0.5);
   /** `?carlook=old`: the cars as until November 7 (ten-sided wheels with flat hubs, flat-shaded panels, a black pad
    *  under each, the glass's reflectance the paint's) */
-  const CAR_OLD = q.get('carlook') === 'old';
+  const CAR_OLD = q.get('carlook') === 'old', CAR_SIDE_OLD = q.get('carside') === 'old';
   const carBase = carGeometry(CAR_OLD);
+  /**
+   * THE MODELS (site-xzuf, November 7: life-models.ts THE MODELS): the parked cars a rental lot's mix, about a third of
+   * them city cars (Fiat 500s) and the rest small hatchbacks (Ibizas, Polos); of the moving cars the second a camper van
+   * and the fourth a city car. Drawn one draw a model, from their own random stream (nothing else moves).
+   * `?carmodels=old`: every car the hatchback, as before (and under ?carlook=old).
+   */
+  const MODELS_OLD = CAR_OLD || q.get('carmodels') === 'old';
+  const carGeos: Partial<Record<CarModel, THREE.BufferGeometry>> = MODELS_OLD ? { hatch: carBase } : { hatch: carBase, city: carGeometry(false, 'city'), van: carGeometry(false, 'van') };
+  for (const [k, g] of Object.entries(carGeos)) if (k !== 'hatch') disposers.push(() => g!.dispose());
+  const modelRand = rng(20251107 ^ 0x5eed);
+  const parkedModel: CarModel[] = parked.map(() => (MODELS_OLD ? 'hatch' : modelRand() < 0.34 ? 'city' : 'hatch'));
   /**
    * THE CARS' SHADE (November 7, M7): under the new look a car has no black pad (life-models.ts) but a soft shade on
    * the ground, darkest under its middle and at its tyres and gone 0.4 m outside its outline (the light the car keeps
@@ -1391,9 +1414,12 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     const inst = new Float32Array(nP * 16);
     parked.forEach((p, i) => inst.set([p.x, p.y, p.z, leave.start[i], p.F.x, p.F.y, p.F.z, p.X.x, p.X.y, p.X.z, ...p.paint, i, 0, 0], i * 16));
     const ib = new THREE.InstancedInterleavedBuffer(inst, 16);
+    /** each model's own instances (THE MODELS): the same sixteen numbers a car as `inst`, for that model's cars */
+    const modelBufs: { name: CarModel; idx: number[]; arr: Float32Array; ib: THREE.InstancedInterleavedBuffer }[] = [];
     // (the plan landed: each car's start, and its trip in the texture)
     onLeavePlanned = () => {
       parked.forEach((_, i) => { inst[i * 16 + 3] = leave.start[i]; inst[i * 16 + 14] = i === trail.car ? 1 : 0; });
+      for (const mb of modelBufs) { mb.idx.forEach((i, j) => mb.arr.set(inst.subarray(i * 16, i * 16 + 16), j * 16)); mb.ib.needsUpdate = true; }
       ib.needsUpdate = true;
       ltex.needsUpdate = true;
       ctx.requestFrame();
@@ -1456,14 +1482,30 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     });
     m.castShadowPositionNode = placed().world;
     if (!CAR_OLD) carShade("cape life: the parked cars' shade", { aAt: g.getAttribute('aAt') as THREE.InterleavedBufferAttribute, aF: g.getAttribute('aF') as THREE.InterleavedBufferAttribute, aX: g.getAttribute('aX') as THREE.InterleavedBufferAttribute, aLeaveRow: g.getAttribute('aLeaveRow') as THREE.InterleavedBufferAttribute, aTrail: g.getAttribute('aTrail') as THREE.InterleavedBufferAttribute }, nP, () => placed().world, dissolve(uFade).and(onSlab()));
-    const mesh = new THREE.Mesh(g, m);
-    mesh.name = 'cape life: parked cars';
-    m.name = mesh.name;
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    mesh.renderOrder = ctx.order.ground;
-    meshes.push(mesh);
-    triangles += carTris * parked.length;
+    // one draw a model, each with its own cars' instances (the material, its nodes and the trips' texture shared)
+    m.name = 'cape life: parked cars';
+    for (const [name, geo] of Object.entries(carGeos) as [CarModel, THREE.BufferGeometry][]) {
+      const idx = parked.map((_, i) => i).filter((i) => parkedModel[i] === name);
+      if (!idx.length) continue;
+      const arr = new Float32Array(idx.length * 16);
+      idx.forEach((i, j) => arr.set(inst.subarray(i * 16, i * 16 + 16), j * 16));
+      const mib = new THREE.InstancedInterleavedBuffer(arr, 16);
+      modelBufs.push({ name, idx, arr, ib: mib });
+      const gm = new THREE.InstancedBufferGeometry();
+      for (const k of Object.keys(geo.attributes)) gm.setAttribute(k, geo.attributes[k]);
+      for (const [k, size, off] of [['aAt', 4, 0], ['aF', 3, 4], ['aX', 3, 7], ['aPaint', 3, 10], ['aLeaveRow', 1, 13], ['aTrail', 1, 14]] as [string, number, number][])
+        gm.setAttribute(k, new THREE.InterleavedBufferAttribute(mib, size, off));
+      gm.instanceCount = idx.length;
+      gm.boundingSphere = g.boundingSphere;
+      const mesh = new THREE.Mesh(gm, m);
+      mesh.name = `cape life: parked cars (${name})`;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.renderOrder = ctx.order.ground;
+      meshes.push(mesh);
+      triangles += (geo.getAttribute('position').count / 3) * idx.length;
+      disposers.push(() => gm.dispose());
+    }
     disposers.push(() => { g.dispose(); m.dispose(); });
     if (trailOn) {
       // THE TRAIL CAR's red flare: his photograph's red bloom by the house where the lit road begins is the trail car's
@@ -1522,6 +1564,10 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
   const carInst = new Float32Array(Math.max(1, carMovers.length) * 4);
   carMovers.forEach((m, i) => carInst.set([m.row, m.period, m.phase, m.n], i * 4));
   let carAttr: THREE.InstancedBufferAttribute | null = null;
+  /** THE MODELS: the moving cars' models (the second a camper van, the fourth a city car), and each model's own
+   *  instances (rewritten with carInst) */
+  const moverModel: CarModel[] = carMovers.map((_, i) => (MODELS_OLD ? 'hatch' : i === 1 ? 'van' : i === 3 ? 'city' : 'hatch'));
+  const moverBufs: { idx: number[]; arr: Float32Array; attr: THREE.InstancedBufferAttribute }[] = [];
   const cyclistRow = movers.findIndex((m) => m.kind === 'cyclist');
   if (carMovers.length) {
     // the moving cars: their way from the texture, placed in the vertex stage
@@ -1563,16 +1609,32 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     });
     if (!CAR_OLD) moving.push(carShade("cape life: the moving cars' shade", { aMover: carAttr! }, carMovers.length,
       () => select(B.w.greaterThan(0.5), moverPose().world, vec3(0, -1e4, 0)), dissolve(uFade.mul(float(1).sub(uCarsGone))).and(onSlab())));
-    const mesh = new THREE.Mesh(g, m);
-    mesh.name = 'cape life: moving cars';
-    m.name = mesh.name;
-    mesh.frustumCulled = false;
-    mesh.castShadow = false;
-    mesh.receiveShadow = true;
-    mesh.renderOrder = ctx.order.ground;
-    meshes.push(mesh);
-    moving.push(mesh);
-    triangles += carTris * carMovers.length;
+    m.name = 'cape life: moving cars';
+    for (const [name, geo] of Object.entries(carGeos) as [CarModel, THREE.BufferGeometry][]) {
+      const idx = carMovers.map((_, i) => i).filter((i) => moverModel[i] === name);
+      if (!idx.length) continue;
+      const arr = new Float32Array(idx.length * 4), pm = new Float32Array(idx.length * 3);
+      idx.forEach((i, j) => { arr.set(carInst.subarray(i * 4, i * 4 + 4), j * 4); pm.set(paint.subarray(i * 3, i * 3 + 3), j * 3); });
+      const attr = new THREE.InstancedBufferAttribute(arr, 4);
+      attr.setUsage(THREE.DynamicDrawUsage);
+      moverBufs.push({ idx, arr, attr });
+      const gm = new THREE.InstancedBufferGeometry();
+      gm.index = null;
+      for (const k of Object.keys(geo.attributes)) gm.setAttribute(k, geo.attributes[k]);
+      gm.setAttribute('aMover', attr);
+      gm.setAttribute('aPaint', new THREE.InstancedBufferAttribute(pm, 3));
+      gm.instanceCount = idx.length;
+      const mesh = new THREE.Mesh(gm, m);
+      mesh.name = `cape life: moving cars (${name})`;
+      mesh.frustumCulled = false;
+      mesh.castShadow = false;
+      mesh.receiveShadow = true;
+      mesh.renderOrder = ctx.order.ground;
+      meshes.push(mesh);
+      moving.push(mesh);
+      triangles += (geo.getAttribute('position').count / 3) * idx.length;
+      disposers.push(() => gm.dispose());
+    }
     disposers.push(() => { g.dispose(); m.dispose(); });
   }
 
@@ -2120,6 +2182,7 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     if (changed && carAttr) {
       carMovers.forEach((mm, i) => { carInst[i * 4 + 2] = mm.phase - lag[i]; });
       carAttr.needsUpdate = true;
+      for (const mb of moverBufs) { mb.idx.forEach((i, j) => { mb.arr[j * 4 + 2] = carInst[i * 4 + 2]; }); mb.attr.needsUpdate = true; }
     }
     uRide.value = Math.max(0, rideRaw - rideLag);
     held += list.filter((m) => m.car >= 0 && lag[m.car] > 0 && m.vis).length * dt;
@@ -2179,9 +2242,9 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     const c = parked[trail.car], T = trail.trip!;
     const pAt = (L: number) => { let a = 0, b = 1; for (let k = 0; k < 40; k++) { const m = (a + b) / 2; if (trailClock(m) < L) a = m; else b = m; } return Math.round(a * 1000) / 1000; };
     return {
-      car: trail.car, s: Math.round(c.s), up: c.up, way: trail.way, clearOfStays: trail.clear, laneS: Math.round(T.s[trail.laneK]),
+      car: trail.car, s: Math.round(c.s), at: [c.x, c.y, c.z].map((v) => Math.round(v * 10) / 10), up: c.up, way: trail.way, clearOfStays: trail.clear, laneS: Math.round(T.s[trail.laneK]),
       inLaneAt: pAt(trail.pullS), overCutAt: pAt((T.s.findIndex((x) => x < 0) + 1) * SIM_DT), tripS: Math.round(T.n * SIM_DT), rate: trail.rate,
-      stays: trail.stays.map((i) => ({ i, s: Math.round(parked[i].s) })),
+      stays: trail.stays.map((i) => ({ i, s: Math.round(parked[i].s), at: [parked[i].x, parked[i].y, parked[i].z].map((v) => Math.round(v * 10) / 10) })),
     };
   };
   const life: CapeLife = {

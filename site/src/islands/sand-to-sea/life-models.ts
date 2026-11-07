@@ -29,6 +29,31 @@ export const BIKE = { frame: 0, tyre: 1, alloy: 2, tape: 3, shade: 7 } as const;
 /** The car's numbers (metres). */
 export const CAR_SIZE = { length: 4.07, width: 1.78, height: 1.45, wheelR: 0.31, wheelbase: 2.56 } as const;
 
+/**
+ * THE MODELS (November 7, site-xzuf; the proxy's pick, which Jack approved: "real car shapes for that road"). The
+ * rental fleet on the Formentor road is small hatchbacks and city cars, with the odd camper van: the hatchback above
+ * (a SEAT Ibiza or a VW Polo); a city car, a Fiat 500 (3.57 m long, 1.63 wide, 1.49 high, a 2.30 m wheelbase, 15-inch
+ * wheels 0.58 m across; its tail near upright, its body tall for its length); and a camper, a VW California (4.90 m
+ * long, 1.90 wide, 1.99 high, a 3.00 m wheelbase, 0.66 m wheels; a short nose, a tall box). Each is the hatchback's
+ * body drawn into the model's proportions (carGeometry's warp: lengthwise by its overhangs and wheelbase, keeping the
+ * arches round over each axle; upward by the body's and the glasshouse's own heights; the sides upright as a van's;
+ * the tail leaned up), its wheels drawn round at the model's size. `length`, `width`: the outline the shade and the
+ * checks take; `zF`: the front axle's place along the car.
+ */
+export type CarModel = 'hatch' | 'city' | 'van';
+export const CAR_MODELS: Record<CarModel, { length: number; width: number; height: number; wheelR: number; wheelbase: number; zF: number }> = {
+  hatch: { length: 4.07, width: 1.78, height: 1.45, wheelR: 0.31, wheelbase: 2.56, zF: 1.255 },
+  city: { length: 3.57, width: 1.63, height: 1.49, wheelR: 0.29, wheelbase: 2.3, zF: 1.15 },
+  van: { length: 4.9, width: 1.9, height: 1.99, wheelR: 0.33, wheelbase: 3.0, zF: 1.5 },
+};
+/** each model's warp of the hatchback: (base z -> z) and (base y -> y) knots, the sides' uprighting over the waist
+ *  (share of the base's tumblehome taken out), the tail's lean taken out (metres back per metre up over the waist), the
+ *  nose drawn down, the cab drawn forward (metres) */
+const WARP: Record<Exclude<CarModel, 'hatch'>, { y: V2[]; upright: number; tail: number; nose: number; noseFrom: number; cab: number }> = {
+  city: { y: [[0, 0], [0.75, 0.7275], [1.0, 1.0075], [1.45, 1.4935], [1.6, 1.64]], upright: 0.2, tail: 0.32, nose: 0.06, noseFrom: 1.6, cab: 0.16 },
+  van: { y: [[0, 0], [0.7, 0.745], [1.0, 1.12], [1.45, 1.99], [1.6, 2.15]], upright: 0.72, tail: 0.5, nose: -0.3, noseFrom: 0.8, cab: 0.5 },
+};
+
 type V3 = [number, number, number];
 type V2 = [number, number];
 
@@ -261,10 +286,64 @@ function euPlate(y: number, strip: 1 | -1) {
  * The dark parts: the lower bumpers, the grille and intake and the strip under the windscreen are plastic trim; the
  * tyres, the floor and the wheel wells (the arches' faces, the tunnel over each wheel) are black.
  */
-export function carGeometry(old = false) {
+/**
+ * A model's body from the hatchback's (THE MODELS): every corner moved by the model's warp, the wheels (the given
+ * triangle ranges) carried whole to their axles' new places and scaled to the model's wheel, the flat faces' normals
+ * taken again from where their corners now are (the smoothing after takes the panels' own).
+ */
+function warpCar(d: Drawer, model: Exclude<CarModel, 'hatch'>, base: { zF: number; zR: number; WR: number; wheels: [number, number][] }) {
+  const M = CAR_MODELS[model], W = WARP[model], H = CAR_MODELS.hatch;
+  const sw = M.wheelR / base.WR, sx = M.width / H.width;
+  const zF1 = M.zF, zR1 = M.zF - M.wheelbase, L0 = H.length / 2;
+  const front = M.length / 2 - zF1, rear = M.length / 2 + zR1; // the overhangs
+  // lengthwise: the wheel's own scale over each arch (0.42 m either side of the axle), straight between
+  const R = 0.42;
+  const zk: V2[] = [
+    [-L0, zR1 - rear], [base.zR - R, zR1 - R * sw], [base.zR + R, zR1 + R * sw],
+    [base.zF - R, zF1 - R * sw], [base.zF + R, zF1 + R * sw], [L0, zF1 + front],
+  ];
+  const zmap = along(zk), ymap = along(W.y);
+  const waistY = 0.955;
+  const isWheel = new Uint8Array(d.count);
+  for (const [a, b] of base.wheels) for (let t = a; t < b; t++) isWheel[t] = 1;
+  const P = d.pos;
+  for (let t = 0; t < d.count; t++) for (let k = 0; k < 3; k++) {
+    const i = t * 9 + k * 3, x = P[i], y = P[i + 1], z = P[i + 2];
+    if (isWheel[t]) {
+      // carried whole: about its axle, at the wheel's scale, standing on the ground; its outer face where the body's is
+      const zc = z > 0 ? base.zF : base.zR, zc1 = z > 0 ? zF1 : zR1;
+      const xo = Math.sign(x) * (H.width / 2 - 0.05);
+      P[i] = xo * sx + (x - xo) * sw; P[i + 1] = y * sw; P[i + 2] = zc1 + (z - zc) * sw;
+      continue;
+    }
+    const over = Math.max(0, y - waistY);
+    // the sides upright over the waist (a van's are near vertical), the tail leaned up, the nose drawn down a little
+    const xu = x * sx * (1 + W.upright * 0.382 * over / Math.max(0.3, Math.abs(x) || 0.3));
+    const tailK = Math.min(1, Math.max(0, (-z - 1.2) / 0.5)), noseK = Math.min(1, Math.max(0, (z - W.noseFrom) / (L0 - W.noseFrom)));
+    P[i] = xu;
+    P[i + 1] = ymap(y) - noseK * W.nose * Math.max(0, y - 0.5);
+    // (the cab drawn forward over the front wheels: the windscreen's foot and all above the bonnet's line, less toward
+    // the tail; the bonnet short and steep, as a van's and a Fiat 500's)
+    const cabK = W.cab * Math.min(1, Math.max(0, (y - 0.72) / 0.26)) * Math.min(1, Math.max(0, (z + 2.0) / 2.2));
+    P[i + 2] = zmap(z) - tailK * W.tail * over + cabK;
+  }
+  // the flat faces' normals again (the wheels keep their own: they only moved and scaled)
+  for (let t = 0; t < d.count; t++) {
+    if (isWheel[t]) continue;
+    const i = t * 9;
+    const u = [P[i + 3] - P[i], P[i + 4] - P[i + 1], P[i + 5] - P[i + 2]], v = [P[i + 6] - P[i], P[i + 7] - P[i + 1], P[i + 8] - P[i + 2]];
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const m = Math.hypot(n[0], n[1], n[2]) || 1;
+    for (let k = 0; k < 3; k++) { d.nrm[i + k * 3] = n[0] / m; d.nrm[i + k * 3 + 1] = n[1] / m; d.nrm[i + k * 3 + 2] = n[2] / m; }
+  }
+}
+
+export function carGeometry(old = false, model: CarModel = 'hatch') {
   const d = new Drawer();
   d.dropFlat = true;
   const L = CAR_SIZE.length / 2, HW = CAR_SIZE.width / 2, WR = CAR_SIZE.wheelR;
+  /** the wheels' triangles (the left's; the mirror's follow from mirrorAt), drawn round at the model's size */
+  let wheel0 = 0, wheel1 = 0;
   /** the axles (the front overhang 0.78 m, the rear 0.73) and the arches' radius */
   const zF = 1.255, zR = zF - CAR_SIZE.wheelbase, RA = 0.37;
   // the body's lines along it (z, metres up)
@@ -384,6 +463,7 @@ export function carGeometry(old = false) {
     // ways (its tread, its shoulders and its sidewall bulging a centimetre past the rim), a 16-inch alloy (its lip, a
     // dark dish behind five spokes, a centre cap), so a wheel reads as a wheel and not as a disc
     const XO = HW - 0.05, XI = XO - 0.2, NW = 20, RIM = 0.203;
+    wheel0 = d.count;
     for (const zc of [zF, zR]) {
       d.revolve(WR, zc, [[WR - 0.02, XI + 0.005], [WR, XI + 0.04], [WR, XO - 0.045], [WR - 0.008, XO - 0.012], [WR - 0.03, XO + 0.003],
         [0.255, XO + 0.009], [RIM + 0.004, XO - 0.002]], NW, CAR.black);
@@ -406,7 +486,9 @@ export function carGeometry(old = false) {
       // the tyre's back, closed (dark)
       d.face(Array.from({ length: NW }, (_, k) => [XI + 0.005, WR + (WR - 0.02) * Math.sin((k / NW) * Math.PI * 2), zc + (WR - 0.02) * Math.cos((k / NW) * Math.PI * 2)] as V3), CAR.black, [-1, 0, 0]);
     }
+    wheel1 = d.count;
   }
+  const mirrorAt = d.count;
   d.mirror(left);
 
   // ---- across: the bonnet and the tailgate's top, the floor (and the tunnels over the wheels)
@@ -471,6 +553,7 @@ export function carGeometry(old = false) {
   // (inside its outline: seen from above the body covers it, from the side it is the dark under the car; since
   // November 7 a soft shade of its own, life.ts THE CARS' SHADE, under the new look)
   if (old) d.pad(HW - 0.06, L - 0.1, 0.025, CAR.shade);
+  if (!old && model !== 'hatch') warpCar(d, model, { zF, zR, WR, wheels: [[wheel0, wheel1], [mirrorAt + wheel0 - left, mirrorAt + wheel1 - left]] });
   // (the new look: the body's panels smooth where they meet at less than 32 degrees, its creases and edges sharp)
   // (site-tka9, the proxy of November 7: the blue car's doors smeared from blue to white. The shoulder under the windows
   // was smoothed into the door below it, so each long door triangle ran from the door's normal at its foot to one
