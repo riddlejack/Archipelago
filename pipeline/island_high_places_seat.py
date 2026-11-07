@@ -54,7 +54,7 @@ HAND = {
     81178717: {"name": "the top station", "floor": 331.0},
 }
 STAIR_CLEAR_M = 1.5    # the ground kept as it is round his stair's treads and landing
-SPOT_CLEAR_M = 5.0     # and round his spot
+SPOT_CLEAR_M = 15.0    # and round his spot: the bank, the lane's railing and the houses by his stair as they were (his where-I-stood view)
 
 
 def _floors(s, lab, owner, dist, st, B):
@@ -106,6 +106,44 @@ def _floors(s, lab, owner, dist, st, B):
                 F[k] = max(f2, b["ground"])
                 snapped += 1
     return F, snapped
+
+
+def _feet(s, h, w, floors=None):
+    """The highest wall foot within 1.5 m of each cell (metres over the lake; -inf where none): the bottom edges of the
+    town's walls (buildings.bin parts 0, 1 and 4: a triangle's edge at its lowest height, the third corner well above),
+    sampled every 0.5 m, plus 0.05 m."""
+    doc = json.loads((hp.PUBLIC / "buildings.json").read_text())
+    buf = (hp.PUBLIC / "buildings.bin").read_bytes()
+    blk = {b["name"]: b for b in doc["layout"]["blocks"]}
+    P = np.frombuffer(buf, "<f4", blk["position"]["count"] * 3, blk["position"]["offset"]).reshape(-1, 3)
+    PT = np.frombuffer(buf, np.uint8, blk["part"]["count"], blk["part"]["offset"])
+    I = np.frombuffer(buf, "<u4", blk["index"]["count"], blk["index"]["offset"]).reshape(-1, 3)
+    T = P[I]                                   # triangles x 3 corners x (e, n, z)
+    wall = np.isin(PT[I[:, 0]], (0, 1, 4))
+    # (a seated house's walls reach down to 0.5 m under its floor whatever their wing: town.ts THE SEATS)
+    cap = np.full(len(I), np.inf)
+    if floors:
+        first = np.array([b["first_index"] for b in doc["buildings"]]) // 3
+        cnt = np.array([b["index_count"] for b in doc["buildings"]]) // 3
+        for b, f0, c0 in zip(doc["buildings"], first, cnt):
+            fl = floors.get(b["osm"])
+            if fl is not None:
+                cap[f0:f0 + c0] = fl - 0.5
+    foot = np.full((h, w), -np.inf, np.float32)
+    zs = T[..., 2]
+    lo = zs.min(1)
+    for a, b, c in ((0, 1, 2), (1, 2, 0), (2, 0, 1)):
+        bottom = wall & (np.abs(zs[:, a] - lo) < 0.02) & (np.abs(zs[:, b] - lo) < 0.02) & (zs[:, c] - lo > 0.5)
+        A, Bv = T[bottom, a], T[bottom, b]
+        L = np.hypot(*(Bv[:, :2] - A[:, :2]).T)
+        for t in np.linspace(0, 1, 9):
+            q = A + (Bv - A) * t
+            q[:, 2] = np.minimum(q[:, 2], cap[bottom])
+            r = np.round((q[:, 0] - s.e0) / s.cell).astype(int)
+            c_ = np.round((q[:, 1] - s.n0) / s.cell).astype(int)
+            ok = (r >= 0) & (r < h) & (c_ >= 0) & (c_ < w) & (L > 0.3)
+            np.maximum.at(foot, (r[ok], c_[ok]), q[ok, 2].astype(np.float32) + 0.05)
+    return cv2.dilate(foot, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3)))
 
 
 def seat(s, st):
@@ -186,6 +224,12 @@ def seat(s, st):
     half = (~act) & (dr > 0) & (dr <= 1.01 * s.cell) & (np.abs(nd) > STEP_M) & have & ~keep & ~inside
     out = np.where(half, g0 + nd * 0.5, out)
     out = np.where((g0 >= 0.05) & (out < 0.06), np.maximum(g0, 0.06), out)
+    # never under a wall's foot (buildings.bin: each wing's walls stand from 0.5 m under that wing's lowest ground) within
+    # a metre and a half of it: an apron cut to the house's floor left a higher wing's foot standing over the ground,
+    # and in a row of houses a neighbour's apron did the same along a wall
+    foot = _feet(s, h, w, {ids[i]: float(F[i]) for i in range(1, len(B)) if np.isfinite(F[i])})
+    changed = np.abs(out - g0) > 1e-6
+    out = np.where(changed & (lab == 0) & (out < foot), np.minimum(np.maximum(out, foot), np.maximum(g0, out)), out)
     # the steps: a cell at the apron's edge beside one past it that stands more than STEP_M off
     moved = np.abs(out - g0) > 0.05
     near_moved = cv2.dilate(moved.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0

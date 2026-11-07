@@ -93,6 +93,28 @@ async function load(name: string, cut: Cut, opts: TownOptions): Promise<THREE.Bu
     const lift = floorAt ? floorAt(b.i, b.first_index, b.index_count, b.osm) : 0;
     let zmin = Infinity;
     for (let k = 0; k < b.index_count; k++) zmin = Math.min(zmin, P[I[b.first_index + k] * 3 + 2]);
+    // (THE SEATS: every wing's walls reach down to 0.5 m under the seated floor, as the lowest wing's do; a wing standing
+    // higher up the slope had its foot over the apron cut to the floor. A wall's bottom corner is the lowest of the
+    // wall vertices at its place with a higher one over it; it goes down, its texture's v with it)
+    const seatedAt = seats?.[String(b.osm)];
+    const footTo = seatedAt !== undefined ? seatedAt - 0.5 : -Infinity;
+    const lowAt = new Map<string, [number, number]>();
+    if (seatedAt !== undefined) {
+      for (let k = 0; k < b.index_count; k++) {
+        const v = I[b.first_index + k];
+        if (![0, 1, 4].includes(PT[v])) continue;
+        const key = `${P[v * 3].toFixed(2)},${P[v * 3 + 1].toFixed(2)}`;
+        const m = lowAt.get(key), z = P[v * 3 + 2];
+        lowAt.set(key, m ? [Math.min(m[0], z), Math.max(m[1], z)] : [z, z]);
+      }
+    }
+    const sink = (v: number) => {
+      if (seatedAt === undefined || ![0, 1, 4].includes(PT[v])) return 0;
+      const z = P[v * 3 + 2];
+      if (z <= footTo) return 0;
+      const m = lowAt.get(`${P[v * 3].toFixed(2)},${P[v * 3 + 1].toFixed(2)}`);
+      return m && z <= m[0] + 0.01 && m[1] - m[0] > 0.5 ? z - footTo : 0;
+    };
     pieces.push({ id: `osm${b.osm}`, name: `${name} ${b.i}: osm ${b.osm}${b.building && b.building !== 'yes' ? ' ' + b.building : ''}`, start: o, count: b.index_count, floor: zmin + 0.5 + lift });
     const wall = new THREE.Color(WALLS[Math.floor(rnd(b.seed, 1) * WALLS.length)]);
     const roof = new THREE.Color(ROOFS[Math.floor(rnd(b.seed, 2) * ROOFS.length)]);
@@ -110,7 +132,8 @@ async function load(name: string, cut: Cut, opts: TownOptions): Promise<THREE.Bu
     const h0 = !bare && big && rnd(b.seed, 6) < 0.34 ? 1 : 0, h1 = !bare && big && rnd(b.seed, 7) < 0.38 ? 1 : 0, h2 = rnd(b.seed, 8);
     for (let k = 0; k < b.index_count; k++, o++) {
       const v = I[b.first_index + k];
-      const px = P[v * 3], py = P[v * 3 + 1], pz = P[v * 3 + 2];
+      const dz = sink(v);
+      const px = P[v * 3], py = P[v * 3 + 1], pz = P[v * 3 + 2] - dz;
       pos[o * 3] = ox + px * e[0] + py * n[0];
       pos[o * 3 + 1] = pz;
       pos[o * 3 + 2] = oz + px * e[1] + py * n[1];
@@ -118,7 +141,7 @@ async function load(name: string, cut: Cut, opts: TownOptions): Promise<THREE.Bu
       nor[o * 3 + 1] = N[v * 3 + 2];
       nor[o * 3 + 2] = N[v * 3] * e[1] + N[v * 3 + 1] * n[1];
       uv[o * 2] = UV[v * 2];
-      uv[o * 2 + 1] = UV[v * 2 + 1] - (PT[v] === 0 || PT[v] === 1 || PT[v] === 4 ? lift : 0);
+      uv[o * 2 + 1] = UV[v * 2 + 1] - (PT[v] === 0 || PT[v] === 1 || PT[v] === 4 ? lift : 0) - dz;
       let p = PT[v];
       if (p === 1 && !boarded) p = 6;
       if (p === 0 && bare) p = 6; // its windows are built (lakefront.ts), not painted

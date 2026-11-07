@@ -129,7 +129,11 @@ def bake(public: Path, log=print):
     def built_at(e, n):
         r, c = int(round((e - e0) / cell)), int(round((n - n0) / cell))
         return bool(0 <= r < h and 0 <= c < w and built[r, c])
-    sdoc = stair.design(ground_at, built_at, log)
+    # (his stair as he approved it, November 6: pinned, so a bake of a wider inlay, whose survey heights round a few
+    # millimetres differently, cannot move a corner of it and the railing's end post off its carve; the design runs
+    # only when the pinned file is gone)
+    pinned = Path(__file__).with_name("island_high_places_stair.pinned.json")
+    sdoc = json.loads(pinned.read_text()) if pinned.exists() else stair.design(ground_at, built_at, log)
     carved = ground.copy()
     for e, n, y, half in stair.footprint(sdoc):
         rr = int(math.ceil(half / cell)) + 1
@@ -238,8 +242,8 @@ def bake(public: Path, log=print):
     out = np.clip(np.round(code), 0, 255).astype(np.uint8)
     cv2.imwrite(str(d / "fabric.png"), out)
     # the streets' crisp edges, and the railing over the bank along Gosaumühlstraße
-    # (on the survey as before, but for the streets' own levelling: the stair's carve stays out of the rail's reading)
-    sdf, road4, ground4 = _roads(np.where(np.abs(graded - plain) > 1e-6, graded, survey), ways, cell, log)
+    # (on the survey as before, but where the streets and the seats moved it: the stair's carve stays out of the rail's reading)
+    sdf, road4, ground4 = _roads(np.where(np.abs(ground - plain) > 1e-6, ground, survey), ways, cell, log)
     cv2.imwrite(str(d / "roads.png"), np.clip(np.round(128 + sdf * ROAD_SCALE), 0, 255).astype(np.uint8))
     meta.setdefault("layers", {})["roads.png"] = (
         "8-bit grey, same grid (pipeline/island_high_places_fabric.py): the signed distance to the nearest street's "
