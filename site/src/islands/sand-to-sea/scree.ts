@@ -3,21 +3,24 @@
 //
 // Where they lie and what each one is: scree-core.ts (in a worker, from the cape's half-metre window, its cover sheet
 // and its tones, once the window lands). Here they are drawn:
-//  - THE STONES. Eight angular shapes of broken limestone (each the hull of a jittered block with some of its corners
-//    knocked off, 12 to 40 flat faces), all eight in one draw: the shapes' corners are a small float texture and each
-//    instance reads its own shape's by the vertex's index (padded with empty triangles to the largest). Each stone is
+//  - THE STONES. Sixteen angular shapes of broken limestone (scree-core.ts screeShapes, site-tnw2: blocks broken by
+//    large fractures, their faces in facets, most of the larger notched; 20 to 64 triangles, sharp-edged), in two
+//    draws: the gravel's six small shapes and the cobbles' and blocks' ten. The shapes' corners are a small float
+//    texture and each instance reads its own shape's by the vertex's index (padded with empty triangles to the largest
+//    of its draw). Under ?screeshape=old the first eight shapes (oldShapes) in both. Each stone is
 //    turned, sized (three half-sizes) and seated on the ground's slope a quarter to two fifths of its height under it,
 //    in the island's own light: the engine's sun with its shadow (the stones take the maquis' shade, and cast out to 80
 //    radii into the maps fine enough for them, each shadow held to CAST_HEIGHTS of its height down the sun's way over
 //    the ground: ?screeshadow=old as before), the cape's share of the sky and its warm bounce (cape-ground.ts), their feet shut
-//    from the sky (darker toward the ground), a mottle over their faces, orange lichen on the tops of some larger ones.
+//    from the sky (darker toward the ground), a mottle over their faces, orange lichen on the tops of some larger ones;
+//    in the cliffs' own limestone (scree-core.ts LIME_HUE; ?screetone=old the blue-grey with cream breaks before it).
 //  - THE CONTACT. Under each stone a soft shade on the ground, darkest at its foot and gone a third of its size out,
 //    along its own long axis (one more draw).
 //  - THE REACH. A stone is drawn while its radius is MIN_PX device pixels or more on screen (at his window a 7 cm
 //    stone to about 60 m, a 40 cm block to about 300), sinking into the ground over the last quarter of that, so
 //    nothing pops; none past REACH_MAX. The stones are kept in 16 m tiles, each tile's largest first: each time the
 //    eye moves, the tiles in reach and in view give the prefix of their stones that can be seen from them, copied into
-//    one instance buffer (at most CAP; past it the smallest go first). From the orbit nothing is drawn.
+//    the two draws' instance buffers (at most CAP; past it the smallest go first). From the orbit nothing is drawn.
 // ?scree=0: none, the island as before (main, November 7). Lab: ?screedens=<k> the counts times k, ?screepx=<px>,
 // ?screecastk=<k> the shadow's reach in heights (CAST_HEIGHTS).
 import * as THREE from 'three/webgpu';
@@ -30,7 +33,9 @@ import type { IslandContext } from '../types';
 import { CAPE_BOUNCE, CAPE_SKY, STONE_GRADE, capeDaylight } from './cape-ground';
 import { noiseTaps } from './sand';
 import { sceneSize } from '../renderer';
-import { CAST_HEIGHTS, SHAPES, STRIDE, type ScreeIn, type ScreeOut, screeField } from './scree-core';
+import {
+  CAST_HEIGHTS, GRAVEL_R, SHAPES, SHAPES_OLD, SHAPES_SMALL, STRIDE, type ScreeIn, type ScreeOut, type ShapeMesh, screeField, screeShapes,
+} from './scree-core';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
@@ -70,7 +75,8 @@ export interface ScreeOptions {
   bed?: THREE.DataTexture | null;
 }
 
-/** The shapes (site-1ust, the proxy of November 7: the first eight, hulls of a dozen loose points, read as "low-poly
+/** The shapes as they were before site-tnw2 (?screeshape=old; read at 3 m as "smooth bevelled blocks ... soap bars /
+ *  dice": scree-core.ts screeShapes now). (site-1ust, the proxy of November 7: the first eight, hulls of a dozen loose points, read as "low-poly
  *  gems"). Limestone breaks along its beds and its joints, so a fragment is a block: two bed faces near parallel, its
  *  joint faces near square to them, and then broken: a corner or two knocked off, an edge spalled, sometimes the whole
  *  block split across at a slant. Here each is a box (its three sizes unequal) cut by four to seven planes, as the
@@ -78,12 +84,12 @@ export interface ScreeOptions {
  *  the normal row's w), the cuts its fresh breaks (flag 1). Each corner's normal leans a fifth of the way to the mean of
  *  the faces that meet there, so a face darkens a little toward its edges instead of every face holding one flat value:
  *  the edges read worn, not cut. */
-function makeShapes(): { tex: THREE.DataTexture; verts: number } {
+function oldShapes(): ShapeMesh[] {
   let s = 917;
   const rnd = () => ((s = (Math.imul(s, 1103515245) + 12345) >>> 0) / 4294967296);
   const shapes: { tri: number[]; nrm: number[]; fresh: number[]; plane: number[] }[] = [];
   const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-  for (let k = 0; k < SHAPES; k++) {
+  for (let k = 0; k < SHAPES_OLD; k++) {
     const ex = [1, 0.55 + 0.4 * rnd(), 0.7 + 0.3 * rnd()];
     // the planes: n . x <= d (the box's six, then the cuts)
     const planes: { n: THREE.Vector3; d: number; fresh: boolean }[] = [];
@@ -169,24 +175,33 @@ function makeShapes(): { tex: THREE.DataTexture; verts: number } {
     }
     shapes.push({ tri, nrm, fresh, plane });
   }
-  const verts = Math.max(...shapes.map((t) => t.tri.length / 3));
-  // two rows a shape: the corners, then each corner's normal (w: 1 on a fresh break)
-  const data = new Float32Array(verts * SHAPES * 2 * 4);
-  shapes.forEach(({ tri: t, nrm, fresh, plane }, k) => {
-    for (let v = 0; v < t.length / 3; v++) {
-      // (w: the face's own value, 0..1, the same over every triangle of its plane)
-      const own = (Math.sin((plane[v] + 1) * 12.9898 + k * 78.233) * 43758.5453) % 1;
-      data.set([t[v * 3], t[v * 3 + 1], t[v * 3 + 2], Math.abs(own)], ((k * 2) * verts + v) * 4);
+  return shapes.map(({ tri, nrm, fresh, plane }, k) => ({
+    pos: tri, nrm, fresh,
+    own: plane.map((pl) => Math.abs((Math.sin((pl + 1) * 12.9898 + k * 78.233) * 43758.5453) % 1)),
+  }));
+}
+
+/** The shapes as a float texture, two rows a shape: the corners (w: the face's own value), then each corner's normal
+ *  (w: 1 on a fresh break); the rest of a row empty triangles at the origin. And the corners each of the two meshes
+ *  draws: the gravel's (the small shapes) and the rest's (scree-core's screeShapes; under ?screeshape=old the eight
+ *  before them, for both). */
+function makeShapes(old: boolean): { tex: THREE.DataTexture; small: number; big: number } {
+  const meshes = old ? oldShapes() : screeShapes();
+  const vertsOf = (a: number, b: number) => Math.max(...meshes.slice(a, b).map((t) => t.pos.length / 3));
+  const verts = vertsOf(0, meshes.length);
+  const data = new Float32Array(verts * meshes.length * 2 * 4);
+  meshes.forEach(({ pos, nrm, own, fresh }, k) => {
+    for (let v = 0; v < pos.length / 3; v++) {
+      data.set([pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2], own[v]], ((k * 2) * verts + v) * 4);
       data.set([nrm[v * 3], nrm[v * 3 + 1], nrm[v * 3 + 2], fresh[v]], ((k * 2 + 1) * verts + v) * 4);
     }
-    // (the rest: empty triangles at the origin)
   });
-  const tex = new THREE.DataTexture(data, verts, SHAPES * 2, THREE.RGBAFormat, THREE.FloatType);
+  const tex = new THREE.DataTexture(data, verts, meshes.length * 2, THREE.RGBAFormat, THREE.FloatType);
   tex.minFilter = tex.magFilter = THREE.NearestFilter;
   tex.generateMipmaps = false;
   tex.needsUpdate = true;
   tex.name = 'cape scree shapes';
-  return { tex, verts };
+  return old ? { tex, small: verts, big: verts } : { tex, small: vertsOf(0, SHAPES_SMALL), big: vertsOf(SHAPES_SMALL, SHAPES) };
 }
 
 export interface Scree {
@@ -200,7 +215,9 @@ export function createScree(o: ScreeOptions): Scree {
   const q = o.q;
   const SHADOW_OLD = q.get('screeshadow') === 'old';
   const castK = Number(q.get('screecastk') ?? CAST_HEIGHTS);
-  const shapes = makeShapes();
+  const SHAPE_OLD = q.get('screeshape') === 'old';
+  const TONE_OLD = q.get('screetone') === 'old';
+  const shapes = makeShapes(SHAPE_OLD);
   const uEye = uniform(new THREE.Vector3());
   /** metres of reach a metre of radius: device px a radian over MIN_PX */
   const uK = uniform(1000);
@@ -213,11 +230,15 @@ export function createScree(o: ScreeOptions): Scree {
   const sunMade = new THREE.Vector3(0, 1, 0);
   const noise = noiseTaps(o.noise);
 
-  // the instance buffer, shared by the stones and their shade
-  const data = new Float32Array(CAP * STRIDE);
-  const buffer = new THREE.InstancedInterleavedBuffer(data, STRIDE, 1);
-  buffer.setUsage(THREE.DynamicDrawUsage);
-  const attach = (g: THREE.InstancedBufferGeometry) => NAMES.forEach((n, k) => g.setAttribute(n, new THREE.InterleavedBufferAttribute(buffer, 4, k * 4)));
+  // two instance buffers, each shared by its stones and their shade: the cobbles' and blocks' (0) and the gravel's (1),
+  // each tile's prefix split between them where its radii (largest first) pass under GRAVEL_R
+  const sets = [0, 1].map(() => {
+    const data = new Float32Array(CAP * STRIDE);
+    const buffer = new THREE.InstancedInterleavedBuffer(data, STRIDE, 1);
+    buffer.setUsage(THREE.DynamicDrawUsage);
+    return { data, buffer, n: 0 };
+  });
+  const attach = (g: THREE.InstancedBufferGeometry, buffer: THREE.InstancedInterleavedBuffer) => NAMES.forEach((n, k) => g.setAttribute(n, new THREE.InterleavedBufferAttribute(buffer, 4, k * 4)));
 
   // ---- the stone
   const iA: N = attribute('iA', 'vec4'), iB: N = attribute('iB', 'vec4'), iC: N = attribute('iC', 'vec4'), iD: N = attribute('iD', 'vec4'), iE: N = attribute('iE', 'vec4');
@@ -302,14 +323,17 @@ export function createScree(o: ScreeOptions): Scree {
   const pits: N = smoothstep(0.55, 0.8, noise.solid(p, 0.025, 0.025, 0.13, 0.37)).mul(fine).mul(float(1).sub(fresh.mul(0.7)));
   // (a stone a few px across keeps to its mean, a little darker: its lit facets alone read as pale flecks from afar)
   const onScreen: N = smoothstep(2.5, 8, size.mul(uPx).div(max(length(positionWorld.sub(uEye)), 0.1)));
-  const skin: N = float(0.88).add(facet.mul(0.08)).add(mot.mul(0.06)).add(grain.mul(0.09)).mul(float(1).sub(pits.mul(0.22)));
+  // (site-tnw2: the fresh breaks less above the skin than they were, 1 to 0.88 and warmer: on the low sun's side of a thin
+  // stone they read as cream slivers; ?screetone=old as before)
+  const skin: N = float(TONE_OLD ? 0.88 : 0.95).add(facet.mul(0.08)).add(mot.mul(0.06)).add(grain.mul(0.09)).mul(float(1).sub(pits.mul(0.22)));
   const broken: N = float(1.0).add(facet.mul(0.06)).add(mot.mul(0.04)).add(grain.mul(0.05)).mul(float(1).sub(pits.mul(0.22)));
-  const face: N = mix(float(0.92), mix(skin, broken, fresh), onScreen);
+  const face: N = mix(float(TONE_OLD ? 0.92 : 0.95), mix(skin, broken, fresh), onScreen);
   // orange lichen on the tops of some of the larger (009)
   const lichenOn: N = smoothstep(0.12, 0.3, size).mul(smoothstep(0.62, 0.7, fract(seed.mul(7.13))));
   const lichen: N = lichenOn.mul(smoothstep(0.3, 0.75, normalWorld.y)).mul(smoothstep(0.05, 0.35, noise.solid(p, 0.07, 0.06, 0.41, 0.83).add(0.1)));
-  // (the skin a little greyer, the breaks a little warmer; lichen only on the skin)
-  const hue: N = mix(vec3(0.97, 0.99, 1.02), vec3(1.03, 1.0, 0.95), fresh);
+  // (the skin a little greyer, the breaks a little warmer; lichen only on the skin. Since site-tnw2 the skin the cliffs'
+  // grey as it is, not bluer, and a break a fifth of the way to their cream, FACE_CREAM)
+  const hue: N = TONE_OLD ? mix(vec3(0.97, 0.99, 1.02), vec3(1.03, 1.0, 0.95), fresh) : mix(vec3(1), vec3(1.05, 1.035, 1.0), fresh);
   const albedo: N = mix(tint.mul(face).mul(hue), tint.mul(vec3(1.25, 0.8, 0.42)), lichen.mul(0.7).mul(float(1).sub(fresh)));
   // its foot shut from the sky, from about half its height down to the ground
   const ao: N = mix(float(0.3), float(1), smoothstep(0.0, 0.95, up));
@@ -317,36 +341,48 @@ export function createScree(o: ScreeOptions): Scree {
   // the breaks are not planes: their faces undulate a little, more on the larger stones and only near at hand
   const b1: N = noise.solid(p, 0.11, 0.1, 0.51, 0.23), b2: N = noise.solid(p, 0.035, 0.03, 0.19, 0.67);
   const bump: N = vec3(b1.sub(b2.mul(0.6)), b2.mul(0.4), b2.sub(b1.mul(0.7))).mul(smoothstep(0.06, 0.25, size).mul(0.12)).mul(smoothstep(0.04, 0.012, reachPx));
-  m.normalNode = transformNormalToView(normalize(normalWorld.add(bump)));
+  // (site-tnw2: a stone a few px across shades as much like the ground it lies on as like its facets: its one facet
+  // turned to the low sun alone read from afar as a cream fleck or sliver; ?screetone=old as before)
+  const facets: N = TONE_OLD ? float(1) : mix(float(0.35), float(1), smoothstep(3, 10, size.mul(uPx).div(max(length(positionWorld.sub(uEye)), 0.1))));
+  m.normalNode = transformNormalToView(normalize(mix(nG.toVarying('vScreeGround'), normalize(normalWorld.add(bump)), facets)));
   m.aoNode = ao.mul(CAPE_SKY);
   // (half the ground's warm bounce: a stone's shaded side sees the sky as much as the ground, and at the whole of it
   // the larger blocks' shaded faces read rust-orange beside the cliffs' grey shade)
   m.emissiveNode = albedo.mul(vec3(...CAPE_BOUNCE)).mul(capeDaylight).mul(ao).mul(0.5);
 
-  const geo = new THREE.InstancedBufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(shapes.verts * 3), 3));
-  geo.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(shapes.verts * 3), 3));
-  attach(geo);
-  geo.instanceCount = 0;
-  const stones = new THREE.Mesh(geo, m);
-  stones.name = 'cape scree';
-  stones.frustumCulled = false;
-  stones.castShadow = true;
-  stones.receiveShadow = q.get('screerecv') !== '0';
-  stones.castShadow = q.get('screecast') !== '0';
-  stones.renderOrder = ctx.order.ground;
-  stones.visible = false;
+  const geos = sets.map((set, k) => {
+    const verts = k === 0 ? shapes.big : shapes.small;
+    const g = new THREE.InstancedBufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(verts * 3), 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(verts * 3), 3));
+    attach(g, set.buffer);
+    g.instanceCount = 0;
+    return g;
+  });
+  const stones = geos.map((g, k) => {
+    const st = new THREE.Mesh(g, m);
+    st.name = k === 0 ? 'cape scree' : 'cape scree gravel';
+    st.frustumCulled = false;
+    st.receiveShadow = q.get('screerecv') !== '0';
+    st.castShadow = q.get('screecast') !== '0';
+    st.renderOrder = ctx.order.ground;
+    st.visible = false;
+    return st;
+  });
 
   // ---- the shade under each: in the ground's plane, along the stone's long axis, a third of its size out
   const sm = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
   sm.name = 'cape scree contact';
-  const sgeo = new THREE.InstancedBufferGeometry();
   const quad = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
-  sgeo.setIndex(quad.index);
-  sgeo.setAttribute('position', quad.getAttribute('position'));
-  sgeo.setAttribute('uv', quad.getAttribute('uv'));
-  attach(sgeo);
-  sgeo.instanceCount = 0;
+  const sgeos = sets.map((set) => {
+    const g = new THREE.InstancedBufferGeometry();
+    g.setIndex(quad.index);
+    g.setAttribute('position', quad.getAttribute('position'));
+    g.setAttribute('uv', quad.getAttribute('uv'));
+    attach(g, set.buffer);
+    g.instanceCount = 0;
+    return g;
+  });
   {
     const ax: N = rot(vec3(1, 0, 0));
     const long0: N = ax.sub(nG.mul(dot(ax, nG)));
@@ -367,13 +403,18 @@ export function createScree(o: ScreeOptions): Scree {
     const rPx: N = iC.x.mul(uPx).div(max(dist, 0.1));
     sm.opacityNode = float(1).sub(smoothstep(0.42, 1.0, rr)).mul(0.45).mul(fade).mul(smoothstep(3, 8, rPx));
   }
-  const shade = new THREE.Mesh(sgeo, sm);
-  shade.name = 'cape scree contact';
-  shade.frustumCulled = false;
-  shade.castShadow = shade.receiveShadow = false;
-  shade.renderOrder = ctx.order.ground + 2;
-  shade.visible = false;
-  ctx.onDispose(() => { geo.dispose(); sgeo.dispose(); quad.dispose(); m.dispose(); sm.dispose(); shapes.tex.dispose(); });
+  const shades = sgeos.map((g) => {
+    const sh = new THREE.Mesh(g, sm);
+    sh.name = 'cape scree contact';
+    sh.frustumCulled = false;
+    sh.castShadow = sh.receiveShadow = false;
+    sh.renderOrder = ctx.order.ground + 2;
+    sh.visible = false;
+    return sh;
+  });
+  const all = [...stones, ...shades];
+  const show = (on: boolean) => { for (let k = 0; k < 2; k++) stones[k].visible = shades[k].visible = on && sets[k].n > 0; };
+  ctx.onDispose(() => { for (const g of [...geos, ...sgeos]) g.dispose(); quad.dispose(); m.dispose(); sm.dispose(); shapes.tex.dispose(); });
 
   // ---- the field: from the worker once the window lands
   let field: ScreeOut | null = null;
@@ -415,7 +456,7 @@ export function createScree(o: ScreeOptions): Scree {
     const msg = {
       y: w.y, nx: w.nx, nz: w.nz, rect: w.rect as [number, number, number, number],
       sheet: o.sheet, toneCell: o.toneCell, L: o.L, W: o.W, road: o.road, grade: STONE_GRADE, keepOut: o.keepOut,
-      density: Number(q.get('screedens') ?? 1), dry: 1.5, sun: ctx.sunDirection.toArray() as [number, number, number], castMargin: Number(q.get('screecastm') ?? 0.05),
+      density: Number(q.get('screedens') ?? 1), dry: 1.5, sun: ctx.sunDirection.toArray() as [number, number, number], castMargin: Number(q.get('screecastm') ?? 0.05), oldShapes: SHAPE_OLD, oldTones: TONE_OLD,
     };
     sunMade.copy(ctx.sunDirection);
     const coverUrl = new URL(`${o.dir}/cape-cover.png`, location.href).href, tonesUrl = new URL(`${o.dir}/cape-tones.png`, location.href).href;
@@ -460,7 +501,7 @@ export function createScree(o: ScreeOptions): Scree {
     uEye.value.copy(camera.position);
     uSun.value.copy(ctx.sunDirection);
     uSunAsMade.value = field && !SHADOW_OLD && castK === CAST_HEIGHTS && ctx.sunDirection.dot(sunMade) > 0.9998 ? 1 : 0;
-    if (!field || hidden) { stones.visible = shade.visible = false; return; }
+    if (!field || hidden) { show(false); return; }
     sceneSize(ctx.renderer, drawn);
     const pxPerRad = drawn.y / 2 / Math.tan((camera.fov * Math.PI) / 360);
     let K = pxPerRad / tierPx();
@@ -505,23 +546,31 @@ export function createScree(o: ScreeOptions): Scree {
     }
     uK.value = K;
     uPx.value = pxPerRad;
-    let n = 0;
+    sets[0].n = sets[1].n = 0;
     for (const { t, dist } of near) {
-      const c = Math.min(prefix(t, dist, K), CAP - n);
+      const c = Math.min(prefix(t, dist, K), CAP - sets[0].n - sets[1].n);
       if (c <= 0) continue;
       const s = F.tiles[t * 2];
-      data.set(d.subarray(s * STRIDE, (s + c) * STRIDE), n * STRIDE);
-      n += c;
+      // (the first b of them the cobbles and blocks, the rest gravel)
+      let lo = 0, hi = c;
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (d[(s + mid) * STRIDE + 8] >= GRAVEL_R) lo = mid + 1; else hi = mid; }
+      const b = lo;
+      sets[0].data.set(d.subarray(s * STRIDE, (s + b) * STRIDE), sets[0].n * STRIDE);
+      sets[1].data.set(d.subarray((s + b) * STRIDE, (s + c) * STRIDE), sets[1].n * STRIDE);
+      sets[0].n += b;
+      sets[1].n += c - b;
     }
-    count = n;
+    count = sets[0].n + sets[1].n;
     tilesIn = near.length;
-    geo.instanceCount = sgeo.instanceCount = n;
-    stones.visible = shade.visible = n > 0;
-    if (n > 0) {
-      buffer.clearUpdateRanges();
-      buffer.addUpdateRange(0, n * STRIDE);
-      buffer.needsUpdate = true;
-    }
+    sets.forEach((set, k) => {
+      geos[k].instanceCount = sgeos[k].instanceCount = set.n;
+      if (set.n > 0) {
+        set.buffer.clearUpdateRanges();
+        set.buffer.addUpdateRange(0, set.n * STRIDE);
+        set.buffer.needsUpdate = true;
+      }
+    });
+    show(true);
     updates++;
     lastMs = performance.now() - t1;
   };
@@ -529,25 +578,26 @@ export function createScree(o: ScreeOptions): Scree {
   ctx.onDispose(ctx.governor.onChange(() => { last.k = -1; }));
   // (the reveal's compile builds the stones' and their shade's pipelines: one stone at the eye's feet, unseen)
   ctx.onDispose(ctx.forCompile(() => {
-    const was = [stones.visible, shade.visible, geo.instanceCount];
-    if (geo.instanceCount === 0) {
-      data.set([0, -1e4, 0, 0, 0, 0, 0, 1, 0.1, 0.05, 0.1, 0, 0.3, 0.3, 0.3, 0, 0, 0, 0, 0], 0);
-      buffer.clearUpdateRanges();
-      buffer.addUpdateRange(0, STRIDE);
-      buffer.needsUpdate = true;
-      geo.instanceCount = sgeo.instanceCount = 1;
-    }
-    stones.visible = shade.visible = true;
+    const was = all.map((x) => x.visible), counts = geos.map((g) => g.instanceCount);
+    sets.forEach((set, k) => {
+      if (geos[k].instanceCount > 0) return;
+      set.data.set([0, -1e4, 0, 0, 0, 0, 0, 1, 0.1, 0.05, 0.1, 0, 0.3, 0.3, 0.3, k === 0 ? SHAPES_SMALL : 0, 0, 0, 0, 0], 0);
+      set.buffer.clearUpdateRanges();
+      set.buffer.addUpdateRange(0, STRIDE);
+      set.buffer.needsUpdate = true;
+      geos[k].instanceCount = sgeos[k].instanceCount = 1;
+    });
+    for (const x of all) x.visible = true;
     return () => {
-      stones.visible = was[0] as boolean;
-      shade.visible = was[1] as boolean;
-      geo.instanceCount = sgeo.instanceCount = was[2] as number;
+      all.forEach((x, k) => { x.visible = was[k]; });
+      geos.forEach((g, k) => { g.instanceCount = sgeos[k].instanceCount = counts[k]; });
     };
   }));
   ctx.onDispose(ctx.pending(() => (state === 'waiting' && ctx.heightfield?.windows.some((x) => x.name === o.window)) || state === 'working' ? 1 : 0));
   const info = () => ({
     state, error, buildMs: Math.round(buildMs), stats: field?.stats ?? null, filtered, drawn: count, tiles: tilesIn, updates,
-    lastMs: Math.round(lastMs * 100) / 100, triangles: count * (shapes.verts / 3 + 2), shapeTriangles: shapes.verts / 3, K: Math.round(uK.value),
+    blocks: sets[0].n, gravel: sets[1].n, lastMs: Math.round(lastMs * 100) / 100,
+    triangles: sets[0].n * (shapes.big / 3 + 2) + sets[1].n * (shapes.small / 3 + 2), shapeTriangles: [shapes.big / 3, shapes.small / 3], K: Math.round(uK.value),
   });
-  return { meshes: [stones, shade], update, info };
+  return { meshes: all, update, info };
 }

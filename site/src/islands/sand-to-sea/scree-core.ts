@@ -15,9 +15,10 @@
 // stations, with a metre for the parapets and verges), in the sea or where the caller keeps them out.
 //
 // WHAT. Each stone: its centre, its turn (a quaternion: a random one of the shapes laid on the ground's slope, most
-// lying flat, some tipped up), its three half-sizes (r the longest), the ground's normal, its tint (the cape's bare
-// stone tone there, paler, a few weathered darker) and its shape (the whole part of the last float; the fraction is
-// how far its centre stands over the ground, in its half-heights); and how much of its height casts (its shadow held
+// lying flat, some tipped up), its three half-sizes (r the longest), the ground's normal, its tint (the cliffs'
+// limestone a little over the bare ground's value there, a few weathered darker) and its shape (screeShapes: the
+// gravel's from the small ones, the rest from the large; the whole part of the fourth vec4's last float, whose
+// fraction is how far its centre stands over the ground, in its half-heights); and how much of its height casts (its shadow held
 // round it under the sun as the field is made: scree.ts). Kept in 16 m tiles, each
 // tile's stones largest first, so the drawing takes a prefix of a tile for the stones big enough to see from there.
 
@@ -28,8 +29,22 @@ export const CAST_HEIGHTS = 2.5;
 const MARCH_STEP = 0.5;
 const MARCH_STEPS = 32;
 export const TILE = 16;
-/** The shapes' count (scree.ts makes this many) */
-export const SHAPES = 8;
+/** The shapes (site-tnw2): SHAPES_SMALL for the gravel (a radius under GRAVEL_R), SHAPES_BIG for the cobbles and
+ *  blocks, drawn as two meshes so the gravel's few faces are not padded to the blocks' many (scree.ts); under
+ *  ?screeshape=old the first SHAPES_OLD as before, for both */
+export const SHAPES_SMALL = 6;
+export const SHAPES_BIG = 10;
+export const SHAPES = SHAPES_SMALL + SHAPES_BIG;
+export const SHAPES_OLD = 8;
+export const GRAVEL_R = 0.085;
+/** The stones' limestone: the cliffs' weathered grey (rock.ts FACE_GREY, 0.325 0.312 0.252, linear) in its hue (here
+ *  over its luminance, 0.31), at LIME_OVER times the luminance of the bare ground it lies on, within LIME_VALUE: a stone
+ *  is to stand a little paler than the ground about it. (At the faces' own value the stones' tops read darker than the
+ *  brown aprons, the ground taking the cape's whole bounce and its sheen; on the pale tops at the cliffs' lip, from the
+ *  first view, none paler than the old stones, which stood there as white cubes) */
+const LIME_HUE = [0.325 / 0.31, 0.312 / 0.31, 0.252 / 0.31];
+const LIME_OVER = 1.3;
+const LIME_VALUE = [0.24, 0.4];
 
 export interface ScreeIn {
   /** the window's heights (world y), row j at world z = rect[1] + j * dz, column i at x = rect[0] + i * dx */
@@ -61,6 +76,9 @@ export interface ScreeIn {
   sun: [number, number, number];
   /** metres the caster is held under the least clearance past its reach (lab: ?screecastm) */
   castMargin: number;
+  /** the shapes as before (?screeshape=old) and the tones as before (?screetone=old) */
+  oldShapes: boolean;
+  oldTones: boolean;
 }
 
 export interface ScreeOut {
@@ -81,6 +99,137 @@ export function bedSize(sheet: ScreeIn['sheet']): [number, number] {
   return [Math.floor(((sheet.nx - 1) * sheet.cell) / BED_CELL) + 1, Math.floor(((sheet.nz - 1) * sheet.cell) / BED_CELL) + 1];
 }
 export const BED_CELL = 1;
+
+// ---- the shapes (site-tnw2, the proxy's second walk of November 7: at 3 m "smooth bevelled blocks ... soap bars / dice",
+// box-cut shapes with their corners and edges chamfered, their faces' normals leant to the corners, so every stone read
+// as a rounded block). His cape's scree is broken limestone: angular, its faces uneven, its breaks clean-edged, stepped
+// and notched where a piece came away. So each shape here is a block of the beds (its bed and joint faces a few degrees
+// off square) broken by two or three large fractures at a slant (a fifth to a half of it gone each), its faces split
+// into facets that meet at a shallow crease, and most of the larger ones notched: a step taken out of an edge or a
+// corner, which no convex shape has (the union of the block cut by each of the step's two planes: their two faces meet
+// in the notch's re-entrant edge). The gravel's chips the same without the notch and with fewer faces. Its edges are
+// left sharp (no normal leant across them). Three-free, so the lab can draw them offline.
+
+/** A shape's triangles in the unit cube (each axis -1..1, as scree.ts scales it by the stone's half-sizes). */
+export interface ShapeMesh {
+  /** the corners, three a triangle */
+  pos: number[];
+  /** each corner's face normal in that frame (divided by its fit, as the shader divides by the stone's half-sizes) */
+  nrm: number[];
+  /** each corner's face's own number 0..1 (the same over a face) */
+  own: number[];
+  /** 1 on a fresh break, 0 on the weathered skin */
+  fresh: number[];
+}
+
+type V3 = [number, number, number];
+interface Plane { n: V3; d: number; fresh: boolean }
+const dot3 = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross3 = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit3 = (a: V3): V3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+
+/** The faces of the intersection of the half-spaces n . x <= d of planes[use], each an outward (counter-clockwise from
+ *  outside) loop of corners with its plane's index */
+function polytope(planes: Plane[], use: number[]): { pi: number; loop: V3[] }[] {
+  const pts: V3[] = [];
+  for (let a = 0; a < use.length; a++) for (let b = a + 1; b < use.length; b++) for (let c = b + 1; c < use.length; c++) {
+    const A = planes[use[a]], B = planes[use[b]], C = planes[use[c]];
+    const bc = cross3(B.n, C.n), ca = cross3(C.n, A.n), ab = cross3(A.n, B.n);
+    const det = dot3(A.n, bc);
+    if (Math.abs(det) < 1e-9) continue;
+    const p: V3 = [0, 1, 2].map((i) => (A.d * bc[i] + B.d * ca[i] + C.d * ab[i]) / det) as V3;
+    if (!use.every((i) => dot3(planes[i].n, p) <= planes[i].d + 1e-7)) continue;
+    if (!pts.some((q) => Math.abs(q[0] - p[0]) + Math.abs(q[1] - p[1]) + Math.abs(q[2] - p[2]) < 1e-6)) pts.push(p);
+  }
+  const faces: { pi: number; loop: V3[] }[] = [];
+  for (const i of use) {
+    const P = planes[i];
+    const on = pts.filter((p) => Math.abs(dot3(P.n, p) - P.d) < 1e-6);
+    if (on.length < 3) continue;
+    const c: V3 = [0, 1, 2].map((k) => on.reduce((s, p) => s + p[k], 0) / on.length) as V3;
+    const u = unit3(cross3(P.n, Math.abs(P.n[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]));
+    const v = cross3(P.n, u);
+    const ang = (p: V3) => { const d: V3 = [p[0] - c[0], p[1] - c[1], p[2] - c[2]]; return Math.atan2(dot3(d, v), dot3(d, u)); };
+    on.sort((p, q) => ang(p) - ang(q));
+    faces.push({ pi: i, loop: on });
+  }
+  return faces;
+}
+
+/** The shapes (SHAPES of them: SHAPES_SMALL chips, then SHAPES_BIG blocks) */
+export function screeShapes(): ShapeMesh[] {
+  let s = 4211;
+  const rnd = () => ((s = (Math.imul(s, 1103515245) + 12345) >>> 0) / 4294967296);
+  const between = (a: number, b: number) => a + (b - a) * rnd();
+  const out: ShapeMesh[] = [];
+  for (let k = 0; k < SHAPES; k++) {
+    const big = k >= SHAPES_SMALL;
+    const planes: Plane[] = [];
+    // the block: its bed faces (y) and its joints (x, z) a few degrees off square, the chips more
+    // (the bed faces of a block as much as 12 degrees off each other, so it is a wedge, not a slab)
+    for (let a = 0; a < 3; a++) for (const sg of [-1, 1]) {
+      const jit = big ? (a === 1 ? 0.2 : 0.14) : 0.22;
+      const n: V3 = [0, 0, 0];
+      n[a] = sg;
+      n[(a + 1) % 3] = (rnd() - 0.5) * jit * 2;
+      n[(a + 2) % 3] = (rnd() - 0.5) * jit * 2;
+      planes.push({ n: unit3(n), d: big ? 1 : between(0.8, 1), fresh: false });
+    }
+    // the fractures: large planes at a slant, each taking a fifth to a half of the block's depth that way (the second
+    // and third turned well round from the first, so the block is broken on more than one side)
+    const nCuts = big ? 3 : 2 + (rnd() < 0.6 ? 1 : 0);
+    const az0 = rnd() * Math.PI * 2;
+    for (let c = 0; c < nCuts; c++) {
+      const az = az0 + c * (Math.PI * 2 / nCuts) + between(-0.5, 0.5);
+      const el = big ? between(-0.35, 0.75) : between(-0.8, 0.9);
+      const n = unit3([Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az)]);
+      const reach = Math.abs(n[0]) + Math.abs(n[1]) + Math.abs(n[2]);
+      planes.push({ n, d: reach * (big ? between(0.4, 0.66) : between(0.45, 0.75)), fresh: true });
+    }
+    // its faces split in facets: a plane turned 8 to 15 degrees off a face, through it, so part of the face falls away
+    // from the rest at a shallow crease (one or two on a block, one on some chips)
+    const nFacets = big ? 1 + (rnd() < 0.6 ? 1 : 0) : rnd() < 0.5 ? 1 : 0;
+    for (let f = 0; f < nFacets; f++) {
+      const P = planes[Math.floor(rnd() * planes.length)];
+      const w0 = unit3(cross3(P.n, [rnd() - 0.5, rnd() - 0.5, rnd() - 0.5]));
+      const th = between(0.14, 0.26);
+      const n = unit3([0, 1, 2].map((i) => P.n[i] * Math.cos(th) + w0[i] * Math.sin(th)) as V3);
+      planes.push({ n, d: P.d * Math.cos(th) + Math.sin(th) * between(-0.15, 0.45), fresh: P.fresh });
+    }
+    const body = planes.map((_, i) => i);
+    let pieces = [body];
+    // the notch: a step out of an edge or a corner, where both its planes would cut (most of the blocks)
+    if (big && rnd() < 0.8) {
+      // (a step down from its top, or a bite out of an upright edge; the blocks are laid top up, scree-core's place)
+      const pairs: [number, number][] = [[1, 0], [1, 2], [0, 2], [2, 0], [1, 0], [1, 2]];
+      const [a, b] = pairs[Math.floor(rnd() * pairs.length)];
+      const sa = a === 1 || rnd() < 0.5 ? 1 : -1, sb = rnd() < 0.5 ? -1 : 1;
+      const nA: V3 = [0, 0, 0], nB: V3 = [0, 0, 0];
+      nA[a] = sa; nA[b] = between(-0.12, 0.12); nA[3 - a - b] = between(-0.12, 0.12);
+      nB[b] = sb; nB[a] = between(-0.12, 0.12); nB[3 - a - b] = between(-0.12, 0.12);
+      planes.push({ n: unit3(nA), d: 1 - between(0.3, 0.6), fresh: true });
+      planes.push({ n: unit3(nB), d: between(-0.15, 0.4), fresh: true });
+      pieces = [[...body, planes.length - 2], [...body, planes.length - 1]];
+    }
+    const faces = pieces.flatMap((use) => polytope(planes, use));
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (const f of faces) for (const p of f.loop) for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], p[i]); hi[i] = Math.max(hi[i], p[i]); }
+    const fit = [0, 1, 2].map((i) => 2 / (hi[i] - lo[i]));
+    const m: ShapeMesh = { pos: [], nrm: [], own: [], fresh: [] };
+    for (const f of faces) {
+      const n = unit3([0, 1, 2].map((i) => planes[f.pi].n[i] / fit[i]) as V3);
+      const own = Math.abs((Math.sin((f.pi + 1) * 12.9898 + k * 78.233) * 43758.5453) % 1);
+      for (let i = 1; i < f.loop.length - 1; i++) for (const p of [f.loop[0], f.loop[i], f.loop[i + 1]]) {
+        m.pos.push(...[0, 1, 2].map((a) => (p[a] - (lo[a] + hi[a]) / 2) * fit[a]));
+        m.nrm.push(...n);
+        m.own.push(own);
+        m.fresh.push(planes[f.pi].fresh ? 1 : 0);
+      }
+    }
+    out.push(m);
+  }
+  return out;
+}
 
 /** a hash of two integers and a salt to 0..1 */
 function h2(i: number, j: number, s: number): number {
@@ -313,11 +462,15 @@ export function screeField(I: ScreeIn): ScreeOut {
     const tipped = u4 < 0.1;
     // (the blocks chunkier: as slabs half as thick as long, a metre across, they read as paving dropped on the slope;
     // site-1ust, the proxy of November 7)
-    const sx = r, sz = r * (0.55 + 0.45 * u1), sy = r * (kind === 2 ? 0.62 + 0.3 * u2 : tipped ? 0.62 + 0.28 * u2 : kind === 0 ? 0.5 + 0.35 * u2 : 0.42 + 0.38 * u2);
+    // (site-tnw2: and the new shapes' chips and cobbles a little thicker: a thin one on its side caught the low sun as a
+    // cream sliver)
+    const thick = I.oldShapes ? 0 : 0.08;
+    const sx = r, sz = r * (0.55 + 0.45 * u1), sy = r * (kind === 2 ? 0.62 + 0.3 * u2 : tipped ? 0.62 + 0.28 * u2 : kind === 0 ? 0.5 + thick + 0.35 * u2 : 0.42 + thick + 0.38 * u2);
     const tilt = tipped ? 0.15 + 0.25 * u5 : 0.14 * (u5 - 0.5);
     const ta = u1 * Math.PI * 2;
     let rq = mulQ(axisQ(0, 1, 0, yaw), axisQ(Math.cos(ta), 0, Math.sin(ta), tilt));
-    if (u2 < 0.5) rq = mulQ(rq, axisQ(1, 0, 0, Math.PI)); // upside down: another shape
+    // upside down: another shape (not the new blocks, whose notch is a step down from the top)
+    if (u2 < 0.5 && (I.oldShapes || r < GRAVEL_R)) rq = mulQ(rq, axisQ(1, 0, 0, Math.PI));
     // onto the slope: the shortest turn from up to the normal
     const ax = nZ, az = -nX, s = Math.hypot(ax, az);
     const align = s > 1e-5 ? axisQ(ax / s, 0, az / s, Math.acos(Math.min(1, nY))) : [0, 0, 0, 1];
@@ -339,14 +492,25 @@ export function screeField(I: ScreeIn): ScreeOut {
     }
     // (the gravel a little darker: a chip's lit face is all its face, and at the larger stones' tone they read as white
     // slivers on the bed; site-1ust)
-    const pale = (u5 < 0.14 ? 0.8 + 0.1 * u3 : 0.92 + 0.22 * u3) * (kind === 0 ? 0.86 : 1);
-    const warm = 0.94 + 0.12 * u1;
     // (four fifths of the way to the cliffs' own pale limestone, as the faces above them show it: at a half the stones on
     // the brown earth read as chocolate under the pale crag they fell from; the lane's own look, November 7)
-    const lime = [0.43, 0.41, 0.36];
-    const mixd = (c: number) => (base[c] + (lime[c] - base[c]) * 0.8) * pale;
-    const tr = Math.min(mixd(0) * warm, 0.6), tg = Math.min(mixd(1), 0.58), tb = Math.min(mixd(2) / warm, 0.55);
-    const shape = Math.min(SHAPES - 1, Math.floor(u2 * 7.31 % 1 * SHAPES));
+    // (site-tnw2: and that limestone the cliffs' own, as rock.ts draws their faces: its weathered grey, FACE_GREY, whose
+    // blue is held down so that the dome's blue sky brings it to his warm grey. At 0.43 0.41 0.36 the stones' tops read
+    // blue-grey beside the cliff and their lit sides cream; here nine tenths of the way to its hue a little over the
+    // ground's value, LIME_HUE, paler or darker each by less)
+    const pale = I.oldTones ? (u5 < 0.14 ? 0.8 + 0.1 * u3 : 0.92 + 0.22 * u3) * (kind === 0 ? 0.86 : 1)
+      : (u5 < 0.14 ? 0.82 + 0.1 * u3 : 0.92 + 0.16 * u3) * (kind === 0 ? 0.92 : 1);
+    const warm = I.oldTones ? 0.94 + 0.12 * u1 : 0.97 + 0.06 * u1;
+    const groundLum = 0.2126 * base[0] + 0.7152 * base[1] + 0.0722 * base[2];
+    const value = Math.min(Math.max(groundLum * LIME_OVER, LIME_VALUE[0]), LIME_VALUE[1]);
+    const lime = I.oldTones ? [0.43, 0.41, 0.36] : LIME_HUE.map((v) => v * value);
+    const toward = I.oldTones ? 0.8 : 0.9;
+    const mixd = (c: number) => (base[c] + (lime[c] - base[c]) * toward) * pale;
+    const tr = Math.min(mixd(0) * warm, 0.62), tg = Math.min(mixd(1), 0.6), tb = Math.min(mixd(2) / warm, 0.55);
+    // (the gravel's chips from the small shapes, the cobbles' and blocks' from the large: scree.ts draws them apart)
+    const pick = u2 * 7.31 % 1;
+    const shape = I.oldShapes ? Math.min(SHAPES_OLD - 1, Math.floor(pick * SHAPES_OLD))
+      : r < GRAVEL_R ? Math.min(SHAPES_SMALL - 1, Math.floor(pick * SHAPES_SMALL)) : SHAPES_SMALL + Math.min(SHAPES_BIG - 1, Math.floor(pick * SHAPES_BIG));
     // (the seed's whole part is the shape, its fraction how far the centre stands over the ground, in half-heights)
     const seed = shape + Math.min(0.999, Math.max(0, lift / sy));
     // how much of its height may cast (scree.ts, site-vrd5): a stone's shadow is to lie round it, CAST_HEIGHTS times its
