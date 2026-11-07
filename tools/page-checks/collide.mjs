@@ -417,7 +417,9 @@ function scan(opt) {
     S.cx = sx / n; S.cz = sz / n; S.n = n;
     const los = [...S.cells.values()].map((c) => c.lo).sort((a, b) => a - b);
     S.base = los[Math.floor(los.length * 0.1)];
-    S.top = Math.max(...[...S.cells.values()].map((c) => c.hi));
+    // (a loop, not Math.max(...): a structure of more than ~100k cells overflows the call stack)
+    S.top = -Infinity;
+    for (const c of S.cells.values()) if (c.hi > S.top) S.top = c.hi;
   }
   const nb = [[1, 0], [-1, 0], [0, 1], [0, -1]];
   // the ground line across a face counts where the face stands more than 1.5 m over it (the back of a retaining
@@ -663,7 +665,7 @@ if (flag('profile', '')) {
   await finish(0);
 }
 const res = await page.ev(`(${scan.toString()})(${JSON.stringify(opt)})`);
-if (!res || res.error) { console.error('scan failed:', res?.error ?? res); await finish(1); }
+if (!res || res.error || res.__error) { console.error('scan failed:', res?.error ?? res?.__error ?? res); await finish(1); }
 writeFileSync(join(out, opt.list ? 'list.json' : opt.probe ? 'probe.json' : 'collide.json'), JSON.stringify(res, null, 1));
 if (opt.list) {
   const l = res.listing.sort((a, b) => b.tris * b.instances - a.tris * a.instances);
