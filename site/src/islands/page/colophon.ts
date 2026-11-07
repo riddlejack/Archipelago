@@ -198,6 +198,16 @@ export const COLOPHON: Group[] = [
           'The cape\'s ground, its land and the slab\'s sea level (from the survey\'s own open-water returns), and every height of the lighthouse and its house; on the dune cut, the drawn hills\' fine relief read from a mountainside 2.4 km south-west of the cape and turned 90 degrees.',
       },
       {
+        work: 'Goat',
+        workUrl: 'https://sketchfab.com/3d-models/goat-15692d6248564a19bf2514ce2344ce70',
+        by: 'Tolibjon',
+        licence: 'CC BY 4.0',
+        licenceUrl: CC_BY,
+        notice: '"Goat" by Tolibjon, licensed under CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/).',
+        changes:
+          'The two goats on the ledge below the lighthouse: set to 0.62 m at the withers, the long horns drawn in, the coat regraded to the Mallorcan feral goat\'s ginger-tan with a dark dorsal stripe (from Jack\'s photograph of 6 April 2025), simplified to half its triangles and bent in the shader to graze and walk.',
+      },
+      {
         work: 'PNOA LiDAR third coverage, Modelo Digital de Superficies MDS50CM',
         by: 'Instituto Geográfico Nacional / CNIG',
         licence: 'CC BY 4.0',
