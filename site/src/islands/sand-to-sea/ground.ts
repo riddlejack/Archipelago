@@ -128,6 +128,13 @@ const _ff = (_gq.get('facefill') ?? '').split(',').map(Number);
  *  (the warm light a face turned from the sun takes back, a share of its colour), ?faceskykeep= (the sky's share kept
  *  there), ?facefillto= (the incidence it is gone by), ?faceflat= (the share of the sun's light on a ramp), ?faceflatto=
  *  (the incidence the ramp is whole by); ?gdbg=ndl (the sun's incidence, red lit, green turned away), ?gdbg=fshade */
+/** Night of November 6 (E12, Jack: "the ground textures have the clear kind of hexagons"): how upright the ground is
+ *  was the steeper of the mesh's normal and the drawn triangle's own (round eight), and the triangle's is one value
+ *  over each triangle, so on the cape's middling slopes (35 to 55 degrees) the cape's sheets came and went triangle by
+ *  triangle and drew the mesh's triangulation as a patchwork of pale and dark diamonds. Now the second reading is the
+ *  half-metre sheet's own normal, read a size down (about a metre), which knows a face as the triangle did and is
+ *  smooth across it. `?capegate=old` the triangles' reading, as before. */
+const CAPE_GATE_OLD = _gq.get('capegate') === 'old';
 const FACE_FILL_OLD = CLIFF2_OLD || _gq.get('facefill') === 'old';
 const FACE_FILL: [number, number, number] = _ff.length === 3 && _ff.every(Number.isFinite) ? (_ff as [number, number, number]) : [0.22, 0.2, 0.165];
 const FACE_SKY_KEEP = Number(_gq.get('faceskykeep') ?? 0.7);
@@ -193,7 +200,9 @@ export function createGroundMaterial(o: GroundOptions) {
   // size, and there the orthophoto is the aerial photograph's own shade and its bushes' dark crowns, which drew
   // near-black blotches round every plant standing on a ledge. (?cliffgate=old: as before)
   const facet = normalize(cross(dFdx(p), dFdy(p)));
-  const upright = min(normalWorldGeometry.y, abs(facet.y));
+  // (E12: the sheet's normal a size down, smooth across the triangles; ?capegate=old the triangle's own, which steps)
+  const sheetUp = normalize(texture(sheet(o.normal), uvS).bias(float(1)).xyz.mul(2).sub(1)).y;
+  const upright = CAPE_GATE_OLD ? min(normalWorldGeometry.y, abs(facet.y)) : min(normalWorldGeometry.y, sheetUp);
   // the ground's slope over about 8 m (the half-metre sheet's normal read four sizes down): a ledge on a cliff is
   // steep ground at that size, a slope on the cape's tops is not
   const broadK = smoothstep(0.7, 0.85, normalize(texture(sheet(o.normal), uvS).level(float(4)).xyz.mul(2).sub(1)).y);
