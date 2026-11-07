@@ -3,8 +3,8 @@
 // model; a part number on every vertex, which the materials colour (a car's paint, glass, tyres, trim, lamps, plates
 // and hubs; the bike's frame, tyres, alloy and tape) per instance. The car's faces are flat-shaded; the bike's tubes,
 // tyres and bars are round (smooth normals, since November 6: until then square tubes and twelve-sided wheels, which
-// read as boxes up close). Their own frame: the ground at y 0, facing +z, +x to their left; metres. Each has a dark
-// pad on the ground inside its outline (the shade under it). The bike is drawn double-sided, every triangle wound to
+// read as boxes up close). Their own frame: the ground at y 0, facing +z, +x to their left; metres. The car has a dark
+// pad on the ground inside its outline (the shade under it; the bike's is a soft shade life.ts draws). The bike is drawn double-sided, every triangle wound to
 // face its own normal; the car is closed and wound outward.
 //
 // Sizes. The car is the small hatchback the island's rental fleet is mostly made of (a SEAT Ibiza or a VW Polo: 4.06
@@ -380,9 +380,11 @@ export const BIKE_RIG = {
 /**
  * A road bike: the wheels, the frame, the bars, the saddle, the chainring, and the cranks and pedals that the vertex
  * stage turns (life.ts; joint = (side, 3 an arm / 4 a pedal, 0, 1)); the wheels' tyres, rims, hubs and spokes turn
- * about their hubs (joint = (0, 5, the hub's z, 1)). Its rider is life-rider.ts's figure.
+ * about their hubs (joint = (0, 5, the hub's z, 1)). Its rider is life-rider.ts's figure. `pad`: its black shade pad
+ * (8 cm by 1.1 m) under it, as until November 6's evening (life.ts ?bikepad=old; the bike now has a soft shade of its
+ * own, drawn by life.ts).
  */
-export function bikeGeometry() {
+export function bikeGeometry(pad = true) {
   const d = new Drawer();
   const B = BIKE_RIG;
   type J = [number, number, number, number];
@@ -522,7 +524,7 @@ export function bikeGeometry() {
     const p0 = side * 0.085, p1 = side * 0.175;
     d.box([Math.min(p0, p1), -0.011, -0.045], [Math.max(p0, p1), 0.011, 0.045], BIKE.tape, [side, 4, 0, 1]);
   }
-  d.pad(0.04, 0.55, 0.02, BIKE.shade);
+  if (pad) d.pad(0.04, 0.55, 0.02, BIKE.shade);
   // every vertex neither on a crank nor on a wheel: joint (0, -1, 0, 0) (fixed); [0, 0, 0, 0] was written for those
   const g = d.geometry(true);
   const j = g.getAttribute('joint') as THREE.BufferAttribute;

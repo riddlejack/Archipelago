@@ -47,7 +47,8 @@
 // THE LOOK. Flat-shaded low-poly bodies under the island's own light (the standard material under its sun, fill and
 // dome, the cliffs' shadows on them; the cape's share of the sky and its warm bounce, as the road's), coloured per
 // instance: the cars mostly white, silver and grey as a rental fleet is, a few dark, a few colours. Each stands on a
-// dark pad inside its outline (the shade under it). The people are under the same light (THE PEOPLE). The parked
+// dark pad inside its outline (the shade under it; the bike on a soft shade of its own, THE BIKE'S SHADE). The people
+// are under the same light (THE PEOPLE). The parked
 // cars and the standing people cast their shadows into the island's maps (they do not move); the moving ones cast
 // none (a moving caster would redraw the maps: light.ts, the movers' map, fits a team, not a road); the strollers lay
 // soft shadows of their own on the ground.
@@ -974,7 +975,8 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
       const base0: N = vec3(p.x.add(t2.y.negate().mul(off)), p.y.sub(abs(off).min(2.75).mul(r.camber)).add(0.01), p.z.add(t2.x.mul(off)));
       return { base0, F, X, Y, X0, Y0, crank, s, stopW };
     };
-    const base = bikeGeometry();
+    const oldPad = q.get('bikepad') === 'old';
+    const base = bikeGeometry(oldPad);
     const g = new THREE.InstancedBufferGeometry();
     for (const name of Object.keys(base.attributes)) g.setAttribute(name, base.attributes[name]);
     g.instanceCount = 1;
@@ -1026,6 +1028,40 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     moving.push(mesh);
     triangles += base.getAttribute('position').count / 3;
     disposers.push(() => { base.dispose(); g.dispose(); m.dispose(); });
+
+    if (!oldPad) {
+      // THE BIKE'S SHADE (November 6, evening): a soft shade on the road under it, darkest where the tyres stand
+      // (strollers' way, a decal faded by its own uv), flat on the road when the bike leans. Until then a black pad
+      // 8 cm by 1.1 m, opaque and hard-edged, read from three quarters front and from the side as a black strip on
+      // the asphalt beside the tyres, moving with him (the proxy's crops, site-5f4m); ?bikepad=old.
+      const SH_W = 0.36, SH_L = 1.9, TYRE_W = 0.13, TYRE_L = 0.34;
+      const decal = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+      const sm = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
+      sm.name = "cape life: the bike's shade";
+      const qd: N = uv().sub(0.5).mul(2); // -1 to 1 across and along
+      const body: N = float(1).sub(smoothstep(0.15, 1.0, length(qd)));
+      const tyre = (z: number): N => float(1).sub(smoothstep(0.0, 1.0,
+        length(vec2(qd.x.mul(SH_W / TYRE_W), qd.y.sub((2 * z) / SH_L).mul(SH_L / TYRE_L)))));
+      sm.colorNode = vec3(0, 0, 0);
+      sm.opacityNode = max(body.mul(0.28), max(tyre(BIKE_RIG.rearZ), tyre(BIKE_RIG.frontZ)).mul(0.45))
+        .mul(uFade).mul(float(1).sub(uGone));
+      sm.maskNode = onSlab();
+      placeWith(sm, () => {
+        const { base0, F, X0, Y0 } = rideFrame();
+        const pl: N = positionLocal;
+        positionLocal.assign(nearer(base0.add(X0.mul(pl.x.mul(SH_W))).add(F.mul(pl.z.mul(SH_L))).add(Y0.mul(0.02))));
+      });
+      const shade = new THREE.Mesh(decal, sm);
+      shade.name = sm.name;
+      shade.frustumCulled = false;
+      shade.castShadow = false;
+      shade.receiveShadow = false;
+      shade.renderOrder = ctx.order.ground + 2;
+      meshes.push(shade);
+      moving.push(shade);
+      triangles += 2;
+      disposers.push(() => { decal.dispose(); sm.dispose(); });
+    }
 
     // his rider (life-rider.ts): in the crowd's colours, a blue jersey, black shorts, white shoes and a white helmet
     const skin = lin([224, 188, 166]).map((c, i) => c * 0.72 + lin([107, 70, 54])[i] * 0.28) as [number, number, number];
