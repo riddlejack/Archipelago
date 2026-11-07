@@ -68,12 +68,14 @@ export interface RockDetailIn {
   dpx: N;
   dpy: N;
   tile: RockTile;
-  /** metres a tile, finest first */
-  sizes: [number, number];
+  /** metres a tile, finest first (one size or two) */
+  sizes: number[];
   /** the RMS slope wanted at each size where it is whole */
-  slope: [number, number];
+  slope: number[];
   /** the cavity's darkening at each size (0..1 of the albedo at the deepest hollow) */
-  cavity: [number, number];
+  cavity: number[];
+  /** 1: the major plane alone at every tier (the cheaper read, for broad ground); default 2 at tier A */
+  planes?: 1 | 2;
   /** 0..1 how much of the detail this pixel takes; 0 reads nothing */
   shows: N;
   /** detailTierUniform() */
@@ -168,14 +170,19 @@ export function rockDetail(i: RockDetailIn): RockDetailOut {
       const tierA = i.tier.greaterThan(0.9);
       const twoPlanes = i.tier.greaterThan(0.6);
       // tier B: the major plane alone
-      If(twoPlanes.not(), () => {
+      if (i.planes === 1) {
         wa.assign(1);
         wb.assign(0);
-      });
+      } else {
+        If(twoPlanes.not(), () => {
+          wa.assign(1);
+          wb.assign(0);
+        });
+      }
       const plane = (kp: N, wk: N, pi: number) => {
         If(wk.greaterThan(0.03), () => {
           const uvW = uvOf(kp, P), gxW = uvOf(kp, DX), gyW = uvOf(kp, DY);
-          for (let si = 0; si < 2; si++) {
+          for (let si = 0; si < i.sizes.length; si++) {
             const size = i.sizes[si];
             const amp = i.slope[si] / Math.max(i.tile.rms, 1e-3);
             If(seen[si].greaterThan(0), () => {
