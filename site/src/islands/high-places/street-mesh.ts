@@ -22,7 +22,7 @@ import { attribute, cameraPosition, float, Fn, fwidth, max, mix, normalWorld, po
 import { col, Kit, type M3 } from './boathouses-kit';
 import { edgeMaterial, PART } from './boathouses-material';
 import type { Cut } from './cut';
-import { paving, settRows } from './ground';
+import { paving, settArcs, settRows } from './ground';
 import type { Env } from './light';
 import { DEV_TOOLS } from '../../lib/devtools';
 import type { StreetMeshData } from './street-mesh-data';
@@ -55,6 +55,9 @@ const ROADEND_OLD = typeof location !== 'undefined' && new URLSearchParams(locat
  *  edge or the joint (the bake's along_e, along_j); `?streetsett=old` the squares' irregular stones, as before */
 const SETT_OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('streetsett') === 'old';
 const ROWS_W = 0.3;
+/** THE SETTS IN ARCS (ground.ts settArcs): a setts paving (the Marktplatz, a setts lane) small setts in segmental arcs;
+ *  `?settarcs=old` the irregular stones, as before */
+const ARCS_OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('settarcs') === 'old';
 
 function streetMaterial(env: Env, rows: boolean) {
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.FrontSide });
@@ -81,7 +84,8 @@ function streetColourRows(env: Env) {
   const band = JOINTS ? smoothstep(1.5, 1.9, kind).mul(upTo(joint)) : float(0);
   const onBand = band.greaterThan(gutter);
   const setts = settRows(env, onBand.select(aj, ae), onBand.select(joint, edge), p);
-  const own = paving(env, p, kind, closeV, (_w, read) => read());
+  let own: any = paving(env, p, kind, closeV, (_w, read) => read());
+  if (!ARCS_OLD) own = mix(own, settArcs(env, p), float(1).sub(smoothstep(0.3, 0.7, kind)));
   const alb = mix(own, setts, max(gutter, band))
     // (the grime of the water's run along an edge, and the wheels' polish down the middle of a lane)
     .mul(mix(float(0.84), float(1), smoothstep(0.0, 0.35, edge)))

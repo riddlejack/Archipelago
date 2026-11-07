@@ -1055,6 +1055,35 @@ export function settRows(env: Env, u: any, v: any, p: any) {
   return mix(mean, mix(srgb(0x64615a), stone, joint), sharp);
 }
 
+/** THE SETTS IN ARCS (his H8: "make the roads feel cohesive and maybe hopefully model them after the actual roads"; the
+ *  proxy's pick, taken by the orchestrator for him on November 7: the Commons photographs of the Marktplatz and its lanes,
+ *  2007 to 2019, show small grey granite setts laid in segmental arcs, Bogenpflaster): setts of SETT_M in rows bowed
+ *  into arcs ARC_W wide, the arcs side by side across x and their rows on along z (world), each row half a sett off the
+ *  last; the same stone and mortar as the gutters' rows (settRows), greyed to their mean once a sett is under a pixel. */
+const ARC_W = 1.8, ARC_R = 1.45;
+export function settArcs(env: Env, p: any) {
+  const S = SETT_M;
+  const xc = fract(p.x.div(ARC_W)).sub(0.5).mul(ARC_W), colA = floor(p.x.div(ARC_W));
+  // (the row's bow: the arc's sagitta at this x; the place along the arc by its length from the arc's middle)
+  const sag = float(ARC_R).sub(sqrt(float(ARC_R * ARC_R).sub(xc.mul(xc))));
+  const vr = p.z.add(sag).div(S), row = floor(vr);
+  const along = atan(xc, sqrt(float(ARC_R * ARC_R).sub(xc.mul(xc)))).mul(ARC_R);
+  const a = along.div(S).add(row.mul(0.5)), col = floor(a);
+  const fa = fract(a), fv = fract(vr);
+  const ja = min(fa, float(1).sub(fa)).mul(S), jv = min(fv, float(1).sub(fv)).mul(S);
+  // (where two arcs meet: the seam, a mortar line of its own)
+  const js = min(fract(p.x.div(ARC_W)), float(1).sub(fract(p.x.div(ARC_W)))).mul(ARC_W);
+  const fw = max(fwidth(a), fwidth(vr));
+  const sharp = float(1).sub(smoothstep(0.22, 0.55, fw));
+  const joint = smoothstep(0.003, 0.009, min(min(ja, jv), js));
+  const id = cellHash(vec2(col.add(colA.mul(97.0)), row));
+  const dome = mix(float(0.93), float(1.03), smoothstep(0.0, 0.035, min(ja, jv)));
+  const blot = env.n(p.xz.mul(0.13).add(7.7));
+  const stone = mix(srgb(0x86837c), srgb(0xa8a398), id).mul(mix(0.96, 1.03, blot.b)).mul(dome);
+  const mean = mix(srgb(0x86837c), srgb(0xa8a398), 0.5).mul(0.92);
+  return mix(mean, mix(srgb(0x64615a), stone, joint), sharp);
+}
+
 /** The paving's detail up close (THE STREETS' MATERIALS): asphalt's fine grain, the gravel's and earth's stones, the
  *  slabs' and setts' own stone a little; never the meadow's blades (the old road read them) */
 function pavingDetail(env: Env, tex: Awaited<ReturnType<typeof loadShared>>, p: any, kind: any, closeV: any) {
