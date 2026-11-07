@@ -18,7 +18,7 @@
 // `?streetmesh=0`: the streets painted on the ground as before (cut.ts reads heights-seated.bin, the ground before it was
 // fitted under the streets).
 import * as THREE from 'three/webgpu';
-import { attribute, cameraPosition, float, Fn, mix, normalWorld, positionWorld, smoothstep } from 'three/tsl';
+import { attribute, cameraPosition, float, Fn, max, mix, normalWorld, positionWorld, smoothstep } from 'three/tsl';
 import { col, Kit, type M3 } from './boathouses-kit';
 import { edgeMaterial, PART } from './boathouses-material';
 import type { Cut } from './cut';
@@ -35,8 +35,18 @@ export { streetMeshOn } from './street-mesh-data';
 const WALL_UP = 0.22, KERB = 0.05, HOLD = 0.45, WALL_MAX = 3.0;
 /** the coping's least depth, its lip over the bank, and the most it reaches back over a bank's ramp */
 const COPE_MIN = 0.35, COPE_OVER = 0.05, COPE_MAX = 1.6;
+/** a cap's most depth (H3/H8b: a wall's own thickness, then the bank behind it; `?streetedge=old` COPE_MAX) */
+const CAP_MAX = 0.5;
 /** every face goes this far into the ground at its foot */
 const FOOT = 0.25;
+/** the band of setts along a joint between two pavings, metres (pipeline JOINT_M); `?streetjoint=0` none */
+const JOINT_M = 0.35;
+const JOINTS = typeof location === 'undefined' || new URLSearchParams(location.search).get('streetjoint') !== '0';
+/** THE EDGES' STONE (his review of the branch, H3: "If those walls actually do exist in the town of Hallstatt ... I'm
+ *  happy with it"). They do, on the uphill side: mortared rubble of the pale grey local limestone, 0.5 to 1.5 m, often
+ *  with a concrete cap (Commons, Gosaumühlstraße 73, Kirchenstiege, Morton-Weg, 17.05.2019). On the downhill side the
+ *  street's edge is a concrete kerb and its railing, not a stone wall. `?streetedge=old`: the beige stone both sides. */
+const EDGE_OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('streetedge') === 'old';
 
 function streetMaterial(env: Env) {
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.FrontSide });
@@ -50,11 +60,15 @@ function streetColour(env: Env) {
   const kind = attribute('kind', 'float');
   const trim = attribute('trim', 'float');
   const edge = attribute('edge', 'float');
+  const joint = attribute('joint', 'float');
   const away = cameraPosition.sub(p).length();
   const closeV = float(1).sub(smoothstep(140.0, 520.0, away));
   // an old-town lane's asphalt runs to a gutter of granite setts along its edge (a Rinne, a hand or two wide)
   const gutter = trim.mul(float(1).sub(smoothstep(0.28, 0.34, edge)));
-  const k = mix(kind, float(0), gutter);
+  // THE JOINTS (his review of the branch, H7-H9): where the asphalt meets the setts, a band of setts on the asphalt's
+  // side (Seestraße's and Lahnstraße's sett strips, the Commons photographs of 2019), a crisp line, not a blur
+  const band = JOINTS ? smoothstep(1.5, 1.9, kind).mul(float(1).sub(smoothstep(JOINT_M - 0.03, JOINT_M + 0.03, joint))) : float(0);
+  const k = mix(kind, float(0), max(gutter, band));
   const alb = paving(env, p, k, closeV, (_w, read) => read())
     // (the grime of the water's run along an edge, and the wheels' polish down the middle of a lane)
     .mul(mix(float(0.84), float(1), smoothstep(0.0, 0.35, edge)))
@@ -89,6 +103,7 @@ export function createStreetMesh(cut: Cut, env: Env, data: StreetMeshData): Stre
   g.setAttribute('kind', new THREE.BufferAttribute(Float32Array.from(data.kind), 1));
   g.setAttribute('trim', new THREE.BufferAttribute(Float32Array.from(data.trim), 1));
   g.setAttribute('edge', new THREE.BufferAttribute(Float32Array.from(data.edge, (c) => c / 100), 1));
+  g.setAttribute('joint', new THREE.BufferAttribute(Float32Array.from(data.joint, (c) => c / 100), 1));
   g.setIndex(new THREE.BufferAttribute(idx, 1));
   g.computeVertexNormals();
   g.computeBoundingSphere();
@@ -100,7 +115,7 @@ export function createStreetMesh(cut: Cut, env: Env, data: StreetMeshData): Stre
   // ---- the edges
   const k = new Kit(cut);
   k.habit = [0.45, 99, 0.41];
-  const stone = col(0x8f8c82), kerbC = col(0xa29f97);
+  const stone = col(EDGE_OLD ? 0x8f8c82 : 0x9d9e9a), kerbC = col(0xa29f97), concrete = col(0xaaa8a2), capC = col(0x9c9a93);
   const ground = (e: number, nn: number) => {
     const [x, z] = cut.fromMap(e, nn);
     return cut.drawnAt(x, z);
@@ -153,7 +168,7 @@ export function createStreetMesh(cut: Cut, env: Env, data: StreetMeshData): Stre
     const capRaw = seg.map((s) => s.ys + Math.min(Math.max(s.rise, 0), WALL_MAX) + COPE_OVER);
     const capMax = capRaw.map((_, i) => Math.max(capRaw[(i + S - 1) % S], capRaw[i], capRaw[(i + 1) % S]));
     const cap = capMax.map((_, i) => (capMax[(i + S - 1) % S] + 2 * capMax[i] + capMax[(i + 1) % S]) / 4);
-    const depth = seg.map((s) => Math.min(COPE_MAX, Math.max(COPE_MIN, s.reach + 0.1)));
+    const depth = seg.map((s) => Math.min(EDGE_OLD ? COPE_MAX : CAP_MAX, Math.max(COPE_MIN, s.reach + 0.1)));
     const depthS = depth.map((_, i) => Math.max(depth[(i + S - 1) % S], depth[i], depth[(i + 1) % S]));
     const P3 = (i: number, d: number, y: number, o: [number, number]): M3 => [R[i * 4] + o[0] * d, R[i * 4 + 1] + o[1] * d, y];
     for (let i = 0; i < S; i++) {
@@ -180,7 +195,17 @@ export function createStreetMesh(cut: Cut, env: Env, data: StreetMeshData): Stre
         const behind: M3 = [(R[s.a * 4] + R[s.b * 4]) / 2 + s.o[0] * 0.3, (R[s.a * 4 + 1] + R[s.b * 4 + 1]) / 2 + s.o[1] * 0.3, (s.ys + cap[i]) / 2];
         k.face([P3(s.a, 0, ya - 0.04, na_), P3(s.b, 0, yb - 0.04, nb_), P3(s.b, 0, c1, nb_), P3(s.a, 0, c0, na_)], PART.STONE, stone, behind);
         const under: M3 = [behind[0], behind[1], Math.min(c0, c1) - 0.3];
-        k.face([P3(s.a, 0, c0, na_), P3(s.b, 0, c1, nb_), P3(s.b, d1, c1, nb_), P3(s.a, d0, c0, na_)], PART.STONE, stone, under);
+        // (its cap: a flat concrete or mortar cap, as the town's walls have (H3's photographs), not a band of big stones
+        // lying over the bank, his H8b "bigger stone pattern")
+        k.face([P3(s.a, 0, c0, na_), P3(s.b, 0, c1, nb_), P3(s.b, d1, c1, nb_), P3(s.a, d0, c0, na_)], EDGE_OLD ? PART.STONE : PART.PLAIN, EDGE_OLD ? stone : capC, under);
+        // (the cap's back, down into the bank where the bank behind it stands lower than its top)
+        if (!EDGE_OLD) {
+          const ga = ground(...(P3(s.a, d0, 0, na_).slice(0, 2) as [number, number])) - FOOT;
+          const gb = ground(...(P3(s.b, d1, 0, nb_).slice(0, 2) as [number, number])) - FOOT;
+          if (Math.min(c0 - ga, c1 - gb) > FOOT + 0.04) {
+            k.face([P3(s.b, d1, Math.min(gb, c1), nb_), P3(s.a, d0, Math.min(ga, c0), na_), P3(s.a, d0, c0, na_), P3(s.b, d1, c1, nb_)], PART.STONE, stone, [behind[0] - s.o[0] * 0.2, behind[1] - s.o[1] * 0.2, behind[2]]);
+          }
+        }
         // (its ends, where the wall stops: down to the ground at its back)
         if (!wantUp[(i + S - 1) % S]) {
           const gy = ground(...(P3(s.a, d0, 0, na_).slice(0, 2) as [number, number])) - FOOT;
@@ -197,8 +222,8 @@ export function createStreetMesh(cut: Cut, env: Env, data: StreetMeshData): Stre
       // the street's own side, down into the ground: stone where it holds the street over a fall, a kerb's face where low,
       // else a skirt a hand deep
       const drop = s.ys - Math.min(s.low, s.near);
-      const part = drop > HOLD ? PART.STONE : PART.PLAIN;
-      const c = drop > HOLD ? stone : kerbC;
+      const part = drop > HOLD && EDGE_OLD ? PART.STONE : PART.PLAIN;
+      const c = drop > HOLD ? (EDGE_OLD ? stone : concrete) : kerbC;
       if (drop > HOLD) stats.holds++;
       else if (drop > KERB) stats.kerbs++;
       else stats.skirts++;

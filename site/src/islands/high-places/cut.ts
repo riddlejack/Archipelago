@@ -501,9 +501,10 @@ export async function loadCut(name: CutName, q = new URLSearchParams(location.se
     let paving = false;
     if (fine) {
       const layers = (f.doc as { layers?: Record<string, string> }).layers;
-      const [roads, mat] = await Promise.all([
+      const [roads, mat, unpaint] = await Promise.all([
         layers?.['roads.png'] ? pixels(`${dir}/${ind.dir}/roads.png`).catch(() => null) : null,
         layers?.['material.png'] && materialOn(q) ? pixels(`${dir}/${ind.dir}/material.png`).catch(() => null) : null,
+        streetY && layers?.['unpaint.png'] && q.get('unpaint') !== '0' ? pixels(`${dir}/${ind.dir}/unpaint.png`).catch(() => null) : null,
       ]);
       paving = !!mat;
       const px = new Uint16Array(f.w * f.h * 4);
@@ -513,10 +514,15 @@ export async function loadCut(name: CutName, q = new URLSearchParams(location.se
       // (THE STREETS BUILT: within NEAR_STREET samples of the streets' own mesh the ground paints no street and no paved
       // forecourt, 5 m off either: the mesh is the street there, and the ground beside its edge is the garden's. Elsewhere,
       // the paths of bare earth and the tracks out of the town, and by his stair, painted as before)
+      // (THE WAYS THE MESH DECIDED, his review of the branch, H6, H10, H11: the ground paints no street where the bake
+      // built one, cut one back or left one out, nor on a stair's flights (unpaint.png), and no paved forecourt
+      // anywhere: the mesh paves to the walls. Before, a lane the mesh had not built stayed a grey smear between the
+      // houses. `?unpaint=0`: only NEAR_STREET round the mesh, as before)
       const NEAR_STREET = 2;
       let nearStreet: Uint8Array | null = null;
       if (streetY) {
         nearStreet = new Uint8Array(f.w * f.h);
+        if (unpaint) for (let o = 0; o < f.w * f.h; o++) if (unpaint.data[o * 4] > 127) nearStreet[o] = 1;
         for (let j = 0; j < f.h; j++) for (let i = 0; i < f.w; i++) {
           if (Number.isNaN(streetY[j * f.w + i])) continue;
           for (let b = Math.max(0, j - NEAR_STREET); b <= Math.min(f.h - 1, j + NEAR_STREET); b++)
@@ -528,7 +534,7 @@ export async function loadCut(name: CutName, q = new URLSearchParams(location.se
         px[o * 4] = half(all[o]);
         px[o * 4 + 1] = nearStreet?.[o] ? h5 : half(roads ? (roads.data[o * 4] - 128) / 25 : 99);
         px[o * 4 + 2] = mat ? kinds[Math.min(mat.data[o * 4], 8)] : 0;
-        px[o * 4 + 3] = nearStreet?.[o] ? h5 : mat ? half((mat.data[o * 4 + 1] - 128) / 25) : h1;
+        px[o * 4 + 3] = nearStreet?.[o] || unpaint ? h5 : mat ? half((mat.data[o * 4 + 1] - 128) / 25) : h1;
       }
       surface = new THREE.DataTexture(px, f.w, f.h, THREE.RGBAFormat, THREE.HalfFloatType);
       surface.colorSpace = THREE.NoColorSpace;

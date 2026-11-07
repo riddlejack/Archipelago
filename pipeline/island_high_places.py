@@ -243,7 +243,7 @@ VILLAGE_INLAY = (-252.0, 332.0, -360.0, 200.0)
 # row of boathouses on Lahn's shore, 38) and the Rudolfsturm's four, each centroid with 40 m to spare and each OSM
 # footprint with 24 m (past INLAY_BLEND), the top station, the skywalk and the summit plan's place with 40 m; out
 # (33): the Echerntal's hamlet, the Salzberg's high valley, Hallstatt Nord, single huts. On the 4 m lattice.
-TOWN_INLAY = (-1420.0, 608.0, -1048.0, 408.0)
+TOWN_INLAY = (-1420.0, 700.0, -1392.0, 408.0)
 
 
 def _facing_west(n0, n1, e0, e1):

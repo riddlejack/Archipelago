@@ -29,6 +29,7 @@ import math
 import cv2
 import numpy as np
 import shapely
+import shapely.ops
 from shapely import STRtree
 from shapely.geometry import LineString, Point, Polygon
 
@@ -64,6 +65,8 @@ CORE_DROP_M = 1.5
 SLIVER_M = 0.7
 #: a piece of paving smaller than this, on its own, is left off
 PAD_M2 = 60.0
+#: a hole in the paving smaller than this, with no house, lake or stair in it, is paved over
+HOLE_M2 = 80.0
 #: the paving stops this far short of a house's wall (so the two never share a line)
 HOUSE_GAP_M = 0.03
 #: the edge drawn to this
@@ -132,42 +135,220 @@ def _water(s, ground):
     return shapely.union_all(out) if out else shapely.Polygon()
 
 
+#: THE MATERIALS, ONE A STREET (his review of the branch, H7-H9: "everywhere that the roads join ... inconsistent
+#: patterns", "make the roads feel cohesive and maybe hopefully model them after the actual roads"). OSM's `surface` is
+#: tagged way by way, so a street changed from asphalt to setts and back at its ways' joints (Wolfengasse is both), and
+#: a footway's fine gravel or bare earth met the lane it left in a patch of grey grain. Each named street is paved in
+#: one material, the one most of its length is tagged with; a square in setts; and in the town a path or footway of
+#: gravel, earth or no tag (within EARTH_TOWN_M of a house) is paved as the street it leaves from. False: each way its
+#: own tag, as before.
+COHESIVE = True
+EARTH_TOWN_M = 20.0
+#: the ground paints no street within this of a way the mesh decided (built, cut back, or left out as a dead end), nor
+#: any paved forecourt: the mesh is the street (cut.ts reads unpaint.png)
+UNPAINT_M = 1.5
+#: a stair's ground between and beside its flights paved (tried: where a stair's flights stop the ground stands off its
+#: profile, and the paving there sat in a walled pit, H10's view; False: the ground's own, unpainted)
+STAIR_GAPS = False
+#: a joint between two pavings is drawn as a band of setts this wide on the asphalt's side (street-mesh.ts reads `joint`)
+JOINT_M = 0.35
+#: THE VERGE (his review of the branch, H3 and H8b: walls along a footpath across a lawn read as "a bigger stone
+#: pattern"): where the ground beside a street rises no more than VERGE_MAX_M within VERGE_M of its edge, the bank is
+#: eased down to the street's edge, so a kerb, not a retaining wall, stands there
+VERGE_M = 1.6
+VERGE_MAX_M = 0.6
+
+
+def _stair_runs(s):
+    """The flights lane-stairs builds (stairs.json, written before this pass), per OSM id: their footprint (map metres)."""
+    f = s.d / "stairs.json"
+    if not f.exists():
+        return {}
+    out = {}
+    for sd in json.loads(f.read_text()).get("stairs", []):
+        fps = []
+        for run in sd["runs"]:
+            ln = np.asarray(run["line"], np.float64)[:, :2]
+            if len(ln) >= 2:
+                fps.append(LineString(ln).buffer(max(run["half"], 0.6) + 0.15, cap_style="square"))
+        if fps:
+            out[sd["osm"]] = shapely.union_all(fps)
+    return out
+
+
+#: the ways cut back where they lead into a tunnel or gallery that is not drawn
+DEAD_CLASSES = ("footway", "path", "cycleway", "pedestrian", "steps")
+
+
+def _dead_ends(s, ways, cands):
+    """Ways whose end runs into a tunnel or gallery that is not drawn and meets no other built way there: way index ->
+    the line kept (to its last junction), or None (no junction at all: left out)."""
+    tun = [LineString(_map(s, wy["p"])) for wy in ways if not wy["drawn"] and len(wy["p"]) >= 2]
+    if not tun:
+        return {}
+    tun = shapely.union_all(tun).buffer(2.0)
+    lines = {c["i"]: LineString(c["xy"]) for c in cands if not c["wy"]["area"]}
+    # (only a footway or path: a road into a tunnel goes to its portal, the B166 into the Hallstatt tunnel)
+    walk = {c["i"] for c in cands if c["wy"]["cls"] in DEAD_CLASSES}
+    geo = {c["i"]: (shapely.make_valid(Polygon(c["xy"])) if c["wy"]["area"] else lines[c["i"]].buffer(c["wy"]["lw"] / 2 + 0.3))
+           for c in cands}
+    tree_ids = list(geo)
+    tree = STRtree([geo[k] for k in tree_ids])
+    out = {}
+    for i, L in lines.items():
+        if i not in walk:
+            continue
+        ends = []
+        for t_ in (0.0, L.length):
+            p = L.interpolate(t_)
+            if not tun.contains(p):
+                continue
+            hits = [tree_ids[k] for k in tree.query(p.buffer(1.5), predicate="intersects") if tree_ids[k] != i]
+            if not hits:
+                ends.append(t_)
+        if not ends:
+            continue
+        others = shapely.union_all([geo[tree_ids[k]] for k in tree.query(L, predicate="intersects") if tree_ids[k] != i])
+        inter = L.intersection(others) if not others.is_empty else None
+        if inter is None or inter.is_empty:
+            out[i] = None
+            continue
+        ds = [L.project(Point(q)) for q in shapely.get_coordinates(inter)]
+        a, b = 0.0, L.length
+        if 0.0 in ends:
+            a = min(ds)
+        if L.length in ends:
+            b = max(ds)
+        out[i] = shapely.ops.substring(L, a, b) if b - a > 1.0 else None
+    return out
+
+
+def _cohesive(s, cands, d_house):
+    """One paving a street (THE MATERIALS, ONE A STREET): the material code for each candidate."""
+    tagged = {}
+    for c in cands:
+        wy = c["wy"]
+        nm = wy["tags"].get("name")
+        if not nm or wy["area"] or wy["cls"] == "steps":
+            continue
+        sf = streets.SURFACE.get(wy["tags"].get("surface", ""))
+        L = LineString(c["xy"]).length
+        tagged.setdefault(nm, {}).setdefault(sf or c["code"], [0.0, 0.0])[0 if sf else 1] += L
+    named = {}
+    for nm, by in tagged.items():
+        # (the code most of its tagged length has; untagged length counts only where nothing is tagged)
+        best = max(by.items(), key=lambda kv: (kv[1][0], kv[1][1]))
+        named[nm] = best[0]
+    codes = []
+    loose = []
+    for k, c in enumerate(cands):
+        wy = c["wy"]
+        nm = wy["tags"].get("name")
+        code = c["code"]
+        if wy["area"]:
+            code = streets.SETTS
+        elif nm in named and wy["cls"] != "steps":
+            code = named[nm]
+        if code in (streets.GRAVEL, streets.EARTH) or (not wy["tags"].get("surface") and not nm and wy["cls"] in ("footway", "path", "track", "cycleway")):
+            loose.append(k)
+        codes.append(code)
+    # (a loose path paved as the street it leaves from: the highest-ranked built way touching either of its ends, followed
+    # along a chain of paths; else asphalt)
+    geo = [shapely.make_valid(Polygon(c["xy"])) if c["wy"]["area"] else LineString(c["xy"]).buffer(c["wy"]["lw"] / 2 + 0.5) for c in cands]
+    tree = STRtree(geo)
+    fixed = set(range(len(cands))) - set(loose)
+    for _ in range(4):
+        for k in loose:
+            if k in fixed:
+                continue
+            L = LineString(cands[k]["xy"])
+            best = None
+            for t_ in (0.0, L.length):
+                for j in tree.query(L.interpolate(t_).buffer(1.0), predicate="intersects"):
+                    if j == k or j not in fixed or cands[j]["stair"]:
+                        continue
+                    if best is None or cands[j]["rank"] > cands[best]["rank"]:
+                        best = j
+            if best is not None:
+                codes[k] = codes[best]
+                fixed.add(k)
+    for k in loose:
+        if k not in fixed:
+            codes[k] = streets.ASPHALT
+    return codes
+
+
 def bake(s, st, ground):
     """The paved ground as a mesh, and the ground fitted under it. `s` the fabric bake's shape, `st` streets.grade's
     dict, `ground` the seated heights (h x w, metres). Returns (fitted ground, stats)."""
     ways, info, d_house = st["ways"], st["info"], st["d_house"]
     street = st["street"]
     log = s.log
-    # ---- the streets that are built: levelled ramps and squares in the town (never a stair: lane-stairs.ts builds those;
-    # never a bridge, a tunnel, a raised way, the summit's own, or a path of bare earth: those keep the ground's)
-    geoms, ranks, codes, trims, cut_out = [], [], [], [], []
+    # ---- the streets that are built: levelled ramps and squares in the town, and a stair's ground between its flights
+    # (never its flights: lane-stairs.ts builds those; never a bridge, a tunnel, a raised way, the summit's own, or a
+    # path of bare earth out among the meadows: those keep the ground's)
+    import os
+    why = {} if os.environ.get("STREET_MESH_WAYS") else None
+    def say(i, r):
+        if why is not None:
+            why[i] = r
+    runs_fp = _stair_runs(s)
+    cands, pre_cut = [], []
     for i, wy in enumerate(ways):
         inf = info.get(i)
         if not wy["drawn"] or wy["held"] or inf is None:
+            say(i, "not drawn" if not wy["drawn"] else "held" if wy["held"] else "no cells")
             continue
         xy = _map(s, wy["p"])
-        if inf["kind"] == "stair":
-            if len(xy) >= 2:
-                cut_out.append(LineString(xy).buffer(max(wy["lw"], 1.2) / 2, cap_style="flat"))
-            continue
-        if not wy["area"] and not inf.get("in_town", True):
-            continue
         code = streets._code(s, wy, d_house)
-        if code == streets.EARTH:
+        stair_way = inf["kind"] == "stair"
+        if not stair_way and not wy["area"] and not inf.get("in_town", True):
+            say(i, "out of town")
             continue
-        if float(np.median(_bilinear(ground, s, xy[:, 0], xy[:, 1]))) > TOP_Y:
+        near_house = float(np.median(_bilinear(d_house, s, xy[:, 0], xy[:, 1]))) * s.cell < EARTH_TOWN_M
+        if (code == streets.EARTH and not (COHESIVE and near_house)) or float(np.median(_bilinear(ground, s, xy[:, 0], xy[:, 1]))) > TOP_Y:
+            say(i, "earth" if code == streets.EARTH else "summit")
+            if stair_way and len(xy) >= 2:
+                pre_cut.append(LineString(xy).buffer(max(wy["lw"], 1.2) / 2, cap_style="flat"))
+            continue
+        if len(xy) < 2 and not wy["area"]:
+            continue
+        cands.append(dict(i=i, wy=wy, xy=xy, code=code, stair=stair_way, rank=streets.RANK[wy["cls"]] + (10 if wy["area"] else 0)))
+    # (his review of the branch, H10: a way whose end runs into a tunnel or a gallery that is not drawn led nowhere, a
+    # strip of paving ending in the grass: cut back to its last junction with a street that is built)
+    dead = _dead_ends(s, ways, cands)
+    codes_c = _cohesive(s, cands, d_house) if COHESIVE else [c["code"] for c in cands]
+    geoms, ranks, codes, trims, cut_out = [], [], [], [], list(pre_cut)
+    unpaint = []
+    for c, code in zip(cands, codes_c):
+        wy, xy, i = c["wy"], c["xy"], c["i"]
+        if not wy["area"]:
+            unpaint.append(LineString(xy).buffer(wy["lw"] / 2 + UNPAINT_M, cap_style="round"))
+        if i in dead and dead[i] is None:
+            say(i, "dead end, left out")
             continue
         if wy["area"]:
             g = shapely.make_valid(Polygon(xy))
-        elif len(xy) >= 2:
-            g = LineString(xy).buffer(wy["lw"] / 2, cap_style="flat", join_style="round", quad_segs=4)
         else:
-            continue
+            line = dead.get(i) or LineString(xy)
+            g = line.buffer(wy["lw"] / 2, cap_style="flat", join_style="round", quad_segs=4)
+        if c["stair"]:
+            # (its flights are lane-stairs.ts's treads: the paving takes the ground between and beside them)
+            fp = runs_fp.get(wy.get("id"))
+            if fp is None or not STAIR_GAPS:
+                cut_out.append(g)
+                say(i, "stair")
+                continue
+            cut_out.append(fp)
+            g = g.difference(fp.buffer(0.02))
+            # (a stair's landings are grey setts in rows, the Commons photographs of the old town's stairs)
+            code = streets.ASPHALT if wy["tags"].get("surface") in ("asphalt", "paved") else streets.SETTS
         if g.is_empty:
             continue
+        say(i, f"mesh code {code} ({info[i]['kind']}){' trimmed' if i in dead else ''}")
         mid = wy["p"][len(wy["p"]) // 2]
         geoms.append(g)
-        ranks.append(streets.RANK[wy["cls"]] + (10 if wy["area"] else 0))
+        ranks.append(c["rank"] - (20 if c["stair"] else 0))
         codes.append(streets.SETTS if wy["area"] else code)
         trims.append(1 if (code == streets.ASPHALT and streets._old_town(s, *mid)) else 0)
     for pl, _ in st.get("drives", []):
@@ -253,9 +434,25 @@ def bake(s, st, ground):
     paved = shapely.union_all([raw.intersection(core_ok), *keep])
     log(f"street mesh: {before - paved.area:.0f} m2 left off: a street's own ground more than {CORE_CUT_M} m over or "
         f"{CORE_DROP_M} m under its level, the fill's more than {FILL_CUT_M} m over or {FILL_DZ_M} m under")
-    for cut in (houses, water, shapely.union_all(cut_out) if cut_out else None, spot):
-        if cut is not None and not cut.is_empty:
-            paved = paved.difference(cut)
+    # (a hole in the paving under HOLE_M2 that no house, lake, stair or spot makes is paved over: a fork's sliver of
+    # lawn between two ways' buffers read as a green lozenge in the road, his H1 and H2 views)
+    cuts = [c for c in (houses, water, shapely.union_all(cut_out) if cut_out else None, spot) if c is not None and not c.is_empty]
+    allcut = shapely.union_all(cuts) if cuts else shapely.Polygon()
+    filled = 0
+    out_ = []
+    for pg in _polys(paved):
+        keep_h = []
+        for h_ in pg.interiors:
+            hp_ = Polygon(h_)
+            if hp_.area < HOLE_M2 and not hp_.intersects(allcut):
+                filled += 1
+            else:
+                keep_h.append(h_)
+        out_.append(Polygon(pg.exterior, keep_h))
+    paved = shapely.union_all(out_) if out_ else paved
+    log(f"street mesh: {filled} small holes in the paving paved over")
+    for cut in cuts:
+        paved = paved.difference(cut)
     # (no slivers; the edge drawn to SIMPLIFY_M; no crumbs)
     paved = paved.buffer(-SLIVER_M / 2, join_style="mitre").buffer(SLIVER_M / 2, join_style="mitre").intersection(paved)
     paved = shapely.make_valid(paved.simplify(SIMPLIFY_M))
@@ -263,54 +460,108 @@ def bake(s, st, ground):
     # so the island finds the outside of each edge without asking)
     # (no pad of paving on its own: a piece under PAD_M2 left off, a drive or a fill cut off from its street when the
     # street moved off a house; the proxy's walk of Nov 7, "raised cobbled pads on the lawn")
-    parts = [shapely.orient_polygons(p) for p in _polys(paved) if p.area >= PAD_M2]
+    # (a piece between two of a stair's flights is the stair's own landing: kept whatever its size)
+    flights = shapely.union_all(cut_out).buffer(0.6) if cut_out else None
+    parts = [shapely.orient_polygons(p) for p in _polys(paved) if p.area >= PAD_M2 or (STAIR_GAPS and flights is not None and p.intersects(flights) and p.area >= 1.0)]
     paved = shapely.union_all(parts)
     area = paved.area
-    import os
+    if why is not None:
+        rows = []
+        for i, wy in enumerate(ways):
+            xy = _map(s, wy["p"]) if len(wy["p"]) else np.zeros((0, 2))
+            rows.append({"i": i, "id": wy.get("id"), "cls": wy["cls"], "name": wy["tags"].get("name"),
+                         "surface": wy["tags"].get("surface"), "area": wy["area"], "lw": wy["lw"],
+                         "kind": (info.get(i) or {}).get("kind"), "why": why.get(i, "?"),
+                         "xy": np.round(xy, 1).tolist()})
+        json.dump(rows, open(os.environ["STREET_MESH_WAYS"], "w"))
     if os.environ.get("STREET_MESH_DEBUG"):
         import pickle
         pickle.dump({"raw": raw, "core_ok": core_ok, "paved": paved, "houses": houses, "fill": fill, "keep": keep},
                     open(os.environ["STREET_MESH_DEBUG"], "wb"))
     log(f"street mesh: {len(geoms)} streets, squares and drives; {area:.0f} m2 paved ({fill.difference(raw).area:.0f} m2 of it filled to "
         f"the walls), {len(parts)} pieces")
-    # ---- the surface: the paved ground cut by the 1 m lattice, each cell's piece triangulated
-    tris = []
+    # ---- each paving's ground (THE MATERIALS, ONE A STREET): the paving split into one region per kind, a street's
+    # ground its own where it is the highest street over it, the fill to the walls the region it shares most edge with;
+    # each region triangulated on its own, so no triangle blends two pavings and their joint is a line
+    kind_g = [KIND.get(int(c), 2) for c in codes]
+    gtree = STRtree(geoms)
+    order = sorted(range(len(geoms)), key=lambda j: -ranks[j])
+    pos_ = {j: r for r, j in enumerate(order)}
+    reg = {}
+    for j in order:
+        hi = [k for k in gtree.query(geoms[j], predicate="intersects") if pos_[k] < pos_[j]]
+        g = geoms[j].difference(shapely.union_all([geoms[k] for k in hi])) if hi else geoms[j]
+        reg.setdefault(kind_g[j], []).append(g)
+    reg = {k: shapely.union_all(v).intersection(paved) for k, v in reg.items()}
+    rest = paved.difference(shapely.union_all(list(reg.values())))
+    add = {k: [] for k in reg}
+    for lp in _polys(rest):
+        if lp.area < 1e-4:
+            continue
+        sh = {k: lp.buffer(0.05).intersection(r).area for k, r in reg.items()}
+        k = max(sh, key=sh.get) if max(sh.values()) > 0 else kind_g[int(np.atleast_1d(gtree.query_nearest(lp.representative_point()))[0])]
+        add[k].append(lp)
+    reg = {k: shapely.make_valid(shapely.union_all([r, *add[k]])) for k, r in reg.items()}
+    # (a crumb of one paving inside another, under 3 m2, joins the paving round it)
+    for k in list(reg):
+        for pc in _polys(reg[k]):
+            if pc.area >= 3.0:
+                continue
+            sh = {k2: pc.buffer(0.05).intersection(r).area for k2, r in reg.items() if k2 != k}
+            if sh and max(sh.values()) > 0:
+                k2 = max(sh, key=sh.get)
+                reg[k] = reg[k].difference(pc)
+                reg[k2] = shapely.union_all([reg[k2], pc])
+    reg = {k: r for k, r in reg.items() if not r.is_empty}
+    log("street mesh: pavings " + ", ".join(f"{['setts', 'slabs', 'asphalt', 'gravel', 'earth'][k]} {r.area:.0f} m2" for k, r in sorted(reg.items())))
+    # ---- the surface: each paving cut by the 1 m lattice, each cell's piece triangulated
+    tris, tri_k = [], []
     lat_inside = []
     x0, y0, x1, y1 = paved.bounds
-    tree = STRtree(parts)
     shapely.prepare(paved)
     ts = int(TILE_M)
+    rtree = {k: STRtree(_polys(r)) for k, r in reg.items()}
+    rparts = {k: _polys(r) for k, r in reg.items()}
     for te in np.arange(math.floor((x0 - s.e0) / TILE_M) * TILE_M + s.e0, x1, TILE_M):
         for tn in np.arange(math.floor((y0 - s.n0) / TILE_M) * TILE_M + s.n0, y1, TILE_M):
             tb = shapely.box(te, tn, te + TILE_M, tn + TILE_M)
-            hit = tree.query(tb, predicate="intersects")
-            if not len(hit):
-                continue
-            piece = shapely.union_all([parts[k] for k in hit]).intersection(tb)
-            if piece.is_empty:
-                continue
-            shapely.prepare(piece)
             ee, nn = np.meshgrid(te + np.arange(ts), tn + np.arange(ts), indexing="ij")
             ee, nn = ee.ravel(), nn.ravel()
-            cells = shapely.box(ee, nn, ee + 1, nn + 1)
-            full = shapely.contains(piece, cells)
-            part = shapely.intersects(piece, cells) & ~full
-            # (a full cell: two triangles, split along the diagonal whose ends differ least)
-            fe, fn = ee[full], nn[full]
-            if len(fe):
-                A = np.stack([fe, fn], -1); B = A + [1, 0]; C = A + [0, 1]; E = A + [1, 1]
-                ae = np.abs(hz(A[:, 0], A[:, 1]) - hz(E[:, 0], E[:, 1])) < np.abs(hz(B[:, 0], B[:, 1]) - hz(C[:, 0], C[:, 1]))
-                t1 = np.where(ae[:, None, None], np.stack([A, B, E], 1), np.stack([A, B, C], 1))
-                t2 = np.where(ae[:, None, None], np.stack([A, E, C], 1), np.stack([B, E, C], 1))
-                tris += [t1, t2]
-            if part.any():
-                pcs = shapely.intersection(cells[part], piece)
-                for g in shapely.get_parts(shapely.constrained_delaunay_triangles(pcs)):
-                    for t in shapely.get_parts(g):
-                        if t.geom_type != "Polygon" or t.area < 1e-5:
-                            continue
-                        c = np.asarray(t.exterior.coords)[:3]
-                        tris.append(c[None])
+            cells = None
+            any_hit = False
+            for kk, tr in rtree.items():
+                hit = tr.query(tb, predicate="intersects")
+                if not len(hit):
+                    continue
+                piece = shapely.union_all([rparts[kk][q] for q in hit]).intersection(tb)
+                if piece.is_empty:
+                    continue
+                any_hit = True
+                shapely.prepare(piece)
+                if cells is None:
+                    cells = shapely.box(ee, nn, ee + 1, nn + 1)
+                full = shapely.contains(piece, cells)
+                part = shapely.intersects(piece, cells) & ~full
+                # (a full cell: two triangles, split along the diagonal whose ends differ least)
+                fe, fn = ee[full], nn[full]
+                if len(fe):
+                    A = np.stack([fe, fn], -1); B = A + [1, 0]; C = A + [0, 1]; E = A + [1, 1]
+                    ae = np.abs(hz(A[:, 0], A[:, 1]) - hz(E[:, 0], E[:, 1])) < np.abs(hz(B[:, 0], B[:, 1]) - hz(C[:, 0], C[:, 1]))
+                    t1 = np.where(ae[:, None, None], np.stack([A, B, E], 1), np.stack([A, B, C], 1))
+                    t2 = np.where(ae[:, None, None], np.stack([A, E, C], 1), np.stack([B, E, C], 1))
+                    tris += [t1, t2]
+                    tri_k += [np.full(len(fe), kk), np.full(len(fe), kk)]
+                if part.any():
+                    pcs = shapely.intersection(cells[part], piece)
+                    for g in shapely.get_parts(shapely.constrained_delaunay_triangles(pcs)):
+                        for t in shapely.get_parts(g):
+                            if t.geom_type != "Polygon" or t.area < 1e-5:
+                                continue
+                            c = np.asarray(t.exterior.coords)[:3]
+                            tris.append(c[None])
+                            tri_k.append(np.array([kk]))
+            if not any_hit:
+                continue
             # the lattice points under the street (for the fitting below)
             le, ln = np.meshgrid(te + np.arange(ts + 1), tn + np.arange(ts + 1), indexing="ij")
             le, ln = le.ravel(), ln.ravel()
@@ -319,30 +570,78 @@ def bake(s, st, ground):
             k = shapely.contains_xy(paved, le, ln)
             lat_inside.append(np.stack([le[k], ln[k]], -1))
     T = np.concatenate(tris, 0)                       # (t, 3, 2) map metres
-    key = np.round(T.reshape(-1, 2) * 1024).astype(np.int64)
+    TK = np.concatenate(tri_k, 0).astype(np.int64)
+    # (a triangle whose corners all lie on an edge or a joint, across a narrow lane's cell, read its gutter or joint
+    # band as wholly setts, a row of teeth along the lane: such triangles are split at their middle, twice over, so the
+    # bands' distance is read where it is; his H8b view)
+    def _segtree(lines):
+        sg = []
+        for ln_ in lines:
+            c = np.asarray(ln_.coords)
+            sg += [LineString(c[j:j + 2]) for j in range(len(c) - 1)]
+        return STRtree(sg) if sg else None
+    btree = _segtree([r for pg in parts for r in [pg.exterior, *pg.interiors]])
+    jl0 = [shapely.boundary(r) for r in reg.values()]
+    jgeom = shapely.union_all(jl0).difference(paved.boundary.buffer(0.05)) if len(jl0) > 1 else shapely.LineString()
+    jtree = _segtree([g for g in shapely.get_parts(jgeom) if g.geom_type == "LineString"]) if not jgeom.is_empty else None
+    def _dist(tr, P):
+        return tr.query_nearest(shapely.points(P), return_distance=True, all_matches=False)[1] if tr is not None else np.full(len(P), 9.0)
+    split = 0
+    for _ in range(2):
+        C = T.mean(1)
+        bad = np.zeros(len(T), bool)
+        for tr in (btree, jtree):
+            if tr is None:
+                continue
+            dv = _dist(tr, T.reshape(-1, 2)).reshape(-1, 3)
+            dc = _dist(tr, C)
+            bad |= (np.abs(dc - dv.mean(1)) > 0.1) & (np.minimum(dc, dv.mean(1)) < 0.7)
+        if not bad.any():
+            break
+        Tb, Cb = T[bad], C[bad]
+        new = np.concatenate([np.stack([Tb[:, 0], Tb[:, 1], Cb], 1), np.stack([Tb[:, 1], Tb[:, 2], Cb], 1), np.stack([Tb[:, 2], Tb[:, 0], Cb], 1)])
+        T = np.concatenate([T[~bad], new])
+        TK = np.concatenate([TK[~bad], np.tile(TK[bad], 3)])
+        split += int(bad.sum())
+    log(f"street mesh: {split} triangles split where the bands' distance needed it")
+    # (a vertex is shared only within its own paving: at a joint each side has its own)
+    key = np.concatenate([np.round(T.reshape(-1, 2) * 1024).astype(np.int64), np.repeat(TK, 3)[:, None]], -1)
     uniq, inv = np.unique(key, axis=0, return_inverse=True)
-    V = uniq.astype(np.float64) / 1024
+    inv = inv.reshape(-1)
+    V = uniq[:, :2].astype(np.float64) / 1024
+    kind = uniq[:, 2].astype(np.uint8)
     I = inv.reshape(-1, 3).astype(np.uint32)
     # (no degenerate triangles left by the merge)
     ok = (I[:, 0] != I[:, 1]) & (I[:, 1] != I[:, 2]) & (I[:, 0] != I[:, 2])
     I = I[ok]
     Y = hz(V[:, 0], V[:, 1])
-    # ---- each vertex's paving: the highest street over it, else the nearest
-    gtree = STRtree(geoms)
     pts = shapely.points(V)
+    # ---- each vertex's trim (an old-town lane's asphalt with its gutter): the highest street over it, else the nearest
     pi, gi = gtree.query(pts, predicate="intersects")
     rank = np.array(ranks)
     best = np.full(len(V), -1)
-    best_r = np.full(len(V), -999)
-    order = np.argsort(rank[gi], kind="stable")
-    for a, b in zip(pi[order], gi[order]):
-        best[a] = b
+    order_ = np.argsort(rank[gi], kind="stable")
+    for a_, b_ in zip(pi[order_], gi[order_]):
+        best[a_] = b_
     miss = best < 0
     if miss.any():
         best[miss] = gtree.query_nearest(pts[miss], all_matches=False)[1]
-    code = np.array(codes)[best]
-    kind = np.array([KIND.get(int(c), 2) for c in code], np.uint8)
     trim = np.array(trims, np.uint8)[best]
+    # ---- each vertex's distance to a joint between two pavings (street-mesh.ts: a band of setts on the asphalt's side)
+    jl = [shapely.boundary(r) for r in reg.values()]
+    joints = shapely.union_all(jl).difference(paved.boundary.buffer(0.05)) if len(jl) > 1 else shapely.LineString()
+    if not joints.is_empty:
+        jsegs = []
+        for ln_ in shapely.get_parts(joints):
+            if ln_.geom_type != "LineString":
+                continue
+            c = np.asarray(ln_.coords)
+            jsegs += [LineString(c[j:j + 2]) for j in range(len(c) - 1)]
+        _, jd = STRtree(jsegs).query_nearest(pts, return_distance=True, all_matches=False)
+        joint = np.clip(np.round(jd * 100), 0, 255).astype(np.uint8)
+        log(f"street mesh: {joints.length:.0f} m of joints between pavings")
+    else:
+        joint = np.full(len(V), 255, np.uint8)
     # ---- each vertex's distance to the edge (for the gutters and the kerbs' wear)
     segs = []
     rings = []
@@ -438,6 +737,25 @@ def bake(s, st, ground):
         k = fall & (new < G[rr, cc])
         G[rr[k], cc[k]] = new[k]
         band[rr[k], cc[k]] = True
+    # (THE VERGE: a bank rising no more than VERGE_MAX_M by the edge eased down to it, so the street's side there is a
+    # kerb in the grass, not a low retaining wall with its coping; never under a house or at its wall)
+    verged = 0
+    if VERGE_M > 0:
+        rise = np.where(inside | (s.built > 0), 0.0, G - Hs).astype(np.float32)
+        rmax = cv2.dilate(rise, np.ones((5, 5), np.uint8))
+        ring2 = (cv2.dilate(inside.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0) & ~inside
+        rr, cc = np.nonzero(ring2 & (s.built == 0) & (G >= 0.05) & (d_house * s.cell > 1.0) & (rise > 0.03) & (rmax <= VERGE_MAX_M))
+        if len(rr):
+            _, dd = stree.query_nearest(shapely.points(np.stack([s.e0 + rr * s.cell, s.n0 + cc * s.cell], -1)), return_distance=True, all_matches=False)
+            k = dd < VERGE_M
+            rr, cc, dd = rr[k], cc[k], dd[k]
+            u = np.clip((dd - 0.15) / (VERGE_M - 0.15), 0, 1)
+            ys = Hs[rr, cc] + 0.02
+            new = ys + (G[rr, cc] - ys) * (u * u * (3 - 2 * u))
+            k = new < G[rr, cc]
+            G[rr[k], cc[k]] = new[k]
+            verged = int(k.sum())
+    log(f"street mesh: a low bank eased down to the street's edge (a kerb, not a wall) on {verged} lattice points")
     moved = ground - G
     log(f"street mesh: the bank pulled down to its own level at the foot of a falling edge on {int(band.sum())} lattice points")
     log(f"street mesh: {len(V)} vertices, {len(I)} triangles, {len(rings)} rings ({sum(len(r) for r in rings)} points); "
@@ -535,10 +853,25 @@ def bake(s, st, ground):
         "says": f"runs of [east, north, y (the street's surface)] {RAIL_IN_M} m in from the paving's edge where the ground "
                 f"falls more than {RAIL_DROP_M} m within {RAIL_OUT_M} m of it", "runs": rails}, indent=0) + "\n")
     log(f"street mesh: {len(rails)} railing runs, {sum(float(np.hypot(*np.diff(np.array(r)[:, :2], axis=0).T).sum()) for r in rails):.0f} m")
+    # ---- where the ground paints no street (cut.ts): every way the mesh decided, and the stairs' flights
+    up = np.zeros((s.h, s.w), np.uint8)
+    for pg in _polys(shapely.union_all(unpaint + cut_out)):
+        def px_(c):
+            c = np.asarray(c)
+            return np.round(np.stack([(c[:, 1] - s.n0) / s.cell, (c[:, 0] - s.e0) / s.cell], -1) * 16).astype(np.int32)
+        cv2.fillPoly(up, [px_(pg.exterior.coords)], 255, shift=4)
+        for hole in pg.interiors:
+            cv2.fillPoly(up, [px_(hole.coords)], 0, shift=4)
+    cv2.imwrite(str(s.d / "unpaint.png"), up)
+    s.meta.setdefault("layers", {})["unpaint.png"] = (
+        "8-bit, same grid: 255 where the ground paints no street or paved forecourt while the streets' own mesh is drawn "
+        f"(every way the mesh built, cut back or left out, {UNPAINT_M} m round; the stairs' flights; "
+        "pipeline/island_high_places_street_mesh.py)")
+    log(f"street mesh: the ground paints no street on {int((up > 0).sum())} m2")
     # ---- the files
     pos = np.concatenate([V, Y[:, None]], -1).astype(np.float32)
     blobs = [("position", pos), ("ring", RG), ("index", I.astype(np.uint32)), ("ring_offset", np.array(offsets, np.uint32)),
-             ("kind", kind), ("trim", trim), ("edge", edge)]
+             ("kind", kind), ("trim", trim), ("edge", edge), ("joint", joint)]
     head, off, out = {}, 0, []
     for name, a in blobs:
         b = np.ascontiguousarray(a).tobytes()
@@ -555,7 +888,8 @@ def bake(s, st, ground):
         "says": "the town's paved ground as a mesh, map metres (east, north, y over the lake): position (v, 3) float32, "
                 "index (t, 3) uint32, kind (v) uint8 (0 setts, 1 slabs, 2 asphalt, 3 gravel, 4 earth), trim (v) uint8 "
                 "(1 an old-town lane's asphalt with a sett gutter along its edge), edge (v) uint8 (cm to the paving's "
-                "edge, 255 at most); ring (p, 4) float32 east, north, y, 1 against a house (each ring closed, the paving on its left); ring_offset "
+                "edge, 255 at most), joint (v) uint8 (cm to a joint between two pavings, 255 at most; each paving's triangles "
+                "have their own vertices); ring (p, 4) float32 east, north, y, 1 against a house (each ring closed, the paving on its left); ring_offset "
                 "(r + 1) uint32",
         "spot": {"at": list(streets.SPOT), "m": SPOT_M}, "sink_m": SINK_M,
         "vertices": int(len(V)), "triangles": int(len(I)), "rings": len(rings), "area_m2": round(area, 1),
@@ -578,6 +912,10 @@ FUNI_SIDE_M = 1.2
 #: the corridor across the axis (metres east of the way up): the stair's west edge to the east rail's girder, and the
 #: loop's tracks; plus a hand each side
 FUNI_C = (-2.25, 0.95)
+#: the cut runs up to here (plan metres): through the top station's portal (bergstation.ts ST.s0 449.6) to the end of
+#: its lower hall (ST.s1 467), where the cars stop; it stopped 22 m short of the line's end, and the deck went into the
+#: earth as it entered the station (his review of the branch, H12)
+FUNI_TOP_S = 467.0
 
 
 def _funicular_table():
@@ -618,7 +956,7 @@ def funicular_cut(s, G):
     sv = de * UA[0] + dn * UA[1]
     cv = de * UR[0] + dn * UR[1]
     # (the stations' own ends left to their builders: the valley station's floor and the top station's plaza)
-    on = (sv > 20) & (sv < line["plan"] - 22)
+    on = (sv > 20) & (sv < FUNI_TOP_S)
     lo_c = FUNI_C[0] - loop_off(sv)
     hi_c = FUNI_C[1] + loop_off(sv)
     out = np.maximum(lo_c - cv, cv - hi_c)          # metres outside the corridor (negative inside)

@@ -13,6 +13,8 @@ export interface StreetMeshData {
   trim: Uint8Array;
   /** cm to the paving's edge */
   edge: Uint8Array;
+  /** cm to a joint between two pavings (255 none near; all 255 when the bake wrote none) */
+  joint: Uint8Array;
   /** east, north, y, against a house; each ring closed, the paving on its left */
   ring: Float32Array;
   ringOffset: Uint32Array;
@@ -33,6 +35,7 @@ export async function loadStreetMesh(dir: string, layers: string[], q: URLSearch
     const u8 = (k: string) => new Uint8Array(bin, A[k].offset, A[k].bytes);
     return {
       position: f32('position'), index: u32('index'), kind: u8('kind'), trim: u8('trim'), edge: u8('edge'),
+      joint: A.joint ? u8('joint') : new Uint8Array(A.position.bytes / 12).fill(255),
       ring: f32('ring'), ringOffset: u32('ring_offset'), spot: doc.spot,
     };
   } catch {

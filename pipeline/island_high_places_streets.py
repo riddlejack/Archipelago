@@ -28,8 +28,9 @@ SUMMIT_HELD = True
 HELD_IDS = {1565420337}
 _SUMMIT = lane_stairs._summit_ways()
 #: ways under the ground with no tag that says so: the two parking aisles on the Hallstatt tunnel's line over the old
-#: town (built on the surface, a slab hanging over the slope; the proxy's walk of Nov 7)
-UNDER_IDS = {1067733503, 1080947732}
+#: town (built on the surface, a slab hanging over the slope; the proxy's walk of Nov 7), and the third aisle beside them
+#: (his review of the branch, H10: an asphalt slab in the grass above the old town, leading nowhere)
+UNDER_IDS = {1067733503, 1080947732, 1080947733}
 
 #: the ways that are streets (OSM highway); everything else in reach (platforms, proposed ways) is left alone
 CLASSES = ("secondary", "tertiary", "primary", "unclassified", "residential", "living_street", "pedestrian", "service",
@@ -379,6 +380,8 @@ def _paving(s, ways, street, owner, drives, d_house):
 # the fabric bake draws ground that steep as masonry), not a ramp.
 #: metres between the profile's samples along a way
 DS = 0.5
+#: a steep paved track or path is levelled as a ramp, not in flights (lane_stairs._ramp); False: flights, as before
+RAMP_PAVED = True
 #: the profile along a way: a running median over MEDIAN_M, then a Gaussian of SMOOTH_M
 MEDIAN_M = 5.0
 SMOOTH_M = 3.0
@@ -514,7 +517,11 @@ def level(s, ways, street, owner, RANK, log, d_house=None):
         kind = "ramp"
         nsteps = 0
         in_town = d_house is None or float(np.median(d_house[np.clip(np.round(pts[:, 1]).astype(int), 0, h - 1), np.clip(np.round(pts[:, 0]).astype(int), 0, w - 1)])) < TOWN_M[0]
-        if in_town and (wy["cls"] == "steps" or (p90 > STAIR_GRADE and wy["cls"] in ("footway", "path", "track", "pedestrian"))):
+        # (a steep track or path that is paved stays a ramp: lane-stairs builds no treads on it, and as a stair's profile
+        # it was cut out of the street mesh and left painted, the Dr.-Friedrich-Morton-Weg between its houses; his
+        # review of the branch, H11)
+        if in_town and (wy["cls"] == "steps" or (p90 > STAIR_GRADE and wy["cls"] in ("footway", "path", "track", "pedestrian")
+                                                 and not (RAMP_PAVED and lane_stairs._ramp(wy)))):
             z, nsteps = _stair(z, u, wy["tags"].get("step_count"))
             kind = "stair" if nsteps else "ramp*"
         # junctions: where this way's centreline runs in a higher way's surface, it takes that way's level there
