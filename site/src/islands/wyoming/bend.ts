@@ -72,7 +72,7 @@ import { setRabbitFar } from './sage/far';
 import { latticeGround } from './sage/lattice-ground';
 import { Terrain, loadSheets, type Coarse, type Derived, type Fine, type Sheets } from './sheets';
 import { makeHour, type Hour } from './sky';
-import { loadHisSky, type HisSky } from './his-sky';
+import { HIGH_AB, loadHisSky, type HisSky } from './his-sky';
 import { makeBendSky, makeValley, valleyStops, type Valley } from './valley';
 import { FAR_HAND, FAR_HAND_KEEP, FAR_HAND_PX, KIND_DETAIL, TREE_PASS_LIFT, TRUNK_FLOOR, createTrees, warmTrees, type Trees } from './trees';
 import { setFlora as setTreeFlora } from './trees/materials';
@@ -1480,6 +1480,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         timings,
         /** (lab) live on/off of the ground's layers for a same-page A/B (creek.ts GROUND_AB) */
         ab: GROUND_AB,
+        abSky: HIGH_AB,
         load: loadLog,
         info: () => ({
           cut: { bend: true, rect, e0: cut.e0, n0: cut.n0, width: cut.width, depth: cut.depth, baseY, targetY },

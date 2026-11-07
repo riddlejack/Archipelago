@@ -39,7 +39,7 @@ import { highTileData } from './his-sky-tile';
 import { toneInForce } from '../renderer';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const { atan, asin, clamp, dot, float, max, min, mix, smoothstep, sqrt, step, texture, uniform, vec2, vec3, vec4 } = TSL as any;
+const { Fn, If, atan, asin, clamp, dot, float, max, min, mix, smoothstep, sqrt, step, texture, uniform, vec2, vec3, vec4 } = TSL as any;
 type N = any;
 const RAD = Math.PI / 180;
 
@@ -125,6 +125,8 @@ const HIGH_N = 512;
 const HIGH_M = 5200, HIGH_TILE = 4200;
 /** How much of the sky overhead the patches cover (0 none, 1 most of it). */
 const HIGH_COVER = 0.62;
+/** (lab, the frame-time split) 1 the high layer as built, 0 its work skipped: window.__wyoming.abSky */
+export const HIGH_AB = uniform(1);
 async function makeHighTile(): Promise<DataTexture> {
   const n = HIGH_N;
   // off the page's thread (~75 ms at 512 on his Mac); on it if there is no worker
@@ -223,7 +225,20 @@ export async function loadHisSky(base: string, opts: HisSkyOptions = {}): Promis
     // (its top mip: the bearing wraps at north, where a derivative-picked level would draw a seam; it is magnified
     // at any lens the island has, 5.7 texels a degree)
     let out = texture(extTex, vec2(b, float(1).sub(e))).level(0).rgb;
-    if (hi) out = mix(out, hi.colour(d), hi.alpha(d));
+    if (hi) {
+      // (lab: HIGH_AB 0 skips the layer's reads, a branch on a uniform, for a same-page A/B; nodes made fresh here,
+      // not from hiAt's cache, so none is first built inside one branch and read in another)
+      const base = out;
+      out = Fn(() => {
+        const o = vec3(base).toVar('wyHisHigh');
+        If(HIGH_AB.greaterThan(0.5), () => {
+          hiCache.delete(d);
+          o.assign(mix(o, hi.colour(d), hi.alpha(d)));
+          hiCache.delete(d);
+        });
+        return o;
+      })();
+    }
     return vec4(sceneFromShownNode(mix(out, his, inFrame)), 1);
   };
   return {
