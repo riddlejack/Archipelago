@@ -61,7 +61,7 @@ async function load(name: string, cut: Cut, opts: TownOptions): Promise<THREE.Bu
   // each house is seated on its floor by the bake (pipeline/island_high_places_seat.py), which writes the floor it used
   // (seats.json); the storeys are counted from that floor. (Not under `?seat=0`, where the ground is as the streets left
   // it, nor in an inlay without the file: the floor is read off the drawn ground as before.)
-  const seats = cut.inlay && cut.inlay.heights === 'heights.bin'
+  const seats = cut.inlay && cut.inlay.heights === 'heights.bin' && cut.inlay.layers.includes('seats.json')
     ? await fetch(`${cut.inlay.dir}/seats.json`).then((r) => (r.ok ? r.json() : null)).then((d) => (d?.floors ?? null) as Record<string, number> | null).catch(() => null)
     : null;
   const floorAt = cut.inlay?.surface ? (bi: number, first: number, count: number, osm: number) => {

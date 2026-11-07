@@ -255,6 +255,9 @@ def bake(public: Path, log=print):
                     "not surveyed); do not edit by hand.",
         "street": RAIL_STREET, "says": "runs of [east, north, y]: the lane's lake-side edge where the ground falls "
         f"more than {RAIL_DROP_M} m within 1.5 m of it", "runs": rails}, indent=1) + "\n")
+    meta.setdefault("layers", {})["seats.json"] = (
+        "each house's floor, OSM id -> metres over the lake (pipeline/island_high_places_seat.py): town.ts counts its "
+        "storeys from it")
     meta.setdefault("layers", {})["fabric.png"] = (
         "8-bit grey, same grid (pipeline/island_high_places_fabric.py): 0 the mountain's ground; 1-128 the town's "
         f"fabric (within {FABRIC_M:.0f} m of a building or street, fading over {FADE_M:.0f} m): steep ground is a garden bank, "

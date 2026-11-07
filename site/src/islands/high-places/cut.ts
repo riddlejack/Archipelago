@@ -211,6 +211,8 @@ export interface Inlay {
   /** the surface texture's B and A carry the streets' materials (THE STREETS' MATERIALS above): B the kind
    *  (PAVING_KIND), A the paved ground beside the streets' signed distance (metres, negative on it) */
   paving: boolean;
+  /** the files its heights.json lists beside its heights (`layers`): read only those (`?inlay=village` has no seats.json) */
+  layers: string[];
 }
 
 /** The cut an address asks for (`?cut=`) when it names one, else `fallback`, else the default (`village`). */
@@ -473,6 +475,7 @@ export async function loadCut(name: CutName, q = new URLSearchParams(location.se
       drawn: { gw, gh, y, at, fine },
       surface,
       paving,
+      layers: Object.keys((f.doc as { layers?: Record<string, string> }).layers ?? {}),
     };
   }
   const heightAt = (x: number, z: number) => {
