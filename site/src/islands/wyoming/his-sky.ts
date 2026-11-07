@@ -23,8 +23,19 @@
 // his-sky-ext.webp, the upper hemisphere: his frame inside, his sky continued outside (the bake), so at `amount` 1
 // there is no cumulus left anywhere in the sky and no edge at his frame's. ?bendsky=his (not the default; for Jack to
 // compare): his sky on the whole island.
-import { ClampToEdgeWrapping, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, SRGBColorSpace, Texture, Vector3 } from 'three/webgpu';
+//
+// HIS SKY BY DEFAULT, AND CLOUD OVERHEAD (E19, Jack's night review, November 6: "I like the MySky replacement version
+// more. I really do. I think we might need more clouds overhead if you look directly up, but it looks much cooler over
+// the Tetons"). The bend draws his sky by default now (bend.ts; ?bendsky=cumulus the 8 August cumulus as before). The
+// extension's bake carried his sky's blue up to the zenith with no cloud in it, so looking up showed an empty gradient.
+// Over the extension (never over his own pixels) a high layer of his kind of cloud is laid now: altocumulus puffs in
+// patches with a few streaks along the wind, on a plane HIGH_M up, from one small tile made at load (his-sky-tile.ts: a
+// wrapped Worley field and value noise, ~75 ms in a worker), so it costs six texture reads a sky pixel. It comes in over the
+// horizon's bands (none under ~9 degrees, whole from ~25) and its colours are his clouds' (white tops, pale blue-grey
+// bases). ?hisup=0 his sky as baked (no layer); lab ?hisupcover= its cover (0 to 1, default HIGH_COVER).
+import { ClampToEdgeWrapping, DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RGBAFormat, RepeatWrapping, SRGBColorSpace, Texture, UnsignedByteType, Vector3 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
+import { highTileData } from './his-sky-tile';
 import { toneInForce } from '../renderer';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -108,18 +119,95 @@ async function bitmapTexture(url: string, name: string, repeatS: boolean): Promi
   return t;
 }
 
+// ---- THE HIGH LAYER'S TILE (E19): his-sky-tile.ts's fields, made in a worker at load.
+const HIGH_N = 512;
+/** The layer's plane over the bend, metres, and the tile's side on it (puffs ~200 m across, ~3 degrees overhead). */
+const HIGH_M = 5200, HIGH_TILE = 4200;
+/** How much of the sky overhead the patches cover (0 none, 1 most of it). */
+const HIGH_COVER = 0.62;
+async function makeHighTile(): Promise<DataTexture> {
+  const n = HIGH_N;
+  // off the page's thread (~75 ms at 512 on his Mac); on it if there is no worker
+  let d: Uint8Array;
+  try {
+    d = await new Promise<Uint8Array>((res, rej) => {
+      const w = new Worker(new URL('./his-sky.worker.ts', import.meta.url), { type: 'module' });
+      w.onmessage = (e: MessageEvent<Uint8Array>) => { res(e.data); w.terminate(); };
+      w.onerror = (e) => { rej(e); w.terminate(); };
+      w.postMessage(n);
+    });
+  } catch {
+    d = highTileData(n);
+  }
+  const t = new DataTexture(d, n, n, RGBAFormat, UnsignedByteType);
+  t.name = 'wyoming bend his sky (the high layer)';
+  t.colorSpace = NoColorSpace;
+  t.wrapS = t.wrapT = RepeatWrapping;
+  t.magFilter = LinearFilter;
+  t.minFilter = LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 8;
+  t.needsUpdate = true;
+  return t;
+}
+
+export interface HisSkyOptions {
+  /** the extension (his-sky-ext.webp) beyond his frame */
+  ext?: boolean;
+  /** the high layer of cloud over the extension (E19); 0 none */
+  highCover?: number;
+  /** the wind the streaks lie along (east, north) */
+  wind?: [number, number];
+}
+
 /** His sky from `base` (the bend's folder: his-sky.webp, his-sky-ext.webp and his-sky.json). */
-export async function loadHisSky(base: string, ext = true): Promise<HisSky> {
+export async function loadHisSky(base: string, opts: HisSkyOptions = {}): Promise<HisSky> {
+  const ext = opts.ext ?? true;
+  const highCover = ext ? opts.highCover ?? HIGH_COVER : 0;
   if (toneInForce() !== 'aces') console.warn('wyoming his sky: the tone curve is not ACES; his pixels will not come back exactly');
-  const [meta, tex, extTex] = await Promise.all([
+  const [meta, tex, extTex, hiTex] = await Promise.all([
     fetch(`${base}his-sky.json`).then((r) => { if (!r.ok) throw new Error(`his-sky.json: ${r.status}`); return r.json(); }),
     bitmapTexture(`${base}his-sky.webp`, 'wyoming bend his sky (frame)', false),
     ext ? bitmapTexture(`${base}his-sky-ext.webp`, 'wyoming bend his sky (extension)', true) : Promise.resolve(null),
+    highCover > 0 ? makeHighTile() : Promise.resolve(null),
   ]);
   const F = meta.frame as HisSkyFrame;
   const A = axes(F.heading, F.pitch, F.roll);
   const fwd = uniform(new Vector3(...A.fwd)), right = uniform(new Vector3(...A.right)), up = uniform(new Vector3(...A.up));
   const amount = uniform(0);
+  // the high layer (E19): its plane point under a direction, the tile's four fields there, its cover and colour
+  const wv = opts.wind ?? [1, 0];
+  const wl = Math.hypot(wv[0], wv[1]) || 1;
+  const wa = [wv[0] / wl, wv[1] / wl];
+  const hiCache = new WeakMap<object, { a: N; c: N }>();
+  const hiAt = (d: N): { a: N; c: N } => {
+    const hit = hiCache.get(d);
+    if (hit) return hit;
+    const t = hiTex as DataTexture;
+    const P = vec2(d.x, d.y).div(max(d.z, 0.05)).mul(HIGH_M / HIGH_TILE);
+    const f = texture(t, P);
+    const fine = texture(t, P.mul(3.07).add(vec2(0.31, 0.77))).g.mul(0.7).add(texture(t, P.mul(9.41).add(vec2(0.67, 0.19))).g.mul(0.3));
+    const big = texture(t, P.mul(0.29).add(vec2(0.53, 0.11))).b;
+    // the streaks: the tile's A along the wind (u) and across it
+    const S = vec2(dot(P, vec2(wa[0], wa[1])), dot(P, vec2(-wa[1], wa[0]))).mul(0.6);
+    const streak = texture(t, S).a;
+    // patches: the big cover (B, at 0.29 of the tile) and the tile's own, so the puffs come in groups with blue between
+    // (and more of them straight up, where Jack looked: the bend's zenith is never left an empty blue)
+    const cover = smoothstep(0.4, 0.66, big.mul(0.7).add(f.b.mul(0.3)).add(smoothstep(0.75, 0.98, d.z).mul(0.16))).mul(highCover);
+    const lump = f.r.mul(fine.mul(0.9).add(0.45));
+    const puffs = smoothstep(0, 0.55, lump.sub(float(1).sub(cover).mul(0.85)));
+    // wisps along the wind, broken along their length by the fluff
+    const strands = smoothstep(0.62, 0.9, streak).mul(fine.mul(1.2).sub(0.1)).mul(smoothstep(0.45, 0.62, big)).mul(0.28 * Math.min(1, highCover / HIGH_COVER));
+    const dens = clamp(max(puffs, strands), 0, 1);
+    // none under ~9 degrees over the horizon (the extension's bands are the far sky there), whole from ~30; far off
+    // (low) the puffs are fainter, as his far ones are under the haze
+    const a = dens.mul(smoothstep(0.16, 0.5, d.z)).mul(0.9);
+    const c = mix(vec3(0.6, 0.65, 0.73), vec3(0.93, 0.945, 0.96), sqrt(dens).mul(fine.mul(0.5).add(0.62)).min(1));
+    const r = { a, c };
+    hiCache.set(d, r);
+    return r;
+  };
+  const hi = hiTex ? { alpha: (d: N): N => hiAt(d).a, colour: (d: N): N => hiAt(d).c } : null;
   const at = (d: N): N => {
     const zc = dot(d, fwd);
     const z = max(zc, 0.05);
@@ -134,13 +222,14 @@ export async function loadHisSky(base: string, ext = true): Promise<HisSky> {
     const e = asin(clamp(d.z, 0, 1)).mul(2 / Math.PI);
     // (its top mip: the bearing wraps at north, where a derivative-picked level would draw a seam; it is magnified
     // at any lens the island has, 5.7 texels a degree)
-    const out = texture(extTex, vec2(b, float(1).sub(e))).level(0).rgb;
+    let out = texture(extTex, vec2(b, float(1).sub(e))).level(0).rgb;
+    if (hi) out = mix(out, hi.colour(d), hi.alpha(d));
     return vec4(sceneFromShownNode(mix(out, his, inFrame)), 1);
   };
   return {
     at,
     amount,
     frame: F,
-    dispose: () => { tex.dispose(); extTex?.dispose(); },
+    dispose: () => { tex.dispose(); extTex?.dispose(); hiTex?.dispose(); },
   };
 }

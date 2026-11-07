@@ -429,8 +429,13 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
   // cross-faded in where the island hands over to his photograph (the Enter, below; the room's opening move,
   // _wyoming-room.ts, through __wyoming.hisSky). ?skyfade=0 the plain hand-overs (no his sky at all); ?bendsky=his his
   // sky on the whole island instead of the cumulus (to compare: no cumulus drawn, no cloud shadows)
+  // E19 (Jack's night review, November 6: "I like the MySky replacement version more. I really do"): HIS SKY IS THE
+  // ISLAND'S DEFAULT now, with the high layer over the extension (his-sky.ts). ?bendsky=cumulus the 8 August cumulus as
+  // before (with the hand-overs' cross-fades). The room keeps the cumulus (_wyoming-room.ts sets bendsky=cumulus: its
+  // arrival films were recorded with it). Until the Wyoming intro is recorded again, its film (the cumulus) hands over
+  // to his sky inside the film's own 0.5 s dissolve.
   const skyFade = q.get('skyfade') !== '0';
-  const bendHis = q.get('bendsky') === 'his';
+  const bendHis = q.get('bendsky') !== 'cumulus' && !(q.get('skyfade') === '0' && !q.has('bendsky'));
   let hisSky: HisSky | null = null;
   let hisP: Promise<HisSky | null> | null = null;
   const dome = q.get('dome') !== '0';
@@ -627,7 +632,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       const sheetsP = loadSheets(deps.sheetsBase);
       // his sky's two files fetched beside the sheets (the default only needs it at a hand-over; ?skyfade=0 none)
       if (rays && useCumulus && (skyFade || bendHis)) {
-        hisP = loadHisSky(base).catch((e) => {
+        hisP = loadHisSky(base, { highCover: q.get('hisup') === '0' ? 0 : q.has('hisupcover') ? num('hisupcover', 0.62) : undefined, wind: [bend.wind.at_1608.toward_enu[0], bend.wind.at_1608.toward_enu[1]] }).catch((e) => {
           console.warn('wyoming his sky: not loaded, the hand-overs are plain', e);
           return null;
         });
