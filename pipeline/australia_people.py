@@ -335,16 +335,21 @@ def suit_tile(name, mode, top_uv, diffuse, ao, normal):
         # and the weave: the diffuse's fine luminance (radius 2 against radius 10), faint
         L = lum(rgb)
         weave = np.clip((box_blur(L, 1) + 1e-4) / (box_blur(L, 10) + 1e-4), 0.8, 1.2) ** 0.5
-        mask = raster_mask(size, top_uv) if mode == "top" else np.ones((size, size), dtype=bool)
+        topmask = raster_mask(size, top_uv)
+        mask = topmask if mode == "top" else np.ones((size, size), dtype=bool)
         m = mask & (shade > 0.05)
         mean = float(shade[m].mean()) if m.any() else 1.0
         grey = np.clip(shade / mean * weave, 0, 2)
         # MakeHuman's logo and the trim (printed on the diffuse, embossed on the normal map): where the diffuse's
-        # colour stands off its neighbourhood's, the grey is filled in from round it
+        # colour stands off its neighbourhood's, the grey is filled in from round it. Only over the upper garment's
+        # faces, where the logo is: until November 6 a suit tinted whole ('all', male_casualsuit06, s-m40's chinos)
+        # looked for it over the jeans too, whose fades and seams stand off their neighbourhood everywhere, so most of
+        # the legs were "logo" and filled from the few pixels left, among them the inner legs' dark occlusion: jagged
+        # dark-grey stains down both thighs and in the crotch at 3 m.
         srgb = a[..., :3]
         nb = box_blur(srgb, 18)
         off = np.abs(srgb - nb).max(-1)
-        logo = (box_blur((off > 0.06).astype(np.float32), 5) > 0.02) & mask
+        logo = (box_blur((off > 0.06).astype(np.float32), 5) > 0.02) & mask & topmask
         keep = (~logo & mask).astype(np.float64)
         r = 14
         for _ in range(3):

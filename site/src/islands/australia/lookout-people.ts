@@ -46,6 +46,10 @@
 // it was on main as well). The material reads every map SELF_OFFSET (2 cm) out along the surface's normal
 // (receivedShadowPositionNode, scoped to the figures; the walkers' own map had 2 cm of normal bias for the same
 // stripes, which the material now gives, so its own normal bias is 0). Lab: ?figshadow=old as it was.
+// The chinos (November 6, evening): s-m40's and w-m30's khaki trousers (male_casualsuit06 tinted whole) wore jagged
+// dark-grey stains down both thighs and in the crotch at 3 m, the atlas's fill for MakeHuman's logo run over the
+// jeans' texture (pipeline/australia_people.py suit_tile: now only over the shirt). Lab: ?suitfill=old the old atlas
+// (atlas-suitfill-old.webp).
 //
 // Lab: ?tourists=0 none; ?tourists=still the seven at the rails only; ?tourists=busy two more parties on the routes;
 // ?walkt=<s> moves the walkers' clock on by s seconds (for a still of a moment). window.__lookout.people(): each
@@ -794,7 +798,7 @@ export function buildPeople(ctx: IslandContext, group: Group, deck: Mesh, static
     // two more parties: the loop's walker again, half a period on, and the east walker the other way round its period
     for (const q of walkers.parties.slice(1, 3)) parties.push({ ...q, start: q.start + q.period / 2 });
   }
-  return Promise.all([loadFile(`${BASE}/figures.bin`), new TextureLoader().loadAsync(`${BASE}/atlas.webp`)]).then(([file, atlas]) => {
+  return Promise.all([loadFile(`${BASE}/figures.bin`), new TextureLoader().loadAsync(`${BASE}/${ctx.query.get('suitfill') === 'old' ? 'atlas-suitfill-old' : 'atlas'}.webp`)]).then(([file, atlas]) => {
     atlas.colorSpace = SRGBColorSpace;
     atlas.anisotropy = 8;
     atlas.generateMipmaps = true;
