@@ -105,7 +105,8 @@
 // dissolved by the descent.
 //
 // Switches: ?traffic=off (the cars, parked and moving, and the cyclist), ?people=off, or ?touches=off; ?cars=<n> moving
-// cars (0 to 8); ?cyclist=<s> starts the cyclist that many seconds into his ride, ?lifeAt=<s> puts the life's own clock
+// cars (0 to 8); ?cyclist=<s> starts the cyclist that many seconds into his ride (?ridestop=old his stop as it was
+// until November 6, creeping the last half metre on his planted foot), ?lifeAt=<s> puts the life's own clock
 // (the cars and the strollers) s ahead of the island's (for looking; ?t= holds both); ?carcoat=<k> scales the cars'
 // coat reflection and ?carsat=<k> the share of the sky's colour in it (for looking). At the governor's floor
 // (?floorshed=touches) the moving ones stand down; the parked cars and the standing people stay. window.__capeLife (the
@@ -172,6 +173,11 @@ const RIDE_FROM = 243, RIDE_TO = 1656, RIDER_LINE = 1.9, RIDER_STOP = 3.9;
 /** THE STOP: the speeds (m/s) between which he turns his cranks to the stopped frame's, and between which he puts his
  *  left foot down and the bike leans onto it (life-rider.ts RIDER_STOP, here STOPPED) */
 const STOP_EASE = [3.5, 1.6] as const, STOP_FOOT = [1.6, 0.4] as const;
+/** THE STOP's last metre and a half: from the last speed over STOP_IN m/s he brakes evenly to stand still at RIDE_TO.
+ *  (Until November 6 the road's speed limit for a stop, looked up half a metre ahead, reached 0 half a metre short of
+ *  it, so he crept the last 0.5 m at drive()'s floor of 0.25 m/s, his left foot already down below 0.4 m/s and
+ *  sliding along the road with him; ?ridestop=old.) Now his foot is fully down 6 cm from where he stops. */
+const STOP_IN = 2.0;
 /** the texture's samples: four a second, at most a row's width */
 const TW = 2048, TEX_DT = 0.3;
 /** the step the trips are worked out at, s */
@@ -280,6 +286,10 @@ function roadAt(r: Road, s: number) {
 class Track {
   s: number[] = []; off: number[] = []; th: number[] = []; aux: number[] = []; roll: number[] = []; brake: number[] = []; v: number[] = []; vis: number[] = [];
   get n() { return this.s.length; }
+  /** keep the first n samples */
+  cut(n: number) {
+    for (const a of [this.s, this.off, this.th, this.aux, this.roll, this.brake, this.v, this.vis]) a.length = n;
+  }
   push(s: number, off: number, th: number, aux: number, roll: number, brake: number, v: number, vis = 1) {
     this.s.push(s); this.off.push(off); this.th.push(th); this.aux.push(aux); this.roll.push(roll); this.brake.push(brake); this.v.push(v); this.vis.push(vis);
   }
@@ -372,7 +382,7 @@ function carTrip(r: Road, sigma: number, kturn: { x: number; y: number; th: numb
 }
 
 /** The cyclist's ride: from the top of the hill to where he pulls in, then still. */
-function ride(r: Road) {
+function ride(r: Road, oldStop = false) {
   const at = (k: number, a: Float32Array) => a[Math.min(r.n - 1, Math.max(0, Math.floor(k)))];
   const vmaxAt = (k: number) => {
     const g = at(k, r.grade);
@@ -381,7 +391,7 @@ function ride(r: Road) {
   };
   const T = new Track();
   let crank = 0;
-  drive(r, RIDE_FROM, RIDE_TO, 1.5, true, vmaxAt, 0.5, 2.0, (s, v, a) => {
+  const put = (s: number, v: number, a: number) => {
     const coasting = (at(s, r.grade) < -0.03 && v > 6) || a < -0.3;
     if (!coasting) crank += ((v * SIM_DT) / 6.6) * Math.PI * 2;
     // the last eleven metres: in to the side, slowing
@@ -390,7 +400,20 @@ function ride(r: Road) {
     const th = -Math.atan2(((RIDER_STOP - RIDER_LINE) * 6 * k * (1 - k)) / 11, 1);
     const lean = Math.max(-0.6, Math.min(0.6, Math.atan((v * v * -at(s, r.kappa)) / 9.81)));
     T.push(s, off, th, crank, lean, 0, v);
-  });
+  };
+  drive(r, RIDE_FROM, RIDE_TO, 1.5, true, vmaxAt, 0.5, 2.0, put);
+  if (!oldStop) {
+    // (THE STOP's last metre and a half) from the last sample at STOP_IN m/s or more, an even braking to rest at RIDE_TO
+    let i1 = T.n - 1;
+    while (i1 > 1 && T.v[i1 - 1] < STOP_IN) i1--;
+    const s1 = T.s[i1 - 1], v1 = T.v[i1 - 1], d1 = RIDE_TO - s1;
+    if (d1 > 0.05 && v1 > 0) {
+      const dec = (v1 * v1) / (2 * d1);
+      T.cut(i1);
+      for (let t = SIM_DT; v1 - dec * t > 0; t += SIM_DT) put(s1 + v1 * t - (dec * t * t) / 2, v1 - dec * t, -dec);
+      put(RIDE_TO, 0, 0);
+    }
+  }
   // (THE STOP) as he slows from STOP_EASE[0] to STOP_EASE[1] m/s he turns the cranks (back, if that is nearer: they
   // freewheel) to where his rider's stopped frame has them, the right pedal forward and up, and keeps them there
   let iA = T.n - 1;
@@ -517,7 +540,7 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
   const kturn = threePointTurn();
   const nCars = traffic ? Math.max(0, Math.min(8, Math.round(Number(q.get('cars') ?? 5)))) : 0;
   const NS = Math.min(TW, Math.ceil(CYCLE / TEX_DT));
-  const rideT = traffic ? ride(r) : null;
+  const rideT = traffic ? ride(r, q.get('ridestop') === 'old') : null;
   const rideSecs = rideT ? rideT.n * SIM_DT : 0;
   const rideN = rideT ? Math.min(TW, Math.ceil((rideSecs + 2) / TEX_DT)) : 0;
   const rows = 2 + 2 * (nCars + (rideT ? 1 : 0));
