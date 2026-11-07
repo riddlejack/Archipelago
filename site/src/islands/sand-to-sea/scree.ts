@@ -654,34 +654,39 @@ export function createScree(o: ScreeOptions): Scree {
     return new Float32Array(out);
   };
   const chipFrustum = new THREE.Frustum();
+  /** the tiles last copied in, in order (the buffer is written again only when they change) */
+  let chipKeys = '';
   /** the chips in reach and in view into their buffer, the nearest tiles first; a few missing tiles made a call */
   const updateChips = (e: THREE.Vector3) => {
     const set = sets[2];
-    set.n = 0;
-    if (!CHIPS || !chipGround || !field) return;
+    if (!CHIPS || !chipGround || !field) { set.n = 0; return; }
     const t0c = Math.floor((e.x - CHIP_RING) / CHIP_TILE), t1c = Math.floor((e.x + CHIP_RING) / CHIP_TILE);
     const u0c = Math.floor((e.z - CHIP_RING) / CHIP_TILE), u1c = Math.floor((e.z + CHIP_RING) / CHIP_TILE);
     const near: { key: number; ti: number; tj: number; dist: number }[] = [];
     for (let tj = u0c; tj <= u1c; tj++) for (let ti = t0c; ti <= t1c; ti++) {
       const x0 = ti * CHIP_TILE, z0 = tj * CHIP_TILE;
+      // (each tile a step in its distance, so the order holds while the eye moves within a tile)
       const dx = Math.max(x0 - e.x, 0, e.x - x0 - CHIP_TILE), dz = Math.max(z0 - e.z, 0, e.z - z0 - CHIP_TILE);
       const dist = Math.hypot(dx, dz);
       if (dist > CHIP_RING) continue;
       const cx = x0 + CHIP_TILE / 2, cz = z0 + CHIP_TILE / 2, cy = chipGround(cx, cz);
       let inside = true;
       for (const pl of chipFrustum.planes) if (pl.normal.x * cx + pl.normal.y * cy + pl.normal.z * cz + pl.constant < -(CHIP_TILE + 3)) { inside = false; break; }
-      if (inside) near.push({ key: (ti + 32768) * 65536 + (tj + 32768), ti, tj, dist });
+      if (inside) near.push({ key: (ti + 32768) * 65536 + (tj + 32768), ti, tj, dist: Math.floor(dist / CHIP_TILE) });
     }
-    near.sort((a, b) => a.dist - b.dist);
-    let made = 0;
+    near.sort((a, b) => a.dist - b.dist || a.key - b.key);
+    // (a tile or two made a call, within about two milliseconds: a moving eye must not wait on them)
+    const tm = performance.now();
     chipsPending = 0;
+    const keys = near.map((t) => t.key).join(',');
+    if (keys === chipKeys && near.every((t) => chipTiles.has(t.key))) { set.n = geos[2].instanceCount; return; }
+    set.n = 0;
     for (const t of near) {
       let tile = chipTiles.get(t.key);
       if (!tile) {
-        if (made >= 4) { chipsPending++; continue; }
+        if (performance.now() - tm > 2) { chipsPending++; continue; }
         tile = makeChipTile(t.ti, t.tj);
         chipTiles.set(t.key, tile);
-        made++;
       }
       const c = Math.min(tile.length / STRIDE, CHIP_CAP - set.n);
       if (c <= 0) break;
@@ -699,6 +704,7 @@ export function createScree(o: ScreeOptions): Scree {
       set.buffer.addUpdateRange(0, set.n * STRIDE);
       set.buffer.needsUpdate = true;
     }
+    chipKeys = chipsPending > 0 ? '' : keys;
     if (chipsPending > 0) { last.k = -1; ctx.requestFrame(); }
   };
 
