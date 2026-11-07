@@ -319,12 +319,15 @@ const GRASS_TUFTS = typeof location === 'undefined' || new URLSearchParams(locat
 const GRASS_TUFT_M = [45, 110] as const;
 /** THE APRIL LAWN (the proxy's T2, taken for him by the orchestrator on November 7: "a warmer April green near the eye";
  *  his own photographs of 27 and 28 April 2025 read that way, the town's lawns and the meadows a fresh yellow-green,
- *  where the island's lawns by the eye, in the morning's shade, came out teal): the meadow's albedo within LAWN_M of
- *  the eye warmed by LAWN_WARM (red up, blue down), faded out by the far end, so the island seen whole keeps its tuned
- *  light. `?lawn=old` as before. */
+ *  where the island's lawns by the eye, in the morning's shade, came out teal): within LAWN_M of the eye the meadow's
+ *  lit colour has its red raised toward LAWN_RG of its green (never past it) and its blue cut by LAWN_B, faded out by
+ *  the far end, so the island seen whole keeps its tuned light. After the light, not on the albedo: warmed albedo went
+ *  mustard once the morning sun reached the town (red over green, the proxy's walk 6); the sun's own warmth already
+ *  holds its red near the cap, so a sunlit lawn is left nearly as it was and a shaded one loses its teal.
+ *  `?lawn=old` as before. */
 const LAWN_WARM_ON = typeof location === 'undefined' || new URLSearchParams(location.search).get('lawn') !== 'old';
 const LAWN_M = [60, 160] as const;
-const LAWN_WARM = [1.55, 1.1, 0.55] as const;
+const LAWN_RG = 0.62, LAWN_B = 0.82;
 /** THE BANK'S FACE: its ivy and earth patches fade out between these distances, metres. */
 const FACE_PATCH: [number, number] = [35, 90];
 const BANK_IVY = typeof location !== 'undefined' && new URLSearchParams(location.search).get('bankface') === 'ivy';
@@ -1382,10 +1385,7 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
       .mul(exp(field.r.sub(0.5).mul(0.32).add(blot.r.sub(0.5).mul(0.18))))
       .mul(mix(0.88, 1.07, tuft));
   }, none);
-  const grassNear = LAWN_WARM_ON
-    ? meadow.mul(mix(vec3(1, 1, 1), vec3(LAWN_WARM[0], LAWN_WARM[1], LAWN_WARM[2]), float(1).sub(smoothstep(LAWN_M[0], LAWN_M[1], away))))
-    : meadow;
-  const grass = mix(grassNear, vec3(0.86, 0.9, 0.94), snow);
+  const grass = mix(meadow, vec3(0.86, 0.9, 0.94), snow);
   const floor = srgb(0x3a4424); // under the trees
   // the streets: one grey (as before, and outside the inlay), or with THE STREETS' MATERIALS each its own (paving below)
   const kindK = PAVE && surf ? pin(surf.b) : null;
@@ -1504,7 +1504,11 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   // dawn a cool, muted green. The rest of the ground by the plain rule.
   const grassK = pin(grassShare.mul(float(1).sub(planedK)));
   const plain = layer(grassK.lessThan(1), () => env.shade(albedo, lightN, float(1), p.xz, mix(vec3(1, 1, 1), rockFill, rockAmt)), none);
-  const leafy = layer(grassK.greaterThan(0), () => env.foliage(albedo, lightN, { wrap: 0.5, sheen: 0.025 }), none);
+  const leafyLit = layer(grassK.greaterThan(0), () => env.foliage(albedo, lightN, { wrap: 0.5, sheen: 0.025 }), none);
+  const leafy = LAWN_WARM_ON
+    ? mix(leafyLit, vec3(max(leafyLit.x, min(leafyLit.y.mul(LAWN_RG), leafyLit.x.mul(1.7))), leafyLit.y, leafyLit.z.mul(LAWN_B)),
+      float(1).sub(smoothstep(LAWN_M[0], LAWN_M[1], away)))
+    : leafyLit;
   const inSun = mix(plain, leafy, grassK);
   // (the stand's own leaves in deep shade, not the litter: FLOOR)
   const inShade = layer(shadeUnder.greaterThan(0), () => {

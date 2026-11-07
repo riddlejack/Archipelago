@@ -186,7 +186,10 @@ export function buildBergstation(kit: SteelKit, f: LineFrame): void {
   const hall = (cw: number, ce: number, ph: number, pw: number) => {
     const back = s1 - 0.4, fl = ST.floor + 0.04;
     // the ceiling at the open front's top, over the whole hall
-    quad(W(s0 - 0.5, cw - 0.5, ST.open), W(s0 - 0.5, ce + 0.5, ST.open), W(back, ST.east(back) - 0.3, ST.open), W(back, ST.westLow(back) + 0.3, ST.open), PART.INSIDE_SHEET, C.inCeil, DOWN, RT);
+    // (its back corners just outside the walls, as the front's: inside them, a slot opened between the ceiling and the
+    // west wall toward the back, and the wall's sunlit face above showed through it as two cream spikes, the proxy's
+    // walk 6)
+    quad(W(s0 - 0.5, cw - 0.5, ST.open), W(s0 - 0.5, ce + 0.5, ST.open), W(back, ST.east(back) + 0.05, ST.open), W(back, ST.westLow(back) - 0.05, ST.open), PART.INSIDE_SHEET, C.inCeil, DOWN, RT);
     // the tubes: rows across the hall every 2.4 m
     for (let s = s0 + 0.3; s < back - 0.5; s += 2.4) {
       for (const c of [-4.1, -0.2, 3.2]) {
@@ -261,6 +264,15 @@ export function buildBergstation(kit: SteelKit, f: LineFrame): void {
     for (const [ca, cb, out] of [[ST.westLow(s0 + 1.2) + 0.3, ST.westLow(s1) + 0.3, EAST], [ST.east(s0 + 1.2) - 0.3, ST.east(s1) - 0.3, WEST]] as [number, number, V3][]) {
       if (HALL_OLD) quad(W(s0 + 1.2, ca, railAt(s0 + 1.2) - 0.6), W(s1, cb, railAt(s1) - 0.6), W(s1, cb, lowRoofAt(s1) - 0.2), W(s0 + 1.2, ca, ST.portal.head), PART.DARK, C.dark, out);
       else quad(W(s0 + 1.2, ca, railAt(s0 + 1.2) - 0.6), W(s1, cb, railAt(s1) - 0.6), W(s1, cb, ST.open), W(s0 + 1.2, ca, ST.open), PART.INSIDE, C.inWall, out);
+    }
+    // (and the west lining on forward over the top floor's west end, to the front: the west wall's strips showed there
+    // as two cream spikes against the lit ceiling, the proxy's walk 6)
+    // (flush on the wall, and the gap behind the hall's lining closed where it starts: rays from the track below ran
+    // into that gap at the open front and found the wall's sunlit face)
+    if (!HALL_OLD) {
+      const ca = ST.westLow(s0) + 0.03, cb = ST.westLow(s0 + 1.2) + 0.03, cl = ST.westLow(s0 + 1.2) + 0.3;
+      quad(W(s0 + 0.02, ca, ST.floor - 0.4), W(s0 + 1.2, cb, ST.floor - 0.4), W(s0 + 1.2, cb, ST.open), W(s0 + 0.02, ca, ST.open), PART.INSIDE, C.inWall, EAST);
+      quad(W(s0 + 1.2, cb, railAt(s0 + 1.2) - 0.6), W(s0 + 1.2, cl, railAt(s0 + 1.2) - 0.6), W(s0 + 1.2, cl, ST.open), W(s0 + 1.2, cb, ST.open), PART.INSIDE, C.inWall, SOUTH);
     }
     if (HALL_OLD) quad(W(476, -2.6, 326), W(476, 5.5, 326), W(476, 5.5, 336), W(476, -2.6, 336), PART.DARK, C.dark, SOUTH);
     // the top floor: its slab's edge (and the west part's balcony, out over the pier), the open front back 1.4 m
