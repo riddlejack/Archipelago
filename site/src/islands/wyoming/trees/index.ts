@@ -152,7 +152,11 @@ export interface PassLift {
  *  leaders, a conifer's lower trunk) down to 0.35 px half-width: a few thousand triangles. */
 export const TRUNK_FLOOR = { px: 0.35, k: 14 };
 
-export const TREE_PASS_LIFT: PassLift = { detail: 1.4, triangles: 1.7, keep: 1, whole: 0.8, gone: 0.62 };
+/*  (wyoming-ground-3, November 7, the frame-time split: the lift measured +0.8 ms at the first view, +0.45 over the
+ *  meadow, +1.15 over the grove, the largest of the night's costs; its far belt's keep cost nothing measurable.) Its
+ *  budget is 1.4 now where it was 1.7: the budget is met from the far trees inward, so the grove's near and middle trees
+ *  keep the lift's detail and the far belt gives back the rest. Lab ?treelifttris=1.7 as it landed. */
+export const TREE_PASS_LIFT: PassLift = { detail: 1.4, triangles: 1.4, keep: 1, whole: 0.8, gone: 0.62 };
 
 /** round seven's handover for the bend (TreesOptions.handGrow): a blade drawn 26 to 40 times its size, which at the
  *  bend's first view (2400 device px high) is about 5.6 to 3.6 px a metre, 750 to 1150 m: past the slab's far edge */
