@@ -50,6 +50,9 @@ async function load(name: string, cut: Cut, opts: TownOptions): Promise<THREE.Bu
   const e = [ex - ox, ez - oz], n = [nx - ox, nz - oz];
   const c = new THREE.Color();
   let o = 0;
+  // the collision check's split of this one mesh into its houses (tools/page-checks/collide.mjs: geometry.userData.pieces,
+  // vertex ranges of this non-indexed geometry; floor the house's lowest storey, metres world y)
+  const pieces: { id: string; name: string; start: number; count: number; floor: number }[] = [];
   // THE BANKS (cut.ts): a house's storeys are counted from its floor, the ground along its walls where it is lowest
   // (their lowest fifth), not from its wall's foot under the one lowest point (a corner over a lane below, the lake's
   // edge): on a slope the windows were counted from a metre or more under the ground along the rest of the downhill
@@ -79,6 +82,9 @@ async function load(name: string, cut: Cut, opts: TownOptions): Promise<THREE.Bu
   for (const b of doc.buildings) {
     if (!inside[b.i]) continue;
     const lift = floorAt ? floorAt(b.i, b.first_index, b.index_count) : 0;
+    let zmin = Infinity;
+    for (let k = 0; k < b.index_count; k++) zmin = Math.min(zmin, P[I[b.first_index + k] * 3 + 2]);
+    pieces.push({ id: `osm${b.osm}`, name: `${name} ${b.i}: osm ${b.osm}${b.building && b.building !== 'yes' ? ' ' + b.building : ''}`, start: o, count: b.index_count, floor: zmin + 0.5 + lift });
     const wall = new THREE.Color(WALLS[Math.floor(rnd(b.seed, 1) * WALLS.length)]);
     const roof = new THREE.Color(ROOFS[Math.floor(rnd(b.seed, 2) * ROOFS.length)]);
     const wood = new THREE.Color(TIMBER[Math.floor(rnd(b.seed, 3) * TIMBER.length)]);
@@ -122,6 +128,7 @@ async function load(name: string, cut: Cut, opts: TownOptions): Promise<THREE.Bu
   g.setAttribute('tint', new THREE.BufferAttribute(tint, 3));
   g.setAttribute('habit', new THREE.BufferAttribute(habit, 3));
   g.computeBoundingSphere();
+  g.userData.pieces = pieces;
   return g;
 }
 

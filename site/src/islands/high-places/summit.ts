@@ -190,6 +190,7 @@ export async function createSummit(cut: Cut, env: Env, q: URLSearchParams): Prom
   }
   const tower = new THREE.Mesh(b.geometry(), townMaterial(env));
   tower.name = 'Rudolfsturm';
+  tower.userData.seat = { name: 'Rudolfsturm' }; // the collision check (tools/page-checks/collide.mjs)
   group.add(tower);
 
   // ---- the steelwork: the skywalk and the Panoramabrücke
@@ -296,6 +297,7 @@ export async function createSummit(cut: Cut, env: Env, q: URLSearchParams): Prom
   const steps = summitGroundOn(q) ? buildSteps(cut, kit) : { treads: 0, posts: 0 };
   const steelMesh = new THREE.Mesh(kit.geometry(), steelMaterial(env));
   steelMesh.name = 'skywalk and Panoramabrücke';
+  steelMesh.userData.seat = { name: 'skywalk and Panoramabrücke', float: true }; // (cantilevered: a gap under it is built)
   group.add(steelMesh);
   const mesh = new THREE.Mesh(infill.geometry(), meshInfillMaterial(env));
   mesh.name = 'skywalk wire mesh';

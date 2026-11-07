@@ -35,6 +35,7 @@ import { createTrees, forestRise, type Trees } from './trees';
 import { createForest, FOREST_LAYER } from './forest';
 import { createLake, createWaterWall } from './water-standin';
 import { addVisit } from '../touches/visit';
+import { DEV_TOOLS } from '../../lib/devtools';
 
 export interface HighPlacesPlaces {
   cut: Cut;
@@ -381,6 +382,13 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
       // MAX DETAIL (detail.ts): the ground at every height sample (cut.ts meshStep)
       if (ctx.detailMax) ctx.lifted('high places ground: a vertex at every height sample (was every second)');
       places.ctx = ctx;
+      // the collision check (tools/page-checks/collide.mjs) samples the ground as this island draws it (the cut's mesh
+      // with the village inlaid), not the engine's heightfield; dev and review builds only
+      if (DEV_TOOLS) {
+        const w = window as unknown as { __islandGround?: (x: number, z: number) => number };
+        w.__islandGround = (x, z) => cut.drawnAt(x, z);
+        ctx.onDispose(() => { if (w.__islandGround) delete w.__islandGround; });
+      }
       if (q.get('town') !== '0') {
         const built = q.get('row') !== 'painted', edge = q.get('edge') !== '0';
         // (the Salzbergbahn's top station and the Rudolfsturm are built by hand, funicular.ts and summit.ts: the town

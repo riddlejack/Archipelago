@@ -406,10 +406,14 @@ export function createHeroes(cut: Cut, env: Env, o: { maria?: boolean; fit?: Her
   const [cx, cz] = cut.fromMap(20, 56);
   if (Math.abs(cx) > cut.W / 2 - 40 || Math.abs(cz) > cut.D / 2 - 40) return null;
   const s = new Site(cut, new Build());
-  evangelical(s, o.fit ?? heroFit());
-  if (o.maria !== false) mariaAmBerg(s); // the plain hall, until maria.ts builds the church
+  // (the collision check's pieces: vertex ranges of this one mesh, tools/page-checks/collide.mjs; the ferry floats)
+  const pieces: { id: string; name: string; start: number; count: number }[] = [];
+  const piece = (id: string, name: string, fn: () => void) => { const a = s.b.pos.length / 3; fn(); pieces.push({ id, name, start: a, count: s.b.pos.length / 3 - a }); };
+  piece('evangelical', 'the Evangelical church', () => evangelical(s, o.fit ?? heroFit()));
+  if (o.maria !== false) piece('maria-hall', 'Maria am Berg (the plain hall)', () => mariaAmBerg(s)); // the plain hall, until maria.ts builds the church
   ferry(s);
   const mesh = new THREE.Mesh(s.b.geometry(), townMaterial(env));
+  mesh.geometry.userData.pieces = pieces;
   mesh.name = 'churches';
   return { object: mesh };
 }

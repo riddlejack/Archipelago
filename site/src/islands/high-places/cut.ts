@@ -388,7 +388,10 @@ export async function loadCut(name: CutName, q = new URLSearchParams(location.se
   const cw = (w - 1) / step + 1, ch = (h - 1) / step + 1;
   const coarseDrawn = drawnSurface(cw, ch, -W / 2, -D / 2, W, D, (i, j) => ground[j * step * w + i * step]);
   // the village inlaid (`?inlay=0` leaves it out: the cut's own 2 m everywhere)
-  const ind = (doc as { inlay?: { dir: string; rect: [number, number, number, number] } }).inlay;
+  // (`?inlay=village`: the village's inlay alone, as it was before the whole town was inlaid, when the cut keeps it)
+  type InlayDoc = { dir: string; rect: [number, number, number, number] };
+  const docs = doc as { inlay?: InlayDoc; inlay_village?: InlayDoc };
+  const ind = q.get('inlay') === 'village' && docs.inlay_village ? docs.inlay_village : docs.inlay;
   let inlay: Inlay | undefined;
   if (ind && q.get('inlay') !== '0') {
     const f = await loadGrid(`${dir}/${ind.dir}`, q, null);
