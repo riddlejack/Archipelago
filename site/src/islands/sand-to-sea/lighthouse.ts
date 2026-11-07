@@ -456,6 +456,12 @@ const DECK_BAND_KEPT = _lq.get('deckband') === 'back';
 /** E11's findings (night of November 6-7): `?wallfoot=old` the terrace walls' feet capped at 4.5 m down, as before;
  *  `?stairtop=old` the stairs' top step in the upper deck's plane, as before. */
 const WALL_FOOT_OLD = _lq.get('wallfoot') === 'old';
+/** An annex whose door goes on an end, not the middle of its long face: the block under the car park's edge (part9)
+ *  stands in the slope with its long face 0.8 to 1.4 m out of the ground (the window's heights along it: 166.0 to
+ *  167.3 against its top's 168.0), so a door there was half buried (E11's check, night of November 6-7: 2 m deep);
+ *  its +x end, toward the road's loop, has the ground at 164.5. `sill` in the survey's metres. ?annexdoor=old as before */
+const DOOR_ON_END: Record<string, { end: 1 | -1; sill: number }> = { part9: { end: 1, sill: 164.45 } };
+const ANNEX_DOOR_OLD = _lq.get('annexdoor') === 'old';
 const STAIR_TOP_OLD = _lq.get('stairtop') === 'old';
 
 export function createLighthouse(_footDepth = 3, open: Record<string, [number, number, number][]> = {}) {
@@ -725,6 +731,10 @@ export function createLighthouse(_footDepth = 3, open: Record<string, [number, n
         box(bucket('shutter'), A, -0.3, 0.3, top - 1.5, top - 1.0, S2, S2 + 0.03);
         box(bucket('stone'), A, -0.5, 0.5, an.groundMid + 2.5, an.groundMid + 3.1, S2, S2 + 0.03);
         lathe(bucket('metal'), an.cx, an.cz, [[0.04, top], [0.03, top + 3.2], [0, top + 3.2]], 8);
+      } else if (DOOR_ON_END[an.name] && !ANNEX_DOOR_OLD) {
+        const d = DOOR_ON_END[an.name];
+        const x0 = d.end > 0 ? L2 : -L2 - 0.03;
+        box(bucket('shutter'), A, x0, x0 + 0.03, d.sill, Math.min(d.sill + 2.1, top - 0.4), -0.5, 0.5);
       } else {
         box(bucket('shutter'), A, -0.5, 0.5, foot + 0.4 + Math.max(0, top - foot - 2.6), top - 0.4, S2, S2 + 0.03);
       }

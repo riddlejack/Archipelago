@@ -479,6 +479,30 @@ const inBuilding = (p: Pt, margin: number) => BUILDINGS.some((b) => {
 /** A crown of radius r (metres) whose trunk is at a plan point would stand in the lighthouse's walls (cape-trees.ts's
  *  crowns are drawn up to about 1.15 times their radius: its trunk within 0.6 of it, and half a metre, of a wall). */
 export const blocksBuilding = (p: Pt, r: number) => inBuilding(p, 0.5 + 0.6 * r);
+/** the lighthouse's road walls (lighthouse.ts draws them from plan.roadWalls, 0.5 m thick), as plan segments */
+const ROAD_WALL_SEGS: [number, number, number, number][] = ((plan as any).roadWalls ?? []).flatMap((w: { pts: number[][] }) =>
+  w.pts.slice(1).map((p, i) => [w.pts[i][0], w.pts[i][1], p[0], p[1]] as [number, number, number, number]));
+const CAR_WALL_OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('carwall') === 'old';
+/** a segment that crosses or lies inside a convex quadrilateral (corners in order) */
+function segHitsQuad([ax, az, bx, bz]: [number, number, number, number], q: [number, number][]): boolean {
+  const side = (px: number, pz: number, i: number) => {
+    const [x0, z0] = q[i], [x1, z1] = q[(i + 1) % 4];
+    return (x1 - x0) * (pz - z0) - (z1 - z0) * (px - x0);
+  };
+  const inQ = (px: number, pz: number) => {
+    const s0 = side(px, pz, 0);
+    return [1, 2, 3].every((i) => side(px, pz, i) * s0 >= 0);
+  };
+  if (inQ(ax, az) || inQ(bx, bz)) return true;
+  const cross = (p: number[], r: number[], a: number[], b: number[]) => {
+    const d = (r[0] - p[0]) * (b[1] - a[1]) - (r[1] - p[1]) * (b[0] - a[0]);
+    if (Math.abs(d) < 1e-9) return false;
+    const t = ((a[0] - p[0]) * (b[1] - a[1]) - (a[1] - p[1]) * (b[0] - a[0])) / d;
+    const u = ((a[0] - p[0]) * (r[1] - p[1]) - (a[1] - p[1]) * (r[0] - p[0])) / d;
+    return t >= 0 && t <= 1 && u >= 0 && u <= 1;
+  };
+  return [0, 1, 2, 3].some((i) => cross([ax, az], [bx, bz], q[i], q[(i + 1) % 4]));
+}
 const TERRACES = plan.terraces as unknown as { name: string; level: number; cap: string; poly: Pt[]; edges: { drop: number; len: number }[] }[];
 /** a plan point on (or within `margin` of) a flight of the steps between the terraces, its stringers included
  *  (lighthouse.ts: from 0.2 m before its foot to 0.3 m past its head, its width and 0.32 m each side) */
@@ -635,7 +659,17 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
         const X2 = X.clone().multiplyScalar(Math.cos(rr)).addScaledVector(Y, -Math.sin(rr));
         Y = Y.clone().multiplyScalar(Math.cos(rr)).addScaledVector(X, Math.sin(rr));
         X = X2;
-        parked.push({ x: cx, y, z: cz, F, X, Y, paint: pickPaint(rand) });
+        const paint = pickPaint(rand);
+        // none in the lighthouse's road walls (E11's check, night of November 6-7: one stood 1.2 m into the wall at the
+        // loop's parking lane; road.json's parapets do not have them): the car's outline against the walls' lines, half
+        // their thickness and a margin off (after the draws above, so the other cars stay as they were); ?carwall=old
+        if (!CAR_WALL_OLD) {
+          const hl = CAR_SIZE.length / 2 + 0.15, hw = CAR_SIZE.width / 2 + 0.65;   // (a wall's 0.56 m coping is on the road's side of its line)
+          const corner = (u: number, v: number) => o.toPlan(cx + F.x * u + X.x * v, cz + F.z * u + X.z * v);
+          const box4 = [corner(hl, hw), corner(hl, -hw), corner(-hl, -hw), corner(-hl, hw)];
+          if (ROAD_WALL_SEGS.some((w) => segHitsQuad(w, box4))) { passed.walled++; continue; }
+        }
+        parked.push({ x: cx, y, z: cz, F, X, Y, paint });
       }
     }
   }
