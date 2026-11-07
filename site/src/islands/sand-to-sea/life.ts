@@ -1332,12 +1332,43 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
   /**
    * THE MODELS (site-xzuf, November 7: life-models.ts THE MODELS): the parked cars a rental lot's mix, about a third of
    * them city cars (Fiat 500s) and the rest small hatchbacks (Ibizas, Polos); of the moving cars the second a camper van
-   * and the fourth a city car. Drawn one draw a model, from their own random stream (nothing else moves).
-   * `?carmodels=old`: every car the hatchback, as before (and under ?carlook=old).
+   * and the fourth a city car, from their own random stream (nothing else moves). One draw for all of them: warpCar
+   * moves the hatchback's vertices and adds none, so the city car's and the van's places and normals ride on the
+   * hatchback's geometry, one interleaved buffer of twelve numbers a vertex, and each car takes its own by `aModel`
+   * (0 the hatchback, 1 the city car, 2 the van) in the vertex stage; a draw a model cost a fifth more at his car view
+   * in the shadow passes. `?carmodels=old`: every car the hatchback, as before (and under ?carlook=old).
    */
   const MODELS_OLD = CAR_OLD || q.get('carmodels') === 'old';
-  const carGeos: Partial<Record<CarModel, THREE.BufferGeometry>> = MODELS_OLD ? { hatch: carBase } : { hatch: carBase, city: carGeometry(false, 'city'), van: carGeometry(false, 'van') };
-  for (const [k, g] of Object.entries(carGeos)) if (k !== 'hatch') disposers.push(() => g!.dispose());
+  const MODEL_ID: Record<CarModel, number> = { hatch: 0, city: 1, van: 2 };
+  let modelVerts: THREE.InterleavedBuffer | null = null;
+  if (!MODELS_OLD) {
+    const c = carGeometry(false, 'city'), v = carGeometry(false, 'van'), n = carBase.getAttribute('position').count;
+    const cp = c.getAttribute('position').array, cn = c.getAttribute('normal').array, vp = v.getAttribute('position').array, vn = v.getAttribute('normal').array;
+    if (cp.length !== n * 3 || vp.length !== n * 3) throw new Error('cape life: a car model has other vertices than the hatchback');
+    const a = new Float32Array(n * 12);
+    for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) {
+      a[i * 12 + k] = cp[i * 3 + k]; a[i * 12 + 3 + k] = cn[i * 3 + k]; a[i * 12 + 6 + k] = vp[i * 3 + k]; a[i * 12 + 9 + k] = vn[i * 3 + k];
+    }
+    c.dispose(); v.dispose();
+    modelVerts = new THREE.InterleavedBuffer(a, 12);
+  }
+  /** a car geometry's other models (on the hatchback's own geometry) */
+  const withModels = (g: THREE.BufferGeometry) => {
+    if (!modelVerts) return;
+    g.setAttribute('pCity', new THREE.InterleavedBufferAttribute(modelVerts, 3, 0));
+    g.setAttribute('nCity', new THREE.InterleavedBufferAttribute(modelVerts, 3, 3));
+    g.setAttribute('pVan', new THREE.InterleavedBufferAttribute(modelVerts, 3, 6));
+    g.setAttribute('nVan', new THREE.InterleavedBufferAttribute(modelVerts, 3, 9));
+  };
+  /** a car's own vertex and normal, its model's (weights, not a select: no branch round the local position) */
+  const modelVN = (id: N): { v: N; n: N } => {
+    if (!modelVerts) return { v: positionLocal, n: normalLocal };
+    const wC: N = smoothstep(0.4, 0.6, id).mul(float(1).sub(smoothstep(1.4, 1.6, id))), wV: N = smoothstep(1.4, 1.6, id), wH: N = float(1).sub(wC).sub(wV);
+    return {
+      v: positionLocal.mul(wH).add((attribute('pCity', 'vec3') as N).mul(wC)).add((attribute('pVan', 'vec3') as N).mul(wV)),
+      n: normalLocal.mul(wH).add((attribute('nCity', 'vec3') as N).mul(wC)).add((attribute('nVan', 'vec3') as N).mul(wV)),
+    };
+  };
   const modelRand = rng(20251107 ^ 0x5eed);
   const parkedModel: CarModel[] = parked.map(() => (MODELS_OLD ? 'hatch' : modelRand() < 0.34 ? 'city' : 'hatch'));
   /**
@@ -1412,14 +1443,11 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     // one interleaved buffer an instance (a pipeline takes at most eight vertex buffers): its place and start, its
     // forward and left (its up is their cross), its paint, its row
     const inst = new Float32Array(nP * 16);
-    parked.forEach((p, i) => inst.set([p.x, p.y, p.z, leave.start[i], p.F.x, p.F.y, p.F.z, p.X.x, p.X.y, p.X.z, ...p.paint, i, 0, 0], i * 16));
+    parked.forEach((p, i) => inst.set([p.x, p.y, p.z, leave.start[i], p.F.x, p.F.y, p.F.z, p.X.x, p.X.y, p.X.z, ...p.paint, i, 0, MODEL_ID[parkedModel[i]]], i * 16));
     const ib = new THREE.InstancedInterleavedBuffer(inst, 16);
-    /** each model's own instances (THE MODELS): the same sixteen numbers a car as `inst`, for that model's cars */
-    const modelBufs: { name: CarModel; idx: number[]; arr: Float32Array; ib: THREE.InstancedInterleavedBuffer }[] = [];
     // (the plan landed: each car's start, and its trip in the texture)
     onLeavePlanned = () => {
       parked.forEach((_, i) => { inst[i * 16 + 3] = leave.start[i]; inst[i * 16 + 14] = i === trail.car ? 1 : 0; });
-      for (const mb of modelBufs) { mb.idx.forEach((i, j) => mb.arr.set(inst.subarray(i * 16, i * 16 + 16), j * 16)); mb.ib.needsUpdate = true; }
       ib.needsUpdate = true;
       ltex.needsUpdate = true;
       ctx.requestFrame();
@@ -1432,6 +1460,9 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     g.setAttribute('aLeaveRow', new THREE.InterleavedBufferAttribute(ib, 1, 13));
     // (THE TRAIL CAR: 1 the trail car, on its own clock)
     g.setAttribute('aTrail', new THREE.InterleavedBufferAttribute(ib, 1, 14));
+    // (THE MODELS: 0 the hatchback, 1 the city car)
+    g.setAttribute('aModel', new THREE.InterleavedBufferAttribute(ib, 1, 15));
+    withModels(g);
     g.instanceCount = nP;
     // (drawn when the road is in view: a sphere round every station)
     {
@@ -1460,13 +1491,14 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     m.emissiveNode = own.add(select(isHead, vec3(4.0, 3.5, 2.6).mul(lit), select(isTail, vec3(2.4, 0.12, 0.05).mul(lit.mul(0.6).add(brake.mul(1.6))), vec3(0))));
     m.maskNode = dissolve(uFade).and(onSlab());
     m.maskShadowNode = onSlab();
-    /** a vertex in its place's frame and in the road's, mixed by how far it has come (no `nearer` in its place) */
-    const placed = () => {
+    /** a vertex in its place's frame and in the road's, mixed by how far it has come (no `nearer` in its place); `own`,
+     *  the car's own model's vertex (the shade under it has its own) */
+    const placed = (own = false) => {
       const { p, t2, grade } = roadNode(LA.x);
       const { F, X, Y } = frameOn(t2, grade, LA.z, float(0));
       const off: N = LA.y;
       const base: N = vec3(p.x.add(t2.y.negate().mul(off)), p.y.sub(abs(off).min(2.75).mul(r.camber)).add(0.01), p.z.add(t2.x.mul(off)));
-      const v: N = positionLocal, n: N = normalLocal;
+      const { v, n } = own ? modelVN(attribute('aModel', 'float') as N) : { v: positionLocal as N, n: normalLocal as N };
       const aF: N = attribute('aF', 'vec3') as N, aX: N = attribute('aX', 'vec3') as N, aY: N = cross(aF, aX);
       const still: N = aAt.xyz.add(aX.mul(v.x)).add(aY.mul(v.y)).add(aF.mul(v.z));
       const road: N = base.add(X.mul(v.x)).add(Y.mul(v.y)).add(F.mul(v.z));
@@ -1475,37 +1507,21 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
       return { world: mix(still, road, w) as N, nrm: normalize(mix(nStill, nRoad, w) as N) as N };
     };
     placeWith(m, () => {
-      const { world, nrm } = placed();
+      const { world, nrm } = placed(true);
       const toCam: N = cameraPosition.sub(world);
       positionLocal.assign(world.add(normalize(toCam).mul(float(0.03).add(length(toCam).mul(0.0012))).mul(w)));
       normalLocal.assign(nrm);
     });
-    m.castShadowPositionNode = placed().world;
+    m.castShadowPositionNode = placed(true).world;
     if (!CAR_OLD) carShade("cape life: the parked cars' shade", { aAt: g.getAttribute('aAt') as THREE.InterleavedBufferAttribute, aF: g.getAttribute('aF') as THREE.InterleavedBufferAttribute, aX: g.getAttribute('aX') as THREE.InterleavedBufferAttribute, aLeaveRow: g.getAttribute('aLeaveRow') as THREE.InterleavedBufferAttribute, aTrail: g.getAttribute('aTrail') as THREE.InterleavedBufferAttribute }, nP, () => placed().world, dissolve(uFade).and(onSlab()));
-    // one draw a model, each with its own cars' instances (the material, its nodes and the trips' texture shared)
     m.name = 'cape life: parked cars';
-    for (const [name, geo] of Object.entries(carGeos) as [CarModel, THREE.BufferGeometry][]) {
-      const idx = parked.map((_, i) => i).filter((i) => parkedModel[i] === name);
-      if (!idx.length) continue;
-      const arr = new Float32Array(idx.length * 16);
-      idx.forEach((i, j) => arr.set(inst.subarray(i * 16, i * 16 + 16), j * 16));
-      const mib = new THREE.InstancedInterleavedBuffer(arr, 16);
-      modelBufs.push({ name, idx, arr, ib: mib });
-      const gm = new THREE.InstancedBufferGeometry();
-      for (const k of Object.keys(geo.attributes)) gm.setAttribute(k, geo.attributes[k]);
-      for (const [k, size, off] of [['aAt', 4, 0], ['aF', 3, 4], ['aX', 3, 7], ['aPaint', 3, 10], ['aLeaveRow', 1, 13], ['aTrail', 1, 14]] as [string, number, number][])
-        gm.setAttribute(k, new THREE.InterleavedBufferAttribute(mib, size, off));
-      gm.instanceCount = idx.length;
-      gm.boundingSphere = g.boundingSphere;
-      const mesh = new THREE.Mesh(gm, m);
-      mesh.name = `cape life: parked cars (${name})`;
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      mesh.renderOrder = ctx.order.ground;
-      meshes.push(mesh);
-      triangles += (geo.getAttribute('position').count / 3) * idx.length;
-      disposers.push(() => gm.dispose());
-    }
+    const mesh = new THREE.Mesh(g, m);
+    mesh.name = 'cape life: parked cars';
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.renderOrder = ctx.order.ground;
+    meshes.push(mesh);
+    triangles += (carBase.getAttribute('position').count / 3) * nP;
     disposers.push(() => { g.dispose(); m.dispose(); });
     if (trailOn) {
       // THE TRAIL CAR's red flare: his photograph's red bloom by the house where the lit road begins is the trail car's
@@ -1564,10 +1580,8 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
   const carInst = new Float32Array(Math.max(1, carMovers.length) * 4);
   carMovers.forEach((m, i) => carInst.set([m.row, m.period, m.phase, m.n], i * 4));
   let carAttr: THREE.InstancedBufferAttribute | null = null;
-  /** THE MODELS: the moving cars' models (the second a camper van, the fourth a city car), and each model's own
-   *  instances (rewritten with carInst) */
+  /** THE MODELS: the moving cars' models (the second a camper van, the fourth a city car) */
   const moverModel: CarModel[] = carMovers.map((_, i) => (MODELS_OLD ? 'hatch' : i === 1 ? 'van' : i === 3 ? 'city' : 'hatch'));
-  const moverBufs: { idx: number[]; arr: Float32Array; attr: THREE.InstancedBufferAttribute }[] = [];
   const cyclistRow = movers.findIndex((m) => m.kind === 'cyclist');
   if (carMovers.length) {
     // the moving cars: their way from the texture, placed in the vertex stage
@@ -1580,6 +1594,8 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     carAttr.setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('aMover', carAttr);
     g.setAttribute('aPaint', new THREE.InstancedBufferAttribute(paint, 3));
+    g.setAttribute('aModel', new THREE.InstancedBufferAttribute(new Float32Array(moverModel.map((k) => MODEL_ID[k])), 1));
+    withModels(g);
     g.instanceCount = carMovers.length;
     const m = new THREE.MeshStandardNodeMaterial();
     const part: N = attribute('part', 'float') as N;
@@ -1593,48 +1609,32 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     const isHead: N = part.greaterThan(2.5).and(part.lessThan(3.5)), isTail: N = part.greaterThan(3.5).and(part.lessThan(4.5));
     m.emissiveNode = own.add(select(isHead, vec3(4.0, 3.5, 2.6).mul(uLamps), select(isTail, vec3(2.4, 0.12, 0.05).mul(uLamps.mul(0.6).add(brake.mul(1.6))), vec3(0))));
     m.maskNode = dissolve(uFade.mul(float(1).sub(uCarsGone))).and(onSlab());
-    const moverPose = () => {
+    const moverPose = (own = false) => {
       const s: N = A.x, off: N = A.y, th: N = A.z;
       const { p, t2, grade } = roadNode(s);
       const o2: N = off;
       const { F, X, Y } = frameOn(t2, grade, th, float(0));
       const base: N = vec3(p.x.add(t2.y.negate().mul(o2)), p.y.sub(abs(o2).min(2.75).mul(r.camber)).add(0.01), p.z.add(t2.x.mul(o2)));
-      const v: N = positionLocal, n: N = normalLocal;
+      const { v, n } = own ? modelVN(attribute('aModel', 'float') as N) : { v: positionLocal as N, n: normalLocal as N };
       return { world: base.add(X.mul(v.x)).add(Y.mul(v.y)).add(F.mul(v.z)) as N, nrm: X.mul(n.x).add(Y.mul(n.y)).add(F.mul(n.z)) as N };
     };
     placeWith(m, () => {
-      const { world, nrm } = moverPose();
+      const { world, nrm } = moverPose(true);
       positionLocal.assign(select(B.w.greaterThan(0.5), nearer(world), vec3(0, -1e4, 0)));
       normalLocal.assign(nrm);
     });
     if (!CAR_OLD) moving.push(carShade("cape life: the moving cars' shade", { aMover: carAttr! }, carMovers.length,
       () => select(B.w.greaterThan(0.5), moverPose().world, vec3(0, -1e4, 0)), dissolve(uFade.mul(float(1).sub(uCarsGone))).and(onSlab())));
     m.name = 'cape life: moving cars';
-    for (const [name, geo] of Object.entries(carGeos) as [CarModel, THREE.BufferGeometry][]) {
-      const idx = carMovers.map((_, i) => i).filter((i) => moverModel[i] === name);
-      if (!idx.length) continue;
-      const arr = new Float32Array(idx.length * 4), pm = new Float32Array(idx.length * 3);
-      idx.forEach((i, j) => { arr.set(carInst.subarray(i * 4, i * 4 + 4), j * 4); pm.set(paint.subarray(i * 3, i * 3 + 3), j * 3); });
-      const attr = new THREE.InstancedBufferAttribute(arr, 4);
-      attr.setUsage(THREE.DynamicDrawUsage);
-      moverBufs.push({ idx, arr, attr });
-      const gm = new THREE.InstancedBufferGeometry();
-      gm.index = null;
-      for (const k of Object.keys(geo.attributes)) gm.setAttribute(k, geo.attributes[k]);
-      gm.setAttribute('aMover', attr);
-      gm.setAttribute('aPaint', new THREE.InstancedBufferAttribute(pm, 3));
-      gm.instanceCount = idx.length;
-      const mesh = new THREE.Mesh(gm, m);
-      mesh.name = `cape life: moving cars (${name})`;
-      mesh.frustumCulled = false;
-      mesh.castShadow = false;
-      mesh.receiveShadow = true;
-      mesh.renderOrder = ctx.order.ground;
-      meshes.push(mesh);
-      moving.push(mesh);
-      triangles += (geo.getAttribute('position').count / 3) * idx.length;
-      disposers.push(() => gm.dispose());
-    }
+    const mesh = new THREE.Mesh(g, m);
+    mesh.name = 'cape life: moving cars';
+    mesh.frustumCulled = false;
+    mesh.castShadow = false;
+    mesh.receiveShadow = true;
+    mesh.renderOrder = ctx.order.ground;
+    meshes.push(mesh);
+    moving.push(mesh);
+    triangles += (carBase.getAttribute('position').count / 3) * carMovers.length;
     disposers.push(() => { g.dispose(); m.dispose(); });
   }
 
@@ -2182,7 +2182,6 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     if (changed && carAttr) {
       carMovers.forEach((mm, i) => { carInst[i * 4 + 2] = mm.phase - lag[i]; });
       carAttr.needsUpdate = true;
-      for (const mb of moverBufs) { mb.idx.forEach((i, j) => { mb.arr[j * 4 + 2] = carInst[i * 4 + 2]; }); mb.attr.needsUpdate = true; }
     }
     uRide.value = Math.max(0, rideRaw - rideLag);
     held += list.filter((m) => m.car >= 0 && lag[m.car] > 0 && m.vis).length * dt;
