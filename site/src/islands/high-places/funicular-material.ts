@@ -8,7 +8,7 @@
 // lit and its underside dark would stripe and crawl; so a STEP face takes the flight's own light (its normal eased
 // to the sky's) as its treads shrink toward a pixel, and only close to does each tread show its own faces.
 import * as THREE from 'three/webgpu';
-import { abs, attribute, cameraPosition, clamp, dot, float, fwidth, length, max, mix, mx_noise_float, normalize, normalWorld, positionWorld, pow, smoothstep, step, uv, vec3 } from 'three/tsl';
+import { abs, attribute, cameraPosition, clamp, dot, float, floor, fract, fwidth, length, max, mix, mx_noise_float, normalize, normalWorld, positionWorld, pow, sin, smoothstep, step, uv, vec3 } from 'three/tsl';
 import { filteredPulsePeriodic } from '../tsl-helpers';
 import type { TslNode } from '../types';
 import { srgb, type Env } from './light';
@@ -17,6 +17,9 @@ import { srgb, type Env } from './light';
  *  of a station, a shadowed underside), 8 the skywalk's deck plate, 9 corrugated sheet (the top station's roofs; its
  *  ribs run along v, down the fall), 10 sawn timber (fences, a stair's edging) */
 export const PART = { PAINT: 0, STEEL: 1, GRATE: 2, GLASS: 3, CONCRETE: 4, RAIL: 5, STEP: 6, DARK: 7, PLATE: 8, SHEET: 9, TIMBER: 10 } as const;
+
+let flatDeck: boolean | null = null;
+const deckFlat = () => (flatDeck ??= typeof location !== 'undefined' && new URLSearchParams(location.search).get('deck') === 'flat');
 
 export function steelMaterial(env: Env, side: THREE.Side = THREE.DoubleSide) {
   const part = attribute('part', 'float');
@@ -43,9 +46,21 @@ export function steelMaterial(env: Env, side: THREE.Side = THREE.DoubleSide) {
   // the rail's head, worn bright where the wheels run
   const head = smoothstep(0.6, 0.9, normalWorld.y);
   const rail = mix(tint, srgb(0xb9bcbd), head);
-  // the skywalk's plate: pale, with its welded seams every 1.5 m
+  // the skywalk's plate: pale, with its welded seams every 1.5 m. Seen from its own deck it was one flat sheet of
+  // grey (the proxy's walk 4): now each panel a tone of its own, the weather's mottle over a metre or so, the
+  // anti-slip coat's grit close to (gone to its mean once a pixel spans it), dirt gathered a few centimetres either
+  // side of each seam. `?deck=flat` as before.
   const seams = filteredPulsePeriodic(0, 0.012, u, 1.5).add(filteredPulsePeriodic(0, 0.012, v, 1.5));
-  const plate = tint.mul(mix(0.93, 1.03, cloud)).mul(float(1).sub(clamp(seams, 0, 1).mul(0.3)));
+  let plate: TslNode = tint.mul(mix(0.93, 1.03, cloud)).mul(float(1).sub(clamp(seams, 0, 1).mul(0.3)));
+  if (!deckFlat()) {
+    const panel = fract(sin(floor(u.div(1.5)).mul(12.9898).add(floor(v.div(1.5)).mul(78.233))).mul(43758.5453));
+    const weather = mx_noise_float(positionWorld.mul(vec3(1.1, 1.1, 1.1))).mul(0.5).add(0.5);
+    const grit = mx_noise_float(positionWorld.mul(45)).mul(0.5).add(0.5);
+    const dirt = filteredPulsePeriodic(0, 0.06, u.add(0.024), 1.5).add(filteredPulsePeriodic(0, 0.06, v.add(0.024), 1.5));
+    plate = tint.mul(mix(0.9, 1.04, cloud)).mul(mix(0.94, 1.03, panel)).mul(mix(0.92, 1.04, weather))
+      .mul(mix(float(1), mix(0.88, 1.07, grit), keep(0.04)))
+      .mul(float(1).sub(clamp(seams, 0, 1).mul(0.35))).mul(float(1).sub(clamp(dirt, 0, 1).mul(0.07)));
+  }
 
   // corrugated sheet: a rib every 177 mm across the fall (the shadowed flank of each a band of darker sheet), a lap
   // every 2.5 m down it, weathering in streaks down the fall; the ribs grey to their mean once under ~3 pixels
@@ -94,7 +109,9 @@ export function meshInfillMaterial(env: Env) {
   const cover = clamp(wiresU.add(wiresV).sub(wiresU.mul(wiresV)), 0, 1);
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false });
   mat.colorNode = env.shade(srgb(0x8d9396), normalWorld);
-  // (a veil of at least 12 %: the mesh's wires are finer than a pixel from anywhere but the deck)
-  mat.opacityNode = max(cover.mul(1.6), float(0.12));
+  // (a veil of at least 12 %: the mesh's wires are finer than a pixel from anywhere but the deck.) At most 1: past it
+  // the blend took more than all of the frame behind (1.6 x the wire over -0.6 x the trees), so the wires close to
+  // drew as dark blue lines with magenta fringes over the yellow beech (the proxy's walk 4, the deck's foot).
+  mat.opacityNode = clamp(cover.mul(1.6), 0.12, 1);
   return mat;
 }
