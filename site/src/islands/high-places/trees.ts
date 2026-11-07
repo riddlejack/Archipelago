@@ -194,13 +194,14 @@ export interface ForestAttrs { foot: Float32Array; dims: Float32Array; leaf: Flo
  *  the wall, much of it the two models' disagreement on a face of 70 to 80 degrees, and a tree was stood at every
  *  crown and every 6 m of it, its foot at the ground's height at its middle, its trunk upright beside a face. Now no
  *  tree stands where the ground at its foot is steeper than SHEER_TREE degrees unless a ledge (ground under LEDGE_TREE
- *  degrees) lies within LEDGE_REACH metres, and then it stands on that ledge; and every tree's foot is seated on the
+ *  degrees) lies within LEDGE_REACH metres, and then it stands on that ledge (the proxy's walk of 13:00: a larch on a 52 degree
+ *  ledge stood on bare rock; now 48 within 2 m); and every tree's foot is seated on the
  *  ground as drawn (cut.drawnAt: the mesh, not the survey's bilinear heights) at the lowest point under its trunk, so
  *  no side of a trunk stands off a slope. The ground draws a face over SHEER (ground.ts, degrees, eased between the
  *  two) as rock with its growth on the ledges. `?cliff=old` as before, both. */
 export const CLIFF = typeof location === 'undefined' || new URLSearchParams(location.search).get('cliff') !== 'old';
 export const SHEER: [number, number] = [58, 68];
-const SHEER_TREE = 60, LEDGE_TREE = 52, LEDGE_REACH = 2.5;
+const SHEER_TREE = 60, LEDGE_TREE = 48, LEDGE_REACH = 2.0;
 /** The ground's slope at a point, degrees (the survey's heights, 1.5 m either way: about as smooth as the facing the
  *  ground is shaded by, ground.ts normalTexture). */
 function slopeAt(cut: Cut, x: number, z: number) {
@@ -223,9 +224,12 @@ function standOn(cut: Cut, x: number, z: number): [number, number] | null {
 function seatAt(cut: Cut, x: number, z: number, hgt: number) {
   if (!CLIFF) return cut.heightAt(x, z);
   const r = 0.15 + 0.013 * hgt;
-  let y = cut.drawnAt(x, z);
+  const y0 = cut.drawnAt(x, z);
+  let y = y0;
   for (let a = 0; a < 6; a++) y = Math.min(y, cut.drawnAt(x + r * Math.cos(a * 1.0472), z + r * Math.sin(a * 1.0472)));
-  return y;
+  // (never more than a 60 degree slope's fall across the trunk: at a cliff's lip the ground a trunk's width off is the
+  // face below, and the foot went down it, the trunks hanging under a stand in a curtain: the proxy's walk of 13:00)
+  return Math.max(y, y0 - r * 1.73);
 }
 /** How many trees THE SHEER FACES took off the faces and moved onto a ledge, the last time the forest was read. */
 export const sheerCount = { off: 0, moved: 0, kept: 0 };
