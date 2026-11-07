@@ -64,58 +64,120 @@ export interface ScreeOptions {
   /** false where a stone may not lie (a building, a terrace's paving, a parked car), world x, z and its radius */
   keep: (x: number, z: number, r: number) => boolean;
   q: URLSearchParams;
+  /** the cape ground's gravel bed (cape-ground.ts screeBed), written once the field is made */
+  bed?: THREE.DataTexture | null;
 }
 
-/** The shapes: eight hulls of a few points about a flattened block (one on or near each of its six faces, four toward
- *  its corners, a couple loose inside it), so each is a different angular fragment of 10 to 16 flat faces, unequal in
- *  size, each fitted to the unit cube. */
+/** The shapes (site-1ust, the proxy of November 7: the first eight, hulls of a dozen loose points, read as "low-poly
+ *  gems"). Limestone breaks along its beds and its joints, so a fragment is a block: two bed faces near parallel, its
+ *  joint faces near square to them, and then broken: a corner or two knocked off, an edge spalled, sometimes the whole
+ *  block split across at a slant. Here each is a box (its three sizes unequal) cut by four to seven planes, as the
+ *  intersection of their half-spaces, fitted to the unit cube. The box's own faces are its weathered skin (flag 0 in
+ *  the normal row's w), the cuts its fresh breaks (flag 1). Each corner's normal leans a fifth of the way to the mean of
+ *  the faces that meet there, so a face darkens a little toward its edges instead of every face holding one flat value:
+ *  the edges read worn, not cut. */
 function makeShapes(): { tex: THREE.DataTexture; verts: number } {
   let s = 917;
   const rnd = () => ((s = (Math.imul(s, 1103515245) + 12345) >>> 0) / 4294967296);
-  const shapes: number[][] = [];
+  const shapes: { tri: number[]; nrm: number[]; fresh: number[]; plane: number[] }[] = [];
+  const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
   for (let k = 0; k < SHAPES; k++) {
-    const pts: THREE.Vector3[] = [];
-    const ex = [1, 0.5 + 0.35 * rnd(), 0.65 + 0.35 * rnd()];
-    // a point on each face, somewhere across it
-    for (let ax = 0; ax < 3; ax++) for (const sg of [-1, 1]) {
-      const p = [(rnd() - 0.5) * 1.3 * ex[0], (rnd() - 0.5) * 1.3 * ex[1], (rnd() - 0.5) * 1.3 * ex[2]];
-      p[ax] = sg * ex[ax] * (0.8 + 0.2 * rnd());
-      pts.push(new THREE.Vector3(p[0], p[1], p[2]));
+    const ex = [1, 0.55 + 0.4 * rnd(), 0.7 + 0.3 * rnd()];
+    // the planes: n . x <= d (the box's six, then the cuts)
+    const planes: { n: THREE.Vector3; d: number; fresh: boolean }[] = [];
+    for (let a = 0; a < 3; a++) for (const sg of [-1, 1]) {
+      // (the joints not quite square: a few degrees off each)
+      const n = V(0, 0, 0);
+      n.setComponent(a, sg);
+      n.setComponent((a + 1) % 3, (rnd() - 0.5) * 0.16);
+      n.setComponent((a + 2) % 3, (rnd() - 0.5) * 0.16);
+      planes.push({ n: n.normalize(), d: ex[a], fresh: false });
     }
-    // four toward corners (a different four each time), pulled in by different amounts
-    const corners = [0, 1, 2, 3, 4, 5, 6, 7].sort(() => rnd() - 0.5).slice(0, 4 + Math.floor(rnd() * 2));
-    for (const c of corners) {
-      const f = () => 0.55 + 0.4 * rnd();
-      pts.push(new THREE.Vector3((c & 1 ? 1 : -1) * ex[0] * f(), (c & 2 ? 1 : -1) * ex[1] * f(), (c & 4 ? 1 : -1) * ex[2] * f()));
+    const cuts = 4 + Math.floor(rnd() * 4);
+    for (let c = 0; c < cuts; c++) {
+      const roll = rnd();
+      const sx = rnd() < 0.5 ? -1 : 1, sy = rnd() < 0.5 ? -1 : 1, sz = rnd() < 0.5 ? -1 : 1;
+      let dir: THREE.Vector3, reach: number;
+      if (roll < 0.5) {
+        // a corner knocked off: from the corner's direction, a tenth to a half of the way in
+        dir = V(sx * ex[0], sy * ex[1], sz * ex[2]);
+        reach = dir.length();
+        dir.normalize();
+        dir.add(V((rnd() - 0.5) * 0.5, (rnd() - 0.5) * 0.5, (rnd() - 0.5) * 0.5)).normalize();
+        reach = V(sx * ex[0], sy * ex[1], sz * ex[2]).dot(dir) * (0.9 - 0.4 * rnd());
+      } else if (roll < 0.85) {
+        // an edge spalled
+        const a = Math.floor(rnd() * 3);
+        const e = [sx * ex[0], sy * ex[1], sz * ex[2]];
+        e[a] = 0;
+        dir = V(e[0], e[1], e[2]).normalize().add(V((rnd() - 0.5) * 0.4, (rnd() - 0.5) * 0.4, (rnd() - 0.5) * 0.4)).normalize();
+        reach = V(sx * ex[0], sy * ex[1], sz * ex[2]).dot(dir) * (0.92 - 0.3 * rnd());
+      } else {
+        // split across at a slant
+        dir = V(sx * (0.6 + rnd()), sy * rnd() * 0.5, sz * rnd()).normalize();
+        reach = 0.35 + 0.35 * rnd();
+      }
+      planes.push({ n: dir, d: reach, fresh: true });
+    }
+    // the corners: every three planes' meeting point inside all of them
+    const pts: THREE.Vector3[] = [];
+    const m = new THREE.Matrix3();
+    for (let a = 0; a < planes.length; a++) for (let b = a + 1; b < planes.length; b++) for (let c = b + 1; c < planes.length; c++) {
+      const A = planes[a], B = planes[b], C = planes[c];
+      m.set(A.n.x, A.n.y, A.n.z, B.n.x, B.n.y, B.n.z, C.n.x, C.n.y, C.n.z);
+      if (Math.abs(m.determinant()) < 1e-6) continue;
+      const p = V(A.d, B.d, C.d).applyMatrix3(m.invert());
+      if (planes.every((P) => P.n.dot(p) <= P.d + 1e-5)) pts.push(p);
     }
     const hull = new ConvexHull().setFromPoints(pts as never);
-    const tri: number[] = [];
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-    for (const p of pts) for (let a = 0; a < 3; a++) { const v = [p.x, p.y, p.z][a]; lo[a] = Math.min(lo[a], v); hi[a] = Math.max(hi[a], v); }
+    for (const p of pts) for (let a = 0; a < 3; a++) { const v = p.getComponent(a); lo[a] = Math.min(lo[a], v); hi[a] = Math.max(hi[a], v); }
+    const fit = (p: THREE.Vector3) => [0, 1, 2].map((a) => (p.getComponent(a) - (lo[a] + hi[a]) / 2) / ((hi[a] - lo[a]) / 2));
+    // each triangle, with the plane it lies on (the nearest normal)
+    const faces: { p: THREE.Vector3[]; n: THREE.Vector3; fresh: boolean; pi: number }[] = [];
     for (const f of hull.faces as any[]) {
       const loop: THREE.Vector3[] = [];
       let e = f.edge;
       do { loop.push(e.head().point); e = e.next; } while (e !== f.edge);
-      for (let i = 1; i < loop.length - 1; i++) for (const p of [loop[0], loop[i], loop[i + 1]]) {
-        // fitted to [-1, 1] each way, about its box's centre
-        tri.push(...[p.x, p.y, p.z].map((v, a) => ((v - (lo[a] + hi[a]) / 2) / ((hi[a] - lo[a]) / 2))));
-      }
+      const fn = (f.normal as THREE.Vector3).clone();
+      let pi = 0, bd = -2;
+      planes.forEach((P, i) => { const d = P.n.dot(fn); if (d > bd) { bd = d; pi = i; } });
+      for (let i = 1; i < loop.length - 1; i++) faces.push({ p: [loop[0], loop[i], loop[i + 1]], n: fn, fresh: planes[pi].fresh, pi });
     }
-    shapes.push(tri);
+    // the mean of the face normals at each corner (by position), for the lean
+    const key = (p: THREE.Vector3) => `${p.x.toFixed(5)},${p.y.toFixed(5)},${p.z.toFixed(5)}`;
+    const meet = new Map<string, THREE.Vector3[]>();
+    for (const f of faces) for (const p of f.p) {
+      const l = meet.get(key(p)) ?? [];
+      // (each plane once: a face split in triangles counts as one)
+      if (!l.some((n) => n.dot(f.n) > 0.999)) l.push(f.n);
+      meet.set(key(p), l);
+    }
+    const mean = new Map([...meet].map(([kk, l]) => [kk, l.reduce((a, n) => a.add(n), V(0, 0, 0))]));
+    const tri: number[] = [], nrm: number[] = [], fresh: number[] = [], plane: number[] = [];
+    const scale = V(2 / (hi[0] - lo[0]), 2 / (hi[1] - lo[1]), 2 / (hi[2] - lo[2]));
+    for (const f of faces) for (const p of f.p) {
+      tri.push(...fit(p));
+      const mn = mean.get(key(p))!.clone().normalize();
+      // (normals in the fitted frame: divided by its scale, as the shader divides by the stone's sizes)
+      const n = f.n.clone().multiplyScalar(0.8).add(mn.multiplyScalar(0.2)).divide(scale).normalize();
+      nrm.push(n.x, n.y, n.z);
+      fresh.push(f.fresh ? 1 : 0);
+      plane.push(f.pi);
+    }
+    shapes.push({ tri, nrm, fresh, plane });
   }
-  const verts = Math.max(...shapes.map((t) => t.length / 3));
-  // two rows a shape: the corners, then each corner's face normal
+  const verts = Math.max(...shapes.map((t) => t.tri.length / 3));
+  // two rows a shape: the corners, then each corner's normal (w: 1 on a fresh break)
   const data = new Float32Array(verts * SHAPES * 2 * 4);
-  shapes.forEach((t, k) => {
-    for (let v = 0; v < verts; v++) {
-      const f = Math.floor(v / 3) * 9;
-      if (f + 9 > t.length) continue; // padding: an empty triangle at the origin
-      const P = [t[v * 3], t[v * 3 + 1], t[v * 3 + 2]];
-      const A = new THREE.Vector3(t[f], t[f + 1], t[f + 2]), B = new THREE.Vector3(t[f + 3], t[f + 4], t[f + 5]), C = new THREE.Vector3(t[f + 6], t[f + 7], t[f + 8]);
-      const n = B.sub(A).cross(C.sub(A)).normalize();
-      data.set([P[0], P[1], P[2], 1], ((k * 2) * verts + v) * 4);
-      data.set([n.x, n.y, n.z, 0], ((k * 2 + 1) * verts + v) * 4);
+  shapes.forEach(({ tri: t, nrm, fresh, plane }, k) => {
+    for (let v = 0; v < t.length / 3; v++) {
+      // (w: the face's own value, 0..1, the same over every triangle of its plane)
+      const own = (Math.sin((plane[v] + 1) * 12.9898 + k * 78.233) * 43758.5453) % 1;
+      data.set([t[v * 3], t[v * 3 + 1], t[v * 3 + 2], Math.abs(own)], ((k * 2) * verts + v) * 4);
+      data.set([nrm[v * 3], nrm[v * 3 + 1], nrm[v * 3 + 2], fresh[v]], ((k * 2 + 1) * verts + v) * 4);
     }
+    // (the rest: empty triangles at the origin)
   });
   const tex = new THREE.DataTexture(data, verts, SHAPES * 2, THREE.RGBAFormat, THREE.FloatType);
   tex.minFilter = tex.magFilter = THREE.NearestFilter;
@@ -153,8 +215,10 @@ export function createScree(o: ScreeOptions): Scree {
   const iA: N = attribute('iA', 'vec4'), iB: N = attribute('iB', 'vec4'), iC: N = attribute('iC', 'vec4'), iD: N = attribute('iD', 'vec4');
   const shapeRow: N = int(floor(iD.w)).mul(2);
   const vi: N = int(vertexIndex);
-  const corner: N = textureLoad(shapes.tex, ivec2(vi, shapeRow)).xyz;
-  const faceN: N = textureLoad(shapes.tex, ivec2(vi, shapeRow.add(1))).xyz;
+  const cornerT: N = textureLoad(shapes.tex, ivec2(vi, shapeRow));
+  const normalT: N = textureLoad(shapes.tex, ivec2(vi, shapeRow.add(1)));
+  const corner: N = cornerT.xyz;
+  const faceN: N = normalT.xyz;
   const rot = (v: N): N => v.add(cross(iB.xyz, cross(iB.xyz, v).add(v.mul(iB.w))).mul(2));
   const nG: N = vec3(iA.w, sqrt(max(float(1).sub(iA.w.mul(iA.w)).sub(iC.w.mul(iC.w)), 0)), iC.w);
   const centre: N = iA.xyz;
@@ -188,30 +252,40 @@ export function createScree(o: ScreeOptions): Scree {
   const seed: N = fract(iA.x.mul(7.31).add(iA.z.mul(3.17))).toVarying('vScreeSeed');
   const size: N = iC.x.toVarying('vScreeR');
   // each flat face its own light or dark (a break, a weathered side): from its normal in the stone's own frame
-  const facet: N = fract(dot(faceN, vec3(12.9898, 78.233, 37.719)).add(iD.w.mul(3.17)).sin().mul(43758.5453)).toVarying('vScreeFacet');
+  // (each face's own value from the shape, turned by the stone's seed; and whether it is a fresh break or the weathered skin)
+  const facet: N = fract(cornerT.w.add(iD.w.mul(3.17))).toVarying('vScreeFacet');
+  const fresh: N = normalT.w.toVarying('vScreeFresh');
   const p: N = positionWorld;
   // its faces: a mottle of a few centimetres, a finer grain and dark pits, the fine ones let go before they crawl
   const reachPx: N = max(length(dFdx(p)), length(dFdy(p)));
   const fine: N = smoothstep(0.03, 0.008, reachPx);
-  const mot: N = noise.solid(p, 0.09, 0.08, 0.27, 0.61);
-  const grain: N = noise.solid(p, 0.028, 0.025, 0.73, 0.19).mul(fine);
-  const pits: N = smoothstep(0.62, 0.85, noise.solid(p, 0.03, 0.03, 0.13, 0.37)).mul(fine);
+  // (site-1ust: a mottle of 9 cm at a fifth read as blotches on the larger faces; now a broad one, faint, and the grain
+  // and the pits of the weathered skin, which a fresh break has little of)
+  const mot: N = noise.solid(p, 0.3, 0.26, 0.27, 0.61);
+  const grain: N = noise.solid(p, 0.022, 0.02, 0.73, 0.19).mul(fine);
+  const pits: N = smoothstep(0.55, 0.8, noise.solid(p, 0.025, 0.025, 0.13, 0.37)).mul(fine).mul(float(1).sub(fresh.mul(0.7)));
   // (a stone a few px across keeps to its mean, a little darker: its lit facets alone read as pale flecks from afar)
   const onScreen: N = smoothstep(2.5, 8, size.mul(uPx).div(max(length(positionWorld.sub(uEye)), 0.1)));
-  const face: N = mix(float(0.92), float(0.86).add(facet.mul(0.26)).add(mot.mul(0.2)).add(grain.mul(0.1)).mul(float(1).sub(pits.mul(0.18))), onScreen);
+  const skin: N = float(0.88).add(facet.mul(0.08)).add(mot.mul(0.06)).add(grain.mul(0.09)).mul(float(1).sub(pits.mul(0.22)));
+  const broken: N = float(1.0).add(facet.mul(0.06)).add(mot.mul(0.04)).add(grain.mul(0.05)).mul(float(1).sub(pits.mul(0.22)));
+  const face: N = mix(float(0.92), mix(skin, broken, fresh), onScreen);
   // orange lichen on the tops of some of the larger (009)
   const lichenOn: N = smoothstep(0.12, 0.3, size).mul(smoothstep(0.62, 0.7, fract(seed.mul(7.13))));
   const lichen: N = lichenOn.mul(smoothstep(0.3, 0.75, normalWorld.y)).mul(smoothstep(0.05, 0.35, noise.solid(p, 0.07, 0.06, 0.41, 0.83).add(0.1)));
-  const albedo: N = mix(tint.mul(face), tint.mul(vec3(1.25, 0.8, 0.42)), lichen.mul(0.7));
+  // (the skin a little greyer, the breaks a little warmer; lichen only on the skin)
+  const hue: N = mix(vec3(0.97, 0.99, 1.02), vec3(1.03, 1.0, 0.95), fresh);
+  const albedo: N = mix(tint.mul(face).mul(hue), tint.mul(vec3(1.25, 0.8, 0.42)), lichen.mul(0.7).mul(float(1).sub(fresh)));
   // its foot shut from the sky, from about half its height down to the ground
   const ao: N = mix(float(0.3), float(1), smoothstep(0.0, 0.95, up));
   m.colorNode = albedo;
   // the breaks are not planes: their faces undulate a little, more on the larger stones and only near at hand
-  const b1: N = noise.solid(p, 0.16, 0.14, 0.51, 0.23), b2: N = noise.solid(p, 0.06, 0.05, 0.19, 0.67);
-  const bump: N = vec3(b1.sub(b2.mul(0.6)), b2.mul(0.4), b2.sub(b1.mul(0.7))).mul(smoothstep(0.06, 0.25, size).mul(0.28)).mul(smoothstep(0.06, 0.02, reachPx));
+  const b1: N = noise.solid(p, 0.11, 0.1, 0.51, 0.23), b2: N = noise.solid(p, 0.035, 0.03, 0.19, 0.67);
+  const bump: N = vec3(b1.sub(b2.mul(0.6)), b2.mul(0.4), b2.sub(b1.mul(0.7))).mul(smoothstep(0.06, 0.25, size).mul(0.12)).mul(smoothstep(0.04, 0.012, reachPx));
   m.normalNode = transformNormalToView(normalize(normalWorld.add(bump)));
   m.aoNode = ao.mul(CAPE_SKY);
-  m.emissiveNode = albedo.mul(vec3(...CAPE_BOUNCE)).mul(capeDaylight).mul(ao);
+  // (half the ground's warm bounce: a stone's shaded side sees the sky as much as the ground, and at the whole of it
+  // the larger blocks' shaded faces read rust-orange beside the cliffs' grey shade)
+  m.emissiveNode = albedo.mul(vec3(...CAPE_BOUNCE)).mul(capeDaylight).mul(ao).mul(0.5);
 
   const geo = new THREE.InstancedBufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(shapes.verts * 3), 3));
@@ -286,6 +360,10 @@ export function createScree(o: ScreeOptions): Scree {
         kept++;
       }
       out.tiles[t * 2 + 1] = kept;
+    }
+    if (o.bed && out.bed?.length === (o.bed.image.data as Uint8Array).length) {
+      (o.bed.image.data as Uint8Array).set(out.bed);
+      o.bed.needsUpdate = true;
     }
     field = out;
     state = 'made';

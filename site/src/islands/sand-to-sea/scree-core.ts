@@ -61,7 +61,16 @@ export interface ScreeOut {
   box: Float32Array;
   grid: { x0: number; z0: number; nx: number; nz: number; size: number };
   stats: { stones: number; gravel: number; cobbles: number; blocks: number; apronM2: number; ms: number };
+  /** the gravel bed under them (site-1ust): 0..255 a metre a texel over the cover sheet's rect, row j at slab
+   *  zs = sheet.z0 + j, column i at xs = sheet.x0 + i (bedSize) */
+  bed: Uint8Array;
 }
+
+/** The bed's texels across and down for a cover sheet (a metre each) */
+export function bedSize(sheet: ScreeIn['sheet']): [number, number] {
+  return [Math.floor(((sheet.nx - 1) * sheet.cell) / BED_CELL) + 1, Math.floor(((sheet.nz - 1) * sheet.cell) / BED_CELL) + 1];
+}
+export const BED_CELL = 1;
 
 /** a hash of two integers and a salt to 0..1 */
 function h2(i: number, j: number, s: number): number {
@@ -288,7 +297,9 @@ export function screeField(I: ScreeIn): ScreeOut {
     // those thicker (a thin slab on its edge caught the low sun as a white sliver: the lane's own look, November 7)
     const yaw = u3 * Math.PI * 2;
     const tipped = u4 < 0.1;
-    const sx = r, sz = r * (0.55 + 0.45 * u1), sy = r * (kind === 2 ? 0.5 + 0.35 * u2 : tipped ? 0.62 + 0.28 * u2 : 0.42 + 0.38 * u2);
+    // (the blocks chunkier: as slabs half as thick as long, a metre across, they read as paving dropped on the slope;
+    // site-1ust, the proxy of November 7)
+    const sx = r, sz = r * (0.55 + 0.45 * u1), sy = r * (kind === 2 ? 0.62 + 0.3 * u2 : tipped ? 0.62 + 0.28 * u2 : kind === 0 ? 0.5 + 0.35 * u2 : 0.42 + 0.38 * u2);
     const tilt = tipped ? 0.15 + 0.25 * u5 : 0.14 * (u5 - 0.5);
     const ta = u1 * Math.PI * 2;
     let rq = mulQ(axisQ(0, 1, 0, yaw), axisQ(Math.cos(ta), 0, Math.sin(ta), tilt));
@@ -312,7 +323,9 @@ export function screeField(I: ScreeIn): ScreeOut {
       const k = Math.min(1, (0.11 - lum) / 0.06);
       base = base.map((v, c) => v + (0.23 * I.grade[c] * [1.04, 1, 0.94][c] - v) * k) as [number, number, number];
     }
-    const pale = u5 < 0.14 ? 0.8 + 0.1 * u3 : 0.92 + 0.22 * u3;
+    // (the gravel a little darker: a chip's lit face is all its face, and at the larger stones' tone they read as white
+    // slivers on the bed; site-1ust)
+    const pale = (u5 < 0.14 ? 0.8 + 0.1 * u3 : 0.92 + 0.22 * u3) * (kind === 0 ? 0.86 : 1);
     const warm = 0.94 + 0.12 * u1;
     // (four fifths of the way to the cliffs' own pale limestone, as the faces above them show it: at a half the stones on
     // the brown earth read as chocolate under the pale crag they fell from; the lane's own look, November 7)
@@ -330,6 +343,8 @@ export function screeField(I: ScreeIn): ScreeOut {
   };
 
   const D = I.density;
+  /** the gravel between the stones, by field cell: the aprons whole, the bare ground's loose stones a little */
+  const bedF = new Float32Array(N);
   for (let j = 0; j < gz; j++) for (let i = 0; i < gx; i++) {
     const k = j * gx + i;
     if (h[k] <= I.dry || road[k] || face[k] || veg[k] > 0.6 || wall[k] > 0.5) continue;
@@ -342,10 +357,14 @@ export function screeField(I: ScreeIn): ScreeOut {
     const A = apron[k], t = toe[k];
     const C = cl * kept * drift;
     const Ak = A * kept * (0.55 + 0.45 * drift);
-    const lg = D * (11 * Ak * (1 - 0.6 * t) + 0.32 * C);
-    const lc = D * (4.2 * Ak * (0.55 + 0.7 * t) + 0.12 * C);
+    // (the aprons a third again as thick as at first: a scree is stones on stones, and at the first counts they lay apart
+    // on the bed, site-1ust)
+    const lg = D * (15 * Ak * (1 - 0.6 * t) + 0.32 * C);
+    const lc = D * (5.6 * Ak * (0.55 + 0.7 * t) + 0.12 * C);
     const lb = D * (0.38 * Math.sqrt(Ak) * (0.15 + 0.85 * t) * (A > 0.04 ? 1 : 0) + 0.008 * C);
-    const bigMax = 0.34 + 0.26 * Math.min(drop[k] / 30, 1) * (0.5 + 0.5 * t);
+    bedF[k] = Math.min(1, 1.7 * A * kept + 0.22 * Math.min(C, 1));
+    // (the largest 0.42 m: at 0.6, a metre and more across, the proxy read them from close by as "car-sized slabs")
+    const bigMax = 0.3 + 0.12 * Math.min(drop[k] / 30, 1) * (0.5 + 0.5 * t);
     const alpha = 2.7 - 1.0 * t * Math.min(1, A * 3);
     const kinds: [number, number, number, 0 | 1 | 2][] = [[lg, 0.035, 0.085, 0], [lc, 0.085, 0.22, 1], [lb, 0.22, Math.max(0.3, bigMax), 2]];
     for (const [lambda, a, b, kind] of kinds) {
@@ -356,6 +375,20 @@ export function screeField(I: ScreeIn): ScreeOut {
         place(px, pz, r, kind, 1000 + kind * 7 + m);
       }
     }
+  }
+
+  // ---- the bed, a metre a texel over the cover sheet's rect (softened a cell; none where nothing may lie)
+  blur(bedF, gx, gz, 1);
+  const [bnx, bnz] = bedSize(sh);
+  const bed = new Uint8Array(bnx * bnz);
+  for (let j = 0; j < bnz; j++) for (let i = 0; i < bnx; i++) {
+    const x = sh.x0 + i * BED_CELL - I.L / 2, z = I.W / 2 - (sh.z0 + j * BED_CELL);
+    const fi = (x - rect[0]) / G, fj = (z - rect[1]) / G;
+    if (fi < 0 || fj < 0 || fi > gx - 1 || fj > gz - 1) continue;
+    const i0 = Math.min(Math.floor(fi), gx - 2), j0 = Math.min(Math.floor(fj), gz - 2), u = fi - i0, v = fj - j0;
+    const k = j0 * gx + i0;
+    const b = (bedF[k] * (1 - u) + bedF[k + 1] * u) * (1 - v) + (bedF[k + gx] * (1 - u) + bedF[k + gx + 1] * u) * v;
+    bed[j * bnx + i] = Math.round(Math.min(1, b) * 255);
   }
 
   // ---- by tile, the largest first
@@ -387,5 +420,6 @@ export function screeField(I: ScreeIn): ScreeOut {
   return {
     data, tiles, box, grid: { x0: rect[0], z0: rect[1], nx: tnx, nz: tnz, size: TILE },
     stats: { stones: count, gravel, cobbles, blocks, apronM2, ms: Math.round(t1 - t0) },
+    bed,
   };
 }

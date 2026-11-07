@@ -17,7 +17,7 @@ self.onmessage = async (ev: MessageEvent<Omit<ScreeIn, 'cover' | 'tones'> & { co
     const { coverUrl, tonesUrl, ...rest } = ev.data;
     const [cover, tones] = await Promise.all([pixels(coverUrl), pixels(tonesUrl)]);
     const out = screeField({ ...rest, cover, tones });
-    (self as unknown as Worker).postMessage(out, [out.data.buffer, out.tiles.buffer, out.box.buffer]);
+    (self as unknown as Worker).postMessage(out, [out.data.buffer, out.tiles.buffer, out.box.buffer, out.bed.buffer]);
   } catch (e) {
     (self as unknown as Worker).postMessage({ error: String(e) });
   }
