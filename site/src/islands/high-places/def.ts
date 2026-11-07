@@ -308,6 +308,10 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
             // draws no softer: past 0.004 the streak's five taps stack copies of the church's roof (CORE-REQUESTS,
             // hp4-R). A stone's and a wake's rings are the ripple layer's, not these tiles.
             ripple: { slope: 0.003, tiles: [0.02, 0.006] },
+            // The edge is a bank's, not a beach's: no thin water's roughness (WaterLook.thinRough), whose streak and
+            // lifted ray read the sky past the bank's reflection, a blue hairline along the waterline by his landing
+            // (hallstatt-fixes, November 6; ?thinrough=on for before).
+            thinRough: q.get('thinrough') === 'on' ? undefined : 0,
             slopes: wake?.slopes,
             milk: 0x9cc8c0,
           },
