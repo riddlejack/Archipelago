@@ -405,6 +405,7 @@ export function mountSea(canvas: HTMLCanvasElement, o: SeaOptions): () => void {
   // the drops: x and z in the sea's plane, the time they fell, their strength
   const drops = new Float32Array(MAX_DROPS * 4);
   let nDrops = 0;
+  let dropsEver = 0;
   let lastDropAt = -1e9;
   const t0 = performance.now();
   const now = () => (performance.now() - t0) / 1000;
@@ -438,6 +439,7 @@ export function mountSea(canvas: HTMLCanvasElement, o: SeaOptions): () => void {
     }
     drops.set([cx, d, t, strength], slot * 4);
     nDrops = Math.max(nDrops, slot + 1);
+    dropsEver++;
     lastDropAt = t;
     kick();
     return true;
@@ -650,6 +652,7 @@ export function mountSea(canvas: HTMLCanvasElement, o: SeaOptions): () => void {
     inView,
     drawn,
     drops: nDrops,
+    dropsEver,
     sinceDrop: +(now() - lastDropAt).toFixed(2),
     rows: [row0, rowN],
     size: [canvas.width, canvas.height],
