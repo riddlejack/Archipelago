@@ -27,6 +27,9 @@ RANK = {"pedestrian": 9, "primary": 8, "secondary": 8, "tertiary": 7, "unclassif
         "living_street": 5, "service": 4, "track": 3, "cycleway": 3, "footway": 2, "path": 1, "steps": 0}
 #: the street raster is worked at 1/SUB of a cell
 SUB = 4
+#: the narrow ways are levelled at least this wide (metres): a footway or a stair between houses is a lane wall to
+#: wall, and on the 1 m grid a 1.5 m way is one level row of samples, a crease between two ramps (his "melted")
+LEVEL_MIN_W = {"footway": 2.5, "steps": 2.5, "path": 2.0, "pedestrian": 3.0, "cycleway": 2.5}
 
 
 def _width(t):
@@ -53,7 +56,8 @@ def _ways(s):
         except ValueError:
             layer = 0.0
         area = t.get("area") == "yes" and len(p) >= 4
-        out.append(dict(p=np.asarray(p, np.float64), tags=t, cls=cls, width=_width(t), area=area,
+        wd = _width(t)
+        out.append(dict(p=np.asarray(p, np.float64), tags=t, cls=cls, width=wd, lw=max(wd, LEVEL_MIN_W.get(cls, 0.0)), area=area,
                         held=bool(tunnel) or t.get("bridge") not in (None, "no") or layer > 0,
                         drawn=not tunnel, id=el.get("id")))
     return out
@@ -67,11 +71,11 @@ def _street(s, ways):
     rank = np.full((h, w), -1, np.int32)
     cover = np.zeros((h, w), np.float32)
     for i, wy in enumerate(ways):
-        if not wy["drawn"] or (wy["width"] <= 0 and not wy["area"]):
+        if not wy["drawn"] or (wy["lw"] <= 0 and not wy["area"]):
             continue
         p = wy["p"]
-        lo = np.floor(p.min(0) - wy["width"] - 2).astype(int)
-        hi = np.ceil(p.max(0) + wy["width"] + 2).astype(int)
+        lo = np.floor(p.min(0) - wy["lw"] - 2).astype(int)
+        hi = np.ceil(p.max(0) + wy["lw"] + 2).astype(int)
         c0, r0 = max(lo[0], 0), max(lo[1], 0)
         c1, r1 = min(hi[0], w - 1), min(hi[1], h - 1)
         if c1 < c0 or r1 < r0:
@@ -83,7 +87,7 @@ def _street(s, ways):
         if wy["area"]:
             cv2.fillPoly(fine, q, 255, shift=4)
         else:
-            cv2.polylines(fine, q, False, 255, max(1, int(round(wy["width"] / s.cell * SUB))), lineType=cv2.LINE_8, shift=4)
+            cv2.polylines(fine, q, False, 255, max(1, int(round(wy["lw"] / s.cell * SUB))), lineType=cv2.LINE_8, shift=4)
         cov = fine.reshape(bh, SUB, bw, SUB).mean((1, 3)).astype(np.float32) / 255
         win = (slice(r0, r1 + 1), slice(c0, c1 + 1))
         cover[win] = np.maximum(cover[win], cov)
@@ -291,6 +295,9 @@ SHOULDER = {"secondary": 1.5, "primary": 1.5, "tertiary": 1.5, "residential": 1.
             "living_street": 0.5, "service": 0.75, "pedestrian": 0.5, "track": 0.75, "footway": 0.5, "path": 0.5,
             "steps": 0.5, "cycleway": 0.75}
 WALL_STEP_M = 0.4
+#: (a bank's width per metre of height, and how near a house a step is a wall instead: metres, full to fading)
+BATTER = 1.5
+WALL_NEAR_M = (10.0, 20.0)
 #: the most a street's level moves the ground, either way (a larger difference is the survey's own fault or a way
 #: the bake should not level: left as it is)
 MAX_MOVE_M = 3.0
@@ -449,6 +456,14 @@ def apply(s, ways, street, owner, lev, log, d_house=None):
     # on the street (its coverage), and over the shoulder where the step is small
     cov = np.clip(street * 4, 0, 1)
     sh = np.clip(1 - d / np.maximum(near_sh, 1e-3), 0, 1) * (np.abs(move) <= WALL_STEP_M) * (d > 0)
+    # (away from the houses a way on a slope is cut into it and built up below it: the ground beside it eased to its
+    # level over a bank BATTER wide for every metre of height, not a wall's step; walls are the town's, within
+    # WALL_NEAR_M of a house)
+    if d_house is not None:
+        wall_k = np.clip((WALL_NEAR_M[1] - d_house) / (WALL_NEAR_M[1] - WALL_NEAR_M[0]), 0, 1)
+        reach = near_sh + np.abs(move) * BATTER
+        bank = np.clip(1 - d / np.maximum(reach, 1e-3), 0, 1) * (d > 0) * (1 - wall_k)
+        sh = np.maximum(sh, bank)
     wgt = np.where(on, 1.0, np.maximum(cov, sh * sh * (3 - 2 * sh)))
     wgt *= ok
     # never under a roof or in the lake
