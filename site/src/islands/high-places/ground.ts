@@ -789,7 +789,7 @@ const cellHash = (c: any) => hash(floor(hash(c.x.add(40000)).mul(1e6)).add(c.y.a
  *  setts, each its own stone in a mortar joint (a jittered cell pattern, so it needs no direction); stone slabs in
  *  staggered courses (the stairs' treads and the old town's footways); fine gravel (the old yard's set, now only where
  *  the way is gravel); earth. The patterns fade to their mean where a stone is under a few pixels. */
-function paving(env: Env, p: any, kind: any, closeV: any, gated: (w: any, read: () => any, neutral: any) => any) {
+export function paving(env: Env, p: any, kind: any, closeV: any, gated: (w: any, read: () => any, neutral: any) => any) {
   const none = vec3(0, 0, 0);
   const blot = env.n(p.xz.mul(0.13).add(7.7));
   const asphalt = gated(kindShare(kind, 2).greaterThan(0), () => {

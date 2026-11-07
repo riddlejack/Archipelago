@@ -32,10 +32,15 @@ export async function createLaneRail(cut: Cut, env: Env, q: URLSearchParams): Pr
     return res?.ok ? ((await res.json()) as { runs: M3[][] }) : null;
   };
   // (Gosaumühlstraße's first, as before; every other lane's after it: `?streets=0` has no levelled lanes for them)
-  const docs = await Promise.all([
-    q.get('rail') === '0' ? null : load('rails.json'),
-    laneRailsOn(q) && q.get('streets') !== '0' && !q.get('inlay') ? load('lane-rails.json') : null,
-  ]);
+  // (THE STREETS BUILT, street-mesh.ts: with the streets' own mesh drawn, its railings along the paving's own edges,
+  // street-rails.json, in place of the two drawn along the painted streets' edges, which stood in the street)
+  const onMesh = !!cut.inlay.streets;
+  const docs = onMesh
+    ? [q.get('rail') === '0' ? null : await load('street-rails.json'), null]
+    : await Promise.all([
+      q.get('rail') === '0' ? null : load('rails.json'),
+      laneRailsOn(q) && q.get('streets') !== '0' && !q.get('inlay') ? load('lane-rails.json') : null,
+    ]);
   if (!docs[0] && !docs[1]) return null;
   const k = new Kit(cut);
   k.habit = [0.45, 99, 0.37];
@@ -70,7 +75,7 @@ export async function createLaneRail(cut: Cut, env: Env, q: URLSearchParams): Pr
       const [te, tn] = tangent(i);
       return [P[i][0] - tn * side * d, P[i][1] + te * side * d];
     };
-    const raw = P.map((_, i) => ground(...inner(i, 0.45)));
+    const raw = onMesh ? run.map((p) => p[2]) : P.map((_, i) => ground(...inner(i, 0.45)));
     const level = raw.map((_, i) => {
       let s = 0, n = 0;
       for (let j = Math.max(0, i - 3); j <= Math.min(raw.length - 1, i + 3); j++) { s += raw[j]; n++; }

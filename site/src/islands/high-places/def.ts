@@ -32,6 +32,7 @@ import { createTown } from './town';
 import { createWaterStair } from './water-stair';
 import { createLaneRail } from './lane-rail';
 import { createLaneStairs } from './lane-stairs';
+import { createStreetMesh } from './street-mesh';
 import { createTrees, forestRise, type Trees } from './trees';
 import { createForest, FOREST_LAYER } from './forest';
 import { createLake, createWaterWall } from './water-standin';
@@ -397,6 +398,9 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
         w.__islandGround = (x, z) => cut.drawnAt(x, z);
         ctx.onDispose(() => { if (w.__islandGround) delete w.__islandGround; });
       }
+      // the streets as built things: their own paving, level across, with their kerbs and walls, the ground fitted under
+      // them (street-mesh.ts, his morning review M13; `?streetmesh=0` paints them on the ground as before)
+      if (cut.inlay?.streets) ctx.world.add(createStreetMesh(cut, env, cut.inlay.streets).object);
       if (q.get('town') !== '0') {
         const built = q.get('row') !== 'painted', edge = q.get('edge') !== '0';
         // (the Salzbergbahn's top station and the Rudolfsturm are built by hand, funicular.ts and summit.ts: the town

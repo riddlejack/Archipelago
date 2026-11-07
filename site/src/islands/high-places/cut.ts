@@ -15,6 +15,7 @@
 // `?light=surface` loads the earlier raster, swept over the surface model (trees and roofs shading one another).
 import * as THREE from 'three/webgpu';
 import { maxDetail } from '../detail';
+import { loadStreetMesh, streetLattice, streetMeshOn, type StreetMeshData } from './street-mesh-data';
 
 export type CutName = 'bowl-village' | 'village' | 'village-wide' | 'capped' | 'town' | 'bowl' | 'lake';
 export const CUTS: CutName[] = ['bowl-village', 'village', 'village-wide', 'capped', 'bowl', 'town', 'lake'];
@@ -65,7 +66,8 @@ export interface FineTopology {
 }
 
 /** The fine topology of a 1 m grid (cut.ts THE BANKS): `y` its heights, w x h, both odd. */
-export function fineTopology(w: number, h: number, y: Float32Array, refineM = REFINE_M, where?: (qi: number, qj: number) => boolean): FineTopology {
+export function fineTopology(w: number, h: number, y: Float32Array, refineM = REFINE_M, where?: (qi: number, qj: number) => boolean,
+  force?: (qi: number, qj: number) => boolean): FineTopology {
   const qw = (w - 1) / 2, qh = (h - 1) / 2;
   const refined = new Uint8Array(qw * qh), diag = new Uint8Array(qw * qh);
   const Y = (i: number, j: number) => y[j * w + i];
@@ -78,7 +80,7 @@ export function fineTopology(w: number, h: number, y: Float32Array, refineM = RE
       diag[qj * qw + qi] = ae;
       const mid = Math.max(Math.abs(Y(i + 1, j) - (A + B) / 2), Math.abs(Y(i + 1, j + 2) - (C + E) / 2),
         Math.abs(Y(i, j + 1) - (A + C) / 2), Math.abs(Y(i + 2, j + 1) - (B + E) / 2), ae ? offAE : offBC);
-      refined[qj * qw + qi] = mid > refineM && (!where || where(qi, qj)) ? 1 : 0;
+      refined[qj * qw + qi] = (mid > refineM && (!where || where(qi, qj))) || force?.(qi, qj) ? 1 : 0;
     }
   }
   const R = (qi: number, qj: number) => qi >= 0 && qj >= 0 && qi < qw && qj < qh && refined[qj * qw + qi] === 1;
@@ -213,6 +215,10 @@ export interface Inlay {
   paving: boolean;
   /** the files its heights.json lists beside its heights (`layers`): read only those (`?inlay=village` has no seats.json) */
   layers: string[];
+  /** the streets as their own mesh (street-mesh.ts, his morning review M13), and its surface's height at each of the
+   *  grid's samples (NaN off the paving); null under `?streetmesh=0` or where none is baked */
+  streets: StreetMeshData | null;
+  streetY: Float32Array | null;
 }
 
 /** The cut an address asks for (`?cut=`) when it names one, else `fallback`, else the default (`village`). */
@@ -403,6 +409,12 @@ export async function loadCut(name: CutName, q = new URLSearchParams(location.se
   const step = meshStep(name);
   const cw = (w - 1) / step + 1, ch = (h - 1) / step + 1;
   const coarseDrawn = drawnSurface(cw, ch, -W / 2, -D / 2, W, D, (i, j) => ground[j * step * w + i * step]);
+  const up = THREE.MathUtils.degToRad(doc.up_bearing_deg);
+  const fx = Math.sin(up), fy = Math.cos(up), rx = Math.cos(up), ry = -Math.sin(up);
+  const fromMap = (e: number, nn: number): [number, number] => {
+    const dx = e - doc.centre_map_m[0], dy = nn - doc.centre_map_m[1];
+    return [dx * rx + dy * ry, -(dx * fx + dy * fy)];
+  };
   // the village inlaid (`?inlay=0` leaves it out: the cut's own 2 m everywhere)
   // (`?inlay=village`: the village's inlay alone, as it was before the whole town was inlaid, when the cut keeps it)
   type InlayDoc = { dir: string; rect: [number, number, number, number] };
@@ -413,7 +425,9 @@ export async function loadCut(name: CutName, q = new URLSearchParams(location.se
     // the town's ground before its streets were levelled (`?streets=0`: the survey with the water stair's carve alone),
     // or before its houses were seated (`?seat=0`: the streets levelled, the houses' ground as the survey has it)
     // (pipeline/island_high_places_fabric.py writes both beside heights.bin; the island's own inlay has neither)
-    const before = q.get('streets') === '0' ? 'heights-plain.bin' : q.get('seat') === '0' ? 'heights-streets.bin' : 'heights.bin';
+    // (THE STREETS BUILT, November 7: heights.bin's ground is fitted under the streets' own mesh; `?streetmesh=0` reads
+    // heights-seated.bin, the ground before it was, and paints the streets on it as before)
+    const before = q.get('streets') === '0' ? 'heights-plain.bin' : q.get('seat') === '0' ? 'heights-streets.bin' : !streetMeshOn(q) ? 'heights-seated.bin' : 'heights.bin';
     const f = await loadGrid(`${dir}/${ind.dir}`, q, null, before);
     const [x0, z0, x1, z1] = ind.rect;
     const weight = (x: number, z: number) => {
@@ -448,7 +462,21 @@ export async function loadCut(name: CutName, q = new URLSearchParams(location.se
           return false;
         }
       : undefined;
-    const fine = banks ? fineTopology(f.w, f.h, all, REFINE_M, fabricAt) : null;
+    // the streets' own mesh (street-mesh.ts), and where it lies: every 2 m quad under it is drawn at 1 m, so the ground
+    // fitted under the street (the bake) stays under it
+    const fLayers = Object.keys((f.doc as { layers?: Record<string, string> }).layers ?? {});
+    const streets = before === 'heights.bin' && !q.get('inlay') ? await loadStreetMesh(`${dir}/${ind.dir}`, fLayers, q) : null;
+    const streetY = streets ? streetLattice(streets, { fromMap }, ind.rect, f.w, f.h) : null;
+    // (every quad under the paving or beside it, whatever its shape: the ground there is fitted to the street's edge at
+    // its 1 m samples, and a 2 m triangle across the edge stood through the street in green shards)
+    const underStreet = streetY
+      ? (qi: number, qj: number) => {
+          for (let b = Math.max(0, qj * 2 - 2); b <= Math.min(f.h - 1, qj * 2 + 4); b++)
+            for (let a = Math.max(0, qi * 2 - 2); a <= Math.min(f.w - 1, qi * 2 + 4); a++) if (!Number.isNaN(streetY[b * f.w + a])) return true;
+          return false;
+        }
+      : undefined;
+    const fine = banks ? fineTopology(f.w, f.h, all, REFINE_M, fabricAt, underStreet) : null;
     const sx = (f.w - 1) / f.W, sz = (f.h - 1) / f.D;
     const at = fine
       ? (x: number, z: number) => fine.at((x - x0) * sx, (z - z0) * sz)
@@ -467,11 +495,25 @@ export async function loadCut(name: CutName, q = new URLSearchParams(location.se
       const half = THREE.DataUtils.toHalfFloat;
       const kinds = PAVING_KIND.map((k) => half(k));
       const h1 = half(1);
+      // (THE STREETS BUILT: within NEAR_STREET samples of the streets' own mesh the ground paints no street and no paved
+      // forecourt, 5 m off either: the mesh is the street there, and the ground beside its edge is the garden's. Elsewhere,
+      // the paths of bare earth and the tracks out of the town, and by his stair, painted as before)
+      const NEAR_STREET = 2;
+      let nearStreet: Uint8Array | null = null;
+      if (streetY) {
+        nearStreet = new Uint8Array(f.w * f.h);
+        for (let j = 0; j < f.h; j++) for (let i = 0; i < f.w; i++) {
+          if (Number.isNaN(streetY[j * f.w + i])) continue;
+          for (let b = Math.max(0, j - NEAR_STREET); b <= Math.min(f.h - 1, j + NEAR_STREET); b++)
+            for (let a = Math.max(0, i - NEAR_STREET); a <= Math.min(f.w - 1, i + NEAR_STREET); a++) nearStreet[b * f.w + a] = 1;
+        }
+      }
+      const h5 = half(5);
       for (let o = 0; o < f.w * f.h; o++) {
         px[o * 4] = half(all[o]);
-        px[o * 4 + 1] = half(roads ? (roads.data[o * 4] - 128) / 25 : 99);
+        px[o * 4 + 1] = nearStreet?.[o] ? h5 : half(roads ? (roads.data[o * 4] - 128) / 25 : 99);
         px[o * 4 + 2] = mat ? kinds[Math.min(mat.data[o * 4], 8)] : 0;
-        px[o * 4 + 3] = mat ? half((mat.data[o * 4 + 1] - 128) / 25) : h1;
+        px[o * 4 + 3] = nearStreet?.[o] ? h5 : mat ? half((mat.data[o * 4 + 1] - 128) / 25) : h1;
       }
       surface = new THREE.DataTexture(px, f.w, f.h, THREE.RGBAFormat, THREE.HalfFloatType);
       surface.colorSpace = THREE.NoColorSpace;
@@ -487,14 +529,30 @@ export async function loadCut(name: CutName, q = new URLSearchParams(location.se
       drawn: { gw, gh, y, at, fine },
       surface,
       paving,
-      layers: Object.keys((f.doc as { layers?: Record<string, string> }).layers ?? {}),
+      layers: fLayers,
+      streets,
+      streetY,
     };
   }
   const heightAt = (x: number, z: number) => {
     const c = coarseAt(x, z);
     if (!inlay) return c;
     const k = inlay.weight(x, z);
-    return k <= 0 ? c : c * (1 - k) + inlay.fineAt(x, z) * k;
+    const g = k <= 0 ? c : c * (1 - k) + inlay.fineAt(x, z) * k;
+    // (on the streets' own mesh: its surface, the ground fitted under it a little lower; by its edge the higher of the two)
+    const sy = inlay.streetY;
+    if (!sy || k <= 0) return g;
+    const [x0, z0, x1, z1] = inlay.rect;
+    const fi = ((x - x0) / (x1 - x0)) * (inlay.w - 1), fj = ((z - z0) / (z1 - z0)) * (inlay.h - 1);
+    const i = Math.floor(fi), j = Math.floor(fj);
+    if (i < 0 || j < 0 || i >= inlay.w - 1 || j >= inlay.h - 1) return g;
+    const a = fi - i, b = fj - j;
+    const o = j * inlay.w + i;
+    const ys = [sy[o], sy[o + 1], sy[o + inlay.w], sy[o + inlay.w + 1]], ws = [(1 - a) * (1 - b), a * (1 - b), (1 - a) * b, a * b];
+    let acc = 0, wt = 0;
+    for (let m = 0; m < 4; m++) if (!Number.isNaN(ys[m])) { acc += ys[m] * ws[m]; wt += ws[m]; }
+    if (wt <= 0) return g;
+    return wt > 0.999 ? acc : Math.max(g, acc / wt);
   };
   const drawnAt = (x: number, z: number) => {
     if (inlay) {
@@ -502,12 +560,6 @@ export async function loadCut(name: CutName, q = new URLSearchParams(location.se
       if (x >= x0 && x <= x1 && z >= z0 && z <= z1) return inlay.drawn.at(x, z);
     }
     return coarseDrawn(x, z);
-  };
-  const up = THREE.MathUtils.degToRad(doc.up_bearing_deg);
-  const fx = Math.sin(up), fy = Math.cos(up), rx = Math.cos(up), ry = -Math.sin(up);
-  const fromMap = (e: number, nn: number): [number, number] => {
-    const dx = e - doc.centre_map_m[0], dy = nn - doc.centre_map_m[1];
-    return [dx * rx + dy * ry, -(dx * fx + dy * fy)];
   };
   const bearing = (deg: number): [number, number] => {
     const b = THREE.MathUtils.degToRad(deg);

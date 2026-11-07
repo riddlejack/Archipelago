@@ -32,6 +32,7 @@ from . import island_high_places_ortho as ortho
 from . import island_high_places_stair as stair
 from . import island_high_places_streets as streets
 from . import island_high_places_seat as seat
+from . import island_high_places_street_mesh as street_mesh
 
 #: metres from a building's footprint or a street's centreline that are wholly the town's fabric
 FABRIC_M = 12.0
@@ -179,7 +180,14 @@ def bake(public: Path, log=print):
     ground = carved
     def enc(g):
         return np.clip(np.round((g - meta["min_m"]) / (meta["max_m"] - meta["min_m"]) * 65535), 0, 65535).astype("<u2")
-    enc(ground).tofile(d / "heights.bin")
+    # the streets as built things (island_high_places_street_mesh.py, his morning review M13): their mesh, and the ground
+    # fitted under it into heights.bin; the seated ground before that in heights-seated.bin (`?streetmesh=0`), and the
+    # fabric below read from it as before
+    fitted = ground
+    if street_mesh.MESH:
+        fitted, _ = street_mesh.bake(shape, st, ground)
+        enc(ground).tofile(d / "heights-seated.bin")
+    enc(fitted).tofile(d / "heights.bin")
     enc(plain).tofile(d / "heights-plain.bin")
     enc(graded).tofile(d / "heights-streets.bin")
     water = ground < 0.05

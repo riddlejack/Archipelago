@@ -61,9 +61,13 @@ async function load(name: string, cut: Cut, opts: TownOptions): Promise<THREE.Bu
   // each house is seated on its floor by the bake (pipeline/island_high_places_seat.py), which writes the floor it used
   // (seats.json); the storeys are counted from that floor. (Not under `?seat=0`, where the ground is as the streets left
   // it, nor in an inlay without the file: the floor is read off the drawn ground as before.)
-  const seats = cut.inlay && cut.inlay.heights === 'heights.bin' && cut.inlay.layers.includes('seats.json')
-    ? await fetch(`${cut.inlay.dir}/seats.json`).then((r) => (r.ok ? r.json() : null)).then((d) => (d?.floors ?? null) as Record<string, number> | null).catch(() => null)
+  // (`feet`: THE STREETS BUILT, street-mesh.ts: where the paving runs to a house's wall below the wall's foot, the wall
+  // goes down to it; only with the streets' mesh drawn)
+  const seatDoc = cut.inlay && (cut.inlay.heights === 'heights.bin' || cut.inlay.heights === 'heights-seated.bin') && cut.inlay.layers.includes('seats.json')
+    ? await fetch(`${cut.inlay.dir}/seats.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null) as { floors?: Record<string, number>; feet?: Record<string, number> } | null
     : null;
+  const seats = seatDoc?.floors ?? null;
+  const feet = cut.inlay?.streets ? seatDoc?.feet ?? null : null;
   const floorAt = cut.inlay?.surface ? (bi: number, first: number, count: number, osm: number) => {
     let zmin = Infinity;
     for (let k = 0; k < count; k++) zmin = Math.min(zmin, P[I[first + k] * 3 + 2]);
@@ -97,7 +101,7 @@ async function load(name: string, cut: Cut, opts: TownOptions): Promise<THREE.Bu
     // higher up the slope had its foot over the apron cut to the floor. A wall's bottom corner is the lowest of the
     // wall vertices at its place with a higher one over it; it goes down, its texture's v with it)
     const seatedAt = seats?.[String(b.osm)];
-    const footTo = seatedAt !== undefined ? seatedAt - 0.5 : -Infinity;
+    const footTo = seatedAt !== undefined ? Math.min(seatedAt - 0.5, feet?.[String(b.osm)] ?? Infinity) : -Infinity;
     const lowAt = new Map<string, [number, number]>();
     if (seatedAt !== undefined) {
       for (let k = 0; k < b.index_count; k++) {
