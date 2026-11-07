@@ -4,12 +4,12 @@
 // grass and leaf colours measured on his photographs (light.ts, GRASS and LEAF), and their sun side and shade come
 // from the light.
 import * as THREE from 'three/webgpu';
-import { abs, atan, attribute, cameraPosition, clamp, cos, dot, exp, float, floor, Fn, fract, fwidth, hash, If, length, max, min, mix, positionLocal, positionWorld, select, sin, smoothstep, sqrt, texture, vec2, vec3, vec4 } from 'three/tsl';
+import { abs, atan, attribute, cameraPosition, clamp, cos, cross, dFdx, dFdy, dot, exp, float, floor, Fn, fract, fwidth, hash, If, length, max, min, mix, positionLocal, positionWorld, select, sin, smoothstep, sqrt, step, texture, vec2, vec3, vec4 } from 'three/tsl';
 import { loadTexture } from '../textures';
 import { BASE, drawnSurface, INLAY_BLEND, INLAY_STEP, MESH_STEP, meshStep, type Cut, type FineTopology, type Inlay } from './cut';
 import { planedSection } from './cut-faces';
 import { coverOver, GRASS, GREENUP, LEAF, leafNode, srgb, type Env } from './light';
-import { forestRise } from './trees';
+import { CLIFF, forestRise, SHEER } from './trees';
 
 // (MESH_STEP: how many height samples to a vertex of the drawn ground, now in cut.ts beside the inlay's)
 export { MESH_STEP };
@@ -349,6 +349,24 @@ const WALL_STONE = typeof location !== 'undefined' && ['stone', 'cells', 'course
 /** THE PATHS' EDGES (groundMaterial): no street surface down a steep edge; `?pathedge=old` as before. */
 const PATH_EDGE = typeof location === 'undefined' || new URLSearchParams(location.search).get('pathedge') !== 'old';
 const ASPHALT_NEAR = typeof location === 'undefined' || new URLSearchParams(location.search).get('asphalt') !== 'flat';
+/** THE SHEER FACES (November 7, his M16: "green splotches on the side of the mountain ... this is a completely sheer
+ *  cliff ... if there actually is supposed to be grass there or like moss or something, then we need to [render] it
+ *  that way. But right now, it has these streaks, it's just a blur"). The survey's canopy, a raster read by plan
+ *  position, laid the forest's floor over the faces under every crown it records there; on a face of 70 to 80 degrees
+ *  a metre of the raster runs three to six metres down the face, so each patch hung as a streak (`?probe=cliff`: the
+ *  forest floor's share over the sheer faces). Now a face steeper than SHEER (degrees, eased between the two) is the
+ *  rock whatever the raster says, and where the raster says something grows there it grows on the ledges: a strip on
+ *  each bed's top with a crisp lip, a ragged top and a little drape over the lip, read on the face itself (the beds'
+ *  own heights), patch by patch along the ledge, more of it where the canopy is denser. Trees stand on such faces only
+ *  where a ledge holds them (trees.ts, SHEER_TREE). `?cliff=old` as before. */
+/** THE FACES' OWN PLANES (November 7, M19, bead site-pyew: "an old-town step face below the path has grass stretched
+ *  down it in streaks"). Every read on the ground's own faces (the blades, the banks' noise, the rock's skin) is laid on
+ *  the three planes by the normal texture's facing, read by plan position and smoothed over the cells round it; on a
+ *  face that turns within a cell or two that facing can be a quarter turn off the triangle drawn there, and the grass
+ *  was read on a plane seen edge-on: one texel drawn out across the face (`?probe=tri` against `?probe=trigeo`, the
+ *  drawn triangle's own facing). Now a plane is read only where the drawn face is turned to it. `?faceread=plan` as
+ *  before. */
+const FACE_READ = typeof location === 'undefined' || new URLSearchParams(location.search).get('faceread') !== 'plan';
 
 /** Where a cap planed the ground off: the surface as the survey had it, in metres above the cap (negative below
  *  it), on the height grid; null without a cap. `capped` bakes its cap into its own heights, so its unplaned
@@ -590,10 +608,58 @@ const FLOOR = { ao: 0.5, sun: 0.25, sheen: 0.03 } as const;
  * the cliff or the wide, both only in the narrow band where one hands over.
  */
 const WIDE = 4.1;
-function rockSkin(env: Env, tex: Awaited<ReturnType<typeof loadShared>>, g: { p: any; normalWorld: any; midV: any; closeV: any; rockAmt: any; pin: (n: any) => any; gated: (w: any, read: () => any, neutral: any) => any }) {
-  const { p, normalWorld, midV, closeV, rockAmt, pin, gated } = g;
-  const nS = normalWorld.abs().pow(vec3(8, 8, 8));
-  const tri8 = pin(nS.div(nS.x.add(nS.y).add(nS.z)));
+/** THE SHEER FACES' SHRUBS: what grows on a sheer face where the survey says something does, read on the face's own
+ *  plane (`u` along it, `v` up it, metres): a shrub in some cells of 2.8 by 2.2 m (`dens` of them), each 0.45 to 1.2 m
+ *  across its height and wider than tall, its foot flat on the ledge it holds to, its edge ragged leaf by leaf, and
+ *  under it its shadow on the rock. Under about two pixels a shrub is its share of the face (no sparkle). Returns x the
+ *  shrubs' cover, y their shadow on the rock round them, z the shrub's own tone 0..1, w how high in it (0 foot, 1 top). */
+function shrubs(env: Env, u: any, v: any, dens: any, perPx: any) {
+  const CU = 2.8, CV = 2.2;
+  const q = vec2(u.div(CU), v.div(CV));
+  const base = q.sub(fract(q));
+  const rag = env.n(vec2(u, v).mul(2.3)).r.sub(0.5).mul(0.42).add(env.n(vec2(u, v).mul(6.1).add(3.3)).g.sub(0.5).mul(0.22));
+  const cov = float(0).toVar(), shadow = float(0).toVar(), tone = float(0).toVar(), up = float(0).toVar();
+  for (let dj = -1; dj <= 1; dj++) {
+    for (let di = -1; di <= 1; di++) {
+      const c = base.add(vec2(di, dj));
+      const h = cellHash(c);
+      // (in clusters 15 to 40 m across, most of a face bare between them: a shrub grows where its cell's spot on the
+      // face lies in one)
+      const clump = smoothstep(0.52, 0.72, env.n(c.mul(vec2(CU * 0.035, CV * 0.05)).add(7.3)).g);
+      const on = step(h, dens.mul(clump));
+      const ctr = c.add(vec2(fract(h.mul(13.7)), fract(h.mul(71.3))).mul(0.6).add(0.2));
+      const r = float(0.45).add(fract(h.mul(5.9)).mul(0.75));
+      const d = q.sub(ctr).mul(vec2(CU, CV));
+      const e = vec2(d.x.div(r.mul(1.35)), d.y.div(r).mul(select(d.y.lessThan(0.0), float(1.8), float(1.0))));
+      const dist = length(e).add(rag);
+      const aa = perPx.div(r).mul(1.2).add(0.02);
+      const inside = float(1).sub(smoothstep(float(1).sub(aa), float(1).add(aa), dist)).mul(on);
+      const ds = vec2(d.x.div(r.mul(1.45)), d.y.add(r.mul(0.55)).add(0.25).div(r.mul(1.1)));
+      const sh = float(1).sub(smoothstep(0.7, 1.15, length(ds).add(rag.mul(0.6)))).mul(on);
+      tone.assign(select(inside.greaterThan(cov), fract(h.mul(3.7)), tone));
+      up.assign(select(inside.greaterThan(cov), clamp(d.y.div(r).mul(0.5).add(0.5), 0.0, 1.0), up));
+      cov.assign(max(cov, inside));
+      shadow.assign(max(shadow, sh));
+    }
+  }
+  // (far, a shrub under two pixels: the cover and shadow they average to)
+  const far = smoothstep(0.3, 0.6, perPx);
+  // (and their mean far off, the clusters' share at this spot)
+  const meanClump = smoothstep(0.52, 0.72, env.n(q.mul(vec2(CU * 0.035, CV * 0.05)).add(7.3)).g);
+  return vec4(mix(cov, dens.mul(meanClump).mul(0.3), far), mix(shadow.mul(float(1).sub(cov)), dens.mul(meanClump).mul(0.12), far), tone, mix(up, float(0.6), far));
+}
+
+/** The three planes' weights for a read on the ground's faces (x: the zy plane, y: the plan, z: the xy plane): by the
+ *  normal texture's facing to the power `k`, and with THE FACES' OWN PLANES a plane left out where the drawn triangle
+ *  (`geo`, its own facing from the position's derivatives) is turned edge-on to it, under about 12 to 27 degrees. */
+function planeWeights(nTex: any, geo: any, k: number) {
+  const nK = nTex.abs().pow(vec3(k, k, k));
+  const w = FACE_READ ? nK.mul(smoothstep(0.2, 0.45, geo.abs())).add(geo.abs().pow(vec3(k, k, k)).mul(0.002)) : nK;
+  return w.div(w.x.add(w.y).add(w.z));
+}
+function rockSkin(env: Env, tex: Awaited<ReturnType<typeof loadShared>>, g: { p: any; normalWorld: any; geoN: any; midV: any; closeV: any; rockAmt: any; pin: (n: any) => any; gated: (w: any, read: () => any, neutral: any) => any }) {
+  const { p, normalWorld, geoN, midV, closeV, rockAmt, pin, gated } = g;
+  const tri8 = pin(planeWeights(normalWorld, geoN, 8));
   // the metres a pixel spans here (fwidth of the position is about 1.4 of it on a face square to the eye, more on one
   // seen aslant, where the tile is squeezed the same way), and how far each set shows by its tile's size in pixels
   const perPx = pin(length(fwidth(p)).mul(0.71).max(1e-4));
@@ -947,6 +1013,15 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   fab = pin(fab);
   const bank = pin(min(fab.mul(255 / 128), 1));
   const steepAll = pin(smoothstep(0.8, 0.62, normalWorld.y));
+  // (THE FACES' OWN PLANES: the drawn triangle's own facing, made here, outside every branch, as derivatives must be)
+  const geoN = pin(cross(dFdx(p), dFdy(p)).normalize());
+  // (the metres a pixel spans here: fwidth of the position is about 1.4 of it on a face square to the eye)
+  const perPx = pin(length(fwidth(p)).mul(0.71).max(1e-4));
+  // THE SHEER FACES: how sheer the face is (outside the town's fabric, where steep ground is a bank or a wall), and the
+  // survey's canopy as the ground reads it: none on a sheer face (its growth is the ledges', below)
+  const canRaw = can;
+  const sheer = CLIFF ? pin(smoothstep(Math.cos((SHEER[0] * Math.PI) / 180), Math.cos((SHEER[1] * Math.PI) / 180), normalWorld.y).mul(float(1).sub(bank))) : float(0);
+  if (CLIFF) can = pin(can.mul(float(1).sub(sheer)));
   // (THE TERRACES' WALLS: the fabric's mask whole where the ground as drawn stands steeper than about 50 degrees, as the
   // 1 m survey smears an upright wall, and nothing on a low step or a bank: the seats mark every step over 0.4 m, and on
   // the 1 m grid a half-metre step drew a grey band zigzagging along a house's foot, his E1; a 40 degree slope in stone
@@ -1040,6 +1115,17 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   // runs down it and stained warm on the faces that weather. Its detail goes down to a hand's width.
   const across = pin(p.x.add(p.z.mul(0.62)));
   const bedY = pin(p.y.add(wide.r.mul(18.0).sub(9.0)).add(p.x.mul(0.06)));
+  // THE SHEER FACES' SHRUBS: x their share of the face here, y their shadow on the rock, z a shrub's own tone, w how
+  // high in its shrub (shrubs, read on the face's two upright planes)
+  const ledge = CLIFF ? layer(sheer.greaterThan(0.01).and(canRaw.greaterThan(0.015)), () => {
+    // (how many cells hold a shrub, by the survey's canopy: 0 to 13 m)
+    const dens = mix(0.3, 0.8, smoothstep(0.015, 0.2, canRaw));
+    const w8 = planeWeights(normalWorld, geoN, 8);
+    const sx = gated(w8.x.greaterThan(0.003), () => shrubs(env, p.z, bedY, dens, perPx), vec4(0, 0, 0, 0));
+    const sz = gated(w8.z.greaterThan(0.003), () => shrubs(env, p.x, bedY, dens, perPx), vec4(0, 0, 0, 0));
+    const s = sx.mul(w8.x).add(sz.mul(w8.z)).div(max(w8.x.add(w8.z), 1e-4));
+    return vec4(s.x.mul(sheer), s.y.mul(sheer), s.z, s.w);
+  }, vec4(0, 0, 0, 0)) : vec4(0, 0, 0, 0);
   // the rock's colour: the stone's own grey near, the stack's blue-green through the air (ROCK_NEAR)
   const SKIN = ROCK_SKIN === 'stone';
   const hazeK = SKIN ? pin(smoothstep(ROCK_NEAR.haze[0], ROCK_NEAR.haze[1], away)) : float(1);
@@ -1100,8 +1186,7 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   const scrub = pin(!WALL_STONE ? steepAll.mul(bank) : steepAll.mul(bank).mul(float(1).sub(wallK)).mul(WALL_FACE ? float(1).sub(smoothstep(0.35, 0.6, wallMask).mul(float(1).sub(wallK))) : float(1)));
   // detail to a hand's width, from the shared sets: blades and leaf litter, cobble and gravel, the cliff's own
   // fracture read on whichever of its three faces the ground turns to
-  const nW = normalWorld.abs().pow(vec3(4, 4, 4));
-  const tri = pin(nW.div(nW.x.add(nW.y).add(nW.z)));
+  const tri = pin(planeWeights(normalWorld, geoN, 4));
   // THE BANK'S FACE (hallstatt-fixes, November 6; the proxy's "banks flat featureless teal up close"): a bank in the
   // town was its meadow darkened by one tone, and its patterns, read by plan position, ran down the face as streaks.
   // Up close it is now ivy and bramble in patches a metre or two across, the meadow's grass between them lighter or
@@ -1144,7 +1229,7 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   const land = mix(mix(mix(lotP, scrubbed, scrub.mul(0.75)), road, roadK), wallAlb, WALL_FACE ? wallK : wallK.mul(0.9));
   // a 2 m tile seen from two kilometres is a woven hatch, not stone: the fine sets fade out with distance and the
   // beds, joints and streaks (which are metres across) carry the far rock
-  const rockD = SKIN ? rockSkin(env, tex, { p, normalWorld, midV, closeV, rockAmt, pin, gated })
+  const rockD = SKIN ? rockSkin(env, tex, { p, normalWorld, geoN, midV, closeV, rockAmt, pin, gated })
     : gated(midV.greaterThan(0).and(rockAmt.greaterThan(0)), () => mix(float(1), tex.cliff(p.zy).mul(tri.x).add(tex.cliff(p.xz).mul(tri.y)).add(tex.cliff(p.xy).mul(tri.z)), midV.mul(0.75)), 1)
       .mul(gated(closeV.greaterThan(0).and(rockAmt.greaterThan(0)), () => mix(float(1), tex.face(p.zy).mul(tri.x).add(tex.face(p.xy).mul(tri.z)).add(tri.y), closeV.mul(0.45)), 1));
   // (on steep ground the blades are read on the face's own planes, not by plan position: down a bank they were streaks)
@@ -1223,9 +1308,35 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   if (PROBE === 'wall') return vec3(wallK, steepAll, apronOnly);
   // (?probe=bank: R the town's bank, G steep ground, B the bank's scrub)
   if (PROBE === 'bank') return vec3(bank, steepAll, scrub);
+  // (?probe=cliff: R the forest floor's share (the canopy raster, read in plan), G how sheer the face is (58 to 68
+  // degrees), B the rock's share)
+  if (PROBE === 'cliff') return vec3(canK, smoothstep(0.53, 0.375, normalWorld.y), rockAmt);
+  // (?probe=tri: the three planes' weights by the normal texture; ?probe=trigeo: by the drawn triangle's own facing)
+  if (PROBE === 'tri') return tri;
+  if (PROBE === 'trigeo') {
+    const g = cross(dFdx(p), dFdy(p)).normalize().abs().pow(vec3(4, 4, 4));
+    return g.div(g.x.add(g.y).add(g.z));
+  }
   if (PROBE === 'sun') return vec3(env.sunlit(p.xz), max(dot(normalWorld, env.uSun as any), 0.0), rockAmt);
   if (PROBE === 'meadow') return vec3(grassK.mul(float(1).sub(shadeUnder)), env.sunlit(p.xz).mul(smoothstep(0.04, 0.06, dot(normalWorld, env.uSun as any))).mul(0.5), 1);
-  const shaded = mix(inSun, inShade, shadeUnder.mul(0.85)).mul(sunk);
+  let shaded: any = mix(inSun, inShade, shadeUnder.mul(0.85)).mul(sunk);
+  if (CLIFF) {
+    // THE SHEER FACES' SHRUBS: each in its own leaf colour of the stand's (light.ts, leafNode, a shrub's tone its seed),
+    // darker toward its foot, its leaves on the face up close, lit as foliage turned half up to the sky; under each its
+    // shadow on the rock
+    const grown = layer(ledge.x.greaterThan(0), () => {
+      // (dwarf pine, spruce and juniper, now and then a tuft of grass: no beech's or larch's spring yellow on a face)
+      const kindT = ledge.z;
+      const leaf = mix(v3(LEAF.spruce), v3(GRASS.lush).mul(0.8), smoothstep(0.8, 0.95, kindT).mul(0.7))
+        .mul(mix(0.78, 1.12, fract(kindT.mul(7.3)))).mul(mix(0.6, 1.0, ledge.w));
+      const near = gated(closeV.greaterThan(0), () => mix(float(1), grassAt(), closeV.mul(0.7)), 1);
+      const up = normalWorld.add(vec3(0, 1.0, 0)).normalize();
+      return env.foliage(leaf.mul(near), up, { ao: mix(0.5, 0.85, ledge.w), sun: env.sunlit(p.xz).mul(0.85), wrap: 0.5, sheen: 0.02 });
+    }, none);
+    shaded = mix(shaded.mul(float(1).sub(ledge.y.mul(0.45))), grown, ledge.x);
+  }
+  // (?probe=ledge: R the shrubs' share, G their shadow, B how sheer)
+  if (PROBE === 'ledge') return vec3(ledge.x, ledge.y, sheer);
   // (THE WALLS' STONES: a wall's grey stays grey in whatever light it stands: in the mountain's shadow the teal sky alone
   // lit it to a saturated blue rubble, his E5, the faces behind the houses under Maria am Berg; in the morning sun it
   // went beige. Its shaded colour is taken most of the way to its own brightness)
