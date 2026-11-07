@@ -54,6 +54,8 @@ RAIL_HOUSE_M = 2.0
 #: already the fall's face, and the kerb's foot hung over it)
 RAIL_IN_M = 0.5
 RAIL_SKIP = ("Gosaumühlstraße",)
+#: and none up the mountain (the top station's ways: summit.ts builds the Rudolfsturm's own; a run there met its tower)
+RAIL_TOP_M = 250.0
 #: the town's lanes (the roads, the forest's tracks and the paths up the wall have no railing of this kind)
 RAIL_CLASSES = ("residential", "living_street", "pedestrian", "service", "footway", "unclassified", "steps", "path")
 #: his water stair and where-I-stood spot (streets.SPOT, map east, north): nothing built or moved within SPOT_M
@@ -482,6 +484,7 @@ def lane_rails(s, ways, info, street, owner, ground, lw, densify, wgt):
             ok = (np.isfinite(k_edge) & mine & (lv - og > RAIL_DROP_M) & (og >= 0.05) & ~near_house[ei[:, 1], ei[:, 0]]
                   & ~near_house[oi[:, 1], oi[:, 0]] & (s.built[oi[:, 1], oi[:, 0]] == 0)
                   & (np.hypot(e_m - SPOT[0], n_m - SPOT[1]) > SPOT_M))
+            ok &= lv < RAIL_TOP_M
             for a, b in _runs(ok):
                 if b - a + 1 < RAIL_MIN:
                     continue
