@@ -44,7 +44,7 @@ const SHAPE_TRIANGLES = [28, 52];
  *  is to stand a little paler than the ground about it. (At the faces' own value the stones' tops read darker than the
  *  brown aprons, the ground taking the cape's whole bounce and its sheen; on the pale tops at the cliffs' lip, from the
  *  first view, none paler than the old stones, which stood there as white cubes) */
-const LIME_HUE = [0.325 / 0.31, 0.312 / 0.31, 0.252 / 0.31];
+export const LIME_HUE = [0.325 / 0.31, 0.312 / 0.31, 0.252 / 0.31];
 const LIME_OVER = 1.3;
 const LIME_VALUE = [0.24, 0.4];
 
@@ -81,6 +81,8 @@ export interface ScreeIn {
   /** the shapes as before (?screeshape=old) and the tones as before (?screetone=old) */
   oldShapes: boolean;
   oldTones: boolean;
+  /** the stones as round one placed them (?screebig=old): the largest as pale and as shallow, and on ground to 52 degrees */
+  oldBig: boolean;
 }
 
 export interface ScreeOut {
@@ -122,6 +124,9 @@ export interface ShapeMesh {
   own: number[];
   /** 1 on a fresh break, 0 on the weathered skin */
   fresh: number[];
+  /** each corner's normal as the mean of the faces that meet there (the same frame as nrm; round two leans a share of
+   *  each face toward it, so a face is not one flat value from edge to edge) */
+  snrm: number[];
 }
 
 type V3 = [number, number, number];
@@ -158,8 +163,11 @@ function polytope(planes: Plane[], use: number[]): { pi: number; loop: V3[] }[] 
   return faces;
 }
 
-/** The shapes (SHAPES of them: SHAPES_SMALL chips, then SHAPES_BIG blocks) */
-export function screeShapes(): ShapeMesh[] {
+/** The shapes (SHAPES of them: SHAPES_SMALL chips, then SHAPES_BIG blocks). Round two (`r2`, the proxy's third walk of
+ *  November 7: the large ones "rounded potato shapes"): the blocks broken by two or three deeper fractures and no
+ *  facets, so a block is a few large faces meeting at hard angles and its notch; `r1` the shapes of round one (?screeshape=r1). */
+export function screeShapes(variant: 'r1' | 'r2' = 'r2'): ShapeMesh[] {
+  const r2 = variant === 'r2';
   let s = 4211;
   const rnd = () => ((s = (Math.imul(s, 1103515245) + 12345) >>> 0) / 4294967296);
   const between = (a: number, b: number) => a + (b - a) * rnd();
@@ -179,18 +187,18 @@ export function screeShapes(): ShapeMesh[] {
     }
     // the fractures: large planes at a slant, each taking a fifth to a half of the block's depth that way (the second
     // and third turned well round from the first, so the block is broken on more than one side)
-    const nCuts = big ? 3 : 2 + (rnd() < 0.6 ? 1 : 0);
+    const nCuts = big ? (r2 ? 2 + (rnd() < 0.5 ? 1 : 0) : 3) : 2 + (rnd() < 0.6 ? 1 : 0);
     const az0 = rnd() * Math.PI * 2;
     for (let c = 0; c < nCuts; c++) {
       const az = az0 + c * (Math.PI * 2 / nCuts) + between(-0.5, 0.5);
       const el = big ? between(-0.35, 0.75) : between(-0.8, 0.9);
       const n = unit3([Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az)]);
       const reach = Math.abs(n[0]) + Math.abs(n[1]) + Math.abs(n[2]);
-      planes.push({ n, d: reach * (big ? between(0.4, 0.66) : between(0.45, 0.75)), fresh: true });
+      planes.push({ n, d: reach * (big ? (r2 ? between(0.32, 0.55) : between(0.4, 0.66)) : between(0.45, 0.75)), fresh: true });
     }
     // its faces split in facets: a plane turned 8 to 15 degrees off a face, through it, so part of the face falls away
     // from the rest at a shallow crease (one or two on a block, one on some chips)
-    const nFacets = big ? 1 + (rnd() < 0.6 ? 1 : 0) : rnd() < 0.5 ? 1 : 0;
+    const nFacets = big ? (r2 ? 0 : 1 + (rnd() < 0.6 ? 1 : 0)) : rnd() < 0.5 ? 1 : 0;
     for (let f = 0; f < nFacets; f++) {
       const P = planes[Math.floor(rnd() * planes.length)];
       const w0 = unit3(cross3(P.n, [rnd() - 0.5, rnd() - 0.5, rnd() - 0.5]));
@@ -217,19 +225,69 @@ export function screeShapes(): ShapeMesh[] {
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     for (const f of faces) for (const p of f.loop) for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], p[i]); hi[i] = Math.max(hi[i], p[i]); }
     const fit = [0, 1, 2].map((i) => 2 / (hi[i] - lo[i]));
-    const m: ShapeMesh = { pos: [], nrm: [], own: [], fresh: [] };
-    for (const f of faces) {
-      const n = unit3([0, 1, 2].map((i) => planes[f.pi].n[i] / fit[i]) as V3);
-      const own = Math.abs((Math.sin((f.pi + 1) * 12.9898 + k * 78.233) * 43758.5453) % 1);
-      for (let i = 1; i < f.loop.length - 1; i++) for (const p of [f.loop[0], f.loop[i], f.loop[i + 1]]) {
-        m.pos.push(...[0, 1, 2].map((a) => (p[a] - (lo[a] + hi[a]) / 2) * fit[a]));
-        m.nrm.push(...n);
-        m.own.push(own);
-        m.fresh.push(planes[f.pi].fresh ? 1 : 0);
-      }
-    }
+    const m = meshOf(planes, faces, k);
     // (a draw pads every shape to its largest: one with more faces than SHAPE_TRIANGLES allows is broken again)
     if (m.pos.length / 9 > SHAPE_TRIANGLES[big ? 1 : 0] && attempt < 23) continue;
+    out.push(m);
+    break;
+  }
+  return out;
+}
+
+/** A shape's faces as triangles fitted to the unit cube, with each corner's face normal and the mean of the normals
+ *  that meet at it */
+function meshOf(planes: Plane[], faces: { pi: number; loop: V3[] }[], k: number): ShapeMesh {
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (const f of faces) for (const p of f.loop) for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], p[i]); hi[i] = Math.max(hi[i], p[i]); }
+  const fit = [0, 1, 2].map((i) => 2 / (hi[i] - lo[i]));
+  const key = (p: V3) => `${p[0].toFixed(4)},${p[1].toFixed(4)},${p[2].toFixed(4)}`;
+  const meet = new Map<string, V3>();
+  for (const f of faces) for (const p of f.loop) {
+    const n = planes[f.pi].n, m0 = meet.get(key(p)) ?? [0, 0, 0];
+    meet.set(key(p), [m0[0] + n[0], m0[1] + n[1], m0[2] + n[2]]);
+  }
+  const m: ShapeMesh = { pos: [], nrm: [], own: [], fresh: [], snrm: [] };
+  for (const f of faces) {
+    const n = unit3([0, 1, 2].map((i) => planes[f.pi].n[i] / fit[i]) as V3);
+    const own = Math.abs((Math.sin((f.pi + 1) * 12.9898 + k * 78.233) * 43758.5453) % 1);
+    for (let i = 1; i < f.loop.length - 1; i++) for (const p of [f.loop[0], f.loop[i], f.loop[i + 1]]) {
+      m.pos.push(...[0, 1, 2].map((a) => (p[a] - (lo[a] + hi[a]) / 2) * fit[a]));
+      m.nrm.push(...n);
+      const sm = meet.get(key(p))!;
+      m.snrm.push(...unit3([0, 1, 2].map((a) => sm[a] / fit[a]) as V3));
+      m.own.push(own);
+      m.fresh.push(planes[f.pi].fresh ? 1 : 0);
+    }
+  }
+  return m;
+}
+
+/** The chips between the stones (round two; scree.ts draws them near the eye): CHIP_SHAPES small flat flakes, a block
+ *  a good deal off square with one or two breaks across it, ten triangles at most (as tetrahedra they stood up as
+ *  dark points, a scatter of shards) */
+export const CHIP_SHAPES = 4;
+export function chipShapes(): ShapeMesh[] {
+  let s = 977;
+  const rnd = () => ((s = (Math.imul(s, 1103515245) + 12345) >>> 0) / 4294967296);
+  const out: ShapeMesh[] = [];
+  for (let k = 0; k < CHIP_SHAPES; k++) for (let attempt = 0; attempt < 60; attempt++) {
+    const planes: Plane[] = [];
+    for (let a = 0; a < 3; a++) for (const sg of [-1, 1]) {
+      const n: V3 = [0, 0, 0];
+      n[a] = sg;
+      n[(a + 1) % 3] = (rnd() - 0.5) * 0.5;
+      n[(a + 2) % 3] = (rnd() - 0.5) * 0.5;
+      planes.push({ n: unit3(n), d: 0.8 + 0.2 * rnd(), fresh: a !== 1 });
+    }
+    const cuts = 1 + (rnd() < 0.5 ? 1 : 0);
+    for (let c = 0; c < cuts; c++) {
+      const az = rnd() * Math.PI * 2, el = (rnd() - 0.5) * 0.9;
+      const n = unit3([Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az)]);
+      planes.push({ n, d: (Math.abs(n[0]) + Math.abs(n[1]) + Math.abs(n[2])) * (0.4 + 0.25 * rnd()), fresh: true });
+    }
+    const faces = polytope(planes, planes.map((_, i) => i));
+    const m = meshOf(planes, faces, k + 40);
+    if ((m.pos.length / 9 > 10 || m.pos.length < 9 * 6) && attempt < 59) continue;
     out.push(m);
     break;
   }
@@ -280,13 +338,11 @@ function vnoise(x: number, z: number, cell: number, salt: number): number {
   return a + (b - a) * fu + (c - a) * fv + (a - b - c + d) * fu * fv;
 }
 
-export function screeField(I: ScreeIn): ScreeOut {
-  const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
-  const { y, nx, nz, rect } = I;
+/** The drawn ground at a world point of a window: its cell split along the diagonal whose ends are nearer in height, as
+ *  the engine's patches split it */
+export function windowGround(y: Float32Array, nx: number, nz: number, rect: [number, number, number, number]): (x: number, z: number) => number {
   const dx = (rect[2] - rect[0]) / (nx - 1), dz = (rect[3] - rect[1]) / (nz - 1);
-  /** the drawn ground at a world point: the window's cell split along the diagonal whose ends are nearer in height,
-   *  as the engine's patches split it */
-  const ground = (x: number, z: number): number => {
+  return (x: number, z: number): number => {
     const u = Math.min(Math.max((x - rect[0]) / dx, 0), nx - 1.001), v = Math.min(Math.max((z - rect[1]) / dz, 0), nz - 1.001);
     const i = Math.floor(u), j = Math.floor(v), fx = u - i, fz = v - j;
     const h00 = y[j * nx + i], h10 = y[j * nx + i + 1], h01 = y[(j + 1) * nx + i], h11 = y[(j + 1) * nx + i + 1];
@@ -295,6 +351,13 @@ export function screeField(I: ScreeIn): ScreeOut {
     }
     return fx + fz <= 1 ? h00 + fx * (h10 - h00) + fz * (h01 - h00) : h11 + (1 - fx) * (h01 - h11) + (1 - fz) * (h10 - h11);
   };
+}
+
+export function screeField(I: ScreeIn): ScreeOut {
+  const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const { y, nx, nz, rect } = I;
+  const dx = (rect[2] - rect[0]) / (nx - 1);
+  const ground = windowGround(y, nx, nz, rect);
 
   // ---- the field, a metre a cell (every other sample of the window)
   const step = Math.max(1, Math.round(1 / dx));
@@ -452,6 +515,9 @@ export function screeField(I: ScreeIn): ScreeOut {
     const nl = Math.hypot(nX, nY, nZ);
     nX /= nl; nY /= nl; nZ /= nl;
     if (nY < 0.62) return; // steeper than about 52 degrees: nothing stays
+    // (round two: and none on ground steeper than about 40 degrees, a little past scree's angle of repose: a lone block on
+    // his rock's steep lit flank read as pasted on; ?screebig=old as round one)
+    if (!I.oldBig && nY < 0.77) return;
     // how far the ground under its outline stands off the plane through its centre (sunk by the most of it)
     const off = Math.max(
       Math.abs(gxp - (g0 + (gxp - gxm) / 2)), Math.abs(gzp - (g0 + (gzp - gzm) / 2)),
@@ -482,7 +548,9 @@ export function screeField(I: ScreeIn): ScreeOut {
     rq = mulQ(align, rq);
     q[0] = rq[0]; q[1] = rq[1]; q[2] = rq[2]; q[3] = rq[3];
     // sunk a quarter to two fifths of its height (tipped ones deeper), and by what the ground under it stands off
-    const sink = kind === 2 ? 0.16 + 0.12 * u4 : (tipped ? 0.32 : 0.22) + 0.12 * u4;
+    // (round two, the proxy's third walk: from the first view the largest stood as pale cubes at the cliff's lip and on
+    // the slope to the right; now a block is sunk a third of its height and more, as a fallen block beds itself)
+    const sink = kind === 2 ? (I.oldBig ? 0.16 + 0.12 * u4 : 0.33 + 0.1 * u4) : (tipped ? 0.32 : 0.22) + 0.12 * u4;
     const lift = sy * (1 - 2 * sink) - off * 0.8;
     const cx = x + nX * lift, cy = g0 + nY * lift, cz = z + nZ * lift;
     // its tint: halfway from the bare ground's tone here to the cape's limestone as his photographs show it (rock.ts:
@@ -507,7 +575,8 @@ export function screeField(I: ScreeIn): ScreeOut {
       : (u5 < 0.14 ? 0.82 + 0.1 * u3 : 0.92 + 0.16 * u3) * (kind === 0 ? 0.92 : 1);
     const warm = I.oldTones ? 0.94 + 0.12 * u1 : 0.97 + 0.06 * u1;
     const groundLum = 0.2126 * base[0] + 0.7152 * base[1] + 0.0722 * base[2];
-    const value = Math.min(Math.max(groundLum * LIME_OVER, LIME_VALUE[0]), LIME_VALUE[1]);
+    // (and a block at the ground's own value, its grey: a little over it, in the low sun, they read as white cubes)
+    const value = Math.min(Math.max(groundLum * (kind === 2 && !I.oldBig ? 1.02 : LIME_OVER), LIME_VALUE[0]), LIME_VALUE[1]);
     const lime = I.oldTones ? [0.43, 0.41, 0.36] : LIME_HUE.map((v) => v * value);
     const toward = I.oldTones ? 0.8 : 0.9;
     const mixd = (c: number) => (base[c] + (lime[c] - base[c]) * toward) * pale;

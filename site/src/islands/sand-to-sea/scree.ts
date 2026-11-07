@@ -25,8 +25,8 @@
 // ?screecastk=<k> the shadow's reach in heights (CAST_HEIGHTS).
 import * as THREE from 'three/webgpu';
 import {
-  attribute, cross, cameraPosition, cameraProjectionMatrix, dFdx, dFdy, dot, float, floor, fract, int, ivec2, length, max, min, mix, normalLocal, normalize, normalWorld,
-  positionLocal, positionWorld, select, transformNormalToView, smoothstep, sqrt, textureLoad, uniform, uv, vec2, vec3, vertexIndex,
+  abs, attribute, cross, cameraPosition, cameraProjectionMatrix, dFdx, dFdy, dot, float, floor, fract, int, ivec2, length, max, min, mix, normalLocal, normalize, normalWorld,
+  pow, positionLocal, positionWorld, select, texture, transformNormalToView, smoothstep, sqrt, textureLoad, uniform, uv, vec2, vec3, vertexIndex,
 } from 'three/tsl';
 import { ConvexHull } from 'three/addons/math/ConvexHull.js';
 import type { IslandContext } from '../types';
@@ -34,8 +34,10 @@ import { CAPE_BOUNCE, CAPE_SKY, STONE_GRADE, capeDaylight } from './cape-ground'
 import { noiseTaps } from './sand';
 import { sceneSize } from '../renderer';
 import {
-  CAST_HEIGHTS, GRAVEL_R, SHAPES, SHAPES_OLD, SHAPES_SMALL, STRIDE, type ScreeIn, type ScreeOut, type ShapeMesh, screeField, screeShapes,
+  BED_CELL, CAST_HEIGHTS, CHIP_SHAPES, GRAVEL_R, SHAPES_SMALL, STRIDE, type ScreeIn, type ScreeOut, type ShapeMesh, bedSize, chipShapes, screeField, screeShapes,
 } from './scree-core';
+import { LIME_HUE, SHAPES_OLD, windowGround } from './scree-core';
+import { loadTexture } from '../textures';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
@@ -51,6 +53,21 @@ const CAST_RADII = 80;
 const CAST_REACH = 45;
 /** The most drawn at once */
 const CAP = 60000;
+/** The chips (round two): made in CHIP_TILE m tiles within CHIP_RING m of the eye, CHIP_DENS a square metre where the
+ *  aprons lie whole (the bed's density: scree-core.ts), drawn to CHIP_REACH m (sinking from three quarters of it), at
+ *  most CHIP_CAP at once, the nearest tiles first */
+const CHIP_CAP = 24000;
+const CHIP_TILE = 4;
+const CHIP_RING = 9.5;
+const CHIP_REACH = 7.5;
+const CHIP_DENS = 200;
+/** The photographed limestone's tile on a stone, metres (in the stone's own frame), and its relief's strength: the
+ *  cliff's jointed set on a fresh break, the worn rock's pits and grit on the weathered skin (their RMS slopes 0.85 and
+ *  0.21: stone.json) */
+const STONE_TILE_M = 0.7;
+const CLIFF_K = 0.4;
+const WORN_K = 1.15;
+const ROOT = `${(import.meta.env.BASE_URL ?? '/').replace(/\/$/, '')}/_islands/sand-to-sea`;
 const NAMES = ['iA', 'iB', 'iC', 'iD', 'iE'];
 
 export interface ScreeOptions {
@@ -176,32 +193,37 @@ function oldShapes(): ShapeMesh[] {
     shapes.push({ tri, nrm, fresh, plane });
   }
   return shapes.map(({ tri, nrm, fresh, plane }, k) => ({
-    pos: tri, nrm, fresh,
+    pos: tri, nrm, fresh, snrm: nrm,
     own: plane.map((pl) => Math.abs((Math.sin((pl + 1) * 12.9898 + k * 78.233) * 43758.5453) % 1)),
   }));
 }
 
-/** The shapes as a float texture, two rows a shape: the corners (w: the face's own value), then each corner's normal
- *  (w: 1 on a fresh break); the rest of a row empty triangles at the origin. And the corners each of the two meshes
- *  draws: the gravel's (the small shapes) and the rest's (scree-core's screeShapes; under ?screeshape=old the eight
- *  before them, for both). */
-function makeShapes(old: boolean): { tex: THREE.DataTexture; small: number; big: number } {
-  const meshes = old ? oldShapes() : screeShapes();
+/** The shapes as a float texture, three rows a shape: the corners (w: the face's own value), each corner's normal
+ *  (w: 1 on a fresh break) and the mean of the normals that meet at it; the rest of a row empty triangles at the origin.
+ *  The stones' shapes (scree-core.ts screeShapes, round two by default; ?screeshape=r1 round one's, ?screeshape=old the
+ *  eight before them, oldShapes), then the chips' (chipShapes, from `chipBase`). And the corners each draw takes: the
+ *  gravel's (the small shapes), the rest's and the chips'. */
+function makeShapes(variant: 'old' | 'r1' | 'r2'): { tex: THREE.DataTexture; small: number; big: number; chip: number; chipBase: number } {
+  const main = variant === 'old' ? oldShapes() : screeShapes(variant);
+  const meshes = [...main, ...chipShapes()];
   const vertsOf = (a: number, b: number) => Math.max(...meshes.slice(a, b).map((t) => t.pos.length / 3));
   const verts = vertsOf(0, meshes.length);
-  const data = new Float32Array(verts * meshes.length * 2 * 4);
-  meshes.forEach(({ pos, nrm, own, fresh }, k) => {
+  const data = new Float32Array(verts * meshes.length * 3 * 4);
+  meshes.forEach(({ pos, nrm, own, fresh, snrm }, k) => {
     for (let v = 0; v < pos.length / 3; v++) {
-      data.set([pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2], own[v]], ((k * 2) * verts + v) * 4);
-      data.set([nrm[v * 3], nrm[v * 3 + 1], nrm[v * 3 + 2], fresh[v]], ((k * 2 + 1) * verts + v) * 4);
+      data.set([pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2], own[v]], ((k * 3) * verts + v) * 4);
+      data.set([nrm[v * 3], nrm[v * 3 + 1], nrm[v * 3 + 2], fresh[v]], ((k * 3 + 1) * verts + v) * 4);
+      data.set([snrm[v * 3], snrm[v * 3 + 1], snrm[v * 3 + 2], 0], ((k * 3 + 2) * verts + v) * 4);
     }
   });
-  const tex = new THREE.DataTexture(data, verts, meshes.length * 2, THREE.RGBAFormat, THREE.FloatType);
+  const tex = new THREE.DataTexture(data, verts, meshes.length * 3, THREE.RGBAFormat, THREE.FloatType);
   tex.minFilter = tex.magFilter = THREE.NearestFilter;
   tex.generateMipmaps = false;
   tex.needsUpdate = true;
   tex.name = 'cape scree shapes';
-  return old ? { tex, small: verts, big: verts } : { tex, small: vertsOf(0, SHAPES_SMALL), big: vertsOf(SHAPES_SMALL, SHAPES) };
+  const chipBase = main.length, chip = vertsOf(chipBase, meshes.length);
+  return variant === 'old' ? { tex, small: vertsOf(0, chipBase), big: vertsOf(0, chipBase), chip, chipBase }
+    : { tex, small: vertsOf(0, SHAPES_SMALL), big: vertsOf(SHAPES_SMALL, chipBase), chip, chipBase };
 }
 
 export interface Scree {
@@ -215,9 +237,15 @@ export function createScree(o: ScreeOptions): Scree {
   const q = o.q;
   const SHADOW_OLD = q.get('screeshadow') === 'old';
   const castK = Number(q.get('screecastk') ?? CAST_HEIGHTS);
-  const SHAPE_OLD = q.get('screeshape') === 'old';
+  const SHAPE_VARIANT = (['old', 'r1'].includes(q.get('screeshape') ?? '') ? q.get('screeshape') : 'r2') as 'old' | 'r1' | 'r2';
+  const SHAPE_OLD = SHAPE_VARIANT === 'old';
   const TONE_OLD = q.get('screetone') === 'old';
-  const shapes = makeShapes(SHAPE_OLD);
+  /** round two (the proxy's third walk of November 7, "the rocks look like clay"): the cliffs' own photographed
+   *  limestone on every stone; ?screemat=old the plain faces of round one */
+  const MAT_OLD = q.get('screemat') === 'old';
+  /** round two: the chips between the stones near the eye (?screechips=0 none) */
+  const CHIPS = q.get('screechips') !== '0';
+  const shapes = makeShapes(SHAPE_VARIANT);
   const uEye = uniform(new THREE.Vector3());
   /** metres of reach a metre of radius: device px a radian over MIN_PX */
   const uK = uniform(1000);
@@ -232,27 +260,51 @@ export function createScree(o: ScreeOptions): Scree {
 
   // two instance buffers, each shared by its stones and their shade: the cobbles' and blocks' (0) and the gravel's (1),
   // each tile's prefix split between them where its radii (largest first) pass under GRAVEL_R
-  const sets = [0, 1].map(() => {
-    const data = new Float32Array(CAP * STRIDE);
+  const sets = [0, 1, 2].map((k) => {
+    const data = new Float32Array((k === 2 ? CHIP_CAP : CAP) * STRIDE);
     const buffer = new THREE.InstancedInterleavedBuffer(data, STRIDE, 1);
     buffer.setUsage(THREE.DynamicDrawUsage);
     return { data, buffer, n: 0 };
   });
   const attach = (g: THREE.InstancedBufferGeometry, buffer: THREE.InstancedInterleavedBuffer) => NAMES.forEach((n, k) => g.setAttribute(n, new THREE.InterleavedBufferAttribute(buffer, 4, k * 4)));
 
+  // the cliffs' own photographed limestone (round two): rock.ts's sets, stone.webp (R,G the cliff's normal, B,A the worn
+  // rock's) and stone-tone.webp (R the cliff's tone, G the worn rock's, B and A their occlusion), bound now and filled
+  // when they land (they are the ground's own files: one decode, textures.ts)
+  const stoneTex = new THREE.Texture(), toneTex = new THREE.Texture();
+  if (!MAT_OLD) for (const [t, file] of [[stoneTex, 'stone.webp'], [toneTex, 'stone-tone.webp']] as const) {
+    t.name = `cape scree ${file}`;
+    loadTexture(`${ROOT}/${file}`, { colorSpace: THREE.NoColorSpace, preview: false, anisotropy: 4 }).then((l) => {
+      t.image = l.image;
+      t.flipY = l.flipY;
+      t.colorSpace = THREE.NoColorSpace;
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.generateMipmaps = true;
+      t.minFilter = THREE.LinearMipmapLinearFilter;
+      t.magFilter = THREE.LinearFilter;
+      t.anisotropy = 4;
+      t.needsUpdate = true;
+      ctx.requestFrame();
+    }).catch(() => undefined);
+  }
+  ctx.onDispose(() => { stoneTex.dispose(); toneTex.dispose(); });
+
   // ---- the stone
   const iA: N = attribute('iA', 'vec4'), iB: N = attribute('iB', 'vec4'), iC: N = attribute('iC', 'vec4'), iD: N = attribute('iD', 'vec4'), iE: N = attribute('iE', 'vec4');
-  const shapeRow: N = int(floor(iD.w)).mul(2);
+  const shapeRow: N = int(floor(iD.w)).mul(3);
   const vi: N = int(vertexIndex);
   const cornerT: N = textureLoad(shapes.tex, ivec2(vi, shapeRow));
   const normalT: N = textureLoad(shapes.tex, ivec2(vi, shapeRow.add(1)));
   const corner: N = cornerT.xyz;
-  const faceN: N = normalT.xyz;
+  // (round two: each face leant a quarter of the way to the corners' mean normals, so a lit face is not one flat value
+  // edge to edge; the photographed limestone's own relief keeps its edges and faces broken)
+  const faceN: N = MAT_OLD ? normalT.xyz : mix(normalT.xyz, textureLoad(shapes.tex, ivec2(vi, shapeRow.add(2))).xyz, 0.25);
   const rot = (v: N): N => v.add(cross(iB.xyz, cross(iB.xyz, v).add(v.mul(iB.w))).mul(2));
   const nG: N = vec3(iA.w, sqrt(max(float(1).sub(iA.w.mul(iA.w)).sub(iC.w.mul(iC.w)), 0)), iC.w);
   const centre: N = iA.xyz;
   const dist: N = length(centre.sub(uEye));
-  const reach: N = min(iC.x.mul(uK), uReachMax);
+  // (a chip's reach its own, iE.y: CHIP_REACH)
+  const reach: N = min(min(iC.x.mul(uK), uReachMax), select(iE.y.greaterThan(0), iE.y, float(1e9)));
   /** 1 standing, 0 sunk into the ground (over the last quarter of its reach) */
   const fade: N = smoothstep(reach, reach.mul(0.75), dist);
   const local: N = rot(corner.mul(iC.xyz));
@@ -316,42 +368,79 @@ export function createScree(o: ScreeOptions): Scree {
   // its faces: a mottle of a few centimetres, a finer grain and dark pits, the fine ones let go before they crawl
   const reachPx: N = max(length(dFdx(p)), length(dFdy(p)));
   const fine: N = smoothstep(0.03, 0.008, reachPx);
-  // (site-1ust: a mottle of 9 cm at a fifth read as blotches on the larger faces; now a broad one, faint, and the grain
-  // and the pits of the weathered skin, which a fresh break has little of)
-  const mot: N = noise.solid(p, 0.3, 0.26, 0.27, 0.61);
-  const grain: N = noise.solid(p, 0.022, 0.02, 0.73, 0.19).mul(fine);
-  const pits: N = smoothstep(0.55, 0.8, noise.solid(p, 0.025, 0.025, 0.13, 0.37)).mul(fine).mul(float(1).sub(fresh.mul(0.7)));
   // (a stone a few px across keeps to its mean, a little darker: its lit facets alone read as pale flecks from afar)
   const onScreen: N = smoothstep(2.5, 8, size.mul(uPx).div(max(length(positionWorld.sub(uEye)), 0.1)));
-  // (site-tnw2: the fresh breaks less above the skin than they were, 1 to 0.88 and warmer: on the low sun's side of a thin
-  // stone they read as cream slivers; ?screetone=old as before)
-  const skin: N = float(TONE_OLD ? 0.88 : 0.95).add(facet.mul(0.08)).add(mot.mul(0.06)).add(grain.mul(0.09)).mul(float(1).sub(pits.mul(0.22)));
-  const broken: N = float(1.0).add(facet.mul(0.06)).add(mot.mul(0.04)).add(grain.mul(0.05)).mul(float(1).sub(pits.mul(0.22)));
-  const face: N = mix(float(TONE_OLD ? 0.92 : 0.95), mix(skin, broken, fresh), onScreen);
   // orange lichen on the tops of some of the larger (009)
   const lichenOn: N = smoothstep(0.12, 0.3, size).mul(smoothstep(0.62, 0.7, fract(seed.mul(7.13))));
   const lichen: N = lichenOn.mul(smoothstep(0.3, 0.75, normalWorld.y)).mul(smoothstep(0.05, 0.35, noise.solid(p, 0.07, 0.06, 0.41, 0.83).add(0.1)));
-  // (the skin a little greyer, the breaks a little warmer; lichen only on the skin. Since site-tnw2 the skin the cliffs'
-  // grey as it is, not bluer, and a break a fifth of the way to their cream, FACE_CREAM)
-  const hue: N = TONE_OLD ? mix(vec3(0.97, 0.99, 1.02), vec3(1.03, 1.0, 0.95), fresh) : mix(vec3(1), vec3(1.05, 1.035, 1.0), fresh);
-  const albedo: N = mix(tint.mul(face).mul(hue), tint.mul(vec3(1.25, 0.8, 0.42)), lichen.mul(0.7).mul(float(1).sub(fresh)));
   // its foot shut from the sky, from about half its height down to the ground
   const ao: N = mix(float(0.3), float(1), smoothstep(0.0, 0.95, up));
-  m.colorNode = albedo;
-  // the breaks are not planes: their faces undulate a little, more on the larger stones and only near at hand
-  const b1: N = noise.solid(p, 0.11, 0.1, 0.51, 0.23), b2: N = noise.solid(p, 0.035, 0.03, 0.19, 0.67);
-  const bump: N = vec3(b1.sub(b2.mul(0.6)), b2.mul(0.4), b2.sub(b1.mul(0.7))).mul(smoothstep(0.06, 0.25, size).mul(0.12)).mul(smoothstep(0.04, 0.012, reachPx));
   // (site-tnw2: a stone a few px across shades as much like the ground it lies on as like its facets: its one facet
   // turned to the low sun alone read from afar as a cream fleck or sliver; ?screetone=old as before)
   const facets: N = TONE_OLD ? float(1) : mix(float(0.35), float(1), smoothstep(3, 10, size.mul(uPx).div(max(length(positionWorld.sub(uEye)), 0.1))));
-  m.normalNode = transformNormalToView(normalize(mix(nG.toVarying('vScreeGround'), normalize(normalWorld.add(bump)), facets)));
+  const groundN: N = nG.toVarying('vScreeGround');
+  let albedo: N, shadeN: N;
+  if (MAT_OLD) {
+    // (site-1ust: a mottle of 9 cm at a fifth read as blotches on the larger faces; now a broad one, faint, and the grain
+    // and the pits of the weathered skin, which a fresh break has little of)
+    const mot: N = noise.solid(p, 0.3, 0.26, 0.27, 0.61);
+    const grain: N = noise.solid(p, 0.022, 0.02, 0.73, 0.19).mul(fine);
+    const pits: N = smoothstep(0.55, 0.8, noise.solid(p, 0.025, 0.025, 0.13, 0.37)).mul(fine).mul(float(1).sub(fresh.mul(0.7)));
+    // (site-tnw2: the fresh breaks less above the skin than they were, 1 to 0.88 and warmer: on the low sun's side of a thin
+    // stone they read as cream slivers; ?screetone=old as before)
+    const skin: N = float(TONE_OLD ? 0.88 : 0.95).add(facet.mul(0.08)).add(mot.mul(0.06)).add(grain.mul(0.09)).mul(float(1).sub(pits.mul(0.22)));
+    const broken: N = float(1.0).add(facet.mul(0.06)).add(mot.mul(0.04)).add(grain.mul(0.05)).mul(float(1).sub(pits.mul(0.22)));
+    const face: N = mix(float(TONE_OLD ? 0.92 : 0.95), mix(skin, broken, fresh), onScreen);
+    // (the skin a little greyer, the breaks a little warmer; lichen only on the skin. Since site-tnw2 the skin the cliffs'
+    // grey as it is, not bluer, and a break a fifth of the way to their cream, FACE_CREAM)
+    const hue: N = TONE_OLD ? mix(vec3(0.97, 0.99, 1.02), vec3(1.03, 1.0, 0.95), fresh) : mix(vec3(1), vec3(1.05, 1.035, 1.0), fresh);
+    albedo = mix(tint.mul(face).mul(hue), tint.mul(vec3(1.25, 0.8, 0.42)), lichen.mul(0.7).mul(float(1).sub(fresh)));
+    // the breaks are not planes: their faces undulate a little, more on the larger stones and only near at hand
+    const b1: N = noise.solid(p, 0.11, 0.1, 0.51, 0.23), b2: N = noise.solid(p, 0.035, 0.03, 0.19, 0.67);
+    const bump: N = vec3(b1.sub(b2.mul(0.6)), b2.mul(0.4), b2.sub(b1.mul(0.7))).mul(smoothstep(0.06, 0.25, size).mul(0.12)).mul(smoothstep(0.04, 0.012, reachPx));
+    shadeN = normalize(normalWorld.add(bump));
+  } else {
+    // Round two (the proxy's third walk of November 7: "the rocks look like clay. They don't look like rock"; faceted lumps
+    // with smooth untextured faces, flat grey in shade and flat cream where lit). Each stone wears the cliffs' own
+    // photographed limestone, laid from three sides in the stone's own frame and from its own place in the tile (no two
+    // stones, and no stone and the face behind it, show the same patch): a fresh break the cliff's jointed stone, the
+    // weathered skin the worn rock's pits and grit, each with its tone and its crevices' occlusion. Its foot darker
+    // where it beds into the ground (dust and the shade between stones), as well as shut from the sky.
+    const qV: N = iB.toVarying('vScreeQ');
+    const rotF = (v: N): N => v.add(cross(qV.xyz, cross(qV.xyz, v).add(v.mul(qV.w))).mul(2));
+    const off3: N = vec3(fract(iA.x.mul(0.917).add(iA.z.mul(0.373))), fract(iA.z.mul(0.611).add(iA.y.mul(0.29))), fract(iA.x.mul(0.137).sub(iA.z.mul(0.853)))).mul(9);
+    const locP: N = corner.mul(iC.xyz).add(off3).toVarying('vScreeLoc');
+    const locN: N = normalize(faceN.div(iC.xyz)).toVarying('vScreeLocN');
+    const nl: N = normalize(locN);
+    const wv: N = pow(abs(nl), vec3(4));
+    const w3: N = wv.div(wv.x.add(wv.y).add(wv.z));
+    const uvX: N = locP.zy.div(STONE_TILE_M), uvY: N = locP.xz.div(STONE_TILE_M), uvZ: N = locP.xy.div(STONE_TILE_M);
+    const sX: N = texture(stoneTex, uvX), sY: N = texture(stoneTex, uvY), sZ: N = texture(stoneTex, uvZ);
+    const tX: N = texture(toneTex, uvX), tY: N = texture(toneTex, uvY), tZ: N = texture(toneTex, uvZ);
+    const slopeOf = (t: N): N => mix(t.zw.mul(2).sub(1).mul(WORN_K), t.xy.mul(2).sub(1).mul(CLIFF_K), fresh);
+    const gX: N = slopeOf(sX), gY: N = slopeOf(sY), gZ: N = slopeOf(sZ);
+    const gradL: N = vec3(0, gX.y, gX.x).mul(w3.x).add(vec3(gY.x, 0, gY.y).mul(w3.y)).add(vec3(gZ.x, gZ.y, 0).mul(w3.z));
+    const gradW: N = rotF(gradL).mul(onScreen);
+    const toneOf = (t: N): N => mix(t.y.mul(mix(float(1), t.w.div(0.9632), 0.7)), t.x.mul(mix(float(1), t.z.div(0.8111), 0.7)), fresh);
+    const toneV: N = toneOf(tX).mul(w3.x).add(toneOf(tY).mul(w3.y)).add(toneOf(tZ).mul(w3.z)).mul(2);
+    // (the tone's spread is a tenth: at its own a face read as one value; half again, and the skin's pits darker)
+    const toneK: N = float(1).add(toneV.sub(1).mul(mix(float(1.5), float(1.2), fresh))).max(0.45);
+    const face: N = mix(float(0.95), float(0.93).add(facet.mul(0.07)).add(fresh.mul(0.03)), onScreen).mul(mix(float(1), toneK, onScreen));
+    const hue: N = mix(vec3(1), vec3(1.04, 1.03, 1.0), fresh);
+    const foot: N = mix(float(0.6), float(1), smoothstep(0.05, 0.75, up));
+    albedo = mix(tint.mul(face).mul(hue), tint.mul(vec3(1.25, 0.8, 0.42)), lichen.mul(0.7).mul(float(1).sub(fresh))).mul(foot);
+    const n0: N = normalize(normalWorld);
+    shadeN = normalize(n0.sub(gradW.sub(n0.mul(dot(n0, gradW)))));
+  }
+  m.colorNode = albedo;
+  m.normalNode = transformNormalToView(normalize(mix(groundN, shadeN, facets) as N));
   m.aoNode = ao.mul(CAPE_SKY);
   // (half the ground's warm bounce: a stone's shaded side sees the sky as much as the ground, and at the whole of it
   // the larger blocks' shaded faces read rust-orange beside the cliffs' grey shade)
   m.emissiveNode = albedo.mul(vec3(...CAPE_BOUNCE)).mul(capeDaylight).mul(ao).mul(0.5);
 
   const geos = sets.map((set, k) => {
-    const verts = k === 0 ? shapes.big : shapes.small;
+    const verts = k === 0 ? shapes.big : k === 1 ? shapes.small : shapes.chip;
     const g = new THREE.InstancedBufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(verts * 3), 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(verts * 3), 3));
@@ -361,10 +450,11 @@ export function createScree(o: ScreeOptions): Scree {
   });
   const stones = geos.map((g, k) => {
     const st = new THREE.Mesh(g, m);
-    st.name = k === 0 ? 'cape scree' : 'cape scree gravel';
+    st.name = k === 0 ? 'cape scree' : k === 1 ? 'cape scree gravel' : 'cape scree chips';
     st.frustumCulled = false;
     st.receiveShadow = q.get('screerecv') !== '0';
-    st.castShadow = q.get('screecast') !== '0';
+    // (the chips cast nothing: a 3 cm chip's shadow is under the near map's texel)
+    st.castShadow = q.get('screecast') !== '0' && k < 2;
     st.renderOrder = ctx.order.ground;
     st.visible = false;
     return st;
@@ -374,7 +464,7 @@ export function createScree(o: ScreeOptions): Scree {
   const sm = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
   sm.name = 'cape scree contact';
   const quad = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
-  const sgeos = sets.map((set) => {
+  const sgeos = sets.slice(0, 2).map((set) => {
     const g = new THREE.InstancedBufferGeometry();
     g.setIndex(quad.index);
     g.setAttribute('position', quad.getAttribute('position'));
@@ -401,7 +491,8 @@ export function createScree(o: ScreeOptions): Scree {
     sm.colorNode = vec3(0, 0, 0);
     // (let go as the stone comes under about ten px across: from further off a ring of shade reads as a dark dot)
     const rPx: N = iC.x.mul(uPx).div(max(dist, 0.1));
-    sm.opacityNode = float(1).sub(smoothstep(0.42, 1.0, rr)).mul(0.45).mul(fade).mul(smoothstep(3, 8, rPx));
+    // (round two a little darker at the foot: where a stone beds into the ground)
+    sm.opacityNode = float(1).sub(smoothstep(MAT_OLD ? 0.42 : 0.3, 1.0, rr)).mul(MAT_OLD ? 0.45 : 0.58).mul(fade).mul(smoothstep(3, 8, rPx));
   }
   const shades = sgeos.map((g) => {
     const sh = new THREE.Mesh(g, sm);
@@ -413,7 +504,10 @@ export function createScree(o: ScreeOptions): Scree {
     return sh;
   });
   const all = [...stones, ...shades];
-  const show = (on: boolean) => { for (let k = 0; k < 2; k++) stones[k].visible = shades[k].visible = on && sets[k].n > 0; };
+  const show = (on: boolean) => {
+    for (let k = 0; k < 2; k++) stones[k].visible = shades[k].visible = on && sets[k].n > 0;
+    stones[2].visible = on && sets[2].n > 0;
+  };
   ctx.onDispose(() => { for (const g of [...geos, ...sgeos]) g.dispose(); quad.dispose(); m.dispose(); sm.dispose(); shapes.tex.dispose(); });
 
   // ---- the field: from the worker once the window lands
@@ -451,12 +545,14 @@ export function createScree(o: ScreeOptions): Scree {
   const start = () => {
     const w = ctx.heightfield?.windows.find((x) => x.name === o.window);
     if (!w) return;
+    chipGround = windowGround(w.y, w.nx, w.nz, w.rect as [number, number, number, number]);
     busy = true;
     state = 'working';
     const msg = {
       y: w.y, nx: w.nx, nz: w.nz, rect: w.rect as [number, number, number, number],
       sheet: o.sheet, toneCell: o.toneCell, L: o.L, W: o.W, road: o.road, grade: STONE_GRADE, keepOut: o.keepOut,
       density: Number(q.get('screedens') ?? 1), dry: 1.5, sun: ctx.sunDirection.toArray() as [number, number, number], castMargin: Number(q.get('screecastm') ?? 0.05), oldShapes: SHAPE_OLD, oldTones: TONE_OLD,
+      oldBig: q.get('screebig') === 'old',
     };
     sunMade.copy(ctx.sunDirection);
     const coverUrl = new URL(`${o.dir}/cape-cover.png`, location.href).href, tonesUrl = new URL(`${o.dir}/cape-tones.png`, location.href).href;
@@ -488,6 +584,122 @@ export function createScree(o: ScreeOptions): Scree {
     };
     wk.onerror = (e) => { wk.terminate(); error = String(e.message ?? e); fallback().catch((e2) => { state = 'failed'; error += ' / ' + String(e2); }); };
     wk.postMessage({ ...msg, y: w.y.slice(), coverUrl, tonesUrl });
+  };
+
+  // ---- the chips (round two, the proxy's third walk: "nothing between them", the slope under the stones smooth earth):
+  // many small broken flakes, 0.8 to 2.6 cm and the most of them the smallest, where the bed's density says the stones
+  // lie (scree-core.ts: the aprons whole, the bare ground's loose stones a little; none on the maquis, the walls or the
+  // road), made tile by tile near the eye from the window's heights, a few tiles a frame, and drawn to CHIP_REACH m
+  let chipGround: ((x: number, z: number) => number) | null = null;
+  const chipTiles = new Map<number, Float32Array>();
+  let chipsMade = 0, chipsPending = 0;
+  const bedAt = (x: number, z: number): number => {
+    const B = field?.bed;
+    if (!B) return 0;
+    const sh = o.sheet;
+    const [bnx, bnz] = bedSize(sh);
+    const u = (x + o.L / 2 - sh.x0) / BED_CELL, v = (o.W / 2 - z - sh.z0) / BED_CELL;
+    if (u < 0 || v < 0 || u > bnx - 1.001 || v > bnz - 1.001) return 0;
+    const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
+    const at = (a: number, b: number) => B[(j + b) * bnx + i + a];
+    return ((at(0, 0) * (1 - fu) + at(1, 0) * fu) * (1 - fv) + (at(0, 1) * (1 - fu) + at(1, 1) * fu) * fv) / 255;
+  };
+  const hash = (i: number, j: number, k: number) => {
+    let h = (Math.imul(i | 0, 0x27d4eb2d) ^ Math.imul(j | 0, 0x165667b1) ^ Math.imul(k | 0, 0x9e3779b9)) >>> 0;
+    h = Math.imul(h ^ (h >>> 15), 0x85ebca6b) >>> 0;
+    h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  };
+  const makeChipTile = (ti: number, tj: number): Float32Array => {
+    const g = chipGround!;
+    const out: number[] = [];
+    for (let cj = 0; cj < CHIP_TILE; cj++) for (let ci = 0; ci < CHIP_TILE; ci++) {
+      const cx0 = ti * CHIP_TILE + ci, cz0 = tj * CHIP_TILE + cj;
+      const b = bedAt(cx0 + 0.5, cz0 + 0.5);
+      const k = Math.min(Math.max((b - 0.12) / 0.6, 0), 1);
+      const n = Math.floor(CHIP_DENS * k * k * (3 - 2 * k) + hash(cx0, cz0, 7));
+      for (let c = 0; c < n; c++) {
+        const x = cx0 + hash(cx0, cz0, 100 + c * 5), z = cz0 + hash(cx0, cz0, 101 + c * 5);
+        const u1 = hash(cx0, cz0, 102 + c * 5), u2 = hash(cx0, cz0, 103 + c * 5), u3 = hash(cx0, cz0, 104 + c * 5);
+        // a size between 0.8 and 2.6 cm, its density as r^-2.6
+        const e = -1.6, r = Math.pow(Math.pow(0.008, e) + u1 * (Math.pow(0.026, e) - Math.pow(0.008, e)), 1 / e);
+        if (o.keepOut.some(([kx, kz, kr]) => (x - kx) ** 2 + (z - kz) ** 2 < (kr + r) ** 2) || !o.keep(x, z, r)) continue;
+        const g0 = g(x, z);
+        if (g0 <= 1.5) continue;
+        const d = 0.25, gx = (g(x + d, z) - g(x - d, z)) / (2 * d), gz = (g(x, z + d) - g(x, z - d)) / (2 * d);
+        let nX = -gx, nY = 1, nZ = -gz;
+        const nl = Math.hypot(nX, nY, nZ);
+        nX /= nl; nY /= nl; nZ /= nl;
+        if (nY < 0.62) continue;
+        const sx = r, sz = r * (0.6 + 0.4 * u2), sy = r * (0.32 + 0.25 * u3);
+        // its turn: any yaw, a little tilt, then onto the slope
+        const yaw = u2 * 37.7 % (Math.PI * 2), tilt = (u3 - 0.5) * 0.5;
+        const qa = [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)], qt = [Math.sin(tilt / 2), 0, 0, Math.cos(tilt / 2)];
+        const mul = (a: number[], b: number[]) => [
+          a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+          a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
+        ];
+        const ax = nZ, az = -nX, sa = Math.hypot(ax, az), an = Math.acos(Math.min(1, nY)) / 2;
+        const align = sa > 1e-5 ? [(ax / sa) * Math.sin(an), 0, (az / sa) * Math.sin(an), Math.cos(an)] : [0, 0, 0, 1];
+        const qq = mul(align, mul(qa, qt));
+        // sunk a third of its height
+        const lift = sy * 0.36;
+        const value = 0.3 + 0.1 * u1 * u2 + (hash(cx0, cz0, 105 + c * 5) < 0.15 ? -0.06 : 0);
+        const shape = Math.min(CHIP_SHAPES - 1, Math.floor(u3 * 7.3 % 1 * CHIP_SHAPES));
+        out.push(x + nX * lift, g0 + nY * lift, z + nZ * lift, nX, qq[0], qq[1], qq[2], qq[3], sx, sy, sz, nZ,
+          LIME_HUE[0] * value, LIME_HUE[1] * value, LIME_HUE[2] * value, shapes.chipBase + shape + Math.min(0.999, lift / sy), 0, CHIP_REACH, 0, 0);
+      }
+    }
+    chipsMade += out.length / STRIDE;
+    return new Float32Array(out);
+  };
+  const chipFrustum = new THREE.Frustum();
+  /** the chips in reach and in view into their buffer, the nearest tiles first; a few missing tiles made a call */
+  const updateChips = (e: THREE.Vector3) => {
+    const set = sets[2];
+    set.n = 0;
+    if (!CHIPS || !chipGround || !field) return;
+    const t0c = Math.floor((e.x - CHIP_RING) / CHIP_TILE), t1c = Math.floor((e.x + CHIP_RING) / CHIP_TILE);
+    const u0c = Math.floor((e.z - CHIP_RING) / CHIP_TILE), u1c = Math.floor((e.z + CHIP_RING) / CHIP_TILE);
+    const near: { key: number; ti: number; tj: number; dist: number }[] = [];
+    for (let tj = u0c; tj <= u1c; tj++) for (let ti = t0c; ti <= t1c; ti++) {
+      const x0 = ti * CHIP_TILE, z0 = tj * CHIP_TILE;
+      const dx = Math.max(x0 - e.x, 0, e.x - x0 - CHIP_TILE), dz = Math.max(z0 - e.z, 0, e.z - z0 - CHIP_TILE);
+      const dist = Math.hypot(dx, dz);
+      if (dist > CHIP_RING) continue;
+      const cx = x0 + CHIP_TILE / 2, cz = z0 + CHIP_TILE / 2, cy = chipGround(cx, cz);
+      let inside = true;
+      for (const pl of chipFrustum.planes) if (pl.normal.x * cx + pl.normal.y * cy + pl.normal.z * cz + pl.constant < -(CHIP_TILE + 3)) { inside = false; break; }
+      if (inside) near.push({ key: (ti + 32768) * 65536 + (tj + 32768), ti, tj, dist });
+    }
+    near.sort((a, b) => a.dist - b.dist);
+    let made = 0;
+    chipsPending = 0;
+    for (const t of near) {
+      let tile = chipTiles.get(t.key);
+      if (!tile) {
+        if (made >= 4) { chipsPending++; continue; }
+        tile = makeChipTile(t.ti, t.tj);
+        chipTiles.set(t.key, tile);
+        made++;
+      }
+      const c = Math.min(tile.length / STRIDE, CHIP_CAP - set.n);
+      if (c <= 0) break;
+      set.data.set(tile.subarray(0, c * STRIDE), set.n * STRIDE);
+      set.n += c;
+    }
+    // (tiles well out of the ring let go)
+    if (chipTiles.size > 400) for (const [key] of chipTiles) {
+      const ti = Math.floor(key / 65536) - 32768, tj = (key % 65536) - 32768;
+      if (Math.hypot(ti * CHIP_TILE + 2 - e.x, tj * CHIP_TILE + 2 - e.z) > CHIP_RING + 24) chipTiles.delete(key);
+    }
+    geos[2].instanceCount = set.n;
+    if (set.n > 0) {
+      set.buffer.clearUpdateRanges();
+      set.buffer.addUpdateRange(0, set.n * STRIDE);
+      set.buffer.needsUpdate = true;
+    }
+    if (chipsPending > 0) { last.k = -1; ctx.requestFrame(); }
   };
 
   // ---- each frame: the stones in reach and in view
@@ -562,7 +774,9 @@ export function createScree(o: ScreeOptions): Scree {
     }
     count = sets[0].n + sets[1].n;
     tilesIn = near.length;
-    sets.forEach((set, k) => {
+    chipFrustum.copy(frustum);
+    updateChips(e);
+    sets.slice(0, 2).forEach((set, k) => {
       geos[k].instanceCount = sgeos[k].instanceCount = set.n;
       if (set.n > 0) {
         set.buffer.clearUpdateRanges();
@@ -581,23 +795,25 @@ export function createScree(o: ScreeOptions): Scree {
     const was = all.map((x) => x.visible), counts = geos.map((g) => g.instanceCount);
     sets.forEach((set, k) => {
       if (geos[k].instanceCount > 0) return;
-      set.data.set([0, -1e4, 0, 0, 0, 0, 0, 1, 0.1, 0.05, 0.1, 0, 0.3, 0.3, 0.3, k === 0 ? SHAPES_SMALL : 0, 0, 0, 0, 0], 0);
+      set.data.set([0, -1e4, 0, 0, 0, 0, 0, 1, 0.1, 0.05, 0.1, 0, 0.3, 0.3, 0.3, k === 0 ? SHAPES_SMALL : k === 2 ? shapes.chipBase : 0, 0, 0, 0, 0], 0);
       set.buffer.clearUpdateRanges();
       set.buffer.addUpdateRange(0, STRIDE);
       set.buffer.needsUpdate = true;
-      geos[k].instanceCount = sgeos[k].instanceCount = 1;
+      geos[k].instanceCount = 1;
+      if (sgeos[k]) sgeos[k].instanceCount = 1;
     });
     for (const x of all) x.visible = true;
     return () => {
       all.forEach((x, k) => { x.visible = was[k]; });
-      geos.forEach((g, k) => { g.instanceCount = sgeos[k].instanceCount = counts[k]; });
+      geos.forEach((g, k) => { g.instanceCount = counts[k]; if (sgeos[k]) sgeos[k].instanceCount = counts[k]; });
     };
   }));
   ctx.onDispose(ctx.pending(() => (state === 'waiting' && ctx.heightfield?.windows.some((x) => x.name === o.window)) || state === 'working' ? 1 : 0));
   const info = () => ({
     state, error, buildMs: Math.round(buildMs), stats: field?.stats ?? null, filtered, drawn: count, tiles: tilesIn, updates,
-    blocks: sets[0].n, gravel: sets[1].n, lastMs: Math.round(lastMs * 100) / 100,
-    triangles: sets[0].n * (shapes.big / 3 + 2) + sets[1].n * (shapes.small / 3 + 2), shapeTriangles: [shapes.big / 3, shapes.small / 3], K: Math.round(uK.value),
+    blocks: sets[0].n, gravel: sets[1].n, chips: sets[2].n, chipsMade, chipTiles: chipTiles.size, chipsPending, lastMs: Math.round(lastMs * 100) / 100,
+    triangles: sets[0].n * (shapes.big / 3 + 2) + sets[1].n * (shapes.small / 3 + 2) + sets[2].n * (shapes.chip / 3),
+    shapeTriangles: [shapes.big / 3, shapes.small / 3, shapes.chip / 3], K: Math.round(uK.value),
   });
   return { meshes: all, update, info };
 }
