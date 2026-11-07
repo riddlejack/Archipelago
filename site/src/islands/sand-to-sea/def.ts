@@ -689,7 +689,7 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
       const road = roadMesh ? createRoad({ ctx, doc: roadDoc, metaRoads: meta.roads ?? [], toWorld }) : null;
       if (road) ctx.world.add(road.group);
       // the traffic, the cyclist, the parked cars and the people at the lighthouse (life.ts; Jack, November 5)
-      if (capeOnly && road?.trails[0]) life = createCapeLife({ ctx, road: road.trails[0], doc: roadDoc, fromPlan, toPlan, sea: SEA });
+      if (capeOnly && road?.trails[0]) life = createCapeLife({ ctx, road: road.trails[0], doc: roadDoc, fromPlan, toPlan, sea: SEA, beds: lh.beds });
       // the gulls on the updraft along the windward cliffs, one over the lighthouse (../touches/gulls.ts; ?gulls=on|<n> until Jack's look);
       // and three more since November 6 (Jack, November 5: "Maybe if we could add a couple more birds"), placed apart
       // from the five so those fly as the intro film recorded them, and dissolving in with the life after its hand-over

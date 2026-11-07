@@ -150,6 +150,9 @@ export interface CapeLifeOptions {
   toPlan: (x: number, z: number) => [number, number];
   /** the survey's sea over the island's (def.ts SEA): a plan height less this is the island's */
   sea: number;
+  /** the lighthouse's kerbed beds in the plan's frame, [x, z, the crown's radius]: no car parks where it would keep
+   *  the bed's tree out (`blocks`), so no bed stands empty under a car */
+  beds?: [number, number, number][];
 }
 
 export interface CapeLife {
@@ -483,6 +486,9 @@ export const blocksBuilding = (p: Pt, r: number) => inBuilding(p, 0.5 + 0.6 * r)
 const ROAD_WALL_SEGS: [number, number, number, number][] = ((plan as any).roadWalls ?? []).flatMap((w: { pts: number[][] }) =>
   w.pts.slice(1).map((p, i) => [w.pts[i][0], w.pts[i][1], p[0], p[1]] as [number, number, number, number]));
 const CAR_WALL_OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('carwall') === 'old';
+/** `?bedcar=old` a car parks on a kerbed bed as before (the proxy walk, night of November 6-7: a parked car stood in an
+ *  empty bed in the car park, its tree left out for the car) */
+const BED_CAR_OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('bedcar') === 'old';
 /** a segment that crosses or lies inside a convex quadrilateral (corners in order) */
 function segHitsQuad([ax, az, bx, bz]: [number, number, number, number], q: [number, number][]): boolean {
   const side = (px: number, pz: number, i: number) => {
@@ -620,7 +626,7 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     { from: 1420, to: 1545, fill: 0.4 }, // the last hairpins' verges
   ];
   /** why each place along the stretches was not taken (the lab's info) */
-  const passed = { walled: 0, rider: 0, empty: 0, turn: 0, building: 0, terrace: 0, steep: 0 };
+  const passed = { walled: 0, rider: 0, empty: 0, turn: 0, building: 0, terrace: 0, steep: 0, bed: 0 };
   const tTrips = performance.now();
   if (traffic) {
     for (const st of STRETCHES) for (const side of [1, -1]) {
@@ -668,6 +674,12 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
           const corner = (u: number, v: number) => o.toPlan(cx + F.x * u + X.x * v, cz + F.z * u + X.z * v);
           const box4 = [corner(hl, hw), corner(hl, -hw), corner(-hl, -hw), corner(-hl, hw)];
           if (ROAD_WALL_SEGS.some((w) => segHitsQuad(w, box4))) { passed.walled++; continue; }
+        }
+        // none where it would keep a kerbed bed's tree out (`blocks` below, the same reach): the bed's place is not a car
+        // space (after the draws, so the other cars stay as they were); ?bedcar=old as before
+        if (!BED_CAR_OLD && o.beds?.length) {
+          const [px, pz] = o.toPlan(cx, cz);
+          if (o.beds.some(([bx, bz, br]) => Math.hypot(bx - px, bz - pz) < 2.5 + 0.6 * br + 0.3)) { passed.bed++; continue; }
         }
         parked.push({ x: cx, y, z: cz, F, X, Y, paint });
       }

@@ -816,6 +816,8 @@ export function createLighthouse(_footDepth = 3, open: Record<string, [number, n
     return c;
   };
   const balusters: THREE.Matrix4[] = [];
+  /** the kerbed beds, [x, z, the crown's radius] in the plan's frame: the parked cars keep off them (life.ts) */
+  const kerbedBeds: [number, number, number][] = [];
   // where the decks are hard paving (asphalt, flags), on a half-metre grid of the plan's frame: no shrub of the survey's
   // grows up through them (E14, night of November 6-7: what the old cut dropped came back over the maquis it had
   // left showing, and their flowers stood up through the car park's asphalt)
@@ -1050,6 +1052,7 @@ export function createLighthouse(_footDepth = 3, open: Record<string, [number, n
           bucket('soil').triOut(s0, s1, s2, [s0[0], s0[2]], [s1[0], s1[2]], [s2[0], s2[2]], [0, 1, 0]);
         }
       }
+      for (const [cx, cz, r] of bedsHere) kerbedBeds.push([cx, cz, r]);
       if (DECK_DEBUG && rims) ((globalThis as any).__deckBeds ??= []).push(`${t.name} ${paving}: kerbed beds ${bedsHere.length}`);
     }
     // the walls and what stands on them, edge by edge
@@ -1158,7 +1161,7 @@ export function createLighthouse(_footDepth = 3, open: Record<string, [number, n
     inst.name = 'lighthouse balusters';
     g.add(inst);
   }
-  return Object.assign(g, { lamp, doorGlow, pavedAt, lampHeight: LIGHTHOUSE.lampHeight, light: FORMENTOR_LIGHT, lampLocal: LIGHTHOUSE.lampLocal.clone() });
+  return Object.assign(g, { lamp, doorGlow, pavedAt, beds: kerbedBeds, lampHeight: LIGHTHOUSE.lampHeight, light: FORMENTOR_LIGHT, lampLocal: LIGHTHOUSE.lampLocal.clone() });
 }
 
 /**
