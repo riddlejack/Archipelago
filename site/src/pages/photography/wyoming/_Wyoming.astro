@@ -508,6 +508,52 @@ const hours = Object.fromEntries(
   .room[data-room='wyoming'] .wy-cat__title[data-line][data-wy-halo] {
     text-shadow: 0 0 1px rgb(238 234 222 / 0.94), 0 0 2px rgb(238 234 222 / 0.94), 0 0 2px rgb(238 234 222 / 0.94), 0 0 4px rgb(238 234 222 / 0.94), 0 0 9px rgb(238 234 222 / 0.42);
   }
+  /* (E25, site-jwt7 + site-a302, November 7, 2026) A BLUR IN PLACE OF THE RINGS. His night review, of the caterpillar's
+     cue in dark ink with its pale ring (shot 09): "The white background on the black looks awkward. I think we either
+     blur it. I think we probably blur it", and of the sun's path's peak names in light ink with the river's dark ring
+     (shot 10): "I do not like the black background [halo] on this text". The black words stay as they are (shot 08).
+     Where a ring stood (the rail and the card over the river, 'map'; the sun's path on the closing screen, 'end'; the
+     two toys' cues where their ink alone held under 4.5:1) the words now stand on the ground itself, blurred close
+     behind them: a soft-edged patch per line or block (the ground's ripples, stones and leaves softened 5 px, no tone
+     laid over it), fading out over 18 px at its sides and 8 px at its top and foot, so the glyphs' edges have nothing
+     busy behind them and there is no plate, ring or column. The chapter card over the river keeps its own frost (its
+     6 px blur, feathered over its outer 24 px: components/room/ChapterRail.astro), which _page.ts no longer turns off
+     there; its mask would stop a blur inside it from seeing the ground. ?wyhalo=ring: the rings, as before. */
+  html:not([data-wyhalo='ring']) .room[data-room='wyoming'] :is(.rail, .chapters):is([data-wy-halo='map'], [data-wy-halo='end']),
+  html:not([data-wyhalo='ring']) .room[data-room='wyoming'] :is(.rail, .chapters):is([data-wy-halo='map'], [data-wy-halo='end']) :not(svg, svg *),
+  html:not([data-wyhalo='ring']) .room[data-room='wyoming'] :is(.wy-cat__title[data-line], .wy-open__call)[data-wy-halo] {
+    text-shadow: none !important;
+  }
+  html:not([data-wyhalo='ring']) .room[data-room='wyoming'] .rail:is([data-wy-halo='map'], [data-wy-halo='end']) svg {
+    filter: none !important;
+  }
+  html:not([data-wyhalo='ring']) .room[data-room='wyoming'] .rail[data-wy-halo='map'] :is(.rail__title, .wy-rail__sub, .wy-rail__dates, .now__title, .now__sig, .now__exp),
+  html:not([data-wyhalo='ring']) .room[data-room='wyoming'] .rail:is([data-wy-halo='map'], [data-wy-halo='end']) :is(.wyday, .wyday__what, .wyday__read, .wyday__about > summary, .wyday__body),
+  html:not([data-wyhalo='ring']) .room[data-room='wyoming'] .wy-cat__title[data-line][data-wy-halo] .wy-cat__say {
+    position: relative;
+  }
+  html:not([data-wyhalo='ring']) .room[data-room='wyoming'] .rail[data-wy-halo='map'] :is(.rail__out, .rail__title, .wy-rail__sub, .wy-rail__dates, .now__title, .now__sig, .now__exp)::before,
+  html:not([data-wyhalo='ring']) .room[data-room='wyoming'] .rail:is([data-wy-halo='map'], [data-wy-halo='end']) :is(.wyday, .wyday__what, .wyday__read, .wyday__about > summary, .wyday__body)::before,
+  html:not([data-wyhalo='ring']) .room[data-room='wyoming'] .wy-cat__title[data-line][data-wy-halo] .wy-cat__say::before,
+  html:not([data-wyhalo='ring']) .room[data-room='wyoming'] .wy-open__call[data-wy-halo]::before {
+    content: '';
+    position: absolute;
+    inset: -8px -18px;
+    z-index: -1;
+    pointer-events: none;
+    -webkit-backdrop-filter: blur(5px);
+    backdrop-filter: blur(5px);
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 18px), transparent), linear-gradient(180deg, transparent, #000 8px, #000 calc(100% - 8px), transparent);
+    -webkit-mask-composite: source-in;
+    mask-image: linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 18px), transparent), linear-gradient(180deg, transparent, #000 8px, #000 calc(100% - 8px), transparent);
+    mask-composite: intersect;
+  }
+  /* the sun's path: only its foot, where the compass letters and the peaks' names stand (lab/_wyoming-day.ts: the
+     horizon at 118 px, the letters' row and two names' rows under it, 165 px in all); the open sky of the arc unblurred */
+  html:not([data-wyhalo='ring']) .room[data-room='wyoming'] .rail:is([data-wy-halo='map'], [data-wy-halo='end']) figure.wyday::before {
+    inset: 114px -18px auto;
+    height: 60px;
+  }
   .room[data-room='wyoming'] .wy-open__call {
     display: none;
     position: absolute;
