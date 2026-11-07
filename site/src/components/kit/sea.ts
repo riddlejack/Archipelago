@@ -59,7 +59,7 @@ const F = 420; // the ripples' perspective: a ring at d px below the horizon is 
 const SLIVER_D0 = 228;
 
 const MAX_DROPS = 24;
-const DROP_LIFE = 3.2; // s
+const DROP_LIFE = 3.6; // s
 const MAX_DPR = 2;
 
 function rowD(v: number) {
@@ -125,10 +125,10 @@ void main(){
     float k = rho - front;
     // the leading crest and one following it, weaker
     float pack = exp(-k * k / 0.006) + 0.55 * exp(-pow(k + 0.24, 2.0) / 0.005) * step(0.24, front);
-    float env = 1.3 * exp(-age * 0.95) * smoothstep(0.0, 0.1, age) / (1.0 + 0.5 * front);
+    float env = 1.55 * exp(-age * 0.72) * smoothstep(0.0, 0.1, age) / (1.0 + 0.45 * front);
     r += q.w * env * pack * cos(k * 26.0);
     // inside the ring the water lies flatter for a moment: fewer strokes, so the ring reads against it
-    calm += min(q.w, 1.0) * exp(-age * 1.4) * smoothstep(0.0, 0.08, age) * smoothstep(0.02, -0.12, k);
+    calm += min(q.w, 1.0) * exp(-age * 1.0) * smoothstep(0.0, 0.08, age) * smoothstep(0.0, -0.1, k);
   }
   // near the horizon a ring would be finer than the rows: let it go there
   float far = smoothstep(14.0, 46.0, d);
@@ -202,11 +202,18 @@ void main(){
     if (abs(d - lineD) > 0.5 * sp + 1.0 + width) continue;
     // a ripple's crest: the row's own line drawn along it, swelling where the crest is high, so a ring reads as the
     // broken arcs an engraver draws round a dropped stone
-    float crest = smoothstep(0.25, 0.8, R);
+    float crest = smoothstep(0.2, 0.7, R);
     if (crest > 0.0) {
-      float hw = 0.5 * width * (0.7 + 0.8 * crest) * pxa;
-      float dy = abs(d - lineD) * pxa;
-      acc = max(acc, max(0.0, min(dy + 0.5, hw) - max(dy - 0.5, -hw)) * (0.5 + 0.45 * crest));
+      // broken into tapered dashes that hold their place, so the crest passing lights them in turn
+      float cc = 6.0 + 18.0 * dn;
+      float xc = xa / cc;
+      vec4 hc = hash4(r + 7919, int(floor(xc)));
+      float sc = (fract(xc) - 0.5) / (0.3 + 0.12 * hc.x);
+      if (hc.y > 0.22 && abs(sc) < 1.0) {
+        float hw = 0.5 * width * (0.8 + 1.0 * crest) * pow(cos(1.5707963 * sc), 0.6) * pxa;
+        float dy = abs(d - lineD - (hc.z - 0.5) * 0.3 * sp) * pxa;
+        acc = max(acc, max(0.0, min(dy + 0.5, hw) - max(dy - 0.5, -hw)) * (0.6 + 0.38 * crest));
+      }
     }
     float cell = (7.0 + 64.0 * dn) * (0.85 + 0.3 * hr.z);
     float drift = (hr.x - 0.5) * (0.5 + 2.4 * dn);
@@ -220,7 +227,7 @@ void main(){
     float swAmp = smoothstep(18.0, 70.0, dr);
     // the far rows thin out over the top 5 px, so the sea's edge is strokes, not a line
     float p = mix(0.86, 0.46, sqrt(min(dn, 1.0))) * smoothstep(0.0, 5.0, dr) * mix(1.0, 0.25 + 1.05 * sw, swAmp)
-            * (1.0 - 0.75 * F2.y) * (1.0 - 0.9 * smoothstep(0.08, 0.4, -R));
+            * (1.0 - 0.9 * F2.y) * (1.0 - 0.9 * smoothstep(0.08, 0.4, -R));
     for (int k = -1; k <= 1; k++){
       float c = c0 + float(k);
       vec4 h = hash4(r, int(c));

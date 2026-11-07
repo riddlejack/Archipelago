@@ -30,8 +30,9 @@ const shots = !args.includes('--no-shots');
 mkdirSync(out, { recursive: true });
 
 // rAF intervals over `ms`: median, 95th percentile, and frames over 1.5x the median (dropped)
-const FRAMES = (ms) => `new Promise((res) => { const t = []; let s = 0; const f = (n) => { t.push(n); if (!s) s = n; if (n - s < ${ms}) requestAnimationFrame(f); else { const d = t.slice(1).map((v, i) => v - t[i]).sort((a, b) => a - b); const med = d[Math.floor(d.length / 2)]; res({ n: d.length, median: +med.toFixed(2), p95: +d[Math.floor(d.length * 0.95)].toFixed(2), dropped: d.filter((v) => v > med * 1.5).length }); } }; requestAnimationFrame(f); })`;
+const FRAMES = (ms) => `new Promise((res) => { setTimeout(() => res({ timeout: true }), ${ms} + 4000); const t = []; let s = 0; const f = (n) => { t.push(n); if (!s) s = n; if (n - s < ${ms}) requestAnimationFrame(f); else { const d = t.slice(1).map((v, i) => v - t[i]).sort((a, b) => a - b); const med = d[Math.floor(d.length / 2)]; res({ n: d.length, median: +med.toFixed(2), p95: +d[Math.floor(d.length * 0.95)].toFixed(2), dropped: d.filter((v) => v > med * 1.5).length }); } }; requestAnimationFrame(f); })`;
 
+const step = (m) => process.env.FOOTER_DEBUG && console.error(`footer-sea: ${m}`);
 const b = await launch({ width: W, height: H, dpr: DPR, prefix: 'footer-sea-' });
 const errors = [];
 try {
@@ -43,16 +44,20 @@ try {
     if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails?.exception?.description?.split('\n')[0] ?? m.params.exceptionDetails?.text);
     if (m.method === 'Runtime.consoleAPICalled' && (m.params.type === 'error' || m.params.type === 'warning')) errors.push(m.params.args.map((a) => a.value ?? a.description).join(' '));
   });
+  step('navigate');
   await p.send('Page.navigate', { url });
   await sleep(3000);
+  step('top frames');
   const top = await p.ev(FRAMES(3000));
   await p.ev('window.scrollTo(0, document.documentElement.scrollHeight)');
   await sleep(2500);
-  const geo = await p.ev(`(() => { const f = document.querySelector('.kit-foot'); const r = f.getBoundingClientRect(); const c = f.querySelector('canvas[data-sea-canvas]:not([style*="none"])'); const vis = [...f.querySelectorAll('canvas[data-sea-canvas]')].find((c) => getComputedStyle(c).display !== 'none'); const cr = vis?.getBoundingClientRect(); return { foot: [r.left, r.top, r.width, r.height].map(Math.round), sliver: f.hasAttribute('data-sliver'), seaState: f.dataset.seaState ?? null, canvas: cr ? [cr.left, cr.top, cr.width, cr.height].map(Math.round) : null, sea: vis?.seaState?.() ?? null }; })()`);
+  step('geometry');
+  const geo = await p.ev(`(() => { const f = document.querySelector('.kit-foot'); const r = f.getBoundingClientRect(); const c = f.querySelector('canvas[data-sea-canvas]:not([style*="none"])'); const vis = [...f.querySelectorAll('canvas[data-sea-canvas]')].find((c) => getComputedStyle(c).display !== 'none'); const cr = vis?.getBoundingClientRect(); return { scrollY: Math.round(scrollY), foot: [r.left, r.top, r.width, r.height].map(Math.round), sliver: f.hasAttribute('data-sliver'), seaState: f.dataset.seaState ?? null, canvas: cr ? [cr.left, cr.top, cr.width, cr.height].map(Math.round) : null, sea: vis?.seaState?.() ?? null }; })()`);
   if (shots) {
-    const r = await p.send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: Math.max(0, geo.foot[1] - 40), width: W, height: Math.min(H, geo.foot[3] + 40), scale: 1 } });
+    const r = await p.send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: geo.scrollY + Math.max(0, geo.foot[1] - 40), width: W, height: Math.min(H, geo.foot[3] + 40), scale: 1 } });
     writeFileSync(join(out, 'rest.png'), Buffer.from(r.data, 'base64'));
   }
+  step('calm frames');
   const calm = await p.ev(FRAMES(3000));
   // the pointer across the sea: a slow sweep along the canvas's lower third, then a press near its middle
   let ripples = null;
@@ -60,20 +65,24 @@ try {
     const [cx, cy, cw, ch] = geo.canvas;
     const y = cy + ch * (geo.sliver ? 0.5 : 0.72);
     const measuring = p.ev(FRAMES(3000));
+    // on the sliver, clear of the names (a press on GitHub would open it and hide this page)
+    const [x0, x1, xp] = geo.sliver ? [0.38, 0.78, 0.62] : [0.04, 0.34, 0.12];
+    const amp = geo.sliver ? 6 : 10;
     for (let i = 0; i <= 60; i++) {
-      const x = cx + cw * (0.04 + 0.3 * (i / 60));
-      await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y: y + 10 * Math.sin(i / 6) });
+      const x = cx + cw * (x0 + (x1 - x0) * (i / 60));
+      await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y: y + amp * Math.sin(i / 6) });
       await sleep(25);
     }
-    await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: cx + cw * 0.12, y, button: 'left', clickCount: 1 });
-    await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: cx + cw * 0.12, y, button: 'left', clickCount: 1 });
+    await p.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: cx + cw * xp, y, button: 'left', clickCount: 1 });
+    await p.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: cx + cw * xp, y, button: 'left', clickCount: 1 });
     await sleep(380);
     if (shots) {
-      const r = await p.send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: Math.max(0, geo.foot[1] - 40), width: W, height: Math.min(H, geo.foot[3] + 40), scale: 1 } });
+      const r = await p.send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: geo.scrollY + Math.max(0, geo.foot[1] - 40), width: W, height: Math.min(H, geo.foot[3] + 40), scale: 1 } });
       writeFileSync(join(out, 'ripples.png'), Buffer.from(r.data, 'base64'));
     }
     ripples = await measuring;
   }
+  step('state and bench');
   const after = await p.ev(`(() => { const c = [...document.querySelectorAll('.kit-foot canvas[data-sea-canvas]')].find((c) => getComputedStyle(c).display !== 'none'); return c?.seaState?.() ?? null; })()`);
   const bench = await p.ev(`(() => { const c = [...document.querySelectorAll('.kit-foot canvas[data-sea-canvas]')].find((c) => getComputedStyle(c).display !== 'none'); return c?.seaBench?.(120) ?? null; })()`);
   console.log(JSON.stringify({ url, window: [W, H, DPR], top, calm, ripples, geo, after, bench, errors }));
