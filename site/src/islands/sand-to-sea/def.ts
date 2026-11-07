@@ -15,7 +15,7 @@
 // the stone's tile if rock.png has not been baked (a flat grey).
 import * as THREE from 'three/webgpu';
 import {
-  Fn, cameraPosition, color, densityFogFactor, float, fog, mix, output, positionWorld, smoothstep, texture, uniform, vec2, vec3, vec4,
+  Fn, cameraPosition, color, densityFogFactor, dot, float, fog, mix, normalWorld, output, positionWorld, smoothstep, texture, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 import { groundGeometry } from '../slab';
 import { loadTexture } from '../textures';
@@ -474,6 +474,25 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
             };
           }
         });
+        // M6 (his review of November 7: "some sections still have weird texture", at -26.35,144.13,-212.20): a fine
+        // woven pattern of light and shade in rows over the lit ground, there on the knob below the cliff. It is the
+        // near shadow maps' acne, in the maps' own texel grid (gone with ?near=off; none in the albedo or the normal):
+        // the ground takes the sun's shadow on its caster's own surface (cdlod.ts), and at the evening's low sun that
+        // surface runs steeply through the map's depth, past the one texel of bias and the receiver plane's limit
+        // (light.ts), so it shades itself texel by texel. Here the place the ground looks its shadow up is moved toward
+        // the sun along the ray (so no shadow moves across the ground; only a caster within that distance of the ground
+        // along the ray no longer shades it): 8 cm everywhere, which clears his view, rising to 20 cm where the sun
+        // grazes the surface (within about 14 degrees of it; more detaches the long low shadows from their casters). Lab ?grazem=<m> ?grazen=<hi,lo> ?grazebase=<m>.
+        // ?grazebias=old as before
+        const rs = groundMat as unknown as { receivedShadowPositionNode: any };
+        if (q.get('grazebias') !== 'old' && rs.receivedShadowPositionNode) {
+          const toSun = uniform(ctx.sunDirection.clone());
+          ctx.onFrame(() => { toSun.value.copy(ctx.sunDirection); });
+          const gn = (q.get('grazen') ?? '0.3,0.06').split(',').map(Number);
+          const grazed = smoothstep(gn[0], gn[1], dot(normalWorld, toSun));
+          const lift = grazed.mul(Number(q.get('grazem') ?? 0.12)).add(Number(q.get('grazebase') ?? 0.08));
+          rs.receivedShadowPositionNode = rs.receivedShadowPositionNode.add(toSun.mul(lift));
+        }
       }
       // The island is shown once, whole (ISLANDS 12): the reveal waits for what the ground fills in after it is made
       // (his sand's exemplar, the ripples' directions), so their first sight neither pops nor builds anything.
