@@ -859,6 +859,8 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
           // (the sage's shade on the stones, as placed, for this sun)
           plants: q.get('stonePlants') === '0' ? null : { sun: [ctx.sunDirection.z, ctx.sunDirection.x, ctx.sunDirection.y], shrubs: placement },
           drift: driftShadeOn,
+          // (E23) the frame's tile scans kept to the bar and, under the room's narrow lens, to the ground in view (cobbles.ts span)
+          scan: q.get('stonescan') === 'old' ? 'old' : null,
         }));
         ctx.onDispose(() => c.dispose());
         parts.push(...c.meshes);
