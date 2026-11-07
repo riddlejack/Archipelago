@@ -55,8 +55,9 @@ const KROW = 0.026; // the near rows' gap, per art px below the horizon
 const DC = SMIN / KROW;
 const VC = DC / SMIN;
 const F = 420; // the ripples' perspective: a ring at d px below the horizon is d / F as tall as it is wide
-// the sliver: the near sea, from 228 art px below the horizon at its top edge, at 1 CSS px an art px
-const SLIVER_D0 = 228;
+// the sliver: the middle of the sea, from 120 art px below the horizon at its top edge, at 1 CSS px an art px
+// (?sliver=near passes 228, the near sea; ?sliver=horizon -12, the horizon inside the band)
+const SLIVER_D0 = 120;
 
 const MAX_DROPS = 24;
 const DROP_LIFE = 3.6; // s
@@ -149,13 +150,13 @@ uniform float uFieldW;
 uniform vec4 uCalm;      // the words' box, CSS px (x0, y0, x1, y1); x1 < x0 for none
 uniform vec3 uPaper;
 out vec4 o;
-float sky(float xa){
-  if (uHasSky < 0.5) return -1.0;
+// the land at xa: (its skyline, the highest skyline within 7 art px), art px above the art's foot
+vec2 sky(float xa){
   float i = xa / uSkyStep;
-  if (i < 0.0 || i > uSkyN - 1.0) return 0.0;
+  if (i < 0.0 || i > uSkyN - 1.0) return vec2(0.0);
   int a = int(floor(i));
-  float s0 = texelFetch(uSky, ivec2(a, 0), 0).r;
-  float s1 = texelFetch(uSky, ivec2(min(a + 1, int(uSkyN) - 1), 0), 0).r;
+  vec2 s0 = texelFetch(uSky, ivec2(a, 0), 0).rg;
+  vec2 s1 = texelFetch(uSky, ivec2(min(a + 1, int(uSkyN) - 1), 0), 0).rg;
   return mix(s0, s1, fract(i));
 }
 // the ripples where a row passes x: (the field, the calm inside the rings)
@@ -174,9 +175,10 @@ void main(){
   float ya = (uSize.y - px.y) / uU;                       // art px above the canvas's foot (the art's)
   float fade = 1.0;
   if (uHasSky > 0.5) {
-    float s = max(max(sky(xa - 7.0), sky(xa)), sky(xa + 7.0));
-    if (ya < sky(xa) + 0.2) { o = vec4(0.0); return; }     // under the rock: the art's own ink shows
-    fade = smoothstep(1.0, 5.0, ya - s);                   // no stroke touches the rock
+    vec2 s = sky(xa);
+    if (ya < s.x + 0.2) { o = vec4(0.0); return; }         // under the rock: the art's own ink shows
+    fade = smoothstep(1.0, 5.0, ya - s.y);                 // no stroke touches the rock
+    if (fade <= 0.0) { o = vec4(0.0); return; }
   }
   if (uCalm.z > uCalm.x) {
     vec2 q = max(max(uCalm.xy - px, px - uCalm.zw), vec2(0.0));
@@ -185,9 +187,10 @@ void main(){
   float pxa = uU * uDpr;   // device px an art px
   float v = rowV(d);
   int n = int(floor(v));
-  float acc = 0.0;
-  for (int j = -1; j <= 1; j++){
-    int r = n + j;
+  int nb = fract(v) < 0.5 ? -1 : 1;  // a row's line strays at most 0.7 of a gap from its middle: this row and the
+  float acc = 0.0;                    // nearer neighbour hold every line that can reach this pixel
+  for (int j = 0; j <= 1; j++){
+    int r = n + j * nb;
     if (r < 0) continue;
     float dr = rowD(float(r) + 0.5);
     float sp = max(SMIN, KROW * dr);
@@ -219,6 +222,7 @@ void main(){
     float drift = (hr.x - 0.5) * (0.5 + 2.4 * dn);
     float xr = xa + drift * uTime;
     float c0 = floor(xr / cell);
+    float cb = fract(xr / cell) < 0.5 ? -1.0 : 1.0;  // a stroke reaches at most 0.32 of a cell past its own
     // the swell: long low waves coming in, in the sea's plane, so their bands crowd toward the horizon; strokes stand
     // on their faces and thin out in their troughs. Faded out where a band would be narrower than a few rows.
     float Xs = (xa - uArtW * 0.5) / dr, Zs = FP / dr;
@@ -228,8 +232,8 @@ void main(){
     // the far rows thin out over the top 5 px, so the sea's edge is strokes, not a line
     float p = mix(0.86, 0.46, sqrt(min(dn, 1.0))) * smoothstep(0.0, 5.0, dr) * mix(1.0, 0.25 + 1.05 * sw, swAmp)
             * (1.0 - 0.9 * F2.y) * (1.0 - 0.9 * smoothstep(0.08, 0.4, -R));
-    for (int k = -1; k <= 1; k++){
-      float c = c0 + float(k);
+    for (int k = 0; k <= 1; k++){
+      float c = c0 + float(k) * cb;
       vec4 h = hash4(r, int(c));
       if (h.x > p) continue;
       float cx = (c + 0.3 + 0.4 * h.y) * cell;
@@ -307,7 +311,17 @@ export function mountSea(canvas: HTMLCanvasElement, o: SeaOptions): () => void {
   const skyTex = gl.createTexture();
   gl.activeTexture(gl.TEXTURE0);
   gl.bindTexture(gl.TEXTURE_2D, skyTex);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, sky?.length || 1, 1, 0, gl.RED, gl.FLOAT, new Float32Array(sky?.length ? sky : [0]));
+  // the skyline and, beside it, its highest point within 7 art px (the coast the strokes keep clear of)
+  const step = o.art.skyline_step_css ?? 2;
+  const reach = Math.ceil(7 / step);
+  const skyRG = new Float32Array(Math.max(1, sky?.length ?? 0) * 2);
+  sky?.forEach((v, i) => {
+    let m = v;
+    for (let k = Math.max(0, i - reach); k <= Math.min(sky.length - 1, i + reach); k++) m = Math.max(m, sky[k]);
+    skyRG[i * 2] = v;
+    skyRG[i * 2 + 1] = m;
+  });
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG32F, sky?.length || 1, 1, 0, gl.RG, gl.FLOAT, skyRG);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
 
