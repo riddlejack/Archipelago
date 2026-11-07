@@ -116,7 +116,9 @@ SURFACE = {"asphalt": ASPHALT, "paved": ASPHALT, "chipseal": ASPHALT,
 OLD_TOWN = ((-252.0, 332.0), (-360.0, 200.0))
 #: THE YARD: the ground round a house is a garden, paved only between it and its street where the two stand within
 #: APRON_M of each other (the cells where the house and the street are within APRON_M together)
-APRON_M = 5.0
+#: (5 m paved the whole ground between a house and a street 5 m off: in the old town's views wide pale forecourts, "soft
+#: cream blobs", the proxy's walk of November 7; a house further off has its garden to the street)
+APRON_M = 3.0
 APRON_SLACK = 0.8
 #: THE DRIVEWAYS (design 1: 135 of Lahn's 354 houses stand past 6 m from any way): a drive DRIVE_W wide from a house
 #: of DRIVE_MIN_M2 or more to the nearest street, where it stands more than APRON_M off one and no more than DRIVE_MAX_M,

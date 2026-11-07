@@ -4,7 +4,7 @@
 // grass and leaf colours measured on his photographs (light.ts, GRASS and LEAF), and their sun side and shade come
 // from the light.
 import * as THREE from 'three/webgpu';
-import { abs, attribute, cameraPosition, clamp, dot, exp, float, floor, Fn, fract, fwidth, hash, If, length, max, min, mix, positionLocal, positionWorld, select, smoothstep, sqrt, texture, vec2, vec3, vec4 } from 'three/tsl';
+import { abs, atan, attribute, cameraPosition, clamp, cos, dot, exp, float, floor, Fn, fract, fwidth, hash, If, length, max, min, mix, positionLocal, positionWorld, select, sin, smoothstep, sqrt, texture, vec2, vec3, vec4 } from 'three/tsl';
 import { loadTexture } from '../textures';
 import { BASE, drawnSurface, INLAY_BLEND, INLAY_STEP, MESH_STEP, meshStep, type Cut, type FineTopology, type Inlay } from './cut';
 import { planedSection } from './cut-faces';
@@ -299,6 +299,12 @@ const ROCK_SKIN = typeof location === 'undefined' ? 'stone' : new URLSearchParam
 /** `?understory=`: the forest floor's leaf colour. `smooth` (the default): its draws from smooth fields (light.ts,
  *  leafNode's `draws`); `banded`: a smooth field put through the crowns' fract draws, the contour rings of N59. */
 const UNDERSTORY = typeof location === 'undefined' ? 'smooth' : new URLSearchParams(location.search).get('understory') === 'banded' ? 'banded' : 'smooth';
+/** THE TERRACES' WALLS (November 7, the proxy's walk of 03:20: the old town's terrace and cut faces "smeared streaks, not
+ *  masonry"; the pale forecourts as "soft cream blobs"): a retaining wall's face is coursed rubble read on the face
+ *  itself, only where the ground as drawn stands steep (a low step of the seats is a grass edge, not a grey band), and
+ *  no paving runs down a steep face. `?wallface=old`: the cobble tile over a flat grey by the fabric's mask alone, the
+ *  paved forecourts down the faces and 1.22 times lighter than their street, as the first streets build had them. */
+const WALL_FACE = typeof location === 'undefined' || new URLSearchParams(location.search).get('wallface') !== 'old';
 
 /** Where a cap planed the ground off: the surface as the survey had it, in metres above the cap (negative below
  *  it), on the height grid; null without a cap. `capped` bakes its cap into its own heights, so its unplaned
@@ -605,8 +611,58 @@ function rockSkin(env: Env, tex: Awaited<ReturnType<typeof loadShared>>, g: { p:
 const kindShare = (kind: any, k: number) => max(float(1).sub(abs(kind.sub(k))), 0.0);
 
 /** THE STREETS' MATERIALS: the paved ground beside a street (a house's forecourt, a drive) this much lighter than the
- *  street's own paving */
-const APRON_LIGHT = 1.22;
+ *  street's own paving (THE TERRACES' WALLS: a little darker, worn and in the houses' shade, so the street reads as one;
+ *  1.22 under `?wallface=old`, which read as cream blobs) */
+const APRON_LIGHT = WALL_FACE ? 0.88 : 1.22;
+
+/** THE TERRACES' WALLS: a retaining wall of the town's grey limestone rubble, on the face itself: rough courses of
+ *  stones of every length, each stone's top and bottom and its ends set off a little from its neighbours' (rubble, not
+ *  brick), narrow shadowed joints, each stone its own grey, lichen and water's runs over the face. `p` world position,
+ *  `nrm` the ground's facing (its horizontal part says which way the face looks). The face's own horizontal is the
+ *  nearest of four directions 45 degrees apart, the next blended in over a narrow band between them (one plane per
+ *  face, not three read through each other). Fades to the stone's mean where a stone is under a few pixels. */
+function masonry(env: Env, p: any, nrm: any) {
+  const SV = 0.3; // a course's height, metres
+  // (a face and the one looking the other way share their plane: the direction folded to [0, 180) degrees, so the
+  // stones run on across the fold)
+  const a = atan(nrm.z, nrm.x).div(Math.PI / 4).add(8.0).mod(4.0);
+  const k0 = floor(a), f = fract(a);
+  const dark = srgb(0x4f4d49), light = srgb(0x7d7a72);
+  const stoneAt = (k: any) => {
+    const t = k.mul(Math.PI / 4);
+    // (along the face: square to its facing)
+    const u = p.z.mul(cos(t)).sub(p.x.mul(sin(t)));
+    const v = p.y.div(SV), row = floor(v);
+    const rh = cellHash(vec2(row, k.mul(17)));
+    // the course's stones: on average 0.35 to 0.75 m long, each joint moved by up to a third of that
+    const L = mix(0.35, 0.75, fract(rh.mul(7.3)));
+    const sU = u.div(L).add(rh.mul(5.1)), c = floor(sU), tU = fract(sU);
+    const jit = (cc: any) => fract(cellHash(vec2(cc, row.add(977))).mul(31.7)).sub(0.5).mul(0.66);
+    const jc = jit(c), jn = jit(c.add(1));
+    const id0 = select(tU.lessThan(jc), c.sub(1), select(tU.greaterThan(jn.add(1)), c.add(1), c));
+    const du = min(abs(tU.sub(jc)), abs(tU.sub(jn).sub(1))).mul(L);
+    // (its top and bottom joints lifted or dropped a little, stone by stone)
+    const sh = cellHash(vec2(id0, row.add(311)));
+    const vj = v.add(sh.sub(0.5).mul(0.28));
+    const dv = min(fract(vj), float(1).sub(fract(vj))).mul(SV);
+    const fw = max(fwidth(u), fwidth(p.y));
+    const sharp = float(1).sub(smoothstep(0.03, 0.1, fw));
+    // (the joint a narrow shadowed recess, the mortar the stones' own grey in shade, not a drawn outline)
+    const joint = smoothstep(0.008, max(fw.mul(1.5), 0.008).add(0.024), min(du, dv));
+    // each stone its own grey, a little warmer or bluer, lighter toward its middle (its face stands proud of the joint)
+    const tone = fract(sh.mul(17.9));
+    const warm = fract(sh.mul(5.3)).sub(0.5).mul(0.08);
+    const stone = mix(dark, light, tone).mul(vec3(float(1).add(warm), 1, float(1).sub(warm)))
+      .mul(mix(0.92, 1.04, smoothstep(0.0, 0.08, min(du, dv))));
+    const mean = mix(dark, light, 0.5);
+    // water's runs down the face, a metre or two wide; lichen and old damp in patches a hand to a metre across
+    const run = env.n(vec2(u.mul(0.35), p.y.mul(0.05))).b;
+    const blot = env.n(vec2(u, p.y).mul(0.9).add(3.3)).g;
+    const age = mix(1.0, 0.8, smoothstep(0.5, 0.8, run)).mul(mix(1.0, 0.84, smoothstep(0.55, 0.78, blot)));
+    return mix(mean, mix(mean.mul(0.55), stone, joint), sharp).mul(age);
+  };
+  return mix(stoneAt(k0), stoneAt(k0.add(1).mod(4.0)), smoothstep(0.42, 0.58, f));
+}
 
 /** A per-cell number in [0, 1) for integer cell coordinates (world cells; any sign) */
 const cellHash = (c: any) => hash(floor(hash(c.x.add(40000)).mul(1e6)).add(c.y.add(40000)));
@@ -747,8 +803,13 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   // fabric, `wallK` 1 on a retaining wall's face; `?fabric=0` the rock rule everywhere as before.
   fab = pin(fab);
   const bank = pin(min(fab.mul(255 / 128), 1));
-  const wallK = pin(max(fab.sub(128 / 255).mul(255 / 127), 0));
   const steepAll = pin(smoothstep(0.8, 0.62, normalWorld.y));
+  // (THE TERRACES' WALLS: the fabric's mask whole where the ground as drawn stands steeper than about 50 degrees, as the
+  // 1 m survey smears an upright wall, and nothing on a low step or a bank: the seats mark every step over 0.4 m, and on
+  // the 1 m grid a half-metre step drew a grey band zigzagging along a house's foot, his E1; a 40 degree slope in stone
+  // read as crazy paving)
+  const wallMask = max(fab.sub(128 / 255).mul(255 / 127), 0);
+  const wallK = pin(WALL_FACE ? smoothstep(0.08, 0.35, wallMask).mul(smoothstep(0.68, 0.52, normalWorld.y)) : wallMask);
   const steep = pin(steepAll.mul(float(1).sub(bank)));
   const rockHere = pin(rock.mul(float(1).sub(bank)));
   const stoneK = pin(max(smoothstep(0.25, 0.7, rockHere), steep)); // the rock's skin under the soil
@@ -782,10 +843,12 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
       // the rest of a house's ground is its garden
       const psd = pin(surf.a);
       const paa = max(fwidth(psd).mul(0.75), float(0.02));
-      const apron = float(1).sub(smoothstep(paa.negate(), paa, psd)).mul(float(1).sub(steepAll.mul(bank).mul(0.5)));
+      // (THE TERRACES' WALLS: none down a steep face, a wall's or a bank's: there it was a cream smear down the face)
+      const apron = float(1).sub(smoothstep(paa.negate(), paa, psd)).mul(WALL_FACE ? float(1).sub(steepAll).mul(float(1).sub(wallK)) : float(1).sub(steepAll.mul(bank).mul(0.5)));
       yardAmt = pin(yardAmt.mul(float(1).sub(roadSdK)));
       apronOnly = pin(apron.mul(roadSdK).mul(float(1).sub(roadK)));
       roadK = pin(max(roadK, apron.mul(roadSdK)));
+      if (WALL_FACE) roadK = pin(roadK.mul(float(1).sub(wallK)));
     } else if (LANE_YARD && inl?.surface) {
       // Within the excess the yard is the one just past it (the paving round the houses, at most 150/255: a raster
       // road there reads as no more), found a metre past the excess along the street's distance; past the excess the
@@ -914,7 +977,9 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
         return mix(flat, near, closeV);
       }, none)
     : lotP.mul(vec3(0.62, 0.7, 0.55));
-  const land = mix(mix(mix(lotP, scrubbed, scrub.mul(0.75)), road, roadK), srgb(0x8c8a80), wallK.mul(0.9));
+  // (THE TERRACES' WALLS: the face's own coursed stone, whole; before, a flat grey over 90 % with the cobble tile)
+  const wallAlb = WALL_FACE ? layer(wallK.greaterThan(0), () => masonry(env, p, normalWorld), none) : srgb(0x8c8a80);
+  const land = mix(mix(mix(lotP, scrubbed, scrub.mul(0.75)), road, roadK), wallAlb, WALL_FACE ? wallK : wallK.mul(0.9));
   // a 2 m tile seen from two kilometres is a woven hatch, not stone: the fine sets fade out with distance and the
   // beds, joints and streaks (which are metres across) carry the far rock
   const rockD = SKIN ? rockSkin(env, tex, { p, normalWorld, midV, closeV, rockAmt, pin, gated })
@@ -932,7 +997,7 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
     : () => tex.grass(p.xz);
   const grassD = gated(closeV.greaterThan(0).and(rockAmt.lessThan(1)).and(yardAmt.lessThan(1)).and(kindK ? roadK.lessThan(1) : true), () => mix(float(1), grassAt(), closeV.mul(0.7)), 1);
   const yardD = gated(closeV.greaterThan(0).and(yardAmt.greaterThan(0)), () => mix(float(1), tex.cobble(p.xz), closeV.mul(0.8)), 1);
-  const wallD = gated(closeV.greaterThan(0).and(wallK.greaterThan(0)), () => mix(float(1), tex.cobble(p.zy).mul(tri.x).add(tex.cobble(p.xy).mul(tri.z)).add(tri.y), closeV.mul(0.85)), 1);
+  const wallD = WALL_FACE ? float(1) : gated(closeV.greaterThan(0).and(wallK.greaterThan(0)), () => mix(float(1), tex.cobble(p.zy).mul(tri.x).add(tex.cobble(p.xy).mul(tri.z)).add(tri.y), closeV.mul(0.85)), 1);
   // (with the streets' materials a street's detail is its own paving's, no longer the meadow's blades)
   const pavedD = kindK ? gated(closeV.greaterThan(0).and(roadK.greaterThan(0)), () => pavingDetail(env, tex, p, kindK, closeV), 1) : null;
   const detail = pavedD ? mix(mix(mix(mix(grassD, rockD, rockAmt), yardD, yardAmt), pavedD, roadK), wallD, wallK)
@@ -992,6 +1057,8 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   // (?probe=paving: R the paving's kind / 4 (0 setts, 0.25 slabs, 0.5 asphalt, 0.75 gravel, 1 earth), G the forecourt's
   // share, B the street's)
   if (PROBE === 'paving') return vec3(kindK ? kindK.div(4) : float(0), apronOnly, roadK);
+  // (?probe=wall: R a wall's face (THE TERRACES' WALLS), G steep ground, B the forecourt's share)
+  if (PROBE === 'wall') return vec3(wallK, steepAll, apronOnly);
   // (?probe=bank: R the town's bank, G steep ground, B the bank's scrub)
   if (PROBE === 'bank') return vec3(bank, steepAll, scrub);
   if (PROBE === 'sun') return vec3(env.sunlit(p.xz), max(dot(normalWorld, env.uSun as any), 0.0), rockAmt);
