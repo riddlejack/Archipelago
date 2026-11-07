@@ -11,7 +11,10 @@
 // grid, so the seam has no step. The light is plain: the sun on each face by its facing, the sky's light, forest
 // below the tree line, rock on the steep and the high ground, April's snow on the tops, the lake the sky's mirror;
 // the engine's air (scene.fogNode) greys and blues it with distance, as the morning's haze does the real ridges.
-// `?farshore=0` leaves it out (the slab's edge, as before); by default only from the summit's heights (SUMMIT_BAND).
+// By default it is left out (Jack, November 6 night, E9: of `low` and `always`, "it's kind of like we chose not to render
+// the other parts of the mountains. I'd kind of prefer the floating island"): the slab's edge, as before it was built.
+// `?farshore=summit` only from the summit's heights (SUMMIT_BAND; the default from Nov 6 until his ruling),
+// `?farshore=low` and `?farshore=always` as before; `?farshore=0` the default.
 import * as THREE from 'three/webgpu';
 import { abs, asin, atan, attribute, cameraPosition, clamp, dot, exp, float, floor, fract, max, mix, normalize, normalWorld, pow, positionWorld, smoothstep, step, texture, uniform, vec2, vec3 } from 'three/tsl';
 import { BASE, type Cut } from './cut';
@@ -40,7 +43,8 @@ const FADE_S = 1.5;
 const EASE_M = 300;
 
 export async function createFarShore(cut: Cut, env: Env, q: URLSearchParams): Promise<FarShore | null> {
-  if (q.get('farshore') === '0' || cut.name !== 'bowl-village') return null;
+  const mode = q.get('farshore');
+  if (!(mode === 'summit' || mode === 'low' || mode === 'always') || cut.name !== 'bowl-village') return null;
   const dir = `${BASE}/${cut.name}`;
   const [docRes, binRes, covRes, hzRes] = await Promise.all([fetch(`${dir}/far.json`), fetch(`${dir}/far.bin`), fetch(`${dir}/far-cover.bin`), fetch(`${dir}/far-horizon.bin`)]);
   if (!docRes.ok || !binRes.ok || !covRes.ok || !hzRes.ok) return null;
