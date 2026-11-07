@@ -230,6 +230,7 @@ def seat(s, st):
             t = np.clip(((E - ea) * de + (N - na) * dn) / max(de * de + dn * dn, 1e-9), 0, 1)
             dmin = np.minimum(dmin, np.hypot(E - ea - de * t, N - na - dn * t))
         keep |= dmin < rad
+        kept_lines = (dmin < rad) if 'kept_lines' not in dir() else (kept_lines | (dmin < rad))
     stair_keep = keep & ~lake & ~((street > 0.5) if street is not None else np.zeros_like(keep))
     # the apron's level at each cell round a house
     r = g0 - Fc
@@ -296,6 +297,10 @@ def seat(s, st):
     else:
         out = np.where(half, g0 + nd * 0.5, out)
     out = np.where((g0 >= 0.05) & (out < 0.06), np.maximum(g0, 0.06), out)
+    # (within KEEP_LINES the survey itself, the streets' levelling and the stairs' fitted ground undone too: it was the
+    # Kirchenstiege's fit, cells set 2 to 3 m off the survey along the wall's foot, that cut the teeth)
+    if KEEP_LINES:
+        out = np.where(kept_lines, s.survey, out)
     # never under a wall's foot (buildings.bin: each wing's walls stand from 0.5 m under that wing's lowest ground) within
     # a metre and a half of it: an apron cut to the house's floor left a higher wing's foot standing over the ground,
     # and in a row of houses a neighbour's apron did the same along a wall
