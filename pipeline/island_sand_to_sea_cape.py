@@ -395,7 +395,41 @@ def _inside(poly, px, pz):
     return c
 
 
-def seat_complex(h2, cell, node_x, node_z, plan=None, near=2.6, sea=0.0, log=print):
+def _lower_decks(terr):
+    """For each terrace's edges, the lowest deck of a lower terrace just outside it (5 points along the edge, 0.35 m
+    out), or None: a wall's foot, and the ground under the terrace beside it, go 0.3 m under that deck (lighthouse.ts's
+    walls since E14 round four, night of November 6-7; the plan measured some drops to the survey's ground, which
+    stands over the deck seated below)."""
+    out = []
+    for t in terr:
+        poly, level = t["poly"], t["level"]
+        n = len(poly)
+        area = sum(poly[i][0] * poly[(i + 1) % n][1] - poly[(i + 1) % n][0] * poly[i][1] for i in range(n))
+        sign = 1 if area < 0 else -1
+        lows = []
+        for k in range(n):
+            x0, z0 = poly[k]
+            x1, z1 = poly[(k + 1) % n]
+            L = math.hypot(x1 - x0, z1 - z0)
+            if L < 0.05:
+                lows.append(None)
+                continue
+            ox, oz = -(z1 - z0) / L * sign, (x1 - x0) / L * sign
+            lowest = None
+            for f in (0.1, 0.3, 0.5, 0.7, 0.9):
+                sx, sz = x0 + (x1 - x0) * f + ox * 0.35, z0 + (z1 - z0) * f + oz * 0.35
+                top = None
+                for u in terr:
+                    if u["level"] < level - 0.05 and (top is None or u["level"] > top) and _inside(u["poly"], np.array([sx]), np.array([sz]))[0]:
+                        top = u["level"]
+                if top is not None:
+                    lowest = top if lowest is None else min(lowest, top)
+            lows.append(lowest)
+        out.append(lows)
+    return out
+
+
+def seat_complex(h2, cell, node_x, node_z, plan=None, near=2.6, sea=0.0, log=print, under_lower=True):
     """Seat the lighthouse's terraces (lighthouse-plan.json, its builder's) on the engine's 2 m ground, in place.
 
     A 2 m mesh draws a terrace wall's foot as a ramp: averaged, the ground banks up the wall's outer face; left as
@@ -403,7 +437,10 @@ def seat_complex(h2, cell, node_x, node_z, plan=None, near=2.6, sea=0.0, log=pri
     vertices round the complex (h2[j, i] is slab x = i * cell, z = j * cell; the plan's x runs along slab x, its z
     against slab z, from OpenStreetMap's node):
       - inside a terrace: under its deck (its level less 0.15 m; the deck is the lighthouse's mesh), and within
-        `near` metres of one of its walls, down to the wall's bottom (the deck hides it);
+        `near` metres of one of its walls, down to the wall's bottom (the deck hides it), and at least 0.3 m under
+        the deck of a lower terrace just outside that wall (`under_lower`; night of November 6-7: the garden wall's
+        foot in the east walk was seated to its plan drop, 0.46 m over the car park's flags, and the 0.5 m window's
+        triangles from it to the flags drew a jagged earth bank along the wall);
       - outside, within `near` metres of a wall: never over the wall's foot (or its bottom, where the wall stops
         short of the ground: a wall is built at most 4.5 m deep, the rock the face below), and on the nearest ring
         lifted toward it by up to 4 m, so the ground meets the wall without building a shelf over a cliff.
@@ -429,7 +466,8 @@ def seat_complex(h2, cell, node_x, node_z, plan=None, near=2.6, sea=0.0, log=pri
     # the walls: outside first, then inside (a lower terrace's deck caps whatever an upper wall's foot asked for)
     cap = np.full(sub.shape, np.inf)
     lift = np.full(sub.shape, -np.inf)
-    for t in terr:
+    lows = _lower_decks(terr) if under_lower else [[None] * len(t["poly"]) for t in terr]
+    for t, tlows in zip(terr, lows):
         poly, level = t["poly"], t["level"]
         inn = _inside(poly, px, pz)
         n = len(poly)
@@ -441,6 +479,8 @@ def seat_complex(h2, cell, node_x, node_z, plan=None, near=2.6, sea=0.0, log=pri
             d = _seg_dist(px, pz, x0, z0, x1, z1)
             wall = e["drop"] > 0.5
             bottom = level - (min(e["drop"] + 0.5, 4.5) if wall else 0.8)
+            if tlows[k] is not None:
+                bottom = min(bottom, tlows[k] - 0.3)
             out = (~inn) & (d < near) & (top < -1e8)
             target = max(e["foot"], bottom)
             # never banked over the target; lifted to it by at most 4 m, and only on the nearest ring (over a cliff
@@ -456,6 +496,56 @@ def seat_complex(h2, cell, node_x, node_z, plan=None, near=2.6, sea=0.0, log=pri
             "plan": "site/src/islands/sand-to-sea/lighthouse-plan.json (terraces, edges[].foot)", "planHeightsLess": sea}
     log(f"cape: the lighthouse's terraces seated on the 2 m ground: {info['vertices']} vertices, lowered up to {info['loweredMax']} m, raised up to {info['raisedMax']} m")
     return info
+
+
+def reseat_window(folder, log=print):
+    """The 0.5 m window already baked (cape-heights.bin in a layout's folder) with only the seat's `under_lower` rule
+    laid on it, as the next full bake will (write_cape_heights seats it with seat_complex): no vertex inside a terrace
+    within 2.6 m of a wall stands less than 0.3 m under the deck of a lower terrace just outside that wall. Lowers only;
+    the rest of the file is as baked. Writes cape-heights.bin, the baked one kept as cape-heights-old.bin (def.ts's
+    `?wallbank=old`). Returns the vertices moved."""
+    import json as _json
+    folder = Path(folder)
+    doc = _json.loads((folder / "cape-heights.json").read_text(encoding="utf-8"))
+    meta, sr = doc["meta"], doc["slabRect"]
+    lay = _json.loads((folder / "meta.json").read_text(encoding="utf-8"))
+    if lay.get("engine", {}).get("vectorFromSlab") != "(vx, vy, -vz)":
+        raise SystemExit(f"{folder}: not laid as layout a (the window's rows would need turning)")
+    node_x, node_z = lay["lighthouse"]["x"], lay["lighthouse"]["z"]
+    sea = (lay.get("surveySea") or {}).get("m", 0.0)
+    src = folder / "cape-heights-old.bin"
+    if not src.is_file():
+        src = folder / "cape-heights.bin"
+    raw = np.frombuffer(src.read_bytes(), "<u2").reshape(meta["height"], meta["width"])
+    lo, hi = meta["min_m"], meta["max_m"]
+    e = lo + raw.astype(np.float64) / 65535 * (hi - lo)
+    sub = e[::-1, :]                                   # the slab's rows: z = z0 + j * cell
+    cell = sr["cell"]
+    jj, ii = np.mgrid[0:sub.shape[0], 0:sub.shape[1]]
+    px = sr["x0"] + ii * cell - node_x
+    pz = -(sr["z0"] + jj * cell - node_z)
+    plan = _json.loads(PLAN.read_text(encoding="utf-8"))
+    terr = [{**t, "level": t["level"] - sea} for t in plan["terraces"]]
+    box = (np.abs(px) < 80) & (np.abs(pz) < 80)
+    out = sub.copy()
+    for t, tlows in zip(terr, _lower_decks(terr)):
+        poly = t["poly"]
+        inn = _inside(poly, px, pz) & box
+        n = len(poly)
+        for k, low in enumerate(tlows):
+            if low is None:
+                continue
+            x0, z0 = poly[k]
+            x1, z1 = poly[(k + 1) % n]
+            d = _seg_dist(px, pz, x0, z0, x1, z1)
+            out = np.where(inn & (d < 2.6), np.minimum(out, low - 0.3), out)
+    moved = int((out < sub - 0.005).sum())
+    q = np.round((out[::-1, :] - lo) / (hi - lo) * 65535).clip(0, 65535).astype("<u2")
+    if src.name == "cape-heights.bin":
+        (folder / "cape-heights-old.bin").write_bytes(src.read_bytes())
+    (folder / "cape-heights.bin").write_bytes(np.ascontiguousarray(q).tobytes())
+    log(f"{folder.name}: the window reseated under the lower decks: {moved} vertices lowered, by up to {float(np.max(sub - out)):.2f} m")
+    return moved
 
 
 # --- the survey's own sea -----------------------------------------------------------------------------------

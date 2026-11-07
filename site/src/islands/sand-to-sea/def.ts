@@ -175,7 +175,10 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
     roadMesh ? fetchRoadDoc(dir) : null,
   ])) as [any, SlabMeta, any, Awaited<ReturnType<typeof fetchRoadDoc>>];
   const relief: DetailWindow | null = capeWindow
-    ? { name: capeWindow.name, rect: capeWindow.rect, meta: capeWindow.meta, bin: `${dir}/cape-heights.bin`, near: Number(q.get('reliefnear') ?? capeWindow.near) }
+    // (`?wallbank=old`: the window as baked before night of November 6-7, kept beside it as cape-heights-old.bin, whose
+    // ground at the garden wall's foot in the east walk stood 0.46 m over the car park's flags, a jagged earth bank;
+    // pipeline island_sand_to_sea_cape.reseat_window, seat_complex `under_lower`)
+    ? { name: capeWindow.name, rect: capeWindow.rect, meta: capeWindow.meta, bin: `${dir}/cape-heights${q.get('wallbank') === 'old' ? '-old' : ''}.bin`, near: Number(q.get('reliefnear') ?? capeWindow.near) }
     : null;
   // The cape's stone shaded by its own relief when the window lands (relief-shade.ts, round five s2s-rock from round
   // four's s2s-relief-2): the sun kept under ledges and crags, the sky kept in joints and gullies, on ground gentler than
