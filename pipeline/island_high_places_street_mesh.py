@@ -183,7 +183,9 @@ DEAD_CLASSES = ("footway", "path", "cycleway", "pedestrian", "steps")
 def _dead_ends(s, ways, cands):
     """Ways whose end runs into a tunnel or gallery that is not drawn and meets no other built way there: way index ->
     the line kept (to its last junction), or None (no junction at all: left out)."""
-    tun = [LineString(_map(s, wy["p"])) for wy in ways if not wy["drawn"] and len(wy["p"]) >= 2]
+    # (the ways left undrawn as leading only into a gallery, streets.py THE WAYS TO A GALLERY, are not tunnels: a way
+    # whose end met one of them meets the lane it led from)
+    tun = [LineString(_map(s, wy["p"])) for wy in ways if not wy["drawn"] and not wy.get("gallery") and len(wy["p"]) >= 2]
     if not tun:
         return {}
     tun = shapely.union_all(tun).buffer(2.0)
@@ -294,6 +296,10 @@ def bake(s, st, ground):
             why[i] = r
     runs_fp = _stair_runs(s)
     cands, pre_cut = [], []
+    # (a way left undrawn as leading only into a gallery, streets.py THE WAYS TO A GALLERY: the ground paints none of it
+    # either, roads.png being every OSM way's)
+    gallery_up = [LineString(_map(s, wy["p"])).buffer(max(wy["lw"], 1.2) / 2 + UNPAINT_M) for wy in ways
+                  if wy.get("gallery") and len(wy["p"]) >= 2]
     for i, wy in enumerate(ways):
         inf = info.get(i)
         if not wy["drawn"] or wy["held"] or inf is None:
@@ -855,7 +861,7 @@ def bake(s, st, ground):
     log(f"street mesh: {len(rails)} railing runs, {sum(float(np.hypot(*np.diff(np.array(r)[:, :2], axis=0).T).sum()) for r in rails):.0f} m")
     # ---- where the ground paints no street (cut.ts): every way the mesh decided, and the stairs' flights
     up = np.zeros((s.h, s.w), np.uint8)
-    for pg in _polys(shapely.union_all(unpaint + cut_out)):
+    for pg in _polys(shapely.union_all(unpaint + cut_out + gallery_up)):
         def px_(c):
             c = np.asarray(c)
             return np.round(np.stack([(c[:, 1] - s.n0) / s.cell, (c[:, 0] - s.e0) / s.cell], -1) * 16).astype(np.int32)

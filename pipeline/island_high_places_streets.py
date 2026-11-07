@@ -79,7 +79,79 @@ def _ways(s):
                         # treads as too short; the proxy's third walk; ?streets=0 draws the survey everywhere)
                         held=bool(tunnel) or t.get("bridge") not in (None, "no") or layer > 0 or (SUMMIT_HELD and el.get("id") in _SUMMIT) or el.get("id") in HELD_IDS,
                         drawn=not tunnel, id=el.get("id")))
+    if GALLERY_PRUNE:
+        _prune_to_gallery(s, out)
     return out
+
+
+#: THE WAYS TO A GALLERY (his review of the branch, H10: "roads that kind of lead to nowhere and don't connect"; the
+#: proxy's walk at 14:30: the railed Müllerstiege "still climbs to bare lawn"). The Müllerstiege's top flights (OSM
+#: 135926778, 297486701) and the footway beyond them (329760498) lead only to the parking under the avalanche gallery by
+#: the Hallstatt tunnel (`tunnel=avalanche_protector`, layer -1), which is under the ground here and not drawn; built,
+#: the stair climbed the lawn to nothing. A footway, path or stair whose end runs into a way that is not drawn, meets no
+#: other drawn way there, and touches another drawn way only at its other end leads nowhere: it is not drawn either (no
+#: levelling, no flights, no paving), and the way it hung from is looked at again from that end. A way with a junction
+#: along it is left to the mesh's cut back to that junction (island_high_places_street_mesh.py `_dead_ends`).
+#: False: every way drawn as before.
+GALLERY_PRUNE = True
+GALLERY_CLASSES = ("footway", "path", "cycleway", "pedestrian", "steps")
+#: an end within GALLERY_IN_M of a way that is not drawn runs into it; ways within GALLERY_TOUCH_M of each other touch
+GALLERY_IN_M = 2.0
+GALLERY_TOUCH_M = 1.5
+
+
+def _prune_to_gallery(s, ways):
+    """THE WAYS TO A GALLERY: marks `drawn` False and `gallery` True on every way that only leads into one."""
+    from shapely import STRtree
+    from shapely.geometry import LineString, Point
+
+    def line(wy):
+        return LineString(np.asarray(wy["p"], np.float64) * s.cell)
+
+    lines = {i: line(wy) for i, wy in enumerate(ways) if len(wy["p"]) >= 2}
+    # (a building's passage leads through the house to the lane beyond: not a gallery)
+    under = [lines[i] for i, wy in enumerate(ways) if i in lines and not wy["drawn"] and wy["tags"].get("tunnel") != "building_passage"]
+    if not under:
+        return
+    under_t = STRtree(under)
+    dead_pts = []          # the ends of the ways dropped, where the way they hung from now ends in nothing
+    dropped = []
+    for _ in range(12):
+        live = [i for i, wy in enumerate(ways) if i in lines and wy["drawn"] and not wy["area"]]
+        tree = STRtree([lines[i] for i in live])
+        changed = False
+        for i in live:
+            wy = ways[i]
+            if wy["cls"] not in GALLERY_CLASSES or wy["held"]:
+                continue
+            L = lines[i]
+            ends = [L.interpolate(0.0), L.interpolate(L.length)]
+            dead = []
+            for k, p in enumerate(ends):
+                into = len(under_t.query(p, predicate="dwithin", distance=GALLERY_IN_M)) > 0 or any(p.distance(q) < GALLERY_IN_M for q in dead_pts)
+                if not into:
+                    continue
+                if any(live[j] != i for j in tree.query(p, predicate="dwithin", distance=GALLERY_TOUCH_M)):
+                    continue
+                dead.append(k)
+            if len(dead) != 1:
+                # (both ends into the gallery: a way inside it, left as it is; neither: it leads somewhere)
+                continue
+            other = ends[1 - dead[0]]
+            # every other drawn way it touches, it touches at its other end
+            touch = [live[j] for j in tree.query(L, predicate="dwithin", distance=GALLERY_TOUCH_M) if live[j] != i]
+            if any(lines[j].distance(other) > GALLERY_TOUCH_M + 0.5 for j in touch):
+                continue
+            wy["drawn"] = False
+            wy["gallery"] = True
+            dead_pts.append(other)
+            dropped.append(wy.get("id"))
+            changed = True
+        if not changed:
+            break
+    if dropped:
+        s.log(f"streets: {len(dropped)} ways lead only into a gallery or tunnel that is not drawn, left undrawn "
+              f"(THE WAYS TO A GALLERY): {', '.join(str(d) for d in dropped)}")
 
 
 # ---- THE HOUSE WINS (November 7, his morning review M13: "the road is going like underneath the house, and then it
