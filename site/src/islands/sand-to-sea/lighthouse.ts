@@ -443,7 +443,12 @@ const uncrossed = (cuts: [number, number, number][], i: number): [number, number
  *  pipeline/island_sand_to_sea_road.py): no wall or parapet is built on them, so the road runs into the car park at
  *  its level instead of into a wall; an edge beside the road keeps its wall (round six). */
 /** E14 (night of November 6-7): `?deckcut=old` keeps or drops a deck's triangles whole by their centroid, as before. */
-const DECK_CUT_OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('deckcut') === 'old';
+const _lq = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
+const DECK_CUT_OLD = _lq.get('deckcut') === 'old';
+/** E11's findings (night of November 6-7): `?wallfoot=old` the terrace walls' feet capped at 4.5 m down, as before;
+ *  `?stairtop=old` the stairs' top step in the upper deck's plane, as before. */
+const WALL_FOOT_OLD = _lq.get('wallfoot') === 'old';
+const STAIR_TOP_OLD = _lq.get('stairtop') === 'old';
 
 export function createLighthouse(_footDepth = 3, open: Record<string, [number, number, number][]> = {}) {
   const g = new THREE.Group();
@@ -823,7 +828,10 @@ export function createLighthouse(_footDepth = 3, open: Record<string, [number, n
       const ox = rx * outSign, oz = rz * outSign;
       if (underHigher(mx + ox * 0.8, mz + oz * 0.8) || underHigher(mx - ox * 0.3, mz - oz * 0.3)) return;
       const wall = e.drop > 0.5;
-      const depth = wall ? Math.min(e.drop + 0.5, 4.5) : 0.8;
+      // (night of November 6-7, E11's collision check: capped at 4.5 m the walls over the sea cliff stood with their feet
+      // 5 to 7.6 m over the rock, a gap under each seen from the sea and from the walk; now down to the ground the plan
+      // measured, to 12 m. ?wallfoot=old as before)
+      const depth = wall ? Math.min(e.drop + 0.5, WALL_FOOT_OLD ? 4.5 : 12) : 0.8;
       const cliff = e.drop > 6;
       // a pier where the wall turns
       const [px, pz] = poly[(i + n - 1) % n];
@@ -856,7 +864,10 @@ export function createLighthouse(_footDepth = 3, open: Record<string, [number, n
     const steps = Math.max(2, Math.round((hy - ly) / 0.17));
     const tread = run / steps, rise = (hy - ly) / steps, w2 = (sw.width ?? 2.2) / 2;
     for (let k = 0; k < steps; k++) {
-      box(bucket('stone'), S, k * tread, run + 0.3, ly - 0.6, ly + (k + 1) * rise, -w2, w2, k === 0 ? '' : '-x');
+      // (the top step's 0.3 m past the flight lay in the upper deck's own plane and flickered against it, E11's check:
+      // now a centimetre under it; ?stairtop=old as before)
+      const top = k === steps - 1 && !STAIR_TOP_OLD ? 0.01 : 0;
+      box(bucket('stone'), S, k * tread, run + 0.3, ly - 0.6, ly + (k + 1) * rise - top, -w2, w2, k === 0 ? '' : '-x');
     }
     for (const side of [-1, 1]) {
       const zz = side * (w2 + 0.12);
