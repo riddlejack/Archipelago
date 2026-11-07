@@ -18,6 +18,7 @@ from scipy.ndimage import gaussian_filter1d, map_coordinates, median_filter
 from scipy.spatial import cKDTree
 
 from . import island_high_places as hp
+from . import island_high_places_lane_stairs as lane_stairs
 
 #: the ways that are streets (OSM highway); everything else in reach (platforms, proposed ways) is left alone
 CLASSES = ("secondary", "tertiary", "primary", "unclassified", "residential", "living_street", "pedestrian", "service",
@@ -431,6 +432,9 @@ def level(s, ways, street, owner, RANK, log, d_house=None):
         _, nn = tree.query(np.stack([cc, rr], -1).astype(np.float64))
         lev[rr, cc] = z[nn]
         info[i] = dict(kind=kind, p90=p90, steps=nsteps, L=float(u[-1]))
+        if kind == "stair":
+            # (its profile as levelled, for its treads: island_high_places_lane_stairs.py)
+            info[i].update(pts=pts, u=u, z=z)
     return lev, info
 
 
@@ -507,6 +511,10 @@ def grade(s):
         "less on it")
     lev, info = level(s, ways, street, owner, RANK, s.log, d_house)
     ground, wgt, near_lv, dist = apply(s, ways, street, owner, lev, s.log, d_house)
+    # the stairs as treads on their own profiles and the lanes' railings over their falls (stairs.json, lane-rails.json:
+    # island_high_places_lane_stairs.py); the ground under each tread fitted to it (`level`, the height a house's floor
+    # meets its street at, stays the levelling's own)
+    fitted = lane_stairs.export(s, ways, info, street, owner, ground, wgt, d_house, _densify)
     # (the drives are streets for the seat pass: a house's floor meets its drive; on Lahn's flat ground they keep the
     # survey's height)
     street = np.maximum(street, ((dmask > 0) & (s.built == 0) & (s.ground >= 0.05)).astype(np.float32))
@@ -528,4 +536,4 @@ def grade(s):
           f"raised); the ground moved on {int((moved > 0.1).sum())} m2 (on the streets median {np.median(moved[on]):.2f} m, "
           f"p90 {np.percentile(moved[on], 90):.2f}, max {moved[on].max():.2f}); beside them {int(steps.sum())} m2 stand more than "
           f"{WALL_STEP_M} m off the street's level (a wall step), {int(new.sum())} m2 of them made by the levelling")
-    return {"ground": ground, "street": street, "level": level_out, "owner": owner, "material": code}
+    return {"ground": fitted, "street": street, "level": level_out, "owner": owner, "material": code}
