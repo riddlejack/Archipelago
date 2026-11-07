@@ -317,6 +317,14 @@ const BANK_FACE = typeof location === 'undefined' || new URLSearchParams(locatio
  *  camouflage blotches). `?grass=old` as before. */
 const GRASS_TUFTS = typeof location === 'undefined' || new URLSearchParams(location.search).get('grass') !== 'old';
 const GRASS_TUFT_M = [45, 110] as const;
+/** THE APRIL LAWN (the proxy's T2, taken for him by the orchestrator on November 7: "a warmer April green near the eye";
+ *  his own photographs of 27 and 28 April 2025 read that way, the town's lawns and the meadows a fresh yellow-green,
+ *  where the island's lawns by the eye, in the morning's shade, came out teal): the meadow's albedo within LAWN_M of
+ *  the eye warmed by LAWN_WARM (red up, blue down), faded out by the far end, so the island seen whole keeps its tuned
+ *  light. `?lawn=old` as before. */
+const LAWN_WARM_ON = typeof location === 'undefined' || new URLSearchParams(location.search).get('lawn') !== 'old';
+const LAWN_M = [60, 160] as const;
+const LAWN_WARM = [1.55, 1.1, 0.55] as const;
 /** THE BANK'S FACE: its ivy and earth patches fade out between these distances, metres. */
 const FACE_PATCH: [number, number] = [35, 90];
 const BANK_IVY = typeof location !== 'undefined' && new URLSearchParams(location.search).get('bankface') === 'ivy';
@@ -1374,7 +1382,10 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
       .mul(exp(field.r.sub(0.5).mul(0.32).add(blot.r.sub(0.5).mul(0.18))))
       .mul(mix(0.88, 1.07, tuft));
   }, none);
-  const grass = mix(meadow, vec3(0.86, 0.9, 0.94), snow);
+  const grassNear = LAWN_WARM_ON
+    ? meadow.mul(mix(vec3(1, 1, 1), vec3(LAWN_WARM[0], LAWN_WARM[1], LAWN_WARM[2]), float(1).sub(smoothstep(LAWN_M[0], LAWN_M[1], away))))
+    : meadow;
+  const grass = mix(grassNear, vec3(0.86, 0.9, 0.94), snow);
   const floor = srgb(0x3a4424); // under the trees
   // the streets: one grey (as before, and outside the inlay), or with THE STREETS' MATERIALS each its own (paving below)
   const kindK = PAVE && surf ? pin(surf.b) : null;
