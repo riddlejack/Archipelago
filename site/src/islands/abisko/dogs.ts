@@ -58,8 +58,8 @@ export interface Dogs {
    *  if it is not waiting. */
   go(): boolean;
   /** where the team is in its round: waiting (at its rest or at the route's stop), getting up, moving, or off the slab;
-   *  `stop` is true while it waits at the route's stop */
-  phase(): { state: 'rest' | 'ready' | 'run' | 'away' | 'home' | 'idle'; stop: boolean; route: boolean };
+   *  `stop` is true while it waits at the route's stop; `over` while it is on its way over to the stop (findOver) */
+  phase(): { state: 'rest' | 'ready' | 'run' | 'away' | 'home' | 'idle'; stop: boolean; route: boolean; over: boolean };
   /** Put the team at once at the route's stop, waiting, the dogs standing (jack-sled.ts: only while none of it, and
    *  not the stop, is in view: under the door's last frames). False without a route. */
   park(): boolean;
@@ -86,6 +86,9 @@ type N = any;
 
 /** ?team=rest (the default) or ?team=cross */
 const MODE: 'rest' | 'cross' = typeof location !== 'undefined' && new URLSearchParams(location.search).get('team') === 'cross' ? 'cross' : 'rest';
+/** ?teamway=over (the default): with the route, the first departure goes over the ice to the stop (findOver);
+ *  ?teamway=round: off the near edge and round the lake to it, as before November 7 */
+const WAY: 'over' | 'round' = typeof location !== 'undefined' && new URLSearchParams(location.search).get('teamway') === 'round' ? 'round' : 'over';
 
 /** The team along its line, metres behind the lead pair's station (a dog's station is under the middle of its back). */
 const PAIRS = 4;
@@ -445,6 +448,173 @@ function findRoute(terrain: Terrain, near: [number, number], half: number, sledB
   return { line, stop, sled, at };
 }
 
+/**
+ * THE WAY OVER (?teamway=over, the default; Jack's review of November 7, M11: "I might want to have the dogs appear on
+ * the ice to start ... barely on screen here on the ice and then they go over"). The team's first trip goes from its
+ * rest on the ice, where the intro film's last frame has it, over the ice to the route's stop beside his spot, in
+ * view, instead of off the near edge and round the lake (20 s off the slab, ?teamway=round as before). Its rest lies
+ * in a corner (the shore beside it, the near cut edge ahead), so the way starts with a come-around: the leaders swing
+ * round in the tightest of OVER_RADII that fits, and the team runs on in a sled's own turns (OVER_TURN) to join the
+ * route's way in some metres before the stop, so it pulls up exactly as the route's homecomings do, its frame
+ * `stopMatrix`. Each candidate is a turn, a straight and a turn (the tangent between the two circles), kept if the
+ * whole of it stays RUN_CLEAR off the shore and OVER_EDGE inside the slab, and the leaders never come within
+ * OVER_SELF of the team's own body behind them; the gentlest come-around wins, then the shortest. Null where none fits
+ * (the team keeps the round).
+ *
+ * The pace: from standing, A_UP up to the working trot, slowed on a turn to what A_LAT allows (a 3 m come-around at
+ * 1.7 m/s, nearly a walk), and A_DOWN down to the stop.
+ */
+const OVER_RADII = [10, 8, 6, 5, 4, 3.5, 3, 2.6];
+const OVER_TURN = [10, 8];
+const OVER_EDGE = 1.5;
+const OVER_SELF = 2;
+const A_LAT = 1.0;
+const A_UP = 0.8;
+const A_DOWN = 1.6;
+interface Over {
+  line: Line;
+  /** the leaders' stations on it: at the team's rest (the start) and at the stop */
+  from: number;
+  stop: number;
+  /** the leaders' station t seconds after the team starts off; the seconds to the stop */
+  at(t: number): number;
+  T: number;
+  /** what was chosen, for the checks */
+  shape: { come: number; turn: number; sides: [number, number]; join: number; length: number; ms: number };
+}
+function findOver(terrain: Terrain, line: Line, lead0: number, route: { line: Line; stop: number }, half: number, tailBack: number, speed: number): Over | null {
+  const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
+  const STEP = 0.25;
+  const p = { x: 0, z: 0, hx: 1, hz: 0 };
+  line.at(lead0, p);
+  const P0x = p.x, P0z = p.z, H0x = p.hx, H0z = p.hz;
+  // the line behind the leaders at the rest: the team's body as it starts, and the way's first stations
+  const pre = Math.ceil((tailBack + 3) / STEP);
+  const bodyX: number[] = [], bodyZ: number[] = [];
+  for (let i = pre; i >= 1; i--) { line.at(lead0 - i * STEP, p); bodyX.push(p.x); bodyZ.push(p.z); }
+  const lim = half - OVER_EDGE;
+  const selfFrom = Math.ceil((tailBack + 1) / STEP), selfTo = Math.floor(6 / STEP);
+  /** the turn, straight, turn from the rest to (jx, jz) heading (jhx, jhz): its samples every STEP, or null */
+  const csc = (r1: number, s1: number, r2: number, s2: number, jx: number, jz: number, jhx: number, jhz: number, longest: number) => {
+    const c1x = P0x - s1 * r1 * H0z, c1z = P0z + s1 * r1 * H0x;
+    const c2x = jx - s2 * r2 * jhz, c2z = jz + s2 * r2 * jhx;
+    const dx = c2x - c1x, dz = c2z - c1z, D2 = dx * dx + dz * dz;
+    const k = s2 * r2 - s1 * r1;
+    if (D2 <= k * k + 1e-6) return null;
+    const L = Math.sqrt(D2 - k * k);
+    const ux = (L * dx + k * dz) / D2, uz = (L * dz - k * dx) / D2;
+    const turn = (ax: number, az: number, bx: number, bz: number, s: number) => {
+      let a = Math.atan2(ax * bz - az * bx, ax * bx + az * bz) * s;
+      if (a < 0) a += Math.PI * 2;
+      return a;
+    };
+    const th1 = turn(H0x, H0z, ux, uz, s1), th2 = turn(ux, uz, jhx, jhz, s2);
+    const len = r1 * th1 + L + r2 * th2;
+    if (len >= longest) return null;
+    const n = Math.max(1, Math.round(len / STEP));
+    const xs = new Float32Array(n), zs = new Float32Array(n), rad = new Float32Array(n);
+    const b1 = r1 * th1, b2 = b1 + L;
+    const t1x = c1x + s1 * r1 * uz, t1z = c1z - s1 * r1 * ux;
+    for (let i = 0; i < n; i++) {
+      const d = ((i + 1) / n) * len;
+      let x: number, z: number;
+      if (d <= b1) {
+        const a = (s1 * d) / r1, ca = Math.cos(a), sa = Math.sin(a), ox = P0x - c1x, oz = P0z - c1z;
+        x = c1x + ox * ca - oz * sa; z = c1z + ox * sa + oz * ca; rad[i] = r1;
+      } else if (d <= b2) {
+        x = t1x + ux * (d - b1); z = t1z + uz * (d - b1); rad[i] = 1e9;
+      } else {
+        // back from the join along the second turn
+        const a = (-s2 * (len - d)) / r2, ca = Math.cos(a), sa = Math.sin(a), ox = jx - c2x, oz = jz - c2z;
+        x = c2x + ox * ca - oz * sa; z = c2z + ox * sa + oz * ca; rad[i] = r2;
+      }
+      if (Math.abs(x) > lim || Math.abs(z) > lim) return null;
+      xs[i] = x; zs[i] = z;
+    }
+    for (let i = 0; i < n; i++) if (terrain.shoreAt(xs[i], zs[i]) > -RUN_CLEAR) return null;
+    // the leaders never run into their own team: the stations the team covers behind them, all but the nearest
+    const at = (j: number): [number, number] => (j < 0 ? [bodyX[pre + j], bodyZ[pre + j]] : [xs[j], zs[j]]);
+    for (let i = 0; i < n; i++) {
+      for (let j = i - selfFrom; j <= i - selfTo; j++) {
+        if (j < -pre) continue;
+        const [qx, qz] = at(j);
+        if ((xs[i] - qx) ** 2 + (zs[i] - qz) ** 2 < OVER_SELF * OVER_SELF) return null;
+      }
+    }
+    return { len, xs, zs, rad };
+  };
+  type Pick = { len: number; xs: Float32Array; zs: Float32Array; rad: Float32Array; join: number; r1: number; r2: number; s1: number; s2: number };
+  const found: { best: Pick | null } = { best: null };
+  for (const r1 of OVER_RADII) {
+    for (const s1 of [1, -1]) for (const s2 of [1, -1]) for (const r2 of OVER_TURN) {
+      // (the join a whole number of metres before the stop, so the stop falls on a sample)
+      for (let back = 8; back <= 40; back++) {
+        const sj = route.stop - back;
+        route.line.at(sj, p);
+        const c = csc(r1, s1, r2, s2, p.x, p.z, p.hx, p.hz, found.best ? found.best.len : Infinity);
+        if (c) found.best = { ...c, join: sj, r1, r2, s1, s2 };
+      }
+    }
+    if (found.best) break;
+  }
+  const best = found.best;
+  if (!best) return null;
+  // the way as one line: the rest's line behind the leaders, the turns, the route from the join on and off the slab
+  const xs: number[] = [...bodyX, P0x], zs: number[] = [...bodyZ, P0z], vmax: number[] = new Array(pre + 1).fill(speed);
+  for (let i = 0; i < best.xs.length; i++) { xs.push(best.xs[i]); zs.push(best.zs[i]); vmax.push(Math.min(speed, Math.sqrt(A_LAT * best.rad[i]))); }
+  const iJoin = xs.length - 1;
+  for (let s = best.join + STEP; s <= route.line.length + 2; s += STEP) { route.line.at(s, p); xs.push(p.x); zs.push(p.z); vmax.push(speed); }
+  const n = xs.length;
+  const ss = new Float32Array(n);
+  for (let i = 1; i < n; i++) ss[i] = ss[i - 1] + Math.hypot(xs[i] - xs[i - 1], zs[i] - zs[i - 1]);
+  const iFrom = pre, iStop = Math.min(n - 1, iJoin + Math.round((route.stop - best.join) / STEP));
+  // the pace: up from standing, held under the turns' limits, down to the stop
+  const v = new Float32Array(n);
+  v[iFrom] = 0;
+  for (let i = iFrom + 1; i <= iStop; i++) v[i] = Math.min(vmax[i], Math.sqrt(v[i - 1] ** 2 + 2 * A_UP * (ss[i] - ss[i - 1])));
+  v[iStop] = 0;
+  for (let i = iStop - 1; i > iFrom; i--) v[i] = Math.min(v[i], Math.sqrt(v[i + 1] ** 2 + 2 * A_DOWN * (ss[i + 1] - ss[i])));
+  const ts = new Float32Array(n);
+  for (let i = iFrom + 1; i <= iStop; i++) ts[i] = ts[i - 1] + (ss[i] - ss[i - 1]) / Math.max(0.08, (v[i] + v[i - 1]) / 2);
+  const T = ts[iStop];
+  const head = (i: number): [number, number] => {
+    const a = Math.max(0, i - 4), b = Math.min(n - 1, i + 4);
+    const hx = xs[b] - xs[a], hz = zs[b] - zs[a], h = Math.hypot(hx, hz) || 1;
+    return [hx / h, hz / h];
+  };
+  const h0 = head(0), h1 = head(n - 1);
+  const total = ss[n - 1];
+  const way: Line = {
+    length: total,
+    at(s, out) {
+      if (s <= 0) { out.x = xs[0] + h0[0] * s; out.z = zs[0] + h0[1] * s; out.hx = h0[0]; out.hz = h0[1]; return; }
+      if (s >= total) { out.x = xs[n - 1] + h1[0] * (s - total); out.z = zs[n - 1] + h1[1] * (s - total); out.hx = h1[0]; out.hz = h1[1]; return; }
+      let lo = 0, hi = n - 1;
+      while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (ss[mid] <= s) lo = mid; else hi = mid; }
+      const f = (s - ss[lo]) / (ss[hi] - ss[lo] || 1);
+      out.x = xs[lo] + (xs[hi] - xs[lo]) * f;
+      out.z = zs[lo] + (zs[hi] - zs[lo]) * f;
+      const a = head(lo), b = head(hi);
+      const hx = a[0] + (b[0] - a[0]) * f, hz = a[1] + (b[1] - a[1]) * f, h = Math.hypot(hx, hz) || 1;
+      out.hx = hx / h; out.hz = hz / h;
+    },
+  };
+  return {
+    line: way,
+    from: ss[iFrom],
+    stop: ss[iStop],
+    T,
+    at(t) {
+      if (t <= 0) return ss[iFrom];
+      if (t >= T) return ss[iStop];
+      let lo = iFrom, hi = iStop;
+      while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (ts[mid] <= t) lo = mid; else hi = mid; }
+      return ss[lo] + (ss[hi] - ss[lo]) * ((t - ts[lo]) / (ts[hi] - ts[lo] || 1));
+    },
+    shape: { come: best.r1, turn: best.r2, sides: [best.s1, best.s2], join: +best.join.toFixed(2), length: +(ss[iStop] - ss[iFrom]).toFixed(1), ms: +((typeof performance !== 'undefined' ? performance.now() : 0) - t0).toFixed(1) },
+  };
+}
+
 /** The quadratic curve from a to b with control point (cx, cz), by arc length. */
 function curveLine(a: { x: number; z: number }, b: { x: number; z: number }, cx: number, cz: number): Line {
   // by arc length
@@ -521,7 +691,7 @@ export function createDogs(terrain: Terrain, env: Env, pace: Pace = 'trot', o: {
   const line = findLine(terrain, snow);
   const COUNT = PAIRS * 2;
   const lamp = createLamp(terrain, env, line ?? { length: 1, at(_s, o) { o.x = 0; o.z = 0; o.hx = 1; o.hz = 0; } }, { lateral: LATERAL });
-  if (!line) return { object, mode: MODE, lamp, update() {}, run: () => false, running: false, loaded: Promise.resolve(), seat() {}, go: () => false, park: () => false, phase: () => ({ state: 'idle', stop: false, route: false }), sledMatrix: new THREE.Matrix4(), stopMatrix: null };
+  if (!line) return { object, mode: MODE, lamp, update() {}, run: () => false, running: false, loaded: Promise.resolve(), seat() {}, go: () => false, park: () => false, phase: () => ({ state: 'idle', stop: false, route: false, over: false }), sledMatrix: new THREE.Matrix4(), stopMatrix: null };
 
   object.add(lamp.object);
 
@@ -741,6 +911,11 @@ export function createDogs(terrain: Terrain, env: Env, pace: Pace = 'trot', o: {
   // ---- the route (jack-sled.ts, ?sled=stop): in from the lake's far edge, round to a stop beside his spot, on along
   // the shore and off the near edge; the first departure is the line's, and every homecoming after it is the route's
   const route = o.route && !terrain.outer && MODE === 'rest' ? findRoute(terrain, o.route.near, half, SLED_BACK) : null;
+  // ---- the way over (?teamway=over, the default; findOver): the first departure goes from the rest over the ice to
+  // the route's stop, in view, instead of the line's run off the near edge and the route round from the far edge
+  const over = route && WAY === 'over' ? findOver(terrain, line, lead0, route, half, TAIL_BACK, G.speed) : null;
+  /** the trip under way in 'home' that is not the route's homecoming (the way over), else null */
+  let trip: Over | null = null;
   /** the way the team is on now, and where its leaders stand while it waits there */
   let cur: Line = line;
   let restAt = lead0;
@@ -1024,6 +1199,7 @@ export function createDogs(terrain: Terrain, env: Env, pace: Pace = 'trot', o: {
         state = 'home';
         began2 = now;
         // with a route, home is its stop beside his spot
+        trip = null;
         if (route) { HG = G; cur = route.line; homeTo = route.stop; homeDist = homeTo + NOSE + 0.3; homeT = (homeDist - HOME_DECEL) / HG.speed + (2 * HOME_DECEL) / HG.speed; }
       }
       return;
@@ -1045,7 +1221,13 @@ export function createDogs(terrain: Terrain, env: Env, pace: Pace = 'trot', o: {
       for (let i = 0; i < COUNT && ready; i++) { lerpPose(snap[i], stand!, u, pose[i]); dirty[i] = 1; }
       breathe(now, 1 - u);
       placeTeam(restAt, 0, 1 - u, 1, 0);
-      if (!held && since >= READY) {
+      if (!held && since >= READY && over && cur === line && restAt === lead0) {
+        // the first departure, with the way over: it comes round from its rest and goes over to the stop
+        state = 'home'; began2 = now;
+        cur = over.line; trip = over; HG = G; homeTo = over.stop;
+        wakeOn = false;
+        wake.set(1e5, 1e5);
+      } else if (!held && since >= READY) {
         state = 'run'; before = began; began = now;
         runFrom = restAt;
         crossNow = (cur.length - runFrom + TAIL_BACK + 0.6) / G.speed;
@@ -1071,9 +1253,9 @@ export function createDogs(terrain: Terrain, env: Env, pace: Pace = 'trot', o: {
     }
     if (state === 'home') {
       const t = held ? held.t : now - began2;
-      const lead = homeLead(t);
-      const d = lead - (homeTo - homeDist);
-      const v = (homeLead(t + 0.05) - homeLead(t - 0.05)) / 0.1;
+      const lead = trip ? trip.at(t) : homeLead(t);
+      const d = lead - (trip ? trip.from : homeTo - homeDist);
+      const v = trip ? (trip.at(t + 0.05) - trip.at(t - 0.05)) / 0.1 : (homeLead(t + 0.05) - homeLead(t - 0.05)) / 0.1;
       const amt = Math.min(1, v / HG.speed * 1.2);
       const strideLen = HG.speed / HG.freq;
       for (let i = 0; i < COUNT && ready; i++) {
@@ -1083,10 +1265,11 @@ export function createDogs(terrain: Terrain, env: Env, pace: Pace = 'trot', o: {
       }
       breathe(now, 0);
       placeTeam(lead, amt * 0.6, 0, 1, t);
-      if (!held && t >= homeT) {
+      if (!held && t >= (trip ? trip.T : homeT)) {
         // home: standing in line; they settle into their acts again
         state = 'rest';
         restAt = homeTo;
+        trip = null;
         for (let i = 0; i < COUNT; i++) { dogRest[i] = 'stand'; act[i].kind = null; copyPose(stand!, pose[i]); dirty[i] = 1; }
         turnNow = 0;
         nextAct = now + 2.5;
@@ -1123,6 +1306,7 @@ export function createDogs(terrain: Terrain, env: Env, pace: Pace = 'trot', o: {
     },
     park() {
       if (!route || STILL) return false;
+      trip = null;
       cur = route.line;
       restAt = route.stop;
       state = 'rest';
@@ -1135,7 +1319,12 @@ export function createDogs(terrain: Terrain, env: Env, pace: Pace = 'trot', o: {
       object.visible = true;
       return true;
     },
-    phase: () => ({ state, stop: !!route && cur === route.line && state === 'rest' && restAt === route.stop, route: !!route }),
+    phase: () => ({
+      state,
+      stop: !!route && state === 'rest' && ((cur === route.line && restAt === route.stop) || (!!over && cur === over.line && restAt === over.stop)),
+      route: !!route,
+      over: state === 'home' && !!trip,
+    }),
     get sledMatrix() { return sled.matrix; },
     stopMatrix: route ? route.sled : null,
     get running() {
@@ -1187,6 +1376,8 @@ export function createDogs(terrain: Terrain, env: Env, pace: Pace = 'trot', o: {
       restLead,
       ends: [where(0), where(line.length)],
       /** the route of ?sled=stop: its length, the leaders' station at the stop, the stop, and points along it */
+      /** the way over (findOver): what was chosen, its seconds to the stop, and points along it */
+      over: over && { ...over.shape, from: over.from, stop: over.stop, T: +over.T.toFixed(2), where: (s: number) => { const o = { x: 0, z: 0, hx: 0, hz: 0 }; over.line.at(s, o); return o; }, at: (t: number) => over.at(t) },
       route: route && { length: route.line.length, stop: route.stop, at: route.at, where: (s: number) => { const o = { x: 0, z: 0, hx: 0, hz: 0 }; route.line.at(s, o); return o; }, clear: (s: number) => { const o = { x: 0, z: 0, hx: 0, hz: 0 }; route.line.at(s, o); return -terrain.shoreAt(o.x, o.z); } },
       get on() { return cur === line ? 'line' : 'route'; },
       get triangles() { return huskies.triangles + sm.triangles + ROPES * SEG * SIDES * 2; },

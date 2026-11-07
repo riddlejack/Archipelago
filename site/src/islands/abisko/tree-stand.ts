@@ -5,7 +5,7 @@
 // at the back right, each traced off the photograph (STAND), from seventeen metres back to the rim; a very few
 // saplings stand between. Seeded: the same field every time. Pure: no three, no DOM.
 import { mulberry, splay, type Tube } from './tree-grow';
-import { project, ray, unproject, type V3 } from './tree-trace';
+import { pineAt, project, ray, unproject, type V3 } from './tree-trace';
 
 /** What the layout reads of the ground (terrain.ts gives all of it). */
 export interface Land {
@@ -85,7 +85,7 @@ export function layOut(land: Land, thin = 1): Stand {
   const half = land.size / 2;
   const cell = land.size / (land.n - 1);
   const fells = land.doc.cut === 'fells';
-  const { x: vx, z: vz } = land.doc.vantage;
+  const { x: vx, z: vz } = pineAt(land.doc.vantage);
   const vy = land.heightAt(vx, vz);
   const r = mulberry(68354);
 
