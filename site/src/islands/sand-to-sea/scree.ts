@@ -7,7 +7,7 @@
 //    knocked off, 12 to 40 flat faces), all eight in one draw: the shapes' corners are a small float texture and each
 //    instance reads its own shape's by the vertex's index (padded with empty triangles to the largest). Each stone is
 //    turned, sized (three half-sizes) and seated on the ground's slope a quarter to two fifths of its height under it,
-//    in the island's own light: the engine's sun with its shadow (the stones cast into the near maps out to 400 radii
+//    in the island's own light: the engine's sun with its shadow (the stones cast into the near maps out to 80 radii
 //    and take the maquis' shade), the cape's share of the sky and its warm bounce (cape-ground.ts), their feet shut
 //    from the sky (darker toward the ground), a mottle over their faces, orange lichen on the tops of some larger ones.
 //  - THE CONTACT. Under each stone a soft shade on the ground, darkest at its foot and gone a third of its size out,
@@ -37,8 +37,11 @@ type N = any;
 const MIN_PX = [2.4, 3.2, 4.4, 6.5, 9];
 /** No stone past this many metres */
 const REACH_MAX = 320;
-/** Stones cast into the shadow maps out to 400 times their radius from the eye, and no further than this */
-const CAST_REACH = 70;
+/** Stones cast into the shadow maps out to CAST_RADII times their radius from the eye (a 10 cm stone 8 m, a 40 cm
+ *  block 32 m), and no further than CAST_REACH m: at the evening's low sun a stone's shadow over ground that lies along
+ *  the rays runs on for metres, and from further off it reads as a dark streak with no stone at its head */
+const CAST_RADII = 80;
+const CAST_REACH = 45;
 /** The most drawn at once */
 const CAP = 60000;
 const NAMES = ['iA', 'iB', 'iC', 'iD'];
@@ -176,8 +179,8 @@ export function createScree(o: ScreeOptions): Scree {
       normalLocal.assign(nrm);
     });
   }
-  // (the shadow pass: a stone casts out to 400 times its radius from the eye, CAST_REACH at most; past it nowhere)
-  m.castShadowPositionNode = select(dist.lessThan(min(iC.x.mul(400), CAST_REACH)), world, vec3(0, -1e5, 0));
+  // (the shadow pass: a stone casts out to CAST_RADII times its radius from the eye, CAST_REACH at most)
+  m.castShadowPositionNode = select(dist.lessThan(min(iC.x.mul(CAST_RADII), CAST_REACH)), world, vec3(0, -1e5, 0));
   // how high over the ground a point of the stone stands, in its half-heights (the centre stands fract(iD.w) over it)
   const lift: N = fract(iD.w);
   const up: N = dot(local, nG).div(iC.y).add(lift).toVarying('vScreeUp');
