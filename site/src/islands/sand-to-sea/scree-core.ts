@@ -37,6 +37,8 @@ export const SHAPES_BIG = 10;
 export const SHAPES = SHAPES_SMALL + SHAPES_BIG;
 export const SHAPES_OLD = 8;
 export const GRAVEL_R = 0.085;
+/** The most triangles a small and a large shape may have (each draw pads its shapes to its largest) */
+const SHAPE_TRIANGLES = [28, 52];
 /** The stones' limestone: the cliffs' weathered grey (rock.ts FACE_GREY, 0.325 0.312 0.252, linear) in its hue (here
  *  over its luminance, 0.31), at LIME_OVER times the luminance of the bare ground it lies on, within LIME_VALUE: a stone
  *  is to stand a little paler than the ground about it. (At the faces' own value the stones' tops read darker than the
@@ -162,7 +164,7 @@ export function screeShapes(): ShapeMesh[] {
   const rnd = () => ((s = (Math.imul(s, 1103515245) + 12345) >>> 0) / 4294967296);
   const between = (a: number, b: number) => a + (b - a) * rnd();
   const out: ShapeMesh[] = [];
-  for (let k = 0; k < SHAPES; k++) {
+  for (let k = 0; k < SHAPES; k++) for (let attempt = 0; attempt < 24; attempt++) {
     const big = k >= SHAPES_SMALL;
     const planes: Plane[] = [];
     // the block: its bed faces (y) and its joints (x, z) a few degrees off square, the chips more
@@ -226,7 +228,10 @@ export function screeShapes(): ShapeMesh[] {
         m.fresh.push(planes[f.pi].fresh ? 1 : 0);
       }
     }
+    // (a draw pads every shape to its largest: one with more faces than SHAPE_TRIANGLES allows is broken again)
+    if (m.pos.length / 9 > SHAPE_TRIANGLES[big ? 1 : 0] && attempt < 23) continue;
     out.push(m);
+    break;
   }
   return out;
 }
