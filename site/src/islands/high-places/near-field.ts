@@ -9,6 +9,7 @@
 // used and said so in NAMED; `?near=survey` draws those at the survey's height instead.
 import * as THREE from 'three/webgpu';
 import { stairClears } from './water-stair';
+import { onStreet } from './street-mesh-data';
 import { TRIPOD } from './descent';
 import { attribute, cameraPosition, cameraProjectionMatrix, float, fwidth, length, log2, max, mix, normalWorld, positionWorld, screenSize, smoothstep, texture, uv, vec2, vec3 } from 'three/tsl';
 import { BASE, type Cut } from './cut';
@@ -191,6 +192,7 @@ export async function createNearField(cut: Cut, env: Env, q: URLSearchParams, cl
     const r = (useNamed && named.r) || t[i * 7 + 4];
     const kind = named.kind ?? kindOf(i, t[i * 7 + 2], h, t[i * 7 + 5]);
     if (stairClears(x, z, r)) continue; // the steps to the water at his tripod (water-stair.ts)
+    if (onStreet(cut, x, z)) continue; // (no trunk in a street: street-mesh.ts)
     if (clears?.(x, z, r)) continue; // Jack's spot (jack-landing.ts), when he is on the island
     const lod: 0 | 1 = t[i * 7 + 2] > 13 ? 1 : 0;
     const plant: Plant = { kind, x, y, z, h, r, seed: t[i * 7 + 6] * 0.731 + hash(i) * 0.269, lod };

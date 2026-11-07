@@ -27,6 +27,9 @@ SUMMIT_HELD = True
 #: E5 view, the proxy's walk of 06:20; main and `?streets=0` have the smooth drape)
 HELD_IDS = {1565420337}
 _SUMMIT = lane_stairs._summit_ways()
+#: ways under the ground with no tag that says so: the two parking aisles on the Hallstatt tunnel's line over the old
+#: town (built on the surface, a slab hanging over the slope; the proxy's walk of Nov 7)
+UNDER_IDS = {1067733503, 1080947732}
 
 #: the ways that are streets (OSM highway); everything else in reach (platforms, proposed ways) is left alone
 CLASSES = ("secondary", "tertiary", "primary", "unclassified", "residential", "living_street", "pedestrian", "service",
@@ -59,11 +62,13 @@ def _ways(s):
         cls = t.get("highway")
         if cls not in CLASSES or len(p) < 2:
             continue
-        tunnel = t.get("tunnel") in ("yes", "building_passage", "avalanche_protector")
         try:
             layer = float(t.get("layer", 0))
         except ValueError:
             layer = 0.0
+        # (a way under the ground with no tunnel tag is a tunnel too: the B166 through the Hallstatt tunnel, way 1067733500,
+        # is `layer=-1` alone, and was built on the surface over the old town, a walled pit; the proxy's walk of Nov 7)
+        tunnel = t.get("tunnel") in ("yes", "building_passage", "avalanche_protector") or layer < 0 or el.get("id") in UNDER_IDS
         area = t.get("area") == "yes" and len(p) >= 4
         wd = _width(t)
         out.append(dict(p=np.asarray(p, np.float64), tags=t, cls=cls, width=wd, lw=max(wd, LEVEL_MIN_W.get(cls, 0.0)), area=area,

@@ -32,7 +32,7 @@ export { streetMeshOn } from './street-mesh-data';
 
 /** a retaining wall where the ground beside the street rises more than this; a kerb's face where it falls more than
  *  KERB, the stone that holds the street where it falls more than HOLD */
-const WALL_UP = 0.22, KERB = 0.05, HOLD = 0.45;
+const WALL_UP = 0.22, KERB = 0.05, HOLD = 0.45, WALL_MAX = 3.0;
 /** the coping's least depth, its lip over the bank, and the most it reaches back over a bank's ramp */
 const COPE_MIN = 0.35, COPE_OVER = 0.05, COPE_MAX = 1.6;
 /** every face goes this far into the ground at its foot */
@@ -148,7 +148,9 @@ export function createStreetMesh(cut: Cut, env: Env, data: StreetMeshData): Stre
     // (a lone segment's wall joined to its neighbours' across a gap of one; a lone one left out)
     for (let i = 0; i < S; i++) if (!wantUp[i] && wantUp[(i + S - 1) % S] && wantUp[(i + 1) % S] && !seg[i].house) wantUp[i] = true;
     for (let i = 0; i < S; i++) if (wantUp[i] && !wantUp[(i + S - 1) % S] && !wantUp[(i + 1) % S] && seg[i].rise < WALL_UP * 2) wantUp[i] = false;
-    const capRaw = seg.map((s) => s.ys + Math.max(s.rise, 0) + COPE_OVER);
+    // (no wall taller than WALL_MAX over its street: where a lane ends against a hill, the bank stands over it, not a
+    // tower of stone; the proxy's walk of Nov 7)
+    const capRaw = seg.map((s) => s.ys + Math.min(Math.max(s.rise, 0), WALL_MAX) + COPE_OVER);
     const capMax = capRaw.map((_, i) => Math.max(capRaw[(i + S - 1) % S], capRaw[i], capRaw[(i + 1) % S]));
     const cap = capMax.map((_, i) => (capMax[(i + S - 1) % S] + 2 * capMax[i] + capMax[(i + 1) % S]) / 4);
     const depth = seg.map((s) => Math.min(COPE_MAX, Math.max(COPE_MIN, s.reach + 0.1)));

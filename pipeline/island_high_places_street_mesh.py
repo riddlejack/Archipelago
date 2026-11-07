@@ -45,6 +45,11 @@ EDGE_UNDER_M = 0.02
 #: too, where it stands within EDGE_NEAR_M of the edge)
 SINK_MAX_M = 3.0
 EDGE_NEAR_M = 0.5
+#: at a falling edge's foot (within FOOT_M of it, where the ground within two cells is FOOT_DROP_M or more under the
+#: street) the bank set to that lower ground, by at most FOOT_MAX_M
+FOOT_M = 1.2
+FOOT_DROP_M = 0.5
+FOOT_MAX_M = 3.0
 #: the point past the edge lowered by at most this to let the ground meet the street's edge under it
 DIP_MAX_M = 0.3
 #: a gap between a street and a house's wall narrower than this is paved, wall to wall
@@ -57,6 +62,8 @@ CORE_CUT_M = 8.0
 CORE_DROP_M = 1.5
 #: pieces narrower than this left out (the slivers between a street and a wall)
 SLIVER_M = 0.7
+#: a piece of paving smaller than this, on its own, is left off
+PAD_M2 = 60.0
 #: the paving stops this far short of a house's wall (so the two never share a line)
 HOUSE_GAP_M = 0.03
 #: the edge drawn to this
@@ -254,7 +261,9 @@ def bake(s, st, ground):
     paved = shapely.make_valid(paved.simplify(SIMPLIFY_M))
     # (each piece's outline counter-clockwise and its holes clockwise: the paving lies left of every ring's way round,
     # so the island finds the outside of each edge without asking)
-    parts = [shapely.orient_polygons(p) for p in _polys(paved) if p.area >= 2.0]
+    # (no pad of paving on its own: a piece under PAD_M2 left off, a drive or a fill cut off from its street when the
+    # street moved off a house; the proxy's walk of Nov 7, "raised cobbled pads on the lawn")
+    parts = [shapely.orient_polygons(p) for p in _polys(paved) if p.area >= PAD_M2]
     paved = shapely.union_all(parts)
     area = paved.area
     import os
@@ -412,7 +421,25 @@ def bake(s, st, ground):
                     sunk_out += 1
         if not changed:
             break
+    # (the bank at the foot of the stone that holds a street: the lattice points within FOOT_M past an edge whose
+    # ground falls away are set to the lowest ground within two cells, so the bank meets the wall's face at its own
+    # level and not in 1 m triangles climbing it, the proxy's sawtooth of Nov 7; never under a house or in the lake)
+    R, C = np.nonzero(~inside)
+    pad = 2
+    lo_win = -cv2.dilate(-G.astype(np.float32), np.ones((2 * pad + 1, 2 * pad + 1), np.uint8)).astype(np.float64)
+    band = np.zeros_like(inside)
+    near_edge = cv2.dilate(inside.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    rr, cc = np.nonzero(near_edge & ~inside & (s.built == 0) & (G >= 0.05))
+    if len(rr):
+        _, dd = stree.query_nearest(shapely.points(np.stack([s.e0 + rr * s.cell, s.n0 + cc * s.cell], -1)), return_distance=True, all_matches=False)
+        ys = Hs[rr, cc]
+        fall = (ys - lo_win[rr, cc] > FOOT_DROP_M) & (dd < FOOT_M) & (G[rr, cc] < ys + 0.05)
+        new = np.maximum(lo_win[rr, cc], ys - FOOT_MAX_M)
+        k = fall & (new < G[rr, cc])
+        G[rr[k], cc[k]] = new[k]
+        band[rr[k], cc[k]] = True
     moved = ground - G
+    log(f"street mesh: the bank pulled down to its own level at the foot of a falling edge on {int(band.sum())} lattice points")
     log(f"street mesh: {len(V)} vertices, {len(I)} triangles, {len(rings)} rings ({sum(len(r) for r in rings)} points); "
         f"the ground fitted under it on {int(inside.sum())} lattice points (median {np.median(moved[inside]):.2f} m down, "
         f"p90 {np.percentile(moved[inside], 90):.2f}, max {moved[inside].max():.2f}; {deepened} deepened by a bank beside, "
@@ -473,7 +500,16 @@ def bake(s, st, ground):
         for dd in (0.6, 1.0, RAIL_OUT_M):
             q = pts + on * dd
             low = np.minimum(low, _bilinear(G, s, q[:, 0], q[:, 1]))
-        mark = (y[:-1] - low > RAIL_DROP_M) & (flag[:-1] < 0.5)
+        # (not where the fall is a house: a rail sample whose look outward lands in a house's footprint stands against
+        # its front; the proxy's walk of Nov 7 found two runs along a facade on the Marktplatz)
+        qh = pts + on * RAIL_OUT_M
+        ri_ = np.clip(np.round((qh[:, 0] - s.e0) / s.cell).astype(int), 0, s.h - 1)
+        ci_ = np.clip(np.round((qh[:, 1] - s.n0) / s.cell).astype(int), 0, s.w - 1)
+        q2 = pts + on * 0.6
+        ri2 = np.clip(np.round((q2[:, 0] - s.e0) / s.cell).astype(int), 0, s.h - 1)
+        ci2 = np.clip(np.round((q2[:, 1] - s.n0) / s.cell).astype(int), 0, s.w - 1)
+        house_out = (s.built[ri_, ci_] > 0) | (s.built[ri2, ci2] > 0)
+        mark = (y[:-1] - low > RAIL_DROP_M) & (flag[:-1] < 0.5) & ~house_out
         if spot is not None:
             mark &= ~shapely.intersects_xy(spot.buffer(1.0), pts[:, 0], pts[:, 1])
         if not mark.any():

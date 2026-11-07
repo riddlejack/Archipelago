@@ -112,14 +112,17 @@ def bake(public: Path, log=print):
         if not ((p[:, 0] > -50) & (p[:, 0] < w + 50) & (p[:, 1] > -50) & (p[:, 1] < h + 50)).any():
             continue
         q = np.round(p * (1 << sub)).astype(np.int32)[None]
+        underground = str(t.get("layer", "0")).strip().startswith("-") or el.get("id") in streets.UNDER_IDS
         if "building" in t and len(p) >= 4:
             cv2.fillPoly(built, q, 255, shift=sub)
             houses.append((el, p))
-        elif t.get("highway") in WIDTH and t.get("tunnel") not in ("yes", "building_passage"):
+        # (a way under the ground is not on it: layer < 0 with no tunnel tag, and the two parking aisles on the tunnel's
+        # line, streets.UNDER_IDS; the proxy's walk of Nov 7)
+        elif t.get("highway") in WIDTH and t.get("tunnel") not in ("yes", "building_passage") and not underground:
             cv2.polylines(street, q, False, 255, max(1, int(round(WIDTH[t["highway"]] / cell))), shift=sub)
         if "highway" in t and "building" not in t:
             osm_ways.append((el, p))
-        if "highway" in t and "building" not in t and t.get("tunnel") not in ("yes", "building_passage") and t.get("area") != "yes":
+        if "highway" in t and "building" not in t and t.get("tunnel") not in ("yes", "building_passage") and t.get("area") != "yes" and not underground:
             try:
                 wm = float(str(t.get("width", "")).replace(",", ".").split()[0])
             except (ValueError, IndexError):

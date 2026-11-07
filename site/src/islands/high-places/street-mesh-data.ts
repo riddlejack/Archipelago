@@ -71,3 +71,19 @@ export function streetLattice(data: StreetMeshData, cut: Pick<Cut, 'fromMap'>, r
   return out;
 }
 
+
+/** Is a world point on the streets' paving (its nearest lattice sample under it)? For the trees (trees.ts,
+ *  near-field.ts): none stands in a street; the proxy's walk of November 7 found a trunk in the lane by his view 1. */
+export function onStreet(cut: Pick<Cut, 'inlay'>, x: number, z: number, r = 0): boolean {
+  const inl = cut.inlay;
+  const sy = inl?.streetY;
+  if (!inl || !sy) return false;
+  const [x0, z0, x1, z1] = inl.rect;
+  const fi = ((x - x0) / (x1 - x0)) * (inl.w - 1), fj = ((z - z0) / (z1 - z0)) * (inl.h - 1);
+  const k = Math.max(0, Math.ceil(r * 0.5));
+  for (let b = -k; b <= k; b++) for (let a = -k; a <= k; a++) {
+    const i = Math.round(fi) + a, j = Math.round(fj) + b;
+    if (i >= 0 && j >= 0 && i < inl.w && j < inl.h && !Number.isNaN(sy[j * inl.w + i])) return true;
+  }
+  return false;
+}
