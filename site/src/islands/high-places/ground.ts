@@ -4,7 +4,7 @@
 // grass and leaf colours measured on his photographs (light.ts, GRASS and LEAF), and their sun side and shade come
 // from the light.
 import * as THREE from 'three/webgpu';
-import { attribute, cameraPosition, dot, exp, float, Fn, fwidth, If, length, max, min, mix, positionLocal, positionWorld, smoothstep, texture, vec2, vec3, vec4 } from 'three/tsl';
+import { attribute, cameraPosition, clamp, dot, exp, float, Fn, fwidth, If, length, max, min, mix, positionLocal, positionWorld, smoothstep, texture, vec2, vec3, vec4 } from 'three/tsl';
 import { loadTexture } from '../textures';
 import { BASE, drawnSurface, INLAY_BLEND, INLAY_STEP, MESH_STEP, meshStep, type Cut, type FineTopology, type Inlay } from './cut';
 import { planedSection } from './cut-faces';
@@ -272,6 +272,12 @@ function fieldTile() {
 
 /** `?probe=meadow`: the ground drawn as a mask for measuring the meadows (R grass, G 0.5 in full sun, B 1). */
 const PROBE = typeof location === 'undefined' ? '' : new URLSearchParams(location.search).get('probe') ?? '';
+/** THE LANE (hallstatt-fixes, November 6): beside a street in the village the yard is the raster's paving over its road's
+ *  own profile, not the road's excess (?laneyard=old: the raster's whole paving, as before). */
+const LANE_YARD = typeof location === 'undefined' || new URLSearchParams(location.search).get('laneyard') !== 'old';
+/** How far past a street's own edge the cover's raster road runs at most, metres (pipeline/island_high_places.py
+ *  ROAD_M's class widths, drawn a whole cell thick and antialiased, against roads.png's own widths). */
+const RASTER_EXCESS = 1.5;
 /** `?gate=0`: the ground's kinds (rock, meadow, yard, snow, the light's two rules, the floor's shade) made everywhere, not
  *  only where they count (hp4-P), for comparing. */
 const GATE = typeof location === 'undefined' ? true : new URLSearchParams(location.search).get('gate') !== '0';
@@ -659,7 +665,7 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   const canK = pin(smoothstep(0.02, 0.12, can));
   const rockAmt = pin(max(smoothstep(0.25, 0.7, rockHere), steep.mul(float(1).sub(smoothstep(0.02, 0.1, can)))));
   // (no gravel on a garden bank: the yard is the flat ground round a house)
-  const yardAmt = pin(smoothstep(0.2, 0.5, paved).mul(float(1).sub(steepAll.mul(bank))));
+  let yardAmt = pin(smoothstep(0.2, 0.5, paved).mul(float(1).sub(steepAll.mul(bank))));
   // (nor a road down a bank: the survey's road raster is the OSM line at its width, and where the lane runs along the
   // top of a bank (Gosaumühlstraße over his stair) it ran 3 to 5 m down the bank's face as a grey slope)
   let roadK = pin(smoothstep(0.72, 0.92, paved).mul(float(1).sub(steepAll.mul(bank))));
@@ -671,6 +677,24 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
     const aa = max(fwidth(sd).mul(0.75), float(0.02));
     const crisp = float(1).sub(smoothstep(aa.negate(), aa, sd)).mul(float(1).sub(steepAll.mul(bank).mul(0.5)));
     roadK = pin(mix(roadK, crisp, roadSdK.mul(smoothstep(60.0, 40.0, sd))));
+    // (and no yard where the raster's road ran past the street: the raster draws each street at its class's width with
+    // a metre of blur, a metre or more past the street's own edge each side, and with the road at its own width that
+    // excess was left as the yard's gravel, ending in the raster's metre of blur, the lane's soft house side over his
+    // stair. Beside a street the yard is what the raster holds over its road's profile there; ?laneyard=old for before.)
+    if (LANE_YARD && inl?.surface) {
+      // Within the excess the yard is the one just past it (the paving round the houses, at most 150/255: a raster
+      // road there reads as no more), found a metre past the excess along the street's distance; past the excess the
+      // raster's own. So a square paved to its street keeps its paving, and a garden its grass, to the street's edge.
+      const band = pin(roadSdK.mul(smoothstep(60.0, 40.0, sd)).mul(smoothstep(aa.negate(), aa, sd)).mul(smoothstep(RASTER_EXCESS + 0.6, RASTER_EXCESS + 0.4, sd)));
+      const beside = gated(band.greaterThan(0), () => {
+        const sdAt = (dx: number, dz: number) => texture(inl.surface!, inlayUv(inl, p.xz.add(vec2(dx, dz)))).g;
+        const g = vec2(sdAt(0.5, 0).sub(sdAt(-0.5, 0)), sdAt(0, 0.5).sub(sdAt(0, -0.5)));
+        const out = p.xz.add(g.div(max(length(g), 1e-4)).mul(float(RASTER_EXCESS + 1).sub(sd)));
+        const past = min(texture(inl.cover, inlayUv(inl, out)).b, 150 / 255);
+        return smoothstep(0.2, 0.5, past).mul(float(1).sub(steepAll.mul(bank)));
+      }, 0);
+      yardAmt = pin(mix(yardAmt, beside, band));
+    }
   }
   const under = pin(smoothstep(0.0, 0.006, wet));
   const drift = wide.b;
@@ -791,6 +815,8 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
     return env.foliage(understory, normalWorld, { ao: FLOOR.ao, sun: env.sunlit(p.xz).mul(FLOOR.sun), sheen: FLOOR.sheen });
   }, none);
   // (?probe=sun: R the sun's arrival here, G its facing, B the rock's share)
+  // (?probe=road: R the road's share, G the yard's, B the meadow's)
+  if (PROBE === 'road') return vec3(roadK, yardAmt, grassShare);
   if (PROBE === 'sun') return vec3(env.sunlit(p.xz), max(dot(normalWorld, env.uSun as any), 0.0), rockAmt);
   if (PROBE === 'meadow') return vec3(grassK.mul(float(1).sub(shadeUnder)), env.sunlit(p.xz).mul(smoothstep(0.04, 0.06, dot(normalWorld, env.uSun as any))).mul(0.5), 1);
   return mix(inSun, inShade, shadeUnder.mul(0.85)).mul(sunk);
