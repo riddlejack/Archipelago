@@ -26,10 +26,12 @@
 //   rides, else the musher takes the dogs round and they come back to wait for him.
 //
 // THE DOOR AND THE VISIT. Enter's descent and the "Where I stood" visit end at his camera's eye. If the story has him
-// anywhere but at his tripod when the eye comes within JUMP_NEAR of his eye under a descent or a locked flight, and none
-// of it is in view (the team where it is and at its stop, him where he is, his spot under the door), he is at his
-// tripod at once and the team waits at its stop: a cut nobody sees, so the way back finds him where the photograph was
-// taken.
+// anywhere but at his tripod on a frame of the descent with none of it in view (the team where it is and at its stop,
+// him where he is, his spot; November 7: the first such frame, not only as the eye comes within JUMP_NEAR of his, so
+// the way down meets him at his tripod), he is at his tripod at once and the team waits at its stop: a cut nobody sees,
+// so the way back finds him where the photograph was taken. The visit (touches/visit.ts, visit-story.ts) asks the same
+// at its click and on every frame of its flight until it is done, so its hold has him at his tripod; failing that, the
+// eye coming within JUMP_NEAR of his under its locked step, as before.
 //
 // THE FILM. The intro film was recorded without the photographer (photographerOn: live=1, max detail): he rides in the
 // basket there, and does here until the rig is let go (the hand-over), so the film's last frame is the island's first.
@@ -52,6 +54,7 @@
 import { Box3, Frustum, Matrix4, Quaternion, Vector3 } from 'three/webgpu';
 import type { IslandContext } from '../types';
 import type { Photographer, PhotographerDrive } from '../touches/photographer';
+import { setVisitStory } from '../touches/visit-story';
 import { onStage, type Dogs } from './dogs';
 import type { Terrain } from './terrain';
 
@@ -292,6 +295,21 @@ export function createJackSled(ctx: IslandContext, terrain: Terrain, team: Dogs,
   };
 
   const atTripod = (): boolean => act === 'frame' || act === 'back' || act === 'expose' || act === 'watch';
+  /** THE HIDE: him at his tripod at once, the team at its stop, if none of it is in view (the team where it is and at
+   *  its stop, him where he is unless the door has him out, his spot) */
+  const hideNow = (p: Photographer): boolean => {
+    if (atTripod()) return true;
+    frustumAt = -1;
+    eyeW.set(...p.at.eye);
+    if (spotSeen(p) || teamSeen(team.sledMatrix) || (way === 'stop' && team.stopMatrix && teamSeen(team.stopMatrix))) return false;
+    const inDoor = (ctx.descent > 0 || ctx.rig.locked) && ctx.camera.position.distanceTo(eyeW) < DOOR_NEAR;
+    const f = drive.feet;
+    if (shown > 0 && f && !inDoor && inView(f[0], f[1] + 0.9, f[2], 1.3)) return false;
+    if (way === 'stop' && !team.phase().stop) team.park();
+    standBack();
+    leave = false;
+    return true;
+  };
   /** at his tripod now, standing back from it with the photograph on its screen (the swap, and the jump) */
   const standBack = (): void => {
     at.set(BACK[0], 0, BACK[1]);
@@ -372,14 +390,11 @@ export function createJackSled(ctx: IslandContext, terrain: Terrain, team: Dogs,
     stopFor = ph_.stop && ph_.state === 'rest' ? stopFor + dt : 0;
     const FA = frameAt(p) ?? { x: 0, z: 0, yaw: 0 };
 
-    // the jump under the door (both ways): the eye arriving at his under a descent or a locked flight
+    // the jump under the door (both ways): Enter's descent, on its first frame with none of the story in view; a locked
+    // flight (the visit's step, where its flight could not) as the eye comes to his
     eyeW.set(...p.at.eye);
-    const arriving = (ctx.descent > 0 || ctx.rig.locked) && ctx.camera.position.distanceTo(eyeW) < JUMP_NEAR;
-    if (arriving && !atTripod() && !spotSeen(p) && !teamSeen(sledM) && (way === 'swap' || !teamSeen(team.stopMatrix!))) {
-      if (way === 'stop' && !ph_.stop) team.park();
-      standBack();
-      leave = false;
-    }
+    const arriving = ctx.descent > 0 || (ctx.rig.locked && ctx.camera.position.distanceTo(eyeW) < JUMP_NEAR);
+    if (arriving && !atTripod()) hideNow(p);
 
     // where he is on the sled: seated, or on the basket's edge facing the shore
     let onBasket: 'seat' | 'edge' | 'swing' | null = null;
@@ -579,6 +594,12 @@ export function createJackSled(ctx: IslandContext, terrain: Terrain, team: Dogs,
     const e = perchM.elements;
     return Math.atan2(e[8], e[10]);
   };
+
+  // for the visit (touches/visit-story.ts)
+  setVisitStory(ctx, {
+    away: () => { const p = findHim(); return !!p && p.drive === drive && !atTripod(); },
+    hide: () => { const p = findHim(); return !!p && hideNow(p); },
+  });
 
   // for the checks: window.__sled
   if (typeof window !== 'undefined') {
