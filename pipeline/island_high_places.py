@@ -5,6 +5,8 @@
         out of the two 50 km tiles that hold the lake, warped to the island's own flat map (LOCAL_SRS: metres east
         and north of the Evangelical church's tower, true north up), and the bowl's OpenStreetMap ways (ODbL).
         Everything lands in terrain_cache/source/hallstatt-als/ (gitignored) with a manifest.
+    python -m pipeline.island_high_places inlay [--cut bowl-village]
+        offline: the cut's inlay alone into <cut>/inlay/ (bake_inlay); the cut's own files are left as they are
     python -m pipeline.island_high_places bake [--cut NAME]
         offline: for each cut in CUTS writes site/public/_islands/high-places/<cut>/: heights.bin and heights.json in
         the engine's format (pipeline/island_heights.py), the bed under the lake included, and three rasters on the
@@ -235,6 +237,13 @@ VILLAGE_EXTENT = (-250.0, 330.0, -360.0, 200.0)
 # the 4 m lattice of the cut's drawn mesh (every second 2 m sample from the cut's south and west edges).
 BOWL_VILLAGE = (-3100.0, 700.0, -1400.0, 1000.0)
 VILLAGE_INLAY = (-252.0, 332.0, -360.0, 200.0)
+# The whole town at 1 m (November 7, WIP; Jack's night review E1-E4: Lahn's school with the ground across its windows,
+# Lahn's streets "bland patches of gravel", the top station sunk). From buildings.json's centroids: the three clusters
+# of 30 or more houses at 60 m linking (the old town with the shore road and eastern Lahn, 508; western Lahn, 191; the
+# row of boathouses on Lahn's shore, 38) and the Rudolfsturm's four, each centroid with 40 m to spare and each OSM
+# footprint with 24 m (past INLAY_BLEND), the top station, the skywalk and the summit plan's place with 40 m; out
+# (33): the Echerntal's hamlet, the Salzberg's high valley, Hallstatt Nord, single huts. On the 4 m lattice.
+TOWN_INLAY = (-1420.0, 608.0, -1048.0, 408.0)
 
 
 def _facing_west(n0, n1, e0, e1):
@@ -274,7 +283,7 @@ CUTS = {
     # wall it looks at down the shore, the Hirlatz flank to the west), with the village's extent (VILLAGE_INLAY)
     # baked again at 1 m (crowns 0.5 m) into inlay/
     "bowl-village": {**_facing_west(*BOWL_VILLAGE), "cell": 2.0, "master": "near",
-                     "inlay": {"extent": VILLAGE_INLAY, "cell": 1.0, "crown": 0.5},
+                     "inlay": {"extent": TOWN_INLAY, "cell": 1.0, "crown": 0.5},
                      "says": "the town in its bowl at the village's detail: the lake's south basin and the road down it, the town on its delta, the wall the stack photograph looks at; the village inside at 1 m"},
     "lake": {"centre": (600.0, 1800.0), "size": (9600.0, 7200.0), "up": 270.0, "cell": 5.0, "master": "bowl",
              "says": "the whole lake from Obertraun to Steeg between the Plassen and the Sarstein"},
@@ -757,6 +766,74 @@ def _grid(name, c, M, light, out, log):
     return w, hgt, lo, hi, q
 
 
+def _bake_inlay(name, c, M, light, trees, out, log, folder="inlay"):
+    """The cut's inlay at its own detail (cut.ts, Inlay): its own grid in the cut's frame, in out/<folder>/; its
+    rectangle on the cut's frame lies on the drawn mesh's lattice (every second 2 m sample, cut.ts MESH_STEP). Also
+    writes heights.orig.bin, the survey's own heights, which the fabric bake (island_high_places_fabric.py) carves the
+    stair into heights.bin from. Returns the cut's heights.json `inlay` entry."""
+    n0, n1, e0, e1 = c["inlay"]["extent"]
+    ci = {**_facing_west(n0, n1, e0, e1), "cell": c["inlay"]["cell"]}
+    xa, za = world_of(name, *_corner(ci, -1, -1))
+    xb, zb = world_of(name, *_corner(ci, 1, 1))
+    rect = [round(min(xa, xb), 3), round(min(za, zb), 3), round(max(xa, xb), 3), round(max(za, zb), 3)]
+    lat = 2 * c["cell"]
+    W, D = c["size"]
+    for v, half in ((rect[0], W / 2), (rect[2], W / 2), (rect[1], D / 2), (rect[3], D / 2)):
+        if abs(((v + half) / lat) - round((v + half) / lat)) > 1e-6:
+            raise IslandError(f"{name}: the inlay's edge {v} is off the drawn mesh's {lat:g} m lattice")
+    d = out / folder
+    iw, ih, ilo, ihi, iq = _grid(f"{name}/{folder}", ci, M, light, d, log)
+    (d / "heights.orig.bin").write_bytes(iq.tobytes())
+    icrown = _crown_sheet(name, M, trees, log, c=ci, cell=c["inlay"]["crown"], out=d)
+    clat = ORIGIN[0] + ci["centre"][1] / 111194.9
+    clon = ORIGIN[1] + ci["centre"][0] / (111319.5 * math.cos(math.radians(clat)))
+    (d / "heights.json").write_text(json.dumps({
+        "$comment": "Written by pipeline/island_high_places.py; do not edit by hand.",
+        "name": f"high-places/{name}/{folder}", "says": "the town at 1 m inside " + name,
+        "width": iw, "height": ih, "size_m": list(ci["size"]), "cell_m": [ci["cell"], ci["cell"]], "encoding": "uint16-le",
+        "min_m": round(ilo, 3), "max_m": round(ihi, 3), "sea_level_m": 0, "lake_level_m_above_adria": LAKE_LEVEL_M,
+        "up_bearing_deg": ci["up"], "centre": {"lat": round(clat, 6), "lon": round(clon, 6)},
+        "centre_map_m": list(ci["centre"]), "rect_in_cut": rect, "crown_sheets": icrown,
+        "bin_sha256": hashlib.sha256(iq.tobytes()).hexdigest(),
+        "layout": "as the cut's own files: row 0 the far edge, column 0 the left edge, samples on the border",
+    }, indent=2, ensure_ascii=False) + "\n")
+    return {"dir": folder, "rect": rect, "extent_map_m": {"north": [n0, n1], "east": [e0, e1]},
+            "width": iw, "height": ih, "size_m": list(ci["size"]), "cell_m": [ci["cell"], ci["cell"]],
+            "min_m": round(ilo, 3), "max_m": round(ihi, 3), "crown_sheets": icrown}
+
+
+def _kept_inlays(out):
+    """The village's own inlay (round three to November 6, VILLAGE_INLAY), kept beside the town's in inlay-village/
+    for `?inlay=village` (cut.ts loadCut), when it is there."""
+    v = out / "inlay-village" / "heights.json"
+    return {"inlay_village": {"dir": "inlay-village", "rect": json.loads(v.read_text())["rect_in_cut"]}} if v.exists() else {}
+
+
+def bake_inlay(name="bowl-village", log=print):
+    """The cut's inlay alone, baked again into <cut>/inlay/ at CUTS[name]['inlay']['extent']: the cut's own files
+    are left as they are, its heights.json has only its `inlay` entry replaced (and `inlay_village` set beside it,
+    _kept_inlays). Then run the ortho and fabric bakes (island_high_places_fabric.py) on the new inlay."""
+    c = CUTS[name]
+    if not c.get("inlay"):
+        raise IslandError(f"{name} has no inlay")
+    osm = load_osm()
+    M = _master(c["master"], osm, log)
+    trees = _trees(M, log)
+    light = _arrival(osm, log)
+    out = PUBLIC / name
+    inlay = _bake_inlay(name, c, M, light, trees, out, log)
+    doc = json.loads((out / "heights.json").read_text())
+    new = {}
+    for k, v in doc.items():
+        if k == "inlay_village":
+            continue
+        new[k] = inlay if k == "inlay" else v
+        if k == "inlay":
+            new.update(_kept_inlays(out))
+    (out / "heights.json").write_text(json.dumps(new, indent=2, ensure_ascii=False) + "\n")
+    log(f"{name}: inlay {inlay['width']} x {inlay['height']} over {inlay['rect']}")
+
+
 def bake(only=None, log=print):
     np, cv2 = _np()
     from PIL import Image
@@ -787,32 +864,7 @@ def bake(only=None, log=print):
         out = PUBLIC / name
         w, hgt, lo, hi, q = _grid(name, c, M, light, out, log)
         crown = _crown_sheet(name, M, trees, log) if name in CROWN_CELL and trees is not None else None
-        inlay = None
-        if c.get("inlay") and trees is not None:
-            # the village at its own detail inside the cut (cut.ts, Inlay): its own grid in the cut's frame, in the
-            # folder inlay/; its rectangle on the cut's frame lies on the drawn mesh's lattice (every second sample)
-            n0, n1, e0, e1 = c["inlay"]["extent"]
-            ci = {**_facing_west(n0, n1, e0, e1), "cell": c["inlay"]["cell"]}
-            iw, ih, ilo, ihi, iq = _grid(f"{name}/inlay", ci, M, light, out / "inlay", log)
-            icrown = _crown_sheet(name, M, trees, log, c=ci, cell=c["inlay"]["crown"], out=out / "inlay")
-            xa, za = world_of(name, *_corner(ci, -1, -1))
-            xb, zb = world_of(name, *_corner(ci, 1, 1))
-            rect = [round(min(xa, xb), 3), round(min(za, zb), 3), round(max(xa, xb), 3), round(max(za, zb), 3)]
-            clat = ORIGIN[0] + ci["centre"][1] / 111194.9
-            clon = ORIGIN[1] + ci["centre"][0] / (111319.5 * math.cos(math.radians(clat)))
-            inlay = {"dir": "inlay", "rect": rect, "extent_map_m": {"north": [n0, n1], "east": [e0, e1]},
-                     "width": iw, "height": ih, "size_m": list(ci["size"]), "cell_m": [ci["cell"], ci["cell"]],
-                     "min_m": round(ilo, 3), "max_m": round(ihi, 3), "crown_sheets": icrown}
-            (out / "inlay" / "heights.json").write_text(json.dumps({
-                "$comment": "Written by pipeline/island_high_places.py; do not edit by hand.",
-                "name": f"high-places/{name}/inlay", "says": "the village at 1 m inside " + name,
-                "width": iw, "height": ih, "size_m": list(ci["size"]), "cell_m": [ci["cell"], ci["cell"]], "encoding": "uint16-le",
-                "min_m": round(ilo, 3), "max_m": round(ihi, 3), "sea_level_m": 0, "lake_level_m_above_adria": LAKE_LEVEL_M,
-                "up_bearing_deg": ci["up"], "centre": {"lat": round(clat, 6), "lon": round(clon, 6)},
-                "centre_map_m": list(ci["centre"]), "rect_in_cut": rect, "crown_sheets": icrown,
-                "bin_sha256": hashlib.sha256(iq.tobytes()).hexdigest(),
-                "layout": "as the cut's own files: row 0 the far edge, column 0 the left edge, samples on the border",
-            }, indent=2, ensure_ascii=False) + "\n")
+        inlay = _bake_inlay(name, c, M, light, trees, out, log) if c.get("inlay") and trees is not None else None
         vx, vz = world_of(name, *VANTAGE_XY)
         gx, gz = world_of(name, *ll_to_xy(*VANTAGE_LL))
         cx, cz = world_of(name, *CHURCH_XY)
@@ -839,6 +891,7 @@ def bake(only=None, log=print):
             },
             "crown_sheets": crown,
             **({"inlay": inlay} if inlay else {}),
+            **_kept_inlays(out),
             "sun": {"from": DAWN["from"], "zone": "CEST", "date": "2025-04-28", "step_min": DAWN["step"],
                     "alt_deg": [round(a, 3) for _, a, _ in light["table"]],
                     "az_deg": [round(z, 3) for _, _, z in light["table"]],
@@ -873,11 +926,15 @@ def main(argv=None):
     f.add_argument("--only", action="append")
     b = sub.add_parser("bake")
     b.add_argument("--cut", action="append")
+    i = sub.add_parser("inlay", help="the cut's inlay alone (bake_inlay)")
+    i.add_argument("--cut", default="bowl-village")
     a = p.parse_args(argv)
     try:
         say = lambda *m: print("high-places island:", *m, file=sys.stderr, flush=True)  # noqa: E731
         if a.cmd == "fetch":
             fetch(a.refresh, a.only, log=say)
+        elif a.cmd == "inlay":
+            bake_inlay(a.cut, log=say)
         else:
             bake(a.cut, log=say)
     except IslandError as e:
