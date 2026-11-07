@@ -17,6 +17,7 @@ import {
 } from 'three/tsl';
 import { loadTexture } from '../textures';
 import { pixelFoot } from '../footprint';
+import { bend, rockDetail, type RockTile } from '../rock-detail';
 import { noiseTaps } from './sand';
 import type { Layout } from './ground';
 
@@ -84,6 +85,9 @@ export interface CapeOptions {
   /** the photographed stone (rock.ts, 'cc0'): its normal tile (stone.webp) beside the tone (`rockTone` is then
    *  stone-tone.webp). Left out: the grown tile's tone, as before (`?stone=grown`) */
   stoneTile?: THREE.Texture | null;
+  /** the rock's detail (rock-detail.ts, E13): its tile and the governor's tier uniform; left out, the stone tile's
+   *  top-down slope as before */
+  detail?: { tile: RockTile; tier: any } | null;
 }
 
 /** The albedo of what grows and what stands, near the camera (linear), against his frames: the maquis' darkest
@@ -91,6 +95,18 @@ export interface CapeOptions {
 const LEAF_LIT = [0.06, 0.075, 0.035] as const;
 
 const _q = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
+/** E15 (night of November 6-7, his "medium distance close ... the realism really does fall off a cliff"): the bare
+ *  stone's relief is the rock's detail (rock-detail.ts), laid from the side as well as from above and hex-tiled, at
+ *  these sizes and strengths, in place of the photographed cliff tile laid from above at 2.4 m: on the cape's 35 to 55
+ *  degree slopes that tile's vertical grain was stretched down the fall line into a combed, fur-like streak (round the
+ *  tripod's ledge; on a mid grey, ?gdbg=grey, it is all in the normal). `?capedetail=old` as before; lab
+ *  ?cdsizes=a,b ?cdslope=a,b ?cdcav=a,b */
+const CAPE_DETAIL_OLD = _q.get('capedetail') === 'old';
+const _cn = (k: string, d: number[]): number[] => {
+  const v = (_q.get(k) ?? '').split(',').filter(Boolean).map(Number);
+  return v.length >= 1 && v.every(Number.isFinite) ? v : d;
+};
+const CAPE_DETAIL = { sizes: _cn('cdsizes', [1.1, 4.8]), slope: _cn('cdslope', [0.3, 0.24]), cavity: _cn('cdcav', [0.22, 0.18]), planes: (_q.get('cdplanes') === '1' ? 1 : 2) as 1 | 2, flat: Number(_q.get('cdflat') ?? 0.33) };
 /** `?capelook=b6`: the cape's ground as it was before round three's B7 (the orthophoto's own grade, the whole sky light,
  *  no bounce; rock.ts reads the same switch for the limestone) */
 export const CAPE_LOOK_B6 = _q.get('capelook') === 'b6';
@@ -223,7 +239,7 @@ export function capeSurface(o: CapeOptions) {
       const toneAt = cc0 ? worldTap(o.rockTone, stoneUv, 2.4) : null;
       const toneA = toneAt ? vec3(toneAt.y.mul(mix(float(1), toneAt.w.div(0.9632), 0.5)).mul(2)) : worldTap(o.rockTone, p.xz.div(4.2).add(0.37), 4.2).rgb.mul(2);
       const toneB = cc0 ? vec3(1) : worldTap(o.rockTone, p.xz.div(1.3).add(0.71), 1.3).rgb.mul(2);
-      const fineSlope = cc0 ? worldTap(o.stoneTile!, stoneUv, 2.4).zw.mul(2).sub(1) : null;
+      const fineSlope = cc0 && !(o.detail && !CAPE_DETAIL_OLD) ? worldTap(o.stoneTile!, stoneUv, 2.4).zw.mul(2).sub(1) : null;
       const lichen = smoothstep(0.38, 0.62, n1.z.mul(0.7).add(n2.w.mul(0.5))).mul(smoothstep(0.2, 0.0, veg)).mul(0.55);
       const stoneDetail = mix(vec3(1), toneA, 0.8).mul(mix(vec3(1), toneB, fine.mul(0.6)))
         .mul(float(1).add(n0.y.mul(0.12).mul(fine)));
@@ -260,10 +276,18 @@ export function capeSurface(o: CapeOptions) {
       const standsUp = KIT_GROUND ? float(0) : smoothstep(0.1, 0.5, relief);
       const lean = gWorld.mul(mix(float(0.55), float(0.9), near)).mul(standsUp);
       // (the grown tone's channels read as a slope wrinkled the cape's ground like paper; the worn rock's own relief does not)
-      const tileSlope = (fineSlope ? vec3(fineSlope.x, 0, fineSlope.y).mul(1.6 * 0.85)
-        : vec3(toneA.x.sub(toneA.y), 0, toneA.z.sub(toneA.y)).mul(0.35)).mul(near).mul(float(1).sub(veg));
       const crownBump = vec3(n1.x.sub(n1.y), 0, n1.z.sub(n1.w)).mul(KIT_GROUND ? 0 : 0.5).mul(veg).mul(near);
-      const normal = normalize(inMacro.sub(lean).add(tileSlope).add(crownBump));
+      const det = o.detail && !CAPE_DETAIL_OLD ? rockDetail({
+        p, n: inMacro, dpx: pxX, dpy: pxY, tile: o.detail.tile, tier: o.detail.tier, salt: 9,
+        sizes: CAPE_DETAIL.sizes, slope: CAPE_DETAIL.slope, cavity: CAPE_DETAIL.cavity, planes: CAPE_DETAIL.planes,
+        // (on the slopes, where the tile combed; a level top keeps a third of it, where whole it read as crumpled paper)
+        shows: float(1).sub(veg).mul(mix(float(CAPE_DETAIL.flat), float(1), smoothstep(0.96, 0.82, inMacro.y))),
+      }) : null;
+      const tileSlope = det ? vec3(0) : (fineSlope ? vec3(fineSlope.x, 0, fineSlope.y).mul(1.6 * 0.85)
+        : vec3(toneA.x.sub(toneA.y), 0, toneA.z.sub(toneA.y)).mul(0.35)).mul(near).mul(float(1).sub(veg));
+      const normal = det ? normalize(bend(normalize(inMacro.sub(lean)), det.grad).add(crownBump))
+        : normalize(inMacro.sub(lean).add(tileSlope).add(crownBump));
+      if (det) color = color.mul(det.tone);
 
       // (lab, round nine r9-cliff: ?capedbg= shows one of the cape's terms in its colour; read it unlit with ?gdbg=cape)
       const CDBG = _q.get('capedbg');

@@ -189,7 +189,7 @@ export function rockSurface(o: RockOptions) {
       // drew the cliffs as vertical streaks (the director's check of October 8); the faces take their relief from the tile
       // laid from the side below instead.
       const sideOn = smoothstep(0.72, 0.5, inNW.y);
-      const N = normalize(mix(inMacro, inNW, sideOn));
+      const N = RDBG.has('meshn') ? inNW : normalize(mix(inMacro, inNW, sideOn));
       const shows = inShows;
       const green = inGreen, damp = inDamp, dusting = inDust;
       // the pixel's reach on the ground, across and down (taken once, here: the taps below sit behind branches)
@@ -292,7 +292,7 @@ export function rockSurface(o: RockOptions) {
       const jointSeen = smoothstep(1.0, 3.0, float(0.9).div(footprint));
       const joint = float(1).sub(smoothstep(0.0, 0.09, bedAt).mul(smoothstep(1.0, 0.88, bedAt))).mul(open).mul(faceC).mul(jointSeen).mul(RDBG.has('nojoint') ? 0 : 1).mul(bedsK);
       const ledge = smoothstep(0.09, 0.2, bedAt).mul(smoothstep(0.34, 0.2, bedAt)).mul(open).mul(faceC).mul(jointSeen).mul(RDBG.has('nojoint') ? 0 : 1).mul(bedsK); // the lip
-      const n0 = normalize(N.add(slope.mul(0.85)).add(vec3(0, ledge.mul(0.5), 0)));
+      const n0 = normalize(N.add(slope.mul(RDBG.has('noslope') ? 0 : 0.85)).add(vec3(0, ledge.mul(0.5), 0)));
       // The detail (E13, night of November 6-7; rock-detail.ts): the cliff set's own relief at 1.4 and 6.5 m, hex-tiled
       // and turned, so no copy of it lines up; on the faces only (ground.ts's measure, which takes in the ledges on a
       // cliff), where his eye found the stone smooth; the gentle stone keeps its own worn tile. It bends the normal and darkens the hollows; the ledge under him (jack-ledge.ts) wears this

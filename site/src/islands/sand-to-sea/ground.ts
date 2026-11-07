@@ -225,7 +225,7 @@ export function createGroundMaterial(o: GroundOptions) {
     : float(0);
   const cape = o.cape ? capeSurface({
     sheets: o.cape, xs, zs, layout: o.layout, macroNormal, noise: o.noise, rockTone: o.rockTone, sunDir: o.sunDir,
-    stoneTile: o.stone === 'grown' ? null : o.rockTile, shows: capeK0,
+    stoneTile: o.stone === 'grown' ? null : o.rockTile, shows: capeK0, detail: o.rockDetail ?? null,
   }) : null;
   // (and none where the sheets hold no stone: the orthophoto's black shore, cape-ground.ts stoneSeen; round nine. Read
   // from the bare tone the cape's branch reads anyway, so it costs no tap across the screen)

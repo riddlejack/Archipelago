@@ -129,7 +129,7 @@ import { AXIS_BEARING, SLAB, site } from './frame';
 import { buildFronds } from './fronds';
 import { Mesh, box, lathe, type V3 } from './geom';
 import { PLATFORM, groundY, standY } from './levels';
-import { ALTAR_A, TV_CAMERAS, crowdClear, roofSeats } from './square-dress';
+import { ALTAR_A, ALTAR_CAMCORDER, TV_CAMERAS, camcorderPlace, crowdClear, roofSeats } from './square-dress';
 import { OVAL } from './published';
 import { FOUNTAINS } from './square';
 import { MAP_BOLLARDS, MAP_LAMPS } from './square-map';
@@ -543,6 +543,13 @@ export function layout(people = 0, seed = 413): { who: Who[]; seats: number; sea
     const cx = wx(k.s), cz = wz(k.a), dx = k.rest[0] - cx, dz = k.rest[2] - cz, h = Math.hypot(dx, dz) || 1;
     const px = cx - (dx / h) * 0.62, pz = cz - (dz / h) * 0.62;
     who.push(dress({ a: pz - WORLD_Z0, s: WORLD_X0 - px, y: k.floor, yaw: Math.atan2(dx, dz), pose: 0, stance: 'rest', holds: 0, wave: [-1e4, 0, 0, 2] }));
+    standing++;
+  }
+  // and the camcorder's operator on the dais beyond the altar's north end, filming the chair (his -008: a man in a dark
+  // suit; square-dress.ts ALTAR_CAMCORDER draws the camcorder in his hands)
+  {
+    const C = ALTAR_CAMCORDER, P = camcorderPlace();
+    who.push(dress({ a: C.a, s: C.s, y: P.y, yaw: P.yaw, pose: 0, stance: 'phone', holds: 0, body: 1, scale: 1, coat: 0x1d1f24, legs: 0x1d1f24, shirt: 0xe8e8e4, hat: 0, hatKind: 0, flags: 0, bag: 0, bagColour: 0, wave: [-1e4, 0, 0, 2] }));
     standing++;
   }
   return { who, seats: seats.length - goneSeats + roof.length, seated, standing, clergy, phones };
