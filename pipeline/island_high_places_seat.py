@@ -57,9 +57,14 @@ HAND = {
     # west corner, along 41.8 degrees and square to it; summit.ts RT_O, T). Seated at its ring's own 345.7 m the apron
     # buried the terrace a metre deep and drew a grass crest over the lowest windows from his E4; left unseated, the
     # survey's ground rose over the terrace (the proxy's walks of November 7)
-    131561797: {"name": "Rudolfsturm", "floor": 344.5, "frame": [-483.19, -127.97, 41.8],
+    # `cut_only`: its apron is cut to its floor (never filled) and never terraced at an upper storey line: on the hilltop
+    # round it the survey stands up to 2.3 m over its floor, and the terrace rule raised cells beside its north-west and
+    # south-west walls to the next storey line, 347.25 m, a 3 m grass mound against its west end and a saw-tooth of
+    # grass along the paving where cut and raised cells alternated (the proxy's third walk, November 7)
+    131561797: {"name": "Rudolfsturm", "floor": 344.5, "frame": [-483.19, -127.97, 41.8], "cut_only": True,
                 "plan": [[0, 0], [16.4, 0], [16.4, 5.7], [26.0, 5.7], [26.0, 20.5], [6.0, 20.5], [6.0, 11.7], [0, 11.7]]},
 }
+CUT_ONLY = True        # HAND's `cut_only` honoured (False: terraced like any house, as before)
 STAIR_CLEAR_M = 1.5    # the ground kept as it is round his stair's treads and landing
 SPOT_CLEAR_M = 15.0    # and round his spot: the bank, the lane's railing and the houses by his stair as they were (his where-I-stood view)
 
@@ -208,9 +213,13 @@ def seat(s, st):
     kmax = np.floor((eave - 1.0 - Fc) / STOREY)
     k = np.clip(np.floor((r + STOREY - CUT_INTO_M) / STOREY), 0, None)   # cut to the floor up to CUT_INTO_M, else the next line
     k = np.minimum(k, np.maximum(kmax, 0))
+    co = np.array([False] + [bool(b.get("cut_only")) for b in B[1:]])[owner] if CUT_ONLY else np.zeros(owner.shape, bool)
+    k = np.where(co, 0, k)
     lvl = np.where(k > 0, Fc + k * STOREY - TERRACE_UNDER, Fc)
     apron = have & (dist > 0) & (dist <= APRON_M) & ~keep
-    act = apron & (r >= -LOW_M) & ((g0 - lvl) <= CUT_MAX_M)
+    # (a cut_only house's apron is never filled either: in front of the Rudolfsturm's terrace a fill to its floor buried
+    # the terrace's stone wall in a grass shelf, a spike of grass in its middle where the fill gave out)
+    act = apron & (r >= np.where(co, 0.0, -LOW_M)) & ((g0 - lvl) <= CUT_MAX_M)
     t = np.where(act, lvl, np.nan)
     # inside the footprint: level at F, its edge band at the apron's level beside it
     inside = have & (lab > 0)
@@ -224,7 +233,11 @@ def seat(s, st):
     tin = np.where(band, np.maximum(Fc, nb), tin)
     out = g0.copy()
     out = np.where(act, t, out)
-    out = np.where(inside & ~keep, tin, out)
+    # (a hand-built plan is seated whole, over a street through it: the Rudolfsturm's terrace is an OSM footway, and the
+    # street's ground, kept as the levelling left it, stood 0.8 to 1.4 m over the terrace's paving in a row of grass
+    # teeth along its front, the proxy's third walk)
+    planin = inside & np.array([False] + ["plan" in b for b in B[1:]])[lab] & (g0 >= 0.05)
+    out = np.where(inside & (~keep | planin), tin, out)
     # past the apron: the survey eased back in where the change is small, a step where it is not
     delta = np.where(act, t - g0, 0.0)
     dr, ind2 = distance_transform_edt(~act, return_indices=True)
