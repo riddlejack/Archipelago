@@ -4,7 +4,7 @@
 // grass and leaf colours measured on his photographs (light.ts, GRASS and LEAF), and their sun side and shade come
 // from the light.
 import * as THREE from 'three/webgpu';
-import { attribute, cameraPosition, clamp, dot, exp, float, Fn, fwidth, If, length, max, min, mix, positionLocal, positionWorld, select, smoothstep, sqrt, texture, vec2, vec3, vec4 } from 'three/tsl';
+import { attribute, cameraPosition, clamp, dot, exp, float, Fn, fwidth, If, length, max, min, mix, positionLocal, positionWorld, smoothstep, sqrt, texture, vec2, vec3, vec4 } from 'three/tsl';
 import { loadTexture } from '../textures';
 import { BASE, drawnSurface, INLAY_BLEND, INLAY_STEP, MESH_STEP, meshStep, type Cut, type FineTopology, type Inlay } from './cut';
 import { planedSection } from './cut-faces';
@@ -281,6 +281,10 @@ const RASTER_EXCESS = 1.5;
 /** THE BANK'S FACE (hallstatt-fixes, November 6): ivy, tufts and earth on a town bank up close, its grass read on the
  *  face's planes (?bankface=old: one darker tone of the meadow, its grass by plan position, as before). */
 const BANK_FACE = typeof location === 'undefined' || new URLSearchParams(location.search).get('bankface') !== 'old';
+/** FLOOR NEAR (hallstatt-fixes, November 6): the stand's floor up close, litter and young growth, fading out between
+ *  these distances, metres (?floornear=off: the stand's one leaf colour at every distance, as before). */
+const FLOOR_NEAR: [number, number] = [60, 180];
+const FLOOR_NEAR_ON = typeof location === 'undefined' || new URLSearchParams(location.search).get('floornear') !== 'off';
 /** `?gate=0`: the ground's kinds (rock, meadow, yard, snow, the light's two rules, the floor's shade) made everywhere, not
  *  only where they count (hp4-P), for comparing. */
 const GATE = typeof location === 'undefined' ? true : new URLSearchParams(location.search).get('gate') !== '0';
@@ -782,13 +786,15 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   // as the rock's). Gone by the middle distance, so the opening and the descent's far views are as they were;
   // ?bankface=old for before.
   const lotP = pin(lot);
+  // (the noise on the ground's own face, its three planes' reads blended with their spread kept: an even blend of two
+  // halves the spread, and patches went to a flat middle on every face between two planes)
+  const face = (s: number) => {
+    const spread = float(1).div(sqrt(dot(tri, tri)));
+    return env.n(p.zy.mul(s)).mul(tri.x).add(env.n(p.xz.mul(s)).mul(tri.y)).add(env.n(p.xy.mul(s)).mul(tri.z)).sub(0.5).mul(spread).add(0.5);
+  };
   const scrubbed = BANK_FACE
     ? layer(scrub.greaterThan(0), () => {
         const flat = lotP.mul(vec3(0.62, 0.7, 0.55));
-        // (the three planes' noises blended with their spread kept: an even blend of two halves the spread, and the
-        // patches went to a flat middle on every face between two planes)
-        const spread = float(1).div(sqrt(dot(tri, tri)));
-        const face = (s: number) => env.n(p.zy.mul(s)).mul(tri.x).add(env.n(p.xz.mul(s)).mul(tri.y)).add(env.n(p.xy.mul(s)).mul(tri.z)).sub(0.5).mul(spread).add(0.5);
         const big = face(0.6), small = face(2.6);
         const ivy = smoothstep(0.48, 0.6, big.g.add(small.r.sub(0.5).mul(0.3)));
         const earth = smoothstep(0.62, 0.72, big.b.add(small.g.sub(0.5).mul(0.35))).mul(smoothstep(0.6, 0.35, normalWorld.y)).mul(float(1).sub(ivy));
@@ -808,7 +814,13 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
       .mul(gated(closeV.greaterThan(0).and(rockAmt.greaterThan(0)), () => mix(float(1), tex.face(p.zy).mul(tri.x).add(tex.face(p.xy).mul(tri.z)).add(tri.y), closeV.mul(0.45)), 1));
   // (on steep ground the blades are read on the face's own planes, not by plan position: down a bank they were streaks)
   const grassAt = BANK_FACE
-    ? () => select(tri.y.greaterThan(0.97), tex.grass(p.xz), tex.grass(p.zy).mul(tri.x).add(tex.grass(p.xz).mul(tri.y)).add(tex.grass(p.xy).mul(tri.z)))
+    ? () => {
+        const three = (plan: any) => tex.grass(p.zy).mul(tri.x).add(plan.mul(tri.y)).add(tex.grass(p.xy).mul(tri.z));
+        if (!lean) return three(tex.grass(p.xz));
+        const flatRead = tex.grass(p.xz).toVar();
+        If(tri.y.lessThan(0.97), () => { flatRead.assign(three(flatRead)); });
+        return flatRead;
+      }
     : () => tex.grass(p.xz);
   const grassD = gated(closeV.greaterThan(0).and(rockAmt.lessThan(1)).and(yardAmt.lessThan(1)), () => mix(float(1), grassAt(), closeV.mul(0.7)), 1);
   const yardD = gated(closeV.greaterThan(0).and(yardAmt.greaterThan(0)), () => mix(float(1), tex.cobble(p.xz), closeV.mul(0.8)), 1);
@@ -843,8 +855,25 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   const inShade = layer(shadeUnder.greaterThan(0), () => {
     // (no crowns of its own here: its draws from the blots' smooth fields, not a smooth field through the crowns'
     // fract draws, which drew N59's rings)
-    const understory = leafNode(cov.g, blot.a, p.y, normalWorld.y, p.xz, UNDERSTORY === 'smooth' ? blot : undefined);
-    return env.foliage(understory, normalWorld, { ao: FLOOR.ao, sun: env.sunlit(p.xz).mul(FLOOR.sun), sheen: FLOOR.sheen });
+    const understory = pin(leafNode(cov.g, blot.a, p.y, normalWorld.y, p.xz, UNDERSTORY === 'smooth' ? blot : undefined));
+    // FLOOR NEAR (hallstatt-fixes, November 6; the proxy's "flat olive floor behind the cars at the loop"): that one
+    // leaf colour is the stand seen from across the lake; walked into (the funicular's loop, 20 to 60 m off) it was a
+    // flat olive sheet. Within FLOOR_NEAR the floor is the young growth in patches over last year's litter, with the
+    // litter's own detail, read on the slope's face; from the tripod and the lake it is as it was. ?floornear=off.
+    const under = FLOOR_NEAR_ON
+      ? (() => {
+          const nearK = float(1).sub(smoothstep(FLOOR_NEAR[0], FLOOR_NEAR[1], away));
+          return gated(nearK.greaterThan(0), () => {
+            const big = face(0.5), small = face(2.2);
+            const litterK = smoothstep(0.42, 0.62, big.r.add(small.g.sub(0.5).mul(0.35)));
+            const litter = mix(understory, srgb(0x5b4a31), 0.62).mul(mix(0.78, 1.12, smoothstep(0.2, 0.8, small.b)));
+            const growth = understory.mul(mix(0.8, 1.12, smoothstep(0.25, 0.75, small.a))).mul(mix(0.9, 1.05, big.g));
+            const near = mix(growth, litter, litterK).mul(mix(float(1), grassAt(), 0.75));
+            return mix(understory, near, nearK);
+          }, understory);
+        })()
+      : understory;
+    return env.foliage(under, normalWorld, { ao: FLOOR.ao, sun: env.sunlit(p.xz).mul(FLOOR.sun), sheen: FLOOR.sheen });
   }, none);
   // (?probe=sun: R the sun's arrival here, G its facing, B the rock's share)
   // (?probe=road: R the road's share, G the yard's, B the meadow's)
