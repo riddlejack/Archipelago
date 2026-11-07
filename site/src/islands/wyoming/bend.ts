@@ -59,12 +59,13 @@ import bend from './data/bend.json';
 import { AIR, AIR_BEND, AIR_RAYS, makeAir } from './air';
 import { CLOUDS, makeClouds, type Clouds, type DeckClouds } from './clouds';
 import { CUMULUS, makeCumulus, type Cumulus } from './cumulus';
-import { SAGE_CROWN, SAGE_STAND, blur, cutMaterial, driveSage, groundMaterial, latUv, latticeMesh, loadMask, loadPlace, placeTextures, sampleSheet, waterFaces, waterMaterial, type Lattice, type Light, type Place, type PlaceTextures } from './creek';
+import { SAGE_CROWN, SAGE_STAND, blur, cutMaterial, driveSage, groundMaterial, latUv, latticeMesh, loadMask, loadPlace, placeTextures, sampleSheet, TONE, waterFaces, waterMaterial, type Lattice, type Light, type Place, type PlaceTextures } from './creek';
 import { groundMap } from './earth';
 import { mountWorld, type FarWorld } from './far';
 import { makeUniforms, type GroundUniforms } from './ground';
 import { trueCut, type Rect } from './remap';
-import { createSage, placeFromField, prepareSage, warmSage, type Placement, type PreparedSage, type Raster, type Sage } from './sage';
+import { createSage, placeFromField, prepareSage, sampler, warmSage, type Placement, type PreparedSage, type Raster, type Sage } from './sage';
+import { createCarpet, type Carpet } from './grass-carpet';
 import { GRASS_MIN_PX } from './sage/lod';
 import { GRAZE0, GRAZE1 } from './sage/materials';
 import { latticeGround } from './sage/lattice-ground';
@@ -495,6 +496,10 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
   let cobbles: Cobbles | null = null;
   const stonesArg = q.get('stones3d');
   let placement: Placement | null = null;
+  /** the drift wood's shade (drift-shade.ts), for the grass carpet's blades in it (site-3mi0) */
+  let driftShadeMade: DriftShade | null = null;
+  /** where the grass carpet stands, 0..1, on the CPU (the bake's meadow and grass, none on gravel, a trail's tread, wet) */
+  let carpetDensity: ((e: number, n: number) => number) | null = null;
   // the sage's library, placement, cells and far blocks, made ready in workers beside the ground (sage/prepare.ts)
   let prep: PreparedSage | null = null;
   // the river's ripples' clock (river.ts), set each frame
@@ -785,6 +790,10 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       });
       const geo = LAT.geo as [number, number, number, number, number, number];
       const R = (data: ArrayLike<number>, scale = 255): Raster => ({ data, width: LAT.width, height: LAT.height, scale, geo });
+      {
+        const sMeadow = sampler(R(pl.meadow)), sGrass = sampler(R(pl.masks.grass)), sGravel = sampler(R(pl.masks.gravel)), sTrack = sampler(R(pl.masks.tracks)), sWet = sampler(R(pl.masks.wet));
+        carpetDensity = (e, n) => Math.min(1, Math.max(sMeadow(e, n), sGrass(e, n) * 0.75) / 0.4) * (sGravel(e, n) > 0.55 ? 0 : 1) * (sTrack(e, n) > 0.7 ? 0 : 1) * (sWet(e, n) > 0.65 ? 0 : 1);
+      }
       if (q.get('sage') !== '0') {
         const t0p = performance.now();
         const bounds: [number, number, number, number] = [rect.west + 0.6, rect.south + 0.6, rect.east - 0.6, rect.north - 0.6];
@@ -823,6 +832,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       if (driftMesh && barHand && q.get('driftshade') !== '0') {
         const lines = driftMesh.userData.allLines as number[][][];
         const ds = (driftShadeOn = lines.length ? driftShade(lines, [sd.z, sd.x, sd.y], (e, n) => H1(e, n)) : null);
+        driftShadeMade = ds;
         if (ds) {
           ctx.onDispose(() => ds.tex.dispose());
           timings['drift shade ms'] = ds.ms;
@@ -1099,6 +1109,24 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
           s.dispose();
         });
       }
+      // THE GRASS CARPET (E16/E17, grass-carpet.ts): a sward of blades about the eye wherever the meadow or the grass
+      // is, under the plants' shade; ?carpet=0 none, as before
+      let carpet: Carpet | null = null;
+      if (T && carpetDensity && q.get('carpet') !== '0' && q.get('sage') !== '0') {
+        const toward = ((WIND.fromDeg + 180) * Math.PI) / 180;
+        carpet = createCarpet({
+          T, lat: LAT, L: light, noise: world!.textures.noise, e0: cut.e0, n0: cut.n0, heightAt: H, drift: driftShadeMade,
+          density: carpetDensity,
+          meadow: q.get('meadow') === '0' ? [1, 1, 1] : MEADOW, straw: TONE.straw, strawGreen: TONE.strawGreen,
+          wind: { east: Math.sin(toward), north: Math.cos(toward), speed: WIND.speed },
+          reach: q.has('carpetreach') ? num('carpetreach', 100) : undefined,
+          k: q.has('carpetk') ? num('carpetk', 1) : undefined,
+          debug: q.get('carpetdbg') === '1',
+        });
+        ctx.world.add(carpet.object);
+        const c = carpet;
+        ctx.onDispose(() => { ctx.world.remove(c.object); c.dispose(); });
+      }
       Us.sageOn.value = sage ? 1 : 0;
       Us.sageCut.value = sagePx;
       // ---- STEPPED DOWN (October 29, Jack's evening review, under load: it looked pixelated, like a camouflage print, and oddly sharp, where a satellite image is what he would expect). A governor step draws the scene pass smaller
@@ -1356,6 +1384,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         }
         if (drive) drive.frame(dt, frozen ?? t);
         if (trees) trees.update(dt, frozen ?? t, camera, sceneSize(ctx.renderer, drawn).y);
+        if (carpet) carpet.update(camera, Us.pxPerRad.value, Math.min(1, sceneSize(ctx.renderer, drawn).y / Math.max(1, ctx.renderer.getDrawingBufferSize(canvasPx).y)), frozen ?? t);
         if (stones && !ctx.governor.floor) stones.update(camera);
         sky.visible = wantSky;
         if (wantSky) {
@@ -1417,6 +1446,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       (window as unknown as { __wyoming?: unknown }).__wyoming = {
         sage,
         trees,
+        carpet,
         camera,
         timings,
         load: loadLog,
@@ -1435,6 +1465,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
           sage: sage ? { ...sage.stats(), library: undefined } : null,
           selection: drive ? drive.stats() : null,
           trees: trees ? { ...trees.stats(), library: undefined } : null,
+          carpet: carpet ? carpet.stats() : null,
           stones: stones ? stones.stats() : null,
           rung: { level: ctx.governor.detail, lift: rungNow ? rungNow() : null, screenLift, trees: trees ? { detail: trees.debug.detail, triangles: trees.budget.triangles, handKeep: trees.debug.handKeep } : null, sage: sage ? { detail: sage.debug.detail, triangles: sage.budget.triangles } : null },
           timings,
