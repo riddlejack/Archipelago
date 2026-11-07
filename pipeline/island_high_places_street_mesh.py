@@ -157,6 +157,22 @@ JOINT_M = 0.35
 #: eased down to the street's edge, so a kerb, not a retaining wall, stands there
 VERGE_M = 1.6
 VERGE_MAX_M = 0.6
+#: THE FALLING VERGE (F5, the proxy's walk of November 7: "under the sett band where the lawn drops below a road, a bare
+#: pale-grey strip with a stepped lower edge"). Two cases. A lawn under a street's edge by FALL_MIN_M to FALL_MAX_M
+#: (carried back to the edge along the bank's slope), away from a house's apron (FALL_HOUSE_M), is brought up to a kerb
+#: FALL_KERB_M under the edge and falls from it as a grass bank at FALL_SLOPE (rise over run) back to the lawn: a kerb,
+#: not a band of concrete. Deeper (a yard or an apron under the street), the stone that holds the street stands to the
+#: ground at its foot (the band below), and the ground under the street's edge is set to that foot too, so the wall's
+#: foot runs straight: the 1 m ground's triangles from under the street down to the yard met its face at heights that
+#: changed with where the edge crossed each cell, the stepped lower edge. Only filled, never cut; never under a house.
+#: False: as before.
+FALL_VERGE = True
+FALL_MIN_M = 0.14
+FALL_MAX_M = 0.5
+FALL_HOUSE_M = 2.5
+FALL_KERB_M = 0.12
+FALL_SLOPE = 0.6
+FALL_OUT_M = 2.2
 
 
 def _stair_runs(s):
@@ -817,6 +833,38 @@ def bake(s, st, ground):
                     sunk_out += 1
         if not changed:
             break
+    # (THE FALLING VERGE: the lawn under a street's edge by up to FALL_MAX_M brought up to a kerb and a grass bank)
+    fverged = 0
+    fvset = np.zeros_like(inside)
+    if FALL_VERGE:
+        fall = np.where(inside | (s.built > 0), 0.0, Hs - G)
+        ok = (s.built == 0) & (G >= 0.05) & (d_house * s.cell > FALL_HOUSE_M)
+        # (the lattice points beside the street: their fall, carried back to the edge along the bank's own slope, decides
+        # whether the street stands over a lawn (a kerb and a bank) or over a drop (the stone that holds it))
+        ring1 = (cv2.dilate(inside.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0) & ~inside & ok
+        rr, cc = np.nonzero(ring1)
+        dd = np.zeros(0)
+        if len(rr):
+            _, dd = stree.query_nearest(shapely.points(np.stack([s.e0 + rr * s.cell, s.n0 + cc * s.cell], -1)), return_distance=True, all_matches=False)
+        f1 = fall[rr, cc]
+        q1 = (f1 > FALL_MIN_M) & (f1 - FALL_SLOPE * np.maximum(dd - 0.05, 0) <= FALL_MAX_M)
+        qual = np.zeros_like(inside)
+        qual[rr[q1], cc[q1]] = True
+        # (and the next points out, beside a point that qualified, so the bank runs on to meet the lawn)
+        reach = (cv2.dilate(qual.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0) & ~inside & ok & ~ring1
+        rr2, cc2 = np.nonzero(reach)
+        if len(rr2):
+            _, dd2 = stree.query_nearest(shapely.points(np.stack([s.e0 + rr2 * s.cell, s.n0 + cc2 * s.cell], -1)), return_distance=True, all_matches=False)
+        else:
+            dd2 = np.zeros(0)
+        R_ = np.concatenate([rr[q1], rr2]); C_ = np.concatenate([cc[q1], cc2]); D_ = np.concatenate([dd[q1], dd2])
+        if len(R_):
+            new = Hs[R_, C_] - FALL_KERB_M - FALL_SLOPE * np.maximum(D_ - 0.05, 0)
+            k = (D_ < FALL_OUT_M) & (new > G[R_, C_])
+            G[R_[k], C_[k]] = new[k]
+            fvset[R_[k], C_[k]] = True
+            fverged = int(k.sum())
+    log(f"street mesh: the lawn under a street's edge brought up to a kerb and a grass bank on {fverged} lattice points")
     # (the bank at the foot of the stone that holds a street: the lattice points within FOOT_M past an edge whose
     # ground falls away are set to the lowest ground within two cells, so the bank meets the wall's face at its own
     # level and not in 1 m triangles climbing it, the proxy's sawtooth of Nov 7; never under a house or in the lake)
@@ -825,7 +873,7 @@ def bake(s, st, ground):
     lo_win = -cv2.dilate(-G.astype(np.float32), np.ones((2 * pad + 1, 2 * pad + 1), np.uint8)).astype(np.float64)
     band = np.zeros_like(inside)
     near_edge = cv2.dilate(inside.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
-    rr, cc = np.nonzero(near_edge & ~inside & (s.built == 0) & (G >= 0.05))
+    rr, cc = np.nonzero(near_edge & ~inside & (s.built == 0) & (G >= 0.05) & ~fvset)
     if len(rr):
         _, dd = stree.query_nearest(shapely.points(np.stack([s.e0 + rr * s.cell, s.n0 + cc * s.cell], -1)), return_distance=True, all_matches=False)
         ys = Hs[rr, cc]
@@ -834,6 +882,15 @@ def bake(s, st, ground):
         k = fall & (new < G[rr, cc])
         G[rr[k], cc[k]] = new[k]
         band[rr[k], cc[k]] = True
+        # (THE FALLING VERGE's second case: the ground under the street's edge beside the band set to the band's level,
+        # so the drawn ground meets the stone's face in a straight line at its foot)
+        if FALL_VERGE and k.any():
+            lvl = np.full(G.shape, np.inf, np.float32)
+            lvl[rr[k], cc[k]] = new[k]
+            lvl = -cv2.dilate(-lvl, np.ones((3, 3), np.uint8))
+            under = inside & np.isfinite(lvl) & (lvl < G)
+            G[under] = lvl[under]
+            log(f"street mesh: the ground under a street's edge set to its wall's foot on {int(under.sum())} lattice points")
     # (THE VERGE: a bank rising no more than VERGE_MAX_M by the edge eased down to it, so the street's side there is a
     # kerb in the grass, not a low retaining wall with its coping; never under a house or at its wall)
     verged = 0
