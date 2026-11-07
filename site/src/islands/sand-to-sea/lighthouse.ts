@@ -466,6 +466,8 @@ const BED_DEEP_M = 0.45;
 /** E11's findings (night of November 6-7): `?wallfoot=old` the terrace walls' feet capped at 4.5 m down, as before;
  *  `?stairtop=old` the stairs' top step in the upper deck's plane, as before. */
 const WALL_FOOT_OLD = _lq.get('wallfoot') === 'old';
+/** `?wallfoot=plan` the walls' feet at the plan's own drop only (E11's first fix), not under a lower deck beside them */
+const WALL_FOOT_PLAN = _lq.get('wallfoot') === 'plan';
 /** An annex whose door goes on an end, not the middle of its long face: the block under the car park's edge (part9)
  *  stands in the slope with its long face 0.8 to 1.4 m out of the ground (the window's heights along it: 166.0 to
  *  167.3 against its top's 168.0), so a door there was half buried (E11's check, night of November 6-7: 2 m deep);
@@ -972,7 +974,21 @@ export function createLighthouse(_footDepth = 3, open: Record<string, [number, n
       // (night of November 6-7, E11's collision check: capped at 4.5 m the walls over the sea cliff stood with their feet
       // 5 to 7.6 m over the rock, a gap under each seen from the sea and from the walk; now down to the ground the plan
       // measured, to 12 m. ?wallfoot=old as before)
-      const depth = wall ? Math.min(e.drop + 0.5, WALL_FOOT_OLD ? 4.5 : 12) : 0.8;
+      let depth = wall ? Math.min(e.drop + 0.5, WALL_FOOT_OLD ? 4.5 : 12) : 0.8;
+      // (and at least 0.3 m under the lowest deck of a lower terrace just outside it: the plan measured some drops to the
+      // survey's ground, over the deck seated below, and the upper terrace's balcony wall stood 0.11 m over the walk's
+      // flags, a slot under it to the rock six metres down inside the terrace; E14 round four, ?wallfoot=plan as round
+      // three)
+      if (!WALL_FOOT_OLD && !WALL_FOOT_PLAN) {
+        let lowest = Infinity;
+        for (const f of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+          const sx = ex0 + (ex1 - ex0) * f + ox * 0.35, sz = ez0 + (ez1 - ez0) * f + oz * 0.35;
+          let top = -Infinity;
+          plan.terraces.forEach((u, k) => { if (u.level < level - 0.05 && u.level > top && inside(polys[k], sx, sz)) top = u.level; });
+          if (top > -Infinity) lowest = Math.min(lowest, top);
+        }
+        if (lowest < Infinity) depth = Math.min(12, Math.max(depth, level - lowest + 0.3));
+      }
       const cliff = e.drop > 6;
       // a pier where the wall turns
       const [px, pz] = poly[(i + n - 1) % n];
