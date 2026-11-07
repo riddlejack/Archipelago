@@ -10,8 +10,10 @@
 // ways, by ?sled=:
 //
 // - stop (the default; ?sled=b): the island tells it. A few seconds after the island is the visitor's, the team sets off
-//   with him aboard (the line's own run, off the near edge), comes round the lake along its shore (dogs.ts findRoute) and
-//   pulls up on the ice beside his spot. He swings his legs out over the basket's side, stands up with the folded
+//   with him aboard from its rest on the ice, where the intro film leaves it, comes round and goes over the ice to the
+//   route's way in (dogs.ts findOver; Jack, November 7: "barely on screen here on the ice and then they go over") and
+//   pulls up on the ice beside his spot. (?teamway=round, as before: the line's own run off the near edge, and round
+//   the lake along its shore, dogs.ts findRoute.) He swings his legs out over the basket's side, stands up with the folded
 //   tripod and the camera on it, walks up the bank with it, stands it up behind its place, opens its legs with his
 //   hands on them and straightens as they run out, frames on its screen, opens the shutter and steps back, to the
 //   camera's right, clear of the legs, while the exposure runs; then the photograph lights on its screen, and after a
@@ -31,6 +33,8 @@
 //
 // THE FILM. The intro film was recorded without the photographer (photographerOn: live=1, max detail): he rides in the
 // basket there, and does here until the rig is let go (the hand-over), so the film's last frame is the island's first.
+// The film's Jack (the sled's own, figures.ts) gives the basket to the photographer's figure where nobody can tell: off
+// the slab, or on the way over out of the eye's view or a few pixels in it (or, failing those, as it slows for the stop).
 // Without the photographer (?photographer=off, the recorders) he rides, and a click sends the team as before.
 //
 // HIS MOTION (photographer-abisko.glb, pipeline/photographer_figure.py STORY): besides his motions at the tripod, the
@@ -42,9 +46,9 @@
 // its open legs, his hands on it. So he swings his legs out over the basket's side, stands up with the tripod, walks
 // up the shore with it, stands it up where it goes, opens its legs with his hands on it and straightens as they run
 // out, frames on its screen, and steps back; and all of it the other way. The sled's own Jack (figures.ts, from
-// figures.bin, in the film) rides until the team is first off the slab; from then the photographer's figure rides in
-// the basket in his place (`seated`), so the basket and the shore are never both his, and nothing of him changes in
-// view. On the sled he is clipped to the island's stage as the team is (world.userData.photographerMask).
+// figures.bin, in the film) rides until the team is first off the slab, or on the way over until the swap above; from
+// then the photographer's figure rides in the basket in his place (`seated`), so the basket and the shore are never
+// both his, and nothing of him changes in view. On the sled he is clipped to the island's stage as the team is (world.userData.photographerMask).
 import { Box3, Frustum, Matrix4, Quaternion, Vector3 } from 'three/webgpu';
 import type { IslandContext } from '../types';
 import type { Photographer, PhotographerDrive } from '../touches/photographer';
@@ -91,6 +95,10 @@ const EXPOSE = 9;
 const WATCH = 16;
 /** the jump under the door: the eye within this of his eye */
 const JUMP_NEAR = 3;
+/** on the way over: the sled's Jack gives the seat to his figure once a seated man is under this share of the window's
+ *  half height (about 21 CSS px of a 1200 px window), or the sled is this near its stop, m */
+const SWAP_NDC = 0.035;
+const SWAP_STOP = 5;
 /** the door's own reach (photographer.ts DOOR_NEAR): inside it, he is not drawn */
 const DOOR_NEAR = 2;
 /** the file's poses that carry the kit (or bend to it at its place), whose camera frames set it */
@@ -156,6 +164,21 @@ export function createJackSled(ctx: IslandContext, terrain: Terrain, team: Dogs,
       if (inView(vS.x, vS.y, vS.z, 1.9)) return true;
     }
     return false;
+  };
+  /** the basket so small in the window that the sled's own Jack and his figure, both seated with the camera at the
+   *  eye, are one (a seated man under SWAP_NDC of the window's half height); and the sled within SWAP_STOP of its stop */
+  const vB = new Vector3(), vT = new Vector3();
+  const basketSmall = (m: Matrix4): boolean => {
+    vB.set(0.2, 0.9, 0).applyMatrix4(m);
+    const d = ctx.camera.position.distanceTo(vB);
+    return (1.3 * ctx.camera.projectionMatrix.elements[5]) / Math.max(0.1, d) < SWAP_NDC;
+  };
+  const nearStop = (m: Matrix4): boolean => {
+    const st = team.stopMatrix;
+    if (!st) return false;
+    vB.setFromMatrixPosition(m);
+    vT.setFromMatrixPosition(st);
+    return Math.hypot(vB.x - vT.x, vB.z - vT.z) < SWAP_STOP;
   };
   /** his spot seen: in view, and not under the door (the eye inside his own: nothing of him is drawn there), under a
    *  descent or a locked flight (the "Where I stood" visit's last step ends at his eye as Enter's does) */
@@ -366,8 +389,10 @@ export function createJackSled(ctx: IslandContext, terrain: Terrain, team: Dogs,
     } else {
       switch (act) {
         case 'ride':
-          // (the sled's own Jack has the seat until the team is first off the slab; then the photographer's figure)
-          if (!seated && ph_.state === 'away' && story) seated = true;
+          // (the sled's own Jack, the film's, has the seat until the team is first off the slab, or on its way over
+          // (dogs.ts findOver) until the sled is out of the eye's view or too small in it to tell the two apart, at the
+          // latest as it slows for the stop; then the photographer's figure, in the same pose)
+          if (!seated && story && (ph_.state === 'away' || (ph_.over && (!teamSeen(sledM) || basketSmall(sledM) || nearStop(sledM))))) seated = true;
           shown = seated ? 1 : 0;
           kitOn = 0; fold = 1; walking = 0;
           setPose({ sit: 1 });
