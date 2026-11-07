@@ -108,10 +108,10 @@ def bake(public: Path, log=print):
         if "building" in t and len(p) >= 4:
             cv2.fillPoly(built, q, 255, shift=sub)
             houses.append((el, p))
-        if "highway" in t and "building" not in t:
-            osm_ways.append((el, p))
         elif t.get("highway") in WIDTH and t.get("tunnel") not in ("yes", "building_passage"):
             cv2.polylines(street, q, False, 255, max(1, int(round(WIDTH[t["highway"]] / cell))), shift=sub)
+        if "highway" in t and "building" not in t:
+            osm_ways.append((el, p))
         if "highway" in t and "building" not in t and t.get("tunnel") not in ("yes", "building_passage") and t.get("area") != "yes":
             try:
                 wm = float(str(t.get("width", "")).replace(",", ".").split()[0])
@@ -236,7 +236,8 @@ def bake(public: Path, log=print):
     out = np.clip(np.round(code), 0, 255).astype(np.uint8)
     cv2.imwrite(str(d / "fabric.png"), out)
     # the streets' crisp edges, and the railing over the bank along Gosaumühlstraße
-    sdf, road4, ground4 = _roads(graded, ways, cell, log)
+    # (on the survey as before, but for the streets' own levelling: the stair's carve stays out of the rail's reading)
+    sdf, road4, ground4 = _roads(np.where(np.abs(graded - plain) > 1e-6, graded, survey), ways, cell, log)
     cv2.imwrite(str(d / "roads.png"), np.clip(np.round(128 + sdf * ROAD_SCALE), 0, 255).astype(np.uint8))
     meta.setdefault("layers", {})["roads.png"] = (
         "8-bit grey, same grid (pipeline/island_high_places_fabric.py): the signed distance to the nearest street's "
