@@ -1158,7 +1158,7 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
   const SHADE_X = CAR_SIZE.width / 2 + 0.4, SHADE_Z = CAR_SIZE.length / 2 + 0.45;
   const shadeBase = new THREE.PlaneGeometry(2 * SHADE_X, 2 * SHADE_Z).rotateX(-Math.PI / 2).translate(0, 0.02, 0);
   disposers.push(() => shadeBase.dispose());
-  const carShade = (name: string, attrs: Record<string, THREE.BufferAttribute | THREE.InterleavedBufferAttribute>, count: number, pose: () => N, mask: N) => {
+  const carShade = (name: string, attrs: Record<string, THREE.BufferAttribute | THREE.InterleavedBufferAttribute>, count: number, pose: (() => N) | null, mask: N, matrices?: THREE.Matrix4[]) => {
     const g = new THREE.InstancedBufferGeometry();
     g.index = shadeBase.index;
     for (const k of ['position', 'normal', 'uv']) g.setAttribute(k, shadeBase.attributes[k]);
@@ -1177,8 +1177,15 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     sm.colorNode = vec3(0, 0, 0);
     sm.opacityNode = max(body, tyre);
     sm.maskNode = mask;
-    placeWith(sm, () => positionLocal.assign(nearer(pose())));
-    const mesh = new THREE.Mesh(g, sm);
+    // (placed by the vertex stage from the cars' own data; or, for cars that stand still (?carsleave=old), by their
+    // instance matrices, a centimetre higher in place of `nearer`)
+    if (pose) placeWith(sm, () => positionLocal.assign(nearer(pose())));
+    const mesh = matrices ? new THREE.InstancedMesh(shadeBase.clone().translate(0, 0.012, 0), sm, count) : new THREE.Mesh(g, sm);
+    if (matrices) {
+      matrices.forEach((M, i) => (mesh as THREE.InstancedMesh).setMatrixAt(i, M));
+      (mesh as THREE.InstancedMesh).instanceMatrix.needsUpdate = true;
+      disposers.push(() => mesh.geometry.dispose());
+    }
     mesh.name = name;
     mesh.frustumCulled = false;
     mesh.castShadow = false;
@@ -1292,6 +1299,8 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     parked.forEach((p, i) => { M.makeBasis(p.X, p.Y, p.F).setPosition(p.x, p.y, p.z); mesh.setMatrixAt(i, M); });
     mesh.instanceMatrix.needsUpdate = true;
     mesh.computeBoundingSphere();
+    if (!CAR_OLD) carShade("cape life: the parked cars' shade", {}, parked.length, null, dissolve(uFade),
+      parked.map((p) => new THREE.Matrix4().makeBasis(p.X, p.Y, p.F).setPosition(p.x, p.y, p.z)));
     mesh.name = 'cape life: parked cars';
     m.name = mesh.name;
     mesh.castShadow = true;
