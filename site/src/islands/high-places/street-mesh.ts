@@ -47,6 +47,10 @@ const JOINTS = typeof location === 'undefined' || new URLSearchParams(location.s
  *  with a concrete cap (Commons, Gosaumühlstraße 73, Kirchenstiege, Morton-Weg, 17.05.2019). On the downhill side the
  *  street's edge is a concrete kerb and its railing, not a stone wall. `?streetedge=old`: the beige stone both sides. */
 const EDGE_OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('streetedge') === 'old';
+/** F4 (his H1, "the road kind of falls off at the end"; the proxy's walk of November 7: the road "runs over the north
+ *  edge into sky"): where a street reaches the island's cut, the paving ends flush with it as the ground does, no kerb
+ *  or holding wall hung down the island's side from its edge. `?roadend=old` as before. */
+const ROADEND_OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('roadend') === 'old';
 /** THE SETTS IN ROWS (ground.ts settRows): the gutters' and the joints' bands three rows of square setts laid along the
  *  edge or the joint (the bake's along_e, along_j); `?streetsett=old` the squares' irregular stones, as before */
 const SETT_OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('streetsett') === 'old';
@@ -158,7 +162,12 @@ export function createStreetMesh(cut: Cut, env: Env, data: StreetMeshData): Stre
     return cut.drawnAt(x, z);
   };
   const R = data.ring, O = data.ringOffset;
-  const stats = { rings: O.length - 1, segments: 0, house: 0, walls: 0, wallM: 0, kerbs: 0, holds: 0, skirts: 0 };
+  const stats = { rings: O.length - 1, segments: 0, house: 0, walls: 0, wallM: 0, kerbs: 0, holds: 0, skirts: 0, cut: 0 };
+  /** which side of the island's cut a map point lies on, within half a metre of it (0 none) */
+  const onCut = (e: number, nn: number) => {
+    const [x, z] = cut.fromMap(e, nn);
+    return x > cut.W / 2 - 0.5 ? 1 : x < -cut.W / 2 + 0.5 ? 2 : z > cut.D / 2 - 0.5 ? 3 : z < -cut.D / 2 + 0.5 ? 4 : 0;
+  };
   const OUT = [0.04, 0.2, 0.4, 0.65, 0.9, 1.2, 1.6];
   for (let r = 0; r + 1 < O.length; r++) {
     const a0 = O[r], a1 = O[r + 1];
@@ -216,6 +225,10 @@ export function createStreetMesh(cut: Cut, env: Env, data: StreetMeshData): Stre
       const prev = seg[(i + S - 1) % S], next = seg[(i + 1) % S];
       const na_ = norm([s.o[0] + prev.o[0], s.o[1] + prev.o[1]]), nb_ = norm([s.o[0] + next.o[0], s.o[1] + next.o[1]]);
       const foot = Math.min(s.low, s.near, s.ys) - FOOT;
+      if (!ROADEND_OLD) {
+        const ca = onCut(R[s.a * 4], R[s.a * 4 + 1]);
+        if (ca && ca === onCut(R[s.b * 4], R[s.b * 4 + 1])) { stats.cut++; continue; }
+      }
       if (s.house) {
         stats.house++;
         // (the house's wall stands there; a skirt into the ground under the paving's edge)
