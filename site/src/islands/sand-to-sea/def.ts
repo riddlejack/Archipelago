@@ -36,7 +36,8 @@ import { createRoad, fetchRoadDoc, roadOpenings } from './road';
 import { type CutTiles, createCapeCutFaces } from './cut-faces';
 import { YELLOW_LEGGED, createGulls } from '../touches/gulls';
 import { createJackLedge } from './jack-ledge';
-import { LEDGE_ON, createLedgeRocks, ledgeCrowns, ledgeTufts } from './goats-ledge';
+import { LEDGE_GOATS, LEDGE_ON, createLedgeRocks, ledgeCrowns, ledgeTufts } from './goats-ledge';
+import { createGoats } from './goats';
 import { addVisit } from '../touches/visit';
 import { type CapeLife, blocksBuilding, createCapeLife } from './life';
 
@@ -730,8 +731,13 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
         ctx.onDispose(() => flat.dispose());
         return createGroundMaterial({ ...groundOpts!, normal: flat });
       } : null;
-      // the goats' ledge on the north cliff, 60 m under his tripod (goats-ledge.ts; November 7): its rocks
-      if (capeOnly && LEDGE_ON) ctx.world.add(createLedgeRocks(ctx));
+      // the goats' ledge on the north cliff, 60 m under his tripod (goats-ledge.ts; November 7): its rocks and its two
+      // goats where his photograph has them (goats.ts; ?goats=0 none)
+      if (capeOnly && LEDGE_ON) {
+        ctx.world.add(createLedgeRocks(ctx));
+        const goats = createGoats(ctx, { goats: LEDGE_GOATS });
+        if (goats) ctx.world.add(goats.group);
+      }
       const jackLedge = createJackLedge(ctx, door.spec as { position: [number, number, number]; target: [number, number, number] }, ledgeGround);
       if (jackLedge) {
         ctx.world.add(jackLedge.mesh);

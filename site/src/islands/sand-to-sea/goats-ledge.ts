@@ -47,11 +47,13 @@ export const LEDGE_OUTLINE: [number, number][] = [
   [-201.97, -240.69], [-200.56, -240.69], [-197.03, -237.85], [-195.61, -239.26], [-192.78, -237.84], [-190.3, -240.31],
   [-181.81, -240.29], [-179.34, -239.23], [-176.15, -241.69], [-170.14, -239.2], [-166.6, -242.73], [-163.06, -242.72],
 ];
-/** where the two goats stand in his photograph (world x, z), from the solved camera: A grazing (left in the frame),
- *  B walking to the frame's right along the slope (world heading of the frame's right: (0.92, -0.40)) */
+/** where the two goats stand in his photograph (world x, z), from the solved camera, and which way each faces (goats.ts:
+ *  the goat faces world (cos heading, 0, sin heading); his frame's right is world (0.92, -0.40)): A grazing along the
+ *  slope toward the frame's right (set 0.7 m upslope of the solve, off the brink of the drop), B walking toward the
+ *  frame's left (its head at the left end in his photograph) */
 export const LEDGE_GOATS: { x: number; z: number; heading: number }[] = [
-  { x: -192.4, z: -250.6, heading: Math.atan2(0.92, -0.4) + 0.5 },
-  { x: -190.4, z: -248.4, heading: Math.atan2(0.92, -0.4) },
+  { x: -192.2, z: -249.9, heading: Math.atan2(-0.4, 0.92) },
+  { x: -190.4, z: -248.4, heading: Math.atan2(0.4, -0.92) },
 ];
 /** the mask's rectangle (world) and its cell */
 const RECT = { x0: -222, x1: -154, z0: -258, z1: -232 };
@@ -275,6 +277,7 @@ export function createLedgeRocks(ctx: IslandContext): THREE.InstancedMesh {
     const c = Math.min(lip.length - 1, Math.floor((x - RECT.x0) / CELL));
     if (Number.isNaN(lip[c])) continue;
     const z = lip[c] - 2.6 + r() * 3.6;
+    if (LEDGE_GOATS.some((g) => Math.hypot(g.x - x, g.z - z) < 1.8)) continue;
     const w = 0.7 + r() * 1.1;
     blocks.push({ x, z, w, h: w * (0.5 + r() * 0.35), d: w * (0.6 + r() * 0.5), yaw: r() * Math.PI * 2, sink: 0.4 });
   }
@@ -282,6 +285,8 @@ export function createLedgeRocks(ctx: IslandContext): THREE.InstancedMesh {
   for (let n = 0; n < 160; n++) {
     const x = RECT.x0 + r() * (RECT.x1 - RECT.x0), z = RECT.z0 + r() * (RECT.z1 - RECT.z0);
     if (!inside(x, z)) continue;
+    // (none where a goat grazes)
+    if (LEDGE_GOATS.some((g) => Math.hypot(g.x - x, g.z - z) < 1.8)) continue;
     const big = r() < 0.2, w = big ? 0.5 + r() * 0.6 : 0.12 + r() * 0.25;
     // (the big ones flat-lying slabs of the bed, the small ones chips)
     blocks.push({ x, z, w, h: w * (big ? 0.25 + r() * 0.2 : 0.4 + r() * 0.3), d: w * (0.6 + r() * 0.5), yaw: r() * Math.PI * 2, sink: big ? 0.35 : 0.3 });
