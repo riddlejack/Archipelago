@@ -316,6 +316,9 @@ const WALL_FACE = typeof location === 'undefined' || new URLSearchParams(locatio
  *  the courses read by height ran out into long streaks. `?masonry=courses`: the coursed stones of 04:30 and their
  *  fade, as before. */
 const MASONRY = typeof location === 'undefined' || new URLSearchParams(location.search).get('masonry') !== 'courses';
+/** THE LANES' ASPHALT NEAR (paving's asphalt): repairs, aggregate and cracks within the near distance; `?asphalt=flat`
+ *  the two-tone grey alone, as before. */
+const ASPHALT_NEAR = typeof location === 'undefined' || new URLSearchParams(location.search).get('asphalt') !== 'flat';
 
 /** Where a cap planed the ground off: the surface as the survey had it, in metres above the cap (negative below
  *  it), on the height grid; null without a cap. `capped` bakes its cap into its own heights, so its unplaned
@@ -749,8 +752,31 @@ const cellHash = (c: any) => hash(floor(hash(c.x.add(40000)).mul(1e6)).add(c.y.a
 function paving(env: Env, p: any, kind: any, closeV: any, gated: (w: any, read: () => any, neutral: any) => any) {
   const none = vec3(0, 0, 0);
   const blot = env.n(p.xz.mul(0.13).add(7.7));
-  const asphalt = gated(kindShare(kind, 2).greaterThan(0), () =>
-    mix(srgb(0x5b5c5a), srgb(0x71706b), smoothstep(0.3, 0.75, blot.r)).mul(mix(0.94, 1.05, blot.g)), none);
+  const asphalt = gated(kindShare(kind, 2).greaterThan(0), () => {
+    const base = mix(srgb(0x5b5c5a), srgb(0x71706b), smoothstep(0.3, 0.75, blot.r)).mul(mix(0.94, 1.05, blot.g));
+    if (!ASPHALT_NEAR) return base;
+    // THE LANES' ASPHALT NEAR (November 7, the proxy's third walk: "the street at 10 m is flat grey"): within the near
+    // distance an old village lane's surface, repairs relaid darker in blobs a metre or three across with a crisp edge,
+    // its pale aggregate showing in chips a few centimetres across (gone as they shrink under a pixel), and hairline
+    // cracks wandering through it here and there. `?asphalt=flat` as before.
+    return gated(closeV.greaterThan(0), () => {
+      const rep = env.n(p.xz.mul(0.31).add(21.7));
+      const rpw = max(fwidth(rep.r).mul(1.2), 0.004);
+      const repair = smoothstep(0.66, rpw.add(0.66), rep.r);
+      const fw = length(fwidth(p.xz));
+      const chipK = float(1).sub(smoothstep(0.015, 0.05, fw));
+      // (a round chip in some of the 3 cm cells, at a jittered spot in it)
+      const cq = p.xz.mul(30.0), ch = cellHash(floor(cq));
+      const cd = length(fract(cq).sub(vec2(fract(ch.mul(13.7)), fract(ch.mul(71.3))).mul(0.5).add(0.25)));
+      const chip = smoothstep(0.3, 0.18, cd).mul(smoothstep(0.55, 0.6, fract(ch.mul(5.9)))).mul(chipK);
+      const cn = env.n(p.xz.mul(0.62).add(13.3)).g;
+      const crack = float(1).sub(smoothstep(0.003, max(fwidth(cn).mul(1.5), 0.002).add(0.006), abs(cn.sub(0.5))))
+        .mul(smoothstep(0.55, 0.75, rep.b)).mul(float(1).sub(repair));
+      const near = base.mul(mix(float(1), float(0.8), repair)).mul(mix(float(1), float(1.18), chip.mul(float(1).sub(repair.mul(0.6)))))
+        .mul(mix(float(1), float(0.55), crack));
+      return mix(base, near, closeV);
+    }, base);
+  }, none);
   const setts = gated(kindShare(kind, 0).greaterThan(0), () => {
     const S = 0.13;
     const q = p.xz.div(S);
