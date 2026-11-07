@@ -40,6 +40,10 @@ const SOLES: [number, number, number, number] = [-0.1, 0.27, -0.21, 0.21];
  *  file's extras lensAboveFeet, pipeline/photographer_spots.json lensAboveFeet): his bed's top is the door's eye less
  *  this, so the lens stays on the eye (November 6: 0.86 here against the figure's 0.786 put the lens 6.4 cm under it) */
 const LENS_ABOVE_FEET = 0.786;
+/** the level tops' tint (lab: ?ledgetint=r,g,b; 0 none, as before) */
+const _lt = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('ledgetint') : null;
+const LEDGE_TINT: [number, number, number] | null = _lt === '0' ? null
+  : _lt && _lt.split(',').length === 3 ? (_lt.split(',').map(Number) as [number, number, number]) : [0.8, 0.76, 0.69];
 /** the tripod as photographer.ts sets it (the kit's numbers, pipeline/photographer_kit.py): the column's axis behind
  *  the lens's front, its hinges under the lens's axis and out from the column, the legs' first stop from the vertical,
  *  their azimuths from his heading toward his left, and the length the beds are planned for (the Befree's full 1.23 m,
@@ -306,6 +310,10 @@ export function createJackLedge(
   // (the light a face keeps, from the top to its foot: SHADE)
   const m_ = material as THREE.Material & { colorNode?: unknown };
   if (m_.colorNode) m_.colorNode = (m_.colorNode as ReturnType<typeof vec3>).mul(attribute('jackShade', 'float'));
+  // (night of November 6-7, the proxy's walk: the beds read as cream slabs laid on the hillside's brown, their lit faces
+  // the cliffs' fresh limestone; here they take the slope's weathered stone, a shade down and warmer. ?ledgetint=0 as
+  // before)
+  if (m_.colorNode && LEDGE_TINT) m_.colorNode = (m_.colorNode as ReturnType<typeof vec3>).mul(vec3(...LEDGE_TINT));
   const mesh_ = new THREE.Mesh(g, material);
   mesh_.name = 'jack ledge';
   mesh_.userData.stand = true;
