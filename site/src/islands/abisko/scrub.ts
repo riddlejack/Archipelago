@@ -6,6 +6,7 @@
 import * as THREE from 'three/webgpu';
 import type { Env } from './env';
 import type { Terrain } from './terrain';
+import { pineAt } from './tree-trace';
 import { growBirch, type Twig } from './tree-birch';
 import { ribbonGeometry, shootGeometry, tubeGeometry, tuftMesh } from './tree-geo';
 import { growSprig, type Tube, type Tuft } from './tree-grow';
@@ -90,7 +91,7 @@ export function createScrub(terrain: Terrain, env: Env): Scrub {
   for (const s of stand.sprigs) wood.push(...turned(sprigs[s.kind], matrixAt(s.x, s.z, s.turn, s.size)));
   // the dead shrub at his lower right, traced in the pine's frame (the pine stands at the vantage, unturned)
   {
-    const { x: vx, z: vz } = terrain.doc.vantage;
+    const { x: vx, z: vz } = pineAt(terrain.doc.vantage);
     const vy = terrain.heightAt(vx, vz);
     wood.push(...turned(shrubTubes((x, z) => terrain.heightAt(vx + x, vz + z) - vy), new THREE.Matrix4().makeTranslation(vx, vy, vz)));
   }
