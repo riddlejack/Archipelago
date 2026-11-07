@@ -115,7 +115,7 @@ vec4 hash4(int a, int b){ return vec4(pcg4(uvec4(uint(a + 65536), uint(b + 10485
 
 // pass 1: the ripples' field, one texel per 2 CSS px along each row; r: the field (0.5 = calm), g: unused
 const FIELD = `${COMMON}
-uniform vec4 uDrops[${MAX_DROPS}]; // x, z in the sea's plane; start time; strength
+uniform vec4 uDrops[${MAX_DROPS}]; // x (CSS px), d (art px below the horizon), start time, strength
 uniform int uNDrops;
 uniform float uRow0;   // the first row this texture holds
 uniform float uF;      // the rings' perspective (FP on the print; flatter on the sliver, so a ring fits its 54 px)
@@ -124,8 +124,6 @@ void main(){
   float x = (gl_FragCoord.x - 0.5) * 2.0 + 1.0;  // CSS px
   float row = uRow0 + floor(gl_FragCoord.y);
   float d = rowD(row + 0.5);
-  float X = ((x - uSize.x * 0.5) / uU) / d;
-  float Z = uF / d;
   float r = 0.0;
   float calm = 0.0;
   for (int i = 0; i < ${MAX_DROPS}; i++){
@@ -133,7 +131,12 @@ void main(){
     vec4 q = uDrops[i];
     float age = uTime - q.z;
     if (age < 0.0 || age > ${DROP_LIFE.toFixed(2)}) continue;
-    float rho = length(vec2(X - q.x, (Z - q.y)));
+    // the ring in the sea's plane round the drop: wide by its depth and flattened by perspective (d / F), as the eye
+    // sees a ring on water; but never smaller than one 70 art px below the horizon, nor flatter than 1 in 6, so out
+    // toward the horizon a ring still spans rows enough to read (Jack: "It doesn't work far off in the water")
+    float S = max(q.y, 70.0);
+    float A = max(q.y / uF, 0.17);
+    float rho = length(vec2((x - q.x) / uU / S, (d - q.y) / (S * A)));
     float front = 0.06 + 0.8 * age;            // the ring's radius, in the sea's plane (camera heights)
     float k = rho - front;
     // the leading crest and one following it, weaker
@@ -144,8 +147,8 @@ void main(){
     // (the strongest ring's, not their sum: a wake of overlapping rings must not empty the water)
     calm = max(calm, min(q.w, 1.0) * exp(-age * 1.0) * smoothstep(0.0, 0.08, age) * smoothstep(0.0, -0.1, k));
   }
-  // near the horizon a ring would be finer than the rows: let it go there
-  float far = smoothstep(14.0, 46.0, d);
+  // the first rows under the horizon stay as they are: the sea's edge is its texture
+  float far = smoothstep(1.5, 6.0, d);
   o = vec4(clamp(0.5 + 0.45 * r * far, 0.0, 1.0), clamp(calm * far, 0.0, 1.0), 0.0, 1.0);
 }`;
 
@@ -405,15 +408,19 @@ export function mountSea(canvas: HTMLCanvasElement, o: SeaOptions): () => void {
   let lastDropAt = -1e9;
   const t0 = performance.now();
   const now = () => (performance.now() - t0) / 1000;
-  const addDrop = (cx: number, cy: number, strength: number) => {
-    const d = (cy - horizon) / u;
-    if (d <= 1.5) return false;
-    const xa = (cx - w / 2) / u + artW / 2;
+  // the water at (cx, cy), CSS px in the canvas: below the horizon and off the rock
+  const isWater = (cx: number, cy: number) => {
+    if ((cy - horizon) / u <= 1.5) return false;
     if (sky?.length) {
-      const i = Math.round(xa / (o.art.skyline_step_css ?? 2));
+      const i = Math.round(((cx - w / 2) / u + artW / 2) / (o.art.skyline_step_css ?? 2));
       const s = i >= 0 && i < sky.length ? sky[i] : 0;
       if ((h - cy) / u < s + 2) return false; // on the rock
     }
+    return true;
+  };
+  const addDrop = (cx: number, cy: number, strength: number) => {
+    const d = (cy - horizon) / u;
+    if (!isWater(cx, cy)) return false;
     const t = now();
     // the oldest, or the first one gone
     let slot = -1;
@@ -429,7 +436,7 @@ export function mountSea(canvas: HTMLCanvasElement, o: SeaOptions): () => void {
         slot = i;
       }
     }
-    drops.set([(cx - w / 2) / u / d, fRing / d, t, strength], slot * 4);
+    drops.set([cx, d, t, strength], slot * 4);
     nDrops = Math.max(nDrops, slot + 1);
     lastDropAt = t;
     kick();
@@ -597,21 +604,36 @@ export function mountSea(canvas: HTMLCanvasElement, o: SeaOptions): () => void {
     const r = canvas.getBoundingClientRect();
     return [e.clientX - r.left, e.clientY - r.top, r.width, r.height] as const;
   };
+  // (Jack, the afternoon of November 7: "the first time someone hovers over it, it should also make that same splash",
+  // and "it only some of the time does it make a ripple ... you have to really move your mouse": a ring came only
+  // after 34 px of travel, and weaker the slower the hand.) Now the pointer's first touch of the water splashes as a
+  // press does (at most once a second), and then a ring of one strength falls every 22 CSS px it travels, or every
+  // 0.18 s while it moves at all.
+  let onWater = false;
+  let lastSplash = -1e9;
   const onMove = (e: PointerEvent) => {
     if (still()) return;
     const [x, y, rw, rh] = local(e);
-    if (x < 0 || y < 0 || x > rw || y > rh) {
+    if (x < 0 || y < 0 || x > rw || y > rh || !isWater(x, y)) {
+      onWater = false;
       px0 = NaN;
       return;
     }
     const tt = performance.now();
-    const dist = Math.hypot(x - px0, y - py0);
-    if (!(dist >= (sliver ? 120 : 34))) {
-      if (Number.isNaN(px0)) [px0, py0, pt0] = [x, y, tt];
+    if (!onWater) {
+      onWater = true;
+      if (tt - lastSplash > 1000) {
+        addDrop(x, y, 1.6);
+        lastSplash = tt;
+      }
+      [px0, py0, pt0] = [x, y, tt];
       return;
     }
-    const speed = dist / Math.max(8, tt - pt0); // CSS px a ms
-    if (addDrop(x, y, Math.min(1.1, 0.7 + speed * 0.4))) [px0, py0, pt0] = [x, y, tt];
+    const dist = Math.hypot(x - px0, y - py0);
+    if (dist >= (sliver ? 90 : 22) || (dist >= 3 && tt - pt0 >= 180)) {
+      addDrop(x, y, 1.15);
+      [px0, py0, pt0] = [x, y, tt];
+    }
   };
   const onDown = (e: PointerEvent) => {
     if (still()) return;
@@ -619,6 +641,7 @@ export function mountSea(canvas: HTMLCanvasElement, o: SeaOptions): () => void {
     addDrop(x, y, 1.7);
   };
   const onLeave = () => {
+    onWater = false;
     px0 = NaN;
   };
   // for the checks (tools/page-checks/footer-sea.mjs): the sea's state, read from the page
