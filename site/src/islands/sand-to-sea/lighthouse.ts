@@ -22,7 +22,7 @@
 import * as THREE from 'three/webgpu';
 import {
   attribute, cameraPosition, cameraWorldMatrix, color, cos, cross, dot, exp, float, floor, fract, fwidth, max, mix,
-  mx_noise_float, mx_worley_noise_vec2, positionLocal, sin, smoothstep, uniform, uv, varying, vec2, vec3, vec4,
+  mx_noise_float, mx_worley_noise_vec2, positionLocal, sin, smoothstep, texture, uniform, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { filteredPulse, filteredPulsePeriodic } from '../tsl-helpers';
 import type { TslNode } from '../types';
@@ -326,9 +326,88 @@ function flagsMaterial() {
 /** `?gravel=old` the garden's gravel as one mottled tone, as before (the proxy walk, night of November 6-7: "flat grey") */
 const GRAVEL_OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('gravel') === 'old';
 
-/** The garden's gravel: its tone mottled at 10 cm and 2 m, and up close the stones themselves, about 27 to the metre
- *  (3.5 cm), each a little lighter at its crown, darker gaps between them (Worley's F2 less F1), their tones apart; where
- *  a pixel covers more than a centimetre or so the stones fade to their mean, so nothing shimmers further off. */
+/** `?gravel=worley` the garden's gravel as round four's first try: Worley cells, which read as crazy paving or crackle
+ *  glaze up close and cost about 2 ms at his window (the proxy walk, night of November 6-7) */
+const GRAVEL_WORLEY = typeof location !== 'undefined' && new URLSearchParams(location.search).get('gravel') === 'worley';
+
+/** The gravel's stones, drawn once on the CPU into a tile GRAVEL_TILE_M across that repeats seamlessly: loose rounded
+ *  pebbles 1 to 3 cm long, pale limestone cream, grey and tan, a few darker, scattered over each other with a soft
+ *  contact shadow under each and dark fines showing between; each lit at its crown and darker at its rim (light from
+ *  above, so the sun's side does not matter). Stored as each channel's multiplier of the tile's mean (0.5 is 1x), so the
+ *  material keeps its own tone and mottle; far off the mipmaps take it to the mean, so nothing shimmers. */
+const GRAVEL_TILE_M = 0.6, GRAVEL_TILE_PX = 1024;
+let gravelTileTex: THREE.DataTexture | null = null;
+function gravelTile() {
+  if (gravelTileTex) return gravelTileTex;
+  const N = GRAVEL_TILE_PX, cv = new OffscreenCanvas(N, N), g = cv.getContext('2d')!;
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  const pxPerM = N / GRAVEL_TILE_M;
+  // the fines between the stones
+  g.fillStyle = 'rgb(98,90,78)';
+  g.fillRect(0, 0, N, N);
+  const PAL: [number, number, number][] = [[216, 207, 189], [205, 196, 178], [183, 178, 168], [201, 182, 148], [226, 220, 206], [158, 151, 139], [190, 170, 140]];
+  const W = [0.26, 0.2, 0.16, 0.12, 0.12, 0.08, 0.06];
+  const pick = () => { let u = rnd(), k = 0; while (k < W.length - 1 && (u -= W[k]) > 0) k++; return PAL[k]; };
+  const COUNT = Math.round(4300 * (GRAVEL_TILE_M / 0.6) ** 2);
+  for (let i = 0; i < COUNT; i++) {
+    // (sizes skewed small: many pea-sized, fewer big; aspect 0.55 to 0.95; some with a flat side)
+    const len = (0.010 + 0.022 * rnd() ** 1.6) * pxPerM, ar = 0.55 + 0.4 * rnd();
+    const rx = len / 2, ry = (len / 2) * ar, rot = rnd() * Math.PI, x = rnd() * N, y = rnd() * N;
+    const [r, gg, bb] = pick(), t = 0.86 + 0.24 * rnd();
+    const c = (k: number, a = 1) => `rgba(${Math.min(255, Math.round(r * t * k))},${Math.min(255, Math.round(gg * t * k))},${Math.min(255, Math.round(bb * t * k))},${a})`;
+    const sq = 0.75 + 0.25 * rnd();
+    for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) {
+      const X = x + ox, Y = y + oy;
+      if (X + rx * 1.3 < 0 || X - rx * 1.3 > N || Y + rx * 1.3 < 0 || Y - rx * 1.3 > N) continue;
+      g.save();
+      g.translate(X, Y);
+      g.rotate(rot);
+      // a soft contact shadow, a little larger and below
+      const sh = g.createRadialGradient(0, ry * 0.15, 0, 0, ry * 0.15, rx * 1.25);
+      sh.addColorStop(0.6, 'rgba(30,26,20,0.32)');
+      sh.addColorStop(1, 'rgba(30,26,20,0)');
+      g.fillStyle = sh;
+      g.beginPath();
+      g.ellipse(0, ry * 0.15, rx * 1.25, ry * 1.3, 0, 0, Math.PI * 2);
+      g.fill();
+      // the stone, domed: lit at its crown, darker toward its rim
+      const gr = g.createRadialGradient(-rx * 0.15, -ry * 0.2, 0, 0, 0, rx);
+      gr.addColorStop(0, c(1.12));
+      gr.addColorStop(0.55, c(1.0));
+      gr.addColorStop(1, c(0.76));
+      g.fillStyle = gr;
+      g.beginPath();
+      g.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      if (sq < 0.85) { g.save(); g.clip(); g.fillRect(-rx, -ry, rx * 2, ry * (1 + sq)); g.restore(); }
+      else g.fill();
+      g.restore();
+    }
+  }
+  const px = g.getImageData(0, 0, N, N).data;
+  const lin = new Float32Array(N * N * 3), L = new Float32Array(256);
+  for (let k = 0; k < 256; k++) { const v = k / 255; L[k] = v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }
+  const mean = [0, 0, 0];
+  for (let k = 0; k < N * N; k++) for (let ch = 0; ch < 3; ch++) { const v = L[px[k * 4 + ch]]; lin[k * 3 + ch] = v; mean[ch] += v; }
+  for (let ch = 0; ch < 3; ch++) mean[ch] /= N * N;
+  const data = new Uint8Array(N * N * 4);
+  for (let k = 0; k < N * N; k++) {
+    for (let ch = 0; ch < 3; ch++) data[k * 4 + ch] = Math.min(255, Math.round((255 * 0.5 * lin[k * 3 + ch]) / mean[ch]));
+    data[k * 4 + 3] = 255;
+  }
+  const t = new THREE.DataTexture(data, N, N, THREE.RGBAFormat, THREE.UnsignedByteType);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.generateMipmaps = true;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.anisotropy = 8;
+  t.needsUpdate = true;
+  return (gravelTileTex = t);
+}
+
+/** The garden's gravel: its tone mottled at 10 cm and 2 m, and up close the stones themselves (gravelTile): two reads
+ *  of the tile, the second turned 37 degrees and shifted, each taking over where the 2 m mottle says (the higher stone at the seam), so
+ *  its 0.6 m repeat does not line up across the garden. */
 function gravelMaterial() {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.97 });
   const c = st();
@@ -339,17 +418,25 @@ function gravelMaterial() {
     m.colorNode = base;
     return m;
   }
-  const P = 27;
-  const w = mx_worley_noise_vec2(vec3(c.x.mul(P), c.y.mul(P), 0.0));
-  const grit = mx_worley_noise_vec2(vec3(c.x.mul(P * 2.3), c.y.mul(P * 2.3), 3.0));
-  // (soft shadowed hollows where three stones meet more than lines between two: the gap widened and its contrast held
-  // down, a finer grit in it; each stone domed, its crown lit)
-  const gap = smoothstep(0.02, 0.32, w.y.sub(w.x)).mul(0.7).add(smoothstep(0.0, 0.25, grit.y.sub(grit.x)).mul(0.3));
-  const crown = smoothstep(0.9, 0.0, w.x);
-  const tone = mx_noise_float(vec3(c.x.mul(P * 0.55), c.y.mul(P * 0.55), 2.5)).mul(0.5).add(0.5);
-  const near = smoothstep(0.035, 0.014, fwidth(c.x).add(fwidth(c.y)));
-  const stones = base.mul(mix(float(0.7), float(1.03), gap)).mul(mix(float(0.84), float(1.12), crown)).mul(mix(float(0.8), float(1.18), tone));
-  m.colorNode = mix(base.mul(0.96), stones, near);
+  if (GRAVEL_WORLEY) {
+    const P = 27;
+    const w = mx_worley_noise_vec2(vec3(c.x.mul(P), c.y.mul(P), 0.0));
+    const grit = mx_worley_noise_vec2(vec3(c.x.mul(P * 2.3), c.y.mul(P * 2.3), 3.0));
+    const gap = smoothstep(0.02, 0.32, w.y.sub(w.x)).mul(0.7).add(smoothstep(0.0, 0.25, grit.y.sub(grit.x)).mul(0.3));
+    const crown = smoothstep(0.9, 0.0, w.x);
+    const tone = mx_noise_float(vec3(c.x.mul(P * 0.55), c.y.mul(P * 0.55), 2.5)).mul(0.5).add(0.5);
+    const near = smoothstep(0.035, 0.014, fwidth(c.x).add(fwidth(c.y)));
+    const stones = base.mul(mix(float(0.7), float(1.03), gap)).mul(mix(float(0.84), float(1.12), crown)).mul(mix(float(0.8), float(1.18), tone));
+    m.colorNode = mix(base.mul(0.96), stones, near);
+    return m;
+  }
+  const tile = gravelTile();
+  const ca = Math.cos(0.65), sa = Math.sin(0.65), k2 = 1 / GRAVEL_TILE_M;
+  const t1 = texture(tile, c.div(GRAVEL_TILE_M)).rgb;
+  const t2 = texture(tile, vec2(c.x.mul(ca).sub(c.y.mul(sa)).mul(k2).add(0.31), c.x.mul(sa).add(c.y.mul(ca)).mul(k2).add(0.17))).rgb;
+  // (where they meet, the higher stone wins, the brighter of the two: the seam runs round the pebbles, not through them)
+  const pickB = smoothstep(-0.03, 0.03, b.sub(0.5).mul(90).add(t2.g.sub(t1.g)));
+  m.colorNode = base.mul(mix(t1, t2, pickB).mul(2));
   return m;
 }
 
