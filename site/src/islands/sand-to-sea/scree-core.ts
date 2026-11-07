@@ -17,10 +17,16 @@
 // WHAT. Each stone: its centre, its turn (a quaternion: a random one of the shapes laid on the ground's slope, most
 // lying flat, some tipped up), its three half-sizes (r the longest), the ground's normal, its tint (the cape's bare
 // stone tone there, paler, a few weathered darker) and its shape (the whole part of the last float; the fraction is
-// how far its centre stands over the ground, in its half-heights). Kept in 16 m tiles, each
+// how far its centre stands over the ground, in its half-heights); and how much of its height casts (its shadow held
+// round it under the sun as the field is made: scree.ts). Kept in 16 m tiles, each
 // tile's stones largest first, so the drawing takes a prefix of a tile for the stones big enough to see from there.
 
-export const STRIDE = 16;
+export const STRIDE = 20;
+/** A stone's shadow runs at most this many times its height from it (scree.ts) */
+export const CAST_HEIGHTS = 2.5;
+/** its shadow's way marched this far, in steps of MARCH_STEP m */
+const MARCH_STEP = 0.5;
+const MARCH_STEPS = 32;
 export const TILE = 16;
 /** The shapes' count (scree.ts makes this many) */
 export const SHAPES = 8;
@@ -51,6 +57,10 @@ export interface ScreeIn {
   density: number;
   /** none in ground lower than this (the sea's own, the wet foot of the cliffs) */
   dry: number;
+  /** unit vector to the sun as the field is made (for each stone's shadow) */
+  sun: [number, number, number];
+  /** metres the caster is held under the least clearance past its reach (lab: ?screecastm) */
+  castMargin: number;
 }
 
 export interface ScreeOut {
@@ -269,6 +279,10 @@ export function screeField(I: ScreeIn): ScreeOut {
     return [x * s, yy * s, z * s, Math.cos(ang / 2)];
   };
 
+  // the sun's way down over the ground (for each stone's shadow)
+  const sunH = Math.hypot(I.sun[0], I.sun[2]);
+  const downX = sunH > 1e-6 ? -I.sun[0] / sunH : 0, downZ = sunH > 1e-6 ? -I.sun[2] / sunH : 0, tanSun = I.sun[1] / Math.max(sunH, 1e-6);
+
   const place = (x: number, z: number, r: number, kind: 0 | 1 | 2, salt: number) => {
     if (onRoad(x, z)) return;
     for (const [kx, kz, kr] of keepOut) if ((x - kx) ** 2 + (z - kz) ** 2 < (kr + r) ** 2) return;
@@ -335,8 +349,24 @@ export function screeField(I: ScreeIn): ScreeOut {
     const shape = Math.min(SHAPES - 1, Math.floor(u2 * 7.31 % 1 * SHAPES));
     // (the seed's whole part is the shape, its fraction how far the centre stands over the ground, in half-heights)
     const seed = shape + Math.min(0.999, Math.max(0, lift / sy));
+    // how much of its height may cast (scree.ts, site-vrd5): a stone's shadow is to lie round it, CAST_HEIGHTS times its
+    // height at most, and none further down the sun's way. Marched down the sun's way over the ground: at each step the
+    // sun's ray from that ground passes the stone at u over its foot, so a caster h high shades it where u < h; held
+    // under the least u past the reach, a stone shades nothing beyond it (from a crest, nothing on the face beyond that
+    // the sun grazes, where the ground's own shadow is lost at the map's bias)
+    let press = 1;
+    if (sunH > 0.02) {
+      const top = cy - g0 + sy, reachS = CAST_HEIGHTS * top;
+      let least = Infinity;
+      for (let st = 1; st <= MARCH_STEPS; st++) {
+        const sd = st * MARCH_STEP;
+        if (sd <= reachS) continue;
+        least = Math.min(least, ground(x + downX * sd, z + downZ * sd) - g0 + sd * tanSun);
+      }
+      press = Math.min(Math.max((least - I.castMargin) / top, 0), 1);
+    }
     const at = all.length / STRIDE;
-    all.push(cx, cy, cz, nX, q[0], q[1], q[2], q[3], sx, sy, sz, nZ, tr, tg, tb, seed);
+    all.push(cx, cy, cz, nX, q[0], q[1], q[2], q[3], sx, sy, sz, nZ, tr, tg, tb, seed, press, 0, 0, 0);
     const ti = Math.min(tnx - 1, Math.max(0, Math.floor((x - rect[0]) / TILE))), tj = Math.min(tnz - 1, Math.max(0, Math.floor((z - rect[1]) / TILE)));
     lists[tj * tnx + ti].push(at);
     if (kind === 0) gravel++; else if (kind === 1) cobbles++; else blocks++;

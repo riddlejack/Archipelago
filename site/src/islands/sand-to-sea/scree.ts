@@ -7,8 +7,9 @@
 //    knocked off, 12 to 40 flat faces), all eight in one draw: the shapes' corners are a small float texture and each
 //    instance reads its own shape's by the vertex's index (padded with empty triangles to the largest). Each stone is
 //    turned, sized (three half-sizes) and seated on the ground's slope a quarter to two fifths of its height under it,
-//    in the island's own light: the engine's sun with its shadow (the stones cast into the near maps out to 80 radii
-//    and take the maquis' shade), the cape's share of the sky and its warm bounce (cape-ground.ts), their feet shut
+//    in the island's own light: the engine's sun with its shadow (the stones take the maquis' shade, and cast out to 80
+//    radii into the maps fine enough for them, each shadow held to CAST_HEIGHTS of its height down the sun's way over
+//    the ground: ?screeshadow=old as before), the cape's share of the sky and its warm bounce (cape-ground.ts), their feet shut
 //    from the sky (darker toward the ground), a mottle over their faces, orange lichen on the tops of some larger ones.
 //  - THE CONTACT. Under each stone a soft shade on the ground, darkest at its foot and gone a third of its size out,
 //    along its own long axis (one more draw).
@@ -17,10 +18,11 @@
 //    nothing pops; none past REACH_MAX. The stones are kept in 16 m tiles, each tile's largest first: each time the
 //    eye moves, the tiles in reach and in view give the prefix of their stones that can be seen from them, copied into
 //    one instance buffer (at most CAP; past it the smallest go first). From the orbit nothing is drawn.
-// ?scree=0: none, the island as before (main, November 7). Lab: ?screedens=<k> the counts times k, ?screepx=<px>.
+// ?scree=0: none, the island as before (main, November 7). Lab: ?screedens=<k> the counts times k, ?screepx=<px>,
+// ?screecastk=<k> the shadow's reach in heights (CAST_HEIGHTS).
 import * as THREE from 'three/webgpu';
 import {
-  attribute, cross, cameraPosition, dFdx, dFdy, dot, float, floor, fract, int, ivec2, length, max, min, mix, normalLocal, normalize, normalWorld,
+  attribute, cross, cameraPosition, cameraProjectionMatrix, dFdx, dFdy, dot, float, floor, fract, int, ivec2, length, max, min, mix, normalLocal, normalize, normalWorld,
   positionLocal, positionWorld, select, transformNormalToView, smoothstep, sqrt, textureLoad, uniform, uv, vec2, vec3, vertexIndex,
 } from 'three/tsl';
 import { ConvexHull } from 'three/addons/math/ConvexHull.js';
@@ -28,7 +30,7 @@ import type { IslandContext } from '../types';
 import { CAPE_BOUNCE, CAPE_SKY, STONE_GRADE, capeDaylight } from './cape-ground';
 import { noiseTaps } from './sand';
 import { sceneSize } from '../renderer';
-import { SHAPES, STRIDE, type ScreeIn, type ScreeOut, screeField } from './scree-core';
+import { CAST_HEIGHTS, SHAPES, STRIDE, type ScreeIn, type ScreeOut, screeField } from './scree-core';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
@@ -44,7 +46,7 @@ const CAST_RADII = 80;
 const CAST_REACH = 45;
 /** The most drawn at once */
 const CAP = 60000;
-const NAMES = ['iA', 'iB', 'iC', 'iD'];
+const NAMES = ['iA', 'iB', 'iC', 'iD', 'iE'];
 
 export interface ScreeOptions {
   ctx: IslandContext;
@@ -196,6 +198,8 @@ export interface Scree {
 export function createScree(o: ScreeOptions): Scree {
   const { ctx } = o;
   const q = o.q;
+  const SHADOW_OLD = q.get('screeshadow') === 'old';
+  const castK = Number(q.get('screecastk') ?? CAST_HEIGHTS);
   const shapes = makeShapes();
   const uEye = uniform(new THREE.Vector3());
   /** metres of reach a metre of radius: device px a radian over MIN_PX */
@@ -203,6 +207,10 @@ export function createScree(o: ScreeOptions): Scree {
   const uReachMax = uniform(ctx.detailMax ? 700 : REACH_MAX);
   /** device px a radian (the drawn picture's) */
   const uPx = uniform(2000);
+  /** unit vector to the sun (ctx.sunDirection, each frame), and 1 while it is the sun the field was made under */
+  const uSun = uniform(new THREE.Vector3(0, 1, 0));
+  const uSunAsMade = uniform(0);
+  const sunMade = new THREE.Vector3(0, 1, 0);
   const noise = noiseTaps(o.noise);
 
   // the instance buffer, shared by the stones and their shade
@@ -212,7 +220,7 @@ export function createScree(o: ScreeOptions): Scree {
   const attach = (g: THREE.InstancedBufferGeometry) => NAMES.forEach((n, k) => g.setAttribute(n, new THREE.InterleavedBufferAttribute(buffer, 4, k * 4)));
 
   // ---- the stone
-  const iA: N = attribute('iA', 'vec4'), iB: N = attribute('iB', 'vec4'), iC: N = attribute('iC', 'vec4'), iD: N = attribute('iD', 'vec4');
+  const iA: N = attribute('iA', 'vec4'), iB: N = attribute('iB', 'vec4'), iC: N = attribute('iC', 'vec4'), iD: N = attribute('iD', 'vec4'), iE: N = attribute('iE', 'vec4');
   const shapeRow: N = int(floor(iD.w)).mul(2);
   const vi: N = int(vertexIndex);
   const cornerT: N = textureLoad(shapes.tex, ivec2(vi, shapeRow));
@@ -243,10 +251,38 @@ export function createScree(o: ScreeOptions): Scree {
       normalLocal.assign(nrm);
     });
   }
-  // (the shadow pass: a stone casts out to CAST_RADII times its radius from the eye, CAST_REACH at most)
-  m.castShadowPositionNode = select(dist.lessThan(min(iC.x.mul(CAST_RADII), CAST_REACH)), world, vec3(0, -1e5, 0));
-  // how high over the ground a point of the stone stands, in its half-heights (the centre stands fract(iD.w) over it)
+  /** how far its centre stands over the ground, in its half-heights */
   const lift: N = fract(iD.w);
+  // (the shadow pass: a stone casts out to CAST_RADII times its radius from the eye, CAST_REACH at most)
+  const castNear: N = dist.lessThan(min(iC.x.mul(CAST_RADII), CAST_REACH));
+  if (SHADOW_OLD) m.castShadowPositionNode = select(castNear, world, vec3(0, -1e5, 0));
+  else {
+    // (site-vrd5, the proxy's second walk of November 7: two broad dark streaks down the lit knob at his rock view, the
+    // shadows of stones on and behind its crest run on down the face the evening sun grazes, with no stone at their head)
+    // Its shadow held round it: the caster pressed toward its foot along the ground's normal, to the share of its height
+    // the core found casts no further than CAST_HEIGHTS heights down the sun's way over the ground (iE.x, for the sun as
+    // the field was made); under another sun (the descent's), to what keeps it within that on its own ground. Pressed to
+    // nothing it casts nothing.
+    const sinA: N = dot(uSun, nG);
+    const tanA: N = sinA.div(max(sqrt(max(float(1).sub(sinA.mul(sinA)), 0)), 0.02));
+    const own: N = min(max(tanA, 0).mul(castK), 1);
+    const press: N = select(uSunAsMade.greaterThan(0.5), min(iE.x, own), own);
+    const foot: N = centre.sub(nG.mul(iC.y.mul(lift)));
+    const off: N = world.sub(foot);
+    const h: N = dot(off, nG);
+    // (and what lies under the ground is lifted to its plane: under the ground a stone shades only what the ground there
+    // shades, but the map loses the ground's own shadow where the sun grazes it, and a stone behind a crest shaded the
+    // face beyond it from under the crest's line)
+    const pressed: N = foot.add(off.sub(nG.mul(h))).add(nG.mul(max(h, 0).mul(press)));
+    // and only into a map fine enough for it (two of its texels at least across its radius): in the slab's map, a third
+    // of a metre a texel and more, its shadow was a blur metres long down any slope the sun grazes, and many of them
+    // together the dark shapes over his rock's lit knob. (The map's metres a texel from its projection: an orthographic
+    // camera's first term is 2 over its width; NEAR_SIZE texels across, light.ts)
+    const texel: N = float(2).div(max((cameraProjectionMatrix as N).element(0).element(0), 1e-6)).div(2048);
+    const fine: N = iC.x.greaterThanEqual(texel.mul(2));
+    m.castShadowPositionNode = select(castNear.and(fine).and(press.greaterThan(0.02)), pressed, vec3(0, -1e5, 0));
+  }
+  // how high over the ground a point of the stone stands, in its half-heights (the centre stands fract(iD.w) over it)
   const up: N = dot(local, nG).div(iC.y).add(lift).toVarying('vScreeUp');
   const tint: N = iD.xyz.toVarying('vScreeTint');
   const seed: N = fract(iA.x.mul(7.31).add(iA.z.mul(3.17))).toVarying('vScreeSeed');
@@ -379,8 +415,9 @@ export function createScree(o: ScreeOptions): Scree {
     const msg = {
       y: w.y, nx: w.nx, nz: w.nz, rect: w.rect as [number, number, number, number],
       sheet: o.sheet, toneCell: o.toneCell, L: o.L, W: o.W, road: o.road, grade: STONE_GRADE, keepOut: o.keepOut,
-      density: Number(q.get('screedens') ?? 1), dry: 1.5,
+      density: Number(q.get('screedens') ?? 1), dry: 1.5, sun: ctx.sunDirection.toArray() as [number, number, number], castMargin: Number(q.get('screecastm') ?? 0.05),
     };
+    sunMade.copy(ctx.sunDirection);
     const coverUrl = new URL(`${o.dir}/cape-cover.png`, location.href).href, tonesUrl = new URL(`${o.dir}/cape-tones.png`, location.href).href;
     let worker: Worker | null = null;
     try {
@@ -421,6 +458,8 @@ export function createScree(o: ScreeOptions): Scree {
   const update = (camera: THREE.PerspectiveCamera, force = false) => {
     if (!field && !busy) start();
     uEye.value.copy(camera.position);
+    uSun.value.copy(ctx.sunDirection);
+    uSunAsMade.value = field && !SHADOW_OLD && castK === CAST_HEIGHTS && ctx.sunDirection.dot(sunMade) > 0.9998 ? 1 : 0;
     if (!field || hidden) { stones.visible = shade.visible = false; return; }
     sceneSize(ctx.renderer, drawn);
     const pxPerRad = drawn.y / 2 / Math.tan((camera.fov * Math.PI) / 360);
@@ -492,7 +531,7 @@ export function createScree(o: ScreeOptions): Scree {
   ctx.onDispose(ctx.forCompile(() => {
     const was = [stones.visible, shade.visible, geo.instanceCount];
     if (geo.instanceCount === 0) {
-      data.set([0, -1e4, 0, 0, 0, 0, 0, 1, 0.1, 0.05, 0.1, 0, 0.3, 0.3, 0.3, 0], 0);
+      data.set([0, -1e4, 0, 0, 0, 0, 0, 1, 0.1, 0.05, 0.1, 0, 0.3, 0.3, 0.3, 0, 0, 0, 0, 0], 0);
       buffer.clearUpdateRanges();
       buffer.addUpdateRange(0, STRIDE);
       buffer.needsUpdate = true;
