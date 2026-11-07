@@ -42,7 +42,8 @@
 // last drawn, as the standing people's).
 //
 // COST. Two draws and two shadow draws of 24,998 triangles (one geometry, one material: the per-goat pose is in object
-// uniforms); about 1.5 MB fetched once. ?goats=0 (or off) leaves them out.
+// uniforms); about 1.5 MB fetched once. Beyond 100 m from the eye they neither cast nor are movers (CAST_REACH), beyond
+// 600 m they are not drawn. ?goats=0 (or off) leaves them out.
 //
 // API: createGoats(ctx, { goats: [{ x, z, heading }] }): world x, z (metres; the goat stands on ctx.heightAt there) and
 // heading in radians: the goat faces world (cos heading, 0, sin heading), heading = atan2(dz, dx) of the way it faces.
@@ -83,8 +84,12 @@ const RIG: Rig = {
 // ---- poses: the neck's base, middle and poll turns (radians, + lifts the nose) and the neck's lengthening (m)
 const D = Math.PI / 180;
 const GRAZE = { a0: -95 * D, a1: -35 * D, a2: 60 * D, e: 0.1 };
-const WALK = { a0: -45 * D, a1: -15 * D, a2: 15 * D, e: 0.03 };
+// (the walk's head carried forward about level with the back, as his walking goat's: at -45 degrees it read as grazing)
+const WALK = { a0: -20 * D, a1: -8 * D, a2: 10 * D, e: 0.02 };
 const LOOK = { a0: 6 * D, a1: 0, a2: -6 * D, e: 0 };
+/** goat B's coat against A's (linear factors): his B is darker and redder, sRGB 131 85 54 against A's 193 131 76 in the
+ *  same light (part of that is its turn from the sun) */
+const COAT_B: [number, number, number] = [0.7, 0.6, 0.6];
 /** seconds a pose takes to give way to the next */
 const BLEND = 1.2;
 /** the walk: metres a stride (each hoof's step), seconds a stride, the share of it a hoof is planted, the legs' phases
@@ -100,6 +105,10 @@ const PITCH_SHARE = 0.7, PITCH_MAX = 22 * Math.PI / 180, ROLL_SHARE = 0.4, ROLL_
 const LIFT_MIN = -0.07, LIFT_MAX = 0.12;
 /** the marker's least change of pose (radians, summed) and its least interval (s) for a shadow redraw */
 const SHADOW_STEP = 0.04, SHADOW_EVERY = 0.25;
+/** metres from the eye within which they cast (as movers) and within which they are drawn at all. Beyond the first a
+ *  goat's shadow is under a texel of the slab's map, and as movers with no near map holding them every pose they
+ *  took redrew every map whole (the default first view stands 158 m off); beyond the second a goat is under a pixel */
+const CAST_REACH = 100, DRAW_REACH = 600;
 
 type Kind = 'graze' | 'look' | 'walk';
 interface Bout { kind: Kind; t0: number; t1: number; from: [number, number, number]; to: [number, number, number]; arc?: { c: V2; r: number; sigma: number; h0: number } }
@@ -175,8 +184,9 @@ export function createGoats(ctx: IslandContext, o: { goats: { x: number; z: numb
     const n: V2 = [-Math.sin(g.heading), Math.cos(g.heading)];
     const sigma = ctx.heightAt(g.x + n[0] * 0.8, g.z + n[1] * 0.8) >= ctx.heightAt(g.x - n[0] * 0.8, g.z - n[1] * 0.8) ? 1 : -1;
     const L = loopOf(g.x, g.z, g.heading, sigma, rng(20250406 + 97 * i), i === 1);
-    // (goat B's clock 1.4 s into its first walk at t = 0: at its full pace, mid-stride, as in his frame)
-    return { ...L, offset: i === 1 ? 1.4 : 0, seed: 1.7 + 2.3 * i, mesh: null as THREE.Mesh | null, sent: [0, 0, 0, 0, 0], sentAt: -1e9, marker: new THREE.Object3D() };
+    // (goat B's clock 1.4 s into its first walk at t = 0: at its full pace, mid-stride, as in his frame; goat A's 1.7 s
+    // into its first graze, past the blend from the loop's last look, so it is head down at t = 0 as in his frame)
+    return { ...L, offset: i === 1 ? 1.4 : BLEND + 0.5, seed: 1.7 + 2.3 * i, mesh: null as THREE.Mesh | null, sent: [0, 0, 0, 0, 0], sentAt: -1e9, marker: new THREE.Object3D() };
   });
 
   // ---- where a goat is and what it does at loop time lt
@@ -318,7 +328,7 @@ export function createGoats(ctx: IslandContext, o: { goats: { x: number; z: numb
     // ---- the shadow's marker: moved when the pose has moved on enough (the movers' map is redrawn on a moved matrix)
     const now = [a0 + hd.a1 + hd.a2, hd.yaw, swing[0] + swing[2], swing[1] + swing[3], fold[0] + fold[3]];
     const moved = now.reduce((acc, v, j) => acc + Math.abs(v - G.sent[j]), 0);
-    if (!ctx.governor.floor && moved > SHADOW_STEP && Math.abs(time - G.sentAt) >= SHADOW_EVERY) {
+    if (casting && !ctx.governor.floor && moved > SHADOW_STEP && Math.abs(time - G.sentAt) >= SHADOW_EVERY) {
       G.sent = now;
       G.sentAt = time;
       G.marker.position.x = (G.marker.position.x + 1) % 1024;
@@ -337,6 +347,7 @@ export function createGoats(ctx: IslandContext, o: { goats: { x: number; z: numb
   const uSwing = objU((p) => p.swing, new THREE.Vector4());
   const uFold = objU((p) => p.fold, new THREE.Vector4());
   const uLift = objU((p) => p.lift, new THREE.Vector4());
+  const uTint = objU((p) => p.tint, new THREE.Vector4(1, 1, 1, 1));
   const rzN = (p: N, c: N, a: N): N => {
     const d: N = p.sub(c), ca: N = cos(a), sa: N = sin(a);
     return vec2(d.x.mul(ca).sub(d.y.mul(sa)), d.x.mul(sa).add(d.y.mul(ca))).add(c);
@@ -375,7 +386,9 @@ export function createGoats(ctx: IslandContext, o: { goats: { x: number; z: numb
     posed = { P, turn: fo.add(sw).add(tl).add(a0).add(a1).add(a2).add(aj), yaw };
     return posed;
   };
-  const lit = (albedo: N) => {
+  const lit = (coat: N) => {
+    // (each goat its own coat: his B is a darker, redder brown than A, 131 85 54 against 193 131 76)
+    const albedo: N = coat.mul(uTint.xyz);
     mat.colorNode = albedo;
     mat.aoNode = float(SKY_SHARE);
     mat.emissiveNode = albedo.mul(vec3(...BOUNCE)).mul(capeDaylight);
@@ -421,7 +434,7 @@ export function createGoats(ctx: IslandContext, o: { goats: { x: number; z: numb
         m.castShadow = true;
         m.receiveShadow = true;
         m.renderOrder = ctx.order.ground;
-        m.userData = { neck: new THREE.Vector4(), misc: new THREE.Vector4(), piv: new THREE.Vector4(), piv2: new THREE.Vector4(), swing: new THREE.Vector4(), fold: new THREE.Vector4(), lift: new THREE.Vector4() } satisfies GoatPose;
+        m.userData = { neck: new THREE.Vector4(), misc: new THREE.Vector4(), piv: new THREE.Vector4(), piv2: new THREE.Vector4(), swing: new THREE.Vector4(), fold: new THREE.Vector4(), lift: new THREE.Vector4(), tint: k === 1 ? new THREE.Vector4(...COAT_B, 1) : new THREE.Vector4(1, 1, 1, 1) } satisfies GoatPose;
         G.marker.name = 'cape goat pose (shadow marker)';
         m.add(G.marker);
         G.mesh = m;
@@ -437,9 +450,21 @@ export function createGoats(ctx: IslandContext, o: { goats: { x: number; z: numb
 
   let ready = false;
   let lastT = 0;
+  let casting = true;
+  const centre = new THREE.Vector3(o.goats[0].x, ctx.heightAt(o.goats[0].x, o.goats[0].z), o.goats[0].z);
   const frame = (_dt: number, t: number): void => {
     lastT = t;
     if (!ready) return;
+    const d = ctx.camera.position.distanceTo(centre);
+    group.visible = d < DRAW_REACH;
+    if (!group.visible) return;
+    const cast = d < CAST_REACH;
+    if (cast !== casting) {
+      casting = cast;
+      for (const G of goats) if (G.mesh) G.mesh.castShadow = cast;
+      ctx.shadows.moving = cast ? [...ctx.shadows.moving.filter((x) => x !== group), group] : ctx.shadows.moving.filter((x) => x !== group);
+      ctx.shadows.invalidate();
+    }
     const time = held ?? t;
     for (let k = 0; k < goats.length; k++) pose(k, time);
   };
@@ -467,4 +492,6 @@ interface GoatPose {
   swing: THREE.Vector4;
   fold: THREE.Vector4;
   lift: THREE.Vector4;
+  /** the coat's tint (linear factors on the baked coat) */
+  tint: THREE.Vector4;
 }
