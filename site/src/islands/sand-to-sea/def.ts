@@ -734,7 +734,7 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
       // the goats' ledge on the north cliff, 60 m under his tripod (goats-ledge.ts; November 7): its rocks and its two
       // goats where his photograph has them (goats.ts; ?goats=0 none)
       if (capeOnly && LEDGE_ON) {
-        ctx.world.add(createLedgeRocks(ctx));
+        ctx.world.add(createLedgeRocks(ctx, noiseTile));
         const goats = createGoats(ctx, { goats: LEDGE_GOATS });
         if (goats) ctx.world.add(goats.group);
       }

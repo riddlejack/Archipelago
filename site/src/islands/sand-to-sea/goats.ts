@@ -50,7 +50,7 @@
 // The caller adds `group` to ctx.world.
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { attribute, cos, float, normalLocal, positionLocal, select, sin, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { attribute, cos, float, mx_noise_float, normalLocal, positionGeometry, positionLocal, select, sin, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import type { IslandContext } from '../types';
 import { capeDaylight } from './cape-ground';
 
@@ -87,9 +87,11 @@ const GRAZE = { a0: -95 * D, a1: -35 * D, a2: 60 * D, e: 0.1 };
 // (the walk's head carried forward about level with the back, as his walking goat's: at -45 degrees it read as grazing)
 const WALK = { a0: -20 * D, a1: -8 * D, a2: 10 * D, e: 0.02 };
 const LOOK = { a0: 6 * D, a1: 0, a2: -6 * D, e: 0 };
-/** goat B's coat against A's (linear factors): his B is darker and redder, sRGB 131 85 54 against A's 193 131 76 in the
- *  same light (part of that is its turn from the sun) */
-const COAT_B: [number, number, number] = [0.7, 0.6, 0.6];
+/** goat B's coat against A's (linear factors): his B is darker, sRGB 131 85 54 against A's 193 131 76 in the same light
+ *  (the same hue, red to green 1.5; part of that is its turn from the sun) */
+const COAT_B: [number, number, number] = [0.6, 0.6, 0.6];
+/** both coats' grade toward his 009's tan (linear factors on the bake) */
+const COAT_GRADE: [number, number, number] = [1.6, 1.95, 2.35];
 /** seconds a pose takes to give way to the next */
 const BLEND = 1.2;
 /** the walk: metres a stride (each hoof's step), seconds a stride, the share of it a hoof is planted, the legs' phases
@@ -387,8 +389,16 @@ export function createGoats(ctx: IslandContext, o: { goats: { x: number; z: numb
     return posed;
   };
   const lit = (coat: N) => {
-    // (each goat its own coat: his B is a darker, redder brown than A, 131 85 54 against 193 131 76)
-    const albedo: N = coat.mul(uTint.xyz);
+    // the coat's hair: strands of a few centimetres along the body (a noise long in the goat's x, fine across it) and a
+    // mottle of a decimetre, on the mesh's own positions so the fur stays put as the neck bends (up close the baked
+    // coat was one smooth vinyl orange)
+    const pg: N = positionGeometry;
+    const strand: N = mx_noise_float(pg.mul(vec3(22, 150, 150)));
+    const mottle: N = mx_noise_float(pg.mul(9.0).add(vec3(3.1, 0, 0)));
+    const hair: N = float(1).add(strand.mul(0.34)).add(mottle.mul(0.18));
+    // (each goat its own coat, graded toward his 009's ginger-tan: his A 193 131 76, red to green 1.5, where the bake
+    // read 2.1; his B the same tan darker, 131 85 54)
+    const albedo: N = coat.mul(uTint.xyz).mul(vec3(...COAT_GRADE)).mul(hair);
     mat.colorNode = albedo;
     mat.aoNode = float(SKY_SHARE);
     mat.emissiveNode = albedo.mul(vec3(...BOUNCE)).mul(capeDaylight);
