@@ -27,13 +27,14 @@ import { DataTexture, Float32BufferAttribute, Frustum, InstancedBufferGeometry, 
 import * as TSL from 'three/tsl';
 import { setInstances } from '../kit/plants/batch';
 import { shade } from './bar';
+import { driftShadeAt, type DriftShade } from './drift-shade';
 import { R_SET, SOLID, STRIDE, TILE, groundAt, makeSet, shadeRaster, tileHasBar, type CobbleSource, type ShadeCasters, type ShadeRaster, type TileSet } from './cobbles-field';
 import { hash, type Light } from './creek';
 
 export type { CobbleSource, ShadeCasters };
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const { abs, attribute, clamp, cos, dot, float, floor, fract, length, max, mix, normalize, positionGeometry, pow, sin, smoothstep, step, texture, uniform, vec2, vec3 } = TSL as any;
+const { abs, attribute, clamp, cos, dFdx, dFdy, dot, float, floor, fract, length, max, mix, normalize, positionGeometry, pow, sin, smoothstep, step, texture, uniform, vec2, vec3 } = TSL as any;
 type N = any;
 
 /** A stone stands in relief down to FADE_PX[1] device px of radius on screen, and is flat at FADE_PX[0]. */
@@ -88,7 +89,7 @@ export interface CobbleUniforms {
   pxPerRad: N;
 }
 
-function cobbleMaterial(L: Light, Uc: CobbleUniforms, noise: Texture, e0: number, n0: number, mid: [number, number], fade: { lo: N; hi: N }, check: boolean, shaded: boolean, plants: { tex: Texture; geo: N; node?: N } | null): MeshBasicNodeMaterial {
+function cobbleMaterial(L: Light, Uc: CobbleUniforms, noise: Texture, e0: number, n0: number, mid: [number, number], fade: { lo: N; hi: N }, check: boolean, shaded: boolean, plants: { tex: Texture; geo: N; node?: N } | null, drift: DriftShade | null = null): MeshBasicNodeMaterial {
   const m = new MeshBasicNodeMaterial();
   m.name = 'wyoming bend bar stones';
   const iA = attribute('iA', 'vec4'), iB = attribute('iB', 'vec4'), iC = attribute('iC', 'vec4'), iD = attribute('iD', 'vec4');
@@ -157,7 +158,9 @@ function cobbleMaterial(L: Light, Uc: CobbleUniforms, noise: Texture, e0: number
   const stonesLit = shaded ? stoneShade(L, P, over, mid, iD.w, attribute('iE', 'vec4')) : float(1);
   if (plants) plants.node = texture(plants.tex, P.xy.sub(plants.geo.xy).mul(plants.geo.zw));
   const plantsLit = plants ? float(1).sub(plants.node.r) : float(1);
-  m.colorNode = alb.mul(face).mul(shade(L, deck, nReal, stonesLit.mul(plantsLit), ao));
+  // (site-mjek) the drift wood's shadow and contact shade, as the paint under them has it (drift-shade.ts)
+  const dS = drift ? driftShadeAt(drift, P.xy, dFdx(P.xy), dFdy(P.xy)) : null;
+  m.colorNode = alb.mul(face).mul(dS ? shade(L, deck, nReal, stonesLit.mul(plantsLit).mul(dS.x), ao.mul(dS.y)) : shade(L, deck, nReal, stonesLit.mul(plantsLit), ao));
   return m;
 }
 
@@ -287,6 +290,8 @@ export interface CobbleOptions {
   sets?: 'all' | 'cobbles';
   /** a stone is drawn up to this much over its paint's share (the CPU's numbers against the GPU's) */
   generous?: number;
+  /** (site-mjek) the drift wood's shade on the bar, laid on the stones in it */
+  drift?: DriftShade | null;
 }
 
 export function createCobbles(o: CobbleOptions): Cobbles {
@@ -313,7 +318,7 @@ export function createCobbles(o: CobbleOptions): Cobbles {
     shadeWait = false;
   };
   const plants: { tex: Texture; geo: N; node?: N } | null = o.plants ? { tex: blank, geo: shadeGeo } : null;
-  const mat = cobbleMaterial(o.L, o.U, o.noise, S.e0, S.n0, S.centre, fade, !!o.check, o.shade !== false, plants);
+  const mat = cobbleMaterial(o.L, o.U, o.noise, S.e0, S.n0, S.centre, fade, !!o.check, o.shade !== false, plants, o.drift ?? null);
   // four levels of detail by the stone's size on screen (LOD_PX), each with corners of under about a pixel
   const draws = [
     new Draw('small', 10, [SKIRT, 0.5], mat),

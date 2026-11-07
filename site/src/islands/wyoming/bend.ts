@@ -75,6 +75,7 @@ import { makeBendSky, makeValley, valleyStops, type Valley } from './valley';
 import { FAR_HAND, FAR_HAND_KEEP, FAR_HAND_PX, KIND_DETAIL, createTrees, warmTrees, type Trees } from './trees';
 import { barOver, loadFlow, riverMaterial, riverMesh } from './river';
 import { barCobbles, driftWood, loadBarSheet, shoreHand, type DriftPiece } from './bar';
+import { driftShade, type DriftShade } from './drift-shade';
 import { FADE_PX, MAX_FADE_PX, PEB_FADE, createCobbles, type Cobbles } from './cobbles';
 import { downVantage, poseVantage, type Pose, type Vantage } from './views';
 import { farAir } from './world';
@@ -785,7 +786,21 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       const fadeAsked = (q.get('stonesPx') ?? '').split(',').map(Number);
       const fadePx: [number, number] = fadeAsked.length === 2 && fadeAsked.every(Number.isFinite) ? (fadeAsked as [number, number]) : ctx.detailMax ? MAX_FADE_PX : FADE_PX;
       const pebFade = num('stonesPeb', PEB_FADE);
-      if (barHand) gm.colorNode = barCobbles(gm.colorNode as N, { L: light, T: tex, lat: LAT, noise: w.textures.noise, hand: barHand, e0: cut.e0, n0: cut.n0, centre, flatOnly: q.get('barFar') === '1', mark: stonesArg === 'check' });
+      // the drift wood his frame shows on the bar (bend.json bar.drift, MODELLED); &drift=0 takes it off, &driftavg= (0 to 1) how far a thin log is shaded as its average (bar.ts DRIFT_AVG)
+      const driftMesh = q.get('drift') !== '0' && (bend as { bar?: { drift?: DriftPiece[] } }).bar?.drift ? driftWood((bend as unknown as { bar: { drift: DriftPiece[] } }).bar.drift, light, (e, n) => H1(e, n), cut.e0, cut.n0, w.textures.noise, q.has('driftavg') ? Number(q.get('driftavg')) : undefined) : null;
+      // (site-mjek) its shadow and the shade at its foot, on the bar's paint and its stones (drift-shade.ts);
+      // &driftshade=0 as before (none)
+      let driftShadeOn: DriftShade | null = null;
+      if (driftMesh && barHand && q.get('driftshade') !== '0') {
+        const lines = driftMesh.userData.allLines as number[][][];
+        const ds = (driftShadeOn = lines.length ? driftShade(lines, [sd.z, sd.x, sd.y], (e, n) => H1(e, n)) : null);
+        if (ds) {
+          ctx.onDispose(() => ds.tex.dispose());
+          timings['drift shade ms'] = ds.ms;
+          (window as unknown as { __wyDriftShade?: unknown }).__wyDriftShade = { tiles: ds.tiles, side: ds.side, cols: ds.cols, ms: ds.ms, stats: ds.stats };
+        }
+      }
+      if (barHand) gm.colorNode = barCobbles(gm.colorNode as N, { L: light, T: tex, lat: LAT, noise: w.textures.noise, hand: barHand, e0: cut.e0, n0: cut.n0, centre, flatOnly: q.get('barFar') === '1', mark: stonesArg === 'check', drift: driftShadeOn });
       else if (barArg === 'mottle') gm.colorNode = barOver(gm.colorNode as N, { L: light, T: tex, lat: LAT, noise: w.textures.noise, e0: cut.e0, n0: cut.n0 });
       // ---- SATELLITE: the far sage stepped down (the build's STEPPED DOWN). Where a governor step has handed shrubs over
       // from their cards (a shrub's size in the pass's pixels a metre between the full scale's cut, lo, and the step's,
@@ -843,13 +858,13 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
           watch: q.get('stonesWatch') === '1',
           // (the sage's shade on the stones, as placed, for this sun)
           plants: q.get('stonePlants') === '0' ? null : { sun: [ctx.sunDirection.z, ctx.sunDirection.x, ctx.sunDirection.y], shrubs: placement },
+          drift: driftShadeOn,
         }));
         ctx.onDispose(() => c.dispose());
         parts.push(...c.meshes);
         if (ctx.detailMax) ctx.lifted('wyoming bar stones: stood up twice as far out, each level of detail at half the size on screen');
       }
-      // the drift wood his frame shows on the bar (bend.json bar.drift, MODELLED); &drift=0 takes it off, &driftavg= (0 to 1) how far a thin log is shaded as its average (bar.ts DRIFT_AVG)
-      if (q.get('drift') !== '0' && (bend as { bar?: { drift?: DriftPiece[] } }).bar?.drift) parts.push(driftWood((bend as unknown as { bar: { drift: DriftPiece[] } }).bar.drift, light, (e, n) => H1(e, n), cut.e0, cut.n0, w.textures.noise, q.has('driftavg') ? Number(q.get('driftavg')) : undefined));
+      if (driftMesh) parts.push(driftMesh);
       if (q.get('still') !== '0' && q.get('water') !== 'engine') {
         const skyFn = core ? valley.behind : hour ? hour.dome : (d: N): N => air.sky(d);
         // the river (river.ts): the stand-in's surface, its ripples carried by the flow, its edge the bed's own
