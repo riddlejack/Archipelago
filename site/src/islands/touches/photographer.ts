@@ -158,9 +158,11 @@ export const PLACES: Record<string, Place> = {
   // 1.218 m over the deck under his feet, framed on its screen before his chest (the figure's SCREEN_HOLD).
   australia: { kit: 'hand', lens: '30mm' },
   // The Vatican, 13 April 2025, "The façade before Mass" (rome-first-20250413-001, 09:12, Palm Sunday): under the
-  // door's eye (pipeline/holy_cities_vantage/fit.py), in the seat sectors, standing on a chair (holy-cities/jack-chair.ts,
-  // the sectors' own, its seat 0.455 m up) with the camera raised over the crowd: every fit puts the lens 2.6 to 2.9 m
-  // over the paving, which nobody reaches from the paving; from the chair, arms up, 2.19 m over his feet.
+  // door's eye (pipeline/holy_cities_vantage/fit.py), in the aisle between the seat sectors, on the paving among the
+  // seated crowd, the camera raised over his head at full stretch (Jack, November 7: "I didn't drag a chair out into the
+  // middle of the aisle ... I probably walked into the crowd and raised my camera over my head"): the lens 2.19 m over his
+  // feet, where every fit puts it 2.6 to 2.9 m over the paving (the door's eye stays the fit's, 0.46 m over his camera).
+  // ?chair=on: on one of the sectors' chairs as November 6 had it (holy-cities/jack-chair.ts, its seat 0.455 m up).
   'holy-cities': { kit: 'hand', lens: '18-300' },
   // Wyoming, 8 August 2025, the river's bend from the bluff (wyoming-20250808-001, on the phone, heading 267.5 by its
   // compass): the cover's camera (bend.json pose, refined from the phone's fix on the Tetons and the first tree row),
@@ -170,8 +172,8 @@ export const PLACES: Record<string, Place> = {
 };
 
 /** Whether he is on this island for this address: a place, the touch on, and left out of the recorders (live=1, max
- *  detail) unless asked for. The islands' own pieces for him (Hallstatt's landing, the Vatican's chair, Wyoming's
- *  clearing in the sage) ask this, so ?photographer=off leaves each island exactly as it was. */
+ *  detail) unless asked for. The islands' own pieces for him (Hallstatt's landing, the Vatican's chair under ?chair=on,
+ *  Wyoming's clearing in the sage) ask this, so ?photographer=off leaves each island exactly as it was. */
 export function photographerOn(q: URLSearchParams, id: string): boolean {
   if (!PLACES[id] || !touchOn(q, 'photographer')) return false;
   const asked = q.get('photographer');
@@ -190,7 +192,7 @@ const LENS_AHEAD = { tripod: 0.47, hand: 0.28 } as const;
 const LENS_FROM_FEET: Record<string, [number, number]> = {
   abisko: [0.856, 0.4], 'high-places': [0.806, 0], 'sand-to-sea': [0.606, 0],
   // (in hand, framing on the screen before his chest where the door's eye is well under his own: Australia's 1.32 m
-  // over the deck, Jack's answer of November 6, and Wyoming's 1.50; the Vatican's up on his toes on the chair, the
+  // over the deck, Jack's answer of November 6, and Wyoming's 1.50; the Vatican's up on his toes in the aisle, the
   // camera over his head)
   australia: [0.375, -0.02], 'holy-cities': [0.221, -0.035], wyoming: [0.431, -0.02],
 };
