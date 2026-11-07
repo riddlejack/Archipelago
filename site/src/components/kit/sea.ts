@@ -1,0 +1,578 @@
+// The footer's sea, live (lane footer, November 7, 2026; beads site-uayc M2, site-zjyv M3; components/kit/Footer.astro).
+//
+// Jack, November 7, on the printed footer: "instead of having this white or like this one gray line separating the two
+// ... we could just have the water be more textured or have more lines", and "it wouldn't be too hard to have the water
+// be animated even though it's the same like even in the same style like the pen pen drawn style ... responsive to
+// your pointer". So the sea left the drawing (tools/print/engrave.py, scene formentor-live) and is drawn here, under
+// it, in the drawing's own hand: paper strokes on the ink, tapered at both ends like a pen's, in rows.
+//
+// The rows are the sea in perspective. Far off they are 1.45 art px apart and their strokes short and fine; from about
+// 56 art px below the horizon the gap grows with the distance below it (2.6% of it), so at the foot they are 7.6 px
+// apart and their strokes long. More strokes stand in the far rows than the near ones. So the sea is lightest where it
+// meets the sky, the way it is in the photograph and the way an engraver lays a horizon: by the texture stopping, not
+// by a line. The first rows thin out over the top 5 px, so even that edge is strokes.
+//
+// It moves as the pen would have it move: every stroke slowly lengthens and shortens on its own clock, and each row
+// drifts a little, its own way. Under a pointer the sea takes ripples: a ring goes out from where it passes, in true
+// perspective (wide and flat far off, rounder near), the rows lifting and dropping along it and strokes appearing on
+// its crest; a moving pointer leaves a wake of them. A tap or a click drops a bigger one.
+//
+// Cheap by construction: one draw a frame from a single shader (two when ripples are out: their field is drawn first
+// into a small texture, one texel per 2 CSS px of a row); at most 2 device px a CSS px; no drawing while the footer is
+// off screen or the tab hidden; the calm sea redrawn 30 times a second (it moves a few px a second), every frame only
+// while ripples run. Under reduced motion one still frame and no ripples. The canvas lies in the page and scrolls with
+// it (nothing here reads the scroll).
+//
+// Two shapes: 'print' (under the lighthouse's art, the land given by the art's skyline, so no stroke falls under the
+// rock) and 'sliver' (the homepage's band: a strip of the near sea, the words on a calm patch of it).
+
+export interface SeaArt {
+  art_css: [number, number];
+  horizon_from_bottom_css: number;
+  skyline_css?: number[];
+  skyline_step_css?: number;
+}
+
+export interface SeaOptions {
+  mode: 'print' | 'sliver';
+  art: SeaArt;
+  /** where the pointer is read: the footer */
+  pointerHost: HTMLElement;
+  /** the words' box, for the calm patch under them (sliver) */
+  calm?: () => DOMRect | null;
+  /** one still frame (?sea=still, or reduced motion) */
+  still?: boolean;
+  /** the sliver: how far below the horizon its top edge is, art px (negative: the horizon is in it) */
+  sliverD0?: number;
+  /** told once the first frame is drawn, or that the sea can't be drawn here */
+  onState?: (s: 'live' | 'failed') => void;
+}
+
+// the sea's scale, in art px (the art's CSS px at its drawn size; --print-u CSS px each)
+const SEA_D = 292.4; // the print's sea, horizon to foot: every length below follows it
+const SMIN = 1.45; // the far rows' gap
+const KROW = 0.026; // the near rows' gap, per art px below the horizon
+const DC = SMIN / KROW;
+const VC = DC / SMIN;
+const F = 420; // the ripples' perspective: a ring at d px below the horizon is d / F as tall as it is wide
+// the sliver: the near sea, from 228 art px below the horizon at its top edge, at 1 CSS px an art px
+const SLIVER_D0 = 228;
+
+const MAX_DROPS = 24;
+const DROP_LIFE = 3.2; // s
+const MAX_DPR = 2;
+
+function rowD(v: number) {
+  return v < VC ? v * SMIN : DC * Math.pow(1 + KROW, v - VC);
+}
+function rowV(d: number) {
+  return d < DC ? d / SMIN : VC + Math.log(d / DC) / Math.log(1 + KROW);
+}
+
+const VERT = `#version 300 es
+in vec2 p;
+void main(){ gl_Position = vec4(p, 0.0, 1.0); }`;
+
+// shared by both passes: the rows, the hash, the ripple field
+const COMMON = `#version 300 es
+precision highp float;
+precision highp int;
+uniform vec2 uSize;     // the canvas, CSS px
+uniform float uDpr;     // device px a CSS px
+uniform float uU;       // CSS px an art px
+uniform float uHorizon; // the horizon, CSS px from the canvas's top (above it when < 0)
+uniform float uArtW;    // the art's width, art px (it is centred on the canvas)
+uniform float uTime;
+const float SEA_D = ${SEA_D.toFixed(2)};
+const float SMIN = ${SMIN.toFixed(4)};
+const float KROW = ${KROW.toFixed(4)};
+const float DC = ${DC.toFixed(4)};
+const float VC = ${VC.toFixed(4)};
+const float FP = ${F.toFixed(1)};
+float rowD(float v){ return v < VC ? v * SMIN : DC * pow(1.0 + KROW, v - VC); }
+float rowV(float d){ return d < DC ? d / SMIN : VC + log(d / DC) / log(1.0 + KROW); }
+uvec4 pcg4(uvec4 v){
+  v = v * 1664525u + 1013904223u;
+  v.x += v.y * v.w; v.y += v.z * v.x; v.z += v.x * v.y; v.w += v.y * v.z;
+  v ^= v >> 16u;
+  v.x += v.y * v.w; v.y += v.z * v.x; v.z += v.x * v.y; v.w += v.y * v.z;
+  return v;
+}
+vec4 hash4(int a, int b){ return vec4(pcg4(uvec4(uint(a + 65536), uint(b + 1048576), 7u, 11u))) / 4294967295.0; }
+`;
+
+// pass 1: the ripples' field, one texel per 2 CSS px along each row; r: the field (0.5 = calm), g: unused
+const FIELD = `${COMMON}
+uniform vec4 uDrops[${MAX_DROPS}]; // x, z in the sea's plane; start time; strength
+uniform int uNDrops;
+uniform float uRow0;   // the first row this texture holds
+out vec4 o;
+void main(){
+  float x = (gl_FragCoord.x - 0.5) * 2.0 + 1.0;  // CSS px
+  float row = uRow0 + floor(gl_FragCoord.y);
+  float d = rowD(row + 0.5);
+  float X = ((x - uSize.x * 0.5) / uU) / d;
+  float Z = FP / d;
+  float r = 0.0;
+  float calm = 0.0;
+  for (int i = 0; i < ${MAX_DROPS}; i++){
+    if (i >= uNDrops) break;
+    vec4 q = uDrops[i];
+    float age = uTime - q.z;
+    if (age < 0.0 || age > ${DROP_LIFE.toFixed(2)}) continue;
+    float rho = length(vec2(X - q.x, (Z - q.y)));
+    float front = 0.06 + 0.8 * age;            // the ring's radius, in the sea's plane (camera heights)
+    float k = rho - front;
+    // the leading crest and one following it, weaker
+    float pack = exp(-k * k / 0.006) + 0.55 * exp(-pow(k + 0.24, 2.0) / 0.005) * step(0.24, front);
+    float env = 1.3 * exp(-age * 0.95) * smoothstep(0.0, 0.1, age) / (1.0 + 0.5 * front);
+    r += q.w * env * pack * cos(k * 26.0);
+    // inside the ring the water lies flatter for a moment: fewer strokes, so the ring reads against it
+    calm += min(q.w, 1.0) * exp(-age * 1.4) * smoothstep(0.0, 0.08, age) * smoothstep(0.02, -0.12, k);
+  }
+  // near the horizon a ring would be finer than the rows: let it go there
+  float far = smoothstep(14.0, 46.0, d);
+  o = vec4(clamp(0.5 + 0.45 * r * far, 0.0, 1.0), clamp(calm * far, 0.0, 1.0), 0.0, 1.0);
+}`;
+
+// pass 2: the strokes
+const SEA = `${COMMON}
+uniform sampler2D uSky;  // the land's skyline, art px above the art's foot, per uSkyStep art px
+uniform float uSkyN;
+uniform float uSkyStep;
+uniform float uHasSky;
+uniform sampler2D uField;
+uniform float uRipples;  // 1 while the field texture holds ripples
+uniform float uRow0;
+uniform float uRowN;
+uniform float uFieldW;
+uniform vec4 uCalm;      // the words' box, CSS px (x0, y0, x1, y1); x1 < x0 for none
+uniform vec3 uPaper;
+out vec4 o;
+float sky(float xa){
+  if (uHasSky < 0.5) return -1.0;
+  float i = xa / uSkyStep;
+  if (i < 0.0 || i > uSkyN - 1.0) return 0.0;
+  int a = int(floor(i));
+  float s0 = texelFetch(uSky, ivec2(a, 0), 0).r;
+  float s1 = texelFetch(uSky, ivec2(min(a + 1, int(uSkyN) - 1), 0), 0).r;
+  return mix(s0, s1, fract(i));
+}
+// the ripples where a row passes x: (the field, the calm inside the rings)
+vec2 field(float x, float row){
+  if (uRipples < 0.5) return vec2(0.0);
+  float ry = (row - uRow0 + 0.5) / uRowN;
+  if (ry < 0.0 || ry > 1.0) return vec2(0.0);
+  vec4 t = texture(uField, vec2(clamp(x * 0.5 / uFieldW, 0.0, 1.0), ry));
+  return vec2((t.r - 0.5) / 0.45, t.g);
+}
+void main(){
+  vec2 px = vec2(gl_FragCoord.x, uSize.y * uDpr - gl_FragCoord.y) / uDpr; // CSS px from the canvas's top left
+  float d = (px.y - uHorizon) / uU;   // art px below the horizon
+  if (d <= 0.0) { o = vec4(0.0); return; }
+  float xa = (px.x - uSize.x * 0.5) / uU + uArtW * 0.5;   // art px across the art
+  float ya = (uSize.y - px.y) / uU;                       // art px above the canvas's foot (the art's)
+  float fade = 1.0;
+  if (uHasSky > 0.5) {
+    float s = max(max(sky(xa - 7.0), sky(xa)), sky(xa + 7.0));
+    if (ya < sky(xa) + 0.2) { o = vec4(0.0); return; }     // under the rock: the art's own ink shows
+    fade = smoothstep(1.0, 5.0, ya - s);                   // no stroke touches the rock
+  }
+  if (uCalm.z > uCalm.x) {
+    vec2 q = max(max(uCalm.xy - px, px - uCalm.zw), vec2(0.0));
+    fade *= mix(0.12, 1.0, smoothstep(2.0, 22.0, length(q * vec2(0.6, 1.6))));
+  }
+  float pxa = uU * uDpr;   // device px an art px
+  float v = rowV(d);
+  int n = int(floor(v));
+  float acc = 0.0;
+  for (int j = -1; j <= 1; j++){
+    int r = n + j;
+    if (r < 0) continue;
+    float dr = rowD(float(r) + 0.5);
+    float sp = max(SMIN, KROW * dr);
+    float dn = clamp(dr / SEA_D, 0.0, 1.25);
+    vec4 hr = hash4(r, 0);
+    vec2 F2 = field(px.x, float(r));
+    float R = F2.x;
+    // the row's line: its place, a little jitter, the ripples' lift
+    float disp = R * 0.38 * sp;
+    float lineD = dr + disp;
+    float width = (0.33 + 0.52 * dn) * (0.85 + 0.3 * hr.y);
+    if (abs(d - lineD) > 0.5 * sp + 1.0 + width) continue;
+    // a ripple's crest: the row's own line drawn along it, swelling where the crest is high, so a ring reads as the
+    // broken arcs an engraver draws round a dropped stone
+    float crest = smoothstep(0.25, 0.8, R);
+    if (crest > 0.0) {
+      float hw = 0.5 * width * (0.7 + 0.8 * crest) * pxa;
+      float dy = abs(d - lineD) * pxa;
+      acc = max(acc, max(0.0, min(dy + 0.5, hw) - max(dy - 0.5, -hw)) * (0.5 + 0.45 * crest));
+    }
+    float cell = (7.0 + 64.0 * dn) * (0.85 + 0.3 * hr.z);
+    float drift = (hr.x - 0.5) * (0.5 + 2.4 * dn);
+    float xr = xa + drift * uTime;
+    float c0 = floor(xr / cell);
+    // the swell: long low waves coming in, in the sea's plane, so their bands crowd toward the horizon; strokes stand
+    // on their faces and thin out in their troughs. Faded out where a band would be narrower than a few rows.
+    float Xs = (xa - uArtW * 0.5) / dr, Zs = FP / dr;
+    float sw = 0.5 + 0.5 * (0.62 * sin(Zs * 15.0 + Xs * 2.2 - uTime * 0.55 + hr.y * 0.6)
+                           + 0.38 * sin(Zs * 23.0 - Xs * 4.1 - uTime * 0.8 + 1.7));
+    float swAmp = smoothstep(18.0, 70.0, dr);
+    // the far rows thin out over the top 5 px, so the sea's edge is strokes, not a line
+    float p = mix(0.86, 0.46, sqrt(min(dn, 1.0))) * smoothstep(0.0, 5.0, dr) * mix(1.0, 0.25 + 1.05 * sw, swAmp)
+            * (1.0 - 0.75 * F2.y) * (1.0 - 0.9 * smoothstep(0.08, 0.4, -R));
+    for (int k = -1; k <= 1; k++){
+      float c = c0 + float(k);
+      vec4 h = hash4(r, int(c));
+      if (h.x > p) continue;
+      float cx = (c + 0.3 + 0.4 * h.y) * cell;
+      float breath = 0.5 + 0.5 * sin(uTime * (0.35 + 0.35 * h.w) + h.x * 40.0 + hr.w * 6.0);
+      float hl = cell * (0.2 + 0.24 * h.z) * (0.45 + 0.55 * breath) * (1.0 + 0.9 * max(R, 0.0)) * mix(1.0, 0.6 + 0.6 * sw, swAmp);
+      hl = min(hl, 0.62 * cell);
+      float sx = (xr - cx) / hl;
+      if (abs(sx) >= 1.0) continue;
+      float taper = pow(cos(1.5707963 * sx), 0.6);
+      float y = lineD + (h.y - 0.5) * 0.36 * sp + 0.12 * sp * sin(xr * 0.21 + h.z * 6.283);
+      float hw = 0.5 * width * taper * pxa;                // half the stroke's width, device px
+      float dy = abs(d - y) * pxa;
+      float cov = max(0.0, min(dy + 0.5, hw) - max(dy - 0.5, -hw));
+      acc = max(acc, cov * (0.58 + 0.34 * h.w));
+    }
+  }
+  acc *= fade;
+  o = vec4(uPaper * acc, acc);
+}`;
+
+function compile(gl: WebGL2RenderingContext, vs: string, fs: string) {
+  const prog = gl.createProgram()!;
+  for (const [type, src] of [
+    [gl.VERTEX_SHADER, vs],
+    [gl.FRAGMENT_SHADER, fs],
+  ] as const) {
+    const s = gl.createShader(type)!;
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) ?? 'shader');
+    gl.attachShader(prog, s);
+  }
+  gl.bindAttribLocation(prog, 0, 'p');
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog) ?? 'link');
+  const u = new Proxy({} as Record<string, WebGLUniformLocation | null>, {
+    get: (c, k: string) => (k in c ? c[k] : (c[k] = gl.getUniformLocation(prog, k))),
+  });
+  return { prog, u };
+}
+
+function paperRGB(el: Element) {
+  const probe = document.createElement('span');
+  probe.style.color = 'var(--print-paper, #fdfcfa)';
+  el.appendChild(probe);
+  const m = getComputedStyle(probe).color.match(/[\d.]+/g)?.map(Number) ?? [253, 252, 250];
+  probe.remove();
+  return [m[0] / 255, m[1] / 255, m[2] / 255];
+}
+
+/** Draw the sea in `canvas` (laid over its host by CSS). Returns a function that stops it and frees the GPU. */
+export function mountSea(canvas: HTMLCanvasElement, o: SeaOptions): () => void {
+  const fail = () => {
+    o.onState?.('failed');
+    return () => {};
+  };
+  const gl = canvas.getContext('webgl2', { premultipliedAlpha: true, antialias: false, alpha: true, depth: false, stencil: false, powerPreference: 'low-power' });
+  if (!gl) return fail();
+  let sea: ReturnType<typeof compile>, fieldP: ReturnType<typeof compile>;
+  try {
+    sea = compile(gl, VERT, SEA);
+    fieldP = compile(gl, VERT, FIELD);
+  } catch (e) {
+    console.warn('sea:', e);
+    return fail();
+  }
+  const quad = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+  const [artW, artH] = o.art.art_css;
+  const sky = o.mode === 'print' ? o.art.skyline_css : undefined;
+  const skyTex = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, skyTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, sky?.length || 1, 1, 0, gl.RED, gl.FLOAT, new Float32Array(sky?.length ? sky : [0]));
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+
+  // the ripples' field: a texture and its framebuffer, sized with the canvas
+  const fieldTex = gl.createTexture();
+  const fbo = gl.createFramebuffer();
+  let fieldW = 1;
+  let row0 = 0;
+  let rowN = 1;
+
+  const paper = paperRGB(canvas);
+  let w = 0;
+  let h = 0;
+  let dpr = 1;
+  let u = 1;
+  let horizon = 0;
+  const geom = () => {
+    const r = canvas.getBoundingClientRect();
+    w = r.width;
+    h = r.height;
+    dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
+    if (o.mode === 'print') {
+      u = h / artH;
+      horizon = h - o.art.horizon_from_bottom_css * u;
+    } else {
+      u = 1;
+      horizon = -(o.sliverD0 ?? SLIVER_D0);
+    }
+    canvas.width = Math.max(1, Math.round(w * dpr));
+    canvas.height = Math.max(1, Math.round(h * dpr));
+    // the rows the canvas shows
+    const dTop = Math.max(0.01, -horizon / u);
+    const dBot = (h - horizon) / u;
+    row0 = Math.max(0, Math.floor(rowV(dTop)) - 2);
+    rowN = Math.max(1, Math.ceil(rowV(dBot)) + 2 - row0);
+    fieldW = Math.max(1, Math.ceil(w / 2));
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, fieldTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, fieldW, rowN, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, fieldTex, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  };
+
+  // the drops: x and z in the sea's plane, the time they fell, their strength
+  const drops = new Float32Array(MAX_DROPS * 4);
+  let nDrops = 0;
+  let lastDropAt = -1e9;
+  const t0 = performance.now();
+  const now = () => (performance.now() - t0) / 1000;
+  const addDrop = (cx: number, cy: number, strength: number) => {
+    const d = (cy - horizon) / u;
+    if (d <= 1.5) return false;
+    const xa = (cx - w / 2) / u + artW / 2;
+    if (sky?.length) {
+      const i = Math.round(xa / (o.art.skyline_step_css ?? 2));
+      const s = i >= 0 && i < sky.length ? sky[i] : 0;
+      if ((h - cy) / u < s + 2) return false; // on the rock
+    }
+    const t = now();
+    // the oldest, or the first one gone
+    let slot = -1;
+    let oldest = Infinity;
+    for (let i = 0; i < MAX_DROPS; i++) {
+      const age = t - drops[i * 4 + 2];
+      if (i >= nDrops || age > DROP_LIFE) {
+        slot = i;
+        break;
+      }
+      if (drops[i * 4 + 2] < oldest) {
+        oldest = drops[i * 4 + 2];
+        slot = i;
+      }
+    }
+    drops.set([(cx - w / 2) / u / d, F / d, t, strength], slot * 4);
+    nDrops = Math.max(nDrops, slot + 1);
+    lastDropAt = t;
+    kick();
+    return true;
+  };
+
+  let running = false;
+  let inView = false;
+  let raf = 0;
+  let lastDraw = -1;
+  let drawn = false;
+  const still = () => o.still || matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const draw = (t: number) => {
+    const ripples = t - lastDropAt < DROP_LIFE + 0.1;
+    gl.disable(gl.BLEND);
+    if (ripples) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.viewport(0, 0, fieldW, rowN);
+      gl.useProgram(fieldP.prog);
+      const U = fieldP.u;
+      gl.uniform2f(U.uSize, w, h);
+      gl.uniform1f(U.uDpr, dpr);
+      gl.uniform1f(U.uU, u);
+      gl.uniform1f(U.uHorizon, horizon);
+      gl.uniform1f(U.uArtW, artW);
+      gl.uniform1f(U.uTime, t);
+      gl.uniform4fv(U.uDrops, drops);
+      gl.uniform1i(U.uNDrops, nDrops);
+      gl.uniform1f(U.uRow0, row0);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.useProgram(sea.prog);
+    const U = sea.u;
+    gl.uniform2f(U.uSize, w, h);
+    gl.uniform1f(U.uDpr, dpr);
+    gl.uniform1f(U.uU, u);
+    gl.uniform1f(U.uHorizon, horizon);
+    gl.uniform1f(U.uArtW, artW);
+    gl.uniform1f(U.uTime, t);
+    gl.uniform1i(U.uSky, 0);
+    gl.uniform1f(U.uSkyN, sky?.length || 1);
+    gl.uniform1f(U.uSkyStep, o.art.skyline_step_css ?? 2);
+    gl.uniform1f(U.uHasSky, sky?.length ? 1 : 0);
+    gl.uniform1i(U.uField, 1);
+    gl.uniform1f(U.uRipples, ripples ? 1 : 0);
+    gl.uniform1f(U.uRow0, row0);
+    gl.uniform1f(U.uRowN, rowN);
+    gl.uniform1f(U.uFieldW, fieldW);
+    const c = o.calm?.();
+    const cr = canvas.getBoundingClientRect();
+    if (c && c.width > 0) gl.uniform4f(U.uCalm, c.left - cr.left, c.top - cr.top, c.right - cr.left, c.bottom - cr.top);
+    else gl.uniform4f(U.uCalm, 0, 0, -1, 0);
+    gl.uniform3f(U.uPaper, paper[0], paper[1], paper[2]);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (!drawn) {
+      drawn = true;
+      o.onState?.('live');
+    }
+  };
+
+  const frame = () => {
+    raf = 0;
+    if (!running) return;
+    const t = now();
+    // the calm sea moves a few px a second: 30 frames a second carry it; ripples get every frame
+    if (t - lastDraw >= 1 / 31 || t - lastDropAt < DROP_LIFE + 0.1) {
+      lastDraw = t;
+      draw(t);
+    }
+    raf = requestAnimationFrame(frame);
+  };
+  function kick() {
+    if (running && !raf) raf = requestAnimationFrame(frame);
+  }
+  const update = () => {
+    const go = inView && !document.hidden && !still();
+    if (go && !running) {
+      running = true;
+      kick();
+    } else if (!go && running) {
+      running = false;
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
+    }
+    if (!go && inView && !drawn) draw(STILL_T);
+  };
+  const STILL_T = 40; // the still frame's moment: any calm one
+
+  geom();
+  const ro = new ResizeObserver(() => {
+    geom();
+    if (!running) draw(still() ? STILL_T : now());
+  });
+  ro.observe(canvas);
+  const io = new IntersectionObserver(
+    (es) => {
+      inView = es.some((e) => e.isIntersecting);
+      update();
+    },
+    { rootMargin: '120px 0px' },
+  );
+  io.observe(canvas);
+  const vis = () => update();
+  document.addEventListener('visibilitychange', vis);
+  const mq = matchMedia('(prefers-reduced-motion: reduce)');
+  const onMq = () => {
+    update();
+    if (!running) draw(STILL_T);
+  };
+  mq.addEventListener('change', onMq);
+
+  // the pointer: a ring wherever it passes (one every 26 CSS px of travel), a bigger one where it presses
+  let px0 = NaN;
+  let py0 = NaN;
+  let pt0 = 0;
+  const local = (e: PointerEvent) => {
+    const r = canvas.getBoundingClientRect();
+    return [e.clientX - r.left, e.clientY - r.top, r.width, r.height] as const;
+  };
+  const onMove = (e: PointerEvent) => {
+    if (still()) return;
+    const [x, y, rw, rh] = local(e);
+    if (x < 0 || y < 0 || x > rw || y > rh) {
+      px0 = NaN;
+      return;
+    }
+    const tt = performance.now();
+    const dist = Math.hypot(x - px0, y - py0);
+    if (!(dist >= 26)) {
+      if (Number.isNaN(px0)) [px0, py0, pt0] = [x, y, tt];
+      return;
+    }
+    const speed = dist / Math.max(8, tt - pt0); // CSS px a ms
+    if (addDrop(x, y, Math.min(1.1, 0.7 + speed * 0.4))) [px0, py0, pt0] = [x, y, tt];
+  };
+  const onDown = (e: PointerEvent) => {
+    if (still()) return;
+    const [x, y] = local(e);
+    addDrop(x, y, 1.7);
+  };
+  const onLeave = () => {
+    px0 = NaN;
+  };
+  // for the checks (tools/page-checks/footer-sea.mjs): the sea's state, read from the page
+  (canvas as HTMLCanvasElement & { seaState?: () => object }).seaState = () => ({
+    running,
+    inView,
+    drawn,
+    drops: nDrops,
+    sinceDrop: +(now() - lastDropAt).toFixed(2),
+    rows: [row0, rowN],
+    size: [canvas.width, canvas.height],
+    field: (() => {
+      const px = new Uint8Array(fieldW * rowN * 4);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.readPixels(0, 0, fieldW, rowN, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      let lo = 255, hi = 0;
+      for (let i = 0; i < px.length; i += 4) { lo = Math.min(lo, px[i]); hi = Math.max(hi, px[i]); }
+      return [lo, hi, gl.checkFramebufferStatus(gl.FRAMEBUFFER), gl.getError()];
+    })(),
+  });
+  o.pointerHost.addEventListener('pointermove', onMove, { passive: true });
+  o.pointerHost.addEventListener('pointerdown', onDown, { passive: true });
+  o.pointerHost.addEventListener('pointerleave', onLeave, { passive: true });
+
+  const lost = (e: Event) => {
+    e.preventDefault();
+    running = false;
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0;
+  };
+  canvas.addEventListener('webglcontextlost', lost);
+
+  return () => {
+    running = false;
+    if (raf) cancelAnimationFrame(raf);
+    ro.disconnect();
+    io.disconnect();
+    document.removeEventListener('visibilitychange', vis);
+    mq.removeEventListener('change', onMq);
+    o.pointerHost.removeEventListener('pointermove', onMove);
+    o.pointerHost.removeEventListener('pointerdown', onDown);
+    o.pointerHost.removeEventListener('pointerleave', onLeave);
+    canvas.removeEventListener('webglcontextlost', lost);
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+  };
+}
+
+/** for the checks: the rows' mapping (art px below the horizon <-> row) */
+export const seaRows = { rowD, rowV };
