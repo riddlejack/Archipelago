@@ -4,7 +4,7 @@
 // grass and leaf colours measured on his photographs (light.ts, GRASS and LEAF), and their sun side and shade come
 // from the light.
 import * as THREE from 'three/webgpu';
-import { attribute, cameraPosition, clamp, dot, exp, float, Fn, fwidth, If, length, max, min, mix, positionLocal, positionWorld, smoothstep, sqrt, texture, vec2, vec3, vec4 } from 'three/tsl';
+import { abs, attribute, cameraPosition, clamp, dot, exp, float, floor, Fn, fract, fwidth, hash, If, length, max, min, mix, positionLocal, positionWorld, select, smoothstep, sqrt, texture, vec2, vec3, vec4 } from 'three/tsl';
 import { loadTexture } from '../textures';
 import { BASE, drawnSurface, INLAY_BLEND, INLAY_STEP, MESH_STEP, meshStep, type Cut, type FineTopology, type Inlay } from './cut';
 import { planedSection } from './cut-faces';
@@ -600,11 +600,90 @@ function rockSkin(env: Env, tex: Awaited<ReturnType<typeof loadShared>>, g: { p:
   return cliffK.mul(wideK);
 }
 
+/** THE STREETS' MATERIALS (his E3): the kind's share (cut.ts PAVING_KIND: 0 setts, 1 slabs, 2 asphalt, 3 gravel, 4 earth;
+ *  between two samples of different kinds the kinds between them in that order, over a metre at most) */
+const kindShare = (kind: any, k: number) => max(float(1).sub(abs(kind.sub(k))), 0.0);
+
+/** THE STREETS' MATERIALS: the paved ground beside a street (a house's forecourt, a drive) this much lighter than the
+ *  street's own paving */
+const APRON_LIGHT = 1.22;
+
+/** A per-cell number in [0, 1) for integer cell coordinates (world cells; any sign) */
+const cellHash = (c: any) => hash(floor(hash(c.x.add(40000)).mul(1e6)).add(c.y.add(40000)));
+
+/** The streets' paving by kind (THE STREETS' MATERIALS): asphalt dark and smooth, aged in patches, about half the old
+ *  yard's luminance (his "bland patches of gravel" were the road barely darker than the gravel round it); granite
+ *  setts, each its own stone in a mortar joint (a jittered cell pattern, so it needs no direction); stone slabs in
+ *  staggered courses (the stairs' treads and the old town's footways); fine gravel (the old yard's set, now only where
+ *  the way is gravel); earth. The patterns fade to their mean where a stone is under a few pixels. */
+function paving(env: Env, p: any, kind: any, closeV: any, gated: (w: any, read: () => any, neutral: any) => any) {
+  const none = vec3(0, 0, 0);
+  const blot = env.n(p.xz.mul(0.13).add(7.7));
+  const asphalt = gated(kindShare(kind, 2).greaterThan(0), () =>
+    mix(srgb(0x5b5c5a), srgb(0x71706b), smoothstep(0.3, 0.75, blot.r)).mul(mix(0.94, 1.05, blot.g)), none);
+  const setts = gated(kindShare(kind, 0).greaterThan(0), () => {
+    const S = 0.13;
+    const q = p.xz.div(S);
+    const base = floor(q);
+    const d1 = float(9).toVar(), d2 = float(9).toVar(), id = float(0).toVar();
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+      const c = base.add(vec2(dx, dz));
+      const h = cellHash(c);
+      const j = vec2(fract(h.mul(13.7)), fract(h.mul(71.3))).mul(0.5).add(0.25);
+      const d = length(c.add(j).sub(q));
+      id.assign(select(d.lessThan(d1), h, id));
+      d2.assign(min(d2, max(d1, d)));
+      d1.assign(min(d1, d));
+    }
+    const fw = max(fwidth(q.x), fwidth(q.y));
+    const sharp = float(1).sub(smoothstep(0.18, 0.5, fw));
+    const joint = smoothstep(0.03, 0.12, d2.sub(d1));
+    const stone = mix(srgb(0x88857e), srgb(0xa6a196), id).mul(mix(0.96, 1.03, blot.b));
+    const mean = mix(srgb(0x88857e), srgb(0xa6a196), 0.5).mul(0.93);
+    return mix(mean, mix(srgb(0x67645d), stone, joint), sharp);
+  }, none);
+  const slabs = gated(kindShare(kind, 1).greaterThan(0), () => {
+    const v = p.z.div(0.42), row = floor(v);
+    const u = p.x.div(0.62).add(row.mul(0.5)), col = floor(u);
+    const ju = min(fract(u), float(1).sub(fract(u))).mul(0.62), jv = min(fract(v), float(1).sub(fract(v))).mul(0.42);
+    const fw = max(fwidth(u), fwidth(v));
+    const sharp = float(1).sub(smoothstep(0.08, 0.25, fw));
+    const joint = smoothstep(0.006, 0.02, min(ju, jv));
+    const tone = cellHash(vec2(col, row));
+    const stone = mix(srgb(0x99948a), srgb(0xb2ac9f), tone).mul(mix(0.95, 1.03, blot.b));
+    const mean = mix(srgb(0x99948a), srgb(0xb2ac9f), 0.5).mul(0.96);
+    return mix(mean, mix(srgb(0x726e66), stone, joint), sharp);
+  }, none);
+  const gravel = gated(kindShare(kind, 3).greaterThan(0), () => {
+    const grit = env.n(p.xz.mul(3.1)).b;
+    return mix(srgb(0x8f8a7c), srgb(0xb3ac9c), grit).mul(mix(0.85, 1.0, blot.r));
+  }, none);
+  const earth = gated(kindShare(kind, 4).greaterThan(0), () => mix(srgb(0x6c5f4c), srgb(0x857562), env.n(p.xz.mul(2.2)).g).mul(mix(0.88, 1.04, blot.r)), none);
+  void closeV;
+  return setts.mul(kindShare(kind, 0)).add(slabs.mul(kindShare(kind, 1))).add(asphalt.mul(kindShare(kind, 2)))
+    .add(gravel.mul(kindShare(kind, 3))).add(earth.mul(kindShare(kind, 4)));
+}
+
+/** The paving's detail up close (THE STREETS' MATERIALS): asphalt's fine grain, the gravel's and earth's stones, the
+ *  slabs' and setts' own stone a little; never the meadow's blades (the old road read them) */
+function pavingDetail(env: Env, tex: Awaited<ReturnType<typeof loadShared>>, p: any, kind: any, closeV: any) {
+  const grain = mix(0.9, 1.06, env.n(p.xz.mul(2.3)).r);
+  const stones = tex.cobble(p.xz);
+  const loose = kindShare(kind, 3).add(kindShare(kind, 4).mul(0.6));
+  const hard = kindShare(kind, 0).add(kindShare(kind, 1)).mul(0.25);
+  const d = mix(float(1), grain, kindShare(kind, 2).mul(0.6)).mul(mix(float(1), stones, loose.mul(0.8).add(hard)));
+  return mix(float(1), d, closeV);
+}
+
 /** The ground's material: the cut's rasters, and inside the inlay (`inl`) its own, eased in from its edge. */
 async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof loadShared>>, inl: Inlay | null, lean = true) {
   // the town's own ground (cut.ts, fabric.png in the inlay's light texture's blue): 0 outside the town
   let fab: any = float(0);
   let roadSd: any = null, roadSdK: any = null;
+  // THE STREETS' MATERIALS (cut.ts materialOn, his E3): the surface texture's B the paving's kind, A the paved ground
+  // beside the streets (the aprons between a house and its street, the drives, the squares) as a signed distance
+  let surfTex: any = null;
+  const PAVE = !!inl?.paving;
   const p = positionWorld;
   const uvS = env.slabUv(p.xz);
   // the ground's facing, from the survey at its own resolution (the mesh under it is coarser)
@@ -620,7 +699,8 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
     fab = lit.b.mul(k);
     // the streets' signed distance (cut.ts surface, G; THE BANKS), and how much of the inlay's say it has here
     if (inl.surface) {
-      roadSd = texture(inl.surface, uvI).g;
+      surfTex = texture(inl.surface, uvI);
+      roadSd = surfTex.g;
       roadSdK = k;
     }
   }
@@ -679,6 +759,11 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   // (nor a road down a bank: the survey's road raster is the OSM line at its width, and where the lane runs along the
   // top of a bank (Gosaumühlstraße over his stair) it ran 3 to 5 m down the bank's face as a grey slope)
   let roadK = pin(smoothstep(0.72, 0.92, paved).mul(float(1).sub(steepAll.mul(bank))));
+  // (the surface texture read once: the streets' distance, and with the materials their kind and the paved ground's)
+  const surf = surfTex ? pin(surfTex) : null;
+  if (surf) roadSd = surf.g;
+  // (the paved ground beside a street that is not the street: a little lighter, so the street reads as one)
+  let apronOnly: any = float(0);
   if (roadSd) {
     // THE BANKS: in the village each street at its own width with a crisp edge (its signed distance read between the
     // samples is exact to a few centimetres, where the raster's 1 m edge was a metre's grey blur), and never down a
@@ -691,7 +776,17 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
     // a metre of blur, a metre or more past the street's own edge each side, and with the road at its own width that
     // excess was left as the yard's gravel, ending in the raster's metre of blur, the lane's soft house side over his
     // stair. Beside a street the yard is what the raster holds over its road's profile there; ?laneyard=old for before.)
-    if (LANE_YARD && inl?.surface) {
+    if (PAVE && surf) {
+      // THE STREETS' MATERIALS: no gravel yard round every house (the gravel sea of his E3); the paved ground is the
+      // street, the apron between a house and its street, the drives and the squares, each its own crisp edge, and
+      // the rest of a house's ground is its garden
+      const psd = pin(surf.a);
+      const paa = max(fwidth(psd).mul(0.75), float(0.02));
+      const apron = float(1).sub(smoothstep(paa.negate(), paa, psd)).mul(float(1).sub(steepAll.mul(bank).mul(0.5)));
+      yardAmt = pin(yardAmt.mul(float(1).sub(roadSdK)));
+      apronOnly = pin(apron.mul(roadSdK).mul(float(1).sub(roadK)));
+      roadK = pin(max(roadK, apron.mul(roadSdK)));
+    } else if (LANE_YARD && inl?.surface) {
       // Within the excess the yard is the one just past it (the paving round the houses, at most 150/255: a raster
       // road there reads as no more), found a metre past the excess along the street's distance; past the excess the
       // raster's own. So a square paved to its street keeps its paving, and a garden its grass, to the street's edge.
@@ -750,7 +845,7 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   // where the new growth has not come yet (GREENUP); old snow lying in the hollows of the high ground (drawn: by
   // height and slope, not surveyed). Its sun side and shade are the light's, as the forest's (below).
   const blot = layer(grassShare.greaterThan(0).or(shadeUnder.greaterThan(0)), () => env.n(p.xz.mul(0.083).add(5.1)), vec4(0, 0, 0, 0));
-  const tuft = layer(grassShare.greaterThan(0).or(roadK.greaterThan(0)), () => env.n(p.xz.mul(0.9)).a, 0);
+  const tuft = layer(PAVE ? grassShare.greaterThan(0) : grassShare.greaterThan(0).or(roadK.greaterThan(0)), () => env.n(p.xz.mul(0.9)).a, 0);
   const v3 = (c: readonly number[]) => vec3(c[0], c[1], c[2]);
   const meadow = layer(grassShare.greaterThan(0), () => {
     const field = texture(fieldTile(), vec2(p.x.mul(0.9205).sub(p.z.mul(0.3907)), p.x.mul(0.3907).add(p.z.mul(0.9205))).div(FIELD_M));
@@ -764,7 +859,10 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   }, none);
   const grass = mix(meadow, vec3(0.86, 0.9, 0.94), snow);
   const floor = srgb(0x3a4424); // under the trees
-  const road = mix(srgb(0x7d7a73), srgb(0x979389), tuft);
+  // the streets: one grey (as before, and outside the inlay), or with THE STREETS' MATERIALS each its own (paving below)
+  const kindK = PAVE && surf ? pin(surf.b) : null;
+  const road = kindK ? layer(roadK.greaterThan(0), () => paving(env, p, kindK, closeV, gated).mul(mix(float(1), float(APRON_LIGHT), apronOnly)), none)
+    : mix(srgb(0x7d7a73), srgb(0x979389), tuft);
   const yard = layer(yardAmt.greaterThan(0), () => {
     const patch = wide.g.mul(0.4).add(env.n(p.xz.mul(0.05).add(3.7)).r.mul(0.6));
     const grit = env.n(p.xz.mul(3.1)).b;
@@ -832,10 +930,13 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
         return flatRead;
       }
     : () => tex.grass(p.xz);
-  const grassD = gated(closeV.greaterThan(0).and(rockAmt.lessThan(1)).and(yardAmt.lessThan(1)), () => mix(float(1), grassAt(), closeV.mul(0.7)), 1);
+  const grassD = gated(closeV.greaterThan(0).and(rockAmt.lessThan(1)).and(yardAmt.lessThan(1)).and(kindK ? roadK.lessThan(1) : true), () => mix(float(1), grassAt(), closeV.mul(0.7)), 1);
   const yardD = gated(closeV.greaterThan(0).and(yardAmt.greaterThan(0)), () => mix(float(1), tex.cobble(p.xz), closeV.mul(0.8)), 1);
   const wallD = gated(closeV.greaterThan(0).and(wallK.greaterThan(0)), () => mix(float(1), tex.cobble(p.zy).mul(tri.x).add(tex.cobble(p.xy).mul(tri.z)).add(tri.y), closeV.mul(0.85)), 1);
-  const detail = mix(mix(mix(grassD, rockD, rockAmt), yardD, yardAmt), wallD, wallK);
+  // (with the streets' materials a street's detail is its own paving's, no longer the meadow's blades)
+  const pavedD = kindK ? gated(closeV.greaterThan(0).and(roadK.greaterThan(0)), () => pavingDetail(env, tex, p, kindK, closeV), 1) : null;
+  const detail = pavedD ? mix(mix(mix(mix(grassD, rockD, rockAmt), yardD, yardAmt), pavedD, roadK), wallD, wallK)
+    : mix(mix(mix(grassD, rockD, rockAmt), yardD, yardAmt), wallD, wallK);
   const snowK = pin(snow.mul(float(1).sub(rockAmt)));
   const snowD = layer(snowK.greaterThan(0), () => tex.snow(p.xz), 0);
   const surface = mix(land.mul(mix(detail, snowD, snowK)), bed, under);

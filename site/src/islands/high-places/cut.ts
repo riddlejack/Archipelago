@@ -36,6 +36,14 @@ export const INLAY_STEP = 2;
  *  of the 55,500 dry quads are refined (+about 30 k triangles). `?banks=0`: every quad at 2 m, split as before. */
 export const REFINE_M = 0.2;
 export const banksOn = (q: URLSearchParams) => q.get('banks') !== '0';
+/** THE STREETS' MATERIALS (November 7, his E3: "these streets aren't real streets. They're just kind of bland patches
+ *  of gravel"): material.png beside roads.png (pipeline/island_high_places_streets.py), R its code (1 asphalt, 2 setts,
+ *  3 slabs, 4 fine gravel, 5 earth, 6 stairs), G the paved ground beside the streets as a signed distance. Into the
+ *  surface texture's B as an ordered kind (PAVING_KIND: neighbours in the order blend into each other between the
+ *  samples) and A. `?material=0`: one grey for every street, the gravel yard round every house, as before. */
+export const materialOn = (q: URLSearchParams) => q.get('material') !== '0';
+/** material.png's code to the kind the ground draws: 0 setts, 1 stone slabs (and stairs), 2 asphalt, 3 gravel, 4 earth */
+export const PAVING_KIND = [2, 2, 0, 1, 3, 4, 1, 2, 2];
 
 /** The inlay's drawn surface where the banks are on: its 1 m vertex heights (eased into the cut's at its edge), and
  *  per 2 m quad whether it is drawn at 1 m and which diagonal splits it. */
@@ -197,6 +205,9 @@ export interface Inlay {
    *  is baked). Null under `?banks=0`. Read by the ground (the streets' crisp edge) and the houses' walls (the ground
    *  along them). */
   surface: THREE.DataTexture | null;
+  /** the surface texture's B and A carry the streets' materials (THE STREETS' MATERIALS above): B the kind
+   *  (PAVING_KIND), A the paved ground beside the streets' signed distance (metres, negative on it) */
+  paving: boolean;
 }
 
 /** The cut an address asks for (`?cut=`) when it names one, else `fallback`, else the default (`village`). */
@@ -427,16 +438,23 @@ export async function loadCut(name: CutName, q = new URLSearchParams(location.se
       : drawnSurface(gw, gh, x0, z0, f.W, f.D, (i, j) => y[j * gw + i]);
     // the surface texture: the drawn heights and the streets' signed distance (roads.png: 128 on the edge, 25 a metre)
     let surface: THREE.DataTexture | null = null;
+    let paving = false;
     if (fine) {
-      const roadsBaked = (f.doc as { layers?: Record<string, string> }).layers?.['roads.png'];
-      const roads = roadsBaked ? await pixels(`${dir}/${ind.dir}/roads.png`).catch(() => null) : null;
+      const layers = (f.doc as { layers?: Record<string, string> }).layers;
+      const [roads, mat] = await Promise.all([
+        layers?.['roads.png'] ? pixels(`${dir}/${ind.dir}/roads.png`).catch(() => null) : null,
+        layers?.['material.png'] && materialOn(q) ? pixels(`${dir}/${ind.dir}/material.png`).catch(() => null) : null,
+      ]);
+      paving = !!mat;
       const px = new Uint16Array(f.w * f.h * 4);
       const half = THREE.DataUtils.toHalfFloat;
+      const kinds = PAVING_KIND.map((k) => half(k));
+      const h1 = half(1);
       for (let o = 0; o < f.w * f.h; o++) {
         px[o * 4] = half(all[o]);
         px[o * 4 + 1] = half(roads ? (roads.data[o * 4] - 128) / 25 : 99);
-        px[o * 4 + 2] = 0;
-        px[o * 4 + 3] = half(1);
+        px[o * 4 + 2] = mat ? kinds[Math.min(mat.data[o * 4], 8)] : 0;
+        px[o * 4 + 3] = mat ? half((mat.data[o * 4 + 1] - 128) / 25) : h1;
       }
       surface = new THREE.DataTexture(px, f.w, f.h, THREE.RGBAFormat, THREE.HalfFloatType);
       surface.colorSpace = THREE.NoColorSpace;
@@ -451,6 +469,7 @@ export async function loadCut(name: CutName, q = new URLSearchParams(location.se
       fineAt: (x, z) => f.bilinear(x - x0, z - z0),
       drawn: { gw, gh, y, at, fine },
       surface,
+      paving,
     };
   }
   const heightAt = (x: number, z: number) => {
