@@ -730,6 +730,8 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
         ctx, vantage: places.vantage, lamp: places.lamp, lampGlow: lh.lamp, dusk: meta.sun.formentorDusk, upBearing: up,
         sand: sandUniforms, plumes: plumes?.plumeUniforms ?? null, ...(toBackdrop ? { standInSea: { toBackdrop } } : {}),
         dome: domed ? { env: ENV, haze: hazeDay } : null,
+        // THE TRAIL CAR (life.ts; Jack's review of November 7): its lamps draw the long exposure (`?trail=old`: as before)
+        trailCar: life?.trail ?? null,
         roads: road?.trails ?? (meta.roads ?? []).filter((r) => r.measured).map((r) => r.points.map(([xs, zs, y]) => {
           const [wx, wz] = toWorld(xs, zs);
           return [wx, y, wz] as [number, number, number];
