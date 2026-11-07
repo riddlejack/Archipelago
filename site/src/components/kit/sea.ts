@@ -483,7 +483,9 @@ export function mountSea(canvas: HTMLCanvasElement, o: SeaOptions): () => void {
   function kick() {
     if (running && !raf) raf = requestAnimationFrame(frame);
   }
+  let dead = false;
   const update = () => {
+    if (dead) return;
     const go = inView && !document.hidden && !still();
     if (go && !running) {
       running = true;
@@ -498,11 +500,26 @@ export function mountSea(canvas: HTMLCanvasElement, o: SeaOptions): () => void {
   const STILL_T = 40; // the still frame's moment: any calm one
 
   geom();
-  const ro = new ResizeObserver(() => {
+  // a new size clears the canvas: draw again at once, so no frame shows it empty
+  const redraw = () => {
+    if (dead) return;
     geom();
-    if (!running) draw(still() ? STILL_T : now());
-  });
+    draw(still() ? STILL_T : now());
+  };
+  const ro = new ResizeObserver(redraw);
   ro.observe(canvas);
+  // the window moved between his laptop (2x) and the Dell (1x): the same CSS size, a new device pixel ratio
+  let dprMq: MediaQueryList | null = null;
+  const watchDpr = () => {
+    dprMq?.removeEventListener('change', onDpr);
+    dprMq = matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+    dprMq.addEventListener('change', onDpr);
+  };
+  function onDpr() {
+    redraw();
+    watchDpr();
+  }
+  watchDpr();
   const io = new IntersectionObserver(
     (es) => {
       inView = es.some((e) => e.isIntersecting);
@@ -608,11 +625,14 @@ export function mountSea(canvas: HTMLCanvasElement, o: SeaOptions): () => void {
   o.pointerHost.addEventListener('pointerdown', onDown, { passive: true });
   o.pointerHost.addEventListener('pointerleave', onLeave, { passive: true });
 
+  // the GPU let the canvas go: stop, and let the footer draw its plain horizon instead
   const lost = (e: Event) => {
     e.preventDefault();
+    dead = true;
     running = false;
     if (raf) cancelAnimationFrame(raf);
     raf = 0;
+    o.onState?.('failed');
   };
   canvas.addEventListener('webglcontextlost', lost);
 
@@ -623,6 +643,7 @@ export function mountSea(canvas: HTMLCanvasElement, o: SeaOptions): () => void {
     io.disconnect();
     document.removeEventListener('visibilitychange', vis);
     mq.removeEventListener('change', onMq);
+    dprMq?.removeEventListener('change', onDpr);
     o.pointerHost.removeEventListener('pointermove', onMove);
     o.pointerHost.removeEventListener('pointerdown', onDown);
     o.pointerHost.removeEventListener('pointerleave', onLeave);
