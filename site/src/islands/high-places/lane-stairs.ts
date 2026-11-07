@@ -16,6 +16,7 @@ import { edgeMaterial, PART } from './boathouses-material';
 import { DEV_TOOLS } from '../../lib/devtools';
 import type { Cut } from './cut';
 import type { Env } from './light';
+import { WAYS as SUMMIT_WAYS } from './summit-plan';
 
 /** [east, north, bearing, half length, left, right, top, riser]: a tread where riser > 0, else a landing's slab */
 type El = [number, number, number, number, number, number, number, number];
@@ -43,6 +44,12 @@ export async function createLaneStairs(cut: Cut, env: Env, q: URLSearchParams): 
   const res = await fetch(`${inl.dir}/stairs.json`).catch(() => null);
   if (!res?.ok) return null;
   const doc = (await res.json()) as Doc;
+  // (THE SUMMIT'S OWN, November 7, the proxy's walk: "stair walls by the top station are loose block chunks on gravel":
+  // the place at the top builds its paths and its steps itself, timber-edged on its kept ground (summit-ground.ts
+  // buildSteps), and these stone flights stood over them. Its ways are left to it while it is drawn; `?summitstairs=1`
+  // builds them here too, as before.)
+  const summitOwn = q.get('summitstairs') !== '1' && q.get('summit') !== 'off' && q.get('summit') !== '0' && q.get('summitground') !== '0' && q.get('summitground') !== 'off'
+    ? new Set(SUMMIT_WAYS.map((w) => w[0])) : new Set<number>();
   const k = new Kit(cut);
   k.habit = [0.45, 99, 0.37];
   // (a tread's top plain stone, its riser and cheeks coursed; concrete plain; an earth step's tread the path's own
@@ -75,6 +82,7 @@ export async function createLaneStairs(cut: Cut, env: Env, q: URLSearchParams): 
   const pieces: { id: string; name: string; start: number; count: number }[] = [];
   const stats = { stairs: 0, treads: 0, landings: 0, trimmed: 0, eaten: 0, walls: 0, wallM: 0, railM: 0, posts: 0 };
   for (const st of doc.stairs) {
+    if (summitOwn.has(st.osm)) continue;
     const sty = STYLE[st.style] ?? STYLE.stone;
     const earth = st.style === 'earth';
     stats.stairs++;

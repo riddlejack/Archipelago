@@ -58,6 +58,16 @@ RAIL_SKIP = ("Gosaumühlstraße",)
 RAIL_TOP_M = 250.0
 #: the town's lanes (the roads, the forest's tracks and the paths up the wall have no railing of this kind)
 RAIL_CLASSES = ("residential", "living_street", "pedestrian", "service", "footway", "unclassified", "steps", "path")
+#: the place at the top of the Salzbergbahn builds its own paths and steps (summit-ground.ts buildSteps, timber-edged on
+#: its kept ground): its ways (summit-plan.ts WAYS, written by island_high_places_summit.py) get no stone flight here,
+#: nor the ground fitted to one (the proxy's walk of November 7: "loose block chunks on gravel" by the top station)
+def _summit_ways():
+    import re
+    from pathlib import Path
+    f = Path(__file__).resolve().parent.parent / "site/src/islands/high-places/summit-plan.ts"
+    return {int(m) for m in re.findall(r"^\s*\[(\d+), '", f.read_text(), re.M)} if f.exists() else set()
+
+
 #: his water stair and where-I-stood spot (streets.SPOT, map east, north): nothing built or moved within SPOT_M
 SPOT = (59.34, 264.09)
 SPOT_M = 25.0
@@ -285,8 +295,9 @@ def stairs(s, ways, info, owner, street, ground, wgt, d_house, lw):
     """Every stair the levelling made, as runs of elements on its own profile: a list of dicts."""
     h, w = s.h, s.w
     out = []
+    summit = _summit_ways()
     for i, v in sorted(info.items()):
-        if v.get("kind") != "stair" or "z" not in v or _ramp(ways[i]):
+        if v.get("kind") != "stair" or "z" not in v or _ramp(ways[i]) or ways[i]["id"] in summit:
             continue
         wy = ways[i]
         pts, u, z = v["pts"], v["u"], v["z"]
