@@ -121,8 +121,11 @@ function planAtSlope(p: number): number {
 }
 
 /** The stair: its nosings this far under the rail's top, from plan metre STAIR.s0 to s1, its middle this far left
- *  of the west track, this wide. */
-const STAIR = { drop: 0.55, s0: 18, s1: 447, off: 1.56, width: 1.05, rise: 0.2 };
+ *  of the west track, this wide. It climbs to the top station's front (bergstation.ts ST.s0 449.6, the portal and the
+ *  west pier): it stopped at 447, in the grass short of the station (the proxy's walk of Nov 7, 14:30);
+ *  `?funistair=old` as before. */
+const FUNI_STAIR_OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('funistair') === 'old';
+const STAIR = { drop: 0.55, s0: 18, s1: FUNI_STAIR_OLD ? 447 : 449.5, off: 1.56, width: 1.05, rise: 0.2 };
 /** The cars' stops, metres of rope: the bottom one inside the valley hall; the top one so the two meet at the loop. */
 const LOOP_MID = slopeAt((LOOP.s0 + LOOP.s1) / 2);
 const STOP = { bottom: 6.0, top: 2 * LOOP_MID - 6.0 };
