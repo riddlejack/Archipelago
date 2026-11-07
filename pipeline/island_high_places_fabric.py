@@ -186,6 +186,9 @@ def bake(public: Path, log=print):
     fitted = ground
     if street_mesh.MESH:
         fitted, _ = street_mesh.bake(shape, st, ground)
+        # (and the funicular's deck out of the mountain: the ground cut under it, its corridor drawn at 1 m)
+        fitted, rl = street_mesh.funicular_cut(shape, fitted)
+        meta["refine_lines"] = [rl]
         enc(ground).tofile(d / "heights-seated.bin")
     enc(fitted).tofile(d / "heights.bin")
     enc(plain).tofile(d / "heights-plain.bin")

@@ -529,3 +529,72 @@ def bake(s, st, ground):
         "pipeline/island_high_places_street_mesh.py); heights.bin's ground is fitted under it, heights-seated.bin "
         "is the ground before")
     return G, {"area": area, "vertices": len(V), "triangles": len(I)}
+
+
+# ---- THE FUNICULAR'S CUT (his morning review M14: "the [funicular] is still in the mountain a little bit in certain
+# spots"). The Salzbergbahn's profile (pipeline/island_high_places_funicular.py, funicular.ts RAIL) is held no more than
+# 0.3 m under the bare ground, and on the rock above the high trestle its rails run on the rock in a shallow cut; the
+# 1 m ground there, drawn in 2 m triangles, stood over its girders and its stair in places. The ground in its corridor
+# is cut to FUNI_UNDER_M under the girders' underside (railAt - 0.97: funicular.ts), its sides falling to the survey over
+# FUNI_SIDE_M, and the island draws the corridor's quads at 1 m (heights.json `refine_lines`).
+FUNI_UNDER_M = 0.12
+FUNI_SIDE_M = 1.2
+#: the corridor across the axis (metres east of the way up): the stair's west edge to the east rail's girder, and the
+#: loop's tracks; plus a hand each side
+FUNI_C = (-2.25, 0.95)
+
+
+def _funicular_table():
+    import re
+    from pathlib import Path
+    f = Path(__file__).resolve().parent.parent / "site/src/islands/high-places/funicular.ts"
+    t = f.read_text()
+    line = {k: float(v) for k, v in re.findall(r"(\w+): (-?[\d.]+)", re.search(r"export const LINE = \{([^}]*)\}", t).group(1))}
+    loop = {k: float(v) for k, v in re.findall(r"(\w+): (-?[\d.]+)", re.search(r"export const LOOP = \{([^}]*)\}", t).group(1))}
+    rail = np.array([float(v) for v in re.search(r"const RAIL = \[([^\]]*)\]", t).group(1).replace("\n", " ").split(",") if v.strip()])
+    return line, loop, rail
+
+
+def funicular_cut(s, G):
+    """The ground cut under the funicular's deck (THE FUNICULAR'S CUT); returns (G, refine line [e0, n0, e1, n1, half])."""
+    line, loop, rail = _funicular_table()
+    b = math.radians(line["bearing"])
+    UA, UR = np.array([math.sin(b), math.cos(b)]), np.array([math.cos(b), -math.sin(b)])
+    step = line["plan"] / (len(rail) - 1)
+    def rail_at(sv):
+        return np.interp(sv / step, np.arange(len(rail)), rail)
+    def loop_off(sv):
+        def sm(t):
+            u = np.clip(t, 0, 1)
+            return u * u * (3 - 2 * u)
+        inside = (sv > loop["s0"]) & (sv < loop["s1"])
+        return np.where(inside, loop["half"] * np.minimum(sm((sv - loop["s0"]) / loop["turn"]), sm((loop["s1"] - sv) / loop["turn"])), 0.0)
+    # every lattice point near the line
+    E = s.e0 + np.arange(s.h)[:, None] * s.cell
+    N = s.n0 + np.arange(s.w)[None, :] * s.cell
+    r0 = int(max(0, math.floor((min(line["e"], line["e"] + UA[0] * line["plan"]) - 15 - s.e0) / s.cell)))
+    r1 = int(min(s.h, math.ceil((max(line["e"], line["e"] + UA[0] * line["plan"]) + 15 - s.e0) / s.cell)))
+    c0 = int(max(0, math.floor((min(line["n"], line["n"] + UA[1] * line["plan"]) - 15 - s.n0) / s.cell)))
+    c1 = int(min(s.w, math.ceil((max(line["n"], line["n"] + UA[1] * line["plan"]) + 15 - s.n0) / s.cell)))
+    e = np.broadcast_to(E[r0:r1], (r1 - r0, c1 - c0))
+    n = np.broadcast_to(N[:, c0:c1], (r1 - r0, c1 - c0))
+    de, dn = e - line["e"], n - line["n"]
+    sv = de * UA[0] + dn * UA[1]
+    cv = de * UR[0] + dn * UR[1]
+    # (the stations' own ends left to their builders: the valley station's floor and the top station's plaza)
+    on = (sv > 20) & (sv < line["plan"] - 22)
+    lo_c = FUNI_C[0] - loop_off(sv)
+    hi_c = FUNI_C[1] + loop_off(sv)
+    out = np.maximum(lo_c - cv, cv - hi_c)          # metres outside the corridor (negative inside)
+    floor = rail_at(np.clip(sv, 0, line["plan"])) - 0.97 - FUNI_UNDER_M
+    t = np.clip(out / FUNI_SIDE_M, 0, 1)
+    want = floor + (G[r0:r1, c0:c1] - floor) * (t * t * (3 - 2 * t))
+    k = on & (out < FUNI_SIDE_M) & (G[r0:r1, c0:c1] > want)
+    sub = G[r0:r1, c0:c1]
+    cut = np.where(k, sub - want, 0)
+    sub[k] = want[k]
+    s.log(f"funicular: the ground cut under its deck on {int(k.sum())} lattice points (deepest {cut.max():.2f} m, "
+          f"{int((cut > 0.3).sum())} more than 0.3 m)")
+    a = np.array([line["e"], line["n"]]) + UA * 15
+    z = np.array([line["e"], line["n"]]) + UA * (line["plan"] - 15)
+    return G, [round(float(a[0]), 2), round(float(a[1]), 2), round(float(z[0]), 2), round(float(z[1]), 2), 6.0]

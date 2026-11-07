@@ -476,7 +476,22 @@ export async function loadCut(name: CutName, q = new URLSearchParams(location.se
           return false;
         }
       : undefined;
-    const fine = banks ? fineTopology(f.w, f.h, all, REFINE_M, fabricAt, underStreet) : null;
+    // (and along the lines the bake asks for, `refine_lines` [e0, n0, e1, n1, half width]: the funicular's corridor, its
+    // ground cut under its deck, his morning review M14)
+    const lines = ((f.doc as { refine_lines?: number[][] }).refine_lines ?? []).map(([e0, n0, e1, n1, hw]) => {
+      const [ax, az] = fromMap(e0, n0), [bx, bz] = fromMap(e1, n1);
+      return { ax, az, dx: bx - ax, dz: bz - az, L2: (bx - ax) ** 2 + (bz - az) ** 2, hw: hw + 1.5 };
+    });
+    const onLine = (qi: number, qj: number) => {
+      const x = x0 + ((qi * 2 + 1) / (f.w - 1)) * f.W, z = z0 + ((qj * 2 + 1) / (f.h - 1)) * f.D;
+      for (const l of lines) {
+        const t = Math.min(1, Math.max(0, ((x - l.ax) * l.dx + (z - l.az) * l.dz) / l.L2));
+        if (Math.hypot(x - l.ax - l.dx * t, z - l.az - l.dz * t) <= l.hw) return true;
+      }
+      return false;
+    };
+    const force = lines.length || underStreet ? (qi: number, qj: number) => (lines.length > 0 && onLine(qi, qj)) || (!!underStreet && underStreet(qi, qj)) : undefined;
+    const fine = banks ? fineTopology(f.w, f.h, all, REFINE_M, fabricAt, force) : null;
     const sx = (f.w - 1) / f.W, sz = (f.h - 1) / f.D;
     const at = fine
       ? (x: number, z: number) => fine.at((x - x0) * sx, (z - z0) * sz)
