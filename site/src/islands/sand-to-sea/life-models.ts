@@ -9,7 +9,8 @@
 //
 // Sizes. The car is the small hatchback the island's rental fleet is mostly made of (a SEAT Ibiza or a VW Polo: 4.06
 // to 4.07 m long, 1.78 m wide, 1.44 to 1.45 m high, wheels 0.62 m across on a 2.56 m wheelbase; the makers' figures)
-// in about 860 triangles (THE CAR, at carGeometry). The bike is a road bike's (622 mm rims under 25 mm tyres: wheels
+// in about 860 triangles (THE CAR, at carGeometry; since November 7 about 2,300 with THE WHEELS, its panels shaded
+// smooth and the strip under the windscreen in paint: ?carlook=old as before). The bike is a road bike's (622 mm rims under 25 mm tyres: wheels
 // 0.67 m across; a 1.0 m wheelbase) in about 4,000: the tyres round in section, the rims, hubs and 24 spokes a wheel
 // (the wheels turn with the road, life.ts), round tubes, drop bars with hoods, a shaped saddle.
 import * as THREE from 'three/webgpu';
@@ -87,11 +88,82 @@ class Drawer {
   }
   /** every triangle drawn since triangle `from` drawn again on the other side (x to -x), its winding turned */
   mirror(from: number) {
+    // (each corner's normal mirrored with it, so a round surface stays round: a flat face's is the same as before)
     const to = this.count;
-    for (let t = from; t < to; t++) {
-      const p = (k: number): V3 => [-this.pos[t * 9 + k * 3], this.pos[t * 9 + k * 3 + 1], this.pos[t * 9 + k * 3 + 2]];
-      this.poly([p(0), p(2), p(1)], this.part[t * 3]);
+    for (let t = from; t < to; t++)
+      for (const k of [0, 2, 1]) {
+        const i = t * 9 + k * 3;
+        this.pos.push(-this.pos[i], this.pos[i + 1], this.pos[i + 2]);
+        this.nrm.push(-this.nrm[i], this.nrm[i + 1], this.nrm[i + 2]);
+        this.part.push(this.part[t * 3]);
+        this.joint.push(...this.joint.slice(t * 12 + k * 4, t * 12 + k * 4 + 4));
+      }
+  }
+  /** a surface of revolution about the axis along x through (y, z) = (cy, cz): a profile of (radius, x) points
+   *  turned `n` ways, each corner's normal from the profile's own slope (round across and round about) */
+  revolve(cy: number, cz: number, profile: V2[], n: number, part: number) {
+    const ring = (r: number, x: number, nr: number, nx: number, a: number): [V3, V3] =>
+      [[x, cy + r * Math.sin(a), cz + r * Math.cos(a)], [nx, nr * Math.sin(a), nr * Math.cos(a)]];
+    // a profile point's normal: perpendicular to its neighbours' chord, outward from the axis or along +x
+    const norms = profile.map((p, i) => {
+      const a = profile[Math.max(0, i - 1)], b = profile[Math.min(profile.length - 1, i + 1)];
+      const dr = b[0] - a[0], dx = b[1] - a[1], m = Math.hypot(dr, dx) || 1;
+      // (the profile runs so that its left is outward: radius up and x out)
+      return [dx / m, -dr / m] as V2;
+    });
+    for (let i = 0; i + 1 < profile.length; i++)
+      for (let k = 0; k < n; k++) {
+        const a0 = (k / n) * Math.PI * 2, a1 = ((k + 1) / n) * Math.PI * 2;
+        const [p00, n00] = ring(profile[i][0], profile[i][1], norms[i][0], norms[i][1], a0);
+        const [p01, n01] = ring(profile[i][0], profile[i][1], norms[i][0], norms[i][1], a1);
+        const [p10, n10] = ring(profile[i + 1][0], profile[i + 1][1], norms[i + 1][0], norms[i + 1][1], a0);
+        const [p11, n11] = ring(profile[i + 1][0], profile[i + 1][1], norms[i + 1][0], norms[i + 1][1], a1);
+        this.corners([p00, n00], [p10, n10], [p11, n11], part);
+        this.corners([p00, n00], [p11, n11], [p01, n01], part);
+      }
+  }
+  /** one triangle with its corners' own normals, wound to face them */
+  corners(a: [V3, V3], b: [V3, V3], c: [V3, V3], part: number) {
+    const u = [b[0][0] - a[0][0], b[0][1] - a[0][1], b[0][2] - a[0][2]], v = [c[0][0] - a[0][0], c[0][1] - a[0][1], c[0][2] - a[0][2]];
+    const f = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const nn = [a[1][0] + b[1][0] + c[1][0], a[1][1] + b[1][1] + c[1][1], a[1][2] + b[1][2] + c[1][2]];
+    if (Math.hypot(f[0], f[1], f[2]) < 1e-10) return;
+    for (const [p, n] of f[0] * nn[0] + f[1] * nn[1] + f[2] * nn[2] < 0 ? [a, c, b] : [a, b, c]) {
+      this.pos.push(...p); this.nrm.push(...n); this.part.push(part); this.joint.push(0, 0, 0, 0);
     }
+  }
+  /** the faces of these parts shaded smooth where they meet at less than `deg` degrees (a corner's normal the mean
+   *  of the faces round it within that angle of its own face's, weighted by their areas): the body's creases stay
+   *  sharp, its panels read as one curved sheet */
+  smooth(parts: number[], deg: number) {
+    const keep = new Set(parts), cos = Math.cos((deg * Math.PI) / 180), n = this.pos.length / 3;
+    const face = new Float64Array(n * 3);
+    for (let t = 0; t < n / 3; t++) {
+      const i = t * 9, P = this.pos;
+      const u = [P[i + 3] - P[i], P[i + 4] - P[i + 1], P[i + 5] - P[i + 2]], v = [P[i + 6] - P[i], P[i + 7] - P[i + 1], P[i + 8] - P[i + 2]];
+      const f = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      for (let k = 0; k < 3; k++) face.set(f, (t * 3 + k) * 3);
+    }
+    const groups = new Map<string, number[]>();
+    for (let c = 0; c < n; c++) {
+      if (!keep.has(this.part[c])) continue;
+      const key = `${Math.round(this.pos[c * 3] * 2000)},${Math.round(this.pos[c * 3 + 1] * 2000)},${Math.round(this.pos[c * 3 + 2] * 2000)}`;
+      const g = groups.get(key);
+      if (g) g.push(c); else groups.set(key, [c]);
+    }
+    const out = this.nrm.slice();
+    for (const g of groups.values()) for (const c of g) {
+      const fc = [face[c * 3], face[c * 3 + 1], face[c * 3 + 2]], mc = Math.hypot(fc[0], fc[1], fc[2]) || 1;
+      let x = 0, y = 0, z = 0;
+      for (const o of g) {
+        const fo = [face[o * 3], face[o * 3 + 1], face[o * 3 + 2]], mo = Math.hypot(fo[0], fo[1], fo[2]) || 1;
+        if ((fc[0] * fo[0] + fc[1] * fo[1] + fc[2] * fo[2]) / (mc * mo) < cos) continue;
+        x += fo[0]; y += fo[1]; z += fo[2];
+      }
+      const m = Math.hypot(x, y, z);
+      if (m > 0) { out[c * 3] = x / m; out[c * 3 + 1] = y / m; out[c * 3 + 2] = z / m; }
+    }
+    this.nrm = out;
   }
   geometry(jointed: boolean) {
     const g = new THREE.BufferGeometry();
@@ -184,7 +256,7 @@ function euPlate(y: number, strip: 1 | -1) {
  * The dark parts: the lower bumpers, the grille and intake and the strip under the windscreen are plastic trim; the
  * tyres, the floor and the wheel wells (the arches' faces, the tunnel over each wheel) are black.
  */
-export function carGeometry() {
+export function carGeometry(old = false) {
   const d = new Drawer();
   d.dropFlat = true;
   const L = CAR_SIZE.length / 2, HW = CAR_SIZE.width / 2, WR = CAR_SIZE.wheelR;
@@ -251,7 +323,7 @@ export function carGeometry() {
       CAR.paint,
       CAR.paint,
       s.zm > 1.76 ? CAR.head : s.zm < -1.8 ? CAR.tail : CAR.paint,
-      s.cowl ? CAR.trim : CAR.paint,
+      s.cowl && old ? CAR.trim : CAR.paint,
     ];
     for (let k = 0; k < 5; k++) if (!(k === 4 && s.covered)) d.poly([a[k], b[k], b[k + 1], a[k + 1]], parts[k]);
   }
@@ -286,8 +358,8 @@ export function carGeometry() {
       d.face(q, CAR.paint, [m[0] - c[0], m[1] - c[1], m[2] - c[2]]);
     }
   }
-  // the wheels: ten-sided (a flat on the ground), the tyre's tread and its sidewall round the hub
-  {
+  // the wheels: ten-sided (a flat on the ground), the tyre's tread and its sidewall round the hub (?carlook=old)
+  if (old) {
     const N = 10, RV = WR / Math.cos(Math.PI / N), RIM = 0.205, XO = HW - 0.05, XI = XO - 0.2;
     for (const zc of [zF, zR]) {
       const at = (r: number, k: number, x: number): V3 => {
@@ -302,6 +374,33 @@ export function carGeometry() {
       d.face(Array.from({ length: N }, (_, k) => at(RIM, k, XO)), CAR.hub, [1, 0, 0]);
       d.face(Array.from({ length: N }, (_, k) => at(RV, k, XI)), CAR.black, [-1, 0, 0]);
     }
+  } else {
+    // THE WHEELS (November 7, M7: Jack, "the cars could look a little bit better"): a tyre round in section, turned 20
+    // ways (its tread, its shoulders and its sidewall bulging a centimetre past the rim), a 16-inch alloy (its lip, a
+    // dark dish behind five spokes, a centre cap), so a wheel reads as a wheel and not as a disc
+    const XO = HW - 0.05, XI = XO - 0.2, NW = 20, RIM = 0.203;
+    for (const zc of [zF, zR]) {
+      d.revolve(WR, zc, [[WR - 0.02, XI + 0.005], [WR, XI + 0.04], [WR, XO - 0.045], [WR - 0.008, XO - 0.012], [WR - 0.03, XO + 0.003],
+        [0.255, XO + 0.009], [RIM + 0.004, XO - 0.002]], NW, CAR.black);
+      // the rim's lip and its barrel going in, the dish behind the spokes
+      d.revolve(WR, zc, [[RIM + 0.004, XO - 0.002], [RIM - 0.01, XO + 0.001], [RIM - 0.02, XO - 0.04]], NW, CAR.hub);
+      d.revolve(WR, zc, [[RIM - 0.02, XO - 0.04], [0.05, XO - 0.075]], NW, CAR.black);
+      // the spokes: five, each a little flat-topped blade from the hub to the lip, its sides dropping to the dish
+      for (let k = 0; k < 5; k++) {
+        const a = (k / 5) * Math.PI * 2 + 0.3;
+        const ca = Math.cos(a), sa = Math.sin(a), ta = -sa, tb = ca;   // along the spoke (z, y) and across it
+        const pt = (r: number, w: number, x: number): V3 => [x, WR + r * sa + w * tb, zc + r * ca + w * ta];
+        const r0 = 0.05, r1 = RIM - 0.012, w0 = 0.028, w1 = 0.017, xh = XO - 0.012, xr = XO - 0.008, xd = XO - 0.055;
+        const top = [pt(r0, -w0, xh), pt(r1, -w1, xr), pt(r1, w1, xr), pt(r0, w0, xh)];
+        d.face(top, CAR.hub, [1, 0, 0]);
+        d.face([pt(r0, -w0, xh), pt(r1, -w1, xr), pt(r1, -w1 - 0.006, xd), pt(r0, -w0 - 0.006, xd)], CAR.hub, [0, -tb, -ta]);
+        d.face([pt(r0, w0, xh), pt(r1, w1, xr), pt(r1, w1 + 0.006, xd), pt(r0, w0 + 0.006, xd)], CAR.hub, [0, tb, ta]);
+      }
+      // the centre cap
+      d.revolve(WR, zc, [[0.056, XO - 0.014], [0.0, XO - 0.004]], 10, CAR.hub);
+      // the tyre's back, closed (dark)
+      d.face(Array.from({ length: NW }, (_, k) => [XI + 0.005, WR + (WR - 0.02) * Math.sin((k / NW) * Math.PI * 2), zc + (WR - 0.02) * Math.cos((k / NW) * Math.PI * 2)] as V3), CAR.black, [-1, 0, 0]);
+    }
   }
   d.mirror(left);
 
@@ -309,7 +408,7 @@ export function carGeometry() {
   const M = (p: V3): V3 => [-p[0], p[1], p[2]];
   for (let i = 0; i + 1 < S.length; i++) {
     const a = rings[i], b = rings[i + 1], s = span(i);
-    if (!s.covered) d.poly([a[5], b[5], M(b[5]), M(a[5])], s.cowl ? CAR.trim : CAR.paint);
+    if (!s.covered) d.poly([a[5], b[5], M(b[5]), M(a[5])], s.cowl && old ? CAR.trim : CAR.paint);
     d.poly([M(a[0]), M(b[0]), b[0], a[0]], CAR.black);
   }
   // the windscreen and the hatch's glass, each in a frame of paint; the roof's crown
@@ -364,8 +463,11 @@ export function carGeometry() {
     d.planar(end, out, [Q(r[3]), [-lb[0], lb[1]], Q(r[5]), Q(r[4])], [], CAR.tail);
     d.planar(end, out, [lb, P(r[5]), Q(r[5]), [-lb[0], lb[1]]], [], CAR.paint);
   }
-  // (inside its outline: seen from above the body covers it, from the side it is the dark under the car)
-  d.pad(HW - 0.06, L - 0.1, 0.025, CAR.shade);
+  // (inside its outline: seen from above the body covers it, from the side it is the dark under the car; since
+  // November 7 a soft shade of its own, life.ts THE CARS' SHADE, under the new look)
+  if (old) d.pad(HW - 0.06, L - 0.1, 0.025, CAR.shade);
+  // (the new look: the body's panels smooth where they meet at less than 32 degrees, its creases and edges sharp)
+  else d.smooth([CAR.paint, CAR.glass, CAR.head, CAR.tail, CAR.trim], 32);
   return d.geometry(false);
 }
 

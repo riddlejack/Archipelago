@@ -1117,14 +1117,21 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     // (no branch round the normal: TSL makes a select an if, and the view normal, set where first used, would be set
     // in the glossy parts' branch alone, leaving every other part unlit)
     const facing: N = clamp(dot(normalView, positionViewDirection), 0, 1);
-    const F0: N = gloss.min(0.04);
+    // (the glass's own reflectance a little over the paint's: under the new look a window shows the sky over a dark
+    // inside, as a car's glass does, and is not a flat grey; ?carlook=old as before)
+    const F0: N = CAR_OLD ? gloss.min(0.04) : select(part.greaterThan(0.5).and(part.lessThan(1.5)), float(0.075), gloss.min(0.04));
     const F: N = F0.add(gloss.sub(F0).mul(pow(float(1).sub(facing), 5)));
     const R: N = reflectVector;
     const dome: N = ctx.sky.at(vec3(R.x, max(R.y, 0.02), R.z));
     const sky: N = mix(vec3(dot(dome, vec3(0.2126, 0.7152, 0.0722))), dome, COAT_SAT);
     const ground: N = mix(vec3(...ROAD_SEEN), vec3(...LAND_SEEN), smoothstep(-0.45, -0.15, R.y));
     const below: N = mix(ground, sky.mul(FAR_SHARE), smoothstep(-0.12, 0, R.y));
-    const seen: N = mix(below, sky, smoothstep(-0.01, 0.03, R.y));
+    const seenPaint: N = mix(below, sky, smoothstep(-0.01, 0.03, R.y));
+    // (the glass, under the new look: a pane seen at a graze from beside the car, the windscreen from the side, mirrors
+    // what stands beyond it, the hillside and the far sky, not the road under it, so it takes the sky's reflection down
+    // to 17 degrees under the horizon; under the paint's it read as a black slot between the pillar and the window)
+    const isPane: N = part.greaterThan(0.5).and(part.lessThan(1.5));
+    const seen: N = CAR_OLD ? seenPaint : select(isPane, mix(mix(vec3(...LAND_SEEN).mul(1.6), sky.mul(0.8), smoothstep(-0.3, -0.05, R.y)), sky, smoothstep(-0.05, 0.03, R.y)), seenPaint);
     m.colorNode = albedo.mul(float(1).sub(F));
     m.aoNode = float(SKY_SHARE);
     m.roughnessNode = carRough(part);
@@ -1138,7 +1145,50 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
    *  a flat face here takes one colour of it whole, so at the dome's full blue a black car read as a navy one (half;
    *  ?carsat=1 all of it) */
   const COAT = Number(q.get('carcoat') ?? 1), COAT_SAT = Number(q.get('carsat') ?? 0.5);
-  const carBase = carGeometry();
+  /** `?carlook=old`: the cars as until November 7 (ten-sided wheels with flat hubs, flat-shaded panels, a black pad
+   *  under each, the glass's reflectance the paint's) */
+  const CAR_OLD = q.get('carlook') === 'old';
+  const carBase = carGeometry(CAR_OLD);
+  /**
+   * THE CARS' SHADE (November 7, M7): under the new look a car has no black pad (life-models.ts) but a soft shade on
+   * the ground, darkest under its middle and at its tyres and gone 0.4 m outside its outline (the light the car keeps
+   * from the ground under it), drawn after the ground and the cars, with their place. The cars' own shadows are the
+   * shadow map's, as before.
+   */
+  const SHADE_X = CAR_SIZE.width / 2 + 0.4, SHADE_Z = CAR_SIZE.length / 2 + 0.45;
+  const shadeBase = new THREE.PlaneGeometry(2 * SHADE_X, 2 * SHADE_Z).rotateX(-Math.PI / 2).translate(0, 0.02, 0);
+  disposers.push(() => shadeBase.dispose());
+  const carShade = (name: string, attrs: Record<string, THREE.BufferAttribute | THREE.InterleavedBufferAttribute>, count: number, pose: () => N, mask: N) => {
+    const g = new THREE.InstancedBufferGeometry();
+    g.index = shadeBase.index;
+    for (const k of ['position', 'normal', 'uv']) g.setAttribute(k, shadeBase.attributes[k]);
+    for (const [k, v] of Object.entries(attrs)) g.setAttribute(k, v);
+    g.instanceCount = count;
+    const sm = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
+    sm.name = name;
+    const qd: N = uv().sub(0.5).mul(vec2(2 * SHADE_X, 2 * SHADE_Z)).toVar(); // car-local metres across and along
+    // a rounded box inside the outline (corner 0.3 m): its signed distance, the shade fading from 0.5 m inside it to
+    // 0.4 m out; four blobs at the tyres
+    const hb: N = vec2(CAR_SIZE.width / 2 - 0.1 - 0.3, CAR_SIZE.length / 2 - 0.15 - 0.3);
+    const qq: N = abs(qd).sub(hb);
+    const sd: N = length(max(qq, vec2(0))).add(min(max(qq.x, qq.y), 0)).sub(0.3);
+    const body: N = float(1).sub(smoothstep(-0.5, 0.4, sd)).mul(0.62);
+    const tyre: N = float(1).sub(smoothstep(0.05, 0.42, length(vec2(abs(qd.x).sub(CAR_SIZE.width / 2 - 0.13), abs(qd.y).sub(CAR_SIZE.wheelbase / 2))))).mul(0.5);
+    sm.colorNode = vec3(0, 0, 0);
+    sm.opacityNode = max(body, tyre);
+    sm.maskNode = mask;
+    placeWith(sm, () => positionLocal.assign(nearer(pose())));
+    const mesh = new THREE.Mesh(g, sm);
+    mesh.name = name;
+    mesh.frustumCulled = false;
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    mesh.renderOrder = ctx.order.ground + 2;
+    meshes.push(mesh);
+    triangles += 2 * count;
+    disposers.push(() => { g.dispose(); sm.dispose(); });
+    return mesh;
+  };
   const carTris = carBase.getAttribute('position').count / 3;
   disposers.push(() => carBase.dispose());
 
@@ -1217,6 +1267,7 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
       normalLocal.assign(nrm);
     });
     m.castShadowPositionNode = placed().world;
+    if (!CAR_OLD) carShade("cape life: the parked cars' shade", { aAt: g.getAttribute('aAt') as THREE.InterleavedBufferAttribute, aF: g.getAttribute('aF') as THREE.InterleavedBufferAttribute, aX: g.getAttribute('aX') as THREE.InterleavedBufferAttribute, aLeaveRow: g.getAttribute('aLeaveRow') as THREE.InterleavedBufferAttribute }, nP, () => placed().world, dissolve(uFade).and(onSlab()));
     const mesh = new THREE.Mesh(g, m);
     mesh.name = 'cape life: parked cars';
     m.name = mesh.name;
@@ -1281,17 +1332,22 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     const isHead: N = part.greaterThan(2.5).and(part.lessThan(3.5)), isTail: N = part.greaterThan(3.5).and(part.lessThan(4.5));
     m.emissiveNode = own.add(select(isHead, vec3(4.0, 3.5, 2.6).mul(uLamps), select(isTail, vec3(2.4, 0.12, 0.05).mul(uLamps.mul(0.6).add(brake.mul(1.6))), vec3(0))));
     m.maskNode = dissolve(uFade.mul(float(1).sub(uGone))).and(onSlab());
-    placeWith(m, () => {
+    const moverPose = () => {
       const s: N = A.x, off: N = A.y, th: N = A.z;
       const { p, t2, grade } = roadNode(s);
       const o2: N = off;
       const { F, X, Y } = frameOn(t2, grade, th, float(0));
       const base: N = vec3(p.x.add(t2.y.negate().mul(o2)), p.y.sub(abs(o2).min(2.75).mul(r.camber)).add(0.01), p.z.add(t2.x.mul(o2)));
       const v: N = positionLocal, n: N = normalLocal;
-      const world: N = base.add(X.mul(v.x)).add(Y.mul(v.y)).add(F.mul(v.z));
+      return { world: base.add(X.mul(v.x)).add(Y.mul(v.y)).add(F.mul(v.z)) as N, nrm: X.mul(n.x).add(Y.mul(n.y)).add(F.mul(n.z)) as N };
+    };
+    placeWith(m, () => {
+      const { world, nrm } = moverPose();
       positionLocal.assign(select(B.w.greaterThan(0.5), nearer(world), vec3(0, -1e4, 0)));
-      normalLocal.assign(X.mul(n.x).add(Y.mul(n.y)).add(F.mul(n.z)));
+      normalLocal.assign(nrm);
     });
+    if (!CAR_OLD) moving.push(carShade("cape life: the moving cars' shade", { aMover: carAttr! }, carMovers.length,
+      () => select(B.w.greaterThan(0.5), moverPose().world, vec3(0, -1e4, 0)), dissolve(uFade.mul(float(1).sub(uGone))).and(onSlab())));
     const mesh = new THREE.Mesh(g, m);
     mesh.name = 'cape life: moving cars';
     m.name = mesh.name;
