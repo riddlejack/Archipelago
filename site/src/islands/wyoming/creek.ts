@@ -363,6 +363,9 @@ export interface GroundOptions {
    *  of them, where the ground is gentle; the bed's own 1 m slope on steep ground (banks, the terrace's scarp). 0 or
    *  absent: the 1 m slope everywhere, as before. */
   wide?: number;
+  /** (the bend, E16) 'screen': the pixel's footprint from the screen's derivatives of the faceted ground, as before;
+   *  otherwise from the sight line and the smoothed slope (THE FOOTPRINT). */
+  foot?: 'screen' | 'sight';
 }
 export function groundMaterial(noise: N, T: PlaceTextures, L: Light, e0: number, n0: number, opts: GroundOptions): MeshBasicNodeMaterial {
   const m = new MeshBasicNodeMaterial();
@@ -402,7 +405,28 @@ function groundColour(noise: N, T: PlaceTextures, L: Light, e0: number, n0: numb
   const n0t = texture(noise, p.div(3.1).add(vec2(0.53, 0.29)));
   const n1 = texture(noise, vec2(p.x.mul(0.857).sub(p.y.mul(0.515)), p.x.mul(0.515).add(p.y.mul(0.857))).div(47));
   const n2 = texture(noise, vec2(p.x.mul(0.391).add(p.y.mul(0.921)), p.y.mul(0.391).sub(p.x.mul(0.921))).div(331).add(vec2(0.37, 0.11)));
-  const fw = max(length(dFdx(p)), length(dFdy(p)));
+  // THE FOOTPRINT (E16: the dark straight-edged parallelograms on the meadow, Jack's "diagonal warping patterns"). How
+  // much ground a device pixel covers decides where the near earth (its tufts and grain, darker than the far paint)
+  // comes in, how much of the stand's body hides the ground, and every layer's fade. Taken from the screen's
+  // derivatives it is the slant of the 1 m triangle under the pixel, and the survey's TIN tilts its 1 to 6 m facets
+  // by a few degrees each: at a grazing sight line that moves the footprint by half or double from one facet to the
+  // next, so the near earth stood on some facets and not their neighbours, edge for straight edge (?near=0 took the
+  // parallelograms away; ?groundfoot=screen brings them back). Now: the sight line's distance over the device pixels a
+  // radian, along the line stretched by the grazing angle over the smoothed slope's normal (sx, sy above).
+  const fwScreen = max(length(dFdx(p)), length(dFdy(p)));
+  let fw: N = fwScreen;
+  let footNear: N | undefined;
+  if (opts.foot !== 'screen') {
+    const toEyeF = U.camReal.sub(P);
+    const distF = max(length(toEyeF), 0.05);
+    const nS = normalize(vec3(sx.negate(), sy.negate(), 1));
+    const sinG = max(abs(dot(toEyeF.div(distF), nS)), 0.015);
+    const across = distF.div(U.pxPerRad);
+    const along = across.div(sinG);
+    fw = along;
+    // (earth.ts's own f: the long side a quarter, as an anisotropic lookup counts it, or the short side)
+    footNear = max(along.mul(0.25), across);
+  }
   const sage = A.r;
   const grass = A.g;
   const bar = smoothstep(0.25, 0.75, A.b.add(n0t.r.sub(0.5).mul(0.25)));
@@ -436,7 +460,7 @@ function groundColour(noise: N, T: PlaceTextures, L: Light, e0: number, n0: numb
     const nearA = vec3(far).toVar('wyNearAlbedo');
     const nearS = vec2(0, 0).toVar('wyNearSlope');
     If(fw.lessThan(0.04), () => {
-      const near = nearEarth(P, noise, U, sage, grass, opts.map ? { map: opts.map } : {});
+      const near = nearEarth(P, noise, U, sage, grass, { ...(opts.map ? { map: opts.map } : {}), ...(footNear ? { foot: footNear } : {}) });
       // (earth.ts's band is the hill's dust and gold: here only within a few centimetres a pixel, under the masks' own cover)
       const w = near.weight.mul(float(1).sub(smoothstep(0.012, 0.035, fw))).mul(0.85);
       nearA.assign(mix(far, near.albedo.mul(mix(vec3(1), c3(TONE.underGrass).div(c3(EARTH.sward)), under.mul(0.45))), w));

@@ -777,8 +777,9 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       await yieldMain();
       const group = new Group();
       group.name = 'wyoming bend';
-      // (E16) the open ground lit from the bed's slope over 4 m (creek.ts THE WIDE SLOPE); ?groundslope=1m as before
-      const gm = groundMaterial(w.textures.noise, tex, light, cut.e0, cut.n0, { near: nearOn, map: gmap, lat: LAT, wide: q.get('groundslope') === '1m' ? 0 : num('groundwide', 4) });
+      // (E16) the open ground lit from the bed's slope over 4 m (creek.ts THE WIDE SLOPE); ?groundslope=1m as before;
+      // the pixel's footprint from the sight line, not the facets (creek.ts THE FOOTPRINT); ?groundfoot=screen as before
+      const gm = groundMaterial(w.textures.noise, tex, light, cut.e0, cut.n0, { near: nearOn, map: gmap, lat: LAT, wide: q.get('groundslope') === '1m' ? 0 : num('groundwide', 4), foot: q.get('groundfoot') === 'screen' ? 'screen' : 'sight' });
       gm.name = 'wyoming bend ground';
       // the floodplain's meadow green, as his frame has it behind the bar (MEADOW; the bake's meadow mask)
       if (q.get('meadow') !== '0') {
