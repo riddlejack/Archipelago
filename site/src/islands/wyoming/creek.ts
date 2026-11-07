@@ -61,7 +61,7 @@ import { sceneSize } from '../renderer';
 /** the picture's size as the scene pass draws it (a governor step shrinks it, not the canvas: renderer.ts sceneSize) */
 const drawn = new Vector2();
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const { Fn, If, abs, attribute, cameraPosition, clamp, dFdx, dFdy, dot, exp, float, floor, fract, length, max, min, mix, normalize, positionLocal, positionWorld, pow, reflect, smoothstep, step, texture, vec2, vec3, vec4 } = TSL as any;
+const { Fn, If, abs, attribute, cameraPosition, clamp, dFdx, dFdy, dot, exp, float, floor, fract, length, max, min, mix, normalize, positionLocal, positionWorld, pow, reflect, select, smoothstep, step, texture, uniform, vec2, vec3, vec4 } = TSL as any;
 type N = any;
 
 /** The island's instant: 11 August 2025, 16:41 MDT. */
@@ -367,6 +367,9 @@ export interface GroundOptions {
    *  otherwise from the sight line and the smoothed slope (THE FOOTPRINT). */
   foot?: 'screen' | 'sight';
 }
+/** (lab, the frame-time split, wyoming-ground-3) live on/off of the bend ground's own layers, for a same-page A/B:
+ *  each 1 as built; 0 skips the layer's work (a branch on a uniform) as its ?switch's old look does. window.__wyAB. */
+export const GROUND_AB = { wide: uniform(1), sight: uniform(1), grain: uniform(1) };
 export function groundMaterial(noise: N, T: PlaceTextures, L: Light, e0: number, n0: number, opts: GroundOptions): MeshBasicNodeMaterial {
   const m = new MeshBasicNodeMaterial();
   m.name = 'wyoming creek ground';
@@ -395,12 +398,16 @@ function groundColour(noise: N, T: PlaceTextures, L: Light, e0: number, n0: numb
   // takes 6 m, bar.ts); on steep ground (a bank, the scarp) the 1 m slope as before, so their edges stay sharp.
   if (opts.wide && opts.wide > 0) {
     const W = opts.wide;
-    const h = (a: number, b: number): N => texture(T.bed, uvL.add(vec2(a * du * W, b * dv * W))).r;
-    const wx = h(0, 1).sub(h(0, -1)).mul(2).add(h(1, 1).sub(h(1, -1))).add(h(-1, 1).sub(h(-1, -1))).div(4 * W);
-    const wy = h(1, 0).sub(h(-1, 0)).mul(2).add(h(1, 1).sub(h(-1, 1))).add(h(1, -1).sub(h(-1, -1))).div(4 * W);
-    const steep = smoothstep(0.22, 0.45, length(vec2(wx, wy)));
-    sx = mix(wx, sx, steep);
-    sy = mix(wy, sy, steep);
+    const sV = vec2(sx, sy).toVar('wySlopeWide');
+    If(GROUND_AB.wide.greaterThan(0.5), () => {
+      const h = (a: number, b: number): N => texture(T.bed, uvL.add(vec2(a * du * W, b * dv * W))).r;
+      const wx = h(0, 1).sub(h(0, -1)).mul(2).add(h(1, 1).sub(h(1, -1))).add(h(-1, 1).sub(h(-1, -1))).div(4 * W);
+      const wy = h(1, 0).sub(h(-1, 0)).mul(2).add(h(1, 1).sub(h(-1, 1))).add(h(1, -1).sub(h(-1, -1))).div(4 * W);
+      const steep = smoothstep(0.22, 0.45, length(vec2(wx, wy)));
+      sV.assign(mix(vec2(wx, wy), sV, steep));
+    });
+    sx = sV.x;
+    sy = sV.y;
   }
   const n0t = texture(noise, p.div(3.1).add(vec2(0.53, 0.29)));
   const n1 = texture(noise, vec2(p.x.mul(0.857).sub(p.y.mul(0.515)), p.x.mul(0.515).add(p.y.mul(0.857))).div(47));
@@ -423,9 +430,11 @@ function groundColour(noise: N, T: PlaceTextures, L: Light, e0: number, n0: numb
     const sinG = max(abs(dot(toEyeF.div(distF), nS)), 0.015);
     const across = distF.div(U.pxPerRad);
     const along = across.div(sinG);
-    fw = along;
+    const on = GROUND_AB.sight.greaterThan(0.5);
+    fw = select(on, along, fwScreen);
     // (earth.ts's own f: the long side a quarter, as an anisotropic lookup counts it, or the short side)
-    footNear = max(along.mul(0.25), across);
+    const fa = length(dFdx(P)), fb = length(dFdy(P));
+    footNear = select(on, max(along.mul(0.25), across), max(max(fa, fb).mul(0.25), min(fa, fb)));
   }
   const sage = A.r;
   const grass = A.g;

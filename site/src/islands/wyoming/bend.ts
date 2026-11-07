@@ -59,7 +59,7 @@ import bend from './data/bend.json';
 import { AIR, AIR_BEND, AIR_RAYS, makeAir } from './air';
 import { CLOUDS, makeClouds, type Clouds, type DeckClouds } from './clouds';
 import { CUMULUS, makeCumulus, type Cumulus } from './cumulus';
-import { SAGE_CROWN, SAGE_STAND, blur, cutMaterial, driveSage, groundMaterial, latUv, latticeMesh, loadMask, loadPlace, placeTextures, sampleSheet, TONE, waterFaces, waterMaterial, type Lattice, type Light, type Place, type PlaceTextures } from './creek';
+import { GROUND_AB, SAGE_CROWN, SAGE_STAND, blur, cutMaterial, driveSage, groundMaterial, latUv, latticeMesh, loadMask, loadPlace, placeTextures, sampleSheet, TONE, waterFaces, waterMaterial, type Lattice, type Light, type Place, type PlaceTextures } from './creek';
 import { groundMap } from './earth';
 import { mountWorld, type FarWorld } from './far';
 import { makeUniforms, type GroundUniforms } from './ground';
@@ -95,7 +95,7 @@ import { addVisit } from '../touches/visit';
 const drawn = new Vector2();
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const { clamp, float, length, max, min, mix, normalize, positionLocal, smoothstep, texture, uniform, vec2, vec3, vec4 } = TSL as any;
+const { Fn, If, clamp, float, length, max, min, mix, normalize, positionLocal, smoothstep, texture, uniform, vec2, vec3, vec4 } = TSL as any;
 type N = any;
 
 /** For looking: &cu_<name>=<number> sets any number of the cumulus' parameters (cumulus.ts CUMULUS). */
@@ -829,12 +829,20 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         // ?swardgrain=0 the plain green as before
         if (q.get('swardgrain') !== '0') {
           const nz = w.textures.noise;
-          const a1 = texture(nz, pEN.div(2.3).add(vec2(0.41, 0.13)));
-          const a2 = texture(nz, vec2(pEN.x.mul(0.83).add(pEN.y.mul(0.56)), pEN.y.mul(0.83).sub(pEN.x.mul(0.56))).div(0.9).add(vec2(0.07, 0.59)));
-          const a3 = texture(nz, vec2(pEN.x.mul(0.6).sub(pEN.y.mul(0.8)), pEN.y.mul(0.6).add(pEN.x.mul(0.8))).div(7.3).add(vec2(0.77, 0.37)));
-          const g = a1.r.sub(0.5).mul(0.55).add(a2.g.sub(0.5).mul(0.5)).add(a3.b.sub(0.5).mul(0.45));
-          const amt = smoothstep(0.05, 0.5, share).mul(num('swardgrain', 0.7));
-          gm.colorNode = (gm.colorNode as N).mul(float(1).add(g.mul(amt))).mul(mix(vec3(1, 1, 1), vec3(1.06, 1.03, 0.86), clamp(g.mul(2.5), 0, 1).mul(amt)));
+          const base = gm.colorNode as N;
+          // (GROUND_AB.grain: the lab's live off, for the frame-time split; a branch on a uniform)
+          gm.colorNode = Fn(() => {
+            const c = vec3(base).toVar('wyGrainC');
+            If(GROUND_AB.grain.greaterThan(0.5), () => {
+              const a1 = texture(nz, pEN.div(2.3).add(vec2(0.41, 0.13)));
+              const a2 = texture(nz, vec2(pEN.x.mul(0.83).add(pEN.y.mul(0.56)), pEN.y.mul(0.83).sub(pEN.x.mul(0.56))).div(0.9).add(vec2(0.07, 0.59)));
+              const a3 = texture(nz, vec2(pEN.x.mul(0.6).sub(pEN.y.mul(0.8)), pEN.y.mul(0.6).add(pEN.x.mul(0.8))).div(7.3).add(vec2(0.77, 0.37)));
+              const g = a1.r.sub(0.5).mul(0.55).add(a2.g.sub(0.5).mul(0.5)).add(a3.b.sub(0.5).mul(0.45));
+              const amt = smoothstep(0.05, 0.5, share).mul(num('swardgrain', 0.7));
+              c.assign(c.mul(float(1).add(g.mul(amt))).mul(mix(vec3(1, 1, 1), vec3(1.06, 1.03, 0.86), clamp(g.mul(2.5), 0, 1).mul(amt))));
+            });
+            return c;
+          })();
         }
       }
       // the bar: river cobble grown stone by stone from its lie and its height over the water (bar.ts, round three,
@@ -1468,6 +1476,8 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         carpet,
         camera,
         timings,
+        /** (lab) live on/off of the ground's layers for a same-page A/B (creek.ts GROUND_AB) */
+        ab: GROUND_AB,
         load: loadLog,
         info: () => ({
           cut: { bend: true, rect, e0: cut.e0, n0: cut.n0, width: cut.width, depth: cut.depth, baseY, targetY },
