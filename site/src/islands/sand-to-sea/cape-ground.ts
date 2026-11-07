@@ -106,7 +106,7 @@ const _cn = (k: string, d: number[]): number[] => {
   const v = (_q.get(k) ?? '').split(',').filter(Boolean).map(Number);
   return v.length >= 1 && v.every(Number.isFinite) ? v : d;
 };
-const CAPE_DETAIL = { sizes: _cn('cdsizes', [1.1, 4.8]), slope: _cn('cdslope', [0.3, 0.24]), cavity: _cn('cdcav', [0.22, 0.18]), planes: (_q.get('cdplanes') === '1' ? 1 : 2) as 1 | 2 };
+const CAPE_DETAIL = { sizes: _cn('cdsizes', [1.1, 4.8]), slope: _cn('cdslope', [0.3, 0.24]), cavity: _cn('cdcav', [0.22, 0.18]), planes: (_q.get('cdplanes') === '1' ? 1 : 2) as 1 | 2, flat: Number(_q.get('cdflat') ?? 0.33) };
 /** `?capelook=b6`: the cape's ground as it was before round three's B7 (the orthophoto's own grade, the whole sky light,
  *  no bounce; rock.ts reads the same switch for the limestone) */
 export const CAPE_LOOK_B6 = _q.get('capelook') === 'b6';
@@ -279,7 +279,9 @@ export function capeSurface(o: CapeOptions) {
       const crownBump = vec3(n1.x.sub(n1.y), 0, n1.z.sub(n1.w)).mul(KIT_GROUND ? 0 : 0.5).mul(veg).mul(near);
       const det = o.detail && !CAPE_DETAIL_OLD ? rockDetail({
         p, n: inMacro, dpx: pxX, dpy: pxY, tile: o.detail.tile, tier: o.detail.tier, salt: 9,
-        sizes: CAPE_DETAIL.sizes, slope: CAPE_DETAIL.slope, cavity: CAPE_DETAIL.cavity, planes: CAPE_DETAIL.planes, shows: float(1).sub(veg),
+        sizes: CAPE_DETAIL.sizes, slope: CAPE_DETAIL.slope, cavity: CAPE_DETAIL.cavity, planes: CAPE_DETAIL.planes,
+        // (on the slopes, where the tile combed; a level top keeps a third of it, where whole it read as crumpled paper)
+        shows: float(1).sub(veg).mul(mix(float(CAPE_DETAIL.flat), float(1), smoothstep(0.96, 0.82, inMacro.y))),
       }) : null;
       const tileSlope = det ? vec3(0) : (fineSlope ? vec3(fineSlope.x, 0, fineSlope.y).mul(1.6 * 0.85)
         : vec3(toneA.x.sub(toneA.y), 0, toneA.z.sub(toneA.y)).mul(0.35)).mul(near).mul(float(1).sub(veg));
