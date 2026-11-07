@@ -1,0 +1,388 @@
+// Sand to sea island: where the cape's scree lies and what each stone is (scree.ts draws them). No three.js here: the
+// worker imports it.
+//
+// WHERE (his photographs of the cape, 6 April 2025: the lighthouse from the Talaia, mallorca-20250405-004, and the
+// cliff top with the goats, 009). The cape is bare limestone between the maquis, and the limestone lies broken on it:
+//  - in aprons at the foot of what stands steep: below the crags and the ledges, and below the road's cut banks and
+//    the fills its hairpins stand on, pale fans of angular stone, the fine at the face and the coarse further out
+//    (a falling block runs further than a chip: the largest lie at the apron's toe);
+//  - and loose over all the bare ground, a stone here and a few there, more where the rock is broken (009: blocks
+//    among the grass, orange lichen on the larger).
+// So, on the cape's half-metre window (the survey, as the engine draws it), taken a metre a cell: what is a face
+// (steeper than about 50 degrees), and for every cell gentle enough to keep a stone (under about 45), how far up its
+// fall line the nearest face's foot is and how much ground stands over it; the apron runs out from the foot over a
+// reach that grows with the face's height. None on the maquis (the cover sheet), the rubble walls, the road (its
+// stations, with a metre for the parapets and verges), in the sea or where the caller keeps them out.
+//
+// WHAT. Each stone: its centre, its turn (a quaternion: a random one of the shapes laid on the ground's slope, most
+// lying flat, some tipped up), its three half-sizes (r the longest), the ground's normal, its tint (the cape's bare
+// stone tone there, paler, a few weathered darker) and its shape (the whole part of the last float; the fraction is
+// how far its centre stands over the ground, in its half-heights). Kept in 16 m tiles, each
+// tile's stones largest first, so the drawing takes a prefix of a tile for the stones big enough to see from there.
+
+export const STRIDE = 16;
+export const TILE = 16;
+/** The shapes' count (scree.ts makes this many) */
+export const SHAPES = 8;
+
+export interface ScreeIn {
+  /** the window's heights (world y), row j at world z = rect[1] + j * dz, column i at x = rect[0] + i * dx */
+  y: Float32Array;
+  nx: number;
+  nz: number;
+  rect: [number, number, number, number];
+  /** the cape's cover sheet (RGBA bytes: R maquis, G relief / 6, B standing stone), over the slab's `sheet` rect,
+   *  image row 0 at slab z = sheet.z0 */
+  cover: { data: Uint8ClampedArray; w: number; h: number };
+  /** the cape's tones (RGBA bytes, sRGB): the bare stone's colour in the left half, over the same rect, `toneCell` m */
+  tones: { data: Uint8ClampedArray; w: number; h: number };
+  sheet: { x0: number; z0: number; cell: number; nx: number; nz: number };
+  toneCell: number;
+  /** the slab's size: world x = xs - L / 2, z = W / 2 - zs (the cape lies as layout a) */
+  L: number;
+  W: number;
+  /** the road's chains: [slab x, slab z, width m, y] a station a metre */
+  road: number[][][];
+  /** linear multipliers on the bare stone's tone (cape-ground.ts STONE_GRADE) */
+  grade: [number, number, number];
+  /** world circles [x, z, r] no stone lies in */
+  keepOut: [number, number, number][];
+  /** a multiplier on every count (lab: ?screedens) */
+  density: number;
+  /** none in ground lower than this (the sea's own, the wet foot of the cliffs) */
+  dry: number;
+}
+
+export interface ScreeOut {
+  data: Float32Array;
+  /** per tile: its first stone and its count */
+  tiles: Int32Array;
+  /** per tile: the lowest and highest a stone reaches, and its largest r */
+  box: Float32Array;
+  grid: { x0: number; z0: number; nx: number; nz: number; size: number };
+  stats: { stones: number; gravel: number; cobbles: number; blocks: number; apronM2: number; ms: number };
+}
+
+/** a hash of two integers and a salt to 0..1 */
+function h2(i: number, j: number, s: number): number {
+  let h = (Math.imul(i | 0, 0x27d4eb2d) ^ Math.imul(j | 0, 0x165667b1) ^ Math.imul(s | 0, 0x9e3779b9)) >>> 0;
+  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+/** A running box filter of half-width r over a grid, both ways, in place (through tmp). */
+function blur(a: Float32Array, nx: number, nz: number, r: number): void {
+  const tmp = new Float32Array(a.length);
+  const k = 1 / (2 * r + 1);
+  for (let j = 0; j < nz; j++) {
+    const o = j * nx;
+    let s = 0;
+    for (let q = -r; q <= r; q++) s += a[o + Math.min(Math.max(q, 0), nx - 1)];
+    for (let i = 0; i < nx; i++) {
+      tmp[o + i] = s * k;
+      s += a[o + Math.min(i + r + 1, nx - 1)] - a[o + Math.max(i - r, 0)];
+    }
+  }
+  for (let i = 0; i < nx; i++) {
+    let s = 0;
+    for (let q = -r; q <= r; q++) s += tmp[Math.min(Math.max(q, 0), nz - 1) * nx + i];
+    for (let j = 0; j < nz; j++) {
+      a[j * nx + i] = s * k;
+      s += tmp[Math.min(j + r + 1, nz - 1) * nx + i] - tmp[Math.max(j - r, 0) * nx + i];
+    }
+  }
+}
+
+const srgbToLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+
+/** A smooth value noise, 0..1, cells of `cell` metres. */
+function vnoise(x: number, z: number, cell: number, salt: number): number {
+  const u = x / cell, v = z / cell;
+  const i = Math.floor(u), j = Math.floor(v);
+  let fu = u - i, fv = v - j;
+  fu = fu * fu * (3 - 2 * fu);
+  fv = fv * fv * (3 - 2 * fv);
+  const a = h2(i, j, salt), b = h2(i + 1, j, salt), c = h2(i, j + 1, salt), d = h2(i + 1, j + 1, salt);
+  return a + (b - a) * fu + (c - a) * fv + (a - b - c + d) * fu * fv;
+}
+
+export function screeField(I: ScreeIn): ScreeOut {
+  const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const { y, nx, nz, rect } = I;
+  const dx = (rect[2] - rect[0]) / (nx - 1), dz = (rect[3] - rect[1]) / (nz - 1);
+  /** the drawn ground at a world point: the window's cell split along the diagonal whose ends are nearer in height,
+   *  as the engine's patches split it */
+  const ground = (x: number, z: number): number => {
+    const u = Math.min(Math.max((x - rect[0]) / dx, 0), nx - 1.001), v = Math.min(Math.max((z - rect[1]) / dz, 0), nz - 1.001);
+    const i = Math.floor(u), j = Math.floor(v), fx = u - i, fz = v - j;
+    const h00 = y[j * nx + i], h10 = y[j * nx + i + 1], h01 = y[(j + 1) * nx + i], h11 = y[(j + 1) * nx + i + 1];
+    if (Math.abs(h00 - h11) <= Math.abs(h10 - h01)) {
+      return fx >= fz ? h00 + fx * (h10 - h00) + fz * (h11 - h10) : h00 + fz * (h01 - h00) + fx * (h11 - h01);
+    }
+    return fx + fz <= 1 ? h00 + fx * (h10 - h00) + fz * (h01 - h00) : h11 + (1 - fx) * (h01 - h11) + (1 - fz) * (h10 - h11);
+  };
+
+  // ---- the field, a metre a cell (every other sample of the window)
+  const step = Math.max(1, Math.round(1 / dx));
+  const G = step * dx; // metres a cell
+  const gx = Math.floor((nx - 1) / step) + 1, gz = Math.floor((nz - 1) / step) + 1;
+  const N = gx * gz;
+  const h = new Float32Array(N);
+  for (let j = 0; j < gz; j++) for (let i = 0; i < gx; i++) h[j * gx + i] = y[j * step * nx + i * step];
+  const hs = h.slice();
+  blur(hs, gx, gz, 1);
+  const S = new Float32Array(N), ux = new Float32Array(N), uz = new Float32Array(N);
+  for (let j = 0; j < gz; j++) {
+    const j0 = Math.max(j - 1, 0), j1 = Math.min(j + 1, gz - 1);
+    for (let i = 0; i < gx; i++) {
+      const i0 = Math.max(i - 1, 0), i1 = Math.min(i + 1, gx - 1);
+      const ax = (hs[j * gx + i1] - hs[j * gx + i0]) / ((i1 - i0) * G), az = (hs[j1 * gx + i] - hs[j0 * gx + i]) / ((j1 - j0) * G);
+      const s = Math.hypot(ax, az);
+      S[j * gx + i] = s;
+      ux[j * gx + i] = s > 1e-3 ? ax / s : 0;
+      uz[j * gx + i] = s > 1e-3 ? az / s : 0;
+    }
+  }
+  // the way up the fall line, held over a few metres (the half-metre ground's facets turn it cell by cell)
+  blur(ux, gx, gz, 2);
+  blur(uz, gx, gz, 2);
+  const face = new Uint8Array(N);
+  for (let k = 0; k < N; k++) face[k] = S[k] > 1.25 && h[k] > I.dry ? 1 : 0;
+  const rough = h.slice();
+  blur(rough, gx, gz, 3);
+  for (let k = 0; k < N; k++) rough[k] = Math.abs(h[k] - rough[k]);
+
+  // the cover, read at a world point (bilinear on its 0.5 m texels), and the maquis held over 5 m
+  const cov = I.cover, sh = I.sheet;
+  const coverAt = (x: number, z: number, ch: number): number => {
+    const xs = x + I.L / 2, zs = I.W / 2 - z;
+    const u = Math.min(Math.max((xs - sh.x0) / sh.cell, 0), cov.w - 1.001), v = Math.min(Math.max((zs - sh.z0) / sh.cell, 0), cov.h - 1.001);
+    const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
+    const at = (a: number, b: number) => cov.data[((j + b) * cov.w + i + a) * 4 + ch];
+    return ((at(0, 0) * (1 - fu) + at(1, 0) * fu) * (1 - fv) + (at(0, 1) * (1 - fu) + at(1, 1) * fu) * fv) / 255;
+  };
+  const veg = new Float32Array(N), wall = new Float32Array(N);
+  for (let j = 0; j < gz; j++) for (let i = 0; i < gx; i++) {
+    const x = rect[0] + i * G, z = rect[1] + j * G;
+    veg[j * gx + i] = coverAt(x, z, 0);
+    wall[j * gx + i] = coverAt(x, z, 2);
+  }
+  const vegNear = veg.slice();
+  blur(vegNear, gx, gz, 2);
+
+  // the road: every station's width and a metre for its parapets, verges and cut, on the field's cells
+  const road = new Uint8Array(N);
+  for (const chain of I.road) for (const st of chain) {
+    const x = st[0] - I.L / 2, z = I.W / 2 - st[1], r = st[2] / 2 + 1.2;
+    const i0 = Math.max(0, Math.floor((x - r - rect[0]) / G)), i1 = Math.min(gx - 1, Math.ceil((x + r - rect[0]) / G));
+    const j0 = Math.max(0, Math.floor((z - r - rect[1]) / G)), j1 = Math.min(gz - 1, Math.ceil((z + r - rect[1]) / G));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const ex = rect[0] + i * G - x, ez = rect[1] + j * G - z;
+      if (ex * ex + ez * ez <= r * r) road[j * gx + i] = 1;
+    }
+  }
+  /** the road at a point, by its nearest cell (a cell is a metre: the margin covers the rounding) */
+  const onRoad = (x: number, z: number) => {
+    const i = Math.round((x - rect[0]) / G), j = Math.round((z - rect[1]) / G);
+    return i < 0 || j < 0 || i >= gx || j >= gz ? true : road[j * gx + i] === 1;
+  };
+
+  // ---- the apron: from each gentle cell up its fall line to the first face, 40 m at most
+  const MARCH = 40;
+  const apron = new Float32Array(N), toe = new Float32Array(N), drop = new Float32Array(N);
+  let apronM2 = 0;
+  for (let j = 0; j < gz; j++) for (let i = 0; i < gx; i++) {
+    const k = j * gx + i;
+    if (h[k] <= I.dry || S[k] > 1.05 || face[k]) continue;
+    let ax = ux[k], az = uz[k];
+    const n = Math.hypot(ax, az);
+    if (n < 0.2) continue; // level ground: no fall line to look up
+    ax /= n; az /= n;
+    let dist = -1;
+    for (let s = 1; s <= MARCH; s++) {
+      const si = Math.round(i + (ax * s) / G), sj = Math.round(j + (az * s) / G);
+      if (si < 0 || sj < 0 || si >= gx || sj >= gz) break;
+      if (face[sj * gx + si]) { dist = s; break; }
+    }
+    if (dist < 0) continue;
+    const ti = Math.min(Math.max(Math.round(i + (ax * (dist + 12)) / G), 0), gx - 1), tj = Math.min(Math.max(Math.round(j + (az * (dist + 12)) / G), 0), gz - 1);
+    const d = Math.min(Math.max(h[tj * gx + ti] - h[k], 0), 80);
+    if (d < 2.5) continue; // a step, not a face
+    const reach = 0.45 * d + 4;
+    // (it rests where the ground is gentler than its angle of repose, about 35 degrees, and none past 46)
+    const rest = Math.min(Math.max((1.05 - S[k]) / 0.35, 0), 1);
+    apron[k] = Math.exp(-dist / reach) * rest * Math.min(1, (d - 2.5) / 4);
+    toe[k] = Math.min(dist / (1.6 * reach), 1);
+    drop[k] = d;
+    if (apron[k] > 0.3) apronM2 += G * G;
+  }
+
+  // ---- the stones
+  const tnx = Math.ceil((rect[2] - rect[0]) / TILE), tnz = Math.ceil((rect[3] - rect[1]) / TILE);
+  const lists: number[][] = Array.from({ length: tnx * tnz }, () => []);
+  const all: number[] = [];
+  let gravel = 0, cobbles = 0, blocks = 0;
+  const tones = I.tones, tw = tones.w / 2;
+  const toneAt = (x: number, z: number): [number, number, number] => {
+    const xs = x + I.L / 2, zs = I.W / 2 - z;
+    const u = Math.min(Math.max((xs - sh.x0) / I.toneCell, 0), tw - 1.001), v = Math.min(Math.max((zs - sh.z0) / I.toneCell, 0), tones.h - 1.001);
+    const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
+    const out: [number, number, number] = [0, 0, 0];
+    for (let c = 0; c < 3; c++) {
+      const at = (a: number, b: number) => srgbToLinear(tones.data[((j + b) * tones.w + i + a) * 4 + c] / 255);
+      out[c] = ((at(0, 0) * (1 - fu) + at(1, 0) * fu) * (1 - fv) + (at(0, 1) * (1 - fu) + at(1, 1) * fu) * fv) * I.grade[c];
+    }
+    return out;
+  };
+  /** Poisson count for a mean, from a uniform */
+  const poisson = (lambda: number, u: number) => {
+    if (lambda <= 0) return 0;
+    let p = Math.exp(-lambda), c = p, n = 0;
+    while (u > c && n < 64) { n++; p *= lambda / n; c += p; }
+    return n;
+  };
+  /** a size between a and b, its density as r^-alpha */
+  const powerSize = (a: number, b: number, alpha: number, u: number) => {
+    const e = 1 - alpha;
+    return Math.pow(Math.pow(a, e) + u * (Math.pow(b, e) - Math.pow(a, e)), 1 / e);
+  };
+  const keepOut = I.keepOut;
+  const q = [0, 0, 0, 1];
+  const mulQ = (a: number[], b: number[]) => [
+    a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
+    a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+    a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
+    a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
+  ];
+  const axisQ = (x: number, yy: number, z: number, ang: number) => {
+    const s = Math.sin(ang / 2);
+    return [x * s, yy * s, z * s, Math.cos(ang / 2)];
+  };
+
+  const place = (x: number, z: number, r: number, kind: 0 | 1 | 2, salt: number) => {
+    if (onRoad(x, z)) return;
+    for (const [kx, kz, kr] of keepOut) if ((x - kx) ** 2 + (z - kz) ** 2 < (kr + r) ** 2) return;
+    // none on the maquis or the walls at the stone's own place (a big one: round its outline too)
+    if (coverAt(x, z, 0) > 0.3 || coverAt(x, z, 2) > 0.3) return;
+    if (r > 0.25 && (coverAt(x + r, z, 0) > 0.45 || coverAt(x - r, z, 0) > 0.45 || coverAt(x, z + r, 0) > 0.45 || coverAt(x, z - r, 0) > 0.45)) return;
+    const g0 = ground(x, z);
+    if (g0 <= I.dry) return;
+    // the ground's normal over the stone's own width
+    const e = Math.max(0.5, r);
+    const gxp = ground(x + e, z), gxm = ground(x - e, z), gzp = ground(x, z + e), gzm = ground(x, z - e);
+    let nX = -(gxp - gxm) / (2 * e), nY = 1, nZ = -(gzp - gzm) / (2 * e);
+    const nl = Math.hypot(nX, nY, nZ);
+    nX /= nl; nY /= nl; nZ /= nl;
+    if (nY < 0.62) return; // steeper than about 52 degrees: nothing stays
+    // how far the ground under its outline stands off the plane through its centre (sunk by the most of it)
+    const off = Math.max(
+      Math.abs(gxp - (g0 + (gxp - gxm) / 2)), Math.abs(gzp - (g0 + (gzp - gzm) / 2)),
+      Math.abs(gxm - (g0 - (gxp - gxm) / 2)), Math.abs(gzm - (g0 - (gzp - gzm) / 2)),
+    ) * Math.min(1, r / e);
+    const u1 = h2(Math.floor(x * 97.3), Math.floor(z * 89.1), salt + 1), u2 = h2(Math.floor(x * 61.7), Math.floor(z * 73.9), salt + 2);
+    const u3 = h2(Math.floor(x * 43.1), Math.floor(z * 37.7), salt + 3), u4 = h2(Math.floor(x * 29.9), Math.floor(z * 53.3), salt + 4);
+    const u5 = h2(Math.floor(x * 17.3), Math.floor(z * 23.1), salt + 5);
+    // the half-sizes: limestone breaks along its beds, so most are tabular, the blocks less so
+    const sx = r, sz = r * (0.55 + 0.45 * u1), sy = r * (kind === 2 ? 0.5 + 0.35 * u2 : 0.42 + 0.38 * u2);
+    // its turn: a shape at any yaw, most lying on their broad face (a few degrees off), a third tipped up to 35
+    const yaw = u3 * Math.PI * 2;
+    const tipped = u4 < 0.16;
+    const tilt = tipped ? 0.15 + 0.25 * u5 : 0.14 * (u5 - 0.5);
+    const ta = u1 * Math.PI * 2;
+    let rq = mulQ(axisQ(0, 1, 0, yaw), axisQ(Math.cos(ta), 0, Math.sin(ta), tilt));
+    if (u2 < 0.5) rq = mulQ(rq, axisQ(1, 0, 0, Math.PI)); // upside down: another shape
+    // onto the slope: the shortest turn from up to the normal
+    const ax = nZ, az = -nX, s = Math.hypot(ax, az);
+    const align = s > 1e-5 ? axisQ(ax / s, 0, az / s, Math.acos(Math.min(1, nY))) : [0, 0, 0, 1];
+    rq = mulQ(align, rq);
+    q[0] = rq[0]; q[1] = rq[1]; q[2] = rq[2]; q[3] = rq[3];
+    // sunk a quarter to two fifths of its height (tipped ones deeper), and by what the ground under it stands off
+    const sink = kind === 2 ? 0.16 + 0.12 * u4 : (tipped ? 0.32 : 0.22) + 0.12 * u4;
+    const lift = sy * (1 - 2 * sink) - off * 0.8;
+    const cx = x + nX * lift, cy = g0 + nY * lift, cz = z + nZ * lift;
+    // its tint: halfway from the bare ground's tone here to the cape's limestone as his photographs show it (rock.ts:
+    // the faces they fell from), a little paler or darker each, some greyer and some warmer; a few weathered darker
+    // (on the orthophoto's black shore, the flight's shade under the cliffs, its tone is no stone's: the median bare
+    // limestone's there, as ground.ts gives such ground rock.ts's stone)
+    let base = toneAt(x, z);
+    const lum = 0.2126 * base[0] / I.grade[0] + 0.7152 * base[1] / I.grade[1] + 0.0722 * base[2] / I.grade[2];
+    if (lum < 0.11) {
+      const k = Math.min(1, (0.11 - lum) / 0.06);
+      base = base.map((v, c) => v + (0.23 * I.grade[c] * [1.04, 1, 0.94][c] - v) * k) as [number, number, number];
+    }
+    const pale = u5 < 0.14 ? 0.8 + 0.1 * u3 : 0.92 + 0.22 * u3;
+    const warm = 0.94 + 0.12 * u1;
+    const lime = [0.34, 0.31, 0.26];
+    const mixd = (c: number) => (base[c] + (lime[c] - base[c]) * 0.55) * pale;
+    const tr = Math.min(mixd(0) * warm, 0.6), tg = Math.min(mixd(1), 0.58), tb = Math.min(mixd(2) / warm, 0.55);
+    const shape = Math.min(SHAPES - 1, Math.floor(u2 * 7.31 % 1 * SHAPES));
+    // (the seed's whole part is the shape, its fraction how far the centre stands over the ground, in half-heights)
+    const seed = shape + Math.min(0.999, Math.max(0, lift / sy));
+    const at = all.length / STRIDE;
+    all.push(cx, cy, cz, nX, q[0], q[1], q[2], q[3], sx, sy, sz, nZ, tr, tg, tb, seed);
+    const ti = Math.min(tnx - 1, Math.max(0, Math.floor((x - rect[0]) / TILE))), tj = Math.min(tnz - 1, Math.max(0, Math.floor((z - rect[1]) / TILE)));
+    lists[tj * tnx + ti].push(at);
+    if (kind === 0) gravel++; else if (kind === 1) cobbles++; else blocks++;
+  };
+
+  const D = I.density;
+  for (let j = 0; j < gz; j++) for (let i = 0; i < gx; i++) {
+    const k = j * gx + i;
+    if (h[k] <= I.dry || road[k] || face[k] || veg[k] > 0.6 || wall[k] > 0.5) continue;
+    const x0 = rect[0] + (i - 0.5) * G, z0 = rect[1] + (j - 0.5) * G;
+    // the bare ground's stones: a few everywhere, more where the rock is broken, in drifts; less by the maquis
+    const kept = Math.min(Math.max((0.6 - vegNear[k]) / 0.45, 0), 1) * (1 - Math.min(1, wall[k] * 2));
+    if (kept <= 0) continue;
+    const cl = (0.3 + 0.7 * Math.min(Math.max((rough[k] - 0.08) / 0.45, 0), 1)) * Math.min(Math.max((1.15 - S[k]) / 0.4, 0), 1);
+    const drift = 0.25 + 1.5 * vnoise(x0, z0, 5.5, 11) * vnoise(x0, z0, 17, 12) * 1.6;
+    const A = apron[k], t = toe[k];
+    const C = cl * kept * drift;
+    const Ak = A * kept * (0.55 + 0.45 * drift);
+    const lg = D * (11 * Ak * (1 - 0.6 * t) + 0.32 * C);
+    const lc = D * (4.2 * Ak * (0.55 + 0.7 * t) + 0.12 * C);
+    const lb = D * (0.38 * Math.sqrt(Ak) * (0.15 + 0.85 * t) * (A > 0.04 ? 1 : 0) + 0.008 * C);
+    const bigMax = 0.34 + 0.26 * Math.min(drop[k] / 30, 1) * (0.5 + 0.5 * t);
+    const alpha = 2.7 - 1.0 * t * Math.min(1, A * 3);
+    const kinds: [number, number, number, 0 | 1 | 2][] = [[lg, 0.035, 0.085, 0], [lc, 0.085, 0.22, 1], [lb, 0.22, Math.max(0.3, bigMax), 2]];
+    for (const [lambda, a, b, kind] of kinds) {
+      const n = poisson(lambda, h2(i, j, 31 + kind));
+      for (let m = 0; m < n; m++) {
+        const px = x0 + h2(i, j, 100 + kind * 16 + m * 3) * G, pz = z0 + h2(i, j, 101 + kind * 16 + m * 3) * G;
+        const r = powerSize(a, b, alpha, h2(i, j, 102 + kind * 16 + m * 3));
+        place(px, pz, r, kind, 1000 + kind * 7 + m);
+      }
+    }
+  }
+
+  // ---- by tile, the largest first
+  const count = all.length / STRIDE;
+  const data = new Float32Array(count * STRIDE);
+  const tiles = new Int32Array(tnx * tnz * 2);
+  const box = new Float32Array(tnx * tnz * 3);
+  let w = 0;
+  for (let t = 0; t < lists.length; t++) {
+    const l = lists[t];
+    l.sort((a, b) => all[b * STRIDE + 8] - all[a * STRIDE + 8]);
+    tiles[t * 2] = w;
+    tiles[t * 2 + 1] = l.length;
+    let lo = Infinity, hi = -Infinity, rmax = 0;
+    for (const s of l) {
+      const o = s * STRIDE;
+      for (let c = 0; c < STRIDE; c++) data[w * STRIDE + c] = all[o + c];
+      const r = all[o + 8];
+      lo = Math.min(lo, all[o + 1] - r);
+      hi = Math.max(hi, all[o + 1] + r);
+      rmax = Math.max(rmax, r);
+      w++;
+    }
+    box[t * 3] = l.length ? lo : 0;
+    box[t * 3 + 1] = l.length ? hi : 0;
+    box[t * 3 + 2] = rmax;
+  }
+  const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  return {
+    data, tiles, box, grid: { x0: rect[0], z0: rect[1], nx: tnx, nz: tnz, size: TILE },
+    stats: { stones: count, gravel, cobbles, blocks, apronM2, ms: Math.round(t1 - t0) },
+  };
+}

@@ -124,13 +124,13 @@ const triple = (k: string, d: [number, number, number], old: [number, number, nu
 // the lit faces), a smaller share of the sky's light (CAPE_SKY), and in its place the warm light its own lit stone and
 // leaves throw into its shade (CAPE_BOUNCE, going with the sun: capeDaylight). The island's light is untouched.
 /** The orthophoto's grade taken out on the bare stone (linear multipliers on the albedo sheet and the stone's tone) */
-const STONE_GRADE = triple('capeg', [1.575, 1.31, 1.1]);
+export const STONE_GRADE = triple('capeg', [1.575, 1.31, 1.1]);
 /** and on the leaves (the maquis' tone, and the albedo sheet where the cover says maquis) */
 const LEAF_GRADE = triple('capel', [0.95, 1.0, 0.55]);
 /** The cape's share of the sky's light (the fill and the dome's), and the warm light its own lit stone and leaves throw
  *  into its shade in place of the rest (linear, times the ground's own colour; ground.ts adds it as light) */
-const CAPE_SKY = Number(_q.get('capesky') ?? (CAPE_LOOK_B6 ? 1 : 0.7));
-const CAPE_BOUNCE = triple('capebounce', [0.1, 0.075, 0.04], [0, 0, 0]);
+export const CAPE_SKY = Number(_q.get('capesky') ?? (CAPE_LOOK_B6 ? 1 : 0.7));
+export const CAPE_BOUNCE = triple('capebounce', [0.1, 0.075, 0.04], [0, 0, 0]);
 /** ?plants=kit (cape-trees.ts): the maquis stands as the plant kit's plants, each with its own shade on the ground, so
  *  near at hand the ground under the canopy's map is not painted as leaves (dark stains round every plant, and a
  *  second shadow): it is the bare ground darkened by the litter under the shrubs (CAPE_LITTER of the way to

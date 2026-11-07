@@ -38,6 +38,7 @@ import { YELLOW_LEGGED, createGulls } from '../touches/gulls';
 import { createJackLedge } from './jack-ledge';
 import { addVisit } from '../touches/visit';
 import { type CapeLife, blocksBuilding, createCapeLife } from './life';
+import { createScree } from './scree';
 
 const ROOT = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/_islands/sand-to-sea`;
 /** The island's minute: his dune photograph's own (DSC_5106, 16:43 GMT; the sun stands 25 degrees up), the director's
@@ -740,6 +741,27 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
             }
           };
         }
+      }
+      // The scree (scree.ts; M9, his review of November 7): broken limestone in aprons at the foot of the crags and the
+      // road's cuts and loose over the bare ground, as stones, near the eye. ?scree=0: none, as before
+      if (capeOnly && relief && capeSheets && q.get('scree') !== '0') {
+        const sheets = capeSheets as CapeSheets;
+        const lhR = 140;
+        const scree = createScree({
+          ctx, window: relief.name, dir, sheet: sheets.meta.rect, toneCell: sheets.meta.tones.cell, L, W,
+          road: roadDoc?.roads?.map((r: { points: number[][] }) => r.points) ?? [], noise: noiseTile!, q,
+          // (none under his feet and his tripod: his ledge's beds stand there)
+          keepOut: [[places.vantage.x, places.vantage.z, 6]],
+          keep: (x, z, r) => {
+            if ((x - lx) ** 2 + (z - lz) ** 2 > lhR * lhR) return true;
+            const [px, pz] = toPlan(x, z);
+            if (lh.pavedAt(px, pz) || lh.pavedAt(px + r, pz) || lh.pavedAt(px - r, pz) || lh.pavedAt(px, pz + r) || lh.pavedAt(px, pz - r)) return false;
+            return !(life ? life.blocks(x, z, r + 0.3) : blocksBuilding([px, pz], r + 0.3));
+          },
+        });
+        for (const m of scree.meshes) ctx.world.add(m);
+        ctx.onFrame(() => scree.update(ctx.camera));
+        (globalThis as any).__scree = scree;
       }
       if (q.has('arrive') || q.has('arriveAt')) places.arrival = createArrival(seam);
 
