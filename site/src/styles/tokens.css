@@ -528,3 +528,17 @@ html[data-kit='ledger'] [data-ground='dark'] {
     }
   }
 }
+
+/* ---------------------------------------------------------------- The print (whimsy, November 7, 2026; bead site-h6fs) */
+/* The footer is printed in one ink (components/kit/Footer.astro): the deep blue of the sea under the Formentor
+   lighthouse in his photograph (mallorca-20250406-013; the sea at the horizon samples #012657, lifted a step so the
+   band reads as ink, not night), with the paper drawn over it in the light ground's own white, on either ground.
+   The words on it: the paper at rest a step down (--print-paper-2, 10.6:1 on the ink), the quietest at 7:1. */
+:root,
+[data-ground] {
+  --print-ink: #0f2e66;
+  --print-paper: #fdfcfa;
+  --print-paper-2: rgb(253 252 250 / 0.78);
+  --print-paper-3: rgb(253 252 250 / 0.62);
+  --print-rule: rgb(253 252 250 / 0.5);
+}
