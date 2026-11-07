@@ -44,16 +44,37 @@ function quads(gw: number, gh: number, keep?: (i: number, j: number) => boolean)
 }
 
 /** A height field's normals at the file's resolution as a texture (xyz * 0.5 + 0.5), row 0 the far edge. */
-function normalTexture(g: { w: number; h: number; W: number; D: number }, y: (i: number) => number) {
+/** THE STEPS' FACING (November 7, the proxy's third walk, E1: "dashed blue-teal blotches along the school's foot"): in
+ *  the town's 1 m inlay a seat's or a street's step along a line at a slant to the grid jogs a cell every few cells,
+ *  and its little faces, read one by one, turned to and from the sun in a dashed line. There each slope is averaged
+ *  over the two cells either side across it (weights 1 2 2 2 1), so a jogging step faces one way along its length.
+ *  `?groundnormal=sharp` as before. */
+const NORMAL_WIDE = typeof location === 'undefined' || new URLSearchParams(location.search).get('groundnormal') !== 'sharp';
+function normalTexture(g: { w: number; h: number; W: number; D: number }, y: (i: number) => number, wide = false) {
   const { w, h, W, D } = g;
   const dx = W / (w - 1), dz = D / (h - 1);
   const px = new Uint8Array(w * h * 4);
+  const WT = [1, 2, 2, 2, 1];
   for (let j = 0; j < h; j++) {
     for (let i = 0; i < w; i++) {
       const o = j * w + i;
-      const l = y(o - (i > 0 ? 1 : 0)), r = y(o + (i < w - 1 ? 1 : 0));
-      const u = y(o - (j > 0 ? w : 0)), dn = y(o + (j < h - 1 ? w : 0));
-      const nx = -(r - l) / ((i > 0 && i < w - 1 ? 2 : 1) * dx), nz = -(dn - u) / ((j > 0 && j < h - 1 ? 2 : 1) * dz);
+      let nx: number, nz: number;
+      if (wide && i > 0 && i < w - 1 && j > 0 && j < h - 1) {
+        let sx = 0, sz = 0, sw = 0;
+        for (let k = -2; k <= 2; k++) {
+          const jj = Math.min(h - 1, Math.max(0, j + k)), ii = Math.min(w - 1, Math.max(0, i + k));
+          sx += WT[k + 2] * (y(jj * w + i + 1) - y(jj * w + i - 1));
+          sz += WT[k + 2] * (y((j + 1) * w + ii) - y((j - 1) * w + ii));
+          sw += WT[k + 2];
+        }
+        nx = -sx / sw / (2 * dx);
+        nz = -sz / sw / (2 * dz);
+      } else {
+        const l = y(o - (i > 0 ? 1 : 0)), r = y(o + (i < w - 1 ? 1 : 0));
+        const u = y(o - (j > 0 ? w : 0)), dn = y(o + (j < h - 1 ? w : 0));
+        nx = -(r - l) / ((i > 0 && i < w - 1 ? 2 : 1) * dx);
+        nz = -(dn - u) / ((j > 0 && j < h - 1 ? 2 : 1) * dz);
+      }
       const k = 1 / Math.hypot(nx, 1, nz);
       px[o * 4] = Math.round((nx * k * 0.5 + 0.5) * 255);
       px[o * 4 + 1] = Math.round((k * 0.5 + 0.5) * 255);
@@ -73,7 +94,7 @@ const GROUND_N = new WeakMap<Cut | Inlay, THREE.DataTexture>();
  *  the forest on it. */
 function groundNormal(g: Cut | Inlay) {
   let t = GROUND_N.get(g);
-  if (!t) GROUND_N.set(g, (t = normalTexture(g, (o) => g.ground[o])));
+  if (!t) GROUND_N.set(g, (t = normalTexture(g, (o) => g.ground[o], NORMAL_WIDE && 'rect' in g)));
   return t;
 }
 
@@ -318,6 +339,8 @@ const WALL_FACE = typeof location === 'undefined' || new URLSearchParams(locatio
 const MASONRY = typeof location === 'undefined' || new URLSearchParams(location.search).get('masonry') !== 'courses';
 /** THE LANES' ASPHALT NEAR (paving's asphalt): repairs, aggregate and cracks within the near distance; `?asphalt=flat`
  *  the two-tone grey alone, as before. */
+/** THE PATHS' EDGES (groundMaterial): no street surface down a steep edge; `?pathedge=old` as before. */
+const PATH_EDGE = typeof location === 'undefined' || new URLSearchParams(location.search).get('pathedge') !== 'old';
 const ASPHALT_NEAR = typeof location === 'undefined' || new URLSearchParams(location.search).get('asphalt') !== 'flat';
 
 /** Where a cap planed the ground off: the surface as the survey had it, in metres above the cap (negative below
@@ -647,7 +670,7 @@ function rubble(env: Env, p: any, nrm: any) {
   const dark = srgb(0x3a3f41), light = srgb(0x6d7374);
   // (long flat stones in rough courses, as a dry-laid limestone wall: equal cells read as crazy paving on a face seen
   // from above, the proxy's second walk)
-  const S = vec2(0.66, 0.21);
+  const S = vec2(0.46, 0.15);
   const stoneAt = (k: any) => {
     const t = k.mul(Math.PI / 4);
     const u = p.z.mul(cos(t)).sub(p.x.mul(sin(t)));
@@ -660,7 +683,7 @@ function rubble(env: Env, p: any, nrm: any) {
         const h1 = cellHash(c.add(k.mul(53)));
         const h2 = fract(h1.mul(13.73));
         // (a point jittered within its cell, more along the course than across it)
-        const o = vec2(i + 0.5, j + 0.5).add(vec2(h1.sub(0.5).mul(0.9), h2.sub(0.5).mul(0.3)));
+        const o = vec2(i + 0.5, j + 0.5).add(vec2(h1.sub(0.5).mul(0.9), h2.sub(0.5).mul(0.18)));
         const d = length(o.sub(fr).mul(S));
         If(d.lessThan(d1), () => {
           d2.assign(d1);
@@ -773,8 +796,10 @@ function paving(env: Env, p: any, kind: any, closeV: any, gated: (w: any, read: 
       const cn = env.n(p.xz.mul(0.62).add(13.3)).g;
       const crack = float(1).sub(smoothstep(0.003, max(fwidth(cn).mul(1.5), 0.002).add(0.006), abs(cn.sub(0.5))))
         .mul(smoothstep(0.55, 0.75, rep.b)).mul(float(1).sub(repair));
-      const near = base.mul(mix(float(1), float(0.86), repair)).mul(mix(float(1), float(1.18), chip.mul(float(1).sub(repair.mul(0.6)))))
-        .mul(mix(float(1), float(0.55), crack));
+      // (the repairs and cracks drew as blurry blobs and thick wiggles, "cartoonish", the proxy's third walk: left out;
+      // the aggregate and a fine grain remain)
+      void repair; void crack;
+      const near = base.mul(mix(float(1), float(1.16), chip)).mul(mix(0.95, 1.04, env.n(p.xz.mul(1.7).add(3.1)).b));
       return mix(base, near, closeV);
     }, base);
   }, none);
@@ -911,10 +936,14 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   // read as crazy paving; the bake writes the broad steep zones among the houses at 0.3 at most, a garden bank here, not
   // a wall: the proxy's second walk, "whole hillsides between houses clad in wall")
   const wallMask = max(fab.sub(128 / 255).mul(255 / 127), 0);
-  const wallK0 = WALL_FACE ? smoothstep(0.35, 0.6, wallMask).mul(smoothstep(0.68, 0.52, normalWorld.y)) : wallMask;
-  // (THE WALLS' STONES: the face ends in a ragged sharp line, not a fade down the easing slope at its foot)
+  // (THE WALLS' STONES: stone only where the face as drawn stands near upright, steeper than about 60 degrees: on the
+  // 40-55 degree slopes the 1 m ground makes of a smeared wall the stones read as paving lying on the grass, the
+  // proxy's third walk; there the face is the bank's)
+  const wallK0 = WALL_FACE ? smoothstep(0.35, 0.6, wallMask).mul(MASONRY ? smoothstep(0.56, 0.46, normalWorld.y) : smoothstep(0.68, 0.52, normalWorld.y)) : wallMask;
+  // (and the face ends in a ragged sharp line, eaten into its own edge, never reaching past it: a notch hung under the
+  // churchyard's balustrade at E5 where it reached)
   const wallK = pin(WALL_FACE && MASONRY
-    ? gated(wallK0.greaterThan(0), () => smoothstep(0.42, 0.58, wallK0.add(env.n(vec2(p.x.add(p.z), p.y).mul(1.9).add(p.xz.mul(0.37))).g.sub(0.5).mul(0.32))), 0)
+    ? gated(wallK0.greaterThan(0), () => smoothstep(0.45, 0.6, wallK0.sub(env.n(vec2(p.x.add(p.z), p.y).mul(3.1).add(p.xz.mul(0.53))).g.mul(0.28))), 0)
     : wallK0);
   const steep = pin(steepAll.mul(float(1).sub(bank)));
   const rockHere = pin(rock.mul(float(1).sub(bank)));
@@ -955,6 +984,9 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
       apronOnly = pin(apron.mul(roadSdK).mul(float(1).sub(roadK)));
       roadK = pin(max(roadK, apron.mul(roadSdK)));
       if (WALL_FACE) roadK = pin(roadK.mul(float(1).sub(wallK)));
+      // (THE PATHS' EDGES, the proxy's third walk: "a brown smeared track down the steep edge": a lane's surface is
+      // level across, so none of it on ground drawn steeper than about 45 degrees, where its raster ran down the bank)
+      if (PATH_EDGE) roadK = pin(roadK.mul(float(1).sub(smoothstep(0.76, 0.64, normalWorld.y))));
     } else if (LANE_YARD && inl?.surface) {
       // Within the excess the yard is the one just past it (the paving round the houses, at most 150/255: a raster
       // road there reads as no more), found a metre past the excess along the street's distance; past the excess the
@@ -1178,7 +1210,7 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   // (THE WALLS' STONES: a wall's grey stays grey in whatever light it stands: in the mountain's shadow the teal sky alone
   // lit it to a saturated blue rubble, his E5, the faces behind the houses under Maria am Berg; in the morning sun it
   // went beige. Its shaded colour is taken most of the way to its own brightness)
-  if (WALL_FACE && MASONRY) return mix(shaded, vec3(dot(shaded, vec3(0.2126, 0.7152, 0.0722))).mul(vec3(0.97, 1.0, 1.03)), wallK.mul(0.7));
+  if (WALL_FACE && MASONRY) return mix(shaded, vec3(0.97, 1.0, 1.03).mul(dot(shaded, vec3(0.2126, 0.7152, 0.0722)) as any), wallK.mul(0.7));
   return shaded;
   };
   // (lean: built inside a function, so each pinned value is made on its stack before any gate reads it)
