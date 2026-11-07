@@ -52,12 +52,14 @@ HAND = {
     # the Salzbergbahn's top station (bergstation.ts): its top floor's slab at 331.0 opens onto the plaza (his E4); the
     # track's portal and the lower floors stand down the slope on their own walls
     81178717: {"name": "the top station", "floor": 331.0},
+    # the Rudolfsturm (summit.ts): seated on its terrace, the paving at 344.6 m on its stone wall to the south-east,
+    # 10 cm over the ground, and its plan the house, the tower, the wing and the terrace together (its frame: the ring's
+    # west corner, along 41.8 degrees and square to it; summit.ts RT_O, T). Seated at its ring's own 345.7 m the apron
+    # buried the terrace a metre deep and drew a grass crest over the lowest windows from his E4; left unseated, the
+    # survey's ground rose over the terrace (the proxy's walks of November 7)
+    131561797: {"name": "Rudolfsturm", "floor": 344.5, "frame": [-483.19, -127.97, 41.8],
+                "plan": [[0, 0], [16.4, 0], [16.4, 5.7], [26.0, 5.7], [26.0, 20.5], [6.0, 20.5], [6.0, 11.7], [0, 11.7]]},
 }
-# the buildings modelled by hand on the ground as drawn, with their own terraces and walls, and not seated: the
-# Rudolfsturm (summit.ts: its terrace's paving at 344.6 m on its stone wall; seated at its ring's 345.7 m the apron
-# buried the terrace a metre deep, drew a grass crest over the house's lowest windows from his E4 and a stepped face
-# under the terrace, the proxy's walk of November 7)
-UNSEATED = {131561797}
 STAIR_CLEAR_M = 1.5    # the ground kept as it is round his stair's treads and landing
 SPOT_CLEAR_M = 15.0    # and round his spot: the bank, the lane's railing and the houses by his stair as they were (his where-I-stood view)
 
@@ -164,10 +166,18 @@ def seat(s, st):
     ids = [None]
     for el, p in s.houses:
         b = {**B_all.get(el["id"], {}), **HAND[el["id"]]} if el["id"] in HAND else B_all.get(el["id"])
-        if b is None or b.get("eave") is None or el["id"] in UNSEATED:
+        if b is None or b.get("eave") is None:
             continue
         B.append(b)
         ids.append(el["id"])
+        if "plan" in b:
+            # (a hand-built plan in its own frame: along the bearing and square to it, from its origin; to the inlay's
+            # pixels, column along north and row along east)
+            e0_, n0_, brg = b["frame"]
+            A = np.array([np.sin(np.radians(brg)), np.cos(np.radians(brg))])
+            Bq = np.array([np.sin(np.radians(brg + 90)), np.cos(np.radians(brg + 90))])
+            en = np.array([[e0_ + A[0] * al + Bq[0] * ac, n0_ + A[1] * al + Bq[1] * ac] for al, ac in b["plan"]])
+            p = np.stack([(en[:, 1] - s.n0) / s.cell, (en[:, 0] - s.e0) / s.cell], -1)
         q = np.round(np.asarray(p) * (1 << sub)).astype(np.int32)[None]
         cv2.fillPoly(lab, q, len(B) - 1, shift=sub)
     # every cell's nearest house (its footprint cell), and the metres to it
