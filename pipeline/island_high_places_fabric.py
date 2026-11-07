@@ -165,7 +165,7 @@ def bake(public: Path, log=print):
     st = streets.grade(shape)
     graded = st.get("ground", carved)
     shape.ground = graded
-    carved = seat.seat(shape, st)
+    carved, seat_wall = seat.seat(shape, st)
     ground = carved
     def enc(g):
         return np.clip(np.round((g - meta["min_m"]) / (meta["max_m"] - meta["min_m"]) * 65535), 0, 65535).astype("<u2")
@@ -230,6 +230,8 @@ def bake(public: Path, log=print):
         f"than {BANK_TALL_M:.0f} m planted instead")
     # and the town's broad steep zones where the photograph is not green, whole: masonry (Maria am Berg's terrace)
     wall = np.maximum(wall, face_town * np.clip(town_fab * 2 - 1, 0, 1) * (built == 0) * (1 - green))
+    # (and the steps the streets and the seats made: a retaining wall's face, wherever they stand)
+    wall = np.maximum(wall, seat_wall * (built == 0))
     wall = cv2.GaussianBlur(wall.astype(np.float32), (0, 0), 0.7)
     code = np.where(wall > 0.02, 128 + wall * 127, fabric * 128)
     code[water] = 0

@@ -180,6 +180,9 @@ export function drawnSurface(gw: number, gh: number, x0: number, z0: number, W: 
 export interface Inlay {
   /** world x0, z0, x1, z1 on the slab */
   rect: [number, number, number, number];
+  /** its folder under the cut's (BASE/<cut>/<dir>), and the heights file read there (cut.ts loadCut: `?streets=0`, `?seat=0`) */
+  dir: string;
+  heights: string;
   w: number;
   h: number;
   W: number;
@@ -463,7 +466,7 @@ export async function loadCut(name: CutName, q = new URLSearchParams(location.se
       surface.needsUpdate = true;
     }
     inlay = {
-      rect: ind.rect, w: f.w, h: f.h, W: f.W, D: f.D, cell: f.doc.cell_m[0],
+      rect: ind.rect, dir: `${dir}/${ind.dir}`, heights: before, w: f.w, h: f.h, W: f.W, D: f.D, cell: f.doc.cell_m[0],
       ground: f.ground, canopy: f.canopy, depth: f.depth, cover: f.cover, light: f.light, crown: f.crown,
       weight,
       fineAt: (x, z) => f.bilinear(x - x0, z - z0),

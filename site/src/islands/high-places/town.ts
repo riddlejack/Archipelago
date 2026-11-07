@@ -57,9 +57,18 @@ async function load(name: string, cut: Cut, opts: TownOptions): Promise<THREE.Bu
   // (their lowest fifth), not from its wall's foot under the one lowest point (a corner over a lane below, the lake's
   // edge): on a slope the windows were counted from a metre or more under the ground along the rest of the downhill
   // wall. The wall's foot stays where it is, so it still reaches the lowest ground; nothing changes on level ground.
-  const floorAt = cut.inlay?.surface ? (bi: number, first: number, count: number) => {
+  // THE SEATS (November 7, his E1: "the houses are like sunk into the ground"): inside the town's inlay the ground round
+  // each house is seated on its floor by the bake (pipeline/island_high_places_seat.py), which writes the floor it used
+  // (seats.json); the storeys are counted from that floor. (Not under `?seat=0`, where the ground is as the streets left
+  // it, nor in an inlay without the file: the floor is read off the drawn ground as before.)
+  const seats = cut.inlay && cut.inlay.heights === 'heights.bin'
+    ? await fetch(`${cut.inlay.dir}/seats.json`).then((r) => (r.ok ? r.json() : null)).then((d) => (d?.floors ?? null) as Record<string, number> | null).catch(() => null)
+    : null;
+  const floorAt = cut.inlay?.surface ? (bi: number, first: number, count: number, osm: number) => {
     let zmin = Infinity;
     for (let k = 0; k < count; k++) zmin = Math.min(zmin, P[I[first + k] * 3 + 2]);
+    const seated = seats?.[String(osm)];
+    if (seated !== undefined) return Math.min(4, Math.max(0, seated - (zmin + 0.5)));
     const gs: number[] = [];
     for (let t = 0; t < count; t += 3) {
       const vs = [I[first + t], I[first + t + 1], I[first + t + 2]];
@@ -81,7 +90,7 @@ async function load(name: string, cut: Cut, opts: TownOptions): Promise<THREE.Bu
   } : null;
   for (const b of doc.buildings) {
     if (!inside[b.i]) continue;
-    const lift = floorAt ? floorAt(b.i, b.first_index, b.index_count) : 0;
+    const lift = floorAt ? floorAt(b.i, b.first_index, b.index_count, b.osm) : 0;
     let zmin = Infinity;
     for (let k = 0; k < b.index_count; k++) zmin = Math.min(zmin, P[I[b.first_index + k] * 3 + 2]);
     pieces.push({ id: `osm${b.osm}`, name: `${name} ${b.i}: osm ${b.osm}${b.building && b.building !== 'yes' ? ' ' + b.building : ''}`, start: o, count: b.index_count, floor: zmin + 0.5 + lift });
