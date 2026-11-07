@@ -355,14 +355,23 @@ export function stones(noise: N, q: N, fw: N, base: N, shares: [N, N, N, N]): N 
  * (the weights are exactly 0 where the work is skipped); at the bend's 600 m view the whole ground was 8.6 ms. Every
  * value read after a branch is a variable made before it (ISLANDS 9: a node first built inside an If reads 0).
  */
-export function groundMaterial(noise: N, T: PlaceTextures, L: Light, e0: number, n0: number, opts: { near: boolean; map: GroundMap | null; lat?: Lattice }): MeshBasicNodeMaterial {
+export interface GroundOptions {
+  near: boolean;
+  map: GroundMap | null;
+  lat?: Lattice;
+  /** (the bend, E16) the open ground lit from the bed's slope over this many texels each way, smoothed over a 3 x 3
+   *  of them, where the ground is gentle; the bed's own 1 m slope on steep ground (banks, the terrace's scarp). 0 or
+   *  absent: the 1 m slope everywhere, as before. */
+  wide?: number;
+}
+export function groundMaterial(noise: N, T: PlaceTextures, L: Light, e0: number, n0: number, opts: GroundOptions): MeshBasicNodeMaterial {
   const m = new MeshBasicNodeMaterial();
   m.name = 'wyoming creek ground';
   m.colorNode = Fn(() => groundColour(noise, T, L, e0, n0, opts))();
   return m;
 }
 
-function groundColour(noise: N, T: PlaceTextures, L: Light, e0: number, n0: number, opts: { near: boolean; map: GroundMap | null; lat?: Lattice }): N {
+function groundColour(noise: N, T: PlaceTextures, L: Light, e0: number, n0: number, opts: GroundOptions): N {
   const { U } = L;
   const P = vec3(positionLocal.z.add(e0), positionLocal.x.add(n0), positionLocal.y).toVarying('wyCreekP');
   const p = P.xy;
@@ -373,8 +382,23 @@ function groundColour(noise: N, T: PlaceTextures, L: Light, e0: number, n0: numb
   // the bed's slope at its own 0.5 m (d up / d east, d up / d north)
   const du = 1 / lat.width;
   const dv = 1 / lat.height;
-  const sx = texture(T.bed, uvL.add(vec2(0, dv))).r.sub(texture(T.bed, uvL.sub(vec2(0, dv))).r);
-  const sy = texture(T.bed, uvL.add(vec2(du, 0))).r.sub(texture(T.bed, uvL.sub(vec2(du, 0))).r);
+  let sx: N = texture(T.bed, uvL.add(vec2(0, dv))).r.sub(texture(T.bed, uvL.sub(vec2(0, dv))).r);
+  let sy: N = texture(T.bed, uvL.add(vec2(du, 0))).r.sub(texture(T.bed, uvL.sub(vec2(du, 0))).r);
+  // THE WIDE SLOPE (E16, Jack's night review: "you can see these diagonal patterns on the ground, like the ground kind
+  // of warping or bending"). The survey's ground model is a TIN: under the 1 m slope its 1 to 6 m facets and risers
+  // (slope RMS 0.127 over 1 m against 0.080 over 6 m on the meadow, 41% of the 1.5 to 10 m slope power in one NE-SW
+  // lie) were lit as diagonal bands, and the half-float bed's 1.6 cm steps on the terrace as bands along its contours.
+  // On gentle ground the light now takes the bed's slope over a 3 x 3 Sobel of +-`wide` texels (the bar's own lighting
+  // takes 6 m, bar.ts); on steep ground (a bank, the scarp) the 1 m slope as before, so their edges stay sharp.
+  if (opts.wide && opts.wide > 0) {
+    const W = opts.wide;
+    const h = (a: number, b: number): N => texture(T.bed, uvL.add(vec2(a * du * W, b * dv * W))).r;
+    const wx = h(0, 1).sub(h(0, -1)).mul(2).add(h(1, 1).sub(h(1, -1))).add(h(-1, 1).sub(h(-1, -1))).div(4 * W);
+    const wy = h(1, 0).sub(h(-1, 0)).mul(2).add(h(1, 1).sub(h(-1, 1))).add(h(1, -1).sub(h(-1, -1))).div(4 * W);
+    const steep = smoothstep(0.22, 0.45, length(vec2(wx, wy)));
+    sx = mix(wx, sx, steep);
+    sy = mix(wy, sy, steep);
+  }
   const n0t = texture(noise, p.div(3.1).add(vec2(0.53, 0.29)));
   const n1 = texture(noise, vec2(p.x.mul(0.857).sub(p.y.mul(0.515)), p.x.mul(0.515).add(p.y.mul(0.857))).div(47));
   const n2 = texture(noise, vec2(p.x.mul(0.391).add(p.y.mul(0.921)), p.y.mul(0.391).sub(p.x.mul(0.921))).div(331).add(vec2(0.37, 0.11)));
