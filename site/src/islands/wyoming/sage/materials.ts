@@ -189,6 +189,26 @@ let dissolveWhite = true;
 export function setDissolveWhite(on: boolean): void {
   dissolveWhite = on;
 }
+/**
+ * (site-n0fg, the near level) A rabbitbrush's flower head drawn many times larger is a spray, as its leaves are and
+ * the sage's: a card turned to the eye, rounded and cut into small pieces. Just inside the far band a rabbitbrush
+ * keeps a dozen of its blades or so, each drawn some 15 times larger; a head among them was its own wedge enlarged,
+ * and the heads that lie flat over the crown's top (growRabbit's florets) became one flat rhombus over the bush,
+ * cut into rows of round heads: a yellow mat netted with a regular dot lattice (the proxy's walk, wyoming 120,0,220
+ * h-100 p-20 f40; the same with ?rabbitfar=old). setRabbitNear(true): as before. Set before the sage's materials are made.
+ */
+let rabbitHeadSpray = true;
+/** a head's spray card is this many times the radius a leaf's of the same area would be: a spray of leaves is cut
+ *  open (about 0.45 of its card is leaf) and its own cell's leaf alone is drawn, where the head's wedge was cut into
+ *  heads with its neighbours' and drawn larger for its cutting; at 1 the band's rabbitbrush showed 0.4 of the yellow
+ *  they had (yellow pixels at the proxy's view, both screens), at 1.8 0.91 at 2000x1200@2 and 1.12 at 1920x1080@1,
+ *  a dome of yellow sprays where the flat mat was (1.6 and 2.0 looked at too: 0.8, thinner; 1.09, more solid).
+ *  Lab ?rabbitheadk= */
+let rabbitHeadK = 1.8;
+export function setRabbitNear(old: boolean, headK?: number): void {
+  rabbitHeadSpray = !old;
+  if (headK !== undefined && Number.isFinite(headK) && headK > 0) rabbitHeadK = headK;
+}
 /** four numbers 0..1 from one */
 const hash4 = (x: any) => fract(sin(vec4(0, 1.3, 2.7, 4.1).add(x.mul(12.9898))).mul(43758.5453));
 
@@ -239,8 +259,8 @@ export function leafMaterial(lib: Library, U: SageUniforms, grassTint: GrassTint
   const grow = grow0.div(sqrt(float(1).sub(open)));
   // a spray, not a shard: how far this blade has turned into a card facing the eye (0: the blade as itself), and the
   // card's size, the radius of the circle inside its triangle in the plant's metres
-  const blob = smoothstep(BLOB0, BLOB1, grow0).mul(clamp(is(SAGE_LEAF).add(is(DRY_LEAF)).add(is(INNER_LEAF)).add(is(RABBIT_LEAF)), 0, 1));
-  const rIn = sqrt(len.mul(t1.w).mul(grow0).mul(grow0).div(BLOB_AREA));
+  const blob = smoothstep(BLOB0, BLOB1, grow0).mul(clamp(is(SAGE_LEAF).add(is(DRY_LEAF)).add(is(INNER_LEAF)).add(is(RABBIT_LEAF)).add(rabbitHeadSpray ? is(RABBIT_FLOWER) : float(0)), 0, 1));
+  const rIn = sqrt(len.mul(t1.w).mul(grow0).mul(grow0).div(BLOB_AREA)).mul(rabbitHeadSpray ? mix(float(1), float(rabbitHeadK), is(RABBIT_FLOWER)) : float(1));
   // (a stalk's second number is its own random, not a depth)
   const shown = clamp(keep.sub(slot).div(max(keep.mul(0.15), 1)), 0, 1).mul(mix(float(1), select(deep.greaterThan(iTint.z), float(0), float(1)), stalk));
   const depth = deep.mul(float(1).sub(stalk));

@@ -67,7 +67,7 @@ import { trueCut, type Rect } from './remap';
 import { createSage, placeFromField, prepareSage, sampler, warmSage, type Placement, type PreparedSage, type Raster, type Sage } from './sage';
 import { createCarpet, type Carpet } from './grass-carpet';
 import { GRASS_MIN_PX } from './sage/lod';
-import { GRAZE0, GRAZE1 } from './sage/materials';
+import { GRAZE0, GRAZE1, setRabbitNear } from './sage/materials';
 import { setRabbitFar } from './sage/far';
 import { latticeGround } from './sage/lattice-ground';
 import { Terrain, loadSheets, type Coarse, type Derived, type Fine, type Sheets } from './sheets';
@@ -437,6 +437,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
   const q = new URLSearchParams(search);
   setFlora(q.get('flora') === 'old');
   setRabbitFar(q.get('rabbitfar') === 'old');
+  setRabbitNear(q.get('rabbitnear') === 'old', q.get('rabbitheadk') ? Number(q.get('rabbitheadk')) : undefined);
   const num = (k: string, d: number): number => {
     const v = q.get(k);
     return v !== null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : d;
