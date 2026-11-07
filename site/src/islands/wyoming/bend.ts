@@ -68,6 +68,7 @@ import { createSage, placeFromField, prepareSage, sampler, warmSage, type Placem
 import { createCarpet, type Carpet } from './grass-carpet';
 import { GRASS_MIN_PX } from './sage/lod';
 import { GRAZE0, GRAZE1 } from './sage/materials';
+import { setRabbitFar } from './sage/far';
 import { latticeGround } from './sage/lattice-ground';
 import { Terrain, loadSheets, type Coarse, type Derived, type Fine, type Sheets } from './sheets';
 import { makeHour, type Hour } from './sky';
@@ -435,6 +436,7 @@ export interface BendDeps {
 export function makeBendDef(search: string, deps: BendDeps): IslandDef {
   const q = new URLSearchParams(search);
   setFlora(q.get('flora') === 'old');
+  setRabbitFar(q.get('rabbitfar') === 'old');
   const num = (k: string, d: number): number => {
     const v = q.get(k);
     return v !== null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : d;

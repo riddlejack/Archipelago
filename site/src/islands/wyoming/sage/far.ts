@@ -29,7 +29,7 @@ import { Batch, NAMES, STRIDE } from './batch';
 import { CELL, P_E, P_HUE, P_N, P_PLANT, P_SCALE, P_SLOPE_E, P_SLOPE_N, P_UP, P_VAL, P_YAW, PLACED, type Field } from './field';
 import type { Library } from './library';
 import { FEWEST, FULL, packLod, tierOf } from './lod';
-import { FAR_T, farShare, footHash, dissolve, grazeCut, leafMaterial, packYaw, selSize, woodMaterial, yawOf, type SageUniforms } from './materials';
+import { FAR_T, farShare, footHash, dissolve, setDissolveWhite, grazeCut, leafMaterial, packYaw, selSize, woodMaterial, yawOf, type SageUniforms } from './materials';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const {
@@ -66,7 +66,28 @@ export interface FarAtlas {
   width: number;
   height: number;
   ms: number;
+  /** the pictures (tiles) of the rabbitbrush, first and last; [-1, -1] none (RABBIT SPECKLE) */
+  rabbit: [number, number];
   dispose(): void;
+}
+
+/**
+ * RABBIT SPECKLE (site-n0fg, the proxy's walk of Jack's island, November 7: "the yellow flowering shrubs among the sage
+ * are yellow rectangles with a dithered cross-hatch", from wyoming 120,0,220 h-100 p-20 f40). A far card is drawn where
+ * its picture's cover passes a low cut (0.12) and, at one sample a pixel (SMAA, the default), solid there (renderer.ts
+ * COVERAGE). A sagebrush's picture is dense leaf, so that is its outline; a rabbitbrush's is a loose spray of flower
+ * heads on thin stems, cover 0.2 to 0.6 over most of its ball, so its card came out a solid flat yellow patch the size
+ * of the ball, and in the band where it hands over to the plant itself (dissolve: interleaved gradient noise, fixed on
+ * the screen) a netted crosshatch of that patch. Now a rabbitbrush's card keeps each texel of its picture by the
+ * picture's own cover there, against a hash of the texel (anchored on the card, so it does not crawl as the eye moves):
+ * the flower heads as specks of yellow at the picture's density, a loose dome, as the near level draws it. Sagebrush as
+ * before. ?rabbitfar=old as before (setRabbitFar).
+ */
+let rabbitSpeckle = true;
+/** the rabbitbrush's far cards as before (old) or speckled (default); set before the sage is made */
+export function setRabbitFar(old: boolean): void {
+  rabbitSpeckle = !old;
+  setDissolveWhite(!old);
 }
 
 const rad = (d: number) => (d * Math.PI) / 180;
@@ -212,8 +233,10 @@ export function bakeFar(renderer: THREE.WebGPURenderer, lib: Library, U: SageUni
   for (const m of [...mats.a, ...mats.b, leafLit, woodLit, copyMat]) m.dispose();
   quad.geometry.dispose();
   small.dispose();
+  const rk = shrubs.filter((pi) => lib.plants[pi].params.species === 'rabbitbrush').map((pi) => tile[pi]);
+  const rabbit: [number, number] = rk.length ? [Math.min(...rk), Math.max(...rk)] : [-1, -1];
   return {
-    colour: atlas[0].texture, normal: atlas[1].texture, tile, rho, cy, rows: VR, width, height, ms: performance.now() - t0,
+    colour: atlas[0].texture, normal: atlas[1].texture, tile, rho, cy, rows: VR, width, height, ms: performance.now() - t0, rabbit,
     dispose() { for (const a of atlas) a.dispose(); },
   };
 }
@@ -326,7 +349,17 @@ export function farMaterial(atlas: FarAtlas, U: SageUniforms): THREE.MeshLambert
   const flatN = normalize(transformDirection(vec3(0, 1, 0), modelViewMatrix).add(vec3(0, 0, 0.45)));
   m.normalNode = normalize(mix(nView, flatN, vC.w.mul(FLAT_N)));
   m.aoNode = sumAo.div(max(cover, 1e-3)).mul(4);
-  m.opacityNode = clamp(cover.sub(0.12).div(0.76), 0, 1).mul(dissolve(shareV, ownV, true));
+  let opacity: any = clamp(cover.sub(0.12).div(0.76), 0, 1);
+  if (rabbitSpeckle && atlas.rabbit[0] >= 0) {
+    // RABBIT SPECKLE: a rabbitbrush's card keeps each texel of its nearest picture by that picture's cover there
+    const isRabbit = step(atlas.rabbit[0] - 0.5, tileV).mul(step(tileV, atlas.rabbit[1] + 0.5));
+    const tx = floor(uvA.xy.mul(T)).add(vec2(tileV.mul(37.0), ownV.mul(911.0)));
+    const p3 = fract(vec3(tx.x, tx.y, tx.x).mul(vec3(0.1031, 0.103, 0.0973)));
+    const p3b = p3.add(dot(p3, vec3(p3.y, p3.z, p3.x).add(33.33)));
+    const h = fract(p3b.x.add(p3b.y).mul(p3b.z));
+    opacity = mix(opacity, step(h, cover.mul(1.15)), isRabbit);
+  }
+  m.opacityNode = opacity.mul(dissolve(shareV, ownV, true));
   m.alphaTest = 0.01;
   m.alphaToCoverage = true;
   return m;

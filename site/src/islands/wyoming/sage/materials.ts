@@ -170,9 +170,25 @@ export const footHash = (foot: any) => fract(sin(dot(foot.xz, vec2(12.9898, 78.2
  */
 export const dissolve = (share: any, own: any, far: boolean) => {
   const px = floor(screenCoordinate.xy);
-  const h = fract(fract(dot(px, vec2(0.06711056, 0.00583715))).mul(52.9829189).add(own));
+  let h: any;
+  if (dissolveWhite) {
+    // (site-n0fg) a hash of the pixel with no lines in it (Hoskins, no sine), turned by the plant's own number
+    const p3 = fract(vec3(px.x, px.y, px.x).mul(vec3(0.1031, 0.103, 0.0973)));
+    const q = p3.add(dot(p3, vec3(p3.y, p3.z, p3.x).add(33.33)));
+    h = fract(fract(q.x.add(q.y).mul(q.z)).add(own));
+  } else h = fract(fract(dot(px, vec2(0.06711056, 0.00583715))).mul(52.9829189).add(own));
   return far ? step(h, share) : step(share, h);
 };
+/**
+ * (site-n0fg) The dissolve's numbers from a plain hash of the pixel, not interleaved gradient noise: that noise is
+ * made to be averaged over frames, and held still on the screen its numbers lie in diagonal rows, so a plant whose two
+ * levels differ (a rabbitbrush: a solid yellow card against the plant's few flower heads) was drawn netted with
+ * diagonal lines through the band. setDissolveWhite(false): as before. Set before the sage's materials are made.
+ */
+let dissolveWhite = true;
+export function setDissolveWhite(on: boolean): void {
+  dissolveWhite = on;
+}
 /** four numbers 0..1 from one */
 const hash4 = (x: any) => fract(sin(vec4(0, 1.3, 2.7, 4.1).add(x.mul(12.9898))).mul(43758.5453));
 
