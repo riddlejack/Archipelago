@@ -337,6 +337,7 @@ const WALL_FACE = typeof location === 'undefined' || new URLSearchParams(locatio
  *  the courses read by height ran out into long streaks. `?masonry=courses`: the coursed stones of 04:30 and their
  *  fade, as before. */
 const MASONRY = typeof location === 'undefined' || new URLSearchParams(location.search).get('masonry') !== 'courses';
+const MASONRY_CELLS = typeof location !== 'undefined' && new URLSearchParams(location.search).get('masonry') === 'cells';
 /** THE LANES' ASPHALT NEAR (paving's asphalt): repairs, aggregate and cracks within the near distance; `?asphalt=flat`
  *  the two-tone grey alone, as before. */
 /** THE PATHS' EDGES (groundMaterial): no street surface down a steep edge; `?pathedge=old` as before. */
@@ -716,7 +717,13 @@ function rubble(env: Env, p: any, nrm: any) {
     // (the stones only within about 20 m: farther, seen from above, any pattern of cells on a face the 1 m ground draws
     // as a slope read as paving lying on the grass, the proxy's walks of 05:35 and 06:00; there the face is a darker,
     // more overgrown stone, as a wall's face in its own shade reads)
-    const nearK = float(1).sub(smoothstep(12.0, 26.0, length(cameraPosition.sub(p))));
+    // (nor from above: a face the 1 m ground draws as a 60-70 degree slope, looked down on from over the old town, read
+    // as crazy paving even at 10 m, his E12, the proxy's walk of 06:20; its stones show only to an eye looking at it
+    // from the side)
+    const toEye = cameraPosition.sub(p);
+    // (and by default none at all: drawn on the 1 m ground's slope the cells read as paving from every height the proxy
+    // tried; `?masonry=cells` shows them within 20 m to an eye looking from the side)
+    const nearK = MASONRY_CELLS ? float(1).sub(smoothstep(12.0, 26.0, length(toEye))).mul(smoothstep(0.42, 0.25, toEye.normalize().y)) : float(0);
     const face = mix(mean.mul(0.74), mix(mean.mul(0.62), stone, joint), min(sharp, nearK)).mul(age);
     // moss and ivy over an old garden wall, in patches a metre or two across, thicker toward its foot and from afar
     const moss = smoothstep(mix(float(0.42), float(0.52), nearK), 0.7, env.n(vec2(u.mul(0.45), p.y.mul(0.6)).add(7.1)).r.add(blot.sub(0.5).mul(0.3)));

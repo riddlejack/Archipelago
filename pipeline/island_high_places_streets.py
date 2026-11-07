@@ -22,6 +22,10 @@ from . import island_high_places_lane_stairs as lane_stairs
 
 #: the summit plan's ways (summit-plan.ts WAYS) held at the survey in the levelling (False: levelled as the town's)
 SUMMIT_HELD = True
+#: ways held at the survey by hand: the path round Maria am Berg's churchyard (levelled, it cut the ground in front of the
+#: churchyard's retaining wall by up to 0.8 m in two dips, and the wall hung under the balustrade in two V teeth from his
+#: E5 view, the proxy's walk of 06:20; main and `?streets=0` have the smooth drape)
+HELD_IDS = {1565420337}
 _SUMMIT = lane_stairs._summit_ways()
 
 #: the ways that are streets (OSM highway); everything else in reach (platforms, proposed ways) is left alone
@@ -67,7 +71,7 @@ def _ways(s):
                         # the survey: levelled, its two footways at 345.35 and 342.33 m met midway along the timber stair
                         # between them, a 3 m drop in a metre and a half, and summit-ground.ts dropped all but two of its
                         # treads as too short; the proxy's third walk; ?streets=0 draws the survey everywhere)
-                        held=bool(tunnel) or t.get("bridge") not in (None, "no") or layer > 0 or (SUMMIT_HELD and el.get("id") in _SUMMIT),
+                        held=bool(tunnel) or t.get("bridge") not in (None, "no") or layer > 0 or (SUMMIT_HELD and el.get("id") in _SUMMIT) or el.get("id") in HELD_IDS,
                         drawn=not tunnel, id=el.get("id")))
     return out
 
