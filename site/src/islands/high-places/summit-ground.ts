@@ -25,6 +25,14 @@ import { SteelKit, Y } from './funicular-kit';
 import { GRASS, srgb, type Env } from './light';
 import { HARD, LAWNS, PLAN_BOX, WAYS, type Ring } from './summit-plan';
 
+/** THE SHEET'S EDGE (fineSheet): `?summitedge=old` draws it by the vertices' facing and sky, as before (in teeth) */
+const SHEET_EDGE = typeof location === 'undefined' || new URLSearchParams(location.search).get('summitedge') !== 'old';
+/** THE STRAY PATCHES (November 7, the proxy's walk: "a stray pale square below the station's front"): the photograph's
+ *  pale patches under this many square metres are its specks, not a surface (the 12 m2 one below the station's front
+ *  drew a pale square on the slope once the sheet lay on the 1 m ground; two more of 6 and 13 m2 by the lawns).
+ *  `?summitedge=old` keeps them. */
+const HARD_MIN_M2 = 15;
+
 export function summitGroundOn(q: URLSearchParams): boolean {
   const v = q.get('summitground');
   return v !== '0' && v !== 'off';
@@ -75,10 +83,12 @@ function strokes(kinds: string[]) {
     }
   };
 }
+const ringArea = (r: Ring) => Math.abs(r.reduce((s, [e, n], i) => { const [e2, n2] = r[(i + 1) % r.length]; return s + e * n2 - e2 * n; }, 0)) / 2;
 function plan() {
-  const asphalt = layer((g) => { fills(HARD.filter(([k]) => k === 'asphalt').map(([, r]) => r))(g); strokes(['asphalt'])(g); });
-  const gravel = layer((g) => { fills(HARD.filter(([k]) => k === 'gravel').map(([, r]) => r))(g); strokes(['gravel', 'steps'])(g); });
-  const setts = layer((g) => { fills(HARD.filter(([k]) => k === 'setts').map(([, r]) => r))(g); strokes(['setts'])(g); });
+  const hard = SHEET_EDGE ? HARD.filter(([, r]) => ringArea(r) >= HARD_MIN_M2) : HARD;
+  const asphalt = layer((g) => { fills(hard.filter(([k]) => k === 'asphalt').map(([, r]) => r))(g); strokes(['asphalt'])(g); });
+  const gravel = layer((g) => { fills(hard.filter(([k]) => k === 'gravel').map(([, r]) => r))(g); strokes(['gravel', 'steps'])(g); });
+  const setts = layer((g) => { fills(hard.filter(([k]) => k === 'setts').map(([, r]) => r))(g); strokes(['setts'])(g); });
   const lawn = layer(fills(LAWNS), 2);
   const place = layer(fills([PLACE]), 20);
   const a = new Uint8Array(PW * PH * 4), b = new Uint8Array(PW * PH * 4);
@@ -163,7 +173,7 @@ function latticeSheet(cut: Cut, P: ReturnType<typeof plan>, xs: number[], zs: nu
       idx.push(va, vc, vb, vb, vc, ve);
     }
   }
-  return { pos, nrm, open, idx };
+  return { pos, nrm, open, idx, field: null };
 }
 
 /** The sheet on the town inlay's own drawn ground (cut.ts FineTopology) over the plan's box: a vertex on each of its 1 m
@@ -210,7 +220,40 @@ function fineSheet(cut: Cut, P: ReturnType<typeof plan>, xs: number[], zs: numbe
     const v = all[t], i = v % inl.w, j = (v - i) / inl.w;
     idx[t] = (j - j0) * gw + (i - i0);
   }
-  return { pos, nrm, open, idx: Array.from(idx) };
+  // THE SHEET'S EDGE (November 7, the proxy's walk: "a saw-tooth of grass and beige triangles" under the Rudolfsturm's
+  // terrace): where the sheet stops on steep ground or under crowns was its per-vertex facing and open sky drawn across
+  // each triangle, so on the 1 m ground's 2 m triangles its edge ran in teeth. Both are a texture on the samples' grid
+  // instead, read between them (R gentle enough for grass, the facing's height averaged over the sample's 3 x 3; G open
+  // sky), so the edge is a smooth line through the cells. `?summitedge=old` for the teeth.
+  let field: { tex: THREE.DataTexture; x0: number; z0: number; W: number; D: number } | null = null;
+  if (SHEET_EDGE) {
+    const ny = new Float32Array(gw * gh);
+    for (let o = 0; o < gw * gh; o++) ny[o] = nrm[o * 3 + 1];
+    const d = new Uint8Array(gw * gh * 4);
+    for (let b = 0; b < gh; b++) {
+      for (let a = 0; a < gw; a++) {
+        let sum = 0, cnt = 0;
+        for (let db = -1; db <= 1; db++) for (let da = -1; da <= 1; da++) {
+          const aa = a + da, bb = b + db;
+          if (aa < 0 || bb < 0 || aa >= gw || bb >= gh) continue;
+          sum += ny[bb * gw + aa];
+          cnt++;
+        }
+        const o = b * gw + a;
+        d[o * 4] = Math.round(THREE.MathUtils.smoothstep(sum / cnt, 0.45, 0.62) * 255);
+        d[o * 4 + 1] = Math.round(open[o] * 255);
+        d[o * 4 + 3] = 255;
+      }
+    }
+    const tex = new THREE.DataTexture(d, gw, gh, THREE.RGBAFormat, THREE.UnsignedByteType);
+    tex.colorSpace = THREE.NoColorSpace;
+    tex.magFilter = tex.minFilter = THREE.LinearFilter;
+    tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.needsUpdate = true;
+    // (texel centres on the samples: the texture spans half a cell past the first and last)
+    field = { tex, x0: X(i0) - 0.5 / sx, z0: Z(j0) - 0.5 / sz, W: gw / sx, D: gh / sz };
+  }
+  return { pos, nrm, open, idx: Array.from(idx), field };
 }
 
 export async function createSummitGround(cut: Cut, env: Env, q: URLSearchParams, cleared: (e: number, n: number, hgt: number) => boolean) {
@@ -247,8 +290,10 @@ export async function createSummitGround(cut: Cut, env: Env, q: URLSearchParams,
   const dist = length(cameraPosition.sub(p));
   const close = float(1).sub(smoothstep(20, 120, dist));
   const big = env.n(p.xz.mul(0.09).add(7.3)), mid = env.n(p.xz.mul(0.55).add(1.9)), fine = env.n(p.xz.mul(3.2));
-  const gentle = smoothstep(0.45, 0.62, normalWorld.y);
-  const openK = attribute('open', 'float');
+  const F = sheet.field;
+  const fieldAt = F ? texture(F.tex, vec2(p.x.sub(F.x0).div(F.W), p.z.sub(F.z0).div(F.D))) : null;
+  const gentle = fieldAt ? fieldAt.r : smoothstep(0.45, 0.62, normalWorld.y);
+  const openK = fieldAt ? fieldAt.g : attribute('open', 'float');
   // the lawn: new spring grass, mown; damper and greener in patches, a few dandelions in it at the end of April
   const blade = mix(v3(GRASS.lush), v3(GRASS.spring), smoothstep(0.25, 0.75, big.g));
   const lawnAlb = mix(blade, v3(GRASS.flush), smoothstep(0.78, 0.95, mid.b).mul(0.35))
