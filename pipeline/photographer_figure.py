@@ -539,7 +539,11 @@ POLES = dict(hand=dict(r=(-0.35, -0.15, -1.0), l=(0.25, -0.35, -1.0)), tripod=di
 RAISE = dict(pitch=48, fwd=0.3, up=0.15, x=-0.035, unbend=0.2)
 # over a crowd (a hand island whose lens stood well above his eye): the camera up over his head in both hands, its
 # lens at most `reach` m over his feet, `fwd` m before his eye, pitched down `pitch` degrees, his head back `tilt`
-OVERHEAD = dict(over=0.22, reach=2.19, fwd=0.0, pitch=10, tilt=0.55, shrug=0.8, tiptoe=0.11, toe_pitch=0.8)
+# (where the camera is put), then, the camera placed, his upper back arched `arch` rad and his head tipped back until
+# his eyes are on its screen, up to `look` rad over level (November 7, the proxy review of the Vatican: from his eye
+# view his head read level and turned away under the camera, where a man shooting over a crowd looks up at its screen;
+# the camera and the lens stay where they were)
+OVERHEAD = dict(over=0.22, reach=2.19, fwd=0.0, pitch=10, tilt=0.55, shrug=0.8, tiptoe=0.11, toe_pitch=0.8, arch=0.15, look=1.05)
 # in hand, a lens up to this much under his standing eye is taken at his eye, standing (m); more, and his knees give
 # and he leans in to it (the lead, November 6: the door's eye must be his lens's, to about 2 cm, on every island: at
 # 0.12 he stood 8 cm over Australia's and 21 cm over Wyoming's, the eye in his face as Enter and the visit end there)
@@ -643,21 +647,23 @@ def fit_height(P, kit, laf, ground, log=print):
     return b, None, f"bent {b['lean']:.2f} rad from the hips, knees down {down:.3f} m: his eye {eye_at(b):.3f} m (standing {stand:.3f})"
 
 
-def look_at(P, target):
+def look_at(P, target, up=None, turn=True):
     """his neck and head turned so his eyes look at `target` (world): round about the vertical, then bowed (or
-    raised) about the head's own across, LOOK's share in the neck, held inside LOOK's reach"""
+    raised) about the head's own across, LOOK's share in the neck, held inside LOOK's reach (`up`: his own); `turn`
+    False: raised or bowed only (a target nearly over his head gives no sure way round)"""
     T = Vector(target)
+    up = LOOK["up"] if up is None else up
 
     def ahead():
         R = P.M("head").to_3x3() @ P.rest["head"].to_3x3().inverted()
         return (R @ FWD).normalized()
     for _ in range(2):
         f, t = ahead(), (T - P.eye()).normalized()
-        yaw = math.atan2(f.x * t.y - f.y * t.x, f.x * t.x + f.y * t.y)
+        yaw = math.atan2(f.x * t.y - f.y * t.x, f.x * t.x + f.y * t.y) if turn else 0.0
         P.turn("neck_01", Z, yaw * LOOK["neck"])
         P.turn("head", Z, yaw * (1 - LOOK["neck"]))
         f, t = ahead(), (T - P.eye()).normalized()
-        want = min(max(math.asin(max(-1.0, min(1.0, t.z))), -LOOK["down"]), LOOK["up"])
+        want = min(max(math.asin(max(-1.0, min(1.0, t.z))), -LOOK["down"]), up)
         dp = want - math.asin(max(-1.0, min(1.0, f.z)))
         ax = f.cross(Z)
         if ax.length > 1e-6:
@@ -683,6 +689,8 @@ def pose(P, kit, state, bend=None, cam=None, pin=None, arms=True, overhead=None,
     (Blender): the hand kit's follows his eye (rest) or is lowered to his chest (raise); the tripod's is `cam` (made from
     the rest pose's eye when None)."""
     rz, tn, sh, lk = state.get("raise", 0), state.get("turn", 0), state.get("shift", 0), state.get("look", 0)
+    # (Wyoming's walk keys: each foot's place along the way, lift and pitch, ride_feet)
+    walk = ride_feet(state["walk"]) if "walk" in state else None
     P.reset()
     w = 1.0 if sh else -1.0
     bend = dict(bend or {})
@@ -758,7 +766,10 @@ def pose(P, kit, state, bend=None, cam=None, pin=None, arms=True, overhead=None,
                 if (P.T(bn).z - P.H(bn).z) < -0.02:
                     P.turn(bn, P.hinge(bn), 2 * KNEEL["ball"])
             continue
-        A = Vector((ax, ay, P.rest[f"foot_{s}"].translation.z + gz + tip))
+        wy, wz, wp = walk[s] if walk else (None, 0.0, 0.0)
+        if walk:
+            ax, ay = (0.11 if s == "l" else -0.11), wy
+        A = Vector((ax, ay, P.rest[f"foot_{s}"].translation.z + gz + tip + wz))
         # (the knees forward and a little out: the free knee turned in under `shift`, November 6)
         knee_out = 0.55 if crouch else 0.22
         P.two_bone(f"thigh_{s}", f"calf_{s}", f"foot_{s}", A, FWD + Vector((knee_out if s == "l" else -knee_out, 0, 0)))
@@ -766,7 +777,7 @@ def pose(P, kit, state, bend=None, cam=None, pin=None, arms=True, overhead=None,
         yaw = feet["toe_out"][s] * (1 if s == "l" else -1)
         q = Z.rotation_difference(gn)
         tilt = Matrix.Rotation(q.angle * TILT, 3, q.axis) if q.angle > 1e-6 else Matrix.Identity(3)
-        P.orient(f"foot_{s}", P.M(f"foot_{s}").to_3x3(), tilt @ Matrix.Rotation(yaw, 3, Z) @ Matrix.Rotation(OVERHEAD["toe_pitch"] if tip else 0.0, 3, X) @ R0)
+        P.orient(f"foot_{s}", P.M(f"foot_{s}").to_3x3(), tilt @ Matrix.Rotation(yaw * (0.4 if walk else 1.0), 3, Z) @ Matrix.Rotation((OVERHEAD["toe_pitch"] if tip else 0.0) + wp, 3, X) @ R0)
         bn = f"ball_{s}"
         if tip and bn in P.pb:
             # (the toes flat on the seat under the raised heel)
@@ -817,6 +828,13 @@ def pose(P, kit, state, bend=None, cam=None, pin=None, arms=True, overhead=None,
     # back from it (Abisko), crouched over it (Hallstatt), or stood up off it and looking down to it (`look`)
     if (kit == "hand" and (rz or screen_h is not None)) or (kit == "tripod" and (lk or (stance in ("back", "crouch") and not rz))):
         look_at(P, on_cam(cam, SCREEN_AT))
+    if kit == "hand" and overhead and not rz:
+        # (the camera placed: his upper back arched under it, unless `shift` has pinned the chest where the pose had
+        # it, and his head back until his eyes are on its screen)
+        if pin is None:
+            P.turn("spine_02", X, -OVERHEAD["arch"] * 0.4)
+            P.turn("spine_03", X, -OVERHEAD["arch"] * 0.6)
+        look_at(P, on_cam(cam, SCREEN_AT), up=OVERHEAD["look"], turn=False)
     if tn:
         upn = (P.M("neck_01").to_3x3() @ Y).normalized()
         P.turn("neck_01", upn, 0.5 * 0.4)
@@ -909,6 +927,182 @@ STORY = dict(
 STORY_MOTIONS = (("sit", {"story": "sit"}, "base"), ("perch", {"story": "perch"}, "base"), ("rise", {"story": "rise"}, "base"),
                  ("carry", {"story": "carry"}, "base")) + tuple((f"walk{k}", {"story": f"walk{k}"}, "carry") for k in range(4)) + (
                  ("stoop", {"story": "stoop"}, "base"), ("frame", {"story": "frame"}, "base"))
+# ---------------------------------------------------------------- Wyoming's ride (wyoming/jack-ride.ts)
+# Jack, November 7: "the horses should come along, I should get off the horse, take the picture, and then the horses
+# maybe stop there". The poses the island blends between as he gets off his horse at its halt (morph targets, each
+# from the pose), all in one frame beside the horse (Blender: x his left, -y ahead, z up; the origin on the ground
+# where `raise` stands him, the horse's middle `D` to his right, its back along -y): the near (left) side, as a
+# rider gets off. The island blends each pose into the next in a straight line (jack-ride.ts KEYS), so the keys are
+# close enough together that the lines between them keep his right leg clear of the horse and read as one swing.
+#   astride  in the saddle: his hips over the seat (`hips`, the hip joints' middle: the riders' figure's, 0.08 m over
+#            the seat, wyoming_riders.py), the thighs round the barrel, the knees out by it, the balls of his feet on
+#            the stirrups' treads (riders.bin's, measured on its saddle), the camera in both hands before his belly
+#   lift     stood up in the near stirrup, its leg straight under him, leaning in over the saddle, his left hand on
+#            the mane before the horn and his right on the horn, the right foot out of its stirrup and lifted back
+#            behind the far one, its knee bent; the camera let go onto its strap, against his chest
+#   over     the right leg at the top of its swing back over the croup, the knee bent and the foot high over the
+#            horse's quarters, his body low over the saddle and turning to it, his weight on the near stirrup
+#   reach    the leg come over to the near side and reaching down beside the left, straight, its toe down, his hips
+#            let down off the stirrup's bent leg, facing the saddle, his hands where they were
+#   down     the right foot on the ground beside the horse, the left come out of the stirrup as it lands (its knee
+#            under his hip), still facing the saddle with his hands on it
+# then `raise` (stood, the camera lowered before his chest), and walk0..walk3 from `raise` (offsets from it, as
+# Abisko's from `carry`): the left heel down, the right leg passing, the right heel down, the left passing.
+# (November 7, the proxy review of the first build: its `down`, the left knee level with his hip at the horse's
+# shoulder, read as climbing on, and its `over` had the right leg out straight behind him.) Turned toward the horse by
+# `yaw` (rad, to his right), the hips' tilt and the spine's bend about his own across. The frame's place on the horse
+# at the halt (its seat's point against `hips`) is the island's (jack-ride.ts); the file's extras carry `ride`.
+RIDE = dict(
+    D=0.62,
+    hips=(-0.62, 0.0, 1.52),
+    # the stirrups' treads (riders.bin: near (0.282, 0.72, 0.206), far (-0.259, 0.767, 0.174) in the horse's frame,
+    # its seat's point about 0.25 ahead of its middle) as his ankles over them: 0.13 m behind the ball, 0.07 over it
+    ankle=dict(l=(0.282, 0.17, 0.79), r=(-0.259, 0.20, 0.84)),
+    astride=dict(tilt=-0.06, spine=(0.02, 0.02, 0.0), knee=dict(l=(0.37, -0.23, 1.21), r=(-0.37, -0.23, 1.21)), bow=0.12),
+    # each: hips, yaw, tilt, spine, bow (the head's, about his across); r / l: the ankle ("stir": in the near stirrup),
+    # its knee's pole (frame), the foot's pitch (toe down +) and its turn as a share of the yaw
+    lift=dict(hips=(-0.45, 0.12, 1.66), yaw=-0.2, tilt=0.45, spine=(0.12, 0.08, 0.04), bow=0.3,
+              l=("stir", (0.3, -1.0, 0.1), -0.1, 0.5), r=((-0.86, 0.48, 1.42), (-0.3, 0.3, -1.0), 0.6, 1.0)),
+    # (swing and clear, November 7 evening, the follow-up "the dismount reads linear close up": the morph targets
+    # blend in straight lines, so from lift to over and from over to reach the right foot went along chords, the second
+    # through the croup's edge; a key at each arc's middle, the rest of the body halfway, puts it on the arc)
+    swing=dict(hips=(-0.41, 0.12, 1.66), yaw=-0.45, tilt=0.45, spine=(0.12, 0.08, 0.04), bow=0.33,
+               l=("stir", (0.25, -1.0, 0.15), -0.1, 0.5), r=((-0.76, 0.74, 1.74), (0.0, 0.45, -0.95), 0.6, 1.0)),
+    over=dict(hips=(-0.38, 0.12, 1.64), yaw=-0.7, tilt=0.45, spine=(0.12, 0.08, 0.04), bow=0.35,
+              l=("stir", (0.2, -1.0, 0.2), -0.1, 0.5), r=((-0.48, 0.76, 1.84), (0.3, 0.5, -0.8), 0.6, 1.0)),
+    clear=dict(hips=(-0.30, 0.13, 1.56), yaw=-0.88, tilt=0.36, spine=(0.10, 0.065, 0.035), bow=0.4,
+               l=("stir", (-0.15, -1.0, 0.1), -0.1, 0.5), r=((-0.15, 0.64, 1.40), (-0.25, 0.0, -0.4), 0.55, 1.0)),
+    reach=dict(hips=(-0.20, 0.14, 1.42), yaw=-1.05, tilt=0.25, spine=(0.08, 0.05, 0.03), bow=0.45,
+               l=("stir", (-0.5, -1.0, 0.0), -0.1, 0.5), r=((-0.03, 0.34, 0.58), (-0.8, -0.5, 0.1), 0.5, 1.0)),
+    down=dict(hips=(-0.13, 0.12, 0.93), yaw=-1.0, tilt=0.12, spine=(0.06, 0.04, 0.02), bow=0.25,
+              l=((-0.22, -0.02, 0.26), (-0.8, -0.6, -0.1), 0.45, 1.0), r=((-0.08, 0.18, None), (-0.8, -0.5, 0.1), 0.0, 1.0)),
+    # where his hands are from `lift` to `down`: the horn's top (riders.bin: (0, 1.57, 0.35)) and the mane on the
+    # near side of the withers before it, in the frame
+    horn=(-0.62, -0.10, 1.585),
+    mane=(-0.57, -0.40, 1.52),
+    # the camera let go onto its strap: its back against his chest `chest` m under the sternum's front, the lens down
+    # `hang` degrees
+    hang=62, chest=0.17,
+)
+RIDE_MOTIONS = tuple((m, {"ride": m}, "base") for m in ("astride", "lift", "swing", "over", "clear", "reach", "down")) + tuple(
+    (f"walk{k}", {"raise": 1, "walk": k}, "raise") for k in range(4))
+
+
+def ride_feet(k, half=0.28, lift=0.075):
+    """the walk's key k for each foot: (y along the way, up, pitch) (Abisko's story walk, STORY walk)"""
+    lead, trail = ("l", "r") if k in (0, 3) else ("r", "l")
+    if k in (0, 2):
+        return {lead: (-half, 0.012, -0.25), trail: (half, 0.05, 0.45)}
+    plant, free = ("l", "r") if k == 1 else ("r", "l")
+    return {plant: (0.03, 0.0, 0.0), free: (-0.03, lift, 0.25)}
+
+
+def arms_on_camera(P, cam, poles, sides="rl"):
+    errs = {}
+    for s, anchor in (("r", "grip"), ("l", "support")):
+        if s not in sides:
+            continue
+        hd = HANDS[s]
+        d = cam["x"] * hd["d"][0] + cam["y"] * hd["d"][1] + cam["z"] * hd["d"][2]
+        n = cam["x"] * hd["n"][0] + cam["y"] * hd["n"][1] + cam["z"] * hd["n"][2]
+        errs[s] = P.hand_to(s, on_cam(cam, KIT[anchor]), d, n, hd["curls"], hd["thumb"], Vector(poles[s]))
+    errs["shutter"] = P.index_to("r", on_cam(cam, KIT["shutter"]))
+    return errs
+
+
+def chest_front(P):
+    """the front of his clothed chest on his middle, at rest (world), `RIDE['chest']` under the sternum's top: the
+    frontmost point of the suit (else the body) within 3 cm of his middle at that height (cached on the poser)"""
+    if getattr(P, "_chest", None) is None:
+        top = P.rest["neck_01"].translation
+        zc = top.z - RIDE["chest"]
+        dg = bpy.context.evaluated_depsgraph_get()
+        best = None
+        for key in ("suit", "body"):
+            o = P.parts.get(key)
+            if o is None:
+                continue
+            ev = o.evaluated_get(dg)
+            me = ev.to_mesh()
+            V = np.array([tuple(o.matrix_world @ v.co) for v in me.vertices])
+            ev.to_mesh_clear()
+            m = (np.abs(V[:, 0] - top.x) < 0.03) & (np.abs(V[:, 2] - zc) < 0.02)
+            if m.any():
+                y = V[m, 1].min()
+                best = y if best is None else min(best, y)
+        P._chest = Vector((top.x, best if best is not None else top.y - 0.12, zc))
+    return P._chest
+
+
+def ride_pose(P, name):
+    """one of Wyoming's ride poses (RIDE); returns the camera's frame (Blender) and the hands' errors"""
+    chest0 = chest_front(P)
+    P.reset()
+    R = RIDE
+    S = R[name]
+    hx = (P.rest["thigh_l"].translation + P.rest["thigh_r"].translation) / 2
+    hips = Vector(S.get("hips", R["hips"]))
+    P.move("pelvis", tuple(hips - hx))
+    yaw = S.get("yaw", 0.0)
+    Ry = Matrix.Rotation(yaw, 3, Z)
+    across = Ry @ X
+    if yaw:
+        P.turn("pelvis", Z, yaw)
+    P.turn("pelvis", across, S["tilt"])
+    for n, k in zip(("spine_01", "spine_02", "spine_03"), S["spine"]):
+        P.turn(n, across, k)
+    D = R["D"]
+    stir = {s: Vector((v[0] - D, v[1], v[2])) for s, v in R["ankle"].items()}
+    rz = lambda s: P.rest[f"foot_{s}"].translation.z
+    if name == "astride":
+        ank = {s: tuple(stir[s]) for s in "rl"}
+        poles = {s: tuple(Vector((S["knee"][s][0] - D, S["knee"][s][1], S["knee"][s][2])) - hips) for s in "rl"}
+        rot = {s: Matrix.Rotation((1 if s == "l" else -1) * 0.35, 3, Z) @ Matrix.Rotation(-0.15, 3, X) for s in "rl"}
+    else:
+        ank, poles, rot = {}, {}, {}
+        for s in "rl":
+            at, pole, pitch, share = S[s]
+            if at == "stir":
+                at = stir[s]
+            at = Vector((at[0], at[1], rz(s) if at[2] is None else at[2]))
+            ank[s] = tuple(at)
+            poles[s] = pole
+            rot[s] = Matrix.Rotation(yaw * share, 3, Z) @ Matrix.Rotation(pitch, 3, X)
+    story_legs(P, ank, poles, rot)
+    # the head: turned with him, bowed about his across
+    P.orient("neck_01", P.M("neck_01").to_3x3(), Ry @ Matrix.Rotation(S["bow"] * 0.4, 3, X) @ P.rest["neck_01"].to_3x3())
+    P.orient("head", P.M("head").to_3x3(), Ry @ Matrix.Rotation(S["bow"], 3, X) @ P.rest["head"].to_3x3())
+    story_shoulders(P)
+    errs = {}
+    if name == "astride":
+        a = math.radians(RAISE["pitch"])
+        zc = (FWD * math.cos(a) - Z * math.sin(a)).normalized()
+        yc = (Z * math.cos(a) + FWD * math.sin(a)).normalized()
+        B = P.H("spine_02")
+        O = Vector((B.x, B.y, B.z)) + FWD * (RAISE["fwd"] - 0.04) + Z * (RAISE["up"] - 0.06) + X * RAISE["x"]
+        cam = cam_frame(O, X, yc, zc)
+        errs.update(arms_on_camera(P, cam, POLES["low"]))
+        return cam, errs
+    # the camera on its strap against his chest (the chest's front at rest carried by spine_03), the lens down
+    R3 = P.M("spine_03").to_3x3() @ P.rest["spine_03"].to_3x3().inverted()
+    C = P.H("spine_03") + R3 @ (chest0 - P.rest["spine_03"].translation)
+    f, u = (R3 @ FWD).normalized(), (R3 @ Z).normalized()
+    a = math.radians(R["hang"])
+    zc = (f * math.cos(a) - u * math.sin(a)).normalized()
+    yc = (u * math.cos(a) + f * math.sin(a)).normalized()
+    xc = yc.cross(zc)
+    # (its back's lower edge, 7 cm under the eyepiece, on the cloth; the eyepiece stood off it by the tilt)
+    O = C + f * 0.008 + yc * 0.07
+    cam = cam_frame(O, xc, yc, zc)
+    # his hands on the saddle: the left on the mane, the right on the horn
+    fw = Ry @ FWD
+    side = fw.cross(Z).normalized()
+    errs["r"] = palm_on(P, "r", Vector(R["horn"]), (fw * 0.9 + side * 0.2).normalized(), side * 0.8 - Z * 0.6 - fw * 0.2)
+    errs["l"] = palm_on(P, "l", Vector(R["mane"]), (fw * 0.6 + side * 0.8).normalized(), -side * 0.8 - Z * 0.6 - fw * 0.2)
+    errs["shutter"] = 0.0
+    return cam, errs
+
+
 WRAP = dict(index=(1.0, 1.15, 0.8), middle=(1.05, 1.2, 0.8), ring=(1.1, 1.2, 0.8), pinky=(1.15, 1.2, 0.75))
 FLAT = dict(index=(0.25, 0.3, 0.2), middle=(0.25, 0.3, 0.2), ring=(0.3, 0.3, 0.2), pinky=(0.35, 0.3, 0.2))
 
@@ -1403,6 +1597,8 @@ OUTFITS = {
         # (the door's eye over the bluff's top under him, measured on the island, November 6: the spots' 1.62 put his
         # lens 21 cm over it, the door's eye in his face)
         door_laf=1.495,
+        # (his ride's poses, getting off his horse at its halt: RIDE, wyoming/jack-ride.ts)
+        story="ride",
         suit="male_casualsuit03", shoes="shoes03",
         colours=dict(shirt=("plain", (96, 104, 88)), legs=("tint", (58, 72, 104)), shoes=("tint", (88, 58, 38))),
         words="the ranch near Jackson, August: as the rider Jack in wyoming/riders.ts (the same MakeHuman "
@@ -2242,11 +2438,13 @@ def build_figure(island, styles=("clay",), log=print):
     chest = cam_base = None
     fits = {}
     # (Abisko's story poses after the tripod's motions: STORY_MOTIONS)
-    motions = MOTIONS[kit] + (STORY_MOTIONS if of.get("story") else ())
+    motions = MOTIONS[kit] + (RIDE_MOTIONS if of.get("story") == "ride" else STORY_MOTIONS if of.get("story") else ())
     for name, st in [("base", {})] + [(m, s_) for m, s_, _ in motions]:
         pin = chest if st.get("shift") else None
         if "story" in st:
             cam, errs = story_pose(P, st["story"], cam0)
+        elif "ride" in st:
+            cam, errs = ride_pose(P, st["ride"])
         else:
             cam, errs = pose(P, kit, st, bend, cam0 if kit == "tripod" else None, pin, overhead=overhead, stance=stance)
         if kit == "tripod" and cam0 is None:
@@ -2289,7 +2487,7 @@ def build_figure(island, styles=("clay",), log=print):
     armatures(objs, True)
     hidden = None
     poses_ = dict(poses, open={b.name: Matrix.Identity(4) for b in P.pb})
-    for name in ("open", "base", "raise") + (("sit", "perch", "stoop") if of.get("story") else ()):
+    for name in ("open", "base", "raise") + (("astride", "lift", "swing", "over", "clear", "reach", "down") if of.get("story") == "ride" else ("sit", "perch", "stoop") if of.get("story") else ()):
         # (the unposed figure too, arms out: in a pose the arms and the head can stand in front of what is seen)
         apply_pose(P, poses_[name])
         posed = {k: taken(parts[k]) for k in rest}
@@ -2452,6 +2650,14 @@ def build_figure(island, styles=("clay",), log=print):
         camera.update({m: camrec(cams[m]) for m, s_, _ in motions if "story" in s_})
     else:
         camera = {k: camrec(cams["base" if k == "rest" else k]) for k in names_}
+        # (a motion that is offsets from another pose, Wyoming's walk keys from `raise`: its camera as the rest's
+        # moved by what that motion moves it from its own base, so the island's sum of each motion's change from
+        # the rest (photographer.ts holdCamera) holds)
+        for m, _, b in motions:
+            if b != "base":
+                cm, cb, c0 = cams[m], cams[b], cams["base"]
+                camera[m] = camrec(dict(O=c0["O"] + (cm["O"] - cb["O"]), x=(c0["x"] + cm["x"] - cb["x"]).normalized(),
+                                        y=(c0["y"] + cm["y"] - cb["y"]).normalized(), z=(c0["z"] + cm["z"] - cb["z"]).normalized()))
         # (no turn in hand now: its frame kept as the rest's for an island that still asks)
         camera["turn"] = camera["rest"]
     c0 = cams["base"] if kit == "hand" else cam0
@@ -2465,6 +2671,9 @@ def build_figure(island, styles=("clay",), log=print):
                eyes={k: T(v) for k, v in eyes.items()}, fits=fits, seconds=round(time.time() - t0),
                motions=[m for m, _, _ in motions], motion_bases={m: b for m, _, b in motions},
                stance=stance or ("lean" if kit == "tripod" else "hand"))
+    if of.get("story") == "ride":
+        # (Wyoming's ride: the frame beside the horse, glTF: the horse's middle `D` to his right, his hips astride)
+        out["ride"] = dict(D=RIDE["D"], hips=T(Vector(RIDE["hips"])))
     log(f"  done {island}: {out['triangles']} triangles, {out['vertices']} vertices, {out['seconds']} s")
     return {st: dict(out, texture=texs[st], style=st) for st in styles}
 
@@ -2907,6 +3116,8 @@ def write_glb(path, f, scratch):
                   lensFromFeetIs="the lens's front, metres ahead of his feet along his heading and to his left, at rest",
                   morphs="; ".join(f"{m}: offsets from {'the pose' if b == 'base' else b}" for m, b in base_of.items()),
                   source="pipeline/photographer_figure.py")
+    if f.get("ride"):
+        extras["ride"] = f["ride"]
     gl = {
         "asset": {"version": "2.0", "generator": "pipeline/photographer_figure.py (Blender, MPFB 2, MakeHuman CC0 assets)"},
         "extensionsUsed": ["KHR_mesh_quantization"], "extensionsRequired": ["KHR_mesh_quantization"],

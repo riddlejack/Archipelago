@@ -138,8 +138,11 @@ export const PLACES: Record<string, Place> = {
   'sand-to-sea': { kit: 'tripod', lens: '30mm' },
   // Abisko, March 2025, the aurora over the lone tree (abisko-20250324-012, no EXIF): under the door's eye (def.ts
   // PHOTO.eye), on the open snow of the shore, looking up 19 degrees into the curtains; footprints lead to him. The lens
-  // 1.68 m over the snow, a tripod at standing height. (The file's name, IMG_1384, is in his phone's run, and its view,
-  // 87 degrees across, is wider than the 18-300 reaches: likely the phone on the tripod.)
+  // 1.68 m over the snow, a tripod at standing height. (Not the phone, November 7: the archive original, IMG_1384, is
+  // 6048 x 4024, a 24 MP full-frame size, and its stars, matched to a catalogue (102 of the 150 brightest, 0.59 px),
+  // give a 14 mm lens, 102.5 degrees across, where October's door assumed 87: abisko/tree-trace.ts THE LENS, the
+  // default since November 7, ?pine=model the old one; the door's eye, and so his lens, the same under either.
+  // Neither is his D7500 with the 18-300 (5568 x 3712, 18 mm = 27 mm full-frame at its widest); asked of him.)
   abisko: { kit: 'tripod', lens: '18-300' },
   // Hallstatt, 28 April 2025, the stack photograph (hallstatt-apr-20250428-001, 07:03, 30 mm): his setup photograph
   // IMG_1917 (06:41) shows the tripod standing in clear shallow water, a concrete edge under him and a railing post at
@@ -158,9 +161,11 @@ export const PLACES: Record<string, Place> = {
   // 1.218 m over the deck under his feet, framed on its screen before his chest (the figure's SCREEN_HOLD).
   australia: { kit: 'hand', lens: '30mm' },
   // The Vatican, 13 April 2025, "The façade before Mass" (rome-first-20250413-001, 09:12, Palm Sunday): under the
-  // door's eye (pipeline/holy_cities_vantage/fit.py), in the seat sectors, standing on a chair (holy-cities/jack-chair.ts,
-  // the sectors' own, its seat 0.455 m up) with the camera raised over the crowd: every fit puts the lens 2.6 to 2.9 m
-  // over the paving, which nobody reaches from the paving; from the chair, arms up, 2.19 m over his feet.
+  // door's eye (pipeline/holy_cities_vantage/fit.py), in the aisle between the seat sectors, on the paving among the
+  // seated crowd, the camera raised over his head at full stretch (Jack, November 7: "I didn't drag a chair out into the
+  // middle of the aisle ... I probably walked into the crowd and raised my camera over my head"): the lens 2.19 m over his
+  // feet, where every fit puts it 2.6 to 2.9 m over the paving (the door's eye stays the fit's, 0.46 m over his camera).
+  // ?chair=on: on one of the sectors' chairs as November 6 had it (holy-cities/jack-chair.ts, its seat 0.455 m up).
   'holy-cities': { kit: 'hand', lens: '18-300' },
   // Wyoming, 8 August 2025, the river's bend from the bluff (wyoming-20250808-001, on the phone, heading 267.5 by its
   // compass): the cover's camera (bend.json pose, refined from the phone's fix on the Tetons and the first tree row),
@@ -170,8 +175,8 @@ export const PLACES: Record<string, Place> = {
 };
 
 /** Whether he is on this island for this address: a place, the touch on, and left out of the recorders (live=1, max
- *  detail) unless asked for. The islands' own pieces for him (Hallstatt's landing, the Vatican's chair, Wyoming's
- *  clearing in the sage) ask this, so ?photographer=off leaves each island exactly as it was. */
+ *  detail) unless asked for. The islands' own pieces for him (Hallstatt's landing, the Vatican's chair under ?chair=on,
+ *  Wyoming's clearing in the sage) ask this, so ?photographer=off leaves each island exactly as it was. */
 export function photographerOn(q: URLSearchParams, id: string): boolean {
   if (!PLACES[id] || !touchOn(q, 'photographer')) return false;
   const asked = q.get('photographer');
@@ -190,7 +195,7 @@ const LENS_AHEAD = { tripod: 0.47, hand: 0.28 } as const;
 const LENS_FROM_FEET: Record<string, [number, number]> = {
   abisko: [0.856, 0.4], 'high-places': [0.806, 0], 'sand-to-sea': [0.606, 0],
   // (in hand, framing on the screen before his chest where the door's eye is well under his own: Australia's 1.32 m
-  // over the deck, Jack's answer of November 6, and Wyoming's 1.50; the Vatican's up on his toes on the chair, the
+  // over the deck, Jack's answer of November 6, and Wyoming's 1.50; the Vatican's up on his toes in the aisle, the
   // camera over his head)
   australia: [0.375, -0.02], 'holy-cities': [0.221, -0.035], wyoming: [0.431, -0.02],
 };
@@ -470,7 +475,7 @@ export interface Photographer {
   /** his file's motions and the camera's frame in each (his frame: feet at the origin, +z ahead): at the tripod all
    *  the camera as placed, but for the poses that carry it or bend to it (Abisko's story: the drive sets the kit by
    *  them, so it is in his hands) */
-  readonly figure: { motions: string[]; camera: Record<string, Frame> };
+  readonly figure: { motions: string[]; camera: Record<string, Frame>; ride?: { D: number; hips: number[] } };
   /** the ground he and his kit stand on where no stand is (setGround's, else ctx.heightAt): for the checks */
   readonly groundAt: (x: number, z: number) => number;
   /** his body and his kit as the drive moves them (each a Group in the root, at identity where he stands as placed) */
@@ -1281,7 +1286,7 @@ function build(ctx: IslandContext, place: Place, figScene: Group, kitScene: Grou
     drive: null,
     tripod: heights,
     parts: { body: bodyGroup, kit: kitGroup },
-    figure: { motions: names, camera: extras.camera },
+    figure: { motions: names, camera: extras.camera, ride: (extras as { ride?: { D: number; hips: number[] } }).ride },
     settle: false,
     screenAt: () => {
       const scr = cameraHolder.getObjectByName('screen') as Mesh | undefined;

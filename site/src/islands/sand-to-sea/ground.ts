@@ -14,6 +14,7 @@ import { ANISO, FP_OLD } from '../footprint';
 import type { RockTile } from '../rock-detail';
 import { CLIFF2_OLD, CLIFF_OLD, CLIFF_SHADE_OLD, rockSurface } from './rock';
 import { type RippleDirections, SAND_BOUNCE, SAND_SKY_SHARE, SHEEN, noiseTaps, rippleDirectionSheet, sandSurface } from './sand';
+import { ledgeSurface } from './goats-ledge';
 
 /** The cuts: `t` the Tinfou-sized cut (the default), `a` the arc left to right, `b` the arc front to back. */
 export type Layout = 'a' | 'b' | 't';
@@ -87,6 +88,8 @@ export interface GroundOptions {
   drawnUp?: { up: any; k: any } | null;
   /** the rock's detail tile and the governor's tier for it (rock-detail.ts; E13); left out, none */
   rockDetail?: { tile: RockTile; tier: any } | null;
+  /** the goats' ledge on the north cliff its own ground (goats-ledge.ts, November 7); left out (?ledge=old), cliff */
+  ledge?: boolean;
 }
 
 /**
@@ -250,11 +253,14 @@ export function createGroundMaterial(o: GroundOptions) {
   const kerb = smoothstep(0.12, 0.3, A.r).mul(float(1).sub(smoothstep(0.38, 0.6, A.r))).mul(paintRoads); // the mask's own edge
 
   let color: any = mix(rockColor, sand.color, sandK);
+  // the goats' ledge (goats-ledge.ts): its turf, its stone and lichen, where the cape's gate called it cliff
+  const ledge = o.ledge ? ledgeSurface({ noise: o.noise, macroNormal, rock: rockColor, rockNormal }) : null;
+  if (ledge) color = mix(color, ledge.color, ledge.k);
   color = color.mul(mix(float(1), float(0.56), saturate(wet.mul(1.15)))); // wet sand and wet stone are darker
   color = mix(color, vec3(0.2, 0.195, 0.19), road);
   // (the kerb at the cape's stone's own value: a pale line along every road read as paint once the stone was his grey)
   color = mix(color, cape ? vec3(0.26, 0.25, 0.235) : vec3(0.6, 0.57, 0.5), kerb.mul(0.85));
-  const normal = normalize(mix(mix(rockNormal, sand.normal, sandK), macroNormal, road));
+  const normal = normalize(mix(ledge ? mix(mix(rockNormal, sand.normal, sandK), ledge.normal, ledge.k) : mix(rockNormal, sand.normal, sandK), macroNormal, road));
   // The faces' shade (round nine, r9-cliff2). The long blue-grey smears down the cape's lit faces, darkest by the
   // plants up top (Jack, review 9: they looked like a cliff fault, not a deliberate shadow), are the light alone: on a mid grey (?gdbg=grey) they are all there, in the stone's colour (?gdbg=albedo)
   // nearly none; the terminator, the sun's shadow map, the stone's normal and the water streaks each change them by
@@ -272,13 +278,13 @@ export function createGroundMaterial(o: GroundOptions) {
   // From -150,10,450 on a face: the streaks' energy across the face (column profile, 5 to 80 px) 2.6 to 1.5, the
   // darkest eighth 29 to 18 code values under the median and 6.8 to 4.1 bluer than the rest; the mean 164 to 166.
   const faceShade = cape && !FACE_FILL_OLD
-    ? float(1).sub(smoothstep(0.0, FACE_FILL_TO, dot(normal, sand.uniforms.sun))).mul(rock.face).mul(float(1).sub(capeK)).mul(float(1).sub(sandK))
+    ? float(1).sub(smoothstep(0.0, FACE_FILL_TO, dot(normal, sand.uniforms.sun))).mul(rock.face).mul(float(1).sub(capeK)).mul(float(1).sub(sandK)).mul(ledge ? float(1).sub(ledge.k) : float(1))
     : null;
 
   const m = new THREE.MeshPhysicalNodeMaterial();
   m.colorNode = color;
   m.normalNode = transformNormalToView(normal);
-  m.roughnessNode = mix(mix(rockRough, float(sand.roughness), sandK), float(0.42), saturate(wet.mul(0.9))).mul(mix(float(1), float(0.9), road));
+  m.roughnessNode = mix(ledge ? mix(mix(rockRough, float(sand.roughness), sandK), ledge.roughness, ledge.k) : mix(rockRough, float(sand.roughness), sandK), float(0.42), saturate(wet.mul(0.9))).mul(mix(float(1), float(0.9), road));
   m.metalness = 0;
   m.specularIntensity = 0.25;
   m.sheenNode = vec3(...SHEEN).mul(sandK).mul(sand.sheen);
@@ -295,7 +301,7 @@ export function createGroundMaterial(o: GroundOptions) {
     .add(cape ? cape.bounce.mul(capeK) : vec3(0)) // (the cape's: its share of the sky's light given back warm, cape-ground.ts)
     // (and the faces' (round five): the light the sunlit cape throws back into them, as the cape's ground has it. Under
     // the dome's blue sky alone a shaded face read mauve; his faces in shade are a warm grey)
-    .add(cape ? rock.color.mul(vec3(0.1, 0.075, 0.04)).mul(capeDaylight).mul(rock.face).mul(float(1).sub(capeK)) : vec3(0))
+    .add(cape ? rock.color.mul(vec3(0.1, 0.075, 0.04)).mul(capeDaylight).mul(rock.face).mul(float(1).sub(capeK)).mul(ledge ? float(1).sub(ledge.k) : float(1)) : vec3(0))
     .add(faceShade ? rock.color.mul(vec3(...FACE_FILL)).mul(capeDaylight).mul(faceShade) : vec3(0));
   // A soft terminator. The shadow map is drawn from the 2 m mesh's faces turned from the sun (lit faces are culled
   // from it), so a face turned from the sun reads its own depth back and breaks into a dotted lattice; the half-metre

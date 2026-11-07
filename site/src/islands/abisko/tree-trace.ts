@@ -3,15 +3,10 @@
 // third number is a depth I chose (the photograph cannot give it), the fourth a radius measured across the
 // limb. `unproject` carries a pixel out along its ray from where he stood to a point in the pine's own frame
 // (origin at the trunk's foot on the snow, y up, metres), so from the island's `vantage` view the modelled
-// tree lies over the photographed one. Pure numbers: no three, no DOM.
+// tree lies over the photographed one. Pure numbers: no three, no DOM (but the address's ?pine=, THE LENS below).
 
 export type V3 = [number, number, number];
 
-/** The photograph's camera in the pine's frame: the island's `vantage` view (island.ts) on the shore cut. */
-const EYE: V3 = [-3.4, 1.32, 9.2];
-const AIM: V3 = [-1.2, 4.6, 0];
-/** Photograph pixels per unit of tangent. Chosen so the tree stands 6.5 m, its crown about 7.5 m across. */
-const K = 1700;
 /** The trunk's foot in the photograph. */
 const FOOT: [number, number] = [1962, 1876];
 
@@ -19,6 +14,93 @@ const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const norm = (a: V3): V3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+
+/**
+ * THE LENS (?pine=; Jack's review of November 7, M12: "the tree is massive relative to the camera. And it's very, very
+ * close ... the tree should either be further away and maybe should be made a little bit smaller"). The photograph
+ * fixes only the rays from where he stood; how far the pine stands and how tall it is follow from the lens and the
+ * height of the camera over the trunk's foot. Three lenses, each laying the pine under the photograph at the door:
+ *
+ * - model (?pine=model, as before November 7): the camera of October: 87 degrees across (K chosen so the tree stands
+ *   6.5 m), the pine 9.8 m from the door's eye.
+ * - far: his ask, NOT YET FINISHED (the abisko worker's notes, November 7). The pine 12.5 m from the door's eye and
+ *   some 5 m tall: a lens of about 61 degrees across the photograph (31 mm full frame), pitched to keep its horizon on
+ *   its row. Not the photograph's own lens (below): at its horizon and foot, further and smaller needs a narrower lens.
+ *   Open: the cut's wind hollow and lee drift stay at the cut's vantage, so the moved foot stands on the drift and the
+ *   door's eye rises 0.38 m.
+ * - photo (the default since Jack's answer of November 7, evening: "let's go with your pick for the ... photograph's
+ *   lens"): the photograph's own lens, solved from its stars (November 7: 102 of its 150 brightest sky stars matched
+ *   to HYG at 0.6 px, on the 6048 x 4024 file): 102.5 degrees across, a 14 mm on a full-frame body, its axis through
+ *   the picture's centre, pitched 21.75 degrees up with the horizon level (the far tree line on row 1570). With the
+ *   door's eye kept where it was (PHOTO_H, 1.42 m over the pine's foot) the pine stands 7.7 m off and about 6.5 m
+ *   tall: nearer than the model's 9.8 m, the same height.
+ *
+ * The pine moves, not he (def.ts): the door's eye stays where he stood, the pine's foot is laid at the eye less EYE,
+ * and the wind's hollow at its foot goes with it (def.ts moveWell).
+ */
+export type PineLens = 'model' | 'far' | 'photo';
+export const LENS: PineLens = (() => {
+  const v = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('pine');
+  return v === 'model' || v === 'far' ? v : 'photo';
+})();
+/** The camera of October in the pine's frame: the eye, a point on its axis, pixels per unit of tangent. */
+export const MODEL_EYE: V3 = [-3.4, 1.32, 9.2];
+const MODEL_AIM: V3 = [-1.2, 4.6, 0];
+const MODEL_K = 1700;
+/** The photograph's own lens from its stars (on the 3200 rendition): K, its axis's pixel, and its horizon's row. */
+const STARS = { k: 1283.8, centre: [1596.3, 1057.7] as [number, number], horizon: 1569.8 };
+/** photo: the lens's height over the pine's foot. The photograph fixes only the angles; this keeps the door's eye where
+ *  October's was (1.928 m on the shore cuts, the lens of his figure at his tripod exactly on it), the pine's foot in
+ *  its own hollow where the lens lays it (def.ts moveWell): at the model's 1.32 the eye fell 0.106 m below his lens.
+ *  Solved on the ground of November 7 (shore100; the ground round the pine is the 60 m frame's in every cut): the
+ *  pine's foot 7.7 m from the eye, the tree about 6.5 m tall. */
+const PHOTO_H = 1.424;
+/** far: the pine's distance from the door's eye, metres */
+const FAR_M = 12.5;
+/** A camera through which the photograph's foot pixel falls on the pine's foot `h` m below the eye, the eye lying from
+ *  the foot on the model's bearing, its axis through `centre`, pitched so the photograph's horizon row is level. */
+function camera(k: number, h: number): { eye: V3; aim: V3 } {
+  const [cx, cy] = STARS.centre;
+  const pitch = Math.atan((STARS.horizon - cy) / k);
+  const F0: V3 = [0, Math.sin(pitch), -Math.cos(pitch)];
+  const R0 = norm(cross(F0, [0, 1, 0]));
+  const U0 = cross(R0, F0);
+  const tx = (FOOT[0] - cx) / k, ty = -(FOOT[1] - cy) / k;
+  const d: V3 = [F0[0] + tx * R0[0] + ty * U0[0], F0[1] + tx * R0[1] + ty * U0[1], F0[2] + tx * R0[2] + ty * U0[2]];
+  const t = h / -d[1];
+  // the eye from the foot, turned about the vertical onto the model's bearing
+  const ex = -t * d[0], ez = -t * d[2];
+  const yaw = Math.atan2(MODEL_EYE[0], MODEL_EYE[2]) - Math.atan2(ex, ez);
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  const turn = (v: V3): V3 => [v[0] * c + v[2] * s, v[1], -v[0] * s + v[2] * c];
+  const eye = turn([ex, h, ez]);
+  const f = turn(F0);
+  return { eye, aim: [eye[0] + f[0] * 10, eye[1] + f[1] * 10, eye[2] + f[2] * 10] };
+}
+/** far's K: the one whose eye stands FAR_M from the foot (bisection: the narrower, the further) */
+const farK = (): number => {
+  let lo = STARS.k, hi = 6000;
+  for (let i = 0; i < 60; i++) {
+    const m = (lo + hi) / 2, e = camera(m, MODEL_EYE[1]).eye;
+    if (Math.hypot(e[0], e[2]) < FAR_M) lo = m; else hi = m;
+  }
+  return (lo + hi) / 2;
+};
+const CAM = LENS === 'model' ? { eye: MODEL_EYE, aim: MODEL_AIM, k: MODEL_K }
+  : LENS === 'photo' ? { ...camera(STARS.k, PHOTO_H), k: STARS.k }
+  : (() => { const k = farK(); return { ...camera(k, MODEL_EYE[1]), k }; })();
+/** The photograph's camera in the pine's frame: the island's `vantage` view (island.ts) on the shore cut. */
+const EYE: V3 = CAM.eye;
+/** Where the pine's foot stands on a cut whose `vantage` (data/*.json) is the foot as cut: moved along the line to the
+ *  door's eye, which stays where the model of October had it (the cut's vantage plus MODEL_EYE), so that the eye less
+ *  EYE is the foot. What is baked from the cut by the pine's place (the wind's hollow at its foot, the snow's carving
+ *  of its lee and his trail: pipeline/island_abisko.py, snow-sastrugi.ts) stays at the cut's vantage. */
+export function pineAt(vantage: { x: number; z: number }): { x: number; z: number } {
+  return { x: vantage.x + MODEL_EYE[0] - CAM.eye[0], z: vantage.z + MODEL_EYE[2] - CAM.eye[2] };
+}
+const AIM: V3 = CAM.aim;
+/** Photograph pixels per unit of tangent. */
+const K = CAM.k;
 
 const F = norm(sub(AIM, EYE));
 /** the photograph's right, level */
@@ -29,7 +111,7 @@ export const NEAR: V3 = norm([-F[0], 0, -F[2]]);
 const toFoot = sub([0, 0, 0], EYE);
 const FOOT_TAN: [number, number] = [dot(toFoot, RIGHT) / dot(toFoot, F), dot(toFoot, UP) / dot(toFoot, F)];
 /** The headlamp: where he stood, and what its beam was on (the fork and the crown's underside). */
-export const LAMP: V3 = [-3.6, 1.5, 9.2];
+export const LAMP: V3 = [EYE[0] - 0.2, EYE[1] + 0.18, EYE[2]];
 export const LAMP_AIM: V3 = [0.5, 3.4, 0.2];
 
 /** The photograph's camera as the descent ends on it (def.ts): the eye and the unit axis (the principal ray) in the

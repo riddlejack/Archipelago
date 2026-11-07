@@ -65,6 +65,11 @@ const RESERVE = { leaf: [96, 192, 256, 512], wood: [192, 384, 1024] };
 /** the light kept deepest in a crown (the town square's leaves keep 0.46; the forest is seen from farther, where its
  *  crowns read as the cards' did at about this) */
 const INNER = 0.6;
+/** FAR TRUNKS (litOnce, the far cards): `?fartrunk=old` the far cards' bark as before (the leaves' light, the sheet's
+ *  bark-or-leaf at its middle, the leaves' coverage) */
+const FAR_TRUNK_OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('fartrunk') === 'old';
+/** FAR TRUNKS: the grown stem's mean under its streaks (woodMat: 0.66 to 1.16 over the streak noise) */
+const STEM_MEAN = 0.91;
 /** and a gain on the leaves: measured beside the cards at the opening, mid and close views, the grown forest's lit
  *  and shaded crowns were 7 to 12 per cent darker (the cards' sheets kept more of a crown open to the sky) */
 const GAIN = 1.18;
@@ -324,7 +329,13 @@ export async function createForest(cut: Cut, env: Env, ctx: IslandContext | null
     const sun = reached.mul(stand).mul(mix(0.8, 1.0, open)).mul(mix(1, 0.8, bark));
     const barkAo = mix(0.3, 0.75, open).mul(mix(0.5, 1.0, high));
     const ao = mix(mix(0.5, 1.0, open), barkAo, bark);
-    return env.foliage(albedo, facing, { ao, sun, wrap: 0.6 }).add(albedo.mul(env.ambient(vec3(0, 1, 0))).mul(barkAo.mul(0.12).mul(bark)));
+    // FAR TRUNKS (November 7, his M17: far off the trunks "look like they're green and they're kind of blurry or fuzzy",
+    // "the color drastically changes. It gets way lighter"): the bark here was lit by the leaves' rule, its wrap of 0.6
+    // and the sky's sheen off a leaf (in shade as much as the dark bark's own light: a teal stick), where the grown
+    // stem has a wrap of 0.3 and no sheen (lit, barkLit). Now the bark's share takes the stem's terms, in the same one
+    // evaluation. `?fartrunk=old` as before.
+    if (FAR_TRUNK_OLD) return env.foliage(albedo, facing, { ao, sun, wrap: 0.6 }).add(albedo.mul(env.ambient(vec3(0, 1, 0))).mul(barkAo.mul(0.12).mul(bark)));
+    return env.foliage(albedo, facing, { ao, sun, wrap: mix(0.6, 0.3, bark), sheenK: bark.oneMinus() }).add(albedo.mul(env.ambient(vec3(0, 1, 0))).mul(barkAo.mul(0.12).mul(bark)));
   };
   // the wind: a slow lean of the crown, more toward the top (the morning is nearly still)
   const sway = (local: any) => {
@@ -481,8 +492,10 @@ export async function createForest(cut: Cut, env: Env, ctx: IslandContext | null
     farMat.alphaToCoverage = true;
     coverOver(farMat);
     const facing = normalize(turn(fac.xyz.mul(2).sub(1)));
-    const bark = smoothstep(0.4, 0.6, look.g);
-    const albedo = mix(vAlb.xyz, vBark.xyz, bark).mul(look.r.mul(TONE_MAX));
+    // (FAR TRUNKS: a texel a stem shares with the leaves beside it, as the sheet's mips have it, is the stem's: a stem two
+    // texels wide went half to leaf green at the middle threshold; and the bark at the stem's mean)
+    const bark = FAR_TRUNK_OLD ? smoothstep(0.4, 0.6, look.g) : smoothstep(0.22, 0.45, look.g);
+    const albedo = mix(vAlb.xyz, vBark.xyz.mul(FAR_TRUNK_OLD ? 1 : STEM_MEAN), bark).mul(look.r.mul(TONE_MAX));
     farMat.colorNode = litOnce(albedo, facing, look.b, fac.w, bark, vTree, vAlb.w).mul(mix(mix(INNER, 1.0, fac.w), 1, bark));
   }
   // (x: -1 or 1 across; y: which row, 0 the foot, 1 the crown's widest, 2 the top)

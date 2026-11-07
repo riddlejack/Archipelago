@@ -36,6 +36,8 @@ import { createRoad, fetchRoadDoc, roadOpenings } from './road';
 import { type CutTiles, createCapeCutFaces } from './cut-faces';
 import { YELLOW_LEGGED, createGulls } from '../touches/gulls';
 import { createJackLedge } from './jack-ledge';
+import { LEDGE_GOATS, LEDGE_ON, createLedgeRocks, ledgeCrowns, ledgeTufts } from './goats-ledge';
+import { createGoats } from './goats';
 import { addVisit } from '../touches/visit';
 import { type CapeLife, blocksBuilding, createCapeLife } from './life';
 import { createScree } from './scree';
@@ -286,6 +288,8 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
       sunDir: ctx.sunDirection.toArray() as [number, number, number], cape, paintRoads: !roadMesh, relShade, drawnUp, rockDetail: rockDetailOpt,
       // (under the dome the sand keeps the sky light it had under the old fill of 0.5: the lift is for the stone)
       sandSkyShare: domed ? (SAND_SKY_SHARE * 0.5) / Number(q.get('fill') ?? DAY.fill) : undefined,
+      // the goats' ledge under his tripod its own turf and stone (goats-ledge.ts; ?ledge=old as before)
+      ledge: capeOnly && LEDGE_ON,
     };
     groundOpts = opts;
     const material = createGroundMaterial(opts);
@@ -584,13 +588,15 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
               if ([[0, 0], [rr, 0], [-rr, 0], [0, rr], [0, -rr]].every(([dx, dz]) => lh.pavedAt(px + dx, pz + dz))) return false;
             }
             return !(life ? life.blocks(wx, wz, c[3]) : blocksBuilding(toPlan(wx, wz), c[3]));
-          });
+          }).concat(capeOnly && LEDGE_ON ? ledgeCrowns((x, z) => worldToSlab(layout, L, W, x, z)) : []);
+          // (and the goats' ledge's shrubs and small pines, above, and its grass: goats-ledge.ts)
           const trees = createCapeTrees({
             crowns, toWorld, heightAt: ctx.heightAt, noise: noiseTile!, windTo: [w[0], w[2]], windMs: wf.mph * 0.44704,
             // (no maquis plant on the terraces' asphalt and flags: E14's restored decks, night of November 6-7;
             // ?maquispave=old as before)
             keepPlant: q.get('deckcut') === 'old' || q.get('maquispave') === 'old' ? undefined : (px: number, pz: number) => { const [a, b] = toPlan(px, pz); return !lh.pavedAt(a, b); },
             reach: q.has('reach') ? Number(q.get('reach')) : undefined, ctx,
+            extraPlants: capeOnly && LEDGE_ON ? ledgeTufts() : undefined,
           });
           trees.renderOrder = ctx.order.ground;
           ctx.world.add(trees);
@@ -747,6 +753,13 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
         ctx.onDispose(() => flat.dispose());
         return createGroundMaterial({ ...groundOpts!, normal: flat });
       } : null;
+      // the goats' ledge on the north cliff, 60 m under his tripod (goats-ledge.ts; November 7): its rocks and its two
+      // goats where his photograph has them (goats.ts; ?goats=0 none)
+      if (capeOnly && LEDGE_ON) {
+        ctx.world.add(createLedgeRocks(ctx, noiseTile));
+        const goats = createGoats(ctx, { goats: LEDGE_GOATS });
+        if (goats) ctx.world.add(goats.group);
+      }
       const jackLedge = createJackLedge(ctx, door.spec as { position: [number, number, number]; target: [number, number, number] }, ledgeGround);
       if (jackLedge) {
         ctx.world.add(jackLedge.mesh);

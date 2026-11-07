@@ -53,8 +53,13 @@ SCENES = {
         horizon=0.4974,  # the sea's horizon, as a fraction of the photograph's height (measured: row 1059 of 2129)
         lamp=(0.4869, 0.3894),  # the lamp, as fractions of the photograph
         seed=7,
+        fill=False,  # as drawn on the morning of November 7 (the footer's ?sea=0)
+        sea=True,
     ),
 }
+# the live sea's art (November 7, lane footer): the same drawing with the land filled under its skyline (M4) and no sea
+# (the footer draws the sea live under it: M2, M3)
+SCENES['formentor-live'] = dict(SCENES['formentor'], fill=True, sea=False)
 
 
 def load_photo(photos: Path, pid: str) -> np.ndarray:
@@ -311,6 +316,49 @@ def engrave_formentor(sc, photos: Path, rng: np.random.Generator):
     bx1, by1 = P(900, 892)
     house = (xx > bx0 - ox - 1) & (xx < bx1 - ox + 1) & (yy > by0 - oy - 1) & (yy < by1 - oy)
 
+    # M4 (Jack, November 7: "there are gaps ... where the water looks like it's visible through the rock"): the hue
+    # test above takes the cape's slopes in deep blue shadow for the sea, so the land had holes, and the sea's ripples
+    # were drawn in them. In this photograph nothing under the land is sea (the cape has no overhangs and no bays seen
+    # from above), so the land is everything under its skyline: per column, from the first land pixel to the foot.
+    filled = np.zeros_like(land)
+    if sc.get('fill', True):
+        has = land.any(axis=0)
+        first = np.where(has, land.argmax(axis=0), h)
+        # a cleft narrower than a near-sea stroke (40 art px) between two shoulders of land reads as a hole, not as sea
+        # (the proxy's walk, November 7: the V between the far-left peak and the cape, in his red box): close the
+        # skyline over it, columns with land only, so a real channel down to the foot stays open
+        top = np.where(has, first, h).astype(np.float32)
+        height = (h - top)[None, :]
+        k = np.ones((1, 41), np.uint8)
+        closed = cv2.erode(cv2.dilate(height, k), k)[0]
+        # the fill's top a saddle, not a ruled shelf: the closing smoothed and let down 3 px, roughened, and never
+        # above or below what was there where nothing was filled
+        sm = cv2.GaussianBlur(closed[None, :], (0, 0), 7.0)[0] - 3.0
+        rough = np.convolve(np.random.default_rng(sc['seed'] + 9).normal(0, 1, w + 8), np.ones(5) / 5, 'same')[4 : 4 + w]
+        closed = np.where(closed > height[0] + 0.5, np.maximum(height[0], sm + 1.2 * rough), height[0])
+        closed = np.where(has, closed, 0)
+        first = np.where(has, h - closed, h).astype(int)
+        full = (yy >= first[None, :]) | (house & (yy > hz))
+        # the column fill leaves ruler-straight walls where a column's first land pixel is a step below its
+        # neighbour's: round them as the mask above was rounded
+        # and a cliff's face is never ruled: each row's edge shifts a little, by a smooth noise down the face
+        jit = np.random.default_rng(sc['seed'] + 5).normal(0, 1, h + 16)
+        jit = np.convolve(jit, np.hanning(9) / np.hanning(9).sum(), 'same')[8 : 8 + h]
+        jit = np.round(jit / (jit.std() + 1e-6) * 1.6).astype(int)
+        full = np.stack([np.roll(full[y], jit[y]) for y in range(h)])
+        full = cv2.GaussianBlur(full.astype(np.float32), (0, 0), 1.4) > 0.5
+        filled = full & ~land  # the shaded slopes the hue test lost: hatched a little lighter below, as rock in shade
+        land = full
+    # the skyline, for the footer's live sea (Footer.astro, kit/sea.ts): per 2 art px, the land's top in art px from
+    # the art's foot; 0 where the column has no land
+    land_art = np.zeros(art_w, np.float32)
+    col_top = np.where(land.any(axis=0), land.argmax(axis=0), h)
+    for cx in range(w):
+        ax = int(round(cx + ox))
+        if 0 <= ax < art_w and col_top[cx] < h:
+            land_art[ax] = max(land_art[ax], art_h - (oy + col_top[cx]))
+    skyline = [round(float(land_art[i : i + 2].max()), 1) for i in range(0, art_w, 2)]
+
     cv = Canvas(art_w, art_h)
     # the horizon is not drawn here: the footer draws it in CSS across its whole width, under this art, so it runs on
     # past the art's ends on any window (meta: horizon_from_bottom_css)
@@ -324,6 +372,9 @@ def engrave_formentor(sc, photos: Path, rng: np.random.Generator):
     vign = np.clip(1.0 - ex, 0, 1) ** 1.6
     tone = np.clip(tone + vign * 0.95, 0, 1)
     tone[(L > 0.78) & land] = 0.0  # the light trails
+    # the slopes in deep shade that were holes (M4): their tone eased, so a fleck of paper shows between strokes and the
+    # rock never reads as the sea's ink
+    tone = np.where(filled, np.minimum(tone, 0.78) * 0.9, tone)
 
     theta, _ = flow_field(L, default_deg=-24, blur=2.0, window=7.0)
     hmask = land & ~house
@@ -349,9 +400,10 @@ def engrave_formentor(sc, photos: Path, rng: np.random.Generator):
 
     # the sky stays ink: the footer's words stand in it
 
-    # the sea: short paper ripples, few at the horizon and longer toward the foot, never on the land
+    # the sea: short paper ripples, few at the horizon and longer toward the foot, never on the land. Not drawn for the
+    # live sea (sc['sea'] False): the footer draws it under the art (kit/sea.ts)
     sea_rng = np.random.default_rng(sc['seed'] + 1)
-    for y in np.arange(hy + 4, art_h, 1.0):
+    for y in (np.arange(hy + 4, art_h, 1.0) if sc.get('sea', True) else []):
         d = (y - hy) / (art_h - hy)  # 0 at the horizon, 1 at the foot
         for _ in range(int(art_w / 1000 * (0.35 + 2.2 * d ** 1.6) + sea_rng.random())):
             x = sea_rng.uniform(0, art_w)
@@ -369,12 +421,15 @@ def engrave_formentor(sc, photos: Path, rng: np.random.Generator):
     img = cv.out(scale=2)
     lx, ly = P(478, 152)
     meta = dict(
-        scene='formentor',
+        scene=sc['name'],
         photo=sc['photo'],
         art_css=[art_w, art_h],
         lamp_from_bottom_centre_css=[round(lx - art_w / 2, 1), round(art_h - ly, 1)],
         horizon_from_bottom_css=round(art_h - hy, 1),
     )
+    if not sc.get('sea', True):
+        meta['skyline_step_css'] = 2
+        meta['skyline_css'] = skyline
     return img, meta
 
 
@@ -385,7 +440,7 @@ def main():
     ap.add_argument('--photos', default=str(REPO / 'site/public/photos'))
     ap.add_argument('--paper', default='#fdfcfa', help='the paper colour drawn over the ink (the light ground, --g1)')
     a = ap.parse_args()
-    sc = SCENES[a.scene]
+    sc = dict(SCENES[a.scene], name=a.scene)
     rng = np.random.default_rng(sc['seed'])
     img, meta = engrave_formentor(sc, Path(a.photos), rng)
     c = a.paper.lstrip('#')

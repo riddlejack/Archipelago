@@ -24,6 +24,7 @@ import {
   smoothstep, transformNormalToView, uniform, vec3,
 } from 'three/tsl';
 import { createTrees, type Placement, type Trees } from '../kit/plants/trees';
+import type { PlantRecord } from '../kit/plants';
 import type { IslandContext } from '../types';
 import { capeDaylight } from './cape-ground';
 import { MAQUIS_KIT, SCRUB_OVER, measured, mountKitMaquis, warmMaquis, type MaquisCrown } from './cape-trees/maquis-kit';
@@ -66,6 +67,8 @@ export interface CapeTreesOptions {
   ctx?: IslandContext;
   /** where a kit maquis plant may stand (world x, z): none on the lighthouse's paving */
   keepPlant?: (x: number, z: number) => boolean;
+  /** more of the kit's maquis plants, as records (the goats' ledge's grass: goats-ledge.ts ledgeTufts) */
+  extraPlants?: PlantRecord[];
 }
 
 /** A survey "tree" that is not one: over 10 m with a crown of 2.25 m or less (cliff edges or masts, the spec) */
@@ -421,7 +424,7 @@ export function createCapeTrees(o: CapeTreesOptions) {
       shrubCrowns.push({ x, z, r: c[3], h: c[2], rgb: [c[5] ?? 82, c[6] ?? 88, c[7] ?? 83], scrub });
     }
   }
-  const maquis = plantsKit ? mountKitMaquis(shrubCrowns, { heightAt: o.heightAt, windTo: o.windTo, windMs: o.windMs, keep: o.keepPlant }, o.ctx!, group) : null;
+  const maquis = plantsKit ? mountKitMaquis(shrubCrowns, { heightAt: o.heightAt, windTo: o.windTo, windMs: o.windMs, keep: o.keepPlant, extra: o.extraPlants }, o.ctx!, group) : null;
   // (?trees=kit: the kit's pines in place of today's, placed from the same crowns)
   const kit = TREES === 'kit' && o.ctx ? mountKitPines(o, o.ctx, group, shrubScrub) : null;
   if (!kit) build(pines, pineGeo, pineMat, true);

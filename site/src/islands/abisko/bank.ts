@@ -35,6 +35,7 @@ import type { IceSurface } from './ice';
 import { shown, v3 } from './ice';
 import { shoreline } from './shore';
 import { farCamera, windToward, type Terrain } from './terrain';
+import { pineAt } from './tree-trace';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -781,7 +782,7 @@ function faceMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', detail: SnowD
     const uvM = clamp(xz.div(terrain.size).add(0.5), 0, 1).mul((n - 1) / n).add(0.5 / n);
     const meta = texture(terrain.metaTex, uvM);
     const atScale = smoothstep(0.2, 0.8, meta.y.mul(meta.y));
-    const near = (nearM === null ? atScale : max(atScale, float(1).sub(smoothstep(nearM, nearM + 6.5, length(xz.sub(vec2(terrain.doc.vantage.x, terrain.doc.vantage.z))))))).toVar();
+    const near = (nearM === null ? atScale : max(atScale, float(1).sub(smoothstep(nearM, nearM + 6.5, length(xz.sub(vec2(pineAt(terrain.doc.vantage).x, pineAt(terrain.doc.vantage).z))))))).toVar();
     const view = normalize(cameraPosition.sub(positionWorld)).toVar();
     const A = attribute('bankA', 'vec4').toVar();
     const B = attribute('bankB', 'vec4').toVar();
