@@ -92,6 +92,8 @@ export interface TreeUniforms {
   underCrown: any;
   /** device pixels to a metre of the trees' frame at one unit of depth (index.ts sets it each frame) */
   pxK: any;
+  /** (THE STEM'S FLOOR, index.ts) a drawn wood segment's least half-width, in pxK's pixels (0: none) */
+  woodMin: any;
   /** the sun's light through a leaf, linear (the mount sets it from the island's sun; 0: none) */
   transmit: any;
 }
@@ -105,6 +107,7 @@ export function makeUniforms(): TreeUniforms {
     sunShare: uniform(new THREE.Vector3(0.75, 0.72, 0.68)),
     underCrown: uniform(0.5),
     pxK: uniform(4000),
+    woodMin: uniform(0),
     transmit: uniform(new THREE.Vector3(0, 0, 0)),
   };
 }
@@ -414,7 +417,11 @@ export function woodMaterial(lib: Library, U: TreeUniforms): THREE.MeshLambertNo
   const ac = cross(axis, eye);
   const across = ac.div(max(length(ac), 1e-4));
   const shown = clamp(iLod.y.sub(slot).div(max(iLod.y.mul(0.12), 1)), 0, 1);
-  const rad = mix(t0.w, t1.w, v).mul(iLod.w).mul(shown);
+  const rad0 = mix(t0.w, t1.w, v).mul(iLod.w).mul(shown);
+  // (THE STEM'S FLOOR: a stem the floor keeps is drawn at least U.woodMin px wide each side, so a far tree's trunk
+  // under its crown is a line, not a gap, at 1x as at 2x; 0 for every other cut)
+  const depthW = mix(max(modelViewMatrix.mul(vec4(p, 1)).z.negate(), 0.1), float(1), cameraProjectionMatrix.element(3).element(3));
+  const rad = max(rad0, U.woodMin.mul(depthW).div(U.pxK).mul(step(1e-6, rad0)));
   m.positionNode = p.add(across.mul(u).mul(rad)).add(axis.mul(v.mul(2).sub(1)).mul(rad).mul(0.6));
   const n = normalize(eye.mul(sqrt(float(1).sub(u.mul(u).mul(0.72)))).add(across.mul(u).mul(0.85)));
   m.normalNode = normalize(transformDirection(n, modelViewMatrix).toVarying('vTWoodN'));

@@ -118,7 +118,7 @@ export interface TreesOptions {
   /** THE STEM'S FLOOR (site-38d5): every tree drawn keeps at least its `k` thickest segments (its stem up into the
    *  crown) wherever they are at least `px` device pixels in half-width, whatever the wood's budget cut leaves. Absent:
    *  none, as before. TRUNK_FLOOR. */
-  trunkFloor?: { px: number; k: number };
+  trunkFloor?: { px: number; k: number; minPx?: number };
 }
 
 /** THE PASS'S LIFT: factors on the trees' level of detail (debug.detail, and handPx with it), their triangle budget and
@@ -148,9 +148,11 @@ export interface PassLift {
  *  hangs in the sky with no trunk under it", with ?treelod=old too). The wood is cut by one width on screen for the
  *  whole view (woodPx), raised until the wood fits an eighth of the budget; a view over the grove, its near trees'
  *  twigs filling that eighth, raised it until a far tree kept none of its wood (lo under 4: none at all), so its crown
- *  stood on nothing. Now every tree keeps its 14 thickest segments (a cottonwood's stem to the fork and into its
- *  leaders, a conifer's lower trunk) down to 0.35 px half-width: a few thousand triangles. */
-export const TRUNK_FLOOR = { px: 0.35, k: 14 };
+ *  stood on nothing. Now every tree keeps its 28 thickest segments (a cottonwood's stem through the fork and up its
+ *  leaders into the crown, a conifer's trunk) down to 0.12 px half-width, each drawn at least 0.5 px each side
+ *  (materials.ts woodMaterial, U.woodMin), so a far trunk is a line at 1x as at 2x. (The proxy's walk of 14 segments
+ *  at 0.35 px: the pole stopped 20-40 px under the crown, and on the 1x screen a far trunk was under a pixel.) */
+export const TRUNK_FLOOR = { px: 0.12, k: 28, minPx: 0.5 };
 
 /*  (wyoming-ground-3, November 7, the frame-time split: the lift measured +0.8 ms at the first view, +0.45 over the
  *  meadow, +1.15 over the grove, the largest of the night's costs; its far belt's keep cost nothing measurable.) Its
@@ -207,7 +209,7 @@ export interface Trees {
   /** the triangle budget (TreesOptions.triangles), which a mount may change between updates (the bend's detail rungs) */
   budget: { triangles: number };
   /** detail: a factor on every tree's size on screen as the level of detail sees it. nearest: metres from a point to the nearest tree worked out so far. */
-  debug: { detail: number; nearest(east: number, north: number): number; bladesK: number; handGrow: [number, number] | null; handPx: [number, number] | null; handKeep: number; kindDetail: Partial<Record<Kind, number>>; passLift: PassLift | null; trunkFloor: { px: number; k: number } | null; library(): unknown };
+  debug: { detail: number; nearest(east: number, north: number): number; bladesK: number; handGrow: [number, number] | null; handPx: [number, number] | null; handKeep: number; kindDetail: Partial<Record<Kind, number>>; passLift: PassLift | null; trunkFloor: { px: number; k: number; minPx?: number } | null; library(): unknown };
   /** Every draw shown (empty ones draw nothing) until the next update, so that a mount's compile makes their pipelines
    *  now and a zoom never makes one on sight (round three, builder L). */
   forCompile(): void;
@@ -477,6 +479,7 @@ export function createTrees(o: TreesOptions): Trees {
     const worldScale = Math.hypot(object.matrixWorld.elements[0], object.matrixWorld.elements[1], object.matrixWorld.elements[2]);
     const pxK = 0.5 * hPx * Math.abs(camera.projectionMatrix.elements[5]) * worldScale * detailNow;
     U.pxK.value = pxK;
+    U.woodMin.value = debug.trunkFloor?.minPx ? debug.trunkFloor.minPx * detailNow : 0;
     const ortho = camera.projectionMatrix.elements[15] === 1;
     for (let k = 0; k < 4; k++) {
       const s = k & 1 ? -1 : 1, r = k >> 1;
@@ -786,7 +789,7 @@ export function createTrees(o: TreesOptions): Trees {
     /** THE PASS'S LIFT in force (TreesOptions.passLift; null none): settable, for a same-page check */
     passLift: (o.passLift ?? null) as PassLift | null,
     /** THE STEM'S FLOOR in force (TreesOptions.trunkFloor; null none): settable, for a same-page check */
-    trunkFloor: (o.trunkFloor ?? null) as { px: number; k: number } | null,
+    trunkFloor: (o.trunkFloor ?? null) as { px: number; k: number; minPx?: number } | null,
     /** (a check) each library tree's kind, blade count, clump count and farAt */
     library: () => (lib ? lib.trees.map((t) => [t.params.kind, t.bladeCount, t.farCount, +t.farAt.toFixed(2)]) : null),
     nearest(east: number, north: number): number {
