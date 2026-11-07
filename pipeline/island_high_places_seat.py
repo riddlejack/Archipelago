@@ -61,7 +61,10 @@ HAND = {
     # round it the survey stands up to 2.3 m over its floor, and the terrace rule raised cells beside its north-west and
     # south-west walls to the next storey line, 347.25 m, a 3 m grass mound against its west end and a saw-tooth of
     # grass along the paving where cut and raised cells alternated (the proxy's third walk, November 7)
-    131561797: {"name": "Rudolfsturm", "floor": 344.5, "frame": [-483.19, -127.97, 41.8], "cut_only": True,
+    # (its floor and its terrace's paving 0.7 m higher than the first seat's 344.5/344.6: there the survey 4 m off its west
+    # wing stood up to 1.6 m over the floor, a grass hump to just under its ground-floor windows, the proxy's walk of
+    # 06:00; main stood it at 345.7, and the Panoramabrücke lands at 345.9 by its west end)
+    131561797: {"name": "Rudolfsturm", "floor": 345.2, "frame": [-483.19, -127.97, 41.8], "cut_only": True,
                 "plan": [[0, 0], [16.4, 0], [16.4, 5.7], [26.0, 5.7], [26.0, 20.5], [6.0, 20.5], [6.0, 11.7], [0, 11.7]]},
 }
 EASE_SMOOTH = True     # the ease and the step past an apron by the footprint's distance (False: by the apron mask's, as before)
