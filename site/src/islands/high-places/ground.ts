@@ -762,7 +762,8 @@ function paving(env: Env, p: any, kind: any, closeV: any, gated: (w: any, read: 
     return gated(closeV.greaterThan(0), () => {
       const rep = env.n(p.xz.mul(0.31).add(21.7));
       const rpw = max(fwidth(rep.r).mul(1.2), 0.004);
-      const repair = smoothstep(0.66, rpw.add(0.66), rep.r);
+      // (the repairs only within about 60 m: farther, their blobs read as puddles along the lakeside road)
+      const repair = smoothstep(0.66, rpw.add(0.66), rep.r).mul(float(1).sub(smoothstep(25.0, 60.0, length(cameraPosition.sub(p)))));
       const fw = length(fwidth(p.xz));
       const chipK = float(1).sub(smoothstep(0.015, 0.05, fw));
       // (a round chip in some of the 3 cm cells, at a jittered spot in it)
@@ -772,7 +773,7 @@ function paving(env: Env, p: any, kind: any, closeV: any, gated: (w: any, read: 
       const cn = env.n(p.xz.mul(0.62).add(13.3)).g;
       const crack = float(1).sub(smoothstep(0.003, max(fwidth(cn).mul(1.5), 0.002).add(0.006), abs(cn.sub(0.5))))
         .mul(smoothstep(0.55, 0.75, rep.b)).mul(float(1).sub(repair));
-      const near = base.mul(mix(float(1), float(0.8), repair)).mul(mix(float(1), float(1.18), chip.mul(float(1).sub(repair.mul(0.6)))))
+      const near = base.mul(mix(float(1), float(0.86), repair)).mul(mix(float(1), float(1.18), chip.mul(float(1).sub(repair.mul(0.6)))))
         .mul(mix(float(1), float(0.55), crack));
       return mix(base, near, closeV);
     }, base);
