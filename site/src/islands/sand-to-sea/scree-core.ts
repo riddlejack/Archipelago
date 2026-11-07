@@ -284,10 +284,11 @@ export function screeField(I: ScreeIn): ScreeOut {
     const u3 = h2(Math.floor(x * 43.1), Math.floor(z * 37.7), salt + 3), u4 = h2(Math.floor(x * 29.9), Math.floor(z * 53.3), salt + 4);
     const u5 = h2(Math.floor(x * 17.3), Math.floor(z * 23.1), salt + 5);
     // the half-sizes: limestone breaks along its beds, so most are tabular, the blocks less so
-    const sx = r, sz = r * (0.55 + 0.45 * u1), sy = r * (kind === 2 ? 0.5 + 0.35 * u2 : 0.42 + 0.38 * u2);
-    // its turn: a shape at any yaw, most lying on their broad face (a few degrees off), a third tipped up to 35
+    // its turn: a shape at any yaw, most lying on their broad face (a few degrees off), a tenth tipped up to 35, and
+    // those thicker (a thin slab on its edge caught the low sun as a white sliver: the lane's own look, November 7)
     const yaw = u3 * Math.PI * 2;
-    const tipped = u4 < 0.16;
+    const tipped = u4 < 0.1;
+    const sx = r, sz = r * (0.55 + 0.45 * u1), sy = r * (kind === 2 ? 0.5 + 0.35 * u2 : tipped ? 0.62 + 0.28 * u2 : 0.42 + 0.38 * u2);
     const tilt = tipped ? 0.15 + 0.25 * u5 : 0.14 * (u5 - 0.5);
     const ta = u1 * Math.PI * 2;
     let rq = mulQ(axisQ(0, 1, 0, yaw), axisQ(Math.cos(ta), 0, Math.sin(ta), tilt));
@@ -313,8 +314,10 @@ export function screeField(I: ScreeIn): ScreeOut {
     }
     const pale = u5 < 0.14 ? 0.8 + 0.1 * u3 : 0.92 + 0.22 * u3;
     const warm = 0.94 + 0.12 * u1;
-    const lime = [0.34, 0.31, 0.26];
-    const mixd = (c: number) => (base[c] + (lime[c] - base[c]) * 0.55) * pale;
+    // (four fifths of the way to the cliffs' own pale limestone, as the faces above them show it: at a half the stones on
+    // the brown earth read as chocolate under the pale crag they fell from; the lane's own look, November 7)
+    const lime = [0.43, 0.41, 0.36];
+    const mixd = (c: number) => (base[c] + (lime[c] - base[c]) * 0.8) * pale;
     const tr = Math.min(mixd(0) * warm, 0.6), tg = Math.min(mixd(1), 0.58), tb = Math.min(mixd(2) / warm, 0.55);
     const shape = Math.min(SHAPES - 1, Math.floor(u2 * 7.31 % 1 * SHAPES));
     // (the seed's whole part is the shape, its fraction how far the centre stands over the ground, in half-heights)
