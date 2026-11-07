@@ -65,12 +65,13 @@
 // ?famHello=file: the whole file looks up in turn from him outward (0.35 s apart), he alone waving; ?famHello=halt:
 // the old toy (the file halts on the lead, for comparison).
 //
-// Switches: ?family=0 off (the page's own switch, photography/wyoming/_page.ts); ?famWhere=stretch; ?famHello=file|halt;
+// Switches: ?family=0 off (the page's own switch, photography/wyoming/_page.ts); ?famWhere=stretch; ?famHello=file|halt; ?famwave=old (the wave
+// before E24: the arm by a cut 1.0 units right of the middle, its hand left on the horn);
 // ?famT=<s> hold the clock with the lead s seconds along (checks); ?famShadow=0; ?famOcc=0 (drawn over the sage, for
 // comparison); ?famDust=0; ?famSun=<k> the sun's strength on them; ?famSky=<k> the fill's. Their sound (W1: the hooves,
 // a snort now and then, the greeting's rings and snort) is the room sound's, sound/scenes/wyoming-riders.ts (?famhooves=0).
 import {
-  AnimationMixer, Color, DataTexture, DoubleSide, DynamicDrawUsage, FloatType, Group, InstancedBufferAttribute,
+  AnimationMixer, Color, DataTexture, InterleavedBuffer, InterleavedBufferAttribute, DoubleSide, DynamicDrawUsage, FloatType, Group, InstancedBufferAttribute,
   InstancedBufferGeometry, LessEqualDepth, LinearSRGBColorSpace, Matrix4, NotEqualStencilFunc, ReplaceStencilOp, Mesh, MeshBasicNodeMaterial, HalfFloatType, NodeMaterial, NoToneMapping, QuadMesh, NearestFilter, NoColorSpace, OrthographicCamera, PlaneGeometry,
   Quaternion, RedFormat, RenderTarget, RGBAFormat, Scene, SkinnedMesh, UnsignedByteType, Vector3, Vector4, WebGPURenderer,
   type AnimationClip, type Texture,
@@ -506,7 +507,8 @@ struct U { off: vec2f, lim: vec2f };
   const iB = new InstancedBufferAttribute(new Float32Array(COUNT * 4), 4).setUsage(DynamicDrawUsage);
   const poses = Array.from({ length: COUNT }, () => new Vector4());
   const waves = Array.from({ length: COUNT }, () => new Vector4());
-  const pose: Pose = { arr: uniformArray(poses, 'vec4'), arr2: uniformArray(waves, 'vec4'), pivot: uniform(new Vector3()), neck: null, arm: null };
+  const pose: Pose = { arr: uniformArray(poses, 'vec4'), arr2: uniformArray(waves, 'vec4'), pivot: uniform(new Vector3()), neck: null, arm: null, rig: null };
+  const WAVE_OLD = q.get('famwave') === 'old';
   const meshes: Mesh[] = [], geos: InstancedBufferGeometry[] = [], mats: MeshBasicNodeMaterial[] = [], texs: Texture[] = [];
   let stride = 0.91, triangles = 0, ready = false;
   const group = new Group();
@@ -562,7 +564,12 @@ struct U { off: vec2f, lim: vec2f };
     const srcM: Record<string, SkinnedMesh> = {};
     gltf.scene.traverse((m) => { if ((m as SkinnedMesh).isSkinnedMesh) srcM[m.name] = m as SkinnedMesh; });
     pose.neck = neckOf(srcM.horse);
-    pose.arm = armOf(srcM.rider);
+    // (E24) the wave's arm: each body's right arm by its own pieces (waveRig); ?famwave=old: the arm as before (armOf)
+    if (WAVE_OLD) pose.arm = armOf(srcM.rider);
+    else {
+      const man = waveRig(srcM.rider), woman = srcM.rider_f ? waveRig(srcM.rider_f) : man;
+      pose.rig = man && woman ? { man, woman } : null;
+    }
     const bones = bakeWalk(gltf.scene, gltf.animations[0] as AnimationClip, unit, srcM.horse, srcM.rider);
     const dressT = dressTexture();
     texs.push(bones, dressT);
@@ -578,6 +585,31 @@ struct U { off: vec2f, lim: vec2f };
     const shade = shadowMaterial(bones, dressT, srcM, sun, pose, unpainted);
     for (const [name, parts] of DRAWS) {
       const g = partGeometry(parts.filter((p) => srcM[p]).map((p) => srcM[p]), iA, iB);
+      // (E24) each rider vertex's share of the wave (waveRig): its arm's, its forearm's; nothing on the other parts
+      if (name === 'rider' && pose.rig) {
+        const list = parts.filter((p) => srcM[p]);
+        const w = new Float32Array(g.attributes.position.count * 2);
+        let at = 0;
+        for (const p of list) {
+          const n = srcM[p].geometry.attributes.position.count;
+          const own = p === 'rider' ? pose.rig.man.w : p === 'rider_f' ? pose.rig.woman.w : null;
+          if (own && own.length === n * 2) w.set(own, at * 2);
+          at += n;
+        }
+        // (interleaved with the skin's weights: the rider's draw already binds eight vertex buffers, WebGPU's least
+        // limit, and a ninth stopped its pipeline, so the riders went from the horses)
+        const nV = g.attributes.position.count, aw = g.attributes.aWeight;
+        if (at === nV && aw) {
+          const both = new Float32Array(nV * 6);
+          for (let v = 0; v < nV; v++) {
+            both[v * 6] = aw.getX(v); both[v * 6 + 1] = aw.getY(v); both[v * 6 + 2] = aw.getZ(v); both[v * 6 + 3] = aw.getW(v);
+            both[v * 6 + 4] = w[v * 2]; both[v * 6 + 5] = w[v * 2 + 1];
+          }
+          const ib = new InterleavedBuffer(both, 6);
+          g.setAttribute('aWeight', new InterleavedBufferAttribute(ib, 4, 0));
+          g.setAttribute('aWave', new InterleavedBufferAttribute(ib, 2, 4));
+        } else pose.rig = null;
+      }
       geos.push(g);
       const m = new Mesh(g, made[name]);
       m.frustumCulled = false; m.renderOrder = 1; m.visible = false;
@@ -785,6 +817,16 @@ struct U { off: vec2f, lim: vec2f };
     const wag = u > 0.45 && u < 1.6 ? 0.28 * Math.sin(2 * Math.PI * 2.2 * (u - 0.45)) : 0;
     return -(2.35 + wag) * up;
   };
+  /** (E24, November 7) the wave as his night review asked for it ("their full arm is still on the saddle ... but their
+   *  elbow kind of raises and waves ... The arms stretch as well"): the arm's lift (0..1: up in 0.45 s, held, down over
+   *  the last 0.5 s) and the hand's swing about the elbow (radians, two and a half swings at 2.2 Hz, eased in and out) */
+  const waveNow = (u: number): [number, number] => {
+    if (u <= 0 || u >= 2.1) return [0, 0];
+    const sm = (x: number): number => x * x * (3 - 2 * x);
+    const up = u < 0.45 ? sm(u / 0.45) : u > 1.6 ? 1 - sm((u - 1.6) / 0.5) : 1;
+    const wag = u > 0.4 && u < 1.6 ? WAG * Math.sin(2 * Math.PI * 2.2 * (u - 0.4)) * Math.sin((Math.PI * (u - 0.4)) / 1.2) : 0;
+    return [up, wag];
+  };
   const toy = (dt: number): void => {
     const t = now;
     const a = nearest(t);
@@ -823,7 +865,8 @@ struct U { off: vec2f, lim: vec2f };
       const hyWant = on ? Math.max(-0.2, Math.min(0.2, A.yaw * 0.25)) : 0;
       A.hy += (hyWant - A.hy) * Math.min(1, dt / 0.3);
       poses[i].set(A.yaw * A.k, (22 * RAD + nod) * A.k, dipAt(t - A.tossAt), A.hy + shakeAt(t - A.tossAt));
-      waves[i].set(HELLO === 'turn' || on ? waveAt(t - A.greetAt - 0.2) : 0, 0, 0, 0);
+      if (WAVE_OLD) waves[i].set(HELLO === 'turn' || on ? waveAt(t - A.greetAt - 0.2) : 0, 0, 0, 0);
+      else { const [wu, ww] = HELLO === 'turn' || on ? waveNow(t - A.greetAt - 0.2) : [0, 0]; waves[i].set(wu, ww, 0, 0); }
     }
     attending = a;
   };
@@ -1101,6 +1144,83 @@ function armOf(rider: SkinnedMesh | undefined): Pose['arm'] {
   return { pivot: P, xT: X.x, y0: Y0.y, y1: Y1.y, z0: Z0.z, r: R.length() };
 }
 
+/** (E24) THE WAVE'S ARM, November 7. Jack's night review: "the arms of the people, when I hover over them and they wave,
+ *  they're clearly still attached to the horse. So, like, their full arm is still on the saddle ... the horn, but their
+ *  elbow kind of raises and waves ... The arms stretch as well." armOf took the arm as the sleeve and forearm vertices
+ *  more than 1.0 file units to his right of the middle, and the hand as a box: both hands meet on the horn at the middle,
+ *  so 32 of the right forearm's 79 vertices and the hand stayed on the horn while the upper arm turned, and the
+ *  triangles between them stretched. Here the arm is found by its pieces (the model is cut into pieces by dress kind):
+ *  every sleeve (7) and forearm (8) piece whose middle is right of the body's middle, and the hand's skin pieces (kind
+ *  0, between 17.5 and 20.5 file units up, forward of 4.0, middle right of the body's): 236 vertices on the man, 227 on
+ *  the woman. The wave: the forearm and hand bent up at the elbow (so that, with the arm raised, the forearm stands
+ *  up, a little out and forward: TARGET), swung about his forward axis there (WAG), and the whole arm raised 100
+ *  degrees out to his side about the shoulder (RAISE), the sleeve's top eased in over the 1.4 units next to the
+ *  shoulder as before. Rigid otherwise: nothing stretches. In the bind's frame, as the look and the horse's head. */
+const RAISE = -1.75;
+const WAG = 0.38;
+const TARGET = new Vector3(-0.3, 1, 0.25).normalize();
+interface ArmRig { w: Float32Array; S: Vector3; E: Vector3; axis: Vector3; angle: number; r: number }
+function waveRig(sm: SkinnedMesh | undefined): ArmRig | null {
+  const g = sm?.geometry, pos = g?.attributes.position, col = g?.attributes.color, idx = g?.index;
+  if (!sm || !pos || !col || !idx) return null;
+  const B = sm.bindMatrix, e = B.elements;
+  // (the bind's matrix a uniform scale and a shift, no turn, as armOf asks)
+  if (Math.abs(e[1]) + Math.abs(e[2]) + Math.abs(e[4]) + Math.abs(e[6]) + Math.abs(e[8]) + Math.abs(e[9]) > 1e-4 * Math.abs(e[0])) return null;
+  if (Math.abs(e[5] - e[0]) > 1e-4 * Math.abs(e[0]) || Math.abs(e[10] - e[0]) > 1e-4 * Math.abs(e[0])) return null;
+  const n = pos.count;
+  // the pieces: vertices joined by the triangles
+  const par = new Int32Array(n).map((_, i) => i);
+  const root = (a: number): number => { while (par[a] !== a) { par[a] = par[par[a]]; a = par[a]; } return a; };
+  for (let t = 0; t < idx.count; t += 3) {
+    const a = root(idx.getX(t)), b = root(idx.getX(t + 1)), c = root(idx.getX(t + 2));
+    if (a !== b) par[a] = b;
+    const b2 = root(b);
+    if (root(c) !== b2) par[root(c)] = b2;
+  }
+  const kindOf = (i: number): number => Math.round(col.getX(i) * 16);
+  const box = new Map<number, { n: number; x: number; z: number; y0: number; y1: number; kind: number }>();
+  for (let i = 0; i < n; i++) {
+    const r = root(i), b = box.get(r) ?? { n: 0, x: 0, z: 0, y0: 1e9, y1: -1e9, kind: kindOf(i) };
+    const y = pos.getY(i);
+    b.n++; b.x += pos.getX(i); b.z += pos.getZ(i); b.y0 = Math.min(b.y0, y); b.y1 = Math.max(b.y1, y);
+    box.set(r, b);
+  }
+  const w = new Float32Array(n * 2);
+  for (let i = 0; i < n; i++) {
+    const b = box.get(root(i))!, cx = b.x / b.n, cz = b.z / b.n;
+    if ((b.kind === 7 || b.kind === 8) && cx < -0.2) { w[i * 2] = 1; w[i * 2 + 1] = b.kind === 8 ? 1 : 0; }
+    else if (b.kind === 0 && cx < 0 && b.y0 > 17.5 && b.y1 < 20.5 && cz > 4.0) { w[i * 2] = 1; w[i * 2 + 1] = 1; }
+  }
+  // the shoulder (the right sleeve's top, as armOf), the elbow (where the sleeve's foot meets the forearm's top), the hand
+  const S = new Vector3(), E = new Vector3(), H = new Vector3(), v = new Vector3();
+  let nS = 0, nE = 0, nH = 0, y7 = 1e9, y8 = -1e9;
+  for (let i = 0; i < n; i++) {
+    if (!w[i * 2]) continue;
+    const k = kindOf(i), y = pos.getY(i);
+    if (k === 7) y7 = Math.min(y7, y);
+    if (k === 8) y8 = Math.max(y8, y);
+  }
+  for (let i = 0; i < n; i++) {
+    const k = kindOf(i);
+    v.fromBufferAttribute(pos, i);
+    if (k === 7 && v.x < -1 && v.y > 22.8) { S.add(v); nS++; }
+    if (!w[i * 2]) continue;
+    if ((k === 7 && v.y < y7 + 0.6) || (k === 8 && v.y > y8 - 0.9)) { E.add(v); nE++; }
+    if (k === 0) { H.add(v); nH++; }
+  }
+  if (nS < 3 || nE < 3 || nH < 3) return null;
+  S.divideScalar(nS); E.divideScalar(nE); H.divideScalar(nH);
+  // the bend at the elbow, in the bind's frame: the forearm (elbow to hand) onto TARGET as it stands before the raise
+  const fore = H.clone().sub(E).normalize();
+  const tb = TARGET.clone().applyAxisAngle(new Vector3(0, 0, 1), -RAISE);
+  const axis = new Vector3().crossVectors(fore, tb);
+  if (axis.lengthSq() < 1e-8) return null;
+  axis.normalize();
+  const angle = Math.acos(Math.max(-1, Math.min(1, fore.dot(tb))));
+  const R = new Vector3(1.4, 0, 0).applyMatrix4(B).sub(new Vector3().applyMatrix4(B)).length();
+  return { w, S: S.applyMatrix4(B), E: E.applyMatrix4(B), axis, angle, r: R };
+}
+
 // ---- COPIED from islands/wyoming/riders.ts bakeWalk (round eight's horse; the ?walk=old branch left out)
 function bakeWalk(scene: Group, clip: AnimationClip, unit: number, horse: SkinnedMesh, rider: SkinnedMesh | undefined): DataTexture {
   const root = new Group();
@@ -1177,6 +1297,8 @@ interface Pose {
   neck: { pivot: Vector3; up: Vector3; lat: Vector3; j0: number; j1: number } | null;
   /** a rider's right arm in the bind's frame (armOf): its shoulder, the side's bound, the hand's box */
   arm: { pivot: Vector3; xT: number; y0: number; y1: number; z0: number; r: number } | null;
+  /** (E24) each body's right arm for the wave (waveRig): the man's (parts before WOMAN_FROM) and the woman's */
+  rig: { man: ArmRig; woman: ArmRig } | null;
 }
 /** v turned about the unit axis a by the angle whose cosine and sine are c and s (Rodrigues) */
 const turn = (v: N, a: N, c: N, s: N): N => v.mul(c).add(cross(a, v).mul(s)).add(a.mul(dot(a, v).mul(float(1).sub(c))));
@@ -1221,6 +1343,27 @@ function skinner(bones: DataTexture, dress: DataTexture, fold: boolean, pose: Po
       const c = cos(th), sn = sin(th);
       p = pv.add(vec3(rel.x.mul(c).sub(rel.y.mul(sn)), rel.x.mul(sn).add(rel.y.mul(c)), rel.z)).toVar();
       n = vec3(n.x.mul(c).sub(n.y.mul(sn)), n.x.mul(sn).add(n.y.mul(c)), n.z).toVar();
+    }
+    if (fold && pose?.rig && PO) {
+      // (E24) the wave (waveRig): the forearm and hand bent up at the elbow and swung about his forward axis there,
+      // then the whole arm raised about the shoulder, the sleeve's top eased in next to it; each body its own arm
+      const R = pose.rig, Wv = attribute('aWave', 'vec2') as N, C = attribute('color', 'vec4') as N;
+      const fem = (C.w as N).greaterThan(WOMAN_FROM - 0.5);
+      const pick = (a: Vector3, b: Vector3): N => select(fem, vec3(b.x, b.y, b.z), vec3(a.x, a.y, a.z));
+      const Sv = pick(R.man.S, R.woman.S), Ev = pick(R.man.E, R.woman.E), Ax = pick(R.man.axis, R.woman.axis);
+      const bendA = select(fem, float(R.woman.angle), float(R.man.angle)), rr = select(fem, float(R.woman.r), float(R.man.r));
+      const wv = pose.arr2.element(int(B.z)) as N;
+      const up = wv.x as N, wag = wv.y as N, k2 = Wv.y as N;
+      const ease = max(k2, smoothstep(0, rr, length(p.sub(Sv))));
+      const bb = bendA.mul(up).mul(k2), cb = cos(bb), sb = sin(bb);
+      let rel = turn(p.sub(Ev), Ax, cb, sb) as N, nn = turn(n, Ax, cb, sb) as N;
+      const gg = wag.mul(k2), cg = cos(gg), sg = sin(gg);
+      rel = vec3(rel.x.mul(cg).sub(rel.y.mul(sg)), rel.x.mul(sg).add(rel.y.mul(cg)), rel.z);
+      nn = vec3(nn.x.mul(cg).sub(nn.y.mul(sg)), nn.x.mul(sg).add(nn.y.mul(cg)), nn.z);
+      const q1 = Ev.add(rel).sub(Sv);
+      const aa = float(RAISE).mul(up).mul(Wv.x).mul(ease), ca = cos(aa), sa = sin(aa);
+      p = Sv.add(vec3(q1.x.mul(ca).sub(q1.y.mul(sa)), q1.x.mul(sa).add(q1.y.mul(ca)), q1.z)).toVar();
+      n = vec3(nn.x.mul(ca).sub(nn.y.mul(sa)), nn.x.mul(sa).add(nn.y.mul(ca)), nn.z).toVar();
     }
     if (fold && pose && PO) {
       // the look: about the neck, the head's share by its height over the seat; yaw about up, then pitch back
