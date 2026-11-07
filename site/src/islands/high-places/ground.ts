@@ -1174,7 +1174,12 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   if (PROBE === 'bank') return vec3(bank, steepAll, scrub);
   if (PROBE === 'sun') return vec3(env.sunlit(p.xz), max(dot(normalWorld, env.uSun as any), 0.0), rockAmt);
   if (PROBE === 'meadow') return vec3(grassK.mul(float(1).sub(shadeUnder)), env.sunlit(p.xz).mul(smoothstep(0.04, 0.06, dot(normalWorld, env.uSun as any))).mul(0.5), 1);
-  return mix(inSun, inShade, shadeUnder.mul(0.85)).mul(sunk);
+  const shaded = mix(inSun, inShade, shadeUnder.mul(0.85)).mul(sunk);
+  // (THE WALLS' STONES: a wall's grey stays grey in whatever light it stands: in the mountain's shadow the teal sky alone
+  // lit it to a saturated blue rubble, his E5, the faces behind the houses under Maria am Berg; in the morning sun it
+  // went beige. Its shaded colour is taken most of the way to its own brightness)
+  if (WALL_FACE && MASONRY) return mix(shaded, vec3(dot(shaded, vec3(0.2126, 0.7152, 0.0722))).mul(vec3(0.97, 1.0, 1.03)), wallK.mul(0.7));
+  return shaded;
   };
   // (lean: built inside a function, so each pinned value is made on its stack before any gate reads it)
   mat.colorNode = lean ? Fn(body)() : body();
