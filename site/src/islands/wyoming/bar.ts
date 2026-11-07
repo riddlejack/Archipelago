@@ -35,7 +35,7 @@ import { c3, hash, latUv, lightOn, loadMask, type Lattice, type Light, type Plac
 export { BAR, COBBLE, LARGE, PEBBLE, type Lat };
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const { Fn, If, attribute, clamp, dFdx, dFdy, dot, float, floor, fract, length, max, min, mix, modelViewMatrix, normalGeometry, normalize, positionGeometry, positionLocal, property, screenSize, smoothstep, sqrt, step, texture, uniform, varying, vec2, vec3, vec4 } = TSL as any;
+const { Fn, If, attribute, clamp, dFdx, dFdy, dot, float, floor, fract, length, max, min, mix, modelViewMatrix, normalGeometry, normalize, positionGeometry, positionLocal, property, screenSize, sin, smoothstep, sqrt, step, texture, uniform, varying, vec2, vec3, vec4 } = TSL as any;
 type N = any;
 
 /** bar.png (the height over the water on the bar, 1 cm a level, 255 off the bar) as a filtered texture. */
@@ -371,23 +371,38 @@ export interface DriftPiece {
   d_m: number;
 }
 
+/** A log's arrays, filled by logInto: `cap` 1 on its two end discs and `capN` their outward normal (the mesh's order:
+ *  north, up, east), 0 on the bark. */
+interface LogBuf { pos: number[]; nor: number[]; uvs: number[]; tone: number[]; rad: number[]; idx: number[]; cap: number[]; capN: number[] }
+
 /** A tapered log along a gently bent axis, lying on the ground (sunk a fifth of its diameter), as triangles; `rad` takes
- *  each ring's radius (the width kept on screen: driftWood). */
-function logInto(pos: number[], nor: number[], uvs: number[], tone: number[], rad: number[], tn: number, idx: number[], c: [number, number], ax: [number, number], len: number, dia: number, ground: (e: number, n: number) => number, e0: number, n0: number, seed: number): void {
+ *  each ring's radius (the width kept on screen: driftWood). (site-t2l4) `rest`, given each ring's place and radius
+ *  (east, north, r), gives the heights its axis rests at (null: on the ground, as before); `line` takes each ring's
+ *  (east, north, axis height, r), for the pieces laid over it. Both ends are closed with end grain (`cap`). */
+function logInto(B: LogBuf, tn: number, c: [number, number], ax: [number, number], len: number, dia: number, ground: (e: number, n: number) => number, e0: number, n0: number, seed: number, rest?: (pts: [number, number, number][]) => number[] | null, line?: number[][], caps = true): void {
+  const { pos, nor, uvs, tone, rad, idx, cap, capN } = B;
   const SEG = Math.max(6, Math.round(len / 0.6));
   const SIDES = 10;
   const side: [number, number] = [-ax[1], ax[0]];
   const bend = (((seed * 7.31) % 1) - 0.5) * 0.06 * len;
   const base = pos.length / 3;
+  const rings: [number, number, number][] = [];
   for (let i = 0; i <= SEG; i++) {
     const s = i / SEG;
     const along = (s - 0.5) * len;
     const off = bend * (1 - (2 * s - 1) ** 2);
-    const e = c[0] + ax[0] * along + side[0] * off;
-    const n = c[1] + ax[1] * along + side[1] * off;
     // the butt thicker than the top; a little swelling and pinching
-    const r = (dia / 2) * (1.15 - 0.45 * s) * (1 + 0.06 * Math.sin(s * 19 + seed));
-    const up = ground(e, n) + r * 0.35 + 0.04 * Math.sin(s * 7.3 + seed * 3.1) * r;
+    rings.push([c[0] + ax[0] * along + side[0] * off, c[1] + ax[1] * along + side[1] * off, (dia / 2) * (1.15 - 0.45 * s) * (1 + 0.06 * Math.sin(s * 19 + seed))]);
+  }
+  const lifted = rest?.(rings) ?? null;
+  const ups: number[] = [];
+  for (let i = 0; i <= SEG; i++) {
+    const s = i / SEG;
+    const along = (s - 0.5) * len;
+    const [e, n, r] = rings[i];
+    const up = (lifted ? lifted[i] : ground(e, n) + r * 0.35) + 0.04 * Math.sin(s * 7.3 + seed * 3.1) * r;
+    ups.push(up);
+    line?.push([e, n, up, r]);
     for (let k = 0; k <= SIDES; k++) {
       const a = (k / SIDES) * Math.PI * 2;
       const ca = Math.cos(a);
@@ -401,6 +416,8 @@ function logInto(pos: number[], nor: number[], uvs: number[], tone: number[], ra
       uvs.push(k / SIDES, along);
       tone.push(tn);
       rad.push(r);
+      cap.push(0);
+      capN.push(0, 0, 0);
     }
   }
   for (let i = 0; i < SEG; i++)
@@ -409,6 +426,81 @@ function logInto(pos: number[], nor: number[], uvs: number[], tone: number[], ra
       const b = a + SIDES + 1;
       idx.push(a, b, a + 1, a + 1, b, b + 1);
     }
+  if (!caps) return;
+  // (site-t2l4) THE ENDS. The tube was open: up close (5 to 16 m) its far wall's inside showed through each end as a
+  // dark ring. Each end is now a disc of end grain, its rim on the last ring (pushed out with it where the log is kept
+  // wider than it is), its centre not pushed, its normal the log's way out of that end (horizontal: the rings stand
+  // upright on the axis's plan line).
+  for (const [i, dir] of [[0, -1], [SEG, 1]] as const) {
+    const j = dir < 0 ? 1 : SEG - 1;
+    let te = (rings[i][0] - rings[j][0]) * 1, tnn = (rings[i][1] - rings[j][1]) * 1;
+    const tl = Math.hypot(te, tnn) || 1; te /= tl; tnn /= tl;
+    const [e, n, r] = rings[i];
+    const ctr = pos.length / 3;
+    pos.push(n - n0, ups[i], e - e0); nor.push(0, 0, 0); uvs.push(0, (i / SEG - 0.5) * len); tone.push(tn); rad.push(r); cap.push(1); capN.push(tnn, 0, te);
+    const rim = pos.length / 3;
+    for (let k = 0; k <= SIDES; k++) {
+      const v = base + i * (SIDES + 1) + k;
+      pos.push(pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]); nor.push(nor[v * 3], nor[v * 3 + 1], nor[v * 3 + 2]);
+      uvs.push(1, (i / SEG - 0.5) * len); tone.push(tn); rad.push(r); cap.push(1); capN.push(tnn, 0, te);
+    }
+    // wound to face out of the end (the triangle's normal against the end's way)
+    const P = (q: number): number[] => [pos[q * 3], pos[q * 3 + 1], pos[q * 3 + 2]];
+    const [A, Bv, C] = [P(ctr), P(rim), P(rim + 1)];
+    const u1 = [Bv[0] - A[0], Bv[1] - A[1], Bv[2] - A[2]], u2 = [C[0] - A[0], C[1] - A[1], C[2] - A[2]];
+    const cx = [u1[1] * u2[2] - u1[2] * u2[1], u1[2] * u2[0] - u1[0] * u2[2], u1[0] * u2[1] - u1[1] * u2[0]];
+    const out = cx[0] * tnn + cx[2] * te > 0;
+    for (let k = 0; k < SIDES; k++) idx.push(...(out ? [ctr, rim + k, rim + k + 1] : [ctr, rim + k + 1, rim + k]));
+  }
+}
+
+/** (site-t2l4) Where a log's rings rest when it is laid over logs already placed (their `line`s): each ring on the ground
+ *  (its axis a third of its radius up, as logInto lays it) or on the bark of any log under it (their two axes the
+ *  two radii apart, less a bite of 8% so no light shows between), and the log, rigid, along the one straight line
+ *  that clears every one of those rests and is lowest at its middle (the line of the rests' upper hull over the middle:
+ *  it lies on the two rests either side of its weight, any end beyond them in the air). Null where no log is under it
+ *  (on the ground as before). */
+/** (site-t2l4) the height each ring's axis would rest at: on the ground, or on the bark of a log under it; `over` if any
+ *  log is under it */
+function restsUnder(below: number[][][], ground: (e: number, n: number) => number, pts: [number, number, number][]): { h: number[]; over: boolean } {
+  let over = false;
+  const h = pts.map(([e, nn, r]) => {
+    let z = ground(e, nn) + r * 0.35;
+    for (const L of below)
+      for (let k = 0; k + 1 < L.length; k++) {
+        const [ae, an, az, ar] = L[k], [be, bn, bz, br] = L[k + 1];
+        const de = be - ae, dn = bn - an, l2 = de * de + dn * dn || 1;
+        const t = Math.max(0, Math.min(1, ((e - ae) * de + (nn - an) * dn) / l2));
+        const d = Math.hypot(e - (ae + de * t), nn - (an + dn * t)), rl = ar + (br - ar) * t, R = (rl + r) * 0.92;
+        if (d >= R) continue;
+        const zz = az + (bz - az) * t + Math.sqrt(R * R - d * d);
+        if (zz > z) { z = zz; over = true; }
+      }
+    return z;
+  });
+  return { h, over };
+}
+
+function restOver(below: number[][][], ground: (e: number, n: number) => number): (pts: [number, number, number][]) => number[] | null {
+  return (pts) => {
+    const n = pts.length;
+    const { h, over } = restsUnder(below, ground, pts);
+    if (!over) return null;
+    // the upper hull of (s, h), then its edge over s = 0.5
+    const hull: number[] = [];
+    for (let i = 0; i < n; i++) {
+      while (hull.length >= 2) {
+        const a = hull[hull.length - 2], b = hull[hull.length - 1];
+        const sa = a / (n - 1), sb = b / (n - 1), si = i / (n - 1);
+        if ((h[b] - h[a]) * (si - sa) - (h[i] - h[a]) * (sb - sa) <= 0) hull.pop(); else break;
+      }
+      hull.push(i);
+    }
+    let a = hull[0], b = hull[hull.length - 1];
+    for (let k = 0; k + 1 < hull.length; k++) if (hull[k] / (n - 1) <= 0.5 && hull[k + 1] / (n - 1) >= 0.5) { a = hull[k]; b = hull[k + 1]; break; }
+    const sa = a / (n - 1), sb = b / (n - 1), slope = sb > sa ? (h[b] - h[a]) / (sb - sa) : 0;
+    return pts.map((_, i) => h[a] + slope * (i / (n - 1) - sa));
+  };
 }
 
 /** The drift wood's least width on screen (device px of the scene's picture). A log on the bar seen from the start view
@@ -428,13 +520,12 @@ export const DRIFT_AVG = 0.5;
 export const DRIFT_BOUNCE = 0.2;
 
 export function driftWood(pieces: DriftPiece[], L: Light, ground: (e: number, n: number) => number, e0: number, n0: number, noise: Texture, avg = DRIFT_AVG): Mesh {
-  const pos: number[] = [];
-  const nor: number[] = [];
-  const uvs: number[] = [];
-  const tone: number[] = [];
-  const rad: number[] = [];
+  const B: LogBuf = { pos: [], nor: [], uvs: [], tone: [], rad: [], idx: [], cap: [], capN: [] };
+  const { pos, nor, uvs, tone, rad, idx, cap, capN } = B;
   const warm: number[] = [];
-  const idx: number[] = [];
+  // (site-t2l4) ?drift=old: the pile's pieces lifted along their whole length and the ends open, as before
+  const OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('drift') === 'old';
+  const rest: { piece: number; len: number; maxLift: number; resting: number }[] = [];
   pieces.forEach((pc, i) => {
     const c: [number, number] = [pc.centre_en_up[0], pc.centre_en_up[1]];
     const ax: [number, number] = [pc.axis_en[0], pc.axis_en[1]];
@@ -452,14 +543,25 @@ export function driftWood(pieces: DriftPiece[], L: Light, ground: (e: number, n:
         [0.4, 1.1, 1.3, 0.35, 0.6],
         [-0.6, -1.0, 2.0, 0.4, 0.55],
       ];
+      // (site-t2l4) each piece rests where it lies: on the ground, or on the bark of the pieces laid before it where it
+      // crosses them (restOver), rigid. It was lifted by half a diameter for each piece under it ALONG ITS WHOLE LENGTH,
+      // so pieces 3 to 5 stood 0.23 to 0.68 m off the bar beyond the crossing (the driftwood's proxy walk).
+      const lines: number[][][] = [];
       parts.forEach(([da, ds, turn, lf, df], j) => {
         const ca = Math.cos(turn);
         const sa = Math.sin(turn);
         const a2: [number, number] = [ax[0] * ca - ax[1] * sa, ax[0] * sa + ax[1] * ca];
         const cc: [number, number] = [c[0] + ax[0] * da - ax[1] * ds, c[1] + ax[1] * da + ax[0] * ds];
-        logInto(pos, nor, uvs, tone, rad, tn * (0.85 + 0.1 * j), idx, cc, a2, pc.length_m * lf, pc.d_m * df, (e, n) => ground(e, n) + (j > 1 ? pc.d_m * 0.5 * (j - 1) : 0), e0, n0, i * 5 + j + 0.37);
+        const line: number[][] = [];
+        if (OLD) logInto(B, tn * (0.85 + 0.1 * j), cc, a2, pc.length_m * lf, pc.d_m * df, (e, n) => ground(e, n) + (j > 1 ? pc.d_m * 0.5 * (j - 1) : 0), e0, n0, i * 5 + j + 0.37, undefined, line, false);
+        else logInto(B, tn * (0.85 + 0.1 * j), cc, a2, pc.length_m * lf, pc.d_m * df, ground, e0, n0, i * 5 + j + 0.37, j > 0 ? restOver(lines, ground) : undefined, line);
+        // how far each piece's axis stands over where it would rest (for checks: the mesh's userData.rest)
+        const { h } = restsUnder(lines, ground, line.map(([e, n, , r]) => [e, n, r] as [number, number, number]));
+        const lift = line.map(([, , z, r], k) => z - h[k] - 0.04 * r);
+        rest.push({ piece: j + 1, len: +(pc.length_m * lf).toFixed(2), maxLift: +Math.max(...lift).toFixed(3), resting: +(lift.filter((v) => v < 0.02).length / lift.length).toFixed(2) });
+        lines.push(line);
       });
-    } else logInto(pos, nor, uvs, tone, rad, tn, idx, c, ax, pc.length_m, pc.d_m, ground, e0, n0, i + 0.61);
+    } else logInto(B, tn, c, ax, pc.length_m, pc.d_m, ground, e0, n0, i + 0.61, undefined, undefined, !OLD);
     for (let k = n0v; k < pos.length / 3; k++) warm.push(old ? 1 : 0);
   });
   const g = new BufferGeometry();
@@ -469,6 +571,8 @@ export function driftWood(pieces: DriftPiece[], L: Light, ground: (e: number, n:
   g.setAttribute('tone', new BufferAttribute(new Float32Array(tone), 1));
   g.setAttribute('rad', new BufferAttribute(new Float32Array(rad), 1));
   g.setAttribute('warm', new BufferAttribute(new Float32Array(warm), 1));
+  g.setAttribute('cap', new BufferAttribute(new Float32Array(cap), 1));
+  g.setAttribute('capN', new BufferAttribute(new Float32Array(capN), 3));
   g.setIndex(idx);
   const m = new MeshBasicNodeMaterial();
   m.name = 'wyoming bend drift wood';
@@ -491,7 +595,10 @@ export function driftWood(pieces: DriftPiece[], L: Light, ground: (e: number, n:
   const far = float(1).sub(smoothstep(float(DRIFT_MIN_PX), float(4), acrossPx)).mul(Math.max(0, Math.min(1, avg)));
   const P = vec3(positionLocal.z.add(e0), positionLocal.x.add(n0), positionLocal.y);
   const nl = attribute('normal', 'vec3');
-  const nTrue = normalize(vec3(nl.z, nl.x, nl.y));
+  // (site-t2l4) on an end's disc, the end's way out (its rim's own normal is the bark's, for the width kept)
+  const capA = attribute('cap', 'float');
+  const nlC = mix(nl, attribute('capN', 'vec3'), capA);
+  const nTrue = normalize(vec3(nlC.z, nlC.x, nlC.y));
   const nReal = normalize(mix(nTrue, vec3(0, 0, 1), far));
   const uvA = attribute('uv', 'vec2');
   // bleached cottonwood: silver-grey, its checks and grain running along it, the underside darker with the bar's dust;
@@ -501,7 +608,13 @@ export function driftWood(pieces: DriftPiece[], L: Light, ground: (e: number, n:
   const fine = texture(noise, vec2(uvA.x.mul(5.3), uvA.y.mul(0.9))).g;
   const wood = mix(c3([0.5, 0.48, 0.44]), c3([0.34, 0.29, 0.25]), attribute('warm', 'float'));
   const grain = mix(float(0.7).add(streak.mul(0.35)).add(fine.mul(0.15)), float(0.95), far);
-  const alb = wood.mul(grain).mul(mix(float(0.7), float(1), smoothstep(-0.6, 0.2, nReal.z)));
+  const albBark = wood.mul(grain).mul(mix(float(0.7), float(1), smoothstep(-0.6, 0.2, nReal.z)));
+  // (site-t2l4) end grain: paler than the bark (his frame: the pile's "pale ends"), its rings a centimetre apart and
+  // faint, its weathered rim darker; one even tone where the log is thin on screen
+  const rho = uvA.x, rings = sin(rho.mul(r.mul(628))).mul(0.5).add(0.5);
+  const endC = mix(c3([0.76, 0.72, 0.65]), c3([0.7, 0.61, 0.5]), attribute('warm', 'float'));
+  const albEnd = endC.mul(mix(float(0.93).add(rings.mul(0.07)), float(0.96), far)).mul(mix(float(1), float(0.78), smoothstep(0.78, 1, rho)));
+  const alb = mix(albBark, albEnd, capA);
   // and the sunlit bar's light thrown back up into the shaded sides and undersides (his frame: undersides 60 to 85 of
   // 255 beside lit tops of 158 to 180; with the hemisphere's fill alone they fell to 5 to 30, near black, on the pile's
   // raised pieces: the proxy's walk of 61538ade); DRIFT_BOUNCE of the sun's light, all of it facing down, half sideways
@@ -509,6 +622,7 @@ export function driftWood(pieces: DriftPiece[], L: Light, ground: (e: number, n:
   m.colorNode = alb.mul(attribute('tone', 'float')).mul(lightOn(L, P, nReal, float(1)).add(bounce));
   const mesh = new Mesh(g, m);
   mesh.name = 'wyoming bend drift wood (modelled from his frame)';
+  mesh.userData.rest = rest;
   mesh.onBeforeRender = (_r: unknown, _s: unknown, camera: { projectionMatrix: { elements: number[] } }) => {
     uLens.value = 2 / camera.projectionMatrix.elements[5];
   };
