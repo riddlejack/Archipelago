@@ -547,6 +547,26 @@ export function mountSea(canvas: HTMLCanvasElement, o: SeaOptions): () => void {
       return [lo, hi, gl.checkFramebufferStatus(gl.FRAMEBUFFER), gl.getError()];
     })(),
   });
+  // for the checks: the GPU's time for one frame, calm and with ripples (n frames each, every one finished)
+  (canvas as HTMLCanvasElement & { seaBench?: (n: number) => object }).seaBench = (n: number) => {
+    const t = now();
+    const timeIt = (rip: boolean) => {
+      const keep = lastDropAt;
+      if (rip) lastDropAt = t;
+      else lastDropAt = -1e9;
+      const pix = new Uint8Array(4);
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pix);
+      const a = performance.now();
+      for (let i = 0; i < n; i++) {
+        draw(t + i / 60);
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pix); // waits for the frame
+      }
+      const ms = (performance.now() - a) / n;
+      lastDropAt = keep;
+      return +ms.toFixed(3);
+    };
+    return { calmMs: timeIt(false), ripplesMs: timeIt(true), size: [canvas.width, canvas.height] };
+  };
   o.pointerHost.addEventListener('pointermove', onMove, { passive: true });
   o.pointerHost.addEventListener('pointerdown', onDown, { passive: true });
   o.pointerHost.addEventListener('pointerleave', onLeave, { passive: true });
