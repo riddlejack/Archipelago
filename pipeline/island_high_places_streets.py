@@ -27,6 +27,10 @@ SUMMIT_HELD = True
 #: E5 view, the proxy's walk of 06:20; main and `?streets=0` have the smooth drape)
 HELD_IDS = {1565420337}
 _SUMMIT = lane_stairs._summit_ways()
+#: ways under the ground with no tag that says so: the two parking aisles on the Hallstatt tunnel's line over the old
+#: town (built on the surface, a slab hanging over the slope; the proxy's walk of Nov 7), and the third aisle beside them
+#: (his review of the branch, H10: an asphalt slab in the grass above the old town, leading nowhere)
+UNDER_IDS = {1067733503, 1080947732, 1080947733}
 
 #: the ways that are streets (OSM highway); everything else in reach (platforms, proposed ways) is left alone
 CLASSES = ("secondary", "tertiary", "primary", "unclassified", "residential", "living_street", "pedestrian", "service",
@@ -59,11 +63,13 @@ def _ways(s):
         cls = t.get("highway")
         if cls not in CLASSES or len(p) < 2:
             continue
-        tunnel = t.get("tunnel") in ("yes", "building_passage", "avalanche_protector")
         try:
             layer = float(t.get("layer", 0))
         except ValueError:
             layer = 0.0
+        # (a way under the ground with no tunnel tag is a tunnel too: the B166 through the Hallstatt tunnel, way 1067733500,
+        # is `layer=-1` alone, and was built on the surface over the old town, a walled pit; the proxy's walk of Nov 7)
+        tunnel = t.get("tunnel") in ("yes", "building_passage", "avalanche_protector") or layer < 0 or el.get("id") in UNDER_IDS
         area = t.get("area") == "yes" and len(p) >= 4
         wd = _width(t)
         out.append(dict(p=np.asarray(p, np.float64), tags=t, cls=cls, width=wd, lw=max(wd, LEVEL_MIN_W.get(cls, 0.0)), area=area,
@@ -73,7 +79,162 @@ def _ways(s):
                         # treads as too short; the proxy's third walk; ?streets=0 draws the survey everywhere)
                         held=bool(tunnel) or t.get("bridge") not in (None, "no") or layer > 0 or (SUMMIT_HELD and el.get("id") in _SUMMIT) or el.get("id") in HELD_IDS,
                         drawn=not tunnel, id=el.get("id")))
+    if GALLERY_PRUNE:
+        _prune_to_gallery(s, out)
     return out
+
+
+#: THE WAYS TO A GALLERY (his review of the branch, H10: "roads that kind of lead to nowhere and don't connect"; the
+#: proxy's walk at 14:30: the railed Müllerstiege "still climbs to bare lawn"). The Müllerstiege's top flights (OSM
+#: 135926778, 297486701) and the footway beyond them (329760498) lead only to the parking under the avalanche gallery by
+#: the Hallstatt tunnel (`tunnel=avalanche_protector`, layer -1), which is under the ground here and not drawn; built,
+#: the stair climbed the lawn to nothing. A footway, path or stair whose end runs into a way that is not drawn, meets no
+#: other drawn way there, and touches another drawn way only at its other end leads nowhere: it is not drawn either (no
+#: levelling, no flights, no paving), and the way it hung from is looked at again from that end. A way with a junction
+#: along it is left to the mesh's cut back to that junction (island_high_places_street_mesh.py `_dead_ends`).
+#: False: every way drawn as before.
+GALLERY_PRUNE = True
+GALLERY_CLASSES = ("footway", "path", "cycleway", "pedestrian", "steps")
+#: an end within GALLERY_IN_M of a way that is not drawn runs into it; ways within GALLERY_TOUCH_M of each other touch
+GALLERY_IN_M = 2.0
+GALLERY_TOUCH_M = 1.5
+
+
+def _prune_to_gallery(s, ways):
+    """THE WAYS TO A GALLERY: marks `drawn` False and `gallery` True on every way that only leads into one."""
+    from shapely import STRtree
+    from shapely.geometry import LineString, Point
+
+    def line(wy):
+        return LineString(np.asarray(wy["p"], np.float64) * s.cell)
+
+    lines = {i: line(wy) for i, wy in enumerate(ways) if len(wy["p"]) >= 2}
+    # (a building's passage leads through the house to the lane beyond: not a gallery)
+    under = [lines[i] for i, wy in enumerate(ways) if i in lines and not wy["drawn"] and wy["tags"].get("tunnel") != "building_passage"]
+    if not under:
+        return
+    under_t = STRtree(under)
+    dead_pts = []          # the ends of the ways dropped, where the way they hung from now ends in nothing
+    dropped = []
+    for _ in range(12):
+        live = [i for i, wy in enumerate(ways) if i in lines and wy["drawn"] and not wy["area"]]
+        tree = STRtree([lines[i] for i in live])
+        changed = False
+        for i in live:
+            wy = ways[i]
+            if wy["cls"] not in GALLERY_CLASSES or wy["held"]:
+                continue
+            L = lines[i]
+            ends = [L.interpolate(0.0), L.interpolate(L.length)]
+            dead = []
+            for k, p in enumerate(ends):
+                into = len(under_t.query(p, predicate="dwithin", distance=GALLERY_IN_M)) > 0 or any(p.distance(q) < GALLERY_IN_M for q in dead_pts)
+                if not into:
+                    continue
+                if any(live[j] != i for j in tree.query(p, predicate="dwithin", distance=GALLERY_TOUCH_M)):
+                    continue
+                dead.append(k)
+            if len(dead) != 1:
+                # (both ends into the gallery: a way inside it, left as it is; neither: it leads somewhere)
+                continue
+            other = ends[1 - dead[0]]
+            # every other drawn way it touches, it touches at its other end
+            touch = [live[j] for j in tree.query(L, predicate="dwithin", distance=GALLERY_TOUCH_M) if live[j] != i]
+            if any(lines[j].distance(other) > GALLERY_TOUCH_M + 0.5 for j in touch):
+                continue
+            wy["drawn"] = False
+            wy["gallery"] = True
+            dead_pts.append(other)
+            dropped.append(wy.get("id"))
+            changed = True
+        if not changed:
+            break
+    if dropped:
+        s.log(f"streets: {len(dropped)} ways lead only into a gallery or tunnel that is not drawn, left undrawn "
+              f"(THE WAYS TO A GALLERY): {', '.join(str(d) for d in dropped)}")
+
+
+# ---- THE HOUSE WINS (November 7, his morning review M13: "the road is going like underneath the house, and then it
+# looks like there's a narrow gap for someone to walk through"). OSM's lines are drawn by hand over an aerial photograph
+# and run through the corners of houses, or along a facade a metre inside it; the street raster was then cut back to
+# the walls, and a lane between two houses came out as a sliver beside one of them. Where a way runs closer to a house
+# than its half width, its line moves sideways to the nearest place that clears its half width (or, in a gap narrower
+# than the way, to the gap's middle), the move eased along it, and its ends held where they meet another way.
+#: reroute only where a way stands within its half width plus REROUTE_CLEAR of a house; never further than REROUTE_MAX
+REROUTE = True
+REROUTE_CLEAR = 0.15
+REROUTE_MAX = 6.0
+#: the move eased along the way over this (metres, a Gaussian's sigma), its ends held over REROUTE_END
+REROUTE_EASE = 2.0
+REROUTE_END = 3.0
+
+
+def _reroute(s, ways):
+    """Moves each way's line out of the houses (THE HOUSE WINS); returns (ways moved, metres of line inside a house before,
+    after, the largest move)."""
+    if not REROUTE:
+        return 0, 0.0, 0.0, 0.0
+    b = (s.built > 0).astype(np.uint8)
+    dout = cv2.distanceTransform(1 - b, cv2.DIST_L2, 5)
+    din = cv2.distanceTransform(b, cv2.DIST_L2, 5)
+    sd = ((dout - din) * s.cell).astype(np.float64)   # metres from the nearest wall, negative inside a house
+    def at(pts):
+        return map_coordinates(sd, [pts[:, 1], pts[:, 0]], order=1, mode="nearest")
+    moved = 0
+    inside0 = inside1 = biggest = 0.0
+    offs = np.linspace(-REROUTE_MAX, REROUTE_MAX, int(round(2 * REROUTE_MAX / 0.25)) + 1)
+    for wy in ways:
+        if wy["area"] or not wy["drawn"] or wy["held"] or len(wy["p"]) < 2:
+            continue
+        pts, u = _densify(wy["p"], s.cell)
+        if len(pts) < 3:
+            continue
+        # (never by his stair and spot)
+        e = s.e0 + pts[:, 1] * s.cell
+        n = s.n0 + pts[:, 0] * s.cell
+        free = np.hypot(e - SPOT[0], n - SPOT[1]) > PROTECT_M[1]
+        d0 = at(pts)
+        inside0 += float((d0 < 0).sum()) * DS
+        target = wy["lw"] / 2 + REROUTE_CLEAR
+        need = (d0 < target) & free
+        if not need.any():
+            inside1 += float((d0 < 0).sum()) * DS
+            continue
+        t = np.gradient(pts, axis=0)
+        t /= np.maximum(np.hypot(t[:, 0], t[:, 1]), 1e-9)[:, None]
+        nrm = np.stack([-t[:, 1], t[:, 0]], -1)
+        o = np.zeros(len(pts))
+        for i in np.nonzero(need)[0]:
+            cand = pts[i] + nrm[i] * offs[:, None] / s.cell
+            D = at(cand)
+            ok = D >= target
+            if ok.any():
+                o[i] = offs[ok][np.argmin(np.abs(offs[ok]))]
+            elif D.max() > d0[i] + 0.3:
+                o[i] = offs[np.argmax(D)]
+        # (eased along the way: the moves spread by a Gaussian, each needing sample's own move kept at least)
+        sig = REROUTE_EASE / DS
+        for _ in range(3):
+            sm = gaussian_filter1d(o, sig, mode="nearest")
+            o = np.where(need & (np.abs(sm) < np.abs(o)), o, sm)
+        o = gaussian_filter1d(o, sig / 2, mode="nearest")
+        # (its ends held where they are clear of the houses: they meet the next way there)
+        L = u[-1]
+        for end in (0, -1):
+            if d0[end] >= 0:
+                du = u if end == 0 else L - u
+                o *= np.clip(du / REROUTE_END, 0, 1)
+        o[~free] = 0
+        new = pts + nrm * o[:, None] / s.cell
+        d1 = at(new)
+        inside1 += float((d1 < 0).sum()) * DS
+        biggest = max(biggest, float(np.abs(o).max()))
+        # (the line kept every sample where it bends, thinned on the straights: Douglas-Peucker to 5 cm)
+        keep = cv2.approxPolyDP(np.round(new * 64).astype(np.int32)[:, None, :], 0.05 / s.cell * 64, False)[:, 0, :] / 64.0
+        wy["p"] = keep.astype(np.float64)
+        wy["rerouted"] = float(np.abs(o).max())
+        moved += 1
+    return moved, inside0, inside1, biggest
 
 
 def _street(s, ways):
@@ -291,6 +452,8 @@ def _paving(s, ways, street, owner, drives, d_house):
 # the fabric bake draws ground that steep as masonry), not a ramp.
 #: metres between the profile's samples along a way
 DS = 0.5
+#: a steep paved track or path is levelled as a ramp, not in flights (lane_stairs._ramp); False: flights, as before
+RAMP_PAVED = True
 #: the profile along a way: a running median over MEDIAN_M, then a Gaussian of SMOOTH_M
 MEDIAN_M = 5.0
 SMOOTH_M = 3.0
@@ -426,7 +589,11 @@ def level(s, ways, street, owner, RANK, log, d_house=None):
         kind = "ramp"
         nsteps = 0
         in_town = d_house is None or float(np.median(d_house[np.clip(np.round(pts[:, 1]).astype(int), 0, h - 1), np.clip(np.round(pts[:, 0]).astype(int), 0, w - 1)])) < TOWN_M[0]
-        if in_town and (wy["cls"] == "steps" or (p90 > STAIR_GRADE and wy["cls"] in ("footway", "path", "track", "pedestrian"))):
+        # (a steep track or path that is paved stays a ramp: lane-stairs builds no treads on it, and as a stair's profile
+        # it was cut out of the street mesh and left painted, the Dr.-Friedrich-Morton-Weg between its houses; his
+        # review of the branch, H11)
+        if in_town and (wy["cls"] == "steps" or (p90 > STAIR_GRADE and wy["cls"] in ("footway", "path", "track", "pedestrian")
+                                                 and not (RAMP_PAVED and lane_stairs._ramp(wy)))):
             z, nsteps = _stair(z, u, wy["tags"].get("step_count"))
             kind = "stair" if nsteps else "ramp*"
         # junctions: where this way's centreline runs in a higher way's surface, it takes that way's level there
@@ -445,7 +612,7 @@ def level(s, ways, street, owner, RANK, log, d_house=None):
         tree = cKDTree(pts)
         _, nn = tree.query(np.stack([cc, rr], -1).astype(np.float64))
         lev[rr, cc] = z[nn]
-        info[i] = dict(kind=kind, p90=p90, steps=nsteps, L=float(u[-1]))
+        info[i] = dict(kind=kind, p90=p90, steps=nsteps, L=float(u[-1]), in_town=bool(in_town))
         if kind == "stair":
             # (its profile as levelled, for its treads: island_high_places_lane_stairs.py)
             info[i].update(pts=pts, u=u, z=z)
@@ -512,6 +679,9 @@ def grade(s):
     house stands; unchanged within the water stair's reach), `street` (float32 0..1, the streets' surfaces at their
     widths) and `level` (float32, the street's surface height where street > 0, NaN elsewhere) for the seat pass."""
     ways = _ways(s)
+    moved, in0, in1, big = _reroute(s, ways)
+    s.log(f"streets: the house wins: {moved} ways moved off the houses (at most {big:.1f} m); their lines inside a house "
+          f"{in0:.0f} m before, {in1:.0f} m after (tunnels and passages under houses held)")
     street, owner = _street(s, ways)
     d_house = cv2.distanceTransform((s.built == 0).astype(np.uint8), cv2.DIST_L2, 5) * s.cell
     drives = _driveways(s, street, d_house)
@@ -550,4 +720,6 @@ def grade(s):
           f"raised); the ground moved on {int((moved > 0.1).sum())} m2 (on the streets median {np.median(moved[on]):.2f} m, "
           f"p90 {np.percentile(moved[on], 90):.2f}, max {moved[on].max():.2f}); beside them {int(steps.sum())} m2 stand more than "
           f"{WALL_STEP_M} m off the street's level (a wall step), {int(new.sum())} m2 of them made by the levelling")
-    return {"ground": fitted, "street": street, "level": level_out, "owner": owner, "material": code}
+    return {"ground": fitted, "street": street, "level": level_out, "owner": owner, "material": code,
+            # (for the streets' own surfaces, pipeline/island_high_places_street_mesh.py)
+            "ways": ways, "info": info, "drives": drives, "d_house": d_house}

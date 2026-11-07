@@ -76,8 +76,31 @@ CUT_ONLY = True        # HAND's `cut_only` honoured (False: terraced like any ho
 #: ground left as the survey has it within a radius of these lines (map east, north): Maria am Berg's terrace wall
 #: (maria.ts terrace T), 14 m
 KEEP_LINES = [([(-25.0, 124.5), (-23.2, 124.95), (-19.95, 127.85), (-18.65, 138.0), (-17.9, 147.0), (-21.6, 147.7)], 14.0)]
+#: THE TOWERS ON A BANK (his H2, November 7 afternoon: "a house still buried in the mountain"). Where the survey showed
+#: no roof over a small footprint, only the slope (island_high_places_town.py `_default_wing`: a main plane steeper than
+#: 57 degrees), the town's bake stood its eave 2.2 m over the footprint's *uphill* ground; a footprint drawn over a cliff's
+#: foot then rose as a tower: the Hallstatt Nord bus shelter by the B166 (12.9 m2) stood 11 m tall, four storeys of
+#: windows, the bank cut to a terrace at its third storey; a 15 m2 shed under the Evangelical church 13 m, a timber
+#: chimney. Such a footprint (default-roofed, under TALL_AREA m2) is drawn at the height it could carry over its *lowest*
+#: ground (the town bake's own cap: max(3 m, 1.2 x the square root of its area); a public transport shelter SHELTER_EAVE_M),
+#: when that takes TALL_DROP_M or more off it; its floor at that lowest ground, and the bank behind it cut back to its
+#: floor (down to TALL_CUT_MAX_M) to a stone face: a roadside rock cut, a shed dug into its bank. town.ts lowers its
+#: roof and walls' tops by `lowered` (seats.json); `?tallhuts=old` draws them as before (on this ground).
+TALL_AREA = 40.0
+TALL_DROP_M = 2.0
+SHELTER_EAVE_M = 2.6
+TALL_CUT_MAX_M = 14.0
 STAIR_CLEAR_M = 1.5    # the ground kept as it is round his stair's treads and landing
 SPOT_CLEAR_M = 15.0    # and round his spot: the bank, the lane's railing and the houses by his stair as they were (his where-I-stood view)
+
+
+def _lowered(b, tags):
+    """THE TOWERS ON A BANK: metres off a small default-roofed footprint's eave (0 if it keeps its height)."""
+    if not str(b.get("fit", "")).startswith("default") or b.get("area", 99.0) >= TALL_AREA or b.get("eave") is None:
+        return 0.0
+    can = SHELTER_EAVE_M if tags.get("amenity") == "shelter" else max(3.0, 1.2 * float(np.sqrt(b["area"])))
+    drop = b["eave"] - (b["ground"] + can)
+    return round(drop, 2) if drop >= TALL_DROP_M else 0.0
 
 
 def _floors(s, lab, owner, dist, st, B):
@@ -180,10 +203,16 @@ def seat(s, st):
     lab = np.zeros((h, w), np.int32)
     B = [None]
     ids = [None]
+    lowered = {}
     for el, p in s.houses:
         b = {**B_all.get(el["id"], {}), **HAND[el["id"]]} if el["id"] in HAND else B_all.get(el["id"])
         if b is None or b.get("eave") is None:
             continue
+        drop = _lowered(b, el.get("tags", {})) if el["id"] not in HAND else 0.0
+        if drop:
+            # (its floor at its lowest ground, its eave where its footprint could carry it, its bank cut back deeper)
+            b = {**b, "eave": b["eave"] - drop, "floor": b["ground"], "cut_max": TALL_CUT_MAX_M}
+            lowered[str(el["id"])] = drop
         B.append(b)
         ids.append(el["id"])
         if "plan" in b:
@@ -248,7 +277,8 @@ def seat(s, st):
     apron = have & (dist > 0) & (dist <= APRON_M) & ~keep
     # (a cut_only house's apron is never filled either: in front of the Rudolfsturm's terrace a fill to its floor buried
     # the terrace's stone wall in a grass shelf, a spike of grass in its middle where the fill gave out)
-    act = apron & (r >= np.where(co, 0.0, -LOW_M)) & ((g0 - lvl) <= CUT_MAX_M)
+    cmax = np.array([np.nan] + [b.get("cut_max", CUT_MAX_M) for b in B[1:]])[owner]
+    act = apron & (r >= np.where(co, 0.0, -LOW_M)) & ((g0 - lvl) <= cmax)
     t = np.where(act, lvl, np.nan)
     # inside the footprint: level at F, its edge band at the apron's level beside it
     inside = have & (lab > 0)
@@ -338,7 +368,10 @@ def seat(s, st):
     (s.d / "seats.json").write_text(json.dumps({
         "$comment": "Written by pipeline/island_high_places_seat.py; do not edit by hand.",
         "says": "each house's floor (OSM id -> metres over the lake): the ground round it is seated on it; town.ts counts "
-                "its storeys from it", "storey_m": STOREY, "floors": seats}, indent=0) + "\n")
+                "its storeys from it", "storey_m": STOREY, "floors": seats,
+        "lowered": lowered,
+        "says_lowered": "THE TOWERS ON A BANK: metres off a small default-roofed house's roof and walls' tops (OSM id -> m), "
+                        "town.ts (not under ?tallhuts=old)"}, indent=0) + "\n")
     return out, wall.astype(np.float32)
 
 

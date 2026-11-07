@@ -19,6 +19,7 @@ import { inNearField } from './near-field';
 import { inFunicularClearing } from './funicular';
 import { inSummitClearing } from './summit';
 import { CELL_H, CELL_W, ROWS, VARIANTS, paintRow, sheetLayout, type Box } from './tree-sheets';
+import { onStreet } from './street-mesh-data';
 
 /** Was the switch between the canopy surface (0, from above) and the standing trees (1, from the side); the trees
  *  now stand at every angle (October 8, hp3-A2), so it is held at 1 and the canopy surface (ground.ts, def.ts) is
@@ -258,8 +259,10 @@ export async function surveyForest(cut: Cut, o: { skipNear?: boolean } = {}): Pr
     if (o.skipNear && inNearField(e, nn)) continue;
     // (none over the Salzbergbahn's trestle, its stair or its stations: funicular.ts)
     if (inFunicularClearing(e, nn, t[i * 7 + 3], cut.drawnAt(x0, z0)) || inSummitClearing(e, nn, t[i * 7 + 3])) continue;
+    if (onStreet(cut, x0, z0)) continue; // (none in a street: street-mesh.ts)
     const on = standOn(cut, x0, z0);
     if (!on) { sheerCount.off++; continue; }
+    if ((on[0] !== x0 || on[1] !== z0) && onStreet(cut, on[0], on[1])) { sheerCount.off++; continue; }
     if (on[0] !== x0 || on[1] !== z0) sheerCount.moved++;
     else sheerCount.kept++;
     at.set(i, on);
@@ -342,6 +345,7 @@ export async function surveyForest(cut: Cut, o: { skipNear?: boolean } = {}): Pr
       if (bd < 3.0) continue;
       if (o.skipNear && inNearField(...cut.toMap(x, z))) continue;
       if (inFunicularClearing(...cut.toMap(x, z), hgt, cut.drawnAt(x, z)) || inSummitClearing(...cut.toMap(x, z), hgt)) continue;
+      if (onStreet(cut, x, z)) continue;
       all.push({ x, z, hgt, conifer: best >= 0 ? all[best].conifer : hgt > 24, id, fill: true, seed: hash(id * 0.77 + 0.13), rad: 3 });
     }
   }

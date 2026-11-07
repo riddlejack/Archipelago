@@ -309,6 +309,25 @@ const RASTER_EXCESS = 1.5;
 /** THE BANK'S FACE (hallstatt-fixes, November 6): ivy, tufts and earth on a town bank up close, its grass read on the
  *  face's planes (?bankface=old: one darker tone of the meadow, its grass by plan position, as before). */
 const BANK_FACE = typeof location === 'undefined' || new URLSearchParams(location.search).get('bankface') !== 'old';
+/** THE MEADOW'S TUFTS (his review of the hallstatt-town branch, H5: "probably same thing with the grass texture", low
+ *  resolution beside the new paving). The blades' texture is fine (a 2 m tile at well under a millimetre a pixel) but
+ *  from 20 to 60 m its blades are under a pixel and grey out, and the meadow's own patches are metres across, so a lawn
+ *  read as a smooth blur between them. Within GRASS_TUFT_M of the eye the grass is now lighter and darker tuft by tuft,
+ *  a hand or two across, as a cut lawn in late April is (tried: clumps half a metre to a metre across, which read as
+ *  camouflage blotches). `?grass=old` as before. */
+const GRASS_TUFTS = typeof location === 'undefined' || new URLSearchParams(location.search).get('grass') !== 'old';
+const GRASS_TUFT_M = [45, 110] as const;
+/** THE APRIL LAWN (the proxy's T2, taken for him by the orchestrator on November 7: "a warmer April green near the eye";
+ *  his own photographs of 27 and 28 April 2025 read that way, the town's lawns and the meadows a fresh yellow-green,
+ *  where the island's lawns by the eye, in the morning's shade, came out teal): within LAWN_M of the eye the meadow's
+ *  lit colour has its red raised toward LAWN_RG of its green (never past it) and its blue cut by LAWN_B, faded out by
+ *  the far end, so the island seen whole keeps its tuned light. After the light, not on the albedo: warmed albedo went
+ *  mustard once the morning sun reached the town (red over green, the proxy's walk 6); the sun's own warmth already
+ *  holds its red near the cap, so a sunlit lawn is left nearly as it was and a shaded one loses its teal.
+ *  `?lawn=old` as before. */
+const LAWN_WARM_ON = typeof location === 'undefined' || new URLSearchParams(location.search).get('lawn') !== 'old';
+const LAWN_M = [60, 160] as const;
+const LAWN_RG = 0.62, LAWN_B = 0.82;
 /** THE BANK'S FACE: its ivy and earth patches fade out between these distances, metres. */
 const FACE_PATCH: [number, number] = [35, 90];
 const BANK_IVY = typeof location !== 'undefined' && new URLSearchParams(location.search).get('bankface') === 'ivy';
@@ -949,7 +968,7 @@ const cellHash = (c: any) => hash(floor(hash(c.x.add(40000)).mul(1e6)).add(c.y.a
  *  setts, each its own stone in a mortar joint (a jittered cell pattern, so it needs no direction); stone slabs in
  *  staggered courses (the stairs' treads and the old town's footways); fine gravel (the old yard's set, now only where
  *  the way is gravel); earth. The patterns fade to their mean where a stone is under a few pixels. */
-function paving(env: Env, p: any, kind: any, closeV: any, gated: (w: any, read: () => any, neutral: any) => any) {
+export function paving(env: Env, p: any, kind: any, closeV: any, gated: (w: any, read: () => any, neutral: any) => any) {
   const none = vec3(0, 0, 0);
   const blot = env.n(p.xz.mul(0.13).add(7.7));
   const asphalt = gated(kindShare(kind, 2).greaterThan(0), () => {
@@ -1021,6 +1040,59 @@ function paving(env: Env, p: any, kind: any, closeV: any, gated: (w: any, read: 
   void closeV;
   return setts.mul(kindShare(kind, 0)).add(slabs.mul(kindShare(kind, 1))).add(asphalt.mul(kindShare(kind, 2)))
     .add(gravel.mul(kindShare(kind, 3))).add(earth.mul(kindShare(kind, 4)));
+}
+
+/** THE SETTS IN ROWS (the orchestrator's pick for Jack, November 7: a gutter's and a joint's setts as Hallstatt's small
+ *  square setts laid in rows, not the squares' irregular stones): granite setts 10 cm square (Kleinpflaster) in rows
+ *  along a line, `u` metres along it and `v` metres out from it (street-mesh.ts: an edge's gutter, a joint's band), each
+ *  row's joints half a stone on from the last, each stone its own shade in a mortar joint a centimetre wide, grey to
+ *  the stones' mean as a stone comes under a pixel or two. The period `u` wraps at is a whole number of stones. */
+export const SETT_M = 0.1;
+export function settRows(env: Env, u: any, v: any, p: any) {
+  const S = SETT_M;
+  const vr = v.div(S), row = floor(vr);
+  const a = u.div(S).add(row.mul(0.5)), col = floor(a);
+  const fa = fract(a), fv = fract(vr);
+  const ja = min(fa, float(1).sub(fa)).mul(S), jv = min(fv, float(1).sub(fv)).mul(S);
+  const fw = max(fwidth(a), fwidth(vr));
+  const sharp = float(1).sub(smoothstep(0.22, 0.55, fw));
+  const joint = smoothstep(0.003, 0.009, min(ja, jv));
+  const id = cellHash(vec2(col, row));
+  // (each stone a little domed: its middle lighter than its arrises)
+  const dome = mix(float(0.93), float(1.03), smoothstep(0.0, 0.035, min(ja, jv)));
+  const blot = env.n(p.xz.mul(0.13).add(7.7));
+  const stone = mix(srgb(0x86837c), srgb(0xa8a398), id).mul(mix(0.96, 1.03, blot.b)).mul(dome);
+  const mean = mix(srgb(0x86837c), srgb(0xa8a398), 0.5).mul(0.92);
+  return mix(mean, mix(srgb(0x64615a), stone, joint), sharp);
+}
+
+/** THE SETTS IN ARCS (his H8: "make the roads feel cohesive and maybe hopefully model them after the actual roads"; the
+ *  proxy's pick, taken by the orchestrator for him on November 7: the Commons photographs of the Marktplatz and its lanes,
+ *  2007 to 2019, show small grey granite setts laid in segmental arcs, Bogenpflaster): setts of SETT_M in rows bowed
+ *  into arcs ARC_W wide, the arcs side by side across x and their rows on along z (world), each row half a sett off the
+ *  last; the same stone and mortar as the gutters' rows (settRows), greyed to their mean once a sett is under a pixel. */
+const ARC_W = 1.8, ARC_R = 1.45;
+export function settArcs(env: Env, p: any) {
+  const S = SETT_M;
+  const xc = fract(p.x.div(ARC_W)).sub(0.5).mul(ARC_W), colA = floor(p.x.div(ARC_W));
+  // (the row's bow: the arc's sagitta at this x; the place along the arc by its length from the arc's middle)
+  const sag = float(ARC_R).sub(sqrt(float(ARC_R * ARC_R).sub(xc.mul(xc))));
+  const vr = p.z.add(sag).div(S), row = floor(vr);
+  const along = atan(xc, sqrt(float(ARC_R * ARC_R).sub(xc.mul(xc)))).mul(ARC_R);
+  const a = along.div(S).add(row.mul(0.5)), col = floor(a);
+  const fa = fract(a), fv = fract(vr);
+  const ja = min(fa, float(1).sub(fa)).mul(S), jv = min(fv, float(1).sub(fv)).mul(S);
+  // (where two arcs meet: the seam, a mortar line of its own)
+  const js = min(fract(p.x.div(ARC_W)), float(1).sub(fract(p.x.div(ARC_W)))).mul(ARC_W);
+  const fw = max(fwidth(a), fwidth(vr));
+  const sharp = float(1).sub(smoothstep(0.22, 0.55, fw));
+  const joint = smoothstep(0.003, 0.009, min(min(ja, jv), js));
+  const id = cellHash(vec2(col.add(colA.mul(97.0)), row));
+  const dome = mix(float(0.93), float(1.03), smoothstep(0.0, 0.035, min(ja, jv)));
+  const blot = env.n(p.xz.mul(0.13).add(7.7));
+  const stone = mix(srgb(0x86837c), srgb(0xa8a398), id).mul(mix(0.96, 1.03, blot.b)).mul(dome);
+  const mean = mix(srgb(0x86837c), srgb(0xa8a398), 0.5).mul(0.92);
+  return mix(mean, mix(srgb(0x64615a), stone, joint), sharp);
 }
 
 /** The paving's detail up close (THE STREETS' MATERIALS): asphalt's fine grain, the gravel's and earth's stones, the
@@ -1392,7 +1464,17 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
         return flatRead;
       }
     : () => tex.grass(p.xz);
-  const grassD = gated(closeV.greaterThan(0).and(rockAmt.lessThan(1)).and(yardAmt.lessThan(1)).and(kindK ? roadK.lessThan(1) : true), () => mix(float(1), grassAt(), closeV.mul(0.7)), 1);
+  const grassD = gated(closeV.greaterThan(0).and(rockAmt.lessThan(1)).and(yardAmt.lessThan(1)).and(kindK ? roadK.lessThan(1) : true), () => {
+    const blades = mix(float(1), grassAt(), closeV.mul(0.7));
+    if (!GRASS_TUFTS) return blades;
+    // (THE MEADOW'S TUFTS: on the meadow's flat ground only, by the eye; a steep bank keeps its own faces' reads)
+    const tuftK = float(1).sub(smoothstep(GRASS_TUFT_M[0], GRASS_TUFT_M[1], away)).mul(smoothstep(0.8, 0.92, normalWorld.y));
+    return gated(tuftK.greaterThan(0), () => {
+      const tuft = env.n(p.xz.mul(16.0).add(17.1)), hand = env.n(p.xz.mul(37.0).add(5.3));
+      const k = mix(float(0.91), float(1.08), smoothstep(0.25, 0.75, tuft.r)).mul(mix(float(0.94), float(1.05), smoothstep(0.3, 0.7, hand.g)));
+      return blades.mul(mix(float(1), k, tuftK));
+    }, blades);
+  }, 1);
   const yardD = gated(closeV.greaterThan(0).and(yardAmt.greaterThan(0)), () => mix(float(1), tex.cobble(p.xz), closeV.mul(0.8)), 1);
   const wallD = WALL_FACE ? float(1) : gated(closeV.greaterThan(0).and(wallK.greaterThan(0)), () => mix(float(1), tex.cobble(p.zy).mul(tri.x).add(tex.cobble(p.xy).mul(tri.z)).add(tri.y), closeV.mul(0.85)), 1);
   // (with the streets' materials a street's detail is its own paving's, no longer the meadow's blades)
@@ -1422,7 +1504,11 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   // dawn a cool, muted green. The rest of the ground by the plain rule.
   const grassK = pin(grassShare.mul(float(1).sub(planedK)));
   const plain = layer(grassK.lessThan(1), () => env.shade(albedo, lightN, float(1), p.xz, mix(vec3(1, 1, 1), rockFill, rockAmt)), none);
-  const leafy = layer(grassK.greaterThan(0), () => env.foliage(albedo, lightN, { wrap: 0.5, sheen: 0.025 }), none);
+  const leafyLit = layer(grassK.greaterThan(0), () => env.foliage(albedo, lightN, { wrap: 0.5, sheen: 0.025 }), none);
+  const leafy = LAWN_WARM_ON
+    ? mix(leafyLit, vec3(max(leafyLit.x, min(leafyLit.y.mul(LAWN_RG), leafyLit.x.mul(1.7))), leafyLit.y, leafyLit.z.mul(LAWN_B)),
+      float(1).sub(smoothstep(LAWN_M[0], LAWN_M[1], away)))
+    : leafyLit;
   const inSun = mix(plain, leafy, grassK);
   // (the stand's own leaves in deep shade, not the litter: FLOOR)
   const inShade = layer(shadeUnder.greaterThan(0), () => {

@@ -12,6 +12,7 @@ import * as THREE from 'three/webgpu';
 import { BASE, type Cut } from './cut';
 import type { Env } from './light';
 import { townMaterial } from './town-material';
+import { lowerTowers } from './town';
 import { area, band, BOARDS, C, clip, covered, Out, PLAIN, ROOF, Solid, topAt, WALL, type Frame, type P2, type V3 } from './lakefront-geom';
 import { MODELLED, SPLITS, styleFor, type Style } from './lakefront-houses';
 
@@ -61,6 +62,8 @@ export async function createLakefront(cut: Cut, env: Env, _q: URLSearchParams): 
   const P = f32('position'), N = f32('normal'), UV = f32('uv');
   const PT = new Uint8Array(buf, block('part').offset, block('part').count);
   const I = new Uint32Array(buf, block('index').offset, block('index').count);
+  // (THE TOWERS ON A BANK, town.ts: a row house the survey showed no roof for stood as a tower over its bank)
+  await lowerTowers(cut, P, I, doc.buildings);
 
   const mine = doc.buildings.filter((b) => {
     if (!MODELLED.has(b.osm)) return false;

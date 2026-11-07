@@ -32,6 +32,7 @@ from . import island_high_places_ortho as ortho
 from . import island_high_places_stair as stair
 from . import island_high_places_streets as streets
 from . import island_high_places_seat as seat
+from . import island_high_places_street_mesh as street_mesh
 
 #: metres from a building's footprint or a street's centreline that are wholly the town's fabric
 FABRIC_M = 12.0
@@ -111,14 +112,17 @@ def bake(public: Path, log=print):
         if not ((p[:, 0] > -50) & (p[:, 0] < w + 50) & (p[:, 1] > -50) & (p[:, 1] < h + 50)).any():
             continue
         q = np.round(p * (1 << sub)).astype(np.int32)[None]
+        underground = str(t.get("layer", "0")).strip().startswith("-") or el.get("id") in streets.UNDER_IDS
         if "building" in t and len(p) >= 4:
             cv2.fillPoly(built, q, 255, shift=sub)
             houses.append((el, p))
-        elif t.get("highway") in WIDTH and t.get("tunnel") not in ("yes", "building_passage"):
+        # (a way under the ground is not on it: layer < 0 with no tunnel tag, and the two parking aisles on the tunnel's
+        # line, streets.UNDER_IDS; the proxy's walk of Nov 7)
+        elif t.get("highway") in WIDTH and t.get("tunnel") not in ("yes", "building_passage") and not underground:
             cv2.polylines(street, q, False, 255, max(1, int(round(WIDTH[t["highway"]] / cell))), shift=sub)
         if "highway" in t and "building" not in t:
             osm_ways.append((el, p))
-        if "highway" in t and "building" not in t and t.get("tunnel") not in ("yes", "building_passage") and t.get("area") != "yes":
+        if "highway" in t and "building" not in t and t.get("tunnel") not in ("yes", "building_passage") and t.get("area") != "yes" and not underground:
             try:
                 wm = float(str(t.get("width", "")).replace(",", ".").split()[0])
             except (ValueError, IndexError):
@@ -179,7 +183,17 @@ def bake(public: Path, log=print):
     ground = carved
     def enc(g):
         return np.clip(np.round((g - meta["min_m"]) / (meta["max_m"] - meta["min_m"]) * 65535), 0, 65535).astype("<u2")
-    enc(ground).tofile(d / "heights.bin")
+    # the streets as built things (island_high_places_street_mesh.py, his morning review M13): their mesh, and the ground
+    # fitted under it into heights.bin; the seated ground before that in heights-seated.bin (`?streetmesh=0`), and the
+    # fabric below read from it as before
+    fitted = ground
+    if street_mesh.MESH:
+        fitted, _ = street_mesh.bake(shape, st, ground)
+        # (and the funicular's deck out of the mountain: the ground cut under it, its corridor drawn at 1 m)
+        fitted, rl = street_mesh.funicular_cut(shape, fitted)
+        meta["refine_lines"] = rl
+        enc(ground).tofile(d / "heights-seated.bin")
+    enc(fitted).tofile(d / "heights.bin")
     enc(plain).tofile(d / "heights-plain.bin")
     enc(graded).tofile(d / "heights-streets.bin")
     water = ground < 0.05

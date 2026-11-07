@@ -15,8 +15,9 @@ import { srgb, type Env } from './light';
 
 /** 0 paint, 1 galvanised steel, 2 grating, 3 glass, 4 concrete, 5 rail head, 6 a stair's tread, 7 dark (the inside
  *  of a station, a shadowed underside), 8 the skywalk's deck plate, 9 corrugated sheet (the top station's roofs; its
- *  ribs run along v, down the fall), 10 sawn timber (fences, a stair's edging) */
-export const PART = { PAINT: 0, STEEL: 1, GRATE: 2, GLASS: 3, CONCRETE: 4, RAIL: 5, STEP: 6, DARK: 7, PLATE: 8, SHEET: 9, TIMBER: 10 } as const;
+ *  ribs run along v, down the fall), 10 sawn timber (fences, a stair's edging), 11 concrete inside a hall lit by its
+ *  own lamps, 12 corrugated sheet the same (a hall's ceiling), 13 a lamp (a fluorescent tube, its own light) */
+export const PART = { PAINT: 0, STEEL: 1, GRATE: 2, GLASS: 3, CONCRETE: 4, RAIL: 5, STEP: 6, DARK: 7, PLATE: 8, SHEET: 9, TIMBER: 10, INSIDE: 11, INSIDE_SHEET: 12, LAMP: 13 } as const;
 
 let flatDeck: boolean | null = null;
 const deckFlat = () => (flatDeck ??= typeof location !== 'undefined' && new URLSearchParams(location.search).get('deck') === 'flat');
@@ -78,7 +79,8 @@ export function steelMaterial(env: Env, side: THREE.Side = THREE.DoubleSide) {
   albedo = mix(albedo, timber, is(PART.TIMBER));
   albedo = mix(albedo, steel, is(PART.STEEL));
   albedo = mix(albedo, grate, is(PART.GRATE));
-  albedo = mix(albedo, concrete, is(PART.CONCRETE));
+  albedo = mix(albedo, concrete, is(PART.CONCRETE).add(is(PART.INSIDE)));
+  albedo = mix(albedo, sheet, is(PART.INSIDE_SHEET));
   albedo = mix(albedo, rail, is(PART.RAIL));
   albedo = mix(albedo, grate, is(PART.STEP));
   albedo = mix(albedo, plate, is(PART.PLATE));
@@ -89,7 +91,13 @@ export function steelMaterial(env: Env, side: THREE.Side = THREE.DoubleSide) {
   const far = smoothstep(0.012, 0.05, footprint).mul(is(PART.STEP));
   const n = normalize(mix(normalWorld, vec3(0, 1, 0), far));
   // the inside of a station or a shadowed underside: a little of the sky only
-  const lit = env.shade(albedo, n).mul(mix(float(1), float(0.35), is(PART.DARK)));
+  let lit: TslNode = env.shade(albedo, n).mul(mix(float(1), float(0.35), is(PART.DARK)));
+  // (F1, the proxy's walk of November 7: the top station's hall "a flat black void". The photograph from the track,
+  // 2014: its hall grey under rows of fluorescent tubes, lit in daylight. Inside, a face takes the tubes' even white
+  // light and a quarter of the day's; a tube is its own light)
+  const inside = is(PART.INSIDE).add(is(PART.INSIDE_SHEET));
+  lit = mix(lit, albedo.mul(vec3(0.6, 0.6, 0.57)).add(lit.mul(0.25)), inside);
+  lit = mix(lit, tint.mul(2.4), is(PART.LAMP));
 
   // glass gives back the sky, more of it the flatter it is seen (Schlick's falloff from a 4 % reflectance)
   const view = normalize(cameraPosition.sub(positionWorld));
