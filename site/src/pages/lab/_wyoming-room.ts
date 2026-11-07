@@ -675,14 +675,23 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   // comes down to SKY_GONE degrees over the horizon (the range's skyline is 2 to 6). The way up is the same clock run
   // backwards, so the same in reverse. A function of the camera's progress only (the film's recorder draws __room.at(v)
   // frames). The closing turn's path (the foot) never shows it. ?skyfade=0 the plain hand-over.
-  const SKY_FADE = q.get('skyfade') !== '0';
-  const SKY_GONE = num('skyGone', 2);
+  // (site-kx36, proxy-6's F1) WHEN: on the move's PROGRESS, from SKY_FROM (the camera under way) to the sky's leaving,
+  // not on its clock from the start. The clock version faded half of his sky (1 -> 0.54) while the progress went 0 ->
+  // 0.04, about 0.33 s with the camera all but still and the sky a third of the window, so the cumulus' grey rims came
+  // up as ghost outlines over his still streaks. The sky's share of the window falls about evenly with the progress
+  // (measured, his sky against the cumulus frame by frame, laptop: 29% of the window at 0, 25% at 0.05, 20% at 0.1, 13%
+  // at 0.15, 6% at 0.2, gone at 0.25), so the fade now rides the tilt: whole until 0.04, half at about 0.15, gone on
+  // the frame the last sky leaves (SKY_GONE 3 degrees, was 2: the laptop's last sky at about 0.25, the fade's end
+  // 0.253, was 0.266; the Dell's 0.233 and 0.235, was 0.249). ?skyfade=clock the clock version (with ?skyGone=2 as
+  // it was); ?skyFrom= where it starts.
+  const SKY_FADE = q.get('skyfade') !== '0', SKY_CLOCK = q.get('skyfade') === 'clock';
+  const SKY_GONE = num('skyGone', 3), SKY_FROM = num('skyFrom', 0.04);
   const easeInv = (y: number): number => {
     let lo = 0, hi = 1;
     for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (ease(m) < y) lo = m; else hi = m; }
     return (lo + hi) / 2;
   };
-  let skyGoneT = 0;
+  let skyGoneT = 0, skyGoneV = 1;
   const hisSkyAt = (v: number): void => {
     const hs = wy.hisSky;
     if (!hs || !SKY_FADE) return;
@@ -691,10 +700,13 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
       // the clock's time at which the window's top corner is SKY_GONE degrees over the horizon (poseAt: pitch and roll)
       let vg = 1;
       for (let k = 1; k <= 1000; k++) { const p = poseAt(k / 1000); if (p.pitch + Math.atan(p.hh / p.c) / RAD + Math.abs(p.roll) < SKY_GONE) { vg = k / 1000; break; } }
+      skyGoneV = vg;
       skyGoneT = Math.max(0.05, easeInv(vg));
-      note(`his sky: out of the window at progress ${vg.toFixed(3)}, ${(skyGoneT * SECS).toFixed(2)} s into the tilt`);
+      note(`his sky: out of the window at progress ${vg.toFixed(3)}, ${(skyGoneT * SECS).toFixed(2)} s into the tilt; the fade from progress ${Math.min(SKY_FROM, vg / 2).toFixed(3)}${SKY_CLOCK ? ' (the clock version)' : ''}`);
     }
-    hs.set(1 - smooth(clamp01(easeInv(v) / skyGoneT)));
+    if (SKY_CLOCK) { hs.set(1 - smooth(clamp01(easeInv(v) / skyGoneT))); return; }
+    const from = Math.min(SKY_FROM, skyGoneV / 2);
+    hs.set(1 - smooth(clamp01((v - from) / (skyGoneV - from))));
   };
   const place = (v: number): void => {
     hisSkyAt(v);
