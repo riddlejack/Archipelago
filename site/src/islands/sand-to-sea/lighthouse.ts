@@ -453,6 +453,8 @@ const DECK_DEBUG = _lq.has('deckdbg');
 const BARE_EDGE_M = 1.0;
 /** lab: `?deckband=back` that band only on what the old cut dropped (the west wall's shelf stays, as on main) */
 const DECK_BAND_KEPT = _lq.get('deckband') === 'back';
+/** lab: `?deckplants=pave` the restored decks paved over the survey's plants too (the first round two) */
+const DECK_PAVE_PLANTS = _lq.get('deckplants') === 'pave';
 /** E11's findings (night of November 6-7): `?wallfoot=old` the terrace walls' feet capped at 4.5 m down, as before;
  *  `?stairtop=old` the stairs' top step in the upper deck's plane, as before. */
 const WALL_FOOT_OLD = _lq.get('wallfoot') === 'old';
@@ -464,7 +466,7 @@ const DOOR_ON_END: Record<string, { end: 1 | -1; sill: number }> = { part9: { en
 const ANNEX_DOOR_OLD = _lq.get('annexdoor') === 'old';
 const STAIR_TOP_OLD = _lq.get('stairtop') === 'old';
 
-export function createLighthouse(_footDepth = 3, open: Record<string, [number, number, number][]> = {}) {
+export function createLighthouse(_footDepth = 3, open: Record<string, [number, number, number][]> = {}, crowns: [number, number, number][] = []) {
   const g = new THREE.Group();
   g.name = 'Far de Formentor';
   const lamp = uniform(0);
@@ -862,7 +864,8 @@ export function createLighthouse(_footDepth = 3, open: Record<string, [number, n
         const straddles = !DECK_CUT_OLD
           && (out(pa[0], pa[1]) !== inC || out(pb[0], pb[1]) !== inC || out(pc[0], pc[1]) !== inC
             || out((pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2) !== inC || out((pb[0] + pc[0]) / 2, (pb[1] + pc[1]) / 2) !== inC
-            || out((pc[0] + pa[0]) / 2, (pc[1] + pa[1]) / 2) !== inC);
+            || out((pc[0] + pa[0]) / 2, (pc[1] + pa[1]) / 2) !== inC
+            || (!inC && out === backOutPlants && touchesBed(pa, pb, pc)));
         const big = depth < 7 && Math.max(Math.hypot(pb[0] - pa[0], pb[1] - pa[1]), Math.hypot(pc[0] - pb[0], pc[1] - pb[1]), Math.hypot(pa[0] - pc[0], pa[1] - pc[1])) > 0.6;
         // (a piece still across the higher terrace's edge at the smallest size is kept: it runs under that terrace's
         // wall, out of sight, where a dropped one left a notch of ground beside the wall)
@@ -880,10 +883,28 @@ export function createLighthouse(_footDepth = 3, open: Record<string, [number, n
         if (paving !== 'gravel') pave(pa, pb, pc);
       };
       const backOut = (x: number, z: number) => underHigher(x, z) || nearBare(x, z);
+      // (and what it dropped stays out round the survey's plants: their ground is a bed in the paving, as on the 2024
+      // orthophoto, where main's holes showed them; within three quarters of a crown's radius, under its leaves)
+      const bed = (r: number) => 0.75 * r + 0.15;
+      const nearCrown = (x: number, z: number) => crowns.some(([cx, cz, r]) => (x - cx) ** 2 + (z - cz) ** 2 < bed(r) ** 2);
+      /** a bed's circle touches the triangle (its samples can miss a small one) */
+      const touchesBed = (pa: number[], pb: number[], pc: number[]) => crowns.some(([cx, cz, r]) => {
+        const rr = bed(r);
+        const sd = (ax: number, az: number, bx: number, bz: number) => (bx - ax) * (cz - az) - (bz - az) * (cx - ax);
+        const s0 = sd(pa[0], pa[1], pb[0], pb[1]), s1 = sd(pb[0], pb[1], pc[0], pc[1]), s2 = sd(pc[0], pc[1], pa[0], pa[1]);
+        if ((s0 >= 0 && s1 >= 0 && s2 >= 0) || (s0 <= 0 && s1 <= 0 && s2 <= 0)) return true;
+        const seg = (a: number[], b: number[]) => {
+          const dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz || 1;
+          const f = Math.max(0, Math.min(1, ((cx - a[0]) * dx + (cz - a[1]) * dz) / L2));
+          return Math.hypot(cx - a[0] - f * dx, cz - a[1] - f * dz);
+        };
+        return Math.min(seg(pa, pb), seg(pb, pc), seg(pc, pa)) < rr;
+      });
+      const backOutPlants = (x: number, z: number) => backOut(x, z) || nearCrown(x, z);
       for (const [a, b, c] of tris) {
         const pa = dp[a], pb = dp[b], pc = dp[c];
         const dropped = underHigher((pa[0] + pb[0] + pc[0]) / 3, (pa[1] + pb[1] + pc[1]) / 3);
-        keep(pa, pb, pc, 0, DECK_CUT_OLD || DECK_CUT_STRIP || (!dropped && DECK_BAND_KEPT) ? underHigher : backOut, dropped);
+        keep(pa, pb, pc, 0, DECK_CUT_OLD || DECK_CUT_STRIP || (!dropped && DECK_BAND_KEPT) ? underHigher : dropped && !DECK_PAVE_PLANTS ? backOutPlants : backOut, dropped);
       }
     }
     // the walls and what stands on them, edge by edge

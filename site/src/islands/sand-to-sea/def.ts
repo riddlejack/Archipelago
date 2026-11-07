@@ -221,6 +221,7 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
   let groundOpts: GroundOptions | null = null;
   /** the measured cape's ground from the orthophoto and the canopy, where the bake has written it */
   let capeSheets: CapeSheets | null = null;
+  let capeTreesDoc: { crowns: number[][] } | null = null;
   /** the ground's stone and noise tiles, for the cape alone's cut faces (cut-faces.ts) */
   let faceTiles: CutTiles | null = null;
   /** what the worm toy takes from the ground (only kept with `?worm`) */
@@ -257,6 +258,8 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
       loadData(`${ROOT}/noise.png`), q.get('cape') === 'painted' ? Promise.resolve(null) : loadCapeSheets(dir),
     ]);
     capeSheets = cape;
+    // (the survey's crowns, fetched here so the lighthouse's terraces can leave the ground round them: E14)
+    capeTreesDoc = cape && q.get('notrees') === null ? await fetch(`${dir}/${cape.meta.trees.file}`).then((r) => (r.ok ? r.json() : null)).catch(() => null) : null;
     const detailTile = await detailP;
     if (detailTile) {
       ctx.onDispose(() => detailTile.tex.dispose());
@@ -504,7 +507,18 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
       const LH = LIGHTHOUSE as typeof LIGHTHOUSE & { groupY?: number; lampLocal?: THREE.Vector3; vantageLocal?: THREE.Vector3 };
       const GROUP_Y = LH.groupY ?? 210 - LIGHTHOUSE.lampHeight;
       const [lx, lz] = toWorld(meta.lighthouse.x, meta.lighthouse.z);
-      const lh = createLighthouse(Math.max(3, GROUP_Y - SEA - ctx.heightAt(lx, lz) + 4), roadMesh ? roadOpenings(roadDoc) : {});
+      // (the survey's crowns in the plan's frame, near the complex: a deck the old cut left out stays out round each)
+      const planOf = new THREE.Object3D();
+      planOf.position.set(lx, GROUP_Y - SEA, lz);
+      planOf.rotation.y = ((up - 315) * Math.PI) / 180;
+      planOf.updateMatrixWorld(true);
+      const pv = new THREE.Vector3();
+      const crownsPlan = (capeTreesDoc?.crowns ?? []).map((c) => {
+        const [wx, wz] = toWorld(c[0], c[1]);
+        planOf.worldToLocal(pv.set(wx, 0, wz));
+        return [pv.x, pv.z, c[3]] as [number, number, number];
+      }).filter(([x, z]) => Math.abs(x) < 60 && Math.abs(z) < 60);
+      const lh = createLighthouse(Math.max(3, GROUP_Y - SEA - ctx.heightAt(lx, lz) + 4), roadMesh ? roadOpenings(roadDoc) : {}, crownsPlan);
       lh.position.set(lx, GROUP_Y - SEA, lz);
       lh.rotation.y = ((up - 315) * Math.PI) / 180; // the model's +x is bearing 45, as layout A's world x is
       ctx.world.add(lh);
@@ -529,7 +543,7 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
         const sheets = capeSheets;
         // (held: the trees are in the scene when the engine compiles it, so their pipelines are made before the reveal,
         // not the first time the camera comes near the cape: 92 pipelines and a 117 ms frame on the core's zoom)
-        ctx.hold(fetch(`${dir}/${sheets.meta.trees.file}`).then((r) => (r.ok ? r.json() : null)).then((doc) => {
+        ctx.hold((capeTreesDoc ? Promise.resolve(capeTreesDoc) : fetch(`${dir}/${sheets.meta.trees.file}`).then((r) => (r.ok ? r.json() : null))).then((doc) => {
           if (!doc || !places.ctx) return;
           const wf = meta.wind.formentor ?? meta.wind.dunes;
           const w = bearingToWorld(wf.towardDeg, 0, up);
@@ -539,7 +553,11 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
           const crowns = (doc.crowns as number[][]).filter((c) => {
             const [wx, wz] = toWorld(c[0], c[1]);
             // (nor up through the terraces' asphalt and flags: E14, night of November 6-7; ?deckcut=old as before)
-            if (q.get('deckcut') !== 'old' && lh.pavedAt(...toPlan(wx, wz))) return false;
+            // (one whose ground is a bed in the paving keeps it: only a crown with paving all round goes)
+            if (q.get('deckcut') !== 'old') {
+              const [px, pz] = toPlan(wx, wz), rr = 0.6 * c[3];
+              if ([[0, 0], [rr, 0], [-rr, 0], [0, rr], [0, -rr]].every(([dx, dz]) => lh.pavedAt(px + dx, pz + dz))) return false;
+            }
             return !(life ? life.blocks(wx, wz, c[3]) : blocksBuilding(toPlan(wx, wz), c[3]));
           });
           const trees = createCapeTrees({
