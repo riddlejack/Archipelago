@@ -1434,6 +1434,7 @@ export function addVisit(ctx: IslandContext, site: VisitSite | undefined = SITES
   };
   placeAnchor();
   const ndc = new Vector3();
+  const inView = new Vector3();
   const toSpot = new Vector3();
   const toHead = new Vector3();
   /** Where the label stands this frame (CSS px), or null: not in view, too near or far, hidden. */
@@ -1442,8 +1443,15 @@ export function addVisit(ctx: IslandContext, site: VisitSite | undefined = SITES
     const dist = camAt.distanceTo(anchor);
     if (dist < LABEL_NEAR || dist > LABEL_FAR) return null;
     toSpot.subVectors(anchor, camAt).divideScalar(dist);
+    // behind the eye: not shown (E22, November 7). The islands draw with a reversed depth buffer (renderer.ts), whose
+    // projection gives a point behind the eye a small negative depth (about -0.001 to -0.06, inside the old -1..1 test),
+    // and x and y divided by a negative w: his spot behind the camera came out mirrored, as a label floating mid-screen
+    // over the far bank in Wyoming and one that "chases you around the island" on Mallorca as the view turned. The
+    // test is made in the camera's own space, so it holds for every depth buffer.
+    inView.copy(anchor).applyMatrix4(camera.matrixWorldInverse);
+    if (inView.z > -camera.near) return null;
     ndc.copy(anchor).project(camera);
-    if (ndc.z < -1 || ndc.z > 1 || Math.abs(ndc.x) > 0.96 || Math.abs(ndc.y) > 0.96) return null;
+    if (Math.abs(ndc.x) > 0.96 || Math.abs(ndc.y) > 0.96) return null;
     const r = canvas.getBoundingClientRect();
     const x = (ndc.x * 0.5 + 0.5) * r.width;
     const y = (0.5 - ndc.y * 0.5) * r.height;
