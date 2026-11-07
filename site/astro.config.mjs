@@ -1,5 +1,6 @@
 // @ts-check
 import { defineConfig } from 'astro/config';
+import { fileURLToPath } from 'node:url';
 
 // Several threads run dev servers on this one tree, each on its own port. With
 // a shared Vite cache, one server re-optimising a dependency (three, for the
@@ -17,6 +18,12 @@ const cacheDir = port && /^\d+$/.test(port) ? `node_modules/.vite-${port}` : und
 // MODE=publish). Client code sees no variable but PUBLIC_*, so the build hands
 // it this one boolean as __DEV_TOOLS__.
 const devTools = !(process.env.PUBLISH === '1' && process.env.PUBLIC_REVIEW !== '1');
+// Jack's review switchboard (src/review/board.ts) only where he reviews: the dev server and his review build, never a
+// PUBLISH=1 build (production, or the https preview other people open).
+const reviewBoard = process.env.PUBLISH !== '1';
+// and there the panel's chunk is an empty stand-in (src/review/off.ts), so no file of the build carries the panel or
+// its registry, not even one that no page loads
+const reviewOff = reviewBoard ? [] : [{ find: /^\.\.\/review\/board$/, replacement: fileURLToPath(new URL('./src/review/off.ts', import.meta.url)) }];
 
 // A file over Pages' 25 MiB in lib/media.ts's MEDIA_DIRS with no media host given (October 30, the Wyoming room's
 // full-pixel films): served from the site itself in a build that is not published (the dev server, Jack's review
@@ -34,6 +41,7 @@ export default defineConfig({
   vite: {
     ...(cacheDir ? { cacheDir } : {}),
     server: { fs: { allow: ['..'] } },
-    define: { __DEV_TOOLS__: JSON.stringify(devTools), __MEDIA_LOCAL__: JSON.stringify(mediaLocal) },
+    resolve: { alias: reviewOff },
+    define: { __DEV_TOOLS__: JSON.stringify(devTools), __REVIEW_BOARD__: JSON.stringify(reviewBoard), __MEDIA_LOCAL__: JSON.stringify(mediaLocal) },
   },
 });

@@ -17,6 +17,12 @@ declare const __DEV_TOOLS__: boolean | undefined;
 
 export const DEV_TOOLS: boolean = typeof __DEV_TOOLS__ === 'undefined' ? true : __DEV_TOOLS__;
 
+declare const __REVIEW_BOARD__: boolean | undefined;
+/** Jack's review switchboard (review/board.ts, November 7): narrower than DEV_TOOLS, on only where he reviews (the dev
+ *  server and his review build, PUBLIC_REVIEW=1 without PUBLISH), off in every PUBLISH=1 build: production and the
+ *  https preview other people open, whose ?diag readings DEV_TOOLS keeps. */
+export const REVIEW_BOARD: boolean = typeof __REVIEW_BOARD__ === 'undefined' ? true : __REVIEW_BOARD__;
+
 /** A dev switch's name: a debug view, the readings overlay, a forced fault, a probe, a timer, a log, an extra load.
  *  Matched against every parameter's name (case ignored). A new debug switch named with one of these words is gated
  *  with no change here. */
