@@ -27,6 +27,7 @@ import { type GroundOptions, type Layout, createGroundMaterial, layoutFolder, or
 import { type Arrival, createArrival, sandToSeaDescent } from './arrival';
 import { type CapeSheets, capeDaylight, loadCapeSheets } from './cape-ground';
 import { makeReliefShade } from './relief-shade';
+import { makeDrawnUp } from './drawn-up';
 import { createCapeTrees } from './cape-trees';
 import { LIGHTHOUSE, createLighthouse } from './lighthouse';
 import { type WormToy, createWormToy } from './worm';
@@ -181,6 +182,9 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
   // at the walls' feet and nothing on the faces, not yet a clear gain over today's (s2s-rock, round five).
   const relShade = relief && (q.get('relshade') === '1' || q.get('relshade') === 'r4')
     ? makeReliefShade(relief.name, relief.rect as [number, number, number, number], relief.meta.width, relief.meta.height, q) : null;
+  // how upright the drawn ground is, from the window's own heights when it lands (drawn-up.ts; E12, night of Nov 6)
+  const drawnUp = relief && q.get('capegate') !== 'sheet' && q.get('capegate') !== 'old'
+    ? makeDrawnUp(relief.name, relief.rect as [number, number, number, number], relief.meta.width, relief.meta.height) : null;
   const { L, W } = meta.size;
   /** The cape alone (Jack's fifth review, October 9; `?extent=c|cb`): the dunes, the valley, the worm, the crest
    * plumes and the sand's own sheets are not loaded (their code stays for t). */
@@ -255,7 +259,7 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
       // (the cape alone is all the measured cape: its greening and its limestone read as t's do past its cut)
       capeFromX: meta.composition.capeMeasuredFromX - (capeOnly ? 400 : 0),
       duneToX: layout === 't' && !capeOnly ? meta.composition.duneField!.toX : undefined, sand: capeOnly ? false : undefined,
-      sunDir: ctx.sunDirection.toArray() as [number, number, number], cape, paintRoads: !roadMesh, relShade,
+      sunDir: ctx.sunDirection.toArray() as [number, number, number], cape, paintRoads: !roadMesh, relShade, drawnUp,
       // (under the dome the sand keeps the sky light it had under the old fill of 0.5: the lift is for the stone)
       sandSkyShare: domed ? (SAND_SKY_SHARE * 0.5) / Number(q.get('fill') ?? DAY.fill) : undefined,
     };
@@ -432,6 +436,8 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
       ctx0 = ctx;
       relShade?.attach(ctx);
       (globalThis as any).__relShade = relShade;
+      drawnUp?.attach(ctx);
+      (globalThis as any).__drawnUp = drawnUp;
       // the engine's patches wear the ground's material: the cape's daylight is set as they are drawn
       if (relief && groundMat) {
         const set = daylight(ctx);
