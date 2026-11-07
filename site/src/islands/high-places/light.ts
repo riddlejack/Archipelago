@@ -118,7 +118,7 @@ export interface Env {
    *  there (the sun's arrival, the crown's own shade and its neighbours'); the sky's light by how open the leaf is
    *  (`ao`); and a sheen of the sky off the leaves' surface, strongest seen edge-on, which is what greys a shaded
    *  slope. `sun` defaults to the sun's arrival at this point. */
-  foliage: (albedo: any, normal: any, o?: { ao?: any; sun?: any; wrap?: number; sheen?: number }) => any;
+  foliage: (albedo: any, normal: any, o?: { ao?: any; sun?: any; wrap?: any; sheen?: number; sheenK?: any }) => any;
   /** How far down from a crown's top the low sun gets between the crowns of a closed stand, metres: `spacing`
    *  times (the tangent of the sun's height less the ground's rise toward the sun). `grad`: the ground's rise
    *  per metre along x and z. Negative: the stand's own shade covers the whole crown. */
@@ -162,9 +162,10 @@ export function createEnv(cut: Cut): Env {
     const fill = fillMul ? ambient(normal).mul(ao).mul(fillMul) : ambient(normal).mul(ao);
     return albedo.mul(direct.add(fill));
   };
-  const foliage = (albedo: any, normal: any, o: { ao?: any; sun?: any; wrap?: number; sheen?: number } = {}) => {
+  // (`wrap` a number or a node; `sheenK` a node scaling the sheen, as the far cards' bark takes none: forest.ts litOnce)
+  const foliage = (albedo: any, normal: any, o: { ao?: any; sun?: any; wrap?: any; sheen?: number; sheenK?: any } = {}) => {
     const wrap = o.wrap ?? 0.25, ao = o.ao ?? float(1), sun = o.sun ?? sunlit(positionWorld.xz);
-    const nl = clamp(dot(normal, uSun).add(wrap).div(1 + wrap), 0, 1);
+    const nl = clamp(dot(normal, uSun).add(wrap).div(typeof wrap === 'number' ? 1 + wrap : float(1).add(wrap)), 0, 1);
     const direct = uSunColor.mul(nl).mul(sun);
     const fill = ambient(normal).mul(ao);
     // a leaf's waxy surface gives back a few per cent of the sky, most of it edge-on (Fresnel): in the shade that is
@@ -175,7 +176,8 @@ export function createEnv(cut: Cut): Env {
     // FOLIAGE.shadeSheen times what it was)
     const litShare = clamp(nl.mul(sun), 0, 1);
     const offSun = float(1).sub(smoothstep(0.0, 0.5, litShare));
-    const sheen = (uSky as any).mul(vec3(...FOLIAGE.sheenHue)).mul(float((o.sheen ?? 0.05) * FOLIAGE.shadeSheen).mul(float(1).add(pow(edge, 3).mul(1.5)))).mul(ao).mul(offSun);
+    let sheen = (uSky as any).mul(vec3(...FOLIAGE.sheenHue)).mul(float((o.sheen ?? 0.05) * FOLIAGE.shadeSheen).mul(float(1).add(pow(edge, 3).mul(1.5)))).mul(ao).mul(offSun);
+    if (o.sheenK) sheen = sheen.mul(o.sheenK);
     // (and the sky's fill on it out of the sun in his shade's hue: FOLIAGE)
     const hue = mix(vec3(1, 1, 1), vec3(...FOLIAGE.shadeHue), offSun);
     return albedo.mul(direct.add(fill.mul(FOLIAGE.fill).mul(hue))).add(sheen);
