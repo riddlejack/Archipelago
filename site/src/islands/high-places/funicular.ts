@@ -380,6 +380,7 @@ export function createFunicular(cut: Cut, env: Env, q: URLSearchParams): Funicul
   // ---- the top station as it was (bergstation.ts); `?topstation=box`: its OSM ring in concrete to the eaves at 335.3
   // (the survey's), a glazed top floor over the slope, a pitched roof to 338.4 along the line, the portal the track
   // goes in by, and a dark inside behind it
+  const st0 = kit.triangles * 3;
   if (topStationLook(q) === 'built') buildBergstation(kit, { W, groundAt, railAt, AL, RT });
   else {
     const RING: [number, number][] = [[-475.82, -204.57], [-478.58, -204.20], [-480.19, -203.90], [-481.50, -201.99], [-480.80, -199.36], [-482.31, -194.54], [-480.43, -191.74], [-482.70, -185.45], [-474.13, -182.32], [-461.69, -220.80], [-466.70, -223.23], [-471.96, -226.14], [-477.73, -208.18], [-474.81, -207.39]];
@@ -442,11 +443,13 @@ export function createFunicular(cut: Cut, env: Env, q: URLSearchParams): Funicul
       kit.face([W(s, rw + 0.6, EAVE), W(s, re - 0.6, EAVE), W(s, rc, RIDGE - 0.1)], PART.CONCRETE, C.concrete, AL.clone().multiplyScalar(out));
     }
   }
+  const station = { start: st0, count: kit.triangles * 3 - st0 }; // (the collision check's piece: collide.mjs)
   // the rails' plinths inside the station
   for (let s = 447; s < LINE.plan; s += 1.5) footing(s, 0, railAt(s) - 0.27);
 
   const stat = new THREE.Mesh(kit.geometry(), steelMaterial(env));
   stat.name = 'funicular: the line';
+  stat.geometry.userData.pieces = [{ id: 'bergstation', name: 'the Salzbergbahn top station', ...station }];
   const group = new THREE.Group();
   group.name = 'Salzbergbahn';
   group.add(stat);

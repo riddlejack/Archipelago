@@ -36,6 +36,14 @@ export const INLAY_STEP = 2;
  *  of the 55,500 dry quads are refined (+about 30 k triangles). `?banks=0`: every quad at 2 m, split as before. */
 export const REFINE_M = 0.2;
 export const banksOn = (q: URLSearchParams) => q.get('banks') !== '0';
+/** THE STREETS' MATERIALS (November 7, his E3: "these streets aren't real streets. They're just kind of bland patches
+ *  of gravel"): material.png beside roads.png (pipeline/island_high_places_streets.py), R its code (1 asphalt, 2 setts,
+ *  3 slabs, 4 fine gravel, 5 earth, 6 stairs), G the paved ground beside the streets as a signed distance. Into the
+ *  surface texture's B as an ordered kind (PAVING_KIND: neighbours in the order blend into each other between the
+ *  samples) and A. `?material=0`: one grey for every street, the gravel yard round every house, as before. */
+export const materialOn = (q: URLSearchParams) => q.get('material') !== '0';
+/** material.png's code to the kind the ground draws: 0 setts, 1 stone slabs (and stairs), 2 asphalt, 3 gravel, 4 earth */
+export const PAVING_KIND = [2, 2, 0, 1, 3, 4, 1, 2, 2];
 
 /** The inlay's drawn surface where the banks are on: its 1 m vertex heights (eased into the cut's at its edge), and
  *  per 2 m quad whether it is drawn at 1 m and which diagonal splits it. */
@@ -57,7 +65,7 @@ export interface FineTopology {
 }
 
 /** The fine topology of a 1 m grid (cut.ts THE BANKS): `y` its heights, w x h, both odd. */
-export function fineTopology(w: number, h: number, y: Float32Array, refineM = REFINE_M): FineTopology {
+export function fineTopology(w: number, h: number, y: Float32Array, refineM = REFINE_M, where?: (qi: number, qj: number) => boolean): FineTopology {
   const qw = (w - 1) / 2, qh = (h - 1) / 2;
   const refined = new Uint8Array(qw * qh), diag = new Uint8Array(qw * qh);
   const Y = (i: number, j: number) => y[j * w + i];
@@ -70,7 +78,7 @@ export function fineTopology(w: number, h: number, y: Float32Array, refineM = RE
       diag[qj * qw + qi] = ae;
       const mid = Math.max(Math.abs(Y(i + 1, j) - (A + B) / 2), Math.abs(Y(i + 1, j + 2) - (C + E) / 2),
         Math.abs(Y(i, j + 1) - (A + C) / 2), Math.abs(Y(i + 2, j + 1) - (B + E) / 2), ae ? offAE : offBC);
-      refined[qj * qw + qi] = mid > refineM ? 1 : 0;
+      refined[qj * qw + qi] = mid > refineM && (!where || where(qi, qj)) ? 1 : 0;
     }
   }
   const R = (qi: number, qj: number) => qi >= 0 && qj >= 0 && qi < qw && qj < qh && refined[qj * qw + qi] === 1;
@@ -172,6 +180,9 @@ export function drawnSurface(gw: number, gh: number, x0: number, z0: number, W: 
 export interface Inlay {
   /** world x0, z0, x1, z1 on the slab */
   rect: [number, number, number, number];
+  /** its folder under the cut's (BASE/<cut>/<dir>), and the heights file read there (cut.ts loadCut: `?streets=0`, `?seat=0`) */
+  dir: string;
+  heights: string;
   w: number;
   h: number;
   W: number;
@@ -197,6 +208,11 @@ export interface Inlay {
    *  is baked). Null under `?banks=0`. Read by the ground (the streets' crisp edge) and the houses' walls (the ground
    *  along them). */
   surface: THREE.DataTexture | null;
+  /** the surface texture's B and A carry the streets' materials (THE STREETS' MATERIALS above): B the kind
+   *  (PAVING_KIND), A the paved ground beside the streets' signed distance (metres, negative on it) */
+  paving: boolean;
+  /** the files its heights.json lists beside its heights (`layers`): read only those (`?inlay=village` has no seats.json) */
+  layers: string[];
 }
 
 /** The cut an address asks for (`?cut=`) when it names one, else `fallback`, else the default (`village`). */
@@ -278,10 +294,10 @@ async function pixels(url: string): Promise<{ data: Uint8ClampedArray; w: number
 }
 
 /** One grid's files (a cut's, or its inlay's) as the island reads them. */
-async function loadGrid(dir: string, q: URLSearchParams, capAsked: number | null) {
+async function loadGrid(dir: string, q: URLSearchParams, capAsked: number | null, heights = 'heights.bin') {
   const [doc, bin, can, cov, dep, lit] = await Promise.all([
     fetch(`${dir}/heights.json`).then((r) => r.json() as Promise<CutDoc>),
-    fetch(`${dir}/heights.bin`).then((r) => r.arrayBuffer()),
+    fetch(`${dir}/${heights}`).then((r) => (r.ok ? r : fetch(`${dir}/heights.bin`))).then((r) => r.arrayBuffer()),
     pixels(`${dir}/canopy.png`),
     pixels(`${dir}/cover.png`),
     pixels(`${dir}/depth.png`),
@@ -388,10 +404,17 @@ export async function loadCut(name: CutName, q = new URLSearchParams(location.se
   const cw = (w - 1) / step + 1, ch = (h - 1) / step + 1;
   const coarseDrawn = drawnSurface(cw, ch, -W / 2, -D / 2, W, D, (i, j) => ground[j * step * w + i * step]);
   // the village inlaid (`?inlay=0` leaves it out: the cut's own 2 m everywhere)
-  const ind = (doc as { inlay?: { dir: string; rect: [number, number, number, number] } }).inlay;
+  // (`?inlay=village`: the village's inlay alone, as it was before the whole town was inlaid, when the cut keeps it)
+  type InlayDoc = { dir: string; rect: [number, number, number, number] };
+  const docs = doc as { inlay?: InlayDoc; inlay_village?: InlayDoc };
+  const ind = q.get('inlay') === 'village' && docs.inlay_village ? docs.inlay_village : docs.inlay;
   let inlay: Inlay | undefined;
   if (ind && q.get('inlay') !== '0') {
-    const f = await loadGrid(`${dir}/${ind.dir}`, q, null);
+    // the town's ground before its streets were levelled (`?streets=0`: the survey with the water stair's carve alone),
+    // or before its houses were seated (`?seat=0`: the streets levelled, the houses' ground as the survey has it)
+    // (pipeline/island_high_places_fabric.py writes both beside heights.bin; the island's own inlay has neither)
+    const before = q.get('streets') === '0' ? 'heights-plain.bin' : q.get('seat') === '0' ? 'heights-streets.bin' : 'heights.bin';
+    const f = await loadGrid(`${dir}/${ind.dir}`, q, null, before);
     const [x0, z0, x1, z1] = ind.rect;
     const weight = (x: number, z: number) => {
       const d = Math.min(x - x0, x1 - x, z - z0, z1 - z);
@@ -413,23 +436,42 @@ export async function loadCut(name: CutName, q = new URLSearchParams(location.se
     const y = new Float32Array(gw * gh);
     for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) y[j * gw + i] = all[j * INLAY_STEP * f.w + i * INLAY_STEP];
     const banks = banksOn(q) && INLAY_STEP === 2 && (f.w - 1) % 2 === 0 && (f.h - 1) % 2 === 0;
-    const fine = banks ? fineTopology(f.w, f.h, all) : null;
+    // (THE TOWN'S OWN DETAIL, November 7: the whole town inlaid at 1 m drew the mountain's rough wall round it at 1 m too,
+    // 7.8 M triangles at the opening against main's 5.0 M, and as many at tier 3. A 2 m quad is refined to its 1 m samples
+    // only in the town's fabric (the light texture's blue: within reach of a house or a street, its banks and walls),
+    // where the seats' steps, the levelled streets and the houses' terraces are; the mountain keeps its 2 m quads.
+    // `?refine=all` refines everywhere, as before.)
+    const lightPx = (f.light.image as { data?: Uint8Array }).data;
+    const fabricAt = lightPx && q.get('refine') !== 'all'
+      ? (qi: number, qj: number) => {
+          for (let b = 0; b <= 2; b++) for (let a = 0; a <= 2; a++) if (lightPx[((qj * 2 + b) * f.w + qi * 2 + a) * 4 + 2] > 0) return true;
+          return false;
+        }
+      : undefined;
+    const fine = banks ? fineTopology(f.w, f.h, all, REFINE_M, fabricAt) : null;
     const sx = (f.w - 1) / f.W, sz = (f.h - 1) / f.D;
     const at = fine
       ? (x: number, z: number) => fine.at((x - x0) * sx, (z - z0) * sz)
       : drawnSurface(gw, gh, x0, z0, f.W, f.D, (i, j) => y[j * gw + i]);
     // the surface texture: the drawn heights and the streets' signed distance (roads.png: 128 on the edge, 25 a metre)
     let surface: THREE.DataTexture | null = null;
+    let paving = false;
     if (fine) {
-      const roadsBaked = (f.doc as { layers?: Record<string, string> }).layers?.['roads.png'];
-      const roads = roadsBaked ? await pixels(`${dir}/${ind.dir}/roads.png`).catch(() => null) : null;
+      const layers = (f.doc as { layers?: Record<string, string> }).layers;
+      const [roads, mat] = await Promise.all([
+        layers?.['roads.png'] ? pixels(`${dir}/${ind.dir}/roads.png`).catch(() => null) : null,
+        layers?.['material.png'] && materialOn(q) ? pixels(`${dir}/${ind.dir}/material.png`).catch(() => null) : null,
+      ]);
+      paving = !!mat;
       const px = new Uint16Array(f.w * f.h * 4);
       const half = THREE.DataUtils.toHalfFloat;
+      const kinds = PAVING_KIND.map((k) => half(k));
+      const h1 = half(1);
       for (let o = 0; o < f.w * f.h; o++) {
         px[o * 4] = half(all[o]);
         px[o * 4 + 1] = half(roads ? (roads.data[o * 4] - 128) / 25 : 99);
-        px[o * 4 + 2] = 0;
-        px[o * 4 + 3] = half(1);
+        px[o * 4 + 2] = mat ? kinds[Math.min(mat.data[o * 4], 8)] : 0;
+        px[o * 4 + 3] = mat ? half((mat.data[o * 4 + 1] - 128) / 25) : h1;
       }
       surface = new THREE.DataTexture(px, f.w, f.h, THREE.RGBAFormat, THREE.HalfFloatType);
       surface.colorSpace = THREE.NoColorSpace;
@@ -438,12 +480,14 @@ export async function loadCut(name: CutName, q = new URLSearchParams(location.se
       surface.needsUpdate = true;
     }
     inlay = {
-      rect: ind.rect, w: f.w, h: f.h, W: f.W, D: f.D, cell: f.doc.cell_m[0],
+      rect: ind.rect, dir: `${dir}/${ind.dir}`, heights: before, w: f.w, h: f.h, W: f.W, D: f.D, cell: f.doc.cell_m[0],
       ground: f.ground, canopy: f.canopy, depth: f.depth, cover: f.cover, light: f.light, crown: f.crown,
       weight,
       fineAt: (x, z) => f.bilinear(x - x0, z - z0),
       drawn: { gw, gh, y, at, fine },
       surface,
+      paving,
+      layers: Object.keys((f.doc as { layers?: Record<string, string> }).layers ?? {}),
     };
   }
   const heightAt = (x: number, z: number) => {

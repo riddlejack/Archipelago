@@ -17,6 +17,11 @@ import { srgb, type Env } from './light';
 
 const STOREY = 2.85;
 const BAY = 2.9;
+/** DOORS AND SILLS (November 7, his E7: the houses have no doors): on a rendered wall's ground floor about one bay in
+ *  five is a door instead of a window, drawn only where the ground just outside meets the house's floor (the seats'
+ *  aprons, its street side), so a house shows one or two and no door opens onto a bank or into the air; each window
+ *  has a stone sill under it and its reveal's shadow inside the frame's head. `?doors=0`: none, as before. */
+const DOORS = typeof location === 'undefined' || new URLSearchParams(location.search).get('doors') !== '0';
 
 /** 0 for t < a, rising straight to 1 at b, 1 to the period's end (t = u mod period, 0 <= a < b <= period),
  *  box-filtered over the pixel's footprint of u: exactly, by the integral of the ramp train, as filteredPulsePeriodic
@@ -71,6 +76,8 @@ export function townMaterial(env: Env, side: THREE.Side = THREE.DoubleSide, grou
   // metres along it) stays 0.12 m or more under the window's lowest drawn edge, the whole window or none of it; and
   // the damp at the wall's foot follows the ground line, not the foot.
   let damp: TslNode = v;
+  // (DOORS: where a door may stand, from the ground at its bay: 1 where the ground meets the floor, 0 where not or unknown)
+  let doorGround: TslNode = float(0);
   if (ground) {
     const P = positionWorld;
     const g = (xz: TslNode) => texture(ground.tex, xz.sub(vec2(ground.x0, ground.z0)).div(vec2(ground.W, ground.D))).r;
@@ -88,6 +95,11 @@ export function townMaterial(env: Env, side: THREE.Side = THREE.DoubleSide, grou
     const clear = mix(float(1), step(0.12, foot.sub(reach)), inside);
     tall = tall.mul(clear);
     damp = mix(v, max(min(v, P.y.sub(g(P.xz))), float(0)), inside);
+    // (the floor is 0.5 m up the wall, town.ts THE SEATS: a door where the ground at its bay lies within 0.3 m over the
+    // threshold and 0.5 m under it, the lowest of the bay's three samples too, so a door never opens onto a slope)
+    const lowest = min(min(g(mid), g(mid.add(tN.mul(0.62)))), g(mid.sub(tN.mul(0.62))));
+    const sill0 = base.add(0.5);
+    doorGround = inside.mul(step(reach, sill0.add(0.3))).mul(step(sill0.sub(0.5), lowest));
   }
   const upper = filteredStep(STOREY + 0.25, v).mul(habit.x);
   const glassBox = across(-0.46, 0.46).mul(up(-0.62, 0.62)).mul(tall);
@@ -95,7 +107,28 @@ export function townMaterial(env: Env, side: THREE.Side = THREE.DoubleSide, grou
   const barU = across(-0.035, 0.035), barV = up(0.085, 0.155);
   const bars = barU.add(barV).sub(barU.mul(barV));
   const hasShutters = step(0.35, fract(tint.x.mul(91.7))); // by the house: the same at every vertex of it
-  const shutterBox = across(-1.08, -0.58).add(across(0.58, 1.08)).mul(up(-0.68, 0.68)).mul(tall).mul(hasShutters).mul(float(1).sub(upper));
+  let shutterBox: TslNode = across(-1.08, -0.58).add(across(0.58, 1.08)).mul(up(-0.68, 0.68)).mul(tall).mul(hasShutters).mul(float(1).sub(upper));
+  // DOORS: the bay's own pick (about one in five, by the bay and the house), on the ground floor, where the ground lets it
+  let doorBox: TslNode = float(0), doorLeaf: TslNode = float(0), sillBox: TslNode = float(0), headBox: TslNode = float(0);
+  let glass: TslNode = glassBox, frame: TslNode = frameBox;
+  if (DOORS) {
+    const bayId = floor(u.div(BAY));
+    const pick = step(fract(bayId.mul(0.6180339).add(fract(tint.x.mul(53.1).add(tint.z.mul(17.3))))), 0.2);
+    const ground0 = float(1).sub(filteredStep(STOREY + 0.2, v));
+    const isDoor = pick.mul(doorGround).mul(ground0).mul(cellContrast(fu.div(BAY)));
+    const dUp = filteredStep(0.5, v).sub(filteredStep(2.62, v));
+    const leafUp = filteredStep(0.52, v).sub(filteredStep(2.5, v));
+    doorBox = across(-0.62, 0.62).mul(dUp).mul(isDoor);
+    doorLeaf = across(-0.5, 0.5).mul(leafUp).mul(isDoor);
+    // (no window, shutters or sill in a door's bay on the ground floor)
+    const notDoor = float(1).sub(isDoor.mul(ground0));
+    glass = glassBox.mul(notDoor);
+    frame = frameBox.mul(notDoor);
+    shutterBox = shutterBox.mul(notDoor);
+    // a stone sill under each window, a little wider than its frame; the reveal's shadow under the frame's head
+    sillBox = across(-0.64, 0.64).mul(up(-0.84, -0.72)).mul(tall).mul(notDoor);
+    headBox = across(-0.46, 0.46).mul(up(0.5, 0.62)).mul(tall).mul(notDoor);
+  }
   // the glass darkens toward its foot; the gradient is read within one storey, so it greys to its middle when the
   // storeys are under a pixel (the storey's own coordinate jumps at each floor)
   const inPane = fract(v.div(STOREY)).mul(STOREY).sub(cV);
@@ -118,10 +151,17 @@ export function townMaterial(env: Env, side: THREE.Side = THREE.DoubleSide, grou
   // the wall, then what covers it: each by the share of the pixel it covers (the glass lies inside its frame, the
   // shutters beside it)
   let wall: TslNode = mix(render, boards(timber), upper);
-  wall = wall.mul(float(1).sub(frameBox).sub(shutterBox))
+  wall = wall.mul(float(1).sub(frame).sub(shutterBox).sub(sillBox).sub(doorBox))
     .add(shutter.mul(shutterBox))
-    .add(vec3(0.78, 0.77, 0.73).mul(frameBox.sub(glassBox)))
-    .add(pane.mul(glassBox));
+    .add(vec3(0.78, 0.77, 0.73).mul(frame.sub(glass)))
+    .add(pane.mul(glass).mul(float(1).sub(headBox.mul(0.55))))
+    .add(srgb(0xb9b4a8).mul(sillBox));
+  if (DOORS) {
+    // the door: its stone surround, a timber leaf in two upright panels a little darker at their edges
+    const panel = mix(0.78, 1.0, filteredPulsePeriodic(0.08, 0.42, u.sub(BAY / 2 - 0.5), 0.5));
+    const leaf = mix(srgb(0x4b3424), srgb(0x6a4a30), habit.z).mul(panel).mul(mix(0.85, 1.0, filteredStep(0.62, v)));
+    wall = wall.add(srgb(0xa9a397).mul(doorBox.sub(doorLeaf))).add(leaf.mul(doorLeaf));
+  }
   // a gallery along each upper floor: a rail of turned balusters under a dark hand-rail, the floor's edge below it
   const railOn = filteredStep(STOREY + 0.2, v).mul(habit.y);
   const solid = filteredPulsePeriodic(0, 0.12, v, STOREY).add(filteredPulsePeriodic(0.9, 1.02, v, STOREY));

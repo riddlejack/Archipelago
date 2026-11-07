@@ -50,13 +50,25 @@ async function load(name: string, cut: Cut, opts: TownOptions): Promise<THREE.Bu
   const e = [ex - ox, ez - oz], n = [nx - ox, nz - oz];
   const c = new THREE.Color();
   let o = 0;
+  // the collision check's split of this one mesh into its houses (tools/page-checks/collide.mjs: geometry.userData.pieces,
+  // vertex ranges of this non-indexed geometry; floor the house's lowest storey, metres world y)
+  const pieces: { id: string; name: string; start: number; count: number; floor: number }[] = [];
   // THE BANKS (cut.ts): a house's storeys are counted from its floor, the ground along its walls where it is lowest
   // (their lowest fifth), not from its wall's foot under the one lowest point (a corner over a lane below, the lake's
   // edge): on a slope the windows were counted from a metre or more under the ground along the rest of the downhill
   // wall. The wall's foot stays where it is, so it still reaches the lowest ground; nothing changes on level ground.
-  const floorAt = cut.inlay?.surface ? (bi: number, first: number, count: number) => {
+  // THE SEATS (November 7, his E1: "the houses are like sunk into the ground"): inside the town's inlay the ground round
+  // each house is seated on its floor by the bake (pipeline/island_high_places_seat.py), which writes the floor it used
+  // (seats.json); the storeys are counted from that floor. (Not under `?seat=0`, where the ground is as the streets left
+  // it, nor in an inlay without the file: the floor is read off the drawn ground as before.)
+  const seats = cut.inlay && cut.inlay.heights === 'heights.bin' && cut.inlay.layers.includes('seats.json')
+    ? await fetch(`${cut.inlay.dir}/seats.json`).then((r) => (r.ok ? r.json() : null)).then((d) => (d?.floors ?? null) as Record<string, number> | null).catch(() => null)
+    : null;
+  const floorAt = cut.inlay?.surface ? (bi: number, first: number, count: number, osm: number) => {
     let zmin = Infinity;
     for (let k = 0; k < count; k++) zmin = Math.min(zmin, P[I[first + k] * 3 + 2]);
+    const seated = seats?.[String(osm)];
+    if (seated !== undefined) return Math.min(4, Math.max(0, seated - (zmin + 0.5)));
     const gs: number[] = [];
     for (let t = 0; t < count; t += 3) {
       const vs = [I[first + t], I[first + t + 1], I[first + t + 2]];
@@ -78,7 +90,32 @@ async function load(name: string, cut: Cut, opts: TownOptions): Promise<THREE.Bu
   } : null;
   for (const b of doc.buildings) {
     if (!inside[b.i]) continue;
-    const lift = floorAt ? floorAt(b.i, b.first_index, b.index_count) : 0;
+    const lift = floorAt ? floorAt(b.i, b.first_index, b.index_count, b.osm) : 0;
+    let zmin = Infinity;
+    for (let k = 0; k < b.index_count; k++) zmin = Math.min(zmin, P[I[b.first_index + k] * 3 + 2]);
+    // (THE SEATS: every wing's walls reach down to 0.5 m under the seated floor, as the lowest wing's do; a wing standing
+    // higher up the slope had its foot over the apron cut to the floor. A wall's bottom corner is the lowest of the
+    // wall vertices at its place with a higher one over it; it goes down, its texture's v with it)
+    const seatedAt = seats?.[String(b.osm)];
+    const footTo = seatedAt !== undefined ? seatedAt - 0.5 : -Infinity;
+    const lowAt = new Map<string, [number, number]>();
+    if (seatedAt !== undefined) {
+      for (let k = 0; k < b.index_count; k++) {
+        const v = I[b.first_index + k];
+        if (![0, 1, 4].includes(PT[v])) continue;
+        const key = `${P[v * 3].toFixed(2)},${P[v * 3 + 1].toFixed(2)}`;
+        const m = lowAt.get(key), z = P[v * 3 + 2];
+        lowAt.set(key, m ? [Math.min(m[0], z), Math.max(m[1], z)] : [z, z]);
+      }
+    }
+    const sink = (v: number) => {
+      if (seatedAt === undefined || ![0, 1, 4].includes(PT[v])) return 0;
+      const z = P[v * 3 + 2];
+      if (z <= footTo) return 0;
+      const m = lowAt.get(`${P[v * 3].toFixed(2)},${P[v * 3 + 1].toFixed(2)}`);
+      return m && z <= m[0] + 0.01 && m[1] - m[0] > 0.5 ? z - footTo : 0;
+    };
+    pieces.push({ id: `osm${b.osm}`, name: `${name} ${b.i}: osm ${b.osm}${b.building && b.building !== 'yes' ? ' ' + b.building : ''}`, start: o, count: b.index_count, floor: zmin + 0.5 + lift });
     const wall = new THREE.Color(WALLS[Math.floor(rnd(b.seed, 1) * WALLS.length)]);
     const roof = new THREE.Color(ROOFS[Math.floor(rnd(b.seed, 2) * ROOFS.length)]);
     const wood = new THREE.Color(TIMBER[Math.floor(rnd(b.seed, 3) * TIMBER.length)]);
@@ -95,7 +132,8 @@ async function load(name: string, cut: Cut, opts: TownOptions): Promise<THREE.Bu
     const h0 = !bare && big && rnd(b.seed, 6) < 0.34 ? 1 : 0, h1 = !bare && big && rnd(b.seed, 7) < 0.38 ? 1 : 0, h2 = rnd(b.seed, 8);
     for (let k = 0; k < b.index_count; k++, o++) {
       const v = I[b.first_index + k];
-      const px = P[v * 3], py = P[v * 3 + 1], pz = P[v * 3 + 2];
+      const dz = sink(v);
+      const px = P[v * 3], py = P[v * 3 + 1], pz = P[v * 3 + 2] - dz;
       pos[o * 3] = ox + px * e[0] + py * n[0];
       pos[o * 3 + 1] = pz;
       pos[o * 3 + 2] = oz + px * e[1] + py * n[1];
@@ -103,7 +141,7 @@ async function load(name: string, cut: Cut, opts: TownOptions): Promise<THREE.Bu
       nor[o * 3 + 1] = N[v * 3 + 2];
       nor[o * 3 + 2] = N[v * 3] * e[1] + N[v * 3 + 1] * n[1];
       uv[o * 2] = UV[v * 2];
-      uv[o * 2 + 1] = UV[v * 2 + 1] - (PT[v] === 0 || PT[v] === 1 || PT[v] === 4 ? lift : 0);
+      uv[o * 2 + 1] = UV[v * 2 + 1] - (PT[v] === 0 || PT[v] === 1 || PT[v] === 4 ? lift : 0) - dz;
       let p = PT[v];
       if (p === 1 && !boarded) p = 6;
       if (p === 0 && bare) p = 6; // its windows are built (lakefront.ts), not painted
@@ -122,6 +160,7 @@ async function load(name: string, cut: Cut, opts: TownOptions): Promise<THREE.Bu
   g.setAttribute('tint', new THREE.BufferAttribute(tint, 3));
   g.setAttribute('habit', new THREE.BufferAttribute(habit, 3));
   g.computeBoundingSphere();
+  g.userData.pieces = pieces;
   return g;
 }
 

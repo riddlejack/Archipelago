@@ -160,7 +160,9 @@ export async function createSummit(cut: Cut, env: Env, q: URLSearchParams): Prom
     face([[a0, c1, eave], [a1, c1, eave], [ma, c1, ridge]], WALL, white, under);
   }
   // the terrace on its stone wall to the south-east, paved, a rail round it, four umbrellas furled for the night
-  const T = { a0: 6, a1: 26, c0: 15.5, c1: 20.5, top: 344.6 };
+  // (its paving 10 cm over the house's seated floor, pipeline/island_high_places_seat.py HAND: 345.3 since the proxy's walk
+  // of 06:00, 344.6 before)
+  const T = { a0: 6, a1: 26, c0: 15.5, c1: 20.5, top: 345.3 };
   {
     const ring: M2[] = [[T.a0, 11.7], [T.a0, T.c1], [T.a1, T.c1], [T.a1, T.c0]];
     const mid: [number, number, number] = [(T.a0 + T.a1) / 2, (T.c0 + T.c1) / 2, T.top - 2];
@@ -190,6 +192,7 @@ export async function createSummit(cut: Cut, env: Env, q: URLSearchParams): Prom
   }
   const tower = new THREE.Mesh(b.geometry(), townMaterial(env));
   tower.name = 'Rudolfsturm';
+  tower.userData.seat = { name: 'Rudolfsturm' }; // the collision check (tools/page-checks/collide.mjs)
   group.add(tower);
 
   // ---- the steelwork: the skywalk and the Panoramabrücke
@@ -296,6 +299,7 @@ export async function createSummit(cut: Cut, env: Env, q: URLSearchParams): Prom
   const steps = summitGroundOn(q) ? buildSteps(cut, kit) : { treads: 0, posts: 0 };
   const steelMesh = new THREE.Mesh(kit.geometry(), steelMaterial(env));
   steelMesh.name = 'skywalk and Panoramabrücke';
+  steelMesh.userData.seat = { name: 'skywalk and Panoramabrücke', float: true }; // (cantilevered: a gap under it is built)
   group.add(steelMesh);
   const mesh = new THREE.Mesh(infill.geometry(), meshInfillMaterial(env));
   mesh.name = 'skywalk wire mesh';

@@ -6,6 +6,13 @@
 // edge as the survey has it, where the ground falls more than 1.6 m within 1.5 m of it, open at the stair's head and
 // beside the houses below the lane); its heights are the ground as drawn. Town fabric, as the stair.
 // `?rail=0` leaves it out; `?banks=0` (cut.ts) too.
+//
+// THE LANES (November 7, his night review E2: "You literally cannot walk between these houses"): the levelling makes
+// every lane level across and stands a wall where the ground beside it differs (pipeline/island_high_places_streets.py);
+// the same kerb and railing along every lane's edge whose ground falls more than 1.6 m within 1.5 m of it
+// (pipeline/island_high_places_lane_stairs.py, bowl-village/inlay/lane-rails.json: none beside a house, over the lake
+// or by his spot; the stairs' own rails are lane-stairs.ts's). `?lanerails=0` leaves those out (Gosaumühlstraße's as
+// before).
 import * as THREE from 'three/webgpu';
 import { col, Kit, type M3 } from './boathouses-kit';
 import { edgeMaterial, PART } from './boathouses-material';
@@ -16,11 +23,20 @@ import type { Env } from './light';
  *  the bars between them this far apart, the rails' and the bars' thickness */
 const KERB_W = 0.26, KERB_UP = 0.14, RAIL_H = 1.0, POST_EVERY = 1.9, BAR_EVERY = 0.13, RAIL_T = 0.045, BAR_R = 0.009;
 
+export const laneRailsOn = (q: URLSearchParams) => q.get('lanerails') !== '0';
+
 export async function createLaneRail(cut: Cut, env: Env, q: URLSearchParams): Promise<{ object: THREE.Object3D } | null> {
-  if (q.get('rail') === '0' || !banksOn(q) || cut.name !== 'bowl-village' || !cut.inlay) return null;
-  const res = await fetch(`${BASE}/bowl-village/inlay/rails.json`).catch(() => null);
-  if (!res?.ok) return null;
-  const doc = (await res.json()) as { runs: M3[][] };
+  if (!banksOn(q) || cut.name !== 'bowl-village' || !cut.inlay) return null;
+  const load = async (file: string) => {
+    const res = await fetch(`${BASE}/bowl-village/inlay/${file}`).catch(() => null);
+    return res?.ok ? ((await res.json()) as { runs: M3[][] }) : null;
+  };
+  // (Gosaumühlstraße's first, as before; every other lane's after it: `?streets=0` has no levelled lanes for them)
+  const docs = await Promise.all([
+    q.get('rail') === '0' ? null : load('rails.json'),
+    laneRailsOn(q) && q.get('streets') !== '0' && !q.get('inlay') ? load('lane-rails.json') : null,
+  ]);
+  if (!docs[0] && !docs[1]) return null;
   const k = new Kit(cut);
   k.habit = [0.45, 99, 0.37];
   const concrete = col(0xaaa79f), steel = col(0x8a9294);
@@ -28,8 +44,15 @@ export async function createLaneRail(cut: Cut, env: Env, q: URLSearchParams): Pr
     const [x, z] = cut.fromMap(e, n);
     return cut.drawnAt(x, z);
   };
-  for (const run of doc.runs) {
-    if (run.length < 2) continue;
+  // (each run one structure for the collision check, tools/page-checks/collide.mjs: its kerb, posts, rails and bars)
+  const pieces: { id: string; name: string; start: number; count: number }[] = [];
+  for (const [ri, run] of docs.flatMap((d, di) => (d?.runs ?? []).map((r) => [di, r] as const)).entries()) {
+    if (run[1].length < 2) continue;
+    const v0 = k.b.pos.length / 3;
+    railRun(run[1]);
+    pieces.push({ id: `rail${ri}`, name: `${run[0] ? 'lane' : 'Gosaumühlstraße'} railing ${ri}`, start: v0, count: k.b.pos.length / 3 - v0 });
+  }
+  function railRun(run: M3[]) {
     // the lane's side of the line, and the lane's level just inside it (smoothed along the run)
     const P = run.map((p) => [p[0], p[1]] as [number, number]);
     const tangent = (i: number) => {
@@ -106,7 +129,9 @@ export async function createLaneRail(cut: Cut, env: Env, q: URLSearchParams): Pr
     }
   }
   if (!k.triangles) return null;
-  const mesh = new THREE.Mesh(k.b.geometry(), edgeMaterial(env));
+  const geo = k.b.geometry();
+  geo.userData.pieces = pieces;
+  const mesh = new THREE.Mesh(geo, edgeMaterial(env));
   mesh.name = 'lane railing';
   mesh.castShadow = true;
   mesh.receiveShadow = true;

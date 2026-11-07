@@ -21,6 +21,7 @@ Water is 0. The file is written beside the inlay's own (bowl-village/inlay/fabri
 import argparse
 import json
 import math
+from types import SimpleNamespace
 from pathlib import Path
 
 import cv2
@@ -29,6 +30,8 @@ import numpy as np
 from . import island_high_places as hp
 from . import island_high_places_ortho as ortho
 from . import island_high_places_stair as stair
+from . import island_high_places_streets as streets
+from . import island_high_places_seat as seat
 
 #: metres from a building's footprint or a street's centreline that are wholly the town's fabric
 FABRIC_M = 12.0
@@ -50,6 +53,12 @@ FACE_SPAN_M = 30.0
 #: a narrow steep bank more than this far under the wall's top is the bank's own planting, not masonry: a retaining
 #: wall holds a terrace a few metres; the 8-9 m bank below Gosaumühlstraße is bushes and ivy (0428-002)
 WALL_TALL_M = 3.0
+#: the town's broad steep zones (not green on the photograph) are written at most this much of a wall's face: ground.ts
+#: draws masonry only over 0.35 (a garden bank under), so a whole steep hillside is not clad in stone
+BROAD_WALL = 0.3
+#: steep or rock-ruled ground within this many metres of a house is its garden or bank, never the mountain's bare rock
+#: (eased out over 5 m more; 0: the photograph's green alone decides, as before)
+HOUSE_GARDEN_M = 10.0
 #: street widths (metres) by OSM class, for the raster
 WIDTH = {"primary": 7, "secondary": 6, "tertiary": 6, "residential": 5, "unclassified": 5, "service": 4,
          "living_street": 4, "pedestrian": 4, "footway": 2.5, "path": 2, "steps": 2, "track": 3, "cycleway": 2.5}
@@ -91,6 +100,8 @@ def bake(public: Path, log=print):
     built = np.zeros((h, w), np.uint8)
     street = np.zeros((h, w), np.uint8)
     ways = []   # (pixel polyline, width in metres, name): the streets at their own widths, for roads.png and the rail
+    osm_ways = []    # (OSM element, pixel polyline): every highway in reach, tunnels and areas too (streets.grade)
+    houses = []      # (OSM element, pixel polygon): every building in reach (seat.seat)
     for el in hp.load_osm():
         if el.get("type") != "way" or not el.get("geometry"):
             continue
@@ -102,8 +113,11 @@ def bake(public: Path, log=print):
         q = np.round(p * (1 << sub)).astype(np.int32)[None]
         if "building" in t and len(p) >= 4:
             cv2.fillPoly(built, q, 255, shift=sub)
+            houses.append((el, p))
         elif t.get("highway") in WIDTH and t.get("tunnel") not in ("yes", "building_passage"):
             cv2.polylines(street, q, False, 255, max(1, int(round(WIDTH[t["highway"]] / cell))), shift=sub)
+        if "highway" in t and "building" not in t:
+            osm_ways.append((el, p))
         if "highway" in t and "building" not in t and t.get("tunnel") not in ("yes", "building_passage") and t.get("area") != "yes":
             try:
                 wm = float(str(t.get("width", "")).replace(",", ".").split()[0])
@@ -121,7 +135,11 @@ def bake(public: Path, log=print):
     def built_at(e, n):
         r, c = int(round((e - e0) / cell)), int(round((n - n0) / cell))
         return bool(0 <= r < h and 0 <= c < w and built[r, c])
-    sdoc = stair.design(ground_at, built_at, log)
+    # (his stair as he approved it, November 6: pinned, so a bake of a wider inlay, whose survey heights round a few
+    # millimetres differently, cannot move a corner of it and the railing's end post off its carve; the design runs
+    # only when the pinned file is gone)
+    pinned = Path(__file__).with_name("island_high_places_stair.pinned.json")
+    sdoc = json.loads(pinned.read_text()) if pinned.exists() else stair.design(ground_at, built_at, log)
     carved = ground.copy()
     for e, n, y, half in stair.footprint(sdoc):
         rr = int(math.ceil(half / cell)) + 1
@@ -146,9 +164,24 @@ def bake(public: Path, log=print):
     log(f"stair: carved {(carved < ground - 0.01).sum()} m2, deepest {np.max(ground - carved):.2f} m")
     (d / "stair.json").write_text(json.dumps(sdoc, indent=1) + "\n")
     survey = ground   # (uncarved: the streets' surface and the rail are read from the survey's own ground)
+    # THE STREETS AND THE SEATS (November 7, his night review E1-E5: the houses "sunk into the ground", no streets
+    # between them): the streets levelled first (island_high_places_streets.py), then every house's ground seated on
+    # its floor round it (island_high_places_seat.py), each from the carved survey on every run. The ground before
+    # each goes beside heights.bin for the island's switches (cut.ts: `?streets=0` heights-plain.bin, the stair's carve
+    # alone; `?seat=0` heights-streets.bin, the streets without the seats).
+    plain = carved
+    shape = SimpleNamespace(ground=carved, survey=survey, built=built, cell=cell, e0=e0, n0=n0, w=w, h=h, d=d,
+                            meta=meta, ways=osm_ways, houses=houses, stair=sdoc, log=log)
+    st = streets.grade(shape)
+    graded = st.get("ground", carved)
+    shape.ground = graded
+    carved, seat_wall = seat.seat(shape, st)
     ground = carved
-    enc = np.clip(np.round((ground - meta["min_m"]) / (meta["max_m"] - meta["min_m"]) * 65535), 0, 65535).astype("<u2")
-    enc.tofile(d / "heights.bin")
+    def enc(g):
+        return np.clip(np.round((g - meta["min_m"]) / (meta["max_m"] - meta["min_m"]) * 65535), 0, 65535).astype("<u2")
+    enc(ground).tofile(d / "heights.bin")
+    enc(plain).tofile(d / "heights-plain.bin")
+    enc(graded).tofile(d / "heights-streets.bin")
     water = ground < 0.05
     # a street is the town's only among its houses (the forest's tracks and the zigzag paths up the wall are not)
     near = cv2.distanceTransform((built == 0).astype(np.uint8), cv2.DIST_L2, 5) * cell < STREET_NEAR_M
@@ -182,13 +215,20 @@ def bake(public: Path, log=print):
     face_town = face * ~tall                                                # the town's: masonry, or a bank where green
     face_mtn = cv2.GaussianBlur(cv2.dilate(face_mtn.astype(np.float32), np.ones((3, 3), np.uint8)), (0, 0), 1.5)
     face_town = cv2.GaussianBlur(cv2.dilate(face_town.astype(np.float32), np.ones((3, 3), np.uint8)), (0, 0), 1.0)
+    # (GARDENS BY THE HOUSES, November 7, the proxy's third walk, his E5: blue-grey rubble on the slopes beside the house
+    # left of Maria am Berg and right of the church: within HOUSE_GARDEN_M of a house the steep ground is its garden or
+    # bank whatever the steep zone it belongs to and whatever the photograph's colour under the trees' shade; the
+    # mountain's bare face and the rock rule hold only farther out. 0: as before)
+    dh = cv2.distanceTransform((built == 0).astype(np.uint8), cv2.DIST_L2, 5) * cell
+    by_house = np.clip(1 - (dh - HOUSE_GARDEN_M) / 5.0, 0, 1) if HOUSE_GARDEN_M > 0 else np.zeros_like(dh)
+    face_mtn = face_mtn * (1 - by_house)
     fabric = fabric * (1 - np.clip(face_mtn * 1.5, 0, 1) * (1 - green))
     # outside the fabric too: where the rock rule would stand (cover R, or steep with no surveyed canopy) and the
     # photograph is green, the ground is a bank (grass, scrub), not the cliff's bare skin
     cov = cv2.imread(str(d / "cover.png"), cv2.IMREAD_COLOR)[..., 2].astype(np.float64) / 255
     can = cv2.imread(str(d / "canopy.png"), cv2.IMREAD_GRAYSCALE).astype(np.float64) * 0.25
     ruled = np.maximum(np.clip((cov - 0.25) / 0.45, 0, 1), (slope > 38) * (can < 2.0))
-    planted = cv2.GaussianBlur((ruled * np.clip((green - 0.35) / 0.3, 0, 1)).astype(np.float32), (0, 0), 1.5)
+    planted = cv2.GaussianBlur((ruled * np.maximum(np.clip((green - 0.35) / 0.3, 0, 1), by_house)).astype(np.float32), (0, 0), 1.5)
     town_fab = fabric                                                       # masonry only in the town's own fabric
     fabric = np.maximum(fabric, planted * (1 - face_mtn * (1 - green)))
     # a wall's face: steep and narrow, in the fabric, not under a roof (the house's own walls stand there), and no
@@ -197,7 +237,10 @@ def bake(public: Path, log=print):
     # orthophoto cannot see it, its 3-4 m lie under the road's edge from above)
     top = cv2.dilate(ground.astype(np.float32), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
     deep = np.clip((top - ground - WALL_TALL_M) / 1.5, 0, 1)
-    wall = np.clip((slope - WALL_DEG) / 8.0, 0, 1) * np.clip(town_fab * 2 - 1, 0, 1) * (built == 0) * (1 - deep)
+    # (THE TERRACES' WALLS, November 7, the proxy's second walk: "whole hillsides between houses clad in wall": a wall
+    # is narrow, so steep ground in a broad steep zone is not one; and the broad zones below are written at BROAD_WALL
+    # at most, which ground.ts draws as a garden bank and `?wallface=old` faintly as before)
+    wall = np.clip((slope - WALL_DEG) / 8.0, 0, 1) * np.clip(town_fab * 2 - 1, 0, 1) * (built == 0) * (1 - deep) * (1 - face)
     # (and none at the top of a bank taller than BANK_TALL_M: it is planted from the lane to its foot)
     bot = -cv2.dilate(-ground.astype(np.float32), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
     tallbank = np.clip((top - bot - BANK_TALL_M) / 1.5, 0, 1)
@@ -206,14 +249,20 @@ def bake(public: Path, log=print):
     log(f"banks: {walled - (wall > 0.5).sum():.0f} of {walled:.0f} m2 of narrow wall face at the top of a bank taller "
         f"than {BANK_TALL_M:.0f} m planted instead")
     # and the town's broad steep zones where the photograph is not green, whole: masonry (Maria am Berg's terrace)
-    wall = np.maximum(wall, face_town * np.clip(town_fab * 2 - 1, 0, 1) * (built == 0) * (1 - green))
+    wall = np.maximum(wall, BROAD_WALL * face_town * np.clip(town_fab * 2 - 1, 0, 1) * (built == 0) * (1 - green))
+    # (and the steps the streets and the seats made: a retaining wall's face, wherever they stand)
+    narrow_m2 = int((wall > 0.5).sum() * cell * cell)
+    wall = np.maximum(wall, seat_wall * (built == 0))
+    log(f"walls: {narrow_m2} m2 from the steep narrow rule and the broad zones, {int((seat_wall * (built == 0) > 0.5).sum() * cell * cell)} m2 "
+        f"of the seats' and streets' steps, {int((wall > 0.5).sum() * cell * cell)} m2 together")
     wall = cv2.GaussianBlur(wall.astype(np.float32), (0, 0), 0.7)
     code = np.where(wall > 0.02, 128 + wall * 127, fabric * 128)
     code[water] = 0
     out = np.clip(np.round(code), 0, 255).astype(np.uint8)
     cv2.imwrite(str(d / "fabric.png"), out)
     # the streets' crisp edges, and the railing over the bank along Gosaumühlstraße
-    sdf, road4, ground4 = _roads(survey, ways, cell, log)
+    # (on the survey as before, but where the streets and the seats moved it: the stair's carve stays out of the rail's reading)
+    sdf, road4, ground4 = _roads(np.where(np.abs(ground - plain) > 1e-6, ground, survey), ways, cell, log)
     cv2.imwrite(str(d / "roads.png"), np.clip(np.round(128 + sdf * ROAD_SCALE), 0, 255).astype(np.uint8))
     meta.setdefault("layers", {})["roads.png"] = (
         "8-bit grey, same grid (pipeline/island_high_places_fabric.py): the signed distance to the nearest street's "
@@ -225,6 +274,9 @@ def bake(public: Path, log=print):
                     "not surveyed); do not edit by hand.",
         "street": RAIL_STREET, "says": "runs of [east, north, y]: the lane's lake-side edge where the ground falls "
         f"more than {RAIL_DROP_M} m within 1.5 m of it", "runs": rails}, indent=1) + "\n")
+    meta.setdefault("layers", {})["seats.json"] = (
+        "each house's floor, OSM id -> metres over the lake (pipeline/island_high_places_seat.py): town.ts counts its "
+        "storeys from it")
     meta.setdefault("layers", {})["fabric.png"] = (
         "8-bit grey, same grid (pipeline/island_high_places_fabric.py): 0 the mountain's ground; 1-128 the town's "
         f"fabric (within {FABRIC_M:.0f} m of a building or street, fading over {FADE_M:.0f} m): steep ground is a garden bank, "
