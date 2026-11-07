@@ -307,7 +307,7 @@ export function capeSurface(o: CapeOptions) {
           const g = p.xz.div(CELL), gi = floor(g), gf = fract(g);
           /** a hash of a cell to two numbers 0..1 (Hoskins' without sine, the cell kept small) */
           const hash2 = (c: any) => {
-            const q = mod(c, 1024);
+            const q: any = mod(c, 1024);
             let p3: any = fract(vec3(q.x, q.y, q.x).mul(vec3(0.1031, 0.103, 0.0973)));
             p3 = p3.add(dot(p3, p3.yzx.add(33.33)));
             return fract(vec2(p3.x.add(p3.y), p3.x.add(p3.z)).mul(p3.zy));

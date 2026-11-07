@@ -19,6 +19,9 @@ import * as THREE from 'three/webgpu';
  *  wheel arches, the head lamps, the tail lamps, the shade pad, the dark plastic trim (the lower bumpers, the grilles,
  *  the strip under the windscreen), the number plates, their EU strip, the hubs. */
 export const CAR = { paint: 0, glass: 1, black: 2, head: 3, tail: 4, shade: 5, trim: 6, plate: 7, euro: 8, hub: 9 } as const;
+/** The body's smoothing angles, degrees, the sides' and the tops', each part with its own faces (site-tka9);
+ *  `?carsmooth=32`: all parts together at 32, as 1c3173a8 */
+const CAR_SMOOTH = ((typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('carsmooth')) ?? '12,40').split(',').map(Number);
 /** The bike's parts: the frame (and fork and crank arms), the tyres, the alloy (rims, hubs, spokes, chainring, seatpost,
  *  stem), the black of the bar tape, saddle, hoods and pedals, the shade pad. (Its rider is life-rider.ts's.) */
 export const BIKE = { frame: 0, tyre: 1, alloy: 2, tape: 3, shade: 7 } as const;
@@ -135,8 +138,8 @@ class Drawer {
   /** the faces of these parts shaded smooth where they meet at less than `deg` degrees (a corner's normal the mean
    *  of the faces round it within that angle of its own face's, weighted by their areas): the body's creases stay
    *  sharp, its panels read as one curved sheet */
-  smooth(parts: number[], deg: number) {
-    const keep = new Set(parts), cos = Math.cos((deg * Math.PI) / 180), n = this.pos.length / 3;
+  smooth(parts: number[], deg: number, ownPart = false, degTop = deg) {
+    const keep = new Set(parts), cos = Math.cos((deg * Math.PI) / 180), cosTop = Math.cos((degTop * Math.PI) / 180), n = this.pos.length / 3;
     const face = new Float64Array(n * 3);
     for (let t = 0; t < n / 3; t++) {
       const i = t * 9, P = this.pos;
@@ -147,7 +150,8 @@ class Drawer {
     const groups = new Map<string, number[]>();
     for (let c = 0; c < n; c++) {
       if (!keep.has(this.part[c])) continue;
-      const key = `${Math.round(this.pos[c * 3] * 2000)},${Math.round(this.pos[c * 3 + 1] * 2000)},${Math.round(this.pos[c * 3 + 2] * 2000)}`;
+      // (ownPart: a corner takes only its own part's faces, so the paint is not bent by the glass beside it)
+      const key = `${Math.round(this.pos[c * 3] * 2000)},${Math.round(this.pos[c * 3 + 1] * 2000)},${Math.round(this.pos[c * 3 + 2] * 2000)}${ownPart ? `/${this.part[c]}` : ''}`;
       const g = groups.get(key);
       if (g) g.push(c); else groups.set(key, [c]);
     }
@@ -157,7 +161,8 @@ class Drawer {
       let x = 0, y = 0, z = 0;
       for (const o of g) {
         const fo = [face[o * 3], face[o * 3 + 1], face[o * 3 + 2]], mo = Math.hypot(fo[0], fo[1], fo[2]) || 1;
-        if ((fc[0] * fo[0] + fc[1] * fo[1] + fc[2] * fo[2]) / (mc * mo) < cos) continue;
+        // (a face that looks up, more than about 27 degrees, takes `degTop`)
+        if ((fc[0] * fo[0] + fc[1] * fo[1] + fc[2] * fo[2]) / (mc * mo) < (fc[1] / mc > 0.45 ? cosTop : cos)) continue;
         x += fo[0]; y += fo[1]; z += fo[2];
       }
       const m = Math.hypot(x, y, z);
@@ -467,7 +472,14 @@ export function carGeometry(old = false) {
   // November 7 a soft shade of its own, life.ts THE CARS' SHADE, under the new look)
   if (old) d.pad(HW - 0.06, L - 0.1, 0.025, CAR.shade);
   // (the new look: the body's panels smooth where they meet at less than 32 degrees, its creases and edges sharp)
-  else d.smooth([CAR.paint, CAR.glass, CAR.head, CAR.tail, CAR.trim], 32);
+  // (site-tka9, the proxy of November 7: the blue car's doors smeared from blue to white. The shoulder under the windows
+  // was smoothed into the door below it, so each long door triangle ran from the door's normal at its foot to one
+  // half-way to the sky at the beltline, and took the sky's white along it; and the bonnet and the hatch stayed in hard
+  // facets. Now the sides are smoothed only across a few degrees (the doors flat, the shoulder a crisp line of light),
+  // what looks up across 40 (the bonnet, roof and hatch round over), each part with its own faces. ?carsmooth=32 as
+  // 1c3173a8; lab ?carsmooth=<sides>,<tops>)
+  else if (CAR_SMOOTH[0] === 32 && CAR_SMOOTH.length === 1) d.smooth([CAR.paint, CAR.glass, CAR.head, CAR.tail, CAR.trim], 32);
+  else d.smooth([CAR.paint, CAR.glass, CAR.head, CAR.tail, CAR.trim], CAR_SMOOTH[0], true, CAR_SMOOTH[1] ?? CAR_SMOOTH[0]);
   return d.geometry(false);
 }
 
