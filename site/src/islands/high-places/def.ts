@@ -477,7 +477,14 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
         let own = rig.colliders ?? [];
         Object.defineProperty(rig, 'colliders', {
           configurable: true,
-          get: () => { const p = ctx.camera.position; const r = nearby(p.x, p.z); return own.length ? [...own, ...r] : r; },
+          // (read where the lens is being made for, the rig's own eye, pose or flight, not the camera's last place: one
+          // jump from the opening to his H8b eye kept the opening's empty set and a 14 m near plane, the proxy's walk)
+          get: () => {
+            const k = rig as unknown as { eye?: THREE.Vector3; posed?: { position: THREE.Vector3 } | null; path?: unknown; flown?: { position: THREE.Vector3 } };
+            const p = (k.path && k.flown ? k.flown.position : k.posed ? k.posed.position : k.eye) ?? ctx.camera.position;
+            const r = nearby(p.x, p.z);
+            return own.length ? [...own, ...r] : r;
+          },
           set: (v: unknown[]) => { own = v; },
         });
         if (DEV_TOOLS) (window as unknown as { __roofColliders?: () => number[] }).__roofColliders = () => [roofs.length, nearby(ctx.camera.position.x, ctx.camera.position.z).length];
