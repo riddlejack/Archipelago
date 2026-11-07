@@ -309,6 +309,13 @@ const UNDERSTORY = typeof location === 'undefined' ? 'smooth' : new URLSearchPar
  *  no paving runs down a steep face. `?wallface=old`: the cobble tile over a flat grey by the fabric's mask alone, the
  *  paved forecourts down the faces and 1.22 times lighter than their street, as the first streets build had them. */
 const WALL_FACE = typeof location === 'undefined' || new URLSearchParams(location.search).get('wallface') !== 'old';
+/** THE WALLS' STONES (November 7, the proxy's third walk: "the masonry reads as beige rectangular courses", "its lower
+ *  edge fades in a stretched smear"): a wall's face is random rubble, stones of every size and shape in rough courses
+ *  (a jittered cell pattern read on the face, `rubble`), in a cooler limestone grey the morning sun does not turn to
+ *  beige; the face ends in a ragged, sharp line where the ground eases off it (`edge`), not a fade down the slope, where
+ *  the courses read by height ran out into long streaks. `?masonry=courses`: the coursed stones of 04:30 and their
+ *  fade, as before. */
+const MASONRY = typeof location === 'undefined' || new URLSearchParams(location.search).get('masonry') !== 'courses';
 
 /** Where a cap planed the ground off: the surface as the survey had it, in metres above the cap (negative below
  *  it), on the height grid; null without a cap. `capped` bakes its cap into its own heights, so its unplaned
@@ -626,6 +633,69 @@ const APRON_LIGHT = WALL_FACE ? 0.88 : 1.22;
  *  nearest of four directions 45 degrees apart, the next blended in over a narrow band between them (one plane per
  *  face, not three read through each other). Fades to the stone's mean where a stone is under a few pixels. */
 function masonry(env: Env, p: any, nrm: any) {
+  return MASONRY ? rubble(env, p, nrm) : courses(env, p, nrm);
+}
+
+/** Random rubble on a wall's face (MASONRY): each stone the cell of the nearest of a jittered lattice's points (about
+ *  0.5 by 0.3 m, so they lie in rough courses), read on the face's own plane as `courses` reads its rows. */
+function rubble(env: Env, p: any, nrm: any) {
+  const a = atan(nrm.z, nrm.x).div(Math.PI / 4).add(8.0).mod(4.0);
+  const k0 = floor(a), f = fract(a);
+  const dark = srgb(0x3a3f41), light = srgb(0x6d7374);
+  // (long flat stones in rough courses, as a dry-laid limestone wall: equal cells read as crazy paving on a face seen
+  // from above, the proxy's second walk)
+  const S = vec2(0.66, 0.21);
+  const stoneAt = (k: any) => {
+    const t = k.mul(Math.PI / 4);
+    const u = p.z.mul(cos(t)).sub(p.x.mul(sin(t)));
+    const q = vec2(u, p.y).div(S);
+    const cell = floor(q), fr = fract(q);
+    const d1 = float(9).toVar(), d2 = float(9).toVar(), id = vec2(0, 0).toVar();
+    for (let j = -1; j <= 1; j++) {
+      for (let i = -1; i <= 1; i++) {
+        const c = cell.add(vec2(i, j));
+        const h1 = cellHash(c.add(k.mul(53)));
+        const h2 = fract(h1.mul(13.73));
+        // (a point jittered within its cell, more along the course than across it)
+        const o = vec2(i + 0.5, j + 0.5).add(vec2(h1.sub(0.5).mul(0.9), h2.sub(0.5).mul(0.3)));
+        const d = length(o.sub(fr).mul(S));
+        If(d.lessThan(d1), () => {
+          d2.assign(d1);
+          d1.assign(d);
+          id.assign(c);
+        }).ElseIf(d.lessThan(d2), () => {
+          d2.assign(d);
+        });
+      }
+    }
+    // the joint's half width from the two nearest points' gap (metres), a recess in shade
+    const gap = d2.sub(d1).mul(0.5);
+    const fw = max(fwidth(u), fwidth(p.y));
+    const sharp = float(1).sub(smoothstep(0.04, 0.12, fw));
+    const joint = smoothstep(0.014, max(fw.mul(1.5), 0.008).add(0.034), gap);
+    const sh = cellHash(id.add(k.mul(17)));
+    const tone = fract(sh.mul(17.9));
+    // each stone its own grey, a few a little ochre or bluer (the limestone's own), lighter toward its middle
+    const tint = fract(sh.mul(5.3)).sub(0.5).mul(0.1);
+    const stone = mix(dark, light, tone.mul(0.8).add(0.1))
+      .mul(vec3(float(1).add(tint), 1, float(1).sub(tint.mul(0.6))))
+      .mul(mix(0.88, 1.05, smoothstep(0.0, 0.09, gap)));
+    const mean = mix(dark, light, 0.42);
+    // water's runs down the face and lichen in patches, as on the coursed wall
+    const run = env.n(vec2(u.mul(0.35), p.y.mul(0.05))).b;
+    const blot = env.n(vec2(u, p.y).mul(0.9).add(3.3)).g;
+    const age = mix(1.0, 0.78, smoothstep(0.5, 0.8, run)).mul(mix(1.0, 0.82, smoothstep(0.55, 0.78, blot)));
+    // (the joints a soft shade, not a drawn net: at a hard black they read as a crazy-paved terrace on a face seen from
+    // above, the 1 m ground drawing a wall as a slope)
+    const face = mix(mean, mix(mean.mul(0.62), stone, joint), sharp).mul(age);
+    // moss and ivy over an old garden wall, in patches a metre or two across, thicker toward its foot
+    const moss = smoothstep(0.52, 0.7, env.n(vec2(u.mul(0.45), p.y.mul(0.6)).add(7.1)).r.add(blot.sub(0.5).mul(0.3)));
+    return mix(face, srgb(0x4d5a2e).mul(mix(0.8, 1.1, blot)), moss.mul(0.85));
+  };
+  return mix(stoneAt(k0), stoneAt(k0.add(1).mod(4.0)), smoothstep(0.42, 0.58, f));
+}
+
+function courses(env: Env, p: any, nrm: any) {
   const SV = 0.24; // a course's height, metres
   // (a face and the one looking the other way share their plane: the direction folded to [0, 180) degrees, so the
   // stones run on across the fold)
@@ -814,7 +884,11 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   // read as crazy paving; the bake writes the broad steep zones among the houses at 0.3 at most, a garden bank here, not
   // a wall: the proxy's second walk, "whole hillsides between houses clad in wall")
   const wallMask = max(fab.sub(128 / 255).mul(255 / 127), 0);
-  const wallK = pin(WALL_FACE ? smoothstep(0.35, 0.6, wallMask).mul(smoothstep(0.68, 0.52, normalWorld.y)) : wallMask);
+  const wallK0 = WALL_FACE ? smoothstep(0.35, 0.6, wallMask).mul(smoothstep(0.68, 0.52, normalWorld.y)) : wallMask;
+  // (THE WALLS' STONES: the face ends in a ragged sharp line, not a fade down the easing slope at its foot)
+  const wallK = pin(WALL_FACE && MASONRY
+    ? gated(wallK0.greaterThan(0), () => smoothstep(0.42, 0.58, wallK0.add(env.n(vec2(p.x.add(p.z), p.y).mul(1.9).add(p.xz.mul(0.37))).g.sub(0.5).mul(0.32))), 0)
+    : wallK0);
   const steep = pin(steepAll.mul(float(1).sub(bank)));
   const rockHere = pin(rock.mul(float(1).sub(bank)));
   const stoneK = pin(max(smoothstep(0.25, 0.7, rockHere), steep)); // the rock's skin under the soil
