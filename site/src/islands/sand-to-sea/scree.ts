@@ -34,7 +34,7 @@ import { CAPE_BOUNCE, CAPE_SKY, STONE_GRADE, capeDaylight } from './cape-ground'
 import { noiseTaps } from './sand';
 import { sceneSize } from '../renderer';
 import {
-  BED_CELL, CAST_HEIGHTS, CHIP_SHAPES, GRAVEL_R, SHAPES_SMALL, STRIDE, type ScreeIn, type ScreeOut, type ShapeMesh, bedSize, chipShapes, screeField, screeShapes,
+  BED_CELL, CAST_HEIGHTS, CHIP_SHAPES, GRAVEL_R, SHAPES_SMALL, STRIDE, type ScreeExtra, type ScreeIn, type ScreeOut, type ShapeMesh, bedSize, chipShapes, screeField, screeShapes,
 } from './scree-core';
 import { LIME_HUE, SHAPES_OLD, windowGround } from './scree-core';
 import { loadTexture } from '../textures';
@@ -69,6 +69,8 @@ const CLIFF_K = 0.4;
 const WORN_K = 1.15;
 const ROOT = `${(import.meta.env.BASE_URL ?? '/').replace(/\/$/, '')}/_islands/sand-to-sea`;
 const NAMES = ['iA', 'iB', 'iC', 'iD', 'iE'];
+/** the orange lichen on his 009's brink (216 144 74 lit), as the goats' ledge's blocks take it (goats-ledge.ts LICHEN) */
+const LICHEN_009: [number, number, number] = [0.7, 0.29, 0.06];
 
 export interface ScreeOptions {
   ctx: IslandContext;
@@ -90,6 +92,9 @@ export interface ScreeOptions {
   q: URLSearchParams;
   /** the cape ground's gravel bed (cape-ground.ts screeBed), written once the field is made */
   bed?: THREE.DataTexture | null;
+  /** stones the caller lays itself (scree-core.ts ScreeExtra: the goats' brink and the slope toward his tripod,
+   *  goats-ledge.ts), each casting to its own reach and with its own lichen (the instance's last two floats) */
+  extra?: ScreeExtra[];
 }
 
 /** The shapes as they were before site-tnw2 (?screeshape=old; read at 3 m as "smooth bevelled blocks ... soap bars /
@@ -327,7 +332,8 @@ export function createScree(o: ScreeOptions): Scree {
   /** how far its centre stands over the ground, in its half-heights */
   const lift: N = fract(iD.w);
   // (the shadow pass: a stone casts out to CAST_RADII times its radius from the eye, CAST_REACH at most)
-  const castNear: N = dist.lessThan(min(iC.x.mul(CAST_RADII), CAST_REACH));
+  // (a caller's stone to its own reach where that is further, iE.z: the goats' brink's rubble from his 009's 66 m)
+  const castNear: N = dist.lessThan(max(min(iC.x.mul(CAST_RADII), CAST_REACH), iE.z));
   if (SHADOW_OLD) m.castShadowPositionNode = select(castNear, world, vec3(0, -1e5, 0));
   else {
     // (site-vrd5, the proxy's second walk of November 7: two broad dark streaks down the lit knob at his rock view, the
@@ -370,9 +376,12 @@ export function createScree(o: ScreeOptions): Scree {
   const fine: N = smoothstep(0.03, 0.008, reachPx);
   // (a stone a few px across keeps to its mean, a little darker: its lit facets alone read as pale flecks from afar)
   const onScreen: N = smoothstep(2.5, 8, size.mul(uPx).div(max(length(positionWorld.sub(uEye)), 0.1)));
-  // orange lichen on the tops of some of the larger (009)
-  const lichenOn: N = smoothstep(0.12, 0.3, size).mul(smoothstep(0.62, 0.7, fract(seed.mul(7.13))));
+  // orange lichen on the tops of some of the larger (009); and on a caller's stone as much as it asks (iE.w: the
+  // lichened stones of the goats' brink and the slope toward his tripod, the smaller too), in his 009's orange
+  const lichenK: N = iE.w.toVarying('vScreeLichen');
+  const lichenOn: N = max(smoothstep(0.12, 0.3, size).mul(smoothstep(0.62, 0.7, fract(seed.mul(7.13)))), lichenK.mul(smoothstep(0.03, 0.09, size)));
   const lichen: N = lichenOn.mul(smoothstep(0.3, 0.75, normalWorld.y)).mul(smoothstep(0.05, 0.35, noise.solid(p, 0.07, 0.06, 0.41, 0.83).add(0.1)));
+  const lichenHue: N = mix(tint.mul(vec3(1.25, 0.8, 0.42)), vec3(...LICHEN_009), lichenK);
   // its foot shut from the sky, from about half its height down to the ground
   const ao: N = mix(float(0.3), float(1), smoothstep(0.0, 0.95, up));
   // (site-tnw2: a stone a few px across shades as much like the ground it lies on as like its facets: its one facet
@@ -394,7 +403,7 @@ export function createScree(o: ScreeOptions): Scree {
     // (the skin a little greyer, the breaks a little warmer; lichen only on the skin. Since site-tnw2 the skin the cliffs'
     // grey as it is, not bluer, and a break a fifth of the way to their cream, FACE_CREAM)
     const hue: N = TONE_OLD ? mix(vec3(0.97, 0.99, 1.02), vec3(1.03, 1.0, 0.95), fresh) : mix(vec3(1), vec3(1.05, 1.035, 1.0), fresh);
-    albedo = mix(tint.mul(face).mul(hue), tint.mul(vec3(1.25, 0.8, 0.42)), lichen.mul(0.7).mul(float(1).sub(fresh)));
+    albedo = mix(tint.mul(face).mul(hue), lichenHue, lichen.mul(mix(float(0.7), float(0.9), lichenK)).mul(float(1).sub(fresh)));
     // the breaks are not planes: their faces undulate a little, more on the larger stones and only near at hand
     const b1: N = noise.solid(p, 0.11, 0.1, 0.51, 0.23), b2: N = noise.solid(p, 0.035, 0.03, 0.19, 0.67);
     const bump: N = vec3(b1.sub(b2.mul(0.6)), b2.mul(0.4), b2.sub(b1.mul(0.7))).mul(smoothstep(0.06, 0.25, size).mul(0.12)).mul(smoothstep(0.04, 0.012, reachPx));
@@ -428,7 +437,7 @@ export function createScree(o: ScreeOptions): Scree {
     const face: N = mix(float(0.95), float(0.93).add(facet.mul(0.07)).add(fresh.mul(0.03)), onScreen).mul(mix(float(1), toneK, onScreen));
     const hue: N = mix(vec3(1), vec3(1.04, 1.03, 1.0), fresh);
     const foot: N = mix(float(0.6), float(1), smoothstep(0.05, 0.75, up));
-    albedo = mix(tint.mul(face).mul(hue), tint.mul(vec3(1.25, 0.8, 0.42)), lichen.mul(0.7).mul(float(1).sub(fresh))).mul(foot);
+    albedo = mix(tint.mul(face).mul(hue), lichenHue, lichen.mul(mix(float(0.7), float(0.9), lichenK)).mul(float(1).sub(fresh))).mul(foot);
     const n0: N = normalize(normalWorld);
     shadeN = normalize(n0.sub(gradW.sub(n0.mul(dot(n0, gradW)))));
   }
@@ -551,6 +560,7 @@ export function createScree(o: ScreeOptions): Scree {
     const msg = {
       y: w.y, nx: w.nx, nz: w.nz, rect: w.rect as [number, number, number, number],
       sheet: o.sheet, toneCell: o.toneCell, L: o.L, W: o.W, road: o.road, grade: STONE_GRADE, keepOut: o.keepOut,
+      extra: o.extra ?? [],
       density: Number(q.get('screedens') ?? 1), dry: 1.5, sun: ctx.sunDirection.toArray() as [number, number, number], castMargin: Number(q.get('screecastm') ?? 0.05), oldShapes: SHAPE_OLD, oldTones: TONE_OLD,
       oldBig: q.get('screebig') === 'old',
     };

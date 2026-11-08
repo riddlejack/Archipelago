@@ -83,6 +83,39 @@ export interface ScreeIn {
   oldTones: boolean;
   /** the stones as round one placed them (?screebig=old): the largest as pale and as shallow, and on ground to 52 degrees */
   oldBig: boolean;
+  /** stones the caller lays itself, after the field's own (ScreeExtra; the goats' ledge, goats-ledge.ts) */
+  extra?: ScreeExtra[];
+}
+
+/**
+ * A stone the caller lays itself (goats-ledge.ts: the rubble on the goats' brink and the lichened stones up the slope
+ * toward his tripod, November 7), drawn as the field's own are: a shape at random from its size's set, seated on the
+ * window's ground in the cliffs' limestone, tiled with the rest. Where the field's own keep to ground under 40 degrees
+ * and lie with it, these may lie on ground as steep as `minUp` allows, leant from upright toward its slope by `lean`
+ * and WEDGED: set down until no corner of their underside stands off the ground, then `sink` of their half-height
+ * further, so on a steep brink a block's uphill side is in the slope and its downhill side juts from it, as broken
+ * limestone lies on his 009's brink.
+ */
+export interface ScreeExtra {
+  x: number;
+  z: number;
+  /** its longest half-size, metres; its height and depth as shares of it */
+  r: number;
+  h: number;
+  d: number;
+  yaw: number;
+  /** 0 upright, 1 lying with the ground's slope */
+  lean: number;
+  /** half-heights under where its lowest corner meets the ground */
+  sink: number;
+  /** none where the ground's normal (over its width) has less up than this */
+  minUp: number;
+  /** its linear tint; null the field's own for the ground it lies on */
+  tint: [number, number, number] | null;
+  /** metres from the eye it casts to, where the field's own cast to CAST_RADII radii and CAST_REACH m (scree.ts) */
+  cast: number;
+  /** 0 to 1: its orange lichen (scree.ts; 0 the field's own, a third of the larger) */
+  lichen: number;
 }
 
 export interface ScreeOut {
@@ -92,7 +125,7 @@ export interface ScreeOut {
   /** per tile: the lowest and highest a stone reaches, and its largest r */
   box: Float32Array;
   grid: { x0: number; z0: number; nx: number; nz: number; size: number };
-  stats: { stones: number; gravel: number; cobbles: number; blocks: number; apronM2: number; ms: number };
+  stats: { stones: number; gravel: number; cobbles: number; blocks: number; apronM2: number; ms: number; extra: number };
   /** the gravel bed under them (site-1ust): 0..255 a metre a texel over the cover sheet's rect, row j at slab
    *  zs = sheet.z0 + j, column i at xs = sheet.x0 + i (bedSize) */
   bed: Uint8Array;
@@ -500,6 +533,58 @@ export function screeField(I: ScreeIn): ScreeOut {
   const sunH = Math.hypot(I.sun[0], I.sun[2]);
   const downX = sunH > 1e-6 ? -I.sun[0] / sunH : 0, downZ = sunH > 1e-6 ? -I.sun[2] / sunH : 0, tanSun = I.sun[1] / Math.max(sunH, 1e-6);
 
+  /** a stone's tint where it lies (place, and an extra stone without its own) */
+  const tintOf = (x: number, z: number, kind: 0 | 1 | 2, u1: number, u3: number, u5: number): [number, number, number] => {
+    // its tint: halfway from the bare ground's tone here to the cape's limestone as his photographs show it (rock.ts:
+    // the faces they fell from), a little paler or darker each, some greyer and some warmer; a few weathered darker
+    // (on the orthophoto's black shore, the flight's shade under the cliffs, its tone is no stone's: the median bare
+    // limestone's there, as ground.ts gives such ground rock.ts's stone)
+    let base = toneAt(x, z);
+    const lum = 0.2126 * base[0] / I.grade[0] + 0.7152 * base[1] / I.grade[1] + 0.0722 * base[2] / I.grade[2];
+    if (lum < 0.11) {
+      const k = Math.min(1, (0.11 - lum) / 0.06);
+      base = base.map((v, c) => v + (0.23 * I.grade[c] * [1.04, 1, 0.94][c] - v) * k) as [number, number, number];
+    }
+    // (the gravel a little darker: a chip's lit face is all its face, and at the larger stones' tone they read as white
+    // slivers on the bed; site-1ust)
+    // (four fifths of the way to the cliffs' own pale limestone, as the faces above them show it: at a half the stones on
+    // the brown earth read as chocolate under the pale crag they fell from; the lane's own look, November 7)
+    // (site-tnw2: and that limestone the cliffs' own, as rock.ts draws their faces: its weathered grey, FACE_GREY, whose
+    // blue is held down so that the dome's blue sky brings it to his warm grey. At 0.43 0.41 0.36 the stones' tops read
+    // blue-grey beside the cliff and their lit sides cream; here nine tenths of the way to its hue a little over the
+    // ground's value, LIME_HUE, paler or darker each by less)
+    const pale = I.oldTones ? (u5 < 0.14 ? 0.8 + 0.1 * u3 : 0.92 + 0.22 * u3) * (kind === 0 ? 0.86 : 1)
+      : (u5 < 0.14 ? 0.82 + 0.1 * u3 : 0.92 + 0.16 * u3) * (kind === 0 ? 0.92 : 1);
+    const warm = I.oldTones ? 0.94 + 0.12 * u1 : 0.97 + 0.06 * u1;
+    const groundLum = 0.2126 * base[0] + 0.7152 * base[1] + 0.0722 * base[2];
+    // (and a block at the ground's own value, its grey: a little over it, in the low sun, they read as white cubes)
+    const value = Math.min(Math.max(groundLum * (kind === 2 && !I.oldBig ? 1.02 : LIME_OVER), LIME_VALUE[0]), LIME_VALUE[1]);
+    const lime = I.oldTones ? [0.43, 0.41, 0.36] : LIME_HUE.map((v) => v * value);
+    const toward = I.oldTones ? 0.8 : 0.9;
+    const mixd = (c: number) => (base[c] + (lime[c] - base[c]) * toward) * pale;
+    return [Math.min(mixd(0) * warm, 0.62), Math.min(mixd(1), 0.6), Math.min(mixd(2) / warm, 0.55)];
+  };
+
+  // how much of its height may cast (scree.ts, site-vrd5): a stone's shadow is to lie round it, CAST_HEIGHTS times its
+  // height at most, and none further down the sun's way. Marched down the sun's way over the ground: at each step the
+  // sun's ray from that ground passes the stone at u over its foot, so a caster h high shades it where u < h; held
+  // under the least u past the reach, a stone shades nothing beyond it (from a crest, nothing on the face beyond that
+  // the sun grazes, where the ground's own shadow is lost at the map's bias)
+  const pressOf = (x: number, z: number, g0: number, cy: number, sy: number): number => {
+    let press = 1;
+    if (sunH > 0.02) {
+      const top = cy - g0 + sy, reachS = CAST_HEIGHTS * top;
+      let least = Infinity;
+      for (let st = 1; st <= MARCH_STEPS; st++) {
+        const sd = st * MARCH_STEP;
+        if (sd <= reachS) continue;
+        least = Math.min(least, ground(x + downX * sd, z + downZ * sd) - g0 + sd * tanSun);
+      }
+      press = Math.min(Math.max((least - I.castMargin) / top, 0), 1);
+    }
+    return press;
+  };
+
   const place = (x: number, z: number, r: number, kind: 0 | 1 | 2, salt: number) => {
     if (onRoad(x, z)) return;
     for (const [kx, kz, kr] of keepOut) if ((x - kx) ** 2 + (z - kz) ** 2 < (kr + r) ** 2) return;
@@ -553,56 +638,14 @@ export function screeField(I: ScreeIn): ScreeOut {
     const sink = kind === 2 ? (I.oldBig ? 0.16 + 0.12 * u4 : 0.33 + 0.1 * u4) : (tipped ? 0.32 : 0.22) + 0.12 * u4;
     const lift = sy * (1 - 2 * sink) - off * 0.8;
     const cx = x + nX * lift, cy = g0 + nY * lift, cz = z + nZ * lift;
-    // its tint: halfway from the bare ground's tone here to the cape's limestone as his photographs show it (rock.ts:
-    // the faces they fell from), a little paler or darker each, some greyer and some warmer; a few weathered darker
-    // (on the orthophoto's black shore, the flight's shade under the cliffs, its tone is no stone's: the median bare
-    // limestone's there, as ground.ts gives such ground rock.ts's stone)
-    let base = toneAt(x, z);
-    const lum = 0.2126 * base[0] / I.grade[0] + 0.7152 * base[1] / I.grade[1] + 0.0722 * base[2] / I.grade[2];
-    if (lum < 0.11) {
-      const k = Math.min(1, (0.11 - lum) / 0.06);
-      base = base.map((v, c) => v + (0.23 * I.grade[c] * [1.04, 1, 0.94][c] - v) * k) as [number, number, number];
-    }
-    // (the gravel a little darker: a chip's lit face is all its face, and at the larger stones' tone they read as white
-    // slivers on the bed; site-1ust)
-    // (four fifths of the way to the cliffs' own pale limestone, as the faces above them show it: at a half the stones on
-    // the brown earth read as chocolate under the pale crag they fell from; the lane's own look, November 7)
-    // (site-tnw2: and that limestone the cliffs' own, as rock.ts draws their faces: its weathered grey, FACE_GREY, whose
-    // blue is held down so that the dome's blue sky brings it to his warm grey. At 0.43 0.41 0.36 the stones' tops read
-    // blue-grey beside the cliff and their lit sides cream; here nine tenths of the way to its hue a little over the
-    // ground's value, LIME_HUE, paler or darker each by less)
-    const pale = I.oldTones ? (u5 < 0.14 ? 0.8 + 0.1 * u3 : 0.92 + 0.22 * u3) * (kind === 0 ? 0.86 : 1)
-      : (u5 < 0.14 ? 0.82 + 0.1 * u3 : 0.92 + 0.16 * u3) * (kind === 0 ? 0.92 : 1);
-    const warm = I.oldTones ? 0.94 + 0.12 * u1 : 0.97 + 0.06 * u1;
-    const groundLum = 0.2126 * base[0] + 0.7152 * base[1] + 0.0722 * base[2];
-    // (and a block at the ground's own value, its grey: a little over it, in the low sun, they read as white cubes)
-    const value = Math.min(Math.max(groundLum * (kind === 2 && !I.oldBig ? 1.02 : LIME_OVER), LIME_VALUE[0]), LIME_VALUE[1]);
-    const lime = I.oldTones ? [0.43, 0.41, 0.36] : LIME_HUE.map((v) => v * value);
-    const toward = I.oldTones ? 0.8 : 0.9;
-    const mixd = (c: number) => (base[c] + (lime[c] - base[c]) * toward) * pale;
-    const tr = Math.min(mixd(0) * warm, 0.62), tg = Math.min(mixd(1), 0.6), tb = Math.min(mixd(2) / warm, 0.55);
+    const [tr, tg, tb] = tintOf(x, z, kind, u1, u3, u5);
     // (the gravel's chips from the small shapes, the cobbles' and blocks' from the large: scree.ts draws them apart)
     const pick = u2 * 7.31 % 1;
     const shape = I.oldShapes ? Math.min(SHAPES_OLD - 1, Math.floor(pick * SHAPES_OLD))
       : r < GRAVEL_R ? Math.min(SHAPES_SMALL - 1, Math.floor(pick * SHAPES_SMALL)) : SHAPES_SMALL + Math.min(SHAPES_BIG - 1, Math.floor(pick * SHAPES_BIG));
     // (the seed's whole part is the shape, its fraction how far the centre stands over the ground, in half-heights)
     const seed = shape + Math.min(0.999, Math.max(0, lift / sy));
-    // how much of its height may cast (scree.ts, site-vrd5): a stone's shadow is to lie round it, CAST_HEIGHTS times its
-    // height at most, and none further down the sun's way. Marched down the sun's way over the ground: at each step the
-    // sun's ray from that ground passes the stone at u over its foot, so a caster h high shades it where u < h; held
-    // under the least u past the reach, a stone shades nothing beyond it (from a crest, nothing on the face beyond that
-    // the sun grazes, where the ground's own shadow is lost at the map's bias)
-    let press = 1;
-    if (sunH > 0.02) {
-      const top = cy - g0 + sy, reachS = CAST_HEIGHTS * top;
-      let least = Infinity;
-      for (let st = 1; st <= MARCH_STEPS; st++) {
-        const sd = st * MARCH_STEP;
-        if (sd <= reachS) continue;
-        least = Math.min(least, ground(x + downX * sd, z + downZ * sd) - g0 + sd * tanSun);
-      }
-      press = Math.min(Math.max((least - I.castMargin) / top, 0), 1);
-    }
+    const press = pressOf(x, z, g0, cy, sy);
     const at = all.length / STRIDE;
     all.push(cx, cy, cz, nX, q[0], q[1], q[2], q[3], sx, sy, sz, nZ, tr, tg, tb, seed, press, 0, 0, 0);
     const ti = Math.min(tnx - 1, Math.max(0, Math.floor((x - rect[0]) / TILE))), tj = Math.min(tnz - 1, Math.max(0, Math.floor((z - rect[1]) / TILE)));
@@ -644,6 +687,57 @@ export function screeField(I: ScreeIn): ScreeOut {
       }
     }
   }
+
+  // ---- the caller's own stones (ScreeExtra), wedged into ground as steep as each allows
+  let extra = 0;
+  /** v turned by the quaternion qq */
+  const turn = (qq: number[], v: [number, number, number]): [number, number, number] => {
+    const [vx, vy, vz] = v, [qx, qy, qz, qw] = qq;
+    const tx = 2 * (qy * vz - qz * vy), ty = 2 * (qz * vx - qx * vz), tz = 2 * (qx * vy - qy * vx);
+    return [vx + qw * tx + (qy * tz - qz * ty), vy + qw * ty + (qz * tx - qx * tz), vz + qw * tz + (qx * ty - qy * tx)];
+  };
+  /** where a stone's underside is tested against the ground: its corners (a little in: the shapes are broken at them),
+   *  its edges' middles and its middle, in its half-sizes */
+  const UNDER: [number, number][] = [[-0.85, -0.85], [0.85, -0.85], [-0.85, 0.85], [0.85, 0.85], [0, -1], [0, 1], [-1, 0], [1, 0], [0, 0]];
+  (I.extra ?? []).forEach((e, n) => {
+    const { x, z, r } = e;
+    const g0 = ground(x, z);
+    if (g0 <= I.dry) return;
+    const w = Math.max(0.5, r);
+    const gxp = ground(x + w, z), gxm = ground(x - w, z), gzp = ground(x, z + w), gzm = ground(x, z - w);
+    let nX = -(gxp - gxm) / (2 * w), nY = 1, nZ = -(gzp - gzm) / (2 * w);
+    const nl = Math.hypot(nX, nY, nZ);
+    nX /= nl; nY /= nl; nZ /= nl;
+    if (nY < e.minUp) return;
+    const u1 = h2(Math.floor(x * 97.3), Math.floor(z * 89.1), 7001 + n), u2 = h2(Math.floor(x * 61.7), Math.floor(z * 73.9), 7002 + n);
+    const u3 = h2(Math.floor(x * 43.1), Math.floor(z * 37.7), 7003 + n), u5 = h2(Math.floor(x * 17.3), Math.floor(z * 23.1), 7005 + n);
+    const sx = r, sy = r * e.h, sz = r * e.d;
+    // its turn: its yaw, a few degrees' tilt, then leant from upright toward the slope by its share
+    const ta = u1 * Math.PI * 2;
+    let rq = mulQ(axisQ(0, 1, 0, e.yaw), axisQ(Math.cos(ta), 0, Math.sin(ta), 0.12 * (u5 - 0.5)));
+    const ax = nZ, az = -nX, s = Math.hypot(ax, az);
+    if (s > 1e-5) rq = mulQ(axisQ(ax / s, 0, az / s, Math.acos(Math.min(1, nY)) * e.lean), rq);
+    // wedged: set down until no point of its underside stands off the ground, then sunk by its share of a half-height
+    let cy = Infinity;
+    for (const [a, b] of UNDER) {
+      const o = turn(rq, [a * sx, -sy, b * sz]);
+      cy = Math.min(cy, ground(x + o[0], z + o[2]) - o[1]);
+    }
+    cy -= e.sink * sy;
+    // (how far its centre stands over the ground's plane, in half-heights: its foot's shade and its contact, scree.ts)
+    const lift = Math.min(0.999, Math.max(0, ((cy - g0) * nY) / sy));
+    const kind: 0 | 1 | 2 = r < GRAVEL_R ? 0 : r < 0.22 ? 1 : 2;
+    const pick = u2 * 7.31 % 1;
+    const shape = I.oldShapes ? Math.min(SHAPES_OLD - 1, Math.floor(pick * SHAPES_OLD))
+      : r < GRAVEL_R ? Math.min(SHAPES_SMALL - 1, Math.floor(pick * SHAPES_SMALL)) : SHAPES_SMALL + Math.min(SHAPES_BIG - 1, Math.floor(pick * SHAPES_BIG));
+    const [tr, tg, tb] = e.tint ?? tintOf(x, z, kind, u1, u3, u5);
+    const press = pressOf(x, z, g0, cy, sy);
+    const at = all.length / STRIDE;
+    all.push(x, cy, z, nX, rq[0], rq[1], rq[2], rq[3], sx, sy, sz, nZ, tr, tg, tb, shape + lift, press, 0, e.cast, e.lichen);
+    const ti = Math.min(tnx - 1, Math.max(0, Math.floor((x - rect[0]) / TILE))), tj = Math.min(tnz - 1, Math.max(0, Math.floor((z - rect[1]) / TILE)));
+    lists[tj * tnx + ti].push(at);
+    extra++;
+  });
 
   // ---- the bed, a metre a texel over the cover sheet's rect (softened a cell; none where nothing may lie)
   blur(bedF, gx, gz, 1);
@@ -687,7 +781,7 @@ export function screeField(I: ScreeIn): ScreeOut {
   const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
   return {
     data, tiles, box, grid: { x0: rect[0], z0: rect[1], nx: tnx, nz: tnz, size: TILE },
-    stats: { stones: count, gravel, cobbles, blocks, apronM2, ms: Math.round(t1 - t0) },
+    stats: { stones: count, gravel, cobbles, blocks, apronM2, ms: Math.round(t1 - t0), extra },
     bed,
   };
 }
