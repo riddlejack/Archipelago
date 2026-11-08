@@ -572,18 +572,20 @@ export function growLip(I: LipInput): LipOutput {
   /**
    * STONES (BROKEN, November 8): what has fallen from the bank lies at its foot, on the talus and a little past it, in
    * place of the talus's flat slab alone: clods of its soil broken off along cracks (flat broken faces, sharp edges),
-   * a few still carrying their sod (they came off the lip), and the terrace's gravel washed out of it, rounded cobbles
-   * grey and tan. A few big blocks bedded half into the ground by the wall, more of a fist's size, and chips between.
-   * Each an icosphere (two, one or no subdivisions by size) warped by a few waves and cut by a few planes, its own
-   * light kept (darker where it meets the ground). None anywhere his frame can see: every one lies wholly outside it
-   * (below its foot or left of its edge), so Enter's last frame is as it was.
+   * a few still carrying their sod (they came off the lip), and the terrace's gravel washed out of it, small dull
+   * cobbles. (Second pass, November 8, the proxy of "why are there a bunch of giant potatoes sitting on the hill?":
+   * every block is a clod of angular planar faces, none over 0.9 m across, sunk a third into the ground with a collar
+   * of soil, its colour the bluff's; what is small lies in chutes down the fall line under where it broke off and only
+   * on what came down, never out on the sod.) Each an icosphere pulled in to its crack planes, its own light kept
+   * (darker where it meets the ground). None anywhere his frame can see: every one, with its collar, lies wholly
+   * outside it (below its foot or left of its edge), so Enter's last frame is as it was.
    */
   const ico = (() => {
     const g = (1 + Math.sqrt(5)) / 2;
     const v0 = ([[-1, g, 0], [1, g, 0], [-1, -g, 0], [1, -g, 0], [0, -1, g], [0, 1, g], [0, -1, -g], [0, 1, -g], [g, 0, -1], [g, 0, 1], [-g, 0, -1], [-g, 0, 1]] as V3[]).map(norm);
     const f0 = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
     const levels = [{ v: v0, f: f0 }];
-    for (let lv = 1; lv <= 2; lv++) {
+    for (let lv = 1; lv <= 3; lv++) {
       const prev = levels[lv - 1];
       const v = prev.v.slice(), f: number[][] = [], cache = new Map<number, number>();
       const mid = (a: number, b: number) => { const k = a < b ? a * 4096 + b : b * 4096 + a; let i = cache.get(k); if (i === undefined) { i = v.length; v.push(norm(mixv(v[a], v[b], 0.5))); cache.set(k, i); } return i; };
@@ -597,106 +599,170 @@ export function growLip(I: LipInput): LipOutput {
     const L = LIP_DISTANCE;
     const RT = rng(I.seed ^ 0x570e);
     const gauss = () => { let s = 0; for (let k = 0; k < 4; k++) s += RT(); return (s - 2) * 1.73; };
-    const restAt = (b: number, r: number): V3 => {
+    const restAt = (b: number, r: number): [V3, number] => {
       const j = b < bS - 1e-9 ? -1 : b > bS + 1e-9 ? 1 : 0, q = r < L - 1e-9 ? -1 : r > L + 1e-9 ? 1 : 0;
-      const [p] = talusAt(b, r, j, q);
-      return [p[0], p[1], Math.max(p[2], groundAt(p[0], p[1]))];
+      const [p, l] = talusAt(b, r, j, q);
+      return [[p[0], p[1], Math.max(p[2], groundAt(p[0], p[1]))], l];
     };
+    const surf = (e: number, n: number): number => restAt(bearingOf([e - E, n - N, 0]), Math.hypot(e - E, n - N))[0][2];
     // how far along the side its wall stands a hand over the slope
     let sideLen = 0;
     for (let r = L; r < L + 5.3; r += 0.05) if (sideTop(r) - groundAt(...at(bS, r)) > 0.2) sideLen = r - L;
     const faceH = (b: number) => Math.max(0, lift(b, L + 0.05));
-    const clodC = [BARE, soil0, lin(92, 78, 70), lin(122, 108, 96)], cobbleC = [lin(118, 114, 108), lin(142, 136, 124), lin(130, 118, 100), lin(96, 92, 88)];
+    // (the bluff's own soil, and the terrace's river cobbles in dull greys: nothing pale enough to read as an egg)
+    const clodC = [BARE, soil0, soilDark0, mixv(BARE, soilDark0, 0.5)], cobbleC = [lin(104, 101, 96), lin(116, 111, 103), lin(108, 102, 93), lin(90, 87, 83)];
     const sodC = lin(80, 80, 50);
+    /** where the bank came down: each chute a place along its foot, how much fell there, and the bed it fell from */
+    const chutes: { side: boolean; at: number; w: number; base: V3 }[] = [];
+    const bed = (): V3 => mixv(clodC[Math.floor(RT() * 4)], clodC[Math.floor(RT() * 4)], RT());
+    for (let k = 0; k < 11; k++) {
+      const b = B0 + 5 + (bS + 0.3 - B0 - 5) * ((k + RT()) / 11) ** 0.85;
+      chutes.push({ side: false, at: b, w: faceH(b) * (b > bS - 3 ? 1.4 : 1), base: bed() });
+    }
+    for (let k = 0; k < 5 && sideLen > 0; k++) {
+      const r = L + 0.05 + sideLen * ((k + RT()) / 5);
+      chutes.push({ side: true, at: r, w: Math.max(0.1, sideTop(r) - groundAt(...at(bS, r))) * 1.3, base: bed() });
+    }
+    const wSum = chutes.reduce((s, c) => s + c.w, 0);
     const placed: [number, number, number][] = [];
-    const want: [number, number, number, number][] = [[18, 0.14, 0.32, 2], [110, 0.06, 0.14, 1], [460, 0.02, 0.055, 0]];
+    // [how many, least and most mean radius (m), most subdivisions]
+    const want: [number, number, number, number][] = [[12, 0.16, 0.33, 3], [55, 0.06, 0.14, 2], [420, 0.02, 0.055, 0]];
     const tally = [0, 0, 0];
     for (let cls = 0; cls < 3; cls++) {
-      const [count, r0, r1, level] = want[cls];
-      for (let tries = 0; tally[cls] < count && tries < count * 40; tries++) {
+      const [count, r0, r1, topLevel] = want[cls];
+      for (let tries = 0; tally[cls] < count && tries < count * 60; tries++) {
         const R = r0 + (r1 - r0) * RT() ** 1.6;
-        const sigma = [0.16, 0.28, 0.42][cls];
-        let b: number, r: number;
-        const where = RT();
-        if (where < 0.28) {
-          // heaped under the corner and round it, where most has come down
-          b = bS - 1.5 + 6 * RT();
-          r = L - R * 0.5 - Math.abs(gauss()) * sigma * 1.6 + (b > bS ? 0.6 * RT() : 0);
-        } else if (where < 0.62) {
-          // at the foot of the face, toward his eye
-          b = B0 + 2.5 + (bS + 0.4 - B0 - 2.5) * RT();
-          if (RT() > Math.min(1, faceH(b) / 1.2)) continue;
-          r = L - R * 0.5 - Math.abs(gauss()) * sigma;
-        } else {
-          // at the foot of the corner's side, toward the river
-          if (sideLen <= 0) continue;
-          r = L - 0.2 + (sideLen + 0.3) * RT() ** 0.8;
-          b = bS + (R * 0.7 + 0.12 + Math.abs(gauss()) * sigma) / (r * RAD);
+        // down the fall line from where it broke off: the blocks stop soonest, the small stuff runs on a little
+        let pick = RT() * wSum, ch = chutes[0];
+        for (const c of chutes) { pick -= c.w; if (pick <= 0) { ch = c; break; } }
+        const travel = Math.min([0.4, 0.85, 1.1][cls], -Math.log(1 - RT() * 0.98) * [0.15, 0.3, 0.4][cls]);
+        const jit = gauss() * 0.2;
+        let [e, n] = ch.side ? at(bS + (R * 0.7 + 0.1) / (ch.at * RAD), ch.at + jit) : at(ch.at + jit / (L * RAD), L - R * 0.5 - 0.05);
+        const lat = gauss() * 0.3;
+        const steps = Math.ceil(travel / 0.08);
+        for (let k = 0; k < steps; k++) {
+          const h = 0.3, gx = (groundAt(e + h, n) - groundAt(e - h, n)) / (2 * h), gy = (groundAt(e, n + h) - groundAt(e, n - h)) / (2 * h);
+          const gl = Math.hypot(gx, gy) || 1;
+          let ax: number, ay: number;
+          if (ch.side) { const b = bearingOf([e - E, n - N, 0]) * RAD; ax = Math.cos(b); ay = -Math.sin(b); } else { const dl = Math.hypot(E - e, N - n) || 1; ax = (E - e) / dl; ay = (N - n) / dl; }
+          const fall = Math.min(1, gl * 2), off = 0.6 * (1 - k / steps);
+          let dx = -(gx / gl) * fall + ax * off, dy = -(gy / gl) * fall + ay * off;
+          const dl = Math.hypot(dx, dy) || 1; dx /= dl; dy /= dl;
+          e += (dx - dy * lat) * 0.08; n += (dy + dx * lat) * 0.08;
         }
-        const rest = restAt(b, r);
+        const b = bearingOf([e - E, n - N, 0]), r = Math.hypot(e - E, n - N);
+        if (b < bS && r > L - 0.02) continue; // (inside the bank)
+        const [rest, onTalus] = restAt(b, r);
+        // (only on what has come down, never out on the sod)
+        if (onTalus < (cls === 0 ? 0.12 : cls === 1 ? 0.05 : 0.035)) continue;
         const hgt = R * (cls === 2 ? 1.1 : 1.3);
         const centre: V3 = [rest[0], rest[1], rest[2] + hgt * 0.2];
-        if (!outside(centre, R * 1.4)) continue;
+        if (!outside(centre, R * 2 + 0.12)) continue;
         let clash = false;
-        for (const [e, n, Rq] of placed) {
-          const dd = Math.hypot(e - rest[0], n - rest[1]);
-          if (cls < 2 ? dd < 0.8 * (R + Rq) : dd < 0.85 * Rq) { clash = true; break; }
+        for (const [pe, pn, Rq] of placed) {
+          const dd = Math.hypot(pe - rest[0], pn - rest[1]);
+          if (cls === 0 ? dd < 0.8 * (R + Rq) : cls === 1 ? dd < 0.78 * (R + Rq) : dd < 0.85 * Rq) { clash = true; break; }
         }
         if (clash) continue;
         if (cls < 2) placed.push([rest[0], rest[1], R]);
         tally[cls]++;
-        // the piece: what it is, its shape, its turn
+        // what it is: every block a broken clod of the bank (a few with their sod); cobbles only small
         const u = RT();
-        const kind = u < 0.32 ? 2 : cls < 2 && u < 0.5 ? 1 : 0; // 2 cobble, 1 clod with its sod, 0 clod
-        const ax = R * (0.95 + 0.3 * RT()), ay = R * (0.6 + 0.4 * RT()), az = R * (kind === 2 ? 0.5 + 0.3 * RT() : 0.45 + 0.4 * RT());
+        const kind = cls === 0 ? 0 : u < 0.2 ? 2 : cls === 1 && u < 0.3 ? 1 : 0; // 2 cobble, 1 clod with its sod, 0 clod
+        const level = Math.min(topLevel, cls === 0 ? (R > 0.2 ? 3 : 2) : cls === 1 ? (R > 0.095 && kind !== 2 ? 2 : 1) : 0);
+        const ax = R * (1 + 0.25 * RT()), ay = R * (0.6 + 0.35 * RT()), az = R * (kind === 2 ? 0.5 + 0.3 * RT() : 0.5 + 0.3 * RT());
         const waves: [V3, number, number][] = [];
-        for (let k = 0; k < 3; k++) waves.push([norm([RT() - 0.5, RT() - 0.5, RT() - 0.5]), (kind === 2 ? 1.5 : 2.2) + 2.5 * RT(), (kind === 2 ? 0.04 : 0.09) * (0.5 + RT())]);
+        for (let k = 0; k < 3; k++) waves.push([norm([RT() - 0.5, RT() - 0.5, RT() - 0.5]), 1.5 + 2.5 * RT(), (kind === 2 ? 0.04 : 0.025) * (0.5 + RT())]);
+        // the cracks it broke along: a clod's whole skin is planes (its surface pulled in along each direction to the
+        // nearest plane, so each face is truly flat and each edge sharp); a cobble keeps its rounded skin
         const planes: [V3, number][] = [];
-        const np = kind === 2 ? (RT() < 0.4 ? 1 : 0) : 2 + Math.floor(RT() * 3);
-        for (let k = 0; k < np; k++) planes.push([norm([RT() - 0.5, RT() - 0.5, (RT() - 0.3) * 0.8]), 0.5 + 0.3 * RT()]);
-        const yaw = RT() * 6.283, tilt = (RT() - 0.5) * 0.5, cyw = Math.cos(yaw), syw = Math.sin(yaw), ct = Math.cos(tilt), st = Math.sin(tilt);
+        const np = kind === 2 ? (RT() < 0.4 ? 1 : 0) : cls === 2 ? 3 + Math.floor(RT() * 3) : 7 + Math.floor(RT() * 4);
+        for (let k = 0; k < np; k++) {
+          const z = 1 - (2 * (k + 0.5)) / np, rr = Math.sqrt(Math.max(0, 1 - z * z)), a = k * 2.39996 + RT() * 0.9;
+          planes.push([norm([rr * Math.cos(a) + (RT() - 0.5) * 0.5, rr * Math.sin(a) + (RT() - 0.5) * 0.5, z + (RT() - 0.5) * 0.5]), 0.58 + 0.2 * RT()]);
+        }
+        const yaw = RT() * 6.283, tilt = (RT() - 0.5) * 0.6, cyw = Math.cos(yaw), syw = Math.sin(yaw), ct = Math.cos(tilt), st = Math.sin(tilt);
         const { v, f } = ico[level];
         const pts: V3[] = [], flags: number[] = [];
-        let zmin = Infinity, zmax = -Infinity;
+        let zmin = Infinity, zmax = -Infinity, reach = 0;
         for (const uv of v) {
           let s = 1;
           for (const [kv, fq, amp] of waves) s += amp * Math.sin(dot(uv, kv) * fq * 3 + fq);
-          let q: V3 = [uv[0] * s, uv[1] * s, uv[2] * s];
-          let fl = 0;
-          planes.forEach(([pn, d], k) => { const o = dot(q, pn) - d; if (o > 0) { q = add(q, pn, -o); fl |= 1 << k; } });
-          const x = q[0] * ax, y = q[1] * ay, z = q[2] * az;
-          const x1 = x, y1 = y * ct - z * st, z1 = y * st + z * ct;
-          const p: V3 = [x1 * cyw - y1 * syw, x1 * syw + y1 * cyw, z1];
-          zmin = Math.min(zmin, p[2]); zmax = Math.max(zmax, p[2]);
+          let fl = -1;
+          planes.forEach(([pn, d], k) => { const c = dot(uv, pn); if (c > 1e-4 && d / c < s) { s = d / c; fl = k; } });
+          const x = uv[0] * s * ax, y = uv[1] * s * ay, z = uv[2] * s * az;
+          const y1 = y * ct - z * st, z1 = y * st + z * ct;
+          const p: V3 = [x * cyw - y1 * syw, x * syw + y1 * cyw, z1];
+          zmin = Math.min(zmin, p[2]); zmax = Math.max(zmax, p[2]); reach = Math.max(reach, Math.hypot(p[0], p[1]));
           pts.push(p); flags.push(fl);
         }
-        // bedded: the big ones half into the ground, the small ones a little
-        const bury = cls === 0 ? 0.35 + 0.2 * RT() : cls === 1 ? 0.2 + 0.15 * RT() : 0.08 + 0.15 * RT();
+        // (none over 0.9 m across)
+        const shrink = Math.min(1, 0.45 / reach);
+        for (const p of pts) { p[0] *= shrink; p[1] *= shrink; p[2] *= shrink; }
+        zmin *= shrink; zmax *= shrink; reach *= shrink;
+        // bedded a third into the ground, and lying along the slope (sheared to it, which keeps its faces flat)
+        const bury = cls === 2 ? 0.15 + 0.15 * RT() : 0.3 + 0.08 * RT();
         const h = zmax - zmin, oz = rest[2] - zmin - bury * h;
-        const W = pts.map((p): V3 => [rest[0] + p[0], rest[1] + p[1], oz + p[2]]);
+        const gs = 0.3, sx = (surf(rest[0] + gs, rest[1]) - surf(rest[0] - gs, rest[1])) / (2 * gs), sy = (surf(rest[0], rest[1] + gs) - surf(rest[0], rest[1] - gs)) / (2 * gs);
+        const W = pts.map((p): V3 => [rest[0] + p[0], rest[1] + p[1], oz + p[2] + sx * p[0] + sy * p[1]]);
         const vn: V3[] = W.map(() => [0, 0, 0]);
         const fn: V3[] = f.map(([a, b2, c]) => {
-          const n = cross([W[b2][0] - W[a][0], W[b2][1] - W[a][1], W[b2][2] - W[a][2]], [W[c][0] - W[a][0], W[c][1] - W[a][1], W[c][2] - W[a][2]]);
-          // (outward: away from the piece's middle)
+          const nn = cross([W[b2][0] - W[a][0], W[b2][1] - W[a][1], W[b2][2] - W[a][2]], [W[c][0] - W[a][0], W[c][1] - W[a][1], W[c][2] - W[a][2]]);
           const m: V3 = [(W[a][0] + W[b2][0] + W[c][0]) / 3 - rest[0], (W[a][1] + W[b2][1] + W[c][1]) / 3 - rest[1], (W[a][2] + W[b2][2] + W[c][2]) / 3 - (oz + (zmin + zmax) / 2)];
-          return dot(n, m) < 0 ? [-n[0], -n[1], -n[2]] : n;
+          return dot(nn, m) < 0 ? [-nn[0], -nn[1], -nn[2]] : nn;
         });
         f.forEach((tri, k) => { for (const i of tri) { vn[i][0] += fn[k][0]; vn[i][1] += fn[k][1]; vn[i][2] += fn[k][2]; } });
-        const base = kind === 2 ? mixv(cobbleC[Math.floor(RT() * 4)], cobbleC[Math.floor(RT() * 4)], RT()) : mixv(clodC[Math.floor(RT() * 4)], clodC[Math.floor(RT() * 4)], RT());
-        const tone = 0.78 + 0.34 * RT();
+        // its colour: the bed of the chute it came down, or a dull river cobble
+        const base = kind === 2 ? mixv(cobbleC[Math.floor(RT() * 4)], cobbleC[Math.floor(RT() * 4)], RT()) : mixv(ch.base, bed(), 0.3 * RT());
+        const tone = 0.84 + 0.2 * RT();
+        const faceTone = planes.map(() => 0.9 + 0.2 * RT());
         f.forEach(([a, b2, c], k) => {
-          const shared = flags[a] & flags[b2] & flags[c];
           const flatN = norm(fn[k]);
+          const pl = flags[a] >= 0 && flags[a] === flags[b2] && flags[a] === flags[c] ? flags[a] : -1;
           for (const i of [a, b2, c]) {
-            const n = shared ? flatN : norm(vn[i]);
+            const nn = kind === 2 ? norm(vn[i]) : flatN;
             const p = W[i];
-            // darker where it meets the ground, its broken faces a little paler than its weathered skin
-            const ao = 0.5 + 0.5 * smooth(-0.1, 0.75, (p[2] - rest[2]) / Math.max(0.01, h));
-            let c0: V3 = base.map((x) => x * tone * ao * (shared ? 1.08 : 1)) as V3;
-            if (kind === 1 && n[2] > 0.5 && p[2] > oz + zmin + 0.6 * h) c0 = sodC.map((x) => x * (0.6 + 0.3 * tone) * ao) as V3;
-            bank.v(p, n, I.parts ? ([1, 0.9, 0] as V3) : c0);
+            // darker where it meets the ground; each broken face its own shade; the bank's beds run through it
+            const ao = 0.5 + 0.5 * smooth(-0.05, 0.7, (p[2] - rest[2]) / Math.max(0.01, h * (1 - bury)));
+            const band = kind === 2 ? 1 : 1 + 0.09 * Math.sin(p[2] * 15 + yaw);
+            let c0: V3 = base.map((x) => x * tone * ao * band * (pl >= 0 ? faceTone[pl] : 0.92)) as V3;
+            if (kind === 1 && nn[2] > 0.5 && p[2] > oz + zmin + 0.6 * h) c0 = sodC.map((x) => x * (0.6 + 0.3 * tone) * ao) as V3;
+            bank.v(p, nn, I.parts ? ([1, 0.9, 0] as V3) : c0);
           }
         });
+        // a collar of soil heaped against it where it goes into the ground, so it sits in the slope, not on it
+        if (cls === 2 || R < 0.08) continue;
+        const nA = cls === 0 ? 28 : 14;
+        const rim = new Float32Array(nA);
+        W.forEach((p, i) => {
+          const dx = p[0] - rest[0], dy = p[1] - rest[1];
+          if (Math.abs(p[2] - (rest[2] + sx * dx + sy * dy)) > 0.2 * h) return;
+          const q = Math.floor(((Math.atan2(dy, dx) / 6.2832 + 1) % 1) * nA) % nA;
+          rim[q] = Math.max(rim[q], Math.hypot(dx, dy));
+        });
+        // (its footprint, the narrow way round each side and then smoothed: a low soft heap tight against the piece, a
+        // darkening of the soil where it goes in, not a dish round it)
+        let rim2 = Array.from(rim, (x) => (x > 0 ? x : reach * 0.6));
+        rim2 = rim2.map((_, q) => Math.min(rim2[(q + nA - 1) % nA], rim2[q], rim2[(q + 1) % nA]));
+        for (let pass = 0; pass < 3; pass++) rim2 = rim2.map((_, q) => (rim2[(q + nA - 1) % nA] + 2 * rim2[q] + rim2[(q + 1) % nA]) / 4);
+        const wide = 0.03 + 0.17 * R, high = Math.min(0.045, 0.015 + 0.09 * R);
+        const ringAt = (q: number, ring: number): V3 => {
+          const a = (q / nA) * 6.2832, wob2 = 0.8 + 0.3 * (0.5 + 0.5 * Math.sin(a * 3 + yaw * 3) * Math.sin(a * 2 + tilt * 7));
+          const rad = rim2[q % nA] * (ring === 0 ? 0.7 : 0.98) + (ring === 0 ? 0 : ring === 1 ? 0.01 : ring === 2 ? wide * wob2 * 0.5 : wide * wob2);
+          const x = rest[0] + Math.cos(a) * rad, y = rest[1] + Math.sin(a) * rad;
+          // (held to the piece's own slope: against the wall the talus climbs steeply, and a collar following it stood up in spikes)
+          const plane = rest[2] + sx * (x - rest[0]) + sy * (y - rest[1]), gz = Math.max(plane - 0.08, Math.min(plane + 0.05, surf(x, y)));
+          return [x, y, gz + (ring === 0 ? high * 0.6 : ring === 1 ? high * wob2 : ring === 2 ? high * 0.35 * wob2 : -0.04)];
+        };
+        for (let q = 0; q < nA; q++) for (let ring = 0; ring < 3; ring++) {
+          const a = ringAt(q, ring), b2 = ringAt(q + 1, ring), c = ringAt(q + 1, ring + 1), d = ringAt(q, ring + 1);
+          let nn = norm(cross([b2[0] - a[0], b2[1] - a[1], b2[2] - a[2]], [d[0] - a[0], d[1] - a[1], d[2] - a[2]]));
+          if (nn[2] < 0) nn = [-nn[0], -nn[1], -nn[2]];
+          const dark = mixv(soilDark0, BARE, ring / 3).map((x) => x * (0.72 + 0.1 * ring)) as V3, pale = mixv(soilDark0, BARE, (ring + 1) / 3).map((x) => x * (0.82 + 0.1 * ring)) as V3;
+          const c0 = I.parts ? ([1, 0.5, 0] as V3) : dark, c1 = I.parts ? ([1, 0.5, 0] as V3) : pale;
+          bank.v(a, nn, c0); bank.v(b2, nn, c0); bank.v(c, nn, c1);
+          bank.v(a, nn, c0); bank.v(c, nn, c1); bank.v(d, nn, c1);
+        }
       }
     }
     stoneStats.big = tally[0]; stoneStats.med = tally[1]; stoneStats.small = tally[2];
@@ -837,9 +903,17 @@ export function growLip(I: LipInput): LipOutput {
       const l = t >= 1 ? 0 : l0 * (1 - t) ** 1.8;
       let z = groundAt(e, n) + over(l) + (l > 0 ? 0 : -0.1);
       if (BROKEN && l > 0) z += (0.06 * n2(e * 7.1, n * 7.1) + 0.035 * n2(e * 17.3 + 1, n * 17.3)) * smooth(0, 0.1, l);
+      // (BROKEN, second pass: past the slump a skin of washed soil a few centimetres over the slope to a ragged edge,
+      // lumpy at the scale of a hand, so the lidar's metre triangles do not show as flat facets at the talus's foot)
+      let lo = l;
+      if (BROKEN && l0 > 0) {
+        const sk = smooth(1.4, 1.1, t);
+        z = Math.max(z, groundAt(e, n) - 0.03 + sk * (0.07 + 0.045 * n2(e * 7.1, n * 7.1) + 0.03 * n2(e * 17.3 + 1, n * 17.3) + 0.015 * n2(e * 29 + 3, n * 29)));
+        lo = Math.max(l, 0.04 * sk);
+      }
       // where his frame looks (past its left edge), never above its foot
       if (b > FRAME_LEFT - 1.5) z = Math.min(z, zLim(r) - 0.02);
-      return [[e, n, z], l];
+      return [[e, n, z], lo];
     };
     const tv: V3[][] = [], tl: number[][] = [];
     for (let j = j0; j <= j1; j++) {
@@ -858,6 +932,23 @@ export function growLip(I: LipInput): LipOutput {
       const lm = (tl[j][q] + tl[j + 1][q] + tl[j + 1][q + 1] + tl[j][q + 1]) / 4;
       // (BROKEN: in patches darker and paler, crumbs of the bank's soil over the slope's cover)
       // (and the fresh slump nearest the wall the bank's own darker soil, not the slope's pale cover)
+      if (BROKEN) {
+        // (smooth over the cells, from the surface's own lumps: flat cells caught the light as big facets)
+        const nj = tv.length, nq = tv[0].length;
+        const vn = (j2: number, q2: number): V3 => { const A = tv[Math.min(nj - 1, j2 + 1)][q2], B = tv[Math.max(0, j2 - 1)][q2], C = tv[j2][Math.min(nq - 1, q2 + 1)], D = tv[j2][Math.max(0, q2 - 1)]; const m = norm(cross([A[0] - B[0], A[1] - B[1], A[2] - B[2]], [C[0] - D[0], C[1] - D[1], C[2] - D[2]])); return m[2] < 0 ? [-m[0], -m[1], -m[2]] : m; };
+        const vc = (j2: number, q2: number, m: V3): V3 => {
+          if (I.parts) return [0, 0.3, 0];
+          const pp = tv[j2][q2], ll = tl[j2][q2], pa = 0.72 + 0.34 * (0.5 + 0.5 * n2(pp[0] * 3.7, pp[1] * 3.7));
+          // (the washed skin is the bank's bare soil, not the slope's cover: an olive apron read as a patch laid on the bare
+          // strip under the face)
+          const c0 = mixv(ground(m[2]), BARE, 0.8 * (1 - smooth(0.15, 0.6, ll)));
+          return mixv(c0, soilDark0, 0.45 * smooth(0.05, 0.4, ll)).map((v) => v * pa) as V3;
+        };
+        const emit = (j2: number, q2: number) => { const m = vn(j2, q2); bank.v(tv[j2][q2], m, vc(j2, q2, m)); };
+        emit(j, q); emit(j + 1, q); emit(j + 1, q + 1);
+        emit(j, q); emit(j + 1, q + 1); emit(j, q + 1);
+        continue;
+      }
       const patch = BROKEN ? 0.72 + 0.34 * (0.5 + 0.5 * n2(a[0] * 3.7, a[1] * 3.7)) : 1;
       const slump = (nz: number): V3 => { const c = ground(nz); const s = 0.6 * (1 - smooth(0.15, 0.6, lm)); const m = mixv(c, COVER, s); return (BROKEN ? mixv(m, soilDark0, 0.45 * smooth(0.05, 0.4, lm)) : m).map((v) => v * patch) as V3; };
       tri2(a, b, c, I.parts ? flat(0, 1, 0) : slump); tri2(a, c, d, I.parts ? flat(0, 1, 0) : slump);
