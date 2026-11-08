@@ -55,19 +55,22 @@ export function makeLip(given: LipInput): Lip {
   // (&lip=parts: round seven's new parts in flat colours, the back red, the corner's side blue, the talus green)
   // (&lip=bare: the face's soil in the bluff's bare hue, grow.ts says why it is not the default)
   // (&lip=flat: the cutbank's face flat, as before round eight's eroded face, November 7)
-  let old = given.old ?? false, parts = given.parts ?? false, bareFace = given.bareFace ?? false, floraOld = given.floraOld ?? false, flatFace = given.flatFace ?? false;
+  // (&lip=r8: the bank as round eight left it, November 7: the corner's square side over a flat talus, no stones;
+  // the default since November 8 is grow.ts BROKEN)
+  let old = given.old ?? false, parts = given.parts ?? false, bareFace = given.bareFace ?? false, floraOld = given.floraOld ?? false, flatFace = given.flatFace ?? false, r8 = given.r8 ?? false;
   try {
     const v = new URLSearchParams(location.search).get('lip');
     old = old || v === 'old';
     parts = parts || v === 'parts';
     bareFace = bareFace || v === 'bare';
     flatFace = flatFace || v === 'flat';
+    r8 = r8 || v === 'r8';
     // (E21) ?flora=old: the sage's colours as before his cover's (sage/palette.ts)
     floraOld = floraOld || new URLSearchParams(location.search).get('flora') === 'old';
   } catch {
     /* no location: keep what was given */
   }
-  const input: LipInput = { ...given, old, parts, bareFace, floraOld, flatFace };
+  const input: LipInput = { ...given, old, parts, bareFace, floraOld, flatFace, r8 };
   const group = new THREE.Group();
   group.name = 'wyoming bend lip (his sage bush, the cutbank, the thistles)';
   const uTime = uniform(0);
