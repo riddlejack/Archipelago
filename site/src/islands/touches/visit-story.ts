@@ -46,6 +46,14 @@ export interface StoryWatch {
   /** an eye beside the story at story seconds `at` (the file riding, him in it), which the visit rides with at the
    *  story's own pace until the watch's opening, and then eases onto the watch's own stop */
   ride?(at: number): { eye: V3; target: V3; fov: number };
+  /** THE RIDE OVER HIS SHOULDER (November 7 night): the ride's eye goes on through the halt and the watch itself
+   *  (ride(at) past `from` too), so the visit sets it as it is instead of swinging onto view() */
+  readonly rideOwn?: boolean;
+  /** the visit will ride close: his figure into the saddle now (asked mid-flight); Abisko's: the team off now */
+  seat?(): void;
+  /** ride() is the eye beside the story now, whatever `at` (Abisko's sled, whose run is its own and not a function of a
+   *  clock): the flight there chases it, eased onto it frame by frame */
+  readonly rideNow?: boolean;
 }
 
 const stories = new WeakMap<object, VisitStory>();

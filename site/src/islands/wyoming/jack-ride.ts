@@ -50,8 +50,12 @@ const SETTLE = 1.2;
  *  clear do the same). */
 const KEYS_ARC: [string, number][] = [['astride', 0], ['lift', 0.85], ['swing', 0.38], ['over', 0.37], ['clear', 0.33], ['reach', 0.32], ['down', 0.55], ['raise', 0.7]];
 const KEYS_OLD: [string, number][] = [['astride', 0], ['lift', 0.85], ['over', 0.75], ['reach', 0.65], ['down', 0.55], ['raise', 0.7]];
-/** his walk to his spot: pace (m/s) and step (m: the file's walk keys, ride_feet half x 2), the turns at either end */
+/** his walk to his spot: pace (m/s) and step (m: the file's walk keys, ride_feet half x 2), the turns at either end;
+ *  THE TURN WHERE THEY ARE (ride-story.ts, the default since November 7 night) sits SETTLE_TURN and walks PACE_TURN
+ *  (an ordinary walk, two steps a second; the story's every second counts toward the photograph) */
 const PACE = 0.9;
+const SETTLE_TURN = 0.7;
+const PACE_TURN = 1.15;
 const STEP = 0.56;
 const TURN_IN = 0.6;
 const TURN_OUT = 0.7;
@@ -85,6 +89,25 @@ const RIDE_CLEAR = 5;
 const RIDE_AHEAD = 2.5;
 const RIDE_SMOOTH = 3;
 const RIDE_FOV = 40;
+/** THE RIDE OVER HIS SHOULDER (November 7 night; the proxy's wow, orchestrator-8 for Jack: "the ride's eye over his
+ *  shoulder at saddle height, instead of 7 m up"): the eye in his horse's frame (x its left, the near side, toward his
+ *  spot; up; z ahead), over his left shoulder a little higher than his hat (SH_EYE), looking SH_LOOK metres ahead and
+ *  SH_LEFT degrees left of his horse's way (the river and the range past his father's back), the way smoothed over
+ *  SH_SMOOTH story seconds either side and the horizon level; SH_OUT_AT after the halt it steps out to the near side
+ *  over SH_OUT_S, to SH_OUT (from his feet in his own frame, as WATCH: behind him, to his right, up), from where he is
+ *  seen to get off toward the eye, walk to his spot and raise his camera; then the visit goes on over his shoulder to
+ *  his eye as ever. The figure is in the saddle from the visit's flight (seat()). ?rideeye=high: 7 m up behind the file
+ *  and the swing onto WATCH, as until then. */
+const SH_EYE: V3 = [0.6, 2.95, -1.95];
+const SH_LOOK = 22;
+const SH_LOOK_UP = 1.6;
+const SH_LEFT = 12;
+const SH_SMOOTH = 0.8;
+const SH_FOV = 46;
+const SH_OUT_AT = 0.4;
+const SH_OUT_S = 2.8;
+const SH_OUT: V3 = [0.6, -7.6, 3.0];
+const SH_OUT_FOV = 44;
 const WATCH: [number, number, number] = [3.1, 8.77, 4.47];
 const WATCH_OVER = 2.5;
 const WATCH_FOV = 38;
@@ -125,6 +148,7 @@ export function createJackRide(ctx: IslandContext, story: RideStory): JackRide {
 
   // ---- THE RIDE: when the file was last in the eye's view (ms), and the eye beside it at a story time
   let seenMs = -Infinity;
+  const shoulder = ctx.query.get('rideeye') !== 'high';
   const ra = Number(ctx.query.get('rideat') ?? NaN);
   let rideAt: number | null = Number.isFinite(ra) && ra >= 0 ? ra : null;
   const hA = new Matrix4(), hP = new Vector3(), cP = new Vector3(), dP = new Vector3(), qP = new Vector3();
@@ -159,8 +183,55 @@ export function createJackRide(ctx: IslandContext, story: RideStory): JackRide {
     return { eye: [ex, ey, ez], target: [cP.x + dP.x * RIDE_AHEAD, cP.y + 1.3, cP.z + dP.z * RIDE_AHEAD], fov: RIDE_FOV };
   };
 
+  /** THE RIDE OVER HIS SHOULDER at story seconds `at` (above) */
+  const yawAt = (t: number): number => { story.jackAt(Math.max(0, t), hA); return Math.atan2(hA.elements[8], hA.elements[10]); };
+  const fromFeet = (p: Photographer, o: V3): V3 => {
+    // (his frame: +z his heading, +x his left; o behind him, to his right, up)
+    const e = p.root.matrixWorld.elements;
+    const fx = e[8], fz = e[10], lx = e[0], lz = e[2];
+    const fl = Math.hypot(fx, fz) || 1, ll = Math.hypot(lx, lz) || 1;
+    const f0 = p.at.feet;
+    const ex = f0[0] - (fx / fl) * o[0] - (lx / ll) * o[1], ez = f0[2] - (fz / fl) * o[0] - (lz / ll) * o[1];
+    return [ex, Math.max(f0[1] + o[2], p.groundAt(ex, ez) + 1.6), ez];
+  };
+  const shoulderView = (at: number): { eye: V3; target: V3; fov: number } => {
+    const p = findHim();
+    const tHalt = story.path.tHalt;
+    const tr = Math.min(at, tHalt);
+    // (his horse's way, smoothed: the unit headings summed over the span, the halt's held past it)
+    let sx = 0, sz = 0;
+    for (let k = -4; k <= 4; k++) { const y = yawAt(Math.min(tr + (k / 4) * SH_SMOOTH, tHalt)); sx += Math.sin(y); sz += Math.cos(y); }
+    const yaw = Math.atan2(sx, sz);
+    horseAt(tr, cP);
+    const fx = Math.sin(yaw), fz = Math.cos(yaw), lx = fz, lz = -fx;
+    const ex = cP.x + lx * SH_EYE[0] + fx * SH_EYE[2], ez = cP.z + lz * SH_EYE[0] + fz * SH_EYE[2];
+    const g = p ? p.groundAt(ex, ez) : cP.y;
+    const ey = Math.max(cP.y + SH_EYE[1], g + 1.6);
+    const ly = yaw + SH_LEFT * (Math.PI / 180);
+    const ride = { eye: [ex, ey, ez] as V3, target: [ex + Math.sin(ly) * SH_LOOK, cP.y + SH_LOOK_UP, ez + Math.cos(ly) * SH_LOOK] as V3, fov: SH_FOV };
+    const k = ease((at - tHalt - SH_OUT_AT) / SH_OUT_S);
+    if (k <= 0 || !p) return ride;
+    // (stepped out to the near side: the eye eased there on a straight line, the view from the way ahead onto the middle
+    // between his halted horse and his spot, a metre up)
+    const out = fromFeet(p, SH_OUT);
+    const f0 = p.at.feet;
+    const tx = new Vector3(f0[0], f0[1] + 1.1, f0[2]);
+    if (story.jackAtEnd(endHorse)) { w.setFromMatrixPosition(endHorse); tx.x = (tx.x + w.x) / 2; tx.z = (tx.z + w.z) / 2; }
+    const eye: V3 = [ride.eye[0] + (out[0] - ride.eye[0]) * k, ride.eye[1] + (out[1] - ride.eye[1]) * k, ride.eye[2] + (out[2] - ride.eye[2]) * k];
+    // (the view's heading and pitch eased, not its point: the point ahead swings through the riders otherwise)
+    const h0 = Math.atan2(ride.target[0] - ride.eye[0], ride.target[2] - ride.eye[2]);
+    const p0 = Math.atan2(ride.target[1] - ride.eye[1], Math.hypot(ride.target[0] - ride.eye[0], ride.target[2] - ride.eye[2]));
+    const h1 = Math.atan2(tx.x - out[0], tx.z - out[2]);
+    const p1 = Math.atan2(tx.y - out[1], Math.hypot(tx.x - out[0], tx.z - out[2]));
+    const h = h0 + angleTo(h0, h1) * k, pt = p0 + (p1 - p0) * k;
+    const cp = Math.cos(pt);
+    return { eye, target: [eye[0] + Math.sin(h) * cp * 10, eye[1] + Math.sin(pt) * 10, eye[2] + Math.cos(h) * cp * 10], fov: SH_FOV + (SH_OUT_FOV - SH_FOV) * k };
+  };
+
   // ---- the story's times (story seconds)
-  const tOff = story.path.tHalt + SETTLE;
+  const brisk = story.path.kind === 'turn';
+  const pace = brisk ? PACE_TURN : PACE;
+  const tOff = story.path.tHalt + (brisk ? SETTLE_TURN : SETTLE);
   // (the arc's keys where his file has them; read when he is first found, KEYS until then)
   let KEYS = KEYS_OLD;
   let arcs = false;
@@ -198,14 +269,14 @@ export function createJackRide(ctx: IslandContext, story: RideStory): JackRide {
     from.setFromMatrixPosition(frameF);
     to.set(p.at.feet[0], p.at.feet[1], p.at.feet[2]);
     const len = Math.hypot(to.x - from.x, to.z - from.z);
-    return { len, T: TURN_IN + len / PACE + TURN_OUT };
+    return { len, T: TURN_IN + len / pace + TURN_OUT };
   };
   /** the walk to his spot and the camera up to his eye, u seconds from his stepping off, into bodyW and pose */
   const walkPose = (p: Photographer, u: number, wk: { len: number; T: number }, pose: Record<string, number>): void => {
     const yF = yawOf(frameF), yR = yawOf(p.root.matrixWorld);
     const dir = Math.atan2(to.x - from.x, to.z - from.z);
     // (the turn toward his way, the steps, the turn to the view)
-    const tw = wk.len / PACE;
+    const tw = wk.len / pace;
     const s = Math.min(1, Math.max(0, (u - TURN_IN * 0.5) / tw));
     v.lerpVectors(from, to, s);
     const yaw = u < TURN_IN ? yF + angleTo(yF, dir) * ease(u / TURN_IN)
@@ -256,6 +327,9 @@ export function createJackRide(ctx: IslandContext, story: RideStory): JackRide {
     return true;
   };
 
+  /** the visit will ride close (THE RIDE OVER HIS SHOULDER): his figure into the saddle now, by the screen door where
+   *  his horse is in view (asked mid-flight, the eye moving fast) */
+  let seatAsked = false;
   const update = (dt: number): void => {
     const p = findHim();
     if (!p) { story.setJack(1); return; }
@@ -283,6 +357,8 @@ export function createJackRide(ctx: IslandContext, story: RideStory): JackRide {
     seenFor = horseSeen ? seenFor + dt : 0;
     if (!seated) {
       if (first && T >= story.path.tHalt) seated = true;
+      else if (seatAsked && !horseSeen) seated = true;
+      else if (seatAsked) { seated = true; seatedAt = T; }
       else if (unlocked > UNLOCKED && !horseSeen) seated = true;
       else if (unlocked > UNLOCKED && T >= tOff + WAIT_SEEN) { seated = true; seatedAt = T; }
       if (seatedAt >= 0) { tOffNow = Math.max(tOff, seatedAt + CROSS + 0.3); tWalkNow = tOffNow + dismount; }
@@ -390,7 +466,9 @@ export function createJackRide(ctx: IslandContext, story: RideStory): JackRide {
         watching = at !== null && held;
       },
       recent: () => performance.now() - seenMs < RECENT_MS,
-      ride: (at) => rideView(at),
+      ride: (at) => (shoulder ? shoulderView(at) : rideView(at)),
+      rideOwn: shoulder,
+      seat: () => { seatAsked = true; },
     },
   });
 

@@ -57,9 +57,16 @@
 //             and as he raises it the eye goes on over his shoulder (ON_S) to the hold with his photograph on its
 //             screen, and on to his eye as ever. Clicked at story clock 10 to 100 from his start view: about 3.5 s
 //             of flight, 13.5 s of watch, 1.8 s on, then the visit as before.
-//   Abisko    the story put at its end (him at his tripod, the team at its stop) at the click if none of it is in view,
-//             else on the first frame of the flight with none of it in view; then at the stop the view turns down to
-//             him (TURN_S) and holds on him.
+//             THE RIDE (M25; below) where the file was seen lately: no jump; since November 7 night the ride's eye
+//             is over his shoulder in the saddle and steps out beside his horse at the halt (jack-ride.ts, rideOwn),
+//             ?rideeye=high the eye 7 m up and the swing onto the watch.
+//   Abisko    THE SLED RIDE (November 7 night, abisko/jack-sled.ts): with the team seen lately, the flight chases the
+//             eye on the runners behind the sled (rideNow, chasePath), which rides with it at its own pace and steps
+//             off to watch him get off and stand the tripod up, then on to the stop as he frames; not seen lately,
+//             the watch from beside the basket, the team put just pulled up unseen on the way. ?visitride=off, as
+//             before: the story put at its end (him at his tripod, the team at its stop) at the click if none of it
+//             is in view, else on the first frame of the flight with none of it in view; then at the stop the view
+//             turns down to him (TURN_S) and holds on him.
 //   either    nothing could be hidden on the way: no hold on his empty spot; the step at once, where the story is put
 //             at its end as the eye comes to his (JUMP_NEAR in the island's file), and the view down to him after.
 //
@@ -1203,6 +1210,26 @@ export function addVisit(ctx: IslandContext, site: VisitSite | undefined = SITES
       };
     };
   };
+  /** THE SLED RIDE's flight (a watch whose ride() is the eye beside the story now, visit-story.ts rideNow: Abisko's
+   *  team, whose run is its own): from the eye's pose at the click onto the ride's eye as it is on each frame, eased,
+   *  a little up over the way, the view's heading and pitch eased onto the ride's, so the last frame is the ride's
+   *  exactly wherever the team has got to. */
+  const chasePath = (from: EyePose, w: StoryWatch): NonNullable<Vantage['path']> => {
+    const a = new Vector3(...from.eye);
+    const h0 = from.heading * RAD, p0 = from.pitch * RAD;
+    const at = new Vector3(), look = new Vector3(), b = new Vector3(), tg = new Vector3();
+    return (p: number): FlightPose => {
+      const v = w.ride!(w.clock());
+      b.fromArray(v.eye);
+      const e = ease(p);
+      at.lerpVectors(a, b, e);
+      at.y += Math.sin(Math.PI * p) * Math.min(12, 0.15 * a.distanceTo(b));
+      const [h1, p1] = facing(b, tg.fromArray(v.target));
+      const h = h0 + Math.atan2(Math.sin(h1 - h0), Math.cos(h1 - h0)) * e, pt = p0 + (p1 - p0) * e;
+      sight(h, pt, look).multiplyScalar(30).add(at);
+      return { position: at.toArray() as V3, target: look.toArray() as V3, fov: from.fov + (v.fov - from.fov) * e };
+    };
+  };
   /** The story's clock let go to the island's (the watch's lead off). */
   let wLeading = false;
   const wEye = new Vector3();
@@ -1233,6 +1260,14 @@ export function addVisit(ctx: IslandContext, site: VisitSite | undefined = SITES
   /** THE RIDE: the eye beside the file at the watch's story seconds, easing onto the watch's stop before its opening */
   const setRide = (): void => {
     const w = watch!;
+    if (w.rideOwn) {
+      // (THE RIDE OVER HIS SHOULDER: the ride's own eye all the way, through the halt and the step out to the near side)
+      const a = w.ride!(wClock);
+      wEye.fromArray(a.eye);
+      const [h, p] = facing(wEye, new Vector3(...a.target));
+      rig.setPose({ eye: a.eye, heading: h / RAD, pitch: p / RAD, fov: a.fov });
+      return;
+    }
     const a = w.ride!(wClock), b = w.view();
     const k = ease((wClock - (w.from - RIDE_BLEND)) / RIDE_BLEND);
     // (the eye swung round the watch's own point on a level arc, its distance and height eased, so it goes round the
@@ -1349,7 +1384,8 @@ export function addVisit(ctx: IslandContext, site: VisitSite | undefined = SITES
       legS = far < NEAR_START ? FLY_NEAR_S : base ? (door.seconds ?? FLY_S) : Math.min(FLY_S, door.seconds ?? FLY_S);
       const v = riding ? watch.ride!(watch.clock() + legS) : v0;
       if (riding) wTurn = W_TURN_MIN;
-      rig.beginFlight({ position: v.eye, target: v.target, fov: v.fov, ...(base ? { path: watchPath(base, v) } : {}) }, legS, ctx.heightAt);
+      const chase = riding && watch.rideNow ? chasePath(now, watch) : null;
+      rig.beginFlight({ position: v.eye, target: v.target, fov: v.fov, ...(chase ? { path: chase } : base ? { path: watchPath(base, v) } : {}) }, legS, ctx.heightAt);
       phase = 'fly';
       ctx.requestFrame();
       return true;
@@ -1766,6 +1802,8 @@ export function addVisit(ctx: IslandContext, site: VisitSite | undefined = SITES
       if (phase === 'fly') {
         const p = Math.min(1, t / legS);
         rig.fly(p);
+        // (riding close: his figure into the saddle mid-flight, the eye moving fast)
+        if (watch && riding && p >= 0.4) watch.seat?.();
         if (watch && !riding) flyWatch(p);
         else if (story && away && !hidden) hidden = story.hide();
         if (p >= 1) {
