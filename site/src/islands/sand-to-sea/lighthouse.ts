@@ -1341,5 +1341,5 @@ export function createBeam(lamp: THREE.Vector3) {
   };
   /** Radians a second: one turn in the light's period. */
   const turn = (Math.PI * 2) / FORMENTOR_LIGHT.period;
-  return Object.assign(g, { beamUniforms: U, onEye, turn });
+  return Object.assign(g, { beamUniforms: U, onEye, turn, shafts });
 }

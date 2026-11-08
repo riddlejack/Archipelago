@@ -233,8 +233,15 @@ const LEAVE_P = [0.03, 0.46] as const, LEAVE_R0 = 16;
  *  TRAIL_P[1], its own clock TRAIL_R times as fast through its pull-out and then quicker by TRAIL_POW of the time since;
  *  two stay in the car park, and where it stood its red flare stays (the long exposure kept its brake lamps as it
  *  started: the red bloom by the house in his photograph 20250406-013) */
-const LEAVE_P_TRAIL = [0.03, 0.38] as const, LEAVE_OFF_TRAIL = 0.49, LEAVE_OFF_OLD = 0.72;
-const TRAIL_P = [0.49, 0.78] as const, TRAIL_R = 10, TRAIL_POW = 2.5, CAR_PARK_FROM = 1598, STAYS = 2;
+/** its pace (proxy walk 3's pick, approved November 7): its run down the hairpins in sight slower, about 0.9 s from
+ *  under way to the foot of the frame where it was 0.6 s, the hold after it still a second: it starts a little earlier
+ *  (the others gone a little sooner for it), is over the cut later, and its rise is steeper, putting its speed into
+ *  the road out of sight (`?trailspeed=old` today's; `?trailstart=`, `?trailend=`, `?trailpow=` for looking) */
+const _tq = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
+const TRAIL_SPEED_OLD = _tq.get('trailspeed') === 'old';
+const TRAIL_P = [TRAIL_SPEED_OLD ? 0.49 : Number(_tq.get('trailstart') ?? 0.46), TRAIL_SPEED_OLD ? 0.78 : Number(_tq.get('trailend') ?? 0.82)] as const,
+  TRAIL_R = 10, TRAIL_POW = TRAIL_SPEED_OLD ? 2.5 : Number(_tq.get('trailpow') ?? 3.5), CAR_PARK_FROM = 1598, STAYS = 2;
+const LEAVE_P_TRAIL = [0.03, 0.38] as const, LEAVE_OFF_TRAIL = TRAIL_P[0], LEAVE_OFF_OLD = 0.72;
 /** THE TRAIL CAR's red flare where it stood (`?tailglow=` for looking; 0 none) */
 const TAIL_GLOW = Number(typeof location !== 'undefined' ? new URLSearchParams(location.search).get('tailglow') ?? 1 : 1);
 /** the sound's source (SOUND): eight cars' slots and the cyclist's, two values an item (speed, heading) */
@@ -1260,20 +1267,21 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     select(part.lessThan(0.5), paint,
       select(part.lessThan(1.5), vec3(0.03, 0.038, 0.048),
         select(part.lessThan(2.5), vec3(0.025, 0.025, 0.027),
-          select(part.lessThan(3.5), vec3(0.34, 0.35, 0.36),
+          select(part.lessThan(3.5), LENS_OLD ? vec3(0.34, 0.35, 0.36) : vec3(0.5, 0.51, 0.52),
             select(part.lessThan(4.5), vec3(0.32, 0.03, 0.02),
               select(part.lessThan(5.5), vec3(0.008, 0.008, 0.008),
                 select(part.lessThan(6.5), vec3(0.034, 0.035, 0.037),
                   select(part.lessThan(7.5), vec3(0.75, 0.75, 0.73),
-                    select(part.lessThan(8.5), vec3(...lin([0, 51, 153])), vec3(0.55, 0.56, 0.57))))))))));
+                    select(part.lessThan(8.5), vec3(...lin([0, 51, 153])), LENS_OLD ? vec3(0.55, 0.56, 0.57) : vec3(0.62, 0.63, 0.64))))))))));
   const carRough = (part: N): N =>
     select(part.lessThan(0.5), float(0.35), select(part.lessThan(1.5), float(0.06), select(part.lessThan(2.5), float(0.9),
       select(part.lessThan(4.5), float(0.25), select(part.lessThan(6.5), float(0.75), select(part.lessThan(8.5), float(0.45), float(0.35)))))));
-  const carMetal = (part: N): N => select(part.lessThan(0.5), float(0.1), select(part.greaterThan(8.5), float(0.3), float(0)));
+  const carMetal = (part: N): N => select(part.lessThan(0.5), float(0.1), select(part.greaterThan(8.5), float(LENS_OLD ? 0.3 : 0.55), float(0)));
   /** the gloss's share of the light at a graze: the paint's clear coat, the glass, the lamps' lenses (none elsewhere;
    *  less than a mirror's whole at a graze, as a car's faces are flat here where a car's are curved) */
   const carGloss = (part: N): N =>
-    select(part.lessThan(0.5), float(0.4), select(part.lessThan(1.5), float(0.8), select(part.lessThan(2.5), float(0), select(part.lessThan(4.5), float(0.4), float(0)))));
+    select(part.lessThan(0.5), float(0.4), select(part.lessThan(1.5), float(0.8), select(part.lessThan(2.5), float(0),
+      select(part.lessThan(3.5), float(LENS_OLD ? 0.4 : 0.8), select(part.lessThan(4.5), float(0.4), float(0))))));
   /**
    * A car's material, the parked and the moving alike: its colours under the island's light (as `lit`: the cape's share
    * of the sky, the warm bounce) and, on the glossy faces, the clear coat's reflection (THE LOOK): Schlick's fresnel (4
@@ -1289,7 +1297,7 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     const facing: N = clamp(dot(normalView, positionViewDirection), 0, 1);
     // (the glass's own reflectance a little over the paint's: under the new look a window shows the sky over a dark
     // inside, as a car's glass does, and is not a flat grey; ?carlook=old as before)
-    const F0: N = CAR_OLD ? gloss.min(0.04) : select(part.greaterThan(0.5).and(part.lessThan(1.5)), float(0.075), gloss.min(0.04));
+    const F0: N = CAR_OLD ? gloss.min(0.04) : select(part.greaterThan(0.5).and(part.lessThan(LENS_OLD ? 1.5 : 3.5)).and(part.lessThan(1.5).or(part.greaterThan(2.5))), float(0.075), gloss.min(0.04));
     const F: N = F0.add(gloss.sub(F0).mul(pow(float(1).sub(facing), 5)));
     const R: N = reflectVector;
     const dome: N = ctx.sky.at(vec3(R.x, max(R.y, 0.02), R.z));
@@ -1331,6 +1339,9 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
   /** `?carlook=old`: the cars as until November 7 (ten-sided wheels with flat hubs, flat-shaded panels, a black pad
    *  under each, the glass's reflectance the paint's) */
   const CAR_OLD = q.get('carlook') === 'old', CAR_SIDE_OLD = q.get('carside') === 'old';
+  /** THE FITTINGS' lenses (life-models.ts): the head lamp's lens glass over a silver reflector, its F0 and gloss the
+   *  windows', lighter under them (0.5 for 0.34), and the rings and hubs more metal (0.55 for 0.3); `?carlamps=old` as before */
+  const LENS_OLD = CAR_OLD || q.get('carlamps') === 'old';
   const carBase = carGeometry(CAR_OLD);
   /**
    * THE MODELS (site-xzuf, November 7: life-models.ts THE MODELS): the parked cars a rental lot's mix, about a third of
@@ -2267,6 +2278,7 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
         starts: leave.order.map((i) => leaveP(leave.start[i])),
         trail: trailOn ? trailInfo() : null,
       }) : null,
+      cityParked: parked.flatMap((c, i) => (parkedModel[i] === 'city' ? [[c.x, c.y, c.z, c.F.x, c.F.z].map((v) => Math.round(v * 10) / 10)] : [])).slice(0, 12),
       movingCars: carMovers.length, parked: parked.length, people: folk.length, strolling: folk.filter((p) => p.walk).length,
       placedAt, figures: { triangles: people$.triangles, level: people$.level, draws: people$.draws, ms: Math.round(people$.ms * 10) / 10, bytes: people$.bytes }, rider: { bytes: riderBytes, frames: RIDER_FRAMES },
       cycle: CYCLE, rideSeconds: Math.round(rideSecs), started: startT, underFilm, fade: uFade.value, lifeT: lifeNow, lastT,

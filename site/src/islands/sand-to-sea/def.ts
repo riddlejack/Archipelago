@@ -25,7 +25,7 @@ import { createCrestPlumes, findBrinks } from './dust';
 import { SAND_SKY_SHARE } from './sand';
 import { type GroundOptions, type Layout, createGroundMaterial, layoutFolder, orientation, slabToWorld, worldToSlab } from './ground';
 import { type Arrival, createArrival, sandToSeaDescent } from './arrival';
-import { type CapeSheets, SCREE_BED, capeDaylight, loadCapeSheets, screeBed } from './cape-ground';
+import { type CapeSheets, SCREE_BED, SCREE_GRIT, capeDaylight, loadCapeSheets, screeBed, screeGrit } from './cape-ground';
 import { makeReliefShade } from './relief-shade';
 import { makeDrawnUp } from './drawn-up';
 import { detailTierUniform, loadRockTile, rockDetailTier } from '../rock-detail';
@@ -36,7 +36,7 @@ import { createRoad, fetchRoadDoc, roadOpenings } from './road';
 import { type CutTiles, createCapeCutFaces } from './cut-faces';
 import { YELLOW_LEGGED, createGulls } from '../touches/gulls';
 import { createJackLedge } from './jack-ledge';
-import { LEDGE_GOATS, LEDGE_ON, createLedgeRocks, ledgeCrowns, ledgeTufts } from './goats-ledge';
+import { BRINK_ON, LEDGE_GOATS, LEDGE_ON, SLOPE_LIFE_ON, brinkTufts, createBrinkRubble, createLedgeRocks, ledgeCrowns, ledgeTufts, slopeStones, slopeTufts } from './goats-ledge';
 import { createGoats } from './goats';
 import { addVisit } from '../touches/visit';
 import { type CapeLife, blocksBuilding, createCapeLife } from './life';
@@ -596,7 +596,9 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
             // ?maquispave=old as before)
             keepPlant: q.get('deckcut') === 'old' || q.get('maquispave') === 'old' ? undefined : (px: number, pz: number) => { const [a, b] = toPlan(px, pz); return !lh.pavedAt(a, b); },
             reach: q.has('reach') ? Number(q.get('reach')) : undefined, ctx,
-            extraPlants: capeOnly && LEDGE_ON ? ledgeTufts() : undefined,
+            // (and the grass in its brink's rubble, brinkTufts, ?brink=old none; its life carried up the slope toward his
+            // tripod, slopeTufts, ?slopelife=old none: goats-ledge.ts)
+            extraPlants: capeOnly && LEDGE_ON ? ledgeTufts().concat(BRINK_ON ? brinkTufts() : [], SLOPE_LIFE_ON ? slopeTufts(ctx.heightAt) : []) : undefined,
           });
           trees.renderOrder = ctx.order.ground;
           ctx.world.add(trees);
@@ -753,10 +755,12 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
         ctx.onDispose(() => flat.dispose());
         return createGroundMaterial({ ...groundOpts!, normal: flat });
       } : null;
-      // the goats' ledge on the north cliff, 60 m under his tripod (goats-ledge.ts; November 7): its rocks and its two
-      // goats where his photograph has them (goats.ts; ?goats=0 none)
+      // the goats' ledge on the north cliff, 60 m under his tripod (goats-ledge.ts; November 7): its rocks, the heaps of
+      // rounded limestone on its brink (?brink=old none) and its two goats where his photograph has them (goats.ts;
+      // ?goats=0 none)
       if (capeOnly && LEDGE_ON) {
         ctx.world.add(createLedgeRocks(ctx, noiseTile));
+        if (BRINK_ON) ctx.world.add(createBrinkRubble(ctx, noiseTile));
         const goats = createGoats(ctx, { goats: LEDGE_GOATS });
         if (goats) ctx.world.add(goats.group);
       }
@@ -785,8 +789,12 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
           ctx, window: relief.name, dir, sheet: sheets.meta.rect, toneCell: sheets.meta.tones.cell, L, W,
           road: roadDoc?.roads?.map((r: { points: number[][] }) => r.points) ?? [], noise: noiseTile!, q,
           bed: SCREE_BED ? screeBed(sheets) : null,
+          grit: SCREE_GRIT ? screeGrit(sheets) : null,
           // (none under his feet and his tripod: his ledge's beds stand there)
           keepOut: [[places.vantage.x, places.vantage.z, 6]],
+          // the lichened stones round the goats' ledge and up the slope toward his tripod (goats-ledge.ts; ?slopelife=old
+          // as before. The goats' brink's rubble, laid here until the night of November 7, is its own: createBrinkRubble)
+          extra: capeOnly && SLOPE_LIFE_ON ? slopeStones() : undefined,
           keep: (x, z, r) => {
             if ((x - lx) ** 2 + (z - lz) ** 2 > lhR * lhR) return true;
             const [px, pz] = toPlan(x, z);
