@@ -720,12 +720,19 @@ function heapAt(x: number, z: number): number {
   return k;
 }
 
-/** a piece's share of lichen from a draw: a sixth nearly bare, most a fifth to two thirds, a fifth crusted all over */
-const lichenShare = (u: number) => (u < 0.16 ? u * 0.8 : u < 0.8 ? 0.2 + (u - 0.16) * 0.75 : 0.72 + (u - 0.8) * 1.2);
+/** His 009's crest is broken, tiered shelves, orange on a few (fifth Jack-proxy walk: the heaps were separate round
+ *  loaves, nearly every one with the same orange top): about half the heaps' larger pieces lie as flat shelves along the
+ *  lip, near level and standing a little off the ground at their outer edge so they shade what's under them; two pieces
+ *  in three all but bare. `?brinkshelf=old` the round heaps. */
+const BRINK_SHELF = _q.get('brinkshelf') !== 'old';
+/** a piece's share of lichen from a draw (the heaps' first look: a sixth nearly bare, most a fifth to two thirds, a fifth crusted all over) */
+const lichenShare = (u: number) => (BRINK_SHELF
+  ? (u < 0.64 ? u * 0.22 : u < 0.92 ? 0.25 + (u - 0.64) * 1.4 : 0.64 + (u - 0.92) * 3)
+  : (u < 0.16 ? u * 0.8 : u < 0.8 ? 0.2 + (u - 0.16) * 0.75 : 0.72 + (u - 0.8) * 1.2));
 
 /** A piece of the brink's rubble: where, its half-size and proportions, its turn, how far it leans to the slope and
  *  sinks into it, and its own lichen and tone */
-type Piece = { x: number; z: number; r: number; h: number; d: number; yaw: number; lean: number; sink: number; lichen: number; tone: number; shape: number };
+type Piece = { x: number; z: number; r: number; h: number; d: number; yaw: number; lean: number; sink: number; lichen: number; tone: number; shape: number; overhang?: number };
 
 /**
  * THE GOATS' BRINK (the jack-proxy's fault 9 on the ledge, approved November 7: "the brink between the goats stays
@@ -753,7 +760,7 @@ type Piece = { x: number; z: number; r: number; h: number; d: number; yaw: numbe
  * meshes his close view's frame time was the same.)
  */
 export function createBrinkRubble(ctx: IslandContext, noiseTile?: THREE.Texture | null): THREE.Group {
-  const r = rng(6233);
+  const r = rng(6233), rs = rng(6241); // (rs: the shelves' own draws, so the heaps keep their places)
   const { lip } = edges(Math.round((RECT.x1 - RECT.x0) / CELL));
   // the shapes: three of each size (the smallest two)
   const TIERS = [{ detail: 3, shapes: 3, over: 0.25 }, { detail: 2, shapes: 3, over: 0.1 }, { detail: 1, shapes: 2, over: 0 }];
@@ -792,13 +799,19 @@ export function createBrinkRubble(ctx: IslandContext, noiseTile?: THREE.Texture 
     const i0 = Math.floor(x / 0.6), j0 = Math.floor(z / 0.6);
     if (!laid.has(key(i0, j0))) laid.set(key(i0, j0), []);
     laid.get(key(i0, j0))!.push({ x, z, r: rad });
-    const tier = TIERS.findIndex((t) => rad > t.over);
+    const shelf = BRINK_SHELF && rad > 0.12 && !close && rs() < 0.55;
+    const tier = TIERS.findIndex((t) => (shelf ? rad * 1.45 : rad) > t.over);
     const shape = Math.min(TIERS[tier].shapes - 1, Math.floor(r() * TIERS[tier].shapes));
-    pieces[tier][shape].push({
+    const piece: Piece = {
       x, z, r: rad, h: 0.45 + r() * 0.25, d: 0.65 + r() * 0.3, yaw: r() * Math.PI * 2,
       lean: 0.6 + r() * 0.3, sink: close ? 0.45 + r() * 0.1 : 0.3 + r() * 0.2,
       lichen: lichenShare(r()), tone: 0.86 + r() * 0.2, shape,
-    });
+    };
+    if (shelf) {
+      // (long along the lip, thin, near level; its outer edge may stand off the ground by a fifth of its half-length)
+      Object.assign(piece, { r: rad * 1.45, h: 0.2 + rs() * 0.12, d: 0.5 + rs() * 0.25, yaw: (rs() < 0.5 ? 0 : Math.PI) + (rs() - 0.5) * 0.5, lean: 0.2 + rs() * 0.25, sink: 0.35 + rs() * 0.15, overhang: 0.2 });
+    }
+    pieces[tier][shape].push(piece);
   }
   const mat = sharedBrinkMaterial(noiseTile);
   const meshes: THREE.InstancedMesh[] = [];
@@ -837,7 +850,8 @@ export function createBrinkRubble(ctx: IslandContext, noiseTile?: THREE.Texture 
         pt.set(a * sx, yy * sy, cc * sz).applyQuaternion(q).add(t);
         lift = Math.max(lift, pt.y - H(pt.x, pt.z));
       }
-      if (lift > -0.03) t.y -= lift + 0.03;
+      const allow = b.overhang ? b.overhang * b.r : -0.03;
+      if (lift > allow) t.y -= lift - allow;
       sc.set(sx, sy, sz);
       m.compose(t, q, sc);
       mesh.setMatrixAt(i, m);
