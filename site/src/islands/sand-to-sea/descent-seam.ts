@@ -60,8 +60,17 @@ export const COVER_HEX = '#0a1225';
  *  window (from 1 km out) and the dark a second to close as the camera comes to rest; the engine's 3.5 s would put
  *  the sun down in under two seconds and the camera through the swing at over a kilometre a second. */
 export const SECONDS = 6.5;
+const _dq = new URLSearchParams(location.search);
+/** the land a touch lighter in the hold before the dark (proxy walk 3's pick, approved November 7: his 013's rock
+ *  reads as grey stone, ours near black: 1.1, just under the day's 1.2, so the land never brightens as the sun goes;
+ *  `?holdlight=old` today's 0.7) */
+const HOLD_LIGHT_OLD = _dq.get('holdlight') === 'old';
 /** The sky's light in the blue hour (the fill's intensity once the sun is gone; `?duskFill=` for looking). */
-const DUSK_FILL = Number(new URLSearchParams(location.search).get('duskFill') ?? 0.7);
+const DUSK_FILL = Number(_dq.get('duskFill') ?? (HOLD_LIGHT_OLD ? 0.7 : 1.1));
+/** the beams in the air fade through the hold, before the dark, not into it (proxy walk 3's pick, approved November 7:
+ *  in his 013's long exposure the turning beams leave no shafts; the flare and the flash at the eye stay;
+ *  `?beamfade=old` today's) */
+const BEAM_FADE_OLD = _dq.get('beamfade') === 'old';
 /** THE TRAIL CAR's lit lane's brightness behind it (`?traillit=` for looking) */
 const TRAIL_LIT = Number(new URLSearchParams(location.search).get('traillit') ?? 1.8);
 /** its lamps' light on the road and the rock beside it (`?trailpool=` for looking) */
@@ -80,7 +89,7 @@ export const MARKS = {
   trails: [0.5, 0.86], // the trails' heads run the road
   dark: [0.84, 1.0], // the night's dark closes over everything but the lamp's flare
   flash: 0.9, // a beam is on the eye
-  shafts: [0.88, 0.97], // the beams in the air go into the dark
+  shafts: (BEAM_FADE_OLD ? [0.88, 0.97] : [0.72, 0.84]) as [number, number], // the beams in the air go, through the hold (old: into the dark)
   flare: [0.95, 0.985], // the flare, the last light, goes
 };
 
@@ -316,6 +325,15 @@ export function createSeam(o: SeamOptions): Seam {
         if (k <= 0) return (k * (cum[1] ?? 1)) / lineTotal;
         const k0 = Math.min(cum.length - 2, Math.floor(k)), w = Math.min(1, k - k0);
         return (cum[k0] + (cum[k0 + 1] - cum[k0]) * w) / lineTotal;
+      };
+      // (for the checks: the car on the road at a progress, and where it is on the screen now)
+      (window as any).__trailHead = (pp: number) => {
+        const c = o.trailCar!.at(pp), k = Math.max(0, 2 * c.s), k0 = Math.min(line0.length - 2, Math.floor(k)), w = Math.min(1, k - k0);
+        const a = line0[k0], b = line0[k0 + 1];
+        const v = new THREE.Vector3(a[0] + (b[0] - a[0]) * w, a[1] + (b[1] - a[1]) * w, a[2] + (b[2] - a[2]) * w);
+        ctx.camera.updateMatrixWorld();
+        const n = v.clone().project(ctx.camera);
+        return { s: Math.round(c.s * 10) / 10, going: c.going, ndc: [n.x, n.y, n.z].map((x) => Math.round(x * 1000) / 1000) };
       };
       const e: TslNode = along.y.reciprocal().mul(2);
       const span: TslNode = smoothstep(headU.sub(e), headU.add(e), along.x).mul(float(1).sub(smoothstep(topU.sub(e), topU.add(e), along.x)));

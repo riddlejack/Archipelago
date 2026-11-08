@@ -233,8 +233,15 @@ const LEAVE_P = [0.03, 0.46] as const, LEAVE_R0 = 16;
  *  TRAIL_P[1], its own clock TRAIL_R times as fast through its pull-out and then quicker by TRAIL_POW of the time since;
  *  two stay in the car park, and where it stood its red flare stays (the long exposure kept its brake lamps as it
  *  started: the red bloom by the house in his photograph 20250406-013) */
-const LEAVE_P_TRAIL = [0.03, 0.38] as const, LEAVE_OFF_TRAIL = 0.49, LEAVE_OFF_OLD = 0.72;
-const TRAIL_P = [0.49, 0.78] as const, TRAIL_R = 10, TRAIL_POW = 2.5, CAR_PARK_FROM = 1598, STAYS = 2;
+/** its pace (proxy walk 3's pick, approved November 7): its run down the hairpins in sight slower, about 0.9 s from
+ *  under way to the foot of the frame where it was 0.6 s, the hold after it still a second: it starts a little earlier
+ *  (the others gone a little sooner for it), is over the cut later, and its rise is steeper, putting its speed into
+ *  the road out of sight (`?trailspeed=old` today's; `?trailstart=`, `?trailend=`, `?trailpow=` for looking) */
+const _tq = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
+const TRAIL_SPEED_OLD = _tq.get('trailspeed') === 'old';
+const TRAIL_P = [TRAIL_SPEED_OLD ? 0.49 : Number(_tq.get('trailstart') ?? 0.46), TRAIL_SPEED_OLD ? 0.78 : Number(_tq.get('trailend') ?? 0.82)] as const,
+  TRAIL_R = 10, TRAIL_POW = TRAIL_SPEED_OLD ? 2.5 : Number(_tq.get('trailpow') ?? 3.5), CAR_PARK_FROM = 1598, STAYS = 2;
+const LEAVE_P_TRAIL = [0.03, 0.38] as const, LEAVE_OFF_TRAIL = TRAIL_P[0], LEAVE_OFF_OLD = 0.72;
 /** THE TRAIL CAR's red flare where it stood (`?tailglow=` for looking; 0 none) */
 const TAIL_GLOW = Number(typeof location !== 'undefined' ? new URLSearchParams(location.search).get('tailglow') ?? 1 : 1);
 /** the sound's source (SOUND): eight cars' slots and the cyclist's, two values an item (speed, heading) */
