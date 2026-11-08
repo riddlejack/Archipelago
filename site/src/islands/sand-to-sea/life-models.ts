@@ -131,17 +131,20 @@ const CAR_SPEC: Record<CarModel, CarSpec> = {
   /** the Fiat 500 (2007 on): tall, short, round. Its front axle 0.67 m behind the nose (the windscreen's foot just
    *  behind the arch), the bonnet falling 0.24 m to a nose drawn back 12 cm at its top and round in plan, the
    *  windscreen 51 degrees from upright and the roof over it on a curve to 1.49 m, the rear glass 17, the glasshouse
-   *  leaning in 0.42 m a metre, the round lamps 0.2 m across; its door's shut lines */
+   *  leaning in 0.42 m a metre, the round lamps 0.2 m across; its door's shut lines. Its door's crease runs under the
+   *  arches' tops (as the hatchback's) and the rocker's top 6 mm inside it, so an arch lifts the two together (until the
+   *  night of November 7 the crease cleared the front arch by 1.5 cm, and the thin strip under it folded into facets
+   *  round the arch in a low light) */
   city: {
     ...modelBase('city'), RA: 0.335,
     nose: [[1.785, 0.14], [1.59, 0.035], [1.53, 0.012]], tail: [[-1.58, 0], [-1.66, 0], [-1.785, 0.16]], gaps: [[0.766, 0.754], [-0.423, -0.435]],
     sill: [[1.785, 0.22], [1.59, 0.2], [1.53, 0.2], [1.455, 0.21], [-1.515, 0.21], [-1.58, 0.23], [-1.66, 0.24], [-1.785, 0.27]],
     rocker: [[1.785, 0.27], [1.59, 0.27], [1.53, 0.29], [1.455, 0.32], [-1.515, 0.32], [-1.66, 0.33], [-1.785, 0.34]],
-    crease: [[1.785, 0.44], [1.53, 0.5], [1.455, 0.6], [1.12, 0.64], [-1.18, 0.65], [-1.515, 0.62], [-1.785, 0.52]],
+    crease: [[1.785, 0.46], [1.53, 0.5], [1.12, 0.52], [-1.18, 0.53], [-1.785, 0.52]],
     shoulder: [[1.785, 0.59], [1.59, 0.645], [1.53, 0.665], [1.12, 0.72], [0.78, 0.745], [-1.18, 0.77], [-1.66, 0.77], [-1.785, 0.72]],
     bonnet: [[1.785, 0.7], [1.59, 0.775], [1.53, 0.8], [1.455, 0.825], [1.12, 0.89], [0.785, 0.938], [0.78, 0.94]],
     crown: [[1.785, 0.03], [1.59, 0.035], [1.12, 0.035], [0.785, 0.004], [0.78, 0]],
-    xLow: [0.72, 0.745, 0.78], xBonnet: 0.7, xDeck: 0.6, yDeck: 0.985,
+    xLow: [0.735, 0.77, 0.776], xBonnet: 0.7, xDeck: 0.6, yDeck: 0.985,
     COWL: [0.78, 0.94], FOOT: [-1.66, 1.0], RAKE: 1.25, HRAKE: 0.3, gh: [0.765, 0.42],
     roof: { front: [1.245, 1.28, 1.295], rear: [1.245, 1.282, 1.3], mid: [[0.2, 1.39], [-0.04, 1.455], [-0.48, 1.488], [-0.98, 1.476], [-1.33, 1.425]], drop: [0.035, 0.07], xc: 0.42 },
     frames: [[0.06, 0.035, 0.015], [0.15, 0.05, 0.05]],
