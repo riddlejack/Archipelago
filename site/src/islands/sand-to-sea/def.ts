@@ -36,7 +36,7 @@ import { createRoad, fetchRoadDoc, roadOpenings } from './road';
 import { type CutTiles, createCapeCutFaces } from './cut-faces';
 import { YELLOW_LEGGED, createGulls } from '../touches/gulls';
 import { createJackLedge } from './jack-ledge';
-import { LEDGE_GOATS, LEDGE_ON, createLedgeRocks, ledgeCrowns, ledgeTufts } from './goats-ledge';
+import { BRINK_ON, LEDGE_GOATS, LEDGE_ON, SLOPE_LIFE_ON, brinkRubble, brinkTufts, createLedgeRocks, ledgeCrowns, ledgeTufts, slopeStones, slopeTufts } from './goats-ledge';
 import { createGoats } from './goats';
 import { addVisit } from '../touches/visit';
 import { type CapeLife, blocksBuilding, createCapeLife } from './life';
@@ -596,7 +596,9 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
             // ?maquispave=old as before)
             keepPlant: q.get('deckcut') === 'old' || q.get('maquispave') === 'old' ? undefined : (px: number, pz: number) => { const [a, b] = toPlan(px, pz); return !lh.pavedAt(a, b); },
             reach: q.has('reach') ? Number(q.get('reach')) : undefined, ctx,
-            extraPlants: capeOnly && LEDGE_ON ? ledgeTufts() : undefined,
+            // (and the grass in its brink's rubble, brinkTufts, ?brink=old none; its life carried up the slope toward his
+            // tripod, slopeTufts, ?slopelife=old none: goats-ledge.ts)
+            extraPlants: capeOnly && LEDGE_ON ? ledgeTufts().concat(BRINK_ON ? brinkTufts() : [], SLOPE_LIFE_ON ? slopeTufts(ctx.heightAt) : []) : undefined,
           });
           trees.renderOrder = ctx.order.ground;
           ctx.world.add(trees);
@@ -787,6 +789,9 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
           bed: SCREE_BED ? screeBed(sheets) : null,
           // (none under his feet and his tripod: his ledge's beds stand there)
           keepOut: [[places.vantage.x, places.vantage.z, 6]],
+          // the goats' brink as broken limestone and the lichened stones up the slope toward his tripod (goats-ledge.ts;
+          // ?brink=old, ?slopelife=old as before)
+          extra: capeOnly ? [...(BRINK_ON ? brinkRubble() : []), ...(SLOPE_LIFE_ON ? slopeStones() : [])] : undefined,
           keep: (x, z, r) => {
             if ((x - lx) ** 2 + (z - lz) ** 2 > lhR * lhR) return true;
             const [px, pz] = toPlan(x, z);

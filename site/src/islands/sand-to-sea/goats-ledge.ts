@@ -25,17 +25,28 @@
 //    photograph's right side is dark with shrubs;
 //  - its rocks (createLedgeRocks): bedded limestone blocks along the lip facing the sea and scattered over the turf,
 //    pale where lit and orange with lichen on their tops (his 009: 211 194 180 lit, the lichen 216 144 74);
-//  - the two goats (goats.ts), where his photograph has them.
+//  - the two goats (goats.ts), where his photograph has them;
+//  - (evening of November 7) the goats' brink as a heap of broken limestone, the scree's stones wedged into it
+//    (brinkRubble, brinkTufts; `?brink=old` the smooth stone before), and the ledge's life carried round it and up the
+//    slope toward his tripod, thinning away from it: lichened stones, Helichrysum and the ledge's lichen and green on the
+//    cliff's own stone (slopeStones, slopeTufts, slopePaint; `?slopelife=old` the ledge alone on the bare slope before).
 // `?ledge=old`: none of it (the ledge as before November 7). `?goats=0`: the ledge without its goats.
 import * as THREE from 'three/webgpu';
-import { Fn, If, abs, float, mix, mx_noise_float, normalWorld, normalize, positionWorld, property, smoothstep, texture, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, abs, float, max, min, mix, mx_noise_float, normalWorld, normalize, positionWorld, property, smoothstep, texture, vec2, vec3, vec4 } from 'three/tsl';
 import type { PlantRecord } from '../kit/plants';
 import type { IslandContext } from '../types';
 import { noiseTaps } from './sand';
+import type { ScreeExtra } from './scree-core';
 
 const _q = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
 /** the ledge as built from November 7 (false: `?ledge=old`, as before) */
 export const LEDGE_ON = _q.get('ledge') !== 'old';
+/** the goats' brink as broken limestone, the scree's stones wedged into it (brinkRubble; false: `?brink=old`, the
+ *  smooth stone between the goats as before the evening of November 7) */
+export const BRINK_ON = LEDGE_ON && _q.get('brink') !== 'old';
+/** the ledge's life carried up the slope toward his tripod: Helichrysum and lichened stones, thinning away from it
+ *  (slopeStones, slopeTufts; false: `?slopelife=old`, the ledge the only green on the bare slope, as before) */
+export const SLOPE_LIFE_ON = LEDGE_ON && _q.get('slopelife') !== 'old';
 
 /** The survey's outline of the ledge, world metres (x, z), the sea side at the least z */
 export const LEDGE_OUTLINE: [number, number][] = [
@@ -62,6 +73,9 @@ export const LEDGE_GOATS: { x: number; z: number; heading: number }[] = [
 /** the mask's rectangle (world) and its cell */
 const RECT = { x0: -222, x1: -154, z0: -258, z1: -232 };
 const CELL = 0.25;
+/** the mask texture's own rectangle: RECT, and with the slope's life (SLOPE_LIFE_ON) wider, round the ledge and up to the
+ *  brink under his tripod (the same cells: its RGB the same where RECT has them) */
+const MASK = { x0: -234, x1: -146, z0: -258, z1: -212 };
 
 /** inside the outline (even-odd) */
 function inside(x: number, z: number): boolean {
@@ -74,12 +88,12 @@ function inside(x: number, z: number): boolean {
   return c;
 }
 
-/** the lip's z (the outline's least z) and the foot's (its greatest) at each x of the mask's columns */
-function edges(nx: number): { lip: Float32Array; foot: Float32Array } {
+/** the lip's z (the outline's least z) and the foot's (its greatest) at each x of the mask's columns (from x0) */
+function edges(nx: number, x0 = RECT.x0): { lip: Float32Array; foot: Float32Array } {
   const lip = new Float32Array(nx).fill(NaN), foot = new Float32Array(nx).fill(NaN);
   const P = LEDGE_OUTLINE;
   for (let i = 0; i < nx; i++) {
-    const x = RECT.x0 + (i + 0.5) * CELL;
+    const x = x0 + (i + 0.5) * CELL;
     for (let a = 0, b = P.length - 1; a < P.length; b = a++) {
       const [x1, z1] = P[a], [x2, z2] = P[b];
       if ((x1 <= x && x2 > x) || (x2 <= x && x1 > x)) {
@@ -93,22 +107,26 @@ function edges(nx: number): { lip: Float32Array; foot: Float32Array } {
 }
 
 let _mask: THREE.DataTexture | null = null;
+/** the mask texture's rectangle in force */
+const MR = SLOPE_LIFE_ON ? MASK : RECT;
 /**
- * The ledge's mask over RECT, a quarter-metre a texel (RGBA8, row 0 at z0, column 0 at x0, linear, clamped):
+ * The ledge's mask over MR, a quarter-metre a texel (RGBA8, row 0 at z0, column 0 at x0, linear, clamped):
  * R how far inside the outline (blurred over about 1.5 m), G nearness to the lip (1 on it, 0 by 3.5 m in), B nearness
- * to the foot under the face (1 on it, 0 by 2.5 m out), A the north-east end where the shrubs stand.
+ * to the foot under the face (1 on it, 0 by 2.5 m out), A the slope's life round it (slopeLife's paint: 1 at the
+ * outline, a tenth by 13 m, none on the ledge; under ?slopelife=old the north-east end, which nothing reads).
  */
 export function ledgeMask(): THREE.DataTexture {
   if (_mask) return _mask;
-  const nx = Math.round((RECT.x1 - RECT.x0) / CELL), nz = Math.round((RECT.z1 - RECT.z0) / CELL);
+  const nx = Math.round((MR.x1 - MR.x0) / CELL), nz = Math.round((MR.z1 - MR.z0) / CELL);
   const raw = new Float32Array(nx * nz);
   // (and the lip's own band out to the brink of the sheer drop, 3 m seaward of the outline: his 009 has it a jumble of
   // lichened blocks and plants, where the cliff stone drew a smooth pale bank)
-  const { lip: lip0 } = edges(nx);
+  const { lip: lip0 } = edges(nx, MR.x0);
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
-    const x = RECT.x0 + (i + 0.5) * CELL, z = RECT.z0 + (j + 0.5) * CELL;
+    const x = MR.x0 + (i + 0.5) * CELL, z = MR.z0 + (j + 0.5) * CELL;
     raw[j * nx + i] = inside(x, z) || (!Number.isNaN(lip0[i]) && z < lip0[i] && z > lip0[i] - 3.2) ? 1 : 0;
   }
+  const own = Uint8Array.from(raw);
   // a box blur three times over (about 1.5 m) for a soft edge
   const tmp = new Float32Array(raw.length), R = 2;
   let a = raw, b = tmp;
@@ -126,15 +144,15 @@ export function ledgeMask(): THREE.DataTexture {
     }
     [a, b] = [b, a];
   }
-  const { lip, foot } = edges(nx);
+  const { lip, foot } = edges(nx, MR.x0);
   const px = new Uint8Array(nx * nz * 4);
   const sm = (e0: number, e1: number, v: number) => { const t = Math.min(1, Math.max(0, (v - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
-    const k = (j * nx + i) * 4, z = RECT.z0 + (j + 0.5) * CELL, x = RECT.x0 + (i + 0.5) * CELL;
+    const k = (j * nx + i) * 4, z = MR.z0 + (j + 0.5) * CELL, x = MR.x0 + (i + 0.5) * CELL;
     px[k] = Math.round(a[j * nx + i] * 255);
     px[k + 1] = Number.isNaN(lip[i]) ? 0 : Math.round(255 * (1 - sm(0.8, 3.5, z - lip[i])));
     px[k + 2] = Number.isNaN(foot[i]) ? 0 : Math.round(255 * (1 - sm(0.3, 2.5, foot[i] - z)));
-    px[k + 3] = Math.round(255 * sm(-188, -176, x));
+    px[k + 3] = SLOPE_LIFE_ON ? (own[j * nx + i] ? 0 : Math.round(255 * slopePaint(x, z))) : Math.round(255 * sm(-188, -176, x));
   }
   const t = new THREE.DataTexture(px, nx, nz, THREE.RGBAFormat);
   t.colorSpace = THREE.NoColorSpace;
@@ -168,15 +186,16 @@ const UNIT = 1 / 0.27;
  * -1 to 1: the clumps, the earth and the stones hardly ever showed and the turf was one dark green, its edge the
  * slope's smooth contour.)
  */
-export function ledgeSurface(o: { noise: THREE.Texture; macroNormal: any; rock: any; rockNormal: any }) {
+export function ledgeSurface(o: { noise: THREE.Texture; macroNormal: any; rock: any; rockNormal: any; cape?: any }) {
   const p = positionWorld;
-  const M = texture(ledgeMask(), vec2(p.x.sub(RECT.x0).div(RECT.x1 - RECT.x0), p.z.sub(RECT.z0).div(RECT.z1 - RECT.z0))).level(0);
+  const M = texture(ledgeMask(), vec2(p.x.sub(MR.x0).div(MR.x1 - MR.x0), p.z.sub(MR.z0).div(MR.z1 - MR.z0))).level(0);
   const up = o.macroNormal.y;
   // COST. All of it is worked out in branches the ground's pixels off the ledge skip (the mask's one tap decides), so
   // the island's other ground pays a tap and a compare. Inside them every texture is read at an explicit level (WGSL
   // allows no implicit-derivative read in a branch), and the cliff's stone and normal (rock.ts, read with derivatives)
   // are mixed in outside them.
-  const on = M.r.greaterThan(0.003);
+  // (and with the slope's life, round it where the mask's A says: slopePaint)
+  const on = SLOPE_LIFE_ON ? M.r.greaterThan(0.003).or(M.a.greaterThan(0.04)) : M.r.greaterThan(0.003);
   const parts = () => {
     const noise = noiseTaps(o.noise);
     // (the turf's taps on the ledge's own plane, along it and up its 40-degree fall, not on the map: read on the map
@@ -200,7 +219,10 @@ export function ledgeSurface(o: { noise: THREE.Texture; macroNormal: any; rock: 
     const field = steep.mul(0.5).add(M.g.mul(0.4)).add(M.b.mul(0.5))
       .add(n2.y.mul(0.15)).add(n1.z.mul(0.1)).add(n0.x.mul(0.04)).sub(0.06);
     // (the lip's rubble is the blocks', createLedgeRocks: a joint pattern painted here read as crazy paving)
-    const stone = smoothstep(0.47, 0.61, field);
+    // (under the goats' brink's rubble, brinkRubble, the stone gives way to earth and grass in its joints, darker: on
+    // the stone's pale bank the broken pieces read as a bank strewn with gravel, not as his 009's heap; ?brink=old none)
+    const heap = BRINK_ON ? M.g.mul(smoothstep(-203.5, -200.5, p.x)).mul(smoothstep(-180.5, -183.5, p.x)) : float(0);
+    const stone = smoothstep(0.47, 0.61, field).mul(float(1).sub(heap.mul(0.55)));
     // ---- the turf: greens in clumps, lit and olive on their tops, dark in their hearts and between
     const clump = smoothstep(-1.4, 1.4, n1.x.mul(0.55).add(n2.z.mul(0.55)).add(n3.x.mul(0.45)));
     let turf: any = mix(GRASS_DARK, GRASS, clump);
@@ -211,6 +233,8 @@ export function ledgeSurface(o: { noise: THREE.Texture; macroNormal: any; rock: 
     turf = mix(turf, EARTH, smoothstep(0.95, 1.4, bare.add(n0.w.mul(0.3))).mul(0.85));
     // blades, their shade and grit at a few centimetres (his turf's local contrast at the decimetre is twice a paint's)
     turf = turf.mul(float(1).add(n0.x.mul(0.13)).add(grain.mul(0.6)));
+    // (the heap's joints: its earth and the shade between its pieces, a third of it grass)
+    turf = mix(turf, mix(EARTH.mul(0.55), GRASS_DARK, smoothstep(-0.6, 0.9, n1.x.add(n2.y.mul(0.5)))), heap.mul(0.45));
     // (its stones are stones, createLedgeRocks: chips painted on it read as grey coins up close)
     // ---- the stone (its colour put together outside: the cliff's own, rock.ts, with its cracks and beds, lifted
     // toward his 009's lit 200 186 172): its shade (greyer in its pits, darker in patches), its grey weathering, and orange lichen on what faces up and out, in rosettes with crisp rims (a finer
@@ -220,8 +244,28 @@ export function ledgeSurface(o: { noise: THREE.Texture; macroNormal: any; rock: 
       .mul(float(1).sub(smoothstep(0.6, 1.6, n1.x.add(n0.y.mul(0.5))).mul(0.18)));
     const grey = smoothstep(0.3, 0.65, nd.mul(0.6).add(nc.mul(0.5))).mul(0.35);
     // the turf's normal leans by its tussocks
-    const nOff = vec3(n1.x.sub(n1.y), 0, n1.z.sub(n1.w)).mul(0.04);
-    return { k, turf, L: vec4(shade, grey, lichen.mul(0.8), stone), nOff };
+    if (!SLOPE_LIFE_ON) {
+      const nOff = vec3(n1.x.sub(n1.y), 0, n1.z.sub(n1.w)).mul(0.04);
+      return { k, turf, L: vec4(shade, grey, lichen.mul(0.8), stone), nOff };
+    }
+    // ---- THE SLOPE'S LIFE round the ledge (slopePaint, the mask's A; ?slopelife=old none), on the cliff's own stone
+    // and none on the cape's own ground: its orange lichen in rosettes, fewer and smaller the further; its grey
+    // weathering; and green in the joints of the gentler steps. Each is a spot laid on the stone as it is, so between
+    // them the ground is the cliff's own, lit as before (the ground's face fill and bounce keep off the ledge's `k`)
+    const halo = smoothstep(0.04, 0.9, M.a).mul(o.cape ? float(1).sub(o.cape) : float(1));
+    const fewer = float(1).sub(halo).mul(0.14);
+    const lichH = smoothstep(fewer.add(0.17), fewer.add(0.27), nb.mul(0.5).add(nc.mul(0.45)).add(nd.mul(0.3)).add(grain.mul(0.12)))
+      .mul(smoothstep(-0.1, 0.6, up.add(0.25))).mul(smoothstep(0.0, 0.35, halo)).mul(0.7);
+    const greyH = grey.mul(halo);
+    const greenH = smoothstep(0.45, 0.8, n2.x.mul(0.45).add(n1.y.mul(0.35)).add(n0.z.mul(0.12)).add(halo.mul(0.6)).sub(0.2))
+      .mul(smoothstep(0.3, 0.55, up.add(n1.z.mul(0.05)))).mul(halo);
+    const kS = max(max(lichH, greyH), greenH);
+    const kOut = max(k, kS);
+    // (the ledge's share of what is drawn here: its own stone toward STONE and its shade; the life's the cliff's as it is)
+    const wL = k.div(max(kOut, 1e-4));
+    const inv = float(1).div(max(kS, 1e-4));
+    const life = vec4(1, min(greyH.mul(inv), 1), min(lichH.mul(inv), 1), float(1).sub(min(greenH.mul(inv), 1)));
+    return { k: kOut, turf, L: mix(life, vec4(shade, grey, lichen.mul(0.8), stone), wL), nOff: vec3(n1.x.sub(n1.y).mul(0.04), wL, n1.z.sub(n1.w).mul(0.04)) };
   };
   // (one branch for all four, as rock.ts's gate: until the evening of November 7 each of the four had its own, and the
   // shader worked the ledge's eight taps and its turf out four times over in every pixel of it)
@@ -241,12 +285,14 @@ export function ledgeSurface(o: { noise: THREE.Texture; macroNormal: any; rock: 
     return float(0);
   })();
   const k = kP.add(gate), turf = turfP.add(gate), L = LP.add(gate), nOff = nOffP.add(gate);
-  let rock: any = mix(o.rock, STONE, 0.45).mul(L.x);
+  // (with the slope's life its share wL rides in nOff's y, which the turf's lean leaves at 0)
+  let rock: any = SLOPE_LIFE_ON ? mix(o.rock, mix(o.rock, STONE, 0.45).mul(L.x), nOff.y) : mix(o.rock, STONE, 0.45).mul(L.x);
   rock = mix(rock, vec3(0.2, 0.19, 0.17), L.y);
   rock = mix(rock, LICHEN, L.z);
   const color = mix(turf, rock, L.w);
   // the normal: the turf's leans; the stone's the cliff's own
-  const normal = normalize(mix(normalize(o.macroNormal.add(nOff)), o.rockNormal, L.w));
+  const lean = SLOPE_LIFE_ON ? vec3(nOff.x, 0, nOff.z) : nOff;
+  const normal = normalize(mix(normalize(o.macroNormal.add(lean)), o.rockNormal, L.w));
   return { k, color, normal, roughness: mix(float(0.95), float(0.88), L.w), stone: L.w, grass: k.mul(float(1).sub(L.w)) };
 }
 
@@ -466,4 +512,209 @@ export function createLedgeRocks(ctx: IslandContext, noiseTile?: THREE.Texture |
   meshes.forEach((x, i) => { x.castShadow = i === 0; x.receiveShadow = true; x.name = `goats ledge stones ${['big', 'mid', 'small'][i]}`; group.add(x); });
   ctx.onDispose(() => { for (const g of geos) g.dispose(); mat.dispose(); });
   return group;
+}
+
+/** how far a point lies outside the ledge's outline, metres (0 inside) */
+function outside(x: number, z: number): number {
+  if (inside(x, z)) return 0;
+  let d = Infinity;
+  const P = LEDGE_OUTLINE;
+  for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+    const [x1, z1] = P[j], [x2, z2] = P[i];
+    const ex = x2 - x1, ez = z2 - z1, l2 = ex * ex + ez * ez;
+    const t = l2 > 0 ? Math.min(1, Math.max(0, ((x - x1) * ex + (z - z1) * ez) / l2)) : 0;
+    d = Math.min(d, Math.hypot(x1 + ex * t - x, z1 + ez * t - z));
+  }
+  return d;
+}
+
+/** how near a point comes to a goat's round (goats.ts: up to a metre ahead of where it stands and back) and its body
+ *  (its rump 0.7 m behind where it stands, its muzzle 0.4 m ahead), metres */
+function goatGap(x: number, z: number): number {
+  let d = Infinity;
+  for (const g of LEDGE_GOATS) {
+    const ux = Math.cos(g.heading), uz = Math.sin(g.heading);
+    const t = Math.max(-0.7, Math.min(1.5, (x - g.x) * ux + (z - g.z) * uz));
+    d = Math.min(d, Math.hypot(g.x + ux * t - x, g.z + uz * t - z));
+  }
+  return d;
+}
+
+/** a size between a and b, its numbers falling as r^-alpha */
+const powerSize = (a: number, b: number, alpha: number, u: number) => {
+  const e = 1 - alpha;
+  return Math.pow(Math.pow(a, e) + u * (Math.pow(b, e) - Math.pow(a, e)), 1 / e);
+};
+
+/** his tripod's feet and his 009's brink (world x, z: photographer_spots.json, the ledge lane's solve): no stone or
+ *  plant within KEEP of the first (his ledge's two beds, jack-ledge.ts, as the scree keeps out); the second is where his
+ *  009 and 010 have Helichrysum and lichened rock in their foreground */
+const TRIPOD: [number, number] = [-195.685, -207.078];
+const BRINK_009: [number, number] = [-202.0, -225.4];
+const KEEP = 6.5;
+/** the limestone of the brink's rubble (his 009 lit 200 to 211 sRGB, the ledge's blocks' own STONE), linear */
+const RUBBLE_TINT: [number, number, number] = [0.74, 0.6, 0.41];
+
+/**
+ * THE GOATS' BRINK (the jack-proxy's fault 9 on the ledge, approved November 7: "the brink between the goats stays
+ * smooth stone where his photo has rubble"). His 009 and 010 have the brink round and between the two goats, where the
+ * ledge falls 55 to 75 degrees to the sheer drop, a heap of broken limestone: blocks of a hand to a metre across, pale
+ * where lit, orange with lichen, stacked and wedged into the slope with grass in their joints, and the goats among them.
+ * The ledge's blocks (createLedgeRocks) keep off the goats' rounds and off ground past 72 degrees, so the island drew
+ * it as one smooth pale bank. Here its pieces, as the scree's stones (scree-core.ts ScreeExtra: its broken shapes in the
+ * cliff's photographed limestone, seated by the scree in the half-metre window's own ground, drawn in its draws): over
+ * the lip's band from 2.8 m seaward of the outline (the brink of the sheer drop) to 0.6 m into the turf, from 9 m west
+ * of goat A to 9 m east of goat B (thinning over the last 4 m into the ledge's own blocks), eleven tried a square metre
+ * (about 560 lie), sized 12 cm to 0.9 m across with the small the most, leant half to nearly all the way to the slope
+ * and wedged into it; none on a goat (its round and its body, as goatGap), and within 1.25 m of one only pieces under
+ * 40 cm, sunk deeper, but where they lie seaward of it, below its hooves (his goats stand on the heap, not in it). In
+ * his 009's limestone (RUBBLE_TINT), seven in ten with his orange lichen; they cast to 160 m (the field's own to 45:
+ * from his 009's 66 m the heap is light and its shadows). Under them the ledge's stone gives way to earth and grass in
+ * their joints (ledgeSurface, `heap`), and carritx stands among them (brinkTufts).
+ */
+export function brinkRubble(): ScreeExtra[] {
+  const r = rng(6233);
+  const out: ScreeExtra[] = [];
+  const { lip } = edges(Math.round((RECT.x1 - RECT.x0) / CELL));
+  const X0 = -202.5, X1 = -181.5, END = 4;
+  const area = (X1 - X0) * 3.4;
+  for (let n = 0; n < area * 11; n++) {
+    const x = X0 + r() * (X1 - X0);
+    const c = Math.min(lip.length - 1, Math.max(0, Math.floor((x - RECT.x0) / CELL)));
+    if (Number.isNaN(lip[c])) continue;
+    const z = lip[c] - 2.8 + r() * 3.4;
+    // (thinning into the ledge's own blocks over the band's last END metres either way)
+    const ends = Math.min(1, (x - X0) / END, (X1 - x) / END);
+    if (r() > ends) continue;
+    let rad = powerSize(0.06, 0.46, 1.6, r());
+    const gap = goatGap(x, z);
+    if (gap < 0.2 + 0.5 * rad) continue;
+    // (within a metre and a quarter of a goat's round and not below it toward the sea, only the smaller, sunk deeper:
+    // his goats stand on the heap, not in it; seaward of a goat a block lies below its hooves)
+    const g = LEDGE_GOATS.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a));
+    const close = gap < 1.25 && !(z < g.z - 0.35 && gap > 0.35 + 0.6 * rad);
+    if (close) rad = Math.min(rad, 0.08 + 0.12 * r());
+    const lit = 0.8 + r() * 0.2;
+    out.push({
+      x, z, r: rad, h: 0.35 + r() * 0.3, d: 0.6 + r() * 0.4, yaw: r() * Math.PI * 2,
+      lean: 0.5 + r() * 0.45, sink: (close ? 0.3 : 0.1) + r() * 0.25, minUp: 0.22,
+      tint: [RUBBLE_TINT[0] * lit, RUBBLE_TINT[1] * lit, RUBBLE_TINT[2] * lit], cast: 160,
+      lichen: r() < 0.7 ? 0.6 + r() * 0.4 : 0,
+    });
+  }
+  return out;
+}
+
+/** The grass in the brink's joints (his 009: carritx standing out of the rubble between and round the goats), records for
+ *  the cape's plant kit as ledgeTufts: about one in two square metres over the rubble's band, off the goats' rounds */
+export function brinkTufts(): PlantRecord[] {
+  const r = rng(6236);
+  const out: PlantRecord[] = [];
+  const { lip } = edges(Math.round((RECT.x1 - RECT.x0) / CELL));
+  for (let n = 0; n < 21 * 4.2 * 0.55; n++) {
+    const x = -202.5 + r() * 21;
+    const c = Math.min(lip.length - 1, Math.max(0, Math.floor((x - RECT.x0) / CELL)));
+    if (Number.isNaN(lip[c])) continue;
+    const z = lip[c] - 2.6 + r() * 3.8;
+    if (goatGap(x, z) < 0.6) continue;
+    const sp = r();
+    out.push({ east: x, north: -z, species: sp < 0.85 ? 'carritx' : 'helichrysum', width: 0.22 + r() * 0.25, yaw: r() * Math.PI * 2, hue: (r() - 0.5) * 0.08, value: 0.55 + r() * 0.4 });
+  }
+  return out;
+}
+
+/** The share of the ledge's life a point of the slope keeps: its own thinning away from the outline (a fifth by 13 m),
+ *  a sprinkle to his tripod, and his 009's foreground at the brink where he stood */
+function slopeLife(x: number, z: number): number {
+  const d = outside(x, z);
+  const near = Math.exp(-d / 8);
+  const brink = Math.exp(-((x - BRINK_009[0]) ** 2 + (z - BRINK_009[1]) ** 2) / (2 * 3.5 * 3.5));
+  return Math.min(1, near + 0.45 * brink + 0.05);
+}
+
+/** The slope's paint round the ledge (the mask's A, ledgeSurface): its lichen, its grey weathering and its green in the
+ *  joints, 1 at the outline and thinning as slopeLife but faster (a tenth by 13 m; none past about 17 m), and his 009's
+ *  foreground at the brink where he stood */
+function slopePaint(x: number, z: number): number {
+  const d = outside(x, z);
+  const brink = Math.exp(-((x - BRINK_009[0]) ** 2 + (z - BRINK_009[1]) ** 2) / (2 * 4 * 4));
+  const v = Math.min(1, Math.exp(-d / 5.5) + 0.35 * brink);
+  return v < 0.04 ? 0 : v;
+}
+
+/** the slope round the ledge and up toward his tripod (world): from 12 m west of the ledge to 10 m east of it, from the
+ *  sheer drop's brink to 4 m past his tripod; none on the ledge (its own) nor on the sea side of its lip */
+const SLOPE = { x0: -228, x1: -150, z0: -256, z1: -203 };
+function onSlope(x: number, z: number, lip: Float32Array): boolean {
+  if (inside(x, z) || Math.hypot(x - TRIPOD[0], z - TRIPOD[1]) < KEEP) return false;
+  const c = Math.floor((x - RECT.x0) / CELL);
+  const l = c >= 0 && c < lip.length ? lip[c] : NaN;
+  // (on the ledge's own columns, only up from its lip's band; past its ends, up from its lip's height on the cliff)
+  return Number.isNaN(l) ? z > -249 : z > l + 1.0;
+}
+
+/**
+ * THE SLOPE'S LIFE (the jack-proxy's taste pick on the ledge, approved November 7: "the green ledge as the only green
+ * on the beige slope in the wide view; carry lichen stones and Helichrysum up toward his tripod"). His 009 and 010 have,
+ * in their foreground at the brink where he stood, Helichrysum's silver cushions in gold flower and limestone orange
+ * with lichen; his 018 the slope at his tripod red earth with carritx and stones. So the ledge's life goes on round it
+ * and up the slope, thinning away from it: stones here (the scree's, as the brink's, a little greyer, his orange lichen
+ * on four in five), Helichrysum and a little carritx and the spiny cushions in slopeTufts, and on the cliff's own
+ * stone the ledge's lichen, grey weathering and green in the joints (slopePaint, ledgeSurface). A stone on ground to
+ * 78 degrees, leant half to most of the way to it: on the gentler lying with it, on the faces wedged and jutting from
+ * their joints. About 2 a square metre beside the ledge (some 1,400 lie), 0.4 at the brink 13 m off, a sprinkle to his
+ * tripod; none within 6.5 m of it (his ledge's beds).
+ */
+export function slopeStones(): ScreeExtra[] {
+  const r = rng(6234);
+  const out: ScreeExtra[] = [];
+  const { lip } = edges(Math.round((RECT.x1 - RECT.x0) / CELL));
+  const STEP = 0.5;
+  for (let x = SLOPE.x0; x < SLOPE.x1; x += STEP) for (let z = SLOPE.z0; z < SLOPE.z1; z += STEP) {
+    const px = x + r() * STEP, pz = z + r() * STEP;
+    const u = r();
+    if (!onSlope(px, pz, lip)) continue;
+    if (u > slopeLife(px, pz) * 2 * STEP * STEP) continue;
+    // (leant half to most of the way to the ground: on gentle ground near flat, on the faces jutting from their joints)
+    const rad = powerSize(0.06, 0.3, 1.9, r());
+    // (weathered a little greyer than the brink's broken pieces)
+    const lit = 0.62 + r() * 0.24;
+    out.push({
+      x: px, z: pz, r: rad, h: 0.45 + r() * 0.3, d: 0.55 + r() * 0.4, yaw: r() * Math.PI * 2,
+      lean: 0.45 + r() * 0.4, sink: 0.15 + r() * 0.2, minUp: 0.2,
+      tint: [RUBBLE_TINT[0] * lit, RUBBLE_TINT[1] * lit, RUBBLE_TINT[2] * lit], cast: 0, lichen: r() < 0.8 ? 0.7 + r() * 0.3 : 0.2,
+    });
+  }
+  return out;
+}
+
+/**
+ * The slope's plants (records for the cape's plant kit, as ledgeTufts): Helichrysum most (two in three: his 009's and
+ * 010's foreground at the brink; beside the ledge a third carritx, its grass going on a little way), the spiny
+ * cushions among it; on ground to 76 degrees (`heightAt` over a metre: Helichrysum is a cliff plant), a third as many
+ * on the faces as on the gentler; thinning away from the ledge as slopeStones: about 0.95 a square metre beside it,
+ * 0.2 at the brink 13 m off, more in his 009's foreground, a sprinkle to his tripod (some 450 in all).
+ */
+export function slopeTufts(heightAt: (x: number, z: number) => number): PlantRecord[] {
+  const r = rng(6235);
+  const out: PlantRecord[] = [];
+  const { lip } = edges(Math.round((RECT.x1 - RECT.x0) / CELL));
+  const STEP = 0.8;
+  for (let x = SLOPE.x0; x < SLOPE.x1; x += STEP) for (let z = SLOPE.z0; z < SLOPE.z1; z += STEP) {
+    const px = x + r() * STEP, pz = z + r() * STEP;
+    const u = r(), sp = r();
+    if (!onSlope(px, pz, lip)) continue;
+    // (Helichrysum is a cliff plant: on the faces too, out of their joints, fewer the steeper, none past 76 degrees)
+    const gx = heightAt(px + 0.5, pz) - heightAt(px - 0.5, pz), gz = heightAt(px, pz + 0.5) - heightAt(px, pz - 0.5);
+    const up = 1 / Math.hypot(gx, gz, 1);
+    if (up < 0.24) continue;
+    const t = Math.min(1, (up - 0.24) / 0.46);
+    if (u > slopeLife(px, pz) * 0.95 * STEP * STEP * (0.35 + 0.65 * t * t * (3 - 2 * t))) continue;
+    // (beside the ledge its grass goes on a little way, carritx a third; further, Helichrysum the most)
+    const grassy = Math.exp(-outside(px, pz) / 4) * 0.3;
+    const species = sp < 0.68 - grassy ? 'helichrysum' : sp < 0.88 ? 'carritx' : 'spiny-cushion';
+    const width = species === 'helichrysum' ? 0.3 + r() * 0.3 : species === 'carritx' ? 0.3 + r() * 0.3 : 0.22 + r() * 0.2;
+    out.push({ east: px, north: -pz, species, width, yaw: r() * Math.PI * 2, hue: (r() - 0.5) * 0.08, value: 0.5 + r() * 0.45 });
+  }
+  return out;
 }
