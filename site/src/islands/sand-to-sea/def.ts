@@ -25,7 +25,7 @@ import { createCrestPlumes, findBrinks } from './dust';
 import { SAND_SKY_SHARE } from './sand';
 import { type GroundOptions, type Layout, createGroundMaterial, layoutFolder, orientation, slabToWorld, worldToSlab } from './ground';
 import { type Arrival, createArrival, sandToSeaDescent } from './arrival';
-import { type CapeSheets, SCREE_BED, capeDaylight, loadCapeSheets, screeBed } from './cape-ground';
+import { type CapeSheets, SCREE_BED, SCREE_GRIT, capeDaylight, loadCapeSheets, screeBed, screeGrit } from './cape-ground';
 import { makeReliefShade } from './relief-shade';
 import { makeDrawnUp } from './drawn-up';
 import { detailTierUniform, loadRockTile, rockDetailTier } from '../rock-detail';
@@ -789,6 +789,7 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
           ctx, window: relief.name, dir, sheet: sheets.meta.rect, toneCell: sheets.meta.tones.cell, L, W,
           road: roadDoc?.roads?.map((r: { points: number[][] }) => r.points) ?? [], noise: noiseTile!, q,
           bed: SCREE_BED ? screeBed(sheets) : null,
+          grit: SCREE_GRIT ? screeGrit(sheets) : null,
           // (none under his feet and his tripod: his ledge's beds stand there)
           keepOut: [[places.vantage.x, places.vantage.z, 6]],
           // the lichened stones round the goats' ledge and up the slope toward his tripod (goats-ledge.ts; ?slopelife=old

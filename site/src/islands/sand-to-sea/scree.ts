@@ -15,7 +15,8 @@
 //    from the sky (darker toward the ground), a mottle over their faces, orange lichen on the tops of some larger ones;
 //    in the cliffs' own limestone (scree-core.ts LIME_HUE; ?screetone=old the blue-grey with cream breaks before it).
 //  - THE CONTACT. Under each stone a soft shade on the ground, darkest at its foot and gone a third of its size out,
-//    along its own long axis (one more draw).
+//    along its own long axis (one more draw); on the grit (round four, ?screetone2=old without) a tight darker band
+//    round its foot as well, to a quarter of its size out.
 //  - THE REACH. A stone is drawn while its radius is MIN_PX device pixels or more on screen (at his window a 7 cm
 //    stone to about 60 m, a 40 cm block to about 300), sinking into the ground over the last quarter of that, so
 //    nothing pops; none past REACH_MAX. The stones are kept in 16 m tiles, each tile's largest first: each time the
@@ -30,13 +31,14 @@ import {
 } from 'three/tsl';
 import { ConvexHull } from 'three/addons/math/ConvexHull.js';
 import type { IslandContext } from '../types';
-import { CAPE_BOUNCE, CAPE_SKY, STONE_GRADE, capeDaylight } from './cape-ground';
+import { CAPE_BOUNCE, CAPE_SKY, SCREE_GRIT, SCREE_GROUND, STONE_GRADE, type ScreeGrit, capeDaylight } from './cape-ground';
+import { type GritPixels, gritOver, gritPixels, gritWeight } from './scree-grit';
 import { noiseTaps } from './sand';
 import { sceneSize } from '../renderer';
 import {
   BED_CELL, CAST_HEIGHTS, CHIP_SHAPES, GRAVEL_R, SHAPES_SMALL, STRIDE, type ScreeExtra, type ScreeIn, type ScreeOut, type ShapeMesh, bedSize, chipShapes, screeField, screeShapes,
 } from './scree-core';
-import { LIME_HUE, SHAPES_OLD, windowGround } from './scree-core';
+import { LIME_HUE, SHAPES_OLD, STONE_WARM, windowGround } from './scree-core';
 import { loadTexture } from '../textures';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -69,6 +71,8 @@ const CLIFF_K = 0.4;
 const WORN_K = 1.15;
 const ROOT = `${(import.meta.env.BASE_URL ?? '/').replace(/\/$/, '')}/_islands/sand-to-sea`;
 const NAMES = ['iA', 'iB', 'iC', 'iD', 'iE'];
+/** a chip on the grit (TONE2): the grit's colour over a middling bare ground (the cape's sheet's median, about 0.23) */
+const GRIT_CHIP = gritOver([0.23 * STONE_GRADE[0] * 0.9, 0.23 * STONE_GRADE[1] * 0.85, 0.23 * STONE_GRADE[2] * 0.8]).map((v, c) => v * STONE_WARM[c]);
 /** the orange lichen on his 009's brink (216 144 74 lit), as the goats' ledge's blocks take it (goats-ledge.ts LICHEN) */
 const LICHEN_009: [number, number, number] = [0.7, 0.29, 0.06];
 
@@ -92,6 +96,8 @@ export interface ScreeOptions {
   q: URLSearchParams;
   /** the cape ground's gravel bed (cape-ground.ts screeBed), written once the field is made */
   bed?: THREE.DataTexture | null;
+  /** the cape ground's grit tile (cape-ground.ts screeGrit, round four), written once the field is made */
+  grit?: ScreeGrit | null;
   /** stones the caller lays itself (scree-core.ts ScreeExtra: the goats' brink and the slope toward his tripod,
    *  goats-ledge.ts), each casting to its own reach and with its own lichen (the instance's last two floats) */
   extra?: ScreeExtra[];
@@ -255,6 +261,12 @@ export function createScree(o: ScreeOptions): Scree {
   const BOUNCE = q.get('screebounce') !== 'old' && !MAT_OLD;
   /** round three: a stone a few px across at the bare ground's own value (?screefar=old at its own) */
   const FAR = q.get('screefar') !== 'old';
+  /** round four (the proxy's fourth walk of November 7: on the pale grit the stones read darker than their own ground,
+   *  charcoal chunks on cool grey, and stood on it, not in it): the stones where the grit lies a little over its value
+   *  and the chips a little under it (scree-core.ts GRIT_STONE, here GRIT_CHIP), their fresh breaks warmer, and the
+   *  ground darkened in a tight band round each stone's foot. Only on the grit (cape-ground.ts SCREE_GROUND);
+   *  ?screetone2=old as round three */
+  const TONE2 = q.get('screetone2') !== 'old' && SCREE_GROUND === 'grit';
   const shapes = makeShapes(SHAPE_VARIANT);
   const uEye = uniform(new THREE.Vector3());
   /** metres of reach a metre of radius: device px a radian over MIN_PX */
@@ -400,7 +412,10 @@ export function createScree(o: ScreeOptions): Scree {
   // (site-tnw2: a stone a few px across shades as much like the ground it lies on as like its facets: its one facet
   // turned to the low sun alone read from afar as a cream fleck or sliver; ?screetone=old as before)
   // (round three, FAR: more so, so a small cobble from the first view lies as the ground lies; ?screefar=old as before)
-  const facets: N = TONE_OLD ? float(1) : mix(float(FAR ? 0.15 : 0.35), float(1), smoothstep(3, FAR ? 12 : 10, size.mul(uPx).div(max(length(positionWorld.sub(uEye)), 0.1))));
+  const facets0: N = TONE_OLD ? float(1) : mix(float(FAR ? 0.15 : 0.35), float(1), smoothstep(3, FAR ? 12 : 10, size.mul(uPx).div(max(length(positionWorld.sub(uEye)), 0.1))));
+  // (TONE2: a chip, its reach its own, iE.y, lies more as the grit lies: at the grit's value its faces turned to the
+  // evening's low sun, over the ground it grazes, read as cream confetti)
+  const facets: N = TONE2 ? min(facets0, mix(float(1), float(0.45), select(iE.y.greaterThan(0), float(1), float(0)).toVarying('vScreeChip'))) : facets0;
   const groundN: N = nG.toVarying('vScreeGround');
   let albedo: N, shadeN: N;
   if (MAT_OLD) {
@@ -449,7 +464,8 @@ export function createScree(o: ScreeOptions): Scree {
     // (the tone's spread is a tenth: at its own a face read as one value; half again, and the skin's pits darker)
     const toneK: N = float(1).add(toneV.sub(1).mul(mix(float(1.5), float(1.2), fresh))).max(0.45);
     const face: N = mix(float(0.95), float(0.93).add(facet.mul(0.07)).add(fresh.mul(0.03)), onScreen).mul(mix(float(1), toneK, onScreen));
-    const hue: N = mix(vec3(1), vec3(1.04, 1.03, 1.0), fresh);
+    // (TONE2: the breaks warmer, as his limestone's fresh faces are cream against its grey skin)
+    const hue: N = mix(vec3(1), TONE2 ? vec3(1.08, 1.04, 0.95) : vec3(1.04, 1.03, 1.0), fresh);
     const foot: N = mix(float(0.6), float(1), smoothstep(0.05, 0.75, up));
     albedo = mix(tint.mul(face).mul(hue), lichenHue, lichen.mul(mix(float(0.7), float(0.9), lichenK)).mul(float(1).sub(fresh))).mul(foot);
     const n0: N = normalize(normalWorld);
@@ -523,7 +539,12 @@ export function createScree(o: ScreeOptions): Scree {
     // (let go as the stone comes under about ten px across: from further off a ring of shade reads as a dark dot)
     const rPx: N = iC.x.mul(uPx).div(max(dist, 0.1));
     // (round two a little darker at the foot: where a stone beds into the ground)
-    sm.opacityNode = float(1).sub(smoothstep(MAT_OLD ? 0.42 : 0.3, 1.0, rr)).mul(MAT_OLD ? 0.45 : 0.58).mul(fade).mul(smoothstep(3, 8, rPx));
+    const soft: N = float(1).sub(smoothstep(MAT_OLD ? 0.42 : 0.3, 1.0, rr)).mul(MAT_OLD ? 0.45 : 0.58);
+    // (TONE2: and a tight band round its foot, from its outline (the shape's box, rounded: a superellipse through its
+    // half-sizes) to a quarter of its size out, so it sits in the ground and not on it)
+    const outline: N = pow(pow(abs(lp.x).mul(1.35), float(4)).add(pow(abs(lp.y).mul(1.45), float(4))), float(0.25));
+    const band: N = smoothstep(1.25, 0.97, outline).mul(0.4);
+    sm.opacityNode = (TONE2 ? max(soft, band) : soft).mul(fade).mul(smoothstep(3, 8, rPx));
   }
   const shades = sgeos.map((g) => {
     const sh = new THREE.Mesh(g, sm);
@@ -543,7 +564,7 @@ export function createScree(o: ScreeOptions): Scree {
 
   // ---- the field: from the worker once the window lands
   let field: ScreeOut | null = null;
-  let state = 'waiting', buildMs = 0, filtered = 0, error = '';
+  let state = 'waiting', buildMs = 0, filtered = 0, error = '', gritMs = 0;
   let busy = false;
   const t0 = performance.now();
   const take = (out: ScreeOut) => {
@@ -563,8 +584,17 @@ export function createScree(o: ScreeOptions): Scree {
       }
       out.tiles[t * 2 + 1] = kept;
     }
-    if (o.bed && out.bed?.length === (o.bed.image.data as Uint8Array).length) {
-      (o.bed.image.data as Uint8Array).set(out.bed);
+    const bedPx = o.bed?.image.data as Uint8Array | undefined;
+    if (o.bed && bedPx && out.bed?.length === bedPx.length) {
+      bedPx.set(out.bed);
+      o.bed.needsUpdate = true;
+    } else if (o.bed && bedPx && out.bed?.length * 4 === bedPx.length) {
+      // (round four, the grit: each texel with its neighbours over and across, cape-ground.ts screeBed)
+      const bw = o.bed.image.width, bh = o.bed.image.height, B = out.bed;
+      for (let j = 0; j < bh; j++) for (let i = 0; i < bw; i++) {
+        const i1 = Math.min(i + 1, bw - 1), j1 = Math.min(j + 1, bh - 1), k = (j * bw + i) * 4;
+        bedPx[k] = B[j * bw + i]; bedPx[k + 1] = B[j * bw + i1]; bedPx[k + 2] = B[j1 * bw + i]; bedPx[k + 3] = B[j1 * bw + i1];
+      }
       o.bed.needsUpdate = true;
     }
     field = out;
@@ -585,6 +615,7 @@ export function createScree(o: ScreeOptions): Scree {
       extra: o.extra ?? [],
       density: Number(q.get('screedens') ?? 1), dry: 1.5, sun: ctx.sunDirection.toArray() as [number, number, number], castMargin: Number(q.get('screecastm') ?? 0.05), oldShapes: SHAPE_OLD, oldTones: TONE_OLD,
       oldBig: q.get('screebig') === 'old', oldFar: q.get('screefar') === 'old', oldBounce: q.get('screebounce') === 'old',
+      grit: !!o.grit && SCREE_GRIT, tone2: TONE2,
     };
     sunMade.copy(ctx.sunDirection);
     const coverUrl = new URL(`${o.dir}/cape-cover.png`, location.href).href, tonesUrl = new URL(`${o.dir}/cape-tones.png`, location.href).href;
@@ -594,6 +625,16 @@ export function createScree(o: ScreeOptions): Scree {
     } catch {
       worker = null;
     }
+    /** the grit's tile into the ground's (cape-ground.ts screeGrit), with its means */
+    const takeGrit = (g: GritPixels) => {
+      if (!o.grit || g.data.length !== (o.grit.tex.image.data as Uint8Array).length) return;
+      (o.grit.tex.image.data as Uint8Array).set(g.data);
+      o.grit.tex.needsUpdate = true;
+      o.grit.valueMean.value = g.valueMean;
+      o.grit.visMean.value = g.visMean;
+      gritMs = g.ms;
+      ctx.requestFrame();
+    };
     const fallback = async () => {
       // (no worker: the same on this thread)
       const px = async (url: string) => {
@@ -606,13 +647,17 @@ export function createScree(o: ScreeOptions): Scree {
       };
       const [cover, tones] = await Promise.all([px(coverUrl), px(tonesUrl)]);
       take(screeField({ ...msg, y: w.y.slice(), cover, tones }));
+      if (msg.grit) setTimeout(() => takeGrit(gritPixels(msg.sun)), 0);
     };
     if (!worker) { fallback().catch((e) => { state = 'failed'; error = String(e); }); return; }
     const wk = worker;
-    wk.onmessage = (ev: MessageEvent<ScreeOut & { error?: string }>) => {
-      wk.terminate();
-      if (ev.data.error) { error = ev.data.error; fallback().catch((e) => { state = 'failed'; error += ' / ' + String(e); }); return; }
-      take(ev.data);
+    // (the field, then the grit's tile on its own when it is asked for)
+    let waits = msg.grit ? 2 : 1;
+    wk.onmessage = (ev: MessageEvent<ScreeOut & { error?: string; grit?: GritPixels }>) => {
+      if (ev.data.error) { wk.terminate(); error = ev.data.error; fallback().catch((e) => { state = 'failed'; error += ' / ' + String(e); }); return; }
+      if (--waits <= 0) wk.terminate();
+      if (ev.data.grit && !ev.data.data) takeGrit(ev.data.grit);
+      else take(ev.data);
     };
     wk.onerror = (e) => { wk.terminate(); error = String(e.message ?? e); fallback().catch((e2) => { state = 'failed'; error += ' / ' + String(e2); }); };
     wk.postMessage({ ...msg, y: w.y.slice(), coverUrl, tonesUrl });
@@ -676,10 +721,15 @@ export function createScree(o: ScreeOptions): Scree {
         const qq = mul(align, mul(qa, qt));
         // sunk a third of its height
         const lift = sy * 0.36;
-        const value = 0.3 + 0.1 * u1 * u2 + (hash(cx0, cz0, 105 + c * 5) < 0.15 ? -0.06 : 0);
+        const dark = hash(cx0, cz0, 105 + c * 5) < 0.15;
+        const value = 0.3 + 0.1 * u1 * u2 + (dark ? -0.06 : 0);
         const shape = Math.min(CHIP_SHAPES - 1, Math.floor(u3 * 7.3 % 1 * CHIP_SHAPES));
+        // (TONE2: where the grit lies, at four fifths of its value and a little more or less each, a sixth of them darker:
+        // at its whole value their faces turned to the low sun read as cream confetti)
+        const gw = TONE2 ? gritWeight(b) : 0, gv = (dark ? 0.72 : 0.8 + 0.2 * u1 * u2);
+        const tint = [0, 1, 2].map((ch) => LIME_HUE[ch] * value + (GRIT_CHIP[ch] * gv - LIME_HUE[ch] * value) * gw);
         out.push(x + nX * lift, g0 + nY * lift, z + nZ * lift, nX, qq[0], qq[1], qq[2], qq[3], sx, sy, sz, nZ,
-          LIME_HUE[0] * value, LIME_HUE[1] * value, LIME_HUE[2] * value, shapes.chipBase + shape + Math.min(0.999, lift / sy), 0, CHIP_REACH, 0, 0);
+          tint[0], tint[1], tint[2], shapes.chipBase + shape + Math.min(0.999, lift / sy), 0, CHIP_REACH, 0, 0);
       }
     }
     chipsMade += out.length / STRIDE;
@@ -849,7 +899,7 @@ export function createScree(o: ScreeOptions): Scree {
   }));
   ctx.onDispose(ctx.pending(() => (state === 'waiting' && ctx.heightfield?.windows.some((x) => x.name === o.window)) || state === 'working' ? 1 : 0));
   const info = () => ({
-    state, error, buildMs: Math.round(buildMs), stats: field?.stats ?? null, filtered, drawn: count, tiles: tilesIn, updates,
+    state, error, buildMs: Math.round(buildMs), gritMs, stats: field?.stats ?? null, filtered, drawn: count, tiles: tilesIn, updates,
     blocks: sets[0].n, gravel: sets[1].n, chips: sets[2].n, chipsMade, chipTiles: chipTiles.size, chipsPending, lastMs: Math.round(lastMs * 100) / 100,
     triangles: sets[0].n * (shapes.big / 3 + 2) + sets[1].n * (shapes.small / 3 + 2) + sets[2].n * (shapes.chip / 3),
     shapeTriangles: [shapes.big / 3, shapes.small / 3, shapes.chip / 3], K: Math.round(uK.value),

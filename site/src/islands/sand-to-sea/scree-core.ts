@@ -22,6 +22,8 @@
 // round it under the sun as the field is made: scree.ts). Kept in 16 m tiles, each
 // tile's stones largest first, so the drawing takes a prefix of a tile for the stones big enough to see from there.
 
+import { type GritPixels, gritOver, gritWeight } from './scree-grit';
+
 export const STRIDE = 20;
 /** A stone's shadow runs at most this many times its height from it (scree.ts) */
 export const CAST_HEIGHTS = 2.5;
@@ -49,6 +51,16 @@ const LIME_OVER = 1.3;
 /** a stone a few px across at the bare ground's own value this much over (round three; scree.ts reads it from iE.y) */
 const FAR_OVER = 1.1;
 const LIME_VALUE = [0.24, 0.4];
+/** Round four (TONE2): a stone on the grit at the grit's own value times GRIT_STONE (its top comes out a tenth under
+ *  that through its faces' own tone; at the ground's own value a flat block read as a lump of the ground, so its top a
+ *  little paler, as his blocks stand a little paler than the grit between them), a little warmer (STONE_WARM: in the
+ *  crags' shade the ground takes the whole of the cape's warm bounce and a stone half, and at the grit's own hue the
+ *  stones read neutral grey on warm grey); and a stone a few px across there at the grit's own value times FAR_GRIT
+ *  (scree.ts reads it from iE.y: a few px across, a stone is its lit top, its shaded sides and its shadow together,
+ *  darker than the ground; at the ground's own value the aprons from the foot view read as bare grit) */
+const GRIT_STONE = 1.22;
+export const STONE_WARM: [number, number, number] = [1.06, 1, 0.92];
+const FAR_GRIT = 0.8;
 
 export interface ScreeIn {
   /** the window's heights (world y), row j at world z = rect[1] + j * dz, column i at x = rect[0] + i * dx */
@@ -91,6 +103,11 @@ export interface ScreeIn {
   oldBig: boolean;
   /** stones the caller lays itself, after the field's own (ScreeExtra; the goats' ledge, goats-ledge.ts) */
   extra?: ScreeExtra[];
+  /** round four: the grit's tile made too, after the field (scree-grit.ts, by the worker or scree.ts; ?screegrit=old
+   *  none) */
+  grit?: boolean;
+  /** round four: the field's own stones where the grit lies at the grit's value (?screetone2=old as round three) */
+  tone2?: boolean;
 }
 
 /**
@@ -135,6 +152,8 @@ export interface ScreeOut {
   /** the gravel bed under them (site-1ust): 0..255 a metre a texel over the cover sheet's rect, row j at slab
    *  zs = sheet.z0 + j, column i at xs = sheet.x0 + i (bedSize) */
   bed: Uint8Array;
+  /** the grit's tile (round four): the worker sends it on its own after the field (scree.worker.ts) */
+  grit?: GritPixels | null;
 }
 
 /** The bed's texels across and down for a cover sheet (a metre each) */
@@ -710,6 +729,8 @@ export function screeField(I: ScreeIn): ScreeOut {
   }
 
   // ---- the caller's own stones (ScreeExtra), wedged into ground as steep as each allows
+  /** the field's own stones, before the caller's */
+  const own = all.length / STRIDE;
   let extra = 0;
   /** v turned by the quaternion qq */
   const turn = (qq: number[], v: [number, number, number]): [number, number, number] => {
@@ -772,6 +793,28 @@ export function screeField(I: ScreeIn): ScreeOut {
     const k = j0 * gx + i0;
     const b = (bedF[k] * (1 - u) + bedF[k + 1] * u) * (1 - v) + (bedF[k + gx] * (1 - u) + bedF[k + gx + 1] * u) * v;
     bed[j * bnx + i] = Math.round(Math.min(1, b) * 255);
+  }
+
+  // ---- (round four, TONE2) the field's own stones where the grit lies (the proxy's fourth walk of November 7: on the
+  // pale grit the stones read darker than their own ground, charcoal chunks on cool grey): the same limestone as the
+  // grit about them, at its own value times GRIT_STONE and a little warmer, each its own a little paler or darker (a
+  // tenth weathered darker; the gravel a shade under), by the grit's weight where it lies; and a stone a few px across
+  // there at four fifths of the grit's own value (FAR_GRIT). The caller's own stones as they were.
+  if (I.tone2) for (let s = 0; s < own; s++) {
+    const o = s * STRIDE, x = all[o], z = all[o + 2];
+    const fi = Math.min(Math.max((x - rect[0]) / G, 0), gx - 1.001), fj = Math.min(Math.max((z - rect[1]) / G, 0), gz - 1.001);
+    const i0 = Math.floor(fi), j0 = Math.floor(fj), u = fi - i0, v = fj - j0, k0 = j0 * gx + i0;
+    const b = (bedF[k0] * (1 - u) + bedF[k0 + 1] * u) * (1 - v) + (bedF[k0 + gx] * (1 - u) + bedF[k0 + gx + 1] * u) * v;
+    const w = gritWeight(b);
+    if (w <= 0.001) continue;
+    const gr = gritOver(toneAt(x, z));
+    const uv = h2(Math.floor(x * 131.7), Math.floor(z * 113.3), 4401);
+    const ownV = (uv < 0.1 ? 0.8 + 0.8 * uv : 0.92 + 0.16 * (uv - 0.1) / 0.9) * (all[o + 8] < GRAVEL_R ? 0.95 : 1) * GRIT_STONE;
+    for (let c = 0; c < 3; c++) all[o + 12 + c] += (gr[c] * ownV * STONE_WARM[c] - all[o + 12 + c]) * w;
+    if (!I.oldFar) {
+      const far = -all[o + 17], gl = 0.2126 * gr[0] + 0.7152 * gr[1] + 0.0722 * gr[2];
+      all[o + 17] = -(far + (gl * FAR_GRIT - far) * w);
+    }
   }
 
   // ---- by tile, the largest first
