@@ -62,11 +62,11 @@ export const COVER_HEX = '#0a1225';
 export const SECONDS = 6.5;
 const _dq = new URLSearchParams(location.search);
 /** the land a touch lighter in the hold before the dark (proxy walk 3's pick, approved November 7: his 013's rock
- *  reads as grey stone, ours near black: 1.1, just under the day's 1.2, so the land never brightens as the sun goes;
- *  `?holdlight=old` today's 0.7) */
+ *  reads as grey stone, ours near black: 1.5 (proxy walk 4's pick; the land still darkens all the way down, the sun's
+ *  going outweighs it: grey 74, 68, 67, 67 at 0.45, 0.6, 0.72, 0.82); `?holdlight=old` today's 0.7, `?duskFill=1.1` the first try) */
 const HOLD_LIGHT_OLD = _dq.get('holdlight') === 'old';
 /** The sky's light in the blue hour (the fill's intensity once the sun is gone; `?duskFill=` for looking). */
-const DUSK_FILL = Number(_dq.get('duskFill') ?? (HOLD_LIGHT_OLD ? 0.7 : 1.1));
+const DUSK_FILL = Number(_dq.get('duskFill') ?? (HOLD_LIGHT_OLD ? 0.7 : 1.5));
 /** the beams in the air fade through the hold, before the dark, not into it (proxy walk 3's pick, approved November 7:
  *  in his 013's long exposure the turning beams leave no shafts; the flare and the flash at the eye stay;
  *  `?beamfade=old` today's) */
