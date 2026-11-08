@@ -28,7 +28,7 @@
 //  - the two goats (goats.ts), where his photograph has them.
 // `?ledge=old`: none of it (the ledge as before November 7). `?goats=0`: the ledge without its goats.
 import * as THREE from 'three/webgpu';
-import { Fn, If, abs, float, mix, mx_noise_float, normalWorld, normalize, positionWorld, smoothstep, texture, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, abs, float, mix, mx_noise_float, normalWorld, normalize, positionWorld, property, smoothstep, texture, vec2, vec3, vec4 } from 'three/tsl';
 import type { PlantRecord } from '../kit/plants';
 import type { IslandContext } from '../types';
 import { noiseTaps } from './sand';
@@ -223,12 +223,24 @@ export function ledgeSurface(o: { noise: THREE.Texture; macroNormal: any; rock: 
     const nOff = vec3(n1.x.sub(n1.y), 0, n1.z.sub(n1.w)).mul(0.04);
     return { k, turf, L: vec4(shade, grey, lichen.mul(0.8), stone), nOff };
   };
-  const branch = (get: (q: ReturnType<typeof parts>) => any, zero: any): any =>
-    Fn(() => { const v = zero.toVar(); If(on, () => { v.assign(get(parts())); }); return v; })();
-  const k = branch((q) => q.k, float(0));
-  const turf = branch((q) => q.turf, vec3(0));
-  const L = branch((q) => q.L, vec4(1, 0, 0, 0));
-  const nOff = branch((q) => q.nOff, vec3(0));
+  // (one branch for all four, as rock.ts's gate: until the evening of November 7 each of the four had its own, and the
+  // shader worked the ledge's eight taps and its turf out four times over in every pixel of it)
+  const kP = property('float'), turfP = property('vec3'), LP = property('vec4'), nOffP = property('vec3');
+  const gate = Fn(() => {
+    kP.assign(0);
+    turfP.assign(vec3(0));
+    LP.assign(vec4(1, 0, 0, 0));
+    nOffP.assign(vec3(0));
+    If(on, () => {
+      const q = parts();
+      kP.assign(q.k);
+      turfP.assign(q.turf);
+      LP.assign(q.L);
+      nOffP.assign(q.nOff);
+    });
+    return float(0);
+  })();
+  const k = kP.add(gate), turf = turfP.add(gate), L = LP.add(gate), nOff = nOffP.add(gate);
   let rock: any = mix(o.rock, STONE, 0.45).mul(L.x);
   rock = mix(rock, vec3(0.2, 0.19, 0.17), L.y);
   rock = mix(rock, LICHEN, L.z);
