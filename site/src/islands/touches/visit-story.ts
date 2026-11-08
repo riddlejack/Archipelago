@@ -46,6 +46,11 @@ export interface StoryWatch {
   /** an eye beside the story at story seconds `at` (the file riding, him in it), which the visit rides with at the
    *  story's own pace until the watch's opening, and then eases onto the watch's own stop */
   ride?(at: number): { eye: V3; target: V3; fov: number };
+  /** THE RIDE OVER HIS SHOULDER (November 7 night): the ride's eye goes on through the halt and the watch itself
+   *  (ride(at) past `from` too), so the visit sets it as it is instead of swinging onto view() */
+  readonly rideOwn?: boolean;
+  /** the visit will ride close: his figure into the saddle now (asked mid-flight); Abisko's: the team off now */
+  seat?(): void;
 }
 
 const stories = new WeakMap<object, VisitStory>();
@@ -59,4 +64,31 @@ export function setVisitStory(ctx: IslandContext, story: VisitStory): void {
 /** The island's story, if it has one. */
 export function visitStoryOf(ctx: IslandContext): VisitStory | null {
   return stories.get(ctx) ?? null;
+}
+
+// THE FLOOR AND THE VISIT (November 8; the proxy's walk 4: at the governor's floor the touches stand down, so a visit
+// at the floor, or one the floor reached on the way, rode 27 s over bare sage and ended on a tree alone). A touch the
+// visit shows stands down through standDownAtFloor; the visit holds them up from its click until it is over.
+const holds = new WeakMap<object, { on: boolean; fns: Set<() => void> }>();
+const holdOf = (ctx: IslandContext): { on: boolean; fns: Set<() => void> } => {
+  let h = holds.get(ctx);
+  if (!h) { h = { on: false, fns: new Set() }; holds.set(ctx, h); }
+  return h;
+};
+/** The visit holds the touches it shows up against the floor (true from its click, false once it is over). */
+export function holdTouches(ctx: IslandContext, on: boolean): void {
+  const h = holdOf(ctx);
+  if (h.on === on) return;
+  h.on = on;
+  for (const f of h.fns) f();
+}
+/** A touch shown except at the floor, unless a visit holds it: `show(false)` stands it down. */
+export function standDownAtFloor(ctx: IslandContext, show: (shown: boolean) => void): void {
+  const h = holdOf(ctx);
+  let floor = ctx.governor.floor;
+  const apply = (): void => show(!floor || h.on);
+  apply();
+  h.fns.add(apply);
+  ctx.onDispose(() => h.fns.delete(apply));
+  ctx.onDispose(ctx.governor.onFloor((on) => { floor = on; apply(); }));
 }

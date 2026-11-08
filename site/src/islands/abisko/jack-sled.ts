@@ -98,6 +98,30 @@ const EXPOSE = 9;
 const WATCH = 16;
 /** the jump under the door: the eye within this of his eye */
 const JUMP_NEAR = 3;
+/** THE SLED RIDE (November 7 night; orchestrator-8 for Jack, after Wyoming's M25: a "Where I stood" click jumped the
+ *  team out of view and had him at his tripod 4.6 s later, so nobody saw him get off the sled: "I like the idea that I
+ *  get off and I walk over", his morning review). With the team seen in the last RIDE_RECENT_MS the visit rides with
+ *  it at its own pace, never sped up and never jumped: the eye on the runners behind the basket where the musher
+ *  stands, over his right shoulder (RUNNERS: in the sled's frame, x ahead, up, z its right), RUN_LOOK metres ahead past him and the dogs,
+ *  the sled's heading smoothed over RUN_TAU seconds and the horizon level; the team sets off at once if it was still
+ *  resting. When it has pulled up and he swings his legs out, the eye steps off over STEP_OFF_S to OFFSIDE (beside the
+ *  basket's front on the ice, across from the shore: metres ahead, out, up), looking at the middle between the basket and his
+ *  tripod's place, and watches him get off, walk up the shore and stand the tripod up; as he frames, the visit goes on
+ *  to its stop and his eye as ever. With the team not seen lately, the flight goes to OFFSIDE as the watch, and on its
+ *  first frame with none of the story in view the team is at its stop with him in the basket, just pulled up (hide at
+ *  PULLED), a cut nobody sees; he gets off as the eye lands. ?visitride=off: the jump to his tripod as before. */
+const RIDE_RECENT_MS = 10000;
+const RUNNERS: V3 = [-2.9, 2.55, 0.6];
+const RUN_LOOK = 16;
+const RUN_LOOK_UP = 0.4;
+const RUN_FOV = 50;
+const RUN_TAU = 0.5;
+const STEP_OFF_S = 2.6;
+const OFFSIDE: V3 = [1.2, 5.5, 2.4];
+const OFFSIDE_FOV = 46;
+/** the watch's story seconds as the team has just pulled up (a clock of the watch's own, far past any the story has
+ *  run: the visit leads it from the cut) */
+const PULLED = 100000;
 /** on the way over: the sled's Jack gives the seat to his figure once a seated man is under this share of the window's
  *  half height (about 21 CSS px of a 1200 px window), or the sled is this near its stop, m */
 const SWAP_NDC = 0.035;
@@ -236,6 +260,18 @@ export function createJackSled(ctx: IslandContext, terrain: Terrain, team: Dogs,
     return { x: r.origin[0] - (f.origin[0] * c + f.origin[2] * s), z: r.origin[2] - (-f.origin[0] * s + f.origin[2] * c), yaw };
   };
 
+  // ---- THE SLED RIDE (above): the story's own clock (the visit may lead it), when the team was last seen, when he
+  // came to frame, the sled's smoothed heading, and whether the visit asked the team off
+  let storyT = 0;
+  let ledT: number | null = null;
+  let seenMs = -Infinity;
+  let tFrame = Infinity;
+  let runYaw: number | null = null;
+  /** the watch's cut: he waits in the basket until the watch opens (the story's clock at PULLED) */
+  let pulledWait = false;
+  /** the story's clock as the eye began to step off the runners (-1: not yet) */
+  let stepAt = -1;
+
   // ---- the story's state
   let act: Act = 'ride';
   let since = 0;
@@ -261,6 +297,11 @@ export function createJackSled(ctx: IslandContext, terrain: Terrain, team: Dogs,
   const go = (a: Act): void => {
     act = a;
     since = 0;
+    if (a === 'frame' && tFrame === Infinity) tFrame = storyT;
+    // (the eye's step off the runners runs from his swing, or his rise where the screen door had the seat, on its own clock)
+    if (a === 'ride') stepAt = -1;
+    else if ((a === 'swing' || a === 'rise') && stepAt < 0) stepAt = storyT;
+    if (a === 'toset' || a === 'fold' || a === 'swing' || a === 'cross') tFrame = Infinity;
     from.copy(at);
     yaw0 = yaw;
     kitOn0 = kitOn;
@@ -387,7 +428,16 @@ export function createJackSled(ctx: IslandContext, terrain: Terrain, team: Dogs,
     since += dt;
     const sledM = team.sledMatrix;
     const ph_ = team.phase();
-    stopFor = ph_.stop && ph_.state === 'rest' ? stopFor + dt : 0;
+    storyT = ledT ?? storyT + dt;
+    if (ctx.descent === 0 && teamSeen(sledM)) seenMs = performance.now();
+    {
+      const e = sledM.elements, y = Math.atan2(e[0], e[2]);
+      runYaw = runYaw === null ? y : runYaw + angleTo(runYaw, y) * (1 - Math.exp(-dt / RUN_TAU));
+    }
+    // (his wait in the basket ends SETTLE before the watch opens, so he swings out as the eye lands: seen from the side,
+    // the seated pose's legs lie out over the load)
+    if (pulledWait && storyT >= PULLED - SETTLE) pulledWait = false;
+    stopFor = ph_.stop && ph_.state === 'rest' && !pulledWait ? stopFor + dt : 0;
     const FA = frameAt(p) ?? { x: 0, z: 0, yaw: 0 };
 
     // the jump under the door (both ways): Enter's descent, on its first frame with none of the story in view; a locked
@@ -595,10 +645,81 @@ export function createJackSled(ctx: IslandContext, terrain: Terrain, team: Dogs,
     return Math.atan2(e[8], e[10]);
   };
 
+  // ---- THE SLED RIDE's eyes (above): on the runners now; stepped off to the side once he gets off; OFFSIDE itself
+  const vR = new Vector3(), vT2 = new Vector3(), vO = new Vector3();
+  /** OFFSIDE from the sled's stop: the eye and the point it looks at (the basket and his tripod's place, between) */
+  const offside = (p: Photographer, m: M4): { eye: V3; target: V3; fov: number } => {
+    const sd = shoreSide(m);
+    vO.set(OFFSIDE[0], 0, -sd * OFFSIDE[1]).applyMatrix4(m);
+    const g = terrain.heightAt(vO.x, vO.z);
+    const FA = frameAt(p) ?? { x: 0, z: 0, yaw: 0 };
+    vT2.set(FA.x, 0, FA.z);
+    toWorld(p, vT2);
+    vR.set(0.2, 0, 0).applyMatrix4(m);
+    const tx = (vT2.x + vR.x) / 2, tz = (vT2.z + vR.z) / 2;
+    return { eye: [vO.x, Math.max(g + OFFSIDE[2], p.at.feet[1] + 1.2), vO.z], target: [tx, terrain.heightAt(tx, tz) + 0.9, tz], fov: OFFSIDE_FOV };
+  };
+  const rideEye = (): { eye: V3; target: V3; fov: number } => {
+    const p = findHim();
+    const m = team.sledMatrix;
+    const e = m.elements;
+    const yaw = runYaw ?? Math.atan2(e[0], e[2]);
+    const fx = Math.sin(yaw), fz = Math.cos(yaw), rx = -fz, rz = fx;
+    const sx = e[12], sz = e[14], sy = terrain.heightAt(sx, sz);
+    const ex = sx + fx * RUNNERS[0] + rx * RUNNERS[2], ez = sz + fz * RUNNERS[0] + rz * RUNNERS[2];
+    const ey = Math.max(sy + RUNNERS[1], terrain.heightAt(ex, ez) + 1.5);
+    const run = { eye: [ex, ey, ez] as V3, target: [ex + fx * RUN_LOOK, sy + RUN_LOOK_UP, ez + fz * RUN_LOOK] as V3, fov: RUN_FOV };
+    // (stepped off: from his swing out over the basket's side, eased to OFFSIDE; the view's heading and pitch eased)
+    const k = stepAt >= 0 ? ease((storyT - stepAt) / STEP_OFF_S) : 0;
+    if (k <= 0 || !p) return run;
+    const o = offside(p, team.stopMatrix ?? m);
+    const eye: V3 = [run.eye[0] + (o.eye[0] - run.eye[0]) * k, run.eye[1] + (o.eye[1] - run.eye[1]) * k, run.eye[2] + (o.eye[2] - run.eye[2]) * k];
+    const h0 = Math.atan2(run.target[0] - run.eye[0], run.target[2] - run.eye[2]);
+    const p0 = Math.atan2(run.target[1] - run.eye[1], Math.hypot(run.target[0] - run.eye[0], run.target[2] - run.eye[2]));
+    const h1 = Math.atan2(o.target[0] - o.eye[0], o.target[2] - o.eye[2]);
+    const p1 = Math.atan2(o.target[1] - o.eye[1], Math.hypot(o.target[0] - o.eye[0], o.target[2] - o.eye[2]));
+    const h = h0 + angleTo(h0, h1) * k, pt = p0 + (p1 - p0) * k, cp = Math.cos(pt);
+    return { eye, target: [eye[0] + Math.sin(h) * cp * 10, eye[1] + Math.sin(pt) * 10, eye[2] + Math.cos(h) * cp * 10], fov: RUN_FOV + (o.fov - RUN_FOV) * k };
+  };
+  /** the watch's cut (hide at PULLED, the team not seen lately): the team at its stop with him in the basket, just
+   *  pulled up, if none of it is in view */
+  const pullUp = (p: Photographer, at: number): boolean => {
+    frustumAt = -1;
+    if (way !== 'stop' || !team.stopMatrix) return false;
+    if (act !== 'ride' && act !== 'cross') return false;
+    if (spotSeen(p) || teamSeen(team.sledMatrix) || teamSeen(team.stopMatrix)) return false;
+    team.park();
+    setOff = true;
+    seated = true;
+    shown = 1;
+    pulledWait = true;
+    storyT = at;
+    return true;
+  };
+
   // for the visit (touches/visit-story.ts)
+  const rideOn = way === 'stop' && !!team.stopMatrix && ctx.query.get('visitride') !== 'off';
   setVisitStory(ctx, {
     away: () => { const p = findHim(); return !!p && p.drive === drive && !atTripod(); },
-    hide: () => { const p = findHim(); return !!p && hideNow(p); },
+    hide: (at) => { const p = findHim(); return !!p && (at === undefined ? hideNow(p) : pullUp(p, at)); },
+    ...(rideOn ? {
+      watch: {
+        clock: () => storyT,
+        from: PULLED,
+        done: () => tFrame,
+        raise: () => tFrame,
+        view: () => { const p = findHim(); return p ? offside(p, team.stopMatrix ?? team.sledMatrix) : rideEye(); },
+        lead: (at: number | null) => { ledT = at; if (at !== null) storyT = at; },
+        recent: () => performance.now() - seenMs < RIDE_RECENT_MS,
+        ride: () => rideEye(),
+        rideOwn: true,
+        seat: () => {
+          // (the visit rides now: the team off at once if it still rests where the film left it)
+          const ph_ = team.phase();
+          if (!setOff && ph_.state === 'rest' && !ph_.stop) setOff = team.go();
+        },
+      },
+    } : {}),
   });
 
   // for the checks: window.__sled

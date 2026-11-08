@@ -87,8 +87,10 @@
 //
 // THE STORY (November 7, Jack's morning review: "the horses should come along, I should get off the horse, take the
 // picture, and then the horses maybe stop there"; ride-story.ts): with him on the island (touches/photographer.ts
-// photographerOn) the file walks as above until 16 s in, then the wrangler turns it back, it rides back past his start
-// view to his spot and halts there with Jack's horse on the trail behind it, and stands (THE STAND); he gets off and
+// photographerOn) the file walks as above until 8.6 s in, then every horse turns round where it is (ride-story.ts THE
+// TURN WHERE THEY ARE, November 7 night; ?story=round: the wrangler's turn at 14 s and the lane back, as until then),
+// it rides back past his start view to his spot and halts there with Jack's horse on the trail behind it, at 41.9 s
+// (91.4 the old way), and stands (THE STAND); he gets off and
 // goes to his camera (jack-ride.ts, which reads Jack's horse and its seat here, story.jack, and takes his rider out
 // of the draw, story.setJack). ?ride=loop, ?photographer=off, live=1 or max detail (the recorders leave him out): the
 // loop above, exactly as before. THE STAND: a halted horse's walk is held at the phase it stopped on, and the leg
@@ -419,7 +421,7 @@ export function createRiders(o: RidersOptions): Riders {
     return heightAt(ce, cn);
   };
   // THE STORY: the path after the turn and its clock (ride-story.ts); the jump adds to the clock
-  const path: StoryPath | null = o.story ? storyPath(at, s0, SPEED, SPACING, COUNT) : null;
+  const path: StoryPath | null = o.story ? storyPath(at, s0, SPEED, SPACING, COUNT, ctx.query.get('story') === 'round' ? 'round' : 'turn') : null;
   const storyEnd = path ? path.tHalt + STAND_AT + STAND_S + 0.05 : 0;
   let jumpBy = 0;
   /** the visit's lead on the story's clock (story.lead), or null */
@@ -569,8 +571,8 @@ export function createRiders(o: RidersOptions): Riders {
       r.on = path ? true : s > 0 && s < L;
       r.slab = false;
       if (r.on) {
-        const on = path ? path.at : at;
-        on(s, p0); on(s - 1.1, p1); on(s + 1.1, p2);
+        if (path) { path.at(s, p0, i); path.at(s - 1.1, p1, i); path.at(s + 1.1, p2, i); }
+        else { at(s, p0); at(s - 1.1, p1); at(s + 1.1, p2); }
         const x = p0[1] - n0, z = p0[0] - e0;
         const hb = ground(p1[0], p1[1]), hf = ground(p2[0], p2[1]);
         const dx = p2[1] - p1[1], dz = p2[0] - p1[0];
@@ -662,7 +664,7 @@ export function createRiders(o: RidersOptions): Riders {
   /** rider i's station at story seconds t (the story's end unless given: place, heading, slope), as place() puts it */
   const endStation = (i: number, out: Vector3, t = storyEnd): { yaw: number; pitch: number } => {
     const s = along(t, i);
-    path!.at(s, p0); path!.at(s - 1.1, p1); path!.at(s + 1.1, p2);
+    path!.at(s, p0, i); path!.at(s - 1.1, p1, i); path!.at(s + 1.1, p2, i);
     const hb = ground(p1[0], p1[1]), hf = ground(p2[0], p2[1]);
     const dx = p2[1] - p1[1], dz = p2[0] - p1[0];
     out.set(p0[1] - n0, (hb + hf) / 2, p0[0] - e0);

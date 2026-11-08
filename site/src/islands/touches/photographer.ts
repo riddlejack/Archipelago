@@ -80,6 +80,7 @@ import {
 import { maxDetail } from '../detail';
 import { floorShedOn } from '../governor';
 import type { IslandContext } from '../types';
+import { standDownAtFloor } from './visit-story';
 import { touchOn } from './switch';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1101,9 +1102,7 @@ function build(ctx: IslandContext, place: Place, figScene: Group, kitScene: Grou
 
   // ---- the floor: he stands down with the other touches
   if (floorShedOn(q, 'touches')) {
-    const standDown = (on: boolean): void => { root.visible = !on; shadow.visible = !on; };
-    standDown(ctx.governor.floor);
-    ctx.onDispose(ctx.governor.onFloor(standDown));
+    standDownAtFloor(ctx, (shown) => { root.visible = shown; shadow.visible = shown; });
   }
 
   // ---- each frame: the fade, the loop; the camera with his hands

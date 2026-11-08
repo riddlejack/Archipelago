@@ -93,6 +93,7 @@ import { createEagle, prefetchEagle } from './eagle';
 import { createDescentPath, type BendGround } from './descent-path';
 import trailDoc from './data/riders.json';
 import { addVisit } from '../touches/visit';
+import { standDownAtFloor } from '../touches/visit-story';
 /** the picture's size as the scene pass draws it (a governor step shrinks it, not the canvas: renderer.ts sceneSize) */
 const drawn = new Vector2();
 
@@ -1380,8 +1381,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         ctx.hold(riders.loaded);
         ctx.world.add(riders.object);
         (window as unknown as { __riders?: unknown }).__riders = riders;
-        ctx.onDispose(ctx.governor.onFloor((on) => { riders.object.visible = !on; }));
-        if (ctx.governor.floor) riders.object.visible = false;
+        standDownAtFloor(ctx, (shown) => { riders.object.visible = shown; });
         ctx.onDispose(() => { ctx.world.remove(riders.object); riders.dispose(); delete (window as unknown as { __riders?: unknown }).__riders; });
       }
       // ---- a few elk grazing the meadow inside the loop (elk.ts); on unless ?elk=off or ?touches=off
