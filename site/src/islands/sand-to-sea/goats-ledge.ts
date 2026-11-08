@@ -412,7 +412,7 @@ export function createLedgeRocks(ctx: IslandContext, noiseTile?: THREE.Texture |
   const geos = [shape(11, 2), shape(5, 1), shape(23, 0)];
   for (const g of geos) g.deleteAttribute('uv');
   const { lip } = edges(Math.round((RECT.x1 - RECT.x0) / CELL));
-  type B = { x: number; z: number; w: number; h: number; d: number; yaw: number; sink: number };
+  type B = LedgeStone;
   // (by size: over 0.8 m, over 0.3 m, the rest)
   const lists: B[][] = [[], [], []];
   const put = (b: B) => lists[b.w > 0.8 ? 0 : b.w > 0.3 ? 1 : 2].push(b);
@@ -466,6 +466,13 @@ export function createLedgeRocks(ctx: IslandContext, noiseTile?: THREE.Texture |
     if (r() > 0.55 + 0.45 * Math.max(0, 1 - dl / 4)) continue;
     const w = 0.07 + Math.pow(r(), 2.4) * 0.42;
     put({ x, z, w, h: w * (0.4 + r() * 0.3), d: w * (0.6 + r() * 0.5), yaw: r() * Math.PI * 2, sink: 0.35 });
+  }
+  // (with the goats' brink, the same stones in the same places as its own: rounded, lichened, seated in the turf;
+  // roundLedgeStones. Lab: ?ledgerocks=old the blocks beside the brink, as before)
+  if (BRINK_ON && _q.get('ledgerocks') !== 'old') {
+    const extent = geos.map((g) => { g.computeBoundingBox(); const s = new THREE.Vector3(); g.boundingBox!.getSize(s); return s; });
+    for (const g of geos) g.dispose();
+    return roundLedgeStones(ctx, lists, extent, noiseTile);
   }
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0 });
   const p = positionWorld;
@@ -527,6 +534,107 @@ export function createLedgeRocks(ctx: IslandContext, noiseTile?: THREE.Texture |
   // (only the big blocks cast: a smaller one buried under the drawn ground cast a round shadow out of nothing)
   meshes.forEach((x, i) => { x.castShadow = i === 0; x.receiveShadow = true; x.name = `goats ledge stones ${['big', 'mid', 'small'][i]}`; group.add(x); });
   ctx.onDispose(() => { for (const g of geos) g.dispose(); mat.dispose(); });
+  return group;
+}
+
+/** A stone of the ledge (createLedgeRocks): where, its width, height and depth (the block's shape scaled by them), its
+ *  turn and how far it sinks */
+type LedgeStone = { x: number; z: number; w: number; h: number; d: number; yaw: number; sink: number };
+
+/**
+ * THE LEDGE'S OWN STONES beside the goats' brink (the brink's round, BRINK_ON; the night of November 7, its fourth
+ * walk: next to the brink's rounded, lichened heaps the turf's and the lip's stones were still faceted pale blocks with
+ * flat orange patches, and the two read as two kinds of stone). The same stones in the same places, each as large as
+ * its block was (the block's own extent, `extent`, times its sizes), but as the brink's are: a weathered block of its
+ * own (roundStone, in three sizes of mesh: 320, 180 and 80 triangles, three shapes, three and two), leant most of the
+ * way to the slope and sunk 22 to 35 per cent of its height into it, set down where any of its underside stands off
+ * the ground, in the brink's material (cream, mottled, pitted, a granular crust of lichen of its own share), a little
+ * paler than the brink's own (his 009's turf has a tenth of it pale stone: at the brink's tone and sunk as deep they
+ * read as dim lumps in the grass). As before, none on the sheer face, only the large cast, and the smaller two only
+ * near. `?brink=old` the blocks as before (lab: `?ledgerocks=old` the blocks beside the brink).
+ */
+function roundLedgeStones(ctx: IslandContext, lists: LedgeStone[][], extent: THREE.Vector3[], noiseTile?: THREE.Texture | null): THREE.Group {
+  const r = rng(6237);
+  const TIERS = [{ detail: 3, shapes: 3 }, { detail: 2, shapes: 3 }, { detail: 1, shapes: 2 }];
+  const geos = TIERS.map((t, i) => Array.from({ length: t.shapes }, (_, k) => roundStone(7301 + 37 * i + k, t.detail)));
+  const pieces: Piece[][][] = TIERS.map((t) => Array.from({ length: t.shapes }, () => []));
+  lists.forEach((list, ti) => {
+    const e = extent[ti];
+    for (const b of list) {
+      const shape = Math.min(TIERS[ti].shapes - 1, Math.floor(r() * TIERS[ti].shapes));
+      const rad = (b.w * e.x) / 2;
+      pieces[ti][shape].push({
+        x: b.x, z: b.z, r: rad, h: (b.h * e.y) / 2 / rad, d: (b.d * e.z) / 2 / rad, yaw: b.yaw,
+        lean: 0.6 + r() * 0.3, sink: 0.22 + r() * 0.13, lichen: lichenShare(r()), tone: 1.0 + r() * 0.2, shape,
+      });
+    }
+  });
+  const mat = sharedBrinkMaterial(noiseTile);
+  const meshes: THREE.InstancedMesh[] = [];
+  const tierOf: number[] = [];
+  pieces.forEach((byShape, ti) => byShape.forEach((list, si) => {
+    const g = geos[ti][si];
+    const own = new Float32Array(Math.max(1, list.length) * 4);
+    list.forEach((b, i) => { own.set([b.lichen, b.tone, (b.yaw * 3.7) % 1, 2 * b.sink - 1], i * 4); });
+    g.setAttribute('iRub', new THREE.InstancedBufferAttribute(own, 4));
+    const mesh = new THREE.InstancedMesh(g, mat, list.length);
+    mesh.name = `goats ledge stones ${['big', 'mid', 'small'][ti]} ${si}`;
+    // (only the big blocks cast, as before: a smaller one buried under the drawn ground cast a round shadow out of nothing)
+    mesh.castShadow = ti === 0;
+    mesh.receiveShadow = true;
+    meshes.push(mesh);
+    tierOf.push(ti);
+  }));
+  const all = pieces.flat();
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), qy = new THREE.Quaternion(), sc = new THREE.Vector3(), t = new THREE.Vector3();
+  const UP = new THREE.Vector3(0, 1, 0), nrm = new THREE.Vector3(), up = new THREE.Vector3(), pt = new THREE.Vector3();
+  const UNDER: [number, number, number][] = [[0.8, -0.6, 0], [-0.8, -0.6, 0], [0, -0.6, 0.8], [0, -0.6, -0.8], [0.55, -0.8, 0.55], [-0.55, -0.8, 0.55], [0.55, -0.8, -0.55], [-0.55, -0.8, -0.55], [0, -0.97, 0]];
+  const H = ctx.heightAt;
+  const seat = () => meshes.forEach((mesh, k) => {
+    const sheerAt = tierOf[k] === 0 ? 3.1 : 4.4;
+    all[k].forEach((b, i) => {
+      const g0 = H(b.x, b.z);
+      // (none on the sheer face past the lip, as before: its fall over a metre past about 72 and 77 degrees)
+      const sheer = Math.hypot(H(b.x + 0.5, b.z) - H(b.x - 0.5, b.z), H(b.x, b.z + 0.5) - H(b.x, b.z - 0.5)) > sheerAt;
+      const w = Math.max(0.35, b.r);
+      const gx = (H(b.x + w, b.z) - H(b.x - w, b.z)) / (2 * w), gz = (H(b.x, b.z + w) - H(b.x, b.z - w)) / (2 * w);
+      nrm.set(-gx, 1, -gz).normalize();
+      up.copy(UP).lerp(nrm, b.lean).normalize();
+      q.setFromUnitVectors(UP, up).multiply(qy.setFromAxisAngle(UP, b.yaw));
+      const sx = b.r, sy = b.r * b.h, sz = b.r * b.d;
+      t.set(b.x, g0, b.z).addScaledVector(nrm, sy * (1 - 2 * b.sink));
+      let lift = -Infinity;
+      for (const [a, yy, cc] of UNDER) {
+        pt.set(a * sx, yy * sy, cc * sz).applyQuaternion(q).add(t);
+        lift = Math.max(lift, pt.y - H(pt.x, pt.z));
+      }
+      if (lift > -0.03) t.y -= lift + 0.03;
+      sc.set(sx, sy, sz).multiplyScalar(sheer ? 0 : 1);
+      m.compose(t, q, sc);
+      mesh.setMatrixAt(i, m);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  });
+  seat();
+  // the cape's half-metre window lands in heightAt once the camera comes near (def.ts, `relief`): seated again on it
+  const probe = () => H(-188, -245) + H(-172, -243) + H(-204, -246);
+  const centre = new THREE.Vector3(-188, H(-188, -245), -245), REACH = [Infinity, 140, 100];
+  let last = probe(), since = 0;
+  const stop = ctx.onFrame((dt) => {
+    since += dt;
+    if (since < 0.5) return;
+    since = 0;
+    const now = probe();
+    if (Math.abs(now - last) > 0.02) { last = now; seat(); ctx.shadows.invalidate(); }
+    const d = ctx.camera.position.distanceTo(centre);
+    meshes.forEach((x, k) => { x.visible = d < REACH[tierOf[k]]; });
+  });
+  ctx.onDispose(stop);
+  const group = new THREE.Group();
+  group.name = 'goats ledge rocks';
+  for (const x of meshes) group.add(x);
+  ctx.onDispose(() => { for (const g of geos.flat()) g.dispose(); releaseBrinkMaterial(mat); });
   return group;
 }
 
@@ -692,7 +800,7 @@ export function createBrinkRubble(ctx: IslandContext, noiseTile?: THREE.Texture 
       lichen: lichenShare(r()), tone: 0.86 + r() * 0.2, shape,
     });
   }
-  const mat = brinkMaterial(noiseTile);
+  const mat = sharedBrinkMaterial(noiseTile);
   const meshes: THREE.InstancedMesh[] = [];
   const tierOf: number[] = [];
   pieces.forEach((byShape, ti) => byShape.forEach((list, si) => {
@@ -756,8 +864,25 @@ export function createBrinkRubble(ctx: IslandContext, noiseTile?: THREE.Texture 
   const group = new THREE.Group();
   group.name = 'goats brink rubble';
   for (const x of meshes) group.add(x);
-  ctx.onDispose(() => { for (const g of geos.flat()) g.dispose(); mat.dispose(); });
+  ctx.onDispose(() => { for (const g of geos.flat()) g.dispose(); releaseBrinkMaterial(mat); });
   return group;
+}
+
+/** The brink's material, one for its rubble and the ledge's own stones (roundLedgeStones), so the two take one
+ *  pipeline: made for the first that asks, let go when the last does */
+let _brinkMat: { tile: THREE.Texture | null | undefined; mat: THREE.MeshStandardNodeMaterial; users: number } | null = null;
+function sharedBrinkMaterial(noiseTile?: THREE.Texture | null): THREE.MeshStandardNodeMaterial {
+  if (_brinkMat && _brinkMat.tile === noiseTile) { _brinkMat.users++; return _brinkMat.mat; }
+  const mat = brinkMaterial(noiseTile);
+  _brinkMat = { tile: noiseTile, mat, users: 1 };
+  return mat;
+}
+function releaseBrinkMaterial(mat: THREE.MeshStandardNodeMaterial) {
+  if (_brinkMat?.mat === mat) {
+    if (--_brinkMat.users > 0) return;
+    _brinkMat = null;
+  }
+  mat.dispose();
 }
 
 /**
