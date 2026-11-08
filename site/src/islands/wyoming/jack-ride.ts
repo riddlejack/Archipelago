@@ -93,7 +93,7 @@ const RIDE_FOV = 40;
  *  shoulder at saddle height, instead of 7 m up"): the eye in his horse's frame (x its left, the near side, toward his
  *  spot; up; z ahead), over his left shoulder a little higher than his hat (SH_EYE), looking SH_LOOK metres ahead and
  *  SH_LEFT degrees left of his horse's way (the river and the range past his father's back), the way smoothed over
- *  SH_SMOOTH story seconds either side and the horizon level; SH_OUT_AT after the halt it steps out to the near side
+ *  SH_SMOOTH story seconds either side and the horizon level; from SH_OUT_AT seconds of the halt (before it, as the horse slows) it steps out to the near side
  *  over SH_OUT_S, to SH_OUT (from his feet in his own frame, as WATCH: behind him, to his right, up: abeam his horse's
  *  flank on its near side), from where he is seen to get off toward the eye, walk to his spot, the head going with him,
  *  and raise his camera; then the visit goes on over his shoulder to
@@ -105,8 +105,8 @@ const SH_LOOK_UP = 1.6;
 const SH_LEFT = 12;
 const SH_SMOOTH = 1.6;
 const SH_FOV = 46;
-const SH_OUT_AT = 0.4;
-const SH_OUT_S = 2.8;
+const SH_OUT_AT = -1.2;
+const SH_OUT_S = 2.6;
 const SH_OUT: V3 = [-2.0, -3.5, 2.2];
 const SH_OUT_FOV = 46;
 const WATCH: [number, number, number] = [3.1, 8.77, 4.47];

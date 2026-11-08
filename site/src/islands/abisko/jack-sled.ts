@@ -713,7 +713,6 @@ export function createJackSled(ctx: IslandContext, terrain: Terrain, team: Dogs,
         recent: () => performance.now() - seenMs < RIDE_RECENT_MS,
         ride: () => rideEye(),
         rideOwn: true,
-        rideNow: true,
         seat: () => {
           // (the visit rides now: the team off at once if it still rests where the film left it)
           const ph_ = team.phase();
