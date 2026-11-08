@@ -42,7 +42,7 @@ export interface CapeSheets {
 
 /** The scree's gravel bed (site-1ust, the proxy of November 7: "stones on bare mud with no gravel between"): a metre a
  *  texel over the cover sheet's rect, 0 until scree.ts writes what its worker found (scree-core.ts). One for the
- *  sheets, so the ledge's ground reads the same. Only under ?screebed=1 (SCREE_BED). */
+ *  sheets, so the ledge's ground reads the same. Under SCREE_BED (by default the grit, SCREE_GROUND). */
 export function screeBed(sheets: CapeSheets): THREE.DataTexture {
   if (sheets.bed) return sheets.bed;
   const [w, h] = bedSize(sheets.meta.rect);
@@ -120,7 +120,14 @@ const _q = typeof location === 'undefined' ? new URLSearchParams() : new URLSear
  *  its 3.5 cm chip cells read from close by as flat polygon tiles with grout, a patio ("the hexagon thing is back"),
  *  and at the cliff's foot as a pale paved patch with an edge. The stones lie on the cape's own ground; `?screebed=1`
  *  lays the bed as it was. */
-export const SCREE_BED = _q.get('scree') !== '0' && _q.get('screebed') === '1';
+export const SCREE_BED_OLD = _q.get('screebed') === '1';
+/** The ground under the scree (round three, the proxy's third walk: between the stones and their chips the cape's
+ *  mauve-brown earth, where his aprons are pale limestone debris): 'grit', the bed's density laid as his grey-cream grit
+ *  and fines, no cells and no edge (its rim broken by the half-metre noise and let go over a wide band), the default;
+ *  'chips' the cell bed of site-1ust (?screebed=1); 'none' the earth as round two left it (?screeground=old). */
+export const SCREE_GROUND: 'grit' | 'chips' | 'none' = _q.get('scree') === '0' || _q.get('screebed') === '0' || (!SCREE_BED_OLD && _q.get('screeground') === 'old')
+  ? 'none' : SCREE_BED_OLD ? 'chips' : 'grit';
+export const SCREE_BED = SCREE_GROUND !== 'none';
 /** E15 (night of November 6-7, his "medium distance close ... the realism really does fall off a cliff"): the bare
  *  stone's relief is the rock's detail (rock-detail.ts), laid from the side as well as from above and hex-tiled, at
  *  these sizes and strengths, in place of the photographed cliff tile laid from above at 2.4 m: on the cape's 35 to 55
@@ -296,16 +303,18 @@ export function capeSurface(o: CapeOptions) {
         const [bw, bh] = bedSize(rect);
         const bedUv = vec2(inXs.sub(rect.x0).div(BED_CELL).add(0.5).div(bw), inZs.sub(rect.z0).div(BED_CELL).add(0.5).div(bh));
         const bedRaw = texture(screeBed(o.sheets), bedUv).level(0).r;
-        const bedM = smoothstep(0.1, 0.45, bedRaw.add(n1.x.mul(0.16)).add(n0.z.mul(0.08))).mul(float(1).sub(veg));
+        const GRIT = SCREE_GROUND === 'grit';
+        const bedM = (GRIT ? smoothstep(0.06, 0.62, bedRaw.add(n1.x.mul(0.2)).add(n0.z.mul(0.1)))
+          : smoothstep(0.1, 0.45, bedRaw.add(n1.x.mul(0.16)).add(n0.z.mul(0.08)))).mul(float(1).sub(veg));
         // its chips (site-1ust): a cell pattern of 3.5 cm (the nearest of nine jittered points), each cell a chip of
         // its own tone and tilt, a few sunk dark between the others, the gaps thin and broken; worked out only near at
         // hand on the bed, and let go to its mean before it crawls. (As noise alone the grains read as camouflage
         // blotches; with a whole dark line round every cell, as crazy paving)
-        const chipK = smoothstep(0.007, 0.003, footprint).mul(smoothstep(0.01, 0.06, bedM));
+        const chipK = GRIT ? float(0) : smoothstep(0.007, 0.003, footprint).mul(smoothstep(0.01, 0.06, bedM));
         const chipTone = property('float'), chipTilt = property('vec3');
         chipTone.assign(0);
         chipTilt.assign(vec3(0));
-        If(chipK.greaterThan(0), () => {
+        if (!GRIT) If(chipK.greaterThan(0), () => {
           const CELL = 0.035;
           const g = p.xz.div(CELL), gi = floor(g), gf = fract(g);
           /** a hash of a cell to two numbers 0..1 (Hoskins' without sine, the cell kept small) */
@@ -336,9 +345,15 @@ export function capeSurface(o: CapeOptions) {
           chipTilt.assign(vec3(h.x.sub(0.5), 0, h.y.sub(0.5)).mul(0.9).mul(inChip).mul(chipK));
         });
         const drift = noise.at(p.x.div(0.11), p.z.div(0.11), 0.43, 0.29).y.mul(smoothstep(0.06, 0.025, footprint));
-        const gravel = mix(bareTone, vec3(0.43, 0.41, 0.36), 0.6).mul(float(0.86).add(chipTone.mul(0.5)).add(drift.mul(0.06)));
-        bare = mix(bare, gravel, bedM.mul(0.9));
-        bedGrad = chipTilt.mul(bedM);
+        // (the grit: the cliffs' weathered limestone, rock.ts FACE_GREY, nearly twice as pale as fines are, a twelfth of the
+        // earth's own tone kept; in patches of half a metre and flecked at 11 and 3 cm, the fine fleck let go before it
+        // crawls; the rock's detail kept under it at three quarters, so it is not a flat wash)
+        const fleck = noise.at(p.x.div(0.03), p.z.div(0.03), 0.17, 0.61).x.mul(smoothstep(0.02, 0.008, footprint));
+        const patch = noise.at(p.x.div(0.45), p.z.div(0.45), 0.71, 0.13).z;
+        const grit = mix(bareTone, vec3(0.6, 0.57, 0.47), 0.92).mul(float(0.9).add(patch.mul(0.12)).add(drift.mul(0.16)).add(fleck.mul(0.12)));
+        const gravel = GRIT ? grit : mix(bareTone, vec3(0.43, 0.41, 0.36), 0.6).mul(float(0.86).add(chipTone.mul(0.5)).add(drift.mul(0.06)));
+        bare = mix(bare, gravel, bedM.mul(GRIT ? 0.92 : 0.9));
+        bedGrad = GRIT ? vec3(0) : chipTilt.mul(bedM);
         bedShown = bedM;
       }
       // the maquis near at hand: clumps lit on their crowns and dark in their gaps, dark olive to green-grey
@@ -362,7 +377,7 @@ export function capeSurface(o: CapeOptions) {
         sizes: CAPE_DETAIL.sizes, slope: CAPE_DETAIL.slope, cavity: CAPE_DETAIL.cavity, planes: CAPE_DETAIL.planes,
         // (on the slopes, where the tile combed; a level top keeps a third of it, where whole it read as crumpled paper)
         // (under the scree's bed, a third of it: the bed is gravel, not the rock's planes)
-        shows: float(1).sub(veg).mul(mix(float(CAPE_DETAIL.flat), float(1), smoothstep(0.96, 0.82, inMacro.y))).mul(float(1).sub(bedShown.mul(0.66))),
+        shows: float(1).sub(veg).mul(mix(float(CAPE_DETAIL.flat), float(1), smoothstep(0.96, 0.82, inMacro.y))).mul(float(1).sub(bedShown.mul(SCREE_GROUND === 'grit' ? 0.25 : 0.66))),
       }) : null;
       const tileSlope = det ? vec3(0) : (fineSlope ? vec3(fineSlope.x, 0, fineSlope.y).mul(1.6 * 0.85)
         : vec3(toneA.x.sub(toneA.y), 0, toneA.z.sub(toneA.y)).mul(0.35)).mul(near).mul(float(1).sub(veg));

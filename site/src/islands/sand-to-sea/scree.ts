@@ -250,6 +250,11 @@ export function createScree(o: ScreeOptions): Scree {
   const MAT_OLD = q.get('screemat') === 'old';
   /** round two: the chips between the stones near the eye (?screechips=0 none) */
   const CHIPS = q.get('screechips') !== '0';
+  /** round three: a stone's faces turned from the sky and to the ground take the light the sunlit ground about it throws
+   *  back (?screebounce=old without it: on his rock view's lit knob a crest stone's shaded side read near black) */
+  const BOUNCE = q.get('screebounce') !== 'old' && !MAT_OLD;
+  /** round three: a stone a few px across at the bare ground's own value (?screefar=old at its own) */
+  const FAR = q.get('screefar') !== 'old';
   const shapes = makeShapes(SHAPE_VARIANT);
   const uEye = uniform(new THREE.Vector3());
   /** metres of reach a metre of radius: device px a radian over MIN_PX */
@@ -260,6 +265,8 @@ export function createScree(o: ScreeOptions): Scree {
   /** unit vector to the sun (ctx.sunDirection, each frame), and 1 while it is the sun the field was made under */
   const uSun = uniform(new THREE.Vector3(0, 1, 0));
   const uSunAsMade = uniform(0);
+  /** the sun's light (its colour times its intensity), for the lit ground's bounce */
+  const uSunLight = uniform(new THREE.Color(1, 1, 1));
   const sunMade = new THREE.Vector3(0, 1, 0);
   const noise = noiseTaps(o.noise);
 
@@ -362,8 +369,14 @@ export function createScree(o: ScreeOptions): Scree {
     m.castShadowPositionNode = select(castNear.and(fine).and(press.greaterThan(0.02)), pressed, vec3(0, -1e5, 0));
   }
   // how high over the ground a point of the stone stands, in its half-heights (the centre stands fract(iD.w) over it)
-  const up: N = dot(local, nG).div(iC.y).add(lift).toVarying('vScreeUp');
-  const tint: N = iD.xyz.toVarying('vScreeTint');
+  // (round three: a stone whose ground falls away about it, iE.z negative, shows its foot open, as if it stood a share
+  // of its height higher)
+  const up: N = dot(local, nG).div(iC.y).add(lift).add(max(iE.z.negate(), 0).mul(0.9)).toVarying('vScreeUp');
+  // (round three: a stone a few px across at the bare ground's own value, iE.y negative, FAR_OVER in scree-core.ts)
+  const farV: N = max(iE.y.negate(), 0);
+  const tintNear: N = iD.xyz;
+  const tint: N = (FAR ? mix(select(farV.greaterThan(0), vec3(...LIME_HUE).mul(farV), tintNear), tintNear,
+    smoothstep(4, 12, iC.x.mul(uPx).div(max(dist, 0.1)))) : tintNear).toVarying('vScreeTint');
   const seed: N = fract(iA.x.mul(7.31).add(iA.z.mul(3.17))).toVarying('vScreeSeed');
   const size: N = iC.x.toVarying('vScreeR');
   // each flat face its own light or dark (a break, a weathered side): from its normal in the stone's own frame
@@ -386,7 +399,8 @@ export function createScree(o: ScreeOptions): Scree {
   const ao: N = mix(float(0.3), float(1), smoothstep(0.0, 0.95, up));
   // (site-tnw2: a stone a few px across shades as much like the ground it lies on as like its facets: its one facet
   // turned to the low sun alone read from afar as a cream fleck or sliver; ?screetone=old as before)
-  const facets: N = TONE_OLD ? float(1) : mix(float(0.35), float(1), smoothstep(3, 10, size.mul(uPx).div(max(length(positionWorld.sub(uEye)), 0.1))));
+  // (round three, FAR: more so, so a small cobble from the first view lies as the ground lies; ?screefar=old as before)
+  const facets: N = TONE_OLD ? float(1) : mix(float(FAR ? 0.15 : 0.35), float(1), smoothstep(3, FAR ? 12 : 10, size.mul(uPx).div(max(length(positionWorld.sub(uEye)), 0.1))));
   const groundN: N = nG.toVarying('vScreeGround');
   let albedo: N, shadeN: N;
   if (MAT_OLD) {
@@ -447,6 +461,14 @@ export function createScree(o: ScreeOptions): Scree {
   // (half the ground's warm bounce: a stone's shaded side sees the sky as much as the ground, and at the whole of it
   // the larger blocks' shaded faces read rust-orange beside the cliffs' grey shade)
   m.emissiveNode = albedo.mul(vec3(...CAPE_BOUNCE)).mul(capeDaylight).mul(ao).mul(0.5);
+  if (BOUNCE) {
+    // (the sunlit ground's light on the faces that see it: the ground's value times the sun's light on it, over pi, for
+    // the half of the ground a face looks at; not shut by the foot's occlusion, since the foot sees the most ground)
+    const nS: N = normalize(normalWorld);
+    const sees: N = float(1).sub(dot(nS, groundN)).mul(0.5);
+    const lit: N = max(dot(groundN, uSun), 0);
+    m.emissiveNode = (m.emissiveNode as N).add(albedo.mul(tint.mul(0.8)).mul(vec3(uSunLight as N)).mul(lit.mul(sees).mul(2.2 / Math.PI)));
+  }
 
   const geos = sets.map((set, k) => {
     const verts = k === 0 ? shapes.big : k === 1 ? shapes.small : shapes.chip;
@@ -562,7 +584,7 @@ export function createScree(o: ScreeOptions): Scree {
       sheet: o.sheet, toneCell: o.toneCell, L: o.L, W: o.W, road: o.road, grade: STONE_GRADE, keepOut: o.keepOut,
       extra: o.extra ?? [],
       density: Number(q.get('screedens') ?? 1), dry: 1.5, sun: ctx.sunDirection.toArray() as [number, number, number], castMargin: Number(q.get('screecastm') ?? 0.05), oldShapes: SHAPE_OLD, oldTones: TONE_OLD,
-      oldBig: q.get('screebig') === 'old',
+      oldBig: q.get('screebig') === 'old', oldFar: q.get('screefar') === 'old', oldBounce: q.get('screebounce') === 'old',
     };
     sunMade.copy(ctx.sunDirection);
     const coverUrl = new URL(`${o.dir}/cape-cover.png`, location.href).href, tonesUrl = new URL(`${o.dir}/cape-tones.png`, location.href).href;
@@ -728,6 +750,7 @@ export function createScree(o: ScreeOptions): Scree {
     if (!field && !busy) start();
     uEye.value.copy(camera.position);
     uSun.value.copy(ctx.sunDirection);
+    uSunLight.value.copy(ctx.sun.color).multiplyScalar(ctx.sun.intensity);
     uSunAsMade.value = field && !SHADOW_OLD && castK === CAST_HEIGHTS && ctx.sunDirection.dot(sunMade) > 0.9998 ? 1 : 0;
     if (!field || hidden) { show(false); return; }
     sceneSize(ctx.renderer, drawn);

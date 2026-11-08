@@ -46,6 +46,8 @@ const SHAPE_TRIANGLES = [28, 52];
  *  first view, none paler than the old stones, which stood there as white cubes) */
 export const LIME_HUE = [0.325 / 0.31, 0.312 / 0.31, 0.252 / 0.31];
 const LIME_OVER = 1.3;
+/** a stone a few px across at the bare ground's own value this much over (round three; scree.ts reads it from iE.y) */
+const FAR_OVER = 1.1;
 const LIME_VALUE = [0.24, 0.4];
 
 export interface ScreeIn {
@@ -81,6 +83,10 @@ export interface ScreeIn {
   /** the shapes as before (?screeshape=old) and the tones as before (?screetone=old) */
   oldShapes: boolean;
   oldTones: boolean;
+  /** the far stones at their own tone (?screefar=old) */
+  oldFar?: boolean;
+  /** no light from the lit ground and the foot shut in wherever it stands (?screebounce=old) */
+  oldBounce?: boolean;
   /** the stones as round one placed them (?screebig=old): the largest as pale and as shallow, and on ground to 52 degrees */
   oldBig: boolean;
   /** stones the caller lays itself, after the field's own (ScreeExtra; the goats' ledge, goats-ledge.ts) */
@@ -534,6 +540,8 @@ export function screeField(I: ScreeIn): ScreeOut {
   const downX = sunH > 1e-6 ? -I.sun[0] / sunH : 0, downZ = sunH > 1e-6 ? -I.sun[2] / sunH : 0, tanSun = I.sun[1] / Math.max(sunH, 1e-6);
 
   /** a stone's tint where it lies (place, and an extra stone without its own) */
+  /** the bare ground's luminance where tintOf last looked */
+  let lastGround = 0.3;
   const tintOf = (x: number, z: number, kind: 0 | 1 | 2, u1: number, u3: number, u5: number): [number, number, number] => {
     // its tint: halfway from the bare ground's tone here to the cape's limestone as his photographs show it (rock.ts:
     // the faces they fell from), a little paler or darker each, some greyer and some warmer; a few weathered darker
@@ -557,6 +565,7 @@ export function screeField(I: ScreeIn): ScreeOut {
       : (u5 < 0.14 ? 0.82 + 0.1 * u3 : 0.92 + 0.16 * u3) * (kind === 0 ? 0.92 : 1);
     const warm = I.oldTones ? 0.94 + 0.12 * u1 : 0.97 + 0.06 * u1;
     const groundLum = 0.2126 * base[0] + 0.7152 * base[1] + 0.0722 * base[2];
+    lastGround = groundLum;
     // (and a block at the ground's own value, its grey: a little over it, in the low sun, they read as white cubes)
     const value = Math.min(Math.max(groundLum * (kind === 2 && !I.oldBig ? 1.02 : LIME_OVER), LIME_VALUE[0]), LIME_VALUE[1]);
     const lime = I.oldTones ? [0.43, 0.41, 0.36] : LIME_HUE.map((v) => v * value);
@@ -647,7 +656,19 @@ export function screeField(I: ScreeIn): ScreeOut {
     const seed = shape + Math.min(0.999, Math.max(0, lift / sy));
     const press = pressOf(x, z, g0, cy, sy);
     const at = all.length / STRIDE;
-    all.push(cx, cy, cz, nX, q[0], q[1], q[2], q[3], sx, sy, sz, nZ, tr, tg, tb, seed, press, 0, 0, 0);
+    // (iE.y, negative: the value a stone takes when it is a few px across, the bare ground's own a tenth over: from the
+    // first view the small cobbles at their own a little over it, their lit facets pale, read as specks; FAR_VALUE)
+    const far = I.oldFar ? 0 : -Math.min(Math.max(lastGround * FAR_OVER, LIME_VALUE[0] * 0.8), LIME_VALUE[1]);
+    // (iE.z, negative: how far the ground falls away about it, 0 to 1, the most of eight ways at 1 and 2 m below its
+    // own plane; a stone on a crest or a lip shows its foot, which is not then shut in by the ground: scree.ts, round
+    // three, his rock view's crest stone)
+    let fall = 0;
+    for (const dd of [1, 2]) for (let k = 0; k < 8; k++) {
+      const a = (k * Math.PI) / 4, ex = Math.cos(a) * dd, ez = Math.sin(a) * dd;
+      fall = Math.max(fall, (g0 - (nX / nY) * ex - (nZ / nY) * ez - ground(x + ex, z + ez)) / dd);
+    }
+    const open = I.oldBounce ? 0 : -Math.min(Math.max((fall - 0.08) / 0.4, 0), 1);
+    all.push(cx, cy, cz, nX, q[0], q[1], q[2], q[3], sx, sy, sz, nZ, tr, tg, tb, seed, press, far, open, 0);
     const ti = Math.min(tnx - 1, Math.max(0, Math.floor((x - rect[0]) / TILE))), tj = Math.min(tnz - 1, Math.max(0, Math.floor((z - rect[1]) / TILE)));
     lists[tj * tnx + ti].push(at);
     if (kind === 0) gravel++; else if (kind === 1) cobbles++; else blocks++;
