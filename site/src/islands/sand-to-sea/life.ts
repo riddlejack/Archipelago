@@ -2274,6 +2274,7 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
         starts: leave.order.map((i) => leaveP(leave.start[i])),
         trail: trailOn ? trailInfo() : null,
       }) : null,
+      cityParked: parked.flatMap((c, i) => (parkedModel[i] === 'city' ? [[c.x, c.y, c.z, c.F.x, c.F.z].map((v) => Math.round(v * 10) / 10)] : [])).slice(0, 12),
       movingCars: carMovers.length, parked: parked.length, people: folk.length, strolling: folk.filter((p) => p.walk).length,
       placedAt, figures: { triangles: people$.triangles, level: people$.level, draws: people$.draws, ms: Math.round(people$.ms * 10) / 10, bytes: people$.bytes }, rider: { bytes: riderBytes, frames: RIDER_FRAMES },
       cycle: CYCLE, rideSeconds: Math.round(rideSecs), started: startT, underFilm, fade: uFade.value, lifeT: lifeNow, lastT,
