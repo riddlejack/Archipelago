@@ -137,7 +137,7 @@ const W_TURN_MAX = 0.6;
 const W_WAIT = 4;
 const ON_S = 1.8;
 /** the same from a ride's own eye (rideOwn), which comes from farther round */
-const ON_RIDE_S = 2.6;
+const ON_RIDE_S = 3;
 /** THE RIDE (visit-story.ts ride; M25, November 7 evening: a click mid-ride with the file in view jumped it, "speeds up
  *  the horses and then they kind of teleport"): where the story was in the eye's view in the last few seconds and is
  *  more than W_WAIT from the watch's opening, nothing is jumped: the flight goes to an eye beside the file, the visit
