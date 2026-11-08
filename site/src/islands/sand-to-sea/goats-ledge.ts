@@ -28,9 +28,10 @@
 //  - the two goats (goats.ts), where his photograph has them;
 //  - (evening of November 7) the goats' brink as heaps of weathered limestone (night of November 7: rounded, half
 //    buried, crusted with lichen, carritx between the heaps; createBrinkRubble, brinkTufts; `?brink=old` the smooth
-//    stone before), and the ledge's life carried round it and up the slope toward his tripod, thinning away from it:
-//    lichened stones, Helichrysum and the ledge's lichen and green on the cliff's own stone (slopeStones, slopeTufts,
-//    slopePaint; `?slopelife=old` the ledge alone on the bare slope before).
+//    stone before), and the ledge's life carried round it and up the slope toward his tripod: lichened stones and the
+//    ledge's lichen and green on the cliff's own stone round it (slopeStones, slopePaint), and (night of November 7) on
+//    the gentler ground above the cliff drifts of carritx and Helichrysum, thinning toward his tripod (slopeTufts;
+//    `?slopelife=old` the ledge alone on the bare slope before).
 // `?ledge=old`: none of it (the ledge as before November 7). `?goats=0`: the ledge without its goats.
 import * as THREE from 'three/webgpu';
 import {
@@ -264,8 +265,10 @@ export function ledgeSurface(o: { noise: THREE.Texture; macroNormal: any; rock: 
     const lichH = smoothstep(fewer.add(0.17), fewer.add(0.27), nb.mul(0.5).add(nc.mul(0.45)).add(nd.mul(0.3)).add(grain.mul(0.12)))
       .mul(smoothstep(-0.1, 0.6, up.add(0.25))).mul(smoothstep(0.0, 0.35, halo)).mul(0.7);
     const greyH = grey.mul(halo);
+    // (the green none past 63 degrees, the night of November 7: his photographs have the cliff's face bare; it was
+    // a third green at 65 degrees, whole by 57)
     const greenH = smoothstep(0.45, 0.8, n2.x.mul(0.45).add(n1.y.mul(0.35)).add(n0.z.mul(0.12)).add(halo.mul(0.6)).sub(0.2))
-      .mul(smoothstep(0.3, 0.55, up.add(n1.z.mul(0.05)))).mul(halo);
+      .mul(smoothstep(0.46, 0.62, up.add(n1.z.mul(0.05)))).mul(halo);
     const kS = max(max(lichH, greyH), greenH);
     const kOut = max(k, kS);
     // (the ledge's share of what is drawn here: its own stone toward STONE and its shade; the life's the cliff's as it is)
@@ -886,13 +889,15 @@ export function brinkTufts(): PlantRecord[] {
   return out;
 }
 
-/** The share of the ledge's life a point of the slope keeps: its own thinning away from the outline (a fifth by 13 m),
- *  a sprinkle to his tripod, and his 009's foreground at the brink where he stood */
+/** The share of the ledge's life a point of the slope keeps (its stones, slopeStones): its own thinning away from the
+ *  outline (a fifth by 13 m), a sprinkle to his tripod, and his 009's foreground at the brink where he stood. (The
+ *  sprinkle a third of what it was until the night of November 7, 0.05: its 410 stones on the ground above the cliff
+ *  cost his tripod's view as much as the drifts that now stand there, slopeTufts; some 260 now) */
 function slopeLife(x: number, z: number, brinkK = 0.45): number {
   const d = outside(x, z);
   const near = Math.exp(-d / 8);
   const brink = Math.exp(-((x - BRINK_009[0]) ** 2 + (z - BRINK_009[1]) ** 2) / (2 * 3.5 * 3.5));
-  return Math.min(1, near + brinkK * brink + 0.05);
+  return Math.min(1, near + brinkK * brink + 0.016);
 }
 
 /** The slope's paint round the ledge (the mask's A, ledgeSurface): its lichen, its grey weathering and its green in the
@@ -951,35 +956,78 @@ export function slopeStones(): ScreeExtra[] {
   return out;
 }
 
+/** a smooth value noise, 0 to 1, a cell a unit */
+function valueNoise(x: number, z: number, seed: number): number {
+  const xi = Math.floor(x), zi = Math.floor(z), fx = x - xi, fz = z - zi;
+  const h = (i: number, j: number) => {
+    let t = Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(seed, 1442695041);
+    t = Math.imul(t ^ (t >>> 13), 1274126177);
+    return ((t ^ (t >>> 16)) >>> 0) / 4294967296;
+  };
+  const sx = fx * fx * (3 - 2 * fx), sz = fz * fz * (3 - 2 * fz);
+  const a = h(xi, zi), b = h(xi + 1, zi), c = h(xi, zi + 1), d = h(xi + 1, zi + 1);
+  return a + (b - a) * sx + (c - a) * sz + (a - b - c + d) * sx * sz;
+}
+const step01 = (e0: number, e1: number, v: number) => { const t = Math.min(1, Math.max(0, (v - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+
+/** how far into one of the slope's drifts a point lies (0 between them, 1 in their hearts): patches of four to ten
+ *  metres, ragged at two or three, about a fifth of the ground */
+function driftAt(x: number, z: number): number {
+  return step01(0.56, 0.66, 0.62 * valueNoise(x / 7.5, z / 7.5, 61) + 0.38 * valueNoise(x / 3, z / 3, 62));
+}
+
+/** where his 009 and its two wide views stand (the brink's edge, world x, z): a plant at the eye's feet is drawn whole */
+const EYE_009: [number, number] = [-202.01, -226.19];
+/** the drifts' ground (world): the gentler ground above the cliff, from 18 m west of his tripod to 50 m east of it
+ *  (fading over its last 8 and 10 m), from the cliff's brink to 6 m past his tripod */
+const DRIFTS = { x0: -214, x1: -146, z0: -244, z1: -201 };
+
 /**
- * The slope's plants (records for the cape's plant kit, as ledgeTufts): Helichrysum most (two in three: his 009's and
- * 010's foreground at the brink; beside the ledge a third carritx, its grass going on a little way), the spiny
- * cushions among it; on ground to 76 degrees (`heightAt` over a metre: Helichrysum is a cliff plant), a third as many
- * on the faces as on the gentler; thinning away from the ledge as slopeStones: about 0.8 a square metre beside it,
- * 0.15 at the brink 13 m off, a few more in his 009's foreground, a sprinkle to his tripod (some 350 in all).
+ * The slope's plants (records for the cape's plant kit, as ledgeTufts). (Night of November 7, the jack-proxy's fourth
+ * walk: from the wide views they were built for and on the Dell, new and old could not be told apart, "the gentler
+ * ground between his tripod and the ledge still bare beige": most of the 350 small plants stood on the cliff's face
+ * round the ledge, 63 to 76 degrees, a sprinkle on the gentle ground; and his words of an earlier change, "It's still
+ * pretty hard for me to tell the difference".) His 018 has the ground at his tripod red earth with big carritx
+ * fountains; his 009 and 010 Helichrysum's silver cushions at the brink. So, on the gentler ground above the cliff
+ * (to 37 degrees over a metre, none past 63, between the two a share), fewer and bigger: carritx clumps of 0.5 to
+ * 0.8 m and Helichrysum cushions of 0.6 to 1 m, the spiny cushions among them, in drifts (driftAt: half a plant a square metre
+ * in their hearts, 0.02 between them), the carritx most in a drift's heart and the Helichrysum at its rim; thinning
+ * toward his tripod (none within 13 m of it, whole by 26 m off: from his tripod's view a plant at its feet is drawn
+ * whole), fading at the ground's east and west ends (from 18 m west of his tripod: further west the first view sees
+ * it, at its foot). And on the cliff's steps round the ledge under 63 degrees a few, in the same drifts (0.05 to 0.35
+ * a square metre beside it, thinning by 5 m). (The wide
+ * views from his 009 camera see the ledge, its steps and the 63 to 90 degree face, not this ground, which lies behind
+ * that camera; the tripod's view and the first view's foot do.) None within 3 m of his 009's eye and fewer by 7 m (a
+ * plant there is drawn whole in the wide views from it); none within 6.5 m of his tripod (his ledge's beds). Some 115.
  */
 export function slopeTufts(heightAt: (x: number, z: number) => number): PlantRecord[] {
   const r = rng(6235);
   const out: PlantRecord[] = [];
-  const { lip } = edges(Math.round((RECT.x1 - RECT.x0) / CELL));
-  const STEP = 0.8;
-  for (let x = SLOPE.x0; x < SLOPE.x1; x += STEP) for (let z = SLOPE.z0; z < SLOPE.z1; z += STEP) {
+  const STEP = 0.7;
+  for (let x = DRIFTS.x0; x < DRIFTS.x1; x += STEP) for (let z = DRIFTS.z0; z < DRIFTS.z1; z += STEP) {
     const px = x + r() * STEP, pz = z + r() * STEP;
-    const u = r(), sp = r();
-    if (!onSlope(px, pz, lip)) continue;
-    // (Helichrysum is a cliff plant: on the faces too, out of their joints, fewer the steeper, none past 76 degrees)
+    const u = r(), sp = r(), sw = r(), sy = r(), sv = r();
+    if (inside(px, pz)) continue;
+    const dT = Math.hypot(px - TRIPOD[0], pz - TRIPOD[1]), dE = Math.hypot(px - EYE_009[0], pz - EYE_009[1]);
+    if (dT < KEEP || dE < 3) continue;
     const gx = heightAt(px + 0.5, pz) - heightAt(px - 0.5, pz), gz = heightAt(px, pz + 0.5) - heightAt(px, pz - 0.5);
     const up = 1 / Math.hypot(gx, gz, 1);
-    if (up < 0.24) continue;
-    const t = Math.min(1, (up - 0.24) / 0.46);
-    // (fewer in his 009's foreground than the stones: a plant at the eye's feet is drawn whole, a few thousand
-    // triangles; the wide view from his 009 camera paid 0.2 M triangles for them at 0.95 and the brink's full share)
-    if (u > slopeLife(px, pz, 0.2) * 0.8 * STEP * STEP * (0.35 + 0.65 * t * t * (3 - 2 * t))) continue;
-    // (beside the ledge its grass goes on a little way, carritx a third; further, Helichrysum the most)
-    const grassy = Math.exp(-outside(px, pz) / 4) * 0.3;
-    const species = sp < 0.68 - grassy ? 'helichrysum' : sp < 0.88 ? 'carritx' : 'spiny-cushion';
-    const width = species === 'helichrysum' ? 0.3 + r() * 0.3 : species === 'carritx' ? 0.3 + r() * 0.3 : 0.22 + r() * 0.2;
-    out.push({ east: px, north: -pz, species, width, yaw: r() * Math.PI * 2, hue: (r() - 0.5) * 0.08, value: 0.5 + r() * 0.45 });
+    // (none on the cliff's face, past 63 degrees: his photographs have none there)
+    if (up < 0.45) continue;
+    const gentle = step01(0.6, 0.8, up);
+    const dr = driftAt(px, pz);
+    const toward = step01(13, 26, dT);
+    const ends = step01(DRIFTS.x0, DRIFTS.x0 + 8, px) * step01(DRIFTS.x1, DRIFTS.x1 - 10, px) * step01(DRIFTS.z1, DRIFTS.z1 - 3, pz);
+    // (and on the cliff's steps round the ledge, 37 to 63 degrees, its drifts too: the wide views from his 009 camera
+    // see the ledge, its flanks and the face, not the ground behind the camera)
+    const ring = (1 - gentle) * (0.05 + 0.3 * dr) * Math.exp(-outside(px, pz) / 5);
+    const dens = (gentle * toward * ends * (0.02 + 0.5 * dr) + ring) * (0.3 + 0.7 * step01(3, 7, dE));
+    if (u > dens * STEP * STEP) continue;
+    // (carritx most in a drift's heart, Helichrysum at its rim and on the cliff's steps)
+    const grass = gentle * (0.25 + 0.35 * dr) + (1 - gentle) * (0.1 + 0.25 * dr);
+    const species = sp < 0.14 ? 'spiny-cushion' : sp < 0.14 + 0.86 * grass ? 'carritx' : 'helichrysum';
+    const width = species === 'carritx' ? 0.5 + sw * 0.3 : species === 'helichrysum' ? 0.6 + sw * 0.4 : 0.4 + sw * 0.3;
+    out.push({ east: px, north: -pz, species, width, yaw: sy * Math.PI * 2, hue: (r() - 0.5) * 0.08, value: 0.55 + sv * 0.4 });
   }
   return out;
 }
