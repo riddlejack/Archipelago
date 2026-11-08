@@ -13,13 +13,14 @@
 //    cliffs take rock.ts's stone from the side.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, cameraPosition, dFdx, dFdy, dot, float, length, max, mix, normalize, positionWorld, property, saturate, smoothstep, texture, uniform, vec2, vec3,
+  Fn, If, cameraPosition, dFdx, dFdy, dot, float, floor, fract, length, max, min, mix, mod, normalize, positionWorld, property, saturate, select, smoothstep, sqrt, texture, uniform, vec2, vec3,
 } from 'three/tsl';
 import { loadTexture } from '../textures';
 import { pixelFoot } from '../footprint';
 import { bend, rockDetail, type RockTile } from '../rock-detail';
 import { noiseTaps } from './sand';
 import type { Layout } from './ground';
+import { BED_CELL, bedSize } from './scree-core';
 
 export interface CapeMeta {
   rect: { x0: number; x1: number; z0: number; z1: number; cell: number; nx: number; nz: number };
@@ -35,6 +36,26 @@ export interface CapeSheets {
   cover: THREE.Texture;
   tones: THREE.Texture;
   meta: CapeMeta;
+  /** the scree's gravel bed (screeBed), once asked for */
+  bed?: THREE.DataTexture;
+}
+
+/** The scree's gravel bed (site-1ust, the proxy of November 7: "stones on bare mud with no gravel between"): a metre a
+ *  texel over the cover sheet's rect, 0 until scree.ts writes what its worker found (scree-core.ts). One for the
+ *  sheets, so the ledge's ground reads the same. Only under ?screebed=1 (SCREE_BED). */
+export function screeBed(sheets: CapeSheets): THREE.DataTexture {
+  if (sheets.bed) return sheets.bed;
+  const [w, h] = bedSize(sheets.meta.rect);
+  const t = new THREE.DataTexture(new Uint8Array(w * h), w, h, THREE.RedFormat, THREE.UnsignedByteType);
+  t.colorSpace = THREE.NoColorSpace;
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  t.minFilter = t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = false;
+  t.flipY = false;
+  t.needsUpdate = true;
+  t.name = 'cape scree bed';
+  sheets.bed = t;
+  return t;
 }
 
 function prepare(t: THREE.Texture, srgb: boolean, aniso = 8) {
@@ -95,6 +116,11 @@ export interface CapeOptions {
 const LEAF_LIT = [0.06, 0.075, 0.035] as const;
 
 const _q = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
+/** the scree's gravel bed is laid (screeBed). Off by default since the proxy's second walk of November 7 (site-0xt8):
+ *  its 3.5 cm chip cells read from close by as flat polygon tiles with grout, a patio ("the hexagon thing is back"),
+ *  and at the cliff's foot as a pale paved patch with an edge. The stones lie on the cape's own ground; `?screebed=1`
+ *  lays the bed as it was. */
+export const SCREE_BED = _q.get('scree') !== '0' && _q.get('screebed') === '1';
 /** E15 (night of November 6-7, his "medium distance close ... the realism really does fall off a cliff"): the bare
  *  stone's relief is the rock's detail (rock-detail.ts), laid from the side as well as from above and hex-tiled, at
  *  these sizes and strengths, in place of the photographed cliff tile laid from above at 2.4 m: on the cape's 35 to 55
@@ -124,13 +150,13 @@ const triple = (k: string, d: [number, number, number], old: [number, number, nu
 // the lit faces), a smaller share of the sky's light (CAPE_SKY), and in its place the warm light its own lit stone and
 // leaves throw into its shade (CAPE_BOUNCE, going with the sun: capeDaylight). The island's light is untouched.
 /** The orthophoto's grade taken out on the bare stone (linear multipliers on the albedo sheet and the stone's tone) */
-const STONE_GRADE = triple('capeg', [1.575, 1.31, 1.1]);
+export const STONE_GRADE = triple('capeg', [1.575, 1.31, 1.1]);
 /** and on the leaves (the maquis' tone, and the albedo sheet where the cover says maquis) */
 const LEAF_GRADE = triple('capel', [0.95, 1.0, 0.55]);
 /** The cape's share of the sky's light (the fill and the dome's), and the warm light its own lit stone and leaves throw
  *  into its shade in place of the rest (linear, times the ground's own colour; ground.ts adds it as light) */
-const CAPE_SKY = Number(_q.get('capesky') ?? (CAPE_LOOK_B6 ? 1 : 0.7));
-const CAPE_BOUNCE = triple('capebounce', [0.1, 0.075, 0.04], [0, 0, 0]);
+export const CAPE_SKY = Number(_q.get('capesky') ?? (CAPE_LOOK_B6 ? 1 : 0.7));
+export const CAPE_BOUNCE = triple('capebounce', [0.1, 0.075, 0.04], [0, 0, 0]);
 /** ?plants=kit (cape-trees.ts): the maquis stands as the plant kit's plants, each with its own shade on the ground, so
  *  near at hand the ground under the canopy's map is not painted as leaves (dark stains round every plant, and a
  *  second shadow): it is the bare ground darkened by the litter under the shrubs (CAPE_LITTER of the way to
@@ -261,6 +287,60 @@ export function capeSurface(o: CapeOptions) {
       // rubble: stones of a hand to a forearm in a paler mortar, where the survey says stone stands
       const rubble = smoothstep(0.1, -0.1, n1.w.mul(0.8).add(n0.x.mul(0.4)));
       bare = mix(bare, mix(bareTone.mul(0.92), bareTone.mul(1.12), rubble), stone.mul(0.7));
+      // the scree's gravel bed (screeBed): where its stones lie thick, the ground between them is the same broken
+      // limestone, paler than the earth and grained a few centimetres (his 004: the aprons below the hairpins are pale
+      // grey stone, not red earth); its edge broken by the half-metre noise, not the metre texels; the grain let go to
+      // its mean before it crawls
+      let bedShown: any = float(0), bedGrad: any = vec3(0);
+      if (SCREE_BED) {
+        const [bw, bh] = bedSize(rect);
+        const bedUv = vec2(inXs.sub(rect.x0).div(BED_CELL).add(0.5).div(bw), inZs.sub(rect.z0).div(BED_CELL).add(0.5).div(bh));
+        const bedRaw = texture(screeBed(o.sheets), bedUv).level(0).r;
+        const bedM = smoothstep(0.1, 0.45, bedRaw.add(n1.x.mul(0.16)).add(n0.z.mul(0.08))).mul(float(1).sub(veg));
+        // its chips (site-1ust): a cell pattern of 3.5 cm (the nearest of nine jittered points), each cell a chip of
+        // its own tone and tilt, a few sunk dark between the others, the gaps thin and broken; worked out only near at
+        // hand on the bed, and let go to its mean before it crawls. (As noise alone the grains read as camouflage
+        // blotches; with a whole dark line round every cell, as crazy paving)
+        const chipK = smoothstep(0.007, 0.003, footprint).mul(smoothstep(0.01, 0.06, bedM));
+        const chipTone = property('float'), chipTilt = property('vec3');
+        chipTone.assign(0);
+        chipTilt.assign(vec3(0));
+        If(chipK.greaterThan(0), () => {
+          const CELL = 0.035;
+          const g = p.xz.div(CELL), gi = floor(g), gf = fract(g);
+          /** a hash of a cell to two numbers 0..1 (Hoskins' without sine, the cell kept small) */
+          const hash2 = (c: any) => {
+            const q: any = mod(c, 1024);
+            let p3: any = fract(vec3(q.x, q.y, q.x).mul(vec3(0.1031, 0.103, 0.0973)));
+            p3 = p3.add(dot(p3, p3.yzx.add(33.33)));
+            return fract(vec2(p3.x.add(p3.y), p3.x.add(p3.z)).mul(p3.zy));
+          };
+          let best: any = float(8), second: any = float(8), id: any = gi;
+          for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+            const c = gi.add(vec2(dx, dy));
+            const d = vec2(dx, dy).add(hash2(c).mul(0.85).add(0.075)).sub(gf);
+            const dd = dot(d, d);
+            const nearer = dd.lessThan(best);
+            second = select(nearer, best, min(second, dd));
+            id = select(nearer, c, id);
+            best = min(best, dd);
+          }
+          const edge = sqrt(second).sub(sqrt(best)); // about twice the distance to the gap, in cells
+          const h = hash2(id.add(vec2(17, 59)));
+          const h2 = hash2(id.add(vec2(83, 7)));
+          // (the gap shows on about half of each cell's edges: where two chips' own numbers say they lie apart)
+          const apart = smoothstep(0.35, 0.65, h2.x.add(hash2(gi.add(vec2(5, 31))).x).mul(0.5));
+          const inChip = float(1).sub(smoothstep(0.08, 0.02, edge).mul(apart));
+          const sunk = smoothstep(0.86, 0.92, h2.y);
+          chipTone.assign(mix(float(-0.3), h.x.sub(0.5).mul(0.45).sub(sunk.mul(0.3)), inChip).mul(chipK));
+          chipTilt.assign(vec3(h.x.sub(0.5), 0, h.y.sub(0.5)).mul(0.9).mul(inChip).mul(chipK));
+        });
+        const drift = noise.at(p.x.div(0.11), p.z.div(0.11), 0.43, 0.29).y.mul(smoothstep(0.06, 0.025, footprint));
+        const gravel = mix(bareTone, vec3(0.43, 0.41, 0.36), 0.6).mul(float(0.86).add(chipTone.mul(0.5)).add(drift.mul(0.06)));
+        bare = mix(bare, gravel, bedM.mul(0.9));
+        bedGrad = chipTilt.mul(bedM);
+        bedShown = bedM;
+      }
       // the maquis near at hand: clumps lit on their crowns and dark in their gaps, dark olive to green-grey
       const clump = saturate(n1.x.mul(0.5).add(n0.z.mul(0.35)).add(0.5));
       const leaf = vegTone.mul(mix(float(0.55), float(1.3), clump)).mul(float(1).add(n0.w.mul(0.15).mul(fine)));
@@ -281,18 +361,19 @@ export function capeSurface(o: CapeOptions) {
         p, n: inMacro, dpx: pxX, dpy: pxY, tile: o.detail.tile, tier: o.detail.tier, salt: 9,
         sizes: CAPE_DETAIL.sizes, slope: CAPE_DETAIL.slope, cavity: CAPE_DETAIL.cavity, planes: CAPE_DETAIL.planes,
         // (on the slopes, where the tile combed; a level top keeps a third of it, where whole it read as crumpled paper)
-        shows: float(1).sub(veg).mul(mix(float(CAPE_DETAIL.flat), float(1), smoothstep(0.96, 0.82, inMacro.y))),
+        // (under the scree's bed, a third of it: the bed is gravel, not the rock's planes)
+        shows: float(1).sub(veg).mul(mix(float(CAPE_DETAIL.flat), float(1), smoothstep(0.96, 0.82, inMacro.y))).mul(float(1).sub(bedShown.mul(0.66))),
       }) : null;
       const tileSlope = det ? vec3(0) : (fineSlope ? vec3(fineSlope.x, 0, fineSlope.y).mul(1.6 * 0.85)
         : vec3(toneA.x.sub(toneA.y), 0, toneA.z.sub(toneA.y)).mul(0.35)).mul(near).mul(float(1).sub(veg));
-      const normal = det ? normalize(bend(normalize(inMacro.sub(lean)), det.grad).add(crownBump))
-        : normalize(inMacro.sub(lean).add(tileSlope).add(crownBump));
+      const normal = det ? normalize(bend(normalize(inMacro.sub(lean)), det.grad).add(crownBump).sub(bedGrad))
+        : normalize(inMacro.sub(lean).add(tileSlope).add(crownBump).sub(bedGrad));
       if (det) color = color.mul(det.tone);
 
       // (lab, round nine r9-cliff: ?capedbg= shows one of the cape's terms in its colour; read it unlit with ?gdbg=cape)
       const CDBG = _q.get('capedbg');
       outColor.assign(CDBG === 'bare' ? bareTone : CDBG === 'albedo' ? albedo : CDBG === 'veg' ? vec3(veg) : CDBG === 'near' ? vec3(near)
-        : CDBG === 'around' ? vec3(around) : CDBG === 'cover' ? C.rgb : CDBG === 'veg-tone' ? vegTone : color);
+        : CDBG === 'around' ? vec3(around) : CDBG === 'cover' ? C.rgb : CDBG === 'veg-tone' ? vegTone : CDBG === 'bed' ? vec3(bedShown) : color);
       outN.assign(normal);
       outRough.assign(mix(float(0.86), float(0.93), veg));
       outKept.assign(float(1).sub(castShade.mul(0.85)));

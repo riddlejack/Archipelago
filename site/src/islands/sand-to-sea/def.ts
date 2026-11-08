@@ -15,7 +15,7 @@
 // the stone's tile if rock.png has not been baked (a flat grey).
 import * as THREE from 'three/webgpu';
 import {
-  Fn, cameraPosition, color, densityFogFactor, float, fog, mix, output, positionWorld, smoothstep, texture, uniform, vec2, vec3, vec4,
+  Fn, cameraPosition, color, densityFogFactor, dot, float, fog, mix, normalWorld, output, positionWorld, smoothstep, texture, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 import { groundGeometry } from '../slab';
 import { loadTexture } from '../textures';
@@ -25,7 +25,7 @@ import { createCrestPlumes, findBrinks } from './dust';
 import { SAND_SKY_SHARE } from './sand';
 import { type GroundOptions, type Layout, createGroundMaterial, layoutFolder, orientation, slabToWorld, worldToSlab } from './ground';
 import { type Arrival, createArrival, sandToSeaDescent } from './arrival';
-import { type CapeSheets, capeDaylight, loadCapeSheets } from './cape-ground';
+import { type CapeSheets, SCREE_BED, capeDaylight, loadCapeSheets, screeBed } from './cape-ground';
 import { makeReliefShade } from './relief-shade';
 import { makeDrawnUp } from './drawn-up';
 import { detailTierUniform, loadRockTile, rockDetailTier } from '../rock-detail';
@@ -40,6 +40,7 @@ import { LEDGE_GOATS, LEDGE_ON, createLedgeRocks, ledgeCrowns, ledgeTufts } from
 import { createGoats } from './goats';
 import { addVisit } from '../touches/visit';
 import { type CapeLife, blocksBuilding, createCapeLife } from './life';
+import { createScree } from './scree';
 
 const ROOT = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/_islands/sand-to-sea`;
 /** The island's minute: his dune photograph's own (DSC_5106, 16:43 GMT; the sun stands 25 degrees up), the director's
@@ -477,6 +478,25 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
             };
           }
         });
+        // M6 (his review of November 7: "some sections still have weird texture", at -26.35,144.13,-212.20): a fine
+        // woven pattern of light and shade in rows over the lit ground, there on the knob below the cliff. It is the
+        // near shadow maps' acne, in the maps' own texel grid (gone with ?near=off; none in the albedo or the normal):
+        // the ground takes the sun's shadow on its caster's own surface (cdlod.ts), and at the evening's low sun that
+        // surface runs steeply through the map's depth, past the one texel of bias and the receiver plane's limit
+        // (light.ts), so it shades itself texel by texel. Here the place the ground looks its shadow up is moved toward
+        // the sun along the ray (so no shadow moves across the ground; only a caster within that distance of the ground
+        // along the ray no longer shades it): 8 cm everywhere, which clears his view, rising to 20 cm where the sun
+        // grazes the surface (within about 14 degrees of it; more detaches the long low shadows from their casters). Lab ?grazem=<m> ?grazen=<hi,lo> ?grazebase=<m>.
+        // ?grazebias=old as before
+        const rs = groundMat as unknown as { receivedShadowPositionNode: any };
+        if (q.get('grazebias') !== 'old' && rs.receivedShadowPositionNode) {
+          const toSun = uniform(ctx.sunDirection.clone());
+          ctx.onFrame(() => { toSun.value.copy(ctx.sunDirection); });
+          const gn = (q.get('grazen') ?? '0.3,0.06').split(',').map(Number);
+          const grazed = smoothstep(gn[0], gn[1], dot(normalWorld, toSun));
+          const lift = grazed.mul(Number(q.get('grazem') ?? 0.12)).add(Number(q.get('grazebase') ?? 0.08));
+          rs.receivedShadowPositionNode = rs.receivedShadowPositionNode.add(toSun.mul(lift));
+        }
       }
       // The island is shown once, whole (ISLANDS 12): the reveal waits for what the ground fills in after it is made
       // (his sand's exemplar, the ripples' directions), so their first sight neither pops nor builds anything.
@@ -716,6 +736,8 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
         ctx, vantage: places.vantage, lamp: places.lamp, lampGlow: lh.lamp, dusk: meta.sun.formentorDusk, upBearing: up,
         sand: sandUniforms, plumes: plumes?.plumeUniforms ?? null, ...(toBackdrop ? { standInSea: { toBackdrop } } : {}),
         dome: domed ? { env: ENV, haze: hazeDay } : null,
+        // THE TRAIL CAR (life.ts; Jack's review of November 7): its lamps draw the long exposure (`?trail=old`: as before)
+        trailCar: life?.trail ?? null,
         roads: road?.trails ?? (meta.roads ?? []).filter((r) => r.measured).map((r) => r.points.map(([xs, zs, y]) => {
           const [wx, wz] = toWorld(xs, zs);
           return [wx, y, wz] as [number, number, number];
@@ -753,6 +775,28 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
             }
           };
         }
+      }
+      // The scree (scree.ts; M9, his review of November 7): broken limestone in aprons at the foot of the crags and the
+      // road's cuts and loose over the bare ground, as stones, near the eye. ?scree=0: none, as before
+      if (capeOnly && relief && capeSheets && q.get('scree') !== '0') {
+        const sheets = capeSheets as CapeSheets;
+        const lhR = 140;
+        const scree = createScree({
+          ctx, window: relief.name, dir, sheet: sheets.meta.rect, toneCell: sheets.meta.tones.cell, L, W,
+          road: roadDoc?.roads?.map((r: { points: number[][] }) => r.points) ?? [], noise: noiseTile!, q,
+          bed: SCREE_BED ? screeBed(sheets) : null,
+          // (none under his feet and his tripod: his ledge's beds stand there)
+          keepOut: [[places.vantage.x, places.vantage.z, 6]],
+          keep: (x, z, r) => {
+            if ((x - lx) ** 2 + (z - lz) ** 2 > lhR * lhR) return true;
+            const [px, pz] = toPlan(x, z);
+            if (lh.pavedAt(px, pz) || lh.pavedAt(px + r, pz) || lh.pavedAt(px - r, pz) || lh.pavedAt(px, pz + r) || lh.pavedAt(px, pz - r)) return false;
+            return !(life ? life.blocks(x, z, r + 0.3) : blocksBuilding([px, pz], r + 0.3));
+          },
+        });
+        for (const m of scree.meshes) ctx.world.add(m);
+        ctx.onFrame(() => scree.update(ctx.camera));
+        (globalThis as any).__scree = scree;
       }
       if (q.has('arrive') || q.has('arriveAt')) places.arrival = createArrival(seam);
 

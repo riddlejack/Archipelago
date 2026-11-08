@@ -1,15 +1,16 @@
-// Sand to sea island: the low-poly bodies of the cape's life (life.ts): a small hatchback and a road bike (the people
-// and the bike's rider are the Holy Cities crowd's figures: life-people.ts, life-rider.ts). Drawn here, no third-party
-// model; a part number on every vertex, which the materials colour (a car's paint, glass, tyres, trim, lamps, plates
-// and hubs; the bike's frame, tyres, alloy and tape) per instance. The car's faces are flat-shaded; the bike's tubes,
-// tyres and bars are round (smooth normals, since November 6: until then square tubes and twelve-sided wheels, which
-// read as boxes up close). Their own frame: the ground at y 0, facing +z, +x to their left; metres. The car has a dark
-// pad on the ground inside its outline (the shade under it; the bike's is a soft shade life.ts draws). The bike is drawn double-sided, every triangle wound to
-// face its own normal; the car is closed and wound outward.
+// Sand to sea island: the low-poly bodies of the cape's life (life.ts): its cars (a small hatchback, a city car and a
+// camper van) and a road bike (the people and the bike's rider are the Holy Cities crowd's figures: life-people.ts,
+// life-rider.ts). Drawn here, no third-party model; a part number on every vertex, which the materials colour (a car's
+// paint, glass, tyres, trim, lamps, plates and hubs; the bike's frame, tyres, alloy and tape) per instance. The cars'
+// panels are shaded smooth across their curves and sharp at their creases; the bike's tubes, tyres and bars are round
+// (smooth normals, since November 6: until then square tubes and twelve-sided wheels, which read as boxes up close).
+// Their own frame: the ground at y 0, facing +z, +x to their left; metres. The bike is drawn double-sided, every
+// triangle wound to face its own normal; the car is closed and wound outward.
 //
-// Sizes. The car is the small hatchback the island's rental fleet is mostly made of (a SEAT Ibiza or a VW Polo: 4.06
+// Sizes. The hatchback is the small car the island's rental fleet is mostly made of (a SEAT Ibiza or a VW Polo: 4.06
 // to 4.07 m long, 1.78 m wide, 1.44 to 1.45 m high, wheels 0.62 m across on a 2.56 m wheelbase; the makers' figures)
-// in about 860 triangles (THE CAR, at carGeometry). The bike is a road bike's (622 mm rims under 25 mm tyres: wheels
+// in about 860 triangles until November 7 (?carlook=old: flat-shaded, ten-sided wheels, a dark pad under it), 2,300
+// with THE WHEELS, and since that evening 2,554, each model as many (THE CAR, THE MODELS). The bike is a road bike's (622 mm rims under 25 mm tyres: wheels
 // 0.67 m across; a 1.0 m wheelbase) in about 4,000: the tyres round in section, the rims, hubs and 24 spokes a wheel
 // (the wheels turn with the road, life.ts), round tubes, drop bars with hoods, a shaped saddle.
 import * as THREE from 'three/webgpu';
@@ -18,6 +19,12 @@ import * as THREE from 'three/webgpu';
  *  wheel arches, the head lamps, the tail lamps, the shade pad, the dark plastic trim (the lower bumpers, the grilles,
  *  the strip under the windscreen), the number plates, their EU strip, the hubs. */
 export const CAR = { paint: 0, glass: 1, black: 2, head: 3, tail: 4, shade: 5, trim: 6, plate: 7, euro: 8, hub: 9 } as const;
+const search = typeof location === 'undefined' ? null : new URLSearchParams(location.search);
+/** The body's smoothing angles, degrees, the sides' and the tops', each part with its own faces (site-tka9);
+ *  `?carsmooth=32`: all parts together at 32, as 1c3173a8 */
+const CAR_SMOOTH = (search?.get('carsmooth') ?? '12,40').split(',').map(Number);
+/** `?carshape=old`: the three models as the hatchback's body warped (the morning of November 7, 6776c635) */
+const SHAPE_OLD = search?.get('carshape') === 'old';
 /** The bike's parts: the frame (and fork and crank arms), the tyres, the alloy (rims, hubs, spokes, chainring, seatpost,
  *  stem), the black of the bar tape, saddle, hoods and pedals, the shade pad. (Its rider is life-rider.ts's.) */
 export const BIKE = { frame: 0, tyre: 1, alloy: 2, tape: 3, shade: 7 } as const;
@@ -25,8 +32,150 @@ export const BIKE = { frame: 0, tyre: 1, alloy: 2, tape: 3, shade: 7 } as const;
 /** The car's numbers (metres). */
 export const CAR_SIZE = { length: 4.07, width: 1.78, height: 1.45, wheelR: 0.31, wheelbase: 2.56 } as const;
 
+/**
+ * THE MODELS (November 7, site-xzuf; the proxy's pick, which Jack approved: "real car shapes for that road"). The
+ * rental fleet on the Formentor road is small hatchbacks and city cars, with the odd camper van: the hatchback (a SEAT
+ * Ibiza or a VW Polo); a city car, a Fiat 500 (3.57 m long, 1.63 wide, 1.49 high, a 2.30 m wheelbase, 15-inch wheels
+ * 0.58 m across; the front overhang 0.67, the rear 0.61); and a camper, a VW California (4.90 m long, 1.90 wide, 1.99
+ * high, a 3.00 m wheelbase, 0.66 m wheels). `length`, `width`: the outline the shade and the checks take; `zF`: the
+ * front axle's place along the car.
+ *
+ * Each is drawn by the same drawing (THE CAR) from its own numbers (CAR_SPEC; since the evening of November 7, his
+ * note that the cars "could look a little bit better" and the proxy's: "the blue city car is a slightly shorter copy of
+ * the same boxy hatchback, with no Fiat 500 shape; the moving camper van reads as a tall estate car"): the Fiat its
+ * high round roof crowned front to back, a short bonnet falling in a curve to a round nose, the windscreen raked and
+ * running into the roof in a curve, its tail near upright and round in plan, round headlamps under small lamps at the
+ * bonnet's corners and a thin dark bar between them, a narrow glasshouse with a black B pillar; the camper a short
+ * sloping bonnet under a raked grille, a steeper windscreen, a long flat high roof, flat upright sides, an upright tail
+ * with tall lamps, its windows one dark band (the sliding door's in the middle, its rail under the rear one) and the
+ * sliding door's shut lines. Every model has its doors' shut lines and a dark seal under each window.
+ * The island draws all three in one draw (life.ts), so every model has the hatchback's triangles in the hatchback's
+ * order with its parts: where the hatchback's drawing left out a triangle of no area, so does a model's
+ * (Drawer.tape), and a face cut from an outline has as many corners in each. `?carshape=old`: as the morning of
+ * November 7 (the hatchback's body warped into the others' proportions).
+ */
+export type CarModel = 'hatch' | 'city' | 'van';
+export const CAR_MODELS: Record<CarModel, { length: number; width: number; height: number; wheelR: number; wheelbase: number; zF: number }> = {
+  hatch: { length: 4.07, width: 1.78, height: 1.45, wheelR: 0.31, wheelbase: 2.56, zF: 1.255 },
+  city: { length: 3.57, width: 1.63, height: 1.49, wheelR: 0.29, wheelbase: 2.3, zF: 1.12 },
+  van: { length: 4.9, width: 1.9, height: 1.99, wheelR: 0.33, wheelbase: 3.0, zF: 1.5 },
+};
+
 type V3 = [number, number, number];
 type V2 = [number, number];
+
+/**
+ * A car's numbers for the drawing (THE CAR), metres in its own frame (z forward from its middle, y up, x to its left;
+ * the lines along it knots of (z, y) or (y, back)):
+ *  - L, HW: half its length and width; WR the wheels' radius; zF, zR the axles; RA the arches' radius.
+ *  - nose: the sections ahead of the front arch (z, how far drawn in), the nose first; tail: those behind the rear
+ *    arch (the glass's foot the second, at FOOT); gaps: two doors' shut lines between the cowl and the rear arch
+ *    (z of each edge).
+ *  - sill .. crown: the body's lines along it (the lower edge, the rocker's top, the door's crease, the shoulder, the
+ *    bonnet's edge, the bonnet's crown over its edge); xLow: x of the first three; xBonnet: the bonnet's crease;
+ *    xDeck, yDeck: the tailgate's top behind the glass.
+ *  - COWL, FOOT: the waist (z, y) at the windscreen's foot and at the rear glass's; RAKE, HRAKE: their lean (m along
+ *    a metre up); gh: the glasshouse's sides, x at the waist and their lean in a metre up.
+ *  - roof: the heights of its edge, crown and centre where the windscreen ends (front) and where the rear glass ends
+ *    (rear); between them five stations of its centre line (z, y), the crown's and the edge's drop from the centre
+ *    there, the crown's x; frames: the paint round the windscreen and round the rear glass (sides, top, foot).
+ *  - win: the A pillar's width, the roof rail's, the strip over the waist; the cuts (z): the front window's front
+ *    and back, the middle window's front and back, the rear window's front; c: the C pillar's edge at the waist (z)
+ *    and its lean forward a metre up.
+ *  - mirror: its back (z), its foot (y), its size.
+ *  - front, back: the ends' faces: drawn back from the end the higher on them (lean: (y, back)) and the further out
+ *    (bow at the sides); the intake's lower corner (x) and its upper (x, y), the lamps' inner lower corner (x, y), the
+ *    plate's height, the round lamps (x, y, radius, dome).
+ */
+type CarSpec = {
+  L: number; HW: number; WR: number; zF: number; zR: number; RA: number;
+  nose: [V2, V2, V2]; tail: [V2, V2, V2]; gaps: [V2, V2];
+  sill: V2[]; rocker: V2[]; crease: V2[]; shoulder: V2[]; bonnet: V2[]; crown: V2[];
+  xLow: V3; xBonnet: number; xDeck: number; yDeck: number;
+  COWL: V2; FOOT: V2; RAKE: number; HRAKE: number; gh: V2;
+  roof: { front: V3; rear: V3; mid: V2[]; drop: V2; xc: number };
+  /** the windscreen's frame (its sides, its top, its foot) and the rear glass's */
+  frames: [V3, V3];
+  win: { a: number; rail: number; sill: V3; cuts: [number, number, number, number, number]; c: V2 };
+  mirror: V3;
+  /** the smoothing angles (the sides', the tops'), where not CAR_SMOOTH's */
+  smooth?: V2;
+  front: { lean: V2[]; bow: number; ib: number; it: V2; lb: V2; plate: number; lamp: [number, number, number, number] };
+  back: { lean: V2[]; bow: number; lb: V2; plate: number };
+};
+const modelBase = (m: CarModel) => {
+  const M = CAR_MODELS[m];
+  return { L: M.length / 2, HW: M.width / 2, WR: M.wheelR, zF: M.zF, zR: M.zF - M.wheelbase };
+};
+const CAR_SPEC: Record<CarModel, CarSpec> = {
+  /** the hatchback: its numbers as until the evening of November 7 (1c3173a8); since then its roof drawn through
+   *  stations on the curve through its three heights and crowned 1 cm across, round fog lamps in the bumper's corners,
+   *  the B pillar black between its frames (as an Ibiza's and a Polo's), the front doors' shut lines */
+  hatch: {
+    ...modelBase('hatch'), RA: 0.37,
+    nose: [[2.035, 0.12], [1.91, 0.03], [1.76, 0]], tail: [[-1.8, 0], [-1.95, 0], [-2.035, 0.07]], gaps: [[0.786, 0.774], [-0.658, -0.67]],
+    sill: [[2.035, 0.25], [1.91, 0.23], [1.76, 0.23], [1.625, 0.24], [-1.675, 0.24], [-1.8, 0.27], [-1.95, 0.28], [-2.035, 0.29]],
+    rocker: [[2.035, 0.33], [1.91, 0.33], [1.76, 0.34], [1.625, 0.38], [-1.675, 0.38], [-1.8, 0.4], [-2.035, 0.4]],
+    crease: [[2.035, 0.46], [1.76, 0.48], [1.4, 0.52], [-1.5, 0.56], [-2.035, 0.6]],
+    shoulder: [[2.035, 0.6], [1.91, 0.61], [1.76, 0.63], [1.4, 0.72], [0.8, 0.78], [-1.5, 0.82], [-1.8, 0.84], [-2.035, 0.84]],
+    bonnet: [[2.035, 0.74], [1.91, 0.77], [1.76, 0.8], [1.25, 0.885], [0.8, 0.955]],
+    crown: [[2.035, 0.025], [1.91, 0.03], [1.76, 0.035], [1.25, 0.035], [0.885, 0.02], [0.8, 0]],
+    xLow: [0.845, 0.862, 0.888], xBonnet: 0.5, xDeck: 0.45, yDeck: 1.01,
+    COWL: [0.8, 0.955], FOOT: [-1.95, 1.03], RAKE: 1.85, HRAKE: 0.892, gh: [0.83, 0.382],
+    roof: { front: [1.39, 1.405, 1.415], rear: [1.4, 1.415, 1.425], mid: [[-0.284, 1.4297], [-0.517, 1.4397], [-0.75, 1.445], [-1.033, 1.4452], [-1.315, 1.4385]], drop: [0.01, 0.025], xc: 0.55 }, frames: [[0.05, 0.03, 0.015], [0.075, 0.06, 0.035]],
+    win: { a: 0.065, rail: 0.045, sill: [0.014, 0.014, 0.014], cuts: [0.46, -0.615, -0.632, -0.698, -0.715], c: [-1.42, 0.892] },
+    mirror: [0.42, 0.97, 1],
+    front: { lean: [[0, 0]], bow: 0, ib: 0.5, it: [0.43, 0.53], lb: [0.4, 0.6], plate: 0.43, lamp: [0.615, 0.445, 0.05, 0.006] },
+    back: { lean: [[0, 0]], bow: 0, lb: [0.5, 0.84], plate: 0.755 },
+  },
+  /** the Fiat 500 (2007 on): tall, short, round. Its front axle 0.67 m behind the nose (the windscreen's foot just
+   *  behind the arch), the bonnet falling 0.24 m to a nose drawn back 12 cm at its top and round in plan, the
+   *  windscreen 51 degrees from upright and the roof over it on a curve to 1.49 m, the rear glass 17, the glasshouse
+   *  leaning in 0.42 m a metre, the round lamps 0.2 m across; its door's shut lines */
+  city: {
+    ...modelBase('city'), RA: 0.335,
+    nose: [[1.785, 0.14], [1.59, 0.035], [1.53, 0.012]], tail: [[-1.58, 0], [-1.66, 0], [-1.785, 0.16]], gaps: [[0.766, 0.754], [-0.423, -0.435]],
+    sill: [[1.785, 0.22], [1.59, 0.2], [1.53, 0.2], [1.455, 0.21], [-1.515, 0.21], [-1.58, 0.23], [-1.66, 0.24], [-1.785, 0.27]],
+    rocker: [[1.785, 0.27], [1.59, 0.27], [1.53, 0.29], [1.455, 0.32], [-1.515, 0.32], [-1.66, 0.33], [-1.785, 0.34]],
+    crease: [[1.785, 0.44], [1.53, 0.5], [1.455, 0.6], [1.12, 0.64], [-1.18, 0.65], [-1.515, 0.62], [-1.785, 0.52]],
+    shoulder: [[1.785, 0.59], [1.59, 0.645], [1.53, 0.665], [1.12, 0.72], [0.78, 0.745], [-1.18, 0.77], [-1.66, 0.77], [-1.785, 0.72]],
+    bonnet: [[1.785, 0.7], [1.59, 0.775], [1.53, 0.8], [1.455, 0.825], [1.12, 0.89], [0.785, 0.938], [0.78, 0.94]],
+    crown: [[1.785, 0.03], [1.59, 0.035], [1.12, 0.035], [0.785, 0.004], [0.78, 0]],
+    xLow: [0.72, 0.745, 0.78], xBonnet: 0.7, xDeck: 0.6, yDeck: 0.985,
+    COWL: [0.78, 0.94], FOOT: [-1.66, 1.0], RAKE: 1.25, HRAKE: 0.3, gh: [0.765, 0.42],
+    roof: { front: [1.245, 1.28, 1.295], rear: [1.245, 1.282, 1.3], mid: [[0.2, 1.39], [-0.04, 1.455], [-0.48, 1.488], [-0.98, 1.476], [-1.33, 1.425]], drop: [0.035, 0.07], xc: 0.42 },
+    frames: [[0.06, 0.035, 0.015], [0.15, 0.05, 0.05]],
+    win: { a: 0.06, rail: 0.035, sill: [0.012, 0.012, 0.012], cuts: [0.62, -0.42, -0.435, -0.55, -0.565], c: [-1.08, 0.55] },
+    mirror: [0.48, 0.955, 0.95], smooth: [22, 45],
+    front: { lean: [[0.2, 0.04], [0.27, 0.015], [0.35, 0], [0.5, 0], [0.58, 0.022], [0.65, 0.06], [0.7, 0.095], [0.73, 0.12]], bow: 0.1, ib: 0.36, it: [0.27, 0.41], lb: [0.58, 0.71], plate: 0.33, lamp: [0.47, 0.49, 0.1, 0.03] },
+    back: { lean: [[0.27, 0.05], [0.34, 0.015], [0.42, 0], [0.62, 0], [0.75, 0.02], [0.88, 0.05], [0.985, 0.085]], bow: 0.1, lb: [0.56, 0.72], plate: 0.55 },
+  },
+  /** the VW California (T6): a short sloping nose (the grille leaning back 0.17 m), the windscreen 33 degrees from
+   *  upright, a tall flat-sided box (its sides leaning in 8 cm a metre), its windows a band with the sliding door's
+   *  shut lines under the pillars and its rail under the rear window */
+  van: {
+    ...modelBase('van'), RA: 0.4,
+    nose: [[2.45, 0.1], [2.36, 0.035], [2.25, 0.008]], tail: [[-2.2, 0], [-2.36, 0], [-2.45, 0.06]], gaps: [[-0.101, -0.114], [-1.061, -1.074]],
+    sill: [[2.45, 0.36], [2.36, 0.32], [2.25, 0.3], [1.9, 0.31], [-1.9, 0.32], [-2.2, 0.33], [-2.45, 0.36]],
+    rocker: [[2.45, 0.43], [2.36, 0.42], [2.25, 0.42], [1.9, 0.44], [-1.9, 0.45], [-2.2, 0.46], [-2.45, 0.47]],
+    crease: [[2.45, 0.62], [2.25, 0.7], [1.9, 0.76], [1.5, 0.78], [-1.9, 0.79], [-2.2, 0.74], [-2.45, 0.7]],
+    shoulder: [[2.45, 0.9], [2.36, 0.95], [2.25, 0.99], [1.9, 1.04], [1.5, 1.06], [1.06, 1.08], [-2.2, 1.09], [-2.45, 0.86]],
+    bonnet: [[2.45, 1.05], [2.36, 1.1], [2.25, 1.14], [1.9, 1.21], [1.5, 1.26], [1.1, 1.288], [1.06, 1.29]],
+    crown: [[2.45, 0.03], [2.25, 0.035], [1.5, 0.03], [1.1, 0.005], [1.06, 0]],
+    xLow: [0.905, 0.92, 0.94], xBonnet: 0.55, xDeck: 0.72, yDeck: 1.23,
+    COWL: [1.06, 1.29], FOOT: [-2.36, 1.25], RAKE: 0.66, HRAKE: 0.1, gh: [0.915, 0.08],
+    roof: { front: [1.81, 1.85, 1.87], rear: [1.86, 1.91, 1.93], mid: [[0.56, 1.94], [0.36, 1.972], [-0.6, 1.985], [-1.6, 1.985], [-2.12, 1.97]], drop: [0.02, 0.09], xc: 0.76 }, frames: [[0.05, 0.03, 0.015], [0.07, 0.05, 0.04]],
+    win: { a: 0.07, rail: 0.055, sill: [0.02, 0.02, 0.055], cuts: [0.9, -0.1, -0.115, -1.06, -1.075], c: [-2.2, 0.1] },
+    mirror: [0.95, 1.31, 1.3], smooth: [20, 45],
+    front: { lean: [[0.36, 0.02], [0.45, 0], [0.86, 0], [1.05, 0.15], [1.08, 0.17]], bow: 0.04, ib: 0.56, it: [0.5, 0.64], lb: [0.42, 0.92], plate: 0.53, lamp: [0.7, 0.53, 0.05, 0.008] },
+    back: { lean: [[0.36, 0], [0.5, 0], [1.23, 0.03]], bow: 0.03, lb: [0.7, 0.86], plate: 0.64 },
+  },
+};
+
+/** the hatchback's drawing's choices, which each model's drawing follows (Drawer.tape): which triangles of no area it
+ *  left out, and each face cut from an outline, its corners and its triangles */
+type Tape = { keep: boolean[]; tri: number[][][]; n: number[] };
+let hatchTape: Tape | null = null;
 
 /** A geometry being drawn: flat faces, each with its part and (for the jointed bodies) a joint. */
 class Drawer {
@@ -36,20 +185,40 @@ class Drawer {
   joint: number[] = [];
   /** while set, a triangle of no area is left out (the car's loft, where an arch lifts two rows together) */
   dropFlat = false;
+  /** a car's: the hatchback's choices, being kept (it) or followed (a model, `replay`), so that every model has the
+   *  hatchback's triangles (THE MODELS) */
+  tape: Tape | null = null;
+  replay = false;
+  private ki = 0;
+  private ti = 0;
+  /** inside a face cut from an outline: its triangles all drawn (each model triangulates its own, as many) */
+  private whole = 0;
   /** the triangles drawn so far */
   get count() { return this.pos.length / 9; }
+  /** whether to draw a triangle, `flat` if it has no area */
+  private keep(flat: boolean, always = false) {
+    const k = !((this.dropFlat || always) && flat);
+    if (!this.tape) return k;
+    if (this.whole) return true;
+    if (this.replay) return this.tape.keep[this.ki++];
+    this.tape.keep.push(k);
+    return k;
+  }
   /** a convex planar polygon, wound counter-clockwise seen from outside */
-  poly(pts: V3[], part: number, joint: [number, number, number, number] = [0, 0, 0, 0]) {
+  poly(pts: V3[], part: number, joint: [number, number, number, number] = [0, 0, 0, 0], plane?: V3) {
     for (let i = 1; i < pts.length - 1; i++) {
       // (each triangle its own normal: a polygon need not be flat)
       const a = pts[0], b = pts[i], c = pts[i + 1];
       const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
       const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-      if (this.dropFlat && Math.hypot(n[0], n[1], n[2]) < 1e-8) continue;
-      const m = Math.hypot(n[0], n[1], n[2]) || 1;
+      const m = Math.hypot(n[0], n[1], n[2]);
+      if (!this.keep(m < 1e-8)) continue;
+      // (a sliver on a flat face, its corners in a line, takes the face's normal; a model's triangle of no area where
+      // the hatchback's has one is drawn facing up, and seen nowhere)
+      const nn = this.tape && plane && m < 1e-6 * Math.hypot(...u) * Math.hypot(...v) ? plane : m > 0 ? [n[0] / m, n[1] / m, n[2] / m] : this.tape ? [0, 1, 0] : n;
       for (const p of [a, b, c]) {
         this.pos.push(...p);
-        this.nrm.push(n[0] / m, n[1] / m, n[2] / m);
+        this.nrm.push(...nn);
         this.part.push(part);
         this.joint.push(...joint);
       }
@@ -70,28 +239,125 @@ class Drawer {
     this.poly([[-hx, y, hz], [hx, y, hz], [hx, y, -hz], [-hx, y, -hz]], part);
   }
   /** a convex polygon turned to face `out` (its winding taken from its normal, Newell's sum) */
-  face(pts: V3[], part: number, out: V3) {
+  face(pts: V3[], part: number, out: V3, plane?: V3) {
     let nx = 0, ny = 0, nz = 0;
     for (let i = 0; i < pts.length; i++) {
       const a = pts[i], b = pts[(i + 1) % pts.length];
       nx += (a[1] - b[1]) * (a[2] + b[2]); ny += (a[2] - b[2]) * (a[0] + b[0]); nz += (a[0] - b[0]) * (a[1] + b[1]);
     }
-    this.poly(nx * out[0] + ny * out[1] + nz * out[2] < 0 ? pts.slice().reverse() : pts, part);
+    this.poly(nx * out[0] + ny * out[1] + nz * out[2] < 0 ? pts.slice().reverse() : pts, part, undefined, plane);
   }
   /** a flat face laid out in two dimensions (`at` places a point of it): an outline with holes cut in it, triangulated
-   *  by three's ShapeUtils (the outline need not be convex), each triangle turned to face `out` */
+   *  by three's ShapeUtils (the outline need not be convex), each triangle turned to face `out`. A car model's face
+   *  takes its own triangles where it has as many as the hatchback's (it has, unless three's triangulation leaves out
+   *  a corner on a straight edge), else the hatchback's. */
   planar(at: (p: V2) => V3, out: V3, outline: V2[], holes: V2[][], part: number) {
     const v2 = (p: V2) => new THREE.Vector2(p[0], p[1]);
     const all = [...outline, ...holes.flat()].map(at);
-    for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(outline.map(v2), holes.map((h) => h.map(v2)))) this.face([all[i], all[j], all[k]], part, out);
+    let tris = THREE.ShapeUtils.triangulateShape(outline.map(v2), holes.map((h) => h.map(v2)));
+    if (this.tape && !this.replay) {
+      this.tape.tri.push(tris);
+      this.tape.n.push(all.length);
+    } else if (this.tape) {
+      const i = this.ti++;
+      if (this.tape.n[i] !== all.length) throw new Error('cape life: a car model has a face with other corners than the hatchback\'s');
+      if (tris.length !== this.tape.tri[i].length) tris = this.tape.tri[i];
+    }
+    // (each triangle's plane: the face's own where it is laid out, for a sliver whose corners are in a line)
+    const plane = (p: V2): V3 => {
+      const e = 1e-3, a = at([p[0] - e, p[1]]), b = at([p[0] + e, p[1]]), c = at([p[0], p[1] - e]), d = at([p[0], p[1] + e]);
+      const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [d[0] - c[0], d[1] - c[1], d[2] - c[2]];
+      const n: V3 = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      const m = Math.hypot(...n) * Math.sign(n[0] * out[0] + n[1] * out[1] + n[2] * out[2]);
+      return [n[0] / m, n[1] / m, n[2] / m];
+    };
+    const flat = [...outline, ...holes.flat()];
+    this.whole++;
+    for (const [i, j, k] of tris) this.face([all[i], all[j], all[k]], part, out, plane([(flat[i][0] + flat[j][0] + flat[k][0]) / 3, (flat[i][1] + flat[j][1] + flat[k][1]) / 3]));
+    this.whole--;
   }
   /** every triangle drawn since triangle `from` drawn again on the other side (x to -x), its winding turned */
   mirror(from: number) {
+    // (each corner's normal mirrored with it, so a round surface stays round: a flat face's is the same as before)
     const to = this.count;
-    for (let t = from; t < to; t++) {
-      const p = (k: number): V3 => [-this.pos[t * 9 + k * 3], this.pos[t * 9 + k * 3 + 1], this.pos[t * 9 + k * 3 + 2]];
-      this.poly([p(0), p(2), p(1)], this.part[t * 3]);
+    for (let t = from; t < to; t++)
+      for (const k of [0, 2, 1]) {
+        const i = t * 9 + k * 3;
+        this.pos.push(-this.pos[i], this.pos[i + 1], this.pos[i + 2]);
+        this.nrm.push(-this.nrm[i], this.nrm[i + 1], this.nrm[i + 2]);
+        this.part.push(this.part[t * 3]);
+        this.joint.push(...this.joint.slice(t * 12 + k * 4, t * 12 + k * 4 + 4));
+      }
+  }
+  /** a surface of revolution about the axis along x through (y, z) = (cy, cz): a profile of (radius, x) points
+   *  turned `n` ways, each corner's normal from the profile's own slope (round across and round about) */
+  revolve(cy: number, cz: number, profile: V2[], n: number, part: number) {
+    const ring = (r: number, x: number, nr: number, nx: number, a: number): [V3, V3] =>
+      [[x, cy + r * Math.sin(a), cz + r * Math.cos(a)], [nx, nr * Math.sin(a), nr * Math.cos(a)]];
+    // a profile point's normal: perpendicular to its neighbours' chord, outward from the axis or along +x
+    const norms = profile.map((p, i) => {
+      const a = profile[Math.max(0, i - 1)], b = profile[Math.min(profile.length - 1, i + 1)];
+      const dr = b[0] - a[0], dx = b[1] - a[1], m = Math.hypot(dr, dx) || 1;
+      // (the profile runs so that its left is outward: radius up and x out)
+      return [dx / m, -dr / m] as V2;
+    });
+    for (let i = 0; i + 1 < profile.length; i++)
+      for (let k = 0; k < n; k++) {
+        const a0 = (k / n) * Math.PI * 2, a1 = ((k + 1) / n) * Math.PI * 2;
+        const [p00, n00] = ring(profile[i][0], profile[i][1], norms[i][0], norms[i][1], a0);
+        const [p01, n01] = ring(profile[i][0], profile[i][1], norms[i][0], norms[i][1], a1);
+        const [p10, n10] = ring(profile[i + 1][0], profile[i + 1][1], norms[i + 1][0], norms[i + 1][1], a0);
+        const [p11, n11] = ring(profile[i + 1][0], profile[i + 1][1], norms[i + 1][0], norms[i + 1][1], a1);
+        this.corners([p00, n00], [p10, n10], [p11, n11], part);
+        this.corners([p00, n00], [p11, n11], [p01, n01], part);
+      }
+  }
+  /** one triangle with its corners' own normals, wound to face them */
+  corners(a: [V3, V3], b: [V3, V3], c: [V3, V3], part: number) {
+    const u = [b[0][0] - a[0][0], b[0][1] - a[0][1], b[0][2] - a[0][2]], v = [c[0][0] - a[0][0], c[0][1] - a[0][1], c[0][2] - a[0][2]];
+    const f = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const nn = [a[1][0] + b[1][0] + c[1][0], a[1][1] + b[1][1] + c[1][1], a[1][2] + b[1][2] + c[1][2]];
+    if (!this.keep(Math.hypot(f[0], f[1], f[2]) < 1e-10, true)) return;
+    for (const [p, n] of f[0] * nn[0] + f[1] * nn[1] + f[2] * nn[2] < 0 ? [a, c, b] : [a, b, c]) {
+      this.pos.push(...p); this.nrm.push(...n); this.part.push(part); this.joint.push(0, 0, 0, 0);
     }
+  }
+  /** the faces of these parts shaded smooth where they meet at less than `deg` degrees (a corner's normal the mean
+   *  of the faces round it within that angle of its own face's, weighted by their areas): the body's creases stay
+   *  sharp, its panels read as one curved sheet */
+  smooth(parts: number[], deg: number, ownPart = false, degTop = deg) {
+    const keep = new Set(parts), cos = Math.cos((deg * Math.PI) / 180), cosTop = Math.cos((degTop * Math.PI) / 180), n = this.pos.length / 3;
+    const face = new Float64Array(n * 3);
+    for (let t = 0; t < n / 3; t++) {
+      const i = t * 9, P = this.pos;
+      const u = [P[i + 3] - P[i], P[i + 4] - P[i + 1], P[i + 5] - P[i + 2]], v = [P[i + 6] - P[i], P[i + 7] - P[i + 1], P[i + 8] - P[i + 2]];
+      const f = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      for (let k = 0; k < 3; k++) face.set(f, (t * 3 + k) * 3);
+    }
+    const groups = new Map<string, number[]>();
+    for (let c = 0; c < n; c++) {
+      if (!keep.has(this.part[c])) continue;
+      // (ownPart: a corner takes only its own part's faces, so the paint is not bent by the glass beside it)
+      const key = `${Math.round(this.pos[c * 3] * 2000)},${Math.round(this.pos[c * 3 + 1] * 2000)},${Math.round(this.pos[c * 3 + 2] * 2000)}${ownPart ? `/${this.part[c]}` : ''}`;
+      const g = groups.get(key);
+      if (g) g.push(c); else groups.set(key, [c]);
+    }
+    const out = this.nrm.slice();
+    for (const g of groups.values()) for (const c of g) {
+      const fc = [face[c * 3], face[c * 3 + 1], face[c * 3 + 2]], mc = Math.hypot(fc[0], fc[1], fc[2]) || (this.tape ? 0 : 1);
+      // (a car model's sliver keeps the normal it was drawn with)
+      if (mc < 1e-9 && this.tape) continue;
+      let x = 0, y = 0, z = 0;
+      for (const o of g) {
+        const fo = [face[o * 3], face[o * 3 + 1], face[o * 3 + 2]], mo = Math.hypot(fo[0], fo[1], fo[2]) || 1;
+        // (a face that looks up, more than about 27 degrees, takes `degTop`)
+        if ((fc[0] * fo[0] + fc[1] * fo[1] + fc[2] * fo[2]) / (mc * mo) < (fc[1] / mc > 0.45 ? cosTop : cos)) continue;
+        x += fo[0]; y += fo[1]; z += fo[2];
+      }
+      const m = Math.hypot(x, y, z);
+      if (m > 0) { out[c * 3] = x / m; out[c * 3 + 1] = y / m; out[c * 3 + 2] = z / m; }
+    }
+    this.nrm = out;
   }
   geometry(jointed: boolean) {
     const g = new THREE.BufferGeometry();
@@ -143,6 +409,29 @@ function along(knots: V2[]) {
   };
 }
 
+/** a smooth curve through points (z, y), z each different: a cubic between each two (Hermite, each point's slope its
+ *  neighbours' chord's); its height and its slope at z */
+function smoothThrough(pts: V2[]) {
+  const p = pts.slice().sort((a, b) => a[0] - b[0]), n = p.length;
+  const m = p.map((_, i) => { const a = p[Math.max(0, i - 1)], b = p[Math.min(n - 1, i + 1)]; return (b[1] - a[1]) / (b[0] - a[0]); });
+  const at = (z: number) => {
+    let i = 0;
+    while (i < n - 2 && z > p[i + 1][0]) i++;
+    const h = p[i + 1][0] - p[i][0];
+    return { i, h, t: Math.min(1, Math.max(0, (z - p[i][0]) / h)) };
+  };
+  return {
+    y(z: number) {
+      const { i, h, t } = at(z), t2 = t * t, t3 = t2 * t;
+      return (2 * t3 - 3 * t2 + 1) * p[i][1] + (t3 - 2 * t2 + t) * h * m[i] + (3 * t2 - 2 * t3) * p[i + 1][1] + (t3 - t2) * h * m[i + 1];
+    },
+    dy(z: number) {
+      const { i, h, t } = at(z), t2 = t * t;
+      return ((6 * t2 - 6 * t) * p[i][1] + (3 * t2 - 4 * t + 1) * h * m[i] + (6 * t - 6 * t2) * p[i + 1][1] + (3 * t2 - 2 * t) * h * m[i + 1]) / h;
+    },
+  };
+}
+
 /** An EU number plate (520 by 110 mm) centred across the car at height `y`, in an end's own plane (x, y): the hole it
  *  is cut from, its white and its blue strip, a surround, the strip at the left as one faces it (`strip` +1: the car's left, as at
  *  the tail; -1: its right, as at the nose). */
@@ -158,36 +447,370 @@ function euPlate(y: number, strip: 1 | -1) {
 }
 
 /**
- * THE CAR: a five-door hatchback of the rental fleet's size (a Polo, an Ibiza), drawn as a low-poly car is modelled:
- * the body under the waist a loft of cross-sections, the glasshouse over it flat faces, and what sits on a face (a
- * window, a lamp, a plate, a grille) cut into that face as a piece of it, so nothing lies over another face to fight it
- * for the depth or to float off it.
+ * THE CAR: a car of the rental fleet (THE MODELS) drawn as a low-poly car is modelled, from its numbers (CarSpec): the
+ * body under the waist a loft of cross-sections, the glasshouse over it flat faces, and what sits on a face (a window,
+ * a lamp, a plate, a grille) cut into that face as a piece of it, so nothing lies over another face to fight it for the
+ * depth or to float off it. The hatchback's numbers are given here as examples.
  *  - THE BODY. Cross-sections from the nose to the tail, six points a side: the lower edge (the bumpers' foot, the
  *    sills), the rocker's top, a crease along the doors (the door under it leaning in 2.6 cm to the rocker), the
- *    shoulder (0.89 m out, the widest line: 0.6 m up at the nose, rising to 0.84 at the tail), the waist (the wings' top edge beside the bonnet, then the windows' sill, rising 7.5 cm from the
- *    windscreen's foot to the hatch's) and the bonnet's crease 0.5 m out. Across them the bonnet (crowned 3.5 cm over
- *    its edges, flat at the windscreen) and the floor. The last sections at the nose are drawn in by 3 and 12 cm and
- *    at the tail by 7 (its corners rounded in plan), and each end closes on a flat face. The wheel arches are the
- *    sections over each axle lifted to a circle of 0.37 m (six steps of 30 degrees; a tyre's top 4 cm under it).
+ *    shoulder (0.89 m out, the widest line: 0.6 m up at the nose, rising to 0.84 at the tail), the waist (the wings' top
+ *    edge beside the bonnet, then the windows' sill, rising 7.5 cm from the windscreen's foot to the hatch's) and the
+ *    bonnet's crease 0.5 m out. Across them the bonnet (crowned 3.5 cm over its edges, flat at the windscreen) and the
+ *    floor. The last sections at the nose are drawn in by 3 and 12 cm and at the tail by 7 (its corners rounded in
+ *    plan), and each end closes on a face, drawn back the higher on it and the further out as the model's is (the
+ *    Fiat's round nose). The wheel arches are the sections over each axle lifted to a circle of 0.37 m (six steps of
+ *    30 degrees; a tyre's top 4 cm under it). Two pairs of sections 1.2 cm apart between the cowl and the rear arch
+ *    are doors' shut lines (the strip between them dark from the rocker to the waist).
  *  - THE GLASSHOUSE. Each side one plane leaning in 0.38 m a metre (0.83 m out at the waist, 0.66 at the roof's edge),
- *    the windscreen (62 degrees from upright) and the hatch's glass (42) each one plane across, the roof three strips (its
- *    edges a 10 cm bevel). The windows are cut from the sides: the A pillar 6.5 cm along the windscreen's edge, the
- *    roof's rail 4.5 cm, the B pillar 10 cm wide 0.6 m behind the screen's top, and the C pillar from the rear door
- *    window's slanted edge to the hatch; the glass of the windscreen and of the hatch inside a frame of paint (the
- *    pillars seen from the ends).
- *  - THE ENDS. At the nose the headlamps in the upper corners and round onto the shoulders for 0.27 m, a
- *    grille between them under the bonnet's edge, a wide intake in the bumper with the number plate on it and a dark
- *    lip under it. At the tail the tail lamps the same way round the corners, the plate on the tailgate between them
- *    in a dark surround, and a dark strip along the bumper's foot. The plates are the EU's (euPlate).
- *  - The door mirrors (their glass facing back), and the wheels: ten-sided tyres (a flat at the ground) 0.2 m wide,
- *    each with a silver hub 0.41 m across (a 16-inch rim) in the face of its sidewall.
- * The dark parts: the lower bumpers, the grille and intake and the strip under the windscreen are plastic trim; the
- * tyres, the floor and the wheel wells (the arches' faces, the tunnel over each wheel) are black.
+ *    the windscreen (62 degrees from upright) and the hatch's glass (42) each one plane across; the roof seven stations
+ *    from the windscreen's top to the hatch glass's (the Fiat's curving down into each), each its edge on the side's
+ *    plane, a crown 0.55 m out (a 10 cm bevel over the edge) and its centre. The windows are cut from the sides under
+ *    the roof's rail (4.5 cm, under a smooth line through the stations' edges): the front window behind the A pillar
+ *    (6.5 cm along the windscreen's edge), the middle one (the hatchback's and the Fiat's black B pillar, the van's
+ *    sliding door's window), the rear one to the C pillar's slanted edge, each over a dark seal (1.2 cm deep; the van's
+ *    rear one 5.3 cm, the sliding door's rail); the glass of the windscreen and of the hatch inside a frame of paint
+ *    (the pillars seen from the ends).
+ *  - THE ENDS. At the nose the headlamps in the upper corners and round onto the shoulders for 0.27 m, a grille between
+ *    them under the bonnet's edge, round lamps in the bumper's corners (the hatchback's and the van's fog lamps, the
+ *    Fiat's headlamps), a wide intake in the bumper with the number plate on it and a dark lip under it. At the tail
+ *    the tail lamps the same way round the corners, the plate on the tailgate between them in a dark surround, and a
+ *    dark strip along the bumper's foot. The plates are the EU's (euPlate).
+ *  - The door mirrors (their glass facing back), and the wheels: a tyre round in section (THE WHEELS), each with a
+ *    silver alloy 0.41 m across (a 16-inch rim) in the face of its sidewall, at the model's size.
+ * The dark parts: the lower bumpers, the grille and intake are plastic trim; the tyres, the floor and the wheel wells
+ * (the arches' faces, the tunnel over each wheel) are black.
  */
-export function carGeometry() {
+function drawCar(K: CarSpec, d: Drawer) {
+  d.dropFlat = true;
+  const { L, HW, WR, zF, zR, RA, COWL, FOOT, RAKE, HRAKE } = K;
+  const sill = along(K.sill), rocker = along(K.rocker), crease = along(K.crease), shoulder = along(K.shoulder), bonnet = along(K.bonnet), crown = along(K.crown);
+  const xGH = (y: number) => K.gh[0] - K.gh[1] * (y - COWL[1]);
+  const waist = (z: number) => COWL[1] + ((COWL[0] - z) / (COWL[0] - FOOT[0])) * (FOOT[1] - COWL[1]);
+  const zScreen = (y: number) => COWL[0] - (y - COWL[1]) * RAKE;
+  const zHatch = (y: number) => FOOT[0] + (y - FOOT[1]) * HRAKE;
+  // the ends' faces: z at a point (x, y) of them
+  const leanF = along(K.front.lean), leanB = along(K.back.lean);
+  const zEnd = (end: number, x: number, y: number) =>
+    end > 0 ? L - leanF(y) - K.front.bow * (x / HW) ** 2 : -L + leanB(y) + K.back.bow * (x / HW) ** 2;
+
+  // -- the sections, nose to tail: where each stands, how far an arch lifts its lower edge, how far it is drawn in;
+  // `end` the nose's and the tail's (their points on the ends' faces), `dup` an arch's that stands where the one
+  // before it does
+  type Section = { z: number; lift: number; inset: number; end?: number; dup?: boolean };
+  const arch = (zc: number): Section[] => [
+    { z: zc + RA, lift: 0, inset: 0 },
+    ...Array.from({ length: 7 }, (_, k) => ({ z: zc + RA * Math.cos((k * Math.PI) / 6), lift: WR + RA * Math.sin((k * Math.PI) / 6), inset: 0, dup: k === 0 || k === 6 })),
+    { z: zc - RA, lift: 0, inset: 0 },
+  ];
+  const S: Section[] = [
+    { z: L, lift: 0, inset: K.nose[0][1], end: 1 }, { z: K.nose[1][0], lift: 0, inset: K.nose[1][1] }, { z: K.nose[2][0], lift: 0, inset: K.nose[2][1] },
+    ...arch(zF), { z: COWL[0], lift: 0, inset: 0 },
+    ...K.gaps.flatMap(([a, b]): Section[] => [{ z: a, lift: 0, inset: 0 }, { z: b, lift: 0, inset: 0 }]),
+    ...arch(zR),
+    { z: K.tail[0][0], lift: 0, inset: K.tail[0][1] }, { z: FOOT[0], lift: 0, inset: K.tail[1][1] }, { z: -L, lift: 0, inset: K.tail[2][1], end: -1 },
+  ];
+  const iCowl = 12, iFoot = S.length - 2;
+  if (S.some((s, i) => i > 0 && s.z > S[i - 1].z + 1e-9)) throw new Error('cape life: a car model\'s sections are out of order');
+  /** a section's left half: the lower edge, the rocker's top, the door's crease, the shoulder, the waist, the bonnet's
+   *  crease */
+  const section = ({ z, lift, inset: dx, end }: Section, i: number): V3[] => {
+    const fore = i < iCowl, aft = i > iFoot;
+    const y3 = fore ? bonnet(z) : aft ? K.yDeck : waist(z);
+    const y4 = fore ? y3 + crown(z) : y3;
+    const x3 = fore ? K.gh[0] : xGH(aft ? FOOT[1] : y3);
+    const pts: V3[] = [
+      [K.xLow[0] - dx, Math.max(sill(z), lift), z], [K.xLow[1] - dx, Math.max(rocker(z), lift), z], [K.xLow[2] - dx, Math.max(crease(z), lift), z],
+      [HW - dx, shoulder(z), z], [x3 - dx, y3, z], [(i <= iCowl ? K.xBonnet : K.xDeck) - dx, y4, z],
+    ];
+    if (end) for (const p of pts) p[2] = zEnd(end, p[0], p[1]);
+    return pts;
+  };
+  const rings = S.map(section);
+  const span = (i: number) => ({
+    arch: S[i].lift > 0 || S[i + 1].lift > 0,
+    /** under the glasshouse (the bonnet's crease and the deck are not drawn) */
+    covered: i >= iCowl && i < iFoot,
+    /** ahead of the front arch or behind the rear one */
+    over: i < 3 || i >= iFoot - 2,
+    /** a door's shut line */
+    gap: i === iCowl + 1 || i === iCowl + 3,
+  });
+
+  // ---- the left side (drawn again mirrored for the right)
+  const left = d.count;
+  // the body's sides: the rocker, the door under its crease and over it, the shoulder, the bonnet's edge
+  for (let i = 0; i + 1 < S.length; i++) {
+    const a = rings[i], b = rings[i + 1], s = span(i);
+    const parts = [s.arch ? CAR.black : s.over ? CAR.trim : CAR.paint, s.gap ? CAR.trim : CAR.paint, s.gap ? CAR.trim : CAR.paint, i < 2 ? CAR.head : i >= iFoot - 1 ? CAR.tail : s.gap ? CAR.trim : CAR.paint, CAR.paint];
+    for (let k = 0; k < 5; k++) if (!(k === 4 && s.covered)) d.poly([a[k], b[k], b[k + 1], a[k + 1]], parts[k]);
+  }
+  // the roof's stations: where the windscreen ends, five along the roof, where the rear glass ends; each its edge (on
+  // the side's plane), its crown and its centre (the two ends' on the glass's planes, the others' edge and crown as far
+  // ahead of their centre as the ends' are, in their proportion)
+  const R = K.roof;
+  const onScreen = (x: number, y: number): V3 => [x, y, zScreen(y)], onRear = (x: number, y: number): V3 => [x, y, zHatch(y)];
+  const st0 = { e: onScreen(xGH(R.front[0]), R.front[0]), c: onScreen(R.xc, R.front[1]), m: onScreen(0, R.front[2]) };
+  const st6 = { e: onRear(xGH(R.rear[0]), R.rear[0]), c: onRear(R.xc, R.rear[1]), m: onRear(0, R.rear[2]) };
+  const st = [st0, ...R.mid.map(([z, y], j) => {
+    const t = (j + 1) / (R.mid.length + 1), ye = y - R.drop[1], yc = y - R.drop[0];
+    const oe = (st0.e[2] - st0.m[2]) * (1 - t) + (st6.e[2] - st6.m[2]) * t, oc = (st0.c[2] - st0.m[2]) * (1 - t) + (st6.c[2] - st6.m[2]) * t;
+    return { e: [xGH(ye), ye, z + oe] as V3, c: [R.xc, yc, z + oc] as V3, m: [0, y, z] as V3 };
+  }), st6];
+  // the glasshouse's side: its outline (z, y) through every section's waist (no edge of the body's ends inside one of
+  // its; each a hair under the waist's line, so none lies on a straight edge for the triangulation to leave out), the
+  // windows cut from it
+  const hull: V2[] = [COWL, ...st.map((s): V2 => [s.e[2], s.e[1]]), FOOT];
+  const waistAt: V2[] = S.filter((s, i) => i > iCowl && i < iFoot && !s.dup).map((s): V2 => [s.z, waist(s.z) - 2e-5]).reverse();
+  // the windows: under the rail (under a smooth line through the stations' edges), over the waist, between the cuts;
+  // the front one behind the A pillar, the rear one ahead of the C pillar
+  const roofLine = smoothThrough(hull.slice(1, -1));
+  const rail = (z: number) => roofLine.y(z) - K.win.rail * Math.hypot(1, roofLine.dy(z));
+  const aDz = COWL[0] - st0.e[2], aDy = st0.e[1] - COWL[1];
+  const yA = (z: number) => COWL[1] + ((COWL[0] - z) * aDy) / aDz - (K.win.a * Math.hypot(aDz, aDy)) / aDz;
+  const [c0, c1] = K.win.c, w0 = waist(c0);
+  const yC = (z: number) => w0 + (z - c0) / c1;
+  // (each window's foot a dark seal over the waist: the van's rear one the sliding door's rail)
+  const seal = (z: number) => waist(z) + 0.002, low = (z: number, w: number) => waist(z) + K.win.sill[w];
+  /** where f (rising toward one end of [a, b], falling toward the other) is nought */
+  const root = (f: (z: number) => number, a: number, b: number) => {
+    let fa = f(a);
+    for (let k = 0; k < 50; k++) {
+      const m = (a + b) / 2, fm = f(m);
+      if (fm > 0 === fa > 0) { a = m; fa = fm; } else b = m;
+    }
+    return (a + b) / 2;
+  };
+  const [f0, f1, m0, m1, r0] = K.win.cuts;
+  const zA = root((z) => yA(z) - rail(z), f1, f0), zC = root((z) => yC(z) - rail(z), c0, r0);
+  const zCw = root((z) => yC(z) - low(z, 2), c0 - 1, r0), zCs = root((z) => yC(z) - seal(z), c0 - 1, r0);
+  const under = (za: number, zb: number, n: number) => Array.from({ length: n }, (_, j): V2 => { const z = za + ((zb - za) * (j + 1)) / (n + 1); return [z, rail(z)]; });
+  const frontWin: V2[] = [[f0, low(f0, 0)], [f0, yA(f0)], [zA, rail(zA)], ...under(zA, f1, 3), [f1, rail(f1)], [f1, low(f1, 0)]];
+  const midWin: V2[] = [[m0, low(m0, 1)], [m0, rail(m0)], ...under(m0, m1, 2), [m1, rail(m1)], [m1, low(m1, 1)]];
+  const rearWin: V2[] = [[r0, low(r0, 2)], [r0, rail(r0)], ...under(r0, zC, 2), [zC, rail(zC)], [zCw, low(zCw, 2)]];
+  const wins = [frontWin, midWin, rearWin], ends = [[f0, f1], [m0, m1], [r0, zCs]];
+  const holes = wins.map((w, i): V2[] => [[ends[i][0], seal(ends[i][0])], ...w.slice(1, -1), [ends[i][1], seal(ends[i][1])]]);
+  const side = (p: V2): V3 => [xGH(p[1]), p[1], p[0]];
+  d.planar(side, [1, 0, 0], [...hull, ...waistAt], holes, CAR.paint);
+  wins.forEach((w, i) => {
+    d.planar(side, [1, 0, 0], w, [], CAR.glass);
+    d.planar(side, [1, 0, 0], [holes[i][0], w[0], w[w.length - 1], holes[i][holes[i].length - 1]], [], CAR.trim);
+  });
+  // the roof: its edge's bevel up to the crown, the crown to the centre
+  for (let i = 0; i + 1 < st.length; i++) {
+    d.face([st[i].e, st[i + 1].e, st[i + 1].c, st[i].c], CAR.paint, [0.3, 1, 0]);
+    d.face([st[i].c, st[i + 1].c, st[i + 1].m, st[i].m], CAR.paint, [0, 1, 0]);
+  }
+  // the door mirror, on the door at the window's front corner: tapering forward, its glass facing back
+  {
+    const [zb, y0, s] = K.mirror, xi = xGH(y0 + 0.12 * s) - 0.02, zf = zb + 0.14 * s;
+    const back: V3[] = [[xi, y0, zb], [xi + 0.232 * s, y0 + 0.01 * s, zb], [xi + 0.232 * s, y0 + 0.115 * s, zb], [xi, y0 + 0.12 * s, zb]];
+    const fore: V3[] = [[xi, y0 + 0.01 * s, zf], [xi + 0.162 * s, y0 + 0.02 * s, zf], [xi + 0.162 * s, y0 + 0.095 * s, zf], [xi, y0 + 0.1 * s, zf]];
+    const c = [...back, ...fore].reduce((m, p) => [m[0] + p[0] / 8, m[1] + p[1] / 8, m[2] + p[2] / 8], [0, 0, 0]);
+    d.face(back, CAR.glass, [0, 0, -1]);
+    d.face(fore, CAR.paint, [0, 0, 1]);
+    for (let k = 0; k < 4; k++) {
+      const q = [back[k], back[(k + 1) % 4], fore[(k + 1) % 4], fore[k]];
+      const m = q.reduce((t, p) => [t[0] + p[0] / 4, t[1] + p[1] / 4, t[2] + p[2] / 4], [0, 0, 0]);
+      d.face(q, CAR.paint, [m[0] - c[0], m[1] - c[1], m[2] - c[2]]);
+    }
+  }
+  // THE WHEELS (November 7, M7: Jack, "the cars could look a little bit better"): a tyre round in section, turned 20
+  // ways (its tread, its shoulders and its sidewall bulging a centimetre past the rim), a 16-inch alloy (its lip, a
+  // dark dish behind five spokes, a centre cap), so a wheel reads as a wheel and not as a disc; at the model's size
+  {
+    const s = WR / 0.31, XO = HW - 0.05, XI = XO - 0.2 * s, NW = 20, RIM = 0.203 * s;
+    for (const zc of [zF, zR]) {
+      d.revolve(WR, zc, [[WR - 0.02 * s, XI + 0.005 * s], [WR, XI + 0.04 * s], [WR, XO - 0.045 * s], [WR - 0.008 * s, XO - 0.012 * s], [WR - 0.03 * s, XO + 0.003 * s],
+        [0.255 * s, XO + 0.009 * s], [RIM + 0.004 * s, XO - 0.002 * s]], NW, CAR.black);
+      // the rim's lip and its barrel going in, the dish behind the spokes
+      d.revolve(WR, zc, [[RIM + 0.004 * s, XO - 0.002 * s], [RIM - 0.01 * s, XO + 0.001 * s], [RIM - 0.02 * s, XO - 0.04 * s]], NW, CAR.hub);
+      d.revolve(WR, zc, [[RIM - 0.02 * s, XO - 0.04 * s], [0.05 * s, XO - 0.075 * s]], NW, CAR.black);
+      // (the dish closed behind the cap: until now one saw through it to the tyre's back)
+      d.face(Array.from({ length: 5 }, (_, k): V3 => [XO - 0.075 * s, WR + 0.06 * s * Math.sin((k / 5) * Math.PI * 2), zc + 0.06 * s * Math.cos((k / 5) * Math.PI * 2)]), CAR.black, [1, 0, 0]);
+      // the spokes: five, each a little flat-topped blade from the hub to the lip, its sides dropping to the dish
+      for (let k = 0; k < 5; k++) {
+        const a = (k / 5) * Math.PI * 2 + 0.3;
+        const ca = Math.cos(a), sa = Math.sin(a), ta = -sa, tb = ca;   // along the spoke (z, y) and across it
+        const pt = (r: number, w: number, x: number): V3 => [x, WR + r * sa + w * tb, zc + r * ca + w * ta];
+        const r0w = 0.05 * s, r1w = RIM - 0.012 * s, w0 = 0.028 * s, w1 = 0.017 * s, xh = XO - 0.012 * s, xr = XO - 0.008 * s, xd = XO - 0.055 * s, dw = 0.006 * s;
+        d.face([pt(r0w, -w0, xh), pt(r1w, -w1, xr), pt(r1w, w1, xr), pt(r0w, w0, xh)], CAR.hub, [1, 0, 0]);
+        d.face([pt(r0w, -w0, xh), pt(r1w, -w1, xr), pt(r1w, -w1 - dw, xd), pt(r0w, -w0 - dw, xd)], CAR.hub, [0, -tb, -ta]);
+        d.face([pt(r0w, w0, xh), pt(r1w, w1, xr), pt(r1w, w1 + dw, xd), pt(r0w, w0 + dw, xd)], CAR.hub, [0, tb, ta]);
+      }
+      // the centre cap
+      d.revolve(WR, zc, [[0.056 * s, XO - 0.014 * s], [0.0, XO - 0.004 * s]], 10, CAR.hub);
+      // the tyre's back, closed (dark)
+      const rb = WR - 0.02 * s;
+      d.face(Array.from({ length: NW }, (_, k) => [XI + 0.005 * s, WR + rb * Math.sin((k / NW) * Math.PI * 2), zc + rb * Math.cos((k / NW) * Math.PI * 2)] as V3), CAR.black, [-1, 0, 0]);
+    }
+  }
+  d.mirror(left);
+
+  // ---- across: the bonnet and the tailgate's top, the floor (and the tunnels over the wheels)
+  const M = (p: V3): V3 => [-p[0], p[1], p[2]];
+  for (let i = 0; i + 1 < S.length; i++) {
+    const a = rings[i], b = rings[i + 1];
+    if (!span(i).covered) d.poly([a[5], b[5], M(b[5]), M(a[5])], CAR.paint);
+    d.poly([M(a[0]), M(b[0]), b[0], a[0]], CAR.black);
+  }
+  // the windscreen and the rear glass, each in a frame of paint (its top arched as the roof's crown is)
+  const plane = (y0: number, z0: number, dz: number) => {
+    const n = Math.hypot(1, dz);
+    return { at: (p: V2): V3 => [p[0], y0 + p[1] / n, z0 + (p[1] * dz) / n], s: (y: number) => (y - y0) * n };
+  };
+  const glassIn = (w: ReturnType<typeof plane>, s: typeof st0, ring: V3[], out: V3, by: number[]) => {
+    const x0 = ring[4][0];
+    const frame: V2[] = [[x0, 0], [s.e[0], w.s(s.e[1])], [s.c[0], w.s(s.c[1])], [0, w.s(s.m[1])], [-s.c[0], w.s(s.c[1])], [-s.e[0], w.s(s.e[1])], [-x0, 0]];
+    const pane = inset(frame, by);
+    d.planar(w.at, out, [...frame, [-ring[5][0], 0], [ring[5][0], 0]], [pane], CAR.paint);
+    d.planar(w.at, out, pane, [], CAR.glass);
+  };
+  const by = ([a, t, f]: V3) => [a, t, t, t, t, a, f];
+  glassIn(plane(COWL[1], COWL[0], -RAKE), st0, rings[iCowl], [0, 1, 1], by(K.frames[0]));
+  glassIn(plane(FOOT[1], FOOT[0], HRAKE), st6, rings[iFoot], [0, 1, -1], by(K.frames[1]));
+
+  // ---- the ends, in their own planes (x, y), each point drawn back to the end's face
+  const P = (p: V3): V2 => [p[0], p[1]], Q = (p: V3): V2 => [-p[0], p[1]];
+  {
+    // the nose: the lip, the bumper round the intake and the round lamps, the intake with the plate on it, the lamps
+    // and the grille
+    const f = rings[0], end = (p: V2): V3 => [p[0], p[1], zEnd(1, p[0], p[1])], out: V3 = [0, 0, 1], F = K.front;
+    const ib: V2 = [F.ib, f[1][1]], it = F.it, lb = F.lb;
+    const plate = euPlate(F.plate, -1);
+    const [lx, ly, lr, dome] = F.lamp;
+    const lamp = (sx: number) => Array.from({ length: 10 }, (_, k): V2 => [sx * lx + lr * Math.cos((k / 10) * Math.PI * 2), ly + lr * Math.sin((k / 10) * Math.PI * 2)]);
+    d.planar(end, out, [P(f[0]), P(f[1]), ib, [-ib[0], ib[1]], Q(f[1]), Q(f[0])], [], CAR.trim);
+    d.planar(end, out, [P(f[1]), P(f[2]), P(f[3]), lb, [-lb[0], lb[1]], Q(f[3]), Q(f[2]), Q(f[1]), [-ib[0], ib[1]], [-it[0], it[1]], it, ib], [lamp(1), lamp(-1)], CAR.paint);
+    d.planar(end, out, [ib, it, [-it[0], it[1]], [-ib[0], ib[1]]], [plate.hole], CAR.trim);
+    d.planar(end, out, plate.white, [], CAR.plate);
+    d.planar(end, out, plate.euro, [], CAR.euro);
+    d.planar(end, out, [P(f[3]), P(f[4]), P(f[5]), lb], [], CAR.head);
+    d.planar(end, out, [Q(f[3]), [-lb[0], lb[1]], Q(f[5]), Q(f[4])], [], CAR.head);
+    d.planar(end, out, [lb, P(f[5]), Q(f[5]), [-lb[0], lb[1]]], [], CAR.trim);
+    // the round lamps' glass, domed from its rim
+    for (const sx of [1, -1]) {
+      const rim = lamp(sx).map(end), c = end([sx * lx, ly]);
+      c[2] += dome;
+      for (let k = 0; k < 10; k++) d.face([c, rim[k], rim[(k + 1) % 10]], CAR.head, out);
+    }
+  }
+  {
+    // the tail: the bumper's dark foot, the bumper and the tailgate with the plate, the lamps and the panel between
+    const r = rings[rings.length - 1], end = (p: V2): V3 => [p[0], p[1], zEnd(-1, p[0], p[1])], out: V3 = [0, 0, -1];
+    const lb = K.back.lb;
+    const plate = euPlate(K.back.plate, 1);
+    d.planar(end, out, [P(r[0]), P(r[1]), Q(r[1]), Q(r[0])], [], CAR.trim);
+    d.planar(end, out, [P(r[1]), P(r[2]), P(r[3]), lb, [-lb[0], lb[1]], Q(r[3]), Q(r[2]), Q(r[1])], [plate.frame], CAR.paint);
+    d.planar(end, out, plate.frame, [plate.hole], CAR.trim);
+    d.planar(end, out, plate.white, [], CAR.plate);
+    d.planar(end, out, plate.euro, [], CAR.euro);
+    d.planar(end, out, [P(r[3]), P(r[4]), P(r[5]), lb], [], CAR.tail);
+    d.planar(end, out, [Q(r[3]), [-lb[0], lb[1]], Q(r[5]), Q(r[4])], [], CAR.tail);
+    d.planar(end, out, [lb, P(r[5]), Q(r[5]), [-lb[0], lb[1]]], [], CAR.paint);
+  }
+  // (the new look: the body's panels smooth where they meet at less than 32 degrees, its creases and edges sharp)
+  // (site-tka9, the proxy of November 7: the blue car's doors smeared from blue to white. The shoulder under the windows
+  // was smoothed into the door below it, so each long door triangle ran from the door's normal at its foot to one
+  // half-way to the sky at the beltline, and took the sky's white along it; and the bonnet and the hatch stayed in hard
+  // facets. Now the sides are smoothed only across a few degrees (the doors flat, the shoulder a crisp line of light),
+  // what looks up across 40 (the bonnet, roof and hatch round over), each part with its own faces. ?carsmooth=32 as
+  // 1c3173a8; lab ?carsmooth=<sides>,<tops>)
+  if (CAR_SMOOTH[0] === 32 && CAR_SMOOTH.length === 1) d.smooth([CAR.paint, CAR.glass, CAR.head, CAR.tail, CAR.trim], 32);
+  else if (K.smooth && !search?.has('carsmooth')) d.smooth([CAR.paint, CAR.glass, CAR.head, CAR.tail, CAR.trim], K.smooth[0], true, K.smooth[1]);
+  else d.smooth([CAR.paint, CAR.glass, CAR.head, CAR.tail, CAR.trim], CAR_SMOOTH[0], true, CAR_SMOOTH[1] ?? CAR_SMOOTH[0]);
+}
+
+/** A car of the fleet (THE MODELS, THE CAR): the hatchback, the city car or the camper van, every one with the
+ *  hatchback's triangles in its order and parts; `old`: the hatchback as until November 7 (?carlook=old, life.ts) */
+export function carGeometry(old = false, model: CarModel = 'hatch') {
+  if (old || SHAPE_OLD) return carGeometryBefore(old, model);
+  if (!hatchTape || model === 'hatch') {
+    const h = new Drawer();
+    h.tape = { keep: [], tri: [], n: [] };
+    drawCar(CAR_SPEC.hatch, h);
+    hatchTape = h.tape;
+    if (model === 'hatch') return h.geometry(false);
+  }
+  const d = new Drawer();
+  d.tape = hatchTape;
+  d.replay = true;
+  drawCar(CAR_SPEC[model], d);
+  return d.geometry(false);
+}
+
+const CAR_MODELS_BEFORE: Record<CarModel, { length: number; width: number; height: number; wheelR: number; wheelbase: number; zF: number }> = {
+  hatch: { length: 4.07, width: 1.78, height: 1.45, wheelR: 0.31, wheelbase: 2.56, zF: 1.255 },
+  city: { length: 3.57, width: 1.63, height: 1.49, wheelR: 0.29, wheelbase: 2.3, zF: 1.15 },
+  van: { length: 4.9, width: 1.9, height: 1.99, wheelR: 0.33, wheelbase: 3.0, zF: 1.5 },
+};
+/** (?carshape=old) each model's warp of the hatchback: (base z -> z) and (base y -> y) knots, the sides' uprighting over
+ *  the waist (share of the base's tumblehome taken out), the tail's lean taken out (metres back per metre up over the
+ *  waist), the nose drawn down, the cab drawn forward (metres) */
+const WARP_BEFORE: Record<Exclude<CarModel, 'hatch'>, { y: V2[]; upright: number; tail: number; nose: number; noseFrom: number; cab: number }> = {
+  city: { y: [[0, 0], [0.75, 0.7275], [1.0, 1.0075], [1.45, 1.4935], [1.6, 1.64]], upright: 0.2, tail: 0.32, nose: 0.06, noseFrom: 1.6, cab: 0.16 },
+  van: { y: [[0, 0], [0.7, 0.745], [1.0, 1.12], [1.45, 1.99], [1.6, 2.15]], upright: 0.72, tail: 0.5, nose: -0.3, noseFrom: 0.8, cab: 0.5 },
+};
+
+/**
+ * (The cars as the morning of November 7, 6776c635: ?carshape=old, and the hatchback under ?carlook=old. The hatchback
+ * drawn at its own numbers, its roof three stations, no round lamps, no shut lines, its B pillar paint; the city car
+ * and the van its body warped.) A model's body from the hatchback's (THE MODELS): every corner moved by the model's warp, the wheels (the given
+ * triangle ranges) carried whole to their axles' new places and scaled to the model's wheel, the flat faces' normals
+ * taken again from where their corners now are (the smoothing after takes the panels' own).
+ */
+function warpCarBefore(d: Drawer, model: Exclude<CarModel, 'hatch'>, base: { zF: number; zR: number; WR: number; wheels: [number, number][] }) {
+  const M = CAR_MODELS_BEFORE[model], W = WARP_BEFORE[model], H = CAR_MODELS_BEFORE.hatch;
+  const sw = M.wheelR / base.WR, sx = M.width / H.width;
+  const zF1 = M.zF, zR1 = M.zF - M.wheelbase, L0 = H.length / 2;
+  const front = M.length / 2 - zF1, rear = M.length / 2 + zR1; // the overhangs
+  // lengthwise: the wheel's own scale over each arch (0.42 m either side of the axle), straight between
+  const R = 0.42;
+  const zk: V2[] = [
+    [-L0, zR1 - rear], [base.zR - R, zR1 - R * sw], [base.zR + R, zR1 + R * sw],
+    [base.zF - R, zF1 - R * sw], [base.zF + R, zF1 + R * sw], [L0, zF1 + front],
+  ];
+  const zmap = along(zk), ymap = along(W.y);
+  const waistY = 0.955;
+  const isWheel = new Uint8Array(d.count);
+  for (const [a, b] of base.wheels) for (let t = a; t < b; t++) isWheel[t] = 1;
+  const P = d.pos;
+  for (let t = 0; t < d.count; t++) for (let k = 0; k < 3; k++) {
+    const i = t * 9 + k * 3, x = P[i], y = P[i + 1], z = P[i + 2];
+    if (isWheel[t]) {
+      // carried whole: about its axle, at the wheel's scale, standing on the ground; its outer face where the body's is
+      const zc = z > 0 ? base.zF : base.zR, zc1 = z > 0 ? zF1 : zR1;
+      const xo = Math.sign(x) * (H.width / 2 - 0.05);
+      P[i] = xo * sx + (x - xo) * sw; P[i + 1] = y * sw; P[i + 2] = zc1 + (z - zc) * sw;
+      continue;
+    }
+    const over = Math.max(0, y - waistY);
+    // the sides upright over the waist (a van's are near vertical), the tail leaned up, the nose drawn down a little
+    const xu = x * sx * (1 + W.upright * 0.382 * over / Math.max(0.3, Math.abs(x) || 0.3));
+    const tailK = Math.min(1, Math.max(0, (-z - 1.2) / 0.5)), noseK = Math.min(1, Math.max(0, (z - W.noseFrom) / (L0 - W.noseFrom)));
+    P[i] = xu;
+    P[i + 1] = ymap(y) - noseK * W.nose * Math.max(0, y - 0.5);
+    // (the cab drawn forward over the front wheels: the windscreen's foot and all above the bonnet's line, less toward
+    // the tail; the bonnet short and steep, as a van's and a Fiat 500's)
+    const cabK = W.cab * Math.min(1, Math.max(0, (y - 0.72) / 0.26)) * Math.min(1, Math.max(0, (z + 2.0) / 2.2));
+    P[i + 2] = zmap(z) - tailK * W.tail * over + cabK;
+  }
+  // the flat faces' normals again (the wheels keep their own: they only moved and scaled)
+  for (let t = 0; t < d.count; t++) {
+    if (isWheel[t]) continue;
+    const i = t * 9;
+    const u = [P[i + 3] - P[i], P[i + 4] - P[i + 1], P[i + 5] - P[i + 2]], v = [P[i + 6] - P[i], P[i + 7] - P[i + 1], P[i + 8] - P[i + 2]];
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const m = Math.hypot(n[0], n[1], n[2]) || 1;
+    for (let k = 0; k < 3; k++) { d.nrm[i + k * 3] = n[0] / m; d.nrm[i + k * 3 + 1] = n[1] / m; d.nrm[i + k * 3 + 2] = n[2] / m; }
+  }
+}
+
+function carGeometryBefore(old = false, model: CarModel = 'hatch') {
   const d = new Drawer();
   d.dropFlat = true;
   const L = CAR_SIZE.length / 2, HW = CAR_SIZE.width / 2, WR = CAR_SIZE.wheelR;
+  /** the wheels' triangles (the left's; the mirror's follow from mirrorAt), drawn round at the model's size */
+  let wheel0 = 0, wheel1 = 0;
   /** the axles (the front overhang 0.78 m, the rear 0.73) and the arches' radius */
   const zF = 1.255, zR = zF - CAR_SIZE.wheelbase, RA = 0.37;
   // the body's lines along it (z, metres up)
@@ -251,7 +874,7 @@ export function carGeometry() {
       CAR.paint,
       CAR.paint,
       s.zm > 1.76 ? CAR.head : s.zm < -1.8 ? CAR.tail : CAR.paint,
-      s.cowl ? CAR.trim : CAR.paint,
+      s.cowl && old ? CAR.trim : CAR.paint,
     ];
     for (let k = 0; k < 5; k++) if (!(k === 4 && s.covered)) d.poly([a[k], b[k], b[k + 1], a[k + 1]], parts[k]);
   }
@@ -286,8 +909,8 @@ export function carGeometry() {
       d.face(q, CAR.paint, [m[0] - c[0], m[1] - c[1], m[2] - c[2]]);
     }
   }
-  // the wheels: ten-sided (a flat on the ground), the tyre's tread and its sidewall round the hub
-  {
+  // the wheels: ten-sided (a flat on the ground), the tyre's tread and its sidewall round the hub (?carlook=old)
+  if (old) {
     const N = 10, RV = WR / Math.cos(Math.PI / N), RIM = 0.205, XO = HW - 0.05, XI = XO - 0.2;
     for (const zc of [zF, zR]) {
       const at = (r: number, k: number, x: number): V3 => {
@@ -302,14 +925,44 @@ export function carGeometry() {
       d.face(Array.from({ length: N }, (_, k) => at(RIM, k, XO)), CAR.hub, [1, 0, 0]);
       d.face(Array.from({ length: N }, (_, k) => at(RV, k, XI)), CAR.black, [-1, 0, 0]);
     }
+  } else {
+    // THE WHEELS (November 7, M7: Jack, "the cars could look a little bit better"): a tyre round in section, turned 20
+    // ways (its tread, its shoulders and its sidewall bulging a centimetre past the rim), a 16-inch alloy (its lip, a
+    // dark dish behind five spokes, a centre cap), so a wheel reads as a wheel and not as a disc
+    const XO = HW - 0.05, XI = XO - 0.2, NW = 20, RIM = 0.203;
+    wheel0 = d.count;
+    for (const zc of [zF, zR]) {
+      d.revolve(WR, zc, [[WR - 0.02, XI + 0.005], [WR, XI + 0.04], [WR, XO - 0.045], [WR - 0.008, XO - 0.012], [WR - 0.03, XO + 0.003],
+        [0.255, XO + 0.009], [RIM + 0.004, XO - 0.002]], NW, CAR.black);
+      // the rim's lip and its barrel going in, the dish behind the spokes
+      d.revolve(WR, zc, [[RIM + 0.004, XO - 0.002], [RIM - 0.01, XO + 0.001], [RIM - 0.02, XO - 0.04]], NW, CAR.hub);
+      d.revolve(WR, zc, [[RIM - 0.02, XO - 0.04], [0.05, XO - 0.075]], NW, CAR.black);
+      // the spokes: five, each a little flat-topped blade from the hub to the lip, its sides dropping to the dish
+      for (let k = 0; k < 5; k++) {
+        const a = (k / 5) * Math.PI * 2 + 0.3;
+        const ca = Math.cos(a), sa = Math.sin(a), ta = -sa, tb = ca;   // along the spoke (z, y) and across it
+        const pt = (r: number, w: number, x: number): V3 => [x, WR + r * sa + w * tb, zc + r * ca + w * ta];
+        const r0 = 0.05, r1 = RIM - 0.012, w0 = 0.028, w1 = 0.017, xh = XO - 0.012, xr = XO - 0.008, xd = XO - 0.055;
+        const top = [pt(r0, -w0, xh), pt(r1, -w1, xr), pt(r1, w1, xr), pt(r0, w0, xh)];
+        d.face(top, CAR.hub, [1, 0, 0]);
+        d.face([pt(r0, -w0, xh), pt(r1, -w1, xr), pt(r1, -w1 - 0.006, xd), pt(r0, -w0 - 0.006, xd)], CAR.hub, [0, -tb, -ta]);
+        d.face([pt(r0, w0, xh), pt(r1, w1, xr), pt(r1, w1 + 0.006, xd), pt(r0, w0 + 0.006, xd)], CAR.hub, [0, tb, ta]);
+      }
+      // the centre cap
+      d.revolve(WR, zc, [[0.056, XO - 0.014], [0.0, XO - 0.004]], 10, CAR.hub);
+      // the tyre's back, closed (dark)
+      d.face(Array.from({ length: NW }, (_, k) => [XI + 0.005, WR + (WR - 0.02) * Math.sin((k / NW) * Math.PI * 2), zc + (WR - 0.02) * Math.cos((k / NW) * Math.PI * 2)] as V3), CAR.black, [-1, 0, 0]);
+    }
+    wheel1 = d.count;
   }
+  const mirrorAt = d.count;
   d.mirror(left);
 
   // ---- across: the bonnet and the tailgate's top, the floor (and the tunnels over the wheels)
   const M = (p: V3): V3 => [-p[0], p[1], p[2]];
   for (let i = 0; i + 1 < S.length; i++) {
     const a = rings[i], b = rings[i + 1], s = span(i);
-    if (!s.covered) d.poly([a[5], b[5], M(b[5]), M(a[5])], s.cowl ? CAR.trim : CAR.paint);
+    if (!s.covered) d.poly([a[5], b[5], M(b[5]), M(a[5])], s.cowl && old ? CAR.trim : CAR.paint);
     d.poly([M(a[0]), M(b[0]), b[0], a[0]], CAR.black);
   }
   // the windscreen and the hatch's glass, each in a frame of paint; the roof's crown
@@ -364,8 +1017,19 @@ export function carGeometry() {
     d.planar(end, out, [Q(r[3]), [-lb[0], lb[1]], Q(r[5]), Q(r[4])], [], CAR.tail);
     d.planar(end, out, [lb, P(r[5]), Q(r[5]), [-lb[0], lb[1]]], [], CAR.paint);
   }
-  // (inside its outline: seen from above the body covers it, from the side it is the dark under the car)
-  d.pad(HW - 0.06, L - 0.1, 0.025, CAR.shade);
+  // (inside its outline: seen from above the body covers it, from the side it is the dark under the car; since
+  // November 7 a soft shade of its own, life.ts THE CARS' SHADE, under the new look)
+  if (old) d.pad(HW - 0.06, L - 0.1, 0.025, CAR.shade);
+  if (!old && model !== 'hatch') warpCarBefore(d, model, { zF, zR, WR, wheels: [[wheel0, wheel1], [mirrorAt + wheel0 - left, mirrorAt + wheel1 - left]] });
+  // (the new look: the body's panels smooth where they meet at less than 32 degrees, its creases and edges sharp)
+  // (site-tka9, the proxy of November 7: the blue car's doors smeared from blue to white. The shoulder under the windows
+  // was smoothed into the door below it, so each long door triangle ran from the door's normal at its foot to one
+  // half-way to the sky at the beltline, and took the sky's white along it; and the bonnet and the hatch stayed in hard
+  // facets. Now the sides are smoothed only across a few degrees (the doors flat, the shoulder a crisp line of light),
+  // what looks up across 40 (the bonnet, roof and hatch round over), each part with its own faces. ?carsmooth=32 as
+  // 1c3173a8; lab ?carsmooth=<sides>,<tops>)
+  else if (CAR_SMOOTH[0] === 32 && CAR_SMOOTH.length === 1) d.smooth([CAR.paint, CAR.glass, CAR.head, CAR.tail, CAR.trim], 32);
+  else d.smooth([CAR.paint, CAR.glass, CAR.head, CAR.tail, CAR.trim], CAR_SMOOTH[0], true, CAR_SMOOTH[1] ?? CAR_SMOOTH[0]);
   return d.geometry(false);
 }
 

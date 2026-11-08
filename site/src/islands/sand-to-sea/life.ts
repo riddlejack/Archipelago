@@ -96,6 +96,32 @@
 // and the strollers dissolve between 0.4 and 0.5, where the trails' zipping heads take over (descent-seam.ts, THE
 // ZIPPING CARS). The flight back plays it backwards.
 //
+// THE LEAVING (November 7, M8; Jack: "by the time that happens, we're speeding up the time so that it's later at
+// night, and all the cars parked on the road had vanished at that point, as you can see in the photo ... So we need to
+// have those cars drive off"). His photograph has no car parked. In the descent the parked cars leave one by one, from
+// 0.03 to 0.40 of it: each starts its engine (its lamps on, the brake lamps lit), pulls out onto the lane going down
+// (one facing up turns round where it stood in three moves, or drives up to the road's end and turns there as the
+// traffic does, or first backs up a metre and a half for room), and drives down the road and out over the land cut. Its
+// own clock speeds up as the time-lapse does (12 times as fast as it pulls out, about 160 two seconds on), so each
+// pull-out reads and then the car zips off; the last is off the island by 0.75, before the night's dark closes. The
+// order is a shuffle, each car started at the first moment its outline, while it is slow enough to be seen as a car,
+// crosses no other's, leaving or parked (so a car boxed in by the one in front waits for it to go): worked out at the
+// build, about 20 ms. Everything is a function of the descent's progress, so a held descent shows the same cars and
+// the flight back parks them again. Their shadows go with them (the descent draws the maps every frame).
+// `?carsleave=old`: they stay through the descent, as until November 7. __capeLife.leaveAt(p) holds it at a progress
+// from anywhere (null: the descent's own); info().leaving has the starts.
+//
+// THE TRAIL CAR (November 7, Jack's review of the leaving: "it'd be great if we could redo the lighting animation so
+// that it's a car driving down, obviously sped up, which creates the illumination on the trail ... all the cars were
+// gone, except for one or two that were at the top of the lighthouse, and then the one car basically drove down"). The
+// two cars deepest in the car park stay (his photograph's white cars by the house); the highest of the rest whose way
+// out is clear of them is the trail car; every other parked car leaves as above, earlier (starts from 0.03 to 0.38,
+// all over the land cut by 0.49). At 0.49 the trail car's lamps come on (its brake lamps lit as it starts), it pulls
+// out on its own clock (ten times as fast) and then speeds up by the 2.5th power of the time since, over the cut at
+// 0.78, so the whole trail holds before the dark closes. Its lamps draw the long exposure (descent-seam.ts: its lane lit from where it came into it down to it), and
+// where it stood its red flare stays, as the exposure kept its brake lamps (the red bloom by the house in 20250406-013).
+// `?trail=old`: none of this (every car leaves by 0.72, the trails as before). info().leaving.trail has its numbers.
+//
 // THE HAND-OVER. The intro film was recorded without any of this. At its hand-over (page/intro.ts: the rig unlocked)
 // all of it dissolves in over 0.9 s, on top of the film's own 0.5 s cross-fade, and the cyclist starts. On an island
 // opened without the film (the lab, another island's arrow) it is there from the first frame.
@@ -105,7 +131,8 @@
 // written in the frame hook only while a sound listens; an item is on while it is on the island, shown and not
 // dissolved by the descent.
 //
-// Switches: ?traffic=off (the cars, parked and moving, and the cyclist), ?people=off, or ?touches=off; ?cars=<n> moving
+// Switches: ?traffic=off (the cars, parked and moving, and the cyclist), ?carsleave=old (the parked cars stay through
+// the descent), ?people=off, or ?touches=off; ?cars=<n> moving
 // cars (0 to 8); ?cyclist=<s> starts the cyclist that many seconds into his ride (?ridestop=old his stop as it was
 // until November 6, creeping the last half metre on his planted foot), ?lifeAt=<s> puts the life's own clock
 // (the cars and the strollers) s ahead of the island's (for looking; ?t= holds both); ?carcoat=<k> scales the cars'
@@ -119,7 +146,7 @@
 import * as THREE from 'three/webgpu';
 import {
   abs, asin, attribute, bool, cameraPosition, clamp, cos, cross, dot, float, floor, fract, int, ivec2, length, max,
-  min, mix, normalize, normalLocal, normalView, positionLocal, positionViewDirection, positionWorld, pow,
+  min, mix, normalize, normalLocal, normalView, normalWorld, positionLocal, positionViewDirection, positionWorld, pow,
   reflectVector, screenCoordinate, select, sin, smoothstep, sqrt, textureLoad, uniform, uniformArray, uv, vec2, vec3,
 } from 'three/tsl';
 import type { IslandContext } from '../types';
@@ -127,8 +154,9 @@ import { floorShedOn } from '../governor';
 import { touchOn } from '../touches/switch';
 import { dropSource, listening, soundSource } from '../touches/sources';
 import { capeDaylight } from './cape-ground';
+import { SECONDS as DESCENT_SECONDS } from './descent-seam';
 import type { RoadDoc } from './road';
-import { BIKE_RIG, CAR, CAR_SIZE, bikeGeometry, carGeometry } from './life-models';
+import { BIKE_RIG, CAR, CAR_SIZE, bikeGeometry, carGeometry, type CarModel } from './life-models';
 import { RIDER_FRAMES, RIDER_STOP as STOPPED, loadRider, type RiderLook } from './life-rider';
 import { KNEE_BEND, LEVELS, STEP, dressFolk, rigOf, standingLevel, strollingLevel, trianglesOf, type Placed, type Rig } from './life-people';
 import { loadPeople } from '../holy-cities/people';
@@ -163,6 +191,9 @@ export interface CapeLife {
   info: () => Record<string, unknown>;
   /** the hand-over's dissolve, 0 to 1 (for the island's other new life: the extra gulls) */
   fade: { value: number };
+  /** THE TRAIL CAR at a descent's progress (null: none, `?trail=old`): its station now, the station where it came
+   *  into its lane (its lamps' streak runs from there down to it), whether it has set off */
+  trail: { at: (p: number) => { s: number; laneS: number; going: boolean } } | null;
 }
 
 // ---- the numbers
@@ -190,6 +221,22 @@ const SIM_DT = 0.1;
 const LAPSE_S = 240, DESCENT_LAPSE = [0.18, 0.5] as const, DESCENT_GONE = [0.4, 0.5] as const;
 /** the hand-over's dissolve, ms */
 const FADE_MS = 900;
+/** THE LEAVING (M8, Jack's review of November 7): the parked cars' drive-off in the descent. The cars start one by one
+ *  between these two progresses, all on one clock (leaveClock): LEAVE_R0 times as fast as life through the departures,
+ *  then faster by the cube of the time since, so each pull-out reads and then they all zip off down the road with the
+ *  time-lapse, keeping their order and gaps, and are over the land cut by 0.72, before the night's dark closes. Their
+ *  starts are worked out in the life's seconds so that no car's outline crosses another's, leaving or parked. */
+const LEAVE_P = [0.03, 0.46] as const, LEAVE_R0 = 16;
+/** THE TRAIL CAR (Jack's review of November 7: "a car driving down, obviously sped up, which creates the illumination
+ *  on the trail"): the parked cars but three leave earlier, starting from LEAVE_P_TRAIL[0] to [1] and all over the cut
+ *  by LEAVE_OFF_TRAIL; then the one car pulls out of the top of the car park at TRAIL_P[0] and is over the cut at
+ *  TRAIL_P[1], its own clock TRAIL_R times as fast through its pull-out and then quicker by TRAIL_POW of the time since;
+ *  two stay in the car park, and where it stood its red flare stays (the long exposure kept its brake lamps as it
+ *  started: the red bloom by the house in his photograph 20250406-013) */
+const LEAVE_P_TRAIL = [0.03, 0.38] as const, LEAVE_OFF_TRAIL = 0.49, LEAVE_OFF_OLD = 0.72;
+const TRAIL_P = [0.49, 0.78] as const, TRAIL_R = 10, TRAIL_POW = 2.5, CAR_PARK_FROM = 1598, STAYS = 2;
+/** THE TRAIL CAR's red flare where it stood (`?tailglow=` for looking; 0 none) */
+const TAIL_GLOW = Number(typeof location !== 'undefined' ? new URLSearchParams(location.search).get('tailglow') ?? 1 : 1);
 /** the sound's source (SOUND): eight cars' slots and the cyclist's, two values an item (speed, heading) */
 const SOUND_N = 9, SOUND_K = 2;
 /** the people's figures (life-people.ts), their levels of detail by the camera's distance to the nearest of them (m:
@@ -227,6 +274,8 @@ const PAINTS: [number, [number, number, number]][] = [
   [8, lin([28, 46, 88])], [7, lin([156, 22, 24])], [4, lin([112, 150, 182])], [2, lin([206, 92, 30])], [2, lin([186, 168, 136])],
   [2, lin([150, 188, 168])],
 ];
+/** the two cars that stay in the car park: a white and a silver (his photograph 20250406-013) */
+const STAY_PAINTS: [number, number, number][] = [PAINTS[0][1], PAINTS[1][1]];
 /** skin (linear; the cyclist's is the second) */
 const SKINS = [[232, 196, 170], [214, 172, 140], [190, 142, 108], [150, 106, 76], [110, 76, 56]].map((c) => lin(c as [number, number, number]));
 /** The fleet's paints dealt in their shares (a dealer an island): the n-th car takes the paint at fract(0.5 + n times
@@ -340,10 +389,10 @@ function drive(r: Road, from: number, to: number, v0: number, stop: boolean, lim
  * left. Forward on full left lock until it faces 80 degrees across, back on full right lock to 145, forward on left
  * lock to 180; then straight to the other lane.
  */
-function threePointTurn() {
+function threePointTurn(y0 = -LANE, yEnd = LANE, holds = [0.8, 0.9, 0.9], pace = 1) {
   const out: { x: number; y: number; th: number }[] = [];
   const R = CAR_SIZE.wheelbase / Math.tan((26.5 * Math.PI) / 180);
-  let x = 0, y = -LANE, th = 0;
+  let x = 0, y = y0, th = 0;
   const step = (v: number, steerLeft: boolean, until: (t: number) => boolean) => {
     for (let g = 0; g < 2000 && !until(th); g++) {
       const w = (v / R) * (steerLeft ? 1 : -1);
@@ -354,18 +403,19 @@ function threePointTurn() {
     }
   };
   const hold = (secs: number) => { for (let k = 0; k < secs / SIM_DT; k++) out.push({ x, y, th }); };
-  hold(0.8);
-  step(1.6, true, (t) => t >= (80 * Math.PI) / 180);
-  hold(0.9);
-  step(-1.2, false, (t) => t >= (145 * Math.PI) / 180);
-  hold(0.9);
-  step(1.6, true, (t) => t >= Math.PI - 0.01);
+  hold(holds[0]);
+  step(1.6 * pace, true, (t) => t >= (80 * Math.PI) / 180);
+  hold(holds[1]);
+  step(-1.2 * pace, false, (t) => t >= (145 * Math.PI) / 180);
+  hold(holds[2]);
+  step(1.6 * pace, true, (t) => t >= Math.PI - 0.01);
   th = Math.PI;
   // straight on toward the cut, easing into the other lane
-  const y0 = y, m = Math.round(3 / SIM_DT);
+  y0 = y;
+  const m = Math.round(3 / SIM_DT);
   for (let k = 1; k <= m; k++) {
     x -= 1.6 * SIM_DT * (0.6 + k / m);
-    y = y0 + (LANE - y0) * ss(0, 1, k / m);
+    y = y0 + (yEnd - y0) * ss(0, 1, k / m);
     out.push({ x, y, th });
   }
   return out;
@@ -382,6 +432,76 @@ function carTrip(r: Road, sigma: number, kturn: { x: number; y: number; th: numb
   drive(r, OFF, TURN_AT, 11.5 * sigma, true, lim, 1.2, 1.8, (s, v, a) => T.push(s, LANE, 0, 0, 0, a < -0.35 || v < 0.3 ? 1 : 0, v));
   for (const k of kturn) T.push(TURN_AT + k.x, -k.y, k.th, 0, 0, 0, 1.4);
   drive(r, T.s[T.n - 1], OFF, 2.0, false, lim, 1.2, 1.8, (s, v, a) => T.push(s, -LANE, Math.PI, 0, 0, a < -0.35 ? 1 : 0, v));
+  return T;
+}
+
+/**
+ * THE LEAVING's trip for a parked car (M8): from its place (station s0, its centre o0 right of the chain's way, facing up
+ * the chain or down it) out into the lane going down (-LANE) and down the road and out over the cut, in the life's
+ * seconds at SIM_DT. A car facing down pulls out (an engine's start, then steered onto the lane at a walking pace, its
+ * turn no tighter than its lock); a car facing up turns round where it stood in three moves (threePointTurn: toward
+ * the road's middle first, so a car on the chain's left is the mirror of one on its right). Then driven as the traffic
+ * is (carTrip's bends). `aux` is how far it has come from its place, 0 to 1 over its first 1.2 m: the vertex stage
+ * goes from its place's own frame (the verge's tilt) to the road's over it.
+ */
+function leaveTrip(r: Road, s0: number, o0: number, up: boolean, sigma: number, viaEnd = false, back = 0) {
+  const lim = (k: number) => {
+    if (k < 0) return 11.5 * sigma;
+    const kap = Math.abs(r.kappa[Math.min(r.n - 1, k)]);
+    return Math.min(11.5 * sigma, Math.sqrt((2.2 * sigma) / Math.max(kap, 1e-4)));
+  };
+  const T = new Track();
+  let path = 0, ps = s0, po = o0, thEnd = Math.PI;
+  const put = (s: number, o: number, th: number, v: number, brake = 0) => {
+    path += Math.hypot(s - ps, o - po); ps = s; po = o;
+    T.push(s, o, th, Math.min(1, path / 1.2), 0, brake, v);
+  };
+  /** out of its place onto a lane at a walking pace, going `dir` along the chain (its turn no tighter than its lock) */
+  const pullOut = (dir: 1 | -1, lane: number) => {
+    const R = CAR_SIZE.wheelbase / Math.tan((26.5 * Math.PI) / 180), aim = dir > 0 ? 0 : Math.PI;
+    let u = s0, o = o0, th = aim, v = 0;
+    for (let g = 0; g < 400; g++) {
+      v = Math.min(2.5, v + 1.5 * SIM_DT);
+      // steer for the lane: along the way, leaning toward the lane by a share of how far off it is
+      const dov = Math.max(-0.9, Math.min(0.9, (lane - o) * 0.6));
+      let want = Math.atan2(-dov, dir) - th;
+      while (want > Math.PI) want -= 2 * Math.PI;
+      while (want < -Math.PI) want += 2 * Math.PI;
+      const most = (v * SIM_DT) / R;
+      th += Math.max(-most, Math.min(most, want));
+      u += v * SIM_DT * Math.cos(th);
+      o += -v * SIM_DT * Math.sin(th);
+      put(u, o, th, v);
+      if (Math.abs(o - lane) < 0.04 && Math.abs(Math.cos(th - aim) - 1) < 2e-4) break;
+    }
+    // (straightened onto the lane over the next metre and a half)
+    const o1 = o, th1 = th;
+    for (let k = 1; k <= 6; k++) put(u + dir * k * v * SIM_DT, o1 + (lane - o1) * (k / 6), th1 + (aim - th1) * (k / 6), v);
+    return v;
+  };
+  for (let k = 0; k < 0.6 / SIM_DT; k++) put(s0, o0, up ? 0 : Math.PI, 0, 1);
+  if (back > 0) {
+    // (backed up `back` m first, at a metre a second, for room to swing out past the car in front)
+    const dir = up ? -1 : 1, n = Math.round(back / SIM_DT);
+    for (let k = 1; k <= n; k++) put(s0 + dir * back * ss(0, 1, k / n), o0, up ? 0 : Math.PI, 1, 1);
+    for (let k = 0; k < 0.3 / SIM_DT; k++) put(s0 + dir * back, o0, up ? 0 : Math.PI, 0, 1);
+    s0 += dir * back;
+  }
+  if (up && viaEnd) {
+    // up the road to its end and round there in three moves, as the traffic turns (carTrip), and back down
+    const v = pullOut(1, LANE);
+    drive(r, T.s[T.n - 1], TURN_AT, Math.max(1.4, v), true, lim, 1.5, 1.8, (s, vv, a) => put(s, LANE, 0, vv, a < -0.35 || vv < 0.3 ? 1 : 0));
+    for (const k of threePointTurn(-LANE, LANE, [0.3, 0.5, 0.5], 1.2)) put(TURN_AT + k.x, -k.y, k.th, 1.4);
+  } else if (up) {
+    // (threePointTurn's frame: y to the chain's left, so y = -o; a car on the chain's left turns the mirror way)
+    const mirror = o0 < 0;
+    // (a driver who knows the turn: shorter stops between the moves and a little quicker in them than at the road's end)
+    const turn = threePointTurn(mirror ? o0 : -o0, mirror ? -LANE : LANE, [0.2, 0.4, 0.4], 1.35);
+    for (const k of turn) put(s0 + k.x, mirror ? k.y : -k.y, mirror ? -k.th : k.th, 1.4);
+    thEnd = mirror ? -Math.PI : Math.PI;
+  } else pullOut(-1, -LANE);
+  const vEnd = T.v[T.n - 1] || 1.4;
+  drive(r, T.s[T.n - 1], OFF, Math.max(1.4, vEnd), false, lim, 1.5, 1.8, (s, v, a) => put(s, -LANE, thEnd, v, a < -0.35 ? 1 : 0));
   return T;
 }
 
@@ -611,7 +731,7 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
   tex.needsUpdate = true;
 
   // -- the parked cars: along the car park and the lane, and over the last hairpins' verges
-  interface Parked { x: number; y: number; z: number; F: THREE.Vector3; X: THREE.Vector3; Y: THREE.Vector3; paint: [number, number, number] }
+  interface Parked { x: number; y: number; z: number; F: THREE.Vector3; X: THREE.Vector3; Y: THREE.Vector3; paint: [number, number, number]; s: number; o: number; up: boolean }
   const parked: Parked[] = [];
   // (the turn's sweep in the world: every sixth sample's place)
   const kturnWorld: [number, number][] = [];
@@ -681,9 +801,271 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
           const [px, pz] = o.toPlan(cx, cz);
           if (o.beds.some(([bx, bz, br]) => Math.hypot(bx - px, bz - pz) < 2.5 + 0.6 * br + 0.3)) { passed.bed++; continue; }
         }
-        parked.push({ x: cx, y, z: cz, F, X, Y, paint });
+        parked.push({ x: cx, y, z: cz, F, X, Y, paint, s, o: o2, up: facing > 0 });
       }
     }
+  }
+
+  // -- THE LEAVING (M8): each parked car's trip out (leaveTrip) and its start in the descent (the order, below). Its
+  // own random stream, so nothing else on the island moves. `?carsleave=old`: they stay through the descent, as before.
+  const leaveOn = traffic && parked.length > 0 && q.get('carsleave') !== 'old';
+  /** THE TRAIL CAR (`?trail=old`: none; every parked car leaves, by 0.72, and the trails are drawn as before) */
+  const trailOn = leaveOn && q.get('trail') !== 'old' && parked.filter((c) => c.s >= CAR_PARK_FROM).length > STAYS;
+  const leaveWin = trailOn ? LEAVE_P_TRAIL : LEAVE_P, leaveOff = trailOn ? LEAVE_OFF_TRAIL : LEAVE_OFF_OLD;
+  /** (lab) the screen speed under which a leaving car counts (m/s), and the margins round a leaving and a parked car */
+  const LEAVE_SEEN = Number(q.get('leaveseen') ?? Infinity), GROW_GO = Number(q.get('leavegrow') ?? 0.3), GROW_STILL = Number(q.get('leavestill') ?? 0.1);
+  const leave = { order: [] as number[], start: new Float32Array(parked.length), offAt: new Float32Array(parked.length), waited: 0, close: 0, rows: 0, forced: [] as number[], viaEnd: 0, backFirst: 0, audit: [] as number[], ms: { plan: 0, slices: 0, atOnce: 0 } };
+  let leaveData: Float32Array | null = null;
+  let leaveC = 0, leaveT1 = 0;
+  let leaveAudit: (() => void) | null = null;
+  let leaveTimer: ReturnType<typeof setTimeout> | undefined;
+  /** THE LEAVING's one clock (life seconds) at a descent's progress, and back */
+  const leaveClock = (pp: number) => { const t = pp * DESCENT_SECONDS; return LEAVE_R0 * t + (t > leaveT1 ? leaveC * (t - leaveT1) ** 3 : 0); };
+  /** THE TRAIL CAR: which parked car, its trip, the two that stay (one lit), and its own clock's shape */
+  const trail = { car: -1, way: 0, stays: [] as number[], laneK: 0, pullS: 0, rate: TRAIL_R, C: 0, trip: null as Track | null, clear: true };
+  /** its clock (life seconds into its trip) at a descent's progress: 0 before TRAIL_P[0], TRAIL_R times as fast through
+   *  the pull-out, then quicker by TRAIL_POW of the time since, so it is over the cut at TRAIL_P[1] */
+  const trailClock = (pp: number) => {
+    const t = (pp - TRAIL_P[0]) * DESCENT_SECONDS;
+    if (t <= 0 || !trail.trip) return 0;
+    const tp = trail.pullS / trail.rate;
+    return trail.rate * t + (t > tp ? trail.C * (t - tp) ** TRAIL_POW : 0);
+  };
+  const leaveP = (L: number) => { let a = 0, b = 2; for (let k = 0; k < 40; k++) { const m = (a + b) / 2; if (leaveClock(m) < L) a = m; else b = m; } return Math.round(a * 1000) / 1000; };
+  // (the plan is worked out after the island is built, three milliseconds at a time, not in its build, where it took
+  // 50 to 140 ms of the main thread; until it lands the cars stand in their places, and if the descent comes first the
+  // rest is worked out then, at once: leaveStep)
+  let leaveGen: Generator<void, void, void> | null = null, leavePlanned = !leaveOn, onLeavePlanned: (() => void) | null = null;
+  if (leaveOn) {
+    leaveData = new Float32Array(TW * 2 * parked.length * 4);
+    leave.rows = 2 * parked.length;
+    leave.start.fill(1e9);
+    leaveGen = (function* () {
+      const lr = rng(20251107);
+      // each car's ways out: in its place's way (pullOut or a turn where it stood), and for one facing up with room to
+      // the road's end, up to the end and round there (taken when its own turn would cross a parked car)
+      // (one pace for all, so on the lane down no car gains on the one in front)
+      const sig = parked.map(() => 1);
+      const ways: ReturnType<typeof leaveTrip>[][] = [];
+      for (let i = 0; i < parked.length; i++) {
+        const c = parked[i];
+        ways.push([leaveTrip(r, c.s, c.o, c.up, sig[i]), ...(c.up && c.s < TURN_AT - 8 ? [leaveTrip(r, c.s, c.o, true, sig[i], true)] : []),
+          leaveTrip(r, c.s, c.o, c.up, sig[i], false, 1.5)]);
+        yield;
+      }
+      const way = new Int8Array(parked.length);
+      // (worked out in the life's seconds: every leaving car on the one clock, ONE CLOCK below)
+      const lam = (tau: number) => tau;
+      // each trip's world centre at its own real seconds, 1/60 s apart, until it is beyond the cut
+      const HZ = 1 / SIM_DT;
+      const pathOf = (T: Track) => {
+        const xs: number[] = [], zs: number[] = [], fx: number[] = [], fz: number[] = [], on: boolean[] = [], moved: boolean[] = [], fast: number[] = [];
+        for (let m = 0; m < T.n; m++) {
+          const k = Math.min(T.n - 1, lam(m / HZ) / SIM_DT), k0 = Math.floor(k), k1 = Math.min(T.n - 1, k0 + 1), w = k - k0;
+          const sv = T.s[k0] + (T.s[k1] - T.s[k0]) * w, ov = T.off[k0] + (T.off[k1] - T.off[k0]) * w, th = T.th[k0] + (T.th[k1] - T.th[k0]) * w;
+          const a = roadAt(r, sv);
+          // (a car only counts while it is off its place and slow enough to be seen as a car: under LEAVE_SEEN m/s on
+          // the screen's clock; faster, the time-lapse has it past in a frame or two, as the lanes' streaks are, and in
+          // its lane, clear of the verges)
+          const seen = T.v[k0] + (T.v[k1] - T.v[k0]) * w;
+          xs.push(a.x - a.tz * ov); zs.push(a.z + a.tx * ov);
+          fx.push(a.tx * Math.cos(th) + a.tz * Math.sin(th)); fz.push(a.tz * Math.cos(th) - a.tx * Math.sin(th));
+          moved.push(T.aux[k0] > 0.5);
+          on.push(sv > 0 && T.aux[k0] > 0.5 && seen < LEAVE_SEEN);
+          fast.push(seen);
+          if (k0 >= T.n - 1) break;
+        }
+        // (checked only until it is 60 m down the road from its place: from there every car keeps the one pace on the
+        // one clock, so none gains on another)
+        let nCheck = xs.length;
+        for (let m = 0; m < T.n; m++) if (T.s[m] < T.s[0] - 60) { nCheck = m; break; }
+        // (each checked sample's parked cars within reach of it, where they stand: overlap's own 7 m)
+        const nearStart = new Int32Array(nCheck + 1), nearIdx: number[] = [];
+        for (let m = 0; m < nCheck; m++) {
+          nearStart[m] = nearIdx.length;
+          for (let j = 0; j < parked.length; j++) if (Math.abs(parked[j].x - xs[m]) + Math.abs(parked[j].z - zs[m]) <= 7) nearIdx.push(j);
+        }
+        nearStart[nCheck] = nearIdx.length;
+        return { xs, zs, fx, fz, on, moved, fast, nCheck, nearStart, near: Int16Array.from(nearIdx) };
+      };
+      const wayPaths: ReturnType<typeof pathOf>[][] = [];
+      for (const w of ways) { wayPaths.push(w.map(pathOf)); yield; }
+      const paths = wayPaths.map((w) => w[0]);
+      /** two cars' outlines (centre, forward; CAR_SIZE grown by `grow` m all round) overlap (separating axes) */
+      const HL = CAR_SIZE.length / 2, HW2 = CAR_SIZE.width / 2;
+      const overlap = (ax: number, az: number, afx: number, afz: number, bx: number, bz: number, bfx: number, bfz: number, grow: number) => {
+        const dx = bx - ax, dz = bz - az;
+        if (Math.abs(dx) + Math.abs(dz) > 7) return false;
+        const hl = HL + grow, hw = HW2 + grow;
+        for (const [ux, uz] of [[afx, afz], [-afz, afx], [bfx, bfz], [-bfz, bfx]]) {
+          const ra = hl * Math.abs(afx * ux + afz * uz) + hw * Math.abs(-afz * ux + afx * uz);
+          const rb = hl * Math.abs(bfx * ux + bfz * uz) + hw * Math.abs(-bfz * ux + bfx * uz);
+          if (Math.abs(dx * ux + dz * uz) > ra + rb) return false;
+        }
+        return true;
+      };
+      // the order: a shuffle (the car park empties through the whole of it, not last), each car started at the next
+      // moment it is clear (the first of the shuffle that is; else 1/40 s later): its outline, while it is seen (above),
+      // never over a leaving car's (0.3 m to spare) nor a parked one's (0.1 m), so a car whose way out is blocked by the
+      // car in front waits for it to go. After 0.2 s with none clear, the one over the fewest parked cars' goes.
+      const pending = parked.map((_, i) => i);
+      for (let i = pending.length - 1; i > 0; i--) { const k = Math.floor(lr() * (i + 1)); [pending[i], pending[k]] = [pending[k], pending[i]]; }
+      const order: number[] = [];
+      const startS = new Float64Array(parked.length).fill(Infinity);
+      const pf = parked.map((c) => { const m = Math.hypot(c.F.x, c.F.z) || 1; return [c.F.x / m, c.F.z / m]; });
+      if (trailOn) {
+        // THE TRAIL CAR: the two deepest in the car park (nearest the house) stay (his photograph's white cars there);
+        // the trail car is the highest of the rest whose way out is clear of those two (one facing down first: it pulls
+        // straight out); none of the three is in the shuffle
+        const inPark = parked.map((_, i) => i).filter((i) => parked[i].s >= CAR_PARK_FROM).sort((a, b) => parked[b].s - parked[a].s);
+        trail.stays = inPark.slice(0, STAYS);
+        const clearOfStays = (P: ReturnType<typeof pathOf>) => {
+          for (let m = 0; m < P.nCheck; m++) {
+            if (!P.on[m]) continue;
+            for (const j of trail.stays) if (overlap(P.xs[m], P.zs[m], P.fx[m], P.fz[m], parked[j].x, parked[j].z, pf[j][0], pf[j][1], GROW_STILL)) return false;
+          }
+          return true;
+        };
+        const rest = inPark.slice(STAYS);
+        for (const i of [...rest.filter((i) => !parked[i].up), ...rest.filter((i) => parked[i].up)]) {
+          const w = wayPaths[i].findIndex(clearOfStays);
+          if (w >= 0) { trail.car = i; trail.way = w; break; }
+        }
+        if (trail.car < 0) { trail.car = rest[0]; trail.clear = false; }
+        way[trail.car] = trail.way;
+        for (const i of [...trail.stays, trail.car]) pending.splice(pending.indexOf(i), 1);
+        // its trip, the moment it is in its lane going down, and its clock's shape
+        const T = ways[trail.car][trail.way];
+        let k = 1;
+        while (k < T.n - 1 && !(T.aux[k] >= 1 && Math.abs(T.off[k] + LANE) < 0.3 && Math.cos(T.th[k]) < -0.995)) k++;
+        trail.trip = T;
+        trail.laneK = k;
+        trail.pullS = k * SIM_DT;
+        // (a pull-out longer than 0.6 s at TRAIL_R, a turn where it stood, is played quicker)
+        const tTot = (TRAIL_P[1] - TRAIL_P[0]) * DESCENT_SECONDS;
+        trail.rate = Math.max(TRAIL_R, trail.pullS / 0.6);
+        const tp = trail.pullS / trail.rate;
+        trail.C = Math.max(0, (T.n * SIM_DT + 1 - trail.rate * tTot) / (tTot - tp) ** TRAIL_POW);
+      }
+      const span = (leaveWin[1] - leaveWin[0]) * DESCENT_SECONDS * LEAVE_R0, step = 0.2, every = span / Math.max(1, pending.length - 1);
+      /** -1: over a leaving car; else how many of its samples lie over a parked car (from `limit` on, no more counted:
+       *  `limit` 1 asks only whether it is clear). Each sample looks only at the parked cars within reach of it (pathOf's
+       *  near) and the cars on the move in its window (the plan cost about 70 ms at the island's load looking at every
+       *  car at every sample; the order and starts are the same) */
+      const clash = (i: number, t0: number, P = paths[i], limit = Infinity) => {
+        let hits = 0;
+        const tEnd = t0 + P.nCheck / HZ, fly: number[] = [];
+        for (let j = 0; j < parked.length; j++) if (j !== i && startS[j] <= tEnd && startS[j] + paths[j].xs.length / HZ >= t0) fly.push(j);
+        for (let m = 0; m < P.nCheck; m++) {
+          if (!P.on[m]) continue;
+          const t = t0 + m / HZ;
+          for (let e = P.nearStart[m]; e < P.nearStart[m + 1]; e++) {
+            const j = P.near[e];
+            if (j === i) continue;
+            const Q = paths[j], mj = Math.round((t - startS[j]) * HZ);
+            if (startS[j] > t || !Q.moved[Math.min(mj, Q.xs.length - 1)]) {
+              const c = parked[j];
+              if (overlap(P.xs[m], P.zs[m], P.fx[m], P.fz[m], c.x, c.z, pf[j][0], pf[j][1], GROW_STILL) && ++hits >= limit) return hits;
+            }
+          }
+          for (const j of fly) {
+            const Q = paths[j], mj = Math.round((t - startS[j]) * HZ);
+            if (startS[j] > t || mj < 0 || mj >= Q.xs.length || !Q.moved[mj] || !Q.on[mj]) continue;
+            if (overlap(P.xs[m], P.zs[m], P.fx[m], P.fz[m], Q.xs[mj], Q.zs[mj], Q.fx[mj], Q.fz[mj], GROW_GO)) return -1;
+          }
+        }
+        return hits;
+      };
+      let t0 = leaveWin[0] * DESCENT_SECONDS * LEAVE_R0, stuck = 0;
+      for (let guard = 0; pending.length && guard < 4000; guard++) {
+        yield;
+        // (a car's own way first; the other where that one is not clear and it is)
+        const pick = new Int8Array(pending.length);
+        // (the first car with a clear way, that way; only when none has been for a while, every car's least bad)
+        let k = -1;
+        for (let n = 0; n < pending.length && k < 0; n++) {
+          const i = pending[n];
+          for (let w = 0; w < wayPaths[i].length; w++) if (clash(i, t0, wayPaths[i][w], 1) === 0) { pick[n] = w; k = n; break; }
+        }
+        if (k < 0 && stuck >= 8) {
+          const c = pending.map((i, n) => {
+            let best = -1;
+            for (let w = 0; w < wayPaths[i].length; w++) {
+              const h = clash(i, t0, wayPaths[i][w]);
+              if (h >= 0 && (best < 0 || h < best)) { best = h; pick[n] = w; }
+            }
+            return best;
+          });
+          let best = Infinity;
+          c.forEach((h, n) => { if (h > 0 && h < best) { best = h; k = n; } });
+          if (k >= 0) { leave.close++; leave.forced.push(pending[k]); }
+        }
+        if (k < 0) { t0 += step; stuck++; leave.waited++; continue; }
+        stuck = 0;
+        const i = pending[k];
+        way[i] = pick[k]; paths[i] = wayPaths[i][pick[k]];
+        pending.splice(k, 1);
+        startS[i] = t0;
+        leave.start[i] = t0;
+        leave.offAt[i] = t0 + paths[i].xs.length / HZ;
+        order.push(i);
+        t0 += every * (0.6 + 0.8 * lr());
+      }
+      leave.order = order;
+      // ONE CLOCK: every leaving car runs on the one time-lapse, LEAVE_R0 times as fast through the departures (to
+      // leaveWin[1] of the descent) and then quicker by the cube of the time since, so that the last car is over the cut
+      // by leaveOff (0.72; 0.49 with THE TRAIL CAR, before it sets off); the cars keep their order and their gaps on the lane, as traffic does, only faster
+      {
+        const t1 = leaveWin[1] * DESCENT_SECONDS, tEnd = leaveOff * DESCENT_SECONDS, need = Math.max(...leave.offAt) + 2;
+        leaveC = Math.max(0, (need - LEAVE_R0 * tEnd) / (tEnd - t1) ** 3);
+        leaveT1 = t1;
+      }
+      // THE AUDIT: every pair of cars, leaving or still in its place, 120 times a second of the descent, outlines as
+      // they are drawn (no margin, no speed let off): the frames in which any two cross (info().leaving.audit). A check,
+      // not the plan: run the first time info() asks (14 ms at the island's load before)
+      leaveAudit = () => {
+        leaveAudit = null;
+        const T1 = Math.max(...leave.offAt);
+        const at = (i: number, t: number) => {
+          const P = paths[i], m = Math.round((t - startS[i]) * HZ);
+          if (m < 0 || !P.moved[Math.min(Math.max(m, 0), P.xs.length - 1)]) return [parked[i].x, parked[i].z, pf[i][0], pf[i][1], 1];
+          if (m >= P.xs.length) return null;
+          return [P.xs[m], P.zs[m], P.fx[m], P.fz[m], 0];
+        };
+        for (let f = 0; f < T1 * HZ; f++) {
+          const t = f / HZ;
+          const now = parked.map((_, i) => at(i, t));
+          let hit = false;
+          for (let a = 0; a < now.length && !hit; a++) for (let b = a + 1; b < now.length && !hit; b++) {
+            const A = now[a], B = now[b];
+            if (!A || !B || (A[4] && B[4])) continue;
+            if (overlap(A[0], A[1], A[2], A[3], B[0], B[1], B[2], B[3], 0)) { hit = true; leave.audit.push(t); }
+          }
+        }
+      };
+      leave.viaEnd = way.filter((w, i) => w === 1 && ways[i].length === 3).length;
+      leave.backFirst = way.filter((w, i) => w === ways[i].length - 1).length;
+      // the trips into rows of their own texture (A: station, offset, heading, how far from its place; B: -, brake, speed, on)
+      ways.forEach((w, i) => {
+        const T = w[way[i]];
+        // (the whole row: past the trip's end it holds its last sample, beyond the cut)
+        resampleInto(T, TW * TEX_DT, TW, leaveData!, 2 * i, false);
+      });
+    })();
+  }
+  const leaveStep = (budget: number) => {
+    if (!leaveGen) return;
+    const t = performance.now();
+    let done = false;
+    while (!(done = leaveGen.next().done === true) && performance.now() - t < budget);
+    leave.ms.plan += performance.now() - t;
+    leave.ms.slices++;
+    if (budget === Infinity) leave.ms.atOnce++;
+    if (done) { leaveGen = null; leavePlanned = true; onLeavePlanned?.(); }
+  };
+  if (leaveGen) {
+    const tick = () => { leaveStep(3); if (leaveGen) leaveTimer = setTimeout(tick, 0); };
+    leaveTimer = setTimeout(tick, 400);
   }
 
   const tSlots = performance.now();
@@ -805,6 +1187,11 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
   const uRide = uniform(0); // the cyclist's time since he set off
   const uFade = uniform(1); // the hand-over's dissolve
   const uGone = uniform(0); // the movers' dissolve into the descent's trails
+  /** the moving cars' own: with THE LEAVING on, they go in the descent's first half second (0 to 0.08), before the
+   *  first parked car pulls out, so the road in the descent is the leaving cars' alone (their departures are worked
+   *  out against each other, and the traffic's places at a descent depend on the moment Enter is pressed: the proxy
+   *  of November 7 saw leaving cars run through the traffic); without it, with the trails, as before */
+  const uCarsGone = uniform(0);
   const uLamps = uniform(0); // the cars' lamps
   const uIdle = uniform(0); // the island's own clock (the standing people's idle motions)
   const uSun = uniform(new THREE.Vector3(0, 1, 0)); // toward the sun (the strollers' shadows)
@@ -863,7 +1250,7 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
   };
   const meshes: THREE.Object3D[] = [];
   const moving: THREE.Object3D[] = [];
-  const disposers: (() => void)[] = [() => tex.dispose()];
+  const disposers: (() => void)[] = [() => tex.dispose(), () => { clearTimeout(leaveTimer); leaveGen = null; }];
   let triangles = 0;
   let riderBytes = 0;
 
@@ -900,17 +1287,37 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     // (no branch round the normal: TSL makes a select an if, and the view normal, set where first used, would be set
     // in the glossy parts' branch alone, leaving every other part unlit)
     const facing: N = clamp(dot(normalView, positionViewDirection), 0, 1);
-    const F0: N = gloss.min(0.04);
+    // (the glass's own reflectance a little over the paint's: under the new look a window shows the sky over a dark
+    // inside, as a car's glass does, and is not a flat grey; ?carlook=old as before)
+    const F0: N = CAR_OLD ? gloss.min(0.04) : select(part.greaterThan(0.5).and(part.lessThan(1.5)), float(0.075), gloss.min(0.04));
     const F: N = F0.add(gloss.sub(F0).mul(pow(float(1).sub(facing), 5)));
     const R: N = reflectVector;
     const dome: N = ctx.sky.at(vec3(R.x, max(R.y, 0.02), R.z));
     const sky: N = mix(vec3(dot(dome, vec3(0.2126, 0.7152, 0.0722))), dome, COAT_SAT);
     const ground: N = mix(vec3(...ROAD_SEEN), vec3(...LAND_SEEN), smoothstep(-0.45, -0.15, R.y));
     const below: N = mix(ground, sky.mul(FAR_SHARE), smoothstep(-0.12, 0, R.y));
-    const seen: N = mix(below, sky, smoothstep(-0.01, 0.03, R.y));
+    const seenPaint: N = mix(below, sky, smoothstep(-0.01, 0.03, R.y));
+    // (the glass, under the new look: a pane seen at a graze from beside the car, the windscreen from the side, mirrors
+    // what stands beyond it, the hillside and the far sky, not the road under it, so it takes the sky's reflection down
+    // to 17 degrees under the horizon; under the paint's it read as a black slot between the pillar and the window)
+    const isPane: N = part.greaterThan(0.5).and(part.lessThan(1.5));
+    // (site-8ud4, the proxy of November 7: a dark car's pillars, beltline and window band took the sky near white and
+    // read white-topped. A car's side, near upright, mirrors the far land and sea and the haze over them, broken, not
+    // the clear sky: the paint's reflection on a face turned less than about 55 degrees up, the shoulder over the door
+    // and the pillars round the glass as well as the door, is about a third of the sky's; the bonnet and the roof keep
+    // it whole. ?carside=old as before)
+    // (and the low sun's glint: a car's shoulder is curved and takes the sun as a streak, where the flat face here took
+    // it whole and the band over the door read white with the coat off; the paint on such a face rougher, 0.62 for
+    // 0.35, so the glint spreads to a sheen)
+    const upK: N = smoothstep(0.55, 0.92, normalWorld.y);
+    const sideK: N = CAR_OLD || CAR_SIDE_OLD ? float(1) : mix(float(0.32), float(1), upK);
+    // (the lamps' lenses too: the tail lamp's side face, turned to the low sun, was the brightest thing on a dark car)
+    const isPaint: N = select(part.lessThan(0.5).or(part.greaterThan(2.5).and(part.lessThan(4.5))), float(1), float(0));
+    const seen0: N = CAR_OLD ? seenPaint : select(isPane, mix(mix(vec3(...LAND_SEEN).mul(1.6), sky.mul(0.8), smoothstep(-0.3, -0.05, R.y)), sky, smoothstep(-0.05, 0.03, R.y)), seenPaint);
+    const seen: N = mix(seen0.mul(sideK), seen0, select(isPane, float(1), float(0)));
     m.colorNode = albedo.mul(float(1).sub(F));
     m.aoNode = float(SKY_SHARE);
-    m.roughnessNode = carRough(part);
+    m.roughnessNode = CAR_OLD || CAR_SIDE_OLD ? carRough(part) : mix(carRough(part), mix(float(0.62), float(0.35), upK), isPaint);
     m.metalnessNode = carMetal(part);
     const own: N = albedo.mul(vec3(...BOUNCE)).mul(capeDaylight).add(seen.mul(F).mul(capeDaylight).mul(COAT));
     m.emissiveNode = own;
@@ -921,12 +1328,233 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
    *  a flat face here takes one colour of it whole, so at the dome's full blue a black car read as a navy one (half;
    *  ?carsat=1 all of it) */
   const COAT = Number(q.get('carcoat') ?? 1), COAT_SAT = Number(q.get('carsat') ?? 0.5);
-  const carBase = carGeometry();
+  /** `?carlook=old`: the cars as until November 7 (ten-sided wheels with flat hubs, flat-shaded panels, a black pad
+   *  under each, the glass's reflectance the paint's) */
+  const CAR_OLD = q.get('carlook') === 'old', CAR_SIDE_OLD = q.get('carside') === 'old';
+  const carBase = carGeometry(CAR_OLD);
+  /**
+   * THE MODELS (site-xzuf, November 7: life-models.ts THE MODELS): the parked cars a rental lot's mix, about a third of
+   * them city cars (Fiat 500s) and the rest small hatchbacks (Ibizas, Polos); of the moving cars the second a camper van
+   * and the fourth a city car, from their own random stream (nothing else moves). One draw for all of them: warpCar
+   * moves the hatchback's vertices and adds none, so the city car's and the van's places and normals ride on the
+   * hatchback's geometry, one interleaved buffer of twelve numbers a vertex, and each car takes its own by `aModel`
+   * (0 the hatchback, 1 the city car, 2 the van) in the vertex stage; a draw a model cost a fifth more at his car view
+   * in the shadow passes. `?carmodels=old`: every car the hatchback, as before (and under ?carlook=old).
+   */
+  const MODELS_OLD = CAR_OLD || q.get('carmodels') === 'old';
+  const MODEL_ID: Record<CarModel, number> = { hatch: 0, city: 1, van: 2 };
+  let modelVerts: THREE.InterleavedBuffer | null = null;
+  if (!MODELS_OLD) {
+    const c = carGeometry(false, 'city'), v = carGeometry(false, 'van'), n = carBase.getAttribute('position').count;
+    const cp = c.getAttribute('position').array, cn = c.getAttribute('normal').array, vp = v.getAttribute('position').array, vn = v.getAttribute('normal').array;
+    if (cp.length !== n * 3 || vp.length !== n * 3) throw new Error('cape life: a car model has other vertices than the hatchback');
+    const a = new Float32Array(n * 12);
+    for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) {
+      a[i * 12 + k] = cp[i * 3 + k]; a[i * 12 + 3 + k] = cn[i * 3 + k]; a[i * 12 + 6 + k] = vp[i * 3 + k]; a[i * 12 + 9 + k] = vn[i * 3 + k];
+    }
+    c.dispose(); v.dispose();
+    modelVerts = new THREE.InterleavedBuffer(a, 12);
+  }
+  /** a car geometry's other models (on the hatchback's own geometry) */
+  const withModels = (g: THREE.BufferGeometry) => {
+    if (!modelVerts) return;
+    g.setAttribute('pCity', new THREE.InterleavedBufferAttribute(modelVerts, 3, 0));
+    g.setAttribute('nCity', new THREE.InterleavedBufferAttribute(modelVerts, 3, 3));
+    g.setAttribute('pVan', new THREE.InterleavedBufferAttribute(modelVerts, 3, 6));
+    g.setAttribute('nVan', new THREE.InterleavedBufferAttribute(modelVerts, 3, 9));
+  };
+  /** a car's own vertex and normal, its model's (weights, not a select: no branch round the local position) */
+  const modelVN = (id: N): { v: N; n: N } => {
+    if (!modelVerts) return { v: positionLocal, n: normalLocal };
+    const wC: N = smoothstep(0.4, 0.6, id).mul(float(1).sub(smoothstep(1.4, 1.6, id))), wV: N = smoothstep(1.4, 1.6, id), wH: N = float(1).sub(wC).sub(wV);
+    return {
+      v: positionLocal.mul(wH).add((attribute('pCity', 'vec3') as N).mul(wC)).add((attribute('pVan', 'vec3') as N).mul(wV)),
+      n: normalLocal.mul(wH).add((attribute('nCity', 'vec3') as N).mul(wC)).add((attribute('nVan', 'vec3') as N).mul(wV)),
+    };
+  };
+  const modelRand = rng(20251107 ^ 0x5eed);
+  const parkedModel: CarModel[] = parked.map(() => (MODELS_OLD ? 'hatch' : modelRand() < 0.34 ? 'city' : 'hatch'));
+  /**
+   * THE CARS' SHADE (November 7, M7): under the new look a car has no black pad (life-models.ts) but a soft shade on
+   * the ground, darkest under its middle and at its tyres and gone 0.4 m outside its outline (the light the car keeps
+   * from the ground under it), drawn after the ground and the cars, with their place. The cars' own shadows are the
+   * shadow map's, as before.
+   */
+  const SHADE_X = CAR_SIZE.width / 2 + 0.4, SHADE_Z = CAR_SIZE.length / 2 + 0.45;
+  const shadeBase = new THREE.PlaneGeometry(2 * SHADE_X, 2 * SHADE_Z).rotateX(-Math.PI / 2).translate(0, 0.02, 0);
+  disposers.push(() => shadeBase.dispose());
+  const carShade = (name: string, attrs: Record<string, THREE.BufferAttribute | THREE.InterleavedBufferAttribute>, count: number, pose: (() => N) | null, mask: N, matrices?: THREE.Matrix4[]) => {
+    const g = new THREE.InstancedBufferGeometry();
+    g.index = shadeBase.index;
+    for (const k of ['position', 'normal', 'uv']) g.setAttribute(k, shadeBase.attributes[k]);
+    for (const [k, v] of Object.entries(attrs)) g.setAttribute(k, v);
+    g.instanceCount = count;
+    const sm = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
+    sm.name = name;
+    const qd: N = uv().sub(0.5).mul(vec2(2 * SHADE_X, 2 * SHADE_Z)).toVar(); // car-local metres across and along
+    // a rounded box inside the outline (corner 0.3 m): its signed distance, the shade fading from 0.5 m inside it to
+    // 0.4 m out; four blobs at the tyres
+    const hb: N = vec2(CAR_SIZE.width / 2 - 0.1 - 0.3, CAR_SIZE.length / 2 - 0.15 - 0.3);
+    const qq: N = abs(qd).sub(hb);
+    const sd: N = length(max(qq, vec2(0))).add(min(max(qq.x, qq.y), 0)).sub(0.3);
+    const body: N = float(1).sub(smoothstep(-0.5, 0.4, sd)).mul(0.62);
+    const tyre: N = float(1).sub(smoothstep(0.05, 0.42, length(vec2(abs(qd.x).sub(CAR_SIZE.width / 2 - 0.13), abs(qd.y).sub(CAR_SIZE.wheelbase / 2))))).mul(0.5);
+    sm.colorNode = vec3(0, 0, 0);
+    sm.opacityNode = max(body, tyre);
+    sm.maskNode = mask;
+    // (placed by the vertex stage from the cars' own data; or, for cars that stand still (?carsleave=old), by their
+    // instance matrices, a centimetre higher in place of `nearer`)
+    if (pose) placeWith(sm, () => positionLocal.assign(nearer(pose())));
+    const mesh = matrices ? new THREE.InstancedMesh(shadeBase.clone().translate(0, 0.012, 0), sm, count) : new THREE.Mesh(g, sm);
+    if (matrices) {
+      matrices.forEach((M, i) => (mesh as THREE.InstancedMesh).setMatrixAt(i, M));
+      (mesh as THREE.InstancedMesh).instanceMatrix.needsUpdate = true;
+      disposers.push(() => mesh.geometry.dispose());
+    }
+    mesh.name = name;
+    mesh.frustumCulled = false;
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    mesh.renderOrder = ctx.order.ground + 2;
+    meshes.push(mesh);
+    triangles += 2 * count;
+    disposers.push(() => { g.dispose(); sm.dispose(); });
+    return mesh;
+  };
   const carTris = carBase.getAttribute('position').count / 3;
   disposers.push(() => carBase.dispose());
 
-  if (traffic && parked.length) {
-    // the parked cars: an instanced mesh, still, casting their shadows
+  const uLeave = uniform(0); // THE LEAVING's one clock (life seconds) at the descent's progress
+  const uTrailT = uniform(0); // THE TRAIL CAR's own clock (life seconds into its trip)
+  const uFlare = uniform(0); // its red flare where it stood (0 before its lamps come on)
+  let leaveHeld: number | null = null;
+  if (traffic && parked.length && leaveData) {
+    // the parked cars, and THE LEAVING (M8): each car stands in its place (its own frame: the verge's tilt) until its
+    // start on THE LEAVING's one clock (leaveClock), then takes its trip from the texture, going from its
+    // place's frame to the road's over its first 1.2 m, its lamps lit. One draw; the same place written for the shadow
+    // pass (castShadowPositionNode), so the island's maps, drawn once while they stand and every frame of the descent
+    // (descent-seam.ts: the shadow follows the sun), have each car where it is.
+    const ltex = new THREE.DataTexture(leaveData, TW, leave.rows, THREE.RGBAFormat, THREE.FloatType);
+    ltex.minFilter = ltex.magFilter = THREE.NearestFilter;
+    ltex.generateMipmaps = false;
+    ltex.needsUpdate = true;
+    disposers.push(() => ltex.dispose());
+    const lload = (i: N, row: N): N => textureLoad(ltex, ivec2(vec2(i.add(0.25), row.add(0.25))));
+    const g = new THREE.InstancedBufferGeometry();
+    for (const name of Object.keys(carBase.attributes)) g.setAttribute(name, carBase.attributes[name]);
+    const nP = parked.length;
+    // one interleaved buffer an instance (a pipeline takes at most eight vertex buffers): its place and start, its
+    // forward and left (its up is their cross), its paint, its row
+    const inst = new Float32Array(nP * 16);
+    parked.forEach((p, i) => inst.set([p.x, p.y, p.z, leave.start[i], p.F.x, p.F.y, p.F.z, p.X.x, p.X.y, p.X.z, ...p.paint, i, 0, MODEL_ID[parkedModel[i]]], i * 16));
+    const ib = new THREE.InstancedInterleavedBuffer(inst, 16);
+    // (the plan landed: each car's start, and its trip in the texture)
+    onLeavePlanned = () => {
+      parked.forEach((_, i) => { inst[i * 16 + 3] = leave.start[i]; inst[i * 16 + 14] = i === trail.car ? 1 : 0; });
+      // (the two that stay are his photograph's two pale cars by the house: a white and a silver)
+      if (trailOn) trail.stays.forEach((i, k) => { parked[i].paint = STAY_PAINTS[k % 2]; inst.set(STAY_PAINTS[k % 2], i * 16 + 10); });
+      ib.needsUpdate = true;
+      ltex.needsUpdate = true;
+      ctx.requestFrame();
+    };
+    if (leavePlanned) onLeavePlanned();
+    g.setAttribute('aAt', new THREE.InterleavedBufferAttribute(ib, 4, 0));
+    g.setAttribute('aF', new THREE.InterleavedBufferAttribute(ib, 3, 4));
+    g.setAttribute('aX', new THREE.InterleavedBufferAttribute(ib, 3, 7));
+    g.setAttribute('aPaint', new THREE.InterleavedBufferAttribute(ib, 3, 10));
+    g.setAttribute('aLeaveRow', new THREE.InterleavedBufferAttribute(ib, 1, 13));
+    // (THE TRAIL CAR: 1 the trail car, on its own clock)
+    g.setAttribute('aTrail', new THREE.InterleavedBufferAttribute(ib, 1, 14));
+    // (THE MODELS: 0 the hatchback, 1 the city car)
+    g.setAttribute('aModel', new THREE.InterleavedBufferAttribute(ib, 1, 15));
+    withModels(g);
+    g.instanceCount = nP;
+    // (drawn when the road is in view: a sphere round every station)
+    {
+      const box = new THREE.Box3();
+      for (let i = 0; i < r.n; i += 4) box.expandByPoint(new THREE.Vector3(r.x[i], r.y[i], r.z[i]));
+      g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+      g.boundingSphere.radius += 6;
+    }
+    const m = new THREE.MeshStandardNodeMaterial();
+    const part: N = attribute('part', 'float') as N;
+    const aAt: N = attribute('aAt', 'vec4') as N;
+    const aTrail: N = attribute('aTrail', 'float') as N;
+    const isTrail: N = aTrail.greaterThan(0.5);
+    const going: N = isTrail.and(uTrailT.greaterThan(0)).or(isTrail.not().and(uLeave.greaterThan(aAt.w)));
+    const lamT: N = select(isTrail, uTrailT, max(uLeave.sub(aAt.w), 0));
+    const row: N = float(2).mul(attribute('aLeaveRow', 'float') as N);
+    const fi: N = clamp(lamT.div(TEX_DT), 0, TW - 1.001);
+    const j0: N = floor(fi), wj: N = fi.sub(j0);
+    const LA: N = mix(lload(j0, row), lload(j0.add(1), row), wj).toVar();
+    const LB: N = mix(lload(j0, row.add(1)), lload(j0.add(1), row.add(1)), wj).toVar();
+    const w: N = select(going, LA.w, float(0)).toVar();
+    const brake: N = select(going, LB.y, float(0)).toVarying('vLeaveBrake') as N;
+    const lit: N = select(going, max(uLamps, float(0.12)), float(0)).toVarying('vLeaveLamps') as N;
+    const own: N = carLook(m, attribute('aPaint', 'vec3') as N, part);
+    const isHead: N = part.greaterThan(2.5).and(part.lessThan(3.5)), isTail: N = part.greaterThan(3.5).and(part.lessThan(4.5));
+    m.emissiveNode = own.add(select(isHead, vec3(4.0, 3.5, 2.6).mul(lit), select(isTail, vec3(2.4, 0.12, 0.05).mul(lit.mul(0.6).add(brake.mul(1.6))), vec3(0))));
+    m.maskNode = dissolve(uFade).and(onSlab());
+    m.maskShadowNode = onSlab();
+    /** a vertex in its place's frame and in the road's, mixed by how far it has come (no `nearer` in its place); `own`,
+     *  the car's own model's vertex (the shade under it has its own) */
+    const placed = (own = false) => {
+      const { p, t2, grade } = roadNode(LA.x);
+      const { F, X, Y } = frameOn(t2, grade, LA.z, float(0));
+      const off: N = LA.y;
+      const base: N = vec3(p.x.add(t2.y.negate().mul(off)), p.y.sub(abs(off).min(2.75).mul(r.camber)).add(0.01), p.z.add(t2.x.mul(off)));
+      const { v, n } = own ? modelVN(attribute('aModel', 'float') as N) : { v: positionLocal as N, n: normalLocal as N };
+      const aF: N = attribute('aF', 'vec3') as N, aX: N = attribute('aX', 'vec3') as N, aY: N = cross(aF, aX);
+      const still: N = aAt.xyz.add(aX.mul(v.x)).add(aY.mul(v.y)).add(aF.mul(v.z));
+      const road: N = base.add(X.mul(v.x)).add(Y.mul(v.y)).add(F.mul(v.z));
+      const nStill: N = aX.mul(n.x).add(aY.mul(n.y)).add(aF.mul(n.z));
+      const nRoad: N = X.mul(n.x).add(Y.mul(n.y)).add(F.mul(n.z));
+      return { world: mix(still, road, w) as N, nrm: normalize(mix(nStill, nRoad, w) as N) as N };
+    };
+    placeWith(m, () => {
+      const { world, nrm } = placed(true);
+      const toCam: N = cameraPosition.sub(world);
+      positionLocal.assign(world.add(normalize(toCam).mul(float(0.03).add(length(toCam).mul(0.0012))).mul(w)));
+      normalLocal.assign(nrm);
+    });
+    m.castShadowPositionNode = placed(true).world;
+    if (!CAR_OLD) carShade("cape life: the parked cars' shade", { aAt: g.getAttribute('aAt') as THREE.InterleavedBufferAttribute, aF: g.getAttribute('aF') as THREE.InterleavedBufferAttribute, aX: g.getAttribute('aX') as THREE.InterleavedBufferAttribute, aLeaveRow: g.getAttribute('aLeaveRow') as THREE.InterleavedBufferAttribute, aTrail: g.getAttribute('aTrail') as THREE.InterleavedBufferAttribute }, nP, () => placed().world, dissolve(uFade).and(onSlab()));
+    m.name = 'cape life: parked cars';
+    const mesh = new THREE.Mesh(g, m);
+    mesh.name = 'cape life: parked cars';
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.renderOrder = ctx.order.ground;
+    meshes.push(mesh);
+    triangles += (carBase.getAttribute('position').count / 3) * nP;
+    disposers.push(() => { g.dispose(); m.dispose(); });
+    if (trailOn) {
+      // THE TRAIL CAR's red flare: his photograph's red bloom by the house where the lit road begins is the trail car's
+      // own tail and brake lamps as it stood starting its engine, the long exposure keeping them: a soft red disc
+      // facing the eye at its tail, lit as its lamps come on and kept after it has gone (placed when the plan lands)
+      const sm = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+      const d: N = length(uv().sub(0.5).mul(2));
+      const core: N = float(1).sub(smoothstep(0, 0.12, d)), bloom: N = float(1).sub(smoothstep(0.03, 1, d)).pow(2.6);
+      sm.colorNode = vec3(1.0, 0.1, 0.22).mul(bloom.mul(0.9)).add(vec3(1.0, 0.55, 0.5).mul(core.mul(1.2))).mul(uFlare).mul(TAIL_GLOW);
+      sm.maskNode = dissolve(uFade);
+      const glow = new THREE.Sprite(sm);
+      glow.position.set(0, -1e4, 0);
+      glow.scale.setScalar(12);
+      const before = onLeavePlanned;
+      onLeavePlanned = () => {
+        before?.();
+        const c = parked[trail.car], L = CAR_SIZE.length / 2 - 0.15;
+        glow.position.set(c.x - c.F.x * L + c.Y.x * 0.8, c.y - c.F.y * L + c.Y.y * 0.8, c.z - c.F.z * L + c.Y.z * 0.8);
+      };
+      if (leavePlanned) onLeavePlanned();
+      glow.name = 'cape life: the lit car\'s tail lamps\' glow';
+      glow.renderOrder = ctx.order.afterWater + 1;
+      glow.frustumCulled = false;
+      meshes.push(glow);
+      disposers.push(() => sm.dispose());
+    }
+  } else if (traffic && parked.length) {
+    // the parked cars: an instanced mesh, still, casting their shadows (?carsleave=old: they stay through the descent)
     const g = carBase.clone();
     const paint = new Float32Array(parked.length * 3);
     parked.forEach((p, i) => paint.set(p.paint, i * 3));
@@ -940,6 +1568,8 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     parked.forEach((p, i) => { M.makeBasis(p.X, p.Y, p.F).setPosition(p.x, p.y, p.z); mesh.setMatrixAt(i, M); });
     mesh.instanceMatrix.needsUpdate = true;
     mesh.computeBoundingSphere();
+    if (!CAR_OLD) carShade("cape life: the parked cars' shade", {}, parked.length, null, dissolve(uFade),
+      parked.map((p) => new THREE.Matrix4().makeBasis(p.X, p.Y, p.F).setPosition(p.x, p.y, p.z)));
     mesh.name = 'cape life: parked cars';
     m.name = mesh.name;
     mesh.castShadow = true;
@@ -955,6 +1585,8 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
   const carInst = new Float32Array(Math.max(1, carMovers.length) * 4);
   carMovers.forEach((m, i) => carInst.set([m.row, m.period, m.phase, m.n], i * 4));
   let carAttr: THREE.InstancedBufferAttribute | null = null;
+  /** THE MODELS: the moving cars' models (the second a camper van, the fourth a city car) */
+  const moverModel: CarModel[] = carMovers.map((_, i) => (MODELS_OLD ? 'hatch' : i === 1 ? 'van' : i === 3 ? 'city' : 'hatch'));
   const cyclistRow = movers.findIndex((m) => m.kind === 'cyclist');
   if (carMovers.length) {
     // the moving cars: their way from the texture, placed in the vertex stage
@@ -967,6 +1599,8 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     carAttr.setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('aMover', carAttr);
     g.setAttribute('aPaint', new THREE.InstancedBufferAttribute(paint, 3));
+    g.setAttribute('aModel', new THREE.InstancedBufferAttribute(new Float32Array(moverModel.map((k) => MODEL_ID[k])), 1));
+    withModels(g);
     g.instanceCount = carMovers.length;
     const m = new THREE.MeshStandardNodeMaterial();
     const part: N = attribute('part', 'float') as N;
@@ -979,28 +1613,33 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     // the reflection's nodes are not first set inside one of its branches)
     const isHead: N = part.greaterThan(2.5).and(part.lessThan(3.5)), isTail: N = part.greaterThan(3.5).and(part.lessThan(4.5));
     m.emissiveNode = own.add(select(isHead, vec3(4.0, 3.5, 2.6).mul(uLamps), select(isTail, vec3(2.4, 0.12, 0.05).mul(uLamps.mul(0.6).add(brake.mul(1.6))), vec3(0))));
-    m.maskNode = dissolve(uFade.mul(float(1).sub(uGone))).and(onSlab());
-    placeWith(m, () => {
+    m.maskNode = dissolve(uFade.mul(float(1).sub(uCarsGone))).and(onSlab());
+    const moverPose = (own = false) => {
       const s: N = A.x, off: N = A.y, th: N = A.z;
       const { p, t2, grade } = roadNode(s);
       const o2: N = off;
       const { F, X, Y } = frameOn(t2, grade, th, float(0));
       const base: N = vec3(p.x.add(t2.y.negate().mul(o2)), p.y.sub(abs(o2).min(2.75).mul(r.camber)).add(0.01), p.z.add(t2.x.mul(o2)));
-      const v: N = positionLocal, n: N = normalLocal;
-      const world: N = base.add(X.mul(v.x)).add(Y.mul(v.y)).add(F.mul(v.z));
+      const { v, n } = own ? modelVN(attribute('aModel', 'float') as N) : { v: positionLocal as N, n: normalLocal as N };
+      return { world: base.add(X.mul(v.x)).add(Y.mul(v.y)).add(F.mul(v.z)) as N, nrm: X.mul(n.x).add(Y.mul(n.y)).add(F.mul(n.z)) as N };
+    };
+    placeWith(m, () => {
+      const { world, nrm } = moverPose(true);
       positionLocal.assign(select(B.w.greaterThan(0.5), nearer(world), vec3(0, -1e4, 0)));
-      normalLocal.assign(X.mul(n.x).add(Y.mul(n.y)).add(F.mul(n.z)));
+      normalLocal.assign(nrm);
     });
+    if (!CAR_OLD) moving.push(carShade("cape life: the moving cars' shade", { aMover: carAttr! }, carMovers.length,
+      () => select(B.w.greaterThan(0.5), moverPose().world, vec3(0, -1e4, 0)), dissolve(uFade.mul(float(1).sub(uCarsGone))).and(onSlab())));
+    m.name = 'cape life: moving cars';
     const mesh = new THREE.Mesh(g, m);
     mesh.name = 'cape life: moving cars';
-    m.name = mesh.name;
     mesh.frustumCulled = false;
     mesh.castShadow = false;
     mesh.receiveShadow = true;
     mesh.renderOrder = ctx.order.ground;
     meshes.push(mesh);
     moving.push(mesh);
-    triangles += carTris * carMovers.length;
+    triangles += (carBase.getAttribute('position').count / 3) * carMovers.length;
     disposers.push(() => { g.dispose(); m.dispose(); });
   }
 
@@ -1482,6 +2121,11 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     rideRaw = startT === null ? 0 : Math.max(0, t + lapse(p) - startT + rideOff);
     uRide.value = Math.max(0, rideRaw - rideLag);
     uGone.value = ss(DESCENT_GONE[0], DESCENT_GONE[1], p);
+    if (!leavePlanned && (p > 0 || leaveHeld !== null)) leaveStep(Infinity);
+    uLeave.value = leaveClock(leaveHeld ?? p);
+    uTrailT.value = trailClock(leaveHeld ?? p);
+    uFlare.value = ss(TRAIL_P[0] - 0.005, TRAIL_P[0] + 0.03, leaveHeld ?? p);
+    uCarsGone.value = leaveOn ? Math.max(ss(0, 0.08, p), leaveHeld !== null && leaveHeld > 0 ? 1 : 0) : uGone.value;
     // the lamps come on as the sun goes (and through the descent's dusk)
     const el = (Math.asin(Math.max(-1, Math.min(1, ctx.sunDirection.y))) * 180) / Math.PI;
     uLamps.value = Math.max(ss(3, -2, el), ss(0.25, 0.42, p));
@@ -1590,8 +2234,26 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
       ride: uRide.value,
     };
   };
+  /** THE TRAIL CAR at a descent's progress, on the CPU (the descent's trails are drawn from it: descent-seam.ts) */
+  const trailAt = (pp: number) => {
+    if (!leavePlanned) leaveStep(Infinity);
+    const T = trail.trip;
+    if (!T) return { s: 0, laneS: 0, going: false };
+    const L = trailClock(pp), k = Math.min(T.n - 1.001, L / SIM_DT), k0 = Math.floor(k), w = k - k0;
+    return { s: T.s[k0] + (T.s[k0 + 1] - T.s[k0]) * w, laneS: T.s[trail.laneK], going: L > 0 };
+  };
+  const trailInfo = () => {
+    const c = parked[trail.car], T = trail.trip!;
+    const pAt = (L: number) => { let a = 0, b = 1; for (let k = 0; k < 40; k++) { const m = (a + b) / 2; if (trailClock(m) < L) a = m; else b = m; } return Math.round(a * 1000) / 1000; };
+    return {
+      car: trail.car, s: Math.round(c.s), at: [c.x, c.y, c.z].map((v) => Math.round(v * 10) / 10), up: c.up, way: trail.way, clearOfStays: trail.clear, laneS: Math.round(T.s[trail.laneK]),
+      inLaneAt: pAt(trail.pullS), overCutAt: pAt((T.s.findIndex((x) => x < 0) + 1) * SIM_DT), tripS: Math.round(T.n * SIM_DT), rate: trail.rate,
+      stays: trail.stays.map((i) => ({ i, s: Math.round(parked[i].s), at: [parked[i].x, parked[i].y, parked[i].z].map((v) => Math.round(v * 10) / 10) })),
+    };
+  };
   const life: CapeLife = {
     fade: uFade,
+    trail: trailOn ? { at: trailAt } : null,
     blocks(x, z, rr) {
       if (blocksBuilding(o.toPlan(x, z), rr)) return true;
       return keep.some(([px, pz, pr]) => Math.hypot(px - x, pz - z) < pr + 0.6 * rr);
@@ -1599,6 +2261,12 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
     info: () => ({
       buildMs: Math.round(buildMs * 10) / 10, ms: { trips: Math.round(tTrips - t0), slots: Math.round(tSlots - tTrips), people: Math.round(tPeople - tSlots), drawing: Math.round(buildMs - (tPeople - t0)) }, passed,
       triangles, draws: meshes.length + people$.draws,
+      leaving: leaveOn ? (leaveStep(Infinity), {
+        first: leaveP(Math.min(...leave.order.map((i) => leave.start[i]))), last: leaveP(Math.max(...leave.order.map((i) => leave.start[i]))), allOffBy: leaveP(Math.max(...leave.offAt)), waited: leave.waited, overParked: leave.close, viaEnd: leave.viaEnd, backFirst: leave.backFirst, ms: leave.ms, audit: { frames: (leaveAudit?.(), leave.audit.length), at: leave.audit.slice(0, 12).map(leaveP) },
+        forced: leave.forced.map((i) => ({ i, s: Math.round(parked[i].s), side: Math.sign(parked[i].o), up: parked[i].up, at: [parked[i].x, parked[i].z].map((v) => Math.round(v * 10) / 10), start: leaveP(leave.start[i]) })),
+        starts: leave.order.map((i) => leaveP(leave.start[i])),
+        trail: trailOn ? trailInfo() : null,
+      }) : null,
       movingCars: carMovers.length, parked: parked.length, people: folk.length, strolling: folk.filter((p) => p.walk).length,
       placedAt, figures: { triangles: people$.triangles, level: people$.level, draws: people$.draws, ms: Math.round(people$.ms * 10) / 10, bytes: people$.bytes }, rider: { bytes: riderBytes, frames: RIDER_FRAMES },
       cycle: CYCLE, rideSeconds: Math.round(rideSecs), started: startT, underFilm, fade: uFade.value, lifeT: lifeNow, lastT,
@@ -1651,6 +2319,8 @@ export function createCapeLife(o: CapeLifeOptions): CapeLife | null {
         walk: p.walk ?? null, ground: Math.round(groundAt(now.at[0], now.at[2]) * 1000) / 1000, y: Math.round((p.y + lift[i]) * 1000) / 1000, terrace: terraceAt(o.toPlan(p.x, p.z))?.name ?? null, wall };
     }),
     lab(o: { life?: number; ride?: number }) { labNext = o; ctx.requestFrame(); },
+    /** THE LEAVING held at a descent's progress (for looking from anywhere; null: the descent's own) */
+    leaveAt(pp: number | null) { leaveStep(Infinity); leaveHeld = pp; uLeave.value = leaveClock(pp ?? ctx.descent); uTrailT.value = trailClock(pp ?? ctx.descent); uFlare.value = ss(TRAIL_P[0] - 0.005, TRAIL_P[0] + 0.03, pp ?? ctx.descent); ctx.shadows.invalidate(); ctx.requestFrame(); },
     /** the movers at a life time and a ride time, worked out on the CPU without a frame (for the checks' sweeps) */
     probe(lifeT: number, rideT: number) {
       const put = (c: { s: number; off: number; v: number; vis: boolean }) => { const out = [0, 0, 0]; placeOf(c.s, c.off, out); return { ...c, at: out }; };

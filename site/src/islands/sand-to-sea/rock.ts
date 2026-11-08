@@ -73,6 +73,8 @@ export const STONE_SCALES: [number, number, number] = [2.4, 19, 88];
 /** The photographed sets' strength at each size (a multiplier of the packed slope): the worn rock whole near its true
  * size and a few times weaker laid larger (gentle ground is not crumpled at ten metres), the cliff's blocks at half. */
 const _q = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
+/** `?scrublean=old`: the scrub's lean from its height's change over a pixel, as before site-2xyb (November 7) */
+const SCRUB_LEAN_OLD = _q.get('scrublean') === 'old';
 /** Lab: `?cliffgate=old` puts the cape's sheets and the stone's plants back on the ground's normals alone, with the
  *  sheets' old band (round eight, ground.ts: the black blotches on the sea cliffs) */
 export const CLIFF_OLD = _q.get('cliffgate') === 'old';
@@ -160,6 +162,7 @@ export function rockSurface(o: RockOptions) {
   const outColor = property('vec3'), outN = property('vec3'), outBase = property('vec3'), outBush = property('float');
   const outBushSlope = property('vec3'), outFace = property('float');
   const rise = property('float'); // the plants' height, metres
+  const riseSlope = property('vec3'); // its slope along the ground, world (site-2xyb)
   const inUp = property('float'), inBroad = property('float');
   const gate = Fn(() => {
     rX.assign(dFdx(p));
@@ -183,6 +186,7 @@ export function rockSurface(o: RockOptions) {
     outBushSlope.assign(vec3(0));
     outFace.assign(0);
     rise.assign(0);
+    riseSlope.assign(vec3(0));
     If(inShows.greaterThan(0), () => {
       // The ground's normal: the baked half-metre sheet's on gentle ground, and on a steep face the mesh's own. A top-down
       // sheet read on a face steeper than about 45 degrees covers a metre or more of the face with each of its texels, and
@@ -488,6 +492,15 @@ export function rockSurface(o: RockOptions) {
 
           out.assign(vec4(mix(mix(stoneC, grass, sward.mul(0.8)).mul(foot), leaf.mul(mix(float(0.7), float(1.2), dome)), bush), bush));
           rise.assign(dome.mul(there).mul(tall));
+          // (its slope along the ground: the same field a quarter metre on, two ways across the ground's own plane)
+          if (!SCRUB_LEAN_OLD) {
+            const E = 0.25;
+            const domeAt = (Q: any) => smoothstep(level.sub(0.02), level.add(0.3),
+              mats2(Q, 0, 0.07, 0.39).mul(w0).add(mats2(Q, 1, 0.45, 0.85).mul(w1)).mul(0.5).add(0.5).add(mats2(Q, 2, 0.91, 0.21).mul(mix(float(0.08), float(0.22), q.w))));
+            const t1 = normalize(cross(Nn, vec3(0, 0, 1)).add(vec3(1e-4, 0, 0))), t2 = cross(t1, Nn);
+            const k = there.mul(tall).div(E);
+            riseSlope.assign(t1.mul(domeAt(P.add(t1.mul(E))).sub(dome).mul(k)).add(t2.mul(domeAt(P.add(t2.mul(E))).sub(dome).mul(k))));
+          }
         });
         return out;
       })();
@@ -508,7 +521,15 @@ export function rockSurface(o: RockOptions) {
   const up: any = N; // (the typings take a normalized node for a vec2)
   const r1 = cross(reachY, up), r2 = cross(up, reachX);
   const det = dot(reachX, r1);
-  const lean0 = r1.mul(dFdx(stands)).add(r2.mul(dFdy(stands))).mul(sign(det)).div(abs(det).max(1e-6));
+  // (site-2xyb, the proxy of November 7: a strip of fine woven dots down the knob's grazing flank below his ledge, at
+  // -26.35,144.13,-212.20, there with the near shadow maps off too: not shadow. It was this lean. Taken from the height's
+  // change over a pixel it divides by how the pixel lies on the drawn triangle, and on that flank, seen at a graze, the
+  // relief's small facets turned it from one 2x2 block of pixels to the next: the mats' normal swung block by block,
+  // and where the sun grazes that reads as woven light and shade. Now the slope is the mounds' own field read a
+  // quarter metre on across the ground (riseSlope, in the branch): smooth, and the same mounds. ?scrublean=old as before)
+  const lean0 = SCRUB_LEAN_OLD
+    ? r1.mul(dFdx(stands)).add(r2.mul(dFdy(stands))).mul(sign(det)).div(abs(det).max(1e-6))
+    : riseSlope.add(gate);
   const lean = lean0.mul(float(1.5).div(length(lean0).max(1.5))); // (no steeper than a bush is)
   const bushN = normalize(N.sub(lean).add(outBushSlope.add(gate)));
 
