@@ -26,13 +26,18 @@
 //  - its rocks (createLedgeRocks): bedded limestone blocks along the lip facing the sea and scattered over the turf,
 //    pale where lit and orange with lichen on their tops (his 009: 211 194 180 lit, the lichen 216 144 74);
 //  - the two goats (goats.ts), where his photograph has them;
-//  - (evening of November 7) the goats' brink as a heap of broken limestone, the scree's stones wedged into it
-//    (brinkRubble, brinkTufts; `?brink=old` the smooth stone before), and the ledge's life carried round it and up the
-//    slope toward his tripod, thinning away from it: lichened stones, Helichrysum and the ledge's lichen and green on the
-//    cliff's own stone (slopeStones, slopeTufts, slopePaint; `?slopelife=old` the ledge alone on the bare slope before).
+//  - (evening of November 7) the goats' brink as heaps of weathered limestone (night of November 7: rounded, half
+//    buried, crusted with lichen, carritx between the heaps; createBrinkRubble, brinkTufts; `?brink=old` the smooth
+//    stone before), and the ledge's life carried round it and up the slope toward his tripod, thinning away from it:
+//    lichened stones, Helichrysum and the ledge's lichen and green on the cliff's own stone (slopeStones, slopeTufts,
+//    slopePaint; `?slopelife=old` the ledge alone on the bare slope before).
 // `?ledge=old`: none of it (the ledge as before November 7). `?goats=0`: the ledge without its goats.
 import * as THREE from 'three/webgpu';
-import { Fn, If, abs, float, max, min, mix, mx_noise_float, normalWorld, normalize, positionWorld, property, smoothstep, texture, vec2, vec3, vec4 } from 'three/tsl';
+import {
+  Fn, If, abs, attribute, dFdx, dFdy, float, length, max, min, mix, mx_noise_float, normalWorld, normalize, positionGeometry, positionWorld, property,
+  smoothstep, texture, transformNormalToView, vec2, vec3, vec4,
+} from 'three/tsl';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { PlantRecord } from '../kit/plants';
 import type { IslandContext } from '../types';
 import { noiseTaps } from './sand';
@@ -41,8 +46,8 @@ import type { ScreeExtra } from './scree-core';
 const _q = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
 /** the ledge as built from November 7 (false: `?ledge=old`, as before) */
 export const LEDGE_ON = _q.get('ledge') !== 'old';
-/** the goats' brink as broken limestone, the scree's stones wedged into it (brinkRubble; false: `?brink=old`, the
- *  smooth stone between the goats as before the evening of November 7) */
+/** the goats' brink as heaps of rounded, lichened limestone (createBrinkRubble; false: `?brink=old`, the smooth stone
+ *  between the goats as before the evening of November 7) */
 export const BRINK_ON = LEDGE_ON && _q.get('brink') !== 'old';
 /** the ledge's life carried up the slope toward his tripod: Helichrysum and lichened stones, thinning away from it
  *  (slopeStones, slopeTufts; false: `?slopelife=old`, the ledge the only green on the bare slope, as before) */
@@ -219,10 +224,12 @@ export function ledgeSurface(o: { noise: THREE.Texture; macroNormal: any; rock: 
     const field = steep.mul(0.5).add(M.g.mul(0.4)).add(M.b.mul(0.5))
       .add(n2.y.mul(0.15)).add(n1.z.mul(0.1)).add(n0.x.mul(0.04)).sub(0.06);
     // (the lip's rubble is the blocks', createLedgeRocks: a joint pattern painted here read as crazy paving)
-    // (under the goats' brink's rubble, brinkRubble, the stone gives way to earth and grass in its joints, darker: on
+    // (under the goats' brink's rubble, createBrinkRubble, the stone gives way to earth and grass in its joints, darker: on
     // the stone's pale bank the broken pieces read as a bank strewn with gravel, not as his 009's heap; ?brink=old none)
     const heap = BRINK_ON ? M.g.mul(smoothstep(-203.5, -200.5, p.x)).mul(smoothstep(-180.5, -183.5, p.x)) : float(0);
-    const stone = smoothstep(0.47, 0.61, field).mul(float(1).sub(heap.mul(0.55)));
+    // (night of November 7: with the brink's heaps the band's stone gives way to turf all but a sixth, so between
+    // the heaps it is his 009's green; it was a pale bank, nearly half stone)
+    const stone = smoothstep(0.47, 0.61, field).mul(float(1).sub(heap.mul(0.85)));
     // ---- the turf: greens in clumps, lit and olive on their tops, dark in their hearts and between
     const clump = smoothstep(-1.4, 1.4, n1.x.mul(0.55).add(n2.z.mul(0.55)).add(n3.x.mul(0.45)));
     let turf: any = mix(GRASS_DARK, GRASS, clump);
@@ -234,7 +241,7 @@ export function ledgeSurface(o: { noise: THREE.Texture; macroNormal: any; rock: 
     // blades, their shade and grit at a few centimetres (his turf's local contrast at the decimetre is twice a paint's)
     turf = turf.mul(float(1).add(n0.x.mul(0.13)).add(grain.mul(0.6)));
     // (the heap's joints: its earth and the shade between its pieces, a third of it grass)
-    turf = mix(turf, mix(EARTH.mul(0.55), GRASS_DARK, smoothstep(-0.6, 0.9, n1.x.add(n2.y.mul(0.5)))), heap.mul(0.45));
+    turf = mix(turf, mix(EARTH.mul(0.55), GRASS_DARK, smoothstep(-0.6, 0.9, n1.x.add(n2.y.mul(0.5)))), heap.mul(0.3));
     // (its stones are stones, createLedgeRocks: chips painted on it read as grey coins up close)
     // ---- the stone (its colour put together outside: the cliff's own, rock.ts, with its cracks and beds, lifted
     // toward his 009's lit 200 186 172): its shade (greyer in its pits, darker in patches), its grey weathering, and orange lichen on what faces up and out, in rosettes with crisp rims (a finer
@@ -413,6 +420,9 @@ export function createLedgeRocks(ctx: IslandContext, noiseTile?: THREE.Texture |
     const t = Math.max(0, Math.min(1.1, (x - g.x) * ux + (z - g.z) * uz));
     return Math.hypot(g.x + ux * t - x, g.z + uz * t - z) < d;
   });
+  // (with the goats' brink's own rubble, BRINK_ON, the lip's blocks and rubble give way to it over its band: there
+  // the brink is its rounded heaps, createBrinkRubble. Drawn from the same numbers, so outside it nothing moves)
+  const brinkTakes = (x: number, u: number) => BRINK_ON && u < brinkShare(x);
   // along the lip: bedded blocks of half a metre to a metre and a half, tabular, heaped two and three deep over its
   // band (from 2.8 m seaward of the outline to 1.6 m in), with smaller ones between
   for (let x = RECT.x0 + 4; x < RECT.x1 - 3; x += 0.12 + r() * 0.3) {
@@ -422,7 +432,8 @@ export function createLedgeRocks(ctx: IslandContext, noiseTile?: THREE.Texture |
     // (none where a goat grazes or walks its round)
     if (!clear(x, z, 1.3)) continue;
     const w = r() < 0.55 ? 0.55 + r() * 1.0 : 0.22 + r() * 0.35;
-    put({ x, z, w, h: w * (0.32 + r() * 0.25), d: w * (0.6 + r() * 0.5), yaw: r() * Math.PI * 2, sink: w > 0.8 ? 0.25 : 0.35 });
+    const b = { x, z, w, h: w * (0.32 + r() * 0.25), d: w * (0.6 + r() * 0.5), yaw: r() * Math.PI * 2, sink: w > 0.8 ? 0.25 : 0.35 };
+    if (!brinkTakes(x, (b.yaw * 7.31) % 1)) put(b);
   }
   // and the rubble between them: broken pieces of a fifth of a metre to two thirds, over the same band and a metre
   // further in, so the lip reads as his 009's, a third pale stone, the rest shadow and grass between
@@ -432,7 +443,9 @@ export function createLedgeRocks(ctx: IslandContext, noiseTile?: THREE.Texture |
     const z = lip[c] - 2.6 + r() * 5.2;
     if (!clear(x, z, 0.9) || r() < 0.25) continue;
     const w = 0.2 + Math.pow(r(), 1.6) * 0.5;
-    put({ x, z, w, h: w * (0.4 + r() * 0.3), d: w * (0.6 + r() * 0.5), yaw: r() * Math.PI * 2, sink: 0.4 });
+    const b = { x, z, w, h: w * (0.4 + r() * 0.3), d: w * (0.6 + r() * 0.5), yaw: r() * Math.PI * 2, sink: 0.4 };
+    // (the band's inner metre, past 0.6 m into the turf, keeps its rubble: the round heaps end there)
+    if (!(brinkTakes(x, (b.yaw * 7.31) % 1) && z < lip[c] + 0.6)) put(b);
   }
   // over the turf: a few slabs of the bed breaking through, flat-lying
   for (let n = 0; n < 160; n++) {
@@ -552,41 +565,111 @@ const powerSize = (a: number, b: number, alpha: number, u: number) => {
 const TRIPOD: [number, number] = [-195.685, -207.078];
 const BRINK_009: [number, number] = [-202.0, -225.4];
 const KEEP = 6.5;
-/** the limestone of the brink's rubble (his 009 lit 200 to 211 sRGB, the ledge's blocks' own STONE), linear */
+/** the limestone of the slope's stones (slopeStones; his 009 lit 200 to 211 sRGB), linear, before a share greyer */
 const RUBBLE_TINT: [number, number, number] = [0.74, 0.6, 0.41];
+
+/** THE GOATS' BRINK's band (world x): its rubble from BRINK_X0 to BRINK_X1, thinning over the last BRINK_END metres
+ *  either way into the ledge's own blocks; across it, from 2.8 m seaward of the outline (the brink of the sheer drop)
+ *  to 0.6 m into the turf */
+const BRINK_X0 = -202.5, BRINK_X1 = -181.5, BRINK_END = 4;
+/** how much of the lip's own blocks the brink's rubble takes at x (1 over its band, none past its ends) */
+function brinkShare(x: number): number {
+  return Math.max(0, Math.min(1, (x - BRINK_X0) / BRINK_END, (BRINK_X1 - x) / BRINK_END));
+}
+
+/** a heap of the brink: its middle (world x, z), its half-lengths along x and z and its weight */
+type Heap = { x: number; z: number; ax: number; az: number; w: number };
+let _heaps: Heap[] | null = null;
+/** The brink's heaps. His 009 and 010 have its crown as heaps of rounded blocks with carritx and green turf between and
+ *  among them (the first rubble, the evening of November 7, lay evenly along the whole band: from his camera a
+ *  dry-stone wall). Where his 009 has them (its goats 3.1 m apart along his frame, so a metre is about 46 px of the
+ *  reduced frame): one at goat A's back and seaward of it; the crown's big mass between and seaward of the two goats,
+ *  from 1 m right of A to 0.5 m past B; green and a shrub for the next 2.5 m; a heap from 3 to 6 m past B with the
+ *  big orange-lichened block; a smaller one past it; and toward the band's west end, where his 009 has the ledge's
+ *  lower steps of slabs and grass, two small ones. Each at its x (world), its middle 0.9 to 1.7 m seaward of the
+ *  outline, its half-lengths along x and across, and its weight. */
+function brinkHeaps(): Heap[] {
+  if (_heaps) return _heaps;
+  const { lip } = edges(Math.round((RECT.x1 - RECT.x0) / CELL));
+  const at: [number, number, number, number, number][] = [
+    // x, metres seaward of the outline, half-length along x, across, weight
+    [-201.0, 1.3, 0.6, 0.8, 0.45], [-197.8, 1.2, 0.75, 0.85, 0.55],
+    [-193.7, 1.5, 0.85, 0.95, 0.9], [-191.0, 1.4, 1.6, 1.05, 1.0],
+    [-186.3, 1.3, 1.25, 1.0, 0.95], [-183.4, 1.1, 0.7, 0.8, 0.6],
+  ];
+  return (_heaps = at.flatMap(([x, sea, ax, az, w]) => {
+    const c = Math.min(lip.length - 1, Math.max(0, Math.floor((x - RECT.x0) / CELL)));
+    return Number.isNaN(lip[c]) ? [] : [{ x, z: lip[c] - sea, ax, az, w }];
+  }));
+}
+/** how deep in one of the brink's heaps a point lies (none between them, about 1 at a heap's heart) */
+function heapAt(x: number, z: number): number {
+  let k = 0;
+  for (const h of brinkHeaps()) k = Math.max(k, h.w * Math.exp(-(((x - h.x) / h.ax) ** 2 + ((z - h.z) / h.az) ** 2)));
+  return k;
+}
+
+/** a piece's share of lichen from a draw: a sixth nearly bare, most a fifth to two thirds, a fifth crusted all over */
+const lichenShare = (u: number) => (u < 0.16 ? u * 0.8 : u < 0.8 ? 0.2 + (u - 0.16) * 0.75 : 0.72 + (u - 0.8) * 1.2);
+
+/** A piece of the brink's rubble: where, its half-size and proportions, its turn, how far it leans to the slope and
+ *  sinks into it, and its own lichen and tone */
+type Piece = { x: number; z: number; r: number; h: number; d: number; yaw: number; lean: number; sink: number; lichen: number; tone: number; shape: number };
 
 /**
  * THE GOATS' BRINK (the jack-proxy's fault 9 on the ledge, approved November 7: "the brink between the goats stays
- * smooth stone where his photo has rubble"). His 009 and 010 have the brink round and between the two goats, where the
- * ledge falls 55 to 75 degrees to the sheer drop, a heap of broken limestone: blocks of a hand to a metre across, pale
- * where lit, orange with lichen, stacked and wedged into the slope with grass in their joints, and the goats among them.
- * The ledge's blocks (createLedgeRocks) keep off the goats' rounds and off ground past 72 degrees, so the island drew
- * it as one smooth pale bank. Here its pieces, as the scree's stones (scree-core.ts ScreeExtra: its broken shapes in the
- * cliff's photographed limestone, seated by the scree in the half-metre window's own ground, drawn in its draws): over
- * the lip's band from 2.8 m seaward of the outline (the brink of the sheer drop) to 0.6 m into the turf, from 9 m west
- * of goat A to 9 m east of goat B (thinning over the last 4 m into the ledge's own blocks), eleven tried a square metre
- * (about 560 lie), sized 12 cm to 0.9 m across with the small the most, leant half to nearly all the way to the slope
- * and wedged into it; none on a goat (its round and its body, as goatGap), and within 1.25 m of one only pieces under
- * 40 cm, sunk deeper, but where they lie seaward of it, below its hooves (his goats stand on the heap, not in it). In
- * his 009's limestone (RUBBLE_TINT), seven in ten with his orange lichen; they cast to 160 m (the field's own to 45:
- * from his 009's 66 m the heap is light and its shadows). Under them the ledge's stone gives way to earth and grass in
- * their joints (ledgeSurface, `heap`), and carritx stands among them (brinkTufts).
+ * smooth stone where his photo has rubble"; and its fourth walk, the night of November 7: the first rubble, the
+ * scree's broken blocks, read as "an almost continuous band of pale, flat-faced blocks sitting on the rim like a
+ * dry-stone wall", its lichen as flat orange stickers, and from above as sugar cubes). His 009 and 010 have the brink
+ * round and between the two goats, where the ledge falls 55 to 75 degrees to the sheer drop, in heaps of weathered
+ * limestone: rounded blocks of a hand to a metre across, lumpy and pitted, cream where lit, crusted with orange lichen,
+ * half buried in the slope, carritx and green turf between the heaps, the goats among them.
+ *
+ * So each piece is a weathered block of its own (roundStone: a rounded box with its beds and joints cut softly, every
+ * edge bevelled, its faces raised, hollowed and dimpled, no flat plane on it), in three sizes of mesh (1,280, 320 and
+ * 80 triangles), two or three shapes each; seated on the ground's slope, leant most of the way to it, and sunk 30 to
+ * 50 per cent of its height into it (on a convex brink set down until no part of its underside stands off the ground).
+ * They lie in six heaps placed where his 009 has them (brinkHeaps), a sparse few between: about 300 over the band, near
+ * half the first rubble's 560, 14 cm to 0.84 m across, the larger toward a heap's heart, none lying inside a larger
+ * one. None on a goat's round or body (goatGap), and within 1.25 m of one only the small, sunk deeper, but where they
+ * lie seaward of it, below its hooves. The stone in his 009's warm cream (212 199 188 lit), mottled, pitted and eaten
+ * into small holes, greyer in patches, darker toward the ground; the lichen a crust over most of each piece (its own
+ * share: a sixth nearly bare, most a fifth to two thirds, a fifth crusted all over): orange to yellow, granular,
+ * cracked into areoles, its edge broken at the centimetre, thin at its rim, with grey crust and black specks between
+ * (brinkMaterial). The larger two meshes cast. Under them and between them the ledge's stone gives way to turf, its
+ * joints earth and dark grass (ledgeSurface, `heap`); carritx between the heaps (brinkTufts); the lip's own blocks give
+ * way to them over the band (createLedgeRocks). (Its cost is the grass in it, not the stones: with none of these
+ * meshes his close view's frame time was the same.)
  */
-export function brinkRubble(): ScreeExtra[] {
+export function createBrinkRubble(ctx: IslandContext, noiseTile?: THREE.Texture | null): THREE.Group {
   const r = rng(6233);
-  const out: ScreeExtra[] = [];
   const { lip } = edges(Math.round((RECT.x1 - RECT.x0) / CELL));
-  const X0 = -202.5, X1 = -181.5, END = 4;
-  const area = (X1 - X0) * 3.4;
-  for (let n = 0; n < area * 11; n++) {
-    const x = X0 + r() * (X1 - X0);
+  // the shapes: three of each size (the smallest two)
+  const TIERS = [{ detail: 3, shapes: 3, over: 0.25 }, { detail: 2, shapes: 3, over: 0.1 }, { detail: 1, shapes: 2, over: 0 }];
+  const geos = TIERS.map((t, i) => Array.from({ length: t.shapes }, (_, k) => roundStone(7101 + 37 * i + k, t.detail)));
+  const pieces: Piece[][][] = TIERS.map((t) => Array.from({ length: t.shapes }, () => []));
+  // (a coarse grid of the pieces laid, so none lies inside another)
+  const laid = new Map<number, { x: number; z: number; r: number }[]>();
+  const key = (i: number, j: number) => i * 4099 + j;
+  const crowded = (x: number, z: number, rad: number) => {
+    const i0 = Math.floor(x / 0.6), j0 = Math.floor(z / 0.6);
+    for (let i = i0 - 2; i <= i0 + 2; i++) for (let j = j0 - 2; j <= j0 + 2; j++) {
+      for (const p of laid.get(key(i, j)) ?? []) if (Math.hypot(p.x - x, p.z - z) < (rad < 0.6 * p.r ? 0.7 * p.r : 0.48 * (p.r + rad))) return true;
+    }
+    return false;
+  };
+  const area = (BRINK_X1 - BRINK_X0) * 3.4;
+  for (let n = 0; n < area * 46; n++) {
+    const x = BRINK_X0 + r() * (BRINK_X1 - BRINK_X0);
     const c = Math.min(lip.length - 1, Math.max(0, Math.floor((x - RECT.x0) / CELL)));
     if (Number.isNaN(lip[c])) continue;
     const z = lip[c] - 2.8 + r() * 3.4;
-    // (thinning into the ledge's own blocks over the band's last END metres either way)
-    const ends = Math.min(1, (x - X0) / END, (X1 - x) / END);
-    if (r() > ends) continue;
-    let rad = powerSize(0.06, 0.46, 1.6, r());
+    // (in the heaps, a sparse few between; thinning into the ledge's own blocks over the band's ends)
+    const core = heapAt(x, z);
+    if (r() > brinkShare(x) * (0.025 + 0.975 * core)) continue;
+    let rad = powerSize(0.07, 0.42, 1.5, r());
+    // (the larger toward a heap's heart)
+    if (core > 0.5 && r() < 0.4) rad = Math.max(rad, 0.17 + r() * 0.2);
     const gap = goatGap(x, z);
     if (gap < 0.2 + 0.5 * rad) continue;
     // (within a metre and a quarter of a goat's round and not below it toward the sea, only the smaller, sunk deeper:
@@ -594,31 +677,211 @@ export function brinkRubble(): ScreeExtra[] {
     const g = LEDGE_GOATS.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a));
     const close = gap < 1.25 && !(z < g.z - 0.35 && gap > 0.35 + 0.6 * rad);
     if (close) rad = Math.min(rad, 0.08 + 0.12 * r());
-    const lit = 0.8 + r() * 0.2;
-    out.push({
-      x, z, r: rad, h: 0.35 + r() * 0.3, d: 0.6 + r() * 0.4, yaw: r() * Math.PI * 2,
-      lean: 0.5 + r() * 0.45, sink: (close ? 0.3 : 0.1) + r() * 0.25, minUp: 0.22,
-      tint: [RUBBLE_TINT[0] * lit, RUBBLE_TINT[1] * lit, RUBBLE_TINT[2] * lit], cast: 160,
-      lichen: r() < 0.7 ? 0.6 + r() * 0.4 : 0,
+    if (crowded(x, z, rad)) continue;
+    const i0 = Math.floor(x / 0.6), j0 = Math.floor(z / 0.6);
+    if (!laid.has(key(i0, j0))) laid.set(key(i0, j0), []);
+    laid.get(key(i0, j0))!.push({ x, z, r: rad });
+    const tier = TIERS.findIndex((t) => rad > t.over);
+    const shape = Math.min(TIERS[tier].shapes - 1, Math.floor(r() * TIERS[tier].shapes));
+    pieces[tier][shape].push({
+      x, z, r: rad, h: 0.45 + r() * 0.25, d: 0.65 + r() * 0.3, yaw: r() * Math.PI * 2,
+      lean: 0.6 + r() * 0.3, sink: close ? 0.45 + r() * 0.1 : 0.3 + r() * 0.2,
+      lichen: lichenShare(r()), tone: 0.86 + r() * 0.2, shape,
     });
   }
-  return out;
+  const mat = brinkMaterial(noiseTile);
+  const meshes: THREE.InstancedMesh[] = [];
+  const tierOf: number[] = [];
+  pieces.forEach((byShape, ti) => byShape.forEach((list, si) => {
+    const g = geos[ti][si];
+    // (each piece's own: its lichen share, its tone, a seed, and where the ground meets it, in its own half-heights)
+    const own = new Float32Array(Math.max(1, list.length) * 4);
+    list.forEach((b, i) => { own.set([b.lichen, b.tone, (b.yaw * 3.7) % 1, 2 * b.sink - 1], i * 4); });
+    g.setAttribute('iRub', new THREE.InstancedBufferAttribute(own, 4));
+    const mesh = new THREE.InstancedMesh(g, mat, list.length);
+    mesh.name = `goats brink rubble ${['large', 'mid', 'small'][ti]} ${si}`;
+    mesh.castShadow = ti < 2;
+    mesh.receiveShadow = true;
+    meshes.push(mesh);
+    tierOf.push(ti);
+  }));
+  const lists = pieces.flat();
+  // seated on the ground (heightAt): leant toward its slope by its share, sunk by its share of its height under the
+  // ground's plane along the normal, and set down where any of its underside stands off the ground
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), qy = new THREE.Quaternion(), sc = new THREE.Vector3(), t = new THREE.Vector3();
+  const UP = new THREE.Vector3(0, 1, 0), nrm = new THREE.Vector3(), up = new THREE.Vector3(), pt = new THREE.Vector3();
+  const UNDER: [number, number, number][] = [[0.8, -0.6, 0], [-0.8, -0.6, 0], [0, -0.6, 0.8], [0, -0.6, -0.8], [0.55, -0.8, 0.55], [-0.55, -0.8, 0.55], [0.55, -0.8, -0.55], [-0.55, -0.8, -0.55], [0, -0.97, 0]];
+  const H = ctx.heightAt;
+  const seat = () => meshes.forEach((mesh, k) => {
+    lists[k].forEach((b, i) => {
+      const g0 = H(b.x, b.z), w = Math.max(0.35, b.r);
+      const gx = (H(b.x + w, b.z) - H(b.x - w, b.z)) / (2 * w), gz = (H(b.x, b.z + w) - H(b.x, b.z - w)) / (2 * w);
+      nrm.set(-gx, 1, -gz).normalize();
+      up.copy(UP).lerp(nrm, b.lean).normalize();
+      q.setFromUnitVectors(UP, up).multiply(qy.setFromAxisAngle(UP, b.yaw));
+      const sx = b.r, sy = b.r * b.h, sz = b.r * b.d;
+      t.set(b.x, g0, b.z).addScaledVector(nrm, sy * (1 - 2 * b.sink));
+      let lift = -Infinity;
+      for (const [a, yy, cc] of UNDER) {
+        pt.set(a * sx, yy * sy, cc * sz).applyQuaternion(q).add(t);
+        lift = Math.max(lift, pt.y - H(pt.x, pt.z));
+      }
+      if (lift > -0.03) t.y -= lift + 0.03;
+      sc.set(sx, sy, sz);
+      m.compose(t, q, sc);
+      mesh.setMatrixAt(i, m);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  });
+  seat();
+  // the cape's half-metre window lands in heightAt once the camera comes near (def.ts, `relief`): seated again on it
+  const probe = () => H(-188, -248) + H(-196, -249) + H(-184, -247.5);
+  const centre = new THREE.Vector3(-192, H(-192, -248), -248), REACH = [320, 180, 100];
+  let last = probe(), since = 0;
+  const stop = ctx.onFrame((dt) => {
+    since += dt;
+    if (since < 0.5) return;
+    since = 0;
+    const now = probe();
+    if (Math.abs(now - last) > 0.02) { last = now; seat(); ctx.shadows.invalidate(); }
+    // (each size only within its reach: further off it is under a pixel or two)
+    const d = ctx.camera.position.distanceTo(centre);
+    meshes.forEach((x, k) => { x.visible = d < REACH[tierOf[k]]; });
+  });
+  ctx.onDispose(stop);
+  const group = new THREE.Group();
+  group.name = 'goats brink rubble';
+  for (const x of meshes) group.add(x);
+  ctx.onDispose(() => { for (const g of geos.flat()) g.dispose(); mat.dispose(); });
+  return group;
+}
+
+/**
+ * A weathered block of limestone, fitted to the cube from -1 to 1 (each piece sizes it by its own three half-sizes): an
+ * icosphere (`detail`) pushed out to a rounded box of its own proportions (a superellipsoid, exponent 2.6 to 3.4), its
+ * bed under it, a bed over it at a slant and two or three joints round its sides cut into it softly (a smooth minimum:
+ * each edge bevelled over a quarter of its size), then raised and hollowed by six lumps of a fifth to a half of its
+ * size and pitted by a few dimples and a finer ripple, so no face on it is flat or round. Its normals smooth (its
+ * vertices shared).
+ */
+function roundStone(seed: number, detail: number): THREE.BufferGeometry {
+  const rr = rng(seed);
+  let g: THREE.BufferGeometry = new THREE.IcosahedronGeometry(1, detail);
+  g.deleteAttribute('normal');
+  g.deleteAttribute('uv');
+  g = mergeVertices(g, 1e-4);
+  const ey = 0.6 + rr() * 0.2, ez = 0.75 + rr() * 0.2, pw = 2.6 + rr() * 0.8;
+  const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).normalize();
+  const cuts: { n: THREE.Vector3; d: number }[] = [
+    { n: V((rr() - 0.5) * 0.3, -1, (rr() - 0.5) * 0.3), d: ey * (0.7 + rr() * 0.15) },
+    { n: V((rr() - 0.5) * 1.1, 1, (rr() - 0.5) * 1.1), d: ey * (0.62 + rr() * 0.2) },
+  ];
+  const az0 = rr() * Math.PI * 2, nJ = 3 + (rr() < 0.5 ? 1 : 0);
+  for (let k = 0; k < nJ; k++) {
+    const a = az0 + k * ((Math.PI * 2) / nJ) + (rr() - 0.5) * 0.9, el = (rr() - 0.4) * 0.9;
+    cuts.push({ n: V(Math.cos(el) * Math.cos(a), Math.sin(el), Math.cos(el) * Math.sin(a)), d: 0.55 + rr() * 0.25 });
+  }
+  const lumps = Array.from({ length: 9 }, () => ({ c: V(rr() - 0.5, rr() - 0.5, rr() - 0.5), a: (rr() - 0.5) * 0.26, w: 0.18 + rr() * 0.24 }));
+  const dimples = Array.from({ length: 7 }, () => ({ c: V(rr() - 0.5, rr() * 0.8, rr() - 0.5), a: -0.05 - rr() * 0.06, w: 0.08 + rr() * 0.09 }));
+  const BEVEL = 0.18;
+  const smin = (a: number, b: number, k: number) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; };
+  const pos = g.attributes.position as THREE.BufferAttribute;
+  const dir = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    dir.fromBufferAttribute(pos, i).normalize();
+    let rad = 1 / Math.pow(Math.abs(dir.x) ** pw + Math.abs(dir.y / ey) ** pw + Math.abs(dir.z / ez) ** pw, 1 / pw);
+    for (const c of cuts) { const t = dir.dot(c.n); if (t > 0.05) rad = smin(rad, c.d / t, BEVEL); }
+    let bump = 0;
+    for (const l of [...lumps, ...dimples]) bump += l.a * Math.exp(-(1 - dir.dot(l.c)) / (l.w * l.w));
+    bump += 0.03 * Math.sin(dir.x * 9.1 + seed) * Math.sin(dir.y * 8.3 + 1.7 * seed) * Math.sin(dir.z * 7.7 - seed);
+    dir.multiplyScalar(rad * (1 + bump));
+    pos.setXYZ(i, dir.x, dir.y, dir.z);
+  }
+  g.computeBoundingBox();
+  const bb = g.boundingBox!, mid = new THREE.Vector3(), size = new THREE.Vector3();
+  bb.getCenter(mid);
+  bb.getSize(size);
+  g.translate(-mid.x, -mid.y, -mid.z);
+  g.scale(2 / size.x, 2 / size.y, 2 / size.z);
+  g.computeVertexNormals();
+  return g;
+}
+
+/** linear albedos for the brink's rubble: the stone his 009's cream (212 199 188 lit, 162 151 138 turned from the sun,
+ *  its pits 115 110 102), the lichen from deep orange through his 216 144 74 to yellow, grey crust and black specks */
+const RUB_CREAM = vec3(0.66, 0.54, 0.4), RUB_GREY = vec3(0.36, 0.35, 0.33);
+const LICHEN_DEEP = vec3(0.47, 0.19, 0.06), LICHEN_YEL = vec3(0.6, 0.39, 0.13);
+
+/**
+ * The rubble's material: the island's light (MeshStandardNodeMaterial, as the ledge's blocks), its colour and relief
+ * from the noise tile (solid taps at 35, 11, 3.5 and 1.2 cm). The stone: cream, mottled, darker in its pits, greyer in
+ * patches, shut from the sky toward where the ground meets it (the piece's own `iRub.w`). The lichen: a crust whose
+ * share of the piece is its own (`iRub.x`), more on what faces up: its edge where four octaves meet a narrow step, so
+ * it breaks at the centimetre into granules and islands; inside it the areoles, cracked darker, deep orange at its
+ * heart to yellow toward its rim. Between its patches grey crust and black specks. The relief: pits and granules as
+ * a lean of the normal, near at hand.
+ */
+function brinkMaterial(noiseTile?: THREE.Texture | null): THREE.MeshStandardNodeMaterial {
+  const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 });
+  const p = positionWorld;
+  const tile = noiseTile ? noiseTaps(noiseTile) : null;
+  const sn = (m: number, ou: number, ov: number): any => (tile ? tile.solid(p, m, m, ou, ov) : mx_noise_float(p.div(m)).mul(0.3));
+  // (each about -0.6 to 0.6, spread 0.27; the finer two faded out as a pixel grows past them, so from afar the crust
+  // keeps its patches and does not sparkle)
+  const mpp = max(length(dFdx(p)), length(dFdy(p)));
+  const nA = sn(0.35, 0.13, 0.41), nB = sn(0.11, 0.59, 0.23);
+  const nC = sn(0.035, 0.31, 0.89).mul(smoothstep(0.02, 0.009, mpp)), nD = sn(0.012, 0.83, 0.67).mul(smoothstep(0.008, 0.0035, mpp));
+  const own = attribute('iRub', 'vec4');
+  const share = own.x, tone = own.y, foot = own.w;
+  // the stone
+  const pits = smoothstep(0.08, 0.34, nC.mul(0.75).add(nD.mul(0.55)).add(nB.mul(0.25)));
+  // (and its solution holes, dark pockets of two to six centimetres in clusters, where the weather has eaten into it)
+  const holes = smoothstep(0.28, 0.42, nB.mul(0.45).add(nC.mul(0.85)).add(nA.mul(0.2)));
+  let stone: any = RUB_CREAM.mul(tone).mul(float(0.9).add(nB.mul(0.2)).add(nA.mul(0.14))).mul(float(1).sub(pits.mul(0.38))).mul(float(1).sub(holes.mul(0.45)));
+  stone = mix(stone, stone.mul(vec3(0.8, 0.8, 0.84)), smoothstep(0.05, 0.35, nA.mul(-1).add(nB.mul(0.5))).mul(0.55));
+  // the lichen's crust
+  const up = normalWorld.y;
+  const field = nA.mul(0.9).add(nB.mul(0.7)).add(nC.mul(0.5)).add(nD.mul(0.45)).add(smoothstep(-0.6, 0.6, up).sub(0.5).mul(0.35));
+  const thr = mix(float(0.5), float(-0.2), share);
+  const crust = smoothstep(thr, thr.add(0.045), field);
+  const heart = smoothstep(thr.add(0.04), thr.add(0.4), field);
+  const areole = smoothstep(0.0, 0.1, abs(nC.add(nD.mul(0.5))));
+  let lich: any = mix(LICHEN_YEL, LICHEN_DEEP, heart.mul(0.75).add(nB.mul(0.6)).clamp(0, 1));
+  lich = lich.mul(float(0.68).add(areole.mul(0.32))).mul(float(0.92).add(nD.mul(0.35)));
+  // (its rim thin, the stone showing through it)
+  let col: any = mix(stone, lich, crust.mul(mix(float(0.55), float(0.95), heart)));
+  // grey crust and black specks between its patches
+  const greyCrust = smoothstep(0.12, 0.2, nB.mul(-0.9).add(nD.mul(0.5)).add(nA.mul(0.3))).mul(float(1).sub(crust)).mul(0.55);
+  col = mix(col, RUB_GREY.mul(float(0.85).add(nD.mul(0.4))), greyCrust);
+  col = mix(col, vec3(0.045, 0.045, 0.04), smoothstep(0.4, 0.5, nD.add(nB.mul(0.45))).mul(0.7));
+  // shut from the sky toward the ground
+  const ao = mix(float(0.32), float(1), smoothstep(foot.sub(0.05), foot.add(0.9), positionGeometry.y));
+  mat.colorNode = col.mul(ao);
+  // pits and granules
+  const bump = vec3(nC.sub(nD.mul(0.6)), nD.mul(0.3), nD.sub(nC.mul(0.7))).mul(0.4).add(vec3(nB, 0, nA.mul(-1)).mul(0.18));
+  mat.normalNode = transformNormalToView(normalize(normalWorld.add(bump)));
+  mat.roughnessNode = mix(float(0.93), float(0.85), crust);
+  return mat;
 }
 
 /** The grass in the brink's joints (his 009: carritx standing out of the rubble between and round the goats), records for
- *  the cape's plant kit as ledgeTufts: about one in two square metres over the rubble's band, off the goats' rounds */
+ *  the cape's plant kit as ledgeTufts, off the goats' rounds: between the heaps and at their feet more than in them
+ *  (brinkHeaps; the night of November 7: some 55, a quarter to a half metre across; until then about one in two
+ *  square metres over the whole band, 45, to 0.47 m) */
 export function brinkTufts(): PlantRecord[] {
   const r = rng(6236);
   const out: PlantRecord[] = [];
   const { lip } = edges(Math.round((RECT.x1 - RECT.x0) / CELL));
-  for (let n = 0; n < 21 * 4.2 * 0.55; n++) {
-    const x = -202.5 + r() * 21;
+  for (let n = 0; n < 21 * 4.2 * 0.58; n++) {
+    const x = BRINK_X0 + r() * 21;
     const c = Math.min(lip.length - 1, Math.max(0, Math.floor((x - RECT.x0) / CELL)));
     if (Number.isNaN(lip[c])) continue;
     const z = lip[c] - 2.6 + r() * 3.8;
     if (goatGap(x, z) < 0.6) continue;
+    if (r() < heapAt(x, z) * 1.05) continue;
     const sp = r();
-    out.push({ east: x, north: -z, species: sp < 0.85 ? 'carritx' : 'helichrysum', width: 0.22 + r() * 0.25, yaw: r() * Math.PI * 2, hue: (r() - 0.5) * 0.08, value: 0.55 + r() * 0.4 });
+    out.push({ east: x, north: -z, species: sp < 0.85 ? 'carritx' : 'helichrysum', width: 0.24 + r() * 0.24, yaw: r() * Math.PI * 2, hue: (r() - 0.5) * 0.08, value: 0.55 + r() * 0.4 });
   }
   return out;
 }
