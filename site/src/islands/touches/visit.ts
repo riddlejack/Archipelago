@@ -83,7 +83,7 @@
 // while the pointer moves, one ray against him, the ground's heights, the buildings' grid and the few meshes he stands
 // on. The photograph is fetched at the click.
 //
-// Lab: ?visit=offer (the default) | label (the label and hover, no offer) | hover (nothing until the pointer is over
+// Lab: ?visitskip=on, the offer to skip a ride or a watch (SKIP_WORDS). ?visit=offer (the default) | label (the label and hover, no offer) | hover (nothing until the pointer is over
 // him or the ground at his feet: then the warm light and the label) | off. Never in a recorded picture unless asked for
 // (live=1 or max detail: the photographer's rule). ?visitstop=shoulder (the shoulder stop on every island that has one)
 // | old (the stops as they were before it, everywhere) | <back>,<left>,<up>[,<dip>,<turn>] moves the stop (as given,
@@ -109,6 +109,11 @@ const DEFAULT_MODE: Mode = 'offer';
 
 /** The words a visitor reads (the label over the spot and the offer at the lower right: one term for the one place). */
 const WORDS = 'Where I stood';
+/** ?visitskip=on (off by default; November 8, orchestrator-8 for Jack): while a visit rides with or watches the island's
+ *  story, the lower right offers these words; a press leaves the story to go on by itself, flies on to the stop along
+ *  his line of sight (nothing of the story in view) and steps to his eye, the story put at its end unseen as the eye
+ *  comes to his (the away route: arriveWatch's, JUMP_NEAR in the island's file). The ride itself is untouched. */
+const SKIP_WORDS = 'Skip to the photograph';
 
 /** Leg 1: the descent's seconds (at most FLY_S), or this many from close by (within NEAR_START metres of the stop). */
 const FLY_S = 3.5;
@@ -947,6 +952,14 @@ export function addVisit(ctx: IslandContext, site: VisitSite | undefined = SITES
   offerChip.textContent = `${WORDS} →`;
   offerChip.setAttribute('aria-label', 'Where I stood for the photograph: go there');
   offer.appendChild(offerChip);
+  const skipOn = q.get('visitskip') === 'on';
+  const skipOffer = document.createElement('div');
+  skipOffer.className = 'visit-offer';
+  const skipChip = document.createElement('button');
+  skipChip.type = 'button';
+  skipChip.className = 'visit-chip';
+  skipChip.textContent = `${SKIP_WORDS} →`;
+  skipOffer.appendChild(skipChip);
   const mountDom = (): boolean => {
     if (host) return true;
     host = canvas.parentElement;
@@ -955,6 +968,7 @@ export function addVisit(ctx: IslandContext, site: VisitSite | undefined = SITES
     standList = null;
     host.append(style, label);
     if (mode === 'offer') host.appendChild(offer);
+    if (skipOn) host.appendChild(skipOffer);
     return true;
   };
 
@@ -1340,7 +1354,7 @@ export function addVisit(ctx: IslandContext, site: VisitSite | undefined = SITES
    *  the ground and swings about the orbit's centre: a climb of metres for a step of ten); `skip`: no hold there, the
    *  step at once. */
   let onS = ON_S;
-  const onward = (to: EyePose, skip: boolean): void => {
+  const onward = (to: EyePose, skip: boolean, seconds = watch?.rideOwn ? ON_RIDE_S : ON_S): void => {
     lock(true);
     const from = rig.pose();
     const a = new Vector3(...from.eye);
@@ -1355,13 +1369,24 @@ export function addVisit(ctx: IslandContext, site: VisitSite | undefined = SITES
       sight(h0 + dh * e, (from.pitch + (to.pitch - from.pitch) * e) * RAD, look).multiplyScalar(60).add(at);
       return { position: at.toArray() as V3, target: look.toArray() as V3, fov: from.fov + (to.fov - from.fov) * e };
     };
-    onS = watch?.rideOwn ? ON_RIDE_S : ON_S;
+    onS = seconds;
     rig.beginFlight({ position: to.eye, target: sight(to.heading * RAD, to.pitch * RAD).multiplyScalar(60).add(b).toArray() as V3, fov: to.fov, path }, onS);
     noHold = skip;
     phase = 'onward';
     t = 0;
   };
 
+  /** ?visitskip=on: out of the story to his eye (SKIP_WORDS). */
+  const skipStory = (): void => {
+    if (!watch || (phase !== 'fly' && phase !== 'watch')) return;
+    letStoryGo();
+    watch = null;
+    riding = false;
+    away = true;
+    screen = null;
+    placeStop();
+    onward(stopPose(true), true, ON_RIDE_S);
+  };
   /** Start the visit from wherever the eye is. */
   const start = (): boolean => {
     if (phase !== 'idle' && phase !== 'free') return false;
@@ -1688,6 +1713,7 @@ export function addVisit(ctx: IslandContext, site: VisitSite | undefined = SITES
   };
   chip.addEventListener('click', onChip);
   offerChip.addEventListener('click', onChip);
+  skipChip.addEventListener('click', (e) => { e.preventDefault(); (e.currentTarget as HTMLElement | null)?.blur(); skipStory(); });
   chip.addEventListener('pointerenter', () => (chipHover = true));
   chip.addEventListener('pointerleave', () => (chipHover = false));
   function setHot(on: boolean): void {
@@ -1710,6 +1736,7 @@ export function addVisit(ctx: IslandContext, site: VisitSite | undefined = SITES
     if (cursorOurs) canvas.style.cursor = '';
     label.remove();
     offer.remove();
+    skipOffer.remove();
     style.remove();
     photo?.img.remove();
     photo = null;
@@ -2024,11 +2051,19 @@ export function addVisit(ctx: IslandContext, site: VisitSite | undefined = SITES
         else delete offer.dataset.on;
       }
     }
+    if (skipOn) {
+      const show = !!watch && (phase === 'fly' || phase === 'watch');
+      if (show) skipOffer.style.bottom = `${Math.max(16, window.innerHeight - footTop() + 16)}px`;
+      if (show !== skipOffer.hasAttribute('data-on')) {
+        if (show) skipOffer.dataset.on = '';
+        else delete skipOffer.dataset.on;
+      }
+    }
   });
 
   // checks
   (window as unknown as { __visit?: unknown }).__visit = {
-    state: () => ({ mode, phase, t, speed, pre, hot, away, label: labelShown, offer: offer.hasAttribute('data-on'), photo: photo ? { laid: photo.laid, out: photo.out, decoded: photo.decoded, opacity: getComputedStyle(photo.img).opacity } : null, locked: rig.locked, iLocked, pose: rig.pose(), stopWhy, stopIn }),
+    state: () => ({ mode, phase, t, speed, pre, hot, away, label: labelShown, offer: offer.hasAttribute('data-on'), skip: skipOffer.hasAttribute('data-on'), photo: photo ? { laid: photo.laid, out: photo.out, decoded: photo.decoded, opacity: getComputedStyle(photo.img).opacity } : null, locked: rig.locked, iLocked, pose: rig.pose(), stopWhy, stopIn }),
     start,
     back: goBack,
     at: () => {
