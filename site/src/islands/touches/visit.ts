@@ -136,6 +136,8 @@ const W_TURN_MIN = 0.35;
 const W_TURN_MAX = 0.6;
 const W_WAIT = 4;
 const ON_S = 1.8;
+/** the same from a ride's own eye (rideOwn), which comes from farther round */
+const ON_RIDE_S = 2.6;
 /** THE RIDE (visit-story.ts ride; M25, November 7 evening: a click mid-ride with the file in view jumped it, "speeds up
  *  the horses and then they kind of teleport"): where the story was in the eye's view in the last few seconds and is
  *  more than W_WAIT from the watch's opening, nothing is jumped: the flight goes to an eye beside the file, the visit
@@ -1258,6 +1260,7 @@ export function addVisit(ctx: IslandContext, site: VisitSite | undefined = SITES
   /** At the watch's stop: the watch (the story there, or on its own way there within W_WAIT); else on to the stop
    *  behind him along his line of sight and the step at once (the story put at its end in it unseen, as before). */
   /** THE RIDE: the eye beside the file at the watch's story seconds, easing onto the watch's stop before its opening */
+  let arcWas: number | null = null;
   const setRide = (): void => {
     const w = watch!;
     if (w.rideOwn) {
@@ -1275,7 +1278,11 @@ export function addVisit(ctx: IslandContext, site: VisitSite | undefined = SITES
     const c = b.target;
     const ra = Math.hypot(a.eye[0] - c[0], a.eye[2] - c[2]), rb = Math.hypot(b.eye[0] - c[0], b.eye[2] - c[2]);
     const ta = Math.atan2(a.eye[2] - c[2], a.eye[0] - c[0]), tb = Math.atan2(b.eye[2] - c[2], b.eye[0] - c[0]);
-    const th = ta + Math.atan2(Math.sin(tb - ta), Math.cos(tb - ta)) * k, rr = ra + (rb - ra) * k;
+    // (the way round latched: near half a circle the short way flips from one frame to the next as the file moves)
+    let dt = Math.atan2(Math.sin(tb - ta), Math.cos(tb - ta));
+    if (arcWas !== null) { while (dt - arcWas > Math.PI) dt -= 2 * Math.PI; while (dt - arcWas < -Math.PI) dt += 2 * Math.PI; }
+    arcWas = dt;
+    const th = ta + dt * k, rr = ra + (rb - ra) * k;
     // (a little higher on the way round, over the riders' heads)
     const eye: V3 = [c[0] + Math.cos(th) * rr, a.eye[1] + (b.eye[1] - a.eye[1]) * k + 2 * Math.sin(Math.PI * k), c[2] + Math.sin(th) * rr];
     wEye.fromArray(eye);
@@ -1287,6 +1294,7 @@ export function addVisit(ctx: IslandContext, site: VisitSite | undefined = SITES
     const w = watch!;
     if (riding) {
       // (the story on its own clock all the way: led from where it is, no jump)
+      arcWas = null;
       wClock = w.clock();
       wLeading = true;
       w.lead(wClock, true);
@@ -1320,6 +1328,7 @@ export function addVisit(ctx: IslandContext, site: VisitSite | undefined = SITES
   /** On from the watch to a stop (the eye's pose there), locked, straight and eased (the rig's own flight arcs up over
    *  the ground and swings about the orbit's centre: a climb of metres for a step of ten); `skip`: no hold there, the
    *  step at once. */
+  let onS = ON_S;
   const onward = (to: EyePose, skip: boolean): void => {
     lock(true);
     const from = rig.pose();
@@ -1335,7 +1344,8 @@ export function addVisit(ctx: IslandContext, site: VisitSite | undefined = SITES
       sight(h0 + dh * e, (from.pitch + (to.pitch - from.pitch) * e) * RAD, look).multiplyScalar(60).add(at);
       return { position: at.toArray() as V3, target: look.toArray() as V3, fov: from.fov + (to.fov - from.fov) * e };
     };
-    rig.beginFlight({ position: to.eye, target: sight(to.heading * RAD, to.pitch * RAD).multiplyScalar(60).add(b).toArray() as V3, fov: to.fov, path }, ON_S);
+    onS = watch?.rideOwn ? ON_RIDE_S : ON_S;
+    rig.beginFlight({ position: to.eye, target: sight(to.heading * RAD, to.pitch * RAD).multiplyScalar(60).add(b).toArray() as V3, fov: to.fov, path }, onS);
     noHold = skip;
     phase = 'onward';
     t = 0;
@@ -1847,7 +1857,7 @@ export function addVisit(ctx: IslandContext, site: VisitSite | undefined = SITES
           placeStop();
           onward(stopPose(), false);
         } else if (phase === 'onward') {
-          const p = Math.min(1, t / ON_S);
+          const p = Math.min(1, t / onS);
           rig.fly(p);
           if (p >= 1) {
             rig.setPose(stopPose(away));

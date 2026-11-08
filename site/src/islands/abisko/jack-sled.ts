@@ -269,6 +269,8 @@ export function createJackSled(ctx: IslandContext, terrain: Terrain, team: Dogs,
   let runYaw: number | null = null;
   /** the watch's cut: he waits in the basket until the watch opens (the story's clock at PULLED) */
   let pulledWait = false;
+  /** the story's clock as the eye began to step off the runners (-1: not yet) */
+  let stepAt = -1;
 
   // ---- the story's state
   let act: Act = 'ride';
@@ -296,6 +298,9 @@ export function createJackSled(ctx: IslandContext, terrain: Terrain, team: Dogs,
     act = a;
     since = 0;
     if (a === 'frame' && tFrame === Infinity) tFrame = storyT;
+    // (the eye's step off the runners runs from his swing, or his rise where the screen door had the seat, on its own clock)
+    if (a === 'ride') stepAt = -1;
+    else if ((a === 'swing' || a === 'rise') && stepAt < 0) stepAt = storyT;
     if (a === 'toset' || a === 'fold' || a === 'swing' || a === 'cross') tFrame = Infinity;
     from.copy(at);
     yaw0 = yaw;
@@ -429,7 +434,9 @@ export function createJackSled(ctx: IslandContext, terrain: Terrain, team: Dogs,
       const e = sledM.elements, y = Math.atan2(e[0], e[2]);
       runYaw = runYaw === null ? y : runYaw + angleTo(runYaw, y) * (1 - Math.exp(-dt / RUN_TAU));
     }
-    if (pulledWait && storyT >= PULLED) pulledWait = false;
+    // (his wait in the basket ends SETTLE before the watch opens, so he swings out as the eye lands: seen from the side,
+    // the seated pose's legs lie out over the load)
+    if (pulledWait && storyT >= PULLED - SETTLE) pulledWait = false;
     stopFor = ph_.stop && ph_.state === 'rest' && !pulledWait ? stopFor + dt : 0;
     const FA = frameAt(p) ?? { x: 0, z: 0, yaw: 0 };
 
@@ -663,8 +670,7 @@ export function createJackSled(ctx: IslandContext, terrain: Terrain, team: Dogs,
     const ey = Math.max(sy + RUNNERS[1], terrain.heightAt(ex, ez) + 1.5);
     const run = { eye: [ex, ey, ez] as V3, target: [ex + fx * RUN_LOOK, sy + RUN_LOOK_UP, ez + fz * RUN_LOOK] as V3, fov: RUN_FOV };
     // (stepped off: from his swing out over the basket's side, eased to OFFSIDE; the view's heading and pitch eased)
-    const off = act !== 'ride' && act !== 'cross' ? Math.min(1, (act === 'swing' ? since : STEP_OFF_S) / STEP_OFF_S) : 0;
-    const k = ease(off);
+    const k = stepAt >= 0 ? ease((storyT - stepAt) / STEP_OFF_S) : 0;
     if (k <= 0 || !p) return run;
     const o = offside(p, team.stopMatrix ?? m);
     const eye: V3 = [run.eye[0] + (o.eye[0] - run.eye[0]) * k, run.eye[1] + (o.eye[1] - run.eye[1]) * k, run.eye[2] + (o.eye[2] - run.eye[2]) * k];

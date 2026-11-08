@@ -94,8 +94,9 @@ const RIDE_FOV = 40;
  *  spot; up; z ahead), over his left shoulder a little higher than his hat (SH_EYE), looking SH_LOOK metres ahead and
  *  SH_LEFT degrees left of his horse's way (the river and the range past his father's back), the way smoothed over
  *  SH_SMOOTH story seconds either side and the horizon level; SH_OUT_AT after the halt it steps out to the near side
- *  over SH_OUT_S, to SH_OUT (from his feet in his own frame, as WATCH: behind him, to his right, up), from where he is
- *  seen to get off toward the eye, walk to his spot and raise his camera; then the visit goes on over his shoulder to
+ *  over SH_OUT_S, to SH_OUT (from his feet in his own frame, as WATCH: behind him, to his right, up: abeam his horse's
+ *  flank on its near side), from where he is seen to get off toward the eye, walk to his spot, the head going with him,
+ *  and raise his camera; then the visit goes on over his shoulder to
  *  his eye as ever. The figure is in the saddle from the visit's flight (seat()). ?rideeye=high: 7 m up behind the file
  *  and the swing onto WATCH, as until then. */
 const SH_EYE: V3 = [0.6, 2.95, -1.95];
@@ -106,7 +107,7 @@ const SH_SMOOTH = 1.6;
 const SH_FOV = 46;
 const SH_OUT_AT = 0.4;
 const SH_OUT_S = 2.8;
-const SH_OUT: V3 = [0.6, -7.6, 3.0];
+const SH_OUT: V3 = [-0.6, -3.2, 2.7];
 const SH_OUT_FOV = 44;
 const WATCH: [number, number, number] = [3.1, 8.77, 4.47];
 const WATCH_OVER = 2.5;
@@ -217,6 +218,9 @@ export function createJackRide(ctx: IslandContext, story: RideStory): JackRide {
     const f0 = p.at.feet;
     const tx = new Vector3(f0[0], f0[1] + 1.1, f0[2]);
     if (story.jackAtEnd(endHorse)) { w.setFromMatrixPosition(endHorse); tx.x = (tx.x + w.x) / 2; tx.z = (tx.z + w.z) / 2; }
+    // (as he walks to his spot the head goes with him, so the turn on over his shoulder is the smaller)
+    const kw = ease((at - tWalkNow - 0.3) / 3.2);
+    tx.x += (f0[0] - tx.x) * kw; tx.y += (f0[1] + 1.3 - tx.y) * kw; tx.z += (f0[2] - tx.z) * kw;
     const eye: V3 = [ride.eye[0] + (out[0] - ride.eye[0]) * k, ride.eye[1] + (out[1] - ride.eye[1]) * k, ride.eye[2] + (out[2] - ride.eye[2]) * k];
     // (the view's heading and pitch eased, not its point: the point ahead swings through the riders otherwise)
     const h0 = Math.atan2(ride.target[0] - ride.eye[0], ride.target[2] - ride.eye[2]);
