@@ -625,11 +625,11 @@ export function brinkTufts(): PlantRecord[] {
 
 /** The share of the ledge's life a point of the slope keeps: its own thinning away from the outline (a fifth by 13 m),
  *  a sprinkle to his tripod, and his 009's foreground at the brink where he stood */
-function slopeLife(x: number, z: number): number {
+function slopeLife(x: number, z: number, brinkK = 0.45): number {
   const d = outside(x, z);
   const near = Math.exp(-d / 8);
   const brink = Math.exp(-((x - BRINK_009[0]) ** 2 + (z - BRINK_009[1]) ** 2) / (2 * 3.5 * 3.5));
-  return Math.min(1, near + 0.45 * brink + 0.05);
+  return Math.min(1, near + brinkK * brink + 0.05);
 }
 
 /** The slope's paint round the ledge (the mask's A, ledgeSurface): its lichen, its grey weathering and its green in the
@@ -692,8 +692,8 @@ export function slopeStones(): ScreeExtra[] {
  * The slope's plants (records for the cape's plant kit, as ledgeTufts): Helichrysum most (two in three: his 009's and
  * 010's foreground at the brink; beside the ledge a third carritx, its grass going on a little way), the spiny
  * cushions among it; on ground to 76 degrees (`heightAt` over a metre: Helichrysum is a cliff plant), a third as many
- * on the faces as on the gentler; thinning away from the ledge as slopeStones: about 0.95 a square metre beside it,
- * 0.2 at the brink 13 m off, more in his 009's foreground, a sprinkle to his tripod (some 450 in all).
+ * on the faces as on the gentler; thinning away from the ledge as slopeStones: about 0.8 a square metre beside it,
+ * 0.15 at the brink 13 m off, a few more in his 009's foreground, a sprinkle to his tripod (some 350 in all).
  */
 export function slopeTufts(heightAt: (x: number, z: number) => number): PlantRecord[] {
   const r = rng(6235);
@@ -709,7 +709,9 @@ export function slopeTufts(heightAt: (x: number, z: number) => number): PlantRec
     const up = 1 / Math.hypot(gx, gz, 1);
     if (up < 0.24) continue;
     const t = Math.min(1, (up - 0.24) / 0.46);
-    if (u > slopeLife(px, pz) * 0.95 * STEP * STEP * (0.35 + 0.65 * t * t * (3 - 2 * t))) continue;
+    // (fewer in his 009's foreground than the stones: a plant at the eye's feet is drawn whole, a few thousand
+    // triangles; the wide view from his 009 camera paid 0.2 M triangles for them at 0.95 and the brink's full share)
+    if (u > slopeLife(px, pz, 0.2) * 0.8 * STEP * STEP * (0.35 + 0.65 * t * t * (3 - 2 * t))) continue;
     // (beside the ledge its grass goes on a little way, carritx a third; further, Helichrysum the most)
     const grassy = Math.exp(-outside(px, pz) / 4) * 0.3;
     const species = sp < 0.68 - grassy ? 'helichrysum' : sp < 0.88 ? 'carritx' : 'spiny-cushion';
