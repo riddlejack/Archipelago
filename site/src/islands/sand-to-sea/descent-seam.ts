@@ -613,6 +613,8 @@ export function createSeam(o: SeamOptions): Seam {
     seaSheet.visible = !farSea && U.seaIn.value > 0 && dark < 1;
     veil.visible = dark > 0;
     beam.visible = on > 0 && flareOut > 0;
+    // (the shafts add their light, so at no power they show nothing: from the end of their fade through the hold, not drawn)
+    beam.shafts.visible = beam.beamUniforms.power.value > 0;
     for (const t of trailMeshes) t.visible = trailGlow.value > 0 && dark < 1;
   };
 
