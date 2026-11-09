@@ -1,0 +1,28 @@
+{
+ "$comment": "pipeline/island_high_places_far.py: the land and lake beyond the slab, for far-shore.ts",
+ "x0": -10900.0,
+ "z0": -6200.0,
+ "cell": 50.0,
+ "cols": 437,
+ "rows": 329,
+ "order": "rows by world z, columns by world x",
+ "footprint": [
+  -1900.0,
+  -1200.0,
+  1900.0,
+  1200.0
+ ],
+ "lake_cells": 2648,
+ "cover": "far-cover.bin: per vertex (the same order) four bytes: the sun's arrival (minute * 254 / 150 after 06:00, 255 never), forest, meadow, bare (shares of the cell, 0..255)",
+ "horizon": "far-horizon.bin: for each lake vertex in order, 16 bytes: the land's elevation seen from it at bearing k (world x, z = cos, sin of k * 360 / 16), degrees times 6.375",
+ "horizon_az": 16,
+ "horizon_scale": 6.375,
+ "detail": "far-detail.webp: 1745 x 1313 texels at 12.5 m from (x0, z0), columns by world x, rows by world z: the orthophoto's light and dark over its mean across 150 m, 128 = 1",
+ "detail_size": [
+  1745,
+  1313
+ ],
+ "detail_m": 12.5,
+ "cover_source": "Orthophoto: basemap.at (bmaporthofoto30cm), CC BY 4.0, Datenquelle: basemap.at (zoom 13)",
+ "source": "Copernicus DEM GLO-30, produced using Copernicus WorldDEM-30 (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA"
+}

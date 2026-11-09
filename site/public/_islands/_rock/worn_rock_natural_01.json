@@ -1,0 +1,15 @@
+{
+ "$comment": "Written by pipeline/rock_detail_tile.py; do not edit by hand.",
+ "file": "worn_rock_natural_01.webp",
+ "size": 1024,
+ "set": "worn_rock_natural_01",
+ "source": "_textures/worn_rock_natural_01/nor.webp",
+ "sourceSha256": "836253690b79db3babb64cd3a15188ff5c91d34eca36ce23f62e7aa9e544e44d",
+ "licence": "CC0 1.0 (Poly Haven; authors in _textures/manifest.json)",
+ "channels": "R,G slope along u, v (v up) = 0.5 + s / (2 K); B height 0..1; A cavity = 0.5 + c / (2 C)",
+ "K": 0.55882,
+ "C": 0.38465,
+ "rmsSlope": 0.1884,
+ "heightPerTile": 0.01287,
+ "clipShare": 0.00581
+}

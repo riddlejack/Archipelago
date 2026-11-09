@@ -1,0 +1,46 @@
+{
+  "$comment": "Written by pipeline/island_high_places.py; do not edit by hand.",
+  "name": "high-places/bowl-village/inlay",
+  "says": "the village at 1 m inside bowl-village",
+  "width": 585,
+  "height": 561,
+  "size_m": [
+    584.0,
+    560.0
+  ],
+  "cell_m": [
+    1.0,
+    1.0
+  ],
+  "encoding": "uint16-le",
+  "min_m": -37.462,
+  "max_m": 370.471,
+  "sea_level_m": 0,
+  "lake_level_m_above_adria": 507.86,
+  "up_bearing_deg": 270.0,
+  "centre": {
+    "lat": 47.56256,
+    "lon": 13.648235
+  },
+  "centre_map_m": [
+    -80.0,
+    40.0
+  ],
+  "rect_in_cut": [
+    948.0,
+    -160.0,
+    1532.0,
+    400.0
+  ],
+  "crown_sheets": {
+    "cell_m": 0.5,
+    "width": 1168,
+    "height": 1120
+  },
+  "bin_sha256": "2c90cc9951955234d3b696898c2f06c7eae426a54d677c1b0d60b4e4181134cc",
+  "layout": "as the cut's own files: row 0 the far edge, column 0 the left edge, samples on the border",
+  "layers": {
+    "fabric.png": "8-bit grey, same grid (pipeline/island_high_places_fabric.py): 0 the mountain's ground; 1-128 the town's fabric (within 12 m of a building or street, fading over 8 m): steep ground is a garden bank, not rock; 129-255 a wall's face (the fabric's ground steeper than 58 degrees, off the roofs)",
+    "roads.png": "8-bit grey, same grid (pipeline/island_high_places_fabric.py): the signed distance to the nearest street's edge, 128 on it, 25 a metre, less on the street; each street at its OSM width (else the class's), never on ground steeper than 45 degrees"
+  }
+}

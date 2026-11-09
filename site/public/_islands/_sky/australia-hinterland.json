@@ -1,0 +1,228 @@
+{
+  "$comment": "Written by pipeline/island_sky.py; do not edit by hand. The engine's sky dome (site/src/islands/sky.ts) reads it.",
+  "island": "australia-hinterland",
+  "map": "australia-hinterland.png",
+  "layout": "equirectangular 512 x 256, sRGB; row 0 the zenith, the last row the nadir; north at the centre column, east to its right",
+  "what": "the sky's colours above the horizon with the sun's glow taken out (circumsolar factor to the power glow_removed), softened above the horizon only; under the horizon to 10 degrees: over the sea his water per row (the darker 40 per cent of the frames' water: the sea between whitecaps); over land his heath's median through the air from 300 m up; the sea's arc [127.0, 312.0]; over the land's arc [312.0, 127.0] (eased 5 degrees) the sky mirrored at the horizon, his sea again by 4.5 degrees down; below that its last row",
+  "glow_removed": 0.6,
+  "air_under": {
+    "from_band": 0.5,
+    "sat": 0.9,
+    "haze_at": 12.0,
+    "band_at": 6.0
+  },
+  "turbidity": 2.0,
+  "visibility_m": 60000,
+  "sun": {
+    "utc": "2026-03-17T03:21:33Z",
+    "azimuth": 341.62,
+    "altitude": 51.28
+  },
+  "model": "Preetham, Shirley, Smits 1999, A Practical Analytic Model for Daylight (SIGGRAPH)",
+  "sea": [
+    127.0,
+    312.0
+  ],
+  "band_depth": 10.0,
+  "clouds": {
+    "map": "australia-hinterland-clouds.png",
+    "from": "australia-20260317-003",
+    "bearing": [
+      273.6,
+      312.2
+    ],
+    "elevation": [
+      0.0,
+      7.263
+    ],
+    "size": [
+      1440,
+      271
+    ],
+    "layout": "stacked",
+    "cloud_share": 0.157
+  },
+  "sources": [
+    {
+      "id": "australia-20260317-003",
+      "bearing": 292.9,
+      "pitch": -6.5,
+      "hfov": 38.6,
+      "vfov": 27.7,
+      "hrow": 0.281,
+      "sure": "solved by the Australia thread (the vantage, the axis and the frame from the stacks): within about 1 degree",
+      "utc": "2026-03-17T03:21:33Z",
+      "sun": [
+        341.6,
+        51.3
+      ],
+      "pitch_from_horizon_row": -6.16,
+      "pitch_solved": -6.5,
+      "pitch_used": -6.16,
+      "sky_px": 194010,
+      "ground_px": 993600,
+      "water_px": 261633,
+      "land_px": 60399,
+      "anchors": [
+        [
+          "sky",
+          279.6,
+          [
+            0.124,
+            0.187,
+            0.207
+          ],
+          {
+            "low": [
+              0.121,
+              0.189,
+              0.209
+            ],
+            "at": 2.0,
+            "high": [
+              0.137,
+              0.186,
+              0.203
+            ],
+            "at_high": 6.1
+          }
+        ],
+        [
+          "sky",
+          292.9,
+          [
+            0.142,
+            0.204,
+            0.213
+          ],
+          {
+            "low": [
+              0.145,
+              0.208,
+              0.215
+            ],
+            "at": 2.5,
+            "high": [
+              0.136,
+              0.2,
+              0.211
+            ],
+            "at_high": 4.4
+          }
+        ],
+        [
+          "sky",
+          306.2,
+          [
+            0.189,
+            0.215,
+            0.198
+          ],
+          {
+            "low": [
+              0.191,
+              0.218,
+              0.199
+            ],
+            "at": 2.9,
+            "high": [
+              0.183,
+              0.212,
+              0.193
+            ],
+            "at_high": 4.5
+          }
+        ]
+      ]
+    },
+    {
+      "id": "australia-20260317-005",
+      "bearing": 128.0,
+      "hfov": 16.2,
+      "hrow": 0.235,
+      "sure": "read from the coast: from the clifftop south of the lookout (GPS of his phone, 2 minutes off) the coast runs away on the left toward Moonlight Head, sea on the right; about 15 degrees either way",
+      "utc": "2026-03-17T03:48:16Z",
+      "sun": [
+        331.7,
+        49.2
+      ],
+      "pitch_from_horizon_row": -1.84,
+      "pitch_used": -1.84,
+      "vfov": 6.93,
+      "sky_px": 153253,
+      "ground_px": 675360,
+      "water_px": 326406,
+      "land_px": 242409,
+      "anchors": [
+        [
+          "sky",
+          128.0,
+          [
+            0.092,
+            0.151,
+            0.198
+          ],
+          {
+            "low": [
+              0.092,
+              0.151,
+              0.198
+            ],
+            "at": 0.8,
+            "high": [
+              0.092,
+              0.151,
+              0.198
+            ],
+            "at_high": 1.8
+          }
+        ]
+      ]
+    },
+    {
+      "id": "australia-20260317-015",
+      "bearing": 205.0,
+      "hfov": 12.8,
+      "hrow": 0.5,
+      "sure": "guessed: open sea past a headland on the right, an 80 mm frame from the clifftop an hour later (place known only to the area); the sea to the south-west, 40 degrees either way",
+      "utc": "2026-03-17T04:42:19Z",
+      "sun": [
+        314.5,
+        42.8
+      ],
+      "pitch_from_horizon_row": -0.0,
+      "pitch_used": -0.0,
+      "vfov": 5.47,
+      "sky_px": 357604,
+      "ground_px": 440640,
+      "water_px": 320562,
+      "land_px": 77629,
+      "anchors": [
+        [
+          "sky",
+          205.0,
+          [
+            0.126,
+            0.17,
+            0.203
+          ],
+          {
+            "low": [
+              0.126,
+              0.17,
+              0.203
+            ],
+            "at": 1.1,
+            "high": [
+              0.126,
+              0.17,
+              0.203
+            ],
+            "at_high": 2.1
+          }
+        ]
+      ]
+    }
+  ],
+  "cells_over_one": 0
+}
