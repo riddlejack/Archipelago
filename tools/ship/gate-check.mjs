@@ -5,10 +5,8 @@
 //   - / without a credential answers 401 with `WWW-Authenticate: Basic` and no-store; with a wrong password 401; with
 //     the right one 200, HTML;
 //   - the islands page (<islandsPath>) with it: 200; /robots.txt without one: 200, Disallow: /;
-//   - a film (the largest .mp4 of the upload) asked for two ranges with it: the request reaches the files unchanged,
-//     answered 206 with Content-Range and the very bytes, or 200 with the whole file (`wrangler pages dev` ignores
-//     Range with or without a function, October 21, 2026, wrangler 4.151.3; the real address is checked after the
-//     upload: deploy.sh prints the curl); without it 401;
+//   - a film (the largest .mp4 of the upload) asked for bounded and suffix ranges with it: 206 with the exact
+//     bytes and length; a range past EOF answers 416, and a range without the credential answers 401;
 //   - an island .bin with it: Content-Type application/x-protobuf (tools/ship/_headers through the function);
 //   - an /_astro/ bundle with it: Cache-Control immutable; a photograph under /photos/ with it: 200;
 //   - an address that does not exist, with it: 404.
@@ -78,14 +76,20 @@ r = await get('/robots.txt');
 const robots = await r.text();
 expect('/robots.txt without a credential', r.status === 200 && /Disallow: \/\s*$/m.test(robots), `${r.status} ${JSON.stringify(robots.trim())}`);
 if (film) {
-  for (const [a, b] of [[0, 1], [1000, Math.min(film.size - 1, 1000 + 65535)]]) {
-    r = await get(film.path, { ...ok, Range: `bytes=${a}-${b}` });
+  for (const [range, a, b] of [
+    ['bytes=0-1', 0, 1],
+    ['bytes=1000-66535', 1000, Math.min(film.size - 1, 66535)],
+    ['bytes=-17', Math.max(0, film.size - 17), film.size - 1],
+  ]) {
+    r = await get(film.path, { ...ok, Range: range });
     const body = Buffer.from(await r.arrayBuffer());
-    const part = r.status === 206 && r.headers.get('content-range') === `bytes ${a}-${b}/${film.size}` && body.equals(bytesOf(film, a, b));
-    const whole = r.status === 200 && body.length === film.size && body.equals(bytesOf(film, 0, film.size - 1));
-    expect(`${film.path} bytes=${a}-${b}`, part || whole,
-      `${r.status}, Content-Range ${r.headers.get('content-range')}, ${body.length} bytes, ${part ? 'the range asked' : whole ? 'the whole file (this server ignores Range)' : 'NOT the file\'s bytes'}, ${r.headers.get('content-type')}`);
+    const part = r.status === 206 && r.headers.get('content-range') === `bytes ${a}-${b}/${film.size}` &&
+      Number(r.headers.get('content-length')) === b - a + 1 && body.equals(bytesOf(film, a, b));
+    expect(`${film.path} ${range}`, part,
+      `${r.status}, Content-Range ${r.headers.get('content-range')}, ${body.length} bytes`);
   }
+  r = await get(film.path, { ...ok, Range: `bytes=${film.size}-` });
+  expect(`${film.path} range past EOF`, r.status === 416 && r.headers.get('content-range') === `bytes */${film.size}`, r.status);
   r = await get(film.path, { Range: 'bytes=0-1' });
   expect(`${film.path} range without a credential`, r.status === 401, r.status);
 } else expect('a film in the upload', false, 'none');

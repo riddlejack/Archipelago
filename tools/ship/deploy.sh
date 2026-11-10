@@ -10,10 +10,10 @@
 #
 # Once, before the first deploy (Jack's account): `npx wrangler login` (a browser window: Allow), then
 # `npx wrangler pages project create jackriddle --production-branch production`, then the preview's user and password
-# as secrets of the project's preview environment (each command asks for the value; a deploy made before they are set
-# answers 503 until the next preview deploy):
-#   npx -y wrangler@4 pages secret put PREVIEW_USER --project-name jackriddle --env preview
-#   npx -y wrangler@4 pages secret put PREVIEW_PASSWORD --project-name jackriddle --env preview
+# as secrets of the project's preview environment (a deploy made before they are set answers 503 until the next
+# preview deploy). Wrangler 4's `pages secret put` has no --env (checked November 10, 2026: it sets production's), so
+# set them in the dashboard: Workers & Pages > jackriddle > Settings > Variables and Secrets, the Preview environment,
+# type Secret, PREVIEW_USER and PREVIEW_PASSWORD.
 #
 # Steps:
 #   1. the ship build of REF (default main): tools/ship/review-build.sh with MODE, in its own worktree ($WORK/tree); a
@@ -113,7 +113,10 @@ echo "3. the cut"
 node "$HERE/cut.mjs" "$D" "$O/fetched" "$U" --kind "$KIND"
 # the functions: /api/github on both (functions-live, the footer's fresh GitHub graph), and the preview's password
 mkdir -p "$F" && cp -R "$HERE/functions-live/." "$F/"
-if [[ $KIND == preview ]]; then cp -R "$HERE/functions/." "$F/"; fi
+if [[ $KIND == preview ]]; then
+  cp -R "$HERE/functions/." "$F/"
+  node "$HERE/preview-media-sizes.mjs" "$U" "$F/media-sizes.json"
+fi
 
 echo "4. the cut visited and checked"
 serve $PORT_B "$U"
@@ -151,12 +154,12 @@ echo "7. upload"
 cd "$O"   # ./functions here: /api/github on both, and the preview's password
 npx -y wrangler@4 pages deploy upload --project-name "$PROJECT" --branch "$KIND" --commit-dirty=true \
   --commit-hash "$(git -C "$WORK/tree" rev-parse HEAD)" --commit-message "$(git -C "$WORK/tree" log -1 --format=%s | cut -c1-200)"
-film=$(cd "$U" && find _islands -name '*.mp4' | head -1)
+film=$(cd "$U" && find _islands -name '*.mp4' -print -quit)
 auth=""; [[ $KIND == preview ]] && auth="-u '<user>:<password>' "
 echo "then, on the address Wrangler printed: a film's range must answer 206 (Safari plays a <video> only so):"
 echo "  curl -s -o /dev/null -D - $auth-H 'Range: bytes=0-1' <address>/$film | grep -i 'HTTP/\|content-range'"
 if (( nm )) && [[ -n $MEDIA_BASE ]]; then
-  big=$(cd "$O/media" && find . -type f | head -1 | cut -c2-)
+  big=$(cd "$O/media" && find . -type f -print -quit | cut -c2-)
   echo "and the media host must answer the site's origin (the films are fetched with CORS):"
   echo "  curl -s -o /dev/null -D - -H 'Origin: https://jackriddle.com' $MEDIA_BASE$big | grep -i 'HTTP/\|access-control-allow-origin'"
 fi
