@@ -81,6 +81,7 @@ import {
 } from 'three/webgpu';
 import { Fn, If, abs, clamp, cos, exp, float, int, ivec2, max, min, pow, screenCoordinate, select, smoothstep, sqrt, tanh, texture, uniform, vec2, vec4 } from 'three/tsl';
 import type { TslNode } from '../types';
+import { warmDraw } from '../warm-pipelines';
 
 export const GRAVITY = 9.81;
 /** Below this depth the breaking measure divides by this depth instead, metres (reference.ts). */
@@ -196,6 +197,9 @@ export interface Solver {
   /** The warm start (warm.ts): T_h and T_v laid from rows in cell order (readback's layout) in place of the first
    *  state, the clock set to `time` seconds (the swell's phases follow it) with the forcing's ramp full. */
   restore: (H: Float32Array, V: Float32Array, time: number) => void;
+  /** Ask for the pipelines of the passes a step draws, ahead and without drawing them (warm-pipelines.ts: the
+   *  reveal's compile, so the sea's first step before the first frame makes none on the page's thread). */
+  warm: () => void;
   /** Resolves when the GPU has done every step asked of it so far (one texel read back). */
   flush: () => Promise<void>;
   dispose: () => void;
@@ -1032,6 +1036,10 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
   };
 
   return {
+    warm: () => {
+      warmDraw(renderer, qVel, Vt[0]);
+      warmDraw(renderer, qHgt, Ht[0]);
+    },
     nx,
     ny,
     dx,

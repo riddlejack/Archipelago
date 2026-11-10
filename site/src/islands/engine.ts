@@ -17,6 +17,7 @@ import { float, sin, smoothstep, texture, uniform, vec4 } from 'three/tsl';
 import { WATER_DT, mountWater, type Water, type WaterChecks } from './water';
 import { makeSky, prefetchSkyMap, type Horizon, type SkyMapMeta, type WorldSky } from './sky';
 import { forgetTextures, prefetchTextures } from './textures';
+import { takeWarms } from './warm-pipelines';
 import { maxDetail } from './detail';
 import { WIDTHS as SHOT_WIDTHS, shotIndex } from './shot-width';
 import { addPhotographer } from './touches/photographer';
@@ -1817,6 +1818,9 @@ async function build(
   }
   mark('compile-scene');
   if (await settled) compiled.held = await compileAll();
+  // the pipelines the islands asked for ahead (warm-pipelines.ts, from their compile hooks): made beside the scene's
+  // in that compile, all in hand before the first frame draws with them
+  await takeWarms();
   mark('compile');
   // the antialias step makes the scene pass's shaders again on this thread (renderer.ts, the antialias), about as
   // long as the reveal's took: it is offered only where that was short, so a slow frame is never traded for a freeze

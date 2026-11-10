@@ -95,6 +95,7 @@ import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import { smaa } from 'three/addons/tsl/display/SMAANode.js';
 import type { DepthScheme, TslNode } from './types';
 import { passTargets, type Targets } from './targets';
+import { WARM_PIPES } from './warm-pipelines';
 
 export type Backend = 'webgpu' | 'webgl2';
 export type Depth = Exclude<DepthScheme, 'auto'>;
@@ -838,14 +839,10 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
    *  target, and start its read. Only in the animation frame that frame was drawn in (after it, or between it and
    *  the next): otherwise the request waits for the next drawn frame, so the scene is never drawn twice for it,
    *  and a request made inside a frame before its picture (a pinch, read in the rig's update) gets that picture. */
-  const readPick = (): void => {
-    if (!wanted || reading || gone || shot.w === 0 || frameId() !== shot.frame) return;
-    renderer.getDrawingBufferSize(drawingBuffer);
-    if (drawingBuffer.x !== shot.w || drawingBuffer.y !== shot.h) return;
-    const w = wanted;
-    wanted = null;
+  /** The pick's 1x1 target and quad, made once (and again after an antialias change: the pass's depth is another). */
+  const ensurePick = (): { target: RenderTarget; quad: QuadMesh } => {
     if (!pickTarget || !pickQuad) {
-      pickTarget = new RenderTarget(1, 1, { type: FloatType, format: RGBAFormat, minFilter: NearestFilter, magFilter: NearestFilter, depthBuffer: false, stencilBuffer: false, generateMipmaps: false });
+      pickTarget ??= new RenderTarget(1, 1, { type: FloatType, format: RGBAFormat, minFilter: NearestFilter, magFilter: NearestFilter, depthBuffer: false, stencilBuffer: false, generateMipmaps: false });
       pickTarget.texture.name = 'island depth pick';
       const m = new NodeMaterial();
       m.name = 'island depth pick';
@@ -857,6 +854,15 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
       pickMaterial = m;
       pickQuad = new QuadMesh(m);
     }
+    return { target: pickTarget, quad: pickQuad };
+  };
+  const readPick = (): void => {
+    if (!wanted || reading || gone || shot.w === 0 || frameId() !== shot.frame) return;
+    renderer.getDrawingBufferSize(drawingBuffer);
+    if (drawingBuffer.x !== shot.w || drawingBuffer.y !== shot.h) return;
+    const w = wanted;
+    wanted = null;
+    const pk = ensurePick();
     const W = shot.w;
     const H = shot.h;
     const su = (Math.min(W - 1, Math.max(0, Math.floor(w.u * W))) + 0.5) / W;
@@ -866,11 +872,11 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
     const projInv = shot.projInv.clone();
     const { near, far, gl } = shot;
     const was = renderer.getRenderTarget();
-    renderer.setRenderTarget(pickTarget);
-    pickQuad.render(renderer);
+    renderer.setRenderTarget(pk.target);
+    pk.quad.render(renderer);
     renderer.setRenderTarget(was);
     reading = true;
-    renderer.readRenderTargetPixelsAsync(pickTarget, 0, 0, 1, 1).then(
+    renderer.readRenderTargetPixelsAsync(pk.target, 0, 0, 1, 1).then(
       (raw) => {
         reading = false;
         w.done(gone ? null : toWorld((raw as unknown as Float32Array)[0], su, sv, world, projInv, near, far, gl));
@@ -1017,6 +1023,15 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
           const was = renderer.getRenderTarget();
           renderer.setRenderTarget(tone.target);
           tone.quad.render(renderer);
+          renderer.setRenderTarget(was);
+        }
+        // and the depth pick's (speed build, lever 3: the first frame's pick made it on the page's thread); drawn into
+        // its own 1x1 target, which is read only on a request. ?warmpipes=off: not
+        if (WARM_PIPES) {
+          const pick = ensurePick();
+          const was = renderer.getRenderTarget();
+          renderer.setRenderTarget(pick.target);
+          pick.quad.render(renderer);
           renderer.setRenderTarget(was);
         }
       }

@@ -51,6 +51,7 @@ import { beforeToneMapping } from '../renderer';
 import type { IslandContext, TslNode } from '../types';
 import { createBeam } from './lighthouse';
 import type { Pose } from './descent-path';
+import { WARM_PIPES } from '../warm-pipelines';
 
 /** The window at progress 1, as shown (sRGB). */
 export const COVER: [number, number, number] = [10, 18, 37];
@@ -459,6 +460,17 @@ export function createSeam(o: SeamOptions): Seam {
       if (n === 1) for (const m of warm) m.visible = true;
       if (n === 2) { for (const m of warm) m.visible = false; off(); }
     });
+    // (speed build, lever 3) shown in the reveal's compile too, so their pipelines are asked for there with the rest,
+    // asynchronously, and the first frame's showing makes none on the page's thread (13 on a first visit: a frame of
+    // seconds with no shader cache). ?warmpipes=off: not
+    if (WARM_PIPES) {
+      ctx.onDispose(ctx.forCompile(() => {
+        if (n > 0) return;
+        const was = warm.map((m) => m.visible);
+        for (const m of warm) m.visible = true;
+        return () => warm.forEach((m, i) => (m.visible = was[i]));
+      }));
+    }
   }
 
   // ---- the day as it stood before the descent touched anything (taken now, at mount, after build)

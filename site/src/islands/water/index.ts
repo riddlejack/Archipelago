@@ -551,6 +551,17 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
   mountWalls(ctx, solver, spec, ripples, windsea, backdrop);
   // the water's own draws are never in its reflection
   mirror?.hide(surface.mesh, ...ctx.world.children.slice(walled));
+  // the passes a step and the wind sea's update draw: their pipelines asked for in the reveal's compile, ahead and
+  // without drawing (warm-pipelines.ts), not made on the page's thread in the first frame (the sea's step before it,
+  // the wind sea's first update in it); once, at the reveal's compile
+  let warmed = false;
+  ctx.forCompile(() => {
+    if (warmed) return;
+    warmed = true;
+    solver.warm();
+    if (foaming) foam.warm();
+    windsea?.warm();
+  });
 
   // ---- the warm start (warm.ts): the sea laid in its steady state before the reveal, where a bake exists for this
   // very sea (its fingerprint); ?warm=off starts it still, as before round four

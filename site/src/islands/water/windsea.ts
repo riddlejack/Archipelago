@@ -45,6 +45,7 @@
 import { DataTexture, FloatType, HalfFloatType, LinearFilter, NearestFilter, NoBlending, NodeMaterial, QuadMesh, RGBAFormat, RGFormat, RenderTarget, RepeatWrapping, Vector3, type WebGPURenderer } from 'three/webgpu';
 import { Fn, If, abs, clamp, cos, dot, exp, float, floor, fract, int, ivec2, max, mix, screenCoordinate, select, sin, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import type { TslNode } from '../types';
+import { warmDraw } from '../warm-pipelines';
 import { createShelter } from './shelter';
 import { GRAVITY, type Solver } from './solver';
 
@@ -194,6 +195,8 @@ export interface WindSea {
   readonly white: { value: number };
   /** Render the tiles for island time t (seconds). */
   update: (t: number) => void;
+  /** Ask for the pipelines of every pass an update draws, ahead and without drawing them (warm-pipelines.ts). */
+  warm: () => void;
   setTier: (tier: number) => void;
   dispose: () => void;
 }
@@ -634,6 +637,14 @@ export function createWindSea(renderer: WebGPURenderer, solver: Solver, W: numbe
 
   const hs = 4 * Math.sqrt(m0);
   return {
+    warm: () => {
+      for (let c = 0; c < tiles.length; c++) {
+        warmDraw(renderer, spectrum[c], A);
+        for (const s of passes) warmDraw(renderer, s.q, s.to());
+        warmDraw(renderer, last, outs[c]);
+        if (slims && slimCopy) warmDraw(renderer, slimCopy[c], slims[c]);
+      }
+    },
     tiles,
     shortest,
     mss,
