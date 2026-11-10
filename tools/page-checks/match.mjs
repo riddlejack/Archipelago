@@ -90,15 +90,21 @@ try {
   while (!done) {
     if (Date.now() - t0 > 120000) throw new Error('not ready after 120 s');
     if (flag('handover')) await page.ev(`(() => { const h = window.__island && __island.handle; if (h && !h.__mtHooked) { h.__mtHooked = true; const r = h.resume; h.resume = (...a) => { window.__mtHanded = __mt.steps; return r.apply(h, a); }; } })()`);
-    const r = await page.ev(until);
+    // the check and the step in one task of the page's: checked and stepped in two, the reveal's first frame could
+    // land between them and the step draw the loop's first frame before `ready` was seen (frame 0 one engine frame
+    // late on some loads: Wyoming's and Sand to sea's 2 to 3 million pixels, speed build). Not ready but the reveal's
+    // frame drawn (its mark): wait without stepping.
+    const r = await page.ev(`(() => { const u = ${until}; if (u) return u; if (${!flag('handover')} && performance.getEntriesByName('island:first-frame').length) return 'wait'; __mt.step(${STEP}); return false; })()`);
     if (r === 'failed') throw new Error('the island failed');
-    if (r) { done = true; break; }
-    await page.ev(`__mt.step(${STEP})`);
+    if (r === true) { done = true; break; }
     await sleep(16);
   }
   if (process.env.CPU) await page.send('Emulation.setCPUThrottlingRate', { rate: 1 });
   const at = await page.ev('({ steps: __mt.steps, now: __mt.now })');
   console.log(`up after ${((Date.now() - t0) / 1000).toFixed(1)} s, ${at.steps} steps`);
+  // frame 0 is the reveal's own: the engine has drawn one frame (warned, not fixed, where it has drawn more)
+  const drawn = await page.ev('__island.handle.info().frames');
+  if (!flag('handover') && drawn !== 1) console.log(`MISALIGNED: the engine had drawn ${drawn} frames at ready (1 expected)`);
   // from here one step per frame; wait for the GPU and the compositor before each screenshot
   let k = 0;
   const shoot = async (n) => {
