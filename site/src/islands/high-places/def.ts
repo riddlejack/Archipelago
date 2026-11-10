@@ -15,7 +15,7 @@ import type { CameraCollider, IslandContext, IslandDef } from '../types';
 import { BASE, cutFrom, loadCut, type Cut, type CutName } from './cut';
 import { createCutFaces } from './cut-faces';
 import { cropFov, highPlacesDescent, tripodCamera } from './descent';
-import { createCanopy, createGround, UNDER_LAYER } from './ground';
+import { createCanopy, createGround, groundNormalsReady, UNDER_LAYER } from './ground';
 import { createWatersEdge, isBoathouse } from './boathouses';
 import { createHeroes } from './heroes';
 import { createFerries, createWake } from './ferry';
@@ -382,6 +382,8 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
         for (const g of [cut, cut.inlay]) { g?.cover.dispose(); g?.light.dispose(); g?.crown?.normal.dispose(); g?.crown?.kind.dispose(); }
         cut.planed?.dispose();
       });
+      // the ground's normals, made on a worker beside the build (ground.ts, speed build lever 5): in before the reveal
+      ctx.hold(groundNormalsReady());
       return group;
     },
     // (the cut's own heights, planed by the cap: the skirts follow the planed ground, not the engine's file)

@@ -6,6 +6,7 @@
 import * as THREE from 'three/webgpu';
 import { abs, atan, attribute, cameraPosition, clamp, cos, cross, dFdx, dFdy, dot, exp, float, floor, Fn, fract, fwidth, hash, If, length, max, min, mix, normalize, positionLocal, positionWorld, pow, select, sin, smoothstep, sqrt, step, texture, vec2, vec3, vec4 } from 'three/tsl';
 import { loadTexture } from '../textures';
+import { normalBytes } from './normal-bytes';
 import { BASE, drawnSurface, INLAY_BLEND, INLAY_STEP, MESH_STEP, meshStep, type Cut, type FineTopology, type Inlay } from './cut';
 import { planedSection } from './cut-faces';
 import { coverOver, GRASS, GREENUP, LEAF, leafNode, srgb, type Env } from './light';
@@ -51,42 +52,60 @@ function quads(gw: number, gh: number, keep?: (i: number, j: number) => boolean)
  *  over the two cells either side across it (weights 1 2 2 2 1), so a jogging step faces one way along its length.
  *  `?groundnormal=sharp` as before. */
 const NORMAL_WIDE = typeof location === 'undefined' || new URLSearchParams(location.search).get('groundnormal') !== 'sharp';
-function normalTexture(g: { w: number; h: number; W: number; D: number }, y: (i: number) => number, wide = false) {
-  const { w, h, W, D } = g;
-  const dx = W / (w - 1), dz = D / (h - 1);
-  const px = new Uint8Array(w * h * 4);
-  const WT = [1, 2, 2, 2, 1];
-  for (let j = 0; j < h; j++) {
-    for (let i = 0; i < w; i++) {
-      const o = j * w + i;
-      let nx: number, nz: number;
-      if (wide && i > 0 && i < w - 1 && j > 0 && j < h - 1) {
-        let sx = 0, sz = 0, sw = 0;
-        for (let k = -2; k <= 2; k++) {
-          const jj = Math.min(h - 1, Math.max(0, j + k)), ii = Math.min(w - 1, Math.max(0, i + k));
-          sx += WT[k + 2] * (y(jj * w + i + 1) - y(jj * w + i - 1));
-          sz += WT[k + 2] * (y((j + 1) * w + ii) - y((j - 1) * w + ii));
-          sw += WT[k + 2];
-        }
-        nx = -sx / sw / (2 * dx);
-        nz = -sz / sw / (2 * dz);
-      } else {
-        const l = y(o - (i > 0 ? 1 : 0)), r = y(o + (i < w - 1 ? 1 : 0));
-        const u = y(o - (j > 0 ? w : 0)), dn = y(o + (j < h - 1 ? w : 0));
-        nx = -(r - l) / ((i > 0 && i < w - 1 ? 2 : 1) * dx);
-        nz = -(dn - u) / ((j > 0 && j < h - 1 ? 2 : 1) * dz);
-      }
-      const k = 1 / Math.hypot(nx, 1, nz);
-      px[o * 4] = Math.round((nx * k * 0.5 + 0.5) * 255);
-      px[o * 4 + 1] = Math.round((k * 0.5 + 0.5) * 255);
-      px[o * 4 + 2] = Math.round((nz * k * 0.5 + 0.5) * 255);
-      px[o * 4 + 3] = 255;
-    }
-  }
-  const t = new THREE.DataTexture(px, w, h, THREE.RGBAFormat, THREE.UnsignedByteType);
+/** The texture of a height field's normals; its bytes from normal-bytes.ts (on the page's thread, or the worker's below). */
+function normalTexture(g: { w: number; h: number }, px: Uint8Array) {
+  const t = new THREE.DataTexture(px, g.w, g.h, THREE.RGBAFormat, THREE.UnsignedByteType);
   t.colorSpace = THREE.NoColorSpace;
   t.magFilter = t.minFilter = THREE.LinearFilter;
   t.needsUpdate = true;
+  return t;
+}
+
+/** (speed build, lever 5) The normals made on a worker: 240 ms of High places' main thread in the load. The texture is
+ *  handed out at once with its bytes zero; the worker's bytes are put in it when they come, and the reveal waits for
+ *  them (groundNormalsReady, a hold in def.ts), so the first frame has them. ?offthread=off: on the page's thread. */
+const OFF_THREAD = typeof location === 'undefined' || new URLSearchParams(location.search).get('offthread') !== 'off';
+let normalWorker: Worker | null = null;
+let asked = 0;
+const waiting = new Map<number, (px: Uint8Array | null) => void>();
+const normalsPending: Promise<unknown>[] = [];
+function normalsOnWorker(g: Cut | Inlay, wide: boolean): Promise<Uint8Array | null> {
+  if (!normalWorker) {
+    normalWorker = new Worker(new URL('./normal-worker.ts', import.meta.url), { type: 'module' });
+    normalWorker.onmessage = (e: MessageEvent<{ id: number; px?: Uint8Array; error?: string }>) => {
+      const done = waiting.get(e.data.id);
+      waiting.delete(e.data.id);
+      if (e.data.error) console.warn('high places: the normals worker failed, made here', e.data.error);
+      done?.(e.data.px ?? null);
+    };
+  }
+  const id = ++asked;
+  return new Promise((res) => {
+    waiting.set(id, res);
+    // the heights copied (the page goes on reading its own)
+    normalWorker!.postMessage({ id, w: g.w, h: g.h, W: g.W, D: g.D, ground: g.ground.slice(), wide });
+  });
+}
+/** The normals the worker owes, all in (def.ts holds the reveal on it). */
+export async function groundNormalsReady(): Promise<void> {
+  // (any asked for while these were awaited, too)
+  let n: number;
+  do {
+    n = normalsPending.length;
+    await Promise.all(normalsPending);
+  } while (n !== normalsPending.length);
+}
+function makeGroundNormal(g: Cut | Inlay): THREE.DataTexture {
+  const wide = NORMAL_WIDE && 'rect' in g;
+  if (!OFF_THREAD || typeof Worker === 'undefined') return normalTexture(g, normalBytes(g.w, g.h, g.W, g.D, g.ground, wide));
+  const px = new Uint8Array(g.w * g.h * 4);
+  const t = normalTexture(g, px);
+  normalsPending.push(
+    normalsOnWorker(g, wide).then((got) => {
+      px.set(got ?? normalBytes(g.w, g.h, g.W, g.D, g.ground, wide));
+      t.needsUpdate = true;
+    }),
+  );
   return t;
 }
 
@@ -95,7 +114,7 @@ const GROUND_N = new WeakMap<Cut | Inlay, THREE.DataTexture>();
  *  the forest on it. */
 function groundNormal(g: Cut | Inlay) {
   let t = GROUND_N.get(g);
-  if (!t) GROUND_N.set(g, (t = normalTexture(g, (o) => g.ground[o], NORMAL_WIDE && 'rect' in g)));
+  if (!t) GROUND_N.set(g, (t = makeGroundNormal(g)));
   return t;
 }
 
