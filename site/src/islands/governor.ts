@@ -174,7 +174,23 @@ const FLOOR_WINDOWS = 10;
  *  VERY_HEAVY_FLOOR times (under 15 fps), straight to the floor, judged inside the warm-up too. */
 const VERY_HEAVY = 2.2;
 const VERY_HEAVY_FLOOR = 4;
-const REFRESH_HZ = [60, 72, 75, 90, 100, 120, 144, 165, 240];
+const THIRTY_ON = typeof location === 'undefined' || new URLSearchParams(location.search).get('thirty') !== 'off';
+// (30 among them for A STEADY 30, below: once a 30 Hz display is taken, its windows must not read as a faster one,
+// which displayPeriod's clamp to 60 made them; the period is only ever read faster from these, so 30 alone moves
+// nothing)
+const REFRESH_HZ = THIRTY_ON ? [30, 60, 72, 75, 90, 100, 120, 144, 165, 240] : [60, 72, 75, 90, 100, 120, 144, 165, 240];
+/**
+ * A STEADY 30 (November 10, 2026, the low-end plan's L5: docs/photography-run/islands/LOW-END-PLAN-2026-11-10.md).
+ * The display's period was only ever read faster, so animation frames held to about 30 Hz (iOS in Low Power Mode,
+ * a laptop's browser saving energy) read as a slow GPU at 60: every window heavy, and the island walked to the floor
+ * (Holy Cities, frames held to 30 at a laptop's window: tier 0 to the floor in seconds, its GPU 6 to 12 ms a frame).
+ * Two windows in a row of animation frames steady near 33.3 ms, while the GPU's p90 is well inside a 60 Hz frame
+ * (THIRTY_GPU of it: the GPU is not what holds the rate), are taken as a 30 Hz display: its period becomes the
+ * budget, so the island keeps its tier at 30 fps. A faster rate seen later is taken back as before. Read only where the
+ * GPU is timed (WebGPU). ?thirty=off: as before.
+ */
+const THIRTY = THIRTY_ON;
+const THIRTY_GPU = 0.75;
 
 /** THE SIXTY POLICY, or the one before it (?policy=old). */
 export type Policy = 'sixty' | 'old';
@@ -474,6 +490,8 @@ export class IslandGovernor {
   private sinceDraw = 0;
   private winStart = 0;
   private faster = 0;
+  /** windows in a row of a steady 30 Hz cadence with the GPU well inside 60 (A STEADY 30) */
+  private thirtyRun = 0;
   private settle = WARM_WINDOWS;
   private good = 0;
   private slowRun = 0;
@@ -794,6 +812,19 @@ export class IslandGovernor {
         if (this.faster) this.setPeriod(Math.max(seen, this.faster));
         this.faster = seen;
       } else this.faster = 0;
+      // A STEADY 30 (above)
+      if (THIRTY && gpu90 !== undefined && this.period < (1000 / 30) * 0.94) {
+        const r = raw.slice().sort((a, b) => a - b);
+        const q25 = r[Math.floor(r.length * 0.25)];
+        const q75 = r[Math.floor(r.length * 0.75)];
+        const steady = Math.abs(median(raw) - 1000 / 30) < 2.5 && q25 > 1000 / 30 - 4 && q75 < 1000 / 30 + 4;
+        this.thirtyRun = steady && gpu90 < (1000 / 60) * THIRTY_GPU ? this.thirtyRun + 1 : 0;
+        if (this.thirtyRun >= 2) {
+          this.thirtyRun = 0;
+          this.faster = 0;
+          this.setPeriod(1000 / 30);
+        }
+      }
     }
     if (this.forced !== null) {
       this.tellSettled();
