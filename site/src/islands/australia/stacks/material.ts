@@ -44,12 +44,14 @@ async function loadSets(ctx: IslandContext): Promise<RockTextures> {
       name: `australia rock ${set}/${map}`,
       colorSpace: map === 'diff' ? SRGBColorSpace : NoColorSpace,
       anisotropy: ctx.governor.tier >= 2 ? 1 : Math.min(8, ctx.renderer.getMaxAnisotropy()),
+      share: true,
     });
   // the close relief (pipeline/australia_rock/rock_relief.py: a scanned height of pitted, honeycombed limestone)
   const relief = loadTexture(`${BASE.replace(/_textures$/, 'australia/stacks')}/relief.webp`, {
     name: 'australia rock relief',
     colorSpace: NoColorSpace,
     anisotropy: ctx.governor.tier >= 2 ? 1 : Math.min(8, ctx.renderer.getMaxAnisotropy()),
+    share: true,
   });
   const [bedDiff, bedNor, pitDiff, pitNor, rel] = await Promise.all([load('cliff_side', 'diff'), load('cliff_side', 'nor'), load('worn_rock_natural_01', 'diff'), load('worn_rock_natural_01', 'nor'), relief]);
   ctx.onDispose(() => [bedDiff, bedNor, pitDiff, pitNor, rel].forEach((t) => t.dispose()));

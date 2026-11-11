@@ -265,7 +265,7 @@ async function loadShared() {
   await Promise.all((Object.keys(SETS) as SetName[]).map(async (k) => {
     const [name, mean, tile] = SETS[k];
     // (decoded off the main thread: an <img> is decoded inside the first frame that draws it; the core, October 8)
-    const t = await loadTexture(`${SHARED}/${name}/diff.webp`, { anisotropy: 8 });
+    const t = await loadTexture(`${SHARED}/${name}/diff.webp`, { anisotropy: 8, share: true });
     out[k] = (uvNode: any) => dot(texture(t, uvNode.div(tile)).rgb, vec3(0.2126, 0.7152, 0.0722)).div(mean);
     out.raw[k] = t;
   }));

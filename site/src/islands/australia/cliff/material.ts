@@ -158,6 +158,7 @@ export async function loadTextures(ctx: IslandContext): Promise<CliffTextures> {
       name: `australia cliff ${set}/${map}`,
       colorSpace: map === 'diff' ? SRGBColorSpace : NoColorSpace,
       anisotropy: LAB.aniso ?? (ctx.governor.tier >= 2 ? 1 : Math.min(8, ctx.renderer.getMaxAnisotropy())),
+      share: true,
     });
   // the close skin (round three): the stacks' scanned height of pitted limestone (stacks/material.ts, one decode
   // shared), read the same way
@@ -165,6 +166,7 @@ export async function loadTextures(ctx: IslandContext): Promise<CliffTextures> {
     name: 'australia rock relief',
     colorSpace: NoColorSpace,
     anisotropy: LAB.aniso ?? (ctx.governor.tier >= 2 ? 1 : Math.min(8, ctx.renderer.getMaxAnisotropy())),
+    share: true,
   });
   const [bedDiff, bedNor, pitDiff, pitNor, soil, rel] = await Promise.all([
     load('cliff_side', 'diff'),

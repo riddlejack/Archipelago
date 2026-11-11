@@ -259,7 +259,7 @@ function fineSheet(cut: Cut, P: ReturnType<typeof plan>, xs: number[], zs: numbe
 export async function createSummitGround(cut: Cut, env: Env, q: URLSearchParams, cleared: (e: number, n: number, hgt: number) => boolean) {
   if (!summitGroundOn(q)) return null;
   const P = plan();
-  const grassTex = await (GRASS_TEX ??= loadTexture('/_islands/_textures/leafy_grass/diff.webp', { anisotropy: 8 }));
+  const grassTex = await (GRASS_TEX ??= loadTexture('/_islands/_textures/leafy_grass/diff.webp', { anisotropy: 8, share: true }));
 
   // ---- the sheet: the island's drawn lattice over the plan's box
   // (the whole town at 1 m, November 7: the box lies in the town's inlay, whose ground is drawn on its 1 m samples where
