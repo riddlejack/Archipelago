@@ -747,6 +747,174 @@ export function addShrub(out: Records, px: number, pz: number, R: number, H: num
   }
 }
 
+/**
+ * THE BACK-BEACH SCRUB (?apron=1, November 19, 2026, the cliff lane: docs/photography-run/islands/
+ * australia-cliff-2026-11-19/SHAPE.md section 4 and shape-targets.json `green_apron`; PATCH-GREEN.md). His cover's
+ * lower right is low scrub and tussock, 0 to 3 m tall (median about 0.9 m), on the beach-level ground at the foot of
+ * the headland under his lookout, 125 to 150 m out from his eye; his phone frame IMG_8260 shows it running from under
+ * the lookout over the back of the beach to wall A's foot. No layer above plants it (the top needs ground over 8 m,
+ * the slump 14 m of wall over it), so the island drew bare sand there.
+ *
+ * Where: inside APRON, wall A's stations s 282 to 341.5 (face-lookout.json) from 1.5 m off the wall's foot (o_foot) out
+ * to o 30 to 41 (his traced seaward edge, +-5 m), its west end slanted from s 341.5 at the foot through s 338.5 at o 20
+ * to s 337 at o 37 (his cover's corner: his green's top edge, rows 1940 to 1955 at u 1850 to 2900, projected onto
+ * the cut's ground from his solved camera), on ground from sea + 2.5 m to about 10 m and under about 30
+ * degrees. It thins over the outline's last 3 m, the edge warped by a noise of about 6 m so it is ragged, never ruled,
+ * and toward the low beach over sea + 2.1 to 2.9 m. Sand shows through in patches (about a fifth of the inside).
+ *
+ * What: tussocks of Poa and low shrubs of the heath's own species (heath/species.ts), as the kit grows the clifftop's:
+ * records of APRON_STRIDE floats (x, z, width, height, species: an index of APRON_SPECIES, hue and value -1..1 as the
+ * kit's PlantRecord takes them, and a share 0..1 of how far in it stands). Grass at the fringe and in the open, scrub
+ * in drifts from 7 m in, and in the wall's lee from a metre or two (his cover and his full-size DSC_9082: grass in the
+ * sun, a closed dark mass of scrub in the wall's shadow), a few silver cushion bushes among it. The tone from his
+ * pixels: dark grey-green and olive, not the slump's teal (hue below 0 greyer, value below 0 darker); the grass his lit
+ * straw-green (BEACH_POA). 0.3 to 1.6 m tall, lowest at the seaward fringe, median about 0.8.
+ *
+ * Shade: the kit's leaves do not take the island's shadow map, so each plant's top is tested against the sun over the
+ * ground (ApronOptions.sun) and one in the cliff's shadow is given its shaded species (species.ts shaded). heath/kit.ts
+ * grows the records as their own plants (mountApron), so the clifftop's are drawn exactly as with the switch off.
+ */
+export const APRON: [number, number][] = [
+  [263.1, -147.7], [260.9, -145.5], [259.2, -142.6], [258.8, -138.8], [257.0, -137.9], [255.7, -135.6], [249.1, -138.7],
+  [246.7, -136.4], [244.0, -134.2], [241.0, -132.7], [238.3, -131.2], [235.8, -129.7], [233.8, -127.6], [231.6, -125.8],
+  [229.3, -123.7], [226.8, -121.3], [224.0, -118.5], [220.4, -116.5], [216.8, -114.9], [213.5, -113.8], [210.9, -113.5],
+  [215.8, -105.8], [221.7, -89.7], [223.6, -89.2], [229.8, -89.6], [236.5, -91.7], [242.2, -94.4], [246.4, -96.8],
+  [249.4, -98.4], [251.4, -99.5], [253.0, -100.2], [254.7, -101.6], [257.7, -103.6], [261.8, -106.5], [266.2, -110.1],
+  [269.8, -113.6], [272.7, -115.2], [273.7, -116.0], [272.9, -116.9], [272.7, -118.0], [273.6, -122.1], [274.1, -127.1],
+];
+export const APRON_SPECIES = ['beach-poa', 'beard-heath', 'manuka', 'daisy-bush', 'dead', 'cushion',
+  'beach-poa-shade', 'beard-heath-shade', 'manuka-shade', 'daisy-bush-shade', 'dead-shade', 'cushion-shade'] as const;
+/** a plant of APRON_SPECIES index i in the cliff's shadow is index i + APRON_SHADE (species.ts shaded) */
+export const APRON_SHADE = 6;
+export const APRON_STRIDE = 8;
+
+/** Inside a polygon (even-odd), and the distance to its outline (metres). */
+function polyDist(poly: [number, number][], x: number, z: number): { inside: boolean; d: number } {
+  let inside = false;
+  let best = Infinity;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, zi] = poly[i];
+    const [xj, zj] = poly[j];
+    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+    const ex = xj - xi, ez = zj - zi;
+    const t = Math.max(0, Math.min(1, ((x - xi) * ex + (z - zi) * ez) / (ex * ex + ez * ez || 1)));
+    best = Math.min(best, Math.hypot(x - xi - ex * t, z - zi - ez * t));
+  }
+  return { inside, d: best };
+}
+
+export interface ApronOptions {
+  /** the share of the shrubs and tussocks kept (the weak machine's floor: floor.ts), 0..1 */
+  keep?: number;
+  /** unit vector towards the sun in the island's frame (x east, y up, z south): a plant whose top is in the ground's
+   *  shadow (the cliff's, on the beach) is given its shaded species (APRON_SHADE). Absent: none is. */
+  sun?: [number, number, number];
+}
+
+/** The back-beach scrub's records (above), on the heightfield's ground. */
+export function growApron(g: Ground, seaLevel: number, keepOff: KeepOff | null = null, opts: ApronOptions = {}): { data: Float32Array; count: number; shrubs: number; tufts: number; shaded: number; ms: number } {
+  const t0 = performance.now();
+  const { hf } = g;
+  const keep = Math.min(1, Math.max(0, opts.keep ?? 1));
+  const out = new Records(APRON_STRIDE, 4096);
+  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+  for (const [x, z] of APRON) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+  const occ = occupancy([x0, z0, x1, z1], 0.25);
+  // THE CLIFF'S SHADOW: a plant's top (0.7 of its height) marched towards the sun over the ground, 0.5 m steps
+  // growing with the distance, out to 400 m; under the ground anywhere on the way, it is in shadow. The edge is
+  // softened over a metre of the march's own noise, as the island's shadow map draws the sand's (a texel is metres).
+  const sun = opts.sun;
+  const inShadow = (x: number, y: number, z: number, jit: number): boolean => {
+    if (!sun || sun[1] <= 0.01) return false;
+    for (let t = 0.6 + jit; t < 400; t += Math.max(0.5, t * 0.012)) {
+      const px = x + sun[0] * t, pz = z + sun[2] * t, py = y + sun[1] * t;
+      const h = hf.heightAt(px, pz);
+      if (Number.isFinite(h) && h > py) return true;
+      if (py > 80) return false;
+    }
+    return false;
+  };
+  let shaded = 0;
+  /** how much grows at (x, z), 0..1, and how far in it stands (0 at the outline, 1 from 7 m in) */
+  const where = (x: number, z: number): { v: number; inner: number; deep: number; lee: number; open: number } | null => {
+    const p = polyDist(APRON, x, z);
+    if (!p.inside) return null;
+    const y = hf.heightAt(x, z);
+    const s = sampleAt(g, g.slope, x, z);
+    // the sward closes within 3 m of the outline, the edge warped by noise of about 6 and 2 m so it is ragged (his
+    // edge: dense grass to within a metre or two, then single tussocks onto the sand); `deep` brings the shrubs in
+    // from 7 to 16 m (his lit fringe is grass), and the tussocks grow wider with it until they close (his shaded
+    // scrub is a closed dark mass, DSC_9082)
+    const warp = (fbm(x, z, 6, SEED + 301) - 0.5) * 6 + (fbm(x, z, 2.2, SEED + 302) - 0.5) * 2.5;
+    const inner = ramp(-0.5, 3, p.d + warp);
+    const deep = ramp(7, 16, p.d + 1.5 * warp);
+    const v = inner * ramp(seaLevel + 2.1, seaLevel + 2.9, y) * (1 - ramp(9.5, 11.5, y)) * (1 - ramp(24, 32, s));
+    // the sand between: patches of about 7 m where it opens, about a fifth of the inside
+    const open = ramp(0.62, 0.72, fbm(x + 37, z - 11, 7.5, SEED + 303));
+    return { v: v * (1 - 0.88 * open), inner, deep, lee: ramp(1, 6, p.d + warp), open };
+  };
+  let shrubs = 0, tufts = 0;
+  // ---- shrubs, in drifts inside: a jittered 1.1 m lattice
+  const sStep = 1.1;
+  for (let j = Math.floor(z0 / sStep); j <= Math.ceil(z1 / sStep); j++) {
+    for (let i = Math.floor(x0 / sStep); i <= Math.ceil(x1 / sStep); i++) {
+      const r = (k: number) => hash2(i, j, SEED + 310 + k);
+      const px = (i + r(0) - 0.5) * sStep, pz = (j + r(1) - 0.5) * sStep;
+      const w = where(px, pz);
+      if (!w || w.v <= 0.01) continue;
+      // drifts: scrub where the slow noise is high, more of it further in (the fringe is grass); the cover high, as
+      // from his spot the kit's budget thins the small grass first and the shrubs' far cards are what close the mass
+      // (in the wall's lee, the scrub comes out to within a metre or two of the edge: his cover's lower right is grass
+      // in the sun and a closed dark mass of scrub in the wall's shadow, DSC_9082 the same; the lee is tested as the
+      // wall's shadow at the ground)
+      const lee = inShadow(px, hf.heightAt(px, pz) + 0.3, pz, 1.5 * r(11));
+      const deep = lee ? Math.max(w.deep, w.lee) : w.deep;
+      const drift = ramp(0.15, 0.35, fbm(px, pz, 16, SEED + 311) * 0.75 + fbm(px, pz, 5, SEED + 312) * 0.25) * deep;
+      const W = 0.75 + 0.75 * r(2) * r(3) + 0.2 * drift;
+      const cover = 3.0 * w.v * drift;
+      if (r(4) > Math.min(0.97, (cover * sStep * sStep) / (Math.PI * (W / 2) ** 2 * 0.85)) || r(5) > keep) continue;
+      if (taken(occ, px, pz, W / 2) > 0.45) continue;
+      if (keepOff?.(px, pz, W / 2, false)) continue;
+      // manuka (dark grey-green) the most, beard-heath made darker and greyer, a few daisy-bush (grey, made olive)
+      // and dead crowns (his IMG_8260: the scrub under the lookout reads dark grey-green with paler grey among it), and
+      // a few silver cushion bushes (his full-size DSC_9082 has one in the lit green near the fringe)
+      const u = r(6);
+      const sp = u < 0.3 ? 1 : u < 0.73 ? 2 : u < 0.92 ? 3 : u < 0.95 ? 5 : 4;
+      const H = Math.min(1.6, Math.max(0.4, W * (0.38 + 0.22 * r(7)) * (0.55 + 0.55 * deep)));
+      const hue = sp === 3 ? 0.55 + 0.3 * r(8) : sp === 5 ? -0.1 + 0.2 * r(8) : -0.55 + 0.35 * r(8);
+      const value = sp === 5 ? -0.3 + 0.3 * r(9) : -0.85 + 0.45 * r(9);
+      const dark = inShadow(px, hf.heightAt(px, pz) + 0.7 * H, pz, 1.5 * r(10));
+      if (dark) shaded++;
+      out.push(px, pz, W, H, dark ? sp + APRON_SHADE : sp, hue, value, deep);
+      mark(occ, px, pz, W * 0.42);
+      shrubs++;
+    }
+  }
+  // ---- tussocks of Poa fill: the fringe and the open between drifts, thinning onto the sand
+  const tStep = 0.5;
+  for (let j = Math.floor(z0 / tStep); j <= Math.ceil(z1 / tStep); j++) {
+    for (let i = Math.floor(x0 / tStep); i <= Math.ceil(x1 / tStep); i++) {
+      const r = (k: number) => hash2(i, j, SEED + 320 + k);
+      const px = (i + r(0) - 0.5) * tStep, pz = (j + r(1) - 0.5) * tStep;
+      const w = where(px, pz);
+      if (!w || w.v <= 0.01) continue;
+      const W = (0.6 + 0.45 * r(2)) * (1 + 0.6 * w.deep);
+      const cover = 2.8 * w.v * (0.75 + 0.5 * fbm(px, pz, 4, SEED + 321));
+      if (r(3) > Math.min(0.97, (cover * tStep * tStep) / (Math.PI * (W / 2) ** 2)) || r(4) > keep) continue;
+      if (taken(occ, px, pz, W / 2) > 0.6) continue;
+      if (keepOff?.(px, pz, W / 2, true)) continue;
+      const H = Math.min(0.95, Math.max(0.3, (0.45 + 0.3 * r(5)) * (0.7 + 0.4 * w.deep)));
+      const dark = inShadow(px, hf.heightAt(px, pz) + 0.7 * H, pz, 1.5 * r(8));
+      if (dark) shaded++;
+      out.push(px, pz, W, H, dark ? APRON_SHADE : 0, 0.2 + 0.5 * r(6), -0.15 + 0.4 * r(7), w.deep);
+      mark(occ, px, pz, W * 0.4);
+      tufts++;
+    }
+  }
+  const done = out.done();
+  return { data: done.data, count: done.count, shrubs, tufts, shaded, ms: performance.now() - t0 };
+}
+
 type At = (i: number, j: number, layer: number) => void;
 
 function drapes(g: Ground, edge: Records, at: At, rand: () => number, counts: Record<string, number>, inSlab: (x: number, z: number, m: number) => boolean): void {
