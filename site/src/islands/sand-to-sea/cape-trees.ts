@@ -448,7 +448,8 @@ export function createCapeTrees(o: CapeTreesOptions) {
       if (FLORA && ledgeShadow(x, z, c)) continue;
       const scrub = measured(c[2], c[3]) && c[2] >= SCRUB_OVER;
       if (scrub) shrubScrub.push(c);
-      const tussock = FLORA && !measured(c[2], c[3]) && Math.hypot(x - hx, z - hz) > FLORA_HILL;
+      // (the ledge's own crowns, goats-ledge.ts ledgeCrowns, grow as before: one of them, 0.9 m on r 1, reads as unmeasured)
+      const tussock = FLORA && !measured(c[2], c[3]) && Math.hypot(x - hx, z - hz) > FLORA_HILL && !insideLedge(x, z);
       shrubCrowns.push({ x, z, r: c[3], h: c[2], rgb: [c[5] ?? 82, c[6] ?? 88, c[7] ?? 83], scrub, ...(tussock ? { tussock } : {}) });
     }
   }
