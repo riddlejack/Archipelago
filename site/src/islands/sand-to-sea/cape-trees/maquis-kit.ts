@@ -47,7 +47,7 @@ export const FLORA = _q.get('flora') === '1';
 const FLORA_TRIS = num('floraTris', 780_000);
 /** (?flora=1) the grass cut: a tussock group is a dozen plants where a mound was one, and every drawn plant keeps at
  *  least the kit's fewest blades and its own ground shade, so the far groups' floor took the budget from the near ones;
- *  at 64 px a metre (a 1 m tussock under 64 device px is dropped, against 40 today) the frame draws 2-11% fewer
+ *  at 64 px a metre (a 1 m tussock under 64 device px is dropped, against 40 today) the frame draws 0.7-12% fewer
  *  triangles than today at every pose (FLORA.md) */
 const FLORA_GRASS_PX = 64;
 /** The kit's cuts and budget for the cape (device px per metre; triangles a frame); lab: ?kitPx, ?kitGrassPx, ?kitTris */
