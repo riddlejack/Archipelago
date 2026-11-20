@@ -197,7 +197,13 @@ export const POA: Species = {
 export const BEACH_POA: Species = {
   ...POA,
   name: 'beach-poa',
-  colours: { blade: [[112, 102, 46], [212, 192, 96]], dry: [[140, 126, 86], [214, 196, 146]], stalk: [[150, 134, 96], [200, 184, 140]], seed: [[146, 130, 100], [186, 170, 132]] },
+  // (round two: few seed stalks, held lower; at his spot the clifftop Poa's one to four stalks a tussock stood over
+  // the sward's top edge as dark spikes on the sand, where his edge is soft)
+  tuft: { ...POA.tuft!, stalks: { count: [0, 1], length: [0.85, 1.0] } },
+  // (round two: the blades' range narrowed and its top taken down, so a tussock's tips are not bright yellow over
+  // its floor: his sward from his spot is one soft cover, its lit pixels (174, 148, 80), p20 (157, 132, 64), p80
+  // (191, 165, 96), SHAPE-FULLRES.md section 6)
+  colours: { blade: [[176, 150, 74], [202, 176, 98]], dry: [[170, 150, 98], [200, 180, 128]], stalk: [[150, 134, 96], [190, 172, 128]], seed: [[146, 130, 100], [180, 164, 126]] },
   sources: { blade: 'cover 003 lower right in the sun, u 1900-2300 v 1975-2133, grass pixels (B < 0.66 R, G > 0.85 R): mean (155,139,71), p20 (135,121,54), p80 (179,158,89)' },
 };
 
@@ -210,10 +216,10 @@ export const BEACH_POA: Species = {
  * sand (cover 003, u 2500-2800 v 1975-2026 against u 2400-2700 v 1800-1880); the kit's sunlit plants there came out
  * 1.01, 0.84, 0.49 of the island's shaded sand, so the albedo is taken to about a third, less in blue.
  */
-export const SHADE_K: [number, number, number] = [0.34, 0.5, 0.8];
+export const SHADE_K: [number, number, number] = [0.32, 0.35, 0.45];
 /** the shrubs' (their leaves already blue-grey: at the grass's factor the shaded scrub came out 0.22, 0.40, 0.41 of the
  *  shaded sand, too blue) */
-export const SHADE_K_SHRUB: [number, number, number] = [0.55, 0.56, 0.62];
+export const SHADE_K_SHRUB: [number, number, number] = [0.46, 0.4, 0.44];
 export function shaded(sp: Species): Species {
   const K = sp.form === 'tuft' ? SHADE_K : SHADE_K_SHRUB;
   const dim = (c: readonly number[]): [number, number, number] => [Math.round(c[0] * K[0]), Math.round(c[1] * K[1]), Math.round(c[2] * K[2])];

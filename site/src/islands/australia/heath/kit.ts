@@ -374,7 +374,10 @@ function mountApron(ctx: IslandContext, parent: { add(o: unknown): void }, recor
     grazeCut: num('kitGraze', KIT.graze),
     grassPx: num('kitGrassPx', o.max ? KIT_MAX.grassPx : KIT.grassPx),
     triangles: o.max ? KIT_MAX.triangles : o.triangles[1],
-    groundShade: q.get('kitShade') !== '0',
+    // (round two: no shade strips under the green's plants. Under a closed sward they lay a dark strip on the floor
+    // behind every tussock, the darkest fifth of its lit pixels at his spot (105, 87, 33) against his (157, 132, 64);
+    // without them (149, 124, 61). The floor (def.ts THE GREEN'S FLOOR) grounds them. ?apronShade=1 puts them back.)
+    groundShade: q.get('kitShade') !== '0' && q.get('apronShade') === '1',
     ground: ctx,
   });
   plants.object.name = 'australia back-beach scrub (kit)';
