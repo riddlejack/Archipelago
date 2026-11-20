@@ -755,12 +755,14 @@ export function addShrub(out: Records, px: number, pz: number, R: number, H: num
  * the lookout over the back of the beach to wall A's foot. No layer above plants it (the top needs ground over 8 m,
  * the slump 14 m of wall over it), so the island drew bare sand there.
  *
- * Where: inside APRON, wall A's stations s 282 to 341.5 (face-lookout.json) from 1.5 m off the wall's foot (o_foot) out
- * to o 30 to 41 (his traced seaward edge, +-5 m), its west end slanted from s 341.5 at the foot through s 338.5 at o 20
- * to s 337 at o 37 (his cover's corner: his green's top edge, rows 1940 to 1955 at u 1850 to 2900, projected onto
- * the cut's ground from his solved camera), on ground from sea + 2.5 m to about 10 m and under about 30
- * degrees. It thins over the outline's last 3 m, the edge warped by a noise of about 6 m so it is ragged, never ruled,
- * and toward the low beach over sea + 2.1 to 2.9 m. Sand shows through in patches (about a fifth of the inside).
+ * Where (round two, from his full-size frames: SHAPE-FULLRES.md section 6, shape-fullres/green-apron-fullres.json):
+ * inside APRON, the measured 0.5 contour of plant pixels on the island's ground (DSC_9082's lower right through his
+ * cover's camera), wall A's stations s 295.6 to 339.3, o up to 32.7 m. Where the contour runs behind the island's
+ * foot (to 7.6 m behind it: the island's wall stands too far out there) it is held at the foot + 1.5 m, and the
+ * outline closes along that line. On ground from sea + 2.5 m to about 10 m and under about 30 degrees. The sward
+ * closes within 3 m of the outline, its edge warped by noise of about 6 m so it is ragged, never ruled, and single
+ * tussocks spill onto the sand in the sun up to SPILL m beyond it (his edge), each on its own floor. Sand patches of about 7 m open in it, more of them
+ * further from his eye (his plant share falls from 1.0 at 110 to 120 m to 0.65 at 140 to 150 m): APRON_OPEN.
  *
  * What: tussocks of Poa and low shrubs of the heath's own species (heath/species.ts), as the kit grows the clifftop's:
  * records of APRON_STRIDE floats (x, z, width, height, species: an index of APRON_SPECIES, hue and value -1..1 as the
@@ -775,18 +777,29 @@ export function addShrub(out: Records, px: number, pz: number, R: number, H: num
  * grows the records as their own plants (mountApron), so the clifftop's are drawn exactly as with the switch off.
  */
 export const APRON: [number, number][] = [
-  [263.1, -147.7], [260.9, -145.5], [259.2, -142.6], [258.8, -138.8], [257.0, -137.9], [255.7, -135.6], [249.1, -138.7],
-  [246.7, -136.4], [244.0, -134.2], [241.0, -132.7], [238.3, -131.2], [235.8, -129.7], [233.8, -127.6], [231.6, -125.8],
-  [229.3, -123.7], [226.8, -121.3], [224.0, -118.5], [220.4, -116.5], [216.8, -114.9], [213.5, -113.8], [210.9, -113.5],
-  [215.8, -105.8], [221.7, -89.7], [223.6, -89.2], [229.8, -89.6], [236.5, -91.7], [242.2, -94.4], [246.4, -96.8],
-  [249.4, -98.4], [251.4, -99.5], [253.0, -100.2], [254.7, -101.6], [257.7, -103.6], [261.8, -106.5], [266.2, -110.1],
-  [269.8, -113.6], [272.7, -115.2], [273.7, -116.0], [272.9, -116.9], [272.7, -118.0], [273.6, -122.1], [274.1, -127.1],
+  [256.6, -136.3], [255.6, -133.3], [254.6, -130.3], [251.6, -129.3], [249.6, -127.3], [247.6, -125.3],
+  [246.6, -122.3], [245.6, -119.3], [244.6, -116.3], [244.4, -112.3], [243.3, -110.3], [241.4, -108.3],
+  [242.1, -108.3], [244.3, -108.3], [244.6, -104.3], [244.6, -100.3], [242.6, -98.3], [242.3, -94.3], [239.6, -93.1],
+  [236.8, -92.3], [233.6, -91.4], [231.2, -92.3], [228.4, -94.3], [225.6, -96.0], [223.6, -97.6], [222.5, -100.3],
+  [220.7, -102.3], [218.9, -104.3], [217.6, -106.8], [215.6, -108.7], [213.6, -111.7], [213.2, -113.7],
+  [214.8, -114.3], [216.5, -114.7], [218.2, -115.5], [220.0, -116.3], [221.9, -117.1], [223.6, -118.3],
+  [226.3, -117.4], [228.4, -117.8], [227.9, -122.3], [229.0, -123.6], [230.3, -124.6], [231.4, -125.6],
+  [232.4, -126.7], [233.6, -127.5], [234.6, -128.5], [235.7, -129.5], [236.8, -130.2], [238.1, -131.0],
+  [240.0, -130.6], [241.7, -130.9], [242.8, -132.2], [244.6, -132.6], [247.6, -131.4], [246.4, -136.2],
+  [247.8, -137.2], [248.9, -138.5], [253.6, -135.3], [255.2, -135.7], [256.0, -136.8], [256.3, -136.7]
 ];
 export const APRON_SPECIES = ['beach-poa', 'beard-heath', 'manuka', 'daisy-bush', 'dead', 'cushion',
   'beach-poa-shade', 'beard-heath-shade', 'manuka-shade', 'daisy-bush-shade', 'dead-shade', 'cushion-shade'] as const;
 /** a plant of APRON_SPECIES index i in the cliff's shadow is index i + APRON_SHADE (species.ts shaded) */
 export const APRON_SHADE = 6;
 export const APRON_STRIDE = 8;
+/** his eye (arrival.ts VANTAGE): the sand patches are graded by the distance from it */
+const HIS_EYE: [number, number] = [361.55, -116.76];
+/** the share of the inside left as sand patches, by metres from his eye (his plant share by distance, inside the
+ *  0.5 contour: near 1.0 at 110 to 120 m, 0.65 at 140 to 150 m counting the edge's spill) */
+export const APRON_OPEN: { d: number[]; share: number[] } = { d: [115, 125, 135, 145, 155], share: [0.06, 0.1, 0.16, 0.24, 0.3] };
+/** metres beyond the outline the edge's tussocks spill onto the sand */
+const SPILL = 1.5;
 
 /** Inside a polygon (even-odd), and the distance to its outline (metres). */
 function polyDist(poly: [number, number][], x: number, z: number): { inside: boolean; d: number } {
@@ -819,6 +832,21 @@ export function growApron(g: Ground, seaLevel: number, keepOff: KeepOff | null =
   const out = new Records(APRON_STRIDE, 4096);
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
   for (const [x, z] of APRON) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+  x0 -= SPILL; z0 -= SPILL; x1 += SPILL; z1 += SPILL;
+  // the sand patches' noise, its quantiles over the inside, so a share of it can be opened where asked (APRON_OPEN)
+  const patchAt = (x: number, z: number) => fbm(x + 37, z - 11, 7.5, SEED + 303);
+  const qs: number[] = [];
+  for (let z = z0; z <= z1; z += 1.5) for (let x = x0; x <= x1; x += 1.5) if (polyDist(APRON, x, z).inside) qs.push(patchAt(x, z));
+  qs.sort((a, b) => a - b);
+  const quantile = (f: number) => qs.length ? qs[Math.min(qs.length - 1, Math.max(0, Math.round(f * (qs.length - 1))))] : 1;
+  const openAt = (x: number, z: number): number => {
+    const d = Math.hypot(x - HIS_EYE[0], z - HIS_EYE[1]);
+    const { d: D, share: F } = APRON_OPEN;
+    let f = F[0];
+    for (let k = 1; k < D.length; k++) if (d > D[k - 1]) f = F[k - 1] + (F[k] - F[k - 1]) * Math.min(1, (d - D[k - 1]) / (D[k] - D[k - 1]));
+    const t = quantile(1 - f);
+    return ramp(t - 0.015, t + 0.015, patchAt(x, z));
+  };
   const occ = occupancy([x0, z0, x1, z1], 0.25);
   // THE CLIFF'S SHADOW: a plant's top (0.7 of its height) marched towards the sun over the ground, 0.5 m steps
   // growing with the distance, out to 400 m; under the ground anywhere on the way, it is in shadow. The edge is
@@ -836,22 +864,24 @@ export function growApron(g: Ground, seaLevel: number, keepOff: KeepOff | null =
   };
   let shaded = 0;
   /** how much grows at (x, z), 0..1, and how far in it stands (0 at the outline, 1 from 7 m in) */
-  const where = (x: number, z: number): { v: number; inner: number; deep: number; lee: number; open: number } | null => {
+  const where = (x: number, z: number): { v: number; inner: number; deep: number; lee: number; open: number; spill: boolean } | null => {
     const p = polyDist(APRON, x, z);
-    if (!p.inside) return null;
+    if (!p.inside && p.d > SPILL) return null;
     const y = hf.heightAt(x, z);
     const s = sampleAt(g, g.slope, x, z);
+    const ground = ramp(seaLevel + 2.1, seaLevel + 2.9, y) * (1 - ramp(9.5, 11.5, y)) * (1 - ramp(24, 32, s));
     // the sward closes within 3 m of the outline, the edge warped by noise of about 6 and 2 m so it is ragged (his
     // edge: dense grass to within a metre or two, then single tussocks onto the sand); `deep` brings the shrubs in
     // from 7 to 16 m (his lit fringe is grass), and the tussocks grow wider with it until they close (his shaded
     // scrub is a closed dark mass, DSC_9082)
     const warp = (fbm(x, z, 6, SEED + 301) - 0.5) * 6 + (fbm(x, z, 2.2, SEED + 302) - 0.5) * 2.5;
+    // beyond the outline: single tussocks spilling onto the sand, fewer further out
+    if (!p.inside) return { v: 0.12 * ground * (1 - ramp(0, SPILL, p.d + 0.4 * warp)), inner: 0, deep: 0, lee: 0, open: 0, spill: true };
     const inner = ramp(-0.5, 3, p.d + warp);
     const deep = ramp(7, 16, p.d + 1.5 * warp);
-    const v = inner * ramp(seaLevel + 2.1, seaLevel + 2.9, y) * (1 - ramp(9.5, 11.5, y)) * (1 - ramp(24, 32, s));
-    // the sand between: patches of about 7 m where it opens, about a fifth of the inside
-    const open = ramp(0.62, 0.72, fbm(x + 37, z - 11, 7.5, SEED + 303));
-    return { v: v * (1 - 0.88 * open), inner, deep, lee: ramp(1, 6, p.d + warp), open };
+    // the sand between: patches of about 7 m, their share by the distance from his eye (APRON_OPEN)
+    const open = openAt(x, z);
+    return { v: inner * ground * (1 - 0.95 * open), inner, deep, lee: ramp(1, 6, p.d + warp), open, spill: false };
   };
   let shrubs = 0, tufts = 0;
   // ---- shrubs, in drifts inside: a jittered 1.1 m lattice
@@ -861,7 +891,7 @@ export function growApron(g: Ground, seaLevel: number, keepOff: KeepOff | null =
       const r = (k: number) => hash2(i, j, SEED + 310 + k);
       const px = (i + r(0) - 0.5) * sStep, pz = (j + r(1) - 0.5) * sStep;
       const w = where(px, pz);
-      if (!w || w.v <= 0.01) continue;
+      if (!w || w.spill || w.v <= 0.01) continue;
       // drifts: scrub where the slow noise is high, more of it further in (the fringe is grass); the cover high, as
       // from his spot the kit's budget thins the small grass first and the shrubs' far cards are what close the mass
       // (in the wall's lee, the scrub comes out to within a metre or two of the edge: his cover's lower right is grass
@@ -898,15 +928,21 @@ export function growApron(g: Ground, seaLevel: number, keepOff: KeepOff | null =
       const px = (i + r(0) - 0.5) * tStep, pz = (j + r(1) - 0.5) * tStep;
       const w = where(px, pz);
       if (!w || w.v <= 0.01) continue;
-      const W = (0.6 + 0.45 * r(2)) * (1 + 0.6 * w.deep);
+      // (round two: smaller, lower and closer, so from his spot the sward is a mass over its floor, not tufts on sand;
+      // the spill's single tussocks larger)
+      const W = w.spill ? 0.4 + 0.25 * r(2) : (0.38 + 0.25 * r(2)) * (1 + 0.6 * w.deep);
       const cover = 2.8 * w.v * (0.75 + 0.5 * fbm(px, pz, 4, SEED + 321));
       if (r(3) > Math.min(0.97, (cover * tStep * tStep) / (Math.PI * (W / 2) ** 2)) || r(4) > keep) continue;
       if (taken(occ, px, pz, W / 2) > 0.6) continue;
       if (keepOff?.(px, pz, W / 2, true)) continue;
-      const H = Math.min(0.95, Math.max(0.3, (0.45 + 0.3 * r(5)) * (0.7 + 0.4 * w.deep)));
+      const H = w.spill ? 0.35 + 0.2 * r(5) : Math.min(0.75, Math.max(0.22, (0.28 + 0.22 * r(5)) * (0.8 + 0.5 * w.deep)));
       const dark = inShadow(px, hf.heightAt(px, pz) + 0.7 * H, pz, 1.5 * r(8));
+      // (no spill in the cliff's shadow: his shaded edge is the dark mass's own, clean on the sand; there a lone
+      // tussock drew as a few dark blades on the shaded sand)
+      if (w.spill && dark) continue;
       if (dark) shaded++;
-      out.push(px, pz, W, H, dark ? APRON_SHADE : 0, 0.2 + 0.5 * r(6), -0.15 + 0.4 * r(7), w.deep);
+      // (the last float: how far in, or -1 for the spill's tussocks on the sand)
+      out.push(px, pz, W, H, dark ? APRON_SHADE : 0, 0.3 + 0.2 * r(6), -0.05 + 0.2 * r(7), w.spill ? -1 : w.deep);
       mark(occ, px, pz, W * 0.4);
       tufts++;
     }
