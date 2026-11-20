@@ -9,7 +9,7 @@ import * as THREE from 'three/webgpu';
 import {
   Fn, abs, cross, dFdx, dFdy, dot, float, length, max, min, mix, normalWorld, normalWorldGeometry, normalize, positionWorld, saturate, select, smoothstep, texture, transformNormalToView, vec2, vec3, vec4,
 } from 'three/tsl';
-import { type CapeSheets, KARST, KARST_LICHEN_UP, KARST_LICHEN_Y, capeDaylight, capeInside, capeSurface, karstDay, karstKnob, karstGainU, karstLichenOver, karstSkyU, karstSunU } from './cape-ground';
+import { type CapeSheets, KARST, KARST_LICHEN_M, KARST_LICHEN_UP, KARST_LICHEN_Y, capeDaylight, capeInside, capeSurface, karstDay, karstKnob, karstBounceU, karstColony, karstGainU, karstLichenOver, karstSkyU, karstSunU } from './cape-ground';
 import { ANISO, FP_OLD } from '../footprint';
 import type { RockTile } from '../rock-detail';
 import { CLIFF2_OLD, CLIFF_OLD, CLIFF_SHADE_OLD, rockSurface } from './rock';
@@ -280,9 +280,9 @@ export function createGroundMaterial(o: GroundOptions) {
     // (laid from the axis the ground most faces, one read: from above on that shoulder it was drawn out four times
     // down the fall, round dots into long drops)
     const an = abs(normalWorldGeometry);
-    const luv = select(an.y.greaterThanEqual(max(an.x, an.z)), p.xz, select(an.x.greaterThan(an.z), p.zy, p.xy)).div(1.2).add(0.37);
+    const luv = select(an.y.greaterThanEqual(max(an.x, an.z)), p.xz, select(an.x.greaterThan(an.z), p.zy, p.xy)).div(KARST_LICHEN_M).add(0.37);
     const lt = texture(o.rockTone, luv).grad(dFdx(luv), dFdy(luv));
-    const li = karstLichenOver(lt.z, zone, dot(color, vec3(0.2126, 0.7152, 0.0722)), smoothstep(0.02, 0.08, length(dFdx(p)).max(length(dFdy(p)))));
+    const li = karstLichenOver(lt.z, zone, dot(color, vec3(0.2126, 0.7152, 0.0722)), smoothstep(0.02, 0.08, length(dFdx(p)).max(length(dFdy(p)))), karstColony(p));
     // (round two: the crust mosaic first, on the knob's block tops only here, then the lichen in it)
     color = mix(mix(color, color.mul(vec3(0.29, 0.27, 0.24)), li.crust.mul(smoothstep(0.0, 0.05, zone))), li.col, li.k);
     // (lab: ?karstdbg=1 where it grows, the lichen's weight and the tile's lichen as red, green and blue)
@@ -332,7 +332,7 @@ export function createGroundMaterial(o: GroundOptions) {
   // (the gravel beside the dunes stands in that bounce as well: its shaded sides are warm, not slate)
   m.emissiveNode = sand.emissive.mul(sandK).mul(float(1).sub(wet)).add(sand.color.mul(vec3(...SAND_BOUNCE)).mul(sandK))
     .add(rock.color.mul(vec3(0.06, 0.03, 0.01)).mul(dusting).mul(float(1).sub(sandK)))
-    .add(cape ? cape.bounce.mul(capeK) : vec3(0)) // (the cape's: its share of the sky's light given back warm, cape-ground.ts)
+    .add(cape ? cape.bounce.mul(capeK).mul(stoneLightAt ? mix(float(1), karstBounceU, stoneLightAt()) : float(1)) : vec3(0)) // (the cape's: its share of the sky's light given back warm, cape-ground.ts; KARST: the stone keeps karstBounceU of it)
     // (and the faces' (round five): the light the sunlit cape throws back into them, as the cape's ground has it. Under
     // the dome's blue sky alone a shaded face read mauve; his faces in shade are a warm grey)
     .add(cape ? rock.color.mul(vec3(0.1, 0.075, 0.04)).mul(capeDaylight).mul(rock.face).mul(float(1).sub(capeK)).mul(ledge ? float(1).sub(ledge.k) : float(1)) : vec3(0))
