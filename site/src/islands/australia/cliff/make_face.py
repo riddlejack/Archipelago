@@ -1365,6 +1365,43 @@ def pass_casts(cut, w, sv, cam, log):
     log("  bands cast: " + "; ".join(f"{k} " + ", ".join(f"{a:.0f}:{b:.1f}" for a, b in v) for k, v in cols.items()))
 
 
+def sheet_at(w, sv, yv):
+    """The sheet's point (world), kind and offset at fractional stations sv and heights yv (bilinear in the sheet;
+    stain_map's, and wall_map.py's)."""
+    R, O, K = w["rows"], w["O"], w["kind"]
+    i0 = np.clip(np.floor(sv).astype(int), 0, len(O) - 2)
+    f = sv - i0
+    kr = np.clip((yv - R[0]) / (R[1] - R[0]), 0, len(R) - 1)
+    k0 = np.clip(np.floor(kr).astype(int), 0, len(R) - 2)
+    g = kr - k0
+    o = (O[i0, k0] * (1 - g) + O[i0, k0 + 1] * g) * (1 - f) + (O[i0 + 1, k0] * (1 - g) + O[i0 + 1, k0 + 1] * g) * f
+    x = w["x"][i0] * (1 - f) + w["x"][i0 + 1] * f
+    z = w["z"][i0] * (1 - f) + w["z"][i0 + 1] * f
+    nx = w["nx"][i0] * (1 - f) + w["nx"][i0 + 1] * f
+    nz = w["nz"][i0] * (1 - f) + w["nz"][i0 + 1] * f
+    kind = K[np.round(sv).astype(int).clip(0, len(O) - 1), np.round(kr).astype(int)]
+    return np.stack([x + nx * o, yv, z + nz * o], -1), kind, o
+
+
+def sheet_depth(w, cam, shape, s0, s1):
+    """The sheet's depth buffer from his eye at half the cover's size (shape: the cover's rows and columns at the
+    solve's 3200 px), from the sheet every 0.25 m over s0 - 30 to s1 + 30, each texel the nearest of its 3 x 3
+    (stain_map's, and wall_map.py's)."""
+    R, O, st = w["rows"], w["O"], w["station"]
+    Hh, Wh = shape[0] // 2, shape[1] // 2
+    zb = np.full((Hh, Wh), np.inf, np.float32)
+    sa, ya = np.meshgrid(np.arange(max(0.0, s0 - 30), min(len(O) - 1.0, s1 + 30), 0.25), np.arange(R[0], R[-1], 0.25), indexing="ij")
+    P, kind, _ = sheet_at(w, sa.ravel(), ya.ravel())
+    live = (ya.ravel() >= np.interp(sa.ravel(), np.arange(len(O)), st[:, 4])) & (ya.ravel() <= np.interp(sa.ravel(), np.arange(len(O)), st[:, 5]))
+    P = P[live]
+    u, v = cam_project(cam, P)
+    d = np.linalg.norm(P - EYE, axis=1)
+    iu, iv = np.round(u / 2).astype(int), np.round(v / 2).astype(int)
+    ok = (iu >= 0) & (iu < Wh) & (iv >= 0) & (iv < Hh)
+    np.minimum.at(zb, (iv[ok], iu[ok]), d[ok].astype(np.float32))
+    return ndimage.minimum_filter(zb, 3)
+
+
 def stain_map(cut, w, cam, log):
     """(round three) His cover's marks on his wall, as he photographed them: where the rock is darker than the face's
     own light round it (the seeps' streaks and heads, the wet stains over the alcove, the dark mouths), greener (moss,
@@ -1404,34 +1441,10 @@ def stain_map(cut, w, cam, log):
     Y = np.arange(STAIN_Y[0], STAIN_Y[1] + 1e-9, STAIN_DY)
     R, O, K = w["rows"], w["O"], w["kind"]
     st = w["station"]
-
-    def at(sv, yv):
-        """The sheet's point (world), kind and the overhang over it, at fractional stations sv and heights yv."""
-        i0 = np.clip(np.floor(sv).astype(int), 0, len(O) - 2)
-        f = sv - i0
-        kr = np.clip((yv - R[0]) / (R[1] - R[0]), 0, len(R) - 1)
-        k0 = np.clip(np.floor(kr).astype(int), 0, len(R) - 2)
-        g = kr - k0
-        o = (O[i0, k0] * (1 - g) + O[i0, k0 + 1] * g) * (1 - f) + (O[i0 + 1, k0] * (1 - g) + O[i0 + 1, k0 + 1] * g) * f
-        x = w["x"][i0] * (1 - f) + w["x"][i0 + 1] * f
-        z = w["z"][i0] * (1 - f) + w["z"][i0 + 1] * f
-        nx = w["nx"][i0] * (1 - f) + w["nx"][i0 + 1] * f
-        nz = w["nz"][i0] * (1 - f) + w["nz"][i0 + 1] * f
-        kind = K[np.round(sv).astype(int).clip(0, len(O) - 1), np.round(kr).astype(int)]
-        return np.stack([x + nx * o, yv, z + nz * o], -1), kind, o
+    at = lambda sv, yv: sheet_at(w, sv, yv)
     # the depth buffer at half the cover's size, from the sheet every 0.25 m
     Hh, Wh = L.shape[0] // 2, L.shape[1] // 2
-    zb = np.full((Hh, Wh), np.inf, np.float32)
-    sa, ya = np.meshgrid(np.arange(max(0.0, s0 - 30), min(len(O) - 1.0, s1 + 30), 0.25), np.arange(R[0], R[-1], 0.25), indexing="ij")
-    P, kind, _ = at(sa.ravel(), ya.ravel())
-    live = (ya.ravel() >= np.interp(sa.ravel(), np.arange(len(O)), st[:, 4])) & (ya.ravel() <= np.interp(sa.ravel(), np.arange(len(O)), st[:, 5]))
-    P = P[live]
-    u, v = cam_project(cam, P)
-    d = np.linalg.norm(P - EYE, axis=1)
-    iu, iv = np.round(u / 2).astype(int), np.round(v / 2).astype(int)
-    ok = (iu >= 0) & (iu < Wh) & (iv >= 0) & (iv < Hh)
-    np.minimum.at(zb, (iv[ok], iu[ok]), d[ok].astype(np.float32))
-    zb = ndimage.minimum_filter(zb, 3)
+    zb = sheet_depth(w, cam, L.shape, s0, s1)
     # the samples
     sg, yg = np.meshgrid(S, Y, indexing="ij")
     P, kind, o = at(sg.ravel(), yg.ravel())
