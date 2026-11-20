@@ -14,7 +14,8 @@ today's sheet (SHAPE-FULLRES.md). The sheet cannot go behind the ground, so with
 the bake's wall and a 61 to 65 degree bank was left to the unmoved crest (PATCH-SHAPE.md). Here the ground goes back.
 
 What. Along each station of wall A the measured wall Te(y) (today's sheet plus the measured delta o, by the term's own
-weight along the wall: make_face SHAPE_IN, SHAPE_OUT) is taken as the surface the ground must stay behind: a sample at
+weight along the wall: make_face SHAPE_IN2, SHAPE_OUT2; his cells and, where his are missing or flagged, the outside
+pictures' shape-targets-outside.json: make_face.shape_field merge) is taken as the surface the ground must stay behind: a sample at
 offset t along the station's seaward normal may stand no higher than the lowest row y at which Te(y) is landward of
 t + DELTA (the sheet's VISIBLE_MARGIN and the sampling's slack). Over the measured top (where the cells thin out) the
 wall goes on at its own last slope, between BROW_DEG, until it meets the clifftop. The cut and the clifftop meet in a
@@ -63,7 +64,11 @@ SHELF_UNDER = 1.5    # m: the steepness rule stops this far under the measured t
 SKY_S = (440.0, 520.0)   # --skyline: the stations whose clifftop his cover sees against the sky (the far end's brow)
 PLANT_M = 0.6        # m of heath on the ground there, under his outline too
 SKY_TOL = 2.0        # px of his 3200 px rendition the ground and its plants may stand over his outline
-S_RANGE = (340.0, 470.0)
+SKY_LEFT = 50.0      # px: his outline's first sample held this far left, over the far end's corner (left of it the
+                     # first not-sky in his frame is the far coast, which hides his corner; his brow falls toward it)
+SKY_K = 1.0          # m: the outline's ceiling meets the ground in a quadratic smooth minimum (at most SKY_K / 4 under both)
+TOP_UNDER = 4.0      # m: the measured top no lower than the sheet's top (the station's y_hi, the brink) less this
+S_RANGE = (280.0, 482.0)   # the term's stretch with the outside pictures' cells (make_face SHAPE_IN2, SHAPE_OUT2) and slack
 T_RANGE = (-45.0, 15.0)
 # the sea's domain on the lookout cut (def.ts water.grid, water.domain)
 WATER = {"nx": 1184, "ny": 492, "dx": 0.78125, "ox": -462.5, "oz": -139.375}
@@ -90,7 +95,7 @@ def targets(log):
     assert len(w["x"]) == len(st) == 1078, "wall A's station count is not today's"
     assert np.abs(w["x"] - st[:, 0]).max() < 1e-3 and np.abs(w["z"] - st[:, 1]).max() < 1e-3, "wall A's stations moved"
     w.update({"rows": rows, "O": O0.copy(), "station": st, "kind": kind})
-    mf.shape_field(w, log)
+    mf.shape_field(w, log, merge=True)
     sh = w["shape"]
     T, Wf, alpha, i0, i1 = sh["T"], sh["W"], sh["alpha"], sh["i0"], sh["i1"]
     Te = O0 + Wf[:, None] * (T - O0)
@@ -102,6 +107,10 @@ def targets(log):
             top[i] = rows[np.nonzero(a > 0.3)[0].max()]
     ok = np.isfinite(top)
     top[~ok] = np.interp(np.nonzero(~ok)[0], np.nonzero(ok)[0], top[ok])
+    # (with the outside pictures' cells, sparse at the near and far ends) no lower than today's brink less TOP_UNDER:
+    # where the cells thin out under the brink the rock does not end, and a brow carried up from y 23 to 30 at its own
+    # slope cut notches 20 to 30 m into the clifftop behind s 305, 335 and 465
+    top = np.maximum(top, st[:, 5] - TOP_UNDER)
     top = ndimage.gaussian_filter1d(ndimage.median_filter(top, 5, mode="nearest"), 2.0, mode="nearest")
     # over it the wall goes on at its own last slope (2 m), held between BROW_DEG
     brow = np.zeros(len(st))
@@ -161,7 +170,7 @@ def skyline_ceiling(sky, px, pz, H, s_, log):
     idx = np.nonzero(sel)[0]
     P = np.stack([px[idx], H[idx] + PLANT_M, pz[idx]], 1)
     u, v, Z = project(cam, P)
-    ok = (Z > 5) & (u >= su.min()) & (u <= su.max())
+    ok = (Z > 5) & (u >= su.min() - SKY_LEFT) & (u <= su.max())
     vh = np.interp(u, su, sv)
     over = ok & (v < vh - SKY_TOL)
     k = idx[over]
@@ -284,10 +293,10 @@ def main():
     if a.skyline:
         sky = json.load(open(a.skyline))
         lim = skyline_ceiling(sky, px, pz, Hs, np.where(t_ <= 5.0, s_, -1.0), log)
-        close = np.isfinite(lim) & (lim < Hn + 3 * SOFT)
+        close = np.isfinite(lim) & (lim < Hn + SKY_K)
         a_, b_ = Hn[close], lim[close]
-        mn = np.minimum(a_, b_)
-        Hn[close] = mn - SOFT * np.log(np.exp(-(a_ - mn) / SOFT) + np.exp(-(b_ - mn) / SOFT))
+        hk = np.maximum(SKY_K - np.abs(a_ - b_), 0) / SKY_K
+        Hn[close] = np.minimum(a_, b_) - hk * hk * SKY_K / 4
     # the sea's rule
     wet_d = None
     if a.ever:
@@ -343,9 +352,11 @@ def main():
         "what": "(?wallshape=1, the cliff lane, round two) the lookout cut's heights with the clifftop lowered behind wall A's brink onto the wall measured from his full-size frames: pipeline/australia_wallshape_heights.py over heights.bin; every other sample is heights.bin's own code",
         "from": {"heights_bin_sha256": m["bin_sha256"], "targets": "docs/photography-run/islands/australia-cliff-2026-11-19/shape-targets-fullres.json",
                  "targets_md5": hashlib.md5(open(mf.SHAPE_TARGETS, "rb").read()).hexdigest(),
+                 "outside": "docs/photography-run/islands/australia-cliff-2026-11-19/shape-targets-outside.json",
+                 "outside_md5": hashlib.md5(open(mf.SHAPE_OUTSIDE, "rb").read()).hexdigest(),
                  "face": "site/src/islands/australia/cliff/face-lookout.bin", "face_md5": hashlib.md5(open(os.path.join(CLIFF, "face-lookout.bin"), "rb").read()).hexdigest()},
         "params": {"delta_m": DELTA, "lift_m": LIFT, "row_min_m": ROW_MIN, "brow_deg": list(BROW_DEG), "soft_m": SOFT, "floor_m": FLOOR, "wet_m": WET_M,
-                   "steep_deg": STEEP_DEG, "shelf_under_m": SHELF_UNDER, "ease_in": list(mf.SHAPE_IN), "ease_out": list(mf.SHAPE_OUT)},
+                   "steep_deg": STEEP_DEG, "shelf_under_m": SHELF_UNDER, "top_under_brink_m": TOP_UNDER, "ease_in": list(mf.SHAPE_IN2), "ease_out": list(mf.SHAPE_OUT2)},
         "heath_reading": heath,
         "changed": {"samples": int(changed.sum()), "of": int(raw.size), "s": [round(float(cs.min()), 1), round(float(cs.max()), 1)],
                     "t": [round(float(ct.min()), 1), round(float(ct.max()), 1)],
@@ -354,8 +365,8 @@ def main():
                     "drop_m": {"max": round(float(drop[changed].max()), 2), "median": round(float(np.median(drop[changed])), 2), "p90": round(float(np.percentile(drop[changed], 90)), 2)},
                     "nearest_wet_m": (round(float(wet_d[changed].min()), 1) if wet_d is not None else None),
                     "blocked_by_floor": int(blocked_floor.sum())},
-        "measured_top_y": {str(i): round(float(top[i]), 2) for i in range(350, 460, 5)},
-        "brow_deg": {str(i): round(float(brow[i]), 1) for i in range(350, 460, 5)},
+        "measured_top_y": {str(i): round(float(top[i]), 2) for i in range(290, 480, 5)},
+        "brow_deg": {str(i): round(float(brow[i]), 1) for i in range(290, 480, 5)},
     }
     meta = dict(m)
     meta["$comment"] = "Written by pipeline/australia_wallshape_heights.py over heights.json (island_australia.py); do not edit by hand."
