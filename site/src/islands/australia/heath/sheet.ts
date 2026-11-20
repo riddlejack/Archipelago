@@ -35,9 +35,10 @@ export const THICKET_TOP: [number, number][] = [[366, 4.5], [370, 8], [376, 10.5
 export const THICKET_FRONT: [number, number, number] = [3.4, 5.2, 2.2];
 /** The thicket's albedo (sRGB), set against his cover in the cliff's shade at his spot (frame x 3000 to 3450, y 1550
  *  to 1800: his mean 17, 23, 23). The shade's light is the sky's and the haze is blue, so the albedo is olive: (72, 58,
- *  38) read (14, 26, 37) there, (88, 52, 26) read (20, 20, 31), and the slump's green (57, 72, 44) teal (11, 34, 38);
- *  this is the per-channel fit through those three. And how far a lobe wanders. */
-export const THICKET_RGB: [number, number, number] = [76, 58, 8];
+ *  38) read (14, 26, 37) there, (88, 52, 26) read (20, 20, 31), the slump's green (57, 72, 44) teal (11, 34, 38), and
+ *  the per-channel fit through those three, (76, 58, 8), (15, 25, 30) against his (17, 23, 23), but brown where the
+ *  sun reaches it close up (foot, P4). This is between that and the slump's green. And how far a lobe wanders. */
+export const THICKET_RGB: [number, number, number] = [62, 62, 16];
 export const THICKET_VARY = 0.16;
 
 const lerpTable = (t: [number, number][], s: number): number => {
