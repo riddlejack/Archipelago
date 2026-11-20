@@ -243,10 +243,29 @@ function layer(parts: [BufferGeometry, MeshStandardNodeMaterial, string, boolean
   return L;
 }
 
+/**
+ * A closed mass's lobe (field.ts SKIN_YAW: the alcove's thicket, sheet.ts) is shaded as part of the mass, not as a ball
+ * (the final round, November 20): with its own sphere's normal each lobe's top took the sky and its underside the
+ * hemisphere's warm ground, which the far albedo (SKIN_FAR) turns orange, so from his spot the thicket read as separate
+ * balls with orange-brown rims. Its shading normal goes SKIN_FLAT of the way to the mass's outward normal (the record's
+ * yaw, sheet.ts) tilted up by SKIN_UP; its leafy bump is SKIN_BUMP of the others'; its light (ao) falls to SKIN_AO where
+ * its own sphere turns away from the mass's outside (the gaps between crowns) and is full where it faces out; and it
+ * has no dead twigs (grey-brown cards on its rim, near). Measured at his spot: PATCH-FINAL.md.
+ */
+export const SKIN_FLAT = 0.75;
+export const SKIN_UP = 0.35;
+export const SKIN_BUMP = 0.6;
+export const SKIN_AO = 0.45;
+
 /** A closed mass's lobe (field.ts SKIN_YAW): its near colour, tinted to its far one from 80 to 220 m (SKIN_FAR); 1 else. */
 function skinTint(w: N, dCam: N): N {
   const { yaw } = yawKind(w);
   return mix(vec3(1), vec3(SKIN_FAR[0], SKIN_FAR[1], SKIN_FAR[2]), step(SKIN_YAW, yaw).mul(smoothstep(80, 220, dCam)));
+}
+
+/** A closed mass's outward normal: its lobes' yaw (cos, sin: sheet.ts), tilted up by SKIN_UP. */
+function massNormal(c: N, s: N): N {
+  return normalize(vec3(c, SKIN_UP, s));
 }
 
 /** The core: a lumpy ellipsoid shaded as one mass. */
@@ -273,7 +292,12 @@ function coreMaterial(U: HeathUniforms, canopy: boolean, name: string, lit?: (p:
   // the eye comes within its reach, so the view is through the shrub, not into a blur of its body
   const eyeIn: N = float(1).sub(smoothstep(length(radii).mul(0.75), length(radii).mul(1.05).add(0.2), dCam));
   m.positionNode = mix(p, iA.xyz, max(step(plantHash(iB.x), toCanopy), step(0.5, eyeIn)));
-  const nW: N = yawed(normalize(dir.div(radii)), c, s).toVarying('vHeathCoreN');
+  const nSph: N = yawed(normalize(dir.div(radii)), c, s);
+  const skinF: N = step(SKIN_YAW, yawW);
+  const massN: N = massNormal(c, s);
+  // (a closed mass's lobe: toward the mass's outward normal, SKIN_FLAT)
+  const nW: N = mix(nSph, massN, skinF.mul(SKIN_FLAT)).toVarying('vHeathCoreN');
+  const outV: N = dot(nSph, massN).toVarying('vHeathCoreOut');
   const nearV: N = toSprigs.toVarying('vHeathCoreNear');
   const colour: N = unpackColour(iB.w).mul(skinTint(iA.w, dCam)).toVarying('vHeathCoreColour');
   const upV: N = up.toVarying('vHeathCoreUp');
@@ -287,7 +311,7 @@ function coreMaterial(U: HeathUniforms, canopy: boolean, name: string, lit?: (p:
   const leafy: N = smoothstep(0.26, 0.74, fine.r.mul(0.55).add(fine2.g.mul(0.45))).toVar();
   const near: N = float(1).sub(nearV);
   const bump: N = vec3(fine.g.sub(0.5), fine2.r.sub(0.5), fine.b.sub(0.5)).mul(mix(1.1, 1.6, near)).add(vec3(tiny.g.sub(0.5), 0, tiny.b.sub(0.5)).mul(near.mul(2)));
-  m.normalNode = (cameraViewMatrix as N).transformDirection(normalize(normalize(nW).add(bump)));
+  m.normalNode = (cameraViewMatrix as N).transformDirection(normalize(normalize(nW).add(bump.mul(mix(float(1), float(SKIN_BUMP), skin)))));
   // near the camera the core is what shows between the sprigs: the shrub's own deep shade, leaves in it
   // (by the eye's own distance, not the hand-over's: the core darkens only where one can see into a shrub, a few
   // metres off, so at the hand-over to the clusters it is the same core in the same light)
@@ -299,7 +323,9 @@ function coreMaterial(U: HeathUniforms, canopy: boolean, name: string, lit?: (p:
   // as the clusters leave (77 to 99 m) the core takes up their share of the light, so the dolly holds its brightness
   const lift: N = canopy ? mix(float(1), float(1.3), farShare(U, dCam, CLUSTER_FAR)) : float(1);
   m.colorNode = colour.mul(mix(0.5, 1.2, leafy)).mul(lift).mul(inside).mul(speck).mul(mix(vec3(1), vec3(1.1, 1.1, 1.04), tops));
-  m.aoNode = mix(mix(0.25, 1, smoothstep(0.1, 0.9, upV)), float(0.8), skin).mul(mix(0.7, 1, leafy)).mul(inside);
+  // (a closed mass's lobe: no dark underside of its own; dark where it turns from the mass's outside, SKIN_AO)
+  const skinAo: N = mix(float(SKIN_AO), float(1), smoothstep(-0.2, 0.8, outV));
+  m.aoNode = mix(mix(0.25, 1, smoothstep(0.1, 0.9, upV)), skinAo, skin).mul(mix(0.7, 1, leafy)).mul(inside);
   if (lit) (m as unknown as { receivedShadowNode: unknown }).receivedShadowNode = () => lit(positionWorld);
   if (lit) (m as unknown as { emissiveNode: unknown }).emissiveNode = throughLeaves(U, m.colorNode, nW, lit(positionWorld));
   return m;
@@ -366,15 +392,19 @@ function cardMaterial(U: HeathUniforms, atlas: HeathAtlas, cluster: boolean, can
   const h2: N = fract(cr.w.mul(29.71).add(cr.y.mul(3.3)).add(0.5));
   const h3: N = fract(cr.y.mul(17.1).add(cr.z.mul(3.7)).add(seed));
   const nearEye: N = step(distance(cameraPosition, at), mix(0.3, 0.8, h3));
+  const skinF: N = step(SKIN_YAW, yawKind(iA.w).yaw);
   const drawn: N = float(1).sub(nearEye).mul(cluster ? step(h1, toSimple).mul(float(1).sub(step(h2, toCanopy))) : float(1).sub(step(h1, toSimple))).mul(facing);
   m.positionNode = mix(iA.xyz, p, drawn);
   // dead twigs through the live shell (his 010, 015, 018: grey-brown dead wood in most shrubs, more in some): a share
-  // of each lobe's cards, 5 to 25% by lobe, drawn from the dead tile in the dead colour
-  const deadShare: N = float(0.05).add(fract(seed.mul(7.13)).mul(0.2));
+  // of each lobe's cards, 5 to 25% by lobe, drawn from the dead tile in the dead colour (none on a closed mass's lobe)
+  const deadShare: N = float(0.05).add(fract(seed.mul(7.13)).mul(0.2)).mul(float(1).sub(skinF));
   const deadCard: N = step(fract(cr.w.mul(41.3).add(cr.x.mul(0.31))), deadShare);
   const kindUsed: N = mix(kind, float(KIND.DEAD), deadCard);
   const uv: N = atlasUv(kindUsed, cluster ? float(1) : step(cr.w, float(0.68)), vec2(cn.x.mul(mix(float(-1), float(1), step(0.5, fract(cr.x.mul(5.7))))), cn.y)).toVarying(cluster ? 'vHeathClusterUv' : 'vHeathSprigUv');
-  const nEV: N = nE.toVarying(cluster ? 'vHeathClusterNE' : 'vHeathSprigNE');
+  const massN: N = massNormal(c, s);
+  const nEV: N = mix(nE, massN, skinF.mul(SKIN_FLAT)).toVarying(cluster ? 'vHeathClusterNE' : 'vHeathSprigNE');
+  const outV: N = dot(nE, massN).toVarying(cluster ? 'vHeathClusterOut' : 'vHeathSprigOut');
+  const skinV: N = skinF.toVarying(cluster ? 'vHeathClusterSkin' : 'vHeathSprigSkin');
   const faceV: N = cross(right, up).toVarying(cluster ? 'vHeathClusterF' : 'vHeathSprigF');
   const deadRgb = PALETTE[KIND.DEAD].base.map((v) => Math.pow(v / 255, 2.2));
   const colour: N = mix(unpackColour(iB.w).mul(skinTint(iA.w, dCam)), vec3(deadRgb[0], deadRgb[1], deadRgb[2]), deadCard).toVarying(cluster ? 'vHeathClusterColour' : 'vHeathSprigColour');
@@ -412,7 +442,9 @@ function cardMaterial(U: HeathUniforms, atlas: HeathAtlas, cluster: boolean, can
   const gain: N = cluster ? float(1) : mix(float(1), float(SPRIG_GAIN), smoothstep(3, 12, distance(cameraPosition, iA.xyz))).toVarying('vHeathSprigGain');
   m.colorNode = colour.mul(factor).mul(spray).mul(gain).mul(mix(vec3(1), vec3(1.1, 1.1, 1.04), tops));
   // the sky reaches the top of the shell and hardly into it or under it (his 010: dark insides, bright tops)
-  m.aoNode = mix(0.3, 0.95, openV);
+  const cardAo: N = mix(0.3, 0.95, openV);
+  // (a closed mass's lobe: by the mass, as its core, not darker low on each lobe)
+  m.aoNode = mix(cardAo, mix(float(SKIN_AO), float(0.95), smoothstep(-0.2, 0.8, outV)), skinV);
   // the sun's shade from the canopy's own bake (canopy.ts) in place of the shadow map, whose caster lies inside the
   // shrub and whose bias would shade it whole
   if (lit) (m as unknown as { receivedShadowNode: unknown }).receivedShadowNode = () => lit(positionWorld);

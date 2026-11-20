@@ -211,7 +211,10 @@ export class Sheet {
       const v = 1 + (vnoise(c.s / 3.5, y / 3, 20261123) * 2 - 1) * THICKET_CROWN_VARY + (rand() * 2 - 1) * THICKET_VARY - 0.1 * (1 - t);
       const rgb = THICKET_RGB_NEAR;
       const ra = c.r * (0.95 + 0.15 * rand());
-      out.push(px, y, pz, SKIN_YAW + 0.05 + rand() * 1.5 + 8 * KIND.SLUMP, ra * 1.06, ra * 0.94, rv, packColour(rgb[0] * v, rgb[1] * v, rgb[2] * v));
+      // its yaw is the mass's outward normal here (field.ts SKIN_YAW; the draw kept so the lobes after it are as before)
+      void rand();
+      const yaw = Math.min(7.999, Math.max(SKIN_YAW + 0.001, 2 * Math.PI + Math.atan2(st.nz, st.nx)));
+      out.push(px, y, pz, yaw + 8 * KIND.SLUMP, ra * 1.06, ra * 0.94, rv, packColour(rgb[0] * v, rgb[1] * v, rgb[2] * v));
     }
     return out.count - before;
   }

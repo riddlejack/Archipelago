@@ -29,8 +29,9 @@ export const KIND = {
 export type Kind = (typeof KIND)[keyof typeof KIND];
 /**
  * A record's yaw is 0 to 2 pi; one from SKIN_YAW to 8 (the same angles again, cos and sin wrap) marks a lobe of a
- * closed mass (the alcove's thicket, sheet.ts): its core is not darkened under its own dome (lobes.ts), so the mass
- * reads as one skin, not a heap of pillows.
+ * closed mass (the alcove's thicket, sheet.ts), and is the mass's outward normal there (atan2(nz, nx) + 2 pi: the
+ * thicket's stations face 0.75 to 1.52 rad): lobes.ts shades the lobe toward that normal, so the mass reads as one
+ * skin, not a heap of balls (lobes.ts SKIN_FLAT).
  */
 export const SKIN_YAW = 6.4;
 /**
