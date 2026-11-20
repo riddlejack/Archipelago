@@ -150,7 +150,8 @@ export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, b
   const sink = Number(ctx.query.get('kitsink') ?? SINK);
   report.sink = sink;
   // (?wallshape=1; cliff/shape.ts) the reshaped sheet's normals for the shade, from the sheet before the sink
-  const shapeI = shapeOf(meta);
+  // (lab: ?shapelight=0 keeps today's shade normal and band on the reshaped sheet, to see what the light adds)
+  const shapeI = ctx.query.get('shapelight') === '0' ? null : shapeOf(meta);
   const shapeN = shapeI ? shapeNormals(walls, shapeI) : null;
   if (shapeN) ctx.onDispose(() => shapeN.texture.dispose());
   for (const r of runs) sinkWall(walls[r.wall] as unknown as WallD, r, sink);

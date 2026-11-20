@@ -188,7 +188,7 @@ export async function build(ctx: IslandContext): Promise<void> {
     }
   }
   for (const c of shape ? (meta.colliders ?? []).map((c) => ({ sphere: [c[0], c[1], c[2], c[3]] as [number, number, number, number] })) : collidersFor(cut)) colliders.push(c);
-  if (!flat) plants(ctx, walls, bare, cut === 'lookout' ? hisForeground : null);
+  if (!flat) plants(ctx, walls, bare, cut === 'lookout' ? hisForeground : null, shape ? SHAPE_BANK_BARE : 0);
   ctx.world.add(group);
   ctx.shadows.invalidate();
   report.chunks = live.length;
@@ -346,7 +346,12 @@ function stainTexture(meta: FaceMeta, buf: ArrayBuffer): StainMap | null {
  */
 const BANK_SEED = 20260317 + 880;
 type Plant = (c: IslandContext, p: [number, number, number], size: number, kind: string, ownSeed?: number) => number;
-function plants(ctx: IslandContext, walls: Wall[], bare: (Float32Array | null)[], keepClear: ((x: number, z: number) => boolean) | null): void {
+/** (?wallshape=1) The reshaped wall's bank is pressed onto the bake's crest (the heights stay): 61 to 65 degrees at s 405 to
+ *  450, where clumps on it cast their shadows down it and over the face's top in long dark streaks. On his slip its
+ *  clumps (the drifts' and the shoulder's scattered shrubs) are left off where the bank is steeper than this (degrees;
+ *  the random stream drawn as before), so the steep slip is bare soil; the closed heath keeps its plants. */
+const SHAPE_BANK_BARE = 50;
+function plants(ctx: IslandContext, walls: Wall[], bare: (Float32Array | null)[], keepClear: ((x: number, z: number) => boolean) | null, steepBare = 0): void {
   const plant = (heath as unknown as Record<string, unknown>)['plant' + 'Clump'] as Plant | undefined;
   if (!plant || ctx.query.get('heath') === '0') return;
   const heathQ = ctx.query.get('heath') ?? 'kit';
@@ -372,6 +377,12 @@ function plants(ctx: IslandContext, walls: Wall[], bare: (Float32Array | null)[]
       const hi = field(w, s, FIELD.y_hi);
       const talusTop = field(w, s, FIELD.talus_top);
       const ground = field(w, s, FIELD.y_ground);
+      let steep = false;
+      if (steepBare > 0 && w.name === 'A' && hi > cap + 2 && B && B[Math.min(w.n - 1, Math.round(s))] > 0.5) {
+        const a = pointAt(w, s, cap + 0.6).p;
+        const b = pointAt(w, s, hi - 0.3).p;
+        steep = Math.atan2(b[1] - a[1], Math.hypot(b[0] - a[0], b[2] - a[2])) > (steepBare * Math.PI) / 180;
+      }
       // the bank: his scrub over the shoulder from the lookout is drifts of lit shrubs that merge, with the red-brown
       // eroded bank bare between them (islands-australia-4, after heath3: a clump every two or three square metres,
       // a quarter of them grey cushions, read from his vantage as a band of evenly spaced blue-grey domes). Shrubs and
@@ -390,7 +401,12 @@ function plants(ctx: IslandContext, walls: Wall[], bare: (Float32Array | null)[]
         // the lower threshold adds take their size and kind from their place, not from this stream, so every draw after
         // them (the talus's and the ledges' clumps, in the cove under his start view) is the one it was.)
         const u = rand();
-        if (u <= ramp(0.48, 0.56, n)) {
+        if (steep && u <= ramp(0.48, 0.56, n)) {
+          rand();
+          rand();
+        } else if (steep) {
+          // (none: the closed heath's clumps draw nothing from the stream)
+        } else if (u <= ramp(0.48, 0.56, n)) {
           plant(ctx, [q.p[0] + nx * 0.15, q.p[1] - 0.1, q.p[2] + nz * 0.15], 0.6 + 0.7 * rand(), rand() < 0.78 ? 'shrub' : 'tussock');
           count++;
         } else if (!B && u <= ramp(bankFrom, bankFrom + 0.08, n)) {
@@ -432,7 +448,7 @@ function plants(ctx: IslandContext, walls: Wall[], bare: (Float32Array | null)[]
       }
     }
     if (B) {
-      const k = shoulderHeath(ctx, w, B, plant, inSlab, keepClear);
+      const k = shoulderHeath(ctx, w, B, plant, inSlab, keepClear, steepBare);
       count += k;
       heathCount += k;
     }
@@ -454,7 +470,7 @@ const SHOULDER_Y = 0.78;
  * place (and plantClump's own seed), so the clumps asked for before and after are the ones they were: the talus's
  * and the ledges' under his start view among them. None in his frame's lower left (`keepClear`).
  */
-function shoulderHeath(ctx: IslandContext, w: Wall, B: Float32Array, plant: Plant, inSlab: (p: [number, number, number], m: number) => boolean, keepClear: ((x: number, z: number) => boolean) | null): number {
+function shoulderHeath(ctx: IslandContext, w: Wall, B: Float32Array, plant: Plant, inSlab: (p: [number, number, number], m: number) => boolean, keepClear: ((x: number, z: number) => boolean) | null, steepBare = 0): number {
   const h = (a: number, b: number, k: number): number => {
     const v = Math.sin(a * 12.9898 + b * 78.233 + k * 37.719 + w.index * 5.31) * 43758.5453;
     return v - Math.floor(v);
@@ -474,6 +490,13 @@ function shoulderHeath(ctx: IslandContext, w: Wall, B: Float32Array, plant: Plan
     const nx = field(w, s, FIELD.nx);
     const nz = field(w, s, FIELD.nz);
     const b = bareAt(s);
+    // (?wallshape=1: on his slip, none where the bank is steeper than steepBare degrees, SHAPE_BANK_BARE; the closed
+    // heath stays)
+    if (steepBare > 0 && w.name === 'A' && hi > cap + 2 && b > 0.5) {
+      const p0 = pointAt(w, s, cap + 0.6).p;
+      const p1 = pointAt(w, s, hi - 0.3).p;
+      if (Math.atan2(p1[1] - p0[1], Math.hypot(p1[0] - p0[0], p1[2] - p0[2])) > (steepBare * Math.PI) / 180) continue;
+    }
     for (let j = 0; ; j++) {
       const y = cap + 0.25 + j * SHOULDER_Y + (h(i, j, 2) - 0.5) * SHOULDER_Y * 0.7;
       if (y > hi - 0.15) break;
