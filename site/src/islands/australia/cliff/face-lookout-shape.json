@@ -2103,33 +2103,33 @@
    7.0
   ],
   [
-   104.37,
+   104.38,
    5.79,
-   -85.55,
+   -85.5,
    7.0
   ],
   [
-   104.32,
+   104.42,
    13.79,
-   -85.69,
+   -85.36,
    7.0
   ],
   [
-   104.28,
+   104.38,
    21.79,
-   -85.83,
+   -85.48,
    7.0
   ],
   [
-   104.24,
+   104.45,
    29.79,
-   -85.97,
+   -85.25,
    7.0
   ],
   [
-   103.98,
+   104.33,
    37.79,
-   -86.86,
+   -85.66,
    7.0
   ],
   [
@@ -2139,39 +2139,39 @@
    7.0
   ],
   [
-   97.3,
+   97.35,
    13.68,
-   -84.28,
+   -83.95,
+   7.0
+  ],
+  [
+   97.28,
+   21.68,
+   -84.45,
+   7.0
+  ],
+  [
+   97.35,
+   29.68,
+   -83.96,
    7.0
   ],
   [
    97.27,
-   21.68,
-   -84.52,
-   7.0
-  ],
-  [
-   97.29,
-   29.68,
-   -84.36,
-   7.0
-  ],
-  [
-   97.24,
    37.68,
-   -84.74,
+   -84.55,
    7.0
   ],
   [
    90.86,
    5.76,
-   -83.15,
+   -83.14,
    7.0
   ],
   [
-   90.9,
+   90.89,
    13.76,
-   -83.39,
+   -83.38,
    7.0
   ],
   [
@@ -2181,9 +2181,9 @@
    7.0
   ],
   [
-   90.97,
+   90.96,
    29.76,
-   -83.85,
+   -83.81,
    7.0
   ],
   [
@@ -4888,7 +4888,7 @@
   ]
  ],
  "shape": {
-  "what": "(?wallshape=1) wall A in his frame carried onto the wall measured from his full-size frames: today's sheet plus the measured delta o, eased in over s 350 to 360 and out over s 456 to 474, held VISIBLE_MARGIN in front of the bake's wall (the land's heights do not follow: the sea's warm start is keyed by its whole bed); no arch; the alcove's talus kept",
+  "what": "(?wallshape=1) wall A in his frame carried onto the wall measured from his full-size frames: today's sheet plus the measured delta o, eased in over s 350 to 360 and out over s 452 to 458, held VISIBLE_MARGIN in front of the bake's wall (the land's heights do not follow: the sea's warm start is keyed by its whole bed); no arch; the alcove's talus kept",
   "targets": "docs/photography-run/islands/australia-cliff-2026-11-19/shape-targets-fullres.json",
   "targets_md5": "60b7a5885a0075caef6107b13404fad3",
   "sigma_m": [
@@ -4900,8 +4900,8 @@
    360.0
   ],
   "ease_out": [
-   456.0,
-   474.0
+   452.0,
+   458.0
   ],
   "alcove_talus_kept": [
    362.0,
@@ -5484,8 +5484,8 @@
     "band": "20-30",
     "cells": 29,
     "target_m": -1.9,
-    "reached_m": -0.87,
-    "miss_m": 0.96,
+    "reached_m": -0.84,
+    "miss_m": 1.02,
     "bake_wall_in_front_m": 0.96
    },
    {
@@ -5496,8 +5496,8 @@
     "band": "30-40",
     "cells": 31,
     "target_m": -2.1,
-    "reached_m": -1.85,
-    "miss_m": 0.18,
+    "reached_m": -1.63,
+    "miss_m": 0.44,
     "bake_wall_in_front_m": 0.18
    },
    {
@@ -5508,8 +5508,8 @@
     "band": "40-brink",
     "cells": 52,
     "target_m": -2.2,
-    "reached_m": -1.5,
-    "miss_m": 0.59,
+    "reached_m": -0.79,
+    "miss_m": 0.86,
     "bake_wall_in_front_m": 0.4
    }
   ]

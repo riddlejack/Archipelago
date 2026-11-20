@@ -158,14 +158,17 @@ FACE_OUT = os.environ.get("FACE_OUT") or None
 # beside the shipped pair, which stay as they are. The stations (s, their points and normals) are today's: the shape is
 # offsets on them. Cells interpolated by error-weighted normalised convolution (SHAPE_SIG, metres along and up), the
 # 10 m bins where cells are sparse; the whole term eased in over SHAPE_IN at the near corner (unmeasured below s 360)
-# and out over SHAPE_OUT past the far end (unmeasured above the foot past s 456). The land's heights do not follow (the
+# and out over SHAPE_OUT by s 458 (unmeasured above the foot past s 456; at 456 to 474 the term, carried out from the
+# s 450 bin, pulled the far end's seaward outline back 2 to 12 px in his cover, away from his photograph's, which
+# stands about 18 px seaward of today's; ending it by 458 holds that outline within 1.5 px, the bins' fit 0.56 -> 0.61
+# m median, 38 of 50 under 1.5 m either way). The land's heights do not follow (the
 # sea's warm start is keyed by every bed cell of its domain, dry land included, and the wall is inside it: PATCH-SHAPE.md),
 # so the sheet keeps VISIBLE_MARGIN in front of the bake's wall as everywhere: where his wall is behind the bake's, the
 # sheet stops on the bake's. In the alcove (SHAPE_ALCOVE) the talus his thicket roots on stays where it is.
 SHAPE_TARGETS = os.path.join(REPO, "docs", "photography-run", "islands", "australia-cliff-2026-11-19", "shape-targets-fullres.json")
 SHAPE_SIG = (2.0, 1.2)
 SHAPE_LONE = 1.2
-SHAPE_IN, SHAPE_OUT = (350.0, 360.0), (456.0, 474.0)
+SHAPE_IN, SHAPE_OUT = (350.0, 360.0), (452.0, 458.0)
 SHAPE_ALCOVE = (362.0, 368.0, 417.0, 425.0)
 # The bank over the cap runs from the cap's top to the bake's crest, which does not move (the heights stay). Where his
 # brink is 3 to 9 m behind today's (s 400 to 456), the cap taken back leaves a bank of 61 to 65 degrees (today's 31 to
@@ -1855,7 +1858,7 @@ def write(cut, walls, sv, log, shape=None):
         import hashlib
         wA = [w for w in walls if w.get("shape") is not None][0]
         meta["shape"] = {
-            "what": "(?wallshape=1) wall A in his frame carried onto the wall measured from his full-size frames: today's sheet plus the measured delta o, eased in over s 350 to 360 and out over s 456 to 474, held VISIBLE_MARGIN in front of the bake's wall (the land's heights do not follow: the sea's warm start is keyed by its whole bed); no arch; the alcove's talus kept",
+            "what": "(?wallshape=1) wall A in his frame carried onto the wall measured from his full-size frames: today's sheet plus the measured delta o, eased in over s 350 to 360 and out over s 452 to 458, held VISIBLE_MARGIN in front of the bake's wall (the land's heights do not follow: the sea's warm start is keyed by its whole bed); no arch; the alcove's talus kept",
             "targets": os.path.relpath(SHAPE_TARGETS, REPO),
             "targets_md5": hashlib.md5(open(SHAPE_TARGETS, "rb").read()).hexdigest(),
             "sigma_m": list(SHAPE_SIG), "ease_in": list(SHAPE_IN), "ease_out": list(SHAPE_OUT), "alcove_talus_kept": list(SHAPE_ALCOVE), "bank_deg_max": SHAPE_BANK_DEG, "lone_m": SHAPE_LONE,

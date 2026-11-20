@@ -92,7 +92,7 @@ export async function build(ctx: IslandContext): Promise<void> {
     ctx.onDispose(() => void ([RANGE[0], RANGE[1]] = was));
     ctx.lifted(`australia cliff faces: painted level 0 at every distance (was ${was[0]} m, level 1 to ${was[1]} m)`);
   }
-  // (the cliff lane, November 19) ?wallshape=1: wall A's sheet over s 350 to 474 reshaped onto the wall measured from
+  // (the cliff lane, November 19) ?wallshape=1: wall A's sheet over s 350 to 458 reshaped onto the wall measured from
   // his full-size frames (make_face.py --shape measured; L/PATCH-SHAPE.md), the lookout cut only; its own .json and
   // .bin, fetched only with the switch on (the same stations; the heights and the sea untouched)
   const shape = cut === 'lookout' && ctx.query.get('wallshape') === '1';
