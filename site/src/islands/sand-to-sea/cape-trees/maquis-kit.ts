@@ -28,8 +28,30 @@ import { CAPE_SHARE, CARRITX_TUSSOCK, LENTISK_MOUND, MAQUIS_LIBRARY } from './ma
 const _q = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
 const num = (k: string, d: number) => { const v = Number(_q.get(k)); return _q.has(k) && Number.isFinite(v) ? v : d; };
 
+/**
+ * ?flora=1 (the Mallorca ground lane, November 19; docs/photography-run/islands/mallorca-ground-2026-11-19/FLORA.md).
+ * Where the survey sees nothing standing (a crown's height is the packing's 0.9 of its radius: `measured` false), the
+ * pipeline's dark patch grew one to three lentisks up to 2 m tall, most of them mounds: 73% of the cape's shrub heights
+ * were invented so, and his phone footage shows what low dark patches on that ground are: groups of carritx tussocks
+ * (fountains 0.5 to 1 m tall and 0.6 to 1.5 m across, straw at the tips) with bare stone between them. Under the switch
+ * such a crown (cape-trees.ts marks it `tussock`) grows that group over the same patch in place of its core, its rim
+ * thinned (tussockGroup, the rim below). Crowns the survey measured keep their lentisks. The goats' ledge's crowns
+ * packed from the cliff's shade are left out in cape-trees.ts. Without the switch nothing here changes.
+ */
+export const FLORA = _q.get('flora') === '1';
+/** (?flora=1) the maquis' triangle budget: the tussocks spread the budget over the whole view where today's mounds
+ *  spent much of it in the selection's margin outside the frame (the selection is made for a lens 1.25 wider, below), so
+ *  at the same budget the frame drew up to 24% more of the maquis' triangles (road-up 1.00 M against 0.81 M); with
+ *  this budget and the grass cut below no pose draws more triangles than today (FLORA.md). Lab: ?kitTris as before. (And six mounds in the library, not
+ *  seven: under the switch a quarter as many plants are mounds, and the tussocks' library takes the memory one frees.) */
+const FLORA_TRIS = num('floraTris', 780_000);
+/** (?flora=1) the grass cut: a tussock group is a dozen plants where a mound was one, and every drawn plant keeps at
+ *  least the kit's fewest blades and its own ground shade, so the far groups' floor took the budget from the near ones;
+ *  at 64 px a metre (a 1 m tussock under 64 device px is dropped, against 40 today) the frame draws 2-11% fewer
+ *  triangles than today at every pose (FLORA.md) */
+const FLORA_GRASS_PX = 64;
 /** The kit's cuts and budget for the cape (device px per metre; triangles a frame); lab: ?kitPx, ?kitGrassPx, ?kitTris */
-export const MAQUIS_KIT = { shrubPx: num('kitPx', 1.5), grassPx: num('kitGrassPx', 40), triangles: num('kitTris', maxDetail(_q) ? 40_000_000 : 1_000_000) };
+export const MAQUIS_KIT = { shrubPx: num('kitPx', 1.5), grassPx: num('kitGrassPx', FLORA ? FLORA_GRASS_PX : 40), triangles: num('kitTris', maxDetail(_q) ? 40_000_000 : FLORA ? FLORA_TRIS : 1_000_000) };
 /** A factor on every plant's size on screen as the level of detail sees it (lab: ?maquisDetail). Without far cards a
  *  shrub at the seat's 300 m keeps a dozen blades drawn large, and the knoll read half as covered as from the cards
  *  or his 004; at 2 it keeps four times as many. */
@@ -62,16 +84,6 @@ const MOUND_OVER = num('moundOver', 0.36);
 /** how many rim plants a metre of a clump's edge carries (lab: ?rim) */
 const RIM_PER_M = num('rim', 0.6);
 
-/**
- * ?flora=1 (the Mallorca ground lane, November 19; docs/photography-run/islands/mallorca-ground-2026-11-19/FLORA.md).
- * Where the survey sees nothing standing (a crown's height is the packing's 0.9 of its radius: `measured` false), the
- * pipeline's dark patch grew one to three lentisks up to 2 m tall, most of them mounds: 73% of the cape's shrub heights
- * were invented so, and his phone footage shows what low dark patches on that ground are: groups of carritx tussocks
- * (fountains 0.5 to 1 m tall and 0.6 to 1.5 m across, straw at the tips) with bare stone between them. Under the switch
- * such a crown (cape-trees.ts marks it `tussock`) grows that group over the same patch in place of its core; its rim is
- * as before. Crowns the survey measured keep their lentisks. Without the switch nothing here changes.
- */
-export const FLORA = _q.get('flora') === '1';
 /** a tussock group spreads over this share of the crown's radius (lab: ?tussockSpread) */
 const TUSSOCK_SPREAD = num('tussockSpread', 1.8);
 /** and the tussocks' discs fill this share of that circle (lab: ?tussockFill) */
@@ -100,7 +112,7 @@ const graded = (sp: Species): Species => ({
  *  them, 1.5 to 4.8 m: the clumps the survey measures as tall as their radius) */
 export const CAPE_MAQUIS_LIBRARY: LibrarySpec = {
   ...MAQUIS_LIBRARY,
-  entries: [...MAQUIS_LIBRARY.entries, { species: LENTISK_MOUND, count: num('mounds', 7) },
+  entries: [...MAQUIS_LIBRARY.entries, { species: LENTISK_MOUND, count: num('mounds', FLORA ? 6 : 7) },
     // (?flora=1: the tussock groups' carritx, FLORA above)
     ...(FLORA ? [{ species: CARRITX_TUSSOCK, count: 8, role: 'tuft' as const }] : [])].map((e) => ({ ...e, species: graded(e.species) })),
 };
@@ -246,8 +258,9 @@ function tussockGroup(c: MaquisCrown, windFromKit: number, val: number, hue: num
   const placed: [number, number, number][] = [];
   let got = 0;
   for (let k = 0; k < 400 && got < want; k++) {
-    // width: 0.6 to 1.5 m, most near the small end (the library's 0.7 to 1.3, scaled 0.84 to 1.18 by the kit)
-    const w = 0.6 + 0.9 * own(x, z, 200 + k) ** 1.6;
+    // width: 0.6 to 1.5 m, evenly (the library's 0.7 to 1.3, scaled 0.84 to 1.18 by the kit; at most near the small end
+    // the same cover took a fifth more plants, each with its shade and its share of the budget)
+    const w = 0.6 + 0.9 * own(x, z, 200 + k);
     const rr = Math.max(0, Rg - w * 0.35) * Math.sqrt(own(x, z, 600 + k));
     const a = own(x, z, 1000 + k) * 6.283;
     const e = x + Math.cos(a) * rr, nn = -z + Math.sin(a) * rr;
