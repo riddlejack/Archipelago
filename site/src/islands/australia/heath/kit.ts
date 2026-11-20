@@ -18,6 +18,8 @@ import type { IslandContext } from '../../types';
 import { APRON_SPECIES, APRON_STRIDE, CLOSED_FROM, KIND, PLANT, TUFT, ramp, type KeepOff, type Plants } from './field';
 import { BEACH_POA, BEARD_HEATH, CUSHION_BUSH, DAISY_BUSH, DEAD_SHRUB, HEATH_LIBRARY, MANUKA, TALL, shaded, speciesAt } from './species';
 import { hisForeground, shoulderOf } from '../cliff/bank';
+import { WALLSHAPE_HEIGHTS } from '../wallshape';
+import { CAP_KEEP } from './sheet';
 
 export interface HeathKit {
   plants: KitPlants;
@@ -50,6 +52,12 @@ export const KIT_MAX = { shrubPx: 0.75, grassPx: 1.5, triangles: Infinity };
  *  only one his window sees: the cuts already reach past the slab there (1.5 px a metre is 2.8 km off at 2400 device
  *  px), and the tufts hand over to their cards by the shrubs' rule, not grassPx. */
 export const KIT_RUNGS = [KIT.triangles, 1_700_000, 2_800_000];
+/** (?wallshape=1, the plants lane, November 20) the budget at every rung times this. The reshaped bank carries more of
+ *  the kit's plants in view (its lower metres grown down to the cap, heath/sheet.ts), so the budget's factor on every
+ *  blade (lod.ts g) fell and the far heath at s 540 to 565, his spot's outline against the sky at u 2738 to 3090, lost
+ *  blades: about a pixel lower than with the switch off. With the budget raised by the share the bank took, g at his
+ *  spot is what it is with the switch off (0.0678 against 0.0687 at 1; 1.015). Lab: ?kitShapeK= */
+export const KIT_SHAPE_K = 1.015;
 /** (?apron=1, November 19) the back-beach scrub's own triangle budget a frame (its own plants: mountApron), by the
  *  camera's distance from the scrub's bounds: `near` within near.d m, `far` from far.d m, between them in steps of
  *  10,000 (each a new selection). It has its own library, far pictures and budget, so with it grown the clifftop's
@@ -110,6 +118,9 @@ export const BANK_TALL = 1.6;
 
 export interface BankClumps {
   asked: readonly number[];
+  /** (?wallshape=1, heath/sheet.ts) the cap's top under a clump of wall A's reshaped bank, or null elsewhere: there a
+   *  clump is left out only within CAP_KEEP of the cap, not for having no clump below it */
+  capAt?: (x: number, z: number) => number | null;
 }
 
 export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unknown): void }, opts: { windFrom: number; windSpeed: number; upDeg: number; keepOff?: KeepOff | null; closed?: number }, bankIn?: BankClumps, apronIn?: { data: Float32Array; count: number } | null): HeathKit {
@@ -191,7 +202,9 @@ export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unk
     const x = A[i * 5], z = A[i * 5 + 2], size = A[i * 5 + 3], kind = A[i * 5 + 4];
     // (the bank's lowest clumps, over the cap: a plant's own shade, laid on its plane, runs out over the cap's drop
     // and shows as a dark wedge on the face; the clumps with nothing below them within 2.5 m are left out)
-    if (feet.lowest(i)) { bankLip++; continue; }
+    // ((?wallshape=1) on the reshaped bank, by the cap's top: heath/sheet.ts THE CAP'S TOP)
+    const cap = bankIn?.capAt?.(x, z) ?? null;
+    if (cap !== null ? A[i * 5 + 1] - cap < CAP_KEEP : feet.lowest(i)) { bankLip++; continue; }
     const before = bankRecords.length;
     if (kind === 0) {
       // (heath.ts plantClump's tussock clump: about one tuft per 0.12 m2 of its disc, 0.35 to 0.75 m)
@@ -250,6 +263,8 @@ export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unk
   }
   const library = kitLibrary(q);
   const placement = placeFromRecords(records, library, bounds);
+  // (?wallshape=1: KIT_SHAPE_K on the budget)
+  const shapeK = WALLSHAPE_HEIGHTS ? num('kitShapeK', KIT_SHAPE_K) : 1;
   const sd = ctx.sunDirection;
   const plants = createPlants({
     library,
@@ -261,7 +276,7 @@ export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unk
     minPx: num('kitPx', max ? KIT_MAX.shrubPx : KIT.shrubPx),
     grazeCut: num('kitGraze', KIT.graze),
     grassPx: num('kitGrassPx', max ? KIT_MAX.grassPx : KIT.grassPx),
-    triangles: num('kitTris', max ? KIT_MAX.triangles : KIT.triangles),
+    triangles: num('kitTris', max ? KIT_MAX.triangles : Math.round(KIT.triangles * shapeK)),
     groundShade: q.get('kitShade') !== '0',   // (lab: ?kitShade=0 leaves the plants' own shade out)
     ground: ctx, // (the shade laid on the engine's ground: kit/plants/ground-shade.ts)
   });
@@ -280,7 +295,7 @@ export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unk
   const gov = ctx.governor;
   if (!max && !q.has('kitTris') && gov && typeof gov.onDetail === 'function') {
     const budgetAt = (level: number): void => {
-      const t = KIT_RUNGS[Math.min(KIT_RUNGS.length - 1, Math.max(0, level))];
+      const t = Math.round(KIT_RUNGS[Math.min(KIT_RUNGS.length - 1, Math.max(0, level))] * shapeK);
       if (plants.budget.triangles === t) return;
       plants.budget.triangles = t;
       drive.again();

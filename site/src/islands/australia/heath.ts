@@ -37,6 +37,9 @@ import { tuftLayer } from './heath/tussock';
 import { mountKit, warmKit, type HeathKit } from './heath/kit';
 import { keepOff as lookoutKeepOff } from './lookout';
 import { FOREGROUND, shoulderOf } from './cliff/bank';
+import { WALLSHAPE_HEIGHTS } from './wallshape';
+import { loadSheet, type Sheet } from './heath/sheet';
+import sheetUrl from './heath/sheet-shape2.json?url';
 
 export { KIND } from './heath/field';
 
@@ -50,6 +53,8 @@ function isKit(v: string): boolean {
 if (typeof location !== 'undefined') {
   const q = new URLSearchParams(location.search);
   if (isKit(q.get('heath') ?? 'kit')) warmKit(q);   // the kit is the default (his review 5); ?heath=old the old heath
+  // (?wallshape=1: the reshaped sheet's table, heath/sheet.ts, fetched beside the page's script)
+  if (WALLSHAPE_HEIGHTS) void loadSheet(sheetUrl);
 }
 
 /** THE DETAIL RUNGS (governor.ts): the lobes' near and far distances times these at rung 0, 1 and 2 (build, below),
@@ -309,6 +314,37 @@ export async function build(ctx: IslandContext): Promise<void> {
   // (and his frame's lower left, where the lip's closer heath stood into the corner of his cover: grass; cliff/bank.ts)
   if (lip && ctx.query.get('cut') !== 'near') clearings.push(FOREGROUND);
   const plants = grow(hf, { to: windTo, speed: WIND_SPEED }, ctx.water?.level ?? 0, clearings, sites, keepOff, closed, lip);
+  // (?wallshape=1, heath/sheet.ts: the alcove's thicket grown on the reshaped sheet, the lobes its rock covers left
+  // out, and the bank's heath run down to the cap; ?thicket=0 keeps the slump as it was, for comparing)
+  const sheet: Sheet | null = WALLSHAPE_HEIGHTS ? await loadSheet(sheetUrl) : null;
+  const thicketOn = !!sheet && ctx.query.get('thicket') !== '0';
+  const thicket = new Records(LOBE, 4096);
+  if (sheet && thicketOn) {
+    let seed = 20261120;
+    const rnd = (): number => {
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    sheet.thicket(thicket, rnd, keepOff);
+  }
+  /** (?wallshape=1) a slump lobe the sheet's rock covers, or (with the thicket) one in the thicket's mouth */
+  const shapeDrop = (d: Float32Array, k: number): boolean => {
+    if (!sheet || Math.floor(d[k + 3] / 8) !== KIND.SLUMP) return false;
+    return sheet.buried(d[k], d[k + 1], d[k + 2], d[k + 6]) || (thicketOn && sheet.inMouth(d[k], d[k + 1], d[k + 2]));
+  };
+  const dropShape = (src: Float32Array, count: number): Float32Array => {
+    if (!sheet) return src.subarray(0, count * LOBE);
+    const out = new Float32Array(count * LOBE);
+    let n = 0;
+    for (let i = 0; i < count; i++) {
+      if (shapeDrop(src, i * LOBE)) continue;
+      out.set(src.subarray(i * LOBE, i * LOBE + LOBE), n * LOBE);
+      n++;
+    }
+    return out.subarray(0, n * LOBE);
+  };
   const kitMode = mode === 'kit';
   const U = makeUniforms(windTo, WIND_SPEED);
   const sunNow = () => {
@@ -346,7 +382,7 @@ export async function build(ctx: IslandContext): Promise<void> {
     // (?apron=1, November 19: the back-beach scrub in his cover's lower right, heath/field.ts growApron; off by
     // default until Jack has picked)
     apron = ctx.query.get('apron') === '1' ? growApron(plants.ground, ctx.water?.level ?? 0, keepOff, { keep: ctx.query.has('apronKeep') ? Number(ctx.query.get('apronKeep')) : undefined, sun: (({ x, y, z }) => { const n = Math.hypot(x, y, z) || 1; return [x / n, y / n, z / n] as [number, number, number]; })(ctx.sunDirection) }) : null;
-    kit = mountKit(ctx, plants, group, { windFrom: WIND_FROM, windSpeed: WIND_SPEED, upDeg: up, keepOff, closed }, bankByKit ? { asked: store0.asked.slice() } : undefined, apron && drawnShare(apron, ctx.query.has('apronDrawn') ? Math.min(1, Math.max(0, Number(ctx.query.get('apronDrawn')) || 0)) : APRON_DRAWN));
+    kit = mountKit(ctx, plants, group, { windFrom: WIND_FROM, windSpeed: WIND_SPEED, upDeg: up, keepOff, closed }, bankByKit ? { asked: store0.asked.slice(), capAt: sheet ? (x, z) => sheet.capAt(x, z) : undefined } : undefined, apron && drawnShare(apron, ctx.query.has('apronDrawn') ? Math.min(1, Math.max(0, Number(ctx.query.get('apronDrawn')) || 0)) : APRON_DRAWN));
     if (apron) apronFloors.set(ctx, floorOf(ctx.heightfield!, apron.data, apron.count, APRON_STRIDE));
     const H = plants.heath, keep: number[] = [];
     for (let i = 0; i < H.count; i++) if (Math.floor(H.data[i * LOBE + 3] / 8) === KIND.MAT) keep.push(i);
@@ -435,7 +471,7 @@ export async function build(ctx: IslandContext): Promise<void> {
     const out = new Float32Array(count * LOBE);
     let n = 0;
     for (let i = 0; i < count; i++) {
-      if (drop(Math.floor(src[i * LOBE + 3] / 8))) continue;
+      if (drop(Math.floor(src[i * LOBE + 3] / 8)) || shapeDrop(src, i * LOBE)) continue;
       out.set(src.subarray(i * LOBE, i * LOBE + LOBE), n * LOBE);
       n++;
     }
@@ -446,8 +482,9 @@ export async function build(ctx: IslandContext): Promise<void> {
   const refresh = () => {
     const parts = [
       keepLobes(plants.edge.data, plants.edge.count, (k) => (k === KIND.MAT && edgeOff.has('drapes')) || (k === KIND.SLUMP && edgeOff.has('slump'))),
-      edgeOff.has('slump') ? new Float32Array(0) : plants.slump.data,
-      edgeOff.has('clumps') ? new Float32Array(0) : store.lobes.data.subarray(0, store.lobes.count * LOBE),
+      edgeOff.has('slump') ? new Float32Array(0) : dropShape(plants.slump.data, plants.slump.count),
+      edgeOff.has('slump') ? new Float32Array(0) : thicket.data.subarray(0, thicket.count * LOBE),
+      edgeOff.has('clumps') ? new Float32Array(0) : dropShape(store.lobes.data, store.lobes.count),
       edgeOff.has('bank') ? new Float32Array(0) : store.bank.data.subarray(bankTaken.lobes * LOBE, store.bank.count * LOBE),
     ];
     const all = new Float32Array(parts.reduce((a, p) => a + p.length, 0));
@@ -562,7 +599,7 @@ export async function build(ctx: IslandContext): Promise<void> {
   if (typeof window !== 'undefined') {
     (window as unknown as { __heath: unknown }).__heath = {
       counts: plants.counts,
-      records: { heathLobes: plants.heath.count, tussocks: plants.tufts.count, edgeLobes: plants.edge.count, slumpLobes: plants.slump.count, clumps: store.lobes.count + store.tufts.count, bankLobes: store.bank.count },
+      records: { heathLobes: plants.heath.count, tussocks: plants.tufts.count, edgeLobes: plants.edge.count, slumpLobes: plants.slump.count, clumps: store.lobes.count + store.tufts.count, bankLobes: store.bank.count, thicketLobes: thicket.count },
       /** lab (round five, edge): the clumps' feet against the heightfield (their y less the ground's): quantiles */
       asked: () => store.asked.slice(),
       feet: () => {
