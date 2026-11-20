@@ -161,6 +161,8 @@ export const CARRITX: Species = {
   sources: { blade: TARGETS.carritx.from, dry: '004@1242 the skirt\'s dead blades: straw' },
 };
 
+/** (?flora=1, round two) the tussock's finer blades (lab: ?tussockFine=0 for round one's 1,200 at 1.1-1.8 mm) */
+const TUSSOCK_FINE = typeof location === 'undefined' || new URLSearchParams(location.search).get('tussockFine') !== '0';
 /** (?flora=1, the Mallorca ground lane, November 19: maquis-kit.ts FLORA) Carritx as his phone footage shows it where
  *  the tussocks are the ground's own plant, on the knoll and summit by his tripod (357F, 1658, 4CA, A6F1): a dense
  *  fountain, near solid at 3 m, of fine arching blades in a grey-green (his lit blades 104,115,91) with straw-gold outer
@@ -174,7 +176,7 @@ export const CARRITX_TUSSOCK: Species = {
   // (round two: twice the blades at 0.6 of the width. The kit keeps a tussock's blade cover as it thins it, each kept
   // blade widened by the share dropped, so at 20 to 60 m a 1,200-blade tussock stood as a star of a dozen wide straps;
   // with its own budget not binding there (mountKitMaquis), more and finer blades keep it a soft fountain.)
-  tuft: { ...CARRITX.tuft!, blades: { perWidth: 2400, least: 1600, most: 3000, width: [0.00066, 0.0011] } },
+  tuft: { ...CARRITX.tuft!, blades: TUSSOCK_FINE ? { perWidth: 2400, least: 1600, most: 3000, width: [0.00066, 0.0011] } : { perWidth: 1200, least: 800, most: 1500, width: [0.0011, 0.0018] } },
   // (round two: green fountains with straw only at the tips and in the dead outer leaves at the base, as his 357F t2.5;
   // round one's a quarter to a half dead, in a pale straw, read as a field of dry straw from the resting view)
   sizes: { ...CARRITX.sizes, dead: [[0.5, 0.08, 0.16], [1, 0.16, 0.26]] },
