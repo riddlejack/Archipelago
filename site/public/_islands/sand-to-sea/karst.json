@@ -7,21 +7,30 @@
   "size": 1024,
   "set": "karst-1651",
   "source": "Jack's IMG_1651 t0.00, x 205-1955, y 1640-3390 (relief from shading)",
-  "channels": "R,G slope along u, v (v up) = 0.5 + s / (2 K); B height 0..1; A cavity = 0.5 + c / (2 C) - 0.35 x the share of a 12.0 degree sun's round shaded",
-  "lowSunShadeMean": 0.4834,
-  "lowSunShadeP90": 0.7809,
-  "K": 2.5441,
-  "C": 32.76352,
-  "rmsSlope": 0.8771,
-  "heightPerTile": 0.07271,
+  "channels": "R,G slope along u, v (v up) = 0.5 + s / (2 K); B his sun's share of the light as shot / 6.0 (mean 1; laid unturned, his sun at bearing 269); A cavity = 0.5 + c / (2 C) - 0.0 x the share of a 12.0 degree sun's round shaded",
+  "lowSunShadeMean": 0.4629,
+  "lowSunShadeP90": 0.75,
+  "K": 2.6032,
+  "C": 36.58916,
+  "rmsSlope": 0.8758,
+  "heightPerTile": 0.08956,
   "clipShare": 0.003
  },
  "karst-stone.webp": "R,G the cliff face normal x, y (y down the rows; IMG_1664 t0); B,A the pavement normal (IMG_1651 t0)",
  "karst-tone.webp": "R face tone x occlusion (128 = x1); G pavement skin tone; B lichen (above 128: orange sheet depth, edge to core) and crust (below 128); A pavement occlusion (mean 0.9632)",
  "pavement": {
   "sunOverSkyUsed": 3.0,
-  "sunOverSkyFitted": 0.104,
-  "shadingLeftBeta": -0.305
+  "sunOverSkyFitted": 0.074,
+  "shadingLeftBeta": -0.282,
+  "turnDeg": 134.0,
+  "sunTiltInTile": 136.0,
+  "cropPx": 1233,
+  "sunShare": {
+   "p1": 0.006,
+   "p50": 0.482,
+   "p99": 5.517,
+   "clippedShare": 0.00304
+  }
  },
  "face": {
   "plantShare": 0.008
@@ -36,6 +45,10 @@
  },
  "sun1651": {
   "tiltInFrameDeg": -90.0,
-  "elevationDeg": 25.0
+  "elevationDeg": 25.0,
+  "tiltInTileDeg": 136.0,
+  "turnDeg": 134.0,
+  "islandSunBearing": 269.0,
+  "capeUpBearing": 315.0
  }
 }

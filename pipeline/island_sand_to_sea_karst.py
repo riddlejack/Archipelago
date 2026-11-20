@@ -64,7 +64,18 @@ WORN_AO_MEAN = 0.9632    # stone-tone.webp's A mean (rock.ts STONE.wornAo, scree
 SUN_TILT_1651 = -90.0    # degrees in the frame (x right, y down): the 17:41 sun from the top of the pavement frame
 SUN_ELEV_1651 = 25.0
 SUN_LOW_ELEV = 12.0      # the island's sun at 19:10 (REFERENCE-B: 12 degrees up at 269 degrees)
-SHADE_IN_A = 0.35        # how much of the detail's A the low sun's shade takes (rock-detail.ts darkens by A under 0.5)
+SHADE_IN_A = 0.0         # (round four: 0, from 0.35, as round one) the low sun's shade in the detail's A: with the
+                         # warm low sun it drew fibres near at hand (KARST.md, Round four)
+# (round four) his pavement laid so his sun in the tile stands where the island's sun stands over the ground: the
+# island's sun at the site's hour (CAPE_UTC 17:09) at bearing 269 (REFERENCE-B), the cape's world -z at bearing 315
+# (cb/heights.json up_bearing_deg). The tiles are read top-down with u along +x and v along +z (v up the decoded
+# image, textures.ts flips it), so the sun's way in the image (x right, y down) is (sin a, cos a), a = 269 - 315: tilt
+# 136 degrees, his frame turned 134 degrees counter-clockwise (his sun came from the frame's top, tilt -90)
+ISLAND_SUN_BEARING = 269.0
+CAPE_UP_BEARING = 315.0
+PAVE_TURN_DEG = 134.0    # cv2.getRotationMatrix2D's angle (counter-clockwise as shown) taking tilt -90 to tilt 136
+PAVE_SUN_TILT = 136.0    # his sun's tilt in the turned crop
+SUN_SHARE_MAX = 6.0      # karst-detail B = his sun's share of the light / SUN_SHARE_MAX (linear, so a mip keeps its mean 1; p99 5.5)
 LICHEN_ENLARGE = 1.7     # the block tops' mosaic laid larger than life, so its sheets come to his brink's 10 to 30 cm
 SUN_OVER_SKY = 3.0       # the low sun's light on a face square to it against the open sky's on level ground (clear air, 25 deg)
 
@@ -251,20 +262,33 @@ def hsv(srgb: np.ndarray):
 
 # ---- the three sources
 
+def turned(e: np.ndarray, deg: float) -> np.ndarray:
+    """The square crop turned about its centre (counter-clockwise as shown), cut to the largest square inside it."""
+    n = e.shape[0]
+    M = cv2.getRotationMatrix2D(((n - 1) / 2, (n - 1) / 2), deg, 1)
+    r = cv2.warpAffine(e.astype(np.float32), M, (n, n), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REFLECT).astype(np.float64)
+    m = int(n / (abs(np.cos(np.radians(deg))) + abs(np.sin(np.radians(deg))))) - 4
+    o = (n - m) // 2
+    return r[o:o + m, o:o + m]
+
+
 def pavement(scratch: Path, prev: Path | None):
     e = frame(scratch, 'IMG_1651', 0)[1640:3390, 205:1955]
+    # (round four) turned so his sun lies where the island's does over the ground (PAVE_TURN_DEG)
+    e = turned(e, PAVE_TURN_DEG)
     lum = scene_linear(e) @ LUMA
     lum = make_tile(lum, 11)
     logl = np.log(np.maximum(lum, np.percentile(lum, 1)))
-    h = relief(logl, SUN_TILT_1651, sfs=0.3)
+    h = relief(logl, PAVE_SUN_TILT, sfs=0.3)
     # the karren's slopes are steep: RMS slope 0.9 at the pavement's own scale (the rims knife-edged, the cups'
     # walls at 40 to 60 degrees); the sun's tests run on that height
     h = set_rms(h, 0.9)
-    ndl, sky = shading(h, SUN_TILT_1651, SUN_ELEV_1651)
+    ndl, sky = shading(h, PAVE_SUN_TILT, SUN_ELEV_1651)
     rho, fitted, beta = albedo_from(lum, ndl, sky, SUN_OVER_SKY)
     if prev:
         save_preview(prev / 'pavement.jpg', [compat_srgb(make_tile(e, 11)), grey(logl), grey(h), grey(np.log(rho)), grey(ndl * 0.8 + sky * 0.2)])
-    return h, rho, {'sunOverSkyUsed': SUN_OVER_SKY, 'sunOverSkyFitted': round(fitted, 3), 'shadingLeftBeta': round(beta, 3)}
+    return h, rho, lum, {'sunOverSkyUsed': SUN_OVER_SKY, 'sunOverSkyFitted': round(fitted, 3), 'shadingLeftBeta': round(beta, 3),
+                         'turnDeg': PAVE_TURN_DEG, 'sunTiltInTile': PAVE_SUN_TILT, 'cropPx': int(e.shape[0])}
 
 
 def face(scratch: Path, prev: Path | None):
@@ -386,7 +410,7 @@ def save_preview(p: Path, ims: list) -> None:
     cv2.imwrite(str(p), (np.clip(a, 0, 1) * 255).astype(np.uint8)[..., ::-1], [cv2.IMWRITE_JPEG_QUALITY, 88])
 
 
-def pack_detail(h: np.ndarray, out: Path) -> dict:
+def pack_detail(h: np.ndarray, out: Path, share: np.ndarray) -> dict:
     """rock-detail.ts's layout (pipeline/rock_detail_tile.py): slopes along u and v (v up), height, cavity."""
     h = h - wrapped_blur(h, N / 12)
     du = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) / 2
@@ -403,14 +427,17 @@ def pack_detail(h: np.ndarray, out: Path) -> dict:
     hr = h * (0.7 / rms)
     shade = np.mean([1 - sun_visibility(hr, az, SUN_LOW_ELEV, steps=48) for az in np.arange(0, 360, 22.5)], 0)
     a_ch = np.clip(0.5 + cav / (2 * C) - SHADE_IN_A * (shade - shade.mean()), 0, 1)  # (about its mean: the tile's own tone kept)
-    rgba = np.stack([0.5 + du / (2 * K), 0.5 + dv / (2 * K), (h - lo) / (hi - lo), a_ch], -1)
+    # (round four) B: his sun's share of the pavement's light as shot (SUN_SHARE_MAX = 1), which rock-detail.ts never
+    # reads (it reads R, G and A); the cape reads it unturned at the skin's place under ?kshare=1 (cape-ground.ts KARST_SHARE, a lab
+    # switch: KARST.md, Round four)
+    rgba = np.stack([0.5 + du / (2 * K), 0.5 + dv / (2 * K), share / SUN_SHARE_MAX, a_ch], -1)
     clip = float(np.mean(np.abs(np.concatenate([du.ravel(), dv.ravel()])) > K))
     to8(rgba).save(out / 'karst-detail.webp', lossless=True, quality=100, method=6, exact=True)
     meta = {
         '$comment': 'Written by pipeline/island_sand_to_sea_karst.py; do not edit by hand. Same layout as _rock/*.json (rock-detail.ts).',
         'file': 'karst-detail.webp', 'size': N, 'set': 'karst-1651',
         'source': "Jack's IMG_1651 t0.00, x 205-1955, y 1640-3390 (relief from shading)",
-        'channels': f'R,G slope along u, v (v up) = 0.5 + s / (2 K); B height 0..1; A cavity = 0.5 + c / (2 C) - {SHADE_IN_A} x the share of a {SUN_LOW_ELEV} degree sun\'s round shaded',
+        'channels': f'R,G slope along u, v (v up) = 0.5 + s / (2 K); B his sun\'s share of the light as shot / {SUN_SHARE_MAX} (mean 1; laid unturned, his sun at bearing {ISLAND_SUN_BEARING:g}); A cavity = 0.5 + c / (2 C) - {SHADE_IN_A} x the share of a {SUN_LOW_ELEV} degree sun\'s round shaded',
         'lowSunShadeMean': round(float(shade.mean()), 4), 'lowSunShadeP90': round(float(np.percentile(shade, 90)), 4),
         'K': round(K, 4), 'C': round(C, 5), 'rmsSlope': round(rms, 4), 'heightPerTile': round(float((hi - lo) / N), 5), 'clipShare': round(clip, 5),
     }
@@ -443,14 +470,21 @@ def main() -> None:
     if a.previews:
         a.previews.mkdir(parents=True, exist_ok=True)
 
-    ph, prho, pfacts = pavement(a.scratch, a.previews)
+    ph, prho, plum, pfacts = pavement(a.scratch, a.previews)
     fh, frel, fsrgb, ffacts = face(a.scratch, a.previews)
     lf, lfacts = lichen(a.scratch, a.previews, N)
 
-    ph, prho = resize(ph, N) * (N / ph.shape[0]), resize(prho, N)
+    ph, prho, plum = resize(ph, N) * (N / ph.shape[0]), resize(prho, N), resize(plum, N)
     fh, frel = resize(fh, N) * (N / fh.shape[0]), resize(frel, N)
 
-    detail = pack_detail(ph, a.out)
+    # (round four) his sun's share: the pavement's light as shot over the skin tone the tile carries (G, 128 = x1), so
+    # the tone times the share is his frame; its mean held at 1
+    skin_tone = tone_about(prho, TONE_SPREAD)
+    share = (plum / plum.mean()) / np.maximum(2 * skin_tone, 0.05)
+    share = share / share.mean()
+    pfacts['sunShare'] = {'p1': round(float(np.percentile(share, 1)), 3), 'p50': round(float(np.median(share)), 3),
+                          'p99': round(float(np.percentile(share, 99)), 3), 'clippedShare': round(float(np.mean(share > SUN_SHARE_MAX)), 5)}
+    detail = pack_detail(ph, a.out, share)
     # the worn rock's normal (the pavement) at the RMS slope stone.webp's worn set had (0.208): the readers' strengths
     # were set against it; the cliff's (the face) at the cliff set's 0.85
     wx, wy = normal_xy(ph, 0.208 * 1.6)
@@ -465,7 +499,6 @@ def main() -> None:
     fcav = fh - wrapped_blur(fh, N / 24)
     fao = np.clip(1 + fcav / (3 * fcav.std()) * 0.3, 0.45, 1)
     face_tone = tone_about(frel * fao, FACE_SPREAD)
-    skin_tone = tone_about(prho, TONE_SPREAD)
     to8(np.stack([face_tone, skin_tone, lf, ao], -1)).save(a.out / 'karst-tone.webp', lossless=True, quality=100, method=6, exact=True)
 
     facts = {
@@ -475,7 +508,8 @@ def main() -> None:
         'karst-stone.webp': 'R,G the cliff face normal x, y (y down the rows; IMG_1664 t0); B,A the pavement normal (IMG_1651 t0)',
         'karst-tone.webp': 'R face tone x occlusion (128 = x1); G pavement skin tone; B lichen (above 128: orange sheet depth, edge to core) and crust (below 128); A pavement occlusion (mean 0.9632)',
         'pavement': pfacts, 'face': ffacts, 'lichen': lfacts,
-        'sun1651': {'tiltInFrameDeg': SUN_TILT_1651, 'elevationDeg': SUN_ELEV_1651},
+        'sun1651': {'tiltInFrameDeg': SUN_TILT_1651, 'elevationDeg': SUN_ELEV_1651, 'tiltInTileDeg': PAVE_SUN_TILT, 'turnDeg': PAVE_TURN_DEG,
+                    'islandSunBearing': ISLAND_SUN_BEARING, 'capeUpBearing': CAPE_UP_BEARING},
     }
     (a.out / 'karst.json').write_text(json.dumps(facts, indent=1) + '\n')
     print(json.dumps(facts, indent=1))
