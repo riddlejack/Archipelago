@@ -817,7 +817,7 @@ function polyDist(poly: [number, number][], x: number, z: number): { inside: boo
 }
 
 export interface ApronOptions {
-  /** the share of the shrubs and tussocks kept (the weak machine's floor: floor.ts), 0..1 */
+  /** the share of the shrubs and tussocks kept, 0..1 (lab: ?apronKeep=) */
   keep?: number;
   /** unit vector towards the sun in the island's frame (x east, y up, z south): a plant whose top is in the ground's
    *  shadow (the cliff's, on the beach) is given its shaded species (APRON_SHADE). Absent: none is. */
@@ -828,7 +828,7 @@ export interface ApronOptions {
 export function growApron(g: Ground, seaLevel: number, keepOff: KeepOff | null = null, opts: ApronOptions = {}): { data: Float32Array; count: number; shrubs: number; tufts: number; shaded: number; ms: number } {
   const t0 = performance.now();
   const { hf } = g;
-  const keep = Math.min(1, Math.max(0, opts.keep ?? 1));
+  const keep = Number.isFinite(opts.keep) ? Math.min(1, Math.max(0, opts.keep!)) : 1;
   const out = new Records(APRON_STRIDE, 4096);
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
   for (const [x, z] of APRON) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }

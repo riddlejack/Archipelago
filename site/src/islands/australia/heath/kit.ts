@@ -56,7 +56,8 @@ export const KIT_RUNGS = [KIT.triangles, 1_700_000, 2_800_000];
  *  plants are drawn exactly as without: in the heath's own plants its pictures grew the far atlas from 7 rows to 10
  *  and its plants took a share of the budget, and 3.6% of the clifftop's pixels at his spot changed. A fixed 90,000
  *  starved it close up (tussocks of a few flat blades, shrubs to twigs); from his spot, 87 m off, it keeps `far`.
- *  ?apronTris=<near>,<far> to try others. */
+ *  ?apronTris=<near>,<far> to try others. (Round two: 30,000 far changed 0.02% of his spot's pixels and not its cost,
+ *  so it stays 60,000.) */
 export const APRON_TRIS = { near: { d: 25, tris: 400_000 }, far: { d: 80, tris: 60_000 } };
 // (round five, edge: the triangles from 900,000 to 1,130,000 for the bank's plants, so the clifftop's keep their
 // leaves where both are in view: at his pose 4 the budget's factor on every blade fell from 0.755 to 0.598 with the
