@@ -202,9 +202,9 @@ const _kn = (k: string, d: number[]): number[] => {
   const v = (_q.get(k) ?? '').split(',').filter(Boolean).map(Number);
   return v.length === d.length && v.every(Number.isFinite) ? v : d;
 };
-/** The orthophoto's grade under the karst look: its green cast taken out (its bare stone reads 127 133 129) and
- *  scaled to his pale stone. Lab: ?karstg=r,g,b */
-const KARST_GRADE = _kn('karstg', [1.66, 1.56, 1.42]) as [number, number, number];
+/** The orthophoto's grade under the karst look: its green cast taken out (its bare stone reads 127 133 129), a little
+ *  warmth kept so the dome's blue sky does not turn his grey lavender, and scaled to his pale stone. Lab: ?karstg=r,g,b */
+const KARST_GRADE = _kn('karstg', [1.7, 1.56, 1.36]) as [number, number, number];
 /** how much of the orthophoto's own hue is kept on the near ground (its earth and litter): the rest is neutral */
 const KARST_HUE_KEEP = Number(_q.get('karsthue') ?? 0.3);
 /** metres the skin's tone and the lichen take a tile (their frames: the pavement 0.9 m, the blocks' lichen at 1.2 m) */
