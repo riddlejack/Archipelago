@@ -15,14 +15,16 @@
 import { Vector3, type PerspectiveCamera, type Camera } from 'three/webgpu';
 import { createPlants, leeYaw, placeFromRecords, warmLibrary, type LibrarySpec, type PlantRecord, type Plants as KitPlants } from '../../kit/plants';
 import type { IslandContext } from '../../types';
-import { CLOSED_FROM, KIND, PLANT, TUFT, ramp, type KeepOff, type Plants } from './field';
-import { HEATH_LIBRARY, TALL, speciesAt } from './species';
+import { APRON_SPECIES, APRON_STRIDE, CLOSED_FROM, KIND, PLANT, TUFT, ramp, type KeepOff, type Plants } from './field';
+import { BEACH_POA, BEARD_HEATH, CUSHION_BUSH, DAISY_BUSH, DEAD_SHRUB, HEATH_LIBRARY, MANUKA, TALL, shaded, speciesAt } from './species';
 import { hisForeground, shoulderOf } from '../cliff/bank';
 
 export interface HeathKit {
   plants: KitPlants;
   /** the kit's plants on the cliff's bank (round five, edge): how many, and of the clumps asked for, how many */
   bank: { plants: number; tufts: number; clumps: number; lip: number };
+  /** the back-beach scrub's plants (?apron=1, field.ts growApron): shrubs and tussocks, 0 without it */
+  apron: { shrubs: number; tufts: number; plants: KitPlants | null; stats: () => unknown };
   bankCheck(): { worst: number; at: number[]; over: number };
   /** every plant the kit grows (east = x, north = -z, width, height): what the ground's stand seen low is made from (heath.ts standCover) */
   records: readonly PlantRecord[];
@@ -48,14 +50,38 @@ export const KIT_MAX = { shrubPx: 0.75, grassPx: 1.5, triangles: Infinity };
  *  only one his window sees: the cuts already reach past the slab there (1.5 px a metre is 2.8 km off at 2400 device
  *  px), and the tufts hand over to their cards by the shrubs' rule, not grassPx. */
 export const KIT_RUNGS = [KIT.triangles, 1_700_000, 2_800_000];
+/** (?apron=1, November 19) the back-beach scrub's own triangle budget a frame (its own plants: mountApron), by the
+ *  camera's distance from the scrub's bounds: `near` within near.d m, `far` from far.d m, between them in steps of
+ *  10,000 (each a new selection). It has its own library, far pictures and budget, so with it grown the clifftop's
+ *  plants are drawn exactly as without: in the heath's own plants its pictures grew the far atlas from 7 rows to 10
+ *  and its plants took a share of the budget, and 3.6% of the clifftop's pixels at his spot changed. A fixed 90,000
+ *  starved it close up (tussocks of a few flat blades, shrubs to twigs); from his spot, 87 m off, it keeps `far`.
+ *  ?apronTris=<near>,<far> to try others. */
+export const APRON_TRIS = { near: { d: 25, tris: 400_000 }, far: { d: 80, tris: 60_000 } };
 // (round five, edge: the triangles from 900,000 to 1,130,000 for the bank's plants, so the clifftop's keep their
 // leaves where both are in view: at his pose 4 the budget's factor on every blade fell from 0.755 to 0.598 with the
 // bank grown at 900,000; the frame's triangles are still fewer than before, the bank's old lobes gone)
 
+/** (?apron=1) the back-beach scrub's library: its grass (BEACH_POA), its five kinds of shrub, and each again in the
+ *  cliff's shadow (species.ts shaded), fewer models of each than the clifftop's; the heath's far settings */
+export const APRON_LIBRARY: LibrarySpec = {
+  ...HEATH_LIBRARY,
+  seed: 1931,
+  entries: [
+    { species: BEACH_POA, count: 6, role: 'tuft' },
+    { species: shaded(BEACH_POA), count: 4, role: 'tuft' },
+    ...[BEARD_HEATH, MANUKA, DAISY_BUSH, DEAD_SHRUB, CUSHION_BUSH].flatMap((sp) => {
+      const n = sp === MANUKA || sp === BEARD_HEATH ? 4 : 2;
+      return [{ species: sp, count: n }, { species: shaded(sp), count: n }];
+    }),
+  ],
+};
+
 /** The heath's library as this page asks for it (lab: ?kitFarTufts=0 grows the tufts without their far cards and shade). */
 export function kitLibrary(q: URLSearchParams): LibrarySpec {
-  if (q.get('kitFarTufts') !== '0') return HEATH_LIBRARY;
-  return { ...HEATH_LIBRARY, entries: HEATH_LIBRARY.entries.map((e) => (e.species.tuft?.far ? { ...e, species: { ...e.species, tuft: { ...e.species.tuft, far: false } } } : e)) };
+  const lib = HEATH_LIBRARY;
+  if (q.get('kitFarTufts') !== '0') return lib;
+  return { ...lib, entries: lib.entries.map((e) => (e.species.tuft?.far ? { ...e, species: { ...e.species, tuft: { ...e.species.tuft, far: false } } } : e)) };
 }
 
 /**
@@ -64,6 +90,7 @@ export function kitLibrary(q: URLSearchParams): LibrarySpec {
  */
 export function warmKit(q: URLSearchParams): void {
   warmLibrary(kitLibrary(q));
+  if (q.get('apron') === '1') warmLibrary(APRON_LIBRARY);
 }
 
 /**
@@ -84,7 +111,7 @@ export interface BankClumps {
   asked: readonly number[];
 }
 
-export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unknown): void }, opts: { windFrom: number; windSpeed: number; upDeg: number; keepOff?: KeepOff | null; closed?: number }, bankIn?: BankClumps): HeathKit {
+export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unknown): void }, opts: { windFrom: number; windSpeed: number; upDeg: number; keepOff?: KeepOff | null; closed?: number }, bankIn?: BankClumps, apronIn?: { data: Float32Array; count: number } | null): HeathKit {
   const hf = ctx.heightfield!;
   const q = ctx.query;
   const num = (k: string, d: number) => { const v = Number(q.get(k)); return q.has(k) && Number.isFinite(v) ? v : d; };
@@ -195,6 +222,23 @@ export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unk
     bounds[1] = Math.min(bounds[1], r.north - 1); bounds[3] = Math.max(bounds[3], r.north + 1);
     records.push(r);
   }
+  // ---- the back-beach scrub (?apron=1, field.ts growApron): each record one plant of its species, on the
+  // heightfield's ground, its tint as given (dark grey-green and olive, from his cover's lower right)
+  let apronShrubs = 0, apronTufts = 0;
+  const apronRecords: PlantRecord[] = [];
+  const apronBounds: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
+  if (apronIn) {
+    const Q = apronIn.data;
+    for (let i = 0; i < apronIn.count; i++) {
+      const o = i * APRON_STRIDE;
+      const x = Q[o], z = Q[o + 1], sp = APRON_SPECIES[Q[o + 4]] ?? 'beach-poa';
+      const rec: PlantRecord = { east: x, north: -z, species: sp, width: Q[o + 2], height: Q[o + 3], hue: Q[o + 5], value: Q[o + 6] };
+      if (!sp.startsWith('beach-poa')) { rec.yaw = leeYaw(from, (own(x, z, 1) - 0.5) * 0.9); apronShrubs++; } else apronTufts++;
+      apronBounds[0] = Math.min(apronBounds[0], rec.east - 1); apronBounds[2] = Math.max(apronBounds[2], rec.east + 1);
+      apronBounds[1] = Math.min(apronBounds[1], rec.north - 1); apronBounds[3] = Math.max(apronBounds[3], rec.north + 1);
+      apronRecords.push(rec);
+    }
+  }
   // (the lookout's decks, steps and paths, ../lookout.ts: field.ts keeps its records off them; a split shrub's parts
   // spread past its record's centre, so the parts are kept off again here, the low ones (grass, cushions) to the edge)
   const keepOff = opts.keepOff;
@@ -266,6 +310,8 @@ export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unk
     holdMs = performance.now() - t0;
   });
   ctx.hold(ready);
+  // THE BACK-BEACH SCRUB (?apron=1): its own plants, beside the heath's (mountApron)
+  const apronKit = apronRecords.length ? mountApron(ctx, parent, apronRecords, apronBounds, { windFrom: from, windSpeed: opts.windSpeed, max, triangles: ((t) => (t.length === 2 && t.every(Number.isFinite) ? [t[0], t[1]] : [APRON_TRIS.near.tris, APRON_TRIS.far.tris]) as [number, number])((q.get('apronTris') ?? '').split(',').map(Number)), heightAt: (e, n) => hf.heightAt(e, -n) }) : null;
   // MAX DETAIL (detail.ts): the kit owed until its library is grown and its first selection laid (the reveal holds for
   // that at most 8 s), then its selections, cells and far blocks still to come (the capture draws again until they are in)
   if (max) {
@@ -280,6 +326,7 @@ export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unk
   return {
     plants,
     bank: { plants: bankRecords.length - bankTufts, tufts: bankTufts, clumps: nA, lip: bankLip },
+    apron: { shrubs: apronShrubs, tufts: apronTufts, plants: apronKit?.plants ?? null, stats: () => apronKit?.stats() ?? null },
     bankCheck: () => {
       // (lab: the ground the kit reads at each plant and its probes, as field.ts asks: the steepest rise, and where)
       const H = (e: number, n: number) => feet.heightAt(e, -n) ?? hf.heightAt(e, -n);
@@ -299,8 +346,81 @@ export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unk
       drive.frame(dt, t);
       // (the selection is made for a lens 1.25 wider: the draws keep the plants in the camera's own view)
       plants.cull(camera);
+      apronKit?.frame(dt, t);
     },
     stats: () => ({ records: records.length, shrubs: S.count, split, tufts: T.count, holdMs, ...drive.stats() }),
+  };
+}
+
+/**
+ * THE BACK-BEACH SCRUB's plants (?apron=1): its records (field.ts growApron, laid out in mountKit) grown with the kit
+ * as the heath's are, but as their own plants: APRON_LIBRARY (its own models and far pictures) and its own fixed
+ * budget (APRON_TRIS, every rung), so the clifftop's plants are drawn exactly as with the switch off. The same cuts,
+ * wind and sun as the heath's; held before the reveal as the heath is.
+ */
+function mountApron(ctx: IslandContext, parent: { add(o: unknown): void }, records: PlantRecord[], bounds: [number, number, number, number],
+  o: { windFrom: number; windSpeed: number; max: boolean; triangles: [number, number]; heightAt: (e: number, n: number) => number }): { plants: KitPlants; frame: (dt: number, t: number) => void; stats: () => unknown } {
+  const q = ctx.query;
+  const num = (k: string, d: number) => { const v = Number(q.get(k)); return q.has(k) && Number.isFinite(v) ? v : d; };
+  const sd = ctx.sunDirection;
+  const plants = createPlants({
+    library: APRON_LIBRARY,
+    placement: placeFromRecords(records, APRON_LIBRARY, bounds),
+    heightAt: o.heightAt,
+    bounds,
+    wind: { speed: o.windSpeed, fromDeg: o.windFrom },
+    sun: [sd.x, -sd.z, sd.y],
+    minPx: num('kitPx', o.max ? KIT_MAX.shrubPx : KIT.shrubPx),
+    grazeCut: num('kitGraze', KIT.graze),
+    grassPx: num('kitGrassPx', o.max ? KIT_MAX.grassPx : KIT.grassPx),
+    triangles: o.max ? KIT_MAX.triangles : o.triangles[1],
+    groundShade: q.get('kitShade') !== '0',
+    ground: ctx,
+  });
+  plants.object.name = 'australia back-beach scrub (kit)';
+  parent.add(plants.object);
+  ctx.onDispose(() => plants.dispose());
+  const camera = ctx.camera as PerspectiveCamera;
+  const drive = driver(plants, camera, o.max);
+  let holdMs = 0;
+  const ready = plants.ready.then(async () => {
+    const t0 = performance.now();
+    plants.prime(ctx.renderer as unknown as Parameters<KitPlants['prime']>[0]);
+    camera.updateMatrixWorld();
+    const px = Math.round(window.innerHeight * Math.min(window.devicePixelRatio || 1, o.max ? 4 : 2));
+    for (let i = 0; i < 600; i++) {
+      plants.update(0, 0, camera, px);
+      if (plants.stats().pending === 0) break;
+      await new Promise((r) => setTimeout(r, 0));
+    }
+    plants.forCompile();
+    holdMs = performance.now() - t0;
+  });
+  ctx.hold(ready);
+  if (o.max) {
+    let grown = 0;
+    const done = (): void => { grown = 1; };
+    void ready.then(done, done);
+    ctx.onDispose(ctx.pending(() => 1 - grown + plants.stats().pending));
+  }
+  const sun = new Vector3(), eye = new Vector3();
+  return {
+    plants,
+    frame(dt, t) {
+      if (!sun.equals(ctx.sunDirection)) { sun.copy(ctx.sunDirection); plants.setSun(sun.x, -sun.z, sun.y); }
+      if (!o.max) {
+        // the budget by the camera's distance from the scrub's bounds (east, north)
+        eye.setFromMatrixPosition(camera.matrixWorld);
+        const e = eye.x, n = -eye.z;
+        const d = Math.hypot(Math.max(bounds[0] - e, 0, e - bounds[2]), Math.max(bounds[1] - n, 0, n - bounds[3]));
+        const k = Math.min(1, Math.max(0, (d - APRON_TRIS.near.d) / (APRON_TRIS.far.d - APRON_TRIS.near.d)));
+        const want = Math.round((o.triangles[0] + (o.triangles[1] - o.triangles[0]) * k) / 10_000) * 10_000;
+        if (plants.budget.triangles !== want) { plants.budget.triangles = want; drive.again(); }
+      }
+      drive.frame(dt, t);
+      plants.cull(camera);
+    },
+    stats: () => ({ records: records.length, holdMs, budget: plants.budget.triangles, ...drive.stats(), plants: { ...plants.stats(), bands: undefined } }),
   };
 }
 

@@ -30,7 +30,7 @@ import type { IslandContext } from '../types';
 import { makeUniforms, releaseNoise } from './heath/common';
 import { loadAtlas } from './heath/atlas';
 import { buildCanopy } from './heath/canopy';
-import { KIND, LOBE, PLANT, Records, SLUMP_SITES, TUFT, addShrub, grow, plantColour, siteToWorld, type Clearing, type Lobes, type SlumpSite } from './heath/field';
+import { KIND, LOBE, PLANT, Records, SLUMP_SITES, TUFT, addShrub, grow, growApron, plantColour, siteToWorld, type Clearing, type Lobes, type SlumpSite } from './heath/field';
 import { simpleLobes, sprigLobes } from './heath/lobes';
 import { Cells, Watch, gather } from './heath/stream';
 import { tuftLayer } from './heath/tussock';
@@ -281,6 +281,7 @@ export async function build(ctx: IslandContext): Promise<void> {
 
   // (kit: the kit grows the shrubs, cushions and tussocks; today's lobes keep only the mats)
   let kit: HeathKit | null = null;
+  let apron: ReturnType<typeof growApron> | null = null;
   let heathLobes: Lobes = plants.heath;
   let tuftRecords: Lobes = plants.tufts;
   // (round five, edge: the cliff's bank, its shrub and tussock clumps asked for before now (cliff.ts builds first),
@@ -291,7 +292,10 @@ export async function build(ctx: IslandContext): Promise<void> {
   const bankTaken = { lobes: bankByKit ? store0.bank.count : 0, tufts: bankByKit ? store0.tufts.count : 0 };
   if (kitMode) {
     const up = ctx.def.heights?.meta.up_bearing_deg ?? ctx.def.extent?.upBearingDeg ?? 0;
-    kit = mountKit(ctx, plants, group, { windFrom: WIND_FROM, windSpeed: WIND_SPEED, upDeg: up, keepOff, closed }, bankByKit ? { asked: store0.asked.slice() } : undefined);
+    // (?apron=1, November 19: the back-beach scrub in his cover's lower right, heath/field.ts growApron; off by
+    // default until Jack has picked)
+    apron = ctx.query.get('apron') === '1' ? growApron(plants.ground, ctx.water?.level ?? 0, keepOff, { sun: (({ x, y, z }) => { const n = Math.hypot(x, y, z) || 1; return [x / n, y / n, z / n] as [number, number, number]; })(ctx.sunDirection) }) : null;
+    kit = mountKit(ctx, plants, group, { windFrom: WIND_FROM, windSpeed: WIND_SPEED, upDeg: up, keepOff, closed }, bankByKit ? { asked: store0.asked.slice() } : undefined, apron);
     const H = plants.heath, keep: number[] = [];
     for (let i = 0; i < H.count; i++) if (Math.floor(H.data[i * LOBE + 3] / 8) === KIND.MAT) keep.push(i);
     const data = new Float32Array(keep.length * LOBE);
@@ -518,6 +522,8 @@ export async function build(ctx: IslandContext): Promise<void> {
       },
       /** lab (round five, edge): leave out what draws the brink, live (the names of ?edgeOff=); '' brings all back */
       off: (list: string) => { edgeOff = new Set(list.split(',').filter(Boolean)); refresh(); return [...edgeOff]; },
+      /** ?apron=1: the back-beach scrub's records (shrubs, tussocks) and the main thread's milliseconds growing them */
+      apron: apron ? { shrubs: apron.shrubs, tufts: apron.tufts, shaded: apron.shaded, ms: Math.round(apron.ms), kit: kit ? { shrubs: kit.apron.shrubs, tufts: kit.apron.tufts } : null, plants: () => kit?.apron.stats() ?? null, records: () => Array.from(apron!.data) } : null,
       growMs: Math.round(plants.ms),
       /** main-thread milliseconds of the heath's mount: the field, the canopy's bake, the rest (cells, materials) */
       mountMs: { field: Math.round(t1 - t0), canopy: Math.round(t2 - t1), rest: Math.round(tEnd - t2), cover: Math.round(coverMs) },
