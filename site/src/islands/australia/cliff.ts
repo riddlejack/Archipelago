@@ -40,6 +40,9 @@ import { cliffMaterial, loadTextures, type StainMap, type WallMap } from './clif
 import wallMapMetaUrl from './cliff/wallmap.json?url';
 import wallMapUrl from './cliff/wallmap.webp?url';
 import wallMaskUrl from './cliff/wallmap-mask.png?url';
+import wallMap2MetaUrl from './cliff/wallmap-shape2.json?url';
+import wallMap2Url from './cliff/wallmap-shape2.webp?url';
+import wallMask2Url from './cliff/wallmap-shape2-mask.png?url';
 import { bankBare, bareShare, bareTexture, hisForeground, shoulderOf } from './cliff/bank';
 
 export { stripBounce } from './cliff/bounce';
@@ -280,6 +283,8 @@ export async function build(ctx: IslandContext): Promise<void> {
 async function wallMapTexture(ctx: IslandContext): Promise<WallMap> {
   const src = ctx.query.get('wallmapsrc');
   const at = (name: string, url: string): string => (src ? `${src.replace(/\/$/, '')}/${name}` : url);
+  // (round two) on the reshaped wall with its lowered clifftop, the map cast onto that sheet (wall_map.py --tag shape2)
+  const [metaU, colU, maskU] = WALLSHAPE_HEIGHTS ? [wallMap2MetaUrl, wallMap2Url, wallMask2Url] : [wallMapMetaUrl, wallMapUrl, wallMaskUrl];
   const pixels = async (url: string): Promise<ImageData> => {
     const blob = await (await fetch(url)).blob();
     const bmp = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
@@ -290,9 +295,9 @@ async function wallMapTexture(ctx: IslandContext): Promise<WallMap> {
     return g.getImageData(0, 0, cv.width, cv.height);
   };
   const [meta, col, mk] = await Promise.all([
-    fetch(at('wallmap.json', wallMapMetaUrl)).then((r) => r.json()) as Promise<{ wall: number; colour: { s0: number; ds: number; ns: number; y0: number; dy: number; ny: number }; mask: { ds: number; ns: number; dy: number; ny: number } }>,
-    pixels(at('wallmap.webp', wallMapUrl)),
-    pixels(at('wallmap-mask.png', wallMaskUrl)),
+    fetch(at('wallmap.json', metaU)).then((r) => r.json()) as Promise<{ wall: number; colour: { s0: number; ds: number; ns: number; y0: number; dy: number; ny: number }; mask: { ds: number; ns: number; dy: number; ny: number } }>,
+    pixels(at('wallmap.webp', colU)),
+    pixels(at('wallmap-mask.png', maskU)),
   ]);
   const c = meta.colour;
   const m = meta.mask;

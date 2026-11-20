@@ -1,0 +1,51 @@
+{
+ "$comment": "Written by wall_map.py; do not edit by hand. His cover's colour as wall A's stone (kit.ts, material.ts; ?wallmap=1). wallmap.webp: sRGB-encoded (gamma 2.2) albedo, rows from y0 up, columns from s0 along; wallmap-mask.png: where it is used.",
+ "wall": 0,
+ "colour": {
+  "s0": 363.00000000001864,
+  "ds": 0.1,
+  "ns": 1194,
+  "y0": 0.7000000000000024,
+  "dy": 0.1,
+  "ny": 474
+ },
+ "mask": {
+  "s0": 363.00000000001864,
+  "ds": 0.5012605042016807,
+  "ns": 239,
+  "y0": 0.7000000000000024,
+  "dy": 0.5031914893617022,
+  "ny": 95
+ },
+ "sheet": "lookout-shape2",
+ "sheet_bytes": 1627724,
+ "views": [
+  "cover",
+  "DSC_9121",
+  "DSC_9124"
+ ],
+ "provenance": {
+  "s0": 363.00000000001864,
+  "ds": 0.1,
+  "ns": 1194,
+  "y0": 0.7000000000000024,
+  "dy": 0.1,
+  "ny": 474,
+  "holds_s": [
+   368.70000000001994,
+   458.3000000000403
+  ],
+  "metres_per_pixel_his_4096": [
+   0.0446,
+   0.2702
+  ],
+  "cells_hold": 0.346,
+  "plant_cells": 0.16,
+  "clipped_at_albedo_max": 0.0444,
+  "albedo_max": 1.0,
+  "s_min": 368.0,
+  "light_clamp": 1.4
+ },
+ "prev": "/private/tmp/claude-501/-Users-jackriddle-Documents-ChatGPT-Personal-Website--claude-worktrees-australia-cliff-from-his-photos-6af4c3/b2f443f5-94f1-4a90-98b8-e462aef745e4/scratchpad/keepmaps/q3",
+ "render": "his-spot.png"
+}
