@@ -33,6 +33,7 @@ import { build as buildStacks, colliders as stackColliders, stackKitReady } from
 import { build as buildRubble, colliders as rubbleColliders } from './rubble';
 import { build as buildCliff, collidersFor as cliffCollidersFor, colliders as cliffColliders, rockReady as cliffRockReady } from './cliff';
 import { apronFloor, build as buildHeath, standCover } from './heath';
+import { apronShown } from './heath/kit';
 import { CLOSED_FROM } from './heath/field';
 import { build as buildGull } from './gull';
 import { build as buildLookout, footprint as lookoutFootprint } from './lookout';
@@ -126,6 +127,18 @@ const APRON_FLOOR_AT: [number, number] = [0.04, 0.25];
 const APRON_THATCH = [0.66, 0.57, 0.21];
 const APRON_LITTER = [0.065, 0.065, 0.07];
 const APRON_FLOOR_MIX = 0.95;
+/**
+ * (the plants lane, round two) Where the green's own kit plants are not drawn (heath/kit.ts APRON_FAR, 80 m: his spot
+ * is 87 m off), the floor is all there is of the green, and the tints above, set under the drawn plants, read wrong
+ * alone: under the scrub the litter showed the sky's blue in the shade, (17, 32, 44) against his (21, 26, 28) and
+ * round two's (20, 29, 31) with the scrub drawn; the thatch a little blue, and the tussocks' heads over the edge gone.
+ * There the floor takes APRON_THATCH_FAR and APRON_LITTER_FAR, and its edge is drawn APRON_FAR_GAIN times fuller (the
+ * plants stood over it), by heath/kit.ts apronShown (1 while they are drawn). Lab: ?apronThatchFar=, ?apronLitterFar=
+ * three numbers, ?apronFarGain=.
+ */
+const APRON_THATCH_FAR = [0.7, 0.575, 0.15];
+const APRON_LITTER_FAR = [0.108, 0.0425, 0.008];
+const APRON_FAR_GAIN = 1.6;
 
 /**
  * THE STAND SEEN LOW (round five, builder stand; heath.ts standCover says why). After Wyoming's creek ground (creek.ts,
@@ -211,12 +224,19 @@ function surface(ctx: IslandContext): GroundSpec {
   const aThatch = qn('apronThatch', APRON_THATCH);
   const aLitter = qn('apronLitter', APRON_LITTER);
   const [aMix] = qn('apronFloorMix', [APRON_FLOOR_MIX]);
-  /** the back-beach green's floor (THE GREEN'S FLOOR, above), from the mainland texture's alpha */
+  const aThatchFar = qn('apronThatchFar', APRON_THATCH_FAR);
+  const aLitterFar = qn('apronLitterFar', APRON_LITTER_FAR);
+  const [aFarGain] = qn('apronFarGain', [APRON_FAR_GAIN]);
+  /** the back-beach green's floor (THE GREEN'S FLOOR, above), from the mainland texture's alpha; its far tints where
+   *  the green's plants are not drawn (APRON_THATCH_FAR, above) */
   const apronGround = (g: GroundInputs, albedo: TslNode): TslNode => {
     const a = mainlandAt(g).a;
-    const floor = clamp(a.mul(2), 0, 1);
+    const shown = apronShown(ctx) as unknown as TslNode;
+    const floor = clamp(a.mul(2).mul(mix(float(aFarGain), float(1), shown)), 0, 1);
     const litterK = clamp(a.mul(2).sub(1), 0, 1);
-    const tint = mix(vec3(aThatch[0], aThatch[1], aThatch[2]), vec3(aLitter[0], aLitter[1], aLitter[2]), litterK);
+    const thatch = mix(vec3(aThatchFar[0], aThatchFar[1], aThatchFar[2]), vec3(aThatch[0], aThatch[1], aThatch[2]), shown);
+    const litterT = mix(vec3(aLitterFar[0], aLitterFar[1], aLitterFar[2]), vec3(aLitter[0], aLitter[1], aLitter[2]), shown);
+    const tint = mix(thatch, litterT, litterK);
     return mix(albedo, albedo.mul(tint), floor.mul(aMix));
   };
   /** the closed heath's floor (THE FLOOR UNDER THE CLOSED HEATH, above): the soil, the grass's thatch, the shrubs' litter */

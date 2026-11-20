@@ -13,6 +13,7 @@
 // plant (place.ts placeFromRecords: nearest in reach, then nearest in height); the yaw is downwind (leeYaw) with a
 // little of its own.
 import { Vector3, type PerspectiveCamera, type Camera } from 'three/webgpu';
+import { uniform } from 'three/tsl';
 import { createPlants, leeYaw, placeFromRecords, warmLibrary, type LibrarySpec, type PlantRecord, type Plants as KitPlants } from '../../kit/plants';
 import type { IslandContext } from '../../types';
 import { APRON_SPECIES, APRON_STRIDE, CLOSED_FROM, KIND, PLANT, TUFT, ramp, type KeepOff, type Plants } from './field';
@@ -376,6 +377,16 @@ export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unk
   };
 }
 
+/** (?apron=1, the plants lane round two) 1 while the green's own kit plants are drawn, 0 while APRON_FAR leaves them
+ *  out: the green's floor (def.ts THE GREEN'S FLOOR) takes its far tints by it, so the floor stands for the plants
+ *  where they are gone. One per island context, made on first ask (the ground's shader or the green's mount). */
+const apronShownU = new WeakMap<IslandContext, ReturnType<typeof uniform>>();
+export function apronShown(ctx: IslandContext): ReturnType<typeof uniform> {
+  let u = apronShownU.get(ctx);
+  if (!u) apronShownU.set(ctx, (u = uniform(1)));
+  return u;
+}
+
 /**
  * THE BACK-BEACH SCRUB's plants (?apron=1): its records (field.ts growApron, laid out in mountKit) grown with the kit
  * as the heath's are, but as their own plants: APRON_LIBRARY (its own models and far pictures) and its own fixed
@@ -433,6 +444,8 @@ function mountApron(ctx: IslandContext, parent: { add(o: unknown): void }, recor
   const sun = new Vector3(), eye = new Vector3();
   const farOff = o.max ? 0 : num('apronFar', APRON_FAR);
   let shown = true, hidden = 0;
+  const shownU = apronShown(ctx);
+  shownU.value = 1;
   return {
     plants,
     frame(dt, t) {
@@ -445,7 +458,7 @@ function mountApron(ctx: IslandContext, parent: { add(o: unknown): void }, recor
         // (APRON_FAR: beyond it not drawn, the floor carrying the green)
         if (farOff > 0) {
           const show = shown ? d <= farOff + 3 : d < farOff - 3;
-          if (show !== shown) { shown = show; plants.object.visible = show; if (show) drive.again(); else hidden++; }
+          if (show !== shown) { shown = show; plants.object.visible = show; shownU.value = show ? 1 : 0; if (show) drive.again(); else hidden++; }
           if (!shown) return;
         }
         const k = Math.min(1, Math.max(0, (d - APRON_TRIS.near.d) / (APRON_TRIS.far.d - APRON_TRIS.near.d)));
