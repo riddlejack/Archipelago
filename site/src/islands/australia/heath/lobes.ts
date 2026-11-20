@@ -47,7 +47,7 @@ import {
 } from 'three/tsl';
 import { CLUSTER_M, COLS, SPRIG_M, TILE, tileOf, type HeathAtlas } from './atlas';
 import { farShare, heathMaterial, nearShare, throughLeaves, noiseTexture, placeHash, plantHash, unpackColour, windPush, yawKind, yawed, type HeathUniforms, type N } from './common';
-import { KIND, LOBE, PALETTE } from './field';
+import { KIND, LOBE, PALETTE, SKIN_FAR, SKIN_YAW } from './field';
 
 /** The sprig cards' albedo against the clusters' (see cardMaterial). */
 export const SPRIG_GAIN = 1.5;
@@ -243,6 +243,12 @@ function layer(parts: [BufferGeometry, MeshStandardNodeMaterial, string, boolean
   return L;
 }
 
+/** A closed mass's lobe (field.ts SKIN_YAW): its near colour, tinted to its far one from 80 to 220 m (SKIN_FAR); 1 else. */
+function skinTint(w: N, dCam: N): N {
+  const { yaw } = yawKind(w);
+  return mix(vec3(1), vec3(SKIN_FAR[0], SKIN_FAR[1], SKIN_FAR[2]), step(SKIN_YAW, yaw).mul(smoothstep(80, 220, dCam)));
+}
+
 /** The core: a lumpy ellipsoid shaded as one mass. */
 function coreMaterial(U: HeathUniforms, canopy: boolean, name: string, lit?: (p: N) => N): MeshStandardNodeMaterial {
   const m = heathMaterial({ roughness: 0.9 });
@@ -253,8 +259,10 @@ function coreMaterial(U: HeathUniforms, canopy: boolean, name: string, lit?: (p:
   const toSprigs: N = nearShare(U, dCam);
   const toCanopy: N = canopy ? farShare(U, dCam) : float(0);
   // a dead shrub is twigs: its body is a small dark knot
-  const { kind } = yawKind(iA.w);
+  const { yaw: yawW, kind } = yawKind(iA.w);
   const dead: N = step(abs(kind.sub(KIND.DEAD)), float(0.5));
+  // a lobe of a closed mass (field.ts SKIN_YAW): no dark underside of its own
+  const skin: N = step(SKIN_YAW, yawW).toVarying('vHeathCoreSkin');
   const shape: N = lumpy(dir, seed).mul(mix(0.76, 0.96, toSprigs)).mul(mix(1, 0.4, dead));
   const local: N = dir.mul(radii).mul(shape);
   const up: N = clamp(dir.y.mul(0.5).add(0.5), 0, 1);
@@ -267,7 +275,7 @@ function coreMaterial(U: HeathUniforms, canopy: boolean, name: string, lit?: (p:
   m.positionNode = mix(p, iA.xyz, max(step(plantHash(iB.x), toCanopy), step(0.5, eyeIn)));
   const nW: N = yawed(normalize(dir.div(radii)), c, s).toVarying('vHeathCoreN');
   const nearV: N = toSprigs.toVarying('vHeathCoreNear');
-  const colour: N = unpackColour(iB.w).toVarying('vHeathCoreColour');
+  const colour: N = unpackColour(iB.w).mul(skinTint(iA.w, dCam)).toVarying('vHeathCoreColour');
   const upV: N = up.toVarying('vHeathCoreUp');
   const noise = noiseTexture();
   const wp: N = positionWorld;
@@ -291,7 +299,7 @@ function coreMaterial(U: HeathUniforms, canopy: boolean, name: string, lit?: (p:
   // as the clusters leave (77 to 99 m) the core takes up their share of the light, so the dolly holds its brightness
   const lift: N = canopy ? mix(float(1), float(1.3), farShare(U, dCam, CLUSTER_FAR)) : float(1);
   m.colorNode = colour.mul(mix(0.5, 1.2, leafy)).mul(lift).mul(inside).mul(speck).mul(mix(vec3(1), vec3(1.1, 1.1, 1.04), tops));
-  m.aoNode = mix(0.25, 1, smoothstep(0.1, 0.9, upV)).mul(mix(0.7, 1, leafy)).mul(inside);
+  m.aoNode = mix(mix(0.25, 1, smoothstep(0.1, 0.9, upV)), float(0.8), skin).mul(mix(0.7, 1, leafy)).mul(inside);
   if (lit) (m as unknown as { receivedShadowNode: unknown }).receivedShadowNode = () => lit(positionWorld);
   if (lit) (m as unknown as { emissiveNode: unknown }).emissiveNode = throughLeaves(U, m.colorNode, nW, lit(positionWorld));
   return m;
@@ -369,7 +377,7 @@ function cardMaterial(U: HeathUniforms, atlas: HeathAtlas, cluster: boolean, can
   const nEV: N = nE.toVarying(cluster ? 'vHeathClusterNE' : 'vHeathSprigNE');
   const faceV: N = cross(right, up).toVarying(cluster ? 'vHeathClusterF' : 'vHeathSprigF');
   const deadRgb = PALETTE[KIND.DEAD].base.map((v) => Math.pow(v / 255, 2.2));
-  const colour: N = mix(unpackColour(iB.w), vec3(deadRgb[0], deadRgb[1], deadRgb[2]), deadCard).toVarying(cluster ? 'vHeathClusterColour' : 'vHeathSprigColour');
+  const colour: N = mix(unpackColour(iB.w).mul(skinTint(iA.w, dCam)), vec3(deadRgb[0], deadRgb[1], deadRgb[2]), deadCard).toVarying(cluster ? 'vHeathClusterColour' : 'vHeathSprigColour');
   // the inside of the shell is darker than its outside, and the underside darker than the top
   const openV: N = clamp(dir.y.mul(0.6).add(0.42), 0, 1).mul(float(1).sub(A.w.mul(1.8))).toVarying(cluster ? 'vHeathClusterOpen' : 'vHeathSprigOpen');
   const t: N = texture(atlas.leaves, uv);

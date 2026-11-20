@@ -27,6 +27,18 @@ export const KIND = {
   DEAD: 8,
 } as const;
 export type Kind = (typeof KIND)[keyof typeof KIND];
+/**
+ * A record's yaw is 0 to 2 pi; one from SKIN_YAW to 8 (the same angles again, cos and sin wrap) marks a lobe of a
+ * closed mass (the alcove's thicket, sheet.ts): its core is not darkened under its own dome (lobes.ts), so the mass
+ * reads as one skin, not a heap of pillows.
+ */
+export const SKIN_YAW = 6.4;
+/**
+ * Such a lobe's record carries its colour close up (green, as his thicket is from the beach); from 80 to 220 m off it
+ * takes SKIN_FAR times that, the fit to his cover from his spot (sheet.ts THICKET_RGB (80, 58, 4) over THICKET_RGB_NEAR
+ * (57, 70, 40) in linear light): one albedo could not be both (round one's read brown at foot and P4).
+ */
+export const SKIN_FAR: [number, number, number] = [2.11, 0.661, 0.0063];
 
 /** A lobe record: cx, cy, cz (world metres, the ellipsoid's centre), yaw + 8 * kind (yaw in radians, 0..2 pi: the
  *  axis of `ra`), ra, rb (horizontal radii along and across the yaw), rv (vertical radius), colour (sRGB 0..255 packed

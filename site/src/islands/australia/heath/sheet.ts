@@ -17,7 +17,7 @@
 // clumps sparse) that left its lower metres bare above the cap: a rust band where his heath runs down to the edge.
 // With the sheet the rule is the cap itself: a clump is left out only within CAP_KEEP metres above the cap's top.
 import type { KeepOff, Records } from './field';
-import { KIND, packColour, vnoise } from './field';
+import { KIND, SKIN_YAW, packColour, vnoise } from './field';
 
 interface Table {
   alcove: { y: [number, number, number]; stations: [number, number, number, number, number, number, number, number, number[], number[]][] };
@@ -45,17 +45,18 @@ export const THICKET_DEPTH: [number, number, number] = [1.0, 4.2, 1.3];
 export const THICKET_FOOT: [number, number][] = [[359, 0.8], [366, 0.4], [372, 1.2], [376, 2.2], [380, 2.6], [388, 2.8], [393, 2.2], [396, 0.6], [400, 0.2], [411, 0.2]];
 /** The lobes' radii (metres), smallest and largest: a few big crowns, smaller ones between; and how close two lobes'
  *  centres may come, as a share of their radii's sum (well under 1: they overlap and merge, one mass, not rows). */
-export const THICKET_R: [number, number] = [1.0, 2.4];
+export const THICKET_R: [number, number] = [1.2, 2.8];
 export const THICKET_GAP = 0.36;
-/** The thicket's albedo (sRGB), in the cliff's shade and in the sun. Round one used one albedo for both: in the
- *  shade the light is the sky's and the haze is blue, so an albedo that reads his dark neutral green there is olive
- *  and reads brown where the sun reaches it (foot, P4). Each lobe is now tested against the sun (heath.ts, as the
- *  green's plants are) and takes the one for its light. In the shade at his spot (frame x 3000 to 3450, y 1550 to
- *  1800, his mean 17, 23, 23): (62, 62, 16) read (12, 30, 34), the per-channel fit (76, 58, 8) read (15, 25, 30); the
- *  haze sets the blue's floor there (an albedo's blue of 8 or 26 both read about 30). In the sun: the slump's green.
+/** The thicket's albedo (sRGB): far off and close up. The thicket stands in the cliff's shade, where the light is the
+ *  sky's and the haze is blue, so the albedo that reads his dark neutral green from his spot (frame x 3000 to 3450,
+ *  y 1550 to 1800, his mean 17, 23, 23) is olive, and close up (foot, P4) it read brown. Each record carries the near
+ *  one (green, as his thicket is from the beach); the lobe material tints it to the far one from 80 to 220 m off
+ *  (field.ts SKIN_FAR, lobes.ts skinTint). Far fits at his spot: (62, 62, 16) read (12, 30, 34), (76, 58, 8) read (15,
+ *  25, 30), (80, 58, 4) reads (15, 23, 28); the haze sets the blue's floor there (an albedo's blue of 8 or 26 both read
+ *  about 30). (A per-lobe sun test, as the green's plants have, found every lobe in shade: it is not needed.)
  *  And how far a lobe wanders, and how much a crown (a few lobes together) shares. */
 export const THICKET_RGB: [number, number, number] = [80, 58, 4];
-export const THICKET_RGB_SUN: [number, number, number] = [57, 70, 40];
+export const THICKET_RGB_NEAR: [number, number, number] = [57, 70, 40];
 export const THICKET_VARY = 0.06;
 export const THICKET_CROWN_VARY = 0.14;
 
@@ -140,10 +141,10 @@ export class Sheet {
    * flattened dome: from his spot they read as rows of pillows. Here they are thrown at random over the mass (most near
    * its surface), the larger first, each kept only where no lobe already stands within THICKET_GAP of their radii's
    * sum, so they overlap and merge at uneven spacing, a few big crowns among smaller ones; rounder (vertical radius
-   * near the horizontal), and a crown's lobes share a tone. `shade` (heath.ts: the lobe's top marched toward the sun
-   * over the ground) picks the albedo for the lobe's light. Returns the lobes pushed.
+   * near the horizontal), and a crown's lobes share a tone, THICKET_RGB_NEAR's (the material tints it far off).
+   * Returns the lobes pushed.
    */
-  thicket(out: Records, rand: () => number, keepOff: KeepOff | null, shade?: (x: number, y: number, z: number) => boolean): number {
+  thicket(out: Records, rand: () => number, keepOff: KeepOff | null): number {
     const s0 = THICKET_TOP[0][0], s1 = THICKET_TOP[THICKET_TOP.length - 1][0];
     const [R0, R1] = THICKET_R;
     const before = out.count;
@@ -208,9 +209,9 @@ export class Sheet {
       if (l) l.push(q); else grid.set(g, [q]);
       // the tone: the crown's (a slow noise over the mass), the lobe's own, a little darker low down
       const v = 1 + (vnoise(c.s / 3.5, y / 3, 20261123) * 2 - 1) * THICKET_CROWN_VARY + (rand() * 2 - 1) * THICKET_VARY - 0.1 * (1 - t);
-      const rgb = shade && !shade(px, y + 0.6 * rv, pz) ? THICKET_RGB_SUN : THICKET_RGB;
+      const rgb = THICKET_RGB_NEAR;
       const ra = c.r * (0.95 + 0.15 * rand());
-      out.push(px, y, pz, rand() * 6.283 + 8 * KIND.SLUMP, ra * 1.06, ra * 0.94, rv, packColour(rgb[0] * v, rgb[1] * v, rgb[2] * v));
+      out.push(px, y, pz, SKIN_YAW + 0.05 + rand() * 1.5 + 8 * KIND.SLUMP, ra * 1.06, ra * 0.94, rv, packColour(rgb[0] * v, rgb[1] * v, rgb[2] * v));
     }
     return out.count - before;
   }
