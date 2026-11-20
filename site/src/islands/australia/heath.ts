@@ -30,7 +30,7 @@ import type { IslandContext } from '../types';
 import { makeUniforms, releaseNoise } from './heath/common';
 import { loadAtlas } from './heath/atlas';
 import { buildCanopy } from './heath/canopy';
-import { APRON_STRIDE, KIND, LOBE, PLANT, Records, SLUMP_SITES, TUFT, addShrub, grow, growApron, plantColour, siteToWorld, type Clearing, type Lobes, type SlumpSite } from './heath/field';
+import { APRON_SHADE, APRON_STRIDE, KIND, hash2, LOBE, PLANT, Records, SLUMP_SITES, TUFT, addShrub, grow, growApron, plantColour, siteToWorld, type Clearing, type Lobes, type SlumpSite } from './heath/field';
 import { simpleLobes, sprigLobes } from './heath/lobes';
 import { Cells, Watch, gather } from './heath/stream';
 import { tuftLayer } from './heath/tussock';
@@ -96,6 +96,28 @@ function floorOf(hf: NonNullable<IslandContext["heightfield"]>, data: Float32Arr
   const litter = new Float32Array(cover.length);
   for (let k = 0; k < cover.length; k++) litter[k] = cover[k] > 1e-4 ? Math.min(1, d[k] / cover[k]) : 0;
   return { cover, litter };
+}
+
+/**
+ * THE GREEN'S DRAWN SHARE (?apron=1, a lab knob from round two's cost). The floor is rastered from every plant grown
+ * (apronFloor, above); the kit can be handed only a share of the tussocks inside, by a hash of each one's place, and all
+ * the shrubs and the edge's spill. Benched at his spot (November 20, quiet rounds): half the tussocks cost the same as
+ * all of them (+0.7 ms serial, +0.5 pipelined over the switch off), and close up the sward thins, so all are drawn.
+ * Lab: ?apronDrawn=0..1.
+ */
+export const APRON_DRAWN = 1;
+function drawnShare(a: { data: Float32Array; count: number }, share: number): { data: Float32Array; count: number } {
+  if (share >= 1) return a;
+  const out = new Float32Array(a.data.length);
+  let n = 0;
+  for (let k = 0; k < a.count; k++) {
+    const o = k * APRON_STRIDE;
+    const tuft = a.data[o + 4] % APRON_SHADE === 0, spill = a.data[o + 7] < 0;
+    if (tuft && !spill && hash2(Math.round(a.data[o] * 8), Math.round(a.data[o + 1] * 8), 1931) > share) continue;
+    out.set(a.data.subarray(o, o + APRON_STRIDE), n * APRON_STRIDE);
+    n++;
+  }
+  return { data: out.subarray(0, n * APRON_STRIDE), count: n };
 }
 
 /** plants as [x, z, crown radius, height] runs of four; the blur's box half-width, metres (two passes) */
@@ -324,7 +346,7 @@ export async function build(ctx: IslandContext): Promise<void> {
     // (?apron=1, November 19: the back-beach scrub in his cover's lower right, heath/field.ts growApron; off by
     // default until Jack has picked)
     apron = ctx.query.get('apron') === '1' ? growApron(plants.ground, ctx.water?.level ?? 0, keepOff, { keep: ctx.query.has('apronKeep') ? Number(ctx.query.get('apronKeep')) : undefined, sun: (({ x, y, z }) => { const n = Math.hypot(x, y, z) || 1; return [x / n, y / n, z / n] as [number, number, number]; })(ctx.sunDirection) }) : null;
-    kit = mountKit(ctx, plants, group, { windFrom: WIND_FROM, windSpeed: WIND_SPEED, upDeg: up, keepOff, closed }, bankByKit ? { asked: store0.asked.slice() } : undefined, apron);
+    kit = mountKit(ctx, plants, group, { windFrom: WIND_FROM, windSpeed: WIND_SPEED, upDeg: up, keepOff, closed }, bankByKit ? { asked: store0.asked.slice() } : undefined, apron && drawnShare(apron, ctx.query.has('apronDrawn') ? Math.min(1, Math.max(0, Number(ctx.query.get('apronDrawn')) || 0)) : APRON_DRAWN));
     if (apron) apronFloors.set(ctx, floorOf(ctx.heightfield!, apron.data, apron.count, APRON_STRIDE));
     const H = plants.heath, keep: number[] = [];
     for (let i = 0; i < H.count; i++) if (Math.floor(H.data[i * LOBE + 3] / 8) === KIND.MAT) keep.push(i);

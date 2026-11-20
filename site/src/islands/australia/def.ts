@@ -118,7 +118,8 @@ function qnum(ctx: IslandContext, k: string, d: number[]): number[] {
  * litter, APRON_FLOOR_MIX of the way, the sand's own grain kept. The tints are the measured colours over the sand's
  * as drawn at his spot, in linear light: his lit sward (174, 148, 80) over the lit sand there (210, 191, 164); his
  * shaded scrub (21, 26, 28) over the shaded sand (95, 104, 109), taken a little lighter, as the scrub's own crowns
- * close most of it. Lab: ?apronFloor=0 leaves it out, ?apronThatch= and ?apronLitter= three numbers,
+ * close most of it. (With ?apronDrawn=0.5, heath.ts, more floor shows: thatch 0.61, 0.53, 0.19 and litter 0.075, 0.065,
+ * 0.062 hold round two's sward there.) Lab: ?apronFloor=0 leaves it out, ?apronThatch= and ?apronLitter= three numbers,
  * ?apronFloorAt=a,b, ?apronFloorMix=.
  */
 const APRON_FLOOR_AT: [number, number] = [0.04, 0.25];
