@@ -161,6 +161,22 @@ export const CARRITX: Species = {
   sources: { blade: TARGETS.carritx.from, dry: '004@1242 the skirt\'s dead blades: straw' },
 };
 
+/** (?flora=1, the Mallorca ground lane, November 19: maquis-kit.ts FLORA) Carritx as his phone footage shows it where
+ *  the tussocks are the ground's own plant, on the knoll and summit by his tripod (357F, 1658, 4CA, A6F1): a dense
+ *  fountain, near solid at 3 m, of fine arching blades in a grey-green (his lit blades 104,115,91) with straw-gold outer
+ *  leaves and tips (186,168,113), a third to a half of them dead. Twice CARRITX's blades at half their width, so a
+ *  tussock is a mass of fine blades close by and, thinned in the middle distance, keeps strands rather than straps
+ *  (the kit widens a thinned blade by its count's square root to the 1.8: at CARRITX's 4-7 mm a tussock 30 m from the
+ *  orbit drew as a green agave). Blade albedos before the island's grade (maquis-kit.ts GRADE, which cuts blue a fifth). */
+export const CARRITX_TUSSOCK: Species = {
+  ...CARRITX,
+  name: 'carritx-tussock',
+  tuft: { ...CARRITX.tuft!, blades: { perWidth: 1200, least: 800, most: 1500, width: [0.0011, 0.0018] } },
+  sizes: { ...CARRITX.sizes, dead: [[0.35, 0.25, 0.38], [1, 0.38, 0.55]] },
+  colours: { ...CARRITX.colours, blade: [[50, 60, 50], [122, 136, 112]], dry: [[128, 120, 84], [196, 182, 130]] },
+  sources: { blade: 'his 357F and 1658 tussocks: lit blades #68735b, straw tips #baa871 (REFERENCE-A, PLANTS.md section 2), before the cape grade', dry: 'the same frames\' straw-gold outer leaves' },
+};
+
 /** The spiny cushions of the crevices and the crest edge: Launaea cervicornis (socarrell), Astragalus balearicus
  *  (eixorba-rates negre), Teucrium (eixorba-rates blanc). One species for the three: a tight hemispherical cushion
  *  0.05-0.3 m tall and 0.2-0.8 m across of zigzag spiny twigs, small grey to grey-green leaves pressed among them. */

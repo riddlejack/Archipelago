@@ -23,7 +23,7 @@ import * as THREE from 'three/webgpu';
 import { createPlants, leeYaw, placeFromRecords, warmLibrary, type LibrarySpec, type PlantRecord, type Plants, type Species } from '../../kit/plants';
 import type { IslandContext } from '../../types';
 import { maxDetail } from '../../detail';
-import { CAPE_SHARE, LENTISK_MOUND, MAQUIS_LIBRARY } from './maquis';
+import { CAPE_SHARE, CARRITX_TUSSOCK, LENTISK_MOUND, MAQUIS_LIBRARY } from './maquis';
 
 const _q = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
 const num = (k: string, d: number) => { const v = Number(_q.get(k)); return _q.has(k) && Number.isFinite(v) ? v : d; };
@@ -63,6 +63,26 @@ const MOUND_OVER = num('moundOver', 0.36);
 const RIM_PER_M = num('rim', 0.6);
 
 /**
+ * ?flora=1 (the Mallorca ground lane, November 19; docs/photography-run/islands/mallorca-ground-2026-11-19/FLORA.md).
+ * Where the survey sees nothing standing (a crown's height is the packing's 0.9 of its radius: `measured` false), the
+ * pipeline's dark patch grew one to three lentisks up to 2 m tall, most of them mounds: 73% of the cape's shrub heights
+ * were invented so, and his phone footage shows what low dark patches on that ground are: groups of carritx tussocks
+ * (fountains 0.5 to 1 m tall and 0.6 to 1.5 m across, straw at the tips) with bare stone between them. Under the switch
+ * such a crown (cape-trees.ts marks it `tussock`) grows that group over the same patch in place of its core; its rim is
+ * as before. Crowns the survey measured keep their lentisks. Without the switch nothing here changes.
+ */
+export const FLORA = _q.get('flora') === '1';
+/** a tussock group spreads over this share of the crown's radius (lab: ?tussockSpread) */
+const TUSSOCK_SPREAD = num('tussockSpread', 1.8);
+/** and the tussocks' discs fill this share of that circle (lab: ?tussockFill) */
+const TUSSOCK_FILL = num('tussockFill', 0.7);
+/** none closer to another than this share of their two radii (lab: ?tussockGap): under 1 they lean into each other in
+ *  twos and threes, as his do, and leave more of the ground open between the clusters */
+const TUSSOCK_GAP = num('tussockGap', 0.6);
+/** the share of a tussock group's rim cushions and Helichrysum left out (lab: ?tussockRim) */
+const TUSSOCK_RIM_DROP = num('tussockRim', 0.5);
+
+/**
  * The island's grade on the six species' leaves (sRGB factors on red, green, blue; lab: ?maquisGrade=r,g,b). The
  * colours of maquis.ts were fitted to lone crowns on the study page; on the cape, under the island's sky and seen
  * thinned to their lit shell from 100 m, they came out lighter and bluer than his frames (100 m: mean 52,60,53, b/g
@@ -80,7 +100,9 @@ const graded = (sp: Species): Species => ({
  *  them, 1.5 to 4.8 m: the clumps the survey measures as tall as their radius) */
 export const CAPE_MAQUIS_LIBRARY: LibrarySpec = {
   ...MAQUIS_LIBRARY,
-  entries: [...MAQUIS_LIBRARY.entries, { species: LENTISK_MOUND, count: num('mounds', 7) }].map((e) => ({ ...e, species: graded(e.species) })),
+  entries: [...MAQUIS_LIBRARY.entries, { species: LENTISK_MOUND, count: num('mounds', 7) },
+    // (?flora=1: the tussock groups' carritx, FLORA above)
+    ...(FLORA ? [{ species: CARRITX_TUSSOCK, count: 8, role: 'tuft' as const }] : [])].map((e) => ({ ...e, species: graded(e.species) })),
 };
 
 /** Whether the survey measured this crown's height (else it is the packing's 0.45 of its width) */
@@ -107,7 +129,8 @@ const CORE: { name: string; cover: number; width: number }[] = [
 const RIM = ['carritx', 'spiny-cushion', 'helichrysum'].map((name) => ({ name, share: CAPE_SHARE[name] * (name === 'helichrysum' ? num('helichrysum', 0.3) : 1) }));
 const RIM_SUM = RIM.reduce((a, s) => a + s.share, 0);
 
-export interface MaquisCrown { x: number; z: number; r: number; h: number; rgb: [number, number, number]; scrub: boolean }
+/** (?flora=1) tussock: grown as a group of carritx tussocks in place of its woody core (FLORA, above) */
+export interface MaquisCrown { x: number; z: number; r: number; h: number; rgb: [number, number, number]; scrub: boolean; tussock?: boolean }
 
 /**
  * The records for the kit from the shrub crowns (world metres; the kit's (east, north) is (x, -z)).
@@ -134,7 +157,8 @@ export function maquisRecords(crowns: MaquisCrown[], windFromKit: number): { rec
     const L = 0.2126 * c.rgb[0] + 0.7152 * c.rgb[1] + 0.0722 * c.rgb[2];
     // value: -1 darker .. 1 lighter; hue: -1 greyer .. 1 greener
     const val = clamp((L - L0) / 30, -0.7, 0.7), hue = clamp((green(c) - G0) * 8, -0.7, 0.7);
-    if (!c.scrub) {
+    if (c.tussock) tussockGroup(c, windFromKit, val, hue, add);
+    else if (!c.scrub) {
       // the leading species: by the cover table, darker crowns more lentisk, paler and bluer ones more joint pine; a
       // clump over 4 m across is lentisk whatever its tone (the bulk of the large dark clumps; the small woody species
       // stop at 1.8 m and would leave it a ring of sprigs)
@@ -197,11 +221,44 @@ export function maquisRecords(crowns: MaquisCrown[], windFromKit: number): { rec
       const u = own(e, nn, 2) * RIM_SUM;
       let acc = 0, sp = RIM[0];
       for (const s of RIM) { acc += s.share; if (u < acc) { sp = s; break; } }
+      // (?flora=1: round a tussock group the rim keeps half its cushions and Helichrysum and none of its carritx, the
+      // group being carritx: the near cushions were two thirds of the orbit's nearest plants' blades, thinning the
+      // tussocks under the budget)
+      if (c.tussock && (sp.name === 'carritx' || own(e, nn, 77) < TUSSOCK_RIM_DROP)) continue;
       const wk = sp.name === 'carritx' ? 0.7 + 0.6 * own(e, nn, 9) : sp.name === 'spiny-cushion' ? 0.25 + 0.55 * own(e, nn, 9) : 0.3 + 0.5 * own(e, nn, 9);
       add({ east: e, north: nn, species: sp.name, width: wk, yaw: leeYaw(windFromKit, (own(e, nn, 1) - 0.5) * 2), hue: clamp(hue * 0.5 + (own(e, nn, 11) - 0.5) * 0.6, -1, 1), value: clamp(val * 0.5 + (own(e, nn, 12) - 0.5) * 0.6, -1, 1) });
     }
   }
   return { records, bySpecies };
+}
+
+/**
+ * (?flora=1) A crown with no measured height as a group of carritx tussocks (his 357F, 1658 and 4CA frames: fountains
+ * 0.6 to 1.5 m across, most near a metre, standing apart with stone between them or touching in twos and threes).
+ * Thrown as darts over a circle TUSSOCK_SPREAD of the crown's radius until their discs cover TUSSOCK_FILL of it, none
+ * closer to another than TUSSOCK_GAP of their two radii, so they stand in clusters with the ground between; the patch's tone from above taken
+ * a third as strongly as the clumps take it (a tussock is straw and green whatever the patch's darkness).
+ */
+function tussockGroup(c: MaquisCrown, windFromKit: number, val: number, hue: number, add: (r: PlantRecord) => void): void {
+  const { x, z } = c;
+  const Rg = c.r * TUSSOCK_SPREAD;
+  const want = TUSSOCK_FILL * Math.PI * Rg * Rg;
+  const placed: [number, number, number][] = [];
+  let got = 0;
+  for (let k = 0; k < 400 && got < want; k++) {
+    // width: 0.6 to 1.5 m, most near the small end (the library's 0.7 to 1.3, scaled 0.84 to 1.18 by the kit)
+    const w = 0.6 + 0.9 * own(x, z, 200 + k) ** 1.6;
+    const rr = Math.max(0, Rg - w * 0.35) * Math.sqrt(own(x, z, 600 + k));
+    const a = own(x, z, 1000 + k) * 6.283;
+    const e = x + Math.cos(a) * rr, nn = -z + Math.sin(a) * rr;
+    if (placed.some(([pe, pn, pw]) => (pe - e) ** 2 + (pn - nn) ** 2 < (TUSSOCK_GAP * 0.5 * (pw + w)) ** 2)) continue;
+    placed.push([e, nn, w]);
+    got += Math.PI * (w / 2) ** 2;
+    add({
+      east: e, north: nn, species: CARRITX_TUSSOCK.name, width: w, yaw: leeYaw(windFromKit, (own(e, nn, 1) - 0.5) * 2),
+      hue: clamp(hue * 0.33 + (own(e, nn, 11) - 0.5) * 0.6, -1, 1), value: clamp(val * 0.33 + (own(e, nn, 12) - 0.5) * 0.6, -1, 1),
+    });
+  }
 }
 
 export interface MaquisKit {
