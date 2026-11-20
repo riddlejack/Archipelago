@@ -363,7 +363,8 @@ def cam_ray(cam, u, v):
 
 
 def cam_project(cam, P):
-    d = np.asarray(P, float) - EYE
+    # (a camera of another view carries its own eye, wall_map.py's views; the cover's is his, EYE)
+    d = np.asarray(P, float) - cam.get("eye", EYE)
     x, y, z = d @ cam["right"], d @ cam["up"], d @ cam["fwd"]
     xn, yn = x / z, y / z
     r2 = xn * xn + yn * yn
@@ -1395,7 +1396,7 @@ def sheet_depth(w, cam, shape, s0, s1):
     live = (ya.ravel() >= np.interp(sa.ravel(), np.arange(len(O)), st[:, 4])) & (ya.ravel() <= np.interp(sa.ravel(), np.arange(len(O)), st[:, 5]))
     P = P[live]
     u, v = cam_project(cam, P)
-    d = np.linalg.norm(P - EYE, axis=1)
+    d = np.linalg.norm(P - cam.get("eye", EYE), axis=1)
     iu, iv = np.round(u / 2).astype(int), np.round(v / 2).astype(int)
     ok = (iu >= 0) & (iu < Wh) & (iv >= 0) & (iv < Hh)
     np.minimum.at(zb, (iv[ok], iu[ok]), d[ok].astype(np.float32))

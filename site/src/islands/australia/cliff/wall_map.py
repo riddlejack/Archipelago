@@ -20,8 +20,22 @@ from the stone round them, three times wider along the wall than up it (the beds
 ever stone's; past the ends of what holds, the
 last 15 m's rows carry on and the mask feathers out over FEATHER metres into today's colour.
 
-  pipeline/.venv/bin/python site/src/islands/australia/cliff/wall_map.py --work <dir> [--render frame.png --prev
-      grey:0.5|<folder with the wallmap.webp and .json the frame was made with>] [--write]
+  pipeline/.venv/bin/python site/src/islands/australia/cliff/wall_map.py --work <dir> [--views views.json]
+      [--render frame.png --prev grey:0.5|<folder with the wallmap.webp and .json the frame was made with>] [--write]
+
+--views: the photographs cast onto the wall, a JSON list (default: his cover alone, the solved camera). Each view:
+  {"name": "...", "image": "<path>", "camera": "cover" | "<camera.json>" | {...},
+   "colour": {"matrix": [[3 x 3]], "offset": [3]}   (optional: the image's linear colour onto the cover's edit,
+                                                   c' = M c + offset; default none: the image is already the edit),
+   "foot": [[u, v], ...]                          (optional: his traced foot line in the camera's pixels),
+   "weight": 1.0}                                 (optional: a view's say where several hold)
+  A camera, inline or a file: {"eye": [x, y, z], "fwd": [3], "right": [3], "up": [3] (unit vectors), "f", "cx",
+  "cy", "k1", "width", "height"}, all in the lookout cut's world (make_face.py camera's frame: x east, y up, z the
+  cut's) and the camera's own pixels (width x height; the image may be any size of the same frame, it is scaled).
+  The cover's is make_face.py camera() at 3200 x 2133. A view is used where its rays hold (the same tests as the
+  cover's); where several hold, their colours are averaged, weighted by how squarely each sees the cell. The light
+  is measured from the cover's frame alone (--render), and every view is divided by it, so a view's colour must be
+  the cover's edit first.
 
 --render: a capture at his spot (tools/capture.mjs his-spot, 4000 x 2400 at the cut's framing of his 3200 px cover)
 made with the albedo --prev names. Without it only the cast and his colour are written (work dir previews).
@@ -79,9 +93,9 @@ def load_wall(cut_name="lookout"):
     return meta, w
 
 
-def cast(w, cam):
-    """Every cell's world point, kind, where his ray meets it (3200 px cover), whether it is the first surface, and the
-    pixels a metre along the wall and up."""
+def cast(w, cam, shape=None):
+    """Every cell's world point, kind, where a view's ray meets it (the camera's pixels; shape its rows and columns,
+    default the cover's 3200 px), whether it is the first surface, and the pixels a metre along the wall and up."""
     lo, hi = w["photo_s"]
     n = len(w["x"])
     s0, s1 = max(0.0, np.floor(lo - MARGIN)), min(n - 1.0, np.ceil(hi + MARGIN))
@@ -94,12 +108,15 @@ def cast(w, cam):
     hi_y = np.interp(sg.ravel(), w["s"], w["station"][:, 5])
     live = (yg.ravel() >= lo_y) & (yg.ravel() <= hi_y)
     u, v = mf.cam_project(cam, P)
-    d = np.linalg.norm(P - mf.EYE, axis=1)
-    shape = (int(round(SOLVE_W * 2133 / 3200)), int(SOLVE_W))
+    eye = cam.get("eye", mf.EYE)
+    d = np.linalg.norm(P - eye, axis=1)
+    if shape is None:
+        shape = (int(round(SOLVE_W * 2133 / 3200)), int(SOLVE_W))
     zb = mf.sheet_depth(w, cam, shape, lo, hi)
     Hh, Wh = zb.shape
     iu, iv = np.round(u / 2).astype(int), np.round(v / 2).astype(int)
-    inside = (u >= 6) & (u < shape[1] - 6) & (v >= 6) & (v < shape[0] - 6) & (d > 1)
+    front = (P - eye) @ cam["fwd"] > 1.0
+    inside = (u >= 6) & (u < shape[1] - 6) & (v >= 6) & (v < shape[0] - 6) & (d > 1) & front
     u2, v2 = mf.cam_project(cam, mf.sheet_at(w, sg.ravel() + 1.0, yg.ravel())[0])
     ppm_s = np.hypot(u2 - u, v2 - v)
     # the depth buffer's texel is 2 px and each takes the nearest of its 3 x 3: on a wall seen this obliquely the
@@ -117,12 +134,59 @@ def cast(w, cam):
 
 
 def his_cover():
+    return read_image(COVER_BIG, SOLVE_W)
+
+
+def read_image(path, cam_w):
+    """A view's photograph in linear light, and its pixels per camera pixel."""
     from PIL import Image
-    if not os.path.exists(COVER_BIG):
-        raise SystemExit(f"wall_map: reads his cover, which is not committed: {COVER_BIG}")
-    im = Image.open(COVER_BIG).convert("RGB")
+    if not os.path.exists(path):
+        raise SystemExit(f"wall_map: reads a photograph that is not committed: {path}")
+    im = Image.open(path).convert("RGB")
     img = np.asarray(im).astype(np.float32) / 255
-    return srgb_to_lin(img), im.size[0] / SOLVE_W
+    return srgb_to_lin(img), im.size[0] / cam_w
+
+
+def load_views(path, cut):
+    """The views: --views's list, or his cover alone."""
+    cover = {"name": "cover", "image": COVER_BIG, "camera": "cover", "weight": 1.0}
+    if path is None:
+        vs = [cover]
+    else:
+        vs = json.load(open(path))
+        base = os.path.dirname(os.path.abspath(path))
+    out = []
+    for v in vs:
+        v = dict(v)
+        cam = v.get("camera", "cover")
+        if cam == "cover":
+            v["cam"], v["shape"] = mf.camera(cut), (int(round(SOLVE_W * 2133 / 3200)), int(SOLVE_W))
+            if "foot" not in v:
+                # his traced foot (cliff.json, the 3200 px cover)
+                v["foot"] = json.load(open(os.path.join(mf.ROCK, "cliff.json")))["traced_px"]["foot"]
+            v["is_cover"] = True
+        else:
+            if isinstance(cam, str):
+                cam = json.load(open(cam if os.path.isabs(cam) else os.path.join(base, cam)))
+            v["cam"] = {"eye": np.array(cam["eye"], float), "fwd": np.array(cam["fwd"], float), "right": np.array(cam["right"], float),
+                        "up": np.array(cam["up"], float), "f": float(cam["f"]), "cx": float(cam["cx"]), "cy": float(cam["cy"]),
+                        "k1": float(cam.get("k1", 0.0))}
+            v["shape"] = (int(cam["height"]), int(cam["width"]))
+            v["is_cover"] = False
+        if path is not None and not os.path.isabs(v["image"]):
+            v["image"] = os.path.join(base, v["image"])
+        v.setdefault("weight", 1.0)
+        out.append(v)
+    if not any(v["is_cover"] for v in out):
+        raise SystemExit("wall_map: the views must include the cover (the light is measured in its frame)")
+    return out
+
+
+def colour_onto_cover(lin, colour):
+    if not colour:
+        return lin
+    M, off = np.array(colour.get("matrix", np.eye(3)), np.float32), np.array(colour.get("offset", [0, 0, 0]), np.float32)
+    return np.maximum(lin @ M.T + off, 0)
 
 
 def plants(lin):
@@ -174,35 +238,58 @@ def main():
     # a round from a map moves its stone only part of the way to his/light: in the dark (the alcove's roof) the tone
     # curve's toe is far from linear, and a full step swings the roof blue-green one round and rust red the next
     ap.add_argument("--damp", type=float, default=0.5)
+    ap.add_argument("--views", default=None)
     ap.add_argument("--write", action="store_true")
     a = ap.parse_args()
     os.makedirs(a.work, exist_ok=True)
     meta, w = load_wall("lookout")
     cut = mf.Cut("lookout")
-    cam = mf.camera(cut)
-    C = cast(w, cam)
-    lin, k = his_cover()
-    H, W = lin.shape[:2]
-    ux, vy = C["u"] * k, C["v"] * k
-    his = sample(ndimage.gaussian_filter(lin, (0.7, 0.7, 0)), ux.ravel(), vy.ravel()).reshape(C["u"].shape + (3,))
-    pl = plants(lin)
-    plant = ndimage.map_coordinates(pl.astype(np.float32), [vy.ravel(), ux.ravel()], order=0, mode="nearest").reshape(C["u"].shape) > 0.5
+    views = load_views(a.views, cut)
     # the face, the cap and the talus under the slump (his photograph shows its grey rock between the shrubs); not the
     # bank, which is soil under the heath
+    num = den = None
+    holds = None
+    for vw in views:
+        Cv = cast(w, vw["cam"], vw["shape"])
+        stone = (Cv["kind"] == 0) | (Cv["kind"] == 1) | (Cv["kind"] == 3)
+        lin, k = read_image(vw["image"], vw["shape"][1])
+        lin = colour_onto_cover(lin, vw.get("colour"))
+        ux, vy = Cv["u"] * k, Cv["v"] * k
+        his_v = sample(ndimage.gaussian_filter(lin, (0.7, 0.7, 0)), ux.ravel(), vy.ravel()).reshape(Cv["u"].shape + (3,))
+        pl = plants(lin)
+        plant = ndimage.map_coordinates(pl.astype(np.float32), [vy.ravel(), ux.ravel()], order=0, mode="nearest").reshape(Cv["u"].shape) > 0.5
+        seen_v = Cv["live"] & Cv["inside"] & Cv["first"] & stone
+        # pixels a metre along the wall as the cover's lens at its 3200 px would draw them from this eye (the test is
+        # how obliquely the ray meets the wall, not the view's own resolution)
+        f_cover = mf.camera(cut)["f"]
+        hold_px = mf.smoothstep(PPM_HOLD[0], PPM_HOLD[1], Cv["ppm_s"] * (f_cover / vw["cam"]["f"]))
+        # the pixel is not the wall: below his traced foot (where the sheet's foot is lower than his he sees the beach
+        # there), or the sunlit sand or sky (his stone in its own shade is at most 0.3 in linear luminance, p99; the
+        # sand in sun 0.37 to 0.6)
+        below = np.zeros_like(seen_v)
+        if vw.get("foot"):
+            fu, fv = np.array([q[0] for q in vw["foot"]], float), np.array([q[1] for q in vw["foot"]], float)
+            below = Cv["v"] > np.interp(Cv["u"], fu, fv, left=np.inf, right=np.inf) + 3
+        bright = his_v @ np.array([0.2126, 0.7152, 0.0722]) > 0.34
+        holds_v = seen_v & ~plant & ~below & ~bright & (hold_px > 0.5)
+        if vw["is_cover"]:
+            C, his_c, seen, k_c, plant_c = Cv, his_v, seen_v, k, plant
+        # where several views hold, each weighted by how squarely it sees the cell, softened over 0.5 m
+        wv = ndimage.gaussian_filter((holds_v * hold_px).astype(np.float32), 0.5 / DS) * holds_v * float(vw["weight"])
+        num = his_v * wv[..., None] if num is None else num + his_v * wv[..., None]
+        den = wv if den is None else den + wv
+        holds = holds_v if holds is None else holds | holds_v
+        print(f"view {vw['name']}: {int(holds_v.sum())} cells hold", file=sys.stderr)
     stone = (C["kind"] == 0) | (C["kind"] == 1) | (C["kind"] == 3)
-    seen = C["live"] & C["inside"] & C["first"] & stone
-    hold_px = mf.smoothstep(PPM_HOLD[0], PPM_HOLD[1], C["ppm_s"])
-    # his pixel is not the wall: below his traced foot (cliff.json, the 3200 px cover; where the sheet's foot is lower
-    # than his he sees the beach there), or the sunlit sand or sky (his stone in its own shade is at most 0.3 in linear
-    # luminance, p99; the sand in sun 0.37 to 0.6)
-    tr = json.load(open(os.path.join(mf.ROCK, "cliff.json")))["traced_px"]["foot"]
-    fu, fv = np.array([p[0] for p in tr], float), np.array([p[1] for p in tr], float)
-    below = C["v"] > np.interp(C["u"], fu, fv, left=np.inf, right=np.inf) + 3
-    bright = his @ np.array([0.2126, 0.7152, 0.0722]) > 0.34
-    holds = seen & ~plant & ~below & ~bright & (hold_px > 0.5)
-    # metres a pixel on the wall (his 4096 px), where it holds
+    his = np.where(holds[..., None], num / np.maximum(den, 1e-12)[..., None], his_c).astype(np.float32)
+    if len(views) == 1:
+        his = his_c
+    plant = plant_c
+    k = k_c
+    # metres a pixel on the wall (his 4096 px), where the cover holds
     mpp = 1 / (np.minimum(C["ppm_s"], C["ppm_y"]) * k)
-    near_far = (float(np.percentile(mpp[holds], 5)), float(np.percentile(mpp[holds], 95)))
+    hc = holds & seen
+    near_far = (float(np.percentile(mpp[hc], 5)), float(np.percentile(mpp[hc], 95)))
     S = C["S"]
 
     # ---- where the map is used: along the wall, what holds with FEATHER metres out past its ends; up it, the face
@@ -257,12 +344,16 @@ def main():
         light2 = lR2 / np.maximum(lA2, 1e-4)
         t = mf.smoothstep(0.05, 0.3, wR)[..., None]
         light = light * t + light2 * (1 - t)
+        # and where the cover's frame sees nothing near at all (only another view holds there), its median light
+        _, wR2 = masked_blur(R, rv, sig * 8)
+        t2 = mf.smoothstep(0.02, 0.1, wR2)[..., None]
+        light = light * t2 + np.median((lR / np.maximum(lA, 1e-4))[rv], axis=0) * (1 - t2)
         A = his / np.maximum(light, 1e-4)
         if not a.prev.startswith("grey:"):
             A = A_prev * (np.maximum(A, 1e-4) / np.maximum(A_prev, 1e-4)) ** a.damp
         np.save(os.path.join(a.work, "light.npy"), light.astype(np.float32))
         # how far the frame is from his, where the map is used in full (linear, ratio of the 0.4 m means)
-        hb, _ = masked_blur(his, rv, sig)
+        hb, _ = masked_blur(his_c, rv, sig)
         ratio = lR / np.maximum(hb, 1e-4)
         q = rv & holds
         print("frame over his, where it holds: median", np.median(ratio[q], axis=0).round(3).tolist(),
