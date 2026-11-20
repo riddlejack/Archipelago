@@ -327,7 +327,20 @@ export async function build(ctx: IslandContext): Promise<void> {
       t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
-    sheet.thicket(thicket, rnd, keepOff);
+    // (each lobe's top marched toward the sun over the ground, as growApron's plants: in the cliff's shade it takes the
+    // shade's albedo, in the sun the sun's; sheet.ts THICKET_RGB)
+    const sd = ctx.sunDirection, sl = Math.hypot(sd.x, sd.y, sd.z) || 1;
+    const sx = sd.x / sl, sy = sd.y / sl, sz = sd.z / sl;
+    const shade = (x: number, y: number, z: number): boolean => {
+      if (sy <= 0.01) return true;
+      for (let t = 0.6; t < 400; t += Math.max(0.5, t * 0.012)) {
+        const py = y + sy * t, h = hf.heightAt(x + sx * t, z + sz * t);
+        if (Number.isFinite(h) && h > py) return true;
+        if (py > 80) return false;
+      }
+      return false;
+    };
+    sheet.thicket(thicket, rnd, keepOff, ctx.query.get('thicketSun') === '0' ? undefined : shade);
   }
   /** (?wallshape=1) a slump lobe the sheet's rock covers, or (with the thicket) one in the thicket's mouth */
   const shapeDrop = (d: Float32Array, k: number): boolean => {
