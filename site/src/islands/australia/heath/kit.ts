@@ -25,7 +25,7 @@ import { CAP_KEEP } from './sheet';
 export interface HeathKit {
   plants: KitPlants;
   /** the kit's plants on the cliff's bank (round five, edge): how many, and of the clumps asked for, how many */
-  bank: { plants: number; tufts: number; clumps: number; lip: number; stepOff: number };
+  bank: { plants: number; tufts: number; clumps: number; lip: number; stepOff: number; stepDropped: number };
   /** the back-beach scrub's plants (?apron=1, field.ts growApron): shrubs and tussocks, 0 without it */
   apron: { shrubs: number; tufts: number; plants: KitPlants | null; stats: () => unknown };
   bankCheck(): { worst: number; at: number[]; over: number };
@@ -67,9 +67,19 @@ export const KIT_SHAPE_K = 1.015;
  *  z -81.1, feet 53.1 m on the plane over 49.4 m of ground), and laid its far shade on it as a square (kit/plants/far.ts,
  *  the "sage far shade"): a grey-black blade standing 2 m up into the sky over the cliff's top-left corner, in Enter's
  *  last frames (flight 0.8 and his spot; found by hiding each of the scene's objects, then each instance, over those
- *  pixels). A clifftop plant (not the bank's own) on a clump's plane whose slope so read is steeper than this is left
- *  out. (BankFeet caps a plane at 60 degrees, 1.73.) Lab: ?stepOff=0 keeps them. */
-export const STEP_OFF = 2.2;
+ *  pixels). Leaving out such clifftop plants (slope over STEP_OFF with the foot on a plane: 2, whose bodies also stood
+ *  in the air over the corner) cleared one blade and showed the rest: the bank's own plants at the crest, x 87 to 103,
+ *  read 2.3 to 2.5 across two clumps' planes, and leaving out every plant so read (478) thinned the corner's heath. So
+ *  those two are left out, and every other plant on a clump's plane or beside one has its slope read on its foot's own
+ *  ground (kitGround, below: the probe takes its foot's clump's plane, BankFeet.heightFrom, or the
+ *  heightfield), so its shade lies on the plane it stands on (60 degrees at most, BankFeet's cap). Its foot's height,
+ *  and every plant whose foot and probes agree, as before. (The kit lays the far shade on whatever slope its probes
+ *  read, unclamped: kit/plants/far.ts and field.ts, shared, not changed here.) Lab: ?stepOff=0 the old reading. */
+const STEP_OFF = 2.2;
+/** The kit's four slope probes about a foot (kit/plants/field.ts P_SLOPE_E and _N), east and north, metres. */
+const PROBES: [number, number][] = [[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]];
+/** A foot's key (east, north to the millimetre), so a probe point finds its foot. */
+const footKey = (e: number, n: number): number => (Math.round(e * 1000) + 1e6) * 2e6 + (Math.round(n * 1000) + 1e6);
 /** (?apron=1, November 19) the back-beach scrub's own triangle budget a frame (its own plants: mountApron), by the
  *  camera's distance from the scrub's bounds: `near` within near.d m, `far` from far.d m, between them in steps of
  *  10,000 (each a new selection). It has its own library, far pictures and budget, so with it grown the clifftop's
@@ -281,21 +291,37 @@ export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unk
     for (const r of records) if (!keepOff(r.east, -r.north, r.width / 2, r.species === 'poa' || r.species === 'cushion')) records[kept++] = r;
     records.length = kept;
   }
-  // ((?wallshape=1) a clifftop plant taken onto a bank clump's plane across a step: STEP_OFF, above)
+  // ((?wallshape=1) a plant whose slope probes cross a step between a clump's plane and the heightfield: its slope read
+  // on its own foot's ground, THE SMUDGE OVER THE CORNER, above; the probe points mapped to that foot)
   let stepOff = 0;
+  const stepFeet = new Map<number, boolean>();
+  let stepDropped = 0;
   if (WALLSHAPE_HEIGHTS && q.get('stepOff') !== '0') {
     const bank = new Set(bankRecords);
+    const on = (e: number, n: number) => feet.heightAt(e, -n) !== null;
     const H = (e: number, n: number) => feet.heightAt(e, -n) ?? hf.heightAt(e, -n);
     let kept = 0;
     for (const r of records) {
-      if (!bank.has(r) && feet.heightAt(r.east, -r.north) !== null) {
-        const se = H(r.east + 0.5, r.north) - H(r.east - 0.5, r.north), sn = H(r.east, r.north + 0.5) - H(r.east, r.north - 0.5);
-        if (Math.hypot(se, sn) > STEP_OFF) { stepOff++; continue; }
-      }
+      const e = r.east, n = r.north, f = on(e, n);
+      // a clifftop plant (not the bank's) taken onto a clump's plane across a step stands in the air: left out (2)
+      if (f && !bank.has(r) && Math.hypot(H(e + 0.5, n) - H(e - 0.5, n), H(e, n + 0.5) - H(e, n - 0.5)) > STEP_OFF) { stepDropped++; continue; }
       records[kept++] = r;
+      // the rest on a clump's plane, or beside one: the probes on the foot's own ground
+      if (f || PROBES.some(([de, dn]) => on(e + de, n + dn))) { stepFeet.set(footKey(e, n), f); stepOff++; }
     }
     records.length = kept;
   }
+  /** The kit's ground: a clump's plane within 0.75 m, else the heightfield; at a slope probe of a plant in stepFeet,
+   *  that plant's foot's own ground (its clump's plane, or the heightfield). */
+  const kitGround = (e: number, n: number): number => {
+    if (stepFeet.size) {
+      for (const [de, dn] of PROBES) {
+        const f = stepFeet.get(footKey(e - de, n - dn));
+        if (f !== undefined) return f ? feet.heightFrom(e, -n, e - de, -(n - dn)) ?? hf.heightAt(e, -n) : hf.heightAt(e, -n);
+      }
+    }
+    return feet.heightAt(e, -n) ?? hf.heightAt(e, -n);
+  };
   const library = kitLibrary(q);
   const placement = placeFromRecords(records, library, bounds);
   // (?wallshape=1: KIT_SHAPE_K on the budget)
@@ -304,7 +330,7 @@ export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unk
   const plants = createPlants({
     library,
     placement,
-    heightAt: (e, n) => feet.heightAt(e, -n) ?? hf.heightAt(e, -n),
+    heightAt: kitGround,
     bounds,
     wind: { speed: opts.windSpeed, fromDeg: from },
     sun: [sd.x, -sd.z, sd.y],
@@ -376,7 +402,7 @@ export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unk
   const sun = new Vector3();
   return {
     plants,
-    bank: { plants: bankRecords.length - bankTufts, tufts: bankTufts, clumps: nA, lip: bankLip, stepOff },
+    bank: { plants: bankRecords.length - bankTufts, tufts: bankTufts, clumps: nA, lip: bankLip, stepOff, stepDropped },
     apron: { shrubs: apronShrubs, tufts: apronTufts, plants: apronKit?.plants ?? null, stats: () => apronKit?.stats() ?? null },
     bankCheck: () => {
       // (lab: the ground the kit reads at each plant and its probes, as field.ts asks: the steepest rise, and where)
@@ -634,14 +660,18 @@ class BankFeet {
     (this.cells.get(k) ?? this.cells.set(k, []).get(k)!).push(p);
   }
   heightAt(x: number, z: number): number | null {
+    return this.heightFrom(x, z, x, z);
+  }
+  /** The plane of the clump nearest (fx, fz) within R (as heightAt picks it there), at (x, z); null if none. */
+  heightFrom(x: number, z: number, fx: number, fz: number): number | null {
     if (this.plants.length === 0) return null;
-    const R = BankFeet.R, ci = Math.floor(x / R), cj = Math.floor(z / R);
+    const R = BankFeet.R, ci = Math.floor(fx / R), cj = Math.floor(fz / R);
     let best = R * R, bp = -1;
     for (let a = ci - 1; a <= ci + 1; a++) for (let b = cj - 1; b <= cj + 1; b++) {
       const list = this.cells.get((a + 32768) * 65536 + (b + 32768));
       if (!list) continue;
       for (const p of list) {
-        const d = (this.plants[p * 4] - x) ** 2 + (this.plants[p * 4 + 1] - z) ** 2;
+        const d = (this.plants[p * 4] - fx) ** 2 + (this.plants[p * 4 + 1] - fz) ** 2;
         if (d < best) { best = d; bp = p; }
       }
     }
