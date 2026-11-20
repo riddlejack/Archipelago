@@ -30,7 +30,7 @@ import type { IslandContext } from '../types';
 import { makeUniforms, releaseNoise } from './heath/common';
 import { loadAtlas } from './heath/atlas';
 import { buildCanopy } from './heath/canopy';
-import { KIND, LOBE, PLANT, Records, SLUMP_SITES, TUFT, addShrub, grow, growApron, plantColour, siteToWorld, type Clearing, type Lobes, type SlumpSite } from './heath/field';
+import { APRON_STRIDE, KIND, LOBE, PLANT, Records, SLUMP_SITES, TUFT, addShrub, grow, growApron, plantColour, siteToWorld, type Clearing, type Lobes, type SlumpSite } from './heath/field';
 import { simpleLobes, sprigLobes } from './heath/lobes';
 import { Cells, Watch, gather } from './heath/stream';
 import { tuftLayer } from './heath/tussock';
@@ -69,6 +69,35 @@ const covers = new WeakMap<IslandContext, Float32Array>();
 export function standCover(ctx: IslandContext): Float32Array | null {
   return covers.get(ctx) ?? null;
 }
+/**
+ * THE GREEN'S FLOOR (?apron=1, round two). Under his back-beach sward the sand does not show between the tussocks:
+ * it is thatch, the grass's own dead blades, and in the scrub leaf litter. growApron's plants as drawn, rastered as
+ * the stand is (their crown discs, not times their height: the share of the ground they cover, blurred over about
+ * 1.5 m), give the ground hook (def.ts THE GREEN'S FLOOR) how much floor and how much of it is litter: the shrubs'
+ * share and the shaded plants' share of that cover.
+ */
+const apronFloors = new WeakMap<IslandContext, { cover: Float32Array; litter: Float32Array }>();
+/** The green's floor for this context (nx x nz of the heightfield): the cover, 0 to about 1, and the litter's share
+ *  of it, 0 to 1; null without ?apron=1 or before the heath is built. */
+export function apronFloor(ctx: IslandContext): { cover: Float32Array; litter: Float32Array } | null {
+  return apronFloors.get(ctx) ?? null;
+}
+function floorOf(hf: NonNullable<IslandContext["heightfield"]>, data: Float32Array, count: number, stride: number): { cover: Float32Array; litter: Float32Array } {
+  const all = new Float32Array(count * 4), dark = new Float32Array(count * 4);
+  let na = 0, nd = 0;
+  for (let k = 0; k < count; k++) {
+    const x = data[k * stride], z = data[k * stride + 1], r = data[k * stride + 2] / 2, sp = data[k * stride + 4];
+    all.set([x, z, r, 1], 4 * na++);
+    // (litter: under the shrubs, lit or shaded, and under shaded grass; the lit grass's floor is thatch)
+    if (sp !== 0) dark.set([x, z, r, 1], 4 * nd++);
+  }
+  const cover = coverRaster(hf, all, na, 0.75);
+  const d = coverRaster(hf, dark, nd, 0.75);
+  const litter = new Float32Array(cover.length);
+  for (let k = 0; k < cover.length; k++) litter[k] = cover[k] > 1e-4 ? Math.min(1, d[k] / cover[k]) : 0;
+  return { cover, litter };
+}
+
 /** plants as [x, z, crown radius, height] runs of four; the blur's box half-width, metres (two passes) */
 function coverRaster(hf: NonNullable<IslandContext['heightfield']>, plants: Float32Array, count: number, blurM = 1.25): Float32Array {
   const { nx, nz, width, depth } = hf;
@@ -296,6 +325,7 @@ export async function build(ctx: IslandContext): Promise<void> {
     // default until Jack has picked)
     apron = ctx.query.get('apron') === '1' ? growApron(plants.ground, ctx.water?.level ?? 0, keepOff, { sun: (({ x, y, z }) => { const n = Math.hypot(x, y, z) || 1; return [x / n, y / n, z / n] as [number, number, number]; })(ctx.sunDirection) }) : null;
     kit = mountKit(ctx, plants, group, { windFrom: WIND_FROM, windSpeed: WIND_SPEED, upDeg: up, keepOff, closed }, bankByKit ? { asked: store0.asked.slice() } : undefined, apron);
+    if (apron) apronFloors.set(ctx, floorOf(ctx.heightfield!, apron.data, apron.count, APRON_STRIDE));
     const H = plants.heath, keep: number[] = [];
     for (let i = 0; i < H.count; i++) if (Math.floor(H.data[i * LOBE + 3] / 8) === KIND.MAT) keep.push(i);
     const data = new Float32Array(keep.length * LOBE);

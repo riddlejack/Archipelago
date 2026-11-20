@@ -32,7 +32,7 @@ import surveyNear from './near/stacks.json';
 import { build as buildStacks, colliders as stackColliders, stackKitReady } from './stacks';
 import { build as buildRubble, colliders as rubbleColliders } from './rubble';
 import { build as buildCliff, collidersFor as cliffCollidersFor, colliders as cliffColliders, rockReady as cliffRockReady } from './cliff';
-import { build as buildHeath, standCover } from './heath';
+import { apronFloor, build as buildHeath, standCover } from './heath';
 import { CLOSED_FROM } from './heath/field';
 import { build as buildGull } from './gull';
 import { build as buildLookout, footprint as lookoutFootprint } from './lookout';
@@ -46,7 +46,8 @@ import { makeShore, makeSwashLines, sandRelief, wetSandMask, makeSandShade, farS
  * Green (round five, builder stand): the heath's stand, metres of crown over the ground (heath.ts standCover) at
  * COVER_FULL to 255, filled once the heath has grown (build, below); 0 until then.
  * Blue (November 6, the lookout): the clifftop's paths, their coverage (lookout.ts footprint: OSM's ways at their
- * widths, the verges soft), for the path layer below; 0 off the lookout cut. Alpha unused. One texture for all three:
+ * widths, the verges soft), for the path layer below; 0 off the lookout cut. Alpha (?apron=1, November 19): the
+ * back-beach green's floor (THE GREEN'S FLOOR, below); 0 without the switch. One texture for all four:
  * the ground's fragment stage is at WebGPU's sixteen sampled textures.
  */
 const mainlands = new WeakMap<IslandContext, DataTexture>();
@@ -86,8 +87,43 @@ function fillStand(ctx: IslandContext): void {
   if (!t || !cover) return;
   const rgba = t.image.data as Uint8Array;
   for (let k = 0; k < cover.length; k++) rgba[4 * k + 1] = Math.min(255, Math.round((cover[k] / COVER_FULL) * 255));
+  // (?apron=1: the green's floor into alpha, its amount and its litter in one byte: 0.5 x floor x (1 + litter), so
+  // the shader reads the floor as min(1, 2a) and the litter as 2a - 1, exact where the floor is whole, near at its edge)
+  const floor = apronFloor(ctx);
+  if (floor) {
+    const at = qnum(ctx, 'apronFloorAt', APRON_FLOOR_AT);
+    for (let k = 0; k < floor.cover.length; k++) {
+      const c = floor.cover[k];
+      if (c <= 0) continue;
+      const x = Math.min(1, Math.max(0, (c - at[0]) / (at[1] - at[0])));
+      const f = x * x * (3 - 2 * x);
+      rgba[4 * k + 3] = Math.round(255 * 0.5 * f * (1 + floor.litter[k]));
+    }
+  }
   t.needsUpdate = true;
 }
+function qnum(ctx: IslandContext, k: string, d: number[]): number[] {
+  const v = (ctx.query.get(k) ?? '').split(',').map(Number);
+  return ctx.query.has(k) && v.length === d.length && v.every(Number.isFinite) ? v : d;
+}
+
+/**
+ * THE GREEN'S FLOOR (?apron=1, round two; the closed heath's floor, November 6, is the pattern). Under his back-beach
+ * sward the sand does not show between the tussocks: from his spot it is one soft straw-green cover with sand in
+ * patches, and in the wall's shadow a closed dark mass. The beach drew bright sand between the drawn tussocks, so they
+ * read as tufts on sand. Where the green's plants stand (heath.ts apronFloor: their crowns' share of the ground,
+ * blurred over about 1.5 m, from APRON_FLOOR_AT[0] to [1]), the sand's albedo is taken toward APRON_THATCH times
+ * itself, a straw, and where the scrub or the shaded plants stand toward APRON_LITTER times itself, a dark leaf
+ * litter, APRON_FLOOR_MIX of the way, the sand's own grain kept. The tints are the measured colours over the sand's
+ * as drawn at his spot, in linear light: his lit sward (174, 148, 80) over the lit sand there (210, 191, 164); his
+ * shaded scrub (21, 26, 28) over the shaded sand (95, 104, 109), taken a little lighter, as the scrub's own crowns
+ * close most of it. Lab: ?apronFloor=0 leaves it out, ?apronThatch= and ?apronLitter= three numbers,
+ * ?apronFloorAt=a,b, ?apronFloorMix=.
+ */
+const APRON_FLOOR_AT: [number, number] = [0.04, 0.25];
+const APRON_THATCH = [0.66, 0.57, 0.21];
+const APRON_LITTER = [0.065, 0.065, 0.07];
+const APRON_FLOOR_MIX = 0.95;
 
 /**
  * THE STAND SEEN LOW (round five, builder stand; heath.ts standCover says why). After Wyoming's creek ground (creek.ts,
@@ -169,6 +205,18 @@ function surface(ctx: IslandContext): GroundSpec {
   const tTint = qn('thatchTint', THATCH_TINT);
   const tAt = qn('thatchAt', THATCH);
   const thatchOn = ctx.query.get('litter') !== 'nothatch';
+  const apronOn = ctx.query.get('apron') === '1' && ctx.query.get('apronFloor') !== '0';
+  const aThatch = qn('apronThatch', APRON_THATCH);
+  const aLitter = qn('apronLitter', APRON_LITTER);
+  const [aMix] = qn('apronFloorMix', [APRON_FLOOR_MIX]);
+  /** the back-beach green's floor (THE GREEN'S FLOOR, above), from the mainland texture's alpha */
+  const apronGround = (g: GroundInputs, albedo: TslNode): TslNode => {
+    const a = mainlandAt(g).a;
+    const floor = clamp(a.mul(2), 0, 1);
+    const litterK = clamp(a.mul(2).sub(1), 0, 1);
+    const tint = mix(vec3(aThatch[0], aThatch[1], aThatch[2]), vec3(aLitter[0], aLitter[1], aLitter[2]), litterK);
+    return mix(albedo, albedo.mul(tint), floor.mul(aMix));
+  };
   /** the closed heath's floor (THE FLOOR UNDER THE CLOSED HEATH, above): the soil, the grass's thatch, the shrubs' litter */
   const litter = (g: GroundInputs, albedo: TslNode): TslNode => {
     const c = mainlandAt(g).g;
@@ -397,10 +445,12 @@ function surface(ctx: IslandContext): GroundSpec {
     // the heath seen low (above; ?stand=0 leaves it out, ?standK= scales its height), and the sand under the water
     // (round seven, sand.ts makeSubmerged; ?sand017=0 leaves it out)
     // (November 6: the closed heath's floor under both, def.ts THE FLOOR UNDER THE CLOSED HEATH; ?litter=0 without)
-    ...(standOff && !submerged && !litterOn
+    // (?apron=1: the back-beach green's floor, THE GREEN'S FLOOR above)
+    ...(standOff && !submerged && !litterOn && !apronOn
       ? {}
       : {
-          albedo: (g: GroundInputs, a: TslNode, p: { dx: TslNode; dy: TslNode; foot: TslNode }) => {
+          albedo: (g: GroundInputs, a0: TslNode, p: { dx: TslNode; dy: TslNode; foot: TslNode }) => {
+            const a = apronOn ? apronGround(g, a0) : a0;
             const floor = litterOn ? litter(g, a) : a;
             const seen = standOff ? floor : stand(g, floor, p);
             return submerged ? submerged(g, seen) : seen;
