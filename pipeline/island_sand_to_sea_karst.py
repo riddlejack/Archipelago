@@ -63,6 +63,9 @@ FACE_SPREAD = 0.14
 WORN_AO_MEAN = 0.9632    # stone-tone.webp's A mean (rock.ts STONE.wornAo, scree.ts, cut-faces.ts read A against it)
 SUN_TILT_1651 = -90.0    # degrees in the frame (x right, y down): the 17:41 sun from the top of the pavement frame
 SUN_ELEV_1651 = 25.0
+SUN_LOW_ELEV = 12.0      # the island's sun at 19:10 (REFERENCE-B: 12 degrees up at 269 degrees)
+SHADE_IN_A = 0.35        # how much of the detail's A the low sun's shade takes (rock-detail.ts darkens by A under 0.5)
+LICHEN_ENLARGE = 1.7     # the block tops' mosaic laid larger than life, so its sheets come to his brink's 10 to 30 cm
 SUN_OVER_SKY = 3.0       # the low sun's light on a face square to it against the open sky's on level ground (clear air, 25 deg)
 
 M2020_709 = np.array([[1.6605, -0.5876, -0.0728], [-0.1246, 1.1329, -0.0083], [-0.0182, -0.1006, 1.1187]])
@@ -285,65 +288,89 @@ def face(scratch: Path, prev: Path | None):
 
 
 def lichen(scratch: Path, prev: Path | None, n: int, seed: int = 5):
+    """Round two: his block tops as they are, a mosaic of pale stone and grey to near-black crust with the orange lichen
+    in it, cut from IMG_1662's pixels in large patches (8 to 14 cm across the tile's 1.2 m) so that the rosettes keep
+    their lobes and their places among the crust. B: under 0.5 the stone's value against its pale skin (0.5 clean,
+    0 near-black crust); over 0.5 the lichen: its cores from 0.775 (lemon at the edge, deeper inward) and, round them,
+    a field that joins neighbouring rosettes (his pixels blurred over ~2.5 cm), which the island lets in where the
+    lichen is heavy so that they merge into sheets."""
     e = frame(scratch, 'IMG_1662', 0)
     srgb = compat_srgb(e)
-    regions = [(1120, 1940, 2120, 2640), (260, 2700, 920, 3000)]
-    fields, rocks = [], []
+    # the two block tops (his trousers and shoe lie at x < 1000, y > 3050: kept out; the grass blades over the blocks
+    # are masked and no patch takes them)
+    regions = [(1240, 1800, 2140, 2720), (1400, 2760, 1940, 3050)]
+    fields, oks, ors = [], [], []
     for (x0, y0, x1, y1) in regions:
         s = srgb[y0:y1, x0:x1]
         hu, sa, va = hsv(s)
-        orange = (hu >= 24) & (hu <= 50) & (sa > 0.56)
-        leaf = (hu > 60) & (hu < 180) & (sa > 0.15)
-        crust = (sa < 0.34) & (va > 0.15) & (va < 0.42)
-        rock = ~leaf & (va > 0.15)
-        # the orange's depth from edge to core: its own saturation and distance in from its edge (lemon at the
-        # edges, deeper orange at the cores)
+        orange = (hu >= 22) & (hu <= 56) & (sa > 0.5) & (va > 0.35)
+        orange = cv2.morphologyEx(orange.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)) > 0
+        # (specks under ~5 mm across left out: closed, each would grow into a round dot)
+        nl, lab, st, _ = cv2.connectedComponentsWithStats(orange.astype(np.uint8), 8)
+        orange = np.isin(lab, np.flatnonzero(st[:, cv2.CC_STAT_AREA] >= 160)) & orange
+        leaf = ((hu > 58) & (hu < 180) & (sa > 0.15)) | ((sa < 0.25) & (va > 0.8) & (hu > 50) & (hu < 160))
+        leaf = cv2.dilate(leaf.astype(np.uint8), np.ones((21, 21), np.uint8)) > 0
+        lum = blur(s @ LUMA, 1.5)
+        stone = ~orange & ~leaf
+        pale = np.percentile(lum[stone], 92)
+        crust_b = 0.5 * np.clip(lum / pale, 0, 1)
         dist = cv2.distanceTransform(orange.astype(np.uint8), cv2.DIST_L2, 5)
-        depth = np.clip(dist / 12, 0, 1) * 0.6 + np.clip((sa - 0.56) / 0.3, 0, 1) * 0.4
-        # (and a halo: the orange blurred over ~3 cm, so that where the island asks for sheets (the brink) a lower
-        # threshold merges the thalli into sheets of 10 to 30 cm, as on his brink's block tops, and where it asks for
-        # little only the cores show)
-        halo = blur(orange.astype(np.float64), 22)
-        halo = np.clip(halo / 0.5, 0, 1) * 0.55
-        lich_f = np.maximum(np.where(orange, 0.45 + 0.55 * np.clip(depth, 0, 1), 0), halo)
-        f = np.where(lich_f > 0.02, 0.5 + 0.5 * lich_f, np.where(crust, 0.5 - 0.5 * np.clip((0.42 - va) / 0.2, 0, 1), 0.5))
-        fields.append(blur(f, 1.2))
-        rocks.append(rock & ~(cv2.dilate(leaf.astype(np.uint8), np.ones((15, 15), np.uint8)) > 0))
-    # patches of the blocks, as they are (scaled to the tile's 1.2 m: the frame is ~0.4 mm a pixel there), laid at
-    # random over the tile, each turned and wrapped, the lichen-rich ones more often
+        core = np.where(orange, 0.55 + 0.45 * np.clip(dist / 18, 0, 1), 0)
+        # (the join: his rosettes closed over the gaps between them (a 4 cm closing), and a falloff out from that
+        # outline over ~6 mm, so a sheet grown from them keeps their lobed edge, not a blurred round one)
+        closed = cv2.morphologyEx(orange.astype(np.uint8), cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (101, 101))) > 0
+        out_d = cv2.distanceTransform((~closed).astype(np.uint8), cv2.DIST_L2, 5)
+        # (inside the closed outline, higher the nearer a rosette: a lower threshold grows the sheet out from them)
+        d_or = cv2.distanceTransform((~orange).astype(np.uint8), cv2.DIST_L2, 5)
+        join = np.where(closed, 0.5 - 0.3 * np.clip(d_or / 60, 0, 1), 0.2 * np.clip(1 - out_d / 14, 0, 1))
+        lf = np.maximum(core, join)
+        fields.append(np.where(lf > 0.04, 0.5 + 0.5 * lf, crust_b))
+        oks.append(~leaf & (va > 0.08))
+        ors.append(orange)
     rng = np.random.default_rng(seed)
-    scale = 0.4 / 1.2 * n / 1024 * 1.0
+    # (laid at LICHEN_ENLARGE times his block's own size: this block's rosettes are 3 to 8 cm and closed into sheets of
+    # 5 to 15; his brink's (REFERENCE-B, 1663) are sheets of 10 to 30 cm. The frame is ~0.4 mm a pixel at the block)
+    scale = 0.4 / 1.2 * n / 1024 * LICHEN_ENLARGE
     out = np.full((n, n), 0.5)
-    weight = np.zeros((n, n))
-    placed = 0
-    while placed < 260:
-        k = rng.integers(len(fields))
-        f, ok = fields[k], rocks[k]
-        R = int(rng.integers(70, 150))
-        cy, cx = rng.integers(R, f.shape[0] - R), rng.integers(R, f.shape[1] - R)
+    yy0, xx0 = np.mgrid[0:n, 0:n]
+    covered = np.zeros((n, n), bool)
+    placed = tries = 0
+    # (patches until the tile is covered: later ones over earlier, as stones lie on stones)
+    while (covered.mean() < 0.995 or placed < 120) and tries < 40000:
+        tries += 1
+        k = int(rng.integers(len(fields)))
+        f, ok, orr = fields[k], oks[k], ors[k]
+        R = int(rng.integers(200, 340))
+        if f.shape[0] <= 2 * R or f.shape[1] <= 2 * R:
+            R = min(f.shape) // 2 - 2
+        cy, cx = rng.integers(R, f.shape[0] - R + 1), rng.integers(R, f.shape[1] - R + 1)
         win, okw = f[cy - R:cy + R, cx - R:cx + R], ok[cy - R:cy + R, cx - R:cx + R]
-        if okw.mean() < 0.85:
+        if okw.mean() < 0.8:
             continue
-        lich = (win > 0.72).mean()
-        if lich < 0.08 and rng.random() < 0.6:
+        # (the lichen-rich windows more often: his brink's tops are heavier with it than this one block)
+        if orr[cy - R:cy + R, cx - R:cx + R].mean() < 0.08 and rng.random() < 0.85:
             continue
         ang = rng.uniform(0, 360)
         Mr = cv2.getRotationMatrix2D((R, R), ang, scale)
         size = int(2 * R * scale) | 1
         Mr[:, 2] += size / 2 - R
         pw = cv2.warpAffine(win.astype(np.float32), Mr, (size, size), flags=cv2.INTER_AREA, borderValue=0.5)
+        okp = cv2.warpAffine(okw.astype(np.float32), Mr, (size, size), flags=cv2.INTER_AREA)
+        # a ragged edge: the disc's falloff broken by a noise, so the patches meet along crooked lines
         yy, xx = np.mgrid[0:size, 0:size] - size / 2
-        wmask = np.clip((size / 2 - np.hypot(xx, yy)) / (size * 0.18), 0, 1) * cv2.warpAffine(okw.astype(np.float32), Mr, (size, size), flags=cv2.INTER_AREA)
+        rough = blur(rng.standard_normal((size, size)), size / 10)
+        rough /= rough.std() + 1e-9
+        wmask = np.clip((size / 2 * (0.82 + 0.12 * rough) - np.hypot(xx, yy)) / 4, 0, 1) * (okp > 0.6)
         oy, ox = rng.integers(n), rng.integers(n)
-        iy, ix = (np.arange(size) + oy) % n, (np.arange(size) + ox) % n
-        sub = np.ix_(iy, ix)
-        # (later patches over earlier ones, as stones lie on stones)
+        sub = np.ix_((np.arange(size) + oy) % n, (np.arange(size) + ox) % n)
         out[sub] = out[sub] * (1 - wmask) + pw * wmask
-        weight[sub] = np.maximum(weight[sub], wmask)
+        covered[sub] |= wmask > 0.5
         placed += 1
     if prev:
-        save_preview(prev / 'lichen.jpg', [srgb[1940:2640, 1120:2120][:700, :700], grey(out)])
-    return out, {'patches': placed, 'orangeShare': round(float((out > 0.72).mean()), 4), 'haloShare': round(float((out > 0.55).mean()), 4), 'crustShare': round(float((out < 0.45).mean()), 4)}
+        save_preview(prev / 'lichen.jpg', [srgb[1800:2720, 1240:2140], grey(out)])
+    return out, {'patches': placed, 'method': 'round two: large patches of his block tops (mosaic)',
+                 'orangeCoreShare': round(float((out > 0.775).mean()), 4), 'joinShare': round(float((out > 0.52).mean()), 4),
+                 'crustShare': round(float((out < 0.35).mean()), 4), 'darkCrustShare': round(float((out < 0.2).mean()), 4)}
 
 
 # ---- previews (scratch only)
@@ -369,14 +396,22 @@ def pack_detail(h: np.ndarray, out: Path) -> dict:
     lo, hi = np.percentile(h, [0.2, 99.8])
     cav = h - wrapped_blur(h, N / 16)
     C = float(np.percentile(np.abs(cav), 99.5))
-    rgba = np.stack([0.5 + du / (2 * K), 0.5 + dv / (2 * K), (h - lo) / (hi - lo), 0.5 + cav / (2 * C)], -1)
+    # (round two) the island's low sun (12 degrees up at 19:10) in the pits: the tile is laid at random turns
+    # (rock-detail.ts's hexagons), so no one sun direction holds for it; what holds at every turn is how much of the
+    # sun's round, at that height, a place is shaded from: the cups' floors and the joints' sides most, the rims never.
+    # At the relief the island lays it with (an RMS slope of 0.7 at its finest size, KARST_DETAIL), sixteen azimuths.
+    hr = h * (0.7 / rms)
+    shade = np.mean([1 - sun_visibility(hr, az, SUN_LOW_ELEV, steps=48) for az in np.arange(0, 360, 22.5)], 0)
+    a_ch = np.clip(0.5 + cav / (2 * C) - SHADE_IN_A * (shade - shade.mean()), 0, 1)  # (about its mean: the tile's own tone kept)
+    rgba = np.stack([0.5 + du / (2 * K), 0.5 + dv / (2 * K), (h - lo) / (hi - lo), a_ch], -1)
     clip = float(np.mean(np.abs(np.concatenate([du.ravel(), dv.ravel()])) > K))
-    to8(rgba).save(out / 'karst-detail.webp', lossless=True, quality=100, method=6)
+    to8(rgba).save(out / 'karst-detail.webp', lossless=True, quality=100, method=6, exact=True)
     meta = {
         '$comment': 'Written by pipeline/island_sand_to_sea_karst.py; do not edit by hand. Same layout as _rock/*.json (rock-detail.ts).',
         'file': 'karst-detail.webp', 'size': N, 'set': 'karst-1651',
         'source': "Jack's IMG_1651 t0.00, x 205-1955, y 1640-3390 (relief from shading)",
-        'channels': 'R,G slope along u, v (v up) = 0.5 + s / (2 K); B height 0..1; A cavity = 0.5 + c / (2 C)',
+        'channels': f'R,G slope along u, v (v up) = 0.5 + s / (2 K); B height 0..1; A cavity = 0.5 + c / (2 C) - {SHADE_IN_A} x the share of a {SUN_LOW_ELEV} degree sun\'s round shaded',
+        'lowSunShadeMean': round(float(shade.mean()), 4), 'lowSunShadeP90': round(float(np.percentile(shade, 90)), 4),
         'K': round(K, 4), 'C': round(C, 5), 'rmsSlope': round(rms, 4), 'heightPerTile': round(float((hi - lo) / N), 5), 'clipShare': round(clip, 5),
     }
     (out / 'karst-detail.json').write_text(json.dumps(meta, indent=1) + '\n')
@@ -420,7 +455,7 @@ def main() -> None:
     # were set against it; the cliff's (the face) at the cliff set's 0.85
     wx, wy = normal_xy(ph, 0.208 * 1.6)
     cx, cy = normal_xy(fh, 0.8515)
-    to8(np.stack([cx, cy, wx, wy], -1)).save(a.out / 'karst-stone.webp', lossless=True, quality=100, method=6)
+    to8(np.stack([cx, cy, wx, wy], -1)).save(a.out / 'karst-stone.webp', lossless=True, quality=100, method=6, exact=True)
 
     # occlusion of the pavement from its cavity, its mean held at stone-tone's A (0.9632)
     cav = ph - wrapped_blur(ph, N / 24)
@@ -431,7 +466,7 @@ def main() -> None:
     fao = np.clip(1 + fcav / (3 * fcav.std()) * 0.3, 0.45, 1)
     face_tone = tone_about(frel * fao, FACE_SPREAD)
     skin_tone = tone_about(prho, TONE_SPREAD)
-    to8(np.stack([face_tone, skin_tone, lf, ao], -1)).save(a.out / 'karst-tone.webp', lossless=True, quality=100, method=6)
+    to8(np.stack([face_tone, skin_tone, lf, ao], -1)).save(a.out / 'karst-tone.webp', lossless=True, quality=100, method=6, exact=True)
 
     facts = {
         '$comment': 'Written by pipeline/island_sand_to_sea_karst.py; do not edit by hand.',

@@ -7,9 +7,9 @@
 // sand.ts has the taps).
 import * as THREE from 'three/webgpu';
 import {
-  Fn, abs, cross, dFdx, dFdy, dot, float, length, min, mix, normalWorld, normalWorldGeometry, normalize, positionWorld, saturate, smoothstep, texture, transformNormalToView, vec2, vec3, vec4,
+  Fn, abs, cross, dFdx, dFdy, dot, float, length, max, min, mix, normalWorld, normalWorldGeometry, normalize, positionWorld, saturate, select, smoothstep, texture, transformNormalToView, vec2, vec3, vec4,
 } from 'three/tsl';
-import { type CapeSheets, KARST, capeDaylight, capeInside, capeSurface, karstKnob, karstLichenOver } from './cape-ground';
+import { type CapeSheets, KARST, KARST_LICHEN_UP, KARST_LICHEN_Y, capeDaylight, capeInside, capeSurface, karstDay, karstKnob, karstGainU, karstLichenOver, karstSkyU, karstSunU } from './cape-ground';
 import { ANISO, FP_OLD } from '../footprint';
 import type { RockTile } from '../rock-detail';
 import { CLIFF2_OLD, CLIFF_OLD, CLIFF_SHADE_OLD, rockSurface } from './rock';
@@ -256,6 +256,14 @@ export function createGroundMaterial(o: GroundOptions) {
   const road = smoothstep(0.35, 0.65, A.r).mul(paintRoads);
   const kerb = smoothstep(0.12, 0.3, A.r).mul(float(1).sub(smoothstep(0.38, 0.6, A.r))).mul(paintRoads); // the mask's own edge
 
+  // (KARST, round two) the bare stone's share here: not sand, road or plants painted on the ground. Its light is his
+  // low sun's (cape-ground.ts KARST_SUN, KARST_SKY), by day only (karstDay); lab ?karstdbg=sun shows it
+  // (made fresh at each use: the light's reads are built inside the shadow's branches, and a node shared with them is
+  // assigned there only)
+  // (and above the sea: the sea bed's stone shows through the shallows, and lifting it turned the sea paler)
+  const stoneMaskAt = () => float(1).sub(sandK).mul(float(1).sub(road)).mul(float(1).sub(smoothstep(0.15, 0.45, cape ? mix(M.g, cape.veg, capeK) : M.g)))
+    .mul(smoothstep(-0.6, 0.4, p.y));
+  const stoneLightAt = KARST ? () => stoneMaskAt().mul(karstDay()) : null;
   let color: any = mix(rockColor, sand.color, sandK);
   // the goats' ledge (goats-ledge.ts): its turf, its stone and lichen, where the cape's gate called it cliff
   const ledge = o.ledge ? ledgeSurface({ noise: o.noise, macroNormal, rock: rockColor, rockNormal, cape: cape ? capeK : undefined }) : null;
@@ -264,14 +272,19 @@ export function createGroundMaterial(o: GroundOptions) {
   // last metres before the north brink, where he stood at 19:10, are steep at 8 m and so are not the cape's sheets'.
   // The karst tone tile's B at the cape's 1.2 m: one more read of a texture already bound, so no sampler is added
   if (KARST && o.rockTone && o.stone !== 'grown') {
-    // (the survey's half metre rounds the brink: where he stood and looked down, his block tops are the island's upper
-    // face, 60 to 80 degrees, so the lichen is let onto it as far as the knob reaches, a few metres in three dimensions;
-    // only what is near vertical stays bare, and the sheer face below is out of the knob's reach)
-    const zone = karstKnob(p).mul(smoothstep(0.05, 0.3, normalWorldGeometry.y)).mul(float(1).sub(smoothstep(0.15, 0.45, M.g))).mul(float(1).sub(capeK)).mul(float(1).sub(sandK));
-    const luv = p.xz.div(1.2).add(0.37);
+    // (round two: on what stands for his block tops, by height: the survey's half metre makes the ground at his feet a
+    // shoulder of 75 to 80 degrees, so a gate by slope either left his feet bare or let it down the rounded face below
+    // (cape-ground.ts KARST_LICHEN_Y, KARST_LICHEN_UP))
+    const zone = karstKnob(p).mul(smoothstep(KARST_LICHEN_Y[0], KARST_LICHEN_Y[1], p.y)).mul(smoothstep(KARST_LICHEN_UP[0], KARST_LICHEN_UP[1], normalWorldGeometry.y))
+      .mul(float(1).sub(smoothstep(0.15, 0.45, M.g))).mul(float(1).sub(capeK)).mul(float(1).sub(sandK));
+    // (laid from the axis the ground most faces, one read: from above on that shoulder it was drawn out four times
+    // down the fall, round dots into long drops)
+    const an = abs(normalWorldGeometry);
+    const luv = select(an.y.greaterThanEqual(max(an.x, an.z)), p.xz, select(an.x.greaterThan(an.z), p.zy, p.xy)).div(1.2).add(0.37);
     const lt = texture(o.rockTone, luv).grad(dFdx(luv), dFdy(luv));
     const li = karstLichenOver(lt.z, zone, dot(color, vec3(0.2126, 0.7152, 0.0722)), smoothstep(0.02, 0.08, length(dFdx(p)).max(length(dFdy(p)))));
-    color = mix(color, li.col, li.k);
+    // (round two: the crust mosaic first, on the knob's block tops only here, then the lichen in it)
+    color = mix(mix(color, color.mul(vec3(0.29, 0.27, 0.24)), li.crust.mul(smoothstep(0.0, 0.05, zone))), li.col, li.k);
     // (lab: ?karstdbg=1 where it grows, the lichen's weight and the tile's lichen as red, green and blue)
     if (_gq.get('karstdbg') === '1') color = vec3(zone, li.k, lt.z);
   }
@@ -301,7 +314,8 @@ export function createGroundMaterial(o: GroundOptions) {
     : null;
 
   const m = new THREE.MeshPhysicalNodeMaterial();
-  m.colorNode = color;
+  // (KARST: the stone's albedo by day, cape-ground.ts KARST_GAIN; at most 0.9)
+  m.colorNode = stoneLightAt ? color.mul(mix(float(1), karstGainU, stoneLightAt())).min(vec3(0.9)) : color;
   m.normalNode = transformNormalToView(normal);
   m.roughnessNode = mix(ledge ? mix(mix(rockRough, float(sand.roughness), sandK), ledge.roughness, ledge.k) : mix(rockRough, float(sand.roughness), sandK), float(0.42), saturate(wet.mul(0.9))).mul(mix(float(1), float(0.9), road));
   m.metalness = 0;
@@ -313,7 +327,8 @@ export function createGroundMaterial(o: GroundOptions) {
   // given its neighbours' warm bounce instead.
   m.aoNode = mix(float(1), float(o.sandSkyShare ?? SAND_SKY_SHARE), sandK).mul(cape ? mix(float(1), float(cape.skyShare), capeK) : float(1))
     .mul(o.relShade ? mix(o.relShade.sky, float(1), sandK) : float(1)) // (the relief's sky: gully floors and joints see less)
-    .mul(faceShade ? mix(float(1), float(FACE_SKY_KEEP), faceShade) : float(1)); // (the faces' shade: below)
+    .mul(faceShade ? mix(float(1), float(FACE_SKY_KEEP), faceShade) : float(1)) // (the faces' shade: below)
+    .mul(stoneLightAt ? mix(float(1), karstSkyU, stoneLightAt()) : float(1)); // (KARST: the stone's share of the sky)
   // (the gravel beside the dunes stands in that bounce as well: its shaded sides are warm, not slate)
   m.emissiveNode = sand.emissive.mul(sandK).mul(float(1).sub(wet)).add(sand.color.mul(vec3(...SAND_BOUNCE)).mul(sandK))
     .add(rock.color.mul(vec3(0.06, 0.03, 0.01)).mul(dusting).mul(float(1).sub(sandK)))
@@ -359,11 +374,31 @@ export function createGroundMaterial(o: GroundOptions) {
   const faceFlat = faceShade !== null && FACE_FLAT > 0
     ? mix(float(1), ndl.mul(1 - FACE_FLAT).add(smoothstep(0.0, FACE_FLAT_TO, ndl).mul(FACE_FLAT)).div(ndl.max(0.02)).div(1 - FACE_FLAT + FACE_FLAT / 0.7), rock.face.mul(float(1).sub(capeK)).mul(float(1).sub(sandK)))
     : float(1);
-  m.receivedShadowNode = Fn(([shadow]: any[]) => shadow.mul(terminator).mul(rough).mul(kept).mul(relSun).mul(faceFlat));
+  // (KARST, round two: the stone's direct light at his low sun's colour, cape-ground.ts KARST_SUN)
+  const sunTint: any = stoneLightAt ? mix(vec3(1), vec3(karstSunU), stoneLightAt()) : float(1);
+  m.receivedShadowNode = Fn(([shadow]: any[]) => shadow.mul(terminator).mul(rough).mul(kept).mul(relSun).mul(faceFlat).mul(sunTint));
   // (lab, r9-cliff: ?gshadow=0 the map's shadow left out, ?gshadow=term the terminator alone left out, ?gdbg=grey the
   // ground's light on a mid grey; ?gdbg=flatn the ground lit on the mesh's own normal)
   if (_gq.get('gshadow') === '0') m.receivedShadowNode = Fn(() => terminator.mul(rough).mul(kept).mul(relSun));
   if (_gq.get('gshadow') === 'term') m.receivedShadowNode = Fn(([shadow]: any[]) => shadow.mul(rough).mul(kept).mul(relSun));
+  // (lab, KARST round two: ?karstdbg=sun, the bare stone's share in red and its direct light alone in green, for
+  // reading lit and shaded stone apart in a frame)
+  if (_gq.get('karstdbg') === 'sun') {
+    // (the green kept low so the tone map does not swallow the red where the sun is strong)
+    m.colorNode = vec3(0, 0.1, 0);
+    m.emissiveNode = vec3(stoneMaskAt().mul(0.6), 0, 0);
+    m.aoNode = float(0);
+    m.specularIntensity = 0;
+    m.sheenNode = vec3(0);
+  }
+  // (lab: ?karstdbg=day, the stone's day weight in red and the cape's day in green, unlit)
+  if (_gq.get('karstdbg') === 'day' && stoneLightAt) {
+    m.colorNode = vec3(0);
+    m.emissiveNode = vec3(stoneLightAt().mul(0.6), karstDay().mul(0.6), 0);
+    m.aoNode = float(0);
+    m.specularIntensity = 0;
+    m.sheenNode = vec3(0);
+  }
   const GSET = new Set((GDBG ?? '').split(','));
   if (GSET.has('grey')) m.colorNode = vec3(0.3);
   if (GSET.has('flatn')) m.normalNode = transformNormalToView(normalize(normalWorldGeometry));

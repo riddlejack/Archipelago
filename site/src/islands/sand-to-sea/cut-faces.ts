@@ -28,7 +28,7 @@ import {
   select, sin, smoothstep, step, texture, transformNormalToView, uv, vec2, vec3,
 } from 'three/tsl';
 import { NOISE_CELLS } from './sand';
-import { KARST } from './cape-ground';
+import { KARST, karstOrToday } from './cape-ground';
 
 /** What the faces read: the ground's own tiles (def.ts hands over what groundMaterial loaded and rock.ts prepared). */
 export interface CutTiles {
@@ -50,6 +50,8 @@ const TAU = Math.PI * 2;
 // (?karst=1: the faces' pale neutral grey of his footage, rock.ts FACE_GREY and FACE_CREAM under the switch)
 const CREAM = KARST ? [0.46, 0.452, 0.435] as const : [0.37, 0.338, 0.272] as const;
 const GREY = KARST ? [0.37, 0.362, 0.35] as const : [0.335, 0.318, 0.282] as const;
+// (round two: by night today's, as the cape's stone: cape-ground.ts karstDay)
+const CREAM_T = [0.37, 0.338, 0.272] as const, GREY_T = [0.335, 0.318, 0.282] as const;
 const DARK = [0.24, 0.229, 0.2] as const; // the dolomitic bands: cooler, darker
 const WARM = [0.37, 0.312, 0.25] as const; // iron in the bed
 const MARL = [0.215, 0.19, 0.155] as const; // the partings under the banks
@@ -172,7 +174,7 @@ export function createCapeCutFaces(ctx: { slab: { baseY: number } }, tiles: CutT
 
   // ---- the rock's colour
   const hc = hash(bankI.add(53));
-  const pale = mix(v3(CREAM), v3(GREY), hash(bankI.add(59)));
+  const pale = mix(karstOrToday(v3(CREAM), v3(CREAM_T)), karstOrToday(v3(GREY), v3(GREY_T)), hash(bankI.add(59)));
   const bankCol = select(hc.lessThan(0.15), v3(DARK).mul(hash(bankI.add(61)).mul(0.25).add(0.88)), select(hc.greaterThan(0.88), v3(WARM), pale));
   const bedTone = mix(float(1), hash(bedKey.add(0.5)).mul(0.16).add(0.92), bedSeen);
   let rock: any = bankCol.mul(bedTone).mul(panel.mul(0.06).add(0.97)).mul(nB.x.mul(0.12).add(1)).mul(nM.z.mul(0.06).add(1)).mul(tileTone);
@@ -187,7 +189,7 @@ export function createCapeCutFaces(ctx: { slab: { baseY: number } }, tiles: CutT
   // stones of the rock in the clay: greyish, not white, each with a darker rim where the clay meets it
   const clast = smoothstep(0.5, 0.56, nS.x).mul(fine);
   const clastRim = smoothstep(0.42, 0.5, nS.x).sub(smoothstep(0.54, 0.6, nS.x)).max(0).mul(fine);
-  const stoneInClay = mix(v3(ROSSA), v3(GREY), 0.45).mul(nS.z.mul(0.15).add(0.9));
+  const stoneInClay = mix(v3(ROSSA), karstOrToday(v3(GREY), v3(GREY_T)), 0.45).mul(nS.z.mul(0.15).add(0.9));
 
   // ---- the soil under the garrigue: a dark litter line, red-brown below with crumbs and stones, its foot ragged
   // the soil fills hollows of the rock's top (the epikarst): broad and rounded, a metre to three and a half deep, 5 to

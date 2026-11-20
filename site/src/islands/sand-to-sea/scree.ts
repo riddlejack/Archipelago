@@ -31,7 +31,7 @@ import {
 } from 'three/tsl';
 import { ConvexHull } from 'three/addons/math/ConvexHull.js';
 import type { IslandContext } from '../types';
-import { CAPE_BOUNCE, CAPE_SKY, KARST, SCREE_GRIT, SCREE_GROUND, STONE_GRADE, type ScreeGrit, capeDaylight } from './cape-ground';
+import { CAPE_BOUNCE, CAPE_SKY, KARST, SCREE_GRIT, SCREE_GROUND, STONE_GRADE, type ScreeGrit, capeDaylight, karstOrToday } from './cape-ground';
 import { type GritPixels, gritOver, gritPixels, gritWeight } from './scree-grit';
 import { noiseTaps } from './sand';
 import { sceneSize } from '../renderer';
@@ -398,7 +398,7 @@ export function createScree(o: ScreeOptions): Scree {
   const tint0: N = FAR ? mix(select(farV.greaterThan(0), vec3(...LIME_HUE).mul(farV), tintNear), tintNear,
     smoothstep(4, 12, iC.x.mul(uPx).div(max(dist, 0.1)))) : tintNear;
   // (?karst=1: the stones in his neutral grey, the instance's value kept and most of its yellow let go)
-  const tint: N = (KARST ? mix(vec3(dot(tint0, vec3(0.2126, 0.7152, 0.0722))), tint0, 0.25).mul(vec3(1.04, 1.03, 1.02)) : tint0).toVarying('vScreeTint');
+  const tint: N = (KARST ? karstOrToday(mix(vec3(dot(tint0, vec3(0.2126, 0.7152, 0.0722))), tint0, 0.25).mul(vec3(1.04, 1.03, 1.02)), tint0) : tint0).toVarying('vScreeTint');
   const seed: N = fract(iA.x.mul(7.31).add(iA.z.mul(3.17))).toVarying('vScreeSeed');
   const size: N = iC.x.toVarying('vScreeR');
   // each flat face its own light or dark (a break, a weathered side): from its normal in the stone's own frame

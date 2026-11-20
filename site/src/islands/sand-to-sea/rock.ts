@@ -26,6 +26,7 @@ import * as THREE from 'three/webgpu';
 import { noiseTaps, tapWhere } from './sand';
 import { pixelFoot } from '../footprint';
 import { type RockTile, bend, rockDetail } from '../rock-detail';
+import { karstOrToday } from './cape-ground';
 
 export interface RockOptions {
   /** the rock's detail (rock-detail.ts, E13): its tile and the governor's tier uniform; left out, none */
@@ -104,6 +105,9 @@ const _lg = (_q.get('limeg') ?? '').split(',').map(Number);
 const KARST = _q.get('karst') === '1';
 const LIME_GRADE: [number, number, number] = _lg.length === 3 && _lg.every(Number.isFinite) ? (_lg as [number, number, number])
   : _q.get('capelook') === 'b6' ? [1, 1, 1] : KARST ? [1.06, 1.03, 1.0] : [1.23, 1.12, 0.95];
+/** (KARST, round two) today's values beside each karst one: by night the stone goes back to them (cape-ground.ts karstDay) */
+const LIME_GRADE_T: [number, number, number] = _lg.length === 3 && _lg.every(Number.isFinite) ? (_lg as [number, number, number])
+  : _q.get('capelook') === 'b6' ? [1, 1, 1] : [1.23, 1.12, 0.95];
 /** The cape's faces as his photographs show them (round five, s2s-rock-2; `?lime=r4` the faces as they were): pale grey
  *  weathered rock and cream fresh breaks, linear albedo. Measured on his 1242 (the hairpins by day, 5 April): the lit
  *  rock at a median of 202 179 149 (sRGB), the shaded at 146 128 103 and the joints at 57 51 33, against the island's
@@ -126,6 +130,8 @@ const _sk = (_q.get('streakdark') ?? '').split(',').map(Number);
  *  his faces without them. (?cliffshade=old: as before) */
 const STREAK_DARK: [number, number, number] = _sk.length === 3 && _sk.every(Number.isFinite) ? (_sk as [number, number, number])
   : CLIFF_SHADE_OLD ? [0.4, 0.415, 0.44] : KARST ? [0.8, 0.8, 0.8] : [0.82, 0.8, 0.77];
+const STREAK_DARK_T: [number, number, number] = _sk.length === 3 && _sk.every(Number.isFinite) ? (_sk as [number, number, number])
+  : CLIFF_SHADE_OLD ? [0.4, 0.415, 0.44] : [0.82, 0.8, 0.77];
 const STREAK_BROAD = Number(_q.get('streakbroad') ?? (CLIFF_SHADE_OLD ? 0.6 : 0.3));
 /** Round nine, second pass (r9-cliff2; the jack-review of October 16: "thin, evenly spaced horizontal lines like ruled
  *  paper" across the cape's faces at 1:1). `?cliff2=old` puts every change of that pass back; `?rules=old` this one. */
@@ -139,6 +145,7 @@ const _kf = (k: string, d: [number, number, number]): [number, number, number] =
 };
 const FACE_CREAM: [number, number, number] = KARST ? _kf('karstcream', [0.5, 0.49, 0.47]) : [0.415, 0.375, 0.26];
 const FACE_GREY: [number, number, number] = KARST ? _kf('karstgrey', [0.37, 0.362, 0.35]) : [0.325, 0.312, 0.252];
+const FACE_CREAM_T: [number, number, number] = [0.415, 0.375, 0.26], FACE_GREY_T: [number, number, number] = [0.325, 0.312, 0.252];
 const CC0_K = [{ fine: 1.6, cliff: 0.5 }, { fine: 0.55, cliff: 0.5 }, { fine: 0.4, cliff: 0.4 }];
 
 /** Metres of ground one tile covers at each of the three sizes. */
@@ -328,11 +335,11 @@ export function rockSurface(o: RockOptions) {
       const fine = (o.grain ? inGrain : noise.at(p.x.div(1.6), p.z.div(1.6), 0.21, 0.58)).mul(smoothstep(1.5, 0.6, footprint));
       // The cape's limestone at his day frame's value (008: the lit faces at a median of 141 135 125, a warm mid grey, not
       // white; the orthophoto's bare stone is scaled to the same albedo in cape-ground.ts, so the two meet at a cliff's lip)
-      const lime = KARST ? mix(vec3(0.25, 0.245, 0.236), vec3(0.32, 0.314, 0.302), slow)
-        : mix(vec3(0.20, 0.188, 0.165), vec3(0.285, 0.268, 0.235), slow); // the faces
-      const limeTop = KARST ? vec3(0.27, 0.267, 0.26) : vec3(0.215, 0.212, 0.2); // weathered tops and gentle ground: greyer
-      const limeCliff = KARST ? mix(vec3(0.28, 0.275, 0.265), vec3(0.35, 0.344, 0.33), slow)
-        : mix(vec3(0.225, 0.21, 0.185), vec3(0.31, 0.29, 0.255), slow); // fresh faces: a little warmer
+      const lime = karstOrToday(mix(vec3(0.25, 0.245, 0.236), vec3(0.32, 0.314, 0.302), slow),
+        mix(vec3(0.20, 0.188, 0.165), vec3(0.285, 0.268, 0.235), slow)); // the faces
+      const limeTop = karstOrToday(vec3(0.27, 0.267, 0.26), vec3(0.215, 0.212, 0.2)); // weathered tops and gentle ground: greyer
+      const limeCliff = karstOrToday(mix(vec3(0.28, 0.275, 0.265), vec3(0.35, 0.344, 0.33), slow),
+        mix(vec3(0.225, 0.21, 0.185), vec3(0.31, 0.29, 0.255), slow)); // fresh faces: a little warmer
       // the foothills (the Atlas's southern feet): ochre stone in the ravine walls, and on gentle ground a pale dun
       // gravel, the colour of the sand where the dunes have blown a little over it
       const ochre = mix(vec3(0.47, 0.31, 0.18), vec3(0.60, 0.43, 0.26), slow);
@@ -342,7 +349,7 @@ export function rockSurface(o: RockOptions) {
       const flat = smoothstep(0.86, 0.97, N.y);
       let stone: any = mix(
         mix(mix(ochre, ochreCliff, cliff), dun, gravel),
-        mix(mix(lime, limeTop, flat.mul(0.7)), limeCliff, faceC).mul(vec3(...LIME_GRADE)),
+        mix(mix(lime, limeTop, flat.mul(0.7)), limeCliff, faceC).mul(karstOrToday(vec3(...LIME_GRADE), vec3(...LIME_GRADE_T))),
         inLime,
       );
       const streak = smoothstep(0.1, 0.7, noise.solid(p, 1 / 0.22, 1 / 0.018, 0.83, 0.37)).mul(faceC);
@@ -372,7 +379,7 @@ export function rockSurface(o: RockOptions) {
         faceK = RDBG.has('faceall') ? inLime : faceC.mul(inLime);
         const fresh = smoothstep(0.3, 0.75, noise.solid(p, 13, 9, 0.53, 0.27).mul(0.5).add(0.5)
           .add(noise.solid(p, 4.2, 3.1, 0.19, 0.83).mul(0.18)).add(slow.sub(0.5).mul(0.35)).sub(flat.mul(0.3)));
-        const faceStone = mix(vec3(...FACE_GREY), vec3(...FACE_CREAM), RDBG.has('nofresh') ? float(0.5) : fresh);
+        const faceStone = mix(karstOrToday(vec3(...FACE_GREY), vec3(...FACE_GREY_T)), karstOrToday(vec3(...FACE_CREAM), vec3(...FACE_CREAM_T)), RDBG.has('nofresh') ? float(0.5) : fresh);
         stone = mix(stone, faceStone, faceK);
         if (cc0) tone = mix(tone, mix(vec3(1), a.tone, k0.mul(0.75)).mul(mix(vec3(1), b.tone, k1.mul(0.5))).mul(mix(vec3(1), c.tone, 0.55)), faceK);
         const thinSeen = smoothstep(0.9, 0.3, footprint);
@@ -380,6 +387,10 @@ export function rockSurface(o: RockOptions) {
         const broad = noise.solid(p, 7.5, 40, 0.77, 0.31);
         const gully = saturate(inGully);
         faceStreak = smoothstep(0.32, 0.85, thin.mul(0.55).add(broad.mul(STREAK_BROAD)).add(gully.mul(0.55)).add(0.12)).mul(faceK).mul(_q.get('streaks') === '0' ? 0 : 1);
+        // (KARST, round two: the streaks are a noise 1.7 m across and 24 m tall, water down a sheer face; on the brink's
+        // rounded upper face, which the survey draws at 50 to 70 degrees and the faces' measure calls a face, they drew
+        // long combed lines down the ground he stood on (1663, 1662). Under the switch only the sheer faces take them)
+        if (KARST) faceStreak = faceStreak.mul(smoothstep(0.42, 0.26, N.y));
         // (the joints across a bed are fissures, not ruled lines: each wanders by up to half a metre over a metre or two
         // of height, runs for part of its bed only, and is a few centimetres wide, wider where it opens; at 10 m straight
         // joints 7 cm wide read as bars and at 30 m, with the beds, as brickwork)
@@ -404,8 +415,8 @@ export function rockSurface(o: RockOptions) {
         .mul(float(1).add(bedTone.mul(RDBG.has('nobed') ? 0 : 0.13).mul(bedsK)))
         .mul(float(1).sub(saturate(joint.mul(cc0 ? (LIME_R5 ? mix(float(0.26), float(0.36), faceK) : 0.26) : 0.5)
           .add(streak.mul(mix(float(0.2), float(0), faceK))).add(hollow).add(faceJoint.mul(0.45)))))
-        .mul(mix(vec3(1), vec3(...STREAK_DARK), faceStreak))
-        .mul(mix(vec3(1), KARST ? vec3(1.12, 0.8, 0.64) : vec3(1.3, 0.93, 0.72), iron.mul(0.75)))
+        .mul(mix(vec3(1), karstOrToday(vec3(...STREAK_DARK), vec3(...STREAK_DARK_T)), faceStreak))
+        .mul(mix(vec3(1), karstOrToday(vec3(1.12, 0.8, 0.64), vec3(1.3, 0.93, 0.72)), iron.mul(0.75)))
         .mul(float(1).sub(onFace.mul(0.1).mul(float(1).sub(scrubSeen))));
       // (the scrub on the ledges is the maquis' dark olive, not near black: at 0.022 it read as holes and black marks down
       // the cliff at 1:1. With the grown tile it stays as it was.)

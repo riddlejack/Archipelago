@@ -42,6 +42,7 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { PlantRecord } from '../kit/plants';
 import type { IslandContext } from '../types';
 import { noiseTaps } from './sand';
+import { KARST } from './cape-ground';
 import type { ScreeExtra } from './scree-core';
 
 const _q = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
@@ -298,7 +299,9 @@ export function ledgeSurface(o: { noise: THREE.Texture; macroNormal: any; rock: 
   // (with the slope's life its share wL rides in nOff's y, which the turf's lean leaves at 0)
   let rock: any = SLOPE_LIFE_ON ? mix(o.rock, mix(o.rock, STONE, 0.45).mul(L.x), nOff.y) : mix(o.rock, STONE, 0.45).mul(L.x);
   rock = mix(rock, vec3(0.2, 0.19, 0.17), L.y);
-  rock = mix(rock, LICHEN, L.z);
+  // (?karst=1: the brink's lichen is the karst look's, from his IMG_1662 (ground.ts, cape-ground.ts); the ledge's painted
+  // rosettes would sit beside it as a second kind, so under the switch they are not drawn. Its stones keep theirs)
+  if (!KARST) rock = mix(rock, LICHEN, L.z);
   const color = mix(turf, rock, L.w);
   // the normal: the turf's leans; the stone's the cliff's own
   const lean = SLOPE_LIFE_ON ? vec3(nOff.x, 0, nOff.z) : nOff;
