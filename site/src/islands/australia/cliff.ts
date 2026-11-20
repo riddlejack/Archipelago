@@ -188,7 +188,7 @@ export async function build(ctx: IslandContext): Promise<void> {
     }
   }
   for (const c of shape ? (meta.colliders ?? []).map((c) => ({ sphere: [c[0], c[1], c[2], c[3]] as [number, number, number, number] })) : collidersFor(cut)) colliders.push(c);
-  if (!flat) plants(ctx, walls, bare, cut === 'lookout' ? hisForeground : null, shape ? SHAPE_BANK_BARE : 0);
+  if (!flat) plants(ctx, walls, bare, cut === 'lookout' ? hisForeground : null, shape && ctx.query.get('shapebank') === 'bare' ? SHAPE_BANK_BARE : 0);
   ctx.world.add(group);
   ctx.shadows.invalidate();
   report.chunks = live.length;
@@ -349,7 +349,8 @@ type Plant = (c: IslandContext, p: [number, number, number], size: number, kind:
 /** (?wallshape=1) The reshaped wall's bank is pressed onto the bake's crest (the heights stay): 61 to 65 degrees at s 405 to
  *  450, where clumps on it cast their shadows down it and over the face's top in long dark streaks. On his slip its
  *  clumps (the drifts' and the shoulder's scattered shrubs) are left off where the bank is steeper than this (degrees;
- *  the random stream drawn as before), so the steep slip is bare soil; the closed heath keeps its plants. */
+ *  the random stream drawn as before), so the steep slip is bare soil; the closed heath keeps its plants. Lab only
+ *  (`&shapebank=bare`): the bare slip reads as a flat red panel from P2 and the sea, no better than the streaks. */
 const SHAPE_BANK_BARE = 50;
 function plants(ctx: IslandContext, walls: Wall[], bare: (Float32Array | null)[], keepClear: ((x: number, z: number) => boolean) | null, steepBare = 0): void {
   const plant = (heath as unknown as Record<string, unknown>)['plant' + 'Clump'] as Plant | undefined;
