@@ -31,7 +31,7 @@ import {
 } from 'three/tsl';
 import { ConvexHull } from 'three/addons/math/ConvexHull.js';
 import type { IslandContext } from '../types';
-import { CAPE_BOUNCE, CAPE_SKY, SCREE_GRIT, SCREE_GROUND, STONE_GRADE, type ScreeGrit, capeDaylight } from './cape-ground';
+import { CAPE_BOUNCE, CAPE_SKY, KARST, SCREE_GRIT, SCREE_GROUND, STONE_GRADE, type ScreeGrit, capeDaylight } from './cape-ground';
 import { type GritPixels, gritOver, gritPixels, gritWeight } from './scree-grit';
 import { noiseTaps } from './sand';
 import { sceneSize } from '../renderer';
@@ -101,6 +101,9 @@ export interface ScreeOptions {
   /** stones the caller lays itself (scree-core.ts ScreeExtra: the goats' brink and the slope toward his tripod,
    *  goats-ledge.ts), each casting to its own reach and with its own lichen (the instance's last two floats) */
   extra?: ScreeExtra[];
+  /** the ground's own stone pair (def.ts: stone.webp and stone-tone.webp, or the karst pair under ?karst=1), read as
+   *  stored (no flip); left out, the stones load the pair themselves as before (flipped by textures.ts) */
+  stoneTiles?: { stone: THREE.Texture; tone: THREE.Texture } | null;
 }
 
 /** The shapes as they were before site-tnw2 (?screeshape=old; read at 3 m as "smooth bevelled blocks ... soap bars /
@@ -295,8 +298,13 @@ export function createScree(o: ScreeOptions): Scree {
   // the cliffs' own photographed limestone (round two): rock.ts's sets, stone.webp (R,G the cliff's normal, B,A the worn
   // rock's) and stone-tone.webp (R the cliff's tone, G the worn rock's, B and A their occlusion), bound now and filled
   // when they land (they are the ground's own files: one decode, textures.ts)
-  const stoneTex = new THREE.Texture(), toneTex = new THREE.Texture();
-  if (!MAT_OLD) for (const [t, file] of [[stoneTex, 'stone.webp'], [toneTex, 'stone-tone.webp']] as const) {
+  // (November 19, the Mallorca ground lane: the pair was fetched, decoded and uploaded a second time here, beside the
+  // ground's own load in def.ts. Now the ground's textures themselves are read. Those are decoded as stored and this
+  // load's were flipped, so the stones read them at (u, -v): with the tile repeating, the same texels at the same
+  // weights. Their sampler is the ground's, anisotropy 8 where this one asked 4.)
+  const SHARED = !!o.stoneTiles;
+  const stoneTex = o.stoneTiles?.stone ?? new THREE.Texture(), toneTex = o.stoneTiles?.tone ?? new THREE.Texture();
+  if (!MAT_OLD && !SHARED) for (const [t, file] of [[stoneTex, 'stone.webp'], [toneTex, 'stone-tone.webp']] as const) {
     t.name = `cape scree ${file}`;
     loadTexture(`${ROOT}/${file}`, { colorSpace: THREE.NoColorSpace, preview: false, anisotropy: 4 }).then((l) => {
       t.image = l.image;
@@ -311,7 +319,7 @@ export function createScree(o: ScreeOptions): Scree {
       ctx.requestFrame();
     }).catch(() => undefined);
   }
-  ctx.onDispose(() => { stoneTex.dispose(); toneTex.dispose(); });
+  if (!SHARED) ctx.onDispose(() => { stoneTex.dispose(); toneTex.dispose(); });
 
   // ---- the stone
   const iA: N = attribute('iA', 'vec4'), iB: N = attribute('iB', 'vec4'), iC: N = attribute('iC', 'vec4'), iD: N = attribute('iD', 'vec4'), iE: N = attribute('iE', 'vec4');
@@ -387,8 +395,10 @@ export function createScree(o: ScreeOptions): Scree {
   // (round three: a stone a few px across at the bare ground's own value, iE.y negative, FAR_OVER in scree-core.ts)
   const farV: N = max(iE.y.negate(), 0);
   const tintNear: N = iD.xyz;
-  const tint: N = (FAR ? mix(select(farV.greaterThan(0), vec3(...LIME_HUE).mul(farV), tintNear), tintNear,
-    smoothstep(4, 12, iC.x.mul(uPx).div(max(dist, 0.1)))) : tintNear).toVarying('vScreeTint');
+  const tint0: N = FAR ? mix(select(farV.greaterThan(0), vec3(...LIME_HUE).mul(farV), tintNear), tintNear,
+    smoothstep(4, 12, iC.x.mul(uPx).div(max(dist, 0.1)))) : tintNear;
+  // (?karst=1: the stones in his neutral grey, the instance's value kept and most of its yellow let go)
+  const tint: N = (KARST ? mix(vec3(dot(tint0, vec3(0.2126, 0.7152, 0.0722))), tint0, 0.25).mul(vec3(1.04, 1.03, 1.02)) : tint0).toVarying('vScreeTint');
   const seed: N = fract(iA.x.mul(7.31).add(iA.z.mul(3.17))).toVarying('vScreeSeed');
   const size: N = iC.x.toVarying('vScreeR');
   // each flat face its own light or dark (a break, a weathered side): from its normal in the stone's own frame
@@ -452,14 +462,16 @@ export function createScree(o: ScreeOptions): Scree {
     const nl: N = normalize(locN);
     const wv: N = pow(abs(nl), vec3(4));
     const w3: N = wv.div(wv.x.add(wv.y).add(wv.z));
-    const uvX: N = locP.zy.div(STONE_TILE_M), uvY: N = locP.xz.div(STONE_TILE_M), uvZ: N = locP.xy.div(STONE_TILE_M);
+    const flipV: N = SHARED ? vec2(1, -1) : vec2(1, 1);
+    const uvX: N = locP.zy.div(STONE_TILE_M).mul(flipV), uvY: N = locP.xz.div(STONE_TILE_M).mul(flipV), uvZ: N = locP.xy.div(STONE_TILE_M).mul(flipV);
     const sX: N = texture(stoneTex, uvX), sY: N = texture(stoneTex, uvY), sZ: N = texture(stoneTex, uvZ);
     const tX: N = texture(toneTex, uvX), tY: N = texture(toneTex, uvY), tZ: N = texture(toneTex, uvZ);
     const slopeOf = (t: N): N => mix(t.zw.mul(2).sub(1).mul(WORN_K), t.xy.mul(2).sub(1).mul(CLIFF_K), fresh);
     const gX: N = slopeOf(sX), gY: N = slopeOf(sY), gZ: N = slopeOf(sZ);
     const gradL: N = vec3(0, gX.y, gX.x).mul(w3.x).add(vec3(gY.x, 0, gY.y).mul(w3.y)).add(vec3(gZ.x, gZ.y, 0).mul(w3.z));
     const gradW: N = rotF(gradL).mul(onScreen);
-    const toneOf = (t: N): N => mix(t.y.mul(mix(float(1), t.w.div(0.9632), 0.7)), t.x.mul(mix(float(1), t.z.div(0.8111), 0.7)), fresh);
+    // (?karst=1: the tone pair's B is the brink's lichen, not the fresh set's occlusion, which its R already holds)
+    const toneOf = (t: N): N => mix(t.y.mul(mix(float(1), t.w.div(0.9632), 0.7)), KARST ? t.x : t.x.mul(mix(float(1), t.z.div(0.8111), 0.7)), fresh);
     const toneV: N = toneOf(tX).mul(w3.x).add(toneOf(tY).mul(w3.y)).add(toneOf(tZ).mul(w3.z)).mul(2);
     // (the tone's spread is a tenth: at its own a face read as one value; half again, and the skin's pits darker)
     const toneK: N = float(1).add(toneV.sub(1).mul(mix(float(1.5), float(1.2), fresh))).max(0.45);

@@ -1,0 +1,13 @@
+{
+ "$comment": "Written by pipeline/island_sand_to_sea_karst.py; do not edit by hand. Same layout as _rock/*.json (rock-detail.ts).",
+ "file": "karst-detail.webp",
+ "size": 1024,
+ "set": "karst-1651",
+ "source": "Jack's IMG_1651 t0.00, x 205-1955, y 1640-3390 (relief from shading)",
+ "channels": "R,G slope along u, v (v up) = 0.5 + s / (2 K); B height 0..1; A cavity = 0.5 + c / (2 C)",
+ "K": 2.5441,
+ "C": 32.76352,
+ "rmsSlope": 0.8771,
+ "heightPerTile": 0.07271,
+ "clipShare": 0.003
+}

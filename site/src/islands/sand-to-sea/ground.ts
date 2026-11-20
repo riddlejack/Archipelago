@@ -7,9 +7,9 @@
 // sand.ts has the taps).
 import * as THREE from 'three/webgpu';
 import {
-  Fn, abs, cross, dFdx, dFdy, dot, float, min, mix, normalWorld, normalWorldGeometry, normalize, positionWorld, saturate, smoothstep, texture, transformNormalToView, vec2, vec3, vec4,
+  Fn, abs, cross, dFdx, dFdy, dot, float, length, min, mix, normalWorld, normalWorldGeometry, normalize, positionWorld, saturate, smoothstep, texture, transformNormalToView, vec2, vec3, vec4,
 } from 'three/tsl';
-import { type CapeSheets, capeDaylight, capeInside, capeSurface } from './cape-ground';
+import { type CapeSheets, KARST, capeDaylight, capeInside, capeSurface, karstKnob, karstLichenOver } from './cape-ground';
 import { ANISO, FP_OLD } from '../footprint';
 import type { RockTile } from '../rock-detail';
 import { CLIFF2_OLD, CLIFF_OLD, CLIFF_SHADE_OLD, rockSurface } from './rock';
@@ -221,7 +221,8 @@ export function createGroundMaterial(o: GroundOptions) {
   const upright = CAPE_GATE_OLD ? min(normalWorldGeometry.y, abs(facet.y)) : min(normalWorldGeometry.y, drawnUp);
   // the ground's slope over about 8 m (the half-metre sheet's normal read four sizes down): a ledge on a cliff is
   // steep ground at that size, a slope on the cape's tops is not
-  const broadK = smoothstep(0.7, 0.85, normalize(texture(sheet(o.normal), uvS).level(float(4)).xyz.mul(2).sub(1)).y);
+  const broadUp = normalize(texture(sheet(o.normal), uvS).level(float(4)).xyz.mul(2).sub(1)).y;
+  const broadK = smoothstep(0.7, 0.85, broadUp);
   const capeK0 = o.cape
     ? capeInside(o.cape, xs).mul(A.b).mul(LAB_CAPEK).mul(CLIFF_OLD ? smoothstep(0.55, 0.8, normalWorld.y) : smoothstep(0.55, 0.8, upright).mul(broadK))
       .mul(float(1).sub(sandK)).mul(smoothstep(0.4, 1.6, p.y))
@@ -229,6 +230,9 @@ export function createGroundMaterial(o: GroundOptions) {
   const cape = o.cape ? capeSurface({
     sheets: o.cape, xs, zs, layout: o.layout, macroNormal, noise: o.noise, rockTone: o.rockTone, sunDir: o.sunDir,
     stoneTile: o.stone === 'grown' ? null : o.rockTile, shows: capeK0, detail: o.rockDetail ?? null,
+    // (?karst=1: how near a brink: where the ground at hand is a top but the same 8 m read leans over, a face is within
+    // a few metres; on an even slope the two agree and it is no brink. The brink's lichen grows there)
+    brink: KARST ? smoothstep(0.04, 0.16, sheetUp.sub(broadUp)) : undefined,
   }) : null;
   // (and none where the sheets hold no stone: the orthophoto's black shore, cape-ground.ts stoneSeen; round nine. Read
   // from the bare tone the cape's branch reads anyway, so it costs no tap across the screen)
@@ -256,6 +260,21 @@ export function createGroundMaterial(o: GroundOptions) {
   // the goats' ledge (goats-ledge.ts): its turf, its stone and lichen, where the cape's gate called it cliff
   const ledge = o.ledge ? ledgeSurface({ noise: o.noise, macroNormal, rock: rockColor, rockNormal, cape: cape ? capeK : undefined }) : null;
   if (ledge) color = mix(color, ledge.color, ledge.k);
+  // (?karst=1) the brink's lichen where the cape's own ground gives way to the cliff's stone and the goats' ledge's: the
+  // last metres before the north brink, where he stood at 19:10, are steep at 8 m and so are not the cape's sheets'.
+  // The karst tone tile's B at the cape's 1.2 m: one more read of a texture already bound, so no sampler is added
+  if (KARST && o.rockTone && o.stone !== 'grown') {
+    // (the survey's half metre rounds the brink: where he stood and looked down, his block tops are the island's upper
+    // face, 60 to 80 degrees, so the lichen is let onto it as far as the knob reaches, a few metres in three dimensions;
+    // only what is near vertical stays bare, and the sheer face below is out of the knob's reach)
+    const zone = karstKnob(p).mul(smoothstep(0.05, 0.3, normalWorldGeometry.y)).mul(float(1).sub(smoothstep(0.15, 0.45, M.g))).mul(float(1).sub(capeK)).mul(float(1).sub(sandK));
+    const luv = p.xz.div(1.2).add(0.37);
+    const lt = texture(o.rockTone, luv).grad(dFdx(luv), dFdy(luv));
+    const li = karstLichenOver(lt.z, zone, dot(color, vec3(0.2126, 0.7152, 0.0722)), smoothstep(0.02, 0.08, length(dFdx(p)).max(length(dFdy(p)))));
+    color = mix(color, li.col, li.k);
+    // (lab: ?karstdbg=1 where it grows, the lichen's weight and the tile's lichen as red, green and blue)
+    if (_gq.get('karstdbg') === '1') color = vec3(zone, li.k, lt.z);
+  }
   color = color.mul(mix(float(1), float(0.56), saturate(wet.mul(1.15)))); // wet sand and wet stone are darker
   color = mix(color, vec3(0.2, 0.195, 0.19), road);
   // (the kerb at the cape's stone's own value: a pale line along every road read as paint once the stone was his grey)

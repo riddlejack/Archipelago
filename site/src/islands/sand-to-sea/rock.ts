@@ -99,8 +99,11 @@ const _lg = (_q.get('limeg') ?? '').split(',').map(Number);
  *  limestone set at 008's value under the old light read blue-grey under it; this warms it back (linear) */
 // (measured on the cliffs from 250 m at 10 degrees: 130 129 128 before against 008's cliffs at 143 136 125; 147 136 124
 // after. `?capelook=b6` takes it back, with the cape's ground: cape-ground.ts)
+/** `?karst=1` (the Mallorca ground lane, November 19, KARST.md): the cape's stone from his own footage's rock, the
+ *  karst tiles (pipeline/island_sand_to_sea_karst.py) in place of the marble set, and its colour his pale neutral grey */
+const KARST = _q.get('karst') === '1';
 const LIME_GRADE: [number, number, number] = _lg.length === 3 && _lg.every(Number.isFinite) ? (_lg as [number, number, number])
-  : _q.get('capelook') === 'b6' ? [1, 1, 1] : [1.23, 1.12, 0.95];
+  : _q.get('capelook') === 'b6' ? [1, 1, 1] : KARST ? [1.06, 1.03, 1.0] : [1.23, 1.12, 0.95];
 /** The cape's faces as his photographs show them (round five, s2s-rock-2; `?lime=r4` the faces as they were): pale grey
  *  weathered rock and cream fresh breaks, linear albedo. Measured on his 1242 (the hairpins by day, 5 April): the lit
  *  rock at a median of 202 179 149 (sRGB), the shaded at 146 128 103 and the joints at 57 51 33, against the island's
@@ -122,14 +125,20 @@ const _sk = (_q.get('streakdark') ?? '').split(',').map(Number);
  *  that Jack saw as rubbed pencil, and his 008 shows
  *  his faces without them. (?cliffshade=old: as before) */
 const STREAK_DARK: [number, number, number] = _sk.length === 3 && _sk.every(Number.isFinite) ? (_sk as [number, number, number])
-  : CLIFF_SHADE_OLD ? [0.4, 0.415, 0.44] : [0.82, 0.8, 0.77];
+  : CLIFF_SHADE_OLD ? [0.4, 0.415, 0.44] : KARST ? [0.8, 0.8, 0.8] : [0.82, 0.8, 0.77];
 const STREAK_BROAD = Number(_q.get('streakbroad') ?? (CLIFF_SHADE_OLD ? 0.6 : 0.3));
 /** Round nine, second pass (r9-cliff2; the jack-review of October 16: "thin, evenly spaced horizontal lines like ruled
  *  paper" across the cape's faces at 1:1). `?cliff2=old` puts every change of that pass back; `?rules=old` this one. */
 export const CLIFF2_OLD = _q.get('cliff2') === 'old';
 const RULES_OLD = CLIFF2_OLD || _q.get('rules') === 'old';
-const FACE_CREAM: [number, number, number] = [0.415, 0.375, 0.26];
-const FACE_GREY: [number, number, number] = [0.325, 0.312, 0.252];
+// (KARST: his faces on IMG_1664 and IMG_1653, the sun divided out, are a pale neutral grey and whiter where fresh; a
+// touch of warmth is kept so that the dome's blue sky brings the shade to his 198 195 192 rather than past it)
+const _kf = (k: string, d: [number, number, number]): [number, number, number] => {
+  const v = (_q.get(k) ?? '').split(',').map(Number);
+  return v.length === 3 && v.every(Number.isFinite) ? (v as [number, number, number]) : d;
+};
+const FACE_CREAM: [number, number, number] = KARST ? _kf('karstcream', [0.5, 0.49, 0.47]) : [0.415, 0.375, 0.26];
+const FACE_GREY: [number, number, number] = KARST ? _kf('karstgrey', [0.37, 0.362, 0.35]) : [0.325, 0.312, 0.252];
 const CC0_K = [{ fine: 1.6, cliff: 0.5 }, { fine: 0.55, cliff: 0.5 }, { fine: 0.4, cliff: 0.4 }];
 
 /** Metres of ground one tile covers at each of the three sizes. */
@@ -219,7 +228,8 @@ export function rockSurface(o: RockOptions) {
       // hairpins) show massive limestone with fractures every way and no bedding lines. So on the limestone the joints
       // and the beds' tone steps are let go, and its faces take the worn set's tone (pits and grit, no direction); the
       // cliff set's relief stays in the normal, where it reads as blocks. The foothills' ochre walls keep their beds.
-      const faceTn = RULES_OLD ? faceC : faceC.mul(float(1).sub(inLime));
+      // (KARST: the faces' tile is his own face, massive and without beds, so its tone is the faces' again)
+      const faceTn = RULES_OLD || KARST ? faceC : faceC.mul(float(1).sub(inLime));
       const bedsK = RULES_OLD ? float(1) : float(1).sub(inLime);
       // a size shows while its blocks (about a tenth of a tile) are wider than a few pixels, and gives way to the next
       const seen = (size: number) => smoothstep(1.0, 3.0, float(size * 0.1).div(footprint));
@@ -264,7 +274,7 @@ export function rockSurface(o: RockOptions) {
         const height = hOf(x.tile).mul(w.x).add(hOf(y.tile).mul(w.y)).add(hOf(z.tile).mul(w.z));
         // the tone: the grown tile's colour, or the sets' luminance about its mean with their crevices' occlusion
         const toneOf = (t: any) => (cc0
-          ? vec3(mix(t.y.mul(mix(float(1), t.w.div(STONE.wornAo), 0.5)), t.x.mul(mix(float(1), t.z.div(STONE.cliffAo), 0.5)), faceTn))
+          ? vec3(mix(t.y.mul(mix(float(1), t.w.div(STONE.wornAo), 0.5)), KARST ? t.x : t.x.mul(mix(float(1), t.z.div(STONE.cliffAo), 0.5)), faceTn))
           : t);
         const tone = toneCounts ? toneOf(x.tone).mul(w.x).add(toneOf(y.tone).mul(w.y)).add(toneOf(z.tone).mul(w.z)).mul(2) : vec3(1);
         return { slope, height, tone };
@@ -318,9 +328,11 @@ export function rockSurface(o: RockOptions) {
       const fine = (o.grain ? inGrain : noise.at(p.x.div(1.6), p.z.div(1.6), 0.21, 0.58)).mul(smoothstep(1.5, 0.6, footprint));
       // The cape's limestone at his day frame's value (008: the lit faces at a median of 141 135 125, a warm mid grey, not
       // white; the orthophoto's bare stone is scaled to the same albedo in cape-ground.ts, so the two meet at a cliff's lip)
-      const lime = mix(vec3(0.20, 0.188, 0.165), vec3(0.285, 0.268, 0.235), slow); // the faces
-      const limeTop = vec3(0.215, 0.212, 0.2); // weathered tops and gentle ground: greyer
-      const limeCliff = mix(vec3(0.225, 0.21, 0.185), vec3(0.31, 0.29, 0.255), slow); // fresh faces: a little warmer
+      const lime = KARST ? mix(vec3(0.25, 0.245, 0.236), vec3(0.32, 0.314, 0.302), slow)
+        : mix(vec3(0.20, 0.188, 0.165), vec3(0.285, 0.268, 0.235), slow); // the faces
+      const limeTop = KARST ? vec3(0.27, 0.267, 0.26) : vec3(0.215, 0.212, 0.2); // weathered tops and gentle ground: greyer
+      const limeCliff = KARST ? mix(vec3(0.28, 0.275, 0.265), vec3(0.35, 0.344, 0.33), slow)
+        : mix(vec3(0.225, 0.21, 0.185), vec3(0.31, 0.29, 0.255), slow); // fresh faces: a little warmer
       // the foothills (the Atlas's southern feet): ochre stone in the ravine walls, and on gentle ground a pale dun
       // gravel, the colour of the sand where the dunes have blown a little over it
       const ochre = mix(vec3(0.47, 0.31, 0.18), vec3(0.60, 0.43, 0.26), slow);
@@ -344,7 +356,9 @@ export function rockSurface(o: RockOptions) {
       // which fade to their mean darkening before they are under a pixel or two.
       const onFace = faceC.mul(inLime);
       const stainPatch = noise.solid(p, 16, 10, 0.41, 0.17).mul(0.6).add(noise.solid(p, 3.2, 12, 0.07, 0.93).mul(0.5));
-      const iron = smoothstep(0.22, 0.62, stainPatch.add(smoothstep(70, 4, p.y).mul(0.25))).mul(onFace).mul(RDBG.has('noiron') ? 0 : 1);
+      // (KARST: his faces' rust-salmon scars are fewer and smaller than the stain was: a higher threshold, and paler)
+      const ironAt = stainPatch.add(smoothstep(70, 4, p.y).mul(0.25));
+      const iron = (KARST ? smoothstep(0.5, 0.85, ironAt) : smoothstep(0.22, 0.62, ironAt)).mul(onFace).mul(RDBG.has('noiron') ? 0 : 1);
       const scrubField = noise.solid(p, 2.4, 1.8, 0.71, 0.29).add(ledge.mul(0.5)).add(noise.solid(p, 11, 8, 0.33, 0.61).mul(0.35));
       const scrubSeen = smoothstep(1.4, 0.45, footprint);
       const scrubDots = (cc0 ? smoothstep(0.7, 0.78, scrubField) : smoothstep(0.66, 0.74, scrubField)).mul(onFace).mul(FACE_SCRUB || !LIME_R5 ? 1 : 0);
@@ -391,7 +405,7 @@ export function rockSurface(o: RockOptions) {
         .mul(float(1).sub(saturate(joint.mul(cc0 ? (LIME_R5 ? mix(float(0.26), float(0.36), faceK) : 0.26) : 0.5)
           .add(streak.mul(mix(float(0.2), float(0), faceK))).add(hollow).add(faceJoint.mul(0.45)))))
         .mul(mix(vec3(1), vec3(...STREAK_DARK), faceStreak))
-        .mul(mix(vec3(1), vec3(1.3, 0.93, 0.72), iron.mul(0.75)))
+        .mul(mix(vec3(1), KARST ? vec3(1.12, 0.8, 0.64) : vec3(1.3, 0.93, 0.72), iron.mul(0.75)))
         .mul(float(1).sub(onFace.mul(0.1).mul(float(1).sub(scrubSeen))));
       // (the scrub on the ledges is the maquis' dark olive, not near black: at 0.022 it read as holes and black marks down
       // the cliff at 1:1. With the grown tile it stays as it was.)

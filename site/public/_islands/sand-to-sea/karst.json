@@ -1,0 +1,37 @@
+{
+ "$comment": "Written by pipeline/island_sand_to_sea_karst.py; do not edit by hand.",
+ "size": 1024,
+ "karst-detail.webp": {
+  "$comment": "Written by pipeline/island_sand_to_sea_karst.py; do not edit by hand. Same layout as _rock/*.json (rock-detail.ts).",
+  "file": "karst-detail.webp",
+  "size": 1024,
+  "set": "karst-1651",
+  "source": "Jack's IMG_1651 t0.00, x 205-1955, y 1640-3390 (relief from shading)",
+  "channels": "R,G slope along u, v (v up) = 0.5 + s / (2 K); B height 0..1; A cavity = 0.5 + c / (2 C)",
+  "K": 2.5441,
+  "C": 32.76352,
+  "rmsSlope": 0.8771,
+  "heightPerTile": 0.07271,
+  "clipShare": 0.003
+ },
+ "karst-stone.webp": "R,G the cliff face normal x, y (y down the rows; IMG_1664 t0); B,A the pavement normal (IMG_1651 t0)",
+ "karst-tone.webp": "R face tone x occlusion (128 = x1); G pavement skin tone; B lichen (above 128: orange sheet depth, edge to core) and crust (below 128); A pavement occlusion (mean 0.9632)",
+ "pavement": {
+  "sunOverSkyUsed": 3.0,
+  "sunOverSkyFitted": 0.104,
+  "shadingLeftBeta": -0.305
+ },
+ "face": {
+  "plantShare": 0.008
+ },
+ "lichen": {
+  "patches": 260,
+  "orangeShare": 0.0841,
+  "haloShare": 0.2514,
+  "crustShare": 0.0354
+ },
+ "sun1651": {
+  "tiltInFrameDeg": -90.0,
+  "elevationDeg": 25.0
+ }
+}

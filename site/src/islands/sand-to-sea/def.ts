@@ -25,7 +25,7 @@ import { createCrestPlumes, findBrinks } from './dust';
 import { SAND_SKY_SHARE } from './sand';
 import { type GroundOptions, type Layout, createGroundMaterial, layoutFolder, orientation, slabToWorld, worldToSlab } from './ground';
 import { type Arrival, createArrival, sandToSeaDescent } from './arrival';
-import { type CapeSheets, SCREE_BED, SCREE_GRIT, capeDaylight, loadCapeSheets, screeBed, screeGrit } from './cape-ground';
+import { type CapeSheets, KARST, SCREE_BED, SCREE_GRIT, capeDaylight, loadCapeSheets, screeBed, screeGrit } from './cape-ground';
 import { makeReliefShade } from './relief-shade';
 import { makeDrawnUp } from './drawn-up';
 import { detailTierUniform, loadRockTile, rockDetailTier } from '../rock-detail';
@@ -140,6 +140,23 @@ async function loadData(url: string) {
   return t;
 }
 
+/**
+ * The karst look's detail tile (`?karst=1`; pipeline/island_sand_to_sea_karst.py, from Jack's IMG_1651): the cape's own,
+ * in rock-detail.ts's layout, loaded as loadRockTile loads the shared marble tile (the same decode, flip and sampler) and
+ * handed to rockDetail through its `tile` argument, so the shared code is not touched. It takes the marble tile's place:
+ * one tile of the same size, fetched instead of it, not beside it.
+ */
+async function loadKarstDetail(anisotropy = 4): Promise<import('../rock-detail').RockTile | null> {
+  try {
+    const meta = await fetch(`${ROOT}/karst-detail.json`).then((r) => (r.ok ? r.json() : null));
+    if (!meta) return null;
+    const tex = await loadTexture(`${ROOT}/karst-detail.webp`, { colorSpace: THREE.NoColorSpace, preview: false, anisotropy, name: 'rock detail karst' });
+    return { tex, K: meta.K, rms: meta.rmsSlope, name: 'karst' };
+  } catch {
+    return null;
+  }
+}
+
 /** The cape alone's opening pose (`?extent=c|cb`): the orbit's azimuth and elevation (degrees), its share of the
  *  engine's fitted distance, and the target's height (metres; its x is the land's middle). From the north-west, the
  *  back: the lighthouse on its 180 m cliffs at the left, the hairpins over them, his knoll at the right before the cut,
@@ -252,7 +269,8 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
     // The rock's detail (E13, night of November 6-7; rock-detail.ts): the cliff set's height and slopes, hex-tiled, on the
     // stone everywhere it shows and most on the faces. ?rockdetail=0 none, as before; ?rockdetail=b its cheap tier at any tier.
     const detailMode = q.get('rockdetail');
-    const detailP = detailMode === '0' || stone === 'grown' ? Promise.resolve(null) : loadRockTile('marble_cliff_03');
+    // (?karst=1: the cape's own tile from his footage in its place, loadKarstDetail)
+    const detailP = detailMode === '0' || stone === 'grown' ? Promise.resolve(null) : KARST ? loadKarstDetail() : loadRockTile('marble_cliff_03');
     const [masks, aux, normal, ripples, rockTile, rockTone, noise, cape] = await Promise.all([
       load(`${dir}/masks.png`), load(`${dir}/aux.png`), load(`${dir}/normal.png`),
       // (the grown ripples serve only the worm's sand: none on the cape alone)
@@ -260,7 +278,10 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
       // the stone: the photographed sets (rock.ts; pipeline/island_sand_to_sea_stone.py), or the grown tile (?stone=grown)
       ...(stone === 'grown'
         ? [loadOr(`${ROOT}/rock.png`, [128, 128, 255, 128]), loadOr(`${ROOT}/rock-tone.png`, [128, 128, 128, 255])]
-        : [loadOr(`${ROOT}/stone.webp`, [128, 128, 128, 128]), loadOr(`${ROOT}/stone-tone.webp`, [128, 128, 207, 246])]),
+        : KARST
+          // (?karst=1: the cape's own pair from his footage, the same size and layout, in their place: KARST in cape-ground.ts)
+          ? [loadOr(`${ROOT}/karst-stone.webp`, [128, 128, 128, 128]), loadOr(`${ROOT}/karst-tone.webp`, [128, 128, 128, 246])]
+          : [loadOr(`${ROOT}/stone.webp`, [128, 128, 128, 128]), loadOr(`${ROOT}/stone-tone.webp`, [128, 128, 207, 246])]),
       loadData(`${ROOT}/noise.png`), q.get('cape') === 'painted' ? Promise.resolve(null) : loadCapeSheets(dir),
     ]);
     capeSheets = cape;
@@ -790,6 +811,9 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
           road: roadDoc?.roads?.map((r: { points: number[][] }) => r.points) ?? [], noise: noiseTile!, q,
           bed: SCREE_BED ? screeBed(sheets) : null,
           grit: SCREE_GRIT ? screeGrit(sheets) : null,
+          // the ground's own stone pair, one texture each (they were fetched, decoded and uploaded a second time here:
+          // BASELINE.md section 7)
+          stoneTiles: faceTiles?.cc0 ? { stone: faceTiles.stone, tone: faceTiles.tone } : null,
           // (none under his feet and his tripod: his ledge's beds stand there)
           keepOut: [[places.vantage.x, places.vantage.z, 6]],
           // the lichened stones round the goats' ledge and up the slope toward his tripod (goats-ledge.ts; ?slopelife=old

@@ -141,6 +141,9 @@ export interface CapeOptions {
   /** the rock's detail (rock-detail.ts, E13): its tile and the governor's tier uniform; left out, the stone tile's
    *  top-down slope as before */
   detail?: { tile: RockTile; tier: any } | null;
+  /** ?karst=1: 0..1 how near this ground is to a brink, the cliff's lip (ground.ts: the half-metre normal read at 16 m);
+   *  where the orange lichen may grow. Left out, none */
+  brink?: any;
 }
 
 /** The albedo of what grows and what stands, near the camera (linear), against his frames: the maquis' darkest
@@ -180,6 +183,68 @@ const _cn = (k: string, d: number[]): number[] => {
   return v.length >= 1 && v.every(Number.isFinite) ? v : d;
 };
 const CAPE_DETAIL = { sizes: _cn('cdsizes', [1.1, 4.8]), slope: _cn('cdslope', [0.3, 0.24]), cavity: _cn('cdcav', [0.22, 0.18]), planes: (_q.get('cdplanes') === '1' ? 1 : 2) as 1 | 2, flat: Number(_q.get('cdflat') ?? 0.33) };
+/**
+ * THE KARST LOOK (`?karst=1`; November 19, Jack: "we do not like the texture that we have on the rocks... It's much more
+ * jagged... porous rock"; lane docs/photography-run/islands/mallorca-ground-2026-11-19/, KARST.md). Off, nothing below
+ * is built and the island draws as before. On:
+ *  - its tiles are the cape's own from his footage, in the old ones' places (def.ts; pipeline/island_sand_to_sea_karst.py):
+ *    the relief of the pitted pavement he filmed at 17:41 in rock-detail's tile, his limestone's skin and his cliff
+ *    face's tone, and the brink's lichen and crust, in the stone pair;
+ *  - the stone is his pale neutral grey, not the orthophoto's brown-grey (KARST_GRADE): the warmth comes from the
+ *    island's evening sun;
+ *  - its relief is the pavement's karren at their own size and stronger, kept on the level tops (they are the most
+ *    pitted ground he walked on), with red earth in the deepest hollows and joints;
+ *  - the orange lichen on the block tops of the brinks, a quarter to a third of the rock on the knob above the goats'
+ *    ledge and next to none 15 m back; grey-black crust on the weathered stone everywhere.
+ */
+export const KARST = _q.get('karst') === '1';
+const _kn = (k: string, d: number[]): number[] => {
+  const v = (_q.get(k) ?? '').split(',').filter(Boolean).map(Number);
+  return v.length === d.length && v.every(Number.isFinite) ? v : d;
+};
+/** The orthophoto's grade under the karst look: its green cast taken out (its bare stone reads 127 133 129) and
+ *  scaled to his pale stone. Lab: ?karstg=r,g,b */
+const KARST_GRADE = _kn('karstg', [1.66, 1.56, 1.42]) as [number, number, number];
+/** how much of the orthophoto's own hue is kept on the near ground (its earth and litter): the rest is neutral */
+const KARST_HUE_KEEP = Number(_q.get('karsthue') ?? 0.3);
+/** metres the skin's tone and the lichen take a tile (their frames: the pavement 0.9 m, the blocks' lichen at 1.2 m) */
+const KARST_TONE_M = Number(_q.get('karsttone') ?? 1.2);
+/** the relief (rock-detail's tile, his pavement): sizes, slope, cavity and the level tops' share. Lab: ?kdsizes ?kdslope ?kdcav ?kdflat */
+const KARST_DETAIL = { sizes: _kn('kdsizes', [0.9, 4.2]), slope: _kn('kdslope', [0.7, 0.35]), cavity: _kn('kdcav', [0.32, 0.22]), flat: Number(_q.get('kdflat') ?? 0.85) };
+/** The lichen, as REFERENCE-B.md measured it in diffuse light beside his clean stone (198 195 192): each colour over
+ *  that stone's, linear, so it sits on the island's stone as it sat on his. Lemon at the edges, egg-yolk, deep orange
+ *  at the cores; the grey-black crust (84 81 74) */
+const LICHEN_EDGE = [0.91, 0.54, 0.057] as const;
+/** (the tile's lichen level at which the knob's rock turns orange: 0.12 takes in the halos, about a quarter of it) */
+const KARST_LICHEN_T = Number(_q.get('lichent') ?? 0.12);
+const LICHEN_MID = [0.67, 0.3, 0.024] as const;
+const LICHEN_CORE = [0.54, 0.2, 0.012] as const;
+const CRUST = [0.16, 0.15, 0.13] as const;
+/** terra rossa in the joints (109 80 66 in shade, over his stone's 198 195 192) */
+const ROSSA_K = [0.27, 0.14, 0.097] as const;
+/** (lab: the red earth's and the crust's strengths, ?karstrossa= ?karstcrust=) */
+const KARST_ROSSA = Number(_q.get('karstrossa') ?? 0.35), KARST_CRUST = Number(_q.get('karstcrust') ?? 0.6);
+/** where the lichen is heaviest: the knob of the north brink above the goats' ledge, his 19:10 clips (REFERENCE-B.md:
+ *  world -202, 170.3, -226, the ground under his 1663 and 1662 eye), whole within LICHEN_KNOB_R[0] m of it and gone by LICHEN_KNOB_R[1] m (REFERENCE-B: a quarter to a
+ *  third of the rock in the last 5 to 8 m, under 0.5% 15 m back) */
+const LICHEN_KNOB = [-202, 170.3, -226] as const;
+const LICHEN_KNOB_R = [Number(_q.get('lichenin') ?? 6), Number(_q.get('lichenout') ?? 16)] as const;
+/** (KARST) how much of the knob's lichen a place takes, 1 within LICHEN_KNOB_R[0] m of the knob, 0 past [1]: the
+ *  distance in three dimensions, so it runs a few metres over the brink and not down the sheer face */
+export const karstKnob = (p: any) => smoothstep(LICHEN_KNOB_R[1], LICHEN_KNOB_R[0], length(p.sub(vec3(LICHEN_KNOB[0], LICHEN_KNOB[1], LICHEN_KNOB[2]))));
+/** (KARST) the lichen over a stone: b the karst tone tile's B (0.5 none, above it the orange's depth with the halos),
+ *  zone how heavily it grows here (0 to 1), lum the stone's own luminance (the colours are his over his 198 195 192
+ *  stone, so they scale with it), far 1 where a sheet is under a pixel (the zone's mean cover, a third, in the middle
+ *  colour). Returns the colour and its weight. */
+export function karstLichenOver(b: any, zone: any, lum: any, far: any): { col: any; k: any } {
+  const lf = b.sub(0.5).mul(2).max(0);
+  const t = mix(float(0.97), float(KARST_LICHEN_T), zone);
+  const on = smoothstep(t, t.add(0.05), lf).mul(smoothstep(0.0, 0.05, zone));
+  const depth = smoothstep(t, float(1), lf);
+  const near = mix(mix(vec3(...LICHEN_EDGE), vec3(...LICHEN_MID), smoothstep(0.0, 0.45, depth)), vec3(...LICHEN_CORE), smoothstep(0.45, 1.0, depth));
+  const scale = lum.div(0.55);
+  return { col: mix(near, vec3(...LICHEN_MID), far).mul(scale), k: mix(on, zone.mul(0.3), far) };
+}
 /** `?capelook=b6`: the cape's ground as it was before round three's B7 (the orthophoto's own grade, the whole sky light,
  *  no bounce; rock.ts reads the same switch for the limestone) */
 export const CAPE_LOOK_B6 = _q.get('capelook') === 'b6';
@@ -232,6 +297,7 @@ export function capeSurface(o: CapeOptions) {
   const pxX = property('vec3'), pxY = property('vec3'); // the pixel's reach on the ground, across and down
   const outColor = property('vec3'), outN = property('vec3'), outRough = property('float'), outKept = property('float');
   const outVeg = property('float'), outRelief = property('float'), outSeen = property('float');
+  const inBrink = KARST ? property('float') : null;
   const ab = o.layout !== 'b';
   /** the slab's (xs, zs) change over a world step (dx, dz): t and a, (dx, -dz); b, (-dz, -dx) */
   const slabStep = (r: any) => (ab ? vec2(r.x, r.z.negate()) : vec2(r.z.negate(), r.x.negate()));
@@ -247,6 +313,7 @@ export function capeSurface(o: CapeOptions) {
     inZs.assign(o.zs);
     inMacro.assign(o.macroNormal);
     inShows.assign(o.shows ?? float(1));
+    if (inBrink) inBrink.assign(o.brink ?? float(0));
     outColor.assign(vec3(0));
     outN.assign(inMacro);
     outRough.assign(0.9);
@@ -261,7 +328,11 @@ export function capeSurface(o: CapeOptions) {
       const v = float(1).sub(inZs.sub(rect.z0).div(rect.cell).add(0.5).div(rect.nz));
       const uv = vec2(u, v);
       const C = sheetTap(o.sheets.cover, uv);
-      const albedo = sheetTap(o.sheets.albedo, uv).rgb.mul(mix(vec3(...STONE_GRADE), vec3(...LEAF_GRADE), C.r));
+      /** (KARST) a stone colour of the orthophoto's, its hue let go to his neutral grey and graded to his pale stone */
+      const karstStone = (c: any) => mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, KARST_HUE_KEEP).mul(vec3(...KARST_GRADE));
+      const albedoRaw = sheetTap(o.sheets.albedo, uv).rgb;
+      const albedo = KARST ? mix(karstStone(albedoRaw), albedoRaw.mul(vec3(...LEAF_GRADE)), C.r)
+        : albedoRaw.mul(mix(vec3(...STONE_GRADE), vec3(...LEAF_GRADE), C.r));
       // a texel of the cover sheet, in uv
       const du = 1 / rect.nx, dv = 1 / rect.nz;
       // the slab's x and z in uv: world to slab is (x, -z) for t and a, (-z, -x) for b; v runs against zs
@@ -300,7 +371,8 @@ export function capeSurface(o: CapeOptions) {
       // the two tones under the detail, side by side in one sheet (the bare stone left, the maquis right)
       const tU = u.clamp(0.5 / tones.nx, 1 - 0.5 / tones.nx).mul(0.5);
       const tv = v;
-      const bareTone = toneTap(vec2(tU, tv)).rgb.mul(vec3(...STONE_GRADE));
+      const bareRaw = toneTap(vec2(tU, tv)).rgb;
+      const bareTone = KARST ? karstStone(bareRaw) : bareRaw.mul(vec3(...STONE_GRADE));
       const vegTone = toneTap(vec2(tU.add(0.5), tv)).rgb.mul(vec3(...LEAF_GRADE));
 
       // the stone near at hand: its grown tile's tone at two sizes (rock.ts's), lichen in orange patches and grit
@@ -308,16 +380,36 @@ export function capeSurface(o: CapeOptions) {
       // (with the photographed stone: the worn rock's tone and occlusion at its own size, and its relief from the normal
       // tile at the same place, in place of the grown tone's second size and the slope that was read off its colours)
       const cc0 = !!o.stoneTile;
-      const stoneUv = p.xz.div(2.4).add(0.37);
-      const toneAt = cc0 ? worldTap(o.rockTone, stoneUv, 2.4) : null;
+      // (KARST: his skin's tone and the brink's lichen at their own size, the tile's place wandered by the metre noise
+      // so its repeat does not line up)
+      const stoneUv = KARST ? p.xz.div(KARST_TONE_M).add(0.37).add(vec2(n2.x, n2.z).mul(0.14)) : p.xz.div(2.4).add(0.37);
+      const toneAt = cc0 ? worldTap(o.rockTone, stoneUv, KARST ? KARST_TONE_M : 2.4) : null;
       const toneA = toneAt ? vec3(toneAt.y.mul(mix(float(1), toneAt.w.div(0.9632), 0.5)).mul(2)) : worldTap(o.rockTone, p.xz.div(4.2).add(0.37), 4.2).rgb.mul(2);
       const toneB = cc0 ? vec3(1) : worldTap(o.rockTone, p.xz.div(1.3).add(0.71), 1.3).rgb.mul(2);
       const fineSlope = cc0 && !(o.detail && !CAPE_DETAIL_OLD) ? worldTap(o.stoneTile!, stoneUv, 2.4).zw.mul(2).sub(1) : null;
       const lichen = smoothstep(0.38, 0.62, n1.z.mul(0.7).add(n2.w.mul(0.5))).mul(smoothstep(0.2, 0.0, veg)).mul(0.55);
-      const stoneDetail = mix(vec3(1), toneA, 0.8).mul(mix(vec3(1), toneB, fine.mul(0.6)))
+      const stoneDetail = mix(vec3(1), toneA, KARST ? 0.85 : 0.8).mul(mix(vec3(1), toneB, fine.mul(0.6)))
         .mul(float(1).add(n0.y.mul(0.12).mul(fine)));
       let bare: any = bareTone.mul(stoneDetail);
-      bare = mix(bare, bareTone.mul(vec3(1.25, 0.8, 0.42)), lichen.mul(0.6)); // orange lichen on the grey (009)
+      let karstZone: any = float(0), karstLichen: any = float(0);
+      if (KARST && toneAt && inBrink) {
+        // (KARST) the crust and the lichen from the tile's B (his 1662 blocks: above half the orange, its depth from
+        // edge to core with a halo round each thallus; below half the grey-black crust)
+        const lb = toneAt.z.sub(0.5).mul(2);
+        const crustK = lb.negate().max(0);
+        bare = mix(bare, bareTone.mul(vec3(...CRUST)), crustK.mul(KARST_CRUST));
+        // where it grows: heavily on the knob above the goats' ledge, a little along the other brinks (inBrink), next
+        // to nothing elsewhere; not on the sheer face (steeper than about 65 degrees: the survey's half metre makes the
+        // brink's last block tops 45 to 60), none under the plants
+        karstZone = max(karstKnob(p), inBrink.mul(0.15)).mul(smoothstep(0.3, 0.55, inMacro.y)).mul(float(1).sub(veg));
+        // (a lower threshold where it is heavy: the halos join the thalli into sheets of 10 to 30 cm; from afar a sheet is
+        // under a pixel, and the cover it averages to shows: karstLichenOver)
+        const li = karstLichenOver(toneAt.z, karstZone, dot(bareTone, vec3(0.2126, 0.7152, 0.0722)), smoothstep(0.02, 0.08, footprint));
+        karstLichen = li.k;
+        bare = mix(bare, li.col, karstLichen);
+      } else {
+        bare = mix(bare, bareTone.mul(vec3(1.25, 0.8, 0.42)), lichen.mul(0.6)); // orange lichen on the grey (009)
+      }
       // Round the maquis' clumps (the cover read over about 4 m): the ground darkens toward them, in their shade and
       // the litter under them, and the carritx grass and the low scrub between them turn the stone olive in tufts (009)
       // (?plants=kit: under the canopy's map too, so the tufts do not ring the clumps' painted outlines)
@@ -424,7 +516,7 @@ export function capeSurface(o: CapeOptions) {
           gritVis = gVis;
           gritSlope = gSlope;
         }
-        const grit = mix(bareTone, vec3(...GRIT_LIME), GRIT_MIX).mul(float(GRIT_GAIN).add(patch.mul(0.12)).add(drift.mul(0.16)).add(fleck.mul(0.12))).mul(float(1).add(gritTone));
+        const grit = mix(bareTone, KARST ? vec3(0.56, 0.555, 0.545) : vec3(...GRIT_LIME), GRIT_MIX).mul(float(GRIT_GAIN).add(patch.mul(0.12)).add(drift.mul(0.16)).add(fleck.mul(0.12))).mul(float(1).add(gritTone));
         const gravel = GRIT ? grit : mix(bareTone, vec3(0.43, 0.41, 0.36), 0.6).mul(float(0.86).add(chipTone.mul(0.5)).add(drift.mul(0.06)));
         bare = mix(bare, gravel, bedM.mul(GRIT ? GRIT_LAY : 0.9));
         bedGrad = GRIT ? vec3(gritSlope.x, 0, gritSlope.y) : chipTilt.mul(bedM);
@@ -446,22 +538,28 @@ export function capeSurface(o: CapeOptions) {
       const lean = gWorld.mul(mix(float(0.55), float(0.9), near)).mul(standsUp);
       // (the grown tone's channels read as a slope wrinkled the cape's ground like paper; the worn rock's own relief does not)
       const crownBump = vec3(n1.x.sub(n1.y), 0, n1.z.sub(n1.w)).mul(KIT_GROUND ? 0 : 0.5).mul(veg).mul(near);
+      const CD = KARST ? { ...CAPE_DETAIL, ...KARST_DETAIL } : CAPE_DETAIL;
       const det = o.detail && !CAPE_DETAIL_OLD ? rockDetail({
         p, n: inMacro, dpx: pxX, dpy: pxY, tile: o.detail.tile, tier: o.detail.tier, salt: 9,
-        sizes: CAPE_DETAIL.sizes, slope: CAPE_DETAIL.slope, cavity: CAPE_DETAIL.cavity, planes: CAPE_DETAIL.planes,
+        sizes: CD.sizes, slope: CD.slope, cavity: CD.cavity, planes: CD.planes,
         // (on the slopes, where the tile combed; a level top keeps a third of it, where whole it read as crumpled paper)
         // (under the scree's bed, a third of it: the bed is gravel, not the rock's planes)
-        shows: float(1).sub(veg).mul(mix(float(CAPE_DETAIL.flat), float(1), smoothstep(0.96, 0.82, inMacro.y))).mul(float(1).sub(bedShown.mul(SCREE_GROUND === 'grit' ? 0.25 : 0.66))),
+        shows: float(1).sub(veg).mul(mix(float(CD.flat), float(1), smoothstep(0.96, 0.82, inMacro.y))).mul(float(1).sub(bedShown.mul(SCREE_GROUND === 'grit' ? 0.25 : 0.66))),
       }) : null;
       const tileSlope = det ? vec3(0) : (fineSlope ? vec3(fineSlope.x, 0, fineSlope.y).mul(1.6 * 0.85)
         : vec3(toneA.x.sub(toneA.y), 0, toneA.z.sub(toneA.y)).mul(0.35)).mul(near).mul(float(1).sub(veg));
       const normal = det ? normalize(bend(normalize(inMacro.sub(lean)), det.grad).add(crownBump).sub(bedGrad))
         : normalize(inMacro.sub(lean).add(tileSlope).add(crownBump).sub(bedGrad));
       if (det) color = color.mul(det.tone);
+      // (KARST) red earth in the deepest hollows and joints of the pavement, as in his 1651 and 1652, under the lichen
+      if (det && KARST) {
+        const hollow = smoothstep(0.1, 0.26, float(1).sub(det.tone)).mul(float(1).sub(veg)).mul(float(1).sub(karstLichen)).mul(near);
+        color = mix(color, vec3(...ROSSA_K).mul(dot(bareTone, vec3(0.2126, 0.7152, 0.0722)).div(0.55)), hollow.mul(KARST_ROSSA));
+      }
 
       // (lab, round nine r9-cliff: ?capedbg= shows one of the cape's terms in its colour; read it unlit with ?gdbg=cape)
       const CDBG = _q.get('capedbg');
-      outColor.assign(CDBG === 'bare' ? bareTone : CDBG === 'albedo' ? albedo : CDBG === 'veg' ? vec3(veg) : CDBG === 'near' ? vec3(near)
+      outColor.assign(CDBG === 'lichen' ? vec3(karstZone, karstLichen, inBrink ?? float(0)) : CDBG === 'bare' ? bareTone : CDBG === 'albedo' ? albedo : CDBG === 'veg' ? vec3(veg) : CDBG === 'near' ? vec3(near)
         : CDBG === 'around' ? vec3(around) : CDBG === 'cover' ? C.rgb : CDBG === 'veg-tone' ? vegTone : CDBG === 'bed' ? vec3(bedShown) : color);
       outN.assign(normal);
       outRough.assign(mix(float(0.86), float(0.93), veg));
@@ -473,7 +571,7 @@ export function capeSurface(o: CapeOptions) {
       // where the survey's land meets it (about 2% of the land's texels, all at the shore). Laid as albedo, that was the
       // black shadow in the lower left of Jack's view of October 15, with no caster at the island's sun; ground.ts gives such ground rock.ts's stone.
       // Lit bare limestone stands at 0.15 to 0.3 (linear luminance before the grade; the sheet's median 0.23).
-      outSeen.assign(smoothstep(0.035, 0.085, dot(bareTone, vec3(0.2126 / STONE_GRADE[0], 0.7152 / STONE_GRADE[1], 0.0722 / STONE_GRADE[2]))));
+      outSeen.assign(smoothstep(0.035, 0.085, KARST ? dot(bareRaw, vec3(0.2126, 0.7152, 0.0722)) : dot(bareTone, vec3(0.2126 / STONE_GRADE[0], 0.7152 / STONE_GRADE[1], 0.0722 / STONE_GRADE[2]))));
     });
     return float(0);
   })();

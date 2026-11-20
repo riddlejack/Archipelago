@@ -28,6 +28,7 @@ import {
   select, sin, smoothstep, step, texture, transformNormalToView, uv, vec2, vec3,
 } from 'three/tsl';
 import { NOISE_CELLS } from './sand';
+import { KARST } from './cape-ground';
 
 /** What the faces read: the ground's own tiles (def.ts hands over what groundMaterial loaded and rock.ts prepared). */
 export interface CutTiles {
@@ -46,8 +47,9 @@ const WORN_AO = 0.9632;
 const TAU = Math.PI * 2;
 
 /** Linear albedo. */
-const CREAM = [0.37, 0.338, 0.272] as const;
-const GREY = [0.335, 0.318, 0.282] as const;
+// (?karst=1: the faces' pale neutral grey of his footage, rock.ts FACE_GREY and FACE_CREAM under the switch)
+const CREAM = KARST ? [0.46, 0.452, 0.435] as const : [0.37, 0.338, 0.272] as const;
+const GREY = KARST ? [0.37, 0.362, 0.35] as const : [0.335, 0.318, 0.282] as const;
 const DARK = [0.24, 0.229, 0.2] as const; // the dolomitic bands: cooler, darker
 const WARM = [0.37, 0.312, 0.25] as const; // iron in the bed
 const MARL = [0.215, 0.19, 0.155] as const; // the partings under the banks
