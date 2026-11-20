@@ -25,7 +25,7 @@ import { CAP_KEEP } from './sheet';
 export interface HeathKit {
   plants: KitPlants;
   /** the kit's plants on the cliff's bank (round five, edge): how many, and of the clumps asked for, how many */
-  bank: { plants: number; tufts: number; clumps: number; lip: number };
+  bank: { plants: number; tufts: number; clumps: number; lip: number; stepOff: number };
   /** the back-beach scrub's plants (?apron=1, field.ts growApron): shrubs and tussocks, 0 without it */
   apron: { shrubs: number; tufts: number; plants: KitPlants | null; stats: () => unknown };
   bankCheck(): { worst: number; at: number[]; over: number };
@@ -59,6 +59,17 @@ export const KIT_RUNGS = [KIT.triangles, 1_700_000, 2_800_000];
  *  blades: about a pixel lower than with the switch off. With the budget raised by the share the bank took, g at his
  *  spot is what it is with the switch off (0.0678 against 0.0687 at 1; 1.015). Lab: ?kitShapeK= */
 export const KIT_SHAPE_K = 1.015;
+/** (?wallshape=1, the proxy fixes, November 20) THE SMUDGE OVER THE CORNER. The kit's ground (heightAt, below) is the
+ *  plane of the nearest bank plant's clump within 0.75 m (BankFeet), else the heightfield. At wall A's west end the
+ *  reshaped bank's clumps stand up to 4 m over the heightfield's clifftop, so a clifftop plant beside them was taken
+ *  onto a clump's plane at its foot and onto the heightfield half a metre away: the kit read its slope from those
+ *  probes (kit/plants/field.ts P_SLOPE_E and _N) as a gradient of 4.8, 78 degrees (two beard-heaths at x 99.3 to 99.6,
+ *  z -81.1, feet 53.1 m on the plane over 49.4 m of ground), and laid its far shade on it as a square (kit/plants/far.ts,
+ *  the "sage far shade"): a grey-black blade standing 2 m up into the sky over the cliff's top-left corner, in Enter's
+ *  last frames (flight 0.8 and his spot; found by hiding each of the scene's objects, then each instance, over those
+ *  pixels). A clifftop plant (not the bank's own) on a clump's plane whose slope so read is steeper than this is left
+ *  out. (BankFeet caps a plane at 60 degrees, 1.73.) Lab: ?stepOff=0 keeps them. */
+export const STEP_OFF = 2.2;
 /** (?apron=1, November 19) the back-beach scrub's own triangle budget a frame (its own plants: mountApron), by the
  *  camera's distance from the scrub's bounds: `near` within near.d m, `far` from far.d m, between them in steps of
  *  10,000 (each a new selection). It has its own library, far pictures and budget, so with it grown the clifftop's
@@ -270,6 +281,21 @@ export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unk
     for (const r of records) if (!keepOff(r.east, -r.north, r.width / 2, r.species === 'poa' || r.species === 'cushion')) records[kept++] = r;
     records.length = kept;
   }
+  // ((?wallshape=1) a clifftop plant taken onto a bank clump's plane across a step: STEP_OFF, above)
+  let stepOff = 0;
+  if (WALLSHAPE_HEIGHTS && q.get('stepOff') !== '0') {
+    const bank = new Set(bankRecords);
+    const H = (e: number, n: number) => feet.heightAt(e, -n) ?? hf.heightAt(e, -n);
+    let kept = 0;
+    for (const r of records) {
+      if (!bank.has(r) && feet.heightAt(r.east, -r.north) !== null) {
+        const se = H(r.east + 0.5, r.north) - H(r.east - 0.5, r.north), sn = H(r.east, r.north + 0.5) - H(r.east, r.north - 0.5);
+        if (Math.hypot(se, sn) > STEP_OFF) { stepOff++; continue; }
+      }
+      records[kept++] = r;
+    }
+    records.length = kept;
+  }
   const library = kitLibrary(q);
   const placement = placeFromRecords(records, library, bounds);
   // (?wallshape=1: KIT_SHAPE_K on the budget)
@@ -350,7 +376,7 @@ export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unk
   const sun = new Vector3();
   return {
     plants,
-    bank: { plants: bankRecords.length - bankTufts, tufts: bankTufts, clumps: nA, lip: bankLip },
+    bank: { plants: bankRecords.length - bankTufts, tufts: bankTufts, clumps: nA, lip: bankLip, stepOff },
     apron: { shrubs: apronShrubs, tufts: apronTufts, plants: apronKit?.plants ?? null, stats: () => apronKit?.stats() ?? null },
     bankCheck: () => {
       // (lab: the ground the kit reads at each plant and its probes, as field.ts asks: the steepest rise, and where)
