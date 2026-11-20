@@ -164,16 +164,21 @@ export const CARRITX: Species = {
 /** (?flora=1, the Mallorca ground lane, November 19: maquis-kit.ts FLORA) Carritx as his phone footage shows it where
  *  the tussocks are the ground's own plant, on the knoll and summit by his tripod (357F, 1658, 4CA, A6F1): a dense
  *  fountain, near solid at 3 m, of fine arching blades in a grey-green (his lit blades 104,115,91) with straw-gold outer
- *  leaves and tips (186,168,113), a third to a half of them dead. Twice CARRITX's blades at half their width, so a
+ *  leaves and tips (186,168,113), a tenth to a quarter of them dead (round two). Twice CARRITX's blades at half their width, so a
  *  tussock is a mass of fine blades close by and, thinned in the middle distance, keeps strands rather than straps
  *  (the kit widens a thinned blade by its count's square root to the 1.8: at CARRITX's 4-7 mm a tussock 30 m from the
  *  orbit drew as a green agave). Blade albedos before the island's grade (maquis-kit.ts GRADE, which cuts blue a fifth). */
 export const CARRITX_TUSSOCK: Species = {
   ...CARRITX,
   name: 'carritx-tussock',
-  tuft: { ...CARRITX.tuft!, blades: { perWidth: 1200, least: 800, most: 1500, width: [0.0011, 0.0018] } },
-  sizes: { ...CARRITX.sizes, dead: [[0.35, 0.25, 0.38], [1, 0.38, 0.55]] },
-  colours: { ...CARRITX.colours, blade: [[50, 60, 50], [122, 136, 112]], dry: [[128, 120, 84], [196, 182, 130]] },
+  // (round two: twice the blades at 0.6 of the width. The kit keeps a tussock's blade cover as it thins it, each kept
+  // blade widened by the share dropped, so at 20 to 60 m a 1,200-blade tussock stood as a star of a dozen wide straps;
+  // with its own budget not binding there (mountKitMaquis), more and finer blades keep it a soft fountain.)
+  tuft: { ...CARRITX.tuft!, blades: { perWidth: 2400, least: 1600, most: 3000, width: [0.00066, 0.0011] } },
+  // (round two: green fountains with straw only at the tips and in the dead outer leaves at the base, as his 357F t2.5;
+  // round one's a quarter to a half dead, in a pale straw, read as a field of dry straw from the resting view)
+  sizes: { ...CARRITX.sizes, dead: [[0.5, 0.08, 0.16], [1, 0.16, 0.26]] },
+  colours: { ...CARRITX.colours, blade: [[56, 68, 52], [140, 152, 118]], dry: [[120, 108, 72], [186, 168, 113]] },
   sources: { blade: 'his 357F and 1658 tussocks: lit blades #68735b, straw tips #baa871 (REFERENCE-A, PLANTS.md section 2), before the cape grade', dry: 'the same frames\' straw-gold outer leaves' },
 };
 

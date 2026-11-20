@@ -39,19 +39,31 @@ const num = (k: string, d: number) => { const v = Number(_q.get(k)); return _q.h
  * packed from the cliff's shade are left out in cape-trees.ts. Without the switch nothing here changes.
  */
 export const FLORA = _q.get('flora') === '1';
-/** (?flora=1) the maquis' triangle budget: the tussocks spread the budget over the whole view where today's mounds
- *  spent much of it in the selection's margin outside the frame (the selection is made for a lens 1.25 wider, below), so
- *  at the same budget the frame drew up to 24% more of the maquis' triangles (road-up 1.00 M against 0.81 M); with
- *  this budget and the grass cut below no pose draws more triangles than today (FLORA.md). Lab: ?kitTris as before. (And six mounds in the library, not
- *  seven: under the switch a quarter as many plants are mounds, and the tussocks' library takes the memory one frees.) */
-const FLORA_TRIS = num('floraTris', 780_000);
 /** (?flora=1) the grass cut: a tussock group is a dozen plants where a mound was one, and every drawn plant keeps at
  *  least the kit's fewest blades and its own ground shade, so the far groups' floor took the budget from the near ones;
  *  at 64 px a metre (a 1 m tussock under 64 device px is dropped, against 40 today) the frame draws 0.7-12% fewer
  *  triangles than today at every pose (FLORA.md) */
 const FLORA_GRASS_PX = 64;
+/** (?flora=1) the shrubs' triangle budget, and (round two) the tussocks' own beside it (lab: ?floraShrubTris,
+ *  ?tussockTris; ?kitTris as before). Round one's single budget was 0.78M: the tussocks spread it over the whole view
+ *  where today's mounds spent much of it in the selection's margin outside the frame (the selection is made for a lens
+ *  1.25 wider, below), so at today's 1M the frame drew up to 24% more of the maquis' triangles. With these two no pose
+ *  draws more triangles than today (FLORA.md, Round two). (And six mounds in the library, not seven: under the switch
+ *  a quarter as many plants are mounds.) */
+const FLORA_SHRUB_TRIS = num('floraShrubTris', 480_000);
+const TUSSOCK_TRIS = num('tussockTris', 300_000);
+/** (?flora=1, round two) how many times the tussocks' far cards' cut rises where the sight line grazes the ground
+ *  (kit materials.ts grazeCut, default 8; lab: ?tussockGraze). 1: they hold down to the cut at every angle, as
+ *  Australia's clifftop heath. */
+const TUSSOCK_GRAZE = num('tussockGraze', 1);
+/** (?flora=1, round two) the tussocks' own DETAIL (lab: ?tussockDetail): the factor on a tussock's size on screen as
+ *  the level of detail sees it. Their far cards take over where a tussock is drawn under its card's own resolution
+ *  (kit pack.ts bakedPx, about 38 px a metre as the level sees it); at the shrubs' 2 that was some 130 m off, and the
+ *  9,000 tussocks between 50 and 130 m from the orbit each kept the kit's fewest blades and a shade, so the near ones
+ *  kept an eighth of theirs and stood as stiff stars of a dozen wide blades. */
+const TUSSOCK_DETAIL = num('tussockDetail', 0.8);
 /** The kit's cuts and budget for the cape (device px per metre; triangles a frame); lab: ?kitPx, ?kitGrassPx, ?kitTris */
-export const MAQUIS_KIT = { shrubPx: num('kitPx', 1.5), grassPx: num('kitGrassPx', FLORA ? FLORA_GRASS_PX : 40), triangles: num('kitTris', maxDetail(_q) ? 40_000_000 : FLORA ? FLORA_TRIS : 1_000_000) };
+export const MAQUIS_KIT = { shrubPx: num('kitPx', 1.5), grassPx: num('kitGrassPx', FLORA ? FLORA_GRASS_PX : 40), triangles: num('kitTris', maxDetail(_q) ? 40_000_000 : FLORA ? FLORA_SHRUB_TRIS : 1_000_000) };
 /** A factor on every plant's size on screen as the level of detail sees it (lab: ?maquisDetail). Without far cards a
  *  shrub at the seat's 300 m keeps a dozen blades drawn large, and the knoll read half as covered as from the cards
  *  or his 004; at 2 it keeps four times as many. */
@@ -113,9 +125,13 @@ const graded = (sp: Species): Species => ({
 export const CAPE_MAQUIS_LIBRARY: LibrarySpec = {
   ...MAQUIS_LIBRARY,
   entries: [...MAQUIS_LIBRARY.entries, { species: LENTISK_MOUND, count: num('mounds', FLORA ? 6 : 7) },
-    // (?flora=1: the tussock groups' carritx, FLORA above)
-    ...(FLORA ? [{ species: CARRITX_TUSSOCK, count: 8, role: 'tuft' as const }] : [])].map((e) => ({ ...e, species: graded(e.species) })),
+  ].map((e) => ({ ...e, species: graded(e.species) })),
 };
+/** (?flora=1, round two) the tussocks' own library: the carritx tussock, graded as the six, eight plants. They are
+ *  their own plants (mountKitMaquis): their own budget, so a tussock at 10 to 40 m keeps its blades where the shrubs'
+ *  view is over budget, and far cards (CARRITX's TuftSpec.far), so beyond 100 m a tussock is a picture of itself
+ *  where in round one it was the kit's fewest ten blades or nothing. */
+export const TUSSOCK_LIBRARY: LibrarySpec = { seed: MAQUIS_LIBRARY.seed + 7, entries: [{ species: graded(CARRITX_TUSSOCK), count: 8, role: 'tuft' }] };
 
 /** Whether the survey measured this crown's height (else it is the packing's 0.45 of its width) */
 export const measured = (h: number, r: number) => Math.abs(h - 0.9 * r) > 0.011;
@@ -123,7 +139,11 @@ export const measured = (h: number, r: number) => Math.abs(h - 0.9 * r) > 0.011;
 /** Begin growing the maquis' library in the kit's workers now (cape-trees.ts calls it at import under ?plants=kit). */
 export function warmMaquis(): void {
   warmLibrary(CAPE_MAQUIS_LIBRARY);
+  if (FLORA) warmLibrary(TUSSOCK_LIBRARY);
 }
+
+/** the bearing the wind blows from in the kit's frame, from the unit vector (world x, z) it blows toward */
+export const windFromDeg = ([wx, wz]: [number, number]): number => (((Math.atan2(-wx, wz) * 180) / Math.PI) + 360) % 360;
 
 /** a crown's own number in 0..1, the same wherever it is asked for */
 const own = (x: number, z: number, s: number) => { const v = Math.sin(x * 12.9898 + z * 78.233 + s * 37.719) * 43758.5453; return v - Math.floor(v); };
@@ -281,7 +301,7 @@ export interface MaquisKit {
   info: { crowns: number; records: number; bySpecies: Record<string, { plants: number; cover: number }>; placeMs: number; holdMs: number; readyAt: number };
   /** (lab) the records as placed */
   records: PlantRecord[];
-  stats(): ReturnType<Plants['stats']> & { selections: number; lastMs: number; worstMs: number };
+  stats(): ReturnType<Plants['stats']> & { selections: number; lastMs: number; worstMs: number; tussocks?: ReturnType<Plants['stats']> & { selections: number; lastMs: number; worstMs: number } };
 }
 
 /**
@@ -292,18 +312,23 @@ export interface MaquisKit {
  */
 export function mountKitMaquis(crowns: MaquisCrown[], o: { heightAt: (x: number, z: number) => number; windTo: [number, number]; windMs: number; keep?: (x: number, z: number) => boolean; extra?: PlantRecord[] }, ctx: IslandContext, parent: THREE.Object3D): MaquisKit {
   const t0 = performance.now();
-  const [wx, wz] = o.windTo;
-  const fromDeg = (((Math.atan2(-wx, wz) * 180) / Math.PI) + 360) % 360;
+  const fromDeg = windFromDeg(o.windTo);
   const made = maquisRecords(crowns, fromDeg);
   const { bySpecies } = made;
   // (none where `keep` says no: a crown kept at the edge of the lighthouse's paving scattered its tufts and cushions on
   // the flags, the proxy walk of November 7)
   // (and any more the island adds as records: the goats' ledge's grass, goats-ledge.ts)
   const records = (o.keep ? made.records.filter((r) => o.keep!(r.east, -r.north)) : made.records).concat(o.extra ?? []);
-  let e0 = Infinity, n0 = Infinity, e1 = -Infinity, n1 = -Infinity;
-  for (const r of records) { e0 = Math.min(e0, r.east); n0 = Math.min(n0, r.north); e1 = Math.max(e1, r.east); n1 = Math.max(n1, r.north); }
-  const bounds: [number, number, number, number] = records.length ? [e0 - 2, n0 - 2, e1 + 2, n1 + 2] : [0, 0, 0, 0];
-  const placement = placeFromRecords(records, CAPE_MAQUIS_LIBRARY, bounds);
+  // (?flora=1, round two: the tussocks as their own plants, TUSSOCK_LIBRARY)
+  const tussocks = FLORA ? records.filter((r) => r.species === CARRITX_TUSSOCK.name) : [];
+  const shrubs = FLORA ? records.filter((r) => r.species !== CARRITX_TUSSOCK.name) : records;
+  const boundsOf = (list: PlantRecord[]): [number, number, number, number] => {
+    let e0 = Infinity, n0 = Infinity, e1 = -Infinity, n1 = -Infinity;
+    for (const r of list) { e0 = Math.min(e0, r.east); n0 = Math.min(n0, r.north); e1 = Math.max(e1, r.east); n1 = Math.max(n1, r.north); }
+    return list.length ? [e0 - 2, n0 - 2, e1 + 2, n1 + 2] : [0, 0, 0, 0];
+  };
+  const bounds = boundsOf(shrubs);
+  const placement = placeFromRecords(shrubs, CAPE_MAQUIS_LIBRARY, bounds);
   const sd = ctx.sunDirection;
   const plants = createPlants({
     library: CAPE_MAQUIS_LIBRARY,
@@ -327,6 +352,28 @@ export function mountKitMaquis(crowns: MaquisCrown[], o: { heightAt: (x: number,
   plants.object.name = 'cape maquis (kit)';
   parent.add(plants.object);
   ctx.onDispose(() => plants.dispose());
+  // (?flora=1, round two) the tussocks: their own budget (TUSSOCK_TRIS), their own far cards, the same light and shade
+  const tBounds = boundsOf(tussocks);
+  const tufts = tussocks.length ? createPlants({
+    library: TUSSOCK_LIBRARY,
+    placement: placeFromRecords(tussocks, TUSSOCK_LIBRARY, tBounds),
+    heightAt: (e, n) => o.heightAt(e, -n),
+    bounds: tBounds,
+    wind: { speed: o.windMs, fromDeg },
+    sun: [sd.x, -sd.z, sd.y],
+    minPx: MAQUIS_KIT.shrubPx,
+    grassPx: MAQUIS_KIT.grassPx,
+    triangles: maxDetail(_q) ? 10_000_000 : TUSSOCK_TRIS,
+    groundShade: SHADE,
+    ground: ctx,
+    far: true,
+    grazeCut: TUSSOCK_GRAZE,
+  }) : null;
+  if (tufts) {
+    tufts.object.name = 'cape tussocks (kit)';
+    parent.add(tufts.object);
+    ctx.onDispose(() => tufts.dispose());
+  }
   const placeMs = performance.now() - t0;
   const info = { crowns: crowns.length, records: records.length, bySpecies, placeMs, holdMs: 0, readyAt: 0 };
 
@@ -336,8 +383,10 @@ export function mountKitMaquis(crowns: MaquisCrown[], o: { heightAt: (x: number,
   ctx.onDispose(ctx.governor.onDetail((level) => { rung = level; }));
   const drive = driver(plants, camera, ctx.detailMax, () => rung);
   ctx.onDispose(ctx.pending(() => plants.stats().pending));
+  const driveT = tufts ? driver(tufts, camera, ctx.detailMax, () => rung, TUSSOCK_TRIS, TUSSOCK_DETAIL) : null;
+  if (tufts) ctx.onDispose(ctx.pending(() => tufts.stats().pending));
   if (ctx.detailMax) ctx.lifted(`sand to sea maquis: chosen as if the picture were ${DETAIL * MAX_TIMES}x as tall, every frame, within ${MAQUIS_KIT.triangles / 1e6}M triangles (was ${DETAIL}x, on rest or 400 ms, within 1M)`);
-  const ready = plants.ready.then(async () => {
+  const ready = (tufts ? Promise.all([plants.ready, tufts.ready]) : plants.ready).then(async () => {
     const t1 = performance.now();
     info.readyAt = t1;
     plants.prime(ctx.renderer as unknown as Parameters<Plants['prime']>[0]);
@@ -345,12 +394,15 @@ export function mountKitMaquis(crowns: MaquisCrown[], o: { heightAt: (x: number,
     ctx.rig.update(0);
     camera.updateMatrixWorld();
     const px = Math.round(window.innerHeight * Math.min(window.devicePixelRatio || 1, 2));
-    for (let i = 0; i < 600; i++) {
-      plants.update(0, 0, camera, px);
-      if (plants.stats().pending === 0) break;
-      await new Promise((r) => setTimeout(r, 0));
+    for (const p of tufts ? [plants, tufts] : [plants]) {
+      if (p !== plants) p.prime(ctx.renderer as unknown as Parameters<Plants['prime']>[0]);
+      for (let i = 0; i < 600; i++) {
+        p.update(0, 0, camera, px);
+        if (p.stats().pending === 0) break;
+        await new Promise((r) => setTimeout(r, 0));
+      }
+      p.forCompile();
     }
-    plants.forCompile();
     info.holdMs = performance.now() - t1;
   });
   ctx.hold(ready);
@@ -364,21 +416,24 @@ export function mountKitMaquis(crowns: MaquisCrown[], o: { heightAt: (x: number,
     const fill = ctx.fill.color.clone().multiplyScalar(ctx.fill.intensity);
     const s = (k: 'r' | 'g' | 'b'): number => SHADE_K * Math.min(0.5, key[k] / Math.max(1e-6, key[k] + fill[k]));
     plants.uniforms.sunShare.value.set(s('r'), s('g'), s('b'));
+    tufts?.uniforms.sunShare.value.set(s('r'), s('g'), s('b'));
   };
   share();
   plants.uniforms.underCrown.value = UNDER_CROWN;
+  if (tufts) tufts.uniforms.underCrown.value = UNDER_CROWN;
   return {
     plants,
     ready,
     info,
     records,
     frame(dt, t) {
-      if (!sun.equals(ctx.sunDirection)) { sun.copy(ctx.sunDirection); plants.setSun(sun.x, -sun.z, sun.y); share(); }
+      if (!sun.equals(ctx.sunDirection)) { sun.copy(ctx.sunDirection); plants.setSun(sun.x, -sun.z, sun.y); tufts?.setSun(sun.x, -sun.z, sun.y); share(); }
       drive.frame(dt, t);
       // (the selection is made for a lens 1.25 wider: the draws keep the plants in the camera's own view)
       plants.cull(camera);
+      if (tufts) { driveT!.frame(dt, t); tufts.cull(camera); }
     },
-    stats: () => ({ ...plants.stats(), ...drive.stats() }),
+    stats: () => ({ ...plants.stats(), ...drive.stats(), ...(tufts ? { tussocks: { ...tufts.stats(), ...driveT!.stats() } } : {}) }),
   };
 }
 
@@ -388,7 +443,7 @@ export function mountKitMaquis(crowns: MaquisCrown[], o: { heightAt: (x: number,
  * quarter wider than the camera's, so a turn shows plants already chosen. A change of the detail rung (`rung`) is a
  * selection owed, as a move is: made once the camera rests (at once if it is resting), or on the 400 ms while it travels.
  */
-function driver(plants: Plants, camera: PerspectiveCamera, max = false, rung: () => number = () => 0): { frame: (dt: number, t: number) => void; stats: () => { selections: number; lastMs: number; worstMs: number } } {
+function driver(plants: Plants, camera: PerspectiveCamera, max = false, rung: () => number = () => 0, triangles = MAQUIS_KIT.triangles, detail = DETAIL): { frame: (dt: number, t: number) => void; stats: () => { selections: number; lastMs: number; worstMs: number } } {
   const WIDE = 1.25;
   const lens = new (camera.constructor as new () => PerspectiveCamera)();
   let seen: number[] = [];
@@ -424,8 +479,8 @@ function driver(plants: Plants, camera: PerspectiveCamera, max = false, rung: ()
     lens.matrix.copy(camera.matrixWorld);
     lens.matrixWorld.copy(camera.matrixWorld);
     // THE DETAIL RUNGS (governor.ts): 1.5x as tall again and 1.5M at rung 1, 2x and 2.5M at 2 (was 1x, 1M at 0)
-    plants.debug.detail = WIDE * DETAIL * (max ? MAX_TIMES : RUNG_TIMES[rungC] ?? 1);
-    if (!max) plants.budget.triangles = Math.round(MAQUIS_KIT.triangles * (RUNG_TRIS[rungC] ?? 1));
+    plants.debug.detail = WIDE * detail * (max ? MAX_TIMES : RUNG_TIMES[rungC] ?? 1);
+    if (!max) plants.budget.triangles = Math.round(triangles * (RUNG_TRIS[rungC] ?? 1));
     const t0 = performance.now();
     plants.update(dt, t, lens as Camera);
     lastMs = performance.now() - t0;
