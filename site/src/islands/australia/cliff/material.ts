@@ -25,6 +25,7 @@ import { filteredPulse, filteredPulsePeriodic } from '../../tsl-helpers';
 import type { IslandContext, TslNode } from '../../types';
 import { stripBounce } from './bounce';
 import { REF, SLOT_D, SLOT_HW, SLOT_REACH } from './face';
+import { WALLSHAPE_HEIGHTS } from '../wallshape';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -715,7 +716,19 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     const rag: N = big.g.sub(0.5).mul(1.6).add(mid.r.sub(0.5).mul(0.8));
     const brinkLine: N = brink.add(mid.a.sub(0.5).mul(0.3));
     const inCap: N = smoothstep(brinkLine.sub(0.05), brinkLine.add(0.05), y);
-    const capCol: N = mix(lin(ALBEDO.cap), lin(ALBEDO.capTop), smoothstep(brink, capTop, y).mul(0.5).add(mid.g.mul(0.35)));
+    let capCol: N = mix(lin(ALBEDO.cap), lin(ALBEDO.capTop), smoothstep(brink, capTop, y).mul(0.5).add(mid.g.mul(0.35)));
+    if (WALLSHAPE_HEIGHTS && tex.wallmap) {
+      // (the cliff lane, round two: ?wallshape=1&wallmap=1) his brow is not a red-brown band: his gold rock goes on
+      // over the brink, up to a thin cap of grey-brown soil under the heath (his cover at the far wall's top: the
+      // gold 143,107,74 as displayed, the lip 64,56,51; DSC_9121 the same). The gold is the map's own just under the
+      // brink, so the rock carries on in its own colour; where the map does not hold, the table's gold
+      const WM = tex.wallmap;
+      const g = wallMapAt(WM, sAlong, min(y, brink.sub(0.8)));
+      const gK: N = g.mask.mul(step(float(WM.wall * 10000 - 0.5), A.x).mul(step(A.x, float(WM.wall * 10000 + 9999))));
+      const gold: N = mix(lin(ALBEDO.gold).mul(mix(float(0.82), float(1), mid.g)), g.col, gK);
+      const lip: N = smoothstep(capTop.add(rag).sub(1.3), capTop.add(rag).sub(0.6), y);
+      capCol = mix(gold, lin(ALBEDO.dark).mul(mix(float(0.85), float(1.05), mid.r)), lip.mul(0.9));
+    }
     const aboveCap: N = smoothstep(capTop.add(rag).sub(0.3), capTop.add(rag).add(0.3), y);
     // ---- the bank: heath over brown soil, bare where the soil has slipped
     const heathy: N = smoothstep(0.38, 0.6, nX(2.2, wp.xz).r.mul(0.65).add(nX(0.7, wp.xz.add(7.1)).g.mul(0.35)));
