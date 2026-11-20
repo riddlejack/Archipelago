@@ -169,6 +169,21 @@ SHAPE_TARGETS = os.path.join(REPO, "docs", "photography-run", "islands", "austra
 SHAPE_SIG = (2.0, 1.2)
 SHAPE_LONE = 1.2
 SHAPE_IN, SHAPE_OUT = (350.0, 360.0), (452.0, 458.0)
+# (round two, --heights) his bedding on wall A: relief on the rows (cm, + seaward), measured from his frames through their
+# solved cameras (the lane's tools/shape/bedding.py), added after the measured term so its 2 m smoothing leaves it alone,
+# by the term's weight; FACE_BEDDING=0 leaves it out (the sheet bedding.py reads)
+SHAPE_BEDDING = os.path.join(os.path.dirname(SHAPE_TARGETS), "shape-fullres", "bedding-fullres.json")
+FACE_BEDDING = os.environ.get("FACE_BEDDING", "1") != "0"
+
+
+def read_bedding(n, rows):
+    """SHAPE_BEDDING as metres on wall A's stations and rows (0 where it has none)."""
+    b = json.load(open(SHAPE_BEDDING))
+    assert b["rows"]["n"] == len(rows) and abs(b["rows"]["y0"] - rows[0]) < 1e-6 and abs(b["rows"]["dy"] - (rows[1] - rows[0])) < 1e-6, "the bedding's rows are not the sheet's"
+    R = np.zeros((n, len(rows)))
+    rel = np.asarray(b["relief_cm"], dtype=float) / 100.0
+    R[b["s0"]:b["s0"] + b["ns"]] = rel
+    return R
 SHAPE_ALCOVE = (362.0, 368.0, 417.0, 425.0)
 # The bank over the cap runs from the cap's top to the bake's crest, which does not move (the heights stay). Where his
 # brink is 3 to 9 m behind today's (s 400 to 456), the cap taken back leaves a bank of 61 to 65 degrees (today's 31 to
@@ -204,12 +219,13 @@ def vnoise2(s, y, wavelength, seed):
 
 
 class Cut:
-    def __init__(self, name):
+    def __init__(self, name, heights_bin=None):
+        """heights_bin: (?wallshape=1, round two) another bin on the cut's own grid and numbers (heights-shape.bin)."""
         self.name = name
         d = os.path.join(AU, name)
         self.meta = json.load(open(os.path.join(d, "heights.json")))
         m = self.meta
-        raw = np.fromfile(os.path.join(d, "heights.bin"), dtype="<u2").reshape(m["height"], m["width"])
+        raw = np.fromfile(heights_bin or os.path.join(d, "heights.bin"), dtype="<u2").reshape(m["height"], m["width"])
         self.H = m["min_m"] + raw.astype(np.float64) / 65535 * (m["max_m"] - m["min_m"]) - (m.get("sea_level_m") or 0)
         self.NX, self.NZ = m["width"], m["height"]
         # the heights as the carve's floor left them (island_australia.py cliff_carve): the cells it took down to the beach
@@ -1031,6 +1047,9 @@ def design(cut, w, survey, cam, log, as_floor=False):
         if shp is not None and shp["W"][i] > 0:
             w_shape = float(shp["W"][i])
             o = o + w_shape * (shp["T"][i] - o)
+            # (round two) his bedding, outside the term's smoothing
+            if shp.get("bed") is not None:
+                o = o + w_shape * shp["bed"][i]
         # ---- never more than a few metres in front of the bake's wall (where the bake's ground is a slope, not a
         # wall, the face follows it): GAP_M, more in his frame where the photographed foot stands further out
         gap = GAP_M + GAP_PHOTO_M * photo[i] + q[i] * f_row
@@ -1703,9 +1722,12 @@ def occlusion(w):
     w["occ_rows"] = ys
 
 
-def run(cut_name, preview, log=print, shape=None):
+def run(cut_name, preview, log=print, shape=None, heights=None):
     cut = Cut(cut_name)
     walls = wall_lines(cut)
+    # (?wallshape=1, round two) the shape's passes on the lowered clifftop (heights-shape.bin): the stations, today's
+    # sheet (what the targets are relative to) and his casts on it come from the shipped heights as before
+    cut_s = Cut(cut_name, heights) if (shape == "measured" and heights) else cut
     log(f"{cut_name}: walls " + ", ".join(f"{w['name']} {len(w['x'])} m" for w in walls))
     cam = camera(cut)
     sv = survey_inputs(cut, walls, log)
@@ -1727,11 +1749,15 @@ def run(cut_name, preview, log=print, shape=None):
                 if cut_name != "lookout":
                     raise SystemExit("make_face: --shape measured is the lookout cut's (his frame)")
                 shape_field(w, log)
+                if heights and FACE_BEDDING:
+                    w["shape"]["bed"] = read_bedding(len(w["x"]), w["rows"])
+                    b = w["shape"]["bed"]
+                    log(f"  wall A: his bedding ({os.path.relpath(SHAPE_BEDDING, REPO)}): |relief| median {np.median(np.abs(b[b != 0])):.2f} m, max {np.abs(b).max():.2f} m")
                 st0 = w["shape"]["station0"]
-                design(cut, w, own, cam, log, as_floor=True)
+                design(cut_s, w, own, cam, log, as_floor=True)
                 for k in range(2):
-                    pass_casts(cut, w, own, cam, log)
-                    design(cut, w, own, cam, log, as_floor=k == 0)
+                    pass_casts(cut_s, w, own, cam, log)
+                    design(cut_s, w, own, cam, log, as_floor=k == 0)
                 # the stations are the address everything else uses (the stain map, the wall map, the bank's cover, the
                 # plants' sites, the measurement): their count, points and normals must be today's to the bit
                 st1 = w["station"]
@@ -1741,7 +1767,7 @@ def run(cut_name, preview, log=print, shape=None):
                     assert np.array_equal(st1[:, j], st0[:, j]), f"wall A's station {k_f} changed"
                 log(f"  wall {w['name']}: stations unchanged ({len(st1)}; x, z, nx, nz identical to today's)")
                 shape_report(w, log)
-            stain_map(cut, w, cam, log)
+            stain_map(cut_s, w, cam, log)
         occlusion(w)
         log(f"  wall {w['name']}: occlusion (sky, beach) p10 {np.percentile(w['occ'][..., 0], 10):.2f} {np.percentile(w['occ'][..., 1], 10):.2f}, median {np.median(w['occ'][..., 0]):.2f} {np.median(w['occ'][..., 1]):.2f}")
         out_walls.append(w)
@@ -1759,18 +1785,19 @@ def run(cut_name, preview, log=print, shape=None):
                 log(f"     fold at s {q}: rows y {w['rows'][ks.min()]:.1f}..{w['rows'][ks.max()]:.1f}, o {w['O'][q, ks].min():.1f}..{w['O'][q, ks].max():.1f}, fade {w['station'][q, 13]:.2f}")
         gx = w["x"][:, None] + w["nx"][:, None] * w["O"]
         gz = w["z"][:, None] + w["nz"][:, None] * w["O"]
-        shows = cut.sample(gx, gz) < w["rows"][None] - 0.05
+        shows = cut_s.sample(gx, gz) < w["rows"][None] - 0.05
         live_all = (w["rows"][None] >= w["station"][:, 4:5]) & (w["rows"][None] < w["station"][:, 5:6]) & (w["station"][:, 13:14] < 0.5) & shows
         margin = (w["O"] - w["o_hf"])[live_all]
         log(f"  wall {w['name']}: in front of the bake's wall (off the cut planes): least {margin.min():.2f} m, median {np.median(margin):.2f} m")
-    write(cut, out_walls, sv, log, shape)
+    write(cut, out_walls, sv, log, shape, heights)
     if preview:
-        previews(cut, out_walls, sv, cam, preview)
+        previews(cut_s, out_walls, sv, cam, preview)
 
 
-def write(cut, walls, sv, log, shape=None):
+def write(cut, walls, sv, log, shape=None, heights=None):
     rows = walls[0]["rows"]
-    name = f"face-{cut.name}" + ("-shape" if shape == "measured" else "")
+    # (round two: on the lowered clifftop, heights-shape.bin, face-lookout-shape2; round one's stays beside it)
+    name = f"face-{cut.name}" + (("-shape2" if heights else "-shape") if shape == "measured" else "")
     blobs = []
     meta_walls = []
     offset = 0
@@ -1864,6 +1891,16 @@ def write(cut, walls, sv, log, shape=None):
             "sigma_m": list(SHAPE_SIG), "ease_in": list(SHAPE_IN), "ease_out": list(SHAPE_OUT), "alcove_talus_kept": list(SHAPE_ALCOVE), "bank_deg_max": SHAPE_BANK_DEG, "lone_m": SHAPE_LONE,
             "fit": wA.get("shape_fit"),
         }
+        if heights:
+            # (round two) on the lowered clifftop, with his bedding
+            meta["shape"]["what"] = ("(?wallshape=1, round two) wall A in his frame carried onto the wall measured from his full-size frames, on the lookout "
+                                     "cut's heights with the clifftop lowered behind the brink (heights-shape.bin, pipeline/australia_wallshape_heights.py): "
+                                     "today's sheet plus the measured delta o, eased in over s 350 to 360 and out over s 452 to 458, held VISIBLE_MARGIN in "
+                                     "front of those heights; his bedding added on the rows after the term's smoothing" + ("" if wA["shape"].get("bed") is not None else " (left out: FACE_BEDDING=0)")
+                                     + "; no arch; the alcove's talus kept")
+            meta["shape"]["heights"] = {"bin_sha256": hashlib.sha256(open(heights, "rb").read()).hexdigest()}
+            if wA["shape"].get("bed") is not None:
+                meta["shape"]["bedding"] = {"file": os.path.relpath(SHAPE_BEDDING, REPO), "md5": hashlib.md5(open(SHAPE_BEDDING, "rb").read()).hexdigest()}
     json.dump(meta, open(os.path.join(FACE_OUT or HERE, f"{name}.json"), "w"), indent=1)
     log(f"  wrote {name}.bin ({len(data) / 1024:.0f} KB) and .json")
 
@@ -1908,6 +1945,11 @@ if __name__ == "__main__":
     ap.add_argument("--preview", default=None)
     # (the cliff lane, November 19) --shape measured: the lookout cut's ?wallshape=1 sheet (face-lookout-shape.*)
     ap.add_argument("--shape", default=None, choices=["measured"])
+    # (round two) --heights PATH: the shape's passes on that bin (pipeline/australia_wallshape_heights.py's
+    # heights-shape.bin, the lookout cut's grid): writes face-lookout-shape2.*
+    ap.add_argument("--heights", default=None)
     a = ap.parse_args()
+    if a.heights and a.shape != "measured":
+        raise SystemExit("make_face: --heights is for --shape measured")
     for c in (["lookout", "near"] if a.cut == "all" else [a.cut]):
-        run(c, a.preview, shape=a.shape)
+        run(c, a.preview, shape=a.shape, heights=a.heights)

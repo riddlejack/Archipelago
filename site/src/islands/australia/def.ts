@@ -38,6 +38,7 @@ import { build as buildGull } from './gull';
 import { build as buildLookout, footprint as lookoutFootprint } from './lookout';
 import { buildVisit } from './lookout-visit';
 import { water } from './water';
+import { SHAPE_HEIGHTS_URL, WALLSHAPE_HEIGHTS } from './wallshape';
 import { makeShore, makeSwashLines, sandRelief, wetSandMask, makeSandShade, farSand, SAND_R3, WET_OFF, makeWetness, lowSand, GRAZE_TILE, GRAZE_CONTRAST, GRAZE_RELIEF, SAND017, makeSubmerged } from './sand';
 
 /**
@@ -548,7 +549,9 @@ const CAMERA: IslandDef['camera'] = {
 
 const def: IslandDef = {
   id: 'australia',
-  heights: NEAR ? { bin: binNear, meta: metaNear } : { bin: binLookout, meta: metaLookout },
+  // (?wallshape=1, round two: the clifftop behind wall A's brink lowered onto his measured wall, wallshape.ts; the same
+  // grid and numbers as heights.bin)
+  heights: NEAR ? { bin: binNear, meta: metaNear } : { bin: WALLSHAPE_HEIGHTS && SHAPE_HEIGHTS_URL ? SHAPE_HEIGHTS_URL : binLookout, meta: metaLookout },
   sun: { utc: '2026-03-17T03:21:33Z' },
   // The world (call 33): the sky his photographs see, by bearing (pipeline/island_sky.py: sea from 127 to 312, his
   // cover's far-sea blue and its cumulus drifting on the record's wind; heath through haze landward); the air of that
