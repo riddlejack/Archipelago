@@ -56,6 +56,13 @@ export const ALBEDO = {
   seep: 0x2f2e2d,
   flow: 0xb8b2a8,
 };
+/** (the cliff lane's final round; ?wallshape=1&wallmap=1 only) The bank's slip paint over the cap, times this (linear):
+ *  his slope there, read through his cover over the bank's own pixels from his spot (the bank above the cap's top,
+ *  eroded 14 px), is a dull olive-brown, median (86, 71, 59) and its soil (88, 71, 60); ours read (63, 54, 45) and
+ *  (63, 46, 44), too dark and too red for its green. Fitted at his spot (soil (87, 71, 61) with it), checked through
+ *  DSC_9121's solved camera (his (82, 67, 59) in the cover's edit; ours (64, 46, 42) to (88, 70, 59)). PATCH-FINAL.md. */
+export const SLOPE_GAIN: [number, number, number] = [1.9, 2.2, 2.05];
+
 /** The beach and the sea in front (linear albedos for the light they throw back): def.ts's beach tint, and beyond
  *  the wet line the surf, which his cover and Sentinel-2 show white for 100 to 200 m out (the foam as he
  *  photographed it in the sun, 160,176,185, over clear water). */
@@ -748,7 +755,10 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
       // band of dark clay)
       const rill: N = smoothstep(0.35, 0.75, n2(1.4, 7, sAlong.add(5.3), y).g);
       const foot: N = smoothstep(capTop.add(0.4), capTop.add(3.2), y);
-      const slipCol: N = mix(lin(ALBEDO.slip), lin(ALBEDO.bank), heathy.mul(0.35)).mul(mix(float(0.8), float(1.06), rill)).mul(mix(float(0.72), float(1), foot));
+      let slipCol: N = mix(lin(ALBEDO.slip), lin(ALBEDO.bank), heathy.mul(0.35)).mul(mix(float(0.8), float(1.06), rill)).mul(mix(float(0.72), float(1), foot));
+      // (the cliff lane's final round, ?wallshape=1&wallmap=1) his slope over the cap is a dull olive-brown, not this
+      // red-brown: the slip's paint times SLOPE_GAIN
+      if (WALLSHAPE_HEIGHTS && tex.wallmap) slipCol = slipCol.mul(vec3(...SLOPE_GAIN));
       bankCol = mix(floorCol, slipCol, smoothstep(0.15, 0.85, bareK));
     }
     const top: N = mix(capCol, bankCol, aboveCap);
