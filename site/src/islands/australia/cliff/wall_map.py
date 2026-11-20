@@ -45,6 +45,9 @@ DS = DY = 0.1                    # the map's cells, metres
 MASK_DS = 0.5                    # the mask's cells
 MARGIN = 60.0                    # metres either side of his frame cast
 FEATHER = 25.0                   # metres over which the mask goes out past what holds
+NEAR_S, NEAR_Y = 5.0, 1.0       # how far (sigma, metres) along and up the wall the map reaches from what holds
+NEAR_K = (0.05, 0.25)            # the share of held cells around a cell where the map fades in and is full
+BLEND = 8.0                      # the metres over which his detail eases into the carry at each end
 CARRY = 15.0                     # the last metres of what holds whose rows carry on past it
 PPM_HOLD = (2.0, 3.5)            # pixels (3200 px cover) a metre along the wall: none under 2, all over 3.5. His wall
                                  # runs nearly along his view (s 410 to 450 at 3 to 5 px a metre against 17 up it): a
@@ -168,6 +171,9 @@ def main():
     ap.add_argument("--work", required=True)
     ap.add_argument("--render", default=None)
     ap.add_argument("--prev", default="grey:0.5")
+    # a round from a map moves its stone only part of the way to his/light: in the dark (the alcove's roof) the tone
+    # curve's toe is far from linear, and a full step swings the roof blue-green one round and rust red the next
+    ap.add_argument("--damp", type=float, default=0.5)
     ap.add_argument("--write", action="store_true")
     a = ap.parse_args()
     os.makedirs(a.work, exist_ok=True)
@@ -211,7 +217,14 @@ def main():
     s_lo, s_hi = S[i_lo], S[i_hi]
     m_s = mf.smoothstep(s_lo - FEATHER, s_lo, S) * (1 - mf.smoothstep(s_hi, s_hi + FEATHER, S))
     m_y = ndimage.gaussian_filter((C["live"] & stone).astype(np.float32), (0.5, 3))
-    mask = m_s[:, None] * m_y
+    # and only near what holds: a hole narrower than about 10 m along the wall (a drape, a shrub) takes the fill; a
+    # wide one under the holds (the alcove's floor behind the slump, the near wall's foot) is today's colour, not one
+    # colour spread over it from a few cells at its edge. Past the ends, the carry's own rows.
+    near = ndimage.gaussian_filter(holds.astype(np.float32), (NEAR_S / DS, NEAR_Y / DY))
+    nC = int(CARRY / DS)
+    near[:i_lo] = near[i_lo:i_lo + nC].max(0)[None]
+    near[i_hi + 1:] = near[i_hi - nC:i_hi + 1].max(0)[None]
+    mask = m_s[:, None] * m_y * mf.smoothstep(NEAR_K[0], NEAR_K[1], near)
 
     # ---- the light: the frame's linear colour over the albedo that made it (a flat grey, or a map as the GPU had
     # it: its webp decoded), at LIGHT_SIGMA and above, where the map was used in full
@@ -232,8 +245,9 @@ def main():
         R = sample(frl, fx.ravel().clip(0, fr.shape[1] - 1), fy.ravel().clip(0, fr.shape[0] - 1)).reshape(his.shape)
         rv = seen & in_fr & (mask > 0.98) & np.isfinite(A_prev).all(-1)
         A_prev = np.nan_to_num(A_prev, nan=0.5)
-        # the model's own plants in front (the light capture is made with ?heath=0; a guard all the same)
-        rv &= ~((R[..., 1] > R[..., 0] * 1.08) & (R[..., 1] > R[..., 2] * 1.08))
+        # (the light capture is made with ?heath=0, so the model's plants are not in front. No guard on green in the
+        # frame: it took his moss on the alcove's roof, drawn by the map itself, for a plant, borrowed the bluer light
+        # from round it, and the next round's stone came out rust red there)
         lR, wR = masked_blur(R, rv, sig)
         lA, _ = masked_blur(A_prev, rv, sig)
         light = lR / np.maximum(lA, 1e-4)
@@ -244,6 +258,8 @@ def main():
         t = mf.smoothstep(0.05, 0.3, wR)[..., None]
         light = light * t + light2 * (1 - t)
         A = his / np.maximum(light, 1e-4)
+        if not a.prev.startswith("grey:"):
+            A = A_prev * (np.maximum(A, 1e-4) / np.maximum(A_prev, 1e-4)) ** a.damp
         np.save(os.path.join(a.work, "light.npy"), light.astype(np.float32))
         # how far the frame is from his, where the map is used in full (linear, ratio of the 0.4 m means)
         hb, _ = masked_blur(his, rv, sig)
@@ -251,6 +267,11 @@ def main():
         q = rv & holds
         print("frame over his, where it holds: median", np.median(ratio[q], axis=0).round(3).tolist(),
               "p10", np.percentile(ratio[q], 10, axis=0).round(3).tolist(), "p90", np.percentile(ratio[q], 90, axis=0).round(3).tolist())
+        # and in his darkest quarter of the wall (the alcove's roof, the stains), where it swings first
+        lum = hb @ np.array([0.2126, 0.7152, 0.0722])
+        qd = q & (lum < np.percentile(lum[q], 25))
+        print("  in his darkest quarter: median", np.median(ratio[qd], axis=0).round(3).tolist(),
+              "p10", np.percentile(ratio[qd], 10, axis=0).round(3).tolist(), "p90", np.percentile(ratio[qd], 90, axis=0).round(3).tolist())
     else:
         A = his.copy()
     clipped = float((A[holds] > ALBEDO_MAX).any(-1).mean())
@@ -261,6 +282,12 @@ def main():
     nC = int(CARRY / DS)
     left = np.median(Af[i_lo:i_lo + nC], axis=0)
     right = np.median(Af[i_hi - nC:i_hi + 1], axis=0)
+    # his detail eases into the carried rows over the last BLEND metres that hold, not a column where it stops dead
+    # (from the sea and P2 that column was a seam down the whole wall)
+    nB = int(BLEND / DS)
+    tl = mf.smoothstep(0.0, 1.0, np.arange(nB) / nB)[:, None, None]
+    Af[i_lo:i_lo + nB] = left[None] * (1 - tl) + Af[i_lo:i_lo + nB] * tl
+    Af[i_hi - nB + 1:i_hi + 1] = right[None] * tl + Af[i_hi - nB + 1:i_hi + 1] * (1 - tl)
     Af[:i_lo] = left[None]
     Af[i_hi + 1:] = right[None]
     # the map's own extent: columns where the mask is anything

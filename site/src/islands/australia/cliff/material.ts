@@ -154,13 +154,20 @@ export interface BareTex { texture: DataTexture; width: number; rows: number }
 export interface WallMap { texture: DataTexture; wall: number; s0: number; ds: number; ns: number; y0: number; dy: number; ny: number; grey: number | null }
 export interface CliffTextures { bedDiff: Texture; bedNor: Texture; pitDiff: Texture; pitNor: Texture; soil: Texture; noise: DataTexture; relief: Texture; stain?: StainMap | null; occ?: OccTex | null; slot?: OccTex | null; bare?: BareTex | null; wallmap?: WallMap | null }
 
+/** Near the wall map's colour is read from a coarse level (WALLMAP_NEAR: [full coarse within, sharp beyond] metres from the
+ *  eye, and the level: 3.5 is about 1.1 m): his pixels on the wall are 3 to 25 cm and filled between, and close up they
+ *  read as a photograph's smears stretched over the rock; coarse, they are the stone's colour under the scan's own grain. */
+export const WALLMAP_NEAR = { from: 40, to: 110, level: 3.5 };
+
 /** The wall map at a station s and height y of its wall: the stone's linear colour and the share it takes (0 off the map). */
 export function wallMapAt(W: WallMap, s: N, y: N): { col: N; mask: N } {
   const u: N = s.sub(W.s0).div(W.ns * W.ds).add(0.5 / W.ns);
   const v: N = y.sub(W.y0).div(W.ny * W.dy).add(0.5 / W.ny);
   const t: N = texture(W.texture, vec2(u, v));
+  const tc: N = texture(W.texture, vec2(u, v)).level(float(WALLMAP_NEAR.level));
+  const far: N = smoothstep(WALLMAP_NEAR.from, WALLMAP_NEAR.to, distance(cameraPosition, positionWorld));
   const inside: N = step(0, u).mul(step(u, 1)).mul(step(0, v)).mul(step(v, 1));
-  const col: N = W.grey !== null ? vec3(W.grey) : pow(max(t.rgb, vec3(0)), vec3(2.2));
+  const col: N = W.grey !== null ? vec3(W.grey) : pow(max(mix(tc.rgb, t.rgb, far), vec3(0)), vec3(2.2));
   return { col, mask: t.a.mul(inside) };
 }
 

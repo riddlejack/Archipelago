@@ -5,26 +5,26 @@
   "s0": 303.70000000000516,
   "ds": 0.1,
   "ns": 1751,
-  "y0": 0.5000000000000022,
+  "y0": 2.700000000000004,
   "dy": 0.1,
-  "ny": 499
+  "ny": 464
  },
  "mask": {
   "s0": 303.70000000000516,
   "ds": 0.501432664756447,
   "ns": 350,
-  "y0": 0.5000000000000022,
-  "dy": 0.503030303030303,
-  "ny": 100
+  "y0": 2.700000000000004,
+  "dy": 0.5032608695652174,
+  "ny": 93
  },
  "sheet_bytes": 1626648,
  "provenance": {
   "s0": 303.70000000000516,
   "ds": 0.1,
   "ns": 1751,
-  "y0": 0.5000000000000022,
+  "y0": 2.700000000000004,
   "dy": 0.1,
-  "ny": 499,
+  "ny": 464,
   "holds_s": [
    327.7000000000106,
    454.7000000000395
@@ -35,8 +35,8 @@
   ],
   "cells_hold": 0.383,
   "plant_cells": 0.168,
-  "clipped_at_albedo_max": 0.0334
+  "clipped_at_albedo_max": 0.0314
  },
- "prev": "/private/tmp/claude-501/-Users-jackriddle-Documents-ChatGPT-Personal-Website--claude-worktrees-australia-cliff-from-his-photos-6af4c3/b2f443f5-94f1-4a90-98b8-e462aef745e4/scratchpad/dist/w2",
+ "prev": "/private/tmp/claude-501/-Users-jackriddle-Documents-ChatGPT-Personal-Website--claude-worktrees-australia-cliff-from-his-photos-6af4c3/b2f443f5-94f1-4a90-98b8-e462aef745e4/scratchpad/wm/prev5",
  "render": "his-spot.png"
 }
