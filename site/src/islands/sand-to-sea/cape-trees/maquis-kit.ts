@@ -51,16 +51,23 @@ const FLORA_GRASS_PX = 64;
  *  draws more triangles than today (FLORA.md, Round two). (And six mounds in the library, not seven: under the switch
  *  a quarter as many plants are mounds.) */
 const FLORA_SHRUB_TRIS = num('floraShrubTris', 480_000);
-const TUSSOCK_TRIS = num('tussockTris', 300_000);
+const TUSSOCK_TRIS = num('tussockTris', 400_000);
 /** (?flora=1, round two) how many times the tussocks' far cards' cut rises where the sight line grazes the ground
  *  (kit materials.ts grazeCut, default 8; lab: ?tussockGraze). 1: they hold down to the cut at every angle, as
  *  Australia's clifftop heath. */
 const TUSSOCK_GRAZE = num('tussockGraze', 1);
+/** (?flora=1, round two) the tussocks' far cards: off (lab: ?tussockFar=1). With them the far slopes kept their
+ *  tussocks as pictures past 130 m, but their static blocks drew 14 to 88 more draws a pose (orbit 139 to 227), seven
+ *  more pipelines where four are the tussocks' own, 7 MB more GPU textures, and the cliff top 5k triangles over today's
+ *  (FLORA.md, Round two): more than the switch may cost. */
+const TUSSOCK_FAR = _q.get('tussockFar') === '1';
+/** (?flora=1, round two) the tussocks' grass cut, device px a metre as their level of detail sees it (lab:
+ *  ?tussockPx): 26 at their DETAIL of 0.8 cuts them where round one's 64 at 2 did, some 110 m from the orbit, the far
+ *  ones drawn with the kit's fewest blades as then */
+const TUSSOCK_PX = num('tussockPx', TUSSOCK_FAR ? FLORA_GRASS_PX : 26);
 /** (?flora=1, round two) the tussocks' own DETAIL (lab: ?tussockDetail): the factor on a tussock's size on screen as
- *  the level of detail sees it. Their far cards take over where a tussock is drawn under its card's own resolution
- *  (kit pack.ts bakedPx, about 38 px a metre as the level sees it); at the shrubs' 2 that was some 130 m off, and the
- *  9,000 tussocks between 50 and 130 m from the orbit each kept the kit's fewest blades and a shade, so the near ones
- *  kept an eighth of theirs and stood as stiff stars of a dozen wide blades. */
+ *  the level of detail sees it, the shrubs' being 2. With the far cards (?tussockFar=1) it sets where they take over
+ *  (kit pack.ts bakedPx, about 38 px a metre as the level sees it: some 130 m from the orbit at 2, 50 m at 0.8). */
 const TUSSOCK_DETAIL = num('tussockDetail', 0.8);
 /** The kit's cuts and budget for the cape (device px per metre; triangles a frame); lab: ?kitPx, ?kitGrassPx, ?kitTris */
 export const MAQUIS_KIT = { shrubPx: num('kitPx', 1.5), grassPx: num('kitGrassPx', FLORA ? FLORA_GRASS_PX : 40), triangles: num('kitTris', maxDetail(_q) ? 40_000_000 : FLORA ? FLORA_SHRUB_TRIS : 1_000_000) };
@@ -362,11 +369,11 @@ export function mountKitMaquis(crowns: MaquisCrown[], o: { heightAt: (x: number,
     wind: { speed: o.windMs, fromDeg },
     sun: [sd.x, -sd.z, sd.y],
     minPx: MAQUIS_KIT.shrubPx,
-    grassPx: MAQUIS_KIT.grassPx,
+    grassPx: TUSSOCK_PX,
     triangles: maxDetail(_q) ? 10_000_000 : TUSSOCK_TRIS,
     groundShade: SHADE,
     ground: ctx,
-    far: true,
+    far: TUSSOCK_FAR,
     grazeCut: TUSSOCK_GRAZE,
   }) : null;
   if (tufts) {
