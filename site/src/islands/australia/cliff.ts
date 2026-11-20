@@ -27,6 +27,8 @@ import metaLookout from './cliff/face-lookout.json';
 import binLookout from './cliff/face-lookout.bin?url';
 import metaNear from './cliff/face-near.json';
 import binNear from './cliff/face-near.bin?url';
+import shapeMetaUrl from './cliff/face-lookout-shape.json?url';
+import shapeBinUrl from './cliff/face-lookout-shape.bin?url';
 import { uploader } from './upload';
 import { CHUNK_M, FACE_LAB, FIELD, RANGE, chunkGeometry, chunksOf, field, occMap, pointAt, readWalls, slotMap, type Chunk, type FaceMeta, type Wall } from './cliff/face';
 import * as heath from './heath';
@@ -90,10 +92,14 @@ export async function build(ctx: IslandContext): Promise<void> {
     ctx.onDispose(() => void ([RANGE[0], RANGE[1]] = was));
     ctx.lifted(`australia cliff faces: painted level 0 at every distance (was ${was[0]} m, level 1 to ${was[1]} m)`);
   }
-  const meta = metaOf(cut);
+  // (the cliff lane, November 19) ?wallshape=1: wall A's sheet over s 350 to 474 reshaped onto the wall measured from
+  // his full-size frames (make_face.py --shape measured; L/PATCH-SHAPE.md), the lookout cut only; its own .json and
+  // .bin, fetched only with the switch on (the same stations; the heights and the sea untouched)
+  const shape = cut === 'lookout' && ctx.query.get('wallshape') === '1';
+  const meta = shape ? ((await fetch(shapeMetaUrl).then((r) => r.json())) as FaceMeta) : metaOf(cut);
   // lab (faces3): ?facebin=<url> reads another bake of this cut's face (make_face.py's FACE_OFF switches: the same
   // stations and rows, so this cut's .json still describes it)
-  const binUrl = ctx.query.get('facebin') ?? (cut === 'near' ? binNear : binLookout);
+  const binUrl = ctx.query.get('facebin') ?? (shape ? shapeBinUrl : cut === 'near' ? binNear : binLookout);
   // (the cliff lane, November 19) ?wallmap=1: his cover's colour as wall A's stone (cliff/wall_map.py), the lookout cut only
   const wallMapP = cut === 'lookout' && ctx.query.get('wallmap') === '1' ? wallMapTexture(ctx) : Promise.resolve(null);
   const [buf, tex] = await Promise.all([fetch(binUrl).then((r) => r.arrayBuffer()), loadTextures(ctx)]);
@@ -181,7 +187,7 @@ export async function build(ctx: IslandContext): Promise<void> {
       live.push(L);
     }
   }
-  for (const c of collidersFor(cut)) colliders.push(c);
+  for (const c of shape ? (meta.colliders ?? []).map((c) => ({ sphere: [c[0], c[1], c[2], c[3]] as [number, number, number, number] })) : collidersFor(cut)) colliders.push(c);
   if (!flat) plants(ctx, walls, bare, cut === 'lookout' ? hisForeground : null);
   ctx.world.add(group);
   ctx.shadows.invalidate();

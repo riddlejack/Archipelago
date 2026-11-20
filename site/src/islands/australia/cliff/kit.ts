@@ -49,6 +49,7 @@ import { type FaceMeta, type Wall } from './face';
 import { stripBounce } from './bounce';
 import { ALBEDO, SAND, SEA, wallMapAt, type CliffTextures } from './material';
 import { onAustraliaFloor } from '../floor';
+import { SHAPE_BAND, shapeNormalAt, shapeNormals, shapeOf, type ShapeN } from './shape';
 import { uploader } from '../upload';
 import { FIT, RELIEF_LOOK, SINK, STRETCH, STRIDE, readWalls, runsFor, sinkWall, type ChunkArrays, type WallD } from './kit-lay';
 
@@ -148,6 +149,10 @@ export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, b
   if (!runs.length) return;
   const sink = Number(ctx.query.get('kitsink') ?? SINK);
   report.sink = sink;
+  // (?wallshape=1; cliff/shape.ts) the reshaped sheet's normals for the shade, from the sheet before the sink
+  const shapeI = shapeOf(meta);
+  const shapeN = shapeI ? shapeNormals(walls, shapeI) : null;
+  if (shapeN) ctx.onDispose(() => shapeN.texture.dispose());
   for (const r of runs) sinkWall(walls[r.wall] as unknown as WallD, r, sink);
 
   const worker = new Worker(new URL('./kit-worker.ts', import.meta.url), { type: 'module' });
@@ -186,7 +191,7 @@ export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, b
       base: new URL(BASE, location.href).href,
       meta: { rows: meta.rows, station_fields: meta.station_fields, walls: meta.walls },
       buf: copy,
-      params: { mode, seed: Number(ctx.query.get('kitseed') ?? 6), sink, debug: ctx.query.get('kitdebug'), albedo: ALBEDO, slots: ctx.query.get('kitslots') !== '0', fit: look ? fitOf(ctx.query.get('kitfit')) : null, relief: reliefOf(look, ctx.query.get('kitrelief')), look2, mix: mixQ.length === 3 && mixQ.every(Number.isFinite) ? mixQ : null, look4: ctx.query.get('kitlook4') !== '0', band: (ctx.query.get('kitband') ?? '').split(':').filter((v) => v !== '').map(Number) },
+      params: { mode, seed: Number(ctx.query.get('kitseed') ?? 6), sink, debug: ctx.query.get('kitdebug'), albedo: ALBEDO, slots: ctx.query.get('kitslots') !== '0', fit: look ? fitOf(ctx.query.get('kitfit')) : null, relief: reliefOf(look, ctx.query.get('kitrelief')), look2, mix: mixQ.length === 3 && mixQ.every(Number.isFinite) ? mixQ : null, look4: ctx.query.get('kitlook4') !== '0', band: (ctx.query.get('kitband') ?? '').split(':').filter((v) => v !== '').map(Number), ...(shapeI ? { shapeBand: [...shapeI.ease_in, ...shapeI.ease_out, Number(ctx.query.get('shapeband') ?? SHAPE_BAND)] } : {}) },
       cam: [cam.x, cam.y, cam.z],
       far: far + AHEAD[1],
       // (r7 download) the fine level's file at once, as before (kit-lib.ts; the lab's state before, with kit-atlases.ts)
@@ -203,7 +208,7 @@ export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, b
     report.worker = laid.ms;
     report.pieces = laid.pieces;
     const handed: number = laid.handed[0];
-    const material = rockMaterial(ctx, diff, nor, handed, tex);
+    const material = rockMaterial(ctx, diff, nor, handed, tex, shapeN);
     ctx.onDispose(() => material.dispose());
 
     // ---- the chunks
@@ -427,7 +432,7 @@ function fitOf(q: string | null): Record<string, number[]> {
 }
 
 /** The rock's material: the scan's atlas and normal map, the near grain, the ends' look (kend), the face's light. */
-function rockMaterial(ctx: IslandContext, diff: N, nor: N, handed: number, tex?: CliffTextures): MeshStandardNodeMaterial {
+function rockMaterial(ctx: IslandContext, diff: N, nor: N, handed: number, tex?: CliffTextures, shapeN?: ShapeN | null): MeshStandardNodeMaterial {
   const debug = ctx.query.get('kitdebug');
   const material = new MeshStandardNodeMaterial();
   material.name = 'australia cliff kit';
@@ -542,7 +547,11 @@ function rockMaterial(ctx: IslandContext, diff: N, nor: N, handed: number, tex?:
     const keepK: N = nearF.mul(float(1).sub(toFace));
     albedo = albedo.mul(mix(vec3(1), beds, keepK)).mul(mix(vec3(1), vec3(...(L2.warm as [number, number, number])), keepK));
   }
-  nW = normalize(mix(nW, vec3(ksea.x, 0, ksea.y), L2 ? max(toFace, nearF.mul(L2.flat)) : toFace)).toVar();
+  // (?wallshape=1; cliff/shape.ts) over the reshaped stretch the ends and the shade turn to the reshaped sheet's own
+  // normal (its form at 2 to 3 m), not the horizontal one
+  // (the default's graph is today's to the node: without the switch nWall is not made)
+  const nWall = shapeN ? (shapeNormalAt(shapeN, vec3(ksea.x, 0, ksea.y), ksea.w, positionWorld.y) as ReturnType<typeof vec3>) : null;
+  nW = normalize(mix(nW, nWall ?? vec3(ksea.x, 0, ksea.y), L2 ? max(toFace, nearF.mul(L2.flat)) : toFace)).toVar();
   material.normalNode = normalize(cameraViewMatrix.mul(vec4(nW, 0)).xyz);
   // (r7 look) the sky's light by the wall's outward normal on walls in their own shade (the sun behind them); the
   // relief's light and shade stays the beach's bounce and the sky's occlusion by direction, both by nW (below)
@@ -552,7 +561,7 @@ function rockMaterial(ctx: IslandContext, diff: N, nor: N, handed: number, tex?:
   if (soft.env > 0) {
     const nOut: N = vec3(ksea.x, 0, ksea.y);
     const shaded: N = float(1).sub(smoothstep(-0.05, 0.2, dot(nOut, sunDirE)));
-    const nEnv: N = normalize(nW.add(nOut.sub(nW).mul(shaded.mul(soft.env))));
+    const nEnv: N = normalize(nW.add((nWall ?? nOut).sub(nW).mul(shaded.mul(soft.env))));
     material.normalNode = normalize(cameraViewMatrix.mul(vec4(nEnv, 0)).xyz);
   }
   const tq = (ctx.query.get('kittint') ?? '').split(':').map(Number);
