@@ -67,6 +67,14 @@ export const KIT_SHAPE_K = 1.015;
  *  ?apronTris=<near>,<far> to try others. (Round two: 30,000 far changed 0.02% of his spot's pixels and not its cost,
  *  so it stays 60,000.) */
 export const APRON_TRIS = { near: { d: 25, tris: 400_000 }, far: { d: 80, tris: 60_000 } };
+/** (?apron=1, the plants lane, November 20) beyond this many metres from the scrub's bounds its plants are not drawn:
+ *  the floor (def.ts THE GREEN'S FLOOR, from every plant grown) carries the green. From his spot (87 m off) the
+ *  instance cost about +0.5 ms serial whatever it was handed (PATCH-GREEN.md, Cost); folding its kinds into the heath's
+ *  plants was ruled out (its shade strips, which the kit lays per instance, darkened the lit sward's darkest fifth to
+ *  (105, 87, 33) against his (157, 132, 64), and its pictures and share of the budget changed 3.6% of the clifftop's
+ *  pixels). Shown again within it, 3 m of play each way. MAX DETAIL draws it at every distance. Lab: ?apronFar=<m>, 0
+ *  draws it everywhere (round two). */
+export const APRON_FAR = 80;
 // (round five, edge: the triangles from 900,000 to 1,130,000 for the bank's plants, so the clifftop's keep their
 // leaves where both are in view: at his pose 4 the budget's factor on every blade fell from 0.755 to 0.598 with the
 // bank grown at 900,000; the frame's triangles are still fewer than before, the bank's old lobes gone)
@@ -423,6 +431,8 @@ function mountApron(ctx: IslandContext, parent: { add(o: unknown): void }, recor
     ctx.onDispose(ctx.pending(() => 1 - grown + plants.stats().pending));
   }
   const sun = new Vector3(), eye = new Vector3();
+  const farOff = o.max ? 0 : num('apronFar', APRON_FAR);
+  let shown = true, hidden = 0;
   return {
     plants,
     frame(dt, t) {
@@ -432,6 +442,12 @@ function mountApron(ctx: IslandContext, parent: { add(o: unknown): void }, recor
         eye.setFromMatrixPosition(camera.matrixWorld);
         const e = eye.x, n = -eye.z;
         const d = Math.hypot(Math.max(bounds[0] - e, 0, e - bounds[2]), Math.max(bounds[1] - n, 0, n - bounds[3]));
+        // (APRON_FAR: beyond it not drawn, the floor carrying the green)
+        if (farOff > 0) {
+          const show = shown ? d <= farOff + 3 : d < farOff - 3;
+          if (show !== shown) { shown = show; plants.object.visible = show; if (show) drive.again(); else hidden++; }
+          if (!shown) return;
+        }
         const k = Math.min(1, Math.max(0, (d - APRON_TRIS.near.d) / (APRON_TRIS.far.d - APRON_TRIS.near.d)));
         const want = Math.round((o.triangles[0] + (o.triangles[1] - o.triangles[0]) * k) / 10_000) * 10_000;
         if (plants.budget.triangles !== want) { plants.budget.triangles = want; drive.again(); }
@@ -439,7 +455,7 @@ function mountApron(ctx: IslandContext, parent: { add(o: unknown): void }, recor
       drive.frame(dt, t);
       plants.cull(camera);
     },
-    stats: () => ({ records: records.length, holdMs, budget: plants.budget.triangles, ...drive.stats(), plants: { ...plants.stats(), bands: undefined } }),
+    stats: () => ({ records: records.length, holdMs, budget: plants.budget.triangles, shown, hidden, farOff, ...drive.stats(), plants: { ...plants.stats(), bands: undefined } }),
   };
 }
 
