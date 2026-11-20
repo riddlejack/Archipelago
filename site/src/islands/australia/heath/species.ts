@@ -190,6 +190,40 @@ export const POA: Species = {
   sources: { blade: '005 [600,780,500,140] (98,96,67) / (67,68,41) / (35,37,16); 010 [0,445,85,50] straw (114,111,87) / (86,82,62) / (54,52,35)', dry: '020 [1560,420,100,100] dry, lit (183,169,156) / (136,126,114) / (79,72,64)' },
 };
 
+/** The back-beach's tussock (?apron=1, field.ts growApron): Poa as on the clifftop, its blades the warm straw-olive of
+ *  his cover's lower right in the sun, (155, 139, 71) over the grass's own pixels, p20 (135, 121, 54), p80 (179, 158,
+ *  89) (cover u 1900-2300, v 1975-2133; the clifftop's Poa came out (105, 100, 74) there, too dark and too blue). Grown
+ *  only with the switch, so the clifftop's library is the same without it. */
+export const BEACH_POA: Species = {
+  ...POA,
+  name: 'beach-poa',
+  colours: { blade: [[112, 102, 46], [212, 192, 96]], dry: [[140, 126, 86], [214, 196, 146]], stalk: [[150, 134, 96], [200, 184, 140]], seed: [[146, 130, 100], [186, 170, 132]] },
+  sources: { blade: 'cover 003 lower right in the sun, u 1900-2300 v 1975-2133, grass pixels (B < 0.66 R, G > 0.85 R): mean (155,139,71), p20 (135,121,54), p80 (179,158,89)' },
+};
+
+/**
+ * THE BACK-BEACH SCRUB IN THE CLIFF'S SHADOW (?apron=1, field.ts growApron). The kit's leaves are lit by the sun and
+ * their own crowns, not by the island's shadow map (metres to a texel), so a plant standing in the cliff's shadow on
+ * the beach came out as bright as one in the sun, a lit tuft on shaded sand. growApron tests each plant's top against
+ * the sun over the ground and gives a shaded one these: the same plant with its albedo taken down to what the sky
+ * alone gives it, by SHADE_K per channel. Measured at his spot: his shaded scrub is 0.36, 0.45, 0.41 of his shaded
+ * sand (cover 003, u 2500-2800 v 1975-2026 against u 2400-2700 v 1800-1880); the kit's sunlit plants there came out
+ * 1.01, 0.84, 0.49 of the island's shaded sand, so the albedo is taken to about a third, less in blue.
+ */
+export const SHADE_K: [number, number, number] = [0.34, 0.5, 0.8];
+/** the shrubs' (their leaves already blue-grey: at the grass's factor the shaded scrub came out 0.22, 0.40, 0.41 of the
+ *  shaded sand, too blue) */
+export const SHADE_K_SHRUB: [number, number, number] = [0.55, 0.56, 0.62];
+export function shaded(sp: Species): Species {
+  const K = sp.form === 'tuft' ? SHADE_K : SHADE_K_SHRUB;
+  const dim = (c: readonly number[]): [number, number, number] => [Math.round(c[0] * K[0]), Math.round(c[1] * K[1]), Math.round(c[2] * K[2])];
+  const dimPair = (p: readonly (readonly number[])[]) => [dim(p[0]), dim(p[1])] as [[number, number, number], [number, number, number]];
+  const colours: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(sp.colours)) if (v) colours[k] = dimPair(v as unknown as number[][]);
+  const wood = !sp.wood ? sp.wood : { ...sp.wood, bark: dimPair(sp.wood.bark as unknown as number[][]), dead: dimPair(sp.wood.dead as unknown as number[][]), ...(sp.wood.stem ? { stem: dim(sp.wood.stem) } : {}) };
+  return { ...sp, name: sp.name + '-shade', colours: colours as Species['colours'], wood: wood as Species['wood'] };
+}
+
 export const HEATH_LIBRARY: LibrarySpec = {
   seed: 1703,
   // (the drifts are a closed canopy: a card keeps its crown's lit top and shaded flank, the lumps of his 018, where
