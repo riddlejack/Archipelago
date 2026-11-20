@@ -203,7 +203,11 @@ export const BEACH_POA: Species = {
   // (round two: the blades' range narrowed and its top taken down, so a tussock's tips are not bright yellow over
   // its floor: his sward from his spot is one soft cover, its lit pixels (174, 148, 80), p20 (157, 132, 64), p80
   // (191, 165, 96), SHAPE-FULLRES.md section 6)
-  colours: { blade: [[176, 150, 74], [202, 176, 98]], dry: [[170, 150, 98], [200, 180, 128]], stalk: [[150, 134, 96], [190, 172, 128]], seed: [[146, 130, 100], [180, 164, 126]] },
+  // (the proxy fixes, November 20: from Enter's flight and the start, where its plants are drawn, the sward read as
+  // a mustard rug; the blades a little greener and paler, toward his full-size DSC_9082's lit tussock (190, 181, 128),
+  // his cover's edit staying the floor's (def.ts THE GREEN AS GROWTH). Was blade (176, 150, 74) to (202, 176, 98), dry
+  // (170, 150, 98) to (200, 180, 128).)
+  colours: { blade: [[164, 152, 76], [198, 184, 106]], dry: [[166, 154, 104], [198, 186, 134]], stalk: [[150, 134, 96], [190, 172, 128]], seed: [[146, 130, 100], [180, 164, 126]] },
   sources: { blade: 'cover 003 lower right in the sun, u 1900-2300 v 1975-2133, grass pixels (B < 0.66 R, G > 0.85 R): mean (155,139,71), p20 (135,121,54), p80 (179,158,89)' },
 };
 

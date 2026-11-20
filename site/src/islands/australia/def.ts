@@ -93,7 +93,7 @@ function fillStand(ctx: IslandContext): void {
   // the shader reads the floor as min(1, 2a) and the litter as 2a - 1, exact where the floor is whole, near at its edge)
   const floor = apronFloor(ctx);
   if (floor) {
-    const at = qnum(ctx, 'apronFloorAt', APRON_FLOOR_AT);
+    const at = qnum(ctx, 'apronFloorAt', ctx.query.get('apronGrowth') !== '0' ? APRON_FLOOR_AT_GROWTH : APRON_FLOOR_AT);
     for (let k = 0; k < floor.cover.length; k++) {
       const c = floor.cover[k];
       if (c <= 0) continue;
@@ -139,6 +139,28 @@ const APRON_FLOOR_MIX = 0.95;
 const APRON_THATCH_FAR = [0.7, 0.575, 0.15];
 const APRON_LITTER_FAR = [0.108, 0.0425, 0.008];
 const APRON_FAR_GAIN = 1.6;
+/**
+ * THE GREEN AS GROWTH (?apron=1, the proxy fixes, November 20). Seen from the rim, the sea, the start and Enter's
+ * flight the floor above was a flat mustard oval with a hard outline and, in the cliff's shadow, a black puddle: from
+ * the rim (192, 156, 75) lit, p20 to p80 only (167, 134, 64) to (204, 167, 83), and (22, 15, 21) in the shade. His
+ * lower right (cover 003, u 1800 to 2600, v 2026 to 2133) is straw with darker olive clumps through it, p20 (112, 99,
+ * 39) to p80 (198, 170, 105) about a mean of (157, 137, 71); in the shade a closed dark green scrub, (20, 23, 25), p80
+ * (37, 40, 40), its crowns lighter than its gaps; and its edge a line of tussocks spilling onto the sand (SHAPE-FULLRES
+ * section 6). So, on the island's own world noise (2.5 and 11 m, which the ground reads already):
+ *   - the straw's tint goes from `dark` (darker and greener) to `light` times itself in clumps of a few metres, about
+ *     a mean of 1, so his spot's mean holds;
+ *   - the scrub's from `crown[0]` in its gaps to `crown[1]` on its crowns, and APRON_LITTER_GROWTH's tint is a dark
+ *     green, not APRON_LITTER_FAR's black-brown;
+ *   - the edge is ragged: the floor's share times `edge[3]`, plus the noise times `edge[2]`, through `edge[0]` to
+ *     `edge[1]`, so the outline breaks into clumps over its last metres and the inside stays whole; and the floor's
+ *     raster is blurred wider (heath.ts APRON_FLOOR_BLUR), so those metres are a few, not one. The noise counts only
+ *     where the floor is (its share over 0 to 0.3): unscaled it threw olive and straw blotches over the open sand.
+ * Lab: ?apronGrowth=0 the floor as before; ?apronDark=, ?apronLight= three numbers, ?apronCrown= two, ?apronEdge= four.
+ */
+const APRON_CLUMP = { dark: [0.5, 0.6, 0.5], light: [1.36, 1.26, 1.5], crown: [0.55, 1.6], edge: [0.15, 0.85, 0.9, 1.25] };
+/** (and the floor's share from the raster's cover over a wider span than APRON_FLOOR_AT, so its last metres thin out) */
+const APRON_FLOOR_AT_GROWTH: [number, number] = [0.01, 0.3];
+const APRON_LITTER_GROWTH = [0.1, 0.075, 0.03];
 
 /**
  * THE STAND SEEN LOW (round five, builder stand; heath.ts standCover says why). After Wyoming's creek ground (creek.ts,
@@ -225,8 +247,13 @@ function surface(ctx: IslandContext): GroundSpec {
   const aLitter = qn('apronLitter', APRON_LITTER);
   const [aMix] = qn('apronFloorMix', [APRON_FLOOR_MIX]);
   const aThatchFar = qn('apronThatchFar', APRON_THATCH_FAR);
-  const aLitterFar = qn('apronLitterFar', APRON_LITTER_FAR);
+  const aGrowth = ctx.query.get('apronGrowth') !== '0';
+  const aLitterFar = qn('apronLitterFar', aGrowth ? APRON_LITTER_GROWTH : APRON_LITTER_FAR);
   const [aFarGain] = qn('apronFarGain', [APRON_FAR_GAIN]);
+  const aDark = qn('apronDark', APRON_CLUMP.dark);
+  const aLight = qn('apronLight', APRON_CLUMP.light);
+  const aCrown = qn('apronCrown', APRON_CLUMP.crown);
+  const aEdge = qn('apronEdge', APRON_CLUMP.edge);
   /** the back-beach green's floor (THE GREEN'S FLOOR, above), from the mainland texture's alpha; its far tints where
    *  the green's plants are not drawn (APRON_THATCH_FAR, above) */
   const apronGround = (g: GroundInputs, albedo: TslNode): TslNode => {
@@ -236,8 +263,17 @@ function surface(ctx: IslandContext): GroundSpec {
     const litterK = clamp(a.mul(2).sub(1), 0, 1);
     const thatch = mix(vec3(aThatchFar[0], aThatchFar[1], aThatchFar[2]), vec3(aThatch[0], aThatch[1], aThatch[2]), shown);
     const litterT = mix(vec3(aLitterFar[0], aLitterFar[1], aLitterFar[2]), vec3(aLitter[0], aLitter[1], aLitter[2]), shown);
-    const tint = mix(thatch, litterT, litterK);
-    return mix(albedo, albedo.mul(tint), floor.mul(aMix));
+    if (!aGrowth) return mix(albedo, albedo.mul(mix(thatch, litterT, litterK)), floor.mul(aMix));
+    // THE GREEN AS GROWTH (APRON_CLUMP, above): clumps of darker, greener grass among the straw, crowns and gaps in the
+    // scrub, and a ragged edge (the island's own world noise, read already by the stand and the steep rule)
+    const n = g.noise(2.5), n2 = g.noise(11);
+    const clump = smoothstep(0.12, 0.88, n.g.mul(0.65).add(n2.r.mul(0.35)));
+    const crowns = smoothstep(0.3, 0.7, n.b.mul(0.7).add(n2.a.mul(0.3)));
+    const thatchG = thatch.mul(mix(vec3(aDark[0], aDark[1], aDark[2]), vec3(aLight[0], aLight[1], aLight[2]), clump));
+    const litterG = litterT.mul(mix(float(aCrown[0]), float(aCrown[1]), crowns));
+    // (the noise only where the floor is: off it, the sand stays sand)
+    const edge = smoothstep(aEdge[0], aEdge[1], floor.mul(aEdge[3]).add(n.a.sub(0.5).mul(aEdge[2]).mul(smoothstep(0, 0.3, floor))));
+    return mix(albedo, albedo.mul(mix(thatchG, litterG, litterK)), edge.mul(aMix));
   };
   /** the closed heath's floor (THE FLOOR UNDER THE CLOSED HEATH, above): the soil, the grass's thatch, the shrubs' litter */
   const litter = (g: GroundInputs, albedo: TslNode): TslNode => {

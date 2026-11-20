@@ -87,7 +87,11 @@ const apronFloors = new WeakMap<IslandContext, { cover: Float32Array; litter: Fl
 export function apronFloor(ctx: IslandContext): { cover: Float32Array; litter: Float32Array } | null {
   return apronFloors.get(ctx) ?? null;
 }
-function floorOf(hf: NonNullable<IslandContext["heightfield"]>, data: Float32Array, count: number, stride: number): { cover: Float32Array; litter: Float32Array } {
+/** (?apron=1, the proxy fixes) the floor's raster blur, metres (coverRaster's box half-width): 0.75 drew a one-metre
+ *  outline, a hard oval from the rim and the sea; def.ts THE GREEN AS GROWTH breaks the wider edge into clumps.
+ *  ?apronGrowth=0 keeps 0.75. */
+const APRON_FLOOR_BLUR = 1.6;
+function floorOf(hf: NonNullable<IslandContext["heightfield"]>, data: Float32Array, count: number, stride: number, blur = 0.75): { cover: Float32Array; litter: Float32Array } {
   const all = new Float32Array(count * 4), dark = new Float32Array(count * 4);
   let na = 0, nd = 0;
   for (let k = 0; k < count; k++) {
@@ -96,8 +100,8 @@ function floorOf(hf: NonNullable<IslandContext["heightfield"]>, data: Float32Arr
     // (litter: under the shrubs, lit or shaded, and under shaded grass; the lit grass's floor is thatch)
     if (sp !== 0) dark.set([x, z, r, 1], 4 * nd++);
   }
-  const cover = coverRaster(hf, all, na, 0.75);
-  const d = coverRaster(hf, dark, nd, 0.75);
+  const cover = coverRaster(hf, all, na, blur);
+  const d = coverRaster(hf, dark, nd, blur);
   const litter = new Float32Array(cover.length);
   for (let k = 0; k < cover.length; k++) litter[k] = cover[k] > 1e-4 ? Math.min(1, d[k] / cover[k]) : 0;
   return { cover, litter };
@@ -383,7 +387,7 @@ export async function build(ctx: IslandContext): Promise<void> {
     // default until Jack has picked)
     apron = ctx.query.get('apron') === '1' ? growApron(plants.ground, ctx.water?.level ?? 0, keepOff, { keep: ctx.query.has('apronKeep') ? Number(ctx.query.get('apronKeep')) : undefined, sun: (({ x, y, z }) => { const n = Math.hypot(x, y, z) || 1; return [x / n, y / n, z / n] as [number, number, number]; })(ctx.sunDirection) }) : null;
     kit = mountKit(ctx, plants, group, { windFrom: WIND_FROM, windSpeed: WIND_SPEED, upDeg: up, keepOff, closed }, bankByKit ? { asked: store0.asked.slice(), capAt: sheet ? (x, z) => sheet.capAt(x, z) : undefined } : undefined, apron && drawnShare(apron, ctx.query.has('apronDrawn') ? Math.min(1, Math.max(0, Number(ctx.query.get('apronDrawn')) || 0)) : APRON_DRAWN));
-    if (apron) apronFloors.set(ctx, floorOf(ctx.heightfield!, apron.data, apron.count, APRON_STRIDE));
+    if (apron) apronFloors.set(ctx, floorOf(ctx.heightfield!, apron.data, apron.count, APRON_STRIDE, ctx.query.get('apronGrowth') !== '0' ? APRON_FLOOR_BLUR : 0.75));
     const H = plants.heath, keep: number[] = [];
     for (let i = 0; i < H.count; i++) if (Math.floor(H.data[i * LOBE + 3] / 8) === KIND.MAT) keep.push(i);
     const data = new Float32Array(keep.length * LOBE);
