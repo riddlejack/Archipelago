@@ -20,6 +20,14 @@ export const WARM_STATES: Record<string, WarmEntry> = {
     "bytes": 1367552,
     "portable": "b5de4074142c58e5"
   },
+  "31baf066ebe1cf40": {
+    "island": "australia",
+    "variant": "wallshape=1",
+    "url": "_islands/australia/sea-31baf066ebe1cf40.bin",
+    "seconds": 74.008,
+    "bytes": 1367552,
+    "portable": "00673f98201034b1"
+  },
   "1f38ba69cd8f6e61": {
     "island": "sand-to-sea",
     "variant": "",

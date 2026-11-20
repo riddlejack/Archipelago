@@ -1,6 +1,7 @@
-"""The lookout cut's heights with the clifftop lowered behind wall A's brink, for ?wallshape=1 (the cliff lane, round two).
+"""The lookout cut's heights with the clifftop lowered behind wall A's brink, for ?wallshape=1 (the cliff lane, rounds
+two and three).
 
-    pipeline/.venv/bin/python -I pipeline/australia_wallshape_heights.py --out DIR [--ever WET.u8]
+    pipeline/.venv/bin/python -I pipeline/australia_wallshape_heights.py --out DIR [--ever WET.u8] [--skyline JSON]
 
 A post-pass on pipeline/island_australia.py's own output (site/src/islands/australia/lookout/heights.*): it reads the
 shipped heights, the shipped sheet (cliff/face-lookout.*, which the measurement is relative to) and the measured wall
@@ -17,7 +18,8 @@ What. Along each station of wall A the measured wall Te(y) (today's sheet plus t
 weight along the wall: make_face SHAPE_IN2, SHAPE_OUT2; his cells and, where his are missing or flagged, the outside
 pictures' shape-targets-outside.json: make_face.shape_field merge) is taken as the surface the ground must stay behind: a sample at
 offset t along the station's seaward normal may stand no higher than the lowest row y at which Te(y) is landward of
-t + DELTA (the sheet's VISIBLE_MARGIN and the sampling's slack). Over the measured top (where the cells thin out) the
+t + DELTA (the sheet's VISIBLE_MARGIN and the sampling's slack), counting only rows where Te went back at least CUT_MIN
+behind today's sheet (round three: where the sheet stays, nothing is cut). Over the measured top (where the cells thin out) the
 wall goes on at its own last slope, between BROW_DEG, until it meets the clifftop. The cut and the clifftop meet in a
 soft minimum (SOFT m), so the brow rolls over rather than ending on an edge. Rows under ROW_MIN do not count.
 
@@ -29,6 +31,11 @@ s 355 to 450). So under the measured top (less SHELF_UNDER) the cut rises landwa
 than STEEP_DEG, from where the shipped wall crosses FLOOR; where the measured wall is gentler or overhangs (the alcove)
 the ground stands in front of it there, as the bake's did. The check counts what the heath would newly read as clifftop
 under the brow or as the foot, and refuses any foot.
+
+His outline (--skyline, the far end's brow s SKY_S from his cover's camera): a ceiling (no sample's ground and PLANT_M
+of heath over it may stand more than SKY_TOL px over his outline) and, round three, a floor (a sample whose plants make
+today's outline is not lowered below the height at which they stand SKY_TOL px under his outline; one that already
+stands under his keeps its height), so from his spot the outline moves only toward his.
 
 The sea's rule (Part A of the round-two brief): only samples that are dry with margin change. A sample changes only if
 it stands at least FLOOR m over the still level before and after, and at least WET_M from every water cell that is wet
@@ -53,6 +60,15 @@ sys.path.insert(0, CLIFF)
 import make_face as mf  # noqa: E402
 
 DELTA = 0.8          # m: the ground this far landward of the measured wall (VISIBLE_MARGIN 0.45 and the sampling's slack)
+# (round three) only where the measured wall went back: a row asks the ground for room only where Te stands at least
+# CUT_MIN behind today's sheet (the measurement's own noise is about 0.5 m: OUTSIDE.md, the methods' agreement and the
+# hold-out). Elsewhere today's sheet already keeps VISIBLE_MARGIN from today's ground and the sheet stays where it is,
+# so nothing is cut. With DELTA asked of every row, the 0.35 m between the two was cut out of the near-plumb wall
+# behind the held far corner down to 15 to 18 m (s 459 to 470, up to 23.5 m deep, behind a sheet that does not move).
+VISIBLE_MARGIN = mf.VISIBLE_MARGIN
+CUT_MIN = 0.5
+MIN_DROP = 0.1       # m: a sample lowered by less keeps its height (no cut for nothing; the sheet keeps its margin)
+SOFT_NEAR = 2.0      # m: the soft minimum rounds the ground only this near a sample cut by more than MIN_DROP
 LIFT = 0.15          # m: and this far under it
 ROW_MIN = 15.0       # rows under this do not count (the samples under FLOOR cannot move)
 BROW_DEG = (24.0, 48.0)   # over the measured top the wall goes on at its last 2 m's slope, held between these
@@ -127,22 +143,29 @@ def targets(log):
     return cut, w, Te, Wf, top, brow, rows
 
 
-def ceiling(Te_i, rows, tg):
-    """For one station: the highest the ground may stand at each offset tg (the lowest row at which the wall is landward
-    of t + DELTA), +inf where no row is."""
+def wall_limit(Te, O0):
+    """The offset the ground must stay landward of, per station and row: Te less DELTA where the measured wall went
+    back by CUT_MIN or more, +inf (no demand) where it did not (the module's note, round three)."""
+    return np.where(O0 - Te >= CUT_MIN, Te - DELTA, np.inf)
+
+
+def ceiling(L_i, rows, tg):
+    """For one station: the highest the ground may stand at each offset tg (the lowest row whose limit L, wall_limit,
+    is landward of t), +inf where no row is."""
     keep = rows >= ROW_MIN
-    R, Tr = rows[keep], Te_i[keep]
-    want = tg[:, None] + DELTA
+    R, Tr = rows[keep], L_i[keep]
+    want = tg[:, None]
     under = Tr[None, :] < want
     has = under.any(1)
     k = np.argmax(under, axis=1)
     y = np.full(len(tg), np.inf)
     for j in np.nonzero(has)[0]:
         kk = k[j]
-        if kk == 0:
-            y[j] = R[0]
+        a, b = (Tr[kk - 1], Tr[kk]) if kk > 0 else (np.inf, Tr[kk])
+        if kk == 0 or not np.isfinite(a):
+            # the first row asking (the rows under it ask nothing): the ground stands no higher than it
+            y[j] = R[kk]
         else:
-            a, b = Tr[kk - 1], Tr[kk]
             f = (a - want[j, 0]) / max(a - b, 1e-6)
             y[j] = R[kk - 1] + f * (R[kk] - R[kk - 1])
     return y - LIFT
@@ -186,6 +209,53 @@ def skyline_ceiling(sky, px, pz, H, s_, log):
     if len(k):
         log(f"  his outline: {len(k)} samples stand over it (s {s_[k].min():.0f} to {s_[k].max():.0f}); down by median {np.median(H[k] - lo):.2f} m, max {np.max(H[k] - lo):.2f} m")
     return lim
+
+
+SKY_BIN = 2.0        # px: today's outline from his spot, the highest sample top in bins this wide
+SKY_E = 4.0          # px: a sample whose top is this near today's outline makes it (the floor's samples)
+
+
+def skyline_floor(sky, px, pz, H, s_, log):
+    """(round three) His outline's floor, the ceiling's match: the lowest each sample that makes today's outline from
+    his spot (its top, with PLANT_M of plants, within SKY_E px of the highest top in its columns) may go, so that its
+    top lands no lower than his outline plus SKY_TOL, or than where it stands today if that is lower; -inf for every
+    other sample (those under today's outline may go down freely: the outline is made above them)."""
+    cam = sky["camera"]
+    su = np.array([p[0] for p in sky["samples"]])
+    sv = np.array([p[1] for p in sky["samples"]])
+    flo = np.full(len(px), -np.inf)
+    sel = (s_ >= SKY_S[0]) & (s_ <= SKY_S[1]) & np.isfinite(H)
+    idx = np.nonzero(sel)[0]
+    u, v, Z = project(cam, np.stack([px[idx], H[idx] + PLANT_M, pz[idx]], 1))
+    ok = (Z > 5) & (u >= su.min() - SKY_LEFT) & (u <= su.max())
+    idx, u, v = idx[ok], u[ok], v[ok]
+    # today's outline: the highest top (least v) per bin, the bins without a sample filled from their neighbours
+    b = np.floor((u - u.min()) / SKY_BIN).astype(int)
+    nb = int(b.max()) + 1
+    top = np.full(nb, np.inf)
+    np.minimum.at(top, b, v)
+    have = np.isfinite(top)
+    top[~have] = np.interp(np.nonzero(~have)[0], np.nonzero(have)[0], top[have])
+    # a sample's top against the outline over its own span (the next bin either side)
+    lo = np.minimum(np.minimum(top, np.roll(top, 1)), np.roll(top, -1))
+    makes = v <= lo[b] + SKY_E
+    vh = np.interp(u, su, sv)
+    target = np.maximum(v, vh + SKY_TOL)            # where its top may go down to (v grows downward)
+    k = idx[makes]
+    tv = target[makes]
+    # bisect the height whose top lands on the target row (v rises as the height falls); none higher than today's
+    lo_h, hi_h = np.full(len(k), FLOOR), H[k].copy()
+    for _ in range(40):
+        mid = 0.5 * (lo_h + hi_h)
+        _, vm, _ = project(cam, np.stack([px[k], mid + PLANT_M, pz[k]], 1))
+        below = vm > tv
+        lo_h = np.where(below, mid, lo_h)
+        hi_h = np.where(below, hi_h, mid)
+    flo[k] = np.minimum(hi_h, H[k])
+    held = int((vh[makes] + SKY_TOL <= v[makes] + 1e-6).sum())
+    log(f"  his outline's floor: {len(k)} samples make today's outline (s {s_[k].min():.0f} to {s_[k].max():.0f}); "
+        f"{held} of them stand at or under his outline (+{SKY_TOL:.0f} px) and keep their height")
+    return flo
 
 
 def heath_reading(y, cell):
@@ -243,8 +313,9 @@ def main():
     tg = np.arange(T_RANGE[0], T_RANGE[1] + 1e-9, 0.1)
     n = len(w["x"])
     Y = np.full((n, len(tg)), np.inf)
+    Lw = wall_limit(Te, w["O"])
     for i in live:
-        Y[i] = ceiling(Te[i], rows, tg)
+        Y[i] = ceiling(Lw[i], rows, tg)
     # no shelves (the module's note): from the shipped wall's FLOOR crossing landward, at least STEEP_DEG up to the
     # measured top less SHELF_UNDER
     Hp = mf.profiles(cut, w)
@@ -283,8 +354,13 @@ def main():
     g = np.where(np.isfinite(g), g, np.inf)
     G[idx] = g
     Hs = H[RR, CC].ravel()
-    # the soft minimum where the cut meets the clifftop (only where the ceiling is within 3 SOFT of the ground)
-    close = np.isfinite(G) & (G < Hs + 3 * SOFT)
+    # the soft minimum where the cut meets the clifftop (only where the ceiling is within 3 SOFT of the ground, and,
+    # round three, within SOFT_NEAR of a sample the ceiling really cuts: elsewhere it only shaved the ground behind an
+    # unmoved sheet by up to SOFT ln 2)
+    cut_real = (np.isfinite(G) & (G < Hs - MIN_DROP)).reshape(RR.shape)
+    cell = W / (NX - 1)
+    near_cut = ndimage.binary_dilation(cut_real, iterations=max(1, int(round(SOFT_NEAR / cell)))).ravel()
+    close = np.isfinite(G) & (G < Hs + 3 * SOFT) & near_cut
     Hn = Hs.copy()
     a_, b_ = Hs[close], G[close]
     mn = np.minimum(a_, b_)
@@ -297,6 +373,15 @@ def main():
         a_, b_ = Hn[close], lim[close]
         hk = np.maximum(SKY_K - np.abs(a_ - b_), 0) / SKY_K
         Hn[close] = np.minimum(a_, b_) - hk * hk * SKY_K / 4
+        # (round three) and its floor: the samples that make today's outline from his spot go no lower than his
+        # outline (less SKY_TOL), and none that stands under his outline today goes lower at all, so the outline
+        # moves only toward his (round two's lowered far brow went 1 to 10 px past it at u 2738 to 3090)
+        flo = skyline_floor(sky, px, pz, Hs, np.where(t_ <= 5.0, s_, -1.0), log)
+        raised = np.isfinite(flo) & (flo > Hn + 1e-3)
+        log(f"  his outline's floor: {int(raised.sum())} samples held up (by median {np.median((flo - Hn)[raised]) if raised.any() else 0:.2f} m, max {np.max((flo - Hn)[raised]) if raised.any() else 0:.2f} m)")
+        Hn = np.where(raised, flo, Hn)
+    # (round three) a sample lowered by less than MIN_DROP keeps its height
+    Hn = np.where(Hs - Hn < MIN_DROP, Hs, Hn)
     # the sea's rule
     wet_d = None
     if a.ever:
@@ -349,14 +434,15 @@ def main():
     # the record
     cs, ct = s_[changed], t_[changed]
     rec = {
-        "what": "(?wallshape=1, the cliff lane, round two) the lookout cut's heights with the clifftop lowered behind wall A's brink onto the wall measured from his full-size frames: pipeline/australia_wallshape_heights.py over heights.bin; every other sample is heights.bin's own code",
+        "what": "(?wallshape=1, the cliff lane, rounds two and three) the lookout cut's heights with the clifftop lowered behind wall A's brink onto the wall measured from his full-size frames: pipeline/australia_wallshape_heights.py over heights.bin; every other sample is heights.bin's own code",
         "from": {"heights_bin_sha256": m["bin_sha256"], "targets": "docs/photography-run/islands/australia-cliff-2026-11-19/shape-targets-fullres.json",
                  "targets_md5": hashlib.md5(open(mf.SHAPE_TARGETS, "rb").read()).hexdigest(),
                  "outside": "docs/photography-run/islands/australia-cliff-2026-11-19/shape-targets-outside.json",
                  "outside_md5": hashlib.md5(open(mf.SHAPE_OUTSIDE, "rb").read()).hexdigest(),
                  "face": "site/src/islands/australia/cliff/face-lookout.bin", "face_md5": hashlib.md5(open(os.path.join(CLIFF, "face-lookout.bin"), "rb").read()).hexdigest()},
         "params": {"delta_m": DELTA, "lift_m": LIFT, "row_min_m": ROW_MIN, "brow_deg": list(BROW_DEG), "soft_m": SOFT, "floor_m": FLOOR, "wet_m": WET_M,
-                   "steep_deg": STEEP_DEG, "shelf_under_m": SHELF_UNDER, "top_under_brink_m": TOP_UNDER, "ease_in": list(mf.SHAPE_IN2), "ease_out": list(mf.SHAPE_OUT2)},
+                   "steep_deg": STEEP_DEG, "shelf_under_m": SHELF_UNDER, "top_under_brink_m": TOP_UNDER, "ease_in": list(mf.SHAPE_IN2), "ease_out": list(mf.SHAPE_OUT2),
+                   "cut_min_m": CUT_MIN, "min_drop_m": MIN_DROP, "soft_near_m": SOFT_NEAR, "sky_tol_px": SKY_TOL, "sky_plant_m": PLANT_M, "sky_band_px": SKY_E},
         "heath_reading": heath,
         "changed": {"samples": int(changed.sum()), "of": int(raw.size), "s": [round(float(cs.min()), 1), round(float(cs.max()), 1)],
                     "t": [round(float(ct.min()), 1), round(float(ct.max()), 1)],

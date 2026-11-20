@@ -186,6 +186,7 @@ SHAPE_OUTSIDE_ONE = 0.25
 SHAPE_OUTSIDE_BLIND = (392.0, 400.0)
 SHAPE_IN2, SHAPE_OUT2 = (286.0, 296.0), (470.0, 476.0)
 SHAPE_WIDE_SIG = (6.0, 4.0)
+SHAPE_GAP_M = 8.0         # (round three) m: the widest gap in y between two rows the cells hold that is bridged
 # (round two, --heights) his cover's cliff-sea outline (the far end's seaward edge against the sea, his rows v 770 to
 # 950: the lane's tools/lineup.py) moves only toward his photograph, which stands 8 to 23 px seaward of today's: the
 # outside pictures put the far end 4 to 6 m behind today's sheet at y 20 to 50, and carried there the term takes that
@@ -1105,10 +1106,16 @@ def design(cut, w, survey, cam, log, as_floor=False):
         w_shape = 0.0
         if shp is not None and shp["W"][i] > 0:
             w_shape = float(shp["W"][i])
-            o = o + w_shape * (shp["T"][i] - o)
+            # (round three) not onto today's talus: T is today's finished sheet, its talus rows included, and the talus
+            # below is laid again from the face's foot (an apron from the row at the beach). Taken onto today's apron,
+            # the face's foot was today's talus foot and the new apron ran 1.3 to 3.6 m further over the sand (s 326 to
+            # 344, o_foot 7.5 to 10 m became 10.8 to 13.5): the dark slab at the near end's foot from the rim. The face
+            # rows under it keep the design's own; the measured foot still moves a slump's talus (Dfoot, below)
+            w_row = w_shape * (shp["kind0"][i] != 3)
+            o = o + w_row * (shp["T"][i] - o)
             # (round two) his bedding, outside the term's smoothing
             if shp.get("bed") is not None:
-                o = o + w_shape * shp["bed"][i]
+                o = o + w_row * shp["bed"][i]
         # ---- never more than a few metres in front of the bake's wall (where the bake's ground is a slope, not a
         # wall, the face follows it): GAP_M, more in his frame where the photographed foot stands further out
         gap = GAP_M + GAP_PHOTO_M * photo[i] + q[i] * f_row
@@ -1321,11 +1328,27 @@ def shape_field(w, log, merge=False):
     cd = np.array([c["delta_o_m"] for c in cells])
     # a lone cell more than SHAPE_LONE off its neighbours (a 4 m x 3 m field without it) is left out: the measured
     # relief's p90 is 0.8 m, so a 2 m bulge from three or four cells is the sweep's noise, not the rock
+    # (round three, merge) an outside cell is held against its neighbours' weighted median, not their mean: at the near
+    # end (s 296 to 304, y 35 to 37) five sweep cells at -17 to -24 m among -4.5 to -6 m pulled the mean 2 to 5 m off,
+    # and 19 good cells around them were left out with them, so the sheet stayed on today's at mid-height there. His
+    # cells keep the mean (his stretch's fit is measured on it)
+    out_k = np.zeros(len(cells), bool)
+    if merge:
+        out_k[n_his:] = True
     keep = np.ones(len(cells), bool)
     for k in range(len(cells)):
         g = np.exp(-0.5 * ((cs - cs[k]) / 4.0) ** 2 - 0.5 * ((cy - cy[k]) / 3.0) ** 2) * cw
         g[k] = 0.0
-        if g.sum() > 1e-6 and abs(cd[k] - (g * cd).sum() / g.sum()) > SHAPE_LONE:
+        if g.sum() <= 1e-6:
+            continue
+        if out_k[k]:
+            m = g > 1e-3 * g.max()
+            order = np.argsort(cd[m])
+            cum = np.cumsum(g[m][order])
+            ref = cd[m][order][np.searchsorted(cum, 0.5 * cum[-1])]
+        else:
+            ref = (g * cd).sum() / g.sum()
+        if abs(cd[k] - ref) > SHAPE_LONE:
             keep[k] = False
     log(f"  wall {w['name']}: {int((~keep).sum())} lone cells left out (more than {SHAPE_LONE} m off their neighbours)")
     cs, cy, cd, cw = cs[keep], cy[keep], cd[keep], cw[keep]
@@ -1353,6 +1376,7 @@ def shape_field(w, log, merge=False):
             BY[a, k] = {"foot-10": 0.5 * (b["sheet_foot_y"] + 10), "40-brink": 0.5 * (40 + b["sheet_brink_y"])}.get(nm, 10 * k + 5)
             if not e.get("unconstrained") and e.get("delta_o_m") is not None:
                 B[a, k] = e["delta_o_m"]
+    top_measured = np.isfinite(B[:, -1])   # (round three) the bins whose 40-brink band his cells measured
     for a in range(len(bins)):          # along y within a bin: the nearest band measured
         ok = np.isfinite(B[a])
         if ok.any() and not ok.all():
@@ -1375,10 +1399,54 @@ def shape_field(w, log, merge=False):
             denw += cw[k] * K
             cntw += K
         fullw = 2 * math.pi * SHAPE_WIDE_SIG[0] * SHAPE_WIDE_SIG[1] / 2.0
-        Dw = smoothstep(0.1, 0.3, cntw / fullw) * numw / np.maximum(denw, 1e-9)
+        supw = smoothstep(0.1, 0.3, cntw / fullw)
+        Dw = supw * numw / np.maximum(denw, 1e-9)
         wb = (smoothstep(bs[0] - 5.0, bs[0] + 5.0, S) * (1 - smoothstep(bs[-1] - 5.0, bs[-1] + 5.0, S)))[:, None]
         Db = wb * Db + (1 - wb) * Dw
+    if merge:
+        # (round three) past his bins, a gap of up to SHAPE_GAP_M between two rows the cells hold (their share over a
+        # half) at one station takes the line between those two rows, not the wide field faded toward 0. At s 298 to
+        # 302 the outside cells hold y 32 and y 38 to 42 at -4.5 to -6 m, and the fade put y 34 to 36 at -2.2 m: a
+        # 2 m bump seaward in the middle of the face that no cell measured
+        gapped = 0
+        for k in range(len(S)):
+            if wb[k, 0] >= 1.0:
+                continue
+            held = np.nonzero(alpha[k] > 0.5)[0]
+            for r0, r1 in zip(held[:-1], held[1:]):
+                if r1 - r0 < 2 or rows[r1] - rows[r0] > SHAPE_GAP_M:
+                    continue
+                Dk = alpha[k] * Dc[k] + (1 - alpha[k]) * Db[k]
+                f = (rows[r0 + 1:r1] - rows[r0]) / (rows[r1] - rows[r0])
+                Db[k, r0 + 1:r1] = wb[k, 0] * Db[k, r0 + 1:r1] + (1 - wb[k, 0]) * ((1 - f) * Dk[r0] + f * Dk[r1])
+                gapped += 1
+        log(f"  wall {w['name']}: {gapped} gaps between the cells' rows bridged at stations past his bins")
     D = alpha * Dc + (1 - alpha) * Db
+    if merge:
+        # (round three) over the highest row the cells reach (their share over a half), D is held at that row's value
+        # up the rest of the face, unless his bins measured the 40-brink band there. Without it, where the cells end
+        # under the brink (the near end, under the heath over it) D fell back toward 0 and the sheet's top 3 to 6 m
+        # came back to today's sheet, 2 to 4 m seaward of the rows under it: a lip over the lowered brow (s 298 to
+        # 358, seen from the foot), where the heights carry the wall on back over the same top
+        held_top = 0
+        for k in range(len(S)):
+            a = int(np.argmin(np.abs(bs - S[k])))
+            if abs(bs[a] - S[k]) <= 5.0 and top_measured[a]:
+                continue
+            # (the highest row the cells hold alone, their share 0.9; over a half where none does; past his bins, where
+            # no row is held so, the highest the wide field stands on its cells by half or more: at s 306 to 314 and 334 it ran
+            # 2 to 5 m back at mid-height and faded to today's sheet over the top 8 m, the same lip)
+            rr = np.nonzero(alpha[k] >= 0.9)[0]
+            if not len(rr):
+                rr = np.nonzero(alpha[k] > 0.5)[0]
+            if not len(rr) and wb[k, 0] < 1.0:
+                rr = np.nonzero(supw[k] >= 0.5)[0]
+            if not len(rr) or rr.max() >= len(rows) - 1:
+                continue
+            r = rr.max()
+            D[k, r + 1:] = D[k, r]
+            held_top += 1
+        log(f"  wall {w['name']}: D held over the cells' top at {held_top} stations (no bin measured the 40-brink band there)")
     Wf = np.zeros(n)
     e_in, e_out = (SHAPE_IN2, SHAPE_OUT2) if merge else (SHAPE_IN, SHAPE_OUT)
     Wf[i0:i1] = smoothstep(*e_in, S) * (1 - smoothstep(*e_out, S))

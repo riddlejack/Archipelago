@@ -1,0 +1,1163 @@
+{
+  "$comment": "Written by pipeline/australia_wallshape_heights.py over heights.json (island_australia.py); do not edit by hand.",
+  "name": "australia-lookout-wallshape",
+  "width": 1851,
+  "height": 981,
+  "size_m": [
+    925.0,
+    490.0
+  ],
+  "cell_m": [
+    0.5,
+    0.5
+  ],
+  "encoding": "uint16-le",
+  "min_m": -8.483,
+  "max_m": 70.986,
+  "sea_level_m": 0,
+  "up_bearing_deg": 40.0,
+  "centre": {
+    "lat": -38.66272455732693,
+    "lon": 143.10000325751218
+  },
+  "layout": "row 0 is the far edge (-z, facing up_bearing_deg); column 0 is the left edge (-x); samples on the border",
+  "frame": "GDA94 lat/lon about the centre, metres by m_lat 110950 and m_lon 111320 cos(lat) (island_heights.bake); heights in metres AHD",
+  "bin_sha256": "be74391f2eec75fadf09607e44a22f597b7e919ad6103d26caf6e91c3d7198c7",
+  "sources": [
+    {
+      "file": "pipeline/terrain_cache/source/australia/vcdem2021/vcdem2021_filled_aoi_gda2020.tif",
+      "dataset": "Victorian Coastal Digital Elevation Model 2021 (VCDEM 2021, 'VCDEM2022' in the deliverable), 2.5 m, seamless land + nearshore bathymetry",
+      "publisher": "State of Victoria, Department of Energy, Environment and Climate Action (DEECA); produced by Veris for the Victorian Coastal Mapping Program",
+      "catalogue": "https://discover.data.vic.gov.au/dataset/victorian-coastal-digital-elevation-model-2021-vcdem-250cm ; Datashare record https://datashare.maps.vic.gov.au/search?md=8ea2cdd5-864d-4c66-8e03-55a9d31d8329",
+      "source_zip_url": "https://cl-isd-prd-datashare-s3-delivery.s3.amazonaws.com/PrePackages/VicCoastDEM2021_250cm.zip",
+      "licence": "Creative Commons Attribution 4.0 International",
+      "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Copyright (c) The State of Victoria, Department of Energy, Environment and Climate Action",
+      "vertical_datum": "AHD (metres; negative = below AHD)",
+      "sources_at_this_site": {
+        "cep05-2008-09 zone 54 LADS": "airborne bathymetric LiDAR (LADS), Nov 2008 - Apr 2009, 2.5 m, vertical +/-0.26 m (68%), horizontal +/-1.62 m; covers the stacks, their feet, and the nearshore",
+        "twelveapostles_2mbathy (Deakin Uni MBES)": "multibeam, 2-7 Dec 2006, 2 m; covers only the SW corner of the AOI (south of -38.6673, west of 143.0981)",
+        "Victorian Coastal LIDAR Level 3 Classification - South West Elevation": "topographic LiDAR, 2 m; mainland only (does not cover the stacks)"
+      },
+      "fetched": "2026-10-08T19:08:06Z",
+      "member": "(derived)",
+      "crs": "EPSG:7844 GDA2020 lat/lon",
+      "product": "No-blend where measured, Blend in the gaps (gap cells are interpolated, not measured)",
+      "sha256": "5f26a4415f85d7d7c7cdffe285f6a9d8f29604a2fecb186c1d5c2e1cf2b5c3af",
+      "notice": "\u00a9 The State of Victoria, Department of Energy, Environment and Climate Action"
+    },
+    {
+      "file": "pipeline/terrain_cache/source/australia/vcdem2021/vcdem2021_noblend_aoi_gda2020.tif",
+      "dataset": "Victorian Coastal Digital Elevation Model 2021 (VCDEM 2021, 'VCDEM2022' in the deliverable), 2.5 m, seamless land + nearshore bathymetry",
+      "publisher": "State of Victoria, Department of Energy, Environment and Climate Action (DEECA); produced by Veris for the Victorian Coastal Mapping Program",
+      "catalogue": "https://discover.data.vic.gov.au/dataset/victorian-coastal-digital-elevation-model-2021-vcdem-250cm ; Datashare record https://datashare.maps.vic.gov.au/search?md=8ea2cdd5-864d-4c66-8e03-55a9d31d8329",
+      "source_zip_url": "https://cl-isd-prd-datashare-s3-delivery.s3.amazonaws.com/PrePackages/VicCoastDEM2021_250cm.zip",
+      "licence": "Creative Commons Attribution 4.0 International",
+      "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Copyright (c) The State of Victoria, Department of Energy, Environment and Climate Action",
+      "vertical_datum": "AHD (metres; negative = below AHD)",
+      "sources_at_this_site": {
+        "cep05-2008-09 zone 54 LADS": "airborne bathymetric LiDAR (LADS), Nov 2008 - Apr 2009, 2.5 m, vertical +/-0.26 m (68%), horizontal +/-1.62 m; covers the stacks, their feet, and the nearshore",
+        "twelveapostles_2mbathy (Deakin Uni MBES)": "multibeam, 2-7 Dec 2006, 2 m; covers only the SW corner of the AOI (south of -38.6673, west of 143.0981)",
+        "Victorian Coastal LIDAR Level 3 Classification - South West Elevation": "topographic LiDAR, 2 m; mainland only (does not cover the stacks)"
+      },
+      "fetched": "2026-10-08T19:08:06Z",
+      "member": "(derived)",
+      "crs": "EPSG:7844 GDA2020 lat/lon, north-up, 0.0000288 x 0.0000225 deg (~2.5 m)",
+      "product": "No-blend tile warped (bilinear) to the AOI 143.087,-38.675,143.112,-38.655; nodata -9999 (7% of AOI: surf-zone gaps and an inland patch)",
+      "sha256": "d725de26466e774d6cda63affbf6280894e300f4325232fb6cf01eeecdbdca4e",
+      "notice": "\u00a9 The State of Victoria, Department of Energy, Environment and Climate Action",
+      "used_for": "which cells are the survey's own and which are its gaps"
+    }
+  ],
+  "stand_ins": [
+    "Land and seabed are measured: VCDEM 2021, 2.5 m (land: 2007 topographic LiDAR; sea: 2008-09 airborne bathymetric LiDAR, vertical +/-0.26 m), resampled to the slab's 0.5 m by Catmull-Rom, read at each sample's GDA2020 position (the slab is laid out in GDA94; the shift here is 1.47 m north, 0.54 m east). The sea is the survey's water as it was in 2008-09; sand moves, the reef does not.",
+    "7.1% of the slab lies in the survey's gaps (mostly in the surf), where the state's own blended interpolation fills it ('filled' = noblend where measured, blend in the gaps); there it is smoothed over about 2.5 m to take off the blend's stair-steps. Interpolated, not measured.",
+    "Round each stack the survey's skirt is replaced: a 2.5 m bare-earth grid shows a sheer stack as a cone some metres wider than its foot. Along each bearing the ground is followed from the 6 m outline down to where it levels off under 1 m or rises again toward another rock over 6 m (at most 22 m out), 2.5 m more is added, with the survey's gaps within 45 m of the stack and 12 m of the skirt (the state's interpolation there is lifted by the stack into dry plateaus in the surf), and inside that the bed is the harmonic surface that takes the measured ground on the ring just outside (inpainted, not measured; nothing steps at its edge). Skirts cover 16359 m2.",
+    "The cliffs and stacks are sculpted, not measured in their steepness: the source is a 2.5 m bare-earth grid, which shows a sheer 60 m cliff as a bank some 20 m wide and a stack as a cone. In every band of ground steeper than about 35 degrees (out to where it eases to 28, and 5 m more) the ground above is carried flat to the edge at the height measured where the band begins, the ground below likewise, and a wall is stood between them on the line where the measured slope was half-way up (36% of the way up on a stack): about 81 degrees (to 88 on a narrow stack), its top 8% bevelled to 55. The line is moved by up to about 3 m of drawn noise (buttresses and re-entrants). Heights of the clifftop, the stacks' tops and the beach are the measured ones; nothing outside the bands is moved. Each stack keeps its highest measured point as a flat crown and stands in the sea: the skirt of its cone is taken off (below). A stack's face is drawn in tiers (risers and ledges about 2 m wide at levels that hold round the stack): the ledges are not measured. Each stack's tower is sculpted in a run of its own, with its neighbours taken down to the bed, so that a lower rock beside a tall one (C's landward block, B's seaward lobe) keeps its own tower.",
+    "Everything the sculpt drew on the seabed round the stacks (a platform and an apron) is taken off again: off the towers the bed is the measured one, or the inpainted one in a skirt. Under water away from the stacks the measured bed is kept whatever the sculpt did.",
+    "Round each tower's foot a ledge is drawn at mid-tide (0 m AHD, wandering 0.1 m), 0.3 to 2 m wide by noise, its outer edge falling to the bed at about 50 degrees (Parks Victoria's 'mid-tide level base ledge up to two metres wide'; a 2.5 m grid cannot show it). Drawn, not measured.",
+    "Beside a tower that stands on sand (the beach, a bar) the sand is held to a scour hollow: no higher than 0.3 m at the ledge's edge, rising 0.35 m per metre away from it (about 20 degrees). Drawn.",
+    "Within 35 m of where he stood for the cover (fading out by 60 m) the clifftop is the survey's: the lower of the sculpted and the measured ground, so the ground in front of his eye falls to the brink as measured (the sculpt carried it flat to the edge, up to 3.4 m higher) and the cliff under the lookout is half sculpted wall, half the survey's slumped bank.",
+    "The rubble of the stack that fell on 3 July 2005 (rock E) is kept as the survey has it (the sculpt's work undone round it); it is to be modelled block by block.",
+    "Drawn relief below the survey's grain, on the seabed only (never the beach, the ledges or the towers), faded in from 0.6 to 2 m of depth: wave ripples 2.4 m long and up to 0.12 m high on sand, crests across the swell from 217 degrees, sinuous and in patches; on rough ground (the reef where the survey is rough, and the rock floor within about 20 m of a stack) gutters up to 0.25 m deep running with the swell. Which ground is sand and which is reef is inferred from the survey's roughness, not mapped.",
+    "Each stack's tower in this file is a core, not the stack: above 2 m (above 6 m where a stack stands on the mainland's ground and not in the sea) it is drawn in from the sculpted stack's outline (5.0 m by 7 m up, half as much again by its top) and stops 3.0 m under the stack's top, so that the island's modelled stacks, which stand round the cores, have room to taper and lean. The stacks as sculpted (centre, top height, outline at a few heights) are in stacks.json beside this file. Below that, and everywhere off the stacks, the ground is the same as without the draw-in.",
+    "The beach and the bar are his day's (17 March 2026), not the 2008-09 survey's: sand moves. The still line at the record's tide (-0.14 m) is reconstructed from his photograph and Sentinel-2: the edge of his swash (wet sand against the white wash) traced in the cover and cast through his solved camera onto the level, and the sand's edge in the clear Sentinel-2 L2A scene nearest his day (10 March 2026, 10 m; a lower tide, -0.32 m, and smaller waves); the still line lies halfway between the two where both are clean (11 m seaward of his edge, the median), his edge plus that where Sentinel-2 is not, Sentinel-2 less it past his frame's end. Seaward of it the ground is held under a beach face of 1 in 12.5 and a surf zone A ((s + 1)^(2/3) - 1) deep (A 0.12, s metres out; 0.9 m at 25 m), never deeper than 1.2 m (deeper ground is the survey's), out to 170 m, wherever the survey stands higher: the survey's sand spit to the near rock D and on to the flat reef F, its tongues toward B's lobe and round E, and its wider beach go under the surf (D stands in about 1 m of white water). Within 12 to 20 m landward the beach face is held under the same slope. Nothing is raised; the towers, their ledges, E and rough ground (reef) (except the bars' own flanks) are left as they were. 26118 m2 lowered, up to 4.03 m. Reconstructed, not measured.",
+    "The bake's cores are held inside his outline (stacks.ts fits each mesh to it and keeps outside the core): every column of A to D above 2 m is lowered to just under the height at which, through his solved camera with his distortion, it would stand outside his traced outline shrunk 0.8 m; A's sculpted tier (3 to 5 m, 10 m out: a plinth) is taken down to 2 m beyond 3 m from A's plan at 8 m; B's core is carved out under its sea cave (photo u 1295, 11 m wide, up to 5.5 m in). The survey's rock behind C's right foot (15.7 m in 2008-09) is taken under the still level (his cover has surf there); B's seaward lobe is lowered to his ledge (2.9 m over the water with the mesh's skin) and the sliver by A to his 1.9 m. The flat reef F and the small rocks S2, S3 (by D) and S5 (between A and B), under 1 m in the survey, stand in the heightfield as cores under rubble.ts's blocks (placed by its cast from his pixels) so the water breaks on them. Modelled.",
+    "November 6: the cut grown 90 m inland and 75 m past his lookout (the October cut was 850 x 400 m about -38.662818, 143.09934). Inside the October rectangle the ground is the October bake's, sample for sample; beyond it the same bake on the grown slab, brought onto it at the edge (pipeline/island_australia.py compose_lookout)."
+  ],
+  "numbers": {
+    "sea_edge_m": [
+      -8.23,
+      -5.06,
+      -2.89
+    ],
+    "deepest_m": -8.26,
+    "survey_gaps_percent": 7.1,
+    "skirts_m2": 16359,
+    "ledge_m2": 645,
+    "datum_shift_m": {
+      "north": 1.47,
+      "east": 0.54
+    },
+    "shore_2026": {
+      "lowered_m2": 26118,
+      "max_lowered_m": 4.03,
+      "was_dry_now_wet_m2": 12759
+    },
+    "stack_fixes": {
+      "annex_behind_C": {
+        "was_top_m": 15.74,
+        "m2": 359,
+        "now_m": -0.3
+      },
+      "sliver_by_A": {
+        "x": -390.5,
+        "z": 171.9,
+        "was_m": 8.88,
+        "m2": 91,
+        "core_m": 1.41
+      },
+      "A_core": {
+        "m2_drawn_in": 236,
+        "max_lowered_m": 13.75,
+        "heights_m": [
+          2.0,
+          17.0
+        ]
+      },
+      "B_cave": {
+        "m2": 33,
+        "core_was_up_to_m": 5.0
+      },
+      "B_core": {
+        "m2_drawn_in": 0,
+        "max_lowered_m": 0.0,
+        "heights_m": null
+      },
+      "C_core": {
+        "m2_drawn_in": 48,
+        "max_lowered_m": 3.0,
+        "heights_m": [
+          2.0,
+          51.5
+        ]
+      },
+      "D_core": {
+        "m2_drawn_in": 37,
+        "max_lowered_m": 7.46,
+        "heights_m": [
+          2.0,
+          9.5
+        ]
+      },
+      "B_lobe": {
+        "was_m": 6.5,
+        "core_m": 2.31,
+        "mesh_top_m": 2.76
+      },
+      "lone_cells": {
+        "n": 4,
+        "max_drop_m": 1.57
+      },
+      "rubble_cores": {
+        "F": {
+          "hit": [
+            27.3,
+            -0.14,
+            37.31
+          ],
+          "m2": 36,
+          "top_m": 1.88,
+          "pieces": 8
+        },
+        "S2": {
+          "hit": [
+            -20.42,
+            -0.14,
+            -14.37
+          ],
+          "m2": 4,
+          "top_m": 0.08,
+          "pieces": 1
+        },
+        "S3": {
+          "hit": [
+            -28.77,
+            -0.14,
+            -17.66
+          ],
+          "m2": 0,
+          "top_m": 0.33,
+          "pieces": 2
+        },
+        "S5": {
+          "hit": [
+            -373.5,
+            -0.14,
+            169.55
+          ],
+          "m2": 13,
+          "top_m": 0.58,
+          "pieces": 1
+        }
+      },
+      "cliff": {
+        "bench": {
+          "cells": 307,
+          "m2": 77,
+          "talus_deg": 37.0,
+          "floor_m": 5.5,
+          "runs": [
+            [
+              330,
+              1141,
+              1141
+            ],
+            [
+              331,
+              1134,
+              1141
+            ],
+            [
+              332,
+              1128,
+              1141
+            ],
+            [
+              333,
+              1122,
+              1141
+            ],
+            [
+              334,
+              1116,
+              1140
+            ],
+            [
+              335,
+              1110,
+              1138
+            ],
+            [
+              336,
+              1103,
+              1136
+            ],
+            [
+              337,
+              1096,
+              1135
+            ],
+            [
+              338,
+              1095,
+              1133
+            ],
+            [
+              339,
+              1098,
+              1131
+            ],
+            [
+              340,
+              1101,
+              1129
+            ],
+            [
+              341,
+              1104,
+              1125
+            ],
+            [
+              342,
+              1108,
+              1119
+            ]
+          ],
+          "stub_cells": 15,
+          "rim_cells": 109,
+          "floor_q": 11380,
+          "kept": [
+            [
+              329,
+              1148,
+              12000
+            ],
+            [
+              329,
+              1149,
+              11478
+            ],
+            [
+              329,
+              1150,
+              10262
+            ],
+            [
+              330,
+              1142,
+              11587
+            ],
+            [
+              330,
+              1143,
+              11587
+            ],
+            [
+              330,
+              1144,
+              11587
+            ],
+            [
+              330,
+              1145,
+              11794
+            ],
+            [
+              330,
+              1146,
+              11794
+            ],
+            [
+              330,
+              1147,
+              11695
+            ],
+            [
+              330,
+              1148,
+              10470
+            ],
+            [
+              330,
+              1149,
+              9268
+            ],
+            [
+              331,
+              1142,
+              11587
+            ],
+            [
+              331,
+              1143,
+              11587
+            ],
+            [
+              331,
+              1144,
+              11587
+            ],
+            [
+              331,
+              1145,
+              11794
+            ],
+            [
+              331,
+              1146,
+              10839
+            ],
+            [
+              331,
+              1147,
+              9534
+            ],
+            [
+              331,
+              1148,
+              8399
+            ],
+            [
+              332,
+              1142,
+              11587
+            ],
+            [
+              332,
+              1143,
+              11587
+            ],
+            [
+              332,
+              1144,
+              11464
+            ],
+            [
+              332,
+              1145,
+              10094
+            ],
+            [
+              332,
+              1146,
+              8726
+            ],
+            [
+              333,
+              1142,
+              11587
+            ],
+            [
+              333,
+              1143,
+              10684
+            ],
+            [
+              333,
+              1144,
+              9354
+            ],
+            [
+              333,
+              1145,
+              8371
+            ],
+            [
+              334,
+              1141,
+              11045
+            ],
+            [
+              334,
+              1142,
+              9811
+            ],
+            [
+              334,
+              1143,
+              8538
+            ],
+            [
+              335,
+              1109,
+              12621
+            ],
+            [
+              335,
+              1139,
+              11163
+            ],
+            [
+              335,
+              1140,
+              10024
+            ],
+            [
+              335,
+              1141,
+              8850
+            ],
+            [
+              335,
+              1142,
+              8344
+            ],
+            [
+              336,
+              1102,
+              13448
+            ],
+            [
+              336,
+              1137,
+              11225
+            ],
+            [
+              336,
+              1138,
+              10063
+            ],
+            [
+              336,
+              1139,
+              8930
+            ],
+            [
+              336,
+              1140,
+              8328
+            ],
+            [
+              337,
+              1136,
+              10232
+            ],
+            [
+              337,
+              1137,
+              9025
+            ],
+            [
+              337,
+              1138,
+              8312
+            ],
+            [
+              338,
+              1093,
+              10454
+            ],
+            [
+              338,
+              1094,
+              11305
+            ],
+            [
+              338,
+              1134,
+              10422
+            ],
+            [
+              338,
+              1135,
+              9245
+            ],
+            [
+              338,
+              1136,
+              8296
+            ],
+            [
+              339,
+              1094,
+              8887
+            ],
+            [
+              339,
+              1095,
+              9705
+            ],
+            [
+              339,
+              1096,
+              10476
+            ],
+            [
+              339,
+              1097,
+              11205
+            ],
+            [
+              339,
+              1132,
+              10506
+            ],
+            [
+              339,
+              1133,
+              9362
+            ],
+            [
+              339,
+              1134,
+              8281
+            ],
+            [
+              339,
+              1135,
+              8287
+            ],
+            [
+              340,
+              1096,
+              8367
+            ],
+            [
+              340,
+              1097,
+              8726
+            ],
+            [
+              340,
+              1098,
+              9436
+            ],
+            [
+              340,
+              1099,
+              10162
+            ],
+            [
+              340,
+              1100,
+              10927
+            ],
+            [
+              340,
+              1130,
+              10490
+            ],
+            [
+              340,
+              1131,
+              9410
+            ],
+            [
+              340,
+              1132,
+              8286
+            ],
+            [
+              340,
+              1133,
+              8272
+            ],
+            [
+              341,
+              1099,
+              8336
+            ],
+            [
+              341,
+              1100,
+              8499
+            ],
+            [
+              341,
+              1101,
+              9339
+            ],
+            [
+              341,
+              1102,
+              10200
+            ],
+            [
+              341,
+              1103,
+              11039
+            ],
+            [
+              341,
+              1126,
+              11151
+            ],
+            [
+              341,
+              1127,
+              10605
+            ],
+            [
+              341,
+              1128,
+              9947
+            ],
+            [
+              341,
+              1129,
+              9151
+            ],
+            [
+              341,
+              1130,
+              8253
+            ],
+            [
+              341,
+              1131,
+              8259
+            ],
+            [
+              342,
+              1102,
+              8308
+            ],
+            [
+              342,
+              1103,
+              8614
+            ],
+            [
+              342,
+              1104,
+              9358
+            ],
+            [
+              342,
+              1105,
+              10029
+            ],
+            [
+              342,
+              1106,
+              10647
+            ],
+            [
+              342,
+              1107,
+              11234
+            ],
+            [
+              342,
+              1120,
+              11138
+            ],
+            [
+              342,
+              1121,
+              10717
+            ],
+            [
+              342,
+              1122,
+              10309
+            ],
+            [
+              342,
+              1123,
+              9910
+            ],
+            [
+              342,
+              1124,
+              9509
+            ],
+            [
+              342,
+              1125,
+              9091
+            ],
+            [
+              342,
+              1126,
+              8638
+            ],
+            [
+              342,
+              1127,
+              8237
+            ],
+            [
+              342,
+              1128,
+              8241
+            ],
+            [
+              342,
+              1129,
+              8246
+            ],
+            [
+              343,
+              1105,
+              8282
+            ],
+            [
+              343,
+              1106,
+              8275
+            ],
+            [
+              343,
+              1107,
+              8705
+            ],
+            [
+              343,
+              1108,
+              9261
+            ],
+            [
+              343,
+              1109,
+              9784
+            ],
+            [
+              343,
+              1110,
+              10252
+            ],
+            [
+              343,
+              1111,
+              10627
+            ],
+            [
+              343,
+              1112,
+              10872
+            ],
+            [
+              343,
+              1113,
+              10956
+            ],
+            [
+              343,
+              1114,
+              10874
+            ],
+            [
+              343,
+              1115,
+              10645
+            ],
+            [
+              343,
+              1116,
+              10307
+            ],
+            [
+              343,
+              1117,
+              9903
+            ],
+            [
+              343,
+              1118,
+              9469
+            ],
+            [
+              343,
+              1119,
+              9029
+            ],
+            [
+              343,
+              1120,
+              8596
+            ],
+            [
+              343,
+              1121,
+              8219
+            ],
+            [
+              343,
+              1122,
+              8221
+            ],
+            [
+              343,
+              1123,
+              8223
+            ],
+            [
+              343,
+              1124,
+              8225
+            ],
+            [
+              343,
+              1125,
+              8228
+            ],
+            [
+              344,
+              1109,
+              8252
+            ],
+            [
+              344,
+              1110,
+              8246
+            ],
+            [
+              344,
+              1111,
+              8241
+            ],
+            [
+              344,
+              1112,
+              8320
+            ],
+            [
+              344,
+              1113,
+              8405
+            ],
+            [
+              344,
+              1114,
+              8323
+            ],
+            [
+              344,
+              1115,
+              8224
+            ],
+            [
+              344,
+              1116,
+              8221
+            ],
+            [
+              344,
+              1117,
+              8219
+            ],
+            [
+              344,
+              1118,
+              8218
+            ],
+            [
+              344,
+              1119,
+              8217
+            ]
+          ]
+        },
+        "promontory": {
+          "edge_px": [
+            [
+              620,
+              2030
+            ],
+            [
+              700,
+              2014
+            ],
+            [
+              760,
+              2010
+            ],
+            [
+              800,
+              2007
+            ],
+            [
+              850,
+              2012
+            ],
+            [
+              900,
+              2013
+            ],
+            [
+              950,
+              2008
+            ],
+            [
+              1000,
+              2004
+            ],
+            [
+              1030,
+              2004
+            ],
+            [
+              1060,
+              2014
+            ],
+            [
+              1090,
+              2020
+            ],
+            [
+              1120,
+              2024
+            ],
+            [
+              1160,
+              2028
+            ],
+            [
+              1200,
+              2030
+            ],
+            [
+              1250,
+              2030
+            ],
+            [
+              1290,
+              2034
+            ]
+          ],
+          "shrink_m": 1.0,
+          "m2": 80,
+          "max_lowered_m": 26.42
+        }
+      }
+    },
+    "ga_5m_cross_check": {
+      "median_m": -0.17,
+      "iqr_m": [
+        -0.3,
+        -0.06
+      ],
+      "cells": 466570
+    },
+    "october": {
+      "at_m": [
+        37.5,
+        -45.0
+      ],
+      "far_edge_step_m": 22.83,
+      "end_step_m": 4.59,
+      "october_cells_differing_in_the_grown_bake": 199636
+    }
+  },
+  "sculpt": {
+    "kind": "cliffs",
+    "walls": 3.43,
+    "wall_slope_deg_median": 80.0,
+    "moved_cells_percent": 10.93,
+    "largest_rise_m": 29.3,
+    "largest_fall_m": -22.4
+  },
+  "stack_cores": {
+    "draw_in_m": 5.0,
+    "drop_m": 3.0,
+    "stacks": 6,
+    "survey": "stacks.json"
+  },
+  "wallshape": {
+    "what": "(?wallshape=1, the cliff lane, rounds two and three) the lookout cut's heights with the clifftop lowered behind wall A's brink onto the wall measured from his full-size frames: pipeline/australia_wallshape_heights.py over heights.bin; every other sample is heights.bin's own code",
+    "from": {
+      "heights_bin_sha256": "07f3564efcdf8c374db876736100739be2156cc44e5b5f369466e7bc1d2e0152",
+      "targets": "docs/photography-run/islands/australia-cliff-2026-11-19/shape-targets-fullres.json",
+      "targets_md5": "60b7a5885a0075caef6107b13404fad3",
+      "outside": "docs/photography-run/islands/australia-cliff-2026-11-19/shape-targets-outside.json",
+      "outside_md5": "fe567a045d12321975dd2762916e1133",
+      "face": "site/src/islands/australia/cliff/face-lookout.bin",
+      "face_md5": "8ae3e2b0bd037394208d575205c49bd5"
+    },
+    "params": {
+      "delta_m": 0.8,
+      "lift_m": 0.15,
+      "row_min_m": 15.0,
+      "brow_deg": [
+        24.0,
+        48.0
+      ],
+      "soft_m": 0.6,
+      "floor_m": 15.0,
+      "wet_m": 6.0,
+      "steep_deg": 70.0,
+      "shelf_under_m": 1.5,
+      "top_under_brink_m": 4.0,
+      "ease_in": [
+        286.0,
+        296.0
+      ],
+      "ease_out": [
+        470.0,
+        476.0
+      ],
+      "cut_min_m": 0.5,
+      "min_drop_m": 0.1,
+      "soft_near_m": 2.0,
+      "sky_tol_px": 2.0,
+      "sky_plant_m": 0.6,
+      "sky_band_px": 4.0
+    },
+    "heath_reading": {
+      "new_top": 589,
+      "new_top_under_brow": 130,
+      "new_foot": 0,
+      "top_lost": 668
+    },
+    "changed": {
+      "samples": 9398,
+      "of": 1815831,
+      "s": [
+        287.1,
+        516.7
+      ],
+      "t": [
+        -22.7,
+        2.2
+      ],
+      "height_before_m": [
+        15.06,
+        59.66
+      ],
+      "height_after_m": [
+        15.0,
+        59.4
+      ],
+      "drop_m": {
+        "max": 16.91,
+        "median": 2.05,
+        "p90": 8.63
+      },
+      "nearest_wet_m": 40.2,
+      "blocked_by_floor": 114
+    },
+    "measured_top_y": {
+      "290": 47.12,
+      "295": 47.0,
+      "300": 47.0,
+      "305": 47.0,
+      "310": 46.97,
+      "315": 46.44,
+      "320": 45.58,
+      "325": 45.36,
+      "330": 46.13,
+      "335": 45.23,
+      "340": 45.67,
+      "345": 43.96,
+      "350": 43.12,
+      "355": 43.0,
+      "360": 43.19,
+      "365": 44.62,
+      "370": 46.47,
+      "375": 46.56,
+      "380": 47.33,
+      "385": 49.91,
+      "390": 51.53,
+      "395": 54.34,
+      "400": 55.93,
+      "405": 56.47,
+      "410": 56.5,
+      "415": 56.5,
+      "420": 56.5,
+      "425": 56.36,
+      "430": 55.73,
+      "435": 56.35,
+      "440": 57.42,
+      "445": 58.67,
+      "450": 57.51,
+      "455": 54.46,
+      "460": 53.65,
+      "465": 54.54,
+      "470": 53.8,
+      "475": 53.1
+    },
+    "brow_deg": {
+      "290": 37.1,
+      "295": 39.9,
+      "300": 43.2,
+      "305": 43.2,
+      "310": 42.9,
+      "315": 43.2,
+      "320": 40.0,
+      "325": 44.2,
+      "330": 35.0,
+      "335": 48.0,
+      "340": 34.8,
+      "345": 48.0,
+      "350": 48.0,
+      "355": 48.0,
+      "360": 48.0,
+      "365": 48.0,
+      "370": 24.0,
+      "375": 24.7,
+      "380": 25.7,
+      "385": 32.6,
+      "390": 41.0,
+      "395": 43.7,
+      "400": 40.1,
+      "405": 40.3,
+      "410": 42.3,
+      "415": 38.7,
+      "420": 38.2,
+      "425": 48.0,
+      "430": 48.0,
+      "435": 45.5,
+      "440": 48.0,
+      "445": 48.0,
+      "450": 45.4,
+      "455": 48.0,
+      "460": 48.0,
+      "465": 48.0,
+      "470": 48.0,
+      "475": 43.7
+    }
+  }
+}
