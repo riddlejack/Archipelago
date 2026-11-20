@@ -333,10 +333,13 @@ export async function build(ctx: IslandContext): Promise<void> {
     };
     sheet.thicket(thicket, rnd, keepOff);
   }
-  /** (?wallshape=1) a slump lobe the sheet's rock covers, or (with the thicket) one in the thicket's mouth */
+  /** (?wallshape=1) a slump lobe the sheet's rock covers, or (with the thicket) one in the thicket's mouth or on the
+   *  bare beach past it (heath/sheet.ts THE FOOT PAST THE THICKET; ?footRow=1 keeps those) */
+  const footBare = thicketOn && ctx.query.get('footRow') !== '1';
   const shapeDrop = (d: Float32Array, k: number): boolean => {
     if (!sheet || Math.floor(d[k + 3] / 8) !== KIND.SLUMP) return false;
-    return sheet.buried(d[k], d[k + 1], d[k + 2], d[k + 6]) || (thicketOn && sheet.inMouth(d[k], d[k + 1], d[k + 2]));
+    // (the thicket's own lobes are SLUMP too, flagged by their yaw, and pass straight to the draw: never through here)
+    return sheet.buried(d[k], d[k + 1], d[k + 2], d[k + 6]) || (thicketOn && sheet.inMouth(d[k], d[k + 1], d[k + 2])) || (footBare && sheet.bareFoot(d[k], d[k + 1], d[k + 2]));
   };
   const dropShape = (src: Float32Array, count: number): Float32Array => {
     if (!sheet) return src.subarray(0, count * LOBE);

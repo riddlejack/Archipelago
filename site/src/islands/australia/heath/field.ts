@@ -37,9 +37,9 @@ export const SKIN_YAW = 6.4;
 /**
  * Such a lobe's record carries its colour close up (green, as his thicket is from the beach); from 80 to 220 m off it
  * takes SKIN_FAR times that, the fit to his cover from his spot (sheet.ts THICKET_RGB (80, 58, 4) over THICKET_RGB_NEAR
- * (57, 70, 40) in linear light): one albedo could not be both (round one's read brown at foot and P4).
+ * (54, 72, 18) in linear light): one albedo could not be both (round one's read brown at foot and P4).
  */
-export const SKIN_FAR: [number, number, number] = [2.11, 0.661, 0.0063];
+export const SKIN_FAR: [number, number, number] = [2.3743, 0.6215, 0.0366];
 
 /** A lobe record: cx, cy, cz (world metres, the ellipsoid's centre), yaw + 8 * kind (yaw in radians, 0..2 pi: the
  *  axis of `ra`), ra, rb (horizontal radii along and across the yaw), rv (vertical radius), colour (sRGB 0..255 packed

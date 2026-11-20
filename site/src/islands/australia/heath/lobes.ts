@@ -252,10 +252,10 @@ function layer(parts: [BufferGeometry, MeshStandardNodeMaterial, string, boolean
  * its own sphere turns away from the mass's outside (the gaps between crowns) and is full where it faces out; and it
  * has no dead twigs (grey-brown cards on its rim, near). Measured at his spot: PATCH-FINAL.md.
  */
-export const SKIN_FLAT = 0.75;
+export const SKIN_FLAT = 0.9;
 export const SKIN_UP = 0.35;
 export const SKIN_BUMP = 0.6;
-export const SKIN_AO = 0.45;
+export const SKIN_AO = 0.75;
 
 /** A closed mass's lobe (field.ts SKIN_YAW): its near colour, tinted to its far one from 80 to 220 m (SKIN_FAR); 1 else. */
 function skinTint(w: N, dCam: N): N {

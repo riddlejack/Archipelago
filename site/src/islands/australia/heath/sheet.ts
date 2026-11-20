@@ -56,13 +56,25 @@ export const THICKET_GAP = 0.36;
  *  about 30). (A per-lobe sun test, as the green's plants have, found every lobe in shade: it is not needed.)
  *  And how far a lobe wanders, and how much a crown (a few lobes together) shares. */
 export const THICKET_RGB: [number, number, number] = [80, 58, 4];
-export const THICKET_RGB_NEAR: [number, number, number] = [57, 70, 40];
-export const THICKET_VARY = 0.06;
-export const THICKET_CROWN_VARY = 0.14;
+export const THICKET_RGB_NEAR: [number, number, number] = [54, 72, 18];
+export const THICKET_VARY = 0.03;
+/** The lobes in the mass's top quarter, where it meets the rock, take this share of their radius (round two had 0.8):
+ *  smaller and more of them, so the outline against the wall is a ragged fringe of crowns, not a few big round tops. */
+export const THICKET_RIM = 0.6;
+export const THICKET_CROWN_VARY = 0.26;
 
 /** The mouth's stations, where the slump's and the talus clumps' lobes give way to the thicket: its own span and round
  *  one's (s 366 to 421), so nothing round one cleared from the sand by s 421 comes back. */
 const MOUTH: [number, number] = [Math.min(359, THICKET_TOP[0][0]), Math.max(421, THICKET_TOP[THICKET_TOP.length - 1][0])];
+
+/** THE FOOT PAST THE THICKET (the proxy fixes, November 20). From the mouth's end (s 421) to the brow table's end
+ *  (s 482, x 138 to 81) the slump's shrubs stood on the beach at the wall's foot as a row of separate dark balls (P2 and
+ *  the sea: 272 lobes at x 98 to 140, z -90 to -72, y 2 to 4), and from his spot, where s runs right to left, as teal
+ *  blobs on the sand left of the alcove. His cover shows bare sand along the foot there: the thicket runs out on the
+ *  talus's toe by s 411 and nothing stands on the beach past it. So with the thicket those lobes are left out
+ *  (heath.ts; ?footRow=1 keeps them). Only the slump's lobes on the beach (under FOOT_BARE_Y) go: the bank's heath
+ *  above is the clumps', not the slump's. */
+const FOOT_BARE_Y = 12;
 
 const lerpTable = (t: [number, number][], s: number): number => {
   if (s <= t[0][0]) return t[0][1];
@@ -114,6 +126,15 @@ export class Sheet {
     return n.o < this.offsetAt(n.i, y) - rv;
   }
 
+  /** True for a point on the beach at the wall's foot past the thicket's low end (FOOT_BARE: the brow's stations from
+   *  the mouth's end, s 421, to its last, s 482; under y 12, within 25 m out of the wall). */
+  bareFoot(x: number, y: number, z: number): boolean {
+    if (y > FOOT_BARE_Y) return false;
+    const n = this.nearest(this.b.stations, x, z, 25);
+    if (!n || Math.abs(n.along) > 1.5) return false;
+    return this.b.stations[n.i][0] > MOUTH[1] && n.o > -2;
+  }
+
   /** True for a point in the thicket's mouth (MOUTH's stations, within 25 m out of the wall, under y 20: the rock over
    *  the thicket's top bare, as his). */
   inMouth(x: number, y: number, z: number): boolean {
@@ -160,7 +181,7 @@ export class Sheet {
         const crown = vnoise(cs / 7, cy / 5, 20261121);
         const t = (cy - yg) / Math.max(0.5, top - yg);
         const end = Math.min(1, (cs - s0) / 4, (s1 - cs) / 5);
-        const r = (R0 + (R1 - R0) * Math.min(1, Math.max(0, crown * 1.2 - 0.1 + (rand() - 0.5) * 0.5))) * (t > 0.8 ? 0.8 : 1) * (0.75 + 0.25 * Math.max(0, end));
+        const r = (R0 + (R1 - R0) * Math.min(1, Math.max(0, crown * 1.2 - 0.1 + (rand() - 0.5) * 0.5))) * (t > 0.75 ? THICKET_RIM : 1) * (0.75 + 0.25 * Math.max(0, end));
         // (most near the mass's surface: a share of its depth, 1 at the surface)
         cand.push({ s: cs, y: cy, k: 1 - 0.75 * rand() ** 2, r });
       }
