@@ -31,7 +31,10 @@ import { uploader } from './upload';
 import { CHUNK_M, FACE_LAB, FIELD, RANGE, chunkGeometry, chunksOf, field, occMap, pointAt, readWalls, slotMap, type Chunk, type FaceMeta, type Wall } from './cliff/face';
 import * as heath from './heath';
 import { fbm, ramp } from './heath/field';
-import { cliffMaterial, loadTextures, type StainMap } from './cliff/material';
+import { cliffMaterial, loadTextures, type StainMap, type WallMap } from './cliff/material';
+import wallMapMetaUrl from './cliff/wallmap.json?url';
+import wallMapUrl from './cliff/wallmap.webp?url';
+import wallMaskUrl from './cliff/wallmap-mask.png?url';
 import { bankBare, bareShare, bareTexture, hisForeground, shoulderOf } from './cliff/bank';
 
 export { stripBounce } from './cliff/bounce';
@@ -91,10 +94,14 @@ export async function build(ctx: IslandContext): Promise<void> {
   // lab (faces3): ?facebin=<url> reads another bake of this cut's face (make_face.py's FACE_OFF switches: the same
   // stations and rows, so this cut's .json still describes it)
   const binUrl = ctx.query.get('facebin') ?? (cut === 'near' ? binNear : binLookout);
+  // (the cliff lane, November 19) ?wallmap=1: his cover's colour as wall A's stone (cliff/wall_map.py), the lookout cut only
+  const wallMapP = cut === 'lookout' && ctx.query.get('wallmap') === '1' ? wallMapTexture(ctx) : Promise.resolve(null);
   const [buf, tex] = await Promise.all([fetch(binUrl).then((r) => r.arrayBuffer()), loadTextures(ctx)]);
   const walls = readWalls(meta, buf);
   tex.stain = stainTexture(meta, buf);
   ctx.onDispose(() => tex.stain?.texture.dispose());
+  tex.wallmap = await wallMapP;
+  ctx.onDispose(() => tex.wallmap?.texture.dispose());
   // (November 6, the shoulder: cliff/bank.ts) where the bank is heath and where his slip, per station
   const shoulder = shoulderOf(ctx.query);
   const bare = walls.map((w) => bankBare(w, shoulder, cut));
@@ -251,6 +258,57 @@ export async function build(ctx: IslandContext): Promise<void> {
   report.ms = performance.now() - t0;
   if (typeof window !== 'undefined' && /\/lab\//.test(window.location?.pathname ?? '')) (window as unknown as { __cliff: unknown }).__cliff = report;
   void CHUNK_M;
+}
+
+/** (the cliff lane, November 19; ?wallmap=1) His cover's colour as wall A's stone (cliff/wall_map.py): the colour's
+ *  webp and the mask's png decoded to bytes (no colour management, no premultiplying), the mask taken to the colour's
+ *  cells into alpha, one texture. Lab: ?wallmapsrc=<folder url> reads another bake's three files; ?wallmapgrey=<g> a
+ *  flat grey under the mask (the light-only capture wall_map.py divides by). */
+async function wallMapTexture(ctx: IslandContext): Promise<WallMap> {
+  const src = ctx.query.get('wallmapsrc');
+  const at = (name: string, url: string): string => (src ? `${src.replace(/\/$/, '')}/${name}` : url);
+  const pixels = async (url: string): Promise<ImageData> => {
+    const blob = await (await fetch(url)).blob();
+    const bmp = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+    const cv = new OffscreenCanvas(bmp.width, bmp.height);
+    const g = cv.getContext('2d', { willReadFrequently: true })!;
+    g.drawImage(bmp, 0, 0);
+    bmp.close();
+    return g.getImageData(0, 0, cv.width, cv.height);
+  };
+  const [meta, col, mk] = await Promise.all([
+    fetch(at('wallmap.json', wallMapMetaUrl)).then((r) => r.json()) as Promise<{ wall: number; colour: { s0: number; ds: number; ns: number; y0: number; dy: number; ny: number }; mask: { ds: number; ns: number; dy: number; ny: number } }>,
+    pixels(at('wallmap.webp', wallMapUrl)),
+    pixels(at('wallmap-mask.png', wallMaskUrl)),
+  ]);
+  const c = meta.colour;
+  const m = meta.mask;
+  if (col.width !== c.ns || col.height !== c.ny || mk.width !== m.ns || mk.height !== m.ny) throw new Error('australia cliff: the wall map\'s files do not match their json');
+  const data = new Uint8Array(c.ns * c.ny * 4);
+  for (let j = 0; j < c.ny; j++) {
+    const mj = Math.min(m.ny - 1, (j * c.dy) / m.dy);
+    const j0 = Math.min(m.ny - 2, Math.floor(mj));
+    const fj = mj - j0;
+    for (let i = 0; i < c.ns; i++) {
+      const k = (j * c.ns + i) * 4;
+      data[k] = col.data[k];
+      data[k + 1] = col.data[k + 1];
+      data[k + 2] = col.data[k + 2];
+      const mi = Math.min(m.ns - 1, (i * c.ds) / m.ds);
+      const i0 = Math.min(m.ns - 2, Math.floor(mi));
+      const fi = mi - i0;
+      const q = (jj: number, ii: number): number => mk.data[(jj * m.ns + ii) * 4];
+      data[k + 3] = Math.round((q(j0, i0) * (1 - fi) + q(j0, i0 + 1) * fi) * (1 - fj) + (q(j0 + 1, i0) * (1 - fi) + q(j0 + 1, i0 + 1) * fi) * fj);
+    }
+  }
+  const t = new DataTexture(data, c.ns, c.ny, RGBAFormat, UnsignedByteType);
+  t.name = 'australia cliff wall map';
+  t.minFilter = LinearMipmapLinearFilter;
+  t.magFilter = LinearFilter;
+  t.generateMipmaps = true;
+  t.needsUpdate = true;
+  const grey = Number(ctx.query.get('wallmapgrey') ?? NaN);
+  return { texture: t, wall: meta.wall, s0: c.s0, ds: c.ds, ns: c.ns, y0: c.y0, dy: c.dy, ny: c.ny, grey: Number.isFinite(grey) ? grey : null };
 }
 
 /** His cover's marks on his wall (make_face.py's stain map: dark, green, pale and the broad wash over s and y) as a texture, or null. */

@@ -47,7 +47,7 @@ import type { IslandContext } from '../../types';
 import { kitAtlases } from '../kit-atlases';
 import { type FaceMeta, type Wall } from './face';
 import { stripBounce } from './bounce';
-import { ALBEDO, SAND, SEA, type CliffTextures } from './material';
+import { ALBEDO, SAND, SEA, wallMapAt, type CliffTextures } from './material';
 import { onAustraliaFloor } from '../floor';
 import { uploader } from '../upload';
 import { FIT, RELIEF_LOOK, SINK, STRETCH, STRIDE, readWalls, runsFor, sinkWall, type ChunkArrays, type WallD } from './kit-lay';
@@ -478,7 +478,17 @@ function rockMaterial(ctx: IslandContext, diff: N, nor: N, handed: number, tex?:
   const dT: N = T.rgb.mul(2).sub(1);
   const crev: N = L2 ? mix(float(soft.crev), float(L2.crev), nearF) : float(soft.crev);
   const dTone: N = soft.crev === 1 && !L2 ? dT : max(dT, dT.mul(crev));
-  let albedo: N = kcol.mul(dTone.mul(detail.mul(float(1).sub(toFace))).add(1));
+  // (the cliff lane, November 19; ?wallmap=1) his stone's colour where the map holds (wall_map.py), read per pixel at
+  // the wall's (s, y), in place of the laying's colour (its band table, FIT gains and his marks' veils, per vertex):
+  // the scan's tone, the near look and the light on top as before. The lookout cut has one wall, A: ksea.w is its s
+  let wallK: N = null;
+  let base: N = kcol;
+  if (tex?.wallmap) {
+    const at = wallMapAt(tex.wallmap, ksea.w, positionWorld.y);
+    wallK = at.mask;
+    base = mix(kcol, at.col, wallK);
+  }
+  let albedo: N = base.mul(dTone.mul(detail.mul(float(1).sub(toFace))).add(1));
   if (soft.lift > 0) {
     // (r7 look) his dark stain lifted up close, first off the rock's raised and paler parts, so what is left of it lies
     // in the scan's recesses and darker beds (a seep's darkening following the stone) and not as a smear
@@ -488,6 +498,7 @@ function rockMaterial(ctx: IslandContext, diff: N, nor: N, handed: number, tex?:
     let lift: N = near.mul(soft.lift).mul(mix(float(0.55), float(1), raised));
     if (L2) lift = mix(lift, mix(float(L2.liftLow), float(1), raised).mul(L2.lift), nearF);
     lift = lift.mul(float(1).sub(toFace));
+    if (wallK) lift = lift.mul(float(1).sub(wallK));
     albedo = albedo.mul(mix(float(1), kst, lift));
   }
   if (tex && ctx.query.get('kitgrain') !== '0') {
@@ -546,7 +557,7 @@ function rockMaterial(ctx: IslandContext, diff: N, nor: N, handed: number, tex?:
   }
   const tq = (ctx.query.get('kittint') ?? '').split(':').map(Number);
   const tint = tq.length === 3 && tq.every(Number.isFinite) ? tq : ctx.query.get('kitlook4') === '0' ? FACE_TINT_BEFORE : FACE_TINT;
-  albedo = albedo.mul(mix(vec3(1), vec3(...(tint as [number, number, number])), toFace)).toVar();
+  albedo = albedo.mul(mix(vec3(1), vec3(...(tint as [number, number, number])), wallK ? toFace.mul(float(1).sub(wallK)) : toFace)).toVar();
   material.colorNode = albedo;
   material.roughnessNode = float(0.95);
   const sunDir = uniform(new Vector3(0, 1, 0));

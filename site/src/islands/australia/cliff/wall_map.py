@@ -1,0 +1,310 @@
+"""wall_map.py: his cover's colour as wall A's own stone, over (s, y) (the cliff lane, November 19, 2026; `?wallmap=1`).
+
+Not a projection. His cover is unwrapped once, here, onto the measured sheet (make_face.py's: the face-lookout.bin and
+.json beside this file, read as baked, so a new sheet is a re-run), and divided by the island's own light on the wall
+at his vantage, so what is written is the stone's colour: lit again by the island from any bearing it is the island's
+light on his stone, and from his spot it comes back to his photograph. The scans' grain and the near look stay on top
+(kit.ts, material.ts).
+
+The light is the island's own, measured, not modelled here: a capture at his spot with the map's colour known (first a
+flat grey under the mask, `?wallmap=1&wallmapgrey=0.5&heath=0`; then the map itself), each cell's light the frame's
+linear colour over the albedo that made it, both blurred over LIGHT_SIGMA so the scans' own relief is not divided out.
+Each round is A <- his / light; the tone curve and the haze are inside the light, so two or three rounds settle it.
+
+Where his rays hold (the mask): the cell is on the sheet's face, cap or talus (not the bank), the first surface
+along his ray (make_face.py sheet_depth, stain_map's depth buffer), seen at PPM_HOLD pixels a metre along the wall or
+more (a grazing ray draws one pixel out into a bar), above his traced foot and darker than the sunlit sand, and his
+pixel is stone, not a plant in front of it (the slump in
+the alcove, the shrubs on the near ledges, the grass at his feet: green over red, grown a little). Holes are filled
+from the stone round them, three times wider along the wall than up it (the beds are level), so no plant's colour is
+ever stone's; past the ends of what holds, the
+last 15 m's rows carry on and the mask feathers out over FEATHER metres into today's colour.
+
+  pipeline/.venv/bin/python site/src/islands/australia/cliff/wall_map.py --work <dir> [--render frame.png --prev
+      grey:0.5|<folder with the wallmap.webp and .json the frame was made with>] [--write]
+
+--render: a capture at his spot (tools/capture.mjs his-spot, 4000 x 2400 at the cut's framing of his 3200 px cover)
+made with the albedo --prev names. Without it only the cast and his colour are written (work dir previews).
+--write puts wallmap.webp, wallmap-mask.png and wallmap.json beside this file.
+"""
+import argparse
+import json
+import os
+import sys
+
+import numpy as np
+from scipy import ndimage
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import make_face as mf  # noqa: E402
+
+COVER_BIG = os.path.join(mf.REPO, "site", "public", "photos", "australia-20260317-003", "4096.webp")  # gitignored
+SOLVE_W = 3200.0                 # the solve's pixels (make_face.py camera)
+DS = DY = 0.1                    # the map's cells, metres
+MASK_DS = 0.5                    # the mask's cells
+MARGIN = 60.0                    # metres either side of his frame cast
+FEATHER = 25.0                   # metres over which the mask goes out past what holds
+CARRY = 15.0                     # the last metres of what holds whose rows carry on past it
+PPM_HOLD = (2.0, 3.5)            # pixels (3200 px cover) a metre along the wall: none under 2, all over 3.5. His wall
+                                 # runs nearly along his view (s 410 to 450 at 3 to 5 px a metre against 17 up it): a
+                                 # pixel there is 0.3 m along the wall, which the level beds do not mind and a vertical
+                                 # streak shows as a soft one; under 2 (14 degrees) it is a bar
+LIGHT_SIGMA = 0.4                # metres: the light measured at this scale and above (the scans' relief left on top)
+ALBEDO_MAX = 0.92
+# the cut's framing of his cover in the capture (BASELINE.md, Line-up): scale 1.25 from his 3200 px, rows from 106.5
+FRAME_SCALE, FRAME_V0 = 1.25, 106.5
+
+
+def srgb_to_lin(c):
+    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+
+
+def load_wall(cut_name="lookout"):
+    """Wall A as make_face.py's run() holds it, read back from the baked .bin and .json (the sheet in metres)."""
+    meta = json.load(open(os.path.join(HERE, f"face-{cut_name}.json")))
+    buf = open(os.path.join(HERE, f"face-{cut_name}.bin"), "rb").read()
+    nr, nf = meta["rows"]["n"], len(meta["station_fields"])
+    wm = meta["walls"][0]
+    n = wm["stations"]
+    st = np.frombuffer(buf, "<f4", n * nf, wm["station_offset"]).reshape(n, nf).astype(np.float64)
+    O = np.frombuffer(buf, "<i2", n * nr, wm["offsets_offset"]).reshape(n, nr).astype(np.float64) / 100
+    K = np.frombuffer(buf, "<u1", n * nr, wm["kind_offset"]).reshape(n, nr)
+    rows = meta["rows"]["y0"] + meta["rows"]["dy"] * np.arange(nr)
+    w = {"name": wm["name"], "station": st, "x": st[:, 0], "z": st[:, 1], "nx": st[:, 2], "nz": st[:, 3], "rows": rows,
+         "O": O, "kind": K, "photo_s": wm["photo_s"], "s": np.arange(n, dtype=float)}
+    return meta, w
+
+
+def cast(w, cam):
+    """Every cell's world point, kind, where his ray meets it (3200 px cover), whether it is the first surface, and the
+    pixels a metre along the wall and up."""
+    lo, hi = w["photo_s"]
+    n = len(w["x"])
+    s0, s1 = max(0.0, np.floor(lo - MARGIN)), min(n - 1.0, np.ceil(hi + MARGIN))
+    S = np.arange(s0, s1 + 1e-9, DS)
+    y_top = float(np.max(w["station"][int(s0):int(s1) + 1, 5]))
+    Y = np.arange(-2.0, np.ceil(y_top) + 1e-9, DY)
+    sg, yg = np.meshgrid(S, Y, indexing="ij")
+    P, kind, _ = mf.sheet_at(w, sg.ravel(), yg.ravel())
+    lo_y = np.interp(sg.ravel(), w["s"], w["station"][:, 4])
+    hi_y = np.interp(sg.ravel(), w["s"], w["station"][:, 5])
+    live = (yg.ravel() >= lo_y) & (yg.ravel() <= hi_y)
+    u, v = mf.cam_project(cam, P)
+    d = np.linalg.norm(P - mf.EYE, axis=1)
+    shape = (int(round(SOLVE_W * 2133 / 3200)), int(SOLVE_W))
+    zb = mf.sheet_depth(w, cam, shape, lo, hi)
+    Hh, Wh = zb.shape
+    iu, iv = np.round(u / 2).astype(int), np.round(v / 2).astype(int)
+    inside = (u >= 6) & (u < shape[1] - 6) & (v >= 6) & (v < shape[0] - 6) & (d > 1)
+    u2, v2 = mf.cam_project(cam, mf.sheet_at(w, sg.ravel() + 1.0, yg.ravel())[0])
+    ppm_s = np.hypot(u2 - u, v2 - v)
+    # the depth buffer's texel is 2 px and each takes the nearest of its 3 x 3: on a wall seen this obliquely the
+    # sheet's own depth changes by 6 / ppm_s metres across that, so the tolerance grows with it (make_face.py's 0.6 m
+    # at a face seen square on; at most 4 m, far under the promontory's tens of metres in front of what it hides)
+    tol = np.minimum(0.6 + 6.0 / np.maximum(ppm_s, 1.0), 4.0)
+    first = np.zeros_like(inside)
+    first[inside] = d[inside] <= zb[iv[inside].clip(0, Hh - 1), iu[inside].clip(0, Wh - 1)] + tol[inside]
+    u3, v3 = mf.cam_project(cam, mf.sheet_at(w, sg.ravel(), yg.ravel() + 1.0)[0])
+    ppm_y = np.hypot(u3 - u, v3 - v)
+    sh = (len(S), len(Y))
+    return {"S": S, "Y": Y, "kind": kind.reshape(sh), "live": live.reshape(sh), "u": u.reshape(sh), "v": v.reshape(sh),
+            "d": d.reshape(sh), "first": first.reshape(sh), "inside": inside.reshape(sh), "ppm_s": ppm_s.reshape(sh),
+            "ppm_y": ppm_y.reshape(sh)}
+
+
+def his_cover():
+    from PIL import Image
+    if not os.path.exists(COVER_BIG):
+        raise SystemExit(f"wall_map: reads his cover, which is not committed: {COVER_BIG}")
+    im = Image.open(COVER_BIG).convert("RGB")
+    img = np.asarray(im).astype(np.float32) / 255
+    return srgb_to_lin(img), im.size[0] / SOLVE_W
+
+
+def plants(lin):
+    """Where his pixel is a plant, not stone: green over red (his stone is gold, cream, grey; the slump, the ledges'
+    shrubs and the grass are green), grown 6 px, small specks dropped."""
+    r, g, b = lin[..., 0], lin[..., 1], lin[..., 2]
+    # (the slump in the alcove's shade is blue-green, its blue as high as its green: green over red is enough there;
+    # his stone, in sun or shade, is always redder than green, 1.2 to 1.3)
+    green = (g > r * 1.12) | ((g > r * 1.0) & (g > b * 1.12))
+    green = ndimage.binary_opening(green, iterations=1)
+    green = ndimage.binary_closing(green, iterations=3)
+    return ndimage.binary_dilation(green, iterations=6)
+
+
+def sample(img, x, y):
+    return np.stack([ndimage.map_coordinates(img[..., c], [y, x], order=1, mode="nearest") for c in range(3)], -1)
+
+
+def masked_blur(a, m, sig):
+    """a (cells x cells x c) blurred over sig cells where m holds, normalised; and the weight."""
+    wsum = ndimage.gaussian_filter(m.astype(np.float32), sig)
+    out = np.stack([ndimage.gaussian_filter(a[..., c] * m, sig) for c in range(a.shape[-1])], -1) / np.maximum(wsum, 1e-6)[..., None]
+    return out, wsum
+
+
+def fill_holes(a, m):
+    """Holes filled from what holds round them, nearest scale first: a normalised blur three times as wide along the wall
+    as up it (the beds are level, so a hole takes its own beds' colour, and the dark of an alcove's roof over a plant
+    stays dark, not the face beside it), at four scales; the cells that hold are kept as they are."""
+    out = a.copy()
+    todo = ~m
+    for sg in ((6, 2), (15, 5), (40, 13), (120, 40)):
+        den = ndimage.gaussian_filter(m.astype(np.float32), sg)
+        num = np.stack([ndimage.gaussian_filter(a[..., c] * m, sg) for c in range(a.shape[2])], -1)
+        ok = todo & (den > 0.08)
+        out[ok] = num[ok] / den[ok][:, None]
+        todo &= ~ok
+    if todo.any():
+        out[todo] = np.median(a[m], axis=0)
+    return out
+
+
+def main():
+    from PIL import Image
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--work", required=True)
+    ap.add_argument("--render", default=None)
+    ap.add_argument("--prev", default="grey:0.5")
+    ap.add_argument("--write", action="store_true")
+    a = ap.parse_args()
+    os.makedirs(a.work, exist_ok=True)
+    meta, w = load_wall("lookout")
+    cut = mf.Cut("lookout")
+    cam = mf.camera(cut)
+    C = cast(w, cam)
+    lin, k = his_cover()
+    H, W = lin.shape[:2]
+    ux, vy = C["u"] * k, C["v"] * k
+    his = sample(ndimage.gaussian_filter(lin, (0.7, 0.7, 0)), ux.ravel(), vy.ravel()).reshape(C["u"].shape + (3,))
+    pl = plants(lin)
+    plant = ndimage.map_coordinates(pl.astype(np.float32), [vy.ravel(), ux.ravel()], order=0, mode="nearest").reshape(C["u"].shape) > 0.5
+    # the face, the cap and the talus under the slump (his photograph shows its grey rock between the shrubs); not the
+    # bank, which is soil under the heath
+    stone = (C["kind"] == 0) | (C["kind"] == 1) | (C["kind"] == 3)
+    seen = C["live"] & C["inside"] & C["first"] & stone
+    hold_px = mf.smoothstep(PPM_HOLD[0], PPM_HOLD[1], C["ppm_s"])
+    # his pixel is not the wall: below his traced foot (cliff.json, the 3200 px cover; where the sheet's foot is lower
+    # than his he sees the beach there), or the sunlit sand or sky (his stone in its own shade is at most 0.3 in linear
+    # luminance, p99; the sand in sun 0.37 to 0.6)
+    tr = json.load(open(os.path.join(mf.ROCK, "cliff.json")))["traced_px"]["foot"]
+    fu, fv = np.array([p[0] for p in tr], float), np.array([p[1] for p in tr], float)
+    below = C["v"] > np.interp(C["u"], fu, fv, left=np.inf, right=np.inf) + 3
+    bright = his @ np.array([0.2126, 0.7152, 0.0722]) > 0.34
+    holds = seen & ~plant & ~below & ~bright & (hold_px > 0.5)
+    # metres a pixel on the wall (his 4096 px), where it holds
+    mpp = 1 / (np.minimum(C["ppm_s"], C["ppm_y"]) * k)
+    near_far = (float(np.percentile(mpp[holds], 5)), float(np.percentile(mpp[holds], 95)))
+    S = C["S"]
+
+    # ---- where the map is used: along the wall, what holds with FEATHER metres out past its ends; up it, the face
+    # and the cap, softened over 0.3 m at the talus and the bank
+    cov = holds.sum(1) / np.maximum((C["live"] & stone).sum(1), 1)
+    # (over 3 m, so a stray column past the promontory's edge does not carry the ends out)
+    cov = ndimage.uniform_filter1d(cov, int(3 / DS))
+    good = np.nonzero(cov > 0.3)[0]
+    if not len(good):
+        raise SystemExit("wall_map: nothing of his holds on the wall")
+    i_lo, i_hi = good[0], good[-1]
+    s_lo, s_hi = S[i_lo], S[i_hi]
+    m_s = mf.smoothstep(s_lo - FEATHER, s_lo, S) * (1 - mf.smoothstep(s_hi, s_hi + FEATHER, S))
+    m_y = ndimage.gaussian_filter((C["live"] & stone).astype(np.float32), (0.5, 3))
+    mask = m_s[:, None] * m_y
+
+    # ---- the light: the frame's linear colour over the albedo that made it (a flat grey, or a map as the GPU had
+    # it: its webp decoded), at LIGHT_SIGMA and above, where the map was used in full
+    if a.prev.startswith("grey:"):
+        A_prev = np.full(his.shape, float(a.prev[5:]), np.float32)
+    else:
+        pj = json.load(open(os.path.join(a.prev, "wallmap.json")))["colour"]
+        pm = (np.asarray(Image.open(os.path.join(a.prev, "wallmap.webp")).convert("RGB")).astype(np.float32) / 255) ** 2.2
+        A_prev = np.full(his.shape, np.nan, np.float32)
+        i0, j0 = int(round((pj["s0"] - S[0]) / DS)), int(round((pj["y0"] - C["Y"][0]) / DY))
+        A_prev[i0:i0 + pj["ns"], j0:j0 + pj["ny"]] = pm.transpose(1, 0, 2)
+    sig = LIGHT_SIGMA / DS
+    if a.render:
+        fr = np.asarray(Image.open(a.render).convert("RGB")).astype(np.float32) / 255
+        frl = srgb_to_lin(fr)
+        fx, fy = C["u"] * FRAME_SCALE, (C["v"] - FRAME_V0) * FRAME_SCALE
+        in_fr = (fx >= 2) & (fx < fr.shape[1] - 2) & (fy >= 2) & (fy < fr.shape[0] - 2)
+        R = sample(frl, fx.ravel().clip(0, fr.shape[1] - 1), fy.ravel().clip(0, fr.shape[0] - 1)).reshape(his.shape)
+        rv = seen & in_fr & (mask > 0.98) & np.isfinite(A_prev).all(-1)
+        A_prev = np.nan_to_num(A_prev, nan=0.5)
+        # the model's own plants in front (the light capture is made with ?heath=0; a guard all the same)
+        rv &= ~((R[..., 1] > R[..., 0] * 1.08) & (R[..., 1] > R[..., 2] * 1.08))
+        lR, wR = masked_blur(R, rv, sig)
+        lA, _ = masked_blur(A_prev, rv, sig)
+        light = lR / np.maximum(lA, 1e-4)
+        # where the frame has nothing near (off its rows, behind a plant), the light from farther round
+        lR2, _ = masked_blur(R, rv, sig * 8)
+        lA2, _ = masked_blur(A_prev, rv, sig * 8)
+        light2 = lR2 / np.maximum(lA2, 1e-4)
+        t = mf.smoothstep(0.05, 0.3, wR)[..., None]
+        light = light * t + light2 * (1 - t)
+        A = his / np.maximum(light, 1e-4)
+        np.save(os.path.join(a.work, "light.npy"), light.astype(np.float32))
+        # how far the frame is from his, where the map is used in full (linear, ratio of the 0.4 m means)
+        hb, _ = masked_blur(his, rv, sig)
+        ratio = lR / np.maximum(hb, 1e-4)
+        q = rv & holds
+        print("frame over his, where it holds: median", np.median(ratio[q], axis=0).round(3).tolist(),
+              "p10", np.percentile(ratio[q], 10, axis=0).round(3).tolist(), "p90", np.percentile(ratio[q], 90, axis=0).round(3).tolist())
+    else:
+        A = his.copy()
+    clipped = float((A[holds] > ALBEDO_MAX).any(-1).mean())
+    A = np.clip(A, 0.01, ALBEDO_MAX)
+
+    # ---- holes along the rows, the ends carried on
+    Af = fill_holes(A, holds)
+    nC = int(CARRY / DS)
+    left = np.median(Af[i_lo:i_lo + nC], axis=0)
+    right = np.median(Af[i_hi - nC:i_hi + 1], axis=0)
+    Af[:i_lo] = left[None]
+    Af[i_hi + 1:] = right[None]
+    # the map's own extent: columns where the mask is anything
+    keep = np.nonzero(mask.max(1) > 0.004)[0]
+    j_keep = np.nonzero(mask.max(0) > 0.004)[0]
+    c0, c1, r0, r1 = keep[0], keep[-1] + 1, j_keep[0], j_keep[-1] + 1
+    Af, mask = Af[c0:c1, r0:r1], mask[c0:c1, r0:r1]
+    info = {"s0": float(S[c0]), "ds": DS, "ns": int(c1 - c0), "y0": float(C["Y"][r0]), "dy": DY, "ny": int(r1 - r0),
+            "holds_s": [float(s_lo), float(s_hi)], "metres_per_pixel_his_4096": [round(near_far[0], 4), round(near_far[1], 4)],
+            "cells_hold": round(float(holds.sum() / max((C["live"] & stone).sum(), 1)), 3),
+            "plant_cells": round(float((seen & plant).sum() / max(seen.sum(), 1)), 3), "clipped_at_albedo_max": round(clipped, 4)}
+
+    # previews (s across, y up)
+    def img(x):
+        return Image.fromarray((np.clip(x, 0, 1) ** (1 / 2.2) * 255).astype(np.uint8).transpose(1, 0, 2)[::-1])
+    img(his).save(os.path.join(a.work, "his-unwrapped.png"))
+    img(A).save(os.path.join(a.work, "albedo-raw.png"))
+    img(np.where(holds[..., None], A, A * 0.25 + np.array([0.2, 0, 0.2]))).save(os.path.join(a.work, "holds.png"))
+    img(Af * mask[..., None]).save(os.path.join(a.work, "map-masked.png"))
+    if a.render:
+        img(np.clip(light / max(np.percentile(light, 99), 1e-4), 0, 1)).save(os.path.join(a.work, "light.png"))
+        # the frame over his where the map is used in full: 1 is mid grey, twice as bright white, half black
+        rr = np.where(rv[..., None], np.clip(0.5 + 0.5 * np.log2(np.maximum(ratio, 1e-3)), 0, 1), 0.0) ** 2.2
+        img(rr).save(os.path.join(a.work, "ratio.png"))
+    json.dump(info, open(os.path.join(a.work, "info.json"), "w"), indent=1)
+    print(json.dumps(info))
+
+    if a.write:
+        enc = (np.clip(Af, 0, 1) ** (1 / 2.2) * 255 + 0.5).astype(np.uint8).transpose(1, 0, 2)  # rows: y up from y0
+        Image.fromarray(enc).save(os.path.join(HERE, "wallmap.webp"), quality=88, method=6)
+        # the mask at MASK_DS (smooth: it carries no detail of its own)
+        f = int(round(MASK_DS / DS))
+        mk = ndimage.zoom(mask, 1 / f, order=1)
+        Image.fromarray((np.clip(mk, 0, 1) * 255 + 0.5).astype(np.uint8).T).save(os.path.join(HERE, "wallmap-mask.png"), optimize=True)
+        out = {"$comment": "Written by wall_map.py; do not edit by hand. His cover's colour as wall A's stone (kit.ts, material.ts; ?wallmap=1). "
+                           "wallmap.webp: sRGB-encoded (gamma 2.2) albedo, rows from y0 up, columns from s0 along; wallmap-mask.png: where it is used.",
+               "wall": 0, "colour": {k_: info[k_] for k_ in ("s0", "ds", "ns", "y0", "dy", "ny")},
+               # (scipy's zoom keeps both ends: the mask's cell k is at s0 + k * ds with this ds)
+               "mask": {"s0": info["s0"], "ds": (Af.shape[0] - 1) * DS / (mk.shape[0] - 1), "ns": int(mk.shape[0]),
+                        "y0": info["y0"], "dy": (Af.shape[1] - 1) * DY / (mk.shape[1] - 1), "ny": int(mk.shape[1])},
+               "sheet_bytes": meta["bytes"], "provenance": info, "prev": a.prev, "render": os.path.basename(a.render) if a.render else None}
+        json.dump(out, open(os.path.join(HERE, "wallmap.json"), "w"), indent=1)
+        print("wrote", {f_: os.path.getsize(os.path.join(HERE, f_)) for f_ in ("wallmap.webp", "wallmap-mask.png", "wallmap.json")})
+
+
+if __name__ == "__main__":
+    main()

@@ -148,7 +148,21 @@ export interface StainMap { texture: DataTexture; wall: number; s0: number; ds: 
 export interface OccTex { texture: DataTexture; width: number; height: number; stride: number; y0: number; dy: number }
 /** (November 6, the shoulder) The bank's bare share per station (cliff/bank.ts bareTexture): a row per wall. */
 export interface BareTex { texture: DataTexture; width: number; rows: number }
-export interface CliffTextures { bedDiff: Texture; bedNor: Texture; pitDiff: Texture; pitNor: Texture; soil: Texture; noise: DataTexture; relief: Texture; stain?: StainMap | null; occ?: OccTex | null; slot?: OccTex | null; bare?: BareTex | null }
+/** (the cliff lane, November 19; `?wallmap=1`) His cover's colour as wall A's stone (cliff/wall_map.py): rgb the albedo
+ *  sRGB-encoded at gamma 2.2, a where it is used, over the wall's (s, y) from (s0, y0) every (ds, dy); grey: the lab's
+ *  flat grey under the mask (`?wallmapgrey=0.5`, the light-only capture wall_map.py divides by). */
+export interface WallMap { texture: DataTexture; wall: number; s0: number; ds: number; ns: number; y0: number; dy: number; ny: number; grey: number | null }
+export interface CliffTextures { bedDiff: Texture; bedNor: Texture; pitDiff: Texture; pitNor: Texture; soil: Texture; noise: DataTexture; relief: Texture; stain?: StainMap | null; occ?: OccTex | null; slot?: OccTex | null; bare?: BareTex | null; wallmap?: WallMap | null }
+
+/** The wall map at a station s and height y of its wall: the stone's linear colour and the share it takes (0 off the map). */
+export function wallMapAt(W: WallMap, s: N, y: N): { col: N; mask: N } {
+  const u: N = s.sub(W.s0).div(W.ns * W.ds).add(0.5 / W.ns);
+  const v: N = y.sub(W.y0).div(W.ny * W.dy).add(0.5 / W.ny);
+  const t: N = texture(W.texture, vec2(u, v));
+  const inside: N = step(0, u).mul(step(u, 1)).mul(step(0, v)).mul(step(v, 1));
+  const col: N = W.grey !== null ? vec3(W.grey) : pow(max(t.rgb, vec3(0)), vec3(2.2));
+  return { col, mask: t.a.mul(inside) };
+}
 
 export async function loadTextures(ctx: IslandContext): Promise<CliffTextures> {
   labSwitches(ctx);
@@ -724,6 +738,15 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     const grown: N = smoothstep(0.25, 0.55, nX(1.8, wp.xz).b.mul(0.6).add(nX(0.6, wp.xz.add(3.3)).g.mul(0.4)));
     const rubble: N = mix(lin(ALBEDO.talus), lin(ALBEDO.shrub), grown.mul(0.9).add(0.05));
     albedo.assign(mix(albedo, rubble, talus));
+    // (the cliff lane, November 19; ?wallmap=1) his stone's colour where the map holds (wall_map.py), in place of the
+    // band table, his marks' veils, the cap's paint and the talus's: the grain, the relief's light and the light on top as before
+    let wallK: N = null;
+    if (tex.wallmap) {
+      const WM = tex.wallmap;
+      const at = wallMapAt(WM, sAlong, y);
+      wallK = at.mask.mul(step(float(WM.wall * 10000 - 0.5), A.x).mul(step(A.x, float(WM.wall * 10000 + 9999))));
+      albedo.assign(mix(albedo, at.col, wallK));
+    }
 
     // ---- the scanned grain
     const isRock: N = float(1).sub(talus).mul(float(1).sub(inCap.mul(aboveCap)));
@@ -770,7 +793,8 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     // (faces5) lab: ?cliffdesat=near,far
     const dq = (ctx.query.get('cliffdesat') ?? '').split(',').map(Number);
     const DS = dq.length === 2 && dq.every(Number.isFinite) ? dq : R5.desat;
-    const desat: N = mix(float(DS[0]), float(DS[1]), smoothstep(0.02, 0.1, fwidth(y))).mul(outF).mul(isRock);
+    const desat0: N = mix(float(DS[0]), float(DS[1]), smoothstep(0.02, 0.1, fwidth(y))).mul(outF).mul(isRock);
+    const desat: N = wallK ? desat0.mul(float(1).sub(wallK)) : desat0;
     const buffL = R5.buff[0] * 0.2126 + R5.buff[1] * 0.7152 + R5.buff[2] * 0.0722;
     albedo.assign(mix(albedo, vec3(...R5.buff).mul(dot(albedo, LUMA).div(buffL)), desat));
     return albedo;
