@@ -102,7 +102,7 @@ const _lg = (_q.get('limeg') ?? '').split(',').map(Number);
 // after. `?capelook=b6` takes it back, with the cape's ground: cape-ground.ts)
 /** `?karst=1` (the Mallorca ground lane, November 19, KARST.md): the cape's stone from his own footage's rock, the
  *  karst tiles (pipeline/island_sand_to_sea_karst.py) in place of the marble set, and its colour his pale neutral grey */
-const KARST = _q.get('karst') === '1';
+const KARST = _q.get('karst') !== '0'; // (on by default since the landing of November 21; ?karst=0 the rock as before)
 const LIME_GRADE: [number, number, number] = _lg.length === 3 && _lg.every(Number.isFinite) ? (_lg as [number, number, number])
   : _q.get('capelook') === 'b6' ? [1, 1, 1] : KARST ? [1.06, 1.03, 1.0] : [1.23, 1.12, 0.95];
 /** (KARST, round two) today's values beside each karst one: by night the stone goes back to them (cape-ground.ts karstDay) */

@@ -218,7 +218,7 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
    *  and the sea "the deeper blue as well") his own sky read off his Formentor frames (sky-cape.png,
    *  pipeline/island_sand_to_sea_sky.py --cape) and a deeper column for the sea; the sea's fade to pale at the
    *  horizon (his pick of October 30) is the water's own and stays. */
-  const deepBlue = capeOnly && q.get('blue') === '1';
+  const deepBlue = capeOnly && q.get('blue') !== '0'; // (on by default since the landing of November 21; ?blue=0 as before)
   const up: number = heights.up_bearing_deg;
   const toWorld = (xs: number, zs: number) => slabToWorld(layout, L, W, xs, zs);
   const w3 = bearingToWorld(meta.wind.dunes.towardDeg, 0, up);

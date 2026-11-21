@@ -197,7 +197,7 @@ const CAPE_DETAIL = { sizes: _cn('cdsizes', [1.1, 4.8]), slope: _cn('cdslope', [
  *  - the orange lichen on the block tops of the brinks, a quarter to a third of the rock on the knob above the goats'
  *    ledge and next to none 15 m back; grey-black crust on the weathered stone everywhere.
  */
-export const KARST = _q.get('karst') === '1';
+export const KARST = _q.get('karst') !== '0'; // (on by default since the landing of November 21; ?karst=0 as before)
 /** (KARST, round four: lab, the frame-time bench by term) ?kx=light,tint,ao,bounce,gain,lichen,colony,ortoday each leaves
  *  one of rounds two and three's terms out (KARST.md, Round four) */
 export const KX = new Set((_q.get('kx') ?? '').split(',').filter(Boolean));
@@ -338,7 +338,7 @@ const KIT_TUFTS = Number(_q.get('littertufts') ?? 0.3);
 /** (?flora=1, the plants thread's switch, read here as cape-trees/maquis-kit.ts reads it) the shrub litter only where
  *  shrubs still stand: the lighthouse in the crowns' slab metres and the radius inside which every crown stays a shrub
  *  (cape-trees.ts LIGHTHOUSE_SLAB, FLORA_HILL; ?floraHill as there). Lab: ?floralitter=old, the litter as before */
-const FLORA_GROUND = _q.get('flora') === '1' && _q.get('floralitter') !== 'old';
+const FLORA_GROUND = _q.get('flora') !== '0' && _q.get('floralitter') !== 'old';
 const FLORA_HILL_M = Number(_q.get('floraHill') ?? 160);
 const LIGHTHOUSE_SLAB_XZ: [number, number] = [551.08, 610.85];
 /** The sun on the cape's neighbours against the island's day (1 1 1 by day): def.ts sets it each frame from the sun's

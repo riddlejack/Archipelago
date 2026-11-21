@@ -38,7 +38,7 @@ const num = (k: string, d: number) => { const v = Number(_q.get(k)); return _q.h
  * thinned (tussockGroup, the rim below). Crowns the survey measured keep their lentisks. The goats' ledge's crowns
  * packed from the cliff's shade are left out in cape-trees.ts. Without the switch nothing here changes.
  */
-export const FLORA = _q.get('flora') === '1';
+export const FLORA = _q.get('flora') !== '0'; // (on by default since the landing of November 21; ?flora=0 the plants as before)
 /** (?flora=1) the grass cut: a tussock group is a dozen plants where a mound was one, and every drawn plant keeps at
  *  least the kit's fewest blades and its own ground shade, so the far groups' floor took the budget from the near ones;
  *  at 64 px a metre (a 1 m tussock under 64 device px is dropped, against 40 today) the frame draws 0.7-12% fewer
