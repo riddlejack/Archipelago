@@ -267,9 +267,15 @@ export function createGroundMaterial(o: GroundOptions) {
   // the colour reads first, outside every branch, and read from that property by the colour, the sky, the bounce and
   // the sun, as the cape's own outputs are: made fresh at each use it was worked out five times a pixel. ?kx=lightfresh
   // as before)
-  const stoneLightP: any = KARST ? property('float') : null;
+  // (round five, November 21: out. Jack: the cream "looks like we've basically repainted certain parts of the rock",
+  // and up close it "goes back to being gray". The stone's own warm light (KARST_SUN, SKY, GAIN, BOUNCE, faded in from
+  // 20 to 60 m by karstFar) is not in the shader unless the lab asks for it (?kwarm=1): code in this one large shader
+  // costs every pixel whether its branch runs or not (KARST.md, R4.3). The rock is the grey stone with the karst tiles
+  // at every distance.)
+  const STONE_LIGHT = KARST && _gq.get('kwarm') === '1';
+  const stoneLightP: any = STONE_LIGHT ? property('float') : null;
   const stoneLightGate = stoneLightP ? Fn(() => { stoneLightP.assign(stoneMaskAt().mul(karstDay()).mul(karstFar(p))); return float(0); })() : null;
-  const stoneLightAt = KARST && !KX.has('light')
+  const stoneLightAt = STONE_LIGHT && !KX.has('light')
     ? (KX.has('lightfresh') ? () => stoneMaskAt().mul(karstDay()).mul(karstFar(p)) : () => stoneLightP!.add(stoneLightGate))
     : null;
   let color: any = mix(rockColor, sand.color, sandK);
