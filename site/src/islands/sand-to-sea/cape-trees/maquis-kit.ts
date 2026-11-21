@@ -133,6 +133,11 @@ const TUSSOCK_RIM_DROP = num('tussockRim', 0.5);
 /** (?flora=1, round three) tussock groups thinned where their discs cover more than this share of the ground within
  *  TUSSOCK_REACH m (thinDense; lab: ?tussockCap, 0 for none, and ?tussockReach) */
 const TUSSOCK_CAP = num('tussockCap', R2 ? 0 : 0.35);
+/** (?flora=1, round five) the joint pine cut to a handful: neither batch of his footage shows one (PLANTS.md; the
+ *  board's proposal e, his yes of November 21). A clump it would have led is a tussock group, a joint pine at a
+ *  lentisk's edge a cushion; JOINT_PINE_KEEP of the leads stay pines. Lab: ?jointPineKeep=, ?jointPineR3=1 (as round three). */
+const JOINT_PINE_CUT = FLORA && _q.get('jointPineR3') !== '1';
+const JOINT_PINE_KEEP = num('jointPineKeep', 0.004);
 const TUSSOCK_REACH = num('tussockReach', 6);
 
 /**
@@ -219,6 +224,7 @@ export function maquisRecords(crowns: MaquisCrown[], windFromKit: number): { rec
     const L = 0.2126 * c.rgb[0] + 0.7152 * c.rgb[1] + 0.0722 * c.rgb[2];
     // value: -1 darker .. 1 lighter; hue: -1 greyer .. 1 greener
     const val = clamp((L - L0) / 30, -0.7, 0.7), hue = clamp((green(c) - G0) * 8, -0.7, 0.7);
+    let asTussock = !!c.tussock;
     if (c.tussock) tussockGroup(c, windFromKit, val, hue, add);
     else if (!c.scrub) {
       // the leading species: by the cover table, darker crowns more lentisk, paler and bluer ones more joint pine; a
@@ -227,13 +233,18 @@ export function maquisRecords(crowns: MaquisCrown[], windFromKit: number): { rec
       const w = CORE.map((s) => s.cover / coverSum * (s.name === 'lentisk' ? 1 - 0.6 * val : s.name === 'joint-pine' ? 1 + 0.6 * val - 0.4 * hue : 1));
       const pick = (u: number) => { const t = w.reduce((a, b) => a + b, 0); let acc = 0; for (let i = 0; i < w.length; i++) { acc += w[i] / t; if (u < acc) return CORE[i]; } return CORE[CORE.length - 1]; };
       const lead = R >= BIG ? CORE[0] : pick(own(x, z, 1));
+      // (round five) a clump the joint pine would lead: tussocks on its ground, but for a handful
+      const cutPine = JOINT_PINE_CUT && lead.name === 'joint-pine' && own(x, z, 444) >= JOINT_PINE_KEEP;
+      if (cutPine) { asTussock = true; tussockGroup(c, windFromKit, val, hue, add); }
+      const cushion = (e: number, nn: number) => add({ east: e, north: nn, species: 'spiny-cushion', width: 0.4 + 0.4 * own(e, nn, 9), yaw: leeYaw(windFromKit, (own(e, nn, 1) - 0.5) * 2), hue: clamp(hue * 0.5 + (own(e, nn, 11) - 0.5) * 0.6, -1, 1), value: clamp(val * 0.5 + (own(e, nn, 12) - 0.5) * 0.6, -1, 1) });
       const plant = (e: number, nn: number, sp: string, wk: number, hk: number, tone = 0.5) => add({
         east: e, north: nn, species: sp, width: wk, height: hk,
         yaw: leeYaw(windFromKit, (own(e, nn, 1) - 0.5) * 0.9), hue: clamp(hue + (own(e, nn, 11) - 0.5) * tone, -1, 1), value: clamp(val + (own(e, nn, 12) - 0.5) * tone, -1, 1),
       });
       // the crown's height: the survey's where it measured one, else the packing's 0.9 of the radius
       const H = c.h;
-      if (lead.name === 'lentisk') {
+      if (cutPine) { /* its ground went to tussocks */ }
+      else if (lead.name === 'lentisk') {
         // the crown's footprint and height met by one to three lentisks: one plant to a clump under 2.9 m across,
         // two to 4.8 m, three over; each as wide as the share of the disc it covers (their union the disc, the outline
         // lumpy where they meet), the first the tallest. A plant wanted taller than 0.45 of its width is a mound.
@@ -254,6 +265,7 @@ export function maquisRecords(crowns: MaquisCrown[], windFromKit: number): { rec
           const rr = R * (0.55 + 0.3 * own(x, z, 90 + i));
           const e = x + Math.cos(a) * rr, nn = -z + Math.sin(a) * rr;
           const sp = pick(own(e, nn, 4)).name === 'rosemary' || own(e, nn, 6) < 0.4 ? 'rosemary' : 'joint-pine';
+          if (sp === 'joint-pine' && JOINT_PINE_CUT) { cushion(e, nn); continue; }
           const wk = Math.min(1.5, Math.max(0.7, R * (0.55 + 0.35 * own(e, nn, 9))));
           plant(e, nn, sp, wk, Math.max(0.3, Math.min(H * (0.6 + 0.25 * own(e, nn, 5)), wk * 0.72)));
         }
@@ -268,6 +280,7 @@ export function maquisRecords(crowns: MaquisCrown[], windFromKit: number): { rec
           const e = x + Math.cos(a) * rr, nn = -z + Math.sin(a) * rr;
           // one in four of a clump's plants is another core species (a lentisk among the rosemary)
           const sp = n > 1 && own(e, nn, 3) < 0.25 ? pick(own(e, nn, 4)) : lead;
+          if (sp.name === 'joint-pine' && JOINT_PINE_CUT && sp !== lead) { cushion(e, nn); continue; }
           const wk = n === 1 ? Math.max(0.9, 2 * R * 0.95) : Math.max(0.8, Math.min(sp.width, wl) * (0.8 + 0.4 * own(e, nn, 9)) * (1 - 0.2 * Math.max(0, edge - 0.6) / 0.4));
           const hk = H * (0.85 + 0.25 * own(e, nn, 5)) * (1 - 0.25 * edge);
           plant(e, nn, sp.name, wk, Math.max(0.25, Math.min(hk, wk * 0.8)));
@@ -286,7 +299,7 @@ export function maquisRecords(crowns: MaquisCrown[], windFromKit: number): { rec
       // (?flora=1: round a tussock group the rim keeps half its cushions and Helichrysum and none of its carritx, the
       // group being carritx: the near cushions were two thirds of the orbit's nearest plants' blades, thinning the
       // tussocks under the budget)
-      if (c.tussock && (sp.name === 'carritx' || own(e, nn, 77) < TUSSOCK_RIM_DROP)) continue;
+      if (asTussock && (sp.name === 'carritx' || own(e, nn, 77) < TUSSOCK_RIM_DROP)) continue;
       const wk = sp.name === 'carritx' ? 0.7 + 0.6 * own(e, nn, 9) : sp.name === 'spiny-cushion' ? 0.25 + 0.55 * own(e, nn, 9) : 0.3 + 0.5 * own(e, nn, 9);
       add({ east: e, north: nn, species: sp.name, width: wk, yaw: leeYaw(windFromKit, (own(e, nn, 1) - 0.5) * 2), hue: clamp(hue * 0.5 + (own(e, nn, 11) - 0.5) * 0.6, -1, 1), value: clamp(val * 0.5 + (own(e, nn, 12) - 0.5) * 0.6, -1, 1) });
     }
