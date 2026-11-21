@@ -249,7 +249,37 @@ function makeCover(ctx: IslandContext, spec: IslandDescent): (progress: number) 
  *  `?arrival=cover` plays the spray, `?lens=off` the pinhole frame. */
 /** Where he stood for the cover on the lookout cut: his eye (x, y, z), over the boardwalk's first deck (lookout.ts). */
 export const VANTAGE: [number, number, number] = [361.55, 49.87, -116.76];
-export const PHOTO = { id: 'australia-20260317-003', size: [3200, 2133] as [number, number], k: 4085.5, centre: [1396.4, 1053.4] as [number, number], k1: 0.99 };
+/** (the cliff lane's wrap-up, November 21, 2026) THE GREEN IN THE LAST FRAME: the crop held to his cover's bottom
+ *  edge. The engine shows the cover as CSS object-fit: cover (engine.ts, the cut), so a window wider than 3:2 loses
+ *  rows; about its middle they went from the top and the bottom alike, and his bottom-right green (his cover's last 60
+ *  rows, 2075 to 2133) was below the edge on both of his screens. Held to the bottom, every row lost is sky. The
+ *  camera's last frame is fitted to the crop at any object-position (engine.ts cutFrame), so the line-up holds.
+ *  THE GUARD: the crop's top row never goes lower than PHOTO_TOP_MAX (333, the Dell's 16:9 crop held to the bottom;
+ *  his clifftop's crown reaches row 299 at the right edge, the horizon row 598, the stacks' tops about 400), so a
+ *  window wider than 16:9 slides back toward the middle instead of losing the horizon (at 21:9 the bottom would start
+ *  at row 762). Read from the window's aspect each time the engine asks (a getter), as the engine reads it at Enter.
+ *  Jack's aim was "fit the cover's height so the green shows"; the whole cover in frame would need the engine (a
+ *  per-photo fit by height, parked in the lane's LOG.md). Lab: ?photopos=mid the middle, as before. */
+const PHOTO_SIZE: [number, number] = [3200, 2133];
+const PHOTO_TOP_MAX = 333;
+function photoPosition(): [number, number] {
+  if (typeof window === 'undefined') return [0.5, 1];
+  if (new URLSearchParams(location.search).get('photopos') === 'mid') return [0.5, 0.5];
+  const [pw, ph] = PHOTO_SIZE;
+  const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+  const spare = ph - Math.min(ph, pw / aspect); // the rows the cover crop gives up at this window
+  return [0.5, spare > PHOTO_TOP_MAX ? PHOTO_TOP_MAX / spare : 1];
+}
+export const PHOTO = {
+  id: 'australia-20260317-003',
+  size: PHOTO_SIZE,
+  k: 4085.5,
+  centre: [1396.4, 1053.4] as [number, number],
+  k1: 0.99,
+  get position(): [number, number] {
+    return photoPosition();
+  },
+};
 /** On a cut the engine fits the last frame as an off-axis window about the line from `position` to `target`, so
  *  `target` must then lie on his optical axis (bearing 292.85, pitch -6.47), not on his frame's centre (295.71, -6.71),
  *  which the spray's arrival looks at. 300 m along each from the vantage. */
