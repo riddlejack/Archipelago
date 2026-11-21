@@ -214,6 +214,11 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
   /** The cape alone (Jack's fifth review, October 9; `?extent=c|cb`): the dunes, the valley, the worm, the crest
    * plumes and the sand's own sheets are not loaded (their code stays for t). */
   const capeOnly = meta.composition.kind === 'cape';
+  /** (?blue=1, the cape alone; Mallorca ground lane round five, November 21: Jack, "match the sky to his deep blue",
+   *  and the sea "the deeper blue as well") his own sky read off his Formentor frames (sky-cape.png,
+   *  pipeline/island_sand_to_sea_sky.py --cape) and a deeper column for the sea; the sea's fade to pale at the
+   *  horizon (his pick of October 30) is the water's own and stays. */
+  const deepBlue = capeOnly && q.get('blue') === '1';
   const up: number = heights.up_bearing_deg;
   const toWorld = (xs: number, zs: number) => slabToWorld(layout, L, W, xs, zs);
   const w3 = bearingToWorld(meta.wind.dunes.towardDeg, 0, up);
@@ -364,7 +369,7 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
     // zenith and paling into the erg's dusty haze at the horizon, and the same air carried on under the horizon so the
     // slab floats in it (pipeline/island_sand_to_sea_sky.py writes it and names each colour's photograph and pixels).
     // ?sky=void: the slate void as before, to compare.
-    sky: domed ? { map: `${ROOT}/sky.png`, sunGlow: 0.5 } : undefined,
+    sky: domed ? { map: `${ROOT}/${deepBlue ? 'sky-cape' : 'sky'}.png`, sunGlow: 0.5 } : undefined,
     // The air: his far lees in DSC_5106 (86 49 15 at the frame's far left, a few hundred metres off) are within a few
     // levels of his nearest (92 54 16), so over the erg's own distances the haze takes under 3 per cent (a visibility
     // of 25 km or more); the low sky's dusty white (233 236 230) says it is not clear air either. 25 km: from the
@@ -454,7 +459,9 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
       look: {
         // the Balearic sea over limestone: clearer than Australia's (red goes first, then green, blue last)
         absorption: [0.45, 0.075, 0.04],
-        deep: 0x1d4f7a,
+        // (?blue=1: deeper toward his sea, 15 94 154 straight down from the brink in 1663 (the island 2 52 130 with this) and
+        // D7500-008's navy 9 52 101 seen obliquely, where the sea is mostly the sky's reflection; lab ?seadeep=rrggbb)
+        deep: deepBlue ? parseInt(q.get('seadeep') ?? '145a78', 16) : 0x1d4f7a,
         milk: 0xa4cbd0,
         // (the cliff's foot: by the metre the water rises against the face or breaks on the ledge, once a wave, and
         // gone in about a wave's half: his photograph 008 has a thin broken line at the foot and nothing more. The
