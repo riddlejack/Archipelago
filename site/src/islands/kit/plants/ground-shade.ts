@@ -168,9 +168,28 @@ export function groundKeep(g: GroundSource, p: N, lift: number, off: N): N {
  *    own draped triangle): level ground's on the level, less as the ground turns from the sun, none on a face the sun
  *    does not reach; never more than level ground's, so no shade is darker than one on the level.
  */
-/** Metres the ground at a shade vertex lies below the plant's foot (above: negative); 0 where the plane is kept. */
+/**
+ * THE DROP ON A KEPT PLANE (Australia's cliff lane, wrap-up, November 21, 2026; Jack's yes to editing the kit that day).
+ * A plant whose foot stands off the engine's ground keeps the old plane (offGround above), and its shade was read as if
+ * that plane were level: on Australia's 60-degree bank (the bank's plants stand on the cliff's own mesh, tilted by
+ * their slope probes) every shade ran its full level-ground length down the face, the dark squares and streaks under
+ * the brow at his spot (the cliff lane's PROXY-REVIEW.md fault 4). The plane is the ground there, so it is read as the
+ * engine's ground is: its drop under the foot moves the read toward the sun (dropBelow), and the shade fades where the
+ * plane lies far under or over the foot (planeKeep: underKeep, which the engine's ground applies to the shade under the
+ * crown, here to the whole shade). Read with the drop alone, a plane carried past the cliff's brink into the air kept
+ * its shade's tail there: a dark wedge over the wall's top and a fan over the sea at his spot. On a level plane the drop
+ * is 0 and nothing changes; a plant on the engine's ground is as before. Lab: ?shadeplanedrop=0 as before.
+ */
+const LAB_NOPLANEDROP = Q?.get('shadeplanedrop') === '0';
+/** Metres the ground (or the kept plane) at a shade vertex lies below the plant's foot (above: negative). */
 export function dropBelow(footY: N, groundY: N, off: N): N {
-  return LAB_NODROP ? float(0) : footY.sub(groundY).mul(float(1).sub(off));
+  if (LAB_NODROP) return float(0);
+  return LAB_NOPLANEDROP ? footY.sub(groundY).mul(float(1).sub(off)) : footY.sub(groundY);
+}
+/** How much of a shade holds on a kept plane (`off` 1) `drop` metres off a plant `tall` metres high; 1 off it. */
+export function planeKeep(drop: N, tall: N, off: N): N {
+  if (LAB_NOPLANEDROP || LAB_NODROP) return float(1);
+  return mix(float(1), underKeep(drop, tall), off);
 }
 /** How much of the shade under a crown (its sky) holds `drop` metres below or above a plant `tall` metres high. */
 export function underKeep(drop: N, tall: N): N {
