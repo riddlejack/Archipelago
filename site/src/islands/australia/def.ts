@@ -40,6 +40,7 @@ import { build as buildLookout, footprint as lookoutFootprint } from './lookout'
 import { buildVisit } from './lookout-visit';
 import { water } from './water';
 import { SHAPE_HEIGHTS_URL, WALLSHAPE_HEIGHTS } from './wallshape';
+import { SANDSHADE, shadeCells, shadeSand } from './sandshade';
 import { makeShore, makeSwashLines, sandRelief, wetSandMask, makeSandShade, farSand, SAND_R3, WET_OFF, makeWetness, lowSand, GRAZE_TILE, GRAZE_CONTRAST, GRAZE_RELIEF, SAND017, makeSubmerged } from './sand';
 
 /**
@@ -53,6 +54,8 @@ import { makeShore, makeSwashLines, sandRelief, wetSandMask, makeSandShade, farS
  * the ground's fragment stage is at WebGPU's sixteen sampled textures.
  */
 const mainlands = new WeakMap<IslandContext, DataTexture>();
+/** islands whose mainland texture carries the sand's shade (sandshade.ts, lab ?sandshade=1) */
+const shadeOn = new WeakSet<IslandContext>();
 const COVER_FULL = 2;
 function mainlandTexture(ctx: IslandContext): DataTexture {
   const hf = ctx.heightfield!;
@@ -74,6 +77,15 @@ function mainlandTexture(ctx: IslandContext): DataTexture {
   for (let k = 0; k < mask.length; k++) {
     rgba[4 * k] = mask[k];
     if (paths) rgba[4 * k + 2] = paths[k];
+  }
+  // (lab ?sandshade=1, parked) the sand in the cliff's shadow (sandshade.ts), in the blue off the mainland
+  if (SANDSHADE(ctx)) {
+    const sh = shadeCells(ctx, mask);
+    if (sh) {
+      for (let k = 0; k < mask.length; k++) if (!mask[k] && sh.data[k]) rgba[4 * k + 2] = sh.data[k];
+      shadeOn.add(ctx);
+      (window as unknown as { __sandshade: unknown }).__sandshade = { ms: sh.ms };
+    }
   }
   const t = new DataTexture(rgba, nx, nz, RGBAFormat, UnsignedByteType);
   t.name = 'australia mainland';
@@ -504,14 +516,15 @@ function surface(ctx: IslandContext): GroundSpec {
     // (round seven, sand.ts makeSubmerged; ?sand017=0 leaves it out)
     // (November 6: the closed heath's floor under both, def.ts THE FLOOR UNDER THE CLOSED HEATH; ?litter=0 without)
     // (?apron=1: the back-beach green's floor, THE GREEN'S FLOOR above)
-    ...(standOff && !submerged && !litterOn && !apronOn
+    ...(standOff && !submerged && !litterOn && !apronOn && !shadeOn.has(ctx)
       ? {}
       : {
           albedo: (g: GroundInputs, a0: TslNode, p: { dx: TslNode; dy: TslNode; foot: TslNode }) => {
             const a = apronOn ? apronGround(g, a0) : a0;
             const floor = litterOn ? litter(g, a) : a;
             const seen = standOff ? floor : stand(g, floor, p);
-            return submerged ? submerged(g, seen) : seen;
+            const under = submerged ? submerged(g, seen) : seen;
+            return shadeOn.has(ctx) ? shadeSand(ctx, g, under, p.foot, mainlandAt(g).a.mul(apronOn ? 1 : 0).add(onMainland(g)), mainlandAt(g).b.mul(float(1).sub(onMainland(g)))) : under;
           },
         }),
     // The sand's relief at every distance (sand.ts): the drifts laid into the ground near the camera; the lumps, the wind
