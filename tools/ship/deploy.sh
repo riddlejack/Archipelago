@@ -26,13 +26,18 @@
 #      visit fetched and no code names; robots.txt by kind, and for production the sitemap. For a preview, the
 #      password: tools/ship/functions copied to $WORK/preview/functions, beside the upload (Wrangler compiles
 #      ./functions of the folder it runs in, never one inside the folder it uploads); both kinds also get
-#      tools/ship/functions-live (GET /api/github, the footer's GitHub graph fresh from GitHub, November 6);
+#      tools/ship/functions-live (GET /api/github, the footer's GitHub graph fresh from GitHub, November 6; and the films'
+#      byte ranges, November 21: Pages answers a Range on a static file with the whole file, which Safari will not play,
+#      so _media-range.js slices video and audio, sized from media-sizes.json written here from the upload). Production
+#      gets _routes.json in the upload so Functions run only for /api/* and *.mp4, *.webm, *.m4a; the preview's password
+#      runs on every request;
 #   5. the cut served (PORT_B) and visited again; tools/ship/cut-check.mjs fails the deploy on any failed request, on a
 #      file the first visits fetched that the cut lacks, on an exception only the cut throws, on a dev host in a
 #      shipped file;
 #   6. no file over Pages' 25 MiB, fewer than 20,000 files, no .dev.vars or .env in the upload;
-#   7. preview: tools/ship/gate-check.mjs, the password checked with `wrangler pages dev` here (PORT_B, a throwaway
-#      password); production: only functions-live (/api/github);
+#   7. tools/ship/gate-check.mjs with `wrangler pages dev` here (PORT_B): preview, the password (a throwaway one) and the
+#      films' ranges behind it; production (--production), no password anywhere, the films' ranges, and no function but
+#      functions-live's;
 #   8. `wrangler pages deploy upload`, run in $WORK/<kind> (not with --dry-run); before it, with a media host, the
 #      files over the limit up to its bucket (tools/ship/media-up.sh), so no page names a film the bucket lacks.
 # The media host (October 30, 2026; tools/ship/MEDIA-HOST.md): Pages takes no file over 25 MiB on any plan. After the
@@ -111,11 +116,14 @@ timeout 1200 node "$HERE/fetched.mjs" "http://127.0.0.1:$PORT_A" "$O/fetched"
 
 echo "3. the cut"
 node "$HERE/cut.mjs" "$D" "$O/fetched" "$U" --kind "$KIND"
-# the functions: /api/github on both (functions-live, the footer's fresh GitHub graph), and the preview's password
+# the functions: /api/github and the films' byte ranges on both (functions-live), and the preview's password (its
+# _middleware.js replaces production's, and serves the same ranges behind the password)
 mkdir -p "$F" && cp -R "$HERE/functions-live/." "$F/"
-if [[ $KIND == preview ]]; then
-  cp -R "$HERE/functions/." "$F/"
-  node "$HERE/preview-media-sizes.mjs" "$U" "$F/media-sizes.json"
+[[ $KIND == preview ]] && cp -R "$HERE/functions/." "$F/"
+node "$HERE/preview-media-sizes.mjs" "$U" "$F/media-sizes.json"
+if [[ $KIND == production ]]; then
+  # Functions only where they are needed: every other request is a static file, never a counted invocation
+  print -r -- '{"version":1,"include":["/api/*","/*.mp4","/*.webm","/*.m4a"],"exclude":[]}' >"$U/_routes.json"
 fi
 
 echo "4. the cut visited and checked"
@@ -134,12 +142,15 @@ secret=$(find "$U" \( -name .dev.vars -o -name '.env*' \) -print)
 echo "upload: $n files, $(du -sh "$U" | cut -f1) on disk; what was left out: $O/upload-CUT.txt"
 
 if [[ $KIND == preview ]]; then
-  echo "6. the password (wrangler pages dev, here)"
+  echo "6. the password and the films' ranges (wrangler pages dev, here)"
   node "$HERE/gate-check.mjs" "$O" "$PORT_B" "$ISLANDS_HREF"
 else
-  # production carries /api/github and nothing else: never the preview's password
-  extra=$(cd "$F" && find . -type f ! -path ./api/github.js)
-  [[ -z "$extra" ]] || { echo "a production deploy carries only /api/github; also in $F:" >&2; echo "$extra" >&2; exit 1; }
+  # production carries functions-live and nothing else: never the preview's password
+  extra=$(cd "$F" && find . -type f ! -path ./api/github.js ! -path ./_middleware.js ! -path ./_media-range.js ! -path ./media-sizes.json)
+  [[ -z "$extra" ]] || { echo "a production deploy carries only functions-live; also in $F:" >&2; echo "$extra" >&2; exit 1; }
+  cmp -s "$F/_middleware.js" "$HERE/functions-live/_middleware.js" || { echo "production's _middleware.js is not functions-live's" >&2; exit 1; }
+  echo "6. the films' ranges, no password (wrangler pages dev, here)"
+  node "$HERE/gate-check.mjs" "$O" "$PORT_B" "$ISLANDS_HREF" --production
 fi
 
 if (( DRY )); then
