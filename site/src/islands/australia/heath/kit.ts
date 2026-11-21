@@ -508,6 +508,11 @@ function mountApron(ctx: IslandContext, parent: { add(o: unknown): void }, recor
   let shown = true, hidden = 0;
   // (THE GREEN SEEN FROM AFAR, APRON_SEEN above) a sample of the plants' feet, and the green's share of the screen
   const seenOn = q.get('apronSeen') !== '0';
+  // (the cliff lane's wrap-up, the jack-proxy round) Enter flies past APRON_FAR, where the green is under `off` of the
+  // screen (0.7% at 1.8 s), and ends on it at 3.4%, under `on`: the plants went off mid-flight and the hand-over was
+  // the flat floor. So while the descent flies (ctx.descent > 0) the green's plants are never hidden: on at the start,
+  // they stay on to the cut, no pop. Lab: ?apronDescent=0 as before.
+  const holdInDescent = q.get('apronDescent') !== '0';
   const seenFar = num('apronSeenFar', APRON_SEEN.far), seenOnK = num('apronSeenOn', APRON_SEEN.on), seenOffK = Math.min(seenOnK, num('apronSeenOff', APRON_SEEN.off));
   const feet: number[] = [];
   for (let i = 0, step = Math.max(1, Math.floor(records.length / APRON_SEEN.samples)); i < records.length; i += step) feet.push(records[i].east, o.heightAt(records[i].east, records[i].north) + 0.3, -records[i].north);
@@ -538,6 +543,7 @@ function mountApron(ctx: IslandContext, parent: { add(o: unknown): void }, recor
         if (farOff > 0) {
           let show = shown ? d <= farOff + 3 : d < farOff - 3;
           if (!show && seenOn && d < seenFar) { share = screenShare(); show = share >= (shown ? seenOffK : seenOnK); }
+          if (!show && shown && holdInDescent && seenOn && d < seenFar && ctx.descent > 0) show = true;
           if (show !== shown) { shown = show; plants.object.visible = show; shownU.value = show ? 1 : 0; if (show) drive.again(); else hidden++; }
           if (!shown) return;
         }
