@@ -138,6 +138,12 @@ const TUSSOCK_CAP = num('tussockCap', R2 ? 0 : 0.35);
  *  lentisk's edge a cushion; JOINT_PINE_KEEP of the leads stay pines. Lab: ?jointPineKeep=, ?jointPineR3=1 (as round three). */
 const JOINT_PINE_CUT = FLORA && _q.get('jointPineR3') !== '1';
 const JOINT_PINE_KEEP = num('jointPineKeep', 0.004);
+/** (?flora=1, round five) the brink knob as his 19:10 clips show it (PLANTS.md item 3; the board's proposal c, his
+ *  yes of November 21): Helichrysum in yellow flower, small cushions and bright rosemary in place of the lentisk
+ *  mounds, the lentisk only on the lip to the north-east (60% there in his frames). Within BRINK_R m of his 009's
+ *  eye (goats-ledge.ts EYE_009, world x, z). Lab: ?brinkR= (0 as round three). */
+const BRINK_EYE: [number, number] = [-202.01, -226.19];
+const BRINK_R = FLORA ? num('brinkR', 11) : 0;
 const TUSSOCK_REACH = num('tussockReach', 6);
 
 /**
@@ -225,7 +231,10 @@ export function maquisRecords(crowns: MaquisCrown[], windFromKit: number): { rec
     // value: -1 darker .. 1 lighter; hue: -1 greyer .. 1 greener
     const val = clamp((L - L0) / 30, -0.7, 0.7), hue = clamp((green(c) - G0) * 8, -0.7, 0.7);
     let asTussock = !!c.tussock;
-    if (c.tussock) tussockGroup(c, windFromKit, val, hue, add);
+    const bx = x - BRINK_EYE[0], bz = z - BRINK_EYE[1];
+    const brink = BRINK_R > 0 && !c.tussock && !c.scrub && bx * bx + bz * bz < BRINK_R * BRINK_R && !(bx > 0 && bz < 0);
+    if (brink) brinkDrift(c, windFromKit, val, hue, add);
+    else if (c.tussock) tussockGroup(c, windFromKit, val, hue, add);
     else if (!c.scrub) {
       // the leading species: by the cover table, darker crowns more lentisk, paler and bluer ones more joint pine; a
       // clump over 4 m across is lentisk whatever its tone (the bulk of the large dark clumps; the small woody species
@@ -341,6 +350,37 @@ function thinDense(records: PlantRecord[], bySpecies: Record<string, { plants: n
  * closer to another than TUSSOCK_GAP of their two radii, so they stand in clusters with the ground between; the patch's tone from above taken
  * a third as strongly as the clumps take it (a tussock is straw and green whatever the patch's darkness).
  */
+/**
+ * (?flora=1, round five) A brink crown grown as his 19:10 knob: over its footprint, at 0.6 of the ground, Helichrysum
+ * (0.35 to 0.7 m, half the plants), small cushions (0.25 to 0.45 m, a third) and bright rosemary (0.5 to 0.9 m, the
+ * rest; value and hue lifted toward his yellow-green 147 155 41, PLANTS.md), packed without overlap.
+ */
+function brinkDrift(c: MaquisCrown, windFromKit: number, val: number, hue: number, add: (r: PlantRecord) => void): void {
+  const { x, z } = c;
+  const Rg = Math.max(1, c.r * FILL);
+  const want = 0.6 * Math.PI * Rg * Rg;
+  const placed: [number, number, number][] = [];
+  let got = 0;
+  for (let k = 0; k < 300 && got < want; k++) {
+    const u = own(x, z, 1500 + k);
+    const sp = u < 0.5 ? 'helichrysum' : u < 0.83 ? 'spiny-cushion' : 'rosemary';
+    const w = sp === 'helichrysum' ? 0.35 + 0.35 * own(x, z, 1700 + k) : sp === 'spiny-cushion' ? 0.25 + 0.2 * own(x, z, 1700 + k) : 0.5 + 0.4 * own(x, z, 1700 + k);
+    const rr = Math.max(0, Rg - w * 0.4) * Math.sqrt(own(x, z, 1900 + k));
+    const a = own(x, z, 2100 + k) * 6.283;
+    const e = x + Math.cos(a) * rr, nn = -z + Math.sin(a) * rr;
+    if (placed.some(([pe, pn, pw]) => (pe - e) ** 2 + (pn - nn) ** 2 < (0.5 * (pw + w)) ** 2)) continue;
+    placed.push([e, nn, w]);
+    got += Math.PI * (w / 2) ** 2;
+    const bright = sp === 'rosemary';
+    add({
+      east: e, north: nn, species: sp, width: w, height: bright ? Math.min(0.6, w * 0.7) : undefined,
+      yaw: leeYaw(windFromKit, (own(e, nn, 1) - 0.5) * 2),
+      hue: bright ? clamp(0.6 + (own(e, nn, 11) - 0.5) * 0.4, -1, 1) : clamp(hue * 0.33 + (own(e, nn, 11) - 0.5) * 0.6, -1, 1),
+      value: bright ? clamp(0.6 + (own(e, nn, 12) - 0.5) * 0.4, -1, 1) : clamp(val * 0.33 + (own(e, nn, 12) - 0.5) * 0.6, -1, 1),
+    });
+  }
+}
+
 function tussockGroup(c: MaquisCrown, windFromKit: number, val: number, hue: number, add: (r: PlantRecord) => void): void {
   const { x, z } = c;
   const Rg = c.r * TUSSOCK_SPREAD;
