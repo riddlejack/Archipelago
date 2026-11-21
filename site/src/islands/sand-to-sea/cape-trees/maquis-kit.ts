@@ -59,6 +59,9 @@ const TUSSOCK_TRIS = num('tussockTris', 400_000);
  *  (kit materials.ts grazeCut, default 8; lab: ?tussockGraze). 1: they hold down to the cut at every angle, as
  *  Australia's clifftop heath. */
 const TUSSOCK_GRAZE = num('tussockGraze', 1);
+/** (?flora=1, round three) round two's tussocks as they were, for the sheets and the bench (lab: ?tussockR2=1): its
+ *  2,400 blades a metre at 0.66-1.1 mm, its detail 0.8 and cut 26, its fill 0.7 and no thinning where they crowd */
+const R2 = _q.get('tussockR2') === '1';
 /** (?flora=1, round two) the tussocks' far cards: off (lab: ?tussockFar=1). With them the far slopes kept their
  *  tussocks as pictures past 130 m, but their static blocks drew 14 to 88 more draws a pose (orbit 139 to 227), seven
  *  more pipelines where four are the tussocks' own, 7 MB more GPU textures, and the cliff top 5k triangles over today's
@@ -67,11 +70,17 @@ const TUSSOCK_FAR = _q.get('tussockFar') === '1';
 /** (?flora=1, round two) the tussocks' grass cut, device px a metre as their level of detail sees it (lab:
  *  ?tussockPx): 26 at their DETAIL of 0.8 cuts them where round one's 64 at 2 did, some 110 m from the orbit, the far
  *  ones drawn with the kit's fewest blades as then */
-const TUSSOCK_PX = num('tussockPx', TUSSOCK_FAR ? FLORA_GRASS_PX : 26);
+// (round three: 31.8 at DETAIL 0.98, the same distance as round two's 26 at 0.8)
+const TUSSOCK_PX = num('tussockPx', TUSSOCK_FAR ? FLORA_GRASS_PX : R2 ? 26 : 31.8);
 /** (?flora=1, round two) the tussocks' own DETAIL (lab: ?tussockDetail): the factor on a tussock's size on screen as
  *  the level of detail sees it, the shrubs' being 2. With the far cards (?tussockFar=1) it sets where they take over
  *  (kit pack.ts bakedPx, about 38 px a metre as the level sees it: some 130 m from the orbit at 2, 50 m at 0.8). */
-const TUSSOCK_DETAIL = num('tussockDetail', 0.8);
+// (round three: 0.98, the square root of 0.96. Below FULL pixels a metre the kit keeps a share of a plant's blades
+// that goes with the square of its size on screen, so 1,600 blades a metre at 0.98 keep what round two's 2,400 kept at
+// 0.8 (1,600 x 0.96 = 2,400 x 0.64): past about 12 m a tussock is drawn as round two drew it, while the near one,
+// which keeps every blade, draws two thirds of them. At 1 the mid and far tussocks kept 4% more and two poses drew
+// 1-2k more triangles than round two: FLORA.md, Round three)
+const TUSSOCK_DETAIL = num('tussockDetail', R2 ? 0.8 : 0.98);
 /** (?flora=1, round two) the tussocks' own shade on the ground: off (lab: ?tussockShade=1). With it, the frame at
  *  scrub-3m took 33-37 ms against today's 20.5 (at 1.5 tussocks a square metre near the camera, each its own shade
  *  laid on the ground and blended); with the plants' shade off it was 26.7 (FLORA.md, Round two). */
@@ -113,12 +122,18 @@ const RIM_PER_M = num('rim', 0.6);
 /** a tussock group spreads over this share of the crown's radius (lab: ?tussockSpread) */
 const TUSSOCK_SPREAD = num('tussockSpread', 1.8);
 /** and the tussocks' discs fill this share of that circle (lab: ?tussockFill) */
-const TUSSOCK_FILL = num('tussockFill', 0.7);
+// (round three: 0.8, so a lone group carries a little more where thinDense, below, thins the crowded ones: the share
+// within 30 m of his tripod holds at 19 to 20% while the scrub poses' 73% sward falls to a quarter)
+const TUSSOCK_FILL = num('tussockFill', R2 ? 0.7 : 0.8);
 /** none closer to another than this share of their two radii (lab: ?tussockGap): under 1 they lean into each other in
  *  twos and threes, as his do, and leave more of the ground open between the clusters */
 const TUSSOCK_GAP = num('tussockGap', 0.6);
 /** the share of a tussock group's rim cushions and Helichrysum left out (lab: ?tussockRim) */
 const TUSSOCK_RIM_DROP = num('tussockRim', 0.5);
+/** (?flora=1, round three) tussock groups thinned where their discs cover more than this share of the ground within
+ *  TUSSOCK_REACH m (thinDense; lab: ?tussockCap, 0 for none, and ?tussockReach) */
+const TUSSOCK_CAP = num('tussockCap', R2 ? 0 : 0.35);
+const TUSSOCK_REACH = num('tussockReach', 6);
 
 /**
  * The island's grade on the six species' leaves (sRGB factors on red, green, blue; lab: ?maquisGrade=r,g,b). The
@@ -276,7 +291,34 @@ export function maquisRecords(crowns: MaquisCrown[], windFromKit: number): { rec
       add({ east: e, north: nn, species: sp.name, width: wk, yaw: leeYaw(windFromKit, (own(e, nn, 1) - 0.5) * 2), hue: clamp(hue * 0.5 + (own(e, nn, 11) - 0.5) * 0.6, -1, 1), value: clamp(val * 0.5 + (own(e, nn, 12) - 0.5) * 0.6, -1, 1) });
     }
   }
-  return { records, bySpecies };
+  return FLORA && TUSSOCK_CAP > 0 ? thinDense(records, bySpecies) : { records, bySpecies };
+}
+
+/**
+ * (?flora=1, round three) Where tussock groups stand dense, thinned to TUSSOCK_CAP of the ground: his frames show
+ * stone between the tussocks, never a sward, and near the eye every tussock drawn is some 3,000 blades a frame. Each
+ * tussock's own share of the ground round it (its neighbours' discs within TUSSOCK_REACH m, overlaps counted twice) is
+ * met by keeping it with the chance cap / share, on its own number, so a patch thins evenly and a sparse one is kept.
+ */
+function thinDense(records: PlantRecord[], bySpecies: Record<string, { plants: number; cover: number }>): { records: PlantRecord[]; bySpecies: Record<string, { plants: number; cover: number }> } {
+  const name = CARRITX_TUSSOCK.name, R = TUSSOCK_REACH, cell = R;
+  const grid = new Map<string, PlantRecord[]>();
+  const key = (e: number, n: number) => `${Math.floor(e / cell)},${Math.floor(n / cell)}`;
+  for (const r of records) if (r.species === name) { const k = key(r.east, r.north); (grid.get(k) ?? grid.set(k, []).get(k)!).push(r); }
+  const area = Math.PI * R * R;
+  const out: PlantRecord[] = [];
+  const s = (bySpecies[name] ??= { plants: 0, cover: 0 });
+  for (const r of records) {
+    if (r.species !== name) { out.push(r); continue; }
+    const ci = Math.floor(r.east / cell), cj = Math.floor(r.north / cell);
+    let a = 0;
+    for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) for (const q of grid.get(`${i},${j}`) ?? []) {
+      if ((q.east - r.east) ** 2 + (q.north - r.north) ** 2 <= R * R) a += Math.PI * (q.width / 2) ** 2;
+    }
+    if (own(r.east, r.north, 333) < TUSSOCK_CAP / Math.max(1e-6, a / area)) out.push(r);
+    else { s.plants--; s.cover -= Math.PI * (r.width / 2) ** 2; }
+  }
+  return { records: out, bySpecies };
 }
 
 /**
