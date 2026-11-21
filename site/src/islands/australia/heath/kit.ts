@@ -97,6 +97,16 @@ export const APRON_TRIS = { near: { d: 25, tris: 400_000 }, far: { d: 80, tris: 
  *  pixels). Shown again within it, 3 m of play each way. MAX DETAIL draws it at every distance. Lab: ?apronFar=<m>, 0
  *  draws it everywhere (round two). */
 export const APRON_FAR = 80;
+/** (?apron=1; the cliff lane's wrap-up, November 21, 2026) THE GREEN SEEN FROM AFAR. Jack, that day, at
+ *  `australia 343.52,53.51,-104.03 h88.5 p-25.2 f32` (a step back and left of his spot, looking down on the beach): "the
+ *  green or that stretch of green looks too low quality from too far away at this view". It is 86.7 m from the
+ *  scrub's bounds there, past APRON_FAR, so the green was the floor alone: a flat yellow patch and a dark lobe, where the
+ *  plants drawn (?apronFar=0) are tussocks and crowns. Drawing them out to his spot (104.7 m) cost about +1 ms there
+ *  (PATCH-WRAP.md), where the green is a strip along the frame's bottom edge. So past APRON_FAR, out to `far` metres,
+ *  they are drawn while the green covers `on` of the screen or more (off again under `off`): a sample of `samples` of
+ *  its plants' feet projected through the camera, the share the box round those in view takes of the screen, times
+ *  the share of the sample in view. Lab: ?apronSeen=0 the distance alone, as before; ?apronSeenOn=, ?apronSeenFar=. */
+export const APRON_SEEN = { far: 160, on: 0.04, off: 0.025, samples: 256 };
 // (round five, edge: the triangles from 900,000 to 1,130,000 for the bank's plants, so the clifftop's keep their
 // leaves where both are in view: at his pose 4 the budget's factor on every blade fell from 0.755 to 0.598 with the
 // bank grown at 900,000; the frame's triangles are still fewer than before, the bank's old lobes gone)
@@ -496,6 +506,23 @@ function mountApron(ctx: IslandContext, parent: { add(o: unknown): void }, recor
   const sun = new Vector3(), eye = new Vector3();
   const farOff = o.max ? 0 : num('apronFar', APRON_FAR);
   let shown = true, hidden = 0;
+  // (THE GREEN SEEN FROM AFAR, APRON_SEEN above) a sample of the plants' feet, and the green's share of the screen
+  const seenOn = q.get('apronSeen') !== '0';
+  const seenFar = num('apronSeenFar', APRON_SEEN.far), seenOnK = num('apronSeenOn', APRON_SEEN.on), seenOffK = Math.min(seenOnK, num('apronSeenOff', APRON_SEEN.off));
+  const feet: number[] = [];
+  for (let i = 0, step = Math.max(1, Math.floor(records.length / APRON_SEEN.samples)); i < records.length; i += step) feet.push(records[i].east, o.heightAt(records[i].east, records[i].north) + 0.3, -records[i].north);
+  const pv = new Vector3();
+  let share = 0;
+  const screenShare = (): number => {
+    let x0 = 1, x1 = -1, y0 = 1, y1 = -1, inside = 0;
+    for (let i = 0; i < feet.length; i += 3) {
+      pv.set(feet[i], feet[i + 1], feet[i + 2]).project(camera);
+      if (pv.z > 1 || pv.x < -1 || pv.x > 1 || pv.y < -1 || pv.y > 1) continue;
+      inside++;
+      x0 = Math.min(x0, pv.x); x1 = Math.max(x1, pv.x); y0 = Math.min(y0, pv.y); y1 = Math.max(y1, pv.y);
+    }
+    return inside < 2 ? 0 : ((x1 - x0) * (y1 - y0) / 4) * (inside / (feet.length / 3));
+  };
   const shownU = apronShown(ctx);
   shownU.value = 1;
   return {
@@ -509,7 +536,8 @@ function mountApron(ctx: IslandContext, parent: { add(o: unknown): void }, recor
         const d = Math.hypot(Math.max(bounds[0] - e, 0, e - bounds[2]), Math.max(bounds[1] - n, 0, n - bounds[3]));
         // (APRON_FAR: beyond it not drawn, the floor carrying the green)
         if (farOff > 0) {
-          const show = shown ? d <= farOff + 3 : d < farOff - 3;
+          let show = shown ? d <= farOff + 3 : d < farOff - 3;
+          if (!show && seenOn && d < seenFar) { share = screenShare(); show = share >= (shown ? seenOffK : seenOnK); }
           if (show !== shown) { shown = show; plants.object.visible = show; shownU.value = show ? 1 : 0; if (show) drive.again(); else hidden++; }
           if (!shown) return;
         }
@@ -520,7 +548,7 @@ function mountApron(ctx: IslandContext, parent: { add(o: unknown): void }, recor
       drive.frame(dt, t);
       plants.cull(camera);
     },
-    stats: () => ({ records: records.length, holdMs, budget: plants.budget.triangles, shown, hidden, farOff, ...drive.stats(), plants: { ...plants.stats(), bands: undefined } }),
+    stats: () => ({ records: records.length, holdMs, budget: plants.budget.triangles, shown, hidden, farOff, share: +share.toFixed(4), ...drive.stats(), plants: { ...plants.stats(), bands: undefined } }),
   };
 }
 
