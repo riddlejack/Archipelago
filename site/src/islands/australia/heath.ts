@@ -388,7 +388,7 @@ export async function build(ctx: IslandContext): Promise<void> {
     const up = ctx.def.heights?.meta.up_bearing_deg ?? ctx.def.extent?.upBearingDeg ?? 0;
     // (?apron=1, November 19: the back-beach scrub in his cover's lower right, heath/field.ts growApron; off by
     // default until Jack has picked)
-    apron = ctx.query.get('apron') === '1' ? growApron(plants.ground, ctx.water?.level ?? 0, keepOff, { keep: ctx.query.has('apronKeep') ? Number(ctx.query.get('apronKeep')) : undefined, sun: (({ x, y, z }) => { const n = Math.hypot(x, y, z) || 1; return [x / n, y / n, z / n] as [number, number, number]; })(ctx.sunDirection) }) : null;
+    apron = ctx.query.get('apron') !== '0' ? growApron(plants.ground, ctx.water?.level ?? 0, keepOff, { keep: ctx.query.has('apronKeep') ? Number(ctx.query.get('apronKeep')) : undefined, sun: (({ x, y, z }) => { const n = Math.hypot(x, y, z) || 1; return [x / n, y / n, z / n] as [number, number, number]; })(ctx.sunDirection) }) : null;
     kit = mountKit(ctx, plants, group, { windFrom: WIND_FROM, windSpeed: WIND_SPEED, upDeg: up, keepOff, closed }, bankByKit ? { asked: store0.asked.slice(), capAt: sheet ? (x, z) => sheet.capAt(x, z) : undefined } : undefined, apron && drawnShare(apron, ctx.query.has('apronDrawn') ? Math.min(1, Math.max(0, Number(ctx.query.get('apronDrawn')) || 0)) : APRON_DRAWN));
     if (apron) apronFloors.set(ctx, floorOf(ctx.heightfield!, apron.data, apron.count, APRON_STRIDE, ctx.query.get('apronGrowth') !== '0' ? APRON_FLOOR_BLUR : 0.75));
     const H = plants.heath, keep: number[] = [];

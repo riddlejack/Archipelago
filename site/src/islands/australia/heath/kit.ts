@@ -139,7 +139,7 @@ export function kitLibrary(q: URLSearchParams): LibrarySpec {
  */
 export function warmKit(q: URLSearchParams): void {
   warmLibrary(kitLibrary(q));
-  if (q.get('apron') === '1') warmLibrary(APRON_LIBRARY);
+  if (q.get('apron') !== '0') warmLibrary(APRON_LIBRARY);
 }
 
 /**

@@ -254,7 +254,7 @@ function surface(ctx: IslandContext): GroundSpec {
   const tTint = qn('thatchTint', THATCH_TINT);
   const tAt = qn('thatchAt', THATCH);
   const thatchOn = ctx.query.get('litter') !== 'nothatch';
-  const apronOn = ctx.query.get('apron') === '1' && ctx.query.get('apronFloor') !== '0';
+  const apronOn = ctx.query.get('apron') !== '0' && ctx.query.get('apronFloor') !== '0';
   const aThatch = qn('apronThatch', APRON_THATCH);
   const aLitter = qn('apronLitter', APRON_LITTER);
   const [aMix] = qn('apronFloorMix', [APRON_FLOOR_MIX]);

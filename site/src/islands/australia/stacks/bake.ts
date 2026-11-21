@@ -309,7 +309,7 @@ const BASE = `${(import.meta.env.BASE_URL ?? '/').replace(/\/$/, '')}/_islands/a
 /** The file's name for this mount: the cut's, or under ?wallshape=1 on the lookout cut the lowered clifftop's
  *  (wallshape.ts's own test; read from the query here, as this file also runs under node in the bake). */
 export function bakeName(cut: string, query: URLSearchParams): string {
-  return cut === 'lookout' && query.get('wallshape') === '1' ? 'lookout-shape' : cut;
+  return cut === 'lookout' && query.get('wallshape') !== '0' ? 'lookout-shape' : cut;
 }
 
 async function load(ctx: IslandContext): Promise<Baked | null> {

@@ -101,7 +101,7 @@ export async function build(ctx: IslandContext): Promise<void> {
   // (the cliff lane, November 19) ?wallshape=1: wall A's sheet over s 350 to 458 reshaped onto the wall measured from
   // his full-size frames (make_face.py --shape measured; L/PATCH-SHAPE.md), the lookout cut only; its own .json and
   // .bin, fetched only with the switch on (the same stations; the heights and the sea untouched)
-  const shape = cut === 'lookout' && ctx.query.get('wallshape') === '1';
+  const shape = cut === 'lookout' && ctx.query.get('wallshape') !== '0';
   // (round two) with the lowered clifftop in the build (wallshape.ts: def.ts then lays heights-shape.bin), the sheet
   // carried onto the measured wall over its whole height and over the brow (face-lookout-shape2.*); without it, round
   // one's, which stops on the bake's wall
@@ -111,7 +111,7 @@ export async function build(ctx: IslandContext): Promise<void> {
   // stations and rows, so this cut's .json still describes it)
   const binUrl = ctx.query.get('facebin') ?? (shape ? shapeUrls[1] : cut === 'near' ? binNear : binLookout);
   // (the cliff lane, November 19) ?wallmap=1: his cover's colour as wall A's stone (cliff/wall_map.py), the lookout cut only
-  const wallMapP = cut === 'lookout' && ctx.query.get('wallmap') === '1' ? wallMapTexture(ctx) : Promise.resolve(null);
+  const wallMapP = cut === 'lookout' && ctx.query.get('wallmap') !== '0' ? wallMapTexture(ctx) : Promise.resolve(null);
   const [buf, tex] = await Promise.all([fetch(binUrl).then((r) => r.arrayBuffer()), loadTextures(ctx)]);
   const walls = readWalls(meta, buf);
   tex.stain = stainTexture(meta, buf);

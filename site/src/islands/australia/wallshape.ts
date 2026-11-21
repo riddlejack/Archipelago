@@ -12,8 +12,11 @@ const found = Object.values(import.meta.glob<string>('./lookout/heights-shape.bi
 /** heights-shape.bin's URL, or null where the build has no such file. */
 export const SHAPE_HEIGHTS_URL: string | null = found[0] ?? null;
 
-/** ?wallshape=1 on the lookout cut, with the lowered clifftop in the build. */
+/** The reshape on the lookout cut, with the lowered clifftop in the build. THE DEFAULT since Jack approved the island
+ *  on November 21, 2026 (the cliff lane's wrap-up, PATCH-WRAP.md): with it ?wallmap= and ?apron= (cliff.ts, def.ts,
+ *  heath.ts); `?wallshape=0` is the island before (with the sea's own warm start for the old bed). Every "?wallshape=1"
+ *  in the comments of these files is now the default. */
 export const WALLSHAPE_HEIGHTS: boolean =
   SHAPE_HEIGHTS_URL !== null &&
   typeof location !== 'undefined' &&
-  ((q) => q.get('wallshape') === '1' && q.get('cut') !== 'near')(new URLSearchParams(location.search));
+  ((q) => q.get('wallshape') !== '0' && q.get('cut') !== 'near')(new URLSearchParams(location.search));
