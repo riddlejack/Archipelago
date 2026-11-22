@@ -1,5 +1,5 @@
 {
-  "made": "2026-11-05T16:17",
+  "made": "2026-11-22T15:19",
   "islands": {
     "abisko": {
       "wide": {
@@ -476,13 +476,14 @@
         "w": 1440,
         "h": 900,
         "film": true,
-        "filmBytes": 95919389
+        "filmBytes": 99253459
       },
       "colour": "#d1dfec",
       "tall": {
         "w": 390,
         "h": 656,
         "film": true,
+        "filmBytes": 12037221,
         "descent": {
           "s": 3.6,
           "photo": "australia-20260317-003",
@@ -492,11 +493,11 @@
           ],
           "at": [
             0.5,
-            0.5
+            1
           ]
         }
       },
-      "v": "17602cf3",
+      "v": "ea671d20",
       "poster": {
         "w": 2400,
         "h": 1200,
@@ -506,7 +507,7 @@
           1800,
           2400
         ],
-        "tiny": "data:image/webp;base64,UklGRjwBAABXRUJQVlA4IDABAAAQBgCdASowABgAPtFiqVAoJSOipWmZABoJQBZdL/bckUGEGKnmuvyIdD8mMjiKq9GaaMURY/kk+3AA/vOvC5DYwXZDPkFfZN9qfmhAzDc2sPzBA3/R/X8ZqN2QiPUD41AAH8jwzW0YUHer7w32zr57llb/Lk7+WYkmo0SeEefzBh7MDnKHXBeq7XIx5GtcWSpBy/0OVlegr0bhcE5qtd8DZUEnVrMjRklseudUla27Q09U3sIdj9+etuLQaWuuhv61tpV/dXJXI4t19oH2rkOzdLag+yzvyjszzu1oJbRcbV5Bkw4UjT8AZQO3oPopxQd7rwp+x1bk+BOXgj11DISujv5W8iZw9vN20H0aBlqRc7lkulwx2FI0/eVY8iAyRuzIJKwvuYbf+oUbFMuFykAA"
+        "tiny": "data:image/webp;base64,UklGRmABAABXRUJQVlA4IFQBAAAQBwCdASowABgAPtFgq0+oJSQiJWmZABoJQBbcr/bcDjrNGbrlnZTpY2KaJq5XJ9OZnUBZPQYwd2pfowEi1GdLQAD+9QcjlDNsG11TFtn8E558mxxXnJWVEV6BKIRiwomN13JmpL0+jdo0H1LC+dwgoO+gX92Z9EVLaG00G2xzjgoMHGK/i4LI9OKMHUcyiTWtuXsVG5VZsitHtKCFFsbImbwvx/RxJDa4KYSMiNIITcTrfXSnrWnNbNEUEH9xav0qPjIwAIhFtmyT87rloq11AlY6LtIXgNuAI3mDK7i1IaIGxGyMTGmsPlAfoU0yZp31lQ4OcXU4BJo9bQKHv+sf0s+iKoNBlnPqbFXUc20QwoXOrX1z1/0dk2qQS3Fq0MxRUrB8hb9XR6+5dsx9Q9Bh6vh8D2zvT2VgvOMLs4HHuIEy3y0e85e+/uqCJ+y/8aZlAAAA"
       },
       "trip": {
         "w": 2400,
@@ -546,7 +547,7 @@
           ],
           "at": [
             0.5,
-            0.5
+            0.624765478424015
           ]
         },
         "sizes": [
@@ -555,9 +556,9 @@
           1920
         ],
         "bytes": [
-          5055944,
-          9371918,
-          13833150
+          5282692,
+          9997403,
+          14903655
         ],
         "upTo": null,
         "lens": {
@@ -565,8 +566,8 @@
           "u1": [
             -0.410905,
             0.510575,
-            -0.233576,
-            0.227163
+            -0.241231,
+            0.219509
           ],
           "photo": [
             -0.341794,
@@ -576,7 +577,7 @@
           ],
           "at": [
             0.5,
-            0.5
+            0.624765478424015
           ],
           "p1": 0.009524,
           "dp": 0.009524,
@@ -595,7 +596,7 @@
           ],
           "at": [
             0.5,
-            0.5
+            1
           ]
         },
         "sizes": [
@@ -604,9 +605,9 @@
           2080
         ],
         "bytes": [
-          4259784,
-          7771585,
-          13254161
+          4371971,
+          8163784,
+          14068063
         ],
         "upTo": 1.7,
         "lens": {
@@ -625,7 +626,7 @@
           ],
           "at": [
             0.5,
-            0.5
+            1
           ],
           "p1": 0.009524,
           "dp": 0.009524,
@@ -633,8 +634,8 @@
         }
       },
       "trip-max72-b": {
-        "w": 2880,
-        "h": 1440,
+        "w": 2400,
+        "h": 1200,
         "descent": {
           "s": 3.5,
           "photo": "australia-20260317-003",
@@ -644,7 +645,7 @@
           ],
           "at": [
             0.5,
-            0.5
+            0.624765478424015
           ]
         },
         "sizes": [
@@ -653,9 +654,9 @@
           1920
         ],
         "bytes": [
-          4398404,
-          8644573,
-          13268214
+          4946037,
+          9810763,
+          14967579
         ],
         "fps": 72,
         "hevcs": [
@@ -663,21 +664,21 @@
             "file": "trip-max72-b-hevc-1440.mp4",
             "w": 2880,
             "h": 1440,
-            "bytes": 2004622,
+            "bytes": 5587310,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
           },
           {
             "file": "trip-max72-b-hevc-2160.mp4",
             "w": 4320,
             "h": 2160,
-            "bytes": 4895178,
+            "bytes": 13947173,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
           },
           {
-            "file": "trip-max72-b-hevc-2880.mp4",
-            "w": 5760,
-            "h": 2880,
-            "bytes": 9789421,
+            "file": "trip-max72-b-hevc-2400.mp4",
+            "w": 4800,
+            "h": 2400,
+            "bytes": 18684352,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
           }
         ],
@@ -686,8 +687,7 @@
           "sizes": [
             1200,
             1800,
-            2400,
-            2880
+            2400
           ]
         },
         "upTo": null,
@@ -696,8 +696,8 @@
           "u1": [
             -0.410905,
             0.510575,
-            -0.233576,
-            0.227163
+            -0.241231,
+            0.219509
           ],
           "photo": [
             -0.341794,
@@ -707,16 +707,16 @@
           ],
           "at": [
             0.5,
-            0.5
+            0.624765478424015
           ],
           "p1": 0.003968,
           "dp": 0.003968,
-          "n": 253
+          "n": 252
         }
       },
       "trip-max72-a": {
-        "w": 2448,
-        "h": 1440,
+        "w": 2040,
+        "h": 1200,
         "descent": {
           "s": 3.5,
           "photo": "australia-20260317-003",
@@ -726,7 +726,7 @@
           ],
           "at": [
             0.5,
-            0.5
+            1
           ]
         },
         "sizes": [
@@ -735,9 +735,9 @@
           2080
         ],
         "bytes": [
-          3670145,
-          7096812,
-          12917083
+          4160657,
+          8110157,
+          14664443
         ],
         "fps": 72,
         "hevcs": [
@@ -745,21 +745,21 @@
             "file": "trip-max72-a-hevc-1440.mp4",
             "w": 2448,
             "h": 1440,
-            "bytes": 3236363,
+            "bytes": 4707370,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
           },
           {
             "file": "trip-max72-a-hevc-2160.mp4",
             "w": 3672,
             "h": 2160,
-            "bytes": 8241643,
+            "bytes": 11667388,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
           },
           {
-            "file": "trip-max72-a-hevc-2880.mp4",
-            "w": 4896,
-            "h": 2880,
-            "bytes": 17075916,
+            "file": "trip-max72-a-hevc-2400.mp4",
+            "w": 4080,
+            "h": 2400,
+            "bytes": 15379859,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
           }
         ],
@@ -780,16 +780,16 @@
           ],
           "at": [
             0.5,
-            0.5
+            1
           ],
           "p1": 0.003968,
           "dp": 0.003968,
-          "n": 253
+          "n": 252
         }
       },
       "trip-max-b": {
-        "w": 2880,
-        "h": 1440,
+        "w": 2400,
+        "h": 1200,
         "descent": {
           "s": 3.5,
           "photo": "australia-20260317-003",
@@ -799,7 +799,7 @@
           ],
           "at": [
             0.5,
-            0.5
+            0.624765478424015
           ]
         },
         "sizes": [
@@ -808,9 +808,9 @@
           1920
         ],
         "bytes": [
-          4285118,
-          8401035,
-          12764297
+          4788274,
+          9461804,
+          14418392
         ],
         "fps": 60,
         "hevcs": [
@@ -818,21 +818,21 @@
             "file": "trip-max-b-hevc-1440.mp4",
             "w": 2880,
             "h": 1440,
-            "bytes": 2056243,
+            "bytes": 5641581,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
           },
           {
             "file": "trip-max-b-hevc-2160.mp4",
             "w": 4320,
             "h": 2160,
-            "bytes": 5104555,
+            "bytes": 13827836,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
           },
           {
-            "file": "trip-max-b-hevc-2880.mp4",
-            "w": 5760,
-            "h": 2880,
-            "bytes": 10281002,
+            "file": "trip-max-b-hevc-2400.mp4",
+            "w": 4800,
+            "h": 2400,
+            "bytes": 18122414,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
           }
         ],
@@ -841,8 +841,7 @@
           "sizes": [
             1200,
             1800,
-            2400,
-            2880
+            2400
           ]
         },
         "upTo": null,
@@ -851,8 +850,8 @@
           "u1": [
             -0.410905,
             0.510575,
-            -0.233576,
-            0.227163
+            -0.241231,
+            0.219509
           ],
           "photo": [
             -0.341794,
@@ -862,18 +861,18 @@
           ],
           "at": [
             0.5,
-            0.5
+            0.624765478424015
           ],
           "p1": 0.004762,
           "dp": 0.004762,
-          "n": 211
+          "n": 210
         }
       },
       "trip-max-a": {
-        "w": 2448,
-        "h": 1440,
+        "w": 2040,
+        "h": 1200,
         "descent": {
-          "s": 3.4,
+          "s": 3.5,
           "photo": "australia-20260317-003",
           "size": [
             4096,
@@ -881,7 +880,7 @@
           ],
           "at": [
             0.5,
-            0.5
+            1
           ]
         },
         "sizes": [
@@ -890,9 +889,9 @@
           2080
         ],
         "bytes": [
-          4050550,
-          7741890,
-          13756468
+          4036621,
+          7842395,
+          14105108
         ],
         "fps": 60,
         "hevcs": [
@@ -900,21 +899,21 @@
             "file": "trip-max-a-hevc-1440.mp4",
             "w": 2448,
             "h": 1440,
-            "bytes": 3105511,
+            "bytes": 4651747,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
           },
           {
             "file": "trip-max-a-hevc-2160.mp4",
             "w": 3672,
             "h": 2160,
-            "bytes": 7628267,
+            "bytes": 11612651,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
           },
           {
-            "file": "trip-max-a-hevc-2880.mp4",
-            "w": 4896,
-            "h": 2880,
-            "bytes": 15676892,
+            "file": "trip-max-a-hevc-2400.mp4",
+            "w": 4080,
+            "h": 2400,
+            "bytes": 15259774,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
           }
         ],
@@ -935,11 +934,11 @@
           ],
           "at": [
             0.5,
-            0.5
+            1
           ],
-          "p1": 0.028571,
+          "p1": 0.004762,
           "dp": 0.004762,
-          "n": 206
+          "n": 211
         }
       }
     },
