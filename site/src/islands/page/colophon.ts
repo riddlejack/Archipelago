@@ -146,7 +146,7 @@ export const COLOPHON: Group[] = [
       osm('The birch islet and the shore\'s wood on the grown cuts, through the Overpass API.'),
       {
         work: 'Sentinel-2 L2A, scene S2C_34WDA_20250312, band 4',
-        workUrl: 'https://earth-search.aws.element84.com',
+        workUrl: 'https://element84.com/earth-search/',
         by: 'Copernicus',
         licence: 'Copernicus Sentinel data, free and open',
         notice: 'Contains modified Copernicus Sentinel data 2025',
@@ -356,7 +356,7 @@ export const COLOPHON: Group[] = [
     credits: [
       {
         work: 'ALS DTM and ALS DSM Höhenraster 1 m, Stichtag 15.09.2025',
-        workUrl: 'https://data.bev.gv.at/download/ALS/',
+        workUrl: 'https://data.bev.gv.at/geonetwork/srv/api/records/ec12896e-1ecd-47ad-8d48-44d236e383cc',
         by: 'BEV (Bundesamt für Eich- und Vermessungswesen)',
         licence: 'CC BY 4.0',
         licenceUrl: CC_BY,
@@ -506,7 +506,7 @@ export const COLOPHON: Group[] = [
       },
       {
         work: 'Sentinel-2 L2A true colour, scene S2B_54HXC_20260310',
-        workUrl: 'https://earth-search.aws.element84.com',
+        workUrl: 'https://element84.com/earth-search/',
         by: 'Copernicus',
         licence: 'Copernicus Sentinel data, free and open',
         notice: 'Copernicus Sentinel data 2026',
@@ -689,14 +689,14 @@ export const COLOPHON: Group[] = [
       },
       {
         work: 'USGS NWIS daily values, discharge: Spread Creek near Moran (13012500) and Pacific Creek at Moran (13011500)',
-        workUrl: 'https://waterservices.usgs.gov/nwis/',
+        workUrl: 'https://waterservices.usgs.gov/docs/dv-service/',
         by: 'U.S. Geological Survey',
         licence: 'Public domain',
         changes: 'Spread Creek\'s flow on 11 August 2025, modelled from its old record and Pacific Creek\'s: 26.0 cfs. The creek has had no gauge since 1993.',
       },
       {
         work: 'USGS NWIS instantaneous values and channel measurements: Snake River near Moran, Pacific Creek at Moran, Buffalo Fork above Lava Creek, Snake River at Moose',
-        workUrl: 'https://waterservices.usgs.gov/nwis/',
+        workUrl: 'https://waterservices.usgs.gov/docs/instantaneous-values/',
         by: 'U.S. Geological Survey',
         licence: 'Public domain',
         changes: 'The river bend\'s discharge at Jack\'s minute, 16:08 MDT on 8 August 2025: 2,235 cfs, summed over the gauges upstream.',
