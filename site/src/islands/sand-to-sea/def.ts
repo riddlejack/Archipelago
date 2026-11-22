@@ -25,7 +25,7 @@ import { createCrestPlumes, findBrinks } from './dust';
 import { SAND_SKY_SHARE } from './sand';
 import { type GroundOptions, type Layout, createGroundMaterial, layoutFolder, orientation, slabToWorld, worldToSlab } from './ground';
 import { type Arrival, createArrival, sandToSeaDescent } from './arrival';
-import { type CapeSheets, SCREE_BED, SCREE_GRIT, capeDaylight, loadCapeSheets, screeBed, screeGrit } from './cape-ground';
+import { type CapeSheets, KARST, SCREE_BED, SCREE_GRIT, capeDaylight, loadCapeSheets, screeBed, screeGrit } from './cape-ground';
 import { makeReliefShade } from './relief-shade';
 import { makeDrawnUp } from './drawn-up';
 import { detailTierUniform, loadRockTile, rockDetailTier } from '../rock-detail';
@@ -140,6 +140,23 @@ async function loadData(url: string) {
   return t;
 }
 
+/**
+ * The karst look's detail tile (`?karst=1`; pipeline/island_sand_to_sea_karst.py, from Jack's IMG_1651): the cape's own,
+ * in rock-detail.ts's layout, loaded as loadRockTile loads the shared marble tile (the same decode, flip and sampler) and
+ * handed to rockDetail through its `tile` argument, so the shared code is not touched. It takes the marble tile's place:
+ * one tile of the same size, fetched instead of it, not beside it.
+ */
+async function loadKarstDetail(anisotropy = 4): Promise<import('../rock-detail').RockTile | null> {
+  try {
+    const meta = await fetch(`${ROOT}/karst-detail.json`).then((r) => (r.ok ? r.json() : null));
+    if (!meta) return null;
+    const tex = await loadTexture(`${ROOT}/karst-detail.webp`, { colorSpace: THREE.NoColorSpace, preview: false, anisotropy, name: 'rock detail karst' });
+    return { tex, K: meta.K, rms: meta.rmsSlope, name: 'karst' };
+  } catch {
+    return null;
+  }
+}
+
 /** The cape alone's opening pose (`?extent=c|cb`): the orbit's azimuth and elevation (degrees), its share of the
  *  engine's fitted distance, and the target's height (metres; its x is the land's middle). From the north-west, the
  *  back: the lighthouse on its 180 m cliffs at the left, the hairpins over them, his knoll at the right before the cut,
@@ -197,6 +214,11 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
   /** The cape alone (Jack's fifth review, October 9; `?extent=c|cb`): the dunes, the valley, the worm, the crest
    * plumes and the sand's own sheets are not loaded (their code stays for t). */
   const capeOnly = meta.composition.kind === 'cape';
+  /** (?blue=1, the cape alone; Mallorca ground lane round five, November 21: Jack, "match the sky to his deep blue",
+   *  and the sea "the deeper blue as well") his own sky read off his Formentor frames (sky-cape.png,
+   *  pipeline/island_sand_to_sea_sky.py --cape) and a deeper column for the sea; the sea's fade to pale at the
+   *  horizon (his pick of October 30) is the water's own and stays. */
+  const deepBlue = capeOnly && q.get('blue') !== '0'; // (on by default since the landing of November 21; ?blue=0 as before)
   const up: number = heights.up_bearing_deg;
   const toWorld = (xs: number, zs: number) => slabToWorld(layout, L, W, xs, zs);
   const w3 = bearingToWorld(meta.wind.dunes.towardDeg, 0, up);
@@ -252,7 +274,8 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
     // The rock's detail (E13, night of November 6-7; rock-detail.ts): the cliff set's height and slopes, hex-tiled, on the
     // stone everywhere it shows and most on the faces. ?rockdetail=0 none, as before; ?rockdetail=b its cheap tier at any tier.
     const detailMode = q.get('rockdetail');
-    const detailP = detailMode === '0' || stone === 'grown' ? Promise.resolve(null) : loadRockTile('marble_cliff_03');
+    // (?karst=1: the cape's own tile from his footage in its place, loadKarstDetail)
+    const detailP = detailMode === '0' || stone === 'grown' ? Promise.resolve(null) : KARST ? loadKarstDetail() : loadRockTile('marble_cliff_03');
     const [masks, aux, normal, ripples, rockTile, rockTone, noise, cape] = await Promise.all([
       load(`${dir}/masks.png`), load(`${dir}/aux.png`), load(`${dir}/normal.png`),
       // (the grown ripples serve only the worm's sand: none on the cape alone)
@@ -260,7 +283,10 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
       // the stone: the photographed sets (rock.ts; pipeline/island_sand_to_sea_stone.py), or the grown tile (?stone=grown)
       ...(stone === 'grown'
         ? [loadOr(`${ROOT}/rock.png`, [128, 128, 255, 128]), loadOr(`${ROOT}/rock-tone.png`, [128, 128, 128, 255])]
-        : [loadOr(`${ROOT}/stone.webp`, [128, 128, 128, 128]), loadOr(`${ROOT}/stone-tone.webp`, [128, 128, 207, 246])]),
+        : KARST
+          // (?karst=1: the cape's own pair from his footage, the same size and layout, in their place: KARST in cape-ground.ts)
+          ? [loadOr(`${ROOT}/karst-stone.webp`, [128, 128, 128, 128]), loadOr(`${ROOT}/karst-tone.webp`, [128, 128, 128, 246])]
+          : [loadOr(`${ROOT}/stone.webp`, [128, 128, 128, 128]), loadOr(`${ROOT}/stone-tone.webp`, [128, 128, 207, 246])]),
       loadData(`${ROOT}/noise.png`), q.get('cape') === 'painted' ? Promise.resolve(null) : loadCapeSheets(dir),
     ]);
     capeSheets = cape;
@@ -343,7 +369,7 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
     // zenith and paling into the erg's dusty haze at the horizon, and the same air carried on under the horizon so the
     // slab floats in it (pipeline/island_sand_to_sea_sky.py writes it and names each colour's photograph and pixels).
     // ?sky=void: the slate void as before, to compare.
-    sky: domed ? { map: `${ROOT}/sky.png`, sunGlow: 0.5 } : undefined,
+    sky: domed ? { map: `${ROOT}/${deepBlue ? 'sky-cape' : 'sky'}.png`, sunGlow: 0.5 } : undefined,
     // The air: his far lees in DSC_5106 (86 49 15 at the frame's far left, a few hundred metres off) are within a few
     // levels of his nearest (92 54 16), so over the erg's own distances the haze takes under 3 per cent (a visibility
     // of 25 km or more); the low sky's dusty white (233 236 230) says it is not clear air either. 25 km: from the
@@ -433,7 +459,9 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
       look: {
         // the Balearic sea over limestone: clearer than Australia's (red goes first, then green, blue last)
         absorption: [0.45, 0.075, 0.04],
-        deep: 0x1d4f7a,
+        // (?blue=1: deeper toward his sea, 15 94 154 straight down from the brink in 1663 (the island 2 52 130 with this) and
+        // D7500-008's navy 9 52 101 seen obliquely, where the sea is mostly the sky's reflection; lab ?seadeep=rrggbb)
+        deep: deepBlue ? parseInt(q.get('seadeep') ?? '145a78', 16) : 0x1d4f7a,
         milk: 0xa4cbd0,
         // (the cliff's foot: by the metre the water rises against the face or breaks on the ledge, once a wave, and
         // gone in about a wave's half: his photograph 008 has a thin broken line at the foot and nothing more. The
@@ -790,6 +818,9 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
           road: roadDoc?.roads?.map((r: { points: number[][] }) => r.points) ?? [], noise: noiseTile!, q,
           bed: SCREE_BED ? screeBed(sheets) : null,
           grit: SCREE_GRIT ? screeGrit(sheets) : null,
+          // the ground's own stone pair, one texture each (they were fetched, decoded and uploaded a second time here:
+          // BASELINE.md section 7)
+          stoneTiles: faceTiles?.cc0 ? { stone: faceTiles.stone, tone: faceTiles.tone } : null,
           // (none under his feet and his tripod: his ledge's beds stand there)
           keepOut: [[places.vantage.x, places.vantage.z, 6]],
           // the lichened stones round the goats' ledge and up the slope toward his tripod (goats-ledge.ts; ?slopelife=old

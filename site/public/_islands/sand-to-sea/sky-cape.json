@@ -1,0 +1,84 @@
+{
+ "$comment": "Written by pipeline/island_sand_to_sea_sky.py --cape; do not edit by hand.",
+ "says": "the cape's clear deep blue, paling only in the last few degrees (his 19:10 clips at Formentor)",
+ "sources": {
+  "stops_deg_srgb": [
+   [
+    0.0,
+    [
+     180,
+     210,
+     226
+    ]
+   ],
+   [
+    1.0,
+    [
+     177,
+     210,
+     228
+    ]
+   ],
+   [
+    6.0,
+    [
+     152,
+     204,
+     237
+    ]
+   ],
+   [
+    11.0,
+    [
+     119,
+     191,
+     239
+    ]
+   ],
+   [
+    15.0,
+    [
+     105,
+     174,
+     231
+    ]
+   ],
+   [
+    23.0,
+    [
+     84,
+     149,
+     212
+    ]
+   ],
+   [
+    40.0,
+    [
+     66,
+     124,
+     200
+    ]
+   ],
+   [
+    90.0,
+    [
+     52,
+     104,
+     190
+    ]
+   ]
+  ],
+  "photos": [
+   "place-4CA-lighthouse-end",
+   "place-1658-tripod-toward-lighthouse",
+   "D7500-008"
+  ]
+ },
+ "air_under": {
+  "from_band": 1.0,
+  "sat": 1.0,
+  "band_at": 20.0,
+  "haze_at": 2
+ },
+ "visibility_m": 25000
+}
