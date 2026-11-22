@@ -948,20 +948,20 @@
         "w": 1440,
         "h": 900,
         "film": true,
-        "filmBytes": 40346786
+        "filmBytes": 43047126
       },
       "colour": "#0a1225",
       "tall": {
         "w": 390,
         "h": 656,
         "film": true,
-        "filmBytes": 7014287,
+        "filmBytes": 6604594,
         "descent": {
           "s": 6.6,
           "colour": "#0a1225"
         }
       },
-      "v": "0cf42cb0",
+      "v": "ce151402",
       "poster": {
         "w": 2400,
         "h": 1200,
@@ -971,7 +971,7 @@
           1800,
           2400
         ],
-        "tiny": "data:image/webp;base64,UklGRggBAABXRUJQVlA4IPwAAACwBgCdASowABgAPtFWoEyoJKMiMBVdUQAaCWYAxQt2v/0gFgv/n9xK9dA2Z3NBeAd6ziDVCtJQ4St6RBtAAAD++X++SjcBnQFwvYyi4RdxahRIecHWqu4rhZ3baz6KeDXUsKC0guR/uM8dMwE1rRaGuBjRErt9kiM0ZDvq6ztC0wd1KywCjBo08MZBhGK46XFXApTzLQRM1CUmQVnDspXvKrr+8rMyNbsQOlzlv0uTRhONEQ2K7DUJL1tbc+jwzq0aOq+5Riro1AoJv7imJeScBPjjhUECZixf6rRyKdS+Yte8oOuxwAcIYlzKqTAd/uJUaTfG2nD1wPbgAAA="
+        "tiny": "data:image/webp;base64,UklGRhoBAABXRUJQVlA4IA4BAABwBgCdASowABgAPtFco0woJaMiMBVaqQAaCWoAgoksvrkmat8cGkQo0zlfSqnPXj8upF1E0j0C8WzR8IAA/vot11tFlWDLJToWyN243S6u/9XVqs5yDoF6Qf/om2RRySrH3Sqqwd48mPIQtuhhvlOfV6kGvb7bIvTwujOrogANgb5dER+nnCweLDA163AYMvuE2sEur2ajThOuVpPsKC9ejsOiF/A/PgdZH4KfwtnRbyEUl+wxMyTr2dlSVx6sMiMi3g+h2KSyIz4ZVowIEqq9uBzbu8KIOsQ2lOifOWSPe51DgtrEtSJ1vbibFOi8ByI0oQNoa3ndTn1kTuC+6ctvWt/kCikEGYSJR50AAAA="
       },
       "trip": {
         "w": 2400,
@@ -1004,15 +1004,15 @@
           1920
         ],
         "bytes": [
-          3389212,
-          6154557,
-          9158846
+          4012145,
+          7119411,
+          10497689
         ],
         "upTo": null,
         "steps": {
           "p1": 0.005128,
           "dp": 0.005128,
-          "n": 195
+          "n": 196
         }
       },
       "trip-a": {
@@ -1028,9 +1028,9 @@
           2080
         ],
         "bytes": [
-          2857544,
-          5158736,
-          9373554
+          3358256,
+          5975269,
+          10506504
         ],
         "upTo": 1.7,
         "steps": {
@@ -1052,9 +1052,9 @@
           1920
         ],
         "bytes": [
-          3795855,
-          6974517,
-          10492970
+          4296842,
+          7731850,
+          11262539
         ],
         "fps": 60,
         "hevcs": [
@@ -1062,21 +1062,21 @@
             "file": "trip-max-b-hevc-1440.mp4",
             "w": 2880,
             "h": 1440,
-            "bytes": 2604656,
+            "bytes": 3170456,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
           },
           {
             "file": "trip-max-b-hevc-2160.mp4",
             "w": 4320,
             "h": 2160,
-            "bytes": 6279431,
+            "bytes": 7163897,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
           },
           {
             "file": "trip-max-b-hevc-2880.mp4",
             "w": 5760,
             "h": 2880,
-            "bytes": 12986177,
+            "bytes": 12958602,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
           }
         ],
@@ -1093,7 +1093,7 @@
         "steps": {
           "p1": 0.002564,
           "dp": 0.002564,
-          "n": 390
+          "n": 391
         }
       },
       "trip-max-a": {
@@ -1109,9 +1109,9 @@
           2080
         ],
         "bytes": [
-          3203719,
-          5842746,
-          10513958
+          3740075,
+          6766136,
+          11785736
         ],
         "fps": 60,
         "hevcs": [
@@ -1119,21 +1119,21 @@
             "file": "trip-max-a-hevc-1440.mp4",
             "w": 2448,
             "h": 1440,
-            "bytes": 2276976,
+            "bytes": 2898880,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
           },
           {
             "file": "trip-max-a-hevc-2160.mp4",
             "w": 3672,
             "h": 2160,
-            "bytes": 5221966,
+            "bytes": 6653198,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
           },
           {
             "file": "trip-max-a-hevc-2880.mp4",
             "w": 4896,
             "h": 2880,
-            "bytes": 11008971,
+            "bytes": 12364396,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
           }
         ],
@@ -1157,9 +1157,9 @@
           1920
         ],
         "bytes": [
-          3843539,
-          7031993,
-          10579965
+          4339656,
+          7796024,
+          11332844
         ],
         "fps": 72,
         "hevcs": [
@@ -1167,21 +1167,21 @@
             "file": "trip-max72-b-hevc-1440.mp4",
             "w": 2880,
             "h": 1440,
-            "bytes": 2626606,
+            "bytes": 3259680,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
           },
           {
             "file": "trip-max72-b-hevc-2160.mp4",
             "w": 4320,
             "h": 2160,
-            "bytes": 5999220,
+            "bytes": 7152957,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
           },
           {
             "file": "trip-max72-b-hevc-2880.mp4",
             "w": 5760,
             "h": 2880,
-            "bytes": 12347929,
+            "bytes": 12696098,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
           }
         ],
@@ -1214,9 +1214,9 @@
           2080
         ],
         "bytes": [
-          3274120,
-          5913038,
-          10583575
+          3799519,
+          6850452,
+          11945615
         ],
         "fps": 72,
         "hevcs": [
@@ -1224,21 +1224,21 @@
             "file": "trip-max72-a-hevc-1440.mp4",
             "w": 2448,
             "h": 1440,
-            "bytes": 2246668,
+            "bytes": 2803359,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
           },
           {
             "file": "trip-max72-a-hevc-2160.mp4",
             "w": 3672,
             "h": 2160,
-            "bytes": 5109755,
+            "bytes": 6559534,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L153.B0\""
           },
           {
             "file": "trip-max72-a-hevc-2880.mp4",
             "w": 4896,
             "h": 2880,
-            "bytes": 10532039,
+            "bytes": 12440139,
             "mime": "video/mp4; codecs=\"hvc1.1.6.L183.B0\""
           }
         ],
