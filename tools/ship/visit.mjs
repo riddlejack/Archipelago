@@ -52,6 +52,7 @@ const go = async (url) => {
 const out = { base, pages: [], islands: [], links: {}, films: {}, share: [] };
 const links = new Map(); // url -> first page found on
 const films = new Map(); // url -> page
+const blobs = new Set(); // films the page made from bytes it fetched (no address to range)
 for (const path of pages) {
   await go(base + path);
   await sleep(1500);
@@ -92,8 +93,11 @@ for (const path of pages) {
   })()`);
   out.pages.push({ path, status: doc?.status ?? null, title: info?.title, text: info?.text, visible: info?.vis, bad, errors: [...new Set(errors)].slice(0, 5), videos: play, og: info?.og });
   for (const l of info?.links ?? []) { const u = l.split('#')[0]; if (!links.has(u)) links.set(u, path); }
-  for (const v of play ?? []) if (v.src) films.set(v.src, path);
-  for (const v of info?.videos ?? []) for (const s of [v.src, ...v.sources]) if (s && !films.has(s)) films.set(s, path);
+  // a blob: film is bytes the page fetched itself (Wyoming's): there is no address to ask a range of, so it is counted
+  // apart; the fetch behind it is among the page's requests
+  const film = (s) => { if (!s) return; if (s.startsWith('blob:')) { blobs.add(s); return; } if (!films.has(s)) films.set(s, path); };
+  for (const v of play ?? []) film(v.src);
+  for (const v of info?.videos ?? []) for (const s of [v.src, ...v.sources]) film(s);
   console.log(`${path}: ${doc?.status} text ${info?.text} visible ${info?.vis} bad ${bad.length} errors ${errors.length} videos ${(play ?? []).map((v) => v.moved).join(',')}`);
 }
 
@@ -150,5 +154,5 @@ const badLinks = Object.entries(out.links).filter(([, v]) => v.lab || typeof v.s
 console.log(`links ${Object.keys(out.links).length}, bad ${badLinks.length}`);
 for (const [u, v] of badLinks) console.log(`  ${v.status}${v.lab ? ' LAB' : ''} ${u} (on ${v.from})`);
 const badFilms = Object.entries(out.films).filter(([, v]) => !/^206 /.test(v['bytes=0-1']));
-console.log(`films ${Object.keys(out.films).length}, not 206 ${badFilms.length}`);
+console.log(`films ${Object.keys(out.films).length}, not 206 ${badFilms.length}${blobs.size ? `; ${blobs.size} blob: films (fetched by the page) not ranged` : ''}`);
 for (const [u, v] of badFilms) console.log(`  ${u}: ${JSON.stringify(v)}`);
