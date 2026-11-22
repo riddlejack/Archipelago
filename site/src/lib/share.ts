@@ -38,6 +38,10 @@ export interface Share {
   imageAlt?: string;
 }
 
+/** A share picture on its own, for a main-site page that has a description but no `share` of its own
+ *  (components/kit/Page.astro `image`; lib/projects.ts shareImage). */
+export type ShareImage = Required<Pick<Share, 'image' | 'imageWidth' | 'imageHeight' | 'imageAlt'>>;
+
 const shown = (): Photo[] => (buildMode(process.env.PUBLISH) === 'publish' ? publishable() : displayable());
 
 /** The cover a share picture is made from, when this build may show it. */
