@@ -393,7 +393,7 @@ export function mountPlan(host: HTMLElement, opts: { still: boolean; debug: stri
       nowEl.appendChild(el);
     };
     mk('now__title', 'The reading room, drawn');
-    mk('now__sig', 'State Library Victoria · Melbourne · 16 March 2026 · after the architects’ plan of 1912');
+    mk('now__sig', 'State Library Victoria · Melbourne · March 16, 2026 · after the architects’ plan of 1912');
   }
   const deskLevel = new Float32Array(8);
   let visible = false;

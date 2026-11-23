@@ -173,7 +173,7 @@ describe('the Hallstatt night story, resolved from the real files', () => {
     assert.equal(g.value, Math.round(src.exact_mcd_m2 * 1000));
     assert.equal(g.unit, 'µcd/m²');
     assert.equal(src.percent_above_natural, Math.round((src.exact_mcd_m2 / GLOW.natural_mcd_m2) * 100));
-    assert.equal(g.detail, `about ${src.percent_above_natural}% brighter than a natural night sky, straight overhead (modelled from ${src.data_year} satellite data)`);
+    assert.equal(g.detail, `about ${src.percent_above_natural}% brighter than a natural night sky, straight overhead (modeled from ${src.data_year} satellite data)`);
     assert.equal(g.licence, 'CC BY-NC 4.0');
     assert.equal(g.licence_url, 'https://creativecommons.org/licenses/by-nc/4.0/');
     assert.equal(g.source_url, 'https://doi.org/10.5880/GFZ.1.4.2016.001');
@@ -364,7 +364,7 @@ describe('local time appears only with a correction source (constructed copies o
   });
 
   test('localClock reads the local wall time as written', () => {
-    assert.deepEqual(localClock('2025-04-28T00:42:33+02:00'), { hhmm: '00:42', date: '28 April 2025' });
+    assert.deepEqual(localClock('2025-04-28T00:42:33+02:00'), { hhmm: '00:42', date: 'April 28, 2025' });
     assert.equal(localClock('not a time'), null);
   });
 });

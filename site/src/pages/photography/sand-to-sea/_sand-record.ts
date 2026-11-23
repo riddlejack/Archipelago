@@ -29,5 +29,5 @@ export function windOnPage(): [number, number] {
 /** Draft words (Jack has not approved them). */
 export const SAND_WORDS = {
   title: 'Draw in the sand.',
-  line: `The ground is drawn in JavaScript and drifts on the wind modelled for the dunes that afternoon: ${Math.round(SAND_WIND.mph)} mph, gusting ${Math.round(SAND_WIND.gustMph)}.`,
+  line: `The ground is drawn in JavaScript and drifts on the wind modeled for the dunes that afternoon: ${Math.round(SAND_WIND.mph)} mph, gusting ${Math.round(SAND_WIND.gustMph)}.`,
 };

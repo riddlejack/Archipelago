@@ -80,7 +80,7 @@ export const COATS: Coat[] = [
   },
   {
     key: 'masked',
-    label: 'the grey and white dog with a mask and blue eyes',
+    label: 'the gray and white dog with a mask and blue eyes',
     base: [196, 200, 207, 1],
     saddle: [64, 68, 77, 1],
     belly: [243, 244, 246, 1],
@@ -105,7 +105,7 @@ export const COATS: Coat[] = [
   },
   {
     key: 'tan',
-    label: 'the tan and grey dog who howls',
+    label: 'the tan and gray dog who howls',
     base: [178, 152, 118, 1],
     saddle: [122, 108, 90, 1],
     belly: [222, 206, 178, 1],

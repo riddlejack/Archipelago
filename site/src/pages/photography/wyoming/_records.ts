@@ -42,8 +42,8 @@ export function weatherAt(localIso: string): WeatherHour | undefined {
 export const degF = (c: number): number => (c * 9) / 5 + 32;
 export const mph = (kph: number): number => kph / 1.609344;
 
-/** "8 August 2025" from the record's first hour, and the same for its last: what the record covers. */
+/** "August 8, 2025" from the record's first hour, and the same for its last: what the record covers. */
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const dayWords = (iso: string): string => `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
+const dayWords = (iso: string): string => `${MONTHS[Number(iso.slice(5, 7)) - 1]} ${Number(iso.slice(8, 10))}, ${iso.slice(0, 4)}`;
 export const WEATHER_SPAN = { from: dayWords(WEATHER.hours[0].t), to: dayWords(WEATHER.hours[WEATHER.hours.length - 1].t) };
 export const WEATHER_FETCHED = dayWords(WEATHER.fetched);

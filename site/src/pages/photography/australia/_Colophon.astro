@@ -71,9 +71,9 @@ Verified: Jack's phone photograph of the tripod in the stream at Wentworth Falls
       <dd>
         The small map of the trip in the rail at the opener: the coast and the Victoria–New South Wales border from{' '}
         <a href={ne.licence_url}>Natural Earth</a> 1:10m, {ne.licence}; the relief shaded from the <a href={dem.licence_url}>{dem.name}</a> elevation model at about{' '}
-        {feetText(tripmap.relief.cell_m, 100)}, its heights exaggerated {tripmap.relief.exaggeration} times, {dem.notice}. Drawn centred on
+        {feetText(tripmap.relief.cell_m, 100)}, its heights exaggerated {tripmap.relief.exaggeration} times, {dem.notice}. Drawn centered on
         Melbourne (azimuthal equidistant), so a straight line from there is true to scale; the distance it gives is in a straight line over
-        the Earth, not the way travelled. The places are the photographs' own.
+        the Earth, not the way traveled. The places are the photographs' own.
       </dd>
     </div>
     <div>
@@ -114,7 +114,7 @@ The camera's clock was on Central European Time all trip and says so on every fr
           The reading room's plan, at the end of the section, is measured from the architects' own drawing and redrawn in
           code, nothing traced or copied: Bates Peebles &amp; Smart,{' '}
           <a href="https://find.slv.vic.gov.au/discovery/fulldisplay?docid=alma9923370503607636&vid=61SLV_INST:SLV">Fittings in New Reading Room</a>,
-          contract drawing of 7 June 1912, scale 8 ft to 1 in (State Library Victoria, H2010.69/64; out of copyright, no
+          contract drawing of June 7, 1912, scale 8 ft to 1 in (State Library Victoria, H2010.69/64; out of copyright, no
           restrictions). Its scale checks against itself (the long desks are written 4 ft 3½ in wide and measure 4.3 ft) and
           against the Library's figure for the dome, 114 ft (34.75 m) across: the drawing gives 113.8 ft across the
           octagon's flats (<a href="https://guides.slv.vic.gov.au/slvhistory/dome">the dome</a>,{' '}
@@ -123,11 +123,11 @@ The camera's clock was on Central European Time all trip and says so on every fr
           wedge, the dais and its two flights of steps, the walls, doors, piers and windows. It is shown as the sheet is
           drawn, east up; its north point turns to true north, the city grid lying about 20° west of it (Swanston Street,{' '}
           <a href={OSM}>OpenStreetMap</a>). The 1913 lithographed plan of the room (H38840/15) gives the west door, from the Swanston Street
-          stair, as the entrance. Not from the drawings: the lamps on each desk and their colours (from Jack's photographs),
+          stair, as the entrance. Not from the drawings: the lamps on each desk and their colors (from Jack's photographs),
           the shelving's depth and the galleries' line, which are indicative. The lamps come on as the visitor moves and by
           themselves, outward from the dais, until the room is fully lit as Jack photographed it; their order and timing are
           drawn. Where the two people sat and where Jack stood are read from the photographs against the plan (the dais's
-          steps fix which way each camera faced; the two gallery and floor views are fitted to features in the frames):
+          steps fix which way each camera faced; the two gallery and floor views are fit to features in the frames):
           approximate, and which of two opposite sides of the room is Jack's account, not the photographs'.
         </span>
       </dd>
@@ -136,14 +136,14 @@ The camera's clock was on Central European Time all trip and says so on every fr
       <dt>Sea</dt>
       <dd>
         <span class="colophon__line">
-          Modelled, not measured: the swell at the coast off Gibson Steps on 17 March 2026, from noon to 6 pm, was{' '}
+          Modeled, not measured: the swell at the coast off Gibson Steps on March 17, 2026, from noon to 6 pm, was{' '}
           {ft(sea2.swell_wave_height as number)} ft from {sea2.swell_wave_direction}° with a period of {sea2.swell_wave_period} s at 2 pm, steady
           through the afternoon, with almost no wind sea. <a href={coast.sea.dataset.doi_url}>{coast.sea.dataset.name}</a>,{' '}
           <a href={coast.sea.dataset.licence_url}>{coast.sea.dataset.licence}</a>; {coast.sea.dataset.notice}. Grid point {Math.abs(coast.sea.grid.lat).toFixed(2)}° S,{' '}
           {coast.sea.grid.lon.toFixed(2)}° E (metric originals in the cached record: swell {sea2.swell_wave_height} m).
         </span>
         <span class="colophon__line">
-          The air at the coast, modelled: {Math.round(fahrenheit(Math.min(...temps)))} to {Math.round(fahrenheit(Math.max(...temps)))} °F, wind{' '}
+          The air at the coast, modeled: {Math.round(fahrenheit(Math.min(...temps)))} to {Math.round(fahrenheit(Math.max(...temps)))} °F, wind{' '}
           {mph(Math.min(...winds))} to {mph(Math.max(...winds))} mph from the south-southwest to the south. {linkParts(coast.air.dataset.notice, { 'Open-Meteo.com': OPEN_METEO_ARCHIVE, 'CC BY 4.0': CC_BY }).map((p) => (p.href ? <a href={p.href}>{p.text}</a> : p.text))}.
         </span>
         <span class="colophon__line">
@@ -154,9 +154,9 @@ The camera's clock was on Central European Time all trip and says so on every fr
           The sea between the library and the coast is drawn, not filmed. The record sets its swell: one crest every{' '}
           {sea2.swell_wave_period} s in real time, a height of {ft(sea2.swell_wave_height as number)} ft that sets how hard the crests shoal and
           break, and the direction it came from, {sea2.swell_wave_direction}°, which is the top of the screen. Everything else is drawn: the
-          reef, the bars and the currents, the foam and its lace, the swash and the beach. Its colours are sampled from the photographs Pink sand into turquoise, Surf in
+          reef, the bars and the currents, the foam and its lace, the swash and the beach. Its colors are sampled from the photographs Pink sand into turquoise, Surf in
           the notch, and The swell in ranks. It runs on its own clock; scrolling only carries the page over it. The
-          water under Water is the same modelled sea seen closer: a crest comes up the screen once every {sea2.swell_wave_period} s,
+          water under Water is the same modeled sea seen closer: a crest comes up the screen once every {sea2.swell_wave_period} s,
           breaks and leaves its lace, and a click sends a surge to the point clicked.
         </span>
       </dd>
@@ -166,7 +166,7 @@ The camera's clock was on Central European Time all trip and says so on every fr
       <dd>
         Computed with <a href={sun.dataset.doi_url}>{sun.dataset.name}</a> for each timed coast photograph at its place:
         from {Math.round(first.altitude_deg)}° high in the north at {localHour(first.utc, 'Australia/Melbourne')} to{' '}
-        {Math.round(last.altitude_deg)}° in the west-northwest at {localHour(last.utc, 'Australia/Melbourne')}. At Wentworth Falls on 19 March:
+        {Math.round(last.altitude_deg)}° in the west-northwest at {localHour(last.utc, 'Australia/Melbourne')}. At Wentworth Falls on March 19:
         sunset {ml.sunset}, civil dusk {ml.civil_dusk}, nautical dusk {ml.nautical_dusk} (AEDT, flat horizon).
         <span class="colophon__line">
           The coast's photographs lie on the sand as if a quarter of an inch above it, each casting a soft warm shadow away
@@ -180,7 +180,7 @@ The camera's clock was on Central European Time all trip and says so on every fr
     <div>
       <dt>Mountains</dt>
       <dd>
-        Modelled, not measured, at the model's cell over Wentworth Falls ({Math.round(mountains.grid.elevation_m / 0.3048 / 10) * 10} ft):
+        Modeled, not measured, at the model's cell over Wentworth Falls ({Math.round(mountains.grid.elevation_m / 0.3048 / 10) * 10} ft):
         the wettest hour that afternoon, {hourSpan(wettest.utc)}, brought {inches(wettest.precipitation as number)} in of rain, then drizzle;{' '}
         {firstSaturated ? `the air reached 100% humidity by ${localHour(firstSaturated.utc, 'Australia/Sydney')}` : ''}, at{' '}
         {degF(mh[mh.length - 1].temperature_2m as number)} late in the evening. {linkParts(mountains.dataset.notice, { 'Open-Meteo.com': OPEN_METEO_ARCHIVE, 'CC BY 4.0': CC_BY }).map((p) => (p.href ? <a href={p.href}>{p.text}</a> : p.text))}.

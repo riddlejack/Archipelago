@@ -127,10 +127,10 @@ const EVENING: RoomItem[] = [
 /** The parts in order: anchor id, small-caps divider, rows. The colophon follows them. */
 export const ROWS: readonly { id: string; label?: string; items: RoomItem[] }[] = [
   { id: 'opener', items: OPENING },
-  { id: 'river', label: 'The river · 8 and 9 August 2025', items: RIVER },
-  { id: 'ridge', label: 'The ridge · 11 August 2025', items: RIDGE },
-  { id: 'flat', label: 'The flat · 11 August 2025', items: FLAT },
-  { id: 'evening', label: 'Sundown · 10 August 2025', items: EVENING },
+  { id: 'river', label: 'The river · August 8 and 9, 2025', items: RIVER },
+  { id: 'ridge', label: 'The ridge · August 11, 2025', items: RIDGE },
+  { id: 'flat', label: 'The flat · August 11, 2025', items: FLAT },
+  { id: 'evening', label: 'Sundown · August 10, 2025', items: EVENING },
 ];
 
 /** Every photograph the page shows: the rows', and the stories' four (the two finished and their process frames, which _Story.astro draws). */

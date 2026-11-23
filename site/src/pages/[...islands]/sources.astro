@@ -26,7 +26,7 @@ const islands = ORDER.map((id) => COLOPHON.find((g) => g.id === id)).filter((g):
 const shared = COLOPHON.filter((g) => !ISLAND_GROUPS.has(g.id));
 const ends = (s: string) => (/[.!?)]$/.test(s.trim()) ? s.trim() : `${s.trim()}.`);
 // Jack's words (2026-10-19, the wording page); first drafts: the page's own small words (the shared part's heading, the methods' heading, "Licence:", the way back)
-const WORDS = { shared: 'Shared by the islands', refs: 'Written from', licence: 'Licence:', back: 'Back to the islands' };
+const WORDS = { shared: 'Shared by the islands', refs: 'Written from', licence: 'License:', back: 'Back to the islands' };
 const groups = [
   { head: null as string | null, list: islands },
   { head: WORDS.shared, list: shared },

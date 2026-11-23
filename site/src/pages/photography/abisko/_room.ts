@@ -117,7 +117,7 @@ export function abiskoRoom(): RoomConfig {
       },
       {
         id: 'day',
-        label: '21–23 March 2025',
+        label: 'March 21–23, 2025',
         ground: 'light',
         // The whiteout: the cloud bank (_day.ts, _cloud.ts) rises from under the hunt story, covers the
         // screen and thins away to clean white; none of it is ever behind the story. Then the day switches

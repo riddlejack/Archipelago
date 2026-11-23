@@ -31,12 +31,12 @@ export const ROOM_OF: Record<IslandId, 'abisko' | 'australia' | 'sand-to-sea' | 
 
 /** What is moving and the record it runs on: ISLANDS.md, section 4, "The glance line (record)", word for word. */
 export const GLANCE: Record<IslandId, string> = {
-  abisko: 'The aurora as recorded at Abisko, 20 to 24 March 2025',
-  australia: 'The swell off the Great Ocean Road, 17 March 2026, 2 pm',
-  'sand-to-sea': 'Wind and swell at Cap de Formentor, 6 April 2025, 7:09 pm',
-  'high-places': 'The lake at dawn, 28 April 2025, 07:03',
-  'holy-cities': 'The wind over the square on Palm Sunday, 13 April 2025',
-  wyoming: 'Wind and sun over Moosehead Ranch, 11 August 2025, 3:44 pm',
+  abisko: 'The aurora as recorded at Abisko, March 20 to 24, 2025',
+  australia: 'The swell off the Great Ocean Road, March 17, 2026, 2 pm',
+  'sand-to-sea': 'Wind and swell at Cap de Formentor, April 6, 2025, 7:09 pm',
+  'high-places': 'The lake at dawn, April 28, 2025, 07:03',
+  'holy-cities': 'The wind over the square on Palm Sunday, April 13, 2025',
+  wyoming: 'Wind and sun over Moosehead Ranch, August 11, 2025, 3:44 pm',
 };
 
 /** The islands' names on the islands page (the strip, the ring, their tips and what a screen reader is told): the
@@ -73,33 +73,33 @@ export const PLACE: Record<IslandId, string> = {
 export const LABEL: Record<IslandId, { place: string; when: string; modelled: string }> = {
   'sand-to-sea': {
     place: 'Cap de Formentor, Mallorca',
-    when: '6 April 2025, 7:09 pm',
-    modelled: 'Modelled from survey data, with the wind, swell and light of the evening I took the photograph.',
+    when: 'April 6, 2025, 7:09 pm',
+    modelled: 'Modeled from survey data, with the wind, swell and light of the evening I took the photograph.',
   },
   abisko: {
     place: 'The shore of Torneträsk, Abisko',
-    when: 'The nights of 20 to 24 March 2025',
-    modelled: 'Modelled from elevation data, with the aurora replaying the magnetic field measured at Abisko over the four nights I was there.',
+    when: 'The nights of March 20 to 24, 2025',
+    modelled: 'Modeled from elevation data, with the aurora replaying the magnetic field measured at Abisko over the four nights I was there.',
   },
   'high-places': {
     place: 'The lakeshore at Hallstatt, Austria',
-    when: '28 April 2025, 7:03 am',
-    modelled: 'Modelled from Austria’s laser survey, with the light of that morning on the lake and the town from 6 to 8:30.',
+    when: 'April 28, 2025, 7:03 am',
+    modelled: 'Modeled from Austria’s laser survey, with the light of that morning on the lake and the town from 6 to 8:30.',
   },
   australia: {
     place: 'The Twelve Apostles, Great Ocean Road',
-    when: '17 March 2026, 2:21 pm',
-    modelled: 'Modelled from Victoria’s survey of the cliffs and the seabed, with the swell, wind and sun of the afternoon I took the photograph.',
+    when: 'March 17, 2026, 2:21 pm',
+    modelled: 'Modeled from Victoria’s survey of the cliffs and the seabed, with the swell, wind and sun of the afternoon I took the photograph.',
   },
   'holy-cities': {
-    place: 'St Peter’s Square, Vatican City',
-    when: 'Palm Sunday, 13 April 2025, 10:15 am',
-    modelled: 'Modelled from survey data and the basilica’s plans, with a Palm Sunday crowd under that morning’s cloud and wind.',
+    place: 'St. Peter’s Square, Vatican City',
+    when: 'Palm Sunday, April 13, 2025, 10:15 am',
+    modelled: 'Modeled from survey data and the basilica’s plans, with a Palm Sunday crowd under that morning’s cloud and wind.',
   },
   wyoming: {
     place: 'The Snake River below the Tetons, Wyoming',
-    when: '8 August 2025, 4:08 pm',
-    modelled: 'Modelled from survey data, with the river at its measured flow and the wind and clouds of the afternoon I took the photograph.',
+    when: 'August 8, 2025, 4:08 pm',
+    modelled: 'Modeled from survey data, with the river at its measured flow and the wind and clouds of the afternoon I took the photograph.',
   },
 };
 
@@ -200,4 +200,4 @@ export const SOURCES_LINK = 'Sources and credits';
 
 /** Jack's words (2026-10-19, the wording page); first a draft, round nine. The colophon page: its heading and the one line under it. */
 export const SOURCES_TITLE = 'Sources and credits';
-export const SOURCES_LEAD = 'The data, code and published methods the six islands are built from, each with the credit its licence asks for.';
+export const SOURCES_LEAD = 'The data, code and published methods the six islands are built from, each with the credit its license asks for.';

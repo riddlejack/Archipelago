@@ -17,10 +17,10 @@ import water from '../../../atmosphere/records/generated/high-places/water.json'
 const local = buildMode(process.env.PUBLISH) === 'local';
 // the figures the drawn pieces' entries quote, from the pieces' own records
 const COMPASS: Record<string, string> = {
-  N: 'north', NNE: 'north-north-east', NE: 'north-east', ENE: 'east-north-east',
-  E: 'east', ESE: 'east-south-east', SE: 'south-east', SSE: 'south-south-east',
-  S: 'south', SSW: 'south-south-west', SW: 'south-west', WSW: 'west-south-west',
-  W: 'west', WNW: 'west-north-west', NW: 'north-west', NNW: 'north-north-west',
+  N: 'north', NNE: 'north-northeast', NE: 'northeast', ENE: 'east-northeast',
+  E: 'east', ESE: 'east-southeast', SE: 'southeast', SSE: 'south-southeast',
+  S: 'south', SSW: 'south-southwest', SW: 'southwest', WSW: 'west-southwest',
+  W: 'west', WNW: 'west-northwest', NW: 'northwest', NNW: 'north-northwest',
 };
 const wind = water.hours.april;
 const windMph = (wind.wind_ms * 2.23694).toFixed(0);
@@ -72,7 +72,7 @@ import RoomEnd from '../../../components/room/RoomEnd.astro';
     <div>
       <dt>When</dt>
       <dd>
-        24 and 25 February 2025; 27 and 28 April 2025; 4 May 2025. April times at Hallstatt are the camera's clock as
+        February 24 and 25, 2025; April 27 and 28, 2025; May 4, 2025. April times at Hallstatt are the camera's clock as
         Jack corrected it. February times are what the camera wrote, marked unconfirmed until a phone photograph pins
         its clock. Meteora's camera frames show their date and no time: the camera's clock was two hours behind
         Greece, and that offset is not confirmed. The route photograph carries no time at all.
@@ -91,25 +91,25 @@ import RoomEnd from '../../../components/room/RoomEnd.astro';
       <dt>The water</dt>
       <dd>
         Drawn in code: the ripple, the rings, the wakes and the stones. It gives back the sky over the lake and the dark
-        of the ridge across it, in the light of the sun's computed height on the morning of 28 April 2025; the sun clears
+        of the ridge across it, in the light of the sun's computed height on the morning of April 28, 2025; the sun clears
         that ridge at 07:41. Under the photograph at its head it carries that photograph's own reflection on, computed from the
         picture above the shoreline, until the reflection is complete. Its ripple follows
-        the modelled wind: {windMph} mph from the {windFrom} at 07:00 that morning.
+        the modeled wind: {windMph} mph from the {windFrom} at 07:00 that morning.
       </dd>
     </div>
     <div>
       <dt>The haze</dt>
       <dd>
-        Drawn in code. How thick it stands follows the modelled humidity over Meteora between 15:00 and 17:00 on 4 May
-        2025 ({hazeRh} percent), its drift the modelled wind, and the side it is lit from the sun's computed bearing at
-        16:30. Its colours are the far ridges and the sky of my photographs. The ridges and pillars standing in it are
+        Drawn in code. How thick it stands follows the modeled humidity over Meteora between 15:00 and 17:00 on May 4,
+        2025 ({hazeRh} percent), its drift the modeled wind, and the side it is lit from the sun's computed bearing at
+        16:30. Its colors are the far ridges and the sky of my photographs. The ridges and pillars standing in it are
         outlines traced from my photographs of that afternoon.
       </dd>
     </div>
     <div>
       <dt>The rock</dt>
       <dd>
-        A pen drawing made by a script from one of my photographs of 4 May 2025: the rock's edges, cracks, beds and
+        A pen drawing made by a script from one of my photographs of May 4, 2025: the rock's edges, cracks, beds and
         shading are placed by the photograph's own pixels; the monastery's main lines are set by hand from it.
       </dd>
     </div>
@@ -124,7 +124,7 @@ import RoomEnd from '../../../components/room/RoomEnd.astro';
     <div>
       <dt>The afternoon sky</dt>
       <dd>
-        The ground behind the frames of 27 April 2025. The sun stands at its computed height for the time of each row of
+        The ground behind the frames of April 27, 2025. The sun stands at its computed height for the time of each row of
         photographs, {sunFirst.sun.geometric_alt_deg.toFixed(1)} degrees up at {sunFirst.local.slice(0, 5)} and{' '}
         {sunLast.sun.geometric_alt_deg.toFixed(1)} at {sunLast.local.slice(0, 5)}, and sets at {sunset}. Its blues are
         measured in the skies of my own frames, its last pink on the sunlit rock of the alpenglow frame. Drawn: the sun's
@@ -136,11 +136,11 @@ import RoomEnd from '../../../components/room/RoomEnd.astro';
       <dt>The dusk and the climb</dt>
       <dd>
         Real: the sun's depth below the horizon through the dusk; every catalogued star's place and brightness for the
-        minute shown, from 23:22 to 00:42 on the night of 27 April 2025; the Milky Way's shape; the ridge and the slopes;
+        minute shown, from 23:22 to 00:42 on the night of April 27, 2025; the Milky Way's shape; the ridge and the slopes;
         the streets and the lake's outline; the track and its two heights, {feet(climb.track.valley_ft)} and{' '}
         {feet(climb.track.top_ft)} ft; the framing at the top, from the photograph's plate solve. Drawn: how fast I
         climbed (the height runs evenly: I did not log it), where each lamp stands along its street, the faint stars
-        below the catalogue's limit, the staircase, the trees and the lake's ripple. The night behind the story and
+        below the catalog's limit, the staircase, the trees and the lake's ripple. The night behind the story and
         this colophon is the top of that climb, held still.
       </dd>
     </div>
@@ -156,7 +156,7 @@ import RoomEnd from '../../../components/room/RoomEnd.astro';
         <a href="https://freesound.org/s/580059/">recorded by klankbeeld</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>).
         The sounds of the water under your pointer, the lapping, a hand skimming it and a stone, are three Freesound
         recordings (CC0). Meteora's chant is the Maestros of the Psaltic Art, a Byzantine choir from Athens,{' '}
-        <a href="https://freesound.org/s/157294/">recorded by RTB45</a> at the Cathedral of St John the Divine in New York
+        <a href="https://freesound.org/s/157294/">recorded by RTB45</a> at the Cathedral of St. John the Divine in New York
         (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), low-pass filtered (its high frequencies
         cut) to sound as if heard from outside a monastery's walls.
       </dd>

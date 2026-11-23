@@ -135,7 +135,7 @@ const METEORA: Item[] = [
   slot(SLOTS.mist),
   // the part's label, at the head of its gallery, over the opening photograph (Jack, October 5, 2026: above it, not below); the one Room sets at the section's head would stand above the passage, and is not shown
   // (_MeteoraMist.astro). The pale ground begins at it (_meteora.ts)
-  { kind: 'label', text: 'Meteora · 4 May 2025' },
+  { kind: 'label', text: 'Meteora · May 4, 2025' },
   full(PHOTO.meteoraOpener),
   row(PHOTO.landscape, PHOTO.d7799, PHOTO.d7796),
   slot(SLOTS.rock),
@@ -186,10 +186,10 @@ export const LAYOUT: Part[] = [
   // February is on the lake by his split of October 5, so the line names the lake, as the chapter card does.
   { id: 'hallstatt', name: 'The lake', items: LAKE },
   { id: 'hallstatt-february', items: FEBRUARY },
-  { id: 'hallstatt-evening', name: 'The afternoon', label: 'Hallstatt · 27 April 2025', items: AFTERNOON },
-  { id: 'meteora', name: 'Meteora', label: 'Meteora · 4 May 2025', items: METEORA },
+  { id: 'hallstatt-evening', name: 'The afternoon', label: 'Hallstatt · April 27, 2025', items: AFTERNOON },
+  { id: 'meteora', name: 'Meteora', label: 'Meteora · May 4, 2025', items: METEORA },
   { id: 'sunset', name: 'Sunset', label: 'Hallstatt · February and April 2025', items: SUNSET },
-  { id: 'climb', name: 'The night', label: 'Hallstatt · 27–28 April 2025', items: CLIMB },
+  { id: 'climb', name: 'The night', label: 'Hallstatt · April 27–28, 2025', items: CLIMB },
   { id: 'colophon', items: [slot('colophon')] },
 ];
 
@@ -227,7 +227,7 @@ const METEORA_TRIP = 'athens-meteora';
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 function cameraDate(p: Photo): string | null {
   const m = /^(\d{4})[:-](\d{2})[:-](\d{2})/.exec(p.time.camera_local ?? '');
-  return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]}` : null;
+  return m ? `${MONTHS[Number(m[2]) - 1]} ${Number(m[3])}, ${m[1]}` : null;
 }
 export function roomPhotos(): Photo[] {
   return content.photos.map((p) => {

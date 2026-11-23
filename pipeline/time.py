@@ -796,7 +796,7 @@ def apply_stated_dates(assets, trips, path=None, log=print):
         y, mo, d = int(m.group(1)), int(m.group(2)), m.group(3)
         if d:
             day = date(y, mo, int(d))
-            label = f"{day.day} {months[mo - 1]} {y}"
+            label = f"{months[mo - 1]} {day.day}, {y}"
         else:
             start = date.fromisoformat(trip.start)
             day = start if (start.year, start.month) == (y, mo) else date(y, mo, 1)

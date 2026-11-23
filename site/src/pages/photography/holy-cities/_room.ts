@@ -165,7 +165,7 @@ export const ROWS: readonly Part[] = [
       {
         anchor: 'palm-sunday',
         heading: 'Palm Sunday',
-        label: "13 APRIL 2025 · ST PETER'S SQUARE",
+        label: "APRIL 13, 2025 · ST. PETER'S SQUARE",
         rows: [
           ['cardinals'], // lead, full width
           // (the façade stood beside the folding palm until it became the opener: the four upright frames now make
@@ -178,7 +178,7 @@ export const ROWS: readonly Part[] = [
       {
         anchor: 'st-peters-dome',
         heading: 'The dome',
-        label: "14 APRIL 2025 · ST PETER'S",
+        label: "APRIL 14, 2025 · ST. PETER'S",
         rows: [
           ['domeFromBelow'], // lead, full width: the dome from below (Jack's finished file)
           ['insideDome', 'porticoCeiling'],
@@ -188,8 +188,8 @@ export const ROWS: readonly Part[] = [
       },
       {
         anchor: 'april-21',
-        heading: '21 April',
-        label: '21 APRIL 2025, THE DAY POPE FRANCIS DIED',
+        heading: 'April 21',
+        label: 'APRIL 21, 2025, THE DAY POPE FRANCIS DIED',
         rows: [
           ['queue'], // full width
           ['nunsLeft', 'nunsRight', 'bronzeDoor', 'altarRelief'], // the two nuns frames next to each other
@@ -201,7 +201,7 @@ export const ROWS: readonly Part[] = [
   {
     anchor: 'florence',
     heading: 'Florence',
-    label: '15 FEBRUARY 2025 · THE DUOMO',
+    label: 'FEBRUARY 15, 2025 · THE DUOMO',
     rows: [
       ['coupleInCage', 'domeFromAcross'], // coupleInCage: lead
       ['lantern', 'flank', 'duomoFacade'],
@@ -221,7 +221,7 @@ export const ROWS: readonly Part[] = [
   {
     anchor: 'jerusalem',
     heading: 'Jerusalem',
-    label: '7 TO 9 FEBRUARY 2025 · JERUSALEM',
+    label: 'FEBRUARY 7 TO 9, 2025 · JERUSALEM',
     rows: [],
     sections: [
       {

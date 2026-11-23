@@ -15,13 +15,13 @@ const local = buildMode(process.env.PUBLISH) === 'local';
 const m = record.mean;
 const mph = (m.wind10.ms * 2.23694).toFixed(0);
 const POINTS: Record<string, string> = {
-  N: 'north', NNE: 'north-north-east', NE: 'north-east', ENE: 'east-north-east',
-  E: 'east', ESE: 'east-south-east', SE: 'south-east', SSE: 'south-south-east',
-  S: 'south', SSW: 'south-south-west', SW: 'south-west', WSW: 'west-south-west',
-  W: 'west', WNW: 'west-north-west', NW: 'north-west', NNW: 'north-north-west',
+  N: 'north', NNE: 'north-northeast', NE: 'northeast', ENE: 'east-northeast',
+  E: 'east', ESE: 'east-southeast', SE: 'southeast', SSE: 'south-southeast',
+  S: 'south', SSW: 'south-southwest', SW: 'southwest', WSW: 'west-southwest',
+  W: 'west', WNW: 'west-northwest', NW: 'northwest', NNW: 'north-northwest',
 };
 const from = POINTS[m.wind10.from] ?? m.wind10.from;
-const LINE = `The haze behind these photographs is drawn. It drifts the way the modelled wind blew over the rocks that afternoon: from the ${from}, at ${mph} mph.`;
+const LINE = `The haze behind these photographs is drawn. It drifts the way the modeled wind blew over the rocks that afternoon: from the ${from}, at ${mph} mph.`;
 ---
 
 {
