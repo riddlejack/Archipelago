@@ -212,7 +212,7 @@ const highPlaces: AboutPanel = {
       what: 'The ground, every tree’s height and every roof’s shape, at 1 m and 2 m',
       from: 'BEV (Bundesamt für Eich- und Vermessungswesen), ALS DTM and ALS DSM Höhenraster 1 m, Stichtag 15.09.2025',
       licence: CC_BY,
-      href: 'https://data.bev.gv.at/download/ALS/',
+      href: 'https://data.bev.gv.at/geonetwork/srv/api/records/ec12896e-1ecd-47ad-8d48-44d236e383cc',
     },
     {
       what: 'The buildings’ footprints, the roads, the funicular and the ferries’ course',
@@ -488,7 +488,7 @@ const wyoming: AboutPanel = {
       what: 'The river’s flow at my minute',
       from: 'USGS NWIS gauges: Snake River near Moran, Pacific Creek at Moran, Buffalo Fork above Lava Creek, Snake River at Moose',
       licence: 'Public domain',
-      href: 'https://waterservices.usgs.gov/nwis/',
+      href: 'https://waterservices.usgs.gov/docs/instantaneous-values/',
     },
     {
       what: 'The cloud base',
