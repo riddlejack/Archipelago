@@ -20,7 +20,7 @@
       "source": "open-meteo",
       "estimated": true,
       "exact_c": 9.08,
-      "detail": "modelled at the lakeshore at 07:02 CEST, not measured: hourly ECMWF IFS values of 8.9 and 13.5 °C around that minute, for a grid cell at 47.63° N 13.64° E adjusted to 530 m",
+      "detail": "modeled at the lakeshore at 07:02 CEST, not measured: hourly ECMWF IFS values of 8.9 and 13.5 °C around that minute, for a grid cell at 47.63° N 13.64° E adjusted to 530 m",
       "instant_utc": "2025-04-28T05:02:22Z",
       "point": {
         "lat": 47.56419,

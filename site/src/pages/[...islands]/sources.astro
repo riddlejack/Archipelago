@@ -2,15 +2,19 @@
 // The islands' colophon (round nine, October 16, 2026; docs/photography-run/TODO-2026-10-15.md 5b): every third-party
 // source the six islands use, grouped by island, each in its licence's credit form with its link, then what the
 // islands share (the ground textures, the sky, the touches, the engine). The data is islands/page/colophon.ts, written
-// from site/src/islands/SOURCES.md. A plain page in the islands page's void, ink and faces: no box, nothing over an
-// island. Its address follows the islands page's (words.ts ISLANDS_HREF, SOURCES_HREF): /lab/islands/sources/ now,
-// /photography/sources/ when the islands page moves at release, with no change here. At the top left the wordmark
-// (components/Wordmark.astro), his name to / and Photography to the islands page; the islands in their order
-// (words.ts ORDER), then what they share.
-import SiteHead from '../../components/SiteHead.astro';
-import Wordmark from '../../components/Wordmark.astro';
+// from site/src/islands/SOURCES.md. Its address follows the islands page's (words.ts ISLANDS_HREF, SOURCES_HREF):
+// /lab/islands/sources/ in a local build, /photography/sources/ in a publish build, with no change here.
+//
+// On the main site's frame since the launch walk (November 22, 2026): it had been a plain page in the islands page's
+// void, ink and system faces, with only the wordmark and Photography at its head and one 46 rem column at the left of
+// the window. Now components/kit/Page.astro lays it (the band with Photography, Projects and About, the footer, the
+// kit's paper, faces and greys, Photography marked as where the visitor is), the head in the kit's Hero, and the
+// credits in two columns at the film's width (--w-video) on a computer, one on a phone, each island's list kept whole
+// in its column. The words are as they were: Jack's (2026-10-19, the wording page) and the page's own small words below.
+import Page from '../../components/kit/Page.astro';
+import Hero from '../../components/kit/Hero.astro';
 import { COLOPHON, type Credit } from '../../islands/page/colophon';
-import { ISLANDS_HREF, ORDER, OWNER, SOURCES_LEAD, SOURCES_TITLE, STANDING, WHERE } from '../../islands/page/words';
+import { ISLANDS_HREF, ORDER, OWNER, SOURCES_LEAD, SOURCES_TITLE, STANDING } from '../../islands/page/words';
 
 export function getStaticPaths() {
   return [{ params: { islands: ISLANDS_HREF.replace(/^\/|\/$/g, '') } }];
@@ -22,57 +26,44 @@ const islands = ORDER.map((id) => COLOPHON.find((g) => g.id === id)).filter((g):
 const shared = COLOPHON.filter((g) => !ISLAND_GROUPS.has(g.id));
 const ends = (s: string) => (/[.!?)]$/.test(s.trim()) ? s.trim() : `${s.trim()}.`);
 // Jack's words (2026-10-19, the wording page); first drafts: the page's own small words (the shared part's heading, the methods' heading, "Licence:", the way back)
-const WORDS = { shared: 'Shared by the islands', refs: 'Written from', licence: 'Licence:', back: 'Back to the islands' };
+const WORDS = { shared: 'Shared by the islands', refs: 'Written from', licence: 'License:', back: 'Back to the islands' };
 const groups = [
   { head: null as string | null, list: islands },
   { head: WORDS.shared, list: shared },
 ];
 ---
 
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <SiteHead />
-    <meta name="color-scheme" content="dark" />
-    <meta name="theme-color" content="#090b0e" />
-    <title>{title}</title>
-  </head>
-  <body>
-    <main>
-      <p class="ident"><Wordmark where={{ text: WHERE, href: ISLANDS_HREF }} /></p>
-      <h1>{SOURCES_TITLE}</h1>
-      <p class="lead">{SOURCES_LEAD}</p>
-      <p class="standing">{STANDING}</p>
-      {
-        groups.map((g) => (
-          <>
-            {g.head && <h2 class="part">{g.head}</h2>}
+<Page title={title} description={SOURCES_LEAD} current="photography">
+  <article class="src">
+    <Hero title={SOURCES_TITLE} line={SOURCES_LEAD} width="video" />
+    <p class="src__standing">{STANDING}</p>
+    {
+      groups.map((g) => (
+        <div class="src__part">
+          {g.head && <h2 class="src__head">{g.head}</h2>}
+          <div class="src__cols">
             {g.list.map((grp) => (
-              <section id={grp.id}>
+              <section id={grp.id} class="src__group">
                 <h3>{grp.title}</h3>
                 {grp.credits.length > 0 && (
-                  <ul class="credits">
-                    {grp.credits.map((p: Credit) => {
-                      return (
-                        <li>
-                          <span class="work">{p.workUrl ? <a href={p.workUrl}>{p.work}</a> : p.work}</span>
-                          {`, ${ends(p.by)} `}
-                          {p.notice && <span class="notice">{`${ends(p.notice)} `}</span>}
-                          <span class="licence">
-                            {WORDS.licence} {p.licenceUrl ? <a href={p.licenceUrl}>{p.licence}</a> : p.licence}.
-                          </span>
-                          {p.changes && <span class="changes">{` ${ends(p.changes)}`}</span>}
-                        </li>
-                      );
-                    })}
+                  <ul class="src__credits">
+                    {grp.credits.map((p: Credit) => (
+                      <li>
+                        <span class="src__work">{p.workUrl ? <a href={p.workUrl}>{p.work}</a> : p.work}</span>
+                        {`, ${ends(p.by)} `}
+                        {p.notice && <span class="src__notice">{`${ends(p.notice)} `}</span>}
+                        <span class="src__licence">
+                          {WORDS.licence} {p.licenceUrl ? <a href={p.licenceUrl}>{p.licence}</a> : p.licence}.
+                        </span>
+                        {p.changes && <span class="src__changes">{` ${ends(p.changes)}`}</span>}
+                      </li>
+                    ))}
                   </ul>
                 )}
                 {grp.refs && grp.refs.length > 0 && (
                   <>
-                    <p class="refs-head">{WORDS.refs}</p>
-                    <ul class="refs">
+                    <p class="src__refs-head">{WORDS.refs}</p>
+                    <ul class="src__refs">
                       {grp.refs.map((r) => (
                         <li>{r}</li>
                       ))}
@@ -81,111 +72,87 @@ const groups = [
                 )}
               </section>
             ))}
-          </>
-        ))
-      }
-      <p class="back"><a href={ISLANDS_HREF}>{WORDS.back}</a></p>
-    </main>
-  </body>
-</html>
+          </div>
+        </div>
+      ))
+    }
+    <p class="src__back"><a href={ISLANDS_HREF}>{WORDS.back}</a></p>
+  </article>
+</Page>
 
 <style>
-  :root {
-    --void: #090b0e;
-    --ink: #ebe7e0;
-    --ink-muted: #a8a39a;
-    --rule: color-mix(in oklab, var(--ink) 16%, transparent);
-    --serif: ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
-    --sans: ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+  .src {
+    display: block;
+    max-width: var(--w-video);
+    margin: 0 auto;
+    padding-bottom: var(--s-9);
   }
-  html,
-  body {
+  .src :global(.kit-hero) {
+    margin-bottom: var(--s-4);
+  }
+  .src__standing {
     margin: 0;
-    background: var(--void);
-    color: var(--ink-muted);
-    font: 400 14px/1.6 var(--sans);
+    font: var(--weight) var(--t-label) / var(--lh-label) var(--font-mono);
+    color: var(--ink-2);
   }
-  main {
-    box-sizing: border-box;
-    max-width: 46rem;
-    padding: clamp(24px, 4vw, 56px) clamp(16px, 4vw, 56px) 72px;
+  .src__part {
+    margin-top: var(--s-8);
   }
-  p,
-  ul {
-    margin: 0;
-  }
-  a {
-    color: var(--ink);
-    text-decoration: underline;
-    text-decoration-thickness: 1px;
-    text-underline-offset: 3px;
-    text-decoration-color: color-mix(in oklab, currentColor 40%, transparent);
-    overflow-wrap: anywhere;
-  }
-  a:hover,
-  a:focus-visible {
-    text-decoration-color: currentColor;
-  }
-  a:focus-visible {
-    outline: 1px solid var(--ink);
-    outline-offset: 3px;
-  }
-  h1 {
-    margin: 40px 0 10px;
-    color: var(--ink);
-    font: 400 clamp(30px, 2.6vw, 44px) / 1.1 var(--serif);
-  }
-  .lead {
-    color: var(--ink);
-    font: 400 16px/1.5 var(--serif);
-    max-width: 36rem;
-  }
-  .standing {
-    margin-top: 10px;
-    font-size: 13px;
-  }
-  h2.part {
-    margin: 56px 0 0;
-    padding-top: 16px;
-    border-top: 1px solid var(--rule);
-    color: var(--ink-muted);
-    font: 400 12px/1.4 var(--sans);
-    letter-spacing: 0.06em;
+  .src__head {
+    margin: 0 0 var(--s-6);
+    padding-top: var(--s-4);
+    border-top: var(--hair) solid var(--rule);
+    font: var(--weight) var(--t-label) / var(--lh-label) var(--font-label-caps);
+    letter-spacing: var(--track-label);
     text-transform: uppercase;
+    color: var(--ink-2);
   }
-  section {
-    margin-top: 36px;
+  /* two columns on a computer, each island's list whole in its column; one on a phone */
+  .src__cols {
+    columns: 2 400px;
+    column-gap: var(--s-8);
+  }
+  .src__group {
+    break-inside: avoid;
+    padding-bottom: var(--s-7);
   }
   h3 {
-    margin: 0 0 10px;
+    margin: 0 0 var(--s-3);
+    font: var(--weight-display) var(--t-h3) / var(--lh-h3) var(--font-display);
+    letter-spacing: var(--track-h);
     color: var(--ink);
-    font: 400 21px/1.25 var(--serif);
   }
-  .credits,
-  .refs {
+  ul {
+    margin: 0;
     padding: 0;
     list-style: none;
     display: grid;
-    gap: 10px;
   }
-  .credits li,
-  .refs li {
-    padding-left: 14px;
-    text-indent: -14px;
+  .src__credits {
+    gap: var(--s-3);
+    font: var(--weight) var(--t-small) / var(--lh-small) var(--font-text);
+    color: var(--ink-2);
   }
-  .work {
+  .src__work {
     color: var(--ink);
   }
-  .refs-head {
-    margin: 16px 0 6px;
-    font-size: 12px;
-    letter-spacing: 0.02em;
+  .src a {
+    overflow-wrap: anywhere;
   }
-  .refs {
-    gap: 6px;
-    font-size: 13px;
+  .src__refs-head {
+    margin: var(--s-5) 0 var(--s-2);
+    font: var(--weight) var(--t-caption) / var(--lh-caption) var(--font-label-caps);
+    letter-spacing: var(--track-label);
+    text-transform: uppercase;
+    color: var(--ink-2);
   }
-  .back {
-    margin-top: 56px;
+  .src__refs {
+    gap: var(--s-2);
+    font: var(--weight) var(--t-label) / var(--lh-label) var(--font-text);
+    color: var(--ink-2);
+  }
+  .src__back {
+    margin: var(--s-6) 0 0;
+    font: var(--weight) var(--t-small) / var(--lh-small) var(--font-text);
   }
 </style>

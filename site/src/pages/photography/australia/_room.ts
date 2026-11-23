@@ -193,7 +193,7 @@ export function australiaRoom(): RoomConfig {
       { id: 'opener', ground: 'light', items: [{ kind: 'photo', id: PHOTO.apostles }] },
       {
         id: 'library',
-        label: '16 March 2026 · Melbourne',
+        label: 'March 16, 2026 · Melbourne',
         ground: 'dark',
         // The way in (_library-entry.ts): the light falls from the sand to the reading room's black over 70vh.
         gap: { vh: 70, slot: 'library-entry' },
@@ -214,7 +214,7 @@ export function australiaRoom(): RoomConfig {
       },
       {
         id: 'coast',
-        label: '17 March 2026 · Great Ocean Road',
+        label: 'March 17, 2026 · Great Ocean Road',
         ground: 'light',
         gap: { vh: SLOTS.water.gapVh, slot: SLOTS.water.name },
         items: [
@@ -225,7 +225,7 @@ export function australiaRoom(): RoomConfig {
       },
       {
         id: 'mountains',
-        label: '19 March 2026 · Blue Mountains',
+        label: 'March 19, 2026 · Blue Mountains',
         ground: 'dark',
         gap: { vh: SLOTS.fog.gapVh, slot: SLOTS.fog.name },
         items: [

@@ -20,7 +20,7 @@
       "source": "open-meteo",
       "estimated": true,
       "exact_c": 7.63,
-      "detail": "modelled at the top station at 00:42 CEST, not measured: hourly ECMWF IFS values of 8.2 and 7.4 °C around that minute, for a grid cell at 47.63° N 13.64° E adjusted to 845 m",
+      "detail": "modeled at the top station at 00:42 CEST, not measured: hourly ECMWF IFS values of 8.2 and 7.4 °C around that minute, for a grid cell at 47.63° N 13.64° E adjusted to 845 m",
       "instant_utc": "2025-04-27T22:42:33Z",
       "point": {
         "lat": 47.56033,

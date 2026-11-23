@@ -20,7 +20,7 @@
       "source": "open-meteo",
       "estimated": true,
       "exact_c": -3.12,
-      "detail": "modelled at the fishing hole on Torneträsk at 10:28 CET, not measured: hourly ECMWF IFS values of -3.4 and -2.8 °C around that minute, for a grid cell at 68.37° N 18.75° E adjusted to 341 m",
+      "detail": "modeled at the fishing hole on Torneträsk at 10:28 CET, not measured: hourly ECMWF IFS values of -3.4 and -2.8 °C around that minute, for a grid cell at 68.37° N 18.75° E adjusted to 341 m",
       "instant_utc": "2025-03-21T09:28:01Z",
       "point": {
         "lat": 68.36116,
@@ -51,7 +51,7 @@
       "estimated": true,
       "speed_ms": 1.63,
       "direction_deg": 263.5,
-      "detail": "modelled 10 m wind at the fishing hole on Torneträsk at 10:28 CET, not measured: hourly values of 1.91 and 1.31 m/s from 264° and 263°, for a grid cell at 68.37° N 18.75° E",
+      "detail": "modeled 10 m wind at the fishing hole on Torneträsk at 10:28 CET, not measured: hourly values of 1.91 and 1.31 m/s from 264° and 263°, for a grid cell at 68.37° N 18.75° E",
       "instant_utc": "2025-03-21T09:28:01Z",
       "point": {
         "lat": 68.36116,

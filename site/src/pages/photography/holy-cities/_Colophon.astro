@@ -18,7 +18,7 @@ interface Props {
 const { photos } = Astro.props;
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-/** The days a set of photographs was taken on, as runs: "7–9 February 2025", "13–14 and 21 April 2025", "3 February and 31 March 2025". */
+/** The days a set of photographs was taken on, as runs: "February 7–9, 2025", "April 13–14 and 21, 2025", "February 3 and March 31, 2025". */
 function days(list: Photo[]): string {
   const ds = [...new Set(list.map((p) => p.time.corrected_local.slice(0, 10)))].sort();
   const runs: string[][] = [];
@@ -34,11 +34,11 @@ function days(list: Photo[]): string {
   const parts = runs.map((r) => {
     const a = r[0];
     const b = r.at(-1)!;
-    const span = a === b ? dd(a) : ym(a) === ym(b) ? `${dd(a)}–${dd(b)}` : `${dd(a)} ${month(a)} – ${dd(b)}`;
-    return sameMonth ? span : `${span} ${month(b)}`;
+    const span = a === b ? dd(a) : ym(a) === ym(b) ? `${dd(a)}–${dd(b)}` : `${month(a)} ${dd(a)} – ${month(b)} ${dd(b)}`;
+    return sameMonth || ym(a) !== ym(b) ? span : `${month(a)} ${span}`;
   });
   const joined = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0];
-  return ds.length === 1 ? formatDate(ds[0]) : `${joined}${sameMonth ? ` ${month(ds[0])}` : ''} ${ds[0].slice(0, 4)}`;
+  return ds.length === 1 ? formatDate(ds[0]) : `${sameMonth ? `${month(ds[0])} ` : ''}${joined}, ${ds[0].slice(0, 4)}`;
 }
 const of = (...trips: string[]) => photos.filter((p) => trips.includes(p.trip));
 const when: [string, Photo[]][] = [
@@ -81,7 +81,7 @@ const GALLERY = 'https://commons.wikimedia.org/wiki/File:Santa_maria_del_fiore,_
       <dt>Where</dt>
       <dd>
         <span class="colophon__line">Jerusalem: the Church of the Holy Sepulchre, the Western Wall and the Old City.</span>
-        <span class="colophon__line">Rome and the Vatican: St Peter's Square, St Peter's Basilica and its dome, the Vatican Gardens and the Vatican.</span>
+        <span class="colophon__line">Rome and the Vatican: St. Peter's Square, St. Peter's Basilica and its dome, the Vatican Gardens and the Vatican.</span>
         <span class="colophon__line">Florence: the Duomo, from its bell tower and from the street, and the city.</span>
         <span class="colophon__line">Vienna: the Belvedere and the Stephansdom.</span>
         <span class="colophon__line">Elsewhere: Palma cathedral; the Sagrada Família, Barcelona; the cathedral steps, Brussels; a church on a cliff, Georgia.</span>
@@ -125,7 +125,7 @@ const GALLERY = 'https://commons.wikimedia.org/wiki/File:Santa_maria_del_fiore,_
           <a href="https://www.vatican.va/content/vatican/en/ra/colonnato-statue-santi.html">the Vatican</a>.
         </span>
         <span class="colophon__line">
-          Palm Sunday's wind and cloud, modelled: ERA5 through the <a href="https://open-meteo.com/en/docs/historical-weather-api">Open-Meteo</a>{' '}
+          Palm Sunday's wind and cloud, modeled: ERA5 through the <a href="https://open-meteo.com/en/docs/historical-weather-api">Open-Meteo</a>{' '}
           archive, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>; contains modified Copernicus Climate
           Change Service information.
         </span>
@@ -146,14 +146,14 @@ const GALLERY = 'https://commons.wikimedia.org/wiki/File:Santa_maria_del_fiore,_
       <dt>The sound</dt>
       <dd>
         <span class="colophon__line">
-          Palm Sunday's procession and crowd: Vatican Media's broadcast of 13 April 2025. Everything else is a published
+          Palm Sunday's procession and crowd: Vatican Media's broadcast of April 13, 2025. Everything else is a published
           recording made by someone else, looped and kept quiet; I recorded none of it on my visits.
         </span>
         <span class="colophon__line">
           Under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>: the palms' wind and gusts by{' '}
-          <a href="https://freesound.org/s/51035/">dobroide</a>; inside St Peter's by{' '}
+          <a href="https://freesound.org/s/51035/">dobroide</a>; inside St. Peter's by{' '}
           <a href="https://freesound.org/s/646649/">Thel200ster</a>; outside it by{' '}
-          <a href="https://freesound.org/s/28430/">tim.kahn</a>; St Peter's bells by{' '}
+          <a href="https://freesound.org/s/28430/">tim.kahn</a>; St. Peter's bells by{' '}
           <a href="https://freesound.org/s/197458/">everythingsounds</a>; the Duomo's{' '}
           <a href="https://freesound.org/s/734014/">bell</a> and <a href="https://freesound.org/s/733254/">piazza</a> by
           kevp888; the
@@ -162,7 +162,7 @@ const GALLERY = 'https://commons.wikimedia.org/wiki/File:Santa_maria_del_fiore,_
         </span>
         <span class="colophon__line">
           CC0: the fronds under the pointer (GigiPiet), the gull (genghisattenborough), the Sepulchre's quiet (TRP,
-          recorded in St Patrick's Cathedral, New York: Freesound's one CC0 or CC BY recording from inside the Sepulchre is
+          recorded in St. Patrick's Cathedral, New York: Freesound's one CC0 or CC BY recording from inside the Sepulchre is
           of monks chanting), the market (nikitralala), the matches (JarredGibb), the flame (roisin.gleeson) and the
           shutter (organicmanpl).
         </span>

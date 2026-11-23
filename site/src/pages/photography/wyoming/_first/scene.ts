@@ -57,12 +57,12 @@ const SLOT_FIRST = 3;
 /** What the rail's instrument says it is showing while a replay feeds it, and at the hours that are no photograph's.
  *  Drafts by the Wyoming thread (the instrument's own example is the sundown's). */
 const REPLAY_LABEL: Record<LapseName, string> = {
-  firstlight: 'Replaying first light, 9 August',
-  afternoon: 'Replaying the day turning, 11 August',
-  stretch: 'Replaying the afternoon, 11 August',
-  sundown: 'Replaying sundown, 10 August',
+  firstlight: 'Replaying first light, August 9',
+  afternoon: 'Replaying the day turning, August 11',
+  stretch: 'Replaying the afternoon, August 11',
+  sundown: 'Replaying sundown, August 10',
 };
-const HOUR_LABEL: Record<string, string> = { evening: 'Before sundown, 10 August', dusk: 'After sundown, 10 August', colophon: 'After sundown, 10 August' };
+const HOUR_LABEL: Record<string, string> = { evening: 'Before sundown, August 10', dusk: 'After sundown, August 10', colophon: 'After sundown, August 10' };
 
 interface SceneData {
   photos: Record<string, { ms: number; part: string }>;

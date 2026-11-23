@@ -20,7 +20,7 @@
       "source": "open-meteo",
       "estimated": true,
       "exact_c": -6.1,
-      "detail": "modelled at the night-one site east of the village at 20:35 CET, not measured: hourly ECMWF IFS values of -6.1 and -6.1 °C around that minute, for a grid cell at 68.37° N 19.04° E adjusted to 388 m",
+      "detail": "modeled at the night-one site east of the village at 20:35 CET, not measured: hourly ECMWF IFS values of -6.1 and -6.1 °C around that minute, for a grid cell at 68.37° N 19.04° E adjusted to 388 m",
       "instant_utc": "2025-03-20T19:35:05Z",
       "point": {
         "lat": 68.34744,

@@ -173,7 +173,7 @@ export function mountGull(slot: HTMLElement, o: { periodS: number; forceStill: b
 
   const hint = document.createElement('p');
   hint.className = 'au-gull__hint';
-  hint.textContent = 'gone \u2014 toss him some seed';
+  hint.textContent = 'gone: toss him some seed';
   hint.setAttribute('aria-live', 'polite');
   at.appendChild(hint);
 

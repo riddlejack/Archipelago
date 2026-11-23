@@ -29,7 +29,7 @@ import RoomEnd from '../../../components/room/RoomEnd.astro';
     <div>
       <dt>Where</dt>
       <dd>
-        The desert south-east of Zagora and the road over the High Atlas in Morocco; Barcelona; Mallorca; Monterosso and
+        The desert southeast of Zagora and the road over the High Atlas in Morocco; Barcelona; Mallorca; Monterosso and
         the Cinque Terre coast. The camera carries no GPS, so its photographs are placed to the area only; the camp
         ({CAMP.lat.toFixed(2)}° N, {Math.abs(CAMP.lon).toFixed(2)}° W) and Jack's spot on Cap de Formentor are from his phone's GPS.
       </dd>
@@ -37,7 +37,7 @@ import RoomEnd from '../../../components/room/RoomEnd.astro';
     <div>
       <dt>When</dt>
       <dd>
-        2 to 11 April 2025, and Barcelona on 8 and 9 March 2025. The camera's clock was an hour ahead of Moroccan time,
+        April 2 to 11, 2025, and Barcelona on March 8 and 9, 2025. The camera's clock was an hour ahead of Moroccan time,
         which phone photographs of the same moments show; it is read as UTC+1 for the whole trip, so the camera's times
         are corrected but not confirmed by a second clock. Phone photographs show their own time.
       </dd>
@@ -55,16 +55,16 @@ import RoomEnd from '../../../components/room/RoomEnd.astro';
       <dd>
         The air at the lighthouse: the <a href="https://open-meteo.com/en/docs/historical-weather-api">Open-Meteo</a>{' '}
         historical weather API (ERA5 reanalysis) for the model hour nearest the frames, {FORMENTOR_HOUR.utc.slice(11, 16)} UTC on
-        6 April 2025. Modelled, not measured. {FORMENTOR_HOUR.licence}.
+        April 6, 2025. Modeled, not measured. {FORMENTOR_HOUR.licence}.
       </dd>
     </div>
     <div>
       <dt>The sea</dt>
       <dd>
-        Drawn in code, from straight above; its waves answer the pointer. Off Mallorca it moves on the wind at Cap de Formentor on 6 April 2025,
+        Drawn in code, from straight above; its waves answer the pointer. Off Mallorca it moves on the wind at Cap de Formentor on April 6, 2025,
         10 am to 10 pm, replayed: the <a href="https://open-meteo.com/en/docs/historical-weather-api">Open-Meteo</a>{' '}
-        archive (ECMWF IFS analysis). Modelled, not measured. Off Cinque Terre it is lit by where the sun stood at
-        Monterosso on 11 April 2025 (computed; sunset {SUN_FACTS.sunsetLocal}, bearing {Math.round(SUN_FACTS.sunsetAzimuth)}°).
+        archive (ECMWF IFS analysis). Modeled, not measured. Off Cinque Terre it is lit by where the sun stood at
+        Monterosso on April 11, 2025 (computed; sunset {SUN_FACTS.sunsetLocal}, bearing {Math.round(SUN_FACTS.sunsetAzimuth)}°).
       </dd>
     </div>
     <div>
@@ -79,14 +79,14 @@ import RoomEnd from '../../../components/room/RoomEnd.astro';
     <div>
       <dt>Sky</dt>
       <dd>
-        The night sky over the camp on the night of {CAMP.night}: stars from the HYG catalogue. {starSources.attribution[0]}.
+        The night sky over the camp on the night of {CAMP.night}: stars from the HYG catalog. {starSources.attribution[0]}.
       </dd>
     </div>
     <div>
       <dt>The worm</dt>
       <dd>
         Inspired by Dune: Part Two (Denis Villeneuve, 2024). The dunes are my photograph, with the sand blowing on the
-        wind modelled for that afternoon; the worm is play, not a record. The figure is me, trying the worm walk.
+        wind modeled for that afternoon; the worm is play, not a record. The figure is me, trying the worm walk.
       </dd>
     </div>
   </dl>

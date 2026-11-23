@@ -282,8 +282,9 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
   /** the recorded descent playing at the door, and which door was taken (for the checks) */
   let descentEl: HTMLVideoElement | null = null;
   let doorWas: Door | null = null;
-  /** no recorded descent where the visitor asks for less motion or to save data */
-  const stillDoor = (): boolean => reduced.matches || saveData || colourDoor || photoDoor;
+  /** no recorded descent where the visitor asks for less motion or to save data, or the address asks for the still
+   *  (?fallback=still: it fetched the phone's tall-descent.mp4 for a door it had no film for; launch walk, Nov 22) */
+  const stillDoor = (): boolean => reduced.matches || saveData || forcedKind === 'still' || colourDoor || photoDoor;
 
   const reasonFor = (id: IslandId): Reason | null => {
     if (failed.has(id)) return 'failed';

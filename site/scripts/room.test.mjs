@@ -59,10 +59,10 @@ const hallstatt = () => displayable(content.photos).filter((p) => HALLSTATT.trip
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const HHMM = /\b\d{2}:\d{2}\b/;
 const CAMERA_CLOCK = 'camera clock, unconfirmed';
-/** "24 February 2025" from the YYYY-MM-DD (or YYYY:MM:DD) at the start of a time string. */
+/** "February 24, 2025" from the YYYY-MM-DD (or YYYY:MM:DD) at the start of a time string. */
 const longDate = (s) => {
   const [y, m, d] = s.slice(0, 10).split(/[-:]/).map(Number);
-  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 };
 /** The capture time the record says may be shown as corrected (a correction source, and not the trip's start). */
 const corrected = (t) => t.correction_source !== 'none' && t.basis !== 'trip-start';
@@ -74,7 +74,7 @@ const cameraWrote = (t) => t.camera_clock === 'ok' && t.basis !== 'trip-start' &
 test('the Hallstatt room has both visits, in config order, from the real content set', () => {
   const sets = roomSets(HALLSTATT, displayable(content.photos), content.trips);
   assert.deepEqual(sets.map((s) => s.trip.id), ['hallstatt-feb', 'hallstatt-apr']);
-  assert.deepEqual(sets.map((s) => s.label), ['24–25 February 2025', '27–28 April 2025']);
+  assert.deepEqual(sets.map((s) => s.label), ['February 24–25, 2025', 'April 27–28, 2025']);
   assert.deepEqual(sets.map((s) => s.short), ['February 2025', 'April 2025']);
   for (const s of sets) {
     assert.ok(s.photos.length >= 1);
@@ -100,10 +100,10 @@ test('the two-visits pair takes one photo per visit and refuses a pair with a mi
 });
 
 test('visit dates come from the trip table', () => {
-  assert.equal(visitDates({ start: '2025-02-24', end: '2025-02-25' }), '24–25 February 2025');
-  assert.equal(visitDates({ start: '2025-03-30', end: '2025-04-02' }), '30 March – 2 April 2025');
-  assert.equal(visitDates({ start: '2024-12-30', end: '2025-01-02' }), '30 December 2024 – 2 January 2025');
-  assert.equal(visitDates({ start: '2025-04-05', end: '2025-04-05' }), '5 April 2025');
+  assert.equal(visitDates({ start: '2025-02-24', end: '2025-02-25' }), 'February 24–25, 2025');
+  assert.equal(visitDates({ start: '2025-03-30', end: '2025-04-02' }), 'March 30 – April 2, 2025');
+  assert.equal(visitDates({ start: '2024-12-30', end: '2025-01-02' }), 'December 30, 2024 – January 2, 2025');
+  assert.equal(visitDates({ start: '2025-04-05', end: '2025-04-05' }), 'April 5, 2025');
 });
 
 // --- signature and exposure ----------------------------------------------------------------
@@ -139,9 +139,9 @@ test('signature on the real photos: coordinates at their precision; a clock time
   }
   assert.deepEqual([...cases].sort(), ['camera clock', 'corrected', 'no clock'], 'the real Hallstatt set has all three, so no branch is vacuous');
   const sig = (id) => signatureText(signature(photo(id), trip(photo(id).trip)));
-  assert.equal(sig('hallstatt-feb-20250224-001'), 'Hallstatt · 47.56° N, 13.64° E (area only) · 24 February 2025 · 17:16 (camera clock, unconfirmed)');
-  assert.equal(sig('hallstatt-apr-20250427-001'), 'Hallstatt · 47.5603° N, 13.6430° E · 28 April 2025 · 00:42');
-  assert.equal(sig('hallstatt-apr-20250427-002'), 'Hallstatt · 47.5559° N, 13.6456° E · 27–28 April 2025');
+  assert.equal(sig('hallstatt-feb-20250224-001'), 'Hallstatt · 47.56° N, 13.64° E (area only) · February 24, 2025 · 17:16 (camera clock, unconfirmed)');
+  assert.equal(sig('hallstatt-apr-20250427-001'), 'Hallstatt · 47.5603° N, 13.6430° E · April 28, 2025 · 00:42');
+  assert.equal(sig('hallstatt-apr-20250427-002'), 'Hallstatt · 47.5559° N, 13.6456° E · April 27–28, 2025');
 });
 
 test('a clock time appears only with a correction source (constructed copies of a real record)', () => {
@@ -150,14 +150,14 @@ test('a clock time appears only with a correction source (constructed copies of 
   const gps = clone(base);
   gps.time.correction_source = 'gps-exif';
   assert.equal(signature(gps, t).time, '17:16');
-  assert.equal(signature(gps, t).date, '24 February 2025');
+  assert.equal(signature(gps, t).date, 'February 24, 2025');
   const anchored = clone(base);
   anchored.time.correction_source = 'iphone-anchor';
   assert.equal(timeLabel(anchored.time), '≈ 17:16');
   const tripStart = clone(gps);
   tripStart.time.basis = 'trip-start';
   assert.equal(timeLabel(tripStart.time), null);
-  assert.equal(signature(tripStart, t).date, '24–25 February 2025');
+  assert.equal(signature(tripStart, t).date, 'February 24–25, 2025');
 });
 
 // The camera's own clock, marked (1f2406a7); April corrected (0f19eb31); "time unverified" only with no usable clock.
@@ -458,7 +458,7 @@ describe('rendered through Astro', () => {
     const html = await container.renderToString(Room, { props: { room: HALLSTATT, photos: [feb] } });
     const sig = /data-signature[^>]*>([\s\S]*?)<\/p>/.exec(html)[1].replace(/<[^>]+>/g, '');
     assert.match(sig, /17:16/);
-    assert.match(sig, /24 February 2025/);
+    assert.match(sig, /February 24, 2025/);
     assert.doesNotMatch(sig, /area only/);
   });
 });

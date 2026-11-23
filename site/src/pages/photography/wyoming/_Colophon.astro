@@ -53,7 +53,7 @@ const RANGE: [string, Credit][] = [
   ['Peaks', cred('Wikidata')],
 ];
 const SKY: [string, Credit][] = [['The clouds\' base', cred('Iowa Environmental Mesonet')]];
-const WIND: [string, Credit][] = [['The wind that moves the sage, modelled', cred('Open-Meteo historical weather API')]];
+const WIND: [string, Credit][] = [['The wind that moves the sage, modeled', cred('Open-Meteo historical weather API')]];
 // the room's sound (sound/scenes/wyoming-room.ts, November 5, 2026): the island's five recordings, one of them CC BY
 const SOUND: [string, Credit][] = [
   ['The river', cred('Creek - Moderate Flow')],
@@ -128,8 +128,8 @@ const ASTRONOMY_ENGINE = 'https://github.com/cosinekitty/astronomy';
       <dt>River</dt>
       <dd>
         <span class="wy-colophon__line">
-          The water's surface is the lidar's. The bed under it is modelled, not measured: deep enough to carry the river's
-          flow at 16:08 MDT on 8 August 2025, {cfs} cfs, the sum of the gauges upstream; the water's speed follows from that depth.
+          The water's surface is the lidar's. The bed under it is modeled, not measured: deep enough to carry the river's
+          flow at 16:08 MDT on August 8, 2025, {cfs} cfs, the sum of the gauges upstream; the water's speed follows from that depth.
         </span>
         {RIVER.map(([what, c]) => (
           <span class="wy-colophon__line">
@@ -156,7 +156,7 @@ const ASTRONOMY_ENGINE = 'https://github.com/cosinekitty/astronomy';
     <div>
       <dt>Sky</dt>
       <dd>
-        <span class="wy-colophon__line">The clouds are modelled. The sun's place is computed; the sunset's colour over the foot of the ground is drawn.</span>
+        <span class="wy-colophon__line">The clouds are modeled. The sun's place is computed; the sunset's color over the foot of the ground is drawn.</span>
         {SKY.map(([what, c]) => (
           <span class="wy-colophon__line">
             {what}: {c.workUrl ? <a href={c.workUrl}>{c.work}</a> : c.work}, {c.by}, {c.licence}.
@@ -181,7 +181,7 @@ const ASTRONOMY_ENGINE = 'https://github.com/cosinekitty/astronomy';
           </span>
         ))}
         <span class="wy-colophon__line">
-          The rail's air temperature and wind, modelled: hourly at the ranch gate, {WEATHER_SPAN.from} to {WEATHER_SPAN.to},{' '}
+          The rail's air temperature and wind, modeled: hourly at the ranch gate, {WEATHER_SPAN.from} to {WEATHER_SPAN.to},{' '}
           <a href={WEATHER.docs}>{WEATHER.sourceName}</a>, Open-Meteo.com, <a href={WEATHER.licenceUrl}>CC BY 4.0</a>. Contains
           modified Copernicus Climate Change Service information.
         </span>

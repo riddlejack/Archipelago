@@ -319,19 +319,19 @@ function ymd(s: string): [number, number, number] {
   return [Number(m[1]), Number(m[2]), Number(m[3])];
 }
 
-/** "24 February 2025" */
+/** "February 24, 2025" */
 export function formatDate(s: string): string {
   const [y, m, d] = ymd(s);
-  return `${d} ${MONTHS[m - 1]} ${y}`;
+  return `${MONTHS[m - 1]} ${d}, ${y}`;
 }
 
-/** A trip's dates: "24–25 February 2025", "30 March – 2 April 2025", or one day. */
+/** A trip's dates: "February 24–25, 2025", "March 30 – April 2, 2025", or one day. */
 export function visitDates(trip: Pick<Trip, 'start' | 'end'>): string {
   const [y1, m1, d1] = ymd(trip.start);
   const [y2, m2, d2] = ymd(trip.end);
   if (y1 === y2 && m1 === m2 && d1 === d2) return formatDate(trip.start);
-  if (y1 === y2 && m1 === m2) return `${d1}–${d2} ${MONTHS[m1 - 1]} ${y1}`;
-  if (y1 === y2) return `${d1} ${MONTHS[m1 - 1]} – ${d2} ${MONTHS[m2 - 1]} ${y1}`;
+  if (y1 === y2 && m1 === m2) return `${MONTHS[m1 - 1]} ${d1}–${d2}, ${y1}`;
+  if (y1 === y2) return `${MONTHS[m1 - 1]} ${d1} – ${MONTHS[m2 - 1]} ${d2}, ${y1}`;
   return `${formatDate(trip.start)} – ${formatDate(trip.end)}`;
 }
 

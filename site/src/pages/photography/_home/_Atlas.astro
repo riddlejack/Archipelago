@@ -207,12 +207,12 @@ const pct = (v: number) => `${r2(v * 100)}%`;
 const monthMarks = (() => {
   const day = (iso: string) => Number(iso.slice(8));
   const month = (iso: string) => MONTHS[Number(iso.slice(5, 7)) - 1];
-  const out: { text: string; short: string; at: number; end?: boolean; tight?: boolean }[] = [{ text: `${day(START)} ${month(START)}`, short: `${day(START)} ${month(START).slice(0, 3)}`, at: 0 }];
+  const out: { text: string; short: string; at: number; end?: boolean; tight?: boolean }[] = [{ text: `${month(START)} ${day(START)}`, short: `${month(START).slice(0, 3)} ${day(START)}`, at: 0 }];
   for (let d = 1; d < DAYS - 1; d++) {
     const date = new Date(utc(START) + d * 86_400_000);
     if (date.getUTCDate() === 1) out.push({ text: MONTHS[date.getUTCMonth()], short: MONTHS[date.getUTCMonth()].slice(0, 3), at: d / DAYS, tight: DAYS - d < 21 });
   }
-  out.push({ text: `${day(END)} ${month(END)}`, short: `${day(END)} ${month(END).slice(0, 3)}`, at: 1, end: true });
+  out.push({ text: `${month(END)} ${day(END)}`, short: `${month(END).slice(0, 3)} ${day(END)}`, at: 1, end: true });
   return out;
 })();
 
@@ -270,7 +270,7 @@ const oval: OvalRecord = {
   place: abisko.id,
 };
 const abiskoStay = abisko.visits[0];
-const ovalDates = `${Number(abiskoStay.start.slice(8))} to ${Number(abiskoStay.end.slice(8))} ${MONTHS[Number(abiskoStay.end.slice(5, 7)) - 1]} ${abiskoStay.end.slice(0, 4)}`;
+const ovalDates = `${MONTHS[Number(abiskoStay.end.slice(5, 7)) - 1]} ${Number(abiskoStay.start.slice(8))} to ${Number(abiskoStay.end.slice(8))}, ${abiskoStay.end.slice(0, 4)}`;
 const ovalNote = `The auroral oval on the nights I was in Abisko, ${ovalDates}: placed from the Kp index, approximate.`;
 
 // --- the postmarks: for a place no room holds, a ring with its name round it and its photograph's date in the middle,
@@ -282,7 +282,7 @@ const POSTMARK_SIZES = [
 function postmark(p: Place) {
   if (!SHOW_POSTMARKS || p.room !== null || !p.photo) return null;
   const local = p.photo.time.corrected_local;
-  const day = `${Number(local.slice(8, 10))} ${MONTHS[Number(local.slice(5, 7)) - 1].slice(0, 3)}`;
+  const day = `${MONTHS[Number(local.slice(5, 7)) - 1].slice(0, 3)} ${Number(local.slice(8, 10))}`;
   const year = local.slice(0, 4);
   let hash = 0;
   for (const ch of p.id) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
@@ -504,7 +504,7 @@ const viewY = `var(--vy, calc(-1 * (${css.top})))`;
       words && (
         <p class="atlas__say">
           <span>This map is drawn in JavaScript from open data and my own travel records: Natural Earth’s coastline, NOAA’s ETOPO 2022 elevation. Every line from Vienna is straight and to scale.</span>{' '}
-          <span class="atlas__do">Rest the pointer on a place. Click to go there.</span>
+          <span class="atlas__do">Hover over a place. Click to go there.</span>
         </p>
       )
     }
@@ -581,7 +581,7 @@ const viewY = `var(--vy, calc(-1 * (${css.top})))`;
   <div class="bar" data-bar>
     <p class="bar__head">
       <span class="bar__replay"><span class="bar__label">Replay</span><button type="button" class="bar__play" data-play>Pause</button></span>
-      {words && <span class="bar__note">Each day in the colours of the photographs I kept from it.</span>}
+      {words && <span class="bar__note">Each day in the colors of the photographs I kept from it.</span>}
     </p>
     <div class="bar__track" data-track role="slider" tabindex="0" aria-label={`A day of the semester, ${monthMarks[0].text} to ${monthMarks[monthMarks.length - 1].text} ${END.slice(0, 4)}`} aria-valuemin="1" aria-valuemax={DAYS} aria-valuenow={data.chains[opens].stays[0][0] + 1} aria-valuetext={`night ${data.chains[opens].stays[0][0] + 1} of ${numbers.nights}`}>
       <span class="bar__read" data-read><span data-read-text>night {data.chains[opens].stays[0][0] + 1} of {numbers.nights}</span></span>

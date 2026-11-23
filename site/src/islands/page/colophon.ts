@@ -80,13 +80,13 @@ export const COLOPHON: Group[] = [
       {
         work: 'Copernicus DEM GLO-30 Public (tiles N68 E018, N68 E019)',
         by: 'DLR e.V. and Airbus Defence and Space GmbH',
-        licence: 'Copernicus DEM licence',
+        licence: 'Copernicus DEM license',
         notice: COPERNICUS_DEM_NOTICE,
         changes:
           'The ground\'s tilt and shoreline at true scale, and the shore and the land\'s rise on the grown cuts; the skyline squeezed onto the fells cut\'s rim; drifts, the shore\'s ridge and the snow on the ice drawn over it.',
       },
       {
-        work: 'INTERMAGNET, Abisko observatory (ABK), one-minute X, 20 to 24 March 2025',
+        work: 'INTERMAGNET, Abisko observatory (ABK), one-minute X, March 20 to 24, 2025',
         by: 'INTERMAGNET',
         licence: 'INTERMAGNET data terms',
         changes: 'The aurora\'s brightness, restlessness and richness, minute by minute, from the room\'s record.',
@@ -96,7 +96,7 @@ export const COLOPHON: Group[] = [
         by: 'Open-Meteo.com',
         licence: 'CC BY 4.0',
         licenceUrl: CC_BY,
-        changes: 'The modelled wind for the record\'s hours sets the drifts\' direction, the spindrift and the sway.',
+        changes: 'The modeled wind for the record\'s hours sets the drifts\' direction, the spindrift and the sway.',
       },
       {
         work: 'HYG star database v4.4',
@@ -112,7 +112,7 @@ export const COLOPHON: Group[] = [
         licence: 'CC BY 4.0',
         licenceUrl: CC_BY,
         notice: 'This work is based on "Grey Wolf Rebuilt" by kenchoo, licensed under CC-BY-4.0.',
-        changes: 'The sled dogs\' base mesh: leaned to an Alaskan husky and given a new coat from Jack\'s dog photographs of 24 March 2025.',
+        changes: 'The sled dogs\' base mesh: leaned to an Alaskan husky and given a new coat from Jack\'s dog photographs of March 24, 2025.',
       },
       {
         work: 'Grey Wolf',
@@ -131,7 +131,7 @@ export const COLOPHON: Group[] = [
         notice:
           'This work is based on "Arctic Explorer Male Character" (https://sketchfab.com/3d-models/arctic-explorer-male-character-edea9d0701044ba3965dfb8cbdd20141) by chloerobyn (https://sketchfab.com/chloerobyn) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)',
         changes:
-          'The musher, and Jack\'s trousers, boots, mitts and face: rigged, posed on the sled and baked to vertex colours and normals; the man-hauling harness, the beard\'s cards and the cuffs\' fur cards left out.',
+          'The musher, and Jack\'s trousers, boots, mitts and face: rigged, posed on the sled and baked to vertex colors and normals; the man-hauling harness, the beard\'s cards and the cuffs\' fur cards left out.',
       },
       {
         work: 'men s black puffy jacket',
@@ -141,7 +141,7 @@ export const COLOPHON: Group[] = [
         licenceUrl: CC_BY,
         notice:
           'This work is based on "men s black puffy jacket" (https://sketchfab.com/3d-models/men-s-black-puffy-jacket-587515ac17ad49db9541ff7c0c06affb) by funlab117 (https://sketchfab.com/funlab117) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)',
-        changes: 'Jack\'s down jacket: fitted to the explorer\'s body, rigged and posed, recoloured as his expedition suit (royal blue over black).',
+        changes: 'Jack\'s down jacket: fit to the explorer\'s body, rigged and posed, recolored as his expedition suit (royal blue over black).',
       },
       osm('The birch islet and the shore\'s wood on the grown cuts, through the Overpass API.'),
       {
@@ -185,7 +185,7 @@ export const COLOPHON: Group[] = [
         licence: 'CC BY 4.0',
         licenceUrl: CC_BY,
         notice: 'MDT05 2015 CC-BY 4.0 scne.es',
-        changes: 'The ground of Cap de Formentor outside the 50 cm survey\'s window: whole metres, dequantised; the seabed is not in it and is drawn.',
+        changes: 'The ground of Cap de Formentor outside the 50 cm survey\'s window: whole meters, dequantized; the seabed is not in it and is drawn.',
       },
       {
         work: 'PNOA LiDAR third coverage, Modelo Digital del Terreno MDT50CM',
@@ -195,7 +195,7 @@ export const COLOPHON: Group[] = [
         licenceUrl: CC_BY,
         notice: 'MDT50cm-cob3 2022-2025 CC-BY 4.0 scne.es',
         changes:
-          'The cape\'s ground, its land and the slab\'s sea level (from the survey\'s own open-water returns), and every height of the lighthouse and its house; on the dune cut, the drawn hills\' fine relief read from a mountainside 2.4 km south-west of the cape and turned 90 degrees.',
+          'The cape\'s ground, its land and the slab\'s sea level (from the survey\'s own open-water returns), and every height of the lighthouse and its house; on the dune cut, the drawn hills\' fine relief read from a mountainside 2.4 km southwest of the cape and turned 90 degrees.',
       },
       {
         work: 'Goat',
@@ -205,7 +205,7 @@ export const COLOPHON: Group[] = [
         licenceUrl: CC_BY,
         notice: '"Goat" by Tolibjon, licensed under CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/).',
         changes:
-          'The two goats on the ledge below the lighthouse: set to 0.62 m at the withers, the long horns drawn in, the coat regraded to the Mallorcan feral goat\'s ginger-tan with a dark dorsal stripe (from Jack\'s photograph of 6 April 2025), simplified to half its triangles and bent in the shader to graze and walk.',
+          'The two goats on the ledge below the lighthouse: set to 0.62 m at the withers, the long horns drawn in, the coat regraded to the Mallorcan feral goat\'s ginger-tan with a dark dorsal stripe (from Jack\'s photograph of April 6, 2025), simplified to half its triangles and bent in the shader to graze and walk.',
       },
       {
         work: 'PNOA LiDAR third coverage, Modelo Digital de Superficies MDS50CM',
@@ -222,7 +222,7 @@ export const COLOPHON: Group[] = [
         licenceUrl: CC_BY,
         notice: 'Orto 2024 - www.scne.es',
         changes:
-          'The cape\'s ground colour, with the flight\'s shading divided out and scaled to Jack\'s day frame; its cover for where the maquis and pines stand; the terraces\' outlines compared against it.',
+          'The cape\'s ground color, with the flight\'s shading divided out and scaled to Jack\'s day frame; its cover for where the maquis and pines stand; the terraces\' outlines compared against it.',
       },
       // Nothing of it is shown, but its terms tie use, not only redistribution, to naming the source: "The use of the map
       // service is free and free of charge under license CC BY 4.0 mentioning the origin of the data: Institut Cartogràfic
@@ -255,7 +255,7 @@ export const COLOPHON: Group[] = [
         licenceUrl: CC_BY,
         notice: ERA5_NOTICE,
         changes:
-          'The modelled wind at Formentor, 6 April 2025, 19:00 UTC, and at the dunes, 3 April 2025, 16:00 GMT, from the room\'s records.',
+          'The modeled wind at Formentor, April 6, 2025, 19:00 UTC, and at the dunes, April 3, 2025, 16:00 GMT, from the room\'s records.',
       },
       {
         work: 'Sentinel-2 L2A true colour, scene S2B_30RTU_20250402',
@@ -269,7 +269,7 @@ export const COLOPHON: Group[] = [
       {
         work: 'Copernicus DEM GLO-30 (tile N30 W006)',
         by: 'DLR e.V. and Airbus Defence and Space GmbH',
-        licence: 'Copernicus DEM licence',
+        licence: 'Copernicus DEM license',
         notice: COPERNICUS_DEM_NOTICE,
         changes: 'On the dune cut, the bigger dune\'s place and height.',
       },
@@ -277,9 +277,9 @@ export const COLOPHON: Group[] = [
         work: 'GOIB_Altimetria_IB, layer 21 (10 m isobaths)',
         workUrl: 'https://ideib.caib.es/geoserveis/rest/services/public/GOIB_Altimetria_IB/MapServer/21',
         by: 'SITIBSA',
-        licence: 'Licence not confirmed',
+        licence: 'License not confirmed',
         notice: 'Copyright SITIBSA',
-        changes: 'Only six numbers kept, the isobaths\' median distances from the coast, to shape the modelled seabed off the cape; no geometry kept.',
+        changes: 'Only six numbers kept, the isobaths\' median distances from the coast, to shape the modeled seabed off the cape; no geometry kept.',
       },
       // The island's sound by where the eye is (site/src/sound/scenes/mallorca-zones.ts; November 6, 2026), logged in
       // site/public/_sound/CREDITS.md and SOURCES.md.
@@ -365,12 +365,12 @@ export const COLOPHON: Group[] = [
           'Four windows read: round the town at 1 m, round the whole lake at 2 m (terrain) and 4 m (surface). The terrain model is the ground; the surface model less the terrain model is every tree\'s height, every roof\'s shape, and the chimneys and dormers.',
       },
       osm(
-        'Through the Overpass API: building footprints, roads, the funicular\'s line and the churches\' rings (map as of 2026-10-08T03:24Z), each roof fitted to the surface model inside its footprint; the ferries\' course (fetched 2026-10-10).',
+        'Through the Overpass API: building footprints, roads, the funicular\'s line and the churches\' rings (map as of 2026-10-08T03:24Z), each roof fit to the surface model inside its footprint; the ferries\' course (fetched 2026-10-10).',
       ),
       {
         work: 'Copernicus DEM GLO-30',
         by: 'DLR e.V. and Airbus Defence and Space GmbH',
-        licence: 'Copernicus DEM licence',
+        licence: 'Copernicus DEM license',
         notice: COPERNICUS_DEM_NOTICE,
         changes: 'The ridges beyond the bowl, for when the sun first reaches each place.',
       },
@@ -380,7 +380,7 @@ export const COLOPHON: Group[] = [
         licence: 'CC BY 4.0',
         licenceUrl: CC_BY,
         notice: '© GeoSphere Austria',
-        changes: 'The units the cut faces cut; the lake polygon, labelled "Zerglittene Masse", read as the lake.',
+        changes: 'The units the cut faces cut; the lake polygon, labeled "Zerglittene Masse", read as the lake.',
       },
       {
         work: 'INSPIRE GeologicFault 1:50.000',
@@ -390,13 +390,13 @@ export const COLOPHON: Group[] = [
         changes: 'The faults on the cut faces.',
       },
       {
-        work: 'Profil 8 of the Geologische Karte der Dachsteinregion 1:50.000 (1998), as digitised by GeoSphere Austria',
+        work: 'Profil 8 of the Geologische Karte der Dachsteinregion 1:50.000 (1998), as digitized by GeoSphere Austria',
         by: 'G. W. Mandl et al., Geologische Bundesanstalt; GeoSphere Austria',
         licence: 'CC BY 4.0',
         licenceUrl: CC_BY,
         notice: '© GeoSphere Austria',
         changes:
-          'The beds\' attitude: the Dachstein limestone\'s base digitised off the section and fitted to the BEV survey along its line; its 10 degree east dip drawn within the map\'s class of strike-and-dip symbols.',
+          'The beds\' attitude: the Dachstein limestone\'s base digitized off the section and fit to the BEV survey along its line; its 10 degree east dip drawn within the map\'s class of strike-and-dip symbols.',
       },
       {
         work: 'basemap.at Orthofoto (bmaporthofoto30cm)',
@@ -405,7 +405,7 @@ export const COLOPHON: Group[] = [
         licenceUrl: CC_BY,
         notice: 'Datenquelle: basemap.at',
         changes:
-          'The village\'s roofs, read as numbers only and never shown: each roof face\'s colour relit to a flat roof, its covering, and its roof windows.',
+          'The village\'s roofs, read as numbers only and never shown: each roof face\'s color relit to a flat roof, its covering, and its roof windows.',
       },
       // The crossing boat's sound (site/src/sound/scenes/hallstatt-boat.ts; November 5, 2026), three Freesound
       // recordings, logged in site/public/_sound/CREDITS.md.
@@ -469,7 +469,7 @@ export const COLOPHON: Group[] = [
       },
     ],
     refs: [
-      'NOAA\'s solar position formulas, with refraction, for 28 April 2025',
+      'NOAA\'s solar position formulas, with refraction, for April 28, 2025',
       'G. W. Mandl, D. van Husen and H. Lobitzer, Erläuterungen zu Blatt 96 Bad Ischl, Geologische Bundesanstalt, 2012',
       'M. J. Lighthill, Waves in Fluids, Cambridge, 1978, section 3.10',
       'J. N. Newman, Marine Hydrodynamics, MIT Press, 1977, section 6.21',
@@ -495,14 +495,14 @@ export const COLOPHON: Group[] = [
         by: 'Open-Meteo.com',
         licence: 'CC BY 4.0',
         licenceUrl: CC_BY,
-        changes: 'The swell and sea level for the sea, 17 March 2026, from the room\'s record.',
+        changes: 'The swell and sea level for the sea, March 17, 2026, from the room\'s record.',
       },
       {
         work: 'Open-Meteo historical weather (ECMWF)',
         by: 'Open-Meteo.com',
         licence: 'CC BY 4.0',
         licenceUrl: CC_BY,
-        changes: 'The wind for the water\'s ripples and the heath, 17 March 2026, from the room\'s record.',
+        changes: 'The wind for the water\'s ripples and the heath, March 17, 2026, from the room\'s record.',
       },
       {
         work: 'Sentinel-2 L2A true colour, scene S2B_54HXC_20260310',
@@ -518,7 +518,7 @@ export const COLOPHON: Group[] = [
         by: 'Dimitrios Savva (photography), Rico Cilliers (processing)',
         licence: 'CC0 1.0',
         licenceUrl: CC0,
-        changes: 'Its displacement map, levelled and read as height at two scales, for the stacks\' and the rubble\'s close relief; its colour not used.',
+        changes: 'Its displacement map, leveled and read as height at two scales, for the stacks\' and the rubble\'s close relief; its color not used.',
       },
       {
         work: 'Coastal Cliff 01',
@@ -526,7 +526,7 @@ export const COLOPHON: Group[] = [
         by: 'Rob Tuytel, Rico Cilliers',
         licence: 'CC0 1.0',
         licenceUrl: CC0,
-        changes: 'Its scanned face, cut into pieces for the cliffs and recoloured to Jack\'s photograph.',
+        changes: 'Its scanned face, cut into pieces for the cliffs and recolored to Jack\'s photograph.',
       },
       {
         work: 'Coastal Cliff 02',
@@ -534,7 +534,7 @@ export const COLOPHON: Group[] = [
         by: 'Rob Tuytel',
         licence: 'CC0 1.0',
         licenceUrl: CC0,
-        changes: 'Its scanned face, cut into pieces for the cliffs and recoloured to Jack\'s photograph.',
+        changes: 'Its scanned face, cut into pieces for the cliffs and recolored to Jack\'s photograph.',
       },
       {
         work: 'Coastal Cliff 04',
@@ -542,7 +542,7 @@ export const COLOPHON: Group[] = [
         by: 'Rob Tuytel, Rico Cilliers',
         licence: 'CC0 1.0',
         licenceUrl: CC0,
-        changes: 'Its scanned face, cut into pieces for the cliffs and recoloured to Jack\'s photograph.',
+        changes: 'Its scanned face, cut into pieces for the cliffs and recolored to Jack\'s photograph.',
       },
       osm(
         'Through the Overpass API: the lookout\'s timber boardwalk, its steps and the clifftop\'s paths (ways 633837268, 633837264, 31886945, 31886948, 31886946) and the viewpoint, laid on the survey\'s ground; the walk moved up to 3.5 m off its mapped line where the ground beneath is a bank, and the bay round Jack\'s spot set by his solved camera.',
@@ -594,14 +594,14 @@ export const COLOPHON: Group[] = [
         work: 'Le Vatican et la basilique de Saint-Pierre de Rome, vol. 2, Palais pontifical pl. 28 (Internet Archive 00817079.31124.emory.edu)',
         by: 'P.-M. Letarouilly',
         licence: 'Public domain',
-        changes: 'The Apostolic Palace\'s front: window storeys, surrounds, pediments and string courses, measured by its 10 m scale bar.',
+        changes: 'The Apostolic Palace\'s front: window stories, surrounds, pediments and string courses, measured by its 10 m scale bar.',
       },
       {
-        work: 'PST-A LiDAR Lazio, contract 140, tile D41901245_0101: 1 m DTM and first- and last-return DSM, flown 2 May 2008',
+        work: 'PST-A LiDAR Lazio, contract 140, tile D41901245_0101: 1 m DTM and first- and last-return DSM, flown May 2, 2008',
         by: 'Ministero dell\'Ambiente e della Sicurezza Energetica',
         licence: 'CC BY 4.0',
         licenceUrl: CC_BY,
-        changes: 'The neighbouring buildings\' heights and roofs, and the levels of the square before the façade: its ramps and the platform.',
+        changes: 'The neighboring buildings\' heights and roofs, and the levels of the square before the façade: its ramps and the platform.',
       },
       {
         work: 'ECMWF ERA5 reanalysis through the Open-Meteo historical weather API',
@@ -609,12 +609,12 @@ export const COLOPHON: Group[] = [
         licence: 'CC BY 4.0',
         licenceUrl: CC_BY,
         notice: ERA5_NOTICE,
-        changes: 'The wind and cloud over the square on 13 April 2025, modelled, from the room\'s record.',
+        changes: 'The wind and cloud over the square on April 13, 2025, modeled, from the room\'s record.',
       },
       {
         ...MAKEHUMAN_BASE,
         changes:
-          'The Palm Sunday crowd\'s bodies, through MPFB 2; their coats, trousers, shoes, hair and sunglasses made from the posed bodies, coloured from Jack\'s frames.',
+          'The Palm Sunday crowd\'s bodies, through MPFB 2; their coats, trousers, shoes, hair and sunglasses made from the posed bodies, colored from Jack\'s frames.',
       },
       {
         work: 'Apostolischer Palast vom Petersplatz.jpg (Wikimedia Commons)',
@@ -622,7 +622,7 @@ export const COLOPHON: Group[] = [
         by: 'Rudolfo Kithera',
         licence: 'CC0 1.0',
         licenceUrl: CC0,
-        changes: 'Looked at for the Apostolic Palace\'s plaster, windows and shutters; its colour carried to the palm morning; no pixels used.',
+        changes: 'Looked at for the Apostolic Palace\'s plaster, windows and shutters; its color carried to the palm morning; no pixels used.',
       },
       // The island's sound (site/src/sound/scenes/holy-cities.ts VATICAN; November 5, 2026), logged in
       // site/public/_sound/CREDITS.md: the broadcast's audio, used at Jack's call (not under a free licence).
@@ -630,7 +630,7 @@ export const COLOPHON: Group[] = [
         work: '13 April 2025 Celebration of Palm Sunday | Cardinal Leonardo Sandri (Vatican News, YouTube)',
         workUrl: 'https://www.youtube.com/watch?v=WDvWoWUmnX0',
         by: 'Vatican Media',
-        licence: 'Licence not confirmed',
+        licence: 'License not confirmed',
         notice: '© Dicastero per la Comunicazione, Vatican Media',
         changes: 'The square\'s sound: two minutes of the choir during the procession and 83 s of the crowd before the Mass, from the broadcast\'s audio, high-passed, the chant as the square\'s loudspeakers and colonnade gave it back (above 7.5 kHz gone, an echo), looped.',
       },
@@ -649,7 +649,7 @@ export const COLOPHON: Group[] = [
         work: 'USGS 3DEP 1 m DEM, project WY_GrandTetonNP_D22 (published 2025-01-23; lidar flown 2022-09-23)',
         by: 'U.S. Geological Survey',
         licence: 'Public domain',
-        changes: 'The bare earth of the river bend and the creek; the riverbed under the water is modelled, since the DEM is flattened over the river.',
+        changes: 'The bare earth of the river bend and the creek; the riverbed under the water is modeled, since the DEM is flattened over the river.',
       },
       {
         work: 'USGS 3DEP lidar point cloud WY_GrandTetonNP_D22 (published 2025-01-14; flown 2022-09-23)',
@@ -661,7 +661,7 @@ export const COLOPHON: Group[] = [
         work: 'NAIP 2022, 0.6 m, four bands, via Microsoft Planetary Computer',
         by: 'USDA FSA',
         licence: 'Public domain',
-        changes: 'Each tree\'s kind, and the ground\'s masks (sage, bare ground, tracks, gravel, wet channel, willows), from 19 July 2022.',
+        changes: 'Each tree\'s kind, and the ground\'s masks (sage, bare ground, tracks, gravel, wet channel, willows), from July 19, 2022.',
       },
       {
         work: 'ESA WorldCover 10 m 2021 v200, tile N42W111',
@@ -692,26 +692,26 @@ export const COLOPHON: Group[] = [
         workUrl: 'https://waterservices.usgs.gov/docs/dv-service/',
         by: 'U.S. Geological Survey',
         licence: 'Public domain',
-        changes: 'Spread Creek\'s flow on 11 August 2025, modelled from its old record and Pacific Creek\'s: 26.0 cfs. The creek has had no gauge since 1993.',
+        changes: 'Spread Creek\'s flow on August 11, 2025, modeled from its old record and Pacific Creek\'s: 26.0 cfs. The creek has had no gauge since 1993.',
       },
       {
         work: 'USGS NWIS instantaneous values and channel measurements: Snake River near Moran, Pacific Creek at Moran, Buffalo Fork above Lava Creek, Snake River at Moose',
         workUrl: 'https://waterservices.usgs.gov/docs/instantaneous-values/',
         by: 'U.S. Geological Survey',
         licence: 'Public domain',
-        changes: 'The river bend\'s discharge at Jack\'s minute, 16:08 MDT on 8 August 2025: 2,235 cfs, summed over the gauges upstream.',
+        changes: 'The river bend\'s discharge at Jack\'s minute, 16:08 MDT on August 8, 2025: 2,235 cfs, summed over the gauges upstream.',
       },
       // IEM's disclaimer (read October 23, 2026): its materials "are in the public domain and may be used freely by anyone
       // for any lawful purpose. Attributing the Iowa Environmental Mesonet of Iowa State University would be appreciated."
       // The observations themselves are the NWS and FAA's ASOS reports, US federal data (public domain). The work's name
       // must keep starting "Iowa Environmental Mesonet": the Wyoming room's colophon finds it so.
       {
-        work: 'Iowa Environmental Mesonet, ASOS archive: Jackson Hole airport (KJAC) METARs, 8 August 2025',
+        work: 'Iowa Environmental Mesonet, ASOS archive: Jackson Hole airport (KJAC) METARs, August 8, 2025',
         workUrl: 'https://mesonet.agron.iastate.edu/request/download.phtml',
         by: 'Iowa Environmental Mesonet of Iowa State University',
         licence: 'Public domain',
         licenceUrl: 'https://mesonet.agron.iastate.edu/disclaimer.php',
-        changes: 'The cumulus base, 9,000 ft over the field; the clouds themselves are modelled.',
+        changes: 'The cumulus base, 9,000 ft over the field; the clouds themselves are modeled.',
       },
       {
         work: 'Open-Meteo historical weather API (ECMWF IFS 9 km analysis, with ERA5)',
@@ -719,7 +719,7 @@ export const COLOPHON: Group[] = [
         licence: 'CC BY 4.0',
         licenceUrl: CC_BY,
         notice: ERA5_NOTICE,
-        changes: 'The wind at the river bend at Jack\'s minute, modelled: 3.06 m/s from 291 degrees, interpolated between the hours.',
+        changes: 'The wind at the river bend at Jack\'s minute, modeled: 3.06 m/s from 291 degrees, interpolated between the hours.',
       },
       {
         work: 'Horse',
@@ -729,7 +729,7 @@ export const COLOPHON: Group[] = [
         licenceUrl: CC_BY,
         notice: 'This work is based on "Horse" by Henry S, licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).',
         changes:
-          'The riders\' horses carry its western saddle, bridle, mane and tail; its own body and walk clip are kept as the first horse: decimated, recoloured per horse and set to 1.52 m at the withers.',
+          'The riders\' horses carry its western saddle, bridle, mane and tail; its own body and walk clip are kept as the first horse: decimated, recolored per horse and set to 1.52 m at the withers.',
       },
       {
         work: 'Horse_walking',
@@ -740,12 +740,12 @@ export const COLOPHON: Group[] = [
         notice:
           'This work is based on "Horse_walking" by majidakbarimoganjogi, licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).',
         changes:
-          'The riders\' horses: its body and walk clip, decimated, recoloured per horse (a tobiano drawn for the paint), the tail let down to hang, set to 1.52 m at the withers.',
+          'The riders\' horses: its body and walk clip, decimated, recolored per horse (a tobiano drawn for the paint), the tail let down to hang, set to 1.52 m at the withers.',
       },
       {
         ...MAKEHUMAN_BASE,
         work: 'MakeHuman hm08 base mesh and macro targets',
-        changes: 'The riders\' bodies, made and rigged with MPFB 2.0.17 (Joel Palmius and the MakeHuman team), recoloured, decimated and seated in the saddle.',
+        changes: 'The riders\' bodies, made and rigged with MPFB 2.0.17 (Joel Palmius and the MakeHuman team), recolored, decimated and seated in the saddle.',
       },
       {
         work: 'MakeHuman system assets pack (released September 2020)',
@@ -753,7 +753,7 @@ export const COLOPHON: Group[] = [
         by: 'Data Collection AB, Joel Palmius and Jonas Hauquier',
         licence: 'CC0 1.0',
         licenceUrl: CC0,
-        changes: 'The riders\' shirt and jeans, boots, eyebrows, eyes and hair, recoloured per rider and decimated.',
+        changes: 'The riders\' shirt and jeans, boots, eyebrows, eyes and hair, recolored per rider and decimated.',
       },
       {
         work: 'Realistic Animated Elk 3D Model',
@@ -762,7 +762,7 @@ export const COLOPHON: Group[] = [
         licence: 'CC BY 4.0',
         licenceUrl: CC_BY,
         notice: '"Realistic Animated Elk 3D Model" by WildMesh 3D, licensed under CC BY 4.0.',
-        changes: 'A rigged bull elk: its body, head, eyes and antlers and four of its clips; its colour maps packed into one atlas.',
+        changes: 'A rigged bull elk: its body, head, eyes and antlers and four of its clips; its color maps packed into one atlas.',
       },
       {
         work: 'animated EAGLE',
@@ -771,7 +771,7 @@ export const COLOPHON: Group[] = [
         licence: 'CC BY 4.0',
         licenceUrl: CC_BY,
         notice: '"animated EAGLE" by Asim3d, licensed under CC BY 4.0.',
-        changes: 'A rigged bald eagle: its mesh, rig and one cycle of its flapping clip; its colour map as WebP.',
+        changes: 'A rigged bald eagle: its mesh, rig and one cycle of its flapping clip; its color map as WebP.',
       },
       {
         work: 'Bark Willow 02',
@@ -779,7 +779,7 @@ export const COLOPHON: Group[] = [
         by: 'Charlotte Baglioni',
         licence: 'CC0 1.0',
         licenceUrl: CC0,
-        changes: 'The grove\'s bark, worn by the trunks and limbs, greyed and darkened to the cottonwood trunks in Jack\'s photograph.',
+        changes: 'The grove\'s bark, worn by the trunks and limbs, grayed and darkened to the cottonwood trunks in Jack\'s photograph.',
       },
       // The island's sound (site/src/sound/scenes/wyoming.ts), five Freesound recordings, logged in
       // site/public/_sound/CREDITS.md. Each was cut to its steadiest stretch, its rumble high-passed out, and looped.
@@ -877,7 +877,7 @@ export const COLOPHON: Group[] = [
       },
     ],
     refs: [
-      'Chow, 1959: Manning\'s roughness for the modelled riverbed',
+      'Chow, 1959: Manning\'s roughness for the modeled riverbed',
       'Engelund, 1974, and Ikeda, 1984: scour toward the outside of a bend',
       'Espy\'s estimate of the lifting condensation level',
       'Alex Vlachos, "Water Flow in Portal 2", SIGGRAPH 2010 talk',
@@ -945,7 +945,7 @@ export const COLOPHON: Group[] = [
         by: 'Rob Tuytel',
         licence: 'CC0 1.0',
         licenceUrl: CC0,
-        changes: 'Abisko: the land\'s close snow grain, from its normal map, high-passed and Gaussianised for stochastic tiling. Elevation: the snow.',
+        changes: 'Abisko: the land\'s close snow grain, from its normal map, high-passed and Gaussianized for stochastic tiling. Elevation: the snow.',
       },
     ],
   },

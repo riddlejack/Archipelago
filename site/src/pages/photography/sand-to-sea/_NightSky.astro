@@ -19,7 +19,7 @@ const MEDIA = import.meta.glob<string>('./_media/*.{mp4,jpg}', { eager: true, qu
 const c = clips.clips.find((x) => x.id === STAR_CLIP)!;
 const room = sandToSeaRoom();
 // the brief's draft (docs/photography-run/rooms/sand-to-sea.md, "The two stories"), verbatim
-const DRAFT = 'The Sahara, south-east of Zagora, 3 April 2025. About 350 exposures of the sky over the camp, stacked. The clip is the stack as it builds.';
+const DRAFT = 'The Sahara, southeast of Zagora, April 3, 2025. About 350 exposures of the sky over the camp, stacked. The clip is the stack as it builds.';
 const deg = (x: number, p: string, n: string) => `${Math.abs(x).toFixed(2)}° ${x >= 0 ? p : n}`;
 // the stack's frames: the time-lapse's last frame is frame 357 (frames-sand-to-sea.md); the night from phone GPS
 const ledger = ['357 frames', `the ${STAR_NIGHT}, from phone GPS`, `the camp, ${deg(CAMP.lat, 'N', 'S')}, ${deg(CAMP.lon, 'E', 'W')}`];

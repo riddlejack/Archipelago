@@ -220,7 +220,7 @@ const CINQUE_TERRE: RoomItem[] = [
  * night the brief takes from Jack's phone GPS instead of its file's time (4 April, 21:30, after he had left the camp:
  * the time of the edit, not of the sky). Shown as a stated date, with no time of day.
  */
-export const STAR_NIGHT = 'night of 3 April 2025';
+export const STAR_NIGHT = 'night of April 3, 2025';
 export function roomPhotos(): Photo[] {
   return content.photos.map((p) =>
     p.id === PHOTO.starTrail ? ({ ...p, time: { ...p.time, basis: 'stated-date', date_label: STAR_NIGHT } } as Photo) : p,
@@ -269,19 +269,19 @@ export function sandToSeaRoom(): RoomConfig {
       { id: 'opener', ground: 'dark', items: [full(PHOTO.lighthouse)] },
       {
         id: 'morocco',
-        label: 'Morocco · 3 and 4 April 2025',
+        label: 'Morocco · April 3 and 4, 2025',
         ground: 'light',
         gap: { slot: SLOTS.nightSky.name },
         items: [...DESERT, ...ATLAS],
       },
       {
         id: 'mallorca',
-        label: 'Mallorca · 5 to 7 April 2025',
+        label: 'Mallorca · April 5 to 7, 2025',
         ground: 'dark',
         gap: { slot: SLOTS.greening.name },
         items: MALLORCA,
       },
-      { id: 'cinque-terre', label: 'Cinque Terre · 11 April 2025', ground: 'dark', items: CINQUE_TERRE },
+      { id: 'cinque-terre', label: 'Cinque Terre · April 11, 2025', ground: 'dark', items: CINQUE_TERRE },
       { id: 'colophon', ground: 'dark', items: [slot('colophon')] },
     ],
   };
