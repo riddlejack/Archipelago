@@ -4,7 +4,7 @@
 // site/src/islands/page/intros.json for the page (intro.ts, behind ?intro=film).
 //
 //   node tools/ship/intros.mjs [island ...] [--base http://127.0.0.1:4890] [--work <dir>] [--fps 60,72] [--encode-only]
-//        [--publish-only] [--again] [--detail max]
+//        [--publish-only] [--again] [--detail max] [--no-cap]
 // --encode-only cuts the renditions again from the kept frames (a change of CRF or of RENDITIONS); --publish-only
 // publishes what is there. A master whose films are made is kept (a queue stopped part way goes on from there);
 // --again records it anyway. Under ISLAND_WAIT_LOCK=1 each capture starts only on a free timing lock (cdp.mjs).
@@ -48,6 +48,10 @@ const DETAIL = ['--detail', 'live', '--extra', '&detailrung=2'];
  *  APRON_FAR and APRON_SEEN: on only past a larger share of the screen than they stay on at), so the near heath and its
  *  shade came in at the hand-over (intro.mjs's jump 28 levels at 64 x 38, against 4.49 for the max-detail film of
  *  November 6); at 1000 x 600 the same flight ended with them on. Max detail draws them at any distance. */
+/** THE CAP (November 22, the launch walk): every rendition under Pages' 25 MiB (flight-capture.mjs --cap), since no
+ *  media host serves the larger ones (lib/media.ts, tools/ship/MEDIA-HOST.md) and a published build passes them over
+ *  for the next one down: Wyoming's 16:9 2880s were 43 and 38 MB, so his laptop played the 2160 at 1.11x. --no-cap
+ *  keeps the old encode (quality over the cap, for a media host). */
 const detailOf = (argv) => (argv.includes('--detail') && argv[argv.indexOf('--detail') + 1] === 'max' ? ['--detail', 'max'] : DETAIL);
 
 /** The masters: their window (CSS px at 2: device px are twice) and the buckets they are cut into. */
@@ -86,7 +90,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
       const made = join(out, 'meta.json'), was = existsSync(made) ? JSON.parse(readFileSync(made, 'utf8')) : null;
       if (!encodeOnly && !argv.includes('--again') && was?.films?.length && was.keys?.map((k) => k.line).join('|') === keysOf(c).join('|')) { console.log(`${id} ${m.name} at ${fps} fps: kept`); continue; }
       const args = ['tools/ship/flight-capture.mjs', '--base', base, '--island', id, ...keysOf(c).flatMap((k) => ['--key', k]), '--secs', String(c.secs), '--ramp', '0.3',
-        '--window', m.window, '--dpr', '2', '--fps', fps, '--warm', '3', '--sheet', '16', '--cols', '4', '--encode', 'renditions', '--buckets', m.buckets, '--name', 'intro', '--keep', '--out', out, ...detailOf(argv), ...(encodeOnly ? ['--no-capture'] : [])];
+        '--window', m.window, '--dpr', '2', '--fps', fps, '--warm', '3', '--sheet', '16', '--cols', '4', '--encode', 'renditions', '--buckets', m.buckets, '--name', 'intro', '--keep', '--out', out, ...detailOf(argv), ...(argv.includes('--no-cap') ? [] : ['--cap', '25']), ...(encodeOnly ? ['--no-capture'] : [])];
       console.log(`${id} ${m.name} at ${fps} fps`);
       const r = spawnSync('node', args, { cwd: ROOT, stdio: 'inherit' });
       if (r.status !== 0) { console.error(`${id} ${m.name} ${fps}: failed`); process.exit(1); }

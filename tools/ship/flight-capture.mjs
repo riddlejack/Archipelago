@@ -7,7 +7,7 @@
 //   node tools/ship/flight-capture.mjs --island <id> --key '<line>' [--key '<line>[@<s>]' ...] --secs <s> --out <dir>
 //        [--base http://127.0.0.1:4890] [--window 2400x1200] [--dpr 2] [--fps 60] [--ramp 0.3] [--pace height|metres]
 //        [--min-h 20] [--lead <s>] [--tail <s>] [--detail max|live] [--warm 3] [--extra '&...'] [--encode web,master]
-//        [--sheet 30] [--cols 6] [--name <file stem>] [--ss 1.5] [--publish intro] [--no-capture] [--keep]
+//        [--sheet 30] [--cols 6] [--name <file stem>] [--ss 1.5] [--publish intro] [--no-capture] [--keep] [--cap 25]
 //
 // THE KEYS are the islands page's own lines, as C copies them (`high-places 5434.49,1772.48,3678.13 h57.3 p-13.5
 // f30`), in order. The path between them, its pace and its clock are flight-path.mjs's: a centripetal Catmull-Rom
@@ -90,6 +90,8 @@ const WARM = Number(opt('warm', 3));
 const EXTRA = opt('extra', '');
 const ENCODE = opt('encode', 'web').split(',').filter(Boolean);
 const NAME = opt('name', 'flight');
+/** --cap <MiB>: every rendition over it made again under it (encode, renditions); Pages' limit is 25 */
+const CAP = opt('cap') ? Math.floor(Number(opt('cap')) * 2 ** 20) - 65536 : 0;
 /** The most times a frame is drawn again at its own time for detail still coming (handle.pending). */
 const DRAIN = 240;
 /** ...and for at most this many ms of wall time a frame. */
@@ -363,7 +365,38 @@ function encode(meta) {
       run(file, args, codec, w, h);
       // (a ONE_X rendition over Pages' 25 MiB is made again 2 CRF higher until it is not: one over would be passed over
       // for a lighter one where no media host serves it, lib/media.ts)
-      for (let crf = crfOf(codec, h) + 2; h <= 1440 && files[files.length - 1].bytes > 25 * 2 ** 20 && crf <= crfOf(codec, h) + 8; crf += 2) {
+      // --cap (November 22, the launch walk: no media host is set up, so a published build passes every rendition over
+      // 25 MiB for the next one down, and his laptop took Wyoming's 16:9 2160 stretched to 2400 high): any rendition,
+      // at any height, over Pages' limit is made again at the least CRF, in steps of half a CRF, that brings it under,
+      // so the window gets the rendition it is meant to at the most bytes it can be served at.
+      if (CAP && files[files.length - 1].bytes > CAP) {
+        const enc = (crf) => {
+          files.pop();
+          const again = codec === 'hevc' ? hevc(w, h, crf) : avc(w, h, crf);
+          again[1] = crop + again[1];
+          if (codec === 'hevc') { const i = again.indexOf('-x265-params'); again[i + 1] += `:${zone}`; } else again.push('-x264-params', zone);
+          console.log(`${file}: over ${(CAP / 2 ** 20).toFixed(2)} MiB, at CRF ${crf}`);
+          run(file, again, codec, w, h);
+          return files[files.length - 1].bytes;
+        };
+        // the next CRF from the last two sizes' slope (log bytes against CRF; 6 CRF a halving to begin), the gap then
+        // closed to half a CRF
+        let over = crfOf(codec, h), under = null, kept = null, pts = [[over, Math.log2(files[files.length - 1].bytes)]];
+        for (let k = 0; k < 10 && (under === null || under - over > 0.5); k++) {
+          const [c1, l1] = pts[pts.length - 1], [c0, l0] = pts.length > 1 ? pts[pts.length - 2] : [c1 - 6, l1 + 1];
+          const per = c1 !== c0 && l0 !== l1 ? (c1 - c0) / (l0 - l1) : 6;
+          let next = Math.round((c1 + Math.min(12, Math.max(-12, per * (l1 - Math.log2(CAP * 0.97))))) * 2) / 2;
+          next = Math.max(next, over + 0.5);
+          if (under !== null) next = Math.min(next, under - 0.5);
+          const bytes = enc(next);
+          pts.push([next, Math.log2(bytes)]);
+          if (bytes > CAP) over = next; else if (under === null || next < under) { under = next; kept = { crf: next }; }
+        }
+        // the kept CRF last on disk
+        if (kept && files[files.length - 1].bytes > CAP) enc(kept.crf);
+        files[files.length - 1].crf = under;
+      }
+      for (let crf = crfOf(codec, h) + 2; !CAP && h <= 1440 && files[files.length - 1].bytes > 25 * 2 ** 20 && crf <= crfOf(codec, h) + 8; crf += 2) {
         files.pop();
         const again = codec === 'hevc' ? hevc(w, h, crf) : avc(w, h, crf);
         again[1] = crop + again[1];
