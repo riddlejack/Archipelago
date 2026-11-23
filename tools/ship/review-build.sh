@@ -26,6 +26,11 @@ git -C "$T" checkout -q -- site/public   # tracked files as committed at REF
 [[ -e "$T/site/node_modules" ]] || ln -s "$M/site/node_modules" "$T/site/node_modules"
 [[ -e "$T/pipeline/.venv" ]] || ln -s "$M/pipeline/.venv" "$T/pipeline/.venv"
 mkdir -p "$O"
+# no symbolic link in the clone reaches the build: Astro copies what one points at, so main's working tree's
+# _islands/abisko/fallback/fallback -> australia/fallback (October 16) shipped Australia's 55 fallback files a second
+# time under Abisko's folder, every name also Abisko's own, so the cut kept them (about 400 MB nothing asks for;
+# November 23). Only the clone's links go (main's working tree is untouched); git tracks no link under site/public.
+find "$T/site/public" -type l -print -delete >"$O/links-left-out.txt"
 cd "$T/site"
 rm -rf dist
 case ${MODE:-review} in
