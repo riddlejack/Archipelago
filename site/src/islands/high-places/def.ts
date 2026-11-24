@@ -25,6 +25,7 @@ import { createFarShore, type FarShore } from './far-shore';
 import { createLakefront, isModelled } from './lakefront';
 import { createMaria } from './maria';
 import { COVER_MIN, createEnv, SPAN_MIN, type Env } from './light';
+import { townTable, type TownSky } from './town-light';
 import { createJackLanding } from './jack-landing';
 import { createMist, type Mist } from './mist';
 import { createNearField, inNearField, setNearFabric } from './near-field';
@@ -176,6 +177,10 @@ function cutCamera(cut: Cut, q: URLSearchParams = new URLSearchParams()): CutCam
 export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(location.search)) {
   // the address's ?cut= when it names one, else the caller's, else the island's default (the village)
   const name = cutFrom(q, asked);
+  // (the town's view all round, for its light: town-light.ts; small, fetched beside the cut)
+  const townSky = name === 'bowl-village' && q.get('townlight') !== 'old'
+    ? fetch(`${BASE}/${name}/town-sky.json`).then((r) => (r.ok ? (r.json() as Promise<TownSky>) : null)).catch(() => null)
+    : Promise.resolve(null);
   const cut = await loadCut(name, q);
   const env = createEnv(cut);
   let minute = q.has('minute') ? Number(q.get('minute')) : COVER_MIN;
@@ -346,6 +351,8 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
 
     ground: async (ctx) => {
       env.useSky(ctx); // (the dome's light, before any material of the island is made)
+      const town = await townSky;
+      if (town) env.useTown(townTable(town)); // (the town's sky, from the dome's: town-light.ts)
       const group = new THREE.Group();
       group.name = 'high places ground';
       const ground = await createGround(cut, env, q);

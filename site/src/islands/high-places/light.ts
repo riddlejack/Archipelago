@@ -6,6 +6,7 @@ import * as THREE from 'three/webgpu';
 import { abs, cameraPosition, clamp, dot, exp, float, Fn, fract, fwidth, length, max, mix, positionWorld, pow, smoothstep, step, texture, uniform, vec2, vec3 } from 'three/tsl';
 import type { IslandContext } from '../types';
 import type { Cut } from './cut';
+import { townSH, type TownTable } from './town-light';
 
 export const SPAN_MIN = 150;
 /**
@@ -123,6 +124,18 @@ export interface Env {
    *  times (the tangent of the sun's height less the ground's rise toward the sun). `grad`: the ground's rise
    *  per metre along x and z. Negative: the stand's own shade covers the whole crown. */
   sunDepth: (grad: any, spacing: any) => any;
+  /** The town's sky (town-light.ts): the light from everything the village sees, by the way a surface faces. Until
+   *  useTown is given its table (or with `?townlight=old`) it is `ambient`. */
+  townAmbient: (normal: any, roof?: any) => any;
+  /** `shade` with the town's sky in place of the island's (the houses, the churches, the boathouses, the ferry) */
+  /** `roof`: 1 on a roof's faces, however steep (a mansard's lower slope): they keep the lawn's light (THE FIT) */
+  shadeTown: (albedo: any, normal: any, ao?: any, xz?: any, roof?: any) => any;
+  /** Take the town's view all round (town-sky.json) and light it from now on. */
+  useTown(table: TownTable): void;
+  /** the town's nine colours as last summed (for checks) */
+  townInfo(): Float32Array | null;
+  /** the island's own sky light's terms (for checks) */
+  oldAmbientInfo(): Record<string, number[]>;
   /** set the clock: minutes after 06:00 */
   setMinute(m: number): void;
   sunDir: THREE.Vector3;
@@ -141,6 +154,21 @@ export function createEnv(cut: Cut): Env {
   const uCx = uniform(new THREE.Color(0, 0, 0));
   const uCy = uniform(new THREE.Color(0.15, 0.2, 0.25));
   const uCz = uniform(new THREE.Color(0, 0, 0));
+  // the town's sky: nine colours, ambient(n) = sum uT[k] Y_k(n) (town-light.ts); 0 until a table is given, and the
+  // switch below keeps `ambient` until then
+  const uT = Array.from({ length: 9 }, () => uniform(new THREE.Color(0, 0, 0)));
+  const uTownOn = uniform(0);
+  const qn = (k: string, d: number) => {
+    const a = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get(k);
+    const v = a === null ? NaN : Number(a);
+    return Number.isFinite(v) && v >= 0 ? v : d;
+  };
+  const uTownA = uniform(qn('towna', TOWN_FIT.even));
+  const uTownB = uniform(qn('townb', TOWN_FIT.shaped));
+  const uTownR = uniform(qn('townr', TOWN_FIT.side));
+  const uTownW = uniform(qn('townw', TOWN_FIT.wall));
+  /** the island's sky light on a wall (its mean over the bearings), warmed by a white render: the side light's colour */
+  const uTownSide = uniform(new THREE.Color(0, 0, 0));
   const size = vec2(cut.W, cut.D);
   const nTex = (NOISE ??= noiseTexture()); // one for the page (see ground.ts shared(): nothing disposed a fresh one per mount)
   const n = (uvNode: any) => texture(nTex, uvNode.div(32));
@@ -161,6 +189,34 @@ export function createEnv(cut: Cut): Env {
     const direct = uSunColor.mul(nl).mul(sunlit(xz));
     const fill = fillMul ? ambient(normal).mul(ao).mul(fillMul) : ambient(normal).mul(ao);
     return albedo.mul(direct.add(fill));
+  };
+  const townAmbient = (normal: any, roofPart: any = float(0)) => {
+    const x = normal.x, y = normal.y, z = normal.z;
+    const T = uT as any[];
+    const sh = T[0].mul(0.282095)
+      .add(T[1].mul(y.mul(0.488603))).add(T[2].mul(z.mul(0.488603))).add(T[3].mul(x.mul(0.488603)))
+      .add(T[4].mul(x.mul(y).mul(1.092548))).add(T[5].mul(y.mul(z).mul(1.092548)))
+      .add(T[6].mul(z.mul(z).mul(3).sub(1).mul(0.315392))).add(T[7].mul(x.mul(z).mul(1.092548)))
+      .add(T[8].mul(x.mul(x).sub(y.mul(y)).mul(0.546274)))
+      .max(0);
+    // THE FIT (TOWN_FIT). A wall takes the light of what it faces (the shaped sky, times `wall`) and the light the
+    // white town throws sideways between its own walls (`ring`: the island's sky on a wall, a little warmed by the
+    // render it comes off, times `side`). A roof (a face turned 60 degrees or less from up, or any face of a roof:
+    // `roofPart`) keeps the island's light in its colour (the slates as approved), its level that of a share of the
+    // island's even sky and a share of the shaped one, which sum to the same light on a face turned up: a roof keeps
+    // the light the lawn beside it has (the lawn and the trees are on the island's even sky, as approved), and a
+    // slope turned to the bright east takes a little more than one turned to the mountain.
+    const old = ambient(normal);
+    const roof = max(smoothstep(0.15, 0.5, abs(y)), roofPart);
+    const lum = (c: any) => dot(c, vec3(0.2126, 0.7152, 0.0722));
+    const roofLight = old.mul(lum(old.mul(uTownA).add(sh.mul(uTownB))).div(max(lum(old), float(1e-4))));
+    const wallLight = sh.mul(uTownW).add((uTownSide as any).mul(uTownR));
+    return mix(old, mix(wallLight, roofLight, roof), uTownOn);
+  };
+  const shadeTown = (albedo: any, normal: any, ao: any = float(1), xz: any = positionWorld.xz, roof: any = float(0)) => {
+    const nl = max(dot(normal, uSun), 0);
+    const direct = uSunColor.mul(nl).mul(sunlit(xz));
+    return albedo.mul(direct.add(townAmbient(normal, roof).mul(ao)));
   };
   // (`wrap` a number or a node; `sheenK` a node scaling the sheen, as the far cards' bark takes none: forest.ts litOnce)
   const foliage = (albedo: any, normal: any, o: { ao?: any; sun?: any; wrap?: any; sheen?: number; sheenK?: any } = {}) => {
@@ -187,6 +243,37 @@ export function createEnv(cut: Cut): Env {
     const toward = vec2(uSun.x, uSun.z).div(flat);
     return float(spacing).mul(uSun.y.div(flat).sub(dot(grad, toward)));
   };
+  let town: TownTable | null = null;
+  let townLast: Float32Array | null = null;
+  const TOWN_OFF = typeof location !== 'undefined' && new URLSearchParams(location.search).get('townlight') === 'old';
+  /** how much of the clear sky's brightening round the sun the town's light keeps (`?circum=`; 1 the CIE sky) */
+  const CIRCUM = (() => {
+    const a = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('circum');
+    const v = a === null ? NaN : Number(a);
+    return Number.isFinite(v) && v >= 0 ? v : 1;
+  })();
+  // (his phone's dawn sky, the dome's band, was photographed toward the town: the stack's bearing, 16 degrees up)
+  const TOWN_REF = (() => {
+    const [bx, bz] = cut.bearing(193), e = THREE.MathUtils.degToRad(16);
+    return new THREE.Vector3(bx * Math.cos(e), Math.sin(e), bz * Math.cos(e));
+  })();
+  /** the town sky's level (town-light.ts, THE SKY'S LEVEL): `?townnorm=ref` the band's own level */
+  const TOWN_NORM: 'total' | 'ref' = typeof location !== 'undefined' && new URLSearchParams(location.search).get('townnorm') === 'ref' ? 'ref' : 'total';
+  const townLight = () => {
+    if (!town || TOWN_OFF) return;
+    const sh = townSH(town, {
+      sun: sunDir, sunColor: uSunColor.value as THREE.Color, sky: uSky.value as THREE.Color,
+      dome: dome ? (d) => { const L = dome!(d); return [L[0] * domeScale, L[1] * domeScale, L[2] * domeScale]; } : null,
+      minute, albedo: { forest: CANOPY_ALBEDO, meadow: GRASS.spring, bare: ROCK_ALBEDO }, circum: CIRCUM,
+      bandTop: (22.5 * Math.PI) / 180, ref: TOWN_REF, norm: TOWN_NORM,
+    });
+    for (let k = 0; k < 9; k++) (uT[k].value as THREE.Color).setRGB(sh[k * 3], sh[k * 3 + 1], sh[k * 3 + 2]);
+    uTownOn.value = 1;
+    townLast = sh;
+    // (the island's own sky light on a wall, averaged round the bearings: c0 and half the bounce, Env.ambient)
+    const c0 = uC0.value as THREE.Color, bo = uBounce.value as THREE.Color;
+    (uTownSide.value as THREE.Color).setRGB((c0.r + bo.r / 2) * 1.0, (c0.g + bo.g / 2) * 0.985, (c0.b + bo.b / 2) * 0.95);
+  };
   const sunDir = new THREE.Vector3();
   const { alt_deg, az_deg, step_min } = cut.doc.sun;
   let minute = COVER_MIN;
@@ -210,7 +297,7 @@ export function createEnv(cut: Cut): Env {
     const cl = 0.2126 * cr + 0.7152 * cg + 0.0722 * cb;
     (uSunColor.value as THREE.Color).setRGB((cr * lum) / cl, (cg * lum) / cl, (cb * lum) / cl);
     if (dome && Math.abs(alt - domeAlt) < 0.25) return;
-    if (dome) { domeLight(alt); return; }
+    if (dome) { domeLight(alt); townLight(); return; }
     const d = THREE.MathUtils.smoothstep(alt, -4, 14);
     (uSky.value as THREE.Color).setRGB(0.2 + 0.36 * d, 0.3 + 0.42 * d, 0.5 + 0.42 * d);
     (uBounce.value as THREE.Color).setRGB(0.07 + 0.1 * d, 0.09 + 0.1 * d, 0.1 + 0.07 * d);
@@ -219,6 +306,7 @@ export function createEnv(cut: Cut): Env {
     (uCy.value as THREE.Color).copy(uSky.value as THREE.Color).multiplyScalar(0.5);
     (uCx.value as THREE.Color).setRGB(0, 0, 0);
     (uCz.value as THREE.Color).setRGB(0, 0, 0);
+    townLight();
   };
   // ---- the dome (a sky on): the sky's light is the dome's own, integrated over the upper half of the sphere
   // (24 bearings by 8 heights, the sample's solid angle and the cosine to each axis), read back into scene-linear
@@ -316,7 +404,8 @@ export function createEnv(cut: Cut): Env {
     const t = 6 * 60 + Math.round(minute);
     return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
   };
-  return { n, uMinute, uSun, uSunColor, uSky, uBounce, uTime, slabUv, sunlit, ambient, skyAt, useSky, domed: () => !!dome, skyInfo: () => ({ domeScale }), shade, foliage, sunDepth, setMinute, sunDir, label };
+  const useTown = (t: TownTable) => { town = t; domeAlt = NaN; setMinute(minute); townLight(); };
+  return { n, uMinute, uSun, uSunColor, uSky, uBounce, uTime, slabUv, sunlit, ambient, skyAt, useSky, domed: () => !!dome, skyInfo: () => ({ domeScale }), shade, foliage, sunDepth, townAmbient, shadeTown, useTown, townInfo: () => townLast, oldAmbientInfo: () => ({ c0: (uC0.value as THREE.Color).toArray(), cx: (uCx.value as THREE.Color).toArray(), cy: (uCy.value as THREE.Color).toArray(), cz: (uCz.value as THREE.Color).toArray(), bounce: (uBounce.value as THREE.Color).toArray() }), setMinute, sunDir, label };
 }
 
 /** The sun's colour through the morning's air, normalised to red: what is left of sunlight above the air (in sRGB
@@ -388,6 +477,16 @@ export const GRASS = {
   flush: [0.1731, 0.1822, 0.0401],
   straw: [0.1403, 0.1252, 0.0776],
 } as const;
+/** The forest as the town sees it across the valley: its crowns, as the island draws them (LEAF's beech and spruce,
+ *  about three to one on the slopes in view; the floor between them is hidden at that distance), not the valley's
+ *  mean with its floor (groundAlbedo, the bounce from the ground under a surface). */
+export const CANOPY_ALBEDO = [0.21, 0.225, 0.017] as const;
+/** THE FIT (town-light.ts, light.ts townAmbient): on a roof, the island's even sky and the shaped one, summing to the
+ *  lawn's light on a face turned up; on a wall, the shaped sky's gain and the town's own sideways light, from the
+ *  church tower's two faces in his photograph at 07:03. */
+export const TOWN_FIT = { even: 0.46, shaped: 0.69, wall: 1.4, side: 1.1 } as const;
+/** Bare limestone of the wall (linear albedo in the island's light): pale grey, as HIS.rock in shade. */
+export const ROCK_ALBEDO = [0.3, 0.31, 0.29] as const;
 /** New grass below, straw above, in metres above the lake (508 m); jittered field by field by `jitter`. */
 export const GREENUP = { band: [390, 800], jitter: 140 } as const;
 /** half-widths of the even spreads, in natural logs: value, red to green, blue to green (sd times 1.73) */

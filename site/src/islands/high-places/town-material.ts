@@ -198,7 +198,8 @@ export function townMaterial(env: Env, side: THREE.Side = THREE.DoubleSide, grou
   albedo = mix(albedo, stone, is(5));
   albedo = mix(albedo, tint, is(6));
   const mat = new THREE.MeshBasicNodeMaterial({ side });
-  mat.colorNode = env.shade(albedo, normalWorld);
+  // (the town's sky: town-light.ts; a roof's faces, its slates and its edge, keep the lawn's light however steep)
+  mat.colorNode = env.shadeTown(albedo, normalWorld, undefined, undefined, min(is(2).add(is(3)), 1));
   return mat;
 }
 

@@ -11,7 +11,7 @@
 // pixel. Rows staggered by a random amount are staggered instead by a few fixed phases chosen by filtered bands,
 // so every coordinate a filter sees is continuous. All of it is built outside any If().
 import * as THREE from 'three/webgpu';
-import { abs, attribute, clamp, dot, float, floor, fract, fwidth, max, mix, normalWorld, positionWorld, sin, smoothstep, step, uv, vec2, vec3 } from 'three/tsl';
+import { abs, attribute, clamp, dot, float, floor, fract, fwidth, max, min, mix, normalWorld, positionWorld, sin, smoothstep, step, uv, vec2, vec3 } from 'three/tsl';
 import { filteredPulsePeriodic } from '../tsl-helpers';
 import type { TslNode } from '../types';
 import { srgb, type Env } from './light';
@@ -179,6 +179,6 @@ export function edgeMaterial(env: Env) {
   // one-sided: the kit winds every face outward (from the piece's inside), so a roof's underside never fights its
   // top for the depth from far off
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.FrontSide });
-  mat.colorNode = mix(env.shade(albedo, normalWorld, ao), glass, is(PART.GLASS));
+  mat.colorNode = mix(env.shadeTown(albedo, normalWorld, ao, undefined, min(is(PART.SHINGLE).add(is(PART.SHEET)), 1)), glass, is(PART.GLASS));
   return mat;
 }
