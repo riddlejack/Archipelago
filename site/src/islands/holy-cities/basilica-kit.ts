@@ -97,11 +97,12 @@ function quadN(a: V3, b: V3, c: V3, d: V3, n: V3, u = 1, v = 1): Mesh {
 
 /** A wall standing on a run from y0 to y1 with square openings left out, each a real recess: its sill, head and
  *  jambs go into `stone` and its back, `depth` behind the face, into `dark` (or into `stone` for a niche). */
-export function ribbon(run: Run, y0: number, y1: number, holes: Hole[], stone: Mesh, dark: Mesh, depth = 0.8): void {
+export function ribbon(run: Run, y0: number, y1: number, holes: Hole[], stone: Mesh, dark: Mesh, depth = 0.8, cell: [number, number] = [2.4, 1.7]): void {
   const hs = holes.filter((h) => h.s1 > h.s0 && h.s0 > 1e-3 && h.s1 < run.L - 1e-3 && h.y0 >= y0 - 1e-6 && h.y1 <= y1 + 1e-6);
-  // (cut to cells of at most 2.4 by 1.7 m, so that what is reckoned per vertex, the stone's shelter, has somewhere to lie)
-  const ss = finer(cuts([...run.S, ...hs.flatMap((h) => [h.s0, h.s1])]), 2.4);
-  const ys = finer(cuts([y0, y1, ...hs.flatMap((h) => [h.y0, h.y1])]), 1.7);
+  // (cut to cells of at most 2.4 by 1.7 m, so that what is reckoned per vertex, the stone's shelter, has somewhere to lie;
+  // the façade's front finer, `cell`, so its shelter under each ledge and beside each column is drawn as it falls)
+  const ss = finer(cuts([...run.S, ...hs.flatMap((h) => [h.s0, h.s1])]), cell[0]);
+  const ys = finer(cuts([y0, y1, ...hs.flatMap((h) => [h.y0, h.y1])]), cell[1]);
   const st = ss.map((s) => run.at(s));
   const m = new Mesh();
   const id = new Map<number, number>();
@@ -306,26 +307,28 @@ function gridSurface(m: Mesh, P: V3[][], side: number, outward: V3): void {
  *  `lean` and its tip curling forward and down: lobed and serrated along its edges, a raised rib down its middle,
  *  its edges drawn back to the bell. A front and a back (the back seen from below where the tip curls away). */
 function leaf(m: Mesh, B: Bell, c: number, h0: number, L: number, w: number, lean: number, k: number): void {
-  const nu = 16, nv = 10, front: V3[][] = [], back: V3[][] = [];
+  const nu = 24, nv = 10, front: V3[][] = [], back: V3[][] = [];
   for (let j = 0; j <= nv; j++) {
     const t = j / nv;
     // the outline: widest a little above the middle, deeply lobed (four lobes a side), the tip still half as wide
     // where it rolls over
+    // (round 2, November 24: his leaves stand up close to the bell, tall and packed, each cut into five deep fingers
+    // whose grooves run up it, the tips rolling out in pale tufts; round 1's were smooth wide petals that read as a cup)
     const env = Math.pow(Math.sin(Math.PI * (0.12 + 0.8 * t)), 0.5);
-    const lobe = 0.62 + 0.38 * Math.pow(Math.abs(Math.sin(t * Math.PI * 4.5)), 0.5);
+    const lobe = 0.48 + 0.52 * Math.pow(Math.abs(Math.sin(t * Math.PI * 4.5)), 0.6);
     const half = Math.max(0.02 * k, w * env * lobe);
     // the tip hooks forward and down, as his leaves do
-    const tip = Math.max(0, (t - 0.62) / 0.38);
+    const tip = Math.max(0, (t - 0.6) / 0.4);
     const h = h0 + L * t - 0.3 * L * tip * tip;
-    const d = 0.03 * k + lean * Math.pow(t, 1.4) + 0.9 * lean * tip * tip;
+    const d = 0.03 * k + lean * Math.pow(t, 1.3) + 1.1 * lean * tip * tip;
     const fr: V3[] = [], bk: V3[] = [];
     for (let i = 0; i <= nu; i++) {
       const s = (i / nu) * 2 - 1;
       // the edges drawn back toward the bell, the fingers of each lobe pressed into channels, the rib proud
-      const groove = 0.075 * k * (0.5 + 0.5 * Math.cos(s * Math.PI * 3)) * Math.min(1, t * 4) * (1 - 0.6 * tip);
+      const groove = 0.11 * k * (0.5 + 0.5 * Math.cos(s * Math.PI * 5)) * Math.min(1, t * 4) * (1 - 0.5 * tip);
       const dd = d - 0.13 * k * s * s * (1 - 0.7 * tip) - groove + 0.05 * k * Math.exp(-(s * s) / 0.02) * (1 - t);
       fr.push(B.at(s * half, h - 0.08 * k * s * s * t, Math.max(0.005 * k, dd), c));
-      if (i % 2 === 0) bk.push(B.at(s * half * 0.92, h - 0.08 * k * s * s * t - 0.04 * k, Math.max(0.0, d - 0.13 * k * s * s - 0.06 * k), c));
+      if (i % 3 === 0) bk.push(B.at(s * half * 0.92, h - 0.08 * k * s * s * t - 0.04 * k, Math.max(0.0, d - 0.13 * k * s * s - 0.06 * k), c));
     }
     front.push(fr);
     back.push(bk);
@@ -387,12 +390,14 @@ function carving(B: Bell, k: number, round: boolean, faceHalf: number, abacusOut
     for (let q = 0; q < 8; q++) { lowAt.push((q * Math.PI) / 4); highAt.push(((q + 0.5) * Math.PI) / 4); }
   }
   const W = round ? 0 : faceHalf;
+  // (round 2: the lower row's foot lifted off the astragal, 0.1 to 0.28: the leaves' feet sat in the bead and the bake
+  // drew a hard black ring there)
   if (round) {
-    for (const a of lowAt) leaf(m, B, a, 0.1 * k, 1.35 * k, 0.56 * k, 0.3 * k, k);
-    for (const a of highAt) leaf(m, B, a, 0.6 * k, 1.75 * k, 0.54 * k, 0.4 * k, k);
+    for (const a of lowAt) leaf(m, B, a, 0.28 * k, 1.25 * k, 0.5 * k, 0.24 * k, k);
+    for (const a of highAt) leaf(m, B, a, 0.72 * k, 1.7 * k, 0.48 * k, 0.3 * k, k);
   } else {
-    for (const z of [-W + 0.3 * k, 0, W - 0.3 * k]) leaf(m, B, z, 0.1 * k, 1.35 * k, z === 0 ? 0.54 * k : 0.38 * k, 0.3 * k, k);
-    for (const z of [-W / 2, W / 2]) leaf(m, B, z, 0.6 * k, 1.75 * k, 0.54 * k, 0.4 * k, k);
+    for (const z of [-W + 0.3 * k, 0, W - 0.3 * k]) leaf(m, B, z, 0.28 * k, 1.25 * k, z === 0 ? 0.5 * k : 0.38 * k, 0.24 * k, k);
+    for (const z of [-W / 2, W / 2]) leaf(m, B, z, 0.72 * k, 1.7 * k, 0.48 * k, 0.3 * k, k);
   }
   // each face: its frame (outward n, along t), the two corner volutes and the two helices from the caulicoli
   const faces: { n: V3; t: V3; base: number }[] = round

@@ -6,9 +6,11 @@
 //   square from the dome the next day, rome-first-20250414-004): sectors of dark grey plastic chairs in the straight
 //   square and the oval's western half, rows facing the basilica, aisles between sectors and a clear aisle on the
 //   axis; the standing crowd in the oval's eastern half, dense against the seats and thinning toward the mouth; the
-//   ring inside the obelisk's bollards kept clear; priests in white seated on the sagrato's two wings (?people= scales the
-//   standing crowd to a total). Most hold an olive sprig, a few a palm frond (THE BRANCHES); they move by
-//   fronds.ts's wind model in the hour's wind and its gust field, and answer a click's front (wind.ts).
+//   ring inside the obelisk's bollards kept clear; on the sagrato at 09:12, his -001's own: guests in dark coats on red
+//   chairs facing the axis, a row of priests in black with red sashes before the altar, men in dark suits standing
+//   (SAGRATO_PEOPLE; ?people= scales the standing crowd to a total). Most hold an olive sprig, a few a palm frond
+//   (THE BRANCHES); they move by fronds.ts's wind model in the hour's wind and its gust field, and answer a click's
+//   front (wind.ts).
 //   The procession and the altar's canopy are probe-procession.ts.
 //
 // HOW IT IS DRAWN
@@ -88,6 +90,7 @@ import {
   type Material,
 } from 'three/webgpu';
 import {
+  abs,
   Fn,
   fract,
   attribute,
@@ -129,7 +132,7 @@ import { AXIS_BEARING, SLAB, site } from './frame';
 import { buildFronds } from './fronds';
 import { Mesh, box, lathe, type V3 } from './geom';
 import { PLATFORM, groundY, standY } from './levels';
-import { ALTAR_A, ALTAR_CAMCORDER, TV_CAMERAS, camcorderPlace, crowdClear, roofSeats } from './square-dress';
+import { ALTAR_A, ALTAR_CAMCORDER, TV_CAMERAS, camcorderPlace, crowdClear, guestSeats, roofSeats } from './square-dress';
 import { OVAL } from './published';
 import { FOUNTAINS } from './square';
 import { MAP_BOLLARDS, MAP_LAMPS } from './square-map';
@@ -344,7 +347,7 @@ export interface Who {
   body: number;
   /** the V at the throat: a shirt, a jumper, a scarf, or the coat zipped */
   shirt: number;
-  /** 1 sunglasses, 2 a long coat (its hem over the thighs), both 3 */
+  /** 1 sunglasses, 2 a long coat (its hem over the thighs), 4 a red sash at the waist (a priest's cassock); summed */
   flags: number;
   /** 0 nothing, 1 a backpack, 2 a shoulder bag; `bagColour` */
   bag: 0 | 1 | 2;
@@ -448,15 +451,17 @@ export function layout(people = 0, seed = 413): { who: Who[]; seats: number; sea
         }
     }
   }
-  // the priests on the sagrato's two wings, facing the square
+  // (the priests in white who sat on the sagrato's two wings facing the square, 544 of them, are gone (Jack, November
+  // 23: "we have like a million people in chairs facing the crowd and they're all dressed in white"): their lots are
+  // still drawn and they are left out (`gone`), so the square's crowd after them is dealt as before; the sagrato's
+  // people are SAGRATO_PEOPLE's, last)
   let clergy = 0;
   for (let r = 0; r < 8; r++)
     for (const sg of [-1, 1])
       for (let i = 0; i < 41; i++) {
         const a = -176 - r * SEAT.row, s = sg * (17 + i * SEAT.pitch);
         if (Math.abs(s) > PLATFORM.half - 1) continue;
-        who.push(dress({ a, s, y: standY(a, s), yaw: 0, pose: 1 }, true));
-        clergy++;
+        who.push({ ...dress({ a, s, y: standY(a, s), yaw: 0, pose: 1 }, true), gone: true });
       }
   let seated = 0;
   const seatGrid = new Map<number, [number, number][]>();
@@ -522,7 +527,7 @@ export function layout(people = 0, seed = 413): { who: Who[]; seats: number; sea
   // the whole square's crowd was dealt again and jumped at the film's hand-over, orchestrator-5's gate, November 6)
   let goneSeats = 0;
   for (const w of who) {
-    if (crowdClear(w.a, w.s, w.pose === 0 ? 0.35 : 0.45)) continue;
+    if (w.gone || crowdClear(w.a, w.s, w.pose === 0 ? 0.35 : 0.45)) continue;
     w.gone = true;
     if (w.pose !== 0) goneSeats++;
     if (w.pose === 1) seated--;
@@ -552,7 +557,96 @@ export function layout(people = 0, seed = 413): { who: Who[]; seats: number; sea
     who.push(dress({ a: C.a, s: C.s, y: P.y, yaw: P.yaw, pose: 0, stance: 'phone', holds: 0, body: 1, scale: 1, coat: 0x1d1f24, legs: 0x1d1f24, shirt: 0xe8e8e4, hat: 0, hatKind: 0, flags: 0, bag: 0, bagColour: 0, wave: [-1e4, 0, 0, 2] }));
     standing++;
   }
-  return { who, seats: seats.length - goneSeats + roof.length, seated, standing, clergy, phones };
+  // the sagrato's people at 09:12 (SAGRATO_PEOPLE), last, on lots of their own
+  const sag = sagratoPeople(seed);
+  for (const w of sag.who) who.push(w);
+  seated += sag.seated;
+  standing += sag.standing;
+  clergy += sag.clergy;
+  return { who, seats: seats.length - goneSeats + roof.length + sag.seats, seated, standing, clergy, phones };
+}
+
+/** THE SAGRATO'S PEOPLE AT 09:12 (November 23, his -001 at 1:1; Jack: "in this photo on the right side, we have people
+ *  sitting in chairs, like facing the center"). The camera stands below the sagrato, so every foot there falls on the
+ *  steps' edge in his frame and cannot place anyone: each is placed by their height in his frame (his 4096 rendition's
+ *  focal length, 5,578 px, a man 1.75 m) along their own ray. ESTIMATED: every depth (about 10 per cent), the faces'
+ *  turns, the colours from his frame.
+ *  - The guests (square-dress.ts GUEST_BLOCKS, guestSeats): in the seats taken, in dark coats and a few camel, beige
+ *    and pale blue ones, older most of them, two bishops in magenta; facing the axis.
+ *  - Before the altar, a row of ten priests in black cassocks, nine of them with red sashes, their backs to him,
+ *    facing the altar.
+ *  - Men standing: an usher in tails, men in dark suits and coats, a priest in black; where his frame has them. */
+const SAGRATO_PEOPLE = {
+  /** the row of priests: along, and each one's place south of the axis (the first, the southmost, without a sash) */
+  cassocks: { a: -146.5, s: [9.38, 8.51, 7.9, 7.22, 6.45, 5.76, 5.05, 4.32, 3.68, 2.98] },
+  /** [along, south, facing toward (along, south), body, coat, legs, shirt, hair, skin, flags, scale (1)] (the
+   *  grey-haired man in the long coat is in front of the bay ball in his frame: 35 m from him, scaled to his height
+   *  there) */
+  standing: [
+    [-139.1, 6.2, -130, 25, 2, 0x141416, 0x141416, 0xf0efec, 0.85, 0.15, 0],
+    [-140.43, 4.08, -125, 20, 2, 0x1b1b1e, 0x1b1b1e, 0x1b1b1e, 0.8, 0.2, 2, 0.95],
+    [-140.7, 2.0, -175, -10, 2, 0x121214, 0x121214, 0x121214, 0.85, 0.15, 2],
+    [-146.6, -2.0, -170, -20, 2, 0x1d1e22, 0x1d1e22, 0xe8e8e4, 0.95, 0.15, 0],
+    [-145.0, -2.1, -170, -20, 2, 0x1a1b1f, 0x1a1b1f, 0xe8e8e4, 0.7, 0.2, 0],
+    [-141.3, -3.9, -160, -25, 1, 0x18202f, 0x1a1c22, 0x18202f, 0.1, 0.2, 2],
+    [-144.5, -6.4, -145, 10, 2, 0x1c1c1f, 0x1c1c1f, 0x1c1c1f, 2, 0.2, 2],
+    [-140.9, 20.3, -141, 0, 1, 0x17181b, 0x17181b, 0xeeeeec, 0.4, 0.1, 0],
+    [-140.4, 18.9, -152, 15, 2, 0x1e2433, 0x1a1b20, 0x1e2433, 2, 0.15, 2],
+    [-152.4, 15.4, -120, 25, 1, 0x16171a, 0x16171a, 0xe8e8e4, 0.02, 0.5, 0],
+    [-139.7, 14.9, -125, 25, 2, 0x1f2330, 0x1f2330, 0xe8e8e4, 2, 0.15, 0],
+    [-141.0, 13.0, -163, 0, 2, 0x222b40, 0x1c1d22, 0x222b40, 0.85, 0.2, 0],
+  ] as const,
+  coats: [[0x141416, 4], [0x1e2537, 3], [0x2e2f33, 3], [0x5e5f63, 1.5], [0x9a7650, 1.2], [0xc4b394, 1], [0x8ea6c4, 0.8]] as const,
+  legs: [[0x161618, 5], [0x26272b, 3], [0x3a4459, 2], [0x8a8278, 1]] as const,
+  /** BODIES' shares among the guests: older, his frame; two bodies only (m60, w55), and the men standing two (m40,
+   *  m60), as each body in each pose is a draw of its own at every level (November 23: all eight seated and four
+   *  standing took the frame at his spot from 379 draws to 403, four seated and two standing to 394) */
+  bodies: [0, 0, 0.5, 0, 0, 0, 0.5, 0],
+  bishop: 0x8c2a63,
+} as const;
+function sagratoPeople(seed: number): { who: Who[]; seats: number; seated: number; standing: number; clergy: number } {
+  const rand = rng(seed + 7), P = SAGRATO_PEOPLE, who: Who[] = [];
+  const toward = (a: number, s: number, ta: number, ts: number) => Math.atan2(wx(ts) - wx(s), wz(ta) - wz(a));
+  const base = (a: number, s: number): Pick<Who, 'a' | 's' | 'y' | 'hat' | 'hatKind' | 'bag' | 'bagColour' | 'holds' | 'wave'> => ({
+    a, s, y: standY(a, s), hat: 0, hatKind: 0, bag: 0, bagColour: 0, holds: 0, wave: [-1e4, 0, 0, rand() + 2],
+  });
+  // hair: his guests are mixed, dark and brown many of them, some fair women, grey and white, a few bald men
+  const greying = (age: number, man: boolean) => {
+    const r = rand();
+    if (!man) return r < 0.4 ? 0.45 * rand() : r < 0.6 ? 0.5 + 0.16 * rand() : 0.7 + 0.25 * rand();
+    if (age >= 2 && r < 0.18) return 2;
+    return r < 0.6 ? 0.35 * rand() : 0.7 + 0.3 * rand();
+  };
+  let seats = 0, seated = 0, standing = 0, clergy = 0;
+  for (const q of guestSeats()) {
+    seats++;
+    if (!q.taken) continue;
+    const body = q.bishop ? 2 : pickIndex(P.bodies, rand()), man = body < 4;
+    const coat = q.bishop ? P.bishop : pick(P.coats, rand());
+    who.push({
+      ...base(q.a, q.s), y: q.y, yaw: q.yaw, pose: 1, stance: 'seated', ownSeat: true, scale: 0.97 + 0.06 * rand(), body,
+      coat, legs: q.bishop ? P.bishop : pick(P.legs, rand()), shirt: q.bishop ? P.bishop : rand() < 0.5 ? coat : pick(SHIRTS, rand()),
+      hair: greying(body % 4, man), skin: 0.3 * Math.pow(rand(), 1.5), flags: (rand() < 0.15 ? 1 : 0) + (q.bishop || rand() < 0.45 ? 2 : 0),
+    });
+    seated++;
+    if (q.bishop) clergy++;
+  }
+  const C = P.cassocks;
+  C.s.forEach((s, k) => {
+    const body = [1, 2, 1, 2, 1, 2, 1, 2, 2, 1][k];
+    who.push({
+      ...base(C.a, s), yaw: toward(C.a, s, ALTAR_A, 0), pose: 0, stance: 'rest', scale: 0.98 + 0.04 * rand(), body,
+      coat: 0x121214, legs: 0x121214, shirt: 0x121214, hair: greying(body % 4, true), skin: 0.1 + 0.6 * Math.pow(rand(), 2), flags: k === 0 ? 2 : 6,
+    });
+    standing++;
+    clergy++;
+  });
+  for (const [a, s, ta, ts, body, coat, legs, shirt, hair, skin, flags, scale = 1] of P.standing as readonly (readonly number[])[]) {
+    who.push({ ...base(a, s), yaw: toward(a, s, ta, ts), pose: 0, stance: 'rest', scale, body, coat, legs, shirt, hair, skin, flags });
+    standing++;
+    if (body === 2 && coat === 0x121214) clergy++;
+  }
+  return { who, seats, seated, standing, clergy };
 }
 
 // --- the chairs and the hats (the people themselves are people.ts's) -----------------------------------------------------
@@ -764,7 +858,7 @@ function unpacked(v: TslNode): TslNode {
 }
 /** The people's material: each vertex's garment (people.ts PART) coloured from its person's `look0` (the coat's, the
  *  trousers', the V's and the hat's colours, each packed as its hex) and `look1` (the hair's code, the skin, the
- *  flags: 1 sunglasses, 2 a long coat; and the crowd's density round them, which shades the lower body the way the
+ *  flags: 1 sunglasses, 2 a long coat, 4 a red sash; and the crowd's density round them, which shades the lower body the way the
  *  press of people does in frame -009); moved by `moves` (`wave`, `spin`). A draw has sixteen vertex inputs: the
  *  colours are packed so the far level (which adds `cell`) stays inside them. */
 function figureMaterial(cellState: TslNode | null, upTo = 0, far = false, lo = 0, still = false): Material {
@@ -782,12 +876,15 @@ function figureMaterial(cellState: TslNode | null, upTo = 0, far = false, lo = 0
   hair = select(hc.greaterThan(1.5), skin.mul(0.92), hair);
   // far, the hat is the head's top
   if (far) hair = select(look0.w.greaterThan(0.5), extra.xyz, hair);
-  const glasses = fract(inner.w.mul(0.5)).greaterThan(0.25), long = inner.w.greaterThan(1.5);
+  const glasses = fract(inner.w.mul(0.5)).greaterThan(0.25), long = fract(inner.w.mul(0.25)).greaterThan(0.375);
+  // a priest's red sash (flag 4): the coat's band at the waist, the arms left black (SAGRATO_PEOPLE)
+  const local: TslNode = attribute('position', 'vec3');
+  const sash = inner.w.greaterThan(3.5).and(local.y.greaterThan(1.0)).and(local.y.lessThan(1.075)).and(abs(local.x).lessThan(0.19));
   const eyes = select(glasses, color(0x0b0b0c), skin.mul(0.8));
   const albedo = select(
     part.lessThan(0.5),
     skin,
-    select(part.lessThan(1.5), hair, select(part.lessThan(2.5), coat.xyz, select(part.lessThan(3.5), legs.xyz, select(part.lessThan(4.5), color(0x1a1816),
+    select(part.lessThan(1.5), hair, select(part.lessThan(2.5), select(sash, color(0xa0101c), coat.xyz), select(part.lessThan(3.5), legs.xyz, select(part.lessThan(4.5), color(0x1a1816),
       select(part.lessThan(5.5), inner.xyz, select(part.lessThan(6.5), select(long, coat.xyz, legs.xyz), select(part.lessThan(7.5), eyes, color(0x232327)))))))),
   );
   const press = float(1).sub(extra.w.mul(0.5).mul(float(1).sub(smoothstep(0.25, 1.45, attribute('position', 'vec3').y))));

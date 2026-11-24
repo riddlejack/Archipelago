@@ -71,7 +71,10 @@ import { SETB } from './basilica-kit';
 import { BAY, C as ARM_C, LEVELS, R as ROW, U_E4 } from './colonnade-plan';
 import { DRUM } from './dome-plates';
 import { AXIS_BEARING, DOME_ALONG, FLOOR_Y, SLAB, bearing } from './frame';
-import { F as FACADE_F, FWD as FACADE_FWD } from './facade';
+import { F as FACADE_F, FWD as FACADE_FWD, GATE as FACADE_GATE, HALF as FACADE_HALF, MID as FACADE_MID, PASSAGE as FACADE_PASSAGE } from './facade';
+import { LEVELS as ORDER_LEVELS } from './basilica-order';
+import { STONE_TILE, stoneFine, stoneRatio, tileUv } from './stone-tile';
+import { LIGHT as FACE_LIGHT, facadeLightTexture } from './facade-light';
 import { matMul, matRotY, matTranslate, type Mat4 } from './geom';
 import { DISH, OVAL_HALF, OVAL_RIM_Y, RAMP, RETTA_BLEND, RETTA_KNOTS, STEPS_FOOT_Y } from './levels';
 import { COARSE, FINE, GROUND, PLASTER_CELLS } from './occlusion';
@@ -336,12 +339,18 @@ function gustDust(): F {
  *  the relief fades into the letters' mean tone instead of crawling. DSC_6834 is the reference for tone and edge: at
  *  his frame's camera the cut letters read near black (about 33,29,26 against the frieze's 157,145,134) with a crisp
  *  edge, which a clean V in this stone would not give: the groove holds the dirt (CUT). `?carve=old` the print. */
-const INSCRIPTION = { text: 'IN·HONOREM·PRINCIPIS·APOST·PAVLVS·V·BVRGHESIVS·ROMANVS·PONT·MAX·AN·MDCXII·PONT·VII', half: 41, y0: FLOOR_Y + 29.6, y1: FLOOR_Y + 30.9 } as const;
+// (the stone, November 24; STONE-BRIEF.md step 5) In DSC_6834 the capitals stand about 0.6 of the frieze's height (75
+// of about 120 px at "MAX"), where they stood 0.43 (0.83 m of the frieze's 1.9): the band is now 1.6 m, centred on the
+// frieze, and the letters fill it as his do (caps about 1.1 m); the line's length is unchanged.
+const INSCRIPTION = { text: 'IN·HONOREM·PRINCIPIS·APOST·PAVLVS·V·BVRGHESIVS·ROMANVS·PONT·MAX·AN·MDCXII·PONT·VII', half: 41, y0: FLOOR_Y + 29.55, y1: FLOOR_Y + 31.15 } as const;
 /** The cut: the facets' tilt off the face (a tangent: 1.15 is 49 degrees, a V of 82), the colour's multiplier at the
  *  groove's lip and at its bottom (the dirt the groove holds), and the sky it leaves there (the material's ambient
  *  occlusion: a V of that angle sees about 0.65 of the sky at its bottom). ESTIMATED; the tones set against DSC_6834
  *  at the descent's last frame. */
-const CUT = { tilt: 1.15, lip: 0.36, deep: 0.14, openLip: 0.92, openDeep: 0.62 } as const;
+// (the stone, November 24: "cut deep and dark along its whole length". In linear light his letters are about 3% of the
+// frieze round them (33 against 157 as photographed); at 0.36 to 0.14 of the stone, under the sky's share left at 0.92
+// to 0.62, ours read a mid grey at the film's close framing. Now near black: the groove's dirt and its depth.)
+const CUT = { tilt: 1.15, lip: 0.13, deep: 0.05, openLip: 0.72, openDeep: 0.32 } as const;
 const CARVE_OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('carve') === 'old';
 /** the letters' weight on the sheet: 400, his pick (October 12), nearer his frieze's thin
  *  strokes (about an eighth of the letter's height); 600 from round three to then, `?carveweight=600` to set it beside */
@@ -354,7 +363,7 @@ function inscriptionSheet(): DataTexture {
   g.fillStyle = '#000';
   g.fillRect(0, 0, W, H);
   g.fillStyle = '#fff';
-  g.font = `${CARVE_WEIGHT} 150px "Times New Roman", Times, serif`;
+  g.font = `${CARVE_WEIGHT} 160px "Times New Roman", Times, serif`;
   g.textBaseline = 'alphabetic';
   const words = INSCRIPTION.text.split('·');
   const gap = 34, widths = words.map((w) => g.measureText(w).width), total = widths.reduce((a, b) => a + b, 0) + gap * 2 * (words.length - 1);
@@ -362,11 +371,11 @@ function inscriptionSheet(): DataTexture {
   g.scale(W / total, 1);
   let x = 0;
   words.forEach((w, k) => {
-    g.fillText(w, x, 140);
+    g.fillText(w, x, 148);
     x += widths[k];
     if (k < words.length - 1) {
       g.beginPath();
-      g.arc(x + gap, 92, 9, 0, Math.PI * 2);
+      g.arc(x + gap, 95, 10, 0, Math.PI * 2);
       g.fill();
       x += gap * 2;
     }
@@ -538,17 +547,25 @@ function paved(c: V3, n: V3): V3 {
  *  The opening's back faces turned to the square, from the loggia up, are glass and bars; the rest is a dark interior,
  *  never black. */
 function facadeGlass(): Stone {
+  // (the stone, November 24; DIFFERENCES.md item 10) DSC_6834 at 1:1: the loggia's glass a grey-blue of the overcast
+  // (108,116,127 as photographed beside the second column), its leading dark (about 55) and about a twentieth of a pane
+  // wide; the doors' depths and the mezzanine's openings near black (51,41,33). Round three's white bars read as a
+  // cage. The panes take the sky (glossy), the leading does not.
   const m = new MeshStandardNodeMaterial({ roughness: 0.5, metalness: 0 });
   const p = positionWorld, n = normalize(normalWorld);
   const glazed = smoothstep(0.6, 0.9, n.z).mul(smoothstep(FLOOR_Y + 16.6, FLOOR_Y + 17.0, p.y));
   const gx = p.x.div(0.55), gy = p.y.div(0.62);
   const fw = max(fwidth(gx), fwidth(gy));
-  const bw = float(0.11);
-  const bars = max(smoothstep(float(1).sub(bw).sub(fw), float(1).sub(bw), abs(fract(gx).sub(0.5)).mul(2)), smoothstep(float(1).sub(bw.mul(0.9)).sub(fw), float(1).sub(bw.mul(0.9)), abs(fract(gy).sub(0.5)).mul(2)));
-  const barShare = mix(bars, float(0.2), smoothstep(0.3, 0.8, fw));
-  const pane = color(0x50565e).mul(mx_noise_float(p.mul(vec3(0.7, 0.4, 0.7))).mul(0.12).add(1));
-  const colour = mix(color(0x2c2b2a), mix(pane, color(0xd2d0ca), barShare), glazed);
-  m.roughnessNode = mix(float(0.7), mix(float(0.12), float(0.6), barShare), glazed);
+  const bw = float(0.06);
+  const bars = max(smoothstep(float(1).sub(bw).sub(fw), float(1).sub(bw), abs(fract(gx).sub(0.5)).mul(2)), smoothstep(float(1).sub(bw).sub(fw), float(1).sub(bw), abs(fract(gy).sub(0.5)).mul(2)));
+  const barShare = mix(bars, float(0.12), smoothstep(0.3, 0.8, fw));
+  // (the panes a grey-blue with the pale curtains behind them, 98,100,104 at his spot; 0x3e464f read 62,70,78)
+  const pane = color(0x5e6670).mul(mx_noise_float(p.mul(vec3(0.7, 0.4, 0.7))).mul(0.12).add(1));
+  // (round 2: the doors' depths and the mezzanine's openings near black, as his are (8 to 20 as photographed): darker,
+  // and little of the sky reaches in)
+  const colour = mix(color(0x0e0d0c), mix(pane, color(0x22201e), barShare), glazed);
+  m.roughnessNode = mix(float(0.8), mix(float(0.1), float(0.65), barShare), glazed);
+  m.aoNode = mix(float(0.3), float(1), glazed);
   return stone(m, colour);
 }
 
@@ -571,7 +588,45 @@ const PATINA = 0x96806c;
  *  DSC_6834 the wall field, the architrave, the frieze and the attic are all a warm grey well under the shafts'
  *  cream, not only where the bake finds them set back. */
 const FACADE_FIELD = { z0: -40, z1: -31.5, half: 61, share: 0.7 } as const;
-function travertine(o: { inscription?: boolean; paving?: boolean; hollows?: boolean } = {}): { stone: Stone; shelter: F } {
+
+/** (The stone, November 24, 2026: STONE-BRIEF.md step 3) How far a point of the façade lies behind its own wall's
+ *  face, in metres (0 on the face or in front of it): the openings' reveals, heads and sills, the niches, the doors'
+ *  depths, the attic's windows. The wall's face is facade.ts's plane (F, and F + FWD across the middle part), read in
+ *  the façade's own frame; nothing more than 4 m back (the terrace's roof behind the attic) and nothing over the attic's
+ *  cornice or past the façade's ends counts. From the geometry, the same from every side. */
+function behindWall(p: V3): F {
+  const o = onFacade(0, 0, 0), ox = onFacade(1, 0, 0, true), oz = onFacade(0, 0, 1, true);
+  const rx = p.x.sub(o[0]), rz = p.z.sub(o[2]);
+  const x = rx.mul(ox[0]).add(rz.mul(ox[2])), v = rx.mul(oz[0]).add(rz.mul(oz[2]));
+  const plane = select(abs(v).lessThan(FACADE_MID - 0.05), float(FACADE_F + FACADE_FWD), float(FACADE_F));
+  const y = p.y.sub(FLOOR_Y);
+  const inside = smoothstep(FACADE_HALF + 0.6, FACADE_HALF + 0.1, abs(v)).mul(smoothstep(ORDER_LEVELS.atticCornice + 0.6, ORDER_LEVELS.atticCornice, y)).mul(smoothstep(ORDER_LEVELS.ground - 1.2, ORDER_LEVELS.ground - 0.6, y));
+  const d = plane.sub(x);
+  // (carving round 3) the end gates' passages count to their depth (facade.ts PASSAGE), elsewhere 4 m as before
+  const passage = smoothstep(4.6, 4.0, abs(abs(v).sub(FACADE_GATE))).mul(smoothstep(17, 16, y));
+  const far = mix(float(4.0), float(FACADE_PASSAGE + 1.5), passage);
+  return d.mul(inside).mul(smoothstep(far, far.sub(0.8), d));
+}
+
+/** (Round 2, November 24: depth from light) The façade's relief occlusion at a point (facade-light.ts): `occ` the share
+ *  of the sky its relief hides (0 to about 0.9), `hidden` how far it stands behind the front-most stone there (the wall
+ *  behind a column, a door's depths; 0 to 1), `on` where the field covers it, `south` the normal toward the south (the
+ *  left as one faces the façade, where the palm hour's deck is brighter). Read at the surface's own place in the
+ *  façade's frame, a little off it along its normal, so a reveal or a soffit reads the hollow it faces. */
+function facadeLight(p: V3, n: V3): { occ: F; hidden: F; on: F; south: F } {
+  const o = onFacade(0, 0, 0), ox = onFacade(1, 0, 0, true), oz = onFacade(0, 0, 1, true);
+  const rx = p.x.sub(o[0]), rz = p.z.sub(o[2]);
+  const bx = rx.mul(ox[0]).add(rz.mul(ox[2])), bz = rx.mul(oz[0]).add(rz.mul(oz[2])), by = p.y.sub(FLOOR_Y);
+  const south = n.x.mul(oz[0]).add(n.z.mul(oz[2]));
+  const { cell, z0, y0, nz, ny, x0, xs } = FACE_LIGHT;
+  const at = texture(facadeLightTexture(), vec2(bz.add(south.mul(0.18)).sub(z0).div(nz * cell), by.add(n.y.mul(0.18)).sub(y0).div(ny * cell)));
+  const on = smoothstep(x0 - 0.6, x0, bx).mul(smoothstep(FACADE_F + FACADE_FWD + 4.6, FACADE_F + FACADE_FWD + 3.9, bx)).mul(smoothstep(FACADE_HALF + 0.8, FACADE_HALF + 0.2, abs(bz)))
+    .mul(smoothstep(y0 + 0.3, y0 + 1, by)).mul(smoothstep(y0 + ny * cell - 0.3, y0 + ny * cell - 1, by));
+  const hidden = smoothstep(0.2, 1.6, float(x0).add(at.g.mul(xs)).sub(bx));
+  return { occ: at.r, hidden, on, south };
+}
+
+function travertine(o: { inscription?: boolean; paving?: boolean; hollows?: boolean; tile?: 'wall' | 'shaft' } = {}): { stone: Stone; shelter: F } {
   const m = new MeshStandardNodeMaterial({ roughness: 0.86, metalness: 0 });
   // (round six) the façade's variant takes the inscription's facets as its normal (normalNode, below); everything
   // the stone's colour and shelter read from the facing is the surface's own, so the letters change nothing else
@@ -586,18 +641,65 @@ function travertine(o: { inscription?: boolean; paving?: boolean; hollows?: bool
   const row = floor(course), along = length.add(row.mul(0.5));
   const fine = max(fwidth(course), fwidth(length));
   const near = float(1).sub(smoothstep(0.3, 0.8, fine)).mul(smoothstep(0.4, 0.8, upright));
-  const block = hash(floor(along).add(row.mul(57))).sub(0.5).mul(near);
-  const joint = max(smoothstep(0.93, 0.985, abs(fract(course).sub(0.5)).mul(2)), smoothstep(0.972, 0.994, abs(fract(along).sub(0.5)).mul(2))).mul(near);
+  let block = hash(floor(along).add(row.mul(57))).sub(0.5).mul(near);
+  let joint = max(smoothstep(0.93, 0.985, abs(fract(course).sub(0.5)).mul(2)), smoothstep(0.972, 0.994, abs(fract(along).sub(0.5)).mul(2))).mul(near);
+  // (DIFFERENCES.md item 2) in DSC_6834 the giant order's shafts and the pilasters read as solid drums and the walls
+  // show no grid: no courses on the columns and pilasters, the wall's a fifth as strong, no block's own tone (the tile
+  // has the stone's)
+  if (o.tile) {
+    block = block.mul(0);
+    joint = joint.mul(o.hollows || o.tile === 'shaft' ? 0 : 0.2);
+  }
+  // (the stone, November 24) the façade's travertine is his: the tile of his shafts (stone-tile.ts), round each column
+  // by its angle and height, each column turned and lifted its own way; flat on every other face in metres, along the
+  // façade and back into it by height (continuous round a corner), a level face by along and back. The pores under it
+  // (stoneFine) the same way, at their own 0.64 m.
+  let grain: V3 | null = null, pores: F | null = null;
+  // (on a column the bake's shelter lies on its long faces as wedges from ring to ring: DSC_6834's shafts are clean
+  // to the astragal, so only the capital and the base keep it; and his astragals are pale rings, where the bake's
+  // shelter under the leaves drew each one as a black band: the capital's from its bell's foot up, 24.45 m)
+  let soot: F = baked;
+  // (round 2) the façade's relief occlusion (facadeLight, above); on the front's flat faces it takes over from the
+  // per-vertex shelter, whose 0.8 x 0.5 m cells drew faint blocks on the walls
+  const fl = o.tile ? facadeLight(positionWorld, n) : null;
+  if (fl && o.tile === 'wall' && !o.hollows) soot = baked.mul(float(1).sub(fl.on.mul(0.65)));
+  if (o.tile) {
+    const p = positionWorld;
+    const ox = onFacade(1, 0, 0, true), oz = onFacade(0, 0, 1, true);
+    const south = p.x.mul(oz[0]).add(p.z.mul(oz[2])), out = p.x.mul(ox[0]).add(p.z.mul(ox[2]));
+    if (o.tile === 'shaft') {
+      const g = positionGeometry;
+      // (0 toward the square; the seam, where the angle wraps, faces the wall and is buried in it); the column's own
+      // axis in metres along the façade, the same for every pixel of it, turns and lifts its tile
+      const axis = south.sub(g.z);
+      const turn = atan(g.z, g.x);
+      grain = stoneRatio(vec2(turn.div(2 * Math.PI).add(axis.mul(0.173)), g.y.div(-STONE_TILE.up).add(axis.mul(0.291))));
+      pores = stoneFine(vec2(turn.mul(STONE_TILE.r), g.y));
+      soot = baked.mul(smoothstep(24.55, 24.85, g.y).add(smoothstep(2.0, 1.4, g.y)));
+    } else {
+      const level = abs(n.y).greaterThan(0.7);
+      grain = stoneRatio(select(level, tileUv(south.add(5.3), out.add(2.9)), tileUv(south.add(out).add(3.7), p.y.add(4.1))));
+      pores = stoneFine(select(level, vec2(south, out), vec2(south.add(out), p.y)));
+    }
+  }
   // broad patches of weather; the runs down what stands upright, narrow ones inside broad ones; and where the
   // rain washes it pale. (Four noises in all: the stone is most of the picture and is paid for on every pixel.)
-  const patch = smoothstep(-0.35, 0.5, mx_noise_float(positionWorld.div(11)));
-  const narrow = runs(0.5, 6.5), broad = runs(2.6, 15);
-  const streak = narrow.mul(broad).mul(upright);
+  // (the tiled stone: his tile carries the mottling and its own streaks, so of the four only the narrow runs stay,
+  // for the dirt that runs down under what projects)
+  const patch = o.tile ? float(0.5) : smoothstep(-0.35, 0.5, mx_noise_float(positionWorld.div(11)));
+  const narrow = runs(0.5, 6.5), broad = o.tile ? float(0.5) : runs(2.6, 15);
+  const streak = o.tile ? float(0) : narrow.mul(broad).mul(upright);
   // shut in from the sky: the reckoning (less on what lies level: a step's tread is washed), and anything that
   // faces down; the crust's edge is ragged, and below it the dirt runs down in narrow streaks
-  const shelter = clamp(baked.mul(float(1).sub(top.mul(0.75))).add(under.mul(0.7)), 0, 1);
-  const crust = clamp(shelter.mul(mx_noise_float(positionWorld.div(1.8)).mul(0.4).add(1)).sub(0.18), 0, 1);
-  const drip = smoothstep(0.04, 0.3, baked).mul(float(1).sub(smoothstep(0.5, 0.9, crust))).mul(narrow).mul(upright);
+  // (the tiled stone: and every recess behind the wall's face, by its depth; the crust's ragged edge is the grain's)
+  const behind = o.tile && o.tile !== 'shaft' ? behindWall(positionWorld) : null;
+  const recess = behind ? smoothstep(0.03, 0.9, behind) : null;
+  const deepRecess = behind ? smoothstep(0.9, 3.0, behind) : null;
+  const sheltered = clamp(soot.mul(float(1).sub(top.mul(0.75))).add(under.mul(0.7)), 0, 1);
+  const shelter = recess ? max(sheltered, recess.mul(0.55)) : sheltered;
+  const rough = grain ? grain.x.add(grain.y).add(grain.z).div(3).sub(1).mul(-3.5).add(1) : mx_noise_float(positionWorld.div(1.8)).mul(0.4).add(1);
+  const crust = clamp(shelter.mul(rough).sub(0.18), 0, 1);
+  const drip = smoothstep(0.04, 0.3, soot).mul(float(1).sub(smoothstep(0.5, 0.9, crust))).mul(narrow).mul(upright);
   const wash = float(1).sub(broad).mul(upright).mul(float(1).sub(crust));
   // (round two) the stone as DSC_6834 has it since the cleaning: a clean cream-grey where it stands open, a warm
   // tan where it is set back and shut in (the walls between the columns), grey and darker only in the deepest
@@ -611,14 +713,58 @@ function travertine(o: { inscription?: boolean; paving?: boolean; hollows?: bool
   // (how fast the normal turns across a pixel: a shaft's does, a flat face's does not; `length` is shadowed above)
   const dn = fwidth(n);
   const curved = smoothstep(0.002, 0.006, sqrt(dot(dn, dn)));
+  // (the stone, November 24) how much of it: DSC_6834 at his spot has the walls between the giant columns a warm tan
+  // (as photographed 143,130,116 left of the banner, 110,95,82 by the fourth column's mezzanine), but the outer bays
+  // (172,160,151 in the niche bay), the frieze (169,156,148) and the piers (180,174,169, near the shafts' 192 to 200)
+  // pale: the tiled stone takes the field at 0.8 between the columns, 0.25 in the outer bays, 0.3 from the order's
+  // top up, none on the pilasters; and what the bake finds shut in takes it only from a real shelter (0.08 up, all by
+  // 0.45), where any trace of one (0.005 to 0.12) took it all and darkened every pier beside its wall
+  const fv = (() => {
+    const o0 = onFacade(0, 0, 0), oz = onFacade(0, 0, 1, true);
+    return positionWorld.x.sub(o0[0]).mul(oz[0]).add(positionWorld.z.sub(o0[2]).mul(oz[2]));
+  })();
+  const share = o.tile ? (o.hollows ? float(0) : mix(mix(float(0.25), float(0.8), smoothstep(29.0, 28.0, abs(fv))), float(0.3), smoothstep(ORDER_LEVELS.order - 0.1, ORDER_LEVELS.order + 0.3, positionWorld.y.sub(FLOOR_Y)))) : float(FACADE_FIELD.share);
   const field = smoothstep(FACADE_FIELD.z0 - 1, FACADE_FIELD.z0, positionWorld.z).mul(float(1).sub(smoothstep(FACADE_FIELD.z1, FACADE_FIELD.z1 + 1, positionWorld.z)))
     .mul(float(1).sub(smoothstep(FACADE_FIELD.half - 1, FACADE_FIELD.half, abs(positionWorld.x)))).mul(smoothstep(FLOOR_Y - 0.5, FLOOR_Y + 0.5, positionWorld.y))
-    .mul(smoothstep(0.96, 0.995, n.z)).mul(float(1).sub(curved)).mul(FACADE_FIELD.share);
-  c = mix(c, color(PATINA), max(smoothstep(0.005, 0.12, shelter).mul(0.85), field).mul(float(1).sub(top)).mul(stepsBelow));
+    .mul(smoothstep(0.96, 0.995, n.z)).mul(float(1).sub(curved)).mul(share);
+  const shut = o.tile ? smoothstep(0.08, 0.45, shelter) : smoothstep(0.005, 0.12, shelter);
+  c = mix(c, color(PATINA), max(shut.mul(0.85), field).mul(float(1).sub(top)).mul(stepsBelow));
   c = mix(c, color(0x948a80), drip.mul(0.15));
   c = mix(c, color(0x7a6a5d), smoothstep(0.55, 1, crust).mul(0.5));
   // (the paving below the portico's floor only: the sagrato, the steps, the façade's foot beside them)
   const paving = o.paving ? float(1).sub(stepsBelow) : null;
+  // (the stone) his travertine's grain through all of it (on the steps' worn slabs a little less), and the dirt that
+  // the recesses hold, more the deeper they go (DSC_6834: the reveals and the mezzanine's openings dark, the doors'
+  // depths near black)
+  if (grain) c = c.mul(paving ? mix(grain, mix(vec3(1, 1, 1), grain, 0.6), paving) : grain);
+  // (round 2: the pores warm, a brown in the pits rather than a grey speckle: colbase.jpg)
+  if (pores) {
+    const pm = paving ? mix(pores, float(1), paving.mul(0.5)) : pores;
+    c = c.mul(vec3(1, 1, 1).sub(vec3(0.8, 1.0, 1.25).mul(float(1).sub(pm))));
+  }
+  if (recess && deepRecess) c = c.mul(float(1).sub(recess.mul(0.2)).sub(deepRecess.mul(0.25)));
+  // (carving round 3) a gate's passage dims as it goes back to where the openings' dark takes over at 3 m (facade.ts
+  // gate(); his cover: the right gate's vault going into shade)
+  const tunnel = behind ? smoothstep(0.8, 3.0, behind) : null;
+  if (tunnel) c = c.mul(float(1).sub(tunnel.mul(0.6)));
+  // (round 2: depth from light) the strip beside each column and pilaster, the grey band under every ledge, cornice and
+  // balcony, the reveals and the doors deep: where the relief hides the sky the stone is darker and greyer (his cover:
+  // the wall beside the fourth column 110 against 143 in the open field), and what stands behind the front-most stone
+  // darker still
+  const faceOcc = fl && o.tile !== 'shaft' ? clamp(fl.occ.mul(fl.on).mul(float(1).sub(top.mul(0.5))), 0, 1) : null;
+  const faceHid = fl ? fl.hidden.mul(fl.on) : null;
+  // (the field's occlusion is 0.1 to 0.25 in the open wall, from the mouldings round it, and 0.45 to 0.55 beside a
+  // column or under the entablature: the darkening starts above the open wall's)
+  const faceDeep = faceOcc ? smoothstep(0.1, 0.6, faceOcc) : null;
+  if (faceDeep && faceHid) {
+    c = c.mul(float(1).sub(faceDeep.mul(0.5))).mul(float(1).sub(faceHid.mul(0.3)));
+    // (carving round 3: his shade is a warm brown, 110,95,82 beside the fourth column, not a grey: the shift warm, was
+    // toward blue 0.92, 0.96, 1)
+    c = mix(c, c.mul(vec3(0.97, 0.93, 0.86)), smoothstep(0.3, 0.7, faceOcc!));
+  }
+  // (carving round 3) the front's stone a little warmer over the whole field: his walls' red over blue 1.14 to 1.23 (the
+  // niche bay, the left of the banner, the gate bay) against round 2's 1.06 to 1.23
+  if (fl && o.tile === 'wall') c = c.mul(mix(vec3(1, 1, 1), vec3(1.0, 0.985, 0.955), fl.on));
   c = c.mul(float(1).sub(joint.mul(paving ? mix(float(0.28), float(0.1), paving) : 0.28)));
   if (paving) c = mix(c, paved(c, n), paving);
   const cut = o.inscription ? inscribed(n) : null;
@@ -626,11 +772,31 @@ function travertine(o: { inscription?: boolean; paving?: boolean; hollows?: bool
   // (b5) the carved capitals: DSC_6834's leaves are a pale grey on their faces (150 to 180) over hollows near black
   // (40 to 60) where the soot sits between them; the part's own shelter per vertex says where (basilica-kit.ts
   // capitalSoot), and it darkens what the sun lights as well as the sky
-  if (o.hollows) c = c.mul(float(1).sub(smoothstep(0.35, 1.0, baked).mul(0.72))).mul(float(1).add(smoothstep(0.3, 0.05, baked).mul(smoothstep(0.5, 0.0, baked)).mul(0.1)));
+  // (round 2, November 24) the bell between the leaves dark and the leaves pale the further they stand from it, read
+  // from the capital's own shape (basilica-kit.ts kalathos: the bell's radius over the astragal, the giant order's
+  // column and pilaster alike, k = 1) in the part's own frame: smooth, the same from every side, where the bake's
+  // cells drew dark dashes and a hard black ring at the astragal; the bake keeps only the deep undersides
+  let hollow: F | null = null;
+  if (o.hollows) {
+    const g = positionGeometry, h = g.y.sub(24.23), t = clamp(h.div(2.74), 0, 1);
+    const kal = float(0.07).add(t.mul(0.09)).add(pow(t, 5).mul(0.24));
+    const depth = o.tile === 'shaft' ? sqrt(g.x.mul(g.x).add(g.z.mul(g.z))).sub(kal.add(1.385 * 0.86)) : g.x.sub(kal.add(0.45));
+    const zone = smoothstep(24.5, 24.62, g.y).mul(float(1).sub(smoothstep(26.86, 26.95, g.y)));
+    hollow = zone.mul(float(1).sub(smoothstep(0.02, 0.09, depth)));
+    c = c.mul(float(1).sub(hollow.mul(0.55))).mul(float(1).sub(smoothstep(0.5, 1.0, soot).mul(0.5)));
+  }
   // the sky's light falls off with the shelter; and the key's shadow is looked up a little off the surface, which
   // keeps the shadow map's own grain off the upright faces
   // (round two) and the colonnade's aisles, the drum's recesses, the streets and the feet (the value range, above)
-  const open = float(1).sub(shelter.mul(0.55)).mul(colonnadeOpen(positionWorld, n)).mul(drumOpen(positionWorld, n)).mul(standingOpen(positionWorld, n));
+  let open = float(1).sub(shelter.mul(0.55)).mul(colonnadeOpen(positionWorld, n)).mul(drumOpen(positionWorld, n)).mul(standingOpen(positionWorld, n));
+  // (the stone) a recess sees less of the sky the deeper it goes (STONE-BRIEF.md step 3)
+  if (recess && deepRecess) open = open.mul(float(1).sub(recess.mul(0.35)).sub(deepRecess.mul(0.3)));
+  if (tunnel) open = open.mul(float(1).sub(tunnel.mul(0.6)));
+  // (round 2) the relief's occlusion as the sky's light falling off; and the deck brighter on the south (his cover: lit
+  // from the left, each shaft turning grey to its right)
+  if (faceDeep) open = open.mul(float(1).sub(faceDeep.mul(0.6)));
+  if (hollow) open = open.mul(float(1).sub(hollow.mul(0.5)));
+  if (fl && faceHid) open = open.mul(float(1).sub(faceHid.mul(o.tile === 'shaft' ? 0.45 : 0.5))).mul(fl.south.mul(0.3).add(1));
   m.aoNode = cut ? open.mul(cut.open) : open;
   // the letters' facets, in view space as the material's normal is
   if (cut && !CARVE_OLD) m.normalNode = normalize(cameraViewMatrix.mul(vec4(cut.normal, 0)).xyz);
@@ -859,7 +1025,7 @@ function shutter(hex: number): Stone {
 }
 
 /** The variants some parts take in place of their material. */
-type Variant = 'cotto' | 'coppi' | 'glass' | 'shutterGreen' | 'shutterBrown' | 'facadeStone' | 'capital' | 'facadeGlass' | 'statue' | 'marble';
+type Variant = 'cotto' | 'coppi' | 'glass' | 'shutterGreen' | 'shutterBrown' | 'facadeStone' | 'capital' | 'shaft' | 'facadeGlass' | 'statue' | 'marble';
 /** Parts that take their own variant of their material (def.ts), by the part's name. */
 export const PART_VARIANTS: Record<string, Variant> = {
   'basilica.facade.terrace': 'cotto',
@@ -874,12 +1040,16 @@ export const PART_VARIANTS: Record<string, Variant> = {
   'basilica.facade': 'facadeStone',
   'basilica.steps': 'facadeStone',
   'basilica.facade.opening': 'facadeGlass',
-  'basilica.facade.column': 'capital',
+  // (the stone, November 24: his travertine wrapped round each column by angle, so the columns take one more)
+  'basilica.facade.column': 'shaft',
   'basilica.facade.pilaster': 'capital',
   // (October 29) every figure is one carved block, not coursed ashlar (the statues, above): two pipelines more
   ...Object.fromEntries(Array.from({ length: STANCES }, (_, k) => [`colonnade.saint.${k}`, `basilica.figure.${k}`, `basilica.corridor.saint.${k}`]).flat().map((name) => [name, 'statue' as const])),
   'basilica.figure.peter': 'marble',
   'basilica.figure.paul': 'marble',
+  // (November 23; the stone, November 24) the balconies' balusters take the façade's variant, its stone (its
+  // inscription and paving do not reach them)
+  'basilica.facade.baluster': 'facadeStone',
 };
 
 /** The island's materials for an hour, and the variants some parts take by name (PART_VARIANTS). */
@@ -911,7 +1081,10 @@ export function makeMaterials(hour: Hour, wind?: { down: [number, number]; gust:
   };
   const extra: Record<Variant, Stone> = {
     cotto: tile('cotto'), coppi: tile('coppi'), glass: glass(), shutterGreen: shutter(0x3f4b3c), shutterBrown: shutter(0x5b4434),
-    facadeStone: travertine({ inscription: true, paving: true }).stone, capital: travertine({ hollows: true }).stone, facadeGlass: facadeGlass(),
+    facadeStone: travertine({ inscription: true, paving: true, tile: 'wall' }).stone,
+    capital: travertine({ hollows: true, tile: 'wall' }).stone,
+    shaft: travertine({ hollows: true, tile: 'shaft' }).stone,
+    facadeGlass: facadeGlass(),
     statue: carvedStone.stone, marble: carvedMarble.stone,
   };
   if (hour === 'evening') {

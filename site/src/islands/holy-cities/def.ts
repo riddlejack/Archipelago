@@ -63,6 +63,7 @@ import { buildIsland } from './index';
 import { OVAL_HALF, groundY } from './levels';
 import { addJackChair } from './jack-chair';
 import { PART_VARIANTS, makeMaterials } from './materials';
+import { loadStoneTile } from './stone-tile';
 import { windTime } from './wind';
 import { windAt } from '../../pages/photography/holy-cities/_palms-wind';
 import type { CrowdInfo } from './probe-crowd';
@@ -559,6 +560,8 @@ export function holyCities(search = ''): IslandDef {
       // the crowd and the dressed square are on by default for Jack's review (director, October 8, evening);
       // ?probe=none turns them off
       const probes = (q.get('probe') ?? 'crowd').split(','), probing: Promise<void>[] = [];
+      // the façade's travertine, his shafts' stone as a tile (stone-tile.ts): the reveal held for it
+      if (made) probing.push(loadStoneTile());
       // a probe, ?probe=crowd (loaded only when asked for): the Palm Sunday crowd and procession (probe-crowd.ts)
       if (probes.includes('crowd')) probing.push(import('./probe-crowd').then((m) => void Object.assign(stats, { crowd: m.addCrowd(ctx, hour, HOURS[hour].utc) })));
       addJackChair(ctx); // ?chair=on: the chair under Jack as November 6 had it (jack-chair.ts); by default none: he stands on the paving

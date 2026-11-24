@@ -203,6 +203,19 @@ export function addRomeTrees(ctx: IslandContext, stands: Stand[], utc = '2025-04
       if (SKY_SHARE > 0 && lam.isMeshLambertNodeMaterial && lam.colorNode) (lam as unknown as { emissiveNode: unknown }).emissiveNode = lam.colorNode.mul((lam.aoNode ?? float(1)) as TslNode).mul(skyLight);
       mat.needsUpdate = true;
     });
+    // THE DRAW ORDER (the Rome façade lane, November 24, 2026: the cost). The kit puts its foliage and wood down before
+    // anything opaque (trees/index.ts DRAW ORDER, -12): cut out by alpha to coverage, a tree's pixel is shaded before
+    // its depth is known, so drawn first it spares what stands behind it. Here the trees mostly stand behind and among
+    // opaque things (the sagrato's olive heaps and bays behind the crowd, the barriers and the stands, the olives by the
+    // planters, the gardens past the colonnade), and drawn first every pixel of them is shaded, the hidden ones too.
+    // After everything opaque (just over ctx.order.ground, under the water's), in the kit's own order among themselves,
+    // a hidden pixel of a tree fails the depth test unshaded. The picture is the same (depth decides what shows); at his
+    // spot on the laptop it is about 2 ms a frame less (in-page A/B, PATCH-STONE.md's Cost). The kit's ground shade
+    // (?treeshadow=0, transparent) keeps its place among the transparent things.
+    trees.object.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+      if ((o as THREE.Mesh).isMesh && m && !m.transparent && o.renderOrder < ctx.order.ground) o.renderOrder += ctx.order.ground + 13;
+    });
     ctx.rig.frameTop = ctx.frame.top;
     ctx.rig.update(0);
     ctx.camera.updateMatrixWorld();
