@@ -5,15 +5,15 @@
 //
 // One camera for the whole room, held still: from the village looking east-south-east to Lapporten, the
 // horizon at a fixed height near the foot of the screen (HORIZON). Nothing about it follows the scroll.
-// Where the sky is the subject (the band early in the aurora section, the dusk and the ending) the skyline
+// Where the sky is the subject (the band at the foot of the aurora section, the dusk and the ending) the skyline
 // and the sky's own colour fade in and out at that height; behind the photographs the aurora is a quiet
 // light in the gutters and margins, quieter still behind the story and the colophon.
 //
 // Which minute plays. Scrolling never sets it. In the aurora section (and from the opener) the sky loops on
 // its own through the night of 20 March (_nights.ts loopOf), faster through the quiet stretches and slower
-// where the record is active, until the visitor takes the scrubber at the head of the section; from then on
+// where the record is active, until the visitor takes the scrubber at the foot of the section; from then on
 // the scrubber's minute plays on from wherever it is let go, through the four nights, and the photographs
-// below keep it in their gutters. Leaving the section freezes it; coming back carries on from there. In the
+// above keep it in their gutters. Leaving the section freezes it; coming back carries on from there. In the
 // ending the storm night loops on its own (stormLoop), slowly, and (November 6, 2026, ?endsky=drag, the default) a drag
 // across the ending's sky takes it in hand: the band's width is the whole night of 21 March, and let go it replays on
 // from there (endHand below). The minute on

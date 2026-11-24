@@ -1,6 +1,6 @@
 // The Abisko room's day layer (registered on the room's layer hook, components/room/layers.ts), all of
 // it behind the photographs, on the fixed sky host:
-// - the whiteout: a cloud bank of four layers (_cloud.ts) rises from under the first night's story,
+// - the whiteout: a cloud bank of four layers (_cloud.ts) rises from under the lights' sky band,
 //   never behind it, as the gap before the day section scrolls through; it covers the screen and thins
 //   away into the day page, white into white. The ground holds night under it and changes only once it
 //   covers the whole viewport (the gap's data-swap, read by room-client.ts). The pinned rail's text fades
@@ -36,7 +36,7 @@
 // click on the ice draws a finished fracture that fades (_ice.ts); phones keep the ice's growth on tap.
 //
 // Debug: ?day=whiteout:0.6 scrolls to that point of the whiteout, in viewport heights scrolled since the
-// gap's top met the viewport's bottom (about 0.9: the story has left; 1.5: covered; 1.65 to 1.85: the cloud
+// gap's top met the viewport's bottom (about 0.9: the sky band has left; 1.5: covered; 1.65 to 1.85: the cloud
 // thins; 1.86: the day switches on; 1.94: the first row comes up); ?day=still forces the still states;
 // ?day=off leaves the layer out; ?perf collects its time per frame in window.__dayPerf;
 // ?wind=6,270 (m/s, from degrees) and ?frost=-12 (°C) override the record; ?ice=dwell:3, ?ice=click,
@@ -138,7 +138,7 @@ function readDebug() {
 // (_arrival.ts has the timeline: cover, swap, dissolve, day on, the gap's foot).
 // Each moving layer's top line is at H * (1 + c - r * a) on screen: r is its speed against the page
 // (the far ones slower than the page, the near ones faster), c where it starts; none ever rises above
-// the gap's top, so nothing of the bank is ever behind the story above it.
+// the gap's top, so nothing of the bank is ever behind the sky band above it.
 type Look = Omit<CloudLayer, 'edge' | 'drift' | 'dissolve'>;
 const MOVING: { r: number; c: number; v: number; look: Look }[] = [
   { r: 0.95, c: 0.04, v: 0.0035, look: { freq: 1.05, alpha: 0.6, amp: 0.3, depth: 0.5, contrast: 1.1, soft: 0.95, seed: 0.13 } },
