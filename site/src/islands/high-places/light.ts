@@ -3,10 +3,11 @@
 // point only once the baked raster says the sun has cleared the ridges for it (light.png: the first minute of sun
 // on the surveyed surface, trees and roofs included), so the light's edge comes down the wall as the clock runs.
 import * as THREE from 'three/webgpu';
-import { abs, cameraPosition, clamp, dot, exp, float, Fn, fract, fwidth, length, max, mix, positionWorld, pow, smoothstep, step, texture, uniform, vec2, vec3 } from 'three/tsl';
+import { abs, cameraPosition, clamp, dot, exp, float, Fn, fract, fwidth, If, length, max, min, mix, positionWorld, pow, smoothstep, step, texture, uniform, vec2, vec3 } from 'three/tsl';
 import type { IslandContext } from '../types';
 import type { Cut } from './cut';
 import { townSH, type TownTable } from './town-light';
+import { HOUSE_CELL, HOUSE_CLEAR, HOUSE_CLEAR_GROUND, HOUSE_TAPS, type HouseHeights } from './town-shadow';
 
 export const SPAN_MIN = 150;
 /**
@@ -129,9 +130,13 @@ export interface Env {
   townAmbient: (normal: any, roof?: any) => any;
   /** `shade` with the town's sky in place of the island's (the houses, the churches, the boathouses, the ferry) */
   /** `roof`: 1 on a roof's faces, however steep (a mansard's lower slope): they keep the lawn's light (THE FIT) */
-  shadeTown: (albedo: any, normal: any, ao?: any, xz?: any, roof?: any) => any;
+  shadeTown: (albedo: any, normal: any, ao?: any, xz?: any, roof?: any, sun?: any) => any;
   /** Take the town's view all round (town-sky.json) and light it from now on. */
   useTown(table: TownTable): void;
+  /** 0..1: how much of the sun the houses leave a point that faces it (town-shadow.ts); 1 until useHouses */
+  houseLit: (p: any, normal: any, clear?: number) => any;
+  /** Take the houses' tops (town-shadow.ts houseHeights): their shadows from now on (`?houseshadow=0`: none) */
+  useHouses(h: HouseHeights | null): void;
   /** the town's nine colours as last summed (for checks) */
   townInfo(): Float32Array | null;
   /** the island's own sky light's terms (for checks) */
@@ -184,12 +189,13 @@ export function createEnv(cut: Cut): Env {
     const sky = (uC0 as any).add((uCx as any).mul(normal.x)).add((uCy as any).mul(normal.y)).add((uCz as any).mul(normal.z)).max(0);
     return sky.add((uBounce as any).mul(float(1).sub(up)));
   };
-  const shade = (albedo: any, normal: any, ao: any = float(1), xz: any = positionWorld.xz, fillMul: any = null) => {
-    const nl = max(dot(normal, uSun), 0);
-    const direct = uSunColor.mul(nl).mul(sunlit(xz));
+  const shade = (albedo: any, normal: any, ao: any = float(1), xz: any = positionWorld.xz, fillMul: any = null) => Fn(() => {
+    const reach = max(dot(normal, uSun), 0).mul(sunlit(xz)).toVar();
+    // (the houses' shadows on the town's ground: THE HOUSES' SHADOWS)
+    const direct = (uSunColor as any).mul(reach).mul(housesOn(reach, normal, HOUSE_CLEAR_GROUND));
     const fill = fillMul ? ambient(normal).mul(ao).mul(fillMul) : ambient(normal).mul(ao);
     return albedo.mul(direct.add(fill));
-  };
+  })();
   const townAmbient = (normal: any, roofPart: any = float(0)) => {
     const x = normal.x, y = normal.y, z = normal.z;
     const T = uT as any[];
@@ -213,11 +219,58 @@ export function createEnv(cut: Cut): Env {
     const wallLight = sh.mul(uTownW).add((uTownSide as any).mul(uTownR));
     return mix(old, mix(wallLight, roofLight, roof), uTownOn);
   };
-  const shadeTown = (albedo: any, normal: any, ao: any = float(1), xz: any = positionWorld.xz, roof: any = float(0)) => {
-    const nl = max(dot(normal, uSun), 0);
-    const direct = uSunColor.mul(nl).mul(sunlit(xz));
-    return albedo.mul(direct.add(townAmbient(normal, roof).mul(ao)));
+  // THE HOUSES' SHADOWS (town-shadow.ts): their tops, laid at load (useHouses) into one texture made here, so every
+  // material made before then reads it
+  const houseTex = new THREE.DataTexture(new Uint16Array(1), 1, 1, THREE.RedFormat, THREE.HalfFloatType);
+  houseTex.needsUpdate = true;
+  const uHouse = uniform(new THREE.Vector4(0, 0, 1, 1));
+  const uHouseBase = uniform(0);
+  const uHouseOn = uniform(0);
+  const HOUSE_OFF = typeof location !== 'undefined' && new URLSearchParams(location.search).get('houseshadow') === '0';
+  const houseLit = (p: any, normal: any, clear = HOUSE_CLEAR) => {
+    const flat = max(length(vec2(uSun.x, uSun.z)), 1e-3);
+    const run = vec2(uSun.x, uSun.z).div(flat);
+    const rise = uSun.y.div(flat);
+    // (off its own surface along the sun's line: its own eave and roof behind it)
+    const q = p.add((uSun as any).mul(min(float(clear).div(max(dot(uSun, normal), 0.15)), 9.5))).toVar();
+    let lit: any = float(1);
+    for (const [s, k] of HOUSE_TAPS) {
+      const above = texture(houseTex, q.xz.add(run.mul(s)).sub((uHouse as any).xy).mul((uHouse as any).zw), float(k)).r;
+      // (the edge: the sun's width at that distance, and a coarse level's cell; a cell with no house blocks nothing,
+      // however low the point: the lake's bed)
+      const w = 0.12 + 0.01 * s + (k ? HOUSE_CELL * (1 << k) * 0.25 : 0);
+      lit = min(lit, max(smoothstep(-w, w, q.y.add(rise.mul(s)).sub(above.add(uHouseBase))), step(above, float(0.05))));
+    }
+    return lit;
   };
+  const useHouses = (h: HouseHeights | null) => {
+    if (!h || HOUSE_OFF) { uHouseOn.value = 0; return; }
+    houseTex.image = h.tex.image;
+    houseTex.mipmaps = h.tex.mipmaps;
+    houseTex.minFilter = h.tex.minFilter;
+    houseTex.magFilter = h.tex.magFilter;
+    houseTex.generateMipmaps = false;
+    houseTex.needsUpdate = true;
+    (uHouse.value as THREE.Vector4).set(h.x0, h.z0, 1 / h.W, 1 / h.D);
+    uHouseBase.value = h.base;
+    uHouseOn.value = 1;
+  };
+  /** the houses' shadow on a point that the sun can reach (`reach` over 0), within the houses' raster; 1 elsewhere */
+  const housesOn = (reach: any, normal: any, clear: number) => {
+    const houses = float(1).toVar();
+    if (HOUSE_OFF) return houses;
+    const uv = positionWorld.xz.sub((uHouse as any).xy).mul((uHouse as any).zw);
+    const inside = step(0, uv.x).mul(step(uv.x, 1)).mul(step(0, uv.y)).mul(step(uv.y, 1));
+    If(reach.mul(uHouseOn).mul(inside).greaterThan(1e-3), () => { houses.assign(houseLit(positionWorld, normal, clear)); });
+    return houses;
+  };
+  const shadeTown = (albedo: any, normal: any, ao: any = float(1), xz: any = positionWorld.xz, roof: any = float(0), sun: any = float(1)) => Fn(() => {
+    const reach = max(dot(normal, uSun), 0).mul(sunlit(xz)).mul(sun).toVar();
+    // (the houses' walk toward the sun only where the sun can reach this point at all)
+    const houses = housesOn(reach, normal, HOUSE_CLEAR);
+    const direct = (uSunColor as any).mul(reach).mul(houses);
+    return albedo.mul(direct.add(townAmbient(normal, roof).mul(ao)));
+  })();
   // (`wrap` a number or a node; `sheenK` a node scaling the sheen, as the far cards' bark takes none: forest.ts litOnce)
   const foliage = (albedo: any, normal: any, o: { ao?: any; sun?: any; wrap?: any; sheen?: number; sheenK?: any } = {}) => {
     const wrap = o.wrap ?? 0.25, ao = o.ao ?? float(1), sun = o.sun ?? sunlit(positionWorld.xz);
@@ -405,7 +458,7 @@ export function createEnv(cut: Cut): Env {
     return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
   };
   const useTown = (t: TownTable) => { town = t; domeAlt = NaN; setMinute(minute); townLight(); };
-  return { n, uMinute, uSun, uSunColor, uSky, uBounce, uTime, slabUv, sunlit, ambient, skyAt, useSky, domed: () => !!dome, skyInfo: () => ({ domeScale }), shade, foliage, sunDepth, townAmbient, shadeTown, useTown, townInfo: () => townLast, oldAmbientInfo: () => ({ c0: (uC0.value as THREE.Color).toArray(), cx: (uCx.value as THREE.Color).toArray(), cy: (uCy.value as THREE.Color).toArray(), cz: (uCz.value as THREE.Color).toArray(), bounce: (uBounce.value as THREE.Color).toArray() }), setMinute, sunDir, label };
+  return { n, uMinute, uSun, uSunColor, uSky, uBounce, uTime, slabUv, sunlit, ambient, skyAt, useSky, domed: () => !!dome, skyInfo: () => ({ domeScale }), shade, foliage, sunDepth, townAmbient, shadeTown, useTown, houseLit, useHouses, townInfo: () => townLast, oldAmbientInfo: () => ({ c0: (uC0.value as THREE.Color).toArray(), cx: (uCx.value as THREE.Color).toArray(), cy: (uCy.value as THREE.Color).toArray(), cz: (uCz.value as THREE.Color).toArray(), bounce: (uBounce.value as THREE.Color).toArray() }), setMinute, sunDir, label };
 }
 
 /** The sun's colour through the morning's air, normalised to red: what is left of sunlight above the air (in sRGB

@@ -5,7 +5,7 @@
 import * as THREE from 'three/webgpu';
 import { BASE, type Cut } from './cut';
 import type { Env } from './light';
-import { townMaterial } from './town-material';
+import { eaveTops, townMaterial } from './town-material';
 
 interface Block { name: string; type: 'f32' | 'u16' | 'u8' | 'u32'; items: number; offset: number; count: number }
 interface TownDoc {
@@ -198,6 +198,10 @@ async function load(name: string, cut: Cut, opts: TownOptions): Promise<THREE.Bu
   g.setAttribute('part', new THREE.BufferAttribute(part, 1));
   g.setAttribute('tint', new THREE.BufferAttribute(tint, 3));
   g.setAttribute('habit', new THREE.BufferAttribute(habit, 3));
+  // THE EAVES (town-material.ts eaveTops): the eave or verge over each wall
+  const eave = new Float32Array(count * 4);
+  const eaved = eaveTops(pos, nor, part, 0, count, eave);
+  if (eaved) g.setAttribute('eave', new THREE.BufferAttribute(eave, 4));
   g.computeBoundingSphere();
   g.userData.pieces = pieces;
   return g;

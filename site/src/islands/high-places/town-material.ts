@@ -10,7 +10,7 @@
 // way; a shade given to each board, slate or block by its cell fades to the mean once the cells shrink under a
 // pixel. All of it is built outside any If(), as fwidth must be.
 import * as THREE from 'three/webgpu';
-import { abs, attribute, clamp, dFdx, dFdy, float, floor, fract, fwidth, max, min, mix, mx_noise_float, normalWorld, positionWorld, smoothstep, step, texture, uv, vec2, vec3 } from 'three/tsl';
+import { abs, atan, attribute, clamp, dFdx, dFdy, dot, float, floor, Fn, fract, fwidth, max, min, mix, mx_noise_float, normalWorld, positionWorld, sin, smoothstep, step, texture, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { filteredPulsePeriodic, filteredStep } from '../tsl-helpers';
 import type { TslNode } from '../types';
 import { srgb, type Env } from './light';
@@ -49,6 +49,121 @@ export function cellContrast(share: TslNode): TslNode {
 /** The ground the houses stand in, for their walls (THE BANKS, cut.ts): a texture whose R is the ground's height as
  *  drawn over a world rectangle (x0, z0, W, D). */
 export interface WallGround { tex: THREE.Texture; x0: number; z0: number; W: number; D: number }
+
+/** THE EAVES (November 24, the dark band under every eave in his photograph): the roof's overhang hides the upper sky
+ *  from the strip of wall just under it (each wall's eave and overhang: eaveTops). */
+/** of a wall's light from the scene, the share that comes from above the horizon (the rest is the lake and the ground) */
+const EAVE_UPPER = 0.6;
+/** no eave over this vertex (a roof, a floor, a wall with nothing over it) */
+export const NO_EAVE = 1e4;
+/** The `eave` attribute (four per vertex) for each vertex of a wall (a face standing within about 17 degrees of
+ *  plumb, of a wall's part), the edge of the roof over it:
+ *  - under an eave (a roof slope that faces the way the wall faces, runs along it, stands out from it by no more than
+ *    OUT_MAX and is not below the wall's foot: the lowest such): [the edge's height, world y; how far it stands out
+ *    from the wall, metres; the height where that roof meets the wall's plane (above it the wall is clear); 0];
+ *  - on a gable end, under the verges (slopes facing sideways that run out past the wall): [the ridge's height over
+ *    the wall; how far the verge stands out; where along the wall the ridge is (world x z on the wall's own sideways
+ *    axis, (-n.z, n.x)); how fast the rake falls, metres per metre]: the verge over a point is ridge - fall x |along -
+ *    apex|;
+ *  - nothing over it (a roof, a floor, a railing, a stair, a retaining wall): zeros.
+ *  Returns whether any vertex has an edge. Vertices start..start+count of a non-indexed geometry, in threes. */
+export function eaveTops(pos: ArrayLike<number>, nor: ArrayLike<number>, part: ArrayLike<number>, start: number, count: number, out: Float32Array): boolean {
+  const WALLS = new Set([0, 1, 4, 5, 6]);
+  const CELL = 4, OUT_MIN = -0.3, OUT_MAX = 2.0;
+  const tris = Math.floor(count / 3);
+  // the roof slopes: each triangle's facing (its normal's run), its plane, its low point, its corners
+  type Slope = { nx: number; ny: number; nz: number; rise: number; dx: number; dz: number; lx: number; ly: number; lz: number; p: Float64Array };
+  const slopes: Slope[] = [];
+  const grid = new Map<number, number[]>();
+  // (a cell's key: x and z cells packed in one number, the slab's cells far inside 2^15 a side)
+  const cellKey = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768);
+  for (let t = 0; t < tris; t++) {
+    const i0 = start + t * 3;
+    const ny = nor[i0 * 3 + 1];
+    if (Math.round(part[i0]) !== 2 || ny < 0.15 || ny > 0.97) continue;
+    const r = Math.hypot(nor[i0 * 3], nor[i0 * 3 + 2]);
+    let lo = 0;
+    for (let k = 1; k < 3; k++) if (pos[(i0 + k) * 3 + 1] < pos[(i0 + lo) * 3 + 1]) lo = k;
+    const p = new Float64Array(9);
+    for (let k = 0; k < 9; k++) p[k] = pos[i0 * 3 + k];
+    const s: Slope = { nx: nor[i0 * 3], ny, nz: nor[i0 * 3 + 2], rise: r / ny, dx: nor[i0 * 3] / r, dz: nor[i0 * 3 + 2] / r, lx: p[lo * 3], ly: p[lo * 3 + 1], lz: p[lo * 3 + 2], p };
+    const id = slopes.push(s) - 1;
+    const x0 = Math.min(p[0], p[3], p[6]), x1 = Math.max(p[0], p[3], p[6]), z0 = Math.min(p[2], p[5], p[8]), z1 = Math.max(p[2], p[5], p[8]);
+    for (let cx = Math.floor(x0 / CELL); cx <= Math.floor(x1 / CELL); cx++) for (let cz = Math.floor(z0 / CELL); cz <= Math.floor(z1 / CELL); cz++) {
+      const key = cellKey(cx, cz);
+      const b = grid.get(key);
+      if (b) b.push(id); else grid.set(key, [id]);
+    }
+  }
+  let any = false;
+  const seen = new Int32Array(slopes.length).fill(-1);
+  for (let t = 0; t < tris; t++) {
+    const i0 = start + t * 3;
+    let e0 = 0, e1 = 0, e2 = 0, e3 = 0;
+    const ny = nor[i0 * 3 + 1];
+    if (slopes.length && WALLS.has(Math.round(part[i0])) && Math.abs(ny) <= 0.3) {
+      const r = Math.hypot(nor[i0 * 3], nor[i0 * 3 + 2]);
+      const wx = nor[i0 * 3] / r, wz = nor[i0 * 3 + 2] / r, tx = -wz, tz = wx;
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, foot = Infinity, t0 = Infinity, t1 = -Infinity;
+      const ox = pos[i0 * 3], oz = pos[i0 * 3 + 2];
+      for (let k = 0; k < 3; k++) {
+        const v = (i0 + k) * 3;
+        x0 = Math.min(x0, pos[v]); x1 = Math.max(x1, pos[v]); z0 = Math.min(z0, pos[v + 2]); z1 = Math.max(z1, pos[v + 2]);
+        foot = Math.min(foot, pos[v + 1]);
+        const along = (pos[v] - ox) * tx + (pos[v + 2] - oz) * tz;
+        t0 = Math.min(t0, along); t1 = Math.max(t1, along);
+      }
+      let top = Infinity;
+      // the verges: each slope's height along the wall's line, c + g x along (along measured from the origin)
+      const rise: { c: number; g: number; over: number }[] = [], fall: { c: number; g: number; over: number }[] = [];
+      for (let cx = Math.floor((x0 - OUT_MAX) / CELL); cx <= Math.floor((x1 + OUT_MAX) / CELL); cx++) for (let cz = Math.floor((z0 - OUT_MAX) / CELL); cz <= Math.floor((z1 + OUT_MAX) / CELL); cz++) {
+        const ids = grid.get(cellKey(cx, cz));
+        if (!ids) continue;
+        for (const id of ids) {
+          if (seen[id] === t) continue;
+          seen[id] = t;
+          const s = slopes[id];
+          let a0 = Infinity, a1 = -Infinity, o0 = Infinity, o1 = -Infinity;
+          for (let k = 0; k < 3; k++) {
+            const along = (s.p[k * 3] - ox) * tx + (s.p[k * 3 + 2] - oz) * tz;
+            const stand = (s.p[k * 3] - ox) * wx + (s.p[k * 3 + 2] - oz) * wz;
+            a0 = Math.min(a0, along); a1 = Math.max(a1, along); o0 = Math.min(o0, stand); o1 = Math.max(o1, stand);
+          }
+          if (Math.min(a1, t1) - Math.max(a0, t0) <= 0.05) continue;
+          const face = s.dx * wx + s.dz * wz;
+          if (face >= 0.7) {
+            // an eave
+            if (s.ly < foot - 0.05 || s.ly >= top) continue;
+            const stand = (s.lx - ox) * wx + (s.lz - oz) * wz;
+            if (stand < OUT_MIN || stand > OUT_MAX) continue;
+            top = s.ly;
+            e0 = s.ly; e1 = Math.max(stand, 0.1); e2 = s.ly + Math.max(stand, 0) * s.rise; e3 = 0;
+          } else if (top === Infinity && Math.abs(face) < 0.3 && o1 > 0.05 && o1 < OUT_MAX && o0 < 0) {
+            // a verge: its plane's height over the wall's line
+            const c = s.ly - (s.nx * (ox - s.lx) + s.nz * (oz - s.lz)) / s.ny;
+            const g = -(s.nx * tx + s.nz * tz) / s.ny;
+            if (c + Math.max(g * t0, g * t1) < foot - 0.05 || Math.abs(g) < 1e-3) continue;
+            (g > 0 ? rise : fall).push({ c, g, over: o1 });
+          }
+        }
+      }
+      if (top === Infinity && (rise.length || fall.length)) {
+        // the gable's two rakes (the highest line of each side over the wall), or one (a lean-to's)
+        const best = (l: { c: number; g: number; over: number }[]) => l.reduce((a, b) => (b.c + b.g * (t0 + t1) / 2 > a.c + a.g * (t0 + t1) / 2 ? b : a));
+        const L = rise.length ? best(rise) : null, R = fall.length ? best(fall) : null;
+        let apex: number, ridge: number, k: number;
+        if (L && R) { apex = (R.c - L.c) / (L.g - R.g); ridge = L.c + L.g * apex; k = (L.g - R.g) / 2; }
+        else { const s = (L ?? R)!; apex = s.g > 0 ? t1 + 1 : t0 - 1; ridge = s.c + s.g * apex; k = Math.abs(s.g); }
+        const over = Math.max(L?.over ?? 0, R?.over ?? 0);
+        // the apex on the wall's sideways axis in world terms: along + (ox, oz) . t
+        e0 = ridge; e1 = Math.max(over, 0.1); e2 = apex + ox * tx + oz * tz; e3 = k;
+      }
+      if (e1 > 0) any = true;
+    }
+    for (let k = 0; k < 3; k++) { const v = (i0 + k) * 4; out[v] = e0; out[v + 1] = e1; out[v + 2] = e2; out[v + 3] = e3; }
+  }
+  return any;
+}
 
 export function townMaterial(env: Env, side: THREE.Side = THREE.DoubleSide, ground: WallGround | null = null) {
   const part = attribute('part', 'float');
@@ -198,8 +313,32 @@ export function townMaterial(env: Env, side: THREE.Side = THREE.DoubleSide, grou
   albedo = mix(albedo, stone, is(5));
   albedo = mix(albedo, tint, is(6));
   const mat = new THREE.MeshBasicNodeMaterial({ side });
+  // THE EAVES: under the overhang (its depth: eave.y) a wall sees no sky above the overhang's edge: from a point d under it,
+  // the sky from the horizon up to atan(d / over) only. Of a uniform sky's light on a plumb wall that leaves
+  // (2a + sin 2a) / pi, a its angle; the light from below (the lake, the ground) is untouched. The sun, when it is on
+  // the wall, is cut where the overhang's shadow falls: d times the sun's run toward the wall under the overhang
+  // times its rise.
+  // (between the edge and where the roof meets the wall, the wall is under the roof's underside: no upper sky; above
+  // that, clear of this roof)
+  // (a mesh with no roof over any wall has no `eave`: zeros, no band)
+  const eave = Fn((builder: any) => (builder.hasGeometryAttribute('eave') ? attribute('eave', 'vec4') : vec4(0, 0, 0, 0)))();
+  const run2 = vec2(normalWorld.z.negate(), normalWorld.x);
+  const along = dot(positionWorld.xz, run2.div(max(run2.length(), float(1e-3))));
+  const edge = eave.x.sub(eave.w.mul(abs(along.sub(eave.z))));
+  const meet = mix(eave.z, edge.add(0.05), step(1e-4, eave.w));
+  const under = max(edge.sub(positionWorld.y), float(0));
+  const over = max(eave.y, float(0.1));
+  // (`?eaves=0`: no band, as before)
+  const eavesOn = typeof location !== 'undefined' && new URLSearchParams(location.search).get('eaves') === '0' ? 0 : 1;
+  const walled = float(1).sub(smoothstep(0.25, 0.35, abs(normalWorld.y))).mul(step(0.05, eave.y)).mul(step(under, float(60))).mul(step(positionWorld.y, meet.add(0.05))).mul(eavesOn);
+  const a = atan(under.div(over));
+  const open = a.mul(2).add(sin(a.mul(2))).div(Math.PI);
+  const eaveAo = mix(float(1), float(1 - EAVE_UPPER).add(open.mul(EAVE_UPPER)), walled);
+  const sunU = env.uSun as any;
+  const run = dot(normalWorld.xz, sunU.xz);
+  const eaveSun = mix(float(1), smoothstep(-0.06, 0.06, under.mul(run).sub(sunU.y.mul(over))), walled);
   // (the town's sky: town-light.ts; a roof's faces, its slates and its edge, keep the lawn's light however steep)
-  mat.colorNode = env.shadeTown(albedo, normalWorld, undefined, undefined, min(is(2).add(is(3)), 1));
+  mat.colorNode = env.shadeTown(albedo, normalWorld, eaveAo, undefined, min(is(2).add(is(3)), 1), eaveSun);
   return mat;
 }
 
@@ -239,6 +378,8 @@ export class Build {
     g.setAttribute('part', new THREE.Float32BufferAttribute(this.part, 1));
     g.setAttribute('tint', new THREE.Float32BufferAttribute(this.tint, 3));
     g.setAttribute('habit', new THREE.Float32BufferAttribute(this.habit, 3));
+    const eave = new Float32Array(this.part.length * 4);
+    if (eaveTops(this.pos, this.nor, this.part, 0, this.part.length, eave)) g.setAttribute('eave', new THREE.BufferAttribute(eave, 4));
     g.computeBoundingSphere();
     return g;
   }

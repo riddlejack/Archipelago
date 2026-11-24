@@ -30,6 +30,7 @@ import { createJackLanding } from './jack-landing';
 import { createMist, type Mist } from './mist';
 import { createNearField, inNearField, setNearFabric } from './near-field';
 import { createTown } from './town';
+import { houseHeights } from './town-shadow';
 import { createWaterStair } from './water-stair';
 import { createLaneRail } from './lane-rail';
 import { createLaneStairs } from './lane-stairs';
@@ -417,13 +418,18 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
         const lineOn = funicularMode(q) !== 'off', topOn = summitOn(q);
         const byHand = (osm: number) => (lineOn && FUNICULAR_OSM.has(osm)) || (topOn && SUMMIT_OSM.has(osm));
         const town = await createTown(cut, env, { bare: built ? isModelled : undefined, leaveOut: (osm) => (edge && isBoathouse(osm)) || byHand(osm) });
-        if (built) { const row = await createLakefront(cut, env, q); if (row) ctx.world.add(row.object); }
-        if (edge) { const we = await createWatersEdge(cut, env, q); if (we) ctx.world.add(we.object); }
+        const row = built ? await createLakefront(cut, env, q) : null;
+        if (row) ctx.world.add(row.object);
+        const we = edge ? await createWatersEdge(cut, env, q) : null;
+        if (we) ctx.world.add(we.object);
         if (town) ctx.world.add(town.object);
         const maria = createMaria(cut, env);
         if (maria) ctx.world.add(maria.object);
         const heroes = createHeroes(cut, env, { maria: !maria });
         if (heroes) ctx.world.add(heroes.object);
+        // the houses' tops, for their shadows on one another (town-shadow.ts; ?houseshadow=0)
+        const tops = houseHeights([row?.object, we?.object, town?.object, maria?.object, heroes?.object].filter((o): o is THREE.Object3D => !!o));
+        env.useHouses(tops);
         // the steps down the bank to the water at his tripod (water-stair.ts; ?stair=0)
         const stair = await createWaterStair(cut, env, q);
         if (stair) ctx.world.add(stair.object);
