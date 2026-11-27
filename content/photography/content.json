@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-27T22:48:26Z",
+  "generated_at": "2026-11-27T23:23:51Z",
   "photos": [
     {
       "id": "brussels-20250124-001",
@@ -5068,7 +5068,8 @@
           "/photos/hallstatt-feb-20250225-008/3200.avif": "236d7627b8768f4876a297841ad0c8de366f6c660a88cac161d978d5ec067ea8",
           "/photos/hallstatt-feb-20250225-008/3200.webp": "ccc07b62215c0992fc8d58a5e35fd6242ebf97385fd2ff37948ce90214feac62"
         }
-      }
+      },
+      "people": "none"
     },
     {
       "id": "hallstatt-feb-20250225-001",
@@ -6318,7 +6319,8 @@
           "/photos/barcelona-20250309-003/3200.avif": "ff8c7d25614fbd94cc7222876ab27dbf469ded5ebf9901bf2f18f0b2fa360b03",
           "/photos/barcelona-20250309-003/3200.webp": "0dcf41b57093d8fa39d3f31dd7746aeb6f85d9671ced1f716e638b15603ed941"
         }
-      }
+      },
+      "people": "none"
     },
     {
       "id": "barcelona-20250310-001",
@@ -11831,7 +11833,8 @@
           "/photos/morocco-20250403-023/2200.avif": "e03fbb439c87cd1a745bed7e868da4a969df23e6b46d315e1ae41a530b8cfaa3",
           "/photos/morocco-20250403-023/2200.webp": "bf5ae5d66d1d49a101112f96fe3ecfeaecc2c32f53609a9f91c6e5c69cf4dffd"
         }
-      }
+      },
+      "people": "friends-cleared"
     },
     {
       "id": "morocco-20250403-006",
@@ -13481,7 +13484,8 @@
           "/photos/morocco-20250403-031/2200.avif": "c2ef27557d6ff52d54a3b7f6e8dac73097bda99612f381efd8378b77ab47e4e6",
           "/photos/morocco-20250403-031/2200.webp": "ba007f38d3d110b7a51b28b392684b460166c17f7b817eb9509c775df8e9d8e8"
         }
-      }
+      },
+      "people": "friends-cleared"
     },
     {
       "id": "morocco-20250403-032",
@@ -13610,7 +13614,8 @@
           "/photos/morocco-20250403-032/3200.avif": "d36f9400fac81278edf27b3fe65b5d0088ad509da163a180b7d957d7389f1d09",
           "/photos/morocco-20250403-032/3200.webp": "58f97e211d929b4f6463860911a4047de82f790aff2e74b0aaab5e487d591684"
         }
-      }
+      },
+      "people": "strangers"
     },
     {
       "id": "morocco-20250403-033",
@@ -14166,7 +14171,8 @@
           "/photos/morocco-20250404-007/2200.avif": "99c37a21b6ee6aa54b95ca62b624144411779505ebf671e710670f2df3a18375",
           "/photos/morocco-20250404-007/2200.webp": "a4fc28366d8672ce35e8b792d147ba72523a58a52dbd36c63bcf387ead7ef5fb"
         }
-      }
+      },
+      "people": "strangers"
     },
     {
       "id": "morocco-20250404-008",
@@ -15020,7 +15026,8 @@
           "/photos/mallorca-20250405-006/3200.avif": "fc469ef7c051962fbca4c2412c31af8b7febcd3c350a4438bdb342326410d1fe",
           "/photos/mallorca-20250405-006/3200.webp": "fad5eeb09e0c0a22d758fb525321fee5ffe99acd4dc96b0a73839b6a83769a44"
         }
-      }
+      },
+      "people": "none"
     },
     {
       "id": "mallorca-20250406-019",
@@ -15884,7 +15891,8 @@
           "/photos/mallorca-20250406-021/2200.avif": "fd5177c76169abbf997998d89e169b6faf319cad7793f426a5fa389b0a11f9cd",
           "/photos/mallorca-20250406-021/2200.webp": "adb1dd016f36e548ef1ce4e80847fd08855c5b31a36f6ffc7abef55ec8739d51"
         }
-      }
+      },
+      "people": "none"
     },
     {
       "id": "mallorca-20250406-022",
@@ -17741,7 +17749,8 @@
           "/photos/cinque-terre-20250411-012/3200.avif": "49c7eb1405097fbfb9947b6d88d5bb9c47db36d974fd56023e9d7c07d76de106",
           "/photos/cinque-terre-20250411-012/3200.webp": "4a47d071c2a99c31fc7e5ceca9b2a7fc1cf2151130a5bcc869c15d4f90858dc3"
         }
-      }
+      },
+      "people": "strangers"
     },
     {
       "id": "cinque-terre-20250411-003",
@@ -19507,7 +19516,8 @@
           "/photos/rome-first-20250413-017/3200.avif": "5840545b122802492acae1362f1fe4c1945b4b6cb2ac4e59aa0b1dc26e1a9225",
           "/photos/rome-first-20250413-017/3200.webp": "be233fb0d7916b6f7130beb8e43714393ab4df0c3be06ecfb81b4b22ea6c8f28"
         }
-      }
+      },
+      "people": "strangers"
     },
     {
       "id": "rome-first-20250413-008",
@@ -22144,7 +22154,8 @@
           "/photos/hallstatt-apr-20250427-013/2200.avif": "4786cc4c7b4c4fb6027c694cc1bec9dd1e13ec4340b869fd13cb0bf90549c2f5",
           "/photos/hallstatt-apr-20250427-013/2200.webp": "3e9242e0f0e6f11e2751843755c5195da3c49a96fa8c0bb73ad29023eaaa7c6a"
         }
-      }
+      },
+      "people": "strangers"
     },
     {
       "id": "hallstatt-apr-20250427-014",
@@ -22404,7 +22415,8 @@
           "/photos/hallstatt-apr-20250427-015/3200.avif": "bdd7f8fce9960ad24ec23c2da4dd5e6989741033afd08702cc55deb60dcd06ad",
           "/photos/hallstatt-apr-20250427-015/3200.webp": "8182866f487c24d64b1d567080286c2de50758f6d6fe24402ec5e7d4f9b54f2b"
         }
-      }
+      },
+      "people": "none"
     },
     {
       "id": "hallstatt-apr-20250427-016",
@@ -22985,7 +22997,8 @@
           "/photos/hallstatt-apr-20250428-007/3200.avif": "8ab9ad68adad8793bc46a7e14c78deada715e87f6a654e59ded22b0cb0820e89",
           "/photos/hallstatt-apr-20250428-007/3200.webp": "c34185879aa0f091e352e8a8722ecfdfc5972b272901ad11b3d68f0b06608bae"
         }
-      }
+      },
+      "people": "none"
     },
     {
       "id": "hallstatt-apr-20250428-001",
@@ -26442,7 +26455,8 @@
           "/photos/wyoming-20250809-021/2200.avif": "0b9c44ebb2c2f09926d47cc29be4421a4ffd14aabe6fd01e845ad7b4f70cefe6",
           "/photos/wyoming-20250809-021/2200.webp": "160499a291f7803934461c5ff7df6809aea133d6480ea1910bcf64e549e47507"
         }
-      }
+      },
+      "people": "friends-cleared"
     },
     {
       "id": "wyoming-20250809-004",
