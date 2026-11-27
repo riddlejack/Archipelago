@@ -59,7 +59,6 @@ export const PHOTO = {
   DSC_8454: 'wyoming-20250809-017', // lr
   DSC_8462: 'wyoming-20250809-018', // lr
   DSC_8440: 'wyoming-20250809-016', // finished (export)
-  DSC_8317: 'wyoming-20250809-013', // lr
   IMG_3309: 'wyoming-20250811-022', // finished; the pixel-stretch portrait
   DSC_8047: 'wyoming-20250808-004', // finished (export)
   DSC_8028: 'wyoming-20250808-003', // finished (export)
@@ -95,7 +94,6 @@ export const STAND_INS: Readonly<Partial<Record<Frame, 'lr-preview' | 'camera' |
   DSC_8408: 'lr-preview',
   DSC_8454: 'lr-preview',
   DSC_8462: 'lr-preview',
-  DSC_8317: 'lr-preview',
   DSC_8056: 'lr-preview',
   DSC_8152: 'lr-preview',
   DSC_8680: 'camera',
@@ -166,8 +164,10 @@ const RIDE: RoomItem[] = [
   slot(SLOTS.breathB),
   row('DSC_8551', 'DSC_8630'),
   row('DSC_8454', 'DSC_8462'),
-  row('DSC_8317', 'IMG_3309'),
-  row('IMG_2360', 'DSC_8440'),
+  // the grove keeps two to its row (Jack, October 5) beside the gate now that the lone tree is cut (his mark of
+  // November 9, applied November 27); the four riders close the ride at full width
+  row('IMG_3309', 'IMG_2360'),
+  full('DSC_8440'),
   slot(SLOTS.gatePen),
   row('DSC_8047', 'DSC_8028', 'DSC_8050', 'DSC_8056'),
 ];

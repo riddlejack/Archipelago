@@ -175,6 +175,17 @@ def build(log=print):
     # shows (Jack's edits of November 27 replaced DSC_7251's and DSC_7365's), so a frame is found by its camera name
     by_frame = {frame_name(f["file"]): f for f in frames}
     by_file = {name: by_frame[frame_name(name)] for name in [*SKY_BOXES, LAST_LIGHT[0]] if frame_name(name) in by_frame}
+    # A sky frame no room shows any more (DSC_7330-HDR: Jack's cut mark of November 9, applied November 27) keeps its
+    # instant from the last record, so the sky ground goes on measuring its sky; its sun is worked out again from it.
+    last = json.loads(OUT.read_text(encoding="utf-8")) if OUT.is_file() else {}
+    for f in (last.get("sky") or {}).get("frames", []):
+        name = f["file"]
+        if name in SKY_BOXES and name not in by_file:
+            h, m, s = (int(x) for x in f["local"].split(":"))
+            t = datetime.fromisoformat(DAY).replace(hour=h, minute=m, second=s, tzinfo=timezone.utc) - timedelta(hours=2)
+            by_file[name] = {"id": f["id"], "local": f["local"], "sun": {"geometric_alt_deg": round(sun_at(t, obs)[0], 2)},
+                             "carried": "not in the content set; its instant carried over from the last record"}
+            log(f"evening: {name} is not in the content set; its instant {f['local']} carried over from the last record")
     sky = []
     for name, boxes in SKY_BOXES.items():
         if name not in by_file:
@@ -183,7 +194,8 @@ def build(log=print):
         if not path.is_file():
             raise EveningError(f"{path} is not on this machine")
         entry = {"file": name, "id": by_file[name]["id"], "sha256": terrain.sha256_file(path)[:16], "local": by_file[name]["local"],
-                 "sun_geometric_alt_deg": by_file[name]["sun"]["geometric_alt_deg"], "boxes": {}}
+                 "sun_geometric_alt_deg": by_file[name]["sun"]["geometric_alt_deg"],
+                 **({"carried": by_file[name]["carried"]} if "carried" in by_file[name] else {}), "boxes": {}}
         for where, box in boxes.items():
             rgb, kept = sky_colour(path, box)
             entry["boxes"][where] = {"box": box, "rgb": rgb, "kept": kept}

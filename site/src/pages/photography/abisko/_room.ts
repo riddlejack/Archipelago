@@ -14,7 +14,6 @@ export const PHOTO = {
   tree: 'abisko-20250324-012', // IMG_1384, opener: aurora over the lone tree
   dig: 'abisko-20250320-003', // IMG_1285, headlamps in the snow, wide
   headlamps: 'abisko-20250320-002', // IMG_1284, same minute
-  red: 'abisko-20250320-001', // IMG_1283, the red light
   snowmobiles: 'abisko-20250324-013', // IMG_1386, snowmobiles under the aurora; Story A
   // The day's re-edits of 2 October 2026 (the _v2 files in ~/Pictures/Lightroom Exports/abisko/): new files, so
   // new ids; the earlier versions' ids are bound in content/photography/absent-ids.json and are not shown.
@@ -109,8 +108,9 @@ export function abiskoRoom(): RoomConfig {
           { kind: 'row', cells: [{ id: PHOTO.signpost }, { id: PHOTO.cabinAurora }, { id: PHOTO.woman }] },
           { kind: 'photo', id: PHOTO.snowmobiles },
           // The hunt: the headlamp frames (the process, 20 March, 20:34 to 20:35), with the northern-lights
-          // clip as the row's fourth cell, then the story.
-          { kind: 'row', cells: [{ id: PHOTO.dig }, { id: PHOTO.headlamps }, { id: PHOTO.red }, { slot: 'clip-lights', ar: clipAr('abisko-lights') }] },
+          // clip as the row's third cell (the red light, IMG_1283, went with Jack's cut mark of November 9, applied
+          // November 27), then the story.
+          { kind: 'row', cells: [{ id: PHOTO.dig }, { id: PHOTO.headlamps }, { slot: 'clip-lights', ar: clipAr('abisko-lights') }] },
           { kind: 'slot', name: 'story-hunt' },
           // Then the sky, full screen: the title, then the four-night scrubber (_SkyBand.astro). Below the
           // photographs, so the room scrolls from the cover down through them to the magnetometer (Jack, November

@@ -50,26 +50,20 @@ export const PHOTO = {
   caravan: 'morocco-20250403-028', // DSC_5099, Jack's edit, November 27
   camelWoman: 'morocco-20250403-027', // DSC_5098, Jack's edit, November 27 (prominent)
   d5119: 'morocco-20250403-031', // DSC_5119, Jack's export, November 27: riding in the camel line toward the dunes
-  d4956: 'morocco-20250403-014', // DSC_4956, stand-in
   d4968: 'morocco-20250403-026', // DSC_4968, Jack's edit, November 27
   d5173: 'morocco-20250403-033', // DSC_5173, Jack's edit, November 27
   d5220: 'morocco-20250403-035', // DSC_5220, Jack's edit, November 27
   i5009: 'morocco-20250403-013', // IMG_5009
   scarf4854: 'morocco-20250403-024', // DSC_4854, Jack's edit, November 27
-  scarf4855: 'morocco-20250403-008', // DSC_4855, stand-in
-  scarf4860: 'morocco-20250403-009', // DSC_4860, stand-in
-  scarf4862: 'morocco-20250403-010', // DSC_4862, stand-in
   scarf4864: 'morocco-20250403-025', // DSC_4864, Jack's edit, November 27
   blueEyes: 'morocco-20250403-034', // DSC_5201, Jack's edit, November 27: the eyes strip, still 1,549 px wide
   d5104: 'morocco-20250403-029', // DSC_5104, Jack's edit, November 27
   d5106: 'morocco-20250403-030', // DSC_5106, Jack's edit, November 27
   // #morocco: the way back over the Atlas
   grass: 'morocco-20250403-032', // DSC_5122_2, Jack's edit, November 27 (a frame beside DSC_5128)
-  d5832: 'morocco-20250404-004', // DSC_5832, stand-in
   d5826: 'morocco-20250404-009', // DSC_5826, Jack's edit, November 27
   d5801: 'morocco-20250404-007', // DSC_5802, Jack's edit, November 27 (a frame beside DSC_5801)
   d4842: 'morocco-20250403-006', // DSC_4842, stand-in
-  d5861: 'morocco-20250404-005', // DSC_5861, stand-in
   d5820: 'morocco-20250404-008', // DSC_5820, Jack's edit, November 27
   d4811: 'morocco-20250403-023', // DSC_4810, Jack's edit, November 27 (a frame beside DSC_4811)
   i1597: 'morocco-20250403-012', // IMG_1597
@@ -79,16 +73,13 @@ export const PHOTO = {
   sunCloud: 'barcelona-20250309-003', // DSC_1634, Jack's edit, November 27 (a frame beside DSC_1636)
   // #mallorca
   village: 'mallorca-20250406-019', // DSC_5918, Jack's edit, November 27
-  d6589: 'mallorca-20250407-002', // DSC_6589, stand-in
   d6641: 'mallorca-20250407-003', // DSC_6641, stand-in
   d6656: 'mallorca-20250407-004', // DSC_6656, stand-in
   d5966: 'mallorca-20250406-004', // DSC_5966, stand-in
   d5958: 'mallorca-20250406-020', // DSC_5958, Jack's edit, November 27
-  d5994: 'mallorca-20250406-005', // DSC_5994
   d6025: 'mallorca-20250406-006', // DSC_6025, stand-in
   d6046: 'mallorca-20250406-007', // DSC_6046, stand-in
   d6232: 'mallorca-20250406-021', // 2DSC_6231-topaz-sharpen, Jack's edit, November 27 (a frame beside DSC_6232)
-  d6255: 'mallorca-20250406-010', // DSC_6255, stand-in
   d5874: 'mallorca-20250405-001', // DSC_5874, stand-in
   d5889: 'mallorca-20250405-005', // DSC_5889, Jack's edit, November 27
   d5892: 'mallorca-20250405-006', // DSC_5895, Jack's edit, November 27 (a frame beside DSC_5892)
@@ -149,11 +140,13 @@ export function clipAr(id: string): number {
  * - DSC_5173 · DSC_5220 · IMG_5009: the blue eyes strip (1,549 px) goes under DSC_5173 in that row's first cell, at
  *   622 px wide at 2000 (its own pixels allow about 860), so it is never upscaled; the brief's full-width strip
  *   would show it at half its resolution.
- * - The Atlas: three across of 3:2 frames is 228 px tall at 1440, so two by two: 5832·5826, 5801·4842, 5861·5820.
+ * - The Atlas: three across of 3:2 frames is 228 px tall at 1440, so two by two: 5826·5820, 5801·4842 (Jack's cut
+ *   marks of November 9, applied November 27, took 5832 and 5861).
  * - Mallorca: the brief's rows of three and four are 147 to 275 px tall; all are pairs now, in the brief's order
  *   except DSC_6025 and DSC_6255 (portraits) moved up to complete the green hills and the 5994 rows, and DSC_6302 and
  *   DSC_5892 swapped so each pair holds about 300 px at 1440. Jack's November 27 edits made DSC_5889 and DSC_5895 (in
- *   DSC_5892's place) wide sunsets, so those two are full width.
+ *   DSC_5892's place) wide sunsets, so those two are full width. Jack's cut marks of November 9 (applied November 27)
+ *   took DSC_6589, DSC_5994 and DSC_6255: DSC_6641 pairs with the portrait DSC_6025 and DSC_6656 (2.35:1) is full width.
  * - Cinque Terre: DSC_6742 (3:1) has no partner that keeps a row over 300 px, so it is full width; the 3:2 frames
  *   are pairs, and DSC_6785 (16:9) pairs with DSC_6802 since Jack cut DSC_6795 (November 27).
  */
@@ -166,15 +159,14 @@ const DESERT: RoomItem[] = [
   // the living sand's words (_Sand.astro): out of the flow, in the sand over the Morocco label
   slot('sand'),
   full(PHOTO.caravan),
-  // the camel line from the saddle (DSC_5119, added November 27) beside the rider, then the camel and its driver
-  row(PHOTO.camelWoman, PHOTO.d5119),
-  row(PHOTO.d4956, PHOTO.d4968),
+  // the camel line from the saddle (DSC_5119, added November 27) between the rider and the camel's head (DSC_4968);
+  // the camel kneeling (DSC_4956) went with Jack's cut marks of November 9, applied November 27
+  row(PHOTO.camelWoman, PHOTO.d5119, PHOTO.d4968),
   row(PHOTO.d5173, PHOTO.i5009),
-  // the five headscarves, and the worm-walk clip as a frame of the portraits' size (_WormWalk.astro; Jack, October 5).
-  // Jack's November 27 edits made DSC_4864 a 3:2 close-up and DSC_4854 4:5, so six across would be 216 px tall at 1440:
-  // the two close-ups pair first, then the three 2:3 portraits with the clip at their size.
-  row(PHOTO.scarf4854, PHOTO.scarf4864),
-  { kind: 'row', cells: [...[PHOTO.scarf4855, PHOTO.scarf4860, PHOTO.scarf4862].map((id) => ({ id })), { slot: 'worm-walk', ar: clipAr(WORM_CLIP) }] },
+  // the headscarves, and the worm-walk clip as a frame of the portraits' size (_WormWalk.astro; Jack, October 5).
+  // Jack's November 27 edits made DSC_4864 a 3:2 close-up and DSC_4854 4:5; his cut marks of November 9 (applied
+  // November 27) took the three 2:3 portraits, so the two and the clip are one row (346 px tall at 1440).
+  { kind: 'row', cells: [{ id: PHOTO.scarf4854 }, { id: PHOTO.scarf4864 }, { slot: 'worm-walk', ar: clipAr(WORM_CLIP) }] },
   // the blue eyes strip leads its row, straight after the headscarves and before the dunes (orchestrator, October 4:
   // about 1,120 px wide at 2000, 0.69 source pixels per device pixel, until Jack's full-size export arrives)
   row(PHOTO.blueEyes, PHOTO.d5220),
@@ -186,18 +178,16 @@ const DESERT: RoomItem[] = [
 const ATLAS: RoomItem[] = [
   label('Morocco · the road back from the desert'),
   full(PHOTO.grass),
-  row(PHOTO.d5832, PHOTO.d5826),
+  row(PHOTO.d5826, PHOTO.d5820),
   row(PHOTO.d5801, PHOTO.d4842),
-  row(PHOTO.d5861, PHOTO.d5820),
   row(PHOTO.d4811, PHOTO.i1597),
 ];
 
 const MALLORCA: RoomItem[] = [
   full(PHOTO.village),
-  row(PHOTO.d6589, PHOTO.d6641),
-  row(PHOTO.d6656, PHOTO.d6025),
+  row(PHOTO.d6641, PHOTO.d6025),
+  full(PHOTO.d6656),
   row(PHOTO.d5966, PHOTO.d5958),
-  row(PHOTO.d5994, PHOTO.d6255),
   row(PHOTO.d6046, PHOTO.d6232),
   row(PHOTO.d5874, PHOTO.d6302),
   // Jack's November 27 edits are 2.35:1 and 2:1, which side by side would be 257 px tall at 1440: each full width

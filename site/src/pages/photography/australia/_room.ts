@@ -48,12 +48,10 @@ export const PHOTO = {
   haze: 'australia-20260317-004', // Untitled-26
   arch: 'australia-20260317-019', // Untitled-36
   // coast: THE CLIFFTOP
-  surf: 'australia-20260317-005', // Untitled-25
   stacks: 'australia-20260317-008', // Untitled-21
   heathStacks: 'australia-20260317-010', // Untitled-19
   headland: 'australia-20260317-015', // Untitled-14
   lookout: 'australia-20260317-023', // IMG_1268
-  shoulders: 'australia-20260317-024', // IMG_0933
   shouldersShot: 'australia-20260317-025', // IMG_0934, taking Untitled-20
   coveCliffs: 'australia-20260317-020', // Untitled-35
   heath: 'australia-20260317-026', // DSC_9264, Jack's edit, November 27
@@ -168,9 +166,9 @@ const COAST_ROWS: RoomItem[] = [
 
   label('The clifftop'),
   full(PHOTO.lateLight), // Jack, October 1: among his best photographs, so it leads the clifftop
-  pair(PHOTO.surf, PHOTO.stacks),
+  full(PHOTO.stacks), // alone since Jack's cut mark of November 9 on the surf (Untitled-25), applied November 27
   pair(PHOTO.heathStacks, PHOTO.headland),
-  { kind: 'row', maxVh: 52, cells: [{ id: PHOTO.lookout }, { id: PHOTO.shoulders }, { id: PHOTO.shouldersShot }] }, // the companions, height capped
+  { kind: 'row', maxVh: 52, cells: [{ id: PHOTO.lookout }, { id: PHOTO.shouldersShot }] }, // the companions, height capped
   slot('gull-cameo'), // the gull's one cameo (_gull.ts): a strip of sand above the last row, before the fog
   pair(PHOTO.coveCliffs, PHOTO.heath),
 ];

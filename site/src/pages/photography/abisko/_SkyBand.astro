@@ -70,7 +70,7 @@ const gAtMs = (ms: number) => {
 };
 const stormBand = kpMax ? { x0: sx(gAtMs(kpStart)), x1: sx(gAtMs(kpStart + 3 * 3600000)) } : null;
 // the headlamp photographs, the only night frames with a real time: a tick each
-const lamps = content.photos.filter((p) => [PHOTO.dig, PHOTO.headlamps, PHOTO.red].includes(p.id as never) && p.time.correction_source !== 'none');
+const lamps = content.photos.filter((p) => [PHOTO.dig, PHOTO.headlamps].includes(p.id as never) && p.time.correction_source !== 'none');
 const lampGs = [...new Set(lamps.map((p) => Math.round(gAtMsOn('2025-03-20', Date.parse(p.time.corrected_utc)))))];
 function gAtMsOn(night: string, ms: number) {
   return toG(night, (ms - signalOf(night).start) / 60000);

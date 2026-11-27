@@ -79,17 +79,6 @@
       }
     },
     {
-      "id": "hallstatt-apr-20250427-008",
-      "file": "DSC_7330-HDR_camera.jpg",
-      "utc": "2025-04-27T16:46:24Z",
-      "local": "18:46:24",
-      "sun": {
-        "geometric_alt_deg": 13.1,
-        "apparent_alt_deg": 13.17,
-        "az_deg": 276.6
-      }
-    },
-    {
       "id": "hallstatt-apr-20250427-015",
       "file": "2lakedragdownhallstatt-topaz-sharpen_luminar.jpg",
       "utc": "2025-04-27T16:50:40Z",
@@ -177,6 +166,7 @@
         "sha256": "9908edffbb63c95c",
         "local": "18:46:24",
         "sun_geometric_alt_deg": 13.1,
+        "carried": "not in the content set; its instant carried over from the last record",
         "boxes": {
           "high": {
             "box": [0.05,0.02,0.6,0.08],

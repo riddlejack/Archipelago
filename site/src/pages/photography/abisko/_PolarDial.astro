@@ -56,7 +56,7 @@ const traces = nights.map((n, k) => {
   return { night: n, x0, d, label: String(Number(n.slice(8))) };
 });
 // Night photographs with a corrected time of their own (the phone frames): a tick each.
-const nightIds: string[] = [PHOTO.dig, PHOTO.headlamps, PHOTO.red, PHOTO.snowmobiles, PHOTO.tree, PHOTO.signpost, PHOTO.cabinAurora, PHOTO.woman];
+const nightIds: string[] = [PHOTO.dig, PHOTO.headlamps, PHOTO.snowmobiles, PHOTO.tree, PHOTO.signpost, PHOTO.cabinAurora, PHOTO.woman];
 const ticks = content.photos
   .filter((p) => nightIds.includes(p.id) && p.time.correction_source !== 'none' && !(p as any).time?.stated_date)
   .map((p) => {

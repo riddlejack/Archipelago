@@ -97,20 +97,6 @@
         "altitude_deg": 50.29
       },
       {
-        "id": "australia-20260317-005",
-        "title": "Surf along the cliffs",
-        "utc": "2026-03-17T03:48:16Z",
-        "local": "2026-03-17T14:48:16+11:00",
-        "time_source": "manual",
-        "place": {
-          "lat": -38.66574,
-          "lon": 143.10472,
-          "confidence": "derived"
-        },
-        "azimuth_deg": 331.67,
-        "altitude_deg": 49.21
-      },
-      {
         "id": "australia-20260317-006",
         "title": "The swell in ranks, a headland",
         "utc": "2026-03-17T03:50:22Z",
@@ -165,20 +151,6 @@
         },
         "azimuth_deg": 319.06,
         "altitude_deg": 44.95
-      },
-      {
-        "id": "australia-20260317-024",
-        "title": "On a friend's shoulders",
-        "utc": "2026-03-17T04:26:40Z",
-        "local": "2026-03-17T15:26:40+11:00",
-        "time_source": "none",
-        "place": {
-          "lat": -38.66,
-          "lon": 143.11,
-          "confidence": "area"
-        },
-        "azimuth_deg": 319.02,
-        "altitude_deg": 44.94
       },
       {
         "id": "australia-20260317-025",

@@ -73,7 +73,6 @@ export const PHOTO = {
   d7299: 'hallstatt-apr-20250427-014', // DSC_7299, Jack's edit, November 27
   lakeEvening: 'hallstatt-apr-20250427-015', // 2lakedragdownhallstatt, Jack's export, November 27: the lake between the mountains, 18:50
   obertraun: 'hallstatt-apr-20250428-009', // DSC_7667, Jack's edit, November 27 (taken 28 April, 12:33)
-  hdr: 'hallstatt-apr-20250427-008', // DSC_7330-HDR, stand-in: the camera's JPEG of DSC_7330.NEF, one frame of the merge
   alpenglow: 'hallstatt-apr-20250427-016', // DSC_7365, Jack's edit, November 27
   // #climb, the night of 27 to 28 April 2025
   night: 'hallstatt-apr-20250427-001', // DSC_7406, the Milky Way from the top station
@@ -155,8 +154,7 @@ const AFTERNOON: Item[] = [
   // with DSC_7287 (added November 27, 17:35) beside DSC_7299 (17:47); the evening lake (18:50, added) closes the part
   row(PHOTO.d7268, PHOTO.d7279),
   row(PHOTO.d7287, PHOTO.d7299),
-  row(PHOTO.obertraun, PHOTO.hdr),
-  full(PHOTO.lakeEvening),
+  row(PHOTO.obertraun, PHOTO.lakeEvening), // the far wall in the evening sun (DSC_7330-HDR) went with Jack's cut mark of November 9
 ];
 
 // the sun going down: February's warm frames, then the alpenglow on the wall (27 April, 19:51), last
