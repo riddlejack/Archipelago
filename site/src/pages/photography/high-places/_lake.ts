@@ -630,7 +630,7 @@ function start(hosts: LayerHosts) {
       ];
       return list.filter((m): m is [number, number] => m[0] !== null);
     },
-    // February's frames are dark (the boat, the ferry at dusk, the black water): the ground's gain goes down under them
+    // February's frames are dark (the ferry at dusk, the black water): the ground's gain goes down under them
     dark: (hr) => {
       const rows = feb.querySelectorAll('.row');
       return rows.length ? [rows[0].getBoundingClientRect().top - hr.top, rows[rows.length - 1].getBoundingClientRect().bottom - hr.top] : null;

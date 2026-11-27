@@ -55,7 +55,6 @@ export const PHOTO = {
   domeFromGardens: 'rome-first-20250414-006', // DSC_7194, camera JPEG
   museumStair: 'rome-first-20250414-007', // DSC_7201, camera JPEG
   // Rome and the Vatican: 21 April
-  queue: 'rome-second-20250421-001', // DSC_7205, camera JPEG
   nunsLeft: 'rome-second-20250421-002', // DSC_7216, camera JPEG
   nunsRight: 'rome-second-20250421-003', // DSC_7217, camera JPEG
   bronzeDoor: 'rome-second-20250421-004', // DSC_7219, camera JPEG
@@ -78,7 +77,6 @@ export const PHOTO = {
   blueScarf: 'jerusalem-20250209-003', // DSC_7538
   policeman: 'jerusalem-20250209-005', // DSC_7572-Enhanced-NR
   // The street: Rome, 13 April
-  bridgeAtDusk: 'rome-first-20250413-012', // DSC_7117, camera JPEG
   doorways: 'rome-first-20250413-019', // DSC_7104, Jack's edit, November 27; place "Rome" only
   // The street: Florence, 15 to 17 February
   twoMenOnGrass: 'florence-20250216-003', // DSC_7822, Jack's edit, November 27
@@ -123,12 +121,10 @@ export const STAND_INS: readonly string[] = [
   PHOTO.porticoCeiling,
   PHOTO.domeFromGardens,
   PHOTO.museumStair,
-  PHOTO.queue,
   PHOTO.nunsLeft,
   PHOTO.nunsRight,
   PHOTO.bronzeDoor,
   PHOTO.altarRelief,
-  PHOTO.bridgeAtDusk,
   PHOTO.palmaCathedral,
 ];
 
@@ -184,11 +180,10 @@ export const ROWS: readonly Part[] = [
         heading: 'April 21',
         label: 'APRIL 21, 2025, THE DAY POPE FRANCIS DIED',
         rows: [
-          ['queue'], // full width
           ['nunsLeft', 'nunsRight', 'bronzeDoor', 'altarRelief'], // the two nuns frames next to each other
         ],
       },
-      { anchor: 'rome-street', heading: 'Rome', label: null, rows: [['bridgeAtDusk', 'doorways']] }, // 13 April
+      { anchor: 'rome-street', heading: 'Rome', label: null, rows: [['doorways']] }, // 13 April (the bridge at dusk left the room: Jack, November 27)
     ],
   },
   {

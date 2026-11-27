@@ -505,8 +505,12 @@ const dev = import.meta.env.DEV;
       margin-left: 24px;
       margin-right: 24px;
     }
+    /* A landscape spans the column. A portrait on a line of its own keeps the stage's screen-height cap and centres in
+       the column, so it is seen whole on one screen (Rome's doorways, alone since the bridge at dusk left the room,
+       Jack, November 27: spanning the column it stood 2,418 px tall at 2000×1200). The step is 0 for a portrait or a
+       square (--ar at most 1) and 1 for a landscape, whose cap it lifts past the column. */
     .room[data-room='holy-cities'] .visit:not(#opener) > .photo .photo__stage {
-      width: 100%;
+      width: min(100%, calc((100vh - 5.5rem) * var(--ar, 1.5) + clamp(0, (var(--ar, 1.5) - 1) * 1000, 1) * 100vw));
     }
     .room[data-room='holy-cities'] .visit:not(#opener) > .photo .photo__caption {
       position: absolute;

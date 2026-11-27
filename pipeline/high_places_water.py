@@ -66,7 +66,6 @@ PHOTOS = {
     "hallstatt-feb-20250224-003": ("shoreline", [0.0, 0.5, 0.7, 1.0]),
     "hallstatt-feb-20250225-005": ("basin", [0.0, 0.86, 0.9, 1.0]),
     "hallstatt-feb-20250224-005": ("dusk", [0.0, 0.58, 1.0, 1.0]),
-    "hallstatt-feb-20250224-004": ("boat", [0.0, 0.25, 1.0, 1.0]),
     "hallstatt-feb-20250224-006": ("platform", None),
     "hallstatt-feb-20250225-007": ("group", [0.0, 0.34, 1.0, 0.52]),
     "hallstatt-feb-20250225-008": ("pinkDawn", [0.0, 0.69, 1.0, 1.0]),

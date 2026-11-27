@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-27T22:34:01Z",
+  "generated_at": "2026-11-27T22:40:28Z",
   "photos": [
     {
       "id": "brussels-20250124-001",
@@ -4495,130 +4495,6 @@
           "/photos/hallstatt-feb-20250224-003/1440.webp": "791de8a8e396711a2865b30e5ada4f5c302ff40d1caa42a6ef945d1b550dbd9b",
           "/photos/hallstatt-feb-20250224-003/2200.avif": "892a8eb3632093433bbfc71ef83ce2867746837b249c3315508ee773d2b23817",
           "/photos/hallstatt-feb-20250224-003/2200.webp": "86a785ec1999af3586928e5377ad2f78016480866f78a6414f55c8676cecb256"
-        }
-      },
-      "people": "none"
-    },
-    {
-      "id": "hallstatt-feb-20250224-004",
-      "file": "By Location/2025 Abroad/Austria - Hallstatt - February/2025-02-24/DSC_8740__3F99DF76-6EEF-48FE-84AD-EED0BA8A0C22.jpg",
-      "sha256": "f2370d369b0f2d7feb86e38dbfdde1f4653419695ce4e9296e55b9456bcd3b1b",
-      "width": 3712,
-      "height": 4758,
-      "trip": "hallstatt-feb",
-      "place": "Hallstatt",
-      "title": "A boat on black water",
-      "time": {
-        "camera_local": "2025:02:24 13:19:59",
-        "corrected_utc": "2025-02-24T12:19:59Z",
-        "corrected_local": "2025-02-24T13:19:59+01:00",
-        "tz": "Europe/Vienna",
-        "offset_applied_s": 0,
-        "correction_source": "none",
-        "camera_offset": "+01:00",
-        "camera_clock": "ok",
-        "basis": "camera-offset",
-        "anchor_status": "insufficient"
-      },
-      "location": {
-        "lat": 47.56,
-        "lon": 13.64,
-        "confidence": "area",
-        "source": "trip-centroid"
-      },
-      "heading_source": "none",
-      "exposure": {
-        "shutter_s": 0.00625,
-        "aperture": 8.0,
-        "iso": 100,
-        "focal_mm": 155.0,
-        "focal_35mm": 232.0,
-        "camera": "NIKON D7500",
-        "lens": "18.0-300.0 mm f/3.5-5.6",
-        "tripod_inferred": false
-      },
-      "palette": [
-        {
-          "hex": "#081113",
-          "oklch": [
-            0.1696,
-            0.0143,
-            212.87
-          ],
-          "weight": 0.8132
-        },
-        {
-          "hex": "#252928",
-          "oklch": [
-            0.2765,
-            0.006,
-            179.24
-          ],
-          "weight": 0.0699
-        },
-        {
-          "hex": "#474039",
-          "oklch": [
-            0.3763,
-            0.0151,
-            67.34
-          ],
-          "weight": 0.0558
-        },
-        {
-          "hex": "#6d6459",
-          "oklch": [
-            0.5083,
-            0.0205,
-            72.86
-          ],
-          "weight": 0.037
-        },
-        {
-          "hex": "#9a9288",
-          "oklch": [
-            0.6639,
-            0.0173,
-            73.6
-          ],
-          "weight": 0.0241
-        }
-      ],
-      "curation": "candidate",
-      "final_confirmed": false,
-      "renditions": {
-        "lqip_hex": "#081113",
-        "sizes": [
-          {
-            "w": 480,
-            "avif": "/photos/hallstatt-feb-20250224-004/480.avif",
-            "webp": "/photos/hallstatt-feb-20250224-004/480.webp"
-          },
-          {
-            "w": 960,
-            "avif": "/photos/hallstatt-feb-20250224-004/960.avif",
-            "webp": "/photos/hallstatt-feb-20250224-004/960.webp"
-          },
-          {
-            "w": 1440,
-            "avif": "/photos/hallstatt-feb-20250224-004/1440.avif",
-            "webp": "/photos/hallstatt-feb-20250224-004/1440.webp"
-          },
-          {
-            "w": 2200,
-            "avif": "/photos/hallstatt-feb-20250224-004/2200.avif",
-            "webp": "/photos/hallstatt-feb-20250224-004/2200.webp"
-          }
-        ],
-        "sha256": {
-          "/photos/hallstatt-feb-20250224-004/480.avif": "a0f73bb26fc72594ae4e24e23d6edcd883dcb1bdd9bfc7a37e7eb5c31375dba9",
-          "/photos/hallstatt-feb-20250224-004/480.webp": "347c956e16b7bdff6d1c71f8ec176c6dfab2e3fd1e320dd93d7f4fa681624948",
-          "/photos/hallstatt-feb-20250224-004/960.avif": "2fb880df5bfa0091e371a9f8cb79d85f37dfba8ea0e2b451a6f0a9f460fe1e43",
-          "/photos/hallstatt-feb-20250224-004/960.webp": "ba61878098713df05809b5f10fd2605e44092fad0ff8eeb0b2832b3d8822be5f",
-          "/photos/hallstatt-feb-20250224-004/1440.avif": "e29bd619242e13d4be3318967221c2bf3b198d52f53b7a39cabbc6fce1198e94",
-          "/photos/hallstatt-feb-20250224-004/1440.webp": "18abb08a3603f5475c271005d1a1543d1b0eb8cbe3e4b854299a1feac181e953",
-          "/photos/hallstatt-feb-20250224-004/2200.avif": "3dde3ae179e359d9bf65c5fd1a752467d0ae6b1d8838e76724b4ee848af62c09",
-          "/photos/hallstatt-feb-20250224-004/2200.webp": "076fc036432e2c3fcdd3ba738bbb988cb671d32201cce2f260124d6acb70557f"
         }
       },
       "people": "none"
@@ -19467,128 +19343,6 @@
       "people": "none"
     },
     {
-      "id": "cinque-terre-20250411-006",
-      "file": "@exports/cinque-terre/DSC_6795_camera.jpg",
-      "sha256": "97483ed20d3fce0159ac671a4d05fff029ca5e1987f38658fe1fcd3d74531972",
-      "width": 5568,
-      "height": 3712,
-      "trip": "cinque-terre",
-      "place": "Cinque Terre",
-      "time": {
-        "camera_local": "2025:04:11 17:25:07",
-        "corrected_utc": "2025-04-11T16:25:07Z",
-        "corrected_local": "2025-04-11T18:25:07+02:00",
-        "tz": "Europe/Rome",
-        "offset_applied_s": 0,
-        "correction_source": "none",
-        "camera_offset": "+01:00",
-        "camera_clock": "ok",
-        "basis": "camera-offset",
-        "anchor_status": "no-iphone-photos"
-      },
-      "location": {
-        "lat": 44.11,
-        "lon": 9.82,
-        "confidence": "area",
-        "source": "trip-centroid"
-      },
-      "heading_source": "none",
-      "exposure": {
-        "shutter_s": 0.005,
-        "aperture": 8.0,
-        "iso": 100,
-        "focal_mm": 30.0,
-        "focal_35mm": 45.0,
-        "camera": "NIKON D7500",
-        "tripod_inferred": false
-      },
-      "palette": [
-        {
-          "hex": "#243039",
-          "oklch": [
-            0.3021,
-            0.0231,
-            240.92
-          ],
-          "weight": 0.3157
-        },
-        {
-          "hex": "#9cb9dd",
-          "oklch": [
-            0.7766,
-            0.0607,
-            254.02
-          ],
-          "weight": 0.1976
-        },
-        {
-          "hex": "#cdd9e6",
-          "oklch": [
-            0.8801,
-            0.0222,
-            250.23
-          ],
-          "weight": 0.1779
-        },
-        {
-          "hex": "#515357",
-          "oklch": [
-            0.4418,
-            0.007,
-            264.5
-          ],
-          "weight": 0.1742
-        },
-        {
-          "hex": "#818687",
-          "oklch": [
-            0.6162,
-            0.0061,
-            211.04
-          ],
-          "weight": 0.1346
-        }
-      ],
-      "curation": "candidate",
-      "final_confirmed": false,
-      "renditions": {
-        "lqip_hex": "#243039",
-        "sizes": [
-          {
-            "w": 480,
-            "avif": "/photos/cinque-terre-20250411-006/480.avif",
-            "webp": "/photos/cinque-terre-20250411-006/480.webp"
-          },
-          {
-            "w": 960,
-            "avif": "/photos/cinque-terre-20250411-006/960.avif",
-            "webp": "/photos/cinque-terre-20250411-006/960.webp"
-          },
-          {
-            "w": 1440,
-            "avif": "/photos/cinque-terre-20250411-006/1440.avif",
-            "webp": "/photos/cinque-terre-20250411-006/1440.webp"
-          },
-          {
-            "w": 2200,
-            "avif": "/photos/cinque-terre-20250411-006/2200.avif",
-            "webp": "/photos/cinque-terre-20250411-006/2200.webp"
-          }
-        ],
-        "sha256": {
-          "/photos/cinque-terre-20250411-006/480.avif": "ea6f434c6d085f7831f696e231f5df61369644f8c11613f5504dbd399b75eda6",
-          "/photos/cinque-terre-20250411-006/480.webp": "a3d2b95cb7fd76d099e4be3729cc13e5e1ca62a29f24934ef91a77eb5f59a4c4",
-          "/photos/cinque-terre-20250411-006/960.avif": "7ebc15dcfdf89ba4791bcef5d5983d53a1637578918067badb5538c19880e5e8",
-          "/photos/cinque-terre-20250411-006/960.webp": "3d3faa17ea6b66112354fac35087581a2dd13abf2fb44099f526e8f4df31537b",
-          "/photos/cinque-terre-20250411-006/1440.avif": "63a13ffac361220a9053eccafc423cc3f6f4cdaa05d06fa0182c3ba14fe39a9d",
-          "/photos/cinque-terre-20250411-006/1440.webp": "b260a7d5774a3e6c8fe475c27d99b6e6d10244be30b114a2c798781e2fd73b7e",
-          "/photos/cinque-terre-20250411-006/2200.avif": "b0e965797d98d6e7f42e5d1a1d00056a02751abfd9808110b1aeac3e31d079b0",
-          "/photos/cinque-terre-20250411-006/2200.webp": "db7419a3097fb11387a2ca77a276b946be4ec9dc04ba7da31e476a31d950fa93"
-        }
-      },
-      "people": "none"
-    },
-    {
       "id": "cinque-terre-20250411-013",
       "file": "@exports/site-final-2026-11-27/DSC_6802.jpg",
       "sha256": "adad4358f13820de45faac4bbab3b42d308f45e056055efb3ed6385f05e54ce3",
@@ -21480,131 +21234,6 @@
       "people": "strangers"
     },
     {
-      "id": "rome-first-20250413-012",
-      "file": "@exports/rome-first/DSC_7117_camera.jpg",
-      "sha256": "c86b9d1b315aff40f704a9dc088a00472c92d3660bc9badd2e6a83bbefff7eff",
-      "width": 5568,
-      "height": 3712,
-      "trip": "rome-first",
-      "place": "Rome",
-      "title": "The bridge at dusk",
-      "time": {
-        "camera_local": "2025:04:13 18:44:22",
-        "corrected_utc": "2025-04-13T17:44:22Z",
-        "corrected_local": "2025-04-13T19:44:22+02:00",
-        "tz": "Europe/Rome",
-        "offset_applied_s": 0,
-        "correction_source": "none",
-        "camera_offset": "+01:00",
-        "camera_clock": "ok",
-        "basis": "camera-offset",
-        "anchor_status": "insufficient"
-      },
-      "location": {
-        "lat": 41.9,
-        "lon": 12.46,
-        "confidence": "area",
-        "source": "manual",
-        "basis": "Jack was in Rome on 13 April 2025 (October 3, 2026) and did not name this bridge; it is the Ponte Sant'Angelo, identified from the frame (five arches, statues on the piers, Castel Sant'Angelo at its north end) against Wikimedia Commons File:Sant'Angelo bridge, dusk, Rome, Italy.jpg, which shows its other face; seen from the next bridge downstream, OpenStreetMap way 25752479, about 630 feet away, area only"
-      },
-      "heading_source": "none",
-      "exposure": {
-        "shutter_s": 0.5,
-        "aperture": 9.0,
-        "iso": 100,
-        "focal_mm": 30.0,
-        "focal_35mm": 45.0,
-        "camera": "NIKON D7500",
-        "lens": "30mm f/1.4",
-        "tripod_inferred": true
-      },
-      "palette": [
-        {
-          "hex": "#6e7e83",
-          "oklch": [
-            0.5818,
-            0.0204,
-            218.53
-          ],
-          "weight": 0.2107
-        },
-        {
-          "hex": "#8699a3",
-          "oklch": [
-            0.6713,
-            0.0262,
-            230.65
-          ],
-          "weight": 0.2099
-        },
-        {
-          "hex": "#bbd3e7",
-          "oklch": [
-            0.8553,
-            0.038,
-            243.3
-          ],
-          "weight": 0.2052
-        },
-        {
-          "hex": "#4f524f",
-          "oklch": [
-            0.4348,
-            0.0062,
-            145.47
-          ],
-          "weight": 0.191
-        },
-        {
-          "hex": "#2e342b",
-          "oklch": [
-            0.3162,
-            0.0177,
-            135.12
-          ],
-          "weight": 0.1832
-        }
-      ],
-      "curation": "candidate",
-      "final_confirmed": false,
-      "renditions": {
-        "lqip_hex": "#6e7e83",
-        "sizes": [
-          {
-            "w": 480,
-            "avif": "/photos/rome-first-20250413-012/480.avif",
-            "webp": "/photos/rome-first-20250413-012/480.webp"
-          },
-          {
-            "w": 960,
-            "avif": "/photos/rome-first-20250413-012/960.avif",
-            "webp": "/photos/rome-first-20250413-012/960.webp"
-          },
-          {
-            "w": 1440,
-            "avif": "/photos/rome-first-20250413-012/1440.avif",
-            "webp": "/photos/rome-first-20250413-012/1440.webp"
-          },
-          {
-            "w": 2200,
-            "avif": "/photos/rome-first-20250413-012/2200.avif",
-            "webp": "/photos/rome-first-20250413-012/2200.webp"
-          }
-        ],
-        "sha256": {
-          "/photos/rome-first-20250413-012/480.avif": "286cb9b68b1ab2c676df1b2c4f16666d0561f098c5c982199f4acc37ac1d17bb",
-          "/photos/rome-first-20250413-012/480.webp": "3a5320f463b5021c3615afce491204021d32c394759e02d8e919eecbb315db54",
-          "/photos/rome-first-20250413-012/960.avif": "bbb0f82c7c5f76549ac0c29ecb30854a1732ef7af21b0820c7f3003c83697871",
-          "/photos/rome-first-20250413-012/960.webp": "53485533589daaee0cb45179f5ea0ab173ee1eb5386243bf1c496579f3439e4c",
-          "/photos/rome-first-20250413-012/1440.avif": "64972358c87eb96d5bbd49a9bd6661108b401ee3d64fbb98fca354090c48a522",
-          "/photos/rome-first-20250413-012/1440.webp": "f6dac6ef32878bcc4ad1eb473262595444489ba866755dcc473e30d2ba79b63e",
-          "/photos/rome-first-20250413-012/2200.avif": "c94e8967d3f4090b8fa9586e713b9d4139df13f96c4788e847a4549865fed399",
-          "/photos/rome-first-20250413-012/2200.webp": "a684c59c7e9aae3a48732b310beeaf1c38eee7c6f568ef30894e86e22e2a82f6"
-        }
-      },
-      "people": "strangers"
-    },
-    {
       "id": "rome-first-20250414-001",
       "file": "By Location/2025 Abroad/Italy - Rome - April 12 to 14/2025-04-14/IMG_1763__69684E18-7371-4AC3-BF15-7112F954DF05.jpg",
       "sha256": "fdf4eb234084156dd941f3c5c26ff1ac4ecb6fe0d9464319f3a78d5979f77845",
@@ -22498,137 +22127,6 @@
           "/photos/rome-first-20250414-007/1440.webp": "68887dfe7b047d692de296f58c8a6eb66f0a085331dade8c52520b4501c9f593",
           "/photos/rome-first-20250414-007/2200.avif": "1bcc5cba88ba419c9f2e6f4c7841b46f3db9af66e40317350b23c076c7cfa2b9",
           "/photos/rome-first-20250414-007/2200.webp": "f4574316b947195476eb6f50db60915e276d85bf8a5a6c767d0d9ed8237671ba"
-        }
-      },
-      "people": "strangers"
-    },
-    {
-      "id": "rome-second-20250421-001",
-      "file": "@exports/rome-second/DSC_7205_camera.jpg",
-      "sha256": "f3b9eb24fa38ea1d62074976b018b8d287cbe5db5531012dd4747ac7bd575645",
-      "width": 5568,
-      "height": 3128,
-      "trip": "rome-second",
-      "place": "St. Peter's Square",
-      "title": "The queue",
-      "time": {
-        "camera_local": "2025:04:21 10:51:40",
-        "corrected_utc": "2025-04-21T09:51:40Z",
-        "corrected_local": "2025-04-21T11:51:40+02:00",
-        "tz": "Europe/Rome",
-        "offset_applied_s": 0,
-        "correction_source": "none",
-        "camera_offset": "+01:00",
-        "camera_clock": "ok",
-        "basis": "camera-offset",
-        "anchor_status": "insufficient"
-      },
-      "location": {
-        "lat": 41.9,
-        "lon": 12.45,
-        "confidence": "area",
-        "source": "manual",
-        "basis": "Jack (October 3, 2026): on 21 April 2025 he went through security and was at St Peter's Basilica; area from his phone photograph under the dome on 14 April (IMG_1763's GPS), to two decimals"
-      },
-      "heading_source": "none",
-      "exposure": {
-        "shutter_s": 0.00025,
-        "aperture": 1.4,
-        "focal_mm": 30.0,
-        "focal_35mm": 45.0,
-        "camera": "NIKON D7500",
-        "lens": "30mm f/1.4",
-        "tripod_inferred": false
-      },
-      "palette": [
-        {
-          "hex": "#3e2f2b",
-          "oklch": [
-            0.3208,
-            0.0232,
-            35.39
-          ],
-          "weight": 0.3045
-        },
-        {
-          "hex": "#171010",
-          "oklch": [
-            0.1821,
-            0.0118,
-            18.3
-          ],
-          "weight": 0.2893
-        },
-        {
-          "hex": "#695953",
-          "oklch": [
-            0.4779,
-            0.0232,
-            41.65
-          ],
-          "weight": 0.1737
-        },
-        {
-          "hex": "#a2928b",
-          "oklch": [
-            0.672,
-            0.0217,
-            45.16
-          ],
-          "weight": 0.1641
-        },
-        {
-          "hex": "#d1c9c9",
-          "oklch": [
-            0.8423,
-            0.0089,
-            17.33
-          ],
-          "weight": 0.0684
-        }
-      ],
-      "curation": "candidate",
-      "final_confirmed": false,
-      "renditions": {
-        "lqip_hex": "#3e2f2b",
-        "sizes": [
-          {
-            "w": 480,
-            "avif": "/photos/rome-second-20250421-001/480.avif",
-            "webp": "/photos/rome-second-20250421-001/480.webp"
-          },
-          {
-            "w": 960,
-            "avif": "/photos/rome-second-20250421-001/960.avif",
-            "webp": "/photos/rome-second-20250421-001/960.webp"
-          },
-          {
-            "w": 1440,
-            "avif": "/photos/rome-second-20250421-001/1440.avif",
-            "webp": "/photos/rome-second-20250421-001/1440.webp"
-          },
-          {
-            "w": 2200,
-            "avif": "/photos/rome-second-20250421-001/2200.avif",
-            "webp": "/photos/rome-second-20250421-001/2200.webp"
-          },
-          {
-            "w": 3200,
-            "avif": "/photos/rome-second-20250421-001/3200.avif",
-            "webp": "/photos/rome-second-20250421-001/3200.webp"
-          }
-        ],
-        "sha256": {
-          "/photos/rome-second-20250421-001/480.avif": "66334a80f360104145af04d873bd630fe1f95aec9fb51969785b9bfbe90f9626",
-          "/photos/rome-second-20250421-001/480.webp": "e9afe667a5fda3776b6554ccb535470a73deaa46d812491072d7d0566b343750",
-          "/photos/rome-second-20250421-001/960.avif": "98713d6214ce60e7d5d684590615e648e6853b066cafccc327042af4fb3a7fa2",
-          "/photos/rome-second-20250421-001/960.webp": "3f7bfd3c8285db97e7b5fe19d3b561ed94e0db592f4e7f7635514aa8cdf27204",
-          "/photos/rome-second-20250421-001/1440.avif": "0412c155b784a24f70dbd93d07c281aad62fe5dd2e4044725d0b558c6dfef683",
-          "/photos/rome-second-20250421-001/1440.webp": "46444c0833cb175ae0a1a16c650fe8965e8f517f80a2769c3396b8d55d1b519f",
-          "/photos/rome-second-20250421-001/2200.avif": "3205bb2f6252c4e48cfb0d0116ae58e579b6a9fee8457efcdeb8cd2f1050803c",
-          "/photos/rome-second-20250421-001/2200.webp": "3a777e36854757530327d1ed62d252b0627af6989a8e3f1b6f7711cac39afc27",
-          "/photos/rome-second-20250421-001/3200.avif": "f737588fdb6b016efb69fdf2ddb1413c32230eb2583dcd1ac5520854b2f079a1",
-          "/photos/rome-second-20250421-001/3200.webp": "8a084123c28a85ed6469fa7b2d255dd38ef92a03ab7925b3005cbbd67cf8637b"
         }
       },
       "people": "strangers"
@@ -39799,7 +39297,6 @@
         "florence-20250217-001",
         "hallstatt-feb-20250224-002",
         "hallstatt-feb-20250224-003",
-        "hallstatt-feb-20250224-004",
         "hallstatt-feb-20250224-006",
         "hallstatt-feb-20250224-005",
         "hallstatt-feb-20250224-001",
@@ -39916,7 +39413,6 @@
         "cinque-terre-20250411-003",
         "cinque-terre-20250411-004",
         "cinque-terre-20250411-005",
-        "cinque-terre-20250411-006",
         "cinque-terre-20250411-013",
         "cinque-terre-20250411-008",
         "cinque-terre-20250411-009",
@@ -39932,7 +39428,6 @@
         "rome-first-20250413-009",
         "rome-first-20250413-018",
         "rome-first-20250413-019",
-        "rome-first-20250413-012",
         "rome-first-20250414-001",
         "rome-first-20250414-002",
         "rome-first-20250414-003",
@@ -39940,7 +39435,6 @@
         "rome-first-20250414-005",
         "rome-first-20250414-006",
         "rome-first-20250414-007",
-        "rome-second-20250421-001",
         "rome-second-20250421-002",
         "rome-second-20250421-003",
         "rome-second-20250421-004",
@@ -40068,7 +39562,7 @@
         "australia-20260319-001",
         "australia-20260319-002"
       ],
-      "frames": 298,
+      "frames": 294,
       "same_frame": [
         [
           "wyoming-20250809-001",
@@ -40093,7 +39587,7 @@
         ]
       ],
       "by_curation": {
-        "candidate": 304,
+        "candidate": 300,
         "keep": 0,
         "flagship": 0
       },
@@ -40154,7 +39648,6 @@
         "florence-20250217-001",
         "hallstatt-feb-20250224-002",
         "hallstatt-feb-20250224-003",
-        "hallstatt-feb-20250224-004",
         "hallstatt-feb-20250224-006",
         "hallstatt-feb-20250224-005",
         "hallstatt-feb-20250225-008",
@@ -40263,7 +39756,6 @@
         "cinque-terre-20250411-003",
         "cinque-terre-20250411-004",
         "cinque-terre-20250411-005",
-        "cinque-terre-20250411-006",
         "cinque-terre-20250411-013",
         "cinque-terre-20250411-008",
         "cinque-terre-20250411-009",
@@ -40279,7 +39771,6 @@
         "rome-first-20250413-009",
         "rome-first-20250413-018",
         "rome-first-20250413-019",
-        "rome-first-20250413-012",
         "rome-first-20250414-001",
         "rome-first-20250414-002",
         "rome-first-20250414-003",
@@ -40287,7 +39778,6 @@
         "rome-first-20250414-005",
         "rome-first-20250414-006",
         "rome-first-20250414-007",
-        "rome-second-20250421-001",
         "rome-second-20250421-002",
         "rome-second-20250421-003",
         "rome-second-20250421-004",
@@ -40412,7 +39902,7 @@
       ],
       "coverage": {
         "counted": 13,
-        "of": 304,
+        "of": 300,
         "missing": [
           "brussels-20250124-001",
           "brussels-20250125-001",
@@ -40450,7 +39940,6 @@
           "florence-20250217-001",
           "hallstatt-feb-20250224-002",
           "hallstatt-feb-20250224-003",
-          "hallstatt-feb-20250224-004",
           "hallstatt-feb-20250224-006",
           "hallstatt-feb-20250224-005",
           "hallstatt-feb-20250225-008",
@@ -40559,7 +40048,6 @@
           "cinque-terre-20250411-003",
           "cinque-terre-20250411-004",
           "cinque-terre-20250411-005",
-          "cinque-terre-20250411-006",
           "cinque-terre-20250411-013",
           "cinque-terre-20250411-008",
           "cinque-terre-20250411-009",
@@ -40575,7 +40063,6 @@
           "rome-first-20250413-009",
           "rome-first-20250413-018",
           "rome-first-20250413-019",
-          "rome-first-20250413-012",
           "rome-first-20250414-001",
           "rome-first-20250414-002",
           "rome-first-20250414-003",
@@ -40583,7 +40070,6 @@
           "rome-first-20250414-005",
           "rome-first-20250414-006",
           "rome-first-20250414-007",
-          "rome-second-20250421-001",
           "rome-second-20250421-002",
           "rome-second-20250421-003",
           "rome-second-20250421-004",
@@ -40789,7 +40275,7 @@
       "entries": [
         {
           "id": "frames",
-          "value": 298,
+          "value": 294,
           "unit": "frames",
           "op": "count",
           "source": "exif",
@@ -40830,7 +40316,6 @@
             "florence-20250217-001",
             "hallstatt-feb-20250224-002",
             "hallstatt-feb-20250224-003",
-            "hallstatt-feb-20250224-004",
             "hallstatt-feb-20250224-006",
             "hallstatt-feb-20250224-005",
             "hallstatt-feb-20250224-001",
@@ -40947,7 +40432,6 @@
             "cinque-terre-20250411-003",
             "cinque-terre-20250411-004",
             "cinque-terre-20250411-005",
-            "cinque-terre-20250411-006",
             "cinque-terre-20250411-013",
             "cinque-terre-20250411-008",
             "cinque-terre-20250411-009",
@@ -40963,7 +40447,6 @@
             "rome-first-20250413-009",
             "rome-first-20250413-018",
             "rome-first-20250413-019",
-            "rome-first-20250413-012",
             "rome-first-20250414-001",
             "rome-first-20250414-002",
             "rome-first-20250414-003",
@@ -40971,7 +40454,6 @@
             "rome-first-20250414-005",
             "rome-first-20250414-006",
             "rome-first-20250414-007",
-            "rome-second-20250421-001",
             "rome-second-20250421-002",
             "rome-second-20250421-003",
             "rome-second-20250421-004",
@@ -41094,8 +40576,8 @@
             "australia-20260319-002"
           ],
           "coverage": {
-            "counted": 298,
-            "of": 298,
+            "counted": 294,
+            "of": 294,
             "missing": []
           }
         },
@@ -41110,8 +40592,8 @@
             "hallstatt-apr-20250427-001"
           ],
           "coverage": {
-            "counted": 264,
-            "of": 298,
+            "counted": 260,
+            "of": 294,
             "missing": [
               "abisko-20250320-004",
               "abisko-20250324-012",
@@ -41160,8 +40642,8 @@
             "jerusalem-20250207-009"
           ],
           "coverage": {
-            "counted": 259,
-            "of": 298,
+            "counted": 256,
+            "of": 294,
             "missing": [
               "abisko-20250320-004",
               "abisko-20250324-012",
@@ -41186,7 +40668,6 @@
               "morocco-20250404-006",
               "mallorca-20250405-004",
               "mallorca-20250407-001",
-              "rome-second-20250421-001",
               "hallstatt-apr-20250427-002",
               "hallstatt-apr-20250427-008",
               "wyoming-20250809-007",
@@ -41216,7 +40697,7 @@
           ],
           "coverage": {
             "counted": 63,
-            "of": 298,
+            "of": 294,
             "missing": [
               "brussels-20250124-001",
               "brussels-20250125-001",
@@ -41254,7 +40735,6 @@
               "florence-20250217-001",
               "hallstatt-feb-20250224-002",
               "hallstatt-feb-20250224-003",
-              "hallstatt-feb-20250224-004",
               "hallstatt-feb-20250224-005",
               "hallstatt-feb-20250224-001",
               "hallstatt-feb-20250225-008",
@@ -41359,7 +40839,6 @@
               "cinque-terre-20250411-003",
               "cinque-terre-20250411-004",
               "cinque-terre-20250411-005",
-              "cinque-terre-20250411-006",
               "cinque-terre-20250411-013",
               "cinque-terre-20250411-008",
               "cinque-terre-20250411-009",
@@ -41375,13 +40854,11 @@
               "rome-first-20250413-009",
               "rome-first-20250413-018",
               "rome-first-20250413-019",
-              "rome-first-20250413-012",
               "rome-first-20250414-002",
               "rome-first-20250414-003",
               "rome-first-20250414-004",
               "rome-first-20250414-006",
               "rome-first-20250414-007",
-              "rome-second-20250421-001",
               "rome-second-20250421-002",
               "rome-second-20250421-003",
               "rome-second-20250421-004",
@@ -41462,8 +40939,8 @@
           "id": "shutter-open",
           "reason": "exposure-missing",
           "coverage": {
-            "counted": 264,
-            "of": 298,
+            "counted": 260,
+            "of": 294,
             "missing": [
               "abisko-20250320-004",
               "abisko-20250324-012",
@@ -42624,14 +42101,6 @@
           "reason": "correction_source none"
         },
         {
-          "id": "hallstatt-feb-20250224-004",
-          "frame": "hallstatt-feb-20250224-004",
-          "photos": [
-            "hallstatt-feb-20250224-004"
-          ],
-          "reason": "correction_source none"
-        },
-        {
           "id": "hallstatt-feb-20250224-005",
           "frame": "hallstatt-feb-20250224-005",
           "photos": [
@@ -43464,14 +42933,6 @@
           "reason": "correction_source none"
         },
         {
-          "id": "cinque-terre-20250411-006",
-          "frame": "cinque-terre-20250411-006",
-          "photos": [
-            "cinque-terre-20250411-006"
-          ],
-          "reason": "correction_source none"
-        },
-        {
           "id": "cinque-terre-20250411-013",
           "frame": "cinque-terre-20250411-013",
           "photos": [
@@ -43592,14 +43053,6 @@
           "reason": "correction_source none"
         },
         {
-          "id": "rome-first-20250413-012",
-          "frame": "rome-first-20250413-012",
-          "photos": [
-            "rome-first-20250413-012"
-          ],
-          "reason": "correction_source none"
-        },
-        {
           "id": "rome-first-20250414-002",
           "frame": "rome-first-20250414-002",
           "photos": [
@@ -43636,14 +43089,6 @@
           "frame": "rome-first-20250414-007",
           "photos": [
             "rome-first-20250414-007"
-          ],
-          "reason": "correction_source none"
-        },
-        {
-          "id": "rome-second-20250421-001",
-          "frame": "rome-second-20250421-001",
-          "photos": [
-            "rome-second-20250421-001"
           ],
           "reason": "correction_source none"
         },
@@ -44223,11 +43668,11 @@
         }
       ],
       "excluded_by_reason": {
-        "correction_source none": 241
+        "correction_source none": 237
       },
       "coverage": {
         "counted": 63,
-        "of": 304,
+        "of": 300,
         "missing": [
           "brussels-20250124-001",
           "brussels-20250125-001",
@@ -44265,7 +43710,6 @@
           "florence-20250217-001",
           "hallstatt-feb-20250224-002",
           "hallstatt-feb-20250224-003",
-          "hallstatt-feb-20250224-004",
           "hallstatt-feb-20250224-005",
           "hallstatt-feb-20250224-001",
           "hallstatt-feb-20250225-008",
@@ -44370,7 +43814,6 @@
           "cinque-terre-20250411-003",
           "cinque-terre-20250411-004",
           "cinque-terre-20250411-005",
-          "cinque-terre-20250411-006",
           "cinque-terre-20250411-013",
           "cinque-terre-20250411-008",
           "cinque-terre-20250411-009",
@@ -44386,13 +43829,11 @@
           "rome-first-20250413-009",
           "rome-first-20250413-018",
           "rome-first-20250413-019",
-          "rome-first-20250413-012",
           "rome-first-20250414-002",
           "rome-first-20250414-003",
           "rome-first-20250414-004",
           "rome-first-20250414-006",
           "rome-first-20250414-007",
-          "rome-second-20250421-001",
           "rome-second-20250421-002",
           "rome-second-20250421-003",
           "rome-second-20250421-004",
@@ -44504,7 +43945,7 @@
           0
         ],
         "exposures": 63,
-        "photos_left_off": 241
+        "photos_left_off": 237
       },
       "focal_35mm": {
         "unit": "mm, 35 mm equivalent",
@@ -44622,7 +44063,7 @@
           },
           {
             "mm": 45.0,
-            "frames": 134,
+            "frames": 131,
             "inputs": [
               "athens-meteora-20250504-001",
               "australia-20260316-001",
@@ -44648,7 +44089,6 @@
               "cinque-terre-20250411-003",
               "cinque-terre-20250411-004",
               "cinque-terre-20250411-005",
-              "cinque-terre-20250411-006",
               "cinque-terre-20250411-008",
               "cinque-terre-20250411-009",
               "cinque-terre-20250411-011",
@@ -44704,14 +44144,12 @@
               "morocco-20250404-008",
               "morocco-20250404-009",
               "rome-first-20250413-009",
-              "rome-first-20250413-012",
               "rome-first-20250413-013",
               "rome-first-20250413-018",
               "rome-first-20250413-019",
               "rome-first-20250414-002",
               "rome-first-20250414-003",
               "rome-first-20250414-004",
-              "rome-second-20250421-001",
               "rome-second-20250421-002",
               "rome-second-20250421-003",
               "rome-second-20250421-004",
@@ -44994,10 +44432,9 @@
           },
           {
             "mm": 232.0,
-            "frames": 2,
+            "frames": 1,
             "inputs": [
-              "abisko-20250323-011",
-              "hallstatt-feb-20250224-004"
+              "abisko-20250323-011"
             ]
           },
           {
@@ -45051,8 +44488,8 @@
           }
         ],
         "coverage": {
-          "counted": 263,
-          "of": 298,
+          "counted": 259,
+          "of": 294,
           "missing": [
             "hallstatt-feb-20250225-001",
             "abisko-20250320-004",
@@ -45198,7 +44635,7 @@
           },
           {
             "lens": "18.0-300.0 mm f/3.5-5.6",
-            "frames": 80,
+            "frames": 79,
             "inputs": [
               "abisko-20250321-007",
               "abisko-20250321-008",
@@ -45235,7 +44672,6 @@
               "hallstatt-feb-20250224-001",
               "hallstatt-feb-20250224-002",
               "hallstatt-feb-20250224-003",
-              "hallstatt-feb-20250224-004",
               "hallstatt-feb-20250224-005",
               "hallstatt-feb-20250225-003",
               "hallstatt-feb-20250225-004",
@@ -45302,15 +44738,13 @@
           },
           {
             "lens": "30mm f/1.4",
-            "frames": 11,
+            "frames": 9,
             "inputs": [
               "mallorca-20250407-001",
               "rome-first-20250413-009",
-              "rome-first-20250413-012",
               "rome-first-20250414-002",
               "rome-first-20250414-003",
               "rome-first-20250414-004",
-              "rome-second-20250421-001",
               "rome-second-20250421-002",
               "rome-second-20250421-003",
               "rome-second-20250421-004",
@@ -45384,8 +44818,8 @@
           }
         ],
         "coverage": {
-          "counted": 221,
-          "of": 298,
+          "counted": 218,
+          "of": 294,
           "missing": [
             "hallstatt-feb-20250225-001",
             "barcelona-20250308-001",
@@ -45430,7 +44864,6 @@
             "mallorca-20250407-004",
             "cinque-terre-20250411-003",
             "cinque-terre-20250411-004",
-            "cinque-terre-20250411-006",
             "cinque-terre-20250411-008",
             "cinque-terre-20250411-009",
             "hallstatt-apr-20250427-002",

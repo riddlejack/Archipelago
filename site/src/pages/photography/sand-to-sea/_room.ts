@@ -107,7 +107,6 @@ export const PHOTO = {
   d6742: 'cinque-terre-20250411-011', // DSC_6742, Jack's edit, November 27
   d6768: 'cinque-terre-20250411-003', // DSC_6768, stand-in
   d6817: 'cinque-terre-20250411-008', // DSC_6817, stand-in
-  d6795: 'cinque-terre-20250411-006', // DSC_6795, stand-in
   d6802: 'cinque-terre-20250411-013', // DSC_6802, Jack's edit, November 27
   d6785: 'cinque-terre-20250411-005', // DSC_6785
   d6779: 'cinque-terre-20250411-004', // DSC_6779, stand-in
@@ -155,8 +154,8 @@ export function clipAr(id: string): number {
  *   except DSC_6025 and DSC_6255 (portraits) moved up to complete the green hills and the 5994 rows, and DSC_6302 and
  *   DSC_5892 swapped so each pair holds about 300 px at 1440. Jack's November 27 edits made DSC_5889 and DSC_5895 (in
  *   DSC_5892's place) wide sunsets, so those two are full width.
- * - Cinque Terre: DSC_6742 (3:1) has no partner that keeps a row over 300 px, so it is full width; the six 3:2 frames
- *   are pairs, and DSC_6785 (16:9) full width between them.
+ * - Cinque Terre: DSC_6742 (3:1) has no partner that keeps a row over 300 px, so it is full width; the 3:2 frames
+ *   are pairs, and DSC_6785 (16:9) pairs with DSC_6802 since Jack cut DSC_6795 (November 27).
  */
 const full = (id: string): RoomItem => ({ kind: 'photo', id });
 const row = (...ids: string[]): RoomItem => ({ kind: 'row', cells: ids.map((id) => ({ id })) });
@@ -216,8 +215,7 @@ const CINQUE_TERRE: RoomItem[] = [
   full(PHOTO.monterosso),
   full(PHOTO.d6742),
   row(PHOTO.d6768, PHOTO.d6817),
-  row(PHOTO.d6795, PHOTO.d6802),
-  full(PHOTO.d6785),
+  row(PHOTO.d6802, PHOTO.d6785),
   row(PHOTO.d6779, PHOTO.d6823),
   full(PHOTO.lastSunset),
   // the ending (_Sea.astro): one screen of the living sea, the last sunset, with its title

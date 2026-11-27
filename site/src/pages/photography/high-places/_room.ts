@@ -52,7 +52,6 @@ export const PHOTO = {
   shoreline: 'hallstatt-feb-20250224-003', // DSC_8712
   basin: 'hallstatt-feb-20250225-005', // DSC_9392
   dusk: 'hallstatt-feb-20250224-005', // DSC_8891
-  boat: 'hallstatt-feb-20250224-004', // DSC_8740, February's vertical (decision 16: the boat appears once)
   platform: 'hallstatt-feb-20250224-006', // IMG_1006
   group: 'hallstatt-feb-20250225-007', // IMG_1019
   pinkDawn: 'hallstatt-feb-20250225-008', // Untitled-10, Jack's export, November 27: pink clouds over the mountains at dawn, 25 February, 06:47
@@ -130,7 +129,7 @@ const FEBRUARY: Item[] = [
   full(PHOTO.pinkDawn),
   row(PHOTO.shoreline, PHOTO.basin),
   row(PHOTO.dusk, PHOTO.houses),
-  row(PHOTO.boat, PHOTO.platform, PHOTO.group),
+  row(PHOTO.platform, PHOTO.group), // the boat on black water left the room (Jack, November 27)
 ];
 
 // Jack, October 5, 2026: the monastery opens the part, on the rows' own edges; under it "A monastery on its rock"

@@ -25,7 +25,7 @@ const here = new Set(['hallstatt-february', 'meteora']);
 const february: string[][] = [
   [PHOTO.jack, PHOTO.shoreline],
   [PHOTO.basin, PHOTO.dusk],
-  [PHOTO.boat, PHOTO.platform, PHOTO.group],
+  [PHOTO.platform, PHOTO.group],
 ];
 const opener = get(PHOTO.meteoraOpener);
 const meteora: string[][] = [[PHOTO.hazeRidge], [PHOTO.rockTall, PHOTO.landscape], [PHOTO.d7799, PHOTO.d7796], [PHOTO.d7783, PHOTO.jackMeteora]];
@@ -36,7 +36,8 @@ const sizes = (ids: string[], id: string) => {
   return `(min-width: 960px) ${Math.round((76 * ar(get(id))) / sum)}vw, 100vw`;
 };
 
-// the lake's dark, from the record (February's boat frame: its water)
+// the lake's dark, from the record (February's boat frame: its water; the frame left the rooms on November 27, the
+// record keeps its measure)
 const lake = lchToRgb(record.colours.lake.mid as [number, number, number]).map((v) => Math.round(v));
 
 // the record, in the units the page shows (modelled, not measured)

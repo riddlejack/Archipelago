@@ -9,7 +9,6 @@ export const PHOTO = {
   setup: 'hallstatt-apr-20250428-002', // IMG_1917, inside Story A only
   houses: 'hallstatt-feb-20250224-002', // 2
   shoreline: 'hallstatt-feb-20250224-003', // 3
-  boat: 'hallstatt-feb-20250224-004', // 4
   dusk: 'hallstatt-feb-20250224-005', // 5
   classic: 'hallstatt-feb-20250224-001', // 6, pair with 1
   jack: 'hallstatt-feb-20250225-001', // 7, small
@@ -45,7 +44,7 @@ export function hallstattRoom(): RoomConfig {
           { kind: 'row', cells: [{ id: PHOTO.cliff }, { id: PHOTO.restaurant }, { id: PHOTO.slope }] },
           { kind: 'row', cells: [{ id: PHOTO.houses }, { id: PHOTO.jack }] },
           { kind: 'row', cells: [{ id: PHOTO.shoreline }, { id: PHOTO.basin }] },
-          { kind: 'row', cells: [{ id: PHOTO.dusk }, { id: PHOTO.boat }] },
+          { kind: 'photo', id: PHOTO.dusk }, // the boat (4) left the rooms: Jack, November 27
           { kind: 'row', cells: [{ id: PHOTO.classic }, { id: PHOTO.group }] },
         ],
       },

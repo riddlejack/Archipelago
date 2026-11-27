@@ -64,7 +64,7 @@ export const STREET_DATED = 0.86;
 /** The pale marble tone the page above the street ends in (the stand-in for Florence's wall). */
 export const STREET_MARBLE = 'rgb(236,231,220)';
 /** The first frame of each place: the minute its ground rests at when none of its photographs is in view. */
-export const STREET_FIRST = { lane: 'jerusalem-20250207-001', rome: 'rome-first-20250413-012', florence: 'florence-20250216-003', vienna: 'vienna-20250331-001' } as const;
+export const STREET_FIRST = { lane: 'jerusalem-20250207-001', rome: 'rome-first-20250413-019', florence: 'florence-20250216-003', vienna: 'vienna-20250331-001' } as const;
 
 export interface StreetSun { utc: string; azimuth: number; altitude: number; section: string }
 export interface StreetOptions {

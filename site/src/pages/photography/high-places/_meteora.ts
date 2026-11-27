@@ -81,13 +81,14 @@ const UNDER_SKY: RGB = [140, 186, 240];
 const PINNED = '.rail__out, .rail__title, .hp-rail__places, .hp-rail__parts li, .rail__now';
 const KEEP = '.rail__title';
 
-/** February's water at rest: the hue of the boat frame's and the dusk ferry frame's water, as the water module
- *  takes it (lightness 0.19, chroma 0.03). */
+/** February's water at rest: the hue of the dusk ferry frame's water, as the water module takes it (lightness 0.19,
+ *  chroma 0.03). The boat frame's water was averaged in until Jack cut it on November 27 (the hue moved under a
+ *  degree, 211.6 to 212.3). */
 export function lakeDark(): RGB {
   const photos = water.photos as unknown as Record<string, { mid: number[] } | undefined>;
   let a = 0;
   let b = 0;
-  for (const id of ['hallstatt-feb-20250224-004', 'hallstatt-feb-20250224-005']) {
+  for (const id of ['hallstatt-feb-20250224-005']) {
     const m = photos[id]?.mid;
     if (!m) continue;
     a += m[1] * Math.cos((m[2] * Math.PI) / 180);
