@@ -56,7 +56,7 @@ export const PHOTO = {
   shoulders: 'australia-20260317-024', // IMG_0933
   shouldersShot: 'australia-20260317-025', // IMG_0934, taking Untitled-20
   coveCliffs: 'australia-20260317-020', // Untitled-35
-  heath: 'australia-20260317-018', // Untitled-11
+  heath: 'australia-20260317-026', // DSC_9264, Jack's edit, November 27
   lateLight: 'australia-20260317-021', // Untitled-10
   // mountains
   fog: 'australia-20260320-005',

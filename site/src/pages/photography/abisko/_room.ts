@@ -27,7 +27,7 @@ export const PHOTO = {
   crack: 'abisko-20250322-007', // abisko_ice_crack_v2, the ice crack (the ice's colours are sampled from it: _ice/paint.ts)
   cabinWide: 'abisko-20250322-006', // abisko_cabin_on_frozen_lake_v2, 16:9
   cabinTele: 'abisko-20250323-010', // abisko_cabin_on_ice_from_afar_v2, the cabin, tele
-  sled: 'abisko-20250322-008', // abisko_two_on_sled_with_samoyed_v2
+  sled: 'abisko-20250322-009', // DSC_2441, Jack's edit, November 27
   dog1373: 'abisko-20250324-002',
   dog1374: 'abisko-20250324-003',
   dog1377: 'abisko-20250324-006',
@@ -42,8 +42,8 @@ export const PHOTO = {
   jackDog: 'abisko-20250323-006', // IMG_1319
   snowmobileTall: 'abisko-20250323-009', // abisko_snowmobiles_below_mountainside_v2, 4:5
   guide: 'abisko-20250323-011', // abisko_guide_on_snowmobile_v2
-  group: 'abisko-20250323-007', // abisko_group_on_snowmobiles_4x5_v2, the 4:5 crop that keeps the mountains
-  boat: 'abisko-20250323-008', // abisko_old_boat_and_mountains_v2
+  group: 'abisko-20250323-012', // DSC_2907, Jack's edit, November 27; the 4:5 crop that keeps the mountains
+  boat: 'abisko-20250323-013', // DSC_2945, Jack's edit, November 27
   signpost: 'abisko-20250324-014', // IMG_1411
   cabinAurora: 'abisko-20250320-004', // IMG_5384, the cabin under the aurora
   woman: 'abisko-20250324-016', // abisko_woman_under_aurora.jpg, under the aurora in a blue coat

@@ -52,12 +52,13 @@ HOURS = {
 
 # The lake's rows (site/src/pages/photography/high-places/_room.ts, PHOTO), and where the water is in each
 # frame: [x0, y0, x1, y1] as fractions of the frame, read off the 480 px renditions. None: no water in it.
+# (mistVillage, rays and cliff re-read and pinkDawn added from Jack's November 27 exports)
 PHOTOS = {
     "hallstatt-apr-20250428-001": ("stack", [0.0, 0.62, 1.0, 1.0]),
-    "hallstatt-apr-20250428-003": ("mistVillage", [0.0, 0.82, 1.0, 1.0]),
+    "hallstatt-apr-20250428-007": ("mistVillage", [0.0, 0.8, 1.0, 1.0]),
     "hallstatt-apr-20250428-004": ("ferry", [0.0, 0.74, 1.0, 1.0]),
-    "hallstatt-apr-20250428-005": ("rays", [0.0, 0.63, 1.0, 1.0]),
-    "hallstatt-feb-20250225-002": ("cliff", [0.0, 0.89, 1.0, 1.0]),
+    "hallstatt-apr-20250428-008": ("rays", [0.0, 0.72, 1.0, 1.0]),
+    "hallstatt-feb-20250225-009": ("cliff", [0.0, 0.91, 1.0, 1.0]),
     "hallstatt-feb-20250225-004": ("restaurant", None),
     "hallstatt-feb-20250225-003": ("slope", None),
     "hallstatt-feb-20250224-002": ("houses", [0.0, 0.94, 1.0, 1.0]),
@@ -68,6 +69,7 @@ PHOTOS = {
     "hallstatt-feb-20250224-004": ("boat", [0.0, 0.25, 1.0, 1.0]),
     "hallstatt-feb-20250224-006": ("platform", None),
     "hallstatt-feb-20250225-007": ("group", [0.0, 0.34, 1.0, 0.52]),
+    "hallstatt-feb-20250225-008": ("pinkDawn", [0.0, 0.69, 1.0, 1.0]),
 }
 
 # the glass's reflection of each photograph: enough columns to keep a tower apart from the trees beside it,

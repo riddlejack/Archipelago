@@ -527,8 +527,9 @@ const dev = import.meta.env.DEV;
       width: min(100%, calc(100vh * var(--ar)));
       margin: 0;
     }
-    /* The section's rows start at the column's left edge: the priest beside the candle procession, held at 96vh, ends
-       about 20 px short of the right edge at 2000×1200, on the black, rather than centred. */
+    /* The section's rows start at the column's left edge: the priest beside the candle procession, where it is held
+       at 96vh (at 2000 px wide, a window under about 1,110 px tall; at 2000×1200 it spans the column), ends short of
+       the right edge, on the black, rather than centred. */
     .room[data-room='holy-cities'] .visit#holy-sepulchre > .row {
       margin-left: 0;
     }

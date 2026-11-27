@@ -13,7 +13,7 @@ const host = document.getElementById('island');
  * D7500: 28.3 on the lighthouse frame's crop, 20.6 on the dune frame's). The photograph fills the half by its height,
  * so the island beside it is drawn with the same degrees top to bottom: the two halves are at one scale. */
 const BESIDE: Record<string, { src: string; tall: number }> = {
-  dunes: { src: '/photos/morocco-20250403-002/3200.webp', tall: 20.6 },
+  dunes: { src: '/photos/morocco-20250403-030/3200.webp', tall: 20.6 },
   lighthouse: { src: '/photos/mallorca-20250406-013/3200.webp', tall: 28.3 },
 };
 

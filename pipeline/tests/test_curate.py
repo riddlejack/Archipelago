@@ -35,15 +35,16 @@ from pipeline.validate import validate
 ARCHIVE = paths.DEFAULT_ARCHIVE
 RESEARCH_CSV = ARCHIVE / "research" / "design-ready-assets.csv"
 HAVE_ARCHIVE = ARCHIVE.is_dir() and shutil.which("exiftool") is not None and paths.DEFAULT_SELECTION.is_file()
-CAMELS = "morocco-20250403-001"  # riders in frame; people is Jack's to set
-FIGURE = "morocco-20250403-004"
+CAMELS = "morocco-20250403-028"  # riders in frame; people is Jack's to set (DSC_5099, -001 until November 27)
+FIGURE = "morocco-20250403-033"  # DSC_5173, -004 until November 27
 FLOWERS_CROP = "wyoming-20250809-002"  # same frame as -001 in another crop
 # The selection this page was written against (T3, September 29: fourteen photos), less abisko-20250323-001,
-# which has since left the content set (5afe8af5, its file replaced by a re-edit). The selection has grown to
+# which has since left the content set (5afe8af5, its file replaced by a re-edit), and with Jack's November 27 edits of
+# DSC_5099, DSC_5106 and DSC_5173 in place of -001, -002 and -004. The selection has grown to
 # about 300; the page tests run the pipeline on these only, as they did then.
 T3_PHOTOS = (
     "hallstatt-feb-20250224-001", "abisko-20250322-001", "abisko-20250322-002",
-    "morocco-20250403-001", "morocco-20250403-002", "morocco-20250403-003", "morocco-20250403-004",
+    "morocco-20250403-028", "morocco-20250403-030", "morocco-20250403-003", "morocco-20250403-033",
     "mallorca-20250406-001", "hallstatt-apr-20250427-001", "athens-meteora-20250504-001",
     "athens-meteora-20250504-002", "wyoming-20250809-001", "wyoming-20250809-002",
 )

@@ -28,6 +28,7 @@ site/src/pages/photography/high-places/_evening.ts says so.
 
 import argparse
 import json
+import re
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -113,6 +114,12 @@ def box_median(path: Path, box):
     return [int(round(v)) for v in np.percentile(b, 50, axis=0)]
 
 
+def frame_name(file):
+    """The camera's name of a frame from any export of it: DSC_7251.jpg, DSC_7251_camera.jpg -> DSC_7251."""
+    m = re.match(r"(DSC_\d+(?:-HDR)?)", file)
+    return m.group(1) if m else file
+
+
 def build(log=print):
     content = json.loads(paths.DEFAULT_CONTENT_OUT.read_text(encoding="utf-8"))
     climb = json.loads(CLIMB.read_text(encoding="utf-8"))
@@ -164,7 +171,10 @@ def build(log=print):
         raise EveningError("the sun does not reach civil dusk that night")
     ev["civil_dusk"] = _from_atime(hit)
 
-    by_file = {f["file"]: f for f in frames}
+    # the sky is measured on the camera's unedited JPEG of a frame, whichever export of that frame the content set
+    # shows (Jack's edits of November 27 replaced DSC_7251's and DSC_7365's), so a frame is found by its camera name
+    by_frame = {frame_name(f["file"]): f for f in frames}
+    by_file = {name: by_frame[frame_name(name)] for name in [*SKY_BOXES, LAST_LIGHT[0]] if frame_name(name) in by_frame}
     sky = []
     for name, boxes in SKY_BOXES.items():
         if name not in by_file:

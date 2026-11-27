@@ -132,7 +132,7 @@ class ContentComposition(unittest.TestCase):
         self.assertGreater(doc["hallstatt-apr-20250427-001"]["classes"]["water"], 0.15)  # the Milky Way, misread
         self.assertGreater(doc["wyoming-20250809-002"]["building"], 0.15)  # the bee close-up, misread
         self.assertEqual(doc["wyoming-20250809-002"]["check"]["verdict"], "wrong")
-        self.assertGreater(doc["morocco-20250403-002"]["sand"], 0.5)
+        self.assertGreater(doc["morocco-20250403-030"]["sand"], 0.5)
 
 
 class EnrichStage(unittest.TestCase):
@@ -261,13 +261,13 @@ class PlantedTamper(unittest.TestCase):
 
 @unittest.skipUnless(not HAVE_MODEL or seg_venv_current(),
                      "segment stage venv older than its requirements (segment.sh installs them on its next run, "
-                     "e.g. pipeline/segment_model/segment.sh verify morocco-20250403-002)")
+                     "e.g. pipeline/segment_model/segment.sh verify morocco-20250403-030)")
 @unittest.skipUnless(HAVE_MODEL, "segment stage venv, weights or archive absent (run pipeline/segment_model/segment.sh fetch)")
 class ModelReproduces(unittest.TestCase):
     def test_verify_reruns_the_model_on_one_photo_and_matches(self):
         before = (SEG / segment.RESULTS_NAME).read_bytes()
         env = {**os.environ, "PYTHONPATH": str(paths.REPO_ROOT)}
-        r = subprocess.run([str(SEG_PY), "-m", "pipeline.segment", "verify", "morocco-20250403-002"],
+        r = subprocess.run([str(SEG_PY), "-m", "pipeline.segment", "verify", "morocco-20250403-030"],
                            cwd=paths.REPO_ROOT, capture_output=True, text=True, env=env, timeout=900)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertRegex(r.stdout, r"verify: 1 photo\(s\), worst 0\.\d+, tolerance 0\.005; PASS")

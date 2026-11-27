@@ -13,7 +13,7 @@ export const PHOTO = {
   dusk: 'hallstatt-feb-20250224-005', // 5
   classic: 'hallstatt-feb-20250224-001', // 6, pair with 1
   jack: 'hallstatt-feb-20250225-001', // 7, small
-  cliff: 'hallstatt-feb-20250225-002', // 8, beside 11
+  cliff: 'hallstatt-feb-20250225-009', // DSC_9137, Jack's edit, November 27; beside 11
   slope: 'hallstatt-feb-20250225-003', // 9
   restaurant: 'hallstatt-feb-20250225-004', // 10
   basin: 'hallstatt-feb-20250225-005', // 11

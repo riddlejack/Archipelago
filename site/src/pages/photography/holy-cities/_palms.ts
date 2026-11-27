@@ -114,7 +114,7 @@ export const PALMS_TITLE: [number, number] = [0.88, 1.4];
 /** The title comes and goes over this many ms. */
 const TITLE_RAMP = 200;
 /** The photograph whose minute the scene is blown by: the cardinals, Rome's first. */
-export const PALMS_FIRST = 'rome-first-20250413-007';
+export const PALMS_FIRST = 'rome-first-20250413-017';
 /** The scene's top edge: soft over this share of the window's height, below its track's top. */
 const REVEAL = 0.25;
 /** The turn into the ground comes when the first photograph's top has come this far up the window (screens), and

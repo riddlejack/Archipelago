@@ -122,7 +122,7 @@ const LONG_STONE: [number, number] = [-1.3, 4.4];
 /** The view walks this far along the Wall while the photographs pass, as a share of the window's width (less, where the long stone would leave the rail). */
 const WALK = 0.5;
 /** The Wall photographs in the room's order; the first is the sun the passage is lit by. */
-export const WALL_PHOTOS = ['jerusalem-20250207-004', 'jerusalem-20250209-004', 'jerusalem-20250207-003', 'jerusalem-20250207-002', 'jerusalem-20250207-005'] as const;
+export const WALL_PHOTOS = ['jerusalem-20250207-004', 'jerusalem-20250209-004', 'jerusalem-20250207-003', 'jerusalem-20250207-002', 'jerusalem-20250207-011'] as const;
 
 /** The passage's timeline in screens (see the top). */
 const S_SLIT = 0.9;

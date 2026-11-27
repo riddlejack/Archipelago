@@ -40,11 +40,11 @@ export const PHOTO = {
   // #hallstatt: the lake, 28 April 2025
   stack: 'hallstatt-apr-20250428-001', // hallstattphotostack, the opener and the room's cover
   setup: 'hallstatt-apr-20250428-002', // IMG_1917, inside Story A only
-  mistVillage: 'hallstatt-apr-20250428-003', // DSC_7487, stand-in
+  mistVillage: 'hallstatt-apr-20250428-007', // DSC_7491, Jack's edit, November 27 (a frame beside DSC_7487)
   ferry: 'hallstatt-apr-20250428-004', // DSC_7639, stand-in
-  rays: 'hallstatt-apr-20250428-005', // DSC_7654, stand-in
+  rays: 'hallstatt-apr-20250428-008', // DSC_7654, Jack's edit, November 27
   // #hallstatt-february (the old room's ids)
-  cliff: 'hallstatt-feb-20250225-002', // DSC_9137
+  cliff: 'hallstatt-feb-20250225-009', // DSC_9137, Jack's edit, November 27
   restaurant: 'hallstatt-feb-20250225-004', // DSC_9301
   slope: 'hallstatt-feb-20250225-003', // DSC_9267
   houses: 'hallstatt-feb-20250224-002', // DSC_8603
@@ -55,6 +55,7 @@ export const PHOTO = {
   boat: 'hallstatt-feb-20250224-004', // DSC_8740, February's vertical (decision 16: the boat appears once)
   platform: 'hallstatt-feb-20250224-006', // IMG_1006
   group: 'hallstatt-feb-20250225-007', // IMG_1019
+  pinkDawn: 'hallstatt-feb-20250225-008', // Untitled-10, Jack's export, November 27: pink clouds over the mountains at dawn, 25 February, 06:47
   // #meteora, 4 May 2025
   meteoraOpener: 'athens-meteora-20250504-002', // DSC_7821, full screen, and Meteora's cover
   hazeRidge: 'athens-meteora-20250504-006', // DSC_7805
@@ -65,14 +66,16 @@ export const PHOTO = {
   d7783: 'athens-meteora-20250504-003', // DSC_7783, stand-in
   jackMeteora: 'athens-meteora-20250504-008', // IMG_1978
   // #hallstatt-evening, 27 April 2025
-  d7251: 'hallstatt-apr-20250427-003', // DSC_7251, stand-in
-  d7276: 'hallstatt-apr-20250427-005', // DSC_7276, stand-in
-  d7268: 'hallstatt-apr-20250427-004', // DSC_7268, stand-in
+  d7251: 'hallstatt-apr-20250427-010', // DSC_7251, Jack's edit, November 27
+  d7276: 'hallstatt-apr-20250427-012', // DSC_7276, Jack's edit, November 27
+  d7268: 'hallstatt-apr-20250427-011', // DSC_7268, Jack's edit, November 27
   d7279: 'hallstatt-apr-20250427-006', // DSC_7279, stand-in
-  d7299: 'hallstatt-apr-20250427-007', // DSC_7299, stand-in
-  obertraun: 'hallstatt-apr-20250428-006', // DSC_7667, stand-in (taken 28 April, 12:33)
+  d7287: 'hallstatt-apr-20250427-013', // DSC_7287, Jack's export, November 27: cliffs above the lake, a rowboat below
+  d7299: 'hallstatt-apr-20250427-014', // DSC_7299, Jack's edit, November 27
+  lakeEvening: 'hallstatt-apr-20250427-015', // 2lakedragdownhallstatt, Jack's export, November 27: the lake between the mountains, 18:50
+  obertraun: 'hallstatt-apr-20250428-009', // DSC_7667, Jack's edit, November 27 (taken 28 April, 12:33)
   hdr: 'hallstatt-apr-20250427-008', // DSC_7330-HDR, stand-in: the camera's JPEG of DSC_7330.NEF, one frame of the merge
-  alpenglow: 'hallstatt-apr-20250427-009', // DSC_7365, stand-in
+  alpenglow: 'hallstatt-apr-20250427-016', // DSC_7365, Jack's edit, November 27
   // #climb, the night of 27 to 28 April 2025
   night: 'hallstatt-apr-20250427-001', // DSC_7406, the Milky Way from the top station
   route: 'hallstatt-apr-20250427-002', // IMG_1919, inside Story B only
@@ -123,6 +126,8 @@ const LAKE: Item[] = [
 // February's frames with water in them, on the same water as the dawn (Jack's split, October 5, 2026; the three warm
 // frames are with the alpenglow, in SUNSET)
 const FEBRUARY: Item[] = [
+  // the pink dawn of 25 February over the lake (Untitled-10, added November 27), at the width of the rows
+  full(PHOTO.pinkDawn),
   row(PHOTO.shoreline, PHOTO.basin),
   row(PHOTO.dusk, PHOTO.houses),
   row(PHOTO.boat, PHOTO.platform, PHOTO.group),
@@ -147,8 +152,12 @@ const METEORA: Item[] = [
 const AFTERNOON: Item[] = [
   slot(SLOTS.eveningPassage),
   row(PHOTO.d7251, PHOTO.d7276),
-  row(PHOTO.d7268, PHOTO.d7279, PHOTO.d7299),
+  // Jack's November 27 edits of DSC_7268 and DSC_7299 are 16:9, so the three across would be 219 px tall at 1440: pairs,
+  // with DSC_7287 (added November 27, 17:35) beside DSC_7299 (17:47); the evening lake (18:50, added) closes the part
+  row(PHOTO.d7268, PHOTO.d7279),
+  row(PHOTO.d7287, PHOTO.d7299),
   row(PHOTO.obertraun, PHOTO.hdr),
+  full(PHOTO.lakeEvening),
 ];
 
 // the sun going down: February's warm frames, then the alpenglow on the wall (27 April, 19:51), last

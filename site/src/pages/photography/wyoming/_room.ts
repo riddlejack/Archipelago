@@ -54,7 +54,7 @@ export const PHOTO = {
   JacksonPixelStretch: 'wyoming-20250811-023', // tif (uncropped: Lightroom holds a 4,860 x 2,734 crop on it, as in IMG_3263)
   DSC_8680: 'wyoming-20250811-024', // camera
   IMG_3236: 'wyoming-20250811-003', // finished; only 2,160 px wide, Jack owes a larger export
-  DSC_8551: 'wyoming-20250811-019', // finished (export)
+  DSC_8551: 'wyoming-20250811-027', // DSC_8551, Jack's edit, November 27
   DSC_8630: 'wyoming-20250811-020', // finished (export)
   DSC_8454: 'wyoming-20250809-017', // lr
   DSC_8462: 'wyoming-20250809-018', // lr
@@ -69,8 +69,9 @@ export const PHOTO = {
   IMG_2375: 'wyoming-20250808-001', // finished (phone); the river bend
   IMG_2382: 'wyoming-20250809-004', // finished
   IMG_2383: 'wyoming-20250809-006', // finished
-  DSC_8305: 'wyoming-20250809-012', // lr
-  DSC_8188: 'wyoming-20250809-010', // lr
+  DSC_8259: 'wyoming-20250809-021', // DSC_8259, Jack's export, November 27: the wrangler in a black hat by the water
+  DSC_8305: 'wyoming-20250809-022', // DSC_8305, Jack's edit, November 27
+  DSC_8188: 'wyoming-20250809-020', // DSC_8188, Jack's edit, November 27
   jacksonlakefishing2: 'wyoming-20250809-008', // finished (export of his TIF)
   DSC_8152: 'wyoming-20250809-009', // lr
   IMG_3248: 'wyoming-20250809-011', // finished; the caterpillar, the warmer grade Jack marked (the first version used IMG_3289)
@@ -96,8 +97,6 @@ export const STAND_INS: Readonly<Partial<Record<Frame, 'lr-preview' | 'camera' |
   DSC_8462: 'lr-preview',
   DSC_8317: 'lr-preview',
   DSC_8056: 'lr-preview',
-  DSC_8305: 'lr-preview',
-  DSC_8188: 'lr-preview',
   DSC_8152: 'lr-preview',
   DSC_8680: 'camera',
   DSC_8104: 'camera',
@@ -175,8 +174,11 @@ const RIDE: RoomItem[] = [
 
 // (the bend photograph, IMG_2375, is the opener)
 const WATER: RoomItem[] = [
-  row('IMG_2382', 'IMG_2383'),
-  row('DSC_8305', 'DSC_8188'),
+  // the wrangler beside his portrait (DSC_8259, added November 27); Jack's edit of DSC_8305 is 2.35:1, which beside
+  // DSC_8188 would be 284 px tall at 1440, so the range over the river goes full width after the bluff and the meadow
+  row('IMG_2382', 'DSC_8259'),
+  row('IMG_2383', 'DSC_8188'),
+  full('DSC_8305'),
   slot(SLOTS.cast),
   row('jacksonlakefishing2', 'DSC_8152'),
   slot(SLOTS.caterpillar),

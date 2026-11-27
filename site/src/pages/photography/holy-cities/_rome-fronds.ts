@@ -85,7 +85,7 @@ import { cue } from '../../../sound/cue';
  *  whose minute the scene is blown by before any is in view, the title's ramp. */
 const VIEW_BEARING = 0;
 const BEND_AT_10_MPH = 0.2;
-const FIRST = 'rome-first-20250413-007';
+const FIRST = 'rome-first-20250413-017';
 const TITLE_RAMP = 200;
 /** The band: the window and this share of its height above and below. */
 const MARGIN = 0.14;

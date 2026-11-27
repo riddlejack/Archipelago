@@ -127,13 +127,13 @@ const ACT_PHOTOS: Partial<Record<PlaceId, string>> = {
   hallstatt: COVERS.hallstatt,
   meteora: COVERS.meteora,
   mallorca: COVERS['sand-to-sea'], // the lighthouse (Prominent)
-  morocco: 'morocco-20250403-001', // DSC_5099, the camel caravan (Prominent; the other Prominent frame is a friend, close)
-  'cinque-terre': 'cinque-terre-20250411-002', // DSC_6749, Monterosso and its beach
+  morocco: 'morocco-20250403-028', // DSC_5099, the camel caravan (Prominent; the other Prominent frame is a friend, close)
+  'cinque-terre': 'cinque-terre-20250411-012', // DSC_6748, Monterosso and its beach (Jack's edit of November 27, in place of DSC_6749)
   // Barcelona's act in Sand to sea holds only camera stand-ins today; this finished frame is in Holy Cities.
   barcelona: 'barcelona-20250310-002', // IMG_1223, the nave of the Sagrada Família
   jerusalem: 'jerusalem-20250207-009', // DSC_7209, reading by the gold window (Prominent)
   rome: COVERS['holy-cities'], // IMG_1763, the dome (Prominent)
-  florence: 'florence-20250215-005', // DSC_7682, the couple behind the cage (Prominent)
+  florence: 'florence-20250215-009', // DSC_7682, the couple behind the cage (Prominent)
   wyoming: COVERS.wyoming,
   australia: COVERS.australia,
 };

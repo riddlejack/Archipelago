@@ -25,28 +25,28 @@ export const PHOTO = {
   // homepage's cover for this room: COVER below)
   domeFromBelow: 'rome-first-20250414-001', // IMG_1763, the finished JPEG
   // Jerusalem: Church of the Holy Sepulchre
-  candles: 'jerusalem-20250208-002', // DSC_7346
+  candles: 'jerusalem-20250208-006', // DSC_7346, Jack's edit, November 27
   goldWindow: 'jerusalem-20250207-009', // DSC_7209-Enhanced-NR
   tealScarf: 'jerusalem-20250207-008', // DSC_7198-Enhanced-NR
-  priest: 'jerusalem-20250207-007', // DSC_7192
+  priest: 'jerusalem-20250207-012', // redoangrymonkj, Jack's edit, November 27
   candleProcession: 'jerusalem-20250208-004', // DSC_7419
   // Jerusalem: the Western Wall
   soldier: 'jerusalem-20250207-004', // DSC_7157
   prayerShawl: 'jerusalem-20250209-004', // DSC_7556
   threeMen: 'jerusalem-20250207-003', // DSC_7140
   handOnWall: 'jerusalem-20250207-002', // DSC_7030
-  manOnPhone: 'jerusalem-20250207-005', // DSC_7173
+  manOnPhone: 'jerusalem-20250207-011', // DSC_7173, Jack's edit, November 27
   // Rome and the Vatican: Palm Sunday, 13 April
-  cardinals: 'rome-first-20250413-007', // DSC_6992, camera JPEG
-  facade: 'rome-first-20250413-001', // DSC_6834, camera JPEG: the room's opener (OPENER below), not in Palm Sunday's rows
-  foldingPalm: 'rome-first-20250413-002', // DSC_6838, camera JPEG
-  cameraman: 'rome-first-20250413-003', // DSC_6917, camera JPEG
-  throughPalms: 'rome-first-20250413-005', // DSC_6943, camera JPEG
-  crowdWithPalms: 'rome-first-20250413-006', // DSC_6944, camera JPEG
+  cardinals: 'rome-first-20250413-017', // DSC_6994, Jack's edit, November 27 (a frame beside DSC_6992)
+  facade: 'rome-first-20250413-001', // DSC_6834, Jack's edit of November 27 in the camera JPEG's frame (4 + 3 edge columns padded): the room's opener (OPENER below), not in Palm Sunday's rows
+  foldingPalm: 'rome-first-20250413-013', // DSC_6838, Jack's edit, November 27
+  cameraman: 'rome-first-20250413-014', // DSC_6917, Jack's edit, November 27
+  throughPalms: 'rome-first-20250413-015', // DSC_6943, Jack's edit, November 27
+  crowdWithPalms: 'rome-first-20250413-016', // DSC_6944, Jack's edit, November 27
   redStoles: 'rome-first-20250413-004', // DSC_6925, the full frame
   popeFrancis: 'rome-first-20250413-008', // DSC_7038-2, the full frame
   squareFull: 'rome-first-20250413-009', // DSC_7086, camera JPEG
-  oliveBranches: 'rome-first-20250413-010', // DSC_7093, the first copy (8A1E8250)
+  oliveBranches: 'rome-first-20250413-018', // DSC_7093, Jack's edit, November 27; the first copy (8A1E8250)
   // Rome and the Vatican: the dome, 14 April
   insideDome: 'rome-first-20250414-002', // DSC_7143, camera JPEG
   squareFromTop: 'rome-first-20250414-004', // DSC_7159, camera JPEG
@@ -61,8 +61,8 @@ export const PHOTO = {
   bronzeDoor: 'rome-second-20250421-004', // DSC_7219, camera JPEG
   altarRelief: 'rome-second-20250421-005', // DSC_7229, camera JPEG; place "the Vatican" only
   // Florence: the Duomo, 15 February
-  coupleInCage: 'florence-20250215-005', // DSC_7682
-  domeFromAcross: 'florence-20250215-003', // DSC_7666
+  coupleInCage: 'florence-20250215-009', // DSC_7682, Jack's edit, November 27
+  domeFromAcross: 'florence-20250215-008', // DSC_7666, Jack's edit, November 27
   lantern: 'florence-20250215-004', // DSC_7672
   flank: 'florence-20250215-006', // DSC_7703 (place "Florence": looks taken from the ground; Jack placed three frames on the bell tower)
   duomoFacade: 'florence-20250215-007', // DSC_7715 (place "Florence", the same reason)
@@ -79,9 +79,9 @@ export const PHOTO = {
   policeman: 'jerusalem-20250209-005', // DSC_7572-Enhanced-NR
   // The street: Rome, 13 April
   bridgeAtDusk: 'rome-first-20250413-012', // DSC_7117, camera JPEG
-  doorways: 'rome-first-20250413-011', // DSC_7104, camera JPEG; place "Rome" only
+  doorways: 'rome-first-20250413-019', // DSC_7104, Jack's edit, November 27; place "Rome" only
   // The street: Florence, 15 to 17 February
-  twoMenOnGrass: 'florence-20250216-002', // DSC_7822
+  twoMenOnGrass: 'florence-20250216-003', // DSC_7822, Jack's edit, November 27
   redCap: 'florence-20250215-001', // DSC_7593
   accordion: 'florence-20250215-002', // DSC_7619-2
   riverWall: 'florence-20250216-001', // DSC_7755
@@ -116,12 +116,6 @@ export const HOLD: readonly PhotoName[] = [];
  * (Jack agreed on the choices page, October 3, 2026). The brief's RAW marks, all 21.
  */
 export const STAND_INS: readonly string[] = [
-  PHOTO.cardinals,
-  PHOTO.facade,
-  PHOTO.foldingPalm,
-  PHOTO.cameraman,
-  PHOTO.throughPalms,
-  PHOTO.crowdWithPalms,
   PHOTO.squareFull,
   PHOTO.insideDome,
   PHOTO.squareFromTop,
@@ -135,7 +129,6 @@ export const STAND_INS: readonly string[] = [
   PHOTO.bronzeDoor,
   PHOTO.altarRelief,
   PHOTO.bridgeAtDusk,
-  PHOTO.doorways,
   PHOTO.palmaCathedral,
 ];
 
@@ -287,9 +280,10 @@ const TRIPS = ['rome-first', 'rome-second', 'florence', 'jerusalem', 'vienna', '
 const ROW_SPAN_VH = 1000;
 
 /**
- * The one row held under the window, keyed by its first photograph: the priest beside the candle procession would
- * be 97vh at 2000×1200. At 96vh it stops about 20 px short of the column's right edge, on the Holy Sepulchre's black,
- * left-aligned with the row above (_HolyCities.astro). Every other row is under 96vh at its full width.
+ * The one row held under the window, keyed by its first photograph: the priest beside the candle procession. With
+ * Jack's 4:5 edit of the priest (November 27) the row is about 89vh at 2000×1200 and spans the column; on a shorter
+ * window (1920×975, where it would be 104vh) it is held at 96vh, stops short of the column's right edge on the Holy
+ * Sepulchre's black, and stays left-aligned with the row above (_HolyCities.astro).
  */
 const ROW_MAX_VH: Partial<Record<PhotoName, number>> = { priest: 96 };
 

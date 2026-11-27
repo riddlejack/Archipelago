@@ -481,12 +481,12 @@ describe('the Python stage and the site agree', { skip: !HAVE_PYTHON && 'pipelin
 
   test('on planted gaps: a frame without a shutter time, a crop placed alone, a missing correction_source', () => {
     const [frame, alone] = CROPS;
-    assertNone(alone, 'mallorca-20250406-001', 'morocco-20250403-001');
+    assertNone(alone, 'mallorca-20250406-001', 'morocco-20250403-028');
     const shutter0 = LEDGER(REAL, 'shutter-open').coverage;
     assert.ok(hasValue(byId('abisko-20250322-002').exposure.shutter_s) && !shutter0.missing.includes('abisko-20250322-002'));
     const photos = plantedManual([alone, 'mallorca-20250406-001']);
     delete byId('abisko-20250322-002', photos).exposure.shutter_s;
-    delete byId('morocco-20250403-001', photos).time.correction_source;
+    delete byId('morocco-20250403-028', photos).time.correction_source;
     const py = pythonAnalytics(photos);
     assert.doesNotThrow(() => readAnalytics(py, photos));
     assert.deepEqual([...LEDGER(py, 'shutter-open').coverage.missing].sort(), [...shutter0.missing, 'abisko-20250322-002'].sort());
@@ -643,7 +643,7 @@ describe('rendered components', () => {
 
   test('planted clock gaps: every photo left off is named, and a missing correction_source never prints as None', async () => {
     const [frame, alone] = CROPS;
-    const noSource = 'morocco-20250403-001';
+    const noSource = 'morocco-20250403-028';
     assertNone(alone, noSource);
     const photos = plantedManual([alone]);
     delete byId(noSource, photos).time.correction_source;
@@ -815,17 +815,17 @@ describe('rendered components', () => {
     const photos = clone(content.photos);
     byId('abisko-20250322-001', photos).exposure.shutter_s = longest0.value;
     const iso = iso0.value * 2;
-    for (const id of ['morocco-20250403-002', 'morocco-20250403-003']) byId(id, photos).exposure.iso = iso;
+    for (const id of ['morocco-20250403-030', 'morocco-20250403-003']) byId(id, photos).exposure.iso = iso;
     assert.equal(nameOfId('abisko-20250322-001'), nameOfId('abisko-20250322-002'));
-    assert.equal(nameOfId('morocco-20250403-002'), nameOfId('morocco-20250403-003'));
+    assert.equal(nameOfId('morocco-20250403-030'), nameOfId('morocco-20250403-003'));
     const analytics = computeAnalytics(photos);
     const html = await render('ExposureLedger', { analytics, photos });
     assertLedgerNamesEverything(html, analytics, photos);
     const { details } = ledgerParts(html);
     assert.equal(details['longest-exposure'], sourcesText([...longest0.inputs, 'abisko-20250322-001'].sort(), photos));
     assert.ok(details['longest-exposure'].startsWith('Abisko aurora (abisko-20250322-001) · Abisko aurora (abisko-20250322-002)'));
-    assert.equal(details['highest-iso'], 'Morocco dunes (morocco-20250403-002) · Morocco dunes (morocco-20250403-003)');
-    assert.ok(text(html).includes(`${scoped('highest ISO', iso0.coverage)} ${iso} Morocco dunes (morocco-20250403-002) · Morocco dunes (morocco-20250403-003) ${coverageOpening('ISO on record', iso0.coverage)}`));
+    assert.equal(details['highest-iso'], 'Morocco dunes (morocco-20250403-003) · Morocco dunes (morocco-20250403-030)');
+    assert.ok(text(html).includes(`${scoped('highest ISO', iso0.coverage)} ${iso} Morocco dunes (morocco-20250403-003) · Morocco dunes (morocco-20250403-030) ${coverageOpening('ISO on record', iso0.coverage)}`));
   });
 
   test('planted: a withheld number or entry the ledger has no words for stops the render', async () => {
